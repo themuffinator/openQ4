@@ -39,6 +39,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Model_local.h"
 #include "ShadowMapClassification.h"
 #include "ShadowMapProjected.h"
+#include "ShadowMapCacheWorlds.h"
 #include "VolumetricLighting.h"
 #include "ShadowMapArb2Parity.h"
 #include "ModernShadowPlanner.h"
@@ -2383,6 +2384,7 @@ static const int SHADOWMAP_LIGHT_HISTORY_SLOTS = 256;
 
 typedef struct {
 	bool						valid;
+	const idRenderWorldLocal *	renderWorld;	// light indexes mean something inside one world only
 	int							lightIndex;
 	int							passKind;
 	int							lightClass;
@@ -2404,6 +2406,7 @@ typedef struct {
 
 typedef struct {
 	bool						valid;
+	const idRenderWorldLocal *	renderWorld;	// light indexes mean something inside one world only
 	int							lightIndex;
 	int							passKind;
 	int							lightClass;
@@ -2443,6 +2446,7 @@ typedef struct {
 
 typedef struct {
 	bool						valid;
+	const idRenderWorldLocal *	renderWorld;	// light indexes mean something inside one world only
 	int							lightIndex;
 	int							lastDynamicFrame;
 	int							lastTouchedFrame;
@@ -2465,9 +2469,13 @@ static sharedInteractionProjectedScratch_t
 static sharedInteractionPointScratch_t
 	g_sharedInteractionPointScratch[SHADOWMAP_CACHE_MAX_SLOTS];
 static shadowMapLightHistory_t			g_shadowMapLightHistory[SHADOWMAP_LIGHT_HISTORY_SLOTS];
+// The world of the view being drawn, as RB_ShadowMapPrepareCacheView last saw
+// it: every cache lookup and every new entry is scoped to it.
 static const idRenderWorldLocal *		g_shadowMapCacheRenderWorld = NULL;
 static unsigned int					g_shadowMapCacheMapFileCRC = 0;
 static int							g_shadowMapCacheMapNameHash = 0;
+// the worlds the caches hold entries for (ShadowMapCacheWorlds.h)
+static shadowMapCacheWorlds_t			g_shadowMapCacheWorlds;
 static projectedShadowMapCacheEntry_t *	g_activeProjectedShadowMapCache = NULL;
 static pointShadowMapCacheEntry_t *		g_activePointShadowMapCache = NULL;
 static const int						SHADOWMAP_GPU_TIMER_QUERY_SLOTS = 64;
@@ -3693,7 +3701,8 @@ static shadowMapLightHistory_t *RB_ShadowMapFindLightHistory( const int lightInd
 	shadowMapLightHistory_t *oldest = &g_shadowMapLightHistory[0];
 	for ( int i = 0; i < SHADOWMAP_LIGHT_HISTORY_SLOTS; i++ ) {
 		shadowMapLightHistory_t *history = &g_shadowMapLightHistory[i];
-		if ( history->valid && history->lightIndex == lightIndex ) {
+		if ( history->valid && history->renderWorld == g_shadowMapCacheRenderWorld
+				&& history->lightIndex == lightIndex ) {
 			return history;
 		}
 		if ( !history->valid ) {
@@ -3706,6 +3715,7 @@ static shadowMapLightHistory_t *RB_ShadowMapFindLightHistory( const int lightInd
 	}
 	memset( oldest, 0, sizeof( *oldest ) );
 	oldest->valid = true;
+	oldest->renderWorld = g_shadowMapCacheRenderWorld;
 	oldest->lightIndex = lightIndex;
 	oldest->lastDynamicFrame = -0x3fffffff;
 	return oldest;
@@ -3717,7 +3727,8 @@ static const shadowMapLightHistory_t *RB_ShadowMapFindLightHistoryConst( const i
 	}
 	for ( int i = 0; i < SHADOWMAP_LIGHT_HISTORY_SLOTS; i++ ) {
 		const shadowMapLightHistory_t *history = &g_shadowMapLightHistory[i];
-		if ( history->valid && history->lightIndex == lightIndex ) {
+		if ( history->valid && history->renderWorld == g_shadowMapCacheRenderWorld
+				&& history->lightIndex == lightIndex ) {
 			return history;
 		}
 	}
@@ -3729,19 +3740,49 @@ static void RB_ShadowMapInvalidateLightCaches( const int lightIndex ) {
 		return;
 	}
 	for ( int i = 0; i < SHADOWMAP_PROJECTED_CACHE_MAX_SLOTS; i++ ) {
-		if ( g_projectedShadowMapCache[i].valid && g_projectedShadowMapCache[i].lightIndex == lightIndex ) {
+		if ( g_projectedShadowMapCache[i].valid && g_projectedShadowMapCache[i].renderWorld == g_shadowMapCacheRenderWorld
+				&& g_projectedShadowMapCache[i].lightIndex == lightIndex ) {
 			g_projectedShadowMapCache[i].valid = false;
 		}
 	}
 	for ( int i = 0; i < SHADOWMAP_POINT_CACHE_MAX_SLOTS; i++ ) {
-		if ( g_pointShadowMapCache[i].valid && g_pointShadowMapCache[i].lightIndex == lightIndex ) {
+		if ( g_pointShadowMapCache[i].valid && g_pointShadowMapCache[i].renderWorld == g_shadowMapCacheRenderWorld
+				&& g_pointShadowMapCache[i].lightIndex == lightIndex ) {
 			g_pointShadowMapCache[i].valid = false;
+		}
+	}
+}
+
+// Everything the caches and the history hold for one render world.
+static void RB_ShadowMapForgetCacheWorld( const idRenderWorldLocal *renderWorld ) {
+	for ( int i = 0; i < SHADOWMAP_PROJECTED_CACHE_MAX_SLOTS; i++ ) {
+		if ( g_projectedShadowMapCache[i].renderWorld == renderWorld ) {
+			g_projectedShadowMapCache[i].valid = false;
+		}
+	}
+	for ( int i = 0; i < SHADOWMAP_POINT_CACHE_MAX_SLOTS; i++ ) {
+		if ( g_pointShadowMapCache[i].renderWorld == renderWorld ) {
+			g_pointShadowMapCache[i].valid = false;
+		}
+	}
+	for ( int i = 0; i < SHADOWMAP_LIGHT_HISTORY_SLOTS; i++ ) {
+		if ( g_shadowMapLightHistory[i].renderWorld == renderWorld ) {
+			memset( &g_shadowMapLightHistory[i], 0, sizeof( g_shadowMapLightHistory[i] ) );
 		}
 	}
 }
 
 // Cache keys are only meaningful inside one loaded render world. Light
 // indices are reused between maps; never expose an earlier world's tiles.
+//
+// A view empties what its own world can no longer vouch for: another map in
+// the same world object, or a world not seen before (a freed world's address
+// is reused). It used to empty every entry whenever the world differed from
+// the last view's, so a GUI's model window or the editor's preview beside the
+// game left the game no cached map: each frame began empty and drew at most
+// its update budget again. The entries of other worlds stay; only the state
+// of the view in progress is reset when the world changes under it.
+// Returns true when that state was reset.
 bool RB_ShadowMapPrepareCacheView( const viewDef_t *viewDef ) {
 	// HUD, console, and post-process views have no render world. They do not
 	// own shadow resources and must not evict the preceding world's cache.
@@ -3753,19 +3794,21 @@ bool RB_ShadowMapPrepareCacheView( const viewDef_t *viewDef ) {
 	const unsigned int mapFileCRC =
 		renderWorld != NULL ? renderWorld->mapFileCRC : 0;
 	const int mapNameHash = RB_ShadowMapMapNameHash( viewDef );
-	if ( g_shadowMapCacheRenderWorld == renderWorld
+	const void *evicted = NULL;
+	const bool worldKnown = R_ShadowMapCacheWorldEnter( g_shadowMapCacheWorlds, renderWorld,
+		mapFileCRC, mapNameHash, tr.frameCount, evicted ) == SHADOWMAP_CACHE_WORLD_KNOWN;
+	if ( !worldKnown ) {
+		RB_ShadowMapForgetCacheWorld( renderWorld );
+		if ( evicted != NULL ) {
+			RB_ShadowMapForgetCacheWorld( static_cast<const idRenderWorldLocal *>( evicted ) );
+		}
+	}
+	if ( worldKnown && g_shadowMapCacheRenderWorld == renderWorld
 			&& g_shadowMapCacheMapFileCRC == mapFileCRC
 			&& g_shadowMapCacheMapNameHash == mapNameHash ) {
 		return false;
 	}
 
-	for ( int i = 0; i < SHADOWMAP_PROJECTED_CACHE_MAX_SLOTS; i++ ) {
-		g_projectedShadowMapCache[i].valid = false;
-	}
-	for ( int i = 0; i < SHADOWMAP_POINT_CACHE_MAX_SLOTS; i++ ) {
-		g_pointShadowMapCache[i].valid = false;
-	}
-	memset( g_shadowMapLightHistory, 0, sizeof( g_shadowMapLightHistory ) );
 	g_activeProjectedShadowMapCache = NULL;
 	g_activePointShadowMapCache = NULL;
 	g_shadowMapDepthImage = NULL;
@@ -4063,6 +4106,7 @@ static pointShadowMapCacheEntry_t *RB_ShadowMapNewestCompatiblePointEntry( const
 	for ( int i = 0; i < slotLimit; i++ ) {
 		pointShadowMapCacheEntry_t *entry = &g_pointShadowMapCache[i];
 		if ( RB_ShadowMapPointCacheEntryStorageValid( entry )
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( passKind )
 				&& entry->size == requiredSize
@@ -4082,6 +4126,7 @@ static projectedShadowMapCacheEntry_t *RB_ShadowMapFindProjectedCacheEntry( cons
 	for ( int i = 0; i < slotLimit; i++ ) {
 		projectedShadowMapCacheEntry_t *entry = &g_projectedShadowMapCache[i];
 		if ( RB_ShadowMapProjectedCacheEntryStorageValid( entry )
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( passKind )
 				&& entry->signature == signature ) {
@@ -4096,6 +4141,7 @@ static pointShadowMapCacheEntry_t *RB_ShadowMapFindPointCacheEntry( const int li
 	for ( int i = 0; i < slotLimit; i++ ) {
 		pointShadowMapCacheEntry_t *entry = &g_pointShadowMapCache[i];
 		if ( RB_ShadowMapPointCacheEntryStorageValid( entry )
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( passKind )
 				&& entry->signature == signature ) {
@@ -4290,6 +4336,7 @@ static projectedShadowMapCacheEntry_t *RB_ShadowMapRecycleProjectedCacheEntry(
 	for ( int i = 0; i < slotLimit; i++ ) {
 		projectedShadowMapCacheEntry_t *entry = &g_projectedShadowMapCache[i];
 		if ( RB_ShadowMapProjectedCacheEntryStorageValid( entry )
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( passKind )
 				&& entry->atlasCellSpan == cellSpan
@@ -4348,6 +4395,7 @@ static pointShadowMapCacheEntry_t *RB_ShadowMapRecyclePointCacheEntry(
 	for ( int i = 0; i < slotLimit; i++ ) {
 		pointShadowMapCacheEntry_t *entry = &g_pointShadowMapCache[i];
 		if ( entry->valid
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( passKind )
 				&& entry->lastUsedFrame != tr.frameCount
@@ -4560,6 +4608,7 @@ static void RB_ShadowMapCompleteCacheUpdate( const shadowMapSchedule_t &schedule
 			return;
 		}
 		entry->valid = true;
+		entry->renderWorld = g_shadowMapCacheRenderWorld;
 		entry->lightIndex = lightIndex;
 		entry->passKind = static_cast<int>( passKind );
 		entry->lightClass = static_cast<int>( RB_ShadowMapLightClass( vLight ) );
@@ -4590,6 +4639,7 @@ static void RB_ShadowMapCompleteCacheUpdate( const shadowMapSchedule_t &schedule
 			return;
 		}
 		entry->valid = true;
+		entry->renderWorld = g_shadowMapCacheRenderWorld;
 		entry->lightIndex = lightIndex;
 		entry->passKind = static_cast<int>( passKind );
 		entry->lightClass = static_cast<int>( RB_ShadowMapLightClass( vLight ) );
@@ -5327,6 +5377,7 @@ void RB_ShutdownShadowMapResources( void ) {
 	memset( g_sharedInteractionPointScratch, 0,
 		sizeof( g_sharedInteractionPointScratch ) );
 	memset( g_shadowMapLightHistory, 0, sizeof( g_shadowMapLightHistory ) );
+	R_ShadowMapCacheWorldsClear( g_shadowMapCacheWorlds );
 	g_shadowMapCacheRenderWorld = NULL;
 	g_shadowMapCacheMapFileCRC = 0;
 	g_shadowMapCacheMapNameHash = 0;
@@ -9005,6 +9056,7 @@ static bool RB_RenderShadowMap( const drawSurf_t *primaryCasters, const drawSurf
 						wholeLightEntry->atlasCellX * g_shadowMapAtlasCellSize,
 						wholeLightEntry->atlasCellY * g_shadowMapAtlasCellSize, g_projectedShadowMapState.tileSize );
 					wholeLightEntry->valid = true;
+					wholeLightEntry->renderWorld = g_shadowMapCacheRenderWorld;
 					wholeLightEntry->lightIndex = RB_ShadowMapLightIndex( backEnd.vLight );
 					wholeLightEntry->passKind = g_shadowMapWholeLightPassKind + SHADOWMAP_WHOLE_LIGHT_PASS_KIND_OFFSET;
 					wholeLightEntry->lightClass = static_cast<int>( RB_ShadowMapLightClass( backEnd.vLight ) );
@@ -11201,6 +11253,7 @@ static projectedShadowMapCacheEntry_t *RB_ShadowMapNewestProjectedGlobalEntry( c
 	for ( int i = 0; i < slotLimit; i++ ) {
 		projectedShadowMapCacheEntry_t *entry = &g_projectedShadowMapCache[i];
 		if ( RB_ShadowMapProjectedCacheEntryStorageValid( entry )
+				&& entry->renderWorld == g_shadowMapCacheRenderWorld
 				&& entry->lightIndex == lightIndex
 				&& entry->passKind == static_cast<int>( SHADOWMAP_PASS_GLOBAL )
 			&& ( newest == NULL || entry->lastUpdatedFrame > newest->lastUpdatedFrame ) ) {
@@ -11324,7 +11377,8 @@ bool RB_ShadowMapPointCubeForLight( const viewLight_t *vLight,
 	const pointShadowMapCacheEntry_t *entry = g_activePointShadowMapCache;
 	const int signature = RB_ShadowMapBuildPassSignatureForView(
 		vLight, viewDef, SHADOWMAP_PASS_GLOBAL, true );
-	if ( entry->lightIndex != cube.lightIndex
+	if ( entry->renderWorld != viewDef->renderWorld
+			|| entry->lightIndex != cube.lightIndex
 			|| entry->passKind != static_cast<int>( SHADOWMAP_PASS_GLOBAL )
 			|| entry->signature != signature
 			|| entry->size != RB_ShadowMapPointSizeValue()
@@ -14782,6 +14836,7 @@ static void RB_SharedWorldInteractionGLCompleteSealedCacheUpdate(
 			return;
 		}
 		entry->valid = true;
+		entry->renderWorld = g_shadowMapCacheRenderWorld;
 		entry->lightIndex = preparedPass.cacheLightIndex;
 		entry->passKind = preparedPass.cachePassKind;
 		entry->lightClass = RB_SharedWorldInteractionGLCacheLightClass( pass );
@@ -14813,6 +14868,7 @@ static void RB_SharedWorldInteractionGLCompleteSealedCacheUpdate(
 		return;
 	}
 	entry->valid = true;
+	entry->renderWorld = g_shadowMapCacheRenderWorld;
 	entry->lightIndex = preparedPass.cacheLightIndex;
 	entry->passKind = preparedPass.cachePassKind;
 	entry->lightClass = RB_SharedWorldInteractionGLCacheLightClass( pass );
@@ -14859,6 +14915,7 @@ static bool RB_SharedWorldInteractionGLProjectedEntryMatches(
 				== preparedPass.projectedSpanPixels;
 	}
 	return entry != NULL && entry->valid
+		&& entry->renderWorld == g_shadowMapCacheRenderWorld
 		&& entry->lightIndex == preparedPass.cacheLightIndex
 		&& entry->passKind == preparedPass.cachePassKind
 		&& entry->lightClass == RB_SharedWorldInteractionGLCacheLightClass( pass )
@@ -14922,6 +14979,7 @@ static bool RB_SharedWorldInteractionGLPointEntryMatches(
 			&& preparedPass.pointDepthImage != NULL;
 	}
 	return entry != NULL && entry->valid
+		&& entry->renderWorld == g_shadowMapCacheRenderWorld
 		&& entry->lightIndex == preparedPass.cacheLightIndex
 		&& entry->passKind == preparedPass.cachePassKind
 		&& entry->lightClass == RB_SharedWorldInteractionGLCacheLightClass( pass )

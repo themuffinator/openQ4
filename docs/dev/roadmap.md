@@ -3236,9 +3236,16 @@ are not yet measured.
   a stage checked; 22 geometry-sized stack buffers moved to the stack-or-heap
   macro. `tools/tests/renderer_hardening_contract.py` holds each fix. The
   section lists what was exercised at run time, what was only read, and the
-  leads left: shadow caches wiped by a second render world, the per-space
-  shadow uniform block and the per-draw buffer binds on Vulkan, and the
-  gamma pass's full-window copy on both renderers.
+  leads left: the per-space shadow uniform block and the per-draw buffer
+  binds on Vulkan, and the gamma pass's full-window copy on both renderers.
+  The first lead, taken the same day ([28.7](performance-report.md#287-the-shadow-caches-keep-each-worlds-maps)):
+  the shadow map caches emptied themselves whenever a view of another render
+  world prepared, so a GUI's model window beside the game left neither world
+  a cached map. Each world keeps its own entries now (`ShadowMapCacheWorlds.h`,
+  `tools/tests/renderer_shadow_cache_worlds.py`): with such a window in view
+  in hub2, Vulkan's game view uses 11 cached maps where it used none and
+  redrew 7 point maps a frame, and OpenGL reuses 47 of 59 shadow passes
+  where it reused none.
 - [ ] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

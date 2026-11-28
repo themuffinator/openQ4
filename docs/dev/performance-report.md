@@ -3617,11 +3617,8 @@ malformed-file path except MD3's.
 
 None is measured.
 
-- **Shadow map caches are wiped when a second render world draws**, on both
-  renderers: the cache remembers one world, and a view from another (a stock
-  GUI's `renderDef` window, the level editor's preview) clears every entry.
-  With both in a frame every static shadow map is drawn again every frame.
-  Entries already carry their world; the clear could follow it.
+- **Shadow map caches were wiped when a second render world drew**, on both
+  renderers. Done the same day: [28.7](#287-the-shadow-caches-keep-each-worlds-maps).
 - **Vulkan binds a vertex and an index buffer for every indexed draw.**
   Resident streams share one buffer and could be bound once, with the offsets
   in the draw.
@@ -3644,3 +3641,51 @@ None is measured.
   recording cannot resume; a windowless VR frame with no stand-in target; the
   render graph retrying a refused allocation every frame; and the
   function-lifetime stack buffers of 28.3.
+
+### 28.7 The shadow caches keep each world's maps
+
+A cached shadow map is keyed by its light's index, and a light index means
+something inside one render world only. Both back ends remembered a single
+world (pointer, map CRC, map name) and emptied the whole cache when a view of
+any other world prepared. That is right for a map change. With two worlds in
+one frame (a GUI's model window, which is an `idRenderWindow` with a world of
+its own, or the level editor's preview beside the game) each view emptied the
+other's maps: every frame began with nothing cached, and a view drew again
+only what its update budget allowed. It was read as a cost; reproduced, it
+also takes shadows away, because the lights past the budget have no map that
+frame.
+
+`ShadowMapCacheWorlds.h` remembers up to sixteen worlds and their identities.
+A view empties only what its own world can no longer vouch for: another map
+in the same world object, or a world not seen before (a freed world's address
+is reused). Vulkan's entries and light history already carried their world;
+OpenGL's did not, so its entries, its history and every lookup by light index
+now do (`g_shadowMapCacheRenderWorld` is the world of the view in progress).
+
+hub2 at Quality, with GUI panels spawned in view whose GUI holds a model
+window (`rr_w3_abc.cfg`), old build against new:
+
+| | Before | After |
+| --- | --- | --- |
+| Vulkan, the game's view: cached maps used | 0 | 11 (1 projected, 10 point) |
+| Vulkan, the game's view: point maps drawn again each frame | 7 (42 cube faces) | 0 |
+| Vulkan, the GUI's view: its one map | drawn every frame | cached |
+| OpenGL, shadow passes timed over 61 frames: map renders / reuses | 26 / 0 | 12 / 47 |
+
+With one world nothing changes: 15 of 15 maps come from the cache on both
+renderers before and after, a map change in the middle of a session still
+starts the new map from nothing, and the three hub2 views match the earlier
+build within launch noise. `tools/tests/renderer_shadow_cache_worlds.py`
+compiles the table and runs its cases (a known world, a map change in the
+same world object, a new world, the least recently used world giving up its
+slot, a wrapped frame counter) and holds both back ends to it.
+
+Who meets this: the stock interface's multiplayer menu with the player model
+shown over a running match, a mod's GUI with a `renderDef` window, and the
+level editor's preview. The retained interface, the default, has no model
+window of its own.
+
+Seen while testing and not looked into: on Vulkan a GUI on a world surface
+that holds a model window was placed differently from launch to launch with
+the same commands (drawn over the view in one, absent in another), where
+OpenGL drew it on its panel each time.

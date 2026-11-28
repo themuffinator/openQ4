@@ -66,6 +66,7 @@
 #include <chrono>
 #include "../RenderWorld_local.h"
 #include "../ShadowMapProjected.h"
+#include "../ShadowMapCacheWorlds.h"
 #include "../ClassicInteractionDomain.h"
 
 #undef snprintf
@@ -257,9 +258,9 @@ typedef struct vkShadowMapState_s {
 	unsigned int		frameSerial;			// frames begun (VK_ShadowMap_BeginFrame)
 	vkPointShadowCacheEntry_t pointCache[ VK_SHADOW_MAX_CACHE_SLOTS ];
 	vkShadowLightHistory_t lightHistory[ VK_SHADOW_LIGHT_HISTORY_SLOTS ];
-	const idRenderWorldLocal *cacheRenderWorld;
-	unsigned int		cacheMapFileCRC;
-	int					cacheMapNameHash;
+	// the render worlds the caches and the history hold entries for
+	// (ShadowMapCacheWorlds.h): a view empties only its own world's
+	shadowMapCacheWorlds_t cacheWorlds;
 
 	// per-view resource allocators + light table (reset every
 	// PrepareViewLights). pointCubesUsed counts scratch cubes: uncached
@@ -2073,6 +2074,26 @@ static int VK_ShadowMap_ScratchCubesAllocated( void ) {
 	return allocated;
 }
 
+// Everything the caches and the history hold for one render world.
+static void VK_ShadowMap_ForgetCacheWorld( const idRenderWorldLocal *renderWorld ) {
+	for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
+		if ( vkShadow.projectedCache[ i ].renderWorld == renderWorld ) {
+			VK_ShadowMap_ClearProjectedEntryMetadata(
+					vkShadow.projectedCache[ i ] );
+		}
+		if ( vkShadow.pointCache[ i ].renderWorld == renderWorld ) {
+			VK_ShadowMap_ClearPointEntryMetadata(
+					vkShadow.pointCache[ i ] );
+		}
+	}
+	for ( int i = 0 ; i < VK_SHADOW_LIGHT_HISTORY_SLOTS ; i++ ) {
+		if ( vkShadow.lightHistory[ i ].renderWorld == renderWorld ) {
+			memset( &vkShadow.lightHistory[ i ], 0,
+					sizeof( vkShadow.lightHistory[ i ] ) );
+		}
+	}
+}
+
 static void VK_ShadowMap_BeginCacheView( const viewDef_t *viewDef ) {
 	const idRenderWorldLocal *renderWorld =
 			viewDef != NULL ? viewDef->renderWorld : NULL;
@@ -2084,20 +2105,23 @@ static void VK_ShadowMap_BeginCacheView( const viewDef_t *viewDef ) {
 	// two seconds at the default, at any display rate
 	const int residentFrames = R_ShadowMapResidentFrames();
 
-	if ( vkShadow.cacheRenderWorld != renderWorld
-			|| vkShadow.cacheMapFileCRC != mapFileCRC
-			|| vkShadow.cacheMapNameHash != mapNameHash ) {
-		for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {
-			VK_ShadowMap_ClearProjectedEntryMetadata(
-					vkShadow.projectedCache[ i ] );
-			VK_ShadowMap_ClearPointEntryMetadata(
-					vkShadow.pointCache[ i ] );
+	// A view empties what its own world can no longer vouch for: another map
+	// in the same world object, or a world not seen before (a freed world's
+	// address is reused). It used to empty every world's entries whenever the
+	// world differed from the last view's, so a GUI's model window or the
+	// editor's preview beside the game left the game no cached map at all:
+	// each frame began empty and drew at most its update budget again.
+	if ( renderWorld != NULL ) {
+		const void *evicted = NULL;
+		if ( R_ShadowMapCacheWorldEnter( vkShadow.cacheWorlds, renderWorld,
+				mapFileCRC, mapNameHash, backEnd.frameCount, evicted )
+				!= SHADOWMAP_CACHE_WORLD_KNOWN ) {
+			VK_ShadowMap_ForgetCacheWorld( renderWorld );
+			if ( evicted != NULL ) {
+				VK_ShadowMap_ForgetCacheWorld(
+						static_cast<const idRenderWorldLocal *>( evicted ) );
+			}
 		}
-		memset( vkShadow.lightHistory, 0,
-				sizeof( vkShadow.lightHistory ) );
-		vkShadow.cacheRenderWorld = renderWorld;
-		vkShadow.cacheMapFileCRC = mapFileCRC;
-		vkShadow.cacheMapNameHash = mapNameHash;
 	}
 
 	for ( int i = 0 ; i < VK_SHADOW_MAX_CACHE_SLOTS ; i++ ) {

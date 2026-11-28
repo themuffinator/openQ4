@@ -3667,9 +3667,10 @@ def validate_shadow_contact_and_gl_robustness_contract() -> None:
         (
             "renderWorld->mapFileCRC",
             "RB_ShadowMapMapNameHash( viewDef )",
-            "g_projectedShadowMapCache[i].valid = false;",
-            "g_pointShadowMapCache[i].valid = false;",
-            "memset( g_shadowMapLightHistory, 0",
+            # one world's entries and history, not every world's
+            # (ShadowMapCacheWorlds.h, renderer_shadow_cache_worlds.py)
+            "R_ShadowMapCacheWorldEnter( g_shadowMapCacheWorlds, renderWorld,",
+            "RB_ShadowMapForgetCacheWorld( renderWorld );",
             "g_activeProjectedShadowMapCache = NULL;",
             "g_activePointShadowMapCache = NULL;",
             "g_shadowMapDepthImage = NULL;",
@@ -4878,9 +4879,7 @@ def validate_exact_static_cache_and_admission_contract() -> None:
             "vkPointShadowCube_t pointCubes[ VK_SHADOW_MAX_POINT_CUBES ];",
             "vkProjectedShadowCacheEntry_t projectedCache[ VK_SHADOW_MAX_CACHE_SLOTS ];",
             "vkPointShadowCacheEntry_t pointCache[ VK_SHADOW_MAX_CACHE_SLOTS ];",
-            "const idRenderWorldLocal *cacheRenderWorld;",
-            "unsigned int cacheMapFileCRC;",
-            "int cacheMapNameHash;",
+            "shadowMapCacheWorlds_t cacheWorlds;",
             "int pointCubesUsed;",
             "int freshUpdates;",
         ),
@@ -5090,11 +5089,9 @@ def validate_exact_static_cache_and_admission_contract() -> None:
             # the setting counted at 60 frames a second, scaled to the display
             # rate: two seconds at the default whatever the frame rate
             "const int residentFrames = R_ShadowMapResidentFrames();",
-            "vkShadow.cacheRenderWorld != renderWorld",
-            "vkShadow.cacheMapFileCRC != mapFileCRC",
-            "vkShadow.cacheMapNameHash != mapNameHash",
-            "VK_ShadowMap_ClearProjectedEntryMetadata(",
-            "VK_ShadowMap_ClearPointEntryMetadata(",
+            # one world's entries and history, not every world's
+            "R_ShadowMapCacheWorldEnter( vkShadow.cacheWorlds, renderWorld,",
+            "VK_ShadowMap_ForgetCacheWorld( renderWorld );",
             "projected.reserved = false;",
             "i >= projectedLimit",
             "projected.generation != tr.videoRestartCount",
@@ -8112,7 +8109,7 @@ def validate_live_cutout_and_point_culling_contract() -> None:
     cache_view = braced_body(gl, "bool RB_ShadowMapPrepareCacheView(", "shadow cache view ownership")
     require_compact(cache_view, "if ( viewDef == NULL || viewDef->renderWorld == NULL ) { return false; }",
                     "2D views must not evict the world shadow cache")
-    require_order(cache_view, ("viewDef->renderWorld == NULL", "g_projectedShadowMapCache[i].valid = false"),
+    require_order(cache_view, ("viewDef->renderWorld == NULL", "RB_ShadowMapForgetCacheWorld( renderWorld );"),
                   "ignore non-world views before cache mutation")
     interaction = read("src/renderer/Interaction.cpp")
     emitter = braced_body(interaction, "static bool R_CachedShouldSkipPointLightEmitterCaster(", "emitter exception")

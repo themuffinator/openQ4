@@ -12,6 +12,22 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Shadows stay cached while a model viewer is on screen, 28 November 2026
+
+- **A 3D model window no longer wipes the game's shadow maps.** A GUI that
+  shows a model (the stock multiplayer menu's player model over a running
+  match, a mod's in-world screen, the level editor's preview) is drawn from a
+  small world of its own, and each of the two worlds emptied the other's
+  cached shadow maps every frame. The game then redrew what its per-frame
+  budget allowed and lights past the budget lost their mapped shadow. Each
+  world now keeps its own. In the hub level with such a window in view,
+  Vulkan uses 11 cached maps where it used none and redrew 7 point-light
+  maps (42 cube faces) every frame; OpenGL reuses 47 of 59 shadow passes
+  where it reused none.
+- Nothing changes with one world on screen, which is all the default
+  interface ever shows. Evidence:
+  [performance report section 28.7](performance-report.md#287-the-shadow-caches-keep-each-worlds-maps). No ABI change.
+
 ## The renderers hold up when something gives way, 28 November 2026
 
 - **A long session of changing graphics settings no longer ends without
