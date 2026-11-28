@@ -102,6 +102,21 @@ def validate_tree(tree: str) -> dict[str, str]:
     require("RestorePatientCombatFlags();" in clear,
             f"{context} OnStateThreadClear drops the patient without restoring the stance")
 
+    # An armed healer the heal blinded breaks off its approach when its squad
+    # or patient is under attack; stock's always-true early return made the
+    # enemy check below it unreachable for the healer's whole heal.
+    blinds = strip_comments(body(cpp, "bool rvAIMedic::HealBlindsArmedHealer ( void ) const"))
+    for token in ("patientPassive", "!wasIgnoreEnemies", '"def_attack_base"'):
+        require(token in blinds, f"{context} HealBlindsArmedHealer lacks {token!r}")
+    situation = strip_comments(body(cpp, "bool rvAIMedic::SituationAllowsPatient( void )"))
+    blind_branch = situation[situation.index("if ( combat.fl.ignoreEnemies )"):]
+    blind_branch = blind_branch[:blind_branch.index("return true;")]
+    for token in ("HealBlindsArmedHealer()", "!healing", "!emergencyOverride",
+                  "aiManager.LocalTeamHasEnemies( this, buddyRange, enemyRange, true )",
+                  "ClosestEnemyToPoint( GetPhysics()->GetOrigin(), enemyRange, true, true )", "return false;"):
+        require(token in blind_branch,
+                f"{context} SituationAllowsPatient's ignore-enemies branch lacks {token!r}")
+
     save = strip_comments(body(cpp, "void rvAIMedic::Save( idSaveGame *savefile ) const"))
     require("patientPassive" not in save, f"{context} saves patientPassive; the payload must not change")
     restore = strip_comments(body(cpp, "void rvAIMedic::Restore( idRestoreGame *savefile )"))

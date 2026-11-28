@@ -85,6 +85,7 @@ private:
 	void				TakePatient						( idPlayer* pPatient );
 	void				DropPatient						( void );
 	bool				RestorePatientCombatFlags		( void );
+	bool				HealBlindsArmedHealer			( void ) const;
  	bool				CheckTakePatient				( idPlayer* actor );
  	bool				SituationAllowsPatient			( void );
  	bool				AvailableToTakePatient			( void );

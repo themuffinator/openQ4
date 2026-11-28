@@ -244,6 +244,19 @@ bool rvAIMedic::RestorePatientCombatFlags ( void ) {
 }
 
 /*
+==================
+rvAIMedic::HealBlindsArmedHealer
+
+True while the only thing keeping a healer that carries a gun from fighting is
+the heal it is on: TakePatient made it ignore enemies, it did not before, and
+no script has set its stance since.
+==================
+*/
+bool rvAIMedic::HealBlindsArmedHealer ( void ) const {
+	return patientPassive && !wasIgnoreEnemies && spawnArgs.GetString( "def_attack_base" )[0] != '\0';
+}
+
+/*
 =====================
 rvAIMedic::TalkTo
 =====================
@@ -473,6 +486,22 @@ bool rvAIMedic::SituationAllowsPatient( void )
 	if ( !aifl.scripted && !IsHidden() && !aifl.dead )
 	{//not scripted right now
 		if ( combat.fl.ignoreEnemies ) {
+			// TakePatient blinds the healer, so this check never sees an enemy
+			// once a heal has begun. Stock's medics and techs are unarmed and
+			// heal through fire by design, but an armed one (Tak, in The
+			// Awakening, repairing armour the player rarely has) then chased
+			// the player through firefights without a shot. Such a healer
+			// breaks off on its way to the patient when its squad or patient
+			// is under attack nearby; DropPatient hands its stance back. A
+			// treatment already under way, a heal the player asked for, and a
+			// healer a script or spawnArg made blind are left as stock had them.
+			// The team check skips the healer itself (the heal cleared its
+			// enemy), so an attacker after the healer alone is asked for too.
+			if ( HealBlindsArmedHealer() && !healing && !emergencyOverride
+				&& ( aiManager.LocalTeamHasEnemies( this, buddyRange, enemyRange, true )
+					|| ClosestEnemyToPoint( GetPhysics()->GetOrigin(), enemyRange, true, true ) ) ) {
+				return false;
+			}
 			return true;
 		}
 		bool enemyInPVS = false;

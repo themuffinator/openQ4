@@ -1646,6 +1646,67 @@ do), so restart the level or load an earlier save. The armour a full repair
 gives was not read back, and no level was played through with a player moving;
 Linux and macOS were not run.
 
+## Tak ignores a fight while he walks over to repair armour — 28 November 2026
+
+Reported by the user after the fix above: Tak still hangs around and never
+reacts to enemies, in every mission, while the other techs fight.
+
+Every repair still blinded him while it lasted, and in The Awakening a repair
+is nearly always pending. The player starts each level with no armour
+(`player.def`: `armor 0`), and a tech volunteers once armour is 35 or less and
+nobody nearby has had an enemy for 5 seconds. `TakePatient` then makes him
+ignore enemies until he reaches the player and finishes the treatment.
+`SituationAllowsPatient` is meant to call a heal off when a fight starts. But
+its first test returns true for any healer that ignores enemies, and the heal
+itself set that flag, so for the whole approach the check never ran. Nor could
+he notice the fight himself: his enemy is cleared and `CheckForEnemy` is
+skipped. A player who keeps moving keeps him trailing behind, never close
+enough to start the treatment. Stock's medics and techs carry no gun and heal
+through fire by design. Tak, carrying the marines' machinegun, followed the
+player through each firefight without a shot. Probably the reason only Tak
+shows it: Mitchell heals health, which the player seldom lets fall to 35, and
+the red-shirt techs are near the player only briefly (not probed).
+
+The fix (`src/game/ai/AI_Medic.cpp`): `HealBlindsArmedHealer` is true while a
+healer that has a ranged attack (`def_attack_base`) ignores enemies only
+because of its heal. Such a healer breaks off on its way to the patient when
+the team check finds an enemy near its squad or patient
+(`rvAIManager::LocalTeamHasEnemies`, the check the 5-second rule already uses),
+or when something is attacking the healer itself. `DropPatient` hands its
+stance back and it fights, and it volunteers again only after the 5-second lull
+stock already requires. These cases keep stock behaviour:
+
+- a treatment already under way (it lasts about 4 seconds, and a hit still
+  interrupts it);
+- a repair the player asked for by using Tak;
+- a healer that a script or spawnArg made passive;
+- unarmed medics and techs, such as Strauss and stock's own.
+
+### Validation
+
+Windows x64 OpenGL, hidden, no input, `developer 1`, the user-supplied alpha
+content, M08 Cryofac with god mode. A Strogg marine (4000 health) is spawned in
+the squad's view about 400 units from Tak, and Tak and Navajas are sampled
+every 1.5 s for 24 s. `ai_debugActions tak` traces his moves, sightings and
+shots. Before: the staged `.install` game module. After: the same runtime with
+the rebuilt module, in `.tmp/runtime/awakening-tak`.
+
+| Probe | Before | After |
+| --- | --- | --- |
+| Repair the level starts itself (15 s in, 0 armour), Strogg spawned during the approach, player moving between two spots | Navajas takes cover and engages at once. Tak walks after the player for all 12 samples, ignoring enemies, with no enemy and no shot. | — |
+| `takePatient` 17 s in, Strogg spawned 0.75 s later | Tak reaches the player, plays the whole treatment, and only then takes the Strogg as his enemy (third sample, about 5 s) | Tak drops the repair when the Strogg appears, sights it 0.7 s later and fires 1.5 s later; 24 shots in the run |
+| No repair (control) | Tak engages and fires; 18 to 24 shots a run | — |
+
+`tools/tests/ai_medic_combat_stance_restore.py` now also pins the break-off.
+
+Also seen, not changed: in the M08 opening, Tak and Navajas can spend several
+seconds inching the last 8 to 30 units into a cover spot before they shoot.
+Both marines do it, Navajas less often, so it is general cover movement, not
+something only Tak does.
+
+Limits. Only the M08 opening was probed. No level was played through by hand,
+and Linux and macOS were not run.
+
 ## M09 frost hazard — 21 November 2026
 
 The user asked what M09's strategy is meant to be. The recovered map and script

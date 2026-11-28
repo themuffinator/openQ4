@@ -12,6 +12,20 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Tak fights while he comes to repair your armour, 28 November 2026
+
+- **Tak shoots back** (all Awakening missions). You start every level with no
+  armour, so Tak was almost always on his way to repair it. While he was, he
+  ignored enemies: he trailed you through firefights without firing, and kept
+  following as long as you kept moving. He now breaks off the repair when a
+  fight starts near you or the squad, fights, and comes back for your armour
+  once things are quiet again. A repair already under way, or one you asked
+  for by using him, still finishes.
+- **What to do.** Nothing: it applies to saves too.
+- Evidence: hidden M08 probes before and after, a Strogg in view during a
+  repair; `ai_medic_combat_stance_restore.py`.
+  [Tak ignores a fight while he walks over to repair armour](awakening-missions.md#tak-ignores-a-fight-while-he-walks-over-to-repair-armour--28-november-2026).
+
 ## The Valkaryne gets a machine voice, 28 November 2026
 
 - **The Awakening's Valkaryne speaks with a new, synthesized voice**: every
