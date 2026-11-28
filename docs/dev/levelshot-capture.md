@@ -57,6 +57,11 @@ scripted attack anim and read its yaw back at the freeze.
   loop in that script (`levelshotProbe lsq/req.txt; wait 1; exec <itself>`) serves requests.
 - Put an empty `config.spec` in the savepath, or first-run machine-spec detection rewrites the
   config (MSAA, anisotropy).
+- `+set com_performancePreset <name>` only records the choice; nothing is applied, and a fresh
+  savepath with an empty `config.spec` renders at engine defaults (stencil shadows, no bloom,
+  SSAO or HDR). For promo-quality stills run `applyPerformancePreset maximum` once the map is
+  up, then turn MSAA (depth readback), motion blur, temporal AA and `r_depthOfField` back off,
+  and `vid_restart`.
 - Pin presentation to retail: `r_ssao 0`, `g_simpleItems 0`, `r_bloom 0`, `r_hdrToneMap 0`. Personal
   settings leak in through a copied config, and `g_simpleItems 3` draws every MP pickup as a flat
   icon colour.
