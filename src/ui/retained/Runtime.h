@@ -308,6 +308,12 @@ public:
 	bool SetHudPresentation(const std::vector<HudPrimitive>& items, const Viewport&, std::string& error);
 	// A document its caller already loaded, shared rather than parsed again.
 	bool LoadDocument(const Document& document, const std::string& sourcePath, std::vector<Diagnostic>& diagnostics);
+	// The canonical document this runtime has loaded, parsed (null when it
+	// has none). A caller that shuts the runtime down only to rebuild its
+	// resources keeps this and loads it again through the overload above: a
+	// menu document is megabytes of source, and parsing it a second time was
+	// most of what a renderer restart waited for.
+	std::unique_ptr<Document> CopyLoadedDocument() const;
 	bool SetState(const StateValues& changes, std::string& error, double monotonicSeconds);
 	StateValues GetState(bool includeHostSources = true) const;
 	// One state's value without copying the rest; false when it is undeclared.

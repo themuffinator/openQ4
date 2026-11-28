@@ -157,20 +157,34 @@ void Answer( const char *answer ) {
 	if ( !idStr::Icmp( answer, "apply" ) ) {
 		bool changed = false;
 		std::string error;
-		if ( Common_ApplyPerformancePresetCheck( changed, error ) && changed ) {
-			// The new preset reaches the device (textures, MSAA, scene targets)
-			// and the sound backend before the main menu opens, as on a first
-			// launch. The screen shows that it is working meanwhile.
+		std::string restartCommands;
+		if ( Common_ApplyPerformancePresetCheck( changed, error, restartCommands ) && changed && !restartCommands.empty() ) {
+			// Something in the new preset needs a device opened again (a
+			// window that carries the samples itself, a pending renderer
+			// selection, the speaker layout). The screen says that it is
+			// working, and is given two frames to show it before the window
+			// goes away.
 			presetCheck.stage = PresetCheckStage::Applying;
 			if ( presetCheck.gui != NULL ) {
 				presetCheck.gui->SetStateBool( "check_busy", true );
 				presetCheck.gui->StateChanged( common->GetPresentationTime() );
 				presetCheck.gui->HandleNamedEvent( "presetCheckApplying" );
 			}
+			idStr restart = restartCommands.c_str();
+			restart.StripTrailingWhitespace();
+			restart.Replace( "\n", "; " );
+			common->Printf( "PRESET_CHECK apply restart='%s'\n", restart.c_str() );
 			// Ahead of anything already queued (an autoexec, a script), so the
 			// screen never waits behind it.
-			cmdSystem->BufferCommandText( CMD_EXEC_INSERT, "vid_restart\ns_restart\nperformancePresetCheck finish\n" );
+			cmdSystem->BufferCommandText( CMD_EXEC_INSERT,
+				va( "wait 2\n%sperformancePresetCheck finish\n", restartCommands.c_str() ) );
 			return;
+		}
+		if ( changed ) {
+			// Every setting the preset moved applies to the running renderer
+			// and sound device (textures reload in the background over the
+			// next frames): the main menu opens at once.
+			common->Printf( "PRESET_CHECK apply restart=none\n" );
 		}
 		// Nothing moved, or the apply rolled back (the log says why; the
 		// version stays unrecorded, so the next start asks again).

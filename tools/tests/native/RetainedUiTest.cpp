@@ -2328,6 +2328,21 @@ int main(int argc, char** argv) {
 		host.cvars["ui_retainedScale"] = std::numeric_limits<double>::quiet_NaN(); reject(snapshot);
 		host.cvars["ui_retainedScale"] = 1.5;
 		{
+			// A snapshot the same document wrote is recognised by the bytes of
+			// its identity, and only what follows is parsed (a renderer restart
+			// restores every menu this way). The identity is the object's first
+			// member: a second "document" past it is still a duplicate key.
+			reject(replace(snapshot,"\"application\":{","\"document\":{},\"application\":{"));
+			// The same snapshot with its identity spelled differently takes the
+			// full parse, and restores the same instance.
+			std::string spaced = snapshot, quick, full;
+			spaced.insert(spaced.find(':')+1," ");
+			Check(spaced != snapshot && second.RestoreSnapshot(snapshot,error,20) && second.SaveSnapshot(quick,error,20.2),
+				"restore a snapshot by its identity's bytes");
+			Check(second.RestoreSnapshot(spaced,error,20) && second.SaveSnapshot(full,error,20.2) && full == quick,
+				"a fully parsed identity restores the same instance as the recognised one");
+		}
+		{
 			// A Windows checkout writes CRLF and the others LF; a save names the
 			// same document on either (roadmap Q4-06).
 			const bool crlf = actionBindingSource.find("\r\n") != std::string::npos;

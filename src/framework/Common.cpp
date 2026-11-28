@@ -3899,14 +3899,18 @@ void Common_ClearPerformancePresetCheck() {
 	com_performancePresetCheck.SetString( "" );
 }
 
-bool Common_ApplyPerformancePresetCheck( bool &changed, std::string &error ) {
+bool Common_ApplyPerformancePresetCheck( bool &changed, std::string &error, std::string &restartCommands ) {
 	changed = false;
+	restartCommands.clear();
 	openq4::PerformancePresetCheck check;
 	openQ4PerformancePreset_t resolved;
 	if ( !Common_DetectPerformancePresetCheck( check, resolved, error ) ) {
 		common->Printf( "Performance preset check: detection unavailable (%s); settings were preserved\n", error.c_str() );
 		return false;
 	}
+	// what the renderer and the sound device are running with
+	openQ4PerformancePresetCVarBackup_t before[OPENQ4_PERFORMANCE_PRESET_TOUCHED_CVAR_COUNT];
+	Common_BackupPerformancePresetCVars( before );
 	if ( !Common_ApplyPerformancePreset( resolved, true ) ) {
 		error = "the detected preset did not apply; settings were preserved";
 		common->Printf( "Performance preset check: %s\n", error.c_str() );
@@ -3921,6 +3925,15 @@ bool Common_ApplyPerformancePresetCheck( bool &changed, std::string &error ) {
 	common->Printf( "Performance preset check: applied '%s' (%d setting%s changed; %s)\n", resolved.name,
 		check.differences, check.differences == 1 ? "" : "s", check.summary.c_str() );
 	Common_RecordPerformancePresetCheck( "applied the recommendation" );
+#ifndef ID_DEDICATED
+	// The check used to restart the renderer and the sound device whatever
+	// had changed: a new window and device, every image and font loaded again
+	// and every menu document rebuilt, seconds of black between the check and
+	// the main menu. A preset's settings apply to running devices, as the
+	// Settings page applies them and as a first launch does; restart only
+	// what the same rule says cannot take them.
+	restartCommands = Common_StartupPresetRestartCommands( before ).c_str();
+#endif
 	return true;
 }
 

@@ -3690,6 +3690,10 @@ bool Runtime::LoadDocument(const Document& document, const std::string& sourcePa
 	if (document.Source().empty()) return false; // Never loaded.
 	return LoadCanonical(std::make_unique<Document>(document),sourcePath,diagnostics);
 }
+std::unique_ptr<Document> Runtime::CopyLoadedDocument() const {
+	// the model is shared, so this copies the source text and no parsed data
+	return impl->canonical && impl->document ? std::make_unique<Document>(*impl->canonical) : nullptr;
+}
 bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::string& sourcePath, std::vector<Diagnostic>& diagnostics) {
 	if (!Mutate() || !Initialize()) return false;
 	// Encoded at load, as always (a prefetched document's worker already did),
@@ -3979,13 +3983,35 @@ bool Runtime::RestoreSnapshot(const std::string& snapshot, std::string& error, d
 	if (!std::isfinite(seconds) || seconds < 0) return reject("Invalid restored presentation time");
 	if (snapshot.empty() || snapshot.size() > MaxSnapshotBytes) return reject("Invalid instance snapshot size");
 	try {
-		if (!SnapshotLexicalForms(snapshot)) return reject("Invalid instance snapshot JSON lexical form");
+		// A snapshot this document wrote begins with its own encoded identity,
+		// byte for byte: SaveSnapshot composes it from the same cached string,
+		// and the identity carries the document's whole source. Compared as
+		// bytes it is proven without decoding megabytes of source a second
+		// time, which was most of what restoring a menu after a renderer
+		// restart took; only what follows it is parsed. Any other snapshot (a
+		// save from another platform or build) is read in full, as before.
+		static const char snapshotHead[] = "{\"document\":";
+		const std::size_t headBytes = sizeof(snapshotHead)-1;
+		const std::string& ownIdentity = impl->canonical->SnapshotIdentity(impl->sourcePath);
+		const bool sameIdentity = snapshot.size() > headBytes+ownIdentity.size()+1 &&
+			snapshot.compare(0,headBytes,snapshotHead) == 0 &&
+			snapshot.compare(headBytes,ownIdentity.size(),ownIdentity) == 0 && snapshot[headBytes+ownIdentity.size()] == ',';
+		std::string remainder;
+		if (sameIdentity) { remainder = "{"; remainder.append(snapshot,headBytes+ownIdentity.size()+1,std::string::npos); }
+		const std::string& text = sameIdentity ? remainder : snapshot;
+		if (!SnapshotLexicalForms(text)) return reject("Invalid instance snapshot JSON lexical form");
 		Json::CharReaderBuilder builder;
 		builder["collectComments"] = false; builder["allowComments"] = false; builder["allowTrailingCommas"] = false;
 		builder["strictRoot"] = true; builder["failIfExtra"] = true; builder["rejectDupKeys"] = true;
 		builder["allowSpecialFloats"] = false; builder["stackLimit"] = 32; builder["skipBom"] = false;
 		std::unique_ptr<Json::CharReader> reader(builder.newCharReader()); Json::Value root;
-		if (!reader->parse(snapshot.data(),snapshot.data()+snapshot.size(),&root,nullptr)) return reject("Invalid instance snapshot JSON");
+		if (!reader->parse(text.data(),text.data()+text.size(),&root,nullptr)) return reject("Invalid instance snapshot JSON");
+		if (sameIdentity) {
+			// The identity was the object's first member; a "document" among
+			// the rest is the duplicate key the full parse refuses.
+			if (!root.isObject() || root.isMember("document")) return reject("Invalid instance snapshot JSON");
+			root["document"] = Json::Value(Json::objectValue);
+		}
 		if ((root["format"] != "retained-ui-instance" && root["format"] != "openq4-ui-instance") || !root["version"].isUInt() || root["version"].asUInt() < 1 || root["version"].asUInt() > 4)
 			return reject("Unsupported instance snapshot schema");
 		const bool authoredModals = root["version"].asUInt() == 4;
@@ -3995,9 +4021,9 @@ bool Runtime::RestoreSnapshot(const std::string& snapshot, std::string& error, d
 			hasPresentation ? !SnapshotFields(root,{"format","version","document","application","presentation","interaction","widgets","presentationState"}) :
 			!SnapshotFields(root,{"format","version","document","application","presentation","interaction","widgets"})) return reject("Invalid instance snapshot fields");
 		const auto& identity = root["document"];
-		if (!SnapshotFields(identity,{"version","id","path","source"}) || !identity["version"].isUInt() || identity["version"].asUInt() != 1 ||
+		if (!sameIdentity && (!SnapshotFields(identity,{"version","id","path","source"}) || !identity["version"].isUInt() || identity["version"].asUInt() != 1 ||
 			identity["id"] != impl->canonical->Model().id || identity["path"] != impl->sourcePath ||
-			!SnapshotSourceMatches(identity["source"],impl->canonical->Source()))
+			!SnapshotSourceMatches(identity["source"],impl->canonical->Source())))
 			return reject("Instance snapshot document/source identity mismatch");
 		ValueWidgetSnapshot widgets;
 		std::size_t numberEditors = 0, numberTextRemaining = ValueWidgetSnapshot::MaxNumberTextBytes;

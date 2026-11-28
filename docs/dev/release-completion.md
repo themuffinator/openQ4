@@ -12,6 +12,27 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Applying a recommended preset is instant, and renderer restarts are a second shorter, 28 November 2026
+
+- **No black screen after the system check.** When the game recommends a
+  different graphics preset before the main menu and you choose Apply, the
+  main menu now appears at once (under 0.2 s, where it took 3 to 4 s of
+  black on a fast machine and longer on a slow one). The check used to
+  restart the whole renderer and the sound device for any change; a preset's
+  settings apply to the running game, with textures refining over the next
+  moment. A restart still happens in the rare case that needs one (OpenGL
+  with multisampling carried by the window, or a renderer switch waiting),
+  and the screen then says it is working first.
+- **Restarting the renderer is about a second shorter.** After the device
+  came back, every menu page was parsed again from megabytes of text and
+  its saved state decoded in full before the first picture. They are now
+  rebuilt from what was already parsed. From the command to the first
+  picture at the main menu: 1.6 to 1.7 s where it was 2.5 to 2.7 s, on both
+  renderers.
+- The log gains one line after a restart, `Retained UI resource refresh
+  phases`, with where that time went. Evidence and what a restart still
+  costs: [performance report section 29](performance-report.md#29-applying-a-preset-and-restarting-the-renderer-fps-07-28-november-2026). No ABI change.
+
 ## Shadows stay cached while a model viewer is on screen, 28 November 2026
 
 - **A 3D model window no longer wipes the game's shadow maps.** A GUI that

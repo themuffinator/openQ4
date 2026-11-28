@@ -3069,6 +3069,19 @@ are not yet measured.
   17-25%, physics 14-18%, AI 8-16%, scripts under 2%; the only waste, a
   per-think dictionary lookup (about 1%), is removed. The rest is simulation the
   level needs after the skip, so further cuts belong to the particle runtime.
+  Applying a preset and restarting the renderer, 28 November ([report section 29](performance-report.md#29-applying-a-preset-and-restarting-the-renderer-fps-07-28-november-2026)):
+  the system check's Apply queued a full `vid_restart` and `s_restart` for any
+  change, 3.2 to 3.9 s with nothing presented before the main menu; it now
+  asks the rule a first launch uses and restarts only what cannot take the
+  new values (nothing, for a preset on Vulkan or a plain OpenGL window), so
+  the menu's first frame comes 0.09 to 0.18 s after the answer. A restart
+  itself spent 1.55 s of its 2.6 to 2.7 s in the retained interface, which
+  parsed every loaded document again from source and decoded each snapshot's
+  copy of that source; documents are loaded from the parsed model they
+  already have and a snapshot the same document wrote is recognised by its
+  identity's bytes, for a refresh of 0.32 to 0.36 s and a first frame at 1.6
+  to 1.7 s. Left: the device and image reload (about a second), the hidden
+  documents rebuilt before the first frame, and a picture to show meanwhile.
 - [ ] **FPS-08 — P2, implementation: CPU-side renderer and game cost.** The HF-07
   attribution found the Quality frame CPU-bound on one thread (tic, scene front end and
   Vulkan recording in turn); the render-thread prototype's first stage gained 0.5 ms

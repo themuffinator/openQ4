@@ -73,6 +73,9 @@ public:
     void SetGeneratedImageProbe(bool){}
 };
 namespace openq4::ui {
+// The parsed model a runtime holds: a renderer restart loads it again
+// instead of the source text.
+class Document {};
 class Runtime {
 public:
     class PreparedDocument {};
@@ -87,7 +90,12 @@ public:
     ~Runtime() { Shutdown(); runtimes.erase(std::find(runtimes.begin(),runtimes.end(),this)); Record("destroy",id); }
     bool IsLoaded() const { return loaded; }
     bool LoadDocument(const std::string&,const std::string&,std::vector<Diagnostic>&) {
-        Record("load",id,PresentationTime()); loaded=!failLoad; state=0; return loaded;
+        Record("load",id,PresentationTime()); loaded=!failLoad; state=0; ++sourceLoads; return loaded;
+    }
+    int sourceLoads=0,parsedLoads=0;
+    std::unique_ptr<Document> CopyLoadedDocument() const { return loaded ? std::make_unique<Document>() : nullptr; }
+    bool LoadDocument(const Document&,const std::string&,std::vector<Diagnostic>&) {
+        Record("load",id,PresentationTime()); loaded=!failLoad; state=0; ++parsedLoads; return loaded;
     }
     bool LoadMarkup(const std::string& source,const std::string& path) {
         std::vector<Diagnostic> diagnostics; return LoadDocument(source,path,diagnostics);
@@ -244,9 +252,14 @@ int main() {
     assert(epoch==initialEpoch && !RetainedUI_PrepareView(empty));
     RetainedUI_DestroyView(empty);
     const int resetsBefore=host.resets;
+    const int sourceLoadsBefore=left.runtime->sourceLoads+right.runtime->sourceLoads+runtime->sourceLoads;
     events.clear(); ++renderer.generation;
     assert(RetainedUI_PrepareView(a));
     CheckRefreshOrder(3,3);
+    // A renderer restart changes no document: each is loaded from the parsed
+    // model it had, not parsed again from its source.
+    assert(left.runtime->parsedLoads==1 && right.runtime->parsedLoads==1 && runtime->parsedLoads==1);
+    assert(left.runtime->sourceLoads+right.runtime->sourceLoads+runtime->sourceLoads==sourceLoadsBefore);
     assert(host.resets==resetsBefore+1 && left.runtime->state==11 && right.runtime->state==22 && runtime->state==33);
     assert(left.runtime==RetainedUI_ViewRuntime(a) && right.runtime==RetainedUI_ViewRuntime(b) && runtime==previewRuntime);
     assert(left.before==1 && right.before==1 && left.restored==1 && right.restored==1);
@@ -259,9 +272,12 @@ int main() {
         left.runtime->failSave=failure==0;
         left.runtime->failLoad=failure==1;
         left.runtime->failRestore=failure==2;
+        const int peerSourceLoads=right.runtime->sourceLoads;
         events.clear(); ++languageRevision;
         assert(!RetainedUI_PrepareView(a));
         CheckRefreshOrder(3,failure==2?3:2);
+        // a language change parses every document's source again
+        assert(right.runtime->parsedLoads==1 && right.runtime->sourceLoads==peerSourceLoads+1);
         assert(a->failed && !left.runtime->IsLoaded() && left.failed==failure+1);
         assert(RetainedUI_PrepareView(b) && RetainedUI_PrepareView(previewView));
         assert(right.runtime->state==22 && runtime->state==33);

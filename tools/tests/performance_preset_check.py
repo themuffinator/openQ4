@@ -133,9 +133,19 @@ def session_paths() -> None:
     due = function(common, "bool Common_PerformancePresetCheckDue() {")
     for guard in ("net_serverDedicated", "UI_SettingsStartupActive()", "UI_SettingsRecoveryPending()", "PerformancePresetSystemVersion()"):
         check(guard in due, f"the check is due only when {guard} allows")
-    apply = function(common, "bool Common_ApplyPerformancePresetCheck( bool &changed, std::string &error ) {")
+    apply = function(common, "bool Common_ApplyPerformancePresetCheck( bool &changed, std::string &error, std::string &restartCommands ) {")
     check(apply.index("Common_ApplyPerformancePreset( resolved, true )") < apply.index("Common_RecordPerformancePresetCheck("),
           "the version is recorded only after the preset applied")
+    # What the running devices cannot take as they stand, by the rule a first
+    # launch uses: the values before the apply against the values after it.
+    check(apply.index("Common_BackupPerformancePresetCVars( before );") < apply.index("Common_ApplyPerformancePreset( resolved, true )")
+          < apply.index("restartCommands = Common_StartupPresetRestartCommands( before ).c_str();"),
+          "the check restarts only what the changed settings need, judged from the values before the apply")
+    rule = function(common, "static idStr Common_StartupPresetRestartCommands(")
+    check('commands += "vid_restart\\n";' in rule and 'commands += "s_restart\\n";' in rule
+          and "windowCarriesSamples && Common_PerformancePresetValueChanged( before, \"r_multiSamples\" )" in rule
+          and "R_RendererModule_SelectionReloadPending()" in rule,
+          "the renderer restarts for a pending module selection or a window that carries the samples, the sound device for its layout")
     check('cmdSystem->AddCommand( "performancePresetCheck", Session_PresetCheck_f' in common, "the console command is registered")
     request = function(menu, "void idSessionLocal::HandleRetainedSessionRequest( idUserInterface *gui, const char *request ) {")
     check(request.index("Session_PresetCheckOwns( gui )") < request.index("guiMsgRetained"),
@@ -147,8 +157,14 @@ def session_paths() -> None:
     check(not re.search(r'uiManager->FindGui\(\s*(?:RETAINED_|"[^"]+\.rui")', session), "retained documents load only through FindRetainedGui")
     check("sessLocal.mapSpawned" in start, "the check never covers a running map")
     answer = function(session, "void Answer( const char *answer ) {")
-    check('CMD_EXEC_INSERT, "vid_restart\\ns_restart\\nperformancePresetCheck finish\\n"' in answer and "changed" in answer,
-          "an apply that moved a setting restarts the renderer and sound before the main menu, ahead of queued commands")
+    check('"vid_restart' not in answer and '"s_restart' not in answer,
+          "the check names no restart of its own: an unconditional one left seconds of black before the main menu")
+    check("Common_ApplyPerformancePresetCheck( changed, error, restartCommands ) && changed && !restartCommands.empty()" in answer,
+          "the screen waits for a restart only when one is needed")
+    check('va( "wait 2\\n%sperformancePresetCheck finish\\n", restartCommands.c_str() )' in answer and "CMD_EXEC_INSERT" in answer,
+          "a needed restart runs ahead of queued commands, two frames after the screen says it is working")
+    check(answer.index("presetCheck.stage = PresetCheckStage::Applying;") < answer.index("CMD_EXEC_INSERT") < answer.rindex("Finish();"),
+          "an apply that needs no restart opens the main menu at once")
 
 
 def compile_version(compiler: str, out: Path, name: str, source: str) -> str:

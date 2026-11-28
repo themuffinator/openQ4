@@ -3718,3 +3718,116 @@ game's view lit), the game's view keeps its 15 cached shadow maps, and the
 four-panel scene that came out dark on Vulkan is lit on both renderers.
 Drawing the model there would need the scene rendered to a target first, as
 the retained interface does for its previews; nothing stock needs it.
+
+## 29. Applying a preset and restarting the renderer (FPS-07), 28 November 2026
+
+The question was the black screen after the system check's Apply (the screen
+that recommends a preset before the main menu when the preset system
+changes), and how long a renderer restart takes in general. Measured with a
+hidden 1280x720 window at the main menu on the reference laptop (RTX 4060),
+warm caches, millisecond console timestamps: the time from the command to the
+main menu's first frame. Nothing is presented in between.
+
+### 29.1 The system check restarted everything, whatever had changed
+
+Apply queued `vid_restart` and `s_restart` for any change. A full video
+restart closes the window and the device, opens them again, loads every image
+and font again and rebuilds every menu document; the sound restart reloads
+the samples. A first launch applies its detected preset through
+`Common_StartupPresetRestartCommands`, which restarts the renderer only for a
+pending renderer module selection or a window that carries the samples itself
+(OpenGL ES, or desktop OpenGL with `r_glWindowMultisample`), and the sound
+device only for the speaker layout or EFX. Everything else in a preset
+reaches the running devices, as the Settings page applies it
+([settings live apply](ui/settings-live-apply.md)). The check now asks the
+same rule, with the values from before the apply.
+
+| Apply on the check, Low to Enhanced (33 settings) | Before | After |
+| --- | ---: | ---: |
+| Vulkan: answer to the main menu's first frame | 3,943 ms | 91 ms |
+| OpenGL | 3,206 ms | 181 ms |
+
+After the change nothing restarts. The log names what followed in the
+background on Vulkan: 2 materials re-parsed for the high-quality hint, and 34
+textures reloaded over 19 frames in 400 ms (at most 24 ms in one frame) while
+the menu was already up. `performancePresetCheck status` afterwards reports
+no setting left to change. Where a restart is needed, the screen is given two
+frames to show that it is working before the window goes away.
+
+### 29.2 What a restart is made of
+
+A plain `vid_restart` at the main menu, Vulkan, 2,723 ms to the first frame:
+
+| Stage | ms |
+| --- | ---: |
+| Shutting the device down | 174 |
+| Device and swapchain | 434 |
+| Images and the console font | 525 |
+| The retained interface's first frame | 1,551 |
+| The frame itself | about 60 |
+
+The last-but-one row was not the fonts the log seemed to name. A CPU sample
+of eight restarts in a row put 22% of the main thread in the JSON reader and
+writer, another 5% in the lexical scans that guard them and 14% in the heap.
+`RefreshResources` saves every loaded document's state, shuts every document
+down, loads each again and restores it, all before anything draws, and ten
+menu documents are loaded at the main menu though one is on screen. A new log
+line gives the phases:
+
+```
+Retained UI resource refresh phases: save=17 shutdown=46 load=1257 restore=231 total=1551 msec, 10 documents, 35218 KB of snapshots
+```
+
+- **Load, 1,257 ms.** Each document was parsed again from its source text,
+  3.5 MB of it on average. The runtime being shut down already holds the
+  parsed model, and models are shared: the refresh keeps it
+  (`Runtime::CopyLoadedDocument`) and loads the document from it. A language
+  change still parses the source.
+- **Restore, 231 ms.** A snapshot carries its document's whole source as its
+  identity, so that a saved game can tell which revision it names. Restoring
+  decoded that copy and compared it with the source for every document. A
+  snapshot the same document wrote begins with the document's own encoded
+  identity byte for byte; compared as bytes it needs no decoding, and only
+  what follows is parsed. Any other snapshot is read in full, as before.
+
+| `vid_restart` at the main menu, to the first frame | Before | After |
+| --- | ---: | ---: |
+| Vulkan | 2,674 to 2,723 ms | 1,644 to 1,739 ms |
+| OpenGL | 2,545 to 2,568 ms | 1,624 to 1,641 ms |
+| of it the interface's refresh | 1,513 to 1,551 ms | 316 to 358 ms |
+| load | 1,208 to 1,257 ms | 185 to 199 ms |
+| restore | 231 to 239 ms | 65 to 81 ms |
+
+At 2560x1440 the restart took 2,979 ms on Vulkan and 2,595 ms on OpenGL
+before; that size was not measured again. In a map with the HUD up there are
+19 documents and 53 MB of snapshots, and the refresh takes 549 ms on OpenGL
+after the change (1,098 ms in one Vulkan run on a loaded machine); it was not
+measured there before.
+
+### 29.3 Checked
+
+- The native interface tests pass with two new snapshot cases: a second
+  `document` member after a recognised identity is refused as the duplicate
+  key it is, and the same snapshot with its identity spelled differently
+  takes the full parse and restores the same instance. Of 329 native tests,
+  324 pass; the five that do not are unrelated to this change (a content
+  file another change moved, a test stand-in missing a new setting, two that
+  fail without it, and one that timed out under load and passes alone).
+- A restart in a map with the HUD shown, on both renderers: the picture
+  after it differs from the picture before it in one HUD element (0.3% of
+  pixels), and the build from before this change shows the same difference
+  in the same place.
+- `performance_preset_check.py` holds the check to the first launch's rule.
+
+### 29.4 What a restart still costs, not changed
+
+- **The device and its images, about a second.** Opening the Vulkan device
+  takes 0.3 s of it, and loading every image again 0.5 s.
+- **The hidden menu documents** are still rebuilt before the first frame
+  (0.2 s for ten). They could wait for the frames after it, but their owners
+  publish state into them while they are hidden, so that needs the restore
+  made on demand for each document.
+- **Nothing is shown during a restart.** The last picture could be kept and
+  drawn first by the new device.
+- Not measured: a slower disk or CPU, a cold cache, 4K, and a restart with
+  the stock interface (which has no documents to rebuild).
