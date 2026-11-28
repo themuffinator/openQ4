@@ -200,6 +200,45 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   unchanged load-time auto skip.
   [Skipping the intro in play](airdefense1-optimization-evidence.md#2026-11-28-skipping-the-intro-in-play).
 
+## The Valkaryne fights on foot, 28 November 2026
+
+- **She no longer stops and stands** (m09). Off her platform she had only a
+  swing inside 400 units, a swing needs its target dead ahead, and nothing
+  turned her towards a player she could see; with her guns blocked or the
+  player on the entrance ledge she had no attack and no reason to move. She
+  now faces you, shoots what her claws cannot reach, fires from where she
+  stands when she cannot close, and walks to where she can see you.
+- **She sidesteps, backs off and leaps.** Her definition animated, recorded
+  and timed all three and never switched them on.
+- **A shockwave guards her platform.** Plugged in, she could not hurt anyone
+  within 200 units. The attack the alpha planned for it (a sound, a ground
+  burst and a ring along the floor, the Makron's stomp) was commented out of
+  her definition and is now hers.
+- **In the first shaft she is plugged in, immune and walking.** She could be
+  killed before her part in the level, rode her splines frozen and twitched
+  from side to side the whole way.
+- **The level's flow.** "Confront The Valkaryne" is announced; a checkpoint
+  follows Navajas's death; the second shaft's exit unlocks from its floor; a
+  quick first descent no longer strands the egg; Markswell's call finishes
+  before the arena turns lethal; starting the escape lift late no longer
+  kills its rider; the last checkpoint is taken as the lift arrives; the
+  lift's music stops when the boss's starts.
+- Her behaviour applies to saves too (her save layout is unchanged). The
+  level's flow repairs are mission revision 6: fresh starts only, and a save
+  keeps the revision it was made with.
+- Not judged in play: the shockwave, evades and leap change how hard the
+  fight is, and all of this was measured on hidden, input-free clients with
+  god mode on.
+- Evidence: hidden, input-free probes on one rebuilt module: 28 attacks and 8 turn
+  steps in 113 seconds on foot with never more than 3.8 seconds idle (before:
+  45 seconds standing beside the player), a shockwave hit at 147 units, 6
+  evades under 29 seconds of fire, the first shaft's rides, immunity and
+  retreat, the second shaft's floor unlock, the post-boss call timed against
+  the arena, revision 5 and 6 save restores, Cryofac's ceiling drop
+  unchanged, `awakening_content_repairs.py` and
+  `awakening_gameplay_contract.py`.
+  [M09 revision 6](awakening-missions.md#m09-revision-6--28-november-2026).
+
 ## The Awakening's finale finishes what it starts, 28 November 2026
 
 - **Boarding the dropship completes "Escape Cryo Facility"** (m09). The

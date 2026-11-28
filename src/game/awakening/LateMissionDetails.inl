@@ -67,9 +67,10 @@ void Awakening_StartLateMissionDetails() {
 		Awakening_StartCryofacDetails();
 		return;
 	}
-	// Revision 5 keeps revision 4's panels; their callbacks live in whichever
-	// revision this map compiled.
-	const char *finaleNamespace = gameLocal.program.FindFunction( "oq4_m09_v5::main" ) ? "oq4_m09_v5" :
+	// Revisions 5 and 6 keep revision 4's panels; their callbacks live in
+	// whichever revision this map compiled.
+	const char *finaleNamespace = gameLocal.program.FindFunction( "oq4_m09_v6::main" ) ? "oq4_m09_v6" :
+		gameLocal.program.FindFunction( "oq4_m09_v5::main" ) ? "oq4_m09_v5" :
 		gameLocal.program.FindFunction( "oq4_m09_v4::main" ) ? "oq4_m09_v4" : NULL;
 	if ( !Awakening_LateCampaignActive() || !finaleNamespace ||
 		idStr::Icmp( gameLocal.GetMapName(), "maps/game/m09_valkaryne" ) ) { return; }

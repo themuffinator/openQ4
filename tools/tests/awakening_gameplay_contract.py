@@ -100,6 +100,66 @@ def check_valkaryne() -> None:
                            "PlayAnim( ANIMCHANNEL_TORSO, volley", "enemy.fl.lockOrigin = true;"),
                   "riMonsterValkaryne::State_Torso_PluginAttackBig")
 
+    # Docked and inside her volleys' minimum range she uses the shockwave her
+    # definition still carries the pieces of, on the volleys' timer.
+    require_order(actions, ("if ( docked ) {", "enemy.range < actionPluginAttackBig.minRange",
+                            "actionTimerSpecialAttack.IsDone( actionTime )", '"Torso_PluginShockwave"',
+                            "PerformAction( &actionPluginAttackBig,", "return CheckMobileActions();"),
+                  "riMonsterValkaryne::CheckActions")
+    shock = function_body(source, "stateResult_t riMonsterValkaryne::State_Torso_PluginShockwave(",
+                          "Monster_Valkaryne.cpp")
+    require_order(shock, ('"snd_shockwave"', "VALKARYNE_SHOCKWAVE_WINDUP", '"fx_stomp_wave"',
+                          "PostEventMS( &EV_Valkaryne_Shockwave, 0, origin, VALKARYNE_SHOCKWAVE_START );"),
+                  "riMonsterValkaryne::State_Torso_PluginShockwave")
+    ring = function_body(source, "void riMonsterValkaryne::Event_Shockwave(", "Monster_Valkaryne.cpp")
+    require_order(ring, ("radius > combat.attackRange[1]", '"def_valkarye_shockwave_damage"', "->team == team",
+                         "VALKARYNE_SHOCKWAVE_BELOW", "VALKARYNE_SHOCKWAVE_WIDTH", "FastWorldTrace(",
+                         "ent->Damage( this, this, dir, damageDef, 1.0f, 0 );",
+                         "radius + VALKARYNE_SHOCKWAVE_STEP"),
+                  "riMonsterValkaryne::Event_Shockwave")
+
+    # Undocked: she faces the enemy she last saw, turns in the clips' 45 degree
+    # steps, shoots what her arms cannot reach, reaches as far as her plugged-in
+    # volleys when she cannot close, and never stands with nothing to do. Her
+    # authored action settings are put back after each check.
+    mobile = function_body(source, "bool riMonsterValkaryne::CheckMobileActions(", "Monster_Valkaryne.cpp")
+    require_order(mobile, ("GetBindMaster() != NULL", "combat.tacticalMaskAvailable |= AITACTICAL_MELEE_BIT;",
+                           "TurnToward( enemy.lastKnownPosition );", "delta >= VALKARYNE_TURN_STEP",
+                           '"Torso_TurnRight90"', "delta <= -VALKARYNE_TURN_STEP", '"Torso_TurnLeft90"',
+                           "actionTime - quietActionTime > VALKARYNE_QUIET_TIME",
+                           "enemy.range < authoredMinRange && !TestMelee()", "actionRangedAttack.minRange = 0.0f;",
+                           "actionRangedAttack.maxRange = Max( authoredMaxRange, longReach );",
+                           "const bool acted = idAI::CheckActions();",
+                           "actionRangedAttack.minRange = authoredMinRange;",
+                           "actionRangedAttack.maxRange = authoredMaxRange;",
+                           "actionMeleeAttack.fl.disabled = authoredMeleeOff;",
+                           "combat.attackRange[1] = longReach;", "MoveToEnemy();"),
+                  "riMonsterValkaryne::CheckMobileActions")
+    require(source, "static const float	VALKARYNE_TURN_STEP		= 45.0f;", "the turn clips rotate 45 degrees")
+    # one that was never undocked (Cryofac's) keeps the expansion's turn steps and nothing else
+    require_order(mobile, ("if ( actionRangedAttack.fl.disabled ) {", "lookMax.yaw * VALKARYNE_TURN_FRACTION",
+                           "!enemy.fl.inFov", "return idAI::CheckActions();",
+                           "combat.tacticalMaskAvailable |= AITACTICAL_MELEE_BIT;"),
+                  "riMonsterValkaryne::CheckMobileActions")
+    # her unused actions are switched with her dock state, and the leap gets a range
+    docking = function_body(source, "void riMonsterValkaryne::SetDocked(", "Monster_Valkaryne.cpp")
+    require_order(docking, ("fl.neverDormant = true;", "actionEvadeLeft.fl.disabled = dock;",
+                            "actionEvadeRight.fl.disabled = dock;", "actionJumpBack.fl.disabled = dock;",
+                            "actionLeapAttack.fl.disabled = dock;",
+                            "actionLeapAttack.minRange = actionMeleeAttack.maxRange;",
+                            "actionLeapAttack.maxRange = actionMeleeAttack.maxRange + VALKARYNE_LEAP_MARGIN;"),
+                  "riMonsterValkaryne::SetDocked")
+    protected = function_body(source, "bool riMonsterValkaryne::DamageProtected(", "Monster_Valkaryne.cpp")
+    require(protected, "|| GetBindMaster() != NULL;", "a Valkaryne carried by a script mover is not killed")
+    # none of this is saved: her save layout is the four fields it was
+    save = function_body(source, "void riMonsterValkaryne::Save(", "Monster_Valkaryne.cpp")
+    if [line.strip() for line in save.splitlines() if line.strip()] != [
+            "actionPluginAttackBig.Save( savefile );", "savefile->WriteBool( docked );",
+            "savefile->WriteBool( undockRequested );", "savefile->WriteInt( nextTurnTime );"]:
+        raise AssertionError("riMonsterValkaryne::Save: her save layout changed")
+    # ai_debugActions also traces movement, the tool these were found with
+    require(read("src/game/ai/AI_Actions.cpp"), "void idAI::DebugMoveTrace ( const char* note ) {", "AI_Actions.cpp")
+
 
 def check_target_filter() -> None:
     source = read("src/game/ai/AI.cpp")

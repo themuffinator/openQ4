@@ -14,11 +14,44 @@
 	three docked volleys at random: twin railguns, grenades or the long
 	death ray (the expansion fired only the death ray).
 
-	Undocked: undock() plays "plugin_to_idle" and hands her her ranged and
-	melee attacks back. She now turns only in 90 degree steps
-	("turn_right_90" / "turn_left_90"), whenever the way she wants to face is
-	more than three quarters of her head's look range away, or her enemy is
-	out of sight on that side.
+	Those volleys start 200 units out, and inside that she had nothing: an
+	enemy standing against her was safe. Her definition still carries what
+	was meant for it, commented out: action_pluginAttackShockwave, range 0 to
+	200, played on her plugged-in pose with "fx_stomp_wave" and the Makron's
+	stomp (Frame_StompAttack), beside the live keys
+	"def_valkarye_shockwave_damage" and "snd_shockwave". openQ4 gives her that
+	attack: the sound, then the ground burst and a ring that runs outward
+	along her floor as the Makron's does (its start, width and speed), hurting
+	enemies it passes who have not jumped it. The ring stops at 512 units, her
+	attack range; the half second between sound and ring is openQ4's.
+
+	Undocked: undock() plays "plugin_to_idle" and hands her her attacks back.
+	The expansion's code gave her ranged and melee attacks and turned her only
+	in steps ("turn_right_90" / "turn_left_90"), and only once her enemy had
+	left her field of view. That left her standing idle in ordinary play:
+
+	- Inside 400 units she can only swing, and a swing starts only with the
+	  enemy within five degrees of straight ahead. Nothing turned her towards
+	  an enemy she could see, so she stood and watched.
+	- With her enemy in sight but her guns blocked, or on a ledge her arms
+	  cannot reach, she had no attack and no reason to move.
+	- With no firing position inside her 512 unit attack range (an enemy on
+	  the arena's entrance ledge), she fell back to standing still.
+	- Carried by a script mover (the first shaft's splines) she played her
+	  turn steps back and forth for the whole ride.
+
+	openQ4 keeps her authored ranges, timers and animations and adds what was
+	missing around them. She faces the enemy she last saw whenever she stands:
+	a turn step (the clips rotate 45 degrees) for 45 degrees or more, her
+	"turn_rate" for the rest. An enemy her arms cannot reach is shot instead.
+	An enemy she cannot get near is shot from where she stands, as far as her
+	plugged-in volleys reach, and she walks towards one she has had nothing
+	to do about for three seconds. With nowhere inside her attack range to
+	fight from she takes any place she can see her enemy from, out to that
+	same reach, and looks for a closer one again every eight seconds. Her
+	evade, jump back and leap actions, for
+	which her definition sets animations, sounds and timers but which the
+	expansion never switched on, are hers once she is undocked.
 
 	She spawns with her ranged and melee attacks off, as the expansion's did:
 	she fights only after the script has docked and undocked her. Her attacks
@@ -69,13 +102,23 @@ private:
 	bool					docked;
 	bool					undockRequested;
 	int						nextTurnTime;
+	int						quietActionTime;	// actionTime when she last had something to do; not saved
+	int						shockwaveTime;		// next stage of a shockwave in progress; not saved
+	int						vantageEndTime;		// when a long-range position search lapses; not saved
+
+	float					AuthoredReach( void ) const;
+	void					NoticeShotsAtBody( void );
+
+	bool					CheckMobileActions( void );
 
 	void					Event_Docked( void );
 	void					Event_Undock( void );
+	void					Event_Shockwave( const idVec3 &origin, float radius );
 
 	stateResult_t			State_Killed( const stateParms_t &parms );
 	stateResult_t			State_Undock( const stateParms_t &parms );
 	stateResult_t			State_Torso_PluginAttackBig( const stateParms_t &parms );
+	stateResult_t			State_Torso_PluginShockwave( const stateParms_t &parms );
 	stateResult_t			State_Torso_TurnRight90( const stateParms_t &parms );
 	stateResult_t			State_Torso_TurnLeft90( const stateParms_t &parms );
 	stateResult_t			TurnNinety( const stateParms_t &parms, const char *anim );
@@ -83,21 +126,46 @@ private:
 	CLASS_STATES_PROTOTYPE( riMonsterValkaryne );
 };
 
+// the shockwave's ring, one step outward a frame
+static const idEventDef EV_Valkaryne_Shockwave( "<valkaryneShockwave>", "vf" );
+
 CLASS_DECLARATION( idAI, riMonsterValkaryne )
-	EVENT( EV_Valkaryne_Docked,	riMonsterValkaryne::Event_Docked )
-	EVENT( EV_Valkaryne_Undock,	riMonsterValkaryne::Event_Undock )
+	EVENT( EV_Valkaryne_Docked,		riMonsterValkaryne::Event_Docked )
+	EVENT( EV_Valkaryne_Undock,		riMonsterValkaryne::Event_Undock )
+	EVENT( EV_Valkaryne_Shockwave,	riMonsterValkaryne::Event_Shockwave )
 END_CLASS
 
 CLASS_STATES_DECLARATION( riMonsterValkaryne )
 	STATE( "State_Killed",			riMonsterValkaryne::State_Killed )
 	STATE( "Undock",				riMonsterValkaryne::State_Undock )
 	STATE( "Torso_PluginAttackBig",	riMonsterValkaryne::State_Torso_PluginAttackBig )
+	STATE( "Torso_PluginShockwave",	riMonsterValkaryne::State_Torso_PluginShockwave )
 	STATE( "Torso_TurnRight90",		riMonsterValkaryne::State_Torso_TurnRight90 )
 	STATE( "Torso_TurnLeft90",		riMonsterValkaryne::State_Torso_TurnLeft90 )
 END_CLASS_STATES
 
 static const int	VALKARYNE_TURN_DELAY	= 250;
+// the expansion's turn steps: past this share of her head's look range
 static const float	VALKARYNE_TURN_FRACTION	= 0.75f;
+// what the "turn_left_90" and "turn_right_90" clips actually rotate her
+static const float	VALKARYNE_TURN_STEP		= 45.0f;
+// action time with an enemy, standing, and nothing to do before she closes in
+static const int	VALKARYNE_QUIET_TIME	= 3000;
+// how long she keeps a long-range vantage before looking for a closer place
+static const int	VALKARYNE_VANTAGE_TIME	= 8000;
+// the leap carries her 193 units: it is for an enemy just outside her arms
+static const float	VALKARYNE_LEAP_MARGIN	= 200.0f;
+// The shockwave ring: the Makron's start, width and step a frame
+// (monster_makron's stomp_start_size, stomp_width and stomp_speed).
+static const float	VALKARYNE_SHOCKWAVE_START	= 32.0f;
+static const float	VALKARYNE_SHOCKWAVE_WIDTH	= 32.0f;
+static const float	VALKARYNE_SHOCKWAVE_STEP	= 12.0f;
+// it runs along her own floor: her perch sits up to 22 units above it
+static const float	VALKARYNE_SHOCKWAVE_BELOW	= 48.0f;
+static const float	VALKARYNE_SHOCKWAVE_ABOVE	= 16.0f;
+static const float	VALKARYNE_SHOCKWAVE_EYE		= 48.0f;
+static const int	VALKARYNE_SHOCKWAVE_WINDUP	= 500;
+static const int	VALKARYNE_SHOCKWAVE_RECOVER	= 900;
 
 /*
 ================
@@ -108,6 +176,9 @@ riMonsterValkaryne::riMonsterValkaryne( void ) {
 	docked = false;
 	undockRequested = false;
 	nextTurnTime = 0;
+	quietActionTime = -1;
+	shockwaveTime = 0;
+	vantageEndTime = 0;
 }
 
 /*
@@ -122,6 +193,26 @@ void riMonsterValkaryne::Spawn( void ) {
 	actionPluginAttackBig.fl.disabled = false;
 	actionRangedAttack.fl.disabled = true;
 	actionMeleeAttack.fl.disabled = true;
+
+	NoticeShotsAtBody();
+}
+
+/*
+================
+riMonsterValkaryne::NoticeShotsAtBody
+
+An AI notices a shot (for its evades) when the shot's line passes its
+collision box grown by "shotAtReactionRange", 16 units unless its definition
+says otherwise. Hers says nothing, her box is 80 units tall and she stands
+266: fire at her body passed 74 units over the box and never counted, so the
+evades her definition sets up could not start. Grown by 160 it reaches her
+head. A definition that gives the key keeps its own value.
+================
+*/
+void riMonsterValkaryne::NoticeShotsAtBody( void ) {
+	if ( !spawnArgs.FindKey( "shotAtReactionRange" ) ) {
+		spawnArgs.Set( "shotAtReactionRange", "160" );
+	}
 }
 
 /*
@@ -146,6 +237,15 @@ void riMonsterValkaryne::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( docked );
 	savefile->ReadBool( undockRequested );
 	savefile->ReadInt( nextTurnTime );
+	quietActionTime = -1;
+	shockwaveTime = 0;
+	vantageEndTime = 0;
+	NoticeShotsAtBody();
+	if ( docked || spawnArgs.GetBool( "openq4_dockingComplete" ) ) {
+		fl.neverDormant = true;
+	}
+	// a save made during a long-range search: her range is the definition's
+	combat.attackRange[1] = Min( combat.attackRange[1], AuthoredReach() );
 	if ( docked ) {
 		// Older saves may have been made before docking suspended gravity.
 		if ( !spawnArgs.FindKey( "openq4_dockedPreviousNoGravity" ) ) {
@@ -179,9 +279,31 @@ void riMonsterValkaryne::SetDocked( bool dock ) {
 		spawnArgs.Delete( "openq4_dockedPreviousNoGravity" );
 	}
 	docked = dock;
+	// Once the script has plugged her in she is part of a fight or a ride,
+	// and stays awake for it whatever areas the player's connects to. (An AI
+	// in an area closed off from the player's sleeps where it stands.)
+	fl.neverDormant = true;
 	actionPluginAttackBig.fl.disabled = !dock;
 	actionRangedAttack.fl.disabled = dock;
 	actionMeleeAttack.fl.disabled = dock;
+
+	// Her definition gives these animations, sounds and timers, and like her
+	// ranged and melee attacks it never switches them on: the expansion's code
+	// enabled those two and left these. They are part of her mobile phase.
+	actionEvadeLeft.fl.disabled = dock;
+	actionEvadeRight.fl.disabled = dock;
+	actionJumpBack.fl.disabled = dock;
+	actionLeapAttack.fl.disabled = dock;
+	if ( !dock ) {
+		// The leap has no range of its own. Without one it would replace her
+		// guns across her whole attack range, so it covers the band just
+		// outside her arms' reach.
+		if ( actionLeapAttack.minRange == 0.0f && actionLeapAttack.maxRange <= 0.0f ) {
+			actionLeapAttack.minRange = actionMeleeAttack.maxRange;
+			actionLeapAttack.maxRange = actionMeleeAttack.maxRange + VALKARYNE_LEAP_MARGIN;
+		}
+		quietActionTime = -1;
+	}
 }
 
 /*
@@ -257,7 +379,9 @@ bool riMonsterValkaryne::DamageProtected( void ) const {
 	// their authored damage rules. Store the phase in already-serialized args.
 	const bool awaitingSphere = spawnArgs.GetString( "requestDocking" )[0] &&
 		!spawnArgs.GetBool( "openq4_dockingComplete" ) && actionRangedAttack.fl.disabled;
-	return docked || undockRequested || awaitingSphere;
+	// One carried by a script mover (the first shaft's, which the script goes
+	// on to command) is scenery until that script plugs her in.
+	return docked || undockRequested || awaitingSphere || GetBindMaster() != NULL;
 }
 
 void riMonsterValkaryne::AdjustHealthByDamage( int damage ) {
@@ -306,24 +430,148 @@ bool riMonsterValkaryne::CheckActions( void ) {
 	}
 
 	if ( docked ) {
+		// inside her volleys' minimum range: the shockwave, on the volleys' timer
+		if ( enemy.ent && IsEnemyVisible() && enemy.range < actionPluginAttackBig.minRange &&
+			 !actionPluginAttackBig.fl.disabled && actionTimerSpecialAttack.IsDone( actionTime ) ) {
+			PerformAction( "Torso_PluginShockwave", 4, true );
+			actionTimerSpecialAttack.Reset( actionTime, actionPluginAttackBig.diversity, 2.0f - combat.aggressiveScale );
+			return true;
+		}
 		if ( PerformAction( &actionPluginAttackBig, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerSpecialAttack ) ) {
 			return true;
 		}
-	} else if ( !move.fl.moving && gameLocal.time > nextTurnTime ) {
-		// she turns in 90 degree steps, never smoothly
+		return idAI::CheckActions();
+	}
+
+	return CheckMobileActions();
+}
+
+/*
+================
+riMonsterValkaryne::AuthoredReach
+
+The far end of her definition's attack range, which a vantage search widens
+for a while.
+================
+*/
+float riMonsterValkaryne::AuthoredReach( void ) const {
+	return spawnArgs.GetVec2( "attackRange", "0 1000" )[1];
+}
+
+/*
+================
+riMonsterValkaryne::CheckMobileActions
+
+Undocked: face the enemy, turn in steps, attack, and never stand with an
+enemy and nothing to do.
+================
+*/
+bool riMonsterValkaryne::CheckMobileActions( void ) {
+	if ( GetBindMaster() != NULL ) {
+		// carried by a script mover, which turns her: no turn steps of her own
+		return idAI::CheckActions();
+	}
+
+	if ( actionRangedAttack.fl.disabled ) {
+		// Never undocked: Cryofac's set-piece Valkarynes, and one the script
+		// has yet to plug in. She has no attacks, and keeps the expansion's
+		// turn steps as they were; what follows is for the fight.
+		if ( !move.fl.moving && gameLocal.time > nextTurnTime ) {
+			const float delta = idMath::AngleNormalize180( move.ideal_yaw - move.current_yaw );
+			const float limit = lookMax.yaw * VALKARYNE_TURN_FRACTION;
+			if ( delta > limit || ( delta > 0.0f && !enemy.fl.inFov ) ) {
+				PerformAction( "Torso_TurnRight90", 4, true );
+				return true;
+			}
+			if ( delta < -limit || ( delta < 0.0f && !enemy.fl.inFov ) ) {
+				PerformAction( "Torso_TurnLeft90", 4, true );
+				return true;
+			}
+		}
+		return idAI::CheckActions();
+	}
+
+	const bool hasEnemy = enemy.ent != NULL;
+	if ( hasEnemy ) {
+		// With no firing position in reach she walks at her enemy instead of
+		// standing as a turret. Ranged combat still comes first.
+		combat.tacticalMaskAvailable |= AITACTICAL_MELEE_BIT;
+		if ( !move.fl.moving ) {
+			TurnToward( enemy.lastKnownPosition );
+		}
+	}
+
+	if ( !move.fl.moving && gameLocal.time > nextTurnTime ) {
 		const float delta = idMath::AngleNormalize180( move.ideal_yaw - move.current_yaw );
-		const float limit = lookMax.yaw * VALKARYNE_TURN_FRACTION;
-		if ( delta > limit || ( delta > 0.0f && !enemy.fl.inFov ) ) {
+		if ( delta >= VALKARYNE_TURN_STEP ) {
 			PerformAction( "Torso_TurnRight90", 4, true );
 			return true;
 		}
-		if ( delta < -limit || ( delta < 0.0f && !enemy.fl.inFov ) ) {
+		if ( delta <= -VALKARYNE_TURN_STEP ) {
 			PerformAction( "Torso_TurnLeft90", 4, true );
 			return true;
 		}
 	}
 
-	return idAI::CheckActions();
+	if ( quietActionTime < 0 || !hasEnemy || move.fl.moving ) {
+		quietActionTime = actionTime;
+	}
+	const bool quiet = actionTime - quietActionTime > VALKARYNE_QUIET_TIME;
+
+	const float authoredReach = AuthoredReach();
+	const float longReach = Max( authoredReach, actionPluginAttackBig.maxRange );
+	bool vantage = combat.attackRange[1] > authoredReach;
+	if ( vantage && ( !hasEnemy || gameLocal.time > vantageEndTime ) ) {
+		// look again for a place inside her own range
+		combat.attackRange[1] = authoredReach;
+		vantage = false;
+		ForceTacticalUpdate();
+	}
+
+	// Her authored attacks leave two holes, filled here for this one check
+	// and put back, so her saved action settings stay the definition's.
+	const float authoredMinRange = actionRangedAttack.minRange;
+	const float authoredMaxRange = actionRangedAttack.maxRange;
+	const bool authoredMeleeOff = actionMeleeAttack.fl.disabled;
+	if ( hasEnemy && enemy.range < authoredMinRange && !TestMelee() ) {
+		// inside her guns' minimum range, but above or below her arms or
+		// behind something: shoot
+		actionRangedAttack.minRange = 0.0f;
+		actionMeleeAttack.fl.disabled = true;
+	}
+	if ( hasEnemy && ( quiet || vantage || combat.tacticalCurrent == AITACTICAL_TURRET ) ) {
+		// she cannot get nearer: her guns reach as far as they do plugged in
+		actionRangedAttack.maxRange = Max( authoredMaxRange, longReach );
+	}
+	const bool acted = idAI::CheckActions();
+	actionRangedAttack.minRange = authoredMinRange;
+	actionRangedAttack.maxRange = authoredMaxRange;
+	actionMeleeAttack.fl.disabled = authoredMeleeOff;
+
+	if ( acted ) {
+		quietActionTime = actionTime;
+		return true;
+	}
+	if ( quiet ) {
+		// an enemy, and nothing she can do about it from here
+		quietActionTime = actionTime;
+		if ( combat.tacticalCurrent == AITACTICAL_TURRET && !vantage ) {
+			// No place inside her range to fight from, and no way to her
+			// enemy: ranged combat may take any place she can see it from.
+			if ( DebugActions() ) {
+				gameLocal.Printf( "%d %s: seeking a vantage\n", gameLocal.time, name.c_str() );
+			}
+			combat.attackRange[1] = longReach;
+			vantageEndTime = gameLocal.time + VALKARYNE_VANTAGE_TIME;
+			ForceTacticalUpdate();
+		} else {
+			if ( DebugActions() ) {
+				gameLocal.Printf( "%d %s: closing in\n", gameLocal.time, name.c_str() );
+			}
+			MoveToEnemy();
+		}
+	}
+	return false;
 }
 
 /*
@@ -434,6 +682,93 @@ stateResult_t riMonsterValkaryne::State_Torso_PluginAttackBig( const stateParms_
 			return AnimDone( ANIMCHANNEL_TORSO, parms.blendFrames ) ? SRESULT_DONE : SRESULT_WAIT;
 	}
 	return SRESULT_ERROR;
+}
+
+/*
+================
+riMonsterValkaryne::State_Torso_PluginShockwave
+
+She keeps her plugged-in pose, as the definition's commented-out
+"plugin_shockwave_attack" did (idle_plugin with the effect and the stomp).
+================
+*/
+stateResult_t riMonsterValkaryne::State_Torso_PluginShockwave( const stateParms_t &parms ) {
+	enum {
+		STAGE_INIT,
+		STAGE_WINDUP,
+		STAGE_RECOVER
+	};
+	switch ( parms.stage ) {
+		case STAGE_INIT:
+			StartSound( "snd_shockwave", SND_CHANNEL_WEAPON, 0, false, NULL );
+			shockwaveTime = gameLocal.time + VALKARYNE_SHOCKWAVE_WINDUP;
+			return SRESULT_STAGE( STAGE_WINDUP );
+
+		case STAGE_WINDUP: {
+			if ( gameLocal.time < shockwaveTime ) {
+				return SRESULT_WAIT;
+			}
+			const idVec3 origin = physicsObj.GetOrigin();
+			if ( DebugActions() ) {
+				gameLocal.Printf( "%d %s: shockwave\n", gameLocal.time, name.c_str() );
+			}
+			gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_stomp_wave" ), origin, idVec3( 0.0f, 0.0f, 1.0f ).ToMat3(), false, origin );
+			PostEventMS( &EV_Valkaryne_Shockwave, 0, origin, VALKARYNE_SHOCKWAVE_START );
+			shockwaveTime = gameLocal.time + VALKARYNE_SHOCKWAVE_RECOVER;
+			return SRESULT_STAGE( STAGE_RECOVER );
+		}
+
+		case STAGE_RECOVER:
+			return gameLocal.time < shockwaveTime ? SRESULT_WAIT : SRESULT_DONE;
+	}
+	return SRESULT_ERROR;
+}
+
+/*
+================
+riMonsterValkaryne::Event_Shockwave
+
+One step of the ring: enemies standing in it on her floor, in sight of its
+centre, take the shockwave's damage once as it passes.
+================
+*/
+void riMonsterValkaryne::Event_Shockwave( const idVec3 &origin, float radius ) {
+	if ( aifl.dead || radius > combat.attackRange[1] ) {
+		return;
+	}
+
+	idEntity *entities[ MAX_GENTITIES ];
+	const int count = gameLocal.EntitiesWithinRadius( origin, radius, entities, MAX_GENTITIES );
+	const char *damageDef = spawnArgs.GetString( "def_valkarye_shockwave_damage" );
+	for ( int i = 0; i < count; i++ ) {
+		idEntity *ent = entities[ i ];
+		if ( !ent || ent == this || !ent->fl.takedamage || !ent->IsType( idActor::GetClassType() ) ||
+			 static_cast<idActor *>( ent )->team == team ) {
+			continue;
+		}
+		const idVec3 &target = ent->GetPhysics()->GetOrigin();
+		const float height = target.z - origin.z;
+		if ( height < -VALKARYNE_SHOCKWAVE_BELOW || height > VALKARYNE_SHOCKWAVE_ABOVE ) {
+			continue;
+		}
+		const float dist = ( target - origin ).LengthFast();
+		if ( dist < radius - VALKARYNE_SHOCKWAVE_WIDTH || dist > radius ) {
+			continue;
+		}
+		// in sight of her body: her feet sit inside her platform
+		modelTrace_t result;
+		if ( gameRenderWorld->FastWorldTrace( result, origin + idVec3( 0.0f, 0.0f, VALKARYNE_SHOCKWAVE_EYE ), ent->GetPhysics()->GetCenterMass() ) ) {
+			continue;
+		}
+		idVec3 dir = target - origin;
+		dir.NormalizeFast();
+		if ( DebugActions() ) {
+			gameLocal.Printf( "%d %s: shockwave hits %s at %d\n", gameLocal.time, name.c_str(), ent->GetName(), (int)dist );
+		}
+		ent->Damage( this, this, dir, damageDef, 1.0f, 0 );
+	}
+
+	PostEventMS( &EV_Valkaryne_Shockwave, gameLocal.msec, origin, radius + VALKARYNE_SHOCKWAVE_STEP );
 }
 
 /*

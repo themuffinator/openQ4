@@ -109,6 +109,53 @@ M09_V5_ANCHORS = (
 )
 # relays the lift call panel fires on every press: (relay, its call)
 M09_ONCE_RELAYS = (("trigger_relay_7", "domeRoomJump1"), ("trigger_relay_26", "valktauntThree"))
+# Revision 6 of the finale (docs/dev/awakening-missions.md, "M09 revision 6"):
+# each anchor as the C++ string literal spells it, and a token its replacement adds.
+M09_V6_EDITS = (
+    (r'"\t$valkaryne01.becomePassive( 1 );\n\t//aiScriptedAnimLoop( $valkaryne01, \"idle\", 10 );"',
+     r"entValkaryne = $valkaryne01;\n\tentValkaryne.docked();"),
+    (r'"void valk01_moves()\n{"', 'valk.scriptedAnim( "walk", 8, 1, 0 );'),
+    (r'"$mvr_valk01.startSpline( $spline_valk01 );"', "thread openq4_valk01_stride();"),
+    (r'"$mvr_valk01.startSpline( $spline_valk04 );"', "thread openq4_valk01_stride();"),
+    (r'"p = sys.getEntity( \"obj_project_navajas\" );\n\tif ( p ) { sys.trigger( p ); }"',
+     '"thread openq4_escortObjective();"'),
+    (r'"void moveIceCubeDown()\n{"', "float openq4_eggParked = 0;"),
+    (r'"\t//Move the Valk into the tube\n\t$mover_icecube.bind( $mover_icecube_trackthing );"',
+     "while ( !openq4_eggParked && sys.getTime() < 100 )"),
+    (r'"void navajasDies()\n{"', '$func_door_95.lock( 0 );'),
+    (r'"\tentValkaryne = $valk_attacker01;\n\tentValkaryne.docked();\n}"',
+     r"sys.trigger( $SAVEME_BITCH );\n\tthread openq4_shaft2Floor();"),
+    (r'"\tsys.trigger( $music_valk_intro );"', r"$music_elevator.Off();"),
+    (r'"\t//blow some shit up and stuff\n\tsys.wait( 4 );\n\tthread m10_giveObjective( 2 );\n\tthread markswellIsMrObvious();"',
+     r"thread markswellIsMrObvious();\n\t//blow some shit up and stuff\n\tsys.wait( 4 );"),
+    (r'"\tsys.wait( 15 );\n\tif( !PLAYER_ON_EXIT_ELEVATOR ) {\n\t\tthread escapeSeqExplosions();"',
+     "!$exit_elevator.isMoving()"),
+    (r'"\tsys.wait( 2 );\n\tsys.trigger( $SAVEME_BITCH );\n\tsys.waitFor( $mover_4door_5 );"',
+     r'"\tsys.wait( 2 );\n\tsys.waitFor( $mover_4door_5 );"'),
+    (r'"void esc_elevatorUp()\n{"', r"void esc_elevatorUp()\n{\n\tsys.trigger( $SAVEME_BITCH );"),
+)
+# the installed script each revision 6 anchor must match exactly once. The
+# objective helper's is the installed line; revision 1 rewrites it first.
+M09_V6_ANCHORS = (
+    "\t$valkaryne01.becomePassive( 1 );\n\t//aiScriptedAnimLoop( $valkaryne01, \"idle\", 10 );",
+    "void valk01_moves()\n{",
+    "$mvr_valk01.startSpline( $spline_valk01 );",
+    "$mvr_valk01.startSpline( $spline_valk02 );",
+    "$mvr_valk01.startSpline( $spline_valk03 );",
+    "$mvr_valk01.startSpline( $spline_valk04 );",
+    "void m10_giveObjective( float n )\n{",
+    "\tsys.trigger( $obj_project_navajas );",
+    "void moveIceCubeDown()\n{",
+    "\t$mover_icecube_trackthing.moveTo( $cube_null_1 );\n\tsys.waitFor( $mover_icecube_trackthing );\n}",
+    "\t//Move the Valk into the tube\n\t$mover_icecube.bind( $mover_icecube_trackthing );",
+    "void navajasDies()\n{",
+    "\tentValkaryne = $valk_attacker01;\n\tentValkaryne.docked();\n}",
+    "\tsys.trigger( $music_valk_intro );",
+    "\t//blow some shit up and stuff\n\tsys.wait( 4 );\n\tthread m10_giveObjective( 2 );\n\tthread markswellIsMrObvious();",
+    "\tsys.wait( 15 );\n\tif( !PLAYER_ON_EXIT_ELEVATOR ) {\n\t\tthread escapeSeqExplosions();",
+    "\tsys.wait( 2 );\n\tsys.trigger( $SAVEME_BITCH );\n\tsys.waitFor( $mover_4door_5 );",
+    "void esc_elevatorUp()\n{",
+)
 # Revision 3 of the bio-processing facility (MissionM05M06.inl, awakeningBioV3;
 # docs/dev/awakening-m05-m06.md, "Revision 3"): each anchor as the installed
 # script spells it, which must match exactly once.
@@ -331,21 +378,36 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
     if len(tables["m01lines"]) != len(set(tables["m01lines"])):
         raise AssertionError(f"{M01_RADIO_SCRIPT}: a draft line is placed twice")
 
-    # The finale's revision 5 (docs/dev/awakening-missions.md, "M09 revision 5").
+    # The finale's revisions 5 and 6 (docs/dev/awakening-missions.md, "M09
+    # revision 5" and "M09 revision 6"). Fresh starts compile revision 6; a
+    # save keeps the revision it was made with, so revision 5 stays as it is.
     require(late, 'awakeningM09Version5 = "maps/game/m09_valkaryne.openq4-v5.script"', "LateMissions.inl")
-    require(late, "gameLocal.program.CompileFile( awakeningM09Version5 );", "Awakening_PrepareLateMission")
-    require(late, 'worldArgs.Set( "call", "oq4_m09_v5::main" );', "Awakening_PrepareLateMission")
+    require(late, 'awakeningM09Version6 = "maps/game/m09_valkaryne.openq4-v6.script"', "LateMissions.inl")
+    require(late, "gameLocal.program.CompileFile( awakeningM09Version6 );", "Awakening_PrepareLateMission")
+    require(late, 'worldArgs.Set( "call", "oq4_m09_v6::main" );', "Awakening_PrepareLateMission")
     require(late, "const bool version4 = version5 || path.Icmp( awakeningM09Version4 ) == 0;",
             "revision 5 builds on revision 4")
+    require(late, "const bool version5 = version6 || path.Icmp( awakeningM09Version5 ) == 0;",
+            "revision 6 builds on revision 5")
+    require(late, 'source.Replace( "namespace oq4_m09_v5", "namespace oq4_m09_v6" );', "revision 6 namespace")
+    sixth = late[late.index("sixthFinaleEdits[] = {"):]
+    for before, after in M09_V6_EDITS:
+        require(sixth, before, "LateMissions.inl v6 anchors")
+        require(sixth, after, "LateMissions.inl v6 edits")
+    # the helper's body is replaced before the new function, which repeats it, is added
+    if sixth.index('"thread openq4_escortObjective();"') > sixth.index("void openq4_escortObjective()"):
+        raise AssertionError("LateMissions.inl: revision 6 adds openq4_escortObjective before replacing the helper's body")
     for before, after in M09_V5_EDITS:
         require(late, before, "LateMissions.inl v5 anchors")
         require(late, after, "LateMissions.inl v5 edits")
-    require(late, 'args.Set( "call", "oq4_m09_v5::openq4_valk01_retreat" );', "trigger_once_77")
+    require(late, 'args.Set( "call", va( "%sopenq4_valk01_retreat", finaleNamespace ) );', "trigger_once_77")
+    require(late, 'const char *finaleNamespace = finaleVersion6 ? "oq4_m09_v6::" :', "revision 6 callbacks")
     for relay, call in M09_ONCE_RELAYS:
         require(late, f'!idStr::Icmp( args.GetString( "name" ), "{relay}" )', "call-panel relays")
         require(late, f'!idStr::Icmp( args.GetString( "call" ), "map_m09::{call}" )', "call-panel relays")
     require(details, 'args.Set( "call", va( "%s::%s", finaleNamespace, panel.callback ) );',
             "seal panels call the compiled revision")
+    require(details, 'gameLocal.program.FindFunction( "oq4_m09_v6::main" ) ? "oq4_m09_v6"', "seal panels")
     require(details, 'gameLocal.program.FindFunction( "oq4_m09_v5::main" ) ? "oq4_m09_v5"', "seal panels")
 
     # The bio-processing facility's revision 3.
@@ -702,6 +764,58 @@ def check_m09_finale(awakening: Path) -> None:
             raise AssertionError(f"{M09_MAP}: {trigger} no longer calls {call}")
     if not re.search(r"esc_playerEnteredShaft\(\)\s*\{[^}]*thread escapeSeqExplosions\(\);", live, re.S):
         raise AssertionError(f"{M09_SCRIPT}: the shaft timeout no longer starts the explosions")
+
+    # Revision 6.
+    for anchor in M09_V6_ANCHORS:
+        if script.count(anchor) != 1:
+            raise AssertionError(f"{M09_SCRIPT}: revision 6 anchor {anchor!r} matches {script.count(anchor)} times")
+
+    def function(name: str) -> str:
+        body = re.search(r"\nvoid " + name + r"\(\)\s*\{(.*?)\n\}", live, re.S)
+        if not body:
+            raise AssertionError(f"{M09_SCRIPT}: no function {name}")
+        return body.group(1)
+
+    # the first shaft's Valkaryne rides an unseen mover, passive, and only her
+    # attack at the z 672 floor plugs her in
+    first = named.get("valkaryne01", {})
+    if first.get("classname") != "monster_q4x_valkaryne" or first.get("bind") != "mvr_valk01" or first.get("passive") != "1":
+        raise AssertionError(f"{M09_MAP}: valkaryne01 is not the passive Valkaryne bound to mvr_valk01")
+    if "docked" in function("main") or "docked" not in function("valk01_attacks_player"):
+        raise AssertionError(f"{M09_SCRIPT}: the first Valkaryne is plugged in from the start now; the repair is obsolete")
+    if "$mvr_valk01.time( 6 );" not in function("valk01_moves"):
+        raise AssertionError(f"{M09_SCRIPT}: her splines no longer take six seconds, her walking pace")
+    # one checkpoint entity, the lift's and the boss's music, the escape lift
+    if named.get("SAVEME_BITCH", {}).get("classname") != "func_savegame":
+        raise AssertionError(f"{M09_MAP}: SAVEME_BITCH is not the checkpoint")
+    if "SAVEME_BITCH" in function("navajasDies") or "SAVEME_BITCH" in function("esc_elevatorUp"):
+        raise AssertionError(f"{M09_SCRIPT}: a checkpoint revision 6 adds is there already")
+    for music in ("music_elevator", "music_valk_intro"):
+        if named.get(music, {}).get("classname") != "speaker" or named[music].get("s_global") != "1":
+            raise AssertionError(f"{M09_MAP}: {music} is not a global music speaker")
+    if "music_elevator" in function("valkIntro"):
+        raise AssertionError(f"{M09_SCRIPT}: valkIntro handles the lift's music already")
+    if named.get("exit_elevator", {}).get("classname") != "func_elevator" or \
+            named.get("trigger_once_52", {}).get("call") != "map_m09::esc_playerRidingElevator":
+        raise AssertionError(f"{M09_MAP}: the escape lift or its boarding trigger changed")
+    # the second shaft's exit: its door shares a locked team and only the pipe trigger unlocks it
+    door, top = named.get("func_door_95", {}), named.get("func_door_171", {})
+    if not door.get("team") or door.get("team") != top.get("team") or top.get("locked") != "1" or "locked" in door:
+        raise AssertionError(f"{M09_MAP}: func_door_95 is no longer locked through func_door_171's team")
+    if named.get("trigger_once_105", {}).get("call") != "map_m09::removeValkAttacker01" or \
+            len(re.findall(r"\$func_door_95\.lock\( 0 \)", live)) != 1:
+        raise AssertionError(f"{M09_MAP}: the second shaft's exit unlocks from more than the pipe trigger now")
+    # both opening objectives arrive together
+    if not re.search(r"sys\.trigger\( p \);\s*sys\.trigger\( \$obj_project_navajas \);", function_with_args(live, "m10_giveObjective")):
+        raise AssertionError(f"{M09_SCRIPT}: m10_giveObjective no longer gives both objectives at once")
+
+
+def function_with_args(script: str, name: str) -> str:
+    """The body of a script function, whatever its parameter list."""
+    body = re.search(r"\nvoid " + name + r"\([^)]*\)\s*\{(.*?)\n\}", script, re.S)
+    if not body:
+        raise AssertionError(f"no script function {name}")
+    return body.group(1)
 
 
 def map_entities(path: Path) -> dict[str, dict[str, str]]:

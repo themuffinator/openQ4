@@ -2017,6 +2017,210 @@ this checkout when the taunts were added to it, so no save carries the
 earlier form of it. Saves made before this change keep their revision and
 its behaviour. Vulkan, Linux and macOS were not run.
 
+## M09 revision 6 — 28 November 2026
+
+The user reported that the Valkaryne still does not behave as intended: off
+her platform she sticks in places, does not move, does not attack, and has no
+animation when she moves. They asked for the level to be scrutinised again and
+for what its developers meant to be captured in full. This pass traced her in
+play, compared her class with the recovered alpha's, measured her animations,
+and had the level's scripted flow audited end to end against the map.
+
+### What was wrong with her
+
+`ai_debugActions <name>` now also traces movement: one line whenever the named
+AI's move command, tactical state, animations or sight of its enemy change
+(`idAI::DebugMoveTrace`). With it, hidden no-input runs of the previous module
+(SHA-256 `54813cbe…`) showed each fault. Her class's states, events and action check matched the alpha's (Ghidra,
+`riMonsterValkaryne` at `20144c10`–`20145250`), so these are the expansion's
+own, unfinished behaviour.
+
+| Fault | Evidence | Cause |
+| --- | --- | --- |
+| On foot she stands and watches a player beside her. | `mob2`: undocked at 33.8 s with the player 326 units away, in sight, 19 degrees off her facing. No action and no movement for the 45 seconds left. | Inside 400 units she has only her claws (her guns' `action_rangedAttack_minRange` is 400), and a swing starts only with the enemy within five degrees of straight ahead (`CheckAction_MeleeAttack`, `CheckFOV( …, 10 )`). Ranged combat turns an AI only when its enemy leaves its 140-degree view, and her own turn steps waited for the same thing. |
+| She stands with her enemy in sight and nothing to fire. | `mob3`: 13.6 seconds idle at 431 units, enemy visible. | In range and in view is where ranged combat stays put, whether or not an attack can start from there. |
+| She turns back and forth without getting anywhere. | `mob3`, enemy out of sight: yaw -29, 14, -44, -30 against an ideal of -27. | Her "90 degree" clips rotate 45 (root yaw of `turn_left`/`turn_right.md5anim`), and the alpha stepped for any error at all while `enemy.fl.inFov` was false. That flag is false on every other frame when the enemy is unseen (simple-think frames clear it). |
+| On her first-shaft mover she twitches for the whole ride. | `s1look`: twelve turn steps in twelve seconds, standing in her idle pose, carried along the spline. | The mover turns her, her ideal yaw stays, and with no enemy the same test stepped her left and right. |
+| The first-shaft Valkaryne can be killed. | `v5load_s1`: a `damage` call plays her pain animation; she has 4,000 health and no protection until the z 672 floor's trigger docks her. | The script docks her only in `valk01_attacks_player`. Every later line that names her would then end its thread. |
+| Plugged in, she cannot touch a player within 200 units. | `s1v6` before the shockwave: 10.7 seconds at 89 units with no attack. | `action_pluginAttackBig_minRange` is 200. The attack meant for inside it is commented out of her definition. |
+| Shots at her body do not count as shots at her. | `evade5`: 121 machinegun shots, each hitting her, none passing her "shot at" test. | The test uses her collision box (48 by 48 by 80) grown by 16. She stands 266 units tall, with her body joint at 154. |
+
+Two probe positions turned out to be inside geometry, (-3808, 736) at floor
+height and (-2800, -300). She could neither see nor reach the player there
+and stood still; that is not a finding.
+
+### The Valkaryne on foot
+
+`riMonsterValkaryne::CheckMobileActions` keeps her authored ranges, timers
+and animations and adds what was missing around them. Her save layout is
+unchanged, so all of this applies to saves too. It applies once the script
+has undocked her, which is the fight. A Valkaryne that was never undocked
+(Cryofac's set pieces) has no attacks and keeps the expansion's turn steps
+exactly as they were.
+
+- **She faces the enemy she last saw** whenever she stands: a turn step for
+  an error of 45 degrees or more, her `turn_rate` (60 degrees a second) for
+  less. Nothing steps her for a small error any more.
+- **A target her claws cannot reach is shot.** `TestMelee` is the swing's own
+  reach test (her box's height, in sight); when it fails inside 400 units her
+  guns' minimum range is lifted for that check.
+- **She never stands with an enemy and nothing to do.** Three seconds of
+  action time without an action or a move and she walks at her enemy
+  (`MoveToEnemy`, which goes to the nearest reachable point). When ranged
+  combat finds no firing position inside her 512-unit attack range she no
+  longer falls back to standing as a turret: the melee tactical state is
+  open to her as a fallback (ranged combat still comes first, as her
+  definition's `tactical_rush 0` intends), and if that fails too she takes any place
+  she can see her enemy from, out to 2,048 units, and looks for a closer one
+  every eight seconds. While she cannot close, her guns reach those 2,048
+  units, the reach of her plugged-in volleys.
+- **Her evade, jump back and leap are switched on.** Her definition gives
+  each its animation, sound and timer (`action_evadeLeft_anim`,
+  `action_jumpBack_maxRange`, `action_leapAttack_rate` and so on; the clips
+  `evade_left`, `evade_right` and `melee03` are her own, and the sounds are
+  recorded). Like her ranged and melee attacks, none carries the enabling key,
+  and the alpha's code enabled only those two. They are enabled and disabled
+  with her dock state.
+- **Shots at her body count.** With no `shotAtReactionRange` of her own she
+  gets 160, which carries her 80-unit box to her head, so fire aimed at her
+  starts her evades.
+- **She stays awake once plugged in**, and one carried by a script mover
+  takes no damage and makes no turn steps.
+
+openQ4's choices, where the content gives no figure: the three seconds and
+eight seconds above; the leap's range (400 to 600 units, the band just outside
+her claws that its 193-unit lunge closes; with none it would have replaced her
+guns across her whole attack range); the 160-unit reaction range; and using
+the plugged-in volleys' 2,048 units as the reach of her guns when she cannot
+close.
+
+### The shockwave
+
+Her definition still holds the attack meant for close range, commented out:
+`action_pluginAttackShockwave` with range 0 to 200, an animation
+`plugin_shockwave_attack` that is her plugged-in pose with `fx_stomp_wave` at
+her origin and the Makron's `Frame_StompAttack`. The keys it needs are live:
+`def_valkarye_shockwave_damage` (the Makron's stomp damage: 35, knockback
+400), `fx_stomp_wave` and `snd_shockwave`, whose sound is recorded. The
+alpha's class has no stomp, so the attack was never finished.
+
+openQ4 gives her that attack whenever she is plugged in and her visible enemy
+is inside her volleys' 200-unit minimum, on the volleys' own timer. She keeps
+her pose, as the commented animation did. The sound plays, half a second
+later the ground burst, and a ring runs outward along her floor exactly as the
+Makron's does (its start, width and step: 32, 32 and 12 units a frame),
+hurting enemies it passes whose feet are on her floor and who are in sight of
+her. It stops at 512 units, her attack range. The half-second, the 512 units
+and the height band (48 units below her origin to 16 above, because her
+finale perch sits 22 units above the arena floor) are openQ4's. The two
+authored wave clips, `plugin_wave_attack` and `ranged_wave_attack`, are still
+not in her model definition and are not used.
+
+### The first shaft's Valkaryne
+
+Fresh M09 starts compile `maps/game/m09_valkaryne.openq4-v6.script` into
+`oq4_m09_v6`. Revisions 1 to 5 are unchanged and a save keeps the revision it
+was made with.
+
+- **Plugged in from the start.** `main` docks her after showing her. The map
+  places her with the plugged-in pose as her preview (`anim plugin`) on an
+  unseen mover, and the script's two attacking Valkarynes are docked as they
+  appear. She is immune from the first walkway on.
+- **Her legs work while a spline carries her.** Each spline takes six
+  seconds and the first two are about 650 units long: her walking pace (193
+  units a stride at rate 1.5, 114 units a second). She rode them frozen. A
+  scripted `walk` loop now runs from the start of each ride until the mover
+  stops; bound to the mover, the walk's own travel is not applied.
+  (`sys.waitFor` returns at once for a spline, so the loop watches the mover's
+  position.)
+
+### Flow repairs
+
+An end-to-end read of the script against the map (trigger bounds, door
+teams, sound lengths and waits) found these. Each is in revision 6.
+
+| Defect | Evidence | Repair |
+| --- | --- | --- |
+| The level's goal is never announced. | `m10_giveObjective( 1 )` triggers `item_objective_1` ("Confront The Valkaryne") and `obj_project_navajas` in one frame; the HUD announces only the newest. | The escort objective follows four seconds later, on its own thread so the opening's clock is unchanged. |
+| A quick first descent strands the egg. | `moveIceCubeDown` owns `$mover_icecube` for about 81 seconds; `playerBottomShaftOne` (`trigger_once_68`) rebinds and moves it at once, and the first thread then drags it back. | The hand-off waits for the descent to finish, or for 100 seconds of level time. |
+| Dying on the second descent replays Navajas's death. | The shaft's checkpoint is the first line of `moveIceCubeDown2`, before a scene of about 40 seconds with no camera to skip. | One more checkpoint as the descent opens, at the end of `navajasDies`. |
+| The second shaft's exit can stay locked. | `func_door_95` shares team `descent3` with the locked `func_door_171`, and only `trigger_once_105` unlocks it: a trigger on the last pipe, 296 units above the door. A fall from the pipes costs 30 health, not a life. | Reaching the floor (below z -1300) unlocks the door and removes the attacker, as the pipe does. |
+| The lift's music plays under the boss's. | `music_elevator` (48 seconds, global) is never stopped; `valkIntro` starts `music_valk_intro`. | `valkIntro` switches the lift's music off first. |
+| The arena turns lethal during Markswell's call. | The call starts 12.75 seconds after her death; `valkroom_hurt` (the whole floor, 1,000 a tick) starts at 22.75, five seconds into "…get out of there, double time". | The call and the escape objective start with the last explosion, four seconds sooner. The arena's timer is untouched. |
+| Starting the escape lift late kills its rider. | The "did not board" timeout fires 15 seconds in unless the lift has passed `trigger_once_52`, 4.5 seconds up. Started late in those 15 seconds, the explosions ran with no head start (revision 5 runs them once, so that was the only run). | A lift already moving counts as boarded; `trigger_once_44` on the ride starts them with their 40 seconds. |
+| The last checkpoint can be unwinnable. | It is taken two seconds into the dropship's countdown, with the shaft's explosions already on their own clock from the lift ride. | It is taken as the lift arrives. |
+
+`awakening_content_repairs.py` pins the revision and, with the content
+present, checks every anchor against the installed script and each repair's
+premise against the map (her bind and passive keys, no dock in `main`, the
+splines' six seconds, the door's team, the one unlock, the checkpoint entity,
+the music speakers, the lift and its boarding trigger).
+`awakening_gameplay_contract.py` pins her mobile checks in order, the
+shockwave, the switched actions and her four-field save layout.
+
+### Checked and left alone
+
+- **The cut three-stage fight.** The older `m10_valkaryne.script` re-docked
+  her as the sphere lost health (her `run_to_plugin` clip, `requestDocking`
+  and the `valkStage` speeds are its leftovers). The newer script marks it
+  "NOT NEEDED ANYMORE"; that is a decision, not an accident.
+- **The escape's music.** `music_not_over` plays the 58-second escape cue for
+  the last five seconds of the ending, and nothing plays from her death to
+  boarding. The cue belongs to the commented-out `valk_awakens` ending. Which
+  cue the developers wanted over the escape is not recorded.
+- **The second shaft's perch moves** stay instant (`setWorldOrigin`). A
+  player who runs west at once can use up her first move before she exists;
+  she then stays at her first perch. Low impact, not changed.
+- **A checkpoint at the bottom of the second shaft** was not added: the fog
+  is on its way down there, and a save under it could not be won.
+- **`ai_valkaryneShots`** is registered in the alpha ("Number of projectiles
+  the Valkaryne shoots") and nothing reads it.
+- **`m09_valk_vo.script`** is not compiled; all of its lines play through
+  speakers or the radio.
+
+### Validation
+
+Windows x64 OpenGL, hidden, no input, `developer 1`, the user-supplied alpha
+content, `fs_awakeningpath` pointing at it, god mode. The runtime is
+`.tmp/runtime/awakening-m09`: the `.install` client, renderers and packs of
+28 November 17:03 (client `b3cf5ae1…`, OpenGL renderer `c1218dc9…`) with the
+rebuilt `game_x64.dll` (SHA-256 `7d9dca81…`). One runner
+(`.tmp/awk-m09/suite.py`) ran every probe below against that one module, one
+at a time; logs are in `.tmp/awk-m09/runs/<probe>`. Console teleports,
+triggers and `damage` calls stood in for play, and `openq4_testInput` held
+the player's aim and fire. The earlier module used for revision 5 saves is
+`c6d80757…`.
+
+| Probe | Result |
+| --- | --- |
+| `mob2`, `mob3`, `s1look` (before, module `54813cbe…`) | The faults in the table above. |
+| `r6_arena` | "mission corrections v6 enabled". Plugged in with the player 147 units away: one shockwave, which hit at 147 units. On foot, across six player positions in 113 seconds: 28 attacks (20 ranged, 4 melee, 4 leaps) and 8 turn steps, and never more than 3.8 seconds neither moving nor acting. With the player on the entrance ledge (128 units up, out of her claws' reach) she walked under it and fired three ranged volleys and leapt once in 19 seconds. |
+| `r6_evade` | 29 seconds of machinegun fire at her body: 6 evades (4 right, 2 left) among 15 actions. Before the reaction range, the same fire started none (`evade5`). |
+| `r6_shaft1` | Plugged in from the start (`plugin` on legs and torso); three `damage_triggerhurt_1000` hits leave her at 4,000. Each of the four rides plays `walk` for 6.4 seconds and ends in her pose, with no turn step in the run. At the z 672 trigger, with the player 110 units away: a shockwave, which hit, then railgun and grenade volleys once it had thrown the player clear. The retreat trigger takes her to (-1325, -828). |
+| `r6_shaft2` | From the egg scene: the attacker exists after Navajas's death; with the player moved to the shaft floor, she and `trigger_once_105` are gone 2.5 seconds later. The one warning is the probe's shortcut (the first shaft's opening thread, as in the frost runs). |
+| `r6_death` | With a sound device stubbed (`s_showStartSound`): her death line at 0, Markswell's three lines at +9.2, +14.4 and +22.75 seconds, the first tick of the arena's hurt volume right after the third. The second line is 7.5 seconds long and ends at +21.9. No script warning through her death, the objective and the shaft timeout. |
+| `r5_save_mob`, `r5_load_mob` | A save made on foot with the revision 5 module restores in a fresh process with the new one, recompiles `m09_valkaryne.openq4-v5.script`, and she fights on (8 attacks in 23 seconds). |
+| `r5_save_s1`, `r5_load_s1` | A revision 5 first-shaft save restores and keeps revision 5: she stands in `idle` and rides without the walk, but takes no pain from `damage` and makes no turn step. |
+| `r6_save_mob`, `r6_load_mob`, `r6_save_s1`, `r6_load_s1` | Revision 6 saves, one on foot and one mid-ride, restore in fresh processes; the ride's walk continues to the spline's end and the next ride walks too. |
+| `m08_drop` | Cryofac's ceiling drop (revision 6 of that level) still plays `cr_idle_upside_down`, then `cr_idle_land_attack`, with no turn step. Its warnings are the staged scene's own, as in the 28 November runs. |
+
+`awakening_content_repairs.py` (with the content) and
+`awakening_gameplay_contract.py` pass.
+
+Limits. Nothing here was played by hand, and god mode hides what any of it
+costs the player: the shockwave (35 a hit, with a hard knockback), the evades
+and the leap all change how hard the fight is, and that is not judged. Her
+melee already threw a god-mode player 400 to 700 units; that is the content's
+knockback and was left alone. The walk on her spline rides, the shockwave's
+effect and every sound were not looked at or listened to, only logged; the
+first shaft's rides were captured from two poor angles and tell nothing about
+how the walk reads against the shaft. The flow repairs were exercised where a
+console trigger reaches them (objective order, egg hand-off and the lift
+timeout were read from the script and compiled, not staged). The module was
+built from the shared working tree, which at the time also held another
+session's AI cover-move changes, since committed. Hard and Nightmare,
+Vulkan, Linux and macOS were not run.
+
 ## M08 revision 5 — 28 November 2026
 
 The user asked for Cryofac to be scrutinised for bugs and for gaps in what its

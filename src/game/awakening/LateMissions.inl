@@ -18,6 +18,7 @@ static const char * const awakeningM09Version2 = "maps/game/m09_valkaryne.openq4
 static const char * const awakeningM09Version3 = "maps/game/m09_valkaryne.openq4-v3.script";
 static const char * const awakeningM09Version4 = "maps/game/m09_valkaryne.openq4-v4.script";
 static const char * const awakeningM09Version5 = "maps/game/m09_valkaryne.openq4-v5.script";
+static const char * const awakeningM09Version6 = "maps/game/m09_valkaryne.openq4-v6.script";
 static idCVar g_awakeningLateMissions( "g_awakeningLateMissions", "1", CVAR_GAME | CVAR_BOOL,
 	"Use openQ4 M08/M09 mission corrections on fresh starts; saves retain their selected revision" );
 
@@ -39,6 +40,7 @@ static bool Awakening_ApplyCorrections( idStr &source, const awakeningCorrection
 			++matches;
 		}
 		if ( matches != edits[i].count ) {
+			gameLocal.DPrintf( "Awakening mission corrections: %d of %d expected matches for '%.60s'\n", matches, edits[i].count, edits[i].before );
 			source.Clear();
 			return false;
 		}
@@ -99,7 +101,8 @@ static bool Awakening_LoadLateMissionScript( const char *filename, idStr &source
 	const bool cryoVersion4 = cryoVersion5 || path.Icmp( awakeningM08Version4 ) == 0;
 	const bool cryoVersion3 = cryoVersion4 || path.Icmp( awakeningM08Version3 ) == 0;
 	const bool cryo = cryoVersion3 || path.Icmp( awakeningM08Version1 ) == 0 || path.Icmp( awakeningM08Version2 ) == 0;
-	const bool version5 = path.Icmp( awakeningM09Version5 ) == 0;
+	const bool version6 = path.Icmp( awakeningM09Version6 ) == 0;
+	const bool version5 = version6 || path.Icmp( awakeningM09Version5 ) == 0;
 	const bool version4 = version5 || path.Icmp( awakeningM09Version4 ) == 0;
 	const bool version3 = version4 || path.Icmp( awakeningM09Version3 ) == 0;
 	const bool version2 = cryoVersion3 || version3 || path.Icmp( awakeningM09Version2 ) == 0 || path.Icmp( awakeningM08Version2 ) == 0;
@@ -474,6 +477,131 @@ void initValk()
 		};
 		if ( !Awakening_ApplyCorrections( source, fifthFinaleEdits, sizeof( fifthFinaleEdits ) / sizeof( fifthFinaleEdits[0] ) ) ) { return false; }
 	}
+	if ( version6 ) {
+		source.Replace( "namespace oq4_m09_v5", "namespace oq4_m09_v6" );
+		static const awakeningCorrection_t sixthFinaleEdits[] = {
+			// The first shaft's Valkaryne is placed plugged in (the map's own
+			// preview pose) and passive, on an unseen mover. Until she attacks
+			// at the z 672 floor the script never docked her, so she could be
+			// shot dead from the first walkway, leaving every later call on
+			// her to end its thread. Plugged in from the start she is immune,
+			// as the script's two attacking Valkarynes are.
+			{ "\t$valkaryne01.becomePassive( 1 );\n\t//aiScriptedAnimLoop( $valkaryne01, \"idle\", 10 );",
+			  "\t$valkaryne01.becomePassive( 1 );\n\tentValkaryne = $valkaryne01;\n\tentValkaryne.docked();\n"
+			  "\t//aiScriptedAnimLoop( $valkaryne01, \"idle\", 10 );", 1 },
+			// Her four splines take six seconds each, and the first two are
+			// about 650 units long: her walking pace (193 units a stride, 114
+			// units a second). She rode them frozen in her standing pose. Her
+			// legs now work for as long as a spline carries her; bound to the
+			// mover, the walk's own travel is not applied.
+			{ "void valk01_moves()\n{", R"script(void openq4_valk01_stride()
+{
+	entity valk;
+	vector last;
+	valk = sys.getEntity( "valkaryne01" );
+	if ( !valk ) { return; }
+	valk.scriptedAnim( "walk", 8, 1, 0 );
+	// sys.waitFor returns at once for a spline: watch the mover itself
+	sys.wait( 1 );
+	last = $mvr_valk01.getWorldOrigin() + '0 0 64';
+	while ( sys.vecLength( $mvr_valk01.getWorldOrigin() - last ) > 0.5 ) {
+		last = $mvr_valk01.getWorldOrigin();
+		sys.wait( 0.25 );
+	}
+	valk = sys.getEntity( "valkaryne01" );
+	if ( valk ) { valk.scriptedStop(); }
+}
+
+void valk01_moves()
+{)script", 1 },
+			{ "$mvr_valk01.startSpline( $spline_valk01 );", "thread openq4_valk01_stride();\n\t\t$mvr_valk01.startSpline( $spline_valk01 );", 1 },
+			{ "$mvr_valk01.startSpline( $spline_valk02 );", "thread openq4_valk01_stride();\n\t\t$mvr_valk01.startSpline( $spline_valk02 );", 1 },
+			{ "$mvr_valk01.startSpline( $spline_valk03 );", "thread openq4_valk01_stride();\n\t\t$mvr_valk01.startSpline( $spline_valk03 );", 1 },
+			// the fourth spline starts from her retreat as well as her counter
+			{ "$mvr_valk01.startSpline( $spline_valk04 );", "thread openq4_valk01_stride();\n\t\t$mvr_valk01.startSpline( $spline_valk04 );", 2 },
+			// Both opening objectives were given in one frame, and the HUD
+			// announces only the newest: "Confront The Valkaryne", the level's
+			// goal, was never shown. The escort objective follows it. Its own
+			// thread keeps the opening's clock (the egg, the fog) as it was.
+			{ "p = sys.getEntity( \"obj_project_navajas\" );\n\tif ( p ) { sys.trigger( p ); }",
+			  "thread openq4_escortObjective();", 1 },
+			{ "void m10_giveObjective( float n )\n{", R"script(void openq4_escortObjective()
+{
+	entity p;
+	sys.wait( 4 );
+	p = sys.getEntity( "obj_project_navajas" );
+	if ( p ) { sys.trigger( p ); }
+}
+
+void m10_giveObjective( float n )
+{)script", 1 },
+			// The egg's descent owns $mover_icecube for about 81 seconds. The
+			// bottom-of-shaft trigger rebinds and moves it at once, so a quick
+			// descent left it stopped in mid-air beside the closed tube. The
+			// hand-off waits for the descent, or for the time it takes.
+			{ "void moveIceCubeDown()\n{", "float openq4_eggParked = 0;\n\nvoid moveIceCubeDown()\n{", 1 },
+			{ "\t$mover_icecube_trackthing.moveTo( $cube_null_1 );\n\tsys.waitFor( $mover_icecube_trackthing );\n}",
+			  "\t$mover_icecube_trackthing.moveTo( $cube_null_1 );\n\tsys.waitFor( $mover_icecube_trackthing );\n"
+			  "\topenq4_eggParked = 1;\n}", 1 },
+			{ "\t//Move the Valk into the tube\n\t$mover_icecube.bind( $mover_icecube_trackthing );",
+			  "\twhile ( !openq4_eggParked && sys.getTime() < 100 ) { sys.wait( 0.25 ); }\n"
+			  "\t//Move the Valk into the tube\n\t$mover_icecube.bind( $mover_icecube_trackthing );", 1 },
+			// The second shaft's checkpoint is taken before Navajas's death, a
+			// scene of about 45 seconds with no camera to skip: every death on
+			// the descent replayed it. Take one more as the descent opens.
+			// The exit door at the bottom unlocks only from trigger_once_105,
+			// on the last pipe 296 units above it; a player who left the pipes
+			// early and lived stood at a locked door with the fog coming down.
+			// Reaching the floor unlocks it as the pipe does.
+			{ "void navajasDies()\n{", R"script(void openq4_shaft2Floor()
+{
+	vector at;
+	entity gone;
+	while ( sys.getEntity( "trigger_once_105" ) ) {
+		at = $player1.getWorldOrigin();
+		if ( at_z < -1300 ) {
+			gone = sys.getEntity( "trigger_once_105" );
+			if ( gone ) { gone.remove(); }
+			gone = sys.getEntity( "valk_attacker01" );
+			if ( gone ) { gone.remove(); }
+			$func_door_95.lock( 0 );
+			return;
+		}
+		sys.wait( 0.5 );
+	}
+}
+
+void navajasDies()
+{)script", 1 },
+			{ "\tentValkaryne = $valk_attacker01;\n\tentValkaryne.docked();\n}",
+			  "\tentValkaryne = $valk_attacker01;\n\tentValkaryne.docked();\n"
+			  "\tsys.trigger( $SAVEME_BITCH );\n\tthread openq4_shaft2Floor();\n}", 1 },
+			// The lift's music (48 seconds) was left playing under the boss's.
+			{ "\tsys.trigger( $music_valk_intro );", "\t$music_elevator.Off();\n\tsys.trigger( $music_valk_intro );", 1 },
+			// Markswell's call ("...get out of there, double time") started
+			// 12.75 seconds after her death, and the arena turns lethal at
+			// 22.75, five seconds into that line. The call and the objective
+			// start with the last explosion instead, four seconds sooner; the
+			// arena's own timer is untouched.
+			{ "\t//blow some shit up and stuff\n\tsys.wait( 4 );\n\tthread m10_giveObjective( 2 );\n\tthread markswellIsMrObvious();",
+			  "\tthread m10_giveObjective( 2 );\n\tthread markswellIsMrObvious();\n\t//blow some shit up and stuff\n\tsys.wait( 4 );", 1 },
+			// The shaft's "did not board" timeout fires 15 seconds in unless
+			// the lift has carried the player past a trigger 4.5 seconds up.
+			// Starting the lift late in that window ran the explosions with no
+			// head start and killed the player on it. A lift already moving
+			// is boarded: the trigger on the ride starts them with their 40.
+			{ "\tsys.wait( 15 );\n\tif( !PLAYER_ON_EXIT_ELEVATOR ) {\n\t\tthread escapeSeqExplosions();",
+			  "\tsys.wait( 15 );\n\tif( !PLAYER_ON_EXIT_ELEVATOR && !$exit_elevator.isMoving() ) {\n\t\tthread escapeSeqExplosions();", 1 },
+			// The last checkpoint was taken two seconds into the dropship's
+			// countdown, with the shaft's explosions already on their own
+			// clock: a slow climb saved a position that could not be won. It
+			// is taken as the lift arrives, where the margin is always the same.
+			{ "\tsys.wait( 2 );\n\tsys.trigger( $SAVEME_BITCH );\n\tsys.waitFor( $mover_4door_5 );",
+			  "\tsys.wait( 2 );\n\tsys.waitFor( $mover_4door_5 );", 1 },
+			{ "void esc_elevatorUp()\n{", "void esc_elevatorUp()\n{\n\tsys.trigger( $SAVEME_BITCH );", 1 },
+		};
+		if ( !Awakening_ApplyCorrections( source, sixthFinaleEdits, sizeof( sixthFinaleEdits ) / sizeof( sixthFinaleEdits[0] ) ) ) { return false; }
+	}
 	return true;
 }
 
@@ -503,13 +631,13 @@ void Awakening_PrepareLateMission( idDict &worldArgs ) {
 	// A custom sidecar owns the map; do not layer our revision over it.
 	if ( fileSystem->ReadFile( "maps/game/m09_valkaryne.script", NULL, NULL ) > 0 ) { return; }
 	idStr source;
-	if ( !Awakening_LoadLateMissionScript( awakeningM09Version5, source ) ) {
+	if ( !Awakening_LoadLateMissionScript( awakeningM09Version6, source ) ) {
 		gameLocal.Warning( "Awakening M09: unrecognized script; keeping installed mission behaviour" );
 		return;
 	}
-	gameLocal.program.CompileFile( awakeningM09Version5 );
-	worldArgs.Set( "call", "oq4_m09_v5::main" );
-	gameLocal.Printf( "Awakening M09: mission corrections v5 enabled\n" );
+	gameLocal.program.CompileFile( awakeningM09Version6 );
+	worldArgs.Set( "call", "oq4_m09_v6::main" );
+	gameLocal.Printf( "Awakening M09: mission corrections v6 enabled\n" );
 }
 
 // True on Cryofac while it runs one of the corrected programs above.
@@ -570,9 +698,11 @@ void Awakening_DirectLateMissionEntity( idDict &args ) {
 	map.BackSlashesToSlashes();
 	map.StripFileExtension();
 	const bool correctedCryo = Awakening_CorrectedCryofac();
-	const bool finaleVersion5 = gameLocal.program.FindFunction( "oq4_m09_v5::main" ) != NULL;
+	const bool finaleVersion6 = gameLocal.program.FindFunction( "oq4_m09_v6::main" ) != NULL;
+	const bool finaleVersion5 = finaleVersion6 || gameLocal.program.FindFunction( "oq4_m09_v5::main" ) != NULL;
 	const bool finaleVersion4 = finaleVersion5 || gameLocal.program.FindFunction( "oq4_m09_v4::main" ) != NULL;
-	const char *finaleNamespace = finaleVersion5 ? "oq4_m09_v5::" :
+	const char *finaleNamespace = finaleVersion6 ? "oq4_m09_v6::" :
+		gameLocal.program.FindFunction( "oq4_m09_v5::main" ) ? "oq4_m09_v5::" :
 		gameLocal.program.FindFunction( "oq4_m09_v4::main" ) ? "oq4_m09_v4::" :
 		gameLocal.program.FindFunction( "oq4_m09_v3::main" ) ? "oq4_m09_v3::" :
 		gameLocal.program.FindFunction( "oq4_m09_v2::main" ) ? "oq4_m09_v2::" : "oq4_m09_v1::";
@@ -628,7 +758,7 @@ void Awakening_DirectLateMissionEntity( idDict &args ) {
 			// The retreat trigger always sends the first Valkaryne away.
 			if ( !idStr::Icmp( args.GetString( "name" ), "trigger_once_77" ) &&
 				 !idStr::Icmp( args.GetString( "call" ), "map_m09::valk01_moves" ) ) {
-				args.Set( "call", "oq4_m09_v5::openq4_valk01_retreat" );
+				args.Set( "call", va( "%sopenq4_valk01_retreat", finaleNamespace ) );
 			}
 		}
 		if ( ( finaleVersion4 || gameLocal.program.FindFunction( "oq4_m09_v3::main" ) != NULL ) &&

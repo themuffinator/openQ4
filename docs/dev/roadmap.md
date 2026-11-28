@@ -5048,6 +5048,19 @@ Completion substeps must keep three forms of evidence distinct:
   measured but not yet listened to in full. Other unwired content is listed,
   not placed. See
   [M09 revision 5](awakening-missions.md#m09-revision-5--28-november-2026).
+  M09 revision 6, 28 November, after the user reported the mobile Valkaryne
+  standing idle: a movement trace found she could not turn towards a visible
+  enemy, had no attack inside 400 units off axis or with her guns blocked,
+  and fell back to standing when no firing position was in range. She now
+  faces her enemy, shoots what her claws cannot reach, closes in or takes a
+  vantage, and uses her unused evade, jump back and leap; plugged in, the
+  commented-out shockwave covers her 200-unit blind spot. Revision 6 docks
+  the first-shaft Valkaryne from the start with a walk loop on her splines
+  and repairs eight flow defects from an end-to-end audit (objective
+  announcement, egg hand-off, checkpoints, a locked exit, music, the
+  post-boss call, the escape lift timeout). v5 and v6 saves restore.
+  Measured on hidden, input-free clients only; difficulty is not judged. See
+  [M09 revision 6](awakening-missions.md#m09-revision-6--28-november-2026).
   M08 revision 5, 28 November: the same cross-check of Cryofac found two
   gaps; fresh starts now complete "Cryogenic Security Station and Deep
   Freeze Laboratory" at the cooling shutdown and arm the level's exit marker
