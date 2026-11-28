@@ -1,0 +1,95 @@
+/*
+	openQ4: shoulder patches for The Awakening's squads that Quake 4 never drew.
+
+	The armoured marine wears its squad on decal_rhino and, squeezed for the
+	other shoulder, decal_rhino2. Quake 4 draws nine squads; The Awakening's
+	own squad was renamed from Viper to Falcon late on, and its Fox and Hades
+	squads have none. These images are openQ4's own drawings
+	(tools/assets/awakening_squad_patches.py). Like the retail patches they
+	modulate the armour at double strength, so their 128 grey leaves it as it is.
+	Only skins/openq4_awakening_squads.skin uses them.
+*/
+
+models/openq4/awakening/marine/decal_falcon
+{
+	qer_editorimage models/openq4/awakening/marine/decal_falcon.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_falcon.tga
+	}
+}
+
+models/openq4/awakening/marine/decal_falcon2
+{
+	qer_editorimage models/openq4/awakening/marine/decal_falcon2.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_falcon2.tga
+	}
+}
+
+models/openq4/awakening/marine/decal_fox
+{
+	qer_editorimage models/openq4/awakening/marine/decal_fox.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_fox.tga
+	}
+}
+
+models/openq4/awakening/marine/decal_fox2
+{
+	qer_editorimage models/openq4/awakening/marine/decal_fox2.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_fox2.tga
+	}
+}
+
+models/openq4/awakening/marine/decal_hades
+{
+	qer_editorimage models/openq4/awakening/marine/decal_hades.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_hades.tga
+	}
+}
+
+models/openq4/awakening/marine/decal_hades2
+{
+	qer_editorimage models/openq4/awakening/marine/decal_hades2.tga
+	DECAL_MACRO
+	noShadows
+	noimpact
+	translucent
+
+	{
+		blend GL_DST_COLOR, GL_SRC_COLOR
+		map models/openq4/awakening/marine/decal_hades2.tga
+	}
+}

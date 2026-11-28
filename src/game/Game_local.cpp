@@ -7815,6 +7815,7 @@ Parses textual entity definitions out of an entstring and spawns gentities.
 #include "awakening/M01Cinematic.inl"
 #include "awakening/CampaignRepairs.inl"
 #include "awakening/ContentRepairs.inl"
+#include "awakening/SquadPatches.inl"
 #include "awakening/M01Radio.inl"
 #include "awakening/M01Retch.inl"
 #include "awakening/MissionScripts.h"

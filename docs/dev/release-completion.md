@@ -12,6 +12,19 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The Awakening's marines wear their own squads' patches, 28 November 2026
+
+- **Squad patches** (all Awakening missions). The squad was renamed from
+  Viper to Falcon late in development, but its marines still wore the Viper
+  squad's patch, and most marines from other squads wore Rhino's, Kane's squad
+  from Quake 4. Every armoured marine now wears the patch of the squad shown
+  when you aim at them. Quake 4 never drew Falcon, Fox or Hades patches, so
+  openQ4 adds its own.
+- **What to do.** Nothing. Marines already in a save keep the patch they had.
+- Evidence: hidden probes on m01, M03, m04, m06 and the m06 invasion, a
+  Quake 4 control and screenshots; `awakening_squad_patch_contract.py`.
+  [Squad patches](awakening-missions.md#squad-patches--28-november-2026).
+
 ## Applying a recommended preset is instant, and renderer restarts are a second shorter, 28 November 2026
 
 - **No black screen after the system check.** When the game recommends a

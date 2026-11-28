@@ -9,6 +9,7 @@
 //mcg: need to know team for AddDamageEffects
 #include "ai/AI_Manager.h"
 #include "Trigger.h"
+#include "awakening/SquadPatches.h"
 // RAVEN END
 
 static void CorrectAwakeningMissionWaypoint( idEntity *ent ) {
@@ -594,6 +595,8 @@ void idEntity::Spawn( void ) {
 		}
 	}
 // RAVEN END
+	// The Awakening dresses its marines in their squads' patches.
+	Awakening_ApplySquadPatch( spawnArgs );
 
 	// parse static models the same way the editor display does
 	gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &renderEntity );

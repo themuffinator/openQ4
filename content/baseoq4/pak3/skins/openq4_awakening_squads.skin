@@ -1,0 +1,27 @@
+/*
+	openQ4: squad patches for The Awakening's marines.
+
+	Quake 4's squad skins swap the armoured marine's two patches. These add the
+	squads it never drew: Falcon (The Awakening's own squad, which still wore
+	Viper's patch from before its renaming), Fox and Hades. The game picks a
+	marine's skin from the squad its description names (src/game/awakening/
+	SquadPatches.inl); nothing in the expansion's content names these skins.
+*/
+
+skin skins/openq4/awakening/marine/falcon
+{
+	models/characters/marine/decal_rhino		models/openq4/awakening/marine/decal_falcon
+	models/characters/marine/decal_rhino2		models/openq4/awakening/marine/decal_falcon2
+}
+
+skin skins/openq4/awakening/marine/fox
+{
+	models/characters/marine/decal_rhino		models/openq4/awakening/marine/decal_fox
+	models/characters/marine/decal_rhino2		models/openq4/awakening/marine/decal_fox2
+}
+
+skin skins/openq4/awakening/marine/hades
+{
+	models/characters/marine/decal_rhino		models/openq4/awakening/marine/decal_hades
+	models/characters/marine/decal_rhino2		models/openq4/awakening/marine/decal_hades2
+}

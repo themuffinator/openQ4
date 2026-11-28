@@ -2716,3 +2716,69 @@ pose renamed) were each rejected.
 The baseline is the module before revision 4 (`1689a9bc…`); the candidate is
 `builddir` with this change (`f13bd657…`). Limits as for revision 4: staged
 by console, not raced, and not watched in play.
+
+## Squad patches — 28 November 2026
+
+Reported by the user: the Falcon squad wears Viper squad's emblem.
+
+An armoured marine (`newmarine_mesh2`) wears its squad on two decal surfaces,
+`decal_rhino` on the chest and `decal_rhino2` on a shoulder, and a squad
+skin (`skins/models/characters/marine/<squad>`) swaps both. Without one it
+wears Rhino, Kane's squad. Quake 4 draws nine squads: Rhino, Viper, Eagle,
+Raven, Wolf, Badger, Cobra, Warthog and Kodiak. The tech, medic, doctor and
+fatigues meshes have no squad decal.
+
+The squad was renamed from Viper to Falcon late in development. `persona.def`
+still lists its members under "Viper Squad", and `persona_viper`, which every
+Falcon persona inherits, sets `"npc_description" "Falcon Squad"` beside
+`"skin" "skins/models/characters/marine/viper"`; `char_q4x_marine_dekard`
+carries the same skin. Every Falcon marine in armour therefore wore the real
+Viper squad's patch, the squad of Burleson (m05) and Mustaine (m06). The m01
+classes `m01_townsend` and `m01_atkins` name Falcon but have no persona, so
+those two wore Rhino. A census of the 235 marines with a persona or a squad in
+the 13 maps found the same for most borrowed marines: only the m06 mappers' few
+explicit `skin` keys (Viper, Raven, Badger, Cobra, Warthog) matched the squad
+named. Fox (m04, m05) and Hades (m05, m06 invasion) have no Quake 4 patch at
+all.
+
+The fix:
+
+- openQ4 draws Falcon, Fox and Hades patches
+  (`tools/assets/awakening_squad_patches.py`, pak3
+  `models/openq4/awakening/marine/`), in the retail manner: a black-edged grey
+  rim, a split field and a flat emblem (a peregrine, a fox's mask, a skull
+  before a flame). Their materials blend like retail's, a double-strength
+  modulate, so the 128 grey around each badge leaves the armour alone. The
+  shoulder copy is the chest one squeezed and turned by the average of the
+  affine fits of retail's raven, wolf and badger pairs (residual under one grey
+  level for raven), so it sits upright on the shoulder.
+- `skins/openq4_awakening_squads.skin` declares a skin for each.
+- `Awakening_ApplySquadPatch` (`src/game/awakening/SquadPatches.inl`) runs in
+  `idEntity::Spawn` after the persona's keys are copied and before the skin is
+  parsed, so it sees the persona's skin and covers script spawns too. In The
+  Awakening's single player it reads the squad from `npc_description`, written
+  in English or as the retail language-table id (`#str_400233` Viper and so
+  on), and sets that squad's skin. Dekard's own class, placed in m03 and m09
+  with no description, wears Falcon. Only a marine with no skin or a squad
+  skin is changed, so a fatigues, burnt or otherwise dressed body keeps its
+  look; a squad skin on a mesh without the decal changes nothing. Saves keep
+  the skin each entity was saved with.
+
+### Validation
+
+Hidden probes on the staged `.install` client, `listSpawnArgs` after load:
+
+| Map | Marines | Skin |
+|---|---|---|
+| m01 trench 1 (intro running) | `ds_dekard`, `ds_townsend`, `ds_atkins`, `ds_navajas`, `ds_markswell`, `ds_darnell`, `ds_mitchell`, `ds_tak` | Falcon |
+| M03 air assault | `dekard_end` (class only), `tak_end` | Falcon |
+| m04 prison | `shotty`, `marine_climbdown`, `sq2_marine_2`, `tolson_RS`; `insane_marine` | Fox; Badger |
+| m06 MCC | `markswell`; `RED_SHIRT_1`, `GRAVES`; `marineBlocker1`; `general_convoy1`, `randomGuard1`; `RED_SHIRT_3`; `YOSHIDA2` | Falcon; Viper; Eagle; Raven; Wolf; Warthog |
+| m06 invasion | `dekard`, `navajas_outro`; `crblocker1`, `crblocker2`; `morgan`, `naymushin`; `tubemarine0`; `FLANAGAN` | Falcon; Hades; Viper; Eagle; Warthog |
+| airdefense1 (Quake 4) | spawned `char_marine` named Falcon and Viper | unchanged (no skin) |
+
+Spawned Falcon, Fox, Hades and Viper marines in m06, screenshotted from both
+sides, show each patch on the chest and the squeezed copy upright on the
+shoulder. `tools/tests/awakening_squad_patch_contract.py` pins the skins,
+materials, images, generator output, squad table and call order. Not checked:
+a full play-through.
