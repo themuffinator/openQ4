@@ -5166,15 +5166,18 @@ bool idAI::Speak( const char *lipsync, bool random ){
 		return false;
 	}
 	
+	// openQ4: an enemy's growls and taunts have no transcript; subtitles
+	// leave them out unless the words really are transcribed
+	const int speechFlags = team != AITEAM_MARINE ? SSF_CREATURE_SPEECH : 0;
 	if ( head ) {
-		speakTime = head->StartLipSyncing( lipsync );
+		speakTime = head->StartLipSyncing( lipsync, speechFlags );
 	} else {
 		speakTime = 0;		
 		// openQ4: see idAFAttachment::StartLipSyncing
 		const char *unusedLipSync = lipsync;
 		const char *speechSound = NULL;
 		Awakening_SpeechNames( lipsync, unusedLipSync, speechSound );
-		StartSoundShader (declManager->FindSound ( speechSound ? speechSound : lipsync ), SND_CHANNEL_VOICE, SSF_IS_VO, false, &speakTime );
+		StartSoundShader (declManager->FindSound ( speechSound ? speechSound : lipsync ), SND_CHANNEL_VOICE, SSF_IS_VO | speechFlags, false, &speakTime );
 	}
 
 	speakTime += gameLocal.time;

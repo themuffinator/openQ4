@@ -12,6 +12,18 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Enemies' growls no longer get subtitles, 28 November 2026
+
+- **Subtitles stay with real speech** (Quake 4 and The Awakening). An enemy's
+  growls, alerts and taunts showed **[untranscribed speech]**, and a few showed
+  a developer's note about the sound instead, such as the gladiator's "test
+  sound for gladiator alert voice". They are now never captioned. Enemies that
+  speak real, transcribed lines, such as the Valkaryne, keep their captions.
+- **What to do.** Nothing.
+- Evidence: `openq4-sound-dialogue`, `audio_subtitles.py` and a hidden m01
+  probe that has a grunt and a gladiator bark.
+  [Enemy barks are not captioned](audio-voice-evidence.md#enemy-barks-are-not-captioned-28-november-2026).
+
 ## The Awakening's marines wear their own squads' patches, 28 November 2026
 
 - **Squad patches** (all Awakening missions). The squad was renamed from

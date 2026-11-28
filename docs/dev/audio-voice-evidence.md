@@ -554,6 +554,26 @@ cinematic HUDs, complete authored scene/locale coverage and physical headset
 stereo placement remain unqualified. Missing transcripts stay an explicit AUD-07
 gap; this does not provide effect captions or speech recognition for voice chat.
 
+### Enemy barks are not captioned, 28 November 2026
+
+`idAI::Speak` marks every line it starts `SSF_IS_VO`, which makes it dialogue
+for subtitles whatever its sample path. Every enemy's sight, rush and chatter
+bark goes through it, and none of the `lipsync_*` keys of the stock or
+Awakening `monster_*` definitions has a transcript. So the bark showed the
+untranscribed marker, or, for a single-sample shader, its description as a
+script line, such as the gladiator's "test sound for gladiator alert voice".
+An actor off the marines' team now adds `SSF_CREATURE_SPEECH` (bit 24, beside
+openQ4's other runtime classifications) to what it speaks, directly or through
+its head, and `SoundCaptionAllowed` (`src/sound/SoundDialogue.h`) shows such a
+line only from a real transcript: installed lip-sync text, a helmet copy's or a
+caption pack's. No marker and no script line. Enemies that speak transcribed
+lines keep them: the Waste boss's eleven lines, and the Valkaryne's, which map
+speakers play rather than the monster. Routing, volume and lip sync are
+unchanged. Evidence: `openq4-sound-dialogue` covers the rule; a hidden m01
+probe that spawns a grunt and a gladiator and has them bark lists the
+gladiator's script caption on the build before the change and nothing on
+the fixed one (`.tmp/awk-captions/runs/monbase`, `moncand`).
+
 ## Long-session voice evidence, 22 October 2026
 
 The interrupted Claude session left a completed dedicated-server/two-client

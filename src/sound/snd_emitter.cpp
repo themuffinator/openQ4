@@ -725,6 +725,7 @@ static bool SoundChannelSubtitle( idSoundWorldLocal* world, idSoundEmitterLocal*
 	if( !std::isfinite( audible ) || audible <= SOUND_WORLD_VOLUME_EPSILON ) return false;
 	SoundTranscript transcript = SoundTranscript::Undeclared;
 	const char* text = SoundTranscriptText( channel->soundShader, sample, sample == channel->leadinSample, &transcript );
+	if( !SoundCaptionAllowed( ( flags & SSF_CREATURE_SPEECH ) != 0, transcript ) ) return false;
 	cue = { text, channel->soundShader->GetName(), emitter->Index(), emitter->emitterId,
 		channel->startTime, cursor, sample->LengthInMsec(), IsRadioChatterChannel( channel ),
 		text != NULL, transcript == SoundTranscript::Authored, transcript == SoundTranscript::Script };

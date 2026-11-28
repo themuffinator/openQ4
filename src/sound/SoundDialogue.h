@@ -131,4 +131,14 @@ inline const char* SoundTranscriptName( SoundTranscript transcript ) {
 	return "unknown";
 }
 
+// Whether a cue may show. A hostile creature's voice (SSF_CREATURE_SPEECH) is
+// its growls, alerts and taunts: no transcript was ever written for them, so
+// it shows only words the game or a caption pack really transcribes (the
+// Valkaryne's lines, the Waste boss's), never an untranscribed-speech marker
+// or a guess from its shader's description.
+inline bool SoundCaptionAllowed( bool creature, SoundTranscript transcript ) {
+	return !creature || transcript == SoundTranscript::Text || transcript == SoundTranscript::Authored ||
+		transcript == SoundTranscript::Helmet;
+}
+
 #endif

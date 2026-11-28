@@ -82,6 +82,7 @@ static const int	SSF_HILITE = BIT(16);	// display debug info for this emitter
 // because game modules and shipped Q4 data use bits 10/11 for Doppler/no-random-start.
 static const int	SSF_VO =				BIT( 22 ); // VO - direct a portion of the sound through the center channel (set automatically on shaders that contain files that start with "sound/vo/")
 static const int	SSF_MUSIC =				BIT( 23 ); // Music - Muted when the player is playing his own music
+static const int	SSF_CREATURE_SPEECH =	BIT( 24 ); // A hostile creature speaks (the game sets it): captioned only from a transcript, never a marker or script line
 
 // these options can be overriden from sound shader defaults on a per-emitter and per-channel basis
 typedef struct

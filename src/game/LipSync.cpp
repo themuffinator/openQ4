@@ -363,7 +363,7 @@ void idAFAttachment::EndLipSyncing( void )
 idAFAttachment::StartLipSyncing
 ================
 */
-int idAFAttachment::StartLipSyncing( const char *speechDecl ) 
+int idAFAttachment::StartLipSyncing( const char *speechDecl, int speechFlags ) 
 {
 	int		length;
 
@@ -398,7 +398,7 @@ int idAFAttachment::StartLipSyncing( const char *speechDecl )
 		// Start the associated sound
 		refSound.diversity = 0.0f; 
 		renderEntity.referenceSoundHandle = refSound.referenceSoundHandle;
-		StartSoundShader( declManager->FindSound( speechSound ? speechSound : lipSync->GetName() ), SND_CHANNEL_VOICE, refSound.parms.soundShaderFlags | SSF_IS_VO, false, &length );
+		StartSoundShader( declManager->FindSound( speechSound ? speechSound : lipSync->GetName() ), SND_CHANNEL_VOICE, refSound.parms.soundShaderFlags | SSF_IS_VO | speechFlags, false, &length );
 
 		// Start the default emotion
 		anim = "emotion_";

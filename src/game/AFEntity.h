@@ -127,7 +127,8 @@ public:
 	virtual void			UnlinkCombat( void );
 
 	// Lipsync
-	int						StartLipSyncing( const char *speechDecl );
+	// speechFlags: SSF_* added to the line, such as SSF_CREATURE_SPEECH
+	int						StartLipSyncing( const char *speechDecl, int speechFlags = 0 );
 	void					HandleLipSync( void );
 	void					EndLipSyncing( void );
 	bool					IsLipSyncing( void ) const;

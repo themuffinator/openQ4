@@ -49,5 +49,14 @@ int main() {
 		std::string caption = "stale";
 		Check( !SoundScriptCaption( description, caption ) && caption.empty(), description );
 	}
+	// A creature's voice shows only real transcripts; everyone else's shows any.
+	for ( SoundTranscript t : { SoundTranscript::Text, SoundTranscript::Authored, SoundTranscript::Helmet } ) {
+		Check( SoundCaptionAllowed( true, t ) && SoundCaptionAllowed( false, t ), "Transcribed speech shows" );
+	}
+	for ( SoundTranscript t : { SoundTranscript::Undeclared, SoundTranscript::NoText, SoundTranscript::Unresolved,
+		SoundTranscript::Variant, SoundTranscript::Script } ) {
+		Check( !SoundCaptionAllowed( true, t ), "A creature's untranscribed voice shows nothing" );
+		Check( SoundCaptionAllowed( false, t ), "Untranscribed speech keeps its marker or script line" );
+	}
 	std::puts( "Sound dialogue classification passed" );
 }
