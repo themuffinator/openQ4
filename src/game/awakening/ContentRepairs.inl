@@ -646,3 +646,39 @@ jointHandle_t Awakening_IntendedEffectJoint( idEntity *ent, const char *name, id
 	}
 	return INVALID_JOINT;
 }
+
+/*
+===============================================================================
+
+	Clips the content exports and never declares
+
+	The Valkaryne's export block lists ranged_wave_attack.ma and
+	plugin_wave_attack.ma, and both md5anims ship, but her model definition
+	has no anim for either. They are a four-second charge and one violent
+	recoil of both gun arms (frame 97 on foot, 96 plugged in). Her
+	"projectile spread" recording is 5.3 seconds, the plugged-in clip 5.5.
+	See riMonsterValkaryne for the attack they belong to.
+
+	idDeclModelDef::Parse adds a listed clip after the definition's own, only
+	when the definition has no anim of that name and the file is there with
+	the mesh's joint count. Added last, they leave the anim numbers that saved
+	games carry where they were.
+
+===============================================================================
+*/
+const awakeningAuthoredAnim_t *Awakening_AuthoredAnims( const char *modelDef, int &count ) {
+	static const awakeningAuthoredAnim_t valkaryne[] = {
+		{ "plugin_wave_attack", "models/monsters/valkaryne/plugin_wave_attack.md5anim",
+		  "frame 1 sound_weapon snd_projectilespread\n"
+		  "frame 96 object_call Frame_BlastWave\n" },
+		{ "ranged_wave_attack", "models/monsters/valkaryne/ranged_wave_attack.md5anim",
+		  "frame 1 sound_weapon snd_projectilespread\n"
+		  "frame 97 object_call Frame_BlastWave\n" },
+	};
+	count = 0;
+	if ( !idStr::Icmp( modelDef, "model_monster_q4x_valkaryne" ) ) {
+		count = sizeof( valkaryne ) / sizeof( valkaryne[0] );
+		return valkaryne;
+	}
+	return NULL;
+}

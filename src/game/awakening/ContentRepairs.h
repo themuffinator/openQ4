@@ -51,4 +51,13 @@ void Awakening_PrecacheContentRepairs( void );
 // from the returned joint, in that joint's space.
 jointHandle_t Awakening_IntendedEffectJoint( idEntity *ent, const char *name, idVec3 &jointOffset );
 
+// Clips a model's source exports that its definition never declares, to be
+// added after its own. commands is the body of the anim block.
+struct awakeningAuthoredAnim_t {
+	const char *name;
+	const char *file;
+	const char *commands;
+};
+const awakeningAuthoredAnim_t *Awakening_AuthoredAnims( const char *modelDef, int &count );
+
 #endif /* !__AWAKENING_CONTENTREPAIRS_H__ */

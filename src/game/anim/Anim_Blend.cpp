@@ -3124,6 +3124,29 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 		}
 	}
 
+	// openQ4 (The Awakening): clips the content exports for this model and
+	// never declares. They go last, so no saved anim number moves.
+	if ( modelHandle ) {
+		int numAuthored = 0;
+		const awakeningAuthoredAnim_t *authored = Awakening_AuthoredAnims( GetName(), numAuthored );
+		for ( i = 0; i < numAuthored; i++ ) {
+			if ( HasAnim( authored[ i ].name ) || fileSystem->ReadFile( authored[ i ].file, NULL, NULL ) <= 0 ) {
+				continue;
+			}
+			const idMD5Anim *clip = animationLib->GetAnim( authored[ i ].file );
+			if ( !clip || clip->NumJoints() != modelHandle->NumJoints() ) {
+				continue;
+			}
+			const idStr block = va( "%s %s {\n%s}\n", authored[ i ].name, authored[ i ].file, authored[ i ].commands );
+			idLexer more;
+			more.LoadMemory( block.c_str(), block.Length(), "openQ4 authored anim" );
+			more.SetFlags( DECL_LEXER_FLAGS );
+			if ( !ParseAnim( more, numDefaultAnims ) ) {
+				return false;
+			}
+		}
+	}
+
 	// shrink the anim list down to save space
 	anims.SetGranularity( 1 );
 	anims.SetNum( anims.Num() );

@@ -2113,8 +2113,9 @@ hurting enemies it passes whose feet are on her floor and who are in sight of
 her. It stops at 512 units, her attack range. The half-second, the 512 units
 and the height band (48 units below her origin to 16 above, because her
 finale perch sits 22 units above the arena floor) are openQ4's. The two
-authored wave clips, `plugin_wave_attack` and `ranged_wave_attack`, are still
-not in her model definition and are not used.
+authored wave clips, `plugin_wave_attack` and `ranged_wave_attack`, were not
+part of this revision; they are a different attack, added the same day (see
+[The Valkaryne's blast wave](#the-valkarynes-blast-wave--28-november-2026)).
 
 ### The first shaft's Valkaryne
 
@@ -2174,7 +2175,8 @@ shockwave, the switched actions and her four-field save layout.
 - **A checkpoint at the bottom of the second shaft** was not added: the fog
   is on its way down there, and a save under it could not be won.
 - **`ai_valkaryneShots`** is registered in the alpha ("Number of projectiles
-  the Valkaryne shoots") and nothing reads it.
+  the Valkaryne shoots") and nothing reads it. (The blast wave, below, now
+  does.)
 - **`m09_valk_vo.script`** is not compiled; all of its lines play through
   speakers or the radio.
 
@@ -2220,6 +2222,107 @@ timeout were read from the script and compiled, not staged). The module was
 built from the shared working tree, which at the time also held another
 session's AI cover-move changes, since committed. Hard and Nightmare,
 Vulkan, Linux and macOS were not run.
+
+## The Valkaryne's blast wave — 28 November 2026
+
+The user asked for her two authored wave animations to be implemented.
+Revision 6 had left them out: `ranged_wave_attack` and `plugin_wave_attack`
+are in her export block, both md5anims ship, and her model definition
+declares neither. This section records what they turned out to be and the
+attack built around them.
+
+### What the content holds
+
+Read from the files; nothing here was guessed from names alone.
+
+| Piece | What it is |
+| --- | --- |
+| `plugin_wave_attack.md5anim` | 131 frames at 24 a second (5.46 s), on her 59 joints. She braces in the first 0.8 seconds, then gathers until 3.9: her head sinks five units and her gun barrels are drawn down from 215 to 186 units above her origin. At frame 96 everything moves at once (the joints' summed travel is 542 units in that one frame, against under 8 a frame during the charge): the barrels kick up 80 units in six frames and her head snaps back. Her legs never move. |
+| `ranged_wave_attack.md5anim` | 167 frames (6.96 s), the same attack on foot. Her claws go up, she sinks from 150 to 115 units with the barrels held forward and low, and at frames 97 to 102 she springs up 35 units, rocks back 23 and the barrels whip from 106 to 227. She is back in her stance by frame 140 and holds it for the last 27. |
+| `snd_projectilespread` | A live key on her definition, `valkaryne_projectilespread`, that nothing plays. Its recording is 5.32 seconds: the length of the plugged-in clip, as her death-ray recording (6.99 s) is the length of the death-ray clip (6.92 s). Her shockwave recording, by contrast, is 2.48 seconds. |
+| `ai_valkaryneShots` | A cvar the alpha's game module registers ("Number of projectiles the Valkaryne shoots", default 60, range 1 to 999,999) and no code reads. |
+| `blastwave_fly.fx`, `blastwave_impact.fx` | Two effects in her folder that nothing references: a blaster bolt 252 units long wrapped in electricity, and an impact that is only a blaster-hit sound. |
+| `//"def_projectile" "projectile_blastewave"` | Commented out of her definition. No `projectile_blastewave` is defined in the expansion or in Quake 4. Quake 4 does define `projectile_blaster_base`, the base every monster blaster bolt inherits: 850 units a second, `damage_monster_base` (8), no effects of its own. |
+
+So the two clips are one attack in her two stances: four seconds of charge
+and a single discharge from both gun arms, with a recording cut to its
+length, a bolt effect, and a count of 60 bolts. Its code was never written
+(the cvar is unread and the projectile undefined). It is not the shockwave,
+which is the instant stomp her definition's commented action describes.
+
+### What openQ4 does with it
+
+- **The clips are declared when her model loads.** `idDeclModelDef::Parse`
+  asks `Awakening_AuthoredAnims` for clips a model's content exports and its
+  definition lacks, and adds each one after the definition's own, only when
+  no anim of that name is declared and the file is there with the mesh's
+  joint count. Added last, they move no anim number a saved game holds. Each
+  plays `snd_projectilespread` on its first frame and fires the wave from a
+  frame command on the recoil: frame 96 plugged in, 97 on foot.
+- **The wave** is `ai_valkaryneShots` bolts (60; openQ4 caps it at 180, since
+  each bolt is an entity) launched from between her two top barrels. Each is
+  `projectile_blaster_base` with `fx_fly` and `fx_impact` set to her two
+  effects: the stock bolt's speed and damage, her look. The bolts are built
+  from that definition at the moment of firing and carry it as their class,
+  so nothing is added to the content and a save holding bolts in flight
+  restores on stock definitions.
+- **Its shape** is a 90-degree fan ahead of her. At 1.5 degrees apart the
+  bolts are 27 units apart at the wave's far range, less than a player is
+  wide. The middle of the fan is pitched to pass an enemy in front of her at
+  knee height (16 units), so a jump clears it; if her platform's rim is in
+  the way of that line it aims at the chest, then the head. The ends of the
+  fan stay level. Getting behind her during the charge, or behind a pillar,
+  avoids it altogether.
+- **When.** Plugged in or on foot, at most once every twenty seconds and not
+  in the first eight after she plugs in or steps off, on an enemy she can see
+  ahead of her between 200 units (inside that the shockwave is hers) and
+  1,024 (her `aggressiveRange`). Plugged in it takes a volley's turn on the
+  volleys' timer; on foot she must be standing.
+
+The fan's width, the knee height, the twenty and eight seconds, the 180 cap
+and the choice of the stock base bolt are openQ4's. The damage is the stock
+bolt's, 8 a hit, because the content gives the wave none; it makes the wave a
+light attack for a four-second charge. Her shockwave damage key (35, with a
+hard knockback) is the content's only other figure and was not borrowed.
+
+`awakening_gameplay_contract.py` pins the clip table, the parser's
+conditions, the cvar, the states and the firing order.
+`awakening_content_repairs.py` checks, with the content present, that the
+clips are still exported and undeclared with these frame and joint counts,
+that the two effects exist and nothing uses them, that the projectile is
+still commented out and undefined, and that the recording, the barrel joints
+and the two range keys are there.
+
+### Validation
+
+The same runtime and method as revision 6 above, with the rebuilt
+`game_x64.dll` (SHA-256 `8160ff01…`). `.tmp/awk-m09/suite.py` reran every
+revision 6 probe against it and added the wave's; logs are in
+`.tmp/awk-m09/runs/<probe>`.
+
+| Probe | Result |
+| --- | --- |
+| `wave1` (captures) | Plugged in and on foot the clips play in full and the wave leaves on the recoil: a band of bolts and electricity across her front. |
+| `wave_arena` (undying, not god, so hits are counted) | Each wave fires 3,968 to 4,000 ms after its clip starts (frame 96 or 97 at 24 a second), 60 bolts each time, twenty seconds apart. On a player standing still: plugged in, one bolt at 789 units and two at 276 (over her platform's rim); on foot, two at 310 and none at 506. Every hit is 8. Two clips were cut short by the sphere's death and by the run's end and fired nothing. |
+| `r6_arena` | The revision 6 run with the wave in it: four waves among 35 actions in 110 seconds on foot, the longest gap between actions 7.3 seconds. |
+| `r6_shaft1` | The first shaft's Valkaryne, plugged in at the bottom, fires one at a player 525 units away. |
+| `wave_save`, `wave_load_1`, `wave_load_8` | Saves a second apart across a wave. One made during the charge restores in a fresh process with the clip still playing and fires at game time 21,536 ms, the same tick as the run that made it. One made after the release restores with no error. |
+| `r5_load_mob`, `r6_load_mob`, `r5_load_s1`, `r6_load_s1` | Saves made before the clips were declared restore, and the on-foot ones go on to use the wave. |
+| `m08_drop` and the rest of the revision 6 probes | Unchanged; Cryofac's Valkaryne plays neither clip. |
+
+`awakening_gameplay_contract.py` and `awakening_content_repairs.py` (with the
+content) pass.
+
+Limits. Not played by hand. The hit counts are from a player standing still
+and facing her, at four ranges; a moving or jumping player was not measured,
+so "low enough to jump" is from the geometry (the fan's middle is aimed 16
+units above the floor and a jump lifts the feet 48), not from a jump. Fewer
+bolts land than the fan's spacing predicts (two where four or five could);
+why was not run down. The 506-unit miss on foot was not explained either.
+The aim's fallback to chest and head height was exercised only by the
+276-unit case, and which height it chose was not logged. The recording was
+not listened to against the clip. Hard and Nightmare, Vulkan, Linux and macOS
+were not run.
 
 ## M08 revision 5 — 28 November 2026
 

@@ -157,6 +157,45 @@ def check_valkaryne() -> None:
             "actionPluginAttackBig.Save( savefile );", "savefile->WriteBool( docked );",
             "savefile->WriteBool( undockRequested );", "savefile->WriteInt( nextTurnTime );"]:
         raise AssertionError("riMonsterValkaryne::Save: her save layout changed")
+    # The blast wave: her two undeclared wave clips are added to her model,
+    # and their recoil frame fires ai_valkaryneShots stock blaster bolts,
+    # wearing her two unused effects, in a fan ahead of her.
+    repairs = read("src/game/awakening/ContentRepairs.inl")
+    require_order(repairs, ("const awakeningAuthoredAnim_t *Awakening_AuthoredAnims(",
+                            '"plugin_wave_attack", "models/monsters/valkaryne/plugin_wave_attack.md5anim"',
+                            "frame 1 sound_weapon snd_projectilespread", "frame 96 object_call Frame_BlastWave",
+                            '"ranged_wave_attack", "models/monsters/valkaryne/ranged_wave_attack.md5anim"',
+                            "frame 97 object_call Frame_BlastWave", '"model_monster_q4x_valkaryne"'),
+                  "Awakening_AuthoredAnims")
+    blend = read("src/game/anim/Anim_Blend.cpp")     # its braces in string literals defeat function_body
+    parse = blend[blend.index("bool idDeclModelDef::Parse("):blend.index("idDeclModelDef::Validate")]
+    require_order(parse, ("Awakening_AuthoredAnims( GetName(), numAuthored )", "HasAnim( authored[ i ].name )",
+                          "fileSystem->ReadFile( authored[ i ].file, NULL, NULL ) <= 0",
+                          "clip->NumJoints() != modelHandle->NumJoints()", "ParseAnim( more, numDefaultAnims )",
+                          "// shrink the anim list down to save space"),
+                  "idDeclModelDef::Parse adds authored clips last")
+    require(source, 'static idCVar ai_valkaryneShots( "ai_valkaryneShots", "60", CVAR_GAME | CVAR_INTEGER, '
+                    '"Number of projectiles the Valkaryne shoots", 1, 180 );', "the expansion's unread cvar")
+    require(source, 'STATE( "Frame_BlastWave",		riMonsterValkaryne::Frame_BlastWave )', "the clips' frame command")
+    ready = function_body(source, "bool riMonsterValkaryne::BlastWaveReady(", "Monster_Valkaryne.cpp")
+    require_order(ready, ("gameLocal.time < nextWaveTime", "!IsEnemyVisible()", "enemy.range < actionPluginAttackBig.minRange",
+                          "enemy.range > combat.aggressiveRange", "* viewAxis[ 0 ] <= 0.0f", "return BlastWaveContent();"),
+                  "riMonsterValkaryne::BlastWaveReady")
+    wave = function_body(source, "stateResult_t riMonsterValkaryne::State_Torso_BlastWave(", "Monster_Valkaryne.cpp")
+    require(wave, 'docked ? "plugin_wave_attack" : "ranged_wave_attack"', "the clip for her stance")
+    fire = function_body(source, "void riMonsterValkaryne::FireBlastWave(", "Monster_Valkaryne.cpp")
+    require_order(fire, ("gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false )", "idDict bolt = *base;",
+                         'bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );', 'bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );',
+                         '"l_ranged_barrell_top"', '"r_ranged_barrell_top"', "VALKARYNE_BLASTWAVE_KNEE",
+                         "gameLocal.TracePoint( this, tr, muzzle, target, MASK_SHOT_RENDERMODEL, this );",
+                         "idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() )", "VALKARYNE_BLASTWAVE_FAN",
+                         "AttackProjectile( &bolt, muzzle, dir.ToAngles() );"),
+                  "riMonsterValkaryne::FireBlastWave")
+    require(source, 'static const char * const	VALKARYNE_BLASTWAVE_BOLT	= "projectile_blaster_base";', "the stock bolt")
+    require_order(actions, ('"Torso_PluginShockwave"', "BlastWaveReady()", "StartBlastWave();",
+                            "PerformAction( &actionPluginAttackBig,"), "the wave takes a plugged-in volley's turn")
+    require_order(mobile, ("actionTime - quietActionTime > VALKARYNE_QUIET_TIME", "!move.fl.moving && BlastWaveReady()",
+                           "StartBlastWave();", "const bool acted = idAI::CheckActions();"), "the wave on foot")
     # ai_debugActions also traces movement, the tool these were found with
     require(read("src/game/ai/AI_Actions.cpp"), "void idAI::DebugMoveTrace ( const char* note ) {", "AI_Actions.cpp")
 

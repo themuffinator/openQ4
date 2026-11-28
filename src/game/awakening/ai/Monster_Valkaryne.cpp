@@ -25,6 +25,23 @@
 	enemies it passes who have not jumped it. The ring stops at 512 units, her
 	attack range; the half second between sound and ring is openQ4's.
 
+	The blast wave. Her source exports two more clips her definition never
+	declares, plugin_wave_attack and ranged_wave_attack (ContentRepairs adds
+	them to her model): four seconds gathering, then both gun arms kick. The
+	rest of the attack was left in pieces: a "projectile spread" recording as
+	long as the plugged-in clip, two effects (blastwave_fly, blastwave_impact),
+	a commented-out "def_projectile" "projectile_blastewave" with no such
+	definition, and a cvar nothing read, ai_valkaryneShots, "Number of
+	projectiles the Valkaryne shoots", 60. openQ4 puts them together: at the
+	recoil she fires that many bolts in a 90 degree fan ahead of her, each the
+	stock monster blaster bolt (projectile_blaster_base, which the missing
+	definition's name points at) wearing her two effects. The fan's middle is
+	pitched to pass an enemy in front of her at knee height, so the wave is
+	jumped, or met from behind a pillar or behind her. She uses it plugged in
+	and on foot, at most once every twenty seconds, on an enemy she can see
+	between 200 and 1,024 units ("aggressiveRange") ahead. The fan, the knee
+	height and the twenty seconds are openQ4's.
+
 	Undocked: undock() plays "plugin_to_idle" and hands her her attacks back.
 	The expansion's code gave her ranged and melee attacks and turned her only
 	in steps ("turn_right_90" / "turn_left_90"), and only once her enemy had
@@ -105,6 +122,12 @@ private:
 	int						quietActionTime;	// actionTime when she last had something to do; not saved
 	int						shockwaveTime;		// next stage of a shockwave in progress; not saved
 	int						vantageEndTime;		// when a long-range position search lapses; not saved
+	int						nextWaveTime;		// earliest next blast wave, -1 until first checked; not saved
+
+	bool					BlastWaveContent( void ) const;
+	bool					BlastWaveReady( void );
+	void					StartBlastWave( void );
+	void					FireBlastWave( void );
 
 	float					AuthoredReach( void ) const;
 	void					NoticeShotsAtBody( void );
@@ -119,6 +142,8 @@ private:
 	stateResult_t			State_Undock( const stateParms_t &parms );
 	stateResult_t			State_Torso_PluginAttackBig( const stateParms_t &parms );
 	stateResult_t			State_Torso_PluginShockwave( const stateParms_t &parms );
+	stateResult_t			State_Torso_BlastWave( const stateParms_t &parms );
+	stateResult_t			Frame_BlastWave( const stateParms_t &parms );
 	stateResult_t			State_Torso_TurnRight90( const stateParms_t &parms );
 	stateResult_t			State_Torso_TurnLeft90( const stateParms_t &parms );
 	stateResult_t			TurnNinety( const stateParms_t &parms, const char *anim );
@@ -140,6 +165,8 @@ CLASS_STATES_DECLARATION( riMonsterValkaryne )
 	STATE( "Undock",				riMonsterValkaryne::State_Undock )
 	STATE( "Torso_PluginAttackBig",	riMonsterValkaryne::State_Torso_PluginAttackBig )
 	STATE( "Torso_PluginShockwave",	riMonsterValkaryne::State_Torso_PluginShockwave )
+	STATE( "Torso_BlastWave",		riMonsterValkaryne::State_Torso_BlastWave )
+	STATE( "Frame_BlastWave",		riMonsterValkaryne::Frame_BlastWave )
 	STATE( "Torso_TurnRight90",		riMonsterValkaryne::State_Torso_TurnRight90 )
 	STATE( "Torso_TurnLeft90",		riMonsterValkaryne::State_Torso_TurnLeft90 )
 END_CLASS_STATES
@@ -167,6 +194,19 @@ static const float	VALKARYNE_SHOCKWAVE_EYE		= 48.0f;
 static const int	VALKARYNE_SHOCKWAVE_WINDUP	= 500;
 static const int	VALKARYNE_SHOCKWAVE_RECOVER	= 900;
 
+// The blast wave. The cvar is the expansion's, which registered it and never
+// read it; the ceiling is openQ4's (each bolt is an entity).
+static idCVar ai_valkaryneShots( "ai_valkaryneShots", "60", CVAR_GAME | CVAR_INTEGER, "Number of projectiles the Valkaryne shoots", 1, 180 );
+static const char * const	VALKARYNE_BLASTWAVE_BOLT	= "projectile_blaster_base";
+static const char * const	VALKARYNE_BLASTWAVE_FLY		= "effects/monsters/valkaryne/blastwave_fly.fx";
+static const char * const	VALKARYNE_BLASTWAVE_IMPACT	= "effects/monsters/valkaryne/blastwave_impact.fx";
+// Degrees. 60 bolts across 90 are 1.5 apart: 27 units at the wave's 1,024
+// unit range, less than a player is wide, so it cannot pass either side of one.
+static const float	VALKARYNE_BLASTWAVE_FAN		= 90.0f;
+static const float	VALKARYNE_BLASTWAVE_KNEE	= 16.0f;	// where its middle passes a standing enemy
+static const int	VALKARYNE_BLASTWAVE_FIRST	= 8000;
+static const int	VALKARYNE_BLASTWAVE_INTERVAL	= 20000;
+
 /*
 ================
 riMonsterValkaryne::riMonsterValkaryne
@@ -179,6 +219,7 @@ riMonsterValkaryne::riMonsterValkaryne( void ) {
 	quietActionTime = -1;
 	shockwaveTime = 0;
 	vantageEndTime = 0;
+	nextWaveTime = -1;
 }
 
 /*
@@ -195,6 +236,7 @@ void riMonsterValkaryne::Spawn( void ) {
 	actionMeleeAttack.fl.disabled = true;
 
 	NoticeShotsAtBody();
+	BlastWaveContent();
 }
 
 /*
@@ -240,7 +282,9 @@ void riMonsterValkaryne::Restore( idRestoreGame *savefile ) {
 	quietActionTime = -1;
 	shockwaveTime = 0;
 	vantageEndTime = 0;
+	nextWaveTime = -1;
 	NoticeShotsAtBody();
+	BlastWaveContent();
 	if ( docked || spawnArgs.GetBool( "openq4_dockingComplete" ) ) {
 		fl.neverDormant = true;
 	}
@@ -303,6 +347,8 @@ void riMonsterValkaryne::SetDocked( bool dock ) {
 			actionLeapAttack.maxRange = actionMeleeAttack.maxRange + VALKARYNE_LEAP_MARGIN;
 		}
 		quietActionTime = -1;
+		// not the moment she steps off her platform
+		nextWaveTime = gameLocal.time + VALKARYNE_BLASTWAVE_FIRST;
 	}
 }
 
@@ -437,6 +483,12 @@ bool riMonsterValkaryne::CheckActions( void ) {
 			actionTimerSpecialAttack.Reset( actionTime, actionPluginAttackBig.diversity, 2.0f - combat.aggressiveScale );
 			return true;
 		}
+		// the blast wave takes a volley's turn
+		if ( !actionPluginAttackBig.fl.disabled && actionTimerSpecialAttack.IsDone( actionTime ) && BlastWaveReady() ) {
+			StartBlastWave();
+			actionTimerSpecialAttack.Reset( actionTime, actionPluginAttackBig.diversity, 2.0f - combat.aggressiveScale );
+			return true;
+		}
 		if ( PerformAction( &actionPluginAttackBig, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerSpecialAttack ) ) {
 			return true;
 		}
@@ -517,6 +569,13 @@ bool riMonsterValkaryne::CheckMobileActions( void ) {
 		quietActionTime = actionTime;
 	}
 	const bool quiet = actionTime - quietActionTime > VALKARYNE_QUIET_TIME;
+
+	// standing with her enemy ahead: the blast wave, when it is due
+	if ( !move.fl.moving && BlastWaveReady() ) {
+		StartBlastWave();
+		quietActionTime = actionTime;
+		return true;
+	}
 
 	const float authoredReach = AuthoredReach();
 	const float longReach = Max( authoredReach, actionPluginAttackBig.maxRange );
@@ -722,6 +781,162 @@ stateResult_t riMonsterValkaryne::State_Torso_PluginShockwave( const stateParms_
 			return gameLocal.time < shockwaveTime ? SRESULT_WAIT : SRESULT_DONE;
 	}
 	return SRESULT_ERROR;
+}
+
+/*
+================
+riMonsterValkaryne::BlastWaveContent
+
+The two clips are on her model, and the bolt and its effects exist. Spawn
+and Restore ask too, which loads the effects with the map.
+================
+*/
+bool riMonsterValkaryne::BlastWaveContent( void ) const {
+	return animator.GetAnim( "plugin_wave_attack" ) != 0 && animator.GetAnim( "ranged_wave_attack" ) != 0 &&
+		gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false ) != NULL &&
+		declManager->FindEffect( VALKARYNE_BLASTWAVE_FLY, false ) != NULL &&
+		declManager->FindEffect( VALKARYNE_BLASTWAVE_IMPACT, false ) != NULL;
+}
+
+/*
+================
+riMonsterValkaryne::BlastWaveReady
+
+Due, and an enemy she can see is ahead of her inside the wave's range.
+================
+*/
+bool riMonsterValkaryne::BlastWaveReady( void ) {
+	if ( nextWaveTime < 0 ) {
+		nextWaveTime = gameLocal.time + VALKARYNE_BLASTWAVE_FIRST;
+	}
+	if ( gameLocal.time < nextWaveTime || !enemy.ent || !IsEnemyVisible() ) {
+		return false;
+	}
+	if ( enemy.range < actionPluginAttackBig.minRange || enemy.range > combat.aggressiveRange ) {
+		return false;
+	}
+	if ( ( enemy.lastKnownPosition - physicsObj.GetOrigin() ) * viewAxis[ 0 ] <= 0.0f ) {
+		return false;
+	}
+	return BlastWaveContent();
+}
+
+/*
+================
+riMonsterValkaryne::StartBlastWave
+================
+*/
+void riMonsterValkaryne::StartBlastWave( void ) {
+	nextWaveTime = gameLocal.time + VALKARYNE_BLASTWAVE_INTERVAL;
+	PerformAction( "Torso_BlastWave", 4, true );
+}
+
+/*
+================
+riMonsterValkaryne::State_Torso_BlastWave
+
+The clip for her stance. Its frame command fires the wave.
+================
+*/
+stateResult_t riMonsterValkaryne::State_Torso_BlastWave( const stateParms_t &parms ) {
+	enum {
+		STAGE_INIT,
+		STAGE_WAIT
+	};
+	switch ( parms.stage ) {
+		case STAGE_INIT:
+			OverrideAnim( ANIMCHANNEL_LEGS );
+			PlayAnim( ANIMCHANNEL_TORSO, docked ? "plugin_wave_attack" : "ranged_wave_attack", parms.blendFrames );
+			return SRESULT_STAGE( STAGE_WAIT );
+
+		case STAGE_WAIT:
+			return AnimDone( ANIMCHANNEL_TORSO, parms.blendFrames ) ? SRESULT_DONE : SRESULT_WAIT;
+	}
+	return SRESULT_ERROR;
+}
+
+/*
+================
+riMonsterValkaryne::Frame_BlastWave
+
+The clips' recoil frame.
+================
+*/
+stateResult_t riMonsterValkaryne::Frame_BlastWave( const stateParms_t &parms ) {
+	FireBlastWave();
+	return SRESULT_OK;
+}
+
+/*
+================
+riMonsterValkaryne::FireBlastWave
+
+ai_valkaryneShots bolts from between her gun arms, in a fan across her front.
+The fan's middle is pitched to pass an enemy ahead of her at knee height; its
+ends stay level.
+================
+*/
+void riMonsterValkaryne::FireBlastWave( void ) {
+	const idDict *base = gameLocal.FindEntityDefDict( VALKARYNE_BLASTWAVE_BOLT, false );
+	if ( aifl.dead || !base || !BlastWaveContent() ) {
+		return;
+	}
+	idDict bolt = *base;
+	bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );
+	bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );
+
+	const idVec3 up = -physicsObj.GetGravityNormal();
+	idVec3 forward = viewAxis[ 0 ] - up * ( viewAxis[ 0 ] * up );
+	forward.Normalize();
+	const idVec3 right = forward.Cross( up );
+
+	// between her two top barrels
+	idVec3 muzzle = physicsObj.GetOrigin() + up * 128.0f + forward * 64.0f;
+	const jointHandle_t leftBarrel = animator.GetJointHandle( "l_ranged_barrell_top" );
+	const jointHandle_t rightBarrel = animator.GetJointHandle( "r_ranged_barrell_top" );
+	idVec3 leftOrigin, rightOrigin;
+	idMat3 unused;
+	if ( leftBarrel != INVALID_JOINT && rightBarrel != INVALID_JOINT &&
+		 GetJointWorldTransform( leftBarrel, gameLocal.time, leftOrigin, unused ) &&
+		 GetJointWorldTransform( rightBarrel, gameLocal.time, rightOrigin, unused ) ) {
+		muzzle = ( leftOrigin + rightOrigin ) * 0.5f;
+	}
+
+	// Knee height when the way there is clear. From her platform a near
+	// enemy's knees are behind the platform's own rim, so try the chest and
+	// the head before giving up and firing level.
+	idVec3 middle = forward;
+	if ( enemy.ent ) {
+		static const float heights[] = { VALKARYNE_BLASTWAVE_KNEE, 40.0f, 64.0f };
+		for ( int i = 0; i < sizeof( heights ) / sizeof( heights[0] ); i++ ) {
+			const idVec3 target = enemy.lastKnownPosition + up * heights[ i ];
+			const idVec3 toEnemy = target - muzzle;
+			const float height = toEnemy * up;
+			const float distance = ( toEnemy - up * height ).Length();
+			if ( distance <= 1.0f || toEnemy * forward <= 0.0f ) {
+				break;
+			}
+			trace_t tr;
+			gameLocal.TracePoint( this, tr, muzzle, target, MASK_SHOT_RENDERMODEL, this );
+			if ( tr.fraction >= 1.0f || gameLocal.GetTraceEntity( tr ) == enemy.ent ) {
+				middle = forward * distance + up * height;
+				middle.Normalize();
+				break;
+			}
+		}
+	}
+
+	const int shots = idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() );
+	if ( DebugActions() ) {
+		gameLocal.Printf( "%d %s: blast wave, %d bolts from %d %d %d, enemy at %d\n", gameLocal.time, name.c_str(), shots,
+			(int)muzzle.x, (int)muzzle.y, (int)muzzle.z, enemy.ent ? (int)enemy.range : -1 );
+	}
+	for ( int i = 0; i < shots; i++ ) {
+		const float angle = shots > 1 ? DEG2RAD( VALKARYNE_BLASTWAVE_FAN * ( (float)i / ( shots - 1 ) - 0.5f ) ) : 0.0f;
+		idVec3 dir = middle * idMath::Cos( angle ) + right * idMath::Sin( angle );
+		dir.Normalize();
+		AttackProjectile( &bolt, muzzle, dir.ToAngles() );
+	}
 }
 
 /*

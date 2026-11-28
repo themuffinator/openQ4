@@ -263,6 +263,28 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   unchanged load-time auto skip.
   [Skipping the intro in play](airdefense1-optimization-evidence.md#2026-11-28-skipping-the-intro-in-play).
 
+## The Valkaryne's blast wave, 28 November 2026
+
+- **Her two unused wave animations are an attack now** (m09). The alpha
+  exported a four-second charge and a two-armed discharge for her in both
+  stances and never declared either clip; its recording, bolt effects and
+  shot count (`ai_valkaryneShots`, 60) were left unused beside them. She
+  gathers, both gun arms kick, and 60 electric bolts sweep the 90 degrees
+  ahead of her, low enough to jump. Behind her, or behind a pillar, it misses.
+- At most once every twenty seconds, plugged in or on foot, on a target she
+  can see 200 to 1,024 units ahead. Each bolt is the stock monster blaster
+  bolt (8 damage) wearing her effects, so the wave is light for its charge.
+- Applies to saves too. Nothing is added to the content: the clips are
+  declared on her model as it loads, after its own, and the bolts are built
+  from a stock definition.
+- Not judged in play: seen only in captures from hidden, input-free clients.
+- Evidence: hidden, input-free probes on one rebuilt module: the clips fire 60
+  bolts on their recoil frame in both stances, twenty seconds apart; one or
+  two bolts land on a standing player at 276 to 789 units; saves made during
+  the charge and with bolts in flight restore; earlier saves restore and use
+  it; `awakening_gameplay_contract.py` and `awakening_content_repairs.py`.
+  [The Valkaryne's blast wave](awakening-missions.md#the-valkarynes-blast-wave--28-november-2026).
+
 ## The Valkaryne fights on foot, 28 November 2026
 
 - **She no longer stops and stands** (m09). Off her platform she had only a

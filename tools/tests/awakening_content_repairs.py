@@ -893,7 +893,43 @@ def check_m08_ceiling_drop(awakening: Path) -> None:
             raise AssertionError(f"monster_q4x_valkaryne: {take} no longer lifts her off gravity for its length")
 
 
+def check_valkaryne_wave(awakening: Path, retail: Path) -> None:
+    """The blast wave's pieces are still loose ends in the content."""
+    model = read(awakening / "def/ai/monster_q4x_valkaryne.def")
+    mesh = read(awakening / "models/monsters/valkaryne/valkaryne.md5mesh")
+    joints = int(re.search(r"numJoints (\d+)", mesh).group(1))
+    for clip, frames in (("plugin_wave_attack", 131), ("ranged_wave_attack", 167)):
+        if not re.search(r"anim\s+" + clip + r"\.ma\s+-dest " + clip, model):
+            raise AssertionError(f"monster_q4x_valkaryne: {clip} is no longer in her export block")
+        if re.search(r"^\s*anim\s+" + clip + r"\s+models/", model, re.M):
+            raise AssertionError(f"monster_q4x_valkaryne: {clip} is declared now; adding it is obsolete")
+        head = read(awakening / f"models/monsters/valkaryne/{clip}.md5anim")[:4000]
+        if int(re.search(r"numFrames (\d+)", head).group(1)) != frames or \
+                int(re.search(r"numJoints (\d+)", head).group(1)) != joints:
+            raise AssertionError(f"{clip}.md5anim: not the {frames}-frame clip on her {joints} joints")
+    for effect in ("blastwave_fly", "blastwave_impact"):
+        if not (awakening / f"effects/monsters/valkaryne/{effect}.fx").is_file():
+            raise AssertionError(f"effects/monsters/valkaryne/{effect}.fx is missing")
+        used = [path for kind in ("def", "scripts", "maps") for path in (awakening / kind).rglob("*")
+                if path.suffix in (".def", ".script") and effect in read(path)]
+        if used:
+            raise AssertionError(f"{effect}.fx is used by {used[0].name} now; the blast wave may be obsolete")
+    if not re.search(r'//\s*"def_projectile"\s+"projectile_blastewave"', model):
+        raise AssertionError("monster_q4x_valkaryne: the commented-out blast wave projectile is gone")
+    if any("entityDef projectile_blastewave" in read(path) for path in (awakening / "def").rglob("*.def")):
+        raise AssertionError("projectile_blastewave is defined now; use it instead of the stock bolt")
+    if not re.search(r'"snd_projectilespread"\s+"valkaryne_projectilespread"', model) or \
+            not (awakening / "sound/strogg/valkaryne/valkaryne_proj_spread.ogg").is_file():
+        raise AssertionError("monster_q4x_valkaryne: the projectile spread recording is gone")
+    for joint in ("l_ranged_barrell_top", "r_ranged_barrell_top"):
+        if f'"{joint}"' not in mesh:
+            raise AssertionError(f"valkaryne.md5mesh: no joint {joint} to fire from")
+    if not re.search(r'"aggressiveRange"\s+"1024"', model) or not re.search(r'"action_pluginAttackBig_minRange"\s+"200"', model):
+        raise AssertionError("monster_q4x_valkaryne: the wave's range keys changed")
+
+
 def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, retail: Path) -> None:
+    check_valkaryne_wave(awakening, retail)
     check_m08_cryofac(awakening)
     check_m08_ceiling_drop(awakening)
     check_m09_finale(awakening)
