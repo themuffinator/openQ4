@@ -38,6 +38,14 @@ capture in the same frame. If the first line is `after <time>`, the whole reques
 view's time (the `.pose` time) reaches it, which lands a capture on an exact game time without the
 requester racing the frame loop. The file is deleted once handled; that is the completion signal.
 
+Layered shots (a character cut out from its scene) come from one frozen moment (`g_stopTime 1`)
+and three render-entity cvars, all applied to the next probe: `r_skipEntity <index>` (cheat)
+drops one entity and its shadows and keeps everything else, effects included, which gives the
+background plate; `r_singleEntity <index>` with `r_clear "0 0 0"` and then `r_clear "1 1 1"` (and
+`r_bloom 0`) gives a black/white pair whose difference is the character's coverage. Take the
+index from `listRenderEntityDefs`. Hiding the entity from script is no substitute: `hide()` also
+ends the effects bound to it, and `show()` cannot redraw it while time is stopped.
+
 ## Headless runs
 
 - Launch hidden (`r_hiddenWindow 1`, `in_mouse 0`) with a per-run `fs_savepath`, and never inject

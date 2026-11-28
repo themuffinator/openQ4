@@ -1065,6 +1065,11 @@ void idRenderWorldLocal::CreateLightDefInteractions( idRenderLightLocal *ldef ) 
 		for ( eref = area->entityRefs.areaNext ; eref != &area->entityRefs ; eref = eref->areaNext ) {
 			edef = eref->entity;
 
+			// a capture plate drops this entity's shadows along with its surfaces
+			if ( r_skipEntity.GetInteger() == edef->index ) {
+				continue;
+			}
+
 			// if the entity doesn't have any light-interacting surfaces, we could skip this,
 			// but we don't want to instantiate dynamic models yet, so we can't check that on
 			// most things
@@ -4210,6 +4215,9 @@ static bool R_ThroughWorldOutlineEntityAllowed( const idRenderEntityLocal *def )
 		return false;
 	}
 	if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != def->index ) {
+		return false;
+	}
+	if ( r_skipEntity.GetInteger() == def->index ) {
 		return false;
 	}
 	// The same view-id suppression the portal walk honours. Without it a player
