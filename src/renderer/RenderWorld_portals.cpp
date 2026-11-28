@@ -781,6 +781,36 @@ AddAreaEntityRefs
 Any models that are visible through the current portalStack will
 have their scissor 
 ===================
+/*
+===================
+R_EntityIndexInList
+
+True when a space-separated list cvar (r_skipEntity, r_onlyEntities) names this
+render entity index. Empty lists and negative numbers name nothing.
+===================
+*/
+bool R_EntityIndexInList( const idCVar &list, int index ) {
+	const char *s = list.GetString();
+	while ( *s != '\0' ) {
+		while ( *s == ' ' || *s == ',' || *s == '\t' ) {
+			s++;
+		}
+		if ( *s == '\0' ) {
+			break;
+		}
+		char *end = NULL;
+		const long value = strtol( s, &end, 10 );
+		if ( end == s ) {
+			return false;
+		}
+		if ( value >= 0 && value == index ) {
+			return true;
+		}
+		s = end;
+	}
+	return false;
+}
+
 */
 void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps ) {
 	areaReference_t		*ref;
@@ -798,7 +828,10 @@ void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps
 		if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != entity->index ) {
 			continue;
 		}
-		if ( r_skipEntity.GetInteger() == entity->index ) {
+		if ( R_EntityIndexInList( r_skipEntity, entity->index ) ) {
+			continue;
+		}
+		if ( r_onlyEntities.GetString()[0] != '\0' && !R_EntityIndexInList( r_onlyEntities, entity->index ) ) {
 			continue;
 		}
 		if ( r_skipEntities.GetBool() &&

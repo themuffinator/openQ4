@@ -1066,7 +1066,7 @@ void idRenderWorldLocal::CreateLightDefInteractions( idRenderLightLocal *ldef ) 
 			edef = eref->entity;
 
 			// a capture plate drops this entity's shadows along with its surfaces
-			if ( r_skipEntity.GetInteger() == edef->index ) {
+			if ( R_EntityIndexInList( r_skipEntity, edef->index ) ) {
 				continue;
 			}
 
@@ -4217,7 +4217,10 @@ static bool R_ThroughWorldOutlineEntityAllowed( const idRenderEntityLocal *def )
 	if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != def->index ) {
 		return false;
 	}
-	if ( r_skipEntity.GetInteger() == def->index ) {
+	if ( R_EntityIndexInList( r_skipEntity, def->index ) ) {
+		return false;
+	}
+	if ( r_onlyEntities.GetString()[0] != '\0' && !R_EntityIndexInList( r_onlyEntities, def->index ) ) {
 		return false;
 	}
 	// The same view-id suppression the portal walk honours. Without it a player

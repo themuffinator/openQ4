@@ -114,7 +114,8 @@ void R_ListRenderEntityDefs_f( const idCmdArgs &args ) {
 		}
 		totalRef += rCount;
 
-		common->Printf( "%4i: %3i intr %2i refs %s\n", i, iCount, rCount, mdef->parms.hModel->Name());
+		common->Printf( "%4i: %3i intr %2i refs %s (%.0f %.0f %.0f)\n", i, iCount, rCount, mdef->parms.hModel->Name(),
+			mdef->parms.origin.x, mdef->parms.origin.y, mdef->parms.origin.z );
 		active++;
 	}
 
