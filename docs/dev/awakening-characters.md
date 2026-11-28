@@ -116,7 +116,7 @@ recordings nor declarations, are counted separately.
 | [Navajas](#navajas) | Private; demolitions | m01-m09 | Killed by the Valkaryne, m09 | 121 / 121 | 5,178 | 0 |
 | [Mitchell](#mitchell) | Private; medic | m01-m05 | Killed by the Pain Lord, m05 | 72 / 72 | 2,691 | 0 |
 | [Vansen](#vansen) | Pilot of the Falcon | m01-m03, m05, m09 | Survives | 51 / 51 | 2,315 | 0 |
-| [Strauss](#strauss) | Private; Rhino squad's tech (retail) | m04-m06 | Returns to Rhino squad | 23 / 23 | 2,009 | 0 |
+| [Strauss](#strauss) | Private; Rhino squad's tech (retail) | m04-m06 | Returns to Rhino squad | 25 / 25, plus 54 retail barks | 2,177 | 0 |
 | [The Valkaryne](#the-valkaryne) | The Makron Guardian | m08-m09 | Killed, m09 | 37 / 37, re-voiced | 740 | 0 |
 
 The two of Dekard's lines without recordings are empty duplicates of recorded
@@ -546,15 +546,24 @@ Nexus assault with Rhino squad (`vo_strauss_workingondata` to
 vocabulary (inefficient, proceed, succumbed), lectures rather than
 conversation, no swearing, no "Squibs". Dekard is Sergeant, or Sergeant Chase.
 
-**The alpha's take.** 23 lines, 1.7 minutes. Conversation at 155 Hz with a
-7.5-semitone range, the lecturer's melody, at 4.8 words per second: the
+**The alpha's take.** 25 lines (two tagged "Strauss (response)" and
+"Struass"), plus three takes nothing declares (`strauss_afterall.wav`,
+`strauss_assureyou.wav`, `strauss_crtdown.wav`). None is a retail recording or
+retail wording (checked 28 November against every retail sound description
+and file). Measured over 23 lines, 1.7 minutes: conversation at 155 Hz with a
+7.5-semitone range, the lecturer's melody, at 4.8 words per second, the
 fastest conversational pace of the principals.
+
+**Retail barks.** His persona inherits retail's `lipsync_strauss_1`, so his
+54 pain, death, combat, thanks and armour-repair barks (`vo_9_7_*`) are
+retail Quake 4's Strauss recordings. Some address "Corporal Kane", wrong for
+Dekard. A new voice for him has to cover these too, or the barks keep the
+retail actor beside it.
 
 **Voice direction.** Crisp, precise and superior; quick and articulate, with
 an over-pronounced, slightly theatrical melody; cool rather than loud.
-**Caution:** players know Strauss from retail Quake 4. A designed voice would
-change a known character, and all his Awakening lines are recorded. Leave him
-unless a new scene needs him, and listen to retail's Strauss first.
+**Caution:** players know Strauss from retail Quake 4, so a designed voice
+changes a known character; listen to retail's Strauss before designing one.
 
 ### The Valkaryne
 
