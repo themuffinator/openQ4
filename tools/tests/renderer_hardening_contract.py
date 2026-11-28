@@ -39,7 +39,9 @@ Both renderers and the front end
 - a converter that left a surface without geometry fails the load;
 - an MD5 joint's parent comes before it;
 - geometry-sized scratch buffers leave the stack when they are large;
-- a view entity from another view is not handed to the model.
+- a view entity from another view is not handed to the model;
+- a model window in a GUI on a world surface does not render its scene from
+  inside the view that shows the GUI.
 """
 
 from __future__ import annotations
@@ -241,6 +243,11 @@ def front_end() -> None:
     md5 = read("src/renderer/Model_md5.cpp")
     joint = function_body(md5, "void idRenderModelMD5::ParseJoint(")
     check("if ( num >= jointIndex )" in joint and "num >= joints.Num() - 1" not in joint, "an MD5 joint's parent must come before it")
+
+    scene = function_body(read("src/renderer/RenderWorld.cpp"), "void idRenderWorldLocal::RenderScene(")
+    refused = scene.find("tr.guiRecursionLevel > 0 && ( renderFlags & RF_INDEPENDENT_VIEW ) == 0")
+    check(0 <= refused < scene.find("tr.guiModel->EmitFullScreen();") and refused < scene.find("tr.primaryView = parms;"),
+          "a scene asked for while a GUI is drawn onto a world surface must be refused before it touches the view in progress")
 
     light = read("src/renderer/tr_light.cpp")
     check("model->SetViewEntity( def->viewCount == tr.viewCount ? def->viewEntity : NULL );" in light,

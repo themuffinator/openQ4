@@ -1193,6 +1193,25 @@ void idRenderWorldLocal::RenderScene( const renderView_t *renderView, int render
 		common->Error( "idRenderWorld::RenderScene: bad FOVs: %f, %f", renderView->fov_x, renderView->fov_y );
 	}
 
+	// A model window (renderDef) in a GUI that is shown on a world surface
+	// asks for its scene from inside R_RenderGuiSurf, in the middle of the
+	// view that shows the GUI. Going on would flush the GUI's quads drawn so
+	// far as a full-screen 2D view, render the model's world into a rectangle
+	// of the screen under the view being built, and replace tr.primaryWorld
+	// and tr.primaryView, which the back ends read to find the main scene:
+	// the game's view lost its lighting or its post chain, differently from
+	// launch to launch and between the renderers. A model window can only
+	// draw where 2D is drawn outside a view (a full-screen GUI); here it is
+	// left out and the rest of the GUI draws on its surface.
+	if ( tr.guiRecursionLevel > 0 && ( renderFlags & RF_INDEPENDENT_VIEW ) == 0 ) {
+		static bool warned = false;
+		if ( !warned ) {
+			warned = true;
+			common->Warning( "a GUI on a world surface holds a model window (renderDef): it is not drawn there" );
+		}
+		return;
+	}
+
 	// close any gui drawing
 	tr.guiModel->EmitFullScreen();
 	tr.guiModel->Clear();

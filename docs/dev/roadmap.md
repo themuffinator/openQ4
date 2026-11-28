@@ -3245,7 +3245,11 @@ are not yet measured.
   `tools/tests/renderer_shadow_cache_worlds.py`): with such a window in view
   in hub2, Vulkan's game view uses 11 cached maps where it used none and
   redrew 7 point maps a frame, and OpenGL reuses 47 of 59 shadow passes
-  where it reused none.
+  where it reused none. Found testing it (28.8): a model window in a GUI on
+  a world surface asked for its scene from inside the view that shows the
+  GUI, which flushed the half-drawn GUI full screen and replaced the primary
+  view the back ends look for; that scene is refused, and the GUI draws
+  without the model.
 - [ ] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

@@ -3680,12 +3680,41 @@ compiles the table and runs its cases (a known world, a map change in the
 same world object, a new world, the least recently used world giving up its
 slot, a wrapped frame counter) and holds both back ends to it.
 
-Who meets this: the stock interface's multiplayer menu with the player model
-shown over a running match, a mod's GUI with a `renderDef` window, and the
-level editor's preview. The retained interface, the default, has no model
-window of its own.
+Who meets this: any model preview drawn while the game's world is drawn too.
+The stock interface's player model window is one, shown over a running
+match; the retained interface draws its model previews through the same
+class (`idRenderWindow`, into a target of its own), so a preview open during
+a match is the same case; so is the level editor's preview.
 
-Seen while testing and not looked into: on Vulkan a GUI on a world surface
-that holds a model window was placed differently from launch to launch with
-the same commands (drawn over the view in one, absent in another), where
-OpenGL drew it on its panel each time.
+The figures above were taken with the model windows on world surfaces, which
+is how a second world could be put on screen from a console script. That
+arrangement turned out to be a defect of its own (28.8) and is refused now,
+so the scene no longer reproduces the two-world case; the table's cases and
+the back ends' use of it are held by the test.
+
+### 28.8 A model window in a GUI on a world surface
+
+Seen while testing 28.7: with the same commands, Vulkan drew such a GUI over
+the whole view in one launch and left it out in another, and the game's view
+lost its lighting in some; OpenGL drew the panel but never the model.
+
+A model window asks for its scene from `idRenderWindow::Draw`. For a GUI
+shown full screen that is ordinary 2D time. For a GUI on a world surface it
+is the middle of `R_RenderGuiSurf`, inside the front end of the view that
+shows the GUI, and `idRenderWorldLocal::RenderScene` was never made for that:
+it flushed the GUI's quads drawn so far as a full-screen 2D view, rendered
+the model's world into a rectangle of the screen underneath the view being
+built, and replaced `tr.primaryWorld` and `tr.primaryView`, which the back
+ends read to find the main scene (its render target, its post chain). What
+the frame then showed depended on what the back end did with a primary view
+that was a GUI's. The code is the original engine's; only full-screen GUIs
+ever held a model window in the stock game.
+
+Such a scene is refused now (`tr.guiRecursionLevel > 0`, and not an
+independent view), with one warning; the rest of the GUI draws on its
+surface. Three Vulkan launches and one OpenGL launch of the single-panel
+scene now show the same picture (the panel with the GUI's background, the
+game's view lit), the game's view keeps its 15 cached shadow maps, and the
+four-panel scene that came out dark on Vulkan is lit on both renderers.
+Drawing the model there would need the scene rendered to a target first, as
+the retained interface does for its previews; nothing stock needs it.

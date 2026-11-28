@@ -24,9 +24,15 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Vulkan uses 11 cached maps where it used none and redrew 7 point-light
   maps (42 cube faces) every frame; OpenGL reuses 47 of 59 shadow passes
   where it reused none.
-- Nothing changes with one world on screen, which is all the default
-  interface ever shows. Evidence:
-  [performance report section 28.7](performance-report.md#287-the-shadow-caches-keep-each-worlds-maps). No ABI change.
+- **A screen in the world that holds a 3D model window no longer breaks the
+  picture.** A mod's GUI on a wall or a console with a `renderDef` window
+  could draw over the whole view or take the level's lighting away,
+  differently from one launch to the next. The model is left out there and
+  the rest of the screen draws normally, with a warning in the console.
+  Full-screen menus with a model window are unaffected.
+- Nothing changes with one world on screen. Evidence:
+  [performance report sections 28.7 and 28.8](performance-report.md#287-the-shadow-caches-keep-each-worlds-maps).
+  No ABI change.
 
 ## The renderers hold up when something gives way, 28 November 2026
 
