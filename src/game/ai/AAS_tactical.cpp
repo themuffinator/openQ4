@@ -503,6 +503,13 @@ struct rvAASTacticalSensorLocal : rvAASTacticalSensor
 	int						mLookStartTime;
 	float					mLookStopDist;
 
+	// openQ4: features this owner recently failed to reach; searches skip them
+	// until the time runs out. Transient like mReserved: never saved.
+	enum { MAX_REJECTED = 8 };
+	aasFeature_t*			mRejected[MAX_REJECTED];
+	int						mRejectedUntil[MAX_REJECTED];
+	int						mRejectedNext;
+
 
 
 
@@ -541,6 +548,9 @@ struct rvAASTacticalSensorLocal : rvAASTacticalSensor
 	// Feature Reservation
 	///////////////////////////////////////////////////////////////////////////////
 	void			Reserve(aasFeature_t* f);
+	void			Reject(aasFeature_t* f, int durationMs);
+	void			ClearRejected();
+	bool			IsRejected(const aasFeature_t* f) const;
 
 	// Access To Results
 	///////////////////////////////////////////////////////////////////////////////
@@ -624,6 +634,7 @@ void			rvAASTacticalSensorLocal::Clear()
 	mLookStopDist			= 0.0f;
 	mSearchName				= "";
 	mFeatures.Clear();
+	ClearRejected();
 }
 
 ///////////////////////////////////////////////////////////////////////////////
@@ -669,6 +680,7 @@ void	rvAASTacticalSensorLocal::Restore(idRestoreGame *savefile)
 	mNear		= 0;
 	mLook		= 0;
 	mReserved	= 0;
+	ClearRejected();
 
 	// Read The Save File Search Parameters
 	//--------------------------------------
@@ -890,6 +902,61 @@ void rvAASTacticalSensorLocal::Reserve(aasFeature_t* f)
 			mReservedOrigin = f->Origin ( );
 		}	
 	}
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// rvAASTacticalSensorLocal::Reject
+//
+// openQ4: keep a feature the owner could not physically reach out of its
+// searches for a while, so the next tactical update does not send it straight
+// back to the same spot. Remembers the last MAX_REJECTED features.
+///////////////////////////////////////////////////////////////////////////////
+void rvAASTacticalSensorLocal::Reject(aasFeature_t* f, int durationMs)
+{
+	if (!f || durationMs <= 0)
+	{
+		return;
+	}
+	const int until = gameLocal.GetTime() + durationMs;
+	for (int i = 0; i < MAX_REJECTED; i++)
+	{
+		if (mRejected[i] == f)
+		{
+			mRejectedUntil[i] = until;
+			return;
+		}
+	}
+	mRejected[mRejectedNext]		= f;
+	mRejectedUntil[mRejectedNext]	= until;
+	mRejectedNext					= (mRejectedNext + 1) % MAX_REJECTED;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// rvAASTacticalSensorLocal::ClearRejected
+///////////////////////////////////////////////////////////////////////////////
+void rvAASTacticalSensorLocal::ClearRejected()
+{
+	for (int i = 0; i < MAX_REJECTED; i++)
+	{
+		mRejected[i]		= 0;
+		mRejectedUntil[i]	= 0;
+	}
+	mRejectedNext = 0;
+}
+
+///////////////////////////////////////////////////////////////////////////////
+// rvAASTacticalSensorLocal::IsRejected
+///////////////////////////////////////////////////////////////////////////////
+bool rvAASTacticalSensorLocal::IsRejected(const aasFeature_t* f) const
+{
+	for (int i = 0; i < MAX_REJECTED; i++)
+	{
+		if (mRejected[i] == f && gameLocal.GetTime() < mRejectedUntil[i])
+		{
+			return true;
+		}
+	}
+	return false;
 }
 
 
@@ -1452,6 +1519,13 @@ void rvAASTacticalSensorLocal::Search()
 			{
 				featurePtr		= & (file->GetFeature(file->GetFeatureIndex(area.firstFeature+areaFeatureNum)));
 				featureOrigin	= featurePtr->Origin();
+
+				// openQ4: Skip Features This Owner Recently Failed To Reach
+				//------------------------------------------------------------
+				if (IsRejected(featurePtr))
+				{
+					continue;
+				}
 
 				// If Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
 				//-------------------------------------------------------------------------------------

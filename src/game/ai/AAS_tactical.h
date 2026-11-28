@@ -50,6 +50,8 @@ struct rvAASTacticalSensor
 	// Feature Reservation
 	///////////////////////////////////////////////////////////////////////
 	virtual void			Reserve(aasFeature_t* f) = 0;
+	// openQ4: skip a feature the owner failed to reach for durationMs
+	virtual void			Reject(aasFeature_t* f, int durationMs) = 0;
 
 	// Access To Results
 	///////////////////////////////////////////////////////////////////////

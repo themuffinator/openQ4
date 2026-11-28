@@ -12,6 +12,24 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Marines stop walking into walls on their way to cover, 28 November 2026
+
+- **Squadmates and enemies no longer freeze on the way to cover.** Some cover
+  spots sit where an AI does not fit: a wall trim or a breakable ice wall
+  overlaps them by a few units. A marine sent there walked in place against the wall,
+  usually unable to see the enemy, so it did not fire, sometimes for 6 to 18
+  seconds. In The Awakening's Cryofac opening it caught Tak and Navajas in
+  every probe. AI now skips a cover spot it has no room to stand in.
+  If a move to cover stops making progress for 1.5 seconds anyway, it gives
+  that spot up for a minute and chooses again. This applies to every AI that
+  takes cover, in Quake 4 and The Awakening. Cover that can be reached is
+  chosen as before.
+- **What to do.** Nothing: it applies to saves too. `ai_coverMoveTimeout 0`
+  turns the give-up off.
+- Evidence: hidden M08 probes before and after with all AI traced;
+  `ai_cover_move_watchdog.py`.
+  [Marines walk in place short of a cover point](awakening-missions.md#marines-walk-in-place-short-of-a-cover-point--28-november-2026).
+
 ## The Awakening's menus run smoothly at high resolutions, 28 November 2026
 
 - **The Awakening's pause and settings menus hold your full frame rate.** At

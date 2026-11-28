@@ -227,6 +227,10 @@ public:
 	idEntityPtr<idEntity>	obstacle;
 	idVec3					lastMoveOrigin;
 	int						lastMoveTime;
+	// openQ4: cover-move progress watchdog (see idAI::AnimMove). Transient:
+	// never saved, so a loaded game simply starts the count again.
+	idVec3					coverProgressOrigin;
+	int						coverStallTime;			// ms of thinking without progress
 	int						anim;
 
 	int						travelFlags;

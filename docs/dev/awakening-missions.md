@@ -1699,13 +1699,99 @@ the rebuilt module, in `.tmp/runtime/awakening-tak`.
 
 `tools/tests/ai_medic_combat_stance_restore.py` now also pins the break-off.
 
-Also seen, not changed: in the M08 opening, Tak and Navajas can spend several
-seconds inching the last 8 to 30 units into a cover spot before they shoot.
-Both marines do it, Navajas less often, so it is general cover movement, not
-something only Tak does.
+Also seen, and fixed separately: in the M08 opening, Tak and Navajas can spend
+several seconds walking in place short of a cover spot before they shoot.
+Both marines do it, so it is general cover movement, not something only Tak
+does. See [Marines walk in place short of a cover point](#marines-walk-in-place-short-of-a-cover-point--28-november-2026).
 
 Limits. Only the M08 opening was probed. No level was played through by hand,
 and Linux and macOS were not run.
+
+## Marines walk in place short of a cover point — 28 November 2026
+
+Found while validating the Tak fix above: in M08 Cryofac's opening fight, Tak
+and Navajas each walk in place 7 to 8 units short of a cover point, out of
+sight of the enemy, for 6 to 18 seconds, and do not fire. It is stock idAI
+cover movement, shared by every marine and Strogg that takes cover.
+
+Per-frame traces of the stuck moves show the physics move blocked by the world
+entity, with obstacle avoidance reporting nothing in the way, no actor or
+`func_static` involved, and the destination inside the AI's own AAS area. The
+blocker is decoration the aas32 file does not model. The recess south of the
+opening has a chamfered pillar trim (`textures/common_trims/trim5_1`) at each
+corner, x -2424 to -2408 and -2152 to -2136 at y -6176 to -6160. The AAS
+treats both corners as square, so the cover features at (-2400 -6177) and
+(-2160 -6177) sit where a 32-unit box cannot go: its corner meets the slanted
+face at x -2393 and -2167. A third feature, at (-1992 -5961), lies inside the
+breakable ice wall `door_ice_damage_1` until the wall is gone.
+
+Stock ends a cover move only within `AI_COVER_MINRANGE / 2` (2 units) of the
+point, and the body of its `idAI::BlockedFailSafe` is commented out, so
+nothing ends such a move. The AI keeps playing its near-cover walk, the
+5-second cover re-check (`CheckTactical`) finds it is not behind cover, and
+`MoveToCover` chooses the same nearest feature again. Navajas usually broke
+free when a different tactical won the re-check; Tak often did not.
+
+The fix, in `src/game/ai/AI_Move.cpp` and `AAS_tactical.cpp`:
+
+- **Fit test.** `MoveToCover` takes the best-ranked feature where the AI's
+  box, shrunk by the move's 2-unit arrival range and lifted off the floor by a
+  step, fits at the point the move will seek. An AI standing anywhere the move
+  would count as arrived (within 2 units, up to a step higher) holds a box
+  that contains this one, so a skipped feature is one no move could reach
+  while the obstruction stays. It is a position test against
+  the world and movers, ignoring actors (`ValidateDestination` already handles
+  those). It runs afresh on every choice, because a mover such as the ice wall
+  can be what is in the way. When the best feature fits, the choice is stock's.
+- **Watchdog.** As a backstop for anything else that stops a cover move short,
+  `AnimMove` gives up a move to cover that has not left an 8-unit circle in
+  `ai_coverMoveTimeout` seconds (1.5; 0 disables it). Only time spent thinking
+  outside actions counts, so turning, attacking, pain and dormancy never read
+  as a stall. An AI already within `AI_COVER_MINRANGE` of the feature just
+  finishes the move, since it counts as behind cover. Otherwise it gives the
+  cover up as `ClearEnemy` does: it releases the reservation before
+  `StopMove`, invalidates the cover and forces a tactical update. The tactical
+  sensor then skips that feature in its searches for 60 seconds, remembering
+  up to eight.
+
+Neither the watchdog state nor the rejected features are saved, and the save
+format is unchanged. `tools/tests/ai_cover_move_watchdog.py` pins both parts.
+
+### Validation
+
+Windows x64 OpenGL, hidden, no input, `developer 1`, the user-supplied alpha
+content, M08 Cryofac in god mode, with `ai_debugActions *` tracing every AI.
+The probe spawns a Strogg marine with 4000 health in the squad's view about
+14 seconds in, then samples for 40 seconds (`combat5`). A shorter probe moves
+the player between two spots every second (`natural`). Before: a build of
+the same tree with neither part active (no fit test, watchdog switched off).
+After: the final module, in `.tmp/runtime/awakening-tak`. Shots are counted as ranged-attack actions after the Strogg appears;
+"longest" is the longest stretch of a cover move without a shot.
+
+Times are game time from the map start; the Strogg appears at 14 s. Ranges
+cover three `combat5` runs each.
+
+| Probe | Tak | Navajas |
+| --- | --- | --- |
+| Before, `combat5` | Wedged at (-2400 -6177) until 21.9 s, then again later. Longest cover move without a shot 7.0 to 7.1 s. First shot 21.9 s; 17 to 21 bursts. | Wedged at (-2160 -6177). Longest 11.0 to 11.1 s. First shot 14.7 s; 16 to 19 bursts. |
+| Watchdog only, `combat5` (intermediate build) | One or two give-ups a run. Longest 1.2 to 3.6 s, but he walks to each bad point once before he can reject it. First shot 21.7 to 21.9 s; 13 to 15 bursts. | Longest 3.6 to 5.5 s, mostly while already firing. 21 to 28 bursts. |
+| After, `combat5` | Skips all four bad points; no wedge, no give-up. First shot 17.9 to 18.1 s; 15 to 18 bursts. | Skips them too; no wedge. First shot 15.0 to 15.3 s; 15 to 16 bursts. |
+| After, fit test only (`ai_coverMoveTimeout 0`) | No wedge; first shot 18.1 s; 17 bursts. | No wedge; 19 bursts. |
+| Before, `natural` | Longest cover move without a shot 11.4 s; no shot. | Longest 9.6 s; 1 burst. |
+| After, `natural` | No wedge; first shot 19.7 s; 4 bursts. | No wedge; 5 bursts. |
+
+In the final runs no cover search found a point that fits, so both marines
+fought from ranged positions instead. Before, Navajas also used a reachable
+point at (-2083 -5924). No search offered it in these runs, so the probes
+did not show whether they would still take it. They fire
+at the attack timer's pace, a burst every 1.5 to 2.5 s, which is why the
+burst totals hardly change in `combat5`. What changes is that no marine
+spends seconds out of the fight. The watchdog never fired in the final runs:
+the fit test leaves it nothing to catch here.
+
+Limits. Only the M08 opening was probed. No level was played through by hand,
+and Linux and macOS were not run. The fit test was checked against the
+collision model only at the points listed above.
 
 ## M09 frost hazard — 21 November 2026
 

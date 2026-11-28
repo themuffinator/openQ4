@@ -19,6 +19,13 @@ further changes to the system possible.
 #include "AI_Util.h"
 #include "AAS_Find.h"
 
+// openQ4: cover-move watchdog in idAI::AnimMove. A cover move that has not
+// left an AI_COVER_STALL_RADIUS circle in ai_coverMoveTimeout seconds of
+// thinking gives up its feature, which the AI's searches then skip for
+// AI_COVER_REJECT_TIME.
+static const float	AI_COVER_STALL_RADIUS	= 8.0f;
+static const int	AI_COVER_REJECT_TIME	= 60000;
+
 /*
 ===============================================================================
 
@@ -53,6 +60,8 @@ idMoveState::idMoveState() {
 	obstacle			= NULL;
 	lastMoveOrigin		= vec3_origin;
 	lastMoveTime		= 0;
+	coverProgressOrigin	= vec3_origin;
+	coverStallTime		= 0;
 	anim				= 0;
 	travelFlags			= TFL_WALK|TFL_AIR;
 	kickForce			= 2048.0f;
@@ -964,6 +973,9 @@ bool idAI::StartMove ( aiMoveCommand_t command, const idVec3& goalOrigin, int go
 	move.fl.goalUnreachable	= false;
 	move.fl.moving			= true;
 
+	move.coverProgressOrigin	= physicsObj.GetOrigin ( );
+	move.coverStallTime			= 0;
+
 	aasSensor->Reserve ( feature );
 
 	OnStartMoving ( );
@@ -1336,19 +1348,56 @@ bool idAI::MoveToCover( float minRange, float maxRange, aiTactical_t coverType )
 		return false;
 	}	
 
-	feature		  = aasSensor->Feature ( 0 );
-	featureOrigin = feature->Origin ( );
-	org			  = featureOrigin;
-	areaNum		  = 0;
-	
-	// Find the aas area our cover point is in
-	areaNum = PointReachableAreaNum( org );
-	if ( !areaNum ) {
+	// openQ4: take the best feature this AI can actually stand at. The AAS
+	// can hold a feature where the collision model has no room for the AI
+	// (M08 Cryofac's chamfered pillar trims overlap two of them by 7-8
+	// units), and a move there never arrives. Skip a feature where even the
+	// AI's box shrunk by the move's arrival range and lifted off the floor by
+	// a step does not fit. It is tested afresh every time: a mover, such as
+	// the ice wall beside another Cryofac feature, may be what is in the way.
+	const float coverRange = AI_COVER_MINRANGE / 2.0f;
+	idBounds coverFit = physicsObj.GetBounds ( );
+	coverFit[0].x += coverRange;
+	coverFit[0].y += coverRange;
+	coverFit[1].x -= coverRange;
+	coverFit[1].y -= coverRange;
+	coverFit[0].z += physicsObj.GetMaxStepHeight ( );
+	const int coverFitMask = physicsObj.GetClipMask ( ) & ~CONTENTS_BODY;
+
+	feature = NULL;
+	areaNum = 0;
+	for ( int i = 0; i < aasSensor->FeatureCount ( ); i++ ) {
+		aasFeature_t* candidate = aasSensor->Feature ( i );
+		featureOrigin = candidate->Origin ( );
+		org			  = featureOrigin;
+
+		// Find the aas area our cover point is in
+		areaNum = PointReachableAreaNum( org );
+		if ( !areaNum ) {
+			if ( i == 0 ) {
+				return false;
+			}
+			continue;
+		}
+
+		// See if there is a path to our goal or not
+		aas->PushPointIntoAreaNum( areaNum, org );
+
+		trace_t fitTrace;
+		if ( coverFit[0].z < coverFit[1].z && gameLocal.TraceBounds ( this, fitTrace, org, org, coverFit, coverFitMask, this ) ) {
+			if ( DebugActions ( ) ) {
+				const idEntity* blocker = ( fitTrace.c.entityNum >= 0 && fitTrace.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[ fitTrace.c.entityNum ] : NULL;
+				gameLocal.Printf ( "%d %s: cover point (%.0f %.0f %.0f) has no room for this AI (%s); skipping it\n",
+					gameLocal.time, name.c_str ( ), org.x, org.y, org.z, blocker ? blocker->GetName ( ) : "?" );
+			}
+			continue;
+		}
+		feature = candidate;
+		break;
+	}
+	if ( !feature ) {
 		return false;
 	}
-	
-	// See if there is a path to our goal or not
-	aas->PushPointIntoAreaNum( areaNum, org );
 /*
 	if ( !PathToGoal( path, PointReachableAreaNum( physicsObj.GetOrigin() ), physicsObj.GetOrigin(), areaNum, org ) ) {
 		return false;
@@ -3015,6 +3064,42 @@ void idAI::AnimMove( void ) {
 	}
 
 	BlockedFailSafe();
+
+	// openQ4: cover-move watchdog. A cover move only ends within
+	// AI_COVER_MINRANGE / 2 of its point, and stock's BlockedFailSafe is
+	// compiled out, so an AI that cannot get there walks in place, often with
+	// no line of sight, and the 5 s cover re-check picks the same feature
+	// again. MoveToCover already skips points with no room for the AI (M08
+	// Cryofac's chamfered pillar trims); this is the backstop for whatever
+	// else stops it short. Count only time spent thinking and not in an
+	// action, so turns, attacks, pain and dormancy never count as a stall.
+	const float coverTimeoutSec = ai_coverMoveTimeout.GetFloat();
+	if ( coverTimeoutSec > 0.0f && move.moveCommand == MOVE_TO_COVER && move.fl.moving && !aifl.scripted ) {
+		const idVec3& now = physicsObj.GetOrigin();
+		if ( aifl.action || ( now - move.coverProgressOrigin ).LengthSqr() > Square( AI_COVER_STALL_RADIUS ) ) {
+			move.coverProgressOrigin = now;
+			move.coverStallTime = 0;
+		} else if ( ( move.coverStallTime += gameLocal.msec ) >= SEC2MS( coverTimeoutSec ) ) {
+			aasFeature_t* stuck = aasSensor->Reserved();
+			if ( stuck && DistanceTo2d( aasSensor->ReservedOrigin() ) < AI_COVER_MINRANGE ) {
+				// Close enough to count as behind this cover: finish the move.
+				StopMove( MOVE_STATUS_DONE );
+			} else {
+				// Give the cover up the way ClearEnemy does, and keep this
+				// feature out of the next searches.
+				if ( DebugActions() ) {
+					gameLocal.Printf( "%d %s: cover move stalled %.0f units short of (%.0f %.0f %.0f); giving it up\n",
+						gameLocal.time, name.c_str(), DistanceTo2d( move.moveDest ), move.moveDest.x, move.moveDest.y, move.moveDest.z );
+				}
+				aasSensor->Reject( stuck, AI_COVER_REJECT_TIME );
+				aasSensor->Reserve( NULL );
+				combat.coverValidTime = 0;
+				OnCoverInvalidated();
+				ForceTacticalUpdate();
+				StopMove( MOVE_STATUS_DEST_UNREACHABLE );
+			}
+		}
+	}
 
 	move.fl.onGround = physicsObj.OnGround();
 
