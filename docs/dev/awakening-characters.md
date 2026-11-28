@@ -382,6 +382,10 @@ second, the fastest in the squad; barks at 308 Hz, the highest.
 in the shouts. Let the swagger vary from take to take (lower stability). His
 few quiet lines, Mitchell's death above all, must land.
 
+**Voice.** Re-voiced on 28 November 2026 with a designed voice that keeps the
+overdone tough-guy act; the prompt and the pipeline are in
+[Darnell re-voiced](voice-generation-breakdown.md#darnell-re-voiced).
+
 **Open lines.** Twelve in the m01 draft.
 
 ### Navajas
@@ -564,6 +568,8 @@ retail actor beside it.
 an over-pronounced, slightly theatrical melody; cool rather than loud.
 **Caution:** players know Strauss from retail Quake 4, so a designed voice
 changes a known character; listen to retail's Strauss before designing one.
+His re-voice is on hold: the voice first supplied was a clone
+([Strauss: on hold](voice-generation-breakdown.md#strauss-on-hold)).
 
 ### The Valkaryne
 

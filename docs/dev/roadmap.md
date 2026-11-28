@@ -5051,6 +5051,12 @@ Completion substeps must keep three forms of evidence distinct:
   personality, speech habits and the alpha's measured pitch and pace, as the
   brief for future voice design. See
   [The Awakening's characters](awakening-characters.md).
+  Darnell re-voiced, 28 November (user's request): all 165 of his lines in a
+  designed ElevenLabs voice that keeps his tough-guy act, face to face with
+  retimed lip sync, by radio and helmet (`g_awakeningDarnellVoice`); probed
+  hidden in m04, m07 and m08, measured but not yet listened to. Strauss is on
+  hold: the voice first supplied is a clone. See
+  [Darnell re-voiced](voice-generation-breakdown.md#darnell-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

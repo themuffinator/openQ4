@@ -107,6 +107,25 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   repair; `ai_medic_combat_stance_restore.py`.
   [Tak ignores a fight while he walks over to repair armour](awakening-missions.md#tak-ignores-a-fight-while-he-walks-over-to-repair-armour--28-november-2026).
 
+## Darnell gets a new voice, 28 November 2026
+
+- **Darnell sounds like the tough guy he plays.** Every one of his 165 lines
+  in The Awakening, face to face, over the radio and through his helmet in
+  the races, now uses an original voice designed for openQ4 with ElevenLabs:
+  a loud, cocky veteran, not a copy of the alpha's actor. His lines keep their
+  captions, his mouth moves with the new words, and they follow Dialogue
+  Volume. The rest of the squad keeps the alpha's voices.
+- **The alpha's recordings stay one setting away:** `g_awakeningDarnellVoice
+  0`, before starting the map.
+- **pak0 grows by about 31 MB** (25.5 to 56.1 MB) with the new audio.
+- Evidence: hidden probes with no sound device. In the prison his speech and
+  radio play the new takes as dialogue with captions and retimed mouth shapes,
+  the setting at 0 restores the originals, a save restores with the new voice,
+  Cryofac's radio repair reaches his new death cry, and the races play his
+  helmet lines. `voice_generation_lines.py` covers it. The takes have been
+  measured, not listened to. Generated on the paid ElevenLabs plan.
+  [Darnell re-voiced](voice-generation-breakdown.md#darnell-re-voiced).
+
 ## The Valkaryne gets a machine voice, 28 November 2026
 
 - **The Awakening's Valkaryne speaks with a new, synthesized voice**: every

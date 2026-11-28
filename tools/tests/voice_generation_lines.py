@@ -9,7 +9,11 @@ Always checked, from the repository alone:
 - the Valkaryne group has her 37 lines and 6 optional sound effects, each line
   with a preset the tool processes, a hive flag and a target under openQ4's own
   folders, and the effects have durations the sound-effect API accepts;
-- docs/dev/voice-generation-breakdown.md lists the same Valkaryne entries;
+- the Darnell group has his 165 lines, dry or helmet, under openQ4's own
+  folder, each installed with its declaration and a lip-sync declaration whose
+  mouth shapes are well formed, and his setting is wired like hers;
+- docs/dev/voice-generation-breakdown.md lists the same Valkaryne and Darnell
+  entries;
 - the tool reads its key from ELEVENLABS_API_KEY, never prints it, and knows
   every preset the list uses.
 
@@ -35,14 +39,18 @@ SHADERS = PACK / "sound/openq4_valkaryne.sndshd"
 CAPTIONS = PACK / "lipsync/openq4_valkaryne.lipsync"
 REPAIRS = ROOT / "src/game/awakening/ContentRepairs.inl"
 VALK = "Awakening Valkaryne re-voiced"
+DARN = "Awakening Darnell re-voiced"
+VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
 def fail(message: str) -> None:
     raise AssertionError(message)
 
 
-def check_installed_voice(valk: list[dict]) -> None:
+def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
     """The installed voice in pak0 and the game's swap (ContentRepairs.inl)."""
+    shaders_path = PACK / f"sound/openq4_{voice}.sndshd"
+    captions_path = PACK / f"lipsync/openq4_{voice}.lipsync"
     installed = [l for l in valk if l.get("install")]
     shaders: dict[str, list[str]] = {}
     for line in installed:
@@ -53,16 +61,44 @@ def check_installed_voice(valk: list[dict]) -> None:
         with wave.open(str(wav)) as audio:
             if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (44100, 1, 2):
                 fail(f"{wav.name}: the game's voice format is 44.1 kHz, mono, 16-bit")
-    declared = SHADERS.read_text(encoding="ascii")
+    declared = shaders_path.read_text(encoding="ascii")
     for shader, targets in shaders.items():
         body = re.search(r"^sound oq4_" + re.escape(shader) + r" \{(.*?)^\}", declared, re.M | re.S)
         if not body or sorted(re.findall(r"sound/\S+\.wav", body.group(1))) != sorted(targets):
-            fail(f"{SHADERS.name}: oq4_{shader} does not declare exactly its installed takes")
-    captions = CAPTIONS.read_text(encoding="ascii")
+            fail(f"{shaders_path.name}: oq4_{shader} does not declare exactly its installed takes")
+    captions = captions_path.read_text(encoding="ascii")
     for line in installed:
-        if line.get("kind") != "sfx" and f"lipSync subtitle/oq4_{line['shader']}\n" not in captions:
-            fail(f"{CAPTIONS.name}: no caption for oq4_{line['shader']}")
+        if line.get("kind") == "sfx":
+            continue
+        if voice == "valkaryne":
+            if f"lipSync subtitle/oq4_{line['shader']}\n" not in captions:
+                fail(f"{captions_path.name}: no caption for oq4_{line['shader']}")
+            continue
+        # face to face: one declaration gives the caption and the mouth shapes
+        body = re.search(r"^lipSync oq4_" + re.escape(line["shader"]) + r"\n\{(.*?)^\}", captions, re.M | re.S)
+        shapes = re.search(r'visemes\t"english"\t"([^"]*)"', body.group(1)) if body else None
+        if not body or not re.search(r'\btext\t+"[^"]+"', body.group(1)) or not shapes:
+            fail(f"{captions_path.name}: oq4_{line['shader']} needs its caption and visemes")
+        if not all(VISEME.match(token) for token in shapes.group(1).split()):
+            fail(f"{captions_path.name}: oq4_{line['shader']} has a malformed viseme")
     repairs = REPAIRS.read_text(encoding="utf-8")
+    if voice != "valkaryne":
+        setting = f"g_awakening{voice.capitalize()}Voice"
+        if f'{setting}( "{setting}", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL' not in repairs:
+            fail(f"{REPAIRS.name}: {setting} must default to openQ4's voice and be saved")
+        if f'"openq4_{voice}.sndshd",\t&{setting}' not in repairs:
+            fail(f"{REPAIRS.name}: openq4_{voice}.sndshd must answer to {setting}")
+        entity = repairs[repairs.find("void Awakening_CorrectEntitySounds("):]
+        speech = repairs[repairs.find("bool Awakening_SpeechNames("):]
+        radio = repairs[repairs.find("const char *Awakening_RecordedLine("):]
+        if entity.find("Awakening_SwapRevoicedSounds( args );") > entity.find("Awakening_ContentRepairsActive()"):
+            fail(f"{REPAIRS.name}: re-voiced keys must swap before the content-repair gate")
+        if speech.find("Awakening_RevoicedSound( speech );") > speech.find("Awakening_ContentRepairsActive()"):
+            fail(f"{REPAIRS.name}: re-voiced speech must swap before the content-repair gate")
+        radio = radio[:radio.find("\n}\n")]
+        if "return Awakening_RevoicedSound( line.recorded );" not in radio or "\t\treturn line.recorded;" in radio:
+            fail(f"{REPAIRS.name}: re-voiced radio lines must swap after the radio repairs")
+        return
     if 'g_awakeningValkaryneVoice( "g_awakeningValkaryneVoice", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL' not in repairs:
         fail(f"{REPAIRS.name}: the voice setting must default to openQ4's voice and be saved")
     entity = repairs[repairs.find("void Awakening_CorrectEntitySounds("):]
@@ -129,6 +165,7 @@ def main() -> int:
 
     doc = DOC.read_text(encoding="utf-8")
     table = doc[doc.find("#### " + VALK):]
+    table = table[:table.find("\n#### ", 5)] if "\n#### " in table[5:] else table
     listed = re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)
     if listed != [l["id"] for l in valk]:
         fail(f"{DOC.name}: the {VALK} table does not list the JSON's entries in order")
@@ -142,13 +179,31 @@ def main() -> int:
 
     check_installed_voice(valk)
 
+    darn = [l for l in data["lines"] if l["group"] == DARN]
+    if len(darn) != 165 or "darnell" not in data.get("voices", {}):
+        fail(f"{DARN}: expected his 165 lines and a darnell voice profile, found {len(darn)}")
+    if not data["voices"]["darnell"].get("visemes"):
+        fail("voice darnell: he speaks face to face, so his profile needs visemes")
+    for line in darn:
+        if line["preset"] not in ("human", "helmet") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Darnell line is dry or helmet and replaces its own shader")
+        if not line["target"].startswith("sound/vo_openq4/darnell/"):
+            fail(f"{line['id']}: speech must live under sound/vo_openq4/darnell/")
+    for preset in ("human", "helmet"):
+        if f'preset == "{preset}"' not in tool and f'"{preset}"' not in tool:
+            fail(f"{TOOL.name}: no processing for preset {preset}")
+    table = doc[doc.find("#### " + DARN):]
+    if re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(darn)] != [l["id"] for l in darn]:
+        fail(f"{DOC.name}: the {DARN} table does not list the JSON's entries in order")
+    check_installed_voice(darn, "darnell")
+
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech:
+        for line in speech + [l for l in darn if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
-    print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profile, "
+    print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "
           f"content {'checked' if have else 'not available'})")
     return 0
 

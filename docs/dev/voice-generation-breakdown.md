@@ -24,8 +24,10 @@ effects).
 | Multiplayer quick chat | 16 | 156 | optional | a Marine and a Strogg player voice |
 | Multiplayer announcer: the stock set re-voiced | 70 | 988 | only with a new announcer voice | the announcer |
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
-| **Required** | **115** | **2,862** | | |
-| **Everything** | **244 (+6 sound effects)** | **4,487** | | |
+| Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
+| Awakening Strauss re-voiced | 25 | 2,295 | on hold (not counted) | Strauss: no usable voice yet |
+| **Required** | **280** | **10,023** | | |
+| **Everything** | **409 (+6 sound effects)** | **11,648** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -261,6 +263,129 @@ gate. Three negative controls were each rejected.
   plan too, and the README credits ElevenLabs either way.
 - The setting is console-only, like the other Awakening options.
 - Vulkan, Linux and macOS were not run.
+
+## Darnell re-voiced
+
+**Decision (the user, 28 November 2026).** Darnell gets a new voice for every
+line he has, and keeps his overdone tough-guy persona: the loudest, cockiest
+man in the squad, whose swagger is an act for his men. A designed voice beside
+the alpha's actor would sound like a second man, so all 165 of his lines are
+re-voiced: the 164 the alpha recorded and `vo_dar_tre_reloading`, which it
+never did. The character brief is
+[The Awakening's characters](awakening-characters.md#darnell).
+
+### The voice
+
+The profile is `voices.darnell` in the line list. The user designed the voice
+in the ElevenLabs app from the description below; the account lists it as
+`generated`, a designed voice, which `elevenlabs_voice.py voice` checks before
+recording its id (it refuses a clone). The description keeps to words Voice
+Design can read: no "Strogg" or "Squibs", which mean nothing to it.
+
+- **Description** (480 characters): "Loud, cocky American soldier in his
+  early thirties, a combat veteran who plays the tough guy harder than anyone
+  in his unit. Chesty, gravelly baritone with a swagger and a grin you can
+  hear; blue-collar and streetwise, drops his g's. Fast, punchy delivery that
+  swings from wisecracks to bellowed battlefield orders, laughing in the face
+  of danger. The bravado hides real warmth for his men, and his rare quiet
+  lines land hard. Clean studio recording, no music or background noise."
+- **Speech:** `eleven_v3`, stability 0.5, similarity 0.8, speed 1.05 (he is
+  the squad's fastest talker).
+- **Performance tags** on 56 lines: `[shouting]` on exclaimed barks of five
+  words or fewer; effort, pain and death tags on his wordless lines; `[sad]`,
+  `[grim]`, `[sarcastic]`, `[cocky]` and `[laughs]` on the few lines whose
+  scene asks for them, from Mitchell's death to his last joke in the freezer.
+  Captions keep the original text.
+
+### Generating
+
+`speak --takes 3` produced 495 takes (21,483 characters) on the paid plan.
+Each line's take is the one nearest the alpha's in length, so scenes timed to
+the original still fit (`.tmp/voice/darnell/picks.json`; a listening pass can
+change it). Chosen takes run a median 1.10 times the original's length,
+0.82-2.62: the longest are his wordless efforts and two-word barks.
+
+**Lip sync.** Darnell speaks face to face, so each new line needs mouth shapes
+for its own timing. `install` keeps the original line's visemes and stretches
+each word's shapes over the time the new take spends on that word; a word
+the original lacks gets shapes from its letters. Word times come from
+`align`:
+
+- eleven_v3's own character timings (the `with-timestamps` request) keep the
+  words' order and relative lengths, but run late and loose: on the pilot they
+  placed the first word 0.2-0.4 s after the voice began.
+- ElevenLabs Forced Alignment would measure the take itself, but the account's
+  key is not permitted to use it.
+- So `align` falls back to aligning locally: the text-to-speech timings are
+  stretched onto the take's measured speech, and the word boundary nearest
+  each pause of 120 ms or more moves into it. On the pilot the words then fall
+  on the voiced stretches.
+
+**Processing.** `human` keeps his voice dry (a 70 Hz high-pass, levelled to
+the game's dialogue). `helmet` is for the 12 radio lines whose alpha takes are
+cut below 250 Hz, as the races' helmet radio and Cryofac's radio are: a
+320 Hz high-pass, a 7 kHz low-pass and a little drive. The installed takes
+run 0.63-9.42 s, at -13.6 to -11.9 dBFS while speaking, peaks -3.8 to
+-0.8 dBFS.
+
+### In the game (28 November 2026)
+
+- **Audio.** 165 WAVs under `sound/vo_openq4/darnell/` (the dialogue path),
+  34 MB: `pak0` grows from 25.5 to 56.1 MB. Ogg Vorbis would shrink them
+  several times over, but no encoder is installed here.
+- **Declarations.** `sound/openq4_darnell.sndshd` declares `oq4_<name>` for
+  each line with the original's distances and volume.
+  `lipsync/openq4_darnell.lipsync` gives each `oq4_<name>` its caption and
+  retimed visemes; one declaration serves the face and the caption.
+- **The swap** (`ContentRepairs.inl`, "Re-voiced characters") follows
+  `g_awakeningDarnellVoice`, saved and on by default, independent of
+  `g_awakeningContentRepairs`. The declaration's file says whose line it is,
+  so later characters join with one table row and their own setting. His
+  lines reach the game three ways, and each asks:
+  - a speaker's dialogue keys (`lipsync_*`) and `s_shader`, rewritten on the
+    map entity at spawn and media precache, with keys only the definition
+    holds copied onto the entity;
+  - speech under an old name that a script set at run time
+    (`Awakening_SpeechNames`);
+  - a radio call, after the radio repairs have found its recorded name
+    (Cryofac's `vo_darn_dir` becomes `vo_darn_die`, then `oq4_vo_darn_die`).
+
+Validation, on a hidden Windows x64 runtime built from this tree
+(`.tmp/runtime/awakening-voice`), no sound device (`ALSOFT_DRIVERS=null`),
+`s_showStartSound`, `s_logSpeech` and `fas_debug`:
+
+| Probe | Result |
+| --- | --- |
+| `m04on` | In the prison, `openq4_testSpeak darnell` plays `oq4_vo_darn_shittrig` and `oq4_vo_darn_aboveus` face to face, under their retimed visemes, as dialogue with their captions; the radio plays `oq4_vo_darn_foxmeet`. |
+| `m04off` | `g_awakeningDarnellVoice 0`: the same calls play the alpha's `vo_darn_*`. |
+| `m04save` / `m04load` | A save restored in a fresh process: his speech and radio still play the new takes. |
+| `m08radio` | Cryofac's radio repair: `vo_darn_dir` plays `oq4_vo_darn_die`; his entrance line plays its new take. |
+| `m07radio` | The first race's radio plays his helmet lines, including one its own script starts (`oq4_vo_darn_reactcrit`). |
+
+The probes log no new warnings. Two race lines load unprecached, as the race's
+original radio lines do. `tools/tests/voice_generation_lines.py` checks his
+165 entries, each installed take, its declaration, and a caption with
+well-formed visemes for each line, and that his setting is wired as hers is.
+
+**Limits.**
+
+- Nothing has been listened to: the takes, the picks and the lip sync are
+  measured, not heard or seen.
+- Five of his m01 replies when talked to still play the missing-sample tone,
+  in either voice: m01's key slip
+  ([register](awakening-missing-voice-lines.md#m01-use-replies-23-open-recorded-a-key-slip)).
+- A save keeps the keys its level started with.
+- The squad around him keeps the alpha's actors.
+- Vulkan, Linux and macOS were not run.
+
+## Strauss: on hold
+
+His 25 Awakening lines are listed (`voices.strauss`, `install: false`); his
+54 combat barks are retail Quake 4's recordings and stay so. The voice id
+first supplied is listed by ElevenLabs as a clone of retail's Strauss, so
+nothing was generated: openQ4 designs its voices (decision 1 below). The tool
+is ready for his face-to-face lines and his two muffled tube lines (the `tube`
+preset) once a designed voice exists.
 
 ## Decisions before generating
 
@@ -627,3 +752,173 @@ retakes and voice design.** Either can be cancelled after the month.
 | `valkaryne_pain_three` | valkaryne (sound effect) | Guttural synthetic female growl of pain with digital distortion and servo whine. | sound effect, 1 s; vocalisation for snd_pain; replaces sound/strogg/valkaryne/valkaryne_pain_three.ogg; listen to the original first |
 | `valkaryne_pain_four` | valkaryne (sound effect) | Electronic female cry of pain breaking into static, metallic resonance. | sound effect, 1 s; vocalisation for snd_pain; replaces sound/strogg/valkaryne/valkaryne_pain_four.ogg; listen to the original first |
 | `valkaryne_death` | valkaryne (sound effect) | Dying female cyborg machine: a long vocoded scream collapsing into electronic static and a falling power-down whine. | sound effect, 3 s; vocalisation for snd_death; replaces sound/strogg/valkaryne/valkaryne_death.ogg; listen to the original first |
+
+#### Awakening Darnell re-voiced (165 clips, 7161 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_darn_stopworry` | darnell | Stop worryin doc, those Tetranode squads are some of the marine core's finest- the Squibs don't stand a chance. | human; m01_stranarus_trench; original 6.02 s |
+| `vo_nava_shutupnav` | darnell | Shut up Navajas! You and Sci-Tech get your gear ready. The new Sarge isn't going to put up with your shit. | human; m01_stranarus_trench; original 5.91 s |
+| `vo_darn_yeahknwdek` | darnell | Yea - I know him. Name's Dekard. We were in the same unit during the Earth invasion - man, that was some crazy shit. Strogg just kept comin'.. | human; m01_stranarus_trench; original 8.08 s |
+| `vo_darn_holdonman` | darnell | [shouting] Hold on man, grab on! | human; m01_stranarus_trench; original 1.63 s |
+| `vo_darn_shit` | darnell | [shouting] Shit! | human; m01_stranarus_trench; original 0.75 s |
+| `vo_darn_dekoverhr` | darnell | [shouting] Dekard! Over here! | human; m01_stranarus_trench; original 1.61 s |
+| `vo_darn_dekhere` | darnell | [shouting] Dekard! Here! | human; m01_stranarus_trench; original 1.24 s |
+| `vo_darn_welandmss` | darnell | We landed in a real mess huh? The rest of the squad moved ahead to provide support for Hades and Atlas squads, they're getting torn to shreds by these Strogg turrets. | human; m01_stranarus_trench; original 7.9 s |
+| `vo_darn_wenedgetmv` | darnell | We need to get moving, stay low and take cover when those Strogg turrets take aim. | human; m01_stranarus_trench; original 3.82 s |
+| `vo_darn_letsgo` | darnell | [shouting] Let's go! | human; m01_stranarus_trench; original 0.78 s |
+| `vo_darn_theywait` | darnell | They're waiting on us, Dekard. | human; m01_stranarus_trench, Darnell +use; original 1.31 s |
+| `vo_darn_therest` | darnell | The rest of the Squad is pinned down ahead, we need to move! | human; m01_stranarus_trench, Darnell +use; original 2.92 s |
+| `vo_darn_thisreminsthat` | darnell | This reminds of that shit-storm we made it through back on Earth, eh Dekard? | human; m01_stranarus_trench, Darnell +use; original 3.67 s |
+| `vo_darn_holdon` | darnell | Hold on, we need to stay back until those fire positions are off of us. | human; m01_stranarus_trench; original 3.51 s |
+| `vo_darn_marinegtdwn` | darnell | Marine! Get down! You're in their line of fire! | human; m01_stranarus_trench; original 2.66 s |
+| `vo_darn_okgtrdymv` | darnell | Ok, get ready to move. | human; m01_stranarus_trench; original 1.76 s |
+| `vo_darn_gogogo` | darnell | [shouting] Go Go Go! | human; m01_stranarus_trench; original 1.1 s |
+| `vo_darn_gonow1` | darnell | [shouting] Go! Now! | human; m01_stranarus_trench; original 1.04 s |
+| `vo_darn_okltsgo1` | darnell | [shouting] Ok, let's go! | human; m01_stranarus_trench; original 1.22 s |
+| `vo_darn_strg1` | darnell | [shouting] Strogg! | human; m01_stranarus_trench; original 0.91 s |
+| `vo_darn_openfr1` | darnell | [shouting] Open Fire! | human; m01_stranarus_trench; original 1.12 s |
+| `vo_darn_dekexposcvr` | darnell | Dekard! You're exposed, get to cover! | human; m01_stranarus_trench; original 1.98 s |
+| `vo_darn_keepmov` | darnell | Keep movin' | human; m01_stranarus_trench; original 0.83 s |
+| `vo_darn_sqddedah` | darnell | The squad is dead ahead | human; m01_stranarus_trench; original 1.3 s |
+| `vo_darn_tkcov` | darnell | [shouting] Take cover! | human; m01_stranarus_trench; original 0.83 s |
+| `vo_darn_strggturrdwn` | darnell | The Strogg turrets are on us, get down! | human; m01_stranarus_trench; original 2.0 s |
+| `vo_darn_webefine` | darnell | Well be fine, Dekard. The lieutenant and I can hold our own. | human; m01_stranarus_trench, Darnell +use; original 2.92 s |
+| `vo_darn_getgoforev` | darnell | Get going Dekard, we can't stay here forever. | human; m01_stranarus_trench, Darnell +use; original 2.3 s |
+| `vo_darn_yessir2` | darnell | Yes sir. | human; m01_stranarus_trench; original 0.95 s |
+| `vo_dar_tre_stayback` | darnell | [shouting] Stay back! | human; m01_stranarus_trench; original 0.88 s |
+| `vo_dar_tre_hold` | darnell | [shouting] Hold on! | human; m01_stranarus_trench; original 0.8 s |
+| `vo_dar_tre_whatdoing` | darnell | Dekard, what are you doing? | human; m01_stranarus_trench; original 1.45 s |
+| `vo_dar_tre_go` | darnell | [shouting] Go! | human; m01_stranarus_trench; original 0.75 s |
+| `vo_dar_tre_move` | darnell | [shouting] Move! | human; m01_stranarus_trench; original 0.88 s |
+| `vo_dar_tre_moving` | darnell | Moving | human; m01_stranarus_trench; original 0.86 s |
+| `vo_dar_tre_moving2` | darnell | I'm moving | human; m01_stranarus_trench; original 0.86 s |
+| `vo_dar_tre_reloading` | darnell | [shouting] They're reloading, go! | human; m01_stranarus_trench; the alpha never recorded it |
+| `vo_dar_tre_takecover` | darnell | [shouting] Take cover! | human; m01_stranarus_trench; original 0.93 s |
+| `vo_dar_tre_getcover` | darnell | [shouting] Get to cover! | human; m01_stranarus_trench; original 1.13 s |
+| `vo_dar_tre_atlasflank` | darnell | [shouting] Atlas is moving to flank! | human; m01_stranarus_trench; original 1.63 s |
+| `vo_dar_tre_moveup` | darnell | [shouting] Move up marines! | human; m01_stranarus_trench; original 1.28 s |
+| `vo_dar_tre_stop` | darnell | [shouting] Everybody stop! | human; m01_stranarus_trench; original 1.11 s |
+| `vo_dar_tre_getdown` | darnell | [shouting] Dekard! Get down! | human; m01_stranarus_trench; original 1.21 s |
+| `vo_dar_tre_harvester` | darnell | [shouting] Harvester! | human; m01_stranarus_trench; original 1.03 s |
+| `vo_dar_tre_getharvest` | darnell | [shouting] Get Down! Harvester! | human; m01_stranarus_trench; original 1.5 s |
+| `vo_dar_tre_coverwalk` | darnell | Dekard, keep us covered while we move this walker! | human; m01_stranarus_trench; original 2.29 s |
+| `vo_dar_tre_123move` | darnell | On three, one, two THREE. | human; m01_stranarus_trench; original 2.37 s |
+| `vo_dar_tre_urgmove` | darnell | [straining hard] Urghhh! | human; m01_stranarus_trench; original 1.03 s |
+| `vo_dar_tre_got_it_go` | darnell | [shouting] Got it! Let's go! | human; m01_stranarus_trench; original 0.94 s |
+| `vo_dar_tre_letsmove` | darnell | [shouting] Got it, Let's move! | human; m01_stranarus_trench; original 1.16 s |
+| `vo_dar_tre_comeon` | darnell | [shouting] Dekard, come on, let's go! | human; m01_stranarus_trench; original 1.38 s |
+| `vo_dar_harvestleg` | darnell | We need to move this harvester leg! | human; m01_stranarus_trench; original 1.43 s |
+| `vo_dar_tre_behindyou` | darnell | Dekard, behind you, keep us covered! | human; m01_stranarus_trench; original 1.87 s |
+| `vo_dar_tre_again123move` | darnell | Again, on three, one, two, three! | human; m01_stranarus_trench; original 3.1 s |
+| `vo_tak_tre_urgmove2` | darnell | [straining hard] Urgghh! | human; m01_stranarus_trench; original 0.58 s |
+| `vo_dar_tre_letsgo` | darnell | [shouting] Let's go! | human; m01_stranarus_trench; original 0.79 s |
+| `vo_dar_tre_stroggturrets` | darnell | This channel is directly in line with the Strogg turrets. | human; m01_stranarus_trench; original 2.3 s |
+| `vo_dar_tre_shreds` | darnell | They'll tear us to shreds unless we move while they reload. | human; m01_stranarus_trench; original 2.67 s |
+| `vo_dar_tre_movereload` | darnell | We need to move while they are reloading! | human; m01_stranarus_trench; original 1.66 s |
+| `vo_darn_ltmitchwnd` | darnell | Lieutenant, Mitchell has stabilized the wounded, we are pushing into the facility | human; m02_trian; plays by radio; original 4.24 s |
+| `vo_darn_yessir` | darnell | Yes sir. | human; m02_trian; plays by radio; original 0.86 s |
+| `vo_darn_mitchlocterm` | darnell | Darnell here, Mitchell and I have located a terminal that Tak needs to ID for data mining, could be paydirt. | human; m02_trian; plays by radio; original 5.9 s |
+| `vo_darn_copylttell` | darnell | Copy Lieutenant, tell that pair to double time it, we've got some company down here. | human; m02_trian; plays by radio; original 3.89 s |
+| `vo_darn_gladjoin` | darnell | Glad you two could join us! | human; m02_trian; original 1.68 s |
+| `vo_darn_calmmitch` | darnell | Calm down Mitch. | human; m02_trian; original 1.08 s |
+| `vo_darn_strogg3` | darnell | [shouting] Strogg! | human; m02_trian; original 0.95 s |
+| `vo_darn_greatmake` | darnell | Great, make sure and tell that to the Strogg. | human; m02_trian; original 2.5 s |
+| `vo_darn_darndekrais` | darnell | Darnell and Dekard, raising hell once again! | human; m02_trian, Darnell +use; original 2.4 s |
+| `vo_darn_squibsdont` | darnell | The Squibs don't stand a chance! | human; m02_trian, Darnell +use; original 1.9 s |
+| `vo_darn_hmmonlyway` | darnell | Hmm, this is the only way - Mitchell, help me with the door. | human; m02_trian; original 3.8 s |
+| `vo_darn_takgetunderths` | darnell | Tak, get under this door and see if there is an access panel on the other side. | human; m02_trian; original 3.45 s |
+| `vo_darn_takgetdoor` | darnell | Tak, get through this door and see if there is an access panel on the other side | human; m02_trian; original 3.27 s |
+| `vo_darn_pain` | darnell | [grunts in pain] Urrggh! | human; m02_trian; original 0.91 s |
+| `vo_darn_dekseefind` | darnell | Dekard, see if you can find something to shove under this door. | human; m02_trian; original 2.95 s |
+| `vo_darn_takfindany` | darnell | [shouting] Tak, you find anything?! | human; m02_trian; original 1.79 s |
+| `vo_darn_dekforget` | darnell | Dekard, forget it, get under the door. | human; m02_trian; original 2.32 s |
+| `vo_darn_dekgothru` | darnell | [shouting] Dekard, go through the door! | human; m02_trian; original 1.36 s |
+| `vo_darn_dekhrry` | darnell | [shouting] Dekard, hurry up! | human; m02_trian; original 1.06 s |
+| `vo_darn_comondek` | darnell | Come on Dekard, we can't hold this any longer! | human; m02_trian; original 2.86 s |
+| `vo_darn_pain2` | darnell | [grunts in pain] Ugh! | human; m02_trian; original 1.17 s |
+| `vo_darn_takmeetmarks` | darnell | Tak, Dekard, we're meeting back up with Markswell and Navajas, you should keep moving | human; m02_trian; plays by radio; original 4.06 s |
+| `vo_darn_itnotthatbg` | darnell | It's not that big, the REAL big ones take more than just Dekard here to take down! | human; m02_trian; original 3.84 s |
+| `vo_darn_alrightvans` | darnell | Allright! Vansen's back, this time with some heavier air support firepower! | human; m02_trian; original 4.1 s |
+| `vo_darn_townsatk` | darnell | Townsend and Atkins weren't so lucky. | human; m03_airassault; original 1.96 s |
+| `vo_darn_goodhobtakdek` | darnell | [shouting] Good job Tak and Dekard! | human; m03_airassault; original 1.44 s |
+| `vo_darn_whathellwar` | darnell | What the hell, this war just took ten steps in the wrong direction. | human; m03_airassault; original 3.61 s |
+| `vo_darnell_wetwomen` | darnell | [shouting] We're two men short! | human; m03_airassault; original 1.29 s |
+| `vo_darn_topsideturr` | darnell | Topside turret good to go. | human; m03_airassault; plays by radio; original 1.84 s |
+| `vo_darn_gotalock` | darnell | I got a lock. Strogg down. | human; m03_airassault; original 1.75 s |
+| `vo_darn_watchtarg` | darnell | Watch out, Dekard, target headed your way. | human; m03_airassault; plays by radio; original 2.31 s |
+| `vo_darn_flydown` | darnell | Flyer down. | human; m03_airassault; plays by radio; original 1.06 s |
+| `vo_darn_destdown` | darnell | Destroyer down. | human; m03_airassault; original 1.25 s |
+| `vo_darn_threemore` | darnell | Three more down. | human; m03_airassault; plays by radio; original 1.2 s |
+| `vo_darn_cannonsuseless` | darnell | Cannons are useless, I'm switching to missiles. | human; m03_airassault; original 2.3 s |
+| `vo_darn_illkeepcov` | darnell | I'll keep us covered, go Dekard. | human; m03_airassault; plays by radio; original 1.77 s |
+| `vo_darn_rogerthtlt` | darnell | Roger that lieutenant. | human; m03_airassault; original 1.23 s |
+| `vo_darn_shitgunsdead` | darnell | Shit, my guns are dead, missiles are dead too. | human; m03_airassault; plays by radio; original 2.71 s |
+| `vo_darn_sittduck` | darnell | Come on Dekard, we're sitting ducks here! | human; m03_airassault; plays by radio; original 2.31 s |
+| `vo_darn_firingweback` | darnell | [shouting] Firing! We're back up! | human; m03_airassault; plays by radio; original 1.75 s |
+| `vo_darn_ishldbrt` | darnell | I should've brought my shotgun for this shit. | human; m04_prison, Darnell +use; original 2.02 s |
+| `vo_darn_justlikeold` | darnell | Just like the good old days eh Deckard? | human; m04_prison, Darnell +use; original 1.64 s |
+| `vo_darn_letsgetmov` | darnell | [shouting] Let's get movin! | human; m04_prison, Darnell +use; original 0.95 s |
+| `vo_darn_shittrig` | darnell | Shit, they triggered the alarm. | human; m04_prison; original 1.79 s |
+| `vo_darn_ifoundh` | darnell | I found the hatch. | human; m04_prison; original 1.07 s |
+| `vo_darn_overhere3` | darnell | Over here. | human; m04_prison; original 0.88 s |
+| `vo_darn_thistunn` | darnell | This tunnel is some kind of heat exchanger, your cold cannon should allow you to bypass the high temperature exhaust. | human; m04_prison; original 4.92 s |
+| `vo_darn_imonit` | darnell | I'm on it. Cover me. | human; m04_prison; original 1.23 s |
+| `vo_darn_iseeit` | darnell | I see it. | human; m04_prison; plays by radio; original 0.72 s |
+| `vo_darn_gettclose` | darnell | Getting close. | human; m04_prison; plays by radio; original 0.76 s |
+| `vo_darn_almostthr` | darnell | Almost there. | human; m04_prison; plays by radio; original 0.84 s |
+| `vo_darn_gotitkeep` | darnell | Got it. Keep 'em off me 'til I get back. | human; m04_prison; plays by radio; original 1.97 s |
+| `vo_darn_lookcondits` | darnell | Look at these conditions. | human; m04_prison; original 1.63 s |
+| `vo_darn_anystrauss` | darnell | Are any of these Strauss? | human; m04_prison; original 1.36 s |
+| `vo_darn_falcsqenroute` | darnell | This is Falcon squad, en route to your location. | human; m04_prison; original 2.35 s |
+| `vo_darn_dekifyouman` | darnell | Dekard, If you man that mounted turret, I'll cover Tak up close. | human; m04_prison; original 3.02 s |
+| `vo_darn_incom3` | darnell | [shouting] Incoming! | human; m04_prison; original 0.93 s |
+| `vo_darn_aboveus` | darnell | [shouting] Above us! | human; m04_prison; original 0.85 s |
+| `vo_darn_foxsquad` | darnell | Fox squad, we've got a live marine at our location in no condition to join us | human; m04_prison; original 3.51 s |
+| `vo_darn_whatgoon` | darnell | What's going on? | human; m04_prison; original 0.95 s |
+| `vo_darn_wednttime` | darnell | We don't have a lot of time, Tak. Find him. | human; m04_prison; original 1.97 s |
+| `vo_darn_lookslikeweatt` | darnell | Looks like we've attracted some attention | human; m04_prison; original 1.68 s |
+| `vo_darn_wherestrss` | darnell | Where's Strauss? | human; m04_prison; original 0.91 s |
+| `vo_darn_whattalk` | darnell | What are you talking about? | human; m04_prison; original 0.97 s |
+| `vo_darn_takfndstrs` | darnell | Tak, find Strauss. | human; m04_prison; original 1.58 s |
+| `vo_darn_whathapp` | darnell | What happened? | human; m04_prison; original 0.67 s |
+| `vo_darn_secdoors` | darnell | Secure these doors. | human; m04_prison; original 1.26 s |
+| `vo_darn_weholed` | darnell | We're holed up in a control room that can track Strauss, but it sounds like we're about to have some serious company. | human; m04_prison; original 4.48 s |
+| `vo_darn_openfire` | darnell | [shouting] Open fire! | human; m04_prison; original 1.03 s |
+| `vo_darn_navamarkwhr` | darnell | Navajas, Markswell, where are you? | human; m04_prison; original 1.67 s |
+| `vo_darn_howlongwe` | darnell | How long do we have? | human; m04_prison; original 0.91 s |
+| `vo_darn_wegotincom` | darnell | We've got incoming! The Strogg are trying get back in here! | human; m04_prison; original 2.46 s |
+| `vo_darn_foxmeet` | darnell | Dekard, Tak needs to stay at the control terminal if he's going to keep tracking Strauss. Navajas and I will hold this position with him. I've sent Mitchell and a member of Fox squad to meet up with you. | human; m04_prison; plays by radio; original 8.68 s |
+| `vo_darn_dammitch` | darnell | [sad] Damn, Mitchell...This was his first tour. We can't just leave him here.. | human; m05_bio; original 4.23 s |
+| `vo_darn_roomclr` | darnell | Room clear, Tak, Navajas, move up with Strauss. | human; m05_bio; original 2.58 s |
+| `vo_darn_allclr` | darnell | All clear. | human; m05_bio; original 0.7 s |
+| `vo_darn_takmoveup` | darnell | Tak, move up. | human; m05_bio; original 0.86 s |
+| `vo_darn_taklift` | darnell | Tak, we need you at this lift. | human; m05_bio; original 1.29 s |
+| `vo_darn_evlift` | darnell | Everybody on the lift, let's move | human; m05_bio; original 1.59 s |
+| `vo_darn_ahwhthell` | darnell | Ah what the hell? | human; m05_bio; original 1.0 s |
+| `vo_darn_getout` | darnell | We need to get hell outta here. | human; m05_bio, Darnell +use; original 1.11 s |
+| `vo_darn_workloc` | darnell | Good work locating Strauss Dekard. | human; m05_bio, Darnell +use; original 1.72 s |
+| `vo_darn_hardbrass` | darnell | It's going to be hard to keep the brass away from you after this operation. | human; m05_bio, Darnell +use; original 2.76 s |
+| `vo_darn_sndtort` | darnell | [grim] Sounds like they tortured the information out of the marines from what I heard. | human; m05_bio; original 2.92 s |
+| `vo_darn_overdef` | darnell | Dekard, over here, this defense turret is ready for you! | human; m06_mcc; original 2.6 s |
+| `vo_darn_wasted` | darnell | Holy shit, Dekard, I almost wasted you. Let's get to the speeder hanger! | human; m06_mcc; original 3.48 s |
+| `vo_darn_notime` | darnell | [shouting] No time to chat now! | human; m06_mcc, Darnell +use; original 1.0 s |
+| `vo_darn_getmv` | darnell | [shouting] Let's get moving! | human; m06_mcc, Darnell +use; original 0.8 s |
+| `vo_darn_comeon5` | darnell | [shouting] Come on! | human; m06_mcc, Darnell +use; original 0.65 s |
+| `vo_darn_reactcrit` | darnell | If those reactors go critical; it's gonna blow a crater in this place a half mile wide. | human; m07_race; plays by radio; original 3.65 s |
+| `vo_darn_ihopeshipt` | darnell | [sad] I hope everybody got out before the ship went up. | helmet; m07_race; plays by radio; original 2.0 s |
+| `vo_darn_haulassdeklk` | darnell | Haul ass Dekard, the locks are closing! | helmet; m07_race; plays by radio; original 1.86 s |
+| `vo_darn_gettocryo` | darnell | Get to the Cryogenics facility as fast as possible Dekard! | helmet; m07_race; plays by radio; original 2.65 s |
+| `vo_darn_sargeem` | darnell | Sarge, I've got residual EM interference wrecking havoc with my guidance systems. Me and the rest of Anchor squad are taking the secondary approach vector. | helmet; m07_race; plays by radio; original 6.75 s |
+| `vo_darn_shitlock` | darnell | Shit, the lock is closed! Dekard didn't make it! | helmet; m07_race; plays by radio; original 2.48 s |
+| `vo_darn_harvest` | darnell | [shouting] Harvester! | helmet; m07_race; original 0.88 s |
+| `vo_darn_wealmost` | darnell | We're almost to the Cryogenics facility, ETA three minutes. | helmet; m07_race; plays by radio; original 3.0 s |
+| `vo_darn_lookout2` | darnell | [shouting] Look out! | helmet; m07_race; original 0.74 s |
+| `vo_darn_private` | darnell | [cocky] This a private party or is anyone invited? | human; m08_cryo; plays by radio; original 1.95 s |
+| `vo_darn_aliveprime` | darnell | Alive and Prime-Time, Tak. It was tough ride, though, we lost a few men en route. We've already split formation, and my fireteam's already headed your way | helmet; m08_cryo; plays by radio; original 7.34 s |
+| `vo_darn_whatmattb` | darnell | [cocky] What's the matter, boys? Things get a little drafty and you come crying to Uncle Darnell. So, you gonna thank me now, or later. | human; m08_cryo; plays by radio; original 6.2 s |
+| `vo_darn_solaterthn` | darnell | [sarcastic] So... later then. | human; m08_cryo; plays by radio; original 1.7 s |
+| `vo_darn_therecryoc` | darnell | There... the cryocene should be clearing. | helmet; m08_cryo; plays by radio; original 2.05 s |
+| `vo_darn_noprobfiretm` | darnell | No problem, my fireteam is moving ahead, we should meet up shortly | helmet; m08_cryo; plays by radio; original 3.32 s |
+| `vo_darn_holyshitcold` | darnell | [laughs] Holy shit is it cold in here. Dekard, I guess it's your turn to save my ass. Damn, karma's a bitch. Now, don't go thinking that - What the hell is that? | human; m08_cryo; plays by radio; original 9.13 s |
+| `vo_darn_die` | darnell | [screams in agony] Arrrghh! | helmet; m08_cryo; original 0.95 s |

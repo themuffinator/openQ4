@@ -7,14 +7,22 @@ explains them. Everything this tool writes goes under .tmp/voice/<voice>/ and
 nothing is installed: a chosen take is integrated by hand.
 
   python tools/assets/elevenlabs_voice.py list   --voice valkaryne
+  python tools/assets/elevenlabs_voice.py voice  --voice strauss [--voice-id ID]
   python tools/assets/elevenlabs_voice.py design --voice valkaryne [--seed N] [--previews-only]
   python tools/assets/elevenlabs_voice.py create --voice valkaryne --preview <generated_voice_id> [--name NAME]
   python tools/assets/elevenlabs_voice.py speak  --voice valkaryne [--takes 3] [--only ID ...] [--dry-run]
+  python tools/assets/elevenlabs_voice.py align  --voice darnell [--only ID ...] [--all-takes]
   python tools/assets/elevenlabs_voice.py process --voice valkaryne [--input DIR] [--only ID ...] [--all-takes]
   python tools/assets/elevenlabs_voice.py install --voice valkaryne [--awakening DIR]
 
 install copies the processed takes into content/baseoq4/pak0/ and writes their
-declarations (sound/openq4_<voice>.sndshd); the game swaps them in.
+declarations (sound/openq4_<voice>.sndshd); the game swaps them in. A profile
+with "visemes" speaks face to face: speak asks for word timings with each take,
+and install writes a lip-sync declaration per line whose mouth shapes are the
+original line's, retimed to the new take's words.
+
+voice records a voice id the user supplies and refuses one the account lists as
+cloned: openQ4 voices are designed.
 
 design, create and speak call the API and spend the account's credits; they
 read the key from ELEVENLABS_API_KEY, or else from the file
@@ -123,6 +131,40 @@ def request(method: str, path: str, body: dict | None = None, query: dict | None
     raise AssertionError("unreachable")
 
 
+def forced_align(wav: Path, text: str, attempts: int = 5) -> dict:
+    """ElevenLabs Forced Alignment: word and character times in a recording of the text."""
+    import re
+    import uuid
+    text = re.sub(r"\[[^\]]*\]\s*", "", text).strip()     # performance tags are not spoken
+    boundary = uuid.uuid4().hex
+    parts = [f"--{boundary}\r\nContent-Disposition: form-data; name=\"text\"\r\n\r\n{text}\r\n".encode("utf-8"),
+             (f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{wav.name}\"\r\n"
+              "Content-Type: audio/wav\r\n\r\n").encode("utf-8") + wav.read_bytes() + b"\r\n",
+             f"--{boundary}--\r\n".encode("utf-8")]
+    body = b"".join(parts)
+    for attempt in range(attempts):
+        req = urllib.request.Request(API + "/v1/forced-alignment", data=body, method="POST",
+                                     headers={"xi-api-key": api_key(), "Accept": "application/json",
+                                              "Content-Type": f"multipart/form-data; boundary={boundary}"})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")[:400]
+            if error.code in (409, 429, 500, 502, 503) and attempt + 1 < attempts:
+                time.sleep(2 ** attempt * 2)
+                continue
+            if error.code in (401, 403) and "permission" in detail:
+                raise PermissionError(detail)
+            sys.exit(f"POST /v1/forced-alignment: HTTP {error.code}: {detail}")
+        except urllib.error.URLError as error:
+            if attempt + 1 < attempts:
+                time.sleep(2 ** attempt * 2)
+                continue
+            sys.exit(f"POST /v1/forced-alignment: {error.reason}")
+    raise AssertionError("unreachable")
+
+
 def pcm_to_game(pcm: bytes, rate: int) -> np.ndarray:
     """Speech: headerless mono 16-bit PCM."""
     audio = np.frombuffer(pcm, dtype="<i2").astype(np.float64) / 32768.0
@@ -215,6 +257,25 @@ def cmd_create(args) -> None:
     print(f"voice saved: {result['voice_id']} (recorded in {state})")
 
 
+def cmd_voice(args) -> None:
+    """Check a voice id from the account and record it. Cloned voices are refused:
+    a clone copies a real person's voice (docs/dev/voice-generation-breakdown.md)."""
+    state = out_dir(args.voice) / "voice.json"
+    voice_id = args.voice_id or (json.loads(state.read_text())["voice_id"] if state.exists() else None)
+    if not voice_id:
+        sys.exit("give --voice-id")
+    info = request("GET", f"/v1/voices/{voice_id}")
+    category = info.get("category", "?")
+    print(f"{voice_id}: '{info.get('name')}', category {category}")
+    for field in ("description", "labels"):
+        if info.get(field):
+            print(f"  {field}: {info[field]}")
+    if category in ("cloned", "professional"):
+        sys.exit("refused: a cloned voice copies a real person's; openQ4 designs its voices")
+    state.write_text(json.dumps({"voice_id": voice_id, "name": info.get("name"), "category": category}, indent=1))
+    print(f"recorded in {state.relative_to(ROOT)}")
+
+
 def cmd_speak(args) -> None:
     profile, lines = load(args.voice)
     lines = select(lines, args.only)
@@ -241,8 +302,17 @@ def cmd_speak(args) -> None:
                 continue
             body = {"text": l["text"], "model_id": args.model or profile.get("tts_model", "eleven_v3"),
                     "voice_settings": profile.get("voice_settings", {}), "seed": args.seed + take}
-            pcm = request("POST", f"/v1/text-to-speech/{voice_id}", body, {"output_format": args.format},
-                          expect_json=False)
+            if profile.get("visemes"):
+                # word timings for the lip sync: character times in the returned audio
+                result = request("POST", f"/v1/text-to-speech/{voice_id}/with-timestamps", body,
+                                 {"output_format": args.format})
+                pcm = base64.b64decode(result["audio_base64"])
+                alignment = result.get("alignment") or result.get("normalized_alignment")
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.with_suffix(".json").write_text(json.dumps({"text": l["text"], "alignment": alignment}))
+            else:
+                pcm = request("POST", f"/v1/text-to-speech/{voice_id}", body, {"output_format": args.format},
+                              expect_json=False)
             write_wav(path, pcm_to_game(pcm, rate))
             print(f"  {path.relative_to(ROOT)}")
     for l in effects:
@@ -386,17 +456,39 @@ def level(x: np.ndarray, active_db: float = -11.6, ceiling_db: float = -0.5) -> 
     return ceiling * np.tanh(y / ceiling)
 
 
+def trim_start(x: np.ndarray, threshold: float = 0.003, pad: float = 0.05) -> int:
+    """The first sample trim keeps: word timings shift by this much."""
+    loud = np.where(np.abs(x) > threshold)[0]
+    return max(0, int(loud[0]) - int(pad * GAME_RATE)) if len(loud) else 0
+
+
 def trim(x: np.ndarray, threshold: float = 0.003, pad: float = 0.05) -> np.ndarray:
     loud = np.where(np.abs(x) > threshold)[0]
     if not len(loud):
         return x
     p = int(pad * GAME_RATE)
-    return x[max(0, loud[0] - p):loud[-1] + p]
+    return x[trim_start(x, threshold, pad):loud[-1] + p]
 
 
 def process(x: np.ndarray, preset: str, hive: bool) -> np.ndarray:
     x = trim(x)
     x = x / (np.max(np.abs(x)) + 1e-12)
+    if preset in ("human", "helmet", "tube"):
+        # a human voice, dry: only the rumble goes. The game places it in the room.
+        y = signal.sosfilt(butter("highpass", 70, order=2), x)
+        if preset == "human":
+            return level(y, active_db=-11.2)
+        if preset == "helmet":
+            # the m07 races' helmet radio, as its originals measure: the low end
+            # cut (under 250 Hz some 25 dB down), the top kept, a little drive
+            y = signal.sosfilt(butter("highpass", 320, order=4), y)
+            y = signal.sosfilt(butter("lowpass", 7000, order=2), y)
+            y = np.tanh(2.0 * y / (np.max(np.abs(y)) + 1e-12))
+            return level(y, active_db=-11.2)
+        # heard through a sealed transport tube: dull, hollow and quieter
+        y = signal.sosfilt(butter("lowpass", 900, order=4), y)
+        y = comb(y, 2.6, 0.35)
+        return level(space(y, 0.25, 0.2, 2500), active_db=-15.0)
     if preset == "creature":
         core = pitch_shift(x, -3)
         ring = core * (0.7 + 0.3 * np.sin(2 * np.pi * 45 * np.arange(len(core)) / GAME_RATE))
@@ -423,6 +515,80 @@ def process(x: np.ndarray, preset: str, hive: bool) -> np.ndarray:
     return level(y)
 
 
+def local_align(wav: Path, tts: dict) -> dict:
+    """Word times without the API: text-to-speech's own character timings keep the
+    words' order and relative lengths, but run late and loose (measured 28 November
+    2026 on eleven_v3), so they are stretched onto the take's measured speech span,
+    and the word boundary nearest each real pause moves into it."""
+    audio = read_wav(wav)
+    hop = GAME_RATE // 100
+    energy = np.array([np.sqrt(np.mean(audio[i:i + hop] ** 2)) for i in range(0, len(audio) - hop, hop)])
+    voiced = signal.medfilt((energy > energy.max() * 0.06).astype(float), 5) > 0.5
+    frames = np.where(voiced)[0]
+    words = aligned_words(tts)
+    if not len(frames) or not words:
+        return {"words": [{"text": w, "start": s, "end": e} for w, s, e in words], "method": "tts"}
+    speech_start, speech_end = frames[0] / 100.0, (frames[-1] + 1) / 100.0
+    tts_start, tts_end = words[0][1], max(e for _, _, e in words)
+    scale = (speech_end - speech_start) / max(tts_end - tts_start, 1e-3)
+    mapped = [[w, speech_start + (s - tts_start) * scale, speech_start + (e - tts_start) * scale]
+              for w, s, e in words]
+    # pauses: silent runs of 120 ms or more inside the speech
+    pauses, run = [], None
+    for k in range(frames[0], frames[-1] + 1):
+        if not voiced[k]:
+            run = k if run is None else run
+        elif run is not None:
+            if k - run >= 12:
+                pauses.append((run / 100.0, k / 100.0))
+            run = None
+    for gap_start, gap_end in pauses:
+        middle = (gap_start + gap_end) / 2
+        best = min(range(len(mapped) - 1), key=lambda i: abs((mapped[i][2] + mapped[i + 1][1]) / 2 - middle),
+                   default=None)
+        if best is not None and abs((mapped[best][2] + mapped[best + 1][1]) / 2 - middle) < 0.35:
+            mapped[best][2] = gap_start
+            mapped[best + 1][1] = gap_end
+    # keep each word inside its neighbours and at least 40 ms long
+    for i, word in enumerate(mapped):
+        low = mapped[i - 1][2] if i else speech_start
+        word[1] = max(word[1], low)
+        word[2] = max(word[2], word[1] + 0.04)
+    return {"words": [{"text": w, "start": round(s, 3), "end": round(e, 3)} for w, s, e in mapped],
+            "method": "local"}
+
+
+def cmd_align(args) -> None:
+    """Forced alignment of each line's chosen take (every take with --all-takes): dry/<take>.align.json."""
+    _, lines = load(args.voice)
+    lines = [l for l in select(lines, args.only) if l.get("kind") != "sfx"]
+    dry = out_dir(args.voice) / "dry"
+    picks_path = out_dir(args.voice) / "picks.json"
+    picks = json.loads(picks_path.read_text()) if picks_path.exists() else {}
+    done, local = 0, args.local
+    for l in lines:
+        takes = sorted(dry.glob(f"{l['id']}.take*.wav")) if args.all_takes else             [dry / f"{l['id']}.take{picks.get(l['id'], 0)}.wav"]
+        for wav in takes:
+            target = wav.with_suffix(".align.json")
+            if not wav.exists() or (target.exists() and not args.force):
+                continue
+            result = None
+            if not local:
+                try:
+                    result = forced_align(wav, l["text"])
+                except PermissionError:
+                    local = True
+                    print("Forced Alignment is not permitted for this account: aligning locally instead")
+            if result is None:
+                tts = wav.with_suffix(".json")
+                if not tts.exists():
+                    sys.exit(f"{tts}: no text-to-speech timings to align from")
+                result = local_align(wav, json.loads(tts.read_text())["alignment"])
+            target.write_text(json.dumps(result))
+            done += 1
+    print(f"{done} takes aligned in {dry.relative_to(ROOT)}" + (" (locally)" if local else ""))
+
+
 def cmd_process(args) -> None:
     _, lines = load(args.voice)
     lines = select(lines, args.only)
@@ -447,9 +613,13 @@ def cmd_process(args) -> None:
         found = next((c for c in candidates if c.exists()), None)
         if found is None:
             continue
-        audio = process(read_wav(found), l.get("preset", "nexus"), bool(l.get("hive")))
+        raw = read_wav(found)
+        audio = process(raw, l.get("preset", "nexus"), bool(l.get("hive")))
         path = target / f"{l['id']}.wav"
         write_wav(path, audio)
+        # what install needs to retime the lip sync: the take and the trimmed lead
+        path.with_suffix(".json").write_text(json.dumps({
+            "take": found.name, "offset": trim_start(raw) / GAME_RATE, "seconds": len(audio) / GAME_RATE}))
         done += 1
         print(f"  {found.name} -> {path.relative_to(ROOT)} ({len(audio) / GAME_RATE:.2f} s)")
     print(f"{done} processed into {target.relative_to(ROOT)}"
@@ -470,6 +640,117 @@ def original_shaders(awakening: Path) -> dict[str, str]:
         for match in re.finditer(r"^\s*(?:sound\s+)?([A-Za-z0-9_]+)\s*\{(.*?)^\s*\}", text, re.M | re.S):
             shaders[match.group(1).lower()] = match.group(2)
     return shaders
+
+
+# ---- lip sync ------------------------------------------------------------------
+#
+# A lip-sync declaration's visemes are tokens of a phoneme (one lower-case or two
+# upper-case letters), a duration in 10 ms units (1-2 digits) and an intensity
+# letter, with <word> markers between them (src/game/LipSync.cpp). A new take says
+# the same words at a different pace, so each original word's mouth shapes are
+# stretched over the time the new take spends on that word, from ElevenLabs'
+# character timings; silences fill the gaps. A word the original lacks gets
+# shapes from its letters.
+
+VISEME_TOKEN = None
+LETTER_PHONEMES = {"a": "AE", "e": "EH", "i": "IH", "o": "AA", "u": "AH", "y": "IY", "m": "m", "b": "b",
+                   "p": "p", "f": "f", "v": "v", "w": "w", "r": "r", "l": "l", "t": "t", "d": "d", "n": "n",
+                   "s": "s", "z": "z", "c": "k", "k": "k", "g": "g", "q": "k", "x": "k", "j": "j", "h": "h"}
+
+
+def parse_visemes(visemes: str) -> list[tuple[str, list[tuple[str, int, str]]]]:
+    """[(word, [(phoneme, units, intensity), ...]), ...]; the first entry's word is "" for the lead."""
+    import re
+    global VISEME_TOKEN
+    VISEME_TOKEN = VISEME_TOKEN or re.compile(r"^([A-Z]{2}|[a-z])(\d{1,2})([a-z])$")
+    words: list[tuple[str, list]] = [("", [])]
+    for token in re.findall(r"<[^>]*>|\{[^}]*\}|\S+", visemes):
+        if token.startswith("<"):
+            words.append((token[1:-1].strip(), []))
+        elif not token.startswith("{"):
+            match = VISEME_TOKEN.match(token)
+            if match:
+                words[-1][1].append((match.group(1), int(match.group(2)), match.group(3)))
+    return words
+
+
+def aligned_words(alignment: dict) -> list[tuple[str, float, float]]:
+    """Words and their start and end, in seconds: forced alignment's words, or
+    text-to-speech's per-character timings."""
+    if "words" in alignment:
+        return [(w["text"].strip(), float(w["start"]), float(w["end"])) for w in alignment["words"]
+                if any(c.isalnum() for c in w["text"])]
+    words, current, tag = [], None, False
+    for c, start, end in zip(alignment["characters"], alignment["character_start_times_seconds"],
+                             alignment["character_end_times_seconds"]):
+        # eleven_v3 performance tags ("[shouting]") are directions, not words
+        if c in "[]":
+            tag = c == "["
+            c = " "
+        if tag:
+            continue
+        if c.isalnum() or c == "'":
+            if current is None:
+                current = [c, start, end]
+            else:
+                current[0] += c
+                current[2] = end
+        elif current is not None:
+            words.append(tuple(current))
+            current = None
+    if current is not None:
+        words.append(tuple(current))
+    return words
+
+
+def retime_visemes(original: str, alignment: dict, offset: float, seconds: float) -> str:
+    import difflib
+    import re
+    def norm(word: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", word.lower())
+    old = [w for w in parse_visemes(original or "")[1:]]
+    new = [(w, s - offset, e - offset) for w, s, e in aligned_words(alignment)]
+    matcher = difflib.SequenceMatcher(None, [norm(w) for w, _ in old], [norm(w) for w, _, _ in new], autojunk=False)
+    pairs = {}
+    for a, b, size in matcher.get_matching_blocks():
+        for k in range(size):
+            pairs[b + k] = a + k
+    out: list[str] = []
+    emitted = 0                 # 10 ms units written so far
+
+    def emit(phoneme: str, end: float, intensity: str) -> None:
+        nonlocal emitted
+        units = max(1, int(round(end * 100)) - emitted)
+        emitted += units
+        while units > 99:
+            out.append(f"{phoneme}99{intensity}")
+            units -= 99
+        out.append(f"{phoneme}{units}{intensity}")
+
+    cursor = 0.0
+    for i, (word, start, end) in enumerate(new):
+        start = max(start, cursor)
+        following = new[i + 1][1] if i + 1 < len(new) else seconds
+        # short gaps between words are coarticulation, not silence
+        end = following if following - end < 0.15 else end
+        end = max(end, start + 0.05)
+        if start - cursor >= 0.02:
+            emit("x", start, "a")
+        shapes = [t for t in old[pairs[i]][1] if t[0] != "x"] if i in pairs else []
+        if not shapes:
+            letters = [c for c in word.lower() if c in LETTER_PHONEMES]
+            shapes = [(LETTER_PHONEMES[c], 1, "q") for j, c in enumerate(letters) if j == 0 or c != letters[j - 1]]
+            shapes = shapes or [("AH", 1, "q")]
+        out.append(f"<{norm(word) or 'word'}>")
+        total = sum(t[1] for t in shapes)
+        elapsed = 0
+        for phoneme, units, intensity in shapes:
+            elapsed += units
+            emit(phoneme, start + (end - start) * elapsed / total, intensity)
+        cursor = end
+    if seconds - cursor >= 0.02:
+        emit("x", seconds, "a")
+    return " ".join(out) + " "
 
 
 def cmd_install(args) -> None:
@@ -515,22 +796,27 @@ def cmd_install(args) -> None:
         lines_out += [f"\t{line['target']}" for line in members]
         lines_out.append("}")
         declarations.append("\n".join(lines_out))
-    header = (f"// The {args.voice.capitalize()}'s openQ4 voice: original audio generated with ElevenLabs\n"
+    character = profile.get("character", f"The {args.voice.capitalize()}")
+    cvar = profile.get("cvar", "g_awakeningValkaryneVoice")
+    header = (f"// {character}'s openQ4 voice: original audio generated with ElevenLabs\n"
               f"// from the profile in docs/dev/voice-generation-lines.json and processed by\n"
               f"// tools/assets/elevenlabs_voice.py, which writes this file (install).\n"
-              f"// Each oq4_<name> replaces the Awakening's <name> while g_awakeningValkaryneVoice is 1;\n"
+              f"// Each oq4_<name> replaces the Awakening's <name> while {cvar} is 1;\n"
               f"// distances, volume and captions are the original declarations'.\n")
     out = PACK / "sound" / f"openq4_{args.voice}.sndshd"
     out.write_text(header + "\n" + "\n\n".join(declarations) + "\n", encoding="ascii", newline="\n")
     # Captions: the originals take theirs from a lip-sync declaration named like
     # the shader. A single-sample shader's authored caption is subtitle/<shader>.
-    lipsyncs = {}
+    lipsyncs, visemes = {}, {}
     for path in sorted((awakening / "lipsync").glob("*.lipsync")):
         text = path.read_text(encoding="cp1252", errors="replace")
         for match in re.finditer(r"^\s*lipSync\s+(\S+)\s*\{(.*?)^\s*\}", text, re.M | re.S):
             said = re.search(r'\btext\s+"([^"]*)"', match.group(2))
             if said:
                 lipsyncs[match.group(1).lower()] = said.group(1)
+            shapes = re.search(r'\bvisemes\s+"[^"]*"\s+"([^"]*)"', match.group(2))
+            if shapes:
+                visemes[match.group(1).lower()] = shapes.group(1)
     captions = []
     for shader, members in groups.items():
         said = lipsyncs.get(shader.lower())
@@ -538,7 +824,19 @@ def cmd_install(args) -> None:
             continue
         said = said.translate({0x2026: "...", 0x2018: "'", 0x2019: "'", 0x201C: "'", 0x201D: "'",
                                0x2013: "-", 0x2014: "-"}).encode("ascii", "ignore").decode("ascii")
-        captions.append(f'lipSync subtitle/oq4_{shader}\n{{\n\ttext\t"{said}"\n}}')
+        if not profile.get("visemes"):
+            captions.append(f'lipSync subtitle/oq4_{shader}\n{{\n\ttext\t"{said}"\n}}')
+            continue
+        # face to face: the actor's head reads oq4_<shader> for its mouth, the caption the same
+        line = members[0]
+        timing = json.loads((processed / f"{line['id']}.json").read_text())
+        take = out_dir(args.voice) / "dry" / timing["take"]
+        aligned = take.with_suffix(".align.json")
+        if not aligned.exists():
+            sys.exit(f"{aligned}: no forced alignment for this take (run align)")
+        shapes = retime_visemes(visemes.get(shader.lower(), ""), json.loads(aligned.read_text()),
+                                timing["offset"], timing["seconds"])
+        captions.append(f'lipSync oq4_{shader}\n{{\n\ttext\t\t"{said}"\n\tvisemes\t"english"\t"{shapes}"\n}}')
     caption_file = PACK / "lipsync" / f"openq4_{args.voice}.lipsync"
     caption_file.parent.mkdir(parents=True, exist_ok=True)
     caption_file.write_text("// Captions for sound/openq4_" + args.voice + ".sndshd: the original lines' text,\n"
@@ -552,18 +850,25 @@ def cmd_install(args) -> None:
 
 
 def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    for name in ("list", "design", "create", "speak", "process", "install"):
+    for name in ("list", "voice", "design", "create", "speak", "align", "process", "install"):
         p = sub.add_parser(name)
         p.add_argument("--voice", default="valkaryne")
+        if name == "voice":
+            p.add_argument("--voice-id")
         if name == "design":
             p.add_argument("--seed", type=int)
         if name == "create":
             p.add_argument("--preview", required=True, help="a generated_voice_id from design")
             p.add_argument("--name")
-        if name in ("speak", "process"):
+        if name in ("speak", "align", "process"):
             p.add_argument("--only", nargs="+")
+        if name == "align":
+            p.add_argument("--all-takes", action="store_true")
+            p.add_argument("--local", action="store_true", help="align from the audio, without the API")
+            p.add_argument("--force", action="store_true")
         if name == "speak":
             p.add_argument("--takes", type=int, default=3)
             p.add_argument("--seed", type=int, default=1000)
@@ -581,7 +886,7 @@ def main() -> int:
         if name == "install":
             p.add_argument("--awakening", help="the expansion's q4xbase folder (default .home/q4xbase)")
     args = parser.parse_args()
-    {"list": cmd_list, "design": cmd_design, "create": cmd_create, "speak": cmd_speak,
+    {"list": cmd_list, "voice": cmd_voice, "align": cmd_align, "design": cmd_design, "create": cmd_create, "speak": cmd_speak,
      "process": cmd_process, "install": cmd_install}[args.command](args)
     return 0
 
