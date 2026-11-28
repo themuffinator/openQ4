@@ -5108,7 +5108,8 @@ Completion substeps must keep three forms of evidence distinct:
   wave: declared on her model at load, a four-second charge, then
   `ai_valkaryneShots` (60) stock blaster bolts wearing her unused effects in
   a 90-degree fan, plugged in and on foot, at most every twenty seconds.
-  Light damage (the stock bolt's 8); seen only in captures. See
+  Each bolt does 35 (her shockwave's figure, at the user's choice, as a
+  scale on the stock bolt); seen only in captures. See
   [The Valkaryne's blast wave](awakening-missions.md#the-valkarynes-blast-wave--28-november-2026).
   M08 revision 5, 28 November: the same cross-check of Cryofac found two
   gaps; fresh starts now complete "Cryogenic Security Station and Deep

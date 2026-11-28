@@ -189,8 +189,17 @@ def check_valkaryne() -> None:
                          '"l_ranged_barrell_top"', '"r_ranged_barrell_top"', "VALKARYNE_BLASTWAVE_KNEE",
                          "gameLocal.TracePoint( this, tr, muzzle, target, MASK_SHOT_RENDERMODEL, this );",
                          "idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() )", "VALKARYNE_BLASTWAVE_FAN",
-                         "AttackProjectile( &bolt, muzzle, dir.ToAngles() );"),
+                         "CreateProjectile( &bolt, start.endpos, dir );",
+                         "shot->Launch( start.endpos, dir, vec3_origin, 0.0f, power );"),
                   "riMonsterValkaryne::FireBlastWave")
+    # each bolt does her shockwave's damage as a scale on the stock bolt's own;
+    # the bolts do not take that definition, whose knockback stacks into a fatal fall
+    require_order(fire, ('gameLocal.FindEntityDefDict( bolt.GetString( "def_damage" ), false )',
+                         'spawnArgs.GetString( "def_valkarye_shockwave_damage" )',
+                         'power = wave->GetFloat( "damage" ) / stock->GetFloat( "damage" );'),
+                  "the blast wave's damage")
+    if 'bolt.Set( "def_damage"' in fire:
+        raise AssertionError("riMonsterValkaryne::FireBlastWave: the bolts take a damage definition again")
     require(source, 'static const char * const	VALKARYNE_BLASTWAVE_BOLT	= "projectile_blaster_base";', "the stock bolt")
     require_order(actions, ('"Torso_PluginShockwave"', "BlastWaveReady()", "StartBlastWave();",
                             "PerformAction( &actionPluginAttackBig,"), "the wave takes a plugged-in volley's turn")

@@ -192,7 +192,7 @@ M04_MARKSWELL_LINES = ("lipsync_marks_dekgetgoing", "lipsync_marks_areyouhard", 
 M04_POSES = {"waving_down_tram": "model_char_q4x_marine", "ad_wounded_on_knee_loop": "model_char_q4x_marine",
              "med_tube_float": "model_char_marine_naked"}
 M01_RADIO = "src/game/awakening/M01Radio.inl"
-M01_RADIO_SCRIPT = "content/baseoq4/pak0/scripts/openq4/awakening/m01_radio.script"
+M01_RADIO_SCRIPT = "content/baseoq4/pak3/scripts/openq4/awakening/m01_radio.script"
 M01_DRAFT_SCRIPT = "scripts/maps/m04_stranarus_trench_intro.script"
 M01_DRAFT_VO = "scripts/maps/m04_stranarus_trench_vo.script"
 
@@ -926,6 +926,19 @@ def check_valkaryne_wave(awakening: Path, retail: Path) -> None:
             raise AssertionError(f"valkaryne.md5mesh: no joint {joint} to fire from")
     if not re.search(r'"aggressiveRange"\s+"1024"', model) or not re.search(r'"action_pluginAttackBig_minRange"\s+"200"', model):
         raise AssertionError("monster_q4x_valkaryne: the wave's range keys changed")
+    # its damage: her shockwave's figure over the stock bolt's
+    if not re.search(r'"def_valkarye_shockwave_damage"\s+"damage_makron_stomp_damage"', model):
+        raise AssertionError("monster_q4x_valkaryne: her shockwave damage key changed")
+    makron = read(retail / "def/ai/monster_makron.def")
+    base = read(retail / "def/ai/attack_base.def")
+    stomp = re.search(r"entityDef damage_makron_stomp_damage\s*\{(.*?)\}", makron, re.S)
+    bolt = re.search(r"entityDef projectile_blaster_base\s*\{(.*?)\}", base, re.S)
+    stock = re.search(r"entityDef damage_monster_base\s*\{(.*?)\}", base, re.S)
+    if not stomp or not re.search(r'"damage"\s+"35"', stomp.group(1)) or not re.search(r'"knockback"\s+"400"', stomp.group(1)):
+        raise AssertionError("monster_makron.def: the stomp is no longer 35 damage with a 400 knockback")
+    if not bolt or not re.search(r'"def_damage"\s+"damage_monster_base"', bolt.group(1)) or \
+            not stock or not re.search(r'"damage"\s+"8"', stock.group(1)):
+        raise AssertionError("attack_base.def: the stock blaster bolt no longer does damage_monster_base's 8")
 
 
 def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, retail: Path) -> None:

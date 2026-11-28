@@ -1,4 +1,5 @@
 #include "../../Game_local.h"
+#include "../../Projectile.h"
 #include "../ScriptEvents.h"
 
 /*
@@ -35,7 +36,8 @@
 	projectiles the Valkaryne shoots", 60. openQ4 puts them together: at the
 	recoil she fires that many bolts in a 90 degree fan ahead of her, each the
 	stock monster blaster bolt (projectile_blaster_base, which the missing
-	definition's name points at) wearing her two effects. The fan's middle is
+	definition's name points at) wearing her two effects and scaled to her
+	shockwave's damage ("def_valkarye_shockwave_damage", 35). The fan's middle is
 	pitched to pass an enemy in front of her at knee height, so the wave is
 	jumped, or met from behind a pillar or behind her. She uses it plugged in
 	and on foot, at most once every twenty seconds, on an enemy she can see
@@ -884,6 +886,19 @@ void riMonsterValkaryne::FireBlastWave( void ) {
 	idDict bolt = *base;
 	bolt.Set( "fx_fly", VALKARYNE_BLASTWAVE_FLY );
 	bolt.Set( "fx_impact", VALKARYNE_BLASTWAVE_IMPACT );
+	// The stock bolt's damage is 8, which made a four-second charge cost one
+	// or two hits of that. At the user's choice each bolt does the damage her
+	// definition names for her shockwave, the only figure the content gives
+	// either wave (the Makron's stomp, 35). It is applied as a scale on the
+	// stock bolt's own damage, not by giving the bolts that definition: its
+	// 400 knockback, three bolts at once, threw a player hard enough to die
+	// of the landing.
+	float power = 1.0f;
+	const idDict *stock = gameLocal.FindEntityDefDict( bolt.GetString( "def_damage" ), false );
+	const idDict *wave = gameLocal.FindEntityDefDict( spawnArgs.GetString( "def_valkarye_shockwave_damage" ), false );
+	if ( stock && wave && stock->GetFloat( "damage" ) > 0.0f && wave->GetFloat( "damage" ) > 0.0f ) {
+		power = wave->GetFloat( "damage" ) / stock->GetFloat( "damage" );
+	}
 
 	const idVec3 up = -physicsObj.GetGravityNormal();
 	idVec3 forward = viewAxis[ 0 ] - up * ( viewAxis[ 0 ] * up );
@@ -928,15 +943,22 @@ void riMonsterValkaryne::FireBlastWave( void ) {
 
 	const int shots = idMath::ClampInt( 1, 180, ai_valkaryneShots.GetInteger() );
 	if ( DebugActions() ) {
-		gameLocal.Printf( "%d %s: blast wave, %d bolts from %d %d %d, enemy at %d\n", gameLocal.time, name.c_str(), shots,
-			(int)muzzle.x, (int)muzzle.y, (int)muzzle.z, enemy.ent ? (int)enemy.range : -1 );
+		gameLocal.Printf( "%d %s: blast wave, %d bolts from %d %d %d, enemy at %d, damage x%.2f\n", gameLocal.time, name.c_str(), shots,
+			(int)muzzle.x, (int)muzzle.y, (int)muzzle.z, enemy.ent ? (int)enemy.range : -1, power );
 	}
+
+	// as idAI::AttackProjectile starts one: from inside her, out to the muzzle
+	trace_t start;
+	gameLocal.TracePoint( this, start, physicsObj.GetAbsBounds().GetCenter(), muzzle, MASK_SHOT_RENDERMODEL, this );
 	for ( int i = 0; i < shots; i++ ) {
 		const float angle = shots > 1 ? DEG2RAD( VALKARYNE_BLASTWAVE_FAN * ( (float)i / ( shots - 1 ) - 0.5f ) ) : 0.0f;
 		idVec3 dir = middle * idMath::Cos( angle ) + right * idMath::Sin( angle );
 		dir.Normalize();
-		AttackProjectile( &bolt, muzzle, dir.ToAngles() );
+		idProjectile *shot = CreateProjectile( &bolt, start.endpos, dir );
+		shot->Launch( start.endpos, dir, vec3_origin, 0.0f, power );
+		projectile = NULL;
 	}
+	lastAttackTime = gameLocal.time;
 }
 
 /*

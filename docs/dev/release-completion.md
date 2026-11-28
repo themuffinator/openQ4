@@ -296,14 +296,17 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   ahead of her, low enough to jump. Behind her, or behind a pillar, it misses.
 - At most once every twenty seconds, plugged in or on foot, on a target she
   can see 200 to 1,024 units ahead. Each bolt is the stock monster blaster
-  bolt (8 damage) wearing her effects, so the wave is light for its charge.
+  bolt wearing her effects and doing 35 damage, her shockwave's figure, at
+  the user's choice (it was the stock 8). One to three bolts land on a
+  standing player: 35 to 105 a wave.
 - Applies to saves too. Nothing is added to the content: the clips are
   declared on her model as it loads, after its own, and the bolts are built
   from a stock definition.
 - Not judged in play: seen only in captures from hidden, input-free clients.
 - Evidence: hidden, input-free probes on one rebuilt module: the clips fire 60
-  bolts on their recoil frame in both stances, twenty seconds apart; one or
-  two bolts land on a standing player at 276 to 789 units; saves made during
+  bolts on their recoil frame in both stances, twenty seconds apart; one to
+  three bolts land on a standing player at 278 to 967 units, 35 each, and six
+  at once do not throw the player; saves made during
   the charge and with bolts in flight restore; earlier saves restore and use
   it; `awakening_gameplay_contract.py` and `awakening_content_repairs.py`.
   [The Valkaryne's blast wave](awakening-missions.md#the-valkarynes-blast-wave--28-november-2026).

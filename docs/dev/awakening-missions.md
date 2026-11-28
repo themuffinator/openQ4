@@ -2262,7 +2262,8 @@ which is the instant stomp her definition's commented action describes.
 - **The wave** is `ai_valkaryneShots` bolts (60; openQ4 caps it at 180, since
   each bolt is an entity) launched from between her two top barrels. Each is
   `projectile_blaster_base` with `fx_fly` and `fx_impact` set to her two
-  effects: the stock bolt's speed and damage, her look. The bolts are built
+  effects: the stock bolt's speed, her look, and her shockwave's damage (see
+  below). The bolts are built
   from that definition at the moment of firing and carry it as their class,
   so nothing is added to the content and a save holding bolts in flight
   restores on stock definitions.
@@ -2280,10 +2281,18 @@ which is the instant stomp her definition's commented action describes.
   volleys' timer; on foot she must be standing.
 
 The fan's width, the knee height, the twenty and eight seconds, the 180 cap
-and the choice of the stock base bolt are openQ4's. The damage is the stock
-bolt's, 8 a hit, because the content gives the wave none; it makes the wave a
-light attack for a four-second charge. Her shockwave damage key (35, with a
-hard knockback) is the content's only other figure and was not borrowed.
+and the choice of the stock base bolt are openQ4's.
+
+**Damage.** The content gives the wave none. As first built each bolt did
+the stock bolt's 8, and a four-second charge cost a standing player 8 or 16.
+The user chose to make it 35 a bolt, the figure her definition names for her
+shockwave (`def_valkarye_shockwave_damage`, the Makron's stomp) and the only
+one the content gives either wave. It is applied as a scale on the stock
+bolt's own damage (35 over 8) and the bolts keep the stock damage
+definition. Giving them the stomp's definition was tried first and dropped:
+its 400 knockback, from two or three bolts landing together, threw the
+player hard enough to take the 300-point fatal fall on landing
+(`dmg_arena`, first form).
 
 `awakening_gameplay_contract.py` pins the clip table, the parser's
 conditions, the cvar, the states and the firing order.
@@ -2296,29 +2305,34 @@ and the two range keys are there.
 ### Validation
 
 The same runtime and method as revision 6 above, with the rebuilt
-`game_x64.dll` (SHA-256 `8160ff01…`). `.tmp/awk-m09/suite.py` reran every
+`game_x64.dll` (SHA-256 `3877b932…`, the 35-damage form; the hit counts at 8
+a bolt were taken with `8160ff01…`). `.tmp/awk-m09/suite.py` reran every
 revision 6 probe against it and added the wave's; logs are in
 `.tmp/awk-m09/runs/<probe>`.
 
 | Probe | Result |
 | --- | --- |
 | `wave1` (captures) | Plugged in and on foot the clips play in full and the wave leaves on the recoil: a band of bolts and electricity across her front. |
-| `wave_arena` (undying, not god, so hits are counted) | Each wave fires 3,968 to 4,000 ms after its clip starts (frame 96 or 97 at 24 a second), 60 bolts each time, twenty seconds apart. On a player standing still: plugged in, one bolt at 789 units and two at 276 (over her platform's rim); on foot, two at 310 and none at 506. Every hit is 8. Two clips were cut short by the sphere's death and by the run's end and fired nothing. |
-| `r6_arena` | The revision 6 run with the wave in it: four waves among 35 actions in 110 seconds on foot, the longest gap between actions 7.3 seconds. |
+| `wave_arena` (undying, not god, so hits are counted) | Each wave fires 3,968 to 4,000 ms after its clip starts (frame 96 or 97 at 24 a second), 60 bolts each time, twenty seconds apart. On a player standing still: plugged in, one bolt at 967 units and one at 662; on foot, three at 324 and two at 278. Every hit is 35, so 35 to 105 a wave. At 8 a bolt the earlier module landed one at 789, two at 276, two at 310 and none at 506. |
+| `dmg_180` | `ai_valkaryneShots 180`: four to six bolts land together at 446 to 789 units, 35 each, and none throws the player into a fall. With the stomp's definition on the bolts, two or three were enough to. |
+| `r6_arena` | The revision 6 run with the wave in it: five waves among 33 actions in 111 seconds on foot. |
 | `r6_shaft1` | The first shaft's Valkaryne, plugged in at the bottom, fires one at a player 525 units away. |
-| `wave_save`, `wave_load_1`, `wave_load_8` | Saves a second apart across a wave. One made during the charge restores in a fresh process with the clip still playing and fires at game time 21,536 ms, the same tick as the run that made it. One made after the release restores with no error. |
+| `wave_save`, `wave_load_2`, `wave_load_4` | Saves a second apart across a wave. One made during the charge restores in a fresh process with the clip still playing and fires at game time 23,632 ms, the same tick as the run that made it. One made just after the release restores with no error. |
 | `r5_load_mob`, `r6_load_mob`, `r5_load_s1`, `r6_load_s1` | Saves made before the clips were declared restore, and the on-foot ones go on to use the wave. |
 | `m08_drop` and the rest of the revision 6 probes | Unchanged; Cryofac's Valkaryne plays neither clip. |
 
 `awakening_gameplay_contract.py` and `awakening_content_repairs.py` (with the
 content) pass.
 
-Limits. Not played by hand. The hit counts are from a player standing still
+Limits. Not played by hand, and at 35 a bolt the wave can take most of a
+full health bar at close range; whether that is fair for its four-second
+warning is not judged. The hit counts are from a player standing still
 and facing her, at four ranges; a moving or jumping player was not measured,
 so "low enough to jump" is from the geometry (the fan's middle is aimed 16
 units above the floor and a jump lifts the feet 48), not from a jump. Fewer
-bolts land than the fan's spacing predicts (two where four or five could);
-why was not run down. The 506-unit miss on foot was not explained either.
+bolts land than the fan's spacing predicts (two or three where four or five
+could); why was not run down. The 506-unit miss at 8 a bolt was not explained
+either.
 The aim's fallback to chest and head height was exercised only by the
 276-unit case, and which height it chose was not logged. The recording was
 not listened to against the clip. Hard and Nightmare, Vulkan, Linux and macOS
