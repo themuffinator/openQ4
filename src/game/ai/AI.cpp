@@ -1445,6 +1445,7 @@ void idAI::Think( void ) {
 
 	// if we are completely closed off from the player, don't do anything at all
 	if ( CheckDormant() ) {
+		DebugMoveTrace( "dormant" );
 		return;
 	}
 
@@ -1556,6 +1557,8 @@ void idAI::Think( void ) {
 		// UpdateAnimation won't call frame commands when hidden, so call them here when we allow hidden movement
 		animator.ServiceAnims( gameLocal.previousTime, gameLocal.time );
 	}
+
+	DebugMoveTrace( "move" );
 
 	aasSensor->Update();
 

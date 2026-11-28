@@ -435,6 +435,49 @@ bool idAI::DebugActions ( void ) const {
 
 /*
 ================
+idAI::DebugMoveTrace
+
+openQ4: with ai_debugActions set, prints one line whenever this AI's movement,
+tactical state, animations or view of its enemy change, so a stall can be read
+from a log. Debug output only; nothing here is saved.
+================
+*/
+void idAI::DebugMoveTrace ( const char* note ) {
+	if ( !DebugActions ( ) ) {
+		return;
+	}
+	static int lastHash[ MAX_GENTITIES ];
+
+	const char* legs  = animator.CurrentAnim ( ANIMCHANNEL_LEGS )->AnimFullName ( );
+	const char* torso = animator.CurrentAnim ( ANIMCHANNEL_TORSO )->AnimFullName ( );
+	idStr line = va ( "%s %s st%d %s%s%s%s%s tac %s legs %s%s torso %s%s%s%s enemy %s%s",
+		note, aiMoveCommandString[ move.moveCommand ], (int)move.moveStatus,
+		move.fl.moving ? "moving " : "", move.fl.done ? "done " : "", move.fl.blocked ? "blocked " : "",
+		move.fl.obstacleInPath ? "obstacle " : "", move.fl.disabled ? "disabled " : "",
+		aiTacticalString[ combat.tacticalCurrent ],
+		legs[0] ? legs : "-", legsAnim.Disabled ( ) ? "(off)" : "",
+		torso[0] ? torso : "-", torsoAnim.Disabled ( ) ? "(off)" : "",
+		aifl.action ? " action" : "", aifl.scripted ? " scripted" : "",
+		enemy.ent ? enemy.ent->GetName ( ) : "-", enemy.fl.visible ? " vis" : "" );
+
+	const int hash = idStr::Hash ( line.c_str ( ) );
+	if ( lastHash[ entityNumber ] == hash ) {
+		return;
+	}
+	lastHash[ entityNumber ] = hash;
+
+	const idVec3& org = physicsObj.GetOrigin ( );
+	idVec3 enemyOrg = enemy.ent ? enemy.ent->GetPhysics ( )->GetOrigin ( ) : vec3_origin;
+	gameLocal.Printf ( "%d %s: %s range %d at %d %d %d yaw %d>%d dest %d %d %d enemyAt %d %d %d fov %d ranged %s melee %s evade %s\n", gameLocal.time, name.c_str ( ), line.c_str ( ),
+		enemy.ent ? (int)enemy.range : -1, (int)org.x, (int)org.y, (int)org.z,
+		(int)move.current_yaw, (int)move.ideal_yaw, (int)move.moveDest.x, (int)move.moveDest.y, (int)move.moveDest.z,
+		(int)enemyOrg.x, (int)enemyOrg.y, (int)enemyOrg.z, enemy.fl.inFov ? 1 : 0,
+		aiActionStatusString[ actionRangedAttack.status ], aiActionStatusString[ actionMeleeAttack.status ],
+		aiActionStatusString[ actionEvadeLeft.status ] );
+}
+
+/*
+================
 idAI::PerformAction
 ================
 */
