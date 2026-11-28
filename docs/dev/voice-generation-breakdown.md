@@ -199,21 +199,22 @@ sound-effect takes. None was silent, and every speech take runs 0.64-4.40 s.
 - **The idle breath** loops in the game, so it must go in without the reverb
   tail and trim the processing adds.
 
-The takes stay under `.tmp/voice/valkaryne/`; `install` copies the chosen
+The takes stay under `.tmp/voice/valkaryne/`; `install` encodes the chosen
 ones into the game (below). Only the pilot has been listened to, by the user.
 
 ### In the game (28 November 2026)
 
-`install` copies the processed takes into `pak0` and writes their
+`install` encodes the processed takes into `pak0` and writes their
 declarations; the game swaps them in.
 
 - **Audio.** 37 lines go under `sound/vo_openq4/valkaryne/`. A `sound/vo_<name>/`
   folder is the engine's dialogue path, so the lines get captions and follow
   Dialogue Volume, and the `sound/vo/` language remap leaves the folder alone.
-  The four pains and the death go under `sound/openq4/valkaryne/`. Together
-  they add about 8 MB to `pak0`, from 17.2 to 25.5 MB, which every package and
-  dedicated server carries; moving them to a client-only pack would need a
-  content generation.
+  The four pains and the death go under `sound/openq4/valkaryne/`. Since
+  28 November they are Ogg Vorbis at quality 0.6, as retail's voice is
+  Vorbis: together about 1.4 MB of `pak0` (as WAV they were 10.4 MB, and
+  `pak0` 25.5 MB). Every package and dedicated server carries them; moving
+  them to a client-only pack would need a content generation.
 - **Declarations.** `sound/openq4_valkaryne.sndshd` declares `oq4_<name>` for
   each of her 37 line shaders, `valkaryne_pain` (four takes) and
   `valkaryne_death`, keeping the original's distances and volume.
@@ -245,8 +246,8 @@ and `s_logSpeech`:
 | `m08radio` | Cryofac's `FinalValkaryne` plays `oq4_vo_valk_reborn`, `_stroggetern`, `_makrons`, `_immort` and `_racedies` over the radio, as dialogue with captions. |
 | `m09vsave` / `m09vload` | A save restored in a fresh process: a speaker still plays its new line, with its caption. |
 
-`tools/tests/voice_generation_lines.py` checks the installed WAVs (44.1 kHz,
-mono, 16-bit), that each `oq4_` declaration names exactly its installed takes,
+`tools/tests/voice_generation_lines.py` checks the installed takes (44.1 kHz
+mono Ogg Vorbis, read from their headers), that each `oq4_` declaration names exactly its installed takes,
 a caption for every line, and that the swap runs before the content-repair
 gate. Three negative controls were each rejected.
 
@@ -330,9 +331,11 @@ run 0.63-9.42 s, at -13.6 to -11.9 dBFS while speaking, peaks -3.8 to
 
 ### In the game (28 November 2026)
 
-- **Audio.** 165 WAVs under `sound/vo_openq4/darnell/` (the dialogue path),
-  34 MB: `pak0` grows from 25.5 to 56.1 MB. Ogg Vorbis would shrink them
-  several times over, but no encoder is installed here.
+- **Audio.** 165 Ogg Vorbis takes under `sound/vo_openq4/darnell/` (the
+  dialogue path), 5.4 MB. `install` encodes them at quality 0.6 (about
+  112 kbps) with libsndfile, through the `soundfile` Python package
+  (`python -m pip install --user soundfile`); as WAV they were 34.3 MB. With
+  both voices, `pak0` is 24.0 MB, against 17.2 MB before either.
 - **Declarations.** `sound/openq4_darnell.sndshd` declares `oq4_<name>` for
   each line with the original's distances and volume.
   `lipsync/openq4_darnell.lipsync` gives each `oq4_<name>` its caption and
@@ -441,7 +444,8 @@ These came out of the same audit. Each is a recording the content already has.
 ## Output and integration
 
 - **Format.** Awakening voice is 44.1 kHz, 16-bit mono WAV
-  (`sound/vo_english/<mission>/`). The multiplayer announcer is 22.05 kHz mono
+  (`sound/vo_english/<mission>/`); openQ4's own voices install as 44.1 kHz
+  mono Ogg Vorbis, a sixth of the size. The multiplayer announcer is 22.05 kHz mono
   Ogg Vorbis (`sound/vo_english/mp/`). Match loudness to the clips each line
   plays beside.
 - **Where it ships.** Generated audio is original openQ4 content, so it can go

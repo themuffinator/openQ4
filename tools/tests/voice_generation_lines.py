@@ -47,6 +47,19 @@ def fail(message: str) -> None:
     raise AssertionError(message)
 
 
+def ogg_vorbis_format(path: Path) -> tuple[int, int] | None:
+    """(sample rate, channels) from an Ogg Vorbis file's identification header."""
+    data = path.read_bytes()[:4096]
+    if data[:4] != b"OggS":
+        return None
+    start = 27 + data[26]           # the first page's header and segment table
+    if data[start:start + 7] != b"\x01vorbis":
+        return None
+    channels = data[start + 11]
+    rate = int.from_bytes(data[start + 12:start + 16], "little")
+    return rate, channels
+
+
 def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
     """The installed voice in pak0 and the game's swap (ContentRepairs.inl)."""
     shaders_path = PACK / f"sound/openq4_{voice}.sndshd"
@@ -55,16 +68,17 @@ def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
     shaders: dict[str, list[str]] = {}
     for line in installed:
         shaders.setdefault(line["shader"], []).append(line["target"])
-        wav = PACK / line["target"]
-        if not wav.is_file():
-            fail(f"{wav.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install)")
-        with wave.open(str(wav)) as audio:
-            if (audio.getframerate(), audio.getnchannels(), audio.getsampwidth()) != (44100, 1, 2):
-                fail(f"{wav.name}: the game's voice format is 44.1 kHz, mono, 16-bit")
+        take = PACK / line["target"]
+        if not take.is_file():
+            fail(f"{take.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install)")
+        if take.suffix != ".ogg":
+            fail(f"{take.name}: openQ4's voices install as Ogg Vorbis, as retail's do")
+        if ogg_vorbis_format(take) != (44100, 1):
+            fail(f"{take.name}: the game's voice format is 44.1 kHz mono Ogg Vorbis")
     declared = shaders_path.read_text(encoding="ascii")
     for shader, targets in shaders.items():
         body = re.search(r"^sound oq4_" + re.escape(shader) + r" \{(.*?)^\}", declared, re.M | re.S)
-        if not body or sorted(re.findall(r"sound/\S+\.wav", body.group(1))) != sorted(targets):
+        if not body or sorted(re.findall(r"sound/\S+\.ogg", body.group(1))) != sorted(targets):
             fail(f"{shaders_path.name}: oq4_{shader} does not declare exactly its installed takes")
     captions = captions_path.read_text(encoding="ascii")
     for line in installed:

@@ -117,7 +117,7 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Volume. The rest of the squad keeps the alpha's voices.
 - **The alpha's recordings stay one setting away:** `g_awakeningDarnellVoice
   0`, before starting the map.
-- **pak0 grows by about 31 MB** (25.5 to 56.1 MB) with the new audio.
+- **pak0 grows by about 5.4 MB** with the new audio, stored as Ogg Vorbis.
 - Evidence: hidden probes with no sound device. In the prison his speech and
   radio play the new takes as dialogue with captions and retimed mouth shapes,
   the setting at 0 restores the originals, a save restores with the new voice,
@@ -135,7 +135,8 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Her lines keep their captions and follow Dialogue Volume.
 - **The alpha's recordings stay one setting away:** `g_awakeningValkaryneVoice
   0`, before starting the map.
-- **pak0 grows by about 8 MB** (17.2 to 25.5 MB) with the new audio.
+- **pak0 grows by about 1.4 MB** with the new audio, stored as Ogg Vorbis
+  since 28 November (it was 8 MB as WAV).
 - Evidence: hidden probes with the sound device at zero volume. The finale's
   speakers, Cryofac's radio and her pain and death play the new sounds as
   dialogue with captions, the setting at 0 restores the originals, and a save

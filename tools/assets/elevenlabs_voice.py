@@ -15,8 +15,9 @@ nothing is installed: a chosen take is integrated by hand.
   python tools/assets/elevenlabs_voice.py process --voice valkaryne [--input DIR] [--only ID ...] [--all-takes]
   python tools/assets/elevenlabs_voice.py install --voice valkaryne [--awakening DIR]
 
-install copies the processed takes into content/baseoq4/pak0/ and writes their
-declarations (sound/openq4_<voice>.sndshd); the game swaps them in. A profile
+install encodes the processed takes into content/baseoq4/pak0/ as Ogg Vorbis
+(needs the soundfile package; run without python -I if it is installed for the
+user only) and writes their declarations (sound/openq4_<voice>.sndshd); the game swaps them in. A profile
 with "visemes" speaks face to face: speak asks for word timings with each take,
 and install writes a lip-sync declaration per line whose mouth shapes are the
 original line's, retimed to the new take's words.
@@ -627,6 +628,23 @@ def cmd_process(args) -> None:
 
 
 PACK = ROOT / "content" / "baseoq4" / "pak0"
+# Installed voice is Ogg Vorbis, as retail Quake 4's voice is: at 44.1 kHz mono,
+# quality 0.6 is about 112 kbps on speech, a sixth of the WAV (measured
+# 28 November 2026 on Darnell's 165 lines: 34.3 MB to 5.5 MB).
+OGG_QUALITY = 0.6
+
+
+def encode_ogg(source: Path, target: Path, quality: float) -> None:
+    """Encode a processed WAV with libsndfile's Vorbis encoder (pip install soundfile;
+    run this tool without python -I if it is installed for the user only)."""
+    try:
+        import soundfile
+    except ImportError:
+        sys.exit("encoding Ogg Vorbis needs the soundfile package (python -m pip install --user soundfile)")
+    audio, rate = soundfile.read(str(source), dtype="float64")
+    if rate != GAME_RATE or audio.ndim != 1:
+        sys.exit(f"{source}: expected {GAME_RATE} Hz mono")
+    soundfile.write(str(target), audio, rate, format="OGG", subtype="VORBIS", compression_level=1.0 - quality)
 
 
 def original_shaders(awakening: Path) -> dict[str, str]:
@@ -777,7 +795,10 @@ def cmd_install(args) -> None:
                 sys.exit(f"{source}: run process first")
             target = PACK / line["target"]
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(source.read_bytes())
+            if target.suffix.lower() == ".ogg":
+                encode_ogg(source, target, profile.get("ogg_quality", OGG_QUALITY))
+            else:
+                target.write_bytes(source.read_bytes())
         # keep the original's distances, volume and flags; replace its samples
         kept = []
         for raw in body.splitlines():

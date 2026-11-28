@@ -1571,7 +1571,7 @@
    "hive": false,
    "reference_seconds": 0.93,
    "original": "sound/vo_english/M09_Valk/valk_useless.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_useless.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_useless.ogg",
    "shader": "vo_valk_useless",
    "install": true
   },
@@ -1587,7 +1587,7 @@
    "hive": false,
    "reference_seconds": 1.82,
    "original": "sound/vo_english/M09_Valk/valk_nohope.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_nohope.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_nohope.ogg",
    "shader": "vo_valk_nohope",
    "install": true
   },
@@ -1603,7 +1603,7 @@
    "hive": true,
    "reference_seconds": 1.86,
    "original": "sound/vo_english/M09_Valk/valk_racewill.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_racewill.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_racewill.ogg",
    "shader": "vo_valk_racewill",
    "install": true
   },
@@ -1619,7 +1619,7 @@
    "hive": false,
    "reference_seconds": 1.4,
    "original": "sound/vo_english/M09_Valk/valk_defeat.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_defeat.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_defeat.ogg",
    "shader": "vo_valk_defeat",
    "install": true
   },
@@ -1635,7 +1635,7 @@
    "hive": false,
    "reference_seconds": 2.45,
    "original": "sound/vo_english/M09_Valk/valk_yield.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_yield.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_yield.ogg",
    "shader": "vo_valk_yield",
    "install": true
   },
@@ -1651,7 +1651,7 @@
    "hive": true,
    "reference_seconds": 1.74,
    "original": "sound/vo_english/M09_Valk/valk_behold.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_behold.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_behold.ogg",
    "shader": "vo_valk_behold",
    "install": true
   },
@@ -1667,7 +1667,7 @@
    "hive": true,
    "reference_seconds": 1.77,
    "original": "sound/vo_english/M09_Valk/valk_allis.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_allis.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_allis.ogg",
    "shader": "vo_valk_allis",
    "install": true
   },
@@ -1683,7 +1683,7 @@
    "hive": false,
    "reference_seconds": 1.79,
    "original": "sound/vo_english/M09_Valk/valk_deathserv.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_deathserv.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_deathserv.ogg",
    "shader": "vo_valk_deathserv",
    "install": true
   },
@@ -1699,7 +1699,7 @@
    "hive": false,
    "reference_seconds": 1.93,
    "original": "sound/vo_english/M09_Valk/valk_makronrs.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_makronrs.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_makronrs.ogg",
    "shader": "vo_valk_makronrs",
    "install": true
   },
@@ -1715,7 +1715,7 @@
    "hive": false,
    "reference_seconds": 4.92,
    "original": "sound/vo_english/M09_Valk/valk_iseeyou2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_iseeyou2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_iseeyou2.ogg",
    "shader": "vo_valk_iseeyou2",
    "install": true
   },
@@ -1731,7 +1731,7 @@
    "hive": false,
    "reference_seconds": 4.76,
    "original": "sound/vo_english/M09_Valk/valk_timedie2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_timedie2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_timedie2.ogg",
    "shader": "vo_valk_timedie2",
    "install": true
   },
@@ -1747,7 +1747,7 @@
    "hive": false,
    "reference_seconds": 3.67,
    "original": "sound/vo_english/M09_Valk/valk_toolate2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_toolate2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_toolate2.ogg",
    "shader": "vo_valk_toolate2",
    "install": true
   },
@@ -1763,7 +1763,7 @@
    "hive": true,
    "reference_seconds": 5.41,
    "original": "sound/vo_english/M09_Valk/valk_iamthestrg2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_iamthestrg2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_iamthestrg2.ogg",
    "shader": "vo_valk_iamthestrg2",
    "install": true
   },
@@ -1779,7 +1779,7 @@
    "hive": false,
    "reference_seconds": 4.71,
    "original": "sound/vo_english/M09_Valk/valk_youhum2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_youhum2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_youhum2.ogg",
    "shader": "vo_valk_youhum2",
    "install": true
   },
@@ -1795,7 +1795,7 @@
    "hive": false,
    "reference_seconds": 5.13,
    "original": "sound/vo_english/M09_Valk/valk_youwillserv2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_youwillserv2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_youwillserv2.ogg",
    "shader": "vo_valk_youwillserv2",
    "install": true
   },
@@ -1811,7 +1811,7 @@
    "hive": false,
    "reference_seconds": 5.32,
    "original": "sound/vo_english/M09_Valk/valk_laff2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_laff2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_laff2.ogg",
    "shader": "vo_valk_laff2",
    "install": true
   },
@@ -1827,7 +1827,7 @@
    "hive": false,
    "reference_seconds": 5.78,
    "original": "sound/vo_english/M09_Valk/valk_witnesso2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_witnesso2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_witnesso2.ogg",
    "shader": "vo_valk_witnesso2",
    "install": true
   },
@@ -1843,7 +1843,7 @@
    "hive": true,
    "reference_seconds": 5.55,
    "original": "sound/vo_english/M09_Valk/valk_behold2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_behold2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_behold2.ogg",
    "shader": "vo_valk_behold2",
    "install": true
   },
@@ -1859,7 +1859,7 @@
    "hive": false,
    "reference_seconds": 6.41,
    "original": "sound/vo_english/M09_Valk/valk_persist2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_persist2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_persist2.ogg",
    "shader": "vo_valk_persist2",
    "install": true
   },
@@ -1875,7 +1875,7 @@
    "hive": false,
    "reference_seconds": 3.55,
    "original": "sound/vo_english/M09_Valk/valk_suffer2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_suffer2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_suffer2.ogg",
    "shader": "vo_valk_suffer2",
    "install": true
   },
@@ -1891,7 +1891,7 @@
    "hive": false,
    "reference_seconds": 2.9,
    "original": "sound/vo_english/M09_Valk/valk_pain2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_pain2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_pain2.ogg",
    "shader": "vo_valk_pain2",
    "install": true
   },
@@ -1907,7 +1907,7 @@
    "hive": false,
    "reference_seconds": 3.48,
    "original": "sound/vo_english/M09_Valk/valk_conq2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_conq2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_conq2.ogg",
    "shader": "vo_valk_conq2",
    "install": true
   },
@@ -1923,7 +1923,7 @@
    "hive": false,
    "reference_seconds": 5.22,
    "original": "sound/vo_english/M09_Valk/valk_human2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_human2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_human2.ogg",
    "shader": "vo_valk_human2",
    "install": true
   },
@@ -1939,7 +1939,7 @@
    "hive": false,
    "reference_seconds": 5.64,
    "original": "sound/vo_english/M09_Valk/valk_power2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_power2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_power2.ogg",
    "shader": "vo_valk_power2",
    "install": true
   },
@@ -1955,7 +1955,7 @@
    "hive": false,
    "reference_seconds": 5.43,
    "original": "sound/vo_english/M09_Valk/valk_yousee2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_yousee2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_yousee2.ogg",
    "shader": "vo_valk_yousee2",
    "install": true
   },
@@ -1971,7 +1971,7 @@
    "hive": true,
    "reference_seconds": 6.22,
    "original": "sound/vo_english/M09_Valk/valk_youpowstrgg.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_youpowstrgg.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_youpowstrgg.ogg",
    "shader": "vo_valk_youpowstrgg",
    "install": true
   },
@@ -1987,7 +1987,7 @@
    "hive": false,
    "reference_seconds": 8.03,
    "original": "sound/vo_english/M09_Valk/valk_advanevo.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_advanevo.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_advanevo.ogg",
    "shader": "vo_valk_advanevo",
    "install": true
   },
@@ -2003,7 +2003,7 @@
    "hive": false,
    "reference_seconds": 3.69,
    "original": "sound/vo_english/M09_Valk/valk_etern2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_etern2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_etern2.ogg",
    "shader": "vo_valk_etern2",
    "install": true
   },
@@ -2019,7 +2019,7 @@
    "hive": true,
    "reference_seconds": 6.92,
    "original": "sound/vo_english/M09_Valk/valk_impstrgg2.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_impstrgg2.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_impstrgg2.ogg",
    "shader": "vo_valk_impstrgg2",
    "install": true
   },
@@ -2035,7 +2035,7 @@
    "hive": false,
    "reference_seconds": 3.81,
    "original": "sound/vo_english/M08_Cryo/valk_iseeyou.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_iseeyou.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_iseeyou.ogg",
    "shader": "vo_valk_iseeyou",
    "install": true
   },
@@ -2051,7 +2051,7 @@
    "hive": false,
    "reference_seconds": 4.88,
    "original": "sound/vo_english/M08_Cryo/valk_timedie.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_timedie.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_timedie.ogg",
    "shader": "vo_valk_timedie",
    "install": true
   },
@@ -2067,7 +2067,7 @@
    "hive": true,
    "reference_seconds": 5.2,
    "original": "sound/vo_english/M08_Cryo/valk_youcntstop.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_youcntstop.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_youcntstop.ogg",
    "shader": "vo_valk_youcntstop",
    "install": true
   },
@@ -2083,7 +2083,7 @@
    "hive": false,
    "reference_seconds": 1.21,
    "original": "sound/vo_english/M08_Cryo/valk_reborn.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_reborn.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_reborn.ogg",
    "shader": "vo_valk_reborn",
    "install": true
   },
@@ -2099,7 +2099,7 @@
    "hive": true,
    "reference_seconds": 1.6,
    "original": "sound/vo_english/M08_Cryo/valk_stroggetern.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_stroggetern.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_stroggetern.ogg",
    "shader": "vo_valk_stroggetern",
    "install": true
   },
@@ -2115,7 +2115,7 @@
    "hive": false,
    "reference_seconds": 1.1,
    "original": "sound/vo_english/M08_Cryo/valk_makrons.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_makrons.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_makrons.ogg",
    "shader": "vo_valk_makrons",
    "install": true
   },
@@ -2131,7 +2131,7 @@
    "hive": true,
    "reference_seconds": 0.93,
    "original": "sound/vo_english/M08_Cryo/valk_immort.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_immort.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_immort.ogg",
    "shader": "vo_valk_immort",
    "install": true
   },
@@ -2147,7 +2147,7 @@
    "hive": false,
    "reference_seconds": 1.53,
    "original": "sound/vo_english/M08_Cryo/valk_racedies.wav",
-   "target": "sound/vo_openq4/valkaryne/valk_racedies.wav",
+   "target": "sound/vo_openq4/valkaryne/valk_racedies.ogg",
    "shader": "vo_valk_racedies",
    "install": true
   },
@@ -2163,7 +2163,7 @@
    "loop": true,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_idle_breath.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_idle_breath.ogg",
    "shader": "valkaryne_idle",
    "install": false
   },
@@ -2179,7 +2179,7 @@
    "loop": false,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_pain_one.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_pain_one.ogg",
    "shader": "valkaryne_pain",
    "install": true
   },
@@ -2195,7 +2195,7 @@
    "loop": false,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_pain_two.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_pain_two.ogg",
    "shader": "valkaryne_pain",
    "install": true
   },
@@ -2211,7 +2211,7 @@
    "loop": false,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_pain_three.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_pain_three.ogg",
    "shader": "valkaryne_pain",
    "install": true
   },
@@ -2227,7 +2227,7 @@
    "loop": false,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_pain_four.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_pain_four.ogg",
    "shader": "valkaryne_pain",
    "install": true
   },
@@ -2243,7 +2243,7 @@
    "loop": false,
    "preset": "creature",
    "hive": false,
-   "target": "sound/openq4/valkaryne/valkaryne_death.wav",
+   "target": "sound/openq4/valkaryne/valkaryne_death.ogg",
    "shader": "valkaryne_death",
    "install": true
   },
@@ -2259,7 +2259,7 @@
    "hive": false,
    "reference_seconds": 4.31,
    "original": "sound/vo_english/M04_Prison/strauss_muff.wav",
-   "target": "sound/vo_openq4/strauss/strauss_muff.wav",
+   "target": "sound/vo_openq4/strauss/strauss_muff.ogg",
    "shader": "vo_strauss_muff",
    "install": false
   },
@@ -2275,7 +2275,7 @@
    "hive": false,
    "reference_seconds": 2.35,
    "original": "sound/vo_english/M05_Bio/strauss_muffled.wav",
-   "target": "sound/vo_openq4/strauss/strauss_muffled.wav",
+   "target": "sound/vo_openq4/strauss/strauss_muffled.ogg",
    "shader": "vo_strauss_muffled",
    "install": false
   },
@@ -2291,7 +2291,7 @@
    "hive": false,
    "reference_seconds": 2.93,
    "original": "sound/vo_english/M05_Bio/strauss_allthat2.wav",
-   "target": "sound/vo_openq4/strauss/strauss_allthat2.wav",
+   "target": "sound/vo_openq4/strauss/strauss_allthat2.ogg",
    "shader": "vo_strauss_allthat2",
    "install": false
   },
@@ -2307,7 +2307,7 @@
    "hive": false,
    "reference_seconds": 2.49,
    "original": "sound/vo_english/M05_Bio/strauss_gratitude.wav",
-   "target": "sound/vo_openq4/strauss/strauss_gratitude.wav",
+   "target": "sound/vo_openq4/strauss/strauss_gratitude.ogg",
    "shader": "vo_strauss_gratitude",
    "install": false
   },
@@ -2323,7 +2323,7 @@
    "hive": false,
    "reference_seconds": 3.98,
    "original": "sound/vo_english/M05_Bio/strauss_dobypass.wav",
-   "target": "sound/vo_openq4/strauss/strauss_dobypass.wav",
+   "target": "sound/vo_openq4/strauss/strauss_dobypass.ogg",
    "shader": "vo_strauss_dobypass",
    "install": false
   },
@@ -2339,7 +2339,7 @@
    "hive": false,
    "reference_seconds": 0.98,
    "original": "sound/vo_english/M05_Bio/strauss_stepas.wav",
-   "target": "sound/vo_openq4/strauss/strauss_stepas.wav",
+   "target": "sound/vo_openq4/strauss/strauss_stepas.ogg",
    "shader": "vo_strauss_stepas",
    "install": false
   },
@@ -2355,7 +2355,7 @@
    "hive": false,
    "reference_seconds": 2.99,
    "original": "sound/vo_english/M05_Bio/strauss_infutur.wav",
-   "target": "sound/vo_openq4/strauss/strauss_infutur.wav",
+   "target": "sound/vo_openq4/strauss/strauss_infutur.ogg",
    "shader": "vo_strauss_infutur",
    "install": false
   },
@@ -2371,7 +2371,7 @@
    "hive": false,
    "reference_seconds": 3.26,
    "original": "sound/vo_english/M05_Bio/strauss_execcmd.wav",
-   "target": "sound/vo_openq4/strauss/strauss_execcmd.wav",
+   "target": "sound/vo_openq4/strauss/strauss_execcmd.ogg",
    "shader": "vo_strauss_execcmd",
    "install": false
   },
@@ -2387,7 +2387,7 @@
    "hive": false,
    "reference_seconds": 6.22,
    "original": "sound/vo_english/M05_Bio/strauss_confmak.wav",
-   "target": "sound/vo_openq4/strauss/strauss_confmak.wav",
+   "target": "sound/vo_openq4/strauss/strauss_confmak.ogg",
    "shader": "vo_strauss_confmak",
    "install": false
   },
@@ -2403,7 +2403,7 @@
    "hive": false,
    "reference_seconds": 4.18,
    "original": "sound/vo_english/M05_Bio/strauss_nevepredict.wav",
-   "target": "sound/vo_openq4/strauss/strauss_nevepredict.wav",
+   "target": "sound/vo_openq4/strauss/strauss_nevepredict.ogg",
    "shader": "vo_strauss_nevepredict",
    "install": false
   },
@@ -2419,7 +2419,7 @@
    "hive": false,
    "reference_seconds": 3.2,
    "original": "sound/vo_english/M05_Bio/strauss_sqlist.wav",
-   "target": "sound/vo_openq4/strauss/strauss_sqlist.wav",
+   "target": "sound/vo_openq4/strauss/strauss_sqlist.ogg",
    "shader": "vo_strauss_sqlist",
    "install": false
   },
@@ -2435,7 +2435,7 @@
    "hive": false,
    "reference_seconds": 0.79,
    "original": "sound/vo_english/M05_Bio/strauss_whatdata.wav",
-   "target": "sound/vo_openq4/strauss/strauss_whatdata.wav",
+   "target": "sound/vo_openq4/strauss/strauss_whatdata.ogg",
    "shader": "vo_strauss_whatdata",
    "install": false
   },
@@ -2451,7 +2451,7 @@
    "hive": false,
    "reference_seconds": 7.29,
    "original": "sound/vo_english/M05_Bio/strauss_nowisee.wav",
-   "target": "sound/vo_openq4/strauss/strauss_nowisee.wav",
+   "target": "sound/vo_openq4/strauss/strauss_nowisee.ogg",
    "shader": "vo_strauss_nowisee",
    "install": false
   },
@@ -2467,7 +2467,7 @@
    "hive": false,
    "reference_seconds": 3.85,
    "original": "sound/vo_english/M05_Bio/strauss_obvcap.wav",
-   "target": "sound/vo_openq4/strauss/strauss_obvcap.wav",
+   "target": "sound/vo_openq4/strauss/strauss_obvcap.ogg",
    "shader": "vo_strauss_obvcap",
    "install": false
   },
@@ -2483,7 +2483,7 @@
    "hive": false,
    "reference_seconds": 6.69,
    "original": "sound/vo_english/M05_Bio/strauss_revealnex.wav",
-   "target": "sound/vo_openq4/strauss/strauss_revealnex.wav",
+   "target": "sound/vo_openq4/strauss/strauss_revealnex.ogg",
    "shader": "vo_strauss_revealnex",
    "install": false
   },
@@ -2499,7 +2499,7 @@
    "hive": false,
    "reference_seconds": 3.85,
    "original": "sound/vo_english/M05_Bio/strauss_iassure.wav",
-   "target": "sound/vo_openq4/strauss/strauss_iassure.wav",
+   "target": "sound/vo_openq4/strauss/strauss_iassure.ogg",
    "shader": "vo_strauss_iassure",
    "install": false
   },
@@ -2515,7 +2515,7 @@
    "hive": false,
    "reference_seconds": 3.53,
    "original": "sound/vo_english/M05_Bio/strauss_trunklines.wav",
-   "target": "sound/vo_openq4/strauss/strauss_trunklines.wav",
+   "target": "sound/vo_openq4/strauss/strauss_trunklines.ogg",
    "shader": "vo_strauss_trunklines",
    "install": false
   },
@@ -2531,7 +2531,7 @@
    "hive": false,
    "reference_seconds": 6.22,
    "original": "sound/vo_english/M06_MCC/strauss_workingondata.wav",
-   "target": "sound/vo_openq4/strauss/strauss_workingondata.wav",
+   "target": "sound/vo_openq4/strauss/strauss_workingondata.ogg",
    "shader": "vo_strauss_workingondata",
    "install": false
   },
@@ -2547,7 +2547,7 @@
    "hive": false,
    "reference_seconds": 6.83,
    "original": "sound/vo_english/M06_MCC/strauss_somuchdat.wav",
-   "target": "sound/vo_openq4/strauss/strauss_somuchdat.wav",
+   "target": "sound/vo_openq4/strauss/strauss_somuchdat.ogg",
    "shader": "vo_strauss_somuchdat",
    "install": false
   },
@@ -2563,7 +2563,7 @@
    "hive": false,
    "reference_seconds": 5.97,
    "original": "sound/vo_english/M06_MCC/strauss_thatsaid.wav",
-   "target": "sound/vo_openq4/strauss/strauss_thatsaid.wav",
+   "target": "sound/vo_openq4/strauss/strauss_thatsaid.ogg",
    "shader": "vo_strauss_thatsaid",
    "install": false
   },
@@ -2579,7 +2579,7 @@
    "hive": false,
    "reference_seconds": 6.8,
    "original": "sound/vo_english/M06_MCC/strauss_likehelp.wav",
-   "target": "sound/vo_openq4/strauss/strauss_likehelp.wav",
+   "target": "sound/vo_openq4/strauss/strauss_likehelp.ogg",
    "shader": "vo_strauss_likehelp",
    "install": false
   },
@@ -2595,7 +2595,7 @@
    "hive": false,
    "reference_seconds": 8.54,
    "original": "sound/vo_english/M06_MCC/strauss_leftdecrypt.wav",
-   "target": "sound/vo_openq4/strauss/strauss_leftdecrypt.wav",
+   "target": "sound/vo_openq4/strauss/strauss_leftdecrypt.ogg",
    "shader": "vo_strauss_leftdecrypt",
    "install": false
   },
@@ -2611,7 +2611,7 @@
    "hive": false,
    "reference_seconds": 3.99,
    "original": "sound/vo_english/M06_MCC/strauss_itoldcmdint.wav",
-   "target": "sound/vo_openq4/strauss/strauss_itoldcmdint.wav",
+   "target": "sound/vo_openq4/strauss/strauss_itoldcmdint.ogg",
    "shader": "vo_strauss_itoldcmdint",
    "install": false
   },
@@ -2627,7 +2627,7 @@
    "hive": false,
    "reference_seconds": 4.81,
    "original": "sound/vo_english/M06_MCC/strauss_youshouldcmd.wav",
-   "target": "sound/vo_openq4/strauss/strauss_youshouldcmd.wav",
+   "target": "sound/vo_openq4/strauss/strauss_youshouldcmd.ogg",
    "shader": "vo_strauss_youshouldcmd",
    "install": false
   },
@@ -2643,7 +2643,7 @@
    "hive": false,
    "reference_seconds": 4.37,
    "original": "sound/vo_english/M06_MCC/strauss_waitingrh.wav",
-   "target": "sound/vo_openq4/strauss/strauss_waitingrh.wav",
+   "target": "sound/vo_openq4/strauss/strauss_waitingrh.ogg",
    "shader": "vo_strauss_waitingrh",
    "install": false
   },
@@ -2659,7 +2659,7 @@
    "hive": false,
    "reference_seconds": 6.02,
    "original": "sound/vo_english/M01_Trench/darn_stopworry.wav",
-   "target": "sound/vo_openq4/darnell/darn_stopworry.wav",
+   "target": "sound/vo_openq4/darnell/darn_stopworry.ogg",
    "shader": "vo_darn_stopworry",
    "install": true
   },
@@ -2675,7 +2675,7 @@
    "hive": false,
    "reference_seconds": 5.91,
    "original": "sound/vo_english/M01_Trench/nava_shutupnav.wav",
-   "target": "sound/vo_openq4/darnell/nava_shutupnav.wav",
+   "target": "sound/vo_openq4/darnell/nava_shutupnav.ogg",
    "shader": "vo_nava_shutupnav",
    "install": true
   },
@@ -2691,7 +2691,7 @@
    "hive": false,
    "reference_seconds": 8.08,
    "original": "sound/vo_english/M01_Trench/darn_yeahknwdek.wav",
-   "target": "sound/vo_openq4/darnell/darn_yeahknwdek.wav",
+   "target": "sound/vo_openq4/darnell/darn_yeahknwdek.ogg",
    "shader": "vo_darn_yeahknwdek",
    "install": true
   },
@@ -2707,7 +2707,7 @@
    "hive": false,
    "reference_seconds": 1.63,
    "original": "sound/vo_english/M01_Trench/darn_holdonman.wav",
-   "target": "sound/vo_openq4/darnell/darn_holdonman.wav",
+   "target": "sound/vo_openq4/darnell/darn_holdonman.ogg",
    "shader": "vo_darn_holdonman",
    "install": true
   },
@@ -2723,7 +2723,7 @@
    "hive": false,
    "reference_seconds": 0.75,
    "original": "sound/vo_english/M01_Trench/darn_shit.wav",
-   "target": "sound/vo_openq4/darnell/darn_shit.wav",
+   "target": "sound/vo_openq4/darnell/darn_shit.ogg",
    "shader": "vo_darn_shit",
    "install": true
   },
@@ -2739,7 +2739,7 @@
    "hive": false,
    "reference_seconds": 1.61,
    "original": "sound/vo_english/M01_Trench/darn_dekoverhr.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekoverhr.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekoverhr.ogg",
    "shader": "vo_darn_dekoverhr",
    "install": true
   },
@@ -2755,7 +2755,7 @@
    "hive": false,
    "reference_seconds": 1.24,
    "original": "sound/vo_english/M01_Trench/darn_dekhere.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekhere.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekhere.ogg",
    "shader": "vo_darn_dekhere",
    "install": true
   },
@@ -2771,7 +2771,7 @@
    "hive": false,
    "reference_seconds": 7.9,
    "original": "sound/vo_english/M01_Trench/darn_welandmss.wav",
-   "target": "sound/vo_openq4/darnell/darn_welandmss.wav",
+   "target": "sound/vo_openq4/darnell/darn_welandmss.ogg",
    "shader": "vo_darn_welandmss",
    "install": true
   },
@@ -2787,7 +2787,7 @@
    "hive": false,
    "reference_seconds": 3.82,
    "original": "sound/vo_english/M01_Trench/darn_wenedgetmv.wav",
-   "target": "sound/vo_openq4/darnell/darn_wenedgetmv.wav",
+   "target": "sound/vo_openq4/darnell/darn_wenedgetmv.ogg",
    "shader": "vo_darn_wenedgetmv",
    "install": true
   },
@@ -2803,7 +2803,7 @@
    "hive": false,
    "reference_seconds": 0.78,
    "original": "sound/vo_english/M01_Trench/darn_letsgo.wav",
-   "target": "sound/vo_openq4/darnell/darn_letsgo.wav",
+   "target": "sound/vo_openq4/darnell/darn_letsgo.ogg",
    "shader": "vo_darn_letsgo",
    "install": true
   },
@@ -2819,7 +2819,7 @@
    "hive": false,
    "reference_seconds": 1.31,
    "original": "sound/vo_english/M01_Trench/darn_theywait.wav",
-   "target": "sound/vo_openq4/darnell/darn_theywait.wav",
+   "target": "sound/vo_openq4/darnell/darn_theywait.ogg",
    "shader": "vo_darn_theywait",
    "install": true
   },
@@ -2835,7 +2835,7 @@
    "hive": false,
    "reference_seconds": 2.92,
    "original": "sound/vo_english/M01_Trench/darn_therest.wav",
-   "target": "sound/vo_openq4/darnell/darn_therest.wav",
+   "target": "sound/vo_openq4/darnell/darn_therest.ogg",
    "shader": "vo_darn_therest",
    "install": true
   },
@@ -2851,7 +2851,7 @@
    "hive": false,
    "reference_seconds": 3.67,
    "original": "sound/vo_english/M01_Trench/darn_thisreminsthat.wav",
-   "target": "sound/vo_openq4/darnell/darn_thisreminsthat.wav",
+   "target": "sound/vo_openq4/darnell/darn_thisreminsthat.ogg",
    "shader": "vo_darn_thisreminsthat",
    "install": true
   },
@@ -2867,7 +2867,7 @@
    "hive": false,
    "reference_seconds": 3.51,
    "original": "sound/vo_english/M01_Trench/darn_holdon.wav",
-   "target": "sound/vo_openq4/darnell/darn_holdon.wav",
+   "target": "sound/vo_openq4/darnell/darn_holdon.ogg",
    "shader": "vo_darn_holdon",
    "install": true
   },
@@ -2883,7 +2883,7 @@
    "hive": false,
    "reference_seconds": 2.66,
    "original": "sound/vo_english/M01_Trench/darn_marinegtdwn.wav",
-   "target": "sound/vo_openq4/darnell/darn_marinegtdwn.wav",
+   "target": "sound/vo_openq4/darnell/darn_marinegtdwn.ogg",
    "shader": "vo_darn_marinegtdwn",
    "install": true
   },
@@ -2899,7 +2899,7 @@
    "hive": false,
    "reference_seconds": 1.76,
    "original": "sound/vo_english/M01_Trench/darn_okgtrdymv.wav",
-   "target": "sound/vo_openq4/darnell/darn_okgtrdymv.wav",
+   "target": "sound/vo_openq4/darnell/darn_okgtrdymv.ogg",
    "shader": "vo_darn_okgtrdymv",
    "install": true
   },
@@ -2915,7 +2915,7 @@
    "hive": false,
    "reference_seconds": 1.1,
    "original": "sound/vo_english/M01_Trench/darn_gogogo.wav",
-   "target": "sound/vo_openq4/darnell/darn_gogogo.wav",
+   "target": "sound/vo_openq4/darnell/darn_gogogo.ogg",
    "shader": "vo_darn_gogogo",
    "install": true
   },
@@ -2931,7 +2931,7 @@
    "hive": false,
    "reference_seconds": 1.04,
    "original": "sound/vo_english/M01_Trench/darn_gonow1.wav",
-   "target": "sound/vo_openq4/darnell/darn_gonow1.wav",
+   "target": "sound/vo_openq4/darnell/darn_gonow1.ogg",
    "shader": "vo_darn_gonow1",
    "install": true
   },
@@ -2947,7 +2947,7 @@
    "hive": false,
    "reference_seconds": 1.22,
    "original": "sound/vo_english/M01_Trench/darn_okltsgo1.wav",
-   "target": "sound/vo_openq4/darnell/darn_okltsgo1.wav",
+   "target": "sound/vo_openq4/darnell/darn_okltsgo1.ogg",
    "shader": "vo_darn_okltsgo1",
    "install": true
   },
@@ -2963,7 +2963,7 @@
    "hive": false,
    "reference_seconds": 0.91,
    "original": "sound/vo_english/M01_Trench/darn_strg1.wav",
-   "target": "sound/vo_openq4/darnell/darn_strg1.wav",
+   "target": "sound/vo_openq4/darnell/darn_strg1.ogg",
    "shader": "vo_darn_strg1",
    "install": true
   },
@@ -2979,7 +2979,7 @@
    "hive": false,
    "reference_seconds": 1.12,
    "original": "sound/vo_english/M01_Trench/darn_openfr1.wav",
-   "target": "sound/vo_openq4/darnell/darn_openfr1.wav",
+   "target": "sound/vo_openq4/darnell/darn_openfr1.ogg",
    "shader": "vo_darn_openfr1",
    "install": true
   },
@@ -2995,7 +2995,7 @@
    "hive": false,
    "reference_seconds": 1.98,
    "original": "sound/vo_english/M01_Trench/darn_dekexposcvr.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekexposcvr.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekexposcvr.ogg",
    "shader": "vo_darn_dekexposcvr",
    "install": true
   },
@@ -3011,7 +3011,7 @@
    "hive": false,
    "reference_seconds": 0.83,
    "original": "sound/vo_english/M01_Trench/darn_keepmov.wav",
-   "target": "sound/vo_openq4/darnell/darn_keepmov.wav",
+   "target": "sound/vo_openq4/darnell/darn_keepmov.ogg",
    "shader": "vo_darn_keepmov",
    "install": true
   },
@@ -3027,7 +3027,7 @@
    "hive": false,
    "reference_seconds": 1.3,
    "original": "sound/vo_english/M01_Trench/darn_sqddedah.wav",
-   "target": "sound/vo_openq4/darnell/darn_sqddedah.wav",
+   "target": "sound/vo_openq4/darnell/darn_sqddedah.ogg",
    "shader": "vo_darn_sqddedah",
    "install": true
   },
@@ -3043,7 +3043,7 @@
    "hive": false,
    "reference_seconds": 0.83,
    "original": "sound/vo_english/M01_Trench/darn_tkcov.wav",
-   "target": "sound/vo_openq4/darnell/darn_tkcov.wav",
+   "target": "sound/vo_openq4/darnell/darn_tkcov.ogg",
    "shader": "vo_darn_tkcov",
    "install": true
   },
@@ -3059,7 +3059,7 @@
    "hive": false,
    "reference_seconds": 2.0,
    "original": "sound/vo_english/M01_Trench/darn_strggturrdwn.wav",
-   "target": "sound/vo_openq4/darnell/darn_strggturrdwn.wav",
+   "target": "sound/vo_openq4/darnell/darn_strggturrdwn.ogg",
    "shader": "vo_darn_strggturrdwn",
    "install": true
   },
@@ -3075,7 +3075,7 @@
    "hive": false,
    "reference_seconds": 2.92,
    "original": "sound/vo_english/M01_Trench/darn_webefine.wav",
-   "target": "sound/vo_openq4/darnell/darn_webefine.wav",
+   "target": "sound/vo_openq4/darnell/darn_webefine.ogg",
    "shader": "vo_darn_webefine",
    "install": true
   },
@@ -3091,7 +3091,7 @@
    "hive": false,
    "reference_seconds": 2.3,
    "original": "sound/vo_english/M01_Trench/darn_getgoforev.wav",
-   "target": "sound/vo_openq4/darnell/darn_getgoforev.wav",
+   "target": "sound/vo_openq4/darnell/darn_getgoforev.ogg",
    "shader": "vo_darn_getgoforev",
    "install": true
   },
@@ -3107,7 +3107,7 @@
    "hive": false,
    "reference_seconds": 0.95,
    "original": "sound/vo_english/M01_Trench/darn_yessir2.wav",
-   "target": "sound/vo_openq4/darnell/darn_yessir2.wav",
+   "target": "sound/vo_openq4/darnell/darn_yessir2.ogg",
    "shader": "vo_darn_yessir2",
    "install": true
   },
@@ -3123,7 +3123,7 @@
    "hive": false,
    "reference_seconds": 0.88,
    "original": "sound/vo_english/M01_Trench/dar_tre_stayback.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_stayback.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_stayback.ogg",
    "shader": "vo_dar_tre_stayback",
    "install": true
   },
@@ -3139,7 +3139,7 @@
    "hive": false,
    "reference_seconds": 0.8,
    "original": "sound/vo_english/M01_Trench/dar_tre_hold.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_hold.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_hold.ogg",
    "shader": "vo_dar_tre_hold",
    "install": true
   },
@@ -3155,7 +3155,7 @@
    "hive": false,
    "reference_seconds": 1.45,
    "original": "sound/vo_english/M01_Trench/dar_tre_whatdoing.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_whatdoing.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_whatdoing.ogg",
    "shader": "vo_dar_tre_whatdoing",
    "install": true
   },
@@ -3171,7 +3171,7 @@
    "hive": false,
    "reference_seconds": 0.75,
    "original": "sound/vo_english/M01_Trench/dar_tre_go.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_go.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_go.ogg",
    "shader": "vo_dar_tre_go",
    "install": true
   },
@@ -3187,7 +3187,7 @@
    "hive": false,
    "reference_seconds": 0.88,
    "original": "sound/vo_english/M01_Trench/dar_tre_move.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_move.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_move.ogg",
    "shader": "vo_dar_tre_move",
    "install": true
   },
@@ -3203,7 +3203,7 @@
    "hive": false,
    "reference_seconds": 0.86,
    "original": "sound/vo_english/M01_Trench/dar_tre_moving.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_moving.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_moving.ogg",
    "shader": "vo_dar_tre_moving",
    "install": true
   },
@@ -3219,7 +3219,7 @@
    "hive": false,
    "reference_seconds": 0.86,
    "original": "sound/vo_english/M01_Trench/dar_tre_moving2.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_moving2.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_moving2.ogg",
    "shader": "vo_dar_tre_moving2",
    "install": true
   },
@@ -3235,7 +3235,7 @@
    "hive": false,
    "reference_seconds": null,
    "original": "sound/vo_english/M01_Trench/dar_tre_reloading.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_reloading.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_reloading.ogg",
    "shader": "vo_dar_tre_reloading",
    "install": true
   },
@@ -3251,7 +3251,7 @@
    "hive": false,
    "reference_seconds": 0.93,
    "original": "sound/vo_english/M01_Trench/dar_tre_takecover.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_takecover.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_takecover.ogg",
    "shader": "vo_dar_tre_takecover",
    "install": true
   },
@@ -3267,7 +3267,7 @@
    "hive": false,
    "reference_seconds": 1.13,
    "original": "sound/vo_english/M01_Trench/dar_tre_getcover.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_getcover.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_getcover.ogg",
    "shader": "vo_dar_tre_getcover",
    "install": true
   },
@@ -3283,7 +3283,7 @@
    "hive": false,
    "reference_seconds": 1.63,
    "original": "sound/vo_english/M01_Trench/dar_tre_atlasflank.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_atlasflank.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_atlasflank.ogg",
    "shader": "vo_dar_tre_atlasflank",
    "install": true
   },
@@ -3299,7 +3299,7 @@
    "hive": false,
    "reference_seconds": 1.28,
    "original": "sound/vo_english/M01_Trench/dar_tre_moveup.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_moveup.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_moveup.ogg",
    "shader": "vo_dar_tre_moveup",
    "install": true
   },
@@ -3315,7 +3315,7 @@
    "hive": false,
    "reference_seconds": 1.11,
    "original": "sound/vo_english/M01_Trench/dar_tre_stop.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_stop.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_stop.ogg",
    "shader": "vo_dar_tre_stop",
    "install": true
   },
@@ -3331,7 +3331,7 @@
    "hive": false,
    "reference_seconds": 1.21,
    "original": "sound/vo_english/M01_Trench/dar_tre_getdown.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_getdown.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_getdown.ogg",
    "shader": "vo_dar_tre_getdown",
    "install": true
   },
@@ -3347,7 +3347,7 @@
    "hive": false,
    "reference_seconds": 1.03,
    "original": "sound/vo_english/M01_Trench/dar_tre_harvester.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_harvester.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_harvester.ogg",
    "shader": "vo_dar_tre_harvester",
    "install": true
   },
@@ -3363,7 +3363,7 @@
    "hive": false,
    "reference_seconds": 1.5,
    "original": "sound/vo_english/M01_Trench/dar_tre_getharvest.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_getharvest.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_getharvest.ogg",
    "shader": "vo_dar_tre_getharvest",
    "install": true
   },
@@ -3379,7 +3379,7 @@
    "hive": false,
    "reference_seconds": 2.29,
    "original": "sound/vo_english/M01_Trench/dar_tre_coverwalk.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_coverwalk.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_coverwalk.ogg",
    "shader": "vo_dar_tre_coverwalk",
    "install": true
   },
@@ -3395,7 +3395,7 @@
    "hive": false,
    "reference_seconds": 2.37,
    "original": "sound/vo_english/M01_Trench/dar_tre_123move.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_123move.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_123move.ogg",
    "shader": "vo_dar_tre_123move",
    "install": true
   },
@@ -3411,7 +3411,7 @@
    "hive": false,
    "reference_seconds": 1.03,
    "original": "sound/vo_english/M01_Trench/dar_tre_urgmove.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_urgmove.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_urgmove.ogg",
    "shader": "vo_dar_tre_urgmove",
    "install": true
   },
@@ -3427,7 +3427,7 @@
    "hive": false,
    "reference_seconds": 0.94,
    "original": "sound/vo_english/M01_Trench/dar_tre_got_it_go.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_got_it_go.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_got_it_go.ogg",
    "shader": "vo_dar_tre_got_it_go",
    "install": true
   },
@@ -3443,7 +3443,7 @@
    "hive": false,
    "reference_seconds": 1.16,
    "original": "sound/vo_english/M01_Trench/dar_tre_letsmove.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_letsmove.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_letsmove.ogg",
    "shader": "vo_dar_tre_letsmove",
    "install": true
   },
@@ -3459,7 +3459,7 @@
    "hive": false,
    "reference_seconds": 1.38,
    "original": "sound/vo_english/M01_Trench/dar_tre_comeon.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_comeon.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_comeon.ogg",
    "shader": "vo_dar_tre_comeon",
    "install": true
   },
@@ -3475,7 +3475,7 @@
    "hive": false,
    "reference_seconds": 1.43,
    "original": "sound/vo_english/M01_Trench/dar_harvestleg.wav",
-   "target": "sound/vo_openq4/darnell/dar_harvestleg.wav",
+   "target": "sound/vo_openq4/darnell/dar_harvestleg.ogg",
    "shader": "vo_dar_harvestleg",
    "install": true
   },
@@ -3491,7 +3491,7 @@
    "hive": false,
    "reference_seconds": 1.87,
    "original": "sound/vo_english/M01_Trench/dar_tre_behindyou.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_behindyou.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_behindyou.ogg",
    "shader": "vo_dar_tre_behindyou",
    "install": true
   },
@@ -3507,7 +3507,7 @@
    "hive": false,
    "reference_seconds": 3.1,
    "original": "sound/vo_english/M01_Trench/dar_tre_again123move.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_again123move.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_again123move.ogg",
    "shader": "vo_dar_tre_again123move",
    "install": true
   },
@@ -3523,7 +3523,7 @@
    "hive": false,
    "reference_seconds": 0.58,
    "original": "sound/vo_english/M01_Trench/tak_tre_urgmove2.wav",
-   "target": "sound/vo_openq4/darnell/tak_tre_urgmove2.wav",
+   "target": "sound/vo_openq4/darnell/tak_tre_urgmove2.ogg",
    "shader": "vo_tak_tre_urgmove2",
    "install": true
   },
@@ -3539,7 +3539,7 @@
    "hive": false,
    "reference_seconds": 0.79,
    "original": "sound/vo_english/M01_Trench/dar_tre_letsgo.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_letsgo.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_letsgo.ogg",
    "shader": "vo_dar_tre_letsgo",
    "install": true
   },
@@ -3555,7 +3555,7 @@
    "hive": false,
    "reference_seconds": 2.3,
    "original": "sound/vo_english/M01_Trench/dar_tre_stroggturrets.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_stroggturrets.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_stroggturrets.ogg",
    "shader": "vo_dar_tre_stroggturrets",
    "install": true
   },
@@ -3571,7 +3571,7 @@
    "hive": false,
    "reference_seconds": 2.67,
    "original": "sound/vo_english/M01_Trench/dar_tre_shreds.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_shreds.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_shreds.ogg",
    "shader": "vo_dar_tre_shreds",
    "install": true
   },
@@ -3587,7 +3587,7 @@
    "hive": false,
    "reference_seconds": 1.66,
    "original": "sound/vo_english/M01_Trench/dar_tre_movereload.wav",
-   "target": "sound/vo_openq4/darnell/dar_tre_movereload.wav",
+   "target": "sound/vo_openq4/darnell/dar_tre_movereload.ogg",
    "shader": "vo_dar_tre_movereload",
    "install": true
   },
@@ -3603,7 +3603,7 @@
    "hive": false,
    "reference_seconds": 4.24,
    "original": "sound/vo_english/M02_Trian/darn_ltmitchwnd.wav",
-   "target": "sound/vo_openq4/darnell/darn_ltmitchwnd.wav",
+   "target": "sound/vo_openq4/darnell/darn_ltmitchwnd.ogg",
    "shader": "vo_darn_ltmitchwnd",
    "install": true
   },
@@ -3619,7 +3619,7 @@
    "hive": false,
    "reference_seconds": 0.86,
    "original": "sound/vo_english/M02_Trian/darn_yessir.wav",
-   "target": "sound/vo_openq4/darnell/darn_yessir.wav",
+   "target": "sound/vo_openq4/darnell/darn_yessir.ogg",
    "shader": "vo_darn_yessir",
    "install": true
   },
@@ -3635,7 +3635,7 @@
    "hive": false,
    "reference_seconds": 5.9,
    "original": "sound/vo_english/M02_Trian/darn_mitchlocterm.wav",
-   "target": "sound/vo_openq4/darnell/darn_mitchlocterm.wav",
+   "target": "sound/vo_openq4/darnell/darn_mitchlocterm.ogg",
    "shader": "vo_darn_mitchlocterm",
    "install": true
   },
@@ -3651,7 +3651,7 @@
    "hive": false,
    "reference_seconds": 3.89,
    "original": "sound/vo_english/M02_Trian/darn_copylttell.wav",
-   "target": "sound/vo_openq4/darnell/darn_copylttell.wav",
+   "target": "sound/vo_openq4/darnell/darn_copylttell.ogg",
    "shader": "vo_darn_copylttell",
    "install": true
   },
@@ -3667,7 +3667,7 @@
    "hive": false,
    "reference_seconds": 1.68,
    "original": "sound/vo_english/M02_Trian/darn_gladjoin.wav",
-   "target": "sound/vo_openq4/darnell/darn_gladjoin.wav",
+   "target": "sound/vo_openq4/darnell/darn_gladjoin.ogg",
    "shader": "vo_darn_gladjoin",
    "install": true
   },
@@ -3683,7 +3683,7 @@
    "hive": false,
    "reference_seconds": 1.08,
    "original": "sound/vo_english/M02_Trian/darn_calmmitch.wav",
-   "target": "sound/vo_openq4/darnell/darn_calmmitch.wav",
+   "target": "sound/vo_openq4/darnell/darn_calmmitch.ogg",
    "shader": "vo_darn_calmmitch",
    "install": true
   },
@@ -3699,7 +3699,7 @@
    "hive": false,
    "reference_seconds": 0.95,
    "original": "sound/vo_english/M02_Trian/darn_strogg3.wav",
-   "target": "sound/vo_openq4/darnell/darn_strogg3.wav",
+   "target": "sound/vo_openq4/darnell/darn_strogg3.ogg",
    "shader": "vo_darn_strogg3",
    "install": true
   },
@@ -3715,7 +3715,7 @@
    "hive": false,
    "reference_seconds": 2.5,
    "original": "sound/vo_english/M02_Trian/darn_greatmake.wav",
-   "target": "sound/vo_openq4/darnell/darn_greatmake.wav",
+   "target": "sound/vo_openq4/darnell/darn_greatmake.ogg",
    "shader": "vo_darn_greatmake",
    "install": true
   },
@@ -3731,7 +3731,7 @@
    "hive": false,
    "reference_seconds": 2.4,
    "original": "sound/vo_english/M02_Trian/darn_darndekrais.wav",
-   "target": "sound/vo_openq4/darnell/darn_darndekrais.wav",
+   "target": "sound/vo_openq4/darnell/darn_darndekrais.ogg",
    "shader": "vo_darn_darndekrais",
    "install": true
   },
@@ -3747,7 +3747,7 @@
    "hive": false,
    "reference_seconds": 1.9,
    "original": "sound/vo_english/M02_Trian/darn_squibsdont.wav",
-   "target": "sound/vo_openq4/darnell/darn_squibsdont.wav",
+   "target": "sound/vo_openq4/darnell/darn_squibsdont.ogg",
    "shader": "vo_darn_squibsdont",
    "install": true
   },
@@ -3763,7 +3763,7 @@
    "hive": false,
    "reference_seconds": 3.8,
    "original": "sound/vo_english/M02_Trian/darn_hmmonlyway.wav",
-   "target": "sound/vo_openq4/darnell/darn_hmmonlyway.wav",
+   "target": "sound/vo_openq4/darnell/darn_hmmonlyway.ogg",
    "shader": "vo_darn_hmmonlyway",
    "install": true
   },
@@ -3779,7 +3779,7 @@
    "hive": false,
    "reference_seconds": 3.45,
    "original": "sound/vo_english/M02_Trian/darn_takgetunderths.wav",
-   "target": "sound/vo_openq4/darnell/darn_takgetunderths.wav",
+   "target": "sound/vo_openq4/darnell/darn_takgetunderths.ogg",
    "shader": "vo_darn_takgetunderths",
    "install": true
   },
@@ -3795,7 +3795,7 @@
    "hive": false,
    "reference_seconds": 3.27,
    "original": "sound/vo_english/M02_Trian/darn_takgetdoor.wav",
-   "target": "sound/vo_openq4/darnell/darn_takgetdoor.wav",
+   "target": "sound/vo_openq4/darnell/darn_takgetdoor.ogg",
    "shader": "vo_darn_takgetdoor",
    "install": true
   },
@@ -3811,7 +3811,7 @@
    "hive": false,
    "reference_seconds": 0.91,
    "original": "sound/vo_english/M02_Trian/darn_pain.wav",
-   "target": "sound/vo_openq4/darnell/darn_pain.wav",
+   "target": "sound/vo_openq4/darnell/darn_pain.ogg",
    "shader": "vo_darn_pain",
    "install": true
   },
@@ -3827,7 +3827,7 @@
    "hive": false,
    "reference_seconds": 2.95,
    "original": "sound/vo_english/M02_Trian/darn_dekseefind.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekseefind.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekseefind.ogg",
    "shader": "vo_darn_dekseefind",
    "install": true
   },
@@ -3843,7 +3843,7 @@
    "hive": false,
    "reference_seconds": 1.79,
    "original": "sound/vo_english/M02_Trian/darn_takfindany.wav",
-   "target": "sound/vo_openq4/darnell/darn_takfindany.wav",
+   "target": "sound/vo_openq4/darnell/darn_takfindany.ogg",
    "shader": "vo_darn_takfindany",
    "install": true
   },
@@ -3859,7 +3859,7 @@
    "hive": false,
    "reference_seconds": 2.32,
    "original": "sound/vo_english/M02_Trian/darn_dekforget.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekforget.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekforget.ogg",
    "shader": "vo_darn_dekforget",
    "install": true
   },
@@ -3875,7 +3875,7 @@
    "hive": false,
    "reference_seconds": 1.36,
    "original": "sound/vo_english/M02_Trian/darn_dekgothru.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekgothru.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekgothru.ogg",
    "shader": "vo_darn_dekgothru",
    "install": true
   },
@@ -3891,7 +3891,7 @@
    "hive": false,
    "reference_seconds": 1.06,
    "original": "sound/vo_english/M02_Trian/darn_dekhrry.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekhrry.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekhrry.ogg",
    "shader": "vo_darn_dekhrry",
    "install": true
   },
@@ -3907,7 +3907,7 @@
    "hive": false,
    "reference_seconds": 2.86,
    "original": "sound/vo_english/M02_Trian/darn_comondek.wav",
-   "target": "sound/vo_openq4/darnell/darn_comondek.wav",
+   "target": "sound/vo_openq4/darnell/darn_comondek.ogg",
    "shader": "vo_darn_comondek",
    "install": true
   },
@@ -3923,7 +3923,7 @@
    "hive": false,
    "reference_seconds": 1.17,
    "original": "sound/vo_english/M02_Trian/darn_pain2.wav",
-   "target": "sound/vo_openq4/darnell/darn_pain2.wav",
+   "target": "sound/vo_openq4/darnell/darn_pain2.ogg",
    "shader": "vo_darn_pain2",
    "install": true
   },
@@ -3939,7 +3939,7 @@
    "hive": false,
    "reference_seconds": 4.06,
    "original": "sound/vo_english/M02_Trian/darn_takmeetmarks.wav",
-   "target": "sound/vo_openq4/darnell/darn_takmeetmarks.wav",
+   "target": "sound/vo_openq4/darnell/darn_takmeetmarks.ogg",
    "shader": "vo_darn_takmeetmarks",
    "install": true
   },
@@ -3955,7 +3955,7 @@
    "hive": false,
    "reference_seconds": 3.84,
    "original": "sound/vo_english/M02_Trian/darn_itnotthatbg.wav",
-   "target": "sound/vo_openq4/darnell/darn_itnotthatbg.wav",
+   "target": "sound/vo_openq4/darnell/darn_itnotthatbg.ogg",
    "shader": "vo_darn_itnotthatbg",
    "install": true
   },
@@ -3971,7 +3971,7 @@
    "hive": false,
    "reference_seconds": 4.1,
    "original": "sound/vo_english/M02_Trian/darn_alrightvans.wav",
-   "target": "sound/vo_openq4/darnell/darn_alrightvans.wav",
+   "target": "sound/vo_openq4/darnell/darn_alrightvans.ogg",
    "shader": "vo_darn_alrightvans",
    "install": true
   },
@@ -3987,7 +3987,7 @@
    "hive": false,
    "reference_seconds": 1.96,
    "original": "sound/vo_english/M03_AirAssault/darn_townsatk.wav",
-   "target": "sound/vo_openq4/darnell/darn_townsatk.wav",
+   "target": "sound/vo_openq4/darnell/darn_townsatk.ogg",
    "shader": "vo_darn_townsatk",
    "install": true
   },
@@ -4003,7 +4003,7 @@
    "hive": false,
    "reference_seconds": 1.44,
    "original": "sound/vo_english/M03_AirAssault/darn_goodhobtakdek.wav",
-   "target": "sound/vo_openq4/darnell/darn_goodhobtakdek.wav",
+   "target": "sound/vo_openq4/darnell/darn_goodhobtakdek.ogg",
    "shader": "vo_darn_goodhobtakdek",
    "install": true
   },
@@ -4019,7 +4019,7 @@
    "hive": false,
    "reference_seconds": 3.61,
    "original": "sound/vo_english/M03_AirAssault/darn_whathellwar.wav",
-   "target": "sound/vo_openq4/darnell/darn_whathellwar.wav",
+   "target": "sound/vo_openq4/darnell/darn_whathellwar.ogg",
    "shader": "vo_darn_whathellwar",
    "install": true
   },
@@ -4035,7 +4035,7 @@
    "hive": false,
    "reference_seconds": 1.29,
    "original": "sound/vo_english/M03_AirAssault/darnell_wetwomen.wav",
-   "target": "sound/vo_openq4/darnell/darnell_wetwomen.wav",
+   "target": "sound/vo_openq4/darnell/darnell_wetwomen.ogg",
    "shader": "vo_darnell_wetwomen",
    "install": true
   },
@@ -4051,7 +4051,7 @@
    "hive": false,
    "reference_seconds": 1.84,
    "original": "sound/vo_english/M03_AirAssault/darn_topsideturr.wav",
-   "target": "sound/vo_openq4/darnell/darn_topsideturr.wav",
+   "target": "sound/vo_openq4/darnell/darn_topsideturr.ogg",
    "shader": "vo_darn_topsideturr",
    "install": true
   },
@@ -4067,7 +4067,7 @@
    "hive": false,
    "reference_seconds": 1.75,
    "original": "sound/vo_english/M03_AirAssault/darn_gotalock.wav",
-   "target": "sound/vo_openq4/darnell/darn_gotalock.wav",
+   "target": "sound/vo_openq4/darnell/darn_gotalock.ogg",
    "shader": "vo_darn_gotalock",
    "install": true
   },
@@ -4083,7 +4083,7 @@
    "hive": false,
    "reference_seconds": 2.31,
    "original": "sound/vo_english/M03_AirAssault/darn_watchtarg.wav",
-   "target": "sound/vo_openq4/darnell/darn_watchtarg.wav",
+   "target": "sound/vo_openq4/darnell/darn_watchtarg.ogg",
    "shader": "vo_darn_watchtarg",
    "install": true
   },
@@ -4099,7 +4099,7 @@
    "hive": false,
    "reference_seconds": 1.06,
    "original": "sound/vo_english/M03_AirAssault/darn_flydown.wav",
-   "target": "sound/vo_openq4/darnell/darn_flydown.wav",
+   "target": "sound/vo_openq4/darnell/darn_flydown.ogg",
    "shader": "vo_darn_flydown",
    "install": true
   },
@@ -4115,7 +4115,7 @@
    "hive": false,
    "reference_seconds": 1.25,
    "original": "sound/vo_english/M03_AirAssault/darn_destdown.wav",
-   "target": "sound/vo_openq4/darnell/darn_destdown.wav",
+   "target": "sound/vo_openq4/darnell/darn_destdown.ogg",
    "shader": "vo_darn_destdown",
    "install": true
   },
@@ -4131,7 +4131,7 @@
    "hive": false,
    "reference_seconds": 1.2,
    "original": "sound/vo_english/M03_AirAssault/darn_threemore.wav",
-   "target": "sound/vo_openq4/darnell/darn_threemore.wav",
+   "target": "sound/vo_openq4/darnell/darn_threemore.ogg",
    "shader": "vo_darn_threemore",
    "install": true
   },
@@ -4147,7 +4147,7 @@
    "hive": false,
    "reference_seconds": 2.3,
    "original": "sound/vo_english/M03_AirAssault/darn_cannonsuseless.wav",
-   "target": "sound/vo_openq4/darnell/darn_cannonsuseless.wav",
+   "target": "sound/vo_openq4/darnell/darn_cannonsuseless.ogg",
    "shader": "vo_darn_cannonsuseless",
    "install": true
   },
@@ -4163,7 +4163,7 @@
    "hive": false,
    "reference_seconds": 1.77,
    "original": "sound/vo_english/M03_AirAssault/darn_illkeepcov.wav",
-   "target": "sound/vo_openq4/darnell/darn_illkeepcov.wav",
+   "target": "sound/vo_openq4/darnell/darn_illkeepcov.ogg",
    "shader": "vo_darn_illkeepcov",
    "install": true
   },
@@ -4179,7 +4179,7 @@
    "hive": false,
    "reference_seconds": 1.23,
    "original": "sound/vo_english/M03_AirAssault/darn_rogerthtlt.wav",
-   "target": "sound/vo_openq4/darnell/darn_rogerthtlt.wav",
+   "target": "sound/vo_openq4/darnell/darn_rogerthtlt.ogg",
    "shader": "vo_darn_rogerthtlt",
    "install": true
   },
@@ -4195,7 +4195,7 @@
    "hive": false,
    "reference_seconds": 2.71,
    "original": "sound/vo_english/M03_AirAssault/darn_shitgunsdead.wav",
-   "target": "sound/vo_openq4/darnell/darn_shitgunsdead.wav",
+   "target": "sound/vo_openq4/darnell/darn_shitgunsdead.ogg",
    "shader": "vo_darn_shitgunsdead",
    "install": true
   },
@@ -4211,7 +4211,7 @@
    "hive": false,
    "reference_seconds": 2.31,
    "original": "sound/vo_english/M03_AirAssault/darn_sittduck.wav",
-   "target": "sound/vo_openq4/darnell/darn_sittduck.wav",
+   "target": "sound/vo_openq4/darnell/darn_sittduck.ogg",
    "shader": "vo_darn_sittduck",
    "install": true
   },
@@ -4227,7 +4227,7 @@
    "hive": false,
    "reference_seconds": 1.75,
    "original": "sound/vo_english/M03_AirAssault/darn_firingweback.wav",
-   "target": "sound/vo_openq4/darnell/darn_firingweback.wav",
+   "target": "sound/vo_openq4/darnell/darn_firingweback.ogg",
    "shader": "vo_darn_firingweback",
    "install": true
   },
@@ -4243,7 +4243,7 @@
    "hive": false,
    "reference_seconds": 2.02,
    "original": "sound/vo_english/M04_Prison/darn_ishldbrt.wav",
-   "target": "sound/vo_openq4/darnell/darn_ishldbrt.wav",
+   "target": "sound/vo_openq4/darnell/darn_ishldbrt.ogg",
    "shader": "vo_darn_ishldbrt",
    "install": true
   },
@@ -4259,7 +4259,7 @@
    "hive": false,
    "reference_seconds": 1.64,
    "original": "sound/vo_english/M04_Prison/darn_justlikeold.wav",
-   "target": "sound/vo_openq4/darnell/darn_justlikeold.wav",
+   "target": "sound/vo_openq4/darnell/darn_justlikeold.ogg",
    "shader": "vo_darn_justlikeold",
    "install": true
   },
@@ -4275,7 +4275,7 @@
    "hive": false,
    "reference_seconds": 0.95,
    "original": "sound/vo_english/M04_Prison/darn_letsgetmov.wav",
-   "target": "sound/vo_openq4/darnell/darn_letsgetmov.wav",
+   "target": "sound/vo_openq4/darnell/darn_letsgetmov.ogg",
    "shader": "vo_darn_letsgetmov",
    "install": true
   },
@@ -4291,7 +4291,7 @@
    "hive": false,
    "reference_seconds": 1.79,
    "original": "sound/vo_english/M04_Prison/darn_shittrig.wav",
-   "target": "sound/vo_openq4/darnell/darn_shittrig.wav",
+   "target": "sound/vo_openq4/darnell/darn_shittrig.ogg",
    "shader": "vo_darn_shittrig",
    "install": true
   },
@@ -4307,7 +4307,7 @@
    "hive": false,
    "reference_seconds": 1.07,
    "original": "sound/vo_english/M04_Prison/darn_ifoundh.wav",
-   "target": "sound/vo_openq4/darnell/darn_ifoundh.wav",
+   "target": "sound/vo_openq4/darnell/darn_ifoundh.ogg",
    "shader": "vo_darn_ifoundh",
    "install": true
   },
@@ -4323,7 +4323,7 @@
    "hive": false,
    "reference_seconds": 0.88,
    "original": "sound/vo_english/M04_Prison/darn_overhere3.wav",
-   "target": "sound/vo_openq4/darnell/darn_overhere3.wav",
+   "target": "sound/vo_openq4/darnell/darn_overhere3.ogg",
    "shader": "vo_darn_overhere3",
    "install": true
   },
@@ -4339,7 +4339,7 @@
    "hive": false,
    "reference_seconds": 4.92,
    "original": "sound/vo_english/M04_Prison/darn_thistunn.wav",
-   "target": "sound/vo_openq4/darnell/darn_thistunn.wav",
+   "target": "sound/vo_openq4/darnell/darn_thistunn.ogg",
    "shader": "vo_darn_thistunn",
    "install": true
   },
@@ -4355,7 +4355,7 @@
    "hive": false,
    "reference_seconds": 1.23,
    "original": "sound/vo_english/M04_Prison/darn_imonit.wav",
-   "target": "sound/vo_openq4/darnell/darn_imonit.wav",
+   "target": "sound/vo_openq4/darnell/darn_imonit.ogg",
    "shader": "vo_darn_imonit",
    "install": true
   },
@@ -4371,7 +4371,7 @@
    "hive": false,
    "reference_seconds": 0.72,
    "original": "sound/vo_english/M04_Prison/darn_iseeit.wav",
-   "target": "sound/vo_openq4/darnell/darn_iseeit.wav",
+   "target": "sound/vo_openq4/darnell/darn_iseeit.ogg",
    "shader": "vo_darn_iseeit",
    "install": true
   },
@@ -4387,7 +4387,7 @@
    "hive": false,
    "reference_seconds": 0.76,
    "original": "sound/vo_english/M04_Prison/darn_gettclose.wav",
-   "target": "sound/vo_openq4/darnell/darn_gettclose.wav",
+   "target": "sound/vo_openq4/darnell/darn_gettclose.ogg",
    "shader": "vo_darn_gettclose",
    "install": true
   },
@@ -4403,7 +4403,7 @@
    "hive": false,
    "reference_seconds": 0.84,
    "original": "sound/vo_english/M04_Prison/darn_almostthr.wav",
-   "target": "sound/vo_openq4/darnell/darn_almostthr.wav",
+   "target": "sound/vo_openq4/darnell/darn_almostthr.ogg",
    "shader": "vo_darn_almostthr",
    "install": true
   },
@@ -4419,7 +4419,7 @@
    "hive": false,
    "reference_seconds": 1.97,
    "original": "sound/vo_english/M04_Prison/darn_gotitkeep.wav",
-   "target": "sound/vo_openq4/darnell/darn_gotitkeep.wav",
+   "target": "sound/vo_openq4/darnell/darn_gotitkeep.ogg",
    "shader": "vo_darn_gotitkeep",
    "install": true
   },
@@ -4435,7 +4435,7 @@
    "hive": false,
    "reference_seconds": 1.63,
    "original": "sound/vo_english/M04_Prison/darn_lookcondits.wav",
-   "target": "sound/vo_openq4/darnell/darn_lookcondits.wav",
+   "target": "sound/vo_openq4/darnell/darn_lookcondits.ogg",
    "shader": "vo_darn_lookcondits",
    "install": true
   },
@@ -4451,7 +4451,7 @@
    "hive": false,
    "reference_seconds": 1.36,
    "original": "sound/vo_english/M04_Prison/darn_anystrauss.wav",
-   "target": "sound/vo_openq4/darnell/darn_anystrauss.wav",
+   "target": "sound/vo_openq4/darnell/darn_anystrauss.ogg",
    "shader": "vo_darn_anystrauss",
    "install": true
   },
@@ -4467,7 +4467,7 @@
    "hive": false,
    "reference_seconds": 2.35,
    "original": "sound/vo_english/M04_Prison/darn_falcsqenroute.wav",
-   "target": "sound/vo_openq4/darnell/darn_falcsqenroute.wav",
+   "target": "sound/vo_openq4/darnell/darn_falcsqenroute.ogg",
    "shader": "vo_darn_falcsqenroute",
    "install": true
   },
@@ -4483,7 +4483,7 @@
    "hive": false,
    "reference_seconds": 3.02,
    "original": "sound/vo_english/M04_Prison/darn_dekifyouman.wav",
-   "target": "sound/vo_openq4/darnell/darn_dekifyouman.wav",
+   "target": "sound/vo_openq4/darnell/darn_dekifyouman.ogg",
    "shader": "vo_darn_dekifyouman",
    "install": true
   },
@@ -4499,7 +4499,7 @@
    "hive": false,
    "reference_seconds": 0.93,
    "original": "sound/vo_english/M04_Prison/darn_incom3.wav",
-   "target": "sound/vo_openq4/darnell/darn_incom3.wav",
+   "target": "sound/vo_openq4/darnell/darn_incom3.ogg",
    "shader": "vo_darn_incom3",
    "install": true
   },
@@ -4515,7 +4515,7 @@
    "hive": false,
    "reference_seconds": 0.85,
    "original": "sound/vo_english/M04_Prison/darn_aboveus.wav",
-   "target": "sound/vo_openq4/darnell/darn_aboveus.wav",
+   "target": "sound/vo_openq4/darnell/darn_aboveus.ogg",
    "shader": "vo_darn_aboveus",
    "install": true
   },
@@ -4531,7 +4531,7 @@
    "hive": false,
    "reference_seconds": 3.51,
    "original": "sound/vo_english/M04_Prison/darn_foxsquad.wav",
-   "target": "sound/vo_openq4/darnell/darn_foxsquad.wav",
+   "target": "sound/vo_openq4/darnell/darn_foxsquad.ogg",
    "shader": "vo_darn_foxsquad",
    "install": true
   },
@@ -4547,7 +4547,7 @@
    "hive": false,
    "reference_seconds": 0.95,
    "original": "sound/vo_english/M04_Prison/darn_whatgoon.wav",
-   "target": "sound/vo_openq4/darnell/darn_whatgoon.wav",
+   "target": "sound/vo_openq4/darnell/darn_whatgoon.ogg",
    "shader": "vo_darn_whatgoon",
    "install": true
   },
@@ -4563,7 +4563,7 @@
    "hive": false,
    "reference_seconds": 1.97,
    "original": "sound/vo_english/M04_Prison/darn_wednttime.wav",
-   "target": "sound/vo_openq4/darnell/darn_wednttime.wav",
+   "target": "sound/vo_openq4/darnell/darn_wednttime.ogg",
    "shader": "vo_darn_wednttime",
    "install": true
   },
@@ -4579,7 +4579,7 @@
    "hive": false,
    "reference_seconds": 1.68,
    "original": "sound/vo_english/M04_Prison/darn_lookslikeweatt.wav",
-   "target": "sound/vo_openq4/darnell/darn_lookslikeweatt.wav",
+   "target": "sound/vo_openq4/darnell/darn_lookslikeweatt.ogg",
    "shader": "vo_darn_lookslikeweatt",
    "install": true
   },
@@ -4595,7 +4595,7 @@
    "hive": false,
    "reference_seconds": 0.91,
    "original": "sound/vo_english/M04_Prison/darn_wherestrss.wav",
-   "target": "sound/vo_openq4/darnell/darn_wherestrss.wav",
+   "target": "sound/vo_openq4/darnell/darn_wherestrss.ogg",
    "shader": "vo_darn_wherestrss",
    "install": true
   },
@@ -4611,7 +4611,7 @@
    "hive": false,
    "reference_seconds": 0.97,
    "original": "sound/vo_english/M04_Prison/darn_whattalk.wav",
-   "target": "sound/vo_openq4/darnell/darn_whattalk.wav",
+   "target": "sound/vo_openq4/darnell/darn_whattalk.ogg",
    "shader": "vo_darn_whattalk",
    "install": true
   },
@@ -4627,7 +4627,7 @@
    "hive": false,
    "reference_seconds": 1.58,
    "original": "sound/vo_english/M04_Prison/darn_takfndstrs.wav",
-   "target": "sound/vo_openq4/darnell/darn_takfndstrs.wav",
+   "target": "sound/vo_openq4/darnell/darn_takfndstrs.ogg",
    "shader": "vo_darn_takfndstrs",
    "install": true
   },
@@ -4643,7 +4643,7 @@
    "hive": false,
    "reference_seconds": 0.67,
    "original": "sound/vo_english/M04_Prison/darn_whathapp.wav",
-   "target": "sound/vo_openq4/darnell/darn_whathapp.wav",
+   "target": "sound/vo_openq4/darnell/darn_whathapp.ogg",
    "shader": "vo_darn_whathapp",
    "install": true
   },
@@ -4659,7 +4659,7 @@
    "hive": false,
    "reference_seconds": 1.26,
    "original": "sound/vo_english/M04_Prison/darn_secdoors.wav",
-   "target": "sound/vo_openq4/darnell/darn_secdoors.wav",
+   "target": "sound/vo_openq4/darnell/darn_secdoors.ogg",
    "shader": "vo_darn_secdoors",
    "install": true
   },
@@ -4675,7 +4675,7 @@
    "hive": false,
    "reference_seconds": 4.48,
    "original": "sound/vo_english/M04_Prison/darn_weholed.wav",
-   "target": "sound/vo_openq4/darnell/darn_weholed.wav",
+   "target": "sound/vo_openq4/darnell/darn_weholed.ogg",
    "shader": "vo_darn_weholed",
    "install": true
   },
@@ -4691,7 +4691,7 @@
    "hive": false,
    "reference_seconds": 1.03,
    "original": "sound/vo_english/M04_Prison/darn_openfire.wav",
-   "target": "sound/vo_openq4/darnell/darn_openfire.wav",
+   "target": "sound/vo_openq4/darnell/darn_openfire.ogg",
    "shader": "vo_darn_openfire",
    "install": true
   },
@@ -4707,7 +4707,7 @@
    "hive": false,
    "reference_seconds": 1.67,
    "original": "sound/vo_english/M04_Prison/darn_navamarkwhr.wav",
-   "target": "sound/vo_openq4/darnell/darn_navamarkwhr.wav",
+   "target": "sound/vo_openq4/darnell/darn_navamarkwhr.ogg",
    "shader": "vo_darn_navamarkwhr",
    "install": true
   },
@@ -4723,7 +4723,7 @@
    "hive": false,
    "reference_seconds": 0.91,
    "original": "sound/vo_english/M04_Prison/darn_howlongwe.wav",
-   "target": "sound/vo_openq4/darnell/darn_howlongwe.wav",
+   "target": "sound/vo_openq4/darnell/darn_howlongwe.ogg",
    "shader": "vo_darn_howlongwe",
    "install": true
   },
@@ -4739,7 +4739,7 @@
    "hive": false,
    "reference_seconds": 2.46,
    "original": "sound/vo_english/M04_Prison/darn_wegotincom.wav",
-   "target": "sound/vo_openq4/darnell/darn_wegotincom.wav",
+   "target": "sound/vo_openq4/darnell/darn_wegotincom.ogg",
    "shader": "vo_darn_wegotincom",
    "install": true
   },
@@ -4755,7 +4755,7 @@
    "hive": false,
    "reference_seconds": 8.68,
    "original": "sound/vo_english/M04_Prison/darn_foxmeet.wav",
-   "target": "sound/vo_openq4/darnell/darn_foxmeet.wav",
+   "target": "sound/vo_openq4/darnell/darn_foxmeet.ogg",
    "shader": "vo_darn_foxmeet",
    "install": true
   },
@@ -4771,7 +4771,7 @@
    "hive": false,
    "reference_seconds": 4.23,
    "original": "sound/vo_english/M05_Bio/darn_dammitch.wav",
-   "target": "sound/vo_openq4/darnell/darn_dammitch.wav",
+   "target": "sound/vo_openq4/darnell/darn_dammitch.ogg",
    "shader": "vo_darn_dammitch",
    "install": true
   },
@@ -4787,7 +4787,7 @@
    "hive": false,
    "reference_seconds": 2.58,
    "original": "sound/vo_english/M05_Bio/darn_roomclr.wav",
-   "target": "sound/vo_openq4/darnell/darn_roomclr.wav",
+   "target": "sound/vo_openq4/darnell/darn_roomclr.ogg",
    "shader": "vo_darn_roomclr",
    "install": true
   },
@@ -4803,7 +4803,7 @@
    "hive": false,
    "reference_seconds": 0.7,
    "original": "sound/vo_english/M05_Bio/darn_allclr.wav",
-   "target": "sound/vo_openq4/darnell/darn_allclr.wav",
+   "target": "sound/vo_openq4/darnell/darn_allclr.ogg",
    "shader": "vo_darn_allclr",
    "install": true
   },
@@ -4819,7 +4819,7 @@
    "hive": false,
    "reference_seconds": 0.86,
    "original": "sound/vo_english/M05_Bio/darn_takmoveup.wav",
-   "target": "sound/vo_openq4/darnell/darn_takmoveup.wav",
+   "target": "sound/vo_openq4/darnell/darn_takmoveup.ogg",
    "shader": "vo_darn_takmoveup",
    "install": true
   },
@@ -4835,7 +4835,7 @@
    "hive": false,
    "reference_seconds": 1.29,
    "original": "sound/vo_english/M05_Bio/darn_taklift.wav",
-   "target": "sound/vo_openq4/darnell/darn_taklift.wav",
+   "target": "sound/vo_openq4/darnell/darn_taklift.ogg",
    "shader": "vo_darn_taklift",
    "install": true
   },
@@ -4851,7 +4851,7 @@
    "hive": false,
    "reference_seconds": 1.59,
    "original": "sound/vo_english/M05_Bio/darn_evlift.wav",
-   "target": "sound/vo_openq4/darnell/darn_evlift.wav",
+   "target": "sound/vo_openq4/darnell/darn_evlift.ogg",
    "shader": "vo_darn_evlift",
    "install": true
   },
@@ -4867,7 +4867,7 @@
    "hive": false,
    "reference_seconds": 1.0,
    "original": "sound/vo_english/M05_Bio/darn_ahwhthell.wav",
-   "target": "sound/vo_openq4/darnell/darn_ahwhthell.wav",
+   "target": "sound/vo_openq4/darnell/darn_ahwhthell.ogg",
    "shader": "vo_darn_ahwhthell",
    "install": true
   },
@@ -4883,7 +4883,7 @@
    "hive": false,
    "reference_seconds": 1.11,
    "original": "sound/vo_english/M05_Bio/darn_getout.wav",
-   "target": "sound/vo_openq4/darnell/darn_getout.wav",
+   "target": "sound/vo_openq4/darnell/darn_getout.ogg",
    "shader": "vo_darn_getout",
    "install": true
   },
@@ -4899,7 +4899,7 @@
    "hive": false,
    "reference_seconds": 1.72,
    "original": "sound/vo_english/M05_Bio/darn_workloc.wav",
-   "target": "sound/vo_openq4/darnell/darn_workloc.wav",
+   "target": "sound/vo_openq4/darnell/darn_workloc.ogg",
    "shader": "vo_darn_workloc",
    "install": true
   },
@@ -4915,7 +4915,7 @@
    "hive": false,
    "reference_seconds": 2.76,
    "original": "sound/vo_english/M05_Bio/darn_hardbrass.wav",
-   "target": "sound/vo_openq4/darnell/darn_hardbrass.wav",
+   "target": "sound/vo_openq4/darnell/darn_hardbrass.ogg",
    "shader": "vo_darn_hardbrass",
    "install": true
   },
@@ -4931,7 +4931,7 @@
    "hive": false,
    "reference_seconds": 2.92,
    "original": "sound/vo_english/M05_Bio/darn_sndtort.wav",
-   "target": "sound/vo_openq4/darnell/darn_sndtort.wav",
+   "target": "sound/vo_openq4/darnell/darn_sndtort.ogg",
    "shader": "vo_darn_sndtort",
    "install": true
   },
@@ -4947,7 +4947,7 @@
    "hive": false,
    "reference_seconds": 2.6,
    "original": "sound/vo_english/M06_MCC/darn_overdef.wav",
-   "target": "sound/vo_openq4/darnell/darn_overdef.wav",
+   "target": "sound/vo_openq4/darnell/darn_overdef.ogg",
    "shader": "vo_darn_overdef",
    "install": true
   },
@@ -4963,7 +4963,7 @@
    "hive": false,
    "reference_seconds": 3.48,
    "original": "sound/vo_english/M06_MCC/darn_wasted.wav",
-   "target": "sound/vo_openq4/darnell/darn_wasted.wav",
+   "target": "sound/vo_openq4/darnell/darn_wasted.ogg",
    "shader": "vo_darn_wasted",
    "install": true
   },
@@ -4979,7 +4979,7 @@
    "hive": false,
    "reference_seconds": 1.0,
    "original": "sound/vo_english/M06_MCC/darn_notime.wav",
-   "target": "sound/vo_openq4/darnell/darn_notime.wav",
+   "target": "sound/vo_openq4/darnell/darn_notime.ogg",
    "shader": "vo_darn_notime",
    "install": true
   },
@@ -4995,7 +4995,7 @@
    "hive": false,
    "reference_seconds": 0.8,
    "original": "sound/vo_english/M06_MCC/darn_getmv.wav",
-   "target": "sound/vo_openq4/darnell/darn_getmv.wav",
+   "target": "sound/vo_openq4/darnell/darn_getmv.ogg",
    "shader": "vo_darn_getmv",
    "install": true
   },
@@ -5011,7 +5011,7 @@
    "hive": false,
    "reference_seconds": 0.65,
    "original": "sound/vo_english/M06_MCC/darn_comeon5.wav",
-   "target": "sound/vo_openq4/darnell/darn_comeon5.wav",
+   "target": "sound/vo_openq4/darnell/darn_comeon5.ogg",
    "shader": "vo_darn_comeon5",
    "install": true
   },
@@ -5027,7 +5027,7 @@
    "hive": false,
    "reference_seconds": 3.65,
    "original": "sound/vo_english/M07_Race/darn_reactcrit.wav",
-   "target": "sound/vo_openq4/darnell/darn_reactcrit.wav",
+   "target": "sound/vo_openq4/darnell/darn_reactcrit.ogg",
    "shader": "vo_darn_reactcrit",
    "install": true
   },
@@ -5043,7 +5043,7 @@
    "hive": false,
    "reference_seconds": 2.0,
    "original": "sound/vo_english/M07_Race/darn_ihopeshipt.wav",
-   "target": "sound/vo_openq4/darnell/darn_ihopeshipt.wav",
+   "target": "sound/vo_openq4/darnell/darn_ihopeshipt.ogg",
    "shader": "vo_darn_ihopeshipt",
    "install": true
   },
@@ -5059,7 +5059,7 @@
    "hive": false,
    "reference_seconds": 1.86,
    "original": "sound/vo_english/M07_Race/darn_haulassdeklk.wav",
-   "target": "sound/vo_openq4/darnell/darn_haulassdeklk.wav",
+   "target": "sound/vo_openq4/darnell/darn_haulassdeklk.ogg",
    "shader": "vo_darn_haulassdeklk",
    "install": true
   },
@@ -5075,7 +5075,7 @@
    "hive": false,
    "reference_seconds": 2.65,
    "original": "sound/vo_english/M07_Race/darn_gettocryo.wav",
-   "target": "sound/vo_openq4/darnell/darn_gettocryo.wav",
+   "target": "sound/vo_openq4/darnell/darn_gettocryo.ogg",
    "shader": "vo_darn_gettocryo",
    "install": true
   },
@@ -5091,7 +5091,7 @@
    "hive": false,
    "reference_seconds": 6.75,
    "original": "sound/vo_english/M07_Race/darn_sargeem.wav",
-   "target": "sound/vo_openq4/darnell/darn_sargeem.wav",
+   "target": "sound/vo_openq4/darnell/darn_sargeem.ogg",
    "shader": "vo_darn_sargeem",
    "install": true
   },
@@ -5107,7 +5107,7 @@
    "hive": false,
    "reference_seconds": 2.48,
    "original": "sound/vo_english/M07_Race/darn_shitlock.wav",
-   "target": "sound/vo_openq4/darnell/darn_shitlock.wav",
+   "target": "sound/vo_openq4/darnell/darn_shitlock.ogg",
    "shader": "vo_darn_shitlock",
    "install": true
   },
@@ -5123,7 +5123,7 @@
    "hive": false,
    "reference_seconds": 0.88,
    "original": "sound/vo_english/M07_Race/darn_harvest.wav",
-   "target": "sound/vo_openq4/darnell/darn_harvest.wav",
+   "target": "sound/vo_openq4/darnell/darn_harvest.ogg",
    "shader": "vo_darn_harvest",
    "install": true
   },
@@ -5139,7 +5139,7 @@
    "hive": false,
    "reference_seconds": 3.0,
    "original": "sound/vo_english/M07_Race/darn_wealmost.wav",
-   "target": "sound/vo_openq4/darnell/darn_wealmost.wav",
+   "target": "sound/vo_openq4/darnell/darn_wealmost.ogg",
    "shader": "vo_darn_wealmost",
    "install": true
   },
@@ -5155,7 +5155,7 @@
    "hive": false,
    "reference_seconds": 0.74,
    "original": "sound/vo_english/M07_Race/darn_lookout2.wav",
-   "target": "sound/vo_openq4/darnell/darn_lookout2.wav",
+   "target": "sound/vo_openq4/darnell/darn_lookout2.ogg",
    "shader": "vo_darn_lookout2",
    "install": true
   },
@@ -5171,7 +5171,7 @@
    "hive": false,
    "reference_seconds": 1.95,
    "original": "sound/vo_english/M08_Cryo/darn_private.wav",
-   "target": "sound/vo_openq4/darnell/darn_private.wav",
+   "target": "sound/vo_openq4/darnell/darn_private.ogg",
    "shader": "vo_darn_private",
    "install": true
   },
@@ -5187,7 +5187,7 @@
    "hive": false,
    "reference_seconds": 7.34,
    "original": "sound/vo_english/M08_Cryo/darn_aliveprime.wav",
-   "target": "sound/vo_openq4/darnell/darn_aliveprime.wav",
+   "target": "sound/vo_openq4/darnell/darn_aliveprime.ogg",
    "shader": "vo_darn_aliveprime",
    "install": true
   },
@@ -5203,7 +5203,7 @@
    "hive": false,
    "reference_seconds": 6.2,
    "original": "sound/vo_english/M08_Cryo/darn_whatmattb.wav",
-   "target": "sound/vo_openq4/darnell/darn_whatmattb.wav",
+   "target": "sound/vo_openq4/darnell/darn_whatmattb.ogg",
    "shader": "vo_darn_whatmattb",
    "install": true
   },
@@ -5219,7 +5219,7 @@
    "hive": false,
    "reference_seconds": 1.7,
    "original": "sound/vo_english/M08_Cryo/darn_solaterthn.wav",
-   "target": "sound/vo_openq4/darnell/darn_solaterthn.wav",
+   "target": "sound/vo_openq4/darnell/darn_solaterthn.ogg",
    "shader": "vo_darn_solaterthn",
    "install": true
   },
@@ -5235,7 +5235,7 @@
    "hive": false,
    "reference_seconds": 2.05,
    "original": "sound/vo_english/M08_Cryo/darn_therecryoc.wav",
-   "target": "sound/vo_openq4/darnell/darn_therecryoc.wav",
+   "target": "sound/vo_openq4/darnell/darn_therecryoc.ogg",
    "shader": "vo_darn_therecryoc",
    "install": true
   },
@@ -5251,7 +5251,7 @@
    "hive": false,
    "reference_seconds": 3.32,
    "original": "sound/vo_english/M08_Cryo/darn_noprobfiretm.wav",
-   "target": "sound/vo_openq4/darnell/darn_noprobfiretm.wav",
+   "target": "sound/vo_openq4/darnell/darn_noprobfiretm.ogg",
    "shader": "vo_darn_noprobfiretm",
    "install": true
   },
@@ -5267,7 +5267,7 @@
    "hive": false,
    "reference_seconds": 9.13,
    "original": "sound/vo_english/M08_Cryo/darn_holyshitcold.wav",
-   "target": "sound/vo_openq4/darnell/darn_holyshitcold.wav",
+   "target": "sound/vo_openq4/darnell/darn_holyshitcold.ogg",
    "shader": "vo_darn_holyshitcold",
    "install": true
   },
@@ -5283,7 +5283,7 @@
    "hive": false,
    "reference_seconds": 0.95,
    "original": "sound/vo_english/M08_Cryo/darn_die.wav",
-   "target": "sound/vo_openq4/darnell/darn_die.wav",
+   "target": "sound/vo_openq4/darnell/darn_die.ogg",
    "shader": "vo_darn_die",
    "install": true
   }

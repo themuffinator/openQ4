@@ -9,7 +9,7 @@ sound oq4_vo_darn_stopworry {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_stopworry.wav
+	sound/vo_openq4/darnell/darn_stopworry.ogg
 }
 
 sound oq4_vo_nava_shutupnav {
@@ -17,7 +17,7 @@ sound oq4_vo_nava_shutupnav {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/nava_shutupnav.wav
+	sound/vo_openq4/darnell/nava_shutupnav.ogg
 }
 
 sound oq4_vo_darn_yeahknwdek {
@@ -25,7 +25,7 @@ sound oq4_vo_darn_yeahknwdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_yeahknwdek.wav
+	sound/vo_openq4/darnell/darn_yeahknwdek.ogg
 }
 
 sound oq4_vo_darn_holdonman {
@@ -33,7 +33,7 @@ sound oq4_vo_darn_holdonman {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_holdonman.wav
+	sound/vo_openq4/darnell/darn_holdonman.ogg
 }
 
 sound oq4_vo_darn_shit {
@@ -41,7 +41,7 @@ sound oq4_vo_darn_shit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_shit.wav
+	sound/vo_openq4/darnell/darn_shit.ogg
 }
 
 sound oq4_vo_darn_dekoverhr {
@@ -49,7 +49,7 @@ sound oq4_vo_darn_dekoverhr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekoverhr.wav
+	sound/vo_openq4/darnell/darn_dekoverhr.ogg
 }
 
 sound oq4_vo_darn_dekhere {
@@ -57,7 +57,7 @@ sound oq4_vo_darn_dekhere {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekhere.wav
+	sound/vo_openq4/darnell/darn_dekhere.ogg
 }
 
 sound oq4_vo_darn_welandmss {
@@ -65,7 +65,7 @@ sound oq4_vo_darn_welandmss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_welandmss.wav
+	sound/vo_openq4/darnell/darn_welandmss.ogg
 }
 
 sound oq4_vo_darn_wenedgetmv {
@@ -73,7 +73,7 @@ sound oq4_vo_darn_wenedgetmv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wenedgetmv.wav
+	sound/vo_openq4/darnell/darn_wenedgetmv.ogg
 }
 
 sound oq4_vo_darn_letsgo {
@@ -81,7 +81,7 @@ sound oq4_vo_darn_letsgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_letsgo.wav
+	sound/vo_openq4/darnell/darn_letsgo.ogg
 }
 
 sound oq4_vo_darn_theywait {
@@ -89,7 +89,7 @@ sound oq4_vo_darn_theywait {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_theywait.wav
+	sound/vo_openq4/darnell/darn_theywait.ogg
 }
 
 sound oq4_vo_darn_therest {
@@ -97,7 +97,7 @@ sound oq4_vo_darn_therest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_therest.wav
+	sound/vo_openq4/darnell/darn_therest.ogg
 }
 
 sound oq4_vo_darn_thisreminsthat {
@@ -105,7 +105,7 @@ sound oq4_vo_darn_thisreminsthat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_thisreminsthat.wav
+	sound/vo_openq4/darnell/darn_thisreminsthat.ogg
 }
 
 sound oq4_vo_darn_holdon {
@@ -113,7 +113,7 @@ sound oq4_vo_darn_holdon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_holdon.wav
+	sound/vo_openq4/darnell/darn_holdon.ogg
 }
 
 sound oq4_vo_darn_marinegtdwn {
@@ -121,7 +121,7 @@ sound oq4_vo_darn_marinegtdwn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_marinegtdwn.wav
+	sound/vo_openq4/darnell/darn_marinegtdwn.ogg
 }
 
 sound oq4_vo_darn_okgtrdymv {
@@ -129,7 +129,7 @@ sound oq4_vo_darn_okgtrdymv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_okgtrdymv.wav
+	sound/vo_openq4/darnell/darn_okgtrdymv.ogg
 }
 
 sound oq4_vo_darn_gogogo {
@@ -137,7 +137,7 @@ sound oq4_vo_darn_gogogo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gogogo.wav
+	sound/vo_openq4/darnell/darn_gogogo.ogg
 }
 
 sound oq4_vo_darn_gonow1 {
@@ -145,7 +145,7 @@ sound oq4_vo_darn_gonow1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gonow1.wav
+	sound/vo_openq4/darnell/darn_gonow1.ogg
 }
 
 sound oq4_vo_darn_okltsgo1 {
@@ -153,7 +153,7 @@ sound oq4_vo_darn_okltsgo1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_okltsgo1.wav
+	sound/vo_openq4/darnell/darn_okltsgo1.ogg
 }
 
 sound oq4_vo_darn_strg1 {
@@ -161,7 +161,7 @@ sound oq4_vo_darn_strg1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_strg1.wav
+	sound/vo_openq4/darnell/darn_strg1.ogg
 }
 
 sound oq4_vo_darn_openfr1 {
@@ -169,7 +169,7 @@ sound oq4_vo_darn_openfr1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_openfr1.wav
+	sound/vo_openq4/darnell/darn_openfr1.ogg
 }
 
 sound oq4_vo_darn_dekexposcvr {
@@ -177,7 +177,7 @@ sound oq4_vo_darn_dekexposcvr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekexposcvr.wav
+	sound/vo_openq4/darnell/darn_dekexposcvr.ogg
 }
 
 sound oq4_vo_darn_keepmov {
@@ -185,7 +185,7 @@ sound oq4_vo_darn_keepmov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_keepmov.wav
+	sound/vo_openq4/darnell/darn_keepmov.ogg
 }
 
 sound oq4_vo_darn_sqddedah {
@@ -193,7 +193,7 @@ sound oq4_vo_darn_sqddedah {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_sqddedah.wav
+	sound/vo_openq4/darnell/darn_sqddedah.ogg
 }
 
 sound oq4_vo_darn_tkcov {
@@ -201,7 +201,7 @@ sound oq4_vo_darn_tkcov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_tkcov.wav
+	sound/vo_openq4/darnell/darn_tkcov.ogg
 }
 
 sound oq4_vo_darn_strggturrdwn {
@@ -209,7 +209,7 @@ sound oq4_vo_darn_strggturrdwn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_strggturrdwn.wav
+	sound/vo_openq4/darnell/darn_strggturrdwn.ogg
 }
 
 sound oq4_vo_darn_webefine {
@@ -217,7 +217,7 @@ sound oq4_vo_darn_webefine {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_webefine.wav
+	sound/vo_openq4/darnell/darn_webefine.ogg
 }
 
 sound oq4_vo_darn_getgoforev {
@@ -225,7 +225,7 @@ sound oq4_vo_darn_getgoforev {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_getgoforev.wav
+	sound/vo_openq4/darnell/darn_getgoforev.ogg
 }
 
 sound oq4_vo_darn_yessir2 {
@@ -233,7 +233,7 @@ sound oq4_vo_darn_yessir2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_yessir2.wav
+	sound/vo_openq4/darnell/darn_yessir2.ogg
 }
 
 sound oq4_vo_dar_tre_stayback {
@@ -241,7 +241,7 @@ sound oq4_vo_dar_tre_stayback {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_stayback.wav
+	sound/vo_openq4/darnell/dar_tre_stayback.ogg
 }
 
 sound oq4_vo_dar_tre_hold {
@@ -249,7 +249,7 @@ sound oq4_vo_dar_tre_hold {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_hold.wav
+	sound/vo_openq4/darnell/dar_tre_hold.ogg
 }
 
 sound oq4_vo_dar_tre_whatdoing {
@@ -257,7 +257,7 @@ sound oq4_vo_dar_tre_whatdoing {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_whatdoing.wav
+	sound/vo_openq4/darnell/dar_tre_whatdoing.ogg
 }
 
 sound oq4_vo_dar_tre_go {
@@ -265,7 +265,7 @@ sound oq4_vo_dar_tre_go {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_go.wav
+	sound/vo_openq4/darnell/dar_tre_go.ogg
 }
 
 sound oq4_vo_dar_tre_move {
@@ -273,7 +273,7 @@ sound oq4_vo_dar_tre_move {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_move.wav
+	sound/vo_openq4/darnell/dar_tre_move.ogg
 }
 
 sound oq4_vo_dar_tre_moving {
@@ -281,7 +281,7 @@ sound oq4_vo_dar_tre_moving {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_moving.wav
+	sound/vo_openq4/darnell/dar_tre_moving.ogg
 }
 
 sound oq4_vo_dar_tre_moving2 {
@@ -289,7 +289,7 @@ sound oq4_vo_dar_tre_moving2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_moving2.wav
+	sound/vo_openq4/darnell/dar_tre_moving2.ogg
 }
 
 sound oq4_vo_dar_tre_reloading {
@@ -297,7 +297,7 @@ sound oq4_vo_dar_tre_reloading {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_reloading.wav
+	sound/vo_openq4/darnell/dar_tre_reloading.ogg
 }
 
 sound oq4_vo_dar_tre_takecover {
@@ -305,7 +305,7 @@ sound oq4_vo_dar_tre_takecover {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_takecover.wav
+	sound/vo_openq4/darnell/dar_tre_takecover.ogg
 }
 
 sound oq4_vo_dar_tre_getcover {
@@ -313,7 +313,7 @@ sound oq4_vo_dar_tre_getcover {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_getcover.wav
+	sound/vo_openq4/darnell/dar_tre_getcover.ogg
 }
 
 sound oq4_vo_dar_tre_atlasflank {
@@ -321,7 +321,7 @@ sound oq4_vo_dar_tre_atlasflank {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_atlasflank.wav
+	sound/vo_openq4/darnell/dar_tre_atlasflank.ogg
 }
 
 sound oq4_vo_dar_tre_moveup {
@@ -329,7 +329,7 @@ sound oq4_vo_dar_tre_moveup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_moveup.wav
+	sound/vo_openq4/darnell/dar_tre_moveup.ogg
 }
 
 sound oq4_vo_dar_tre_stop {
@@ -337,7 +337,7 @@ sound oq4_vo_dar_tre_stop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_stop.wav
+	sound/vo_openq4/darnell/dar_tre_stop.ogg
 }
 
 sound oq4_vo_dar_tre_getdown {
@@ -345,7 +345,7 @@ sound oq4_vo_dar_tre_getdown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_getdown.wav
+	sound/vo_openq4/darnell/dar_tre_getdown.ogg
 }
 
 sound oq4_vo_dar_tre_harvester {
@@ -353,7 +353,7 @@ sound oq4_vo_dar_tre_harvester {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_harvester.wav
+	sound/vo_openq4/darnell/dar_tre_harvester.ogg
 }
 
 sound oq4_vo_dar_tre_getharvest {
@@ -361,7 +361,7 @@ sound oq4_vo_dar_tre_getharvest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_getharvest.wav
+	sound/vo_openq4/darnell/dar_tre_getharvest.ogg
 }
 
 sound oq4_vo_dar_tre_coverwalk {
@@ -369,7 +369,7 @@ sound oq4_vo_dar_tre_coverwalk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_coverwalk.wav
+	sound/vo_openq4/darnell/dar_tre_coverwalk.ogg
 }
 
 sound oq4_vo_dar_tre_123move {
@@ -377,7 +377,7 @@ sound oq4_vo_dar_tre_123move {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_123move.wav
+	sound/vo_openq4/darnell/dar_tre_123move.ogg
 }
 
 sound oq4_vo_dar_tre_urgmove {
@@ -385,7 +385,7 @@ sound oq4_vo_dar_tre_urgmove {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_urgmove.wav
+	sound/vo_openq4/darnell/dar_tre_urgmove.ogg
 }
 
 sound oq4_vo_dar_tre_got_it_go {
@@ -393,7 +393,7 @@ sound oq4_vo_dar_tre_got_it_go {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_got_it_go.wav
+	sound/vo_openq4/darnell/dar_tre_got_it_go.ogg
 }
 
 sound oq4_vo_dar_tre_letsmove {
@@ -401,7 +401,7 @@ sound oq4_vo_dar_tre_letsmove {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_letsmove.wav
+	sound/vo_openq4/darnell/dar_tre_letsmove.ogg
 }
 
 sound oq4_vo_dar_tre_comeon {
@@ -409,7 +409,7 @@ sound oq4_vo_dar_tre_comeon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_comeon.wav
+	sound/vo_openq4/darnell/dar_tre_comeon.ogg
 }
 
 sound oq4_vo_dar_harvestleg {
@@ -417,7 +417,7 @@ sound oq4_vo_dar_harvestleg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_harvestleg.wav
+	sound/vo_openq4/darnell/dar_harvestleg.ogg
 }
 
 sound oq4_vo_dar_tre_behindyou {
@@ -425,7 +425,7 @@ sound oq4_vo_dar_tre_behindyou {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_behindyou.wav
+	sound/vo_openq4/darnell/dar_tre_behindyou.ogg
 }
 
 sound oq4_vo_dar_tre_again123move {
@@ -433,7 +433,7 @@ sound oq4_vo_dar_tre_again123move {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_again123move.wav
+	sound/vo_openq4/darnell/dar_tre_again123move.ogg
 }
 
 sound oq4_vo_tak_tre_urgmove2 {
@@ -441,7 +441,7 @@ sound oq4_vo_tak_tre_urgmove2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/tak_tre_urgmove2.wav
+	sound/vo_openq4/darnell/tak_tre_urgmove2.ogg
 }
 
 sound oq4_vo_dar_tre_letsgo {
@@ -449,7 +449,7 @@ sound oq4_vo_dar_tre_letsgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_letsgo.wav
+	sound/vo_openq4/darnell/dar_tre_letsgo.ogg
 }
 
 sound oq4_vo_dar_tre_stroggturrets {
@@ -457,7 +457,7 @@ sound oq4_vo_dar_tre_stroggturrets {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_stroggturrets.wav
+	sound/vo_openq4/darnell/dar_tre_stroggturrets.ogg
 }
 
 sound oq4_vo_dar_tre_shreds {
@@ -465,7 +465,7 @@ sound oq4_vo_dar_tre_shreds {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_shreds.wav
+	sound/vo_openq4/darnell/dar_tre_shreds.ogg
 }
 
 sound oq4_vo_dar_tre_movereload {
@@ -473,7 +473,7 @@ sound oq4_vo_dar_tre_movereload {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/dar_tre_movereload.wav
+	sound/vo_openq4/darnell/dar_tre_movereload.ogg
 }
 
 sound oq4_vo_darn_ltmitchwnd {
@@ -481,7 +481,7 @@ sound oq4_vo_darn_ltmitchwnd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_ltmitchwnd.wav
+	sound/vo_openq4/darnell/darn_ltmitchwnd.ogg
 }
 
 sound oq4_vo_darn_yessir {
@@ -489,7 +489,7 @@ sound oq4_vo_darn_yessir {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_yessir.wav
+	sound/vo_openq4/darnell/darn_yessir.ogg
 }
 
 sound oq4_vo_darn_mitchlocterm {
@@ -497,7 +497,7 @@ sound oq4_vo_darn_mitchlocterm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_mitchlocterm.wav
+	sound/vo_openq4/darnell/darn_mitchlocterm.ogg
 }
 
 sound oq4_vo_darn_copylttell {
@@ -505,7 +505,7 @@ sound oq4_vo_darn_copylttell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_copylttell.wav
+	sound/vo_openq4/darnell/darn_copylttell.ogg
 }
 
 sound oq4_vo_darn_gladjoin {
@@ -513,7 +513,7 @@ sound oq4_vo_darn_gladjoin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gladjoin.wav
+	sound/vo_openq4/darnell/darn_gladjoin.ogg
 }
 
 sound oq4_vo_darn_calmmitch {
@@ -521,7 +521,7 @@ sound oq4_vo_darn_calmmitch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_calmmitch.wav
+	sound/vo_openq4/darnell/darn_calmmitch.ogg
 }
 
 sound oq4_vo_darn_strogg3 {
@@ -529,7 +529,7 @@ sound oq4_vo_darn_strogg3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_strogg3.wav
+	sound/vo_openq4/darnell/darn_strogg3.ogg
 }
 
 sound oq4_vo_darn_greatmake {
@@ -537,7 +537,7 @@ sound oq4_vo_darn_greatmake {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_greatmake.wav
+	sound/vo_openq4/darnell/darn_greatmake.ogg
 }
 
 sound oq4_vo_darn_darndekrais {
@@ -545,7 +545,7 @@ sound oq4_vo_darn_darndekrais {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_darndekrais.wav
+	sound/vo_openq4/darnell/darn_darndekrais.ogg
 }
 
 sound oq4_vo_darn_squibsdont {
@@ -553,7 +553,7 @@ sound oq4_vo_darn_squibsdont {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_squibsdont.wav
+	sound/vo_openq4/darnell/darn_squibsdont.ogg
 }
 
 sound oq4_vo_darn_hmmonlyway {
@@ -561,7 +561,7 @@ sound oq4_vo_darn_hmmonlyway {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_hmmonlyway.wav
+	sound/vo_openq4/darnell/darn_hmmonlyway.ogg
 }
 
 sound oq4_vo_darn_takgetunderths {
@@ -569,7 +569,7 @@ sound oq4_vo_darn_takgetunderths {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takgetunderths.wav
+	sound/vo_openq4/darnell/darn_takgetunderths.ogg
 }
 
 sound oq4_vo_darn_takgetdoor {
@@ -577,7 +577,7 @@ sound oq4_vo_darn_takgetdoor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takgetdoor.wav
+	sound/vo_openq4/darnell/darn_takgetdoor.ogg
 }
 
 sound oq4_vo_darn_pain {
@@ -585,7 +585,7 @@ sound oq4_vo_darn_pain {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_pain.wav
+	sound/vo_openq4/darnell/darn_pain.ogg
 }
 
 sound oq4_vo_darn_dekseefind {
@@ -593,7 +593,7 @@ sound oq4_vo_darn_dekseefind {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekseefind.wav
+	sound/vo_openq4/darnell/darn_dekseefind.ogg
 }
 
 sound oq4_vo_darn_takfindany {
@@ -601,7 +601,7 @@ sound oq4_vo_darn_takfindany {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takfindany.wav
+	sound/vo_openq4/darnell/darn_takfindany.ogg
 }
 
 sound oq4_vo_darn_dekforget {
@@ -609,7 +609,7 @@ sound oq4_vo_darn_dekforget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekforget.wav
+	sound/vo_openq4/darnell/darn_dekforget.ogg
 }
 
 sound oq4_vo_darn_dekgothru {
@@ -617,7 +617,7 @@ sound oq4_vo_darn_dekgothru {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekgothru.wav
+	sound/vo_openq4/darnell/darn_dekgothru.ogg
 }
 
 sound oq4_vo_darn_dekhrry {
@@ -625,7 +625,7 @@ sound oq4_vo_darn_dekhrry {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekhrry.wav
+	sound/vo_openq4/darnell/darn_dekhrry.ogg
 }
 
 sound oq4_vo_darn_comondek {
@@ -633,7 +633,7 @@ sound oq4_vo_darn_comondek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_comondek.wav
+	sound/vo_openq4/darnell/darn_comondek.ogg
 }
 
 sound oq4_vo_darn_pain2 {
@@ -641,7 +641,7 @@ sound oq4_vo_darn_pain2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_pain2.wav
+	sound/vo_openq4/darnell/darn_pain2.ogg
 }
 
 sound oq4_vo_darn_takmeetmarks {
@@ -649,7 +649,7 @@ sound oq4_vo_darn_takmeetmarks {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takmeetmarks.wav
+	sound/vo_openq4/darnell/darn_takmeetmarks.ogg
 }
 
 sound oq4_vo_darn_itnotthatbg {
@@ -657,7 +657,7 @@ sound oq4_vo_darn_itnotthatbg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_itnotthatbg.wav
+	sound/vo_openq4/darnell/darn_itnotthatbg.ogg
 }
 
 sound oq4_vo_darn_alrightvans {
@@ -665,7 +665,7 @@ sound oq4_vo_darn_alrightvans {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_alrightvans.wav
+	sound/vo_openq4/darnell/darn_alrightvans.ogg
 }
 
 sound oq4_vo_darn_townsatk {
@@ -673,7 +673,7 @@ sound oq4_vo_darn_townsatk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_townsatk.wav
+	sound/vo_openq4/darnell/darn_townsatk.ogg
 }
 
 sound oq4_vo_darn_goodhobtakdek {
@@ -681,7 +681,7 @@ sound oq4_vo_darn_goodhobtakdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_goodhobtakdek.wav
+	sound/vo_openq4/darnell/darn_goodhobtakdek.ogg
 }
 
 sound oq4_vo_darn_whathellwar {
@@ -689,7 +689,7 @@ sound oq4_vo_darn_whathellwar {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_whathellwar.wav
+	sound/vo_openq4/darnell/darn_whathellwar.ogg
 }
 
 sound oq4_vo_darnell_wetwomen {
@@ -697,7 +697,7 @@ sound oq4_vo_darnell_wetwomen {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darnell_wetwomen.wav
+	sound/vo_openq4/darnell/darnell_wetwomen.ogg
 }
 
 sound oq4_vo_darn_topsideturr {
@@ -705,7 +705,7 @@ sound oq4_vo_darn_topsideturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_topsideturr.wav
+	sound/vo_openq4/darnell/darn_topsideturr.ogg
 }
 
 sound oq4_vo_darn_gotalock {
@@ -713,7 +713,7 @@ sound oq4_vo_darn_gotalock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gotalock.wav
+	sound/vo_openq4/darnell/darn_gotalock.ogg
 }
 
 sound oq4_vo_darn_watchtarg {
@@ -721,7 +721,7 @@ sound oq4_vo_darn_watchtarg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_watchtarg.wav
+	sound/vo_openq4/darnell/darn_watchtarg.ogg
 }
 
 sound oq4_vo_darn_flydown {
@@ -729,7 +729,7 @@ sound oq4_vo_darn_flydown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_flydown.wav
+	sound/vo_openq4/darnell/darn_flydown.ogg
 }
 
 sound oq4_vo_darn_destdown {
@@ -737,7 +737,7 @@ sound oq4_vo_darn_destdown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_destdown.wav
+	sound/vo_openq4/darnell/darn_destdown.ogg
 }
 
 sound oq4_vo_darn_threemore {
@@ -745,7 +745,7 @@ sound oq4_vo_darn_threemore {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_threemore.wav
+	sound/vo_openq4/darnell/darn_threemore.ogg
 }
 
 sound oq4_vo_darn_cannonsuseless {
@@ -753,7 +753,7 @@ sound oq4_vo_darn_cannonsuseless {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_cannonsuseless.wav
+	sound/vo_openq4/darnell/darn_cannonsuseless.ogg
 }
 
 sound oq4_vo_darn_illkeepcov {
@@ -761,7 +761,7 @@ sound oq4_vo_darn_illkeepcov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_illkeepcov.wav
+	sound/vo_openq4/darnell/darn_illkeepcov.ogg
 }
 
 sound oq4_vo_darn_rogerthtlt {
@@ -769,7 +769,7 @@ sound oq4_vo_darn_rogerthtlt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_rogerthtlt.wav
+	sound/vo_openq4/darnell/darn_rogerthtlt.ogg
 }
 
 sound oq4_vo_darn_shitgunsdead {
@@ -777,7 +777,7 @@ sound oq4_vo_darn_shitgunsdead {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_shitgunsdead.wav
+	sound/vo_openq4/darnell/darn_shitgunsdead.ogg
 }
 
 sound oq4_vo_darn_sittduck {
@@ -785,7 +785,7 @@ sound oq4_vo_darn_sittduck {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_sittduck.wav
+	sound/vo_openq4/darnell/darn_sittduck.ogg
 }
 
 sound oq4_vo_darn_firingweback {
@@ -793,7 +793,7 @@ sound oq4_vo_darn_firingweback {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_firingweback.wav
+	sound/vo_openq4/darnell/darn_firingweback.ogg
 }
 
 sound oq4_vo_darn_ishldbrt {
@@ -801,7 +801,7 @@ sound oq4_vo_darn_ishldbrt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_ishldbrt.wav
+	sound/vo_openq4/darnell/darn_ishldbrt.ogg
 }
 
 sound oq4_vo_darn_justlikeold {
@@ -809,7 +809,7 @@ sound oq4_vo_darn_justlikeold {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_justlikeold.wav
+	sound/vo_openq4/darnell/darn_justlikeold.ogg
 }
 
 sound oq4_vo_darn_letsgetmov {
@@ -817,7 +817,7 @@ sound oq4_vo_darn_letsgetmov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_letsgetmov.wav
+	sound/vo_openq4/darnell/darn_letsgetmov.ogg
 }
 
 sound oq4_vo_darn_shittrig {
@@ -825,7 +825,7 @@ sound oq4_vo_darn_shittrig {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_shittrig.wav
+	sound/vo_openq4/darnell/darn_shittrig.ogg
 }
 
 sound oq4_vo_darn_ifoundh {
@@ -833,7 +833,7 @@ sound oq4_vo_darn_ifoundh {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_ifoundh.wav
+	sound/vo_openq4/darnell/darn_ifoundh.ogg
 }
 
 sound oq4_vo_darn_overhere3 {
@@ -841,7 +841,7 @@ sound oq4_vo_darn_overhere3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_overhere3.wav
+	sound/vo_openq4/darnell/darn_overhere3.ogg
 }
 
 sound oq4_vo_darn_thistunn {
@@ -849,7 +849,7 @@ sound oq4_vo_darn_thistunn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_thistunn.wav
+	sound/vo_openq4/darnell/darn_thistunn.ogg
 }
 
 sound oq4_vo_darn_imonit {
@@ -857,7 +857,7 @@ sound oq4_vo_darn_imonit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_imonit.wav
+	sound/vo_openq4/darnell/darn_imonit.ogg
 }
 
 sound oq4_vo_darn_iseeit {
@@ -865,7 +865,7 @@ sound oq4_vo_darn_iseeit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_iseeit.wav
+	sound/vo_openq4/darnell/darn_iseeit.ogg
 }
 
 sound oq4_vo_darn_gettclose {
@@ -873,7 +873,7 @@ sound oq4_vo_darn_gettclose {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gettclose.wav
+	sound/vo_openq4/darnell/darn_gettclose.ogg
 }
 
 sound oq4_vo_darn_almostthr {
@@ -881,7 +881,7 @@ sound oq4_vo_darn_almostthr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_almostthr.wav
+	sound/vo_openq4/darnell/darn_almostthr.ogg
 }
 
 sound oq4_vo_darn_gotitkeep {
@@ -889,7 +889,7 @@ sound oq4_vo_darn_gotitkeep {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gotitkeep.wav
+	sound/vo_openq4/darnell/darn_gotitkeep.ogg
 }
 
 sound oq4_vo_darn_lookcondits {
@@ -897,7 +897,7 @@ sound oq4_vo_darn_lookcondits {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_lookcondits.wav
+	sound/vo_openq4/darnell/darn_lookcondits.ogg
 }
 
 sound oq4_vo_darn_anystrauss {
@@ -905,7 +905,7 @@ sound oq4_vo_darn_anystrauss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_anystrauss.wav
+	sound/vo_openq4/darnell/darn_anystrauss.ogg
 }
 
 sound oq4_vo_darn_falcsqenroute {
@@ -913,7 +913,7 @@ sound oq4_vo_darn_falcsqenroute {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_falcsqenroute.wav
+	sound/vo_openq4/darnell/darn_falcsqenroute.ogg
 }
 
 sound oq4_vo_darn_dekifyouman {
@@ -921,7 +921,7 @@ sound oq4_vo_darn_dekifyouman {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dekifyouman.wav
+	sound/vo_openq4/darnell/darn_dekifyouman.ogg
 }
 
 sound oq4_vo_darn_incom3 {
@@ -929,7 +929,7 @@ sound oq4_vo_darn_incom3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_incom3.wav
+	sound/vo_openq4/darnell/darn_incom3.ogg
 }
 
 sound oq4_vo_darn_aboveus {
@@ -937,7 +937,7 @@ sound oq4_vo_darn_aboveus {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_aboveus.wav
+	sound/vo_openq4/darnell/darn_aboveus.ogg
 }
 
 sound oq4_vo_darn_foxsquad {
@@ -945,7 +945,7 @@ sound oq4_vo_darn_foxsquad {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_foxsquad.wav
+	sound/vo_openq4/darnell/darn_foxsquad.ogg
 }
 
 sound oq4_vo_darn_whatgoon {
@@ -953,7 +953,7 @@ sound oq4_vo_darn_whatgoon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_whatgoon.wav
+	sound/vo_openq4/darnell/darn_whatgoon.ogg
 }
 
 sound oq4_vo_darn_wednttime {
@@ -961,7 +961,7 @@ sound oq4_vo_darn_wednttime {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wednttime.wav
+	sound/vo_openq4/darnell/darn_wednttime.ogg
 }
 
 sound oq4_vo_darn_lookslikeweatt {
@@ -969,7 +969,7 @@ sound oq4_vo_darn_lookslikeweatt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_lookslikeweatt.wav
+	sound/vo_openq4/darnell/darn_lookslikeweatt.ogg
 }
 
 sound oq4_vo_darn_wherestrss {
@@ -977,7 +977,7 @@ sound oq4_vo_darn_wherestrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wherestrss.wav
+	sound/vo_openq4/darnell/darn_wherestrss.ogg
 }
 
 sound oq4_vo_darn_whattalk {
@@ -985,7 +985,7 @@ sound oq4_vo_darn_whattalk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_whattalk.wav
+	sound/vo_openq4/darnell/darn_whattalk.ogg
 }
 
 sound oq4_vo_darn_takfndstrs {
@@ -993,7 +993,7 @@ sound oq4_vo_darn_takfndstrs {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takfndstrs.wav
+	sound/vo_openq4/darnell/darn_takfndstrs.ogg
 }
 
 sound oq4_vo_darn_whathapp {
@@ -1001,7 +1001,7 @@ sound oq4_vo_darn_whathapp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_whathapp.wav
+	sound/vo_openq4/darnell/darn_whathapp.ogg
 }
 
 sound oq4_vo_darn_secdoors {
@@ -1009,7 +1009,7 @@ sound oq4_vo_darn_secdoors {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_secdoors.wav
+	sound/vo_openq4/darnell/darn_secdoors.ogg
 }
 
 sound oq4_vo_darn_weholed {
@@ -1017,7 +1017,7 @@ sound oq4_vo_darn_weholed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_weholed.wav
+	sound/vo_openq4/darnell/darn_weholed.ogg
 }
 
 sound oq4_vo_darn_openfire {
@@ -1025,7 +1025,7 @@ sound oq4_vo_darn_openfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_openfire.wav
+	sound/vo_openq4/darnell/darn_openfire.ogg
 }
 
 sound oq4_vo_darn_navamarkwhr {
@@ -1033,7 +1033,7 @@ sound oq4_vo_darn_navamarkwhr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_navamarkwhr.wav
+	sound/vo_openq4/darnell/darn_navamarkwhr.ogg
 }
 
 sound oq4_vo_darn_howlongwe {
@@ -1041,7 +1041,7 @@ sound oq4_vo_darn_howlongwe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_howlongwe.wav
+	sound/vo_openq4/darnell/darn_howlongwe.ogg
 }
 
 sound oq4_vo_darn_wegotincom {
@@ -1049,7 +1049,7 @@ sound oq4_vo_darn_wegotincom {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wegotincom.wav
+	sound/vo_openq4/darnell/darn_wegotincom.ogg
 }
 
 sound oq4_vo_darn_foxmeet {
@@ -1057,7 +1057,7 @@ sound oq4_vo_darn_foxmeet {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_foxmeet.wav
+	sound/vo_openq4/darnell/darn_foxmeet.ogg
 }
 
 sound oq4_vo_darn_dammitch {
@@ -1065,7 +1065,7 @@ sound oq4_vo_darn_dammitch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_dammitch.wav
+	sound/vo_openq4/darnell/darn_dammitch.ogg
 }
 
 sound oq4_vo_darn_roomclr {
@@ -1073,7 +1073,7 @@ sound oq4_vo_darn_roomclr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_roomclr.wav
+	sound/vo_openq4/darnell/darn_roomclr.ogg
 }
 
 sound oq4_vo_darn_allclr {
@@ -1081,7 +1081,7 @@ sound oq4_vo_darn_allclr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_allclr.wav
+	sound/vo_openq4/darnell/darn_allclr.ogg
 }
 
 sound oq4_vo_darn_takmoveup {
@@ -1089,7 +1089,7 @@ sound oq4_vo_darn_takmoveup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_takmoveup.wav
+	sound/vo_openq4/darnell/darn_takmoveup.ogg
 }
 
 sound oq4_vo_darn_taklift {
@@ -1097,7 +1097,7 @@ sound oq4_vo_darn_taklift {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_taklift.wav
+	sound/vo_openq4/darnell/darn_taklift.ogg
 }
 
 sound oq4_vo_darn_evlift {
@@ -1105,7 +1105,7 @@ sound oq4_vo_darn_evlift {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_evlift.wav
+	sound/vo_openq4/darnell/darn_evlift.ogg
 }
 
 sound oq4_vo_darn_ahwhthell {
@@ -1113,7 +1113,7 @@ sound oq4_vo_darn_ahwhthell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_ahwhthell.wav
+	sound/vo_openq4/darnell/darn_ahwhthell.ogg
 }
 
 sound oq4_vo_darn_getout {
@@ -1121,7 +1121,7 @@ sound oq4_vo_darn_getout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_getout.wav
+	sound/vo_openq4/darnell/darn_getout.ogg
 }
 
 sound oq4_vo_darn_workloc {
@@ -1129,7 +1129,7 @@ sound oq4_vo_darn_workloc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_workloc.wav
+	sound/vo_openq4/darnell/darn_workloc.ogg
 }
 
 sound oq4_vo_darn_hardbrass {
@@ -1137,7 +1137,7 @@ sound oq4_vo_darn_hardbrass {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_hardbrass.wav
+	sound/vo_openq4/darnell/darn_hardbrass.ogg
 }
 
 sound oq4_vo_darn_sndtort {
@@ -1145,7 +1145,7 @@ sound oq4_vo_darn_sndtort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_sndtort.wav
+	sound/vo_openq4/darnell/darn_sndtort.ogg
 }
 
 sound oq4_vo_darn_overdef {
@@ -1153,7 +1153,7 @@ sound oq4_vo_darn_overdef {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_overdef.wav
+	sound/vo_openq4/darnell/darn_overdef.ogg
 }
 
 sound oq4_vo_darn_wasted {
@@ -1161,7 +1161,7 @@ sound oq4_vo_darn_wasted {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wasted.wav
+	sound/vo_openq4/darnell/darn_wasted.ogg
 }
 
 sound oq4_vo_darn_notime {
@@ -1169,7 +1169,7 @@ sound oq4_vo_darn_notime {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_notime.wav
+	sound/vo_openq4/darnell/darn_notime.ogg
 }
 
 sound oq4_vo_darn_getmv {
@@ -1177,7 +1177,7 @@ sound oq4_vo_darn_getmv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_getmv.wav
+	sound/vo_openq4/darnell/darn_getmv.ogg
 }
 
 sound oq4_vo_darn_comeon5 {
@@ -1185,7 +1185,7 @@ sound oq4_vo_darn_comeon5 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_comeon5.wav
+	sound/vo_openq4/darnell/darn_comeon5.ogg
 }
 
 sound oq4_vo_darn_reactcrit {
@@ -1193,7 +1193,7 @@ sound oq4_vo_darn_reactcrit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_reactcrit.wav
+	sound/vo_openq4/darnell/darn_reactcrit.ogg
 }
 
 sound oq4_vo_darn_ihopeshipt {
@@ -1201,7 +1201,7 @@ sound oq4_vo_darn_ihopeshipt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_ihopeshipt.wav
+	sound/vo_openq4/darnell/darn_ihopeshipt.ogg
 }
 
 sound oq4_vo_darn_haulassdeklk {
@@ -1209,7 +1209,7 @@ sound oq4_vo_darn_haulassdeklk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_haulassdeklk.wav
+	sound/vo_openq4/darnell/darn_haulassdeklk.ogg
 }
 
 sound oq4_vo_darn_gettocryo {
@@ -1217,7 +1217,7 @@ sound oq4_vo_darn_gettocryo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_gettocryo.wav
+	sound/vo_openq4/darnell/darn_gettocryo.ogg
 }
 
 sound oq4_vo_darn_sargeem {
@@ -1225,7 +1225,7 @@ sound oq4_vo_darn_sargeem {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_sargeem.wav
+	sound/vo_openq4/darnell/darn_sargeem.ogg
 }
 
 sound oq4_vo_darn_shitlock {
@@ -1233,7 +1233,7 @@ sound oq4_vo_darn_shitlock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_shitlock.wav
+	sound/vo_openq4/darnell/darn_shitlock.ogg
 }
 
 sound oq4_vo_darn_harvest {
@@ -1241,7 +1241,7 @@ sound oq4_vo_darn_harvest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_harvest.wav
+	sound/vo_openq4/darnell/darn_harvest.ogg
 }
 
 sound oq4_vo_darn_wealmost {
@@ -1249,7 +1249,7 @@ sound oq4_vo_darn_wealmost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_wealmost.wav
+	sound/vo_openq4/darnell/darn_wealmost.ogg
 }
 
 sound oq4_vo_darn_lookout2 {
@@ -1257,7 +1257,7 @@ sound oq4_vo_darn_lookout2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_lookout2.wav
+	sound/vo_openq4/darnell/darn_lookout2.ogg
 }
 
 sound oq4_vo_darn_private {
@@ -1265,7 +1265,7 @@ sound oq4_vo_darn_private {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_private.wav
+	sound/vo_openq4/darnell/darn_private.ogg
 }
 
 sound oq4_vo_darn_aliveprime {
@@ -1273,7 +1273,7 @@ sound oq4_vo_darn_aliveprime {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_aliveprime.wav
+	sound/vo_openq4/darnell/darn_aliveprime.ogg
 }
 
 sound oq4_vo_darn_whatmattb {
@@ -1281,7 +1281,7 @@ sound oq4_vo_darn_whatmattb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_whatmattb.wav
+	sound/vo_openq4/darnell/darn_whatmattb.ogg
 }
 
 sound oq4_vo_darn_solaterthn {
@@ -1289,7 +1289,7 @@ sound oq4_vo_darn_solaterthn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_solaterthn.wav
+	sound/vo_openq4/darnell/darn_solaterthn.ogg
 }
 
 sound oq4_vo_darn_therecryoc {
@@ -1297,7 +1297,7 @@ sound oq4_vo_darn_therecryoc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_therecryoc.wav
+	sound/vo_openq4/darnell/darn_therecryoc.ogg
 }
 
 sound oq4_vo_darn_noprobfiretm {
@@ -1305,7 +1305,7 @@ sound oq4_vo_darn_noprobfiretm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_noprobfiretm.wav
+	sound/vo_openq4/darnell/darn_noprobfiretm.ogg
 }
 
 sound oq4_vo_darn_holyshitcold {
@@ -1313,7 +1313,7 @@ sound oq4_vo_darn_holyshitcold {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_holyshitcold.wav
+	sound/vo_openq4/darnell/darn_holyshitcold.ogg
 }
 
 sound oq4_vo_darn_die {
@@ -1321,5 +1321,5 @@ sound oq4_vo_darn_die {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/darnell/darn_die.wav
+	sound/vo_openq4/darnell/darn_die.ogg
 }
