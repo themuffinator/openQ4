@@ -60,6 +60,7 @@ public:
 	float SearchComputeWeightRange( float & ) { return 0; }
 	float SearchComputeWeight() { return 0; }
 	bool TestValid( aasFeature_t *feature, float ) { seen.push_back( feature->id ); return true; }
+	bool IsRejected( const aasFeature_t * ) const { return false; }
 	void Search();
 };
 #ifndef AAS_TACTICAL_TEST_INCLUDE
