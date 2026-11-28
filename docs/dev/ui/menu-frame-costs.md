@@ -198,7 +198,8 @@ and Join Game's sorting, filters and player search behaved as before
 
 ## Found, not fixed
 - **Every Awakening page still carries 2.3 MB of snow and frost** and loads
-  about 100 ms slower than its Quake 4 twin. Merging the flakes into a few
+  about 100 ms slower than its Quake 4 twin (28 November: they now draw
+  hard-edged, which made their frames cheap, not their load; below). Merging the flakes into a few
   paths cut the pause's load by a third, but made each recompile slower
   (coverage then works across the whole layer's bounds), so the flakes stay
   separate paths.
@@ -206,6 +207,54 @@ and Join Game's sorting, filters and player search behaved as before
   settings pages' design: the value column leaves every language's label two
   lines. Create Server's map list ends half a row down, as the stock list's
   210 u of 20 u rows does.
+
+## The Awakening frame at high resolution, 28 November 2026
+
+The rounds above measured at 1280x720, where the Awakening pages' remaining
+cost hid. At 2560x1440 on Vulkan (`ui_retainedProfile 90`, hidden window, The
+Awakening on m01) the pause drew at 29 frames a second, the SETTINGS hub over
+it at 16 and GAME OPTIONS at 22, against a steady 60 for the Quake 4 pages.
+Retained CPU was 20, 41 and 17 ms a frame, and it followed the vertices
+submitted: 0.75, 1.29 and 0.74 million, against 0.20, 0.34 and 0.19 million.
+
+- **Antialiased soft art cost a rectangle per pixel row.** Analytic coverage
+  emits a rectangle for every antialiased row of every path, so the frost's
+  3,500 crystal ribbons, the rim light's ten nested strokes and the feather's
+  eight came to about 600,000 vertices a page at 2560x1312, growing with the
+  resolution (benchmark strip test: crystals 360,000, rim and band 143,000,
+  feather 113,000). The snow's drift also still recompiled its coverage every
+  few frames (13 ms spikes, `p95`).
+- **A whole rim went missing at some sizes.** The nested strokes' joins
+  overlap by about 3.5e-4 of a pixel after tessellation; at 2560x1440 that
+  passed the rasterizer's 1e-4 tolerance, and the failing path
+  (`band-bottom-art/rim-2`) was dropped. The title wordmark's K halo fails
+  the same way at 1280x720.
+
+**What changed.** `soft()` in `tools/ui/retained_awakening.py` draws that art
+with hard pixel edges (`"antialias": false`): the crystals, the rim and
+feather strokes, the snow and the carved slots' feathering. Hard-edged fills
+compile once into local triangles and move without recompiling. The crystals
+are 0.4 u wider (`FROST_PAD`) and the farthest flakes at least a pixel
+across, so nothing breaks up at 720 lines. The rasterizer clamps residue
+under half an 8-bit alpha step (1/512) instead of 1e-4
+(`src/ui/retained/Vector.cpp`); genuine overlap still sums to whole pixels
+and is still rejected.
+
+| Awakening page (benchmark, 2560x1440) | Vertices before | After | Frame p95 before | After |
+| --- | ---: | ---: | ---: | ---: |
+| Pause, `open` | 571,483 (1920x1080) | 159,336 | 14.6 ms | 1.4 ms |
+| SETTINGS, `onActivate` | 740,191 (2538x1312) | 152,700 | 12.7 ms | 0.3 ms |
+| GAME OPTIONS, `onActivate` | 740,836 (engine) | 150,636 | | 2.4 ms |
+
+In the engine at 2560x1440 on Vulkan the pause and GAME OPTIONS now hold 60
+frames a second (retained CPU 5.5 and 6.5 ms, 0.21 and 0.19 million
+vertices), and SETTINGS over the pause submits 0.31 million vertices, in the
+Quake 4 pages' range. The machine was shared and loaded: back-to-back runs
+put both families' SETTINGS hubs anywhere from 5 to 27 ms. Captures at
+1280x720 (OpenGL) and 2560x1440 (Vulkan) look as before; the crystals read a
+little crisper at 720 lines. Pointer hover, clicks, a list and LOAD DEFAULTS
+behave as on the Quake 4 pages. Kit: `.tmp/awk-menus/` (`probe.py`,
+`strip.py`, `variant.py`, `layers.py`, cfgs and runs).
 
 ## Evidence, 20 November 2026
 

@@ -206,6 +206,22 @@ def shape_path(ident: str, shape: Shape, **paint) -> dict:
     return result
 
 
+def soft(paths: list) -> list:
+    """Soft artwork drawn with hard pixel edges ("antialias": false): the
+    rim light's and feather's nested strokes of a few percent alpha, the
+    frost's crystals, the snow and the carved slots' feathering. Analytic
+    coverage there shows no difference but costs a rectangle for every
+    antialiased pixel row of every path: the frame alone came to about
+    600,000 vertices a page at 2560x1312, so a page and the pause behind it
+    drew at 16 frames a second, and the snow's motion rebuilt its coverage
+    every few frames (13 ms spikes). Hard-edged fills compile once and move
+    as cached triangles. The rasterizer also never sees the strokes' joins,
+    whose overlap residue dropped a whole rim at some sizes (2560x1440)."""
+    for path in paths:
+        path["antialias"] = False
+    return paths
+
+
 def circle(shape: Shape, cx: float, cy: float, r: float) -> None:
     k = 0.5523 * r
     shape.ops += [("M", cx + r, cy), ("C", cx + r, cy + k, cx + k, cy + r, cx, cy + r), ("C", cx - k, cy + r, cx - r, cy + k, cx - r, cy),
@@ -256,9 +272,9 @@ def edge_strokes(ident: str, ops: list, colour_hex: str, peak: float, reach_u: f
     along an edge whose accumulated alpha falls near-linearly from `peak` at
     the edge to nothing `reach_u` away."""
     alpha = 1 - (1 - peak) ** (1 / steps)
-    return [shape_path(f"{ident}-{index}", view_shape(ops), stroke=stroke(solid(tint(colour_hex, round(alpha, 4))),
+    return soft([shape_path(f"{ident}-{index}", view_shape(ops), stroke=stroke(solid(tint(colour_hex, round(alpha, 4))),
                                                                           2 * reach_u * U * index / steps, minimum=0, join="round"))
-            for index in range(steps, 0, -1)]
+            for index in range(steps, 0, -1)])
 
 
 def band_fill(ops: list, top: bool) -> list:
@@ -347,6 +363,11 @@ def frost_seeds(rand, top: bool) -> tuple:
     return middle, corners[0], corners[1]
 
 
+# u added to every crystal's width: hard-edged (soft()) ribbons under a pixel
+# wide would break up where antialiased ones faded, at 720 lines most of all.
+FROST_PAD = 0.4
+
+
 def ribbon_pieces(branch, cuts: list) -> list:
     """A branch's tapered ribbon cut into pieces by distance from its root:
     [(bin, polygon points)]."""
@@ -368,6 +389,7 @@ def ribbon_pieces(branch, cuts: list) -> list:
         for s in samples:
             x, y, w, dx, dy = at(s)
             n = math.hypot(dx, dy) or 1
+            w += FROST_PAD
             nx, ny = -dy / n * w / 2, dx / n * w / 2
             left.append((x + nx, y + ny)); right.append((x - nx, y - ny))
         pieces.append((index, left + right[::-1]))
@@ -397,7 +419,7 @@ def frost_layers(prefix: str, top: bool) -> tuple:
                     shape.ops = [("M" if i == 0 else "L", offset + U * x, U * y) for i, (x, y) in enumerate(polygon)] + [("Z",)]
                     paths.append(shape_path(f"r{len(paths)}", shape, fill=solid(tint(FROST, round(0.8 * branch[3], 2)))))
             if paths:
-                parts.append(vector(f"{prefix}-{index}-{anchor}", {**box, "pointer-events": keyword("none")}, paths))
+                parts.append(vector(f"{prefix}-{index}-{anchor}", {**box, "pointer-events": keyword("none")}, soft(paths)))
         layers.append(group(f"{prefix}-{index}", {**FULL, "opacity": number(1), "pointer-events": keyword("none")}, parts))
     return layers
 
@@ -424,7 +446,7 @@ def carve(ident: str, x_fraction: float, left_dp: float, top_dp: float, width_dp
         x0, y0, x1, y1 = left_dp - grow_by, top_dp - grow_by, left_dp + width_dp + grow_by, top_dp + height_dp + grow_by
         shape.ops = [("M", x0, y0), ("L", x1, y0), ("L", x1, y1), ("L", x0, y1), ("Z",)]
         paths.append(shape_path(f"s{step}", shape, fill=solid([0, 0, 0, 1.0 if step == 0 else 0.25])))
-    return vector(ident, {**FULL, "opacity": number(opacity), "pointer-events": keyword("none")}, paths)
+    return vector(ident, {**FULL, "opacity": number(opacity), "pointer-events": keyword("none")}, soft(paths))
 
 
 PAUSE_CARVES = {"top": [("carve-title", 0.5, -CANVAS_W / 2 + U * 37, U * 19, U * 214, U * 18.3, 0)],
@@ -816,7 +838,8 @@ def snow_layer(ident: str, rand, density: float, rmin: float, rmax: float, alpha
             cx, cy, rr = U * (x + dx + WIDE), U * (y + dy), U * r
             if rr < 1.5:
                 # a far flake is under 1.5 dp: a square reads as the same dot
-                side = rr * 0.886
+                # at least a pixel across, so a hard-edged (soft()) dot never misses every pixel centre
+                side = max(rr * 0.886, 0.55)
                 flake.ops = [("M", cx - side, cy - side), ("L", cx + side, cy - side), ("L", cx + side, cy + side), ("L", cx - side, cy + side), ("Z",)]
             else:
                 circle(flake, cx, cy, rr)
@@ -824,7 +847,7 @@ def snow_layer(ident: str, rand, density: float, rmin: float, rmax: float, alpha
     loop_ms = round(480 / speed * 1000)
     box = {**absolute(top=0, height=720, width=CANVAS_W + U * (2 * WIDE + 200)), "left": length(50, "%"),
            "margin-left": length(-CANVAS_W / 2 - U * WIDE)}
-    return vector(ident, {**box, "transform": transform(), "pointer-events": keyword("none")}, paths), loop_ms
+    return vector(ident, {**box, "transform": transform(), "pointer-events": keyword("none")}, soft(paths)), loop_ms
 
 
 def haze() -> dict:

@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The Awakening's menus run smoothly at high resolutions, 28 November 2026
+
+- **The Awakening's pause and settings menus hold your full frame rate.** At
+  2560x1440 the pause drew at 29 frames a second, the SETTINGS page at 16 and
+  GAME OPTIONS at 22, because their frost, snow and glowing frame edges were
+  drawn with per-pixel smoothing that cost about four times the vertices of
+  Quake 4's menus. They now draw that soft art with hard edges, where the
+  smoothing never showed, and keep pace as Quake 4's menus do. They look the
+  same; the frost reads a little crisper at 720 lines.
+- **No more missing frame edges.** At some window sizes (2560x1440 among
+  them) a page's glowing frame edge, and on the title the wordmark's K halo,
+  failed to draw because of a rounding residue the vector renderer rejected;
+  it now clamps residue under half a colour step.
+- **What to do.** Nothing: update openQ4 as usual.
+- Evidence: hidden Awakening probes on m01 at 1280x720 (OpenGL) and 2560x1440
+  (Vulkan), `ui_retainedProfile` before and after, offline benchmarks, and
+  pointer, list and confirmation checks against the Quake 4 pages; native UI
+  tests pass. Details: [menu frame costs](ui/menu-frame-costs.md#the-awakening-frame-at-high-resolution-28-november-2026).
+
 ## Tak fights while he comes to repair your armour, 28 November 2026
 
 - **Tak shoots back** (all Awakening missions). You start every level with no

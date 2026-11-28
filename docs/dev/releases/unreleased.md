@@ -591,6 +591,13 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **The Awakening's pause and settings menus run smoothly at high
+  resolutions.** At 2560x1440 they drew at 16 to 29 frames a second, because
+  their frost, snow and glowing frame edges were drawn with costly smoothing
+  on every pixel row; they now hold your full frame rate, as Quake 4's menus
+  do, and look the same. At some window sizes (2560x1440 among them) a
+  frame's glowing edge, or the title menu's wordmark halo, could also vanish;
+  they now always draw.
 - **The first launch gets to the menu several seconds sooner**, from openPR06,
   thanks to danperisse-hue's report. It used to start the renderer, load the
   interface, then shut everything down and start again with the detected
