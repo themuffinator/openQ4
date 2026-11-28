@@ -3,14 +3,14 @@
 
 - Fresh m01 starts compile scripts/openq4/awakening/m01_dropship-v6.script and
   redirect the hangar, cabin and evacuation relays to it, only when all three
-  of the map's anchors match. Revisions 1-5 stay in pak0 unchanged in name,
+  of the map's anchors match. Revisions 1-5 stay in pak3 unchanged in name,
   because suspended save threads keep their bytecode.
 - The seven marines who board along the rounded hangar lane get a short walk
   range and keep full AI thinks (a simple think steers at a stale goal);
   rvAIManager::IsSimpleThink honours "noSimpleThink".
 - The seat nameplates are openQ4's drawings: every skin entry maps one of
   Quake 4's eight plate materials to a declared openQ4 material whose image is
-  in pak0, and the generator reproduces the committed images.
+  in pak3, and the generator reproduces the committed images.
 - The scene places the expansion's harness model in the six surviving seats of
   both damaged cabin sets, and every rappel goes through the rope approach.
 - The landing zone's marines show as they reach the ground, not at touchdown,
@@ -29,15 +29,15 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-PAK0 = ROOT / "content" / "baseoq4" / "pak0"
-SCRIPT_DIR = PAK0 / "scripts" / "openq4" / "awakening"
+PAK3 = ROOT / "content" / "baseoq4" / "pak3"
+SCRIPT_DIR = PAK3 / "scripts" / "openq4" / "awakening"
 V6 = SCRIPT_DIR / "m01_dropship-v6.script"
 CINEMATIC = ROOT / "src" / "game" / "awakening" / "M01Cinematic.inl"
 MANAGER = ROOT / "src" / "game" / "ai" / "AI_Manager.cpp"
 AI_CPP = ROOT / "src" / "game" / "ai" / "AI.cpp"
-SKINS = PAK0 / "skins" / "openq4_awakening_m01.skin"
-MATERIALS = PAK0 / "materials" / "awakening_nameplates_openq4.mtr"
-PLATES = PAK0 / "models" / "openq4" / "awakening" / "dropship"
+SKINS = PAK3 / "skins" / "openq4_awakening_m01.skin"
+MATERIALS = PAK3 / "materials" / "awakening_nameplates_openq4.mtr"
+PLATES = PAK3 / "models" / "openq4" / "awakening" / "dropship"
 GENERATOR = ROOT / "tools" / "assets" / "awakening_nameplates.py"
 SQUAD = ["tak", "darnell", "navajas", "dekard", "townsend", "atkins", "mitchell", "markswell"]
 RETAIL = ["bidwell", "rhodes", "cortez", "kane", "anderson", "morris", "sledge", "strauss"]

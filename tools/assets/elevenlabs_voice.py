@@ -15,7 +15,7 @@ nothing is installed: a chosen take is integrated by hand.
   python tools/assets/elevenlabs_voice.py process --voice valkaryne [--input DIR] [--only ID ...] [--all-takes]
   python tools/assets/elevenlabs_voice.py install --voice valkaryne [--awakening DIR]
 
-install encodes the processed takes into content/baseoq4/pak0/ as Ogg Vorbis
+install encodes the processed takes into content/baseoq4/pak3/ as Ogg Vorbis
 (needs the soundfile package; run without python -I if it is installed for the
 user only) and writes their declarations (sound/openq4_<voice>.sndshd); the game swaps them in. A profile
 with "visemes" speaks face to face: speak asks for word timings with each take,
@@ -627,7 +627,8 @@ def cmd_process(args) -> None:
           + ("" if done else f" (no takes in {source}; picks.json maps an id to its chosen take)"))
 
 
-PACK = ROOT / "content" / "baseoq4" / "pak0"
+# openQ4's Awakening voices ship in the Awakening's own pack (tools/build/content_packs.json).
+PACK = ROOT / "content" / "baseoq4" / "pak3"
 # Installed voice is Ogg Vorbis, as retail Quake 4's voice is: at 44.1 kHz mono,
 # quality 0.6 is about 112 kbps on speech, a sixth of the WAV (measured
 # 28 November 2026 on Darnell's 165 lines: 34.3 MB to 5.5 MB).

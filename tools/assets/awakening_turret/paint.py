@@ -4,7 +4,7 @@
 Reads the texture-space bakes made by blender_bake.py and the expansion's
 tangent-space normal maps (used only to place wear, grime and lights; they
 stay in the player's copy of The Awakening), and writes colour, specular and
-glow masters. With --export it copies them into content/baseoq4/pak0 under
+glow masters. With --export it copies them into content/baseoq4/pak3 under
 openQ4's own names (models/openq4/awakening/turret_strogg/).
 
 Everything painted here is generated: palette, enamel, wear, grime, rust,
@@ -34,7 +34,7 @@ import md5mesh  # noqa: E402
 
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 MODEL_DIR = "models/mapobjects/q4x/common_turret_strogg"
-SHIP = os.path.join(REPO, "content", "baseoq4", "pak0", "models", "openq4", "awakening", "turret_strogg")
+SHIP = os.path.join(REPO, "content", "baseoq4", "pak3", "models", "openq4", "awakening", "turret_strogg")
 RES = {"01": 1024, "02": 512, "03": 1024, "04": 512}
 CFG = {}
 
@@ -673,7 +673,7 @@ def drum_alpha(s):
 
 
 def export():
-    """Copy the masters into the pak0 tree under openQ4's own names."""
+    """Copy the masters into the pak3 tree under openQ4's own names."""
     os.makedirs(SHIP, exist_ok=True)
     for mid in RES:
         src = os.path.join(CFG["out"], "common_turret_strogg" + mid)
@@ -689,7 +689,7 @@ def main():
     ap.add_argument("--awakening", required=True, help="the Awakening's q4xbase directory")
     ap.add_argument("--work", default=os.path.join(REPO, ".tmp", "awakening_turret"))
     ap.add_argument("--only", nargs="*", default=list(RES), help="materials to paint (01 02 03 04)")
-    ap.add_argument("--export", action="store_true", help="copy the masters into content/baseoq4/pak0")
+    ap.add_argument("--export", action="store_true", help="copy the masters into content/baseoq4/pak3")
     args = ap.parse_args()
     configure(args.awakening, args.work)
     os.makedirs(CFG["out"], exist_ok=True)

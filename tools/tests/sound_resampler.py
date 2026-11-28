@@ -264,7 +264,8 @@ def main():
                              'gui->SetStateBool( "audio.retailUpsampling", cvarSystem->GetCVarBool( "s_retailUpsampling" ) );' in menu)
     checks['row_stock'] = re.search(r'choiceDef set_audio_retail_val\s*\{[^}]*cvar\ts_retailUpsampling\b[^}]*\}\s*onActionRelease \{\s*set "cmd" "sound drivar" ;', stock) is not None
     for document in ('audio.rui', 'audio_awakening.rui'):
-        page = (ROOT / 'content/baseoq4/pak0/guis/menu/settings' / document).read_text(encoding='utf-8')
+        pak = 'pak3' if document.endswith('_awakening.rui') else 'pak0'   # pak3: the Awakening's pack
+        page = (ROOT / 'content/baseoq4' / pak / 'guis/menu/settings' / document).read_text(encoding='utf-8')
         checks[f'row_generated_{document}'] = '"audio_retail"' in page and 'audioRetailUpsampling' in page and '#str_233573' in page
     for language in ('brazilian', 'czech', 'english', 'french', 'german', 'hungarian', 'italian', 'polish', 'russian', 'spanish',
                      'turkish', 'ukrainian'):

@@ -52,6 +52,20 @@
         "number": 2,
         "commit": "5ead3e6dd11661bc65f29949ff3a3dbdb1228366"
       }
+    },
+    {
+      "name": "pak3.pk4",
+      "source": "content/baseoq4/pak3",
+      "contents": "The Awakening content",
+      "contents_string": "#str_231711",
+      "client_only": true,
+      "bulk": false,
+      "required_files": [
+        "lipsync/openq4_darnell.lipsync",
+        "lipsync/openq4_valkaryne.lipsync",
+        "sound/openq4_darnell.sndshd",
+        "sound/openq4_valkaryne.sndshd"
+      ]
     }
   ]
 }

@@ -4,7 +4,7 @@ the effects its alpha content left out (docs/user/awakening.md).
 
 - openQ4's materials for model common_turret_strogg load ahead of the
   expansion's q4x_mapobjects.mtr, use openQ4's own colour, specular and glow
-  maps (all present in pak0), and keep the expansion's normal maps, which
+  maps (all present in pak3, the Awakening's pack), and keep the expansion's normal maps, which
   openQ4 never ships.
 - Under q4xbase idGameLocal::FindEntityDef finds "<name>_q4x_openq4" first;
   the turret's weapon definition inherits the expansion's, keeps its rate of
@@ -33,6 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAK0 = ROOT / "content" / "baseoq4" / "pak0"
+PAK3 = ROOT / "content" / "baseoq4" / "pak3"
 MATERIAL_FILE = "materials/00_awakening_turret_openq4.mtr"
 DEF_FILE = "def/vehicles/awakening_turret_openq4.def"
 TURRET_MATERIALS = [f"models/mapobjects/q4x/common_turret_strogg/common_turret_strogg0{i}" for i in range(1, 5)]
@@ -128,7 +129,7 @@ def check_decl_override_files() -> None:
 
 
 def check_content() -> None:
-    material_path = PAK0 / MATERIAL_FILE
+    material_path = PAK3 / MATERIAL_FILE
     assert Path(MATERIAL_FILE).name < "q4x_mapobjects.mtr", "the override must sort ahead of the expansion's file"
     materials = decl_bodies(read(material_path))
     for name in TURRET_MATERIALS:
@@ -137,14 +138,14 @@ def check_content() -> None:
         bump = re.search(r"bumpmap\s+(\S+)", body)
         assert bump and bump.group(1) == name + "_local.tga", f"{name} keeps the expansion's normal map"
         for image in re.findall(r"(models/openq4/awakening/\S+\.(?:jpg|tga))", body):
-            assert (PAK0 / image).is_file(), f"{name} names a missing image {image}"
+            assert (PAK3 / image).is_file(), f"{name} names a missing image {image}"
         assert re.search(r"diffusemap|blend\s+diffusemap", body) and "specularmap" in body
     assert "alphatest" in materials[TURRET_MATERIALS[1]], "the drum's windows stay cut out"
     assert "twoSided" in materials[TURRET_MATERIALS[3]], "the rounds show through the front windows too"
     for index in (0, 2):
         assert "blend\t\tadd" in materials[TURRET_MATERIALS[index]], "sensor lens and vent glow stages"
 
-    defs = decl_bodies(read(PAK0 / DEF_FILE))
+    defs = decl_bodies(read(PAK3 / DEF_FILE))
     weapon = defs.get("vehicle_chaingun_weapon_q4x_openq4")
     assert weapon is not None, "the turret weapon's Awakening definition"
     assert re.search(r'"inherit"\s+"vehicle_chaingun_weapon"', weapon)
@@ -177,22 +178,22 @@ def check_content() -> None:
         assert body is not None and re.search(r'"playMoveSound"\s+"1"', body), f"{part} plays its servo loop"
     brass = re.search(r'"def_ejectBrass"\s+"([^"]+)"', weapon).group(1)
     assert brass in defs and re.search(r'"spawnclass"\s+"rvClientMoveable"', defs[brass]), "casings are client moveables"
-    # pak0 has no directory entries, so the decl manager never lists a folder
+    # openQ4's packs have no directory entries, so the decl manager never lists a folder
     # only openQ4 adds: its effect files sit directly in effects/ and carry the
     # longer decl name inside, like the liquids effects
     declared = {}
-    for fx_file in (PAK0 / "effects").glob("*.fx"):
+    for fx_file in (PAK3 / "effects").glob("*.fx"):
         match = re.search(r"^effect\s+(\S+)", read(fx_file), re.M)
         assert match, f"{fx_file.name} declares an effect"
         declared[match.group(1)] = fx_file
-    referenced = re.findall(r'"(effects/openq4/awakening/[^"]+)\.fx"', read(PAK0 / DEF_FILE))
+    referenced = re.findall(r'"(effects/openq4/awakening/[^"]+)\.fx"', read(PAK3 / DEF_FILE))
     assert len(referenced) == 4, "muzzle flash, tracer, burst smoke and overheat venting"
     for effect in referenced:
-        assert effect in declared, f"{effect} is declared by a file directly in pak0/effects"
-    nested = [p for p in (PAK0 / "effects").rglob("*.fx") if p.parent != PAK0 / "effects"]
-    assert not nested, f"effect files below effects/ are never loaded from pak0: {nested}"
+        assert effect in declared, f"{effect} is declared by a file directly in pak3/effects"
+    nested = [p for pak in (PAK0, PAK3) for p in (pak / "effects").rglob("*.fx") if p.parent != pak / "effects"]
+    assert not nested, f"effect files below effects/ are never loaded from openQ4's packs: {nested}"
 
-    shipped = [p for p in PAK0.rglob("*") if p.is_file() and "mapobjects/q4x" in p.as_posix()]
+    shipped = [p for pak in (PAK0, PAK3) for p in pak.rglob("*") if p.is_file() and "mapobjects/q4x" in p.as_posix()]
     assert not shipped, f"openQ4 never ships expansion paths: {shipped}"
 
 
@@ -229,8 +230,8 @@ def check_turret_gun() -> None:
 
     retained = read(ROOT / "src/ui/RetainedHud.cpp")
     assert '{"guis/vehicles/turret_hud.gui","guis/hud/remastered_chaingun_turret.rui"}' in retained
-    assert (PAK0 / "guis/hud/remastered_chaingun_turret.rui").is_file()
-    gui = read(PAK0 / "guis/vehicles/turret_hud.gui")
+    assert (PAK3 / "guis/hud/remastered_chaingun_turret.rui").is_file()
+    gui = read(PAK3 / "guis/vehicles/turret_hud.gui")
     for key in ("gui::vehicle_heat", "gui::vehicle_overheat", "gui::player_healthpct", "gui::player_armorpct", "#str_231708",
                 "#str_231709", "#str_231710"):
         assert key in gui, f"the Classic turret HUD reads {key}"

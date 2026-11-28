@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 ROOT = Path(__file__).resolve().parents[2]
 FONT = ROOT / "content/baseoq4/pak0/fonts/chain.ttf"
-OUT = ROOT / "content/baseoq4/pak0/models/openq4/awakening/dropship"
+OUT = ROOT / "content/baseoq4/pak3/models/openq4/awakening/dropship"
 NAMES = ["tak", "darnell", "navajas", "dekard", "townsend", "atkins", "mitchell", "markswell"]
 W, H = 256, 64
 

@@ -13,9 +13,10 @@ tree as usual. When a few files change between generations, the base pack is
 rebuilt from the generation commit's blobs, so it keeps its published bytes,
 and the changed or added files ship as an overlay pack:
 
-    {"name": "pak3.pk4", "overlay_of": "pak2.pk4"}
+    {"name": "pak4.pk4", "overlay_of": "pak2.pk4"}
 
-Overlays use pak3.pk4 to pak9.pk4: numbered packs load by number and the
+Overlays use the free names among pak3.pk4 to pak9.pk4 (pak3.pk4 is the
+Awakening's pack, so the first is pak4.pk4): numbered packs load by number and the
 later one wins, and single digits keep pak9.pk4 ahead of pak10.pk4, which
 would load first. An overlay is small and ships in the update archive with the
 binaries. Removing a file, or an overlay over the table's budget, needs a new

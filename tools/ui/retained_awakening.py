@@ -1104,9 +1104,11 @@ def awaken_page(document: dict, ident: str) -> dict:
     return doc
 
 
-AWAKENING_OUTPUTS = {name: PAK0 / "guis" / "menu" / f"{name}.rui"
+# The Awakening's documents ship in its own pack (tools/build/content_packs.json).
+PAK3 = PAK0.parent / "pak3"
+AWAKENING_OUTPUTS = {name: PAK3 / "guis" / "menu" / f"{name}.rui"
                      for name in ("pause_awakening", "loadgame_awakening", "savegame_awakening", "restartlevel_awakening")}
-AWAKENING_OUTPUTS.update({f"{name}_awakening": PAK0 / "guis" / "menu" / f"{path}_awakening.rui"
+AWAKENING_OUTPUTS.update({f"{name}_awakening": PAK3 / "guis" / "menu" / f"{path}_awakening.rui"
                           for name, path in {"settings": "settings", "controls": "settings/controls", "game": "settings/game",
                                              "audio": "settings/audio", "system": "settings/system"}.items()})
 

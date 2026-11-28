@@ -536,7 +536,8 @@ def main():
     for strogg in (False,True):
         for awakening in (False,True):
             name=('strogg' if strogg else 'marine')+('_awakening' if awakening else '')
-            path=ROOT/'content/baseoq4/pak0/guis/hud'/('weapon_wheel_'+name+'.rui')
+            # the Awakening's wheels ship in its own pack (tools/build/content_packs.json)
+            path=ROOT/'content/baseoq4'/('pak3' if awakening else 'pak0')/'guis/hud'/('weapon_wheel_'+name+'.rui')
             write(path,document(strogg,awakening),args.check)
     write(ROOT/'content/baseoq4/pak0/guis/hud/quick_chat.rui',chat_document(),args.check)
     print('Native weapon wheel documents are current')

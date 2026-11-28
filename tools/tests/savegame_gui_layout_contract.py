@@ -37,6 +37,13 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PAK0 = ROOT / "content" / "baseoq4" / "pak0"
+# openQ4's packs; the Awakening's HUDs and their saved revisions ship in pak3.
+PAKS = sorted(path for path in (ROOT / "content" / "baseoq4").glob("pak[0-9]") if path.is_dir())
+
+
+def pak_file(relative: str) -> Path:
+    """Where an openQ4 pack ships a file (pak0 when none does)."""
+    return next((pak / relative for pak in PAKS if (pak / relative).exists()), PAK0 / relative)
 REVISION_ROOT = "guis/savecompat"
 
 # Git blob ids (LF-normalized) of every openQ4 GUI a save writes: player HUDs,
@@ -362,14 +369,14 @@ def validate_revisions(guis: dict[str, Path]) -> None:
             if entry["savedDefinition"] != entry["gui"] or "definition" not in entry:
                 raise AssertionError(f"{entry['gui']}: an external saved definition is the game's own file, "
                                      "read through an openQ4 definition")
-            if (PAK0 / str(entry["savedDefinition"])).exists():
+            if pak_file(str(entry["savedDefinition"])).exists():
                 raise AssertionError(f"{entry['savedDefinition']} ships with openQ4; keep its revision under {REVISION_ROOT}/")
             if marker not in window_names(guis[gui].read_text(encoding="latin-1")):
                 raise AssertionError(f"{gui} no longer has marker window '{entry['marker']}'")
             continue
         if not str(entry["savedDefinition"]).startswith(REVISION_ROOT + "/"):
             raise AssertionError(f"{entry['savedDefinition']} is not under {REVISION_ROOT}/")
-        saved_path = PAK0 / str(entry["savedDefinition"])
+        saved_path = pak_file(str(entry["savedDefinition"]))
         if not saved_path.is_file():
             raise AssertionError(f"{entry['savedDefinition']} is missing; saves written before build "
                                  f"{entry['firstBuild']} could not restore {gui}")
@@ -383,7 +390,7 @@ def validate_revisions(guis: dict[str, Path]) -> None:
         if marker in window_names(saved_path.read_text(encoding="latin-1")):
             raise AssertionError(f"{entry['savedDefinition']} also has marker window '{entry['marker']}'")
 
-    shipped = {path.relative_to(PAK0).as_posix() for path in (PAK0 / REVISION_ROOT).glob("**/*.gui")}
+    shipped = {path.relative_to(pak).as_posix() for pak in PAKS for path in (pak / REVISION_ROOT).glob("**/*.gui")}
     orphaned = shipped - {str(entry["savedDefinition"]) for entry in GUI_REVISIONS}
     if orphaned:
         raise AssertionError(f"Saved GUI revisions no reader uses: {sorted(orphaned)}")

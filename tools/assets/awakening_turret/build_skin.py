@@ -9,7 +9,7 @@
    Cycles).
 2. paint.py paints the colour, specular and glow masters from those bakes.
 3. --preview renders a turnaround with blender_preview.py for inspection.
-4. --export copies the masters into content/baseoq4/pak0.
+4. --export copies the masters into content/baseoq4/pak3.
 
 Work files go to .tmp/awakening_turret. Nothing from the expansion is written
 into the repository.

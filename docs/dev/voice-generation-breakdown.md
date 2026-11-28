@@ -204,17 +204,18 @@ ones into the game (below). Only the pilot has been listened to, by the user.
 
 ### In the game (28 November 2026)
 
-`install` encodes the processed takes into `pak0` and writes their
-declarations; the game swaps them in.
+`install` encodes the processed takes into `pak3`, the Awakening's pack (it
+was `pak0` until 28 November), and writes their declarations; the game swaps
+them in.
 
 - **Audio.** 37 lines go under `sound/vo_openq4/valkaryne/`. A `sound/vo_<name>/`
   folder is the engine's dialogue path, so the lines get captions and follow
   Dialogue Volume, and the `sound/vo/` language remap leaves the folder alone.
   The four pains and the death go under `sound/openq4/valkaryne/`. Since
   28 November they are Ogg Vorbis at quality 0.6, as retail's voice is
-  Vorbis: together about 1.4 MB of `pak0` (as WAV they were 10.4 MB, and
-  `pak0` 25.5 MB). Every package and dedicated server carries them; moving
-  them to a client-only pack would need a content generation.
+  Vorbis: together about 1.4 MB (as WAV they were 10.4 MB). They ship in
+  `pak3`, the Awakening's client-only pack, which a dedicated server can do
+  without.
 - **Declarations.** `sound/openq4_valkaryne.sndshd` declares `oq4_<name>` for
   each of her 37 line shaders, `valkaryne_pain` (four takes) and
   `valkaryne_death`, keeping the original's distances and volume.
@@ -256,7 +257,7 @@ gate. Three negative controls were each rejected.
 - Only the three pilot lines have been heard, by the user; the full set has
   been measured, not listened to.
 - The takes are each line's take 0 until `picks.json` changes them; then run
-  `process` and `install`, and rebuild `pak0`.
+  `process` and `install`, and rebuild `pak3`.
 - A save keeps the speakers and her keys as they were when its level started.
 - **Usage rights.** The audio was generated on a paid ElevenLabs plan (the
   user confirmed this, 28 November 2026), which grants commercial use. The
@@ -334,8 +335,9 @@ run 0.63-9.42 s, at -13.6 to -11.9 dBFS while speaking, peaks -3.8 to
 - **Audio.** 165 Ogg Vorbis takes under `sound/vo_openq4/darnell/` (the
   dialogue path), 5.4 MB. `install` encodes them at quality 0.6 (about
   112 kbps) with libsndfile, through the `soundfile` Python package
-  (`python -m pip install --user soundfile`); as WAV they were 34.3 MB. With
-  both voices, `pak0` is 24.0 MB, against 17.2 MB before either.
+  (`python -m pip install --user soundfile`); as WAV they were 34.3 MB. They
+  ship in `pak3`, the Awakening's pack, with the rest of openQ4's Awakening
+  content (11.7 MB in all).
 - **Declarations.** `sound/openq4_darnell.sndshd` declares `oq4_<name>` for
   each line with the original's distances and volume.
   `lipsync/openq4_darnell.lipsync` gives each `oq4_<name>` its caption and

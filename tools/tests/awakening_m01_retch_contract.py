@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "content/baseoq4/pak0/scripts/openq4/awakening/m01_retch.script"
+SCRIPT = ROOT / "content/baseoq4/pak3/scripts/openq4/awakening/m01_retch.script"
 HOOK = ROOT / "src/game/awakening/M01Retch.inl"
 GAME_LOCAL = ROOT / "src/game/Game_local.cpp"
 

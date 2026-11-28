@@ -1619,6 +1619,7 @@
 	"#str_231701"	"Laufzeit-Kerninhalte"
 	"#str_231702"	"Lichtgitter"
 	"#str_231703"	"Ladebildschirme"
+	"#str_231711"	"Inhalte von The Awakening"
 	"#str_231704"	"%s (%s) fehlt im Ordner %s."
 	"#str_231705"	"%s (%s) im Ordner %s passt nicht zu dieser openQ4-Version."
 	"#str_231706"	"Installieren Sie das vollständige openQ4-%s-Paket oder laden Sie jedes aufgeführte Paket für diese Version von %s herunter und speichern Sie es unter demselben Namen im Ordner %s."

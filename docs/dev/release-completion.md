@@ -129,6 +129,25 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   repair; `ai_medic_combat_stance_restore.py`.
   [Tak ignores a fight while he walks over to repair armour](awakening-missions.md#tak-ignores-a-fight-while-he-walks-over-to-repair-armour--28-november-2026).
 
+## The Awakening's content gets its own pack, 28 November 2026
+
+- **Everything openQ4 adds for The Awakening is now in `baseoq4/pak3.pk4`**:
+  its new voices, its menus and HUDs, its mission scripts and the chaingun
+  turret's skin and effects. The game plays exactly as before.
+- **What to do.** Nothing: `pak3.pk4` is in both the update archive and the
+  full package. Extract the update into your openQ4 folder as usual. openQ4
+  will not start without it and says so, naming the pack.
+- **Smaller core pack.** `pak0.pk4` drops from 24.0 to 12.3 MB; `pak3.pk4` is
+  11.7 MB. A dedicated server can do without `pak3.pk4`, as with the light
+  grids and loading screens. The Awakening's loading screens stay in
+  `pak2.pk4`, downloaded once.
+- Evidence: hidden probes on Windows x64. The client verifies pak3 at startup;
+  the prison loads the Awakening pause, HUD and weapon wheel from it and plays
+  Darnell's new voice, m01 compiles its scripts from it, stock Quake 4 boots
+  with it mounted, and a client without it stops with the localized report.
+  The pack, release, installer and packaging tests cover it.
+  [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
+
 ## Darnell gets a new voice, 28 November 2026
 
 - **Darnell sounds like the tough guy he plays.** Every one of his 165 lines
@@ -139,7 +158,8 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Volume. The rest of the squad keeps the alpha's voices.
 - **The alpha's recordings stay one setting away:** `g_awakeningDarnellVoice
   0`, before starting the map.
-- **pak0 grows by about 5.4 MB** with the new audio, stored as Ogg Vorbis.
+- **The new audio is about 5.4 MB**, stored as Ogg Vorbis in `pak3.pk4`, the
+  Awakening's pack.
 - Evidence: hidden probes with no sound device. In the prison his speech and
   radio play the new takes as dialogue with captions and retimed mouth shapes,
   the setting at 0 restores the originals, a save restores with the new voice,
@@ -157,8 +177,8 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Her lines keep their captions and follow Dialogue Volume.
 - **The alpha's recordings stay one setting away:** `g_awakeningValkaryneVoice
   0`, before starting the map.
-- **pak0 grows by about 1.4 MB** with the new audio, stored as Ogg Vorbis
-  since 28 November (it was 8 MB as WAV).
+- **The new audio is about 1.4 MB**, stored as Ogg Vorbis in `pak3.pk4`, the
+  Awakening's pack, since 28 November (it was 8 MB as WAV, in pak0).
 - Evidence: hidden probes with the sound device at zero volume. The finale's
   speakers, Cryofac's radio and her pain and death play the new sounds as
   dialogue with captions, the setting at 0 restores the originals, and a save

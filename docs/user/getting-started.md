@@ -75,17 +75,18 @@ To stop the check at startup, enter `com_updateCheck 0` in the console; the **Up
 
 ### By hand
 
-openQ4's own content comes in three packs in `baseoq4/`:
+openQ4's own content comes in four packs in `baseoq4/`:
 
 | Pack | What's in it | Size |
 | --- | --- | ---: |
 | `pak0.pk4` | Menus, fonts, text, shaders and other core files | about 14 MB |
 | `pak1.pk4` | Baked light grids (pre-calculated lighting) | about 270 MB |
 | `pak2.pk4` | Loading screens | about 530 MB |
+| `pak3.pk4` | openQ4's additions to The Awakening: its new voices, menus, HUDs and mission scripts | about 12 MB |
 
 The light grids and loading screens rarely change, and each release's notes say whether they did. When they didn't, you don't need the whole package:
 
-1. Download the **update archive** for your platform, for example `openq4-<version>-windows-x64-update.zip` or `openq4-<version>-linux-x64-update.tar.xz`. It holds everything except `pak1.pk4` and `pak2.pk4`.
+1. Download the **update archive** for your platform, for example `openq4-<version>-windows-x64-update.zip` or `openq4-<version>-linux-x64-update.tar.xz`. It holds everything except `pak1.pk4` and `pak2.pk4`, `pak3.pk4` included.
 2. Extract it **into your existing openQ4 folder**, replacing files. It has no folder of its own inside.
 
 If a release did change `pak1.pk4` or `pak2.pk4`, download that file from the release page too and save it in `baseoq4/` under the same name, or install the full package instead. If a pack is missing or out of date, openQ4 tells you which one and where to get it when it starts.

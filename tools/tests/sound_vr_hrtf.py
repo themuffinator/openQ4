@@ -120,7 +120,8 @@ def main() -> int:
     require(re.search(r'choiceDef set_game_vr_hrtf_value\s*\{[^}]*cvar\tvr_hrtf\b[^}]*choices\t"#str_200246"[^}]*values\t"0;1"', stock) is not None,
             'the stock Game Options page has no Headset 3D Audio row')
     for document in ('game.rui', 'game_awakening.rui'):
-        page = read(f'content/baseoq4/pak0/guis/menu/settings/{document}')
+        pak = 'pak3' if document.endswith('_awakening.rui') else 'pak0'   # pak3: the Awakening's pack
+        page = read(f'content/baseoq4/{pak}/guis/menu/settings/{document}')
         require('"game_vrhrtf"' in page and 'vr_hrtf' in page and '#str_233571' in page, f'{document} was not regenerated with the row')
     for language in ('brazilian', 'czech', 'english', 'french', 'german', 'hungarian', 'italian', 'polish', 'russian', 'spanish',
                      'turkish', 'ukrainian'):

@@ -792,9 +792,7 @@ def validate_windows_installer_payload_requirements() -> None:
         "LICENSES/QUAKE-4-SDK-EULA.rtf",
         "docs/index.html",
         "baseoq4/mod.json",
-        "baseoq4/pak0.pk4",
-        "baseoq4/pak1.pk4",
-        "baseoq4/pak2.pk4",
+        *(f"baseoq4/{name}" for name in INSTALLER.OPENQ4_PACK_NAMES),
         "baseoq4/game_x64.pdb",
     ]
     for relative in required:
@@ -830,9 +828,7 @@ def validate_windows_installer_symlink_guards() -> None:
         "LICENSES/QUAKE-4-SDK-EULA.rtf",
         "docs/index.html",
         "baseoq4/mod.json",
-        "baseoq4/pak0.pk4",
-        "baseoq4/pak1.pk4",
-        "baseoq4/pak2.pk4",
+        *(f"baseoq4/{name}" for name in INSTALLER.OPENQ4_PACK_NAMES),
         "baseoq4/game_x64.dll",
         "baseoq4/game_x64.pdb",
     ]

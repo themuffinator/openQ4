@@ -65,7 +65,8 @@ def main() -> int:
     require('SetCVarFloat( "s_volume", idMath::ClampInt( 0, 200, value ) / 100.0f )' in session,
             "the retained Volume request accepts up to 200%")
     for document in ("audio.rui", "audio_awakening.rui"):
-        text = read(f"content/baseoq4/pak0/guis/menu/settings/{document}")
+        pak = "pak3" if document.endswith("_awakening.rui") else "pak0"   # pak3: the Awakening's pack
+        text = read(f"content/baseoq4/{pak}/guis/menu/settings/{document}")
         at = text.find('"action": "audioVolume"')
         window = text[at:at + 600] if at >= 0 else ""
         require('"maximum": 200' in window, f"{document} is regenerated with the 0 to 200% Volume row")

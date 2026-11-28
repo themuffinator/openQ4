@@ -4766,7 +4766,8 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
         return None
     documents, shoulders, swapping = 0, 0, 0
     prompt_groups = {}
-    for path in sorted((ROOT / 'content/baseoq4/pak0/guis').rglob('*.rui')):
+    # pak3 is the Awakening's pack: its twins of the Quake 4 pages ship there
+    for path in sorted([*(ROOT / 'content/baseoq4/pak0/guis').rglob('*.rui'), *(ROOT / 'content/baseoq4/pak3/guis').rglob('*.rui')]):
         document = json.loads(re.sub(r'^\s*//.*$', '', path.read_text(encoding='utf-8'), flags=re.M))
         if generator.PROMPT_GLYPHS not in document.get('state', {}):
             continue
@@ -4808,7 +4809,8 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
         for pad in pads:
             assert pad.endswith('-pad') and pad[:-len('-pad')] in groups, (path.name, pad)
         shoulders += sum(1 for group_id in groups if group_id in ('tab-previous', 'tab-next', 'prompt-tabs-0', 'prompt-tabs-1'))
-        prompt_groups[path.relative_to(ROOT / 'content/baseoq4/pak0/guis').as_posix()] = groups
+        pak = path.relative_to(ROOT / 'content/baseoq4').parts[0]
+        prompt_groups[path.relative_to(ROOT / 'content/baseoq4' / pak / 'guis').as_posix()] = groups
     # The Awakening's family (6b6c48a1f, ac1ea4b50) restyles a page, never its
     # prompts: each twin carries its Quake 4 page's glyph groups exactly.
     twins = sorted(name for name in prompt_groups if name.endswith('_awakening.rui'))
@@ -5592,6 +5594,12 @@ def check_retained_multiplayer(menu: str, session: str) -> None:
     assert mp_game.count('ToggleFriend( client );') == 2
 
 
+def menu_document(name):
+    """A retained menu's source: the Awakening's ship in its own pack, pak3."""
+    pak = 'pak3' if name.endswith('_awakening') else 'pak0'
+    return ROOT / f'content/baseoq4/{pak}/guis/menu/{name}.rui'
+
+
 def main() -> int:
     menu = (ROOT / 'src/framework/Session_menu.cpp').read_text(encoding='utf-8')
     session = (ROOT / 'src/framework/Session.cpp').read_text(encoding='utf-8')
@@ -6063,7 +6071,7 @@ def main() -> int:
     assert session.count('guiRetainedReleasing->Redraw(') == 1
     release_ms = int(re.search(r'static const int RETAINED_RELEASE_MSEC = (\d+);', menu).group(1))
     for name in ('pause', 'pause_strogg', 'pause_awakening'):
-        text = (ROOT / f'content/baseoq4/pak0/guis/menu/{name}.rui').read_text(encoding='utf-8')
+        text = menu_document(name).read_text(encoding='utf-8')
         document = json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.M))
         release = next(item for item in document['timelines'] if item['id'] == 'release')
         assert release['durationMs'] == release_ms, name
@@ -6117,7 +6125,7 @@ def main() -> int:
                         ('joingame', 'subpageLeave'), ('demos', 'subpageLeave'),
                         *[('settings', enter) for *_rest, enter in settings_subpages],
                         *[(f'settings/{page}', 'subpageLeave') for page in ('controls', 'game', 'system', 'audio')]):
-        text = (ROOT / f'content/baseoq4/pak0/guis/menu/{name}.rui').read_text(encoding='utf-8')
+        text = menu_document(name).read_text(encoding='utf-8')
         document = json.loads(re.sub(r'^\s*//.*$', '', text, flags=re.M))
         timelines = {item['id']: item for item in document['timelines']}
         assert timelines[event]['durationMs'] == waits['DEEPER' if event.startswith('subpageEnter') else 'BACK'], name

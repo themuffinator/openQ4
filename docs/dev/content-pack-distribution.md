@@ -219,6 +219,7 @@ verifiers and Android packaging all read it.
 | `pak0.pk4` | Core runtime, the `liquid_lab` map, the `convoy2b`/`storage1` script overrides | Clients and servers | 13.7 MB |
 | `pak1.pk4` | 51 `.lightgridpack` files and their `.lightgrid` metadata | Clients | 96.4 MB (was 267.5 MB with atlases) |
 | `pak2.pk4` | Loadscreens, TGA and DXT1 DDS | Clients | 530.2 MB (format kept; see below) |
+| `pak3.pk4` | openQ4's Awakening content (since 28 November 2026; see below) | Clients | 11.7 MB |
 
 - **Cross-platform bytes.** With `core.autocrlf true`, a Windows checkout packed
   CRLF text into pak0 and pak1 while Linux packed LF, so the packs could never
@@ -248,6 +249,34 @@ verifiers and Android packaging all read it.
   grid had irradiance atlases only and lit nothing visible (a capture with it
   matched one with `r_useLightGrid 0`). `core2.lightgrid` had no atlases at all
   and is no longer packed.
+
+### The Awakening's pack, 28 November 2026
+
+**Decided by the maintainer:** everything openQ4 adds for The Awakening
+moves out of pak0 into `pak3.pk4`, which ships in both the update and the full
+archives. It is a client-only pack and not bulk: like pak0 it changes with the
+code that reads it, so it rides in every update archive. The Awakening's
+thirteen loadscreen sets stay in pak2, which players download once, by the same
+decision.
+
+- **What moved (280 files):** the re-voiced characters' Ogg Vorbis takes,
+  declarations and lip-sync (`sound/vo_openq4/`, `sound/openq4/valkaryne/`,
+  `openq4_valkaryne`/`openq4_darnell`), the m01 dropship and feedback media, the
+  chaingun turret's skin, effects and definitions, the freeze gun's material,
+  `scripts/openq4/awakening/`, the legacy vehicle HUDs and their saved
+  revisions, and every retained Awakening document: the `*_awakening.rui`
+  menus and HUDs and the space cannon, MCC cannon, chaingun turret, speeder and
+  GEV HUDs. Game paths are unchanged; only the pack that carries them is new.
+- **What stays in pak0:** the string tables, which hold every language's text
+  for both campaigns, and the shared interface atlas.
+- **Sizes.** pak0 drops from 24.0 to 12.3 MB; pak3 is 11.7 MB.
+- **Generators write there.** The retained-UI, HUD, weapon-wheel, legacy-HUD,
+  nameplate, turret-skin and voice tools emit their Awakening files into
+  `content/baseoq4/pak3/`.
+- **Overlays** now start at `pak4.pk4`: `next_free_overlay_name` skips pak3.
+- **Without pak3** a client stops with the localized report (`#str_231711`,
+  "The Awakening content"), as for pak1 and pak2; a dedicated server treats it
+  as optional and never lists it as pure.
 
 ### Loadscreen format decision (PKG-03)
 

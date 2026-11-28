@@ -50,7 +50,7 @@ python tools/tests/awakening_m01_cinematic.py --runtime .install --retail "E:/St
 ### Sound exists, but the scene has little evolving environmental detail
 
 The eight helper cues in
-the sound declarations (`content/baseoq4/pak0/sound/openq4_m01_cinematic.sndshd`)
+the sound declarations (`content/baseoq4/pak3/sound/openq4_m01_cinematic.sndshd`)
 use deliberately restrained gains: cabin -18 dB, wind -22, impact -14, breach
 -10, engine failure -17, alarm -25, harness -17 and welding -24. The cabin loses
 another 5 dB after the breach. All are global and bypass occlusion, including

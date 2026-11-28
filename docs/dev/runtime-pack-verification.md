@@ -8,6 +8,7 @@ openQ4 ships its own runtime content in the packs listed in
 | `baseoq4/pak0.pk4` | Core runtime: GLSL programs, fonts, strings, menus, configs, gameplay scripts, the `liquid_lab` map | Every client and server |
 | `baseoq4/pak1.pk4` | Light grids: `.lightgridpack`, `.lightgrid` and atlas images | Clients only |
 | `baseoq4/pak2.pk4` | Loadscreens | Clients only |
+| `baseoq4/pak3.pk4` | openQ4's Awakening content: voices, menus, HUDs, mission scripts, the turret skin | Clients only |
 
 The build packs each one deterministically and compiles a table of their
 names, MD5 digests, sizes and audiences into the client and the dedicated
