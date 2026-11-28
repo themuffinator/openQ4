@@ -5021,6 +5021,10 @@ Completion substeps must keep three forms of evidence distinct:
   squad lines, 3 Markswell), and the 100 draft lines whose scenes the shipped
   maps lack. See the [register](awakening-missing-voice-lines.md) and the
   [voice generation breakdown](voice-generation-breakdown.md).
+  Character dossier, 28 November: every speaking character's story, fate,
+  personality, speech habits and the alpha's measured pitch and pace, as the
+  brief for future voice design. See
+  [The Awakening's characters](awakening-characters.md).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

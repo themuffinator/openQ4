@@ -115,7 +115,9 @@ The profile is `voices.valkaryne` in the line list:
 
 The character brief behind the description is her role in the content: the
 Makron Guardian and data conduit, a pale human face sealed into a crowned war
-machine. Her recordings were analysed for this brief on 28 November.
+machine. Her recordings were analysed for this brief on 28 November. The same
+brief for every other speaking character, with the alpha's measured
+registers, is [The Awakening's characters](awakening-characters.md).
 
 ### Generating
 
