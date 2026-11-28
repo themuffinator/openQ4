@@ -12,6 +12,50 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The renderers hold up when something gives way, 28 November 2026
+
+- **A long session of changing graphics settings no longer ends without
+  lights or effects on Vulkan.** Every anti-aliasing, HDR and resolution
+  setting tried leaves its compiled pipelines behind. The tables for world
+  shaders already emptied themselves when full; the ones for lights, shadows,
+  fog and every post effect did not, and once full they dropped those draws
+  until the game restarted. They now recover the same way.
+- **Restarting the renderer while recording a video, or while a save's
+  thumbnail is being read, is safe on OpenGL.** The capture buffers used to
+  survive the restart and name unrelated graphics memory afterwards, which
+  could corrupt geometry.
+- **Auto exposure meters the whole screen above 4096 pixels.** On a
+  5120x1440, 5K or 8K picture OpenGL read the brightness of the left half (or
+  one quarter) only.
+- **Vulkan keeps mapped shadows when the shadow atlas is too large for the
+  card.** It used to try the same allocation again in every view of every
+  frame; it now steps down to half the size and tries once.
+- **Texture filtering stays correct after many filter changes on Vulkan.**
+  The sampler table is larger, and when full it reuses the closest match
+  instead of the first sampler ever made.
+- **A window minimized while Vulkan starts or changes mode no longer fails
+  the start.**
+- **Models and maps that are damaged or unusual fail politely.** MD3 models
+  load correctly on 64-bit builds (every one had a corrupted triangle before)
+  and a missing or broken one becomes the placeholder box; an ASE model with a
+  bad material number, a LightWave object with its geometry on a second layer,
+  an MD5 skeleton with a parent listed after its child, a map file with a bad
+  shadow index, and a fog light material with no stage are refused or
+  defaulted instead of crashing. A map that failed to load is no longer
+  treated as loaded the second time it is asked for.
+- **Large meshes no longer overflow the stack** in 22 places that sized a
+  temporary buffer from a vertex count (shadow volumes, deforms, overlays,
+  tangents): above 256 KB the buffer comes from the heap.
+- **OpenGL sends soft-particle settings once a view, not once a puff**: 13
+  uniform writes a frame where there were 461 in a firefight. Pictures are
+  identical.
+- Nothing here changes a picture: the old and new builds match within the
+  variation between two launches of the old build. Most of these failures
+  need a device limit, a malformed file or a very long session to reach and
+  were fixed from reading the code; what was exercised and what was not is in
+  [performance report section 28](performance-report.md#28-a-hardening-round-what-gives-way-and-one-saving-fps-08-28-november-2026), with the leads left for later.
+  No ABI change.
+
 ## Marines stop walking into walls on their way to cover, 28 November 2026
 
 - **Squadmates and enemies no longer freeze on the way to cover.** Some cover

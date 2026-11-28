@@ -707,7 +707,11 @@ struct md3Surface_s;
 
 class idRenderModelMD3 : public idRenderModelStatic {
 public:
+								idRenderModelMD3();
+	virtual						~idRenderModelMD3();
+
 	virtual void				InitFromFile( const char *fileName );
+	virtual void				PurgeModel();
 	virtual dynamicModel_t		IsDynamicModel() const;
 	virtual idRenderModel *		InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel );
 	virtual idBounds			Bounds( const struct renderEntity_s *ent ) const;
@@ -717,7 +721,9 @@ private:
 	int							dataSize;		// just for listing purposes
 	struct md3Header_s *		md3;			// only if type == MOD_MESH
 	int							numLods;
+	idList<const idMaterial *>	surfaceShaders;	// one a surface: its first shader, or the default material
 
+	void						FreeFileData();
 	void						LerpMeshVertexes( srfTriangles_t *tri, const struct md3Surface_s *surf, const float backlerp, const int frame, const int oldframe ) const;
 };
 

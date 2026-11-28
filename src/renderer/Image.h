@@ -388,6 +388,7 @@ private:
 	bool				levelLoadReferenced;	// for determining if it needs to be purged
 	bool				defaulted;				// true if the default image was generated because a file couldn't be loaded
 	bool				scratchImage;			// storage is owned/mutated by a runtime render target or upload path
+	int					scratchRequestedSamples;	// numMSAASamples of the ScratchImage request that allocated it; -1 = none
 	ID_TIME_T			sourceFileTime;			// the most recent of all images used in creation, for reloadImages command
 	ID_TIME_T			binaryFileTime;			// the time stamp of the binary file
 	idStr				loadedSourceName;		// source or automatic DDS replacement used by the last successful load
@@ -447,6 +448,7 @@ ID_INLINE idImage::idImage(const char* name) : imgName(name), imagePolicyIdentit
 	levelLoadReferenced = false;
 	defaulted = false;
 	scratchImage = false;
+	scratchRequestedSamples = -1;
 	sourceFileTime = FILE_NOT_FOUND_TIMESTAMP;
 	binaryFileTime = FILE_NOT_FOUND_TIMESTAMP;
 	loadedSourceName.Clear();

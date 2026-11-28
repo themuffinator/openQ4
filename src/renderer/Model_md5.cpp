@@ -1178,7 +1178,7 @@ Special transform to make the mesh seem fat or skinny.  May be used for zombie d
 ====================
 */
 void idMD5Mesh::TransformScaledVerts( idDrawVert *verts, const idJointMat *entJoints, float scale ) {
-	idVec4 *scaledWeights = (idVec4 *) _alloca16( numWeights * sizeof( scaledWeights[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( idVec4, scaledWeights, numWeights );
 	SIMDProcessor->Mul( scaledWeights[0].ToFloatPtr(), scale, this->scaledWeights[0].ToFloatPtr(), numWeights * 4 );
 	SIMDProcessor->TransformVerts( verts, texCoords.Num(), entJoints, scaledWeights, weightIndex, numWeights );
 }
@@ -1516,7 +1516,12 @@ void idRenderModelMD5::ParseJoint( idLexer &parser, idMD5Joint *joint, idJointQu
 	if ( num < 0 ) {
 		joint->parent = NULL;
 	} else {
-		if ( num >= joints.Num() - 1 ) {
+		// A parent comes before its joint: the default pose is built in file
+		// order from the parent's matrix, and every pose after it walks the
+		// joints the same way. The old test (below the last joint) let a joint
+		// name itself or a later joint, whose matrix was unset stack memory.
+		const int jointIndex = static_cast<int>( joint - joints.Ptr() );
+		if ( num >= jointIndex ) {
 			parser.Error( "Invalid parent for joint '%s'", joint->name.c_str() );
 		}
 		joint->parent = &joints[ num ];

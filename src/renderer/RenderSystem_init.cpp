@@ -5984,6 +5984,15 @@ static void R_ShutdownRenderTargetsBeforeImagePurge( void ) {
 
 static void R_ShutdownDeviceForRestart( void ) {
 	R_RenderThread_Shutdown();
+	// The save preview and the video capture ring hold buffer names and
+	// fences of this device. Kept across the restart, they named whatever
+	// the new device gave the same numbers to (a vertex buffer, usually):
+	// the next captured frame was read into it, and a size change
+	// reallocated it. Release them while the device that made them is
+	// current, as ShutdownOpenGL does; a recording asks for its ring again
+	// with its next frame.
+	tr.CancelSavePreview();
+	tr.EndVideoCapture();
 	R_ShutdownRenderTargetsBeforeImagePurge();
 
 	// Input is tied to the native window/context lifecycle.

@@ -307,8 +307,12 @@ static int VK_Image_AnisotropicDriverBiasMillis( int anisotropy ) {
 	return static_cast<int>( measured[ level ] * idMath::ClampFloat( 0.0f, 2.0f, r_vkAnisotropicLodBias.GetFloat() ) );
 }
 
-// Each upscaling LOD-bias step adds a sampler per default-filter address mode.
-static const int VK_MAX_SAMPLERS = 160;
+// Each upscaling LOD-bias step adds a sampler per default-filter address mode,
+// and so does each anisotropy, filter mode and driver bias tried in a session:
+// nothing evicts, and 160 was within reach of a few texture-filter changes
+// with dynamic resolution moving the bias. A sampler is a few bytes of device
+// state (maxSamplerAllocationCount is at least 4000).
+static const int VK_MAX_SAMPLERS = 1024;
 static vkSamplerKey_t vkSamplerKeys[ VK_MAX_SAMPLERS ];
 static VkSampler vkSamplers[ VK_MAX_SAMPLERS ];
 static int vkNumSamplers = 0;
@@ -353,9 +357,28 @@ static VkSampler VK_Image_GetSampler( textureFilter_t filter, textureRepeat_t re
 		}
 	}
 	if ( vkNumSamplers >= VK_MAX_SAMPLERS ) {
-		R_ImagePolicyObserveError( "Vulkan sampler cache exhausted" );
-		common->Warning( "Vulkan: sampler cache exhausted" );
-		return vkSamplers[ 0 ];
+		// Full: answer with the sampler that differs least. The filter and the
+		// address mode decide what a texture looks like at all (the first
+		// sampler made, which this used to return, could wrap a clamped image
+		// or blur a nearest one); anisotropy and the biases only tune it.
+		int best = 0, bestScore = -1;
+		for ( int i = 0; i < vkNumSamplers; i++ ) {
+			const vkSamplerKey_t &key = vkSamplerKeys[ i ];
+			const int score = ( key.repeat == repeat ? 16 : 0 ) + ( key.filter == filter ? 8 : 0 )
+				+ ( key.mips == mips ? 4 : 0 ) + ( key.explicitMipChain == explicitMipChain ? 2 : 0 )
+				+ ( key.defaultFilterMode == defaultFilterMode ? 1 : 0 );
+			if ( score > bestScore ) {
+				bestScore = score;
+				best = i;
+			}
+		}
+		static bool warned = false;
+		if ( !warned ) {
+			warned = true;
+			R_ImagePolicyObserveError( "Vulkan sampler cache exhausted" );
+			common->Warning( "Vulkan: sampler cache exhausted (%d samplers); new filter settings reuse the nearest existing sampler until the renderer restarts", VK_MAX_SAMPLERS );
+		}
+		return vkSamplers[ best ];
 	}
 
 	VkSamplerCreateInfo sci;

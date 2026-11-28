@@ -147,6 +147,9 @@ struct idRenderSystemLocal {
     struct Worlds { int count=0; int Num()const{return count;} } worlds;
     void* primaryWorld=nullptr;
     void InitOpenGL();
+    // R_ShutdownDeviceForRestart releases the capture buffers of the device it stops
+    void CancelSavePreview() {}
+    void EndVideoCapture() {}
     void SetBackEndRenderer() { Record("backend-selection"); }
 } tr;
 struct Models { void FreeModelVertexCaches(){Record("model-purge");} } models,*renderModelManager=&models;
@@ -494,7 +497,7 @@ static const renderWindowRequest_t* R_GetRecoverableWindowRequest(){return haveR
 void R_DisplayPresentationFailed(renderDisplayOutcome_t,int32_t){}
 struct Common { void Warning(const char*,...){} } commonObject,*common=&commonObject;
 struct { int vidWidth=640,vidHeight=480; bool isFullscreen=false; } glConfig;
-struct { struct { unsigned width=1600,height=900; } swapchainExtent; } vkCtx;
+struct { struct { unsigned width=1600,height=900; } swapchainExtent; bool surfaceExtentZero=false; } vkCtx;
 static bool windowOkay=true,swapchainOkay=true;
 static int windows=0,swaps=0;
 static bool ApplyStrict(const renderWindowRequest_t* request,renderWindowState_t*,char*,int) {
@@ -524,6 +527,11 @@ int main() {
     swapchainOkay=true;
     assert(GLimp_SetScreenParms(p) && windows==3 && swaps==2);
     assert(glConfig.vidWidth==1600 && glConfig.vidHeight==900 && glConfig.isFullscreen);
+    // A window minimized during the change has no extent: the device keeps the
+    // swapchain it has, and that is not a failed change.
+    swapchainOkay=false; vkCtx.surfaceExtentZero=true;
+    assert(GLimp_SetScreenParms(p) && windows==4 && swaps==3);
+    swapchainOkay=true; vkCtx.surfaceExtentZero=false;
     strict=true;strictRequest.parms=p;strictRequest.parms.fullScreen=false;
     assert(GLimp_SetScreenParms(p) && !glConfig.isFullscreen);
     strictRequest.parms.multiSamples=4;assert(!GLimp_SetScreenParms(p));strictRequest.parms.multiSamples=0;
@@ -573,7 +581,7 @@ struct {
     const char* renderer_string="test";
     const char* version_string="test";
 } glConfig;
-struct { bool initialized=false; struct { uint32_t width=640,height=480; } swapchainExtent; } vkCtx;
+struct { bool initialized=false; struct { uint32_t width=640,height=480; } swapchainExtent; bool surfaceExtentZero=false; } vkCtx;
 struct { void* viewDef=nullptr; } backEnd;
 struct idStr {template<class... T> static void snPrintf(char* out,int size,const char* format,T... args){std::snprintf(out,size,format,args...);}};
 static const char* vkStartupDeviceStage="window system";

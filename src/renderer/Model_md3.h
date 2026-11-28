@@ -104,9 +104,14 @@ typedef struct md3Surface_s {
 	int			ofsEnd;				// next surface follows
 } md3Surface_t;
 
+// The record as the file has it: 68 bytes. The loader used to keep the
+// material pointer in the last field, which is 8 bytes on a 64-bit build: the
+// table was then walked 72 bytes at a time and each pointer written over the 4
+// bytes after its record (the first triangle's first index, in the usual
+// layout). The materials are kept by the model now (idRenderModelMD3).
 typedef struct {
 	char				name[MAX_MD3PATH];
-	const idMaterial *	shader;			// for in-game use
+	int					shaderIndex;	// for in-game use by Quake 3; unused here
 } md3Shader_t;
 
 typedef struct {

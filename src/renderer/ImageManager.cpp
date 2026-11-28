@@ -1370,8 +1370,18 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 			image->levelLoadReferenced = true;
 			image->referencedOutsideLevelLoad = true;
 
-			if ( image->GetFilter() != filter || image->GetRepeat() != repeat || !( image->GetOpts() == *imgOpts ) || !image->IsLoaded() ) {
+			// AllocImage may keep fewer samples than it was asked for: the
+			// device's limit, or none where multisample textures are missing.
+			// The image then never equals the request, and every call (two
+			// images a view, every frame) reallocated it and warned. A repeat
+			// of the request that made the image is satisfied by what it got.
+			idImageOpts wanted = *imgOpts;
+			if ( image->scratchRequestedSamples == imgOpts->numMSAASamples ) {
+				wanted.numMSAASamples = image->GetOpts().numMSAASamples;
+			}
+			if ( image->GetFilter() != filter || image->GetRepeat() != repeat || !( image->GetOpts() == wanted ) || !image->IsLoaded() ) {
 				image->AllocImage( *imgOpts, filter, repeat );
+				image->scratchRequestedSamples = imgOpts->numMSAASamples;
 			}
 			return image;
 		}
@@ -1393,6 +1403,7 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 		newImage->levelLoadReferenced = true;
 		newImage->referencedOutsideLevelLoad = true;
 		newImage->AllocImage( *imgOpts, filter, repeat );
+		newImage->scratchRequestedSamples = imgOpts->numMSAASamples;
 	}
 	return newImage;
 }

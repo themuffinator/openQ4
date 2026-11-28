@@ -674,6 +674,8 @@ typedef struct vkGuiExecutor_s {
 	vkVertUpload_t		vertMemo[ VK_TRI_MEMO_SIZE ];
 	vkIdxUpload_t		idxMemo[ VK_TRI_MEMO_SIZE ];
 	vkGpuSkinningMemo_t gpuSkinningMemo[ VK_GPU_SKINNING_MEMO_SIZE ];
+	int					uploadMemoFrontEndFrame;	// the front-end frame the three memos above were filled in
+	int					uploadMemoFrameChanges;		// times an open frame met another front-end frame and forgot them
 	uint64				gpuSkinningDispatches;
 	uint64				gpuSkinningVertices;
 	uint64				gpuSkinningRingFallbacks;
@@ -876,6 +878,7 @@ void VK_Exec_PrintResourceInfo( bool reset ) {
 		vkExec.numEnvPipelines, vkExec.numSpecialPipelines, vkExec.numProgramPipelines,
 		vkExec.numBlendLightPipelines, vkExec.numTemporalResolvePipelines, vkExec.numSceneScalePipelines,
 		vkExec.numPostPipelines, vkExec.pipelineFlushCount );
+	common->Printf( "Vulkan executor upload memos: frontEndFrameChanges=%d\n", vkExec.uploadMemoFrameChanges );
 	common->Printf( "Vulkan executor geometry rings: vertexStreamBytes=%llu indexBytes=%llu residentSurfaceIndexBytes=%llu ownedSurfaceIndexBytes=%llu shadowVertexBytes=%llu shadowIndexBytes=%llu deformedVertexBytes=%llu\n",
 		(unsigned long long)vkResourceProfile.vertexStreamBytes, (unsigned long long)vkResourceProfile.indexBytes,
 		(unsigned long long)vkResourceProfile.residentSurfaceIndexBytes, (unsigned long long)vkResourceProfile.ownedSurfaceIndexBytes,
@@ -2148,9 +2151,16 @@ static VkPipeline VK_GuiExecutor_GetPipelineStrict( int stateBits ) {
 	const int pipelineBits = stateBits & ( GLS_ALPHA_COVERAGE | GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS
 			| GLS_COLORMASK | GLS_ALPHAMASK );
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	// VK_GuiExecutor_GetPipeline keys on alpha to coverage as well. Two entries
+	// can share every other field (a perforated surface's depth fill beside a
+	// solid one's), and taking whichever comes first could draw a sealed pass
+	// with coverage from alpha.
+	const bool alphaToCoverage = vkExec.alphaToCoverageSurface
+			&& target.samples != VK_SAMPLE_COUNT_1_BIT;
 	for ( int i = 0; i < vkExec.numPipelines; ++i ) {
 		const vkGuiPipeline_t &entry = vkExec.pipelines[ i ];
 		if ( entry.stateBits == pipelineBits && !entry.separateColor
+				&& entry.alphaToCoverage == alphaToCoverage
 				&& VK_Exec_PipelineTargetsMatch( entry.target, target ) ) {
 			return entry.pipeline;
 		}
@@ -2167,6 +2177,7 @@ static VkPipeline VK_GuiExecutor_GetPipelineStrict( int stateBits ) {
 		const vkGuiPipeline_t &entry = vkExec.pipelines[ i ];
 		if ( entry.pipeline == candidate && entry.stateBits == pipelineBits
 				&& !entry.separateColor
+				&& entry.alphaToCoverage == alphaToCoverage
 				&& VK_Exec_PipelineTargetsMatch( entry.target, target ) ) {
 			return candidate;
 		}
@@ -2249,9 +2260,11 @@ static VkPipeline VK_TemporalPresentation_GetResolvePipeline( void ) {
 		}
 	}
 	if ( vkExec.temporalResolveVertModule == VK_NULL_HANDLE
-			|| vkExec.temporalResolveFragModule == VK_NULL_HANDLE
-			|| vkExec.numTemporalResolvePipelines
-				>= VK_MAX_TEMPORAL_RESOLVE_PIPELINES ) {
+			|| vkExec.temporalResolveFragModule == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	if ( vkExec.numTemporalResolvePipelines >= VK_MAX_TEMPORAL_RESOLVE_PIPELINES ) {
+		VK_Exec_PipelineSetFull( "temporal resolve" );
 		return VK_NULL_HANDLE;
 	}
 
@@ -2286,8 +2299,11 @@ static VkPipeline VK_TemporalPresentation_GetScalePipeline( void ) {
 		}
 	}
 	if ( vkExec.temporalResolveVertModule == VK_NULL_HANDLE
-			|| vkExec.sceneScaleFragModule == VK_NULL_HANDLE
-			|| vkExec.numSceneScalePipelines >= VK_MAX_TEMPORAL_RESOLVE_PIPELINES ) {
+			|| vkExec.sceneScaleFragModule == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	if ( vkExec.numSceneScalePipelines >= VK_MAX_TEMPORAL_RESOLVE_PIPELINES ) {
+		VK_Exec_PipelineSetFull( "scene scale" );
 		return VK_NULL_HANDLE;
 	}
 	VkPipelineVertexInputStateCreateInfo vertexInput;
@@ -2544,13 +2560,45 @@ static VkPipeline VK_Exec_FindSpecialPipeline( vkSpecialPipelineKind_t kind,
 	return VK_NULL_HANDLE;
 }
 
+/*
+====================
+VK_Exec_SpecialPipelineSetFull
+
+The special set holds the interaction, shadow, fog and volumetric pipelines,
+one per kind and render target. It used to stay full for the rest of the
+session: every light was dropped, and each getter still built a pipeline for
+every draw, only to destroy it. A getter that misses now asks here first: a
+full set requests the retirement the other sets take (VK_Exec_PipelineSetFull)
+and the getter returns without building anything.
+====================
+*/
+static idCVar r_vkPipelineSetTestLimit( "r_vkPipelineSetTestLimit", "0", CVAR_RENDERER | CVAR_INTEGER,
+	"testing: treat the special and post pipeline sets as full at this many pipelines (0 = their real size), to exercise the recovery of a full set", 0, 4096 );
+
+static int VK_Exec_PipelineSetCapacity( int capacity ) {
+	const int limit = r_vkPipelineSetTestLimit.GetInteger();
+	return limit > 0 && limit < capacity ? limit : capacity;
+}
+
+static bool VK_Exec_SpecialPipelineSetFull( void ) {
+	if ( vkExec.numSpecialPipelines < VK_Exec_PipelineSetCapacity( VK_MAX_SPECIAL_PIPELINES ) ) {
+		return false;
+	}
+	VK_Exec_PipelineSetFull( "special" );
+	static int warnedFrame = -1;
+	if ( warnedFrame != backEnd.frameCount ) {
+		warnedFrame = backEnd.frameCount;
+		common->Warning( "Vulkan: specialized pipeline cache exhausted" );
+	}
+	return true;
+}
+
 static VkPipeline VK_Exec_StoreSpecialPipeline( vkSpecialPipelineKind_t kind,
 		const vkPipelineTarget_t &target, VkPipeline pipeline ) {
 	if ( pipeline == VK_NULL_HANDLE ) {
 		return VK_NULL_HANDLE;
 	}
-	if ( vkExec.numSpecialPipelines >= VK_MAX_SPECIAL_PIPELINES ) {
-		common->Warning( "Vulkan: specialized pipeline cache exhausted" );
+	if ( VK_Exec_SpecialPipelineSetFull() ) {
 		vkDestroyPipeline( vkCtx.device, pipeline, NULL );
 		return VK_NULL_HANDLE;
 	}
@@ -2568,6 +2616,7 @@ static VkPipeline VK_Exec_StoreSpecialPipeline( vkSpecialPipelineKind_t kind,
 VkPipeline VK_Exec_InteractionPipeline( void ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_INTERACTION, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -2592,6 +2641,7 @@ VkPipeline VK_Exec_ProbeEnvironmentPipeline( bool transparent ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	const vkSpecialPipelineKind_t kind = transparent ? VK_SPECIAL_PROBE_ENVIRONMENT_TRANSPARENT : VK_SPECIAL_PROBE_ENVIRONMENT;
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) { return cached; }
 	if ( vkExec.probeEnvironmentFragModule == VK_NULL_HANDLE || vkExec.probeEnvironmentPipelineLayout == VK_NULL_HANDLE ) { return VK_NULL_HANDLE; }
 	VkVertexInputBindingDescription binding;
@@ -2635,6 +2685,7 @@ VkPipeline VK_Exec_BakedEnvironmentPipeline( bool probes ) {
 	if ( vkBakedPipelineLayout == VK_NULL_HANDLE ) { return VK_NULL_HANDLE; }
 	const vkSpecialPipelineKind_t kind = probes ? VK_SPECIAL_BAKED_PROBE_ENVIRONMENT : VK_SPECIAL_BAKED_ENVIRONMENT;
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) { return cached; }
 	VkVertexInputBindingDescription binding;
 	VkVertexInputAttributeDescription attrs[6];
@@ -2674,7 +2725,14 @@ VkDescriptorSet VK_Exec_BakedDescriptor( idImage * const images[3], VkDescriptor
 		if ( cached.probes == probes && memcmp( cached.handles, item.handles, sizeof( item.handles ) ) == 0
 				&& memcmp( cached.generations, item.generations, sizeof( item.generations ) ) == 0 ) { return cached.set; }
 	}
-	if ( vkBakedSetCounts[slot] >= VK_BAKED_MAX_SETS ) { return VK_NULL_HANDLE; }
+	if ( vkBakedSetCounts[slot] >= VK_BAKED_MAX_SETS ) {
+		static bool warned = false;
+		if ( !warned ) {
+			warned = true;
+			common->Warning( "Vulkan: more than %d baked-lighting image sets in a frame; the draws past it are skipped", VK_BAKED_MAX_SETS );
+		}
+		return VK_NULL_HANDLE;
+	}
 	if ( vkBakedPools[slot] == VK_NULL_HANDLE ) {
 		VkDescriptorPoolSize sizes[] = {
 			{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, VK_BAKED_MAX_SETS },
@@ -2758,6 +2816,7 @@ VkPipelineLayout VK_Exec_InteractionPipelineLayout( void ) {
 VkPipeline VK_Exec_ShadowInteractionPipeline( void ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_SHADOW_INTERACTION, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -2829,6 +2888,7 @@ VkPipeline VK_Exec_TransparentInteractionPipeline( int shadowMode, bool composit
 	}
 
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -2856,6 +2916,7 @@ VkPipeline VK_Exec_TransparentInteractionPipeline( int shadowMode, bool composit
 VkPipeline VK_Exec_PointShadowInteractionPipeline( void ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_POINT_SHADOW_INTERACTION, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -2896,6 +2957,7 @@ static VkPipeline VK_Exec_ShadowOverlayPipelineVariant( vkSpecialPipelineKind_t 
 		VkShaderModule fragModule ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -2949,6 +3011,7 @@ VkPipeline VK_Exec_VolumetricShadowPipeline( bool pointLight, VkShaderModule ver
 		? VK_SPECIAL_VOLUMETRIC_POINT : VK_SPECIAL_VOLUMETRIC_PROJECTED;
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -3492,6 +3555,7 @@ VkPipeline VK_Exec_MomentCasterPipeline( bool pointLight ) {
 VkPipeline VK_Exec_StencilShadowPipeline( void ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_STENCIL_SHADOW, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -3532,6 +3596,7 @@ VkPipeline VK_Exec_StencilShadowDebugPipeline( bool lines ) {
 	const vkSpecialPipelineKind_t kind = lines ? VK_SPECIAL_STENCIL_SHADOW_DEBUG_LINE : VK_SPECIAL_STENCIL_SHADOW_DEBUG_FILL;
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -3594,6 +3659,7 @@ static void VK_Exec_PositionVertexInput( VkVertexInputBindingDescription &bindin
 VkPipeline VK_Exec_FogPipeline( void ) {
 	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
 	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_FOG, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
 	if ( cached != VK_NULL_HANDLE ) {
 		return cached;
 	}
@@ -5082,6 +5148,33 @@ void VK_GuiExecutor_Shutdown( void ) {
 Frame lifecycle
 ====================
 */
+/*
+====================
+VK_GuiExecutor_FrontEndFrame
+
+The upload memos are keyed by vertex cache headers and index pointers, and a
+front-end frame's temporary caches recycle both. A recording that stays open
+across front-end frames (screen updates that do not present, a tiled capture)
+must not answer a new frame's surface with the previous frame's ring offset:
+2D views bypass the memos and a tiled readback clears them, and this covers
+every other way of getting there. Resident offsets are found again from their
+own table. Called for every set-buffer command.
+====================
+*/
+void VK_GuiExecutor_FrontEndFrame( int frameCount ) {
+	if ( vkExec.uploadMemoFrontEndFrame == frameCount ) {
+		return;
+	}
+	vkExec.uploadMemoFrontEndFrame = frameCount;
+	if ( !vkExec.frameOpen ) {
+		return;		// opening the frame clears them
+	}
+	vkExec.uploadMemoFrameChanges++;
+	memset( vkExec.vertMemo, 0, sizeof( vkExec.vertMemo ) );
+	memset( vkExec.idxMemo, 0, sizeof( vkExec.idxMemo ) );
+	memset( vkExec.gpuSkinningMemo, 0, sizeof( vkExec.gpuSkinningMemo ) );
+}
+
 void VK_GuiExecutor_SetClearColor( const float color[ 4 ] ) {
 	vkExec.clearColor[ 0 ] = color[ 0 ];
 	vkExec.clearColor[ 1 ] = color[ 1 ];
@@ -9966,10 +10059,10 @@ static bool VK_Exec_UploadTriGeometry( int slot, const srfTriangles_t *tri,
 		if ( !freshGui && memo.idxKey == idxKey && idxKey != NULL ) {
 			indexOffset = memo.indexOffset;
 		} else {
+			// No size test here: a list larger than the frame ring can still be
+			// drawn from its resident copy, and VK_Ring_Alloc refuses and reports
+			// one it cannot hold.
 			const size_t indexBytes = exactIndexBytes;
-			if ( indexBytes > static_cast<size_t>( vkExec.indexRings[ slot ].capacity ) ) {
-				return false;
-			}
 
 			const glIndex_t *indexSource = tri->indexes;
 			bool residentIndexes = false;
@@ -10366,10 +10459,13 @@ VkPipeline VK_Exec_ExtraPipeline( int kind, VkShaderModule vertModule,
 			return entry.pipeline;
 		}
 	}
-	if ( vkExec.numPostPipelines >= VK_MAX_POST_PIPELINES ) {
-		static bool warned = false;
-		if ( !warned ) {
-			warned = true;
+	if ( vkExec.numPostPipelines >= VK_Exec_PipelineSetCapacity( VK_MAX_POST_PIPELINES ) ) {
+		// every post-process and scene-effect pass draws through this set: a
+		// full one retires the pipelines, as the stage set does
+		VK_Exec_PipelineSetFull( "post" );
+		static int warnedFrame = -1;
+		if ( warnedFrame != backEnd.frameCount ) {
+			warnedFrame = backEnd.frameCount;
 			common->Warning( "Vulkan: extra pipeline cache exhausted" );
 		}
 		return VK_NULL_HANDLE;
@@ -16718,14 +16814,23 @@ bool VK_Exec_DrawWorldDepth( const viewDef_t *viewDef, bool ( *accept )( const d
 	memset( &clearAtt, 0, sizeof( clearAtt ) );
 	clearAtt.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 	clearAtt.clearValue.depthStencil.depth = 1.0f;
-	VkClearRect clearRect;
-	memset( &clearRect, 0, sizeof( clearRect ) );
-	clearRect.rect.offset.x = Max( 0, vpX );
-	clearRect.rect.offset.y = Max( 0, VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL - vpH );
-	clearRect.rect.extent.width = (uint32_t)vpW;
-	clearRect.rect.extent.height = (uint32_t)vpH;
-	clearRect.layerCount = 1;
-	vkCmdClearAttachments( cmd, 1, &clearAtt, 1, &clearRect );
+	// The rectangle must lie inside the render area, as the view clear's does
+	// (VK_GuiExecutor_Draw3DView): a view can carry a size its target has not.
+	const int fbWidth = VK_Exec_ActiveFramebufferWidth();
+	const int clearX0 = Max( 0, vpX );
+	const int clearY0 = Max( 0, VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL - vpH );
+	const int clearX1 = Min( fbWidth, vpX + vpW );
+	const int clearY1 = Min( fbHeight, VK_Exec_ActiveLowerOrigin() ? vpYGL + vpH : fbHeight - vpYGL );
+	if ( clearX1 > clearX0 && clearY1 > clearY0 ) {
+		VkClearRect clearRect;
+		memset( &clearRect, 0, sizeof( clearRect ) );
+		clearRect.rect.offset.x = clearX0;
+		clearRect.rect.offset.y = clearY0;
+		clearRect.rect.extent.width = (uint32_t)( clearX1 - clearX0 );
+		clearRect.rect.extent.height = (uint32_t)( clearY1 - clearY0 );
+		clearRect.layerCount = 1;
+		vkCmdClearAttachments( cmd, 1, &clearAtt, 1, &clearRect );
+	}
 
 	fill.currentSpace = NULL;
 	fill.weaponDepthRange = false;

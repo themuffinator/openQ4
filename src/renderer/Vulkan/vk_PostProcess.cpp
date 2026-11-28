@@ -4340,7 +4340,10 @@ static bool VK_Post_VolumetricDepth( const viewDef_t *viewDef ) {
 			|| state.depth[ state.slot ]->GetUploadHeight() != VK_Post_ViewHeight( viewDef ) ) {
 		R_Volumetric_NoteTargetAllocation();
 	}
-	if ( VK_Post_EnsureImage( state.depth[ state.slot ], va( "_vkVolumetricDepth%d", state.slot ), VK_Post_DepthImage ) == NULL
+	// Not va(): its shared ring is not thread safe and this can run on the render thread.
+	char depthName[32];
+	idStr::snPrintf( depthName, sizeof( depthName ), "_vkVolumetricDepth%d", state.slot );
+	if ( VK_Post_EnsureImage( state.depth[ state.slot ], depthName, VK_Post_DepthImage ) == NULL
 			|| !VK_Post_CaptureDepth( state.depth[ state.slot ], viewDef ) ) {
 		return false;
 	}
@@ -4354,8 +4357,11 @@ static bool VK_Post_VolumetricTarget( void ) {
 			|| state.scatterTarget[ state.slot ]->GetHeight() != state.targetHeight ) {
 		R_Volumetric_NoteTargetAllocation();
 	}
+	// Not va(), for the reason above.
+	char scatterName[32];
+	idStr::snPrintf( scatterName, sizeof( scatterName ), "_vkVolumetricScatter%d", state.slot );
 	return VK_Post_EnsureColorTarget( state.scatter[ state.slot ], state.scatterTarget[ state.slot ],
-		va( "_vkVolumetricScatter%d", state.slot ),
+		scatterName,
 		state.targetWidth, state.targetHeight, TF_NEAREST, "volumetric scattering" );
 }
 

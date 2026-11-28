@@ -7049,6 +7049,11 @@ static void VK_FogPass( const drawSurf_t *drawSurfs, const drawSurf_t *drawSurfs
 	// have only a single stage
 	const idMaterial *lightShader = vLight->lightShader;
 	const float *regs = vLight->shaderRegisters;
+	// a fog material with no stage has no colour or density to draw with
+	// (GetStage( 0 ) would be an offset from a NULL array)
+	if ( lightShader->GetNumStages() < 1 ) {
+		return;
+	}
 	const shaderStage_t *stage = lightShader->GetStage( 0 );
 
 	// glColor3fv: RGB from the stage registers, alpha pins to 1

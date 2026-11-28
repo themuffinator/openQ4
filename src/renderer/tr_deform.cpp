@@ -185,7 +185,7 @@ static void R_SpriteDeform( drawSurf_t *surf, bool radiusDimension ) {
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( newTri->numIndexes * sizeof( newTri->indexes[0] ) );
 
-	idDrawVert	*ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 
 	for ( i = 0 ; i < tri->numVerts ; i+=4 ) {
 		idVec3 positions[4];
@@ -308,7 +308,7 @@ static int edgeVerts[6][2] = {
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( newTri->numIndexes * sizeof( newTri->indexes[0] ) );
 	memcpy( newTri->indexes, tri->indexes, newTri->numIndexes * sizeof( newTri->indexes[0] ) );
 
-	idDrawVert	*ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 	memset( ac, 0, sizeof( idDrawVert ) * newTri->numVerts );
 
 	// this is a lot of work for two triangles...
@@ -513,7 +513,7 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 	newTri->numIndexes = 2*3;
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( newTri->numIndexes * sizeof( newTri->indexes[0] ) );
 	
-	idDrawVert *ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 
 	// find the plane
 	plane.FromPoints( tri->verts[tri->indexes[0]].xyz, tri->verts[tri->indexes[1]].xyz, tri->verts[tri->indexes[2]].xyz );
@@ -666,7 +666,7 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 	newTri->numIndexes = 18*3;
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( newTri->numIndexes * sizeof( newTri->indexes[0] ) );
 	
-	idDrawVert *ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 	memset( ac, 0, sizeof( idDrawVert ) * newTri->numVerts );
 
 	// find the plane
@@ -905,13 +905,13 @@ static void  R_MoveDeform( drawSurf_t *surf ) {
 	// memory, and will be automatically disposed of
 	newTri = (srfTriangles_t *)R_ClearedFrameAlloc( sizeof( *newTri ) );
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-	idDrawVert *ac = (idDrawVert *)_alloca16( tri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, tri->numVerts );
 	R_CopyDeformSourceTriangles( tri, newTri, ac );
 #else
 	newTri->numVerts = tri->numVerts;
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = tri->indexes;
-	idDrawVert *ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 #endif
 
 	float dist = surf->shaderRegisters[ surf->material->GetDeformRegister(0) ];
@@ -945,13 +945,13 @@ static void  R_TurbulentDeform( drawSurf_t *surf ) {
 	// memory, and will be automatically disposed of
 	newTri = (srfTriangles_t *)R_ClearedFrameAlloc( sizeof( *newTri ) );
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-	idDrawVert *ac = (idDrawVert *)_alloca16( tri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, tri->numVerts );
 	R_CopyDeformSourceTriangles( tri, newTri, ac );
 #else
 	newTri->numVerts = tri->numVerts;
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = tri->indexes;
-	idDrawVert *ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, newTri->numVerts );
 #endif
 
 	idDeclTable	*table = (idDeclTable *)surf->material->GetDeformDecl();
@@ -1095,7 +1095,7 @@ static void R_EyeballDeform( drawSurf_t *surf ) {
 	newTri->numVerts = tri->numVerts;
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( tri->numIndexes * sizeof( newTri->indexes[0] ) );
-	idDrawVert *ac = (idDrawVert *)_alloca16( tri->numVerts * sizeof( idDrawVert ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, tri->numVerts );
 
 	newTri->numIndexes = 0;
 

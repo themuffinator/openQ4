@@ -332,6 +332,8 @@ typedef struct vkShadowMapState_s {
 	VkImageView			momentViews[ 3 ];
 	int					momentAtlasSize;	// 0 = no atlas
 	int					momentAtlasFailedSize;	// creation failed at this size; translucent casters stay binary
+	int					atlasFailedSize;		// the depth atlas could not be created at this size...
+	int					atlasFailedGeneration;	// ...in this tr.videoRestartCount; smaller sizes are tried, this one is not
 	VkImage				momentPlaceholderImage;
 	VmaAllocation		momentPlaceholderAllocation;
 	VkImageView			momentPlaceholderView;
@@ -1198,13 +1200,29 @@ void VK_ShadowMap_Shutdown( void ) {
 // the hardware-compare and raw-depth samplers, then points the executor's
 // shadow descriptor sets at both. Failure leaves every light on retained
 // stencil for the view; publishing both receiver families is atomic.
+static const int VK_SHADOW_ATLAS_MIN_SIZE = 2048;
+
 static int VK_ShadowMap_AtlasSizeValue( void ) {
-	int wantedSize = idMath::ClampInt( 2048, 16384, r_shadowMapAtlasSize.GetInteger() );
+	int wantedSize = idMath::ClampInt( VK_SHADOW_ATLAS_MIN_SIZE, 16384, r_shadowMapAtlasSize.GetInteger() );
 	const int maxDim = (int)vkCtx.deviceProperties.limits.maxImageDimension2D;
 	if ( maxDim > 0 && wantedSize > maxDim ) {
 		wantedSize = maxDim;
 	}
+	// A size the device could not allocate (16384 squared is a gigabyte of
+	// depth) is not asked for again until the video restarts. Half of it
+	// may fit, and mapped shadows at a smaller atlas beat none at all.
+	if ( vkShadow.atlasFailedSize > 0 && vkShadow.atlasFailedGeneration == tr.videoRestartCount ) {
+		while ( wantedSize >= vkShadow.atlasFailedSize && wantedSize > VK_SHADOW_ATLAS_MIN_SIZE ) {
+			wantedSize = Max( VK_SHADOW_ATLAS_MIN_SIZE, wantedSize / 2 );
+		}
+	}
 	return wantedSize;
+}
+
+// The smallest atlas failed too: nothing is tried again until the video restarts.
+static bool VK_ShadowMap_AtlasCreationGaveUp( int wantedSize ) {
+	return vkShadow.atlasFailedSize > 0 && vkShadow.atlasFailedGeneration == tr.videoRestartCount
+		&& wantedSize >= vkShadow.atlasFailedSize;
 }
 
 static bool VK_ShadowMap_EnsureResources( void ) {
@@ -1221,6 +1239,10 @@ static bool VK_ShadowMap_EnsureResources( void ) {
 		// live resources are proof for the current video generation too
 		vkShadowProjectedResourcesOkGeneration = tr.videoRestartCount;
 		return true;
+	}
+
+	if ( VK_ShadowMap_AtlasCreationGaveUp( wantedSize ) ) {
+		return false;
 	}
 
 	if ( vkShadow.atlasImage != VK_NULL_HANDLE ) {
@@ -1259,7 +1281,16 @@ static bool VK_ShadowMap_EnsureResources( void ) {
 	vaci.usage = VMA_MEMORY_USAGE_AUTO;
 
 	if ( vmaCreateImage( vkCtx.allocator, &ici, &vaci, &vkShadow.atlasImage, &vkShadow.atlasAllocation, NULL ) != VK_SUCCESS ) {
-		common->Warning( "Vulkan: shadow atlas creation failed (%dx%d)", wantedSize, wantedSize );
+		// Every view of every frame used to repeat this allocation and warning.
+		vkShadow.atlasFailedSize = wantedSize;
+		vkShadow.atlasFailedGeneration = tr.videoRestartCount;
+		if ( wantedSize > VK_SHADOW_ATLAS_MIN_SIZE ) {
+			common->Warning( "Vulkan: shadow atlas creation failed (%dx%d); trying %dx%d", wantedSize, wantedSize,
+				VK_ShadowMap_AtlasSizeValue(), VK_ShadowMap_AtlasSizeValue() );
+		} else {
+			common->Warning( "Vulkan: shadow atlas creation failed (%dx%d); shadows stay on stencil volumes until the renderer restarts",
+				wantedSize, wantedSize );
+		}
 		vkShadow.atlasImage = VK_NULL_HANDLE;
 		return false;
 	}

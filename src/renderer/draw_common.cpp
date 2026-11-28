@@ -1234,7 +1234,7 @@ static bool RB_IsMainScenePostProcessView( void ) {
 }
 
 static const int RB_BLOOM_MAX_LEVELS = 5;
-static const int RB_HDR_EXPOSURE_MAX_LEVELS = 12;
+static const int RB_HDR_EXPOSURE_MAX_LEVELS = 16;	// halvings down to one texel: 12 stopped at two texels above 4096 pixels, and the read of texel 0 then metered half the screen
 static const float RB_BLOOM_BASE_WEIGHTS[RB_BLOOM_MAX_LEVELS] = {
 	0.34f, 0.24f, 0.17f, 0.14f, 0.11f
 };
@@ -8014,6 +8014,10 @@ static int rbColorMappingProgramGeneration = 0;
 static GLint rbColorMappingSceneLocation = -1;
 static GLint rbColorMappingBrightnessLocation = -1;
 static GLint rbColorMappingGammaLocation = -1;
+// The context a build of the program failed in. Without it a program that
+// would not compile or link was built again, with its warning, at every swap
+// while gamma or brightness was off neutral.
+static int rbColorMappingFailedGeneration = -1;
 
 static void RB_FreeColorMappingProgram( void ) {
 	if ( rbColorMappingProgram != 0 && glConfig.isInitialized && rbColorMappingProgramGeneration == tr.glContextGeneration ) {
@@ -8041,12 +8045,17 @@ static bool RB_EnsureColorMappingProgram( void ) {
 	if ( rbColorMappingProgram != 0 && rbColorMappingProgramGeneration == tr.glContextGeneration ) {
 		return true;
 	}
+	if ( rbColorMappingFailedGeneration == tr.glContextGeneration ) {
+		return false;
+	}
 
 	RB_FreeColorMappingProgram();
 
 	if ( !glConfig.GLSLProgramAvailable ) {
 		return false;
 	}
+	// failed in this context until the program below is in hand
+	rbColorMappingFailedGeneration = tr.glContextGeneration;
 
 	static const char *colorMappingVertexSource =
 		"void main() {\n"
@@ -8131,6 +8140,7 @@ static bool RB_EnsureColorMappingProgram( void ) {
 		return false;
 	}
 
+	rbColorMappingFailedGeneration = -1;
 	common->Printf( "Loaded built-in GLSL program 'builtin/final_color_mapping'\n" );
 	return true;
 }
@@ -8786,6 +8796,13 @@ static void RB_InitSoftParticleStage( void ) {
 
 	memset( &rbSoftParticleStage, 0, sizeof( rbSoftParticleStage ) );
 	rbSoftParticleStage.glslProgram = true;
+	// A shared program carries the record of what its uniforms hold, so the
+	// values that are the same for every particle stage of a view (the two
+	// sampler units, the depth projection, the viewport origin, the depth
+	// image's size and the fade distance) are uploaded once, not once a stage.
+	// Every write to this program goes through RB_GLSLStageUniform /
+	// RB_GLSLStageSampler; r_glslSkipRedundantUniforms 0 uploads them all again.
+	rbSoftParticleStage.glslProgramShareable = true;
 	idStr::Copynz( rbSoftParticleStage.glslProgramName, "soft_particle.fs", sizeof( rbSoftParticleStage.glslProgramName ) );
 
 	static const rbBuiltinUniformDef_t uniforms[RB_SOFT_PARTICLE_UNIFORM_COUNT] = {
@@ -9068,12 +9085,8 @@ static bool RB_TryDrawSoftParticleStage( const drawSurf_t *surf, const shaderSta
 	}
 	glUseProgramObjectARB( (GLhandleARB)rbSoftParticleStage.glslProgramObject );
 
-	if ( rbSoftParticleStage.shaderTextureLocations[0] >= 0 ) {
-		glUniform1iARB( rbSoftParticleStage.shaderTextureLocations[0], 0 );
-	}
-	if ( rbSoftParticleStage.shaderTextureLocations[1] >= 0 ) {
-		glUniform1iARB( rbSoftParticleStage.shaderTextureLocations[1], 1 );
-	}
+	RB_GLSLStageSampler( &rbSoftParticleStage, rbSoftParticleStage.shaderTextureLocations[0], 0 );
+	RB_GLSLStageSampler( &rbSoftParticleStage, rbSoftParticleStage.shaderTextureLocations[1], 1 );
 
 	const GLfloat depthProjection[2] = {
 		backEnd.viewDef->projectionMatrix[10],
@@ -9094,27 +9107,14 @@ static bool RB_TryDrawSoftParticleStage( const drawSurf_t *surf, const shaderSta
 		? 1.0f
 		: 0.0f;
 
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_STAGE_COLOR] >= 0 ) {
-		glUniform4fvARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_STAGE_COLOR], 1, color );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_VERTEX_COLOR_MODE] >= 0 ) {
-		glUniform1fARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_VERTEX_COLOR_MODE], vertexColorMode );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_DEPTH_PROJECTION] >= 0 ) {
-		glUniform2fvARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_DEPTH_PROJECTION], 1, depthProjection );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_VIEWPORT_ORIGIN] >= 0 ) {
-		glUniform2fvARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_VIEWPORT_ORIGIN], 1, viewportOrigin );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_INV_DEPTH_TEX_SIZE] >= 0 ) {
-		glUniform2fvARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_INV_DEPTH_TEX_SIZE], 1, invDepthTexSize );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_FADE_DISTANCE] >= 0 ) {
-		glUniform1fARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_FADE_DISTANCE], fadeDistance );
-	}
-	if ( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_ADDITIVE_BLEND] >= 0 ) {
-		glUniform1fARB( rbSoftParticleStage.shaderParmLocations[RB_SOFT_PARTICLE_UNIFORM_ADDITIVE_BLEND], additiveBlend );
-	}
+	const int *locations = rbSoftParticleStage.shaderParmLocations;
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_STAGE_COLOR], 4, color );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_VERTEX_COLOR_MODE], 1, &vertexColorMode );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_DEPTH_PROJECTION], 2, depthProjection );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_VIEWPORT_ORIGIN], 2, viewportOrigin );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_INV_DEPTH_TEX_SIZE], 2, invDepthTexSize );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_FADE_DISTANCE], 1, &fadeDistance );
+	RB_GLSLStageUniform( &rbSoftParticleStage, locations[RB_SOFT_PARTICLE_UNIFORM_ADDITIVE_BLEND], 1, &additiveBlend );
 
 	RB_DrawElementsWithCounters( tri );
 
@@ -14004,6 +14004,11 @@ static void RB_FogPass( const drawSurf_t *drawSurfs,  const drawSurf_t *drawSurf
 	// find the current color and density of the fog
 	lightShader = backEnd.vLight->lightShader;
 	regs = backEnd.vLight->shaderRegisters;
+	// a fog material with no stage has no colour or density to draw with
+	// (GetStage(0) would be an offset from a NULL array)
+	if ( lightShader->GetNumStages() < 1 ) {
+		return;
+	}
 	// assume fog shaders have only a single stage
 	stage = lightShader->GetStage(0);
 

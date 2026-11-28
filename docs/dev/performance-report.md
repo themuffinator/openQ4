@@ -3440,3 +3440,207 @@ the lists that go with it: the meshes of section 26, their shadow volumes at
 Balanced, and the light triangles of interactions that are rebuilt. Nothing
 static of any size is copied in this view any more. The ways further down
 are section 26.2's, and skinning on the graphics card.
+
+## 28. A hardening round: what gives way, and one saving (FPS-08), 28 November 2026
+
+Sections 22 to 27 looked for time. This round looked for what gives way: a
+table that fills, an allocation the device refuses, a restart in the middle
+of a capture, a file that is not what its header says. Four reads covered the
+Vulkan device and frame code, the Vulkan executors, the OpenGL back end, and
+the shared front end with its loaders. Each finding was checked against the
+code before anything was changed, and several were dropped there. Most of
+what follows cannot be reached with stock assets on this machine, so
+[28.5](#285-what-was-exercised) says which fixes ran and which were only read.
+
+### 28.1 Vulkan
+
+- **Pipeline sets that stayed full.** The executor keeps one set of pipelines
+  per kind of pass, keyed on the render target's formats and sample count, and
+  nothing evicts. Section 22 gave the stage set a way out
+  (`VK_Exec_PipelineSetFull`: retire every pipeline at the next frame). The
+  special set (interactions, shadows, fog, volumetrics; 96 entries), the post
+  set (every post-process and scene-effect pass; 128) and the temporal-resolve
+  and scene-scale sets (8 each) did not ask for it. A full special set dropped
+  every light for the rest of the session, and each getter still built a
+  pipeline for every draw before finding no room for it. They ask now, and the
+  special getters ask before building. hub2 at Quality holds 12 special and
+  12 post pipelines; a new sample count adds 5 and 4, so the limits are a long
+  session of settings changes away, not a frame. `r_vkPipelineSetTestLimit`
+  makes the special and post sets full at a chosen count, for testing.
+- **Strict pipeline lookups ignored alpha to coverage.** The cache keys on it;
+  the strict lookup the shared whole-view paths use took whichever entry came
+  first.
+- **Upload memos across front-end frames.** The per-frame memo of what was
+  uploaded is keyed by vertex cache headers and index pointers, which the
+  next front-end frame recycles. Two cases were already handled (2D views
+  bypass it, a tiled readback clears it). A recording that stays open across
+  front-end frames for any other reason now clears it too
+  (`VK_GuiExecutor_FrontEndFrame`, on every set-buffer command).
+  `rendererVulkanMemoryInfo` counts it: 3 times in a hub2 launch.
+- **Index lists larger than the frame ring** (2,097,152 indexes) were refused
+  before their resident copy was asked for, without a word. The test is gone;
+  the ring's own allocator refuses and reports what it cannot hold.
+- **The world-depth clear** of the portal-sky mask is clamped to the render
+  area, as the view clear beside it already was.
+- **A depth atlas the device cannot allocate** was asked for again by every
+  view of every frame, with a warning each time. The failed size is
+  remembered for the video generation, and half of it is tried: 16384, 8192,
+  4096, 2048, then stencil volumes.
+- **The sampler cache** held 160 samplers and, when full, answered every new
+  combination with the first sampler made, whatever its filter and address
+  mode. Each LOD-bias step of dynamic resolution, each anisotropy and filter
+  mode adds one per address mode in use. It holds 1,024 now and answers with
+  the closest match (address mode, then filter) when full.
+- **A window with no extent** during start-up's resized swapchain or a mode
+  change counted as a failure, though the device keeps its old swapchain and
+  the frame loop already waits for a size.
+- **The volumetric targets were named through `va()`**, whose ring of buffers
+  is not thread safe, on a path the render thread can run.
+- **A fog light material with no stage** was read through stage 0 (below).
+
+### 28.2 OpenGL
+
+- **Capture buffers survived a device restart.** The save preview and the
+  video capture ring hold pixel-pack buffer names and fences; only the full
+  shutdown released them. After `vid_restart` their names belonged to the new
+  context's objects (a vertex buffer, usually): the next captured frame was
+  read into it, a size change reallocated it, and stopping the recording
+  deleted it. The restart path releases them while the old context is
+  current.
+- **A scratch image that got fewer samples than it asked for** never equalled
+  the next request, so both images of a target were reallocated, with two
+  warnings, on every call. Issue #257 fixed one caller; the image now
+  remembers the sample count it was asked for (`scratchRequestedSamples`),
+  which covers a device limit below the setting as well.
+- **The exposure pyramid stopped at twelve levels.** Above 4096 pixels the
+  last level is two texels wide, and reading texel 0 metered the left half of
+  the screen (a quarter at 8K). Sixteen levels, as Vulkan has.
+- **The colour-mapping program had no failure latch**: a program that would
+  not build was built again, with its warning, at every swap while gamma or
+  brightness was off neutral.
+
+### 28.3 Loaders and the front end
+
+- **MD3.** The shader record is 68 bytes in the file. The loader kept a
+  material pointer in its last field, 8 bytes on a 64-bit build, so it walked
+  the table 72 bytes at a time and wrote each pointer over the 4 bytes after
+  its record: the first index of the first triangle, in the usual layout,
+  after the consistency check had run. The record is the file's again and the
+  model keeps its materials. The model also has a constructor (a failed load
+  left `md3` as heap garbage), every failed load leaves the default model, a
+  reload frees the previous copy, and the frame numbers, which are entity
+  shader parms other entity types use for other things, stay inside the
+  surface's frames.
+- **A `.proc` that failed to load was retained.** The world took its file's
+  timestamp before the header was read. A wrong id or version, or an error
+  part of the way through, left that timestamp on a half-built world, and the
+  same map command again took the "retaining existing map" branch. The
+  timestamp is set when the whole file has parsed.
+- **Prelight shadow indexes** were not checked against their vertices, where
+  the model surfaces and the generated cache's reader both check. **Portals
+  between areas with no node tree** were given a single empty area the
+  portals did not fit.
+- **ASE**: a `*MATERIAL_REF` outside the material list, and a file with no
+  list at all, indexed past it. **LightWave, ASE and Maya**: a converter that
+  gave up after adding its surfaces was ignored, and the surface without
+  geometry dropped the whole map load; the load fails and the model defaults.
+- **MD5**: a joint could name itself or a later joint as its parent, whose
+  matrix was unset stack memory.
+- **Fog lights**: a `fogLight` material with no stage block has no stage 0
+  (the stage array is not allocated). The portal flood and both renderers'
+  fog passes read it; one shared domain already checked.
+- **Stack buffers sized by a mesh.** 22 temporary buffers sized by a vertex
+  or index count (shadow caches, turbo shadows, deforms, overlays, MD5
+  weights, tangent tables, a packed-mesh index batch) use
+  `OPENQ4_ALLOC16_SCRATCH`: the stack below 256 KB, the heap above. The
+  materialised packed-mesh copies in the deforms, overlays and decals were
+  left as they are: they are read after the block that declares them ends,
+  which a scoped heap buffer would not survive.
+- **A view entity of another view** was handed to the model outside a view
+  (traces and decals at tic time). Only animation LOD reads it, and that is
+  off by default.
+
+### 28.4 OpenGL sends soft-particle settings once
+
+Section 22 left this: the soft-particle stage bound its program and uploaded
+nine uniforms for every stage, six of them the same for the whole view. The
+uniform value record that material programs share
+(`r_glslSkipRedundantUniforms`) already skips a write of a value the program
+holds; the built-in stage did not use it. It does now, with no other change.
+
+| Combat scene on `game/airdefense2`, Quality, 600 frames each | Uniform writes a frame |
+| --- | ---: |
+| `r_glslSkipRedundantUniforms 0` | 461 |
+| `r_glslSkipRedundantUniforms 1` | 13 |
+
+Frozen-time pictures with the record on, off and on again are identical, and
+differ from a picture with soft particles off. The time was not measured: at
+this size it is below what the shared machine resolves.
+
+### 28.5 What was exercised
+
+- **Full pipeline sets.** With `r_vkPipelineSetTestLimit 14` in hub2 at
+  Quality, a change of sample count filled the special and post sets: one
+  retirement was logged, and the pictures before, after and with the limit
+  lifted are identical.
+- **Restart during a capture.** `vid_restart` in the middle of `recordVideo`
+  with gamma at 1.3, on both renderers: the video is saved (220 frames), and
+  the pictures before and after the restart are identical with and without
+  the gamma pass.
+- **MD3.** A two-shader, two-frame file written in the file's layout, the
+  same with no shader, a truncated one and a missing one, spawned in hub2 and
+  reloaded on both renderers: drawn, with the out-of-range frame held to the
+  last frame and the bad files as placeholder boxes.
+- **Map loading.** hub2 parsed from source with an empty cache directory and
+  loaded a second time ("retaining existing map"); eight more stock maps
+  across both renderers, with no renderer warning.
+- **Old against new.** Three views in hub2 at Quality and Balanced on both
+  renderers against the build from before the round. One Vulkan view is
+  identical; the others differ by what two launches of the old build differ
+  by (animated lights; up to 6 levels on Vulkan, up to 72 on OpenGL, in the
+  same 0.06 to 1.7% of pixels).
+- **Check modes.** `r_vkStaticGeometry 2` over a view sweep at Balanced and
+  Quality: no difference. `r_glStateQueries 2`: no mismatch.
+- **Tests.** `tools/tests/renderer_hardening_contract.py` holds every fix,
+  and runs the exposure pyramid and the atlas fallback as arithmetic. Three
+  harnesses that compile renderer code against stand-ins gained the new
+  members, and the screen-change one a zero-extent case.
+
+Read and fixed, not triggered: the atlas fallback (needs an allocation to
+fail), the full sampler cache, the zero-extent start, the scratch image
+sample clamp (needs a device limit below the setting), the exposure pyramid
+above 4096 pixels (arithmetic only), the colour-mapping latch, the stale
+upload memo's picture (the counter shows the condition occurs), and every
+malformed-file path except MD3's.
+
+### 28.6 Leads, not changed
+
+None is measured.
+
+- **Shadow map caches are wiped when a second render world draws**, on both
+  renderers: the cache remembers one world, and a view from another (a stock
+  GUI's `renderDef` window, the level editor's preview) clears every entry.
+  With both in a frame every static shadow map is drawn again every frame.
+  Entries already carry their world; the clear could follow it.
+- **Vulkan binds a vertex and an index buffer for every indexed draw.**
+  Resident streams share one buffer and could be bound once, with the offsets
+  in the draw.
+- **Vulkan rebuilds the light's shadow uniform block for every space**: a
+  512-byte block, the filter settings, four normal offsets and about fifteen
+  cvar reads, where only five rows depend on the space.
+- **Vulkan's ambient stage walk** binds its pipeline and descriptor set for
+  every stage; the depth fill beside it skips a bind of the same value.
+- **Gamma and brightness off neutral cost a full-window copy and a pass every
+  frame** on both renderers (OpenGL copies into an RGBA16F image, and the CRT
+  filter copies again). Brightness alone needs no copy.
+- **OpenGL's copies attach and detach a scratch framebuffer** on every copy,
+  3 to 13 times a frame.
+- **`R_BindARBProgram` scans the program table** (up to 200 records of 440
+  bytes) on every bind; a user program's identifier is its index.
+- **The portal fog test evaluates the fog light's registers on every portal
+  visit**, and deformed surfaces upload their index list every frame though
+  the source's is cached.
+- Robustness, left: three mid-frame readback paths that only warn when the
+  recording cannot resume; a windowless VR frame with no stand-in target; the
+  render graph retrying a refused allocation every frame; and the
+  function-lifetime stack buffers of 28.3.

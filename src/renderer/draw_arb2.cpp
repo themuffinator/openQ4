@@ -912,7 +912,7 @@ static bool RB_ARB2_DrawPackedMD5RInteractionBatches( const drawInteraction_t *d
 		return false;
 	}
 
-	glIndex_t *batchIndexes = (glIndex_t *)_alloca16( tri->numIndexes * sizeof( batchIndexes[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, batchIndexes, tri->numIndexes );
 	const glIndex_t *lightIndexes = tri->indexes;
 	int destVertexBase = 0;
 	int transformBase = 0;

@@ -539,12 +539,12 @@ srfTriangles_t *R_CreateTurboShadowVolume( const idRenderEntityLocal *ent,
 	R_AllocStaticTriSurfShadowVerts( newTri, tri->numVerts * 2 );
 	shadowCache_t *shadowVerts = newTri->shadowVertexes;
 #else
-	shadowCache_t *shadowVerts = (shadowCache_t *)_alloca16( tri->numVerts * 2 * sizeof( shadowVerts[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( shadowCache_t, shadowVerts, tri->numVerts * 2 );
 #endif
 
 	R_GlobalPointToLocal( ent->modelMatrix, light->globalLightOrigin, localLightOrigin );
 
-	int	*vertRemap = (int *)_alloca16( tri->numVerts * sizeof( vertRemap[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( int, vertRemap, tri->numVerts );
 
 	SIMDProcessor->Memset( vertRemap, -1, tri->numVerts * sizeof( vertRemap[0] ) );
 

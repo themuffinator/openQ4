@@ -1,0 +1,283 @@
+#!/usr/bin/env python3
+"""Renderer hardening round of 28 November 2026: each fix stays in place.
+
+Every check names a defect that was read out of the code and fixed, and fails
+when the fix is taken back out. Most are source contracts (the defects need a
+device limit, a malformed file or a session's worth of settings changes to
+reach); the arithmetic ones are also run here.
+
+Vulkan
+- a full special, post, temporal-resolve or scene-scale pipeline set asks for
+  the retirement the other sets take, and the special getters build nothing
+  for a set with no room;
+- strict pipeline lookups key on alpha to coverage, as the cache does;
+- the upload memos are forgotten when an open recording meets another
+  front-end frame;
+- an index list larger than the frame ring is not refused before its resident
+  copy is asked for;
+- the world-depth clear stays inside the render area;
+- a depth atlas the device cannot allocate is tried at half the size, once;
+- a full sampler cache answers with the nearest sampler, not the first;
+- a window with no extent does not fail a start or a mode change;
+- the volumetric targets are not named through va() on the render thread.
+
+OpenGL
+- a device restart releases the save preview and the video capture ring;
+- a scratch image that got fewer samples than it asked for is not reallocated
+  for the same request;
+- the exposure pyramid reaches one texel for every size up to 16384;
+- a colour-mapping program that failed is not rebuilt at every swap;
+- the soft-particle stage writes its uniforms through the value record.
+
+Both renderers and the front end
+- a fog light material with no stage is not read;
+- MD3: the shader record is the file's, the model is constructed, a failed
+  load is the default model, and frames stay inside the surface;
+- a .proc that failed to load is not retained by the next load of it;
+- prelight shadow indexes are checked against their vertices;
+- an ASE material reference outside the list is not followed;
+- a converter that left a surface without geometry fails the load;
+- an MD5 joint's parent comes before it;
+- geometry-sized scratch buffers leave the stack when they are large;
+- a view entity from another view is not handed to the model.
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+FAILURES: list[str] = []
+
+
+def read(relative: str) -> str:
+    raw = (ROOT / relative).read_bytes()
+    try:
+        return raw.decode("utf-8").replace("\r\n", "\n")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1").replace("\r\n", "\n")
+
+
+def function_body(source: str, signature: str) -> str:
+    start = source.find(signature)
+    if start < 0:
+        raise AssertionError(f"missing function: {signature}")
+    brace = source.find("{", start)
+    depth = 0
+    for index in range(brace, len(source)):
+        if source[index] == "{":
+            depth += 1
+        elif source[index] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[brace + 1 : index]
+    raise AssertionError(f"unterminated body for: {signature}")
+
+
+def check(condition: bool, message: str) -> None:
+    if not condition:
+        FAILURES.append(message)
+
+
+def flat(text: str) -> str:
+    return re.sub(r"\s+", " ", text)
+
+
+def vulkan() -> None:
+    executor = read("src/renderer/Vulkan/vk_GuiExecutor.cpp")
+
+    full = function_body(executor, "static bool VK_Exec_SpecialPipelineSetFull( void )")
+    check('VK_Exec_PipelineSetFull( "special" )' in full, "a full special pipeline set must ask for the retirement")
+    store = function_body(executor, "static VkPipeline VK_Exec_StoreSpecialPipeline(")
+    check("VK_Exec_SpecialPipelineSetFull()" in store, "storing into a full special set must go through the recovery")
+    lookups = re.findall(r"VkPipeline cached = VK_Exec_FindSpecialPipeline\([^;]*\);\n(.*)\n", executor)
+    check(len(lookups) >= 11, f"expected the eleven special pipeline getters, found {len(lookups)}")
+    for line in lookups:
+        check("cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull()" in line and "return VK_NULL_HANDLE" in line,
+              "a special pipeline getter builds a pipeline before asking whether the set has room")
+    for name in ("post", "temporal resolve", "scene scale"):
+        check(f'VK_Exec_PipelineSetFull( "{name}" )' in executor, f"the {name} pipeline set must recover when full")
+
+    strict = function_body(executor, "static VkPipeline VK_GuiExecutor_GetPipelineStrict( int stateBits )")
+    check(strict.count("entry.alphaToCoverage == alphaToCoverage") == 2,
+          "both strict pipeline lookups must compare alpha to coverage")
+
+    front = function_body(executor, "void VK_GuiExecutor_FrontEndFrame( int frameCount )")
+    for memo in ("vertMemo", "idxMemo", "gpuSkinningMemo"):
+        check(f"memset( vkExec.{memo}, 0, sizeof( vkExec.{memo} ) )" in front, f"a new front-end frame must forget {memo}")
+    backend = read("src/renderer/Vulkan/vk_Backend.cpp")
+    check("VK_GuiExecutor_FrontEndFrame( cmd->frameCount );" in backend, "the set-buffer command must announce its front-end frame")
+    check(backend.count("!VK_Device_RecreateSwapchain() && !vkCtx.surfaceExtentZero") == 2,
+          "a window with no extent must not fail the start or a mode change")
+
+    upload = function_body(executor, "bool VK_Exec_UploadTriGeometry(") if "bool VK_Exec_UploadTriGeometry(" in executor else executor
+    check("indexBytes > static_cast<size_t>( vkExec.indexRings[ slot ].capacity )" not in upload,
+          "an index list larger than the ring must still reach its resident copy")
+
+    depth = function_body(executor, "bool VK_Exec_DrawWorldDepth(")
+    check("Min( fbWidth, vpX + vpW )" in depth and "clearX1 > clearX0 && clearY1 > clearY0" in depth,
+          "the world-depth clear must be clamped to the render area")
+
+    shadow = read("src/renderer/Vulkan/vk_ShadowMap.cpp")
+    size_value = function_body(shadow, "static int VK_ShadowMap_AtlasSizeValue( void ) {")
+    check("vkShadow.atlasFailedGeneration == tr.videoRestartCount" in size_value and "wantedSize / 2" in size_value,
+          "a depth atlas size that failed must be halved, not asked for again")
+    ensure = function_body(shadow, "static bool VK_ShadowMap_EnsureResources( void )")
+    check("VK_ShadowMap_AtlasCreationGaveUp( wantedSize )" in ensure and "vkShadow.atlasFailedSize = wantedSize;" in ensure,
+          "a failed depth atlas must be remembered")
+    # the halving sequence, as VK_ShadowMap_AtlasSizeValue runs it
+    minimum = int(re.search(r"VK_SHADOW_ATLAS_MIN_SIZE = (\d+);", shadow).group(1))
+
+    def atlas_size(wanted: int, failed: int) -> int:
+        while failed > 0 and wanted >= failed and wanted > minimum:
+            wanted = max(minimum, wanted // 2)
+        return wanted
+
+    check([atlas_size(16384, f) for f in (0, 16384, 8192, 4096, 2048)] == [16384, 8192, 4096, 2048, 2048],
+          "the atlas fallback must step 16384, 8192, 4096, 2048")
+
+    image = read("src/renderer/Vulkan/vk_Image.cpp")
+    sampler = function_body(image, "static VkSampler VK_Image_GetSampler(")
+    check("return vkSamplers[ best ];" in sampler and "return vkSamplers[ 0 ];" not in sampler,
+          "a full sampler cache must answer with the nearest sampler")
+    check(int(re.search(r"VK_MAX_SAMPLERS = (\d+);", image).group(1)) >= 1024, "the sampler cache must hold a session's settings")
+
+    post = read("src/renderer/Vulkan/vk_PostProcess.cpp")
+    check('va( "_vkVolumetric' not in post, "the volumetric targets must not be named through va()")
+
+    interactions = read("src/renderer/Vulkan/vk_Interactions.cpp")
+    fog = function_body(interactions, "static void VK_FogPass(")
+    check(fog.find("GetNumStages() < 1") != -1 and fog.find("GetNumStages() < 1") < fog.find("= lightShader->GetStage( 0 );"),
+          "the Vulkan fog pass must not read the stage of a material that has none")
+
+
+def opengl() -> None:
+    init = read("src/renderer/RenderSystem_init.cpp")
+    restart = function_body(init, "static void R_ShutdownDeviceForRestart( void )")
+    check("tr.CancelSavePreview();" in restart and "tr.EndVideoCapture();" in restart
+          and restart.find("tr.EndVideoCapture();") < restart.find("GLimp_Shutdown();"),
+          "a device restart must release the capture buffers while their device is current")
+
+    manager = read("src/renderer/ImageManager.cpp")
+    check("image->scratchRequestedSamples == imgOpts->numMSAASamples" in manager
+          and "!( image->GetOpts() == wanted )" in manager
+          and manager.count("scratchRequestedSamples = imgOpts->numMSAASamples;") == 2,
+          "a scratch image must remember the sample count it was asked for")
+    check("scratchRequestedSamples = -1;" in read("src/renderer/Image.h"), "a new image has no scratch request")
+
+    common = read("src/renderer/draw_common.cpp")
+    levels = int(re.search(r"RB_HDR_EXPOSURE_MAX_LEVELS = (\d+);", common).group(1))
+    for width, height in ((1280, 720), (4096, 2160), (5120, 1440), (7680, 4320), (16384, 16384), (16384, 1)):
+        w, h, count = max(1, (width + 1) // 2), max(1, (height + 1) // 2), 0
+        while count < levels:
+            count += 1
+            if w == 1 and h == 1:
+                break
+            w, h = max(1, (w + 1) // 2), max(1, (h + 1) // 2)
+        check(w == 1 and h == 1, f"the exposure pyramid of {width}x{height} stops at {w}x{h} after {levels} levels")
+
+    ensure = function_body(common, "static bool RB_EnsureColorMappingProgram( void )")
+    check("rbColorMappingFailedGeneration == tr.glContextGeneration" in ensure
+          and "rbColorMappingFailedGeneration = tr.glContextGeneration;" in ensure
+          and "rbColorMappingFailedGeneration = -1;" in ensure,
+          "a colour-mapping program that failed must not be rebuilt in the same context")
+
+    check("rbSoftParticleStage.glslProgramShareable = true;" in function_body(common, "static void RB_InitSoftParticleStage( void )"),
+          "the soft-particle program must carry the uniform record")
+    soft = function_body(common, "static bool RB_TryDrawSoftParticleStage(")
+    check("glUniform" not in soft and soft.count("RB_GLSLStageUniform( &rbSoftParticleStage") == 7
+          and soft.count("RB_GLSLStageSampler( &rbSoftParticleStage") == 2,
+          "every soft-particle uniform must be written through the record")
+
+    fog = function_body(common, "static void RB_FogPass(") if "static void RB_FogPass(" in common else common
+    check("if ( lightShader->GetNumStages() < 1 ) {" in fog, "the fog pass must not read the stage of a material that has none")
+
+
+def front_end() -> None:
+    portals = read("src/renderer/RenderWorld_portals.cpp")
+    fogged = function_body(portals, "bool idRenderWorldLocal::PortalIsFoggedOut(")
+    check(fogged.find("GetNumStages() < 1") != -1 and fogged.find("GetNumStages() < 1") < fogged.find("= lightShader->GetStage(0);"),
+          "the portal fog test must not read the stage of a material that has none")
+
+    header = read("src/renderer/Model_md3.h")
+    record = header[header.rfind("typedef struct", 0, header.find("} md3Shader_t;")) : header.find("} md3Shader_t;")]
+    check("idMaterial" not in record and "int" in record, "md3Shader_t must be the 68-byte file record")
+    md3 = read("src/renderer/Model_md3.cpp")
+    check("static_assert( sizeof( md3Shader_t ) == MAX_MD3PATH + sizeof( int )" in md3, "the MD3 shader record size must be asserted")
+    check("md3 = NULL;" in function_body(md3, "idRenderModelMD3::idRenderModelMD3()"), "an MD3 model must be constructed empty")
+    load = function_body(md3, "void idRenderModelMD3::InitFromFile( const char *fileName )")
+    check(load.count("MakeDefaultModel();") >= 4, "every failed MD3 load must leave the default model")
+    check("shader->shader" not in md3, "the MD3 loader must not write into the file's shader table")
+    instance = function_body(md3, "idRenderModel *idRenderModelMD3::InstantiateDynamicModel(")
+    check("idMath::ClampInt( 0, surface->numFrames - 1, frame )" in instance
+          and "idMath::ClampInt( 0, surface->numFrames - 1, oldframe )" in instance and "if ( md3 == NULL )" in instance,
+          "MD3 frames must stay inside the surface's frames")
+
+    world = read("src/renderer/RenderWorld_load.cpp")
+    init = function_body(world, "bool idRenderWorldLocal::InitFromMap( const char *name )")
+    pending = init.find("mapTimeStamp = FILE_NOT_FOUND_TIMESTAMP;")
+    header_check = init.find("token.Icmp( PROC_FILE_ID )")
+    parsed = init.find("mapTimeStamp = procTimeStamp;")
+    bad_token = init.find('bad token')
+    check(0 <= pending < header_check < bad_token < parsed, "the world takes its timestamp only after the whole file parsed")
+    check(init.count("mapTimeStamp = procTimeStamp;") == 1, "the .proc timestamp is assigned in one place")
+    shadow = function_body(world, "idRenderModel *idRenderWorldLocal::ParseShadowModel(")
+    check("(unsigned int)tri->indexes[j] >= (unsigned int)tri->numVerts" in shadow, "prelight shadow indexes must be range checked")
+    finalize = function_body(world, "static void R_RenderWorld_FinalizeLoadedWorld( idRenderWorldLocal &world )")
+    check("world.numInterAreaPortals > 0 && world.areaNodes == NULL" in finalize, "portals without area nodes must be refused")
+
+    model = read("src/renderer/Model.cpp")
+    ase = function_body(model, "bool idRenderModelStatic::ConvertASEToModelSurfaces(")
+    check("object->materialRef >= ase->materials.Num()" in ase and "object->materialRef = 0;" in ase,
+          "an ASE material reference must be inside the material list")
+    check(len(re.findall(r"material = ase->materials\[object->materialRef\];\n\s*im1 = declManager->FindMaterial", ase)) == 2
+          and "im1 = tr.defaultMaterial;" in ase, "an ASE with no material list must not read one")
+    for loader in ("LoadASE", "LoadLWO", "LoadMA"):
+        body = function_body(model, f"bool idRenderModelStatic::{loader}( const char *fileName )")
+        check("return R_ConvertedModelIsUsable( *this, converted );" in body, f"{loader} must not ignore its converter")
+
+    md5 = read("src/renderer/Model_md5.cpp")
+    joint = function_body(md5, "void idRenderModelMD5::ParseJoint(")
+    check("if ( num >= jointIndex )" in joint and "num >= joints.Num() - 1" not in joint, "an MD5 joint's parent must come before it")
+
+    light = read("src/renderer/tr_light.cpp")
+    check("model->SetViewEntity( def->viewCount == tr.viewCount ? def->viewEntity : NULL );" in light,
+          "a view entity of another view must not reach the model")
+
+    scratch = {
+        "src/renderer/tr_light.cpp": 3,
+        "src/renderer/tr_turboshadow.cpp": 2,
+        "src/renderer/tr_deform.cpp": 9,
+        "src/renderer/ModelOverlay.cpp": 4,
+        "src/renderer/Model_md5.cpp": 1,
+        "src/renderer/draw_arb2.cpp": 1,
+        "src/rendergeo/RenderGeometryTriSurf.cpp": 2,
+    }
+    for relative, expected in scratch.items():
+        found = read(relative).count("OPENQ4_ALLOC16_SCRATCH(")
+        check(found >= expected, f"{relative}: {found} of {expected} geometry-sized scratch buffers use the stack-or-heap macro")
+    # The materialised packed-mesh copies are read after their block ends: they must stay function-lifetime allocations.
+    for relative in ("src/renderer/tr_deform.cpp", "src/renderer/ModelOverlay.cpp", "src/renderer/ModelDecal.cpp"):
+        text = read(relative)
+        check("OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts" not in text and "OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes" not in text,
+              f"{relative}: a buffer that outlives its block must not be scoped")
+
+
+def main() -> int:
+    for group in (vulkan, opengl, front_end):
+        try:
+            group()
+        except (AssertionError, AttributeError) as error:
+            FAILURES.append(f"{group.__name__}: {error}")
+    for failure in FAILURES:
+        print("FAIL:", failure)
+    if FAILURES:
+        return 1
+    print("renderer hardening contract: ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

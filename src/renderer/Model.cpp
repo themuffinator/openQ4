@@ -2164,6 +2164,18 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 
 	timeStamp = ase->timeStamp;
 
+	// *MATERIAL_REF comes straight from the file. One outside the material
+	// list (a list trimmed by hand, an exporter's quirk) indexed past it and
+	// the garbage was followed as a material; it draws with the first now.
+	for ( i = 0 ; i < ase->objects.Num() ; i++ ) {
+		object = ase->objects[i];
+		if ( ase->materials.Num() > 0 && ( object->materialRef < 0 || object->materialRef >= ase->materials.Num() ) ) {
+			common->Warning( "ConvertASEToModelSurfaces: %s: object %i refers to material %i of %i, using the first",
+				name.c_str(), i, object->materialRef, ase->materials.Num() );
+			object->materialRef = 0;
+		}
+	}
+
 	// the modeling programs can save out multiple surfaces with a common
 	// material, but we would like to mege them together where possible
 	// meaning that this->NumSurfaces() <= ase->objects.currentElements
@@ -2224,8 +2236,15 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 	for ( objectNum = 0 ; objectNum < ase->objects.Num() ; objectNum++ ) {
 		object = ase->objects[objectNum];
 		mesh = &object->mesh;
-		material = ase->materials[object->materialRef];
-		im1 = declManager->FindMaterial( material->name );
+		if ( ase->materials.Num() == 0 ) {
+			// a file with no material list draws with the default material
+			// (the single surface made above); there is no entry to read
+			material = NULL;
+			im1 = tr.defaultMaterial;
+		} else {
+			material = ase->materials[object->materialRef];
+			im1 = declManager->FindMaterial( material->name );
+		}
 
 		bool normalsParsed = mesh->normalsParsed;
 
@@ -3340,6 +3359,30 @@ bool idRenderModelStatic::ConvertMAToModelSurfaces (const struct maModel_s *ma )
 
 /*
 =================
+R_ConvertedModelIsUsable
+
+The converters add their surfaces first and fill them afterwards, and they
+can give up in between (a LightWave object whose first layer has no points:
+the geometry is on another layer). Their result was ignored, FinishSurfaces
+then met a surface with no geometry and dropped the whole map load. A model
+left like that fails to load instead and becomes the default model. A
+converter that gave up before it added anything still leaves an empty model.
+=================
+*/
+static bool R_ConvertedModelIsUsable( const idRenderModelStatic &model, bool converted ) {
+	if ( converted ) {
+		return true;
+	}
+	for ( int i = 0; i < model.NumSurfaces(); i++ ) {
+		if ( model.Surface( i )->geometry == NULL ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+=================
 idRenderModelStatic::LoadASE
 =================
 */
@@ -3351,11 +3394,11 @@ bool idRenderModelStatic::LoadASE( const char *fileName ) {
 		return false;
 	}
 
-	ConvertASEToModelSurfaces( ase );
+	const bool converted = ConvertASEToModelSurfaces( ase );
 
 	ASE_Free( ase );
 
-	return true;
+	return R_ConvertedModelIsUsable( *this, converted );
 }
 
 /*
@@ -3373,11 +3416,11 @@ bool idRenderModelStatic::LoadLWO( const char *fileName ) {
 		return false;
 	}
 
-	ConvertLWOToModelSurfaces( lwo );
+	const bool converted = ConvertLWOToModelSurfaces( lwo );
 
 	lwFreeObject( lwo );
 
-	return true;
+	return R_ConvertedModelIsUsable( *this, converted );
 }
 
 /*
@@ -3393,11 +3436,11 @@ bool idRenderModelStatic::LoadMA( const char *fileName ) {
 		return false;
 	}
 
-	ConvertMAToModelSurfaces( ma );
+	const bool converted = ConvertMAToModelSurfaces( ma );
 
 	MA_Free( ma );
 
-	return true;
+	return R_ConvertedModelIsUsable( *this, converted );
 }
 
 /*

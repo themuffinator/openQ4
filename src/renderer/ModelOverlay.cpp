@@ -115,12 +115,12 @@ void R_CreateClassicOverlayTriangles( const srfTriangles_t *stri, const idPlane 
 		return;
 	}
 
-	byte *cullBits = (byte *)_alloca16( stri->numVerts * sizeof( cullBits[0] ) );
-	idVec2 *texCoords = (idVec2 *)_alloca16( stri->numVerts * sizeof( texCoords[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( byte, cullBits, stri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( idVec2, texCoords, stri->numVerts );
 
 	SIMDProcessor->OverlayPointCull( cullBits, texCoords, localTextureAxis, stri->verts, stri->numVerts );
 
-	glIndex_t *vertexRemap = (glIndex_t *)_alloca16( sizeof( vertexRemap[0] ) * stri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, vertexRemap, stri->numVerts );
 	SIMDProcessor->Memset( vertexRemap, -1, sizeof( vertexRemap[0] ) * stri->numVerts );
 
 	// Find triangles that need the overlay.
@@ -261,7 +261,7 @@ void idRenderModelOverlay::CreateOverlay( const idRenderModel *model, const idPl
 
 	// make temporary buffers for the building process
 	overlayVertex_t	*overlayVerts = (overlayVertex_t *)_alloca( maxVerts * sizeof( *overlayVerts ) );
-	glIndex_t *overlayIndexes = (glIndex_t *)_alloca16( maxIndexes * sizeof( *overlayIndexes ) );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, overlayIndexes, maxIndexes );
 
 	// pull out the triangles we need from the base surfaces
 	const int baseSurfaceCount = model->NumBaseSurfaces();

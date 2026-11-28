@@ -448,7 +448,7 @@ bool R_CreateLightingCache( const idRenderEntityLocal *ent, const idRenderLightL
 
 #else
 
-	bool *used = (bool *)_alloca16( tri->ambientSurface->numVerts * sizeof( used[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( bool, used, tri->ambientSurface->numVerts );
 	memset( used, 0, tri->ambientSurface->numVerts * sizeof( used[0] ) );
 
 	// because the interaction may be a very small subset of the full surface,
@@ -509,7 +509,7 @@ void R_CreateVertexProgramShadowCache( srfTriangles_t *tri ) {
 		return;
 	}
 
-	shadowCache_t *temp = (shadowCache_t *)_alloca16( tri->numVerts * 2 * sizeof( shadowCache_t ) );
+	OPENQ4_ALLOC16_SCRATCH( shadowCache_t, temp, tri->numVerts * 2 );
 
 #if 1
 	if ( tri->verts != NULL ) {
@@ -792,7 +792,7 @@ static void R_SpecularTexGen( drawSurf_t *surf, const idVec3 &globalLightOrigin,
 
 #else
 
-	bool *used = (bool *)_alloca16( tri->numVerts * sizeof( used[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( bool, used, tri->numVerts );
 	memset( used, 0, tri->numVerts * sizeof( used[0] ) );
 
 	// because the interaction may be a very small subset of the full surface,
@@ -3043,7 +3043,11 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 		common->Error( "R_EntityDefDynamicModel: NULL model" );
 	}
 
-	model->SetViewEntity( def->viewEntity );
+	// def->viewEntity is frame memory of the view that last drew the entity.
+	// A call from outside a view (a trace or a decal at tic time), or for an
+	// entity this view has not added, handed the model a pointer into a frame
+	// that is gone; animation LOD reads its distance and coverage.
+	model->SetViewEntity( def->viewCount == tr.viewCount ? def->viewEntity : NULL );
 
 	if ( model->IsDynamicModel() == DM_STATIC ) {
 		def->dynamicModel = NULL;

@@ -32,6 +32,9 @@ If you have questions concerning this license or the applicable additional terms
 #include "Model_local.h"
 #include "Model_md3.h"
 
+// the shader table is walked in the file's 68-byte records on every platform
+static_assert( sizeof( md3Shader_t ) == MAX_MD3PATH + sizeof( int ), "md3Shader_t must match the file record" );
+
 /***********************************************************************
 
 	idMD3Mesh
@@ -132,7 +135,51 @@ static bool MD3_FileIsConsistent( const byte *buffer, int size ) {
 
 /*
 =================
+idRenderModelMD3::idRenderModelMD3
+
+The model manager allocates models with an operator new that does not clear,
+and a load that failed returned before it set anything: md3 was then whatever
+the heap held, and the first Bounds() or InstantiateDynamicModel() followed it.
+=================
+*/
+idRenderModelMD3::idRenderModelMD3() {
+	index = 0;
+	dataSize = 0;
+	md3 = NULL;
+	numLods = 0;
+}
+
+idRenderModelMD3::~idRenderModelMD3() {
+	FreeFileData();
+}
+
+void idRenderModelMD3::FreeFileData() {
+	if ( md3 != NULL ) {
+		Mem_Free( md3 );
+		md3 = NULL;
+	}
+	surfaceShaders.Clear();
+	dataSize = 0;
+}
+
+/*
+=================
+idRenderModelMD3::PurgeModel
+
+A reload reads the file again; the copy from the load before used to leak.
+=================
+*/
+void idRenderModelMD3::PurgeModel() {
+	FreeFileData();
+	idRenderModelStatic::PurgeModel();
+}
+
+/*
+=================
 idRenderModelMD3::InitFromFile
+
+A file that cannot be used leaves the default model (a static box), as the
+other loaders do, with md3 NULL.
 =================
 */
 void idRenderModelMD3::InitFromFile( const char *fileName ) {
@@ -151,9 +198,11 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 
 
 	name = fileName;
+	FreeFileData();
 
 	size = fileSystem->ReadFile( fileName, &buffer, NULL );
 	if (!size || size<0 ) {
+		MakeDefaultModel();
 		return;
 	}
 
@@ -163,6 +212,7 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 	if ( !MD3_FileIsConsistent( (const byte *)buffer, size ) ) {
 		fileSystem->FreeFile( buffer );
 		common->Warning( "InitFromFile: %s is truncated or has tables outside the file", fileName );
+		MakeDefaultModel();
 		return;
 	}
 
@@ -173,6 +223,7 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 		fileSystem->FreeFile( buffer );
 		common->Warning( "InitFromFile: %s has wrong version (%i should be %i)",
 				 fileName, version, MD3_VERSION);
+		MakeDefaultModel();
 		return;
 	}
 
@@ -195,8 +246,11 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 	if ( md3->numFrames < 1 ) {
 		common->Warning( "InitFromFile: %s has no frames", fileName );
 		fileSystem->FreeFile( buffer );
+		FreeFileData();
+		MakeDefaultModel();
 		return;
 	}
+	surfaceShaders.SetNum( md3->numSurfaces );
     
 	// swap all the frames
     frame = (md3Frame_t *) ( (byte *)md3 + md3->ofsFrames );
@@ -261,13 +315,17 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 			surf->name[j-2] = 0;
 		}
 
-        // register the shaders
+        // register the shaders; the surface draws with its first, and one
+        // that names none draws with the default material
+        surfaceShaders[i] = tr.defaultMaterial;
         shader = (md3Shader_t *) ( (byte *)surf + surf->ofsShaders );
         for ( j = 0 ; j < surf->numShaders ; j++, shader++ ) {
             const idMaterial *sh;
 
             sh = declManager->FindMaterial( shader->name );
-			shader->shader = sh;
+            if ( j == 0 ) {
+                surfaceShaders[i] = sh;
+            }
         }
 
 		// swap all the triangles
@@ -302,6 +360,10 @@ void idRenderModelMD3::InitFromFile( const char *fileName ) {
 	}
     
 	fileSystem->FreeFile( buffer );
+
+	// a reload that succeeds after a purge, or after a load that defaulted
+	purged = false;
+	defaulted = false;
 }
 
 /*
@@ -310,7 +372,8 @@ idRenderModelMD3::IsDynamicModel
 =================
 */
 dynamicModel_t idRenderModelMD3::IsDynamicModel() const {
-	return DM_CACHED;
+	// a file that failed to load is the static default box
+	return md3 != NULL ? DM_CACHED : DM_STATIC;
 }
 
 /*
@@ -387,6 +450,10 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 		cachedModel = NULL;
 	}
 
+	if ( md3 == NULL ) {
+		return NULL;
+	}
+
 	staticModel = new idRenderModelStatic;
 	staticModel->bounds.Clear();
 
@@ -399,6 +466,16 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 
 	for( i = 0; i < md3->numSurfaces; i++ ) {
 
+		// The frames are entity shader parms, which other entity types use for
+		// other things (a beam's end, a sprite's size): keep them inside this
+		// surface's frames, and leave out a surface that has none.
+		if ( surface->numFrames < 1 ) {
+			surface = (md3Surface_t *)( (byte *)surface + surface->ofsEnd );
+			continue;
+		}
+		const int surfaceFrame = idMath::ClampInt( 0, surface->numFrames - 1, frame );
+		const int surfaceOldFrame = idMath::ClampInt( 0, surface->numFrames - 1, oldframe );
+
 		srfTriangles_t *tri = R_AllocStaticTriSurf();
 		R_AllocStaticTriSurfVerts( tri, surface->numVerts );
 		R_AllocStaticTriSurfIndexes( tri, surface->numTriangles * 3 );
@@ -409,10 +486,9 @@ idRenderModel *idRenderModelMD3::InstantiateDynamicModel( const struct renderEnt
 		surf.id = i;
 		surf.geometry = tri;
 
-		md3Shader_t* shaders = (md3Shader_t *) ((byte *)surface + surface->ofsShaders);
-		surf.shader = shaders->shader;
+		surf.shader = i < surfaceShaders.Num() ? surfaceShaders[i] : tr.defaultMaterial;
 
-		LerpMeshVertexes( tri, surface, backlerp, frame, oldframe );
+		LerpMeshVertexes( tri, surface, backlerp, surfaceFrame, surfaceOldFrame );
 
 		triangles = (int *) ((byte *)surface + surface->ofsTriangles);
 		indexes = surface->numTriangles * 3;

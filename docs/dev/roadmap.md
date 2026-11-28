@@ -3213,6 +3213,32 @@ are not yet measured.
   24's price). Pictures identical; 285,610 draws compared with their sources
   in six maps and across a map change, none different. What the rings still
   take in that view is geometry built anew every frame or tic.
+  A hardening round, 28 November ([report section 28](performance-report.md#28-a-hardening-round-what-gives-way-and-one-saving-fps-08-28-november-2026)):
+  four reads of the renderers for what gives way under a full table, a device
+  limit, a restart or a malformed file, each finding checked against the code
+  before it was changed. Vulkan: the special, post, temporal-resolve and
+  scene-scale pipeline sets recover when full, as the stage set does, and a
+  special getter builds nothing for a set with no room
+  (`r_vkPipelineSetTestLimit` exercises it: one retirement, pictures
+  identical); strict pipeline lookups key on alpha to coverage; the upload
+  memos are forgotten when an open recording meets another front-end frame
+  (three times in a hub2 launch); a depth atlas the device cannot allocate is
+  halved once instead of retried every view; the sampler cache holds 1,024
+  and answers with the nearest sampler when full; a window with no extent
+  does not fail a start. OpenGL: a device restart releases the save preview
+  and the video capture ring; a scratch image that got fewer samples than it
+  asked for is not reallocated every frame; the exposure pyramid reaches one
+  texel up to 16,384 pixels; the soft-particle stage writes its uniforms
+  through the value record (461 to 13 writes a frame). Loaders and front end:
+  the MD3 shader record, constructor, failed load and frame range; a failed
+  `.proc` load no longer retained; prelight shadow indexes, ASE material
+  references, converter results, MD5 joint parents and fog materials without
+  a stage checked; 22 geometry-sized stack buffers moved to the stack-or-heap
+  macro. `tools/tests/renderer_hardening_contract.py` holds each fix. The
+  section lists what was exercised at run time, what was only read, and the
+  leads left: shadow caches wiped by a second render world, the per-space
+  shadow uniform block and the per-draw buffer binds on Vulkan, and the
+  gamma pass's full-window copy on both renderers.
 - [ ] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

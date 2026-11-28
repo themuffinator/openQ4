@@ -131,6 +131,13 @@ bool idRenderWorldLocal::PortalIsFoggedOut( const portal_t *p ) {
 
 	// find the current density of the fog
 	const idMaterial	*lightShader = ldef->lightShader;
+	// A fog light material may have no stage (fogLight alone in a user's
+	// material): GetStage(0) is then an offset from a NULL array, and the
+	// flood through the portal read its colour registers. No stage, no
+	// density: the portal is not fogged out.
+	if ( lightShader == NULL || lightShader->GetNumStages() < 1 ) {
+		return false;
+	}
 	int		size = sizeof( float ) *lightShader->GetNumRegisters();
 	float	*regs =(float *)_alloca( size );
 	idSoundEmitter *soundEmitter = R_GetPortalShaderSoundEmitter( ldef->parms.referenceSoundHandle );
@@ -776,13 +783,6 @@ bool idRenderWorldLocal::CullEntityByPortals( const idRenderEntityLocal *entity,
 
 /*
 ===================
-AddAreaEntityRefs
-
-Any models that are visible through the current portalStack will
-have their scissor 
-===================
-/*
-===================
 R_EntityIndexInList
 
 True when a space-separated list cvar (r_skipEntity, r_onlyEntities) names this
@@ -811,6 +811,13 @@ bool R_EntityIndexInList( const idCVar &list, int index ) {
 	return false;
 }
 
+/*
+===================
+AddAreaEntityRefs
+
+Any models that are visible through the current portalStack will
+have their scissor 
+===================
 */
 void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps ) {
 	areaReference_t		*ref;

@@ -31,7 +31,7 @@ private:
  const uint64_t imagePolicyIdentity;
  unsigned texnum,internalFormat,dataFormat,dataType;uint64_t storageGeneration;
  void(*generatorFunction)(idImage*);int filter,repeat,usage,cubeFiles,flags;
- bool allowDownSize,referencedOutsideLevelLoad,levelLoadReferenced,defaulted,scratchImage;
+ bool allowDownSize,referencedOutsideLevelLoad,levelLoadReferenced,defaulted,scratchImage;int scratchRequestedSamples;
  int sourceFileTime,binaryFileTime,refCount,useCount;idStr loadedSourceName;
  static constexpr unsigned TEXTURE_NOT_LOADED=0xffffffff;
 };
