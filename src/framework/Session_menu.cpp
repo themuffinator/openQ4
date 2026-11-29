@@ -1880,6 +1880,34 @@ static void MainMenuBuildModelList( const bool isTeamGame, const int menuModelTe
 	for ( int i = 0; i < values.Num(); ++i ) MainMenuAppendModelChoice( buildValues, buildNames, values[i].c_str(), names[i].c_str() );
 }
 
+/*
+==============
+MainMenuReadEntityDefWithoutMedia
+
+Copies an entityDef's key/values without precaching the media they name. If
+this lookup is what parsed the decl, it goes back to unparsed: the game
+resolves the same def with caching during a level load, and a decl parsed
+outside one stays parsed (without its media) for the session. Only for defs
+without an "inherit" key, since an inherited def would be left parsed too;
+player_marine_mp_ui inherits nothing in any retail pak that defines it.
+From openQ4-ios.
+==============
+*/
+static bool MainMenuReadEntityDefWithoutMedia( const char *name, idDict &out ) {
+	out.Clear();
+	const idDecl *before = declManager->FindDeclWithoutParsing( DECL_ENTITYDEF, name, false );
+	const bool wasParsed = before != NULL && before->GetState() != DS_UNPARSED;
+	const idDecl *decl = declManager->FindType( DECL_ENTITYDEF, name, false, true );
+	if ( decl == NULL ) {
+		return false;
+	}
+	out = static_cast<const idDeclEntityDef *>( decl )->dict;
+	if ( !wasParsed && decl->GetState() != DS_UNPARSED ) {
+		const_cast<idDecl *>( decl )->Invalidate();
+	}
+	return true;
+}
+
 static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 	if ( !gui ) {
 		return;
@@ -1889,15 +1917,25 @@ static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 	const int menuModelTeam = MainMenuResolveModelTeam();
 	MainMenuSyncMPSettingsGuiState( gui, menuModelTeam );
 
-	// Look the fallback up only when it is needed. FindType parses the decl, and
-	// parsing a player entityDef precaches everything it references -- models,
-	// animations, weapons and sounds. Resolving both unconditionally paid that
-	// cost for "player_marine_mp" on every main menu build and then threw the
-	// result away whenever the _ui variant existed, which it normally does.
-	const idDeclEntityDef *def = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "player_marine_mp_ui", false ) );
-	if ( def == NULL ) {
-		def = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "player_marine_mp", false ) );
+	// Only a few strings are read from the player def below, but parsing an
+	// entityDef with caching precaches everything it references: the whole
+	// multiplayer player's meshes, animations, materials and effects, loaded
+	// synchronously before the menu could draw (117 animations and about
+	// 0.3 s on a desktop; 3.4-3.7 s on an iOS simulator, measured by
+	// openQ4-ios). Copy the dict with caching suppressed, as retail resolved
+	// it; MainMenuReadEntityDefWithoutMedia explains the rest. The fallback,
+	// which retail data never needs, is looked up only when the _ui def is
+	// missing and keeps the caching lookup (it inherits player_marine).
+	idDict defDict;
+	bool haveDef = MainMenuReadEntityDefWithoutMedia( "player_marine_mp_ui", defDict );
+	if ( !haveDef ) {
+		const idDeclEntityDef *fallbackDef = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, "player_marine_mp", false ) );
+		if ( fallbackDef != NULL ) {
+			defDict = fallbackDef->dict;
+			haveDef = true;
+		}
 	}
+	const idDict *def = haveDef ? &defDict : NULL;
 
 	idStr buildValues;
 	idStr buildNames;
@@ -1911,9 +1949,9 @@ static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 	const char *selectedModelDecl = cvarSystem->GetCVarString( modelCVar.c_str() );
 	if ( ( !selectedModelDecl || !selectedModelDecl[0] ) && def ) {
 		if ( menuModelTeam >= 0 && menuModelTeam < 2 ) {
-			selectedModelDecl = def->dict.GetString( va( "def_default_model_%s", mainMenuMPTeamNames[ menuModelTeam ] ) );
+			selectedModelDecl = def->GetString( va( "def_default_model_%s", mainMenuMPTeamNames[ menuModelTeam ] ) );
 		} else {
-			selectedModelDecl = def->dict.GetString( "def_default_model" );
+			selectedModelDecl = def->GetString( "def_default_model" );
 		}
 	}
 
@@ -1933,8 +1971,8 @@ static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 		// The first model in the list is Quake 4's Failed Transfer monster, which
 		// every fresh profile became the first time this menu was built.
 		const char *defaultDecl = ( menuModelTeam >= 0 && menuModelTeam < 2 ) ?
-			def->dict.GetString( va( "def_default_model_%s", mainMenuMPTeamNames[ menuModelTeam ] ) ) :
-			def->dict.GetString( "def_default_model" );
+			def->GetString( va( "def_default_model_%s", mainMenuMPTeamNames[ menuModelTeam ] ) ) :
+			def->GetString( "def_default_model" );
 		idStr defaultTeam;
 		if ( defaultDecl[0] &&
 			MainMenuExtractPlayerModelInfo( defaultDecl, selectedModelName, selectedHeadName, selectedSkinName, selectedDescription, defaultTeam ) &&
@@ -1963,12 +2001,12 @@ static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 	declManager->FindType( DECL_ENTITYDEF, "weapon_blaster_gui", false );
 
 	if ( !selectedModelName.Length() && def ) {
-		selectedModelName = def->dict.GetString( "model" );
-		selectedHeadName = def->dict.GetString( "def_head_ui" );
+		selectedModelName = def->GetString( "model" );
+		selectedHeadName = def->GetString( "def_head_ui" );
 		if ( !selectedHeadName.Length() ) {
-			selectedHeadName = def->dict.GetString( "def_head" );
+			selectedHeadName = def->GetString( "def_head" );
 		}
-		selectedSkinName = def->dict.GetString( "skin" );
+		selectedSkinName = def->GetString( "skin" );
 	}
 
 	if ( selectedModelName.Length() || selectedHeadName.Length() || selectedSkinName.Length() ) {

@@ -7399,22 +7399,93 @@ static bool VK_Exec_ResolveDepthImage( vkImageEntry_t *sourceDepth,
 		vkImageEntry_t *destinationDepth, uint32_t width, uint32_t height,
 		bool sourceStaysAttachment = false );
 
+/*
+====================
+Feedback-capture refusals
+
+Every way VK_Exec_CopyRender and the _currentRender/_currentDepth captures can
+decline used to return a bare false, so the one warning that follows said a
+capture failed and nothing about why, or whether it keeps failing: one refusal
+costs a frame's heat haze, a permanent one hides every post-process surface for
+the session. The copy records its reason (the explicit CopyRender command and
+the probe captures call it too, so this alone is not a failure), and a capture
+that fails promotes it and counts. From openQ4-ios.
+====================
+*/
+typedef enum {
+	VKFB_NONE,
+	VKFB_NO_FRAME,
+	VKFB_NULL_IMAGE,
+	VKFB_TARGET_TYPE,
+	VKFB_TARGET_FORMAT,
+	VKFB_NO_VIEW,
+	VKFB_RECT_EMPTY,
+	VKFB_COLOR_ALIAS,
+	VKFB_DEPTH_ALIAS,
+	VKFB_SOURCE_UNUSABLE,
+	VKFB_SWAPCHAIN_NO_TRANSFER_SRC,
+	VKFB_DEST_ALIAS,
+	VKFB_DEST_PREPARE,
+	VKFB_DEPTH_TARGET,
+	VKFB_DEST_UNUSABLE,
+	VKFB_RESOLVE_SCRATCH,
+	VKFB_DEPTH_RESOLVE,
+	VKFB_ROW_ALLOC,
+	VKFB_REASON_COUNT
+} vkFeedbackReason_t;
+
+static const char *const vkFeedbackReasonNames[ VKFB_REASON_COUNT ] = {
+	"none", "no frame", "no destination image", "unsupported target type",
+	"target format mismatch", "no view", "empty rectangle", "color attachment alias",
+	"depth attachment alias", "source not copyable", "swapchain not a transfer source",
+	"destination is the source", "destination not prepared", "depth copy target",
+	"destination not usable", "no resolve scratch", "depth resolve failed",
+	"row copy allocation"
+};
+
+static struct {
+	int		attempts;
+	int		failures;
+	int		copyReason;
+	int		lastReason;
+} vkFeedback;
+
+static bool VK_Feedback_CopyFailed( vkFeedbackReason_t reason ) {
+	vkFeedback.copyReason = (int)reason;
+	return false;
+}
+
+static bool VK_Feedback_CaptureFailed( vkFeedbackReason_t reason ) {
+	vkFeedback.failures++;
+	vkFeedback.lastReason = (int)reason;
+	return false;
+}
+
+static const char *VK_Feedback_LastReason( void ) {
+	const int reason = vkFeedback.lastReason;
+	return reason > (int)VKFB_NONE && reason < (int)VKFB_REASON_COUNT ? vkFeedbackReasonNames[ reason ] : "none";
+}
+
 bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 		int cubeFace, bool copyDepth ) {
-	if ( !VK_GuiExecutor_BeginFrame() || image == NULL || width <= 0 || height <= 0 ) {
-		return false;
+	vkFeedback.copyReason = (int)VKFB_NONE;
+	if ( !VK_GuiExecutor_BeginFrame() ) {
+		return VK_Feedback_CopyFailed( VKFB_NO_FRAME );
+	}
+	if ( image == NULL || width <= 0 || height <= 0 ) {
+		return VK_Feedback_CopyFailed( VKFB_NULL_IMAGE );
 	}
 	const idImageOpts &imageOpts = image->GetOpts();
 	const bool targetIsCube = imageOpts.textureType == TT_CUBIC;
 	if ( ( imageOpts.textureType != TT_2D && !targetIsCube )
 			|| ( targetIsCube && ( cubeFace < 0 || cubeFace >= 6 ) )
 			|| ( !targetIsCube && cubeFace != 0 ) ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_TARGET_TYPE );
 	}
 	const bool targetIsDepth = imageOpts.format == FMT_DEPTH
 		|| imageOpts.format == FMT_DEPTH_STENCIL;
 	if ( copyDepth != targetIsDepth ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_TARGET_FORMAT );
 	}
 
 	VkImage sourceImage = VK_NULL_HANDLE;
@@ -7424,14 +7495,14 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 	if ( copyDepth ) {
 		sourceEntry = vkExec.activeRenderTexture != NULL ? vkExec.activeDepthEntry : NULL;
 		if ( vkExec.activeRenderTexture != NULL && sourceEntry == NULL ) {
-			return false;
+			return VK_Feedback_CopyFailed( VKFB_SOURCE_UNUSABLE );
 		}
 		sourceImage = sourceEntry != NULL ? sourceEntry->image : VK_Exec_DefaultDepthImage();
 		sourceFormat = sourceEntry != NULL ? sourceEntry->format : vkCtx.depthFormat;
 	} else {
 		sourceEntry = vkExec.activeRenderTexture != NULL ? vkExec.activeColorEntries[ 0 ] : NULL;
 		if ( vkExec.activeRenderTexture != NULL && sourceEntry == NULL ) {
-			return false;
+			return VK_Feedback_CopyFailed( VKFB_SOURCE_UNUSABLE );
 		}
 		sourceImage = sourceEntry != NULL ? sourceEntry->image : VK_Exec_DefaultColorImage();
 		sourceFormat = sourceEntry != NULL ? sourceEntry->format : VK_Exec_DefaultColorFormat();
@@ -7450,7 +7521,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 			|| ( sourceEntry == NULL && !copyDepth && !VK_Exec_DefaultTransferSrc() )
 			|| ( sourceEntry != NULL && ( sourceEntry->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT ) == 0 )
 			|| ( resolveDepthSource && VK_Exec_DepthResolveMode() == VK_RESOLVE_MODE_NONE ) ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_SOURCE_UNUSABLE );
 	}
 
 	const int sourceWidth = VK_Exec_ActiveFramebufferWidth();
@@ -7472,21 +7543,21 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 		height = sourceHeight - y;
 	}
 	if ( width <= 0 || height <= 0 ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_RECT_EMPTY );
 	}
 
 	// Validate aliasing before a resize/re-back can retire the destination.
 	vkImageEntry_t *destination = VK_Image_GetEntry( image->GetDeviceHandle() );
 	if ( destination != NULL && destination->image == sourceImage ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_DEST_ALIAS );
 	}
 	if ( copyDepth ) {
 		if ( !VK_Image_MakeDepthCopyTarget( image, width, height, sourceFormat ) ) {
-			return false;
+			return VK_Feedback_CopyFailed( VKFB_DEPTH_TARGET );
 		}
 		destination = VK_Image_GetEntry( image->GetDeviceHandle() );
 	} else if ( !VK_Exec_PrepareCopyDestination( image, width, height, destination ) ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_DEST_PREPARE );
 	}
 	if ( destination == NULL || destination->image == sourceImage
 			|| destination->samples != VK_SAMPLE_COUNT_1_BIT
@@ -7494,7 +7565,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 			|| ( copyDepth && destination->format != sourceFormat )
 			|| destination->isCube != targetIsCube
 			|| destination->numLayers != ( targetIsCube ? 6 : 1 ) ) {
-		return false;
+		return VK_Feedback_CopyFailed( VKFB_DEST_UNUSABLE );
 	}
 
 	VK_Exec_EndMainRendering();
@@ -7506,7 +7577,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 	} else if ( !copyDepth ) {
 		if ( !VK_Exec_DefaultTransferSrc() ) {
 			VK_Exec_BeginMainRendering( false );
-			return false;
+			return VK_Feedback_CopyFailed( VKFB_SWAPCHAIN_NO_TRANSFER_SRC );
 		}
 		VK_Exec_TransitionSwapchain( VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
 				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
@@ -7558,7 +7629,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 			VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 			VK_Exec_BeginMainRendering( false );
-			return false;
+			return VK_Feedback_CopyFailed( VKFB_RESOLVE_SCRATCH );
 		}
 		VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 
@@ -7596,7 +7667,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 				VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 				VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
 				VK_Exec_BeginMainRendering( false );
-				return false;
+				return VK_Feedback_CopyFailed( VKFB_DEPTH_RESOLVE );
 			}
 			VK_Exec_TransitionImage( scratch, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 			depthSource = scratch->image;
@@ -7641,7 +7712,7 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 							VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
 				}
 				VK_Exec_BeginMainRendering( false );
-				return false;
+				return VK_Feedback_CopyFailed( VKFB_ROW_ALLOC );
 			}
 			memset( rows, 0, height * sizeof( VkImageCopy ) );
 			for ( int row = 0; row < height; row++ ) {
@@ -7834,14 +7905,15 @@ static bool VK_Exec_StageWantsHeatHazeSceneDepth( const shaderStage_t *stage ) {
 }
 
 static bool VK_Exec_CaptureCurrentRender( const viewDef_t *viewDef ) {
+	vkFeedback.attempts++;
 	if ( globalImages == NULL || globalImages->currentRenderImage == NULL
 			|| viewDef == NULL ) {
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_NO_VIEW );
 	}
 	const int width = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
 	const int height = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
 	if ( width <= 0 || height <= 0 ) {
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_RECT_EMPTY );
 	}
 	idImage *sceneImage = globalImages->currentRenderImage;
 	if ( backEnd.renderTexture != NULL && backEnd.renderTexture->GetNumColorImages() > 0
@@ -7851,25 +7923,26 @@ static bool VK_Exec_CaptureCurrentRender( const viewDef_t *viewDef ) {
 			warnedColorAlias = true;
 			common->Warning( "Vulkan: refusing _currentRender feedback from the active color attachment" );
 		}
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_COLOR_ALIAS );
 	}
 	if ( !VK_Exec_CopyRender( sceneImage, viewDef->viewport.x1, viewDef->viewport.y1,
 			width, height, 0, false ) ) {
-		return false;
+		return VK_Feedback_CaptureFailed( (vkFeedbackReason_t)vkFeedback.copyReason );
 	}
 	backEnd.currentRenderCopied = true;
 	return true;
 }
 
 static bool VK_Exec_CaptureCurrentDepth( const viewDef_t *viewDef ) {
+	vkFeedback.attempts++;
 	if ( globalImages == NULL || globalImages->currentDepthImage == NULL
 			|| viewDef == NULL ) {
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_NO_VIEW );
 	}
 	const int width = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
 	const int height = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
 	if ( width <= 0 || height <= 0 ) {
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_RECT_EMPTY );
 	}
 	idImage *depthImage = globalImages->currentDepthImage;
 	if ( backEnd.renderTexture != NULL
@@ -7879,11 +7952,11 @@ static bool VK_Exec_CaptureCurrentDepth( const viewDef_t *viewDef ) {
 			warnedDepthAlias = true;
 			common->Warning( "Vulkan: refusing _currentDepth feedback from the active depth attachment" );
 		}
-		return false;
+		return VK_Feedback_CaptureFailed( VKFB_DEPTH_ALIAS );
 	}
 	if ( !VK_Exec_CopyRender( depthImage, viewDef->viewport.x1, viewDef->viewport.y1,
 			width, height, 0, true ) ) {
-		return false;
+		return VK_Feedback_CaptureFailed( (vkFeedbackReason_t)vkFeedback.copyReason );
 	}
 	backEnd.currentDepthCopied = true;
 	return true;
@@ -17896,7 +17969,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					static bool warnedPostCapture = false;
 					if ( !warnedPostCapture ) {
 						warnedPostCapture = true;
-						common->Warning( "Vulkan: post-process surfaces skipped because feedback capture failed" );
+						common->Warning( "Vulkan: post-process surfaces skipped because feedback capture failed (%s; %d of %d captures refused so far)",
+							VK_Feedback_LastReason(), vkFeedback.failures, vkFeedback.attempts );
 					}
 					break;
 				}

@@ -874,6 +874,31 @@ static bool R_TTFPackAtlas( idTrueTypeFont &face, const char *fontName, int poin
 		rendered++;
 	}
 
+	// Printable ASCII letters the face covers but that produced no pixels. Such a
+	// glyph keeps its advance and loses its image, so words space correctly with
+	// holes where letters were; the log names them instead of leaving them to a
+	// screenshot (from openQ4-ios, which met it on device). The upper ranges are
+	// legitimately uncovered by several shipped faces and stay out of it.
+	{
+		char missing[ 96 ];
+		int numMissing = 0;
+		for ( int i = 0; i < count; i++ ) {
+			const int codepoint = (int)codePoints[i];
+			if ( codepoint <= 32 || codepoint >= 127 ) {
+				continue;
+			}
+			const bool failed = !rasters[i].valid || ( rasters[i].covered && !rasterized[i] );
+			if ( failed && numMissing < (int)sizeof( missing ) - 1 ) {
+				missing[ numMissing++ ] = (char)codepoint;
+			}
+		}
+		if ( numMissing > 0 ) {
+			missing[ numMissing ] = '\0';
+			common->Warning( "TTF font: '%s' %ipt rasterised no pixels for %i printable glyph(s): %s (em %.1f px, upscale %.3f)",
+				fontName, pointSize, numMissing, missing, pixelEm, slotUpscale );
+		}
+	}
+
 	if ( rendered == 0 ) {
 		for ( int i = 0; i < count; i++ ) {
 			idTrueTypeFont::FreeGlyphBitmap( rasters[i].bitmap );

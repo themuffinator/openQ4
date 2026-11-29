@@ -41,6 +41,13 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
     again next launch.
   - A fatal signal on Linux and macOS prints the stack, and a window SDL refuses
     to create names SDL's reason.
+- [x] Second batch:
+  - The main menu no longer loads the multiplayer player's media before it
+    can draw; the crosshairs it lists load when the picker shows them.
+  - On Wayland, the Vulkan renderer follows a resized window instead of
+    presenting at the old size until the driver objects.
+  - The log names any letter a font draws as blank, and why a Vulkan
+    post-process capture was refused.
 - [x] Evidence: see [IOS-02 in the roadmap](roadmap/ios.md#ios-task-evidence-and-acceptance).
 
 ## A copy built without git history loads the saves it writes, 29 November 2026

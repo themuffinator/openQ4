@@ -3861,6 +3861,9 @@ if build_renderer_vk and build_engine
       'tools/tests/native/VulkanDeviceSelectionTest.cpp',
       dependencies: vk_device_selection_dep, install: false)
     test('openq4-vulkan-device-selection', vk_device_selection_test, timeout: 30)
+    vk_window_reconcile_test = executable('openq4-vulkan-window-reconcile-test',
+      'tools/tests/native/VulkanWindowReconcileTest.cpp', install: false)
+    test('openq4-vulkan-window-reconcile', vk_window_reconcile_test, timeout: 30)
   endif
 
   # Compile authored material shaders in process. The pinned, static compiler

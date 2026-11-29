@@ -152,7 +152,10 @@ def check_vulkan() -> None:
     backend = read(RENDERER / "Vulkan" / "vk_Backend.cpp")
     swap = function_body(backend, "void GLimp_SwapBuffers(")
     require(swap, "R_RenderThread_OnRenderThread()", "SDL and recovery stay on the main thread")
-    require(swap, "vkThreadedWindowInfo", "a threaded frame uses the hand-off's window poll")
+    poll = function_body(backend, "static bool VK_PollWindowAndReconcileSwapchain(")
+    require(poll, "R_RenderThread_OnRenderThread()", "the window poll knows which thread it runs on")
+    require(poll, "vkThreadedWindowInfo", "a threaded frame uses the hand-off's window poll")
+    require(swap, "VK_PollWindowAndReconcileSwapchain()", "the swap polls the window")
     require(function_body(backend, "void VK_Backend_CompleteThreadedFrame("), "VK_Device_CompleteThreadedRecovery();",
             "window/surface recovery runs after collecting the worker")
     require_sync(backend, "bool GLimp_SetScreenParms(", "screen parameters")

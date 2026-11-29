@@ -96,6 +96,10 @@ typedef struct vkDeviceContext_s {
 	// The surface reported a zero extent (minimized); swapchain recreation
 	// waits for a real size instead of idling the device every attempt.
 	bool				surfaceExtentZero;
+	// The surface takes its size from the swapchain (currentExtent 0xFFFFFFFF,
+	// as on Wayland): no OUT_OF_DATE follows a resize, so the swap-time window
+	// poll has to rebuild the swapchain (VulkanWindowReconcile.h).
+	bool				surfaceExtentWindowDriven;
 	// A surface query or swapchain create reported VK_ERROR_SURFACE_LOST_KHR;
 	// the next recreation rebuilds the surface first.
 	bool				surfaceLost;

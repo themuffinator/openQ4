@@ -1388,6 +1388,7 @@ static bool VK_Device_CreateSwapchainOnce( void ) {
 	}
 
 	VkExtent2D extent = caps.currentExtent;
+	vkCtx.surfaceExtentWindowDriven = extent.width == 0xFFFFFFFFu;
 	if ( extent.width == 0xFFFFFFFFu ) {
 		// surface size is window-driven; poll the engine window
 		renderModuleWindowInfo_t info;

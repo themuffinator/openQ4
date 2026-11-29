@@ -47,7 +47,7 @@ Apple-mobile package.
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
 | IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout, module and distribution decisions proposed ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
-| IOS-02 — Partial | First batch landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason. | Remaining candidates (0005-B, the 0010 decl copy, a thread-safe 0011 listing cache, 0018, 0019-B/C/D/E); in-world GUI touch shared with Android; macOS and Android runs of the landed batch. |
+| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile. | Remaining candidates (0005-B, a thread-safe 0011 listing cache, 0019-B/D); in-world GUI touch shared with Android; macOS, Android and Wayland runs of the landed batches. |
 | IOS-03 — Not started | External iPhone/iPad implementation available for reference. | Static device/simulator builds, shell/data import, lifecycle/audio, retained UI, twelve-language localization and measured presets. |
 | IOS-04 — Not started | External visionOS window/stereo implementation available for reference. | Integrate shared stereo rendering, ornament/controller controls and declared interaction limits. |
 | IOS-05 — Not started | No integrated-build physical-device evidence. | iPhone/iPad/Vision Pro campaigns, saves/portable cross-loads, MP, input/audio, thermal/memory and comfort; exact contributor build identities. |
@@ -117,6 +117,29 @@ Apple-mobile package.
     `posix_signal.cpp` compiles against glibc with the backtrace enabled. Not
     yet run: macOS and Android runtimes of this batch, and a Linux
     fatal-signal run.
+  - 29 November 2026, second batch, credited to the port's author. Landed:
+    the main menu copies `player_marine_mp_ui` without precaching its media,
+    returning a decl it parsed to unparsed so the game's level-load lookup
+    still caches it (0010); a TTF face that rasterises no pixels for a
+    covered printable letter names those letters (0018); the post-process
+    skip warning names why a Vulkan feedback capture was refused, with counts
+    (0019-E); the Vulkan window poll runs again after the present, when the
+    frame has closed, for window-driven surfaces only, one attempt per window
+    size (0019-C, `VulkanWindowReconcile.h`).
+  - Evidence, Windows x64: `openq4-vulkan-window-reconcile` (9 checks:
+    adoption after the present, one attempt for a surface that keeps its own
+    extent, re-arming on a new size, minimized and open-frame cases) passes.
+    A visible 640x480 Vulkan window, muted with input off, resized twice from
+    outside with `SetWindowPos`, rebuilds its swapchain once per size, as
+    before the change; a first version that polled every surface rebuilt
+    twice, because SDL's size lags the driver's OUT_OF_DATE by a frame, and
+    is what limited the poll to window-driven surfaces. The menu no longer
+    loads the 19 crosshair materials the def names (71 to 53 decls loaded
+    before the first map). Save, render demo and `playDemo` runs on GL,
+    Vulkan and Vulkan with `r_vkRenderThread 1`, the menu runs and
+    `game_mode_switch_smoke.py` log no glyph warning, no refused capture, no
+    OpenAL error and no fatal error, with the TTF atlases built. Not yet run:
+    a Wayland resize, which is the case the poll exists for.
 - [ ] **IOS-03 — P2, implementation: iOS and iPadOS client.**
   - Build the engine, the Vulkan renderer and both game modules statically for
     `arm64` device and simulator lanes, against MoltenVK, SDL3 and OpenAL Soft

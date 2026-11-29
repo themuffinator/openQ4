@@ -49,6 +49,7 @@
 #include "vk_HDRScene.h"
 #include "vk_PBRProbes.h"
 #include "vk_MaterialPrograms.h"
+#include "VulkanWindowReconcile.h"
 #include <chrono>
 #include <thread>
 
@@ -616,35 +617,64 @@ void VK_Backend_CompleteThreadedFrame( void ) {
 	VK_Device_ServicePresentationRecovery();
 }
 
-void GLimp_SwapBuffers( void ) {
+/*
+====================
+VK_PollWindowAndReconcileSwapchain
+
+Live window-state poll, mirroring the GL seam: adopt the front end's UI
+viewport, and rebuild the swapchain when the window's pixel size no longer
+matches it. A rebuild needs a closed frame, and every frame that drew is still
+open when its swap command runs, so GLimp_SwapBuffers polls before the present
+and again after it (VulkanWindowReconcile.h). Returns false only when a rebuild
+was tried and failed.
+====================
+*/
+static vkWindowReconcile_t vkWindowReconcile;
+
+static bool VK_PollWindowAndReconcileSwapchain( void ) {
+	// A frame on the render thread (r_vkRenderThread) uses the state its
+	// hand-off polled on the main thread; otherwise poll the window here.
 	const bool threaded = R_RenderThread_OnRenderThread();
-	if ( !threaded ) {
+	if ( threaded ? !vkThreadedWindowInfoValid
+			: ( vkBackendServices == NULL || vkBackendServices->RefreshNativeWindowHandles == NULL ) ) {
+		return true;
+	}
+	const unsigned long long windowBegin = r_rendererMetrics.GetInteger() > 0 ? R_RendererMetrics_CpuClock() : 0;
+	renderModuleWindowInfo_t info;
+	if ( threaded ) {
+		info = vkThreadedWindowInfo;
+	} else {
+		VK_Backend_PollWindowState( info );
+	}
+	// A surface with an extent of its own reports a resize through SUBOPTIMAL
+	// or OUT_OF_DATE, which rebuild the swapchain at the surface's new size,
+	// and SDL's pixel size can lag that by a frame: comparing against it then
+	// rebuilt the swapchain a second time at the same size. Only a
+	// window-driven surface needs the window's word for it.
+	bool reconciled = true;
+	if ( vkCtx.surfaceExtentWindowDriven
+			&& VK_WindowReconcile_ShouldRecreate( vkWindowReconcile, info.pixelWidth, info.pixelHeight,
+			vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height, VK_GuiExecutor_FrameIsOpen() ) ) {
+		common->Printf( "Vulkan: window is %dx%d, swapchain %ux%u; rebuilding the swapchain\n",
+			info.pixelWidth, info.pixelHeight, vkCtx.swapchainExtent.width, vkCtx.swapchainExtent.height );
+		if ( VK_Device_RecreateSwapchain() ) {
+			glConfig.vidWidth = (int)vkCtx.swapchainExtent.width;
+			glConfig.vidHeight = (int)vkCtx.swapchainExtent.height;
+		} else {
+			reconciled = false;
+		}
+	}
+	R_RendererMetrics_EndPresentPhase( RENDERER_PRESENT_WINDOW_STATE, windowBegin );
+	return reconciled;
+}
+
+void GLimp_SwapBuffers( void ) {
+	if ( !R_RenderThread_OnRenderThread() ) {
 		// A latched device queues its own recovery restart (VulkanDevice.cpp).
 		VK_Device_ServicePresentationRecovery();
 	}
-	// live window-state poll, mirroring the GL seam
-	if ( threaded ? vkThreadedWindowInfoValid
-			: ( vkBackendServices != NULL && vkBackendServices->RefreshNativeWindowHandles != NULL ) ) {
-		const unsigned long long windowBegin = r_rendererMetrics.GetInteger() > 0 ? R_RendererMetrics_CpuClock() : 0;
-		renderModuleWindowInfo_t info;
-		if ( threaded ) {
-			info = vkThreadedWindowInfo;
-		} else {
-			VK_Backend_PollWindowState( info );
-		}
-		if ( info.pixelWidth > 0 && info.pixelHeight > 0
-				&& ( (uint32_t)info.pixelWidth != vkCtx.swapchainExtent.width
-					|| (uint32_t)info.pixelHeight != vkCtx.swapchainExtent.height ) ) {
-			// only recreate between frames; an open frame presents into the
-			// old swapchain and OUT_OF_DATE handling catches the rest
-			if ( !VK_GuiExecutor_FrameIsOpen() ) {
-				if ( VK_Device_RecreateSwapchain() ) {
-					glConfig.vidWidth = (int)vkCtx.swapchainExtent.width;
-					glConfig.vidHeight = (int)vkCtx.swapchainExtent.height;
-				} else return;
-			}
-		}
-		R_RendererMetrics_EndPresentPhase( RENDERER_PRESENT_WINDOW_STATE, windowBegin );
+	if ( !VK_PollWindowAndReconcileSwapchain() ) {
+		return;
 	}
 
 	// present whatever the frame holds; a frame with no draws still clears
@@ -665,6 +695,10 @@ void GLimp_SwapBuffers( void ) {
 			R_RendererMetrics_EndPresentPhase( RENDERER_PRESENT_SWAP, swapBegin );
 		}
 	}
+
+	// The frame is closed now: the one point in the loop where a changed
+	// window size can be adopted.
+	(void)VK_PollWindowAndReconcileSwapchain();
 }
 
 void GLimp_ActivateContext( void ) {
