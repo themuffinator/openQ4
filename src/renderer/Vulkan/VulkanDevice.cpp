@@ -838,6 +838,27 @@ static void VK_Device_DestroySwapchainObjects( void ) {
 		}
 	}
 	vkCtx.offscreenFrames = false;
+	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
+		if ( vkCtx.compositionViews[ i ] != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, vkCtx.compositionViews[ i ], NULL );
+			vkCtx.compositionViews[ i ] = VK_NULL_HANDLE;
+		}
+		if ( vkCtx.compositionImages[ i ] != VK_NULL_HANDLE ) {
+			vmaDestroyImage( vkCtx.allocator, vkCtx.compositionImages[ i ], vkCtx.compositionAllocations[ i ] );
+			vkCtx.compositionImages[ i ] = VK_NULL_HANDLE;
+			vkCtx.compositionAllocations[ i ] = NULL;
+		}
+		if ( vkCtx.hdrProbeViews[ i ] != VK_NULL_HANDLE ) {
+			vkDestroyImageView( vkCtx.device, vkCtx.hdrProbeViews[ i ], NULL );
+			vkCtx.hdrProbeViews[ i ] = VK_NULL_HANDLE;
+		}
+		if ( vkCtx.hdrProbeImages[ i ] != VK_NULL_HANDLE ) {
+			vmaDestroyImage( vkCtx.allocator, vkCtx.hdrProbeImages[ i ], vkCtx.hdrProbeAllocations[ i ] );
+			vkCtx.hdrProbeImages[ i ] = VK_NULL_HANDLE;
+			vkCtx.hdrProbeAllocations[ i ] = NULL;
+		}
+	}
+	vkCtx.hdrOutput = false;
 	for ( uint32_t i = 0; i < vkCtx.swapchainImageCount; i++ ) {
 		if ( vkCtx.swapchainViews[ i ] != VK_NULL_HANDLE ) {
 			vkDestroyImageView( vkCtx.device, vkCtx.swapchainViews[ i ], NULL );
@@ -990,6 +1011,269 @@ static bool VK_Device_CreateOffscreenImages( void ) {
 	return true;
 }
 
+/*
+===============================================================================
+
+	HDR display output (VK-08)
+
+	The frame is composed exactly as for an SDR swapchain: display-referred
+	values in the SDR format, HUD and menus included. With HDR output the
+	composition lands in a per-slot image instead of the swapchain image, and
+	the executor's output pass (VK_HDROutput_Encode, vk_GuiExecutor.cpp) writes
+	the presented image from it: SDR white at the paper-white level, tone-mapped
+	scene highlights above it, encoded as HDR10 or scRGB. Nothing upstream of
+	that pass changes, so r_hdrOutput 0 presents the unchanged SDR path and
+	captures, which read the composition, are the SDR presentation.
+
+===============================================================================
+*/
+
+static const float VK_HDR_DEFAULT_PAPER_WHITE_NITS = 200.0f;
+static const float VK_HDR_DEFAULT_PEAK_NITS = 1000.0f;
+
+// The surface listed an HDR format and the device could not provide the
+// swapchain or its composition images. The request then presents SDR, with
+// this reason, until it changes; vkHDRRetrySDR asks VK_Device_CreateSwapchain
+// for the one immediate SDR attempt that keeps a start or a frame from failing.
+static const char *vkHDRRefused = NULL;
+static bool vkHDRRetrySDR = false;
+// Diagnostic, off during normal rendering: 1 fails the composition images of an
+// HDR swapchain, the way an allocation failure would.
+static idCVar r_vkHDROutputFailure( "r_vkHDROutputFailure", "0", CVAR_RENDERER | CVAR_INTEGER,
+	"fault injection for HDR output: 1 = the composition images of an HDR swapchain cannot be created, so output falls back to SDR", 0, 1 );
+
+static bool VK_Device_QueryDisplayHDR( renderDisplayHDRState_t &state ) {
+	memset( &state, 0, sizeof( state ) );
+	return vkWindowServices != NULL && vkWindowServices->QueryDisplayHDRState != NULL
+		&& vkWindowServices->QueryDisplayHDRState( &state );
+}
+
+// One image per frame slot in the given format, for the composition (the SDR
+// format, sampled by the output pass) or the hidden window's stand-in for the
+// presented image.
+static bool VK_Device_CreateOutputImages( VkFormat format, VkImage *images, VkImageView *views,
+		VmaAllocation *allocations ) {
+	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
+		VkImageCreateInfo ici;
+		memset( &ici, 0, sizeof( ici ) );
+		ici.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+		ici.imageType = VK_IMAGE_TYPE_2D;
+		ici.format = format;
+		ici.extent.width = vkCtx.swapchainExtent.width;
+		ici.extent.height = vkCtx.swapchainExtent.height;
+		ici.extent.depth = 1;
+		ici.mipLevels = 1;
+		ici.arrayLayers = 1;
+		ici.samples = VK_SAMPLE_COUNT_1_BIT;
+		ici.tiling = VK_IMAGE_TILING_OPTIMAL;
+		ici.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT
+			| VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+
+		VmaAllocationCreateInfo vaci;
+		memset( &vaci, 0, sizeof( vaci ) );
+		vaci.usage = VMA_MEMORY_USAGE_AUTO;
+		if ( vmaCreateImage( vkCtx.allocator, &ici, &vaci, &images[ i ], &allocations[ i ], NULL ) != VK_SUCCESS ) {
+			return false;
+		}
+
+		VkImageViewCreateInfo ivci;
+		memset( &ivci, 0, sizeof( ivci ) );
+		ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
+		ivci.image = images[ i ];
+		ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
+		ivci.format = format;
+		ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		ivci.subresourceRange.levelCount = 1;
+		ivci.subresourceRange.layerCount = 1;
+		if ( vkCreateImageView( vkCtx.device, &ivci, NULL, &views[ i ] ) != VK_SUCCESS ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+====================
+VK_Device_SelectHDROutput
+
+Decides what the next swapchain presents and records why. False keeps the SDR
+swapchain: the request is off, the surface lists no HDR colour space, the
+display is not in HDR mode (automatic), or VR owns the device, whose headset
+and mirror are SDR.
+====================
+*/
+static bool VK_Device_SelectHDROutput( VkSurfaceFormatKHR &present, bool offscreenFrames ) {
+	if ( vkCtx.hdrRequest != r_hdrOutput.GetInteger() || vkCtx.hdrFormatRequest != r_hdrOutputFormat.GetInteger() ) {
+		// a changed request is tried afresh
+		vkHDRRefused = NULL;
+	}
+	vkCtx.hdrRequest = r_hdrOutput.GetInteger();
+	vkCtx.hdrFormatRequest = r_hdrOutputFormat.GetInteger();
+	vkCtx.hdrSurfaceHDR10 = vkCtx.hdrSurfaceScRGB = false;
+	vkCtx.hdrStandIn = false;
+	renderDisplayHDRState_t display;
+	const bool displayKnown = VK_Device_QueryDisplayHDR( display );
+	vkCtx.hdrDisplayGeneration = display.generation;
+	vkCtx.hdrDisplayOn = displayKnown && display.hdrEnabled;
+	vkCtx.hdrDisplayWhiteNits = vkCtx.hdrDisplayOn ? display.sdrWhiteLevel * 80.0f : 0.0f;
+	vkCtx.hdrDisplayPeakNits = vkCtx.hdrDisplayOn && display.hdrHeadroom > 1.0f
+		? display.sdrWhiteLevel * 80.0f * display.hdrHeadroom : 0.0f;
+
+	if ( vkCtx.instanceFromVR || vkCtx.deviceFromVR ) {
+		vkCtx.hdrReason = "VR presents SDR";
+		return false;
+	}
+	if ( !vkCtx.swapchainColorspace && !( vkCtx.hdrRequest == 2 && offscreenFrames ) ) {
+		vkCtx.hdrReason = "no VK_EXT_swapchain_colorspace";
+		return false;
+	}
+	// The complete list: an HDR format beyond a fixed array must not read as absent.
+	uint32_t count = 0;
+	idList<VkSurfaceFormatKHR> formats;
+	VkResult result = VK_INCOMPLETE;
+	for ( int attempt = 0; attempt < 4 && result == VK_INCOMPLETE; attempt++ ) {
+		result = vkGetPhysicalDeviceSurfaceFormatsKHR( vkCtx.physicalDevice, vkCtx.surface, &count, NULL );
+		if ( result != VK_SUCCESS || count == 0 ) { break; }
+		formats.SetNum( (int)count );
+		result = vkGetPhysicalDeviceSurfaceFormatsKHR( vkCtx.physicalDevice, vkCtx.surface, &count, formats.Ptr() );
+	}
+	if ( result != VK_SUCCESS ) {
+		vkCtx.hdrReason = "surface formats unavailable";
+		return false;
+	}
+	VkSurfaceFormatKHR hdr10 = {}, scRGB = {};
+	for ( int i = 0; i < (int)count; i++ ) {
+		const VkSurfaceFormatKHR &format = formats[ i ];
+		if ( format.colorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT && !vkCtx.hdrSurfaceHDR10
+				&& ( format.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32
+					|| format.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 ) ) {
+			hdr10 = format;
+			vkCtx.hdrSurfaceHDR10 = true;
+		}
+		if ( format.colorSpace == VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT && !vkCtx.hdrSurfaceScRGB
+				&& format.format == VK_FORMAT_R16G16B16A16_SFLOAT ) {
+			scRGB = format;
+			vkCtx.hdrSurfaceScRGB = true;
+		}
+	}
+	if ( vkCtx.hdrRequest == 0 ) {
+		vkCtx.hdrReason = "off (r_hdrOutput 0)";
+		return false;
+	}
+	// this request was already refused by the device: SDR until it changes
+	if ( vkHDRRefused != NULL ) {
+		vkCtx.hdrReason = vkHDRRefused;
+		return false;
+	}
+	const bool wantHDR10 = vkCtx.hdrFormatRequest != 2 && vkCtx.hdrSurfaceHDR10;
+	const bool wantScRGB = vkCtx.hdrFormatRequest != 1 && vkCtx.hdrSurfaceScRGB;
+	if ( !wantHDR10 && !wantScRGB ) {
+		if ( vkCtx.hdrRequest == 2 && offscreenFrames ) {
+			// Nothing of a hidden window is presented: encode for the requested
+			// format into the stand-in images and leave the swapchain SDR.
+			if ( vkCtx.hdrFormatRequest == 2 ) {
+				present.format = VK_FORMAT_R16G16B16A16_SFLOAT;
+				present.colorSpace = VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT;
+			} else {
+				present.format = VK_FORMAT_A2B10G10R10_UNORM_PACK32;
+				present.colorSpace = VK_COLOR_SPACE_HDR10_ST2084_EXT;
+			}
+			vkCtx.hdrStandIn = true;
+			vkCtx.hdrReason = "active (hidden-window stand-in: the surface offers no such colour space)";
+			return true;
+		}
+		vkCtx.hdrReason = !vkCtx.hdrSurfaceHDR10 && !vkCtx.hdrSurfaceScRGB
+			? "the surface offers no HDR colour space"
+			: "the surface does not offer the requested encoding (r_hdrOutputFormat)";
+		return false;
+	}
+	if ( vkCtx.hdrRequest == 1 && !vkCtx.hdrDisplayOn ) {
+		vkCtx.hdrReason = displayKnown ? "the display is not in HDR mode" : "the display's HDR state is unknown";
+		return false;
+	}
+	present = wantHDR10 ? hdr10 : scRGB;
+	vkCtx.hdrReason = "active";
+	return true;
+}
+
+bool VK_Device_HDROutputChanged( void ) {
+	if ( !vkCtx.initialized || vkCtx.swapchain == VK_NULL_HANDLE ) {
+		return false;
+	}
+	if ( r_hdrOutput.GetInteger() != vkCtx.hdrRequest || r_hdrOutputFormat.GetInteger() != vkCtx.hdrFormatRequest ) {
+		return true;
+	}
+	// A display change matters to a request that follows the display and to the
+	// levels read from it; the next swapchain reads both again.
+	renderDisplayHDRState_t display;
+	return VK_Device_QueryDisplayHDR( display ) && display.generation != vkCtx.hdrDisplayGeneration;
+}
+
+void VK_Device_HDROutputLevels( float &paperWhiteNits, float &peakNits ) {
+	const float paperSetting = r_hdrOutputPaperWhite.GetFloat();
+	const float peakSetting = r_hdrOutputPeak.GetFloat();
+	paperWhiteNits = paperSetting > 0.0f ? paperSetting
+		: vkCtx.hdrDisplayWhiteNits > 0.0f ? vkCtx.hdrDisplayWhiteNits : VK_HDR_DEFAULT_PAPER_WHITE_NITS;
+	paperWhiteNits = idMath::ClampFloat( 40.0f, 1000.0f, paperWhiteNits );
+	peakNits = peakSetting > 0.0f ? peakSetting
+		: vkCtx.hdrDisplayPeakNits > 0.0f ? vkCtx.hdrDisplayPeakNits : VK_HDR_DEFAULT_PEAK_NITS;
+	// A peak below SDR white leaves no range above it; the output is then SDR
+	// white at the display's peak.
+	peakNits = idMath::ClampFloat( paperWhiteNits, 10000.0f, peakNits );
+}
+
+static const char *VK_Device_HDREncodingName( void ) {
+	if ( !vkCtx.hdrOutput ) { return "SDR"; }
+	return vkCtx.presentColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT ? "HDR10" : "scRGB";
+}
+
+void VK_Device_UpdateHDRMetadata( void ) {
+	if ( !vkCtx.hdrOutput || vkCtx.hdrStandIn || !vkCtx.hdrMetadata || vkSetHdrMetadataEXT == NULL
+			|| vkCtx.swapchain == VK_NULL_HANDLE ) {
+		return;
+	}
+	float paperWhite, peak;
+	VK_Device_HDROutputLevels( paperWhite, peak );
+	if ( idMath::Fabs( peak - vkCtx.hdrMetadataPeakNits ) < 0.5f ) {
+		return;
+	}
+	// Rec. 2020 primaries and D65 for HDR10, Rec. 709 for scRGB; the levels
+	// are what the output pass never exceeds.
+	const bool hdr10 = vkCtx.presentColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
+	VkHdrMetadataEXT metadata;
+	memset( &metadata, 0, sizeof( metadata ) );
+	metadata.sType = VK_STRUCTURE_TYPE_HDR_METADATA_EXT;
+	metadata.displayPrimaryRed.x = hdr10 ? 0.708f : 0.640f;
+	metadata.displayPrimaryRed.y = hdr10 ? 0.292f : 0.330f;
+	metadata.displayPrimaryGreen.x = hdr10 ? 0.170f : 0.300f;
+	metadata.displayPrimaryGreen.y = hdr10 ? 0.797f : 0.600f;
+	metadata.displayPrimaryBlue.x = hdr10 ? 0.131f : 0.150f;
+	metadata.displayPrimaryBlue.y = hdr10 ? 0.046f : 0.060f;
+	metadata.whitePoint.x = 0.3127f;
+	metadata.whitePoint.y = 0.3290f;
+	metadata.maxLuminance = peak;
+	metadata.minLuminance = 0.0f;
+	metadata.maxContentLightLevel = peak;
+	metadata.maxFrameAverageLightLevel = paperWhite;
+	vkSetHdrMetadataEXT( vkCtx.device, 1, &vkCtx.swapchain, &metadata );
+	vkCtx.hdrMetadataPeakNits = peak;
+}
+
+void VK_Device_PrintHDROutputInfo( void ) {
+	float paperWhite, peak;
+	VK_Device_HDROutputLevels( paperWhite, peak );
+	common->Printf( "Vulkan HDR output: requested=%d active=%d encoding=%s reason=%s format=%d colorSpace=%d surfaceHDR10=%d surfaceScRGB=%d displayHDR=%d standIn=%d\n",
+		r_hdrOutput.GetInteger(), vkCtx.hdrOutput ? 1 : 0, VK_Device_HDREncodingName(),
+		vkCtx.hdrReason != NULL ? vkCtx.hdrReason : "no swapchain",
+		(int)vkCtx.presentFormat, (int)vkCtx.presentColorSpace,
+		vkCtx.hdrSurfaceHDR10 ? 1 : 0, vkCtx.hdrSurfaceScRGB ? 1 : 0, vkCtx.hdrDisplayOn ? 1 : 0,
+		vkCtx.hdrStandIn ? 1 : 0 );
+	common->Printf( "Vulkan HDR output levels: paperWhite=%.0f nits (%s) peak=%.0f nits (%s) displayWhite=%.0f displayPeak=%.0f metadata=%d\n",
+		paperWhite, r_hdrOutputPaperWhite.GetFloat() > 0.0f ? "setting" : vkCtx.hdrDisplayWhiteNits > 0.0f ? "display" : "default",
+		peak, r_hdrOutputPeak.GetFloat() > 0.0f ? "setting" : vkCtx.hdrDisplayPeakNits > 0.0f ? "display" : "default",
+		vkCtx.hdrDisplayWhiteNits, vkCtx.hdrDisplayPeakNits, vkCtx.hdrMetadata ? 1 : 0 );
+}
+
 // The window's visibility comes from the request that placed it: a strict
 // restart's own request, otherwise r_hiddenWindow, which window creation and
 // every vid_restart hand to the window services. The window itself is
@@ -1033,7 +1317,24 @@ static bool VK_Device_SelectPresentMode( int requestedInterval, bool strict, VkP
 	return true;
 }
 
+static bool VK_Device_CreateSwapchainOnce( void );
+
+// An HDR swapchain the device refuses must not cost the frame, or the start:
+// the same call then creates the SDR swapchain.
 static bool VK_Device_CreateSwapchain( void ) {
+	vkHDRRetrySDR = false;
+	if ( VK_Device_CreateSwapchainOnce() ) {
+		return true;
+	}
+	if ( !vkHDRRetrySDR ) {
+		return false;
+	}
+	vkHDRRetrySDR = false;
+	common->Warning( "Vulkan: HDR output is unavailable (%s); presenting SDR", vkHDRRefused );
+	return VK_Device_CreateSwapchainOnce();
+}
+
+static bool VK_Device_CreateSwapchainOnce( void ) {
 	VkSurfaceCapabilitiesKHR caps;
 	const VkResult capsResult = vkGetPhysicalDeviceSurfaceCapabilitiesKHR( vkCtx.physicalDevice, vkCtx.surface, &caps );
 	if ( capsResult != VK_SUCCESS ) {
@@ -1058,6 +1359,15 @@ static bool VK_Device_CreateSwapchain( void ) {
 		}
 		return false;
 	}
+	// What is presented: the SDR format above, or an HDR format the output pass
+	// encodes into while frames keep composing in the SDR format.
+	// A hidden window's frames never reach the presentation engine
+	// (vkDeviceContext_t::offscreenFrames).
+	const bool offscreenFrames = VK_Device_WindowHidden() && !r_vkHiddenWindowPresent.GetBool();
+	VkSurfaceFormatKHR present = chosen;
+	const bool hdrOutput = VK_Device_SelectHDROutput( present, offscreenFrames );
+	// what the swapchain itself is created with
+	const VkSurfaceFormatKHR surfaceFormat = vkCtx.hdrStandIn ? chosen : present;
 
 	// Keep the applied typed interval across resize/out-of-date recreation.
 	// Legacy configuration resumes only when its source CVar value changes.
@@ -1120,8 +1430,8 @@ static bool VK_Device_CreateSwapchain( void ) {
 	sci.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
 	sci.surface = vkCtx.surface;
 	sci.minImageCount = imageCount;
-	sci.imageFormat = chosen.format;
-	sci.imageColorSpace = chosen.colorSpace;
+	sci.imageFormat = surfaceFormat.format;
+	sci.imageColorSpace = surfaceFormat.colorSpace;
 	sci.imageExtent = extent;
 	sci.imageArrayLayers = 1;
 	sci.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
@@ -1168,6 +1478,9 @@ static bool VK_Device_CreateSwapchain( void ) {
 		VK_Device_DestroySwapchainObjects();
 		if ( res == VK_ERROR_SURFACE_LOST_KHR ) {
 			vkCtx.surfaceLost = true;
+		} else if ( hdrOutput && !vkCtx.hdrStandIn && res != VK_ERROR_DEVICE_LOST ) {
+			vkHDRRefused = "the driver refused the HDR swapchain";
+			vkHDRRetrySDR = true;
 		}
 		return false;
 	}
@@ -1177,6 +1490,9 @@ static bool VK_Device_CreateSwapchain( void ) {
 	VK_Device_DestroySwapchainObjects();
 	vkCtx.swapchain = newSwapchain;
 	vkCtx.swapchainFormat = chosen.format;
+	vkCtx.presentFormat = present.format;
+	vkCtx.presentColorSpace = present.colorSpace;
+	vkCtx.hdrMetadataPeakNits = 0.0f;
 	vkCtx.swapchainExtent = extent;
 	VK_PresentTiming_Resume( newSwapchain );
 	vkCtx.presentMode = presentMode;
@@ -1212,7 +1528,7 @@ static bool VK_Device_CreateSwapchain( void ) {
 		ivci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
 		ivci.image = vkCtx.swapchainImages[ i ];
 		ivci.viewType = VK_IMAGE_VIEW_TYPE_2D;
-		ivci.format = vkCtx.swapchainFormat;
+		ivci.format = surfaceFormat.format;
 		ivci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		ivci.subresourceRange.levelCount = 1;
 		ivci.subresourceRange.layerCount = 1;
@@ -1238,16 +1554,45 @@ static bool VK_Device_CreateSwapchain( void ) {
 		VK_Device_DestroySwapchainObjects();
 		return false;
 	}
-	const bool offscreenFrames = VK_Device_WindowHidden() && !r_vkHiddenWindowPresent.GetBool();
-	if ( offscreenFrames && !VK_Device_CreateOffscreenImages() ) {
+	// with HDR output the composition images take the offscreen images' place
+	if ( offscreenFrames && !hdrOutput && !VK_Device_CreateOffscreenImages() ) {
 		VK_Device_DestroySwapchainObjects();
 		return false;
 	}
 	vkCtx.offscreenFrames = offscreenFrames;
+	if ( hdrOutput ) {
+		// Without these nothing can compose for the HDR swapchain: the creation
+		// fails, and is tried again at once for SDR.
+		if ( r_vkHDROutputFailure.GetInteger() == 1
+				|| !VK_Device_CreateOutputImages( vkCtx.swapchainFormat, vkCtx.compositionImages,
+					vkCtx.compositionViews, vkCtx.compositionAllocations )
+				|| ( offscreenFrames && !VK_Device_CreateOutputImages( vkCtx.presentFormat, vkCtx.hdrProbeImages,
+					vkCtx.hdrProbeViews, vkCtx.hdrProbeAllocations ) ) ) {
+			common->Warning( "Vulkan: HDR output composition images could not be created (%ux%u)",
+					extent.width, extent.height );
+			VK_Device_DestroySwapchainObjects();
+			vkHDRRefused = "the composition images could not be created";
+			vkHDRRetrySDR = true;
+			return false;
+		}
+		vkCtx.compositionGeneration++;
+		vkCtx.hdrOutput = true;
+		VK_Device_UpdateHDRMetadata();
+	}
 
 	common->Printf( "Vulkan: created swapchain %ux%u format=%d colorSpace=%d images=%u presentMode=%d\n",
-			extent.width, extent.height, (int)chosen.format, (int)chosen.colorSpace,
+			extent.width, extent.height, (int)surfaceFormat.format, (int)surfaceFormat.colorSpace,
 			count, (int)presentMode );
+	{
+		float paperWhite, peak;
+		VK_Device_HDROutputLevels( paperWhite, peak );
+		if ( hdrOutput ) {
+			common->Printf( "Vulkan: HDR output %s, SDR white %.0f nits, peak %.0f nits\n",
+					VK_Device_HDREncodingName(), paperWhite, peak );
+		} else if ( vkCtx.hdrRequest != 0 ) {
+			common->Printf( "Vulkan: HDR output requested but presenting SDR: %s\n", vkCtx.hdrReason );
+		}
+	}
 	if ( offscreenFrames ) {
 		common->Printf( "Vulkan: hidden window renders offscreen and does not present (r_vkHiddenWindowPresent 0)\n" );
 	}
@@ -1742,13 +2087,25 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	// builds on; it is only wanted where that extension exists (Windows).
 	static const char *const optionalInstanceExtensions[] = {
 		VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME, VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
-		VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME
+		VK_KHR_GET_SURFACE_CAPABILITIES_2_EXTENSION_NAME, VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME
 	};
-	bool loaderExtensions[ 3 ] = { false, false, false };
-	if ( !VK_Device_FindInstanceExtensions( NULL, optionalInstanceExtensions, 3, loaderExtensions ) ) {
+	bool loaderExtensions[ 4 ] = { false, false, false, false };
+	if ( !VK_Device_FindInstanceExtensions( NULL, optionalInstanceExtensions, 4, loaderExtensions ) ) {
 		return false;
 	}
 	const bool portabilityEnumeration = loaderExtensions[ 0 ];
+	// HDR display output (VK-08): without this extension a surface lists only
+	// its SDR colour space, and the swapchain stays SDR.
+	if ( loaderExtensions[ 3 ] ) {
+		bool listed = false;
+		for ( int i = 0; i < extensions.Num(); i++ ) {
+			if ( idStr::Cmp( extensions[ i ], VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME ) == 0 ) { listed = true; }
+		}
+		if ( !listed ) {
+			extensions.Append( VK_EXT_SWAPCHAIN_COLOR_SPACE_EXTENSION_NAME );
+		}
+		vkCtx.swapchainColorspace = true;
+	}
 #if defined( VK_USE_PLATFORM_WIN32_KHR )
 	if ( loaderExtensions[ 2 ] ) {
 		bool listed = false;
@@ -2004,6 +2361,12 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	common->Printf( "Vulkan: point shadow cubes %s\n", vkCtx.shaderViewportIndexLayer
 			? "draw as one layered target (VK_EXT_shader_viewport_index_layer)"
 			: "draw one face at a time (no VK_EXT_shader_viewport_index_layer)" );
+	// HDR10 mastering metadata for an HDR swapchain (VK-08); optional, the
+	// colour space alone already selects the display's HDR mode.
+	vkCtx.hdrMetadata = vkCtx.swapchainColorspace && selected.hasHdrMetadata;
+	if ( vkCtx.hdrMetadata ) {
+		deviceExtensions[ deviceExtensionCount++ ] = VK_EXT_HDR_METADATA_EXTENSION_NAME;
+	}
 	// The driver's real heap budgets, so textures are reduced before video
 	// memory runs out rather than after (vk_Image.cpp, #217/#231).
 	vkCtx.memoryBudgetEnabled = selected.hasMemoryBudget;

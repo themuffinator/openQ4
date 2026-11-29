@@ -23,6 +23,9 @@ struct TestHost final:Host,SettingsHost {
  StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
  bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
  bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
+  // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
+  if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite")&&type==0){value=0.;return true;}if(name=="r_hdrOutputCalibration"&&type==1){value=false;return true;}
+ 
   // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
   if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
  std::string Translate(const std::string& id)override{return strings.contains(id)?strings.at(id):id.starts_with("#str_")?"Localized label":id;}
@@ -92,8 +95,9 @@ static const PageTab PageTabs[]={
  // The host starts windowed: the exclusive fullscreen's resolution, custom
  // size and refresh rate wait for an Exclusive Fullscreen Window Mode, and
  // Expand Across Displays' check box for a borderless or desktop-fullscreen one.
+ // HDR Output's levels and calibration pattern wait for HDR Output (r_hdrOutput).
  {"screen",{"settings_display_device","settings_window_mode","settings_vsync",
-  "settings_framecap","settings_window_width","settings_window_height"}},
+  "settings_framecap","settings_hdr","settings_window_width","settings_window_height"}},
  {"image",{"settings_brightness","settings_brightness_number","settings_resolution_scale","settings_msaa","settings_postaa","settings_anisotropy","settings_specular",
   "settings_bump","settings_sky","settings_ambient_enabled","settings_ambient","settings_ambient_number"}},
  // Character Self-Shadows waits for a shadow-map level of Shadows; the host

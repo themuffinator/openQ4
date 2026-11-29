@@ -60,6 +60,7 @@ along with Doom 3 Source Code.  If not, see <http://www.gnu.org/licenses/>.
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_vulkan.h>
 
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 
@@ -5635,6 +5636,54 @@ static int SDL3_ClampViewportPixel(double value, int minValue, int maxValue) {
 	return static_cast<int>(value);
 }
 
+// HDR state of the window's display, for HDR display output (VK-08). SDL
+// publishes it as window properties and announces every change. The renderer
+// polls this snapshot from its own thread, so SDL is only asked here, on the
+// main thread, and the generation is written last: a reader that saw a change
+// half-applied reads again when the generation moves.
+static std::atomic<unsigned int> s_displayHDRGeneration{ 1 };
+static std::atomic<bool> s_displayHDREnabled{ false };
+static std::atomic<float> s_displayHDRWhiteLevel{ 1.0f };
+static std::atomic<float> s_displayHDRHeadroom{ 1.0f };
+
+static void SDL3_RefreshDisplayHDRState( void ) {
+	bool enabled = false;
+	float whiteLevel = 1.0f, headroom = 1.0f;
+	if (s_sdlWindow) {
+		const SDL_PropertiesID properties = SDL_GetWindowProperties(s_sdlWindow);
+		if (properties) {
+			enabled = SDL_GetBooleanProperty(properties, SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN, false);
+			whiteLevel = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_SDR_WHITE_LEVEL_FLOAT, 1.0f);
+			headroom = SDL_GetFloatProperty(properties, SDL_PROP_WINDOW_HDR_HEADROOM_FLOAT, 1.0f);
+		}
+	}
+	if (!std::isfinite(whiteLevel) || whiteLevel <= 0.0f) whiteLevel = 1.0f;
+	if (!std::isfinite(headroom) || headroom < 1.0f) headroom = 1.0f;
+	if (enabled == s_displayHDREnabled.load() && whiteLevel == s_displayHDRWhiteLevel.load()
+			&& headroom == s_displayHDRHeadroom.load()) {
+		return;
+	}
+	s_displayHDREnabled.store(enabled);
+	s_displayHDRWhiteLevel.store(whiteLevel);
+	s_displayHDRHeadroom.store(headroom);
+	s_displayHDRGeneration.fetch_add(1);
+	common->Printf("SDL3: display HDR %s, SDR white %.0f nits, headroom %.2f\n",
+		enabled ? "on" : "off", whiteLevel * 80.0f, headroom);
+}
+
+static bool SDL3_WindowServices_QueryDisplayHDRState(renderDisplayHDRState_t *outState) {
+	if (!outState) return false;
+	unsigned int generation;
+	do {
+		generation = s_displayHDRGeneration.load();
+		outState->hdrEnabled = s_displayHDREnabled.load();
+		outState->sdrWhiteLevel = s_displayHDRWhiteLevel.load();
+		outState->hdrHeadroom = s_displayHDRHeadroom.load();
+	} while (generation != s_displayHDRGeneration.load());
+	outState->generation = generation;
+	return true;
+}
+
 // The window's safe area (SDL_GetWindowSafeArea, in window coordinates) as
 // framebuffer-pixel insets. Desktop windows report the whole window: no inset.
 static void SDL3_RefreshSafeArea( void ) {
@@ -6486,9 +6535,15 @@ static void SDL3_HandleWindowEvent(const SDL_WindowEvent &event, int eventTime) 
 			SDL3_UpdateCursorVisibility();
 			break;
 
+		case SDL_EVENT_WINDOW_HDR_STATE_CHANGED:
+			// The operating system's HDR switch, or a new SDR content brightness.
+			SDL3_RefreshDisplayHDRState();
+			break;
+
 		case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
 		case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
 			++sdl3DisplayTopologyGeneration;
+			SDL3_RefreshDisplayHDRState();
 			SDL3_InitDesktopMode();
 			SDL3_RefreshWindowPlacement();
 			SDL3_InvalidateMenuMouseRouting();
@@ -6801,6 +6856,7 @@ bool Sys_SDL_PumpEvents(void) {
 #endif
 		if (event.type >= SDL_EVENT_DISPLAY_FIRST && event.type <= SDL_EVENT_DISPLAY_LAST) {
 			SDL3_HandleDisplayEvent(event.display);
+			SDL3_RefreshDisplayHDRState();
 			continue;
 		}
 		// Support windows share SDL's process-wide event queue. Never route a
@@ -8828,6 +8884,8 @@ static bool SDL3_WindowServices_CreateVulkanSurface(void *vkInstance, unsigned l
 		return false;
 	}
 	*outVkSurface = (unsigned long long)surface;
+	// what this window's display presents, before the first swapchain asks
+	SDL3_RefreshDisplayHDRState();
 	return true;
 }
 
@@ -9237,6 +9295,7 @@ static const renderWindowServices_t s_sdl3WindowServices = {
 	SDL3_WindowServices_ApplyScreenParmsStrict,
 	SDL3_WindowServices_RetainVideoSystem,
 	SDL3_WindowServices_ReleaseVideoSystem,
+	SDL3_WindowServices_QueryDisplayHDRState,
 };
 
 const renderWindowServices_t *Sys_GetRenderWindowServices(void) {

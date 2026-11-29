@@ -260,6 +260,7 @@ typedef struct vkPostSceneState_s {
 	bool				moduleFailed[ VK_POST_SCENE_MODULE_COUNT ];
 
 	idImage *			sceneCopy;			// the scene each pass reads, RGBA16F
+	idImage *			hdrOutputScene;		// the tone-mapped main view, for HDR display output
 	idImage *			finalDepth;			// depth after the post-fog passes
 	int					finalDepthFrame;
 	int					finalDepthView;
@@ -393,6 +394,22 @@ void R_RendererVulkanHDRInfo_f( const idCmdArgs &args ) {
 	common->Printf( "Vulkan HDR domain changes: %u (each resumes that domain's exposure and invalidates temporal history)\n",
 		vkHDRDomainChanges );
 	VK_HDRScene_PrintInfo();
+	VK_Device_PrintHDROutputInfo();
+	VK_HDROutput_PrintInfo();
+}
+
+// rendererVulkanHDROutputCapture screenshots/<name>.pfm: the next presented
+// image, decoded from its HDR10 or scRGB encoding to linear Rec. 709 nits.
+// A diagnostic, not a screenshot format: screenshots stay SDR.
+void R_RendererVulkanHDROutputCapture_f( const idCmdArgs &args ) {
+	if ( args.Argc() != 2 ) {
+		common->Printf( "usage: rendererVulkanHDROutputCapture screenshots/<name>.pfm\n" );
+		return;
+	}
+	R_RenderThread_Sync( "readback" );
+	if ( VK_HDROutput_QueueCapture( args.Argv( 1 ) ) ) {
+		common->Printf( "rendererVulkanHDROutputCapture: %s follows the next presented frame\n", args.Argv( 1 ) );
+	}
 }
 // why the last scene pass gave up, for the one-time warning
 static const char *vkPostFailReason = NULL;
@@ -1140,6 +1157,24 @@ static idImage *VK_Post_CaptureScene( const viewDef_t *viewDef ) {
 		return NULL;
 	}
 	return image;
+}
+
+// HDR display output (VK-08): the main view as the tone map left it. The output
+// pass compares the finished frame with it, and expands the highlights of the
+// pixels that still show the scene above SDR white. Only a view that is the
+// whole picture qualifies: the pass maps the copy onto the whole window.
+static void VK_Post_CaptureHDROutputReference( const viewDef_t *viewDef ) {
+	if ( !VK_Post_IsMainSceneView( viewDef ) || viewDef->viewport.x1 != 0 || viewDef->viewport.y1 != 0
+			|| VK_Post_ViewWidth( viewDef ) != VK_Exec_ActiveFramebufferWidth()
+			|| VK_Post_ViewHeight( viewDef ) != VK_Exec_ActiveFramebufferHeight() ) {
+		return;
+	}
+	idImage *image = VK_Post_EnsureImage( vkPostScene.hdrOutputScene, "_vkHDROutputScene", VK_Post_FloatColorImage );
+	if ( image == NULL || !VK_Exec_CopyRender( image, 0, 0, VK_Post_ViewWidth( viewDef ),
+			VK_Post_ViewHeight( viewDef ), 0, false ) ) {
+		return;
+	}
+	VK_HDROutput_SetSceneReference( image );
 }
 
 static idImage *VK_Post_CaptureLinearScene( const viewDef_t *viewDef ) {
@@ -4012,11 +4047,13 @@ static bool VK_Post_DrawSceneEffectsInView( const viewDef_t *viewDef ) {
 		VK_Post_WarnOnce( motionBlurWarned, "r_motionBlur" );
 		return drew;
 	}
+	bool toneMapped = false;
 	if ( bloomPass ) {
 		const bool linearScene = R_ModernGLExecutor_PBRLinearSceneActive();
 		const bool outputSubmitted = VK_Post_DrawBloom( viewDef, sceneTarget, linearScene );
 		if ( linearScene ) { VK_HDRScene_FinishOutput( outputSubmitted ); }
 		if ( outputSubmitted ) {
+			toneMapped = r_hdrToneMap.GetBool() && r_hdrDebugView.GetInteger() == 0;
 			drew = true;
 			VK_Post_LogFirstDraw( bloomLogged, "bloom/tone map", "" );
 		} else {
@@ -4033,6 +4070,12 @@ static bool VK_Post_DrawSceneEffectsInView( const viewDef_t *viewDef ) {
 		} else if ( vkPostScene.celWorldDepthFrame == backEnd.frameCount ) {
 			VK_Post_WarnOnce( celWarned, "r_celShadingWorld outline" );
 		}
+	}
+	// HDR display output: only a tone-mapped view has a shoulder to expand; any
+	// other frame presents at SDR levels.
+	if ( toneMapped && VK_HDROutput_Active()
+			&& ( VK_Exec_ActiveRenderTexture() == sceneTarget || VK_Exec_SetRenderTarget( sceneTarget, sceneCubeFace ) ) ) {
+		VK_Post_CaptureHDROutputReference( viewDef );
 	}
 	return drew;
 }

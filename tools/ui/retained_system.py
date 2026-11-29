@@ -106,6 +106,9 @@ EDITS = ("com_performancePreset", "r_bloom", "r_borderless", "r_brightness", "r_
          "s_maxSoundsPerShader", "s_numberOfSpeakers", "s_useEAXReverb", "ui_retainedScale", "ui_retainedTextScale",
          "r_shadowMapCharacterSelfShadow", "r_depthOfField")
 RENDER_SLOTS = 32                         # the renderer device list (RenderingSettings)
+# HDR Output's levels in nits, 0 automatic (FindPlayerSetting, UserInterfaceRetained.cpp).
+HDR_PEAK_LEVELS = (0, 400, 600, 800, 1000, 1500, 2000, 4000)
+HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
 
 
 def preset_tables() -> tuple[list, dict]:
@@ -770,7 +773,7 @@ def system_document(touch: bool = False) -> dict:
               "#str_41092", "#str_229946", "#str_229947", "#str_229975", "#str_229948", "#str_229949", "#str_229945", "#str_200148",
               "#str_233300", "#str_200161", "#str_200162", "#str_223009", "#str_41082", "#str_41088", "#str_41084", "#str_41094",
               "#str_223002", "#str_223003", "#str_41090", "#str_41107", "#str_42820", "#str_41103", "#str_232513", "#str_232548",
-              "#str_232550", "#str_232553", "#str_232914")
+              "#str_232550", "#str_232553", "#str_232914", "#str_233574", "#str_233575", "#str_233576", "#str_233577")
     x = value_column(labels)
     draft = lambda key: st(f"settings.draft.{key}")
     edit = lambda key: f"edit.{key}"
@@ -874,6 +877,38 @@ def system_document(touch: bool = False) -> dict:
     framecap = choice(doc, "settings_framecap", "#str_232548", x, edit("com_maxfps"), draft("com_maxfps"),
                       listed("#str_232549", (30, 60, 75, 90, 120, 144, 165, 240, 360, 0)))
     gate(doc, "settings_framecap", EDITABLE)
+    # HDR display output (VK-08). Vulkan follows these as they change (its
+    # swapchain for the switch, the output pass for the levels), so they are
+    # set at once through the adapter's player settings and read back from
+    # their CVars, not drafted: the calibration pattern shows each choice as
+    # it is made, and the adapter puts the pattern away when the page closes.
+    # OpenGL and OpenGL ES present SDR, where the rows wait.
+    def hdr_setting(cvar: str, kind: str) -> dict:
+        doc.state[f"cvar.{cvar}"] = {"type": kind, "initial": {"number": 0, "boolean": False}[kind], "cvar": cvar}
+        return st(f"cvar.{cvar}")
+    hdr_request, hdr_pattern = hdr_setting("r_hdrOutput", "number"), hdr_setting("r_hdrOutputCalibration", "boolean")
+    doc.actions.update({
+        # The check box covers Off and Automatic; 2, any HDR surface whatever the display reports, is console-only.
+        "set.r_hdrOutput": {"operation": "settings.player.set", "input": "boolean",
+                            "arguments": {"cvar": "r_hdrOutput", "value": op("select", {"input": "value"}, 1, 0)}},
+        "set.r_hdrOutputCalibration": {"operation": "settings.player.set", "input": "boolean",
+                                       "arguments": {"cvar": "r_hdrOutputCalibration", "value": {"input": "value"}}},
+        **{f"set.{cvar}": {"operation": "settings.player.set", "input": "number", "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+           for cvar in ("r_hdrOutputPeak", "r_hdrOutputPaperWhite")}})
+    hdr = row(doc, "settings_hdr", "#str_233574", "toggle", x, value=op("!=", hdr_request, 0), action="set.r_hdrOutput")
+    # Levels in nits; the first entry, 0, leaves the level to the display or
+    # the operating system. A level the list lacks (set in the console) shows none.
+    hdr_peak = choice(doc, "settings_hdr_peak", "#str_233575", x, "set.r_hdrOutputPeak", hdr_setting("r_hdrOutputPeak", "number"),
+                      listed("#str_233582", HDR_PEAK_LEVELS))
+    hdr_paper = choice(doc, "settings_hdr_paper", "#str_233576", x, "set.r_hdrOutputPaperWhite",
+                       hdr_setting("r_hdrOutputPaperWhite", "number"), listed("#str_233583", HDR_PAPER_LEVELS))
+    hdr_calibration = row(doc, "settings_hdr_calibration", "#str_233577", "toggle", x, value=hdr_pattern,
+                          action="set.r_hdrOutputCalibration")
+    hdr_renderer = both(op("!=", st("settings.render.backend"), "gl"), op("!=", st("settings.render.backend"), "gles"))
+    gate(doc, "settings_hdr", both(LIVE, hdr_renderer), opacity=dim(hdr_renderer, 0.45))
+    hdr_on = both(hdr_renderer, op("!=", hdr_request, 0))
+    for ident in ("settings_hdr_peak", "settings_hdr_paper", "settings_hdr_calibration"):
+        gate(doc, ident, both(LIVE, hdr_on), opacity=dim(hdr_on, 0.45))
     # A sized window (#265): Borderless Window covers the display, so only a
     # bordered window takes the window size.
     windowed = both(no(draft("r_fullscreen")), no(draft("r_borderless")))
@@ -975,7 +1010,8 @@ def system_document(touch: bool = False) -> dict:
             [heading("#str_41098"), preset, autodetect, backend, gpu, renderer, renderer_status, restart, active, notice],
             [heading("#str_230018"), ui_scale, text_scale, aspect, reset, fit]]),
         ("screen", "#str_41099", [
-            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap],
+            [heading("#str_229900"), device, span, span_status, window_mode, vsync, framecap, hdr, hdr_peak, hdr_paper,
+             hdr_calibration],
             [heading("#str_229943"), width, height, mode, hint, custom_w, custom_h, refresh]]),
         ("image", "#str_41101", [
             [heading("#str_41101"), brightness, scale, msaa, msaa_help, msaa_status, postaa, anisotropy],

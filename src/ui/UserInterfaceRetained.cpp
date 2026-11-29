@@ -437,6 +437,10 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"in_gyroSmoothing",{0,0,0.2,false}},{"in_gyroMenuPointer",{1}},{"in_joystickTriggerRumble",{1}},
 		{"in_joystickAdaptiveTriggers",{1}},{"in_joystickDirectionalRumble",{1}},{"in_joystickLight",{1}},
 		{"in_joystickPlayerLight",{1}},{"in_joystickLowBatteryNotice",{0,0,100,true}},
+		// SYSTEM's HDR Output rows (VK-08, tools/ui/retained_system.py): Vulkan
+		// follows them at once, as the calibration pattern they are set by needs.
+		{"r_hdrOutput",{0,0,1,true,{},{0,1}}},{"r_hdrOutputPeak",{0,0,4000,true,{},{0,400,600,800,1000,1500,2000,4000}}},
+		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},{"r_hdrOutputCalibration",{1}},
 		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
 		{"g_crosshairSize",{0,16,48,true,{},{16,24,32,40,48}}},
 		{"g_crosshairColor",{2,0,0,false,{"1 1 1 1","1 0 0 1","1 0.5 0 1","1 1 0 1","0 1 0 1","0 1 1 1","0 0 1 1","1 0 0.5 1"}}},
@@ -1818,6 +1822,9 @@ const char* idUserInterfaceRetained::Activate(bool value, int time) {
 	if (impl->active != value) impl->Quarantine();
 	impl->active = value;
 	impl->settingsClosePending = !value;
+	// The HDR calibration pattern (SYSTEM's HDR Output rows, VK-08) belongs to
+	// the open page: no closing menu leaves it across the game.
+	if (!value && cvarSystem->GetCVarBool("r_hdrOutputCalibration")) cvarSystem->SetCVarBool("r_hdrOutputCalibration",false);
 	HandleNamedEvent(value ? "onActivate" : "onDeactivate");
 	if (!value && impl->actions.empty()) {
 		UI_SettingsCloseOwner(impl->settingsOwner); impl->settingsClosePending = false;

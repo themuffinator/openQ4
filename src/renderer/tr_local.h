@@ -1504,6 +1504,13 @@ extern idCVar r_hdrGamutCompression;	// compress saturated highlights before the
 extern idCVar r_hdrSRGBTextures;		// store diffuse material textures in sRGB formats when available
 extern idCVar r_hdrSRGB;				// enable final framebuffer sRGB conversion when available
 extern idCVar r_hdrDebugView;			// 0 = off, 1 = pre-tonemap heatmap, 2 = log-luminance view
+// HDR display output (VK-08): Vulkan presents on an HDR10 or scRGB swapchain.
+extern idCVar r_hdrOutput;				// 0 = off (SDR), 1 = automatic, 2 = whenever the surface offers an HDR colour space
+extern idCVar r_hdrOutputFormat;		// 0 = automatic (HDR10 first), 1 = HDR10, 2 = scRGB
+extern idCVar r_hdrOutputPeak;			// display peak in nits; 0 = from the display
+extern idCVar r_hdrOutputPaperWhite;	// SDR white in nits; 0 = from the operating system
+extern idCVar r_hdrOutputSDRCurve;		// decode of the SDR composition: 0 = gamma 2.2, 1 = piecewise sRGB
+extern idCVar r_hdrOutputCalibration;	// show the HDR calibration pattern
 extern idCVar r_crt;					// enable CRT monitor post-process
 extern idCVar r_crtAmount;				// overall CRT blend amount
 extern idCVar r_crtScanlineStrength;	// scanline intensity

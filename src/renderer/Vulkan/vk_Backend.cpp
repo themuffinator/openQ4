@@ -1884,6 +1884,8 @@ void R_ModernGLExecutor_PrintGfxInfo( void ) {
 	VK_PBR_PrintGfxInfo();
 	VK_PBRProbes_PrintGfxInfo();
 	VK_HDRScene_PrintInfo();
+	VK_Device_PrintHDROutputInfo();
+	VK_HDROutput_PrintInfo();
 }
 
 bool R_ModernGLExecutor_LinearScreenshot( const char *fileName ) {

@@ -82,6 +82,7 @@ struct {
     VkPipeline displayColorPipeline=0;
     idImage* displayColorSourceImages[2]={};
     bool displayColorMapped=false,displayColorMappingWarned=false;
+    float displayColorBrightness=0,displayColorGamma=0;  // what the pass last read, for the HDR output pass
     VkPipeline displayColorVRPipelines[2]={};
     int displayColorVRFormat=0;
     idImage* displayColorVRSourceImages[2][3]={};

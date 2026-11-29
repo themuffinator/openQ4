@@ -39,6 +39,33 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   present, missing, failing, rehearsal, waiver, evidence candidate) behave as
   designed in a local shell. Not run: the workflow step on GitHub.
 
+## HDR output on Vulkan, as a preview, 29 November 2026
+
+- **The Vulkan renderer can present in HDR** on an HDR display, as HDR10 or
+  scRGB. It is off by default and has not yet been seen on a physical HDR
+  display: the picture it sends was measured instead, so it is a preview.
+  Turn it on with **Settings > Display > Screen > HDR Output**, with HDR
+  enabled in the operating system.
+- **Menus stay as they are; highlights get brighter.** The HUD, menus,
+  subtitles and cinematics keep the brightness they have on an ordinary
+  display (**HDR Paper White**), and bright parts of the 3D scene use the
+  range above it, up to **HDR Peak Brightness**. That needs **HDR Tonemap**
+  on; without it the picture is the normal one. Both levels default to what
+  the display and the operating system report.
+- **A calibration pattern** (**HDR Calibration Pattern**) draws a test strip
+  across the top of the settings page to set the peak by eye. The HDR rows
+  take effect as soon as they are changed.
+- **Nothing else changes.** With HDR Output off the game presents exactly as
+  before. Screenshots, save previews, level shots and recorded video are the
+  same ordinary pictures whether it is on or off. OpenGL, OpenGL ES and VR
+  stay SDR, and `gfxInfo` says why whenever HDR was asked for and not used.
+- Developers: `r_hdrOutput` (0 off, 1 automatic, 2 any HDR surface),
+  `r_hdrOutputFormat`, `r_hdrOutputPeak`, `r_hdrOutputPaperWhite`,
+  `r_hdrOutputSDRCurve`, `r_hdrOutputCalibration`, and
+  `rendererVulkanHDROutputCapture` to read the presented image back in nits.
+  Design, evidence and what is still unverified are in
+  [Vulkan HDR](vulkan-hdr.md#hdr-display-output-29-november-2026-vk-08).
+
 ## Effects cost half as much to run, 28 November 2026
 
 - **Outdoor maps no longer build every effect twice.** A map with a sky box

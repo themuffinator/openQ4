@@ -500,6 +500,13 @@ idCVar r_hdrGamutCompression( "r_hdrGamutCompression", "1.0", CVAR_RENDERER | CV
 idCVar r_hdrSRGBTextures( "r_hdrSRGBTextures", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "experimental strict sRGB texture decode path; disabled by default until the full renderer is linearized" );
 idCVar r_hdrSRGB( "r_hdrSRGB", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "experimental final framebuffer sRGB conversion path; disabled by default until the full renderer is linearized" );
 idCVar r_hdrDebugView( "r_hdrDebugView", "0", CVAR_RENDERER | CVAR_INTEGER, "HDR debug view: 0 = off, 1 = pre-tonemap heatmap, 2 = log-luminance grayscale", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+// HDR display output (VK-08). Vulkan only: OpenGL, GLES and VR present SDR.
+idCVar r_hdrOutput( "r_hdrOutput", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "HDR display output on Vulkan: 0 = off (SDR), 1 = automatic, when the display is in HDR mode and the surface offers HDR10 or scRGB, 2 = whenever the surface offers an HDR colour space, whatever the display reports. The interface stays at paper white and tone-mapped highlights use the range above it (r_hdrToneMap)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_hdrOutputFormat( "r_hdrOutputFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "HDR output encoding: 0 = automatic (HDR10, then scRGB), 1 = HDR10 (10-bit, ST 2084, Rec. 2020), 2 = scRGB (16-bit float, linear Rec. 709)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_hdrOutputPeak( "r_hdrOutputPeak", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "peak brightness of the HDR display in nits; 0 = what the display reports, or 1000 when it reports nothing", 0.0f, 10000.0f );
+idCVar r_hdrOutputPaperWhite( "r_hdrOutputPaperWhite", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "brightness of SDR white (the interface and everything below the tone curve's shoulder) on an HDR display, in nits; 0 = the operating system's SDR content brightness, or 200 when it reports nothing", 0.0f, 1000.0f );
+idCVar r_hdrOutputSDRCurve( "r_hdrOutputSDRCurve", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "how HDR output decodes the SDR composition: 0 = gamma 2.2, as an SDR monitor shows it, 1 = piecewise sRGB, as the Windows desktop shows SDR applications in HDR mode", 0, 1, idCmdSystem::ArgCompletion_Integer<0,1> );
+idCVar r_hdrOutputCalibration( "r_hdrOutputCalibration", "0", CVAR_RENDERER | CVAR_BOOL, "draw the HDR calibration pattern over the frame: a peak-brightness patch against the display's maximum and a paper-white reference" );
 idCVar r_crt( "r_crt", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "enable CRT monitor post-process" );
 idCVar r_crtAmount( "r_crtAmount", "1.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "overall blend amount for the CRT monitor post-process", 0.0f, 1.0f );
 idCVar r_crtScanlineStrength( "r_crtScanlineStrength", "0.55", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "scanline intensity for the CRT monitor post-process", 0.0f, 1.0f );
@@ -5882,6 +5889,10 @@ void GfxInfo_f( const idCmdArgs &args ) {
 	R_ModernGLExecutor_PrintGfxInfo();
 #ifndef OPENQ4_RENDERER_VK_MODULE
 	RB_HDRPrintGfxInfo();
+	// HDR display output is the Vulkan renderer's (VK-08); say so here rather
+	// than leave a request silently without effect.
+	common->Printf( "HDR output: requested=%d active=0 encoding=SDR reason=this renderer presents SDR (HDR display output needs r_renderApi vulkan)\n",
+		r_hdrOutput.GetInteger() );
 #endif
 	R_ModernClusteredLighting_PrintGfxInfo();
 	R_ModernShadowPlanner_PrintGfxInfo();
@@ -6645,6 +6656,7 @@ void R_InitCommands( void ) {
 	extern void R_RendererVulkanRenderTargetsSelfTest_f( const idCmdArgs &args );
 	extern void R_RendererVulkanHDRInfo_f( const idCmdArgs &args );
 	extern void R_RendererVulkanHDRSelfTest_f( const idCmdArgs &args );
+	extern void R_RendererVulkanHDROutputCapture_f( const idCmdArgs &args );
 	extern void R_RendererVulkanTemporalMotionSelfTest_f( const idCmdArgs &args );
 	extern void R_RendererVulkanMemoryInfo_f( const idCmdArgs &args );
 	extern void R_RendererVulkanPresentTiming_f( const idCmdArgs &args );
@@ -6657,7 +6669,9 @@ void R_InitCommands( void ) {
 	cmdSystem->AddCommand( "rendererVulkanHDRSelfTest", R_RendererVulkanHDRSelfTest_f,
 			CMD_FL_RENDERER, "test Vulkan floating-point scenes and exposure on the active GPU" );
 	cmdSystem->AddCommand( "rendererVulkanHDRInfo", R_RendererVulkanHDRInfo_f,
-			CMD_FL_RENDERER, "report Vulkan HDR luminance and exposure state" );
+			CMD_FL_RENDERER, "report Vulkan HDR luminance, exposure and display output state" );
+	cmdSystem->AddCommand( "rendererVulkanHDROutputCapture", R_RendererVulkanHDROutputCapture_f,
+			CMD_FL_RENDERER, "write the next presented HDR image, decoded to linear Rec. 709 nits, to screenshots/<name>.pfm" );
 	cmdSystem->AddCommand( "rendererVulkanRenderTargetsSelfTest", R_RendererVulkanRenderTargetsSelfTest_f,
 			CMD_FL_RENDERER, "validate Vulkan cubemap render targets and color/depth captures on the active device" );
 #endif

@@ -123,6 +123,7 @@ VkResult CheckCandidate( const vkDeviceSelectionApi_t &api, VkSurfaceKHR surface
 		if ( std::strcmp( extension.extensionName, VK_EXT_SHADER_VIEWPORT_INDEX_LAYER_EXTENSION_NAME ) == 0 ) { candidate.hasShaderViewportIndexLayer = true; }
 		// Spelled out: the name is declared only by the Win32 platform header.
 		if ( std::strcmp( extension.extensionName, "VK_EXT_full_screen_exclusive" ) == 0 ) { candidate.hasFullScreenExclusive = true; }
+		if ( std::strcmp( extension.extensionName, VK_EXT_HDR_METADATA_EXTENSION_NAME ) == 0 ) { candidate.hasHdrMetadata = true; }
 	}
 	reason = "VK_KHR_swapchain unsupported";
 	if ( !swapchain ) { return VK_ERROR_EXTENSION_NOT_PRESENT; }

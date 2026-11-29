@@ -76,6 +76,7 @@
 #include "shaders/target_test_spv.h"
 #include "shaders/color_resolve_spv.h"
 #include "shaders/display_color_mapping_spv.h"
+#include "shaders/hdr_output_spv.h"
 
 extern idCVar r_skipDynamicTextures;
 static idCVar r_vkCopyResolveScratchReference( "r_vkCopyResolveScratchReference", "0", CVAR_RENDERER | CVAR_BOOL,
@@ -143,6 +144,8 @@ static void VK_Exec_ReleaseHDRReadbacks( void );
 static void VK_Exec_ConsumeHDRReadback( int slot );
 static void VK_Exec_DiscardHDRReadback( int slot );
 static bool VK_GuiExecutor_SubmitFrame( bool present );
+static void VK_HDROutput_Shutdown( void );
+static bool VK_HDROutput_RetirePipeline( void );
 VkDescriptorSet VK_Exec_InteractionUniformSet( void );
 int VK_Exec_InteractionUniformAlloc( const void *data, int bytes );
 static bool VK_TemporalPresentation_DrawPendingSceneSpatial(
@@ -490,6 +493,10 @@ typedef struct vkGuiExecutor_s {
 	VkPipeline			displayColorPipeline;
 	idImage *			displayColorSourceImages[ VK_FRAMES_IN_FLIGHT ];
 	bool				displayColorMapped;
+	// r_brightness and r_gamma as the display mapping last read them, its one
+	// reader; the HDR output pass maps its scene reference with the same pair.
+	float				displayColorBrightness;
+	float				displayColorGamma;
 	// OpenXR targets (vk_VRPresentation.cpp) get their own mapping as the
 	// frame leaves each one: an opaque-eye and a premultiplied-screen
 	// pipeline in the targets' format, per-slot copies per target, and the
@@ -588,6 +595,9 @@ typedef struct vkGuiExecutor_s {
 	VkImage				frameImage;
 	VkImageView			frameImageView;
 	bool				framePresentable;
+	// The frame composes into an SDR composition image and the HDR output pass
+	// writes what is presented (vkCtx.hdrOutput when the frame opened).
+	bool				frameHDROutput;
 	// a VR frame opened without the window's image (minimized, occluded, out
 	// of date, r_vkVRWindowlessTest): frameImage is null, nothing binds, copies
 	// or presents the window, and only VR targets are drawn into
@@ -844,7 +854,7 @@ static VkExtent2D VK_Exec_DefaultExtent( void ) {
 // transfer sources; a swapchain may not be, and a windowless VR frame has none
 static bool VK_Exec_DefaultTransferSrc( void ) {
 	return vkExecVROutputActive
-		|| ( !vkExec.windowless && ( vkCtx.offscreenFrames || vkCtx.swapchainTransferSrc ) );
+		|| ( !vkExec.windowless && ( vkCtx.offscreenFrames || vkCtx.hdrOutput || vkCtx.swapchainTransferSrc ) );
 }
 
 static vkPipelineTarget_t VK_Exec_SwapchainPipelineTarget( void ) {
@@ -4591,7 +4601,9 @@ static bool VK_GuiExecutor_Init( void ) {
 	const int retiredSetBudget = VK_MAX_RETIRED_SETS * VK_FRAMES_IN_FLIGHT;
 	VkDescriptorPoolSize poolSizes[ 3 ];
 	poolSizes[ 0 ].type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-	poolSizes[ 0 ].descriptorCount = VK_MAX_DESCRIPTOR_SETS + 5 * shadowSetBudget + retiredSetBudget;
+	// + the HDR output pass's composition set of each frame slot
+	poolSizes[ 0 ].descriptorCount = VK_MAX_DESCRIPTOR_SETS + 5 * shadowSetBudget + retiredSetBudget
+		+ VK_FRAMES_IN_FLIGHT;
 	poolSizes[ 1 ].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
 	poolSizes[ 1 ].descriptorCount = VK_FRAMES_IN_FLIGHT + shadowSetBudget;
 	poolSizes[ 2 ].type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -4600,7 +4612,7 @@ static bool VK_GuiExecutor_Init( void ) {
 	memset( &dpci, 0, sizeof( dpci ) );
 	dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
 	dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-	dpci.maxSets = VK_MAX_DESCRIPTOR_SETS + 2 * VK_FRAMES_IN_FLIGHT + shadowSetBudget + retiredSetBudget;
+	dpci.maxSets = VK_MAX_DESCRIPTOR_SETS + 3 * VK_FRAMES_IN_FLIGHT + shadowSetBudget + retiredSetBudget;
 	dpci.poolSizeCount = 3;
 	dpci.pPoolSizes = poolSizes;
 	if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkExec.descriptorPool ) != VK_SUCCESS ) {
@@ -4926,6 +4938,7 @@ void VK_GuiExecutor_Shutdown( void ) {
 	if ( vkExec.displayColorFragModule != VK_NULL_HANDLE ) {
 		vkDestroyShaderModule( vkCtx.device, vkExec.displayColorFragModule, NULL );
 	}
+	VK_HDROutput_Shutdown();
 	if ( vkExec.pipelineLayout != VK_NULL_HANDLE ) {
 		vkDestroyPipelineLayout( vkCtx.device, vkExec.pipelineLayout, NULL );
 	}
@@ -5326,7 +5339,6 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 		vkExec.displayColorVRFormat = VK_FORMAT_UNDEFINED;
 		vkExec.pipelineTargetFormat = vkCtx.swapchainFormat;
 	}
-
 	const int slot = vkCtx.frameSlot;
 	vkCtx.frameSlot = ( vkCtx.frameSlot + 1 ) % VK_FRAMES_IN_FLIGHT;
 	vkCtx.recordingSlot = slot;
@@ -5371,13 +5383,23 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 	// something else forced a rebuild. Do it before the acquire, where the old
 	// swapchain is not yet in use this frame. A hidden window's unused
 	// swapchain follows too, so it reports the interval it was asked for.
-	if ( windowUsable && VK_Device_RequestedSwapInterval() != vkCtx.swapInterval ) {
+	// HDR output follows its request and the display the same way: the
+	// operating system's HDR switch or a move to another monitor arrives as a
+	// new display state, and the next swapchain is created for it.
+	if ( windowUsable && ( VK_Device_RequestedSwapInterval() != vkCtx.swapInterval
+			|| VK_Device_HDROutputChanged() ) ) {
 		if ( !VK_Device_RecreateSwapchain() ) {
 			if ( !mayGoWithoutWindow || vkCtx.presentationBlocked ) {
 				return false;
 			}
 			windowUsable = false;
 		}
+	}
+
+	// The HDR output pipeline is built for the presented format alone; the
+	// recreation above may have moved the output between HDR10 and scRGB.
+	if ( windowUsable && !VK_HDROutput_RetirePipeline() ) {
+		return false;
 	}
 
 	// A hidden window is never displayed, so its frame does not wait on the
@@ -5449,9 +5471,14 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 			windowUsable = false;
 		}
 	}
+	// With HDR output the frame composes into this slot's SDR composition
+	// image; the acquired image is written once, by the output pass, as the
+	// frame is submitted (VK_HDROutput_Encode).
 	const VkImage frameImage = !windowUsable ? VK_NULL_HANDLE
+		: vkCtx.hdrOutput ? vkCtx.compositionImages[ slot ]
 		: presentable ? vkCtx.swapchainImages[ imageIndex ] : vkCtx.offscreenImages[ slot ];
 	const VkImageView frameImageView = !windowUsable ? VK_NULL_HANDLE
+		: vkCtx.hdrOutput ? vkCtx.compositionViews[ slot ]
 		: presentable ? vkCtx.swapchainViews[ imageIndex ] : vkCtx.offscreenViews[ slot ];
 
 	VkCommandBuffer cmd = vkCtx.commandBuffers[ slot ];
@@ -5516,6 +5543,7 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 	vkExec.frameImage = frameImage;
 	vkExec.frameImageView = frameImageView;
 	vkExec.framePresentable = presentable && windowUsable;
+	vkExec.frameHDROutput = windowUsable && vkCtx.hdrOutput;
 	vkExec.windowless = !windowUsable;
 	vkExec.cmd = cmd;
 	// every frame opens on the window; a VR frame then moves to its targets
@@ -8609,6 +8637,8 @@ static VkPipeline VK_DisplayColorMapping_GetPipeline( void ) {
 static bool VK_DisplayColorMapping_Apply( void ) {
 	const float brightness = idMath::ClampFloat( 0.0f, 16.0f, r_brightness.GetFloat() );
 	const float gamma = Max( r_gamma.GetFloat(), 0.001f );
+	vkExec.displayColorBrightness = brightness;
+	vkExec.displayColorGamma = gamma;
 	// A VR eye or virtual screen stands in for the window and is mapped once,
 	// as the frame leaves it (vk_VRPresentation.cpp) or a capture reads it, as
 	// OpenGL's VR targets are; the window then holds only the mirror of
@@ -9219,6 +9249,573 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 	return true;
 }
 
+/*
+===============================================================================
+
+	HDR display output pass (VK-08)
+
+	VulkanDevice.cpp decides whether the swapchain is HDR10 or scRGB. A frame
+	for such a swapchain is composed into this slot's SDR composition image,
+	and this pass writes the presented image from it as the frame is
+	submitted (shaders/hdr_output.frag): SDR white at the paper-white level,
+	the tone-mapped scene's highlights above it.
+
+===============================================================================
+*/
+
+// std140 layout of HDROutputBlock in hdr_output.frag
+typedef struct vkHDROutputBlock_s {
+	float	levels[ 4 ];
+	float	mapping[ 4 ];
+	float	options[ 4 ];
+} vkHDROutputBlock_t;
+
+static struct vkHDROutput_t {
+	VkShaderModule		fragModule;
+	VkPipeline			pipeline;
+	VkFormat			pipelineFormat;
+	VkSampler			sampler;
+	VkDescriptorSet		sets[ VK_FRAMES_IN_FLIGHT ];
+	unsigned int		setGenerations[ VK_FRAMES_IN_FLIGHT ];	// vkCtx.compositionGeneration written
+	// the main view as the tone map left it, this frame only
+	idImage *			sceneReference;
+	int					sceneFrame;
+	int					sceneViews;
+	bool				warned;
+	// rendererVulkanHDROutputCapture: the next presented image, read back
+	char				captureFile[ 256 ];
+	bool				captureQueued;
+	VkBuffer			captureBuffer;
+	VmaAllocation		captureAllocation;
+	void *				captureMapped;
+	// the same frame's SDR composition, written beside the PFM
+	VkBuffer			captureSDRBuffer;
+	VmaAllocation		captureSDRAllocation;
+	void *				captureSDRMapped;
+	int					captureWidth, captureHeight;
+	VkFormat			captureFormat;
+	bool				captureHDR10;
+	float				capturePaperWhite, capturePeak;
+	bool				captureSceneReference;
+	// since the device started
+	unsigned int		frames;
+	unsigned int		sceneFrames;
+} vkHDROut;
+
+bool VK_HDROutput_Active( void ) {
+	return vkExec.frameOpen && vkExec.frameHDROutput && !vkExecVROutputActive;
+}
+
+void VK_HDROutput_SetSceneReference( idImage *image ) {
+	if ( vkHDROut.sceneFrame != backEnd.frameCount ) {
+		vkHDROut.sceneFrame = backEnd.frameCount;
+		vkHDROut.sceneViews = 0;
+	}
+	// Two main views (a split or stereo frame) have no single picture the
+	// whole window shows, so neither is expanded.
+	vkHDROut.sceneViews++;
+	vkHDROut.sceneReference = vkHDROut.sceneViews == 1 ? image : NULL;
+}
+
+static void VK_HDROutput_Shutdown( void ) {
+	if ( vkCtx.device != VK_NULL_HANDLE ) {
+		if ( vkHDROut.pipeline != VK_NULL_HANDLE ) {
+			vkDestroyPipeline( vkCtx.device, vkHDROut.pipeline, NULL );
+		}
+		if ( vkHDROut.fragModule != VK_NULL_HANDLE ) {
+			vkDestroyShaderModule( vkCtx.device, vkHDROut.fragModule, NULL );
+		}
+		if ( vkHDROut.sampler != VK_NULL_HANDLE ) {
+			vkDestroySampler( vkCtx.device, vkHDROut.sampler, NULL );
+		}
+		if ( vkHDROut.captureBuffer != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, vkHDROut.captureBuffer, vkHDROut.captureAllocation );
+		}
+		if ( vkHDROut.captureSDRBuffer != VK_NULL_HANDLE ) {
+			vmaDestroyBuffer( vkCtx.allocator, vkHDROut.captureSDRBuffer, vkHDROut.captureSDRAllocation );
+		}
+	}
+	// the composition sets go with the executor's descriptor pool
+	memset( &vkHDROut, 0, sizeof( vkHDROut ) );
+}
+
+// Before a frame records: a pipeline built for another presented format (the
+// output moved between HDR10 and scRGB) is destroyed once nothing uses it.
+static bool VK_HDROutput_RetirePipeline( void ) {
+	if ( vkHDROut.pipeline == VK_NULL_HANDLE || !vkCtx.hdrOutput
+			|| vkHDROut.pipelineFormat == vkCtx.presentFormat ) {
+		return true;
+	}
+	const VkResult idle = vkDeviceWaitIdle( vkCtx.device );
+	if ( idle != VK_SUCCESS ) {
+		VK_Device_BlockPresentation( RDP_WAIT_FAILED, idle, "HDR output pipeline retirement" );
+		return false;
+	}
+	vkDestroyPipeline( vkCtx.device, vkHDROut.pipeline, NULL );
+	vkHDROut.pipeline = VK_NULL_HANDLE;
+	return true;
+}
+
+static VkPipeline VK_HDROutput_GetPipeline( void ) {
+	if ( vkHDROut.pipeline != VK_NULL_HANDLE ) {
+		return vkHDROut.pipeline;
+	}
+	if ( vkHDROut.fragModule == VK_NULL_HANDLE ) {
+		VkShaderModuleCreateInfo info;
+		memset( &info, 0, sizeof( info ) );
+		info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+		info.codeSize = vk_hdr_output_frag_spv_size;
+		info.pCode = (const uint32_t *)vk_hdr_output_frag_spv;
+		if ( vkCreateShaderModule( vkCtx.device, &info, NULL, &vkHDROut.fragModule ) != VK_SUCCESS ) {
+			vkHDROut.fragModule = VK_NULL_HANDLE;
+			return VK_NULL_HANDLE;
+		}
+	}
+	if ( vkExec.temporalResolveVertModule == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	// one colour attachment in the presented format, no depth
+	vkPipelineTarget_t target = {};
+	target.colorCount = 1;
+	target.colorFormats[ 0 ] = vkCtx.presentFormat;
+	target.depthFormat = VK_FORMAT_UNDEFINED;
+	target.stencilFormat = VK_FORMAT_UNDEFINED;
+	target.samples = VK_SAMPLE_COUNT_1_BIT;
+	VkPipelineVertexInputStateCreateInfo vertexInput;
+	memset( &vertexInput, 0, sizeof( vertexInput ) );
+	vertexInput.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+	vkHDROut.pipeline = VK_Exec_CreatePipeline( vkExec.temporalResolveVertModule, vkHDROut.fragModule,
+		&vertexInput, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO, VK_Exec_InteractionPipelineLayout(),
+		false, false, target );
+	vkHDROut.pipelineFormat = vkCtx.presentFormat;
+	return vkHDROut.pipeline;
+}
+
+// This slot's composition image as a sampled texture. The set is rewritten
+// only when a new swapchain brought new composition images, and this slot's
+// previous frame has retired by the time its frame opens.
+static VkDescriptorSet VK_HDROutput_CompositionSet( int slot ) {
+	if ( vkHDROut.sampler == VK_NULL_HANDLE ) {
+		VkSamplerCreateInfo sci;
+		memset( &sci, 0, sizeof( sci ) );
+		sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+		sci.magFilter = sci.minFilter = VK_FILTER_NEAREST;
+		sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
+		sci.addressModeU = sci.addressModeV = sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+		sci.maxLod = 0.0f;
+		if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkHDROut.sampler ) != VK_SUCCESS ) {
+			vkHDROut.sampler = VK_NULL_HANDLE;
+			return VK_NULL_HANDLE;
+		}
+	}
+	if ( vkHDROut.sets[ slot ] == VK_NULL_HANDLE ) {
+		VkDescriptorSetAllocateInfo dsai;
+		memset( &dsai, 0, sizeof( dsai ) );
+		dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		dsai.descriptorPool = vkExec.descriptorPool;
+		dsai.descriptorSetCount = 1;
+		dsai.pSetLayouts = &vkExec.setLayout;
+		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, &vkHDROut.sets[ slot ] ) != VK_SUCCESS ) {
+			vkHDROut.sets[ slot ] = VK_NULL_HANDLE;
+			return VK_NULL_HANDLE;
+		}
+		vkHDROut.setGenerations[ slot ] = 0;
+	}
+	if ( vkHDROut.setGenerations[ slot ] != vkCtx.compositionGeneration ) {
+		VkDescriptorImageInfo imageInfo;
+		memset( &imageInfo, 0, sizeof( imageInfo ) );
+		imageInfo.sampler = vkHDROut.sampler;
+		imageInfo.imageView = vkCtx.compositionViews[ slot ];
+		imageInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		VkWriteDescriptorSet write;
+		memset( &write, 0, sizeof( write ) );
+		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		write.dstSet = vkHDROut.sets[ slot ];
+		write.descriptorCount = 1;
+		write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		write.pImageInfo = &imageInfo;
+		vkUpdateDescriptorSets( vkCtx.device, 1, &write, 0, NULL );
+		vkHDROut.setGenerations[ slot ] = vkCtx.compositionGeneration;
+	}
+	return vkHDROut.sets[ slot ];
+}
+
+static void VK_HDROutput_Barrier( VkImage image, VkImageLayout oldLayout, VkImageLayout newLayout,
+		bool acquired = false ) {
+	VkImageMemoryBarrier2 barrier;
+	memset( &barrier, 0, sizeof( barrier ) );
+	barrier.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	VK_Exec_LayoutAccess( oldLayout, barrier.srcStageMask, barrier.srcAccessMask );
+	VK_Exec_LayoutAccess( newLayout, barrier.dstStageMask, barrier.dstAccessMask );
+	if ( acquired ) {
+		// The first use of the acquired image waits where the frame's
+		// submission waits on the acquire semaphore.
+		barrier.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		barrier.srcAccessMask = 0;
+	}
+	barrier.oldLayout = oldLayout;
+	barrier.newLayout = newLayout;
+	barrier.image = image;
+	barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	barrier.subresourceRange.levelCount = 1;
+	barrier.subresourceRange.layerCount = 1;
+	VkDependencyInfo dep;
+	memset( &dep, 0, sizeof( dep ) );
+	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dep.imageMemoryBarrierCount = 1;
+	dep.pImageMemoryBarriers = &barrier;
+	if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.barriers; }
+	vkCmdPipelineBarrier2( vkExec.cmd, &dep );
+}
+
+// Records the copy of the just-encoded image for rendererVulkanHDROutputCapture.
+// The image is in the colour-attachment layout and stays in it.
+static void VK_HDROutput_RecordCapture( VkImage image, bool transferSource, bool sceneReference ) {
+	if ( !vkHDROut.captureQueued || vkHDROut.captureBuffer != VK_NULL_HANDLE ) {
+		return;
+	}
+	const int width = (int)vkCtx.swapchainExtent.width, height = (int)vkCtx.swapchainExtent.height;
+	const bool half = vkCtx.presentFormat == VK_FORMAT_R16G16B16A16_SFLOAT;
+	if ( !transferSource || width < 1 || height < 1 ) {
+		common->Warning( "Vulkan: the HDR output capture needs a presented image that can be copied; use a hidden window (r_hiddenWindow 1)" );
+		vkHDROut.captureQueued = false;
+		return;
+	}
+	VkBufferCreateInfo bci;
+	memset( &bci, 0, sizeof( bci ) );
+	bci.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+	bci.size = (VkDeviceSize)width * (VkDeviceSize)height * ( half ? 8 : 4 );
+	bci.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+	VmaAllocationCreateInfo vaci;
+	memset( &vaci, 0, sizeof( vaci ) );
+	vaci.usage = VMA_MEMORY_USAGE_AUTO;
+	vaci.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT | VMA_ALLOCATION_CREATE_MAPPED_BIT;
+	VmaAllocationInfo allocationInfo;
+	memset( &allocationInfo, 0, sizeof( allocationInfo ) );
+	if ( vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &vkHDROut.captureBuffer,
+			&vkHDROut.captureAllocation, &allocationInfo ) != VK_SUCCESS ) {
+		common->Warning( "Vulkan: HDR output capture buffer allocation failed" );
+		vkHDROut.captureBuffer = VK_NULL_HANDLE;
+		vkHDROut.captureQueued = false;
+		return;
+	}
+	vkHDROut.captureMapped = allocationInfo.pMappedData;
+	// The composition this image was written from, so a check compares one
+	// frame with itself. Its failure costs only that file.
+	bci.size = (VkDeviceSize)width * (VkDeviceSize)height * 4;
+	memset( &allocationInfo, 0, sizeof( allocationInfo ) );
+	if ( vmaCreateBuffer( vkCtx.allocator, &bci, &vaci, &vkHDROut.captureSDRBuffer,
+			&vkHDROut.captureSDRAllocation, &allocationInfo ) != VK_SUCCESS ) {
+		vkHDROut.captureSDRBuffer = VK_NULL_HANDLE;
+	}
+	vkHDROut.captureSDRMapped = allocationInfo.pMappedData;
+	vkHDROut.captureWidth = width;
+	vkHDROut.captureHeight = height;
+	vkHDROut.captureFormat = vkCtx.presentFormat;
+	vkHDROut.captureHDR10 = vkCtx.presentColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT;
+	VK_Device_HDROutputLevels( vkHDROut.capturePaperWhite, vkHDROut.capturePeak );
+	vkHDROut.captureSceneReference = sceneReference;
+
+	VK_HDROutput_Barrier( image, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+	VkBufferImageCopy copy;
+	memset( &copy, 0, sizeof( copy ) );
+	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	copy.imageSubresource.layerCount = 1;
+	copy.imageExtent.width = (uint32_t)width;
+	copy.imageExtent.height = (uint32_t)height;
+	copy.imageExtent.depth = 1;
+	vkCmdCopyImageToBuffer( vkExec.cmd, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		vkHDROut.captureBuffer, 1, &copy );
+	VK_HDROutput_Barrier( image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
+	if ( vkHDROut.captureSDRBuffer != VK_NULL_HANDLE ) {
+		VK_HDROutput_Barrier( vkExec.frameImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+		vkCmdCopyImageToBuffer( vkExec.cmd, vkExec.frameImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			vkHDROut.captureSDRBuffer, 1, &copy );
+		VK_HDROutput_Barrier( vkExec.frameImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
+	}
+}
+
+static float VK_HDROutput_HalfToFloat( unsigned short half ) {
+	const unsigned int sign = ( half >> 15 ) & 1u, exponent = ( half >> 10 ) & 0x1fu, mantissa = half & 0x3ffu;
+	float value;
+	if ( exponent == 0 ) {
+		value = ldexpf( (float)mantissa, -24 );
+	} else if ( exponent == 31 ) {
+		value = mantissa == 0 ? idMath::INFINITY : 0.0f;
+	} else {
+		value = ldexpf( (float)( mantissa | 0x400u ), (int)exponent - 25 );
+	}
+	return sign ? -value : value;
+}
+
+// ST 2084 code value to nits
+static float VK_HDROutput_DecodePQ( float code ) {
+	const double m1 = 0.1593017578125, m2 = 78.84375, c1 = 0.8359375, c2 = 18.8515625, c3 = 18.6875;
+	const double p = pow( (double)idMath::ClampFloat( 0.0f, 1.0f, code ), 1.0 / m2 );
+	const double numerator = p - c1 > 0.0 ? p - c1 : 0.0;
+	return (float)( 10000.0 * pow( numerator / ( c2 - c3 * p ), 1.0 / m1 ) );
+}
+
+// After the frame carrying the copy was submitted: wait for it, decode the
+// presented image to linear Rec. 709 nits and write a bottom-up PFM.
+static void VK_HDROutput_FinishCapture( int slot ) {
+	if ( vkHDROut.captureBuffer == VK_NULL_HANDLE ) {
+		return;
+	}
+	const int width = vkHDROut.captureWidth, height = vkHDROut.captureHeight;
+	bool written = false;
+	if ( vkWaitForFences( vkCtx.device, 1, &vkCtx.frameFences[ slot ], VK_TRUE, UINT64_MAX ) == VK_SUCCESS
+			&& vkHDROut.captureMapped != NULL
+			&& vmaInvalidateAllocation( vkCtx.allocator, vkHDROut.captureAllocation, 0, VK_WHOLE_SIZE ) == VK_SUCCESS ) {
+		idTempArray<float> rgb( width * height * 3 );
+		float highest = 0.0f;
+		for ( int y = 0; y < height; y++ ) {
+			// image rows run top-down, PFM rows bottom-up
+			float *row = rgb.Ptr() + (size_t)( height - 1 - y ) * width * 3;
+			for ( int x = 0; x < width; x++ ) {
+				float nits[ 3 ];
+				if ( vkHDROut.captureFormat == VK_FORMAT_R16G16B16A16_SFLOAT ) {
+					const unsigned short *pixel = (const unsigned short *)vkHDROut.captureMapped + ( (size_t)y * width + x ) * 4;
+					for ( int c = 0; c < 3; c++ ) {
+						nits[ c ] = VK_HDROutput_HalfToFloat( pixel[ c ] ) * 80.0f;
+					}
+				} else {
+					const unsigned int packed = ( (const unsigned int *)vkHDROut.captureMapped )[ (size_t)y * width + x ];
+					const bool blueFirst = vkHDROut.captureFormat == VK_FORMAT_A2R10G10B10_UNORM_PACK32;
+					const float low = (float)( packed & 0x3ffu ) / 1023.0f;
+					const float mid = (float)( ( packed >> 10 ) & 0x3ffu ) / 1023.0f;
+					const float high = (float)( ( packed >> 20 ) & 0x3ffu ) / 1023.0f;
+					const float red = VK_HDROutput_DecodePQ( blueFirst ? high : low );
+					const float green = VK_HDROutput_DecodePQ( mid );
+					const float blue = VK_HDROutput_DecodePQ( blueFirst ? low : high );
+					if ( vkHDROut.captureHDR10 ) {
+						// Rec. 2020 back to Rec. 709
+						nits[ 0 ] = 1.6604910f * red - 0.5876411f * green - 0.0728499f * blue;
+						nits[ 1 ] = -0.1245505f * red + 1.1328999f * green - 0.0083494f * blue;
+						nits[ 2 ] = -0.0181508f * red - 0.1005789f * green + 1.1187297f * blue;
+					} else {
+						nits[ 0 ] = red; nits[ 1 ] = green; nits[ 2 ] = blue;
+					}
+				}
+				for ( int c = 0; c < 3; c++ ) {
+					row[ x * 3 + c ] = LittleFloat( nits[ c ] );
+					highest = Max( highest, nits[ c ] );
+				}
+			}
+		}
+		idFile *file = fileSystem->OpenFileWrite( vkHDROut.captureFile );
+		if ( file != NULL ) {
+			const idStr header = va( "PF\n%d %d\n-1.0\n", width, height );
+			const int values = width * height * 3;
+			written = file->Write( header.c_str(), header.Length() ) == header.Length()
+				&& file->Write( rgb.Ptr(), values * sizeof( float ) ) == (int)( values * sizeof( float ) );
+			fileSystem->CloseFile( file );
+		}
+		if ( written ) {
+			common->Printf( "Wrote %s (HDR output, %dx%d linear Rec. 709 nits, %s, paperWhite=%.0f peak=%.0f highest=%.1f sceneReference=%d)\n",
+				vkHDROut.captureFile, width, height, vkHDROut.captureHDR10 ? "HDR10" : "scRGB",
+				vkHDROut.capturePaperWhite, vkHDROut.capturePeak, highest, vkHDROut.captureSceneReference ? 1 : 0 );
+		}
+		// <name>_sdr.tga: the composition of the same frame, top row first
+		if ( written && vkHDROut.captureSDRMapped != NULL
+				&& vmaInvalidateAllocation( vkCtx.allocator, vkHDROut.captureSDRAllocation, 0, VK_WHOLE_SIZE ) == VK_SUCCESS ) {
+			const bool bgra = vkCtx.swapchainFormat == VK_FORMAT_B8G8R8A8_UNORM || vkCtx.swapchainFormat == VK_FORMAT_B8G8R8A8_SRGB;
+			idTempArray<byte> rgba( width * height * 4 );
+			const byte *source = (const byte *)vkHDROut.captureSDRMapped;
+			for ( int i = 0; i < width * height; i++ ) {
+				rgba[ i * 4 + 0 ] = source[ i * 4 + ( bgra ? 2 : 0 ) ];
+				rgba[ i * 4 + 1 ] = source[ i * 4 + 1 ];
+				rgba[ i * 4 + 2 ] = source[ i * 4 + ( bgra ? 0 : 2 ) ];
+				rgba[ i * 4 + 3 ] = 255;
+			}
+			idStr sdrName( vkHDROut.captureFile );
+			sdrName.StripFileExtension();
+			sdrName += "_sdr.tga";
+			if ( R_WriteTGA( sdrName.c_str(), rgba.Ptr(), width, height ) ) {
+				common->Printf( "Wrote %s (the same frame's SDR composition)\n", sdrName.c_str() );
+			}
+		}
+	}
+	if ( !written ) {
+		common->Warning( "Vulkan: HDR output capture %s failed", vkHDROut.captureFile );
+	}
+	vmaDestroyBuffer( vkCtx.allocator, vkHDROut.captureBuffer, vkHDROut.captureAllocation );
+	vkHDROut.captureBuffer = VK_NULL_HANDLE;
+	vkHDROut.captureAllocation = NULL;
+	vkHDROut.captureMapped = NULL;
+	if ( vkHDROut.captureSDRBuffer != VK_NULL_HANDLE ) {
+		vmaDestroyBuffer( vkCtx.allocator, vkHDROut.captureSDRBuffer, vkHDROut.captureSDRAllocation );
+		vkHDROut.captureSDRBuffer = VK_NULL_HANDLE;
+		vkHDROut.captureSDRAllocation = NULL;
+	}
+	vkHDROut.captureSDRMapped = NULL;
+	vkHDROut.captureQueued = false;
+}
+
+bool VK_HDROutput_QueueCapture( const char *fileName ) {
+	idStr path( fileName );
+	if ( path.Icmpn( "screenshots/", 12 ) != 0 || path.Find( ".." ) >= 0
+			|| path.Find( ':' ) >= 0 || path.Find( '\\' ) >= 0 || !path.CheckExtension( ".pfm" )
+			|| path.Length() >= (int)sizeof( vkHDROut.captureFile ) ) {
+		common->Printf( "rendererVulkanHDROutputCapture: use screenshots/<name>.pfm\n" );
+		return false;
+	}
+	if ( !vkCtx.hdrOutput ) {
+		common->Printf( "rendererVulkanHDROutputCapture: HDR output is not active (%s)\n",
+			vkCtx.hdrReason != NULL ? vkCtx.hdrReason : "no swapchain" );
+		return false;
+	}
+	if ( vkHDROut.captureQueued ) {
+		common->Printf( "rendererVulkanHDROutputCapture: %s is still pending\n", vkHDROut.captureFile );
+		return false;
+	}
+	idStr::Copynz( vkHDROut.captureFile, path.c_str(), sizeof( vkHDROut.captureFile ) );
+	vkHDROut.captureQueued = true;
+	return true;
+}
+
+void VK_HDROutput_PrintInfo( void ) {
+	common->Printf( "Vulkan HDR output pass: frames=%u sceneReferenceFrames=%u pipeline=%d\n",
+		vkHDROut.frames, vkHDROut.sceneFrames, vkHDROut.pipeline != VK_NULL_HANDLE ? 1 : 0 );
+}
+
+/*
+====================
+VK_HDROutput_Encode
+
+The frame's composition is complete and no rendering scope is open. Writes
+the image this frame presents (the acquired swapchain image, or the hidden
+window's stand-in) from the composition, and returns it in the
+colour-attachment layout. A pass that cannot run presents black and says so
+once: the composition's SDR code values are not a picture in an HDR encoding.
+====================
+*/
+static VkImage VK_HDROutput_Encode( void ) {
+	const int slot = vkExec.frameSlot;
+	const bool presentable = vkExec.framePresentable;
+	const VkImage outputImage = presentable ? vkCtx.swapchainImages[ vkExec.swapImageIndex ] : vkCtx.hdrProbeImages[ slot ];
+	const VkImageView outputView = presentable ? vkCtx.swapchainViews[ vkExec.swapImageIndex ] : vkCtx.hdrProbeViews[ slot ];
+	if ( outputImage == VK_NULL_HANDLE || outputView == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	VkCommandBuffer cmd = vkExec.cmd;
+	float paperWhite, peak;
+	VK_Device_HDROutputLevels( paperWhite, peak );
+	VK_Device_UpdateHDRMetadata();
+
+	// The reference is this frame's or nothing: an old scene must never light
+	// a menu or a loading screen.
+	idImage *reference = vkHDROut.sceneFrame == backEnd.frameCount && vkHDROut.sceneViews == 1
+		&& vkHDROut.sceneReference != NULL && vkHDROut.sceneReference->IsLoaded()
+		? vkHDROut.sceneReference : NULL;
+	VkDescriptorSet sets[ 2 ];
+	sets[ 0 ] = VK_HDROutput_CompositionSet( slot );
+	sets[ 1 ] = reference != NULL ? VK_Exec_ImageDescriptor( reference->GetDeviceHandle(), true ) : VK_NULL_HANDLE;
+	if ( sets[ 1 ] == VK_NULL_HANDLE ) {
+		reference = NULL;
+		sets[ 1 ] = globalImages->blackImage != NULL
+			? VK_Exec_ImageDescriptor( globalImages->blackImage->GetDeviceHandle(), true ) : VK_NULL_HANDLE;
+	}
+	if ( reference != NULL ) {
+		VK_Exec_TransitionImageForSampling( reference );
+	}
+
+	vkHDROutputBlock_t block;
+	memset( &block, 0, sizeof( block ) );
+	block.levels[ 0 ] = paperWhite;
+	block.levels[ 1 ] = peak;
+	block.levels[ 2 ] = vkCtx.presentColorSpace == VK_COLOR_SPACE_HDR10_ST2084_EXT ? 1.0f : 0.0f;
+	block.levels[ 3 ] = r_hdrOutputSDRCurve.GetInteger() == 1 ? 1.0f : 0.0f;
+	// The display mapping read the two settings for this frame and normally
+	// applied them to the composition already (VK_DisplayColorMapping_Apply);
+	// the scene reference takes the same mapping, and a frame that pass could
+	// not map is mapped here.
+	const bool mappingKnown = vkExec.displayColorGamma > 0.0f;
+	block.mapping[ 0 ] = mappingKnown ? vkExec.displayColorBrightness : 1.0f;
+	block.mapping[ 1 ] = mappingKnown ? vkExec.displayColorGamma : 1.0f;
+	block.mapping[ 2 ] = vkExec.displayColorMapped ? 0.0f : 1.0f;
+	block.mapping[ 3 ] = reference != NULL ? 1.0f : 0.0f;
+	block.options[ 0 ] = r_hdrOutputCalibration.GetBool() ? 1.0f : 0.0f;
+	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
+	const VkPipeline pipeline = VK_HDROutput_GetPipeline();
+	const bool ready = pipeline != VK_NULL_HANDLE && uniformOffset >= 0
+		&& sets[ 0 ] != VK_NULL_HANDLE && sets[ 1 ] != VK_NULL_HANDLE;
+	if ( !ready && !vkHDROut.warned ) {
+		vkHDROut.warned = true;
+		common->Warning( "Vulkan: the HDR output pass could not run (%s); presenting black. Set r_hdrOutput 0 for SDR output",
+			pipeline == VK_NULL_HANDLE ? "pipeline" : uniformOffset < 0 ? "uniforms" : "descriptors" );
+	}
+
+	VK_HDROutput_Barrier( vkExec.frameImage, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+	VK_HDROutput_Barrier( outputImage, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
+		presentable );
+
+	VkRenderingAttachmentInfo color;
+	memset( &color, 0, sizeof( color ) );
+	color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+	color.imageView = outputView;
+	color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	// every pixel is written; a pass that cannot run leaves the clear
+	color.loadOp = ready ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+	color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+	VkRenderingInfo ri;
+	memset( &ri, 0, sizeof( ri ) );
+	ri.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+	ri.renderArea.extent = vkCtx.swapchainExtent;
+	ri.layerCount = 1;
+	ri.colorAttachmentCount = 1;
+	ri.pColorAttachments = &color;
+	if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.renderingScopes; }
+	vkCmdBeginRendering( cmd, &ri );
+	if ( ready ) {
+		VkViewport viewport;
+		memset( &viewport, 0, sizeof( viewport ) );
+		viewport.width = (float)vkCtx.swapchainExtent.width;
+		viewport.height = (float)vkCtx.swapchainExtent.height;
+		viewport.maxDepth = 1.0f;
+		VkRect2D scissor;
+		memset( &scissor, 0, sizeof( scissor ) );
+		scissor.extent = vkCtx.swapchainExtent;
+		vkCmdSetViewport( cmd, 0, 1, &viewport );
+		vkCmdSetScissor( cmd, 0, 1, &scissor );
+		vkCmdSetDepthTestEnable( cmd, VK_FALSE );
+		vkCmdSetDepthWriteEnable( cmd, VK_FALSE );
+		vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_ALWAYS );
+		vkCmdSetCullMode( cmd, VK_CULL_MODE_NONE );
+		vkCmdSetFrontFace( cmd, VK_FRONT_FACE_COUNTER_CLOCKWISE );
+		vkCmdSetDepthBiasEnable( cmd, VK_FALSE );
+		vkCmdSetDepthBias( cmd, 0.0f, 0.0f, 0.0f );
+		vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+		vkCmdSetStencilOp( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
+			VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS );
+		vkCmdSetStencilCompareMask( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 255 );
+		vkCmdSetStencilWriteMask( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 255 );
+		vkCmdSetStencilReference( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, 128 );
+		if ( vkCtx.depthBoundsSupported ) {
+			vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+			vkCmdSetDepthBounds( cmd, 0.0f, 1.0f );
+		}
+		const VkPipelineLayout layout = VK_Exec_InteractionPipelineLayout();
+		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
+		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 2, sets, 0, NULL );
+		const VkDescriptorSet uniformSet = VK_Exec_InteractionUniformSet();
+		const uint32_t dynamicOffset = (uint32_t)uniformOffset;
+		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 6, 1, &uniformSet, 1, &dynamicOffset );
+		vkCmdDraw( cmd, 3, 1, 0, 0 );
+		vkHDROut.frames++;
+		if ( reference != NULL ) { vkHDROut.sceneFrames++; }
+	}
+	vkCmdEndRendering( cmd );
+
+	// The composition returns to the layout the rest of the frame's code
+	// expects of the default output.
+	VK_HDROutput_Barrier( vkExec.frameImage, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
+	VK_HDROutput_RecordCapture( outputImage, !presentable || vkCtx.swapchainTransferSrc, reference != NULL );
+	return outputImage;
+}
+
 static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 	if ( vkCtx.presentationBlocked || !vkExec.frameOpen ) {
 		return false;
@@ -9246,6 +9843,14 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 	VK_Exec_EndMainRendering();
 	VK_Exec_TransitionActiveTargetToSampled();
 
+	// HDR display output: the composition is complete, so the image this frame
+	// presents is written from it now. A submission that does not present (a
+	// capture reading the composition back) leaves the acquired image alone.
+	VkImage presentedImage = vkExec.frameImage;
+	if ( present && vkExec.frameHDROutput && !vkExec.windowless ) {
+		presentedImage = VK_HDROutput_Encode();
+	}
+
 	if ( presentImage ) {
 		VkImageMemoryBarrier2 toPresent;
 		memset( &toPresent, 0, sizeof( toPresent ) );
@@ -9255,7 +9860,7 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 		toPresent.dstStageMask = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
 		toPresent.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		toPresent.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-		toPresent.image = vkExec.frameImage;
+		toPresent.image = presentedImage;
 		toPresent.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		toPresent.subresourceRange.levelCount = 1;
 		toPresent.subresourceRange.layerCount = 1;
@@ -9347,6 +9952,8 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 	if ( !present ) {
 		return true;
 	}
+	// rendererVulkanHDROutputCapture: this frame carried the copy
+	VK_HDROutput_FinishCapture( slot );
 	if ( !presentImage ) {
 		// Nothing displays a hidden window, so its completed frame is all its
 		// presentation is, as a GL swap of a hidden window is.

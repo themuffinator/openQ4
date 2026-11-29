@@ -57,7 +57,7 @@ exact; the estimate column is deliberately approximate.
 | --- | ---: | ---: | --- |
 | [Governance and baseline evidence](#governance-and-baseline-evidence) — GOV | **100%** | 3 / 3 | Maintain evidence/default alignment as later changes land. |
 | [High refresh presentation and input](#high-refresh-presentation-and-input) — HF | **82%** | 6 / 9 | The Quality p99 floor, reference pacing, physical latency, visual motion review and a physical high-polling-rate input check. |
-| [Vulkan rendering](#vulkan-rendering) — VK | **60%** | 1 / 8 | Driver breadth, visible pacing, material/HDR/capture combinations and resource soaks; HDR display output (VK-08, not started). |
+| [Vulkan rendering](#vulkan-rendering) — VK | **60%** | 1 / 8 | Driver breadth, visible pacing, material/HDR/capture combinations and resource soaks; HDR display output (VK-08, implemented 29 November 2026, awaiting a physical HDR display). |
 | [Vulkan ray tracing](#vulkan-ray-tracing) — RT | **0%** | 0 / 7 | Scope, budget and licence decisions, acceleration structures, hybrid effects, path tracing, denoising and qualification. |
 | [Modern rendering engine](#modern-rendering-engine) — REN | **65%** | 5 / 13 | Aggregate lighting ownership, combined-effect/performance qualification and platform breadth; shadowed volumetrics (REN-09, partial). GTAO (REN-10) and parallax occlusion mapping (REN-11) closed 21 November 2026; temporal AA and dynamic resolution (REN-04) closed 23 November 2026; depth of field (REN-12, partial) 23 November, with scripted cinematic focus to follow (REN-13). |
 | [Frame-rate recovery and performance budgets](#frame-rate-recovery-and-performance-budgets) — FPS | **40%** | 4 / 10 | Shadow-map cost, equal-settings regressions (the retained HUD's composition and most of the Vulkan depth capture removed 22 November, unmeasured in fullscreen), hitches, front-end cost, the release gate (built 29 November, not yet run on a release candidate) and the low tiers on low-end PCs (FPS-10). |
@@ -717,7 +717,7 @@ and untested drivers remain open, with no tolerance or support-tier change.
 | VK-05 — Partial | Exposure-domain changes, late-failure cleanup and in-frame HDR cubemap fixes pass scoped GPU controls; classic stock stages stay display-referred by decision, with a byte-identical, qualified fallback. | Tiled/out-of-frame captures and authored-post combinations of admitted (PBR) views. |
 | VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; the cost of depth tile copies in the shadow cache phase. |
 | VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours and the back-end counters now behave as on OpenGL. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix; portal fade quads, `levelshotProbe` depth, Gaussian sample-array parameters and debug object labels. |
-| VK-08 — Not started | Only an 8-bit sRGB swapchain; the RGBA16F scene, stock and PBR tone curves and automatic exposure exist (VK-05). | HDR10/scRGB swapchain and metadata, SDL3 display state with live switching, a peak-targeted output transform, paper-white interface composition, settings and calibration, SDR captures, and review on a physical HDR display. |
+| VK-08 — Partial | HDR10/scRGB swapchain selection and metadata, SDL3 display state with swapchain recreation, the output pass (paper-white composition, shoulder expansion to the peak), settings rows with a calibration strip, SDR captures and fallback reasons are implemented, off by default; the output transform passes 17 measured checks on a hidden window's stand-in images and a pinned math test. | Everything on a physical HDR display: a real HDR swapchain and its metadata, operating-system HDR switching and monitor moves, the owner's review of highlights and interface on HDR10 and scRGB, the pass's cost under FPS-01, Linux/MoltenVK surfaces, and a calibration screen of its own. |
 
 ### VK task evidence and acceptance
 
@@ -1092,6 +1092,23 @@ and untested drivers remain open, with no tolerance or support-tier change.
   no stale swapchain; HDR output off is byte-identical to the current SDR
   presentation; captures are unchanged; and the output pass is priced under
   FPS-01. Qualification needs an HDR display and the owner's review.
+  Progress, 29 November: [implemented](vulkan-hdr.md#hdr-display-output-29-november-2026-vk-08),
+  off by default (`r_hdrOutput 0`). The frame is composed unchanged in the SDR
+  format; with HDR output it lands in a composition image and one output pass
+  writes the HDR10 or scRGB image from it, so SDR output and every capture
+  are untouched by construction. Scene highlights come from a per-pixel gain
+  that re-expands the tone curve's shoulder where the finished frame still
+  shows the tone-mapped scene; it needs `r_hdrToneMap 1`, and without it the
+  frame presents at SDR levels. Settings rows (HDR Output, HDR Peak
+  Brightness, HDR Paper White, HDR Calibration Pattern) apply at once, in
+  twelve language tables. The development display is SDR and its surface
+  lists no HDR colour space, so the evidence is the output transform measured
+  on a hidden window's stand-in images (`renderer_hdr_output.py`, 17 checks,
+  no validation messages) and `hdr_output_math.py`. Still open, all needing a
+  physical HDR display: a real HDR swapchain with its metadata, live
+  operating-system and monitor switching, the visual review on HDR10 and
+  scRGB including two known limits of the interface match, the pass's cost,
+  Linux and MoltenVK, and a dedicated calibration screen.
 
 ## Vulkan ray tracing
 

@@ -185,6 +185,11 @@ EXTRA_HEADERS = [
         "__VK_COLOR_RESOLVE_SPV_H__",
     ),
     (
+        REPO_ROOT / "src/renderer/Vulkan/shaders/hdr_output_spv.h",
+        [REPO_ROOT / "src/renderer/Vulkan/shaders/hdr_output.frag"],
+        "__VK_HDR_OUTPUT_SPV_H__",
+    ),
+    (
         REPO_ROOT / "src/renderer/Vulkan/shaders/target_test_spv.h",
         [REPO_ROOT / "src/renderer/Vulkan/shaders" / name for name in
          ("target_test.vert", "target_test.frag", "target_test_five.frag", "target_test_resolve.frag")],

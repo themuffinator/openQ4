@@ -10,6 +10,16 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **HDR on Vulkan, as a preview.** With an HDR display and HDR turned on in
+  your operating system, **HDR Output** in Settings > Display > Screen shows
+  the game in HDR: menus and the HUD keep their normal brightness while
+  bright lights, fire and sky in the 3D scene get brighter (with **HDR
+  Tonemap** on). Set your display's peak brightness and the brightness of
+  white with the two rows beside it and the built-in calibration pattern.
+  It is off by default and has been checked by measurement, not yet on a
+  physical HDR display. Screenshots and videos are unchanged. See
+  [Display settings](../../user/display-settings.md#hdr-displays).
+
 - **A scoreline worth watching.** The Competitive HUD layout now puts the
   score across the top in Duel, Tourney and team games: big scores either side
   of the clock, and each side's players beside them by their initials, with

@@ -353,6 +353,7 @@ jobs:
             tools/tests/renderer_overlap_benchmark_test.py \
             tools/tests/presentation_reference_suite_test.py \
             tools/tests/hdr_postprocess_math.py \
+            tools/tests/hdr_output_math.py \
             tools/tests/idstr_input_safety.py \
             tools/tests/lexer_input_safety.py \
             tools/tests/lexer_peek_contract.py \
@@ -978,6 +979,7 @@ jobs:
           python tools/tests/renderer_overlap_benchmark_test.py
           python tools/tests/presentation_reference_suite_test.py
           python tools/tests/hdr_postprocess_math.py
+          python tools/tests/hdr_output_math.py
           python tools/tests/idstr_input_safety.py
           python tools/tests/lexer_input_safety.py
           python tools/tests/lexer_peek_contract.py

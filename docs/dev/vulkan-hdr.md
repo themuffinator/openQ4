@@ -4,8 +4,9 @@ Status: implemented with local Windows stock-map and GPU correctness evidence;
 visual/platform qualification remains open. Vulkan is supported on qualified
 Windows x64 NVIDIA/Intel configurations; Linux and macOS remain experimental.
 This describes internal scene range
-and tone mapping, not HDR10/scRGB display output (planned as roadmap VK-08)
-or full stock-material linearization.
+and tone mapping and, in [its own section](#hdr-display-output-29-november-2026-vk-08),
+HDR10/scRGB display output (roadmap VK-08); it does not describe full
+stock-material linearization.
 
 ## Controls and ownership
 
@@ -856,6 +857,171 @@ gate's final wording; its recorded captures meet it (Vulkan 0 levels,
 OpenGL at most 1).
 
 Reports and engine images: `.tmp/vk-roadmap/nov6/hdr-fallback/`.
+
+## HDR display output (29 November 2026, VK-08)
+
+Status: implemented and measured on a hidden window; **not yet seen on a
+physical HDR display**, and off by default (`r_hdrOutput 0`) until it has been.
+The development machine's display is SDR and its Vulkan surface lists no HDR
+colour space, so a real HDR swapchain, the operating system's HDR switch,
+monitor moves and the mastering metadata are implemented but unexercised.
+
+### Controls
+
+| Control | Default | Behaviour |
+|---|---|---|
+| `r_hdrOutput` | `0` | `0` SDR. `1` automatic: HDR when the window's display reports HDR on and the surface lists HDR10 or scRGB. `2` whenever the surface lists one, whatever the display reports. |
+| `r_hdrOutputFormat` | `0` | `0` HDR10 first, then scRGB; `1` HDR10 (`A2B10G10R10` or `A2R10G10B10` with `HDR10_ST2084`); `2` scRGB (`R16G16B16A16_SFLOAT` with `EXTENDED_SRGB_LINEAR`). |
+| `r_hdrOutputPeak` | `0` | Display peak in nits. `0`: SDL's headroom times its SDR white for the window's display, or 1000. |
+| `r_hdrOutputPaperWhite` | `0` | SDR white in nits. `0`: the operating system's SDR white level, or 200. Never above the peak. |
+| `r_hdrOutputSDRCurve` | `0` | Decode of the SDR composition: `0` gamma 2.2, `1` piecewise sRGB. |
+| `r_hdrOutputCalibration` | `0` | Draws the calibration strip. Not archived; the retained UI clears it when a page closes. |
+
+The Settings rows (Display, Screen) are HDR Output, HDR Peak Brightness, HDR
+Paper White and HDR Calibration Pattern; they apply at once, see
+[settings menu structure](settings-menu-structure.md#hdr-output-rows-apply-at-once).
+
+### How a frame is presented
+
+Nothing upstream of presentation changes. A frame is composed exactly as for
+an SDR swapchain, in the SDR format and display-referred values, HUD, menus,
+subtitles, cinematics and loading screens included. `vkCtx.swapchainFormat`
+stays that format, so no pipeline is rebuilt when HDR output turns on or off.
+
+With HDR output the frame composes into a per-slot **composition image**
+instead of the acquired swapchain image, and as the frame is submitted one
+fullscreen pass (`VK_HDROutput_Encode`, `shaders/hdr_output.frag`) writes the
+presented image from it:
+
+1. The composition is decoded to linear light with SDR white at 1.0 and
+   scaled to the paper-white level. `r_brightness` and `r_gamma` have already
+   been applied to the composition by the display-mapping pass.
+2. Where the main view was tone mapped this frame (`r_hdrToneMap 1`), the tone
+   map leaves a copy of that view, the **scene reference**. For each pixel the
+   pass compares the composition with the reference. A pixel that still shows
+   the scene gets a scalar gain that re-expands the tone curve's shoulder: one
+   at and below the curve's knee (0.5 encoded), rising smoothly so that SDR
+   white lands on the display peak. A pixel the HUD, a menu, a fade or an
+   authored post effect changed keeps a share of that gain equal to how
+   closely it still matches, per channel, so an opaque interface pixel keeps
+   none.
+3. The result is clamped to the peak and encoded: Rec. 709 to Rec. 2020 and
+   ST 2084 for HDR10, or divided by 80 nits for scRGB.
+
+This follows the 6 November decision: stock content stays display-referred,
+and its added range comes from the curve's shoulder. Exposure, automatic
+exposure, bloom and temporal AA keep their scene-domain behaviour, because
+they run before the tone map. Without tone mapping there is no shoulder, and
+the whole frame presents at SDR levels in the HDR container. The gain is a
+scalar in linear light, so an expanded highlight keeps the hue of its SDR
+rendition. Two main views in one frame (desktop stereo) withdraw the
+reference, and that frame presents at SDR levels.
+
+Known limits of the match: an interface pixel that is as bright as the
+tone-mapped highlight behind it, in every channel, is indistinguishable from
+that highlight and is expanded with it (white text over a clipped white sky;
+it is invisible in SDR as well). Anti-aliased edges beside a highlight keep
+part of the gain. Both are deviations from "no SDR element exceeds paper
+white" that the physical review should judge.
+
+### Captures
+
+Screenshots, tiled screenshots, level shots, save previews, video frames and
+`envshot` read the composition, as they read an SDR swapchain image, so they
+are the SDR presentation. `rendererVulkanHDROutputCapture
+screenshots/<name>.pfm` is a diagnostic, not a capture format: it writes the
+next presented image decoded to linear Rec. 709 nits, and
+`<name>_sdr.tga`, the composition of the same frame.
+
+### Display state and fallbacks
+
+The engine keeps a snapshot of the window's HDR state from SDL
+(`SDL_PROP_WINDOW_HDR_ENABLED_BOOLEAN`, the SDR white level and the HDR
+headroom), refreshed on the main thread when the window is created, on
+`SDL_EVENT_WINDOW_HDR_STATE_CHANGED` and on display changes, and published to
+the renderer module as `renderWindowServices_t::QueryDisplayHDRState`
+(`RENDER_API_VERSION` 40). The renderer compares the snapshot's generation
+and the two request CVars before each frame and recreates the swapchain when
+they differ, the way it follows a V-Sync change. Peak and paper white are
+read every frame and need no recreation; `VK_EXT_hdr_metadata` is sent again
+when the targeted peak changes.
+
+The output is SDR, with the reason on the `Vulkan HDR output` line of
+`gfxInfo` and `rendererVulkanHDRInfo`, when the request is off, the surface
+lists no HDR colour space or not the requested encoding, the loader has no
+`VK_EXT_swapchain_colorspace`, the display is not in HDR mode (automatic), or
+OpenXR owns the device (the headset and its mirror are SDR). OpenGL and
+OpenGL ES print `HDR output: ... reason=this renderer presents SDR`.
+
+A device that lists an HDR format and then cannot create the swapchain or
+its composition images does not cost the frame or the start: the same call
+creates the SDR swapchain, warns once, and the request stays SDR with that
+reason until `r_hdrOutput` or `r_hdrOutputFormat` changes. The diagnostic
+`r_vkHDROutputFailure 1` fails the composition images to exercise this.
+
+A hidden window never presents. With `r_hdrOutput 2` its output pass runs
+for the requested encoding into stand-in images even when the surface lists
+no HDR colour space (`standIn=1`), while its unused swapchain stays SDR. That
+is what lets the path run on a machine without an HDR display.
+
+### Evidence
+
+- `tools/tests/hdr_output_math.py` (no GPU, in commit validation) ports the
+  pass and pins its constants to the shader and the executor: the expansion is
+  the identity below the knee, joins it with slope one, is monotonic and
+  reaches exactly the display range; the PQ constants are ST 2084's; the gamut
+  matrices keep white and invert; SDR white lands on paper white in both
+  encodings; an interface pixel over a highlight gains no light and a fade to
+  black falls monotonically; and midtones are the SDR picture. Writing it
+  found one defect before it shipped: pixels darker than 0.0001 got a gain
+  below one.
+- `tools/tests/renderer_hdr_output.py` freezes `airdefense1` on a hidden
+  window with `r_hdrOutput 2`, 200-nit paper white and a 1000-nit peak, and
+  compares each capture with the composition of the same frame. On
+  `17d2b9a22` plus this work (RTX 4060 Laptop, validation enabled, no
+  validation messages) all 17 checks pass: 99.9992% of the 769,656 pixels
+  below the knee are the SDR frame within tolerance (the rest are
+  anti-aliased edges, 4.5 nits at worst); 1.55% of the frame lies above paper
+  white and the highest pixel is 1005.2 nits in HDR10, one 10-bit step above
+  the peak, and 1000.0 in scRGB; 99.93% of pixels follow the expansion; none
+  of the 18,210 HUD pixels gains light of its own (the brightest is 199.2
+  nits); without tone mapping the highest pixel is 201.6 nits; the
+  calibration strip reads 10000, 1000, 200 and 43.5 nits; a screenshot equals
+  the composition and is byte-identical with HDR output on and off; and with
+  the composition images failed the output falls back to SDR with its reason,
+  presents the same frame, and is active again once the request changes.
+  Report: `.tmp/hdr-output/runs/h3/report.json`. That drill found one defect
+  before it shipped: the refusal was not consulted on the hidden-window path,
+  which retried the HDR swapchain every frame.
+- The Settings rows were driven on a hidden client through the page's own
+  semantic commands: HDR Output sets `r_hdrOutput 1` at once (the swapchain
+  stays SDR here and reports `the surface offers no HDR colour space`), the
+  peak list sets `r_hdrOutputPeak 400`, the pattern row sets
+  `r_hdrOutputCalibration 1`, and closing the page clears it.
+- 168 of the 171 native UI and retained-page tests pass. The three that fail
+  do so for reasons outside this change: `openq4-ui-hud-coverage` wants a
+  `turret_hud.gui` that is not in the tree, `openq4-ui-popup-placement-runtime`
+  has no `ui_tooltips` in its host, and `openq4-ui-native-input-driver` does
+  not compile its extracted input source. `tools/tests/ui_settings_service.py`
+  likewise fails to compile, on `VideoCapture_BeforePresent`. None was run
+  against a tree without this work.
+
+### Not yet verified
+
+- Anything on a physical HDR display: that highlights look right, that the
+  interface at paper white matches its SDR appearance, and the two limits of
+  the match above. This is the owner's review, on HDR10 and on scRGB.
+- A real HDR swapchain: format selection against a driver's list,
+  `VK_EXT_hdr_metadata`, presentation, and the composition images'
+  lifetime across resize and device loss.
+- Following the operating system's HDR switch and a move between SDR and HDR
+  monitors without a stale swapchain.
+- The cost of the pass under FPS-01: one scene-sized copy for the reference
+  and one fullscreen pass, in HDR mode only. Not measured.
+- Linux (gamescope, Steam Deck OLED) and MoltenVK, which qualify only where
+  their surfaces list HDR colour spaces.
+- A calibration screen of its own: today's is a strip over the open settings
+  page.
 
 ## Remaining acceptance
 
