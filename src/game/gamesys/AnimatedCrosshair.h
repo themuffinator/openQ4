@@ -7,6 +7,12 @@
 // fires, close as it charges, wait while it cycles and stand down while it
 // reloads.  Hit feedback docks to the design instead of being laid over it.
 //
+// Vehicles wear crosshairs of their own, drawn from the same strokes: the
+// walker's twin-gun rails and rocket pod, the hover tank's artillery sight,
+// the speeder bike's chevrons, the turrets' heat rings, the cockpit guns'
+// lock box.  Each answers the state its gun has: salvo, recharge, heat, lock,
+// a friend under the crosshair, a target out of reach.
+//
 // Retained interface only (ui_retained 1): the pieces are windows onto the
 // vector reconstructions of the stock crosshairs, which only that renderer
 // has.  The stock interface keeps the cursor GUI's picture.
@@ -44,6 +50,17 @@ struct crosshairSignals_t {
 	float			spin;				// 0..1 barrel, drum or blade speed
 	float			lock;				// 0 nothing, below 1 acquiring, 1 locked
 
+	// A vehicle's gun.  Each vehicle wears a crosshair of its own, chosen by
+	// what the vehicle is and which of its guns this is, or named outright.
+	bool			vehicle;
+	const char *	vehicleClass;		// the vehicle's classname
+	const char *	vehicleAmmo;		// the gun's def_hitscan or def_projectile: one gun of a vehicle from another
+	const char *	vehicleDesign;		// a design named outright, "stock" for the gun's own picture, or ""
+	float			heat;				// 0..1 barrel heat, or -1 for a gun that does not heat
+	bool			overheated;			// venting: it will not fire until it has cooled
+	bool			friendly;			// a friend is under the crosshair: hold fire
+	bool			outOfRange;			// what is under the crosshair is beyond the gun's reach
+
 					crosshairSignals_t( void ) { Clear(); }
 	void			Clear( void ) {
 		design = "";
@@ -61,6 +78,14 @@ struct crosshairSignals_t {
 		charge = -1.0f;
 		spin = 0.0f;
 		lock = 0.0f;
+		vehicle = false;
+		vehicleClass = "";
+		vehicleAmmo = "";
+		vehicleDesign = "";
+		heat = -1.0f;
+		overheated = false;
+		friendly = false;
+		outOfRange = false;
 	}
 };
 
@@ -77,6 +102,10 @@ public:
 	// windows keep deciding when a combat crosshair is the one showing.  A
 	// design it does not animate keeps g_crosshairColor.
 	static const char *		CursorColor( const char *design );
+	// The same for a vehicle's gun, which may wear a design of its own in
+	// place of its picture.  stockColor is the color the picture takes when
+	// it shows; NULL is g_crosshairColor.
+	static const char *		CursorColor( const crosshairSignals_t &signals, const char *stockColor = NULL );
 
 	// true once after the option, or the interface it needs, changes
 	static bool				ConsumeToggle( void );

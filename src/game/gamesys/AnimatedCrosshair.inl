@@ -70,8 +70,38 @@ typedef enum {
 	XH_NAPALM,
 	XH_GAUNTLET,
 	XH_CANNON,
+	// the vehicles' own: drawn from strokes, with no stock art behind them
+	XH_WALKER_MGUN,
+	XH_WALKER_ROCKETS,
+	XH_TANK_CANNON,
+	XH_TANK_MGUN,
+	XH_TRAM_GUN,
+	XH_FLATBED_GUN,
+	XH_SPEEDER_MGUN,
+	XH_SPEEDER_CANNON,
+	XH_TURRET_CHAINGUN,
+	XH_PULSE_CANNON,
+	XH_SPACE_MISSILES,
 	XH_DESIGN_COUNT
 } xhDesign_t;
+
+static const xhDesign_t XH_FIRST_VEHICLE = XH_WALKER_MGUN;
+
+static bool XH_IsVehicleDesign( xhDesign_t design ) {
+	return design >= XH_FIRST_VEHICLE && design < XH_DESIGN_COUNT;
+}
+
+// The Awakening's cockpit guns keep the expansion's own state colors
+static const idVec4	colorCockpitAcquire( 1.0f, 1.0f, 0.0f, 1.0f );
+static const idVec4	colorCockpitLocked( 0.25f, 1.0f, 0.25f, 1.0f );
+static const idVec4	colorCockpitFriendly( 1.0f, 0.1f, 0.1f, 1.0f );
+// barrel heat: amber at the warning, red at the limit
+static const idVec4	colorCrosshairWarm( 1.0f, 0.62f, 0.10f, 1.0f );
+static const idVec4	colorCrosshairHot( 0.95f, 0.16f, 0.06f, 1.0f );
+
+// the dark sheath under a vehicle design's ink, as the stock art has under its own
+static const float	XH_SHEATH				= 0.85f;
+static const float	XH_SHEATH_ALPHA			= 0.6f;
 
 /*
 ================
@@ -87,6 +117,8 @@ typedef struct xhStyle_s {
 	float	gauge;
 	float	outer;
 	float	kick;			// how hard a shot lands on this design
+	float	symmetry;		// degrees a turning design can coast to and look the same; 0 is 90
+	bool	ownLock;		// draws its own lock: no corners laid over it
 } xhStyle_t;
 
 static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
@@ -101,8 +133,19 @@ static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
 	{  8.5f, 0.85f, 20.0f, 17.5f, 1.4f },	// railgun: marks between the bars
 	{  0.0f, 1.00f, 10.0f, 28.0f, 0.6f },	// lightning gun: the darts are the marks
 	{  6.0f, 0.60f, 13.5f, 24.5f, 1.0f },	// napalm launcher
-	{ 10.5f, 0.85f, 12.5f,  8.5f, 0.6f },	// gauntlet
-	{  5.0f, 0.60f, 12.5f, 23.0f, 1.5f }	// vehicle cannon
+	{ 10.5f, 0.85f, 12.5f,  8.5f, 0.6f, 120.0f },	// gauntlet: three teeth
+	{  5.0f, 0.60f, 12.5f, 23.0f, 1.5f },	// vehicle cannon
+	{  5.5f, 0.60f,  0.0f, 15.0f, 0.6f },	// walker machinegun: marks inside the rails
+	{  5.5f, 0.55f,  0.0f, 18.0f, 1.2f, 60.0f, true },	// walker rocket pod: marks inside the salvo
+	{  9.0f, 0.80f,  0.0f, 26.0f, 1.5f },	// hover tank cannon: marks between the bars and the ladder
+	{  6.0f, 0.60f,  0.0f, 14.5f, 0.6f, 120.0f },	// hover tank machinegun: marks between the prongs
+	{  4.5f, 0.55f,  0.0f, 19.0f, 0.5f, 180.0f },	// tram gun: marks inside the fangs
+	{ 10.5f, 0.70f,  0.0f, 18.0f, 0.8f },	// flatbed gun: marks off the diamond's edges
+	{  6.0f, 0.65f,  0.0f, 19.0f, 0.6f },	// speeder bike machinegun: marks between the chevrons
+	{ 12.5f, 0.80f,  0.0f, 19.0f, 1.3f },	// speeder bike cannon: marks outside the ring
+	{  5.0f, 0.60f,  0.0f, 18.0f, 0.6f, 120.0f },	// chaingun turret: marks inside the barrels' ring
+	{  5.5f, 0.60f,  0.0f, 22.0f, 0.6f, 90.0f, true },	// pulse cannon: marks inside the corners
+	{  8.0f, 0.75f,  0.0f, 26.0f, 1.0f, 90.0f, true }	// space missiles: marks inside the lock box
 };
 
 /*
@@ -358,6 +401,15 @@ typedef struct xhState_s {
 	int					lastClip;
 	float				clipPop;
 	float				seconds;			// running clock for the few things that pulse
+
+	// the vehicles' guns
+	int					shots;				// counted, so twin guns can take turns
+	float				sustain;			// 0..1 how long the trigger has been held through fire: spool and spread
+	float				heat;
+	bool				hasHeat;
+	float				overheat;
+	float				friendly;
+	float				range;				// 0..1 out of reach
 } xhState_t;
 
 static xhState_t	xhState;
@@ -512,36 +564,130 @@ static xhDesign_t XH_ClassifyMaterial( const char *name ) {
 
 /*
 ================
-XH_DesignForMaterial
+XH_ClassifyVehicle
+
+The crosshair a vehicle's gun wears.  Stock vehicles borrow the infantry
+weapons' pictures, three of them the machinegun's, so the design goes by the
+vehicle and by the gun's ammunition, which tells one gun of a vehicle from
+another.  A gun's def can name a design outright with "animatedCrosshair",
+or "stock" for its own picture.  Anything else keeps its picture's design.
+================
+*/
+static xhDesign_t XH_ClassifyVehicle( const char *vehicleClass, const char *ammo, const char *named ) {
+	static const struct {
+		const char *	name;
+		xhDesign_t		design;
+	} names[] = {
+		{ "walker_mgun",		XH_WALKER_MGUN },
+		{ "walker_rockets",		XH_WALKER_ROCKETS },
+		{ "tank_cannon",		XH_TANK_CANNON },
+		{ "tank_mgun",			XH_TANK_MGUN },
+		{ "tram_gun",			XH_TRAM_GUN },
+		{ "flatbed_gun",		XH_FLATBED_GUN },
+		{ "speeder_mgun",		XH_SPEEDER_MGUN },
+		{ "speeder_cannon",		XH_SPEEDER_CANNON },
+		{ "turret_chaingun",	XH_TURRET_CHAINGUN },
+		{ "pulse_cannon",		XH_PULSE_CANNON },
+		{ "space_missiles",		XH_SPACE_MISSILES }
+	};
+	// vehicle classname prefix, the gun's hitscan or projectile prefix (NULL: any)
+	static const struct {
+		const char *	vehicle;
+		const char *	ammo;
+		xhDesign_t		design;
+	} fitted[] = {
+		{ "vehicle_walker",					"hitscan_walker_bullet",		XH_WALKER_MGUN },
+		{ "vehicle_walker",					"projectile_walker_rocket",		XH_WALKER_ROCKETS },
+		{ "vehicle_gev",					"projectile_gev_main",			XH_TANK_CANNON },
+		{ "vehicle_gev",					"hitscan_gev_bullet",			XH_TANK_MGUN },
+		{ "vehicle_tram",					"hitscan_vehicle_tramgun",		XH_TRAM_GUN },
+		{ "vehicle_flatbed",				"hitscan_vehicle_flatbed",		XH_FLATBED_GUN },
+		{ "vehicle_speederbike",			"projectile_speederbike_main",	XH_SPEEDER_CANNON },
+		{ "vehicle_speederbike",			"hitscan_speederbike_bullet",	XH_SPEEDER_MGUN },
+		{ "vehicle_q4x_turret_chaingun",	NULL,							XH_TURRET_CHAINGUN },
+		{ "vehicle_turret_chaingun",		NULL,							XH_TURRET_CHAINGUN }
+	};
+
+	if ( named != NULL && named[ 0 ] != '\0' ) {
+		for ( int i = 0; i < (int)( sizeof( names ) / sizeof( names[ 0 ] ) ); i++ ) {
+			if ( !idStr::Icmp( named, names[ i ].name ) ) {
+				return names[ i ].design;
+			}
+		}
+		// "stock", or a name this build does not know: the picture's design
+		return XH_NONE;
+	}
+	if ( vehicleClass == NULL || vehicleClass[ 0 ] == '\0' ) {
+		return XH_NONE;
+	}
+	for ( int i = 0; i < (int)( sizeof( fitted ) / sizeof( fitted[ 0 ] ) ); i++ ) {
+		if ( idStr::Icmpn( vehicleClass, fitted[ i ].vehicle, idStr::Length( fitted[ i ].vehicle ) ) != 0 ) {
+			continue;
+		}
+		if ( fitted[ i ].ammo == NULL ||
+			 ( ammo != NULL && !idStr::Icmpn( ammo, fitted[ i ].ammo, idStr::Length( fitted[ i ].ammo ) ) ) ) {
+			return fitted[ i ].design;
+		}
+	}
+	return XH_NONE;
+}
+
+/*
+================
+XH_LookupDesign
 
 The weapon in hand names the same design frame after frame, so the last
-answer is kept with its material: the lookup costs a compare, not a string.
+answer is kept with what it was asked: the lookup costs a few compares, not
+a search.
 ================
 */
 typedef struct xhDesignCache_s {
 	idStr				name;
+	idStr				vehicleClass;
+	idStr				vehicleAmmo;
+	idStr				vehicleDesign;
+	bool				vehicle;
 	xhDesign_t			design;
 	const idMaterial *	material;
 	bool				valid;
 } xhDesignCache_t;
 static xhDesignCache_t xhDesignCache;
 
-static const xhDesignCache_t &XH_LookupDesign( const char *name ) {
+static const xhDesignCache_t &XH_LookupDesign( const char *name, bool vehicle, const char *vehicleClass, const char *vehicleAmmo, const char *vehicleDesign ) {
 	xhDesignCache_t &cache = xhDesignCache;
 	if ( name == NULL ) {
 		name = "";
 	}
-	if ( !cache.valid || cache.name.Icmp( name ) != 0 ) {
+	if ( !vehicle ) {
+		vehicleClass = vehicleAmmo = vehicleDesign = "";
+	}
+	vehicleClass = ( vehicleClass != NULL ) ? vehicleClass : "";
+	vehicleAmmo = ( vehicleAmmo != NULL ) ? vehicleAmmo : "";
+	vehicleDesign = ( vehicleDesign != NULL ) ? vehicleDesign : "";
+	if ( !cache.valid || cache.vehicle != vehicle || cache.name.Icmp( name ) != 0 || cache.vehicleClass.Icmp( vehicleClass ) != 0 ||
+		 cache.vehicleAmmo.Icmp( vehicleAmmo ) != 0 || cache.vehicleDesign.Icmp( vehicleDesign ) != 0 ) {
 		cache.name = name;
-		cache.design = XH_ClassifyMaterial( name );
-		cache.material = ( cache.design != XH_NONE ) ? declManager->FindMaterial( name ) : NULL;
+		cache.vehicle = vehicle;
+		cache.vehicleClass = vehicleClass;
+		cache.vehicleAmmo = vehicleAmmo;
+		cache.vehicleDesign = vehicleDesign;
+		cache.design = vehicle ? XH_ClassifyVehicle( vehicleClass, vehicleAmmo, vehicleDesign ) : XH_NONE;
+		if ( cache.design == XH_NONE ) {
+			cache.design = XH_ClassifyMaterial( name );
+		}
+		// the vehicles' own designs are strokes: they have no art to find
+		cache.material = ( cache.design != XH_NONE && !XH_IsVehicleDesign( cache.design ) ) ? declManager->FindMaterial( name ) : NULL;
 		cache.valid = true;
 	}
 	return cache;
 }
 
+static const xhDesignCache_t &XH_LookupDesign( const crosshairSignals_t &signals ) {
+	return XH_LookupDesign( signals.design, signals.vehicle, signals.vehicleClass, signals.vehicleAmmo, signals.vehicleDesign );
+}
+
 static xhDesign_t XH_DesignForMaterial( const char *name ) {
-	return XH_LookupDesign( name ).design;
+	return XH_LookupDesign( name, false, NULL, NULL, NULL ).design;
 }
 
 /*
@@ -605,6 +751,13 @@ typedef struct xhFrame_s {
 	int		time;			// game time
 	float	seconds;
 	int		shotAge;		// ms since the last shot
+	int		shots;			// shots since the design came up
+	float	sustain;		// held fire, slowly: the spool and the spread
+	float	heat;
+	bool	hasHeat;		// the gun reports barrel heat
+	float	overheat;
+	float	friendly;
+	float	range;			// out of reach
 } xhFrame_t;
 
 static idVec4 XH_Ink( const xhCanvas &canvas, const xhFrame_t &f, float alpha ) {
@@ -974,6 +1127,608 @@ static void XH_DrawNapalm( xhCanvas &canvas, const xhFrame_t &f, const idMateria
 /*
 ===============================================================================
 
+	The vehicles' designs.
+
+	Drawn from strokes, with no stock art behind them, so each stroke carries
+	its own dark sheath the way the stock art's ink does.  A design is drawn
+	twice, sheaths and then ink, so no stroke's sheath falls across another
+	stroke's ink where they meet.
+
+===============================================================================
+*/
+static int xhStrokePass = -1;			// 0 sheaths, 1 ink, -1 both
+
+static bool XH_SheathPass( void ) { return xhStrokePass != 1; }
+static bool XH_InkPass( void ) { return xhStrokePass != 0; }
+
+static idVec4 XH_Sheath( const idVec4 &ink ) {
+	return idVec4( 0.0f, 0.0f, 0.0f, ink.w * XH_SHEATH_ALPHA );
+}
+
+// ink drawn toward a state's color, keeping its alpha
+static idVec4 XH_Tint( const idVec4 &ink, const idVec4 &color, float amount ) {
+	if ( amount <= 0.0f ) {
+		return ink;
+	}
+	idVec4 mixed = XH_Mix( ink, color, idMath::ClampFloat( 0.0f, 1.0f, amount ) );
+	mixed.w = ink.w;
+	return mixed;
+}
+
+// barrel heat: the player's color while cool, amber past half, red at the limit
+static idVec4 XH_HeatInk( const idVec4 &ink, float heat ) {
+	if ( heat < 0.8f ) {
+		return XH_Tint( ink, colorCrosshairWarm, ( heat - 0.45f ) / 0.35f );
+	}
+	idVec4 hot = XH_Mix( colorCrosshairWarm, colorCrosshairHot, idMath::ClampFloat( 0.0f, 1.0f, ( heat - 0.8f ) / 0.2f ) );
+	hot.w = ink.w;
+	return hot;
+}
+
+// 1 as a shot leaves, gone after ms
+static float XH_ShotFlash( const xhFrame_t &f, int ms ) {
+	if ( f.shotAge < 0 || f.shotAge >= ms ) {
+		return 0.0f;
+	}
+	const float left = 1.0f - (float)f.shotAge / (float)ms;
+	return left * left;
+}
+
+static void XH_Stroke( xhCanvas &canvas, const idVec2 &from, const idVec2 &to, float width, const idVec4 &ink ) {
+	idVec2 along = to - from;
+	const float length = along.Length();
+	if ( length < 0.001f || ink.w <= 0.004f ) {
+		return;
+	}
+	along *= 1.0f / length;
+	const idVec2 middle = ( from + to ) * 0.5f;
+	if ( XH_SheathPass() ) {
+		canvas.Box( middle, along, 0.5f * length + XH_SHEATH, 0.5f * width + XH_SHEATH, XH_Sheath( ink ) );
+	}
+	if ( XH_InkPass() ) {
+		canvas.Box( middle, along, 0.5f * length, 0.5f * width, ink );
+	}
+}
+
+static void XH_SpokeStroke( xhCanvas &canvas, float bearing, float inner, float outer, float width, const idVec4 &ink ) {
+	const idVec2 direction = xhCanvas::Bearing( bearing );
+	XH_Stroke( canvas, direction * inner, direction * outer, width, ink );
+}
+
+static void XH_ArcStroke( xhCanvas &canvas, float radius, float width, float from, float to, const idVec4 &ink ) {
+	if ( ink.w <= 0.004f || to - from <= 0.05f || radius <= 0.0f ) {
+		return;
+	}
+	if ( XH_SheathPass() ) {
+		const float pad = RAD2DEG( XH_SHEATH / Max( radius, 1.0f ) );
+		canvas.Arc( radius, width + 2.0f * XH_SHEATH, from - pad, to + pad, XH_Sheath( ink ) );
+	}
+	if ( XH_InkPass() ) {
+		canvas.Arc( radius, width, from, to, ink );
+	}
+}
+
+static void XH_DotStroke( xhCanvas &canvas, const idVec2 &center, float radius, const idVec4 &ink ) {
+	if ( ink.w <= 0.004f || radius <= 0.0f ) {
+		return;
+	}
+	if ( XH_SheathPass() ) {
+		canvas.Disc( center, radius + XH_SHEATH, XH_Sheath( ink ) );
+	}
+	if ( XH_InkPass() ) {
+		canvas.Disc( center, radius, ink );
+	}
+}
+
+// a square stood on its point
+static void XH_DiamondStroke( xhCanvas &canvas, const idVec2 &center, float half, const idVec4 &ink ) {
+	if ( ink.w <= 0.004f || half <= 0.0f ) {
+		return;
+	}
+	const idVec2 diagonal( HITMARKER_DIAGONAL, HITMARKER_DIAGONAL );
+	if ( XH_SheathPass() ) {
+		canvas.Box( center, diagonal, half + XH_SHEATH, half + XH_SHEATH, XH_Sheath( ink ) );
+	}
+	if ( XH_InkPass() ) {
+		canvas.Box( center, diagonal, half, half, ink );
+	}
+}
+
+// joined strokes; each segment runs on by half the width so the corners close
+static void XH_PathStroke( xhCanvas &canvas, const idVec2 *points, int count, float width, const idVec4 &ink ) {
+	for ( int i = 0; i + 1 < count; i++ ) {
+		idVec2 along = points[ i + 1 ] - points[ i ];
+		const float length = along.Length();
+		if ( length < 0.001f ) {
+			continue;
+		}
+		along *= 1.0f / length;
+		const idVec2 from = ( i > 0 ) ? points[ i ] - along * ( 0.5f * width ) : points[ i ];
+		const idVec2 to = ( i + 2 < count ) ? points[ i + 1 ] + along * ( 0.5f * width ) : points[ i + 1 ];
+		XH_Stroke( canvas, from, to, width, ink );
+	}
+}
+
+// one corner of a box: the point on a diagonal, its arms back along the axes
+static void XH_CornerStroke( xhCanvas &canvas, float bearing, float reach, float arm, float width, const idVec4 &ink ) {
+	const idVec2 corner = xhCanvas::Bearing( bearing ) * reach;
+	const idVec2 horizontal( corner.x > 0.0f ? -1.0f : 1.0f, 0.0f );
+	const idVec2 vertical( 0.0f, corner.y > 0.0f ? -1.0f : 1.0f );
+	const idVec2 points[ 3 ] = { corner + horizontal * arm, corner, corner + vertical * arm };
+	XH_PathStroke( canvas, points, 3, width, ink );
+}
+
+// hold fire: a cross over the aim point
+static void XH_DrawHoldFire( xhCanvas &canvas, const xhFrame_t &f, float reach ) {
+	if ( f.friendly <= 0.02f ) {
+		return;
+	}
+	idVec4 ink = colorCockpitFriendly;
+	ink.w = f.alpha * f.open * f.friendly;
+	const float r = reach * ( 0.6f + 0.4f * f.friendly );
+	XH_SpokeStroke( canvas, 45.0f, -r, r, 1.6f, ink );
+	XH_SpokeStroke( canvas, 135.0f, -r, r, 1.6f, ink );
+}
+
+// out of reach: a broken ring round the design
+static void XH_DrawOutOfRange( xhCanvas &canvas, const xhFrame_t &f, const idVec4 &ink, float radius ) {
+	if ( f.range <= 0.02f ) {
+		return;
+	}
+	idVec4 dash = ink;
+	dash.w *= 0.45f * f.range;
+	for ( int i = 0; i < 12; i++ ) {
+		const float middle = 30.0f * (float)i + 15.0f;
+		XH_ArcStroke( canvas, radius, 1.0f, middle - 6.0f, middle + 6.0f, dash );
+	}
+}
+
+/*
+================
+XH_DrawWalkerMgun
+
+The Strogg walker's twin chainguns: two chamfered rails either side of a
+diamond.  The rails come in from the sides; the rail of the barrel that fired
+jumps out and lights its tick, so the two guns read in turn, and a long burst
+walks both rails out as the spread opens.
+================
+*/
+static void XH_DrawWalkerMgun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const float bloom = 4.0f * f.sustain + 1.2f * f.kick - 0.8f * f.punch + 2.0f * f.standby;
+	const float recoil = XH_ShotFlash( f, 140 ) * f.motion;
+	const bool leftFired = ( f.shots & 1 ) != 0;
+
+	for ( int side = -1; side <= 1; side += 2 ) {
+		const float sx = (float)side;
+		const float turn = ( ( side < 0 ) == leftFired ) ? recoil : 0.0f;
+		const float x = sx * ( 10.0f + bloom + 2.2f * turn + 14.0f * ( 1.0f - f.slide ) );
+		const float chamfer = -sx * 3.0f;
+		const idVec2 rail[ 4 ] = { idVec2( x + chamfer, -9.0f ), idVec2( x, -6.0f ), idVec2( x, 6.0f ), idVec2( x + chamfer, 9.0f ) };
+
+		XH_PathStroke( canvas, rail, 4, 2.0f, ink );
+		XH_Stroke( canvas, idVec2( x + sx * 2.5f, 0.0f ), idVec2( x + sx * ( 6.0f + 1.5f * turn ), 0.0f ), 1.6f,
+				   XH_Ink( canvas, f, f.open * ( 0.55f + 0.45f * turn ) ) );
+	}
+
+	XH_DiamondStroke( canvas, vec2_origin, 1.5f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawWalkerRockets
+
+The walker's rocket pod: a ring of six segments, one to a rocket.  A segment
+goes dark as its rocket leaves and they light again in order as the pod
+reloads.  A lock turns the ring a twelfth round and draws it tight, yellow
+while the pod is acquiring and red once it holds, and closes two brackets on
+it.
+================
+*/
+static void XH_DrawWalkerRockets( xhCanvas &canvas, const xhFrame_t &f, const crosshairSignals_t &signals ) {
+	const int tubes = ( signals.clipSize >= 2 && signals.clipSize <= 12 ) ? signals.clipSize : 6;
+	const int loaded = ( signals.clip >= 0 ) ? Min( signals.clip, tubes ) : tubes;
+	const float locked = XH_EaseInOut( f.lock );
+	const float radius = 15.0f - 2.5f * locked + 1.6f * f.kick - 0.6f * f.punch + 10.0f * ( 1.0f - f.slide );
+	const float span = 360.0f / (float)tubes;
+	const float half = 0.5f * span - 7.0f;
+	const float turn = 0.5f * span * locked - 40.0f * ( 1.0f - f.slide );
+	const idVec4 lockColor = ( f.lock > 0.98f ) ? colorCrosshairLocked : colorCrosshairAcquire;
+	const idVec4 ink = XH_Tint( XH_Ink( canvas, f, f.open ), lockColor, Min( 1.0f, f.lock * 2.0f ) * 0.85f );
+	const idVec4 ghost = XH_Ink( canvas, f, 0.24f * f.open );
+	const float refill = ( loaded == 0 && signals.reloadProgress >= 0.0f ) ? idMath::ClampFloat( 0.0f, 1.0f, signals.reloadProgress ) : 0.0f;
+
+	for ( int i = 0; i < tubes; i++ ) {
+		const float middle = span * (float)i + turn;
+		const float from = middle - half;
+		const float to = middle + half;
+		const float lit = ( i < loaded ) ? 1.0f : idMath::ClampFloat( 0.0f, 1.0f, refill * (float)tubes - (float)i );
+		const float split = from + ( to - from ) * lit;
+
+		XH_ArcStroke( canvas, radius, 2.4f, from, split, ink );
+		XH_ArcStroke( canvas, radius, 2.4f, split, to, ghost );
+	}
+
+	// the lock's brackets close in from either side
+	if ( f.lock > 0.02f ) {
+		idVec4 bracket = ink;
+		bracket.w *= Min( 1.0f, f.lock * 2.0f );
+		const float reach = radius + 4.0f + 6.0f * ( 1.0f - locked ) + 2.0f * f.lockFlash;
+		XH_ArcStroke( canvas, reach, 1.6f, 60.0f, 120.0f, bracket );
+		XH_ArcStroke( canvas, reach, 1.6f, 240.0f, 300.0f, bracket );
+	}
+
+	XH_ArcStroke( canvas, 3.2f * f.seat, 1.3f, 0.0f, 360.0f * f.slide, ink );
+	if ( locked > 0.02f ) {
+		idVec4 core = ink;
+		core.w *= locked;
+		XH_DotStroke( canvas, vec2_origin, 1.2f, core );
+	}
+}
+
+/*
+================
+XH_DrawTankCannon
+
+The hover tank's cannon: an artillery sight.  Two long bars carry the
+recharge, lighting from their outer ends in until the next shell is ready;
+the chevron under the aim point drops with the shot and climbs back as the
+bars fill, and the range ladder below opens out while the sight is zoomed.
+================
+*/
+static void XH_DrawTankCannon( xhCanvas &canvas, const xhFrame_t &f, const crosshairSignals_t &signals ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const idVec4 ghost = XH_Ink( canvas, f, 0.28f * f.open );
+	const idVec4 full = XH_Mix( ink, idVec4( 1.0f, 1.0f, 1.0f, ink.w ), 0.6f * f.ready );
+	const float zoom = XH_EaseInOut( f.zoom );
+	const float away = 22.0f * ( 1.0f - f.slide );
+
+	float charge = 1.0f;
+	if ( f.reload > 0.02f && signals.reloadProgress >= 0.0f ) {
+		charge = idMath::ClampFloat( 0.0f, 1.0f, signals.reloadProgress );
+	} else if ( f.cycle < 1.0f ) {
+		charge = f.cycle;
+	}
+
+	const float inner = 8.0f + 2.5f * Max( 0.0f, f.kick ) + away;
+	const float outer = inner + 16.0f + 5.0f * zoom;
+	const float width = 2.0f - 0.5f * zoom;
+	for ( int side = -1; side <= 1; side += 2 ) {
+		const float sx = (float)side;
+		const float split = outer + ( inner - outer ) * charge;
+
+		XH_Stroke( canvas, idVec2( sx * outer, 0.0f ), idVec2( sx * split, 0.0f ), width, charge >= 1.0f ? full : ink );
+		XH_Stroke( canvas, idVec2( sx * split, 0.0f ), idVec2( sx * inner, 0.0f ), width, ghost );
+		XH_Stroke( canvas, idVec2( sx * outer, -2.5f ), idVec2( sx * outer, 2.5f ), 1.6f, ink );
+	}
+
+	// the post over the aim point, and the chevron under it
+	XH_Stroke( canvas, idVec2( 0.0f, -6.0f - 0.5f * away ), idVec2( 0.0f, -11.0f - 0.5f * away ), 1.6f, ink );
+	const float drop = 4.0f * Max( 0.0f, f.kick ) + 3.0f * ( 1.0f - charge );
+	const idVec2 chevron[ 3 ] = { idVec2( -4.5f, 6.0f + drop ), idVec2( 0.0f, 1.6f + drop ), idVec2( 4.5f, 6.0f + drop ) };
+	XH_PathStroke( canvas, chevron, 3, 1.8f, ink );
+
+	// the range ladder: drawn down as the sight assembles, spread wider when zoomed
+	const float top = 10.0f + drop;
+	const float length = ( 12.0f + 5.0f * zoom ) * f.slide;
+	XH_Stroke( canvas, idVec2( 0.0f, top ), idVec2( 0.0f, top + length ), 1.2f, ink );
+	static const float rungs[ 3 ] = { 0.25f, 0.6f, 0.95f };
+	static const float widths[ 3 ] = { 3.5f, 2.6f, 1.8f };
+	for ( int i = 0; i < 3; i++ ) {
+		const float y = top + ( 12.0f + 5.0f * zoom ) * rungs[ i ];
+		if ( y > top + length ) {
+			break;
+		}
+		const float w = widths[ i ] * ( 1.0f + 0.6f * zoom );
+		XH_Stroke( canvas, idVec2( -w, y ), idVec2( w, y ), 1.2f, ink );
+	}
+}
+
+/*
+================
+XH_DrawTankMgun
+
+The hover tank's machinegun: three prongs round a dot.  They turn as the gun
+keeps firing and open out with its spread.
+================
+*/
+static void XH_DrawTankMgun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const idVec4 faint = XH_Ink( canvas, f, 0.55f * f.open );
+	const float bloom = 3.0f * f.sustain + 1.5f * f.kick - 0.7f * f.punch + 2.0f * f.standby + 12.0f * ( 1.0f - f.slide );
+	const float turn = f.spinPhase - 60.0f * ( 1.0f - f.slide );
+
+	for ( int i = 0; i < 3; i++ ) {
+		const float bearing = 120.0f * (float)i + turn;
+		XH_SpokeStroke( canvas, bearing, 5.0f + bloom, 11.0f + bloom, 2.0f, ink );
+		XH_ArcStroke( canvas, 12.5f + bloom, 1.2f, bearing + 42.0f, bearing + 78.0f, faint );
+	}
+	XH_DotStroke( canvas, vec2_origin, 1.1f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawTramGun
+
+The tram's Strogg gun: two fanged jaws round the aim.  The fangs bite in and
+chatter at the gun's rate while it fires, and a long burst forces the jaws
+apart.
+================
+*/
+static void XH_DrawTramGun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const float gape = 3.0f * f.sustain + 1.0f * f.kick - 0.6f * f.punch + 2.0f * f.standby + 12.0f * ( 1.0f - f.slide );
+	const float radius = 12.0f + gape;
+
+	for ( int side = 0; side < 2; side++ ) {
+		const float centre = side ? 90.0f : 270.0f;
+		XH_ArcStroke( canvas, radius, 2.0f, centre - 68.0f, centre + 68.0f, ink );
+		for ( int i = -1; i <= 1; i++ ) {
+			const float chatter = 0.9f * f.fire * f.motion * XH_Flicker( side * 3 + i + 1, f.time );
+			const float bite = ( i == 0 ? 4.5f : 3.2f ) + 1.5f * f.fire + chatter;
+			XH_SpokeStroke( canvas, centre + 34.0f * (float)i, radius - bite, radius - 0.5f, i == 0 ? 1.8f : 1.4f, ink );
+		}
+	}
+	// the jaws' hinges, over and under the aim
+	XH_SpokeStroke( canvas, 0.0f, radius + 3.0f, radius + 6.5f, 1.6f, XH_Ink( canvas, f, 0.8f * f.open ) );
+	XH_SpokeStroke( canvas, 180.0f, radius + 3.0f, radius + 6.5f, 1.6f, XH_Ink( canvas, f, 0.8f * f.open ) );
+	XH_DotStroke( canvas, vec2_origin, 1.05f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawFlatbedGun
+
+The flatbed's pintle gun: a marine diamond broken at its points, with a tick
+off each point.  It turns into place, and opens out as the gun's spread does.
+================
+*/
+static void XH_DrawFlatbedGun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const float radius = 11.0f + 3.0f * f.sustain + 1.5f * f.kick - 0.6f * f.punch + 2.0f * f.standby + 10.0f * ( 1.0f - f.slide );
+	const float turn = 45.0f * ( 1.0f - f.slide );
+
+	for ( int i = 0; i < 4; i++ ) {
+		const idVec2 a = xhCanvas::Bearing( 90.0f * (float)i + turn ) * radius;
+		const idVec2 b = xhCanvas::Bearing( 90.0f * (float)( i + 1 ) + turn ) * radius;
+		XH_Stroke( canvas, a + ( b - a ) * 0.22f, a + ( b - a ) * 0.78f, 2.0f, ink );
+		XH_SpokeStroke( canvas, 90.0f * (float)i + turn, radius + 2.5f, radius + 6.5f, 1.6f, ink );
+	}
+	XH_DotStroke( canvas, vec2_origin, 1.05f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawSpeederMgun
+
+The speeder bike's guns: two chevrons pointing in at the aim, over a short
+horizon.  Each shot snaps the chevrons in; a long burst opens them out and
+draws a fainter pair behind them, like a wake.
+================
+*/
+static void XH_DrawSpeederChevrons( xhCanvas &canvas, float apex, float arm, float height, float width, const idVec4 &ink ) {
+	for ( int side = -1; side <= 1; side += 2 ) {
+		const float sx = (float)side;
+		const idVec2 chevron[ 3 ] = { idVec2( sx * ( apex + arm ), -height ), idVec2( sx * apex, 0.0f ), idVec2( sx * ( apex + arm ), height ) };
+		XH_PathStroke( canvas, chevron, 3, width, ink );
+	}
+}
+
+static void XH_DrawSpeederMgun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 ink = XH_Ink( canvas, f, f.open );
+	const float spread = 2.5f * f.sustain + 1.2f * f.kick - 0.6f * f.punch + 2.0f * f.standby + 14.0f * ( 1.0f - f.slide );
+	const float snap = -1.4f * XH_ShotFlash( f, 90 ) * f.motion;
+	const float apex = 9.0f + spread + snap;
+
+	XH_DrawSpeederChevrons( canvas, apex, 4.0f, 4.5f, 2.0f, ink );
+	if ( f.sustain > 0.02f ) {
+		XH_DrawSpeederChevrons( canvas, apex + 5.0f, 3.5f, 4.0f, 1.4f, XH_Ink( canvas, f, 0.45f * f.sustain * f.open ) );
+	}
+	XH_Stroke( canvas, idVec2( -4.5f, 7.5f ), idVec2( 4.5f, 7.5f ), 1.4f, XH_Ink( canvas, f, 0.8f * f.open * f.slide ) );
+	XH_DotStroke( canvas, vec2_origin, 1.0f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawSpeederCannon
+
+The speeder bike's cannon: a ring between the bike's chevrons.  The shot
+throws the ring out and empties it; it draws itself back round as the next
+shell comes up, and flashes once when it is ready.
+================
+*/
+static void XH_DrawSpeederCannon( xhCanvas &canvas, const xhFrame_t &f ) {
+	const float wait = 1.0f - f.cycle;
+	const idVec4 ink = XH_Mix( XH_Ink( canvas, f, f.open ), idVec4( 1.0f, 1.0f, 1.0f, f.open * f.alpha ), 0.6f * f.ready );
+	const idVec4 ghost = XH_Ink( canvas, f, 0.22f * f.open );
+	const float radius = 9.5f + 2.2f * Max( 0.0f, f.kick ) - 0.6f * f.punch + 1.5f * f.standby + 6.0f * ( 1.0f - f.slide );
+	const float sweep = 360.0f * ( ( f.cycle < 1.0f ) ? f.cycle : f.slide );
+
+	XH_ArcStroke( canvas, radius, 2.0f, 0.0f, sweep, ink );
+	XH_ArcStroke( canvas, radius, 2.0f, sweep, 360.0f, ghost );
+	XH_DrawSpeederChevrons( canvas, radius + 5.0f + 2.0f * f.kick + 3.0f * wait + 10.0f * ( 1.0f - f.slide ), 3.0f, 3.5f, 1.8f, ink );
+	XH_SpokeStroke( canvas, 180.0f, radius + 3.0f, radius + 6.5f, 1.6f, ink );
+	XH_DotStroke( canvas, vec2_origin, 1.0f * f.seat, ink );
+}
+
+/*
+================
+XH_DrawTurretChaingun
+
+The chaingun turret: three barrel arcs that spin up with the gun, over a
+heat gauge that fills under the ring, amber and then red as the barrels warm.
+An overheated gun throws its arcs apart and blinks the gauge until it has
+vented.
+================
+*/
+static void XH_DrawTurretChaingun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4 base = XH_Ink( canvas, f, f.open * ( 1.0f - 0.45f * f.overheat ) );
+	const float radius = 11.0f - 2.0f * XH_EaseInOut( f.zoom ) + 1.0f * f.kick - 0.6f * f.punch + 2.5f * f.overheat + 10.0f * ( 1.0f - f.slide );
+	const float half = 40.0f - 18.0f * f.overheat;
+	const float turn = f.spinPhase - 60.0f * ( 1.0f - f.slide );
+
+	for ( int i = 0; i < 3; i++ ) {
+		const float middle = 120.0f * (float)i + turn;
+		XH_ArcStroke( canvas, radius, 2.0f, middle - half, middle + half, base );
+	}
+	XH_DotStroke( canvas, vec2_origin, 1.05f * f.seat, XH_Ink( canvas, f, f.open ) );
+
+	if ( !f.hasHeat ) {
+		return;
+	}
+	// the gauge, from under the right of the ring round to the left
+	const float from = 110.0f, to = 250.0f;
+	const float gauge = radius + 5.5f;
+	const float split = from + ( to - from ) * idMath::ClampFloat( 0.0f, 1.0f, f.heat );
+	idVec4 hot = XH_HeatInk( XH_Ink( canvas, f, f.open ), f.heat );
+	if ( f.overheat > 0.02f ) {
+		const float blink = f.pulse > 0.5f ? 0.55f + 0.45f * idMath::Cos( f.seconds * 11.0f ) : 1.0f;
+		hot = XH_Tint( hot, colorCrosshairHot, f.overheat );
+		hot.w *= XH_Lerp( 1.0f, blink, f.overheat );
+	}
+	XH_ArcStroke( canvas, gauge, 1.6f, from, split, hot );
+	XH_ArcStroke( canvas, gauge, 1.6f, split, to, XH_Ink( canvas, f, 0.22f * f.open ) );
+	XH_SpokeStroke( canvas, from, gauge - 1.8f, gauge + 1.8f, 1.2f, XH_Ink( canvas, f, 0.7f * f.open ) );
+	XH_SpokeStroke( canvas, to, gauge - 1.8f, gauge + 1.8f, 1.2f, XH_Ink( canvas, f, 0.7f * f.open ) );
+}
+
+/*
+================
+XH_DrawPulseCannon
+
+The Awakening's pulse cannon: four corners round a ring, with a heat ladder
+either side.  The two barrels' ticks light in turn as they fire; heat climbs
+the ladders, amber then red, and an overheat folds the corners back until the
+cannon has cooled.  A friend under the crosshair turns it red and crosses the
+ring out; a target out of reach opens the corners, fades them and rings them
+with dashes.
+================
+*/
+static void XH_DrawPulseCannon( xhCanvas &canvas, const xhFrame_t &f ) {
+	const float reach = 13.0f + 1.0f * f.kick - 0.6f * f.punch + 4.0f * f.overheat + 5.0f * f.range + 12.0f * ( 1.0f - f.slide );
+	const idVec4 plain = XH_Tint( XH_Ink( canvas, f, f.open * ( 1.0f - 0.45f * f.range ) * ( 1.0f - 0.4f * f.overheat ) ),
+								  colorCockpitFriendly, 0.85f * f.friendly );
+
+	for ( int i = 0; i < 4; i++ ) {
+		XH_CornerStroke( canvas, 45.0f + 90.0f * (float)i, reach, 5.0f, 1.8f, plain );
+	}
+
+	// the barrels take turns
+	const float recoil = XH_ShotFlash( f, 120 ) * f.motion;
+	const bool leftFired = ( f.shots & 1 ) != 0;
+	for ( int side = -1; side <= 1; side += 2 ) {
+		const float lit = ( ( side < 0 ) == leftFired ) ? recoil : 0.0f;
+		const float sx = (float)side;
+		XH_Stroke( canvas, idVec2( sx * ( 6.0f + 1.0f * lit ), 0.0f ), idVec2( sx * ( 9.5f + 1.5f * lit ), 0.0f ), 1.5f,
+				   XH_Tint( XH_Ink( canvas, f, f.open * ( 0.6f + 0.4f * lit ) ), colorCockpitFriendly, 0.85f * f.friendly ) );
+	}
+	XH_ArcStroke( canvas, 3.0f * f.seat, 1.3f, 0.0f, 360.0f * f.slide, plain );
+	XH_DrawHoldFire( canvas, f, 6.0f );
+
+	if ( f.hasHeat ) {
+		const float x = reach + 5.0f;
+		const float split = 8.0f - 16.0f * idMath::ClampFloat( 0.0f, 1.0f, f.heat );
+		idVec4 hot = XH_HeatInk( XH_Ink( canvas, f, f.open ), f.heat );
+		if ( f.overheat > 0.02f ) {
+			const float blink = f.pulse > 0.5f ? 0.55f + 0.45f * idMath::Cos( f.seconds * 11.0f ) : 1.0f;
+			hot = XH_Tint( hot, colorCrosshairHot, f.overheat );
+			hot.w *= XH_Lerp( 1.0f, blink, f.overheat );
+		}
+		const idVec4 track = XH_Ink( canvas, f, 0.22f * f.open );
+		for ( int side = -1; side <= 1; side += 2 ) {
+			const float sx = (float)side;
+			XH_Stroke( canvas, idVec2( sx * x, 8.0f ), idVec2( sx * x, split ), 1.6f, hot );
+			XH_Stroke( canvas, idVec2( sx * x, split ), idVec2( sx * x, -8.0f ), 1.6f, track );
+		}
+	}
+	XH_DrawOutOfRange( canvas, f, plain, reach + 11.0f );
+}
+
+/*
+================
+XH_DrawSpaceMissiles
+
+The Awakening's missile turret: a lock box.  Its corners close on a target,
+blinking yellow while the lock builds, and snap tight in green round a
+diamond once it holds.  The pips under it are the magazine: they go dark as
+missiles leave and light again as they load.
+================
+*/
+static void XH_DrawSpaceMissiles( xhCanvas &canvas, const xhFrame_t &f, const crosshairSignals_t &signals ) {
+	const float acquiring = idMath::ClampFloat( 0.0f, 1.0f, f.lock * 2.0f );
+	const float locked = XH_EaseInOut( idMath::ClampFloat( 0.0f, 1.0f, ( f.lock - 0.5f ) * 2.0f ) );
+	const float half = 18.0f - 5.0f * acquiring - 4.0f * locked + 5.0f * f.range + 1.2f * f.kick - 0.6f * f.punch + 12.0f * ( 1.0f - f.slide );
+	const float blink = ( f.pulse > 0.5f && acquiring > 0.02f && locked < 0.98f ) ? 0.7f + 0.3f * idMath::Cos( f.seconds * 20.0f ) : 1.0f;
+
+	idVec4 ink = XH_Ink( canvas, f, f.open * ( 1.0f - 0.45f * f.range ) );
+	ink = XH_Tint( ink, colorCockpitAcquire, 0.85f * acquiring * ( 1.0f - locked ) );
+	ink = XH_Tint( ink, colorCockpitLocked, 0.85f * locked );
+	ink = XH_Tint( ink, colorCockpitFriendly, 0.85f * f.friendly );
+	idVec4 corners = ink;
+	corners.w *= blink;
+
+	const float reach = half * idMath::SQRT_TWO;
+	for ( int i = 0; i < 4; i++ ) {
+		XH_CornerStroke( canvas, 45.0f + 90.0f * (float)i, reach, 6.0f - 1.5f * locked, 2.0f, corners );
+	}
+
+	// the aim: an open cross, and a diamond round it once the lock holds
+	for ( int i = 0; i < 4; i++ ) {
+		XH_SpokeStroke( canvas, 90.0f * (float)i, 1.6f, 1.6f + 2.6f * f.seat, 1.5f, ink );
+	}
+	if ( locked > 0.02f ) {
+		idVec4 diamond = ink;
+		diamond.w *= locked;
+		const float r = 6.0f + 3.0f * ( 1.0f - locked ) + 2.0f * f.lockFlash;
+		for ( int i = 0; i < 4; i++ ) {
+			const idVec2 a = xhCanvas::Bearing( 90.0f * (float)i ) * r;
+			const idVec2 b = xhCanvas::Bearing( 90.0f * (float)( i + 1 ) ) * r;
+			XH_Stroke( canvas, a + ( b - a ) * 0.18f, a + ( b - a ) * 0.82f, 1.4f, diamond );
+		}
+	}
+	XH_DrawHoldFire( canvas, f, 7.0f );
+
+	// the magazine
+	if ( signals.clipSize >= 1 && signals.clipSize <= 12 && signals.clip >= 0 ) {
+		const float y = half + 5.0f;
+		const float pitch = 4.0f;
+		const float left = -0.5f * pitch * (float)( signals.clipSize - 1 );
+		const float loading = ( signals.reloadProgress >= 0.0f ) ? idMath::ClampFloat( 0.0f, 1.0f, signals.reloadProgress ) : 0.0f;
+		for ( int i = 0; i < signals.clipSize; i++ ) {
+			float lit = 0.22f;
+			if ( i < signals.clip ) {
+				lit = 1.0f;
+			} else if ( i == signals.clip ) {
+				lit = 0.22f + 0.5f * loading;
+			}
+			const float pop = ( i == signals.clip - 1 ) ? 0.8f * xhState.clipPop : 0.0f;
+			XH_Stroke( canvas, idVec2( left + pitch * (float)i, y - pop ), idVec2( left + pitch * (float)i, y + 2.6f ), 1.6f,
+					   XH_Ink( canvas, f, f.open * lit ) );
+		}
+	}
+	XH_DrawOutOfRange( canvas, f, ink, reach + 5.0f );
+}
+
+static void XH_DrawVehicle( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design, const crosshairSignals_t &signals ) {
+	switch ( design ) {
+		case XH_WALKER_MGUN:		XH_DrawWalkerMgun( canvas, f ); break;
+		case XH_WALKER_ROCKETS:		XH_DrawWalkerRockets( canvas, f, signals ); break;
+		case XH_TANK_CANNON:		XH_DrawTankCannon( canvas, f, signals ); break;
+		case XH_TANK_MGUN:			XH_DrawTankMgun( canvas, f ); break;
+		case XH_TRAM_GUN:			XH_DrawTramGun( canvas, f ); break;
+		case XH_FLATBED_GUN:		XH_DrawFlatbedGun( canvas, f ); break;
+		case XH_SPEEDER_MGUN:		XH_DrawSpeederMgun( canvas, f ); break;
+		case XH_SPEEDER_CANNON:		XH_DrawSpeederCannon( canvas, f ); break;
+		case XH_TURRET_CHAINGUN:	XH_DrawTurretChaingun( canvas, f ); break;
+		case XH_PULSE_CANNON:		XH_DrawPulseCannon( canvas, f ); break;
+		case XH_SPACE_MISSILES:		XH_DrawSpaceMissiles( canvas, f, signals ); break;
+		default:					break;
+	}
+}
+
+/*
+===============================================================================
+
 	Overlays every design shares.
 
 ===============================================================================
@@ -1164,6 +1919,15 @@ static void XH_ReadSignals( const rvWeapon *weapon, const rvVehicleWeapon *vehic
 		signals.design = xhTest.GetString( "design" );
 		signals.weaponKey = idStr::Hash( signals.design );
 	}
+	if ( xhTest.FindKey( "vehicle" ) ) {
+		signals.vehicle = true;
+		signals.vehicleDesign = xhTest.GetString( "vehicle" );
+		signals.weaponKey = idStr::Hash( signals.vehicleDesign ) ^ 0x10000;
+	}
+	signals.heat = xhTest.GetFloat( "heat", va( "%f", signals.heat ) );
+	signals.overheated = xhTest.GetBool( "overheat", signals.overheated ? "1" : "0" );
+	signals.friendly = xhTest.GetBool( "friendly", signals.friendly ? "1" : "0" );
+	signals.outOfRange = xhTest.GetBool( "range", signals.outOfRange ? "1" : "0" );
 	signals.raised = xhTest.GetBool( "raised", signals.raised ? "1" : "0" );
 	signals.rising = xhTest.GetBool( "rising", signals.rising ? "1" : "0" );
 	signals.firing = xhTest.GetBool( "fire", signals.firing ? "1" : "0" );
@@ -1233,14 +1997,17 @@ static void XH_Advance( const crosshairSignals_t &signals, bool shown, xhDesign_
 
 	// shots.  Every weapon steps the time of its next attack forward when it
 	// fires and never otherwise while it is raised, so the step is the shot,
-	// and its size is how long the weapon will make the player wait.
+	// and its size is how long the weapon will make the player wait.  A
+	// vehicle's gun that has fired its last round of a charge starts to
+	// recharge on the frame of the shot, so for it the recharge is no bar.
 	if ( signals.nextAttackTime > st.lastNextAttack && signals.nextAttackTime > gameLocal.time &&
-		 signals.raised && !signals.reloading && !swapped ) {
+		 signals.raised && ( !signals.reloading || signals.vehicle ) && !swapped ) {
 		st.shotTime = gameLocal.time;
 		st.shotSeconds = st.seconds;
 		st.shotInterval = signals.nextAttackTime - gameLocal.time;
 		st.cycling = ( st.shotInterval >= XH_CYCLE_MIN_INTERVAL );
 		st.kickVelocity += XH_KICK_IMPULSE * xhStyles[ st.design ].kick * ( calm ? 0.3f : 1.0f );
+		st.shots++;
 	}
 	st.lastNextAttack = signals.nextAttackTime;
 
@@ -1266,9 +2033,28 @@ static void XH_Advance( const crosshairSignals_t &signals, bool shown, xhDesign_
 	st.fire = XH_Approach( st.fire, signals.firing ? 1.0f : 0.0f, dt / ( signals.firing ? 0.08f : 0.25f ) );
 	st.empty = XH_Approach( st.empty, signals.empty ? 1.0f : 0.0f, dt / 0.2f );
 	st.zoom = XH_Approach( st.zoom, signals.zoomed ? 1.0f : 0.0f, dt / 0.15f );
-	// the gauntlet's blade turns for as long as the trigger is held
-	const float spin = ( st.design == XH_GAUNTLET ) ? ( signals.firing ? 1.0f : 0.0f ) : signals.spin;
+	// held fire builds slowly and lets go a little faster: a vehicle gun's spool and spread
+	st.sustain = XH_Approach( st.sustain, ( signals.firing && !signals.overheated ) ? 1.0f : 0.0f, dt / ( signals.firing ? 1.2f : 0.7f ) );
+	// the gauntlet's blade turns for as long as the trigger is held, and a
+	// vehicle's rotary gun as it spools
+	float spin = signals.spin;
+	if ( st.design == XH_GAUNTLET ) {
+		spin = signals.firing ? 1.0f : 0.0f;
+	} else if ( st.design == XH_TANK_MGUN || st.design == XH_TURRET_CHAINGUN ) {
+		spin = st.sustain;
+	}
 	st.spin = XH_Approach( st.spin, idMath::ClampFloat( 0.0f, 1.0f, spin ), dt / 0.12f );
+
+	// heat, and what is under the crosshair
+	st.hasHeat = signals.heat >= 0.0f;
+	st.heat = XH_Approach( st.heat, idMath::ClampFloat( 0.0f, 1.0f, signals.heat ), dt / 0.12f );
+	const float wasOverheated = st.overheat;
+	st.overheat = XH_Approach( st.overheat, signals.overheated ? 1.0f : 0.0f, dt / 0.18f );
+	if ( !signals.overheated && wasOverheated >= 1.0f && !steady ) {
+		st.readyFlash = 1.0f;
+	}
+	st.friendly = XH_Approach( st.friendly, signals.friendly ? 1.0f : 0.0f, dt / 0.1f );
+	st.range = XH_Approach( st.range, signals.outOfRange ? 1.0f : 0.0f, dt / 0.2f );
 
 	const float wasReloading = st.reload;
 	st.reload = XH_Approach( st.reload, signals.reloading ? 1.0f : 0.0f, dt / ( signals.reloading ? 0.15f : 0.2f ) );
@@ -1307,8 +2093,8 @@ static void XH_Advance( const crosshairSignals_t &signals, bool shown, xhDesign_
 
 	// Whatever turns keeps turning while its weapon does, then coasts on to
 	// the next place the design looks the same, so it never snaps back.
-	const float symmetry = ( st.design == XH_GAUNTLET ) ? 120.0f : 90.0f;
-	const float speed = ( st.design == XH_GAUNTLET ) ? 620.0f : 300.0f;
+	const float symmetry = ( xhStyles[ st.design ].symmetry > 0.0f ) ? xhStyles[ st.design ].symmetry : 90.0f;
+	const float speed = ( st.design == XH_GAUNTLET ) ? 620.0f : ( XH_IsVehicleDesign( st.design ) ? 200.0f : 300.0f );
 	if ( calm ) {
 		st.spinPhase = 0.0f;
 	} else if ( st.spin > 0.02f ) {
@@ -1356,6 +2142,13 @@ static void XH_BuildFrame( xhFrame_t &f, bool calm, bool steady ) {
 	f.shotAge = ( st.shotTime != 0 ) ? (int)sinceShot : -1;
 	f.alpha = ( calm ? st.deploy : 1.0f ) * ( 1.0f - XH_STANDBY_DIM * f.standby );
 	f.aim = st.aim;
+	f.shots = st.shots;
+	f.sustain = st.sustain;
+	f.heat = st.heat;
+	f.hasHeat = st.hasHeat;
+	f.overheat = st.overheat;
+	f.friendly = st.friendly;
+	f.range = st.range;
 
 	f.cycle = 1.0f;
 	if ( st.cycling && st.shotInterval > 0 ) {
@@ -1438,6 +2231,14 @@ const char *rvAnimatedCrosshair::CursorColor( const char *design ) {
 	return va( "%g %g %g 0", color.x, color.y, color.z );
 }
 
+const char *rvAnimatedCrosshair::CursorColor( const crosshairSignals_t &signals, const char *stockColor ) {
+	if ( !Enabled() || XH_LookupDesign( signals ).design == XH_NONE ) {
+		return ( stockColor != NULL ) ? stockColor : g_crosshairColor.GetString();
+	}
+	const idVec4 &color = XH_CrosshairColor();
+	return va( "%g %g %g 0", color.x, color.y, color.z );
+}
+
 /*
 ================
 rvAnimatedCrosshair::ConsumeToggle
@@ -1475,9 +2276,10 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 	crosshairSignals_t signals;
 	XH_ReadSignals( weapon, vehicleWeapon, signals );
 
-	const xhDesignCache_t &lookup = XH_LookupDesign( signals.design );
+	const xhDesignCache_t &lookup = XH_LookupDesign( signals );
 	const xhDesign_t wanted = lookup.design;
 	const idMaterial *material = lookup.material;
+	const bool drawable = wanted != XH_NONE && ( material != NULL || XH_IsVehicleDesign( wanted ) );
 
 	// The cursor GUI still decides which cursor is showing: the combat
 	// crosshair gives way to the use hand, the talk frame and the rest.
@@ -1488,7 +2290,7 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 	const bool calm = cvarSystem->GetCVarBool( "ui_retainedReducedMotion" );
 	const bool steady = calm || cvarSystem->GetCVarBool( "ui_reducedFlashing" );
 
-	XH_Advance( signals, shown && wanted != XH_NONE && material != NULL, wanted, material, calm, steady );
+	XH_Advance( signals, shown && drawable, wanted, material, calm, steady );
 
 	const xhState_t &st = xhState;
 	if ( st.design == XH_NONE ) {
@@ -1509,7 +2311,15 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 
 	const xhStyle_t &style = xhStyles[ st.design ];
 	XH_DrawAimPoint( canvas, f );
-	if ( st.deploy > 0.0f ) {
+	if ( st.deploy > 0.0f && XH_IsVehicleDesign( st.design ) ) {
+		for ( xhStrokePass = 0; xhStrokePass < 2; xhStrokePass++ ) {
+			XH_DrawVehicle( canvas, f, st.design, signals );
+		}
+		xhStrokePass = -1;
+		if ( !style.ownLock ) {
+			XH_DrawLock( canvas, f, style );
+		}
+	} else if ( st.deploy > 0.0f ) {
 		switch ( st.design ) {
 			case XH_BLASTER:	XH_DrawBlaster( canvas, f ); break;
 			case XH_MACHINEGUN:	XH_DrawMachinegun( canvas, f ); break;
@@ -1559,6 +2369,9 @@ void rvAnimatedCrosshair::Test( const idCmdArgs &args ) {
 		gameLocal.Printf( "testCrosshair: released\n"
 						  "usage: testCrosshair [design <material>] [raised|rising|fire|reload|empty|zoom 0/1] [clip n] [clipsize n]\n"
 						  "       [progress|charge|spin|lock 0..1] [shot <ms>]\n"
+						  "       [vehicle <walker_mgun|walker_rockets|tank_cannon|tank_mgun|tram_gun|flatbed_gun|speeder_mgun|\n"
+						  "                speeder_cannon|turret_chaingun|pulse_cannon|space_missiles>]\n"
+						  "       [heat 0..1] [overheat|friendly|range 0/1]\n"
 						  "       testCrosshair profile [frames]: CPU cost of the drawn frames\n" );
 		return;
 	}

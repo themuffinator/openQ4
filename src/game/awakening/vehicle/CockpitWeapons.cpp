@@ -208,6 +208,7 @@ public:
 	void					Restore( idRestoreGame *savefile );
 
 	virtual void			UpdateCursorGUI( idUserInterface* gui ) const;
+	virtual void			GetCrosshairSignals( crosshairSignals_t &signals ) const;
 
 protected:
 	enum crosshair_t {
@@ -350,12 +351,36 @@ void riVehicleCockpitWeapon::UpdateCursorGUI( idUserInterface* gui ) const {
 		shader->SetSort( SS_GUI );
 	}
 	gui->SetStateString( "crossImage", material );
-	gui->SetStateString( "crossColor", color );
+	// openQ4: the animated crosshair draws the cockpit gun's own design over it
+	crosshairSignals_t signals;
+	GetCrosshairSignals( signals );
+	gui->SetStateString( "crossColor", rvAnimatedCrosshair::CursorColor( signals, color ) );
 	gui->StateChanged( gameLocal.time );
 	// A seated gunner cannot talk to the crew through the hull. Their focus
 	// cursor (or the entering cinematic) must not hide the weapon reticle.
 	gui->HandleNamedEvent( "showCrossCombat" );
 	gui->HandleNamedEvent( "weaponChange" );
+}
+
+/*
+================
+riVehicleCockpitWeapon::GetCrosshairSignals
+
+openQ4: what the reticule's art showed, as signals: a friend under the
+crosshair, a target out of reach, a lock building or held.
+================
+*/
+void riVehicleCockpitWeapon::GetCrosshairSignals( crosshairSignals_t &signals ) const {
+	rvVehicleWeapon::GetCrosshairSignals( signals );
+	signals.friendly = ( crosshair == CROSSHAIR_FRIENDLY );
+	signals.outOfRange = ( crosshair == CROSSHAIR_OUT_OF_RANGE );
+	if ( crosshair == CROSSHAIR_LOCKED ) {
+		signals.lock = 1.0f;
+	} else if ( crosshair == CROSSHAIR_ACQUIRING ) {
+		signals.lock = 0.5f;
+	} else {
+		signals.lock = 0.0f;
+	}
 }
 
 void riVehicleCockpitWeapon::PrepareScreens( void ) const {
@@ -649,6 +674,7 @@ public:
 	virtual void			Activate( bool activate );
 	virtual bool			Fire( void );
 	virtual void			Select( bool select );
+	virtual void			GetCrosshairSignals( crosshairSignals_t &signals ) const;
 
 private:
 	enum barrelKick_t {
@@ -1010,6 +1036,24 @@ void riVCWPulseCannon::Activate( bool activate ) {
 
 /*
 ================
+riVCWPulseCannon::GetCrosshairSignals
+
+openQ4: the pulse cannon's crosshair wears its heat.
+================
+*/
+void riVCWPulseCannon::GetCrosshairSignals( crosshairSignals_t &signals ) const {
+	riVehicleCockpitWeapon::GetCrosshairSignals( signals );
+	if ( !signals.vehicleDesign[ 0 ] ) {
+		signals.vehicleDesign = "pulse_cannon";
+	}
+	if ( heatTolerance > 0.0f ) {
+		signals.heat = idMath::ClampFloat( 0.0f, 1.0f, heat / heatTolerance );
+		signals.overheated = overheated;
+	}
+}
+
+/*
+================
 riVCWPulseCannon::Select
 ================
 */
@@ -1068,6 +1112,7 @@ public:
 	virtual bool			Fire( void );
 	virtual void			Select( bool select );
 	virtual void			ProjectileLaunched( idProjectile *projectile );
+	virtual void			GetCrosshairSignals( crosshairSignals_t &signals ) const;
 
 private:
 	enum lockState_t {
@@ -1443,6 +1488,28 @@ void riVCWMissileTurret::Activate( bool activate ) {
 	if ( !activate ) {
 		SetLockState( LOCK_NONE );
 		StopGuides();
+	}
+}
+
+/*
+================
+riVCWMissileTurret::GetCrosshairSignals
+
+openQ4: the launcher's crosshair counts its magazine and shows the load of
+the next missile; an empty launcher stands down until one is in.
+================
+*/
+void riVCWMissileTurret::GetCrosshairSignals( crosshairSignals_t &signals ) const {
+	riVehicleCockpitWeapon::GetCrosshairSignals( signals );
+	if ( !signals.vehicleDesign[ 0 ] ) {
+		signals.vehicleDesign = "space_missiles";
+	}
+	signals.clip = rocketsLoaded;
+	signals.clipSize = MAGAZINE_SIZE;
+	signals.reloading = ( rocketsLoaded <= 0 );
+	signals.reloadProgress = -1.0f;
+	if ( rocketsLoaded < MAGAZINE_SIZE && loadDelay > 0 ) {
+		signals.reloadProgress = idMath::ClampFloat( 0.0f, 1.0f, 1.0f - (float)( nextLoadTime - gameLocal.time ) / (float)loadDelay );
 	}
 }
 

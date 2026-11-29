@@ -129,7 +129,23 @@ Each design also has its own behaviour:
 
 **Hits.** With the [hit marker](#hit-marker) on, its marks dock into the clear space of the design in hand, and the design keeps your crosshair colour with only a light cast of the hit's colour. With the marker off, the design takes the whole tint instead. A hit that lands while the design is folded away still draws its marks at full strength round the aim point.
 
-**Vehicles** get the same treatment for your seat's gun. A cannon that recharges between shots shows the recharge as a sweep, a gun with a target closes four corners on its crosshair, and hits you land from a vehicle show on its crosshair too.
+**Vehicles** wear crosshairs of their own. In stock Quake 4 most vehicle guns borrow an infantry weapon's crosshair, three of them the machinegun's; with Animated Crosshair on, each vehicle's gun gets its own design, drawn and animated the same way, and hits you land from a vehicle dock on it too:
+
+| Vehicle and gun | What it shows |
+| --- | --- |
+| Strogg walker, chainguns | Two rails either side of a diamond. The rail of the barrel that fired jumps out, so the twin guns read in turn, and a long burst walks both rails out as the spread opens. |
+| Strogg walker, rocket pod | A ring of six segments, one per rocket. Each goes dark as its rocket leaves and they relight in order as the pod reloads. A lock turns the ring, draws it tight, closes two brackets on it and turns it yellow, then red when it holds. |
+| Hover tank, cannon | An artillery sight. The two long bars light from their outer ends as the cannon recharges, the chevron under the aim point drops with the shot and climbs back, and the range ladder below opens out while you zoom. |
+| Hover tank, machinegun | Three prongs round a dot that turn as the gun keeps firing and open out with its spread. |
+| Tram gun | Two fanged jaws round the aim. The fangs bite in and chatter while it fires, and a long burst forces the jaws apart. |
+| Flatbed gun | A diamond broken at its points, which opens out with the gun's spread. |
+| Speeder bike, machineguns | Two chevrons pointing in at the aim over a short horizon. Each shot snaps them in; a long burst opens them out and draws a fainter pair behind, like a wake. |
+| Speeder bike, cannon | A ring between the bike's chevrons that the shot empties and that draws itself back round as the next shell comes up. |
+| Chaingun turret | Three barrel arcs that spin up with the gun, over a heat gauge that turns amber, then red. An overheated gun throws its arcs apart and blinks the gauge until it has cooled. |
+| Cockpit pulse cannon (The Awakening) | Four corners round a ring, with a heat ladder either side and the two barrels' ticks lighting in turn. A friend under the crosshair turns it red and crosses the ring out; a target out of reach opens the corners and rings them with dashes. |
+| Cockpit missile launcher (The Awakening) | A lock box whose corners blink yellow while the lock builds and snap tight in green round a diamond once it holds, with the magazine as pips underneath that go dark as missiles leave and relight as they load. |
+
+Guns without a design of their own keep their own crosshair, animated as above: a cannon that recharges between shots shows the recharge as a sweep, and a gun with a target closes four corners on its crosshair. The air defence cannon keeps its full-screen scope.
 
 Good to know:
 
@@ -137,7 +153,7 @@ Good to know:
 - It follows your crosshair size and colour. Black outlines stay black at every colour, as in the original art.
 - With **Custom** chosen, that design is the one animated on every weapon. The ten simple marks of the custom set animate as one piece.
 - **Reduced Flashing** softens the hit tint and drops the flashes. Reduced motion (`ui_retainedReducedMotion 1`) fades the design in place instead of flying it in, and stops the turning and trembling.
-- The Awakening's space cannon keeps its own lock-on reticule, which already changes with the lock.
+- With Animated Crosshair off, every vehicle shows its stock crosshair again.
 
 ### Multiplayer objective markers
 

@@ -5,6 +5,7 @@ and for the animated crosshair that draws the combat picture in the cursor GUI's
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 
@@ -175,6 +176,45 @@ def main() -> None:
         'retained = cvarSystem->Find( "ui_retained" ); } return hud_crosshairAnimated.GetBool() && retained != NULL && retained->GetBool();',
         "AnimatedCrosshair.inl rvAnimatedCrosshair::Enabled",
     )
+
+    # Vehicles wear designs of their own.  The gun reports through a virtual
+    # call, so the turret and the cockpit guns can add heat, lock, friend and
+    # range; the cursor picture goes transparent only for a gun whose design is
+    # drawn, looked up from the same signals.
+    require(
+        read("src/game/vehicle/VehicleParts.h"),
+        "virtual void			GetCrosshairSignals	( struct crosshairSignals_t &signals ) const;",
+        "src/game/vehicle/VehicleParts.h",
+    )
+    vehicle_path = "src/game/vehicle/VehicleParts.cpp"
+    require_order(
+        function(read(vehicle_path), "void rvVehicleWeapon::UpdateCursorGUI ( idUserInterface* gui ) const", vehicle_path),
+        ("GetCrosshairSignals( signals );", 'gui->SetStateString ( "crossColor", rvAnimatedCrosshair::CursorColor( signals ) );'),
+        f"{vehicle_path} UpdateCursorGUI vehicle design",
+    )
+    cockpit_path = "src/game/awakening/vehicle/CockpitWeapons.cpp"
+    cockpit = read(cockpit_path)
+    require_order(
+        function(cockpit, "void riVehicleCockpitWeapon::UpdateCursorGUI( idUserInterface* gui ) const", cockpit_path),
+        ("GetCrosshairSignals( signals );", 'gui->SetStateString( "crossColor", rvAnimatedCrosshair::CursorColor( signals, color ) );'),
+        f"{cockpit_path} UpdateCursorGUI",
+    )
+    for signature, design in (
+        ("void riVCWPulseCannon::GetCrosshairSignals( crosshairSignals_t &signals ) const", '"pulse_cannon"'),
+        ("void riVCWMissileTurret::GetCrosshairSignals( crosshairSignals_t &signals ) const", '"space_missiles"'),
+    ):
+        require(function(cockpit, signature, cockpit_path), design, f"{cockpit_path} {signature}")
+    turret_path = "src/game/awakening/vehicle/TurretGun.cpp"
+    require(
+        function(read(turret_path), "void idVehicleTurretGun::GetCrosshairSignals( crosshairSignals_t &signals ) const", turret_path),
+        '"turret_chaingun"',
+        turret_path,
+    )
+    # every design a gun can name is one the draw dispatches
+    names = function(shared, "static xhDesign_t XH_ClassifyVehicle( const char *vehicleClass, const char *ammo, const char *named )", "AnimatedCrosshair.inl")
+    dispatch = function(shared, "static void XH_DrawVehicle( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design, const crosshairSignals_t &signals )", "AnimatedCrosshair.inl")
+    for design in re.findall(r'\{ "[a-z_]+",\s+(XH_[A-Z_]+) \}', names):
+        require(dispatch, f"case {design}:", "AnimatedCrosshair.inl XH_DrawVehicle")
 
     # Suite membership and CI execution are checked by game_regression_suite.py.
     print("crosshair_cvar_refresh_contract: ok")

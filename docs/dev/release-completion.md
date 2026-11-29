@@ -12,6 +12,31 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Every vehicle gets a crosshair of its own, 29 November 2026
+
+- [x] Give each vehicle's guns a bespoke animated crosshair in the new
+  interface (`hud_crosshairAnimated 1`, the default) instead of a borrowed
+  infantry picture: the Strogg walker's chainguns and rocket pod, the hover
+  tank's cannon and machinegun, the tram gun, the flatbed gun, the speeder
+  bike's machineguns and cannon, the chaingun turret and The Awakening's cockpit
+  pulse cannon and missile launcher. Each answers its gun's own state: the twin
+  guns firing in turn, the rocket salvo and its reload, the cannon's recharge,
+  spin-up and spread, barrel heat and overheating, a lock building and holding,
+  the missile magazine, a friend under the crosshair and a target out of reach.
+- [x] The design follows the vehicle and the gun's ammunition, so no stock
+  definition changes; a gun's def can name a design with `animatedCrosshair`
+  (or `stock` for its picture). The cockpit guns' lock, friend and range states,
+  and the turret's and pulse cannon's heat, reach the crosshair through a
+  virtual `rvVehicleWeapon::GetCrosshairSignals`. `testCrosshair vehicle <name>`
+  with `heat`, `overheat`, `friendly` and `range` holds any state for capture.
+- [x] Captured headless on a flat background in every state, and in play on
+  `game/convoy1` (hover tank), `game/walker`, The Awakening's `m07_race`
+  (speeder bike), `m04_prison` (chaingun turret) and `m06_mcc_invasion` (cockpit
+  guns), with the option switched off restoring the stock picture. Player guide:
+  [gameplay settings](../user/gameplay-settings.md#animated-crosshair).
+- [ ] A person judging the designs in a full playthrough; the classic interface
+  keeps the stock pictures by design.
+
 ## UI acceptance tooling closes after independent review (UI-11), 29 November 2026
 
 - [x] Review the UI register's acceptance transition independently, without the
