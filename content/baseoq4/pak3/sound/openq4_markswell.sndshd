@@ -1,0 +1,1517 @@
+// Markswell's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningMarkswellVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_marks_ateastman {
+	description	"<Markswell:> At ease. The man standing beside me is Sergeant Dekard Chase.  Shortly before our deployment from the Patton, he was transferred to this squad.  Darnell and I served with him on Earth - best non-com in the outfit as far as I'm concerned.  I'll be coordinating operations through him from now on."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_ateastman.ogg
+}
+
+sound oq4_vo_marks_thatsusgent {
+	description	"<Markswell:> That's us gentlemen, briefing will continue in the air, let's get this show on the road!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_thatsusgent.ogg
+}
+
+sound oq4_vo_marks_falconsqsd {
+	description	"<Markswell:> Falcon Squad, saddle up!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_falconsqsd.ogg
+}
+
+sound oq4_vo_marks_oklisten {
+	description	"<Markswell:> Ok, listen up!  We've been ordered in with Atlas walker squad and Hades infantry unit to hit one of the Strogg's oldest raw materials processing facilities. Our objective is to gather data from the facility, while Hades and Atlas prep to destroy it.  This facility is heavily guarded."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_oklisten.ogg
+}
+
+sound oq4_vo_marks_evholdvans {
+	description	"<Markswell:> Everybody hold on!  Vansen, we lost two marines and the starboard hull is compromised."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_evholdvans.ogg
+}
+
+sound oq4_vo_marks_understdt {
+	description	"<Markswell:> Understood.  Tak, prepare a step-out line, we're taking the hard way out."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_understdt.ogg
+}
+
+sound oq4_vo_marks_everbdyup {
+	description	"<Markswell:> Everybody up!  Grab your gear!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everbdyup.ogg
+}
+
+sound oq4_vo_marks_takcutem {
+	description	"<Markswell:> Tak, cut them out of there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takcutem.ogg
+}
+
+sound oq4_vo_marks_hrdlady {
+	description	"<Markswell:> You heard the lady, move!  Go Go Go!  Hit the ground and get moving!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_hrdlady.ogg
+}
+
+sound oq4_vo_marks_darndektakg {
+	description	"<Markswell:> Darnell, Dekard, Tak, get the hell up here.  We're pinned down!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_darndektakg.ogg
+}
+
+sound oq4_vo_marks_ddtgetup {
+	description	"<Markswell:> Dekard, Darnell, get Tak up here, we need a tech here immediately!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_ddtgetup.ogg
+}
+
+sound oq4_vo_marks_marineswher {
+	description	"<Markswell:> Marines, where are you?! Regroup at my position!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_marineswher.ogg
+}
+
+sound oq4_vo_marks_whatsholdup {
+	description	"<Markswell:> What's the hold up marines!?  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_whatsholdup.ogg
+}
+
+sound oq4_vo_marks_dekoverhr {
+	description	"<Markswell:> Dekard, over here!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekoverhr.ogg
+}
+
+sound oq4_vo_marks_twowalkfl {
+	description	"<Markswell:> Two walkers tried to flank the turrets through the supply tunnels, but they were ambushed.  The walkers are intact, but damaged.  Dekard, Navajas, Tak breach those tunnels and repair those Walkers.  It's the only way we're gonna get past these turrets."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_twowalkfl.ogg
+}
+
+sound oq4_vo_marks_twowalkfl_alt {
+	description	"<Markswell:> Walkers tried to flank the turrets through the supply tunnels, but they were ambushed.  One walker is left and intact, but damaged.  Dekard, Navajas, Tak breach those tunnels and repair that Walker.  It's the only way we're gonna get past these turrets."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_twowalkfl_alt.ogg
+}
+
+sound oq4_vo_marks_forwent {
+	description	"<Markswell +use:> The forward entrance to the facility is too heavily defended, we can't get any closer.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_forwent.ogg
+}
+
+sound oq4_vo_marks_getmov {
+	description	"<Markswell +use:> Get moving marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_getmov.ogg
+}
+
+sound oq4_vo_marks_deknottell {
+	description	"<Markswell +use:> Dekard, I'm not going to tell you again."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_deknottell.ogg
+}
+
+sound oq4_vo_marks_rogertht2 {
+	description	"<Markswell:> Roger that."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogertht2.ogg
+}
+
+sound oq4_vo_marks_underhvyfr {
+	description	"<Markswell:> We're under heavy fire.  We need assistance, how close are you?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_underhvyfr.ogg
+}
+
+sound oq4_vo_marks_geitfin {
+	description	"<Markswell:> Get it finished and get back here!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_geitfin.ogg
+}
+
+sound oq4_vo_marks_rogdbl {
+	description	"<Markswell:> Roger, double time it Navajas."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogdbl.ogg
+}
+
+sound oq4_vo_marks_dektkoutturr {
+	description	"<Markswell:> Dekard, take out those turrets!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dektkoutturr.ogg
+}
+
+sound oq4_vo_marks_dektaktake {
+	description	"<Markswell:> Dekard, Tak, take out those turrets!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dektaktake.ogg
+}
+
+sound oq4_vo_marks_rogthat2 {
+	description	"<Markswell:> Roger that."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogthat2.ogg
+}
+
+sound oq4_vo_marks_okmarup {
+	description	"<Markswell:> Ok marines, up and over!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_okmarup.ogg
+}
+
+sound oq4_vo_marks_goodjbtakdek {
+	description	"<Markswell:> Good job Tak, Dekard.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodjbtakdek.ogg
+}
+
+sound oq4_vo_marks_goodjobdek {
+	description	"<Markswell:> Good job Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodjobdek.ogg
+}
+
+sound oq4_vo_marks_allableatlas {
+	description	"<Markswell:> All able bodied Atlas and Hades squad members have moved into the facility via the tunnels your team cleared.  Dekard, Tak, Navajas, you're with me.  Darnell, stay behind and cover Mitchell until the wounded are stabilized."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_allableatlas.ogg
+}
+
+sound oq4_vo_marks_onmemove {
+	description	"<Markswell:> On me, Move out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_onmemove.ogg
+}
+
+sound oq4_vo_marks_moveout2 {
+	description	"<Markswell:> Move out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_moveout2.ogg
+}
+
+sound oq4_vo_mark_tre_getout {
+	description	"<Markswell:> Dekard, get out of that walker!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/mark_tre_getout.ogg
+}
+
+sound oq4_vo_mark_tre_fallin {
+	description	"<Markswell:> Dekard, fall in."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/mark_tre_fallin.ogg
+}
+
+sound oq4_vo_marks_hadesatlas {
+	description	"<Markswell:> Hades and Atlas are prepping this facility for some fireworks, let's get in, get our data, and get out."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_hadesatlas.ogg
+}
+
+sound oq4_vo_marks_letsmove2 {
+	description	"<Markswell:> Let's move."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_letsmove2.ogg
+}
+
+sound oq4_vo_marks_keepittight {
+	description	"<Markswell:> Keep it tight people."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_keepittight.ogg
+}
+
+sound oq4_vo_marks_idlikeemp {
+	description	"<Markswell +use:> I'd sure like to know how the EMP convoys are proceeding."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_idlikeemp.ogg
+}
+
+sound oq4_vo_marks_iknowfirstdek {
+	description	"<Markswell +use:> I know it's your first command, Dekard.  Don't worry, you're the right man for the job."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_iknowfirstdek.ogg
+}
+
+sound oq4_vo_marks_dekstayfoc {
+	description	"<Markswell +use:> Dekard, stay focused.  We've got a job to do."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekstayfoc.ogg
+}
+
+sound oq4_vo_marks_apparentnot {
+	description	"<Markswell:> Apparently not, let's double time it, they're directly ahead."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_apparentnot.ogg
+}
+
+sound oq4_vo_marks_wereadrazor {
+	description	"<Markswell:> We read you Razor 16, Falcon is on the way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_wereadrazor.ogg
+}
+
+sound oq4_vo_marks_howmaysurv {
+	description	"<Markswell:> How many Razor survivors are there?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_howmaysurv.ogg
+}
+
+sound oq4_vo_marks_nowordnoth {
+	description	"<Markswell:> No word, nothing yet."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_nowordnoth.ogg
+}
+
+sound oq4_vo_marks_hereplannav {
+	description	"<Markswell:> Here's the plan: Navajas, stay here and hold this position with Garrett.  The rest of us will push ahead to the generators and shut them down."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_hereplannav.ogg
+}
+
+sound oq4_vo_marks_letsgo3 {
+	description	"<Markswell:> Let's go."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_letsgo3.ogg
+}
+
+sound oq4_vo_marks_rogerthtterm {
+	description	"<Markswell:> Roger that Darnell, try to locate a terminal that Tak can use to data mine."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogerthtterm.ogg
+}
+
+sound oq4_vo_marks_shootrepbot {
+	description	"<Markswell:> Shoot the repair bots marines!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_shootrepbot.ogg
+}
+
+sound oq4_vo_marks_tkoutrep {
+	description	"<Markswell:> Take out those repair bots!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_tkoutrep.ogg
+}
+
+sound oq4_vo_marks_takeout2 {
+	description	"<Markswell:> Take that thing out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takeout2.ogg
+}
+
+sound oq4_vo_marks_takctrlstat {
+	description	"<Markswell:> Tak, get on this control station and keep that overload going."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takctrlstat.ogg
+}
+
+sound oq4_vo_marks_standdarn {
+	description	"<Markswell:> Standby Darnell."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_standdarn.ogg
+}
+
+sound oq4_vo_marks_alsplitting {
+	description	"<Markswell:> Allright, we're splitting up, Dekard, Tak, locate Darnell and Mitchell, see if the terminal they located will work for data mining.  I'm going back with Navajas to help Razor complete their objective."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_alsplitting.ogg
+}
+
+sound oq4_vo_marks_darnloctermd {
+	description	"<Markswell:> Darnell, Tak and Dekard are coming your way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_darnloctermd.ogg
+}
+
+sound oq4_vo_marks_headback {
+	description	"<Markswell:> I'm heading back.  Get moving you two."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_headback.ogg
+}
+
+sound oq4_vo_marks_youheardm {
+	description	"<Markswell +use:> You heard the man, get moving!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_youheardm.ogg
+}
+
+sound oq4_vo_marks_deknownot {
+	description	"<Markswell +use:> Dekard, now is not the time."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_deknownot.ogg
+}
+
+sound oq4_vo_marks_youhaveords {
+	description	"<Markswell +use:> You have your orders marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_youhaveords.ogg
+}
+
+sound oq4_vo_marks_rogetakst {
+	description	"<Markswell:> Roger that Tak, standby."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogetakst.ogg
+}
+
+sound oq4_vo_marks_okfalcgoc {
+	description	"<Markswell:> Ok Falcon, GOC has changed our primary objective.  We are to locate that unsecured Nexus access point at all costs, download any critical data we can, and get it back to the brass pronto."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_okfalcgoc.ogg
+}
+
+sound oq4_vo_makrs_dekyouandyour {
+	description	"<Markswell:> Dekard, you and your team follow Tak to that access point, we'll catch up ASAP."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/makrs_dekyouandyour.ogg
+}
+
+sound oq4_vo_marks_rogmakeitfast {
+	description	"<Markswell:> Roger that, make it fast, we have a gunship heading our way for evac. Atlas and Hades squads are ready to scrub this facility, you're on a timeline marines"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogmakeitfast.ogg
+}
+
+sound oq4_vo_marks_okgents {
+	description	"<Markswell:> Ok gentlemen, lets get moving to the LZ. Atlas and Hades squads are about to nuke this facility off the map, we don't want to be around for it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_okgents.ogg
+}
+
+sound oq4_vo_marks_rogfalc1 {
+	description	"<Markswell:> Roger Falcon 1, we are inbound to LZ"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_rogfalc1.ogg
+}
+
+sound oq4_vo_marks_didyouget {
+	description	"<Markswell:> Did you get the data Tak?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_didyouget.ogg
+}
+
+sound oq4_vo_marks_everybodyonb {
+	description	"<Markswell:> Everybody onboard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everybodyonb.ogg
+}
+
+sound oq4_vo_marks_goodbadworse {
+	description	"<Markswell:> Good news, bad news, and worse news gentlemen.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodbadworse.ogg
+}
+
+sound oq4_vo_marks_goodfirst {
+	description	"<Markswell:> Good news first, despite our losses, our mission to the Trianthinide facility was a success.  The facility was successfully destroyed and the data that we collected has perked the interests of SMC top brass.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodfirst.ogg
+}
+
+sound oq4_vo_marks_worsenews {
+	description	"<Markswell:> Worse news, we just got word from the Hannibal, all four operation advantage EMP convoys were wiped out.  Most of the ground forces are captured or dead, and it would seem that the Strogg have replaced their leader with a new Makron."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_worsenews.ogg
+}
+
+sound oq4_vo_marks_empeffortf {
+	description	"<Markswell:> That's right, after the EMP effort failed, sci-tech turned to the data we collected and discovered fragments pointing to how the Strogg brought a new Makron online so quickly. Unfortunately the rest of the data is heavily encrypted; and since it was our find, we've been tasked with locating the only marine that can unlock the rest of this critical data."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_empeffortf.ogg
+}
+
+sound oq4_vo_marks_yeshannib {
+	description	"<Markswell:> Yes, the Hannibal has determined that Strauss is alive and en route to a Strogg bio processing center."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_yeshannib.ogg
+}
+
+sound oq4_vo_marks_nowbadnews {
+	description	"<Markswell:> Now the bad news, we aren't heading back to the MCC.  We've changed course to join up with a multiple unit task force to infiltrate the Strogg medlabs, prisons, and bio processing centers.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_nowbadnews.ogg
+}
+
+sound oq4_vo_marks_theirgoal {
+	description	"<Markswell:> Their goal, to locate pre-stroggified marines. Our goal, to locate and rescue Strauss."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_theirgoal.ogg
+}
+
+sound oq4_vo_marks_iknowshort {
+	description	"<Markswell:> Marines, I know we're short-handed, but stay frosty- getting this data decrypted could change the tide of this war in Earth's favor.  Dekard, Darnell, I don't have to tell you what's at stake here, you've seen what the Strogg did to Earth firsthand.."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_iknowshort.ogg
+}
+
+sound oq4_vo_marks_everystation {
+	description	"<Markswell:> Everybody to stations!  Go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everystation.ogg
+}
+
+sound oq4_vo_marks_dekgbelly {
+	description	"<Markswell:> Dekard, get to the belly turret!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgbelly.ogg
+}
+
+sound oq4_vo_marks_dekmanbell {
+	description	"<Markswell:> Dekard, man that belly turret now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekmanbell.ogg
+}
+
+sound oq4_vo_makrs_movedek1 {
+	description	"<Markswell:> Move Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/makrs_movedek1.ogg
+}
+
+sound oq4_vo_marks_okstations {
+	description	"<Markswell:> Ok, stations check."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_okstations.ogg
+}
+
+sound oq4_vo_marks_mitchremain {
+	description	"<Markswell:> Mitchell, remain seated at all times, keep an eye on our guest and stay out of harms way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_mitchremain.ogg
+}
+
+sound oq4_vo_marks_dekfloat {
+	description	"<Markswell:> Dekard, you're on floating duty - stay on your toes."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekfloat.ogg
+}
+
+sound oq4_vo_marks_takwherearewe {
+	description	"<Markswell:> Tak, where are we?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takwherearewe.ogg
+}
+
+sound oq4_vo_marks_thirdwingf1 {
+	description	"<Markswell:> Third wing, this is Falcon 1, status, over."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_thirdwingf1.ogg
+}
+
+sound oq4_vo_marks_hangon {
+	description	"<Markswell:> Hold on!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_hangon.ogg
+}
+
+sound oq4_vo_marks_dektakedest {
+	description	"<Markswell:> Dekard, take out that destoryer on our tail!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dektakedest.ogg
+}
+
+sound oq4_vo_marks_dekfightt {
+	description	"<Markswell:> Dekard, that fighter on our tail is ripping us apart, take it out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekfightt.ogg
+}
+
+sound oq4_vo_marks_takeoutt6 {
+	description	"<Markswell:> Dekard, take out that target on our 6!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takeoutt6.ogg
+}
+
+sound oq4_vo_marks_takhitsupp {
+	description	"<Markswell:> Tak, hit the fire suppression system!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takhitsupp.ogg
+}
+
+sound oq4_vo_marks_taktact {
+	description	"<Markswell:> Tak, get back to tactical. Dekard, grab that Strogg cold cannon and put out those fires!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_taktact.ogg
+}
+
+sound oq4_vo_mairs_dekshutturr {
+	description	"<Markswell:> Dekard, I'm shutting down your turret, put out that fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/mairs_dekshutturr.ogg
+}
+
+sound oq4_vo_marks_gunnersfire {
+	description	"<Markswell:> Gunners, fire at will!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_gunnersfire.ogg
+}
+
+sound oq4_vo_marks_darndekfirew {
+	description	"<Markswell:> Darnell, Dekard, fire at will!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_darndekfirew.ogg
+}
+
+sound oq4_vo_marks_dekusemiss {
+	description	"<Markswell:> Dekard, use your guided missiles!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekusemiss.ogg
+}
+
+sound oq4_vo_marks_eagle23fire {
+	description	"<Markswell:> Eagle 23, I see an engine fire, confirm?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_eagle23fire.ogg
+}
+
+sound oq4_vo_marks_23isgone {
+	description	"<Markswell:> Eagle 23 is gone."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_23isgone.ogg
+}
+
+sound oq4_vo_marks_eagle15hit {
+	description	"<Markswell:> Eagle 15 is hit."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_eagle15hit.ogg
+}
+
+sound oq4_vo_marks_eagle15dest {
+	description	"<Markswell:> Eagle 15 destroyed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_eagle15dest.ogg
+}
+
+sound oq4_vo_markswell_raven8com {
+	description	"<Markswell:> Raven 8, come in!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/markswell_raven8com.ogg
+}
+
+sound oq4_vo_makrs_exploraven8 {
+	description	"<Markswell:> Explosion on Raven 8, going down hard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/makrs_exploraven8.ogg
+}
+
+sound oq4_vo_marks_dekgetbackpos {
+	description	"<Markswell:> Dekard! Get back to your position, we're getting hammered!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgetbackpos.ogg
+}
+
+sound oq4_vo_marks_dekweneedyouin {
+	description	"<Markswell:> Dekard, we need you in position!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekweneedyouin.ogg
+}
+
+sound oq4_vo_makrs_getbackpost {
+	description	"<Markswell:> Get back to your post, Marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/makrs_getbackpost.ogg
+}
+
+sound oq4_vo_marks_stopfriend {
+	description	"<Markswell:> Dekard, stop shooting friendlies!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_stopfriend.ogg
+}
+
+sound oq4_vo_marks_thoseourship {
+	description	"<Markswell:> Those are our ships, stop shooting!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_thoseourship.ogg
+}
+
+sound oq4_vo_marks_dekdonotdam {
+	description	"<Markswell:> Dekard, do not damage friendly craft!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekdonotdam.ogg
+}
+
+sound oq4_vo_marks_dekwatchfire {
+	description	"<Markswell:> Dekard, watch your fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekwatchfire.ogg
+}
+
+sound oq4_vo_marks_takwhatpos {
+	description	"<Markswell:> Tak, what's our position?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takwhatpos.ogg
+}
+
+sound oq4_vo_marks_taktellcls {
+	description	"<Markswell:> Tak, tell me we're getting close!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_taktellcls.ogg
+}
+
+sound oq4_vo_marks_dekwelldone {
+	description	"<Markswell:> Dekard, well done!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekwelldone.ogg
+}
+
+sound oq4_vo_marks_goodshotdek {
+	description	"<Markswell:> Good shot Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodshotdek.ogg
+}
+
+sound oq4_vo_marks_niceshootgun {
+	description	"<Markswell:> Nice shooting gunners!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_niceshootgun.ogg
+}
+
+sound oq4_vo_marks_niceshotdek {
+	description	"<Markswell:> Nice shot Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_niceshotdek.ogg
+}
+
+sound oq4_vo_marks_dekgetofire {
+	description	"<Markswell:> Dekard, get to fire control and suppress that fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgetofire.ogg
+}
+
+sound oq4_vo_marks_dekfirectrln {
+	description	"<Markswell:> Dekard, get to fire control NOW."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekfirectrln.ogg
+}
+
+sound oq4_vo_marks_goodbackbell {
+	description	"<Markswell:> Good job Dekard, now get back to the belly turret."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodbackbell.ogg
+}
+
+sound oq4_vo_marks_takhitfire {
+	description	"<Markswell:> Tak, hit the fire suppression system!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takhitfire.ogg
+}
+
+sound oq4_vo_marks_takgettac {
+	description	"<Markswell:> Tak, get back to tactical. Dekard, grab that Strogg cold cannon and put out that cargo!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takgettac.ogg
+}
+
+sound oq4_vo_marks_darnmovetobelly {
+	description	"<Markswell:> Darnell, move to the belly turret, we have heavy incoming from below."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_darnmovetobelly.ogg
+}
+
+sound oq4_vo_marks_dekextingcarg {
+	description	"<Markswell:> Dekard, extinguish that cargo NOW!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekextingcarg.ogg
+}
+
+sound oq4_vo_marks_goodjbdek {
+	description	"<Markswell:> Good job Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_goodjbdek.ogg
+}
+
+sound oq4_vo_marks_dekgettoeject {
+	description	"<Markswell:> Dekard, get to the cargo controls and eject the cargo."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgettoeject.ogg
+}
+
+sound oq4_vo_marks_dekejectvol {
+	description	"<Markswell:> Dekard, eject the volatile cargo!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekejectvol.ogg
+}
+
+sound oq4_vo_marks_getcrgo {
+	description	"<Markswell:> Get that cargo off this ship marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_getcrgo.ogg
+}
+
+sound oq4_vo_marks_dekgettotop {
+	description	"<Markswell:> Dekard, get to the topside turret."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgettotop.ogg
+}
+
+sound oq4_vo_marks_dektopturr {
+	description	"<Markswell:> Dekard, man the topshide turret now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dektopturr.ogg
+}
+
+sound oq4_vo_marks_movedektopturr {
+	description	"<Markswell:> Move Dekard, topside turret ASAP!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_movedektopturr.ogg
+}
+
+sound oq4_vo_marks_dekhelpnavfe {
+	description	"<Markswell:> Dekard, help Navajas get those feeders operational!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekhelpnavfe.ogg
+}
+
+sound oq4_vo_marks_getfeednow {
+	description	"<Markswell:> Get those feeders operational NOW!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_getfeednow.ogg
+}
+
+sound oq4_vo_marks_dekmovetopt {
+	description	"<Markswell:> Dekard, back to the topside turret."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekmovetopt.ogg
+}
+
+sound oq4_vo_marks_movedek2 {
+	description	"<Markswell:> Move Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_movedek2.ogg
+}
+
+sound oq4_vo_marks_dekgettosec {
+	description	"<Markswell:> Dekard, get to the secondary engine panel and reset the port engine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgettosec.ogg
+}
+
+sound oq4_vo_marks_dekgetengin {
+	description	"<Markswell:> Dekard, get to the engine reset panel NOW!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgetengin.ogg
+}
+
+sound oq4_vo_marks_dekprsseng {
+	description	"<Markswell:> Dekard, press engage on that engine panel!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekprsseng.ogg
+}
+
+sound oq4_vo_marks_deknow {
+	description	"<Markswell:> Dekard, now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_deknow.ogg
+}
+
+sound oq4_vo_marks_grtworkdek {
+	description	"<Markswell:> Great work Dekard.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_grtworkdek.ogg
+}
+
+sound oq4_vo_marks_everyprep {
+	description	"<Markswell:> Everybody prep for landing, back to your seats."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everyprep.ogg
+}
+
+sound oq4_vo_marks_everybdyback {
+	description	"<Markswell:> Everybody back to your seats."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everybdyback.ogg
+}
+
+sound oq4_vo_marks_everybdyout {
+	description	"<Markswell:> Everybody out!  Double time!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_everybdyout.ogg
+}
+
+sound oq4_vo_marks_infiltopsid {
+	description	"<Markswell:> Dekard.  You, Tak, and Darnell infiltrate topside.  See if you can gain access to the facility specs, it's the only way we're gonna find Strauss in time.  Navajas, Mitchell, and I have been ordered to meet up with the other extraction teams.  We'll coordinate as soon as you locate the specs."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_infiltopsid.ogg
+}
+
+sound oq4_vo_marks_moveout3 {
+	description	"<Markswell:> Move out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_moveout3.ogg
+}
+
+sound oq4_vo_marks_dekstatus {
+	description	"<Markswell:> Dekard, Darnell what's your status, we lost radio contact for a while"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekstatus.ogg
+}
+
+sound oq4_vo_marks_wealmost {
+	description	"<Markswell:> Roger that.  Hold tight, we're almost there."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_wealmost.ogg
+}
+
+sound oq4_vo_marks_mitchwipe {
+	description	"<Markswell:> Mitchell, Navajas, wipe out those squibs and secure those doors!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_mitchwipe.ogg
+}
+
+sound oq4_vo_marks_takgetcompu {
+	description	"<Markswell:> Tak, get back on that computer, find Strauss!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takgetcompu.ogg
+}
+
+sound oq4_vo_marks_dekholdpos {
+	description	"<Markswell:> Dekard.  We need to hold this position, you get to Strauss."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekholdpos.ogg
+}
+
+sound oq4_vo_marks_takeupdef {
+	description	"<Markswell:> Darnell, Navajas, Mitchell, take up defensive positions"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takeupdef.ogg
+}
+
+sound oq4_vo_marks_mitchturr {
+	description	"<Markswell:> Mitchell get on that Turret"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_mitchturr.ogg
+}
+
+sound oq4_vo_marks_dekgetgoing {
+	description	"<Markswell:> Dekard, get going!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgetgoing.ogg
+}
+
+sound oq4_vo_marks_getnow {
+	description	"<Markswell +use:> Get moving Dekard, now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_getnow.ogg
+}
+
+sound oq4_vo_marks_areyouhard {
+	description	"<Markswell +use:> Are you hard of hearing marine, get to Strauss!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_areyouhard.ogg
+}
+
+sound oq4_vo_marks_holdposition {
+	description	"<Markswell +use:> Dekard, we can't hold this position forever, go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_holdposition.ogg
+}
+
+sound oq4_vo_marks_pris_lgun {
+	description	"<Markswell:> Dekard, before you go, we found this Strogg lightning gun, you might need it"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_pris_lgun.ogg
+}
+
+sound oq4_vo_marks_dekstatrep {
+	description	"<Markswell:> Dekard, status report."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekstatrep.ogg
+}
+
+sound oq4_vo_marks_shitstrss {
+	description	"<Markswell:> Shit.  What about Strauss, what's his condition?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_shitstrss.ogg
+}
+
+sound oq4_vo_marks_niceevac {
+	description	"<Markswell:> Nice work, Falcon.  Evac is landing now.  Panther and Tiger Squads are moving through the upper floors, we're gonna pull out as many marines as we can. Get back to the surface and get Strauss back to the Hannibal."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_niceevac.ogg
+}
+
+sound oq4_vo_marks_marinesget {
+	description	"<Markswell:> Dropship is dirtside marines.  Get to the surface."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_marinesget.ogg
+}
+
+sound oq4_vo_marks_commandfinordlong {
+	description	"<Markswell:> Command is finalizing our orders as we speak, the long and short of it is that we aren't going in with the Nexus assault.  They've got something else planned for us, Sci-Tech has uncovered something critical inside the Strogg data, and until that information is fully decoded, we are in a holding pattern.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_commandfinordlong.ogg
+}
+
+sound oq4_vo_marks_dekgetsci {
+	description	"<Markswell:> Dekard, get to sci-tech and see where Tak is with the decryption efforts.  Dismissed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgetsci.ogg
+}
+
+sound oq4_vo_marks_dekprettybsy {
+	description	"<Markswell +use:> Dekard, I'm pretty busy at the moment"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekprettybsy.ogg
+}
+
+sound oq4_vo_marks_dekordersci {
+	description	"<Markswell +use:> Dekard, didn't I order you to get to Sci-Tech?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekordersci.ogg
+}
+
+sound oq4_vo_marks_takwaitfor {
+	description	"<Markswell +use:> Tak is waiting for you in Sci-tech Dekard, get moving."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_takwaitfor.ogg
+}
+
+sound oq4_vo_marks_thiwasthear {
+	description	"<Markswell:> This was the area we received heavy air defense fire, I'm positive there is a key Strogg position near those mountains"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_thiwasthear.ogg
+}
+
+sound oq4_vo_marks_dekgettodef {
+	description	"<Markswell:> Dekard, get to a perimeter defense gun, now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgettodef.ogg
+}
+
+sound oq4_vo_marks_attfalcspeed {
+	description	"<Markswell:> Attention Falcon squad, once those ground forces are away, everybody report to the speeder hanger immediately- we have new orders!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_attfalcspeed.ogg
+}
+
+sound oq4_vo_marks_falcgetto {
+	description	"<Markswell:> Falcon, get to the speeder hanger, double time it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_falcgetto.ogg
+}
+
+sound oq4_vo_marks_dekweneedspeed {
+	description	"<Markswell:> Dekard, we need you at the speeder hanger now!  Move it marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekweneedspeed.ogg
+}
+
+sound oq4_vo_marks_dekwherehell {
+	description	"<Markswell:> Dekard, where the hell are you?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekwherehell.ogg
+}
+
+sound oq4_vo_marks_dekgoodnex {
+	description	"<Markswell:> Dekard, good.  The Nexus assault has lifted off, but we have an enormous problem. Tak..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekgoodnex.ogg
+}
+
+sound oq4_vo_marks_wetrycomm {
+	description	"<Markswell:> We've tried to communicate this data to the Nexus assault forces, but the Squib attack has cut off our communication.  So our only chance here is to strike at the Valkaryne where they least expect it.  Inside the Makron Cryogenics facility."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_wetrycomm.ogg
+}
+
+sound oq4_vo_marks_dektimeshort {
+	description	"<Markswell:> Dekard, time is short - you and these men need to haul ass to the Cryogenics facility, the rest of us are staying behind to scuttle the MCC so the Squibs don't capture it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dektimeshort.ogg
+}
+
+sound oq4_vo_marks_youonlyfew {
+	description	"<Markswell:> You'll only have a few minutes to clear the MCC blast radius.  Go as fast as you can Dekard, get to the Cryogenics facility before the Strogg finish locking down the access lines  The race is on."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_youonlyfew.ogg
+}
+
+sound oq4_vo_marks_moveout5 {
+	description	"<Markswell:> Move out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_moveout5.ogg
+}
+
+sound oq4_vo_marks_getmovoverr {
+	description	"<Markswell +use:> Get moving Dekard, this ship's gonna be totally overrun in minutes!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_getmovoverr.ogg
+}
+
+sound oq4_vo_marks_gettospeed {
+	description	"<Markswell +use:> Get to your speeder!  We'll be leaving via dropshp, don't worry about us!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_gettospeed.ogg
+}
+
+sound oq4_vo_marks_nexrely {
+	description	"<Markswell +use:> The Nexus assault is relying on your success, go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_nexrely.ogg
+}
+
+sound oq4_vo_marks_nosuch {
+	description	"<Markswell:> No such luck, Tak.  The dropships cleared the Hannibal right before it went critical.  We're already enroute to Nexus waypoint, but you boys better move, the Strogg are already shutting down the locks.  Good luck,  Falcon Squad."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_nosuch.ogg
+}
+
+sound oq4_vo_marks_watchfalcon {
+	description	"<Markswell:> Watch out Falcon, you've got heavy Strogg flyers inbound your position!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_watchfalcon.ogg
+}
+
+sound oq4_vo_marks_falconsqkn {
+	description	"<Markswell:> Falcon Squad, Kain just killed the Makron!  Dekard, get moving, you've got to take out the Makron Guardian before she manages to raise a new Makron.  Hurry, Sergeant.  We're not going to get another chance at this."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_falconsqkn.ogg
+}
+
+sound oq4_vo_marks_stroggos {
+	description	"<Markswell:> Looks like the Strogg are on to us, Falcon Squad.  We're seeing unprecedented data transfers across multiple facilities all across Stroggos.  They're preemptively backing up data from the Nexus.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_stroggos.ogg
+}
+
+sound oq4_vo_marks_deknexusdest {
+	description	"<Markswell:> Dekard, the Nexus has been destroyed and the command stream is severed.  Strogg forces are going berserk.  We've got seven separate reports of entire Strogg battalions destroying each other.  They're falling apart, Sergeant."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_deknexusdest.ogg
+}
+
+sound oq4_vo_marks_dekemclear {
+	description	"<Markswell:> ...Dekard....come in....Dekard..The EM interference has cleared up....whatever you did has se(t...) (static)"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekemclear.ogg
+}
+
+sound oq4_vo_marks_dekhugeenrgy {
+	description	"<Markswell:> Dekard, we're reading a huge energy spike right underfoot.  Looks like that entire facility's about to go nuclear.  Get out of there, double time, Solider."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekhugeenrgy.ogg
+}
+
+sound oq4_vo_marks_godekk {
+	description	"<Markswell:> Go Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_godekk.ogg
+}
+
+sound oq4_vo_marks_wecanhldps {
+	description	"<Markswell:> We can't hold this position for long Dekard, get going!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_wecanhldps.ogg
+}
+
+sound oq4_vo_marks_srysrg {
+	description	"<Markswell:> I'm sorry Sargeant, we can't hold this position!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_srysrg.ogg
+}
+
+sound oq4_vo_marks_dekyougot {
+	description	"<Markswell:> Dekard, you've got less than a minute to get the hell outta there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dekyougot.ogg
+}
+
+sound oq4_vo_marks_dek3min {
+	description	"<Markswell:> Dekard, you've got less than three minutes to get the hell outta there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dek3min.ogg
+}
+
+sound oq4_vo_marks_dek2min {
+	description	"<Markswell:> Dekard, you've only got two minutes to get out of there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_dek2min.ogg
+}
+
+sound oq4_vo_marks_30sec {
+	description	"<Markswell:> 30 seconds!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/markswell/marks_30sec.ogg
+}

@@ -596,6 +596,30 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Lieutenant Markswell gets a new voice, 29 November 2026
+
+- **Markswell sounds like the commander his squad follows.** All 189 of his
+  lines in The Awakening, from the dropship briefing to the facility's last
+  minute, use an original voice designed for openQ4 with ElevenLabs: calm,
+  warm and authoritative, an officer obeyed without shouting, not a copy of
+  the alpha's actor. His lines keep their captions and his mouth moves with
+  the new words.
+- **His radio calls sound like a radio.** Every order he gives over the radio,
+  from the gunship battle to the endgame countdown, goes through the Quake 4
+  radio effect, and his call through the clearing interference breaks up as
+  the story has it.
+- **The alpha's recordings stay one setting away:**
+  `g_awakeningMarkswellVoice 0`, before starting the map; radio lines change
+  at once.
+- **The new audio is about 9.6 MB** in `pak3.pk4`.
+- Evidence: hidden probes with no sound device. In the prison, the gunship,
+  Cryofac and the Valkaryne's facility his speech and radio orders play the
+  new takes with captions, the static call breaks up, and the setting at 0
+  restores the alpha's recordings.
+  `voice_generation_lines.py` covers it. The takes have been measured, not
+  listened to. Generated on the paid ElevenLabs plan.
+  [Markswell re-voiced](voice-generation-breakdown.md#markswell-re-voiced).
+
 ## Tak gets a new voice, and the radio sounds like Quake 4's, 29 November 2026
 
 - **Tak sounds like the squad's young genius.** All 365 of his lines in The
@@ -608,7 +632,7 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   lines now go through a radio effect matched to retail Quake 4's own,
   measured from its squad radio: the narrow band, the slight overdrive, the
   click and hiss as the set keys on and off. Where the script has Tak's signal
-  breaking up, it does. The other characters' radio lines are still the
+  breaking up, it does. Most other characters' radio lines are still the
   alpha's dry recordings.
 - **The alpha's recordings stay one setting away:** `g_awakeningTakVoice 0`,
   before starting the map; radio lines change at once.

@@ -357,6 +357,12 @@ Completion substeps must keep three forms of evidence distinct:
   hidden in m02-m05 and m08; measured, not yet listened to. See
   [Tak re-voiced](../voice-generation-breakdown.md#tak-re-voiced) and
   [Retail Quake 4's radio](../voice-generation-breakdown.md#retail-quake-4s-radio).
+  Markswell re-voiced, 29 November (user's request): all 189 of his lines in a
+  designed voice (`g_awakeningMarkswellVoice`), 105 through the radio preset,
+  including the 50 alpha radio lines that had no effect; about 90 of the
+  alpha's radio lines remain dry. Probed hidden in m03, m04, m08 and m09;
+  measured, not yet listened to. See
+  [Markswell re-voiced](../voice-generation-breakdown.md#markswell-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

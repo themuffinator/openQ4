@@ -18,6 +18,8 @@ Always checked, from the repository alone:
 - the Tak group has his 365 lines, dry or through the radio as each one plays,
   installed and wired the same way; a line both spoken and played by radio has
   a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
+- the Markswell group has his 189 lines, dry or through the radio as each one
+  plays, installed and wired the same way;
 - the radio preset carries retail's measured curve, drive and keys;
 - docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell,
   Strauss and Tak entries;
@@ -49,6 +51,7 @@ VALK = "Awakening Valkaryne re-voiced"
 DARN = "Awakening Darnell re-voiced"
 STRAUSS = "Awakening Strauss re-voiced"
 TAK = "Awakening Tak re-voiced"
+MARKS = "Awakening Markswell re-voiced"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -265,6 +268,22 @@ def main() -> int:
     if doc.find("#### " + TAK) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(tak)] != [l["id"] for l in tak]:
         fail(f"{DOC.name}: the {TAK} table does not list the JSON's entries in order")
     check_installed_voice(tak, "tak")
+
+    marks = [l for l in data["lines"] if l["group"] == MARKS]
+    if len(marks) != 189 or not data.get("voices", {}).get("markswell", {}).get("visemes"):
+        fail(f"{MARKS}: expected his 189 lines and a markswell profile with visemes, found {len(marks)}")
+    for line in marks:
+        if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Markswell line is dry or radio and replaces its own shader")
+        # the alpha misspells some of his names (vo_makrs_, vo_mairs_): the declaration's speaker tag says whose
+        if not line["target"].startswith("sound/vo_openq4/markswell/"):
+            fail(f"{line['id']}: speech must live under sound/vo_openq4/markswell/")
+    if sum(l["preset"] == "radio" for l in marks) < 69:
+        fail(f"{MARKS}: every line a radio plays (69) must go through the radio")
+    table = doc[doc.find("#### " + MARKS):]
+    if doc.find("#### " + MARKS) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(marks)] != [l["id"] for l in marks]:
+        fail(f"{DOC.name}: the {MARKS} table does not list the JSON's entries in order")
+    check_installed_voice(marks, "markswell")
     # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
     for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
         if name not in tool:
@@ -273,7 +292,7 @@ def main() -> int:
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss + tak if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak + marks if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

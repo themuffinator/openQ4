@@ -272,6 +272,11 @@ crash, radio orders), of which `vo_4_2_11` to `vo_4_2_13` are placed in the
 battle. `vo_4_2_12` has no recording of his, which is decision 2 of the
 breakdown.
 
+**Voice.** Re-voiced on 29 November 2026 with a voice the user designed from
+this brief; his radio lines go through retail Quake 4's radio. The prompt and
+the pipeline are in
+[Markswell re-voiced](voice-generation-breakdown.md#markswell-re-voiced).
+
 ### Tak
 
 **Identity.** Private Tak (`persona_q4x_tak_pvt`, head

@@ -201,7 +201,7 @@ static void Awakening_SwapValkaryneSounds( idDict &args ) {
 	Re-voiced characters
 
 	Characters openQ4 gives a new voice for every line they speak (docs/dev/
-	voice-generation-breakdown.md): Darnell, Strauss and Tak. Each one's audio is in
+	voice-generation-breakdown.md): Darnell, Strauss, Tak and Markswell. Each one's audio is in
 	content/baseoq4/pak3, declared in sound/openq4_<character>.sndshd as
 	oq4_<name> for each line it replaces, with the original's distances and
 	volume, and lipsync/openq4_<character>.lipsync gives each oq4_<name> its
@@ -228,6 +228,10 @@ static idCVar g_awakeningTakVoice( "g_awakeningTakVoice", "1", CVAR_GAME | CVAR_
 	"Tak's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
 	"Characters follow it when a level starts, radio lines at once" );
 
+static idCVar g_awakeningMarkswellVoice( "g_awakeningMarkswellVoice", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
+	"Lieutenant Markswell's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
+	"Characters follow it when a level starts, radio lines at once" );
+
 typedef struct awakeningRevoiced_s {
 	const char *file;		// the declarations' file, without its folder
 	idCVar *setting;
@@ -237,6 +241,7 @@ static const awakeningRevoiced_t awakeningRevoiced[] = {
 	{ "openq4_darnell.sndshd",	&g_awakeningDarnellVoice },
 	{ "openq4_strauss.sndshd",	&g_awakeningStraussVoice },
 	{ "openq4_tak.sndshd",	&g_awakeningTakVoice },
+	{ "openq4_markswell.sndshd",	&g_awakeningMarkswellVoice },
 };
 
 static const char *Awakening_RevoicedSound( const char *sound ) {

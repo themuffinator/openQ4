@@ -27,8 +27,9 @@ effects).
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
 | Awakening Strauss re-voiced | 25 | 2,918 | required, decided 29 November | Strauss (designed) |
 | Awakening Tak re-voiced | 365 | 19,644 | required, decided 29 November | Tak (designed), 138 lines through retail's radio |
-| **Required** | **670** | **32,585** | | |
-| **Everything** | **799 (+6 sound effects)** | **34,210** | | |
+| Awakening Markswell re-voiced | 189 | 13,267 | required, decided 29 November | Markswell (designed), 105 lines through retail's radio |
+| **Required** | **859** | **45,852** | | |
+| **Everything** | **988 (+6 sound effects)** | **47,477** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -611,14 +612,97 @@ curve, drive, correction and keys.
 - Nothing has been listened to: the takes, the picks, the lip sync and the
   radio are measured, not heard. 31 chosen takes, all shouted barks, reach full
   scale in ElevenLabs' own output.
-- About 140 radio lines of the alpha's actors (Markswell 50, Vansen 31,
-  Navajas 16, marines, Fox squad, pilots) are still dry; openQ4 ships none of
-  their recordings, so the effect would have to be applied as the game plays
-  them.
+- About 90 radio lines of the alpha's actors (Vansen 31, Navajas 16,
+  marines, Fox squad, pilots) are still dry; openQ4 ships none of their
+  recordings, so the effect would have to be applied as the game plays them.
+  Markswell's 50 went through the radio with his re-voice.
 - openQ4's voices are not flagged `SSF_VO` (it follows the `sound/vo/` path);
   the dialogue path and the radio channel already route them as voice.
 - A save keeps the keys its level started with.
 - Vulkan, Linux and macOS were not run.
+
+## Markswell re-voiced
+
+**Decision (the user, 29 November 2026).** Lieutenant Markswell, Falcon's
+commander and the voice that carries the campaign's radio from m05 to the
+end, gets a new voice for all 189 of his lines. The character brief is
+[The Awakening's characters](awakening-characters.md#lieutenant-markswell).
+His three m01 draft lines (`vo_4_2_11` to `vo_4_2_13`, the battle radio
+group) are not part of this: they have no place in the shipped maps yet.
+
+### The voice
+
+The profile is `voices.markswell`. The user designed the voice in the
+ElevenLabs app from the description below, unchanged; the account lists it as
+`generated`.
+
+- **Description** (460 characters): "Calm, authoritative African American
+  officer in his late thirties, a platoon commander who briefs his men in
+  clear, complete sentences and is obeyed without ever raising his voice.
+  Warm, firm baritone in a middle register; measured, even pace and crisp
+  diction that stays clear over a field radio. Dry wit under pressure,
+  generous with praise, unshakable even in chaos: a leader who believes in his
+  people. Clean studio recording, no music or background noise."
+- **Preview text** (344 characters): original lines in his registers, the
+  briefing, the escalating order, the praise, the radio call.
+- **Speech:** `eleven_v3`, stability 1.0, similarity 0.8, speed 1.0 (the
+  alpha's take runs an even 4.4-4.5 words a second). Stability 1.0 because at
+  0.5 Strauss's accent drifted; Markswell's delivery is even by design.
+- **Performance tags** on 64 lines: `[shouting]` on exclaimed barks of five
+  words or fewer, and moods where the scene asks: `[dry]` and `[wry]` for his
+  briefing wit, `[stern]` and `[exasperated]` as his orders to Dekard escalate,
+  `[reassuring]` for Dekard's first command, `[grim]` for the bad news,
+  `[urgent]` for the endgame countdown, `[regretful]` for his last apology.
+  Captions keep the original text; spoken texts fix the script's typos
+  ("destoryer", "topshide", "Sargeant").
+
+### How his lines play
+
+- **Radio, 105 lines:** the 69 a `func_radiochatter` plays (the gunship's
+  battle in m03, m05's evacuation, and everything from the races to the
+  facility's last minute), the unplayed m03 gunship calls, and his unplayed
+  calls for the squad in m01 and to the hangar in m06.
+- **Dry (`human`), 84 lines:** the briefings and everything face to face,
+  including his talk replies.
+- **Static:** `vo_marks_dekemclear` (m09) breaks in through the clearing
+  interference and drops out on its last word, as the script writes it.
+
+### Generating
+
+`speak --takes 3` produced 567 takes (39,801 characters) on the paid plan, a
+whole pass at a time. Each line's take is the one nearest the alpha's in
+length (`.tmp/voice/markswell/picks.json`): a median 1.05 times the original,
+0.73-2.38, the longest his two- and three-word barks. A sweep found no take
+silent or cut short; 36 chosen takes, the shouted orders, reach full scale in
+the generated audio itself. The installed takes run 0.64-17.80 s, 11.7 minutes
+in all, at -12.8 to -9.4 dBFS while speaking, peaks -3.7 to -0.5 dBFS.
+
+### In the game (29 November 2026)
+
+- **Audio.** 189 Ogg Vorbis takes under `sound/vo_openq4/markswell/`, 9.6 MB,
+  declared in `sound/openq4_markswell.sndshd` with captions and retimed visemes
+  in `lipsync/openq4_markswell.lipsync` (both pak3's required files).
+- **The swap** is the re-voiced characters' table in `ContentRepairs.inl`,
+  fourth row, with its own setting, `g_awakeningMarkswellVoice` (saved, on).
+  The alpha misspells eight of his line names (`vo_makrs_`, `vo_mairs_`,
+  `vo_mark_tre_`, `vo_markswell_`): the declaration's speaker tag decides whose
+  line it is, so they are his too.
+
+Validation, hidden Windows x64 runtime from this tree
+(`.tmp/runtime/awakening-tak`, savepath `.tmp/voice/markswell/save`), no sound
+device, the setting given on every launch:
+
+| Probe | Result |
+| --- | --- |
+| `mk_m04` | In the prison, `openq4_testSpeak markswell` plays `oq4_vo_marks_dekholdpos` face to face with its caption; the radio plays `oq4_vo_marks_dekstatus`. |
+| `mk_m04off` | `g_awakeningMarkswellVoice 0`: the same calls play the alpha's `vo_marks_*`. |
+| `mk_m03` | The gunship's radio plays `oq4_vo_marks_dekgbelly` and `oq4_vo_marks_dektakedest`. (His briefing entity is gone once the skipped cinematic ends.) |
+| `mk_m08` | Cryofac's radio plays `oq4_vo_marks_falconsqkn`, loaded late: he has no entity in the map to precache it, as the alpha's own absent speakers' radio lines load late. |
+| `mk_m09` | The facility's radio plays `oq4_vo_marks_dekemclear` (the static call) and `oq4_vo_marks_30sec`. |
+
+**Limits.** Nothing has been listened to. A radio line from a speaker with no
+entity in the map loads when it first plays, in either voice. The rest are
+Tak's: a save keeps its level's keys; Vulkan, Linux and macOS were not run.
 
 ## Retail Quake 4's radio
 
@@ -1618,3 +1702,197 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_tak_readingsorts` | tak | [alarmed] I'm reading all sorts of data traffic. Sarge... The Makron is coming online! | human; m08_cryo; original 3.81 s |
 | `vo_tak_everover` | tak | [shouting] Everybody, over here! Look! | human; m08_cryo; original 1.53 s |
 | `vo_tak_die` | tak | [screams in agony] Arrrghh! | human; m08_cryo; original 0.94 s |
+
+#### Awakening Markswell re-voiced (189 clips, 13267 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_marks_ateastman` | markswell | At ease. The man standing beside me is Sergeant Dekard Chase. Shortly before our deployment from the Patton, he was transferred to this squad. Darnell and I served with him on Earth - best non-com in the outfit as far as I'm concerned. I'll be coordinating operations through him from now on. | human; m01_stranarus_trench; original 16.16 s |
+| `vo_marks_thatsusgent` | markswell | That's us gentlemen, briefing will continue in the air, let's get this show on the road! | human; m01_stranarus_trench; original 3.95 s |
+| `vo_marks_falconsqsd` | markswell | [shouting] Falcon Squad, saddle up! | human; m01_stranarus_trench; original 1.81 s |
+| `vo_marks_oklisten` | markswell | Okay, listen up! We've been ordered in with Atlas walker squad and Hades infantry unit to hit one of the Strogg's oldest raw materials processing facilities. Our objective is to gather data from the facility, while Hades and Atlas prep to destroy it. This facility is heavily guarded. | human; m01_stranarus_trench; original 14.33 s |
+| `vo_marks_evholdvans` | markswell | [shouting] Everybody hold on! Vansen, we lost two marines and the starboard hull is compromised. | human; m01_stranarus_trench; original 4.18 s |
+| `vo_marks_understdt` | markswell | Understood. Tak, prepare a step-out line, we're taking the hard way out. | human; m01_stranarus_trench; original 3.71 s |
+| `vo_marks_everbdyup` | markswell | [shouting] Everybody up! Grab your gear! | human; m01_stranarus_trench; original 1.77 s |
+| `vo_marks_takcutem` | markswell | Tak, cut them out of there! | human; m01_stranarus_trench; original 1.44 s |
+| `vo_marks_hrdlady` | markswell | You heard the lady, move! Go Go Go! Hit the ground and get moving! | human; m01_stranarus_trench; original 3.67 s |
+| `vo_marks_darndektakg` | markswell | Darnell, Dekard, Tak, get the hell up here. We're pinned down! | radio; m01_stranarus_trench; original 3.02 s |
+| `vo_marks_ddtgetup` | markswell | Dekard, Darnell, get Tak up here, we need a tech here immediately! | radio; m01_stranarus_trench; original 3.39 s |
+| `vo_marks_marineswher` | markswell | Marines, where are you?! Regroup at my position! | radio; m01_stranarus_trench; original 2.51 s |
+| `vo_marks_whatsholdup` | markswell | What's the hold up marines!? | radio; m01_stranarus_trench; original 1.26 s |
+| `vo_marks_dekoverhr` | markswell | [shouting] Dekard, over here! | human; m01_stranarus_trench; original 1.58 s |
+| `vo_marks_twowalkfl` | markswell | Two walkers tried to flank the turrets through the supply tunnels, but they were ambushed. The walkers are intact, but damaged. Dekard, Navajas, Tak breach those tunnels and repair those Walkers. It's the only way we're gonna get past these turrets. | human; m01_stranarus_trench; original 11.28 s |
+| `vo_marks_twowalkfl_alt` | markswell | Walkers tried to flank the turrets through the supply tunnels, but they were ambushed. One walker is left and intact, but damaged. Dekard, Navajas, Tak breach those tunnels and repair that Walker. It's the only way we're gonna get past these turrets. | human; m01_stranarus_trench; original 12.26 s |
+| `vo_marks_forwent` | markswell | The forward entrance to the facility is too heavily defended, we can't get any closer. | human; m01_stranarus_trench, Markswell +use; original 3.79 s |
+| `vo_marks_getmov` | markswell | [shouting] Get moving marine! | human; m01_stranarus_trench, Markswell +use; original 1.26 s |
+| `vo_marks_deknottell` | markswell | [stern] Dekard, I'm not going to tell you again. | human; m01_stranarus_trench, Markswell +use; original 1.79 s |
+| `vo_marks_rogertht2` | markswell | Roger that. | radio; m01_stranarus_trench; plays by radio; original 0.88 s |
+| `vo_marks_underhvyfr` | markswell | [urgent] We're under heavy fire. We need assistance, how close are you? | radio; m01_stranarus_trench; plays by radio; original 2.98 s |
+| `vo_marks_geitfin` | markswell | Get it finished and get back here! | radio; m01_stranarus_trench; plays by radio; original 1.67 s |
+| `vo_marks_rogdbl` | markswell | Roger, double time it Navajas. | radio; m01_stranarus_trench; original 1.78 s |
+| `vo_marks_dektkoutturr` | markswell | [shouting] Dekard, take out those turrets! | radio; m01_stranarus_trench; plays by radio; original 1.64 s |
+| `vo_marks_dektaktake` | markswell | Dekard, Tak, take out those turrets! | radio; m01_stranarus_trench; original 1.98 s |
+| `vo_marks_rogthat2` | markswell | Roger that. | radio; m01_stranarus_trench; plays by radio; original 0.88 s |
+| `vo_marks_okmarup` | markswell | [shouting] Okay marines, up and over! | radio; m01_stranarus_trench; plays by radio; original 1.59 s |
+| `vo_marks_goodjbtakdek` | markswell | Good job Tak, Dekard. | human; m01_stranarus_trench; original 1.68 s |
+| `vo_marks_goodjobdek` | markswell | [shouting] Good job Dekard! | human; m01_stranarus_trench; original 1.18 s |
+| `vo_marks_allableatlas` | markswell | All able bodied Atlas and Hades squad members have moved into the facility via the tunnels your team cleared. Dekard, Tak, Navajas, you're with me. Darnell, stay behind and cover Mitchell until the wounded are stabilized. | human; m01_stranarus_trench; original 11.66 s |
+| `vo_marks_onmemove` | markswell | [shouting] On me, Move out! | human; m01_stranarus_trench; original 1.44 s |
+| `vo_marks_moveout2` | markswell | [shouting] Move out! | human; m01_stranarus_trench; original 0.91 s |
+| `vo_mark_tre_getout` | markswell | Dekard, get out of that walker! | radio; m01_stranarus_trench; plays by radio; original 1.58 s |
+| `vo_mark_tre_fallin` | markswell | Dekard, fall in. | human; m01_stranarus_trench; original 1.16 s |
+| `vo_marks_hadesatlas` | markswell | [wry] Hades and Atlas are prepping this facility for some fireworks, let's get in, get our data, and get out. | human; m02_trian; original 5.02 s |
+| `vo_marks_letsmove2` | markswell | Let's move. | human; m02_trian; original 0.8 s |
+| `vo_marks_keepittight` | markswell | Keep it tight people. | human; m02_trian; original 1.22 s |
+| `vo_marks_idlikeemp` | markswell | I'd sure like to know how the EMP convoys are proceeding. | human; m02_trian, Markswell +use; original 2.84 s |
+| `vo_marks_iknowfirstdek` | markswell | [reassuring] I know it's your first command, Dekard. Don't worry, you're the right man for the job. | human; m02_trian, Markswell +use; original 3.67 s |
+| `vo_marks_dekstayfoc` | markswell | [stern] Dekard, stay focused. We've got a job to do. | human; m02_trian, Markswell +use; original 2.28 s |
+| `vo_marks_apparentnot` | markswell | Apparently not, let's double time it, they're directly ahead. | human; m02_trian; original 2.88 s |
+| `vo_marks_wereadrazor` | markswell | We read you Razor 16, Falcon is on the way. | human; m02_trian; original 2.56 s |
+| `vo_marks_howmaysurv` | markswell | How many Razor survivors are there? | human; m02_trian; original 1.55 s |
+| `vo_marks_nowordnoth` | markswell | No word, nothing yet. | human; m02_trian; original 1.44 s |
+| `vo_marks_hereplannav` | markswell | Here's the plan: Navajas, stay here and hold this position with Garrett. The rest of us will push ahead to the generators and shut them down. | human; m02_trian; original 6.66 s |
+| `vo_marks_letsgo3` | markswell | Let's go. | human; m02_trian; original 0.88 s |
+| `vo_marks_rogerthtterm` | markswell | Roger that Darnell, try to locate a terminal that Tak can use to data mine. | human; m02_trian; original 3.63 s |
+| `vo_marks_shootrepbot` | markswell | [shouting] Shoot the repair bots marines! | human; m02_trian; original 1.84 s |
+| `vo_marks_tkoutrep` | markswell | [shouting] Take out those repair bots! | human; m02_trian; original 1.6 s |
+| `vo_marks_takeout2` | markswell | [shouting] Take that thing out! | human; m02_trian; original 1.21 s |
+| `vo_marks_takctrlstat` | markswell | Tak, get on this control station and keep that overload going. | human; m02_trian; original 2.79 s |
+| `vo_marks_standdarn` | markswell | Standby Darnell. | human; m02_trian; original 1.38 s |
+| `vo_marks_alsplitting` | markswell | Alright, we're splitting up, Dekard, Tak, locate Darnell and Mitchell, see if the terminal they located will work for data mining. I'm going back with Navajas to help Razor complete their objective. | human; m02_trian; original 8.97 s |
+| `vo_marks_darnloctermd` | markswell | Darnell, Tak and Dekard are coming your way. | human; m02_trian; original 2.3 s |
+| `vo_marks_headback` | markswell | I'm heading back. Get moving you two. | human; m02_trian; original 1.93 s |
+| `vo_marks_youheardm` | markswell | You heard the man, get moving! | human; m02_trian, Markswell +use; original 1.54 s |
+| `vo_marks_deknownot` | markswell | [stern] Dekard, now is not the time. | human; m02_trian, Markswell +use; original 1.72 s |
+| `vo_marks_youhaveords` | markswell | [shouting] You have your orders marine! | human; m02_trian, Markswell +use; original 1.61 s |
+| `vo_marks_rogetakst` | markswell | Roger that Tak, standby. | radio; m02_trian; plays by radio; original 1.71 s |
+| `vo_marks_okfalcgoc` | markswell | Okay Falcon, GOC has changed our primary objective. We are to locate that unsecured Nexus access point at all costs, download any critical data we can, and get it back to the brass pronto. | radio; m02_trian; plays by radio; original 10.46 s |
+| `vo_makrs_dekyouandyour` | markswell | Dekard, you and your team follow Tak to that access point, we'll catch up ASAP. | radio; m02_trian; plays by radio; original 3.63 s |
+| `vo_marks_rogmakeitfast` | markswell | Roger that, make it fast, we have a gunship heading our way for evac. Atlas and Hades squads are ready to scrub this facility, you're on a timeline marines | radio; m02_trian; plays by radio; original 7.85 s |
+| `vo_marks_okgents` | markswell | Okay gentlemen, let's get moving to the LZ. Atlas and Hades squads are about to nuke this facility off the map, we don't want to be around for it. | human; m02_trian; original 6.86 s |
+| `vo_marks_rogfalc1` | markswell | Roger Falcon 1, we are inbound to LZ | radio; m02_trian; plays by radio; original 2.37 s |
+| `vo_marks_didyouget` | markswell | Did you get the data Tak? | human; m02_trian; original 1.37 s |
+| `vo_marks_everybodyonb` | markswell | [shouting] Everybody onboard! | human; m02_trian; original 1.4 s |
+| `vo_marks_goodbadworse` | markswell | [dry] Good news, bad news, and worse news gentlemen. | human; m03_airassault; original 2.36 s |
+| `vo_marks_goodfirst` | markswell | Good news first, despite our losses, our mission to the Trianthinide facility was a success. The facility was successfully destroyed and the data that we collected has perked the interests of SMC top brass. | human; m03_airassault; original 10.84 s |
+| `vo_marks_worsenews` | markswell | [grim] Worse news, we just got word from the Hannibal, all four operation advantage EMP convoys were wiped out. Most of the ground forces are captured or dead, and it would seem that the Strogg have replaced their leader with a new Makron. | human; m03_airassault; original 11.26 s |
+| `vo_marks_empeffortf` | markswell | That's right, after the EMP effort failed, Sci-Tech turned to the data we collected and discovered fragments pointing to how the Strogg brought a new Makron online so quickly. Unfortunately the rest of the data is heavily encrypted; and since it was our find, we've been tasked with locating the only marine that can unlock the rest of this critical data. | human; m03_airassault; original 16.67 s |
+| `vo_marks_yeshannib` | markswell | Yes, the Hannibal has determined that Strauss is alive and en route to a Strogg bio processing center. | human; m03_airassault; original 4.83 s |
+| `vo_marks_nowbadnews` | markswell | [grim] Now the bad news, we aren't heading back to the MCC. We've changed course to join up with a multiple unit task force to infiltrate the Strogg medlabs, prisons, and bio processing centers. | human; m03_airassault; original 9.47 s |
+| `vo_marks_theirgoal` | markswell | Their goal, to locate pre-stroggified marines. Our goal, to locate and rescue Strauss. | human; m03_airassault; original 5.35 s |
+| `vo_marks_iknowshort` | markswell | [solemn] Marines, I know we're short-handed, but stay frosty- getting this data decrypted could change the tide of this war in Earth's favor. Dekard, Darnell, I don't have to tell you what's at stake here, you've seen what the Strogg did to Earth firsthand.. | human; m03_airassault; original 12.41 s |
+| `vo_marks_everystation` | markswell | [shouting] Everybody to stations! Go! | human; m03_airassault; original 1.78 s |
+| `vo_marks_dekgbelly` | markswell | Dekard, get to the belly turret! | radio; m03_airassault; plays by radio; original 1.44 s |
+| `vo_marks_dekmanbell` | markswell | Dekard, man that belly turret now! | radio; m03_airassault; plays by radio; original 2.0 s |
+| `vo_makrs_movedek1` | markswell | [shouting] Move Dekard! | radio; m03_airassault; plays by radio; original 1.02 s |
+| `vo_marks_okstations` | markswell | Okay, stations check. | radio; m03_airassault; plays by radio; original 1.46 s |
+| `vo_marks_mitchremain` | markswell | Mitchell, remain seated at all times, keep an eye on our guest and stay out of harm's way. | radio; m03_airassault; plays by radio; original 4.29 s |
+| `vo_marks_dekfloat` | markswell | Dekard, you're on floating duty - stay on your toes. | radio; m03_airassault; plays by radio; original 2.77 s |
+| `vo_marks_takwherearewe` | markswell | Tak, where are we? | radio; m03_airassault; plays by radio; original 1.38 s |
+| `vo_marks_thirdwingf1` | markswell | Third wing, this is Falcon 1, status, over. | radio; m03_airassault; original 2.75 s |
+| `vo_marks_hangon` | markswell | [shouting] Hold on! | radio; m03_airassault; plays by radio; original 1.13 s |
+| `vo_marks_dektakedest` | markswell | Dekard, take out that destroyer on our tail! | radio; m03_airassault; plays by radio; original 2.08 s |
+| `vo_marks_dekfightt` | markswell | Dekard, that fighter on our tail is ripping us apart, take it out! | radio; m03_airassault; plays by radio; original 2.8 s |
+| `vo_marks_takeoutt6` | markswell | Dekard, take out that target on our 6! | radio; m03_airassault; plays by radio; original 2.02 s |
+| `vo_marks_takhitsupp` | markswell | Tak, hit the fire suppression system! | radio; m03_airassault; plays by radio; original 1.78 s |
+| `vo_marks_taktact` | markswell | Tak, get back to tactical. Dekard, grab that Strogg cold cannon and put out those fires! | radio; m03_airassault; plays by radio; original 4.4 s |
+| `vo_mairs_dekshutturr` | markswell | Dekard, I'm shutting down your turret, put out that fire! | radio; m03_airassault; original 2.4 s |
+| `vo_marks_gunnersfire` | markswell | [shouting] Gunners, fire at will! | radio; m03_airassault; original 1.49 s |
+| `vo_marks_darndekfirew` | markswell | [shouting] Darnell, Dekard, fire at will! | radio; m03_airassault; original 2.01 s |
+| `vo_marks_dekusemiss` | markswell | [shouting] Dekard, use your guided missiles! | radio; m03_airassault; original 2.08 s |
+| `vo_marks_eagle23fire` | markswell | Eagle 23, I see an engine fire, confirm? | radio; m03_airassault; original 2.48 s |
+| `vo_marks_23isgone` | markswell | Eagle 23 is gone. | radio; m03_airassault; plays by radio; original 1.8 s |
+| `vo_marks_eagle15hit` | markswell | Eagle 15 is hit. | radio; m03_airassault; plays by radio; original 1.51 s |
+| `vo_marks_eagle15dest` | markswell | Eagle 15 destroyed. | radio; m03_airassault; plays by radio; original 1.88 s |
+| `vo_markswell_raven8com` | markswell | [shouting] Raven 8, come in! | radio; m03_airassault; plays by radio; original 1.11 s |
+| `vo_makrs_exploraven8` | markswell | Explosion on Raven 8, going down hard! | radio; m03_airassault; plays by radio; original 2.84 s |
+| `vo_marks_dekgetbackpos` | markswell | Dekard! Get back to your position, we're getting hammered! | radio; m03_airassault; original 2.69 s |
+| `vo_marks_dekweneedyouin` | markswell | Dekard, we need you in position! | radio; m03_airassault; original 1.84 s |
+| `vo_makrs_getbackpost` | markswell | Get back to your post, Marine! | radio; m03_airassault; original 2.01 s |
+| `vo_marks_stopfriend` | markswell | [shouting] Dekard, stop shooting friendlies! | radio; m03_airassault; original 1.94 s |
+| `vo_marks_thoseourship` | markswell | Those are our ships, stop shooting! | radio; m03_airassault; original 1.97 s |
+| `vo_marks_dekdonotdam` | markswell | Dekard, do not damage friendly craft! | radio; m03_airassault; original 2.36 s |
+| `vo_marks_dekwatchfire` | markswell | [shouting] Dekard, watch your fire! | radio; m03_airassault; original 1.55 s |
+| `vo_marks_takwhatpos` | markswell | Tak, what's our position? | radio; m03_airassault; original 1.4 s |
+| `vo_marks_taktellcls` | markswell | Tak, tell me we're getting close! | radio; m03_airassault; original 1.75 s |
+| `vo_marks_dekwelldone` | markswell | [shouting] Dekard, well done! | radio; m03_airassault; original 1.5 s |
+| `vo_marks_goodshotdek` | markswell | [shouting] Good shot Dekard! | radio; m03_airassault; original 1.43 s |
+| `vo_marks_niceshootgun` | markswell | [shouting] Nice shooting gunners! | radio; m03_airassault; original 1.48 s |
+| `vo_marks_niceshotdek` | markswell | [shouting] Nice shot Dekard! | radio; m03_airassault; original 1.48 s |
+| `vo_marks_dekgetofire` | markswell | Dekard, get to fire control and suppress that fire! | radio; m03_airassault; plays by radio; original 2.89 s |
+| `vo_marks_dekfirectrln` | markswell | Dekard, get to fire control NOW. | radio; m03_airassault; plays by radio; original 2.05 s |
+| `vo_marks_goodbackbell` | markswell | Good job Dekard, now get back to the belly turret. | radio; m03_airassault; plays by radio; original 2.57 s |
+| `vo_marks_takhitfire` | markswell | Tak, hit the fire suppression system! | radio; m03_airassault; original 2.09 s |
+| `vo_marks_takgettac` | markswell | Tak, get back to tactical. Dekard, grab that Strogg cold cannon and put out that cargo! | radio; m03_airassault; original 4.31 s |
+| `vo_marks_darnmovetobelly` | markswell | Darnell, move to the belly turret, we have heavy incoming from below. | radio; m03_airassault; original 3.38 s |
+| `vo_marks_dekextingcarg` | markswell | [shouting] Dekard, extinguish that cargo NOW! | radio; m03_airassault; original 2.29 s |
+| `vo_marks_goodjbdek` | markswell | Good job Dekard. | radio; m03_airassault; original 1.26 s |
+| `vo_marks_dekgettoeject` | markswell | Dekard, get to the cargo controls and eject the cargo. | radio; m03_airassault; original 2.8 s |
+| `vo_marks_dekejectvol` | markswell | [shouting] Dekard, eject the volatile cargo! | radio; m03_airassault; original 2.31 s |
+| `vo_marks_getcrgo` | markswell | Get that cargo off this ship marine! | radio; m03_airassault; original 2.19 s |
+| `vo_marks_dekgettotop` | markswell | Dekard, get to the topside turret. | radio; m03_airassault; plays by radio; original 2.15 s |
+| `vo_marks_dektopturr` | markswell | Dekard, man the topside turret now! | radio; m03_airassault; plays by radio; original 2.38 s |
+| `vo_marks_movedektopturr` | markswell | [shouting] Move Dekard, topside turret ASAP! | radio; m03_airassault; plays by radio; original 3.03 s |
+| `vo_marks_dekhelpnavfe` | markswell | Dekard, help Navajas get those feeders operational! | radio; m03_airassault; plays by radio; original 2.71 s |
+| `vo_marks_getfeednow` | markswell | [shouting] Get those feeders operational NOW! | radio; m03_airassault; plays by radio; original 2.01 s |
+| `vo_marks_dekmovetopt` | markswell | Dekard, back to the topside turret. | radio; m03_airassault; plays by radio; original 2.03 s |
+| `vo_marks_movedek2` | markswell | [shouting] Move Dekard! | radio; m03_airassault; plays by radio; original 1.25 s |
+| `vo_marks_dekgettosec` | markswell | Dekard, get to the secondary engine panel and reset the port engine! | radio; m03_airassault; plays by radio; original 3.28 s |
+| `vo_marks_dekgetengin` | markswell | Dekard, get to the engine reset panel NOW! | radio; m03_airassault; plays by radio; original 2.59 s |
+| `vo_marks_dekprsseng` | markswell | Dekard, press engage on that engine panel! | radio; m03_airassault; plays by radio; original 2.26 s |
+| `vo_marks_deknow` | markswell | [shouting] Dekard, now! | radio; m03_airassault; plays by radio; original 1.31 s |
+| `vo_marks_grtworkdek` | markswell | Great work Dekard. | radio; m03_airassault; plays by radio; original 1.46 s |
+| `vo_marks_everyprep` | markswell | Everybody prep for landing, back to your seats. | radio; m03_airassault; plays by radio; original 2.4 s |
+| `vo_marks_everybdyback` | markswell | Everybody back to your seats. | radio; m03_airassault; plays by radio; original 1.63 s |
+| `vo_marks_everybdyout` | markswell | [shouting] Everybody out! Double time! | human; m03_airassault; original 1.68 s |
+| `vo_marks_infiltopsid` | markswell | Dekard. You, Tak, and Darnell infiltrate topside. See if you can gain access to the facility specs, it's the only way we're gonna find Strauss in time. Navajas, Mitchell, and I have been ordered to meet up with the other extraction teams. We'll coordinate as soon as you locate the specs. | human; m03_airassault; original 13.47 s |
+| `vo_marks_moveout3` | markswell | [shouting] Move out! | human; m03_airassault; original 0.77 s |
+| `vo_marks_dekstatus` | markswell | Dekard, Darnell what's your status, we lost radio contact for a while | radio; m04_prison; plays by radio; original 3.12 s |
+| `vo_marks_wealmost` | markswell | Roger that. Hold tight, we're almost there. | radio; m04_prison; plays by radio; original 2.0 s |
+| `vo_marks_mitchwipe` | markswell | Mitchell, Navajas, wipe out those squibs and secure those doors! | human; m04_prison; original 3.19 s |
+| `vo_marks_takgetcompu` | markswell | Tak, get back on that computer, find Strauss! | human; m04_prison; original 2.48 s |
+| `vo_marks_dekholdpos` | markswell | Dekard. We need to hold this position, you get to Strauss. | human; m04_prison; original 2.41 s |
+| `vo_marks_takeupdef` | markswell | Darnell, Navajas, Mitchell, take up defensive positions | human; m04_prison; original 2.51 s |
+| `vo_marks_mitchturr` | markswell | Mitchell get on that Turret | human; m04_prison; original 1.23 s |
+| `vo_marks_dekgetgoing` | markswell | [shouting] Dekard, get going! | human; m04_prison; original 0.91 s |
+| `vo_marks_getnow` | markswell | [shouting] Get moving Dekard, now! | human; m04_prison, Markswell +use; original 1.44 s |
+| `vo_marks_areyouhard` | markswell | [exasperated] Are you hard of hearing marine, get to Strauss! | human; m04_prison, Markswell +use; original 2.19 s |
+| `vo_marks_holdposition` | markswell | Dekard, we can't hold this position forever, go! | human; m04_prison, Markswell +use; original 2.37 s |
+| `vo_marks_pris_lgun` | markswell | Dekard, before you go, we found this Strogg lightning gun, you might need it | human; m04_prison; original 3.44 s |
+| `vo_marks_dekstatrep` | markswell | Dekard, status report. | radio; m05_bio; plays by radio; original 1.14 s |
+| `vo_marks_shitstrss` | markswell | [concerned] Shit. What about Strauss, what's his condition? | radio; m05_bio; plays by radio; original 2.48 s |
+| `vo_marks_niceevac` | markswell | Nice work, Falcon. Evac is landing now. Panther and Tiger Squads are moving through the upper floors, we're gonna pull out as many marines as we can. Get back to the surface and get Strauss back to the Hannibal. | radio; m05_bio; plays by radio; original 10.09 s |
+| `vo_marks_marinesget` | markswell | Dropship is dirtside marines. Get to the surface. | radio; m05_bio; plays by radio; original 2.67 s |
+| `vo_marks_commandfinordlong` | markswell | Command is finalizing our orders as we speak, the long and short of it is that we aren't going in with the Nexus assault. They've got something else planned for us, Sci-Tech has uncovered something critical inside the Strogg data, and until that information is fully decoded, we are in a holding pattern. | human; m06_mcc; original 13.44 s |
+| `vo_marks_dekgetsci` | markswell | Dekard, get to Sci-Tech and see where Tak is with the decryption efforts. Dismissed. | human; m06_mcc; original 4.18 s |
+| `vo_marks_dekprettybsy` | markswell | [distracted] Dekard, I'm pretty busy at the moment | human; m06_mcc, Markswell +use; original 1.7 s |
+| `vo_marks_dekordersci` | markswell | Dekard, didn't I order you to get to Sci-Tech? | human; m06_mcc, Markswell +use; original 2.07 s |
+| `vo_marks_takwaitfor` | markswell | Tak is waiting for you in Sci-tech Dekard, get moving. | human; m06_mcc, Markswell +use; original 2.51 s |
+| `vo_marks_thiwasthear` | markswell | This was the area we received heavy air defense fire, I'm positive there is a key Strogg position near those mountains | human; m06_mcc; original 5.09 s |
+| `vo_marks_dekgettodef` | markswell | Dekard, get to a perimeter defense gun, now! | radio; m06_mcc; plays by radio; original 2.19 s |
+| `vo_marks_attfalcspeed` | markswell | Attention Falcon squad, once those ground forces are away, everybody report to the speeder hanger immediately- we have new orders! | radio; m06_mcc; plays by radio; original 6.34 s |
+| `vo_marks_falcgetto` | markswell | Falcon, get to the speeder hanger, double time it! | radio; m06_mcc; original 2.01 s |
+| `vo_marks_dekweneedspeed` | markswell | Dekard, we need you at the speeder hanger now! Move it marine! | radio; m06_mcc; original 2.82 s |
+| `vo_marks_dekwherehell` | markswell | [shouting] Dekard, where the hell are you?! | radio; m06_mcc; original 1.29 s |
+| `vo_marks_dekgoodnex` | markswell | Dekard, good. The Nexus assault has lifted off, but we have an enormous problem. Tak... | human; m06_mcc; original 4.88 s |
+| `vo_marks_wetrycomm` | markswell | We've tried to communicate this data to the Nexus assault forces, but the Squib attack has cut off our communication. So our only chance here is to strike at the Valkaryne where they least expect it. Inside the Makron Cryogenics facility. | human; m06_mcc; original 10.91 s |
+| `vo_marks_dektimeshort` | markswell | Dekard, time is short - you and these men need to haul ass to the Cryogenics facility, the rest of us are staying behind to scuttle the MCC so the Squibs don't capture it. | human; m06_mcc; original 8.41 s |
+| `vo_marks_youonlyfew` | markswell | You'll only have a few minutes to clear the MCC blast radius. Go as fast as you can Dekard, get to the Cryogenics facility before the Strogg finish locking down the access lines The race is on. | human; m06_mcc; original 9.24 s |
+| `vo_marks_moveout5` | markswell | [shouting] Move out! | human; m06_mcc; original 0.93 s |
+| `vo_marks_getmovoverr` | markswell | Get moving Dekard, this ship's gonna be totally overrun in minutes! | human; m06_mcc, Markswell +use; original 2.79 s |
+| `vo_marks_gettospeed` | markswell | Get to your speeder! We'll be leaving via dropship, don't worry about us! | human; m06_mcc, Markswell +use; original 3.22 s |
+| `vo_marks_nexrely` | markswell | The Nexus assault is relying on your success, go! | human; m06_mcc, Markswell +use; original 2.83 s |
+| `vo_marks_nosuch` | markswell | [relieved] No such luck, Tak. The dropships cleared the Hannibal right before it went critical. We're already en route to Nexus waypoint, but you boys better move, the Strogg are already shutting down the locks. Good luck, Falcon Squad. | radio; m07_race; plays by radio; original 10.82 s |
+| `vo_marks_watchfalcon` | markswell | Watch out Falcon, you've got heavy Strogg flyers inbound your position! | radio; m07_race; plays by radio; original 3.13 s |
+| `vo_marks_falconsqkn` | markswell | [urgent] Falcon Squad, Kain just killed the Makron! Dekard, get moving, you've got to take out the Makron Guardian before she manages to raise a new Makron. Hurry, Sergeant. We're not going to get another chance at this. | radio; m08_cryo; plays by radio; original 10.22 s |
+| `vo_marks_stroggos` | markswell | [concerned] Looks like the Strogg are on to us, Falcon Squad. We're seeing unprecedented data transfers across multiple facilities all across Stroggos. They're preemptively backing up data from the Nexus. | radio; m08_cryo; plays by radio; original 8.73 s |
+| `vo_marks_deknexusdest` | markswell | [triumphant] Dekard, the Nexus has been destroyed and the command stream is severed. Strogg forces are going berserk. We've got seven separate reports of entire Strogg battalions destroying each other. They're falling apart, Sergeant. | radio; m09_valk; plays by radio; original 10.9 s |
+| `vo_marks_dekemclear` | markswell | Dekard... come in... Dekard. The EM interference has cleared up... whatever you did has set... | radio; m09_valk; plays by radio; original 4.35 s |
+| `vo_marks_dekhugeenrgy` | markswell | [urgent] Dekard, we're reading a huge energy spike right underfoot. Looks like that entire facility's about to go nuclear. Get out of there, double time, Solider. | radio; m09_valk; plays by radio; original 7.5 s |
+| `vo_marks_godekk` | markswell | [shouting] Go Dekard! | radio; m09_valk; plays by radio; original 0.74 s |
+| `vo_marks_wecanhldps` | markswell | We can't hold this position for long Dekard, get going! | radio; m09_valk; plays by radio; original 2.25 s |
+| `vo_marks_srysrg` | markswell | [regretful] I'm sorry Sergeant, we can't hold this position! | radio; m09_valk; plays by radio; original 2.17 s |
+| `vo_marks_dekyougot` | markswell | [urgent] Dekard, you've got less than a minute to get the hell outta there! | radio; m09_valk; plays by radio; original 2.28 s |
+| `vo_marks_dek3min` | markswell | [urgent] Dekard, you've got less than three minutes to get the hell outta there! | radio; m09_valk; plays by radio; original 2.57 s |
+| `vo_marks_dek2min` | markswell | [urgent] Dekard, you've only got two minutes to get out of there! | radio; m09_valk; plays by radio; original 2.12 s |
+| `vo_marks_30sec` | markswell | [shouting] 30 seconds! | radio; m09_valk; plays by radio; original 0.88 s |
