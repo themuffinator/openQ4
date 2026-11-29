@@ -29,6 +29,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ERROR = re.compile(r"(?mi)^(?:\^\d)?(?:ERROR:|FATAL ERROR:).*$")
+# A load the engine refused or could not finish. It is a warning, and the run carries on in the map it
+# started, without the saved scene: a check of the restored bodies then compares nothing with nothing.
+LOAD_FAILED = re.compile(r"(?m)^(?:\^\d)?WARNING: (?:\^\d)?((?:LoadGame '[^']*': could not restore saved state"
+                         r"|Couldn't open savegame file|Savegame '[^']*' ).*)$")
 STATS = re.compile(r"^PHYSICS_STATS (\{.*\})\s*$", re.M)
 DIGEST = re.compile(r"^PHYSICS_DIGEST time=(\d+) mode=(\w+) bodies=(\d+) hash=([0-9a-f]+) all=([0-9a-f]+)"
                     r" workload=([0-9a-f]+) workloadBodies=(\d+)\s*$", re.M)
@@ -399,7 +403,7 @@ def run_workload(args: argparse.Namespace, name: str, mode: str, run_index: int,
     for m in FRAMES.finditer(log):
         if int(m.group(3)) == len(frame_ms):
             frame_ms += [float(v) for v in m.group(5).split()]
-    errors = ERROR.findall(log)
+    errors = ERROR.findall(log) + LOAD_FAILED.findall(log)
     latched = re.search(r"^physics: (\w+) simulation", log, re.M)
     result = {
         "workload": name, "mode": mode, "run": run_index, "exit": code,

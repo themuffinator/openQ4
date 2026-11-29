@@ -3046,9 +3046,14 @@ void idRestoreGame::ReadBuildNumber( void ) {
 	ReadInt( buildNumber );
 	ReadString( openQ4SaveGameCompatibilityStamp );
 	ReadInt( openQ4SaveGameCompatibilitySourceFileCount );
-	// A release that stamped build 1 is read as its release's build.
-	openQ4SaveGameLayoutBuild = OpenQ4_SaveGameLayoutBuild( openQ4SaveGameCompatibilityVersion, buildNumber,
-		openQ4SaveGameCompatibilityStamp.c_str(), openQ4SaveGameCompatibilitySourceFileCount );
+	// A release that stamped build 1 is read as its release's build, and a
+	// payload this build wrote without a build number of its own (a tree without
+	// git history builds as build 0) as the current layout. The engine preflight
+	// admits a payload by the same function; reading the layout any other way
+	// here skips fields the payload carries and desyncs the rest of the restore.
+	openQ4SaveGameLayoutBuild = OpenQ4_SaveGameReadLayoutBuild( openQ4SaveGameCompatibilityVersion, buildNumber,
+		openQ4SaveGameCompatibilityStamp.c_str(), openQ4SaveGameCompatibilitySourceFileCount,
+		BUILD_NUMBER, OPENQ4_SAVEGAME_COMPAT_SOURCE_HASH, OPENQ4_SAVEGAME_COMPAT_SOURCE_FILE_COUNT );
 
 	if ( openQ4SaveGameCompatibilityVersion < OPENQ4_SAVEGAME_V2_VERSION ||
 		 openQ4SaveGameCompatibilityVersion > OPENQ4_SAVEGAME_COMPATIBILITY_VERSION ) {

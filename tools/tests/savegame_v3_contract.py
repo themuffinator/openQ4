@@ -307,7 +307,7 @@ def validate_release_layout_contract(session: str, sp: str, mp: str, minimum_bui
     for source, context in ((sp, "SP GameLib"), (mp, "MP GameLib")):
         for token in (
             '#include "framework/SaveGameReleases.h"',
-            "openQ4SaveGameLayoutBuild = OpenQ4_SaveGameLayoutBuild( openQ4SaveGameCompatibilityVersion, buildNumber,",
+            "openQ4SaveGameLayoutBuild = OpenQ4_SaveGameReadLayoutBuild( openQ4SaveGameCompatibilityVersion, buildNumber,",
             "openQ4SaveGameCompatibilityVersion < OPENQ4_SAVEGAME_V2_VERSION",
             "idStr savedWireABI = OPENQ4_SAVEGAME_V2_WIRE_ABI;",
             "return openQ4SaveGameLayoutBuild >= firstBuildWithField;",

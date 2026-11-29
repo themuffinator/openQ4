@@ -701,6 +701,18 @@ if get_option('build_native_tests')
     cpp_args: ['-UNDEBUG'], install: false,
   )
   test('openq4-restore-identity-' + game_mode, restore_identity_test, timeout: 30)
+  restore_unnumbered_build_source = custom_target(
+    'openq4-restore-unnumbered-build-' + game_mode + '-source',
+    input: files('src' / game_mode / 'gamesys' / 'SaveGame.cpp', 'src' / game_mode / 'gamesys' / 'SaveGame.h',
+                 'src/framework/SaveGameReleases.h', 'src/framework/Session.cpp',
+                 'tools/tests/filesystem_case_segments.py'),
+    output: 'RestoreUnnumberedBuild-' + game_mode + '.cpp',
+    command: [py, files('tools/tests/savegame_unnumbered_build.py'), '--generate-native', game_mode, '@OUTPUT@'],
+  )
+  restore_unnumbered_build_test = executable(
+    'openq4-restore-unnumbered-build-' + game_mode, restore_unnumbered_build_source, install: false,
+  )
+  test('openq4-restore-unnumbered-build-' + game_mode, restore_unnumbered_build_test, timeout: 30)
   client_registration_source = custom_target(
     'openq4-client-registration-' + game_mode + '-source',
     input: files('src' / game_mode / 'Game_local.cpp'),

@@ -181,11 +181,27 @@ configures one. Build 0 is older than every save layout, so the floor refused
 every save such a build wrote, including the save it had just staged, and the
 build could neither save nor autosave. A payload stamped build 0 whose source
 snapshot and file count are this executable's own was written by this
-executable, so the preflight now reads it as the current layout
+executable, so it is read as the current layout
 (`OPENQ4_SAVEGAME_CURRENT_LAYOUT`). A build-0 payload from any other source is
 still refused, with a warning that names the missing build number, because its
 layout cannot be known. A build-0 executable also accepts no unstamped legacy
 payload. Ported from openPR06 (its issue #36).
+
+Both readers of a payload take its layout build from one function,
+`OpenQ4_SaveGameReadLayoutBuild` in `SaveGameReleases.h`: the engine preflight,
+which admits or refuses the save, and the game module's
+`idRestoreGame::ReadBuildNumber`, which decodes the fields added within a
+format version. At first only the preflight applied the rule above. A build-0
+executable then wrote and admitted its saves, and the game module decoded them
+as build 0: it skipped the player's swim speed, the first field a build gates,
+and every load was abandoned four bytes later with `ReadSyncId: marker mismatch
+while reading ReadTrace`. It showed on a Linux tree exported without history
+and was first taken for a Linux fault; a numbered build on any platform was
+never affected.
+`tools/tests/savegame_unnumbered_build.py` (the `openq4-restore-unnumbered-build`
+native test) writes the production header as an unnumbered build and reads it
+back through the production reader and layout predicates, and checks that
+neither reader derives the layout build any other way.
 
 A serializer comparison of the release trees shows what this recovers. The
 first v3 build (640) and 0.10.0 share one layout; 0.11.0 adds

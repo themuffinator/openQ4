@@ -264,6 +264,7 @@ jobs:
             tools/tests/savegame_restore_identity.py \
             tools/tests/savegame_restore_movers.py \
             tools/tests/savegame_restore_recovery.py \
+            tools/tests/savegame_unnumbered_build.py \
             tools/tests/savegame_restore_render_handles.py \
             tools/tests/savegame_restore_spawn_refs.py \
             tools/tests/savegame_restore_threads.py \
@@ -922,6 +923,7 @@ jobs:
           python tools/tests/savegame_restore_identity.py
           python tools/tests/savegame_restore_movers.py
           python tools/tests/savegame_restore_recovery.py
+          python tools/tests/savegame_unnumbered_build.py
           python tools/tests/savegame_restore_render_handles.py
           python tools/tests/savegame_restore_spawn_refs.py
           python tools/tests/savegame_restore_threads.py

@@ -76,8 +76,11 @@ def saves(args) -> list[dict]:
                       "@wait 360", "physicsReport phys_", "physicsDigest"],
         }
         saved = pw.run_workload(args, "int-save", save_mode, 0, save_root=root)
+        # both runs share the profile and with it one log path: read what the save run reported before the
+        # load run replaces the log, or the load is only ever compared with itself
+        save_blocks = report_blocks(log_of(saved))
         loaded = pw.run_workload(args, "int-load", load_mode, 0, save_root=root)
-        save_blocks, load_blocks = report_blocks(log_of(saved)), report_blocks(log_of(loaded))
+        load_blocks = report_blocks(log_of(loaded))
         notes = []
         save_file = root / "baseoq4" / "savegames" / f"{slot}.save"
         if not save_file.exists():
@@ -90,6 +93,8 @@ def saves(args) -> list[dict]:
             notes.append(f"report blocks {len(save_blocks)}/{len(load_blocks)}")
         else:
             at_save, at_load, settled = save_blocks[0], load_blocks[0], load_blocks[1]
+            if not at_save:
+                notes.append("the save run reported no bodies")
             missing = sorted(set(at_save) - set(at_load))
             if missing:
                 notes.append(f"bodies missing after load: {missing}")

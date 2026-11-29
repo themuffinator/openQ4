@@ -1023,19 +1023,15 @@ static bool Session_ValidateSaveGamePayload( idFile *file, const idStr &savePath
 
 	if ( valid ) {
 		const openQ4SaveGameRelease_t *release = OpenQ4_FindSaveGameRelease( payloadBuild, payloadSourceStamp.c_str(), payloadSourceFileCount );
-		int layoutBuild = OpenQ4_SaveGameLayoutBuild( payloadVersion, payloadBuild, payloadSourceStamp.c_str(), payloadSourceFileCount );
 		// A source tree without git history (GitHub's "Download ZIP") builds
 		// as build 0, older than every save layout, so the floor below refused
 		// every save such a build wrote, its own included. A payload with this
 		// executable's own build and exact source stamp was written by this
-		// executable: read it as the current layout.
-		const bool unnumberedOwnPayload = BUILD_NUMBER <= 0 && payloadBuild == BUILD_NUMBER &&
-			OPENQ4_SAVEGAME_COMPAT_SOURCE_FILE_COUNT >= 0 &&
-			payloadSourceFileCount == OPENQ4_SAVEGAME_COMPAT_SOURCE_FILE_COUNT &&
-			payloadSourceStamp.Icmp( OPENQ4_SAVEGAME_COMPAT_SOURCE_HASH ) == 0;
-		if ( unnumberedOwnPayload ) {
-			layoutBuild = OPENQ4_SAVEGAME_CURRENT_LAYOUT;
-		}
+		// executable: it is read as the current layout, here and by the game
+		// module, which decodes the payload with the same function.
+		const int layoutBuild = OpenQ4_SaveGameReadLayoutBuild( payloadVersion, payloadBuild,
+			payloadSourceStamp.c_str(), payloadSourceFileCount,
+			BUILD_NUMBER, OPENQ4_SAVEGAME_COMPAT_SOURCE_HASH, OPENQ4_SAVEGAME_COMPAT_SOURCE_FILE_COUNT );
 		const int minimumBuild = payloadVersion == OPENQ4_SAVEGAME_V2_VERSION ?
 			OPENQ4_SAVEGAME_V2_FIRST_RELEASE_BUILD : SESSION_OPENQ4_SAVEGAME_MINIMUM_SUPPORTED_BUILD;
 		// Version 5 loads on every build in the portable family; earlier

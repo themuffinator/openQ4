@@ -1577,12 +1577,28 @@ the retail packs' collision data instead of this machine's recompiled files.
   and within enhanced, clients on servers of the other mode, MVD playback, a
   dedicated enhanced server).
 - Linux x64 (WSL, the same sources): the eight defect repros, the nine
-  coverage cases, every crate and barrel class on the crater and the seven
-  integration checks pass. The Strogg envelope's common start cannot be used
-  there at present: the staged save of settled corpses does not restore on
-  current sources (`ReadSyncId: marker mismatch while reading ReadTrace`),
-  which is a fault of the save code on Linux and not of either physics mode
-  (the integration saves restore, and Windows restores the same scene). With
+  coverage cases, every crate and barrel class on the crater and the four
+  client, demo and dedicated-server checks pass. No save loaded there during
+  the round (`ReadSyncId: marker mismatch while reading ReadTrace`), so the
+  Strogg envelope's common start could not be used. It was neither Linux nor
+  the corpse scene nor either physics mode: the Linux tree is an export
+  without git history, which builds as build 0, and the game module read a
+  build-0 save as the oldest layout (fixed after the round, see
+  [builds without git history](savegame-compatibility-policy.md#builds-without-git-history);
+  Windows restored the scene because its tree is a clone with a build number).
+  The three save checks of `physics_integration.py` had the same failed loads
+  and reported passes, on Linux only: the check read the save run's report
+  after the load run had replaced the shared log, so it compared the load with
+  itself. It now reads the save's report first, and every physics harness
+  counts a refused or failed load as an error; on Windows the corrected check
+  passes. With the fix, on the same tree and still without history: the
+  common-start rocket splash passes on three stagings (17 of 17 corpses
+  compared in both modes, median 166 units against legacy's 151, largest 365
+  against 280), and the three save checks pass with every body restored
+  within 32 units of where it was saved. A full common-start pass was cut
+  short when the tree was rebuilt for the next round; its ten loads of the
+  staged saves before that (machine gun, gauntlet, small splash, vehicle bump
+  and direct rocket) all restored. During the round, with
   each mode staging its own corpses (`--own-start`): momentum and
   all ten hit classes pass (rocket and grenade splash median 110 units against
   legacy's 140, Dark Matter 189 against 222; joints visibly apart for 42

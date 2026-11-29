@@ -12,6 +12,42 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## A copy built without git history loads the saves it writes, 29 November 2026
+
+- [x] Read an unnumbered build's own saves with every field they carry. A
+  source tree without git history (GitHub's "Download ZIP", an exported tree)
+  builds as build 0. Since 24 November the engine admitted such a build's own
+  saves, but the game module still decoded them as build 0, the oldest layout:
+  it skipped the player's swim speed, and every load stopped with
+  `ReadSyncId: marker mismatch while reading ReadTrace`. The engine and the
+  game module now take a save's layout from one function, so they cannot
+  disagree. Release packages and builds from a git clone carry a build number
+  and were never affected; they read saves exactly as before. See
+  [builds without git history](savegame-compatibility-policy.md#builds-without-git-history).
+- [x] The fault was reported as Linux-only and specific to one scene (settled
+  Strogg corpses on Air Defense 1) because the Linux test tree is an export
+  without history and the Windows tree is a clone. Every save of that tree
+  failed to load, including the three save checks of `physics_integration.py`,
+  which had reported passes: the save run and the load run share a log file,
+  and the check read the save's report after the load had replaced it, so it
+  compared the load with itself. It now reads the save's report first, and
+  every physics harness counts a refused or failed load as an error.
+- [x] Evidence. Linux x64, the same tree, still without history (build 0):
+  the ragdoll envelope's common start (`physics_envelope.py --scene ai --hits
+  rocket-splash`, one legacy save loaded in both physics modes) passes with 17
+  of 17 corpses compared, where every class had read "no corpses to compare";
+  the three save checks pass with every body restored within 32 units of
+  where it was saved; no log carries a failed load. Windows x64, a numbered
+  build of the same sources: the three save checks pass, and so do all 31
+  `openq4-restore-*` and `openq4-save-*` native tests. The new
+  `openq4-restore-unnumbered-build` test writes the save header as an
+  unnumbered build and reads it back through the production reader; it fails
+  on the reader as it was.
+- [ ] Not run: the client, demo and dedicated-server checks of
+  `physics_integration.py` on Windows (the change does not touch them), and a
+  full common-start pass of every Strogg hit class on Linux, which was cut
+  short after ten clean loads when the test tree was rebuilt for other work.
+
 ## Enhanced Physics: crates tumble, stacks stand and ragdolls come to rest sooner (PHYS), 29 November 2026
 
 - [x] Audit the enhanced solver (`g_enhancedPhysics 1`, still off by default)

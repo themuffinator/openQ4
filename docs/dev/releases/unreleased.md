@@ -625,6 +625,10 @@ the [development roadmap](../roadmap.md) for current scope.
   Windows and Linux, and about half as much where crates and barrels pile up. The option
   is still off by default while one remaining case (a body with a limb caught
   under another object) is fixed and it is reviewed in play.
+- **A copy you build from a source archive can save and load.** If you build
+  openQ4 from a downloaded source archive (GitHub's "Download ZIP") instead of
+  a git clone, saving and loading did not work. Both now do. Release packages
+  and builds from a git clone were never affected.
 - **The Awakening's pause and settings menus run smoothly at high
   resolutions.** At 2560x1440 they drew at 16 to 29 frames a second, because
   their frost, snow and glowing frame edges were drawn with costly smoothing

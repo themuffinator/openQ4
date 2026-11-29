@@ -243,7 +243,7 @@ public:
 private:
 	bool					HasOpenQ4PlayerLiquidSaveFieldForBuild( int firstBuildWithField ) const;
 	int						buildNumber;
-	int						openQ4SaveGameLayoutBuild;	// buildNumber, or a build-1 release's own build
+	int						openQ4SaveGameLayoutBuild;	// buildNumber, a build-1 release's, or current for this unnumbered build's own payload
 	int						openQ4SaveGameCompatibilityVersion;
 	int						openQ4SaveGameCompatibilitySourceFileCount;
 	int						openQ4SaveGameNextSyncId;
