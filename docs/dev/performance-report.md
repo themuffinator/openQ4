@@ -4209,4 +4209,83 @@ geometry is still copied once more on its way to the frame's buffers
 second service each effect gets per frame (the game tic's and the
 renderer's). Particles sized for the cache (an unlocked particle carries its
 effect's 48-byte spawn frame). On the GPU side, the main view's depth copy on
-the bottom presets, which heat haze still asks for.
+the bottom presets, which heat haze still asked for; section 31 removes it.
+
+
+## 31. The low tiers on an integrated GPU (FPS-10), 29 November 2026
+
+The record of this work is in
+[performance presets](ui/performance-presets.md#two-depth-copies-the-low-tiers-no-longer-make-29-november-2026);
+this section keeps what bears on measuring.
+
+### 31.1 What was removed
+
+A stack sample of the calls that copy depth (`cpu_sampler.py` over a hidden
+Vulkan client on the Intel Iris Xe at Low, every stack through
+`VK_Exec_CopyRender`) named two callers in every frame. One was heat haze's
+depth test. The other was the portal-sky mask, a pass section 4 had priced at
++0.05 ms on the reference GPU and that nobody had priced on an integrated one:
+there its depth capture is 2.4 ms, two thirds of the sky view. Both are now
+automatic (`r_heatHazeDepthReject -1`, `r_vkPortalSkyMask -1`), and the mask
+runs only where SSAO reuses its capture, which is also where it saves time on
+the reference GPU: 0.3 ms at Ultra and 1.0 ms at Maximum, nothing at Enhanced
+and Quality, and a loss of 0.13 to 0.20 ms at Balanced and Performance, which
+therefore gain that back.
+
+### 31.2 A capped GPU hides what a change saves
+
+The first A/B of the two changes together, in a hidden window, showed no gain:
+the removed passes were gone from the phase timings and the lighting pass had
+grown by the same amount.
+
+| Iris Xe, Low, combat wave | GPU frame | Lighting | Sky view | Haze stage |
+| --- | ---: | ---: | ---: | ---: |
+| Hidden window (60 Hz), before | 10.05 ms | 3.39 ms | 2.67 ms | 2.13 ms |
+| Hidden window (60 Hz), now | 10.83 ms | 5.93 ms | 1.44 ms | 0.34 ms |
+| Cap lifted, before | 9.91 ms | 3.51 ms | 2.59 ms | 2.05 ms |
+| Cap lifted, now | 6.39 ms | 3.58 ms | 0.80 ms | 0.22 ms |
+
+A hidden window never presents faster than 60 Hz (HF-07), and the presets
+below Performance cap at 60 or 30 themselves. With time to spare, the
+integrated GPU lowers its clock until the frame fills most of the period, so
+its phase times measure the cap, not the work. `com_hiddenWindowCap 0` (new)
+lets a hidden window follow `com_maxfps`; with `com_maxfps 0` set after the
+preset the GPU is the limit and the frame rate reads the result directly: 103
+to 161 fps.
+
+This bears on earlier figures. Every hidden-window GPU ladder in this report
+ran under the 60 Hz cap. On the reference GPU the windows of sections 12, 13
+and 18 to 30 compared like with like inside one launch and their base windows
+agreed to 0.2 to 0.7 ms, so their differences stand as measured; they were
+not re-measured with the cap lifted, and a discrete GPU also scales its clock.
+On the Iris Xe the soft-particle figure of 29 November (12.4 to 10.4 ms) was
+taken capped and understates the saving. New pass pricing should lift the cap.
+
+### 31.3 The caps hold on both renderers
+
+At each preset's own cap, in the suite's timed scenes on the Iris Xe at
+1920x1080 (hidden window, one launch per scene, warm pass):
+
+| Preset (cap), renderer | Scenes | Frame rate | Work p50 | Work p99 | Frames over the period |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Low (60), OpenGL | 7 | 60.0 to 60.0 fps | 3.0 to 7.0 ms | 8.4 to 11.2 ms | 7 of 13,020 |
+| Low (60), Vulkan | 7 | 60.0 to 60.0 fps | 5.7 to 7.3 ms | 9.3 to 12.7 ms | 10 of 13,021 |
+| Low Power (30), OpenGL | 4 | 30.0 to 30.0 fps | 5.6 to 8.0 ms | 14.6 to 19.5 ms | 3 of 3,719 |
+| Low Power (30), Vulkan | 4 | 30.0 to 30.0 fps | 10.2 to 10.9 ms | 16.5 to 19.9 ms | 1 of 3,724 |
+| Minimum (30), OpenGL | 4 | 30.0 to 30.0 fps | 5.7 to 8.5 ms | 15.5 to 18.3 ms | 1 of 3,720 |
+| Minimum (30), Vulkan | 4 | 30.0 to 30.0 fps | 9.7 to 11.2 ms | 15.7 to 18.8 ms | 0 of 3,723 |
+
+A frame's work is its time less the limiter's wait. OpenGL starts on the
+laptop's discrete GPU, so for these runs the Windows per-application graphics
+preference of the staged client was set to the power-saving GPU and restored
+afterwards; `GL_RENDERER` in each log names the Iris Xe.
+
+**Not measured.** An older integrated GPU (Intel UHD 620 class) and a
+decade-old quad-core CPU: neither was available. The Iris Xe's Low frame is
+6.4 ms of GPU time at 1080p, so a GPU a third as fast is near the 16.7 ms
+period there. Combat frame work on the i7-13700H is 6 to 7 ms at the median;
+a CPU a third as fast would not hold 60 fps in the combat wave, which is
+FPS-08's game-tic and front-end cost and not a preset's.
+
+**Lead.** At Performance on an integrated GPU the portal-sky view still copies
+its depth for the soft particles drawn in it (1.8 ms on the Iris Xe).

@@ -101,10 +101,18 @@ static void Detection(){
  s.drawableWidth=3840;s.drawableHeight=2160;expect(s,"balanced");
  s.drawableWidth=7680;s.drawableHeight=4320;expect(s,"performance");
  s=desktop;s.logicalCpus=2;expect(s,"performance");s.logicalCpus=0;expect(s,"performance");
- s=desktop;s.gpuClass=GPU::Integrated;s.videoRamMB=128;expect(s,"balanced");
+ // A PC's integrated GPU starts at Low, the tier an Iris Xe holds at 1080p (FPS-10),
+ // whatever its memory, display size or post effects.
+ s=desktop;s.gpuClass=GPU::Integrated;s.videoRamMB=128;expect(s,"low");
+ Check(DetectPerformancePreset(s).reason==PerformancePresetReason::Shared,"an integrated GPU is named by its shared memory");
+ s.systemRamMB=65536;expect(s,"low");s.systemRamMB=8192;expect(s,"low");s.systemRamMB=8191;expect(s,"performance"); // Below 8 GiB the memory rule answers first.
+ s=desktop;s.gpuClass=GPU::Integrated;s.drawableWidth=1280;s.drawableHeight=720;expect(s,"low");
+ s.drawableWidth=3840;s.drawableHeight=2160;expect(s,"low");s.modernEffects=false;expect(s,"low");
+ s=desktop;s.gpuClass=GPU::Integrated;s.steamDeck=true;expect(s,"performance"); // The Deck keeps its own ceiling.
+ s=desktop;s.gpuClass=GPU::Integrated;s.videoRamMB=128;
  s.arm64=true;s.appleGpu=true;expect(s,"balanced"); // Apple Silicon is not penalized for ISA/UMA.
  s.linuxHost=true;expect(s,"balanced"); // Nor is it on Asahi Linux.
- s.appleGpu=false;s.linuxHost=false;expect(s,"balanced"); // Windows on ARM (Snapdragon X) keeps the iGPU rule.
+ s.appleGpu=false;s.linuxHost=false;expect(s,"low"); // Windows on ARM (Snapdragon X) keeps the PC iGPU rule.
  s.linuxHost=true;s.appleGpu=true;
  s.modernEffects=false;expect(s,"balanced"); // Apple GL 2.1 still runs classic quality.
  s.drawableWidth=1920;s.drawableHeight=1200;expect(s,"balanced"); // A 16:10 panel is the 1080p class.
@@ -127,8 +135,8 @@ static void Detection(){
   b=board;b.gpuClass=GPU::Software;expect(b,"minimum");
   b=board;b.gpuClass=GPU::Discrete;b.videoRamMB=8192;Check(!PerformancePresetIsArmBoard(b),"a discrete card is not a board GPU");expect(b,"enhanced"); // An Ampere workstation.
   b=board;b.appleGpu=true;Check(!PerformancePresetIsArmBoard(b),"Asahi Linux is Apple Silicon");expect(b,"balanced");
-  b=board;b.linuxHost=false;Check(!PerformancePresetIsArmBoard(b),"macOS and Windows on ARM are not boards");expect(b,"balanced");
-  b=board;b.arm64=false;Check(!PerformancePresetIsArmBoard(b),"x86 Linux iGPUs are not boards");expect(b,"balanced");
+  b=board;b.linuxHost=false;Check(!PerformancePresetIsArmBoard(b),"macOS and Windows on ARM are not boards");expect(b,"low");
+  b=board;b.arm64=false;Check(!PerformancePresetIsArmBoard(b),"x86 Linux iGPUs are not boards");expect(b,"low");
   b=board;b.mobile=true;Check(!PerformancePresetIsArmBoard(b)&&DetectPerformancePreset(b).reason==PerformancePresetReason::Mobile,"Android keeps its phone rules");
  }
  s=desktop;s.gpuClass=GPU::Unknown;expect(s,"performance");
@@ -165,7 +173,8 @@ static void Detection(){
  s.logicalCpus=3;expect(s,"performance");s.logicalCpus=4097;expect(s,"performance");
  s=desktop;s.videoRamMB=24576;s.systemRamMB=15359;expect(s,"balanced");s.systemRamMB=15360;expect(s,"ultra");
  s=desktop;s.videoRamMB=24576;s.modernEffects=false;expect(s,"balanced");
- s=desktop;s.videoRamMB=24576;s.gpuClass=GPU::Integrated;expect(s,"balanced"); // Shared memory is never a VRAM class.
+ s=desktop;s.videoRamMB=24576;s.gpuClass=GPU::Integrated;expect(s,"low"); // Shared memory is never a VRAM class.
+ s.appleGpu=true;expect(s,"balanced");
  s.gpuClass=GPU::Unknown;expect(s,"performance");
  s=desktop;s.videoRamMB=24576;s.steamDeck=true;expect(s,"performance");
  for(const auto& [name,type]:std::vector<std::pair<const char*,GPU>>{
@@ -226,7 +235,7 @@ static void Detection(){
 static void DetectionResolution(){
  using GPU=RendererGpuClass;
  PerformancePresetSignals s;
- s.systemRamMB=16384;s.videoRamMB=128;s.gpuClass=GPU::Integrated;
+ s.systemRamMB=16384;s.videoRamMB=128;s.gpuClass=GPU::Integrated;s.appleGpu=true; // A MacBook: the integrated GPU that keeps Balanced.
  s.modernEffects=true;s.logicalCpus=8;s.drawableWidth=1920;s.drawableHeight=1080;
  // The second number is the render scale detection used to choose before
  // presets stopped owning it. Every machine now keeps the player's scale
@@ -251,7 +260,10 @@ static void DetectionResolution(){
  s.drawableWidth=5120;s.drawableHeight=2880;expect("performance",25,1);
  s.drawableWidth=1920;s.drawableHeight=1080;s.modernEffects=false;expect("balanced",100,0);
  s.postAAAvailable=true;expect("balanced",100,1); // AA can exist without all modern effects.
- s.modernEffects=true;s.gpuClass=GPU::Discrete;s.videoRamMB=4096;
+ // A PC's integrated GPU is Low at every size; Low asks for no post AA.
+ s.appleGpu=false;s.modernEffects=true;expect("low",100,0);
+ s.drawableWidth=3840;s.drawableHeight=2160;expect("low",50,0);
+ s.gpuClass=GPU::Discrete;s.videoRamMB=4096;
  s.drawableWidth=3840;s.drawableHeight=2160;expect("balanced",75,1); // A 1620p scene: the 1440p class.
  s.videoRamMB=8192;expect("balanced",100,1);
  s.drawableWidth=7680;s.drawableHeight=4320;expect("performance",50,1);
@@ -287,10 +299,15 @@ static void DetectionResolution(){
  s.systemRamMB=3700;s.drawableWidth=1600;s.drawableHeight=720;expect("lowpower",75,0);
  s.drawableWidth=2400;s.drawableHeight=1080;expect("lowpower",50,0);
  s.systemRamMB=1900;expect("minimum",50,0);
+ // An unknown drawable is a ceiling like any other: it lowers Apple's Balanced and leaves a PC iGPU's Low.
  s.mobile=false;s.systemRamMB=16384;s.videoRamMB=128;
  for(int bad:{-1,0,32769,2147483647}){
+  s.appleGpu=true;
   s.drawableWidth=bad;s.drawableHeight=1080;expect("performance",85,1);
   s.drawableWidth=1920;s.drawableHeight=bad;expect("performance",85,1);
+  s.appleGpu=false;
+  s.drawableWidth=bad;s.drawableHeight=1080;expect("low",85,0);
+  s.drawableWidth=1920;s.drawableHeight=bad;expect("low",85,0);
  }
  s.gpuClass=GPU::Software;s.videoRamMB=128;s.mobile=false;s.drawableWidth=32768;s.drawableHeight=18432;
  auto output=*FindPerformancePreset("ultra");PerformancePresetDetection missing;
@@ -460,8 +477,8 @@ static void SystemVersion(){
  for(size_t i=revision.size();i<version.size();++i)
   Check((version[i]>='0'&&version[i]<='9')||(version[i]>='a'&&version[i]<='f'),"fingerprint is lower-case hex");
  Check(PerformancePresetFingerprintMachines()==9042,"detection matrix covers every GPU class, memory band, resolution class and platform ceiling");
- if(version!="1.d7f4b595")std::fprintf(stderr,"preset system version is %s\n",version.c_str());
- Check(version=="1.d7f4b595","pinned preset system version; a preset or detection change moves it: update this pin and the release notes");
+ if(version!="1.c4e4c2c5")std::fprintf(stderr,"preset system version is %s\n",version.c_str());
+ Check(version=="1.c4e4c2c5","pinned preset system version; a preset or detection change moves it: update this pin and the release notes");
 }
 int main(){
 #if defined(_WIN32) && defined(_DEBUG)

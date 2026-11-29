@@ -36,7 +36,7 @@ int main(){
  presetSignals.systemRamMB=16384;presetSignals.videoRamMB=8192;presetSignals.gpuClass=RendererGpuClass::Discrete;presetSignals.modernEffects=true;presetSignals.logicalCpus=8;presetSignals.drawableWidth=1920;presetSignals.drawableHeight=1080;
  Check(tx.EditGenerated(1,[&](StateValues& out,std::string& why){return host.BuildDetectedPreset(out,why);}).code==SettingsCode::Ok,"read-only auto detection");
  Check(tx.Draft().at("com_performancePreset")==StateValue(std::string("enhanced"))&&presetSignalReads==1&&writes==0,"auto enhanced without setters");
- presetSignals.gpuClass=RendererGpuClass::Integrated;presetSignals.drawableWidth=3840;presetSignals.drawableHeight=2160;presetSignals.modernEffects=false;
+ presetSignals.gpuClass=RendererGpuClass::Integrated;presetSignals.appleGpu=true;presetSignals.drawableWidth=3840;presetSignals.drawableHeight=2160;presetSignals.modernEffects=false;
  Check(tx.EditGenerated(1,[&](StateValues& out,std::string& why){return host.BuildDetectedPreset(out,why);}).code==SettingsCode::Ok,"4K shared GPU draft");
  Check(tx.Draft().at("com_performancePreset")==StateValue(std::string("performance"))&&SettingsValueEqual(tx.Draft().at("r_screenFraction"),original.at("r_screenFraction"))&&tx.Draft().at("r_postAA")==StateValue(0.0)&&writes==0,"typed host keeps the render scale and the unsupported-AA result");
  const auto saved=tx.Draft();failPresetSignals=true;
@@ -191,10 +191,11 @@ int main(){
  renderer.config.vidWidth=1920;renderer.config.vidHeight=1080;renderer.config.maxTextureSize=16384;
  renderer.config.GLSL130Available=false;
  Check(Common_CapturePerformancePresetSignals(got,error)&&!got.legacyRenderer&&!got.modernEffects&&!got.postAAAvailable,"Apple GLSL 1.20 lacks modern effects, not classic material quality");
- Check(std::string(openq4::DetectPerformancePreset(got).preset->name)=="balanced","Apple compatibility context keeps native classic quality");
+ Check(std::string(openq4::DetectPerformancePreset(got).preset->name)=="low","an unnamed integrated GPU is a PC's and starts at Low");
  Check(!got.appleGpu,"an unnamed device is not Apple's");
  for(const char* name:{"Apple M2 (G14G B1)","Apple M4 Pro","Apple GPU"}){renderer.config.renderer_string=name;
-  Check(Common_CapturePerformancePresetSignals(got,error)&&got.appleGpu,"Apple Silicon is recognized by its active renderer name, Asahi included");}
+  Check(Common_CapturePerformancePresetSignals(got,error)&&got.appleGpu,"Apple Silicon is recognized by its active renderer name, Asahi included");
+  Check(std::string(openq4::DetectPerformancePreset(got).preset->name)=="balanced","Apple compatibility context keeps native classic quality");}
  for(const char* name:{"V3D 7.1.7.0","Mali-G610 (Panfrost)","FD618","NVIDIA Tegra Orin (nvgpu)/integrated"}){renderer.config.renderer_string=name;
   Check(Common_CapturePerformancePresetSignals(got,error)&&!got.appleGpu,"board GPUs are not Apple's");}
  renderer.config.renderer_string=nullptr;Check(Common_CapturePerformancePresetSignals(got,error)&&!got.appleGpu,"a missing renderer name is not Apple's");
@@ -209,7 +210,7 @@ int main(){
  Check(Common_CapturePerformancePresetSignals(got,error)&&!got.legacyRenderer&&!got.modernEffects,"missing optional FBOs do not rank classic throughput");
  raw.systemRamMB=0;
  Check(Common_CapturePerformancePresetSignals(got,error)&&got.systemRamMB==0&&std::string(openq4::DetectPerformancePreset(got).preset->name)=="performance","failed SDL RAM observation stays unknown without a fabricated 512 MiB fallback");
- raw.systemRamMB=16384;renderer.config.vidWidth=3840;renderer.config.vidHeight=2160;
+ raw.systemRamMB=16384;renderer.config.vidWidth=3840;renderer.config.vidHeight=2160;renderer.config.renderer_string="Apple M2 (G14G B1)"; // The integrated GPU whose tier a 4K drawable still lowers.
  Seed();Check(Common_AutoDetectPerformancePresetCommand({{"autoDetectPerformancePreset"}},true),"actual 4K classic auto command");
  Check(std::find(cvars.calls.begin(),cvars.calls.end(),"r_screenFraction")==cvars.calls.end()&&cvars.vars.at("r_postAA").value=="0"&&cvars.vars.at("com_performancePreset").value=="performance","console keeps the render scale and the automatic AA adjustment");
  renderer.config.version_string="Vulkan";
@@ -418,7 +419,10 @@ def main():
    mutations=[
     ('lattice-profile','native','src/framework/PerformancePreset.cpp','{ "performance", 1, "baseline",','{ "performance", 2, "baseline",'),
     ('detection-boundary','native','src/framework/PerformancePreset.cpp','ram>0&&ram<=4096','ram>0&&ram<4096'),
-    ('classic-uma-demotion','native','src/framework/PerformancePreset.cpp','tier=Balanced;result.reason=Reason::Shared;','tier=signals.modernEffects?Balanced:Performance;result.reason=Reason::Shared;'),
+    ('classic-uma-demotion','native','src/framework/PerformancePreset.cpp','tier=ownRule?Balanced:Low;result.reason=Reason::Shared;','tier=ownRule?(signals.modernEffects?Balanced:Performance):Low;result.reason=Reason::Shared;'),
+    ('pc-igpu-balanced','native','src/framework/PerformancePreset.cpp','tier=ownRule?Balanced:Low;result.reason=Reason::Shared;','tier=Balanced;result.reason=Reason::Shared;'),
+    ('apple-igpu-low','native','src/framework/PerformancePreset.cpp','const bool ownRule=signals.appleGpu||signals.mobile||','const bool ownRule=signals.mobile||'),
+    ('deck-igpu-low','native','src/framework/PerformancePreset.cpp','||signals.mobile||signals.steamDeck||armBoard;','||signals.mobile||armBoard;'),
     ('shadowless-floor','native','src/framework/PerformancePreset.cpp','{"r_shadows",shadow.shadows}','{"r_shadows",1}'),
     ('shadow-level-recipe','native','src/framework/PerformancePreset.cpp','{ "medium",   1, 1, 1, 2048,','{ "medium",   1, 1, 1, 1024,'),
     ('shadow-level-of-tier','native','src/framework/PerformancePreset.cpp','ShadowQualityLow, 0,','ShadowQualityOriginal, 0,'),

@@ -628,7 +628,7 @@ idCVar r_shadowMapTranslucentMinVariance( "r_shadowMapTranslucentMinVariance", "
 idCVar r_shadowMapTranslucentBleedReduction( "r_shadowMapTranslucentBleedReduction", "0.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "light-bleed reduction applied to translucent shadow moment resolve", 0.0f, 0.95f );
 idCVar r_shadowMapGpuSyncTimings( "r_shadowMapGpuSyncTimings", "0", CVAR_RENDERER | CVAR_BOOL, "diagnostic-only: glFinish around shadow-map passes to report GPU-synchronized milliseconds" );
 idCVar r_shadowMapGpuTimerQueries( "r_shadowMapGpuTimerQueries", "1", CVAR_RENDERER | CVAR_BOOL, "use non-blocking GL timer queries for shadow-map GPU diagnostics when available" );
-idCVar r_heatHazeDepthReject( "r_heatHazeDepthReject", "1", CVAR_RENDERER | CVAR_BOOL, "keep heat haze from refracting the first-person weapon and other geometry in front of the haze: a refracted sample nearer than the haze reads the undistorted pixel instead" );
+idCVar r_heatHazeDepthReject( "r_heatHazeDepthReject", "-1", CVAR_RENDERER | CVAR_INTEGER, "keep heat haze from refracting the first-person weapon and other geometry in front of the haze: a refracted sample nearer than the haze reads the undistorted pixel instead. -1 = on from the Performance preset up, and on Minimum, Low Power and Low (com_machineSpec 0) only in a view that has copied the scene depth for something else, 0 = off, 1 = on", -1, 1 );
 idCVar r_softParticles( "r_softParticles", "-1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "depth-fade eligible BSE particles against opaque scene depth: -1 = on from the Performance preset up, off on Minimum, Low Power and Low (com_machineSpec 0), 0 = off, 1 = on", -1, 1 );
 /*
 ================
@@ -642,18 +642,47 @@ either, so the automatic setting follows the preset tier; the presets own
 com_machineSpec.
 ================
 */
-bool R_SoftParticlesEnabled( void ) {
-	const int mode = r_softParticles.GetInteger();
-	if ( mode >= 0 ) {
-		return mode != 0;
-	}
+static bool R_BottomPresetTier( void ) {
 	// the framework's cvar: its record outlives this module, so it is found once
 	static idCVar *machineSpec = NULL;
 	if ( machineSpec == NULL && cvarSystem != NULL ) {
 		machineSpec = cvarSystem->Find( "com_machineSpec" );
 	}
-	// an unset tier (-1, before the first detection) keeps them on
-	return machineSpec == NULL || machineSpec->GetInteger() != 0;
+	// an unset tier (-1, before the first detection) is not a bottom one
+	return machineSpec != NULL && machineSpec->GetInteger() == 0;
+}
+
+bool R_SoftParticlesEnabled( void ) {
+	const int mode = r_softParticles.GetInteger();
+	if ( mode >= 0 ) {
+		return mode != 0;
+	}
+	return !R_BottomPresetTier();
+}
+
+/*
+================
+R_HeatHazeDepthRejectEnabled
+R_HeatHazeDepthRejectCaptures
+
+The heat-haze depth test reads a copy of the scene depth. With soft particles
+off, the bottom presets' haze was the only reader left in the main view, and
+the copy for it cost 1.8 to 2.0 ms of a frame on an Intel Iris Xe at 1080p.
+The automatic setting therefore tests wherever a view has the copy, and makes
+the copy for the haze alone only from the Performance preset up. Without it
+the haze draws as retail: it can refract the weapon in front of it.
+================
+*/
+bool R_HeatHazeDepthRejectEnabled( void ) {
+	return r_heatHazeDepthReject.GetInteger() != 0;
+}
+
+bool R_HeatHazeDepthRejectCaptures( void ) {
+	const int mode = r_heatHazeDepthReject.GetInteger();
+	if ( mode >= 0 ) {
+		return mode != 0;
+	}
+	return !R_BottomPresetTier();
 }
 
 idCVar r_softParticleFadeDistance( "r_softParticleFadeDistance", "64", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "world-unit distance over which r_softParticles fades particle intersections", 1.0f, 512.0f );

@@ -229,8 +229,10 @@ def validate_soft_particle_tier() -> None:
     init = read("src", "renderer", "RenderSystem_init.cpp")
     require(init, 'idCVar r_softParticles( "r_softParticles", "-1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,', "RenderSystem_init.cpp")
     enabled = body_of(init, "bool R_SoftParticlesEnabled( void ) {", "RenderSystem_init.cpp")
-    require(enabled, 'cvarSystem->Find( "com_machineSpec" )', "R_SoftParticlesEnabled")
-    require(enabled, "machineSpec->GetInteger() != 0", "R_SoftParticlesEnabled")
+    require(enabled, "return !R_BottomPresetTier();", "R_SoftParticlesEnabled")
+    tier = body_of(init, "static bool R_BottomPresetTier( void ) {", "RenderSystem_init.cpp")
+    require(tier, 'cvarSystem->Find( "com_machineSpec" )', "R_BottomPresetTier")
+    require(tier, "machineSpec != NULL && machineSpec->GetInteger() == 0", "R_BottomPresetTier")
     for parts in (("src", "renderer", "draw_common.cpp"), ("src", "renderer", "Vulkan", "vk_Backend.cpp")):
         source = read(*parts)
         forbid(source, "r_softParticles.GetBool()", parts[-1], "-1 is true as a bool: ask R_SoftParticlesEnabled()")

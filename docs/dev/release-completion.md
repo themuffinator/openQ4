@@ -12,6 +12,47 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Integrated graphics start at Low, and the low presets run half again as fast, 29 November 2026
+
+- **A PC with only integrated graphics is now recommended Low.** Auto-Detect
+  and the system check used to give Intel and AMD integrated graphics Balanced,
+  with shadows and 4x anti-aliasing, which an Intel Iris Xe cannot hold. Low is
+  the preset that stays at 60 FPS there. If your integrated chip is a fast one
+  (a recent Radeon or Arc), choose Performance or Balanced yourself. Apple
+  Silicon keeps Balanced; the Steam Deck, phones and ARM boards keep their own
+  rules. Because the recommendation changed, the game offers its system check
+  once on the next start; a preset you chose yourself stays until you accept
+  the new one.
+- **Minimum, Low Power and Low run about 55% faster on integrated graphics
+  with Vulkan.** On an Iris Xe at 1080p a heavy fight went from 103 to 161
+  frames a second with the frame cap off, which is spare time under the 60 FPS
+  cap for slower chips. Two copies of the scene's depth are gone from every
+  frame: one for heat haze, one for the way Vulkan drew the sky.
+- **What changes on screen:** on those three presets heat haze (over fires
+  and hot barrels) can again bend the weapon in front of it, as in the original
+  game. Performance and higher presets keep the fix. `r_heatHazeDepthReject 1`
+  restores it on a low preset; the default is now `-1`, automatic.
+- **Presets without ambient occlusion on Vulkan (Performance, Balanced) draw
+  outdoor maps slightly faster too**: 0.1 to 0.2 ms a frame on a GeForce RTX
+  4060 Laptop, 1.6 ms on the Iris Xe. The sky-masking pass now runs only where
+  it saves time (`r_vkPortalSkyMask`, default `-1`: with ambient occlusion on;
+  `1` always, `0` never). The picture is the same.
+- Developers: `com_hiddenWindowCap 0` lets a hidden window render faster than
+  60 Hz, for headless measurements that need the GPU kept busy; an integrated
+  GPU with time to spare lowers its clock and every pass then times longer.
+  The preset system version moves to `1.c4e4c2c5`.
+- Evidence: Iris Xe, 1920x1080, hidden window. With the cap lifted, old and
+  new settings interleaved in one launch: Low 9.91 to 6.39 ms of GPU frame in
+  the combat wave, Minimum 9.92 to 6.29, Performance 15.52 to 13.94 (61 to 68
+  FPS, the reason Performance is not the recommendation). At each preset's own
+  cap, every timed scene holds it on both renderers: Low at 60 FPS with a
+  median frame's work of 3.0 to 7.3 ms and the slowest in a hundred at 8.4 to
+  12.8 ms of the 16.7 ms available; Minimum and Low Power at 30 FPS. OpenGL
+  was measured on the Iris Xe through the Windows per-application graphics
+  preference. Not measured: an older integrated chip (UHD 620 class) and a
+  decade-old processor; none was available. Details in
+  [performance presets](ui/performance-presets.md#two-depth-copies-the-low-tiers-no-longer-make-29-november-2026).
+
 ## A release cannot ship slower without a record of it, 29 November 2026
 
 - **Performance is checked before a release goes out** (developer tooling;

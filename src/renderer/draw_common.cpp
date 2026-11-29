@@ -8979,11 +8979,12 @@ RB_PrepareHeatHazeSceneDepth
 
 The rewritten heat-haze programs (ARBHeatHazeDepthReject.h) read the scene
 depth on texture[oq4arbhaze::TEXTURE_UNIT]. Capture it if this view has not
-yet, while no stage state is bound; RB_BindHeatHazeSceneDepth binds it.
+yet, while no stage state is bound; RB_BindHeatHazeSceneDepth binds it. The
+bottom presets make no capture for the haze alone (R_HeatHazeDepthRejectCaptures).
 ==================
 */
 static void RB_PrepareHeatHazeSceneDepth( void ) {
-	if ( !r_heatHazeDepthReject.GetBool() || backEnd.currentDepthCopied
+	if ( !R_HeatHazeDepthRejectCaptures() || backEnd.currentDepthCopied
 		|| globalImages == NULL || globalImages->currentDepthImage == NULL || backEnd.viewDef == NULL ) {
 		return;
 	}
@@ -9004,7 +9005,7 @@ static void RB_BindHeatHazeSceneDepth( void ) {
 	const int viewportWidth = backEnd.viewDef->viewport.x2 - backEnd.viewDef->viewport.x1 + 1;
 	const int viewportHeight = backEnd.viewDef->viewport.y2 - backEnd.viewDef->viewport.y1 + 1;
 	idImage *depthImage = globalImages->currentDepthImage;
-	const bool useDepth = r_heatHazeDepthReject.GetBool() && backEnd.currentDepthCopied
+	const bool useDepth = R_HeatHazeDepthRejectEnabled() && backEnd.currentDepthCopied
 		&& depthImage != NULL && depthImage->GetOpts().width > 0 && depthImage->GetOpts().height > 0
 		&& viewportWidth > 0 && viewportHeight > 0;
 

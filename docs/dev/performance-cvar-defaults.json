@@ -2,7 +2,18 @@
  "schema": 1,
  "about": "Defaults of the cvars with a performance cost, read from the sources by tools/tests/performance_cvar_defaults.py (FPS-09). Do not edit by hand: --update accepts the tree's defaults and lists each changed one under `pending` until a release note names it; --release clears `pending`.",
  "released_through": "2026-11-21",
- "pending": [],
+ "pending": [
+  {
+   "name": "r_heatHazeDepthReject",
+   "old": "1",
+   "new": "-1"
+  },
+  {
+   "name": "r_vkPortalSkyMask",
+   "old": "1",
+   "new": "-1"
+  }
+ ],
  "cvars": {
   "bse_cullPortalSky": "1",
   "bse_culledLoopServiceMaxMsec": "1000",
@@ -275,6 +286,12 @@
   "r_hdrLift": "0.0",
   "r_hdrMaxExposure": "8.0",
   "r_hdrMinExposure": "0.25",
+  "r_hdrOutput": "0",
+  "r_hdrOutputCalibration": "0",
+  "r_hdrOutputFormat": "0",
+  "r_hdrOutputPaperWhite": "0",
+  "r_hdrOutputPeak": "0",
+  "r_hdrOutputSDRCurve": "0",
   "r_hdrPostGamma": "1.0",
   "r_hdrSRGB": "0",
   "r_hdrSRGBTextures": "0",
@@ -283,7 +300,7 @@
   "r_hdrToneMap": "0",
   "r_hdrVibrance": "0.0",
   "r_hdrWhitePoint": "6.0",
-  "r_heatHazeDepthReject": "1",
+  "r_heatHazeDepthReject": "-1",
   "r_hiddenWindow": "0",
   "r_ignore": "0",
   "r_ignore2": "0",
@@ -718,6 +735,7 @@
   "r_vkGpuPhaseProfile": "0",
   "r_vkGpuPipelineStatistics": "0",
   "r_vkGpuProjectedStatisticsScope": "0",
+  "r_vkHDROutputFailure": "0",
   "r_vkHDRPrepareFailure": "0",
   "r_vkHiddenWindowPresent": "0",
   "r_vkMaterialDescriptorPoolTest": "0",
@@ -728,7 +746,7 @@
   "r_vkPBRProbeFailure": "0",
   "r_vkPBRSpecularAA": "1",
   "r_vkPipelineSetTestLimit": "0",
-  "r_vkPortalSkyMask": "1",
+  "r_vkPortalSkyMask": "-1",
   "r_vkPostDepthTransitionReference": "0",
   "r_vkPresentTiming": "0",
   "r_vkPresentationFailureTest": "0",

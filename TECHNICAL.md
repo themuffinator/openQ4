@@ -116,6 +116,9 @@ See [Display Settings](docs/user/display-settings.md).
 - `r_ssao 0|1` — screen-space ambient occlusion.
 - `r_crt 0|1` — CRT monitor filter. `r_crtChromatic` adds a subtle colour-channel offset (default `0`).
 - `r_softParticles -1|0|1` — fade smoke, dust and bursts softly where they meet walls and floors. `-1`, the default, turns it on from the Performance preset up and leaves it off on Minimum, Low Power and Low. `r_softParticleFadeDistance` sets the fade distance in world units (default `64`).
+- `r_heatHazeDepthReject -1|0|1` — keep heat haze from bending the weapon and other things in front of it. `-1`, the default, does so from the Performance preset up; Minimum, Low Power and Low draw haze as Quake 4 shipped it, which saves a copy of the scene's depth each frame.
+- `r_vkPortalSkyMask -1|0|1` — Vulkan: draw a sky box only where the level leaves it visible. `-1`, the default, does so when ambient occlusion is on, the only case where it saves time.
+- `com_hiddenWindowCap 0|1` — `0` lets a hidden or minimized window follow `com_maxfps` instead of stopping at 60 FPS; for headless frame-time measurements only.
 - `r_enhancedMaterials 0|1` — enhanced shading for eligible stock materials; animated and character surfaces keep the classic look. Tune with `r_enhancedMaterialNormalScale`, `r_enhancedMaterialSpecularBoost` and `r_enhancedMaterialFresnel`.
 
 ### Shadows

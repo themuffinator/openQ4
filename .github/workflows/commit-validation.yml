@@ -445,6 +445,7 @@ jobs:
             tools/tests/mp_bot_hazards.py \
             tools/tests/mp_client_combat_effects.py \
             tools/tests/bse_retail_parity.py \
+            tools/tests/renderer_low_tier_costs.py \
             tools/tests/mp_lag_compensation_contract.py \
             tools/tests/mp_lag_compensation_state.py \
             tools/tests/mp_predicted_hitscan_state.py \
@@ -1068,6 +1069,7 @@ jobs:
           python tools/tests/mp_bot_hazards.py
           python tools/tests/mp_client_combat_effects.py
           python tools/tests/bse_retail_parity.py
+          python tools/tests/renderer_low_tier_costs.py
           python tools/tests/mp_lag_compensation_contract.py
           python tools/tests/mp_lag_compensation_state.py
           python tools/tests/mp_predicted_hitscan_state.py

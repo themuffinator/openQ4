@@ -1490,10 +1490,19 @@ covers but some samples do not. Translucent surfaces, alpha-tested holes and
 models leave far depth, so the backdrop still draws behind them. The capture
 is the SSAO world depth for the main view, which then takes no snapshot in its
 prepass. r_vkPortalSkyMask 0 restores the full backdrop and the snapshot.
+
+The mask pays for itself only through that reuse. Without SSAO the early world
+depth and its capture are extra work that the masked backdrop does not win
+back: 0.13 to 0.20 ms of GPU frame lost on an RTX 4060 Laptop at Balanced and
+Performance (1440p), and 2.4 ms on an Intel Iris Xe at Low (1080p), where the
+capture alone is two thirds of the backdrop view. With SSAO it is neutral
+without multisampling and at 2x, and saves 0.3 ms at 4x and 1.0 ms at 8x.
+The automatic setting (-1) therefore masks only a backdrop whose main view
+asks for SSAO (FPS-10).
 ====================
 */
-static idCVar r_vkPortalSkyMask( "r_vkPortalSkyMask", "1", CVAR_RENDERER | CVAR_BOOL,
-	"draw the portal-sky backdrop only where its main view's world leaves far depth" );
+static idCVar r_vkPortalSkyMask( "r_vkPortalSkyMask", "-1", CVAR_RENDERER | CVAR_INTEGER,
+	"draw the portal-sky backdrop only where its main view's world leaves far depth: -1 = when the main view's SSAO reuses the mask's depth capture, 0 = off, 1 = on", -1, 1 );
 
 static const int VK_PORTAL_SKY_MASK_MAX = 8;
 typedef struct vkPortalSkyPair_s {
@@ -1510,7 +1519,7 @@ static bool vkPortalSkyMaskPlanned = false;
 // with the mask switched off too.
 void VK_PostProcess_PlanPortalSkyMask( const emptyCommand_t *cmds ) {
 	vkPortalSkyPairCount = 0;
-	vkPortalSkyMaskPlanned = r_vkPortalSkyMask.GetBool() && !r_skipPostProcess.GetBool();
+	vkPortalSkyMaskPlanned = r_vkPortalSkyMask.GetInteger() != 0 && !r_skipPostProcess.GetBool();
 	const idRenderTexture *target = NULL;
 	for ( const emptyCommand_t *cmd = cmds; cmd != NULL; cmd = (const emptyCommand_t *)cmd->next ) {
 		if ( cmd->commandId == RC_SET_RENDERTEXTURE ) {
@@ -1636,7 +1645,14 @@ const viewDef_t *VK_PostProcess_PortalSkyMainView( const viewDef_t *portal ) {
 
 bool VK_PostProcess_PortalSkyMask( const viewDef_t *portal ) {
 	const viewDef_t *mainView = vkPortalSkyMaskPlanned ? VK_PostProcess_PortalSkyMainView( portal ) : NULL;
-	if ( mainView == NULL || !mainView->viewport.Equals( portal->viewport ) || !VK_Post_EnsureModules() ) {
+	if ( mainView == NULL || !mainView->viewport.Equals( portal->viewport ) ) {
+		return false;
+	}
+	// automatic: only where the capture stands in for the SSAO snapshot
+	if ( r_vkPortalSkyMask.GetInteger() < 0 && !VK_Post_SSAORequested( mainView ) ) {
+		return false;
+	}
+	if ( !VK_Post_EnsureModules() ) {
 		return false;
 	}
 	idRenderTexture *sceneTarget = VK_Exec_ActiveRenderTexture();

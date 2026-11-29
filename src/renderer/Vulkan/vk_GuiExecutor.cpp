@@ -7821,7 +7821,7 @@ static bool VK_Exec_IsHeatHazeFamily( vkMaterialProgramFamily_t family ) {
 // weapon or anything else in front of it (ARBHeatHazeDepthReject.h has the
 // OpenGL side). The depth is optional: without it the haze draws as retail.
 static bool VK_Exec_StageWantsHeatHazeSceneDepth( const shaderStage_t *stage ) {
-	if ( !r_heatHazeDepthReject.GetBool() || stage == NULL || stage->newStage == NULL
+	if ( !R_HeatHazeDepthRejectEnabled() || stage == NULL || stage->newStage == NULL
 			|| stage->newStage->glslProgram || stage->newStage->customLighting ) {
 		return false;
 	}
@@ -14743,8 +14743,10 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			}
 		}
 		// Like soft particles, a failed capture only leaves the haze without
-		// its depth test.
-		if ( !backEnd.currentDepthCopied && VK_Exec_StageWantsHeatHazeSceneDepth( pStage )
+		// its depth test. On the bottom presets the haze makes no capture of
+		// its own and tests only against one the view already has.
+		if ( !backEnd.currentDepthCopied && R_HeatHazeDepthRejectCaptures()
+				&& VK_Exec_StageWantsHeatHazeSceneDepth( pStage )
 				&& VK_Exec_CaptureCurrentDepth( viewDef ) ) {
 			captureInterruptedScope = true;
 		}

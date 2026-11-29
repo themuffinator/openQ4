@@ -543,6 +543,8 @@ static bool Common_IsGameWindowShown( void ) {
 #endif
 }
 
+static idCVar com_hiddenWindowCap( "com_hiddenWindowCap", "1", CVAR_SYSTEM | CVAR_BOOL, "1 = a hidden or minimized window presents at 60 Hz at most, whatever com_maxfps says; 0 = it follows com_maxfps, for headless frame-time measurements that need the GPU kept busy" );
+
 static int Common_GetRequestedPresentationCap( void ) {
 	// a headset session paces every frame through xrWaitFrame
 	if ( vrSystem != NULL && vrSystem->IsPacing() ) {
@@ -555,7 +557,10 @@ static int Common_GetRequestedPresentationCap( void ) {
 
 	// A window that shows nothing never presents faster than 60 Hz, uncapped
 	// included, so a hidden or minimized client does not spin (HF-07).
-	return openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() );
+	// com_hiddenWindowCap 0 lifts that for a headless measurement: under the cap
+	// a GPU with time to spare lowers its clock, an integrated one by a lot, and
+	// every pass then times longer the less work the frame holds (FPS-10).
+	return openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() || !com_hiddenWindowCap.GetBool() );
 }
 
 // Whether the limiter waits on the high-resolution timer (PresentationPacing.h).
@@ -4574,7 +4579,9 @@ static bool Common_ValidatePerformancePresetPlatformCeilings( void ) {
 		{ "Raspberry Pi", board, "lowpower", 30 },
 		{ "Apple Silicon on Asahi Linux", board, "balanced", 144 },
 		{ "Apple Silicon on macOS", board, "balanced", 144 },
-		{ "Windows on ARM", board, "balanced", 144 },
+		{ "Windows on ARM", board, "low", 144 },
+		{ "x86 integrated GPU", board, "low", 144 },
+		{ "Steam Deck", board, "performance", 60 },
 	};
 	cases[1].signals.raspberryPi = true;
 	cases[1].signals.systemRamMB = 8058;
@@ -4583,6 +4590,9 @@ static bool Common_ValidatePerformancePresetPlatformCeilings( void ) {
 	cases[3].signals.appleGpu = true;
 	cases[3].signals.linuxHost = false;
 	cases[4].signals.linuxHost = false;
+	cases[5].signals.arm64 = false;
+	cases[6].signals.arm64 = false;
+	cases[6].signals.steamDeck = true;
 	bool passed = true;
 	for ( const platformCase_t &entry : cases ) {
 		const openq4::PerformancePresetDetection detected = openq4::DetectPerformancePreset( entry.signals );

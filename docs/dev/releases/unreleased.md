@@ -530,6 +530,13 @@ the [development roadmap](../roadmap.md) for current scope.
   adopt it. If your PC can afford them, turn **Shadows** back on or choose
   **Performance**, the first preset with Quake 4's original shadows.
 
+- **PCs with only integrated graphics are now recommended Low** instead of
+  Balanced, which chips of the Intel Iris Xe class could not hold. The game
+  offers its system check once on the next start; a preset you chose yourself
+  stays until you accept the new one. If your integrated graphics are fast (a
+  recent Radeon or Arc), choose **Performance** or **Balanced** yourself. Apple
+  Silicon, the Steam Deck, phones and ARM boards are recommended what they were.
+
 - If an earlier preset lowered your resolution scale (Performance 85%, Low and
   Low Power 75%, Minimum 50%, or less from Auto-Detect on a large display),
   the first start returns it to 100% once. A scale you set in `autoexec.cfg`,
@@ -653,6 +660,13 @@ the [development roadmap](../roadmap.md) for current scope.
   classic menu's Low quality uses the same preset. Because the presets
   changed, the game offers its graphics system check once more on the next
   start.
+- **Minimum**, **Low Power** and **Low** run about 55% faster on integrated
+  graphics with Vulkan (103 to 161 frames a second in a heavy fight on an Intel
+  Iris Xe at 1080p, with the frame cap off), which leaves slower chips room
+  under the 60 FPS cap. On those presets heat haze can again bend the weapon
+  in front of it, as in the original game; Performance and higher keep the
+  fix. Outdoor maps also draw slightly faster on Vulkan at Performance and
+  Balanced.
 - Zooming in with the machine gun, nailgun or railgun, and crewing the
   air-defence cannon, cost far less: their scope pictures are drawn once and
   reused instead of being redrawn every frame (the railgun scope went from

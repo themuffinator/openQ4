@@ -121,12 +121,12 @@ From the console, `applyPerformancePreset <name>` applies a preset by its name f
 Typical results:
 
 - **Minimum:** software rendering, graphics too limited for the original materials, 2 GB of RAM or less, or a graphics card with 512 MB of memory or less.
-- **Low:** a PC at the minimum requirements, with 4 GB of RAM or less, or a graphics card with 1 GB of memory or less.
+- **Low:** a PC at the minimum requirements, with 4 GB of RAM or less, or a graphics card with 1 GB of memory or less. Also (not in 0.15.0) a PC whose only graphics are integrated (Intel or AMD graphics built into the processor, and Windows on ARM): Low holds 60 FPS at 1080p on an Intel Iris Xe, and the shadows of the presets above it do not. openQ4 cannot tell a faster integrated chip from a slower one, so if yours has room to spare, choose Performance or Balanced yourself.
 - **Low Power:** a Raspberry Pi, or when you set the environment variable `OPENQ4_LOWPOWER=1` or `OPENQ4_RASPBERRYPI=1`.
 - **Performance:** a Steam Deck, or a graphics driver that doesn't report its memory. Fewer than four CPU threads also limit any recommendation to Performance.
 - **ARM boards (New in 0.15.0):** at most Performance on any ARM64 Linux board without a separate graphics card, such as Rockchip, Orange Pi, Radxa or NVIDIA Jetson boards, because openQ4 cannot tell how fast their graphics are. A Raspberry Pi still gets Low Power. Apple Silicon, including Asahi Linux, and Windows on ARM are not limited this way.
 - **Phones and tablets:** at most Performance. Phones with about 12 GB of RAM or more render a 1080p-class scene, smaller ones a 720p-class scene, and those with 4 GB or less get Low Power.
-- **Integrated graphics, including Apple Silicon:** up to Balanced at 1080p-class resolutions with enough memory. On Apple's older OpenGL 2.1 mode, Auto-Detect leaves SMAA off because it cannot run there.
+- **Apple Silicon:** up to Balanced at 1080p-class resolutions with enough memory. On Apple's older OpenGL 2.1 mode, Auto-Detect leaves SMAA off because it cannot run there. In 0.15.0 every integrated graphics chip got this recommendation.
 - **Graphics cards with their own memory:** by memory and resolution, when the system has 16 GB of RAM and the renderer can run the modern effects:
 
   | Graphics memory | Up to 1440p | Up to 4K | Above 4K |
@@ -141,7 +141,7 @@ Typical results:
 Auto-Detect also:
 
 - **Caps the frame rate at your display's refresh rate**, rounded to whole hertz (a 59.94 Hz display caps at 60), so a fresh installation doesn't draw frames the display can't show. If the rate is unknown or outside 30 to 1000 Hz, the preset's own cap applies. Phones, the Steam Deck, a Raspberry Pi, other ARM boards (not in 0.14.1) and low-power requests never go above their preset's cap. Choosing a preset by name always uses the table cap.
-- **Picks a lighter preset on large displays** rather than lowering the resolution: for example, integrated graphics above 1080p get Performance. Your resolution and resolution scale are never changed. VR has its own [headset scale](vr.md).
+- **Picks a lighter preset on large displays** rather than lowering the resolution: for example, Apple Silicon above 1080p gets Performance. Your resolution and resolution scale are never changed. VR has its own [headset scale](vr.md).
 
 On a fresh installation openQ4 starts with a small profile, detects your hardware once the renderer is running and applies the recommendation before you play. The console's `Quality profile:` line reports the result, including the video memory it found. A preset you name at launch takes precedence, and existing settings are kept.
 
@@ -243,9 +243,9 @@ On a Steam Deck, openQ4 applies a Deck-friendly cap while `com_maxfps` is still 
 
 This is in development builds after 0.15.0, on the **Vulkan** renderer only, and off by default. It has been checked by measuring the picture openQ4 sends, not yet on a physical HDR display, so treat it as a preview.
 
-**Settings â†’ Display â†’ Screen â†’ HDR Output** shows the game in HDR when your display is in HDR mode (on Windows: **Settings â†’ System â†’ Display â†’ Use HDR**). Unlike the rest of this page, the HDR rows take effect as soon as you change them, with no **Apply Changes**.
+**Settings → Display → Screen → HDR Output** shows the game in HDR when your display is in HDR mode (on Windows: **Settings → System → Display → Use HDR**). Unlike the rest of this page, the HDR rows take effect as soon as you change them, with no **Apply Changes**.
 
-- Menus, the HUD, subtitles and cinematics keep the brightness they have on an ordinary display. Only bright parts of the 3D scene get brighter, and only with **HDR Tonemap** on (Settings â†’ Display â†’ Effects; on from the Enhanced preset up, or set it yourself). With HDR Tonemap off the picture is the normal one.
+- Menus, the HUD, subtitles and cinematics keep the brightness they have on an ordinary display. Only bright parts of the 3D scene get brighter, and only with **HDR Tonemap** on (Settings → Display → Effects; on from the Enhanced preset up, or set it yourself). With HDR Tonemap off the picture is the normal one.
 - **HDR Peak Brightness** is the brightest your display can show. **Automatic** uses what the display reports.
 - **HDR Paper White** is how bright white is in menus and ordinary scenes. **Automatic** uses your operating system's SDR brightness (on Windows, the **SDR content brightness** slider).
 - **HDR Calibration Pattern** draws a test strip across the top of the screen while the page is open. On the left, a box at your peak setting sits in a field at the brightest signal there is: pick the lowest **HDR Peak Brightness** at which the box disappears. On the right is white at your paper-white level with a mid-grey box, to judge **HDR Paper White** by eye.

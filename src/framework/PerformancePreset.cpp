@@ -311,6 +311,11 @@ PerformancePresetDetection DetectPerformancePreset(const PerformancePresetSignal
  enum{Minimum,LowPower,Low,Performance,Balanced,Enhanced,Quality,Ultra};
  const int ram=result.systemRamMB, vram=result.videoRamMB;
  const bool discrete=signals.gpuClass==RendererGpuClass::Discrete;
+ // An ARM board's GPU has no capacity signal and no name list that keeps up
+ // with new boards. RK3588's Mali-G610 is a mid-range phone GPU, the class
+ // phones already get Performance for, so every board gets the handheld ceiling.
+ // The Pi's own hint below is stricter; Apple and discrete GPUs are not boards.
+ const bool armBoard=PerformancePresetIsArmBoard(signals);
  int tier=Performance; // Missing telemetry is Performance, never invented desktop capacity.
  result.reason=Reason::Unknown;
  if(signals.gpuClass==RendererGpuClass::Software){tier=Minimum;result.reason=Reason::Software;}
@@ -325,11 +330,18 @@ PerformancePresetDetection DetectPerformancePreset(const PerformancePresetSignal
  else if(signals.gpuClass==RendererGpuClass::Virtual){tier=Performance;result.reason=Reason::Virtual;}
  else if(ram==0||ram<8192){tier=Performance;result.reason=Reason::ModestMemory;}
  else if(signals.gpuClass==RendererGpuClass::Integrated){
-  // UMA has no dedicated VRAM. Apple Silicon and x86 APUs follow the same rule;
-  // CPU instruction set and a tiny firmware reservation are not GPU capacity.
-  // Balanced uses classic lighting. Optional GLSL 1.30 post effects are not a
-  // prerequisite for native-resolution textures and hardware MSAA (Apple GL).
-  tier=Balanced;result.reason=Reason::Shared;
+  // UMA has no dedicated VRAM, and a tiny firmware reservation is not GPU
+  // capacity. A PC's integrated GPU starts at Low: an Intel Iris Xe holds
+  // Low's 60 Hz at 1080p and misses it with stencil shadows (FPS-10,
+  // docs/dev/ui/performance-presets.md), and nothing here tells a faster
+  // integrated GPU from that one. The CPU's instruction set does not rank it
+  // either, so Windows on ARM follows the same rule.
+  // Apple Silicon keeps Balanced, which uses classic lighting: optional GLSL
+  // 1.30 post effects are not a prerequisite for native-resolution textures
+  // and hardware MSAA (Apple GL). Phones, handhelds and ARM boards keep
+  // Balanced here too, for the ceilings below to lower: each has its own rule.
+  const bool ownRule=signals.appleGpu||signals.mobile||signals.steamDeck||armBoard;
+  tier=ownRule?Balanced:Low;result.reason=Reason::Shared;
  }
  else if(discrete&&vram>0){
   tier=vram<=2048?Performance:Balanced;result.reason=Reason::Dedicated;
@@ -353,11 +365,6 @@ PerformancePresetDetection DetectPerformancePreset(const PerformancePresetSignal
  if(signals.raspberryPi&&tier>LowPower){tier=LowPower;result.reason=Reason::RaspberryPi;}
  if(signals.steamDeck&&tier>Performance){tier=Performance;result.reason=Reason::SteamDeck;}
  if(signals.mobile&&tier>Performance){tier=Performance;result.reason=Reason::Mobile;}
- // An ARM board's GPU has no capacity signal and no name list that keeps up
- // with new boards. RK3588's Mali-G610 is a mid-range phone GPU, the class
- // phones already get Performance for, so every board gets the handheld ceiling.
- // The Pi's own hint above is stricter; Apple and discrete GPUs are not boards.
- const bool armBoard=PerformancePresetIsArmBoard(signals);
  if(armBoard&&tier>Performance){tier=Performance;result.reason=Reason::ArmBoard;}
  // Lower the tier for the actual drawable. Never change the render scale, the
  // window size or the display mode: the scene stays at the player's choice.

@@ -984,7 +984,10 @@ made yet. Engine costs that every tier pays on such GPUs remain: about 2 ms of
 Vulkan depth capture (`feedbackDepthCopy`: the depth leaves its attachment layout
 for a blit) and a 3-5 ms portal-sky view at 1080p. Combat CPU work on a
 decade-old quad-core CPU is not measured here (5-11 ms on the i7-13700H). These
-are tracked under FPS-10 in the roadmap.
+are tracked under FPS-10 in the roadmap. (Settled 29 November: integrated GPUs
+are detected as Low, and both costs are gone from the bottom presets; see
+[Integrated GPUs start at Low](#integrated-gpus-start-at-low-29-november-2026)
+and [Two depth copies](#two-depth-copies-the-low-tiers-no-longer-make-29-november-2026).)
 
 ## One shadow ladder and a Custom state, 27 November 2026
 
@@ -1072,7 +1075,8 @@ differ without a mark. The stock interface has no marks.
   Low's 60 Hz there and not Performance's stencil shadows, so the measured
   answer for non-Apple integrated graphics above the 720p class is Low; that
   under-serves strong integrated GPUs, which have no capacity signal. Owner's
-  decision.
+  decision. (Decided 29 November: Low; see
+  [Integrated GPUs start at Low](#integrated-gpus-start-at-low-29-november-2026).)
 
 ### Validation
 
@@ -1140,3 +1144,118 @@ logs the migration once and then draws none, and one with `0` is left alone.
 - Not run: OpenGL on the integrated GPU (it lands on the discrete GPU on this
   laptop), a visible window, and the other two bottom presets, which take the
   same path.
+
+## Integrated GPUs start at Low (29 November 2026)
+
+Auto-Detect gave every integrated GPU with 8 GiB of memory or more Balanced at
+up to 1080p: stencil shadows, 4x MSAA and a 120 Hz cap. The low-end
+measurements above put an Intel Iris Xe at 44 to 50 Hz in combat with stencil
+shadows alone, and at 60 Hz only on Low. The owner decided (29 November): a
+PC's integrated GPU starts at Low, and Apple Silicon keeps Balanced.
+
+| Machine | Before | Now |
+| --- | --- | --- |
+| x86 integrated GPU (Intel, AMD), 8 GiB or more | Balanced up to the 1080p class, Performance above | Low at every size |
+| Windows on ARM (Snapdragon X) | the same | Low |
+| Apple Silicon (macOS, Asahi Linux) | Balanced, Performance above 1080p | unchanged |
+| Steam Deck, phones, ARM boards | at most Performance | unchanged |
+| Integrated GPU with less than 8 GiB | Performance, Low or Minimum by memory | unchanged |
+
+The CPU's instruction set still ranks nothing: Windows on ARM follows the PC
+rule because it is not Apple's GPU and not a Linux board. The Steam Deck,
+phones and ARM boards keep their own ceilings, which were decided on their own
+evidence; nothing here re-measured them. The reason reported stays "shared-memory
+GPU budget". A detected start still presents at the display's refresh rate, so
+Low's 60 is its cap only on a 60 Hz panel.
+
+Detection cannot tell a Radeon 890M or an Arc 140V from an Iris Xe: there is
+no capacity signal for shared memory and a name list would not keep up. Those
+GPUs are two to three times faster and would hold Performance; their owners
+raise the preset. The preset system version moves from `1.d7f4b595` to
+`1.c4e4c2c5`, so saved configurations are offered the system check once.
+
+- Tests: `tools/tests/ui_performance_presets.py --mutations` (the native
+  detection cases, four mutations of the rule) and the in-game
+  `performancePresetSelfTest`, which now detects an x86 integrated GPU, Windows
+  on ARM and a Steam Deck on any host.
+- Not measured: an integrated GPU other than the Iris Xe (96 EU).
+
+## Two depth copies the low tiers no longer make (29 November 2026)
+
+On an integrated GPU a copy of the scene depth is expensive: 1.8 ms of a
+1080p frame on the Iris Xe, where the depth has to leave its attachment
+layout. With soft particles off on the bottom presets, two passes still made
+one each frame, and neither earned it.
+
+**Heat haze.** Heat haze tests its refracted read against the scene depth, so
+that it does not smear the weapon in front of it. That test was the last
+reader of the main view's depth copy on Minimum, Low Power and Low.
+`r_heatHazeDepthReject` is now `-1` by default: on from Performance up; on the
+three bottom presets the haze still tests wherever the view has copied the
+depth for something else (soft particles forced on, for instance) but makes no
+copy of its own, and then draws as Quake 4 shipped it. `0` and `1` force it.
+The setting is not archived and has no menu entry, so nothing migrates and no
+preset target was added. Both renderers follow it.
+
+**The Vulkan portal-sky mask.** Before a sky box is drawn, the Vulkan renderer
+drew the main view's world depth into a second target and copied it, to draw
+the sky only where the world leaves it visible
+([portal-sky mask](../presentation-owners.md#portal-sky-mask-5-november-2026)).
+That copy doubles as the SSAO world depth, and only there does the mask pay.
+Measured in the combat wave on `game/airdefense1`, mask on against off, GPU
+frame:
+
+| GPU, preset | SSAO | MSAA | Mask on | Mask off |
+| --- | --- | ---: | ---: | ---: |
+| Iris Xe 1080p, Low | no | 0 | sky view 3.7 ms | sky view 1.2 ms |
+| RTX 4060 Laptop 1440p, Performance | no | 0 | 5.89 ms | 5.69 ms |
+| RTX 4060 Laptop 1440p, Balanced | no | 4 | 6.10 ms | 5.97 ms |
+| RTX 4060 Laptop 1440p, Enhanced | yes | 0 | 6.13 ms | 6.13 ms |
+| RTX 4060 Laptop 1440p, Quality | yes | 2 | 6.19 ms | 6.13 ms |
+| RTX 4060 Laptop 1440p, Ultra | yes | 4 | 6.80 ms | 7.12 ms |
+| RTX 4060 Laptop 1440p, Maximum | yes | 8 | 13.63 ms | 14.66 ms |
+
+`r_vkPortalSkyMask` is now `-1` by default: the mask runs only for a sky whose
+main view asks for SSAO. `0` and `1` force it. Enhanced and Quality are within
+the spread of their windows either way and keep the mask with the rule; the
+presets without SSAO lose a pass that cost them time. The pictures are the
+ones the mask's own note already proved equal to the unmasked backdrop.
+
+**Measured** on the Intel Iris Xe (Vulkan, 1920x1080, hidden window with the
+frame cap lifted so the GPU stays busy, eight alternating windows of 200
+frames in one launch, GPU phase timestamps and the frame rate), both settings
+at their old value against both at `-1`:
+
+| Preset, scene | GPU frame before | now | Frame rate before | now |
+| --- | ---: | ---: | ---: | ---: |
+| Low, combat wave | 9.91 ms | 6.39 ms | 103 fps | 161 fps |
+| Low, the same view with nobody in it | 9.87 ms | 6.23 ms | 103 fps | 165 fps |
+| Minimum, combat wave | 9.92 ms | 6.29 ms | 102 fps | 162 fps |
+| Performance, combat wave | 15.52 ms | 13.94 ms | 61 fps | 68 fps |
+| Performance, nobody in view | 14.54 ms | 13.16 ms | 67 fps | 74 fps |
+
+At Low the sky view falls from 2.6 to 0.8 ms and the main view's haze stage
+from 2.05 to 0.22 ms; lighting, 3.5 ms, is the largest pass left. Performance
+keeps soft particles and its depth copies and gains only the mask. Its 68 fps
+in the combat wave leaves no room under a 60 fps cap, which is why integrated
+GPUs are detected as Low.
+
+On OpenGL (the Iris Xe selected through the Windows per-application graphics
+preference, since OpenGL otherwise starts on the laptop's discrete GPU) Low
+runs the combat wave at about 230 fps before and 245 after: only the heat-haze
+change applies there.
+
+**A measuring trap.** A hidden window never presents faster than 60 Hz, and
+under any cap an integrated GPU with time to spare lowers its clock: every
+pass then times longer the less work the frame holds. The first runs of this
+change showed lighting 2.5 ms slower once the copies were gone and no gain in
+the total, at a held 60 Hz. `com_hiddenWindowCap 0` lifts the hidden-window cap
+for a measurement, and with `com_maxfps 0` after the preset the GPU is the
+limit; lighting then reads 3.5 ms on both sides. The soft particle figures of
+the section above (12.4 to 10.4 ms) were taken in a hidden window at 60 Hz, so
+they understate what was saved; the direction stands.
+
+- Tests: `tools/tests/renderer_low_tier_costs.py` (both rules, both
+  renderers), `tools/tests/bse_retail_parity.py` (the shared tier test).
+- Scripts and data: `.tmp/fps-rem/` (`vk_ab.py`, `final_batch.py`).
+- Not run: an integrated GPU other than the Iris Xe; a visible window.
