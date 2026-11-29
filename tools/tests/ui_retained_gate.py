@@ -3721,7 +3721,8 @@ def retained_system_document() -> dict:
 
 
 def control_settings(value) -> set[str]:
-    """The settings a control value reads: drafts, and list selections standing for one."""
+    """The settings a control value reads: drafts, list selections standing for one, and the CVars
+    a row set at once reads back (cvar.<name>: HDR Output, the EXPERIMENTAL tab)."""
     found = set()
 
     def expressions(item):
@@ -3731,6 +3732,8 @@ def control_settings(value) -> set[str]:
                 found.add(state[len('settings.draft.'):])
             elif isinstance(state, str) and state in RETAINED_SYSTEM_DERIVED_STATE:
                 found.add(RETAINED_SYSTEM_DERIVED_STATE[state])
+            elif isinstance(state, str) and state.startswith('cvar.'):
+                found.add(state[len('cvar.'):])
             for child in item.values():
                 expressions(child)
         elif isinstance(item, list):
@@ -3798,7 +3801,13 @@ def check_retained_system_control_writes() -> None:
         if isinstance(control, dict) and 'value' in control and control.get('action'):
             action = document['actions'][control['action']]
             operation = action['operation']
-            writes = set(action.get('arguments', {})) if operation == 'settings.system.edit' else OPERATION_WRITES.get(operation)
+            if operation == 'settings.system.edit':
+                writes = set(action.get('arguments', {}))
+            elif operation == 'settings.player.set':
+                # A row set at once (FindPlayerSetting) writes its one literal CVar.
+                writes = {action['arguments']['cvar']}
+            else:
+                writes = OPERATION_WRITES.get(operation)
             assert writes is not None, f'{node["id"]}: unknown write set for {operation}'
             missing = control_settings(shown_setting_value(node, marks)) - writes
             assert not missing, f'{node["id"]} reads {sorted(missing)} but {control["action"]} ({operation}) does not write them'

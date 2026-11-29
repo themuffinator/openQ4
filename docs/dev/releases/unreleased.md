@@ -10,6 +10,14 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **New effects one click away.** A new **Experimental** tab in Settings >
+  Display turns on openQ4's newest rendering effects without the console:
+  volumetric lighting whose beams stop at shadows, screen-space reflections
+  and bounced light, dynamic resolution that keeps the frame rate up when
+  your graphics card is busy, and GPU skinning. They are off by default, take
+  effect as soon as you tick them, and the presets leave them alone. See
+  [Experimental features](../../user/display-settings.md#experimental-features).
+
 - **HDR on Vulkan, as a preview.** With an HDR display and HDR turned on in
   your operating system, **HDR Output** in Settings > Display > Screen shows
   the game in HDR: menus and the HUD keep their normal brightness while

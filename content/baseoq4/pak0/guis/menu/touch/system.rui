@@ -344,6 +344,13 @@
   "cvar.r_hdrOutputCalibration": {"type": "boolean", "initial": false, "cvar": "r_hdrOutputCalibration"},
   "cvar.r_hdrOutputPeak": {"type": "number", "initial": 0, "cvar": "r_hdrOutputPeak"},
   "cvar.r_hdrOutputPaperWhite": {"type": "number", "initial": 0, "cvar": "r_hdrOutputPaperWhite"},
+  "cvar.r_rendererFroxelVolumetrics": {"type": "boolean", "initial": false, "cvar": "r_rendererFroxelVolumetrics"},
+  "cvar.r_rendererSSR": {"type": "boolean", "initial": false, "cvar": "r_rendererSSR"},
+  "cvar.r_rendererSSGI": {"type": "boolean", "initial": false, "cvar": "r_rendererSSGI"},
+  "cvar.r_rendererDynamicResolution": {"type": "boolean", "initial": false, "cvar": "r_rendererDynamicResolution"},
+  "cvar.r_gpuSkinning": {"type": "boolean", "initial": false, "cvar": "r_gpuSkinning"},
+  "cvar.r_volumetricResolution": {"type": "number", "initial": 0, "cvar": "r_volumetricResolution"},
+  "cvar.r_dynamicResolutionMinScale": {"type": "number", "initial": 0, "cvar": "r_dynamicResolutionMinScale"},
   "page.tab": {"type": "number", "initial": 0},
   "page.leaving": {"type": "number", "initial": -1},
   "touch.list": {"type": "boolean", "initial": true},
@@ -3522,6 +3529,41 @@
    "operation": "settings.player.set",
    "input": "number",
    "arguments": {"cvar": "r_hdrOutputPaperWhite", "value": {"input": "value"}}
+  },
+  "set.r_rendererFroxelVolumetrics": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "r_rendererFroxelVolumetrics", "value": {"input": "value"}}
+  },
+  "set.r_rendererSSR": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "r_rendererSSR", "value": {"input": "value"}}
+  },
+  "set.r_rendererSSGI": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "r_rendererSSGI", "value": {"input": "value"}}
+  },
+  "set.r_rendererDynamicResolution": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "r_rendererDynamicResolution", "value": {"input": "value"}}
+  },
+  "set.r_gpuSkinning": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "r_gpuSkinning", "value": {"input": "value"}}
+  },
+  "set.r_volumetricResolution": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "r_volumetricResolution", "value": {"input": "value"}}
+  },
+  "set.r_dynamicResolutionMinScale": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "r_dynamicResolutionMinScale", "value": {"input": "value"}}
   }
  },
  "events": {
@@ -6018,6 +6060,27 @@
     "then": [
      {"op": "setState", "values": {"page.tab": 3, "touch.list": false}},
      {"op": "focus", "control": "settings_shadows"}
+    ]
+   }
+  ],
+  "tab_experimental": [
+   {
+    "op": "if",
+    "condition": {
+     "op": "!",
+     "args": [
+      {
+       "op": "||",
+       "args": [
+        {"op": "||", "args": [{"state": "settings.confirmationVisible"}, {"state": "page.discardVisible"}]},
+        {"state": "ui.numberDraftsPending"}
+       ]
+      }
+     ]
+    },
+    "then": [
+     {"op": "setState", "values": {"page.tab": 4, "touch.list": false}},
+     {"op": "focus", "control": "settings_volumetrics"}
     ]
    }
   ],
@@ -9141,6 +9204,315 @@
      },
      1,
      0.45
+    ]
+   }
+  },
+  {
+   "id": "settings_volumetrics.enabled",
+   "node": "settings_volumetrics",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     {"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}
+    ]
+   }
+  },
+  {
+   "id": "settings_volumetrics.opacity",
+   "node": "settings_volumetrics",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}, 1, 0.45]}
+  },
+  {
+   "id": "settings_ssr.enabled",
+   "node": "settings_ssr",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     {"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}
+    ]
+   }
+  },
+  {
+   "id": "settings_ssr.opacity",
+   "node": "settings_ssr",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}, 1, 0.45]}
+  },
+  {
+   "id": "settings_ssgi.enabled",
+   "node": "settings_ssgi",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     {"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}
+    ]
+   }
+  },
+  {
+   "id": "settings_ssgi.opacity",
+   "node": "settings_ssgi",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]}, 1, 0.45]}
+  },
+  {
+   "id": "settings_volumetric_detail.enabled",
+   "node": "settings_volumetric_detail",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]},
+       {"state": "cvar.r_rendererFroxelVolumetrics"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "settings_volumetric_detail.opacity",
+   "node": "settings_volumetric_detail",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!=", "args": [{"state": "settings.render.backend"}, "gles"]},
+       {"state": "cvar.r_rendererFroxelVolumetrics"}
+      ]
+     },
+     1,
+     0.45
+    ]
+   }
+  },
+  {
+   "id": "settings_dynamic_resolution.enabled",
+   "node": "settings_dynamic_resolution",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+         {"op": "!", "args": [{"state": "settings.busy"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+      ]
+     },
+     {"op": "!", "args": [{"state": "page.discardVisible"}]}
+    ]
+   }
+  },
+  {
+   "id": "settings_dynamic_resolution.opacity",
+   "node": "settings_dynamic_resolution",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     1,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": "settings_dynamic_minimum.enabled",
+   "node": "settings_dynamic_minimum",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     {"state": "cvar.r_rendererDynamicResolution"}
+    ]
+   }
+  },
+  {
+   "id": "settings_dynamic_minimum.opacity",
+   "node": "settings_dynamic_minimum",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"state": "cvar.r_rendererDynamicResolution"}, 1, 0.45]}
+  },
+  {
+   "id": "settings_gpu_skinning.enabled",
+   "node": "settings_gpu_skinning",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+         {"op": "!", "args": [{"state": "settings.busy"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+      ]
+     },
+     {"op": "!", "args": [{"state": "page.discardVisible"}]}
+    ]
+   }
+  },
+  {
+   "id": "settings_gpu_skinning.opacity",
+   "node": "settings_gpu_skinning",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     1,
+     0.4
     ]
    }
   },
@@ -12918,6 +13290,22 @@
    }
   },
   {
+   "id": "settings-experimental-rows.display",
+   "node": "settings-experimental-rows",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [{"op": "==", "args": [{"state": "page.tab"}, 4]}, {"op": "!", "args": [{"state": "touch.list"}]}]
+     },
+     "block",
+     "none"
+    ]
+   }
+  },
+  {
    "id": "touch-tabs.display",
    "node": "touch-tabs",
    "property": "display",
@@ -12959,7 +13347,17 @@
             "args": [{"op": "!", "args": [{"state": "touch.list"}]}, {"op": "==", "args": [{"state": "page.tab"}, 3]}]
            },
            "#str_229963",
-           "#str_229900"
+           {
+            "op": "select",
+            "args": [
+             {
+              "op": "&&",
+              "args": [{"op": "!", "args": [{"state": "touch.list"}]}, {"op": "==", "args": [{"state": "page.tab"}, 4]}]
+             },
+             "#str_233584",
+             "#str_229900"
+            ]
+           }
           ]
          }
         ]
@@ -13023,6 +13421,23 @@
   {
    "id": "touch-tab-effects.enabled",
    "node": "touch-tab-effects",
+   "property": "enabled",
+   "value": {
+    "op": "!",
+    "args": [
+     {
+      "op": "||",
+      "args": [
+       {"op": "||", "args": [{"state": "settings.confirmationVisible"}, {"state": "page.discardVisible"}]},
+       {"state": "ui.numberDraftsPending"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "touch-tab-experimental.enabled",
+   "node": "touch-tab-experimental",
    "property": "enabled",
    "value": {
     "op": "!",
@@ -16215,6 +16630,1014 @@
     },
     {
      "node": "settings_hdr_calibration-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetrics.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_volumetrics-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_volumetrics-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_volumetrics-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetrics.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_volumetrics-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetrics.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_volumetrics-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetrics.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_volumetrics-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetrics.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_volumetrics-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetrics-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetric_detail.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_volumetric_detail-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_volumetric_detail-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_volumetric_detail-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetric_detail.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_volumetric_detail-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetric_detail.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_volumetric_detail-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetric_detail.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_volumetric_detail-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_volumetric_detail.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_volumetric_detail-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_volumetric_detail-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssr.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_ssr-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ssr-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ssr-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssr.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_ssr-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssr-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_ssr-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssr.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_ssr-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssr-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssr-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssr.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_ssr-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssr-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssr-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssr.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_ssr-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssr-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssr-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssgi.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_ssgi-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ssgi-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssgi.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_ssgi-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssgi.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_ssgi-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssgi.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_ssgi-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ssgi.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_ssgi-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_resolution.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_dynamic_resolution-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_dynamic_resolution-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_dynamic_resolution-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_resolution.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_dynamic_resolution-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_resolution.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_dynamic_resolution-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_resolution.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_dynamic_resolution-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_resolution.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_dynamic_resolution-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_resolution-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_minimum.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_dynamic_minimum-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_dynamic_minimum-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_dynamic_minimum-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_minimum.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_dynamic_minimum-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_minimum.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_dynamic_minimum-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_minimum.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_dynamic_minimum-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_dynamic_minimum.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_dynamic_minimum-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_dynamic_minimum-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_gpu_skinning.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_gpu_skinning-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_gpu_skinning-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_gpu_skinning-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_gpu_skinning.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_gpu_skinning-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_gpu_skinning.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_gpu_skinning-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_gpu_skinning.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_gpu_skinning-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_gpu_skinning.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_gpu_skinning-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_gpu_skinning-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -22184,6 +23607,18 @@
    "complete": "touchPlaced"
   },
   {
+   "id": "place-experimental",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "touch-header",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    }
+   ],
+   "complete": "touchPlaced"
+  },
+  {
    "id": "touch-tab-graphics.default",
    "durationMs": 200,
    "tracks": [
@@ -22679,6 +24114,132 @@
     },
     {
      "node": "touch-tab-effects-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.35]}},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.35]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "touch-tab-experimental.default",
+   "durationMs": 200,
+   "tracks": [
+    {
+     "node": "touch-tab-experimental-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 200, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "touch-tab-experimental-rail",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 200, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "touch-tab-experimental-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.92]}},
+      {"atMs": 200, "value": {"type": "color", "value": [1, 1, 1, 0.92]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "touch-tab-experimental.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "touch-tab-experimental-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "touch-tab-experimental-rail",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "touch-tab-experimental-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+      {"atMs": 1, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "touch-tab-experimental.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "touch-tab-experimental-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.8}},
+      {"atMs": 80, "value": {"type": "number", "value": 0.8}}
+     ]
+    },
+    {
+     "node": "touch-tab-experimental-rail",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 80, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "touch-tab-experimental-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "touch-tab-experimental.pressed",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "touch-tab-experimental-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "touch-tab-experimental-rail",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "touch-tab-experimental-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+      {"atMs": 1, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "touch-tab-experimental.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "touch-tab-experimental-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "touch-tab-experimental-rail",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "touch-tab-experimental-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.35]}},
@@ -58524,6 +60085,2615 @@
           ]
          },
          {
+          "id": "settings-experimental-rows",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "right": {"type": "length", "value": 0, "unit": "dp"},
+           "bottom": {"type": "length", "value": 0, "unit": "dp"},
+           "overflow": {"type": "keyword", "value": "auto"},
+           "padding-left": {"type": "length", "value": 16.0, "unit": "dp"},
+           "padding-right": {"type": "length", "value": 16.0, "unit": "dp"},
+           "padding-top": {"type": "length", "value": 8, "unit": "dp"},
+           "padding-bottom": {"type": "length", "value": 24, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"}
+          },
+          "children": [
+           {
+            "id": "settings-experimental-flow",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "flex-wrap": {"type": "keyword", "value": "wrap"},
+             "justify-content": {"type": "keyword", "value": "center"},
+             "align-items": {"type": "keyword", "value": "flex-start"}
+            },
+            "children": [
+             {
+              "id": "settings-experimental-head-0",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233585"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "font-family": {"type": "font", "value": "marine"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.7]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "pointer-events": {"type": "keyword", "value": "none"},
+               "flex-shrink": {"type": "number", "value": 0},
+               "font-size": {"type": "length", "value": 20.0, "unit": "dp"},
+               "line-height": {"type": "length", "value": 28, "unit": "dp"},
+               "margin-top": {"type": "length", "value": 8, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 12, "unit": "dp"},
+               "padding-left": {"type": "length", "value": 4, "unit": "dp"}
+              }
+             },
+             {
+              "id": "settings_volumetrics",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_volumetrics-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetrics-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetrics-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetrics-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_volumetrics-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233587"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetrics-box",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "box",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+                   {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+                   {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+                   {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetrics-checked",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_volumetrics-mark",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "mark",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[3.5, 3.5]]},
+                     {"id": "p1", "op": "line", "points": [[10.5, 3.5]]},
+                     {"id": "p2", "op": "line", "points": [[10.5, 10.5]]},
+                     {"id": "p3", "op": "line", "points": [[3.5, 10.5]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "toggle",
+               "label": "#str_233587",
+               "action": "set.r_rendererFroxelVolumetrics",
+               "value": {"state": "cvar.r_rendererFroxelVolumetrics"},
+               "states": {
+                "default": "settings_volumetrics.default",
+                "hover": "settings_volumetrics.hover",
+                "focus": "settings_volumetrics.focus",
+                "pressed": "settings_volumetrics.pressed",
+                "disabled": "settings_volumetrics.disabled"
+               },
+               "parts": {"checked": "settings_volumetrics-checked"}
+              }
+             },
+             {
+              "id": "settings_volumetric_detail",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_volumetric_detail-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetric_detail-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetric_detail-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetric_detail-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_volumetric_detail-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233588"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetric_detail-value",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_230030"},
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 144.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "font-family": {"type": "font", "value": "lowpixel"},
+                 "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+                 "white-space": {"type": "keyword", "value": "nowrap"},
+                 "overflow": {"type": "keyword", "value": "hidden"},
+                 "text-overflow": {"type": "keyword", "value": "ellipsis"}
+                }
+               },
+               {
+                "id": "settings_volumetric_detail-chevron",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 344.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 25.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 12, "unit": "dp"},
+                 "height": {"type": "length", "value": 6, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "chevron",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[6, 6]]},
+                   {"id": "p2", "op": "line", "points": [[12, 0]]}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_volumetric_detail-popup",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 188.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 168.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 48.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_volumetric_detail-popup-frame",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "rim",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0, 0]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 1]}},
+                     "widthDp": 4,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   },
+                   {
+                    "id": "body",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0, 0]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.96]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.698, 0.8039, 0.2627, 0.2]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_volumetric_detail-viewport",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 150.0, "unit": "dp"},
+                   "height": {"type": "length", "value": 44.0, "unit": "dp"},
+                   "margin-left": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-top": {"type": "length", "value": 2, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_volumetric_detail-content",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_volumetric_detail-option-0",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_volumetric_detail-option-0-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_volumetric_detail-option-0-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_volumetric_detail-option-0-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233589"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_volumetric_detail-option-1",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_volumetric_detail-option-1-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_volumetric_detail-option-1-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_volumetric_detail-option-1-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233589"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_volumetric_detail-scroll-track",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 156.0, "unit": "dp"},
+                   "top": {"type": "length", "value": 2, "unit": "dp"},
+                   "width": {"type": "length", "value": 8, "unit": "dp"},
+                   "height": {"type": "length", "value": 44.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_volumetric_detail-scroll-trough",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "trough",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[3, 0]]},
+                       {"id": "p1", "op": "line", "points": [[5, 0]]},
+                       {"id": "p2", "op": "line", "points": [[5, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[3, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.12]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_volumetric_detail-scroll-thumb",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 8, "unit": "dp"},
+                     "height": {"type": "length", "value": 24, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_volumetric_detail-scroll-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "thumb",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[1, 0]]},
+                         {"id": "p1", "op": "line", "points": [[7, 0]]},
+                         {"id": "p2", "op": "line", "points": [[7, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[1, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.9]}}
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "choice",
+               "label": "#str_233588",
+               "action": "set.r_volumetricResolution",
+               "value": {"state": "cvar.r_volumetricResolution"},
+               "states": {
+                "default": "settings_volumetric_detail.default",
+                "hover": "settings_volumetric_detail.hover",
+                "focus": "settings_volumetric_detail.focus",
+                "pressed": "settings_volumetric_detail.pressed",
+                "disabled": "settings_volumetric_detail.disabled"
+               },
+               "parts": {
+                "popup": "settings_volumetric_detail-popup",
+                "viewport": "settings_volumetric_detail-viewport",
+                "content": "settings_volumetric_detail-content",
+                "value": "settings_volumetric_detail-value"
+               },
+               "visibleRows": 2,
+               "options": [
+                {
+                 "id": "settings_volumetric_detail-option-0",
+                 "node": "settings_volumetric_detail-option-0",
+                 "label": "#str_233589",
+                 "value": 2,
+                 "parts": {
+                  "label": "settings_volumetric_detail-option-0-label",
+                  "selected": "settings_volumetric_detail-option-0-selected",
+                  "highlight": "settings_volumetric_detail-option-0-highlight"
+                 },
+                 "labelIndex": 0
+                },
+                {
+                 "id": "settings_volumetric_detail-option-1",
+                 "node": "settings_volumetric_detail-option-1",
+                 "label": "#str_233589",
+                 "value": 1,
+                 "parts": {
+                  "label": "settings_volumetric_detail-option-1-label",
+                  "selected": "settings_volumetric_detail-option-1-selected",
+                  "highlight": "settings_volumetric_detail-option-1-highlight"
+                 },
+                 "labelIndex": 1
+                }
+               ],
+               "placementBounds": "settings-body",
+               "scrollbar": {
+                "track": "settings_volumetric_detail-scroll-track",
+                "thumb": "settings_volumetric_detail-scroll-thumb",
+                "lineStep": 22.0,
+                "minimumThumb": 24
+               }
+              }
+             },
+             {
+              "id": "settings_ssr",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_ssr-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_ssr-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_ssr-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_ssr-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_ssr-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233590"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_ssr-box",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "box",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+                   {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+                   {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+                   {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_ssr-checked",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_ssr-mark",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "mark",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[3.5, 3.5]]},
+                     {"id": "p1", "op": "line", "points": [[10.5, 3.5]]},
+                     {"id": "p2", "op": "line", "points": [[10.5, 10.5]]},
+                     {"id": "p3", "op": "line", "points": [[3.5, 10.5]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "toggle",
+               "label": "#str_233590",
+               "action": "set.r_rendererSSR",
+               "value": {"state": "cvar.r_rendererSSR"},
+               "states": {
+                "default": "settings_ssr.default",
+                "hover": "settings_ssr.hover",
+                "focus": "settings_ssr.focus",
+                "pressed": "settings_ssr.pressed",
+                "disabled": "settings_ssr.disabled"
+               },
+               "parts": {"checked": "settings_ssr-checked"}
+              }
+             },
+             {
+              "id": "settings_ssgi-unit",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_ssgi",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "width": {"type": "length", "value": 368.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 1},
+                 "flex-shrink": {"type": "number", "value": 0}
+                },
+                "children": [
+                 {
+                  "id": "settings_ssgi-plate",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "plate",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[6, 1]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                     {"id": "p4", "op": "line", "points": [[0, 7]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_ssgi-wash",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "wash",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[6, 1]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                     {"id": "p4", "op": "line", "points": [[0, 7]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {
+                     "type": "linear",
+                     "from": [0, 0],
+                     "to": [{"fraction": 1}, 0],
+                     "stops": [
+                      {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                      {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                     ]
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_ssgi-focus",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 4, "unit": "dp"},
+                   "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 0}
+                  },
+                  "paths": [
+                   {
+                    "id": "rail",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0, 7]]},
+                     {"id": "p1", "op": "line", "points": [[6, 1]]},
+                     {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                     {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_ssgi-head",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 21, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                   "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                   "display": {"type": "keyword", "value": "flex"},
+                   "flex-direction": {"type": "keyword", "value": "row"},
+                   "align-items": {"type": "keyword", "value": "center"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_ssgi-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_233591"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "flex-shrink": {"type": "number", "value": 1},
+                     "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                     "white-space": {"type": "keyword", "value": "normal"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_ssgi-box",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                   "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                   "width": {"type": "length", "value": 14, "unit": "dp"},
+                   "height": {"type": "length", "value": 14, "unit": "dp"}
+                  },
+                  "paths": [
+                   {
+                    "id": "box",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+                     {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+                     {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+                     {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                     "widthDp": 1.5,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_ssgi-checked",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                   "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                   "width": {"type": "length", "value": 14, "unit": "dp"},
+                   "height": {"type": "length", "value": 14, "unit": "dp"},
+                   "display": {"type": "keyword", "value": "none"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_ssgi-mark",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "mark",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[3.5, 3.5]]},
+                       {"id": "p1", "op": "line", "points": [[10.5, 3.5]]},
+                       {"id": "p2", "op": "line", "points": [[10.5, 10.5]]},
+                       {"id": "p3", "op": "line", "points": [[3.5, 10.5]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ],
+                "control": {
+                 "role": "toggle",
+                 "label": "#str_233591",
+                 "action": "set.r_rendererSSGI",
+                 "value": {"state": "cvar.r_rendererSSGI"},
+                 "states": {
+                  "default": "settings_ssgi.default",
+                  "hover": "settings_ssgi.hover",
+                  "focus": "settings_ssgi.focus",
+                  "pressed": "settings_ssgi.pressed",
+                  "disabled": "settings_ssgi.disabled"
+                 },
+                 "parts": {"checked": "settings_ssgi-checked"}
+                }
+               },
+               {
+                "id": "experimental-note",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_233596"},
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "width": {"type": "length", "value": 339.0, "unit": "dp"},
+                 "margin-left": {"type": "length", "value": 21, "unit": "dp"},
+                 "padding-top": {"type": "length", "value": 2, "unit": "dp"},
+                 "flex-shrink": {"type": "number", "value": 0},
+                 "font-family": {"type": "font", "value": "lowpixel"},
+                 "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 18.0, "unit": "dp"},
+                 "color": {"type": "color", "value": [1, 1, 1, 0.6]},
+                 "white-space": {"type": "keyword", "value": "normal"},
+                 "overflow": {"type": "keyword", "value": "hidden"},
+                 "pointer-events": {"type": "keyword", "value": "none"},
+                 "margin-top": {"type": "length", "value": 4, "unit": "dp"}
+                }
+               }
+              ]
+             },
+             {
+              "id": "settings-experimental-head-1",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233586"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "font-family": {"type": "font", "value": "marine"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.7]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "pointer-events": {"type": "keyword", "value": "none"},
+               "flex-shrink": {"type": "number", "value": 0},
+               "font-size": {"type": "length", "value": 20.0, "unit": "dp"},
+               "line-height": {"type": "length", "value": 28, "unit": "dp"},
+               "margin-top": {"type": "length", "value": 8, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 12, "unit": "dp"},
+               "padding-left": {"type": "length", "value": 4, "unit": "dp"}
+              }
+             },
+             {
+              "id": "settings_dynamic_resolution",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_dynamic_resolution-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_resolution-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_resolution-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_resolution-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_dynamic_resolution-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233592"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_resolution-box",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "box",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+                   {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+                   {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+                   {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_resolution-checked",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_dynamic_resolution-mark",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "mark",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[3.5, 3.5]]},
+                     {"id": "p1", "op": "line", "points": [[10.5, 3.5]]},
+                     {"id": "p2", "op": "line", "points": [[10.5, 10.5]]},
+                     {"id": "p3", "op": "line", "points": [[3.5, 10.5]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "toggle",
+               "label": "#str_233592",
+               "action": "set.r_rendererDynamicResolution",
+               "value": {"state": "cvar.r_rendererDynamicResolution"},
+               "states": {
+                "default": "settings_dynamic_resolution.default",
+                "hover": "settings_dynamic_resolution.hover",
+                "focus": "settings_dynamic_resolution.focus",
+                "pressed": "settings_dynamic_resolution.pressed",
+                "disabled": "settings_dynamic_resolution.disabled"
+               },
+               "parts": {"checked": "settings_dynamic_resolution-checked"}
+              }
+             },
+             {
+              "id": "settings_dynamic_minimum",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_dynamic_minimum-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_minimum-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_minimum-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_minimum-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_dynamic_minimum-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233593"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_minimum-value",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_230030"},
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 144.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "font-family": {"type": "font", "value": "lowpixel"},
+                 "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+                 "white-space": {"type": "keyword", "value": "nowrap"},
+                 "overflow": {"type": "keyword", "value": "hidden"},
+                 "text-overflow": {"type": "keyword", "value": "ellipsis"}
+                }
+               },
+               {
+                "id": "settings_dynamic_minimum-chevron",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 344.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 25.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 12, "unit": "dp"},
+                 "height": {"type": "length", "value": 6, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "chevron",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[6, 6]]},
+                   {"id": "p2", "op": "line", "points": [[12, 0]]}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_dynamic_minimum-popup",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 188.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 168.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 114.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_dynamic_minimum-popup-frame",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "rim",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0, 0]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 1]}},
+                     "widthDp": 4,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   },
+                   {
+                    "id": "body",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[0, 0]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                     {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.96]}},
+                    "stroke": {
+                     "paint": {"type": "solid", "color": {"type": "color", "value": [0.698, 0.8039, 0.2627, 0.2]}},
+                     "widthDp": 1,
+                     "minimumPixels": 1,
+                     "join": "miter",
+                     "cap": "butt"
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_dynamic_minimum-viewport",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 150.0, "unit": "dp"},
+                   "height": {"type": "length", "value": 110.0, "unit": "dp"},
+                   "margin-left": {"type": "length", "value": 2, "unit": "dp"},
+                   "margin-top": {"type": "length", "value": 2, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_dynamic_minimum-content",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_dynamic_minimum-option-0",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_dynamic_minimum-option-0-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-0-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-0-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233594"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_dynamic_minimum-option-1",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_dynamic_minimum-option-1-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-1-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-1-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233594"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_dynamic_minimum-option-2",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_dynamic_minimum-option-2-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-2-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-2-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233594"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_dynamic_minimum-option-3",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_dynamic_minimum-option-3-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-3-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-3-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233594"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_dynamic_minimum-option-4",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_dynamic_minimum-option-4-selected",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-4-highlight",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"},
+                         "display": {"type": "keyword", "value": "none"}
+                        },
+                        "paths": [
+                         {
+                          "id": "band",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[0, 0]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_dynamic_minimum-option-4-label",
+                        "type": "text",
+                        "properties": {
+                         "text": {"type": "text", "value": "#str_233594"},
+                         "position": {"type": "keyword", "value": "relative"},
+                         "display": {"type": "keyword", "value": "block"},
+                         "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                         "font-family": {"type": "font", "value": "lowpixel"},
+                         "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                         "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                         "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                         "white-space": {"type": "keyword", "value": "nowrap"},
+                         "overflow": {"type": "keyword", "value": "hidden"}
+                        }
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 },
+                 {
+                  "id": "settings_dynamic_minimum-scroll-track",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 156.0, "unit": "dp"},
+                   "top": {"type": "length", "value": 2, "unit": "dp"},
+                   "width": {"type": "length", "value": 8, "unit": "dp"},
+                   "height": {"type": "length", "value": 110.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_dynamic_minimum-scroll-trough",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "trough",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[3, 0]]},
+                       {"id": "p1", "op": "line", "points": [[5, 0]]},
+                       {"id": "p2", "op": "line", "points": [[5, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[3, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.12]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_dynamic_minimum-scroll-thumb",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 8, "unit": "dp"},
+                     "height": {"type": "length", "value": 24, "unit": "dp"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_dynamic_minimum-scroll-ink",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "thumb",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[1, 0]]},
+                         {"id": "p1", "op": "line", "points": [[7, 0]]},
+                         {"id": "p2", "op": "line", "points": [[7, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[1, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.9]}}
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "choice",
+               "label": "#str_233593",
+               "action": "set.r_dynamicResolutionMinScale",
+               "value": {"state": "cvar.r_dynamicResolutionMinScale"},
+               "states": {
+                "default": "settings_dynamic_minimum.default",
+                "hover": "settings_dynamic_minimum.hover",
+                "focus": "settings_dynamic_minimum.focus",
+                "pressed": "settings_dynamic_minimum.pressed",
+                "disabled": "settings_dynamic_minimum.disabled"
+               },
+               "parts": {
+                "popup": "settings_dynamic_minimum-popup",
+                "viewport": "settings_dynamic_minimum-viewport",
+                "content": "settings_dynamic_minimum-content",
+                "value": "settings_dynamic_minimum-value"
+               },
+               "visibleRows": 5,
+               "options": [
+                {
+                 "id": "settings_dynamic_minimum-option-0",
+                 "node": "settings_dynamic_minimum-option-0",
+                 "label": "#str_233594",
+                 "value": 50,
+                 "parts": {
+                  "label": "settings_dynamic_minimum-option-0-label",
+                  "selected": "settings_dynamic_minimum-option-0-selected",
+                  "highlight": "settings_dynamic_minimum-option-0-highlight"
+                 },
+                 "labelIndex": 0
+                },
+                {
+                 "id": "settings_dynamic_minimum-option-1",
+                 "node": "settings_dynamic_minimum-option-1",
+                 "label": "#str_233594",
+                 "value": 60,
+                 "parts": {
+                  "label": "settings_dynamic_minimum-option-1-label",
+                  "selected": "settings_dynamic_minimum-option-1-selected",
+                  "highlight": "settings_dynamic_minimum-option-1-highlight"
+                 },
+                 "labelIndex": 1
+                },
+                {
+                 "id": "settings_dynamic_minimum-option-2",
+                 "node": "settings_dynamic_minimum-option-2",
+                 "label": "#str_233594",
+                 "value": 70,
+                 "parts": {
+                  "label": "settings_dynamic_minimum-option-2-label",
+                  "selected": "settings_dynamic_minimum-option-2-selected",
+                  "highlight": "settings_dynamic_minimum-option-2-highlight"
+                 },
+                 "labelIndex": 2
+                },
+                {
+                 "id": "settings_dynamic_minimum-option-3",
+                 "node": "settings_dynamic_minimum-option-3",
+                 "label": "#str_233594",
+                 "value": 75,
+                 "parts": {
+                  "label": "settings_dynamic_minimum-option-3-label",
+                  "selected": "settings_dynamic_minimum-option-3-selected",
+                  "highlight": "settings_dynamic_minimum-option-3-highlight"
+                 },
+                 "labelIndex": 3
+                },
+                {
+                 "id": "settings_dynamic_minimum-option-4",
+                 "node": "settings_dynamic_minimum-option-4",
+                 "label": "#str_233594",
+                 "value": 85,
+                 "parts": {
+                  "label": "settings_dynamic_minimum-option-4-label",
+                  "selected": "settings_dynamic_minimum-option-4-selected",
+                  "highlight": "settings_dynamic_minimum-option-4-highlight"
+                 },
+                 "labelIndex": 4
+                }
+               ],
+               "placementBounds": "settings-body",
+               "scrollbar": {
+                "track": "settings_dynamic_minimum-scroll-track",
+                "thumb": "settings_dynamic_minimum-scroll-thumb",
+                "lineStep": 22.0,
+                "minimumThumb": 24
+               }
+              }
+             },
+             {
+              "id": "settings_gpu_skinning",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "height": {"type": "length", "value": 56.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-bottom": {"type": "length", "value": 8, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "settings_gpu_skinning-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                   "widthDp": 1,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_gpu_skinning-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[6, 1]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1, "dp": -1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, 7]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_gpu_skinning-focus",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 7]]},
+                   {"id": "p1", "op": "line", "points": [[6, 1]]},
+                   {"id": "p2", "op": "line", "points": [[6, 55.0]]},
+                   {"id": "p3", "op": "line", "points": [[0, 55.0]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "settings_gpu_skinning-head",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 21, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 167.0, "unit": "dp"},
+                 "height": {"type": "length", "value": 56.0, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "flex"},
+                 "flex-direction": {"type": "keyword", "value": "row"},
+                 "align-items": {"type": "keyword", "value": "center"}
+                },
+                "children": [
+                 {
+                  "id": "settings_gpu_skinning-label",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_233595"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "flex-shrink": {"type": "number", "value": 1},
+                   "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"}
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_gpu_skinning-box",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"}
+                },
+                "paths": [
+                 {
+                  "id": "box",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+                   {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+                   {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+                   {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "settings_gpu_skinning-checked",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 196.0, "unit": "dp"},
+                 "top": {"type": "length", "value": 21.0, "unit": "dp"},
+                 "width": {"type": "length", "value": 14, "unit": "dp"},
+                 "height": {"type": "length", "value": 14, "unit": "dp"},
+                 "display": {"type": "keyword", "value": "none"}
+                },
+                "children": [
+                 {
+                  "id": "settings_gpu_skinning-mark",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "mark",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[3.5, 3.5]]},
+                     {"id": "p1", "op": "line", "points": [[10.5, 3.5]]},
+                     {"id": "p2", "op": "line", "points": [[10.5, 10.5]]},
+                     {"id": "p3", "op": "line", "points": [[3.5, 10.5]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                   }
+                  ]
+                 }
+                ]
+               }
+              ],
+              "control": {
+               "role": "toggle",
+               "label": "#str_233595",
+               "action": "set.r_gpuSkinning",
+               "value": {"state": "cvar.r_gpuSkinning"},
+               "states": {
+                "default": "settings_gpu_skinning.default",
+                "hover": "settings_gpu_skinning.hover",
+                "focus": "settings_gpu_skinning.focus",
+                "pressed": "settings_gpu_skinning.pressed",
+                "disabled": "settings_gpu_skinning.disabled"
+               },
+               "parts": {"checked": "settings_gpu_skinning-checked"}
+              }
+             }
+            ]
+           }
+          ]
+         },
+         {
           "id": "touch-tabs",
           "type": "group",
           "properties": {
@@ -59148,6 +63318,156 @@
                 "focus": "touch-tab-effects.focus",
                 "pressed": "touch-tab-effects.pressed",
                 "disabled": "touch-tab-effects.disabled"
+               }
+              }
+             },
+             {
+              "id": "touch-tab-experimental",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "flex-shrink": {"type": "number", "value": 0},
+               "margin-bottom": {"type": "length", "value": 10.0, "unit": "dp"},
+               "width": {"type": "length", "value": 368.0, "unit": "dp"},
+               "margin-left": {"type": "length", "value": 4, "unit": "dp"},
+               "margin-right": {"type": "length", "value": 4, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "touch-tab-experimental-plate",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "base",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                   {"id": "p3", "op": "line", "points": [[12, {"fraction": 1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, {"fraction": 1, "dp": -12}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.035, 0.042, 0.025, 0.94]}}
+                 },
+                 {
+                  "id": "plate",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                   {"id": "p3", "op": "line", "points": [[12, {"fraction": 1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, {"fraction": 1, "dp": -12}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.22]}},
+                  "stroke": {
+                   "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.6]}},
+                   "widthDp": 1.5,
+                   "minimumPixels": 1,
+                   "join": "miter",
+                   "cap": "butt"
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "touch-tab-experimental-wash",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "wash",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                   {"id": "p3", "op": "line", "points": [[12, {"fraction": 1}]]},
+                   {"id": "p4", "op": "line", "points": [[0, {"fraction": 1, "dp": -12}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {
+                   "type": "linear",
+                   "from": [0, 0],
+                   "to": [{"fraction": 1}, 0],
+                   "stops": [
+                    {"at": 0, "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.35]}},
+                    {"at": 1, "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.06]}}
+                   ]
+                  }
+                 }
+                ]
+               },
+               {
+                "id": "touch-tab-experimental-rail",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 4, "unit": "dp"},
+                 "height": {"type": "length", "value": 100, "unit": "%"},
+                 "opacity": {"type": "number", "value": 0}
+                },
+                "paths": [
+                 {
+                  "id": "rail",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                   {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                 }
+                ]
+               },
+               {
+                "id": "touch-tab-experimental-label",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_233584"},
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "font-family": {"type": "font", "value": "marine"},
+                 "color": {"type": "color", "value": [1, 1, 1, 0.92]},
+                 "white-space": {"type": "keyword", "value": "normal"},
+                 "pointer-events": {"type": "keyword", "value": "none"},
+                 "font-size": {"type": "length", "value": 16.0, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 24.0, "unit": "dp"},
+                 "padding-top": {"type": "length", "value": 16.0, "unit": "dp"},
+                 "padding-bottom": {"type": "length", "value": 16.0, "unit": "dp"},
+                 "padding-left": {"type": "length", "value": 22, "unit": "dp"},
+                 "padding-right": {"type": "length", "value": 16, "unit": "dp"}
+                }
+               }
+              ],
+              "control": {
+               "role": "button",
+               "label": "#str_233584",
+               "event": "tab_experimental",
+               "states": {
+                "default": "touch-tab-experimental.default",
+                "hover": "touch-tab-experimental.hover",
+                "focus": "touch-tab-experimental.focus",
+                "pressed": "touch-tab-experimental.pressed",
+                "disabled": "touch-tab-experimental.disabled"
                }
               }
              }
@@ -60931,7 +65251,7 @@
  },
  "extensions": {
   "openq4": {
-   "scope": "The SYSTEM settings page, generated by tools/ui/retained_system.py: a SETTINGS sub-page whose GRAPHICS, SCREEN, IMAGE QUALITY and EFFECTS tabs edit the settings service's draft, applied with APPLY CHANGES and confirmed with Keep or Revert. Every stock setting works here, so ui_retained opens it; ui_retainedSystem opens it without ui_retained.",
+   "scope": "The SYSTEM settings page, generated by tools/ui/retained_system.py: a SETTINGS sub-page whose GRAPHICS, SCREEN, IMAGE QUALITY and EFFECTS tabs edit the settings service's draft, applied with APPLY CHANGES and confirmed with Keep or Revert, and whose EXPERIMENTAL tab sets the renderer's opt-in previews at once. Every stock setting works here, so ui_retained opens it; ui_retainedSystem opens it without ui_retained.",
    "sourceContract": "docs/dev/ui/system-settings-contract.md",
    "visualContract": "docs/dev/ui-visual-design.md",
    "numberFields": {
@@ -60975,6 +65295,40 @@
     "validation": "Exact decimal integers within renderer bounds; intermediate size tuples remain drafts and cannot Apply until the complete display request validates.",
     "availability": "Window size is editable in a windowed, bordered draft. Custom fullscreen size, Display Resolution and Refresh Rate are editable with Exclusive policy.",
     "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the list token (display.mode, display.refresh)."
+   },
+   "experimental": {
+    "scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+    "settings": [
+     "r_rendererFroxelVolumetrics",
+     "r_rendererSSR",
+     "r_rendererSSGI",
+     "r_rendererDynamicResolution",
+     "r_gpuSkinning",
+     "r_volumetricResolution",
+     "r_dynamicResolutionMinScale"
+    ],
+    "localization": [
+     "#str_233584",
+     "#str_233585",
+     "#str_233586",
+     "#str_233587",
+     "#str_233588",
+     "#str_233589",
+     "#str_233590",
+     "#str_233591",
+     "#str_233592",
+     "#str_233593",
+     "#str_233594",
+     "#str_233595",
+     "#str_233596",
+     "#str_233597",
+     "#str_233598",
+     "#str_233599",
+     "#str_233600",
+     "#str_233601",
+     "#str_233602",
+     "#str_233603"
+    ]
    },
    "renderOptions": {
     "scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load uses it. The status line names what the loaded map does with its light grids.",

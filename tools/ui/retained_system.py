@@ -1,10 +1,12 @@
 """The retained SYSTEM settings page (docs/dev/ui-visual-design.md sections 6,
 7, 9 and 13.7; UI-01; docs/dev/ui/system-settings-contract.md): the
 SETTINGS page's DISPLAY section as a sub-page (retained_settings_rows), its
-settings on four tabs of at most two columns: GRAPHICS (performance and
+settings on five tabs of at most two columns: GRAPHICS (performance and
 rendering back end | interface sizes), SCREEN (display and frame pacing |
 display sizing), IMAGE QUALITY (resolution, anti-aliasing and filtering |
-rendering) and EFFECTS (lighting | post-processing). Both anti-aliasing rows
+rendering), EFFECTS (lighting | post-processing) and EXPERIMENTAL (the
+renderer's opt-in previews: advanced lighting | performance), whose rows,
+like HDR Output's, apply at once. Both anti-aliasing rows
 stand on IMAGE QUALITY, and the four settings the performance presets set
 that players most often change by hand have rows of their own: Frame Rate
 Cap, Anisotropic Filtering, Shadows and Motion Blur (the settings tree
@@ -109,6 +111,12 @@ RENDER_SLOTS = 32                         # the renderer device list (RenderingS
 # HDR Output's levels in nits, 0 automatic (FindPlayerSetting, UserInterfaceRetained.cpp).
 HDR_PEAK_LEVELS = (0, 400, 600, 800, 1000, 1500, 2000, 4000)
 HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
+# EXPERIMENTAL's check boxes, each a Boolean CVar the renderer follows from
+# the next frame, and its two lists (FindPlayerSetting, UserInterfaceRetained.cpp).
+EXPERIMENTAL_SWITCHES = ("r_rendererFroxelVolumetrics", "r_rendererSSR", "r_rendererSSGI", "r_rendererDynamicResolution",
+                         "r_gpuSkinning")
+VOLUMETRIC_RESOLUTIONS = (2, 1)           # half resolution, upsampled; full
+DYNAMIC_MINIMUM_SCALES = (50, 60, 70, 75, 85)
 
 
 def preset_tables() -> tuple[list, dict]:
@@ -773,7 +781,8 @@ def system_document(touch: bool = False) -> dict:
               "#str_41092", "#str_229946", "#str_229947", "#str_229975", "#str_229948", "#str_229949", "#str_229945", "#str_200148",
               "#str_233300", "#str_200161", "#str_200162", "#str_223009", "#str_41082", "#str_41088", "#str_41084", "#str_41094",
               "#str_223002", "#str_223003", "#str_41090", "#str_41107", "#str_42820", "#str_41103", "#str_232513", "#str_232548",
-              "#str_232550", "#str_232553", "#str_232914", "#str_233574", "#str_233575", "#str_233576", "#str_233577")
+              "#str_232550", "#str_232553", "#str_232914", "#str_233574", "#str_233575", "#str_233576", "#str_233577",
+              "#str_233587", "#str_233588", "#str_233590", "#str_233591", "#str_233592", "#str_233593", "#str_233595")
     x = value_column(labels)
     draft = lambda key: st(f"settings.draft.{key}")
     edit = lambda key: f"edit.{key}"
@@ -883,10 +892,10 @@ def system_document(touch: bool = False) -> dict:
     # their CVars, not drafted: the calibration pattern shows each choice as
     # it is made, and the adapter puts the pattern away when the page closes.
     # OpenGL and OpenGL ES present SDR, where the rows wait.
-    def hdr_setting(cvar: str, kind: str) -> dict:
+    def live_setting(cvar: str, kind: str) -> dict:
         doc.state[f"cvar.{cvar}"] = {"type": kind, "initial": {"number": 0, "boolean": False}[kind], "cvar": cvar}
         return st(f"cvar.{cvar}")
-    hdr_request, hdr_pattern = hdr_setting("r_hdrOutput", "number"), hdr_setting("r_hdrOutputCalibration", "boolean")
+    hdr_request, hdr_pattern = live_setting("r_hdrOutput", "number"), live_setting("r_hdrOutputCalibration", "boolean")
     doc.actions.update({
         # The check box covers Off and Automatic; 2, any HDR surface whatever the display reports, is console-only.
         "set.r_hdrOutput": {"operation": "settings.player.set", "input": "boolean",
@@ -898,10 +907,10 @@ def system_document(touch: bool = False) -> dict:
     hdr = row(doc, "settings_hdr", "#str_233574", "toggle", x, value=op("!=", hdr_request, 0), action="set.r_hdrOutput")
     # Levels in nits; the first entry, 0, leaves the level to the display or
     # the operating system. A level the list lacks (set in the console) shows none.
-    hdr_peak = choice(doc, "settings_hdr_peak", "#str_233575", x, "set.r_hdrOutputPeak", hdr_setting("r_hdrOutputPeak", "number"),
+    hdr_peak = choice(doc, "settings_hdr_peak", "#str_233575", x, "set.r_hdrOutputPeak", live_setting("r_hdrOutputPeak", "number"),
                       listed("#str_233582", HDR_PEAK_LEVELS))
     hdr_paper = choice(doc, "settings_hdr_paper", "#str_233576", x, "set.r_hdrOutputPaperWhite",
-                       hdr_setting("r_hdrOutputPaperWhite", "number"), listed("#str_233583", HDR_PAPER_LEVELS))
+                       live_setting("r_hdrOutputPaperWhite", "number"), listed("#str_233583", HDR_PAPER_LEVELS))
     hdr_calibration = row(doc, "settings_hdr_calibration", "#str_233577", "toggle", x, value=hdr_pattern,
                           action="set.r_hdrOutputCalibration")
     hdr_renderer = both(op("!=", st("settings.render.backend"), "gl"), op("!=", st("settings.render.backend"), "gles"))
@@ -909,6 +918,47 @@ def system_document(touch: bool = False) -> dict:
     hdr_on = both(hdr_renderer, op("!=", hdr_request, 0))
     for ident in ("settings_hdr_peak", "settings_hdr_paper", "settings_hdr_calibration"):
         gate(doc, ident, both(LIVE, hdr_on), opacity=dim(hdr_on, 0.45))
+
+    # EXPERIMENTAL: the renderer's opt-in previews in the manner of id Tech 6
+    # (froxel volumetric lighting, screen-space reflections and bounce light,
+    # dynamic resolution, GPU skinning), each off by default and until now
+    # console-only (docs/user/advanced-screen-space-lighting.md,
+    # docs/user/temporal-presentation.md). The renderer follows every one of
+    # them from the next frame, so like HDR Output they are set at once through
+    # the adapter's player settings and read back from their CVars, never
+    # drafted: no preset sets them, and Apply, Auto-Detect and the reset marks
+    # leave them alone. Each CVar is registered by every renderer module, so
+    # the page can read it under any back end; the Vulkan render thread
+    # (r_vkRenderThread) is the Vulkan module's alone and stays console-only.
+    # OpenGL ES draws none of the three lighting effects, where those rows wait.
+    for cvar in EXPERIMENTAL_SWITCHES:
+        doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
+                                      "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+    for cvar in ("r_volumetricResolution", "r_dynamicResolutionMinScale"):
+        doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "number",
+                                      "arguments": {"cvar": cvar, "value": {"input": "value"}}}
+    switches = {cvar: live_setting(cvar, "boolean") for cvar in EXPERIMENTAL_SWITCHES}
+    experimental_note = note("experimental-note", "#str_233596", 4)
+    volumetrics = row(doc, "settings_volumetrics", "#str_233587", "toggle", x, value=switches["r_rendererFroxelVolumetrics"],
+                      action="set.r_rendererFroxelVolumetrics")
+    volumetric_detail = choice(doc, "settings_volumetric_detail", "#str_233588", x, "set.r_volumetricResolution",
+                               live_setting("r_volumetricResolution", "number"), listed("#str_233589", VOLUMETRIC_RESOLUTIONS))
+    ssr = row(doc, "settings_ssr", "#str_233590", "toggle", x, value=switches["r_rendererSSR"], action="set.r_rendererSSR")
+    ssgi = row(doc, "settings_ssgi", "#str_233591", "toggle", x, value=switches["r_rendererSSGI"], action="set.r_rendererSSGI")
+    dynamic = row(doc, "settings_dynamic_resolution", "#str_233592", "toggle", x, value=switches["r_rendererDynamicResolution"],
+                  action="set.r_rendererDynamicResolution")
+    dynamic_minimum = choice(doc, "settings_dynamic_minimum", "#str_233593", x, "set.r_dynamicResolutionMinScale",
+                             live_setting("r_dynamicResolutionMinScale", "number"), listed("#str_233594", DYNAMIC_MINIMUM_SCALES))
+    skinning = row(doc, "settings_gpu_skinning", "#str_233595", "toggle", x, value=switches["r_gpuSkinning"], action="set.r_gpuSkinning")
+    screen_lighting = op("!=", st("settings.render.backend"), "gles")
+    for ident in ("settings_volumetrics", "settings_ssr", "settings_ssgi"):
+        gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
+    volumetrics_on = both(screen_lighting, switches["r_rendererFroxelVolumetrics"])
+    gate(doc, "settings_volumetric_detail", both(LIVE, volumetrics_on), opacity=dim(volumetrics_on, 0.45))
+    gate(doc, "settings_dynamic_resolution", LIVE)
+    gate(doc, "settings_dynamic_minimum", both(LIVE, switches["r_rendererDynamicResolution"]),
+         opacity=dim(switches["r_rendererDynamicResolution"], 0.45))
+    gate(doc, "settings_gpu_skinning", LIVE)
     # A sized window (#265): Borderless Window covers the display, so only a
     # bordered window takes the window size.
     windowed = both(no(draft("r_fullscreen")), no(draft("r_borderless")))
@@ -1021,6 +1071,9 @@ def system_document(touch: bool = False) -> dict:
              preload_help, preload_status],
             [heading("#str_232547"), toggles["settings_bloom"], toggles["settings_ssao"], toggles["settings_tonemap"],
              toggles["settings_motionblur"], toggles["settings_depthoffield"], crt]]),
+        ("experimental", "#str_233584", [
+            [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, experimental_note],
+            [heading("#str_233586"), dynamic, dynamic_minimum, skinning]]),
     ]
 
     # APPLY CHANGES under the columns' trailing end, the service's message
@@ -1058,7 +1111,7 @@ def system_document(touch: bool = False) -> dict:
         check_system_text([("#str_230019", 2), ("#str_230024", 3), ("#str_230088", 2), ("#str_230089", 2), ("#str_42821", 3),
                            ("#str_230078", 2), ("#str_230079", 2), ("#str_230080", 2), ("#str_230081", 2), ("#str_230082", 2),
                            ("#str_230145", 3), ("#str_231768", 3), ("#str_231769", 2), ("#str_231770", 2), ("#str_231771", 2),
-                           ("#str_231772", 2)], U * apply_w, message_w)
+                           ("#str_231772", 2), ("#str_233596", 4)], U * apply_w, message_w)
     doc.bind("settings-message.text", "settings-message", "text", message_text)
 
     # The pages' bounds hold every list the rows unfold.
@@ -1125,7 +1178,8 @@ def finish(document: dict) -> dict:
 
 EXTENSIONS = {
     "scope": "The SYSTEM settings page, generated by tools/ui/retained_system.py: a SETTINGS sub-page whose GRAPHICS, SCREEN, "
-             "IMAGE QUALITY and EFFECTS tabs edit the settings service's draft, applied with APPLY CHANGES and confirmed with Keep or Revert. "
+             "IMAGE QUALITY and EFFECTS tabs edit the settings service's draft, applied with APPLY CHANGES and confirmed with Keep or Revert, "
+             "and whose EXPERIMENTAL tab sets the renderer's opt-in previews at once. "
              "Every stock setting works here, so ui_retained opens it; ui_retainedSystem opens it without ui_retained.",
     "sourceContract": "docs/dev/ui/system-settings-contract.md",
     "visualContract": "docs/dev/ui-visual-design.md",
@@ -1164,6 +1218,11 @@ EXTENSIONS = {
                                           "and Refresh Rate are editable with Exclusive policy.",
                           "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the "
                                    "list token (display.mode, display.refresh)."},
+    "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Dynamic "
+                              "Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set "
+                              "(FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_dynamicResolutionMinScale"],
+                     "localization": [f"#str_{233584 + index}" for index in range(20)]},
     "renderOptions": {"scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load "
                                "uses it. The status line names what the loaded map does with its light grids.",
                       "confirmationTitle": {"recoveryPhase": 3, "recovery": "#str_230077", "otherwise": "#str_229993"},

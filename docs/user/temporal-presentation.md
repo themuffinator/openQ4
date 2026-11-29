@@ -4,7 +4,7 @@
 
 Temporal anti-aliasing (TAA) combines detail from several frames. It smooths edges and, when the 3D scene renders below your screen's resolution, rebuilds a much sharper image than a plain stretch. It works on OpenGL and Vulkan, and a still picture stays still: when nothing moves, nothing on screen moves. Dynamic resolution builds on it, lowering the scene's resolution when your graphics card is busy.
 
-Neither has a menu control; both use console settings ("console variables"). Most players never need to change them.
+Temporal AA has no menu control of its own and uses console settings ("console variables"). **After 0.15.0** dynamic resolution has two rows on **Settings → Display → Experimental**: **Dynamic Resolution** and **Lowest Resolution** (50% to 85%), which take effect at once. Most players never need to change them.
 
 ## Automatic upscaling (default)
 
@@ -26,7 +26,7 @@ Everything that moves is tracked to the pixel, so it keeps its anti-aliasing whi
 
 ## Dynamic resolution
 
-Dynamic resolution adjusts the 3D scene's resolution to keep up with your graphics card. To turn it on, with the scene allowed to range from 50% to 100%:
+Dynamic resolution adjusts the 3D scene's resolution to keep up with your graphics card. Turn it on with **Dynamic Resolution** on the Display page's Experimental tab, or in the console, with the scene allowed to range from 50% to 100%:
 
 ```cfg
 r_rendererDynamicResolution 1

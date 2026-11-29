@@ -25,6 +25,8 @@ struct TestHost final:Host,SettingsHost {
  bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
   // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
   if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite")&&type==0){value=0.;return true;}if(name=="r_hdrOutputCalibration"&&type==1){value=false;return true;}
+  // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
+  if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}
  
   // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
   if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
@@ -71,7 +73,7 @@ struct View {
  // Reduced motion still cross-fades the pages, over 80 ms: Settle outlasts it.
  void Settle(){for(int i=0;i<6;++i)Frame();}
  void Show(const char* id){Event(("tab_"+TabOf(id)).c_str());Settle();Check(runtime.GetState().at("page.tab")==StateValue(double(TabIndex(TabOf(id)))),"the tab event makes the control's tab current");}
- static int TabIndex(const std::string& tab){return tab=="graphics"?0:tab=="screen"?1:tab=="image"?2:tab=="effects"?3:-1;}
+ static int TabIndex(const std::string& tab){return tab=="graphics"?0:tab=="screen"?1:tab=="image"?2:tab=="effects"?3:tab=="experimental"?4:-1;}
  bool Focus(const char* id){Show(id);return runtime.FocusControl(id,time);}
  // Two displays, as the settings service publishes them, show the device and
  // span rows; the size and rate rows read their own lists.
@@ -103,18 +105,21 @@ static const PageTab PageTabs[]={
  // Character Self-Shadows waits for a shadow-map level of Shadows; the host
  // starts on Balanced's stencil shadows (Tabs checks it).
  {"effects",{"settings_shadows","settings_irradiance","settings_lightgrid_preload","settings_bloom","settings_ssao","settings_tonemap","settings_motionblur",
-  "settings_depthoffield","settings_crt"}}};
+  "settings_depthoffield","settings_crt"}},
+ // EXPERIMENTAL reads its previews from their CVars, all off: Volumetric
+ // Detail waits for Volumetric Lighting and Lowest Resolution for Dynamic Resolution.
+ {"experimental",{"settings_volumetrics","settings_ssr","settings_ssgi","settings_dynamic_resolution","settings_gpu_skinning"}}};
 static std::string PageDisplay(View& v,const PageTab& tab){auto shown=v.runtime.PresentedValue(("settings-page-"+std::string(tab.id)).c_str(),"display");Check(shown.has_value(),tab.id);return shown->text;}
 // The tabs: each tab_<id> event makes its tab current at once and focuses its
 // first row; Next and Down keep within the tab; a hidden tab's rows cannot act;
 // onTabNext and onTabPrevious wrap around the strip; the pages cross-fade.
 static void Tabs(View& v){
  Check(v.Tab()==0&&PageDisplay(v,PageTabs[0])=="block"&&PageDisplay(v,PageTabs[1])=="none"&&PageDisplay(v,PageTabs[2])=="none"&&
-  PageDisplay(v,PageTabs[3])=="none","the page opens on GRAPHICS alone");
- for(const auto* tab:{"tab-graphics","tab-screen","tab-image","tab-effects"})Check(v.runtime.CanActivateControl(tab,v.time),"every tab of the strip answers");
+  PageDisplay(v,PageTabs[3])=="none"&&PageDisplay(v,PageTabs[4])=="none","the page opens on GRAPHICS alone");
+ for(const auto* tab:{"tab-graphics","tab-screen","tab-image","tab-effects","tab-experimental"})Check(v.runtime.CanActivateControl(tab,v.time),"every tab of the strip answers");
  v.Displays();
- for(const unsigned index:{1u,2u,3u,0u}){const auto& tab=PageTabs[index];
-  // GRAPHICS, the current tab, is reached by wrapping from EFFECTS.
+ for(const unsigned index:{1u,2u,3u,4u,0u}){const auto& tab=PageTabs[index];
+  // GRAPHICS, the current tab, is reached by wrapping from EXPERIMENTAL.
   if(index)v.Event(("tab_"+std::string(tab.id)).c_str());else v.Event("onTabNext");v.Settle();
   Check(v.Tab()==index,"the tab event makes its tab current");
   for(const auto& other:PageTabs)if(PageDisplay(v,other)!=(&other==&tab?"block":"none"))std::fprintf(stderr,"tab %s: page %s display=%s leaving=%g\n",tab.id,other.id,PageDisplay(v,other).c_str(),std::get<double>(v.runtime.GetState().at("page.leaving")));
@@ -134,8 +139,8 @@ static void Tabs(View& v){
    Check(!v.runtime.CanActivateControl(id,v.time)&&!v.runtime.FocusControl(id,v.time),"a hidden tab's rows can neither act nor take focus");
   Check(v.runtime.TakeActions().empty(),"switching and walking a tab edits nothing");
  }
- Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==3,"onTabPrevious wraps from GRAPHICS to EFFECTS");v.Settle();
- Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EFFECTS to GRAPHICS");v.Settle();
+ Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==4,"onTabPrevious wraps from GRAPHICS to EXPERIMENTAL");v.Settle();
+ Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EXPERIMENTAL to GRAPHICS");v.Settle();
  Check(v.Event("tab_graphics").actions.empty()&&v.Tab()==0,"the current tab's event changes nothing");
  // Restart Renderer joins GRAPHICS while a renderer change waits for it.
  Check(v.runtime.SetState({{"settings.render.pending",true},{"settings.render.canRestart",true}},v.error,v.time),v.error.c_str());v.Frame();

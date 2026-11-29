@@ -8,11 +8,11 @@ openQ4 has three experimental lighting effects you can try on OpenGL and Vulkan:
 - **Screen-space reflections (SSR):** surfaces reflect what is on screen.
 - **Screen-space global illumination (SSGI):** a little light bounces off nearby surfaces.
 
-All three are off by default and are turned on separately with console settings ("console variables"); there is no menu control. They don't change the installed Quake 4 files. Reflections and bounced light work only from what is already on screen (hence "screen-space"), so they add to the original lighting rather than replace it. The HUD, menus and console are unaffected, and screenshots include the effects.
+All three are off by default and are turned on separately. **After 0.15.0** each has a check box on **Settings → Display → Experimental** (Volumetric Lighting, Screen-Space Reflections and Screen-Space Bounce Light), which takes effect at once; in 0.15.0 they are console settings ("console variables") only. They don't change the installed Quake 4 files. Reflections and bounced light work only from what is already on screen (hence "screen-space"), so they add to the original lighting rather than replace it. The HUD, menus and console are unaffected, and screenshots include the effects.
 
 ## Turn them on
 
-Enter any of these in the console:
+Use the check boxes on **Settings → Display → Experimental** (after 0.15.0), or enter any of these in the console:
 
 ```text
 set r_rendererFroxelVolumetrics 1

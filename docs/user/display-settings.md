@@ -10,7 +10,7 @@ This guide covers how openQ4 looks and how smoothly it runs: performance presets
 - **Fullscreen or window.** Press `Alt+Enter` to switch at any time, or set it on **Settings → Display → Screen**.
 - **Changes apply straight away.** You don't need to restart the game; only a new renderer or graphics card needs **Restart Renderer**. Resolution, window, fullscreen, monitor and MSAA changes ask you to keep or revert them; if you don't answer, your previous display comes back.
 
-The Display page has four tabs (in 0.14.1, three: MSAA was on **Screen**, and the lighting and effects rows were on **Image Quality**):
+The Display page has four tabs, and after 0.15.0 a fifth, **Experimental** (in 0.14.1, three: MSAA was on **Screen**, and the lighting and effects rows were on **Image Quality**):
 
 | Tab | What it holds |
 |---|---|
@@ -18,6 +18,7 @@ The Display page has four tabs (in 0.14.1, three: MSAA was on **Screen**, and th
 | **Screen** | Display Device, Expand Across Displays, Window Mode, V-Sync, Frame Rate Cap, HDR Output and its levels, window size, Display Resolution, custom fullscreen size, Refresh Rate |
 | **Image Quality** | Brightness, Resolution Scale, MSAA, Post AA Mode, Anisotropic Filtering, specular, bump maps, detailed sky, ambient light |
 | **Effects** | Lighting: Shadows, character self-shadows, Irradiance Volumes, Preload Light Grids. Post-processing: Bloom, Ambient Occlusion, HDR Tonemap, Motion Blur, Depth of Field, CRT Emulation |
+| **Experimental** | After 0.15.0. Advanced lighting: Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light. Performance: Dynamic Resolution, Lowest Resolution, GPU Skinning. See [Experimental features](#experimental-features) |
 
 **Frame Rate Cap**, **Anisotropic Filtering**, **Shadow Maps** and **Motion Blur** are not in 0.14.1, where only the presets and the console set them. Choosing a preset still sets all four; change one afterwards and the rest of the preset stays as it was.
 
@@ -253,6 +254,22 @@ This is in development builds after 0.15.0, on the **Vulkan** renderer only, and
 Turning HDR on or off in the operating system, or moving the window to another monitor, is followed without a restart. If HDR Output is on but the picture is not HDR, `gfxInfo` in the console says why on its `Vulkan HDR output` line: the display is not in HDR mode, the graphics driver offers no HDR format for the window, VR is running, or the renderer is OpenGL.
 
 Screenshots, save-game previews, level shots and recorded video are ordinary (SDR) pictures of the same frame, whether HDR Output is on or off.
+
+## Experimental features
+
+This is in development builds after 0.15.0. **Settings → Display → Experimental** turns on openQ4's newer rendering techniques, the kind of effects later id Tech games introduced, which used to need the console. They are all off by default and no preset turns them on. Like the HDR rows, they take effect as soon as you change them, with no **Apply Changes**, and **Auto-Detect** and the presets leave them as they are. They can lower your frame rate, and how they work may change in later versions.
+
+| Row | What it does | Console setting |
+|---|---|---|
+| **Volumetric Lighting** | Lamps, spotlights and sunlight light up a thin haze, and their beams stop where something casts a shadow (under shadow-mapped lights: a **Soft** level of [Shadows](#shadows)). | `r_rendererFroxelVolumetrics` |
+| **Volumetric Detail** | **Half Resolution** draws the haze at half resolution and smooths it up; **Full Resolution** is sharper and slower. Waits for Volumetric Lighting. | `r_volumetricResolution` (`2` or `1`) |
+| **Screen-Space Reflections** | Surfaces reflect what is on screen. | `r_rendererSSR` |
+| **Screen-Space Bounce Light** | A little light bounces off nearby surfaces onto their surroundings. | `r_rendererSSGI` |
+| **Dynamic Resolution** | Lowers the 3D scene's resolution while your graphics card falls behind and raises it again when it catches up, with [temporal AA](temporal-presentation.md) rebuilding a sharp picture. The HUD and menus stay at full resolution. | `r_rendererDynamicResolution` |
+| **Lowest Resolution** | The lowest scene resolution Dynamic Resolution may use: 50% to 85% of your screen's. Waits for Dynamic Resolution. | `r_dynamicResolutionMinScale` |
+| **GPU Skinning** | Animates characters on the graphics card instead of the processor. The picture is the same; Quake 4's own characters are light enough that it rarely helps, but heavily animated mods can gain. | `r_gpuSkinning` |
+
+The three lighting rows wait while **Rendering Backend** is OpenGL ES, which can't draw them. [Advanced screen-space lighting](advanced-screen-space-lighting.md) explains the lighting effects and their finer console settings, and [Temporal AA and dynamic resolution](temporal-presentation.md) the scaling. The Vulkan render thread stays a console setting: see [Experimental: Vulkan render thread](#experimental-vulkan-render-thread).
 
 ### Smooth motion between game ticks
 

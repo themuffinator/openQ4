@@ -34,6 +34,7 @@ With `ui_retained 1` (the default) the Settings screen opens the retained SETTIN
 | Display | Screen | Display: Display Device, Expand Across Displays, Window Mode, V-Sync, Frame Rate Cap, HDR Output, HDR Peak Brightness, HDR Paper White, HDR Calibration Pattern | Display Sizing: window size, Display Resolution, custom fullscreen size, Refresh Rate |
 | Display | Image Quality | Brightness, Resolution Scale, MSAA, Post AA Mode, Anisotropic Filtering | Rendering: Specular, Bump Mapping, Sky, Ambient Light, Ambient Brightness |
 | Display | Effects | Lighting: Shadows, Character Self-Shadows, Irradiance Volumes, Preload Light Grids | Post-Processing: Bloom, Ambient Occlusion, Tone Mapping, Motion Blur, CRT Filter |
+| Display | Experimental | Advanced Lighting: Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light | Performance: Dynamic Resolution, Lowest Resolution, GPU Skinning |
 | Audio | (one page) | Levels, Devices | Effects: EAX, Surround Speakers, Headphone HRTF, Original Game Sound |
 
 The retained pages also offer rows the classic page lacks: Frame Rate Cap (`com_maxfps`: 30, 60, 75, 90, 120, 144, 165, 240, 360 or Unlimited), Anisotropic Filtering (`image_anisotropy`: Off, 2x, 4x, 8x, 16x), Shadows as one list over the presets' shadow ladder (Off, Original and four shadow-map levels; see below) and Motion Blur (`r_motionBlur`), all of which the performance presets set; Character Self-Shadows needs a shadow-map level. Every on/off row there is a check box: VR Mode's Room Scale, Two-Handed Grip and Physical Crouch, V-Sync, Expand Across Displays and Invert Mouse among them. The dialogue subtitles are on Game Options' Accessibility tab there rather than on Audio, as an aid to hearing. The rest of this document describes the classic pages (`ui_retained 0`), whose layout is unchanged.
@@ -41,6 +42,10 @@ The retained pages also offer rows the classic page lacks: Frame Rate Cap (`com_
 ### HDR Output rows apply at once
 
 The retained Display page's four HDR rows (VK-08) are not part of the drafted SYSTEM catalog. They are set through the adapter's player settings (`settings.player.set`, allow-listed in `FindPlayerSetting`) and read back from their CVars, because Vulkan follows them live: `r_hdrOutput` by recreating its swapchain, the levels in the output pass. HDR Output is a check box over `r_hdrOutput` 0 and 1 (2 is console-only); HDR Peak Brightness and HDR Paper White are lists of nit levels whose first entry, 0, is Automatic, and a level the list lacks shows no choice; HDR Calibration Pattern is `r_hdrOutputCalibration`, which is not archived and which the adapter clears whenever a retained page deactivates. Apply Changes, Defaults and the keep-or-revert dialog do not touch these rows. The classic page has no HDR rows.
+
+### Experimental rows apply at once
+
+The retained Display page's **Experimental** tab puts the renderer's opt-in previews, until then console-only, on the page the same way: allow-listed in `FindPlayerSetting`, set through `settings.player.set` and read back from their CVars, never drafted, because the renderer follows each from the next frame. No preset, Auto-Detect, Apply Changes, Defaults or reset mark touches them, and the settings catalog is unchanged. Volumetric Lighting (`r_rendererFroxelVolumetrics`), Screen-Space Reflections (`r_rendererSSR`), Screen-Space Bounce Light (`r_rendererSSGI`), Dynamic Resolution (`r_rendererDynamicResolution`) and GPU Skinning (`r_gpuSkinning`) are check boxes; Volumetric Detail is `r_volumetricResolution` 2 (Half Resolution) or 1 (Full Resolution); Lowest Resolution is `r_dynamicResolutionMinScale` 50, 60, 70, 75 or 85, and a value the list lacks shows no choice. Every one of these CVars is registered by all three renderer modules (OpenGL, Vulkan, OpenGL ES), because a page whose CVar source is missing refuses its events; the Vulkan render thread (`r_vkRenderThread`) is the Vulkan module's alone and stays console-only. The classic page has no Experimental rows.
 
 ### Shadows and the presets
 
@@ -62,6 +67,9 @@ The retained Display page's **Window Mode** (#264) replaces the classic page's F
 | Display | Character Self-Shadows | Shadows is at a shadow-map level (`r_shadows 1`, `r_useShadowMap 1`) | It acts only under shadow-mapped lights. |
 | Display | HDR Output | The drafted Rendering Backend is not OpenGL or OpenGL ES | HDR display output is Vulkan's (VK-08); the other renderers present SDR. |
 | Display | HDR Peak Brightness, HDR Paper White, HDR Calibration Pattern | HDR Output is on (`r_hdrOutput` not 0) | The levels and the pattern mean nothing to an SDR swapchain. |
+| Display | Volumetric Lighting, Screen-Space Reflections, Screen-Space Bounce Light | The drafted Rendering Backend is not OpenGL ES | OpenGL ES draws none of the three. |
+| Display | Volumetric Detail | Volumetric Lighting is on | It sets only the haze's resolution. |
+| Display | Lowest Resolution | Dynamic Resolution is on | It bounds only the automatic scale. |
 | Display | A row's reset mark | The row no longer holds its preset's value | The mark is hidden otherwise, and Up and Down pass over it. |
 | Display | MSAA, Rendering Device, Renderer, Auto-Detect | The renderer or device reports it can | Unchanged capability gates. |
 | Controls | Accel Offset, Accel Curve, Sensitivity Cap | Mouse Accel is not 0 | Read only inside the acceleration branch. |
