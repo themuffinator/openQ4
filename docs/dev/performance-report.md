@@ -3831,3 +3831,193 @@ measured there before.
   drawn first by the new device.
 - Not measured: a slower disk or CPU, a cold cache, 4K, and a restart with
   the stock interface (which has no documents to rebuild).
+
+## 30. Effects: the portal sky, and the particle hot path (FPS-08), 28 November 2026
+
+A second pass over BSE after section 16, asking what an old or low-end PC
+still pays for effects. `bse_speeds 1` now prints the time spent, which is
+what every number here comes from:
+
+```
+bse_time: service 512 usec in 296 effects with 221 spawned, draw 2957 usec in 70 models with 26598 particles
+```
+
+One line per game tic: the tic's own servicing plus every view drawn since
+the last line. "Particles" are the ones written into effect models, so one
+drawn in two views counts twice.
+
+Two scenes on `game/airdefense1` (Quality, 1280x720, hidden window, 60 Hz
+tic): the combat wave of section 15, and a stress scene of 48 looping stock
+effects in a grid (barrel fire, spot fire, spark showers, light beams, big
+teleports, vehicle dust, hub fog, MP impact bursts) that settles at about
+29,000 live particles and repeats within 2% from launch to launch. Before and
+after are two staged runtimes of the same commit, launched in turn.
+
+### 30.1 Every effect in the map was built for the portal sky
+
+`R_AddEffectSurfaces` runs once per view, and a portal sky is a view. Both of
+its effect culls stood down for that view (`R_IsPortalSkyView()` in
+`R_CullEffectByArea` and `R_CullEffectByFrustum`, in since May with no reason
+recorded). So in a map with a portal sky, every live effect had its particle
+geometry built for the sky camera each frame before the main view built its
+own. `bse_frameCounters 2`, stress scene, per frame:
+
+| View | Effects alive | Built | Culled before building | Built, then dropped | Submitted |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Portal sky, before | 148 | 147 | 0 | 145 | 2 |
+| Main view, before | 148 | 54 | 94 | 0 | 52 |
+| Portal sky, after | 126 | 11 | 114 | 5 | 6 |
+| Main view, after | 126 | 57 | 69 | 4 | 50 |
+
+In the combat wave the sky camera at times faced the battle, and then the
+playfield's effects were not just built but submitted: 170 effects and 470
+surfaces drawn into the sky view behind the sky room's walls. After: 13
+effects and 26 surfaces.
+
+The sky view now culls like any other (`bse_cullPortalSky`, default 1). The
+frustum test is the one that view already applied after building; the area
+test asks whether the effect's areas are among the ones the sky camera sees.
+Effects that live in the sky room pass both.
+
+**The area test needed a cache to pay.** An effect whose origin area is out
+of sight falls back to `BoundsInAreas`, a walk of the area tree with its
+bounds. To a portal sky that is every map effect in front of the camera, and
+for a wide ambient effect the walk visits much of the tree: sampled, the sky
+cull spent about a third of what it saved there (276 samples in
+`BoundsInAreas_r` and `idBounds::PlaneSide`, against 72 before). Each effect
+def now keeps the area of its origin until the origin moves, and the areas of
+a box 48 units larger than its bounds for as long as the bounds stay inside
+that box and within 160 units of it. The cached list can only name more areas
+than the exact bounds, so it never culls what the exact test would keep.
+Afterwards those two functions take 34 samples, and `PointInArea` falls from 0.8% of the samples to 0.05%. A list that fills its 32
+entries is now treated as visible: it may have stopped before reaching the
+area in view.
+
+Measured alone, in one launch (`bse_cullPortalSky` 0 and 1 in 24 alternating
+windows of 60 frames, `profileFrameWork`, paired medians): the combat wave's
+main-thread frame work falls by 0.58 ms of 4.97 on OpenGL (12%) and by
+0.35 ms of 5.32 on Vulkan (7%).
+
+### 30.2 The particle hot path
+
+Sampled in the stress scene (main thread, share of running samples):
+
+| Function | Before | After |
+| --- | ---: | ---: |
+| `sinf` + `cosf` | 16.5% | 0 |
+| `idDeclTable::TableLookup` + `rvEnvParms::Evaluate` | 8.6% | inlined |
+| `rvSegment::LinkUsedParticle` | 6.3% | 1.8% |
+| `lrintf` + `rintf` + `_fdtest` | 3.4% | 0 |
+| Running samples in 22 s | 5,800 | 4,054 |
+
+- **One range reduction for a sine and a cosine** (`bse_fastTrig`,
+  `src/bse/ParticleMath.h`). A rotated sprite called `sinf` and `cosf`; an
+  oriented particle called three of each. The Cephes single-precision kernels
+  give both from one reduction. This is the one change that is not
+  bit-identical: results are within 2 units in the last place of Visual C++'s
+  (70% of pairs identical, no error above 6e-8), which moves a vertex by less
+  than a ten-thousandth of a unit. Angles of 8192 radians and up go to the
+  library. `bse_fastTrig 0` restores the library calls.
+- **Envelopes evaluate in place.** A drawn particle evaluates four to six
+  envelopes (tint, fade, size, rotation, and angle and offset when authored).
+  Each was a call into another file and a virtual `TableLookup` per
+  component. The lookup's arithmetic is now `idDeclTable::TableLookupInline`
+  (the virtual one calls it) and the three evaluators are inline, with the
+  same operations in the same order.
+- **A new particle finds its place from the tail.** A simple segment's list
+  is in end-time order, and section 16 appended a particle that ends last
+  without walking. But when lifetimes vary, most new particles belong a
+  little way in from the tail, behind the few that outlive them, and those
+  still walked from the head past every older particle, each a cache miss.
+  Particles now carry a back link, and the place is found from the tail. The
+  place is the same one: in a list in end-time order the particles ending
+  strictly earlier are its leading run. Constant segments rewrite their end
+  times as they draw, so they keep the walk from the head. A validation build
+  compared the two answers and checked every back link, tail and count after
+  each change to a list, through both scenes, without a mismatch.
+- **Colour bytes without two library calls.** Visual C++ reaches `lrintf`'s
+  conversion through `lrintf` and `rintf`. `RoundToByte` is the instruction
+  itself; it gives the same low byte for every float, tested over 44 million
+  values including the ones a long cannot hold.
+- **Bounds four lanes at a time**, with the comparisons in `AddPoint`'s order,
+  so the bounds are the same bits even for a vertex that is not a number.
+- **Small ones.** `idDrawVert::Clear` before assigning every member it
+  clears; the spawn orientation (two arctangents and a square root) for
+  oriented particles only, the only ones that read it; `bse_frameCounters`
+  and `g_decals` looked up by name once instead of per skipped particle and
+  per decal; no string copy of the effect's name on every play.
+  `rvSegment::Sort`, unused, would have broken the list order and is gone.
+
+`tools/tests/native/BSEParticleMathTest.cpp` holds the sine and cosine, the
+rounding and the bounds to the library and the scalar code;
+`bse_retail_parity.py` pins the list order, the sky cull and the table rule.
+`bse_lifecycle_runtime.py` passes (start, stop, restart, delete, save and
+restore of a stock effect).
+
+### 30.3 Result
+
+Stress scene, per game tic (medians of the quiet windows of four launches
+each, OpenGL; Vulkan the same within noise):
+
+| | Before | After | |
+| --- | ---: | ---: | ---: |
+| Effect models built | 205 | 70 | |
+| Particles written | 55,000 | 27,000 | |
+| Drawing effects | 7.2 ms | 3.0 ms | -58% |
+| per particle written (10th percentile) | 123 ns | 100 ns | -19% |
+| Servicing effects | 1.2 ms | 0.53 ms | -56% |
+| Effects, total | 8.4 ms | 3.5 ms | -58% |
+
+Combat wave, per game tic (six 5 s windows of one launch each; the wave is
+not repeatable, so these are ranges):
+
+| | Before | After |
+| --- | --- | --- |
+| Effect models built | 169-311 | 44-109 |
+| Particles written | 3,300-3,650 | 1,250-1,720 |
+| Drawing effects | 0.74-0.92 ms | 0.21-0.34 ms |
+| Servicing effects | 0.28-0.39 ms | 0.24-0.43 ms |
+
+Servicing in the wave does not move: its lists are short, so the insertion
+walk was never long there. What is left per particle in the stress scene is
+mostly memory: 29,000 particles are 9 MB, read through linked lists.
+
+### 30.4 What a low-end PC still pays for effects
+
+- **CPU.** 0.45 to 0.75 ms a frame in the combat wave on the reference
+  laptop, down from 1.0 to 1.3. A CPU a third as fast pays about 2 ms of a
+  16.7 ms frame where it paid 3 to 4. The portal-sky saving is the larger part, and it applies to exactly
+  the open maps that are heaviest.
+- **`bse_scale` is not the lever.** Raven authored 486 segments with a
+  `detail` level (422 at 0.5) that are dropped when `bse_scale` is below it,
+  and 984 emitters with a count range that it thins. No preset lowers it.
+  Measured in the combat wave: 3,170 live particles at 1, 2,840 at 0.45 and
+  2,530 at 0.25. A fifth fewer particles for visibly thinner weapon and
+  monster effects is not worth changing a preset for; the cvar is archived
+  and stays available.
+- **GPU.** Section 17 and the low-end preset work stand: on an integrated GPU
+  the cost of effects is fill, the soft-particle stage and its depth copy
+  (on the Iris Xe at 1080p, 0.5 ms for soft particles alone and 2.5 ms once
+  nothing else needs the copy, of a Low frame that is now about 9.5 ms). That
+  is a preset decision and is not taken here.
+
+### 30.5 GPU particles, again
+
+Section 17 put the most GPU evaluation could remove at 46% of the cost of
+drawing effects, about 1 to 1.3 ms in the combat wave. Most of that was the
+portal-sky building, which is gone. Building particle geometry now takes
+0.21 to 0.34 ms a tic there, and GPU evaluation could remove only the share
+that belongs to sprites, lines and oriented quads without physics or trails,
+not the per-effect work around them: under 0.3 ms on the reference CPU, under
+1 ms on one a third as fast. Against that stand a second vertex path per
+particle type and blend on OpenGL, Vulkan and OpenGL ES, envelope tables as
+textures, spawn uploads, and a classic path that cannot run it. It is not
+worth building. The larger remainder is one any CPU path can take: effect
+geometry is still copied once more on its way to the frame's buffers
+(`memcpy`, 11% of the stress scene's samples).
+
+**Open.** Effect geometry written straight into the frame's buffers. The
+second service each effect gets per frame (the game tic's and the
+renderer's). Particles sized for the cache (an unlocked particle carries its
+effect's 48-byte spawn frame). On the GPU side, soft particles on the three
+bottom presets.

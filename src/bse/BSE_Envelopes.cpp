@@ -127,137 +127,6 @@ void rvEnvParms::Evaluate3(const float time, const float* start, const float* ra
 	}
 }
 
-void rvEnvParms::Evaluate(class rvEnvParms1Particle& env, float time, float oneOverDuration, float* dest)
-{
-	if (!dest) {
-		return;
-	}
-
-	if (mTable) {
-		float rate = mRate.x;
-		if (mIsCount) {
-			rate *= oneOverDuration;
-		}
-		const float lookup = rate * time + mEnvOffset.x;
-		const float value = mTable->TableLookup(lookup);
-		*dest = (env.mEnd - env.mStart) * value + env.mStart;
-	}
-	else {
-		*dest = env.mStart;
-	}
-}
-
-void rvEnvParms::Evaluate(class rvEnvParms2Particle& env, float time, float oneOverDuration, float* dest)
-{
-	const idDeclTable* v6; // ecx
-	float rate_4; // [esp+14h] [ebp-8h]
-	float rate_4a; // [esp+14h] [ebp-8h]
-	float v9; // [esp+18h] [ebp-4h]
-	float timea; // [esp+24h] [ebp+8h]
-	float timeb; // [esp+24h] [ebp+8h]
-	float result; // [esp+28h] [ebp+Ch]
-	float resulta; // [esp+28h] [ebp+Ch]
-	float resultb; // [esp+28h] [ebp+Ch]
-	float resultc; // [esp+28h] [ebp+Ch]
-
-	if (this->mFastLookUp)
-	{
-		rate_4 = this->mRate.x;
-		if (this->mIsCount)
-			rate_4 = rate_4 * oneOverDuration;
-		timea = rate_4 * time + this->mEnvOffset.x;
-		result = mTable->TableLookup(timea);
-		*dest = env.mStart.x + (env.mEnd.x - env.mStart.x) * result;
-		dest[1] = result * (env.mEnd.y - env.mStart.y) + env.mStart.y;
-	}
-	else
-	{
-		v6 = this->mTable;
-		if (this->mTable)
-		{
-			rate_4a = this->mRate.x;
-			v9 = this->mRate.y;
-			if (this->mIsCount)
-			{
-				rate_4a = rate_4a * oneOverDuration;
-				v9 = oneOverDuration * v9;
-			}
-			resulta = rate_4a * time + this->mEnvOffset.x;
-			resultb = v6->TableLookup(resulta);//   ((double(__stdcall*)(_DWORD))v6->TableLookup)(LODWORD(resulta));
-			*dest = (env.mEnd.x - env.mStart.x) * resultb + env.mStart.x;
-			timeb = v9 * time + this->mEnvOffset.y;
-			resultc = mTable->TableLookup(timeb);  //((double(__stdcall*)(_DWORD))this->mTable->TableLookup)(LODWORD(timeb));
-			dest[1] = (env.mEnd.y - env.mStart.y) * resultc + env.mStart.y;
-		}
-		else
-		{
-			*dest = env.mStart.x;
-			dest[1] = env.mStart.y;
-		}
-	}
-}
-
-
-void rvEnvParms::Evaluate(class rvEnvParms3Particle& env, float time, float oneOverDuration, float* dest)
-{
-	const idDeclTable* v6; // ecx
-	float v8; // [esp+18h] [ebp-10h]
-	float v9; // [esp+1Ch] [ebp-Ch]
-	float v10; // [esp+20h] [ebp-8h]
-	float v11; // [esp+24h] [ebp-4h]
-	float enva; // [esp+2Ch] [ebp+4h]
-	float timea; // [esp+30h] [ebp+8h]
-	float timeb; // [esp+30h] [ebp+8h]
-	float result; // [esp+34h] [ebp+Ch]
-	float resulta; // [esp+34h] [ebp+Ch]
-	float resultb; // [esp+34h] [ebp+Ch]
-	float resultc; // [esp+34h] [ebp+Ch]
-	float resultd; // [esp+34h] [ebp+Ch]
-
-	if (this->mFastLookUp)
-	{
-		v8 = this->mRate.x;
-		if (this->mIsCount)
-			v8 = v8 * oneOverDuration;
-		timea = v8 * time + this->mEnvOffset.x;
-		result = this->mTable->TableLookup(timea);
-		*dest = env.mStart.x + (env.mEnd.x - env.mStart.x) * result;
-		dest[1] = (env.mEnd.y - env.mStart.y) * result + env.mStart.y;
-		dest[2] = result * (env.mEnd.z - env.mStart.z) + env.mStart.z;
-	}
-	else
-	{
-		v6 = this->mTable;
-		if (this->mTable)
-		{
-			v9 = this->mRate.x;
-			v10 = this->mRate.y;
-			v11 = this->mRate.z;
-			if (this->mIsCount)
-			{
-				v9 = v9 * oneOverDuration;
-				v10 = v10 * oneOverDuration;
-				v11 = oneOverDuration * v11;
-			}
-			resulta = v9 * time + this->mEnvOffset.x;
-			resultb = v6->TableLookup(resulta);
-			*dest = (env.mEnd.x - env.mStart.x) * resultb + env.mStart.x;
-			enva = v10 * time + this->mEnvOffset.y;
-			resultc = this->mTable->TableLookup(enva);
-			dest[1] = (env.mEnd.y - env.mStart.y) * resultc + env.mStart.y;
-			timeb = v11 * time + this->mEnvOffset.z;
-			resultd = this->mTable->TableLookup(timeb);
-			dest[2] = (env.mEnd.z - env.mStart.z) * resultd + env.mStart.z;
-		}
-		else
-		{
-			*dest = env.mStart.x;
-			dest[1] = env.mStart.y;
-			dest[2] = env.mStart.z;
-		}
-	}
-}
-
 void rvEnvParms::Finalize(void)
 {
 	bool v1; // zf
@@ -365,26 +234,14 @@ void rvEnvParms1Particle::Init(const rvEnvParms& copy, float duration) {
 	mEnd = 0.0f;
 }
 
-void rvEnvParms1Particle::Evaluate(const rvEnvParms& params, const float time, float oneOverDuration, float* dest) {
-	const_cast<rvEnvParms&>(params).Evaluate(*this, time, oneOverDuration, dest);
-}
-
 void rvEnvParms2Particle::Init(const rvEnvParms& copy, float duration) {
 	mStart.Zero();
 	mEnd.Zero();
 }
 
-void rvEnvParms2Particle::Evaluate(const rvEnvParms& params, const float time, float oneOverDuration, float* dest) {
-	const_cast<rvEnvParms&>(params).Evaluate(*this, time, oneOverDuration, dest);
-}
-
 void rvEnvParms3Particle::Init(const rvEnvParms& copy, float duration) {
 	mStart.Zero();
 	mEnd.Zero();
-}
-
-void rvEnvParms3Particle::Evaluate(const rvEnvParms& params, const float time, float oneOverDuration, float* dest) {
-	const_cast<rvEnvParms&>(params).Evaluate(*this, time, oneOverDuration, dest);
 }
 
 void rvEnvParms3Particle::Rotate(const rvAngles& angles)

@@ -66,8 +66,12 @@ def body_of(source: str, signature: str, context: str) -> str:
 
 
 def validate_single_value_tables() -> None:
-    table = read("src", "framework", "DeclTable.cpp")
-    lookup = body_of(table, "float idDeclTable::TableLookup", "DeclTable.cpp")
+    # The lookup's arithmetic is an inline member so BSE envelopes can evaluate it
+    # without a virtual call; the virtual TableLookup must stay that same code.
+    table = read("src", "framework", "declTable.h")
+    lookup = body_of(table, "ID_INLINE float idDeclTable::TableLookupInline", "declTable.h")
+    virtual = body_of(read("src", "framework", "DeclTable.cpp"), "float idDeclTable::TableLookup", "DeclTable.cpp")
+    require(virtual, "return TableLookupInline( index );", "idDeclTable::TableLookup")
     if not re.search(r"if \( domain <= 1 \) \{\s*return 1\.0f;", lookup):
         raise AssertionError(
             "idDeclTable::TableLookup must return 1.0 for a single-value table; missing tables "
@@ -133,8 +137,13 @@ def validate_envelope_rate() -> None:
 def validate_vertex_colour() -> None:
     particle = read("src", "bse", "BSE_Particle.cpp")
     to_byte = body_of(particle, "ID_INLINE byte ToByte(float x) {", "BSE_Particle.cpp")
-    require(to_byte, "lrintf(x * 255.0f)", "ToByte")
+    require(to_byte, "BSE_RoundToByte(x * 255.0f)", "ToByte")
     forbid(to_byte, "Clamp", "ToByte", "retail packs the low byte of the rounded value without clamping")
+    # BSE_RoundToByte is lrintf's low byte (ParticleMath.h; BSEParticleMathTest holds it to lrint)
+    math = read("src", "bse", "ParticleMath.h")
+    round_to_byte = body_of(math, "inline unsigned char RoundToByte( float x ) {", "ParticleMath.h")
+    require(round_to_byte, "std::lrint( x )", "RoundToByte")
+    forbid(round_to_byte, "Clamp", "RoundToByte", "retail packs the low byte of the rounded value without clamping")
 
     tint = body_of(particle, "dword rvParticle::HandleTint(", "BSE_Particle.cpp")
     require(tint, "GetAdditive() ? 1.0f : effect->GetAlpha()", "rvParticle::HandleTint")
@@ -185,6 +194,34 @@ def validate_manager_surface() -> None:
     require(manager, 'cmdSystem->AddCommand("bseLog",', "rvBSEManagerLocal::Init")
 
 
+def validate_particle_runtime_cost() -> None:
+    # The used list keeps retail's order (end time, equal times newest first). A new
+    # particle may be placed from the tail only in a list that is in that order:
+    # constant segments rewrite their end times as they draw.
+    runtime = read("src", "bse", "BSE_SegmentRuntime.cpp")
+    insert = body_of(runtime, "ID_INLINE void InsertByEndTime(", "BSE_SegmentRuntime.cpp")
+    require(insert, "if (sorted && listFast) {", "InsertByEndTime")
+    require(insert, "while (prev && !(particle->GetEndTime() > prev->GetEndTime())) {", "InsertByEndTime")
+    require(insert, "while (cur && particle->GetEndTime() > cur->GetEndTime()) {", "InsertByEndTime")
+    link = body_of(runtime, "void rvSegment::LinkUsedParticle(", "BSE_SegmentRuntime.cpp")
+    require(link, "InsertByEndTime(mUsedHead, mUsedTail, mUsedTailEnd, particle, !st->GetInfiniteDuration());",
+            "rvSegment::LinkUsedParticle")
+    forbid(runtime, "void rvSegment::Sort(", "BSE_SegmentRuntime.cpp",
+           "sorting the used list by distance in place breaks the end-time order expiry and insertion rely on; "
+           "depth-sorted segments sort a copy (ParticleOrder.h)")
+
+    # A portal sky is one more view: it culls effects like any other, so the map's
+    # effects are neither built for the sky camera nor drawn into the sky.
+    light = read("src", "renderer", "tr_light.cpp")
+    if not re.search(r'idCVar bse_cullPortalSky\(\s*"bse_cullPortalSky",\s*"1",', light):
+        raise AssertionError("bse_cullPortalSky must default to 1")
+    for signature in ("static bool R_CullEffectByArea(", "static bool R_CullEffectByFrustum("):
+        body = body_of(light, signature, "tr_light.cpp")
+        require(body, "R_IsPortalSkyView() && !bse_cullPortalSky.GetBool()", signature)
+    areas = body_of(light, "static bool R_EffectBoundsAreaVisible(", "tr_light.cpp")
+    require(areas, "numAreas >= rvRenderEffectLocal::MAX_CULL_AREAS", "R_EffectBoundsAreaVisible")
+
+
 def main() -> int:
     try:
         validate_single_value_tables()
@@ -196,6 +233,7 @@ def main() -> int:
         validate_effect_timing_and_order()
         validate_spawn_domains()
         validate_manager_surface()
+        validate_particle_runtime_cost()
     except AssertionError as error:
         print(f"bse_retail_parity: FAILED - {error}")
         return 1

@@ -152,8 +152,6 @@ public:
 	void					RenderTrail(rvBSE* effect, const struct renderEffect_s* owner, idRenderModel* model, float time);
 	void					Render(rvBSE* effect, const struct renderEffect_s* owner, idRenderModel* model, float time);
 protected:
-	void					Sort(const idVec3& eyePos);
-
 	// Fixed at spawn time
 	int						mSegmentTemplateHandle;
 	int						mParticleType;
@@ -634,6 +632,7 @@ public:
 	virtual bool				CanPlayRateLimited(effectCategory_t category);
 
 	void						ResetRateTimes(void);
+	bool						ServiceEffectTimed(class rvRenderEffectLocal* def, float ownerTime, float presentationTime);
 
 	virtual int							AddTraceModel(idTraceModel* model);
 	virtual idTraceModel*				GetTraceModel(int index);

@@ -33,11 +33,24 @@ idCVar bse_maxParticles("bse_maxParticles", "2048", CVAR_INTEGER, "maximum per-s
 // openQ4 (FPS-08): CPU savings in the particle runtime that leave every particle and
 // vertex as it was; set either to 0 to compare against the full work.
 idCVar bse_particleListEarlyOut("bse_particleListEarlyOut", "1", CVAR_BOOL, "retire expired particles from a list sorted by end time without walking the live ones, and append at its tail; 0 walks every particle every frame");
+// openQ4: one shared range reduction for a particle's sine and cosine in place of two
+// C library calls. Results are within 2 units in the last place of the library's.
+idCVar bse_fastTrig("bse_fastTrig", "1", CVAR_BOOL, "rotate sprites and oriented particles with a combined sine and cosine; 0 calls the C library for each");
 idCVar bse_particlePrefetch("bse_particlePrefetch", "1", CVAR_BOOL, "fetch the next particle into the cache while one is updated or drawn");
 
 int bse_frameSpawned = 0;
 int bse_frameServiced = 0;
 int bse_frameRendered = 0;
+
+// openQ4: bse_speeds timing. Effects are serviced by the game tic and by the
+// renderer, and drawn by the renderer after the tic's EndFrame, so these run from
+// one EndFrame to the next instead of being cleared by StartFrame.
+static double bse_speedsServiceTicks = 0.0;
+static double bse_speedsRenderTicks = 0.0;
+static int bse_speedsServiced = 0;
+static int bse_speedsSpawned = 0;
+static int bse_speedsRenderedModels = 0;
+static int bse_speedsRenderedParticles = 0;
 
 void BSE_ResetFrameCounters(void) {
 	bse_frameSpawned = 0;
@@ -48,6 +61,7 @@ void BSE_ResetFrameCounters(void) {
 void BSE_AddSpawned(int count) {
 	if (count > 0) {
 		bse_frameSpawned += count;
+		bse_speedsSpawned += count;
 	}
 }
 
@@ -60,6 +74,7 @@ void BSE_AddServiced(int count) {
 void BSE_AddRendered(int count) {
 	if (count > 0) {
 		bse_frameRendered += count;
+		bse_speedsRenderedParticles += count;
 	}
 }
 
@@ -278,7 +293,7 @@ bool rvBSEManagerLocal::PlayEffect(class rvRenderEffectLocal* def, float time) {
 	}
 
 	const rvDeclEffect* v3 = (const rvDeclEffect*)def->parms.declEffect;
-	const idStr effectName = def->parms.declEffect->GetName();
+	const char* effectName = def->parms.declEffect->GetName();
 
 	if (Filtered(effectName, EC_IGNORE)) {
 		def->effect = NULL;
@@ -287,7 +302,7 @@ bool rvBSEManagerLocal::PlayEffect(class rvRenderEffectLocal* def, float time) {
 	}
 	if (bse_debug.GetInteger())
 	{
-		common->Printf("Playing effect: %s at %g\n", effectName.c_str(), time);
+		common->Printf("Playing effect: %s at %g\n", effectName, time);
 	}
 	++v3->mPlayCount;
 	rvBSE* effectState = effects.Alloc();
@@ -305,6 +320,17 @@ bool rvBSEManagerLocal::PlayEffect(class rvRenderEffectLocal* def, float time) {
 }
 
 bool rvBSEManagerLocal::ServiceEffect(class rvRenderEffectLocal* def, float ownerTime, float presentationTime) {
+	if (bse_speeds.GetBool()) {
+		const double start = Sys_GetClockTicks();
+		const bool expired = ServiceEffectTimed(def, ownerTime, presentationTime);
+		bse_speedsServiceTicks += Sys_GetClockTicks() - start;
+		++bse_speedsServiced;
+		return expired;
+	}
+	return ServiceEffectTimed(def, ownerTime, presentationTime);
+}
+
+bool rvBSEManagerLocal::ServiceEffectTimed(class rvRenderEffectLocal* def, float ownerTime, float presentationTime) {
 	BSE_AddServiced(1);
 
 	if (!def || !def->effect) {
@@ -366,7 +392,15 @@ idRenderModel* rvBSEManagerLocal::RenderEffect(class rvRenderEffectLocal* def, c
 		return NULL;
 	}
 
-	def->dynamicModel = def->effect->Render(def->dynamicModel, &def->parms, view);
+	if (bse_speeds.GetBool()) {
+		const double start = Sys_GetClockTicks();
+		def->dynamicModel = def->effect->Render(def->dynamicModel, &def->parms, view);
+		bse_speedsRenderTicks += Sys_GetClockTicks() - start;
+		++bse_speedsRenderedModels;
+	}
+	else {
+		def->dynamicModel = def->effect->Render(def->dynamicModel, &def->parms, view);
+	}
 	if (!def->dynamicModel) {
 		def->dynamicModelFrameCount = 0;
 	}
@@ -485,7 +519,20 @@ void rvBSEManagerLocal::EndFrame(void) {
 			rvBSEManagerLocal::mPerfCounters[PERF_NUM_PARTICLES],
 			rvBSEManagerLocal::mPerfCounters[PERF_NUM_TRACES],
 			rvBSEManagerLocal::mPerfCounters[PERF_NUM_SEGMENTS]);
+		// Time since the last report: one game tic's servicing and every view
+		// drawn since. "particles" are the ones written into effect models, so
+		// one in two views counts twice.
+		const double usecPerTick = 1000000.0 / Sys_ClockTicksPerSecond();
+		common->Printf("bse_time: service %.0f usec in %i effects with %i spawned, draw %.0f usec in %i models with %i particles\n",
+			bse_speedsServiceTicks * usecPerTick, bse_speedsServiced, bse_speedsSpawned,
+			bse_speedsRenderTicks * usecPerTick, bse_speedsRenderedModels, bse_speedsRenderedParticles);
 	}
+	bse_speedsServiceTicks = 0.0;
+	bse_speedsRenderTicks = 0.0;
+	bse_speedsServiced = 0;
+	bse_speedsSpawned = 0;
+	bse_speedsRenderedModels = 0;
+	bse_speedsRenderedParticles = 0;
 }
 
 bool rvBSEManagerLocal::Filtered(const char* name, effectCategory_t category) {

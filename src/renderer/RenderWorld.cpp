@@ -358,6 +358,8 @@ bool idRenderWorldLocal::UpdateEffectDef(qhandle_t effectHandle, const renderEff
 		def->world = this;
 		def->dynamicModel = NULL;
 		def->dynamicModelFrameCount = 0;
+		def->cullOriginValid = false;
+		def->cullAreasValid = false;
 		def->updateFramenum = -1;
 		def->newEffect = false;
 		def->expired = true;

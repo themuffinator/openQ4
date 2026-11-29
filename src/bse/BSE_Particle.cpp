@@ -33,12 +33,20 @@ struct SElecWork {
 
 namespace {
 ID_INLINE int BSE_GetFrameCounterMode() {
-	return cvarSystem ? cvarSystem->GetCVarInteger("bse_frameCounters") : 0;
+	// openQ4: asked for every particle a draw skips (an emitter's particles are
+	// born up to BSE_FUTURE ahead, so each is skipped once), and the by-name
+	// lookup hashed and compared the name each time. The renderer registers the
+	// cvar; the cvar system's own record of it outlives a renderer reload.
+	static idCVar* frameCounters = NULL;
+	if (frameCounters == NULL && cvarSystem != NULL) {
+		frameCounters = cvarSystem->Find("bse_frameCounters");
+	}
+	return frameCounters != NULL ? frameCounters->GetInteger() : 0;
 }
 
 // Low byte of the rounded value: colours outside 0..1 wrap instead of clamping.
 ID_INLINE byte ToByte(float x) {
-	return static_cast<byte>(lrintf(x * 255.0f));
+	return BSE_RoundToByte(x * 255.0f);
 }
 
 ID_INLINE dword PackColorLocal(const idVec4& color) {
@@ -60,7 +68,7 @@ ID_INLINE void SetDrawVert(idDrawVert& vert, const idVec3& xyz, float s, float t
 	byte color[4];
 	UnpackColor(rgba, color);
 
-	vert.Clear();
+	// every member idDrawVert::Clear would zero is assigned here
 	vert.xyz = xyz;
 	vert.st[0] = s;
 	vert.st[1] = t;
@@ -351,6 +359,7 @@ void rvParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birthTime,
 	}
 
 	mNext = NULL;
+	mPrev = NULL;
 	mMotionStartTime = birthTime;
 	mLastTrailTime = birthTime;
 	mFlags = pt->GetFlags();
@@ -392,7 +401,9 @@ void rvParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birthTime,
 	}
 
 	// Orientation follows the sampled normal; generated normals also carry velocity and length.
-	rvAngles orientation = normal.ToRadians();
+	// openQ4: only oriented particles take it (HandleOrientation), so the angles,
+	// two arctangents and a square root, are worked out for those alone.
+	const idVec3 orientationNormal = normal;
 	if (generatedOriginNormal || generatedNormal) {
 		normal.Normalize();
 		mVelocity = normal.ToMat3() * mVelocity;
@@ -501,7 +512,10 @@ void rvParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birthTime,
 	// Angles/rotation in decls are specified in turns; runtime evaluates radians.
 	ScaleRotation(idMath::TWO_PI);
 	ScaleAngle(idMath::TWO_PI);
-	HandleOrientation(orientation);
+	if (pt->GetType() == PTYPE_ORIENTED) {
+		rvAngles orientation = orientationNormal.ToRadians();
+		HandleOrientation(orientation);
+	}
 
 	mTrailTime = pt->GetTrailTime();
 	mTrailCount = pt->GetTrailCount();
@@ -556,6 +570,7 @@ void rvDebrisParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birt
 
 	// Debris only hands off to a client moveable; the particle itself dies at birth.
 	mNext = NULL;
+	mPrev = NULL;
 	mFlags = pt ? pt->GetFlags() : 0;
 	mStartTime = mMotionStartTime = mLastTrailTime = mEndTime = birthTime;
 	mTrailTime = 0.0f;
@@ -675,7 +690,7 @@ void rvParticle::EvaluatePosition(const rvBSE* effect, rvParticleTemplate* pt, i
 			EvaluateOffset(pt->mpOffsetEnvelope, t, mOneOverDuration, offset);
 
 			idMat3 rotation;
-			angle.ToMat3(rotation);
+			BSE_AnglesToMat3(angle.pitch, angle.yaw, angle.roll, rotation, bse_fastTrig.GetBool());
 			pos += rotation * offset;
 		}
 
@@ -1093,20 +1108,16 @@ bool rvSpriteParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	idVec4 color;
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
 
+	// openQ4: the envelopes behind this class's EvaluateSize and EvaluateRotation,
+	// evaluated in place instead of through the particle's virtual table.
 	float size[2] = { 1.0f, 1.0f };
-	EvaluateSize(pt->mpSizeEnvelope, evalTime, mOneOverDuration, size);
+	pt->mpSizeEnvelope->Evaluate(mSizeEnv, evalTime, mOneOverDuration, size);
 	float rotation = 0.0f;
-	EvaluateRotation(pt->mpRotateEnvelope, evalTime, mOneOverDuration, &rotation);
+	pt->mpRotateEnvelope->Evaluate(mRotationEnv, evalTime, mOneOverDuration, &rotation);
 
+	// sin(+-0) is +-0 and cos(+-0) is 1 exactly, so an unturned sprite skips both.
 	float s, c;
-	if (rotation == 0.0f) {
-		// sin(+-0) is +-0 and cos(+-0) is 1 exactly, so an unturned sprite skips both calls.
-		s = rotation;
-		c = 1.0f;
-	}
-	else {
-		idMath::SinCos(rotation, s, c);
-	}
+	BSE_SinCos(rotation, s, c, bse_fastTrig.GetBool());
 	idVec3 right = (view[1] * c - view[2] * s) * size[0];
 	idVec3 up = (view[1] * s + view[2] * c) * size[1];
 
@@ -1141,10 +1152,10 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
 
 	float width = 1.0f;
-	EvaluateSize(pt->mpSizeEnvelope, evalTime, mOneOverDuration, &width);
+	pt->mpSizeEnvelope->Evaluate(mSizeEnv, evalTime, mOneOverDuration, &width);
 
 	idVec3 length(0.0f, 0.0f, 1.0f);
-	EvaluateLength(pt->mpLengthEnvelope, evalTime, mOneOverDuration, length);
+	pt->mpLengthEnvelope->Evaluate(mLengthEnv, evalTime, mOneOverDuration, length.ToFloatPtr());
 	if (!GetLocked()) {
 		const idMat3 initToCurrent = BuildInitToCurrentAxis(effect, mInitAxis);
 		length = initToCurrent * length;
@@ -1207,7 +1218,7 @@ bool rvLinkedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const
 	EvaluateTint(pt->mpTintEnvelope, pt->mpFadeEnvelope, evalTime, mOneOverDuration, color);
 
 	float size = 1.0f;
-	EvaluateSize(pt->mpSizeEnvelope, evalTime, mOneOverDuration, &size);
+	pt->mpSizeEnvelope->Evaluate(mSizeEnv, evalTime, mOneOverDuration, &size);
 
 	idVec3 up = view[1] * size;
 	dword rgba = HandleTint(effect, color, override);
@@ -1254,11 +1265,11 @@ bool rvOrientedParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, con
 
 	float size[2] = { 1.0f, 1.0f };
 	float rotation[3] = { 0.0f, 0.0f, 0.0f };
-	EvaluateSize(pt->mpSizeEnvelope, evalTime, mOneOverDuration, size);
-	EvaluateRotation(pt->mpRotateEnvelope, evalTime, mOneOverDuration, rotation);
+	pt->mpSizeEnvelope->Evaluate(mSizeEnv, evalTime, mOneOverDuration, size);
+	pt->mpRotateEnvelope->Evaluate(mRotationEnv, evalTime, mOneOverDuration, rotation);
 
 	idMat3 transform;
-	rvAngles(rotation[0], rotation[1], rotation[2]).ToMat3(transform);
+	BSE_AnglesToMat3(rotation[0], rotation[1], rotation[2], transform, bse_fastTrig.GetBool());
 	const idVec3 right = transform[1] * -size[0];
 	const idVec3 up = transform[2] * size[1];
 
@@ -1309,7 +1320,7 @@ bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const 
 	UnpackColor(rgba, rgbaBytes);
 
 	idMat3 rotationMat;
-	rvAngles(rotation[0], rotation[1], rotation[2]).ToMat3(rotationMat);
+	BSE_AnglesToMat3(rotation[0], rotation[1], rotation[2], rotationMat, bse_fastTrig.GetBool());
 	idMat3 transform = rotationMat;
 	if (!GetLocked()) {
 		const idMat3 initToCurrent = BuildInitToCurrentAxis(effect, mInitAxis);

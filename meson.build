@@ -289,6 +289,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/BSEParticleOrderTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-bse-particle-order', bse_particle_order_test, timeout: 30)
+  bse_particle_math_test = executable('openq4-bse-particle-math-test',
+    files('tools/tests/native/BSEParticleMathTest.cpp'),
+    include_directories: root_include_dir, install: false)
+  test('openq4-bse-particle-math', bse_particle_math_test, timeout: 60)
   objective_marker_layout_test = executable('openq4-objective-marker-layout-test',
     files('tools/tests/native/ObjectiveMarkerLayoutTest.cpp'),
     include_directories: root_include_dir, install: false)

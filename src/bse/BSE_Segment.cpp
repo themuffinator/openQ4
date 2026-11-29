@@ -41,7 +41,12 @@ ID_INLINE bool BSE_DecalsEnabled() {
 	if (!cvarSystem) {
 		return true;
 	}
-	idCVar* gDecals = cvarSystem->Find("g_decals");
+	// The game registers g_decals; the cvar system's record of it, which is what
+	// Find returns, outlives a game reload, so it is looked up once.
+	static idCVar* gDecals = NULL;
+	if (gDecals == NULL) {
+		gDecals = cvarSystem->Find("g_decals");
+	}
 	return gDecals == NULL || gDecals->GetBool();
 }
 
@@ -53,10 +58,7 @@ ID_INLINE void BSE_BoundTriSurf(srfTriangles_t* tri) {
 		tri->bounds.Clear();
 		return;
 	}
-	tri->bounds.Clear();
-	for (int i = 0; i < tri->numVerts; ++i) {
-		tri->bounds.AddPoint(tri->verts[i].xyz);
-	}
+	BSE_BoundDrawVerts(tri->verts, tri->numVerts, tri->bounds);
 }
 
 ID_INLINE uint32_t BSEHash32(uint32_t seed) {
@@ -947,6 +949,7 @@ bool rvSegment::HandleLight(rvBSE* effect, rvSegmentTemplate* st, float time) {
 		rvParticle* expired = mUsedHead;
 		expired->Destroy();
 		expired->SetNext(mFreeHead);
+		expired->SetPrev(NULL);
 		mFreeHead = expired;
 		mUsedHead = NULL;
 		mUsedTail = NULL;

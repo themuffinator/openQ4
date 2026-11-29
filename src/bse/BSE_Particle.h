@@ -7,6 +7,7 @@
 
 #include "../renderer/ModelManager.h"
 #include "../renderer/RenderWorld.h"
+#include "BSE_Math.h"
 
 #if defined( _MSC_VER ) && ( defined( _M_X64 ) || defined( _M_IX86 ) )
 #include <xmmintrin.h>
@@ -149,6 +150,10 @@ public:
 
 				void			SetNext( rvParticle *next ) { mNext = next; }
 				rvParticle		*GetNext( void ) const { return( mNext ); }	
+				// openQ4: the used list is also linked backwards, so a new particle
+				// finds its place by end time from the tail (rvSegment::LinkUsedParticle)
+				void			SetPrev( rvParticle *prev ) { mPrev = prev; }
+				rvParticle		*GetPrev( void ) const { return( mPrev ); }
 
 	ID_INLINE   float			GetDuration( void ) const { return( mEndTime - mStartTime ); }
 				void			ExtendLife( float time ) { mEndTime = time; }	
@@ -248,6 +253,7 @@ public:
 protected:
 				// Can be altered in UpdateParticles
 	class		rvParticle		*mNext;
+	class		rvParticle		*mPrev;									// Previous particle of the used list; not kept on the free list
 				float			mMotionStartTime;						// World start time for motion calcs - reset on a bounce
 
 				// could be stored as a delta from start

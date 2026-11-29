@@ -519,6 +519,19 @@ public:
 	int index;
 	idRenderModel* dynamicModel;
 	int dynamicModelFrameCount;
+
+	// openQ4: portal-area lookups for culling, kept between views and frames. The
+	// area tree does not change while a map is loaded, so the area of an origin
+	// holds until the origin moves, and the areas a box touches hold for any box
+	// inside it (R_EffectPointAreaVisible, R_EffectBoundsAreaVisible).
+	enum { MAX_CULL_AREAS = 32 };
+	bool cullOriginValid;
+	idVec3 cullOrigin;
+	int cullOriginArea;
+	bool cullAreasValid;
+	idBounds cullAreaBounds;
+	int cullAreaCount;
+	int cullAreas[MAX_CULL_AREAS];
 };
 // RAVEN END
 

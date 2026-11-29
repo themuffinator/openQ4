@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Effects cost half as much to run, 28 November 2026
+
+- **Outdoor maps no longer build every effect twice.** A map with a sky box
+  draws the sky as a second view, and that view used to prepare every
+  explosion, fire and smoke effect in the level again, wherever it was. It now
+  skips the ones it cannot see, like the main view does. In a heavy fight on
+  Air Defense Bunker this takes 0.6 ms off each frame on OpenGL and 0.35 ms on
+  Vulkan, on the processor.
+- **Particles are cheaper to animate and to spawn.** Rotating, fading and
+  colouring each particle takes about a fifth less time, and adding a particle
+  to a busy effect no longer searches the whole effect for its place. With
+  many large effects on screen, effects take 3.5 ms a frame where they took
+  8.4. Effects look the same.
+- Older and slower processors gain the most; nothing needs to be changed in
+  the settings. Developers: `bse_speeds 1` now also prints the time effects
+  take, `bse_cullPortalSky 0` and `bse_fastTrig 0` restore the previous
+  behaviour for comparison, and the measurements are in
+  [performance report section 30](performance-report.md#30-effects-the-portal-sky-and-the-particle-hot-path-fps-08-28-november-2026).
+
 ## Enemies' growls no longer get subtitles, 28 November 2026
 
 - **Subtitles stay with real speech** (Quake 4 and The Awakening). An enemy's
