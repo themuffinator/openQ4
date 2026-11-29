@@ -62,6 +62,7 @@
       "bulk": false,
       "required_files": [
         "lipsync/openq4_darnell.lipsync",
+        "lipsync/openq4_dekard.lipsync",
         "lipsync/openq4_markswell.lipsync",
         "lipsync/openq4_mitchell.lipsync",
         "lipsync/openq4_navajas.lipsync",
@@ -69,6 +70,7 @@
         "lipsync/openq4_tak.lipsync",
         "lipsync/openq4_valkaryne.lipsync",
         "sound/openq4_darnell.sndshd",
+        "sound/openq4_dekard.sndshd",
         "sound/openq4_markswell.sndshd",
         "sound/openq4_mitchell.sndshd",
         "sound/openq4_navajas.sndshd",

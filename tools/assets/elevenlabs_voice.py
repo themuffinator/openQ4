@@ -1040,6 +1040,10 @@ def cmd_install(args) -> None:
     captions = []
     for shader, members in groups.items():
         said = lipsyncs.get(shader.lower())
+        if said is None and len(members) == 1 and members[0].get("caption"):
+            # the content declares no lip sync for it (Dekard's m06 lines): the line's own caption,
+            # and mouth shapes from its words' letters
+            said = members[0]["caption"]
         if said is None or len(members) != 1:
             continue
         said = said.translate({0x2026: "...", 0x2018: "'", 0x2019: "'", 0x201C: "'", 0x201D: "'",

@@ -216,6 +216,9 @@ Two long lines sit at 166 Hz and run fast (5.2 words per second).
 authority without a bark. Keep him quieter than Markswell and warmer than
 Navajas, so the player's own voice never upstages the squad.
 
+**Voice.** Re-voiced on 29 November 2026 with a voice the user designed from
+this brief; see [Dekard re-voiced](voice-generation-breakdown.md#dekard-re-voiced).
+
 ### Lieutenant Markswell
 
 **Identity.** Second Lieutenant Markswell (`persona_q4x_markswell_lt`, head

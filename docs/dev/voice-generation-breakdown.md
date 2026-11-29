@@ -30,8 +30,9 @@ effects).
 | Awakening Markswell re-voiced | 189 | 13,267 | required, decided 29 November | Markswell (designed), 105 lines through retail's radio |
 | Awakening Mitchell re-voiced | 72 | 3,051 | required, decided 29 November | Mitchell (designed), 11 lines through retail's radio |
 | Awakening Navajas re-voiced | 120 | 5,651 | required, decided 29 November | Navajas (designed), 22 lines through retail's radio |
-| **Required** | **1,051** | **54,554** | | |
-| **Everything** | **1,180 (+6 sound effects)** | **56,179** | | |
+| Awakening Dekard re-voiced | 12 | 504 | required, decided 29 November | Dekard (designed), 3 lines through retail's radio |
+| **Required** | **1,063** | **55,058** | | |
+| **Everything** | **1,192 (+6 sound effects)** | **56,683** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -614,7 +615,7 @@ curve, drive, correction and keys.
 - Nothing has been listened to: the takes, the picks, the lip sync and the
   radio are measured, not heard. 31 chosen takes, all shouted barks, reach full
   scale in ElevenLabs' own output.
-- About 65 radio lines of the alpha's actors (Vansen 31, marines, Fox
+- About 60 radio lines of the alpha's actors (Vansen 31, marines, Fox
   squad, pilots) are still dry; openQ4 ships none of their
   recordings, so the effect would have to be applied as the game plays them.
   Markswell's 50, Mitchell's 10 and Navajas's 16 went through the radio
@@ -861,6 +862,71 @@ device, the setting given on every launch:
 
 **Limits.** Nothing has been listened to. The rest are Tak's: a save keeps
 its level's keys; Vulkan, Linux and macOS were not run.
+
+## Dekard re-voiced
+
+**Decision (the user, 29 November 2026).** Sergeant Dekard, the player, gets
+a new voice for all 12 of his lines, so the squad's sergeant sounds like one
+man beside his re-voiced squad. The character brief is
+[The Awakening's characters](awakening-characters.md#dekard-chase).
+
+### The voice
+
+The profile is `voices.dekard`. The user designed the voice in the ElevenLabs
+app from the description below, unchanged; the account lists it as
+`generated`.
+
+- **Description** (436 characters): "Laconic, battle-hardened American Marine
+  sergeant in his late thirties, a veteran who survived the invasion of Earth
+  and now leads his first squad. Even, mid-low baritone, warm but reserved;
+  short, plain sentences and clean radio procedure. Authority without ever
+  barking: quiet confidence, a shrug in the voice when praised, steady under
+  fire. Never swears, never raises his voice. Clean studio recording, no music
+  or background noise."
+- **Speech:** `eleven_v3`, stability 1.0 (his brief asks for an even,
+  understated voice), similarity 0.8, speed 1.0. Moods on six lines: `[grim]`
+  for Mitchell's death report, `[dry]`, `[concerned]` as Tak's signal drops,
+  `[firm]` for his three lines standing up for Kain.
+
+### How his lines play
+
+- **Radio, 3 lines:** his m02 calls to Tak, which a `func_radiochatter` plays.
+- **Dry (`human`), 9 lines:** his m04-m05 cinematic lines use retail's
+  `aiSpeakComlink`, which only plays the wrist-com animation around an
+  ordinary face-to-face line; his m06 lines to the marine about Kain
+  (`vo_7_6_*`) are unplayed. The content declares no lip sync for those three,
+  so `install` now gives such a line its own caption and mouth shapes from its
+  words' letters.
+
+### Generating
+
+`speak --takes 3` produced 36 takes (1,512 characters). Each line's take is
+the one nearest the alpha's in length: a median 1.00 times the original,
+0.92-1.28.
+
+### In the game (29 November 2026)
+
+- **Audio.** 12 Ogg Vorbis takes under `sound/vo_openq4/dekard/`, declared in
+  `sound/openq4_dekard.sndshd` with captions and retimed visemes in
+  `lipsync/openq4_dekard.lipsync` (pak3's required files).
+- **The swap** is the re-voiced characters' table, seventh row, with its own
+  setting, `g_awakeningDekardVoice` (saved, on).
+
+Validation, hidden Windows x64 runtime from this tree, no sound device, the
+setting given on every launch:
+
+| Probe | Result |
+| --- | --- |
+| `dk_m04` | In the prison cinematic, his wrist-com line plays `oq4_vo_dek_taktube` face to face; the radio plays `oq4_vo_dek_rptlattrans` (an m02 line played here, so it loads late, as the alpha's does). |
+| `dk_m05` | After the Pain Lord, `oq4_vo_dek_wegotstrss` and `oq4_vo_dek_taknavast` play face to face. |
+| `dk_m05off` | `g_awakeningDekardVoice 0`: the same calls play the alpha's `vo_dek_*`. |
+
+A trap found here: a target-only build (`compile openQ4-client_x64
+game_x64`) refreshes `builddir/content/baseoq4/game_x64.dll`; the copy in
+`builddir/baseoq4/` follows only a full build, so a runtime staged from it can
+carry a stale game module. Stage the game module from the build output.
+
+**Limits.** Nothing has been listened to.
 
 ## Retail Quake 4's radio
 
@@ -2256,3 +2322,20 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_nava_almstdone` | navajas | Almost done, Dekard. Let's blow this thing and get the hell out of here. | human; m09_valk; original 3.2 s |
 | `vo_nava_getdet` | navajas | Dekard, get down, I'm about to detonate! | human; m09_valk; original 1.7 s |
 | `vo_nava_die` | navajas | [screams in agony] Arrrghhh! | human; m09_valk; original 0.85 s |
+
+#### Awakening Dekard re-voiced (12 clips, 504 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_dek_takinpos` | dekard | Tak? I'm in position. You ready? | radio; m02_trian; plays by radio; original 2.12 s |
+| `vo_dek_yrguess` | dekard | [dry] Your guess is as good as mine. | radio; m02_trian; plays by radio; original 1.51 s |
+| `vo_dek_rptlattrans` | dekard | [concerned] Repeat last transmission. Tak? Tak? | radio; m02_trian; plays by radio; original 2.85 s |
+| `vo_dek_taktube` | dekard | Tak, where's Strauss' tube going? | human; m04_prison; original 1.86 s |
+| `vo_dek_rogthat` | dekard | Roger that. | human; m04_prison; original 1.05 s |
+| `vo_dek_wegotstrss` | dekard | [grim] We've got Strauss, Mitchell is dead, ready for evac. | human; m05_bio; original 3.2 s |
+| `vo_dek_yessir5` | dekard | Yes sir. | human; m05_bio; original 0.7 s |
+| `vo_dek_taknavast` | dekard | Tak, Navajas, you hold back with Strauss, Darnell and I will clear out the exit halls, you move up when we call all clear. | human; m05_bio; original 6.78 s |
+| `vo_dek_youtwoete` | dekard | You two keep a close eye on Strauss, make sure nothing happens to him | human; m05_bio; original 2.93 s |
+| `vo_7_6_2` | dekard | [firm] Stand down Marine. | human; m06_mcc; original 1.34 s |
+| `vo_7_6_4` | dekard | [firm] He's a marine. He has a job to do. | human; m06_mcc; original 2.16 s |
+| `vo_7_6_5` | dekard | [firm] And so do you. | human; m06_mcc; original 0.94 s |

@@ -596,6 +596,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Dekard gets a new voice, 29 November 2026
+
+- **Your sergeant sounds like your squad's sergeant.** All 12 of Dekard's own
+  lines, his calls to Tak, his reports and orders around Strauss, use an
+  original openQ4 voice: even, warm and understated, authority without a
+  bark, so the player never upstages the re-voiced squad. His lines keep
+  their captions, his mouth moves with the new words, and his radio calls
+  sound like Quake 4's radio.
+- **The alpha's recordings stay one setting away:**
+  `g_awakeningDekardVoice 0`, before starting the map.
+- Evidence: hidden probes with no sound device. In the prison and
+  bio-processing his cinematic lines and radio calls play the new takes
+  with captions, and the setting at 0 restores the alpha's recordings.
+  `voice_generation_lines.py` covers it. Measured, not listened to.
+  [Dekard re-voiced](voice-generation-breakdown.md#dekard-re-voiced).
+
 ## Navajas gets a new voice, 29 November 2026
 
 - **Navajas sounds like the cold professional he is, until he breaks.** All

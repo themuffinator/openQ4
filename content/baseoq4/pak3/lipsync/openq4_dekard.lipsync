@@ -1,0 +1,74 @@
+// Captions for sound/openq4_dekard.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync oq4_vo_dek_takinpos
+{
+	text		"Tak?  I'm in position.  You ready?"
+	visemes	"english"	"x15a <tak> t9w AE23y k4l x24a <im> AY8q m9z <in> IH7q n4q <position> p3u AH5q z7u IH11v SH8v AH2q n5o x21a <you> y10q UW10r <ready> r4q EH11u d2u IY18z "
+}
+
+lipSync oq4_vo_dek_yrguess
+{
+	text		"Your guess is as good as mine."
+	visemes	"english"	"x14a <your> y7r AO3q r4q <guess> g6v EH20w s11q <is> IH3q z8q <as> AE4q z12q <good> g9u UH9q d4x <as> AE5q z9p <mine> m8u AY34z n4f "
+}
+
+lipSync oq4_vo_dek_rptlattrans
+{
+	text		"Repeat last transmission.  Tak?  Tak?"
+	visemes	"english"	"x14a <repeat> r8r AH5q p4z IY13v t4m <last> l8x AE8r s5s t4r <transmission> t5v r7q AE4q n5q s6q m4q IH15u SH11v AH3q n4j x16a <tak> t7v AE23z k4g x48a <tak> t8v AE28y k4q x18a "
+}
+
+lipSync oq4_vo_dek_taktube
+{
+	text		"Tak, where's Strauss' tube going?"
+	visemes	"english"	"x7a <tak> t7x AE30z k5l <wheres> w10q EH4q r7q s5u <strauss> s9p t10u r8q AW16s s5s <tube> t16s UW8v b2p <going> g6s OW14w IH7q NG8k "
+}
+
+lipSync oq4_vo_dek_rogthat
+{
+	text		"Roger that."
+	visemes	"english"	"x7a <roger> r10q AA21u j14s ER5q <that> DH5r AE16z t6l x20a "
+}
+
+lipSync oq4_vo_dek_wegotstrss
+{
+	text		"We've got Strauss, Mitchell is dead, ready for evac."
+	visemes	"english"	"x5a <weve> w4q IY5q v4q <got> g5t AA11t t3k <strauss> s12s t7r r5q AW22z s29r <mitchell> m6s IH3q CH9s AH4q l8w <is> IH5q z15s <dead> d5w EH21w d6l x15a <ready> r4q EH3q d3v IY6q <for> f5s AO3q r14u <evac> EH4q v11q AE17v k14l "
+}
+
+lipSync oq4_vo_dek_yessir5
+{
+	text		"Yes sir."
+	visemes	"english"	"x5a <yes> y6q EH9s s11t <sir> s6u ER23z "
+}
+
+lipSync oq4_vo_dek_taknavast
+{
+	text		"Tak, Navajas, you hold back with Strauss, Darnell and I will clear out the exit halls, you move up when we call all clear."
+	visemes	"english"	"x4a <tak> t7t AE14v k3h x15a <navajas> n3p AE4q v9s AE12u j3t AE14v s18o <you> y8q UW6q <hold> h3v OW4q l7u d3m <back> b5t AE11t k7m <with> w7q IH6q DH7s <strauss> s10s t5s r3q AW16x s19p x17a <darnell> d5t AA7q r3q n6u EH5q l11x <and> AE5q n5u d4x <i> AY12r <will> w3q IH4q l8r <clear> k9o l3x IH3q r3q <out> AW8q t6l <the> DH4u IY8q <exit> EH9q g5q z7s AH5q t5p <halls> h6u AO5q l8m z13p x21a <you> y10q UW9q <move> m9z UW13s v5t <up> AH9w p3h x19a <when> w5q EH5q n5n <we> w6q IY11q <call> k8p AO13t l9u <all> AO12s l7u <clear> k11o l8w IH10r r5q "
+}
+
+lipSync oq4_vo_dek_youtwoete
+{
+	text		"You two keep a close eye on Strauss, make sure nothing happens to him"
+	visemes	"english"	"x7a <you> y5q UW6q <two> t7u UW8s <keep> k6s IY10s p5t <a> AH8q <close> k11p l3x OW7q s7u <eye> AY16u <on> AA5q n10r <strauss> s8t t5t r3q AW14x s9p x17a <make> m7n EY5q k6n <sure> SH6v UH3q r2q <nothing> n5u AH7q TH4t IH4q NG4u <happens> h4v AE15u p5k AH3q n6n z8p <to> t4q UW5q <him> h20o IH10q m20j "
+}
+
+lipSync oq4_vo_7_6_2
+{
+	text		"Stand down Marine."
+	visemes	"english"	"x7a <stand> s8q t8q AE7q n8q d7q <down> d8q AA8q w8q n7q <marine> m10q AE9q r10q IH9q n9q EH10q "
+}
+
+lipSync oq4_vo_7_6_4
+{
+	text		"He's a marine.  He has a job to do."
+	visemes	"english"	"x5a <hes> h8q EH7q s8q <a> AE16q <marine> m5q AE5q r5q IH6q n5q EH5q x25a <he> h2q EH3q <has> h5q AE6q s5q <a> AE15q <job> j11q AA12q b11q <to> t9q AA8q <do> d15q AA14q "
+}
+
+lipSync oq4_vo_7_6_5
+{
+	text		".And so do you."
+	visemes	"english"	"x6a <and> AE6q n6q d6q <so> s17q AA18q <do> d10q AA11q <you> IY11q AA10q AH11q "
+}

@@ -374,6 +374,11 @@ Completion substeps must keep three forms of evidence distinct:
   through the radio preset. Probed hidden in m01, m03, m04 and m08; measured,
   not yet listened to. See
   [Navajas re-voiced](../voice-generation-breakdown.md#navajas-re-voiced).
+  Dekard re-voiced, 29 November (user's request): all 12 of his lines in a
+  designed voice (`g_awakeningDekardVoice`), 3 through the radio preset; a line
+  the content gives no lip sync gets its own caption and letter-built mouth
+  shapes. Probed hidden in m04 and m05; measured, not yet listened to. See
+  [Dekard re-voiced](../voice-generation-breakdown.md#dekard-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

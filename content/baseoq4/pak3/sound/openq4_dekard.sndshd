@@ -1,0 +1,101 @@
+// Dekard's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningDekardVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_dek_takinpos {
+	description	"<Dekard:> Tak?  I'm in position.  You ready?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_takinpos.ogg
+}
+
+sound oq4_vo_dek_yrguess {
+	description	"<Dekard:> Your guess is as good as mine."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_yrguess.ogg
+}
+
+sound oq4_vo_dek_rptlattrans {
+	description	"<Dekard:> Repeat last transmission.  Tak?  Tak?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_rptlattrans.ogg
+}
+
+sound oq4_vo_dek_taktube {
+	description	"<Dekard:> Tak, where's Strauss' tube going?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_taktube.ogg
+}
+
+sound oq4_vo_dek_rogthat {
+	description	"<Dekard:> Roger that."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_rogthat.ogg
+}
+
+sound oq4_vo_dek_wegotstrss {
+	description	"<Dekard:> We've got Strauss, Mitchell is dead, ready for evac."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_wegotstrss.ogg
+}
+
+sound oq4_vo_dek_yessir5 {
+	description	"<Dekard:> Yes sir."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_yessir5.ogg
+}
+
+sound oq4_vo_dek_taknavast {
+	description	"<Dekard:> Tak, Navajas, you hold back with Strauss, Darnell and I will clear out the exit halls, you move up when we call all clear."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_taknavast.ogg
+}
+
+sound oq4_vo_dek_youtwoete {
+	description	"<Dekard:> You two keep a close eye on Strauss, make sure nothing happens to him"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/dekard/dek_youtwoete.ogg
+}
+
+sound oq4_vo_7_6_2 {
+	description	"<dekard:> Stand down Marine."
+	minDistance	80
+	maxDistance	900
+	volumeDb	0
+	sound/vo_openq4/dekard/7_6_2.ogg
+}
+
+sound oq4_vo_7_6_4 {
+	description	"<dekard:> He's a marine.  He has a job to do."
+	minDistance	80
+	maxDistance	900
+	volumeDb	0
+	sound/vo_openq4/dekard/7_6_4.ogg
+}
+
+sound oq4_vo_7_6_5 {
+	description	"<dekard:> .And so do you."
+	minDistance	80
+	maxDistance	900
+	volumeDb	0
+	sound/vo_openq4/dekard/7_6_5.ogg
+}
