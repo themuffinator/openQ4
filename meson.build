@@ -1312,6 +1312,18 @@ if get_option('build_native_tests')
     timeout: 30,
   )
 
+  openq4_console_presentation_test = executable(
+    'openq4-console-presentation-test',
+    files('tools/tests/native/ConsolePresentationTest.cpp'),
+    include_directories: root_include_dir,
+    install: false,
+  )
+  test(
+    'openq4-console-presentation',
+    openq4_console_presentation_test,
+    timeout: 30,
+  )
+
   openq4_arb_color_zero_floor_test = executable(
     'openq4-arb-color-zero-floor-test',
     files('tools/tests/native/ARBColorZeroFloorTest.cpp'),
@@ -1832,6 +1844,9 @@ if build_engine or get_option('build_native_tests')
     # The on-screen keyboard (PAD-05).
     test('openq4-ui-on-screen-keyboard', openq4_ui_retained_screens_test,
       args: ['--keyboard', meson.project_source_root() / 'content/baseoq4/pak0/guis/menu/keyboard.rui'], timeout: 120)
+    # The pull-down console's retained panel.
+    test('openq4-ui-console', openq4_ui_retained_screens_test,
+      args: ['--console', meson.project_source_root() / 'content/baseoq4/pak0/guis/console.rui'], timeout: 120)
     # The retained GAME OPTIONS settings page (UI-01).
     test('openq4-ui-retained-game', openq4_ui_retained_screens_test,
       args: ['--game', meson.project_source_root() / 'content/baseoq4/pak0/guis/menu/settings/game.rui'], timeout: 120)

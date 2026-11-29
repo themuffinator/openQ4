@@ -495,6 +495,11 @@ public:
 	// callers can progress. Unavailable/invalid queries preserve the output.
 	// This does not implement grapheme/shaping clusters or legacy text escapes.
 	bool QueryTextFit(const std::string& id, std::string_view text, TextFit& result) const;
+	// The caret positions of a plain scalar string set in a visible text node's
+	// font, in document pixels from the run's start: one per scalar value and
+	// one past the last. How a view drawn by its owner (the console) hit-tests
+	// the columns of text it published.
+	bool QueryTextCarets(const std::string& id, std::string_view text, std::vector<float>& carets) const;
 	bool SetProperty(const std::string& id, const std::string& property, const std::string& value);
 	bool SetText(const std::string& id, const std::string& text);
 	bool IsLoaded() const;

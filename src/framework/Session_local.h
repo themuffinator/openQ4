@@ -551,6 +551,10 @@ public:
 	bool				OnScreenKeyboardEvent( const sysEvent_t *event );
 	void				HandleOnScreenKeyboardRequest( const char *request, int key );
 	void				DrawOnScreenKeyboard( int presentationTime );
+	// and over the pull-down console, typing into its edit line
+	bool				UpdateConsoleKeyboard( int mode, int time );
+	void				HandleConsoleKeyboardRequest( const char *request, int key );
+	void				ReleaseConsoleKeyboard( int time );
 	void				HandleRetainedNoticeAction( idUserInterface *gui, int slot );
 	// The stock browser's server tooltip, kept for the hovered row while the
 	// classic main menu runs (idServerScan::GUIUpdateHover).
@@ -981,6 +985,7 @@ public:
 	int					oskLayer;					// its layer (OnScreenKeyboard.h)
 	bool				oskShift;					// capitals until the next letter
 	bool				oskEnding;					// DONE committed the field: its edit ends once the commit settles
+	bool				oskConsole;					// it types into the pull-down console instead of a field
 	idUserInterface *	retainedControlsParent;		// the screen it returns to, and that screen's handler
 	HandleGuiCommand_t	retainedControlsParentHandle;
 	int					retainedControlsCapture;	// the row waiting for a key, or -1

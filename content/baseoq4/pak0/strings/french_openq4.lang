@@ -2255,4 +2255,6 @@
 	"#str_233601"	"Baisse la résolution de la scène 3D quand la carte graphique prend du retard et la remonte quand elle rattrape, l'AA temporel reconstruisant une image nette. Le HUD et les menus restent en pleine résolution. Prend effet immédiatement."
 	"#str_233602"	"La plus basse résolution que la résolution dynamique peut utiliser pour la scène 3D, en part de celle de l'écran."
 	"#str_233603"	"Anime les personnages sur la carte graphique plutôt que sur le processeur. L'image est la même. Les personnages de Quake 4 sont assez légers pour que cela aide rarement . Les mods très animés peuvent y gagner. Prend effet immédiatement."
+	"#str_233604"	"CONSOLE"
+	"#str_233605"	"COMPLÉTER"
 }

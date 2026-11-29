@@ -54,6 +54,13 @@ inline bool OskValidLayer(int layer) {
 	return layer >= 0 && layer < OSK_LAYER_COUNT;
 }
 
+// The keyboard's panel (tools/ui/retained_keyboard.py): keys 38 dp tall, 4 dp
+// apart, inside a 12 dp inset, 20 dp from the view's foot. Typing into the
+// console it docks at the foot with a row of console keys under its function
+// row; this is its top then, in dp on the 720 dp canvas, which the console's
+// panel stops short of.
+constexpr float OSK_CONSOLE_PANEL_TOP = 720.0f - ( ( OSK_ROWS + 2 ) * 38.0f + ( OSK_ROWS + 1 ) * 4.0f + 2 * 12.0f ) - 20.0f;
+
 // The character on a key, or 0 for no such key.
 inline char32_t OskKey(int layer, int index, bool shift) {
 	static const char32_t *const layers[OSK_LAYER_COUNT] = {
@@ -78,6 +85,13 @@ inline const char *OskLayerName(int layer) {
 
 inline int OskNextLayer(int layer) {
 	return OskValidLayer(layer) ? (layer + 1) % OSK_LAYER_COUNT : OSK_LAYER_LATIN;
+}
+
+// The console's edit line holds a byte a character, and its commands, CVars
+// and paths are ASCII: typing into it the keyboard keeps to its Latin and
+// symbol layers, which hold every character a command needs.
+inline int OskNextConsoleLayer(int layer) {
+	return layer == OSK_LAYER_LATIN ? OSK_LAYER_SYMBOLS : OSK_LAYER_LATIN;
 }
 
 // The layer a field opens on: digits for a number, Cyrillic for the languages

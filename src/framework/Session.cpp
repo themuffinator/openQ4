@@ -4387,6 +4387,7 @@ void idSessionLocal::Clear() {
 	oskLayer = 0;
 	oskShift = false;
 	oskEnding = false;
+	oskConsole = false;
 	retainedControlsParent = NULL;
 	retainedControlsParentHandle = NULL;
 	retainedControlsCapture = -1;
@@ -9926,6 +9927,11 @@ bool idSessionLocal::IsGUIActive() const {
 bool idSessionLocal::ProcessEvent( const sysEvent_t *event ) {
     if (!NativeInput_SessionCurrent()) return false;
 	if ( event->evType == SE_RETAINED_UI ) return RetainedUI_ProcessEvent( event );
+	// openQ4 (PAD-05): the on-screen keyboard over the console takes the
+	// controller, Menu included, and the pointer over its panel first
+	if ( oskConsole && console->Active() && OnScreenKeyboardEvent( event ) ) {
+		return true;
+	}
 	// hitting escape anywhere brings up the menu
 	// openQ4: except with the console down, where Escape first puts away the
 	// console (idConsoleLocal::KeyDownEvent); a second press brings up the menu

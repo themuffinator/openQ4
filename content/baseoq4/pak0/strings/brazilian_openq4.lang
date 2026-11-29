@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Reduz a resolução da cena 3D quando a placa de vídeo fica para trás e a aumenta de novo quando ela alcança, com o AA temporal reconstruindo uma imagem nítida. O HUD e os menus ficam em resolução total. Vale na hora."
 	"#str_233602"	"A menor resolução que a resolução dinâmica pode usar para a cena 3D, como parte da resolução da tela."
 	"#str_233603"	"Anima os personagens na placa de vídeo em vez do processador. A imagem é a mesma. Os personagens do Quake 4 são leves o bastante para que raramente ajude. Mods com muita animação podem ganhar. Vale na hora."
+	"#str_233604"	"CONSOLE"
+	"#str_233605"	"COMPLETAR"
 }

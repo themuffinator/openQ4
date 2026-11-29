@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Csökkenti a 3D jelenet felbontását, ha a videokártya lemarad, és újra növeli, ha utoléri, miközben az időbeli élsimítás éles képet rak össze. A HUD és a menük teljes felbontásúak maradnak. Azonnal érvényes."
 	"#str_233602"	"A legkisebb felbontás, amit a dinamikus felbontás a 3D jelenethez használhat, a képernyő felbontásának arányában."
 	"#str_233603"	"A szereplőket a videokártya animálja a processzor helyett. A kép ugyanaz. A Quake 4 szereplői elég könnyűek ahhoz, hogy ritkán segítsen. A sok animációjú modok nyerhetnek vele. Azonnal érvényes."
+	"#str_233604"	"KONZOL"
+	"#str_233605"	"KIEGÉSZÍTÉS"
 }

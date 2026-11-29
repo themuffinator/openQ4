@@ -288,7 +288,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet","joinSourceLan",
 	"joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers","joinSortGameType","joinSortMap",
 	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
-	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
+	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
 	"mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction","mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction",
 	"mpVoteYes","mpVoteNo","mpCallVote","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","weaponOrderOpen","weaponOrderPick",
 		"weaponOrderReset","mpMatch","mpMatchSelect",
@@ -5166,6 +5166,122 @@ static void CheckKeyboard(ScreenHost& host, const char* path) {
 	runtime.Frame(viewport,0.94);
 	const auto head = bounds("osk-panel");
 	Check(head.y < viewport.height*.1f && head.y+head.height < viewport.height*.5f && Near(head.height,foot.height,.01f),"then it stands at the head");
+	// Over the console: a row of console keys under the function row, the
+	// panel taller at the foot, DONE drawing Enter's arrow.
+	Check(text("osk-complete","display") == "none" && text("osk-done-enter","display") == "none" && text("osk-done-label","display") == "block",
+		"typing into a field the console row is away and DONE is a word");
+	Check(runtime.SetState({{"osk.top",false},{"osk.console",true}},error,0.95),"the keyboard types into the console");
+	runtime.Frame(viewport,0.96);
+	const auto docked = bounds("osk-panel");
+	for (const char* key : {"osk-complete","osk-older","osk-newer","osk-pageup","osk-pagedown"})
+		Check(text(key,"display") == "block" && bounds(key).y > bounds("osk-done").y,"each console key shows under the function row");
+	Check(Near(bounds("osk-complete").x,first.x,.5f) && Near(bounds("osk-pagedown").x+bounds("osk-pagedown").width,last.x+last.width,.5f),
+		"and the row spans the keys");
+	Check(docked.height > foot.height+40 && Near(docked.y+docked.height,foot.y+foot.height,.5f),"the panel grows up from the same foot");
+	Check(text("osk-done-enter","display") == "block" && text("osk-done-label","display") == "none","DONE draws Enter's arrow");
+	const std::vector<std::array<const char*,2>> consoleKeys = {{"oskCompletePressed","oskComplete"},{"oskOlderPressed","oskOlder"},
+		{"oskNewerPressed","oskNewer"},{"oskPageUpPressed","oskPageUp"},{"oskPageDownPressed","oskPageDown"},
+		{"onLeftStick","oskComplete"},{"onRightStick","oskOlder"}};
+	double when = 1.0;
+	for (const auto& [event, verb] : consoleKeys) {
+		Check(runtime.RunEvent(event,when,effects,error) && effects.actions.size() == 1 && effects.actions[0].action == verb,
+			"a console key, or its stick press, asks by its verb");
+		when += .02;
+	}
+	press(MenuInput::Down,1.2); runtime.Frame(viewport,1.22);
+	press(MenuInput::Down,1.3); runtime.Frame(viewport,1.32);
+	const auto reached = runtime.FocusedControl();
+	Check(reached == "osk-complete" || reached == "osk-older" || reached == "osk-newer" || reached == "osk-pageup" || reached == "osk-pagedown",
+		"Down from the function row reaches the console row");
+	Check(runtime.SetState({{"osk.console",false}},error,1.4),"back to a field");
+	runtime.Frame(viewport,1.42);
+	Check(runtime.RunEvent("onLeftStick",1.43,effects,error) && effects.actions.empty(),"a stick press asks nothing of a field");
+}
+
+// The pull-down console's retained presentation (tools/ui/retained_console.py):
+// a pure view the console publishes into. The rows stand from the log's foot
+// up, a row's coloured runs set flush one after another; the console's
+// smoothed scroll moves them; a run's colour is the 0xRRGGBB number the
+// console sends; the carets the console hit-tests with come from the log's
+// font; the panel slides by its top; the completion card and the edit line's
+// selection and caret show what the console says.
+static void CheckConsole(ScreenHost& host, const char* path) {
+	const auto source = Read(path);
+	Document document; std::vector<Diagnostic> diagnostics;
+	if (!document.Load(source,diagnostics)) for (const auto& d : diagnostics) std::fprintf(stderr,"%u:%u %s %s\n",unsigned(d.line),unsigned(d.column),d.pointer.c_str(),d.message.c_str());
+	Check(diagnostics.empty() && document.Model().id == "openq4.console" && document.Model().canvasHeight == 720,
+		"the console validates on the 720 dp canvas");
+	Check(document.Model().actions.empty(),"the console's panel asks nothing of the session: the console takes its own input");
+	for (int row = 0; row < 44; ++row) Check(document.Model().FindNode("con-row-"+std::to_string(row)) != nullptr,"44 log rows");
+	Check(!document.Model().FindNode("con-row-44"),"and no more");
+	Runtime runtime(host);
+	Check(runtime.Initialize() && runtime.LoadDocument(source,"guis/console.rui",diagnostics),"the console loads into a runtime");
+	auto viewport = SettingsViewport(document); std::string error;
+	const auto bounds = [&](const std::string& id) { Bounds b; Check(runtime.GetBounds(id,b),"a console node is laid out"); return b; };
+	const auto text = [&](const std::string& node, const char* property) {
+		const auto found = runtime.PresentedValue(node,property); return found ? found->text : std::string("?");
+	};
+	runtime.Frame(viewport,0.05);
+	Check(text("con-panel","display") == "none","the panel rests away");
+	Check(runtime.SetState({{"con.open",true},{"con.panelH",360.0},{"con.top",0.0},
+		{"con.r0s0",std::string("]map ")},{"con.r0c0",double(0xE38900)},{"con.r0s1",std::string("game/airdefense1")},{"con.r0c1",double(0xFFFFFF)},
+		{"con.r1s0",std::string("WARNING: 100% sure")},{"con.r1c0",double(0xFFFF00)}},error,0.1),"the console publishes two rows");
+	runtime.Frame(viewport,0.12);
+	Check(text("con-panel","display") == "block","the panel shows while the console is down");
+	const auto ruler = bounds("con-ruler"), panel = bounds("con-panel"), log = bounds("con-log");
+	const float dp = ruler.width / 100.f;
+	Check(Near(ruler.height,ruler.width,.01f) && dp > 0,"the ruler is 100 dp square");
+	Check(Near(panel.y,0,.5f) && Near(panel.height,360*dp,.5f) && Near(panel.width,float(viewport.width),1),"the panel spans the view and drops 360 dp");
+	const auto row0 = bounds("con-row-0"), row1 = bounds("con-row-1");
+	Check(Near(row0.height,16*dp,.05f) && Near(row0.y+row0.height,log.y+log.height,.5f),"row 0 stands at the log's foot, 16 dp tall");
+	Check(Near(row0.y-row1.y,16*dp,.05f) && Near(row0.x,log.x,.01f),"each row stands a row above the one before");
+	const auto run0 = bounds("con-row-0-s0"), run1 = bounds("con-row-0-s1");
+	Check(Near(run0.x,row0.x,.01f) && Near(run1.x,run0.x+run0.width,.6f),"a row's runs are set flush, the first at the row's start");
+	std::vector<float> carets;
+	Check(runtime.QueryTextCarets("con-measure","]map game/airdefense1",carets) && carets.size() == 22 && carets[0] == 0,
+		"the console measures a row's carets in the log's font");
+	Check(Near(carets[5],run0.width,.6f) && Near(carets[21],run0.width+run1.width,1.2f),"and they fall where the runs end");
+	bool ascending = true;
+	for (size_t i = 1; i < carets.size(); ++i) ascending = ascending && carets[i] > carets[i-1];
+	Check(ascending,"one caret a character, in order");
+	Check(!runtime.QueryTextCarets("con-panel","x",carets),"only a text node measures");
+	const auto colour = runtime.PresentedValue("con-row-0-s0","color");
+	Check(colour && Near(float(colour->data[0]),227/255.f,.01f) && Near(float(colour->data[1]),137/255.f,.01f) &&
+		Near(float(colour->data[2]),0,.01f),"a run takes the colour the console packed");
+	// The smoothed scroll moves the rows down by its fraction of a row.
+	Check(runtime.SetState({{"con.scroll",8.0}},error,0.2),"the console scrolls half a row");
+	runtime.Frame(viewport,0.22);
+	Check(Near(bounds("con-row-0").y,row0.y+8*dp,.05f),"the rows ride half a row lower");
+	// The panel slides by its top.
+	Check(runtime.SetState({{"con.top",-180.0}},error,0.3),"half drawn");
+	runtime.Frame(viewport,0.32);
+	Check(Near(bounds("con-panel").y,-180*dp,.5f),"the panel is half way down");
+	// A row's selection band, the edit line, the completion card.
+	Check(runtime.SetState({{"con.top",0.0},{"con.r1sl",20.0},{"con.r1sw",30.0},{"con.inBefore",std::string("g_sk")},
+		{"con.inSel",std::string("ill")},{"con.inAfter",std::string(" 2")},{"con.caretStart",false},{"con.caretEnd",true},{"con.caretOn",true},
+		{"con.comp",true},{"con.compH",48.0},{"con.compW",300.0},{"con.cm0n",std::string("g_skill")},{"con.cm0v",std::string("1")},
+		{"con.cm0m",true},{"con.compSel",0.0}},error,0.4),"the console selects, edits and completes");
+	runtime.Frame(viewport,0.42);
+	const auto band = bounds("con-row-1-sel");
+	Check(text("con-row-1-sel","display") == "block" && Near(band.x,bounds("con-row-1").x+20*dp,.05f) && Near(band.width,30*dp,.05f),
+		"a selected row's band stands where the console measured it");
+	Check(text("con-row-0-sel","display") == "none","an unselected row has none");
+	const auto before = bounds("con-in-before"), selected = bounds("con-in-sel"), after = bounds("con-in-after");
+	Check(Near(selected.x,before.x+before.width,.6f) && Near(after.x,selected.x+selected.width,.6f),
+		"the edit line's text before, in and after the selection reads on");
+	Check(text("con-caret-b","display") == "block" && text("con-caret-a","display") == "none","the caret stands at the selection's end that holds it");
+	Check(Near(bounds("con-in-before").x,bounds("con-in-view").x,.01f),"the visible slice starts at the field's view");
+	const auto card = bounds("con-comp"), field = bounds("con-field");
+	Check(text("con-comp","display") == "block" && Near(card.height,48*dp,.05f) && Near(card.width,300*dp,.05f) &&
+		card.y+card.height <= field.y+.5f,"the completion card stands over the edit line at the size the console asks");
+	Check(text("con-comp-row-0-sel","display") == "block" && text("con-comp-row-1-sel","display") == "none","the console's choice is lit");
+	const auto value = runtime.PresentedValue("con-comp-row-0-value","color");
+	Check(value && Near(float(value->data[0]),0xE3/255.f,.01f),"a CVar changed from its default shows its value in orange");
+	// Notify lines while the console is up.
+	Check(runtime.SetState({{"con.open",false},{"con.n0on",true},{"con.n0s0",std::string("saved")}},error,0.5),"a notify line");
+	runtime.Frame(viewport,0.52);
+	Check(text("con-panel","display") == "none" && text("con-note-0","display") == "flex" && text("con-note-1","display") == "none",
+		"the notify lines show at the head while the panel is away");
 }
 
 // The retained GAME OPTIONS page (tools/ui/retained_game.py): five tabs of
@@ -6461,6 +6577,10 @@ int main(int argc, char** argv) {
  if (argc == 3 && std::string(argv[1]) == "--keyboard") {
      ScreenHost host; CheckKeyboard(host,argv[2]);
      std::printf("on-screen keyboard: %d checks passed\n",checks); return 0;
+ }
+ if (argc == 3 && std::string(argv[1]) == "--console") {
+     ScreenHost host; CheckConsole(host,argv[2]);
+     std::printf("console panel: %d checks passed\n",checks); return 0;
  }
  if (argc == 3 && std::string(argv[1]) == "--game") {
      ScreenHost host; CheckGamePage(host,argv[2]);

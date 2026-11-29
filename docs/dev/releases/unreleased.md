@@ -10,6 +10,16 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **A modern console you can use with a controller.** The console now drops
+  down as a clean, translucent panel in the style of the new menus, with sharp
+  scalable text in colour, a proper scrollbar, a completion list that shows
+  each setting's value and a count of new lines while you scroll back. Bind
+  `toggleConsole` to a controller button and it opens without a keyboard; an
+  on-screen keyboard appears under it with keys to complete, recall earlier
+  commands and scroll, and touch screens and VR headsets can use it as well.
+  `con_retained 0` brings back the classic console. See
+  [the console with a controller](../../user/input-settings.md#the-console-with-a-controller-touch-or-a-headset).
+
 - **New effects one click away.** A new **Experimental** tab in Settings >
   Display turns on openQ4's newest rendering effects without the console:
   volumetric lighting whose beams stop at shadows, screen-space reflections
@@ -616,6 +626,17 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **The console is redrawn in the new interface's style, and works without a
+  keyboard.** It drops down as a panel with scalable Profont text, coloured
+  output, a thin scrollbar, a completion list with each setting's value (in
+  orange where it differs from the default), a count of the lines below a
+  scrolled-back view and a framed command line. Its keys and mouse editing,
+  selection and scrolling are the console's own, unchanged. `toggleConsole`
+  opens it from any bound button, and the
+  on-screen keyboard types into it, with keys for completion, history and
+  scrolling, on a controller, a touch screen or in a headset. `con_retained 0`
+  draws the classic console, which also stays in use with the stock interface
+  (`ui_retained 0`).
 - **Enhanced Physics behaves more like real objects, and costs less.** With
   the optional **Enhanced Physics** setting on, crates and barrels now tumble
   when a blast throws them instead of sliding upright, a light object hit by a

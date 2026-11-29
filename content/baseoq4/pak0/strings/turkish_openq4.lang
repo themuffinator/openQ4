@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Ekran kartı geride kaldığında 3D sahnenin çözünürlüğünü düşürür, yetiştiğinde yeniden yükseltir. Zamansal AA keskin bir görüntü oluşturur. HUD ve menüler tam çözünürlükte kalır. Hemen uygulanır."
 	"#str_233602"	"Dinamik çözünürlüğün 3D sahne için kullanabileceği en düşük çözünürlük, ekran çözünürlüğünün oranı olarak."
 	"#str_233603"	"Karakterleri işlemci yerine ekran kartında canlandırır. Görüntü aynıdır. Quake 4'ün kendi karakterleri o kadar hafiftir ki nadiren işe yarar. Yoğun animasyonlu modlar kazanç sağlayabilir. Hemen uygulanır."
+	"#str_233604"	"KONSOL"
+	"#str_233605"	"TAMAMLA"
 }

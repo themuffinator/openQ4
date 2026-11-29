@@ -6189,6 +6189,9 @@ def main() -> int:
     # The SETTINGS page's sections, each asking for its page.
     settings_sections = menu[menu.index('RETAINED_SETTINGS_SECTIONS[] = {'):menu.index('RETAINED_SETTINGS_SECTION_COUNT')]
     handled |= set(re.findall(r'\{ "(settings[A-Za-z]*)",', settings_sections))
+    # The on-screen keyboard's keys while it types into the console, each mapped to a console key.
+    console_keys = function_body(menu, 'void idSessionLocal::HandleConsoleKeyboardRequest(')
+    handled |= set(re.findall(r'\{ "(osk[A-Za-z]*)", openq4::CON_OSK_[A-Z_]+ \}', console_keys))
     assert allowlist == handled, f'allowlist {sorted(allowlist)} differs from session handlers {sorted(handled)}'
     for relative in ('content/baseoq4/pak0/guis/menu/title.rui', 'content/baseoq4/pak0/guis/menu/pause.rui',
                      'content/baseoq4/pak0/guis/menu/pause_strogg.rui', 'content/baseoq4/pak0/guis/loading/loading.rui',

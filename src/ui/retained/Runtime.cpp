@@ -4547,6 +4547,25 @@ bool Runtime::QueryTextFit(const std::string& id, std::string_view text, TextFit
 	result = candidate;
 	return true;
 }
+bool Runtime::QueryTextCarets(const std::string& id, std::string_view text, std::vector<float>& carets) const {
+	carets.clear();
+	if (!impl->document || !impl->services || !impl->canonical || text.size() > TextInputMaxBytes) return false;
+	const auto* node = impl->canonical->Model().FindNode(id);
+	if (!node || node->type != "text" || node->legacyText) return false;
+	auto* element = impl->CanonicalElement(id);
+	if (!element || !element->IsVisible(true)) return false;
+	const auto face = element->GetFontFaceHandle();
+	if (!face) return false;
+	if (text.empty()) { carets.push_back(0); return true; }
+	const auto run = impl->services->fonts.QueryRun(face,text,element->GetComputedValues().letter_spacing());
+	if (!run || !run->monotonicLtr || run->carets.size() != run->glyphs.size()+1) return false;
+	carets.reserve(run->carets.size());
+	for (const auto& caret : run->carets) {
+		if (!std::isfinite(caret.x)) { carets.clear(); return false; }
+		carets.push_back(caret.x);
+	}
+	return true;
+}
 bool Runtime::SetProperty(const std::string& id, const std::string& property, const std::string& value) {
     if(!Mutate())return false;
 

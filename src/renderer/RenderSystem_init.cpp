@@ -3070,6 +3070,10 @@ extension: "screenshot shots/view.png" always writes PNG. TGA stays the
 default because capture harnesses read screenshots/shot<n>.tga.
 ====================
 */
+// openQ4: the screenshot command puts the console away, as the stock one does;
+// this keeps it in the shot, for captures of the console itself.
+idCVar r_screenshotConsole( "r_screenshotConsole", "0", CVAR_RENDERER | CVAR_BOOL,
+	"1 keeps the console in a screenshot command's capture instead of putting it away first" );
 idCVar r_screenshotFormat( "r_screenshotFormat", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,
 		"file format of automatically named screenshots: 0 = TGA, 1 = PNG (compressed by image_pngCompressionLevel)", 0, 1 );
 
@@ -4353,7 +4357,9 @@ void R_ScreenShot_f( const idCmdArgs &args ) {
 	}
 
 	// put the console away
-	console->Close();
+	if ( !r_screenshotConsole.GetBool() ) {
+		console->Close();
+	}
 
 	tr.TakeScreenshot( width, height, checkname, blends, NULL );
 	if ( r_screenshotCaptureFailed ) {

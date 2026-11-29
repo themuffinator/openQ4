@@ -265,6 +265,7 @@ bool SessionMenuCommand(const std::string& command) {
         "noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsClear","controlsBack","controlsTouchLayout",
         "controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
         "oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel",
+        "oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown",
         "settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults",
         "joinConnect","joinSearch","joinSearchClear","joinSortNext",
         "mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction",
@@ -927,6 +928,9 @@ struct idUserInterfaceRetained::Impl {
 	}
 	bool interactive = true, interactiveSet = false, unique = false, active = false;
 	bool suspended = false, close = false, worldReported = false;
+	// openQ4: a view the pull-down console stands over keeps its input: the
+	// on-screen keyboard while it types into the console (UI_RetainedServeConsole).
+	bool servesConsole = false;
 	// openq4_retainedGui pointer placed the cursor: it shows although the
 	// hidden capture window reads as unfocused.
 	bool pointerPlaced = false;
@@ -1246,7 +1250,7 @@ struct idUserInterfaceRetained::Impl {
 		// a headset session's controllers drive menus the desktop window can't see
 		focus = Sys_SDL_IsGameWindowFocused() || VR_HasInputFocus();
 #endif
-		const bool pause = !active || !interactive || !focus || console->Active();
+		const bool pause = !active || !interactive || !focus || ( console->Active() && !servesConsole );
 		if (pause && !suspended) Quarantine(!focus);
 		suspended = pause;
 		return !pause;
@@ -2627,6 +2631,40 @@ bool UI_RetainedFieldSettled(idUserInterface* gui) {
 	if (!runtime) return true;
 	const auto widget = runtime->GetWidgetState(runtime->FocusedControl());
 	return !widget || !widget->pending;
+}
+
+bool UI_RetainedServeConsole(idUserInterface* gui, bool serves) {
+	const auto found = std::find(diagnosticViews.begin(),diagnosticViews.end(),gui);
+	if (found == diagnosticViews.end()) return false;
+	(*found)->impl->servesConsole = serves;
+	return true;
+}
+
+bool UI_RetainedNodeRect(idUserInterface* gui, const char* node, float& x, float& y, float& w, float& h) {
+	const auto found = std::find(diagnosticViews.begin(),diagnosticViews.end(),gui);
+	if (found == diagnosticViews.end() || !node) return false;
+	auto* runtime = (*found)->impl->RuntimeView();
+	Viewport viewport; Bounds bounds;
+	if (!runtime || !RetainedUI_DefaultViewport(viewport) || !runtime->GetBounds(node,bounds)) return false;
+	const CursorTransform transform(viewport);
+	if (transform.sx <= 0 || transform.sy <= 0 || !std::isfinite(bounds.x) || !std::isfinite(bounds.y) ||
+		!std::isfinite(bounds.width) || !std::isfinite(bounds.height)) return false;
+	x = (bounds.x-transform.ox)/transform.sx; y = (bounds.y-transform.oy)/transform.sy;
+	w = bounds.width/transform.sx; h = bounds.height/transform.sy;
+	return true;
+}
+
+bool UI_RetainedTextCarets(idUserInterface* gui, const char* node, const char* text, std::vector<float>& carets) {
+	carets.clear();
+	const auto found = std::find(diagnosticViews.begin(),diagnosticViews.end(),gui);
+	if (found == diagnosticViews.end() || !node || !text) return false;
+	auto* runtime = (*found)->impl->RuntimeView();
+	Viewport viewport;
+	if (!runtime || !RetainedUI_DefaultViewport(viewport) || !runtime->QueryTextCarets(node,text,carets)) return false;
+	const CursorTransform transform(viewport);
+	if (transform.sx <= 0) { carets.clear(); return false; }
+	for (float& caret : carets) caret /= transform.sx;
+	return true;
 }
 
 bool UI_RetainedPointerOver(idUserInterface* gui, const char* node) {

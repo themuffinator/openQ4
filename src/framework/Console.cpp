@@ -32,8 +32,15 @@ If you have questions concerning this license or the applicable additional terms
 #include "Session_local.h"
 #include "ConsoleCompletion.h"
 #include "ConsoleInput.h"
+#include "ConsolePresentation.h"
 #include "NativeInputPublications.h"
 #include "../ui/PointerCursor.h"
+#ifndef ID_DEDICATED
+#include "../ui/UserInterfaceRetained.h"
+#endif
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 void SCR_DrawTextLeftAlign( float &y, const char *text, ... ) id_attribute((format(printf,2,3)));
 void SCR_DrawTextRightAlign( float &y, const char *text, ... ) id_attribute((format(printf,2,3)));
@@ -101,6 +108,19 @@ public:
 	void				UpdateLayoutMetrics( bool force = false );
 
 	int					GetLineWidth( void ) const { return lineWidth; }
+
+	// openQ4 (PAD-05): the on-screen keyboard typing into the console.
+	int					KeyboardPreference( void ) const { return keyboardPreference; }
+	void				SetKeyboard( bool shown, float top ) { keyboardShown = shown; keyboardTop = top; }
+	void				KeyboardKey( int key, int character );
+	void				PointerPosition( float &px, float &py ) { EnsureMouseInitialized(); px = mouseX; py = mouseY; }
+	void				ToggleFromCommand( void ) {
+		if ( keyCatching ) {
+			CloseFromInput();
+		} else if ( session == NULL || !session->IsMainMenuIntroPlaying() ) {
+			OpenForInput( false );
+		}
+	}
 	float				GetSmallCharWidth( void ) const { return smallCharWidth; }
 	float				GetBigCharWidth( void ) const { return bigCharWidth; }
 
@@ -237,6 +257,30 @@ private:
 	void				DrawNotify();
 	void				DrawSolidConsole( float frac );
 
+	// openQ4: the retained presentation (guis/console.rui, ConsolePresentation.h).
+	struct retainedLayout_t {
+		bool			valid;				// the boxes below come from a laid-out panel
+		float			dpX, dpY;			// virtual units per dp
+		float			panel[4], log[4], row0[4], input[4], keys[4], scroll[4], comp[4], compScroll[4];
+		float			logAdvance, inputAdvance;	// a column of the log's and the edit line's fonts
+	};
+	bool				RetainedPresentation( void );
+	bool				DrawRetained( float open, bool forced );
+	void				PublishRetained( float open, bool forced );
+	void				PublishRetainedRuns( const char *prefix, const std::string &utf8, const int *colours, int count );
+	void				ReadRetainedLayout( void );
+	bool				GetRetainedRect( const float *box, float &x, float &y, float &w, float &h ) const;
+	int					RetainedLineText( int line, std::string &utf8, int *colours ) const;
+	bool				RetainedCarets( const char *node, const std::string &text, std::vector<float> &carets ) const;
+	int					RetainedLogColumn( int line, float x ) const;
+	int					RetainedInputColumn( float x ) const;
+	int					InputWidthInChars( void ) const;
+#ifndef ID_DEDICATED
+	void				PublishString( const char *name, const char *value );
+	void				PublishNumber( const char *name, float value );
+	void				PublishBool( const char *name, bool value );
+#endif
+
 	void				SetDisplayFraction( float frac );
 	void				UpdateDisplayFraction( void );
 	short *				LinePtr( int line );
@@ -345,6 +389,19 @@ private:
 	static idCVar		con_scrollSmoothSpeed;
 	static idCVar		con_completionPopup;
 	static idCVar		con_scrollLines;
+	static idCVar		con_retained;
+
+	idUserInterface *	retainedGui;		// guis/console.rui, NULL until the console first draws with it
+	bool				retainedUnavailable;	// it is missing or failed: the classic console for the session
+	bool				retainedDrawn;		// the panel drew last frame: the pointer uses its layout
+	bool				retainedPending;	// state published since the last StateChanged
+	bool				retainedNotify;		// notify lines show
+	retainedLayout_t	retainedLayout;
+	std::unordered_map<std::string, std::string>	retainedState;	// what was last published, by state name
+	int					keyboardPreference;	// the keyboard key: -1 hidden, 0 as the input asks, 1 shown
+	bool				keyboardShown;		// the on-screen keyboard types into the console
+	float				keyboardTop;		// its panel's top, in dp on the 720 dp canvas
+	bool				keysHot;			// the pointer is over the keyboard key
 
 	const idMaterial *	whiteShader;
 	const idMaterial *	consoleShader;
@@ -366,6 +423,8 @@ idCVar idConsoleLocal::con_scrollSmooth( "con_scrollSmooth", "1", CVAR_BOOL | CV
 idCVar idConsoleLocal::con_scrollSmoothSpeed( "con_scrollSmoothSpeed", "24", CVAR_FLOAT | CVAR_SYSTEM | CVAR_ARCHIVE, "slowest speed of the scrollback smoothing, in lines per second; longer jumps move faster", 1.0f, 96.0f );
 idCVar idConsoleLocal::con_completionPopup( "con_completionPopup", "1", CVAR_BOOL | CVAR_SYSTEM | CVAR_ARCHIVE, "show the live console completion popup while typing" );
 idCVar idConsoleLocal::con_scrollLines( "con_scrollLines", "6", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE, "mouse wheel / page scroll step in console lines", 1.0f, 64.0f );
+idCVar idConsoleLocal::con_retained( "con_retained", "1", CVAR_BOOL | CVAR_SYSTEM | CVAR_ARCHIVE,
+	"draw the console with the retained interface (guis/console.rui) while ui_retained is on; 0 draws the classic character console" );
 
 static float Con_GetConsoleXScale( void ) {
 	const float baseAspect = 4.0f / 3.0f;
@@ -404,11 +463,16 @@ void idConsoleLocal::UpdateLayoutMetrics( bool force ) {
 	const float maxBigCharWidth = maxSmallCharWidth * ( static_cast<float>( BIGCHAR_WIDTH ) / static_cast<float>( SMALLCHAR_WIDTH ) );
 	const float newSmallCharWidth = idMath::ClampFloat( 1.0f, maxSmallCharWidth, SMALLCHAR_WIDTH * xScale );
 	const float newBigCharWidth = idMath::ClampFloat( 2.0f, maxBigCharWidth, BIGCHAR_WIDTH * xScale );
-	const int computedWidth = idMath::FtoiFast( SCREEN_WIDTH / newSmallCharWidth ) - 2;
+	int computedWidth = idMath::FtoiFast( SCREEN_WIDTH / newSmallCharWidth ) - 2;
+	// openQ4: the retained panel wraps the log at its own width, in its font
+	if ( retainedLayout.valid && retainedLayout.logAdvance > 0.0f ) {
+		computedWidth = idMath::FtoiFast( retainedLayout.log[2] / retainedLayout.logAdvance );
+	}
 	const int newLineWidth = idMath::ClampInt( CON_MIN_LINE_WIDTH, CON_LINE_STRIDE - 1, computedWidth );
 
 	if ( !force &&
 		lineWidth == newLineWidth &&
+		consoleField.GetWidthInChars() == InputWidthInChars() &&
 		idMath::Fabs( smallCharWidth - newSmallCharWidth ) < 0.001f &&
 		idMath::Fabs( bigCharWidth - newBigCharWidth ) < 0.001f ) {
 		return;
@@ -418,7 +482,7 @@ void idConsoleLocal::UpdateLayoutMetrics( bool force ) {
 	smallCharWidth = newSmallCharWidth;
 	bigCharWidth = newBigCharWidth;
 
-	consoleField.SetWidthInChars( lineWidth );
+	consoleField.SetWidthInChars( InputWidthInChars() );
 	for ( int i = 0; i < COMMAND_HISTORY; ++i ) {
 		historyEditLines[i].SetWidthInChars( lineWidth );
 	}
@@ -1406,6 +1470,19 @@ static void Con_PointerTest_f( const idCmdArgs &args ) {
 Con_Dump_f
 ==============
 */
+/*
+==================
+Con_Toggle_f
+
+openQ4: opens or closes the console as its key does, for a controller button,
+a touch control or a headset's binding: there is no console key to reach
+without a keyboard.
+==================
+*/
+static void Con_Toggle_f( const idCmdArgs &args ) {
+	localConsole.ToggleFromCommand();
+}
+
 static void Con_Dump_f( const idCmdArgs &args ) {
 	if ( args.Argc() != 2 ) {
 		common->Printf( "usage: conDump <filename>\n" );
@@ -1497,6 +1574,17 @@ void idConsoleLocal::Init( void ) {
 	completionFuzzyNeedle[0] = '\0';
 	whiteShader = NULL;
 	consoleShader = NULL;
+	retainedGui = NULL;
+	retainedUnavailable = false;
+	retainedDrawn = false;
+	retainedPending = false;
+	retainedNotify = false;
+	memset( &retainedLayout, 0, sizeof( retainedLayout ) );
+	retainedState.clear();
+	keyboardPreference = 0;
+	keyboardShown = false;
+	keyboardTop = 0.0f;
+	keysHot = false;
 	nextHistoryLine = 0;
 	historyLine = 0;
 	commandHistoryLoaded = false;
@@ -1509,6 +1597,7 @@ void idConsoleLocal::Init( void ) {
 
 	cmdSystem->AddCommand( "clear", Con_Clear_f, CMD_FL_SYSTEM, "clears the console" );
 	cmdSystem->AddCommand( "conDump", Con_Dump_f, CMD_FL_SYSTEM, "dumps the console text to a file" );
+	cmdSystem->AddCommand( "toggleConsole", Con_Toggle_f, CMD_FL_SYSTEM, "opens or closes the console, as its key does (bind it to a controller button)" );
 	cmdSystem->AddCommand( "latencyFlashTest", Con_LatencyFlashTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT, "arms com_latencyFlash as an attack press would, without device input" );
 	cmdSystem->AddCommand( "conPointerTest", Con_PointerTest_f, CMD_FL_SYSTEM | CMD_FL_CHEAT, "opens the console with its pointer at x y of the 640x480 screen, without device input" );
 }
@@ -1520,8 +1609,12 @@ idConsoleLocal::Shutdown
 */
 void idConsoleLocal::Shutdown( void ) {
 	SaveCommandHistory();
+	// the interface's manager owns the document's view and goes with it
+	retainedGui = NULL;
+	retainedDrawn = false;
 	cmdSystem->RemoveCommand( "clear" );
 	cmdSystem->RemoveCommand( "conDump" );
+	cmdSystem->RemoveCommand( "toggleConsole" );
 }
 
 /*
@@ -1596,6 +1689,9 @@ void	idConsoleLocal::Close() {
 	ClearTextDragState();
 	InvalidateCompletionState();
 	ClearNotifyLines();
+	retainedDrawn = false;
+	keyboardPreference = 0;
+	keysHot = false;
 }
 
 /*
@@ -1642,6 +1738,7 @@ void idConsoleLocal::OpenForInput( bool reduced ) {
 	openq4::NativeInputBeforeInputBlockerChange();
 	keyCatching = true;
 	focus = CON_FOCUS_INPUT;
+	keyboardPreference = 0;
 	mouseInitialized = false;
 	scrollbarDragging = false;
 	completionScrollbarDragging = false;
@@ -1966,6 +2063,9 @@ idConsoleLocal::GetLogRowCount
 ================
 */
 int idConsoleLocal::GetLogRowCount( void ) const {
+	if ( retainedDrawn ) {
+		return Max( 1, idMath::FtoiFast( retainedLayout.log[3] / retainedLayout.row0[3] ) );
+	}
 	int rows = vislines / SMALLCHAR_HEIGHT - GetFooterRows() + 1;
 	if ( rows < 1 ) {
 		rows = 1;
@@ -2001,6 +2101,14 @@ idConsoleLocal::GetConsoleRect
 ================
 */
 void idConsoleLocal::GetConsoleRect( float &x, float &y, float &w, float &h ) const {
+	// the retained panel: the view's width, down to its foot
+	if ( GetRetainedRect( retainedLayout.panel, x, y, w, h ) ) {
+		h += y;
+		x = 0.0f;
+		y = 0.0f;
+		w = SCREEN_WIDTH;
+		return;
+	}
 	x = 0.0f;
 	y = 0.0f;
 	w = SCREEN_WIDTH;
@@ -2022,6 +2130,9 @@ idConsoleLocal::GetLogAreaRect
 ================
 */
 void idConsoleLocal::GetLogAreaRect( float &x, float &y, float &w, float &h ) const {
+	if ( GetRetainedRect( retainedLayout.log, x, y, w, h ) ) {
+		return;
+	}
 	float consoleX, consoleY, consoleW, consoleH;
 	GetConsoleRect( consoleX, consoleY, consoleW, consoleH );
 
@@ -2044,6 +2155,9 @@ idConsoleLocal::GetInputAreaRect
 ================
 */
 bool idConsoleLocal::GetInputAreaRect( float &x, float &y, float &w, float &h ) const {
+	if ( retainedDrawn ) {
+		return GetRetainedRect( retainedLayout.input, x, y, w, h );
+	}
 	float consoleX, consoleY, consoleW, consoleH;
 	GetConsoleRect( consoleX, consoleY, consoleW, consoleH );
 
@@ -2099,6 +2213,10 @@ int idConsoleLocal::GetInputCursorFromMouse( void ) const {
 		return consoleField.GetCursor();
 	}
 
+	if ( retainedDrawn ) {
+		return RetainedInputColumn( mouseX );
+	}
+
 	int prestep, drawLen;
 	GetInputDrawInfo( prestep, drawLen );
 	int cursor = prestep + idMath::FtoiFast( ( mouseX - inputX ) / smallCharWidth + 0.5f );
@@ -2119,6 +2237,23 @@ bool idConsoleLocal::GetLogPositionFromMouse( int &line, int &column ) const {
 	GetLogAreaRect( logX, logY, logW, logH );
 	if ( mouseX < logX || mouseX > logX + logW || mouseY < logY || mouseY > logY + logH ) {
 		return false;
+	}
+
+	// openQ4: the retained panel's rows ride the smoothed scroll under their
+	// places, the newest at the foot, and a column is found among the carets
+	// of the text the panel set
+	if ( retainedDrawn ) {
+		int rowLine = idMath::FtoiFast( displayLine );
+		if ( static_cast<float>( rowLine ) < displayLine ) {
+			++rowLine;
+		}
+		const float rowH = retainedLayout.row0[3];
+		const float foot = retainedLayout.log[1] + retainedLayout.log[3] + ( rowLine - displayLine ) * rowH;
+		const int slot = Max( 0, idMath::FtoiFast( ( foot - mouseY ) / rowH ) );
+		line = rowLine - slot;
+		column = RetainedLogColumn( line, mouseX );
+		ClampLogPosition( line, column );
+		return true;
 	}
 
 	const int rows = GetLogRowCount();
@@ -2217,6 +2352,29 @@ bool idConsoleLocal::GetScrollbarGeometry( float hoverFrac, float &trackX, float
 
 	if ( !GetScrollRange( minDisplay, maxDisplay, &filled ) ) {
 		return false;
+	}
+
+	// openQ4: the retained panel's bar, at its lane's trailing side as drawn
+	if ( retainedDrawn ) {
+		float laneX, laneW;
+		if ( !GetRetainedRect( retainedLayout.scroll, laneX, trackY, laneW, trackH ) ) {
+			return false;
+		}
+		const float right = laneX + laneW;
+		trackW = ( CON_SCROLLBAR_BASE_WIDTH + CON_SCROLLBAR_HOVER_GROW * hoverFrac ) * retainedLayout.dpX;
+		trackX = right - trackW;
+		if ( hitX != NULL ) {
+			*hitX = laneX - CON_SCROLLBAR_HIT_PAD * retainedLayout.dpX;
+		}
+		if ( hitW != NULL ) {
+			*hitW = laneW + 2.0f * CON_SCROLLBAR_HIT_PAD * retainedLayout.dpX;
+		}
+		float top, size;
+		const float position = ( maxDisplay <= minDisplay ) ? 1.0f : ( displayLine - minDisplay ) / static_cast<float>( maxDisplay - minDisplay );
+		oq4console::ThumbPercent( GetLogRowCount(), filled, position, 6.0f, top, size );
+		thumbY = trackY + trackH * top / 100.0f;
+		thumbH = trackH * size / 100.0f;
+		return true;
 	}
 
 	GetConsoleRect( consoleX, consoleY, consoleW, consoleH );
@@ -3756,6 +3914,14 @@ bool idConsoleLocal::GetCompletionPopupGeometry( float &popupX, float &popupY, f
 	ClampCompletionScroll( false );
 	first = completionScroll;
 
+	// openQ4: the retained panel's card, as it was laid out
+	if ( retainedDrawn ) {
+		if ( !GetRetainedRect( retainedLayout.comp, popupX, popupY, popupW, popupH ) ) {
+			popupX = popupY = popupW = popupH = 0.0f;
+		}
+		return true;
+	}
+
 	int longest = Max( 8, completionPopupChars );
 
 	float consoleX, consoleY, consoleW, consoleH;
@@ -3817,6 +3983,28 @@ bool idConsoleLocal::GetCompletionScrollbarGeometry( float hoverFrac, float &tra
 		return false;
 	}
 
+	if ( retainedDrawn ) {
+		float laneX, laneW;
+		if ( !GetRetainedRect( retainedLayout.compScroll, laneX, trackY, laneW, trackH ) ) {
+			return false;
+		}
+		const float right = laneX + laneW;
+		trackW = ( CON_SCROLLBAR_BASE_WIDTH + CON_SCROLLBAR_HOVER_GROW * hoverFrac ) * retainedLayout.dpX;
+		trackX = right - trackW;
+		if ( hitX != NULL ) {
+			*hitX = laneX - CON_SCROLLBAR_HIT_PAD * retainedLayout.dpX;
+		}
+		if ( hitW != NULL ) {
+			*hitW = laneW + 2.0f * CON_SCROLLBAR_HIT_PAD * retainedLayout.dpX;
+		}
+		float top, size;
+		const int maxScroll = completionCount - visibleCount;
+		oq4console::ThumbPercent( visibleCount, completionCount, maxScroll > 0 ? static_cast<float>( first ) / maxScroll : 0.0f, 12.0f, top, size );
+		thumbY = trackY + trackH * top / 100.0f;
+		thumbH = trackH * size / 100.0f;
+		return true;
+	}
+
 	const float contentY = popupY + 2.0f;
 	const float contentH = visibleCount * SMALLCHAR_HEIGHT;
 	GetScrollbarFrameGeometry( popupX + 1.0f, popupW - 2.0f, contentY, contentH, hoverFrac, trackX, trackY, trackW, trackH, hitX, hitW );
@@ -3838,6 +4026,19 @@ bool idConsoleLocal::GetCompletionSelectionFromMouse( int &selection ) {
 
 	if ( !GetCompletionPopupGeometry( popupX, popupY, popupW, popupH, first, visibleCount ) ) {
 		return false;
+	}
+	if ( retainedDrawn ) {
+		const float rowsTop = popupY + oq4console::RETAINED_COMPLETION_PAD * retainedLayout.dpY;
+		const float rowH = oq4console::RETAINED_COMPLETION_ROW_HEIGHT * retainedLayout.dpY;
+		if ( rowH <= 0.0f || mouseX < popupX || mouseX > popupX + popupW || mouseY < rowsTop || mouseY >= rowsTop + visibleCount * rowH ) {
+			return false;
+		}
+		const int row = idMath::FtoiFast( ( mouseY - rowsTop ) / rowH );
+		if ( row < 0 || row >= visibleCount ) {
+			return false;
+		}
+		selection = first + row;
+		return true;
 	}
 	if ( mouseX < popupX || mouseX > popupX + popupW || mouseY < popupY + 2.0f || mouseY >= popupY + 2.0f + visibleCount * SMALLCHAR_HEIGHT ) {
 		return false;
@@ -4248,6 +4449,15 @@ bool idConsoleLocal::MouseKeyEvent( int key, bool down ) {
 		return true;
 	}
 
+	// openQ4 (PAD-05): the retained panel's keyboard key shows or hides the
+	// on-screen keyboard
+	float keysX, keysY, keysW, keysH;
+	if ( key == K_MOUSE1 && GetRetainedRect( retainedLayout.keys, keysX, keysY, keysW, keysH ) &&
+		mouseX >= keysX && mouseX <= keysX + keysW && mouseY >= keysY && mouseY <= keysY + keysH ) {
+		keyboardPreference = keyboardShown ? -1 : 1;
+		return true;
+	}
+
 	if ( key == K_MOUSE1 && popupActive && !IsPointInCompletionPopup( mouseX, mouseY ) ) {
 		DismissCompletionPopup();
 		dismissedCompletionPopup = true;
@@ -4436,7 +4646,7 @@ void idConsoleLocal::KeyDownEvent( int key ) {
 		historyDraft.Clear();
 
 		consoleField.Clear();
-		consoleField.SetWidthInChars( lineWidth );
+		consoleField.SetWidthInChars( InputWidthInChars() );
 		ClearInputSelection();
 		ClearLogSelection();
 		focus = CON_FOCUS_INPUT;
@@ -4509,7 +4719,7 @@ void idConsoleLocal::RecallHistoryLine( int line ) {
 		consoleField = historyEditLines[historyLine % COMMAND_HISTORY];
 		consoleField.SetCursor( consoleField.GetLength() );
 	}
-	consoleField.SetWidthInChars( lineWidth );
+	consoleField.SetWidthInChars( InputWidthInChars() );
 	consoleField.ClampCursorAndScroll();
 	ClearInputSelection();
 	ClearLogSelection();
@@ -4723,6 +4933,656 @@ void idConsoleLocal::Print( const char *txt ) {
 
 	PrintToBuffer( txt, true );
 }
+
+
+/*
+==============================================================================
+
+RETAINED PRESENTATION (openQ4)
+
+The console is drawn by guis/console.rui while con_retained and ui_retained
+are on and the document loads. The console keeps its model and its input;
+each frame it is down it publishes what shows, the document lays it out, and
+the boxes it laid out and the carets of the text it set come back for the
+pointer: ConsolePresentation.h holds the rules between the two. The classic
+character console stays for con_retained 0, the stock interface, a build or
+an install without the document, a document that fails, and the editors.
+
+==============================================================================
+*/
+
+static const char *const RETAINED_CONSOLE_GUI = "guis/console.rui";
+
+#ifndef ID_DEDICATED
+/*
+================
+Con_RetainedColour
+
+A console cell's colour as the document's 0xRRGGBB number. The console's own
+colour, which the classic console draws in its orange, is the panel's light
+text; black, which cannot show on the panel, is a dark grey.
+================
+*/
+static int Con_RetainedColour( int index ) {
+	if ( index == idStr::ColorIndex( C_COLOR_CONSOLE ) ) {
+		return 0xDCD6C4;
+	}
+	if ( index == idStr::ColorIndex( C_COLOR_BLACK ) || index == 0 ) {
+		return 0x5C5C5C;
+	}
+	const idVec4 &colour = idStr::ColorForIndex( index );
+	return oq4console::PackColour( colour[0], colour[1], colour[2] );
+}
+#endif
+
+/*
+================
+Con_AppendCellUtf8
+
+A console cell or edit-line byte, a character of the active code page, as UTF-8.
+================
+*/
+static void Con_AppendCellUtf8( std::string &out, int cell ) {
+	unsigned int codePoint = LangDict_UnicodeForByte( cell & 0xff );
+	if ( codePoint == 0 || codePoint < ' ' ) {
+		codePoint = '?';
+	}
+	if ( codePoint < 0x80 ) {
+		out += static_cast<char>( codePoint );
+	} else if ( codePoint < 0x800 ) {
+		out += static_cast<char>( 0xC0 | ( codePoint >> 6 ) );
+		out += static_cast<char>( 0x80 | ( codePoint & 0x3F ) );
+	} else {
+		out += static_cast<char>( 0xE0 | ( codePoint >> 12 ) );
+		out += static_cast<char>( 0x80 | ( ( codePoint >> 6 ) & 0x3F ) );
+		out += static_cast<char>( 0x80 | ( codePoint & 0x3F ) );
+	}
+}
+
+/*
+================
+idConsoleLocal::RetainedPresentation
+
+Whether the retained panel presents the console this frame, loading the
+document the first time. A document that is missing, fails to load or stops
+drawing hands the console back to the classic drawing for the session.
+================
+*/
+bool idConsoleLocal::RetainedPresentation( void ) {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	const bool wanted = con_retained.GetBool() && cvarSystem->GetCVarBool( "ui_retained" ) && !com_editorActive &&
+		uiManager != NULL && fileSystem != NULL && renderSystem != NULL;
+	if ( !wanted || retainedUnavailable ) {
+		if ( retainedLayout.valid ) {
+			// back to the classic console: its own line width again
+			retainedLayout.valid = false;
+			retainedDrawn = false;
+			UpdateLayoutMetrics();
+		}
+		return false;
+	}
+	if ( retainedGui != NULL && UI_RetainedViewFailed( retainedGui ) ) {
+		common->Warning( "console: '%s' stopped drawing; the classic console presents instead", RETAINED_CONSOLE_GUI );
+		retainedGui = NULL;
+		retainedUnavailable = true;
+		return RetainedPresentation();
+	}
+	if ( retainedGui == NULL ) {
+		if ( fileSystem->ReadFile( RETAINED_CONSOLE_GUI, NULL, NULL ) <= 0 ) {
+			retainedUnavailable = true;
+			return false;
+		}
+		retainedGui = uiManager->FindGui( RETAINED_CONSOLE_GUI, true, false, true );
+		if ( retainedGui == NULL ) {
+			common->Warning( "console: '%s' could not be loaded; the classic console presents instead", RETAINED_CONSOLE_GUI );
+			retainedUnavailable = true;
+			return false;
+		}
+		// The console takes its own input and draws its own pointer.
+		retainedGui->SetInteractive( false );
+		retainedState.clear();
+		retainedPending = false;
+	}
+	return true;
+#endif
+}
+
+#ifndef ID_DEDICATED
+void idConsoleLocal::PublishString( const char *name, const char *value ) {
+	std::string &last = retainedState[name];
+	const std::string next = std::string( "s" ) + value;
+	if ( last == next ) {
+		return;
+	}
+	last = next;
+	retainedGui->SetStateString( name, value );
+	retainedPending = true;
+}
+
+void idConsoleLocal::PublishNumber( const char *name, float value ) {
+	if ( !( value == value ) ) {
+		value = 0.0f;
+	}
+	char text[32];
+	idStr::snPrintf( text, sizeof( text ), "n%.3f", value );
+	std::string &last = retainedState[name];
+	if ( last == text ) {
+		return;
+	}
+	last = text;
+	retainedGui->SetStateFloat( name, value );
+	retainedPending = true;
+}
+
+void idConsoleLocal::PublishBool( const char *name, bool value ) {
+	std::string &last = retainedState[name];
+	const char *next = value ? "b1" : "b0";
+	if ( last == next ) {
+		return;
+	}
+	last = next;
+	retainedGui->SetStateBool( name, value );
+	retainedPending = true;
+}
+#endif
+
+/*
+================
+idConsoleLocal::RetainedLineText
+
+A log line as the document sets it: its cells to the last that is not a space,
+as UTF-8, and each cell's colour. A space takes the colour before it, so it
+never starts a run of its own.
+================
+*/
+int idConsoleLocal::RetainedLineText( int line, std::string &utf8, int *colours ) const {
+	utf8.clear();
+	if ( line < 0 || line > current || current - line >= CON_MAX_TOTAL_LINES ) {
+		return 0;
+	}
+	const short *cells = LinePtr( line );
+	int count = lineWidth;
+	while ( count > 0 && ( cells[count - 1] & 0xff ) == ' ' ) {
+		--count;
+	}
+	int colour = count > 0 ? ( cells[0] >> 8 ) & 0xff : 0;
+	for ( int i = 0; i < count; ++i ) {
+		const int cell = cells[i] & 0xff;
+		if ( cell != ' ' ) {
+			colour = ( cells[i] >> 8 ) & 0xff;
+		}
+		if ( colours != NULL ) {
+			colours[i] = colour;
+		}
+		Con_AppendCellUtf8( utf8, cell );
+	}
+	return count;
+}
+
+/*
+================
+idConsoleLocal::RetainedCarets
+
+The carets of `text` in a measuring node's font, in virtual units from the
+text's start. False while the document has not laid out.
+================
+*/
+bool idConsoleLocal::RetainedCarets( const char *node, const std::string &text, std::vector<float> &carets ) const {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	return retainedGui != NULL && UI_RetainedTextCarets( retainedGui, node, text.c_str(), carets ) && !carets.empty();
+#endif
+}
+
+/*
+================
+idConsoleLocal::RetainedLogColumn
+
+The column of log line `line` a pointer at virtual `x` is over.
+================
+*/
+int idConsoleLocal::RetainedLogColumn( int line, float x ) const {
+	std::string text;
+	const int count = RetainedLineText( line, text, NULL );
+	std::vector<float> carets;
+	const float local = x - retainedLayout.log[0];
+	if ( count <= 0 || !RetainedCarets( "con-measure", text, carets ) ) {
+		return idMath::ClampInt( 0, lineWidth, idMath::FtoiFast( local / retainedLayout.logAdvance + 0.5f ) );
+	}
+	return oq4console::NearestCaret( carets.data(), static_cast<int>( carets.size() ), local, retainedLayout.logAdvance, lineWidth );
+}
+
+/*
+================
+idConsoleLocal::RetainedInputColumn
+
+The edit line's cursor position a pointer at virtual `x` is over.
+================
+*/
+int idConsoleLocal::RetainedInputColumn( float x ) const {
+	int prestep, drawLen;
+	GetInputDrawInfo( prestep, drawLen );
+	const char *buffer = consoleField.GetBuffer();
+	std::string text;
+	for ( int i = 0; i < drawLen; ++i ) {
+		Con_AppendCellUtf8( text, static_cast<unsigned char>( buffer[prestep + i] ) );
+	}
+	const float local = x - retainedLayout.input[0];
+	std::vector<float> carets;
+	int column;
+	if ( drawLen > 0 && RetainedCarets( "con-in-measure", text, carets ) ) {
+		column = oq4console::NearestCaret( carets.data(), static_cast<int>( carets.size() ), local, retainedLayout.inputAdvance, drawLen );
+	} else {
+		column = idMath::FtoiFast( local / retainedLayout.inputAdvance + 0.5f );
+	}
+	return idMath::ClampInt( 0, consoleField.GetLength(), prestep + idMath::ClampInt( 0, drawLen, column ) );
+}
+
+/*
+================
+idConsoleLocal::InputWidthInChars
+
+How many characters the edit line shows: the field's width in the retained
+panel, the line's in the classic console.
+================
+*/
+int idConsoleLocal::InputWidthInChars( void ) const {
+	if ( retainedLayout.valid && retainedLayout.inputAdvance > 0.0f ) {
+		return idMath::ClampInt( CON_MIN_LINE_WIDTH, MAX_EDIT_LINE - 2,
+			idMath::FtoiFast( retainedLayout.input[2] / retainedLayout.inputAdvance ) );
+	}
+	return lineWidth;
+}
+
+/*
+================
+idConsoleLocal::ReadRetainedLayout
+
+The boxes the document laid out last frame, in virtual units, and its fonts'
+column advances. The ruler (100 dp square) gives the units per dp.
+================
+*/
+void idConsoleLocal::ReadRetainedLayout( void ) {
+#ifndef ID_DEDICATED
+	retainedLayout_t layout = retainedLayout;
+	float ruler[4];
+	const auto rect = [this]( const char *node, float *out ) {
+		return UI_RetainedNodeRect( retainedGui, node, out[0], out[1], out[2], out[3] ) && out[2] >= 0.0f && out[3] >= 0.0f;
+	};
+	if ( !rect( "con-ruler", ruler ) || ruler[2] <= 0.0f || ruler[3] <= 0.0f ||
+		!rect( "con-panel", layout.panel ) || !rect( "con-log", layout.log ) || !rect( "con-row-0", layout.row0 ) ||
+		!rect( "con-in-view", layout.input ) || !rect( "con-keys", layout.keys ) || !rect( "con-scroll", layout.scroll ) ||
+		layout.row0[3] <= 0.0f ) {
+		return;
+	}
+	layout.dpX = ruler[2] / oq4console::RETAINED_RULER;
+	layout.dpY = ruler[3] / oq4console::RETAINED_RULER;
+	if ( !rect( "con-comp", layout.comp ) ) {
+		memset( layout.comp, 0, sizeof( layout.comp ) );
+	}
+	if ( !rect( "con-comp-scroll", layout.compScroll ) ) {
+		memset( layout.compScroll, 0, sizeof( layout.compScroll ) );
+	}
+	static const std::string sample( "0000000000" );
+	std::vector<float> carets;
+	if ( RetainedCarets( "con-measure", sample, carets ) && carets.size() == 11 && carets[10] > carets[0] ) {
+		layout.logAdvance = ( carets[10] - carets[0] ) / 10.0f;
+	}
+	if ( RetainedCarets( "con-in-measure", sample, carets ) && carets.size() == 11 && carets[10] > carets[0] ) {
+		layout.inputAdvance = ( carets[10] - carets[0] ) / 10.0f;
+	}
+	if ( layout.logAdvance <= 0.0f || layout.inputAdvance <= 0.0f ) {
+		return;
+	}
+	const bool widthChanged = !retainedLayout.valid ||
+		idMath::Fabs( layout.log[2] - retainedLayout.log[2] ) > 0.01f || idMath::Fabs( layout.logAdvance - retainedLayout.logAdvance ) > 0.0001f ||
+		idMath::Fabs( layout.input[2] - retainedLayout.input[2] ) > 0.01f || idMath::Fabs( layout.inputAdvance - retainedLayout.inputAdvance ) > 0.0001f;
+	layout.valid = true;
+	retainedLayout = layout;
+	if ( widthChanged ) {
+		UpdateLayoutMetrics();
+	}
+#endif
+}
+
+/*
+================
+idConsoleLocal::PublishRetainedRun
+
+A row's text and colours as the document's runs: `<prefix>s<j>` and `<prefix>c<j>`.
+================
+*/
+void idConsoleLocal::PublishRetainedRuns( const char *prefix, const std::string &utf8, const int *colours, int count ) {
+#ifndef ID_DEDICATED
+	int starts[oq4console::RETAINED_SEGMENTS];
+	int runColours[oq4console::RETAINED_SEGMENTS];
+	const int runs = oq4console::SplitSegments( colours, count, oq4console::RETAINED_SEGMENTS, starts, runColours );
+	// The cells are one scalar value apiece; find each run's bytes.
+	std::vector<size_t> offsets;
+	offsets.reserve( count + 1 );
+	for ( size_t i = 0; i < utf8.size(); ++i ) {
+		if ( ( static_cast<unsigned char>( utf8[i] ) & 0xC0 ) != 0x80 ) {
+			offsets.push_back( i );
+		}
+	}
+	offsets.push_back( utf8.size() );
+	for ( int j = 0; j < oq4console::RETAINED_SEGMENTS; ++j ) {
+		std::string run;
+		int colour = 0xDCD6C4;
+		if ( j < runs && static_cast<size_t>( starts[j] ) < offsets.size() ) {
+			const int end = j + 1 < runs ? starts[j + 1] : count;
+			const size_t from = offsets[starts[j]];
+			const size_t to = offsets[Min( end, static_cast<int>( offsets.size() ) - 1 )];
+			run = utf8.substr( from, to - from );
+			colour = Con_RetainedColour( runColours[j] );
+		}
+		PublishString( va( "%ss%d", prefix, j ), run.c_str() );
+		PublishNumber( va( "%sc%d", prefix, j ), static_cast<float>( colour ) );
+	}
+#endif
+}
+
+/*
+================
+idConsoleLocal::PublishRetained
+
+What the panel shows this frame. `open` is the share of the panel's height
+in view (0 away, 1 fully down).
+================
+*/
+void idConsoleLocal::PublishRetained( float open, bool forced ) {
+#ifndef ID_DEDICATED
+	const bool shown = open > 0.0f;
+	PublishBool( "con.open", shown );
+	PublishString( "con.version", OPENQ4_PRODUCT_VERSION );
+
+	// The notify lines, at the view's head while the console is up.
+	const int notifyTime = idMath::FtoiFast( con_notifyTime.GetFloat() * 1000.0f );
+	int notifySlot = 0;
+	std::string text;
+	int colours[CON_LINE_STRIDE];
+	if ( !shown && !con_noPrint.GetBool() ) {
+		for ( int i = current - NUM_CON_TIMES + 1; i <= current; ++i ) {
+			if ( i < 0 ) {
+				continue;
+			}
+			const int time = times[i % NUM_CON_TIMES];
+			if ( time == 0 || common->GetPresentationTime() - time > notifyTime ) {
+				continue;
+			}
+			const int count = RetainedLineText( i, text, colours );
+			PublishBool( va( "con.n%don", notifySlot ), count > 0 );
+			PublishRetainedRuns( va( "con.n%d", notifySlot ), text, colours, count );
+			++notifySlot;
+		}
+	}
+	retainedNotify = notifySlot > 0;
+	for ( ; notifySlot < oq4console::RETAINED_NOTIFY_ROWS; ++notifySlot ) {
+		PublishBool( va( "con.n%don", notifySlot ), false );
+	}
+	if ( !shown ) {
+		return;
+	}
+
+	// The panel: as far down as the console opens, no further than the
+	// on-screen keyboard's top while it docks under the console.
+	const float limit = keyboardShown && keyboardTop > 0.0f ? keyboardTop - 8.0f : 0.0f;
+	const float height = forced ? oq4console::RETAINED_CANVAS_HEIGHT : oq4console::PanelHeight( Max( finalFrac, displayFrac ), limit );
+	PublishNumber( "con.panelH", height );
+	PublishNumber( "con.top", forced ? 0.0f : -height * ( 1.0f - idMath::ClampFloat( 0.0f, 1.0f, open ) ) );
+
+	// The log, from the foot up: slot 0 the line ceil(displayLine), the rows
+	// riding the smoothed scroll's fraction of a row under their places.
+	int rowLine = idMath::FtoiFast( displayLine );
+	if ( static_cast<float>( rowLine ) < displayLine ) {
+		++rowLine;
+	}
+	PublishNumber( "con.scroll", ( rowLine - displayLine ) * oq4console::RETAINED_ROW_HEIGHT );
+	// Only the rows wholly in the log's box: the panel draws text past a box's
+	// clip, so a row over the title band must not be published at all.
+	int slots = oq4console::RETAINED_ROWS;
+	if ( retainedLayout.valid ) {
+		const float rowH = retainedLayout.row0[3];
+		slots = Min( slots, idMath::FtoiFast( ( retainedLayout.log[3] + ( rowLine - displayLine ) * rowH ) / rowH ) );
+	}
+	int startLine = 0, startColumn = 0, endLine = -1, endColumn = 0;
+	const bool selection = HasLogSelection();
+	if ( selection ) {
+		GetLogSelectionRange( startLine, startColumn, endLine, endColumn );
+	}
+	std::vector<float> carets;
+	for ( int slot = 0; slot < oq4console::RETAINED_ROWS; ++slot ) {
+		const int line = rowLine - slot;
+		const int count = slot < slots ? RetainedLineText( line, text, colours ) : 0;
+		if ( slot >= slots ) {
+			text.clear();
+		}
+		PublishRetainedRuns( va( "con.r%d", slot ), text, colours, count );
+		float selLeft = 0.0f, selWidth = 0.0f;
+		if ( selection && slot < slots && line >= startLine && line <= endLine && retainedLayout.valid ) {
+			const int from = line == startLine ? startColumn : 0;
+			const int to = line == endLine ? endColumn : lineWidth;
+			if ( to > from ) {
+				const bool measured = count > 0 && RetainedCarets( "con-measure", text, carets );
+				const float *caretData = measured ? carets.data() : NULL;
+				const int caretCount = measured ? static_cast<int>( carets.size() ) : 1;
+				const float zero = 0.0f;
+				const float left = oq4console::CaretAt( measured ? caretData : &zero, caretCount, from, retainedLayout.logAdvance );
+				const float right = oq4console::CaretAt( measured ? caretData : &zero, caretCount, to, retainedLayout.logAdvance );
+				selLeft = left / retainedLayout.dpX;
+				selWidth = Max( 0.0f, right - left ) / retainedLayout.dpX;
+			}
+		}
+		PublishNumber( va( "con.r%dsl", slot ), selLeft );
+		PublishNumber( va( "con.r%dsw", slot ), selWidth );
+	}
+
+	// The scrollbar, and the lines under a scrolled-back view.
+	int minDisplay, maxDisplay, filled;
+	const bool scrollable = GetScrollRange( minDisplay, maxDisplay, &filled );
+	PublishBool( "con.lsshown", scrollable );
+	if ( scrollable ) {
+		float top, size;
+		const float position = maxDisplay <= minDisplay ? 1.0f : ( displayLine - minDisplay ) / static_cast<float>( maxDisplay - minDisplay );
+		oq4console::ThumbPercent( GetLogRowCount(), filled, position, 6.0f, top, size );
+		PublishNumber( "con.lstop", top );
+		PublishNumber( "con.lssize", size );
+		PublishNumber( "con.lshover", scrollbarHover );
+	}
+	PublishNumber( "con.below", static_cast<float>( Max( 0, current - display ) ) );
+
+	// The edit line: its visible slice, as the text before the selection, the
+	// selection and the text after it, and the caret at its end that holds it.
+	int prestep, drawLen;
+	GetInputDrawInfo( prestep, drawLen );
+	const char *buffer = consoleField.GetBuffer();
+	const int sliceEnd = prestep + drawLen;
+	int selStart = consoleField.GetCursor(), selEnd = consoleField.GetCursor();
+	if ( HasInputSelection() ) {
+		GetInputSelectionRange( selStart, selEnd );
+	}
+	const bool dropping = textDragging && textDragTargetInput;
+	if ( dropping ) {
+		selStart = selEnd = textDragDropCursor;
+	}
+	selStart = idMath::ClampInt( prestep, sliceEnd, selStart );
+	selEnd = idMath::ClampInt( prestep, sliceEnd, selEnd );
+	std::string before, selected, after;
+	for ( int i = prestep; i < sliceEnd; ++i ) {
+		Con_AppendCellUtf8( i < selStart ? before : i < selEnd ? selected : after, static_cast<unsigned char>( buffer[i] ) );
+	}
+	PublishString( "con.inBefore", before.c_str() );
+	PublishString( "con.inSel", selected.c_str() );
+	PublishString( "con.inAfter", after.c_str() );
+	const bool caretAtStart = selStart == selEnd || consoleField.GetCursor() <= selStart;
+	PublishBool( "con.caretStart", caretAtStart );
+	PublishBool( "con.caretEnd", !caretAtStart );
+	PublishBool( "con.caretOn", dropping || ( keyCatching && focus == CON_FOCUS_INPUT && oq4console::CaretVisible( caretClock ) ) );
+	PublishBool( "con.overstrike", idKeyInput::GetOverstrikeMode() && !dropping );
+	PublishBool( "con.focusInput", focus == CON_FOCUS_INPUT );
+	PublishBool( "con.keys", keyboardShown );
+	PublishBool( "con.keysHot", keysHot );
+
+	// The completion card.
+	float popupX, popupY, popupW, popupH;
+	int first = 0, visibleCount = 0;
+	const bool popup = GetCompletionPopupGeometry( popupX, popupY, popupW, popupH, first, visibleCount );
+	PublishBool( "con.comp", popup );
+	if ( popup ) {
+		const float advance = retainedLayout.valid ? retainedLayout.logAdvance / retainedLayout.dpX : 1514.0f / 2048.0f * 13.0f;
+		const bool bar = completionCount > visibleCount;
+		float width = ( Max( 8, completionPopupChars ) + 2 ) * advance + 24.0f + ( bar ? 10.0f : 0.0f );
+		if ( retainedLayout.valid && retainedLayout.dpX > 0.0f ) {
+			width = Min( width, retainedLayout.panel[2] / retainedLayout.dpX - 60.0f );
+		}
+		PublishNumber( "con.compW", Max( 120.0f, width ) );
+		PublishNumber( "con.compH", visibleCount * oq4console::RETAINED_COMPLETION_ROW_HEIGHT + 2.0f * oq4console::RETAINED_COMPLETION_PAD );
+		PublishNumber( "con.compSel", static_cast<float>( completionSelection >= first && completionSelection < first + visibleCount ?
+			completionSelection - first : -1 ) );
+		for ( int i = 0; i < oq4console::RETAINED_COMPLETION_ROWS; ++i ) {
+			char value[MAX_EDIT_LINE];
+			bool modified = false;
+			const char *name = i < visibleCount ? completionMatches[first + i] : "";
+			const bool cvar = i < visibleCount && GetCompletionCvarInfo( name, value, sizeof( value ), &modified );
+			std::string nameText, valueText;
+			for ( const char *p = name; *p; ++p ) {
+				Con_AppendCellUtf8( nameText, static_cast<unsigned char>( *p ) );
+			}
+			if ( cvar ) {
+				for ( const char *p = value; *p; ++p ) {
+					Con_AppendCellUtf8( valueText, static_cast<unsigned char>( *p ) );
+				}
+			}
+			PublishString( va( "con.cm%dn", i ), nameText.c_str() );
+			PublishString( va( "con.cm%dv", i ), valueText.c_str() );
+			PublishBool( va( "con.cm%dm", i ), modified );
+		}
+		PublishBool( "con.csshown", bar );
+		if ( bar ) {
+			float top, size;
+			const int maxScroll = completionCount - visibleCount;
+			oq4console::ThumbPercent( visibleCount, completionCount, maxScroll > 0 ? static_cast<float>( first ) / maxScroll : 0.0f,
+				12.0f, top, size );
+			PublishNumber( "con.cstop", top );
+			PublishNumber( "con.cssize", size );
+			PublishNumber( "con.cshover", completionScrollbarHover );
+		}
+	}
+#endif
+}
+
+/*
+================
+idConsoleLocal::DrawRetained
+
+Publishes, draws and reads the layout back. False when nothing was drawn.
+================
+*/
+bool idConsoleLocal::DrawRetained( float open, bool forced ) {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	if ( retainedGui == NULL ) {
+		return false;
+	}
+	if ( open > 0.0f ) {
+		vislines = idMath::FtoiFast( SCREEN_HEIGHT * open );
+		UpdateScrollbarHover();
+		UpdateCompletionScrollbarHover();
+		float keysX, keysY, keysW, keysH;
+		keysHot = GetRetainedRect( retainedLayout.keys, keysX, keysY, keysW, keysH ) &&
+			mouseX >= keysX && mouseX <= keysX + keysW && mouseY >= keysY && mouseY <= keysY + keysH;
+	}
+	PublishRetained( open, forced );
+	const int time = common->GetPresentationTime();
+	if ( retainedPending ) {
+		retainedGui->StateChanged( time );
+		retainedPending = false;
+	}
+	retainedDrawn = false;
+	if ( open <= 0.0f && !retainedNotify ) {
+		return true;
+	}
+	retainedGui->Redraw( time );
+	if ( open > 0.0f ) {
+		ReadRetainedLayout();
+		retainedDrawn = retainedLayout.valid;
+	}
+	return true;
+#endif
+}
+
+/*
+================
+idConsoleLocal::GetRetainedRect
+
+A box of the last frame's layout, clipped to the virtual screen. False while
+the panel did not draw.
+================
+*/
+bool idConsoleLocal::GetRetainedRect( const float *box, float &x, float &y, float &w, float &h ) const {
+	if ( !retainedDrawn || box == NULL ) {
+		return false;
+	}
+	x = box[0];
+	y = box[1];
+	w = box[2];
+	h = box[3];
+	if ( y < 0.0f ) {
+		h += y;
+		y = 0.0f;
+	}
+	if ( y + h > SCREEN_HEIGHT ) {
+		h = SCREEN_HEIGHT - y;
+	}
+	return w > 0.0f && h > 0.0f;
+}
+
+/*
+================
+idConsoleLocal::KeyboardKey
+
+A key of the on-screen keyboard while it types into the console: the calls a
+real keyboard's events end in.
+================
+*/
+void idConsoleLocal::KeyboardKey( int key, int character ) {
+	if ( !keyCatching ) {
+		return;
+	}
+	switch ( key ) {
+		case openq4::CON_OSK_TYPE: {
+			unsigned char byte = 0;
+			if ( character >= ' ' && character < 0x80 ) {
+				byte = static_cast<unsigned char>( character );
+			} else if ( !LangDict_ByteForCodePoint( static_cast<unsigned int>( character ), byte ) ) {
+				return;
+			}
+			InsertInputChar( byte );
+			break;
+		}
+		case openq4::CON_OSK_BACKSPACE:	KeyDownEvent( K_BACKSPACE ); break;
+		case openq4::CON_OSK_LEFT:		KeyDownEvent( K_LEFTARROW ); break;
+		case openq4::CON_OSK_RIGHT:		KeyDownEvent( K_RIGHTARROW ); break;
+		case openq4::CON_OSK_ENTER:		KeyDownEvent( K_ENTER ); break;
+		case openq4::CON_OSK_ESCAPE:	KeyDownEvent( K_ESCAPE ); break;
+		case openq4::CON_OSK_COMPLETE:	KeyDownEvent( K_TAB ); break;
+		// The arrows walk the completion list while it shows, as on a keyboard.
+		case openq4::CON_OSK_OLDER:		KeyDownEvent( K_UPARROW ); break;
+		case openq4::CON_OSK_NEWER:		KeyDownEvent( K_DOWNARROW ); break;
+		case openq4::CON_OSK_PAGE_UP:	PageUp(); break;
+		case openq4::CON_OSK_PAGE_DOWN:	PageDown(); break;
+		default: break;
+	}
+}
+
+int openq4::Console_KeyboardPreference() { return localConsole.KeyboardPreference(); }
+void openq4::Console_SetKeyboard( bool shown, float panelTop ) { localConsole.SetKeyboard( shown, panelTop ); }
+void openq4::Console_KeyboardKey( int key, int character ) { localConsole.KeyboardKey( key, character ); }
+void openq4::Console_PointerPosition( float &x, float &y ) { localConsole.PointerPosition( x, y ); }
 
 
 /*
@@ -5167,15 +6027,21 @@ void	idConsoleLocal::Draw( bool forceFullScreen ) {
 	UpdateDisplayLine();
 	UpdateCaretBlink();
 
-	if ( forceFullScreen ) {
-		DrawSolidConsole( 1.0f );
-	} else if ( displayFrac ) {
-		DrawSolidConsole( displayFrac );
-	} else {
-		// only draw the notify lines if the developer cvar is set,
-		// or we are a debug build
-		if ( !con_noPrint.GetBool() ) {
-			DrawNotify();
+	// openQ4: the retained panel, or the classic console where it cannot draw
+	const float open = forceFullScreen ? 1.0f : displayFrac <= 0.0f ? 0.0f :
+		finalFrac > 0.0f ? Min( 1.0f, displayFrac / finalFrac ) : 1.0f;
+	if ( !RetainedPresentation() || !DrawRetained( open, forceFullScreen ) ) {
+		retainedDrawn = false;
+		if ( forceFullScreen ) {
+			DrawSolidConsole( 1.0f );
+		} else if ( displayFrac ) {
+			DrawSolidConsole( displayFrac );
+		} else {
+			// only draw the notify lines if the developer cvar is set,
+			// or we are a debug build
+			if ( !con_noPrint.GetBool() ) {
+				DrawNotify();
+			}
 		}
 	}
 

@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Sníží rozlišení 3D scény, když grafická karta nestíhá, a zase ho zvýší, když dožene, přičemž časový AA složí ostrý obraz. HUD a nabídky zůstanou v plném rozlišení. Projeví se ihned."
 	"#str_233602"	"Nejnižší rozlišení 3D scény, které smí dynamické rozlišení použít, jako podíl rozlišení obrazovky."
 	"#str_233603"	"Animuje postavy na grafické kartě místo procesoru. Obraz je stejný. Postavy Quake 4 jsou tak nenáročné, že to pomůže jen zřídka. Módy s bohatou animací mohou získat. Projeví se ihned."
+	"#str_233604"	"KONZOLE"
+	"#str_233605"	"DOPLNIT"
 }

@@ -2255,4 +2255,6 @@
 	"#str_233601"	"Abbassa la risoluzione della scena 3D quando la scheda video resta indietro e la rialza quando recupera, con l'AA temporale che ricompone un'immagine nitida. HUD e menu restano a piena risoluzione. Ha effetto subito."
 	"#str_233602"	"La risoluzione più bassa che la risoluzione dinamica può usare per la scena 3D, come quota di quella dello schermo."
 	"#str_233603"	"Anima i personaggi sulla scheda video invece che sul processore. L'immagine è la stessa. I personaggi di Quake 4 sono abbastanza leggeri da renderlo raramente utile. Le mod molto animate possono guadagnarci. Ha effetto subito."
+	"#str_233604"	"CONSOLE"
+	"#str_233605"	"COMPLETA"
 }

@@ -2302,4 +2302,6 @@
 	"#str_233601"	"Obniża rozdzielczość sceny 3D, gdy karta graficzna nie nadąża, i podnosi ją, gdy nadrobi, a czasowy AA składa ostry obraz. HUD i menu zostają w pełnej rozdzielczości. Działa od razu."
 	"#str_233602"	"Najniższa rozdzielczość, jakiej dynamiczna rozdzielczość może użyć dla sceny 3D, jako część rozdzielczości ekranu."
 	"#str_233603"	"Animuje postacie na karcie graficznej zamiast na procesorze. Obraz jest taki sam. Postacie z Quake 4 są na tyle lekkie, że rzadko to pomaga. Mocno animowane mody mogą zyskać. Działa od razu."
+	"#str_233604"	"KONSOLA"
+	"#str_233605"	"UZUPEŁNIJ"
 }

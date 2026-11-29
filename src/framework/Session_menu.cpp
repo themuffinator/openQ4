@@ -40,6 +40,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../ui/Rectangle.h"
 #include "../sys/ControllerRoster.h"
 #include "OnScreenKeyboard.h"
+#include "Console.h"
 #include "ArenaCampaign.h"
 #include "../ui/ListGUILocal.h"
 #include "../ui/RetainedUI.h"
@@ -10828,8 +10829,10 @@ void idSessionLocal::PublishOnScreenKeyboard() {
 		gui->SetStateString( va( "osk.key%d", i ), openq4::OskUtf8( openq4::OskKey( oskLayer, i, oskShift ) ).c_str() );
 	}
 	gui->SetStateBool( "osk.shift", oskShift );
+	gui->SetStateBool( "osk.console", oskConsole );
 	// the layer key names the layer it leads to
-	gui->SetStateString( "osk.layerName", openq4::OskLayerName( openq4::OskNextLayer( oskLayer ) ) );
+	gui->SetStateString( "osk.layerName", openq4::OskLayerName( oskConsole ? openq4::OskNextConsoleLayer( oskLayer ) :
+		openq4::OskNextLayer( oskLayer ) ) );
 	gui->StateChanged( common->GetPresentationTime() );
 #endif
 }
@@ -10838,6 +10841,10 @@ void idSessionLocal::UpdateOnScreenKeyboard() {
 #ifndef ID_DEDICATED
 	const int time = common->GetPresentationTime();
 	const int mode = ui_onScreenKeyboard.GetInteger();
+	// The console, while it is down, stands over every screen and takes the keyboard.
+	if ( UpdateConsoleKeyboard( mode, time ) ) {
+		return;
+	}
 	idUserInterface *owner = mode != 0 ? OnScreenKeyboardOwner() : NULL;
 	float fieldCentre = 0.0f;
 	const int edit = owner != NULL && owner != guiOnScreenKeyboard ? UI_RetainedFieldEdit( owner, &fieldCentre ) : 0;
@@ -10886,6 +10893,7 @@ void idSessionLocal::UpdateOnScreenKeyboard() {
 	if ( oskOwner != owner ) {
 		// a new edit: its first layer, no shift, the middle key focused
 		oskOwner = owner;
+		oskConsole = false;
 		oskShift = false;
 		oskLayer = openq4::OskFirstLayer( cvarSystem->GetCVarString( "sys_lang" ), edit == 3 );
 		PublishOnScreenKeyboard();
@@ -10906,6 +10914,40 @@ bool idSessionLocal::OnScreenKeyboardEvent( const sysEvent_t *event ) {
 	return false;
 #else
 	idUserInterface *gui = guiOnScreenKeyboard;
+	// Over the console: the console moves its own pointer and the keyboard
+	// hears where it went; the controller is the keyboard's, and a click or a
+	// tap is the keyboard's over its panel and the console's elsewhere.
+	if ( oskConsole ) {
+		if ( event == NULL || gui == NULL || !console->Active() ) {
+			return false;
+		}
+		const int time = common->GetPresentationTime();
+		if ( event->evType == SE_MOUSE ) {
+			console->ProcessEvent( event, false );
+			float x, y;
+			openq4::Console_PointerPosition( x, y );
+			gui->SetCursor( x, y );
+			sysEvent_t still = *event;
+			still.evValue = 0;
+			still.evValue2 = 0;
+			gui->HandleEvent( &still, time );
+			return true;
+		}
+		if ( event->evType != SE_KEY ) {
+			return false;
+		}
+		const int key = event->evValue;
+		const bool mine = ( key >= K_JOY1 && key <= K_JOY32 ) ||
+			( key >= K_MOUSE1 && key <= K_MWHEELUP && UI_RetainedPointerOver( gui, "osk-panel" ) );
+		if ( !mine ) {
+			return false;
+		}
+		const char *command = gui->HandleEvent( event, time );
+		if ( command != NULL && command[0] ) {
+			DispatchCommand( gui, command );
+		}
+		return true;
+	}
 	if ( event == NULL || gui == NULL || oskOwner == NULL || oskEnding || oskOwner != OnScreenKeyboardOwner() ) {
 		return false;
 	}
@@ -10949,6 +10991,10 @@ bool idSessionLocal::OnScreenKeyboardEvent( const sysEvent_t *event ) {
 
 void idSessionLocal::HandleOnScreenKeyboardRequest( const char *request, int key ) {
 #ifndef ID_DEDICATED
+	if ( oskConsole ) {
+		HandleConsoleKeyboardRequest( request, key );
+		return;
+	}
 	idUserInterface *owner = oskOwner;
 	if ( request == NULL || owner == NULL || oskEnding || owner != OnScreenKeyboardOwner() ) {
 		return;
@@ -11007,14 +11053,16 @@ has no focused window for a controller's buttons to reach a screen through.
 void Session_OnScreenKeyboard_f( const idCmdArgs &args ) {
 #ifndef ID_DEDICATED
 	static const char *const verbs[][2] = { { "shift", "oskShift" }, { "layer", "oskLayer" }, { "space", "oskSpace" },
-		{ "left", "oskLeft" }, { "right", "oskRight" }, { "delete", "oskBackspace" }, { "done", "oskDone" }, { "cancel", "oskCancel" } };
+		{ "left", "oskLeft" }, { "right", "oskRight" }, { "delete", "oskBackspace" }, { "done", "oskDone" }, { "cancel", "oskCancel" },
+		{ "complete", "oskComplete" }, { "older", "oskOlder" }, { "newer", "oskNewer" }, { "pageup", "oskPageUp" }, { "pagedown", "oskPageDown" } };
 	const char *verb = args.Argv( 1 );
-	const bool shown = sessLocal.oskOwner != NULL && !sessLocal.oskEnding && sessLocal.oskOwner == sessLocal.OnScreenKeyboardOwner();
+	const bool overConsole = sessLocal.oskConsole && console->Active() && sessLocal.guiOnScreenKeyboard != NULL;
+	const bool shown = overConsole || ( sessLocal.oskOwner != NULL && !sessLocal.oskEnding && sessLocal.oskOwner == sessLocal.OnScreenKeyboardOwner() );
 	if ( !idStr::Icmp( verb, "report" ) && args.Argc() == 2 ) {
 		idUserInterface *owner = sessLocal.OnScreenKeyboardOwner();
-		common->Printf( "ON_SCREEN_KEYBOARD shown=%d layer=%d shift=%d edit=%d top=%d focus=%s\n", shown ? 1 : 0, sessLocal.oskLayer,
-			sessLocal.oskShift ? 1 : 0, owner != NULL ? UI_RetainedFieldEdit( owner ) : 0,
-			shown && sessLocal.guiOnScreenKeyboard->State().GetBool( "osk.top" ) ? 1 : 0,
+		common->Printf( "ON_SCREEN_KEYBOARD shown=%d layer=%d shift=%d edit=%d top=%d console=%d focus=%s\n", shown ? 1 : 0, sessLocal.oskLayer,
+			sessLocal.oskShift ? 1 : 0, owner != NULL && !overConsole ? UI_RetainedFieldEdit( owner ) : 0,
+			shown && sessLocal.guiOnScreenKeyboard->State().GetBool( "osk.top" ) ? 1 : 0, overConsole ? 1 : 0,
 			shown ? UI_RetainedFocusedControl( sessLocal.guiOnScreenKeyboard ).c_str() : "" );
 		return;
 	}
@@ -11028,14 +11076,153 @@ void Session_OnScreenKeyboard_f( const idCmdArgs &args ) {
 			return;
 		}
 	}
-	common->Printf( "openq4_onScreenKeyboard: report | key <0-43> | shift | layer | space | left | right | delete | done | cancel (the keys need the keyboard shown)\n" );
+	common->Printf( "openq4_onScreenKeyboard: report | key <0-43> | shift | layer | space | left | right | delete | done | cancel | complete | older | newer | pageup | pagedown (the keys need the keyboard shown; the last five type into the console)\n" );
 #endif
 }
 
 void idSessionLocal::DrawOnScreenKeyboard( int presentationTime ) {
 #ifndef ID_DEDICATED
-	if ( guiOnScreenKeyboard != NULL && oskOwner != NULL && !oskEnding && oskOwner == OnScreenKeyboardOwner() ) {
+	if ( guiOnScreenKeyboard != NULL && ( ( oskConsole && console->Active() ) ||
+		( oskOwner != NULL && !oskEnding && oskOwner == OnScreenKeyboardOwner() ) ) ) {
 		guiOnScreenKeyboard->Redraw( presentationTime );
+	}
+#endif
+}
+
+/*
+===============
+idSessionLocal::UpdateConsoleKeyboard
+
+The on-screen keyboard over the pull-down console (PAD-05): while the console
+is down it takes the keyboard from any field. It shows as for a field, when
+ui_onScreenKeyboard allows: always at 2; at 1 in a headset, or when the last
+input was a controller or a touch and the system has no keyboard of its own.
+The console's keyboard key overrides that either way until it closes. Docked
+at the view's foot with its row of console keys, it types into the edit line
+(openq4::Console_KeyboardKey); the console's panel stops short of it. True
+while the console is down: no field's keyboard is decided this frame.
+===============
+*/
+bool idSessionLocal::UpdateConsoleKeyboard( int mode, int time ) {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	if ( !console->Active() ) {
+		if ( oskConsole ) {
+			ReleaseConsoleKeyboard( time );
+		}
+		openq4::Console_SetKeyboard( false, 0.0f );
+		return false;
+	}
+	const int preference = openq4::Console_KeyboardPreference();
+	const bool automatic = mode != 0 && ( mode == 2 || VR_HasInputFocus() ||
+		( ( idKeyInput::LastInputWasController() || idKeyInput::LastPointerWasTouch() ) && !Sys_HasScreenKeyboardSupport() ) );
+	const bool wanted = preference > 0 || ( preference == 0 && automatic );
+	if ( wanted && guiOnScreenKeyboard != NULL && UI_RetainedViewFailed( guiOnScreenKeyboard ) ) {
+		guiOnScreenKeyboard = NULL;
+		oskConsole = false;
+	}
+	if ( wanted && guiOnScreenKeyboard == NULL && Session_RetainedScreensEnabled() ) {
+		guiOnScreenKeyboard = FindRetainedGui( RETAINED_KEYBOARD_GUI, true, false );
+	}
+	if ( !wanted || guiOnScreenKeyboard == NULL ) {
+		if ( oskConsole ) {
+			ReleaseConsoleKeyboard( time );
+		} else if ( oskOwner != NULL && guiOnScreenKeyboard != NULL ) {
+			// a field's keyboard steps away under the console; its edit stays
+			// open, and the keyboard comes back for it once the console closes
+			oskOwner = NULL;
+			oskEnding = false;
+			guiOnScreenKeyboard->Activate( false, time );
+		}
+		openq4::Console_SetKeyboard( false, 0.0f );
+		return true;
+	}
+	idUserInterface *gui = guiOnScreenKeyboard;
+	if ( !oskConsole ) {
+		// a field's edit the keyboard served stays open under the console
+		oskOwner = NULL;
+		oskEnding = false;
+		oskConsole = true;
+		oskShift = false;
+		oskLayer = openq4::OSK_LAYER_LATIN;
+		PublishOnScreenKeyboard();
+		gui->SetStateBool( "osk.top", false );
+		UI_RetainedServeConsole( gui, true );
+		gui->Activate( true, time );
+		common->DPrintf( "on-screen keyboard: shown for the console\n" );
+	}
+	float x, y;
+	openq4::Console_PointerPosition( x, y );
+	gui->SetCursor( x, y );
+	gui->StateChanged( time );
+	openq4::Console_SetKeyboard( true, openq4::OSK_CONSOLE_PANEL_TOP );
+	return true;
+#endif
+}
+
+void idSessionLocal::ReleaseConsoleKeyboard( int time ) {
+#ifndef ID_DEDICATED
+	oskConsole = false;
+	if ( guiOnScreenKeyboard != NULL ) {
+		UI_RetainedServeConsole( guiOnScreenKeyboard, false );
+		guiOnScreenKeyboard->SetStateBool( "osk.console", false );
+		guiOnScreenKeyboard->StateChanged( time );
+		guiOnScreenKeyboard->Activate( false, time );
+	}
+#endif
+}
+
+/*
+===============
+idSessionLocal::HandleConsoleKeyboardRequest
+
+A key of the keyboard over the console: a character, or what the console's
+own keys do. DONE is Enter, which runs the line and leaves the console and
+the keyboard up for the next; Back is Escape.
+===============
+*/
+void idSessionLocal::HandleConsoleKeyboardRequest( const char *request, int key ) {
+#ifndef ID_DEDICATED
+	if ( request == NULL || !console->Active() ) {
+		return;
+	}
+	static const struct { const char *request; int key; } keys[] = {
+		{ "oskBackspace", openq4::CON_OSK_BACKSPACE }, { "oskLeft", openq4::CON_OSK_LEFT }, { "oskRight", openq4::CON_OSK_RIGHT },
+		{ "oskDone", openq4::CON_OSK_ENTER }, { "oskCancel", openq4::CON_OSK_ESCAPE }, { "oskComplete", openq4::CON_OSK_COMPLETE },
+		{ "oskOlder", openq4::CON_OSK_OLDER }, { "oskNewer", openq4::CON_OSK_NEWER }, { "oskPageUp", openq4::CON_OSK_PAGE_UP },
+		{ "oskPageDown", openq4::CON_OSK_PAGE_DOWN } };
+	if ( !idStr::Icmp( request, "oskKey" ) ) {
+		const char32_t character = openq4::OskKey( oskLayer, key, oskShift );
+		if ( character != 0 ) {
+			openq4::Console_KeyboardKey( openq4::CON_OSK_TYPE, static_cast<int>( character ) );
+			if ( oskShift ) {
+				oskShift = false;
+				PublishOnScreenKeyboard();
+			}
+		}
+		return;
+	}
+	if ( !idStr::Icmp( request, "oskSpace" ) ) {
+		openq4::Console_KeyboardKey( openq4::CON_OSK_TYPE, ' ' );
+		return;
+	}
+	if ( !idStr::Icmp( request, "oskShift" ) ) {
+		oskShift = !oskShift;
+		PublishOnScreenKeyboard();
+		return;
+	}
+	if ( !idStr::Icmp( request, "oskLayer" ) ) {
+		oskLayer = openq4::OskNextConsoleLayer( oskLayer );
+		oskShift = false;
+		PublishOnScreenKeyboard();
+		return;
+	}
+	for ( const auto &entry : keys ) {
+		if ( !idStr::Icmp( request, entry.request ) ) {
+			openq4::Console_KeyboardKey( entry.key, 0 );
+			return;
+		}
 	}
 #endif
 }

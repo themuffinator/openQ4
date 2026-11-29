@@ -793,7 +793,7 @@ def node(state: dict, ident: str) -> dict | None:
 
 def keyboard(state: dict) -> dict | None:
     """The last on-screen keyboard report before this step."""
-    found = re.findall(r"ON_SCREEN_KEYBOARD shown=(\d) layer=(\d) shift=(\d) edit=(\d) top=(\d) focus=(\S*)", state["since"])
+    found = re.findall(r"ON_SCREEN_KEYBOARD shown=(\d) layer=(\d) shift=(\d) edit=(\d) top=(\d) console=\d focus=(\S*)", state["since"])
     if not found:
         return None
     shown, layer, shift, edit, top, focus = found[-1]

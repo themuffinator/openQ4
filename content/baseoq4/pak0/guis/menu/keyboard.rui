@@ -11,6 +11,7 @@
   "osk.shift": {"type": "boolean", "initial": false},
   "osk.top": {"type": "boolean", "initial": false},
   "osk.layerName": {"type": "string", "initial": ""},
+  "osk.console": {"type": "boolean", "initial": false},
   "osk.key0": {"type": "string", "initial": ""},
   "osk.key1": {"type": "string", "initial": ""},
   "osk.key2": {"type": "string", "initial": ""},
@@ -70,7 +71,12 @@
   "oskLeft": {"operation": "session.menu", "arguments": {"command": "oskLeft"}},
   "oskRight": {"operation": "session.menu", "arguments": {"command": "oskRight"}},
   "oskBackspace": {"operation": "session.menu", "arguments": {"command": "oskBackspace"}},
-  "oskDone": {"operation": "session.menu", "arguments": {"command": "oskDone"}}
+  "oskDone": {"operation": "session.menu", "arguments": {"command": "oskDone"}},
+  "oskComplete": {"operation": "session.menu", "arguments": {"command": "oskComplete"}},
+  "oskOlder": {"operation": "session.menu", "arguments": {"command": "oskOlder"}},
+  "oskNewer": {"operation": "session.menu", "arguments": {"command": "oskNewer"}},
+  "oskPageUp": {"operation": "session.menu", "arguments": {"command": "oskPageUp"}},
+  "oskPageDown": {"operation": "session.menu", "arguments": {"command": "oskPageDown"}}
  },
  "events": {
   "oskKey0": [{"op": "setState", "values": {"osk.pick": 0}}, {"op": "action", "action": "oskKey"}],
@@ -131,6 +137,13 @@
   "onSecondary": [{"op": "action", "action": "oskBackspace"}],
   "oskDonePressed": [{"op": "action", "action": "oskDone"}],
   "onMenuButton": [{"op": "action", "action": "oskDone"}],
+  "oskCompletePressed": [{"op": "action", "action": "oskComplete"}],
+  "onLeftStick": [{"op": "if", "condition": {"state": "osk.console"}, "then": [{"op": "action", "action": "oskComplete"}]}],
+  "oskOlderPressed": [{"op": "action", "action": "oskOlder"}],
+  "onRightStick": [{"op": "if", "condition": {"state": "osk.console"}, "then": [{"op": "action", "action": "oskOlder"}]}],
+  "oskNewerPressed": [{"op": "action", "action": "oskNewer"}],
+  "oskPageUpPressed": [{"op": "action", "action": "oskPageUp"}],
+  "oskPageDownPressed": [{"op": "action", "action": "oskPageDown"}],
   "onBack": [{"op": "action", "action": "oskCancel"}],
   "onActivate": [{"op": "focus", "control": "osk-key-27"}]
  },
@@ -566,6 +579,108 @@
    "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 5]}, "block", "none"]}
   },
   {
+   "id": "osk-done-label.display",
+   "node": "osk-done-label",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "none", "block"]}
+  },
+  {
+   "id": "osk-done-enter.display",
+   "node": "osk-done-enter",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete-button-xbox.display",
+   "node": "osk-complete-button-xbox",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 1]}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete-button-playstation.display",
+   "node": "osk-complete-button-playstation",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 2]}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete-button-nintendo.display",
+   "node": "osk-complete-button-nintendo",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 3]}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete-button-steamdeck.display",
+   "node": "osk-complete-button-steamdeck",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 4]}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete-button-generic.display",
+   "node": "osk-complete-button-generic",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 5]}, "block", "none"]}
+  },
+  {
+   "id": "osk-complete.display",
+   "node": "osk-complete",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
+   "id": "osk-older-button-xbox.display",
+   "node": "osk-older-button-xbox",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 1]}, "block", "none"]}
+  },
+  {
+   "id": "osk-older-button-playstation.display",
+   "node": "osk-older-button-playstation",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 2]}, "block", "none"]}
+  },
+  {
+   "id": "osk-older-button-nintendo.display",
+   "node": "osk-older-button-nintendo",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 3]}, "block", "none"]}
+  },
+  {
+   "id": "osk-older-button-steamdeck.display",
+   "node": "osk-older-button-steamdeck",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 4]}, "block", "none"]}
+  },
+  {
+   "id": "osk-older-button-generic.display",
+   "node": "osk-older-button-generic",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "prompt.glyphs"}, 5]}, "block", "none"]}
+  },
+  {
+   "id": "osk-older.display",
+   "node": "osk-older",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
+   "id": "osk-newer.display",
+   "node": "osk-newer",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
+   "id": "osk-pageup.display",
+   "node": "osk-pageup",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
+   "id": "osk-pagedown.display",
+   "node": "osk-pagedown",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, "block", "none"]}
+  },
+  {
    "id": "osk-shift-selected.display",
    "node": "osk-shift-selected",
    "property": "display",
@@ -581,7 +696,16 @@
    "id": "osk-panel.top",
    "node": "osk-panel",
    "property": "top",
-   "value": {"op": "select", "args": [{"state": "osk.top"}, 20.0, 470.0]}
+   "value": {
+    "op": "select",
+    "args": [{"state": "osk.top"}, 20.0, {"op": "select", "args": [{"state": "osk.console"}, 428.0, 470.0]}]
+   }
+  },
+  {
+   "id": "osk-panel.height",
+   "node": "osk-panel",
+   "property": "height",
+   "value": {"op": "select", "args": [{"state": "osk.console"}, 272.0, 230.0]}
   },
   {"id": "safe.screen.left", "node": "screen", "property": "left", "value": {"state": "view.safeLeft"}},
   {"id": "safe.screen.top", "node": "screen", "property": "top", "value": {"state": "view.safeTop"}},
@@ -7852,6 +7976,566 @@
      ]
     }
    ]
+  },
+  {
+   "id": "osk-complete.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "osk-complete-hover",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-complete-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-complete-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.92]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.92]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-complete.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "osk-complete-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-complete-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-complete-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-complete.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "osk-complete-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-complete-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-complete-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-complete.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "osk-complete-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-complete-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-complete-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-complete.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "osk-complete-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-complete-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-complete-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.3]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.3]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-older.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "osk-older-hover",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-older-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "osk-older.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "osk-older-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-older-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-older.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "osk-older-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-older-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-older.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "osk-older-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-older-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-older.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "osk-older-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-older-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-newer.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "osk-newer-hover",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-newer-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "osk-newer.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "osk-newer-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-newer-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-newer.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "osk-newer-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-newer-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-newer.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "osk-newer-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-newer-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-newer.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "osk-newer-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-newer-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pageup.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "osk-pageup-hover",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-pageup-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "osk-pageup.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "osk-pageup-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pageup-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pageup.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "osk-pageup-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pageup-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pageup.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "osk-pageup-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pageup-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pageup.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "osk-pageup-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-pageup-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pagedown.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "osk-pagedown-hover",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "osk-pagedown-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "osk-pagedown.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "osk-pagedown-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pagedown-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pagedown.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "osk-pagedown-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pagedown-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pagedown.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "osk-pagedown-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "osk-pagedown-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "osk-pagedown.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "osk-pagedown-hover",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "osk-pagedown-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
   }
  ],
  "root": {
@@ -7900,7 +8584,7 @@
          "left": {"type": "length", "value": 0, "unit": "dp"},
          "top": {"type": "length", "value": 0, "unit": "dp"},
          "width": {"type": "length", "value": 614.0, "unit": "dp"},
-         "height": {"type": "length", "value": 230.0, "unit": "dp"}
+         "height": {"type": "length", "value": 100, "unit": "%"}
         },
         "paths": [
          {
@@ -7908,9 +8592,9 @@
           "commands": [
            {"id": "p0", "op": "move", "points": [[12.0, 0]]},
            {"id": "p1", "op": "line", "points": [[614.0, 0]]},
-           {"id": "p2", "op": "line", "points": [[614.0, 218.0]]},
-           {"id": "p3", "op": "line", "points": [[602.0, 230.0]]},
-           {"id": "p4", "op": "line", "points": [[0, 230.0]]},
+           {"id": "p2", "op": "line", "points": [[614.0, {"fraction": 1, "dp": -12.0}]]},
+           {"id": "p3", "op": "line", "points": [[602.0, {"fraction": 1}]]},
+           {"id": "p4", "op": "line", "points": [[0, {"fraction": 1}]]},
            {"id": "p5", "op": "line", "points": [[0, 12.0]]},
            {"id": "close", "op": "close"}
           ],
@@ -7921,9 +8605,9 @@
           "commands": [
            {"id": "p0", "op": "move", "points": [[12.0, 0]]},
            {"id": "p1", "op": "line", "points": [[614.0, 0]]},
-           {"id": "p2", "op": "line", "points": [[614.0, 218.0]]},
-           {"id": "p3", "op": "line", "points": [[602.0, 230.0]]},
-           {"id": "p4", "op": "line", "points": [[0, 230.0]]},
+           {"id": "p2", "op": "line", "points": [[614.0, {"fraction": 1, "dp": -12.0}]]},
+           {"id": "p3", "op": "line", "points": [[602.0, {"fraction": 1}]]},
+           {"id": "p4", "op": "line", "points": [[0, {"fraction": 1}]]},
            {"id": "p5", "op": "line", "points": [[0, 12.0]]},
            {"id": "close", "op": "close"}
           ],
@@ -20320,8 +21004,54 @@
            "text-align": {"type": "keyword", "value": "center"},
            "white-space": {"type": "keyword", "value": "pre"},
            "overflow": {"type": "keyword", "value": "hidden"},
-           "pointer-events": {"type": "keyword", "value": "none"}
+           "pointer-events": {"type": "keyword", "value": "none"},
+           "display": {"type": "keyword", "value": "block"}
           }
+         },
+         {
+          "id": "osk-done-enter",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 90.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "stem",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[65.5, 13.0]]},
+             {"id": "p1", "op": "line", "points": [[65.5, 23.0]]},
+             {"id": "p2", "op": "line", "points": [[43.5, 23.0]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           },
+           {
+            "id": "head",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[48.5, 18.0]]},
+             {"id": "p1", "op": "line", "points": [[43.5, 23.0]]},
+             {"id": "p2", "op": "line", "points": [[48.5, 28.0]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
          },
          {
           "id": "osk-done-hint",
@@ -20663,6 +21393,1937 @@
           "focus": "osk-done.focus",
           "pressed": "osk-done.pressed",
           "disabled": "osk-done.disabled"
+         }
+        }
+       },
+       {
+        "id": "osk-complete",
+        "type": "group",
+        "properties": {
+         "position": {"type": "keyword", "value": "absolute"},
+         "left": {"type": "length", "value": 12.0, "unit": "dp"},
+         "top": {"type": "length", "value": 222.0, "unit": "dp"},
+         "width": {"type": "length", "value": 182.0, "unit": "dp"},
+         "height": {"type": "length", "value": 38.0, "unit": "dp"},
+         "opacity": {"type": "number", "value": 1},
+         "display": {"type": "keyword", "value": "none"}
+        },
+        "children": [
+         {
+          "id": "osk-complete-line",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 182.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           },
+           {
+            "id": "rule",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 37.109]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 37.109]]}
+            ],
+            "stroke": {
+             "paint": {
+              "type": "linear",
+              "from": [0, 0],
+              "to": [{"fraction": 1}, 0],
+              "stops": [
+               {"at": 0, "color": {"type": "color", "value": [1, 1, 1, 0]}},
+               {"at": 0.05, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 0.87, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 1, "color": {"type": "color", "value": [1, 1, 1, 0]}}
+              ]
+             },
+             "widthDp": 1,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-complete-hover",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 182.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "block"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-complete-selected",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 182.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-complete-focus",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 182.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "inset",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0.75, 2.781]]},
+             {"id": "p1", "op": "line", "points": [[0.75, 34.719]]},
+             {"id": "p2", "op": "line", "points": [[158.34, 34.719]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+             "widthDp": 1.2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-complete-label",
+          "type": "text",
+          "properties": {
+           "text": {"type": "text", "value": "#str_233605"},
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 19.0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 163.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "font-family": {"type": "font", "value": "lowpixel"},
+           "font-size": {"type": "length", "value": 14, "unit": "dp"},
+           "line-height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "color": {"type": "color", "value": [1, 1, 1, 0.92]},
+           "text-align": {"type": "keyword", "value": "center"},
+           "white-space": {"type": "keyword", "value": "pre"},
+           "overflow": {"type": "keyword", "value": "hidden"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          }
+         },
+         {
+          "id": "osk-complete-hint",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 4, "unit": "dp"},
+           "top": {"type": "length", "value": 12.5, "unit": "dp"},
+           "width": {"type": "length", "value": 20.8, "unit": "dp"},
+           "height": {"type": "length", "value": 13.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "flex"},
+           "flex-direction": {"type": "keyword", "value": "row"},
+           "align-items": {"type": "keyword", "value": "center"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "children": [
+           {
+            "id": "osk-complete-button-xbox",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[3.868, 4.55]]},
+               {"id": "p1", "op": "line", "points": [[3.868, 8.45]]},
+               {"id": "p2", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[9.133, 5.135]]},
+               {"id": "a", "op": "cubic", "points": [[8.704, 4.472], [6.987, 4.55], [6.987, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[6.987, 6.305], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "c", "op": "cubic", "points": [[9.133, 8.45], [7.417, 8.528], [6.987, 7.865]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-complete-button-playstation",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[3.868, 4.55]]},
+               {"id": "p1", "op": "line", "points": [[3.868, 8.45]]},
+               {"id": "p2", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-complete-button-nintendo",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[3.868, 4.55]]},
+               {"id": "p1", "op": "line", "points": [[3.868, 8.45]]},
+               {"id": "p2", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[9.133, 5.135]]},
+               {"id": "a", "op": "cubic", "points": [[8.704, 4.472], [6.987, 4.55], [6.987, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[6.987, 6.305], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "c", "op": "cubic", "points": [[9.133, 8.45], [7.417, 8.528], [6.987, 7.865]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-complete-button-steamdeck",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[10.991, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[10.991, 8.98], [8.98, 10.991], [6.5, 10.991]]},
+               {"id": "b", "op": "cubic", "points": [[4.02, 10.991], [2.009, 8.98], [2.009, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[2.009, 4.02], [4.02, 2.009], [6.5, 2.009]]},
+               {"id": "d", "op": "cubic", "points": [[8.98, 2.009], [10.991, 4.02], [10.991, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[3.868, 4.55]]},
+               {"id": "p1", "op": "line", "points": [[3.868, 8.45]]},
+               {"id": "p2", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-complete-button-generic",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[10.991, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[10.991, 8.98], [8.98, 10.991], [6.5, 10.991]]},
+               {"id": "b", "op": "cubic", "points": [[4.02, 10.991], [2.009, 8.98], [2.009, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[2.009, 4.02], [4.02, 2.009], [6.5, 2.009]]},
+               {"id": "d", "op": "cubic", "points": [[8.98, 2.009], [10.991, 4.02], [10.991, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[3.868, 4.55]]},
+               {"id": "p1", "op": "line", "points": [[3.868, 8.45]]},
+               {"id": "p2", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "control": {
+         "role": "button",
+         "label": "#str_233605",
+         "event": "oskCompletePressed",
+         "states": {
+          "default": "osk-complete.default",
+          "hover": "osk-complete.hover",
+          "focus": "osk-complete.focus",
+          "pressed": "osk-complete.pressed",
+          "disabled": "osk-complete.disabled"
+         }
+        }
+       },
+       {
+        "id": "osk-older",
+        "type": "group",
+        "properties": {
+         "position": {"type": "keyword", "value": "absolute"},
+         "left": {"type": "length", "value": 198.0, "unit": "dp"},
+         "top": {"type": "length", "value": 222.0, "unit": "dp"},
+         "width": {"type": "length", "value": 98.0, "unit": "dp"},
+         "height": {"type": "length", "value": 38.0, "unit": "dp"},
+         "opacity": {"type": "number", "value": 1},
+         "display": {"type": "keyword", "value": "none"}
+        },
+        "children": [
+         {
+          "id": "osk-older-line",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           },
+           {
+            "id": "rule",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 37.109]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 37.109]]}
+            ],
+            "stroke": {
+             "paint": {
+              "type": "linear",
+              "from": [0, 0],
+              "to": [{"fraction": 1}, 0],
+              "stops": [
+               {"at": 0, "color": {"type": "color", "value": [1, 1, 1, 0]}},
+               {"at": 0.05, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 0.87, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 1, "color": {"type": "color", "value": [1, 1, 1, 0]}}
+              ]
+             },
+             "widthDp": 1,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-older-hover",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "block"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-older-selected",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-older-focus",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "inset",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0.75, 2.781]]},
+             {"id": "p1", "op": "line", "points": [[0.75, 34.719]]},
+             {"id": "p2", "op": "line", "points": [[85.26, 34.719]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+             "widthDp": 1.2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-older-arrow",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "chevron0",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 22.0]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 16.0]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 22.0]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-older-hint",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 4, "unit": "dp"},
+           "top": {"type": "length", "value": 12.5, "unit": "dp"},
+           "width": {"type": "length", "value": 20.8, "unit": "dp"},
+           "height": {"type": "length", "value": 13.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "flex"},
+           "flex-direction": {"type": "keyword", "value": "row"},
+           "align-items": {"type": "keyword", "value": "center"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "children": [
+           {
+            "id": "osk-older-button-xbox",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[3.868, 8.45]]},
+               {"id": "s", "op": "line", "points": [[3.868, 4.55]]},
+               {"id": "t", "op": "line", "points": [[4.94, 4.55]]},
+               {"id": "u", "op": "cubic", "points": [[5.691, 4.55], [5.691, 6.5], [4.94, 6.5]]},
+               {"id": "v", "op": "line", "points": [[3.868, 6.5]]},
+               {"id": "w", "op": "move", "points": [[4.833, 6.5]]},
+               {"id": "x", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[9.133, 5.135]]},
+               {"id": "a", "op": "cubic", "points": [[8.704, 4.472], [6.987, 4.55], [6.987, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[6.987, 6.305], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "c", "op": "cubic", "points": [[9.133, 8.45], [7.417, 8.528], [6.987, 7.865]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-older-button-playstation",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[3.868, 8.45]]},
+               {"id": "s", "op": "line", "points": [[3.868, 4.55]]},
+               {"id": "t", "op": "line", "points": [[4.94, 4.55]]},
+               {"id": "u", "op": "cubic", "points": [[5.691, 4.55], [5.691, 6.5], [4.94, 6.5]]},
+               {"id": "v", "op": "line", "points": [[3.868, 6.5]]},
+               {"id": "w", "op": "move", "points": [[4.833, 6.5]]},
+               {"id": "x", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-older-button-nintendo",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[11.345, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[11.345, 9.176], [9.176, 11.345], [6.5, 11.345]]},
+               {"id": "b", "op": "cubic", "points": [[3.824, 11.345], [1.655, 9.176], [1.655, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[1.655, 3.824], [3.824, 1.655], [6.5, 1.655]]},
+               {"id": "d", "op": "cubic", "points": [[9.176, 1.655], [11.345, 3.824], [11.345, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}}
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[3.868, 8.45]]},
+               {"id": "s", "op": "line", "points": [[3.868, 4.55]]},
+               {"id": "t", "op": "line", "points": [[4.94, 4.55]]},
+               {"id": "u", "op": "cubic", "points": [[5.691, 4.55], [5.691, 6.5], [4.94, 6.5]]},
+               {"id": "v", "op": "line", "points": [[3.868, 6.5]]},
+               {"id": "w", "op": "move", "points": [[4.833, 6.5]]},
+               {"id": "x", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[9.133, 5.135]]},
+               {"id": "a", "op": "cubic", "points": [[8.704, 4.472], [6.987, 4.55], [6.987, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[6.987, 6.305], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "c", "op": "cubic", "points": [[9.133, 8.45], [7.417, 8.528], [6.987, 7.865]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.04, 0.05, 0.035, 1]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-older-button-steamdeck",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[10.991, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[10.991, 8.98], [8.98, 10.991], [6.5, 10.991]]},
+               {"id": "b", "op": "cubic", "points": [[4.02, 10.991], [2.009, 8.98], [2.009, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[2.009, 4.02], [4.02, 2.009], [6.5, 2.009]]},
+               {"id": "d", "op": "cubic", "points": [[8.98, 2.009], [10.991, 4.02], [10.991, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[3.868, 8.45]]},
+               {"id": "s", "op": "line", "points": [[3.868, 4.55]]},
+               {"id": "t", "op": "line", "points": [[4.94, 4.55]]},
+               {"id": "u", "op": "cubic", "points": [[5.691, 4.55], [5.691, 6.5], [4.94, 6.5]]},
+               {"id": "v", "op": "line", "points": [[3.868, 6.5]]},
+               {"id": "w", "op": "move", "points": [[4.833, 6.5]]},
+               {"id": "x", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "osk-older-button-generic",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "none"},
+             "width": {"type": "length", "value": 13.0, "unit": "dp"},
+             "height": {"type": "length", "value": 13.0, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "rim",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[12.645, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[12.645, 9.894], [9.894, 12.645], [6.5, 12.645]]},
+               {"id": "b", "op": "cubic", "points": [[3.106, 12.645], [0.355, 9.894], [0.355, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[0.355, 3.106], [3.106, 0.355], [6.5, 0.355]]},
+               {"id": "d", "op": "cubic", "points": [[9.894, 0.355], [12.645, 3.106], [12.645, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.65,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "cap",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[10.991, 6.5]]},
+               {"id": "a", "op": "cubic", "points": [[10.991, 8.98], [8.98, 10.991], [6.5, 10.991]]},
+               {"id": "b", "op": "cubic", "points": [[4.02, 10.991], [2.009, 8.98], [2.009, 6.5]]},
+               {"id": "c", "op": "cubic", "points": [[2.009, 4.02], [4.02, 2.009], [6.5, 2.009]]},
+               {"id": "d", "op": "cubic", "points": [[8.98, 2.009], [10.991, 4.02], [10.991, 6.5]]},
+               {"id": "z", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-0",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[3.868, 8.45]]},
+               {"id": "s", "op": "line", "points": [[3.868, 4.55]]},
+               {"id": "t", "op": "line", "points": [[4.94, 4.55]]},
+               {"id": "u", "op": "cubic", "points": [[5.691, 4.55], [5.691, 6.5], [4.94, 6.5]]},
+               {"id": "v", "op": "line", "points": [[3.868, 6.5]]},
+               {"id": "w", "op": "move", "points": [[4.833, 6.5]]},
+               {"id": "x", "op": "line", "points": [[6.013, 8.45]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             },
+             {
+              "id": "label-1",
+              "commands": [
+               {"id": "m", "op": "move", "points": [[6.987, 4.94]]},
+               {"id": "a", "op": "cubic", "points": [[7.631, 4.355], [9.133, 4.55], [9.133, 5.525]]},
+               {"id": "b", "op": "cubic", "points": [[9.133, 6.305], [8.274, 6.5], [7.738, 6.5]]},
+               {"id": "c", "op": "move", "points": [[7.738, 6.5]]},
+               {"id": "d", "op": "cubic", "points": [[8.489, 6.5], [9.133, 6.695], [9.133, 7.475]]},
+               {"id": "e", "op": "cubic", "points": [[9.133, 8.45], [7.631, 8.645], [6.987, 8.06]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.7]}},
+               "widthDp": 0.768,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        ],
+        "control": {
+         "role": "button",
+         "label": "#str_232771",
+         "event": "oskOlderPressed",
+         "states": {
+          "default": "osk-older.default",
+          "hover": "osk-older.hover",
+          "focus": "osk-older.focus",
+          "pressed": "osk-older.pressed",
+          "disabled": "osk-older.disabled"
+         }
+        }
+       },
+       {
+        "id": "osk-newer",
+        "type": "group",
+        "properties": {
+         "position": {"type": "keyword", "value": "absolute"},
+         "left": {"type": "length", "value": 300.0, "unit": "dp"},
+         "top": {"type": "length", "value": 222.0, "unit": "dp"},
+         "width": {"type": "length", "value": 98.0, "unit": "dp"},
+         "height": {"type": "length", "value": 38.0, "unit": "dp"},
+         "opacity": {"type": "number", "value": 1},
+         "display": {"type": "keyword", "value": "none"}
+        },
+        "children": [
+         {
+          "id": "osk-newer-line",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           },
+           {
+            "id": "rule",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 37.109]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 37.109]]}
+            ],
+            "stroke": {
+             "paint": {
+              "type": "linear",
+              "from": [0, 0],
+              "to": [{"fraction": 1}, 0],
+              "stops": [
+               {"at": 0, "color": {"type": "color", "value": [1, 1, 1, 0]}},
+               {"at": 0.05, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 0.87, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 1, "color": {"type": "color", "value": [1, 1, 1, 0]}}
+              ]
+             },
+             "widthDp": 1,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-newer-hover",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "block"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-newer-selected",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-newer-focus",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "inset",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0.75, 2.781]]},
+             {"id": "p1", "op": "line", "points": [[0.75, 34.719]]},
+             {"id": "p2", "op": "line", "points": [[85.26, 34.719]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+             "widthDp": 1.2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-newer-arrow",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "chevron0",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 16.0]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 22.0]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 16.0]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         }
+        ],
+        "control": {
+         "role": "button",
+         "label": "#str_232771",
+         "event": "oskNewerPressed",
+         "states": {
+          "default": "osk-newer.default",
+          "hover": "osk-newer.hover",
+          "focus": "osk-newer.focus",
+          "pressed": "osk-newer.pressed",
+          "disabled": "osk-newer.disabled"
+         }
+        }
+       },
+       {
+        "id": "osk-pageup",
+        "type": "group",
+        "properties": {
+         "position": {"type": "keyword", "value": "absolute"},
+         "left": {"type": "length", "value": 402.0, "unit": "dp"},
+         "top": {"type": "length", "value": 222.0, "unit": "dp"},
+         "width": {"type": "length", "value": 98.0, "unit": "dp"},
+         "height": {"type": "length", "value": 38.0, "unit": "dp"},
+         "opacity": {"type": "number", "value": 1},
+         "display": {"type": "keyword", "value": "none"}
+        },
+        "children": [
+         {
+          "id": "osk-pageup-line",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           },
+           {
+            "id": "rule",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 37.109]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 37.109]]}
+            ],
+            "stroke": {
+             "paint": {
+              "type": "linear",
+              "from": [0, 0],
+              "to": [{"fraction": 1}, 0],
+              "stops": [
+               {"at": 0, "color": {"type": "color", "value": [1, 1, 1, 0]}},
+               {"at": 0.05, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 0.87, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 1, "color": {"type": "color", "value": [1, 1, 1, 0]}}
+              ]
+             },
+             "widthDp": 1,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pageup-hover",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "block"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pageup-selected",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pageup-focus",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "inset",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0.75, 2.781]]},
+             {"id": "p1", "op": "line", "points": [[0.75, 34.719]]},
+             {"id": "p2", "op": "line", "points": [[85.26, 34.719]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+             "widthDp": 1.2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pageup-arrow",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "chevron0",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 19.5]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 13.5]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 19.5]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           },
+           {
+            "id": "chevron1",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 24.5]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 18.5]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 24.5]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         }
+        ],
+        "control": {
+         "role": "button",
+         "label": "#str_232771",
+         "event": "oskPageUpPressed",
+         "states": {
+          "default": "osk-pageup.default",
+          "hover": "osk-pageup.hover",
+          "focus": "osk-pageup.focus",
+          "pressed": "osk-pageup.pressed",
+          "disabled": "osk-pageup.disabled"
+         }
+        }
+       },
+       {
+        "id": "osk-pagedown",
+        "type": "group",
+        "properties": {
+         "position": {"type": "keyword", "value": "absolute"},
+         "left": {"type": "length", "value": 504.0, "unit": "dp"},
+         "top": {"type": "length", "value": 222.0, "unit": "dp"},
+         "width": {"type": "length", "value": 98.0, "unit": "dp"},
+         "height": {"type": "length", "value": 38.0, "unit": "dp"},
+         "opacity": {"type": "number", "value": 1},
+         "display": {"type": "keyword", "value": "none"}
+        },
+        "children": [
+         {
+          "id": "osk-pagedown-line",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.01]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           },
+           {
+            "id": "rule",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 37.109]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 37.109]]}
+            ],
+            "stroke": {
+             "paint": {
+              "type": "linear",
+              "from": [0, 0],
+              "to": [{"fraction": 1}, 0],
+              "stops": [
+               {"at": 0, "color": {"type": "color", "value": [1, 1, 1, 0]}},
+               {"at": 0.05, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 0.87, "color": {"type": "color", "value": [1, 1, 1, 0.5]}},
+               {"at": 1, "color": {"type": "color", "value": [1, 1, 1, 0]}}
+              ]
+             },
+             "widthDp": 1,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pagedown-hover",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "block"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.16]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pagedown-selected",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "fill",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0, 1.781]]},
+             {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 1.781]]},
+             {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 36.219]]},
+             {"id": "p3", "op": "line", "points": [[0, 36.219]]},
+             {"id": "close", "op": "close"}
+            ],
+            "fill": {
+             "type": "linear",
+             "from": [0, 0],
+             "to": [{"fraction": 1}, 0],
+             "stops": [
+              {"at": 0, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}},
+              {"at": 0.05, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 0.87, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0.41]}},
+              {"at": 1, "color": {"type": "color", "value": [1.0, 0.6118, 0.0, 0]}}
+             ]
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pagedown-focus",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 0},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "inset",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[0.75, 2.781]]},
+             {"id": "p1", "op": "line", "points": [[0.75, 34.719]]},
+             {"id": "p2", "op": "line", "points": [[85.26, 34.719]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+             "widthDp": 1.2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         },
+         {
+          "id": "osk-pagedown-arrow",
+          "type": "vector",
+          "properties": {
+           "position": {"type": "keyword", "value": "absolute"},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"},
+           "width": {"type": "length", "value": 98.0, "unit": "dp"},
+           "height": {"type": "length", "value": 38.0, "unit": "dp"},
+           "pointer-events": {"type": "keyword", "value": "none"}
+          },
+          "paths": [
+           {
+            "id": "chevron0",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 13.5]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 19.5]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 13.5]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           },
+           {
+            "id": "chevron1",
+            "commands": [
+             {"id": "p0", "op": "move", "points": [[43.0, 18.5]]},
+             {"id": "p1", "op": "line", "points": [[49.0, 24.5]]},
+             {"id": "p2", "op": "line", "points": [[55.0, 18.5]]}
+            ],
+            "stroke": {
+             "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.92]}},
+             "widthDp": 2,
+             "minimumPixels": 1,
+             "join": "miter",
+             "cap": "butt"
+            }
+           }
+          ]
+         }
+        ],
+        "control": {
+         "role": "button",
+         "label": "#str_232771",
+         "event": "oskPageDownPressed",
+         "states": {
+          "default": "osk-pagedown.default",
+          "hover": "osk-pagedown.hover",
+          "focus": "osk-pagedown.focus",
+          "pressed": "osk-pagedown.pressed",
+          "disabled": "osk-pagedown.disabled"
          }
         }
        }

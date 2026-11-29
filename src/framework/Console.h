@@ -73,4 +73,19 @@ public:
 
 extern idConsole *	console;	// statically initialized to an idConsoleLocal
 
+namespace openq4 {
+// openQ4 (PAD-05): the on-screen keyboard typing into the console. The
+// console's keyboard key asks for it (-1 hidden, 0 as the input asks, 1
+// shown); the session says whether it shows and where its panel's top is (dp
+// on the 720 dp canvas), types its keys and follows the console's pointer.
+enum consoleKeyboardKey_t {
+	CON_OSK_TYPE, CON_OSK_BACKSPACE, CON_OSK_LEFT, CON_OSK_RIGHT, CON_OSK_ENTER, CON_OSK_ESCAPE,
+	CON_OSK_COMPLETE, CON_OSK_OLDER, CON_OSK_NEWER, CON_OSK_PAGE_UP, CON_OSK_PAGE_DOWN
+};
+int		Console_KeyboardPreference();
+void	Console_SetKeyboard( bool shown, float panelTop );
+void	Console_KeyboardKey( int key, int character );
+void	Console_PointerPosition( float &x, float &y );
+}
+
 #endif /* !__CONSOLE_H__ */

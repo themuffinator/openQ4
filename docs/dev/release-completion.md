@@ -12,6 +12,31 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## A modern console, and the on-screen keyboard for it (PAD-05), 29 November 2026
+
+- [x] Draw the console with the retained interface: `guis/console.rui`
+  (`tools/ui/retained_console.py`), a card-style panel with Profont text in
+  coloured runs, a scrollbar, a lines-below count, a framed command line and a
+  completion card. The console keeps its model and input, publishes what
+  shows and reads the laid-out boxes and text carets back for the pointer
+  ([console presentation](console-presentation.md)).
+- [x] Keep the classic console as the fallback: `con_retained 0`, the stock
+  interface, the editors, a dedicated server, or a document that is missing
+  or fails.
+- [x] Type into the console with the on-screen keyboard: a row of console keys
+  (complete, history, page), DONE as Enter, Back as Escape, Latin and symbol
+  layers, and `toggleConsole` to open it from a bound button.
+- [x] Add `r_screenshotConsole` so a screenshot can keep the console in the
+  capture.
+- [x] Evidence: `openq4-console-presentation`, `openq4-ui-console`,
+  `openq4-ui-on-screen-keyboard`, `console_presentation_contract.py`,
+  `console_input_contract.py`, and a hidden-window probe on Vulkan and OpenGL
+  that opens the console by command, types and completes `g_skill` on the
+  keyboard, runs it, pages the log and closes it with Back; `con_retained 0`
+  draws the classic console with the same keyboard.
+- [ ] A real controller, touch screen and headset on the console's keyboard;
+  captures in each shipped language.
+
 ## Fixes from the iOS port for every platform (IOS-01, IOS-02), 29 November 2026
 
 - [x] Classify the [openQ4-ios](https://github.com/rebelancap/openQ4-ios) port

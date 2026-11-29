@@ -309,7 +309,24 @@ Every function is also a key on the keyboard, and with touch or a mouse you can 
 
 `ui_onScreenKeyboard` controls it: `1` (default) shows it when you last used a controller or touch and the system has no keyboard of its own, `2` shows it whenever a field is edited, and `0` turns it off.
 
-The in-game chat line and the console still need a keyboard, and this keyboard is part of the new interface only.
+The in-game chat line still needs a keyboard, and this keyboard is part of the new interface only.
+
+### The console with a controller, touch or a headset
+
+The console can be opened and typed into without a keyboard. Bind `toggleConsole` to a button, for example `bind JOY8 toggleConsole` for the View button, and press it to open or close the console. The on-screen keyboard appears under the console, following the same `ui_onScreenKeyboard` setting, and the keyboard symbol at the end of the console's command line shows or hides it at any time.
+
+Under the usual keys it has a row for the console:
+
+| Key | Controller | Does |
+|---|---|---|
+| **Complete** | Left stick press | Completes the command or setting name, as Tab does |
+| Up arrow | Right stick press | The previous command you ran, or the previous match in the completion list |
+| Down arrow | | The next command, or the next match |
+| Double up and down arrows | | Scroll the console's text a page |
+
+The Enter key (Menu / Start) runs the command and keeps the console open for the next one; Back closes the completion list, then the console. In the console the character key switches between letters and symbols only, because console commands use plain letters.
+
+`con_retained 0` draws the classic console instead of the new one.
 
 ### Confirm and back
 

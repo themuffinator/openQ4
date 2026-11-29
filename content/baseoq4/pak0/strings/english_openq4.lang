@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Lowers the 3D scene's resolution when your graphics card falls behind and raises it again when it catches up, with temporal AA rebuilding a sharp picture. The HUD and menus stay at full resolution. Takes effect at once."
 	"#str_233602"	"The lowest resolution dynamic resolution may use for the 3D scene, as a share of your screen's."
 	"#str_233603"	"Animates characters on the graphics card instead of the processor. The picture is the same. Quake 4's own characters are light enough that it rarely helps. Heavily animated mods can gain. Takes effect at once."
+	"#str_233604"	"CONSOLE"
+	"#str_233605"	"COMPLETE"
 }

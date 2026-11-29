@@ -2246,4 +2246,6 @@
 	"#str_233601"	"Senkt die Auflösung der 3D-Szene, wenn die Grafikkarte nicht mitkommt, und hebt sie wieder, wenn sie aufholt. Temporales AA setzt ein scharfes Bild zusammen. HUD und Menüs bleiben in voller Auflösung. Wirkt sofort."
 	"#str_233602"	"Die niedrigste Auflösung, die die dynamische Auflösung für die 3D-Szene nutzen darf, als Anteil der Bildschirmauflösung."
 	"#str_233603"	"Animiert Figuren auf der Grafikkarte statt auf dem Prozessor. Das Bild bleibt gleich. Die Figuren von Quake 4 sind so leicht, dass es selten hilft. Stark animierte Mods können gewinnen. Wirkt sofort."
+	"#str_233604"	"KONSOLE"
+	"#str_233605"	"ERGÄNZEN"
 }
