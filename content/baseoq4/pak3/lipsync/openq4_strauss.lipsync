@@ -1,0 +1,152 @@
+// Captions for sound/openq4_strauss.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync oq4_vo_strauss_muff
+{
+	text		"(Muffled dialog)"
+	visemes	"english"	"x6a <is> IH3q s4q <someone> s6q AA6q m6q EH6q AA6q n6q EH6q <there> t11q h10q EH10q r10q EH10q x28a <release> r5q EH5q l5q EH5q AE5q s5q EH5q <me> m8q EH8q <at> AE10q t9q <once> AA8q n8q k9q EH8q x29a <i> IH6q <am> AE14q m14q <far> f9q AE8q r8q <too> t12q AA13q <valuable> v7q AE7q l7q AH7q AE7q b7q l7q EH7q <to> t7q AA7q <be> b7q EH6q <left> l10q EH10q f9q t10q <in> IH8q n9q <here> h7q EH6q r7q EH6q x47a "
+}
+
+lipSync oq4_vo_strauss_muffled
+{
+	text		"(Muffled dialog)"
+	visemes	"english"	"x5a <get> g3q EH3q t2q <me> m10q EH10q <out> AA7q AH8q t8q <of> AA8q f8q <this> t13q h13q IH14q s13q x30a <this> t7q h7q IH7q s7q <contraption> k10q AA10q n9q t10q r10q AE10q p10q t10q IH10q AA9q n10q x26a "
+}
+
+lipSync oq4_vo_strauss_allthat2
+{
+	text		"After all of that, you plan on just leaving me behind?"
+	visemes	"english"	"x6a <after> AE2r f1j t2r ER2q <all> AO11q l7w <of> AH15u v6n <that> DH4v AE21v t9l x22a <you> y8q UW8q <plan> p7o l5v AE11q n5w <on> AA12q n7s <just> j6t AH10q s6p t12m <leaving> l7u IY14q v9t IH7q NG11w <me> m5w IY11s <behind> b3v AH3q h13t AY14w n18s d11a "
+}
+
+lipSync oq4_vo_strauss_gratitude
+{
+	text		"Thank you Sergeant, you have my gratitude."
+	visemes	"english"	"x7a <thank> TH2u AE2q NG2t k1n <you> y7q UW7q <sergeant> s14v AA10r r5q j4q AH5q n11t t12p x21a <you> y14u UW5q <have> h11t AE9q v6m <my> m13t AY7q <gratitude> g15q r4q AE8q t4s AH5q t15p UW20v d6i x41a "
+}
+
+lipSync oq4_vo_strauss_dobypass
+{
+	text		"What are you doing, bypassing the Strogg systems is quite inefficient"
+	visemes	"english"	"x7a <what> w7t AH3q t4q <are> AA5q r5q <you> y8q UW9q <doing> d4t UW14s IH10r NG13s x20a <bypassing> b6r AY12u p6s AE11t s4p IH5q NG5x <the> DH8x IY8q <strogg> s21q t10t r10q AA12q g9p <systems> s7r IH3q s3m t5s AH3q m6v z4q <is> IH5q z15r <quite> k8p w8q AY7q t8o <inefficient> IH7q n5v AH6q f14p IH11r SH8t AH5q n10m t10k x23a "
+}
+
+lipSync oq4_vo_strauss_stepas
+{
+	text		"Step aside."
+	visemes	"english"	"x2a <step> s5p t7u EH4q p5t <aside> AH8q s15t AY28x d17n x21a "
+}
+
+lipSync oq4_vo_strauss_infutur
+{
+	text		"In the future, you should proceed directly to the maintenance cycle"
+	visemes	"english"	"x4a <in> IH2q n3z <the> DH8z IY11q <future> f8o y4q UW8q CH12p ER13r x19a <you> y11t UW3q <should> SH7t UH3q d8l <proceed> p4q r6s AH12x s6t IY5r d7t <directly> d8v ER12q EH13r k6k t6k l6q IY8q <to> t7j UW5g <the> DH6t IY5q <maintenance> m16x EY9q n8p t4o AH5q n4o AH5q n5k s7o <cycle> s7q AY22t k11l AH14q l7f x22a "
+}
+
+lipSync oq4_vo_strauss_execcmd
+{
+	text		"From there you can execute any command without tripping the security lockouts."
+	visemes	"english"	"x7a <from> f3v r1q AH2q m3z <there> DH7z EH14q r17r <you> y11s UW3q <can> k7t AE2q n4q <execute> EH13r k6p s11p AH5q k4p y6q UW7q t6l <any> EH6q n15w IY10q <command> k12s AH6q m12w AE14r n5s d5s x23a <without> w4q IH2q TH4s AW7s t3k <tripping> t6t r5q IH5q p7r IH7q NG8t <the> DH9r IY10q <security> s10q IH5q k12p y3q UH5q r4q AH3q t4s IY10r <lockouts> l10w AA14s k12n AW20t t8i s4f "
+}
+
+lipSync oq4_vo_strauss_confmak
+{
+	text		"I was captured while trying to disable the tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron."
+	visemes	"english"	"x7a <i> AY7q <was> w5q AA5q z13q <captured> k14r AE10q p4k CH10u ER4q d4n <while> w7q AY6q l11q <trying> t12s r5q AY4q IH5q NG4o <to> t7s UW6q <disable> d9q IH6q s16t EY13s b6o AH5q l4o <the> DH14p IY6q <tetranode> t15p EH8q t14r r5q AE5q n5t OW5q d5t EH5q <with> w5q IH6q DH9n <my> m7t AY17s <squad> s10u k6o w9s AA12t d8k x34a <i> AY5q <wonder> w3q AH3q n2s d3w ER3q <what> w5q AH6q t5s <happened> h9u AE5q p4n AH3q n5w d5w <to> t5k UW5e <corporal> k13t AO5q r5q p11n ER5q AH5q l5f <kane> k31r EY11q n14w x21a <he> h2x IY3s x18a <was> w3q AA2q z5t <confronted> k7u AH6q n11n f11r r4q AH5q n4p t5s AH5q d4n <by> b8p AY5q <the> DH9q IY7q <makron> m11s AE17v k7r r7q AA11r n8p x29a "
+}
+
+lipSync oq4_vo_strauss_nevepredict
+{
+	text		"This should have never happened, we could have never predicted that another Makron would appear so quickly."
+	visemes	"english"	"x7a <this> DH2w IH3q s3v <should> SH14v UH6q d4t <have> h7w AE7q v6q <never> n14u EH9q v9s ER9q <happened> h13s AE15s p8o AH6q n6p d4p x22a <we> w2q IY3q x19a <could> k4o UH4q d7s <have> h8v AE4q v7q <never> n7v EH8q v6p ER13r <predicted> p10m r6q AH6q d5x IH12q k6q t6s AH6q d6p <that> DH5q AE8q t5s <another> AH15q n7w AH10q DH7r ER8q <makron> m9t AE18t k14o r6q AA5q n6q <would> w6q UH10q d4m <appear> AH8q p18r IH7q r11q <so> s14t OW10q <quickly> k7s w5q IH11q k12n l4o IY11q x32a "
+}
+
+lipSync oq4_vo_strauss_sqlist
+{
+	text		"My squadmates should have listened to me when I said I needed more protection."
+	visemes	"english"	"x8a <my> m3w AY7s <squadmates> s18u k10l w8q AE5q d6p m5s EY5q t4v EH4q s6v <should> SH9v UH4q d4w <have> h8p AE5q v5w <listened> l5x IH6q s8s AH4q n5u d4q <to> t8q UW6q <me> m5u IY15s <when> w10q EH6q n5w <i> AY14s <said> s13r EH7q d4t <i> AY10q <needed> n8t IY14q d7v AH6q d6s <more> m14w AO5q r8q <protection> p5s r5q AH8q t10r EH12r k5o SH13u AH5q n13r x24a "
+}
+
+lipSync oq4_vo_strauss_whatdata
+{
+	text		"What data?"
+	visemes	"english"	"x22a <what> w9q AH9q t5e <data> d11t EY25r t12m AH8q x15a "
+}
+
+lipSync oq4_vo_strauss_nowisee
+{
+	text		"Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data.  You must get me back to the Hannibal quickly."
+	visemes	"english"	"x6a <now> n3x AW13z <i> AY18u <see> s16r IY6q <why> w9q AY7q <they> DH9o EY9q <sent> s11s EH4q n6r t4t <an> AE6q n12u <entire> EH7q n9s t12s AY5q ER18s <squad> s15u k11m w7q AA13r d5o <to> t8p UW5q <get> g18q EH8q t7k <me> m13n IY18r x19a <im> AY5q m4w <the> DH4y IY9q <only> OW10q n7s l6v IY7q <one> w8t AH3q n5s <who> h5u UW9q <has> h4u AE4q z7s <a> AH13q <chance> CH10u AE4q n13t s6p <of> AH9q v6i <getting> g8q EH5q t4r IH6q NG10r <into> IH6q n5p t7q UW5q <that> DH7t AE22t t5p <data> d7x EY21s t6s AH7q x26a <you> y4q UW3q <must> m10y AH6q s3p t5k <get> g7s EH5q t5m <me> m6p IY10q <back> b9r AE10r k4h <to> t4p UW3q <the> DH7u IY4q <hannibal> h10s AE9q n4v AH5q b5q AH4q l7q <quickly> k11r w5q IH10q k9k l8n IY14q x27a "
+}
+
+lipSync oq4_vo_strauss_obvcap
+{
+	text		"That creature was obviously capable of downloading data from humans into the Nexus."
+	visemes	"english"	"x7a <that> DH2v AE3q t4f <creature> k16s r6q IY5q CH14s ER8q <was> w4q AA3q z12q <obviously> AA12q b5w v9r IY10q AH5q s12o l5t IY9q <capable> k15t EY14r p5s AH9q b9p AH6q l7u <of> AH3q v2n x18a <downloading> d12s AW15r n12r l8v OW6q d5u IH6q NG18q <data> d11v EY13q t6t AH15q <from> f10o r5q AH5q m8r <humans> h5r y8q UW5q m5w AH8q n16q z12s <into> IH10q n9s t8t UW8q <the> DH11w IY6q <nexus> n9s EH9r k8s s6q AH8q s23q "
+}
+
+lipSync oq4_vo_strauss_revealnex
+{
+	text		"Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg."
+	visemes	"english"	"x6a <anybody> EH5q n3w IY7r b4r AH4q d4r IY7r <successfully> s10r AH4q k6m s12u EH11r s9q f6p AH4q l8u IY9q <connected> k7p AH4q n7t EH11r k7l t4n AH4q d5o <to> t9r UW5q <that> DH10t AE5q t4u <equipment> IH7q k17n w4q IH5q p4q m4r AH7q n6n t4m <would> w7q UH5q d8p x16a <instantly> IH5q n11z s6n t11q AH6q n5v t6t l5w IY8q <reveal> r7q IH4q v10p IY12s l19s <any> EH4q n4v IY13u <key> k18q IY11q <information> IH5q n6n f8o ER5q m9v EY13s SH9u AH6q n4p <to> t9r UW4q <the> DH10u IY6q <nexus> n3w EH3q k6s s5s AH10r s20s x20a <and> AE6q n6v d4v <therefore> DH5y EH5q r11q f16l AO14q r13q <to> t10p UW17q <every> EH13r v8n ER8q IY6q <strogg> s12t t9p r8q AA22w g10k x16a "
+}
+
+lipSync oq4_vo_strauss_iassure
+{
+	text		"I assure you, being connected into the Nexus in that way would not be pleasant."
+	visemes	"english"	"x5a <i> AY8t <assure> AH5q SH27u UH7q r7q <you> y7q UW13t x22a <being> b9n IY3q IH1q NG5m <connected> k11q AH5q n7u EH13q k7m t5u AH6q d10u <into> IH6q n7t t5t UW4q <the> DH8v IY6q <nexus> n12t EH10s k4t s6s AH6q s9s <in> IH6q n10s <that> DH5u AE20t t5l <way> w12q EY20r x18a <would> w20r UH6q d6m <not> n22t AA20t t5e <be> b5l IY10q <pleasant> p6n l12t EH6q z8r AH6q n10m t16l "
+}
+
+lipSync oq4_vo_strauss_trunklines
+{
+	text		"Trunklines from the Nexus were visible in that room, we were so close."
+	visemes	"english"	"x9a <trunklines> t13w r5q AH4q NG6r k9q l8z AY13s n6s EH4q s6r <from> f4p r6r AH2q m3x <the> DH8y IY8q <nexus> n6z EH9q k6l s11n AH11q s10m <were> w12q ER13q <visible> v8r IH7r z6r AH5q b6r AH3q l6w <in> IH8q n8s <that> DH5u AE16r t5n <room> r7q UW14u m10r x17a <we> w4q IY4q <were> w14q ER14r <so> s16v OW13r <close> k15p l11z OW26w s24n "
+}
+
+lipSync oq4_vo_strauss_workingondata
+{
+	text		"I've been working on the data decryption since my rescue, it took me the better part of a day, but I've finished the decryption algorithms."
+	visemes	"english"	"x9a <ive> AY8r v3n <been> b2w IH1q n8v <working> w6q ER7q k14o IH3q NG11u <on> AA5q n8s <the> DH6v IY6q <data> d12s EY9q t7r AH4q <decryption> d12o EH4q k12o r4q IH4q p5p SH10t AH4q n9t <since> s10s IH5q n7t s11r <my> m7v AY11q <rescue> r14u EH5q s7r k5n y4q UW13t x28a <it> IH4q t4l <took> t7v UH5q k7o <me> m8v IY5q <the> DH6s IY4q <better> b12r EH7q t8o ER6q <part> p4s AA6q r8q t4t <of> AH3q v6s <a> AH16q <day> d10w EY29y x21a <but> b3m AH1q t1q <ive> AY6q v6r EH13q <finished> f7p IH4q n8u IH5q SH10s t4m <the> DH6r IY6q <decryption> d8s EH6q k11q r6q IH5q p5n SH12q AH5q n8q <algorithms> AE4q l16s g9q ER4q IH3q DH7p AH3q m13s z15q "
+}
+
+lipSync oq4_vo_strauss_somuchdat
+{
+	text		"There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task."
+	visemes	"english"	"x8a <there> DH4u EH2q r3q <is> IH4q z18v <so> s11u OW6q <much> m12v AH9q CH14o <data> d5t EY22t t6q AH5q x19a <it> IH5q t3e <could> k13n UH5q d6g <take> t7v EY4q k10k <weeks> w7q IY23s k8q s7q <to> t11p UW4q <fully> f11r UH6q l5t IY7q <decode> d7p IH4q k21q OW19v d6n x24a <but> b27n AH12q t18k <as> AE4q z5q <you> y8q UW8q <can> k6o AE4q n8s <see> s12u IY12s <here> h11v IH15u r11r x17a <we> w3q IY5q <have> h5w AE16r v5m <every> EH19v v5t ER6q IY9r <available> AH4q v6t EY5q l9u AH7q b9p AH4q l6p x18a <cpu> k15p p6p y51z UW13q <dedicated> d16s EH5q d5t AH4q k12p EY6q t4q AH4q d9m <to> t9o UW11r <the> DH12j IY13e <task> t7s AE25z s8n k11i x18a "
+}
+
+lipSync oq4_vo_strauss_thatsaid
+{
+	text		"That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus."
+	visemes	"english"	"x6a <that> DH4t AE5r t2i <said> s12q EH13u d8o x21a <some> s9s AH5q m4u <of> AH8q v13q <the> DH6x IY6q <decrypted> d13q EH4q k14k r5q IH4q p5i t6t EH5q d9n <information> IH9q n10x f6v ER4q m9t EY14t SH8u AH4q n4t <has> h6t AE6q z9t <already> AO9q l9u r9q EH8q d9s IY15q <proven> p8s r4q UW5q v10u AH4q n11w <useful> y6q UW11s s11t f6l AH4q l12o <in> IH8q n9q <outlining> AW20s t7f l5n AY9q n5r IH5q NG12s <our> AW14q ER13q <next> n9s EH9q k8p s4p t10o <major> m8v EY11q j10t ER11q <offensive> AH8q f13q EH4q n9v s11r IH6q v10k x16a <against> AH12r g7t EH5q n7t s4p t7l <the> DH8s IY9q <nexus> n5v EH9q k5r s11s AH14r s23o "
+}
+
+lipSync oq4_vo_strauss_likehelp
+{
+	text		"I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance."
+	visemes	"english"	"x6a <i> AY5q <would> w6q UH3q d7p <like> l6v AY12r k7i <to> t11r UW5q <help> h4r EH4q l9t p4g <the> DH8n IY5q <decryption> d8r EH7q k13q r5q IH5q p7n SH10q AH5q n12r <effort> EH8q f13l ER10q t15k x20a <but> b3t AH4q t2i <my> m7s AY15v <skills> s12q k4t IH5q l8t z7q <are> AA4q r10q <required> r4q IY5q k16n w5q AY8q ER11q d10k <for> f3k AO2q r3q <the> DH5q IY8q <upcoming> AH18s p5g k10r AH5q m9s IH8q NG12u <nexus> n6u EH12q k11r s11t AH5q s10t <assault> AH10q s11u AO8q l13s t12i x21a <it> IH11t t8p <cannot> k7u AE5q n7q AA12q t4o <succeed> s6p AH5q k9p s15t IY11q d7r <without> w5q IH5q TH10o AW12q t5n <my> m5q AY17u <assistance> AH5q s12t IH6q s5r t8p AH4q n10m s18q "
+}
+
+lipSync oq4_vo_strauss_leftdecrypt
+{
+	text		"I've left the decryption algorithms with Sci-tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I've begun. Good luck."
+	visemes	"english"	"x6a <ive> AY5q v3u EH6q <left> l6w EH4q f6k t5k <the> DH6t IY6q <decryption> d5q EH5q k16r r5q IH5q p5m SH10s AH6q n10q <algorithms> AE9r l9t g7s ER4q IH4q DH4t AH5q m3t z32t <with> w4q IH13s DH5h <sci> s20o IY12q <tech> t4n EH4q k15i x34a <find> f4o AY16t n4q d5s <your> y9q AO8q r8q <technician> t5t EH4q k5g n12v IH8q SH11v AH4q n3l x16a <tak> t6r AE12w k9i x23a <he> h2u IY11x <is> IH7q z8r <the> DH8w IY9q <only> OW15u n4z l3z IY4q <one> w12s AH4q n7u <at> AE10q t9j <sci> s17t IY16t <tech> t11n EH7q k10f <with> w6q IH4q DH5g <the> DH4m IY9r <intellect> IH17r n12x t7t AH6q l15s EH10q k7k t6a <to> t10q UW8q <finish> f6t IH7q n8s IH6q SH16s <the> DH10q IY5q <work> w7q ER14q k15o <ive> AY11r v6m EH4q <begun> b3q IH3q g10u AH10t n6m x26a <good> g10u UH6q d14p <luck> l3v AH17x k7f "
+}
+
+lipSync oq4_vo_strauss_itoldcmdint
+{
+	text		"I've told command time and time again, it's intellect that will win this war"
+	visemes	"english"	"x5a <ive> AY10q v10k <told> t9r OW2q l9v d4j <command> k7q AH4q m16u AE7q n9t d4f <time> t13s AY14t m7y <and> AE4q n6y d6t <time> t10t AY8q m6v <again> AH3q g8s EH2q n18m x20a <its> IH5q t9m s5m <intellect> IH12q n11u t12r AH5q l10p EH9q k6i t6a <that> DH7q AE7q t8m <will> w7q IH4q l6u <win> w11q IH7q n10w <this> DH7s IH10q s13r <war> w12q AO27t r17q x28a "
+}
+
+lipSync oq4_vo_strauss_youshouldcmd
+{
+	text		"You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over"
+	visemes	"english"	"x6a <you> y2q UW3q <should> SH11v UH4q d7r <be> b4v IY6q <commended> k7r AH4q m11z EH6q n4x d6u AH5q d10o <for> f5m AO5q r5q <your> y6q AO6q r7q <skills> s12r k10r IH3q l12s z8s <sergeant> s8r AA5q r4q j6p AH4q n4q t10o x27a <had> h2v AE2q d1u x16a <i> AY11r <succumbed> s6r AH6q k14p AH5q m12x d4q <to> t7r UW5q <the> DH9t IY5q <strogg> s18u t12s r8q AA19t g9o <this> DH1o IH1q s3s x21a <war> w13q AO8q r13q <would> w7q UH5q d6q <be> b7p IY13s <over> OW37u v19n ER22q "
+}
+
+lipSync oq4_vo_strauss_waitingrh
+{
+	text		"I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase"
+	visemes	"english"	"x6a <im> AY4q m9x <waiting> w8q EY7q t5s IH6q NG11s <on> AA5q n4t <the> DH9t IY9q <rest> r11s EH5q s6p t5o <of> AH3q v9r <rhino> r7q AY5q n18t OW10q <squad> s9q k8i w7q AA7q d12n <for> f7o AO4q r4q <our> AW10q ER10q <nexus> n9s EH8q k4p s5s AH7q s11r <briefing> b5m r4q IY10q f9l IH6q NG15k x26a <it> IH9q t9g <was> w4q AA3q z6t <good> g9t UH2q d4m <to> t7r UW5q <meet> m10z IY8q t10s <you> y6q UW11q <sergeant> s13u AA7q r6q j7o AH5q n8m t5r <chase> CH16u EY26u s37s "
+}

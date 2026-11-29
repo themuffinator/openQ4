@@ -340,9 +340,13 @@ Completion substeps must keep three forms of evidence distinct:
   Darnell re-voiced, 28 November (user's request): all 165 of his lines in a
   designed ElevenLabs voice that keeps his tough-guy act, face to face with
   retimed lip sync, by radio and helmet (`g_awakeningDarnellVoice`); probed
-  hidden in m04, m07 and m08, measured but not yet listened to. Strauss is on
-  hold: the voice first supplied is a clone. See
+  hidden in m04, m07 and m08, measured but not yet listened to. See
   [Darnell re-voiced](../voice-generation-breakdown.md#darnell-re-voiced).
+  Strauss re-voiced, 29 November (user's request): his 25 Awakening lines in a
+  designed voice, face to face with retimed lip sync, his two tube lines
+  muffled as through its wall (`g_awakeningStraussVoice`); his 54 retail
+  combat barks stay. Measured, not yet listened to. See
+  [Strauss re-voiced](../voice-generation-breakdown.md#strauss-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

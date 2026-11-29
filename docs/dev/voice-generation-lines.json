@@ -18,20 +18,20 @@
    "notes": "Original openQ4 voice from Voice Design; never clone or remix the alpha's recordings (a real actor's performance)."
   },
   "strauss": {
-   "description": "A brilliant, arrogant military scientist in his thirties: a private only because he quarrelled with a general. Educated German-accented English, crisp and precise, with over-pronounced consonants. Quick, articulate delivery with a lecturer's melody that rises and falls; superior, impatient and faintly theatrical, cool rather than loud. Never swears. Gratitude comes out formal and brief. Clean studio recording, no music or background noise.",
-   "preview_text": "I assure you, Sergeant, the Strogg are not complicated. They are merely efficient. Had you followed the maintenance cycle, as I would have, you would not have tripped a single lockout. Now step aside, and try not to touch anything.",
+   "description": "A man in his early thirties, a brilliant and arrogant military technician who thinks he is the smartest person in any room. He speaks quickly and precisely, in formal, complete sentences with careful, slightly over-pronounced diction. His melody is lively and lecturing, a little theatrical. His tone is cool, clipped and condescending rather than loud. Dry and impatient, he never shouts and rarely shows warmth. Clean studio recording, close mic, no effects.",
+   "preview_text": "Thank you, Sergeant. Now, step aside. In the future, you will find the maintenance cycle far more efficient than whatever that was. I have told command time and time again that intellect will win this war, and I see no reason to repeat myself.",
    "character": "Strauss",
    "cvar": "g_awakeningStraussVoice",
    "visemes": true,
    "tts_model": "eleven_v3",
    "voice_settings": {
-    "stability": 0.5,
+    "stability": 1.0,
     "similarity_boost": 0.8,
     "style": 0.0,
     "use_speaker_boost": true,
-    "speed": 1.0
+    "speed": 1.05
    },
-   "notes": "ON HOLD (28 November 2026): the voice id first supplied is listed by ElevenLabs as a clone of retail Quake 4's Strauss, which the voice command refuses; nothing was generated. Only his 25 Awakening lines are to be re-voiced: his 54 combat barks stay retail Quake 4's (lipsync_strauss_1). The description records the character brief (docs/dev/awakening-characters.md#strauss).",
+   "notes": "Designed voice (ElevenLabs category 'generated', made with Voice Design from the description, confirmed by the user on 29 November 2026), id kept in .tmp/voice/strauss/voice.json. The first id supplied on 28 November was a clone and was refused. Only his 25 Awakening lines are re-voiced: his 54 combat barks stay retail Quake 4's (lipsync_strauss_1), by the user's choice. Every line opens with the [strong German accent] tag at stability 1.0 (Robust): at 0.5 the accent drifted British (user's A/B, 29 November). Brief: docs/dev/awakening-characters.md#strauss, kept free of game terms the designer cannot read.",
    "design_model": "eleven_ttv_v3",
    "sfx_model": "eleven_text_to_sound_v2"
   },
@@ -2251,7 +2251,7 @@
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_muff",
    "voice": "strauss",
-   "text": "Is someone there? Release me at once! I am far too valuable to be left in here.",
+   "text": "[strong German accent] [shouting] Is someone there? Release me at once! I am far too valuable to be left in here.",
    "tier": "required",
    "notes": "m04_prison; original caption \"(Muffled dialog)\"; the original has no words: openQ4 text, muffled by the tube preset",
    "caption": "(Muffled dialog)",
@@ -2261,13 +2261,13 @@
    "original": "sound/vo_english/M04_Prison/strauss_muff.wav",
    "target": "sound/vo_openq4/strauss/strauss_muff.ogg",
    "shader": "vo_strauss_muff",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_muffled",
    "voice": "strauss",
-   "text": "Get me out of this... this contraption!",
+   "text": "[strong German accent] [frustrated] Get me out of this... this contraption!",
    "tier": "required",
    "notes": "m05_bio; original caption \"(Muffled dialog)\"; the original has no words: openQ4 text, muffled by the tube preset",
    "caption": "(Muffled dialog)",
@@ -2277,13 +2277,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_muffled.wav",
    "target": "sound/vo_openq4/strauss/strauss_muffled.ogg",
    "shader": "vo_strauss_muffled",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_allthat2",
    "voice": "strauss",
-   "text": "After all of that, you plan on just leaving me behind?",
+   "text": "[strong German accent] [indignant] After all of that, you plan on just leaving me behind?",
    "tier": "required",
    "notes": "m05_bio; original caption \"After all of that, you plan on just leaving me behind?\"",
    "caption": "After all of that, you plan on just leaving me behind?",
@@ -2293,13 +2293,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_allthat2.wav",
    "target": "sound/vo_openq4/strauss/strauss_allthat2.ogg",
    "shader": "vo_strauss_allthat2",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_gratitude",
    "voice": "strauss",
-   "text": "Thank you Sergeant, you have my gratitude.",
+   "text": "[strong German accent] Thank you Sergeant, you have my gratitude.",
    "tier": "required",
    "notes": "m05_bio; original caption \"Thank you Sergeant, you have my gratitude.\"",
    "caption": "Thank you Sergeant, you have my gratitude.",
@@ -2309,13 +2309,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_gratitude.wav",
    "target": "sound/vo_openq4/strauss/strauss_gratitude.ogg",
    "shader": "vo_strauss_gratitude",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_dobypass",
    "voice": "strauss",
-   "text": "What are you doing, bypassing the Strogg systems is quite inefficient",
+   "text": "[strong German accent] What are you doing, bypassing the Strogg systems is quite inefficient",
    "tier": "required",
    "notes": "m05_bio; original caption \"What are you doing, bypassing the Strogg systems is quite inefficient\"",
    "caption": "What are you doing, bypassing the Strogg systems is quite inefficient",
@@ -2325,13 +2325,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_dobypass.wav",
    "target": "sound/vo_openq4/strauss/strauss_dobypass.ogg",
    "shader": "vo_strauss_dobypass",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_stepas",
    "voice": "strauss",
-   "text": "Step aside.",
+   "text": "[strong German accent] Step aside.",
    "tier": "required",
    "notes": "m05_bio; original caption \"Step aside.\"",
    "caption": "Step aside.",
@@ -2341,13 +2341,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_stepas.wav",
    "target": "sound/vo_openq4/strauss/strauss_stepas.ogg",
    "shader": "vo_strauss_stepas",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_infutur",
    "voice": "strauss",
-   "text": "In the future, you should proceed directly to the maintenance cycle",
+   "text": "[strong German accent] In the future, you should proceed directly to the maintenance cycle",
    "tier": "required",
    "notes": "m05_bio; original caption \"In the future, you should proceed directly to the maintenance cycle\"",
    "caption": "In the future, you should proceed directly to the maintenance cycle",
@@ -2357,13 +2357,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_infutur.wav",
    "target": "sound/vo_openq4/strauss/strauss_infutur.ogg",
    "shader": "vo_strauss_infutur",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_execcmd",
    "voice": "strauss",
-   "text": "From there you can execute any command without tripping the security lockouts.",
+   "text": "[strong German accent] From there you can execute any command without tripping the security lockouts.",
    "tier": "required",
    "notes": "m05_bio; original caption \"From there you can execute any command without tripping the security lockouts.\"",
    "caption": "From there you can execute any command without tripping the security lockouts.",
@@ -2373,13 +2373,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_execcmd.wav",
    "target": "sound/vo_openq4/strauss/strauss_execcmd.ogg",
    "shader": "vo_strauss_execcmd",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_confmak",
    "voice": "strauss",
-   "text": "I was captured while trying to disable the Tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron.",
+   "text": "[strong German accent] I was captured while trying to disable the Tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron.",
    "tier": "required",
    "notes": "m05_bio; original caption \"I was captured while trying to disable the tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron.\"",
    "caption": "I was captured while trying to disable the tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron.",
@@ -2389,13 +2389,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_confmak.wav",
    "target": "sound/vo_openq4/strauss/strauss_confmak.ogg",
    "shader": "vo_strauss_confmak",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_nevepredict",
    "voice": "strauss",
-   "text": "This should have never happened, we could have never predicted that another Makron would appear so quickly.",
+   "text": "[strong German accent] This should have never happened, we could have never predicted that another Makron would appear so quickly.",
    "tier": "required",
    "notes": "m05_bio; original caption \"This should have never happened, we could have never predicted that another Makron would appear so quickly.\"",
    "caption": "This should have never happened, we could have never predicted that another Makron would appear so quickly.",
@@ -2405,13 +2405,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_nevepredict.wav",
    "target": "sound/vo_openq4/strauss/strauss_nevepredict.ogg",
    "shader": "vo_strauss_nevepredict",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_sqlist",
    "voice": "strauss",
-   "text": "My squadmates should have listened to me when I said I needed more protection.",
+   "text": "[strong German accent] My squadmates should have listened to me when I said I needed more protection.",
    "tier": "required",
    "notes": "m05_bio; original caption \"My squadmates should have listened to me when I said I needed more protection.\"",
    "caption": "My squadmates should have listened to me when I said I needed more protection.",
@@ -2421,13 +2421,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_sqlist.wav",
    "target": "sound/vo_openq4/strauss/strauss_sqlist.ogg",
    "shader": "vo_strauss_sqlist",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_whatdata",
    "voice": "strauss",
-   "text": "What data?",
+   "text": "[strong German accent] What data?",
    "tier": "required",
    "notes": "m05_bio; original caption \"What data?\"",
    "caption": "What data?",
@@ -2437,13 +2437,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_whatdata.wav",
    "target": "sound/vo_openq4/strauss/strauss_whatdata.ogg",
    "shader": "vo_strauss_whatdata",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_nowisee",
    "voice": "strauss",
-   "text": "Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data.  You must get me back to the Hannibal quickly.",
+   "text": "[strong German accent] Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data. You must get me back to the Hannibal quickly.",
    "tier": "required",
    "notes": "m05_bio; original caption \"Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data.  You must get me back to the Hannibal quickly.\"",
    "caption": "Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data.  You must get me back to the Hannibal quickly.",
@@ -2453,13 +2453,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_nowisee.wav",
    "target": "sound/vo_openq4/strauss/strauss_nowisee.ogg",
    "shader": "vo_strauss_nowisee",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_obvcap",
    "voice": "strauss",
-   "text": "That creature was obviously capable of downloading data from humans into the Nexus.",
+   "text": "[strong German accent] That creature was obviously capable of downloading data from humans into the Nexus.",
    "tier": "required",
    "notes": "m05_bio; original caption \"That creature was obviously capable of downloading data from humans into the Nexus.\"",
    "caption": "That creature was obviously capable of downloading data from humans into the Nexus.",
@@ -2469,13 +2469,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_obvcap.wav",
    "target": "sound/vo_openq4/strauss/strauss_obvcap.ogg",
    "shader": "vo_strauss_obvcap",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_revealnex",
    "voice": "strauss",
-   "text": "Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg.",
+   "text": "[strong German accent] Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg.",
    "tier": "required",
    "notes": "m05_bio; original caption \"Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg.\"",
    "caption": "Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg.",
@@ -2485,13 +2485,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_revealnex.wav",
    "target": "sound/vo_openq4/strauss/strauss_revealnex.ogg",
    "shader": "vo_strauss_revealnex",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_iassure",
    "voice": "strauss",
-   "text": "I assure you, being connected into the Nexus in that way would not be pleasant.",
+   "text": "[strong German accent] I assure you, being connected into the Nexus in that way would not be pleasant.",
    "tier": "required",
    "notes": "m05_bio; original caption \"I assure you, being connected into the Nexus in that way would not be pleasant.\"",
    "caption": "I assure you, being connected into the Nexus in that way would not be pleasant.",
@@ -2501,13 +2501,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_iassure.wav",
    "target": "sound/vo_openq4/strauss/strauss_iassure.ogg",
    "shader": "vo_strauss_iassure",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_trunklines",
    "voice": "strauss",
-   "text": "Trunklines from the Nexus were visible in that room, we were so close.",
+   "text": "[strong German accent] [frustrated] Trunklines from the Nexus were visible in that room, we were so close.",
    "tier": "required",
    "notes": "m05_bio; original caption \"Trunklines from the Nexus were visible in that room, we were so close.\"",
    "caption": "Trunklines from the Nexus were visible in that room, we were so close.",
@@ -2517,13 +2517,13 @@
    "original": "sound/vo_english/M05_Bio/strauss_trunklines.wav",
    "target": "sound/vo_openq4/strauss/strauss_trunklines.ogg",
    "shader": "vo_strauss_trunklines",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_workingondata",
    "voice": "strauss",
-   "text": "I've been working on the data decryption since my rescue, it took me the better part of a day, but I've finished the decryption algorithms.",
+   "text": "[strong German accent] I've been working on the data decryption since my rescue, it took me the better part of a day, but I've finished the decryption algorithms.",
    "tier": "required",
    "notes": "m06_mcc; original caption \"I've been working on the data decryption since my rescue, it took me the better part of a day, but I\u2019ve finished the decryption algorithms.\"",
    "caption": "I've been working on the data decryption since my rescue, it took me the better part of a day, but I\u2019ve finished the decryption algorithms.",
@@ -2533,13 +2533,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_workingondata.wav",
    "target": "sound/vo_openq4/strauss/strauss_workingondata.ogg",
    "shader": "vo_strauss_workingondata",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_somuchdat",
    "voice": "strauss",
-   "text": "There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task.",
+   "text": "[strong German accent] There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task.",
    "tier": "required",
    "notes": "m06_mcc; original caption \"There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task.\"",
    "caption": "There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task.",
@@ -2549,13 +2549,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_somuchdat.wav",
    "target": "sound/vo_openq4/strauss/strauss_somuchdat.ogg",
    "shader": "vo_strauss_somuchdat",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_thatsaid",
    "voice": "strauss",
-   "text": "That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus.",
+   "text": "[strong German accent] That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus.",
    "tier": "required",
    "notes": "m06_mcc; original caption \"That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus.\"",
    "caption": "That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus.",
@@ -2565,13 +2565,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_thatsaid.wav",
    "target": "sound/vo_openq4/strauss/strauss_thatsaid.ogg",
    "shader": "vo_strauss_thatsaid",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_likehelp",
    "voice": "strauss",
-   "text": "I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance.",
+   "text": "[strong German accent] I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance.",
    "tier": "required",
    "notes": "m06_mcc; original caption \"I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance.\"",
    "caption": "I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance.",
@@ -2581,13 +2581,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_likehelp.wav",
    "target": "sound/vo_openq4/strauss/strauss_likehelp.ogg",
    "shader": "vo_strauss_likehelp",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_leftdecrypt",
    "voice": "strauss",
-   "text": "I've left the decryption algorithms with Sci-Tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I've begun. Good luck.",
+   "text": "[strong German accent] I've left the decryption algorithms with Sci-Tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I've begun. Good luck.",
    "tier": "required",
    "notes": "m06_mcc; original caption \"I\u2019ve left the decryption algorithms with Sci-tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I\u2019ve begun. Good luck.\"",
    "caption": "I\u2019ve left the decryption algorithms with Sci-tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I\u2019ve begun. Good luck.",
@@ -2597,13 +2597,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_leftdecrypt.wav",
    "target": "sound/vo_openq4/strauss/strauss_leftdecrypt.ogg",
    "shader": "vo_strauss_leftdecrypt",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_itoldcmdint",
    "voice": "strauss",
-   "text": "I've told command time and time again, it's intellect that will win this war",
+   "text": "[strong German accent] I've told command time and time again, it's intellect that will win this war",
    "tier": "required",
    "notes": "m06_mcc; original caption \"I've told command time and time again, it's intellect that will win this war\"",
    "caption": "I've told command time and time again, it's intellect that will win this war",
@@ -2613,13 +2613,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_itoldcmdint.wav",
    "target": "sound/vo_openq4/strauss/strauss_itoldcmdint.ogg",
    "shader": "vo_strauss_itoldcmdint",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_youshouldcmd",
    "voice": "strauss",
-   "text": "You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over",
+   "text": "[strong German accent] You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over",
    "tier": "required",
    "notes": "m06_mcc; original caption \"You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over\"",
    "caption": "You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over",
@@ -2629,13 +2629,13 @@
    "original": "sound/vo_english/M06_MCC/strauss_youshouldcmd.wav",
    "target": "sound/vo_openq4/strauss/strauss_youshouldcmd.ogg",
    "shader": "vo_strauss_youshouldcmd",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Strauss re-voiced",
    "id": "vo_strauss_waitingrh",
    "voice": "strauss",
-   "text": "I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase",
+   "text": "[strong German accent] I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase",
    "tier": "required",
    "notes": "m06_mcc; original caption \"I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase\"",
    "caption": "I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase",
@@ -2645,7 +2645,7 @@
    "original": "sound/vo_english/M06_MCC/strauss_waitingrh.wav",
    "target": "sound/vo_openq4/strauss/strauss_waitingrh.ogg",
    "shader": "vo_strauss_waitingrh",
-   "install": false
+   "install": true
   },
   {
    "group": "Awakening Darnell re-voiced",

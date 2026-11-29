@@ -1,0 +1,205 @@
+// Strauss's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningStraussVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_strauss_muff {
+	description	"<Strauss:> (Muffled dialog)"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_muff.ogg
+}
+
+sound oq4_vo_strauss_muffled {
+	description	"<Strauss:> (Muffled dialog)"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_muffled.ogg
+}
+
+sound oq4_vo_strauss_allthat2 {
+	description	"<Strauss:> After all of that, you plan on just leaving me behind?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_allthat2.ogg
+}
+
+sound oq4_vo_strauss_gratitude {
+	description	"<Strauss:> Thank you Sergeant, you have my gratitude."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_gratitude.ogg
+}
+
+sound oq4_vo_strauss_dobypass {
+	description	"<Strauss:> What are you doing, bypassing the Strogg systems is quite inefficient"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_dobypass.ogg
+}
+
+sound oq4_vo_strauss_stepas {
+	description	"<Strauss:> Step aside."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_stepas.ogg
+}
+
+sound oq4_vo_strauss_infutur {
+	description	"<Strauss:> In the future, you should proceed directly to the maintenance cycle"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_infutur.ogg
+}
+
+sound oq4_vo_strauss_execcmd {
+	description	"<Strauss:> From there you can execute any command without tripping the security lockouts."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_execcmd.ogg
+}
+
+sound oq4_vo_strauss_confmak {
+	description	"<Strauss +use:> I was captured while trying to disable the tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_confmak.ogg
+}
+
+sound oq4_vo_strauss_nevepredict {
+	description	"<Strauss +use:> This should have never happened, we could have never predicted that another Makron would appear so quickly."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_nevepredict.ogg
+}
+
+sound oq4_vo_strauss_sqlist {
+	description	"<Strauss +use:> My squadmates should have listened to me when I said I needed more protection."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_sqlist.ogg
+}
+
+sound oq4_vo_strauss_whatdata {
+	description	"<Strauss (response):> What data?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_whatdata.ogg
+}
+
+sound oq4_vo_strauss_nowisee {
+	description	"<Struass (response):> Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data.  You must get me back to the Hannibal quickly."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_nowisee.ogg
+}
+
+sound oq4_vo_strauss_obvcap {
+	description	"<Strauss:> That creature was obviously capable of downloading data from humans into the Nexus."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_obvcap.ogg
+}
+
+sound oq4_vo_strauss_revealnex {
+	description	"<Strauss:> Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_revealnex.ogg
+}
+
+sound oq4_vo_strauss_iassure {
+	description	"<Strauss:> I assure you, being connected into the Nexus in that way would not be pleasant."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_iassure.ogg
+}
+
+sound oq4_vo_strauss_trunklines {
+	description	"<Strauss:> Trunklines from the Nexus were visible in that room, we were so close."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_trunklines.ogg
+}
+
+sound oq4_vo_strauss_workingondata {
+	description	"<Strauss:> I've been working on the data decryption since my rescue, it took me the better part of a day, but I've finished the decryption algorithms."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_workingondata.ogg
+}
+
+sound oq4_vo_strauss_somuchdat {
+	description	"<Strauss:> There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_somuchdat.ogg
+}
+
+sound oq4_vo_strauss_thatsaid {
+	description	"<Strauss:> That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_thatsaid.ogg
+}
+
+sound oq4_vo_strauss_likehelp {
+	description	"<Strauss:> I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_likehelp.ogg
+}
+
+sound oq4_vo_strauss_leftdecrypt {
+	description	"<Strauss:> I've left the decryption algorithms with Sci-tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I've begun. Good luck."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_leftdecrypt.ogg
+}
+
+sound oq4_vo_strauss_itoldcmdint {
+	description	"<Strauss +use:> I've told command time and time again, it's intellect that will win this war"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_itoldcmdint.ogg
+}
+
+sound oq4_vo_strauss_youshouldcmd {
+	description	"<Strauss +use:> You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_youshouldcmd.ogg
+}
+
+sound oq4_vo_strauss_waitingrh {
+	description	"<Strauss +use:> I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/strauss/strauss_waitingrh.ogg
+}

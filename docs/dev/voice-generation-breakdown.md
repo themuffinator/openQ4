@@ -25,9 +25,9 @@ effects).
 | Multiplayer announcer: the stock set re-voiced | 70 | 988 | only with a new announcer voice | the announcer |
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
-| Awakening Strauss re-voiced | 25 | 2,295 | on hold (not counted) | Strauss: no usable voice yet |
-| **Required** | **280** | **10,023** | | |
-| **Everything** | **409 (+6 sound effects)** | **11,648** | | |
+| Awakening Strauss re-voiced | 25 | 2,918 | required, decided 29 November | Strauss (designed) |
+| **Required** | **305** | **12,941** | | |
+| **Everything** | **434 (+6 sound effects)** | **14,566** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -383,14 +383,115 @@ well-formed visemes for each line, and that his setting is wired as hers is.
 - The squad around him keeps the alpha's actors.
 - Vulkan, Linux and macOS were not run.
 
-## Strauss: on hold
+## Strauss re-voiced
 
-His 25 Awakening lines are listed (`voices.strauss`, `install: false`); his
-54 combat barks are retail Quake 4's recordings and stay so. The voice id
-first supplied is listed by ElevenLabs as a clone of retail's Strauss, so
-nothing was generated: openQ4 designs its voices (decision 1 below). The tool
-is ready for his face-to-face lines and his two muffled tube lines (the `tube`
-preset) once a designed voice exists.
+**Decision (the user, 29 November 2026).** Strauss gets a new voice for his
+25 Awakening lines, made the way Darnell's was. His 54 combat barks (pain,
+death, thanks, armour repair: `lipsync_strauss_1`, `vo_9_7_*`) are retail
+Quake 4's recordings and stay so, by the user's choice: in a fight he speaks
+with retail's actor beside the new voice. The character brief is
+[The Awakening's characters](awakening-characters.md#strauss).
+
+### The voice
+
+The profile is `voices.strauss` in the line list. The first id supplied (28
+November) is listed by ElevenLabs as a clone of retail's Strauss, and `voice`
+refused it. The user then designed one in the app from the description below;
+the account lists it as `generated`, and the user confirmed it came from Voice
+Design alone, not from the clone.
+
+- **Description** (460 characters): "A man in his early thirties, a brilliant
+  and arrogant military technician who thinks he is the smartest person in any
+  room. He speaks quickly and precisely, in formal, complete sentences with
+  careful, slightly over-pronounced diction. His melody is lively and
+  lecturing, a little theatrical. His tone is cool, clipped and condescending
+  rather than loud. Dry and impatient, he never shouts and rarely shows
+  warmth. Clean studio recording, close mic, no effects."
+- **Speech:** `eleven_v3`, stability 1.0 (Robust), similarity 0.8, speed 1.05
+  (the alpha's Strauss is the fastest conversational talker of the
+  principals). Every line opens with `[strong German accent]`. At stability
+  0.5 without it the voice kept its timbre but its accent drifted towards
+  British English on his formal, lecturing lines; the user compared seven
+  settings on two lines and chose this one.
+- **Further performance tags** on 4 lines: `[shouting]` and `[frustrated]` on his two
+  lines from inside the tube, `[indignant]` on his first words after the
+  rescue, `[frustrated]` on how close they came to the trunk lines. Captions
+  keep the original text.
+
+### How his lines play
+
+Every spoken line is face to face: m05's scripts (`aiSpeakWait` on
+`$strauss`), m06's briefing (`$cin_mcc2_strauss`), and the talk keys on m05's
+`strauss` and m06's `STRAUSS2`. None plays by radio, so none needs the radio
+or helmet sound. The alpha's 23 takes are full-band and dry (`human`).
+
+Two lines are heard through the wall of the transport tube he is sealed in
+(`vo_strauss_muff` in the prison, `vo_strauss_muffled` in bio-processing,
+both captioned "(Muffled dialog)"). The alpha's takes have no words; they
+measure 250 Hz-2 kHz with most of their energy at 600-900 Hz, nothing below
+250 Hz and nothing above 3 kHz. openQ4 gives them words he would shout from
+inside (`text` in the list), and the `tube` preset reproduces that wall: a
+250 Hz high-pass and a 1.5 kHz low-pass, a short hollow comb and a little
+room, about 4 dB below his dry lines. No shipped script plays either line
+(only the unloaded `*_vo.script` drafts name them), so they wait for a scene
+that does.
+
+### Generating
+
+`speak --takes 3` produced 75 takes (8,754 characters) on the paid plan, after
+an A/B of seven settings on two lines (about 1,000 characters more). Each
+line's take is the one nearest the alpha's in length
+(`.tmp/voice/strauss/picks.json`; a listening pass can change it). The new
+voice is slower than the alpha's: chosen takes run a median 1.26 times the
+original's length, 1.07-1.52. Every scene that plays them waits for the line
+to end (`aiSpeakWait`, the talk keys), so nothing is cut short.
+
+**Lip sync** is Darnell's method: `align` (locally, as the account cannot use
+Forced Alignment), then `install` retimes the original's visemes over each
+word of the new take. The tube lines' originals have no words, so their mouth
+shapes come from the new text's letters.
+
+**Processing.** `human` for the 23 face-to-face lines (a 70 Hz high-pass,
+levelled to the game's dialogue), `tube` for the two above. The installed
+takes run 1.12-10.10 s, at -16.0 to -12.1 dBFS while speaking, peaks -3.0 to
+-1.4 dBFS.
+
+### In the game (29 November 2026)
+
+- **Audio.** 25 Ogg Vorbis takes under `sound/vo_openq4/strauss/`, 1.7 MB
+  (12.4 MB as WAV), in `pak3`.
+- **Declarations.** `sound/openq4_strauss.sndshd` and
+  `lipsync/openq4_strauss.lipsync`, as Darnell's.
+- **The swap** is the "Re-voiced characters" table's second row:
+  `openq4_strauss.sndshd` follows `g_awakeningStraussVoice`, saved and on by
+  default. His barks have no `oq4_` declaration, so they keep retail's
+  recordings in either setting.
+
+Validation, on the hidden Windows x64 runtime built from this tree
+(`.tmp/runtime/awakening-voice`), no sound device (`ALSOFT_DRIVERS=null`),
+`s_showStartSound`, `s_logSpeech` and `fas_debug`:
+
+| Probe | Result |
+| --- | --- |
+| `s_m05on` | In bio-processing, `openq4_testSpeak strauss` plays `oq4_vo_strauss_gratitude` and `_nowisee` face to face as dialogue with their captions and retimed visemes; his talk key plays `oq4_vo_strauss_confmak`; the tube line plays `oq4_vo_strauss_muffled`; his thanks bark stays retail's `vo_9_7_130_1`. |
+| `s_m05off` | `g_awakeningStraussVoice 0`: the same calls play the alpha's `vo_strauss_*`; the bark is unchanged. |
+| `s_m04` | In the prison, his pod's tube line plays `oq4_vo_strauss_muff`. |
+| `s_m06` | On the MCC, `STRAUSS2` (the class `cin_mcc2_strauss` shares; the briefing's own entity is not spawned at map start) plays `oq4_vo_strauss_workingondata` and its talk key `oq4_vo_strauss_itoldcmdint`. |
+
+The probes log no new warnings (the same 259 in m05 with the setting on and
+off). `tools/tests/voice_generation_lines.py` checks his 25 entries, each
+installed take, its declaration and caption with well-formed visemes, and his
+setting's wiring.
+
+**Limits.**
+
+- Two lines were listened to by the user (the accent comparison) and three
+  installed takes were sent; the rest are measured, not heard, and the lip
+  sync is not seen.
+- The briefing scene itself (m06's `cin_mcc2_strauss`) and m05's scripted
+  rescue were not played through; their lines resolve through the same swap.
+- A save keeps the keys its level started with.
+- Vulkan, Linux and macOS were not run.
 
 ## Decisions before generating
 
@@ -928,3 +1029,33 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_noprobfiretm` | darnell | No problem, my fireteam is moving ahead, we should meet up shortly | helmet; m08_cryo; plays by radio; original 3.32 s |
 | `vo_darn_holyshitcold` | darnell | [laughs] Holy shit is it cold in here. Dekard, I guess it's your turn to save my ass. Damn, karma's a bitch. Now, don't go thinking that - What the hell is that? | human; m08_cryo; plays by radio; original 9.13 s |
 | `vo_darn_die` | darnell | [screams in agony] Arrrghh! | helmet; m08_cryo; original 0.95 s |
+
+#### Awakening Strauss re-voiced (25 clips, 2918 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_strauss_muff` | strauss | [strong German accent] [shouting] Is someone there? Release me at once! I am far too valuable to be left in here. | tube; m04_prison; the original has no words: openQ4 text, muffled by the tube preset; original 4.31 s |
+| `vo_strauss_muffled` | strauss | [strong German accent] [frustrated] Get me out of this... this contraption! | tube; m05_bio; the original has no words: openQ4 text, muffled by the tube preset; original 2.35 s |
+| `vo_strauss_allthat2` | strauss | [strong German accent] [indignant] After all of that, you plan on just leaving me behind? | human; m05_bio; original 2.93 s |
+| `vo_strauss_gratitude` | strauss | [strong German accent] Thank you Sergeant, you have my gratitude. | human; m05_bio; original 2.49 s |
+| `vo_strauss_dobypass` | strauss | [strong German accent] What are you doing, bypassing the Strogg systems is quite inefficient | human; m05_bio; original 3.98 s |
+| `vo_strauss_stepas` | strauss | [strong German accent] Step aside. | human; m05_bio; original 0.98 s |
+| `vo_strauss_infutur` | strauss | [strong German accent] In the future, you should proceed directly to the maintenance cycle | human; m05_bio; original 2.99 s |
+| `vo_strauss_execcmd` | strauss | [strong German accent] From there you can execute any command without tripping the security lockouts. | human; m05_bio; original 3.26 s |
+| `vo_strauss_confmak` | strauss | [strong German accent] I was captured while trying to disable the Tetranode with my squad. I wonder what happened to Corporal Kane, he was confronted by the Makron. | human; m05_bio; original 6.22 s |
+| `vo_strauss_nevepredict` | strauss | [strong German accent] This should have never happened, we could have never predicted that another Makron would appear so quickly. | human; m05_bio; original 4.18 s |
+| `vo_strauss_sqlist` | strauss | [strong German accent] My squadmates should have listened to me when I said I needed more protection. | human; m05_bio; original 3.2 s |
+| `vo_strauss_whatdata` | strauss | [strong German accent] What data? | human; m05_bio; original 0.79 s |
+| `vo_strauss_nowisee` | strauss | [strong German accent] Now I see why they sent an entire squad to get me, I'm the only one who has a chance of getting into that data. You must get me back to the Hannibal quickly. | human; m05_bio; original 7.29 s |
+| `vo_strauss_obvcap` | strauss | [strong German accent] That creature was obviously capable of downloading data from humans into the Nexus. | human; m05_bio; original 3.85 s |
+| `vo_strauss_revealnex` | strauss | [strong German accent] Anybody successfully connected to that equipment would instantly reveal any key information to the Nexus, and therefore to every Strogg. | human; m05_bio; original 6.69 s |
+| `vo_strauss_iassure` | strauss | [strong German accent] I assure you, being connected into the Nexus in that way would not be pleasant. | human; m05_bio; original 3.85 s |
+| `vo_strauss_trunklines` | strauss | [strong German accent] [frustrated] Trunklines from the Nexus were visible in that room, we were so close. | human; m05_bio; original 3.53 s |
+| `vo_strauss_workingondata` | strauss | [strong German accent] I've been working on the data decryption since my rescue, it took me the better part of a day, but I've finished the decryption algorithms. | human; m06_mcc; original 6.22 s |
+| `vo_strauss_somuchdat` | strauss | [strong German accent] There is so much data, it could take weeks to fully decode, but, as you can see here, we have every available CPU dedicated to the task. | human; m06_mcc; original 6.83 s |
+| `vo_strauss_thatsaid` | strauss | [strong German accent] That said, some of the decrypted information has already proven useful in outlining our next major offensive against the Nexus. | human; m06_mcc; original 5.97 s |
+| `vo_strauss_likehelp` | strauss | [strong German accent] I would like to help the decryption effort, but my skills are required for the upcoming Nexus assault, it cannot succeed without my assistance. | human; m06_mcc; original 6.8 s |
+| `vo_strauss_leftdecrypt` | strauss | [strong German accent] I've left the decryption algorithms with Sci-Tech. Find your Technician, Tak. He is the only one at Sci-Tech with the intellect to finish the work I've begun. Good luck. | human; m06_mcc; original 8.54 s |
+| `vo_strauss_itoldcmdint` | strauss | [strong German accent] I've told command time and time again, it's intellect that will win this war | human; m06_mcc; original 3.99 s |
+| `vo_strauss_youshouldcmd` | strauss | [strong German accent] You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over | human; m06_mcc; original 4.81 s |
+| `vo_strauss_waitingrh` | strauss | [strong German accent] I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase | human; m06_mcc; original 4.37 s |

@@ -571,6 +571,27 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Strauss gets a new voice, 29 November 2026
+
+- **Strauss sounds like the genius he thinks he is.** His 25 lines in The
+  Awakening, from the prison to his farewell on the MCC, use an original voice
+  designed for openQ4 with ElevenLabs: quick, precise and condescending, not
+  a copy of the alpha's actor or of retail's. His lines keep their captions
+  and his mouth moves with the new words. The two lines he shouts from inside
+  his sealed tube sound muffled, as if through its wall.
+- **His fighting remarks stay Quake 4's own.** His pain cries and combat
+  remarks are retail Quake 4's recordings, as before.
+- **The alpha's recordings stay one setting away:** `g_awakeningStraussVoice
+  0`, before starting the map.
+- **The new audio is about 1.7 MB** in `pak3.pk4`.
+- Evidence: hidden probes with no sound device. In the prison, bio-processing
+  and the MCC his speech and talk replies play the new takes as dialogue with
+  captions and retimed mouth shapes, the tube lines play muffled, his combat
+  thanks stays retail, and the setting at 0 restores the alpha's recordings.
+  `voice_generation_lines.py` covers it. The takes
+  have been measured, not listened to. Generated on the paid ElevenLabs plan.
+  [Strauss re-voiced](voice-generation-breakdown.md#strauss-re-voiced).
+
 ## Darnell gets a new voice, 28 November 2026
 
 - **Darnell sounds like the tough guy he plays.** Every one of his 165 lines

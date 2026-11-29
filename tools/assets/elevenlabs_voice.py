@@ -486,8 +486,11 @@ def process(x: np.ndarray, preset: str, hive: bool) -> np.ndarray:
             y = signal.sosfilt(butter("lowpass", 7000, order=2), y)
             y = np.tanh(2.0 * y / (np.max(np.abs(y)) + 1e-12))
             return level(y, active_db=-11.2)
-        # heard through a sealed transport tube: dull, hollow and quieter
-        y = signal.sosfilt(butter("lowpass", 900, order=4), y)
+        # heard through a sealed transport tube: dull, hollow and quieter. The
+        # alpha's two tube takes measure 250 Hz-2 kHz, most of it at 600-900 Hz,
+        # with nothing of the chest below 250 Hz.
+        y = signal.sosfilt(butter("highpass", 250, order=4), y)
+        y = signal.sosfilt(butter("lowpass", 1500, order=4), y)
         y = comb(y, 2.6, 0.35)
         return level(space(y, 0.25, 0.2, 2500), active_db=-15.0)
     if preset == "creature":

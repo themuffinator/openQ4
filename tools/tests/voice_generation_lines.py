@@ -12,8 +12,11 @@ Always checked, from the repository alone:
 - the Darnell group has his 165 lines, dry or helmet, under openQ4's own
   folder, each installed with its declaration and a lip-sync declaration whose
   mouth shapes are well formed, and his setting is wired like hers;
-- docs/dev/voice-generation-breakdown.md lists the same Valkaryne and Darnell
-  entries;
+- the Strauss group has his 25 Awakening lines, dry or heard through his
+  transport tube, installed and wired the same way (his combat barks stay
+  retail Quake 4's and are not listed);
+- docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell and
+  Strauss entries;
 - the tool reads its key from ELEVENLABS_API_KEY, never prints it, and knows
   every preset the list uses.
 
@@ -40,6 +43,7 @@ CAPTIONS = PACK / "lipsync/openq4_valkaryne.lipsync"
 REPAIRS = ROOT / "src/game/awakening/ContentRepairs.inl"
 VALK = "Awakening Valkaryne re-voiced"
 DARN = "Awakening Darnell re-voiced"
+STRAUSS = "Awakening Strauss re-voiced"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -211,10 +215,23 @@ def main() -> int:
         fail(f"{DOC.name}: the {DARN} table does not list the JSON's entries in order")
     check_installed_voice(darn, "darnell")
 
+    strauss = [l for l in data["lines"] if l["group"] == STRAUSS]
+    if len(strauss) != 25 or not data.get("voices", {}).get("strauss", {}).get("visemes"):
+        fail(f"{STRAUSS}: expected his 25 lines and a strauss profile with visemes, found {len(strauss)}")
+    for line in strauss:
+        if line["preset"] not in ("human", "tube") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Strauss line is dry or in his tube and replaces its own shader")
+        if not line["id"].startswith("vo_strauss_") or not line["target"].startswith("sound/vo_openq4/strauss/"):
+            fail(f"{line['id']}: speech must be his own and live under sound/vo_openq4/strauss/")
+    table = doc[doc.find("#### " + STRAUSS):]
+    if doc.find("#### " + STRAUSS) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(strauss)] != [l["id"] for l in strauss]:
+        fail(f"{DOC.name}: the {STRAUSS} table does not list the JSON's entries in order")
+    check_installed_voice(strauss, "strauss")
+
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

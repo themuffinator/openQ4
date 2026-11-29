@@ -568,8 +568,9 @@ retail actor beside it.
 an over-pronounced, slightly theatrical melody; cool rather than loud.
 **Caution:** players know Strauss from retail Quake 4, so a designed voice
 changes a known character; listen to retail's Strauss before designing one.
-His re-voice is on hold: the voice first supplied was a clone
-([Strauss: on hold](voice-generation-breakdown.md#strauss-on-hold)).
+Re-voiced on 29 November in a designed voice (the first one supplied was a
+clone and was refused); his retail barks stay
+([Strauss re-voiced](voice-generation-breakdown.md#strauss-re-voiced)).
 
 ### The Valkaryne
 
