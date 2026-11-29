@@ -95,7 +95,7 @@ def check_build() -> None:
 
 def check_abi() -> None:
     api = read("src/renderer/RenderModuleAPI.h")
-    require(api, "#define RENDER_API_VERSION			39", "renderer module ABI v39")
+    require(api, "#define RENDER_API_VERSION			40", "renderer module ABI v40")
     require(api, "void			( *RendererDeviceEvent )( int event );	// renderDeviceEvent_t",
             "the device lifetime service retains its signature")
     services = api[api.index("typedef struct renderModuleServices_s {"):api.index("} renderModuleServices_t;")]
@@ -824,8 +824,9 @@ def check_wrists(view_module: str) -> None:
     require(read("meson.build"), "files('tools/tests/native/VRWristCoreTest.cpp')", "the wrist decisions are natively tested")
     # the stereo heading's id counts the VR rows before it; a stale one fails the page's load
     heading = re.search(r'STEREO_HEADING = "([^"]+)"', read("tools/ui/retained_game.py")).group(1)
-    for page in ("game", "game_awakening"):
-        require(read(f"content/baseoq4/pak0/guis/menu/settings/{page}.rui"), f'"id": "{heading}"',
+    # The Awakening's pages ship in its own pack, pak3 (629450316)
+    for pack, page in (("pak0", "game"), ("pak3", "game_awakening")):
+        require(read(f"content/baseoq4/{pack}/guis/menu/settings/{page}.rui"), f'"id": "{heading}"',
                 f"the {page} page holds the stereo heading the VR variant hides")
 
 

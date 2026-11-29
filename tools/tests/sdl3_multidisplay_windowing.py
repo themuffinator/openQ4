@@ -269,7 +269,9 @@ def validate_switching_away() -> None:
 
     device = read("src/renderer/Vulkan/VulkanDevice.cpp")
     selection = read("src/renderer/Vulkan/VulkanDeviceSelection.cpp")
-    create = function_body(device, "static bool VK_Device_CreateSwapchain( void ) {")
+    # VK_Device_CreateSwapchain retries an HDR swapchain the device refuses as
+    # SDR (5579220b5); each attempt builds its swapchain here
+    create = function_body(device, "static bool VK_Device_CreateSwapchainOnce( void ) {")
     require(selection, '"VK_EXT_full_screen_exclusive" ) == 0 ) { candidate.hasFullScreenExclusive = true; }',
             "admission records the exclusive-fullscreen extension")
     require(device, "vkCtx.fullScreenExclusiveControl = vkCtx.surfaceCapabilities2 && selected.hasFullScreenExclusive;",
