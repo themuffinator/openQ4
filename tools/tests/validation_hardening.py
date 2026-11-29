@@ -998,6 +998,7 @@ def validate_validation_wiring() -> None:
         "mp_bot_pad_traffic_replay.py",
         # Need a staged OpenXR client, the built test runtime and retail assets.
         "openxr_vr_controller_profiles_smoke.py",
+        "openxr_vr_detection_smoke.py",
         "openxr_vr_haptics_smoke.py",
         "openxr_vr_hold_closeup.py",
         "openxr_vr_playspace_smoke.py",
@@ -1006,6 +1007,7 @@ def validate_validation_wiring() -> None:
         "openxr_vr_temporal_smoke.py",
         "openxr_vr_volumetric_smoke.py",
         "openxr_vr_wall_clearance_smoke.py",
+        "openxr_vr_wrist_smoke.py",
         # Benchmark and engine-capture drivers need a staged client, a GPU and
         # retail assets. performance_suite.py is not here: its self-test (budgets,
         # check and the release gate on synthetic runs) is wired.
@@ -1015,6 +1017,7 @@ def validate_validation_wiring() -> None:
         "renderer_tiled_capture.py",
         "renderer_view_capture.py",
         "renderer_hdr_stock_fallback.py",
+        "renderer_hdr_output.py",
         "renderer_motion_blur_qualification.py",
         "renderer_screen_space_effects_qualification.py",
         "renderer_volumetric_fog.py",
@@ -1033,6 +1036,12 @@ def validate_validation_wiring() -> None:
         # renderer_vulkan_presentation.py, whose --self-test is wired.
         "renderer_foreground_observer.py",
         "renderer_presentmon.py",
+        # Records with a fixed copy of retail Quake4.exe and plays the demos in
+        # a staged client; retail_render_demo_contract.py is wired.
+        "retail_render_demo_smoke.py",
+        # The independent decoder takes a recorded .demo; the wired contract
+        # imports it and runs it on built and damaged streams.
+        "retail_render_demo.py",
     }
     discovered_tests = sorted(path.name for path in (ROOT / "tools" / "tests").glob("*.py"))
     if not discovered_tests:
