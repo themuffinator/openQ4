@@ -9,7 +9,7 @@ earlier failed reports retain their own package/source identities.
 
 ## Current reported symptoms
 
-The [roadmap report register](roadmap.md#report-and-contribution-traceability)
+The [roadmap report register](roadmap/traceability.md#report-and-contribution-traceability)
 retains the complete issue/PR ownership map. The following retail gameplay reports
 were checked against their current issue text and discussion on 18 October:
 

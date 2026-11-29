@@ -1,0 +1,418 @@
+# Vulkan rendering
+
+> **Development status:** This document describes the current source tree and its evidence, not the contents of the latest available 0.15.0 package. The 0.14.0 release was withdrawn. See [release status](../../user/release-status.md).
+
+Part of the [openQ4 development roadmap](../roadmap.md), which carries the summary and the open-task list. This document holds the full checkpoints, acceptance conditions and evidence; update both together, as [maintaining the roadmap](maintaining.md) describes.
+
+Sources: [Vulkan gap history](../archive/2026-10-18/plans/2026-09-20-vulkan-gap-closure.md),
+[frame pacing](../vulkan-frame-pacing.md), [device selection](../vulkan-device-selection.md),
+[authored programs](../vulkan-material-programs.md), [HDR](../vulkan-hdr.md), and
+[point-shadow evidence](../vulkan-point-shadow-parity.md).
+
+## VK completion checkpoints
+
+**Estimate: 60%; 1/8 tasks closed.** Windows NVIDIA/Intel qualification and bounded
+laboratory results earn implementation credit. Failed strict image/pacing checks
+and untested drivers remain open, with no tolerance or support-tier change.
+
+| Task / state | Completed points and evidence | Remaining completion subpoints |
+| --- | --- | --- |
+| VK-01 — Partial | Windows x64 NVIDIA/Intel support; qualification runner records real presentation versus hidden/benchmark scope. | Physical AMD, Linux and MoltenVK SP/MP; device/surface loss, restart, long sessions beyond the Windows NVIDIA/Intel five-cycle soak, and exact-package budgets. |
+| VK-02 — Partial | Six controlled foreground samples pass the declared 28 ms presentation p99 budget on NVIDIA/Intel; failed diagnostic repeats remain retained. | Physical direct/hybrid routing, other power conditions and the broader exact-package pacing matrix. |
+| VK-03 — Closed | Complete driver inventories, bounded automatic adapter retry, explicit-device preservation and failure/restart controls pass. | Preserve cleanup invariants; broader physical adapters remain VK-01. |
+| VK-04 — Partial | Authored GLSL/ARB, reload repair, source eviction and native resource limits pass; real uniform, pipeline and driver descriptor-refusal pressure recover on NVIDIA/Intel; OpenGL clip-space depth through `VK_EXT_depth_clip_control` removes the three stencil pixels. | The strict lighting image gate (one point-map and one projected-map shadow-filter pixel on NVIDIA, more on Intel) and broader authored-lighting/mod content. |
+| VK-05 — Partial | Exposure-domain changes, late-failure cleanup and in-frame HDR cubemap fixes pass scoped GPU controls; classic stock stages stay display-referred by decision, with a byte-identical, qualified fallback. | Tiled/out-of-frame captures and authored-post combinations of admitted (PBR) views. |
+| VK-06 — Partial | Resource counters and measured deferral decisions exist; image reload residency is fixed; five-cycle NVIDIA/Intel/GL soaks pass, with residual image growth attributed to bounded front-end pools. Resident static geometry is promoted: about half the per-frame geometry upload time and ring traffic on Air Defense 1, with bit-identical output. Point shadow cubes are drawn as one layered target; the whole-light cascade cache OpenGL has was measured and left out. | Presented frame-time tails for the promoted optimizations on a quiet machine; static index streams; the cost of depth tile copies in the shadow cache phase. |
+| VK-07 — Partial | Failed-write handling, MSAA resize/restart/cubemap comparisons, 50–200% depth/intensity views, nested/legacy-cropped remote views, cropped `envshot` faces and multisampled window views (GUI `renderDef`, remote captures), stencil shadow/light-count views and prints, and the weapon depth hack pass on NVIDIA. Tiled (larger-than-window) captures, direct and through the game-owned post target, pass on OpenGL and on Vulkan with NVIDIA and Intel. The Ambient Light and Weapon FOV settings, `r_skipRender`, `r_singleTriangle`, the debug clear colours and the back-end counters now behave as on OpenGL. | Multisampled lit-geometry edges (4x) and Intel/other-vendor MSAA edge parity, other clipping combinations and bounded deferred resources across the broader matrix; portal fade quads, `levelshotProbe` depth, Gaussian sample-array parameters and debug object labels. |
+| VK-08 — Partial | HDR10/scRGB swapchain selection and metadata, SDL3 display state with swapchain recreation, the output pass (paper-white composition, shoulder expansion to the peak), settings rows with a calibration strip, SDR captures and fallback reasons are implemented, off by default; the output transform passes 17 measured checks on a hidden window's stand-in images and a pinned math test. | Everything on a physical HDR display: a real HDR swapchain and its metadata, operating-system HDR switching and monitor moves, the owner's review of highlights and interface on HDR10 and scRGB, the pass's cost under FPS-01, Linux/MoltenVK surfaces, and a calibration screen of its own. |
+
+## VK task evidence and acceptance
+
+- [ ] **VK-01 — P1, qualification: extend the supported driver/platform matrix.**
+  Preserve Windows x64 NVIDIA/Intel support and qualify AMD, physical Linux GPUs
+  and MoltenVK on real Apple hardware separately. Cover stock SP/MP, restarts,
+  device/surface loss, resize, captures, long sessions and final-package budgets.
+  Software Vulkan CI remains useful regression evidence but cannot promote a
+  physical platform or change `best` by itself.
+  Progress, 3 November: the [qualification runner contract](../vulkan-support-evidence.md)
+  now records hidden/offscreen versus synchronous-benchmark scope explicitly and
+  refuses configuration overrides of its window/input/filesystem invariants.
+  Physical AMD, Linux and Apple hardware results are still required.
+  Progress, 10 November: Windows x64 support was rechecked on a clean
+  debugoptimized build of `8735ad1b`, the first since the 4 October sign-off,
+  with OpenGL as the warning reference on the RTX 4060 (591.74) and Iris Xe
+  (101.5590). All 29 SP maps passed (87 runs), as did the two-cycle, eight-map
+  soak with a video restart: process growth at most 1.09x on NVIDIA, 1.15x on
+  Intel and 1.11x on OpenGL. The MP sweep passed 59 of 60 runs. The NVIDIA
+  q4dm6 run logged three bot-dependent decl and ragdoll warnings that OpenGL
+  did not, and a full rerun of that map passed on all three. The validation
+  layers logged nothing in any of the 102 Vulkan runs. This does not cover
+  later Vulkan back-end commits on main, AMD, VK-02 pacing or the VK-04 image
+  gates.
+  Progress, 16 November: device loss under video-memory pressure (#217, #231:
+  an uncompressed 16 GB texture pack on a 12 GB NVIDIA card) now degrades
+  instead of wedging. Mipmapped material textures give up top levels as the
+  device-local heap passes 80/90/97% of `r_vkTextureMemoryLimit` (default 90%
+  of the `VK_EXT_memory_budget` budget), and retry one level smaller on an
+  out-of-memory result. A blocked device takes no new images or staging,
+  refused staging is freed at once, and a level load stops decoding until the
+  queued restart. Verified on the RTX 4060 laptop with a 7.8 GB test pack under
+  `r_vkTextureMemoryLimit 2500` and with the presentation-failure drill during
+  a load, through to the next-launch OpenGL fallback. The NVIDIA desktop loss
+  itself and an unlimited oversubscription run were not reproduced; reporter
+  confirmation on the original hardware remains open.
+- [ ] **VK-02 — P1, investigation and qualification: visible presentation pacing.**
+  Reproduce the hybrid-adapter/power-state conditions using current foreground
+  windowed workloads and unchanged budgets. Separate host scheduling, fence waits,
+  GPU execution and display presentation. Hidden Vulkan now renders offscreen;
+  use actual presentation evidence for queue/latency claims and retain the older
+  failure conditions. Close with repeated direct/hybrid-adapter results meeting
+  the declared budget, or a reviewed support-scope limitation tied to retained
+  reproduction evidence. Merely recording an exception does not qualify a failing
+  configuration as supported.
+  Progress, 3 November: the [visible-window runner](../vulkan-frame-pacing.md#visible-window-diagnostics-3-november-2026)
+  retains presentation/CPU/GPU phases, focus, competing clients and power state.
+  Six diagnostic repeats remain failed: foreground ownership was not observed,
+  one NVIDIA repeat exceeded the budget, and Intel lacks the timing extension.
+  A GPU-dependent first-run preset was also found and is now pinned. These
+  results do not replace the required foreground/direct/hybrid/power controls.
+  Progress, 4 November: readiness now requires an idle environment and sustained
+  focus on the identified game window; foreground events also reject brief
+  interruptions between polls. The native and observer controls pass. A
+  [coordinated quiet window](../vulkan-frame-pacing.md#coordinated-foreground-repeats-4-november-2026)
+  after a completed MP batch now supplies three foreground measurements per
+  adapter: NVIDIA ETW p99 11.28–11.85 ms and Intel 20.80–20.86 ms, all within
+  the unchanged 28 ms budget with zero trace loss and no observed contention.
+  The first NVIDIA probe is qualified by a separate immutable-input reanalysis
+  after fixing UTF-16 status-log decoding; its failed original is retained.
+  Intel's GDI stream has no available swapchain address. Physical display
+  routing, alternate power states and the broader matrix remain open.
+- [x] **VK-03 — P1, implementation: finish bounded device admission and recovery.**
+  Audit fixed-size instance/extension enumeration, optional extension truncation,
+  the explicit-device index limit and retry after later resource/device creation
+  failure. Preserve explicit adapter selection. Exercise incomplete/error/capacity
+  driver responses, automatic fallback, repeated restart and resource cleanup.
+  Completed, 23 October: [complete inventories and adapter retry](../vulkan-device-selection.md#complete-inventories-and-adapter-retry-23-october-2026-vk-03)
+  replace every fixed-size or truncating list (probe layers/extensions, renderer
+  instance and window extensions, the optional device-extension lookup, present
+  modes, an eight-image swapchain cap) with complete, fail-closed inventories.
+  Automatic starts resume on the next compatible adapter after a logical-device,
+  swapchain or resource failure (bounded to four); explicit `r_vkDevice` choices
+  never substitute and accept indices to 255. 107 native fake-driver cases, the
+  production startup route against adapter doubles and hardware drills
+  (`r_vkStartupFailureDevice`) on NVIDIA/Dozen/Intel cover it; three repeated
+  `vid_restart`s in airdefense1 held Vulkan memory at the same blocks and
+  allocations. Physical AMD, Linux and MoltenVK qualification stays under VK-01.
+- [ ] **VK-04 — P1, qualification and targeted implementation: authored material
+  parity.** Expand executable GLSL/ARB and VFS-override coverage across mixed and
+  custom lighting, alpha/translucent receivers, animated models, texgen, decals,
+  `_currentRender`/`_currentDepth`, offscreen views and reloads. Implement reproduced
+  missing semantics; do not recreate the existing program translator/executor.
+  Require visible paired GL/Vulkan results, bounded resources and safe rejection.
+  Make rejection visible and intentional: current failed authored GLSL/ARB stages
+  are skipped, while failed diagnostic translation of a stock pair retains its
+  native path. Specify the supported subset and missing-stage/material/frame
+  fallback policy; test appearance, diagnostics and recovery after reload. Existing
+  per-program compile/allocation diagnostics should be retained, not recreated.
+  Progress, 23 October: the [rejection, capacity and fallback policy](../vulkan-material-programs.md#rejection-capacity-and-fallback-policy-23-october-2026-vk-04)
+  is specified and implemented. Skips are per stage and reported once per program
+  and reason; `reportShaderPrograms` lists state, diagnostics, draws, skips and
+  stale versions. The 256-version table evicts frame-safe stale versions instead
+  of filling for good, a full ARB table no longer ends the session, the
+  per-frame draw and program-pipeline limits are raised, and capacity warnings no
+  longer repeat every frame. Shader parameters with no Vulkan value follow GL
+  (registers or default) instead of skipping the stage, and authored pipelines
+  honour alpha-to-coverage. The [paired laboratories](../vulkan-material-programs.md#laboratory-results-on-the-committed-build-23-october-2026)
+  pass on a clean build of that commit: authored GLSL (20 controls), live reload
+  and repair (16) and translated ARB (15), each within one display level of
+  OpenGL with exact recovery images and no validation messages. Capacity and
+  eviction limits, the authored-lighting laboratory and mod content remained open
+  at that checkpoint. Progress, 3 November: [compiler-storage recovery](../vulkan-material-programs.md#compiler-storage-recovery-3-november-2026-vk-04)
+  fixes rejection of large-source edits before the version table fills. Validated
+  GPU runs now cover 271 small-source versions and 181 padded-source versions,
+  safe eviction at both limits and exact reload/restart recovery. Descriptor,
+  uniform and pipeline exhaustion, broader authored lighting and mod content
+  remain open. The integrated-build lighting repeat passes all 26 independent
+  controls per backend, but its strict full-frame comparison still fails five
+  shadow-boundary pixels across three cases; the image gate remains unchanged.
+  Progress, 4 November: [native draw-resource controls](../vulkan-material-programs.md#draw-resource-failure-and-capacity-controls-4-november-2026)
+  exercise the four-pool descriptor quota, four-MiB uniform ring, 512-entry
+  pipeline cache and frame-slot recovery on Windows and Linux. A reproduced
+  descriptor-allocation failure no longer consumes unused uniform reservations
+  and starves later draws. Real uniform-pressure controls now pass on NVIDIA
+  and Intel, including load reduction, reload and restart, with all sixteen
+  GL/Vulkan image pairs within one display level. Pipeline pressure reproduced
+  new programs remaining absent after reload; the existing eviction policy now
+  reclaims safely retired stale versions when their pipelines fill the cache.
+  Both adapters pass the corrected pipeline-pressure sequence with exact
+  recovery and all sixteen GL/Vulkan pairs within one display level.
+  Descriptor-driver failure on GPU, broader lighting and mod-content
+  qualification remain open.
+  Progress, 6 November: the [real-driver descriptor drill](../vulkan-material-programs.md#descriptor-refusal-on-real-drivers-6-november-2026)
+  (`r_vkMaterialDescriptorPoolTest`) passes on NVIDIA and Intel. Both drivers
+  refuse over-quota authored draws, skipped redundant stages leave images
+  unchanged, and skips stop once both frame slots return to production pools.
+  Reload and restart with and without the drill recover exactly; all sixteen
+  GL/Vulkan pairs are within one display level. The descriptor-driver subpoint
+  is closed. Broader lighting/mod content and the strict lighting gate remain.
+  Progress, 6 November (depth): [clip-space depth control](../vulkan-material-programs.md#clip-space-depth-control-6-november-2026-vk-04)
+  makes Vulkan clip and round depth as OpenGL does where `VK_EXT_depth_clip_control`
+  exists (NVIDIA and Intel here). The three point-stencil pixels of the strict
+  lighting comparison are gone on NVIDIA. One point-map and one projected-map
+  shadow-filter pixel remain, unchanged by the convention, so the gate stays
+  failed. The change exposed and fixed a second depth remap in displaced
+  authored vertex shaders; all three authored laboratories pass again.
+- [ ] **VK-05 — P1, implementation and qualification: internal HDR and complex
+  view composition.** Extend complete-scene admission for remaining baked/material,
+  portal, capture, nested and authored-post combinations. Verify radiance, alpha,
+  image orientation, exposure, reset and whole-view fallback. Current production
+  PBR is display-referred; internal linear HDR and HDR monitor output are separate
+  capabilities (HDR monitor output is VK-08). Share temporal/shadow acceptance with REN-03/REN-04 and HF-06.
+  Progress, 23 October: [domain changes and late failures](../vulkan-hdr.md#domain-changes-settling-and-admission-counts-23-october-2026-vk-05)
+  now keep per-domain exposure, invalidate temporal history on a flip, settle a
+  linear view that missed its output, and release the accumulation after a failed
+  combine. `rendererVulkanHDRInfo` reports the main view's outcome and per-map
+  admission counts. The GPU self-tests pass under validation. No declined
+  combination was admitted; classic ambient blends were shown unsafe to admit.
+  Progress, 3 November: [in-frame HDR cubemap capture](../vulkan-hdr.md#hdr-cubemap-capture-3-november-2026-vk-05vk-07)
+  now uses the existing float scene target without stretching the capture's
+  viewport. This fixes a reproduced 81-level cube-face difference; all 42
+  paired post/cubemap controls pass within one level, with exact main-view
+  recovery. Complete-view material admission remains required. Tiled/out-of-frame
+  captures and arbitrary portal/nested/material combinations remain open.
+  Decision, 6 November: classic stock stages (non-replace/add blends, dynamic,
+  texgen and cinematic stages, late sorts and the subviews that draw them) [stay
+  display-referred](../vulkan-hdr.md#stock-content-stays-display-referred-6-november-2026-vk-05),
+  matching OpenGL and retail, instead of being re-blended in linear light.
+  Their admission scope is closed as declined by design. On Vulkan, requesting
+  the linear scene on stock `airdefense1` and `process1` leaves every capture
+  byte-identical, declines every main view and admits nothing. Tiled and
+  out-of-frame captures and authored post effects of admitted PBR views remain.
+- [ ] **VK-06 — P2, measured optimization: submission and resource lifetime.**
+  Profile descriptor/pipeline churn, barriers, command recording, uploads and
+  attachment reuse before changing them. Preserve GUI/transparency/post order,
+  bounded caches and restart generations. Require matching output, resource
+  plateaus and improved frame-time tails on a declared workload before promotion.
+  Record decisions for indirect drawing/Hi-Z culling, parallel command recording,
+  transfer/upload overlap and pipeline warm-up. Production currently uses one
+  graphics queue; the timeline-semaphore bring-up test does not prove asynchronous
+  production overlap. A measured decision to defer a mechanism is valid; adding
+  it without a workload and correctness/benefit gate is not required modernization.
+  Decision, 23 October (pipeline warm-up): deferred. The 6 October Intel Xe
+  measurement of airdefense1 plus a full camera sweep created 33 pipelines in
+  49 ms total (slowest 11 ms) from an empty cache and 4 ms (slowest 0.5 ms) from
+  the persisted cache, which is written at shutdown and before each level load
+  (`VulkanDevice.cpp`). Revisit only with a stock or mod workload whose
+  first-encounter hitch exceeds that. The cache keeps one blob for the last
+  device; switching adapters (including the new automatic retry) discards it.
+  Indirect/Hi-Z, parallel recording and upload overlap still need their profile.
+  Progress, 3 November: [opt-in executor counters](../vulkan-resource-profiling.md)
+  expose descriptor reuse/churn, mapped-ring uploads, target changes, rendering
+  scopes, barriers and submissions alongside the existing memory/pipeline report.
+  They introduce no GPU wait/query and do not establish production overlap.
+  Short diagnostic intervals kept heap/pipeline counts stable with negligible
+  descriptor churn. The linked profile records measured reasons to defer new
+  cache/warm-up, indirect/Hi-Z, parallel-recording and transfer mechanisms;
+  it does not promote an optimization or close the broader timing/soak gates.
+  Progress, 4 November: a longer stock-map tour reproduced table exhaustion at
+  a video restart because old maps' purged images were reloaded. The
+  [residency correction](../vulkan-resource-profiling.md#restart-residency-failure-4-november-2026)
+  keeps those handles lazy, preserves checked recovery and reports live image
+  slots. Native controls pass on Windows and Linux. Corrected two-cycle tours
+  complete all 16 map stops on both NVIDIA and Intel, peak at 2,372 of 4,096
+  image slots, and report no Vulkan/validation warnings. Same-map allocation
+  and process-memory growth remains recorded; these bounded tours do not
+  establish long-session plateaus or promote an optimization.
+  Progress, 6 November: the [five-cycle soak](../vulkan-resource-profiling.md#five-cycle-soak-6-november-2026)
+  ran 40 stops on the clean `1243eb6a` package on NVIDIA, Intel and GL, all
+  passing, with no validation messages. After the first cycle, Vulkan process
+  growth (at most 94 MiB on NVIDIA and 60 MiB on Intel over three cycles) is no
+  larger than GL's 97 MiB. Heap allocations stay 12 or 13 above resident images
+  throughout. The remaining one slot per cycle was traced, by listing every
+  image, to the retained interface's layer pool (capped at 48 slots and
+  256 MiB, with reuse and eviction) and a second loaded copy of one core1
+  objective image. Both are bounded front-end pools, not Vulkan lifetime
+  defects. This closes the long-session plateau evidence. What remains is
+  promoting an optimization with improved frame-time tails, which the
+  measured deferral decisions above do not yet justify.
+  Progress, 24 November: [resident static geometry](../vulkan-resource-profiling.md#resident-static-geometry-24-november-2026)
+  is the first promoted optimization. A CPU profile of the Air Defense 1
+  sweep put 23.5% of the back end in copying geometry into the frame rings
+  every frame. Vertex streams that outlive their frame are now copied once
+  into a persistent buffer (`r_vkStaticGeometry`, default 1), keyed on the
+  vertex cache header and a new per-allocation serial so a recycled header
+  can never alias. In one launch with interleaved windows the upload time
+  fell from 439 to 238 microseconds a frame at a still view and from 527 to
+  262 in a sweep, and ring traffic about halved. Frozen captures are
+  bit-identical off, on and after a restart; the comparing mode
+  (`r_vkStaticGeometry 2`) found nothing in about 60,000 draws; a native
+  harness covers the lifetime rules. Shadow maps on devices without packed
+  24-bit depth (AMD, Apple) take plain 32-bit float depth instead of the
+  stencil-carrying form nothing read, half the memory, bit-identical here
+  through the `r_vkShadowDepthFormatTest` drill. Still open: the presented
+  frame-time tails this task asks for (no quiet machine or sampling profiler
+  after the change) and index streams.
+  Progress, 24 November, later: the two OpenGL shadow-map savings Vulkan
+  lacked were [measured](../vulkan-resource-profiling.md#shadow-map-savings-from-opengl-24-november-2026),
+  each before it was kept, and one landed. Point shadow cubes are drawn as
+  one six-layer target, the caster vertex shader naming each face
+  (`r_shadowMapPointLayered`, through `VK_EXT_shader_viewport_index_layer`; a
+  device without it keeps one rendering scope a face). On Hub 2 with ten
+  cubes redrawn a view the shadow pass's recording time fell from 0.74 to
+  0.60 ms in six pairs of six, and with three cubes composing in a frozen Air
+  Defense 1 battle its floor fell by 0.02 ms and the point pass's GPU time by
+  0.01 ms in eight pairs of eight. Frozen captures are bit-identical layered
+  and face by face, and the validation layer reports nothing, on the RTX 4060
+  and on the Intel Iris Xe. The whole-light
+  cascade's cached still scenery (`r_shadowMapCascadeFarCache`) was
+  prototyped through the cache phase and the compose scope, found
+  bit-identical, and left out: it removes 20 to 176 caster draws a view (0.01
+  to 0.04 ms of recording), but copying the tile back costs as much GPU time
+  as the drawing it replaces at Quality and more at Ultra. The shadow pass's
+  GPU time rose by 0.03 ms on Air Defense 1 and by 0.12 ms at Ultra, and did
+  not move on Convoy 1. The Vulkan shadow report gained the pass's caster
+  draws and indexes, its cube rendering scopes and its CPU time. Two costs
+  the measurements exposed stay open: a depth tile copy takes about 0.05 ms
+  on this GPU, which makes the cache phase the largest part of Hub 2's shadow
+  pass, and a light with any cutout caster draws both ownership maps in full
+  (566 caster draws a view on Convoy 1).
+- [ ] **VK-07 — P2, qualification: capture and developer diagnostics.** Compare
+  Vulkan debug views and engine captures with their GL contracts for color/depth/
+  stencil interpretation, cubemap faces, nested targets, clipping/depth hacks,
+  MSAA resolves and resize/restart. Preserve capability-limited line/point sizes
+  and intentional asynchronous diagnostic readbacks. Require labelled frame
+  identity, bounded deferred resources and no accidental current-frame wait or
+  stale result presented as current. Use engine-generated captures throughout.
+  Progress, 23 October: the [capture inventory](../vulkan-captures.md) records every
+  readback's timing and identity. `glReadPixels` no longer returns a cleared
+  frame or a skewed, resized rectangle as success, failed captures are not saved
+  as screenshots, hidden-window frames are readable whatever the surface allows,
+  and stencil readbacks print their frame, age, view and target and are dropped
+  after a failed submission. Progress, 3 November: the [paired capture sequence](../vulkan-captures.md#cubemap-and-write-failure-qualification-3-november-2026)
+  passes 121 RGBA/cubemap comparisons at each of 4x and 8x MSAA within one display level,
+  with exact per-backend resize/restart recovery. Failed filesystem writes now
+  fail screenshots, stop incomplete cubemaps and prevent incomplete probe reloads.
+  Arbitrary nested targets and the remaining debug/readback combinations stay
+  open; this fixture does not qualify all of VK-07.
+  Progress, 4 November: [debug-view comparisons](../vulkan-captures.md#debug-view-qualification-fixture-4-november-2026)
+  pass 25 pairs at each of 0x/4x/8x MSAA for 50–100% game-owned scene targets.
+  Larger-target probes exposed GL debug readbacks using window dimensions;
+  active-viewport/attachment sizing now corrects that path. Native extent,
+  MSAA and state-restoration controls pass on Windows and Linux. The corrected
+  34-case sequence passes at each of 0x/4x/8x MSAA from 50% through 200% scale,
+  within the unchanged two-level full-frame limit and with exact reload/restart
+  recovery. Actual cropped, offset and nested GPU comparisons remain open.
+  Progress, 6 November: [tiled captures](../vulkan-captures.md#tiled-captures-6-november-2026)
+  larger than the window repeated one tile on Vulkan, which ignored the tile
+  viewport offset. Each view of a tiled frame now moves by the offset, and
+  view scissors are cut at the attachment edge. On NVIDIA, Vulkan places every
+  tile correctly (box-filtered correlation 0.999). 26 of 27 GL/Vulkan tile
+  comparisons are within one display level; the remaining one is an OpenGL
+  tile that repeats another. Tiling through the game-owned post-process target
+  is wrong on both backends, identically.
+  Progress, 6 November (tiled, closed): both backends offset views drawn
+  *into* a render texture as well as views drawn to the window. Now only window
+  draws take the tile offset; a view drawn into a target sized to the capture
+  stays at the target's origin, and its composite moves instead. OpenGL and
+  Vulkan (NVIDIA and Intel) now pass the gated `direct`, `post` and `restored`
+  cases (box-filtered correlation 0.999 direct, 0.9998 post), and all 27
+  GL/Vulkan tile comparisons on each device are within one display level.
+  Progress, 6 November (views): the [nested/cropped/offset fixture](../vulkan-captures.md#nested-cropped-and-offset-views-6-november-2026)
+  found that remote-camera captures into ordinary file textures (the stock
+  `textures/common/camera1` idiom) failed on both backends. Those textures
+  are block-compressed with mips, so Vulkan blitted into BC1 and OpenGL bound
+  an incomplete framebuffer. Both now re-create such a destination as one RGBA8
+  level of the capture size, as Quake 4's `glCopyTexImage2D` did. Nested,
+  legacy-cropped nested and restarted nested views then pass on each backend
+  and match within one display level. An `envshot` under the legacy crop
+  drew each face at half size in a corner on both backends, because
+  `BeginFrame` sizes `glConfig` to the capture. The window size is now kept,
+  and non-window-sized captures skip that crop. Still open: Vulkan does not
+  multisample views drawn straight to the window, as OpenGL's 4x MSAA window
+  does: GUI `renderDef` edges (112 pixels, at most 11 levels) and a remote
+  capture inside an `envshot` face (113 edge pixels).
+  Progress, 6 November (MSAA): [window-view multisampling](../vulkan-captures.md#window-view-multisampling-6-november-2026)
+  renders those views into a seeded, window-sized multisampled target in the
+  swapchain's row order and copies their rectangle back. On NVIDIA the whole
+  view sequence now passes, both differences included, and they return with
+  `r_vkWindowViewMultisample 0`. Capture views stay single-sample, as on
+  OpenGL. Intel's multisampled edges still differ from NVIDIA's OpenGL
+  reference.
+  Progress, 6 November (stencil): the [stencil debug fixture](../vulkan-captures.md#stencil-debug-views-and-the-weapon-depth-hack-6-november-2026)
+  found that the debug tools started with an undefined scissor test, so
+  `r_showShadowCount` counted different areas on each backend (overdraw 1.8 on
+  OpenGL, 3.9 on Vulkan). The tools now enable it themselves. Shadow- and
+  light-count images and their printed overdraw then match exactly at 0x and
+  4x, and the weapon depth hack's depth view is within one level. At 4x, lit
+  geometry edges still differ in up to 20 pixels, by up to 8 levels.
+  Progress, 24 November (OpenGL parity audit): a walk of the OpenGL back end
+  against Vulkan's, pass by pass and cvar by cvar, found settings and
+  diagnostics Vulkan ignored. Fixed, each compared with OpenGL in frozen
+  captures: the Ambient Light setting (`r_forceAmbient`: the lift is +66.8
+  display levels on OpenGL and +66.9 on Vulkan at the same view, where
+  Vulkan drew none); the Weapon FOV setting (`cl_gunfov`, with its temporal
+  motion vectors); `r_skipRender`; `r_singleTriangle`, which the `benchmark`
+  command's "single tri" row depends on; the frame clear colours the debug
+  tools pick (`r_clear` forms, `r_showOverDraw`, `r_lockSurfaces`,
+  `r_singleArea`); and the back end's command counts in the renderer metrics
+  and `r_debugRenderToTexture`. `com_speeds` reported a back-end time of zero
+  on both renderers, because the counters were cleared before they were read;
+  it now reports the frame's. Every render command OpenGL executes has a
+  Vulkan case. Recorded and still open: the fade quads of the opt-in
+  `r_portalsDistanceCull`, `levelshotProbe`'s depth capture, the Gaussian
+  sample-array parameters of authored GLSL blur programs, and debug object
+  labels for capture tools.
+- [ ] **VK-08 — P2, implementation: HDR display output.** Present on HDR10 and
+  scRGB displays. Today the swapchain is always 8-bit sRGB
+  (`VK_COLOR_SPACE_SRGB_NONLINEAR_KHR`) and both tone curves end at SDR white,
+  so the RGBA16F scene of VK-05 never reaches the display as HDR.
+  Swapchain: enable `VK_EXT_swapchain_colorspace` where present and choose HDR10
+  (10-bit, `HDR10_ST2084`) or scRGB (FP16, `EXTENDED_SRGB_LINEAR`) from what the
+  surface reports, with `VK_EXT_hdr_metadata` where the device offers it; every
+  other surface keeps the SDR swapchain. Display state: read SDL3's HDR state,
+  SDR white level and headroom for the window's display, and follow changes
+  (the operating system's HDR switch, a move to another monitor) by recreating
+  the swapchain, without `vid_restart` or an application restart.
+  Output transform: retarget the stock and PBR filmic curves to the display's
+  peak instead of 1.0, convert Rec.709 to Rec.2020 and PQ-encode for HDR10, and
+  scale scRGB so paper white lands where the user set it. The 6 November
+  decision stands: stock content stays display-referred, and its added range
+  comes from the curve's shoulder, not from re-blending classic stages in linear
+  light. Exposure, auto exposure, bloom and TAA keep their scene-domain
+  behaviour. Composition: authored post effects, SMAA, the HUD, menus and the
+  retained interface, subtitles, cinematics and loading screens stay SDR and are
+  placed at a paper-white level in the output pass; no SDR element exceeds it.
+  Settings: HDR output (automatic or off), peak brightness, paper white and a
+  calibration screen, following the [UI visual design](../ui-visual-design.md) with
+  `#str_*` entries in every language table, and requested and effective state
+  with the reason for any fallback in `gfxInfo` and `rendererVulkanHDRInfo`.
+  Captures: screenshots, levelshots, save previews, `envshot` and light-grid and
+  probe bakes stay SDR and match the SDR presentation; an HDR capture format is
+  a separate decision. Boundaries: OpenGL, GLES and Apple GL stay SDR and say
+  so; VR presents SDR through OpenXR; MoltenVK, Linux and Steam Deck OLED
+  (gamescope) qualify only where their Vulkan surfaces report HDR colour
+  spaces, and otherwise fall back. Acceptance: on a physical HDR10 monitor
+  under Windows, and on the scRGB path, stock `airdefense1` and a PBR laboratory
+  scene show highlights above paper white without clipping or hue shifts; the
+  interface at paper white matches its SDR appearance; switching HDR in the
+  operating system and moving between SDR and HDR monitors recover cleanly with
+  no stale swapchain; HDR output off is byte-identical to the current SDR
+  presentation; captures are unchanged; and the output pass is priced under
+  FPS-01. Qualification needs an HDR display and the owner's review.
+  Progress, 29 November: [implemented](../vulkan-hdr.md#hdr-display-output-29-november-2026-vk-08),
+  off by default (`r_hdrOutput 0`). The frame is composed unchanged in the SDR
+  format; with HDR output it lands in a composition image and one output pass
+  writes the HDR10 or scRGB image from it, so SDR output and every capture
+  are untouched by construction. Scene highlights come from a per-pixel gain
+  that re-expands the tone curve's shoulder where the finished frame still
+  shows the tone-mapped scene; it needs `r_hdrToneMap 1`, and without it the
+  frame presents at SDR levels. Settings rows (HDR Output, HDR Peak
+  Brightness, HDR Paper White, HDR Calibration Pattern) apply at once, in
+  twelve language tables. The development display is SDR and its surface
+  lists no HDR colour space, so the evidence is the output transform measured
+  on a hidden window's stand-in images (`renderer_hdr_output.py`, 17 checks,
+  no validation messages) and `hdr_output_math.py`. Still open, all needing a
+  physical HDR display: a real HDR swapchain with its metadata, live
+  operating-system and monitor switching, the visual review on HDR10 and
+  scRGB including two known limits of the interface match, the pass's cost,
+  Linux and MoltenVK, and a dedicated calibration screen.

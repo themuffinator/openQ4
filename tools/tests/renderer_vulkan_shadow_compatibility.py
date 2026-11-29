@@ -11275,7 +11275,7 @@ def validate_layered_point_cube_contract() -> None:
     require(read("src/renderer/RenderSystem_init.cpp"),
             'idCVar r_shadowMapCascadeFarCache( "r_shadowMapCascadeFarCache", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "OpenGL: keep',
             "the cascade cache switch is described as an OpenGL one")
-    roadmap = read("docs/dev/roadmap.md")
+    roadmap = read("docs/dev/roadmap/vulkan.md")
     for token in ("`r_shadowMapPointLayered`", "`r_shadowMapCascadeFarCache`", "VK_EXT_shader_viewport_index_layer"):
         require(roadmap, token, "VK-06 records what landed and what was measured and left out")
 

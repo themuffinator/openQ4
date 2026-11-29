@@ -156,7 +156,7 @@ def summarise(args, records: list[dict], vrr_cap: int | None) -> str:
         if record.get("tail"):
             lines.append(f"- {record['name']}: did not complete ({record['exit']}): {record['tail'][-500:]}")
     lines += ["", "Record the 240 Hz verdicts, the sensor readings minus the engine share and the review",
-              "verdicts in HF-07/HF-08 of docs/dev/roadmap.md and the presentation owners contract."]
+              "verdicts in HF-07/HF-08 of docs/dev/roadmap/high-refresh.md and the presentation owners contract."]
     return "\n".join(lines) + "\n"
 
 

@@ -6,7 +6,7 @@ never synthesize controller, keyboard or mouse input, and the OpenXR test
 runtime cannot show whether tracking feels right, text is readable or a frame
 is comfortable. Everything those items can establish without a headset has
 simulated-runtime evidence; see
-[the roadmap](roadmap.md#vr-task-evidence-and-acceptance) and the
+[the roadmap](roadmap/virtual-reality.md#vr-task-evidence-and-acceptance) and the
 [XR integration evidence](platform-recovery-review.md#vulkan-egl-and-world-gui-xr-integration-6-november-2026).
 
 Each table names what to do and what counts as a pass. Record one line per

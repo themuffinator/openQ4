@@ -3317,7 +3317,7 @@ gave the pack-read, cache-write, shader-startup and Ogg improvements.
   the picture exactly as before. Try it with the Quality or Ultra preset, which
   turn shadow maps on.
 - Details: [advanced screen-space lighting](../user/advanced-screen-space-lighting.md#volumetric-lighting),
-  [roadmap REN-09](roadmap.md#ren-task-evidence-and-acceptance).
+  [roadmap REN-09](roadmap/modern-rendering.md#ren-task-evidence-and-acceptance).
 
 ## Volumetric lighting with mirrors, in VR and in motion, 23 November 2026
 
@@ -3333,7 +3333,7 @@ gave the pack-read, cache-write, shader-startup and Ogg improvements.
   unchanged. `rendererVolumetricStatus` now also says how many views, and how
   many mirrors and screens among them, drew the haze.
 - Details: [volumetric lighting evidence](volumetric-lighting.md),
-  [roadmap REN-09](roadmap.md#ren-task-evidence-and-acceptance).
+  [roadmap REN-09](roadmap/modern-rendering.md#ren-task-evidence-and-acceptance).
 
 ## One place to start for multiplayer, 21 November 2026
 
@@ -6341,7 +6341,7 @@ testing.
   `openxr_vr_mp_smoke.py` (the walk's drawn head and vignette; the damage
   number on the HUD layer, OpenGL), `openxr_vr_contract.py`, and the VR
   smokes, lifecycle fault cases and stereo-share and temporal smokes on OpenGL
-  and Vulkan; [VR roadmap](roadmap.md#vr-task-evidence-and-acceptance).
+  and Vulkan; [VR roadmap](roadmap/virtual-reality.md#vr-task-evidence-and-acceptance).
 
 ## Retained interface documents are now `.rui` files, 11 November 2026
 
@@ -6905,7 +6905,7 @@ the [audit notes](ui/performance-presets.md#hardware-range-audit-10-november-202
   `openxr_vr_playspace_smoke.py` (runtime recentre, level and save start
   facing, aim pitch after centring the view and after a load),
   `openxr_vr_contract.py`, the native XR lifecycle cases;
-  [VR roadmap](roadmap.md#vr-task-evidence-and-acceptance).
+  [VR roadmap](roadmap/virtual-reality.md#vr-task-evidence-and-acceptance).
 
 ## HUD fixes, and a classic-interface HUD that matches the new one, 10 November 2026
 
@@ -9221,7 +9221,7 @@ made them too large to load.
   `9fe6f4d89`. Every push-verification job passed at both `b9c663758` and
   `f0a86b0ec`.
 - No new release is claimed: 0.13.2 remains the latest available release. The
-  [roadmap](roadmap.md#report-and-contribution-traceability) records the
+  [roadmap](roadmap/traceability.md#report-and-contribution-traceability) records the
   remaining reporter qualifications for #168, #170, #184 and #192.
 
 ## Settings sub-pages, 31 October 2026
@@ -9376,7 +9376,7 @@ made them too large to load.
   save/load remains outstanding. Seven PRs remain blocked on CI; #173 retains
   its input-routing change request. #191's ARM64 native run fails only the
   cleanup cases covered by #201, while other jobs exhaust their 90-minute
-  limits. The [roadmap](roadmap.md#report-and-contribution-traceability) retains
+  limits. The [roadmap](roadmap/traceability.md#report-and-contribution-traceability) retains
   the integration and qualification gates.
 
 ## Retained model foundation, 28 October 2026

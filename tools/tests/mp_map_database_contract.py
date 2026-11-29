@@ -271,8 +271,8 @@ def validate_documents() -> None:
     guide = read(ROOT / "docs/user/server-setup.md")
     for token in ("mapdb.txt", "g_mapRotation", "g_mapQueue", "g_mapPick", "mymap", "mappick", "mapdb check", "players 2 8"):
         require(guide, token, "docs/user/server-setup.md")
-    roadmap = read(ROOT / "docs/dev/roadmap.md")
-    require(roadmap, "mp_map_database_contract.py", "docs/dev/roadmap.md MP-13")
+    roadmap = read(ROOT / "docs/dev/roadmap/multiplayer.md")
+    require(roadmap, "mp_map_database_contract.py", "docs/dev/roadmap/multiplayer.md MP-13")
     validator = read(ROOT / "tools/validation/openq4_validate.py")
     if validator.count('"mp_map_database_contract.py"') != 1:
         raise AssertionError("openq4_validate.py must run mp_map_database_contract.py exactly once")

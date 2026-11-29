@@ -21,7 +21,8 @@ parts a script can check; the rest is review guidance.
 The root itself holds only the project documents (`README.md`, `BUILDING.md`,
 `TECHNICAL.md`, `LICENSING.md`, `CONTRIBUTORS.md`, `AGENTS.md`, `LICENSE`) and
 the Meson entry points. Launch helpers belong in `tools/debug/`, and the single
-development plan is `docs/dev/roadmap.md`. Build directories (`builddir*/`), the
+development plan is `docs/dev/roadmap.md`, with each category's detail in
+`docs/dev/roadmap/`. Build directories (`builddir*/`), the
 staged package (`.install/`), save paths (`.home*/`) and scratch space (`.tmp/`)
 are local and untracked.
 

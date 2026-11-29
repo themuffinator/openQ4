@@ -4,7 +4,7 @@ These are the MP-01, MP-04, MP-06, MP-07, MP-08 and MP-09 gates that need a
 person at the controls or physical hardware. Automated fixtures may never
 synthesize keyboard, mouse or controller input, so these steps cannot be run
 by an agent. Everything else under those items has executable or loopback
-evidence; see [the roadmap](roadmap.md#mp-task-evidence-and-acceptance).
+evidence; see [the roadmap](roadmap/multiplayer.md#mp-task-evidence-and-acceptance).
 
 Each checklist names the build to use, the exact setup, what to do and what
 counts as a pass. Record a result as one line per step: pass, fail (with what
