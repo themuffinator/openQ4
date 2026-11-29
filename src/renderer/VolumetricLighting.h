@@ -25,6 +25,20 @@
 	scatter unshadowed. Fog, blend and ambient lights never scatter: stock fog
 	and blend lights keep their classic look.
 
+	Stock fog lights do shape the medium. Each fog volume in view is a patch of
+	thicker air, as dense as the classic fog pass draws it and tinted by the
+	fog's colour: every scattering light whose volume reaches into it marches
+	the overlap again with that density, attenuated by the fog between the eye
+	and each step, into a second target. That target is added after the classic
+	fog and blend lights have drawn, so the glow sits in the fog instead of
+	under it (r_volumetricFogVolumes; black fog absorbs and adds nothing).
+
+	What one light adds along a view ray is bounded: its haze never grows
+	brighter than r_volumetricLightLimit times the light's own colour, however
+	long the ray runs through it. A light authored to cast no shadows (the
+	fill lights that stand in for bounced light) has no shafts to show and
+	only lifts the whole room; it is held to r_volumetricFillLimit instead.
+
 	The leaf is off by default, follows the r_rendererModernQuality master and
 	leaves the frame byte-identical when either is off. Both backends share
 	this policy, the light records and the status report.
@@ -38,6 +52,18 @@ struct viewLight_s;
 
 const int VOLUMETRIC_MAX_STEPS = 16;
 const int VOLUMETRIC_MAX_LIGHT_STAGES = 4;
+const int VOLUMETRIC_MAX_FOG_VOLUMES = 8;
+// The classic fog image reaches 1 - exp( -VOLUMETRIC_FOG_OPTICAL_DEPTH ) at the
+// fog distance (R_FogImage: alpha 1 - 0.982^(255 d), d the distance over the
+// fog distance times 64/63), so a fog volume's extinction is this over its
+// fog distance.
+const float VOLUMETRIC_FOG_OPTICAL_DEPTH = 4.7f;
+// A surface the engine lights shows albedo * E; the same light scattered
+// evenly by a medium shows sigma * E / 4 per unit length (the isotropic phase
+// function 1/(4 pi) against the surface's 1/pi). Fog volumes scatter by that
+// measure, so thick white fog in a beam is a quarter as bright as a white
+// wall facing the light.
+const float VOLUMETRIC_FOG_PHASE = 0.25f;
 
 typedef enum volumetricLightOutcome_e {
 	VOLUMETRIC_LIGHT_SHADOW_MAPPED,		// scattered, shadowed by its own map
@@ -73,6 +99,10 @@ typedef struct volumetricViewSettings_s {
 	int		maxLights;		// 0 unlimited
 	float		noiseOffset;		// per-frame march offset under TAA, else 0
 	int		debug;			// 1 show the scattering alone, 2 the same with no shadow term
+	float		lightLimit;		// most one light adds, as a multiple of its colour; 0 unbounded
+	float		fillLimit;		// the same for a light authored to cast no shadows
+	bool		fogVolumes;		// stock fog lights thicken the medium
+	float		fogIntensity;		// in-scattering of a fog volume as a multiple of its extinction
 } volumetricViewSettings_t;
 
 // One light stage in world space, as both backends upload it.
@@ -92,7 +122,20 @@ typedef struct volumetricLightRecord_s {
 	float		boundsMin[4];		// world bounds of the light volume
 	float		boundsMax[4];
 	idImage *	falloffImage;
+	float		mediumScale;		// the r_volumetricSunIntensity scale in the stage colours, else 1
+	bool		fill;			// authored to cast no shadows: bounded by the fill limit
 } volumetricLightRecord_t;
+
+// A stock fog light as a patch of the medium: its world bounds, the
+// extinction the classic fog pass draws it with and the albedo its colour
+// gives the light scattered in it.
+typedef struct volumetricFogVolume_s {
+	float		boundsMin[4];
+	float		boundsMax[4];
+	float		albedo[4];		// rgb, a unused
+	float		extinction;		// per world unit
+	int		scissor[4];		// x1, y1, x2, y2 of the fog light in the view
+} volumetricFogVolume_t;
 
 // The shadow map a light's receivers sampled, in world space. Projected
 // lights (and parallel sunlight, cascaded) use rows/atlasRects/splitDepths;
@@ -119,6 +162,11 @@ typedef struct volumetricViewStats_s {
 	int		viewsDeclined;		// requested views the leaf declined this frame
 	int		lights;
 	int		passes;
+	int		fillLights;		// scattering lights held to the fill limit
+	int		fogVolumes;		// fog volumes that thicken the medium in this frame's views
+	int		fogVolumesDark;		// fog lights left out: black fog absorbs, it does not glow
+	int		fogPasses;		// light stages marched through a fog volume
+	bool		fogComposited;		// the fog scattering target was added to a view
 	int		outcomes[VOLUMETRIC_LIGHT_OUTCOME_COUNT];
 	int		width;
 	int		height;
@@ -160,6 +208,28 @@ void		R_Volumetric_TargetExtent( const volumetricViewSettings_t &settings,
 // params1 = steps, noiseOffset, debug, resolutionDivisor
 void		R_Volumetric_PackViewParams( const volumetricViewSettings_t &settings,
 			float params0[4], float params1[4] );
+// The medium of one march pass: the haze (fog NULL) or a fog volume, whose
+// in-scattering per world unit (params0[1]) is its extinction: the shader
+// takes that as the fog's density too, and the fog's phase and intensity ride
+// in the stage colours. params2 = the light's limit (scaled for a fog pass so
+// it bounds the light after that colour scale), 0, 0, 0.
+void		R_Volumetric_PackMediumParams( const volumetricViewSettings_t &settings,
+			const volumetricLightRecord_t &record, const volumetricFogVolume_t *fog,
+			float params0[4], float params2[4] );
+
+// The fog lights of view that thicken the medium, at most
+// VOLUMETRIC_MAX_FOG_VOLUMES in view order. dark counts the fog lights left
+// out because their colour scatters nothing.
+int		R_Volumetric_CollectFogVolumes( const struct viewDef_s *view, const volumetricViewSettings_t &settings,
+			volumetricFogVolume_t *volumes, int &dark );
+// The march of light through fog: the overlap of their bounds, the screen
+// rectangle both cover and the stage colour scale (the fog's albedo times the
+// fog intensity, with the sun scale taken back out: a fog volume bounds the
+// beam by itself). False when they do not meet.
+bool		R_Volumetric_FogPass( const volumetricViewSettings_t &settings,
+			const volumetricLightRecord_t &record, const int lightScissor[4],
+			const volumetricFogVolume_t &fog, float boundsMin[4], float boundsMax[4],
+			int scissor[4], float colorScale[4] );
 
 // The scratch targets of a view: its depth copy and its scattering target.
 // The main view, capture-backed mirrors and remote cameras differ in size, and
@@ -181,6 +251,9 @@ int		R_Volumetric_ChooseTargetSlot( volumetricTargetPool_t &pool, int sceneWidth
 void		R_Volumetric_BeginViewStats( volumetricViewStats_t &stats, const volumetricViewSettings_t &settings,
 			const struct viewDef_s *view );
 void		R_Volumetric_CountOutcome( volumetricViewStats_t &stats, volumetricLightOutcome_t outcome );
+// A light that scattered: counts its outcome and whether the fill limit held it.
+void		R_Volumetric_CountScattered( volumetricViewStats_t &stats, volumetricLightOutcome_t outcome,
+			const volumetricLightRecord_t &record );
 void		R_Volumetric_PublishViewStats( const char *backend, const volumetricViewStats_t &stats );
 const char *	R_Volumetric_OutcomeName( volumetricLightOutcome_t outcome );
 void		R_Volumetric_PrintStatus();
@@ -198,6 +271,7 @@ void		RB_Volumetric_GL_DeclineView( const char *reason );
 void		RB_Volumetric_GL_InjectLight( const struct viewLight_s *vLight,
 			const volumetricShadowParams_t *shadow, bool stencilShadowed, bool mapExpected );
 void		RB_Volumetric_GL_Composite();
+void		RB_Volumetric_GL_CompositeFog();
 void		RB_Volumetric_GL_Shutdown();
 
 #endif /* !__VOLUMETRIC_LIGHTING_H__ */

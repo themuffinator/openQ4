@@ -30,6 +30,14 @@ idCVar r_volumetricMaxLights( "r_volumetricMaxLights", "32", CVAR_RENDERER | CVA
 	"volumetric lighting: most lights that scatter in one view, in view order (0 = no limit)", 0, 256 );
 idCVar r_volumetricSubviews( "r_volumetricSubviews", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL,
 	"volumetric lighting in mirrors, remote cameras and other subviews" );
+idCVar r_volumetricLightLimit( "r_volumetricLightLimit", "0.35", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
+	"volumetric lighting: the brightest one light's haze gets along a view ray, as a multiple of the light's own colour, approached smoothly (0 = no limit: a large light adds without bound)", 0.0f, 8.0f );
+idCVar r_volumetricFillLimit( "r_volumetricFillLimit", "0.08", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
+	"volumetric lighting: r_volumetricLightLimit for lights authored to cast no shadows, the fill lights that stand in for bounced light: they have no shafts to show and only lift the whole room (0 = no limit)", 0.0f, 8.0f );
+idCVar r_volumetricFogVolumes( "r_volumetricFogVolumes", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL,
+	"volumetric lighting: fog lights thicken the medium, so lights glow and cast shafts inside the map's fog volumes" );
+idCVar r_volumetricFogIntensity( "r_volumetricFogIntensity", "1.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT,
+	"volumetric lighting: light scattered in a fog volume as a multiple of the fog's density (1 scatters all the light the fog's colour allows)", 0.0f, 8.0f );
 idCVar r_volumetricDebug( "r_volumetricDebug", "0", CVAR_RENDERER | CVAR_INTEGER,
 	"volumetric lighting: 1 show the in-scattered light alone over black, 2 the same with every scattering light unshadowed (the reference its shadow maps are judged against)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
 
@@ -79,6 +87,12 @@ void R_Volumetric_BuildViewSettings( const viewDef_t *view, const char *backendD
 	settings.stencilPolicy = idMath::ClampInt( 0, 1, r_volumetricStencilLights.GetInteger() );
 	settings.maxLights = Max( 0, r_volumetricMaxLights.GetInteger() );
 	settings.debug = idMath::ClampInt( 0, 2, r_volumetricDebug.GetInteger() );
+	settings.lightLimit = R_Volumetric_ClampFinite( r_volumetricLightLimit.GetFloat(), 0.0f, 8.0f, 0.35f );
+	settings.fillLimit = R_Volumetric_ClampFinite( r_volumetricFillLimit.GetFloat(), 0.0f, 8.0f, 0.08f );
+	settings.fogIntensity = R_Volumetric_ClampFinite( r_volumetricFogIntensity.GetFloat(), 0.0f, 8.0f, 1.0f );
+	// An x-ray subview draws no fog, and r_skipFogLights none anywhere.
+	settings.fogVolumes = r_volumetricFogVolumes.GetBool() && settings.fogIntensity > 0.0f
+		&& !r_skipFogLights.GetBool() && !view->isXraySubview;
 	// Under temporal AA the march start turns through four offsets, so the
 	// history averages four times the steps; without it the pattern holds
 	// still and the composite filter takes the dither out.
@@ -127,12 +141,16 @@ bool R_Volumetric_BuildLightRecord( const viewLight_t *vLight, float lightScale,
 	}
 	const float *regs = vLight->shaderRegisters;
 	float colorScale = lightScale * overBright;
+	record.mediumScale = 1.0f;
+	record.fill = !lightShader->LightCastsShadows()
+		|| ( vLight->lightDef != NULL && vLight->lightDef->parms.noShadows );
 	const shadowMapLightClassification_t classification = R_ClassifyShadowMapLight( vLight );
 	if ( classification.parallelLight || classification.globalLight || classification.distantPointLight ) {
 		// A sun's beam runs the whole integration distance; a room light's
 		// crosses one room. One haze would wash the outdoors out or leave
 		// the corridors bare.
-		colorScale *= R_Volumetric_ClampFinite( r_volumetricSunIntensity.GetFloat(), 0.0f, 4.0f, 0.08f );
+		record.mediumScale = R_Volumetric_ClampFinite( r_volumetricSunIntensity.GetFloat(), 0.0f, 4.0f, 0.08f );
+		colorScale *= record.mediumScale;
 	}
 	for ( int stageNum = 0; stageNum < lightShader->GetNumStages() && record.stageCount < VOLUMETRIC_MAX_LIGHT_STAGES; stageNum++ ) {
 		const shaderStage_t *stage = lightShader->GetStage( stageNum );
@@ -270,6 +288,107 @@ void R_Volumetric_FillProjectedShadow( const shadowMapProjectedLightState_t &sta
 	}
 }
 
+/*
+==================
+R_Volumetric_CollectFogVolumes
+
+A fog light is a box of thicker air. The classic pass fogs a surface by
+1 - exp( -4.7 d / fogDistance ) of its distance d (R_FogImage), so the
+volume's extinction is 4.7 over the fog distance. The fog colour is what the
+fog looks like lit by the room; its hue is the albedo of the light scattered
+in it, and black fog, which maps use to hide the distance, absorbs.
+==================
+*/
+int R_Volumetric_CollectFogVolumes( const viewDef_t *view, const volumetricViewSettings_t &settings,
+		volumetricFogVolume_t *volumes, int &dark ) {
+	dark = 0;
+	if ( view == NULL || !settings.active || !settings.fogVolumes ) {
+		return 0;
+	}
+	int count = 0;
+	for ( const viewLight_t *vLight = view->viewLights; vLight != NULL; vLight = vLight->next ) {
+		const idMaterial *lightShader = vLight->lightShader;
+		if ( lightShader == NULL || !lightShader->IsFogLight() || lightShader->GetNumStages() < 1
+				|| vLight->shaderRegisters == NULL || vLight->frustumTris == NULL
+				|| vLight->scissorRect.IsEmpty() ) {
+			continue;
+		}
+		// as RB_FogPass: stage 0 carries the colour and, in alpha, the distance
+		const shaderStage_t *stage = lightShader->GetStage( 0 );
+		const float *regs = vLight->shaderRegisters;
+		float color[3];
+		float brightest = 0.0f;
+		for ( int c = 0; c < 3; c++ ) {
+			color[c] = regs[ stage->color.registers[c] ];
+			if ( !std::isfinite( color[c] ) || color[c] < 0.0f ) {
+				color[c] = 0.0f;
+			}
+			brightest = Max( brightest, color[c] );
+		}
+		if ( brightest < 0.004f ) {
+			dark++;
+			continue;
+		}
+		const idBounds &bounds = vLight->frustumTris->bounds;
+		if ( bounds.IsCleared() ) {
+			continue;
+		}
+		float distance = regs[ stage->color.registers[3] ];
+		if ( !std::isfinite( distance ) || distance <= 1.0f ) {
+			distance = DEFAULT_FOG_DISTANCE;
+		}
+		if ( count >= VOLUMETRIC_MAX_FOG_VOLUMES ) {
+			break;
+		}
+		volumetricFogVolume_t &fog = volumes[count++];
+		memset( &fog, 0, sizeof( fog ) );
+		for ( int i = 0; i < 3; i++ ) {
+			fog.boundsMin[i] = bounds[0][i];
+			fog.boundsMax[i] = bounds[1][i];
+			// the hue at full strength, dimmed by the root of the brightness:
+			// a dim fog still shows a lamp held in it
+			fog.albedo[i] = Min( 1.0f, color[i] / idMath::Sqrt( brightest ) );
+		}
+		fog.albedo[3] = 1.0f;
+		fog.extinction = VOLUMETRIC_FOG_OPTICAL_DEPTH / distance;
+		fog.scissor[0] = vLight->scissorRect.x1;
+		fog.scissor[1] = vLight->scissorRect.y1;
+		fog.scissor[2] = vLight->scissorRect.x2;
+		fog.scissor[3] = vLight->scissorRect.y2;
+	}
+	return count;
+}
+
+bool R_Volumetric_FogPass( const volumetricViewSettings_t &settings,
+		const volumetricLightRecord_t &record, const int lightScissor[4],
+		const volumetricFogVolume_t &fog, float boundsMin[4], float boundsMax[4],
+		int scissor[4], float colorScale[4] ) {
+	if ( record.mediumScale <= 0.0f ) {
+		return false;
+	}
+	for ( int i = 0; i < 3; i++ ) {
+		boundsMin[i] = Max( record.boundsMin[i], fog.boundsMin[i] );
+		boundsMax[i] = Min( record.boundsMax[i], fog.boundsMax[i] );
+		if ( boundsMax[i] <= boundsMin[i] ) {
+			return false;
+		}
+	}
+	boundsMin[3] = 0.0f;
+	boundsMax[3] = 0.0f;
+	scissor[0] = Max( lightScissor[0], fog.scissor[0] );
+	scissor[1] = Max( lightScissor[1], fog.scissor[1] );
+	scissor[2] = Min( lightScissor[2], fog.scissor[2] );
+	scissor[3] = Min( lightScissor[3], fog.scissor[3] );
+	if ( scissor[2] < scissor[0] || scissor[3] < scissor[1] ) {
+		return false;
+	}
+	for ( int i = 0; i < 3; i++ ) {
+		colorScale[i] = fog.albedo[i] * VOLUMETRIC_FOG_PHASE * settings.fogIntensity / record.mediumScale;
+	}
+	colorScale[3] = 1.0f;
+	return true;
+}
+
 bool R_Volumetric_OutcomeScatters( volumetricLightOutcome_t outcome ) {
 	return outcome == VOLUMETRIC_LIGHT_SHADOW_MAPPED
 		|| outcome == VOLUMETRIC_LIGHT_UNSHADOWED
@@ -319,6 +438,21 @@ void R_Volumetric_PackViewParams( const volumetricViewSettings_t &settings,
 	params1[3] = static_cast<float>( settings.resolutionDivisor );
 }
 
+void R_Volumetric_PackMediumParams( const volumetricViewSettings_t &settings,
+		const volumetricLightRecord_t &record, const volumetricFogVolume_t *fog,
+		float params0[4], float params2[4] ) {
+	const float limit = record.fill ? settings.fillLimit : settings.lightLimit;
+	params2[0] = limit;
+	if ( fog != NULL ) {
+		params0[1] = fog->extinction;
+		// the shader bounds the share before the colour scale
+		params2[0] = limit / Max( 1.0e-4f, VOLUMETRIC_FOG_PHASE * settings.fogIntensity );
+	}
+	params2[1] = 0.0f;
+	params2[2] = 0.0f;
+	params2[3] = 0.0f;
+}
+
 void R_Volumetric_BeginViewStats( volumetricViewStats_t &stats, const volumetricViewSettings_t &settings,
 		const viewDef_t *view ) {
 	memset( &stats, 0, sizeof( stats ) );
@@ -332,6 +466,14 @@ void R_Volumetric_CountOutcome( volumetricViewStats_t &stats, volumetricLightOut
 		stats.outcomes[outcome]++;
 	}
 	stats.lights++;
+}
+
+void R_Volumetric_CountScattered( volumetricViewStats_t &stats, volumetricLightOutcome_t outcome,
+		const volumetricLightRecord_t &record ) {
+	R_Volumetric_CountOutcome( stats, outcome );
+	if ( record.fill ) {
+		stats.fillLights++;
+	}
 }
 
 void R_Volumetric_PublishViewStats( const char *backend, const volumetricViewStats_t &stats ) {
@@ -355,6 +497,11 @@ void R_Volumetric_PublishViewStats( const char *backend, const volumetricViewSta
 		record.viewsDeclined += 1 - composited;
 		record.lights += stats.lights;
 		record.passes += stats.passes;
+		record.fillLights += stats.fillLights;
+		record.fogVolumes += stats.fogVolumes;
+		record.fogVolumesDark += stats.fogVolumesDark;
+		record.fogPasses += stats.fogPasses;
+		record.fogComposited = record.fogComposited || stats.fogComposited;
 		for ( int i = 0; i < VOLUMETRIC_LIGHT_OUTCOME_COUNT; i++ ) {
 			record.outcomes[i] += stats.outcomes[i];
 		}
@@ -391,22 +538,26 @@ const char *R_Volumetric_OutcomeName( volumetricLightOutcome_t outcome ) {
 
 void R_Volumetric_PrintStatus() {
 	const bool requested = R_Volumetric_Requested();
-	common->Printf( "Volumetric lighting: requested=%d leaf=%d master=%d density=%.6f intensity=%.2f sun=%.2f anisotropy=%.2f distance=%.0f steps=%d resolution=1/%d stencilLights=%d maxLights=%d subviews=%d targetAllocations=%d\n",
+	common->Printf( "Volumetric lighting: requested=%d leaf=%d master=%d density=%.6f intensity=%.2f sun=%.2f anisotropy=%.2f distance=%.0f steps=%d resolution=1/%d stencilLights=%d maxLights=%d subviews=%d lightLimit=%.2f fillLimit=%.2f fogVolumes=%d fogIntensity=%.2f targetAllocations=%d\n",
 		requested ? 1 : 0, r_rendererFroxelVolumetrics.GetBool() ? 1 : 0, r_rendererModernQuality.GetBool() ? 1 : 0,
 		r_froxelVolumetricDensity.GetFloat(), r_volumetricIntensity.GetFloat(), r_volumetricSunIntensity.GetFloat(), r_volumetricAnisotropy.GetFloat(),
 		r_froxelVolumetricMaxDistance.GetFloat(), idMath::ClampInt( 4, VOLUMETRIC_MAX_STEPS, r_froxelVolumetricSlices.GetInteger() ),
 		r_volumetricResolution.GetInteger() >= 2 ? 2 : 1, r_volumetricStencilLights.GetInteger(),
-		r_volumetricMaxLights.GetInteger(), r_volumetricSubviews.GetBool() ? 1 : 0, rg_volumetricTargetAllocations );
+		r_volumetricMaxLights.GetInteger(), r_volumetricSubviews.GetBool() ? 1 : 0,
+		r_volumetricLightLimit.GetFloat(), r_volumetricFillLimit.GetFloat(),
+		r_volumetricFogVolumes.GetBool() ? 1 : 0, r_volumetricFogIntensity.GetFloat(),
+		rg_volumetricTargetAllocations );
 	for ( int slot = 0; slot < 2; slot++ ) {
 		const volumetricViewStats_t &stats = rg_volumetricStats[slot];
 		if ( rg_volumetricStatsBackend[slot][0] == '\0' ) {
 			continue;
 		}
 		const int age = tr.frameCount - stats.frame;
-		common->Printf( "Volumetric lighting %s: effective=%d frame=%d age=%d views=%d subviews=%d viewsDeclined=%d target=%dx%d lights=%d passes=%d decline=%s",
+		common->Printf( "Volumetric lighting %s: effective=%d frame=%d age=%d views=%d subviews=%d viewsDeclined=%d target=%dx%d lights=%d passes=%d fillLights=%d fogVolumes=%d fogVolumesDark=%d fogPasses=%d fogEffective=%d decline=%s",
 			rg_volumetricStatsBackend[slot], stats.composited ? 1 : 0, stats.frame, age, stats.views,
 			stats.subviews, stats.viewsDeclined,
-			stats.width, stats.height, stats.lights, stats.passes,
+			stats.width, stats.height, stats.lights, stats.passes, stats.fillLights,
+			stats.fogVolumes, stats.fogVolumesDark, stats.fogPasses, stats.fogComposited ? 1 : 0,
 			stats.declineReason != NULL && stats.declineReason[0] != '\0' ? stats.declineReason : "none" );
 		for ( int i = 0; i < VOLUMETRIC_LIGHT_OUTCOME_COUNT; i++ ) {
 			common->Printf( " %s=%d", R_Volumetric_OutcomeName( static_cast<volumetricLightOutcome_t>( i ) ), stats.outcomes[i] );
@@ -423,6 +574,8 @@ unsigned int R_Volumetric_ConfigSignature() {
 	const float values[] = {
 		r_froxelVolumetricDensity.GetFloat(), r_volumetricIntensity.GetFloat(),
 		r_volumetricAnisotropy.GetFloat(), r_froxelVolumetricMaxDistance.GetFloat(),
+		r_volumetricSunIntensity.GetFloat(), r_volumetricLightLimit.GetFloat(), r_volumetricFillLimit.GetFloat(),
+		r_volumetricFogVolumes.GetBool() ? 1.0f : 0.0f, r_volumetricFogIntensity.GetFloat(),
 		static_cast<float>( r_froxelVolumetricSlices.GetInteger() ),
 		static_cast<float>( r_volumetricResolution.GetInteger() ),
 		static_cast<float>( r_volumetricStencilLights.GetInteger() ),

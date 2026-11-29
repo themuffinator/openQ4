@@ -67,7 +67,9 @@ DEFAULT_OUTPUT = ROOT / ".tmp" / "volumetric-motion-qualification"
 
 LEAF = {"r_rendererFroxelVolumetrics": "1"}
 RESET = {"r_rendererFroxelVolumetrics": "0", "r_volumetricStencilLights": "0", "r_volumetricDebug": "0",
-         "r_volumetricSubviews": "1", "r_useShadowMap": "1", "r_shadowMapStaticCache": "1"}
+         "r_volumetricSubviews": "1", "r_useShadowMap": "1", "r_shadowMapStaticCache": "1",
+         "r_volumetricLightLimit": "0.35", "r_volumetricFillLimit": "0.08", "r_volumetricFogVolumes": "1",
+         "r_volumetricFogIntensity": "1"}
 SHADOW_STARTUP = {"r_useShadowMap": "1", "r_shadowMapCSM": "1", "r_shadowMapPointLights": "1",
                   "g_dynamicLightShadows": "1"}
 

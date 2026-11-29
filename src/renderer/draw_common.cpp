@@ -18428,6 +18428,9 @@ void	RB_STD_DrawView( void ) {
 		}
 	}
 
+	// REN-09: the light scattered inside the fog volumes, over the fog.
+	RB_Volumetric_GL_CompositeFog();
+
 	if ( sharedWorldAmbientOwned ) {
 		RB_DrawSharedWorldAmbientPhase(
 			CLASSIC_WORLD_AMBIENT_PHASE_POST_FOG );

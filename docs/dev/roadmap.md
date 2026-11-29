@@ -2328,6 +2328,28 @@ diagnostics establish whole-frame ownership or production performance.
   (+80), and the lower candidates pull those views apart, which is a visual
   decision. The frozen-view harness passes again on the changed engine (six
   of six, and outdoors with 4x MSAA).
+  Progress, 28 November 2026 ([evidence](volumetric-lighting.md#fog-volumes-and-light-limits-28-november-2026)):
+  the medium now takes its shape from stock data. Every stock fog light in view
+  is a patch of thicker medium with the extinction the classic fog pass draws
+  it with (4.7 over its fog distance) and an albedo from its colour; black fog
+  absorbs and is left out. Each scattering light marches its overlap with each
+  fog volume again, through the same stages and shadow map, attenuated by the
+  fog between the eye and each step, into a second pooled target that is added
+  after the classic fog and blend lights, so the classic fog keeps its look and
+  the glow sits in it (`r_volumetricFogVolumes`, `r_volumetricFogIntensity`).
+  The bound the tuning evidence asked for is in: one light's haze approaches
+  `r_volumetricLightLimit` (0.35) times its own colour smoothly along a ray,
+  and a light authored to cast no shadows, which has no shafts to show, is held
+  to `r_volumetricFillLimit` (0.08). The Tram 1 opening view, whose ten
+  scattering lights are all such fill lights, went from +80 levels at the
+  median to +20; `0` on both limits restores the earlier picture exactly.
+  `renderer_volumetric_fog.py` (opt-in, hardware-bound) passes on GL and
+  Vulkan with a spawned fog volume, shadow-casting light and door pair in the
+  Air Defense 2 corridor and with Process 1's own fog volumes; the status
+  reports fog volumes, dark ones, fog passes and fill lights. The Vulkan march
+  block already filled its 256-byte slice, so the fog volume rides in its
+  spare components. A fog volume is taken as its world bounds: a fog light
+  turned off the axes is its bounding box.
   Open: the tier ladder and the performance suite on the quiet reference
   machine against the FPS-01 budgets; the owner's visual review of the defaults;
   the physical Linux, macOS and Android runs, including the Apple GL 2.1 and

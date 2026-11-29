@@ -838,6 +838,15 @@ the [development roadmap](../roadmap.md) for current scope.
   tune its brightness, sunlight, resolution and the lights with stencil
   shadows; `rendererVolumetricStatus` reports what it drew. See
   [advanced screen-space lighting](../../user/advanced-screen-space-lighting.md#volumetric-lighting).
+- **Not in 0.15.0:** with the experimental volumetric lighting on, the fog
+  patches in Quake 4's levels now catch the light. A lamp shining into mist
+  glows in it and casts its shafts and shadows through it, in the fog's own
+  colour, while the fog itself looks as it always did. Rooms no longer wash
+  out either: each light's haze levels off instead of piling up, and
+  shadowless fill lights add only a faint lift, so the milky wall some large
+  rooms turned into is gone and the beams stay. `r_volumetricLightLimit`,
+  `r_volumetricFillLimit`, `r_volumetricFogVolumes` and
+  `r_volumetricFogIntensity` tune or undo it.
 - Changing texture quality no longer freezes the game. Lowering or raising
   texture detail on the Display page, with a Performance Preset or from the
   console used to reload every texture in one pause of 4 to 7 seconds in Air

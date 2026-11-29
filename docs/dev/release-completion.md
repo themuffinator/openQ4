@@ -31,6 +31,29 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   behaviour for comparison, and the measurements are in
   [performance report section 30](performance-report.md#30-effects-the-portal-sky-and-the-particle-hot-path-fps-08-28-november-2026).
 
+## Fog catches the light, and volumetric haze stops washing rooms out, 28 November 2026
+
+- **Lamps glow in the fog** (experimental volumetric lighting,
+  `r_rendererFroxelVolumetrics 1`, OpenGL and Vulkan). The fog patches that
+  most Quake 4 levels have, mist over a floor or a hazy shaft, are now thicker
+  air to the lights around them: a lamp shining into fog glows in it and throws
+  its shafts and shadows through it, tinted by the fog's colour and dimmed by
+  the fog in front of it. The fog itself is drawn as before, and black fog
+  stays black.
+- **No more milky rooms.** A large or bright light could fill a whole room
+  with haze; the opening view of Tram 1 turned into a grey wall. Each light's
+  haze now levels off smoothly, and shadowless fill lights add only a faint
+  lift. That view's added haze fell from 80 to 20 brightness levels at the
+  median, while beams and shafts kept their strength.
+- **What to do.** Nothing: volumetric lighting stays off by default, and off
+  leaves the picture exactly as before. If you had it on, rooms look less
+  washed out; `r_volumetricLightLimit 0` and `r_volumetricFillLimit 0` bring
+  the 0.15.0 look back, and `r_volumetricFogVolumes 0` turns the fog glow off.
+- Evidence: `renderer_volumetric_fog.py` on OpenGL and Vulkan, with the
+  earlier volumetric harnesses passing again.
+  [Volumetric lighting evidence](volumetric-lighting.md#fog-volumes-and-light-limits-28-november-2026),
+  [player guide](../user/advanced-screen-space-lighting.md#volumetric-lighting).
+
 ## Enemies' growls no longer get subtitles, 28 November 2026
 
 - **Subtitles stay with real speech** (Quake 4 and The Awakening). An enemy's

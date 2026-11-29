@@ -131,6 +131,7 @@ bool VK_PostProcess_DrawSceneEffects( const viewDef_t *viewDef );
 bool VK_SceneEffects_DrawPreFog( const viewDef_t *viewDef, int processed );
 void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classicLights );
 bool VK_PostProcess_CompositeVolumetrics( const viewDef_t *viewDef );
+bool VK_PostProcess_CompositeVolumetricFog( const viewDef_t *viewDef );
 bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef );
 void VK_DebugTools_DrawView( const viewDef_t *viewDef );
 #include "../SavePreviewCapture.h"
@@ -17197,6 +17198,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			} else {
 				VK_Fog_DrawAllLights( viewDef );
 			}
+			// REN-09: the light scattered inside the fog volumes, over the fog.
+			VK_PostProcess_CompositeVolumetricFog( viewDef );
 			// Fog changes the colour after any earlier lazy capture. It
 			// writes no depth, so a depth capture made before it (the light
 			// grid's) still serves the surfaces drawn after it.

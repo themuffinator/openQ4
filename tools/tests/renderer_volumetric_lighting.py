@@ -53,7 +53,9 @@ CONFIGS = (
     ("baseagain", {}),
 )
 RESET = {"r_rendererFroxelVolumetrics": "0", "r_volumetricStencilLights": "0",
-         "r_volumetricDebug": "0", "r_volumetricResolution": "2", "r_rendererModernQuality": "1"}
+         "r_volumetricDebug": "0", "r_volumetricResolution": "2", "r_rendererModernQuality": "1",
+         "r_volumetricLightLimit": "0.35", "r_volumetricFillLimit": "0.08", "r_volumetricFogVolumes": "1",
+         "r_volumetricFogIntensity": "1"}
 MIN_EFFECT_BYTES = 20000
 
 FAILURE_PATTERNS = (
