@@ -324,7 +324,8 @@ rendering. Manual choices retain the renderer's existing capability fallback.
 
 The deprecated four-way `execMachineSpec` recipes have been removed. Its 0..3
 choices map to Low Power, Performance, Balanced and Ultra through the same
-checked, atomic 55-field application. An unset/out-of-range spec or extra
+checked, atomic 55-field application. (Since 10 November 2026 choice 0 maps
+to Low, the profile added that day, not to Low Power.) An unset/out-of-range spec or extra
 argument is refused without writes. Stock `video recommended` directly invokes
 Auto-Detect, and all stock quality commands refresh the full quality GUI even
 when their coarse spec marker is unchanged. No old resolution/VSync rewrites,
@@ -662,6 +663,8 @@ step from a 75% to a 50% scene removes (8 to 22 percent). The Low windows of a
 launch agree within 4 to 6 percent. That supports the shadowless floor: the two
 profiles below the minimum requirements now shed about as much again as their
 resolution step, and Low keeps the shadows for a PC that can afford them.
+(Low has drawn no shadows since 24 November 2026; see
+[Low-end measurements](#low-end-measurements-24-november-2026).)
 
 Only these three launches count. The other three of that run (both
 `indoor_storage2` launches and one `indoor_hub2`) lost the foreground and were

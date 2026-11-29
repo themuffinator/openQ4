@@ -43,7 +43,7 @@ No preset, and not Auto-Detect, ever changes your resolution or your resolution 
 
 What the effects are:
 
-- **Shadow maps** give soft, detailed shadows; see [Shadow mapping](shadow-mapping.md). Low, Performance and Balanced keep the original game's sharp-edged shadows. Minimum and Low Power draw no shadows at all, which on integrated graphics saves about as much as halving the number of pixels drawn.
+- **Shadow maps** give soft, detailed shadows; see [Shadow mapping](shadow-mapping.md). Performance and Balanced keep the original game's sharp-edged shadows. Minimum, Low Power and Low draw no shadows at all, which on integrated graphics saves about as much as halving the number of pixels drawn.
 - **Light grids** add openQ4's bounced light to maps that ship one. **New in 0.15.0:** Minimum and Low Power turn them off and use the original game's lighting. If you lower **Resolution Scale** yourself, their 30 FPS cap stretches the smaller scene instead of rebuilding it with [temporal upscaling](temporal-presentation.md#automatic-upscaling-default).
 - **Depth of Field** lets the game focus like a camera: the weapon wheel keeps your weapon and everything close by sharp while the distance softens, an in-world screen you are using stays crisp while the room behind it softens, and cutscenes that use it pull focus between characters. Enhanced and the presets above turn it on; see [Depth of field](#depth-of-field).
 - **Bloom** adds a glow around bright lights. **SSAO** (ambient occlusion) adds soft shading in corners and creases. **Tone mapping** balances very bright and dark areas. Presets below Enhanced leave these off.
