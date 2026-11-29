@@ -299,6 +299,11 @@ SETTINGS: dict[str, Settings] = {
     "own-enhanced": Settings("own-enhanced", "enhanced", (), "the build's own Enhanced preset, frame cap and vsync off"),
     "own-default": Settings("own-default", None, (), "whatever the build applies on a first launch (auto-detected preset), frame cap and vsync off"),
     "eq-0132-ultra": Settings("eq-0132-ultra", "ultra", EQ_0132_ULTRA, "Ultra preset, then every cvar whose effective value differs from the 0.13.2 Ultra configuration (listCvars diff, 24 values) forced to the 0.13.2 value"),
+    # 0.13.2 drew no heat-haze depth test, and its Vulkan backend no soft particles: both read a copy of the scene depth.
+    # Re-checked 29 November 2026: no other cvar the two builds share differs at eq-0132-ultra in a way that reaches the
+    # renderer (shadow-map sizes differ with shadow maps off; r_softParticles 1 against -1 is on at Ultra either way).
+    "eq-0132-ultra-work": Settings("eq-0132-ultra-work", "ultra", EQ_0132_ULTRA + (("r_softParticles", "0"), ("r_heatHazeDepthReject", "0")),
+                                   "eq-0132-ultra, and the two depth-reading effects off that 0.13.2 did not draw on Vulkan: equal work, not only equal settings"),
     "own-ultra-msaa4": Settings("own-ultra-msaa4", "ultra", (("r_multiSamples", "4"),), "Ultra preset with 4x MSAA (MSAA needs a restart, so it cannot be an in-launch toggle)"),
     "own-ultra-msaa0": Settings("own-ultra-msaa0", "ultra", (("r_multiSamples", "0"),), "Ultra preset without MSAA"),
     "own-ultra-nopost": Settings("own-ultra-nopost", "ultra", (("r_ssao", "0"), ("r_bloom", "0"), ("r_hdrToneMap", "0"), ("r_motionBlur", "0"), ("r_postAA", "1")), "Ultra preset with the screen-space post chain off (SMAA medium kept), shadow maps and the preset's MSAA kept"),
@@ -1622,6 +1627,10 @@ def budget_markdown(doc: dict[str, Any]) -> list[str]:
     return lines
 
 
+# Blocks of the budget file that are declared by hand; `budgets` carries them over.
+HAND_DECLARED_BUDGET_BLOCKS = ("frameRateTargets", "shadowMapShare")
+
+
 def cmd_budgets(args: argparse.Namespace) -> int:
     """Declare per-scenario budgets from accepted reference runs: the warm mean and p99 frame time of every scenario,
     backend and tier, with the gate limits `check` applies to a candidate."""
@@ -1662,13 +1671,15 @@ def cmd_budgets(args: argparse.Namespace) -> int:
     }
     out = Path(args.out) if Path(args.out).is_absolute() else REPO_ROOT / args.out
     out.parent.mkdir(parents=True, exist_ok=True)
-    # HF-07's frame-rate targets live in the same file but are declared by hand,
-    # not measured here: keep them across a re-declaration.
+    # HF-07's frame-rate targets and FPS-03's shadow-map share live in the same
+    # file but are declared by hand, not measured here: keep them across a
+    # re-declaration.
     if out.exists():
         with contextlib.suppress(ValueError, OSError):
             previous = json.loads(out.read_text(encoding="utf-8"))
-            if "frameRateTargets" in previous:
-                doc["frameRateTargets"] = previous["frameRateTargets"]
+            for block in HAND_DECLARED_BUDGET_BLOCKS:
+                if block in previous:
+                    doc[block] = previous[block]
     out.write_text(json.dumps(doc, indent=1) + "\n", encoding="utf-8")
     md = budget_markdown(doc)
     if args.markdown:
