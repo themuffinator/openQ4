@@ -19,7 +19,8 @@ Always checked, from the repository alone:
   installed and wired the same way; a line both spoken and played by radio has
   a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
 - the Markswell group has his 189 lines, dry or through the radio as each one
-  plays, installed and wired the same way, and the Mitchell group his 72;
+  plays, installed and wired the same way, the Mitchell group his 72, and the
+  Navajas group his 120 (steady, with looser lines for his rage);
 - the radio preset carries retail's measured curve, drive and keys;
 - docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell,
   Strauss and Tak entries;
@@ -53,6 +54,7 @@ STRAUSS = "Awakening Strauss re-voiced"
 TAK = "Awakening Tak re-voiced"
 MARKS = "Awakening Markswell re-voiced"
 MITCH = "Awakening Mitchell re-voiced"
+NAVA = "Awakening Navajas re-voiced"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -300,6 +302,25 @@ def main() -> int:
     if doc.find("#### " + MITCH) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(mitch)] != [l["id"] for l in mitch]:
         fail(f"{DOC.name}: the {MITCH} table does not list the JSON's entries in order")
     check_installed_voice(mitch, "mitchell")
+
+    nava = [l for l in data["lines"] if l["group"] == NAVA]
+    if len(nava) != 120 or not data.get("voices", {}).get("navajas", {}).get("visemes"):
+        fail(f"{NAVA}: expected his 120 lines and a navajas profile with visemes, found {len(nava)}")
+    for line in nava:
+        if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Navajas line is dry or radio and replaces its own shader")
+        if not line["target"].startswith("sound/vo_openq4/navajas/"):
+            fail(f"{line['id']}: speech must live under sound/vo_openq4/navajas/")
+        if set(line.get("voice_settings", {})) - {"stability"}:
+            fail(f"{line['id']}: a line may only loosen the profile's stability")
+    if sum(l["preset"] == "radio" for l in nava) < 19 or not any(l.get("voice_settings") for l in nava):
+        fail(f"{NAVA}: every line a radio plays (19) goes through the radio, and his rage is generated looser")
+    if '**l.get("voice_settings", {})' not in tool:
+        fail(f"{TOOL.name}: speak must apply a line's own voice settings over the profile's")
+    table = doc[doc.find("#### " + NAVA):]
+    if doc.find("#### " + NAVA) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(nava)] != [l["id"] for l in nava]:
+        fail(f"{DOC.name}: the {NAVA} table does not list the JSON's entries in order")
+    check_installed_voice(nava, "navajas")
     # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
     for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
         if name not in tool:
@@ -308,7 +329,7 @@ def main() -> int:
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss + tak + marks + mitch if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak + marks + mitch + nava if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

@@ -29,8 +29,9 @@ effects).
 | Awakening Tak re-voiced | 365 | 19,644 | required, decided 29 November | Tak (designed), 138 lines through retail's radio |
 | Awakening Markswell re-voiced | 189 | 13,267 | required, decided 29 November | Markswell (designed), 105 lines through retail's radio |
 | Awakening Mitchell re-voiced | 72 | 3,051 | required, decided 29 November | Mitchell (designed), 11 lines through retail's radio |
-| **Required** | **931** | **48,903** | | |
-| **Everything** | **1,060 (+6 sound effects)** | **50,528** | | |
+| Awakening Navajas re-voiced | 120 | 5,651 | required, decided 29 November | Navajas (designed), 22 lines through retail's radio |
+| **Required** | **1,051** | **54,554** | | |
+| **Everything** | **1,180 (+6 sound effects)** | **56,179** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -613,11 +614,11 @@ curve, drive, correction and keys.
 - Nothing has been listened to: the takes, the picks, the lip sync and the
   radio are measured, not heard. 31 chosen takes, all shouted barks, reach full
   scale in ElevenLabs' own output.
-- About 80 radio lines of the alpha's actors (Vansen 31, Navajas 16,
-  marines, Fox squad, pilots) are still dry; openQ4 ships none of their
+- About 65 radio lines of the alpha's actors (Vansen 31, marines, Fox
+  squad, pilots) are still dry; openQ4 ships none of their
   recordings, so the effect would have to be applied as the game plays them.
-  Markswell's 50 and Mitchell's 10 went through the radio with their
-  re-voices.
+  Markswell's 50, Mitchell's 10 and Navajas's 16 went through the radio
+  with their re-voices.
 - openQ4's voices are not flagged `SSF_VO` (it follows the `sound/vo/` path);
   the dialogue path and the radio channel already route them as voice.
 - A save keeps the keys its level started with.
@@ -777,6 +778,86 @@ device, the setting given on every launch:
 | `mt_m05` | In bio-processing, `$redshirt2` (Mitchell until his death scene) plays `oq4_vo_mitch_nahafraid` face to face and `$mitchell_to_die` his death cry, `oq4_vo_mitch_arrrg`; the radio plays `oq4_vo_mitch_dektryblow`. No new warnings. |
 | `mt_m05off` | `g_awakeningMitchellVoice 0`: the same calls play the alpha's `vo_mitch_*`. |
 | `mt_m03` | The gunship's radio plays `oq4_vo_mitch_damnrazor` and the unplayed `oq4_vo_mitch_whoacargo`. |
+
+**Limits.** Nothing has been listened to. The rest are Tak's: a save keeps
+its level's keys; Vulkan, Linux and macOS were not run.
+
+## Navajas re-voiced
+
+**Decision (the user, 29 November 2026).** Private Navajas, Falcon's
+demolitions expert, gets a new voice for all 120 of his lines, from his cold
+welcome in m01 to his death on the Valkaryne's egg transport in m09. The
+character brief is [The Awakening's characters](awakening-characters.md#navajas).
+
+### The voice
+
+The profile is `voices.navajas`. The user designed the voice in the
+ElevenLabs app; the account lists it as `generated`.
+
+- **Description** (the user's text): "A hardened American combat engineer in
+  his mid-thirties, an explosives specialist who has buried too many friends
+  and keeps strangers at arm's length. Deep, dark, smooth low baritone, the
+  lowest and flattest voice in his unit; dry, cold and controlled, a little
+  weary. Formal, clipped, complete sentences; contempt carried by
+  understatement and cutting sarcasm, never volume. Pushed past his limit, the
+  control cracks into raw, reckless fury. Clean studio recording, no music or
+  background noise."
+- **Preview text:** original lines across his range: the cold formality, the
+  charge ritual, the sarcasm, the break.
+- **Speech:** `eleven_v3`, similarity 0.8, speed 1.0. His brief asks for
+  steady generation with a voice that can crack, so the profile runs at
+  stability 1.0 and 13 lines override it to 0.5: his temper at the m03 feeder
+  and his rage after Tak's death through m09. Lines can now carry their own
+  `voice_settings`, which `speak` applies over the profile's.
+- **Performance tags** on 50 lines: `[shouting]` on short exclaimed barks; the
+  death tag on his last cry; `[cold]`, `[dismissive]` and `[sarcastic]` for
+  his welcome to Dekard; `[grudging]` and `[sincere]` as he comes round;
+  `[sad]` for Darnell; `[angry]` and `[furious]` for the rage. Spoken texts fix
+  the script's slips ("with our without", "ressurect", "solider").
+
+### How his lines play
+
+- **Radio, 22 lines:** the 19 a `func_radiochatter` plays (his charges in m01
+  and m04, the gunship's munitions bay in m03, the races) and three unplayed
+  lines whose scene is on the radio (his m03 countdown outburst and missile
+  jibe, a race warning).
+- **Dry (`human`), 98 lines:** everything face to face, including the six m08
+  charge lines whose declarations name a folder that does not exist (openQ4's
+  repairs remap them to their takes; the new declarations name the new takes)
+  and the m09 lines its script leaves commented out.
+
+### Generating
+
+`speak --takes 3` produced 360 takes (16,953 characters) on the paid plan.
+Each line's take is the one nearest the alpha's in length
+(`.tmp/voice/navajas/picks.json`): a median 1.04 times the original,
+0.69-1.95. A sweep found every take distinct, none silent or cut short, and,
+unlike the other voices, no chosen take reaching full scale: his low, flat
+delivery stays well inside it. The installed takes run 0.56-8.32 s, 4.8
+minutes in all, at -13.5 to -9.3 dBFS while speaking, peaks -3.7 to
+-0.5 dBFS, 4.5 MB.
+
+### In the game (29 November 2026)
+
+- **Audio.** 120 Ogg Vorbis takes under `sound/vo_openq4/navajas/`, declared in
+  `sound/openq4_navajas.sndshd` with captions and retimed visemes in
+  `lipsync/openq4_navajas.lipsync` (pak3's required files).
+- **The swap** is the re-voiced characters' table, sixth row, with its own
+  setting, `g_awakeningNavajasVoice` (saved, on). His m08 charge lines reach
+  the new takes through the speech path, which asks the re-voice before the
+  repair that remapped the missing folder.
+
+Validation, hidden Windows x64 runtime from this tree
+(`.tmp/runtime/awakening-tak`, savepath `.tmp/voice/navajas/save`), no sound
+device, the setting given on every launch:
+
+| Probe | Result |
+| --- | --- |
+| `nv_m08` | In Cryofac he plays `oq4_vo_nava_sorryserg`, the first charge line `oq4_vo_nava_herewegset2` and the rage line `oq4_vo_nava_notwaitsrg` face to face with captions. |
+| `nv_m08off` | `g_awakeningNavajasVoice 0`: the same calls play the alpha's `vo_nava_*`. |
+| `nv_m03` | The gunship's radio plays `oq4_vo_nava_feedjam` and the unplayed outburst `oq4_vo_nava_isaidon3`. |
+| `nv_m04` | The prison radio plays `oq4_vo_nava_wearecls`. |
+| `nv_m01` | In the trenches, where he wears Darnell's persona, he plays `oq4_vo_nava_supplyahd`. The other warnings in the window are the map's own, as in earlier m01 probes. |
 
 **Limits.** Nothing has been listened to. The rest are Tak's: a save keeps
 its level's keys; Vulkan, Linux and macOS were not run.
@@ -2050,3 +2131,128 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_mitch_letout` | mitchell | This machine has to let out somewhere, we need to follow him. | human; m05_bio; original 2.3 s |
 | `vo_mitch_dooropen` | mitchell | I should be able to open this door so we can follow him | human; m05_bio; original 2.12 s |
 | `vo_mitch_there` | mitchell | [shouting] There! | human; m05_bio; original 0.34 s |
+
+#### Awakening Navajas re-voiced (120 clips, 5651 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_nava_yeahone` | navajas | [weary] Yeah, one of these days we'll get a nice candy ass assignment like that, instead of all the shit work they keep throwin our way. | human; m01_stranarus_trench; original 5.18 s |
+| `vo_nava_sodrnspill` | navajas | So Darnell, spill it - what's the scoop on the new sarge? | human; m01_stranarus_trench; original 3.1 s |
+| `vo_nava_seegrn` | navajas | [shouting] See you on the ground! | human; m01_stranarus_trench; original 1.35 s |
+| `vo_nava_formintro` | navajas | [cold] Formal introductions can wait Sergeant, needless to say, I'm your demolitions expert. | human; m01_stranarus_trench, Navajas +use; original 4.33 s |
+| `vo_nava_letschatob` | navajas | Let's chat after we've accomplished our objective. | human; m01_stranarus_trench, Navajas +use; original 2.21 s |
+| `vo_nava_timeisshort` | navajas | [cold] Time is short Sergeant, you do your job, I'll do mine. | human; m01_stranarus_trench, Navajas +use; original 3.08 s |
+| `vo_nava_obvioyouhr` | navajas | [dismissive] Obviously you didn't hear the lieutenant. | human; m01_stranarus_trench, Navajas +use; original 1.8 s |
+| `vo_nava_blsenoughchrg` | navajas | Blast door. I don't have enough charges to get through. | human; m01_stranarus_trench; original 2.63 s |
+| `vo_nava_strgg1` | navajas | [shouting] Strogg! | human; m01_stranarus_trench; original 1.2 s |
+| `vo_nava_damnyoutakec` | navajas | Damn. You take care of this one too, Tak? | human; m01_stranarus_trench; original 2.21 s |
+| `vo_nava_thenwedoitmy` | navajas | Then we do it my way. Give me a minute and I'll make us an entrance. Watch my back. | human; m01_stranarus_trench; original 3.95 s |
+| `vo_nava_herewegset` | navajas | Here we go. Setting the first charge. | human; m01_stranarus_trench; original 1.89 s |
+| `vo_nava_seconchrg` | navajas | Second charge in place. One more. | human; m01_stranarus_trench; original 2.25 s |
+| `vo_nava_thatsit` | navajas | That's it. Everybody back. Clear. Clear. | human; m01_stranarus_trench; original 2.6 s |
+| `vo_nava_demvawaychrg` | navajas | Dekard, move away from the charges! | human; m01_stranarus_trench; original 1.7 s |
+| `vo_nava_thosechrglive` | navajas | Those charges are live, get back! | human; m01_stranarus_trench; original 1.91 s |
+| `vo_nava_detonat` | navajas | [shouting] Detonating! | human; m01_stranarus_trench; original 0.93 s |
+| `vo_nava_wegotcom` | navajas | [shouting] We've got company! | human; m01_stranarus_trench; original 1.31 s |
+| `vo_nava_nounless` | navajas | Not unless you want this entire area to cave in. | human; m01_stranarus_trench; original 2.26 s |
+| `vo_nava_supplyahd` | navajas | The supply tunnels should be ahead. | human; m01_stranarus_trench; original 1.54 s |
+| `vo_nava_sndslkstrogg` | navajas | [sarcastic] Sounds like a Strogg problem, not mine. | human; m01_stranarus_trench; original 2.31 s |
+| `vo_nava_razor16surv` | navajas | This must be Razor 16, no survivors. | human; m01_stranarus_trench; original 2.95 s |
+| `vo_nava_killit` | navajas | [shouting] Kill it! | human; m01_stranarus_trench; original 0.68 s |
+| `vo_tak_theybothdest` | navajas | They're both nearly destroyed. | human; m01_stranarus_trench; original 1.58 s |
+| `vo_tak_itdest` | navajas | It's nearly destroyed. | human; m01_stranarus_trench; original 1.19 s |
+| `vo_nava_itlooklkatlas` | navajas | It looks like Atlas almost breached this door, a couple of charges should finish the job. | human; m01_stranarus_trench; original 4.11 s |
+| `vo_nava_takoncerep` | navajas | Tak, once the walker is repaired, I'll blow the door. | human; m01_stranarus_trench; original 2.71 s |
+| `vo_nava_firstchrg` | navajas | First charge in place. | radio; m01_stranarus_trench; plays by radio; original 1.33 s |
+| `vo_nava_secondchrg` | navajas | Second charge up. | radio; m01_stranarus_trench; plays by radio; original 1.18 s |
+| `vo_nava_thatitdr` | navajas | [shouting] That's it. Door is ready! | human; m01_stranarus_trench; original 1.58 s |
+| `vo_nava_dekmvawaychrgs` | navajas | Dekard, move away from the charges! | human; m01_stranarus_trench; original 1.83 s |
+| `vo_nava_thosechrglv` | navajas | Those charges are live, get back! | human; m01_stranarus_trench; original 1.97 s |
+| `vo_nava_detonating` | navajas | [shouting] Detonating! | radio; m04_prison; plays by radio; original 0.94 s |
+| `vo_nava_strgincom1` | navajas | [shouting] Strogg incoming! | human; m01_stranarus_trench; original 1.21 s |
+| `vo_nava_blowdoor2` | navajas | [shouting] Blowing the door! | human; m01_stranarus_trench; original 1.05 s |
+| `vo_nava_ltdektak` | navajas | Lieutenant, Dekard and Tak are inbound with walker support, I'm coming back around on foot. | human; m01_stranarus_trench; original 4.57 s |
+| `vo_nav_tre_stay` | navajas | I'll stay here and keep Tak covered. | human; m01_stranarus_trench; original 1.57 s |
+| `vo_nava_doyouneed` | navajas | Do you need something? | human; m02_trian, Navajas +use; original 0.99 s |
+| `vo_nava_whatseems` | navajas | What seems to be the problem, sir? | human; m02_trian, Navajas +use; original 1.55 s |
+| `vo_nava_isuggpay` | navajas | [cold] I suggest paying attention to the Lieutenant. | human; m02_trian, Navajas +use; original 2.27 s |
+| `vo_nava_understood` | navajas | Understood. | human; m02_trian; original 0.87 s |
+| `vo_nava_iwilladmit` | navajas | [grudging] I will admit, your effort piloting the walker was exemplary. | human; m02_trian, Navajas +use; original 3.02 s |
+| `vo_nava_shouldmv` | navajas | [dismissive] Shouldn't you be moving along Sergeant? | human; m02_trian, Navajas +use; original 1.75 s |
+| `vo_nava_orders3` | navajas | I have my orders. | human; m02_trian, Navajas +use; original 1.3 s |
+| `vo_nava_howhedo` | navajas | How's he doing doc? | human; m03_airassault; original 1.11 s |
+| `vo_nava_considwedid` | navajas | Considering we didn't actually crash after that impact, we got lucky. | human; m03_airassault; original 3.35 s |
+| `vo_nava_yeahwellwe` | navajas | Yeah, well, we accomplished the mission. Speaking of which- Tak- what's the verdict on that data we collected? | human; m03_airassault; original 5.51 s |
+| `vo_nava_what2` | navajas | [shouting] What?! | human; m03_airassault; original 0.8 s |
+| `vo_nava_anothershit` | navajas | [weary] Another shit job.. | human; m03_airassault; original 1.36 s |
+| `vo_nava_getintopos` | navajas | Get into position Sergeant. | human; m03_airassault, Navajas +use; original 1.66 s |
+| `vo_nava_weneedpost` | navajas | We need you at your post. | human; m03_airassault, Navajas +use; original 1.54 s |
+| `vo_nava_munitonline` | navajas | Munitions, online. | radio; m03_airassault; plays by radio; original 1.57 s |
+| `vo_nava_dekyounotmiss` | navajas | [sarcastic] Dekard, you're not using your missiles. You do know to operate that equipment, yes? | radio; m03_airassault; original 4.02 s |
+| `vo_nava_firemunit` | navajas | I've got a fire in the munitions bay, auto fire suppression isn't kicking in! | radio; m03_airassault; plays by radio; original 3.94 s |
+| `vo_nava_firegrow` | navajas | The fire is growing, Dekard. | radio; m03_airassault; plays by radio; original 1.49 s |
+| `vo_nava_firedidnt` | navajas | No, the fire didn't reach me. | radio; m03_airassault; plays by radio; original 1.46 s |
+| `vo_nava_feedjam` | navajas | I've got a feeder jam back here, I need help clearing the feeders! | radio; m03_airassault; plays by radio; original 3.07 s |
+| `vo_nava_detammofeed` | navajas | Dekard, get to the ammo feeder system and wait for my signal. | radio; m03_airassault; plays by radio; original 2.92 s |
+| `vo_nava_dammwaitsig` | navajas | [angry] Damnit Dekard! I said wait for my signal, now I need to reset this manually. | radio; m03_airassault; plays by radio; original 3.81 s |
+| `vo_nava_okdekon3` | navajas | Okay Dekard, on 3 press the feeder reset, 1, 2, 3.. | radio; m03_airassault; plays by radio; original 4.99 s |
+| `vo_nava_isaidon3` | navajas | [angry] I said on 3 damnit! Resetting. | radio; m03_airassault; original 2.58 s |
+| `vo_nava_lookinggood` | navajas | Looking good... | radio; m03_airassault; plays by radio; original 1.03 s |
+| `vo_nava_jamisfree` | navajas | Jam is free, feeders are operational again. | radio; m03_airassault; plays by radio; original 2.45 s |
+| `vo_nava_wearecls` | navajas | [reassuring] We are close my friend, hold tight. | radio; m04_prison; plays by radio; original 1.78 s |
+| `vo_nava_planting` | navajas | I'm planting charges, keep clear of the far door. | radio; m04_prison; plays by radio; original 2.3 s |
+| `vo_nava_yessir2` | navajas | Yes sir. | human; m04_prison; original 0.84 s |
+| `vo_nava_doorsec` | navajas | Door secure. | radio; m04_prison; plays by radio; original 1.0 s |
+| `vo_nava_pris_lgun` | navajas | Dekard, before you go, we found this Strogg lightning gun, you might need it | human; m04_prison; original 3.44 s |
+| `vo_nava_exttakecare` | navajas | The extraction teams will take care of him, we need to keep moving. | human; m05_bio; original 2.7 s |
+| `vo_nava_battfine` | navajas | A little battered, but fine. Aside from shutting down his med-chip, the Strogg didn't do anything to him. From the looks of it, we got here just in time. | human; m05_bio; original 6.78 s |
+| `vo_nava_couplehrs` | navajas | Couple hours rest and he'll be back to his old self. | human; m05_bio; original 2.28 s |
+| `vo_nava_takebeast` | navajas | [impressed] To take down that beast single-handedly was quite a feat | human; m05_bio, Navajas +use; original 2.55 s |
+| `vo_nava_stayshrp` | navajas | Stay sharp Dekard. | human; m05_bio, Navajas +use; original 1.23 s |
+| `vo_nava_wealmstout` | navajas | We're almost out of this place. | human; m05_bio, Navajas +use; original 1.59 s |
+| `vo_nava_holdfire` | navajas | [shouting] Hold your fire! | human; m06_mcc; original 0.88 s |
+| `vo_nava_dekletsgo` | navajas | [shouting] Dekard, let's go! | human; m06_mcc, Navajas +use; original 0.95 s |
+| `vo_nava_wehavenotime` | navajas | We have no time to waste! | human; m06_mcc, Navajas +use; original 1.17 s |
+| `vo_nava_thepresson` | navajas | [dry] The pressures on now, eh Sarge? | human; m06_mcc, Navajas +use; original 1.63 s |
+| `vo_nava_dekshldcom` | navajas | Dekard, I should be coming out right in front of you, follow me! | radio; m07_race; plays by radio; original 2.55 s |
+| `vo_nava_lookout2` | navajas | [shouting] Look out! | radio; m07_race; original 0.74 s |
+| `vo_nava_boosting` | navajas | [shouting] Boosting! | radio; m07_race; plays by radio; original 0.69 s |
+| `vo_nava_useboost` | navajas | [shouting] Use your boost! | radio; m07_race; plays by radio; original 1.07 s |
+| `vo_nava_dontlot` | navajas | I don't have a lot of charges, Tak. We blow 'em all here and we may not have enough to take out the guardian. | human; m08_cryo; original 4.55 s |
+| `vo_nava_follw` | navajas | I'm following you, Sergeant | human; m08_cryo, Navajas +use; original 1.49 s |
+| `vo_nava_roughops` | navajas | [sincere] It's been a rough couple of operations, but you've done very well | human; m08_cryo, Navajas +use; original 2.97 s |
+| `vo_nava_nexkill` | navajas | We better get moving, the Nexus assault force could kill the Makron at any time | human; m08_cryo, Navajas +use; original 4.06 s |
+| `vo_nava_takhitlite` | navajas | Tak, hit the lights. | human; m08_cryo; original 1.21 s |
+| `vo_nava_whyisplc` | navajas | [suspicious] Then why is this place so poorly defended? | human; m08_cryo; original 2.07 s |
+| `vo_nava_dntthink` | navajas | I don't think they are. Two well placed charges would nuke that entire coil. | human; m08_cryo; original 4.02 s |
+| `vo_nava_smarttak` | navajas | [dry] You're a smart man, there, Tak, but your priorities are a bit out of whack. | human; m08_cryo; original 3.34 s |
+| `vo_nava_usecoredis` | navajas | Dekard, use your core cannon to dislodge those stalactites! | human; m08_cryo; original 3.09 s |
+| `vo_nava_youhrsmthing` | navajas | You hear something? | human; m08_cryo; original 1.02 s |
+| `vo_nava_forgettht` | navajas | Forget that one, Sarge. We'll be here all day if you try and burn through it. We'll take care of this one my way. | human; m08_cryo; original 5.02 s |
+| `vo_nava_herewegset2` | navajas | Here we go. Setting the first charge. | human; m08_cryo; original 1.6 s |
+| `vo_nava_seconchrg2` | navajas | Second charge in place. One more. | human; m08_cryo; original 1.83 s |
+| `vo_nava_thatsit2` | navajas | That's it. Everybody back. Clear. Clear. | human; m08_cryo; original 2.28 s |
+| `vo_nava_demvawaychrg2` | navajas | Dekard, move away from the charges! | human; m08_cryo; original 1.7 s |
+| `vo_nava_thosechrglive2` | navajas | Those charges are live, get back! | human; m08_cryo; original 1.74 s |
+| `vo_nava_detonat2` | navajas | [shouting] Detonating! | human; m08_cryo; original 0.7 s |
+| `vo_nava_whathellgo` | navajas | [alarmed] What the hell is going on? | human; m08_cryo; original 1.32 s |
+| `vo_nava_shoveit` | navajas | [irritated] Shove it, Darnell | human; m08_cryo; original 1.35 s |
+| `vo_nava_thanksdarn` | navajas | [grudging] Thanks Darnell | human; m08_cryo; original 0.82 s |
+| `vo_nava_weneedloccryo` | navajas | We need to locate the cryocene purge systems! | human; m08_cryo; original 2.25 s |
+| `vo_nava_sorryserg` | navajas | [sad] I'm... sorry, Sarge. Darnell. He was a good soldier. I'm not sure how we'll finish this operation without him. | human; m08_cryo; original 6.37 s |
+| `vo_nava_takthatbitch` | navajas | [furious] Tak! That Strogg bitch! She's gonna pay. Dekard, let's go. I'm taking her out if I have to shove my charges up her... | human; m08_cryo; original 6.11 s |
+| `vo_nava_letsgonow` | navajas | [shouting] Let's go, Dekard! NOW! | human; m08_cryo; original 1.39 s |
+| `vo_nava_wegotfini` | navajas | [shouting] We've got to finish this! | human; m08_cryo; original 1.28 s |
+| `vo_nava_notwaitsrg` | navajas | [furious] I'm not waiting, Sarge. I'm taking that bitch out, with or without you. | human; m08_cryo; original 2.98 s |
+| `vo_nava_imgonnadest` | navajas | [furious] I'm gonna destroy the Makron, Dekard. Then she'll have nothing to resurrect! | human; m09_valk; original 3.16 s |
+| `vo_nava_hurrydek` | navajas | [shouting] Hurry up, Dekard! | human; m09_valk; original 1.03 s |
+| `vo_nava_youfast` | navajas | [angry] You can move faster than that, Sergeant! | human; m09_valk; original 1.75 s |
+| `vo_nava_youwaitinv` | navajas | [angry] You waiting for an invite? Let's go! | human; m09_valk; original 1.65 s |
+| `vo_nava_dontdisapp` | navajas | [angry] Don't disappoint me Sergeant! | human; m09_valk; original 1.41 s |
+| `vo_nava_keepcov` | navajas | Keep me covered while I plant these charges Dekard! | human; m09_valk; original 2.11 s |
+| `vo_nava_keepthingsoff` | navajas | [shouting] Keep those damn things off of me! | human; m09_valk; original 1.53 s |
+| `vo_nava_dekwhere` | navajas | Dekard, where are you? | human; m09_valk; original 1.05 s |
+| `vo_nava_plantcharg` | navajas | [grim] I'm planting the charges now; I'm gonna blast this thing into the stratosphere. | human; m09_valk; original 3.17 s |
+| `vo_nava_almstdone` | navajas | Almost done, Dekard. Let's blow this thing and get the hell out of here. | human; m09_valk; original 3.2 s |
+| `vo_nava_getdet` | navajas | Dekard, get down, I'm about to detonate! | human; m09_valk; original 1.7 s |
+| `vo_nava_die` | navajas | [screams in agony] Arrrghhh! | human; m09_valk; original 0.85 s |

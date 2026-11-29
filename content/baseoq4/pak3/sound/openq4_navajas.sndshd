@@ -1,0 +1,965 @@
+// Navajas's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningNavajasVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_nava_yeahone {
+	description	"<Navajas:> Yeah, one of these days we'll get a nice candy ass assignment like that, instead of all the shit work they keep throwin our way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_yeahone.ogg
+}
+
+sound oq4_vo_nava_sodrnspill {
+	description	"<Navajas:> So Darnell, spill it - what's the scoop on the new sarge?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_sodrnspill.ogg
+}
+
+sound oq4_vo_nava_seegrn {
+	description	"<Navajas:> See you on the ground!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_seegrn.ogg
+}
+
+sound oq4_vo_nava_formintro {
+	description	"<Navajas +use:> Formal introductions can wait Sergeant, needless to say, I'm your demolitions expert."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_formintro.ogg
+}
+
+sound oq4_vo_nava_letschatob {
+	description	"<Navajas +use:> Let's chat after we've accomplished our objective."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_letschatob.ogg
+}
+
+sound oq4_vo_nava_timeisshort {
+	description	"<Navajas +use:> Time is short Sergeant, you do your job, I'll do mine."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_timeisshort.ogg
+}
+
+sound oq4_vo_nava_obvioyouhr {
+	description	"<Navajas +use:> Obviously you didn't hear the lieutenant."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_obvioyouhr.ogg
+}
+
+sound oq4_vo_nava_blsenoughchrg {
+	description	"<Navajas:> Blast door.  I don't have enough charges to get through."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_blsenoughchrg.ogg
+}
+
+sound oq4_vo_nava_strgg1 {
+	description	"<Navajas:> Strogg!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_strgg1.ogg
+}
+
+sound oq4_vo_nava_damnyoutakec {
+	description	"<Navajas:> Damn.  You take care of this one too, Tak?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_damnyoutakec.ogg
+}
+
+sound oq4_vo_nava_thenwedoitmy {
+	description	"<Navajas:> Then we do it my way.  Give me a minute and I'll make us an entrance.  Watch my back."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thenwedoitmy.ogg
+}
+
+sound oq4_vo_nava_herewegset {
+	description	"<Navajas:> Here we go.  Setting the first charge."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_herewegset.ogg
+}
+
+sound oq4_vo_nava_seconchrg {
+	description	"<Navajas:> Second charge in place.  One more."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_seconchrg.ogg
+}
+
+sound oq4_vo_nava_thatsit {
+	description	"<Navajas:> That's it.  Everybody back.  Clear.  Clear."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thatsit.ogg
+}
+
+sound oq4_vo_nava_demvawaychrg {
+	description	"<Navajas:> Dekard, move away from the charges!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_demvawaychrg.ogg
+}
+
+sound oq4_vo_nava_thosechrglive {
+	description	"<Navajas:> Those charges are live, get back!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thosechrglive.ogg
+}
+
+sound oq4_vo_nava_detonat {
+	description	"<Navajas:> Detonating!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_detonat.ogg
+}
+
+sound oq4_vo_nava_wegotcom {
+	description	"<Navajas:> We've got company!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_wegotcom.ogg
+}
+
+sound oq4_vo_nava_nounless {
+	description	"<Navajas:> Not unless you want this entire area to cave in."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_nounless.ogg
+}
+
+sound oq4_vo_nava_supplyahd {
+	description	"<Navajas:> The supply tunnels should be ahead."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_supplyahd.ogg
+}
+
+sound oq4_vo_nava_sndslkstrogg {
+	description	"<Navajas:> Sounds like a Strogg problem, not mine."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_sndslkstrogg.ogg
+}
+
+sound oq4_vo_nava_razor16surv {
+	description	"<Navajas:> This must be Razor 16, no survivors."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_razor16surv.ogg
+}
+
+sound oq4_vo_nava_killit {
+	description	"<Navajas:> Kill it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_killit.ogg
+}
+
+sound oq4_vo_tak_theybothdest {
+	description	"<Navajas:> They're both nearly destroyed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/tak_theybothdest.ogg
+}
+
+sound oq4_vo_tak_itdest {
+	description	"<Navajas:> It's nearly destroyed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/tak_itdest.ogg
+}
+
+sound oq4_vo_nava_itlooklkatlas {
+	description	"<Navajas:> It looks like Atlas almost breached this door, a couple of charges should finish the job."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_itlooklkatlas.ogg
+}
+
+sound oq4_vo_nava_takoncerep {
+	description	"<Navajas:> Tak, once the walker is repaired, I'll blow the door."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_takoncerep.ogg
+}
+
+sound oq4_vo_nava_firstchrg {
+	description	"<Navajas:> First charge in place."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_firstchrg.ogg
+}
+
+sound oq4_vo_nava_secondchrg {
+	description	"<Navajas:> Second charge up."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_secondchrg.ogg
+}
+
+sound oq4_vo_nava_thatitdr {
+	description	"<Navajas:> That's it.  Door is ready!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thatitdr.ogg
+}
+
+sound oq4_vo_nava_dekmvawaychrgs {
+	description	"<Navajas:> Dekard, move away from the charges!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dekmvawaychrgs.ogg
+}
+
+sound oq4_vo_nava_thosechrglv {
+	description	"<Navajas:> Those charges are live, get back!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thosechrglv.ogg
+}
+
+sound oq4_vo_nava_detonating {
+	description	"<Navajas:> Detonating!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_detonating.ogg
+}
+
+sound oq4_vo_nava_strgincom1 {
+	description	"<Navajas:> Strogg incoming!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_strgincom1.ogg
+}
+
+sound oq4_vo_nava_blowdoor2 {
+	description	"<Navajas:> Blowing the door!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_blowdoor2.ogg
+}
+
+sound oq4_vo_nava_ltdektak {
+	description	"<Navajas:> Lieutenant, Dekard and Tak are inbound with walker support, I'm coming back around on foot."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_ltdektak.ogg
+}
+
+sound oq4_vo_nav_tre_stay {
+	description	"<Navajas:> I'll stay here and keep Tak covered."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nav_tre_stay.ogg
+}
+
+sound oq4_vo_nava_doyouneed {
+	description	"<Navajas +use:> Do you need something?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_doyouneed.ogg
+}
+
+sound oq4_vo_nava_whatseems {
+	description	"<Navajas +use:> What seems to be the problem, sir?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_whatseems.ogg
+}
+
+sound oq4_vo_nava_isuggpay {
+	description	"<Navajas +use:> I suggest paying attention to the Lieutenant."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_isuggpay.ogg
+}
+
+sound oq4_vo_nava_understood {
+	description	"<Navajas:> Understood."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_understood.ogg
+}
+
+sound oq4_vo_nava_iwilladmit {
+	description	"<Navajas +use:> I will admit, your effort piloting the walker was exemplary."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_iwilladmit.ogg
+}
+
+sound oq4_vo_nava_shouldmv {
+	description	"<Navajas +use:> Shouldn't you be moving along Sergeant?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_shouldmv.ogg
+}
+
+sound oq4_vo_nava_orders3 {
+	description	"<Navajas +use:> I have my orders.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_orders3.ogg
+}
+
+sound oq4_vo_nava_howhedo {
+	description	"<Navajas:> How's he doing doc?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_howhedo.ogg
+}
+
+sound oq4_vo_nava_considwedid {
+	description	"<Navajas:> Considering we didn't actually crash after that impact, we got lucky."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_considwedid.ogg
+}
+
+sound oq4_vo_nava_yeahwellwe {
+	description	"<Navajas:> Yeah, well, we accomplished the mission.  Speaking of which- Tak- what's the verdict on that data we collected?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_yeahwellwe.ogg
+}
+
+sound oq4_vo_nava_what2 {
+	description	"<Navajas:> What?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_what2.ogg
+}
+
+sound oq4_vo_nava_anothershit {
+	description	"<Navajas:> Another shit job.."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_anothershit.ogg
+}
+
+sound oq4_vo_nava_getintopos {
+	description	"<Navajas +use:> Get into position Sergeant."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_getintopos.ogg
+}
+
+sound oq4_vo_nava_weneedpost {
+	description	"<Navajas +use:> We need you at your post."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_weneedpost.ogg
+}
+
+sound oq4_vo_nava_munitonline {
+	description	"<Navajas:> Munitions, online."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_munitonline.ogg
+}
+
+sound oq4_vo_nava_dekyounotmiss {
+	description	"<Navajas:> Dekard, you're not using your missiles.  You do know to operate that equipment, yes?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dekyounotmiss.ogg
+}
+
+sound oq4_vo_nava_firemunit {
+	description	"<Navajas:> I've got a fire in the munitions bay, auto fire suppression isn't kicking in!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_firemunit.ogg
+}
+
+sound oq4_vo_nava_firegrow {
+	description	"<Navajas:> The fire is growing, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_firegrow.ogg
+}
+
+sound oq4_vo_nava_firedidnt {
+	description	"<Navajas:> No, the fire didn't reach me."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_firedidnt.ogg
+}
+
+sound oq4_vo_nava_feedjam {
+	description	"<Navajas:> I've got a feeder jam back here, I need help clearing the feeders!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_feedjam.ogg
+}
+
+sound oq4_vo_nava_detammofeed {
+	description	"<Navajas:> Dekard, get to the ammo feeder system and wait for my signal."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_detammofeed.ogg
+}
+
+sound oq4_vo_nava_dammwaitsig {
+	description	"<Navajas:> Damnit Dekard!  I said wait for my signal, now I need to reset this manually."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dammwaitsig.ogg
+}
+
+sound oq4_vo_nava_okdekon3 {
+	description	"<Navajas:> Ok Dekard, on 3 press the feeder reset, 1, 2, 3.."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_okdekon3.ogg
+}
+
+sound oq4_vo_nava_isaidon3 {
+	description	"<Navajas:> I said on 3 damnit!  Resetting. "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_isaidon3.ogg
+}
+
+sound oq4_vo_nava_lookinggood {
+	description	"<Navajas:> Looking good..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_lookinggood.ogg
+}
+
+sound oq4_vo_nava_jamisfree {
+	description	"<Navajas:> Jam is free, feeders are operational again."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_jamisfree.ogg
+}
+
+sound oq4_vo_nava_wearecls {
+	description	"<Navajas:> We are close my friend, hold tight."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_wearecls.ogg
+}
+
+sound oq4_vo_nava_planting {
+	description	"<Navajas:> I'm planting charges, keep clear of the far door."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_planting.ogg
+}
+
+sound oq4_vo_nava_yessir2 {
+	description	"<Navajas:> Yes sir."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_yessir2.ogg
+}
+
+sound oq4_vo_nava_doorsec {
+	description	"<Navajas:> Door secure."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_doorsec.ogg
+}
+
+sound oq4_vo_nava_pris_lgun {
+	description	"<NAvajas:> Dekard, before you go, we found this Strogg lightning gun, you might need it"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_pris_lgun.ogg
+}
+
+sound oq4_vo_nava_exttakecare {
+	description	"<Navajas:> The extraction teams will take care of him, we need to keep moving."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_exttakecare.ogg
+}
+
+sound oq4_vo_nava_battfine {
+	description	"<Navajas:> A little battered, but fine.  Aside from shutting down his med-chip, the Strogg didn't do anything to him.  From the looks of it, we got here just in time."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_battfine.ogg
+}
+
+sound oq4_vo_nava_couplehrs {
+	description	"<Navajas:> Couple hours rest and he'll be back to his old self."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_couplehrs.ogg
+}
+
+sound oq4_vo_nava_takebeast {
+	description	"<Navajas +use:> To take down that beast single-handedly was quite a feat"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_takebeast.ogg
+}
+
+sound oq4_vo_nava_stayshrp {
+	description	"<Navajas +use:> Stay sharp Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_stayshrp.ogg
+}
+
+sound oq4_vo_nava_wealmstout {
+	description	"<Navajas +use:> We're almost out of this place."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_wealmstout.ogg
+}
+
+sound oq4_vo_nava_holdfire {
+	description	"<Navajas:> Hold your fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_holdfire.ogg
+}
+
+sound oq4_vo_nava_dekletsgo {
+	description	"<Navajas +use:> Dekard, lets go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dekletsgo.ogg
+}
+
+sound oq4_vo_nava_wehavenotime {
+	description	"<Navajas +use:> We have no time to waste!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_wehavenotime.ogg
+}
+
+sound oq4_vo_nava_thepresson {
+	description	"<Navajas +use:> The pressures on now, eh Sarge?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thepresson.ogg
+}
+
+sound oq4_vo_nava_dekshldcom {
+	description	"<Navajas:> Dekard, I should be coming out right in front of you, follow me!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dekshldcom.ogg
+}
+
+sound oq4_vo_nava_lookout2 {
+	description	"<Navajas:> Look out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_lookout2.ogg
+}
+
+sound oq4_vo_nava_boosting {
+	description	"<Navajas:> Boosting!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_boosting.ogg
+}
+
+sound oq4_vo_nava_useboost {
+	description	"<Navajas:> Use your boost!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_useboost.ogg
+}
+
+sound oq4_vo_nava_dontlot {
+	description	"<Navajas:> I don't have a lot of charges, Tak. We blow 'em all here and we may not have enough to take out the guardian."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dontlot.ogg
+}
+
+sound oq4_vo_nava_follw {
+	description	"<Navajas +use:> I'm following you, Sergeant"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_follw.ogg
+}
+
+sound oq4_vo_nava_roughops {
+	description	"<Navajas +use:> It's been a rough couple of operations, but you've done very well"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_roughops.ogg
+}
+
+sound oq4_vo_nava_nexkill {
+	description	"<Navajas +use:> We better get moving, the Nexus assault force could kill the Makron at any time"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_nexkill.ogg
+}
+
+sound oq4_vo_nava_takhitlite {
+	description	"<Navajas:> Tak, hit the lights."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_takhitlite.ogg
+}
+
+sound oq4_vo_nava_whyisplc {
+	description	"<Navajas:> Then why is this place so poorly defended?  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_whyisplc.ogg
+}
+
+sound oq4_vo_nava_dntthink {
+	description	"<Navajas:> I don't think they are.  Two well placed charges would nuke that entire coil. "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dntthink.ogg
+}
+
+sound oq4_vo_nava_smarttak {
+	description	"<Navajas:> You're a smart man, there, Tak, but your priorities are bit out of whack."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_smarttak.ogg
+}
+
+sound oq4_vo_nava_usecoredis {
+	description	"<Navajas:> Dekard, use your core cannon to dislodge those stalactites!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_usecoredis.ogg
+}
+
+sound oq4_vo_nava_youhrsmthing {
+	description	"<Navajas:> You hear something?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_youhrsmthing.ogg
+}
+
+sound oq4_vo_nava_forgettht {
+	description	"<Navajas:> Forget that one, Sarge.  We'll be here all day if you try and burn through it.  We'll take care of this one my way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_forgettht.ogg
+}
+
+sound oq4_vo_nava_herewegset2 {
+	description	"<Navajas:> Here we go.  Setting the first charge."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_herewegset2.ogg
+}
+
+sound oq4_vo_nava_seconchrg2 {
+	description	"<Navajas:> Second charge in place.  One more."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_seconchrg2.ogg
+}
+
+sound oq4_vo_nava_thatsit2 {
+	description	"<Navajas:> That's it.  Everybody back.  Clear.  Clear."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thatsit2.ogg
+}
+
+sound oq4_vo_nava_demvawaychrg2 {
+	description	"<Navajas:> Dekard, move away from the charges!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_demvawaychrg2.ogg
+}
+
+sound oq4_vo_nava_thosechrglive2 {
+	description	"<Navajas:> Those charges are live, get back!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thosechrglive2.ogg
+}
+
+sound oq4_vo_nava_detonat2 {
+	description	"<Navajas:> Detonating!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_detonat2.ogg
+}
+
+sound oq4_vo_nava_whathellgo {
+	description	"<Navajas:> What the hell is going on?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_whathellgo.ogg
+}
+
+sound oq4_vo_nava_shoveit {
+	description	"<Navajas:> Shove it, Darnell"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_shoveit.ogg
+}
+
+sound oq4_vo_nava_thanksdarn {
+	description	"<Navajas:> Thanks Darnell"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_thanksdarn.ogg
+}
+
+sound oq4_vo_nava_weneedloccryo {
+	description	"<Navajas:> We need to locate the cryocene purge systems!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_weneedloccryo.ogg
+}
+
+sound oq4_vo_nava_sorryserg {
+	description	"<Navajas:> I'm...  sorry, Sarge.  Darnell.  He was a good solider.  I'm not sure how we'll finish this operation without him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_sorryserg.ogg
+}
+
+sound oq4_vo_nava_takthatbitch {
+	description	"<Navajas:> Tak!  That Strogg Bitch!  She's gonna pay.  Dekard, let's go.  I'm taking her out if I have to shove my charges up her - (explosion cuts him off)"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_takthatbitch.ogg
+}
+
+sound oq4_vo_nava_letsgonow {
+	description	"<Navajas:> Let's go, Dekard!   NOW!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_letsgonow.ogg
+}
+
+sound oq4_vo_nava_wegotfini {
+	description	"<Navajas:> We've got to finish this!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_wegotfini.ogg
+}
+
+sound oq4_vo_nava_notwaitsrg {
+	description	"<Navajas:> I'm not waiting, Sarge.  I'm taking that bitch out, with our without you."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_notwaitsrg.ogg
+}
+
+sound oq4_vo_nava_imgonnadest {
+	description	"<Navajas:> I'm gonna destroy the Makron, Dekard.  Then she'll have nothing to ressurect!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_imgonnadest.ogg
+}
+
+sound oq4_vo_nava_hurrydek {
+	description	"<Navajas:> Hurry up, Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_hurrydek.ogg
+}
+
+sound oq4_vo_nava_youfast {
+	description	"<Navajas:> You can move faster than that, Sergeant!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_youfast.ogg
+}
+
+sound oq4_vo_nava_youwaitinv {
+	description	"<Navajas:> You waiting for an invite?  Let's go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_youwaitinv.ogg
+}
+
+sound oq4_vo_nava_dontdisapp {
+	description	"<Navajas:> Don't disappoint me Sergeant!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dontdisapp.ogg
+}
+
+sound oq4_vo_nava_keepcov {
+	description	"<Navajas:> Keep me covered while I plant these charges Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_keepcov.ogg
+}
+
+sound oq4_vo_nava_keepthingsoff {
+	description	"<Navajas:> Keep those damn things offa me!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_keepthingsoff.ogg
+}
+
+sound oq4_vo_nava_dekwhere {
+	description	"<Navajas:> Dekard, where are you?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_dekwhere.ogg
+}
+
+sound oq4_vo_nava_plantcharg {
+	description	"<Navajas:> I'm planting the charges now; I'm gonna blast this thing into the stratosphere."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_plantcharg.ogg
+}
+
+sound oq4_vo_nava_almstdone {
+	description	"<Navajas:> Almost done, Dekard.  Let's blow this thing and get the hell out of here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_almstdone.ogg
+}
+
+sound oq4_vo_nava_getdet {
+	description	"<Navajas:> Dekard, get down, I'm about to detonate!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_getdet.ogg
+}
+
+sound oq4_vo_nava_die {
+	description	"<Navajas:> Arrrghhh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/navajas/nava_die.ogg
+}

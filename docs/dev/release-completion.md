@@ -596,6 +596,27 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Navajas gets a new voice, 29 November 2026
+
+- **Navajas sounds like the cold professional he is, until he breaks.** All
+  120 of his lines in The Awakening, from his frosty welcome to the new
+  sergeant to his last charge on the Valkaryne's transport, use an original
+  voice designed for openQ4 with ElevenLabs: low, dry and controlled, sarcasm
+  instead of volume, and raw fury after Tak dies. Not a copy of the alpha's
+  actor. His lines keep their captions, his mouth moves with the new words,
+  and his radio calls sound like Quake 4's radio.
+- **The alpha's recordings stay one setting away:**
+  `g_awakeningNavajasVoice 0`, before starting the map; radio lines change at
+  once.
+- **The new audio is about 4.5 MB** in `pak3.pk4`.
+- Evidence: hidden probes with no sound device. In the trenches, the
+  gunship, the prison and Cryofac his speech, charge lines, rage and radio
+  calls play the new takes with captions, and the setting at 0 restores the
+  alpha's recordings.
+  `voice_generation_lines.py` covers it. The takes have been measured, not
+  listened to. Generated on the paid ElevenLabs plan.
+  [Navajas re-voiced](voice-generation-breakdown.md#navajas-re-voiced).
+
 ## Mitchell gets a new voice, 29 November 2026
 
 - **Mitchell sounds like the young medic he is.** All 72 of his lines in The

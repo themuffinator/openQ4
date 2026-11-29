@@ -454,6 +454,10 @@ by understatement, not volume. His m08-m09 rage is the first time he loses
 control, so the voice must be able to crack. Steady generation for most of his
 lines, looser for the rage.
 
+**Voice.** Re-voiced on 29 November 2026 with a voice the user designed from
+this brief, generated steady with his rage looser, as above; see
+[Navajas re-voiced](voice-generation-breakdown.md#navajas-re-voiced).
+
 ### Mitchell
 
 **Identity.** Private Mitchell (`persona_q4x_mitchell_pvt`, head

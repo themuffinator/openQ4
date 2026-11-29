@@ -302,7 +302,9 @@ def cmd_speak(args) -> None:
             if path.exists() and not args.force:
                 continue
             body = {"text": l["text"], "model_id": args.model or profile.get("tts_model", "eleven_v3"),
-                    "voice_settings": profile.get("voice_settings", {}), "seed": args.seed + take}
+                    # a line may loosen or tighten the profile's settings (Navajas's rage: lower stability)
+                    "voice_settings": {**profile.get("voice_settings", {}), **l.get("voice_settings", {})},
+                    "seed": args.seed + take}
             if profile.get("visemes"):
                 # word timings for the lip sync: character times in the returned audio
                 result = request("POST", f"/v1/text-to-speech/{voice_id}/with-timestamps", body,
