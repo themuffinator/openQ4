@@ -50,6 +50,9 @@ game-data folder yourself, use **Check installed files**.
   can.
 - Tap **Pause** in the upper-left corner, or use Android's Back, to open the
   pause menu. During cinematics, Pause skips as the game normally allows.
+- In the campaign, tap a wall console, lift call or other world screen to use
+  it: the button under your finger presses, without aiming the crosshair at it
+  and without firing. Turn this off with `in_touchWorldScreens 0`.
 
 Using a controller, keyboard or mouse hides the touch controls; touching the
 game view brings them back. Multiplayer adds scoreboard and chat buttons at the

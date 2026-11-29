@@ -48,6 +48,10 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
     presenting at the old size until the driver objects.
   - The log names any letter a font draws as blank, and why a Vulkan
     post-process capture was refused.
+- [x] On Android, tapping a wall console, lift call or other world screen in
+  the campaign uses it, under the finger, without aiming the crosshair at it
+  and without firing. `in_touchWorldScreens 0` turns it off. See
+  [Android setup](../user/android-setup.md#play-with-touch-controls).
 - [x] Evidence: see [IOS-02 in the roadmap](roadmap/ios.md#ios-task-evidence-and-acceptance).
 
 ## A copy built without git history loads the saves it writes, 29 November 2026

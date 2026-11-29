@@ -130,7 +130,7 @@ Read on 29 November 2026 at port release **1.2.0** (`7f9dffa`, 27 November 2026)
 
 | Patch | What it does | Class | On main / disposition |
 | --- | --- | --- | --- |
-| 0001 in-world GUI touch ray | Casts the focus ray through the touched point; clicks without firing | Shared, redesign | Build it as a third focus source beside VR's `FindVRTouch` and reuse the VR press state, fed by Android's free-area tap and later the iOS shell. SP only, like VR touch |
+| 0001 in-world GUI touch ray | Casts the focus ray through the touched point; clicks without firing | **Shared, landed (redesigned)** | A quick, still tap on Android's look area publishes one screen tap (`Sys_SetTouchScreenTap`, read-only `in_touchTap*` cvars, the `ui_radialTouch*` pattern); the game casts its focus ray through it beside VR's `FindVRTouch` and clicks the screen it focuses, down then up a tic later (`ScreenTouchCore.h`). The port's five cvars and click latch are replaced; the iOS shell will call the same publisher. SP only, like VR touch; `in_touchWorldScreens 0` turns it off |
 | 0003 one save notice | "Game Saved" showed twice (HUD and objective system) | **Shared, landed** | Fixed in `idPlayer::SaveMessage`, its only caller |
 | 0004 port v2 saves | Reads the port's own v2 saves with its wire ABI | Apple | Follows 0031 |
 | 0005 liquid test without a map | No liquid query without an active map; a render demo after a map crashed | **Shared, landed** | Also clears the sound world's pointer at map shutdown, because the module behind it can unload |

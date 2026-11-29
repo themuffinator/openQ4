@@ -1631,9 +1631,13 @@ int idUsercmdGenLocal::ResolveImpulseCommand( const char *cmdString ) const {
 idUsercmdGenLocal::Init
 ================
 */
+static void Usercmd_TouchTap_f( const idCmdArgs &args );
+
 void idUsercmdGenLocal::Init( void ) {
 	MigrateLegacyRunDefaults();
 	toggled_run.on = in_alwaysRun.GetBool();
+	cmdSystem->AddCommand( "touchTap", Usercmd_TouchTap_f, CMD_FL_SYSTEM,
+		"publishes a screen tap at -1..1 coordinates, as a finger on the free area does: touchTap <x> <y>" );
 	initialized = true;
 }
 
@@ -2455,6 +2459,43 @@ void idUsercmdGenLocal::TriggerImpulse( int impulseNum ) {
 	flags ^= UCF_IMPULSE_SEQUENCE;
 	cmd.impulse = impulse;
 	cmd.flags = flags;
+}
+
+/*
+================
+Sys_SetTouchScreenTap
+
+The game reads the published tap through these read-only cvars, as the touch
+weapon wheel's position reaches it (ui_radialTouch*): a usercmd field would
+change the network protocol and demos for a single-player gesture. The
+sequence tells one tap from the next.
+================
+*/
+static idCVar in_touchWorldScreens( "in_touchWorldScreens", "1", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL,
+	"a tap on a world screen operates it (touch screens, single player)" );
+static idCVar in_touchTapX( "in_touchTapX", "0", CVAR_SYSTEM | CVAR_FLOAT | CVAR_ROM | CVAR_NOCHEAT,
+	"horizontal point of the last screen tap, -1 left .. 1 right" );
+static idCVar in_touchTapY( "in_touchTapY", "0", CVAR_SYSTEM | CVAR_FLOAT | CVAR_ROM | CVAR_NOCHEAT,
+	"vertical point of the last screen tap, -1 bottom .. 1 top" );
+static idCVar in_touchTapSeq( "in_touchTapSeq", "0", CVAR_SYSTEM | CVAR_INTEGER | CVAR_ROM | CVAR_NOCHEAT,
+	"counts screen taps, so the game takes each one once" );
+
+void Sys_SetTouchScreenTap( float ndcX, float ndcY ) {
+	if ( !in_touchWorldScreens.GetBool() || !std::isfinite( ndcX ) || !std::isfinite( ndcY ) ) {
+		return;
+	}
+	in_touchTapX.SetFloat( idMath::ClampFloat( -1.0f, 1.0f, ndcX ) );
+	in_touchTapY.SetFloat( idMath::ClampFloat( -1.0f, 1.0f, ndcY ) );
+	in_touchTapSeq.SetInteger( ( in_touchTapSeq.GetInteger() + 1 ) & 0x3fffffff );
+}
+
+// The same publication a finger makes, for scripted checks without a touch screen.
+static void Usercmd_TouchTap_f( const idCmdArgs &args ) {
+	if ( args.Argc() != 3 ) {
+		common->Printf( "usage: touchTap <x> <y>, each -1..1 with +y up\n" );
+		return;
+	}
+	Sys_SetTouchScreenTap( atof( args.Argv( 1 ) ), atof( args.Argv( 2 ) ) );
 }
 
 #ifdef __ANDROID__

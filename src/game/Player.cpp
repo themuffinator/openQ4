@@ -1495,6 +1495,7 @@ idPlayer::idPlayer() {
 	VR_TouchReset( vrTouch );
 	vrTouchHand = -1;
 	vrTouchUI = NULL;
+	screenTap = openq4::screentouch::Tap();
 	vrHoverUI = NULL;
 	vrHoverControl = 0;
 	vrModelYaw = 0.0f;
@@ -8989,6 +8990,12 @@ void idPlayer::UpdateFocus( void ) {
 	int touchHand = -1;
 	idEntity *touchScreen = NULL;
 	const bool touching = !gameLocal.isMultiplayer && FindVRTouch( touchStart, touchEnd, touchDistance, touchHand, touchScreen );
+	// openQ4 (single player): a tap on a touch screen's free area focuses
+	// through the tapped point instead of the crosshair, and its press clicks
+	// the world screen it finds (UpdateScreenTapPress); a VR fingertip comes first
+	const bool screenTapping = !touching && !gameLocal.isMultiplayer && AimScreenTap( start, end );
+	// a GUI focus that outlives its ray (FOCUS_GUI_TIME) is not the tap's
+	bool focusedGuiThisTic = false;
 
  	// player identification -> names to the hud
  	if ( gameLocal.isMultiplayer && IsLocalClient() ) {
@@ -9533,8 +9540,13 @@ void idPlayer::UpdateFocus( void ) {
 
 			focusGuiPoint = start + ( end - start ) * pt.fraction;
 			SetFocus ( FOCUS_GUI, FOCUS_GUI_TIME, ent, ui );
+			focusedGuiThisTic = true;
 			break;
 		}
+	}
+
+	if ( !gameLocal.isMultiplayer ) {
+		UpdateScreenTapPress( screenTapping && focusedGuiThisTic && focusType == FOCUS_GUI && focusUI != NULL );
 	}
 
 	if ( !gameLocal.isMultiplayer ) {
@@ -15986,6 +15998,75 @@ void idPlayer::UpdateVRTouchPress( bool touching, float distance, int hand ) {
 	}
 	if ( event == VR_TOUCH_DOWN && vrSystem != NULL && cvarSystem->GetCVarBool( "vr_menuHaptics" ) ) {
 		vrSystem->Vibrate( hand, 0.5f, 25 );
+	}
+	HandleGuiCommands( screen != NULL ? screen : this, command );
+}
+
+/*
+===============
+idPlayer::AimScreenTap
+
+openQ4 (single player): takes a tap the engine published (in_touchTap*,
+Sys_SetTouchScreenTap) and, while it aims, points the focus ray from start
+through the tapped point of the view. The centre of the screen gives the
+crosshair's own ray. From openQ4-ios.
+===============
+*/
+bool idPlayer::AimScreenTap( const idVec3 &start, idVec3 &end ) {
+	openq4::screentouch::Take( screenTap, cvarSystem->GetCVarInteger( "in_touchTapSeq" ),
+		cvarSystem->GetCVarFloat( "in_touchTapX" ), cvarSystem->GetCVarFloat( "in_touchTapY" ) );
+	if ( !screenTap.aiming ) {
+		return false;
+	}
+	idVec3 forward;
+	idVec3 right;
+	idVec3 up;
+	viewAngles.ToVectors( &forward, &right, &up );
+	float fovX = 90.0f;
+	float fovY = 90.0f;
+	gameLocal.CalcFov( CalcFov( true ), fovX, fovY );
+	idVec3 dir;
+	openq4::screentouch::RayDirection( forward.ToFloatPtr(), right.ToFloatPtr(), up.ToFloatPtr(), fovX, fovY,
+		screenTap.ndcX, screenTap.ndcY, dir.ToFloatPtr() );
+	end = start + dir * 768.0f;
+	return true;
+}
+
+/*
+===============
+idPlayer::UpdateScreenTapPress
+
+openQ4 (single player): the click a screen tap makes on the world screen its
+ray focused, button down on the tic the focus lands and up on the next. A tap
+asserts no button, so one that finds no screen does nothing; it can never fire
+the weapon. focused is whether the focus this tic is a screen along the tap's ray.
+===============
+*/
+void idPlayer::UpdateScreenTapPress( bool focused ) {
+	if ( screenTap.down && !focused ) {
+		// the screen went away mid-press (SetFocus let go of it already)
+		openq4::screentouch::Cancel( screenTap );
+		return;
+	}
+	const bool aimed = screenTap.aiming;
+	const openq4::screentouch::Step step = openq4::screentouch::Advance( screenTap, focused );
+	if ( aimed && !screenTap.aiming && step == openq4::screentouch::STEP_NONE && cvarSystem->GetCVarBool( "developer" ) ) {
+		gameLocal.Printf( "screen tap at %.2f %.2f: no world screen in reach\n", screenTap.ndcX, screenTap.ndcY );
+	}
+	if ( step == openq4::screentouch::STEP_NONE || focusUI == NULL ) {
+		return;
+	}
+	idEntity *screen = focusEnt.GetEntity();
+	sysEvent_t ev = sys->GenerateMouseButtonEvent( 1, step == openq4::screentouch::STEP_DOWN );
+	bool updateVisuals = false;
+	const char *command = focusUI->HandleEvent( &ev, gameLocal.time, &updateVisuals );
+	if ( updateVisuals && screen != NULL ) {
+		screen->UpdateVisuals();
+	}
+	if ( cvarSystem->GetCVarBool( "developer" ) ) {
+		gameLocal.Printf( "screen tap %s %s at %.2f %.2f%s%s\n", step == openq4::screentouch::STEP_DOWN ? "press" : "release",
+			screen != NULL ? screen->GetName() : "(none)", focusUI->CursorX() / SCREEN_WIDTH, focusUI->CursorY() / SCREEN_HEIGHT,
+			( command != NULL && command[ 0 ] != '\0' ) ? ": " : "", command != NULL ? command : "" );
 	}
 	HandleGuiCommands( screen != NULL ? screen : this, command );
 }

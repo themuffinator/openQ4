@@ -140,6 +140,10 @@ static const float kStickKnobRadiusDp = 28.0f;
 static const float kStickDeadZone = 0.08f;
 static const float kHitSlopDp = 8.0f;
 static const int64_t kWeaponWheelHoldMs = 300;
+// A look-area touch that stays within the tap slop and lifts within this is a
+// tap on the screen: the game clicks the world screen under it, if any
+// (ScreenTouchCore.h). A longer still touch is a held look, not a tap.
+static const int64_t kScreenTapMs = 350;
 
 inline float DistanceSquared( float ax, float ay, float bx, float by ) {
 	const float dx = ax - bx;
@@ -569,6 +573,9 @@ struct Output {
 	int pause = 0;
 	int chat = 0;
 	unsigned canceledButtons = 0;
+	bool screenTap = false;			// a tap on the look area, at screenTapX/Y in pixels
+	float screenTapX = 0.0f;
+	float screenTapY = 0.0f;
 };
 
 enum FingerRole {
@@ -742,10 +749,13 @@ public:
 		finger->lastX = x;
 		finger->lastY = y;
 		switch ( finger->role ) {
-			case ROLE_LOOK:
+			case ROLE_LOOK: {
 				pending.lookX += dx;
 				pending.lookY += dy;
+				const float slop = layout.tapSlop;
+				finger->tapEligible = finger->tapEligible && DistanceSquared( x, y, finger->originX, finger->originY ) <= slop * slop;
 				break;
+			}
 			case ROLE_BUTTON:
 				if ( finger->button == BUTTON_WEAPON || finger->button == BUTTON_PAUSE
 						|| finger->button == BUTTON_CHAT || finger->button == BUTTON_RELOAD ) {
@@ -780,6 +790,12 @@ public:
 		const Finger released = *finger;
 		*finger = Finger();
 		if ( released.role == ROLE_BUTTON && !Held( released.button ) ) ReleaseButton( released, timeMs );
+		if ( released.role == ROLE_LOOK && released.tapEligible && timeMs >= released.downMs
+				&& timeMs - released.downMs < kScreenTapMs ) {
+			pending.screenTap = true;
+			pending.screenTapX = released.originX;
+			pending.screenTapY = released.originY;
+		}
 		return true;
 	}
 
@@ -838,6 +854,7 @@ public:
 		pending.cancelWeaponWheel = false;
 		pending.canceledButtons = 0;
 		pending.nextWeapon = pending.reload = pending.pause = pending.chat = 0;
+		pending.screenTap = false;
 		return result;
 	}
 

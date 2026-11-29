@@ -47,7 +47,7 @@ Apple-mobile package.
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
 | IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout, module and distribution decisions proposed ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
-| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile. | Remaining candidates (0005-B, a thread-safe 0011 listing cache, 0019-B/D); in-world GUI touch shared with Android; macOS, Android and Wayland runs of the landed batches. |
+| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile; in-world screen touch shared with Android. | Remaining candidates (0005-B, a thread-safe 0011 listing cache, 0019-B/D); macOS, Android-device and Wayland runs of the landed batches. |
 | IOS-03 — Not started | External iPhone/iPad implementation available for reference. | Static device/simulator builds, shell/data import, lifecycle/audio, retained UI, twelve-language localization and measured presets. |
 | IOS-04 — Not started | External visionOS window/stereo implementation available for reference. | Integrate shared stereo rendering, ornament/controller controls and declared interaction limits. |
 | IOS-05 — Not started | No integrated-build physical-device evidence. | iPhone/iPad/Vision Pro campaigns, saves/portable cross-loads, MP, input/audio, thermal/memory and comfort; exact contributor build identities. |
@@ -140,6 +140,31 @@ Apple-mobile package.
     `game_mode_switch_smoke.py` log no glyph warning, no refused capture, no
     OpenAL error and no fatal error, with the TTF atlases built. Not yet run:
     a Wayland resize, which is the case the poll exists for.
+  - 29 November 2026, in-world screen touch (game patch 0001, redesigned and
+    shared with Android, credited to the port's author). A quick, still tap on
+    the Android look area (within the tap slop, under 350 ms) publishes one
+    screen tap through `Sys_SetTouchScreenTap` and the read-only
+    `in_touchTapX`/`Y`/`Seq` cvars. In single player the game casts its focus
+    ray from the eye through that point instead of the crosshair, after VR's
+    fingertip touch, and clicks the world screen the ray focused this tic,
+    button down then up a tic later (`ScreenTouchCore.h`). A tap asserts no
+    button, so a miss does nothing and never fires; a focus lingering from
+    the crosshair is not clicked. `touchTap <x> <y>` publishes the same tap
+    for scripted checks; `in_touchWorldScreens 0` turns it off.
+  - Evidence, Windows x64, hidden Vulkan client on `game/airdefense2`, eye
+    48 units in front of the live lift call `func_elevator_3_gui3`: turned
+    25 degrees so the crosshair misses, taps at x = 0.3, 0.4 and 0.5 press the
+    screen with its cursor at 0.25, 0.53 and 0.78 across it and run its
+    `changefloor "2" ; activate` command; the mirrored tap logs no screen in
+    reach; facing it, a centre tap presses it the same way.
+    `openq4-screen-touch-core` (27 checks: NDC, the centre identity, signs and
+    angles, the press sequence, stale and overlapping taps), the extended
+    `AndroidTouchControlsTest` (a tap at its touch-down point, no tap for a
+    drag that returns, a held touch, a control or a cancelled touch) and
+    `android_touch_controls.py` (a production look tap reaches the engine
+    once, as NDC, with no fire) pass, as do `game_mode_switch_smoke.py` and
+    a save and render-demo run. Not yet run: an Android device or emulator
+    with a finger.
 - [ ] **IOS-03 — P2, implementation: iOS and iPadOS client.**
   - Build the engine, the Vulkan renderer and both game modules statically for
     `arm64` device and simulator lanes, against MoltenVK, SDL3 and OpenAL Soft

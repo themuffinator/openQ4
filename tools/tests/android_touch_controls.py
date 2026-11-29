@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUPPORT = r'''
 #include "src/sys/android/android_touch_controls.h"
 #include "src/framework/TouchInput.h"
+#include "src/framework/ScreenTouchCore.h"
 #include "mobile/quake4_bridge.h"
 #include <map>
 #include <string>
@@ -75,6 +76,8 @@ static void Sys_SetTouchMotion(float side,float forward,float yaw,float pitch,bo
     motion.Submit({side,forward,yaw,pitch,active,buttons,canceled,next,reload});
 }
 static void Sys_ResetTouchMotion(){motion.Clear();}
+static std::vector<std::pair<float,float>> screenTaps;
+static void Sys_SetTouchScreenTap(float x,float y){screenTaps.emplace_back(x,y);}
 struct Usercmd {std::vector<int> impulses;void TriggerImpulse(int i){impulses.push_back(i);}} usercmd,*usercmdGen=&usercmd;
 struct Commands {std::vector<std::string> text;void BufferCommandText(int,const char* s){text.emplace_back(s);}} commands,*cmdSystem=&commands;
 static std::vector<int> escape;
@@ -106,7 +109,7 @@ static void reset(){
     in_touchControls.SetBool(true);in_touchControlsScale.SetFloat(1);in_touchLookSensitivity.SetFloat(1);
     in_touchLayoutPreset.SetFloat(0);in_touchLayout.SetString("");commonValue=Common{};
     ui_touchCanReload.SetBool(true);ui_touchCanZoom.SetBool(true);
-    usercmd.impulses.clear();commands.text.clear();escape.clear();now=1000;frame();motion.Take();
+    usercmd.impulses.clear();commands.text.clear();escape.clear();screenTaps.clear();now=1000;frame();motion.Take();
 }
 int main(){try{
     using namespace openq4::touch;
@@ -194,6 +197,14 @@ int main(){try{
     check(!motion.Take().buttons,"rotated contact became a new press");
     AndroidTouchControls_Release();check(!motion.Take().buttons,"focus loss left a touch button held");
     check(AndroidTouchControls_HandleFinger(ANDROID_TOUCH_UP,1,2,.2f,.2f),"orphan release became menu pointer");
+    // A quick tap on the look area reaches the engine as one screen tap in
+    // normalized device coordinates, and asserts no button.
+    reset();check(AndroidTouchControls_HandleFinger(ANDROID_TOUCH_DOWN,1,9,500.0f/720,90.0f/360),"look tap not taken");
+    now+=80;check(AndroidTouchControls_HandleFinger(ANDROID_TOUCH_UP,1,9,500.0f/720,90.0f/360),"look tap release not taken");frame();
+    check(screenTaps.size()==1 && std::fabs(screenTaps[0].first-(500.0f/720*2-1))<.001f && std::fabs(screenTaps[0].second-(1-90.0f/360*2))<.001f,
+        "a look-area tap did not publish one screen tap at its point");
+    check(!(motion.Take().buttons&(1u<<QUAKE4_BTN_ATTACK)),"a screen tap asserted fire");
+    frame();check(screenTaps.size()==1,"a screen tap was published twice");
     reset();button(ANDROID_TOUCH_DOWN,1,1,BUTTON_FIRE);values["in_touchscreen"]=0;frame();
     check(!motion.Take().buttons && !touchControls.HasFingers(),"disabling touch retained actions");
     // The layout editor's record: hidden controls leave the visible set and

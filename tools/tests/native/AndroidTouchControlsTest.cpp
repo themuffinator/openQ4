@@ -328,6 +328,40 @@ int main() {
 	Check( Near( handedOut.moveSide, 0 ) && Near( handedOut.lookX, 0 ) && !handedOut.attack,
 		"preset change clears queued movement and look" );
 
+	{
+		// A quick, still touch on the look area is a tap on the screen: the
+		// game clicks the world screen under it (ScreenTouchCore.h).
+		Controls taps;
+		taps.SetLayout( right );
+		taps.SetVisibleButtons( kAllButtons );
+		const float tx = 500, ty = 120;
+		Check( HitButton( right, tx, ty, kAllButtons ) == BUTTON_NONE && tx > right.leadingEdge,
+			"the tap fixture is on the free look area" );
+		taps.FingerDown( {3, 1}, tx, ty, 1000 );
+		taps.FingerMove( {3, 1}, tx + right.tapSlop * 0.5f, ty, 1050 );
+		taps.FingerUp( {3, 1}, tx + right.tapSlop * 0.5f, ty, 1100 );
+		auto tapOut = taps.TakeOutput();
+		Check( tapOut.screenTap && Near( tapOut.screenTapX, tx ) && Near( tapOut.screenTapY, ty ),
+			"a quick look-area tap within the slop is a screen tap at its touch-down point" );
+		Check( !tapOut.attack, "a screen tap never asserts fire" );
+		Check( !taps.TakeOutput().screenTap, "one tap is taken once" );
+		taps.FingerDown( {3, 2}, tx, ty, 2000 );
+		taps.FingerMove( {3, 2}, tx + right.tapSlop * 2.0f, ty, 2050 );
+		taps.FingerMove( {3, 2}, tx, ty, 2080 );
+		taps.FingerUp( {3, 2}, tx, ty, 2100 );
+		Check( !taps.TakeOutput().screenTap, "a look drag that comes back to its start is not a tap" );
+		taps.FingerDown( {3, 3}, tx, ty, 3000 );
+		taps.FingerUp( {3, 3}, tx, ty, 3000 + kScreenTapMs );
+		Check( !taps.TakeOutput().screenTap, "a held still touch is not a tap" );
+		const Circle &fire = right.buttons[BUTTON_FIRE];
+		taps.FingerDown( {3, 4}, fire.x, fire.y, 4000 );
+		taps.FingerUp( {3, 4}, fire.x, fire.y, 4050 );
+		Check( !taps.TakeOutput().screenTap, "a tap on a control is the control's, not the screen's" );
+		taps.FingerDown( {3, 5}, tx, ty, 5000 );
+		taps.FingerCancel( {3, 5} );
+		Check( !taps.TakeOutput().screenTap, "a touch the system takes is no tap" );
+	}
+
 	Controls controls;
 	const Layout layout = ComputeLayout( 720, 360, 1, 1 );
 	controls.SetLayout( layout );

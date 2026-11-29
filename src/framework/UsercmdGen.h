@@ -213,4 +213,10 @@ public:
 
 extern idUsercmdGen	*usercmdGen;
 
+// Engine side, called by a touch platform layer: a tap on the free part of
+// the screen at normalized device coordinates (-1..1, +y up). The game casts
+// its focus ray through the last one and clicks the world screen it finds
+// (ScreenTouchCore.h). Off with in_touchWorldScreens 0.
+void	Sys_SetTouchScreenTap( float ndcX, float ndcY );
+
 #endif /* !__USERCMDGEN_H__ */
