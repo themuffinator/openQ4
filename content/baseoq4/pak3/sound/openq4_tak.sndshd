@@ -1,0 +1,2941 @@
+// Tak's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningTakVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_tak_heycorptak {
+	description	"<Tak:> Hey Corporal! The name is Tak. And unlike some grunts, Sci-Tech is always ready to go."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_heycorptak.ogg
+}
+
+sound oq4_vo_tak_yessir1 {
+	description	"<Tak:> Yes sir!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_yessir1.ogg
+}
+
+sound oq4_vo_tak_linesec {
+	description	"<Tak:> Line secure!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_linesec.ogg
+}
+
+sound oq4_vo_tak_okmitchout {
+	description	"<Tak:> Ok Mitchell, you're out!  Go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okmitchout.ogg
+}
+
+sound oq4_vo_tak_outsecsarge {
+	description	"<Tak:> I'll have you out in a second sarge."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_outsecsarge.ogg
+}
+
+sound oq4_vo_tak_almostth {
+	description	"<Tak:> Almost there."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almostth.ogg
+}
+
+sound oq4_vo_tak_gotitdek {
+	description	"<Tak:> Got it!  Dekard, let's go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gotitdek.ogg
+}
+
+sound oq4_vo_tak_dek1 {
+	description	"<Tak:> Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dek1.ogg
+}
+
+sound oq4_vo_tak_dekthiswy {
+	description	"<Tak:> Dekard, This way!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekthiswy.ogg
+}
+
+sound oq4_vo_tak_quiteop {
+	description	"<Tak +use:> Quite an operation for your first command eh Sarge?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_quiteop.ogg
+}
+
+sound oq4_vo_tak_marksregrp {
+	description	"<Tak +use:> Markswell wants us to regroup. "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_marksregrp.ogg
+}
+
+sound oq4_vo_tak_dntrecallsci {
+	description	"<Tak +use:> I don't recall the Sci-Tech job description including anything like this..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dntrecallsci.ogg
+}
+
+sound oq4_vo_tak_strg1 {
+	description	"<Tak:> Strogg!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strg1.ogg
+}
+
+sound oq4_vo_tak_openfr1 {
+	description	"<Tak:> Open Fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_openfr1.ogg
+}
+
+sound oq4_vo_tak_lookout1 {
+	description	"<Tak:> Look out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lookout1.ogg
+}
+
+sound oq4_vo_tak_deklkout1 {
+	description	"<Tak:> Dekard! Look out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_deklkout1.ogg
+}
+
+sound oq4_vo_tak_kpmov2 {
+	description	"<Tak:> Keep moving, we're almost there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_kpmov2.ogg
+}
+
+sound oq4_vo_tak_almsthr2 {
+	description	"<Tak:> Almost there."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almsthr2.ogg
+}
+
+sound oq4_vo_tak_tkcov2 {
+	description	"<Tak:> Take cover!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tkcov2.ogg
+}
+
+sound oq4_vo_tak_strgturrs2 {
+	description	"<Tak:> The Strogg turrets are on us, get down!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strgturrs2.ogg
+}
+
+sound oq4_vo_tak_letsgetwlk {
+	description	"<Tak +use:> Let's get to those walkers."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letsgetwlk.ogg
+}
+
+sound oq4_vo_tak_letsget1walk {
+	description	"<Tak +use:> Let's get to that walker."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letsget1walk.ogg
+}
+
+sound oq4_vo_tak_ihopethosewl {
+	description	"<Tak +use:> I hope those walkers aren't too beat up"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ihopethosewl.ogg
+}
+
+sound oq4_vo_tak_ihopethat {
+	description	"<Tak +use:> I hope that walker isn't too beat up"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ihopethat.ogg
+}
+
+sound oq4_vo_tak_weneedmvsrg {
+	description	"<Tak +use:> We need to keep moving Sarge."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_weneedmvsrg.ogg
+}
+
+sound oq4_vo_tak_alwaysblow {
+	description	"<Tak:> Always trying to blow something up eh Navajas?  I'll get it open."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_alwaysblow.ogg
+}
+
+sound oq4_vo_tak_gimmeasec {
+	description	"<Tak:> Gimme a second."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gimmeasec.ogg
+}
+
+sound oq4_vo_tak_therewego {
+	description	"<Tak:> There we go.  See no need for..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_therewego.ogg
+}
+
+sound oq4_vo_tak_whoa {
+	description	"<Tak:> Whoa!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whoa.ogg
+}
+
+sound oq4_vo_tak_whewcls {
+	description	"<Tak:> Whew, that was close!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whewcls.ogg
+}
+
+sound oq4_vo_tak_whattht {
+	description	"<Tak:> What's that?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whattht.ogg
+}
+
+sound oq4_vo_tak_strggweapnseen {
+	description	"<Tak:> This is a Strogg weapon I've never seen before, some kind of cold fire cannon. Here Sarge, I'm sure you can make better use of this than I can."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strggweapnseen.ogg
+}
+
+sound oq4_vo_tak_notfrmhr {
+	description	"<Tak:> Not from here.  This terminal is shot."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_notfrmhr.ogg
+}
+
+sound oq4_vo_tak_letmegetbr {
+	description	"<Tak:> Let me get this bridge up."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letmegetbr.ogg
+}
+
+sound oq4_vo_tak_almskeepoff {
+	description	"<Tak:> Almost got it.  Keep em off me!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almskeepoff.ogg
+}
+
+sound oq4_vo_tak_navaclrdeb {
+	description	"<Tak:> Navajas, can you clear this debris?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_navaclrdeb.ogg
+}
+
+sound oq4_vo_tak_getttherdiff {
+	description	"<Tak:> Getting there's going to be difficult. Strogg resistance is intense."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_getttherdiff.ogg
+}
+
+sound oq4_vo_tak_thatcoldfire {
+	description	"<Tak:> Dekard, that cold fire Strogg weapon should be able to tame this fire."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatcoldfire.ogg
+}
+
+sound oq4_vo_tak_dekclrfirecld {
+	description	"<Tak:> Dekard, you can clear this fire with that Strogg cold fire weapon."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekclrfirecld.ogg
+}
+
+sound oq4_vo_tak_goodjbdek {
+	description	"<Tak:> Good job Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_goodjbdek.ogg
+}
+
+sound oq4_vo_tak_ltrazor16 {
+	description	"<Tak:> Lieutenant, we've located the Razor 16 dropship, no survivors."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ltrazor16.ogg
+}
+
+sound oq4_vo_tak_whthelltht {
+	description	"<Tak:> What the hell is that thing?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whthelltht.ogg
+}
+
+sound oq4_vo_tak_thertheyr {
+	description	"<Tak:> There they are."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thertheyr.ogg
+}
+
+sound oq4_vo_tak_thereitis {
+	description	"<Tak:> There it is."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thereitis.ogg
+}
+
+sound oq4_vo_tak_nahweapgonline {
+	description	"<Tak:> Nah, the weapon and guidance systems are still on line on this one.  The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power.  It'll shoot, but it won't walk.  I'll Take care of that last part; you guys keep the Strogg of me."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_nahweapgonline.ogg
+}
+
+sound oq4_vo_tak_nahweapgon2 {
+	description	"<Tak:> Nah, the weapon and guidance systems are still on line.  The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power.  It'll shoot, but it won't walk.  I'll Take care of that last part; you guys keep the Strogg of me."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_nahweapgon2.ogg
+}
+
+sound oq4_vo_tak_gotit1 {
+	description	"<Tak:> Got it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gotit1.ogg
+}
+
+sound oq4_vo_tak_dekgetwlk {
+	description	"<Tak:> Dekard!  Get in the walker, the weapons are working!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekgetwlk.ogg
+}
+
+sound oq4_vo_tak_okactuator {
+	description	"<Tak:> Okay, I got the actuator patched.  I'm routing power to the drive pistons now."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okactuator.ogg
+}
+
+sound oq4_vo_tak_pwr25 {
+	description	"<Tak:> Power at twenty-five percent."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pwr25.ogg
+}
+
+sound oq4_vo_tak_pwr50 {
+	description	"<Tak:> We're at fifty percent."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pwr50.ogg
+}
+
+sound oq4_vo_tak_pwr75 {
+	description	"<Tak:> Almost there, seventy-five percent."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pwr75.ogg
+}
+
+sound oq4_vo_tak_drivepist {
+	description	"<Tak:> Drive pistons are active.  I just need to realign the hydraulic governor and -"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_drivepist.ogg
+}
+
+sound oq4_vo_tak_walknrlyfun {
+	description	"<Tak:> Walker's nearly functional, Sir.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_walknrlyfun.ogg
+}
+
+sound oq4_vo_tak_walknumonefun {
+	description	"<Tak:> Walker number one nearly functional, Sir."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_walknumonefun.ogg
+}
+
+sound oq4_vo_tak_rogerthat {
+	description	"<Tak:> Roger that."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_rogerthat.ogg
+}
+
+sound oq4_vo_tak_dekgoodtogo {
+	description	"<Tak:> Dekard, you're good to go.  Navajas and I will meet back with Falcon Squad.  Take the Walker through the supply tunnel and meet us back outside.  Be careful- this thing's patched up, but it won't take much of a beating."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekgoodtogo.ogg
+}
+
+sound oq4_vo_tak_goodholdwlk {
+	description	"<Tak:> You're good to go, Dekard.  Hold on, let me see if I can get this other walker up quickly."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_goodholdwlk.ogg
+}
+
+sound oq4_vo_tak_thiswlkbetter {
+	description	"<Tak:> This walker is in much better shape!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thiswlkbetter.ogg
+}
+
+sound oq4_vo_tak_keepoff2 {
+	description	"<Tak:> Keep them off me!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_keepoff2.ogg
+}
+
+sound oq4_vo_tak_babyalive {
+	description	"<Tak:> This baby is alive again!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_babyalive.ogg
+}
+
+sound oq4_vo_tak_okdekpoint {
+	description	"<Tak:> Ok Dekard, lets go, you take point!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okdekpoint.ogg
+}
+
+sound oq4_vo_tak_ltsgo2 {
+	description	"<Tak:> Let's go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ltsgo2.ogg
+}
+
+sound oq4_vo_tak_ltsgo2_radio {
+	description	"<Tak:> Let's go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ltsgo2_radio.ogg
+}
+
+sound oq4_vo_tak_turrdis {
+	description	"<Tak:> Turret disabled!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_turrdis.ogg
+}
+
+sound oq4_vo_tak_igotone2 {
+	description	"<Tak:> I got one!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_igotone2.ogg
+}
+
+sound oq4_vo_tak_turrdown {
+	description	"<Tak:> Turrets are down!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_turrdown.ogg
+}
+
+sound oq4_vo_tak_tre_moving {
+	description	"<Tak:> Moving"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_moving.ogg
+}
+
+sound oq4_vo_tak_tre_moving2 {
+	description	"<Tak:> I'm moving"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_moving2.ogg
+}
+
+sound oq4_vo_tak_tre_dekardgo {
+	description	"<Tak:> Dekards goin for it! "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_dekardgo.ogg
+}
+
+sound oq4_vo_tak_tre_rightbehind {
+	description	"<Tak:> Right behind you Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_rightbehind.ogg
+}
+
+sound oq4_vo_tak_tre_goatlas {
+	description	"<Tak:> Go Atlas!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_goatlas.ogg
+}
+
+sound oq4_vo_tak_tre_stop {
+	description	"<Tak:> Dekard!  Stop!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_stop.ogg
+}
+
+sound oq4_vo_tak_tre_shitwalker {
+	description	"<Tak:> Shit!  That walker is blocking our path!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_shitwalker.ogg
+}
+
+sound oq4_vo_tak_tre_needocver {
+	description	"<Tak:> Dekard, we need cover!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_needocver.ogg
+}
+
+sound oq4_vo_tak_tre_urgmove {
+	description	"<Tak:> URGGHH"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_urgmove.ogg
+}
+
+sound oq4_vo_tak_tre_legstuck {
+	description	"<Tak:> Damn, it's stuck in the ground, lift it up!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_legstuck.ogg
+}
+
+sound oq4_vo_dar_tre_urgmove2 {
+	description	"<Tak:> URGHHH"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/dar_tre_urgmove2.ogg
+}
+
+sound oq4_vo_tak_tre_legmoved {
+	description	"<Tak:> Leg is moved!  Let's go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_legmoved.ogg
+}
+
+sound oq4_vo_tak_tre_secdoor {
+	description	"<Tak:> This security door can't be opened from here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_secdoor.ogg
+}
+
+sound oq4_vo_tak_tre_accesspanel {
+	description	"<Tak:> Access panel has to be nearby"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_accesspanel.ogg
+}
+
+sound oq4_vo_tak_tre_lockedout {
+	description	"<Tak:> This is the right panel for that door, but it's been locked out from that security room."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_lockedout.ogg
+}
+
+sound oq4_vo_tak_tre_hallwayfire {
+	description	"<Tak:> I've opened the door leading to the security room, but the hallway is on fire."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_hallwayfire.ogg
+}
+
+sound oq4_vo_tak_tre_stroggweapon {
+	description	"<Tak:> You should be able to get through there with that Strogg freezing weapon."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_stroggweapon.ogg
+}
+
+sound oq4_vo_tak_tre_stroggweapon2 {
+	description	"<Tak:> You should be able to get through there with your cold cannon."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_stroggweapon2.ogg
+}
+
+sound oq4_vo_tak_tre_bypassremind {
+	description	"<Tak:> Dekard, I can't get that door open until you bypass the lockouts."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_bypassremind.ogg
+}
+
+sound oq4_vo_tak_tre_holdup {
+	description	"<Tak:> Dekard, what's the hold up!  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_holdup.ogg
+}
+
+sound oq4_vo_tak_tre_bypassremind2 {
+	description	"<Tak:> Dekard, come on!  Bypass that security lockout so we can proceed!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_bypassremind2.ogg
+}
+
+sound oq4_vo_tak_tre_thatdidit {
+	description	"<Tak:> Ok, that did it, I can get this door open now."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_thatdidit.ogg
+}
+
+sound oq4_vo_tak_tre_getback {
+	description	"<Tak:> Dekard, We'll open the door once you get back here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_getback.ogg
+}
+
+sound oq4_vo_tak_tre_waiting {
+	description	"<Tak:> Sarge, we are waiting on you to get back before proceeding!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_waiting.ogg
+}
+
+sound oq4_vo_tak_tre_opening {
+	description	"<Tak:> Ok, opening the door!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tre_opening.ogg
+}
+
+sound oq4_vo_tak_holdupdek {
+	description	"<Tak:> Hold up Dekard, the boys in Atlas squad showed me how to increase effective yield on their grenade launchers, give me yours and I'll do the same."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holdupdek.ogg
+}
+
+sound oq4_vo_tak_okdngren {
+	description	"<Tak:> Ok, done - now your grenades will have a larger concussive blast."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okdngren.ogg
+}
+
+sound oq4_vo_tak_strgmine {
+	description	"<Tak +use:> The Strogg mine and process pure Trianthinide at this facility."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strgmine.ogg
+}
+
+sound oq4_vo_tak_triandamn {
+	description	"<Tak +use:> Trianthinide is a damn unstable element, like plutonium, they use it as a volatile power source."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_triandamn.ogg
+}
+
+sound oq4_vo_tak_whenplcgo {
+	description	"<Tak +use:> When this place goes up, it's going to leave a giant crater."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whenplcgo.ogg
+}
+
+sound oq4_vo_tak_holshitdead {
+	description	"<Tak:> Holy shit, I thought everybody on that Razor dropship was dead?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holshitdead.ogg
+}
+
+sound oq4_vo_tak_letmegetdr {
+	description	"<Tak:> Let me get this door open."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letmegetdr.ogg
+}
+
+sound oq4_vo_tak_done3 {
+	description	"<Tak:> Done"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_done3.ogg
+}
+
+sound oq4_vo_tak_hmmletmesee {
+	description	"<Tak:> Hmm, let me see, getting this to fire should be easy enough.  [beat] Done."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hmmletmesee.ogg
+}
+
+sound oq4_vo_tak_herekedshoots {
+	description	"<Tak:> Here Dekard, this looks like it shoots Trianthinide bolts, should do quite a bit of damage."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_herekedshoots.ogg
+}
+
+sound oq4_vo_tak_yessir2 {
+	description	"<Tak:> Yes sir."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_yessir2.ogg
+}
+
+sound oq4_vo_tak_genat175 {
+	description	"<Tak:> Generators are at 175%"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_genat175.ogg
+}
+
+sound oq4_vo_tak_genreachcrit {
+	description	"<Tak:> Generators reaching critical level."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_genreachcrit.ogg
+}
+
+sound oq4_vo_tak_thatgenfall {
+	description	"<Tak:> That's it, the generators are failing."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatgenfall.ogg
+}
+
+sound oq4_vo_tak_gen1failred {
+	description	"<Tak:> Generator 1 has failed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gen1failred.ogg
+}
+
+sound oq4_vo_tak_andgen2fail {
+	description	"<Tak:> ...and...Generator 2 has failed.  Razor should be able to finish their objective."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_andgen2fail.ogg
+}
+
+sound oq4_vo_tak_letsmvdrn {
+	description	"<Tak +use:> Let's move, Darnell and Mitchell need our help"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letsmvdrn.ogg
+}
+
+sound oq4_vo_tak_sothisfirst {
+	description	"<Tak +use:> So this is your first command?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sothisfirst.ogg
+}
+
+sound oq4_vo_tak_darnearth {
+	description	"<Tak +use:> Darnell told me about what you guys did back on Earth.  Pretty impressive."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_darnearth.ogg
+}
+
+sound oq4_vo_tak_wowtermseen {
+	description	"<Tak:> Wow, this terminal is older than anything I've seen before.  Keep me covered guys, while I try to access this antique"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wowtermseen.ogg
+}
+
+sound oq4_vo_tak_keepemoff {
+	description	"<Tak:> Keep em' off me!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_keepemoff.ogg
+}
+
+sound oq4_vo_tak_ltaccord {
+	description	"<Tak:> Lieutenant, according to the data I'm seeing here, there is a Nexus access point in this facility that doesn't contain any data lockouts of any kind.  If we can locate that access terminal, we will have found a serious hole in the Strogg network.  We could get our hands on info about the Strogg that nobody has seen before."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ltaccord.ogg
+}
+
+sound oq4_vo_tak_whoawallsraw {
+	description	"<Tak:> Whoa, these walls contain raw exposed Trianthinide veins.  We need to watch our fire in here- hitting any of these veins could light up this entire facility."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whoawallsraw.ogg
+}
+
+sound oq4_vo_tak_weneedfing {
+	description	"<Tak +use:> We need to find that access point."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_weneedfing.ogg
+}
+
+sound oq4_vo_tak_ificanget {
+	description	"<Tak +use:> If I can get open access to the Nexus, it could change the tide of this war!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ificanget.ogg
+}
+
+sound oq4_vo_tak_watchfire {
+	description	"<Tak:> Watch your fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_watchfire.ogg
+}
+
+sound oq4_vo_tak_trianthuns {
+	description	"<Tak:> Trianthinide is very unstable, check your targets!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_trianthuns.ogg
+}
+
+sound oq4_vo_tak_ok3 {
+	description	"<Tak:> Ok..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ok3.ogg
+}
+
+sound oq4_vo_tak_noidntsee {
+	description	"<Tak:> No, I don't see an access panel, this door is controlled remotely."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_noidntsee.ogg
+}
+
+sound oq4_vo_tak_comnexus {
+	description	"<Tak:> Come on Dekard, the Nexus access point should be close."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_comnexus.ogg
+}
+
+sound oq4_vo_tak_ifnavabr {
+	description	"<Tak +use:> If Navajas was here, we could breach this door."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ifnavabr.ogg
+}
+
+sound oq4_vo_tak_speaknava {
+	description	"<Tak +use:> Speaking of Navajas, don't mind him, he lost a lot of friends back on Earth."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_speaknava.ogg
+}
+
+sound oq4_vo_tak_anyboderth {
+	description	"<Tak +use:> Navajas takes a while to warm up to anybody that was part of the Earth defensive."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_anyboderth.ogg
+}
+
+sound oq4_vo_tak_hmmnexacc {
+	description	"<Tak:> Hmm, the Nexus access point is in the adjacent room, but the door is momentary.  Shit, Dekard, I can get the door open from here, but you're going to have to get in there and access the terminal. I can't get to it from here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hmmnexacc.ogg
+}
+
+sound oq4_vo_tak_lkarounddek {
+	description	"<Tak:> Look around Dekard, the Nexus access point should be easy to find."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lkarounddek.ogg
+}
+
+sound oq4_vo_tak_ltdeki {
+	description	"<Tak:> Lieutenant, Dekard and I are about to download the data from the Nexus access point"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ltdeki.ogg
+}
+
+sound oq4_vo_tak_rogdek3 {
+	description	"<Tak:> Roger that, Dekard.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_rogdek3.ogg
+}
+
+sound oq4_vo_tak_gooddataacc {
+	description	"<Tak:> Ok, good, I can see the data you are accessing now, keep navigating."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gooddataacc.ogg
+}
+
+sound oq4_vo_tak_swtmoth {
+	description	"<Tak:> Sweet Mother!  What did you do Dekard?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_swtmoth.ogg
+}
+
+sound oq4_vo_tak_keepopensome {
+	description	"<Tak:> Keep it up.. You've opened up something..  I'm getting a data stream that's like nothing I've ever seen before.  This is amazing!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_keepopensome.ogg
+}
+
+sound oq4_vo_tak_almostdown {
+	description	"<Tak:> I'm almost done with this download, oh shi(static)..ekard!  Something huge is coming your way!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almostdown.ogg
+}
+
+sound oq4_vo_tak_thatdatserious {
+	description	"<Tak:> That data has set off a serious alarm (static)..coming your way!  Move out!  Move ou(static)"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatdatserious.ogg
+}
+
+sound oq4_vo_tak_holysht {
+	description	"<Tak:> Holy shit!  Look at the size of that thing?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holysht.ogg
+}
+
+sound oq4_vo_tak_yessfalc {
+	description	"<Tak:> Yes sir, once we're on the Falcon, I'll start pushing this data to the MCC. I need to spend a little time with the data, but this stuff is gold."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_yessfalc.ogg
+}
+
+sound oq4_vo_tak_sciconftac {
+	description	"<Tak:> Sci-tech confirmed what I suspected.  The data contains tactical information about the Strogg that nobody has seen before.  Most of it is encrypted.  They're trying to get in touch with Rhino Squad's tech, Strauss.  He's one of 3 techs in the entire SMC that can decrypt Strogg data like this, and the only one that's currently dirtside."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sciconftac.ogg
+}
+
+sound oq4_vo_tak_straussconv {
+	description	"<Tak:> Strauss was in one of those convoys- without him, this data is worthless!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_straussconv.ogg
+}
+
+sound oq4_vo_tak_straussalive {
+	description	"<Tak:> Strauss.  Strauss is alive?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_straussalive.ogg
+}
+
+sound oq4_vo_tak_sarge1 {
+	description	"<Tak +use:> Sarge?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sarge1.ogg
+}
+
+sound oq4_vo_tak_dektherealot {
+	description	"<Tak +use:> Dekard, there are a lot of incoming targets!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dektherealot.ogg
+}
+
+sound oq4_vo_tak_tacnavready {
+	description	"<Tak:> Tactical and Navigation ready."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tacnavready.ogg
+}
+
+sound oq4_vo_tak_tactnavradar {
+	description	"<Tak:> Tactical, Navigation and Radar ready."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_tactnavradar.ogg
+}
+
+sound oq4_vo_tak_we75clk {
+	description	"<Tak:> We're 75 clicks from target."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_we75clk.ogg
+}
+
+sound oq4_vo_tak_strgairbursts {
+	description	"<Tak:> Strogg air bursts inbound!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strgairbursts.ogg
+}
+
+sound oq4_vo_tak_hol60inb {
+	description	"<Tak:> Holy .... We have almost 60 inbound Strogg targets!  All heading to intercept!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hol60inb.ogg
+}
+
+sound oq4_vo_tak_50targ {
+	description	"<Tak:> 50 Strogg targets remaining!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_50targ.ogg
+}
+
+sound oq4_vo_tak_40targ {
+	description	"<Tak:> 40 Strogg fighters left!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_40targ.ogg
+}
+
+sound oq4_vo_tak_30targ {
+	description	"<Tak:> 30 Strogg targets remaining!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_30targ.ogg
+}
+
+sound oq4_vo_tak_15targ {
+	description	"<Tak:> 15 Strogg targets still inbound!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_15targ.ogg
+}
+
+sound oq4_vo_tak_5targ {
+	description	"<Tak:> We are getting close marines, there are only 5 Strogg targets on radar!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_5targ.ogg
+}
+
+sound oq4_vo_tak_nastyfire {
+	description	"<Tak:> We've got a nasty fire back here! "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_nastyfire.ogg
+}
+
+sound oq4_vo_tak_firespread {
+	description	"<Tak:> The fire has spread to the cargo!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_firespread.ogg
+}
+
+sound oq4_vo_tak_holyshit2 {
+	description	"<Tak:> Holy shit!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holyshit2.ogg
+}
+
+sound oq4_vo_tak_suppdead {
+	description	"<Tak:> Suppression system is dead, damnit, nothing!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_suppdead.ogg
+}
+
+sound oq4_vo_tak_trianthtoohot {
+	description	"<Tak:> That Trianthinide is still too hot, I'm dumping the cargo.  Stand clear of the cargo ramp!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_trianthtoohot.ogg
+}
+
+sound oq4_vo_tak_cargoaway {
+	description	"<Tak:> Cargo away!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_cargoaway.ogg
+}
+
+sound oq4_vo_tak_stroggtrginb {
+	description	"<Tak:> Strogg targets inbound!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_stroggtrginb.ogg
+}
+
+sound oq4_vo_tak_strggflyers12low {
+	description	"<Tak:> Strogg flyers, 12 o'clock low!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strggflyers12low.ogg
+}
+
+sound oq4_vo_tak_targs2oclock {
+	description	"<Tak:> Targets at 2 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_targs2oclock.ogg
+}
+
+sound oq4_vo_tak_fly3oclock {
+	description	"<Tak:> Flyers at 3 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_fly3oclock.ogg
+}
+
+sound oq4_vo_tak_inb5oclock {
+	description	"<Tak:> Inbound, 5 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_inb5oclock.ogg
+}
+
+sound oq4_vo_tak_flyerson6 {
+	description	"<Tak:> Flyers on our 6!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyerson6.ogg
+}
+
+sound oq4_vo_tak_cont8oclock {
+	description	"<Tak:> Contact, 8 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_cont8oclock.ogg
+}
+
+sound oq4_vo_tak_flyers9oclock {
+	description	"<Tak:> Flyers, 9 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyers9oclock.ogg
+}
+
+sound oq4_vo_tak_contact10oclock {
+	description	"<Tak:> Contact, 10 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contact10oclock.ogg
+}
+
+sound oq4_vo_tak_incoming12oclock {
+	description	"<Tak:> Incoming, 12 o'clock!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_incoming12oclock.ogg
+}
+
+sound oq4_vo_tak_strgvec90m315 {
+	description	"<Tak:> Strogg flyers, vector 90 mark 315!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strgvec90m315.ogg
+}
+
+sound oq4_vo_tak_targsb135m315 {
+	description	"<Tak:> Targets bearing 135 mark 315!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_targsb135m315.ogg
+}
+
+sound oq4_vo_tak_flyers180m380 {
+	description	"<Tak:> Flyers at 180 mark 380!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyers180m380.ogg
+}
+
+sound oq4_vo_tak_inbound225m300 {
+	description	"<Tak:> Inbound, 225 mark 300!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_inbound225m300.ogg
+}
+
+sound oq4_vo_tak_flyersi270m315 {
+	description	"<Tak:> Flyers vector 270 mark 315!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersi270m315.ogg
+}
+
+sound oq4_vo_tak_contact315m380 {
+	description	"<Tak:> Contact, bearing 315 mark 380!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contact315m380.ogg
+}
+
+sound oq4_vo_tak_flyersiv360m315 {
+	description	"<Tak:> Flyers, vector 360 mark 315!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersiv360m315.ogg
+}
+
+sound oq4_vo_tak_contact45m330 {
+	description	"<Tak:> Contact, 45 mark 330!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contact45m330.ogg
+}
+
+sound oq4_vo_tak_incomingv90 {
+	description	"<Tak:> Incoming, vector 90!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_incomingv90.ogg
+}
+
+sound oq4_vo_tak_targb135 {
+	description	"<Tak:> Targets bearing 135!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_targb135.ogg
+}
+
+sound oq4_vo_tak_flyersv180 {
+	description	"<Tak:> Flyers at vector 180!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersv180.ogg
+}
+
+sound oq4_vo_tak_inboundv225 {
+	description	"<Tak:> Inbound, vector 225!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_inboundv225.ogg
+}
+
+sound oq4_vo_tak_flyersv270m315 {
+	description	"<Tak:> Flyers vector 270!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersv270m315.ogg
+}
+
+sound oq4_vo_tak_contactb315 {
+	description	"<Tak:> Contact, bearing 315!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contactb315.ogg
+}
+
+sound oq4_vo_tak_flyersv360m315 {
+	description	"<Tak:> Flyers, vector 360!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersv360m315.ogg
+}
+
+sound oq4_vo_tak_contactv45 {
+	description	"<Tak:> Contact, vector 45!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contactv45.ogg
+}
+
+sound oq4_vo_tak_dest12oclock {
+	description	"<Tak:> Strogg destroyers, 12 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest12oclock.ogg
+}
+
+sound oq4_vo_tak_dest2oclock {
+	description	"<Tak:> Destroyers at 2 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest2oclock.ogg
+}
+
+sound oq4_vo_tak_dest3oclock {
+	description	"<Tak:> Destroyers at 3 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest3oclock.ogg
+}
+
+sound oq4_vo_tak_dest5oclock {
+	description	"<Tak:> Inbound Destroyer at 5 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest5oclock.ogg
+}
+
+sound oq4_vo_tak_dest6oclock {
+	description	"<Tak:> Destroyers on our high 6!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest6oclock.ogg
+}
+
+sound oq4_vo_tak_dest8oclock {
+	description	"<Tak:> Destroyers, 8 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest8oclock.ogg
+}
+
+sound oq4_vo_tak_dest9oclock {
+	description	"<Tak:> Destroyers, 9 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest9oclock.ogg
+}
+
+sound oq4_vo_tak_dest10oclock {
+	description	"<Tak:> Destroyers, 10 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest10oclock.ogg
+}
+
+sound oq4_vo_tak_dest12oclock2 {
+	description	"<Tak:> Destroyers, 12 o'clock high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dest12oclock2.ogg
+}
+
+sound oq4_vo_tak_flyersv90m45 {
+	description	"<Tak:> Strogg flyers, vector 90 mark 45!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersv90m45.ogg
+}
+
+sound oq4_vo_tak_targs135m35 {
+	description	"<Tak:> Targets bearing 135 mark 35!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_targs135m35.ogg
+}
+
+sound oq4_vo_tak_flyers180m50 {
+	description	"<Tak:> Flyers at 180 mark 50!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyers180m50.ogg
+}
+
+sound oq4_vo_tak_inbound225m45 {
+	description	"<Tak:> Inbound, 225 mark 45!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_inbound225m45.ogg
+}
+
+sound oq4_vo_tak_flyersv270m45 {
+	description	"<Tak:> Flyers vector 270 mark 45!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyersv270m45.ogg
+}
+
+sound oq4_vo_tak_contact315m50 {
+	description	"<Tak:> Contact, bearing 315 mark 50!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contact315m50.ogg
+}
+
+sound oq4_vo_tak_flyers360m45 {
+	description	"<Tak:> Flyers, vector 360 mark 45!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_flyers360m45.ogg
+}
+
+sound oq4_vo_tak_contact45m30 {
+	description	"<Tak:> Contact, 45 mark 30!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_contact45m30.ogg
+}
+
+sound oq4_vo_tak_multtargallq {
+	description	"<Tak:> Multiple targets!  All quadrants!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_multtargallq.ogg
+}
+
+sound oq4_vo_tak_toomany {
+	description	"<Tak:> There are too many of em'!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_toomany.ogg
+}
+
+sound oq4_vo_tak_multtargallvec {
+	description	"<Tak:> Multiple targets!  All vectors!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_multtargallvec.ogg
+}
+
+sound oq4_vo_tak_theyeveryw {
+	description	"<Tak:> They're everywhere!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_theyeveryw.ogg
+}
+
+sound oq4_vo_tak_shitpassair {
+	description	"<Tak:> Shit, we're passing through some active air defense batteries!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_shitpassair.ogg
+}
+
+sound oq4_vo_tak_incomingairdef {
+	description	"<Tak:> Incoming air defense fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_incomingairdef.ogg
+}
+
+sound oq4_vo_tak_dekareyourmiss {
+	description	"<Tak:> Dekard, are your missile targeting systems working?  I don't see you using missiles at all!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekareyourmiss.ogg
+}
+
+sound oq4_vo_tak_hullbrmain {
+	description	"<Tak:> We've got a hull breach in main cabin, structure is holding."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hullbrmain.ogg
+}
+
+sound oq4_vo_tak_hullstrssmax {
+	description	"<Tak:> Hull stress is approaching maximum."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hullstrssmax.ogg
+}
+
+sound oq4_vo_tak_powersysst {
+	description	"<Tak:> Power systems are starting to fluctuate."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_powersysst.ogg
+}
+
+sound oq4_vo_tak_wehavemajdam {
+	description	"<Tak:> We have major damage in aft starboard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wehavemajdam.ogg
+}
+
+sound oq4_vo_tak_damagelevcrty {
+	description	"<Tak:> Damage levels are reaching critical."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_damagelevcrty.ogg
+}
+
+sound oq4_vo_tak_wecnttakeany {
+	description	"<Tak:> We can't take any more damage!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wecnttakeany.ogg
+}
+
+sound oq4_vo_tak_damagelev {
+	description	"<Tak:> Damage levels are holding."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_damagelev.ogg
+}
+
+sound oq4_vo_minordamtoseconday {
+	description	"<Tak:> Minor damage to the secondary hull."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/minordamtoseconday.ogg
+}
+
+sound oq4_vo_wegotmajordamsec {
+	description	"<Tak:> We've got major damage to the secondary hull."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/wegotmajordamsec.ogg
+}
+
+sound oq4_vo_tak_wecantakemuch {
+	description	"<Tak:> We can't take much more fire."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wecantakemuch.ogg
+}
+
+sound oq4_vo_tak_onmorebigshot {
+	description	"<Tak:> One more big shot and we are done for."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_onmorebigshot.ogg
+}
+
+sound oq4_vo_tak_primaryhydarul {
+	description	"<Tak:> Primary hydraulics system is totally shot."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_primaryhydarul.ogg
+}
+
+sound oq4_vo_tak_50clickslz {
+	description	"<Tak:> 50 clicks from LZ."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_50clickslz.ogg
+}
+
+sound oq4_vo_tak_30clickslz {
+	description	"<Tak:> 30 clicks from LZ."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_30clickslz.ogg
+}
+
+sound oq4_vo_tak_almost10clk {
+	description	"<Tak:> Almost there, 10 clicks!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almost10clk.ogg
+}
+
+sound oq4_vo_tak_holyshittri {
+	description	"<Tak:> Holy shit, the Trianthinide containers are on fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holyshittri.ogg
+}
+
+sound oq4_vo_tak_suppsysdead {
+	description	"<Tak:> Suppression system is dead, damnit, nothing!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_suppsysdead.ogg
+}
+
+sound oq4_vo_tak_containhot {
+	description	"<Tak:> Those containers are still hot, we need to lose the cargo. If the Trianthinide goes up we're all dead!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_containhot.ogg
+}
+
+sound oq4_vo_tak_thatwastoo {
+	description	"<Tak:> That was too close."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatwastoo.ogg
+}
+
+sound oq4_vo_tak_dekletmstrg {
+	description	"<Tak:> Dekard, let me see that Strogg core cannon, I think I can make a quick improvement"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekletmstrg.ogg
+}
+
+sound oq4_vo_tak_therethatscp {
+	description	"<Tak:> There, that scope should help with long range targets."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_therethatscp.ogg
+}
+
+sound oq4_vo_tak_rdywhnstrs {
+	description	"<Tak +use:> Ready when you are Sarge, lets find Strauss."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_rdywhnstrs.ogg
+}
+
+sound oq4_vo_tak_thatdtaquite {
+	description	"<Tak +use:> That data we found is quite perplexing, just before we landed I found some odd references to something called the Makron Guardian."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatdtaquite.ogg
+}
+
+sound oq4_vo_tak_oncewegets {
+	description	"<Tak +use:> Once we get Strauss, he'll be able to unlock the that data."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_oncewegets.ogg
+}
+
+sound oq4_vo_tak_weneedsecproc {
+	description	"<Tak:> We need to get into that security room to proceed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_weneedsecproc.ogg
+}
+
+sound oq4_vo_tak_accordacc {
+	description	"<Tak:> According to this, there should be an access hatch around here somewhere."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_accordacc.ogg
+}
+
+sound oq4_vo_tak_thatalarmb {
+	description	"<Tak:> That alarm is bound to bring more attention to our position."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatalarmb.ogg
+}
+
+sound oq4_vo_tak_thatalarmb_radio {
+	description	"<Tak:> That alarm is bound to bring more attention to our position."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatalarmb_radio.ogg
+}
+
+sound oq4_vo_tak_wegottogetg {
+	description	"<Tak:> We've got to get going, if we lose Strauss' medchip signal, we'll never find him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wegottogetg.ogg
+}
+
+sound oq4_vo_tak_thatsitdek {
+	description	"<Tak:> That's it Dekard, the alarms are off and the security doors unlocked."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatsitdek.ogg
+}
+
+sound oq4_vo_tak_damncutoff {
+	description	"<Tak:> Damn it, they cut us off.  Only way through is to find the override switch in the substructure below us."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_damncutoff.ogg
+}
+
+sound oq4_vo_tak_rogethat3 {
+	description	"<Tak:> Roger that."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_rogethat3.ogg
+}
+
+sound oq4_vo_tak_bridgereeng {
+	description	"<Tak:> The Bridge is re-engaging.  Good work Darnell"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_bridgereeng.ogg
+}
+
+sound oq4_vo_tak_extractcare {
+	description	"<Tak:> The extraction teams will take care of these guys"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_extractcare.ogg
+}
+
+sound oq4_vo_tak_neg4 {
+	description	"<Tak:> Negative"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_neg4.ogg
+}
+
+sound oq4_vo_tak_foxsq {
+	description	"<Tak:> Fox squad is close, we've got no choice on this one."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_foxsq.ogg
+}
+
+sound oq4_vo_tak_letmeseewh {
+	description	"<Tak:> Let me see what I can do."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letmeseewh.ogg
+}
+
+sound oq4_vo_tak_okthatconv {
+	description	"<Tak:> Ok, that's it.  The conveyers are disabled."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okthatconv.ogg
+}
+
+sound oq4_vo_tak_weneedtoget {
+	description	"<Tak:> We need to get through this door"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_weneedtoget.ogg
+}
+
+sound oq4_vo_tak_coverhack {
+	description	"<Tak:> Cover me, I'll hack this door open"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_coverhack.ogg
+}
+
+sound oq4_vo_tak_isobridge {
+	description	"<Tak:> I've isolated the primary circuit bridge.  Won't take long now."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_isobridge.ogg
+}
+
+sound oq4_vo_tak_firstbr {
+	description	"<Tak:> First relay is active.  Three more."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_firstbr.ogg
+}
+
+sound oq4_vo_tak_secondact {
+	description	"<Tak:> Second relay is active."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_secondact.ogg
+}
+
+sound oq4_vo_tak_therethird {
+	description	"<Tak:> There's the third, one more."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_therethird.ogg
+}
+
+sound oq4_vo_tak_thatwein {
+	description	"<Tak:> That's it.  We're in."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatwein.ogg
+}
+
+sound oq4_vo_tak_imonit3 {
+	description	"<Tak:> I'm on it"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_imonit3.ogg
+}
+
+sound oq4_vo_tak_lookslike {
+	description	"<Tak:> Looks like we're the first ones here, at least at this entrance.  If Darnell and the rest of Anchor squad made it through the locks, they'd be on the far side of the facility by now."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lookslike.ogg
+}
+
+sound oq4_vo_tak_opencells {
+	description	"<Tak:> Opening cells"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_opencells.ogg
+}
+
+sound oq4_vo_tak_allicando {
+	description	"<Tak:> That's all I can do from here"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_allicando.ogg
+}
+
+sound oq4_vo_tak_soldsold {
+	description	"<Tak:> Soldier, SOLDIER!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_soldsold.ogg
+}
+
+sound oq4_vo_tak_outtolunch {
+	description	"<Tak:> This guy is out to lunch."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_outtolunch.ogg
+}
+
+sound oq4_vo_tak_shit3 {
+	description	"<Tak:> Shit!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_shit3.ogg
+}
+
+sound oq4_vo_tak_strssmedchip {
+	description	"<Tak:> Straus's med-chip signal.  It's gone dead.  I've lost track of him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strssmedchip.ogg
+}
+
+sound oq4_vo_tak_wehavefindcent {
+	description	"<Tak:> We have to find the central control room."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wehavefindcent.ogg
+}
+
+sound oq4_vo_tak_icanfindstrss {
+	description	"<Tak:> I can find Strauss from there"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_icanfindstrss.ogg
+}
+
+sound oq4_vo_tak_centrctrl {
+	description	"<Tak:> Central control room should be just ahead"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_centrctrl.ogg
+}
+
+sound oq4_vo_tak_thatmain {
+	description	"<Tak:> That's the mainframe."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thatmain.ogg
+}
+
+sound oq4_vo_tak_hangonlord {
+	description	"<Tak:> Hang on.  I'm still - Good Lord.  What are they doing to those Marines."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hangonlord.ogg
+}
+
+sound oq4_vo_tak_adpsero {
+	description	"<Tak:> Adrenaline, ADP, Serotonin... We're nothing but fluid factories to them."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_adpsero.ogg
+}
+
+sound oq4_vo_tak_okgetcls {
+	description	"<Tak:> Ok...I'm getting close..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_okgetcls.ogg
+}
+
+sound oq4_vo_tak_ithinkthis {
+	description	"<Tak:> I think this is it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ithinkthis.ogg
+}
+
+sound oq4_vo_tak_ohshit {
+	description	"<Tak:> Oh shit."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ohshit.ogg
+}
+
+sound oq4_vo_tak_itrigalarm {
+	description	"<Tak:> I triggered an alarm, we are about to have a LOT of company."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_itrigalarm.ogg
+}
+
+sound oq4_vo_tak_onit {
+	description	"<Tak:> On it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_onit.ogg
+}
+
+sound oq4_vo_tak_theyrehere {
+	description	"<Tak:> They're here!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_theyrehere.ogg
+}
+
+sound oq4_vo_tak_theretoomany {
+	description	"<Tak:> There are too many of em'!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_theretoomany.ogg
+}
+
+sound oq4_vo_tak_gotmove {
+	description	"<Tak:> I got him.  They're moving him, but he's close!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gotmove.ogg
+}
+
+sound oq4_vo_tak_notlong {
+	description	"<Tak:> Not long."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_notlong.ogg
+}
+
+sound oq4_vo_tak_thistrack {
+	description	"<Tak:> This is the only place that we can track Strauss from, we need to stay here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_thistrack.ogg
+}
+
+sound oq4_vo_tak_guidede {
+	description	"<Tak:> I'll guide you to Strauss Dekard.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_guidede.ogg
+}
+
+sound oq4_vo_tak_keepmovdek {
+	description	"<Tak:> Keep moving Dekard, you should come across Strauss soon!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_keepmovdek.ogg
+}
+
+sound oq4_vo_tak_directhead {
+	description	"<Tak:> Directly ahead Dekard, Strauss is right in front of you."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_directhead.ogg
+}
+
+sound oq4_vo_tak_hangmom {
+	description	"<Tak:> Hang on a moment...  It's a transport system, looks like it's taking him down into... Damn.  Bio-processing"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hangmom.ogg
+}
+
+sound oq4_vo_tak_actlift {
+	description	"<Tak:> I've activated the lift, Dekard.  It'll take you straight to the bio-processing level.  You better hurry though, doesn't look like Strauss has much time left."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_actlift.ogg
+}
+
+sound oq4_vo_tak_pris_door1 {
+	description	"<Tak:> Let me get this door open."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door1.ogg
+}
+
+sound oq4_vo_tak_pris_door2 {
+	description	"<Tak:> Opening this door"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door2.ogg
+}
+
+sound oq4_vo_tak_pris_door3 {
+	description	"<Tak:> Accessing the door panel"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door3.ogg
+}
+
+sound oq4_vo_tak_pris_door4 {
+	description	"<Tak:> One second for this door"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door4.ogg
+}
+
+sound oq4_vo_tak_pris_door5 {
+	description	"<Tak:> Opening the door"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door5.ogg
+}
+
+sound oq4_vo_tak_pris_door6 {
+	description	"<Tak:> I'll open this door"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_pris_door6.ogg
+}
+
+sound oq4_vo_tak_gotalok {
+	description	"<Tak:> I've got a lock on Strauss."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_gotalok.ogg
+}
+
+sound oq4_vo_tak_keepmvcls {
+	description	"<Tak:> Keep moving, Dekard.  You're getting closer."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_keepmvcls.ogg
+}
+
+sound oq4_vo_tak_straightah {
+	description	"<Tak:> Straight ahead, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_straightah.ogg
+}
+
+sound oq4_vo_tak_chkright {
+	description	"<Tak:> Check the right."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_chkright.ogg
+}
+
+sound oq4_vo_tak_hetoleft {
+	description	"<Tak:> He's to the left."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hetoleft.ogg
+}
+
+sound oq4_vo_tak_closingin {
+	description	"<Tak:> You're closing in on him, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_closingin.ogg
+}
+
+sound oq4_vo_tak_straussdsnt {
+	description	"<Tak:> Strauss doesn't have much time."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_straussdsnt.ogg
+}
+
+sound oq4_vo_tak_watchdek {
+	description	"<Tak:> You're almost there, Dekard.  But I'm seeing some unusual activity on the Strogg network, the process Strauss is going to go through doesn't look good.  Watch yourself, Dekard, we have no idea what's down there."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_watchdek.ogg
+}
+
+sound oq4_vo_tak_dekstrss {
+	description	"<Tak:> Dekard.  Strauss should be just ahead."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekstrss.ogg
+}
+
+sound oq4_vo_tak_holdtgt {
+	description	"<Tak:> Hold tight, Dekard.  We're on our way."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holdtgt.ogg
+}
+
+sound oq4_vo_tak_wontmuch {
+	description	"<Tak:> It won't be much longer, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wontmuch.ogg
+}
+
+sound oq4_vo_tak_evacdek {
+	description	"<Tak:> We just called for an Evac, Dekard.  The dropship's inbound.  Just hold on."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_evacdek.ogg
+}
+
+sound oq4_vo_tak_wecntget {
+	description	"<Tak:> We can't get into the chamber you are in, something is keeping us out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wecntget.ogg
+}
+
+sound oq4_vo_tak_almostshit {
+	description	"<Tak:> Almost there.  We - Shit, they patched the security bypass.  We'll be there as soon as we can, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_almostshit.ogg
+}
+
+sound oq4_vo_tak_yessir6 {
+	description	"<Tak:> Yes sir."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_yessir6.ogg
+}
+
+sound oq4_vo_tak_moving5 {
+	description	"<Tak:> Moving."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_moving5.ogg
+}
+
+sound oq4_vo_tak_rogmoveup {
+	description	"<Tak:> Roger, moving up."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_rogmoveup.ogg
+}
+
+sound oq4_vo_tak_downmin {
+	description	"<Tak:> I'll have this down in a minute"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_downmin.ogg
+}
+
+sound oq4_vo_tak_really2 {
+	description	"<Tak:> Really?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_really2.ogg
+}
+
+sound oq4_vo_tak_damnfast {
+	description	"<Tak:> Damn, that is faster!  Wow.  Thanks."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_damnfast.ogg
+}
+
+sound oq4_vo_tak_givsec {
+	description	"<Tak:> Give it a second."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_givsec.ogg
+}
+
+sound oq4_vo_tak_strssdecrypt {
+	description	"<Tak +use:> Now that we have Strauss, he should be able to decrypt the Strogg data."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_strssdecrypt.ogg
+}
+
+sound oq4_vo_tak_wefndunprot {
+	description	"<Tak (response):> We found an unprotected Nexus access terminal earlier today, downloaded an enormous amount of encrypted Strogg data- data nobody in Sci-tech has ever seen before."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wefndunprot.ogg
+}
+
+sound oq4_vo_tak_docreat {
+	description	"<Tak:> Strauss, do you know what that thing was planning on doing to you?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_docreat.ogg
+}
+
+sound oq4_vo_tak_dekinsci {
+	description	"<Tak:> Dekard, I need you in Sci-tech"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekinsci.ogg
+}
+
+sound oq4_vo_tak_heydekwhenyou {
+	description	"<Tak:> Hey Dekard, when you get a chance, stop by Sci-tech"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_heydekwhenyou.ogg
+}
+
+sound oq4_vo_tak_dekyougoing {
+	description	"<Tak:> Dekard, you're going to want to see the data we've uncovered here in Sci-tech"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekyougoing.ogg
+}
+
+sound oq4_vo_tak_dekwepouringover {
+	description	"<Tak:> Dekard, we've been pouring over the data since Strauss provided the decryption algorithms, and we've come across something really disturbing..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekwepouringover.ogg
+}
+
+sound oq4_vo_tak_numrefvalk {
+	description	"<Tak:> There are a number of references to the Makron, or Makrons, we aren't sure, but more importantly, there is talk of some kind of Makron Guardian, the Strogg refer to it as the Valkaryne."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_numrefvalk.ogg
+}
+
+sound oq4_vo_tak_wemins {
+	description	"<Tak:> We're minutes away from fully decoding this sequence, once that is complete we will..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wemins.ogg
+}
+
+sound oq4_vo_tak_whathellgo {
+	description	"<Tak:> What the hell is going on?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_whathellgo.ogg
+}
+
+sound oq4_vo_tak_dekperi {
+	description	"<Tak +use:> Dekard, get to a perimeter defense gun!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekperi.ogg
+}
+
+sound oq4_vo_tak_ineedtostay {
+	description	"<Tak +use:> I need to stay here and get this data decoded!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ineedtostay.ogg
+}
+
+sound oq4_vo_tak_sorrydekn {
+	description	"<Tak +use:> Sorry Dekard, I need to focus on this data!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sorrydekn.ogg
+}
+
+sound oq4_vo_tak_wefindec {
+	description	"<Tak:> We finished decoding the data about the Makron guardian, AKA the Valkaryne?  She is the reason why another Makron appeared so quickly after the first one fell.  Her entire purpose is to awaken a new Makron when one is destroyed.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wefindec.ogg
+}
+
+sound oq4_vo_tak_valkact {
+	description	"<Tak:> The Valkaryne acts as a data conduit for a newly awakened Makron.  She filters all the data from the Nexus into a new Makron, making sure the Strogg leadership doesn't skip a beat.  This is even more concerning- since she can filter Nexus information directly, it's possible she doesn't need the Nexus like the other Strogg do.  She can function without it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_valkact.ogg
+}
+
+sound oq4_vo_tak_datapoint {
+	description	"<Tak:> The data we found  pointed us to a cryogenic facility where perhaps hundreds of Makrons are stored in stasis, if the Nexus assault is successful - the Valkaryne will just awaken another Makron immediately and we'll be back to square one."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_datapoint.ogg
+}
+
+sound oq4_vo_tak_unfortstrgg {
+	description	"<Tak:> Unfortunately, the Strogg have already begun to shut down access lines to the Cryogenics facility, like a preemptive action in case they detect that the Makron is danger.  Locking mechanisms are shutting down as we speak."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_unfortstrgg.ogg
+}
+
+sound oq4_vo_tak_hundredsmak {
+	description	"<Tak +use:> Hundreds of Makrons...We've got to succeed"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hundredsmak.ogg
+}
+
+sound oq4_vo_tak_letsgodek {
+	description	"<Tak +use:> Let's go Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_letsgodek.ogg
+}
+
+sound oq4_vo_tak_routtocryo {
+	description	"<Tak +use:> The route to the Cryogenics facility is closing as we speak, we have to go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_routtocryo.ogg
+}
+
+sound oq4_vo_tak_srggetmv {
+	description	"<Tak:> Sarge, we gotta get moving!  The Hannibal's about to blow"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_srggetmv.ogg
+}
+
+sound oq4_vo_tak_holyshit {
+	description	"<Tak:> Holy shit!  The hannibal is gone!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_holyshit.ogg
+}
+
+sound oq4_vo_tak_lockclose {
+	description	"<Tak:> Dekard, the locks are closing, you've got to haul ass!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lockclose.ogg
+}
+
+sound oq4_vo_tak_getmvdek {
+	description	"<Tak:> Get moving Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_getmvdek.ogg
+}
+
+sound oq4_vo_tak_youthnklt {
+	description	"<Tak:> You think the LT was onboard?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_youthnklt.ogg
+}
+
+sound oq4_vo_tak_dekwatchout {
+	description	"<Tak:> Dekard, watch out ahead, there's a pit you'll need to boost over or go around!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_dekwatchout.ogg
+}
+
+sound oq4_vo_tak_useboost {
+	description	"<Tak:> Use your boost!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_useboost.ogg
+}
+
+sound oq4_vo_tak_boosting {
+	description	"<Tak:> Boosting!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_boosting.ogg
+}
+
+sound oq4_vo_tak_wedefrt {
+	description	"<Tak:> We're definitely in the right place.  I'm picking up all kinds of EM and data traffic.  Navajas, you think you can blast through this ice wall?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wedefrt.ogg
+}
+
+sound oq4_vo_tak_heysrg {
+	description	"<Tak:> Hmm.  Hey, Sarge.  Look at this.  I don't think this is pure ice... It's got to be a suspended polymer of some kind.  I bet that Strogg Napalm launcher would punch a hole right through it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_heysrg.ogg
+}
+
+sound oq4_vo_tak_hmmsrgna {
+	description	"<Tak:> Hmm.  Hey, Sarge.  Your Strogg Napalm launcher should punch a hole right through it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_hmmsrgna.ogg
+}
+
+sound oq4_vo_tak_weneveloc {
+	description	"<Tak +use:> We never located any information about what the Valkaryne actually looks like, we need to stay on our toes."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_weneveloc.ogg
+}
+
+sound oq4_vo_tak_onceval {
+	description	"<Tak +use:> Once we take care of the Valkaryne, we'll need to destroy the cryogenically frozen Makrons next."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_onceval.ogg
+}
+
+sound oq4_vo_tak_lockload {
+	description	"<Tak +use:> Locked and loaded, Sarge."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lockload.ogg
+}
+
+sound oq4_vo_tak_onesecthr {
+	description	"<Tak:> One second (beat) there..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_onesecthr.ogg
+}
+
+sound oq4_vo_tak_wowlkplc {
+	description	"<Tak:> Wow...look at this place"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wowlkplc.ogg
+}
+
+sound oq4_vo_tak_maynotknw {
+	description	"<Tak:> I may not know as much about the Strogg as Strauss, but from the looks of these supports, we're at the bottom of the facility... Or damn close to it.  The main entrance has to be close."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_maynotknw.ogg
+}
+
+sound oq4_vo_tak_darncomemrk {
+	description	"<Tak:> Darnell, come in...Markswell, this is Falcon squad, can anybody read me?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_darncomemrk.ogg
+}
+
+sound oq4_vo_tak_lookslikecomm {
+	description	"<Tak:> Looks like communications are going to be a bit dodgy down here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lookslikecomm.ogg
+}
+
+sound oq4_vo_tak_lookathis {
+	description	"<Tak:> Look at this!  The Strogg may be crude, but their energy efficiency is staggering.  There's enough liquid cryocene pumping through here to freeze a city."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_lookathis.ogg
+}
+
+sound oq4_vo_tak_goodquest {
+	description	"<Tak:> Good question.."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_goodquest.ogg
+}
+
+sound oq4_vo_tak_iwonder {
+	description	"<Tak:> I wonder how they maintain the temperature differential without compensating for the atmospheric pressure?  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_iwonder.ogg
+}
+
+sound oq4_vo_tak_yourealize {
+	description	"<Tak:> You realize we're the first human eyes to ever see the inside of this facility?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_yourealize.ogg
+}
+
+sound oq4_vo_tak_usecoredis {
+	description	"<Tak:> Dekard, use your core cannon to dislodge those stalactites!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_usecoredis.ogg
+}
+
+sound oq4_vo_tak_darnell {
+	description	"<Tak:> Darnell!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_darnell.ogg
+}
+
+sound oq4_vo_tak_evdwn {
+	description	"<Tak:> Everybody down!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_evdwn.ogg
+}
+
+sound oq4_vo_tak_itcryocfrz {
+	description	"<Tak:> It's cryocene.  They're gonna freeze us alive."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_itcryocfrz.ogg
+}
+
+sound oq4_vo_tak_ddcc {
+	description	"<Tak:> Darnell!  Darnell!  Come in, Come in!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_ddcc.ogg
+}
+
+sound oq4_vo_tak_itmakguard {
+	description	"<Tak:> It's the Makron Guardian, The Valkaryne!  Darnell, fall back!  Fall back!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_itmakguard.ogg
+}
+
+sound oq4_vo_tak_darngethell {
+	description	"<Tak:> Darnell, get the hell outta there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_darngethell.ogg
+}
+
+sound oq4_vo_tak_sheflood {
+	description	"<Tak:> She's flooded the room with cryocene!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sheflood.ogg
+}
+
+sound oq4_vo_tak_wecantlast {
+	description	"<Tak:> Dekard, we can't last much longer!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wecantlast.ogg
+}
+
+sound oq4_vo_tak_cantfeelhand {
+	description	"<Tak:> I can't feel my hands!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_cantfeelhand.ogg
+}
+
+sound oq4_vo_tak_wowcls {
+	description	"<Tak:> Wow, that was close."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_wowcls.ogg
+}
+
+sound oq4_vo_tak_darnman {
+	description	"<Tak:> Good solider?  Darnell was a good man.  Falcon Squad won't be the same with out him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_darnman.ogg
+}
+
+sound oq4_vo_tak_sargehrvalk {
+	description	"<Tak:> Sarge, it's here.  The Valkaryne!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_sargehrvalk.ogg
+}
+
+sound oq4_vo_tak_readingsorts {
+	description	"<Tak:> I'm reading all sorts of data traffic.  Sarge... The Makron is coming online!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_readingsorts.ogg
+}
+
+sound oq4_vo_tak_everover {
+	description	"<Tak:> Everybody, over here!  Look!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_everover.ogg
+}
+
+sound oq4_vo_tak_die {
+	description	"<Tak:> Arrrghh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/tak/tak_die.ogg
+}

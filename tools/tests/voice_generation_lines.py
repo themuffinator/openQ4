@@ -9,14 +9,18 @@ Always checked, from the repository alone:
 - the Valkaryne group has her 37 lines and 6 optional sound effects, each line
   with a preset the tool processes, a hive flag and a target under openQ4's own
   folders, and the effects have durations the sound-effect API accepts;
-- the Darnell group has his 165 lines, dry or helmet, under openQ4's own
-  folder, each installed with its declaration and a lip-sync declaration whose
+- the Darnell group has his 165 lines, dry or through retail Quake 4's radio,
+  under openQ4's own folder, each installed with its declaration and a lip-sync declaration whose
   mouth shapes are well formed, and his setting is wired like hers;
 - the Strauss group has his 25 Awakening lines, dry or heard through his
   transport tube, installed and wired the same way (his combat barks stay
   retail Quake 4's and are not listed);
-- docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell and
-  Strauss entries;
+- the Tak group has his 365 lines, dry or through the radio as each one plays,
+  installed and wired the same way; a line both spoken and played by radio has
+  a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
+- the radio preset carries retail's measured curve, drive and keys;
+- docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell,
+  Strauss and Tak entries;
 - the tool reads its key from ELEVENLABS_API_KEY, never prints it, and knows
   every preset the list uses.
 
@@ -44,6 +48,7 @@ REPAIRS = ROOT / "src/game/awakening/ContentRepairs.inl"
 VALK = "Awakening Valkaryne re-voiced"
 DARN = "Awakening Darnell re-voiced"
 STRAUSS = "Awakening Strauss re-voiced"
+TAK = "Awakening Tak re-voiced"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -114,8 +119,21 @@ def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
         if speech.find("Awakening_RevoicedSound( speech );") > speech.find("Awakening_ContentRepairsActive()"):
             fail(f"{REPAIRS.name}: re-voiced speech must swap before the content-repair gate")
         radio = radio[:radio.find("\n}\n")]
-        if "return Awakening_RevoicedSound( line.recorded );" not in radio or "\t\treturn line.recorded;" in radio:
-            fail(f"{REPAIRS.name}: re-voiced radio lines must swap after the radio repairs")
+        if "return Awakening_RevoicedRadio( line.recorded );" not in radio or "\t\treturn line.recorded;" in radio:
+            fail(f"{REPAIRS.name}: re-voiced radio lines must swap after the radio repairs, to their radio copies")
+        if 'va( "%s_radio", revoiced )' not in repairs or "Awakening_RevoicedSound(" in radio:
+            fail(f"{REPAIRS.name}: the radio must play a line's oq4_<name>_radio copy when it has one")
+        captions = (PACK / f"lipsync/openq4_{voice}.lipsync").read_text(encoding="ascii")
+        declared = (PACK / f"sound/openq4_{voice}.sndshd").read_text(encoding="ascii")
+        for line in valk:
+            if not line.get("radio_copy"):
+                continue
+            copy = Path(line["target"]).with_name(Path(line["target"]).stem + "_radio.ogg").as_posix()
+            body = re.search(r"^sound oq4_" + re.escape(line["shader"]) + r"_radio \{(.*?)^\}", declared, re.M | re.S)
+            if not body or re.findall(r"sound/\S+\.ogg", body.group(1)) != [copy] or not (PACK / copy).is_file():
+                fail(f"{line['id']}: its radio copy must be installed and declared as oq4_{line['shader']}_radio")
+            if f"lipSync subtitle/oq4_{line['shader']}_radio\n" not in captions:
+                fail(f"{line['id']}: its radio copy needs a caption")
         return
     if 'g_awakeningValkaryneVoice( "g_awakeningValkaryneVoice", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL' not in repairs:
         fail(f"{REPAIRS.name}: the voice setting must default to openQ4's voice and be saved")
@@ -203,11 +221,11 @@ def main() -> int:
     if not data["voices"]["darnell"].get("visemes"):
         fail("voice darnell: he speaks face to face, so his profile needs visemes")
     for line in darn:
-        if line["preset"] not in ("human", "helmet") or line.get("shader") != line["id"] or line.get("install") is not True:
-            fail(f"{line['id']}: a Darnell line is dry or helmet and replaces its own shader")
+        if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Darnell line is dry or radio and replaces its own shader")
         if not line["target"].startswith("sound/vo_openq4/darnell/"):
             fail(f"{line['id']}: speech must live under sound/vo_openq4/darnell/")
-    for preset in ("human", "helmet"):
+    for preset in ("human", "radio"):
         if f'preset == "{preset}"' not in tool and f'"{preset}"' not in tool:
             fail(f"{TOOL.name}: no processing for preset {preset}")
     table = doc[doc.find("#### " + DARN):]
@@ -228,10 +246,34 @@ def main() -> int:
         fail(f"{DOC.name}: the {STRAUSS} table does not list the JSON's entries in order")
     check_installed_voice(strauss, "strauss")
 
+    tak = [l for l in data["lines"] if l["group"] == TAK]
+    if len(tak) != 365 or not data.get("voices", {}).get("tak", {}).get("visemes"):
+        fail(f"{TAK}: expected his 365 lines and a tak profile with visemes, found {len(tak)}")
+    for line in tak:
+        if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Tak line is dry or radio and replaces its own shader")
+        if line.get("radio_copy") and line["preset"] != "human":
+            fail(f"{line['id']}: a radio copy belongs to a line spoken face to face")
+        if not line["target"].startswith("sound/vo_openq4/tak/"):
+            fail(f"{line['id']}: speech must live under sound/vo_openq4/tak/")
+        for index, seconds in line.get("static", []):
+            if index < 0 or not 0.1 <= seconds <= 2.0:
+                fail(f"{line['id']}: a static point is a word index and 0.1-2 s")
+    if sum(l["preset"] == "radio" for l in tak) < 100 or not any(l.get("radio_copy") for l in tak):
+        fail(f"{TAK}: his radio lines (m02-m05, m07) must go through the radio")
+    table = doc[doc.find("#### " + TAK):]
+    if doc.find("#### " + TAK) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(tak)] != [l["id"] for l in tak]:
+        fail(f"{DOC.name}: the {TAK} table does not list the JSON's entries in order")
+    check_installed_voice(tak, "tak")
+    # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
+    for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
+        if name not in tool:
+            fail(f"{TOOL.name}: the radio preset needs {name.strip(' =(')}")
+
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

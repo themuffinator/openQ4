@@ -26,8 +26,9 @@ effects).
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
 | Awakening Strauss re-voiced | 25 | 2,918 | required, decided 29 November | Strauss (designed) |
-| **Required** | **305** | **12,941** | | |
-| **Everything** | **434 (+6 sound effects)** | **14,566** | | |
+| Awakening Tak re-voiced | 365 | 19,644 | required, decided 29 November | Tak (designed), 138 lines through retail's radio |
+| **Required** | **670** | **32,585** | | |
+| **Everything** | **799 (+6 sound effects)** | **34,210** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -328,7 +329,10 @@ the game's dialogue). `helmet` is for the 12 radio lines whose alpha takes are
 cut below 250 Hz, as the races' helmet radio and Cryofac's radio are: a
 320 Hz high-pass, a 7 kHz low-pass and a little drive. The installed takes
 run 0.63-9.42 s, at -13.6 to -11.9 dBFS while speaking, peaks -3.8 to
--0.8 dBFS.
+-0.8 dBFS. **Since 29 November** every line the radio plays (32, plus his
+death cry and the two unplayed race lines, 35 in all) goes through
+[retail Quake 4's radio](#retail-quake-4s-radio) instead, re-processed from
+the same takes; `helmet` is no longer used.
 
 ### In the game (28 November 2026)
 
@@ -492,6 +496,192 @@ setting's wiring.
   rescue were not played through; their lines resolve through the same swap.
 - A save keeps the keys its level started with.
 - Vulkan, Linux and macOS were not run.
+
+## Tak re-voiced
+
+**Decision (the user, 29 November 2026).** Tak, the squad's Sci-Tech and the
+expansion's main speaker, gets a new voice for every line he has: all 365, the
+364 the alpha recorded and `vo_tak_tre_needocver`, which it never did. The
+character brief is [The Awakening's characters](awakening-characters.md#tak);
+his radio lines go through [retail Quake 4's radio](#retail-quake-4s-radio).
+
+### The voice
+
+The profile is `voices.tak` in the line list. The user designed the voice in
+the ElevenLabs app; the account lists it as `generated`, which
+`elevenlabs_voice.py voice` checks before recording its id.
+
+- **Description** (498 characters, the user's final text): "Bright,
+  quick-witted American soldier of east Asian descent in his mid-twenties,
+  his squad's tech specialist and resident genius. Light, clear tenor, eager
+  and articulate; rattles off long technical explanations with genuine delight
+  and exact jargon, never sounding like an announcer. Snaps into crisp,
+  clipped callouts under fire. Easily awed, more wide-eyed wonder than anger;
+  warm, loyal and modest underneath, with a teasing sense of humor. Clean
+  studio recording, no music or background noise."
+- **Preview text** (387 characters): original lines in his two registers, the
+  eager explainer and the clipped callout, not the game's dialogue.
+- **Speech:** `eleven_v3`, stability 0.5, similarity 0.8, speed 1.05 (the
+  alpha's take runs 4.6 words a second).
+- **Performance tags** on 144 lines: `[shouting]` on exclaimed barks of
+  five words or fewer; effort and death tags on his three wordless lines; and
+  moods where the scene asks: wonder in Cryofac (`[in awe]`, `[curious]`),
+  delight at the Nexus data and the walkers (`[excited]`), horror in the bio
+  labs (`[horrified]`, `[disgusted]`), panic as the cryocene floods, `[sad]`
+  for Darnell, `[teasing]` for Navajas. Captions keep the original text; a
+  few spoken texts fix the script's typos ("Good solider") or speak its
+  breaks.
+
+### How his lines play
+
+Each line's preset follows the way it reaches the player (the inventory reads
+every script, openQ4's own included):
+
+- **Dry (`human`), 227 lines:** everything spoken face to face, from the
+  trenches to his death in Cryofac.
+- **Radio, 138 lines:** the 76 a `func_radiochatter` plays (the Nexus
+  download in m02, the air battle in m03, guiding Dekard to Strauss in m04-m05,
+  the races in m07), the four tracking calls openQ4's m05 repair plays, and the
+  unplayed lines whose scene is on the radio (m03's vector callouts, m05's and
+  m07's calls, m06's calls to Sci-Tech).
+- **Both:** `vo_tak_ltsgo2` and `vo_tak_thatalarmb` are spoken face to face in
+  one place and played by radio in another, so they install dry with radio
+  copies (`oq4_<name>_radio`), which the radio plays.
+- **Static:** `vo_tak_almostdown` and `vo_tak_thatdatserious` break up as the
+  Nexus guardian arrives, as the script writes them; their radio takes turn the
+  marked words into crackle.
+
+### Generating
+
+`speak --takes 3` produced 1,095 takes (58,932 characters) on the paid plan,
+one take of every line before the next, so a credit stop would have left whole
+sets. Each line's take is the one nearest the alpha's in length
+(`.tmp/voice/tak/picks.json`; a listening pass can change it): chosen takes
+run a median 1.04 times the original's length, 0.50-2.34, the extremes his
+wordless efforts and one-word barks. A sweep of every take found none silent
+or cut short; 31 chosen takes, all shouted barks, reach full scale in the
+generated audio itself.
+
+Lip sync and alignment are Darnell's (local alignment, the original visemes
+retimed per word); a radio line's words start after its key-up, which install
+allows for. The installed takes run 0.39-18.76 s, 17.0 minutes in all, at
+-13.9 to -9.3 dBFS while speaking (the radio lines are the hotter ones, as
+retail's are), peaks -5.0 to -0.5 dBFS.
+
+### In the game (29 November 2026)
+
+- **Audio.** 367 Ogg Vorbis files under `sound/vo_openq4/tak/`, 14.4 MB: a
+  take for each of his 365 lines and the radio copies of the two played both
+  ways. `pak3.pk4` grows from 13.5 to 27.6 MB. `install` now writes a long
+  take in blocks (handed a 10 s take in one write, libvorbis overflowed its
+  stack on Windows), and leaves a take whose processed audio has not changed
+  alone, since every Vorbis encode draws a new stream serial.
+- **Declarations.** `sound/openq4_tak.sndshd` declares `oq4_<name>` for each
+  line and `oq4_<name>_radio` for the two copies; `lipsync/openq4_tak.lipsync`
+  gives each line its caption and retimed visemes, and each copy its caption
+  (`subtitle/oq4_<name>_radio`). Both files are pak3's required files.
+- **The swap** is Darnell's (`ContentRepairs.inl`, "Re-voiced characters"),
+  with its own setting, `g_awakeningTakVoice`, saved and on by default. The
+  radio path (`Awakening_RecordedLine`) asks `Awakening_RevoicedRadio`, which
+  prefers a line's radio copy; the key swap at spawn loads that copy and its
+  caption with the level, so the radio never loads them late.
+
+Validation, on a hidden Windows x64 runtime built from this tree
+(`.tmp/runtime/awakening-tak`, its own savepath), no sound device
+(`ALSOFT_DRIVERS=null`), `s_showStartSound`, `s_logSpeech`, `fas_debug`, the
+setting given on every launch (it is saved, so a probe that turns it off
+would otherwise leave it off for the next):
+
+| Probe | Result |
+| --- | --- |
+| `tak_m04` | In the prison, `openq4_testSpeak tak` plays `oq4_vo_tak_hangonlord` and `oq4_vo_tak_thatalarmb` face to face as dialogue with captions; the map's own scene plays `oq4_vo_tak_dekletmstrg`. The radio plays `oq4_vo_tak_thatalarmb_radio` (its copy, authored caption) and `oq4_vo_tak_keepmovdek`. No new warnings. |
+| `tak_m04off` | `g_awakeningTakVoice 0`: the same calls play the alpha's `vo_tak_*`, on the radio too. |
+| `tak_m04static` | The two lines that break up into static play their radio takes, with captions. (On m02's own radio the probe stalls as the level starts, before any line; the radio path is the same.) |
+| `tak_m03` | The air battle's radio plays `oq4_vo_tak_hol60inb` and `oq4_vo_tak_flyers9oclock`. |
+| `tak_m05` | openQ4's tracking repair plays `oq4_vo_tak_gotalok`; the mission's radio plays `oq4_vo_tak_moving5`. |
+| `tak_m08` | In Cryofac, `oq4_vo_tak_lookathis`, the map's own `oq4_vo_tak_wedefrt` and his death cry (`oq4_vo_tak_die`) play face to face. |
+
+`tools/tests/voice_generation_lines.py` checks his 365 entries, each installed
+take and copy, their declarations and captions, his setting, the radio path's
+preference for copies, and that the radio preset carries retail's measured
+curve, drive, correction and keys.
+
+**Limits.**
+
+- Nothing has been listened to: the takes, the picks, the lip sync and the
+  radio are measured, not heard. 31 chosen takes, all shouted barks, reach full
+  scale in ElevenLabs' own output.
+- About 140 radio lines of the alpha's actors (Markswell 50, Vansen 31,
+  Navajas 16, marines, Fox squad, pilots) are still dry; openQ4 ships none of
+  their recordings, so the effect would have to be applied as the game plays
+  them.
+- openQ4's voices are not flagged `SSF_VO` (it follows the `sound/vo/` path);
+  the dialogue path and the radio channel already route them as voice.
+- A save keeps the keys its level started with.
+- Vulkan, Linux and macOS were not run.
+
+## Retail Quake 4's radio
+
+**Request (the user, 29 November 2026).** Many of The Awakening's radio voices
+lack a radio effect; openQ4's must closely match legacy Quake 4's. The alpha's
+radio lines are mostly dry studio takes (Tak's 76: median low end -7 dB below
+250 Hz, the same as his face-to-face lines), and `func_radiochatter` plays a
+sound as it is, so nothing in the engine adds the effect.
+
+### Measured from retail
+
+Retail ships 643 squad lines twice: dry, and as a `helmet/` copy that its
+`<shader>_h` declarations play over the helmet radio (`zpak_english.pk4`). 60
+pairs, measured against each other:
+
+- **The band.** The copy keeps 0.8-2.2 kHz, peaking at 1.0-1.3 kHz with a
+  second peak near 2 kHz and a dip at 1.6 kHz; it is about 25 dB down at
+  400-600 Hz, 37-42 dB down under 250 Hz and 25-30 dB down at 3-6 kHz.
+- **The drive.** Speech's crest factor falls from 13.9 to 11.8 dB; the copy
+  speaks about 2 dB hotter (active level -10.4 against -12.7 dBFS) and its
+  peaks clip.
+- **The keys.** 41 of 60 copies open with the same 80 ms key-up and 55 close
+  with the same key-down: two clicks ringing at 1.1 and 1.9 kHz over a faint,
+  band-limited hiss, then the gate shuts. The key-down follows the last word
+  by about 50 ms. Retail has no separate sound for them; each copy carries its
+  own.
+- **No hiss under speech.** The copies' noise floor (-45.7 dB) is the dry
+  lines' (-47.2 dB).
+
+### The `radio` preset
+
+`elevenlabs_voice.py`'s `radio` preset rebuilds that chain on openQ4's own
+audio; none of retail's audio is copied. The measured curve becomes a
+minimum-phase filter (the set rings after a click, never before), then a
+`tanh` drive (1.8), then a correction fitted by processing retail's own dry
+lines and matching their helmet copies band by band: the drive's harmonics and
+the curve's noisy low end, which a transfer measurement cannot see. The keys
+are synthesised (fixed seeds, so every line keys alike, as retail's do) from
+clicks and hiss through the same chain, timed and levelled to retail's 10 ms
+envelopes. A lookahead limiter, not a waveshaper, holds the peaks under
+-0.5 dBFS, so it adds no harmonics of its own.
+
+Retail's dry lines through the preset, against retail's helmet copies of the
+same lines:
+
+| Measure | openQ4 | Retail |
+| --- | --- | --- |
+| Band levels, 300 Hz-6 kHz (1/3 octave) | median 0.3 dB, worst 0.8 dB from retail | |
+| Crest factor (speech) | 11.9 dB | 11.6 dB |
+| Active level | -11.0 dBFS | -10.4 dBFS (its peaks clip) |
+| Key-up, 10 ms frames (dB) | -20 -11 -17 -14 -13 -26 -29 -25 | -22 -10 -19 -17 -15 -31 -29 -27 |
+| Key-down, 10 ms frames (dB) | -47 -45 -45 -44 -38 -12 -19 -22 -24 -30 -10 | -45 -47 -52 -54 -39 -12 -17 -26 -31 -30 -13 |
+
+A line whose script breaks up into static (two of Tak's m02 lines) carries
+`static` points: the span from a word's start becomes crackle before the
+radio colours it. A line both spoken face to face and played by radio installs
+dry with a radio copy, `oq4_<name>_radio`, which the radio plays
+(`Awakening_RevoicedRadio`).
+
+Darnell's 35 radio lines, installed dry or through a rough helmet filter on
+28 November, now go through the preset too (re-processed from the same
+takes; no new generation). The alpha's actors' radio lines are still dry:
+their recordings are the alpha's, and openQ4 ships none of them.
 
 ## Decisions before generating
 
@@ -923,10 +1113,10 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_dar_tre_stroggturrets` | darnell | This channel is directly in line with the Strogg turrets. | human; m01_stranarus_trench; original 2.3 s |
 | `vo_dar_tre_shreds` | darnell | They'll tear us to shreds unless we move while they reload. | human; m01_stranarus_trench; original 2.67 s |
 | `vo_dar_tre_movereload` | darnell | We need to move while they are reloading! | human; m01_stranarus_trench; original 1.66 s |
-| `vo_darn_ltmitchwnd` | darnell | Lieutenant, Mitchell has stabilized the wounded, we are pushing into the facility | human; m02_trian; plays by radio; original 4.24 s |
-| `vo_darn_yessir` | darnell | Yes sir. | human; m02_trian; plays by radio; original 0.86 s |
-| `vo_darn_mitchlocterm` | darnell | Darnell here, Mitchell and I have located a terminal that Tak needs to ID for data mining, could be paydirt. | human; m02_trian; plays by radio; original 5.9 s |
-| `vo_darn_copylttell` | darnell | Copy Lieutenant, tell that pair to double time it, we've got some company down here. | human; m02_trian; plays by radio; original 3.89 s |
+| `vo_darn_ltmitchwnd` | darnell | Lieutenant, Mitchell has stabilized the wounded, we are pushing into the facility | radio; m02_trian; plays by radio; original 4.24 s |
+| `vo_darn_yessir` | darnell | Yes sir. | radio; m02_trian; plays by radio; original 0.86 s |
+| `vo_darn_mitchlocterm` | darnell | Darnell here, Mitchell and I have located a terminal that Tak needs to ID for data mining, could be paydirt. | radio; m02_trian; plays by radio; original 5.9 s |
+| `vo_darn_copylttell` | darnell | Copy Lieutenant, tell that pair to double time it, we've got some company down here. | radio; m02_trian; plays by radio; original 3.89 s |
 | `vo_darn_gladjoin` | darnell | Glad you two could join us! | human; m02_trian; original 1.68 s |
 | `vo_darn_calmmitch` | darnell | Calm down Mitch. | human; m02_trian; original 1.08 s |
 | `vo_darn_strogg3` | darnell | [shouting] Strogg! | human; m02_trian; original 0.95 s |
@@ -944,25 +1134,25 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_dekhrry` | darnell | [shouting] Dekard, hurry up! | human; m02_trian; original 1.06 s |
 | `vo_darn_comondek` | darnell | Come on Dekard, we can't hold this any longer! | human; m02_trian; original 2.86 s |
 | `vo_darn_pain2` | darnell | [grunts in pain] Ugh! | human; m02_trian; original 1.17 s |
-| `vo_darn_takmeetmarks` | darnell | Tak, Dekard, we're meeting back up with Markswell and Navajas, you should keep moving | human; m02_trian; plays by radio; original 4.06 s |
+| `vo_darn_takmeetmarks` | darnell | Tak, Dekard, we're meeting back up with Markswell and Navajas, you should keep moving | radio; m02_trian; plays by radio; original 4.06 s |
 | `vo_darn_itnotthatbg` | darnell | It's not that big, the REAL big ones take more than just Dekard here to take down! | human; m02_trian; original 3.84 s |
 | `vo_darn_alrightvans` | darnell | Allright! Vansen's back, this time with some heavier air support firepower! | human; m02_trian; original 4.1 s |
 | `vo_darn_townsatk` | darnell | Townsend and Atkins weren't so lucky. | human; m03_airassault; original 1.96 s |
 | `vo_darn_goodhobtakdek` | darnell | [shouting] Good job Tak and Dekard! | human; m03_airassault; original 1.44 s |
 | `vo_darn_whathellwar` | darnell | What the hell, this war just took ten steps in the wrong direction. | human; m03_airassault; original 3.61 s |
 | `vo_darnell_wetwomen` | darnell | [shouting] We're two men short! | human; m03_airassault; original 1.29 s |
-| `vo_darn_topsideturr` | darnell | Topside turret good to go. | human; m03_airassault; plays by radio; original 1.84 s |
+| `vo_darn_topsideturr` | darnell | Topside turret good to go. | radio; m03_airassault; plays by radio; original 1.84 s |
 | `vo_darn_gotalock` | darnell | I got a lock. Strogg down. | human; m03_airassault; original 1.75 s |
-| `vo_darn_watchtarg` | darnell | Watch out, Dekard, target headed your way. | human; m03_airassault; plays by radio; original 2.31 s |
-| `vo_darn_flydown` | darnell | Flyer down. | human; m03_airassault; plays by radio; original 1.06 s |
+| `vo_darn_watchtarg` | darnell | Watch out, Dekard, target headed your way. | radio; m03_airassault; plays by radio; original 2.31 s |
+| `vo_darn_flydown` | darnell | Flyer down. | radio; m03_airassault; plays by radio; original 1.06 s |
 | `vo_darn_destdown` | darnell | Destroyer down. | human; m03_airassault; original 1.25 s |
-| `vo_darn_threemore` | darnell | Three more down. | human; m03_airassault; plays by radio; original 1.2 s |
+| `vo_darn_threemore` | darnell | Three more down. | radio; m03_airassault; plays by radio; original 1.2 s |
 | `vo_darn_cannonsuseless` | darnell | Cannons are useless, I'm switching to missiles. | human; m03_airassault; original 2.3 s |
-| `vo_darn_illkeepcov` | darnell | I'll keep us covered, go Dekard. | human; m03_airassault; plays by radio; original 1.77 s |
+| `vo_darn_illkeepcov` | darnell | I'll keep us covered, go Dekard. | radio; m03_airassault; plays by radio; original 1.77 s |
 | `vo_darn_rogerthtlt` | darnell | Roger that lieutenant. | human; m03_airassault; original 1.23 s |
-| `vo_darn_shitgunsdead` | darnell | Shit, my guns are dead, missiles are dead too. | human; m03_airassault; plays by radio; original 2.71 s |
-| `vo_darn_sittduck` | darnell | Come on Dekard, we're sitting ducks here! | human; m03_airassault; plays by radio; original 2.31 s |
-| `vo_darn_firingweback` | darnell | [shouting] Firing! We're back up! | human; m03_airassault; plays by radio; original 1.75 s |
+| `vo_darn_shitgunsdead` | darnell | Shit, my guns are dead, missiles are dead too. | radio; m03_airassault; plays by radio; original 2.71 s |
+| `vo_darn_sittduck` | darnell | Come on Dekard, we're sitting ducks here! | radio; m03_airassault; plays by radio; original 2.31 s |
+| `vo_darn_firingweback` | darnell | [shouting] Firing! We're back up! | radio; m03_airassault; plays by radio; original 1.75 s |
 | `vo_darn_ishldbrt` | darnell | I should've brought my shotgun for this shit. | human; m04_prison, Darnell +use; original 2.02 s |
 | `vo_darn_justlikeold` | darnell | Just like the good old days eh Deckard? | human; m04_prison, Darnell +use; original 1.64 s |
 | `vo_darn_letsgetmov` | darnell | [shouting] Let's get movin! | human; m04_prison, Darnell +use; original 0.95 s |
@@ -971,10 +1161,10 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_overhere3` | darnell | Over here. | human; m04_prison; original 0.88 s |
 | `vo_darn_thistunn` | darnell | This tunnel is some kind of heat exchanger, your cold cannon should allow you to bypass the high temperature exhaust. | human; m04_prison; original 4.92 s |
 | `vo_darn_imonit` | darnell | I'm on it. Cover me. | human; m04_prison; original 1.23 s |
-| `vo_darn_iseeit` | darnell | I see it. | human; m04_prison; plays by radio; original 0.72 s |
-| `vo_darn_gettclose` | darnell | Getting close. | human; m04_prison; plays by radio; original 0.76 s |
-| `vo_darn_almostthr` | darnell | Almost there. | human; m04_prison; plays by radio; original 0.84 s |
-| `vo_darn_gotitkeep` | darnell | Got it. Keep 'em off me 'til I get back. | human; m04_prison; plays by radio; original 1.97 s |
+| `vo_darn_iseeit` | darnell | I see it. | radio; m04_prison; plays by radio; original 0.72 s |
+| `vo_darn_gettclose` | darnell | Getting close. | radio; m04_prison; plays by radio; original 0.76 s |
+| `vo_darn_almostthr` | darnell | Almost there. | radio; m04_prison; plays by radio; original 0.84 s |
+| `vo_darn_gotitkeep` | darnell | Got it. Keep 'em off me 'til I get back. | radio; m04_prison; plays by radio; original 1.97 s |
 | `vo_darn_lookcondits` | darnell | Look at these conditions. | human; m04_prison; original 1.63 s |
 | `vo_darn_anystrauss` | darnell | Are any of these Strauss? | human; m04_prison; original 1.36 s |
 | `vo_darn_falcsqenroute` | darnell | This is Falcon squad, en route to your location. | human; m04_prison; original 2.35 s |
@@ -995,7 +1185,7 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_navamarkwhr` | darnell | Navajas, Markswell, where are you? | human; m04_prison; original 1.67 s |
 | `vo_darn_howlongwe` | darnell | How long do we have? | human; m04_prison; original 0.91 s |
 | `vo_darn_wegotincom` | darnell | We've got incoming! The Strogg are trying get back in here! | human; m04_prison; original 2.46 s |
-| `vo_darn_foxmeet` | darnell | Dekard, Tak needs to stay at the control terminal if he's going to keep tracking Strauss. Navajas and I will hold this position with him. I've sent Mitchell and a member of Fox squad to meet up with you. | human; m04_prison; plays by radio; original 8.68 s |
+| `vo_darn_foxmeet` | darnell | Dekard, Tak needs to stay at the control terminal if he's going to keep tracking Strauss. Navajas and I will hold this position with him. I've sent Mitchell and a member of Fox squad to meet up with you. | radio; m04_prison; plays by radio; original 8.68 s |
 | `vo_darn_dammitch` | darnell | [sad] Damn, Mitchell...This was his first tour. We can't just leave him here.. | human; m05_bio; original 4.23 s |
 | `vo_darn_roomclr` | darnell | Room clear, Tak, Navajas, move up with Strauss. | human; m05_bio; original 2.58 s |
 | `vo_darn_allclr` | darnell | All clear. | human; m05_bio; original 0.7 s |
@@ -1012,24 +1202,23 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_notime` | darnell | [shouting] No time to chat now! | human; m06_mcc, Darnell +use; original 1.0 s |
 | `vo_darn_getmv` | darnell | [shouting] Let's get moving! | human; m06_mcc, Darnell +use; original 0.8 s |
 | `vo_darn_comeon5` | darnell | [shouting] Come on! | human; m06_mcc, Darnell +use; original 0.65 s |
-| `vo_darn_reactcrit` | darnell | If those reactors go critical; it's gonna blow a crater in this place a half mile wide. | human; m07_race; plays by radio; original 3.65 s |
-| `vo_darn_ihopeshipt` | darnell | [sad] I hope everybody got out before the ship went up. | helmet; m07_race; plays by radio; original 2.0 s |
-| `vo_darn_haulassdeklk` | darnell | Haul ass Dekard, the locks are closing! | helmet; m07_race; plays by radio; original 1.86 s |
-| `vo_darn_gettocryo` | darnell | Get to the Cryogenics facility as fast as possible Dekard! | helmet; m07_race; plays by radio; original 2.65 s |
-| `vo_darn_sargeem` | darnell | Sarge, I've got residual EM interference wrecking havoc with my guidance systems. Me and the rest of Anchor squad are taking the secondary approach vector. | helmet; m07_race; plays by radio; original 6.75 s |
-| `vo_darn_shitlock` | darnell | Shit, the lock is closed! Dekard didn't make it! | helmet; m07_race; plays by radio; original 2.48 s |
-| `vo_darn_harvest` | darnell | [shouting] Harvester! | helmet; m07_race; original 0.88 s |
-| `vo_darn_wealmost` | darnell | We're almost to the Cryogenics facility, ETA three minutes. | helmet; m07_race; plays by radio; original 3.0 s |
-| `vo_darn_lookout2` | darnell | [shouting] Look out! | helmet; m07_race; original 0.74 s |
-| `vo_darn_private` | darnell | [cocky] This a private party or is anyone invited? | human; m08_cryo; plays by radio; original 1.95 s |
-| `vo_darn_aliveprime` | darnell | Alive and Prime-Time, Tak. It was tough ride, though, we lost a few men en route. We've already split formation, and my fireteam's already headed your way | helmet; m08_cryo; plays by radio; original 7.34 s |
-| `vo_darn_whatmattb` | darnell | [cocky] What's the matter, boys? Things get a little drafty and you come crying to Uncle Darnell. So, you gonna thank me now, or later. | human; m08_cryo; plays by radio; original 6.2 s |
-| `vo_darn_solaterthn` | darnell | [sarcastic] So... later then. | human; m08_cryo; plays by radio; original 1.7 s |
-| `vo_darn_therecryoc` | darnell | There... the cryocene should be clearing. | helmet; m08_cryo; plays by radio; original 2.05 s |
-| `vo_darn_noprobfiretm` | darnell | No problem, my fireteam is moving ahead, we should meet up shortly | helmet; m08_cryo; plays by radio; original 3.32 s |
-| `vo_darn_holyshitcold` | darnell | [laughs] Holy shit is it cold in here. Dekard, I guess it's your turn to save my ass. Damn, karma's a bitch. Now, don't go thinking that - What the hell is that? | human; m08_cryo; plays by radio; original 9.13 s |
-| `vo_darn_die` | darnell | [screams in agony] Arrrghh! | helmet; m08_cryo; original 0.95 s |
-
+| `vo_darn_reactcrit` | darnell | If those reactors go critical; it's gonna blow a crater in this place a half mile wide. | radio; m07_race; plays by radio; original 3.65 s |
+| `vo_darn_ihopeshipt` | darnell | [sad] I hope everybody got out before the ship went up. | radio; m07_race; plays by radio; original 2.0 s |
+| `vo_darn_haulassdeklk` | darnell | Haul ass Dekard, the locks are closing! | radio; m07_race; plays by radio; original 1.86 s |
+| `vo_darn_gettocryo` | darnell | Get to the Cryogenics facility as fast as possible Dekard! | radio; m07_race; plays by radio; original 2.65 s |
+| `vo_darn_sargeem` | darnell | Sarge, I've got residual EM interference wrecking havoc with my guidance systems. Me and the rest of Anchor squad are taking the secondary approach vector. | radio; m07_race; plays by radio; original 6.75 s |
+| `vo_darn_shitlock` | darnell | Shit, the lock is closed! Dekard didn't make it! | radio; m07_race; plays by radio; original 2.48 s |
+| `vo_darn_harvest` | darnell | [shouting] Harvester! | radio; m07_race; original 0.88 s |
+| `vo_darn_wealmost` | darnell | We're almost to the Cryogenics facility, ETA three minutes. | radio; m07_race; plays by radio; original 3.0 s |
+| `vo_darn_lookout2` | darnell | [shouting] Look out! | radio; m07_race; original 0.74 s |
+| `vo_darn_private` | darnell | [cocky] This a private party or is anyone invited? | radio; m08_cryo; plays by radio; original 1.95 s |
+| `vo_darn_aliveprime` | darnell | Alive and Prime-Time, Tak. It was tough ride, though, we lost a few men en route. We've already split formation, and my fireteam's already headed your way | radio; m08_cryo; plays by radio; original 7.34 s |
+| `vo_darn_whatmattb` | darnell | [cocky] What's the matter, boys? Things get a little drafty and you come crying to Uncle Darnell. So, you gonna thank me now, or later. | radio; m08_cryo; plays by radio; original 6.2 s |
+| `vo_darn_solaterthn` | darnell | [sarcastic] So... later then. | radio; m08_cryo; plays by radio; original 1.7 s |
+| `vo_darn_therecryoc` | darnell | There... the cryocene should be clearing. | radio; m08_cryo; plays by radio; original 2.05 s |
+| `vo_darn_noprobfiretm` | darnell | No problem, my fireteam is moving ahead, we should meet up shortly | radio; m08_cryo; plays by radio; original 3.32 s |
+| `vo_darn_holyshitcold` | darnell | [laughs] Holy shit is it cold in here. Dekard, I guess it's your turn to save my ass. Damn, karma's a bitch. Now, don't go thinking that - What the hell is that? | radio; m08_cryo; plays by radio; original 9.13 s |
+| `vo_darn_die` | darnell | [screams in agony] Arrrghh! | radio; m08_cryo; original 0.95 s |
 #### Awakening Strauss re-voiced (25 clips, 2918 characters)
 
 | ID | Voice | Text | Notes |
@@ -1059,3 +1248,373 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_strauss_itoldcmdint` | strauss | [strong German accent] I've told command time and time again, it's intellect that will win this war | human; m06_mcc; original 3.99 s |
 | `vo_strauss_youshouldcmd` | strauss | [strong German accent] You should be commended for your skills Sergeant, had I succumbed to the Strogg, this war would be over | human; m06_mcc; original 4.81 s |
 | `vo_strauss_waitingrh` | strauss | [strong German accent] I'm waiting on the rest of Rhino squad for our Nexus briefing, it was good to meet you Sergeant Chase | human; m06_mcc; original 4.37 s |
+
+#### Awakening Tak re-voiced (365 clips, 19644 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_tak_heycorptak` | tak | [cocky] Hey Corporal! The name is Tak. And unlike some grunts, Sci-Tech is always ready to go. | human; m01_stranarus_trench; original 4.53 s |
+| `vo_tak_yessir1` | tak | [shouting] Yes sir! | human; m01_stranarus_trench; original 0.72 s |
+| `vo_tak_linesec` | tak | [shouting] Line secure! | human; m01_stranarus_trench; original 0.91 s |
+| `vo_tak_okmitchout` | tak | [shouting] Okay Mitchell, you're out! Go! | human; m01_stranarus_trench; original 1.81 s |
+| `vo_tak_outsecsarge` | tak | I'll have you out in a second sarge. | human; m01_stranarus_trench; original 1.7 s |
+| `vo_tak_almostth` | tak | Almost there. | human; m01_stranarus_trench; original 0.77 s |
+| `vo_tak_gotitdek` | tak | [shouting] Got it! Dekard, let's go! | human; m01_stranarus_trench; original 1.56 s |
+| `vo_tak_dek1` | tak | [shouting] Dekard! | human; m01_stranarus_trench; original 0.61 s |
+| `vo_tak_dekthiswy` | tak | [shouting] Dekard, This way! | human; m01_stranarus_trench; original 1.22 s |
+| `vo_tak_quiteop` | tak | Quite an operation for your first command eh Sarge? | human; m01_stranarus_trench, Tak +use; original 2.5 s |
+| `vo_tak_marksregrp` | tak | Markswell wants us to regroup. | human; m01_stranarus_trench, Tak +use; original 1.7 s |
+| `vo_tak_dntrecallsci` | tak | [sarcastic] I don't recall the Sci-Tech job description including anything like this | human; m01_stranarus_trench, Tak +use; original 3.3 s |
+| `vo_tak_strg1` | tak | [shouting] Strogg! | human; m01_stranarus_trench; original 0.85 s |
+| `vo_tak_openfr1` | tak | [shouting] Open Fire! | human; m01_stranarus_trench; original 1.05 s |
+| `vo_tak_lookout1` | tak | [shouting] Look out! | human; m01_stranarus_trench; original 0.77 s |
+| `vo_tak_deklkout1` | tak | [shouting] Dekard! Look out! | human; m01_stranarus_trench; original 0.94 s |
+| `vo_tak_kpmov2` | tak | [shouting] Keep moving, we're almost there! | human; m01_stranarus_trench; original 1.4 s |
+| `vo_tak_almsthr2` | tak | Almost there. | human; m01_stranarus_trench; original 1.02 s |
+| `vo_tak_tkcov2` | tak | [shouting] Take cover! | human; m01_stranarus_trench; original 0.87 s |
+| `vo_tak_strgturrs2` | tak | The Strogg turrets are on us, get down! | human; m01_stranarus_trench; original 2.27 s |
+| `vo_tak_letsgetwlk` | tak | Let's get to those walkers. | human; m01_stranarus_trench, Tak +use; original 1.55 s |
+| `vo_tak_letsget1walk` | tak | Let's get to that walker. | human; m01_stranarus_trench, Tak +use; original 1.18 s |
+| `vo_tak_ihopethosewl` | tak | I hope those walkers aren't too beat up | human; m01_stranarus_trench, Tak +use; original 1.72 s |
+| `vo_tak_ihopethat` | tak | I hope that walker isn't too beat up | human; m01_stranarus_trench, Tak +use; original 1.86 s |
+| `vo_tak_weneedmvsrg` | tak | We need to keep moving Sarge. | human; m01_stranarus_trench, Tak +use; original 1.56 s |
+| `vo_tak_alwaysblow` | tak | [teasing] Always trying to blow something up eh Navajas? I'll get it open. | human; m01_stranarus_trench; original 3.19 s |
+| `vo_tak_gimmeasec` | tak | Gimme a second. | human; m01_stranarus_trench; original 1.02 s |
+| `vo_tak_therewego` | tak | There we go. See no need for | human; m01_stranarus_trench; original 1.53 s |
+| `vo_tak_whoa` | tak | [surprised] Whoa! | human; m01_stranarus_trench; original 0.71 s |
+| `vo_tak_whewcls` | tak | [relieved] Whew, that was close! | human; m01_stranarus_trench; original 1.35 s |
+| `vo_tak_whattht` | tak | What's that? | human; m01_stranarus_trench; original 0.8 s |
+| `vo_tak_strggweapnseen` | tak | [curious] This is a Strogg weapon I've never seen before, some kind of cold fire cannon. Here Sarge, I'm sure you can make better use of this than I can. | human; m01_stranarus_trench; original 6.48 s |
+| `vo_tak_notfrmhr` | tak | Not from here. This terminal is shot. | human; m01_stranarus_trench; original 2.23 s |
+| `vo_tak_letmegetbr` | tak | Let me get this bridge up. | human; m01_stranarus_trench; original 1.04 s |
+| `vo_tak_almskeepoff` | tak | Almost got it. Keep em off me! | human; m01_stranarus_trench; original 1.71 s |
+| `vo_tak_navaclrdeb` | tak | Navajas, can you clear this debris? | human; m01_stranarus_trench; original 1.84 s |
+| `vo_tak_getttherdiff` | tak | Getting there's going to be difficult. Strogg resistance is intense. | human; m01_stranarus_trench; original 3.07 s |
+| `vo_tak_thatcoldfire` | tak | Dekard, that cold fire Strogg weapon should be able to tame this fire. | human; m01_stranarus_trench; original 3.4 s |
+| `vo_tak_dekclrfirecld` | tak | Dekard, you can clear this fire with that Strogg cold fire weapon. | human; m01_stranarus_trench; original 3.07 s |
+| `vo_tak_goodjbdek` | tak | [shouting] Good job Dekard! | human; m01_stranarus_trench; original 1.25 s |
+| `vo_tak_ltrazor16` | tak | Lieutenant, we've located the Razor 16 dropship, no survivors. | human; m01_stranarus_trench; original 3.65 s |
+| `vo_tak_whthelltht` | tak | What the hell is that thing?! | human; m01_stranarus_trench; original 1.45 s |
+| `vo_tak_thertheyr` | tak | There they are. | human; m01_stranarus_trench; original 0.99 s |
+| `vo_tak_thereitis` | tak | There it is. | human; m01_stranarus_trench; original 0.88 s |
+| `vo_tak_nahweapgonline` | tak | Nah, the weapon and guidance systems are still on line on this one. The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power. It'll shoot, but it won't walk. I'll Take care of that last part; you guys keep the Strogg of me. | human; m01_stranarus_trench; original 12.84 s |
+| `vo_tak_nahweapgon2` | tak | Nah, the weapon and guidance systems are still on line. The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power. It'll shoot, but it won't walk. I'll Take care of that last part; you guys keep the Strogg of me. | human; m01_stranarus_trench; original 11.9 s |
+| `vo_tak_gotit1` | tak | Got it. | human; m01_stranarus_trench; original 0.47 s |
+| `vo_tak_dekgetwlk` | tak | Dekard! Get in the walker, the weapons are working! | human; m01_stranarus_trench; original 2.46 s |
+| `vo_tak_okactuator` | tak | Okay, I got the actuator patched. I'm routing power to the drive pistons now. | human; m01_stranarus_trench; original 3.66 s |
+| `vo_tak_pwr25` | tak | Power at twenty-five percent. | human; m01_stranarus_trench; original 1.53 s |
+| `vo_tak_pwr50` | tak | We're at fifty percent. | human; m01_stranarus_trench; original 1.21 s |
+| `vo_tak_pwr75` | tak | Almost there, seventy-five percent. | human; m01_stranarus_trench; original 1.92 s |
+| `vo_tak_drivepist` | tak | Drive pistons are active. I just need to realign the hydraulic governor and - | human; m01_stranarus_trench; original 3.45 s |
+| `vo_tak_walknrlyfun` | tak | Walker's nearly functional, Sir. | human; m01_stranarus_trench; original 1.65 s |
+| `vo_tak_walknumonefun` | tak | Walker number one nearly functional, Sir. | human; m01_stranarus_trench; original 2.05 s |
+| `vo_tak_rogerthat` | tak | Roger that. | human; m01_stranarus_trench; original 1.0 s |
+| `vo_tak_dekgoodtogo` | tak | Dekard, you're good to go. Navajas and I will meet back with Falcon Squad. Take the Walker through the supply tunnel and meet us back outside. Be careful- this thing's patched up, but it won't take much of a beating. | human; m01_stranarus_trench; original 9.89 s |
+| `vo_tak_goodholdwlk` | tak | You're good to go, Dekard. Hold on, let me see if I can get this other walker up quickly. | human; m01_stranarus_trench; original 4.18 s |
+| `vo_tak_thiswlkbetter` | tak | [excited] This walker is in much better shape! | radio; m01_stranarus_trench; plays by radio; original 2.0 s |
+| `vo_tak_keepoff2` | tak | [shouting] Keep them off me! | human; m01_stranarus_trench; original 1.11 s |
+| `vo_tak_babyalive` | tak | [excited] This baby is alive again! | radio; m01_stranarus_trench; plays by radio; original 1.63 s |
+| `vo_tak_okdekpoint` | tak | Okay Dekard, let's go, you take point! | radio; m01_stranarus_trench; plays by radio; original 2.23 s |
+| `vo_tak_ltsgo2` | tak | [shouting] Let's go! | human; m01_stranarus_trench; plays by radio; also spoken face to face, so dry with a radio copy; original 0.93 s |
+| `vo_tak_turrdis` | tak | [shouting] Turret disabled! | human; m01_stranarus_trench; original 1.27 s |
+| `vo_tak_igotone2` | tak | [shouting] I got one! | human; m01_stranarus_trench; original 0.81 s |
+| `vo_tak_turrdown` | tak | [shouting] Turrets are down! | radio; m01_stranarus_trench; plays by radio; original 1.27 s |
+| `vo_tak_tre_moving` | tak | Moving | human; m01_stranarus_trench; original 0.86 s |
+| `vo_tak_tre_moving2` | tak | I'm moving | human; m01_stranarus_trench; original 0.86 s |
+| `vo_tak_tre_dekardgo` | tak | [shouting] Dekard's goin' for it! | human; m01_stranarus_trench; original 1.1 s |
+| `vo_tak_tre_rightbehind` | tak | [shouting] Right behind you Dekard! | human; m01_stranarus_trench; original 1.28 s |
+| `vo_tak_tre_goatlas` | tak | [shouting] Go Atlas! | human; m01_stranarus_trench; original 0.89 s |
+| `vo_tak_tre_stop` | tak | [shouting] Dekard! Stop! | human; m01_stranarus_trench; original 1.21 s |
+| `vo_tak_tre_shitwalker` | tak | Shit! That walker is blocking our path! | human; m01_stranarus_trench; original 1.94 s |
+| `vo_tak_tre_needocver` | tak | [shouting] Dekard, we need cover! | human; m01_stranarus_trench; the alpha never recorded it |
+| `vo_tak_tre_urgmove` | tak | [straining hard] Urrghh! | human; m01_stranarus_trench; original 0.58 s |
+| `vo_tak_tre_legstuck` | tak | Damn, it's stuck in the ground, lift it up! | human; m01_stranarus_trench; original 1.96 s |
+| `vo_dar_tre_urgmove2` | tak | [straining hard] Urghhh! | human; m01_stranarus_trench; original 1.03 s |
+| `vo_tak_tre_legmoved` | tak | [shouting] Leg is moved! Let's go! | human; m01_stranarus_trench; original 1.35 s |
+| `vo_tak_tre_secdoor` | tak | This security door can't be opened from here. | human; m01_stranarus_trench; original 1.97 s |
+| `vo_tak_tre_accesspanel` | tak | Access panel has to be nearby | human; m01_stranarus_trench; original 1.87 s |
+| `vo_tak_tre_lockedout` | tak | This is the right panel for that door, but it's been locked out from that security room. | human; m01_stranarus_trench; original 3.1 s |
+| `vo_tak_tre_hallwayfire` | tak | I've opened the door leading to the security room, but the hallway is on fire. | human; m01_stranarus_trench; original 3.07 s |
+| `vo_tak_tre_stroggweapon` | tak | You should be able to get through there with that Strogg freezing weapon. | human; m01_stranarus_trench; original 2.47 s |
+| `vo_tak_tre_stroggweapon2` | tak | You should be able to get through there with your cold cannon. | human; m01_stranarus_trench; original 2.12 s |
+| `vo_tak_tre_bypassremind` | tak | Dekard, I can't get that door open until you bypass the lockouts. | human; m01_stranarus_trench; original 2.87 s |
+| `vo_tak_tre_holdup` | tak | [shouting] Dekard, what's the hold up! | human; m01_stranarus_trench; original 1.67 s |
+| `vo_tak_tre_bypassremind2` | tak | Dekard, come on! Bypass that security lockout so we can proceed! | human; m01_stranarus_trench; original 3.0 s |
+| `vo_tak_tre_thatdidit` | tak | Okay, that did it, I can get this door open now. | human; m01_stranarus_trench; original 2.1 s |
+| `vo_tak_tre_getback` | tak | Dekard, We'll open the door once you get back here. | human; m01_stranarus_trench; original 2.24 s |
+| `vo_tak_tre_waiting` | tak | Sarge, we are waiting on you to get back before proceeding! | human; m01_stranarus_trench; original 2.37 s |
+| `vo_tak_tre_opening` | tak | [shouting] Okay, opening the door! | human; m01_stranarus_trench; original 1.3 s |
+| `vo_tak_holdupdek` | tak | Hold up Dekard, the boys in Atlas squad showed me how to increase effective yield on their grenade launchers, give me yours and I'll do the same. | human; m02_trian; original 6.15 s |
+| `vo_tak_okdngren` | tak | Okay, done - now your grenades will have a larger concussive blast. | human; m02_trian; original 4.34 s |
+| `vo_tak_strgmine` | tak | The Strogg mine and process pure Trianthinide at this facility. | human; m02_trian, Tak +use; original 3.14 s |
+| `vo_tak_triandamn` | tak | Trianthinide is a damn unstable element, like plutonium, they use it as a volatile power source. | human; m02_trian, Tak +use; original 4.84 s |
+| `vo_tak_whenplcgo` | tak | When this place goes up, it's going to leave a giant crater. | human; m02_trian, Tak +use; original 2.57 s |
+| `vo_tak_holshitdead` | tak | [surprised] Holy shit, I thought everybody on that Razor dropship was dead? | human; m02_trian; original 3.45 s |
+| `vo_tak_letmegetdr` | tak | Let me get this door open. | human; m02_trian; original 1.49 s |
+| `vo_tak_done3` | tak | Done | human; m02_trian; original 0.59 s |
+| `vo_tak_hmmletmesee` | tak | Hmm, let me see, getting this to fire should be easy enough... Done. | human; m02_trian; original 5.11 s |
+| `vo_tak_herekedshoots` | tak | [excited] Here Dekard, this looks like it shoots Trianthinide bolts, should do quite a bit of damage. | human; m02_trian; original 4.07 s |
+| `vo_tak_yessir2` | tak | Yes sir. | human; m02_trian; original 0.88 s |
+| `vo_tak_genat175` | tak | Generators are at 175% | human; m02_trian; original 2.28 s |
+| `vo_tak_genreachcrit` | tak | Generators reaching critical level. | human; m02_trian; original 2.0 s |
+| `vo_tak_thatgenfall` | tak | That's it, the generators are failing. | human; m02_trian; original 1.81 s |
+| `vo_tak_gen1failred` | tak | Generator 1 has failed. | human; m02_trian; original 1.56 s |
+| `vo_tak_andgen2fail` | tak | and...Generator 2 has failed. Razor should be able to finish their objective. | human; m02_trian; original 4.18 s |
+| `vo_tak_letsmvdrn` | tak | Let's move, Darnell and Mitchell need our help | human; m02_trian, Tak +use; original 2.09 s |
+| `vo_tak_sothisfirst` | tak | So this is your first command? | human; m02_trian, Tak +use; original 1.8 s |
+| `vo_tak_darnearth` | tak | Darnell told me about what you guys did back on Earth. Pretty impressive. | human; m02_trian, Tak +use; original 3.35 s |
+| `vo_tak_wowtermseen` | tak | [curious] Wow, this terminal is older than anything I've seen before. Keep me covered guys, while I try to access this antique | human; m02_trian; original 5.02 s |
+| `vo_tak_keepemoff` | tak | [shouting] Keep 'em off me! | human; m02_trian; original 1.19 s |
+| `vo_tak_ltaccord` | tak | Lieutenant, according to the data I'm seeing here, there is a Nexus access point in this facility that doesn't contain any data lockouts of any kind. If we can locate that access terminal, we will have found a serious hole in the Strogg network. We could get our hands on info about the Strogg that nobody has seen before. | radio; m02_trian; plays by radio; original 15.14 s |
+| `vo_tak_whoawallsraw` | tak | Whoa, these walls contain raw exposed Trianthinide veins. We need to watch our fire in here- hitting any of these veins could light up this entire facility. | human; m02_trian; original 8.53 s |
+| `vo_tak_weneedfing` | tak | We need to find that access point. | human; m02_trian, Tak +use; original 1.68 s |
+| `vo_tak_ificanget` | tak | [excited] If I can get open access to the Nexus, it could change the tide of this war! | human; m02_trian, Tak +use; original 3.63 s |
+| `vo_tak_watchfire` | tak | [shouting] Watch your fire! | human; m02_trian; original 0.98 s |
+| `vo_tak_trianthuns` | tak | Trianthinide is very unstable, check your targets! | human; m02_trian; original 2.7 s |
+| `vo_tak_ok3` | tak | Okay | human; m02_trian; original 1.27 s |
+| `vo_tak_noidntsee` | tak | No, I don't see an access panel, this door is controlled remotely. | human; m02_trian; original 3.18 s |
+| `vo_tak_comnexus` | tak | Come on Dekard, the Nexus access point should be close. | human; m02_trian; original 3.01 s |
+| `vo_tak_ifnavabr` | tak | If Navajas was here, we could breach this door. | human; m02_trian, Tak +use; original 2.33 s |
+| `vo_tak_speaknava` | tak | Speaking of Navajas, don't mind him, he lost a lot of friends back on Earth. | human; m02_trian, Tak +use; original 3.91 s |
+| `vo_tak_anyboderth` | tak | Navajas takes a while to warm up to anybody that was part of the Earth defensive. | human; m02_trian, Tak +use; original 3.82 s |
+| `vo_tak_hmmnexacc` | tak | Hmm, the Nexus access point is in the adjacent room, but the door is momentary. Shit, Dekard, I can get the door open from here, but you're going to have to get in there and access the terminal. I can't get to it from here. | human; m02_trian; original 11.03 s |
+| `vo_tak_lkarounddek` | tak | Look around Dekard, the Nexus access point should be easy to find. | radio; m02_trian; plays by radio; original 2.97 s |
+| `vo_tak_ltdeki` | tak | Lieutenant, Dekard and I are about to download the data from the Nexus access point | radio; m02_trian; plays by radio; original 3.51 s |
+| `vo_tak_rogdek3` | tak | Roger that, Dekard. | radio; m02_trian; plays by radio; original 1.49 s |
+| `vo_tak_gooddataacc` | tak | Okay, good, I can see the data you are accessing now, keep navigating. | radio; m02_trian; plays by radio; original 3.45 s |
+| `vo_tak_swtmoth` | tak | [shocked] Sweet Mother! What did you do Dekard? | radio; m02_trian; plays by radio; original 2.26 s |
+| `vo_tak_keepopensome` | tak | [excited] Keep it up.. You've opened up something.. I'm getting a data stream that's like nothing I've ever seen before. This is amazing! | radio; m02_trian; plays by radio; original 6.73 s |
+| `vo_tak_almostdown` | tak | [alarmed] I'm almost done with this download, oh shit... Dekard! Something huge is coming your way! | radio; m02_trian; plays by radio; original 5.05 s |
+| `vo_tak_thatdatserious` | tak | [alarmed] That data has set off a serious alarm... something's coming your way! Move out! Move out! | radio; m02_trian; plays by radio; original 4.72 s |
+| `vo_tak_holysht` | tak | [shocked] Holy shit! Look at the size of that thing?! | human; m02_trian; original 2.57 s |
+| `vo_tak_yessfalc` | tak | [excited] Yes sir, once we're on the Falcon, I'll start pushing this data to the MCC. I need to spend a little time with the data, but this stuff is gold. | human; m02_trian; original 7.06 s |
+| `vo_tak_sciconftac` | tak | Sci-tech confirmed what I suspected. The data contains tactical information about the Strogg that nobody has seen before. Most of it is encrypted. They're trying to get in touch with Rhino Squad's tech, Strauss. He's one of 3 techs in the entire SMC that can decrypt Strogg data like this, and the only one that's currently dirtside. | human; m03_airassault; original 16.89 s |
+| `vo_tak_straussconv` | tak | Strauss was in one of those convoys- without him, this data is worthless! | human; m03_airassault; original 4.05 s |
+| `vo_tak_straussalive` | tak | Strauss. Strauss is alive? | human; m03_airassault; original 2.2 s |
+| `vo_tak_sarge1` | tak | Sarge? | radio; m03_airassault, Tak +use; original 0.74 s |
+| `vo_tak_dektherealot` | tak | Dekard, there are a lot of incoming targets! | radio; m03_airassault, Tak +use; original 1.96 s |
+| `vo_tak_tacnavready` | tak | Tactical and Navigation ready. | radio; m03_airassault; original 1.6 s |
+| `vo_tak_tactnavradar` | tak | Tactical, Navigation and Radar ready. | radio; m03_airassault; plays by radio; original 2.1 s |
+| `vo_tak_we75clk` | tak | We're 75 clicks from target. | radio; m03_airassault; plays by radio; original 1.66 s |
+| `vo_tak_strgairbursts` | tak | [shouting] Strogg air bursts inbound! | radio; m03_airassault; plays by radio; original 1.72 s |
+| `vo_tak_hol60inb` | tak | [shocked] Holy... We have almost sixty inbound Strogg targets! All heading to intercept! | radio; m03_airassault; plays by radio; original 4.45 s |
+| `vo_tak_50targ` | tak | [shouting] 50 Strogg targets remaining! | radio; m03_airassault; plays by radio; original 1.49 s |
+| `vo_tak_40targ` | tak | [shouting] 40 Strogg fighters left! | radio; m03_airassault; plays by radio; original 1.38 s |
+| `vo_tak_30targ` | tak | [shouting] 30 Strogg targets remaining! | radio; m03_airassault; plays by radio; original 1.57 s |
+| `vo_tak_15targ` | tak | [shouting] 15 Strogg targets still inbound! | radio; m03_airassault; plays by radio; original 1.75 s |
+| `vo_tak_5targ` | tak | We are getting close marines, there are only 5 Strogg targets on radar! | radio; m03_airassault; plays by radio; original 3.33 s |
+| `vo_tak_nastyfire` | tak | We've got a nasty fire back here! | radio; m03_airassault; plays by radio; original 1.68 s |
+| `vo_tak_firespread` | tak | The fire has spread to the cargo! | radio; m03_airassault; plays by radio; original 1.5 s |
+| `vo_tak_holyshit2` | tak | [shouting] Holy shit! | radio; m03_airassault; plays by radio; original 0.78 s |
+| `vo_tak_suppdead` | tak | Suppression system is dead, damnit, nothing! | radio; m03_airassault; plays by radio; original 2.15 s |
+| `vo_tak_trianthtoohot` | tak | That Trianthinide is still too hot, I'm dumping the cargo. Stand clear of the cargo ramp! | radio; m03_airassault; plays by radio; original 3.97 s |
+| `vo_tak_cargoaway` | tak | [shouting] Cargo away! | radio; m03_airassault; plays by radio; original 1.16 s |
+| `vo_tak_stroggtrginb` | tak | [shouting] Strogg targets inbound! | radio; m03_airassault; original 1.58 s |
+| `vo_tak_strggflyers12low` | tak | [shouting] Strogg flyers, 12 o'clock low! | radio; m03_airassault; plays by radio; original 2.07 s |
+| `vo_tak_targs2oclock` | tak | [shouting] Targets at 2 o'clock! | radio; m03_airassault; plays by radio; original 1.4 s |
+| `vo_tak_fly3oclock` | tak | [shouting] Flyers at 3 o'clock! | radio; m03_airassault; plays by radio; original 1.39 s |
+| `vo_tak_inb5oclock` | tak | [shouting] Inbound, 5 o'clock! | radio; m03_airassault; original 1.32 s |
+| `vo_tak_flyerson6` | tak | [shouting] Flyers on our 6! | radio; m03_airassault; plays by radio; original 1.31 s |
+| `vo_tak_cont8oclock` | tak | [shouting] Contact, 8 o'clock! | radio; m03_airassault; plays by radio; original 1.48 s |
+| `vo_tak_flyers9oclock` | tak | [shouting] Flyers, 9 o'clock! | radio; m03_airassault; plays by radio; original 1.61 s |
+| `vo_tak_contact10oclock` | tak | [shouting] Contact, 10 o'clock! | radio; m03_airassault; plays by radio; original 1.55 s |
+| `vo_tak_incoming12oclock` | tak | [shouting] Incoming, 12 o'clock! | radio; m03_airassault; original 1.61 s |
+| `vo_tak_strgvec90m315` | tak | Strogg flyers, vector 90 mark 315! | radio; m03_airassault; original 4.17 s |
+| `vo_tak_targsb135m315` | tak | [shouting] Targets bearing 135 mark 315! | radio; m03_airassault; original 3.45 s |
+| `vo_tak_flyers180m380` | tak | [shouting] Flyers at 180 mark 380! | radio; m03_airassault; original 3.1 s |
+| `vo_tak_inbound225m300` | tak | [shouting] Inbound, 225 mark 300! | radio; m03_airassault; original 3.33 s |
+| `vo_tak_flyersi270m315` | tak | [shouting] Flyers vector 270 mark 315! | radio; m03_airassault; original 4.01 s |
+| `vo_tak_contact315m380` | tak | [shouting] Contact, bearing 315 mark 380! | radio; m03_airassault; original 4.09 s |
+| `vo_tak_flyersiv360m315` | tak | [shouting] Flyers, vector 360 mark 315! | radio; m03_airassault; original 4.15 s |
+| `vo_tak_contact45m330` | tak | [shouting] Contact, 45 mark 330! | radio; m03_airassault; original 3.05 s |
+| `vo_tak_incomingv90` | tak | [shouting] Incoming, vector 90! | radio; m03_airassault; original 2.02 s |
+| `vo_tak_targb135` | tak | [shouting] Targets bearing 135! | radio; m03_airassault; original 1.97 s |
+| `vo_tak_flyersv180` | tak | [shouting] Flyers at vector 180! | radio; m03_airassault; original 2.26 s |
+| `vo_tak_inboundv225` | tak | [shouting] Inbound, vector 225! | radio; m03_airassault; original 2.15 s |
+| `vo_tak_flyersv270m315` | tak | [shouting] Flyers vector 270! | radio; m03_airassault; original 2.39 s |
+| `vo_tak_contactb315` | tak | [shouting] Contact, bearing 315! | radio; m03_airassault; original 2.52 s |
+| `vo_tak_flyersv360m315` | tak | [shouting] Flyers, vector 360! | radio; m03_airassault; original 2.23 s |
+| `vo_tak_contactv45` | tak | [shouting] Contact, vector 45! | radio; m03_airassault; original 2.33 s |
+| `vo_tak_dest12oclock` | tak | [shouting] Strogg destroyers, 12 o'clock high! | radio; m03_airassault; original 2.34 s |
+| `vo_tak_dest2oclock` | tak | [shouting] Destroyers at 2 o'clock high! | radio; m03_airassault; plays by radio; original 1.99 s |
+| `vo_tak_dest3oclock` | tak | [shouting] Destroyers at 3 o'clock high! | radio; m03_airassault; original 1.96 s |
+| `vo_tak_dest5oclock` | tak | Inbound Destroyer at 5 o'clock high! | radio; m03_airassault; original 2.37 s |
+| `vo_tak_dest6oclock` | tak | [shouting] Destroyers on our high 6! | radio; m03_airassault; original 1.88 s |
+| `vo_tak_dest8oclock` | tak | [shouting] Destroyers, 8 o'clock high! | radio; m03_airassault; original 1.91 s |
+| `vo_tak_dest9oclock` | tak | [shouting] Destroyers, 9 o'clock high! | radio; m03_airassault; original 2.03 s |
+| `vo_tak_dest10oclock` | tak | [shouting] Destroyers, 10 o'clock high! | radio; m03_airassault; original 1.71 s |
+| `vo_tak_dest12oclock2` | tak | [shouting] Destroyers, 12 o'clock high! | radio; m03_airassault; original 1.88 s |
+| `vo_tak_flyersv90m45` | tak | Strogg flyers, vector 90 mark 45! | radio; m03_airassault; original 3.24 s |
+| `vo_tak_targs135m35` | tak | [shouting] Targets bearing 135 mark 35! | radio; m03_airassault; original 3.04 s |
+| `vo_tak_flyers180m50` | tak | [shouting] Flyers at 180 mark 50! | radio; m03_airassault; original 2.8 s |
+| `vo_tak_inbound225m45` | tak | [shouting] Inbound, 225 mark 45! | radio; m03_airassault; original 2.8 s |
+| `vo_tak_flyersv270m45` | tak | [shouting] Flyers vector 270 mark 45! | radio; m03_airassault; original 3.5 s |
+| `vo_tak_contact315m50` | tak | [shouting] Contact, bearing 315 mark 50! | radio; m03_airassault; original 3.81 s |
+| `vo_tak_flyers360m45` | tak | [shouting] Flyers, vector 360 mark 45! | radio; m03_airassault; original 3.72 s |
+| `vo_tak_contact45m30` | tak | [shouting] Contact, 45 mark 30! | radio; m03_airassault; original 2.75 s |
+| `vo_tak_multtargallq` | tak | [shouting] Multiple targets! All quadrants! | radio; m03_airassault; plays by radio; original 2.07 s |
+| `vo_tak_toomany` | tak | There are too many of 'em! | radio; m03_airassault; original 1.14 s |
+| `vo_tak_multtargallvec` | tak | [shouting] Multiple targets! All vectors! | radio; m03_airassault; original 2.07 s |
+| `vo_tak_theyeveryw` | tak | [shouting] They're everywhere! | radio; m03_airassault; plays by radio; original 1.26 s |
+| `vo_tak_shitpassair` | tak | Shit, we're passing through some active air defense batteries! | radio; m03_airassault; original 2.98 s |
+| `vo_tak_incomingairdef` | tak | [shouting] Incoming air defense fire! | radio; m03_airassault; plays by radio; original 1.8 s |
+| `vo_tak_dekareyourmiss` | tak | Dekard, are your missile targeting systems working? I don't see you using missiles at all! | radio; m03_airassault; original 4.46 s |
+| `vo_tak_hullbrmain` | tak | We've got a hull breach in main cabin, structure is holding. | radio; m03_airassault; plays by radio; original 2.94 s |
+| `vo_tak_hullstrssmax` | tak | Hull stress is approaching maximum. | radio; m03_airassault; original 1.9 s |
+| `vo_tak_powersysst` | tak | Power systems are starting to fluctuate. | radio; m03_airassault; plays by radio; original 2.14 s |
+| `vo_tak_wehavemajdam` | tak | We have major damage in aft starboard. | radio; m03_airassault; plays by radio; original 2.24 s |
+| `vo_tak_damagelevcrty` | tak | Damage levels are reaching critical. | radio; m03_airassault; plays by radio; original 1.78 s |
+| `vo_tak_wecnttakeany` | tak | [alarmed] We can't take any more damage! | radio; m03_airassault; original 1.83 s |
+| `vo_tak_damagelev` | tak | Damage levels are holding. | radio; m03_airassault; original 1.43 s |
+| `vo_minordamtoseconday` | tak | Minor damage to the secondary hull. | radio; m03_airassault; plays by radio; original 2.04 s |
+| `vo_wegotmajordamsec` | tak | We've got major damage to the secondary hull. | radio; m03_airassault; original 2.38 s |
+| `vo_tak_wecantakemuch` | tak | We can't take much more fire. | radio; m03_airassault; original 1.62 s |
+| `vo_tak_onmorebigshot` | tak | [alarmed] One more big shot and we are done for. | radio; m03_airassault; original 2.12 s |
+| `vo_tak_primaryhydarul` | tak | Primary hydraulics system is totally shot. | radio; m03_airassault; original 2.71 s |
+| `vo_tak_50clickslz` | tak | 50 clicks from LZ. | radio; m03_airassault; plays by radio; original 1.34 s |
+| `vo_tak_30clickslz` | tak | 30 clicks from LZ. | radio; m03_airassault; plays by radio; original 1.4 s |
+| `vo_tak_almost10clk` | tak | [shouting] Almost there, 10 clicks! | radio; m03_airassault; plays by radio; original 1.61 s |
+| `vo_tak_holyshittri` | tak | [alarmed] Holy shit, the Trianthinide containers are on fire! | radio; m03_airassault; original 2.78 s |
+| `vo_tak_suppsysdead` | tak | Suppression system is dead, damnit, nothing! | radio; m03_airassault; original 2.49 s |
+| `vo_tak_containhot` | tak | Those containers are still hot, we need to lose the cargo. If the Trianthinide goes up we're all dead! | radio; m03_airassault; original 5.2 s |
+| `vo_tak_thatwastoo` | tak | [relieved] That was too close. | radio; m03_airassault; plays by radio; original 1.49 s |
+| `vo_tak_dekletmstrg` | tak | Dekard, let me see that Strogg core cannon, I think I can make a quick improvement | human; m04_prison; original 4.32 s |
+| `vo_tak_therethatscp` | tak | There, that scope should help with long range targets. | human; m04_prison; original 2.5 s |
+| `vo_tak_rdywhnstrs` | tak | Ready when you are Sarge, let's find Strauss. | human; m04_prison, Tak +use; original 2.32 s |
+| `vo_tak_thatdtaquite` | tak | That data we found is quite perplexing, just before we landed I found some odd references to something called the Makron Guardian. | human; m04_prison, Tak +use; original 5.78 s |
+| `vo_tak_oncewegets` | tak | Once we get Strauss, he'll be able to unlock that data. | human; m04_prison, Tak +use; original 2.56 s |
+| `vo_tak_weneedsecproc` | tak | We need to get into that security room to proceed. | human; m04_prison; original 2.33 s |
+| `vo_tak_accordacc` | tak | According to this, there should be an access hatch around here somewhere. | human; m04_prison; original 2.98 s |
+| `vo_tak_thatalarmb` | tak | That alarm is bound to bring more attention to our position. | human; m04_prison; plays by radio; also spoken face to face, so dry with a radio copy; original 2.52 s |
+| `vo_tak_wegottogetg` | tak | We've got to get going, if we lose Strauss' medchip signal, we'll never find him. | radio; m04_prison; plays by radio; original 3.59 s |
+| `vo_tak_thatsitdek` | tak | That's it Dekard, the alarms are off and the security doors unlocked. | radio; m04_prison; plays by radio; original 3.04 s |
+| `vo_tak_damncutoff` | tak | Damn it, they cut us off. Only way through is to find the override switch in the substructure below us. | human; m04_prison; original 4.88 s |
+| `vo_tak_rogethat3` | tak | Roger that. | human; m04_prison; original 0.7 s |
+| `vo_tak_bridgereeng` | tak | The Bridge is re-engaging. Good work Darnell | human; m04_prison; original 2.16 s |
+| `vo_tak_extractcare` | tak | The extraction teams will take care of these guys | human; m04_prison; original 2.17 s |
+| `vo_tak_neg4` | tak | Negative | human; m04_prison; original 0.7 s |
+| `vo_tak_foxsq` | tak | Fox squad is close, we've got no choice on this one. | human; m04_prison; original 2.44 s |
+| `vo_tak_letmeseewh` | tak | Let me see what I can do. | human; m04_prison; original 1.09 s |
+| `vo_tak_okthatconv` | tak | Okay, that's it. The conveyers are disabled. | human; m04_prison; original 2.0 s |
+| `vo_tak_weneedtoget` | tak | We need to get through this door | human; m04_prison; original 1.29 s |
+| `vo_tak_coverhack` | tak | Cover me, I'll hack this door open | human; m04_prison; original 1.78 s |
+| `vo_tak_isobridge` | tak | I've isolated the primary circuit bridge. Won't take long now. | radio; m04_prison; plays by radio; original 2.7 s |
+| `vo_tak_firstbr` | tak | First relay is active. Three more. | radio; m04_prison; plays by radio; original 1.88 s |
+| `vo_tak_secondact` | tak | Second relay is active. | radio; m04_prison; plays by radio; original 1.37 s |
+| `vo_tak_therethird` | tak | There's the third, one more. | radio; m04_prison; plays by radio; original 1.32 s |
+| `vo_tak_thatwein` | tak | That's it. We're in. | radio; m04_prison; plays by radio; original 1.14 s |
+| `vo_tak_imonit3` | tak | I'm on it | human; m04_prison; original 0.62 s |
+| `vo_tak_lookslike` | tak | Looks like we're the first ones here, at least at this entrance. If Darnell and the rest of Anchor squad made it through the locks, they'd be on the far side of the facility by now. | human; m08_cryo; original 7.25 s |
+| `vo_tak_opencells` | tak | Opening cells | human; m04_prison; original 0.94 s |
+| `vo_tak_allicando` | tak | That's all I can do from here | human; m04_prison; original 1.28 s |
+| `vo_tak_soldsold` | tak | [shouting] Soldier, SOLDIER! | human; m04_prison; original 1.26 s |
+| `vo_tak_outtolunch` | tak | This guy is out to lunch. | human; m04_prison; original 1.4 s |
+| `vo_tak_shit3` | tak | [shouting] Shit! | human; m04_prison; original 0.62 s |
+| `vo_tak_strssmedchip` | tak | [worried] Strauss's med-chip signal. It's gone dead. I've lost track of him. | human; m04_prison; original 3.18 s |
+| `vo_tak_wehavefindcent` | tak | We have to find the central control room. | human; m04_prison; original 1.58 s |
+| `vo_tak_icanfindstrss` | tak | I can find Strauss from there | human; m04_prison; original 1.42 s |
+| `vo_tak_centrctrl` | tak | Central control room should be just ahead | human; m04_prison; original 1.88 s |
+| `vo_tak_thatmain` | tak | That's the mainframe. | human; m04_prison; original 1.04 s |
+| `vo_tak_hangonlord` | tak | [horrified] Hang on. I'm still - Good Lord. What are they doing to those Marines. | human; m04_prison; original 4.37 s |
+| `vo_tak_adpsero` | tak | [disgusted] Adrenaline, ADP, Serotonin... We're nothing but fluid factories to them. | human; m04_prison; original 4.27 s |
+| `vo_tak_okgetcls` | tak | Okay...I'm getting close... | human; m04_prison; original 1.56 s |
+| `vo_tak_ithinkthis` | tak | I think this is it. | human; m04_prison; original 0.98 s |
+| `vo_tak_ohshit` | tak | Oh shit. | human; m04_prison; original 1.03 s |
+| `vo_tak_itrigalarm` | tak | I triggered an alarm, we are about to have a LOT of company. | human; m04_prison; original 2.65 s |
+| `vo_tak_onit` | tak | On it. | human; m04_prison; original 0.35 s |
+| `vo_tak_theyrehere` | tak | [shouting] They're here! | human; m04_prison; original 0.79 s |
+| `vo_tak_theretoomany` | tak | There are too many of 'em! | human; m04_prison; original 1.11 s |
+| `vo_tak_gotmove` | tak | I got him. They're moving him, but he's close! | human; m04_prison; original 2.07 s |
+| `vo_tak_notlong` | tak | Not long. | human; m04_prison; original 0.79 s |
+| `vo_tak_thistrack` | tak | This is the only place that we can track Strauss from, we need to stay here. | human; m04_prison; original 2.86 s |
+| `vo_tak_guidede` | tak | I'll guide you to Strauss Dekard. | human; m04_prison; original 1.4 s |
+| `vo_tak_keepmovdek` | tak | Keep moving Dekard, you should come across Strauss soon! | radio; m04_prison; plays by radio; original 2.28 s |
+| `vo_tak_directhead` | tak | Directly ahead Dekard, Strauss is right in front of you. | radio; m04_prison; plays by radio; original 2.3 s |
+| `vo_tak_hangmom` | tak | [worried] Hang on a moment... It's a transport system, looks like it's taking him down into... Damn. Bio-processing | radio; m04_prison; plays by radio; original 5.96 s |
+| `vo_tak_actlift` | tak | I've activated the lift, Dekard. It'll take you straight to the bio-processing level. You better hurry though, doesn't look like Strauss has much time left. | radio; m04_prison; plays by radio; original 6.68 s |
+| `vo_tak_pris_door1` | tak | Let me get this door open. | human; m04_prison; original 1.35 s |
+| `vo_tak_pris_door2` | tak | Opening this door | human; m04_prison; original 0.92 s |
+| `vo_tak_pris_door3` | tak | Accessing the door panel | human; m04_prison; original 1.25 s |
+| `vo_tak_pris_door4` | tak | One second for this door | human; m04_prison; original 1.31 s |
+| `vo_tak_pris_door5` | tak | Opening the door | human; m04_prison; original 0.96 s |
+| `vo_tak_pris_door6` | tak | I'll open this door | human; m04_prison; original 0.91 s |
+| `vo_tak_gotalok` | tak | I've got a lock on Strauss. | radio; m05_bio; original 1.21 s |
+| `vo_tak_keepmvcls` | tak | Keep moving, Dekard. You're getting closer. | radio; m05_bio; original 1.58 s |
+| `vo_tak_straightah` | tak | Straight ahead, Dekard. | radio; m05_bio; original 1.01 s |
+| `vo_tak_chkright` | tak | Check the right. | radio; m05_bio; original 0.72 s |
+| `vo_tak_hetoleft` | tak | He's to the left. | radio; m05_bio; original 0.92 s |
+| `vo_tak_closingin` | tak | You're closing in on him, Dekard. | radio; m05_bio; original 1.23 s |
+| `vo_tak_straussdsnt` | tak | Strauss doesn't have much time. | radio; m05_bio; original 1.58 s |
+| `vo_tak_watchdek` | tak | [worried] You're almost there, Dekard. But I'm seeing some unusual activity on the Strogg network, the process Strauss is going to go through doesn't look good. Watch yourself, Dekard, we have no idea what's down there. | radio; m05_bio; plays by radio; original 9.05 s |
+| `vo_tak_dekstrss` | tak | Dekard. Strauss should be just ahead. | radio; m05_bio; plays by radio; original 1.7 s |
+| `vo_tak_holdtgt` | tak | Hold tight, Dekard. We're on our way. | radio; m05_bio; plays by radio; original 1.68 s |
+| `vo_tak_wontmuch` | tak | It won't be much longer, Dekard. | radio; m05_bio; plays by radio; original 1.21 s |
+| `vo_tak_evacdek` | tak | We just called for an Evac, Dekard. The dropship's inbound. Just hold on. | radio; m05_bio; plays by radio; original 3.56 s |
+| `vo_tak_wecntget` | tak | We can't get into the chamber you are in, something is keeping us out! | radio; m05_bio; plays by radio; original 2.76 s |
+| `vo_tak_almostshit` | tak | Almost there. We - Shit, they patched the security bypass. We'll be there as soon as we can, Dekard. | radio; m05_bio; plays by radio; original 6.52 s |
+| `vo_tak_yessir6` | tak | Yes sir. | human; m05_bio; original 0.64 s |
+| `vo_tak_moving5` | tak | Moving. | radio; m05_bio; plays by radio; original 0.54 s |
+| `vo_tak_rogmoveup` | tak | Roger, moving up. | radio; m05_bio; plays by radio; original 0.99 s |
+| `vo_tak_downmin` | tak | I'll have this down in a minute | human; m05_bio; original 1.25 s |
+| `vo_tak_really2` | tak | [surprised] Really? | human; m05_bio; original 0.77 s |
+| `vo_tak_damnfast` | tak | [delighted] Damn, that is faster! Wow. Thanks. | human; m05_bio; original 2.91 s |
+| `vo_tak_givsec` | tak | Give it a second. | human; m05_bio; original 0.72 s |
+| `vo_tak_strssdecrypt` | tak | Now that we have Strauss, he should be able to decrypt the Strogg data. | human; m05_bio, Tak +use; original 2.91 s |
+| `vo_tak_wefndunprot` | tak | We found an unprotected Nexus access terminal earlier today, downloaded an enormous amount of encrypted Strogg data- data nobody in Sci-tech has ever seen before. | human; m05_bio; original 8.13 s |
+| `vo_tak_docreat` | tak | Strauss, do you know what that thing was planning on doing to you? | human; m05_bio; original 2.78 s |
+| `vo_tak_dekinsci` | tak | Dekard, I need you in Sci-tech | radio; m06_mcc; original 1.63 s |
+| `vo_tak_heydekwhenyou` | tak | Hey Dekard, when you get a chance, stop by Sci-tech | radio; m06_mcc; original 2.21 s |
+| `vo_tak_dekyougoing` | tak | Dekard, you're going to want to see the data we've uncovered here in Sci-tech | radio; m06_mcc; original 3.04 s |
+| `vo_tak_dekwepouringover` | tak | [serious] Dekard, we've been pouring over the data since Strauss provided the decryption algorithms, and we've come across something really disturbing... | human; m06_mcc; original 5.53 s |
+| `vo_tak_numrefvalk` | tak | [serious] There are a number of references to the Makron, or Makrons, we aren't sure, but more importantly, there is talk of some kind of Makron Guardian, the Strogg refer to it as the Valkaryne. | human; m06_mcc; original 8.94 s |
+| `vo_tak_wemins` | tak | We're minutes away from fully decoding this sequence, once that is complete we will... | human; m06_mcc; original 3.55 s |
+| `vo_tak_whathellgo` | tak | [alarmed] What the hell is going on?! | human; m06_mcc; original 1.25 s |
+| `vo_tak_dekperi` | tak | Dekard, get to a perimeter defense gun! | human; m06_mcc, Tak +use; original 1.72 s |
+| `vo_tak_ineedtostay` | tak | I need to stay here and get this data decoded! | human; m06_mcc, Tak +use; original 1.86 s |
+| `vo_tak_sorrydekn` | tak | Sorry Dekard, I need to focus on this data! | human; m06_mcc, Tak +use; original 2.35 s |
+| `vo_tak_wefindec` | tak | We finished decoding the data about the Makron guardian, a.k.a. the Valkaryne? She is the reason why another Makron appeared so quickly after the first one fell. Her entire purpose is to awaken a new Makron when one is destroyed. | human; m06_mcc; original 11.15 s |
+| `vo_tak_valkact` | tak | The Valkaryne acts as a data conduit for a newly awakened Makron. She filters all the data from the Nexus into a new Makron, making sure the Strogg leadership doesn't skip a beat. This is even more concerning- since she can filter Nexus information directly, it's possible she doesn't need the Nexus like the other Strogg do. She can function without it! | human; m06_mcc; original 17.74 s |
+| `vo_tak_datapoint` | tak | The data we found pointed us to a cryogenic facility where perhaps hundreds of Makrons are stored in stasis, if the Nexus assault is successful - the Valkaryne will just awaken another Makron immediately and we'll be back to square one. | human; m06_mcc; original 10.91 s |
+| `vo_tak_unfortstrgg` | tak | Unfortunately, the Strogg have already begun to shut down access lines to the Cryogenics facility, like a preemptive action in case they detect that the Makron is danger. Locking mechanisms are shutting down as we speak. | human; m06_mcc; original 10.26 s |
+| `vo_tak_hundredsmak` | tak | [grim] Hundreds of Makrons...We've got to succeed | human; m06_mcc, Tak +use; original 2.32 s |
+| `vo_tak_letsgodek` | tak | Let's go Dekard. | human; m06_mcc, Tak +use; original 0.98 s |
+| `vo_tak_routtocryo` | tak | The route to the Cryogenics facility is closing as we speak, we have to go! | human; m06_mcc, Tak +use; original 3.27 s |
+| `vo_tak_srggetmv` | tak | Sarge, we gotta get moving! The Hannibal's about to blow | radio; m07_race; plays by radio; original 2.46 s |
+| `vo_tak_holyshit` | tak | [shocked] Holy shit! The hannibal is gone! | radio; m07_race; plays by radio; original 2.0 s |
+| `vo_tak_lockclose` | tak | Dekard, the locks are closing, you've got to haul ass! | radio; m07_race; original 2.44 s |
+| `vo_tak_getmvdek` | tak | [shouting] Get moving Dekard! | radio; m07_race; original 1.02 s |
+| `vo_tak_youthnklt` | tak | [worried] You think the LT was onboard? | radio; m07_race; plays by radio; original 1.47 s |
+| `vo_tak_dekwatchout` | tak | Dekard, watch out ahead, there's a pit you'll need to boost over or go around! | radio; m07_race; plays by radio; original 3.55 s |
+| `vo_tak_useboost` | tak | [shouting] Use your boost! | radio; m07_race; plays by radio; original 0.98 s |
+| `vo_tak_boosting` | tak | [shouting] Boosting! | radio; m07_race; plays by radio; original 0.69 s |
+| `vo_tak_wedefrt` | tak | We're definitely in the right place. I'm picking up all kinds of EM and data traffic. Navajas, you think you can blast through this ice wall? | human; m08_cryo; original 5.73 s |
+| `vo_tak_heysrg` | tak | [curious] Hmm. Hey, Sarge. Look at this. I don't think this is pure ice... It's got to be a suspended polymer of some kind. I bet that Strogg Napalm launcher would punch a hole right through it. | human; m08_cryo; original 9.02 s |
+| `vo_tak_hmmsrgna` | tak | Hmm. Hey, Sarge. Your Strogg Napalm launcher should punch a hole right through it. | human; m08_cryo; original 3.9 s |
+| `vo_tak_weneveloc` | tak | We never located any information about what the Valkaryne actually looks like, we need to stay on our toes. | human; m08_cryo, Tak +use; original 4.74 s |
+| `vo_tak_onceval` | tak | Once we take care of the Valkaryne, we'll need to destroy the cryogenically frozen Makrons next. | human; m08_cryo, Tak +use; original 4.41 s |
+| `vo_tak_lockload` | tak | Locked and loaded, Sarge. | human; m08_cryo, Tak +use; original 1.16 s |
+| `vo_tak_onesecthr` | tak | One second... there... | human; m08_cryo; original 1.6 s |
+| `vo_tak_wowlkplc` | tak | [in awe] Wow...look at this place | human; m08_cryo; original 1.65 s |
+| `vo_tak_maynotknw` | tak | I may not know as much about the Strogg as Strauss, but from the looks of these supports, we're at the bottom of the facility... Or damn close to it. The main entrance has to be close. | human; m08_cryo; original 8.13 s |
+| `vo_tak_darncomemrk` | tak | Darnell, come in...Markswell, this is Falcon squad, can anybody read me? | human; m08_cryo; original 3.55 s |
+| `vo_tak_lookslikecomm` | tak | Looks like communications are going to be a bit dodgy down here. | human; m08_cryo; original 2.37 s |
+| `vo_tak_lookathis` | tak | [in awe] Look at this! The Strogg may be crude, but their energy efficiency is staggering. There's enough liquid cryocene pumping through here to freeze a city. | human; m08_cryo; original 7.6 s |
+| `vo_tak_goodquest` | tak | Good question.. | human; m08_cryo; original 0.98 s |
+| `vo_tak_iwonder` | tak | [curious] I wonder how they maintain the temperature differential without compensating for the atmospheric pressure? | human; m08_cryo; original 4.16 s |
+| `vo_tak_yourealize` | tak | [in awe] You realize we're the first human eyes to ever see the inside of this facility? | human; m08_cryo; original 3.42 s |
+| `vo_tak_usecoredis` | tak | Dekard, use your core cannon to dislodge those stalactites! | human; m08_cryo; original 3.01 s |
+| `vo_tak_darnell` | tak | [shouting] Darnell! | human; m08_cryo; original 0.81 s |
+| `vo_tak_evdwn` | tak | [shouting] Everybody down! | human; m08_cryo; original 1.15 s |
+| `vo_tak_itcryocfrz` | tak | [panicked] It's cryocene. They're gonna freeze us alive. | human; m08_cryo; original 2.18 s |
+| `vo_tak_ddcc` | tak | [panicked] Darnell! Darnell! Come in, Come in! | human; m08_cryo; original 1.74 s |
+| `vo_tak_itmakguard` | tak | [shouting] It's the Makron Guardian, The Valkaryne! Darnell, fall back! Fall back! | human; m08_cryo; original 3.95 s |
+| `vo_tak_darngethell` | tak | [shouting] Darnell, get the hell outta there! | human; m08_cryo; original 1.49 s |
+| `vo_tak_sheflood` | tak | [panicked] She's flooded the room with cryocene! | human; m08_cryo; original 1.67 s |
+| `vo_tak_wecantlast` | tak | [strained] Dekard, we can't last much longer! | human; m08_cryo; original 1.86 s |
+| `vo_tak_cantfeelhand` | tak | [terrified] I can't feel my hands! | human; m08_cryo; original 1.58 s |
+| `vo_tak_wowcls` | tak | [relieved] Wow, that was close. | human; m08_cryo; original 1.51 s |
+| `vo_tak_darnman` | tak | [sad] Good soldier? Darnell was a good man. Falcon Squad won't be the same without him. | human; m08_cryo; original 4.08 s |
+| `vo_tak_sargehrvalk` | tak | [shouting] Sarge, it's here. The Valkaryne! | human; m08_cryo; original 1.82 s |
+| `vo_tak_readingsorts` | tak | [alarmed] I'm reading all sorts of data traffic. Sarge... The Makron is coming online! | human; m08_cryo; original 3.81 s |
+| `vo_tak_everover` | tak | [shouting] Everybody, over here! Look! | human; m08_cryo; original 1.53 s |
+| `vo_tak_die` | tak | [screams in agony] Arrrghh! | human; m08_cryo; original 0.94 s |

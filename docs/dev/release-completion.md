@@ -571,6 +571,33 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Tak gets a new voice, and the radio sounds like Quake 4's, 29 November 2026
+
+- **Tak sounds like the squad's young genius.** All 365 of his lines in The
+  Awakening, from the trenches to Cryofac, use an original voice designed for
+  openQ4 with ElevenLabs: bright, quick and articulate, awed by what the
+  Strogg build, not a copy of the alpha's actor. His lines keep their
+  captions and his mouth moves with the new words.
+- **Radio calls sound like a radio.** The alpha recorded most of its radio
+  lines dry, and the game plays them as they are. Tak's and Darnell's radio
+  lines now go through a radio effect matched to retail Quake 4's own,
+  measured from its squad radio: the narrow band, the slight overdrive, the
+  click and hiss as the set keys on and off. Where the script has Tak's signal
+  breaking up, it does. The other characters' radio lines are still the
+  alpha's dry recordings.
+- **The alpha's recordings stay one setting away:** `g_awakeningTakVoice 0`,
+  before starting the map; radio lines change at once.
+- **The new audio is about 14 MB** in `pak3.pk4` (13.5 to 27.6 MB).
+- Evidence: hidden probes with no sound device. In the prison, the air
+  battle, bio-processing and Cryofac his speech and radio calls play the
+  new takes as dialogue with captions and retimed mouth shapes, a line
+  spoken both ways plays its radio copy on the radio, the static lines break
+  up, and the setting at 0 restores the alpha's recordings.
+  `voice_generation_lines.py` covers it; the radio effect was checked against
+  retail's own radio copies. The takes have been measured, not listened to.
+  Generated on the paid ElevenLabs plan.
+  [Tak re-voiced](voice-generation-breakdown.md#tak-re-voiced).
+
 ## Strauss gets a new voice, 29 November 2026
 
 - **Strauss sounds like the genius he thinks he is.** His 25 lines in The

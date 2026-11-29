@@ -1,0 +1,2202 @@
+// Captions for sound/openq4_tak.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync oq4_vo_tak_heycorptak
+{
+	text		"Hey Corporal! The name is Tak. And unlike some grunts, Sci-Tech is always ready to go."
+	visemes	"english"	"x6a <hey> h2w EY5t <corporal> k8o AO15t r6q p11k ER4q AH4q l8k <the> DH7o IY8q <name> n6r EY7r m5n <is> IH7q z14j <tak> t5o AE17z k2i x27a <and> AE3q n3n d3p <unlike> AH4q n6p l8s AY9q k6i <some> s9n AH7q m9o <grunts> g5n r3q AH10r n6k t4k s8l x22a <sci> s20p IY14q <tech> t10l EH6q k5j <is> IH16q z16l <always> AO14t l9q w8q EY9q z7k <ready> r5q EH4q d3k IY7q <to> t6e UW13q <go> g5m OW11w x16a "
+}
+
+lipSync oq4_vo_tak_yessir1
+{
+	text		"Yes sir!"
+	visemes	"english"	"x8a <yes> y3r EH3q s1k x16a <sir> s23n ER39z "
+}
+
+lipSync oq4_vo_tak_linesec
+{
+	text		"Line secure!"
+	visemes	"english"	"x14a <line> l3w AY7u n4n <secure> s8m IH6q k13n y7q UH4q r21x x17a "
+}
+
+lipSync oq4_vo_tak_okmitchout
+{
+	text		"Ok Mitchell, you're out!  Go!"
+	visemes	"english"	"x6a <okay> AA2q k3q AE2q IY2q <mitchell> m17o IH12q CH12m AH15q l14n <youre> y8u UH2q r4q <out> AW24z t4i x20a <go> g4v OW33z "
+}
+
+lipSync oq4_vo_tak_outsecsarge
+{
+	text		"I'll have you out in a second sarge."
+	visemes	"english"	"x6a <ill> AY6q l13t <have> h4t AE8s v2m <you> y3q UW5q <out> AW7x t1l <in> IH5q n4i <a> AH9q <second> s3o EH8r k7k AH3q n6k d3l <sarge> s8l AA14v r9r j13h "
+}
+
+lipSync oq4_vo_tak_almostth
+{
+	text		"Almost there."
+	visemes	"english"	"x11a <almost> AO10q l5q m4r OW15s s8l t5j <there> DH4v EH14y r3q x17a "
+}
+
+lipSync oq4_vo_tak_gotitdek
+{
+	text		"Got it!  Dekard, let's go!"
+	visemes	"english"	"x6a <got> g3v AA7s t3p <it> IH16s t5c x34a <dekard> d2t IH9s k8m AA2q r3q d3l <lets> l10s EH11q t10i s8j <go> g6v OW24z x27a "
+}
+
+lipSync oq4_vo_tak_dek1
+{
+	text		"Dekard!"
+	visemes	"english"	"x7a <dekard> d4w IH11u k8l AA4q r3q d15j x47a "
+}
+
+lipSync oq4_vo_tak_dekthiswy
+{
+	text		"Dekard, This way!"
+	visemes	"english"	"x7a <dekard> d3w IH7s k8m AA3q r3q d10h <this> DH4s IH10r s14l <way> w13q EY39z "
+}
+
+lipSync oq4_vo_tak_quiteop
+{
+	text		"Quite an operation for your first command eh Sarge?"
+	visemes	"english"	"x9a <quite> k4r w3q AY8q t4o <an> AE4q n7t <operation> AA9s p5p ER11s EY12u SH8p AH3q n4k <for> f4n AO2q r3q <your> y4q AO6q r7f <first> f4t ER13t s5p t3g <command> k4n AH3q m7s AE14w n3n d3t x20a <eh> EH17v <sarge> s7p AA13u r5q j18j "
+}
+
+lipSync oq4_vo_tak_marksregrp
+{
+	text		"Markswell wants us to regroup. "
+	visemes	"english"	"x4a <markswell> m6v AA7q r11q k4n s7m w5q EH4q l5t <wants> w8s AA4q n3m t3k s3n <us> AH5q s5n <to> t10l UW6q <regroup> r3q IY8s g6q r2q UW18z p2a x21a "
+}
+
+lipSync oq4_vo_tak_dntrecallsci
+{
+	text		"I don't recall the Sci-Tech job description including anything like this..."
+	visemes	"english"	"x7a <i> AY5s <dont> d5w OW9q n5s t4p <recall> r5q IY3q k10p AO5q l6v <the> DH5q IY6q <sci> s11r IY14w <tech> t10o EH13q k6k <job> j9q AA10v b2k <description> d5m AH4q s8m k5p r3q IH4q p3i SH6m AH3q n6q <including> IH5q n6l k9o l4x UW8q d4r IH6q NG5r <anything> EH14u n3q IY9q TH8k IH6q NG7o <like> l10s AY13q k8i <this> DH3s IH25z s17l "
+}
+
+lipSync oq4_vo_tak_strg1
+{
+	text		"Strogg!"
+	visemes	"english"	"x10a <strogg> s14u t5t r5q AA29z g3m x19a "
+}
+
+lipSync oq4_vo_tak_openfr1
+{
+	text		"Open Fire!"
+	visemes	"english"	"x6a <open> OW4u p1t AH1q n1q x16a <fire> f4s AY39z ER21u "
+}
+
+lipSync oq4_vo_tak_lookout1
+{
+	text		"Look out!"
+	visemes	"english"	"x7a <look> l7z UH6q k10o <out> AW27z t3i x22a "
+}
+
+lipSync oq4_vo_tak_deklkout1
+{
+	text		"Dekard! Look out!"
+	visemes	"english"	"x7a <dekard> d5w IH11s k8o AA5q r5q d7k x23a <look> l6v UH7q k13r <out> AW37z t3a x19a "
+}
+
+lipSync oq4_vo_tak_kpmov2
+{
+	text		"Keep moving, we're almost there!"
+	visemes	"english"	"x11a <keep> k3w IY3q p2o <moving> m14s UW7q v7v IH7q NG7p <were> w2q IY14z r4q <almost> AO8r l6t m3p OW10s s5j t4i <there> DH3v EH21z r5q x53a "
+}
+
+lipSync oq4_vo_tak_almsthr2
+{
+	text		"Almost there."
+	visemes	"english"	"x5a <almost> AO6q l8u m4r OW17t s4k t4k <there> DH4v EH19z r2q x24a "
+}
+
+lipSync oq4_vo_tak_tkcov2
+{
+	text		"Take cover!"
+	visemes	"english"	"x6a <take> t6u EY9w k2l <cover> k9r AH22u v6o ER29w "
+}
+
+lipSync oq4_vo_tak_strgturrs2
+{
+	text		"The Strogg turrets are on us, get down!"
+	visemes	"english"	"x5a <the> DH7u IY7q <strogg> s12s t6t r3q AA14t g3n <turrets> t6p ER15w AH3q t2i s6q <are> AA10q r8q <on> AA13x n3p <us> AH15r s10k <get> g7u EH7q t5k <down> d6s AW29z n10j "
+}
+
+lipSync oq4_vo_tak_letsgetwlk
+{
+	text		"Let's get to those walkers."
+	visemes	"english"	"x8a <lets> l6y EH9q t6n s6o <get> g4w EH5q t3k <to> t6r UW9q <those> DH4x OW17u z6m <walkers> w7q AO14w k5k ER11t z10k "
+}
+
+lipSync oq4_vo_tak_letsget1walk
+{
+	text		"Let's get to that walker."
+	visemes	"english"	"x4a <lets> l7r EH5q t4l s3m <get> g7t EH4q t4h <to> t3p UW5q <that> DH3t AE13t t3n <walker> w13s AO16t k10i ER16t "
+}
+
+lipSync oq4_vo_tak_ihopethosewl
+{
+	text		"I hope those walkers aren't too beat up"
+	visemes	"english"	"x12a <i> AY10q <hope> h5s OW6s p3g <those> DH5q OW10s z6l <walkers> w8r AO8r k7o ER5q z3q <arent> AA3q r7s AH2g n2c t2l <too> t3n UW11u <beat> b7o IY13r t4q <up> AH22w p5c x15a "
+}
+
+lipSync oq4_vo_tak_ihopethat
+{
+	text		"I hope that walker isn't too beat up"
+	visemes	"english"	"x7a <i> AY9s <hope> h4q OW8s p2g <that> DH5s AE7q t3q <walker> w7r AO7s k4i ER9t <isnt> IH4q z4l AH4q n6i t3m <too> t4o UW10t <beat> b8o IY11r t4p <up> AH34v p7c "
+}
+
+lipSync oq4_vo_tak_weneedmvsrg
+{
+	text		"We need to keep moving Sarge."
+	visemes	"english"	"x11a <we> w7q IY10q <need> n2t IY4q d2n <to> t4t UW4q <keep> k7p IY8s p2n <moving> m7q UW10s v4n IH5q NG8m <sarge> s7p AA11u r7q j13i x27a "
+}
+
+lipSync oq4_vo_tak_alwaysblow
+{
+	text		"Always trying to blow something up eh Navajas?  I'll get it open."
+	visemes	"english"	"x6a <always> AO2q l2v w1q EY2q z2o <trying> t5q r3q AY7q IH4q NG6q <to> t4m UW6q <blow> b4s l4v OW16t <something> s10n AH7q m5i TH4o IH8q NG5q <up> AH19x p4l <eh> EH17u <navajas> n5p AE7q v9q AE22w j4s AE11r s4h x36a <ill> AY9q l13r <get> g4q EH5q t3m <it> IH10q t4o <open> OW17v p5l AH4q n10l "
+}
+
+lipSync oq4_vo_tak_gimmeasec
+{
+	text		"Gimme a second."
+	visemes	"english"	"x7a <gimme> g7r IH3q m2r IY7u <a> AH7q <second> s7m EH8s k5l AH2q n5l d3f x20a "
+}
+
+lipSync oq4_vo_tak_therewego
+{
+	text		"There we go.  See no need for..."
+	visemes	"english"	"x6a <there> DH7v EH7q r6q <we> w9q IY5q <go> g5u OW13x x25a <see> s12n IY6q <no> n9r OW11r <need> n7q IY17t d5i <for> f12k AO14u r14t "
+}
+
+lipSync oq4_vo_tak_whoa
+{
+	text		"Whoa!"
+	visemes	"english"	"x6a <whoa> w11r OW45z "
+}
+
+lipSync oq4_vo_tak_whewcls
+{
+	text		"Whew, that was close!"
+	visemes	"english"	"x7a <whew> w21q UW15q <that> DH5r AE11s t4q <was> w8q AA6q z15l <close> k7l l8u OW22y s10l "
+}
+
+lipSync oq4_vo_tak_whattht
+{
+	text		"What's that?"
+	visemes	"english"	"x5a <whats> w6q AH14r t4k s8j <that> DH3q AE14z t1c "
+}
+
+lipSync oq4_vo_tak_strggweapnseen
+{
+	text		"This is a Strogg weapon I've never seen before, some kind of cold fire cannon. Here Sarge, I'm sure you can make better use of this than I can."
+	visemes	"english"	"x6a <this> DH2v IH3q s2u <is> IH4q z9v <a> AH13q <strogg> s15r t6s r7q AA16t g5k <weapon> w2q EH5s p3j AH2q n2q <ive> AY10q v4o <never> n6s EH3q v5n ER6q <seen> s13p IY11r n7o <before> b3o AH4q f10l AO11t r9r x29a <some> s5q AH2q m4o <kind> k5p AY7r n2o d2p <of> AH4q v7i <cold> k12q OW7q l9r d4i <fire> f4p AY17w ER10r <cannon> k8i AE9s n5k AH4q n6k x31a <here> h3u IH5q r3q <sarge> s15q AA18u r7q j13k <im> AY2q m4k <sure> SH11m UH3q r3q <you> y6q UW8q <can> k2l AE3q n2q <make> m3t EY7t k1k <better> b9t EH7q t7q ER9q <use> y6r UW3q s5l <of> AH4q v5m <this> DH4u IH7q s5k <than> DH9l AE6q n5p <i> AY16w <can> k13h AE15t n5k "
+}
+
+lipSync oq4_vo_tak_notfrmhr
+{
+	text		"Not from here.  This terminal is shot."
+	visemes	"english"	"x6a <not> n5x AA16t t4f <from> f8l r3q AH4q m3k <here> h5o IH14x r7q x21a <this> DH4p IH8r s7l <terminal> t8m ER7q m4p AH3q n3o AH3q l7o <is> IH12q z10l <shot> SH13p AA23z t3g "
+}
+
+lipSync oq4_vo_tak_letmegetbr
+{
+	text		"Let me get this bridge up."
+	visemes	"english"	"x6a <let> l4t EH3q t3t <me> m4w IY5q <get> g4w EH5q t4i <this> DH4s IH4q s2k <bridge> b11p r6q IH6q j10o <up> AH13w p2a x15a "
+}
+
+lipSync oq4_vo_tak_almskeepoff
+{
+	text		"Almost got it.  Keep em off me!"
+	visemes	"english"	"x6a <almost> AO8q l8q m6r OW11q s6m t5i <got> g5t AA12v t3t <it> IH2q t3e x22a <keep> k8o IY9q p4t <em> EH5q m11s <off> AO18w f7i <me> m10n IY16u "
+}
+
+lipSync oq4_vo_tak_navaclrdeb
+{
+	text		"Navajas, can you clear this debris?"
+	visemes	"english"	"x6a <navajas> n5v AE4q v6t AE13w j2u AE8r s5k x28a <can> k6l AE3q n4n <you> y6q UW4q <clear> k10k l3s IH7q r3q <this> DH8p IH4q s7l <debris> d5r AH7q b6q r7q IY14v "
+}
+
+lipSync oq4_vo_tak_getttherdiff
+{
+	text		"Getting there's going to be difficult. Strogg resistance is intense."
+	visemes	"english"	"x7a <getting> g7v EH4q t3t IH5q NG8r <theres> DH3s EH8q r7q s6h <going> g6p OW7q IH6q NG4k <to> t2q UW5q <be> b5i IY5f <difficult> d2p IH9t f2l AH4q k7k AH3q l6n t3i x28a <strogg> s13o t16o r8q AA22s g9k <resistance> r4q AH2q z4l IH4q s2k t6k AH2q n5l s4k <is> IH15q z26k <intense> IH3q n8k t10n EH9t n7h s12j "
+}
+
+lipSync oq4_vo_tak_thatcoldfire
+{
+	text		"Dekard, that cold fire Strogg weapon should be able to tame this fire."
+	visemes	"english"	"x4a <dekard> d3y IH8s k9m AA2q r3q d4k x21a <that> DH6r AE9t t4c <cold> k8m OW7r l6t d3k <fire> f4q AY12t ER11s <strogg> s9m t10l r5q AA16u g3j <weapon> w8q EH4q p5i AH3q n4k <should> SH14o UH5q d5j <be> b2o IY6s <able> EY7r b3o AH2q l6o <to> t8f UW8a <tame> t6l EY10t m6m <this> DH5n IH9q s7k <fire> f7l AY15v ER10r x17a "
+}
+
+lipSync oq4_vo_tak_dekclrfirecld
+{
+	text		"Dekard, you can clear this fire with that Strogg cold fire weapon."
+	visemes	"english"	"x5a <dekard> d5u IH9s k4l AA2q r3q d6k x15a <you> y9q UW5q <can> k8l AE3q n4n <clear> k6m l2u IH5q r3q <this> DH6p IH5q s6k <fire> f3r AY8s ER10s <with> w10s IH2q DH4c <that> DH3q AE10q t4l <strogg> s13l t7o r4q AA17t g7h <cold> k6l OW3q l3n d3e <fire> f7m AY17v ER6q <weapon> w11s EH7q p6i AH3q n6h x17a "
+}
+
+lipSync oq4_vo_tak_goodjbdek
+{
+	text		"Good job Dekard!"
+	visemes	"english"	"x6a <good> g5v UH7q d4m <job> j13s AA24w b4i <dekard> d5q IH14r k13l AA5q r7q d7j x22a "
+}
+
+lipSync oq4_vo_tak_ltrazor16
+{
+	text		"Lieutenant, we've located the Razor 16 dropship, no survivors."
+	visemes	"english"	"x6a <lieutenant> l4w UW5q t10u EH9r n4u AH6q n4m t3l <weve> w4q IY3q v6n <located> l8x OW3q k8o EY7r t3r AH3q d3i <the> DH5o IY5q <razor> r10r EY11t z7n ER5q <16> s10n IH5q k3i s3i t6m IY7q n4p <dropship> d6l r8r AA12t p5f SH11k IH12s p5e x28a <no> n3p OW7t <survivors> s8n ER3q v7o AY16x v5j ER11s z11i x36a "
+}
+
+lipSync oq4_vo_tak_whthelltht
+{
+	text		"What the hell is that thing?!"
+	visemes	"english"	"x6a <what> w7q AH13r t5j <the> DH7x IY6q <hell> h6v EH2q l9y <is> IH8q z6t <that> DH8r AE14v t4i <thing> TH3s IH12x NG18k "
+}
+
+lipSync oq4_vo_tak_thertheyr
+{
+	text		"There they are."
+	visemes	"english"	"x6a <there> DH4x EH8r r6q <they> DH5t EY14w <are> AA18x r6q "
+}
+
+lipSync oq4_vo_tak_thereitis
+{
+	text		"There it is."
+	visemes	"english"	"x6a <there> DH6t EH5r r6r <it> IH8q t7w <is> IH12z z8l x22a "
+}
+
+lipSync oq4_vo_tak_nahweapgonline
+{
+	text		"Nah, the weapon and guidance systems are still on line on this one.  The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power.  It'll shoot, but it won't walk.  I'll Take care of that last part; you guys keep the Strogg of me."
+	visemes	"english"	"x5a <nah> n9v AA25z <the> DH7r IY4q <weapon> w8r EH6q p5j AH4q n6p <and> AE2q n6m d2e <guidance> g5r AY11t d2o AH3q n7l s5l <systems> s5m IH7q s5i t7k AH4q m8l z3k <are> AA7q r9q <still> s6l t5n IH3q l11s <on> AA7q n10m <line> l8q AY15s n5m <on> AA4q n6k <this> DH4m IH9q s11i <one> w3q AH3q n5k x28a <the> DH4p IY9r <actuators> AE12t k3m t8o y3q UW5q EY13t t3m ER5q z7k <are> AA10q r9q <shot> SH13n AA18w t3a <though> DH3n OW9x x19a <and> AE4q n4k d3l <this> DH4n IH4q s8k <things> TH4m IH6q NG7o z8l <not> n3s AA11t t2i <going> g5l OW12r IH5q NG4o <anywhere> EH12q n5p IY9q w17q EH6q r5q <until> AH4q n5i t4h IH4q l5k <the> DH9l IY4q <drive> d14m r3q AY17v v4f <pistons> p6j IH7q s5i t5f AH3q n6i z5i <are> AA4q r5q <getting> g10n EH4q t3m IH4q NG7k <power> p6o AW17x ER9q x28a <itll> IH8q t4r l13s <shoot> SH16p UW21z t3i <but> b3o AH2q t1p <it> IH5q t5m <wont> w7q OW8q n8l t3m <walk> w5q AA14y k2e x35a <ill> IH7q l6h <take> t4s EY9s k3g <care> k7o EH5q r3q <of> AH4q v5m <that> DH4t AE9q t4m <last> l7r AE13v s3i t3c <part> p5l AA7q r12s t3c x20a <you> y12t UW3q <guys> g6r AY11s z5j <keep> k9k IY3q p3c <the> DH7i IY4q <strogg> s10p t5o r6q AA12u g5l <of> AH9u v1c <me> m8i IY14q "
+}
+
+lipSync oq4_vo_tak_nahweapgon2
+{
+	text		"Nah, the weapon and guidance systems are still on line.  The actuators are shot, though, and this thing's not going anywhere until the drive pistons are getting power.  It'll shoot, but it won't walk.  I'll Take care of that last part; you guys keep the Strogg of me."
+	visemes	"english"	"x6a <nah> n8v AA28z <the> DH9r IY7q <weapon> w11s EH6q p5n AH3q n5q <and> AE2q n2n d5r <guidance> g4w AY14t d3o AH4q n4k s5n <systems> s7o IH6q s4k t7l AH3q m7m z5l <are> AA8q r8q <still> s3n t8n IH4q l10t <on> AA8r n9n <line> l2r AY16z n4k x22a <the> DH6i IY6r <actuators> AE11t k4m t8n y5q UW5q EY7q t3p ER4q z4l <are> AA7q r7q <shot> SH17r AA19v t5e <though> DH3n OW12x x18a <and> AE3q n2n d2o <this> DH4s IH4q s3m <things> TH6o IH4q NG12p z8m <not> n2u AA7s t2g <going> g5m OW7q IH14t NG6q <anywhere> EH8q n6r IY9q w13r EH5q r6q <until> AH3q n5k t3k IH4q l7o <the> DH7n IY4q <drive> d11o r4q AY15u v3f <pistons> p7k IH10q s6l t6j AH4q n4k z6k <are> AA5q r4q <getting> g8n EH5q t3m IH4q NG7l <power> p5o AW16y ER6q x27a <itll> IH6q t4v l9t <shoot> SH15s UW15v t4i x18a <but> b3r AH2q t3r <it> IH5q t4m <wont> w7q OW11s n4k t4o <walk> w3q AA14y k7i x31a <ill> IH7q l7j <take> t5s EY8s k3n <care> k5u EH5q r5q <of> AH5q v4p <that> DH5w AE8q t4p <last> l9u AE10t s2j t5a <part> p5o AA6q r12r t3k x19a <you> y7q UW2q <guys> g5t AY12u z5k <keep> k8l IY4q p3f <the> DH7k IY4q <strogg> s12q t8o r6q AA16v g4l <of> AH11t v2f <me> m10l IY19q "
+}
+
+lipSync oq4_vo_tak_gotit1
+{
+	text		"Got it."
+	visemes	"english"	"x7a <got> g4v AA18t t4p <it> IH9q t4e "
+}
+
+lipSync oq4_vo_tak_dekgetwlk
+{
+	text		"Dekard!  Get in the walker, the weapons are working!"
+	visemes	"english"	"x5a <dekard> d4w IH7t k7n AA2q r2q d7j x16a <get> g4r EH2q t1q <in> IH6q n7p <the> DH5v IY6q <walker> w11s AO19x k9k ER4q <the> DH8o IY4q <weapons> w11t EH7q p3h AH5q n5n z4o <are> AA5q r7q <working> w8s ER12v k7n IH5q NG9k x16a "
+}
+
+lipSync oq4_vo_tak_okactuator
+{
+	text		"Okay, I got the actuator patched.  I'm routing power to the drive pistons now."
+	visemes	"english"	"x6a <okay> OW10q k12s EY23w <i> AY15q <got> g4q AA8r t4f <the> DH5n IY13r <actuator> AE11r k5k t9m y5q UW4q EY9q t3m ER8q <patched> p6m AE10w CH6k t3i x28a <im> IH7q m10o <routing> r2q AW9t t2n IH3q NG8k <power> p4m AW12w ER7r <to> t4m UW3q <the> DH8m IY3q <drive> d10n r4q AY14u v4c <pistons> p5i IH11q s7j t4e AH4q n9i z8g <now> n5m AW14w "
+}
+
+lipSync oq4_vo_tak_pwr25
+{
+	text		"Power at twenty-five percent."
+	visemes	"english"	"x7a <power> p4y AW19x ER7q <at> AE11q t8f <twenty> t5p w5q EH4q n5o t4r IY6q <five> f5o AY11u v3e <percent> p3l ER6q s14p EH17w n3f t3a x16a "
+}
+
+lipSync oq4_vo_tak_pwr50
+{
+	text		"We're at fifty percent."
+	visemes	"english"	"x5a <were> w12q ER6q <at> AE7s t2g <fifty> f4p IH7q f3c t3k IY8q <percent> p3l ER7q s12p EH18w n6i t3a "
+}
+
+lipSync oq4_vo_tak_pwr75
+{
+	text		"Almost there, seventy-five percent."
+	visemes	"english"	"x4a <almost> AO6q l4v m6s OW10s s7l t3m <there> DH3w EH16w r8q x17a <seventy> s12q EH6q v4l AH3q n6t t3o IY3e <five> f6r AY14t v6i <percent> p3l ER6q s11p EH16x n6e t3a "
+}
+
+lipSync oq4_vo_tak_drivepist
+{
+	text		"Drive pistons are active.  I just need to realign the hydraulic governor and -"
+	visemes	"english"	"x8a <drive> d6x r7q AY14s v7h <pistons> p5p IH10r s6m t5n AH4q n5p z6s <are> AA10q r9q <active> AE11y k4f t2l IH8t v4e x32a <i> AY15q <just> j8m AH5q s6l t3o <need> n4u IY8q d4k <to> t4r UW7q <realign> r6q IY9s AH5q l6u AY14u n3n <the> DH5s IY5q <hydraulic> h9n AY7r d4o r3q AO4q l7s IH3q k3c <governor> g5q AH10s v6k ER3q n6n ER13t <and> AE5q n22k d5a "
+}
+
+lipSync oq4_vo_tak_walknrlyfun
+{
+	text		"Walker's nearly functional, Sir.  "
+	visemes	"english"	"x8a <walkers> w7q AO10r k10k ER14s z6n <nearly> n5r IH7q r4q l12t IY5q <functional> f7p AH10q NG8p k5n SH11q AH5q n5p AH6q l7n <sir> s10n ER14w "
+}
+
+lipSync oq4_vo_tak_walknumonefun
+{
+	text		"Walker number one nearly functional, Sir."
+	visemes	"english"	"x7a <walker> w4q AO12q k11m ER8q <number> n7p AH6q m6l b4r ER4q <one> w9t AH8s n6n <nearly> n5p IH12r r5q l9p IY7q <functional> f5p AH8q NG5m k4l SH9n AH4q n5n AH4q l7l <sir> s9l ER13w "
+}
+
+lipSync oq4_vo_tak_rogerthat
+{
+	text		"Roger that."
+	visemes	"english"	"x5a <roger> r10t AA13w j6o ER3q <that> DH8r AE17x t3g "
+}
+
+lipSync oq4_vo_tak_dekgoodtogo
+{
+	text		"Dekard, you're good to go.  Navajas and I will meet back with Falcon Squad.  Take the Walker through the supply tunnel and meet us back outside.  Be careful- this thing's patched up, but it won't take much of a beating."
+	visemes	"english"	"x9a <dekard> d5y IH16s k6i AA5q r7q d7k <youre> y8q UW4q r5q EH4q <good> g3r UH7q d5k <to> t7p UW9q <go> g5r OW13z x21a <navajas> n6n AE3q v7r AE14x j3w AE7r s7k <and> AE4q n3n d3r <i> AY9q <will> w8q IH6q l7o <meet> m3m IY7r t2i <back> b4q AE20w k3c <with> w4q IH3q DH5c <falcon> f5l AE10r l9r k7i AH4q n6h <squad> s7i k2c w7q AA12t d3h x30a <take> t3s EY8s k2f <the> DH7o IY5q <walker> w10s AO13u k7i ER6q <through> TH4h r5q UW7q <the> DH4m IY7q <supply> s11k AH4q p9i l4t AY12t <tunnel> t10i AH9q n6m AH5q l8m <and> AE4q n5k d5l <meet> m2o IY6q t3p <us> AH7q s8h <back> b5s AE16s k5l <outside> AW9q t4e s8k AY21z d3g x26a <be> b3l IY4q <careful> k7n EH13t r6q f5l AH3q l11m <this> DH4n IH5q s7l <things> TH10l IH7q NG9o z7j <patched> p7n AE14v CH10k t5o <up> AH22z p3e <but> b4i AH3q t4l <it> IH5q t8k <wont> w3q OW4q n5j t5h <take> t4p EY10s k4g <much> m6m AH8q CH7j <of> AH4q v5k <a> AH9r <beating> b6p IY15s t4m IH8q NG10i "
+}
+
+lipSync oq4_vo_tak_goodholdwlk
+{
+	text		"You're good to go, Dekard.  Hold on, let me see if I can get this other walker up quickly."
+	visemes	"english"	"x7a <youre> y8r UW4q r3q EH2q <good> g7t UH5q d3k <to> t4p UW6q <go> g8r OW13u <dekard> d5m IH9t k7l AA2q r4q d3i x33a <hold> h1p OW3q l2r d1u <on> AA19t n5m <let> l4n EH4q t5n <me> m2o IY3q <see> s6n IY9t <if> IH9q f5m <i> AY7s <can> k4k AE5q n4m <get> g4o EH3q t1c <this> DH7l IH3q s6m <other> AH13q DH6o ER5q <walker> w10t AO12u k6g ER6q <up> AH15s p11g x16a <quickly> k1k w1q IH1q k2i l1p IY2q x26a "
+}
+
+lipSync oq4_vo_tak_thiswlkbetter
+{
+	text		"This walker is in much better shape!"
+	visemes	"english"	"x14a <this> DH4w IH8q s6k <walker> w11q AO16t k7k ER5q <is> IH6q z7l <in> IH5q n6m <much> m7r AH13s CH10k <better> b6p EH9q t4m ER14q <shape> SH11n EY18w p3c x19a "
+}
+
+lipSync oq4_vo_tak_keepoff2
+{
+	text		"Keep them off me!"
+	visemes	"english"	"x6a <keep> k2t IY3s p1k <them> DH6v EH5q m14t <off> AO34x f7l <me> m7p IY18z x22a "
+}
+
+lipSync oq4_vo_tak_babyalive
+{
+	text		"This baby is alive again!"
+	visemes	"english"	"x15a <this> DH3t IH6r s2m <baby> b11s EY15v b3q IY10s <is> IH8q z7q <alive> AH5q l15w AY26x v6q <again> AH3q g11n EH15v n9i x39a "
+}
+
+lipSync oq4_vo_tak_okdekpoint
+{
+	text		"Ok Dekard, lets go, you take point!"
+	visemes	"english"	"x14a <okay> AA9q k9q AE8q IY9q <dekard> d9s IH12r k8n AA4q r4q d4l <lets> l7s EH5q t4h s5k <go> g6s OW23z <you> y9s UW4q <take> t11s EY18v k4n <point> p2q OY10y n8i t2a x23a "
+}
+
+lipSync subtitle/oq4_vo_tak_ltsgo2_radio
+{
+	text	"Let's go!"
+}
+
+lipSync oq4_vo_tak_ltsgo2
+{
+	text		"Let's go!"
+	visemes	"english"	"x7a <lets> l4x EH4q t4k s4m x19a <go> g7v OW30z x18a "
+}
+
+lipSync oq4_vo_tak_turrdis
+{
+	text		"Turret disabled!"
+	visemes	"english"	"x6a <turret> t9w ER16u AH4q t3m <disabled> d5r IH7r s8q EY17y b3n AH3q l12n d3g x22a "
+}
+
+lipSync oq4_vo_tak_igotone2
+{
+	text		"I got one!"
+	visemes	"english"	"x6a <i> AY9s <got> g15v AA12q t6z <one> w10t AH12v n4k x33a "
+}
+
+lipSync oq4_vo_tak_turrdown
+{
+	text		"Turrets are down!"
+	visemes	"english"	"x16a <turrets> t10x ER8s AH4q t2n s5v <are> AA8q r7q <down> d17x AW9q n9x x42a "
+}
+
+lipSync oq4_vo_tak_tre_moving
+{
+	text		"Moving"
+	visemes	"english"	"x5a <moving> m5u UW16u v7t IH11r NG10k "
+}
+
+lipSync oq4_vo_tak_tre_moving2
+{
+	text		"I'm moving"
+	visemes	"english"	"x7a <im> AY9r m10q <moving> m3u UW14v v5u IH8r NG8m "
+}
+
+lipSync oq4_vo_tak_tre_dekardgo
+{
+	text		"Dekards goin for it! "
+	visemes	"english"	"x7a <dekards> d4v IH7q k5r AA3q r4q d3k z2l <goin> g16w OY18t n6p <for> f3m AO9t r5q <it> IH16q t10e "
+}
+
+lipSync oq4_vo_tak_tre_rightbehind
+{
+	text		"Right behind you Dekard!"
+	visemes	"english"	"x6a <right> r4q AY8q t7l <behind> b4z AH9q h5z AY9q n4p d5r <you> y7q UW7q <dekard> d6p IH16t k5p AA4q r5q d12e x16a "
+}
+
+lipSync oq4_vo_tak_tre_goatlas
+{
+	text		"Go Atlas!"
+	visemes	"english"	"x5a <go> g15r OW21s <atlas> AE24v t6u l25r AH17r s6g "
+}
+
+lipSync oq4_vo_tak_tre_stop
+{
+	text		"Dekard!  Stop!"
+	visemes	"english"	"x6a <dekard> d3l IH8r k6k AA2q r3q d14o x24a <stop> s3t t3f AA2c p30v x25a "
+}
+
+lipSync oq4_vo_tak_tre_shitwalker
+{
+	text		"Shit!  That walker is blocking our path!"
+	visemes	"english"	"x9a <shit> SH23s IY18t t16k <that> DH4s AE9r t3m <walker> w6q AO13t k5k ER5q <is> IH4q z5n <blocking> b8r l4z AA11s k6q IH4q NG4u <our> AW10q ER9q <path> p7z AE20z TH4h x17a "
+}
+
+lipSync oq4_vo_tak_tre_needocver
+{
+	text		"Dekard, we need cover!"
+	visemes	"english"	"x7a <dekard> d6q EH6q k7q AE6q r6q d7q <we> w6q EH6q <need> n10q EH11q d10q <cover> k11q AA11q v10q EH11q r10q "
+}
+
+lipSync oq4_vo_tak_tre_urgmove
+{
+	text		"URGGHH"
+	visemes	"english"	"x12a <urrghh> AH29q r29q g30q h29q "
+}
+
+lipSync oq4_vo_tak_tre_legstuck
+{
+	text		"Damn, it's stuck in the ground, lift it up!"
+	visemes	"english"	"x7a <damn> d4w AE17w m6n <its> IH6q t3k s5n <stuck> s3i t5r AH6q k7p <in> IH4q n3n <the> DH6r IY5q <ground> g7h r7r AW14x n7j d3i x17a <lift> l4u IH5q f4g t5m <it> IH7q t8z <up> AH15t p5i x17a "
+}
+
+lipSync oq4_vo_dar_tre_urgmove2
+{
+	text		"URGHHH"
+	visemes	"english"	"x18a <urghhh> ER87z g7z x40a "
+}
+
+lipSync oq4_vo_tak_tre_legmoved
+{
+	text		"Leg is moved!  Let's go!"
+	visemes	"english"	"x9a <leg> l14x EH3q g7p <is> IH11q z7p <moved> m6u UW15y v2h d3i x22a <lets> l15w EH10q t8n s6t <go> g5u OW18y x29a "
+}
+
+lipSync oq4_vo_tak_tre_secdoor
+{
+	text		"This security door can't be opened from here."
+	visemes	"english"	"x8a <this> DH3u IH6q s3q <security> s4s IH3q k10m y4q UH3q r3q AH3q t3s IY6q <door> d7v AO6q r12r <cant> k12p AE11s n4k t3v <be> b5z IY9q <opened> OW8s p5o AH4q n4l d2e <from> f5h r4q AH4q m4k <here> h4l IH10t r5q x21a "
+}
+
+lipSync oq4_vo_tak_tre_accesspanel
+{
+	text		"Access panel has to be nearby"
+	visemes	"english"	"<access> AE7q k6h s5p EH9r s5k <panel> p7k AE7q n3p AH3q l6m <has> h9l AE11t z4h <to> t4k UW3q <be> b3i IY9q <nearby> n9l IH14q r7q b9q AY39z "
+}
+
+lipSync oq4_vo_tak_tre_lockedout
+{
+	text		"This is the right panel for that door, but it's been locked out from that security room."
+	visemes	"english"	"x5a <this> DH4u IH6q s4p <is> IH8q z4m <the> DH5p IY5q <right> r5q AY14t t6f <panel> p6p AE12s n3r AH4q l3n <for> f4e AO2q r3q <that> DH3v AE12w t4r <door> d3u AO16v r11t x17a <but> b6o AH4q t3s <its> IH7q t4k s3i <been> b4q IH4q n3r <locked> l14x AA8q k6g t5v <out> AW15v t4k <from> f3e r2q AH2q m3r <that> DH5r AE8q t5m <security> s4o IH5q k7m y5q UH3q r4q AH3q t4r IY12s <room> r8q UW12r m13h "
+}
+
+lipSync oq4_vo_tak_tre_hallwayfire
+{
+	text		"I've opened the door leading to the security room, but the hallway is on fire."
+	visemes	"english"	"x5a <ive> AY6q v5q <opened> OW3q p3z AH3q n11v d3s <the> DH5v IY5q <door> d8t AO11u r4q <leading> l9y IY8q d4u IH5q NG4w <to> t4u UW4q <the> DH18r IY19q <security> s2p IH2q k3n y2q UH2q r1q AH2q t2r IY5s <room> r11r UW10r m18m <but> b3o AH1q t1c <the> DH6s IY5q <hallway> h9o AO9r l7x w5q EY10s <is> IH5q z8o <on> AA9q n6m <fire> f13p AY24y ER8q "
+}
+
+lipSync oq4_vo_tak_tre_stroggweapon
+{
+	text		"You should be able to get through there with that Strogg freezing weapon."
+	visemes	"english"	"x5a <you> y5q UW5q <should> SH8s UH4q d4n <be> b5q IY4q <able> EY4q b4w AH4q l3p <to> t5s UW5q <get> g9w EH9q t5i <through> TH7n r4q UW3q <there> DH3s EH5q r2q <with> w8q IH3q DH5g <that> DH4x AE10s t4m <strogg> s16o t6q r10q AA15s g7l <freezing> f7l r2q IY7r z2s IH4q NG4p <weapon> w5q EH7q p2i AH7r n8m "
+}
+
+lipSync oq4_vo_tak_tre_stroggweapon2
+{
+	text		"You should be able to get through there with your cold cannon."
+	visemes	"english"	"x5a <you> y9q UW8q <should> SH7w UH5q d4p <be> b4w IY4q <able> EY5q b4z AH5q l4s <to> t7v UW7q <get> g5w EH6r t3i <through> TH8o r3q UW5q <there> DH5z EH6q r3q <with> w4q IH2q DH4w <your> y5q AO6q r6e <cold> k12y OW2q l7v d3j <cannon> k8s AE11u n2r AH4q n10m "
+}
+
+lipSync oq4_vo_tak_tre_bypassremind
+{
+	text		"Dekard, I can't get that door open until you bypass the lockouts."
+	visemes	"english"	"x6a <dekard> d5y IH14s k9s AA5q r4q d8t <i> AY11r <cant> k10q AE7r n2o t3j <get> g5v EH5q t4g <that> DH5t AE9s t3h <door> d5n AO9s r8s <open> OW9q p4i AH5q n4p <until> AH3q n6l t5h IH4q l4s <you> y10q UW8q <bypass> b6o AY12v p10r AE8s s4k <the> DH6r IY5q <lockouts> l9q AA9s k9m AW17x t7c s10f x29a "
+}
+
+lipSync oq4_vo_tak_tre_holdup
+{
+	text		"Dekard, what's the hold up!  "
+	visemes	"english"	"x7a <dekard> d6z IH3q k6s AA3q r6q d10e <whats> w1q AH1q t1i s2t x15a <the> DH12y IY9q <hold> h6u OW4q l16w d8p <up> AH17a p5a x28a "
+}
+
+lipSync oq4_vo_tak_tre_bypassremind2
+{
+	text		"Dekard, come on!  Bypass that security lockout so we can proceed!"
+	visemes	"english"	"x7a <dekard> d7z IH6q k9w AA4q r5q d10n <come> k4t AH8s m5v <on> AA16z n2m x22a <bypass> b6k AY6q p15z AE6q s6z <that> DH3w AE12z t2i <security> s3k IH5q k5k y4q UH3q r4q AH3q t4v IY10r <lockout> l7v AA8r k9q AW16w t3h <so> s5k OW6q <we> w6q IY6q <can> k4r AE3q n6m <proceed> p3r r6q AH9f s5r IY23z d7l "
+}
+
+lipSync oq4_vo_tak_tre_thatdidit
+{
+	text		"Ok, that did it, I can get this door open now."
+	visemes	"english"	"x3a <okay> AA10q k9q AE10q IY9q <that> DH6z AE14r t6o <did> d8u IH10r d4y <it> IH3q t2i x16a <i> AY11g <can> k2r AE2q n5p <get> g5s EH2q t2j <this> DH5k IH8q s5f <door> d5s AO7q r13t <open> OW12s p6o AH5q n3o <now> n7s AW17y "
+}
+
+lipSync oq4_vo_tak_tre_getback
+{
+	text		"Dekard, We'll open the door once you get back here."
+	visemes	"english"	"x8a <dekard> d22z IH9s k3n AA3q r3q d3x <well> w7q IY4q l8x <open> OW5q p5o AH6q n5s <the> DH5y IY6q <door> d8r AO4q r13w <once> w8q AH4q n4j s5j <you> y5q UW5q <get> g8y EH4q t6l <back> b3z AE16u k5l <here> h5q IH6r r10u "
+}
+
+lipSync oq4_vo_tak_tre_waiting
+{
+	text		"Sarge, we are waiting on you to get back before proceeding!"
+	visemes	"english"	"x9a <sarge> s5r AA14v r3q j7o x21a <we> w5q IY4q <are> AA9q r6q <waiting> w5q EY4q t4z IH4q NG9u <on> AA8r n4q <you> y5q UW4q <to> t4t UW5q <get> g6s EH7q t3i <back> b3w AE17z k2g <before> b3p AH3q f9l AO5q r5q <proceeding> p4q r3q AH6q s2i IY10u d2r IH15x NG9a "
+}
+
+lipSync oq4_vo_tak_tre_opening
+{
+	text		"Ok, opening the door!"
+	visemes	"english"	"x5a <okay> AA1q k2q AE2q IY1q x18a <opening> OW13t p9r AH7q n9p IH7q NG4k <the> DH8t IY8q <door> d5u AO13q r16q x36a "
+}
+
+lipSync oq4_vo_tak_holdupdek
+{
+	text		"Hold up Dekard, the boys in Atlas squad showed me how to increase effective yield on their grenade launchers, give me yours and I'll do the same."
+	visemes	"english"	"x8a <hold> h4x OW9r l5u d3t <up> AH14w p2h <dekard> d3t IH10u k5l AA3q r3q d3m x18a <the> DH5m IY6q <boys> b10q OY13v z4n <in> IH5q n4q <atlas> AE12u t3p l3r AH5q s4k <squad> s6m k4i w6q AA11r d7k <showed> SH9m OW5q d2n <me> m6p IY4q <how> h8q AW6q <to> t4p UW5q <increase> IH4q n7k k9k r3q IY10u s7m <effective> AH6q f8k EH8r k6e t4n IH4q v10h <yield> y8s IY7r l5q d2r <on> AA4q n4n <their> DH5o EH5q r7q <grenade> g3h r3q AH2q n7p EY11u d5k <launchers> l2o AO8t n2g CH4h ER6q z7g x39a <give> g3p IH1q v1p <me> m5q IY5q <yours> y13r UH5q r10q z13l <and> AE3q n3n d4p <ill> AY5q l9o <do> d3k UW4q <the> DH7l IY7q <same> s10n EY15z m6i x26a "
+}
+
+lipSync oq4_vo_tak_okdngren
+{
+	text		"Ok, done - now your grenades will have a larger concussive blast."
+	visemes	"english"	"x5a <okay> AA9q k8q AE8q IY9q x23a <done> d2w AH11y n7i x27a <now> n6t AW11q <your> y10s AO3q r4q <grenades> g3m r3q AH3q n4q EY10s d3j z3k <will> w3q IH4q l3k <have> h5p AE5q v6m <a> AH10q <larger> l10q AA10q r6q j7k ER7q <concussive> k6e AA3q n11k k10l AH12s s9l AY3q v8i EH4f <blast> b4p l12r AE19w s8k t3a x16a "
+}
+
+lipSync oq4_vo_tak_strgmine
+{
+	text		"The Strogg mine and process pure Trianthinide at this facility."
+	visemes	"english"	"x6a <the> DH10o IY3q <strogg> s15t t9s r7q AA18t g5l <mine> m5m AY7x n2n <and> AE5q n4j d4c <process> p11l r4q AA12s s11l EH7q s5g x18a <pure> p11j y6q UH5q r6q <trianthinide> t11k r10q IH7q AE3q n6k TH4n IH5q n6o AY12s d5k EH5q <at> AE4c t4c <this> DH4g IH5g s10i <facility> f3g AH5q s13m IH6q l8o AH6q t5k IY13r "
+}
+
+lipSync oq4_vo_tak_triandamn
+{
+	text		"Trianthinide is a damn unstable element, like plutonium, they use it as a volatile power source."
+	visemes	"english"	"x12a <trianthinide> t10t r8q IH7q AE4q n4o TH4r IH5q n5t AY11s d4u EH4q <is> IH4q z9n <a> AH12q <damn> d6t AE16v m4p <unstable> AH6q n9n s9l t5p EY14t b6q AH3q l9s <element> EH6q l7t AH3q m6m AH4q n4k t3k x21a <like> l8s AY6q k4h <plutonium> p3n l3r UW4q t8n OW11t n2q IY13u AH2q m9m x22a <they> DH6u EY9q <use> y4q UW8t s2o <it> IH7q t4r <as> AE8q z6o <a> AH8q <volatile> v7n AA9r l9s AH6q t3p AH3q l4m <power> p7n AW16v ER10q <source> s10k AO13q r14r s16h "
+}
+
+lipSync oq4_vo_tak_whenplcgo
+{
+	text		"When this place goes up, it's going to leave a giant crater."
+	visemes	"english"	"x6a <when> w6q EH3q n2r <this> DH6v IH8q s4o <place> p5o l5y EY11r s8m <goes> g4t OW11u z5s <up> AH10u p2n x16a <its> IH8q t5i s8l <going> g4p OW5q IH3q NG3r <to> t5r UW4q <leave> l9s IY9r v5o <a> AH9q x15a <giant> j18r AY22z AH3q n3f t4k <crater> k5m r8q EY11s t3p ER18v "
+}
+
+lipSync oq4_vo_tak_holshitdead
+{
+	text		"Holy shit, I thought everybody on that Razor dropship was dead?"
+	visemes	"english"	"x10a <holy> h2v OW5q l6r IY3q <shit> SH21t IY12v t3i x31a <i> AY5q x21a <thought> TH2r AO5r t2r <everybody> EH7q v4m r4q IY3q b7p AA5q d4s IY9r <on> AA6q n4p <that> DH7s AE6q t7s <razor> r13t EY12s z6n ER6q <dropship> d8l r6q AA11t p4i SH10n IH6q p5g <was> w5q AA4q z14k <dead> d4t EH26z d6h "
+}
+
+lipSync oq4_vo_tak_letmegetdr
+{
+	text		"Let me get this door open."
+	visemes	"english"	"x7a <let> l5t EH6q t5r <me> m3t IY4q <get> g3v EH2q t3k <this> DH6o IH6q s3l <door> d6q AO11u r6q <open> OW15s p7l AH5q n11m "
+}
+
+lipSync oq4_vo_tak_done3
+{
+	text		"Done"
+	visemes	"english"	"x6a <done> d4y AH20x n14i "
+}
+
+lipSync oq4_vo_tak_hmmletmesee
+{
+	text		"Hmm, let me see, getting this to fire should be easy enough.  [beat] Done."
+	visemes	"english"	"x5a <hmm> m8u m22p x21a <let> l6s EH6q t5p <me> m8q IY8q <see> s5r IY10z x33a <getting> g6o EH2q t2p IH3q NG7q <this> DH3s IH5q s8p <to> t2o UW9x <fire> f5p AY17v ER5q <should> SH12k UH3q d4h <be> b4l IY11q <easy> IY11s z5l IY9r <enough> AH2q n5o AH15x f6g x91a <done> d2x AH13x n9i x20a "
+}
+
+lipSync oq4_vo_tak_herekedshoots
+{
+	text		"Here Dekard, this looks like it shoots Trianthinide bolts, should do quite a bit of damage."
+	visemes	"english"	"x8a <here> h5u IH4q r2q <dekard> d7q IH11t k9n AA3q r3q d4m x22a <this> DH2n IH1q s3o <looks> l3t UH3q k4m s6r <like> l3x AY6q k6l <it> IH6q t3i <shoots> SH11p UW8r t3g s5l <trianthinide> t10m r4q IH11s AE3q n7k TH5p IH3q n5o AY13t d5h EH3f <bolts> b4n OW5q l7o t4e s7l x38a <should> SH3p UH2q d1l <do> d2q UW2q <quite> k10m w4q AY6q t3s <a> AH6q <bit> b4m IH3q t2o <of> AH4q v8j <damage> d3o AE14v m6k AH3q j15h "
+}
+
+lipSync oq4_vo_tak_yessir2
+{
+	text		"Yes sir."
+	visemes	"english"	"x5a <yes> y12r EH7q s9p <sir> s5s ER18y "
+}
+
+lipSync oq4_vo_tak_genat175
+{
+	text		"Generators are at 175%"
+	visemes	"english"	"x5a <generators> g7q EH7q n7q EH7q r6q AE7q t7q AA7q r7q s7q <are> AE7q r6q EH7q <at> AE11q t10q <175> AH99q AH42q "
+}
+
+lipSync oq4_vo_tak_genreachcrit
+{
+	text		"Generators reaching critical level."
+	visemes	"english"	"x4a <generators> j8u EH6q n5p ER12s EY13t t3q ER8q z11k <reaching> r5q IY9q CH8o IH4q NG7o <critical> k10p r4q IH3q t4r IH5q k9n AH3q l10r <level> l9u EH5q v7m AH4q l8m x24a "
+}
+
+lipSync oq4_vo_tak_thatgenfall
+{
+	text		"That's it, the generators are failing."
+	visemes	"english"	"x9a <thats> DH6u AE10r t4l s6q <it> IH17u t4i <the> DH8i IY4q <generators> j10n EH6q n4q ER9r EY8r t3q ER5q z6o <are> AA6q r5q <failing> f13p EY14u l14r IH3q NG7n "
+}
+
+lipSync oq4_vo_tak_gen1failred
+{
+	text		"Generator 1 has failed."
+	visemes	"english"	"x7a <generator> j12u EH8q n3u ER12s EY9r t4t ER4q <1> w19x AH5q n4p <has> h5s AE6q z12k <failed> f5r EY19w l17r d6h "
+}
+
+lipSync oq4_vo_tak_andgen2fail
+{
+	text		"...and...Generator 2 has failed.  Razor should be able to finish their objective."
+	visemes	"english"	"x4a <and> AE10q n10q d10q x39a <generator> g5q EH4q n5q EH5q r5q AE4q t5q AA5q r5q <2> t10p UW10s <has> h3v AE5q z8k <failed> f4p EY13v l9n d3g x31a <razor> r8r EY6q z7o ER5q <should> SH12t UH3q d4k <be> b8u IY5q <able> EY5q b3o AH3q l5r <to> t5f UW4c <finish> f4o IH5q n3q IH6q SH5l <their> DH5r EH4q r10r <objective> AH5q b5k j11o EH14t k6c t6j IH11q v5f "
+}
+
+lipSync oq4_vo_tak_letsmvdrn
+{
+	text		"Let's move, Darnell and Mitchell need our help"
+	visemes	"english"	"x5a <lets> l5y EH6q t4m s6n <move> m5u UW15z v6i x18a <darnell> d5o AA4q r3q n3v EH5q l6u <and> AE3q n3p d3q <mitchell> m4w IH8q CH6p AH7q l4s <need> n5s IY7r d3v <our> AW6q ER11q <help> h10p EH12r l14r p5f "
+}
+
+lipSync oq4_vo_tak_sothisfirst
+{
+	text		"So this is your first command?"
+	visemes	"english"	"x11a <so> s10t OW17w <this> DH7q IH9q s5r <is> IH3q z6r <your> y5q AO6q r4q <first> f3q ER9u s3o t2g <command> k5n AH4q m8r AE19x n8k d3h "
+}
+
+lipSync oq4_vo_tak_darnearth
+{
+	text		"Darnell told me about what you guys did back on Earth.  Pretty impressive."
+	visemes	"english"	"x6a <darnell> d3s AA7q r4q n4t EH6q l12q <told> t4r OW11t l3p d3n <me> m3q IY5r <about> AH3q b4s AW7r t2p <what> w5q AH3q t6l <you> y6q UW6q <guys> g9r AY14t z6k <did> d5m IH5q d5k <back> b2t AE12v k3l <on> AA8q n8m <earth> ER19y TH2i x39a <pretty> p4r r2q IH3q t2s IY7r <impressive> IH4q m8m p8p r4q EH14t s9l IH10q v7i "
+}
+
+lipSync oq4_vo_tak_wowtermseen
+{
+	text		"Wow, this terminal is older than anything I've seen before.  Keep me covered guys, while I try to access this antique"
+	visemes	"english"	"x10a <wow> w6q AW24z x16a <this> DH3n IH3q s6i <terminal> t6n ER7q m7p AH4q n3r AH3q l6s <is> IH8q z12o <older> OW5q l11s d3s ER3q <than> DH8o AE4q n6o <anything> EH7q n5q IY15s TH5o IH6q NG8p <ive> AY12r v5f <seen> s10m IY9s n4o <before> b4o AH6q f11k AO7q r13t <keep> k2n IY2q p1m x27a <me> m2q IY3q <covered> k8n AH9r v6p ER8q d3i <guys> g5q AY26y z4i <while> w6q AY5q l9r <i> AY5q <try> t11m r3q AY3q <to> t8o UW8q <access> AE17x k4i s6k EH5q s5k <this> DH6i IH6q s9m <antique> AE17s n12i t8j IY22u k15g "
+}
+
+lipSync oq4_vo_tak_keepemoff
+{
+	text		"Keep em' off me!"
+	visemes	"english"	"x6a <keep> k2w IY4r p2v <em> EH8q m13u <off> AO28x f5k <me> m8q IY17w x43a "
+}
+
+lipSync oq4_vo_tak_ltaccord
+{
+	text		"Lieutenant, according to the data I'm seeing here, there is a Nexus access point in this facility that doesn't contain any data lockouts of any kind.  If we can locate that access terminal, we will have found a serious hole in the Strogg network.  We could get our hands on info about the Strogg that nobody has seen before."
+	visemes	"english"	"x14a <lieutenant> l2w UW5q t8u EH7s n3s AH2q n3v t5q x17a <according> AH7q k7s AO6q r3q d2t IH3q NG5p <to> t8w UW5q <the> DH7s IY4q <data> d4r EY13v t3x AH3q <im> AY12s m5l <seeing> s11q IY16x IH2q NG3l <here> h4n IH16x r3q x17a <there> DH7p EH8q r4q <is> IH12r z8p <a> AH11q <nexus> n6s EH9s k4p s5o AH7q s8q <access> AE16v k6p s6n EH6q s6l <point> p12m OY5q n6t t6t <in> IH6q n3l <this> DH4p IH5q s11p <facility> f5p AH6q s15r IH5q l6x AH9r t5r IY14t <that> DH2v AE7r t3i <doesnt> d3q AH9q z8o AH6q n4k t4o <contain> k3q AH3q n4k t13q EY20y n5o <any> EH9q n4q IY11r <data> d4u EY14s t4r AH9q <lockouts> l4s AA11u k11s AW4q t4l s4m <of> AH5q v4s <any> EH9q n6s IY6q <kind> k9s AY14w n3n d3k x30a <if> IH5q f4s <we> w7q IY8q <can> k9w AE4q n5x <locate> l5z OW8q k9p EY11s t4l <that> DH4t AE11r t4w <access> AE13u k6n s6p EH7q s7m <terminal> t12r ER12r m5o AH5q n5r AH6q l7u <we> w6q IY4q <will> w6q IH5q l5t <have> h8t AE4q v4n <found> f4s AW14t n4n d3r <a> AH17q <serious> s13s IH8q r5q IY6q AH4q s4s <hole> h7t OW11u l4u <in> IH3q n4n <the> DH7n IY5q <strogg> s17t t14p r6q AA23u g6n <network> n2n EH1q t3r w2q ER1r k3i x29a <we> w3q IY7q <could> k5v UH3q d8q <get> g3u EH3q t4v <our> AW10q ER6q <hands> h7s AE9s n2o d3l z4o <on> AA11s n6r <info> IH14w n3j f5r OW8s <about> AH9t b3v AW8r t3l <the> DH6r IY7q <strogg> s8v t9s r3q AA15v g3l <that> DH4r AE8q t4n <nobody> n7r OW9q b4t AA3q d5u IY8q <has> h2x AE4q z5p <seen> s5q IY14u n6q <before> b4u AH6q f14o AO19v r3q "
+}
+
+lipSync oq4_vo_tak_whoawallsraw
+{
+	text		"Whoa, these walls contain raw exposed Trianthinide veins.  We need to watch our fire in here- hitting any of these veins could light up this entire facility."
+	visemes	"english"	"x8a <whoa> w7r OW28z x24a <these> DH4j IY8q z6n <walls> w12s AO6q l6r z7k <contain> k6l AH4q n6n t8p EY12s n7n <raw> r11r AA22y <exposed> IH5q k6l s9m p11p OW20w z8l d4k <trianthinide> t8n r9q IH7q AE3q n6l TH6s IH4q n5q AY16u d3h EH3f <veins> v3k EY8w n4k z5l x35a <we> w3q IY2q <need> n3s IY10t d3n <to> t4x UW5q <watch> w6q AA9t CH7s <our> AW5q ER9q <fire> f9n AY14w ER14v <in> IH6q n8k <here> h4l IH9t r5q x23a <hitting> h6x IH4q t3r IH5q NG8s <any> EH5q n4p IY11s <of> AH5q v4l <these> DH4o IY13s z9k <veins> v4o EY15w n6m z4h <could> k8k UH3q d5k <light> l6s AY9s t3o <up> AH10q p4e <this> DH8n IH6q s12l x17a <entire> EH2q n3j t6n AY7s ER6s <facility> f3i AH4q s12m IH5q l9r AH3q t3l IY11r x43a "
+}
+
+lipSync oq4_vo_tak_weneedfing
+{
+	text		"We need to find that access point."
+	visemes	"english"	"x6a <we> w8q IY9q <need> n1w IY5s d3t <to> t6m UW5g <find> f5t AY14s n4p d4o <that> DH4s AE10q t4s <access> AE15v k4k s9n EH7q s3i <point> p6m OY21u n6k t4h "
+}
+
+lipSync oq4_vo_tak_ificanget
+{
+	text		"If I can get open access to the Nexus, it could change the tide of this war!"
+	visemes	"english"	"x6a <if> IH7r f3q <i> AY12q <can> k3l AE3q n10q <get> g9v EH5q t3w <open> OW15u p4q AH3q n5r <access> AE18u k6k s9n EH7q s5l <to> t6k UW3q <the> DH13o IY6q <nexus> n7r EH8s k2i s6l AH8s s10m x22a <it> IH11v t3m <could> k6s UH5q d9p <change> CH14r EY13r n5n j5l <the> DH7n IY4q <tide> t7p AY12v d3q <of> AH5q v4k <this> DH5n IH9q s9k <war> w17x AO4q r10r "
+}
+
+lipSync oq4_vo_tak_watchfire
+{
+	text		"Watch your fire!"
+	visemes	"english"	"x8a <watch> w4t AA3q CH3r <your> y7q AO13q r10q <fire> f8p AY28z ER17u x27a "
+}
+
+lipSync oq4_vo_tak_trianthuns
+{
+	text		"Trianthinide is very unstable, check your targets!"
+	visemes	"english"	"x5a <trianthinide> t8w r3q IH11s AE3q n3l TH5r IH4q n6s AY12t d3q EH3q <is> IH7q z19l <very> v9r EH6q r7r IY9r <unstable> AH3q n7n s10n t4r EY13u b6p AH3q l6m x18a <check> CH11y EH6q k6l <your> y8q AO5q r6q <targets> t7o AA10t r7r g5n AH6q t7h s11k "
+}
+
+lipSync oq4_vo_tak_ok3
+{
+	text		"Ok..."
+	visemes	"english"	"x6a <okay> AA11q k12q AE12q IY11q "
+}
+
+lipSync oq4_vo_tak_noidntsee
+{
+	text		"No, I don't see an access panel, this door is controlled remotely."
+	visemes	"english"	"x6a <no> n19u OW12w x16a <i> AY10s <dont> d3t OW8r n4l t3l <see> s7p IY7s <an> AE5q n6r <access> AE16u k3j s9m EH5q s7k <panel> p7q AE8q n5o AH3q l5n x17a <this> DH6o IH4q s8l <door> d4t AO12s r5q <is> IH3q z6k <controlled> k5k AH3q n7m t8n r4q OW5q l6s d3o <remotely> r8r IY3q m5p OW12v t2g l5m IY9r "
+}
+
+lipSync oq4_vo_tak_comnexus
+{
+	text		"Come on Dekard, the Nexus access point should be close."
+	visemes	"english"	"x8a <come> k4v AH3q m5v <on> AA10u n5o <dekard> d3q IH14t k10m AA3q r5q d5m <the> DH8q IY2q <nexus> n6s EH8r k4j s7m AH5q s7p <access> AE15u k4k s7k EH4q s5g <point> p6p OY8r n3i t3o <should> SH10q UH3q d4m <be> b16q IY21q <close> k4m l2w OW5v s6k x40a "
+}
+
+lipSync oq4_vo_tak_ifnavabr
+{
+	text		"If Navajas was here, we could breach this door."
+	visemes	"english"	"x6a <if> IH13q f6j <navajas> n6u AE3q v6s AE15w j3v AE8r s5l <was> w4q AA3q z8k <here> h5o IH11r r6q <we> w5q IY3q <could> k5n UH4q d8g <breach> b4p r3q IY15v CH7l <this> DH5m IH6q s9i <door> d10o AO21u r14r "
+}
+
+lipSync oq4_vo_tak_speaknava
+{
+	text		"Speaking of Navajas, don't mind him, he lost a lot of friends back on Earth."
+	visemes	"english"	"x9a <speaking> s8u p4o IY18z k3s IH5q NG3q <of> AH6q v5l <navajas> n2s AE16x v5q AE3q j2s AE8r s14l x29a <dont> d4w OW8q n3r t4q <mind> m3t AY16v n3m d3n <him> h3o IH9r m10k x22a <he> h2p IY6q <lost> l4x AO10s s4n t4p <a> AH10q <lot> l8u AA9r t3r <of> AH3q v6i <friends> f7n r5q EH6q n6o d4l z3i <back> b4r AE13s k7o <on> AA8q n7n <earth> ER27z TH4i "
+}
+
+lipSync oq4_vo_tak_anyboderth
+{
+	text		"Navajas takes a while to warm up to anybody that was part of the Earth defensive."
+	visemes	"english"	"x7a <navajas> n4w AE4q v7v AE8r j4w AE14t s10l <takes> t6p EY10r k3l s4p <a> AH7q <while> w6r AY7s l5t <to> t8q UW8q <warm> w9r AO5q r5q m5p <up> AH13x p3j <to> t5m UW10q <anybody> EH9s n3p IY10t b2p AH6q d2p IY6q <that> DH4s AE8q t4l <was> w4q AA5q z6k <part> p5s AA4q r4q t3p <of> AH4q v5l <the> DH8q IY8q <earth> ER28x TH5g <defensive> d4e AH4q f8l EH5q n4l s5m IH3q v23g "
+}
+
+lipSync oq4_vo_tak_hmmnexacc
+{
+	text		"Hmm, the Nexus access point is in the adjacent room, but the door is momentary.  Shit, Dekard, I can get the door open from here, but you're going to have to get in there and access the terminal. I can't get to it from here."
+	visemes	"english"	"x7a <hmm> m36u m6m x25a <the> DH6s IY5q <nexus> n9v EH6q k4k s7n AH4q s9r <access> AE19u k6j s10k EH6q s4g <point> p5m OY12u n3m t3n <is> IH3q z4n <in> IH3q n5r <the> DH2r IY9u <adjacent> AH3q j7p EY13u s8m AH3q n11l t3l <room> r9q UW11s m6l x18a <but> b1m AH2q t5k <the> DH7q IY5q <door> d6s AO7q r17r <is> IH7q z10g <momentary> m7n OW8q m7p AH3q n7k t6m EH10r r5q IY8q x30a <shit> SH17w IY15s t5f <dekard> d6m IH8s k4m AA3q r2q d4l x22a <i> AY11r <can> k5p AE4q n5q <get> g3r EH2q t3c <the> DH6p IY4q <door> d7p AO9t r8s <open> OW9q p4k AH5q n4l <from> f5j r4q AH4q m6i <here> h8n IH12u r10s x15a <but> b1q AH2q t3q <youre> y5q UW4q r4q EH4q <going> g4s OW4q IH4q NG4t <to> t4s UW4q <have> h5s AE6q v5c <to> t3h UW6q <get> g10p EH3q t4o <in> IH6q n7n <there> DH3p EH9r r3q <and> AE4q n4n d4s <access> AE10r k5i s9l EH6q s6k <the> DH8k IY3q <terminal> t13m ER11s m5n AH3q n4l AH3q l8l x20a <i> AY5q <cant> k14o AE10r n5j t4i <get> g2p EH5q t7i <to> t4m UW9q <it> IH6q t2e <from> f5k r6q AH4q m4k <here> h4m IH18v r4q x24a "
+}
+
+lipSync oq4_vo_tak_lkarounddek
+{
+	text		"Look around Dekard, the Nexus access point should be easy to find."
+	visemes	"english"	"x15a <look> l4v UH2q k6v <around> ER8q AW17u n4t d4l <dekard> d4u IH11s k10q AA3q r4q d3j x22a <the> DH3s IY4q <nexus> n6r EH8q k6r s5q AH5q s8s <access> AE17u k7n s5o EH4q s5k <point> p6n OY4q n5u t7s <should> SH10v UH3q d3k <be> b2u IY10w <easy> IY11q z8p IY11q <to> t10q UW7q <find> f6p AY14z n3l d2h x26a "
+}
+
+lipSync oq4_vo_tak_ltdeki
+{
+	text		"Lieutenant, Dekard and I are about to download the data from the Nexus access point"
+	visemes	"english"	"x15a <lieutenant> l2t UW5q t8q EH9s n3u AH3q n3n t3k x24a <dekard> d3t IH9s k5r AA3q r3q d3p <and> AE3q n4n d3t <i> AY8t <are> AA7q r8q <about> AH8q b3t AW9r t4k <to> t8m UW6q <download> d4v AW12u n5p l3q OW3q d4q <the> DH7s IY8q <data> d4s EY5s t2t AH4q <from> f4m r3q AH4q m3o <the> DH7q IY7q <nexus> n4p EH10r k6o s8n AH8q s9o <access> AE28v k8n s10m EH8q s10l <point> p7o OY3q n2o t2l x20a "
+}
+
+lipSync oq4_vo_tak_rogdek3
+{
+	text		"Roger that, Dekard.  "
+	visemes	"english"	"x16a <roger> r7q AA16u j7r ER5q <that> DH7u AE16u t4q <dekard> d6s IH16s k11o AA5q r6q d5o "
+}
+
+lipSync oq4_vo_tak_gooddataacc
+{
+	text		"Ok, good, I can see the data you are accessing now, keep navigating."
+	visemes	"english"	"x14a <okay> AA6q k6q AE6q IY6q x19a <good> g1t UH6x d1k x22a <i> AY8q <can> k4r AE4q n3k <see> s8r IY12s <the> DH4t IY8q <data> d7s EY13t t3u AH4q <you> y4q UW6q <are> AA8q r9q <accessing> AE15v k5n s9q EH6q s8o IH5q NG7o <now> n5r AW16x x23a <keep> k4r IY2q p4n <navigating> n3w AE13u v4t AH6q g4r EY10s t3o IH4q NG2l x22a "
+}
+
+lipSync oq4_vo_tak_swtmoth
+{
+	text		"Sweet Mother!  What did you do Dekard?"
+	visemes	"english"	"x18a <sweet> s8w w2q IY5u t2k <mother> m12u AH21v DH13w ER11q x22a <what> w2q AH2q t1w x17a <did> d2v IH6r d9u <you> y14q UW10q <do> d14x UW14q <dekard> d8r IH17u k9s AA4q r4q d5s x24a "
+}
+
+lipSync oq4_vo_tak_keepopensome
+{
+	text		"Keep it up.. You've opened up something..  I'm getting a data stream that's like nothing I've ever seen before.  This is amazing!"
+	visemes	"english"	"x28a <keep> k2x IY3s p1r <it> IH8q t5v <up> AH8s p14r x27a <youve> y13q UW7q v9n <opened> OW4q p11t AH3q n2p d4w <up> AH8q p6n <something> s12s AH9s m3h TH3o IH13w NG3p x29a <im> AY5q m1n <getting> g6x EH3q t3u IH4q NG6t <a> AH13t <data> d3t EY11u t6w AH3q <stream> s7t t3q r4q IY7q m3p <thats> DH4t AE13s t4m s6o <like> l6w AY6q k3m <nothing> n11q AH15u TH4r IH5q NG8q <ive> AY18u v4t <ever> EH6r v5q ER4q <seen> s12s IY9u n3r <before> b5u AH13s f7l AO17u r6q <this> DH1u IH1q s3r x15a <is> IH10q z14v <amazing> AH11t m11s EY20y z6p IH10r NG5k x31a "
+}
+
+lipSync oq4_vo_tak_almostdown
+{
+	text		"I'm almost done with this download, oh shi(static)..ekard!  Something huge is coming your way!"
+	visemes	"english"	"x17a <im> AY8q m11w <almost> AO2q l2y m1v OW6s s3r t2o <done> d2w AH6r n2v <with> w4q IH6q DH4s <this> DH2v IH5q s5r <download> d7y AW13v n2s l8w OW11u d3o x19a <oh> OW11z x33a <shit> s4q h5q IH4q t5q x30a <dekard> d5q EH5q k6q AE5q r5q d6q x23a <something> s15u AH10r m4r TH6v IH6q NG4v <huge> h26x y4q UW4q j5y <is> IH5q z9s <coming> k7w AH5q m3w IH5q NG4v <your> y9r AO7q r5q <way> w2q EY23z x33a "
+}
+
+lipSync oq4_vo_tak_thatdatserious
+{
+	text		"That data has set off a serious alarm (static)..coming your way!  Move out!  Move ou(static)"
+	visemes	"english"	"x16a <that> t2q h2q AE2q t3q <data> d6q AE5q t6q AE6q <has> h6q AE5q s6q <set> s5q EH5q t6q <off> AA8q f8q <a> AE12q <serious> s10q EH9q r9q IH9q AA9q AH9q s9q <alarm> AE8q l8q AE8q r8q m8q x30a <somethings> s3q AA3q m4q EH3q t3q h4q IH3q n3q g4q s3q <coming> k4q AA4q m4q IH4q n4q g4q <your> IY6q AA5q AH5q r6q <way> w11q AE11q IY11q x19a <move> m5q AA5q v6q EH5q <out> AA9q AH8q t9q x16a <move> m8q AA8q v7q EH8q <out> AA9q AH8q t8q x18a "
+}
+
+lipSync oq4_vo_tak_holysht
+{
+	text		"Holy shit!  Look at the size of that thing?!"
+	visemes	"english"	"x7a <holy> h10u OW8r l8p IY10r <shit> SH28t IY14u t6k <look> l4p UH3q k2n <at> AE6q t6l <the> DH10r IY14q <size> s14q AY12z z3r <of> AH5q v3n <that> DH6u AE21t t5e <thing> TH3l IH10u NG8j x21a "
+}
+
+lipSync oq4_vo_tak_yessfalc
+{
+	text		"Yes sir, once we're on the Falcon, I'll start pushing this data to the MCC. I need to spend a little time with the data, but this stuff is gold."
+	visemes	"english"	"x5a <yes> y6q EH4q s3m <sir> s13r ER24z <once> w9q AH4q n5n s6l <were> w7q IY4q r4q <on> AA3q n6p <the> DH11f IY7a <falcon> f4o AE13s l14s k7p AH4q n5n <ill> AY6q l9q <start> s6k t3n AA4q r4q t2c <pushing> p8m UH9q SH10o IH4q NG8o <this> DH4r IH7q s8k <data> d5o EY14t t3n AH7q <to> t2m UW6z <the> DH1q IY5x x20a <mcc> m25a k18c k18a x19a <i> AY5r x14a <need> n1r IY3q d2o <to> t3r UW6q <spend> s7r p6n EH5q n3r d4s <a> AH6q <little> l7r IH3q t4t AH3q l4n <time> t11p AY13u m3n <with> w3q IH3q DH3f <the> DH5p IY8q <data> d7p EY13w t2s AH14v <but> b3i AH3q t3e <this> DH7q IH7q s3n <stuff> s5k t5p AH12s f4l <is> IH11q z11k <gold> g8r OW31z l12m d7f "
+}
+
+lipSync oq4_vo_tak_sciconftac
+{
+	text		"Sci-tech confirmed what I suspected.  The data contains tactical information about the Strogg that nobody has seen before.  Most of it is encrypted.  They're trying to get in touch with Rhino Squad's tech, Strauss.  He's one of 3 techs in the entire SMC that can decrypt Strogg data like this, and the only one that's currently dirtside."
+	visemes	"english"	"x10a <sci> s16u IY13r <tech> t8l EH10r k5f <confirmed> k6l AH4q n10k f4p ER13t m4m d4n <what> w5q AH4q t5u <i> AY35s <suspected> s4k AH2q s4i p2i EH6s k2e t3i AH2q d3k x32a <the> DH8o IY5q <data> d8q EY10s t3s AH4q <contains> k8i AH3q n5k t6l EY11s n7k z7k <tactical> t10m AE12s k7c t3h IH4f k4c AH4q l3o <information> IH3q n6l f4m ER4q m9n EY14u SH9l AH3q n3n <about> AH3q b6n AW10r t3c <the> DH3i IY2q x15a <strogg> s9m t5l r6q AA11t g4g <that> DH5k AE4q t4i <nobody> n11k OW12r b6i AA3q d6l IY7q <has> h4o AE7q z4j <seen> s8l IY8s n4n <before> b3m AH6q f8l AO10s r7q x32a <most> m9s OW9s s3j t4o <of> AH4q v6n <it> IH7q t7s <is> IH5q z6n <encrypted> EH3q n4m k11j r4q IH8q p3g t6l AH2q d8l x28a <theyre> DH5t EH6q r7q <trying> t4q r2q AY3q IH2q NG2n <to> t4p UW3q <get> g6o EH3q t2n <in> IH9q n6m <touch> t8k AH7q CH7k <with> w2q IH2q DH7h <rhino> r9q AY11s n4o OW9q <squads> s6k k3e w4q AA9t d4f z6h x19a <tech> t3j EH6t k4k x24a <strauss> s3o t3m r3q AW7y s5h x43a <hes> h3r IY5q z4o <one> w7s AH1q n10q <of> AH4q v3h x16a <3> TH4m r4q IY9r <techs> t15l EH11r k7i s9k <in> IH2q n3m <the> DH7n IY15q x16a <entire> EH1q n1k t2j AY2t ER6z x16a <smc> s21j m23k k7j <that> DH7p AE8q t4n <can> k2n AE10r n11k <decrypt> d7l EH6q k17n r4q IH6q p4f t3m <strogg> s9p t6k r5q AA10s g3i <data> d5m EY15s t5k AH4q <like> l9n AY7q k3e <this> DH2n IH10s s6k x30a <and> AE2f n1p d2s <the> DH2t IY7r <only> OW7q n5q l5s IY6q <one> w7t AH4q n4o <thats> TH6o AE9q t9g s11k <currently> k6k ER6r AH2q n2i t2j l3n IY3q <dirtside> d9m ER14u t9i s5k AY23y d4i EH3q "
+}
+
+lipSync oq4_vo_tak_straussconv
+{
+	text		"Strauss was in one of those convoys- without him, this data is worthless!"
+	visemes	"english"	"x9a <strauss> s6v t7r r4q AW12u s7l <was> w4q AA4q z9o <in> IH7q n8p <one> w6q AH3q n5q <of> AH5q v3r <those> DH4w OW10q z6k <convoys> k10m AA10v n3o v9n OY10u z10h x29a <without> w8q IH4q TH5s AW15u t4o <him> h10r IH4q m4s x18a <this> DH10s IH6q s6n <data> d6u EY16t t4u AH5q <is> IH9q z8l <worthless> w10s ER11s TH7h l12o AH8q s18k "
+}
+
+lipSync oq4_vo_tak_straussalive
+{
+	text		"Strauss.  Strauss is alive?"
+	visemes	"english"	"x18a <strauss> s8w t7p r3q AW25z s3g x42a <strauss> s7o t6r r5q AW11s s11l <is> IH11q z7k <alive> AH4q l13s AY21z v4i x18a "
+}
+
+lipSync oq4_vo_tak_sarge1
+{
+	text		"Sarge?"
+	visemes	"english"	"x17a <sarge> s10u AA11u r10t j11h x22a "
+}
+
+lipSync oq4_vo_tak_dektherealot
+{
+	text		"Dekard, there are a lot of incoming targets!"
+	visemes	"english"	"x16a <dekard> d3y IH10s k3i AA4q r7q d5m x17a <there> DH3p EH1q r2q <are> AA4q r5q <a> AH10q <lot> l8u AA8r t3t <of> AH3q v6q <incoming> IH4q n9o k8n AH5q m7q IH3q NG6p <targets> t10p AA12s r13r g14j AH5g t4m s7i "
+}
+
+lipSync oq4_vo_tak_tacnavready
+{
+	text		"Tactical and Navigation ready."
+	visemes	"english"	"x17a <tactical> t5w AE10s k3n t4q IH4q k5q AH5q l5x <and> AE3q n4s d3p <navigation> n4r AE11u v4u AH3q g4v EY9s SH9s AH7q n4p <ready> r3q EH10t d4s IY9r x26a "
+}
+
+lipSync oq4_vo_tak_tactnavradar
+{
+	text		"Tactical, Navigation and Radar ready."
+	visemes	"english"	"x16a <tactical> t6u AE10s k9n t4s IH4q k7o AH7q l7s <navigation> n9q AE11s v4p AH6q g4t EY12t SH10s AH5q n3o <and> AE9q n10l d6l <radar> r3q EY12t d6v AA14u r3q <ready> r4q EH11s d3p IY9r x20a "
+}
+
+lipSync oq4_vo_tak_we75clk
+{
+	text		"We're 75 clicks from target."
+	visemes	"english"	"x14a <were> w7q IY4q r5q x24a <75> s8s EH4q v2s EH2q n3p t2w IY2q f3l AY9u v2l <clicks> k8q l3z IH3q k4q s3p <from> f6n r4q AH4q m3j <target> t6o AA7t r6r g2t AH4q t2k x20a "
+}
+
+lipSync oq4_vo_tak_strgairbursts
+{
+	text		"Strogg air bursts inbound!"
+	visemes	"english"	"x28a <strogg> s9w t3t r8r AA13u g6x <air> EH8r r6q <bursts> b5t ER16t s10n t6t s5v <inbound> IH10q n4k b3w AW29z n5r d4o x31a "
+}
+
+lipSync oq4_vo_tak_hol60inb
+{
+	text		"Holy .... We have almost 60 inbound Strogg targets!  All heading to intercept!"
+	visemes	"english"	"x29a <holy> h10x OW16r l8t IY9q x27a <we> w2q IY6s <have> h5w AE9s v3u <almost> AO4q l4s m5u OW11t s5v t5u <sixty> s7q IH7q k8q t7q IY7q <inbound> IH7q n5q b3t AW14u n3u d4w <strogg> s9w t16w r6q AA21t g6q <targets> t3w AA5u r2q g1w AH2q t4r s2p x34a <all> AO7s l3w <heading> h5w EH4q d8w IH7q NG6t <to> t6y UW5q <intercept> IH7r n3w t2y ER6q s8v EH4q p8u t12p x31a "
+}
+
+lipSync oq4_vo_tak_50targ
+{
+	text		"50 Strogg targets remaining!"
+	visemes	"english"	"x22a <50> f2x IH3q f2r t4v IY4q <strogg> s16w t15w r8q AA17r g6p <targets> t4x AA3q r9t g2u AH2q t3y s3x <remaining> r3q AH8q m3x EY15u n4v IH11s NG5p x43a "
+}
+
+lipSync oq4_vo_tak_40targ
+{
+	text		"40 Strogg fighters left!"
+	visemes	"english"	"x23a <40> f3w AO5q r2q t3y IY3q <strogg> s13w t24w r8q AA17q g8r <fighters> f4t AY11u t2x ER4q z11v <left> l6y EH14t f3v t17p x44a "
+}
+
+lipSync oq4_vo_tak_30targ
+{
+	text		"30 Strogg targets remaining!"
+	visemes	"english"	"x19a <30> TH1w ER3q t1y IY5t <strogg> s12x t13v r6q AA23u g6o <targets> t6w AA4r r3q g2x AH2q t2w s3x <remaining> r7q AH3q m4x EY11s n4v IH15v NG13f x23a "
+}
+
+lipSync oq4_vo_tak_15targ
+{
+	text		"15 Strogg targets still inbound!"
+	visemes	"english"	"x25a <15> f4s IH5q f4l t5x IY12r n7w <strogg> s12v t13w r8q AA18s g5n <targets> t7w AA2q r2q g5w AH2q t2s s2u <still> s4o t6w IH4q l12x <inbound> IH6q n8p b4u AW31z n4n d9l "
+}
+
+lipSync oq4_vo_tak_5targ
+{
+	text		"We are getting close marines, there are only 5 Strogg targets on radar!"
+	visemes	"english"	"x14a <we> w6q IY6q <are> AA6q r8q <getting> g5v EH2q t3w IH6q NG4r <close> k14v l8w OW8q s7w <marines> m2v ER2q IY9w n4r z12t x20a <there> DH4w EH4q r5q <are> AA5q r5q <only> OW8q n7v l10x IY7q <5> f4t AY23x v5x <strogg> s7t t11w r4q AA22v g5j <targets> t4x AA4q r3q g2x AH2q t2u s3w <on> AA10s n3w <radar> r5q EY14s d5x AA24w r4q "
+}
+
+lipSync oq4_vo_tak_nastyfire
+{
+	text		"We've got a nasty fire back here! "
+	visemes	"english"	"x14a <weve> w7q IY6q v6y <got> g3x AA6q t5v <a> AH16q <nasty> n4x AE18v s5u t7v IY8q <fire> f9s AY26z ER4q <back> b4w AE16t k4t <here> h12w IH13u r8q "
+}
+
+lipSync oq4_vo_tak_firespread
+{
+	text		"The fire has spread to the cargo!"
+	visemes	"english"	"x15a <the> DH6w IY6q <fire> f8r AY8q ER7q <has> h10y AE3q z2w <spread> s4v p7s r3q EH5q d4r <to> t5w UW2q <the> DH6v IY9q <cargo> k32w AA5q r3q g3h OW2a x29a "
+}
+
+lipSync oq4_vo_tak_holyshit2
+{
+	text		"Holy shit!"
+	visemes	"english"	"x17a <holy> h9v OW3q l6w IY4q <shit> SH22x IY4q t21t x22a "
+}
+
+lipSync oq4_vo_tak_suppdead
+{
+	text		"Suppression system is dead, damnit, nothing!"
+	visemes	"english"	"x19a <suppression> s8y AH10q p11x r4q EH3q SH6x AH6q n4t <system> s6w IH5q s8v t8w AH4q m5w <is> IH5q z4t x16a <dead> d17s EH9s d7v <damnit> d12u AE11t m3x n3x IH4q t6n <nothing> n5u AH9s TH7u IH17w NG3k x23a "
+}
+
+lipSync oq4_vo_tak_trianthtoohot
+{
+	text		"That Trianthinide is still too hot, I'm dumping the cargo.  Stand clear of the cargo ramp!"
+	visemes	"english"	"x14a <that> DH3w AE4q t5q <trianthinide> t6u r5q IH5q AE13r n4m TH5r IH5q n5v AY5q d4w EH5q <is> IH6q z3t <still> s6p t8r IH4q l6u <too> t8q UW12s <hot> h18w AA3q t4n x16a <im> AY5q m13o <dumping> d5v AH5q m4o p3u IH3q NG3n <the> DH8v IY6q <cargo> k13t AA5q r7q g6s OW16x x22a <stand> s6q t4s AE6r n4r d2r <clear> k5t l4w IH10q r4q <of> AH3q v2o <the> DH4u IY3q <cargo> k12t AA12s r4q g4s OW9r <ramp> r8s AE14w m6i p4c x16a "
+}
+
+lipSync oq4_vo_tak_cargoaway
+{
+	text		"Cargo away!"
+	visemes	"english"	"x16a <cargo> k2v AA1q r1q g1s OW8z x16a <away> AH5q w13s EY49z x19a "
+}
+
+lipSync oq4_vo_tak_stroggtrginb
+{
+	text		"Strogg targets inbound!"
+	visemes	"english"	"x19a <strogg> s7v t9u r5q AA26v g5n <targets> t5p AA9u r2q g2w AH4q t2m s3l <inbound> IH19s n10k b5w AW8q n6x d6v x49a "
+}
+
+lipSync oq4_vo_tak_strggflyers12low
+{
+	text		"Strogg flyers, 12 o'clock low!"
+	visemes	"english"	"x20a <strogg> s8x t9y r4q AA8q g4o <flyers> f6m l2v AY19z ER6q z7m x24a <12> t5m w3q EH3q l3x v3s <oclock> AH5q k26v l3p AA3q k2v <low> l5x OW39z "
+}
+
+lipSync oq4_vo_tak_targs2oclock
+{
+	text		"Targets at 2 o'clock!"
+	visemes	"english"	"x24a <targets> t1x AA3r r3s g1x AH3q t1l s2q <at> AE12q t9k <2> t9t UW10s <oclock> AH12q k14r l12z AA17t k9s x31a "
+}
+
+lipSync oq4_vo_tak_fly3oclock
+{
+	text		"Flyers at 3 o'clock!"
+	visemes	"english"	"x18a <flyers> f2p l5z AY3s ER3q z2o <at> AE16s t7o <3> TH5s r5q IY14s <oclock> AH15q k12q l19y AA12q k6v x32a "
+}
+
+lipSync oq4_vo_tak_inb5oclock
+{
+	text		"Inbound, 5 o'clock!"
+	visemes	"english"	"x15a <inbound> IH11w n2m b3w AW9v n3q d2o x21a <5> f4m AY11v v3t <oclock> AH9q k11t l12z AA12s k4q x28a "
+}
+
+lipSync oq4_vo_tak_flyerson6
+{
+	text		"Flyers on our 6!"
+	visemes	"english"	"x22a <flyers> f2r l2y AY5v ER2q z2u <on> AA11r n7v <our> AW9q ER11q x22a <6> s5q IH9z k2n s6n x38a "
+}
+
+lipSync oq4_vo_tak_cont8oclock
+{
+	text		"Contact, 8 o'clock!"
+	visemes	"english"	"x18a <contact> k2y AA2r n1p t1s AE4w k2n t2p x21a <8> EY7t t2w x19a <oclock> AH4q k15q l5z AA4q k27v x53a "
+}
+
+lipSync oq4_vo_tak_flyers9oclock
+{
+	text		"Flyers, 9 o'clock!"
+	visemes	"english"	"x20a <flyers> f1u l2z AY6z ER2q z2m x33a <9> n7w AY6r n4x <oclock> AH9q k16q l15z AA8q k10x x28a "
+}
+
+lipSync oq4_vo_tak_contact10oclock
+{
+	text		"Contact, 10 o'clock!"
+	visemes	"english"	"x15a <contact> k4x AA2q n1q t1t AE3v k2p t1n x23a <10> t4t EH4q n3x x20a <oclock> AH7q k25x l6z AA5q k16u x59a "
+}
+
+lipSync oq4_vo_tak_incoming12oclock
+{
+	text		"Incoming, 12 o'clock!"
+	visemes	"english"	"x16a <incoming> IH5w n1r k4y AH1q m1u IH3s NG1n x27a <12> t10t w4q EH6q l4w v5u <oclock> AH4q k18q l7y AA11r k23v x32a "
+}
+
+lipSync oq4_vo_tak_strgvec90m315
+{
+	text		"Strogg flyers, vector 90 mark 315!"
+	visemes	"english"	"x20a <strogg> s19y t10y r6q AA21t g6r <flyers> f2r l2z AY6z ER2q z3n x21a <vector> v4v EH11s k7m t6w ER7q <90> n5v AY4q n13r t3y IY4q <mark> m3y AA3q r6q k6v x17a <315> TH5r r1q IY5s h10x AH5s n4o d4z r2q EH7v d2o f1k IH2q f2k t3u IY10x n13w x23a "
+}
+
+lipSync oq4_vo_tak_targsb135m315
+{
+	text		"Targets bearing 135 mark 315!"
+	visemes	"english"	"x18a <targets> t3x AA2q r2q g1y AH1q t1n s2o <bearing> b3y EH9r r9r IH10r NG7y x43a <135> w1q AH2q n1r h29v h3v AH1q n1w d1r r1q EH1q d1o TH1o ER1q t1z IY3s f1p AY1q v1u <mark> m7z AA7q r8q k10t x16a <315> TH4p r3q IY4q h28x AH3q n4s d3t r4q EH4q d3l f5h IH4c f3c t4a IY4a n3a x62a "
+}
+
+lipSync oq4_vo_tak_flyers180m380
+{
+	text		"Flyers at 180 mark 380!"
+	visemes	"english"	"x21a <flyers> f1v l2z AY7y ER4s z2t <at> AE15r t6p <180> w2q AH6r n2t h35u AH2q n2z d2x r2q EH2q d2x EY2q t2r IY2q <mark> m8u AA29v r11q k6o <380> TH6q r2q IY7v h19v AH2q n1z d2w r1q EH1q d2x EY3q t2r IY1q x53a "
+}
+
+lipSync oq4_vo_tak_inbound225m300
+{
+	text		"Inbound, 225 mark 300!"
+	visemes	"english"	"x15a <inbound> IH9w n4q b2y AW11y n2r d1n x46a <225> t2w UW3t h22v AH1q n1y d1x r1q EH2r d1o t1s w1q EH1q n1z t1y IY2s f2v AY1q v1y <mark> m7w AA5q r5q k13s x16a <300> TH7q r3q IY9r h9z AH10s n3u d4r r3q EH4q d4i x27a "
+}
+
+lipSync oq4_vo_tak_flyersi270m315
+{
+	text		"Flyers vector 270 mark 315!"
+	visemes	"english"	"x23a <flyers> f2s l1z AY6z ER2q z2o <vector> v7s EH10r k11m t10w ER7q <270> t9v UW5q h2z AH3q n3u d3q r2q EH3q d3o s10t EH8s v4q EH6q n4o t9s IY9t <mark> m2x AA3q r2q k42v <315> TH3u r3q IY13x h41w AH2q n2x d3t r2q EH2q d2m f3k IH3q f2e t2e IY2a n3c x32a "
+}
+
+lipSync oq4_vo_tak_contact315m380
+{
+	text		"Contact, bearing 315 mark 380!"
+	visemes	"english"	"x15a <contact> k2y AA2q n1q t3w AE3t k2m t1m x24a <bearing> b1w EH4r r1q IH7v NG1p x26a <315> TH4u r2q IY8t h49v AH2q n2w d3v r2q EH2q d2n f3i IH3q f5o t2y IY2q n3z <mark> m8y AA16q r9q k8n x15a <380> TH16p r6r IY3q h50v AH2q n3x d2w r3q EH9s d2t EY3q t3k IY3q x57a "
+}
+
+lipSync oq4_vo_tak_flyersiv360m315
+{
+	text		"Flyers, vector 360 mark 315!"
+	visemes	"english"	"x26a <flyers> f2s l2z AY6z ER1q z2m x16a <vector> v1w EH5s k4n t2q ER8v x19a <360> TH2u r6r IY3q h44t AH3q n2z d3y r2q EH4q d2z s3x IH10u k3n s2k t3i IY4q <mark> m14v AA8q r8q k31w <315> TH3t r5q IY2q h62v AH3q n3o d4l r3q EH2g d4e f3c IH3e f3c t3c IY3a n3a x30a "
+}
+
+lipSync oq4_vo_tak_contact45m330
+{
+	text		"Contact, 45 mark 330!"
+	visemes	"english"	"x16a <contact> k7y AA5q n2q t8u AE14w k4l t4o x19a <45> f4s AO7t r3q t3p IY1q f3q AY19z v2n <mark> m6t AA32z r5q k14m <330> TH10m r7r IY2q h39t AH3q n2y d3y r3q EH14w d2t TH3r ER3q t2k IY3f x28a "
+}
+
+lipSync oq4_vo_tak_incomingv90
+{
+	text		"Incoming, vector 90!"
+	visemes	"english"	"x15a <incoming> IH5u n1p k4x AH2q m1v IH3s NG1o x30a <vector> v4q EH10t k8o t8x ER6q <90> n9w AY22y n3n t10p IY40z x40a "
+}
+
+lipSync oq4_vo_tak_targb135
+{
+	text		"Targets bearing 135!"
+	visemes	"english"	"x18a <targets> t2y AA3r r3s g1x AH1q t1q s1p <bearing> b5x EH15s r5q IH11q NG5p <135> w3q AH4q n6u h5x AH3q n4y d4v r3q EH4q d4l TH4n ER4q t4x IY12s f3u AY36z v3o x35a "
+}
+
+lipSync oq4_vo_tak_flyersv180
+{
+	text		"Flyers at vector 180!"
+	visemes	"english"	"x22a <flyers> f2t l2z AY5x ER3t z2q <at> AE11s t3l <vector> v5x EH17s k12m t7t ER13r <180> w3q AH4q n7s h60v AH3q n3z d3w r3q EH3q d2w EY4q t3s IY3q x41a "
+}
+
+lipSync oq4_vo_tak_inboundv225
+{
+	text		"Inbound, vector 225!"
+	visemes	"english"	"x16a <inbound> IH10v n5q b2x AW18z n3r d2m <vector> v4w EH6q k4u t4p ER4q x17a <225> t2v UW3q h4x AH3q n2m d10u r2q EH6q d5r t5w w2q EH3q n3t t2o IY3q f8q AY27z v3m x30a "
+}
+
+lipSync oq4_vo_tak_flyersv270m315
+{
+	text		"Flyers vector 270!"
+	visemes	"english"	"x22a <flyers> f1t l2z AY7z ER3q z4n <vector> v4u EH12s k7m t5u ER14t x60a <270> t4v UW9y h7v AH4q n2n d1v r3q EH2q d1m s5u EH3r v2z EH11z n2p t1k IY2q x23a "
+}
+
+lipSync oq4_vo_tak_contactb315
+{
+	text		"Contact, bearing 315!"
+	visemes	"english"	"x14a <contact> k3y AA1q n1r t1t AE5z k1p t1l x15a <bearing> b3x EH8t r5q IH7r NG2p x16a <315> TH4r r3q IY17w h54w AH3q n4t d3q r3q EH4q d3k f3a IH4a f3a t4a IY3a n3a x30a "
+}
+
+lipSync oq4_vo_tak_flyersv360m315
+{
+	text		"Flyers, vector 360!"
+	visemes	"english"	"x18a <flyers> f2t l2z AY6z ER1q z2o x17a <vector> v5w EH11q k10o t14w ER7q <360> TH6q r3q IY14x h28v AH2q n3z d2z r3q EH3q d2x s3u IH13v k6i s3c t3f IY2a x26a "
+}
+
+lipSync oq4_vo_tak_contactv45
+{
+	text		"Contact, vector 45!"
+	visemes	"english"	"x17a <contact> k2z AA1q n1w t3r AE4y k1m t1o x17a <vector> v1w EH5r k3n t5v ER4r x17a <45> f14r AO13s r5q t4z IY8q f4t AY52z v4m x55a "
+}
+
+lipSync oq4_vo_tak_dest12oclock
+{
+	text		"Strogg destroyers, 12 o'clock high!"
+	visemes	"english"	"x30a <strogg> s14y t13y r5q AA8q g10x <destroyers> d2y AH3q s6v t5v r5s OY4r ER9v z5o x29a <12> t6t w3q EH3q l2x v3w <oclock> AH8q k9t l9r AA8q k9y <high> h42x AY7r "
+}
+
+lipSync oq4_vo_tak_dest2oclock
+{
+	text		"Destroyers at 2 o'clock high!"
+	visemes	"english"	"x16a <destroyers> d3w AH2q s6x t4v r6s OY7t ER8t z4r <at> AE13t t5r <2> t10x UW5q <oclock> AH7q k7y l15z AA8q k14u <high> h42x AY6r x21a "
+}
+
+lipSync oq4_vo_tak_dest3oclock
+{
+	text		"Destroyers at 3 o'clock high!"
+	visemes	"english"	"x16a <destroyers> d4y AH3q s7x t5y r4q OY10u ER7s z8s <at> AE18t t5n <3> TH6x r11t IY3q <oclock> AH19r k10q l7w AA7q k7y <high> h30x AY10u x17a "
+}
+
+lipSync oq4_vo_tak_dest5oclock
+{
+	text		"Inbound Destroyer at 5 o'clock high!"
+	visemes	"english"	"x15a <inbound> IH19w n4t b4y AW8r n4x d5v <destroyer> d4x AH3q s8v t5v r3q OY14w ER10s <at> AE16t t6l <5> f4r AY10v v2u <oclock> AH11r k17v l4z AA4q k6v <high> h23x AY8v x21a "
+}
+
+lipSync oq4_vo_tak_dest6oclock
+{
+	text		"Destroyers on our high 6!"
+	visemes	"english"	"x16a <destroyers> d2v AH3q s4y t3w r4r OY6t ER5s z6v <on> AA4q n7t <our> AW15s ER5q <high> h14x AY8s x19a <6> s10u IH28z k6p s4p x33a "
+}
+
+lipSync oq4_vo_tak_dest8oclock
+{
+	text		"Destroyers, 8 o'clock high!"
+	visemes	"english"	"x15a <destroyers> d2x AH2q s5x t3t r6t OY4r ER9w z7q x25a <8> EY12s t5z <oclock> AH10q k12q l4y AA6q k15w <high> h37w AY2q x46a "
+}
+
+lipSync oq4_vo_tak_dest9oclock
+{
+	text		"Destroyers, 9 o'clock high!"
+	visemes	"english"	"x16a <destroyers> d2x AH2q s6x t6w r1q OY9v ER8u z6n x28a <9> n5o AY5q n4w <oclock> AH7q k26y l9x AA7q k6p <high> h50w AY9s "
+}
+
+lipSync oq4_vo_tak_dest10oclock
+{
+	text		"Destroyers, 10 o'clock high!"
+	visemes	"english"	"x15a <destroyers> d4v AH2q s5y t4x r4q OY8t ER5r z7q x20a <10> t3t EH1q n1x x15a <oclock> AH8q k11y l7w AA8q k16r <high> h37w AY3q x19a "
+}
+
+lipSync oq4_vo_tak_dest12oclock2
+{
+	text		"Destroyers, 12 o'clock high!"
+	visemes	"english"	"x15a <destroyers> d2u AH2q s5v t7x r12x OY3q ER3q z6p x28a <12> t2r w1q EH1q l1y v1v x23a <oclock> AH8q k24s l5z AA8q k12x <high> h50w AY7q "
+}
+
+lipSync oq4_vo_tak_flyersv90m45
+{
+	text		"Strogg flyers, vector 90 mark 45!"
+	visemes	"english"	"x16a <strogg> s10y t8w r4q AA9q g5x <flyers> f2t l4z AY10v ER7t z5n x25a <vector> v3u EH6q k5o t6w ER6q <90> n7v AY12y n2q t6p IY6t <mark> m2x AA1q r2q k14x x17a <45> f4t AO7q r4q t4y IY3q f3r AY33z v3o x31a "
+}
+
+lipSync oq4_vo_tak_targs135m35
+{
+	text		"Targets bearing 135 mark 35!"
+	visemes	"english"	"x19a <targets> t2y AA2r r2q g1z AH2q t1p s2o <bearing> b3z EH8r r8r IH5q NG15t <135> w2q AH3q n2s h51v AH3q n2x d1y r2q EH3q d5s TH2p ER2q t2x IY7u f2q AY2q v2z <mark> m10z AA10q r10q k14y <35> TH9x ER9q t9t IY10q f9o AY9q v10j x27a "
+}
+
+lipSync oq4_vo_tak_flyers180m50
+{
+	text		"Flyers at 180 mark 50!"
+	visemes	"english"	"x19a <flyers> f3q l1z AY4v ER3u z2q <at> AE5s t1m x19a <180> w1q AH2r n1x h32v h4v AH1q n1z d1z r1q EH1q d1t EY1q t2p IY4t <mark> m10w AA10q r10q k10v x16a <50> f6u IH14q f6r t5r IY6q x57a "
+}
+
+lipSync oq4_vo_tak_inbound225m45
+{
+	text		"Inbound, 225 mark 45!"
+	visemes	"english"	"x14a <inbound> IH4q n4q b4q AA4q AH3q n4q d4q x16a <225> AH71q <mark> m8q AE8q r8q k8q x17a <45> AH57q x57a "
+}
+
+lipSync oq4_vo_tak_flyersv270m45
+{
+	text		"Flyers vector 270 mark 45!"
+	visemes	"english"	"x23a <flyers> f1t l2z AY7z ER2q z2o <vector> v3w EH8r k7o t4u ER8r x17a <270> t3p UW7q h13u AH3q n3w d4y r3q EH3q d3t s11u EH9r v4t EH6q n4p t10q IY10s <mark> m7z AA10s r4q k32w <45> f12q AO9u r3q t2p IY2q f6s AY23z v3o x59a "
+}
+
+lipSync oq4_vo_tak_contact315m50
+{
+	text		"Contact, bearing 315 mark 50!"
+	visemes	"english"	"x15a <contact> k4x AA1q n1s t2s AE4z k1n t2p x24a <bearing> b1y EH5t r1q IH3q NG3q x28a <315> TH3r r2q IY9v h56w AH2q n2y d2v r2q EH2q d2o f11v IH11x f4o t3p IY6t n2x <mark> m5u AA5q r5q k5u x16a <50> f10s IH24q f10n t13j IY10g x24a "
+}
+
+lipSync oq4_vo_tak_flyers360m45
+{
+	text		"Flyers, vector 360 mark 45!"
+	visemes	"english"	"x22a <flyers> f3s l2y AY10z ER4t z6o <vector> v4u EH6q k3u t4p ER5q x15a <360> TH2s r3q IY2q h9p AH2q n2l d2v r2q EH6r d7u s9s IH7s k4p s4p t2v IY7t <mark> m3z AA3q r3q k37w x17a <45> f13p AO11u r3q t2o IY4q f3o AY32z v3l x32a "
+}
+
+lipSync oq4_vo_tak_contact45m30
+{
+	text		"Contact, 45 mark 30!"
+	visemes	"english"	"x16a <contact> k13y AA2q n2r t6t AE13y k3n t7p x23a <45> f7l AO3q r3q t7x IY2q f2u AY18z v2n <mark> m5w AA30y r5q k10q <30> TH4p ER2q t3x IY28z x23a "
+}
+
+lipSync oq4_vo_tak_multtargallq
+{
+	text		"Multiple targets!  All quadrants!"
+	visemes	"english"	"x15a <multiple> m1x AH2q l2z t2x AH1q p4u AH3q l2v <targets> t17t AA13s r20v g4y AH4q t5o s10n <all> AO12q l12z <quadrants> k26v w3q AE15w d9t r4q AE5q n4n t6k s17q "
+}
+
+lipSync oq4_vo_tak_toomany
+{
+	text		"There are too many of em'!"
+	visemes	"english"	"x14a <there> DH4u EH4q r4q <are> AA7q r7q <too> t10v UW2q <many> m3w EH8r n4t IY15v <of> AH11t v4r <em> EH7q m4o x21a "
+}
+
+lipSync oq4_vo_tak_multtargallvec
+{
+	text		"Multiple targets!  All vectors!"
+	visemes	"english"	"x16a <multiple> m1w AH1q l1z t1u AH1q p10v AH1q l1z <targets> t8z AA13q r8q g10y AH16q t8o s10p <all> AO2q l13y <vectors> v5x EH14s k11p t7t ER25w z27m "
+}
+
+lipSync oq4_vo_tak_theyeveryw
+{
+	text		"They're everywhere!"
+	visemes	"english"	"x15a <theyre> DH3y EY10r r3q EH10r <everywhere> EH5q v5v r9q IY13r w7q EH40z r5q x26a "
+}
+
+lipSync oq4_vo_tak_shitpassair
+{
+	text		"Shit, we're passing through some active air defense batteries!"
+	visemes	"english"	"x9a <shit> SH16x IY6s t7p x24a <were> w2q IY1q r2q <passing> p5x AE10u s6u IH7r NG2m <through> TH6u r6q UW10q <some> s6v AH4q m3v <active> AE4q k8n t5v IH21v v5w <air> EH13u r3q <defense> d7v AH3q f5n EH10s n4m s4n <batteries> b3w AE16w t3x ER6q IY16w z12n x36a "
+}
+
+lipSync oq4_vo_tak_incomingairdef
+{
+	text		"Incoming air defense fire!"
+	visemes	"english"	"x14a <incoming> IH4u n1q k3x AH1q m1z IH2r NG3v <air> EH19x r3q <defense> d6v AH8q f8r EH16t n6n s13q <fire> f6p AY32z ER3q x36a "
+}
+
+lipSync oq4_vo_tak_dekareyourmiss
+{
+	text		"Dekard, are your missile targeting systems working?  I don't see you using missiles at all!"
+	visemes	"english"	"x17a <dekard> d4u IH10s k10t AA3q r9r d5t <are> AA5q r5q <your> y10s AO3q r3q <missile> m2r IH11v s6s AH3q l3s <targeting> t10r AA6r r7q g3z AH2q t3w IH5q NG5r <systems> s9t IH7r s3n t5q AH4q m2q z10r <working> w8s ER4q k5o IH14w NG3t x19a <i> AY8r <dont> d5y OW6q n7t t6r <see> s3t IY5v <you> y5q UW6q <using> y12v UW5q z2o IH5q NG7s <missiles> m2s IH6s s5r AH16z l2t z2x <at> AE15x t4w <all> AO13q l11p x27a "
+}
+
+lipSync oq4_vo_tak_hullbrmain
+{
+	text		"We've got a hull breach in main cabin, structure is holding."
+	visemes	"english"	"x14a <weve> w5q IY4q v3k <got> g7w AA5q t5z <a> AH8q <hull> h8w AH1q l4x <breach> b2s r7r IY7q CH9u <in> IH5q n8s <main> m3x EY15x n2s <cabin> k11v AE21w b4v AH5q n4o x31a <structure> s6x t3t r2q AH2q k1s CH5w ER3q <is> IH8q z7t <holding> h13w OW3q l2t d6x IH7r NG3n x23a "
+}
+
+lipSync oq4_vo_tak_hullstrssmax
+{
+	text		"Hull stress is approaching maximum."
+	visemes	"english"	"x18a <hull> h10z AH7q l4w <stress> s8t t4v r3q EH8r s8p <is> IH7q z8r <approaching> AH12t p13u r6q OW4q CH7u IH3q NG3q <maximum> m3x AE10v k5p s6r AH5q m3q AH7r m2k x26a "
+}
+
+lipSync oq4_vo_tak_powersysst
+{
+	text		"Power systems are starting to fluctuate."
+	visemes	"english"	"x17a <power> p11y AW11s ER7q <systems> s13r IH5q s6o t4o AH7q m4p z5r <are> AA8q r8q <starting> s7s t5u AA8r r3q t2v IH8r NG4u <to> t5u UW5q <fluctuate> f4r l3z AH5q k3r CH8t AH7q w3q EY21z t3j x26a "
+}
+
+lipSync oq4_vo_tak_wehavemajdam
+{
+	text		"We have major damage in aft starboard."
+	visemes	"english"	"x15a <we> w4q IY7q <have> h14u AE2q v2y <major> m5z EY15t j10w ER8q <damage> d16v AE4q m4t AH4q j7r <in> IH9q n4n <aft> AE21v f4o t4o <starboard> s9p t4q AA16x r3q b4p ER8r d4p x32a "
+}
+
+lipSync oq4_vo_tak_damagelevcrty
+{
+	text		"Damage levels are reaching critical."
+	visemes	"english"	"x16a <damage> d11x AE6q m4x AH7q j7r <levels> l6x EH3q v3u AH5q l3t z9s <are> AA5q r5q <reaching> r10r IY8q CH9v IH9r NG4n <critical> k8r r2q IH5q t3x IH2q k7q AH12w l3l x24a "
+}
+
+lipSync oq4_vo_tak_wecnttakeany
+{
+	text		"We can't take any more damage!"
+	visemes	"english"	"x16a <we> w3q IY6q <cant> k13x AE6r n2p t3s <take> t4v EY11s k5u <any> EH7r n3v IY12u <more> m5z AO11q r5q <damage> d6x AE14w m3s AH13u j14p x22a "
+}
+
+lipSync oq4_vo_tak_damagelev
+{
+	text		"Damage levels are holding."
+	visemes	"english"	"x15a <damage> d12x AE5q m4w AH6q j7r <levels> l7x EH4q v3v AH3q l3t z7s <are> AA5q r6q <holding> h15v OW3q l3v d2t IH10t NG5k x28a "
+}
+
+lipSync oq4_vo_minordamtoseconday
+{
+	text		"Minor damage to the secondary hull."
+	visemes	"english"	"x13a <minor> m4x AY16v n4z ER6q <damage> d13x AE4q m5u AH5q j13r <to> t6s UW6q <the> DH6t IY6q <secondary> s11s EH7r k8t AH3q n5q d3y EH9s r3q IY8r <hull> h24v AH13t l3l "
+}
+
+lipSync oq4_vo_wegotmajordamsec
+{
+	text		"We've got major damage to the secondary hull."
+	visemes	"english"	"x15a <weve> w9q IY6q v5p <got> g5w AA4q t11v <major> m4p EY29z j7w ER6q <damage> d13v AE9s m4u AH5q j8s <to> t7n UW6q <the> DH5q IY6q <secondary> s9s EH6q k6s AH3q n3q d4x EH8s r3q IY7r <hull> h14v AH6q l6t x19a "
+}
+
+lipSync oq4_vo_tak_wecantakemuch
+{
+	text		"We can't take much more fire."
+	visemes	"english"	"x14a <we> w11q IY8q <cant> k8y AE12v n2n t3s <take> t3w EY12w k3p <much> m4u AH13t CH6s <more> m7u AO8q r6q <fire> f2x AY27z ER3e x22a "
+}
+
+lipSync oq4_vo_tak_onmorebigshot
+{
+	text		"One more big shot and we are done for."
+	visemes	"english"	"x17a <one> w2q AH7v n1v <more> m9v AO8q r8q <big> b7z IH7q g11s <shot> SH26x AA13r t7y <and> AE7t n2q d2t <we> w6q IY12q <are> AA10q r10q x18a <done> d12y AH3q n2t <for> f13s AO21r r8q "
+}
+
+lipSync oq4_vo_tak_primaryhydarul
+{
+	text		"Primary hydraulics system is totally shot."
+	visemes	"english"	"x19a <primary> p10x r4q AY8r m3v EH10s r3q IY8q <hydraulics> h12v AY6q d6u r4q AO7r l5y IH4q k2p s4p <system> s6q IH9r s5p t4r AH6q m3t <is> IH8q z10q x21a <totally> t12u OW4q t10x AH4q l2z IY5q <shot> SH15w AA13x t2y x25a "
+}
+
+lipSync oq4_vo_tak_50clickslz
+{
+	text		"50 clicks from LZ."
+	visemes	"english"	"x18a <50> f9r IH10q f4p t5u IY10q <clicks> k7u l2y IH4q k2s s5t <from> f1s r4s AH6v m1y x16a <lz> l10r z21p x21a "
+}
+
+lipSync oq4_vo_tak_30clickslz
+{
+	text		"30 clicks from LZ."
+	visemes	"english"	"x14a <30> TH5w ER9t t3x IY3q <clicks> k9q l5z IH5q k2r s9t <from> f2v r5r AH3q m2x x16a <lz> l18v z13q x41a "
+}
+
+lipSync oq4_vo_tak_almost10clk
+{
+	text		"Almost there, 10 clicks!"
+	visemes	"english"	"x17a <almost> AO2q l2x m3v OW4s s2r t3n <there> DH2w EH20z r2q x30a <10> t3r EH3r n2q <clicks> k11r l10y IH19v k5o s26p x47a "
+}
+
+lipSync oq4_vo_tak_holyshittri
+{
+	text		"Holy shit, the Trianthinide containers are on fire!"
+	visemes	"english"	"x18a <holy> h6z OW1q l3x IY1q <shit> SH24x IY5q t3r <the> DH6v IY5q <trianthinide> t12u r12t IH6q AE5q n3o TH3s IH6q n6w AY11s d3o EH3q <containers> k5r AH3q n4s t9r EY12t n4w ER7q z6w <are> AA8q r5q <on> AA26r n10n <fire> f3t AY31z ER3q x24a "
+}
+
+lipSync oq4_vo_tak_suppsysdead
+{
+	text		"Suppression system is dead, damnit, nothing!"
+	visemes	"english"	"x20a <suppression> s9u AH5q p5w r5q EH4q SH9x AH4q n3r <system> s9v IH5q s5q t6v AH4q m3v <is> IH10r z7m <dead> d25y EH7q d5q <damnit> d7y AE4q m2v n4t IH3q t7p x21a <nothing> n7t AH13x TH4u IH15y NG2k x24a "
+}
+
+lipSync oq4_vo_tak_containhot
+{
+	text		"Those containers are still hot, we need to lose the cargo. If the Trianthinide goes up we're all dead!"
+	visemes	"english"	"x15a <those> DH4v OW10q z6o <containers> k5s AH3q n3p t9t EY10s n3s ER8r z6o <are> AA9q r6q <still> s6n t3q IH3q l9t <hot> h6q AA15w t3n x17a <we> w10q IY8q <need> n4r IY8q d3p <to> t5r UW5q <lose> l11u UW6q z4n <the> DH11u IY3q <cargo> k6n AA10v r5q g4p OW14x x24a <if> IH5a f6a <the> DH6r IY4q <trianthinide> t9s r3q IH12u AE4q n2l TH3r IH4q n4u AY10t d2n EH3q <goes> g4v OW15u z8s <up> AH13t p6k <were> w10q IY7q r10q <all> AO4q l23u <dead> d6u EH37z d9k "
+}
+
+lipSync oq4_vo_tak_thatwastoo
+{
+	text		"That was too close."
+	visemes	"english"	"x17a <that> DH8r AE4q t2p <was> w8q AA4q z16l <too> t12q UW13u <close> k9n l7x OW17y s18m x34a "
+}
+
+lipSync oq4_vo_tak_dekletmstrg
+{
+	text		"Dekard, let me see that Strogg core cannon, I think I can make a quick improvement"
+	visemes	"english"	"x6a <dekard> d3y IH7s k7k AA2q r3q d5j x16a <let> l5k EH5q t5f <me> m10w IY3q <see> s10u IY3q <that> DH3x AE8s t3m <strogg> s8n t8p r7q AA6q g6k <core> k12p AO10q r7q <cannon> k10o AE5q n4l AH2q n4j x19a <i> AY13r <think> TH7q IH4q NG3r k3r <i> AY7q <can> k5r AE4q n5s <make> m5t EY9q k6p <a> AH10q <quick> k7o w2q IH3q k5q <improvement> IH3q m8q p10r r4q UW7q v5p m9o AH4q n7k t5m x16a "
+}
+
+lipSync oq4_vo_tak_therethatscp
+{
+	text		"There, that scope should help with long range targets."
+	visemes	"english"	"<there> DH3y EH18w r3q x17a <that> DH3s AE5q t3f <scope> s9o k4r OW12u p3m <should> SH7p UH4q d5p <help> h6s EH3q l4q p3j <with> w6q IH4q DH7i <long> l8t AO7q NG8q <range> r3q EY9r n6r j7n <targets> t7p AA3q r6q g5l AH4q t7f s9m x30a "
+}
+
+lipSync oq4_vo_tak_rdywhnstrs
+{
+	text		"Ready when you are Sarge, lets find Strauss."
+	visemes	"english"	"x6a <ready> r5q EH5q d4r IY4q <when> w7r EH3q n3t <you> y5q UW5q <are> AA9q r9q <sarge> s11q AA11t r7q j16l x20a <lets> l3n EH2q t4h s5m <find> f6q AY11t n4r d3r <strauss> s5p t5s r2q AW18z s15l x24a "
+}
+
+lipSync oq4_vo_tak_thatdtaquite
+{
+	text		"That data we found is quite perplexing, just before we landed I found some odd references to something called the Makron Guardian."
+	visemes	"english"	"x6a <that> DH6v AE7q t7h <data> d7w EY9r t4w AH4q <we> w6q IY9s <found> f7o AW11r n4r d6r <is> IH3q z4o x19a <quite> k10c w11q AY15q t7h <perplexing> p1w ER2q p7s l5x EH2q k2n s5q IH2q NG7l x26a <just> j3m AH7q s4o t5l <before> b4s AH7q f11r AO6q r4q <we> w4q IY11r <landed> l11u AE11q n5r d5s AH4q d7p <i> AY12q <found> f8n AW5q n6s d6n <some> s6p AH5q m12q <odd> AA13x d3p <references> r6q EH4q f12m ER4q AH4q n4k s10n AH5q z7l <to> t8m UW7q <something> s11p AH4q m5s TH5v IH4q NG10r <called> k9p AO7q l5t d3l <the> DH14p IY8q <makron> m17r AE15u k12n r4q AA7q n12n <guardian> g8m AA10r r7q d5p IY9q AH3q n14i "
+}
+
+lipSync oq4_vo_tak_oncewegets
+{
+	text		"Once we get Strauss, he'll be able to unlock the that data."
+	visemes	"english"	"x6a <once> w7q AH4q n7n s8z <we> w5q IY4q <get> g5x EH6q t6l <strauss> s6s t4r r5q AW10u s8k x24a <hell> h6o IY2q l4v <be> b9s IY5q <able> EY5q b4o AH3q l3m <to> t7s UW4q <unlock> AH8q n9r l4u AA11r k4g <that> DH3o AE9r t8n <data> d8r EY14q t7r AH17q "
+}
+
+lipSync oq4_vo_tak_weneedsecproc
+{
+	text		"We need to get into that security room to proceed."
+	visemes	"english"	"x6a <we> w11q IY6q <need> n2y IY5r d2p <to> t3t UW5q <get> g8v EH5q t4w <into> IH6q n7q t4q UW4q <that> DH3t AE11u t3l <security> s5n IH3q k14n y4q UH3q r3q AH3q t4t IY6q <room> r7q UW5q m9p <to> t6s UW5q <proceed> p5s r5q AH3q s14t IY22z d4l "
+}
+
+lipSync oq4_vo_tak_accordacc
+{
+	text		"According to this, there should be an access hatch around here somewhere."
+	visemes	"english"	"x16a <according> AH3q k10u AO3q r3q d3y IH3q NG4s <to> t7s UW11q <this> DH8s IH17w s13n <there> DH6q EH6q r6q <should> SH8v UH3q d5q <be> b4y IY7q <an> AE5q n10m <access> AE15w k4k s6q EH7q s6o <hatch> h4r AE11u CH7n <around> ER7q AW6q n5o d5p <here> h6s IH5q r8q <somewhere> s15s AH7q m10s w7q EH14r r4q "
+}
+
+lipSync subtitle/oq4_vo_tak_thatalarmb_radio
+{
+	text	"That alarm is bound to bring more attention to our position."
+}
+
+lipSync oq4_vo_tak_thatalarmb
+{
+	text		"That alarm is bound to bring more attention to our position."
+	visemes	"english"	"x5a <that> DH3w AE6q t3r <alarm> AH3q l11v AA8r r3q m3s <is> IH6q z13l <bound> b9s AW8s n3u d3r <to> t4r UW4q <bring> b4o r3q IH5q NG4t <more> m6t AO7q r4q <attention> AH8q t9p EH6q n5q SH6r AH3q n9p <to> t3o UW6q <our> AW8q ER9q <position> p5n AH4q z9p IH13t SH9r AH4q n12s "
+}
+
+lipSync oq4_vo_tak_wegottogetg
+{
+	text		"We've got to get going, if we lose Strauss' medchip signal, we'll never find him."
+	visemes	"english"	"x17a <weve> w6q IY6q v7m <got> g6s AA5q t4o <to> t5s UW4q <get> g8k EH4e t5t <going> g2z OW13y IH4q NG5k x16a <if> IH2q f5k <we> w6q IY7q <lose> l5u UW8t z4q <strauss> s5e t11v r7q AW18s s6o <medchip> m8t EH5q d4n CH7s IH6q p3k <signal> s11p IH9q g6o n3u AH4q l11u <well> w8q IY4q l4s <never> n7t EH7q v6t ER6q <find> f11m AY12t n3n d3n <him> h2p IH1q m9j x27a "
+}
+
+lipSync oq4_vo_tak_thatsitdek
+{
+	text		"That's it Dekard, the alarms are off and the security doors unlocked."
+	visemes	"english"	"x16a <thats> DH3v AE10s t3n s4t <it> IH10q t6k <dekard> d4p IH9u k7p AA2q r4q d3q x18a <the> DH3p IY2q <alarms> AH4q l7w AA10r r3q m5u z5r <are> AA3q r8s <off> AO16v f5m <and> AE6q n6r d6r <the> DH2o IY3q <security> s7o IH5q k8l y3q UH3q r3q AH3q t3t IY3q <doors> d9u AO10s r4q z8p <unlocked> AH14w n5r l2x AA15x k4f t7k x31a "
+}
+
+lipSync oq4_vo_tak_damncutoff
+{
+	text		"Damn it, they cut us off.  Only way through is to find the override switch in the substructure below us."
+	visemes	"english"	"x7a <damn> d4z AE17z m6o <it> IH7q t7l <they> DH4p EY7q <cut> k10r AH4q t3w <us> AH9r s9v <off> AO12z f5p x39a <only> OW11q n4u l6w IY5q <way> w5s EY4r <through> TH9o r5q UW12s <is> IH7q z6m <to> t5t UW5q <find> f4s AY12v n3v d2t <the> DH4t IY8q <override> OW12t v6t ER5q r5q AY12s d5k <switch> s7p w3q IH6q CH8q <in> IH3q n4t <the> DH6u IY8q <substructure> s10r AH11r b5o s6n t9u r4q AH4q k4o CH7r ER5q EH4q <below> b4u AH4q l9y OW17v <us> AH12t s14n "
+}
+
+lipSync oq4_vo_tak_rogethat3
+{
+	text		"Roger that."
+	visemes	"english"	"x5a <roger> r5q AA12s j11t ER4q <that> DH7u AE20x t4j "
+}
+
+lipSync oq4_vo_tak_bridgereeng
+{
+	text		"The Bridge is re-engaging.  Good work Darnell"
+	visemes	"english"	"x6a <the> DH6q IY5q <bridge> b11t r4q IH3q j6t <is> IH6q z9q <re> r9r EY6q <engaging> EH3q n5v g9v EY11t j8o IH4q NG11k x22a <good> g2u UH2q d4r <work> w5q ER11s k5k <darnell> d7s AA9q r4q n8s EH14s l13v "
+}
+
+lipSync oq4_vo_tak_extractcare
+{
+	text		"The extraction teams will take care of these guys"
+	visemes	"english"	"x6a <the> DH5u IY6q <extraction> IH3q k3n s6s t7t r3q AE9t k4o SH4s AH3q n7o <teams> t5p IY12s m4r z4n <will> w2q IH3q l3k <take> t7t EY6q k2l <care> k8s EH4q r7q <of> AH5q v2n <these> DH3s IY10u z5p <guys> g10q AY33z z12o "
+}
+
+lipSync oq4_vo_tak_neg4
+{
+	text		"Negative"
+	visemes	"english"	"x3a <negative> n6w EH9s g5p AH3q t3p IH9s v7m x16a "
+}
+
+lipSync oq4_vo_tak_foxsq
+{
+	text		"Fox squad is close, we've got no choice on this one."
+	visemes	"english"	"x7a <fox> f4u AA15t k4p s4r <squad> s5o k4j w6q AA7q d3t <is> IH7q z10m <close> k7l l7y OW14v s14m <weve> w6q IY5q v6k <got> g6q AA7q t6o <no> n8p OW13s <choice> CH13q OY13t s10q <on> AA3q n7n <this> DH4o IH9q s11p <one> w8q AH11q n5p "
+}
+
+lipSync oq4_vo_tak_letmeseewh
+{
+	text		"Let me see what I can do."
+	visemes	"english"	"x6a <let> l7v EH5q t5w <me> m3x IY6q <see> s9t IY4q <what> w7q AH3q t3x <i> AY10q <can> k4o AE3q n6v <do> d3y UW22z "
+}
+
+lipSync oq4_vo_tak_okthatconv
+{
+	text		"Ok, that's it.  The conveyers are disabled."
+	visemes	"english"	"x3a <okay> AA9q k9q AE9q IY9q x16a <thats> DH5v AE8q t4i s7q <it> IH8u t2e x18a <the> DH7a IY5c <conveyers> k10k AA3q n4q v7u IY3q IH3q ER8s z5t <are> AA6q r6q <disabled> d4u IH7q s7t EY13u b6p AH3q l6o d3i x17a "
+}
+
+lipSync oq4_vo_tak_weneedtoget
+{
+	text		"We need to get through this door"
+	visemes	"english"	"x4a <we> w5q IY4q <need> n4y IY5q d4t <to> t3t UW5q <get> g4u EH5q t2f <through> TH5m r4q UW6q <this> DH3u IH8r s4n <door> d16u AO32x r12q "
+}
+
+lipSync oq4_vo_tak_coverhack
+{
+	text		"Cover me, I'll hack this door open"
+	visemes	"english"	"x8a <cover> k7t AH10r v5s ER8q <me> m4o IY6s x18a <ill> AY4q l7t <hack> h8v AE3q k4f <this> DH5r IH7r s4l <door> d8t AO13u r3q <open> OW17r p12m AH5q n10l "
+}
+
+lipSync oq4_vo_tak_isobridge
+{
+	text		"I've isolated the primary circuit bridge.  Won't take long now."
+	visemes	"english"	"x15a <ive> AY10r v7r EH4q <isolated> AY10t s4m AH3q l6w EY6q t3x AH3q d10u <the> DH4g IY7e <primary> p5s r3q AY8r m5u EH4q r3q IY11s <circuit> s10r ER10s k5s AH4q t3h <bridge> b4t r3q IH10s j11m x21a <wont> w12s OW6q n4r t3m <take> t3u EY7r k5m <long> l10x AO10t NG5r <now> n2w AW16y x17a "
+}
+
+lipSync oq4_vo_tak_firstbr
+{
+	text		"First relay is active.  Three more."
+	visemes	"english"	"x18a <first> f6s ER12s s7p t4o <relay> r4q IY7q l3z EY17w <is> IH7q z11t <active> AE13x k4i t2q IH8s v4k x31a <three> TH6o r6q IY12r <more> m6w AO20y r12t "
+}
+
+lipSync oq4_vo_tak_secondact
+{
+	text		"Second relay is active."
+	visemes	"english"	"x9a <second> s9t EH6r k6t AH3q n3u d3x <relay> r4q IY6q l5z EY17v <is> IH5q z12s <active> AE13v k4i t2n IH10t v6i x25a "
+}
+
+lipSync oq4_vo_tak_therethird
+{
+	text		"There's the third, one more."
+	visemes	"english"	"x15a <theres> DH4y EH6q r10q s4o <the> DH9s IY3q <third> TH11r ER17y d3p x21a <one> w7q AH5q n4v <more> m4x AO13y r7s x32a "
+}
+
+lipSync oq4_vo_tak_thatwein
+{
+	text		"That's it.  We're in."
+	visemes	"english"	"x15a <thats> TH5x AE13s t6l s5t <it> IH7u t2k x17a <were> w10q ER15r <in> IH10x n6p x18a "
+}
+
+lipSync oq4_vo_tak_imonit3
+{
+	text		"I'm on it"
+	visemes	"english"	"x6a <im> AY11t m5t <on> AA9t n4q <it> IH16q t9c "
+}
+
+lipSync oq4_vo_tak_lookslike
+{
+	text		"Looks like we're the first ones here, at least at this entrance.  If Darnell and the rest of Anchor squad made it through the locks, they'd be on the far side of the facility by now."
+	visemes	"english"	"x7a <looks> l4v UH4q k4p s7t <like> l5x AY5q k6v <were> w3q EH4q r4q EH4q <the> t3q h4q EH3q <first> f5q IH5q r5q s5q t5q <ones> AA6q n6q EH6q s6q <here> h5q EH5q r6q EH5q x23a <at> AE5q t6q <least> l4q EH5q AE4q s5q t5q <at> AE4q t4q <this> DH4v IH9r s6l <entrance> EH5q n6q t5q r6q AE5q n6q k5q EH6q x25a <if> IH8q f9q <darnell> d6q AE6q r7q n6q EH6q l7q <and> AE2q n3q d2q <the> t5q h4q EH4q <rest> r7q EH7q s7q t7q <of> AA5q f4q <anchor> AE4q n5q k5q h4q AA5q r4q <squad> s7q k8q AH7q AE7q d8q <made> m3q AE4q d4q EH4q <it> IH4q t3q <through> t3q h2q r2q AA3q AH2q g2q h2q <the> t5q h4q EH4q <locks> l5q AA5q k6q k5q s5q x25a <theyd> t3q h4q EH3q IY4q d3q <be> b4q EH4q <on> AA4q n3q <the> t8q h7q EH8q <far> f7q AE6q r7q <side> s5q IH6q d5q EH6q <of> AA3q f4q <the> t4q h4q EH3q <facility> f7q AE6q k6q IH7q l6q IH6q t7q IY6q <by> b11q IY11q <now> n7q AA6q w7q "
+}
+
+lipSync oq4_vo_tak_opencells
+{
+	text		"Opening cells"
+	visemes	"english"	"x4a <opening> OW6q p7o AH3q n3v IH3q NG7t <cells> s9u EH6r l13u z13k x22a "
+}
+
+lipSync oq4_vo_tak_allicando
+{
+	text		"That's all I can do from here"
+	visemes	"english"	"x6a <thats> DH3u AE7q t3o s4t <all> AO7q l6w <i> AY7q <can> k2k AE2q n8r <do> d2v UW5s <from> f5n r3q AH3q m6x <here> h8z IH16r r22t "
+}
+
+lipSync oq4_vo_tak_soldsold
+{
+	text		"Soldier, SOLDIER!"
+	visemes	"english"	"x11a <soldier> s12w OW14t l7y j10p ER6q x29a <soldier> s14u OW17t l9y j11w ER17t "
+}
+
+lipSync oq4_vo_tak_outtolunch
+{
+	text		"This guy is out to lunch."
+	visemes	"english"	"x7a <this> DH6s IH7q s9r <guy> g10v AY18t <is> IH17q z17t <out> AW12r t7j <to> t10p UW13q <lunch> l20v AH3q n5o CH15q "
+}
+
+lipSync oq4_vo_tak_shit3
+{
+	text		"Shit!"
+	visemes	"english"	"x6a <shit> SH27v IY11t t13i x31a "
+}
+
+lipSync oq4_vo_tak_strssmedchip
+{
+	text		"Straus's med-chip signal.  It's gone dead.  I've lost track of him."
+	visemes	"english"	"x8a <strausss> s4q t4q r4q AE4q AH4q s4q <med> m8t EH9r d6q <chip> CH6t IH9q p4n <signal> s8q IH4q g4m n7l AH3q l3m x17a <its> IH2f t2m s2l x19a <gone> g5u AO10s n12q <dead> d10w EH36x d13n <ive> AY2q v3k EH1q <lost> l4x AO8q s8q t5m <track> t4t r4q AE12t k7p <of> AH6q v10o <him> h3o IH2q m8k x37a "
+}
+
+lipSync oq4_vo_tak_wehavefindcent
+{
+	text		"We have to find the central control room."
+	visemes	"english"	"x5a <we> w6q IY5q <have> h4w AE8q v3g <to> t7r UW3q <find> f9p AY6q n3x d3t <the> DH5q IY5q <central> s11r EH3q n5q t3o r3q AH6q l3a <control> k5r AH4q n6q t9q r5q OW10r l7w <room> r8q UW13r m11h "
+}
+
+lipSync oq4_vo_tak_icanfindstrss
+{
+	text		"I can find Strauss from there"
+	visemes	"english"	"x8a <i> AY9r <can> k4o AE3q n5p <find> f7o AY14t n4q d4q <strauss> s5p t6t r4q AW12t s9p <from> f5l r3q AH4q m3s <there> DH6u EH23t r6q "
+}
+
+lipSync oq4_vo_tak_centrctrl
+{
+	text		"Central control room should be just ahead"
+	visemes	"english"	"<central> s7w EH5q n4r t2u r3q AH3q l2k <control> k3w AH3q n2p t8t r3q OW6r l7z <room> r6q UW6q m8q <should> SH9r UH5q d4p <be> b7t IY9q <just> j9v AH11r s4q t6s <ahead> AH4q h15v EH21v d10l "
+}
+
+lipSync oq4_vo_tak_thatmain
+{
+	text		"That's the mainframe."
+	visemes	"english"	"x6a <thats> TH3t AE13s t4l s3l <the> DH8q IY4q <mainframe> m4z EY9t n4s f6o r5q EY8r m24m "
+}
+
+lipSync oq4_vo_tak_hangonlord
+{
+	text		"Hang on.  I'm still - Good Lord.  What are they doing to those Marines."
+	visemes	"english"	"x8a <hang> h2v AE4r NG5v <on> AA20x n9l <im> IH5q m12n <still> s10p t6r IH7q l23t x45a <good> g10t UH8r d3l <lord> l46x AO9q r7q d4q <what> w5q AH6q t5l <are> AA3q r3q <they> DH11v EY13s <doing> d11t UW6r IH2q NG3t <to> t5q UW5q <those> DH7x OW15t z4n <marines> m5t ER8u IY13z n7m z9l x28a "
+}
+
+lipSync oq4_vo_tak_adpsero
+{
+	text		"Adrenaline, ADP, Serotonin... We're nothing but fluid factories to them."
+	visemes	"english"	"x8a <adrenaline> AH2q d9s r4q EH4q n3v AH3q l7w AH3q n53v x24a <adp> AE28q d29t p28v x23a <serotonin> s6w ER21v AH4q t11q OW15s n4u IH5q n18r x25a <were> w3q ER4q <nothing> n3x AH8q TH6r IH4q NG5s <but> b4t AH11q t4i x16a <fluid> f8o l5x UW5q AH4q d4o <factories> f9p AE15t k4i t8o ER5q IY9q z8n <to> t12m UW5q <them> DH5q EH9t m7o "
+}
+
+lipSync oq4_vo_tak_okgetcls
+{
+	text		"Ok...I'm getting close..."
+	visemes	"english"	"x6a <okay> AA14q k13q AE13q IY14q x19a <im> AY3r m11o <getting> g5v EH7q t4u IH4q NG9p <close> k5p l6x OW19y s15m "
+}
+
+lipSync oq4_vo_tak_ithinkthis
+{
+	text		"I think this is it."
+	visemes	"english"	"x9a <i> AY11r <think> TH9u IH5q NG5s k3s <this> DH4y IH7q s6r <is> IH5q z10s <it> IH8t t2h x15a "
+}
+
+lipSync oq4_vo_tak_ohshit
+{
+	text		"Oh shit."
+	visemes	"english"	"x6a <oh> OW33z <shit> SH23v IY9s t7n x21a "
+}
+
+lipSync oq4_vo_tak_itrigalarm
+{
+	text		"I triggered an alarm, we are about to have a LOT of company."
+	visemes	"english"	"x6a <i> AY11q <triggered> t13t r4q IH3q g4v ER3q d4z <an> AE4q n8x <alarm> AH6r l8v AA16z r2q m3k x18a <we> w6q IY6q <are> AA5q r5q <about> AH3q b6u AW9q t4l <to> t4r UW6q <have> h9w AE7q v10r <a> AH21q <lot> l29u AA21x t3x <of> AH5q v5f <company> k5u AH8r m4n p4r AH4q n3q IY12t x15a "
+}
+
+lipSync oq4_vo_tak_onit
+{
+	text		"On it."
+	visemes	"english"	"x5a <on> AA15x n5s <it> IH9r t5c "
+}
+
+lipSync oq4_vo_tak_theyrehere
+{
+	text		"They're here!"
+	visemes	"english"	"x6a <theyre> DH4z EY8r r5q EH3q <here> h4y IH21z r11t x48a "
+}
+
+lipSync oq4_vo_tak_theretoomany
+{
+	text		"There are too many of em'!"
+	visemes	"english"	"x5a <there> DH3y EH4q r4q <are> AA5q r5q <too> t5t UW13t <many> m5w EH11s n4z IY11s <of> AH10t v5v <em> EH9q m12r "
+}
+
+lipSync oq4_vo_tak_gotmove
+{
+	text		"I got him.  They're moving him, but he's close!"
+	visemes	"english"	"x6a <i> AY13q <got> g8u AA9s t4y <him> h1y IH3q m7l x25a <theyre> DH3t EY2q r1q EH2q <moving> m3z UW8s v6u IH4q NG2u <him> h4t IH4q m8n <but> b2m AH2q t2w <hes> h6y IY9q z11p <close> k7q l8z OW6r s11o x21a "
+}
+
+lipSync oq4_vo_tak_notlong
+{
+	text		"Not long."
+	visemes	"english"	"x6a <not> n5s AA18s t6m <long> l7w AO16x NG8q "
+}
+
+lipSync oq4_vo_tak_thistrack
+{
+	text		"This is the only place that we can track Strauss from, we need to stay here."
+	visemes	"english"	"x5a <this> DH3z IH6q s4u <is> IH7q z6s <the> DH3t IY8s <only> OW12u n3w l4y IY4q <place> p8q l4y EY8r s3o <that> DH6o AE5q t5o <we> w5q IY4q <can> k6u AE5q n5q <track> t6v r4q AE9q k6p <strauss> s9u t6u r3q AW15v s7o <from> f5q r3q AH4q m6l x19a <we> w6q IY4q <need> n4t IY8r d4r <to> t4t UW6q <stay> s7s t3u EY15v <here> h11u IH20x r5q "
+}
+
+lipSync oq4_vo_tak_guidede
+{
+	text		"I'll guide you to Strauss Dekard.  "
+	visemes	"english"	"x9a <ill> AY4q l15t <guide> g7s AY9t d5r <you> y3q UW5q <to> t3t UW7q <strauss> s7r t8s r4q AW13u s7p <dekard> d5p IH12s k7o AA4q r5q d5p "
+}
+
+lipSync oq4_vo_tak_keepmovdek
+{
+	text		"Keep moving Dekard, you should come across Strauss soon!"
+	visemes	"english"	"x15a <keep> k3z IY6r p4u <moving> m3z UW15t v3w IH6q NG6s <dekard> d6t IH15t k11s AA5q r6q d6p <you> y8v UW2q <should> SH5u UH3q d2n <come> k8u AH4q m6v <across> AH6q k8s r4q AO10r s4t <strauss> s8r t7u r4q AW17v s5s <soon> s10u UW21y n8m "
+}
+
+lipSync oq4_vo_tak_directhead
+{
+	text		"Directly ahead Dekard, Strauss is right in front of you."
+	visemes	"english"	"x16a <directly> d4x ER12t EH3q k5i t4n l3z IY12t <ahead> AH3q h8w EH8r d6o <dekard> d5u IH6r k8s AA2q r2q d3m x16a <strauss> s9n t9u r4q AW12r s9r <is> IH5q z8p <right> r6q AY5q t5s <in> IH4q n5p <front> f5s r3q AH7q n4x t3v <of> AH5q v4o <you> y4q UW8r x24a "
+}
+
+lipSync oq4_vo_tak_hangmom
+{
+	text		"Hang on a moment...  It's a transport system, looks like it's taking him down into... Damn.  Bio-processing"
+	visemes	"english"	"x19a <hang> h3x AE2q NG2u <on> AA10s n4y <a> AH9q <moment> m8u OW6q m6s AH4q n9m t3f x31a <its> IH2r t1i s2s <a> AH5x <transport> t9s r3q AE10r n7p s3k p6p AO8q r4q t3k <system> s7p IH5q s3n t5m AH4q m9p x19a <looks> l1t UH2q k1i s1q x17a <like> l3x AY4q k3u <its> IH10q t6p s5h <taking> t7v EY4q k6n IH3q NG3q <him> h4w IH6q m6v <down> d7w AW11r n5z <into> IH5q n13s t8s UW25w x32a <damn> d2y AE6z m4n x38a <bio> b1v AY2t OW2s x29a <processing> p8t r6q AA15s s13q EH9q s10m IH8q NG19o x43a "
+}
+
+lipSync oq4_vo_tak_actlift
+{
+	text		"I've activated the lift, Dekard.  It'll take you straight to the bio-processing level.  You better hurry though, doesn't look like Strauss has much time left."
+	visemes	"english"	"x18a <ive> AY7q v8s EH5q <activated> AE3q k4n t3t IH4q v5u EY6q t4w AH3q d7r <the> DH12t IY5q <lift> l8x IH9r f5j t3e <dekard> d3s IH12s k7o AA4q r4q d8p x21a <itll> IH4c t4u l8w <take> t7v EY5q k5m <you> y7q UW7q <straight> s8t t6v r3q EY5q t2l <to> t5s UW2q <the> DH7z IY7q <bio> b8p AY13u OW8r <processing> p7r r5q AA14t s5q EH7q s5p IH6q NG6q <level> l6t EH6q v8o AH3q l6q x23a <you> y5q UW4q <better> b8t EH5q t3v ER9s <hurry> h4v ER10t IY9s <though> DH5s OW15y x18a <doesnt> d3u AH5q z4u n2w t3x <look> l4z UH6q k5t <like> l5z AY6q k7n <strauss> s11s t6w r4q AW10s s5p <has> h2w AE5q z4p <much> m4w AH8q CH12p <time> t6t AY13w m6q <left> l3q EH8r f7q t7f x20a "
+}
+
+lipSync oq4_vo_tak_pris_door1
+{
+	text		"Let me get this door open."
+	visemes	"english"	"x6a <let> l4y EH3q t3x <me> m5z IY4q <get> g6z EH5q t3n <this> DH5v IH6q s6p <door> d8x AO10r r6q <open> OW10z p2s AH3q n8o x16a "
+}
+
+lipSync oq4_vo_tak_pris_door2
+{
+	text		"Opening this door"
+	visemes	"english"	"x6a <opening> OW6q p3z AH4q n15w IH5q NG7u <this> DH5y IH11r s7p <door> d6x AO12t r20x "
+}
+
+lipSync oq4_vo_tak_pris_door3
+{
+	text		"Accessing the door panel"
+	visemes	"english"	"<accessing> AE11t k7o s4x EH8r s7u IH4q NG6y <the> DH5z IY5q <door> d11z AO10t r3q <panel> p7x AE22u n6x AH5q l13u "
+}
+
+lipSync oq4_vo_tak_pris_door4
+{
+	text		"One second for this door"
+	visemes	"english"	"<one> w4q AH5r n4u <second> s9v EH9r k5v AH3q n5t d3l <for> f5o AO4q r4q <this> DH5x IH8r s4q <door> d9v AO20v r15s x15a "
+}
+
+lipSync oq4_vo_tak_pris_door5
+{
+	text		"Opening the door"
+	visemes	"english"	"x6a <opening> OW3q p3z AH3q n4s IH12t NG8z <the> DH5z IY5t <door> d11z AO10q r21q "
+}
+
+lipSync oq4_vo_tak_pris_door6
+{
+	text		"I'll open this door"
+	visemes	"english"	"x6a <ill> AY4q l15z <open> OW6q p8u AH3q n3q <this> DH4t IH9r s5s <door> d6t AO14u r13s "
+}
+
+lipSync oq4_vo_tak_gotalok
+{
+	text		"I've got a lock on Strauss."
+	visemes	"english"	"x14a <ive> AY6q v6q EH4q <got> g3w AA3q t3y <a> AH7q <lock> l6x AA8r k5r <on> AA6r n5s <strauss> s7p t5v r2q AW17z s11l x35a "
+}
+
+lipSync oq4_vo_tak_keepmvcls
+{
+	text		"Keep moving, Dekard.  You're getting closer."
+	visemes	"english"	"x20a <keep> k7p IY9r p5w <moving> m5z UW6r v6u IH4q NG6q x15a <dekard> d4r IH7s k5p AA3q r2q d3m x16a <youre> y4q UW5q r4q EH8q <getting> g5v EH5q t6t IH5q NG5j <closer> k7q l5y OW16u s11r ER9q "
+}
+
+lipSync oq4_vo_tak_straightah
+{
+	text		"Straight ahead, Dekard."
+	visemes	"english"	"x15a <straight> s8p t8u r4q EY4q t4u <ahead> AH6q h11v EH11r d6p <dekard> d4r IH8t k2j AA2q r6s d3n x22a "
+}
+
+lipSync oq4_vo_tak_chkright
+{
+	text		"Check the right."
+	visemes	"english"	"x12a <check> CH5x EH8q k3k <the> DH7u IY5q <right> r16u AY18u t10k "
+}
+
+lipSync oq4_vo_tak_hetoleft
+{
+	text		"He's to the left."
+	visemes	"english"	"x17a <hes> h6o EH4q s5n <to> t4s UW3q <the> DH8y IY8q <left> l8z EH7u f4l t5i x37a "
+}
+
+lipSync oq4_vo_tak_closingin
+{
+	text		"You're closing in on him, Dekard."
+	visemes	"english"	"x15a <youre> y6q UW5q r4q EH5f <closing> k7t l3z OW8r z5v IH4q NG5x <in> IH9q n4z <on> AA6q n2r <him> h4s IH4q m11o <dekard> d3v IH8r k8p AA3q r3q d8n x21a "
+}
+
+lipSync oq4_vo_tak_straussdsnt
+{
+	text		"Strauss doesn't have much time."
+	visemes	"english"	"x23a <strauss> s10r t7v r3q AW10s s3o <doesnt> d4x AH12s z3u n4w t6w <have> h3y AE9r v4p <much> m4u AH9r CH12q <time> t5s AY18z m6k x30a "
+}
+
+lipSync oq4_vo_tak_watchdek
+{
+	text		"You're almost there, Dekard.  But I'm seeing some unusual activity on the Strogg network, the process Strauss is going to go through doesn't look good.  Watch yourself, Dekard, we have no idea what's down there."
+	visemes	"english"	"x18a <youre> y3q UW3q r5q EH3q <almost> AO4q l6x m7w OW11s s3o t6l <there> DH6z EH16t r5q <dekard> d5q IH12t k6l AA3q r4q d6o x26a <but> b2r AH2q t2x <im> AY3q m7v <seeing> s13t IY5q IH5q NG8s <some> s9u AH5q m6w <unusual> AH7q n11w y10q UW14s ZH6u AH5q w6q AH5q l11y <activity> AE3q k2g t5p IH4q v2u AH2q t2t IY4q <on> AA3q n4s <the> DH14t IY14q <strogg> s12u t10u r6q AA12r g5o <network> n2t EH3q t2o w4r ER2q k5e x26a <the> DH3s IY2q <process> p6t r7q AA7q s8t EH8q s4s <strauss> s7q t7r r7q AW13t s4r <is> IH4r z4l <going> g4t OW5q IH3q NG4t <to> t5w UW5q <go> g5t OW9t <through> TH12o r5q UW9q <doesnt> d8w AH12r z4q AH5q n5w t5x <look> l9y UH8q k9h <good> g5u UH11v d11l x26a <watch> w8r AA7q CH8p <yourself> y5q ER5q s12u EH9q l4p f6h <dekard> d4n IH10s k7p AA3q r3q d6r <we> w4q IY3q <have> h6u AE7q v14r <no> n11y OW11r <idea> AY14s d6t IY5q AH4q <whats> w11t AH3q t4j s6i <down> d4u AW11x n3q <there> DH5p EH15r r7q x27a "
+}
+
+lipSync oq4_vo_tak_dekstrss
+{
+	text		"Dekard.  Strauss should be just ahead."
+	visemes	"english"	"x13a <dekard> d3z IH10t k7p AA3q r2q d5k x22a <strauss> s6o t3u r1q AW10w s2o <should> SH7s UH5q d5p <be> b4v IY6q <just> j9u AH6q s4n t5u <ahead> AH3q h8w EH10u d6k x39a "
+}
+
+lipSync oq4_vo_tak_holdtgt
+{
+	text		"Hold tight, Dekard.  We're on our way."
+	visemes	"english"	"x24a <hold> h5u OW3q l6z d6k <tight> t7u AY21t t11m <dekard> d5y IH9r k6q AA3q r4q d8o <were> w7q ER9r <on> AA10r n4x <our> AW11r ER7q <way> w5s EY18z x15a "
+}
+
+lipSync oq4_vo_tak_wontmuch
+{
+	text		"It won't be much longer, Dekard."
+	visemes	"english"	"x14a <it> IH5q t5p <wont> w5q OW5q n5v t5q <be> b6x IY9q <much> m6v AH8q CH4r <longer> l13y AO3q NG3v g3x ER6q x16a <dekard> d2t IH9v k4s AA3q r2q d6k x17a "
+}
+
+lipSync oq4_vo_tak_evacdek
+{
+	text		"We just called for an Evac, Dekard.  The dropship's inbound.  Just hold on."
+	visemes	"english"	"x14a <we> w7q IY4q <just> j5y AH5q s3p t2f <called> k4t AO3q l7z d3n <for> f5s AO4q r6q <an> AE3q n10w <evac> EH5q v11u AE15t k7m <dekard> d3w IH12s k6s AA3q r3q d12r x18a <the> DH2c IY4a <dropships> d13s r3q AA8s p3q SH6u IH5q p3o s6s <inbound> IH10r n10v b4y AW22x n9k d4h <just> j3p AH3q s2q t3o <hold> h7u OW13s l6x d4y <on> AA15z n6k x18a "
+}
+
+lipSync oq4_vo_tak_wecntget
+{
+	text		"We can't get into the chamber you are in, something is keeping us out!"
+	visemes	"english"	"x14a <we> w5q IY7q <cant> k11s AE6r n2y t3s <get> g5t EH3q t2y <into> IH7q n5t t4s UW6q <the> DH3x IY7q <chamber> CH13t EY14t m3t b4y ER5q <you> y11s UW3q <are> AA7q r7q <in> IH7r n9n x20a <something> s8o AH6q m4u TH4x IH4q NG4x <is> IH5q z4p <keeping> k9s IY9q p5u IH6q NG5y <us> AH10r s8v <out> AW19z t5m x24a "
+}
+
+lipSync oq4_vo_tak_almostshit
+{
+	text		"Almost there.  We - Shit, they patched the security bypass.  We'll be there as soon as we can, Dekard."
+	visemes	"english"	"x13a <almost> AO6q l3y m7w OW12t s5l t4o <there> DH3z EH16y r5q x15a <we> w5q IY13v x57a <shit> SH19u IY7s t3n x25a <they> DH4x EY14t <patched> p5u AE12v CH3x t3x <the> DH7r IY4q <security> s16p IH7r k7p y3q UH2q r4q AH3q t2q IY3q <bypass> b3u AY11w p5r AE15z s10m x46a <well> w5q EH6q l5r <be> b4v IY5t <there> DH6z EH8q r12r <as> AE8q z6q <soon> s8t UW4q n4y <as> AE3q z8s <we> w5q IY12q <can> k6t AE9v n3t x15a <dekard> d4s IH13t k8p AA3q r3q d8p "
+}
+
+lipSync oq4_vo_tak_yessir6
+{
+	text		"Yes sir."
+	visemes	"english"	"x6a <yes> y11r EH8q s9t <sir> s7u ER15x "
+}
+
+lipSync oq4_vo_tak_moving5
+{
+	text		"Moving."
+	visemes	"english"	"x13a <moving> m4v UW2q v3x IH24z NG3m x28a "
+}
+
+lipSync oq4_vo_tak_rogmoveup
+{
+	text		"Roger, moving up."
+	visemes	"english"	"x15a <roger> r4q AA15w j7x ER6q x19a <moving> m2k UW5q v4r IH15y NG2w <up> AH5r p11u x22a "
+}
+
+lipSync oq4_vo_tak_downmin
+{
+	text		"I'll have this down in a minute"
+	visemes	"english"	"x8a <ill> AY11q l5u <have> h3v AE7r v4m <this> DH5t IH6q s4k <down> d5t AW8s n6w <in> IH5r n3x <a> AH7q <minute> m16x IH9q n13s AH6q t5f "
+}
+
+lipSync oq4_vo_tak_really2
+{
+	text		"Really?"
+	visemes	"english"	"x7a <really> r19x IH11s l7q IY9q "
+}
+
+lipSync oq4_vo_tak_damnfast
+{
+	text		"Damn, that is faster!  Wow.  Thanks."
+	visemes	"english"	"x7a <damn> d4x AE37z m4i <that> DH7m AE12q t7n x17a <is> IH16t z10p <faster> f9o AE18v s9p t6o ER10q x27a <wow> w5q AW24w x16a <thanks> TH4r AE10s NG8p k4k s15o "
+}
+
+lipSync oq4_vo_tak_givsec
+{
+	text		"Give it a second."
+	visemes	"english"	"x6a <give> g3w IH3q v5r <it> IH4q t5r <a> AH9q <second> s7s EH7r k4m AH2q n5n d4i "
+}
+
+lipSync oq4_vo_tak_strssdecrypt
+{
+	text		"Now that we have Strauss, he should be able to decrypt the Strogg data."
+	visemes	"english"	"x6a <now> n7u AW10q <that> DH3r AE3q t3r <we> w4q IY5q <have> h5u AE8q v5n <strauss> s8u t6r r2q AW13w s11s x18a <he> h4r IY8q <should> SH12w UH5q d6q <be> b3s IY5q <able> EY4q b3u AH3q l6t <to> t7p UW3q <decrypt> d7s EH3q k12s r5q IH3q p3i t4e <the> DH5m IY3q <strogg> s12u t10q r6q AA13r g8n <data> d3s EY6s t2t AH3q "
+}
+
+lipSync oq4_vo_tak_wefndunprot
+{
+	text		"We found an unprotected Nexus access terminal earlier today, downloaded an enormous amount of encrypted Strogg data- data nobody in Sci-tech has ever seen before."
+	visemes	"english"	"x5a <we> w10q IY10q <found> f9t AW5q n3v d5v <an> AE2q n9o <unprotected> AH13t n8r p4u r5q AH3g t7s EH6q k6k t4o AH3q d6n <nexus> n6s EH9r k4t s6s AH7q s7q <access> AE18x k4t s6s EH6q s4s <terminal> t9q ER6q m4r AH4q n3r AH4q l10p <earlier> ER13q l11t IY5q ER11q <today> t6r AH2q d3t EY10w x26a <downloaded> d6w AW4q n10t l11w OW5q d4r AH4q d10q <an> AE8q n4s <enormous> AH11r n12t AO12s r4q m6u AH8q s6r <amount> AH3q m5s AW3q n3t t2s <of> AH5q v5q <encrypted> EH6q n8p k5q r5q IH4q p5e t7p AH4q d5k <strogg> s10s t9s r4q AA9r g7n <data> d6t EY11s t3s AH5q x19a <data> d13t EY7q t4s AH5q <nobody> n14t OW11q b5q AA5q d4u IY5q <in> IH4q n7p <sci> s14t IY9r <tech> t10r EH8q k5n <has> h4r AE5q z9u <ever> EH6q v12r ER12q <seen> s14u IY7r n4t <before> b5t AH4q f10n AO12t r4q "
+}
+
+lipSync oq4_vo_tak_docreat
+{
+	text		"Strauss, do you know what that thing was planning on doing to you?"
+	visemes	"english"	"x7a <strauss> s8u t6v r3q AW15y s10n x19a <do> d7l UW5q <you> y4q UW4q <know> n5x OW4q <what> w7q AH5q t4e <that> DH4u AE4q t7i <thing> TH4r IH6q NG9o <was> w9r AA3q z8o <planning> p6s l4x AE3q n3v IH4q NG6t <on> AA5q n11r <doing> d8o UW8q IH5q NG8u <to> t5t UW6q <you> y15t UW17t "
+}
+
+lipSync oq4_vo_tak_dekinsci
+{
+	text		"Dekard, I need you in Sci-tech"
+	visemes	"english"	"x16a <dekard> d2w IH7s k5n AA2q r2q d10l <i> AY5q <need> n4t IY4q d2u <you> y5q UW3q <in> IH4q n7u <sci> s7u IY8u <tech> t17o EH12q k19g x44a "
+}
+
+lipSync oq4_vo_tak_heydekwhenyou
+{
+	text		"Hey Dekard, when you get a chance, stop by Sci-tech"
+	visemes	"english"	"x15a <hey> h6x EY7q <dekard> d7s IH8s k8o AA2q r3q d3f x19a <when> w2q EH2q n1o <you> y4q UW4q <get> g4s EH6q t3n <a> AH11q <chance> CH10u AE16u n5n s7s <stop> s3n t6r AA8s p5f <by> b4r AY12t <sci> s13u IY11t <tech> t13n EH12s k12e x24a "
+}
+
+lipSync oq4_vo_tak_dekyougoing
+{
+	text		"Dekard, you're going to want to see the data we've uncovered here in Sci-tech"
+	visemes	"english"	"x16a <dekard> d5v IH4q k3w AA6q r3q d4m x21a <youre> y2q UH3q r3q <going> g3f OW3f IH4c NG4a <to> t4k UW3q <want> w1q AA3r n3w t1u <to> t4u UW4q <see> s11t IY4q <the> DH9u IY6q <data> d8r EY7r t3u AH3q <weve> w6q IY7q v3p <uncovered> AH6q n7q k7q AH8q v5q ER5q d3o <here> h3s IH3q r5q <in> IH6q n9s <sci> s12v IY11u <tech> t17n EH8q k13e x28a "
+}
+
+lipSync oq4_vo_tak_dekwepouringover
+{
+	text		"Dekard, we've been pouring over the data since Strauss provided the decryption algorithms, and we've come across something really disturbing..."
+	visemes	"english"	"x6a <dekard> d3u IH5r k4m AA2q r3q d4k x19a <weve> w4q IY4q v7k <been> b4n IH3q n12o <pouring> p10r AO6q r6q IH4q NG6u <over> OW9q v4o ER4q <the> DH9t IY9q <data> d8r EY5q t4s AH6q <since> s11q IH3q n6p s5t <strauss> s7s t7t r3q AW11s s5o <provided> p5o r4q AH4q v4t AY7q d7s AH4q d3q <the> DH6p IY5q <decryption> d8r EH3q k11r r3q IH4q p3n SH8s AH4q n7p <algorithms> AE12s l3n g6m ER4q IH4q DH6n AH4q m12o z13r x20a <and> AE2a n1a d2n <weve> w4q IY6q v4k <come> k7s AH6q m5t <across> AH6q k8r r4q AO10r s4u <something> s8q AH5q m8r TH5s IH6q NG11s <really> r9q IH6q l16w IY9q <disturbing> d5p IH4q s8s t7s ER11t b5n IH5q NG7k x28a "
+}
+
+lipSync oq4_vo_tak_numrefvalk
+{
+	text		"There are a number of references to the Makron, or Makrons, we aren't sure, but more importantly, there is talk of some kind of Makron Guardian, the Strogg refer to it as the Valkaryne."
+	visemes	"english"	"x5a <there> DH5r EH3q r3q <are> AA8q r8q <a> AH8q <number> n4v AH3q m7v b4v ER12t <of> AH5q v6r <references> r5q EH4q f10o ER6q AH4q n5m s11q AH6q z9p <to> t5m UW2q <the> DH23s IY22q <makron> m5u AE6u k4n r2q AA2q n2m x24a <or> AO15q r8q x20a <makrons> m6u AE8u k5p r4q AA11x n6l z8r x27a <we> w4q IY3q <arent> AA7q r5q AH5q n5l t5t <sure> SH10u UH4q r12u x36a <but> b2r AH2q t2w <more> m5y AO7q r4q <importantly> IH5q m12n p8p AO6q r5q t4v AH5q n11l t4k l6m IY6q <there> DH3o EH3q r3q <is> IH7q z8q <talk> t8s AO11s k5l <of> AH6q v8m <some> s7r AH3q m6q <kind> k7q AY3q n3r d2r <of> AH3q v10m <makron> m11t AE11s k11n r4q AA10r n7p <guardian> g12p AA7q r5q d3q IY12s AH7q n5i x29a <the> DH3a IY2a <strogg> s11t t9u r7q AA9q g4o <refer> r5q AH4q f11m ER9q <to> t6o UW2q <it> IH6q t5o <as> AE10s z4p <the> DH12q IY6q <valkaryne> v9o AO14w k10o AE3q r7q IH3q n12k EH3f "
+}
+
+lipSync oq4_vo_tak_wemins
+{
+	text		"We're minutes away from fully decoding this sequence, once that is complete we will..."
+	visemes	"english"	"x7a <were> w9q IY10q r9q <minutes> m4w IH6q n4w AH6q t6m s7t <away> AH3q w11s EY9r <from> f7n r2q AH3q m8m <fully> f9q UH10q l12w IY8q <decoding> d4r IH4q k16p OW7q d4u IH4q NG6p <this> DH2n IH6q s4s <sequence> s6q IY4q k6k w3q AH5q n4k s17q x22a <once> w5q AH4q n9t s10s <that> DH4v AE10q t4t <is> IH7q z7t <complete> k3m AH2q m12r p3t l4z IY8r t3i <we> w6q IY9q <will> w20w IH3q l5g "
+}
+
+lipSync oq4_vo_tak_whathellgo
+{
+	text		"What the hell is going on?!"
+	visemes	"english"	"x9a <what> w2q AH3q t5p <the> DH12x IY12q <hell> h13t EH5q l7w <is> IH6q z11n <going> g10s OW14r IH7q NG11u <on> AA21z n7l x31a "
+}
+
+lipSync oq4_vo_tak_dekperi
+{
+	text		"Dekard, get to a perimeter defense gun!"
+	visemes	"english"	"x9a <dekard> d5x IH12s k5r AA4q r4q d9h <get> g7t EH6q t4m <to> t6s UW7q <a> AH11q <perimeter> p6t ER4q IH4q m6u AH4q t4v ER5q <defense> d7s AH4q f12q EH10q n5q s10o <gun> g8s AH11s n4k x15a "
+}
+
+lipSync oq4_vo_tak_ineedtostay
+{
+	text		"I need to stay here and get this data decoded!"
+	visemes	"english"	"x5a <i> AY11q <need> n4z IY7q d4m <to> t4r UW6q <stay> s6t t5t EY11u <here> h7t IH6q r3q <and> AE5q n4s d5q <get> g2w EH3q t4p <this> DH5u IH6q s7o <data> d12s EY11r t5t AH4q <decoded> d9p IH4q k12o OW12t d6t IH8q d8f "
+}
+
+lipSync oq4_vo_tak_sorrydekn
+{
+	text		"Sorry Dekard, I need to focus on this data!"
+	visemes	"english"	"x7a <sorry> s13v AA5q r6q IY6q <dekard> d6o IH8r k9p AA3q r3q d4s x19a <i> AY9q <need> n5y IY9q d4r <to> t8w UW8q <focus> f9n OW8s k4q AH4q s5r <on> AA3q n5u <this> DH5w IH9q s9r <data> d17r EY19t t5t AH6q "
+}
+
+lipSync oq4_vo_tak_wefindec
+{
+	text		"We finished decoding the data about the Makron guardian, AKA the Valkaryne?  She is the reason why another Makron appeared so quickly after the first one fell.  Her entire purpose is to awaken a new Makron when one is destroyed.  "
+	visemes	"english"	"x6a <we> w6q IY5q <finished> f5u IH4q n5v IH6q SH5p t8q <decoding> d4s IH3q k14s OW5q d4t IH5q NG4t <the> DH9q IY8q <data> d10p EY6q t3t AH4q <about> AH6q b4n AW9r t3f <the> DH6p IY6q <makron> m10v AE12s k10o r4q AA5q n5s <guardian> g8q AA5r r2q d2r IY7r AH2q n8m x25a <a> AE17q <k> k16q <a> AE18q <the> DH1r IY11x <valkaryne> v14r AO13w k7p AE3q r6q IH2q n8m EH3a x21a <she> SH9w IY9u <is> IH6q z6s <the> DH6u IY5q <reason> r6q IY8r z6u AH3q n10v <why> w6q AY16s <another> AH4q n12v AH4q DH7w ER7q <makron> m8u AE8t k8l r2q AA4q n7n <appeared> AH6q p12m IH5q r9q d7n <so> s23s OW15q <quickly> k5s w4q IH3q k8g l4p IY3q <after> AE7q f7j t6r ER2q <the> DH11p IY8q <first> f4s ER8r s4p t7l <one> w5q AH4q n11p <fell> f11p EH5q l15s x27a <her> h4u ER8q <entire> EH3q n9s t8s AY8q ER12s <purpose> p8r ER14t p4p AH8q s10r <is> IH3q z8p <to> t9p UW8q <awaken> AH4q w21x EY8q k5r AH4q n3s <a> AH8q <new> n9x UW9t <makron> m6t AE10s k8n r3q AA11u n7r <when> w4q EH3q n12u <one> w7q AH5q n9w <is> IH4q z7r <destroyed> d4r AH3q s9u t8s r4q OY14v d8k x18a "
+}
+
+lipSync oq4_vo_tak_valkact
+{
+	text		"The Valkaryne acts as a data conduit for a newly awakened Makron.  She filters all the data from the Nexus into a new Makron, making sure the Strogg leadership doesn't skip a beat.  This is even more concerning- since she can filter Nexus information directly, it's possible she doesn't need the Nexus like the other Strogg do.  She can function without it!"
+	visemes	"english"	"x6a <the> DH7w IY8q <valkaryne> v5u AO15v k8r AE3q r3q IH3q n7q EH4q <acts> AE11q k5p t5w s7u <as> AE2q z7t <a> AH10q <data> d15s EY6q t3t AH11s <conduit> k8p AA6q n4q d3p UW6q IH3q t8i x16a <for> f5o AO4q r4q <a> AH10q <newly> n7w UW9q l10t IY13s <awakened> AH6q w11r EY9q k9r AH4q n8s d4t <makron> m4v AE8t k7o r6q AA5q n4n x53a <she> SH15v IY7q <filters> f5m IH5q l10u t9u ER7q z12u <all> AO10q l12u <the> DH9w IY10q <data> d8s EY10s t3s AH6q <from> f2m r2q AH2q m2w <the> DH8w IY6q <nexus> n4v EH6q k6t s10u AH8q s11s <into> IH3q n13u t4t UW3q <a> AH12q <new> n16v UW16r <makron> m7v AE9s k7l r3q AA5q n8o x32a <making> m5y EY8q k6m IH4q NG6t <sure> SH14u UH4q r4q <the> DH6u IY5q <strogg> s10u t7r r7q AA9r g6p <leadership> l8s IY6q d7s ER9q SH12u IH4q p4k <doesnt> d9p AH6q z5u AH3q n4w t3w <skip> s7s k5n IH5q p6r <a> AH9q <beat> b5r IY7x t1e x46a <this> DH4w IH6q s3w <is> IH4q z12w <even> IY8q v9u AH4q n4v <more> m12w AO9q r11q <concerning> k4r AH2q n4t s8t ER5q n5o IH3q NG7m x41a <since> s7t IH2q n4w s2u <she> SH8v IY8q <can> k4w AE5q n7t <filter> f10s IH4q l9u t7t ER4q <nexus> n14u EH6r k3q s3s AH6q s5s <information> IH5q n6t f4u ER3q m9v EY7q SH7v AH3q n7s <directly> d9r ER16t EH5q k8f t4n l4q IY16s x20a <its> IH6a t6l s8p <possible> p4v AA12r s5r AH4q b5o AH4q l5q <she> SH11t IY4q <doesnt> d3r AH7q z5t AH3q n7q t2t <need> n6w IY15r d7q <the> DH7t IY7q <nexus> n9r EH7q k7p s7s AH4q s9s <like> l4r AY3q k8i <the> DH5p IY5q <other> AH8q DH5t ER12q <strogg> s10t t10r r5q AA11q g5l <do> d4n UW7x x32a <she> SH8u IY2q <can> k6u AE5q n6y <function> f5s AH5q NG6t k4r SH9u AH6q n5p <without> w5q IH4q TH6r AW21v t5p <it> IH8q t4a "
+}
+
+lipSync oq4_vo_tak_datapoint
+{
+	text		"The data we found  pointed us to a cryogenic facility where perhaps hundreds of Makrons are stored in stasis, if the Nexus assault is successful - the Valkaryne will just awaken another Makron immediately and we'll be back to square one."
+	visemes	"english"	"x6a <the> DH11t IY8q <data> d10u EY5q t3v AH3q <we> w8q IY12q <found> f3r AW7q n10s d3j <pointed> p5s OY12r n4u t4s AH5q d3v <us> AH10q s6r <to> t11p UW4q <a> AH13q <cryogenic> k15q r5q AY4q AH4q j8s EH3q n4s AH3q k7j <facility> f4n AH5q s11u IH4q l9v AH2q t3p IY15v <where> w9q EH9q r9q <perhaps> p5q ER5q h3t AE7q p3n s9v x21a <hundreds> h9r AH5q n3u d4u r3q AH3q d4r z7r <of> AH6q v7o <makrons> m7q AE10s k8m r2q AA8q n5p z4r <are> AA7q r9q <stored> s7t t8r AO7q r4q d4r <in> IH3q n10s <stasis> s9t t5v EY10u s6q IH7q s12q x16a <if> IH10q f7n <the> DH5v IY6q <nexus> n4x EH6q k3s s8u AH3q s7u <assault> AH7q s11v AO6q l8r t6q <is> IH3q z7s <successful> s5s AH4q k2o s7v EH10s s8s f3k AH3q l9n x27a <the> DH6u IY3q <valkaryne> v7r AO5q k3w AE4q r4q IH5q n4s EH4q <will> w3q IH3q l6r <just> j6r AH5q s5r t7r <awaken> AH4q w9s EY8r k4o AH3q n3s <another> AH9q n6v AH7q DH7u ER7q <makron> m11t AE11s k9o r4q AA3q n6r <immediately> IH4q m8t IY8r d3u IY11s AH3q t4f l3l IY14t x18a <and> AE3q n4i d3a <well> w7q IY6q l5t <be> b5t IY9q <back> b6s AE7t k2e <to> t6o UW5q <square> s11t k12o w4q EH4q r11r <one> w8r AH8r n13m "
+}
+
+lipSync oq4_vo_tak_unfortstrgg
+{
+	text		"Unfortunately, the Strogg have already begun to shut down access lines to the Cryogenics facility, like a preemptive action in case they detect that the Makron is danger.  Locking mechanisms are shutting down as we speak."
+	visemes	"english"	"x2a <unfortunately> AH5q n7u f7t AO9q r3q CH10s AH4q n3o AH4q t3p l6s IY5q <the> DH8q IY4q <strogg> s13t t10s r9q AA12q g5r <have> h3o AE4q v6o <already> AO8q l5v r6q EH4q d5v IY4q <begun> b8s IH3q g8r AH4q n3s <to> t6s UW8q <shut> SH12v AH4q t3l <down> d4w AW20w n7r <access> AE12t k4t s7u EH6q s11t <lines> l5s AY8s n8r z9o <to> t4p UW3q <the> DH5o IY5q <cryogenics> k4t r5q AY4q AH5q j10t EH5q n5u AH5q k5q s9t <facility> f4o AH6q s9w IH5q l7r AH3q t4q IY11s x21a <like> l4u AY5q k4r <a> AH5q x18a <preemptive> p9u r4q IY3q EH7q m6r p3o t4r IH4q v6q <action> AE14v k3p SH6t AH5q n5m <in> IH6q n9l <case> k10s EY7q s4s <they> DH7r EY6q <detect> d5p AH3q t6s EH4q k3f t2a <that> DH11r AE10q t8i <the> DH7r IY7q <makron> m10u AE15u k7o r3q AA6q n4p <is> IH8q z9s <danger> d14q EY3q n8x j6u ER6q x27a <locking> l5y AA11s k7s IH3q NG6u <mechanisms> m6t EH10s k7o AH3q n3t IH7q z6u AH3q m6u z4u <are> AA5q r9q <shutting> SH11s AH3q t3v IH5q NG6t <down> d6t AW16t n9s <as> AE6q z8s <we> w4q IY8q <speak> s7u p6s IY12v k8l x19a "
+}
+
+lipSync oq4_vo_tak_hundredsmak
+{
+	text		"Hundreds of Makrons...We've got to succeed"
+	visemes	"english"	"x15a <hundreds> h6v AH3q n3x d3v r4q AH3q d3s z8s <of> AH9q v7r <makrons> m13w AE14u k11p r5q AA9q n5l z12p x24a <weve> w3q IY5q v6o x15a <got> g7t AA6s t2p <to> t6u UW6q <succeed> s12t AH3q k3p s14t IY21y d6n "
+}
+
+lipSync oq4_vo_tak_letsgodek
+{
+	text		"Let's go Dekard."
+	visemes	"english"	"x4a <lets> l6v EH5q t6q s5q <go> g6s OW11v <dekard> d7t IH14t k8q AA3q r6q d6q x17a "
+}
+
+lipSync oq4_vo_tak_routtocryo
+{
+	text		"The route to the Cryogenics facility is closing as we speak, we have to go!"
+	visemes	"english"	"x7a <the> DH7w IY5q <route> r9q AW4q t4w EH5q <to> t5o UW2q <the> DH8w IY4q <cryogenics> k13q r8q AY4q AH6q j8u EH3q n7u AH4q k4t s6v <facility> f6o AH6q s8u IH4q l3w AH4q t4x IY9r <is> IH7q z15o <closing> k7p l5x OW7q z6s IH4q NG7u <as> AE7q z9u <we> w5q IY11q <speak> s4t p3m IY11z k2m x21a <we> w11q IY10q <have> h14v AE7q v4i <to> t11q UW7q <go> g4s OW13z "
+}
+
+lipSync oq4_vo_tak_srggetmv
+{
+	text		"Sarge, we gotta get moving!  The Hannibal's about to blow"
+	visemes	"english"	"x18a <sarge> s10v AA14u r3q j9o <we> w2q IY4q <gotta> g9v AA6q t4y AH4q <get> g5w EH7r t4t <moving> m6z UW9u v3x IH4q NG5q x20a <the> DH4s IY2q <hannibals> h7x AE3q n4z n3z IH3q b4w AO4q l5w z4s <about> AH5q b4y AW8q t4n <to> t8u UW5q <blow> b13s l17z OW15v x16a "
+}
+
+lipSync oq4_vo_tak_holyshit
+{
+	text		"Holy shit!  The hannibal is gone!"
+	visemes	"english"	"x24a <holy> h4w OW3q l6w IY3q <shit> SH14y IY4q t12q x21a <the> DH2y IY3q x16a <hannibal> h10w AE3q n3u AH14z b3w AH12x l2w <is> IH9q z12u <gone> g12q AO13q n12o x23a "
+}
+
+lipSync oq4_vo_tak_lockclose
+{
+	text		"Dekard, the locks are closing, you've got to haul ass!"
+	visemes	"english"	"x19a <dekard> d22w IH2q k4o AA3q r2q d1u <the> DH4u IY4q <locks> l5w AA6q k7x s9x <are> AA6q r4q <closing> k12v l6x OW5q z4w IH7q NG3t <youve> y4q UW4q v4l <got> g3w AA5q t3t <to> t7v UW7q <haul> h24x AO1q l2u <ass> AE7q s21u x33a "
+}
+
+lipSync oq4_vo_tak_getmvdek
+{
+	text		"Get moving Dekard!"
+	visemes	"english"	"x19a <get> g4w EH3q t2t <moving> m5s UW10q v11u IH13r NG9v <dekard> d10w IH5q k8x AA3q r4q d13q x42a "
+}
+
+lipSync oq4_vo_tak_youthnklt
+{
+	text		"You think the LT was onboard?"
+	visemes	"english"	"x16a <you> y2q UW3q <think> TH4u IH2q NG9u k2p <the> DH6u IY13q <lt> l13t t14m <was> w10r AA3q z7t <onboard> AA8q n5s b9s AO14u r5q d6l x19a "
+}
+
+lipSync oq4_vo_tak_dekwatchout
+{
+	text		"Dekard, watch out ahead, there's a pit you'll need to boost over or go around!"
+	visemes	"english"	"x15a <dekard> d5x IH8q k17x AA4q r3q d5m <watch> w2q AA9s CH6x <out> AW11q t5w <ahead> AH4q h16w EH9r d6t <theres> DH4w EH6q r4q z4x <a> AH10r <pit> p9w IH7q t4s <youll> y5q UW5q l5t <need> n1v IY3q d4v <to> t6n UW5q <boost> b4w UW12s s6u t8v <over> OW14u v3o ER7q <or> AO9q r9r <go> g6w OW16w <around> ER4q AW24z n2q d10o x20a "
+}
+
+lipSync oq4_vo_tak_useboost
+{
+	text		"Use your boost!"
+	visemes	"english"	"x16a <use> y2q UW3s s1x <your> y11q AO7q r5q <boost> b5x UW18v s12w t14s x54a "
+}
+
+lipSync oq4_vo_tak_boosting
+{
+	text		"Boosting!"
+	visemes	"english"	"x15a <boosting> b4y UW7q s7t t6t IH30z NG7c x30a "
+}
+
+lipSync oq4_vo_tak_wedefrt
+{
+	text		"We're definitely in the right place.  I'm picking up all kinds of EM and data traffic.  Navajas, you think you can blast through this ice wall?"
+	visemes	"english"	"x6a <were> w17q ER11q <definitely> d10r EH7q f5j AH2q n3s AH3q t2t l3v IY4q <in> IH4q n4s <the> DH4u IY4q <right> r11q AY12r t4e <place> p2m l3v EY5u s5p x33a <im> IH11q m11l <picking> p5r IH7q k3l IH4q NG8w <up> AH4q p7p <all> AO15q l14t <kinds> k11p AY4q n7t d3p z4q <of> AH2q v11u <em> EH21s m14t <and> AE3q n4s d4m <data> d5u EY12r t5r AH8q <traffic> t3o r2q AE2q f1h IH2q k3k x41a <navajas> n4w AE4q v8u AE12s j3r AE18v s11k <you> y3q UW3q <think> TH5p IH5q NG4p k4s <you> y7q UW7q <can> k3p AE2q n6t <blast> b4v l8y AE9r s5n t4l <through> TH8n r8q UW8q <this> DH4w IH9r s6t <ice> AY14t s9p <wall> w5q AO3q l14s "
+}
+
+lipSync oq4_vo_tak_heysrg
+{
+	text		"Hmm.  Hey, Sarge.  Look at this.  I don't think this is pure ice... It's got to be a suspended polymer of some kind.  I bet that Strogg Napalm launcher would punch a hole right through it."
+	visemes	"english"	"x14a <hmm> m2h m7u x25a <hey> h2t EY3s x24a <sarge> s11r AA14w r6q j6i <look> l5p UH7q k6p <at> AE6q t6i <this> DH4t IH9u s13m x30a <i> AY19q <dont> d3s AA3q n2q t3m <think> TH4u IH4q NG4t k5s <this> DH4n IH3q s8r <is> IH7q z5q <pure> p6q y10q UH4q r17t <ice> AY23y s18k x46a <its> IH6c t6j s9m <got> g2s AA2q t1s <to> t5t UW5q <be> b3o IY7t <a> AH9q <suspended> s18o AH6q s6n p8s EH6q n5s d4r AH5q d7n <polymer> p3q AA2q l8u AH2q m5n ER2q <of> AH7q v4j <some> s7o AH3q m6n <kind> k10q AY22v n5m d4k x43a <i> AY5g <bet> b8r EH5q t3f <that> DH5u AE6q t7l <strogg> s15o t12s r8q AA15q g6o <napalm> n9u EY4q p5n AA7t m7m <launcher> l6r AO8q n6m CH8o ER4q <would> w4q UH8q d6k <punch> p6t AH7q n5o CH6m <a> AH8r <hole> h5p OW10s l3t <right> r15q AY18q t10l <through> TH8r r7r UW5q <it> IH5r t2c "
+}
+
+lipSync oq4_vo_tak_hmmsrgna
+{
+	text		"Hmm.  Hey, Sarge.  Your Strogg Napalm launcher should punch a hole right through it."
+	visemes	"english"	"x6a <hmm> m21w m10o x37a <hey> h7s EY15s <sarge> s7u AA8x r3q j7p x29a <your> y3q AO4q r4q <strogg> s6s t10s r8q AA10q g6n <napalm> n6r EY12u p4s AA7r m9n <launcher> l9r AO5q n4n CH10r ER9q <should> SH7u UH3q d7l <punch> p3r AH5q n6p CH3p <a> AH8q <hole> h6p OW11s l6r <right> r7q AY12r t4e <through> TH11o r5q UW10r <it> IH9q t13h "
+}
+
+lipSync oq4_vo_tak_weneveloc
+{
+	text		"We never located any information about what the Valkaryne actually looks like, we need to stay on our toes."
+	visemes	"english"	"x5a <we> w10q IY9q <never> n5x EH6q v5s ER4q <located> l11u OW9r k10p EY7q t4o AH3q d8n <any> EH9q n6s IY10q <information> IH7q n3q f5q ER6q m8v EY10s SH8u AH3q n4t <about> AH3q b4r AW7r t2s <what> w3q AH6q t6m <the> DH6u IY6q <valkaryne> v5q AO17w k4i AE3q r9q IH6q n6q EH4q <actually> AE8q k4p CH8t AH4q w4q AH4q l4q IY4q <looks> l5x UH6q k6s s15r <like> l2s AY4r k4g x24a <we> w6q IY6q <need> n5w IY5q d5t <to> t3x UW5q <stay> s4q t3u EY9t <on> AA3q n6u <our> AW8q ER13q <toes> t14s OW18z z14o "
+}
+
+lipSync oq4_vo_tak_onceval
+{
+	text		"Once we take care of the Valkaryne, we'll need to destroy the cryogenically frozen Makrons next."
+	visemes	"english"	"x5a <once> w5q AH5q n5r s6s <we> w7q IY7q <take> t8s EY5q k3m <care> k5r EH4q r6q <of> AH4q v3n <the> DH7u IY5q <valkaryne> v9s AO15v k7n AE3q r6q IH4q n5l EH3q x16a <well> w3q IY3q l2u <need> n5w IY6q d5q <to> t4u UW6q <destroy> d5t AH7q s9t t5u r3q OY7q <the> DH8r IY4q <cryogenically> k13q r3q IH3q OW6q j8u EH4q n4v IH4q k10r AO3q l3u IH3q <frozen> f7u r5q OW14s z13r AH5q n5s <makrons> m12u AE14t k12o r3q AA8q n7n z7q <next> n7t EH8t k6r s5t t6l x16a "
+}
+
+lipSync oq4_vo_tak_lockload
+{
+	text		"Locked and loaded, Sarge."
+	visemes	"english"	"x5a <locked> l9s AA9r k3g t6q <and> AE2q n4v d3v <loaded> l4z OW13s d6o AH6q d4f <sarge> s11n AA15u r6q j14l "
+}
+
+lipSync oq4_vo_tak_onesecthr
+{
+	text		"One second (beat) there..."
+	visemes	"english"	"x6a <one> w6q AH5q n10x <second> s6v EH4s k4p AH1q n7p d6a x64a <there> DH9w EH15q r9q "
+}
+
+lipSync oq4_vo_tak_wowlkplc
+{
+	text		"Wow...look at this place"
+	visemes	"english"	"x9a <wow> w4r AW13z x15a <look> l8m UH5q k5r <at> AE4q t10l <this> DH4p IH6q s10s <place> p6u l11u EY21s s42t "
+}
+
+lipSync oq4_vo_tak_maynotknw
+{
+	text		"I may not know as much about the Strogg as Strauss, but from the looks of these supports, we're at the bottom of the facility... Or damn close to it.  The main entrance has to be close."
+	visemes	"english"	"x7a <i> AY20q <may> m10t EY6r <not> n7w AA4q t4q <know> n10q OW8r <as> AE6q z8n <much> m6u AH7q CH3l <about> AH5q b6r AW7q t4i <the> DH6n IY5q <strogg> s10n t8o r7q AA12r g3n <as> AE3q z6p <strauss> s4n t5o r3q AW17y s10k x18a <but> b5q AH9q t4i <from> f2k r2q AH2q m2s <the> DH5s IY5q <looks> l4w UH8q k4k s7p <of> AH4q v4n <these> DH3u IY6q z9r <supports> s3q AH7r p6p AO8s r4q t5g s9m x17a <were> w9q ER9q <at> AE4q t7r <the> DH13o IY8q <bottom> b4q AA10s t3p AH3q m6q <of> AH12q v7o <the> DH13s IY14q <facility> f2n AH1q s5m IH1q l3u AH1q t1n IY4s x26a <or> AO7q r9q <damn> d6t AE19r m12p <close> k9m l4w OW11r s11n <to> t7o UW11t <it> IH5q t3c x20a <the> DH7p IY7q <main> m9t EY10r n4s <entrance> EH11r n6p t7n r4q AH4q n4i s4l <has> h3n AE4q z7l <to> t3q UW5r <be> b30n IY19q <close> k1m l1v OW1w s2l "
+}
+
+lipSync oq4_vo_tak_darncomemrk
+{
+	text		"Darnell, come in...Markswell, this is Falcon squad, can anybody read me?"
+	visemes	"english"	"x6a <darnell> d5y AA4q r4q n7t EH13s l11p <come> k4o AH8q m10v <in> IH9w n3n x23a <markswell> m4w AA13s r4q k4s s11s w5q EH4q l12o <this> DH4p IH4q s4s <is> IH8q z7p <falcon> f6r AE6q l11u k3p AH4q n4o <squad> s9s k7n w7q AA11q d6f <can> k7q AE5q n4v <anybody> EH5q n5w IY6q b2u AH4q d3v IY9s <read> r12s EH5q d8q <me> m4s IY16w "
+}
+
+lipSync oq4_vo_tak_lookslikecomm
+{
+	text		"Looks like communications are going to be a bit dodgy down here."
+	visemes	"english"	"x5a <looks> l6x UH6q k7t s8t <like> l6w AY6q k5j <communications> k6o AH3q m3u y4q UW3q n3v AH3q k9s EY10s SH5v AH3q n3s z6t <are> AA3q r6q <going> g3s OW3q IH4q NG6t <to> t3w UW5q <be> b6u IY3q <a> AH10q <bit> b7k IH7q t7p <dodgy> d5w AA17s d5r j9p IH5q <down> d7n AW9r n7n <here> h5q IH5q r8s "
+}
+
+lipSync oq4_vo_tak_lookathis
+{
+	text		"Look at this!  The Strogg may be crude, but their energy efficiency is staggering.  There's enough liquid cryocene pumping through here to freeze a city."
+	visemes	"english"	"x14a <look> l8w UH2q k5m <at> AE11a t11e x15a <this> DH1r IH10z s9m x20a <the> DH3n IY2q x18a <strogg> s14t t8t r5q AA10s g3q <may> m7t EY5q <be> b8o IY37t <crude> k8n r2q UW10w d5l <but> b5o AH8q t5k <their> DH6s EH5q r6q <energy> EH4q n10v ER4q j8o IY8q <efficiency> AH4q f10l IH11q SH9n AH5q n6o s10p IY12r <is> IH10q z12s <staggering> s8r t8t AE17w g7n ER8q IH4q NG9i x27a <theres> DH1c EH2f r2q s3r <enough> AH3q n6x AH13t f3h <liquid> l8q IH6q k8l w4q AH4q d6k <cryocene> k12o r10r IH3q OW9r s9o IY7q n8q EH3g <pumping> p5q AH6q m4m p3q IH3q NG10q <through> TH7n r3q UW7q <here> h5s IH6q r5q <to> t5s UW4q <freeze> f9m r3q IY6q z7q <a> AH12q <city> s18q IH8r t3r IY18v "
+}
+
+lipSync oq4_vo_tak_goodquest
+{
+	text		"Good question.."
+	visemes	"english"	"x6a <good> g5v UH3q d12q <question> k6s w3q EH8s s7u CH5v AH5q n7m x18a "
+}
+
+lipSync oq4_vo_tak_iwonder
+{
+	text		"I wonder how they maintain the temperature differential without compensating for the atmospheric pressure?  "
+	visemes	"english"	"x8a <i> AY5q <wonder> w14w AH4q n5t d2q ER6q <how> h11v AW5q <they> DH11s EY7q <maintain> m9s EY8q n6q t10p EY5q n6u <the> DH5s IY5q <temperature> t15q EH3q m6p p4p r4q AH3q CH7n ER6q <differential> d10o IH6q f10m ER5q EH7q n6o CH6r AH3q l4r <without> w13r IH4q TH6s AW14s t4i <compensating> k8q AA8q m3j p5o AH3q n5o s8p EY4q t4o IH3q NG11o <for> f6j AO4q r4q <the> DH5s IY6q <atmospheric> AE10q t4k m7o AH4q s10p f8p EH4q r3q IH6q k4h x16a <pressure> p7q r4q EH10q SH12m ER12q "
+}
+
+lipSync oq4_vo_tak_yourealize
+{
+	text		"You realize we're the first human eyes to ever see the inside of this facility?"
+	visemes	"english"	"x7a <you> y4q UW9v <realize> r5q IY9q l13v AY19v z5l <were> w9q ER10q <the> DH5q IY3q x20a <first> f9m ER16q s8j t8l <human> h5o y3q UW4q m6u AH5q n4r <eyes> AY24y z4i <to> t7l UW8q x18a <ever> EH10q v8n ER10q <see> s14o IY12s <the> DH2o IY8t <inside> IH4q n6q s6r AY8q d6p <of> AH5q v5p <this> DH4t IH9q s12m <facility> f4l AH5q s13o IH6q l9t AH3q t3s IY13t "
+}
+
+lipSync oq4_vo_tak_usecoredis
+{
+	text		"Dekard, use your core cannon to dislodge those stalactites!"
+	visemes	"english"	"x7a <dekard> d3v IH9s k6q AA2q r4q d4g x16a <use> y9q UW5q s3u <your> y5q AO3q r3q <core> k9r AO5q r8q <cannon> k8o AE6q n5p AH3q n6o <to> t4o UW7q <dislodge> d3o IH9r s8s l7w AA13u j8p <those> DH3s OW6s z3r <stalactites> s3f t5q AE3q l15v AE3q k4m t9p AY10s t3i EH3c s18p x26a "
+}
+
+lipSync oq4_vo_tak_darnell
+{
+	text		"Darnell!"
+	visemes	"english"	"x6a <darnell> d4w AA10r r5q n7t EH11r l20r x30a "
+}
+
+lipSync oq4_vo_tak_evdwn
+{
+	text		"Everybody down!"
+	visemes	"english"	"x12a <everybody> EH3q v2s r1q IY2q b1q AA2q d2t IY1q x15a <down> d12s AW38z n11l x15a "
+}
+
+lipSync oq4_vo_tak_itcryocfrz
+{
+	text		"It's cryocene.  They're gonna freeze us alive."
+	visemes	"english"	"x7a <its> IH5q t6f s6c <cryocene> k12s r8r IH9r OW7q s12s IY13s n10g EH4a x19a <theyre> DH2o EY3q r2q EH2q <gonna> g4u AA4q n4p AH5q x17a <freeze> f3o r4q IY7q z9u <us> AH9q s11r <alive> AH4q l9v AY27z v9f "
+}
+
+lipSync oq4_vo_tak_ddcc
+{
+	text		"Darnell!  Darnell!  Come in, Come in!"
+	visemes	"english"	"x6a <darnell> d8v AA4q r5q n11t EH13s l14u <darnell> d4v AA7q r5q n6v EH12s l12v <come> k5q AH5q m5t <in> IH16r n10o <come> k7r AH5q m5w <in> IH18t n15p "
+}
+
+lipSync oq4_vo_tak_itmakguard
+{
+	text		"It's the Makron Guardian, The Valkaryne!  Darnell, fall back!  Fall back!"
+	visemes	"english"	"x7a <its> IH5q t2r s4n <the> DH7w IY7q <makron> m7u AE14u k8r r4q AA4q n10q <guardian> g6r AA15v r4q d3s IY13t AH3q n7n x24a <the> DH4s IY3q <valkaryne> v7s AO18w k10p AE3q r3q IH6q n9m EH3a x35a <darnell> d5u AA6q r4q n6u EH20u l5q x19a <fall> f4s AA9s l4t <back> b9t AE18w k4k x33a <fall> f4s AA3q l11w <back> b4x AE32z k10k "
+}
+
+lipSync oq4_vo_tak_darngethell
+{
+	text		"Darnell, get the hell outta there!"
+	visemes	"english"	"x6a <darnell> d5x AA7q r5q n7u EH17t l7v x16a <get> g5s EH2q t3i <the> DH6s IY4q <hell> h5u EH4q l16x <outta> UW6q t7v AH11q <there> DH8q EH22z r3q "
+}
+
+lipSync oq4_vo_tak_sheflood
+{
+	text		"She's flooded the room with cryocene!"
+	visemes	"english"	"x12a <shes> SH5u IY4q z7r <flooded> f7q l7w AH5q d4w AH4q d5n <the> DH6v IY5q <room> r13r UW6q m5u <with> w6q IH7q DH10n <cryocene> k12p r6q IH8q OW11s s11t IY18w n13m EH3a "
+}
+
+lipSync oq4_vo_tak_wecantlast
+{
+	text		"Dekard, we can't last much longer!"
+	visemes	"english"	"x8a <dekard> d4v IH6q k5s AA2q r3q d3o x22a <we> w5q IY6q <cant> k22s AE6q n6u t5r <last> l7v AE12s s3r t4n <much> m4v AH16s CH7n <longer> l21x AO4q NG4r g5t ER13s "
+}
+
+lipSync oq4_vo_tak_cantfeelhand
+{
+	text		"I can't feel my hands!"
+	visemes	"english"	"x6a <i> AY5q <cant> k7u AE9s n5o t2g <feel> f6n IY7r l6x <my> m8u AY12s <hands> h9q AE18z n6r d3r z11p x18a "
+}
+
+lipSync oq4_vo_tak_wowcls
+{
+	text		"Wow, that was close."
+	visemes	"english"	"x5a <wow> w3u AW3z x25a <that> DH11s AE7q t4q <was> w6q AA6q z20r <close> k9p l7y OW12u s14r x32a "
+}
+
+lipSync oq4_vo_tak_darnman
+{
+	text		"Good solider?  Darnell was a good man.  Falcon Squad won't be the same with out him."
+	visemes	"english"	"x8a <good> g5r UH4q d5n <soldier> s9q AA10q l10q d10q IH10q EH10q r9q x31a <darnell> d5v AA4q r4q n4o EH4q l4c <was> w4q AA2q z4l <a> AH11q <good> g21q UH9q d6o <man> m9s AE18z n3k x39a <falcon> f4q AE6r l3q k5m AH3q n4m <squad> s6k k7n w3q AA9q d4o <wont> w6q OW4q n6n t4h <be> b6r IY7q <the> DH7p IY4q <same> s11r EY7q m7s <without> w5q IH5q t6q h5q AA6q AH5q t5q <him> h4n IH5q m10i "
+}
+
+lipSync oq4_vo_tak_sargehrvalk
+{
+	text		"Sarge, it's here.  The Valkaryne!"
+	visemes	"english"	"x14a <sarge> s8v AA9t r6q j7k x18a <its> IH8q t4k s4q <here> h8s IH25w r11q <the> DH7t IY6q <valkaryne> v10t AO15v k8p AE3q r9r IH5q n6m EH3q x26a "
+}
+
+lipSync oq4_vo_tak_readingsorts
+{
+	text		"I'm reading all sorts of data traffic.  Sarge... The Makron is coming online!"
+	visemes	"english"	"x14a <im> IH2q m4y <reading> r7q EH6q d6x IH6q NG8u <all> AO6q l12x <sorts> s10s AO5q r4q t5n s6o <of> AH4q v7o <data> d11s EY8q t4v AH8q <traffic> t9p r2q AE7r f4m IH5q k3c x20a <sarge> s12r AA14v r13t j5m x17a <the> DH2w IY3q <makron> m7u AE11u k5o r4q AA9u n4o <is> IH2q z12q <coming> k12s AH4q m5r IH5q NG4x <online> AO9r n8q l11x AY19x n10o "
+}
+
+lipSync oq4_vo_tak_everover
+{
+	text		"Everybody, over here!  Look!"
+	visemes	"english"	"x6a <everybody> EH3s v1r r1q IY1q b2s AA1q d1t IY3s x15a <over> OW15r v11n ER8q <here> h24u IH26t r21r <look> l12v UH5q k6j x26a "
+}
+
+lipSync oq4_vo_tak_die
+{
+	text		"Arrrghh!"
+	visemes	"english"	"x7a <arrrghh> AH67z r7q r7q g5h x39a "
+}

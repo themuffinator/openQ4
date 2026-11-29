@@ -201,7 +201,7 @@ static void Awakening_SwapValkaryneSounds( idDict &args ) {
 	Re-voiced characters
 
 	Characters openQ4 gives a new voice for every line they speak (docs/dev/
-	voice-generation-breakdown.md): Darnell and Strauss. Each one's audio is in
+	voice-generation-breakdown.md): Darnell, Strauss and Tak. Each one's audio is in
 	content/baseoq4/pak3, declared in sound/openq4_<character>.sndshd as
 	oq4_<name> for each line it replaces, with the original's distances and
 	volume, and lipsync/openq4_<character>.lipsync gives each oq4_<name> its
@@ -209,7 +209,9 @@ static void Awakening_SwapValkaryneSounds( idDict &args ) {
 	reaches the game by a dialogue key the speaker holds (face to face), a
 	speaker's s_shader or a radio call; each asks here. The declaration's file
 	says whose line it is, so each character follows its own setting, and a
-	name without an oq4_ declaration keeps the alpha's recording.
+	name without an oq4_ declaration keeps the alpha's recording. A line both
+	spoken face to face and played by radio also has oq4_<name>_radio, a copy
+	through retail Quake 4's radio, which the radio plays.
 
 ===============================================================================
 */
@@ -222,6 +224,10 @@ static idCVar g_awakeningStraussVoice( "g_awakeningStraussVoice", "1", CVAR_GAME
 	"Strauss's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
 	"His combat barks stay retail Quake 4's. Characters follow it when a level starts" );
 
+static idCVar g_awakeningTakVoice( "g_awakeningTakVoice", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
+	"Tak's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
+	"Characters follow it when a level starts, radio lines at once" );
+
 typedef struct awakeningRevoiced_s {
 	const char *file;		// the declarations' file, without its folder
 	idCVar *setting;
@@ -230,6 +236,7 @@ typedef struct awakeningRevoiced_s {
 static const awakeningRevoiced_t awakeningRevoiced[] = {
 	{ "openq4_darnell.sndshd",	&g_awakeningDarnellVoice },
 	{ "openq4_strauss.sndshd",	&g_awakeningStraussVoice },
+	{ "openq4_tak.sndshd",	&g_awakeningTakVoice },
 };
 
 static const char *Awakening_RevoicedSound( const char *sound ) {
@@ -251,6 +258,15 @@ static const char *Awakening_RevoicedSound( const char *sound ) {
 	return sound;
 }
 
+// A line's radio copy and its caption, loaded with the level: nothing names
+// them, so the media precache would not, and the radio would load them late.
+static void Awakening_PrecacheRadioCopy( const char *revoiced ) {
+	const idDecl *radio = declManager->FindType( DECL_SOUND, va( "%s_radio", revoiced ), false );
+	if ( radio != NULL && !radio->IsImplicit() && radio->GetState() != DS_DEFAULTED ) {
+		declManager->FindType( DECL_LIPSYNC, va( "subtitle/%s_radio", revoiced ), false );
+	}
+}
+
 // A speaker's dialogue keys and sound, set on the map entity with the new
 // names, so the level's media precache loads them; keys only the definition
 // holds are copied onto the entity, which the definition never overrides.
@@ -262,6 +278,7 @@ static void Awakening_SwapRevoicedSounds( idDict &args ) {
 		}
 		const char *swapped = Awakening_RevoicedSound( kv->GetValue().c_str() );
 		if ( swapped != kv->GetValue().c_str() ) {
+			Awakening_PrecacheRadioCopy( swapped );
 			args.Set( kv->GetKey(), swapped );
 		}
 	}
@@ -276,9 +293,24 @@ static void Awakening_SwapRevoicedSounds( idDict &args ) {
 		}
 		const char *swapped = Awakening_RevoicedSound( kv->GetValue().c_str() );
 		if ( swapped != kv->GetValue().c_str() ) {
+			Awakening_PrecacheRadioCopy( swapped );
 			args.Set( kv->GetKey(), swapped );
 		}
 	}
+}
+
+// A re-voiced line as the radio plays it: its radio copy when it has one (a
+// line also spoken face to face keeps its dry take for the face).
+static const char *Awakening_RevoicedRadio( const char *sound ) {
+	const char *revoiced = Awakening_RevoicedSound( sound );
+	if ( revoiced == sound ) {
+		return revoiced;
+	}
+	const idDecl *radio = declManager->FindType( DECL_SOUND, va( "%s_radio", revoiced ), false );
+	if ( radio == NULL || radio->IsImplicit() || radio->GetState() == DS_DEFAULTED ) {
+		return revoiced;
+	}
+	return radio->GetName();
 }
 
 typedef struct awakeningRadioLine_s {
@@ -309,7 +341,7 @@ const char *Awakening_RecordedLine( const char *sound ) {
 	// line's recorded name
 	sound = Awakening_ValkaryneSound( sound );
 	if ( !sound || !sound[ 0 ] || !Awakening_ContentRepairsActive() ) {
-		return Awakening_RevoicedSound( sound );
+		return Awakening_RevoicedRadio( sound );
 	}
 	for ( int i = 0; i < (int)( sizeof( awakeningRadioLines ) / sizeof( awakeningRadioLines[ 0 ] ) ); i++ ) {
 		const awakeningRadioLine_t &line = awakeningRadioLines[ i ];
@@ -318,12 +350,12 @@ const char *Awakening_RecordedLine( const char *sound ) {
 		}
 		// content that supplies the written name keeps it
 		if ( Awakening_SoundDeclared( line.stale ) || !Awakening_SoundDeclared( line.recorded ) ) {
-			return Awakening_RevoicedSound( sound );
+			return Awakening_RevoicedRadio( sound );
 		}
 		gameLocal.DPrintf( "Awakening: radio line '%s' plays '%s'\n", line.stale, line.recorded );
-		return Awakening_RevoicedSound( line.recorded );
+		return Awakening_RevoicedRadio( line.recorded );
 	}
-	return Awakening_RevoicedSound( sound );
+	return Awakening_RevoicedRadio( sound );
 }
 
 // A radio line a script names but nothing declares, such as Cryofac's

@@ -338,6 +338,11 @@ is on the radio.
 
 **Open lines.** Eighteen in the m01 draft (charges, the uplink, callouts).
 
+**Voice.** Re-voiced on 29 November 2026 with a voice the user designed from
+this brief; his radio lines go through retail Quake 4's radio, measured. The
+prompt and the pipeline are in
+[Tak re-voiced](voice-generation-breakdown.md#tak-re-voiced).
+
 ### Darnell
 
 **Identity.** Private First Class in his persona (`persona_q4x_darnell_pfc`,

@@ -347,6 +347,16 @@ Completion substeps must keep three forms of evidence distinct:
   muffled as through its wall (`g_awakeningStraussVoice`); his 54 retail
   combat barks stay. Measured, not yet listened to. See
   [Strauss re-voiced](../voice-generation-breakdown.md#strauss-re-voiced).
+  Tak re-voiced, 29 November (user's request): all 365 of his lines in a
+  designed voice, face to face with retimed lip sync (`g_awakeningTakVoice`).
+  Radio effect (user's request, same day): retail Quake 4's radio measured
+  from its dry/helmet line pairs and rebuilt as the `radio` preset (band levels
+  within 0.3 dB median); Tak's 138 radio lines and Darnell's 35 use it, a line
+  played both ways gets an `oq4_<name>_radio` copy. About 140 of the alpha's
+  own radio lines (Markswell, Vansen, Navajas, marines) are still dry. Probed
+  hidden in m02-m05 and m08; measured, not yet listened to. See
+  [Tak re-voiced](../voice-generation-breakdown.md#tak-re-voiced) and
+  [Retail Quake 4's radio](../voice-generation-breakdown.md#retail-quake-4s-radio).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the
