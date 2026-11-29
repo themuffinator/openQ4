@@ -20,6 +20,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
 | Preset frame rates | Every tier meets its refresh class at 2560x1440 on GL and Vulkan; Ultra runs at 136-193 fps on GL and 123-198 fps on Vulkan on the reference laptop (29 November; [performance report](performance-report.md)) |
 | Release acceptance | 0 / 4 REL tasks closed; 0.15.0 is the available release |
+| [1.0 gate](roadmap/version-1.md#the-10-gate) | 0 / 34 gate tasks closed (proposed, not yet approved) |
 
 Completion estimates are engineering judgments, accurate to about ±10 points, not measured effort; do not average them. See [completion estimates](roadmap/maintaining.md#completion-estimates).
 
@@ -57,6 +58,12 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 5. **Package qualification**: exact release packages pass the platform, device and human matrix.
 
 Which stage each task belongs to, and the dependencies between workstreams, are in [delivery sequence and dependencies](roadmap/baseline.md#delivery-sequence-and-dependencies).
+
+## The road to 1.0
+
+Proposed 29 November 2026, awaiting the project owner's approval. 1.0 is a complete, supported replacement for Quake 4 on Windows x64 and Linux x64 with Steam Deck, with saves, settings and network play that later 1.x releases keep working. Default-on features must pass; opt-in features may ship marked *Experimental* or *Preview*. 34 of the open tasks form the gate, each to a stated scope; every other open task continues after 1.0. Three decisions remain: the interface's 1.0 scope, The Awakening's status and Windows signing. Releases keep their 0.x numbering until the gate closes.
+
+Gate, decisions and version-number policy: [roadmap/version-1.md](roadmap/version-1.md).
 
 ## Governance and baseline evidence
 

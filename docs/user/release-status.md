@@ -45,4 +45,4 @@ These links show the guides exactly as they were when 0.15.0 shipped:
 
 ## The guides in this folder
 
-The guides in this folder are kept up to date with the current source code, and they describe 0.15.0. Features new in 0.15.0 are marked **New in 0.15.0**. Building the source yourself gives you a development build, not the published 0.15.0. The [development roadmap](../dev/roadmap.md) tracks the remaining work, and the [development change record](../dev/releases/unreleased.md) collects changes for a future release. Neither announces a release date.
+The guides in this folder are kept up to date with the current source code, and they describe 0.15.0. Features new in 0.15.0 are marked **New in 0.15.0**. Building the source yourself gives you a development build, not the published 0.15.0. The [development roadmap](../dev/roadmap.md) tracks the remaining work, including [what 1.0 needs and how versions are numbered](../dev/roadmap/version-1.md), and the [development change record](../dev/releases/unreleased.md) collects changes for a future release. Neither announces a release date.

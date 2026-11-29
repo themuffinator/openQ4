@@ -50,6 +50,35 @@ def check_links(path: Path, text: str) -> None:
             raise AssertionError(f"{path.relative_to(ROOT)} links to missing heading {target}")
 
 
+def check_version_gate(index: str, detail_tasks: dict[str, bool]) -> None:
+    """Every open task is in the 1.0 gate or after it, once, and the gate count is true."""
+    gate_doc = DETAIL / "version-1.md"
+    text = gate_doc.read_text(encoding="utf-8")
+    parts = sections(text)
+    gate_body, after_body = parts.get("the-10-gate"), parts.get("after-10")
+    if gate_body is None or after_body is None:
+        raise AssertionError("roadmap/version-1.md needs its 'The 1.0 gate' and 'After 1.0' sections")
+    gate = re.findall(rf"^\| \*\*({TASK_ID})\*\* \|", gate_body, re.M)
+    after = re.findall(rf"\b({TASK_ID})\b", "\n".join(
+        line for line in after_body.split("\n") if line.startswith("- **")))
+    for tid in gate + after:
+        if tid not in detail_tasks:
+            raise AssertionError(f"roadmap/version-1.md lists {tid}, which no category document defines")
+    listed = gate + after
+    twice = sorted({tid for tid in listed if listed.count(tid) > 1})
+    if twice:
+        raise AssertionError(f"roadmap/version-1.md lists {twice} more than once")
+    unplaced = [tid for tid, done in detail_tasks.items() if not done and tid not in listed]
+    if unplaced:
+        raise AssertionError(f"open tasks {unplaced} are neither in the 1.0 gate nor after 1.0")
+    closed = sum(detail_tasks[tid] for tid in gate)
+    count = f"**{closed} / {len(gate)} gate tasks closed.**"
+    if count not in gate_body:
+        raise AssertionError(f"roadmap/version-1.md must read {count!r}")
+    if f"{closed} / {len(gate)} gate tasks closed" not in index:
+        raise AssertionError(f"the roadmap index must show {closed} / {len(gate)} gate tasks closed")
+
+
 def main() -> None:
     index = INDEX.read_text(encoding="utf-8")
     index_sections = sections(index)
@@ -103,6 +132,7 @@ def main() -> None:
     if CHECKBOX.search(index):
         raise AssertionError("task checkboxes belong in the category documents, not the index")
     check_links(INDEX, index)
+    check_version_gate(index, detail_tasks)
     print(f"roadmap_index_contract: ok ({len(details)} documents, {closed} / {total} tasks closed)")
 
 

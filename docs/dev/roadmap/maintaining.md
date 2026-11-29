@@ -9,6 +9,7 @@ Rules for keeping the [openQ4 development roadmap](../roadmap.md) accurate.
 - [`roadmap.md`](../roadmap.md) is the brief index: the progress overview, the category table, the delivery stages and, per category, a short status, one line per open task and the closed task IDs. Keep it brief; put no evidence, dates or measurements there beyond its overview figures.
 - Each category document in this directory holds that category's completion checkpoints, the task checkboxes with their acceptance conditions and the dated evidence. Record progress there.
 - When a task opens, closes, is added or is renamed, update its category document and its index line together, with the index's counts. `tools/tests/roadmap_index_contract.py` fails when they disagree or a roadmap link is broken.
+- [The road to 1.0](version-1.md) places every open task either in the 1.0 gate or after 1.0. A new task goes after 1.0 unless the project owner puts it in the gate; when a gate task closes, update the gate count there and in the index. The same check fails when a task is unplaced or the count is wrong.
 - Keep the index's category headings: the [archive manifest](../archive/2026-10-18/manifest.json) and other documents link to them.
 
 ## Planning authority
