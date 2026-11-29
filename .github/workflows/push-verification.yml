@@ -642,6 +642,8 @@ jobs:
             tools/tests/voice_transport.py \
             tools/tests/ui_performance_presets.py \
             tools/tests/performance_preset_check.py \
+            tools/tests/performance_cvar_defaults.py \
+            tools/tests/performance_suite.py \
             tools/tests/ui_system_number_fields.py \
             tools/tests/ui_system_presets.py \
             tools/tests/system_settings_archive_policy.py \
@@ -1213,6 +1215,9 @@ jobs:
           python tools/tests/voice_protocol_gating_contract.py
           python tools/tests/ui_performance_presets.py --mutations --adjacent
           python tools/tests/performance_preset_check.py
+          python tools/tests/performance_cvar_defaults.py
+          python tools/tests/performance_cvar_defaults.py --self-test
+          python tools/tests/performance_suite.py self-test
           python tools/tests/ui_system_number_fields.py
           python tools/tests/ui_system_presets.py
           python tools/tests/system_settings_archive_policy.py

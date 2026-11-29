@@ -12,6 +12,33 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## A release cannot ship slower without a record of it, 29 November 2026
+
+- **Performance is checked before a release goes out** (developer tooling;
+  players need to do nothing). One command measures a build on the reference
+  machine, on OpenGL and Vulkan at the Ultra, Quality and Enhanced presets, and
+  checks every scene against its frame-time budget: 5% on the average frame and
+  10% on the slowest one in a hundred. The release workflow refuses a release
+  that has no passing record of that run, unless the person releasing writes
+  down why.
+- **A changed default needs a release note.** A second check runs on every
+  change and fails when the default of a setting that costs performance moves
+  without an entry in this file naming it. It reads the sources and needs no
+  graphics card.
+- Developers: `tools/tests/performance_suite.py gate` writes
+  `docs/dev/releases/vX.Y.Z.performance.json`, and `gate --verify-record` is
+  what the release workflow runs; `tools/tests/performance_cvar_defaults.py`
+  holds 862 defaults in `docs/dev/performance-cvar-defaults.json`. Both, the
+  toggle-ladder rule for commits that touch post effects, shadows or
+  presentation, and what is still checked by hand are in
+  [performance report section 9](performance-report.md#9-regression-prevention).
+- Evidence: the gate's self-test (budgets, check, record, record verification
+  and run plan on synthetic runs) and the default check's parser self-test,
+  on Windows and Linux; the gate over the FPS-02 reference runs passes all 42
+  budgets and its record qualifies; the workflow step's six cases (record
+  present, missing, failing, rehearsal, waiver, evidence candidate) behave as
+  designed in a local shell. Not run: the workflow step on GitHub.
+
 ## Effects cost half as much to run, 28 November 2026
 
 - **Outdoor maps no longer build every effect twice.** A map with a sky box

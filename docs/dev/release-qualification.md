@@ -168,6 +168,42 @@ that session; a historical plan or an earlier approval is not permission.
 - **Licences.** The package carries `LICENSE`, `LICENSING.md`, the
   `licenses/` notices and the documentation's `LICENSES/` copies.
 
+## Performance gate (FPS-09)
+
+A release also needs a passing performance gate. It is not a matrix case: it
+measures frame times in visible fullscreen windows on the reference machine for
+about three hours, so it runs outside the runner, with nothing else using the
+machine and, like every fullscreen test, with the project owner's permission
+for that session.
+
+```powershell
+python tools/tests/performance_suite.py gate --release <version> --runtime .tmp/runtime/candidate
+python tools/tests/performance_cvar_defaults.py
+```
+
+- **Same bytes.** `--runtime` points the gate at the frozen candidate, and the
+  record names the client's SHA-256 and version line, which must be the ones
+  `freeze` recorded. Without `--runtime` the gate measures the staged
+  `.install` and refuses one older than `builddir`.
+- **What passes.** Every budget of `docs/dev/performance-budgets.json`: the
+  seven timed scenes at the Ultra, Quality and Enhanced presets on OpenGL and
+  Vulkan, each within 5 % of its budget's mean frame time and 10 % of its p99.
+  A scene that fails is measured again before it counts as a regression.
+- **The record.** The gate writes
+  `docs/dev/releases/v<version>.performance.json`; commit it with the curated
+  notes. `manual-release.yml` checks it before anything is built and refuses a
+  release whose record is missing, partial, failing, from another machine or
+  made against other budgets. A rehearsal reports the result and goes on, and
+  the `performance_gate_waiver` input takes a written reason for releasing
+  without a qualifying record.
+- **Defaults.** `performance_cvar_defaults.py` must pass: no cvar default with
+  a performance cost changed without a release note. Once the release is cut,
+  run it with `--release` so the next release's notes start counting.
+
+The gate's options, a rehearsal's narrower runs and what to do when a scene
+fails are in
+[performance report section 9](performance-report.md#9-regression-prevention).
+
 
 ## Candidates
 

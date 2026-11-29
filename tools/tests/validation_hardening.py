@@ -1007,8 +1007,8 @@ def validate_validation_wiring() -> None:
         "openxr_vr_volumetric_smoke.py",
         "openxr_vr_wall_clearance_smoke.py",
         # Benchmark and engine-capture drivers need a staged client, a GPU and
-        # retail assets.
-        "performance_suite.py",
+        # retail assets. performance_suite.py is not here: its self-test (budgets,
+        # check and the release gate on synthetic runs) is wired.
         "ui_scope_performance.py",
         "renderer_debug_capture.py",
         "renderer_stencil_debug_capture.py",

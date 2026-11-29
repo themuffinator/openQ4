@@ -30,6 +30,17 @@ limits, and `check` gates a candidate run against that file (exit 1 on a regress
         --out docs/dev/performance-budgets.json --markdown <dir>/budgets.md
     python tools/tests/performance_suite.py check --budgets docs/dev/performance-budgets.json --runs <candidate runs>
 
+Release gate (FPS-09): `gate` is run, report and check in one command on the staged `.install` (the timed
+scenarios, three rounds of two passes, the build's own Ultra, Quality and Enhanced presets, OpenGL and Vulkan)
+and writes the gate record a release commits beside its notes. `--check-only --runs` gates runs that already
+exist, `--verify-record` checks a committed record without a GPU (the release workflow's step), and `self-test`
+exercises budgets, check and the gate on synthetic runs without launching anything:
+
+    python tools/tests/performance_suite.py gate --release X.Y.Z
+    python tools/tests/performance_suite.py gate --check-only --runs <gl run> <vk run> --release X.Y.Z
+    python tools/tests/performance_suite.py gate --verify-record docs/dev/releases/vX.Y.Z.performance.json --version X.Y.Z
+    python tools/tests/performance_suite.py self-test
+
 Beyond the plain matrix: `--toggle LABEL=cmd;cmd` turns a launch into a feature ladder
 (base0, toggle, base1, toggle ...; the report prices every toggle against its neighbouring
 base windows), `--attribution` adds renderer metrics, GPU timers and the benchmark capture
@@ -54,6 +65,7 @@ import hashlib
 import json
 import math
 import os
+import platform
 import re
 import shutil
 import statistics
@@ -1685,31 +1697,53 @@ def check_budgets(doc: dict[str, Any], measured: dict[tuple[str, str, str], dict
     return results
 
 
-def cmd_check(args: argparse.Namespace) -> int:
-    """Gate a candidate run against declared budgets; exit 1 when any measured entry exceeds its limits."""
-    budget_path = Path(args.budgets) if Path(args.budgets).is_absolute() else REPO_ROOT / args.budgets
+def load_budgets(budget_path: Path) -> dict[str, Any]:
     doc = json.loads(budget_path.read_text(encoding="utf-8"))
     if doc.get("schema") != BUDGET_SCHEMA:
         raise SystemExit(f"{budget_path}: budget schema {doc.get('schema')!r}, expected {BUDGET_SCHEMA}")
-    run_dirs = [Path(r) if Path(r).is_absolute() else REPO_ROOT / r for r in args.runs]
-    records = [rec for rec in select_labels(load_records(run_dirs), args.labels) if not launch_suspect(rec)]
+    return doc
+
+
+def evaluate_budgets(doc: dict[str, Any], run_dirs: list[Path], labels: list[str]) -> dict[str, Any]:
+    """A candidate's runs against a budget file: one verdict row per budget entry, the notes about a machine or
+    display that differs from the reference, and the launches used and left out (a launch that did not render)."""
+    selected = select_labels(load_records(run_dirs), labels)
+    records = [rec for rec in selected if not launch_suspect(rec)]
     results = check_budgets(doc, budget_measurements(analyse(records)))
     plans = [json.loads((d / "plan.json").read_text(encoding="utf-8")) for d in run_dirs if (d / "plan.json").exists()]
     reference = {k: v for k, v in doc.get("machine", {}).items() if k in ("gpu", "cpu")}
     notes = []
     for plan in plans:
         host = {k: v for k, v in plan.get("host", {}).items() if k in ("gpu", "cpu")}
-        if reference and host and host != reference:
-            notes.append(f"candidate ran on {host}, the budgets were declared on {reference}: the gate only applies on the reference machine")
-        if doc.get("display") and plan.get("display") and plan["display"] != doc["display"]:
-            notes.append(f"candidate display {plan['display']} differs from the budgets' {doc['display']}")
+        note = f"candidate ran on {host}, the budgets were declared on {reference}: the gate only applies on the reference machine"
+        if reference and host and host != reference and note not in notes:
+            notes.append(note)
+        note = f"candidate display {plan.get('display')} differs from the budgets' {doc.get('display')}"
+        if doc.get("display") and plan.get("display") and plan["display"] != doc["display"] and note not in notes:
+            notes.append(note)
+    return {"results": results, "notes": notes, "plans": plans, "records": records,
+            "suspects": [rec for rec in selected if launch_suspect(rec)]}
+
+
+def check_table(results: list[dict[str, Any]]) -> list[str]:
     lines = ["| tier | scenario | api | budget mean / p99 ms | candidate mean / p99 ms | delta mean / p99 | status |", "|---|---|---|---|---|---|---|"]
     for r in results:
-        if r["status"] == "not measured":
-            lines.append(f"| {r['tier']} | {r['scenario']} | {r['api']} | {r['mean_ms']:.2f} / {r['p99_ms']:.2f} | - | - | not measured |")
+        if "candidate_mean_ms" not in r:
+            lines.append(f"| {r['tier']} | {r['scenario']} | {r['api']} | {r['mean_ms']:.2f} / {r['p99_ms']:.2f} | - | - | {r['status']} |")
         else:
             lines.append(f"| {r['tier']} | {r['scenario']} | {r['api']} | {r['mean_ms']:.2f} / {r['p99_ms']:.2f} | {r['candidate_mean_ms']:.2f} / {r['candidate_p99_ms']:.2f} | "
-                         f"{r['delta_mean_pct']:+.1f}% / {r['delta_p99_pct']:+.1f}% | {r['status']}{' (' + ', '.join(r['over']) + ')' if r['over'] else ''} |")
+                         f"{r['delta_mean_pct']:+.1f}% / {r['delta_p99_pct']:+.1f}% | {r['status']}{' (' + ', '.join(r['over']) + ')' if r.get('over') else ''} |")
+    return lines
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    """Gate a candidate run against declared budgets; exit 1 when any measured entry exceeds its limits."""
+    budget_path = Path(args.budgets) if Path(args.budgets).is_absolute() else REPO_ROOT / args.budgets
+    doc = load_budgets(budget_path)
+    run_dirs = [Path(r) if Path(r).is_absolute() else REPO_ROOT / r for r in args.runs]
+    evaluated = evaluate_budgets(doc, run_dirs, args.labels)
+    results, notes = evaluated["results"], evaluated["notes"]
+    lines = check_table(results)
     failed = [r for r in results if r["status"] == "fail"]
     missing = [r for r in results if r["status"] == "not measured"]
     summary = f"{len(results) - len(failed) - len(missing)} pass, {len(failed)} fail, {len(missing)} not measured"
@@ -1725,7 +1759,579 @@ def cmd_check(args: argparse.Namespace) -> int:
     return 1 if failed else 0
 
 
-def main(argv: list[str] | None = None) -> int:
+# ----------------------------------------------------------------------------
+# Release gate (FPS-09)
+# ----------------------------------------------------------------------------
+
+GATE_SCHEMA = 1
+GATE_KIND = "openq4-performance-gate"
+GATE_BACKENDS = ("gl", "vk")
+GATE_TIERS = ("ultra", "quality", "enhanced")
+GATE_BUDGETS = "docs/dev/performance-budgets.json"
+GATE_RUNTIME = ".install"
+RELEASE_NOTES_DIR = "docs/dev/releases"
+VERSION_COMMIT_RE = re.compile(r"\+g([0-9a-f]{7,40})")
+
+
+def _absolute(text: str) -> Path:
+    path = Path(text)
+    return path if path.is_absolute() else REPO_ROOT / path
+
+
+def _comma_list(text: str) -> list[str]:
+    return [item.strip() for item in text.split(",") if item.strip()]
+
+
+def release_record_path(version: str) -> Path:
+    """Where a release's gate record is committed, beside its curated notes."""
+    return REPO_ROOT / RELEASE_NOTES_DIR / f"v{version.lstrip('v')}.performance.json"
+
+
+def budgets_digest(doc: dict[str, Any]) -> str:
+    """SHA-256 of what the gate compares a candidate with: the schema, the tolerances and the budget entries, as
+    canonical JSON. Line endings, layout and the hand-declared `frameRateTargets` block do not change it."""
+    payload = {"schema": doc.get("schema"), "tolerance": doc.get("tolerance"), "budgets": doc.get("budgets")}
+    return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+
+
+def same_machine(host: dict[str, Any], reference: dict[str, Any]) -> bool:
+    """True when a run's host is the machine the budgets were declared on: the same GPU model and CPU. The GPU
+    line also carries the driver version and memory, which a driver update changes on the same machine."""
+    def model(info: dict[str, Any]) -> tuple[str, str]:
+        return str(info.get("gpu", "")).split(",")[0].strip(), str(info.get("cpu", "")).strip()
+    return bool(model(reference)[0]) and model(host) == model(reference)
+
+
+def gate_scope(args: argparse.Namespace) -> dict[str, Any]:
+    backends, tiers = _comma_list(args.backends), _comma_list(args.tiers)
+    unknown = [b for b in backends if b not in GATE_BACKENDS]
+    if unknown or not backends:
+        raise SystemExit(f"--backends takes {', '.join(GATE_BACKENDS)}; got {args.backends!r}")
+    unknown = [t for t in tiers if f"own-{t}" not in SETTINGS]
+    if unknown or not tiers:
+        known = ", ".join(name[4:] for name in SETTINGS if name.startswith("own-"))
+        raise SystemExit(f"--tiers takes preset tiers with an own-<tier> settings profile ({known}); got {args.tiers!r}")
+    return {"backends": backends, "tiers": tiers, "scenarios": [s.id for s in select_scenarios(args.scenarios)]}
+
+
+def gate_rows(results: list[dict[str, Any]], scope: dict[str, Any]) -> list[dict[str, Any]]:
+    """The check's verdict rows as the record keeps them. A budget outside the gate's scope (a narrowed
+    rehearsal) is marked so and takes no part in the verdict."""
+    rows = []
+    for r in results:
+        inside = r["api"] in scope["backends"] and r["tier"] in scope["tiers"] and r["scenario"] in scope["scenarios"]
+        row = {"tier": r["tier"], "scenario": r["scenario"], "api": r["api"], "pass_kind": r.get("pass_kind", ""),
+               "budget_mean_ms": r["mean_ms"], "budget_p99_ms": r["p99_ms"],
+               "limit_mean_ms": r["limit_mean_ms"], "limit_p99_ms": r["limit_p99_ms"],
+               "status": r["status"] if inside else "out of scope"}
+        if "candidate_mean_ms" in r:
+            row.update({"mean_ms": r["candidate_mean_ms"], "p99_ms": r["candidate_p99_ms"],
+                        "delta_mean_pct": r["delta_mean_pct"], "delta_p99_pct": r["delta_p99_pct"], "over": r["over"]})
+        rows.append(row)
+    return rows
+
+
+def git_checkout_state() -> dict[str, Any]:
+    """The commit of this checkout and whether it has uncommitted changes, when git can say."""
+    try:
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=str(REPO_ROOT), capture_output=True, text=True, timeout=30)
+        status = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=str(REPO_ROOT),
+                                capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if commit.returncode != 0:
+        return {}
+    return {"commit": commit.stdout.strip(), "dirty": bool(status.stdout.strip()) if status.returncode == 0 else None}
+
+
+def gate_record(args: argparse.Namespace, scope: dict[str, Any], budget_path: Path, doc: dict[str, Any],
+                evaluated: dict[str, Any], run_dirs: list[Path], report_dir: Path) -> dict[str, Any]:
+    rows = gate_rows(evaluated["results"], scope)
+    counted = [row for row in rows if row["status"] != "out of scope"]
+    summary = {status.replace(" ", "_"): sum(1 for row in rows if row["status"] == status)
+               for status in ("pass", "fail", "not measured", "out of scope")}
+    passed = bool(counted) and all(row["status"] == "pass" for row in counted)
+    plans, records = evaluated["plans"], evaluated["records"]
+    host = plans[0].get("host", {}) if plans else {}
+    reference = doc.get("machine", {})
+    on_reference = bool(plans) and all(same_machine(plan.get("host", {}), reference) for plan in plans)
+    name = args.machine or (reference.get("name", "") if on_reference else "") or platform.node()
+    versions = sorted({rec.get("version", "") for rec in records if rec.get("version")})
+    notes = list(evaluated["notes"])
+    if not on_reference:
+        notes.append("the runs are not from the machine the budgets were declared on; a release needs the reference machine")
+    return {
+        "schema": GATE_SCHEMA,
+        "kind": GATE_KIND,
+        "release": args.release.lstrip("v") if args.release else None,
+        "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "result": "pass" if passed else "fail",
+        # Complete: every budget in the file was measured, so nothing was narrowed away or missing.
+        "complete": all(row["status"] in ("pass", "fail") for row in rows),
+        "summary": summary,
+        "scope": {**scope,
+                  "rounds": sorted({plan.get("rounds") for plan in plans if plan.get("rounds") is not None}),
+                  "passes": sorted({plan.get("passes") for plan in plans if plan.get("passes") is not None})},
+        "suite": {"script": "tools/tests/performance_suite.py", "record_schema": GATE_SCHEMA, "budget_schema": BUDGET_SCHEMA},
+        "budgets": {"file": _repo_relative(budget_path), "sha256": budgets_digest(doc), "declared": doc.get("declared"),
+                    "entries": len(doc.get("budgets", [])), "tolerance": doc.get("tolerance", {})},
+        "machine": {"name": name, "reference": on_reference, **{k: v for k, v in host.items() if k in ("gpu", "cpu", "os", "ram_gb")}},
+        "display": plans[0].get("display", {}) if plans else {},
+        "build": {"version": versions,
+                  "commit": sorted({m.group(1) for version in versions for m in [VERSION_COMMIT_RE.search(version)] if m}),
+                  "exe_sha256": sorted({rec.get("exe_sha256", "") for rec in records if rec.get("exe_sha256")}),
+                  "runtime": sorted({_repo_relative(Path(rec["runtime"])) for rec in records if rec.get("runtime")})},
+        "checkout": git_checkout_state(),
+        "launches": {"used": len(records), "not_rendered": len(evaluated["suspects"])},
+        "runs": [_repo_relative(d) for d in run_dirs],
+        "report": _repo_relative(report_dir),
+        "notes": notes,
+        "rows": rows,
+    }
+
+
+def gate_markdown(record: dict[str, Any]) -> list[str]:
+    """The record as a page: the verdict, what was tested and on what, and one row per budget."""
+    summary, build, machine, scope = record["summary"], record["build"], record["machine"], record["scope"]
+    release = f" for {record['release']}" if record.get("release") else ""
+    verdict = record["result"].upper() + ("" if record["complete"] else " (partial: not every budget was in scope or measured)")
+    lines = [
+        f"# Performance gate{release}: {verdict}", "",
+        f"- **Result:** {summary['pass']} pass, {summary['fail']} fail, {summary['not_measured']} not measured, "
+        f"{summary['out_of_scope']} out of scope.",
+        f"- **Date:** {record['date']}.",
+        f"- **Budgets:** `{record['budgets']['file']}` (declared {record['budgets']['declared']}, {record['budgets']['entries']} entries, "
+        f"SHA-256 `{record['budgets']['sha256']}`).",
+        f"- **Scope:** backends {', '.join(scope['backends'])}; tiers {', '.join(scope['tiers'])}; {len(scope['scenarios'])} scenarios; "
+        f"rounds {', '.join(str(n) for n in scope['rounds']) or '-'}; passes {', '.join(str(n) for n in scope['passes']) or '-'}.",
+        f"- **Machine:** {machine.get('name') or '-'}{'' if machine.get('reference') else ' (not the reference machine)'}"
+        f"{'; ' + machine['gpu'] if machine.get('gpu') else ''}{'; ' + machine['cpu'] if machine.get('cpu') else ''}.",
+        f"- **Build:** {'; '.join(build['version']) or '-'}; client SHA-256 {', '.join(f'`{sha}`' for sha in build['exe_sha256']) or '-'}.",
+        f"- **Launches:** {record['launches']['used']} used, {record['launches']['not_rendered']} left out because they did not render.",
+        f"- **Runs:** {', '.join(f'`{run}`' for run in record['runs'])}; report `{record['report']}`.",
+    ]
+    lines += [f"- **Note:** {note}" for note in record.get("notes", [])]
+    display = [{**row, "mean_ms": row["budget_mean_ms"], "p99_ms": row["budget_p99_ms"],
+                **({"candidate_mean_ms": row["mean_ms"], "candidate_p99_ms": row["p99_ms"]} if "mean_ms" in row else {})}
+               for row in record["rows"]]
+    return lines + [""] + check_table(display)
+
+
+def write_gate_record(record: dict[str, Any], record_path: Path, markdown_path: Path) -> None:
+    for path in (record_path, markdown_path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+    with record_path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(record, indent=1) + "\n")
+    with markdown_path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(gate_markdown(record)) + "\n")
+
+
+def gate_markdown_path(args: argparse.Namespace, record_path: Path, out_dir: Path) -> Path:
+    if args.markdown:
+        return _absolute(args.markdown)
+    # Beside the record, except in the curated release notes' directory: the macOS wording checks read every
+    # v*.md there as release notes, and the record alone is what a release commits.
+    if record_path.parent.resolve() == (REPO_ROOT / RELEASE_NOTES_DIR).resolve():
+        return out_dir / "gate.md"
+    return record_path.with_suffix(".md")
+
+
+def verify_gate_record(record: dict[str, Any], doc: dict[str, Any], version: str) -> list[str]:
+    """Why a committed gate record does not qualify a release, or an empty list. The verdict is worked out again
+    from the record's rows against the committed budgets rather than read from its `result`."""
+    problems = []
+    if record.get("kind") != GATE_KIND or record.get("schema") != GATE_SCHEMA:
+        return [f"not a performance gate record of schema {GATE_SCHEMA}"]
+    if version and (record.get("release") or "") != version.lstrip("v"):
+        problems.append(f"the record is for release {record.get('release')!r}, not {version.lstrip('v')!r}")
+    if record.get("result") != "pass":
+        problems.append(f"the gate result is {record.get('result')!r}")
+    if not record.get("complete"):
+        problems.append("the gate was partial: not every budget was in scope and measured")
+    if record.get("budgets", {}).get("sha256") != budgets_digest(doc):
+        problems.append("the budgets changed after the gate ran (the record's budgets SHA-256 is not that of the committed file); run the gate again")
+    if not record.get("machine", {}).get("reference"):
+        problems.append("the gate did not run on the reference machine")
+    if not record.get("build", {}).get("exe_sha256"):
+        problems.append("the record names no tested build")
+    rows = {(row.get("tier"), row.get("scenario"), row.get("api")): row for row in record.get("rows", [])}
+    for b in doc.get("budgets", []):
+        row = rows.get((b["tier"], b["scenario"], b["api"]))
+        where = f"{b['tier']} / {b['scenario']} / {b['api']}"
+        if row is None or "mean_ms" not in row or row.get("status") in ("not measured", "out of scope"):
+            problems.append(f"{where}: not measured")
+        elif row.get("status") != "pass" or row["mean_ms"] > b["limit_mean_ms"] or row["p99_ms"] > b["limit_p99_ms"]:
+            problems.append(f"{where}: {row['mean_ms']:.2f} / {row['p99_ms']:.2f} ms against limits "
+                            f"{b['limit_mean_ms']:.2f} / {b['limit_p99_ms']:.2f} ms")
+    passing = [row for row in record.get("rows", []) if row.get("status") == "pass"]
+    for kind, required, key in (("backend", GATE_BACKENDS, "api"), ("tier", GATE_TIERS, "tier")):
+        for item in required:
+            if not any(row.get(key) == item for row in passing):
+                problems.append(f"no passing budget for {kind} {item}")
+    return problems
+
+
+def cmd_gate_verify(args: argparse.Namespace) -> int:
+    """Check a committed gate record for a release (no GPU, no launch): the release workflow's step."""
+    record_path = _absolute(args.verify_record)
+    doc = load_budgets(_absolute(args.budgets))
+    lines: list[str]
+    if not record_path.is_file():
+        problems = [f"`{_repo_relative(record_path)}` does not exist: the performance gate has not been recorded for this release"]
+        lines = ["# Performance gate: no record", ""]
+    else:
+        try:
+            record = json.loads(record_path.read_text(encoding="utf-8"))
+        except ValueError as error:
+            record = {}
+            problems = [f"`{_repo_relative(record_path)}` is not JSON: {error}"]
+            lines = ["# Performance gate: unreadable record", ""]
+        else:
+            problems = verify_gate_record(record, doc, args.version)
+            lines = gate_markdown(record) + [""] if record.get("kind") == GATE_KIND and "rows" in record else ["# Performance gate", ""]
+    if problems:
+        lines += ["**The record does not qualify this release:**", ""] + [f"- {problem}" for problem in problems]
+    else:
+        lines += [f"**The record qualifies {args.version or 'the release'}:** every budget passed on the reference machine "
+                  "against the committed budgets."]
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if args.summary:
+        with Path(args.summary).open("a", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    return 1 if problems else 0
+
+
+def gate_run(args: argparse.Namespace, scope: dict[str, Any], out_dir: Path) -> list[Path]:
+    """Measure the scope on the staged runtime: one run directory per backend, the tiers interleaved inside it,
+    labelled by tier as the reference runs are. Returns the run directories."""
+    runtime = _absolute(args.runtime)
+    if not (runtime / CLIENT_EXE).is_file():
+        raise SystemExit(f"runtime {runtime} has no {CLIENT_EXE}; stage the build or pass --runtime")
+    stale = ""
+    try:
+        # A stage is compared with the build beside it. A runtime named explicitly (a frozen release candidate,
+        # a release package) is somebody's deliberate choice of bytes, which the record identifies by hash; it
+        # only has to be a build the suite can drive.
+        from mp_round_remote_smoke import verify_runtime_has_unified_game_module, verify_runtime_is_current
+        if runtime.name == GATE_RUNTIME:
+            verify_runtime_is_current(runtime, CLIENT_EXE)
+        else:
+            verify_runtime_has_unified_game_module(runtime)
+    except SystemExit as error:
+        stale = str(error).replace("--runtime-dir", "--runtime")
+    if stale and not args.dry_run:
+        raise SystemExit(stale)
+    parser = build_parser()
+    run_dirs = []
+    launches = 0
+    for backend in scope["backends"]:
+        run_dir = out_dir / backend
+        if (run_dir / "summary.jsonl").exists():
+            raise SystemExit(f"{run_dir} already holds a run; gate it with --check-only --runs, or choose another --output")
+        argv = ["run", "--output", str(run_dir), "--scenarios", ",".join(scope["scenarios"]),
+                "--rounds", str(args.rounds), "--passes", str(args.passes), "--duration-ms", str(args.duration_ms),
+                "--width", str(args.width), "--height", str(args.height), "--max-retries", str(args.max_retries)]
+        for tier in scope["tiers"]:
+            argv += ["--config", f"{tier}={runtime}:{backend}:own-{tier}"]
+        if args.basepath is not None:
+            argv += ["--basepath", args.basepath]
+        # One launch per tier applies its preset and archives the configuration; the rest are measured.
+        count = len(scope["tiers"]) * (1 + args.rounds * len(scope["scenarios"]))
+        launches += count
+        print(f"[gate] {backend}: {len(scope['tiers'])} tiers x ({len(scope['scenarios'])} scenarios x {args.rounds} rounds + 1 preset launch) "
+              f"= {count} launches -> {run_dir}", flush=True)
+        if args.dry_run:
+            # The run's own dry run: it resolves the configs and writes the plan and every scenario script, and
+            # launches nothing.
+            run_dir.mkdir(parents=True, exist_ok=True)
+            with (run_dir / "dry-run.txt").open("w", encoding="utf-8") as handle, contextlib.redirect_stdout(handle):
+                cmd_run(parser.parse_args(argv + ["--dry-run"]))
+        else:
+            cmd_run(parser.parse_args(argv))
+        run_dirs.append(run_dir)
+    if args.dry_run:
+        print(f"[gate] dry run: {launches} launches planned, none started; scenario scripts in <run>/dry-run.txt")
+        if stale:
+            print(f"[gate] a real run would stop here:\n{stale}")
+    return run_dirs
+
+
+def cmd_gate(args: argparse.Namespace) -> int:
+    """The release gate in one command: run the suite on the staged runtime, report, check against the budgets,
+    and write the gate record (JSON and Markdown). Exit 0 only when every budget in scope was measured and passed."""
+    if args.verify_record:
+        return cmd_gate_verify(args)
+    if args.check_only != bool(args.runs):
+        raise SystemExit("--check-only takes the existing run directories with --runs, and --runs needs --check-only")
+    scope = gate_scope(args)
+    budget_path = _absolute(args.budgets)
+    doc = load_budgets(budget_path)
+    out_dir = _absolute(args.output) if args.output else REPO_ROOT / ".tmp" / "perf-suite" / ("gate-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+    if args.check_only:
+        run_dirs = [_absolute(r) for r in args.runs]
+        missing = [str(d) for d in run_dirs if not (d / "summary.jsonl").is_file()]
+        if missing:
+            raise SystemExit(f"not run directories (no summary.jsonl): {', '.join(missing)}")
+    else:
+        run_dirs = gate_run(args, scope, out_dir)
+        if args.dry_run:
+            return 0
+    out_dir.mkdir(parents=True, exist_ok=True)
+    report_dir = out_dir / "report"
+    cmd_report(build_parser().parse_args(["report", "--runs", *[str(d) for d in run_dirs], "--out", str(report_dir)]))
+    evaluated = evaluate_budgets(doc, run_dirs, args.labels)
+    record = gate_record(args, scope, budget_path, doc, evaluated, run_dirs, report_dir)
+    record_path = _absolute(args.record) if args.record else (release_record_path(args.release) if args.release else out_dir / "gate.json")
+    markdown_path = gate_markdown_path(args, record_path, out_dir)
+    write_gate_record(record, record_path, markdown_path)
+    print("\n".join(gate_markdown(record)))
+    print(f"\ngate: {record['result'].upper()}{'' if record['complete'] else ' (partial)'}; record {record_path}, table {markdown_path}")
+    return 0 if record["result"] == "pass" else 1
+
+
+# ----------------------------------------------------------------------------
+# Self-test (no GPU, no launch)
+# ----------------------------------------------------------------------------
+
+SELF_TEST_HOST = {"platform": "self-test", "python": "3", "gpu": "Self-Test GPU, 1.00, 8192 MiB", "cpu": "Self-Test CPU"}
+SELF_TEST_DISPLAY = {"width": 2560, "height": 1440, "fullscreen": True, "hidden": False}
+
+
+def write_synthetic_run(run_dir: Path, api: str, tiers: Iterable[str], scenarios: Iterable[str], rounds: int = 2,
+                        scale: Any = None, host: dict[str, Any] | None = None, gpu_mean: float = 90.0) -> None:
+    """A run directory shaped like `run` writes one, with frame traces instead of launches. Every pass is 400
+    frames at a base interval that depends on the tier and scenario, five of them four times as long (so the p99
+    is the slow frame); `scale(tier, scenario, api)` returns the factors applied to the base and to the tail."""
+    run_dir.mkdir(parents=True, exist_ok=True)
+    tiers, scenarios = list(tiers), list(scenarios)
+    plan = {"created": "2031-01-01T00:00:00+00:00",
+            "configs": [{"label": t, "runtime": "synthetic", "api": api, "settings": f"own-{t}", "exe_sha256": "5e1f" * 16} for t in tiers],
+            "scenarios": scenarios, "rounds": rounds, "passes": 2, "duration_ms": 30000, "display": SELF_TEST_DISPLAY,
+            "basepath": "", "attribution": False, "host": host or SELF_TEST_HOST}
+    (run_dir / "plan.json").write_text(json.dumps(plan, indent=1), encoding="utf-8")
+    with (run_dir / "summary.jsonl").open("w", encoding="utf-8") as summary:
+        for tier_index, tier in enumerate(tiers):
+            for scenario_index, scenario in enumerate(scenarios):
+                base = 4.0 + 2.0 * tier_index + 0.5 * scenario_index + (0.25 if api == "gl" else 0.0)
+                mean_scale, tail_scale = scale(tier, scenario, api) if scale else (1.0, 1.0)
+                for round_index in range(1, rounds + 1):
+                    launch_dir = run_dir / tier / scenario / f"round{round_index}"
+                    launch_dir.mkdir(parents=True, exist_ok=True)
+                    csvs = {}
+                    for pass_index in range(1, (SCENARIOS[scenario].passes or 2) + 1):
+                        interval = base * mean_scale * (1.2 if pass_index == 1 and SCENARIOS[scenario].passes != 1 else 1.0)
+                        t, text = 0.0, ["frame,startMs,totalMs,sessionMs,drawMs"]
+                        for frame in range(401):
+                            step = interval * 4.0 * tail_scale if frame % 80 == 40 else interval
+                            text.append(f"{frame},{t:.4f},{step:.4f},{step * 0.4:.4f},{step * 0.5:.4f}")
+                            t += step
+                        target = launch_dir / f"{scenario}_p{pass_index}.csv"
+                        target.write_text("\n".join(text) + "\n", encoding="ascii")
+                        csvs[f"p{pass_index}"] = str(target)
+                    summary.write(json.dumps({
+                        "label": tier, "runtime": "synthetic", "exe_sha256": "5e1f" * 16, "api": api, "key_cvars": {},
+                        "settings": f"own-{tier}", "scenario": scenario, "map": SCENARIOS[scenario].map, "round": round_index,
+                        "version": "openQ4 9.9.9-selftest+g0123abc", "launch": {"exit_code": 0, "timed_out": False, "wall_s": 1.0, "command": []},
+                        "parsed": {"snapshots": [], "loads": []}, "csv": csvs,
+                        "load": {"samples": 60, "gpu_samples": 60, "cpu_mean": 20.0, "gpu_mean": gpu_mean},
+                        "timestamp": "2031-01-01T00:00:00+00:00", "retries": 0}) + "\n")
+
+
+def cmd_self_test(_: argparse.Namespace) -> int:
+    """Exercise budgets, check and the release gate on synthetic runs, and the gate's run plan with a stand-in
+    runtime. Nothing is launched: `launch` is replaced by a function that fails the test if it is reached."""
+    import tempfile
+
+    def expect(condition: bool, message: str) -> None:
+        if not condition:
+            raise AssertionError(message)
+
+    def call(*argv: str) -> tuple[int, str]:
+        import io
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            try:
+                code = main(list(argv))
+            except SystemExit as error:
+                code, text = 2, str(error)
+                return code, buffer.getvalue() + text
+        return code, buffer.getvalue()
+
+    def no_launch(*_args: Any, **_kwargs: Any) -> dict[str, Any]:
+        raise AssertionError("the self-test reached a client launch")
+
+    global launch, host_identity, git_checkout_state
+    saved = launch, host_identity, git_checkout_state
+    launch, host_identity = no_launch, lambda: dict(SELF_TEST_HOST)
+    git_checkout_state = lambda: {"commit": "0123abc" + "0" * 33, "dirty": False}
+    scratch = REPO_ROOT / ".tmp"
+    scratch.mkdir(exist_ok=True)
+    try:
+        with tempfile.TemporaryDirectory(prefix="performance-suite-self-test-", dir=scratch) as directory:
+            root = Path(directory)
+            # Four of the seven timed scenes keep the test short: two the cases below single out, and the walker,
+            # whose single pass per launch is budgeted on its cold pass.
+            scenarios = ["outdoor_airdefense1", "outdoor_convoy1", "indoor_hub2", "vehicle_walker"]
+            entries = len(scenarios) * len(GATE_BACKENDS) * len(GATE_TIERS)
+
+            def runs(name: str, **kwargs: Any) -> list[str]:
+                for api in GATE_BACKENDS:
+                    write_synthetic_run(root / name / api, api, GATE_TIERS, scenarios, **kwargs)
+                return [str(root / name / api) for api in GATE_BACKENDS]
+
+            # Budgets declared from reference runs, and those runs checked against their own budgets.
+            reference = runs("reference")
+            budgets = root / "budgets.json"
+            code, _ = call("budgets", "--runs", *reference, "--machine", "self-test reference", "--out", str(budgets))
+            doc = json.loads(budgets.read_text(encoding="utf-8"))
+            expect(code == 0 and len(doc["budgets"]) == entries, "budgets declares one entry per scenario, tier and backend")
+            walker = next(b for b in doc["budgets"] if b["scenario"] == "vehicle_walker")
+            expect(walker["pass_kind"] == "cold" and doc["budgets"][0]["pass_kind"] == "warm", "single-pass scenarios are budgeted on their cold pass")
+            code, text = call("check", "--budgets", str(budgets), "--runs", *reference, "--require-all")
+            expect(code == 0 and f"{len(doc['budgets'])} pass, 0 fail, 0 not measured" in text, f"the reference passes its own budgets: {text[:300]}")
+
+            def gate(name: str, run_dirs: list[str], *extra: str) -> tuple[int, dict[str, Any], str]:
+                record = root / name / "gate.json"
+                code, text = call("gate", "--check-only", "--runs", *run_dirs, "--budgets", str(budgets),
+                                  "--output", str(root / name / "out"), "--record", str(record), *extra)
+                return code, (json.loads(record.read_text(encoding="utf-8")) if record.is_file() else {}), text
+
+            def verify(name: str, version: str = "9.9.9", budget_file: Path = budgets) -> tuple[int, str]:
+                return call("gate", "--verify-record", str(root / name / "gate.json"), "--version", version, "--budgets", str(budget_file))
+
+            # A candidate inside the tolerances passes, and its record qualifies the release it names.
+            code, record, text = gate("pass", runs("candidate", rounds=1, scale=lambda *_: (1.04, 1.05)), "--release", "9.9.9")
+            expect(code == 0 and record["result"] == "pass" and record["complete"], f"a candidate inside the tolerances passes: {text[-400:]}")
+            expect(record["summary"] == {"pass": entries, "fail": 0, "not_measured": 0, "out_of_scope": 0}, f"summary {record['summary']}")
+            expect(record["kind"] == GATE_KIND and record["release"] == "9.9.9" and record["machine"]["reference"]
+                   and record["machine"]["name"] == "self-test reference", "the record names the release and the reference machine")
+            build = record["build"]
+            expect(build["version"] == ["openQ4 9.9.9-selftest+g0123abc"] and build["commit"] == ["0123abc"]
+                   and build["exe_sha256"] == ["5e1f" * 16] and len(build["runtime"]) == 1, f"build identity {build}")
+            expect(record["checkout"] == {"commit": "0123abc" + "0" * 33, "dirty": False} and record["launches"] == {"used": entries, "not_rendered": 0},
+                   "the record names the checkout and the launches")
+            expect(record["budgets"]["sha256"] == budgets_digest(doc) and record["scope"]["backends"] == ["gl", "vk"]
+                   and record["scope"]["tiers"] == list(GATE_TIERS) and record["scope"]["rounds"] == [1], "the record names budgets and scope")
+            expect(len(record["rows"]) == entries and all(row["status"] == "pass" and 3.0 < row["delta_mean_pct"] < 5.0
+                                                     and 8.0 < row["delta_p99_pct"] < 10.0 for row in record["rows"]),
+                   "one verdict row per budget")
+            expect((root / "pass" / "out" / "report" / "summary.md").is_file() and (root / "pass" / "out" / "report" / "aggregate.json").is_file(),
+                   "the gate writes the report")
+            table = (root / "pass" / "gate.md").read_text(encoding="utf-8")
+            expect(table.startswith("# Performance gate for 9.9.9: PASS\n") and table.count("| pass |") == entries, "the Markdown table sits beside the record")
+            expect(b"\r" not in (root / "pass" / "gate.json").read_bytes(), "the record is LF text")
+            code, text = verify("pass")
+            expect(code == 0 and "qualifies 9.9.9" in text, f"the passing record verifies: {text[-400:]}")
+            code, text = verify("pass", version="9.9.10")
+            expect(code == 1 and "not '9.9.10'" in text, "a record for another release does not verify")
+            code, text = call("gate", "--verify-record", str(root / "absent.json"), "--version", "9.9.9", "--budgets", str(budgets))
+            expect(code == 1 and "does not exist" in text, "a missing record does not verify")
+
+            # The record's budgets digest ignores layout and the hand-declared targets, and follows the budgets.
+            relaid = root / "budgets-relaid.json"
+            relaid.write_bytes(json.dumps({**doc, "frameRateTargets": {"note": "declared by hand"}}, indent=4).replace("\n", "\r\n").encode("utf-8"))
+            expect(verify("pass", budget_file=relaid)[0] == 0, "line endings, layout and frameRateTargets do not change the digest")
+            tightened = root / "budgets-tightened.json"
+            tightened.write_text(json.dumps({**doc, "budgets": [{**b, "limit_mean_ms": b["mean_ms"]} for b in doc["budgets"]]}), encoding="utf-8")
+            code, text = verify("pass", budget_file=tightened)
+            expect(code == 1 and "budgets changed after the gate ran" in text and "against limits" in text,
+                   "a record made against other budgets does not verify")
+
+            # A summary file (the workflow's job summary) receives the same page.
+            summary = root / "summary.md"
+            call("gate", "--verify-record", str(root / "pass" / "gate.json"), "--version", "9.9.9", "--budgets", str(budgets), "--summary", str(summary))
+            expect("# Performance gate for 9.9.9: PASS" in summary.read_text(encoding="utf-8"), "--summary appends the page")
+
+            # Mean over its 5 % tolerance in one scene fails that row only, and the record does not verify.
+            slow = lambda tier, scenario, api: (1.06, 1.0) if (tier, scenario, api) == ("quality", "indoor_hub2", "vk") else (1.0, 1.0)
+            code, record, _ = gate("mean", runs("mean-regressed", rounds=1, scale=slow), "--release", "9.9.9")
+            failed = [row for row in record["rows"] if row["status"] == "fail"]
+            expect(code == 1 and record["result"] == "fail" and len(failed) == 1 and failed[0]["over"] == ["mean"]
+                   and (failed[0]["tier"], failed[0]["scenario"], failed[0]["api"]) == ("quality", "indoor_hub2", "vk"),
+                   f"a 6 % slower scene fails its row: {failed}")
+            code, text = verify("mean")
+            expect(code == 1 and "quality / indoor_hub2 / vk" in text, "a failing record does not verify")
+
+            # A p99 over its 10 % tolerance fails on p99 alone; one inside it passes.
+            tail = lambda tier, scenario, api: (1.0, 1.12) if scenario == "outdoor_convoy1" and api == "gl" else (1.0, 1.08)
+            code, record, _ = gate("tail", runs("tail-regressed", rounds=1, scale=tail))
+            failed = [row for row in record["rows"] if row["status"] == "fail"]
+            expect(code == 1 and len(failed) == 3 and all(row["over"] == ["p99"] and row["scenario"] == "outdoor_convoy1" for row in failed),
+                   f"a 12 % longer tail fails on p99 only: {failed}")
+
+            # A narrowed rehearsal gates only its scope: it can pass, but it is partial and qualifies no release.
+            code, record, _ = gate("narrow", [str(root / "candidate" / "gl")], "--backends", "gl", "--tiers", "quality", "--release", "9.9.9")
+            expect(code == 0 and record["result"] == "pass" and not record["complete"]
+                   and record["summary"] == {"pass": len(scenarios), "fail": 0, "not_measured": 0, "out_of_scope": entries - len(scenarios)}, f"narrowed scope: {record.get('summary')}")
+            code, text = verify("narrow")
+            expect(code == 1 and "partial" in text and "no passing budget for backend vk" in text and "no passing budget for tier ultra" in text,
+                   "a rehearsal's record does not verify")
+
+            # A scenario in scope that produced no trace fails the gate.
+            write_synthetic_run(root / "short" / "gl", "gl", GATE_TIERS, scenarios[:-1], rounds=1)
+            write_synthetic_run(root / "short" / "vk", "vk", GATE_TIERS, scenarios, rounds=1)
+            code, record, _ = gate("missing", [str(root / "short" / "gl"), str(root / "short" / "vk")])
+            expect(code == 1 and record["result"] == "fail" and record["summary"]["not_measured"] == 3, "an unmeasured budget in scope fails the gate")
+
+            # A launch that did not render is left out; with nothing else measuring its scene, the gate fails.
+            write_synthetic_run(root / "idle" / "gl", "gl", GATE_TIERS, scenarios, rounds=1, gpu_mean=3.0)
+            code, record, _ = gate("idle", [str(root / "idle" / "gl"), str(root / "candidate" / "vk")])
+            expect(code == 1 and record["launches"]["not_rendered"] == entries // 2 and record["summary"]["not_measured"] == entries // 2,
+                   f"idle-GPU launches are not evidence: {record.get('launches')}")
+
+            # Runs from another machine can pass the budgets, but the record says so and qualifies no release.
+            other = {**SELF_TEST_HOST, "gpu": "Other GPU, 2.00, 4096 MiB"}
+            for api in GATE_BACKENDS:
+                write_synthetic_run(root / "elsewhere" / api, api, GATE_TIERS, scenarios, rounds=1, host=other)
+            code, record, _ = gate("elsewhere", [str(root / "elsewhere" / api) for api in GATE_BACKENDS], "--release", "9.9.9")
+            expect(code == 0 and not record["machine"]["reference"], "another machine is recorded as such")
+            code, text = verify("elsewhere")
+            expect(code == 1 and "reference machine" in text, "a record from another machine does not verify")
+            newer_driver = {**SELF_TEST_HOST, "gpu": "Self-Test GPU, 2.50, 8192 MiB"}
+            expect(same_machine(newer_driver, doc["machine"]) and not same_machine(other, doc["machine"]), "a driver update is the same machine")
+
+            # A release's record goes beside its notes; its table stays out of the notes' directory.
+            expect(release_record_path("v9.9.9") == REPO_ROOT / RELEASE_NOTES_DIR / "v9.9.9.performance.json", "release record path")
+            namespace = argparse.Namespace(markdown="")
+            expect(gate_markdown_path(namespace, release_record_path("9.9.9"), root / "out") == root / "out" / "gate.md"
+                   and gate_markdown_path(namespace, root / "x" / "gate.json", root / "out") == root / "x" / "gate.md",
+                   "the Markdown table goes beside the record, except among the curated release notes")
+
+            # Usage errors.
+            expect(call("gate", "--check-only", "--budgets", str(budgets))[0] == 2, "--check-only needs --runs")
+            expect(call("gate", "--runs", *reference, "--budgets", str(budgets))[0] == 2, "--runs needs --check-only")
+            expect(call("gate", "--check-only", "--runs", *reference, "--budgets", str(budgets), "--backends", "dx")[0] == 2, "unknown backend")
+            expect(call("gate", "--check-only", "--runs", str(root / "nowhere"), "--budgets", str(budgets))[0] == 2, "a missing run directory")
+
+            # The measuring path up to the first launch: the gate builds the same `run` the reference runs used.
+            runtime = root / "runtime"
+            (runtime / GAME_DIR).mkdir(parents=True)
+            (runtime / CLIENT_EXE).write_bytes(b"stand-in client with profileFrameWork")
+            (runtime / GAME_DIR / "game_x64.dll").write_bytes(b"stand-in game module")
+            code, text = call("gate", "--dry-run", "--runtime", str(runtime), "--output", str(root / "plan"), "--budgets", str(budgets), "--basepath", "")
+            expect(code == 0 and "132 launches planned, none started" in text, f"the default gate plans 2 x 3 x (1 + 3 x 7) launches: {text[-600:]}")
+            for api in GATE_BACKENDS:
+                plan = json.loads((root / "plan" / api / "plan.json").read_text(encoding="utf-8"))
+                expect([(c["label"], c["api"], c["settings"]) for c in plan["configs"]] == [(t, api, f"own-{t}") for t in GATE_TIERS]
+                       and plan["scenarios"] == list(ALL_TIMED) and plan["rounds"] == 3 and plan["passes"] == 2
+                       and plan["display"] == SELF_TEST_DISPLAY, f"{api} run plan: {plan}")
+                expect("PERF_PASS_BEGIN" in (root / "plan" / api / "dry-run.txt").read_text(encoding="utf-8"), "the scenario scripts are kept")
+            code, text = call("gate", "--dry-run", "--runtime", str(runtime), "--output", str(root / "plan-narrow"), "--budgets", str(budgets),
+                              "--basepath", "", "--backends", "vk", "--tiers", "quality", "--scenarios", "core", "--rounds", "1", "--passes", "1")
+            expect(code == 0 and "5 launches planned" in text, f"a narrowed rehearsal plans 1 x (1 + 1 x 4) launches: {text[-300:]}")
+            (root / "plan" / "gl" / "summary.jsonl").write_text("", encoding="utf-8")
+            code, text = call("gate", "--dry-run", "--runtime", str(runtime), "--output", str(root / "plan"), "--budgets", str(budgets), "--basepath", "")
+            expect(code == 2 and "already holds a run" in text, "the gate does not append to an existing run")
+            code, text = call("gate", "--runtime", str(root / "no-runtime"), "--output", str(root / "plan2"), "--budgets", str(budgets))
+            expect(code == 2 and CLIENT_EXE in text, "a runtime without a client is refused before anything runs")
+    finally:
+        launch, host_identity, git_checkout_state = saved
+    print("performance_suite: self-test ok (budgets, check, gate record, record verification, run plan)")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list", help="list scenarios and settings profiles").set_defaults(func=cmd_list)
@@ -1776,7 +2382,43 @@ def main(argv: list[str] | None = None) -> int:
     check.add_argument("--require-all", action="store_true", help="also fail when a budget entry was not measured")
     check.add_argument("--labels", nargs="+", default=[], help="only the launches of these build labels")
     check.set_defaults(func=cmd_check)
-    args = parser.parse_args(argv)
+    gate = sub.add_parser("gate", help="the release gate: run, report and check in one command, and write the gate record",
+                          description="Run the timed scenarios at the build's own Ultra, Quality and Enhanced presets on OpenGL and Vulkan, "
+                                      "report them and check them against the budgets, then write the gate record (JSON) and its table "
+                                      "(Markdown). Exit 0 only when every budget in scope was measured and passed. The measuring run "
+                                      "opens visible fullscreen windows for hours on the reference machine; --check-only and "
+                                      "--verify-record launch nothing.")
+    gate.add_argument("--release", default="", metavar="X.Y.Z", help=f"the release being gated; the record then defaults to {RELEASE_NOTES_DIR}/vX.Y.Z.performance.json")
+    gate.add_argument("--record", default="", help="gate record to write (JSON; default <output>/gate.json, or the release's path with --release)")
+    gate.add_argument("--markdown", default="", help="the record's table (default: beside the record with .md; <output>/gate.md for a release's record)")
+    gate.add_argument("--output", default="", help="directory for the runs (<output>/gl, <output>/vk) and the report (default .tmp/perf-suite/gate-<timestamp>)")
+    gate.add_argument("--runtime", default=GATE_RUNTIME, help="staged runtime to measure (default: the staged .install)")
+    gate.add_argument("--budgets", default=GATE_BUDGETS, help="budget file (default: the committed budgets)")
+    gate.add_argument("--backends", default=",".join(GATE_BACKENDS), help="comma-separated backends, to narrow a rehearsal (default gl,vk)")
+    gate.add_argument("--tiers", default=",".join(GATE_TIERS), help="comma-separated preset tiers, to narrow a rehearsal (default ultra,quality,enhanced)")
+    gate.add_argument("--scenarios", default="timed", help="core | timed | all | comma-separated ids (default timed)")
+    gate.add_argument("--rounds", type=int, default=3, help="launches per scenario, tier and backend")
+    gate.add_argument("--passes", type=int, default=2, help="measured passes per launch")
+    gate.add_argument("--duration-ms", type=int, default=30000, help="measured window per pass")
+    gate.add_argument("--width", type=int, default=2560)
+    gate.add_argument("--height", type=int, default=1440)
+    gate.add_argument("--basepath", default=None, help="Quake 4 install path (default: Steam discovery)")
+    gate.add_argument("--max-retries", type=int, default=1, help="repeat a launch whose GPU stayed idle at most this often")
+    gate.add_argument("--machine", default="", help="name of the machine in the record (default: the budgets' reference name when the host matches it)")
+    gate.add_argument("--labels", nargs="+", default=[], help="only the launches of these build labels (runs that hold other builds too)")
+    gate.add_argument("--check-only", action="store_true", help="measure nothing: gate the existing runs given with --runs")
+    gate.add_argument("--runs", nargs="+", default=[], help="with --check-only: existing run directories")
+    gate.add_argument("--dry-run", action="store_true", help="plan the measuring run and write its scenario scripts; launch nothing")
+    gate.add_argument("--verify-record", default="", metavar="RECORD", help="check a committed gate record for a release and exit; no GPU, no launch")
+    gate.add_argument("--version", default="", metavar="X.Y.Z", help="with --verify-record: the release the record must name")
+    gate.add_argument("--summary", default="", help="with --verify-record: also append the page to this file (the workflow's job summary)")
+    gate.set_defaults(func=cmd_gate)
+    sub.add_parser("self-test", help="exercise budgets, check and the gate on synthetic runs; no GPU, no launch").set_defaults(func=cmd_self_test)
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     return args.func(args)
 
 

@@ -59,6 +59,11 @@ on:
         required: false
         default: false
         type: boolean
+      performance_gate_waiver:
+        description: Reason for releasing without a passing performance gate record (docs/dev/releases/vX.Y.Z.performance.json); leave empty to require one
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: openq4-manual-releases
@@ -223,6 +228,56 @@ jobs:
               exit 1
             fi
           fi
+
+      # FPS-09: a release needs a passing performance gate. The gate measures
+      # frame times on the reference machine's GPU, so it cannot run here; the
+      # release commits its record beside the curated notes, and this step
+      # checks that record without a GPU: it names this release, every budget
+      # passed on the reference machine on both renderers and all three tiers,
+      # and the budgets are the committed ones. A rehearsal or evidence
+      # candidate publishes nothing, so it reports the result and goes on.
+      - name: Validate performance gate record
+        env:
+          INPUT_ARM64_EVIDENCE_CANDIDATE: ${{ inputs.generate_linux_arm64_evidence_candidate }}
+          INPUT_PERFORMANCE_GATE_WAIVER: ${{ inputs.performance_gate_waiver }}
+          INPUT_REHEARSAL: ${{ inputs.rehearsal }}
+          RELEASE_VERSION_TAG: ${{ steps.version.outputs.version_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          record="docs/dev/releases/v${RELEASE_VERSION_TAG}.performance.json"
+          gate_status=0
+          python tools/tests/performance_suite.py gate \
+            --verify-record "${record}" \
+            --version "${RELEASE_VERSION_TAG}" \
+            --summary "${GITHUB_STEP_SUMMARY}" || gate_status=$?
+          if [ "${gate_status}" -eq 0 ]; then
+            exit 0
+          fi
+
+          if [ "${INPUT_REHEARSAL}" = "true" ] || [ "${INPUT_ARM64_EVIDENCE_CANDIDATE}" = "true" ]; then
+            {
+              echo
+              echo "**Performance gate not enforced:** this run publishes nothing. A release of this commit is refused until \`${record}\` qualifies it."
+            } >> "${GITHUB_STEP_SUMMARY}"
+            exit 0
+          fi
+
+          waiver="$(printf '%s' "${INPUT_PERFORMANCE_GATE_WAIVER}" | tr -s '[:space:]' ' ' | sed -e 's/^ //' -e 's/ $//')"
+          if [ -n "${waiver}" ]; then
+            {
+              echo
+              echo "**Performance gate waived for this release.** Reason given: ${waiver}"
+            } >> "${GITHUB_STEP_SUMMARY}"
+            echo "::warning title=Performance gate waived::This release has no qualifying performance gate record; the reason is in the job summary."
+            exit 0
+          fi
+
+          echo "The performance gate record ${record} is missing or does not qualify ${RELEASE_VERSION_TAG}."
+          echo "Run the gate on the reference machine and commit the record (docs/dev/performance-report.md, section 9),"
+          echo "or dispatch again with performance_gate_waiver set to the reason for releasing without it."
+          exit 1
 
       - name: Resolve accepted Linux ARM64 evidence
         if: inputs.linux_arm64_support_tier == 'first-class'

@@ -1050,39 +1050,224 @@ as the FPS category; this is its summary, in the order the measurements rank the
 
 ## 9. Regression prevention
 
-1. **Run the suite before every release and on every renderer, game-loop or
-   asset-loading change that reaches `main`.** `tools/tests/performance_suite.py run
-   --scenarios timed --rounds 3 --passes 2` with `--config` entries for `own-ultra`,
-   `own-quality` and `own-enhanced` on the reference machine with the staged `.install`,
-   then `report` and `check --budgets docs/dev/performance-budgets.json`. The report's
-   `summary.md` and `aggregate.json` and the `check` table are the artifacts to keep next
-   to the release notes (`docs/dev/releases/vX.Y.Z.md`).
-2. **Budgets per scenario, not one global number.** Section 10 records, for each timed
-   scenario, tier and backend, the median warm mean frame time and p99 frame time on the
-   reference machine; `check` fails a candidate when either exceeds its budget by more
-   than 5 % (mean) or 10 % (p99). Rerun a failing scenario before treating it as a
-   regression (section 10.4), and also fail the release when a new hitch class (a frame
-   above 2x the median that was not in the previous catalog) appears in
-   `hitch_firstuse`. When a release intentionally changes a preset, redeclare with
-   `budgets` and commit the new file with the release notes.
-3. **Per-system budgets** from the attribution runs: game tic, renderer front end,
-   backend submit, GPU, sound update and HUD each get a millisecond budget at Ultra
-   2560x1440 on the reference machine; the `profileFrameWork` phase means and
-   `r_rendererMetrics 1` summaries are compared against them. A system that grows
-   past its budget needs a documented reason in the commit.
-4. **Automated checks that need no GPU time**: the native `FrameWorkProfile` test,
-   the cvar-default diff (`listCvars` of a fresh config against the committed
-   baseline) that fails when a default with a performance cost changes without a
-   release note, and the preset self-test (`performancePresetSelfTest`) stay in CI.
-5. **Keep the cheap in-launch A/B kit.** The toggle ladder (`--toggle`) answers
-   "what does this feature cost here" in one launch; use it before and after
-   touching any post effect, shadow or presentation code, and paste the two ladder
-   rows into the commit message.
-6. **Machine hygiene for measurements**: no builds, no second client, no console
-   utilities, a visible fullscreen window; the suite records CPU and GPU load per
-   launch so a disturbed run can be recognised, repeats on its own a launch whose GPU
-   stayed idle (the client missed the foreground and rendered nothing), and flags any
-   that still did under **Warnings** in the report.
+Most of the frame rate lost between 0.13.2 and 0.14 went to settings and defaults that
+nobody measured as they changed (section 6). FPS-09 turns the measurement into a gate.
+It has one measured check, which a release cannot be cut without, and checks that need
+no GPU and run in CI on every pull request and every push to `main`.
+
+| Check | When it runs | What it needs | Command |
+|---|---|---|---|
+| Performance gate (9.1) | Before every release, and after a renderer, game-loop or asset-loading change | The reference machine, a staged build, about three hours of visible fullscreen windows | `python tools/tests/performance_suite.py gate` |
+| Gate record (9.2) | The manual release workflow | Nothing | `python tools/tests/performance_suite.py gate --verify-record` |
+| Cvar-default diff (9.4) | CI | Nothing | `python tools/tests/performance_cvar_defaults.py` |
+| Preset and frame-profile tests (9.5) | CI | A C++ compiler | `performance_preset_check.py`, `ui_performance_presets.py`, the native tests |
+| Toggle ladder (9.6) | Every commit that touches post effects, shadows or presentation | A staged build and a GPU; one launch | `python tools/tests/performance_suite.py run --toggle` |
+
+### 9.1 The performance gate
+
+One command measures the build, reports it, checks it against the budgets and writes the
+record:
+
+```
+python tools/tests/performance_suite.py gate --release X.Y.Z
+```
+
+- **What it measures.** The staged `.install` (re-stage after building; the gate refuses
+  a stage older than `builddir`, and `--runtime` names another tree such as the frozen
+  release candidate of [release qualification](release-qualification.md)). The seven
+  timed scenarios, at the build's own Ultra, Quality and Enhanced presets, on OpenGL and
+  Vulkan, three rounds of two passes each, fullscreen 2560x1440 with the frame cap and
+  vsync off: the recipe of the reference runs in section 11. That is 126 measured
+  launches and six that apply the presets, about an hour and a half per backend.
+- **Where it writes.** `.tmp/perf-suite/gate-<timestamp>/` (`--output`): one run
+  directory per backend (`gl/`, `vk/`, the tiers interleaved inside it and labelled by
+  tier), then `report/summary.md` and `report/aggregate.json`. With `--release` the
+  record goes to `docs/dev/releases/vX.Y.Z.performance.json` and its table to
+  `<output>/gate.md`; without it both go to `<output>/gate.json` and `gate.md`
+  (`--record` and `--markdown` name other paths).
+- **The verdict.** `check` against
+  [`performance-budgets.json`](performance-budgets.json): a budget fails when the warm
+  mean frame time is more than 5 % over it or the p99 more than 10 % over it. The gate
+  exits 0 only when every budget in scope was measured and passed; a scene whose
+  launches produced no trace, or only launches that did not render, fails it.
+- **Machine hygiene.** No builds, no second client, no console utilities, and leave the
+  machine alone: the windows are visible, fullscreen and must hold the foreground. The
+  suite records CPU and GPU load per launch, repeats a launch whose GPU stayed idle (the
+  client missed the foreground and rendered nothing), leaves any that still did out of
+  the verdict and lists them under **Warnings** in the report.
+
+Narrower runs, and runs that already exist:
+
+```
+# A rehearsal of the tooling or of one change: quick, and never a release's record.
+python tools/tests/performance_suite.py gate --backends vk --tiers quality --scenarios core --rounds 1
+
+# What a real run would launch, without launching it.
+python tools/tests/performance_suite.py gate --dry-run
+
+# One backend per sitting, then the record from both.
+python tools/tests/performance_suite.py gate --backends gl --output .tmp/perf-suite/gate-X.Y.Z
+python tools/tests/performance_suite.py gate --backends vk --output .tmp/perf-suite/gate-X.Y.Z
+python tools/tests/performance_suite.py gate --check-only --release X.Y.Z \
+    --runs .tmp/perf-suite/gate-X.Y.Z/gl .tmp/perf-suite/gate-X.Y.Z/vk
+```
+
+`--check-only --runs` measures nothing: it reports and checks the given run directories
+and writes the record. A narrowed gate judges only its scope, marks the other budgets
+`out of scope` and writes a record flagged partial.
+
+When a budget fails, rerun that scene before calling it a regression, above all when
+only the p99 is over (section 10.4): `gate --backends <api> --tiers <tier> --scenarios
+<scene> --output <another directory>`, then `--check-only` with the first runs and the
+new one. Launches of the same tier and backend are pooled, so the medians then cover
+all of them. A scene that stays over is a regression: fix it, or, when the release
+changes a preset on purpose, redeclare the budgets (9.3).
+
+### 9.2 The gate record and the release workflow
+
+The record is a small JSON file: the release it is for, the date, the verdict, the scope
+(backends, tiers, scenarios, rounds, passes), the machine and whether it is the
+reference machine, the tested build (version line, the commit that line names, the
+client's SHA-256), the budgets file and a SHA-256 of its budget entries and tolerances,
+the run and report directories, and one row per budget with the budget, the limits, the
+measured mean and p99, the deltas and the status. Commit it with the release notes:
+
+```
+docs/dev/releases/vX.Y.Z.md                  the curated notes
+docs/dev/releases/vX.Y.Z.performance.json    the gate record
+```
+
+Only the JSON belongs in that directory. Tests read every `v*.md` there as release
+notes, which is why the table is written to the output directory instead; the release
+workflow prints it from the record.
+
+The manual release workflow (`manual-release.yml`, step **Validate performance gate
+record**) refuses a release whose record is missing or does not qualify it. It runs
+
+```
+python tools/tests/performance_suite.py gate --verify-record docs/dev/releases/vX.Y.Z.performance.json --version X.Y.Z
+```
+
+which needs no GPU and works the verdict out again from the record's rows. The record
+qualifies the release when it names that version, every budget of the committed file
+has a measured row inside its limits, OpenGL and Vulkan and all three tiers are
+covered, the run was complete and on the reference machine, and the budgets it was
+checked against are the committed ones. The page and the reasons go to the job summary.
+
+- **A rehearsal is not blocked.** With `rehearsal` (or the ARM64 evidence-candidate
+  run) the step reports the result and goes on, since nothing is published.
+- **A waiver has to be written down.** The `performance_gate_waiver` input takes the
+  reason for releasing without a qualifying record. The release then proceeds, with the
+  reason in the job summary and a warning annotation on the run.
+- **Changing the budgets invalidates the record.** After `budgets` rewrites the file,
+  make the record again; `--check-only` on the same runs is enough.
+
+### 9.3 Budgets per scenario, not one global number
+
+Sections 10 and 11 record, for each timed scenario, tier and backend, the median warm
+mean and p99 frame time on the reference machine. When a release changes a preset on
+purpose, redeclare with `budgets` (the command is in section 10) and commit the new
+file with the release notes, saying in the notes what got slower and why.
+
+Two rules of the plan are still applied by hand:
+
+- **New hitch classes.** `hitch_firstuse` is not a timed scenario and has no budget.
+  Before a release, run it (`run --scenarios hitch_firstuse`) and compare the report's
+  **First-use events** table with section 5; a frame above twice the median that the
+  catalog does not have blocks the release like a failed budget.
+- **Per-system budgets.** Game tic, renderer front end, backend submit, GPU, sound
+  update and HUD have no declared millisecond budgets yet. Until they do, a system
+  that grows in the `profileFrameWork` phase means or the `r_rendererMetrics 1`
+  summaries of an `--attribution` run needs its reason in the commit.
+
+### 9.4 The cvar-default diff
+
+`tools/tests/performance_cvar_defaults.py` reads every cvar definition out of the C++
+sources and compares the defaults of the ones with a performance cost against the
+committed baseline, [`performance-cvar-defaults.json`](performance-cvar-defaults.json).
+It launches nothing.
+
+- **Which cvars.** Everything defined under `src/renderer/`, `src/bse/` and
+  `src/sound/`; everything a performance preset sets (the names in
+  `src/framework/PerformancePreset.cpp`); and, wherever they are defined, the `r_`,
+  `image_`, `bse_` and `s_` families and the frame-pacing, preset, machine-class,
+  worker-thread, asset-loading, per-eye rendering, presentation and retained-interface
+  cvars named by `SCOPE_NAME_PATTERNS` at the top of the script. The rule is a set of
+  directories and name prefixes, so a new cvar of a family is in scope the day it is
+  added. `--list` prints the set.
+- **What fails.** A default that differs from the baseline, an in-scope cvar the
+  baseline does not have, a baseline entry the sources no longer define, and a changed
+  default that has no release note yet.
+- **Changing a default.** Measure it first (9.1 or 9.6). Write the release note in
+  [`release-completion.md`](release-completion.md), naming the cvar. Then run
+  `python tools/tests/performance_cvar_defaults.py --update`, which rewrites the
+  baseline and lists the change (name, old, new) under `pending`. The check passes once
+  an entry of `release-completion.md` dated after the last release names every pending
+  cvar. Commit the source change, the note and the baseline together.
+- **Adding or removing a cvar** needs `--update` and no note.
+- **At a release** run `--release` (with `--date YYYY-MM-DD` when it is not today). It
+  clears `pending` and moves `released_through`, the date after which entries of
+  `release-completion.md` count as the next release's notes.
+
+A default written as a macro or a constant is recorded with the values the sources give
+that name, and a cvar defined in several preprocessor branches with every variant, so a
+platform's default cannot change unseen either. `idModeCVar` defaults are recorded per
+mode.
+
+### 9.5 What CI runs
+
+None of these needs a GPU or the game's data. The Python checks run in the
+`script-smoke` and Python-check jobs of `commit-validation.yml` and
+`push-verification.yml`, and locally under `tools/validation/openq4_validate.py`; the
+native tests run with `meson test` in every build job.
+
+| Check | Covers |
+|---|---|
+| `performance_cvar_defaults.py` | The cvar-default diff of 9.4. |
+| `performance_cvar_defaults.py --self-test` | Its parser and baseline rules, on synthetic sources. |
+| `performance_suite.py self-test` | `budgets`, `check`, the gate's record, `--verify-record` and the gate's run plan, on synthetic runs; a launch fails the test. |
+| `performance_preset_check.py` | The preset system check: its version moves when a preset value or a detection rule changes, and both of its screens read what the session publishes. |
+| `ui_performance_presets.py --mutations --adjacent` | Applying a preset through the settings host replaces exactly the preset's target cvars and leaves every other setting alone. |
+| `openq4-ui-performance-presets` (native) | The preset model itself, compiled from `src/framework/PerformancePreset.cpp`. |
+| `openq4-frame-work-profile` (native) | The per-frame recorder behind `profileFrameWork`, which the suite's traces come from. |
+
+The engine's own `performancePresetSelfTest` console command (every preset command is
+registered and every preset target is a cvar the running build has) needs a running
+client. `performance_presets_smoke.py` and `rendering_selection_smoke.py` run it on the
+staged build; CI only checks their syntax.
+
+### 9.6 The toggle ladder as commit evidence
+
+A commit that touches a post effect, shadows or presentation carries a before and an
+after measurement in its message. The toggle ladder is the cheap way to get one: a
+single launch that alternates the feature with base windows, each toggle priced
+against its two neighbouring bases, so slow drift cancels.
+
+```
+python tools/tests/performance_suite.py run --output .tmp/perf-suite/<name>-before \
+    --config head=.install:vk:own-ultra --scenarios effects_airdefense1 --rounds 1 --duration-ms 8000 \
+    --toggle "bloom=r_bloom 0" --toggle "ssao=r_ssao 0"
+python tools/tests/performance_suite.py report --runs .tmp/perf-suite/<name>-before --out .tmp/perf-suite/<name>-before/report
+```
+
+- Run it on the build before the change and again after it, with the same scenario,
+  backend, settings profile and toggles, and paste the two rows of the report's
+  **Feature ladders** table for the feature you changed into the commit message, with
+  the scenario, backend and tier.
+- Pick the scene that exercises the code: `effects_airdefense1` for post effects and
+  particles, `indoor_hub2` or `indoor_storage2` for shadows, `outdoor_convoy1` for
+  presentation. A toggle is any console command list (`LABEL=cmd;cmd`); the base
+  windows restore the toggled cvars. Settings that need a restart (`r_multiSamples`)
+  cannot be toggled in a launch; compare two settings profiles instead (section 2).
+- **Which commits.** Changes under `src/renderer/` to the post-processing chain
+  (bloom, SSAO, tone map, motion blur, depth of field, anti-aliasing, CRT), to shadow
+  maps or stencil shadows, and changes to frame presentation and pacing (swap chain,
+  frame cap, presentation interpolation) in `src/renderer/`, `src/framework/` and
+  `src/sys/`. A commit that only changes the default of one of their cvars needs the
+  ladder too, beside the note of 9.4.
+- The ladder is evidence for one change on one machine, not a gate: any machine with a
+  discrete GPU will do, and the numbers are compared with each other, never with the
+  budgets. It still opens a visible fullscreen window.
 
 ## 10. Declared budgets (FPS-01)
 
