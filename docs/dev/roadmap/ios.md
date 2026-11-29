@@ -47,7 +47,7 @@ Apple-mobile package.
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
 | IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout, module and distribution decisions proposed ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
-| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile; in-world screen touch shared with Android. | Remaining candidates (0005-B, a thread-safe 0011 listing cache, 0019-B/D); macOS, Android-device and Wayland runs of the landed batches. |
+| IOS-02 — Partial | Two batches landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason; the menu's player def read without media, empty-glyph names, feedback-capture refusal reasons, the after-present window reconcile; in-world screen touch shared with Android; a thread-safe case-recovery listing cache. | Remaining candidates (0005-B, 0019-B/D); macOS, Android-device, Linux timing and Wayland runs of the landed batches. |
 | IOS-03 — Not started | External iPhone/iPad implementation available for reference. | Static device/simulator builds, shell/data import, lifecycle/audio, retained UI, twelve-language localization and measured presets. |
 | IOS-04 — Not started | External visionOS window/stereo implementation available for reference. | Integrate shared stereo rendering, ornament/controller controls and declared interaction limits. |
 | IOS-05 — Not started | No integrated-build physical-device evidence. | iPhone/iPad/Vision Pro campaigns, saves/portable cross-loads, MP, input/audio, thermal/memory and comfort; exact contributor build identities. |
@@ -165,6 +165,32 @@ Apple-mobile package.
     once, as NDC, with no fire) pass, as do `game_mode_switch_smoke.py` and
     a save and render-demo run. Not yet run: an Android device or emulator
     with a finger.
+  - 29 November 2026, case-recovery directory listings (patch 0011,
+    redesigned, credited to the port's author). `OSListingCache.h` keeps one
+    listing per directory for the letter-case recovery a case-sensitive
+    filesystem (`fs_caseSensitiveOS 1`: Linux, macOS, Android, iOS) runs at
+    every missed loose open, guarded by a mutex for the loading threads and
+    shared read-only once built. Only directories outside the writable roots
+    (`fs_savepath`, `fs_cachepath`, `fs_homepath`, `fs_devpath`) are kept, so
+    generated-cache writes and off-thread renames need no invalidation; the
+    filesystem clears it at start and shutdown and when a kept directory
+    gains a subdirectory, and a write or remove drops its own directory.
+    `OpenOSFile`'s last fallback now uses it rather than `ListOSFiles`, whose
+    six-entry cache was shared unguarded with the loading threads.
+    `com_showLevelLoadTimes 1` reports listings made and reused;
+    `fs_cacheDirectoryListings 0` turns it off.
+  - Evidence: `openq4-os-listing-cache` (24 checks: exact spelling first,
+    folded and missing names, missing directories, uncached roots, Forget,
+    Clear, root matching, and four threads looking up while the main thread
+    clears and forgets) passes on Windows and under ThreadSanitizer in WSL.
+    Windows x64 with `fs_caseSensitiveOS 1` forced, `game/airdefense2`: a map
+    load made 1714 listings without the cache and 85 with it (1629 reused),
+    loading the same 1386 images with no warning; load times on this shared
+    machine varied too much between identical runs to compare.
+    `filesystem_case_segments.py` pins the new shape, and
+    `game_mode_switch_smoke.py`, the level-load, write-path and pure-pack
+    contracts and a screen-tap run pass. Not yet run: the timing on Linux or
+    a device, where each listing also stats every entry.
 - [ ] **IOS-03 — P2, implementation: iOS and iPadOS client.**
   - Build the engine, the Vulkan renderer and both game modules statically for
     `arm64` device and simulator lanes, against MoltenVK, SDL3 and OpenAL Soft

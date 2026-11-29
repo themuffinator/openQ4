@@ -301,6 +301,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/ScreenTouchCoreTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-screen-touch-core', screen_touch_core_test, timeout: 30)
+  os_listing_cache_test = executable('openq4-os-listing-cache-test',
+    files('tools/tests/native/OSListingCacheTest.cpp'),
+    include_directories: root_include_dir, dependencies: dependency('threads'), install: false)
+  test('openq4-os-listing-cache', os_listing_cache_test, timeout: 60)
   test('openq4-vulkan-material-sources', py,
     args: [files('tools/build/vulkan_material_sources.py'), '--check'], timeout: 30)
   test('openq4-vulkan-qualification-report', py,

@@ -32,6 +32,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "Unzip.h"
 #include "GameDirPolicy.h"
 #include "LevelLoadCacheManager.h"
+#include "OSListingCache.h"
 #include "openq4_paks_generated.h"
 #include "../sys/URLPolicy.h"
 
@@ -1641,6 +1642,7 @@ private:
 	static idCVar			fs_validateOfficialPaks;
 	static idCVar			fs_cacheVerifiedPaks;
 	static idCVar			fs_cacheLooseDirectories;
+	static idCVar			fs_cacheDirectoryListings;
 
 	backgroundDownload_t *	backgroundDownloads;
 	backgroundDownload_t	defaultBackgroundDownload;
@@ -1681,6 +1683,13 @@ private:
 private:
 	void					ReplaceSeparators( idStr &path, char sep = PATHSEPERATOR_CHAR );
 	bool					FindCaseInsensitiveOSPathEntry( const char *directory, const char *segment, bool directoryOnly, idStr &resolvedSegment );
+	// Case-recovery listings (OSListingCache.h), kept for directories outside
+	// the writable roots; the existing dir_cache below serves ListOSFiles.
+	openq4::OSListingCache	osListingCache;
+	bool					OSListingCacheable( const char *directory ) const;
+	// a file at osPath was written, created or removed: drop its directory's
+	// listing, when that directory is one the cache keeps
+	void					ForgetOSListingFor( const char *osPath );
 	bool					ResolveCaseInsensitiveOSPath( const char *path, idStr &resolvedPath, bool finalSegmentIsFile );
 	int						HashFileName( const char *fname ) const;
 	int						ListOSFiles( const char *directory, const char *extension, idStrList &list );
@@ -1774,6 +1783,7 @@ idCVar	idFileSystemLocal::fs_caseSensitiveOS( "fs_caseSensitiveOS", "1", CVAR_SY
 idCVar	idFileSystemLocal::fs_searchAddons( "fs_searchAddons", "0", CVAR_SYSTEM | CVAR_BOOL, "search all addon pk4s ( disables addon functionality )" );
 idCVar	idFileSystemLocal::fs_validateOfficialPaks( "fs_validateOfficialPaks", "1", CVAR_SYSTEM | CVAR_INIT | CVAR_BOOL, "verify required official q4base media pk4 checksums on startup" );
 idCVar	idFileSystemLocal::fs_cacheVerifiedPaks( "fs_cacheVerifiedPaks", "1", CVAR_SYSTEM | CVAR_INIT | CVAR_BOOL, "skip re-hashing an openQ4 runtime pack whose size, times, file id and zip directory are unchanged since it passed its checksum check; 0 hashes every pack at every startup" );
+idCVar	idFileSystemLocal::fs_cacheDirectoryListings( "fs_cacheDirectoryListings", "1", CVAR_SYSTEM | CVAR_BOOL, "on a case-sensitive filesystem, list each install or retail directory once for letter-case recovery instead of at every missed open (save, cache and dev paths are always listed afresh)" );
 idCVar	idFileSystemLocal::fs_cacheLooseDirectories( "fs_cacheLooseDirectories", "1", CVAR_SYSTEM | CVAR_BOOL, "during a level load, remember which loose search-path directories do not exist, so a lookup skips them instead of failing an open in each" );
 static idCVar fs_reusePackHandles( "fs_reusePackHandles", "1", CVAR_SYSTEM | CVAR_BOOL, "reuse idle read handles of a pk4 instead of opening the pack file again for every member read" );
 
@@ -1884,6 +1894,7 @@ idFile *idFileSystemLocal::UsePreloadedLevelLoadSource( const char *relativePath
 void idFileSystemLocal::BeginLevelLoadCache( const char *mapKey, const char *gameMode,
 		const char *entityFilter, const char *settingsKey ) {
 	SetLooseDirectoryCacheActive( true );
+	osListingCache.ResetCounts();
 	if ( levelLoadCache == NULL ) {
 		return;
 	}
@@ -1905,6 +1916,10 @@ void idFileSystemLocal::ReleaseLevelLoadCache( void ) {
 	if ( looseDirectoryCacheActive && cvarSystem->GetCVarBool( "com_showLevelLoadTimes" ) ) {
 		common->Printf( "Loose search directories: %d opens skipped, %d directory checks\n",
 			looseDirectorySkips, looseDirectoryChecks );
+	}
+	if ( fs_caseSensitiveOS.GetBool() && cvarSystem->GetCVarBool( "com_showLevelLoadTimes" ) ) {
+		common->Printf( "Case-recovery directory listings: %d made, %d reused\n",
+			osListingCache.ListingsMade(), osListingCache.Hits() );
 	}
 	SetLooseDirectoryCacheActive( false );
 }
@@ -2247,10 +2262,13 @@ optional caseSensitiveName is set to case sensitive file name as found on disc (
 ================
 */
 FILE *idFileSystemLocal::OpenOSFile( const char *fileName, const char *mode, idStr *caseSensitiveName ) {
-	int i;
 	FILE *fp;
 	idStr fpath, entry;
-	idStrList list;
+
+	// any mode but read can create a file: the directory's listing is stale
+	if ( mode != NULL && strchr( mode, 'r' ) == NULL ) {
+		ForgetOSListingFor( fileName );
+	}
 
 #ifndef __MWERKS__
 #ifndef WIN32 
@@ -2287,27 +2305,25 @@ FILE *idFileSystemLocal::OpenOSFile( const char *fileName, const char *mode, idS
 		if ( ResolveCaseInsensitiveOSPath( fpath.c_str(), resolvedPath, false ) ) {
 			fpath = resolvedPath;
 		}
-		if ( ListOSFiles( fpath, NULL, list ) == -1 ) {
-			return NULL;
-		}
-		
-		for ( i = 0; i < list.Num(); i++ ) {
-			entry = fpath + PATHSEPERATOR_CHAR + list[i];
-			if ( !entry.Icmp( fileName ) ) {
-				fp = fopen( entry, mode );
-				if ( fp ) {
-					if ( caseSensitiveName ) {
-						*caseSensitiveName = entry;
-						caseSensitiveName->StripPath();
-					}
-					if ( fs_debug.GetInteger() ) {
-						common->Printf( "idFileSystemLocal::OpenFileRead: changed %s to %s\n", fileName, entry.c_str() );
-					}
-					break;
-				} else {
-					// not supposed to happen if ListOSFiles is doing it's job correctly
-					common->Warning( "idFileSystemLocal::OpenFileRead: fs_caseSensitiveOS 1 could not open %s", entry.c_str() );
+		// The file in any letter case in its resolved directory, from the same
+		// listings the resolver uses. This used ListOSFiles, whose small cache
+		// is not guarded against the loading threads that reach this.
+		idStr wantedName = fileName;
+		wantedName.StripPath();
+		idStr resolvedEntry;
+		if ( FindCaseInsensitiveOSPathEntry( fpath.c_str(), wantedName.c_str(), false, resolvedEntry ) ) {
+			entry = fpath + PATHSEPERATOR_CHAR + resolvedEntry;
+			fp = fopen( entry, mode );
+			if ( fp ) {
+				if ( caseSensitiveName ) {
+					*caseSensitiveName = entry;
+					caseSensitiveName->StripPath();
 				}
+				if ( fs_debug.GetInteger() ) {
+					common->Printf( "idFileSystemLocal::OpenFileRead: changed %s to %s\n", fileName, entry.c_str() );
+				}
+			} else {
+				common->Warning( "idFileSystemLocal::OpenFileRead: fs_caseSensitiveOS 1 could not open %s", entry.c_str() );
 			}
 		}
 	} else if ( caseSensitiveName ) {
@@ -2394,6 +2410,12 @@ void idFileSystemLocal::CreateOSPath( const char *OSPath ) {
 				Sys_Mkdir( path );
 				*ofs = PATHSEPERATOR_CHAR;
 			}
+		}
+		// listings remembered as lacking them are stale now. Directories
+		// made under the writable roots (generated caches, saves) were never
+		// kept, so making them leaves the kept listings alone.
+		if ( OSListingCacheable( path.c_str() ) ) {
+			osListingCache.Clear();
 		}
 	}
 
@@ -2504,10 +2526,54 @@ void idFileSystemLocal::ReplaceSeparators( idStr &path, char sep ) {
 idFileSystemLocal::FindCaseInsensitiveOSPathEntry
 ===================
 */
-bool idFileSystemLocal::FindCaseInsensitiveOSPathEntry( const char *directory, const char *segment, bool directoryOnly, idStr &resolvedSegment ) {
+static bool FS_ListOSDirectory( const char *directory, bool directoriesOnly, std::vector<std::string> &names, void * ) {
 	idStrList entries;
+	if ( Sys_ListFiles( directory, directoriesOnly ? "/" : "", entries ) == -1 ) {
+		return false;
+	}
+	names.reserve( entries.Num() );
+	for ( int i = 0; i < entries.Num(); i++ ) {
+		names.emplace_back( entries[i].c_str() );
+	}
+	return true;
+}
+
+/*
+===================
+idFileSystemLocal::OSListingCacheable
+
+The writable roots change during a session; everything else is install or
+retail data, which does not (a mod copied in while the game runs is seen after
+a filesystem restart).
+===================
+*/
+bool idFileSystemLocal::OSListingCacheable( const char *directory ) const {
+	if ( !fs_cacheDirectoryListings.GetBool() ) {
+		return false;
+	}
+	const char *writableRoots[] = { fs_savepath.GetString(), fs_cachepath.GetString(), fs_homepath.GetString(),
+		cvarSystem->GetCVarString( "fs_devpath" ) };
+	for ( const char *root : writableRoots ) {
+		if ( root != NULL && root[0] != '\0' && openq4::OSListingCache::IsUnder( directory, root ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+void idFileSystemLocal::ForgetOSListingFor( const char *osPath ) {
+	if ( osPath == NULL || osPath[0] == '\0' ) {
+		return;
+	}
+	idStr directory = osPath;
+	directory.StripFilename();
+	if ( OSListingCacheable( directory.c_str() ) ) {
+		osListingCache.Forget( directory.c_str() );
+	}
+}
+
+bool idFileSystemLocal::FindCaseInsensitiveOSPathEntry( const char *directory, const char *segment, bool directoryOnly, idStr &resolvedSegment ) {
 	const char *listDirectory = directory;
-	const char *extension = directoryOnly ? "/" : "";
 
 	if ( !listDirectory || !listDirectory[0] ) {
 		listDirectory = ".";
@@ -2517,25 +2583,13 @@ bool idFileSystemLocal::FindCaseInsensitiveOSPathEntry( const char *directory, c
 		return false;
 	}
 
-	if ( Sys_ListFiles( listDirectory, extension, entries ) == -1 ) {
+	std::string resolved;
+	if ( !osListingCache.Find( listDirectory, segment, directoryOnly, OSListingCacheable( listDirectory ),
+			FS_ListOSDirectory, NULL, resolved ) ) {
 		return false;
 	}
-
-	for ( int i = 0; i < entries.Num(); i++ ) {
-		if ( entries[i].Cmp( segment ) == 0 ) {
-			resolvedSegment = entries[i];
-			return true;
-		}
-	}
-
-	for ( int i = 0; i < entries.Num(); i++ ) {
-		if ( entries[i].Icmp( segment ) == 0 ) {
-			resolvedSegment = entries[i];
-			return true;
-		}
-	}
-
-	return false;
+	resolvedSegment = resolved.c_str();
+	return true;
 }
 
 /*
@@ -2918,6 +2972,7 @@ idFileSystemLocal::RemoveExplicitFile
 */
 int idFileSystemLocal::RemoveExplicitFile( const char *OSPath ) {
 	const int result = remove( OSPath );
+	ForgetOSListingFor( OSPath );
 	ClearDirCache();
 	return result;
 }
@@ -6643,6 +6698,7 @@ void idFileSystemLocal::Startup( void ) {
 	int				addon_index;
 
 	common->Printf( "------ Initializing File System ------\n" );
+	osListingCache.Clear();
 
 	if ( restartChecksums.Num() ) {
 		common->Printf( "restarting in pure mode with %d pak files\n", restartChecksums.Num() );
@@ -7665,6 +7721,7 @@ void idFileSystemLocal::Shutdown( bool reloading ) {
 	gameModuleOrigin = GAME_MODULE_ORIGIN_NONE;
 	memset( gamePakForOS, 0, sizeof( gamePakForOS ) );
 
+	osListingCache.Clear();
 	ClearDirCache();
 
 	// free everything - loop through searchPaths and addonPaks

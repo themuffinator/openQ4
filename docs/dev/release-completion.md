@@ -48,6 +48,9 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
     presenting at the old size until the driver objects.
   - The log names any letter a font draws as blank, and why a Vulkan
     post-process capture was refused.
+- [x] On Linux, macOS and Android, where file names are case-sensitive, a
+  map load lists the game's folders once instead of at every file it looks
+  for and misses (1714 listings to 85 on Air Defense 2).
 - [x] On Android, tapping a wall console, lift call or other world screen in
   the campaign uses it, under the finger, without aiming the crosshair at it
   and without firing. `in_touchWorldScreens 0` turns it off. See

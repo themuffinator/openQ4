@@ -59,7 +59,7 @@ Read on 29 November 2026 at port release **1.2.0** (`7f9dffa`, 27 November 2026)
 | 0008 touch look | Touch look in degrees, pad wheel and look scale, `in_touchAim*` transport | Redesign | One hunk fails against PAD-02. Main has `in_joystickYawSpeed`/`PitchSpeed`, the radial stick and `openq4::touch::MotionState` |
 | 0009 Session | Split below | mixed | One hunk fails; that fix is already on main |
 | 0010 menu model list | Copies `player_marine_mp_ui` with no caching; iOS save names and refusal tags | Decl copy **Shared, landed**; the rest Apple or Drop | The menu no longer precaches the def's media (on desktop, 19 crosshair materials); a decl this lookup parsed goes back to unparsed so the game's caching lookup in a level load still precaches it. Refusal text is already on main (`Session_LoadFailureText`) |
-| 0011 case-insensitive listing cache | Per-directory listing cache and resolver memo; `InvalidateCachedOSPath` | Shared, needs redesign | The caches take no lock, but main reads files on worker threads and renames off-thread (`DurableFile`, level-load cache). Needs a mutex and invalidation hooks before landing |
+| 0011 case-insensitive listing cache | Per-directory listing cache and resolver memo; `InvalidateCachedOSPath` | **Shared, landed (redesigned)** | `OSListingCache.h`: mutex-guarded, listings shared read-only, kept only for directories outside the writable roots (save, cache, home and dev paths), so the off-thread renames and generated-cache writes never need an invalidation. Cleared at filesystem start and shutdown and when a kept directory gains a subdirectory; a write or remove drops its own directory. `OpenOSFile`'s last fallback uses it instead of `ListOSFiles`, whose small cache was shared unguarded with the loading threads. The resolver memo is not carried: main's exact-spelling stat already avoids most walks. `fs_cacheDirectoryListings 0` turns it off |
 | 0012 OpenAL latched errors | Drain before `alGenFilters`/`alGenEffects`; latch a real filter failure | **Shared, landed** | Drained silently, the handle from a failed creation is deleted instead of leaked, and the latch lives on the hardware and resets at device init |
 | 0013 announce exit | Black-box line in `Posix_Exit`; drains shell queues | Apple | Shell-dependent |
 | 0014 zip seek cache | Inflates the whole member on first seek | Drop | Main's lazy seek cache (9b11e5755) is better: capped at 32 MB and keeps the loading checkpoint |
@@ -107,7 +107,7 @@ Read on 29 November 2026 at port release **1.2.0** (`7f9dffa`, 27 November 2026)
 | --- | --- | --- |
 | A. `r_iosBrightness` overlay | Redesign | Vulkan display mapping already applies `r_brightness`/`r_gamma` |
 | B. Save rescue, `loadNewestGame`, `restartLevelFromSave` | Redesign | Main has CONTINUE, localized load-failure reasons and portable saves; map `openq4://continue` onto CONTINUE |
-| C. Directory-listing invalidation after a save | Shared, with 0011 | |
+| C. Directory-listing invalidation after a save | Drop | Saves are under the save path, whose listings are never kept |
 | D. Unfocused audio not silenced | Apple | Unneeded once 0005-D lands |
 | E. Loading screen drawn by the shell | Apple | A blocked run loop exhausts CAMetalLayer drawables |
 | F. visionOS double frame per eye | Redesign (IOS-04) | Use main's desktop stereo path |
