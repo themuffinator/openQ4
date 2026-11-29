@@ -56,6 +56,7 @@ def staged_package(stage: Path, variant: str) -> tuple[dict[str, bytes], dict[st
                                           'androidApi': 24, 'sdlVersion': '3.4.18'}).encode(),
         'baseoq4/mod.json': b'{"version":"0.14.000","requiredopenQ4Version":"0.14.000"}',
         'baseoq4/pak0.pk4': pack.getvalue(), 'baseoq4/pak1.pk4': b'second pack', 'baseoq4/pak2.pk4': b'third pack',
+        'baseoq4/pak3.pk4': b'awakening pack', 'baseoq4/zpak_english_awakening.pk4': b'awakening english voices',
         'LICENSE': b'engine license', 'LICENSING.md': b'component licenses', 'CONTRIBUTORS.md': b'credits',
         'licenses/QUAKE-4-SDK-EULA.rtf': b'SDK EULA', 'licenses/MD4.txt': b'MD4 notice',
         'licenses/sdl3/LICENSE.txt': b'SDL', 'licenses/openal-soft/COPYING': b'OpenAL',

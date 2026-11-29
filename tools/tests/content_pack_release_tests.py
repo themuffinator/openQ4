@@ -244,7 +244,7 @@ class ContentPackReleaseTests(unittest.TestCase):
             "verify-identity --manifest",
             "python tools/build/content_pack_release.py verify-update",
             "--update-asset-example",
-            "[[ ! \"${asset_name}\" =~ ^pak[0-9]\\.pk4$ ]]",
+            "[[ ! \"${asset_name}\" =~ ^(pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\\.pk4$ ]]",
         ):
             self.assertIn(token, workflow)
         self.assertIn("OPENQ4_PREBUILT_CONTENT_PACKS", android)
@@ -373,11 +373,14 @@ class ContentPackReleaseTests(unittest.TestCase):
         for pack in table["packs"]:
             if pack["name"] == "pak2.pk4":
                 pack["generation"] = {"number": 1, "commit": commit}
-        # pak3 is the Awakening's pack, so the first free overlay number is pak4
-        table["packs"].append({"name": "pak4.pk4", "overlay_of": "pak2.pk4"})
+        # pak3 is the Awakening's pack, so the first free overlay number is pak4; it loads
+        # before the zpak_ language packs, which sort after every pak, so it is listed there
+        numbered = sum(1 for pack in table["packs"] if not pack["name"].startswith("zpak_"))
+        table["packs"].insert(numbered, {"name": "pak4.pk4", "overlay_of": "pak2.pk4"})
         table_path = self.work / "content_packs.json"
         table_path.write_text(json.dumps(table), encoding="utf-8")
-        self.assertEqual([spec.name for spec in openq4_pak.load_content_pack_specs(table_path)][-1], "pak4.pk4")
+        names = [spec.name for spec in openq4_pak.load_content_pack_specs(table_path)]
+        self.assertEqual([name for name in names if not name.startswith("zpak_")][-1], "pak4.pk4")
         result = run(BUILD / "content_pack_release.py", "generation-bump", "--table", table_path, "--source-root", repo,
                      "--pack", "pak2.pk4")
         self.assertEqual(result.returncode, 0, result.stderr)

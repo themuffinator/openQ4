@@ -9,7 +9,7 @@ sound oq4_vo_valk_useless {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_useless.ogg
+	sound/vo/awakening/valkaryne/valk_useless.ogg
 }
 
 sound oq4_vo_valk_nohope {
@@ -17,7 +17,7 @@ sound oq4_vo_valk_nohope {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_nohope.ogg
+	sound/vo/awakening/valkaryne/valk_nohope.ogg
 }
 
 sound oq4_vo_valk_racewill {
@@ -25,7 +25,7 @@ sound oq4_vo_valk_racewill {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_racewill.ogg
+	sound/vo/awakening/valkaryne/valk_racewill.ogg
 }
 
 sound oq4_vo_valk_defeat {
@@ -33,7 +33,7 @@ sound oq4_vo_valk_defeat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_defeat.ogg
+	sound/vo/awakening/valkaryne/valk_defeat.ogg
 }
 
 sound oq4_vo_valk_yield {
@@ -41,7 +41,7 @@ sound oq4_vo_valk_yield {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_yield.ogg
+	sound/vo/awakening/valkaryne/valk_yield.ogg
 }
 
 sound oq4_vo_valk_behold {
@@ -49,7 +49,7 @@ sound oq4_vo_valk_behold {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_behold.ogg
+	sound/vo/awakening/valkaryne/valk_behold.ogg
 }
 
 sound oq4_vo_valk_allis {
@@ -57,7 +57,7 @@ sound oq4_vo_valk_allis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_allis.ogg
+	sound/vo/awakening/valkaryne/valk_allis.ogg
 }
 
 sound oq4_vo_valk_deathserv {
@@ -65,7 +65,7 @@ sound oq4_vo_valk_deathserv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_deathserv.ogg
+	sound/vo/awakening/valkaryne/valk_deathserv.ogg
 }
 
 sound oq4_vo_valk_makronrs {
@@ -73,7 +73,7 @@ sound oq4_vo_valk_makronrs {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_makronrs.ogg
+	sound/vo/awakening/valkaryne/valk_makronrs.ogg
 }
 
 sound oq4_vo_valk_iseeyou2 {
@@ -81,7 +81,7 @@ sound oq4_vo_valk_iseeyou2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_iseeyou2.ogg
+	sound/vo/awakening/valkaryne/valk_iseeyou2.ogg
 }
 
 sound oq4_vo_valk_timedie2 {
@@ -89,7 +89,7 @@ sound oq4_vo_valk_timedie2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_timedie2.ogg
+	sound/vo/awakening/valkaryne/valk_timedie2.ogg
 }
 
 sound oq4_vo_valk_toolate2 {
@@ -97,7 +97,7 @@ sound oq4_vo_valk_toolate2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_toolate2.ogg
+	sound/vo/awakening/valkaryne/valk_toolate2.ogg
 }
 
 sound oq4_vo_valk_iamthestrg2 {
@@ -105,7 +105,7 @@ sound oq4_vo_valk_iamthestrg2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_iamthestrg2.ogg
+	sound/vo/awakening/valkaryne/valk_iamthestrg2.ogg
 }
 
 sound oq4_vo_valk_youhum2 {
@@ -113,7 +113,7 @@ sound oq4_vo_valk_youhum2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_youhum2.ogg
+	sound/vo/awakening/valkaryne/valk_youhum2.ogg
 }
 
 sound oq4_vo_valk_youwillserv2 {
@@ -121,7 +121,7 @@ sound oq4_vo_valk_youwillserv2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_youwillserv2.ogg
+	sound/vo/awakening/valkaryne/valk_youwillserv2.ogg
 }
 
 sound oq4_vo_valk_laff2 {
@@ -129,7 +129,7 @@ sound oq4_vo_valk_laff2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_laff2.ogg
+	sound/vo/awakening/valkaryne/valk_laff2.ogg
 }
 
 sound oq4_vo_valk_witnesso2 {
@@ -137,7 +137,7 @@ sound oq4_vo_valk_witnesso2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_witnesso2.ogg
+	sound/vo/awakening/valkaryne/valk_witnesso2.ogg
 }
 
 sound oq4_vo_valk_behold2 {
@@ -145,7 +145,7 @@ sound oq4_vo_valk_behold2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_behold2.ogg
+	sound/vo/awakening/valkaryne/valk_behold2.ogg
 }
 
 sound oq4_vo_valk_persist2 {
@@ -153,7 +153,7 @@ sound oq4_vo_valk_persist2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_persist2.ogg
+	sound/vo/awakening/valkaryne/valk_persist2.ogg
 }
 
 sound oq4_vo_valk_suffer2 {
@@ -161,7 +161,7 @@ sound oq4_vo_valk_suffer2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_suffer2.ogg
+	sound/vo/awakening/valkaryne/valk_suffer2.ogg
 }
 
 sound oq4_vo_valk_pain2 {
@@ -169,7 +169,7 @@ sound oq4_vo_valk_pain2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_pain2.ogg
+	sound/vo/awakening/valkaryne/valk_pain2.ogg
 }
 
 sound oq4_vo_valk_conq2 {
@@ -177,7 +177,7 @@ sound oq4_vo_valk_conq2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_conq2.ogg
+	sound/vo/awakening/valkaryne/valk_conq2.ogg
 }
 
 sound oq4_vo_valk_human2 {
@@ -185,7 +185,7 @@ sound oq4_vo_valk_human2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_human2.ogg
+	sound/vo/awakening/valkaryne/valk_human2.ogg
 }
 
 sound oq4_vo_valk_power2 {
@@ -193,7 +193,7 @@ sound oq4_vo_valk_power2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_power2.ogg
+	sound/vo/awakening/valkaryne/valk_power2.ogg
 }
 
 sound oq4_vo_valk_yousee2 {
@@ -201,7 +201,7 @@ sound oq4_vo_valk_yousee2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_yousee2.ogg
+	sound/vo/awakening/valkaryne/valk_yousee2.ogg
 }
 
 sound oq4_vo_valk_youpowstrgg {
@@ -209,7 +209,7 @@ sound oq4_vo_valk_youpowstrgg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_youpowstrgg.ogg
+	sound/vo/awakening/valkaryne/valk_youpowstrgg.ogg
 }
 
 sound oq4_vo_valk_advanevo {
@@ -217,7 +217,7 @@ sound oq4_vo_valk_advanevo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_advanevo.ogg
+	sound/vo/awakening/valkaryne/valk_advanevo.ogg
 }
 
 sound oq4_vo_valk_etern2 {
@@ -225,7 +225,7 @@ sound oq4_vo_valk_etern2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_etern2.ogg
+	sound/vo/awakening/valkaryne/valk_etern2.ogg
 }
 
 sound oq4_vo_valk_impstrgg2 {
@@ -233,7 +233,7 @@ sound oq4_vo_valk_impstrgg2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_impstrgg2.ogg
+	sound/vo/awakening/valkaryne/valk_impstrgg2.ogg
 }
 
 sound oq4_vo_valk_iseeyou {
@@ -241,7 +241,7 @@ sound oq4_vo_valk_iseeyou {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_iseeyou.ogg
+	sound/vo/awakening/valkaryne/valk_iseeyou.ogg
 }
 
 sound oq4_vo_valk_timedie {
@@ -249,7 +249,7 @@ sound oq4_vo_valk_timedie {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_timedie.ogg
+	sound/vo/awakening/valkaryne/valk_timedie.ogg
 }
 
 sound oq4_vo_valk_youcntstop {
@@ -257,7 +257,7 @@ sound oq4_vo_valk_youcntstop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_youcntstop.ogg
+	sound/vo/awakening/valkaryne/valk_youcntstop.ogg
 }
 
 sound oq4_vo_valk_reborn {
@@ -265,7 +265,7 @@ sound oq4_vo_valk_reborn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_reborn.ogg
+	sound/vo/awakening/valkaryne/valk_reborn.ogg
 }
 
 sound oq4_vo_valk_stroggetern {
@@ -273,7 +273,7 @@ sound oq4_vo_valk_stroggetern {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_stroggetern.ogg
+	sound/vo/awakening/valkaryne/valk_stroggetern.ogg
 }
 
 sound oq4_vo_valk_makrons {
@@ -281,7 +281,7 @@ sound oq4_vo_valk_makrons {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_makrons.ogg
+	sound/vo/awakening/valkaryne/valk_makrons.ogg
 }
 
 sound oq4_vo_valk_immort {
@@ -289,7 +289,7 @@ sound oq4_vo_valk_immort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_immort.ogg
+	sound/vo/awakening/valkaryne/valk_immort.ogg
 }
 
 sound oq4_vo_valk_racedies {
@@ -297,7 +297,7 @@ sound oq4_vo_valk_racedies {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/valkaryne/valk_racedies.ogg
+	sound/vo/awakening/valkaryne/valk_racedies.ogg
 }
 
 sound oq4_valkaryne_pain {

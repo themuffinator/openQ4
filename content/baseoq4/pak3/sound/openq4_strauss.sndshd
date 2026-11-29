@@ -9,7 +9,7 @@ sound oq4_vo_strauss_muff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_muff.ogg
+	sound/vo/awakening/strauss/strauss_muff.ogg
 }
 
 sound oq4_vo_strauss_muffled {
@@ -17,7 +17,7 @@ sound oq4_vo_strauss_muffled {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_muffled.ogg
+	sound/vo/awakening/strauss/strauss_muffled.ogg
 }
 
 sound oq4_vo_strauss_allthat2 {
@@ -25,7 +25,7 @@ sound oq4_vo_strauss_allthat2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_allthat2.ogg
+	sound/vo/awakening/strauss/strauss_allthat2.ogg
 }
 
 sound oq4_vo_strauss_gratitude {
@@ -33,7 +33,7 @@ sound oq4_vo_strauss_gratitude {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_gratitude.ogg
+	sound/vo/awakening/strauss/strauss_gratitude.ogg
 }
 
 sound oq4_vo_strauss_dobypass {
@@ -41,7 +41,7 @@ sound oq4_vo_strauss_dobypass {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_dobypass.ogg
+	sound/vo/awakening/strauss/strauss_dobypass.ogg
 }
 
 sound oq4_vo_strauss_stepas {
@@ -49,7 +49,7 @@ sound oq4_vo_strauss_stepas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_stepas.ogg
+	sound/vo/awakening/strauss/strauss_stepas.ogg
 }
 
 sound oq4_vo_strauss_infutur {
@@ -57,7 +57,7 @@ sound oq4_vo_strauss_infutur {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_infutur.ogg
+	sound/vo/awakening/strauss/strauss_infutur.ogg
 }
 
 sound oq4_vo_strauss_execcmd {
@@ -65,7 +65,7 @@ sound oq4_vo_strauss_execcmd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_execcmd.ogg
+	sound/vo/awakening/strauss/strauss_execcmd.ogg
 }
 
 sound oq4_vo_strauss_confmak {
@@ -73,7 +73,7 @@ sound oq4_vo_strauss_confmak {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_confmak.ogg
+	sound/vo/awakening/strauss/strauss_confmak.ogg
 }
 
 sound oq4_vo_strauss_nevepredict {
@@ -81,7 +81,7 @@ sound oq4_vo_strauss_nevepredict {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_nevepredict.ogg
+	sound/vo/awakening/strauss/strauss_nevepredict.ogg
 }
 
 sound oq4_vo_strauss_sqlist {
@@ -89,7 +89,7 @@ sound oq4_vo_strauss_sqlist {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_sqlist.ogg
+	sound/vo/awakening/strauss/strauss_sqlist.ogg
 }
 
 sound oq4_vo_strauss_whatdata {
@@ -97,7 +97,7 @@ sound oq4_vo_strauss_whatdata {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_whatdata.ogg
+	sound/vo/awakening/strauss/strauss_whatdata.ogg
 }
 
 sound oq4_vo_strauss_nowisee {
@@ -105,7 +105,7 @@ sound oq4_vo_strauss_nowisee {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_nowisee.ogg
+	sound/vo/awakening/strauss/strauss_nowisee.ogg
 }
 
 sound oq4_vo_strauss_obvcap {
@@ -113,7 +113,7 @@ sound oq4_vo_strauss_obvcap {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_obvcap.ogg
+	sound/vo/awakening/strauss/strauss_obvcap.ogg
 }
 
 sound oq4_vo_strauss_revealnex {
@@ -121,7 +121,7 @@ sound oq4_vo_strauss_revealnex {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_revealnex.ogg
+	sound/vo/awakening/strauss/strauss_revealnex.ogg
 }
 
 sound oq4_vo_strauss_iassure {
@@ -129,7 +129,7 @@ sound oq4_vo_strauss_iassure {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_iassure.ogg
+	sound/vo/awakening/strauss/strauss_iassure.ogg
 }
 
 sound oq4_vo_strauss_trunklines {
@@ -137,7 +137,7 @@ sound oq4_vo_strauss_trunklines {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_trunklines.ogg
+	sound/vo/awakening/strauss/strauss_trunklines.ogg
 }
 
 sound oq4_vo_strauss_workingondata {
@@ -145,7 +145,7 @@ sound oq4_vo_strauss_workingondata {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_workingondata.ogg
+	sound/vo/awakening/strauss/strauss_workingondata.ogg
 }
 
 sound oq4_vo_strauss_somuchdat {
@@ -153,7 +153,7 @@ sound oq4_vo_strauss_somuchdat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_somuchdat.ogg
+	sound/vo/awakening/strauss/strauss_somuchdat.ogg
 }
 
 sound oq4_vo_strauss_thatsaid {
@@ -161,7 +161,7 @@ sound oq4_vo_strauss_thatsaid {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_thatsaid.ogg
+	sound/vo/awakening/strauss/strauss_thatsaid.ogg
 }
 
 sound oq4_vo_strauss_likehelp {
@@ -169,7 +169,7 @@ sound oq4_vo_strauss_likehelp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_likehelp.ogg
+	sound/vo/awakening/strauss/strauss_likehelp.ogg
 }
 
 sound oq4_vo_strauss_leftdecrypt {
@@ -177,7 +177,7 @@ sound oq4_vo_strauss_leftdecrypt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_leftdecrypt.ogg
+	sound/vo/awakening/strauss/strauss_leftdecrypt.ogg
 }
 
 sound oq4_vo_strauss_itoldcmdint {
@@ -185,7 +185,7 @@ sound oq4_vo_strauss_itoldcmdint {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_itoldcmdint.ogg
+	sound/vo/awakening/strauss/strauss_itoldcmdint.ogg
 }
 
 sound oq4_vo_strauss_youshouldcmd {
@@ -193,7 +193,7 @@ sound oq4_vo_strauss_youshouldcmd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_youshouldcmd.ogg
+	sound/vo/awakening/strauss/strauss_youshouldcmd.ogg
 }
 
 sound oq4_vo_strauss_waitingrh {
@@ -201,5 +201,5 @@ sound oq4_vo_strauss_waitingrh {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/strauss/strauss_waitingrh.ogg
+	sound/vo/awakening/strauss/strauss_waitingrh.ogg
 }

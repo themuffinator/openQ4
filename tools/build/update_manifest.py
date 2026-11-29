@@ -44,7 +44,8 @@ PLATFORMS = ("windows-x64", "windows-arm64", "linux-x64", "linux-arm64")
 KEY_DEFINE_RE = re.compile(r'(#define OPENQ4_UPDATE_SIGNING_PUBLIC_KEY )"([0-9a-fA-F]*)"')
 VERSION_RE = re.compile(r"^\d{1,5}\.\d{1,5}\.\d{1,5}$")
 SAFE_ASSET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
-PACK_NAME_RE = re.compile(r"^pak[0-9]\.pk4$")
+# the runtime pack names tools/build/openq4_pak.py accepts: pak0-pak9 and zpak_<language>_<name>
+PACK_NAME_RE = re.compile(r"^(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$")
 
 
 class ManifestError(RuntimeError):

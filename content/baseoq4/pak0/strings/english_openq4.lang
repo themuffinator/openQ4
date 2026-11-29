@@ -1620,6 +1620,7 @@
 	"#str_231702"	"light grids"
 	"#str_231703"	"loadscreens"
 	"#str_231711"	"The Awakening content"
+	"#str_231712"	"The Awakening in English"
 	"#str_231704"	"%s (%s) is missing from the %s folder."
 	"#str_231705"	"%s (%s) in the %s folder does not match this version of openQ4."
 	"#str_231706"	"Install the full openQ4 %s package, or download each listed pack for that version from %s and save it in the %s folder under the same name."

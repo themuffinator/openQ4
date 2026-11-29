@@ -596,6 +596,24 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## The Awakening in English: the new voices get their own pack, 29 November 2026
+
+- **openQ4's Awakening voices now ship as Quake 4 ships its own:** in a
+  language pack, `baseoq4/zpak_english_awakening.pk4` ("The Awakening in
+  English"), laid out like retail's `zpak_english.pk4`. Every re-voiced
+  character's lines and captions are in it; what they say and how they sound
+  are unchanged. It also leaves room for the same voices in other languages
+  later. Players of other languages hear the English voices, as with retail.
+- **What to do.** Nothing: the new pack is in the update archive and the full
+  packages, and replaces the voices that were in `pak3.pk4`, which shrinks
+  from 43.4 to 5.3 MB (the new pack is 38.5 MB). A dedicated server does not
+  need it.
+- Evidence: hidden probes in the prison, Cryofac and the finale play Tak's,
+  Navajas's and Markswell's lines from the new pack, with captions, radio and
+  radio copies, and no line fails to load; the pack, release, update-manifest,
+  packaging, macOS, Android, pure-pack, voice and localization tests pass.
+  [The Awakening in English](content-pack-distribution.md#the-awakening-in-english-29-november-2026).
+
 ## Dekard gets a new voice, 29 November 2026
 
 - **Your sergeant sounds like your squad's sergeant.** All 12 of Dekard's own

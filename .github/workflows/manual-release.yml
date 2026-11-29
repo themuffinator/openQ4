@@ -734,7 +734,7 @@ jobs:
             --previous-manifest "${previous_dir}/content-packs.json" \
             --reuse-list "${RUNNER_TEMP}/reusable-content-packs.txt"
           while IFS= read -r pack; do
-            if [[ ! "${pack}" =~ ^pak[0-9]\.pk4$ ]]; then
+            if [[ ! "${pack}" =~ ^(pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$ ]]; then
               echo "Unsafe content pack name in the reuse plan: ${pack@Q}"
               exit 1
             fi
@@ -2755,7 +2755,7 @@ jobs:
           mapfile -t asset_names < "${RELEASE_ASSET_MANIFEST}"
           assets=()
           for asset_name in "${asset_names[@]}"; do
-            if { [[ ! "${asset_name}" =~ ^openq4-[A-Za-z0-9._+-]+$ ]] && [[ ! "${asset_name}" =~ ^pak[0-9]\.pk4$ ]]; } \
+            if { [[ ! "${asset_name}" =~ ^openq4-[A-Za-z0-9._+-]+$ ]] && [[ ! "${asset_name}" =~ ^(pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$ ]]; } \
                 || [[ "${asset_name}" == *..* ]]; then
               echo "Verified release asset manifest contains an unsafe filename: ${asset_name@Q}"
               exit 1

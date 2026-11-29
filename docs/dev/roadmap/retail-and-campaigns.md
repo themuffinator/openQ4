@@ -379,6 +379,13 @@ Completion substeps must keep three forms of evidence distinct:
   the content gives no lip sync gets its own caption and letter-built mouth
   shapes. Probed hidden in m04 and m05; measured, not yet listened to. See
   [Dekard re-voiced](../voice-generation-breakdown.md#dekard-re-voiced).
+  The Awakening in English, 29 November (user's request): the re-voiced
+  characters' takes and lip sync move to the language pack
+  `zpak_english_awakening.pk4` under `sound/vo_english/awakening/`, retail's
+  layout, with their declarations in pak3 naming `sound/vo/...`; the pack
+  tools, update manifest, release checks and Android accept `zpak_` language
+  packs. See
+  [The Awakening in English](../content-pack-distribution.md#the-awakening-in-english-29-november-2026).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

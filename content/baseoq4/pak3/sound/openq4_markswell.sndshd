@@ -9,7 +9,7 @@ sound oq4_vo_marks_ateastman {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_ateastman.ogg
+	sound/vo/awakening/markswell/marks_ateastman.ogg
 }
 
 sound oq4_vo_marks_thatsusgent {
@@ -17,7 +17,7 @@ sound oq4_vo_marks_thatsusgent {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_thatsusgent.ogg
+	sound/vo/awakening/markswell/marks_thatsusgent.ogg
 }
 
 sound oq4_vo_marks_falconsqsd {
@@ -25,7 +25,7 @@ sound oq4_vo_marks_falconsqsd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_falconsqsd.ogg
+	sound/vo/awakening/markswell/marks_falconsqsd.ogg
 }
 
 sound oq4_vo_marks_oklisten {
@@ -33,7 +33,7 @@ sound oq4_vo_marks_oklisten {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_oklisten.ogg
+	sound/vo/awakening/markswell/marks_oklisten.ogg
 }
 
 sound oq4_vo_marks_evholdvans {
@@ -41,7 +41,7 @@ sound oq4_vo_marks_evholdvans {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_evholdvans.ogg
+	sound/vo/awakening/markswell/marks_evholdvans.ogg
 }
 
 sound oq4_vo_marks_understdt {
@@ -49,7 +49,7 @@ sound oq4_vo_marks_understdt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_understdt.ogg
+	sound/vo/awakening/markswell/marks_understdt.ogg
 }
 
 sound oq4_vo_marks_everbdyup {
@@ -57,7 +57,7 @@ sound oq4_vo_marks_everbdyup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everbdyup.ogg
+	sound/vo/awakening/markswell/marks_everbdyup.ogg
 }
 
 sound oq4_vo_marks_takcutem {
@@ -65,7 +65,7 @@ sound oq4_vo_marks_takcutem {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takcutem.ogg
+	sound/vo/awakening/markswell/marks_takcutem.ogg
 }
 
 sound oq4_vo_marks_hrdlady {
@@ -73,7 +73,7 @@ sound oq4_vo_marks_hrdlady {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_hrdlady.ogg
+	sound/vo/awakening/markswell/marks_hrdlady.ogg
 }
 
 sound oq4_vo_marks_darndektakg {
@@ -81,7 +81,7 @@ sound oq4_vo_marks_darndektakg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_darndektakg.ogg
+	sound/vo/awakening/markswell/marks_darndektakg.ogg
 }
 
 sound oq4_vo_marks_ddtgetup {
@@ -89,7 +89,7 @@ sound oq4_vo_marks_ddtgetup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_ddtgetup.ogg
+	sound/vo/awakening/markswell/marks_ddtgetup.ogg
 }
 
 sound oq4_vo_marks_marineswher {
@@ -97,7 +97,7 @@ sound oq4_vo_marks_marineswher {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_marineswher.ogg
+	sound/vo/awakening/markswell/marks_marineswher.ogg
 }
 
 sound oq4_vo_marks_whatsholdup {
@@ -105,7 +105,7 @@ sound oq4_vo_marks_whatsholdup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_whatsholdup.ogg
+	sound/vo/awakening/markswell/marks_whatsholdup.ogg
 }
 
 sound oq4_vo_marks_dekoverhr {
@@ -113,7 +113,7 @@ sound oq4_vo_marks_dekoverhr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekoverhr.ogg
+	sound/vo/awakening/markswell/marks_dekoverhr.ogg
 }
 
 sound oq4_vo_marks_twowalkfl {
@@ -121,7 +121,7 @@ sound oq4_vo_marks_twowalkfl {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_twowalkfl.ogg
+	sound/vo/awakening/markswell/marks_twowalkfl.ogg
 }
 
 sound oq4_vo_marks_twowalkfl_alt {
@@ -129,7 +129,7 @@ sound oq4_vo_marks_twowalkfl_alt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_twowalkfl_alt.ogg
+	sound/vo/awakening/markswell/marks_twowalkfl_alt.ogg
 }
 
 sound oq4_vo_marks_forwent {
@@ -137,7 +137,7 @@ sound oq4_vo_marks_forwent {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_forwent.ogg
+	sound/vo/awakening/markswell/marks_forwent.ogg
 }
 
 sound oq4_vo_marks_getmov {
@@ -145,7 +145,7 @@ sound oq4_vo_marks_getmov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_getmov.ogg
+	sound/vo/awakening/markswell/marks_getmov.ogg
 }
 
 sound oq4_vo_marks_deknottell {
@@ -153,7 +153,7 @@ sound oq4_vo_marks_deknottell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_deknottell.ogg
+	sound/vo/awakening/markswell/marks_deknottell.ogg
 }
 
 sound oq4_vo_marks_rogertht2 {
@@ -161,7 +161,7 @@ sound oq4_vo_marks_rogertht2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogertht2.ogg
+	sound/vo/awakening/markswell/marks_rogertht2.ogg
 }
 
 sound oq4_vo_marks_underhvyfr {
@@ -169,7 +169,7 @@ sound oq4_vo_marks_underhvyfr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_underhvyfr.ogg
+	sound/vo/awakening/markswell/marks_underhvyfr.ogg
 }
 
 sound oq4_vo_marks_geitfin {
@@ -177,7 +177,7 @@ sound oq4_vo_marks_geitfin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_geitfin.ogg
+	sound/vo/awakening/markswell/marks_geitfin.ogg
 }
 
 sound oq4_vo_marks_rogdbl {
@@ -185,7 +185,7 @@ sound oq4_vo_marks_rogdbl {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogdbl.ogg
+	sound/vo/awakening/markswell/marks_rogdbl.ogg
 }
 
 sound oq4_vo_marks_dektkoutturr {
@@ -193,7 +193,7 @@ sound oq4_vo_marks_dektkoutturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dektkoutturr.ogg
+	sound/vo/awakening/markswell/marks_dektkoutturr.ogg
 }
 
 sound oq4_vo_marks_dektaktake {
@@ -201,7 +201,7 @@ sound oq4_vo_marks_dektaktake {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dektaktake.ogg
+	sound/vo/awakening/markswell/marks_dektaktake.ogg
 }
 
 sound oq4_vo_marks_rogthat2 {
@@ -209,7 +209,7 @@ sound oq4_vo_marks_rogthat2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogthat2.ogg
+	sound/vo/awakening/markswell/marks_rogthat2.ogg
 }
 
 sound oq4_vo_marks_okmarup {
@@ -217,7 +217,7 @@ sound oq4_vo_marks_okmarup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_okmarup.ogg
+	sound/vo/awakening/markswell/marks_okmarup.ogg
 }
 
 sound oq4_vo_marks_goodjbtakdek {
@@ -225,7 +225,7 @@ sound oq4_vo_marks_goodjbtakdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodjbtakdek.ogg
+	sound/vo/awakening/markswell/marks_goodjbtakdek.ogg
 }
 
 sound oq4_vo_marks_goodjobdek {
@@ -233,7 +233,7 @@ sound oq4_vo_marks_goodjobdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodjobdek.ogg
+	sound/vo/awakening/markswell/marks_goodjobdek.ogg
 }
 
 sound oq4_vo_marks_allableatlas {
@@ -241,7 +241,7 @@ sound oq4_vo_marks_allableatlas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_allableatlas.ogg
+	sound/vo/awakening/markswell/marks_allableatlas.ogg
 }
 
 sound oq4_vo_marks_onmemove {
@@ -249,7 +249,7 @@ sound oq4_vo_marks_onmemove {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_onmemove.ogg
+	sound/vo/awakening/markswell/marks_onmemove.ogg
 }
 
 sound oq4_vo_marks_moveout2 {
@@ -257,7 +257,7 @@ sound oq4_vo_marks_moveout2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_moveout2.ogg
+	sound/vo/awakening/markswell/marks_moveout2.ogg
 }
 
 sound oq4_vo_mark_tre_getout {
@@ -265,7 +265,7 @@ sound oq4_vo_mark_tre_getout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/mark_tre_getout.ogg
+	sound/vo/awakening/markswell/mark_tre_getout.ogg
 }
 
 sound oq4_vo_mark_tre_fallin {
@@ -273,7 +273,7 @@ sound oq4_vo_mark_tre_fallin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/mark_tre_fallin.ogg
+	sound/vo/awakening/markswell/mark_tre_fallin.ogg
 }
 
 sound oq4_vo_marks_hadesatlas {
@@ -281,7 +281,7 @@ sound oq4_vo_marks_hadesatlas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_hadesatlas.ogg
+	sound/vo/awakening/markswell/marks_hadesatlas.ogg
 }
 
 sound oq4_vo_marks_letsmove2 {
@@ -289,7 +289,7 @@ sound oq4_vo_marks_letsmove2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_letsmove2.ogg
+	sound/vo/awakening/markswell/marks_letsmove2.ogg
 }
 
 sound oq4_vo_marks_keepittight {
@@ -297,7 +297,7 @@ sound oq4_vo_marks_keepittight {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_keepittight.ogg
+	sound/vo/awakening/markswell/marks_keepittight.ogg
 }
 
 sound oq4_vo_marks_idlikeemp {
@@ -305,7 +305,7 @@ sound oq4_vo_marks_idlikeemp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_idlikeemp.ogg
+	sound/vo/awakening/markswell/marks_idlikeemp.ogg
 }
 
 sound oq4_vo_marks_iknowfirstdek {
@@ -313,7 +313,7 @@ sound oq4_vo_marks_iknowfirstdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_iknowfirstdek.ogg
+	sound/vo/awakening/markswell/marks_iknowfirstdek.ogg
 }
 
 sound oq4_vo_marks_dekstayfoc {
@@ -321,7 +321,7 @@ sound oq4_vo_marks_dekstayfoc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekstayfoc.ogg
+	sound/vo/awakening/markswell/marks_dekstayfoc.ogg
 }
 
 sound oq4_vo_marks_apparentnot {
@@ -329,7 +329,7 @@ sound oq4_vo_marks_apparentnot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_apparentnot.ogg
+	sound/vo/awakening/markswell/marks_apparentnot.ogg
 }
 
 sound oq4_vo_marks_wereadrazor {
@@ -337,7 +337,7 @@ sound oq4_vo_marks_wereadrazor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_wereadrazor.ogg
+	sound/vo/awakening/markswell/marks_wereadrazor.ogg
 }
 
 sound oq4_vo_marks_howmaysurv {
@@ -345,7 +345,7 @@ sound oq4_vo_marks_howmaysurv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_howmaysurv.ogg
+	sound/vo/awakening/markswell/marks_howmaysurv.ogg
 }
 
 sound oq4_vo_marks_nowordnoth {
@@ -353,7 +353,7 @@ sound oq4_vo_marks_nowordnoth {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_nowordnoth.ogg
+	sound/vo/awakening/markswell/marks_nowordnoth.ogg
 }
 
 sound oq4_vo_marks_hereplannav {
@@ -361,7 +361,7 @@ sound oq4_vo_marks_hereplannav {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_hereplannav.ogg
+	sound/vo/awakening/markswell/marks_hereplannav.ogg
 }
 
 sound oq4_vo_marks_letsgo3 {
@@ -369,7 +369,7 @@ sound oq4_vo_marks_letsgo3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_letsgo3.ogg
+	sound/vo/awakening/markswell/marks_letsgo3.ogg
 }
 
 sound oq4_vo_marks_rogerthtterm {
@@ -377,7 +377,7 @@ sound oq4_vo_marks_rogerthtterm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogerthtterm.ogg
+	sound/vo/awakening/markswell/marks_rogerthtterm.ogg
 }
 
 sound oq4_vo_marks_shootrepbot {
@@ -385,7 +385,7 @@ sound oq4_vo_marks_shootrepbot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_shootrepbot.ogg
+	sound/vo/awakening/markswell/marks_shootrepbot.ogg
 }
 
 sound oq4_vo_marks_tkoutrep {
@@ -393,7 +393,7 @@ sound oq4_vo_marks_tkoutrep {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_tkoutrep.ogg
+	sound/vo/awakening/markswell/marks_tkoutrep.ogg
 }
 
 sound oq4_vo_marks_takeout2 {
@@ -401,7 +401,7 @@ sound oq4_vo_marks_takeout2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takeout2.ogg
+	sound/vo/awakening/markswell/marks_takeout2.ogg
 }
 
 sound oq4_vo_marks_takctrlstat {
@@ -409,7 +409,7 @@ sound oq4_vo_marks_takctrlstat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takctrlstat.ogg
+	sound/vo/awakening/markswell/marks_takctrlstat.ogg
 }
 
 sound oq4_vo_marks_standdarn {
@@ -417,7 +417,7 @@ sound oq4_vo_marks_standdarn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_standdarn.ogg
+	sound/vo/awakening/markswell/marks_standdarn.ogg
 }
 
 sound oq4_vo_marks_alsplitting {
@@ -425,7 +425,7 @@ sound oq4_vo_marks_alsplitting {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_alsplitting.ogg
+	sound/vo/awakening/markswell/marks_alsplitting.ogg
 }
 
 sound oq4_vo_marks_darnloctermd {
@@ -433,7 +433,7 @@ sound oq4_vo_marks_darnloctermd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_darnloctermd.ogg
+	sound/vo/awakening/markswell/marks_darnloctermd.ogg
 }
 
 sound oq4_vo_marks_headback {
@@ -441,7 +441,7 @@ sound oq4_vo_marks_headback {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_headback.ogg
+	sound/vo/awakening/markswell/marks_headback.ogg
 }
 
 sound oq4_vo_marks_youheardm {
@@ -449,7 +449,7 @@ sound oq4_vo_marks_youheardm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_youheardm.ogg
+	sound/vo/awakening/markswell/marks_youheardm.ogg
 }
 
 sound oq4_vo_marks_deknownot {
@@ -457,7 +457,7 @@ sound oq4_vo_marks_deknownot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_deknownot.ogg
+	sound/vo/awakening/markswell/marks_deknownot.ogg
 }
 
 sound oq4_vo_marks_youhaveords {
@@ -465,7 +465,7 @@ sound oq4_vo_marks_youhaveords {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_youhaveords.ogg
+	sound/vo/awakening/markswell/marks_youhaveords.ogg
 }
 
 sound oq4_vo_marks_rogetakst {
@@ -473,7 +473,7 @@ sound oq4_vo_marks_rogetakst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogetakst.ogg
+	sound/vo/awakening/markswell/marks_rogetakst.ogg
 }
 
 sound oq4_vo_marks_okfalcgoc {
@@ -481,7 +481,7 @@ sound oq4_vo_marks_okfalcgoc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_okfalcgoc.ogg
+	sound/vo/awakening/markswell/marks_okfalcgoc.ogg
 }
 
 sound oq4_vo_makrs_dekyouandyour {
@@ -489,7 +489,7 @@ sound oq4_vo_makrs_dekyouandyour {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/makrs_dekyouandyour.ogg
+	sound/vo/awakening/markswell/makrs_dekyouandyour.ogg
 }
 
 sound oq4_vo_marks_rogmakeitfast {
@@ -497,7 +497,7 @@ sound oq4_vo_marks_rogmakeitfast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogmakeitfast.ogg
+	sound/vo/awakening/markswell/marks_rogmakeitfast.ogg
 }
 
 sound oq4_vo_marks_okgents {
@@ -505,7 +505,7 @@ sound oq4_vo_marks_okgents {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_okgents.ogg
+	sound/vo/awakening/markswell/marks_okgents.ogg
 }
 
 sound oq4_vo_marks_rogfalc1 {
@@ -513,7 +513,7 @@ sound oq4_vo_marks_rogfalc1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_rogfalc1.ogg
+	sound/vo/awakening/markswell/marks_rogfalc1.ogg
 }
 
 sound oq4_vo_marks_didyouget {
@@ -521,7 +521,7 @@ sound oq4_vo_marks_didyouget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_didyouget.ogg
+	sound/vo/awakening/markswell/marks_didyouget.ogg
 }
 
 sound oq4_vo_marks_everybodyonb {
@@ -529,7 +529,7 @@ sound oq4_vo_marks_everybodyonb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everybodyonb.ogg
+	sound/vo/awakening/markswell/marks_everybodyonb.ogg
 }
 
 sound oq4_vo_marks_goodbadworse {
@@ -537,7 +537,7 @@ sound oq4_vo_marks_goodbadworse {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodbadworse.ogg
+	sound/vo/awakening/markswell/marks_goodbadworse.ogg
 }
 
 sound oq4_vo_marks_goodfirst {
@@ -545,7 +545,7 @@ sound oq4_vo_marks_goodfirst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodfirst.ogg
+	sound/vo/awakening/markswell/marks_goodfirst.ogg
 }
 
 sound oq4_vo_marks_worsenews {
@@ -553,7 +553,7 @@ sound oq4_vo_marks_worsenews {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_worsenews.ogg
+	sound/vo/awakening/markswell/marks_worsenews.ogg
 }
 
 sound oq4_vo_marks_empeffortf {
@@ -561,7 +561,7 @@ sound oq4_vo_marks_empeffortf {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_empeffortf.ogg
+	sound/vo/awakening/markswell/marks_empeffortf.ogg
 }
 
 sound oq4_vo_marks_yeshannib {
@@ -569,7 +569,7 @@ sound oq4_vo_marks_yeshannib {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_yeshannib.ogg
+	sound/vo/awakening/markswell/marks_yeshannib.ogg
 }
 
 sound oq4_vo_marks_nowbadnews {
@@ -577,7 +577,7 @@ sound oq4_vo_marks_nowbadnews {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_nowbadnews.ogg
+	sound/vo/awakening/markswell/marks_nowbadnews.ogg
 }
 
 sound oq4_vo_marks_theirgoal {
@@ -585,7 +585,7 @@ sound oq4_vo_marks_theirgoal {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_theirgoal.ogg
+	sound/vo/awakening/markswell/marks_theirgoal.ogg
 }
 
 sound oq4_vo_marks_iknowshort {
@@ -593,7 +593,7 @@ sound oq4_vo_marks_iknowshort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_iknowshort.ogg
+	sound/vo/awakening/markswell/marks_iknowshort.ogg
 }
 
 sound oq4_vo_marks_everystation {
@@ -601,7 +601,7 @@ sound oq4_vo_marks_everystation {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everystation.ogg
+	sound/vo/awakening/markswell/marks_everystation.ogg
 }
 
 sound oq4_vo_marks_dekgbelly {
@@ -609,7 +609,7 @@ sound oq4_vo_marks_dekgbelly {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgbelly.ogg
+	sound/vo/awakening/markswell/marks_dekgbelly.ogg
 }
 
 sound oq4_vo_marks_dekmanbell {
@@ -617,7 +617,7 @@ sound oq4_vo_marks_dekmanbell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekmanbell.ogg
+	sound/vo/awakening/markswell/marks_dekmanbell.ogg
 }
 
 sound oq4_vo_makrs_movedek1 {
@@ -625,7 +625,7 @@ sound oq4_vo_makrs_movedek1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/makrs_movedek1.ogg
+	sound/vo/awakening/markswell/makrs_movedek1.ogg
 }
 
 sound oq4_vo_marks_okstations {
@@ -633,7 +633,7 @@ sound oq4_vo_marks_okstations {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_okstations.ogg
+	sound/vo/awakening/markswell/marks_okstations.ogg
 }
 
 sound oq4_vo_marks_mitchremain {
@@ -641,7 +641,7 @@ sound oq4_vo_marks_mitchremain {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_mitchremain.ogg
+	sound/vo/awakening/markswell/marks_mitchremain.ogg
 }
 
 sound oq4_vo_marks_dekfloat {
@@ -649,7 +649,7 @@ sound oq4_vo_marks_dekfloat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekfloat.ogg
+	sound/vo/awakening/markswell/marks_dekfloat.ogg
 }
 
 sound oq4_vo_marks_takwherearewe {
@@ -657,7 +657,7 @@ sound oq4_vo_marks_takwherearewe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takwherearewe.ogg
+	sound/vo/awakening/markswell/marks_takwherearewe.ogg
 }
 
 sound oq4_vo_marks_thirdwingf1 {
@@ -665,7 +665,7 @@ sound oq4_vo_marks_thirdwingf1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_thirdwingf1.ogg
+	sound/vo/awakening/markswell/marks_thirdwingf1.ogg
 }
 
 sound oq4_vo_marks_hangon {
@@ -673,7 +673,7 @@ sound oq4_vo_marks_hangon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_hangon.ogg
+	sound/vo/awakening/markswell/marks_hangon.ogg
 }
 
 sound oq4_vo_marks_dektakedest {
@@ -681,7 +681,7 @@ sound oq4_vo_marks_dektakedest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dektakedest.ogg
+	sound/vo/awakening/markswell/marks_dektakedest.ogg
 }
 
 sound oq4_vo_marks_dekfightt {
@@ -689,7 +689,7 @@ sound oq4_vo_marks_dekfightt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekfightt.ogg
+	sound/vo/awakening/markswell/marks_dekfightt.ogg
 }
 
 sound oq4_vo_marks_takeoutt6 {
@@ -697,7 +697,7 @@ sound oq4_vo_marks_takeoutt6 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takeoutt6.ogg
+	sound/vo/awakening/markswell/marks_takeoutt6.ogg
 }
 
 sound oq4_vo_marks_takhitsupp {
@@ -705,7 +705,7 @@ sound oq4_vo_marks_takhitsupp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takhitsupp.ogg
+	sound/vo/awakening/markswell/marks_takhitsupp.ogg
 }
 
 sound oq4_vo_marks_taktact {
@@ -713,7 +713,7 @@ sound oq4_vo_marks_taktact {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_taktact.ogg
+	sound/vo/awakening/markswell/marks_taktact.ogg
 }
 
 sound oq4_vo_mairs_dekshutturr {
@@ -721,7 +721,7 @@ sound oq4_vo_mairs_dekshutturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/mairs_dekshutturr.ogg
+	sound/vo/awakening/markswell/mairs_dekshutturr.ogg
 }
 
 sound oq4_vo_marks_gunnersfire {
@@ -729,7 +729,7 @@ sound oq4_vo_marks_gunnersfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_gunnersfire.ogg
+	sound/vo/awakening/markswell/marks_gunnersfire.ogg
 }
 
 sound oq4_vo_marks_darndekfirew {
@@ -737,7 +737,7 @@ sound oq4_vo_marks_darndekfirew {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_darndekfirew.ogg
+	sound/vo/awakening/markswell/marks_darndekfirew.ogg
 }
 
 sound oq4_vo_marks_dekusemiss {
@@ -745,7 +745,7 @@ sound oq4_vo_marks_dekusemiss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekusemiss.ogg
+	sound/vo/awakening/markswell/marks_dekusemiss.ogg
 }
 
 sound oq4_vo_marks_eagle23fire {
@@ -753,7 +753,7 @@ sound oq4_vo_marks_eagle23fire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_eagle23fire.ogg
+	sound/vo/awakening/markswell/marks_eagle23fire.ogg
 }
 
 sound oq4_vo_marks_23isgone {
@@ -761,7 +761,7 @@ sound oq4_vo_marks_23isgone {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_23isgone.ogg
+	sound/vo/awakening/markswell/marks_23isgone.ogg
 }
 
 sound oq4_vo_marks_eagle15hit {
@@ -769,7 +769,7 @@ sound oq4_vo_marks_eagle15hit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_eagle15hit.ogg
+	sound/vo/awakening/markswell/marks_eagle15hit.ogg
 }
 
 sound oq4_vo_marks_eagle15dest {
@@ -777,7 +777,7 @@ sound oq4_vo_marks_eagle15dest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_eagle15dest.ogg
+	sound/vo/awakening/markswell/marks_eagle15dest.ogg
 }
 
 sound oq4_vo_markswell_raven8com {
@@ -785,7 +785,7 @@ sound oq4_vo_markswell_raven8com {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/markswell_raven8com.ogg
+	sound/vo/awakening/markswell/markswell_raven8com.ogg
 }
 
 sound oq4_vo_makrs_exploraven8 {
@@ -793,7 +793,7 @@ sound oq4_vo_makrs_exploraven8 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/makrs_exploraven8.ogg
+	sound/vo/awakening/markswell/makrs_exploraven8.ogg
 }
 
 sound oq4_vo_marks_dekgetbackpos {
@@ -801,7 +801,7 @@ sound oq4_vo_marks_dekgetbackpos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgetbackpos.ogg
+	sound/vo/awakening/markswell/marks_dekgetbackpos.ogg
 }
 
 sound oq4_vo_marks_dekweneedyouin {
@@ -809,7 +809,7 @@ sound oq4_vo_marks_dekweneedyouin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekweneedyouin.ogg
+	sound/vo/awakening/markswell/marks_dekweneedyouin.ogg
 }
 
 sound oq4_vo_makrs_getbackpost {
@@ -817,7 +817,7 @@ sound oq4_vo_makrs_getbackpost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/makrs_getbackpost.ogg
+	sound/vo/awakening/markswell/makrs_getbackpost.ogg
 }
 
 sound oq4_vo_marks_stopfriend {
@@ -825,7 +825,7 @@ sound oq4_vo_marks_stopfriend {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_stopfriend.ogg
+	sound/vo/awakening/markswell/marks_stopfriend.ogg
 }
 
 sound oq4_vo_marks_thoseourship {
@@ -833,7 +833,7 @@ sound oq4_vo_marks_thoseourship {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_thoseourship.ogg
+	sound/vo/awakening/markswell/marks_thoseourship.ogg
 }
 
 sound oq4_vo_marks_dekdonotdam {
@@ -841,7 +841,7 @@ sound oq4_vo_marks_dekdonotdam {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekdonotdam.ogg
+	sound/vo/awakening/markswell/marks_dekdonotdam.ogg
 }
 
 sound oq4_vo_marks_dekwatchfire {
@@ -849,7 +849,7 @@ sound oq4_vo_marks_dekwatchfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekwatchfire.ogg
+	sound/vo/awakening/markswell/marks_dekwatchfire.ogg
 }
 
 sound oq4_vo_marks_takwhatpos {
@@ -857,7 +857,7 @@ sound oq4_vo_marks_takwhatpos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takwhatpos.ogg
+	sound/vo/awakening/markswell/marks_takwhatpos.ogg
 }
 
 sound oq4_vo_marks_taktellcls {
@@ -865,7 +865,7 @@ sound oq4_vo_marks_taktellcls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_taktellcls.ogg
+	sound/vo/awakening/markswell/marks_taktellcls.ogg
 }
 
 sound oq4_vo_marks_dekwelldone {
@@ -873,7 +873,7 @@ sound oq4_vo_marks_dekwelldone {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekwelldone.ogg
+	sound/vo/awakening/markswell/marks_dekwelldone.ogg
 }
 
 sound oq4_vo_marks_goodshotdek {
@@ -881,7 +881,7 @@ sound oq4_vo_marks_goodshotdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodshotdek.ogg
+	sound/vo/awakening/markswell/marks_goodshotdek.ogg
 }
 
 sound oq4_vo_marks_niceshootgun {
@@ -889,7 +889,7 @@ sound oq4_vo_marks_niceshootgun {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_niceshootgun.ogg
+	sound/vo/awakening/markswell/marks_niceshootgun.ogg
 }
 
 sound oq4_vo_marks_niceshotdek {
@@ -897,7 +897,7 @@ sound oq4_vo_marks_niceshotdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_niceshotdek.ogg
+	sound/vo/awakening/markswell/marks_niceshotdek.ogg
 }
 
 sound oq4_vo_marks_dekgetofire {
@@ -905,7 +905,7 @@ sound oq4_vo_marks_dekgetofire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgetofire.ogg
+	sound/vo/awakening/markswell/marks_dekgetofire.ogg
 }
 
 sound oq4_vo_marks_dekfirectrln {
@@ -913,7 +913,7 @@ sound oq4_vo_marks_dekfirectrln {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekfirectrln.ogg
+	sound/vo/awakening/markswell/marks_dekfirectrln.ogg
 }
 
 sound oq4_vo_marks_goodbackbell {
@@ -921,7 +921,7 @@ sound oq4_vo_marks_goodbackbell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodbackbell.ogg
+	sound/vo/awakening/markswell/marks_goodbackbell.ogg
 }
 
 sound oq4_vo_marks_takhitfire {
@@ -929,7 +929,7 @@ sound oq4_vo_marks_takhitfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takhitfire.ogg
+	sound/vo/awakening/markswell/marks_takhitfire.ogg
 }
 
 sound oq4_vo_marks_takgettac {
@@ -937,7 +937,7 @@ sound oq4_vo_marks_takgettac {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takgettac.ogg
+	sound/vo/awakening/markswell/marks_takgettac.ogg
 }
 
 sound oq4_vo_marks_darnmovetobelly {
@@ -945,7 +945,7 @@ sound oq4_vo_marks_darnmovetobelly {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_darnmovetobelly.ogg
+	sound/vo/awakening/markswell/marks_darnmovetobelly.ogg
 }
 
 sound oq4_vo_marks_dekextingcarg {
@@ -953,7 +953,7 @@ sound oq4_vo_marks_dekextingcarg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekextingcarg.ogg
+	sound/vo/awakening/markswell/marks_dekextingcarg.ogg
 }
 
 sound oq4_vo_marks_goodjbdek {
@@ -961,7 +961,7 @@ sound oq4_vo_marks_goodjbdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_goodjbdek.ogg
+	sound/vo/awakening/markswell/marks_goodjbdek.ogg
 }
 
 sound oq4_vo_marks_dekgettoeject {
@@ -969,7 +969,7 @@ sound oq4_vo_marks_dekgettoeject {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgettoeject.ogg
+	sound/vo/awakening/markswell/marks_dekgettoeject.ogg
 }
 
 sound oq4_vo_marks_dekejectvol {
@@ -977,7 +977,7 @@ sound oq4_vo_marks_dekejectvol {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekejectvol.ogg
+	sound/vo/awakening/markswell/marks_dekejectvol.ogg
 }
 
 sound oq4_vo_marks_getcrgo {
@@ -985,7 +985,7 @@ sound oq4_vo_marks_getcrgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_getcrgo.ogg
+	sound/vo/awakening/markswell/marks_getcrgo.ogg
 }
 
 sound oq4_vo_marks_dekgettotop {
@@ -993,7 +993,7 @@ sound oq4_vo_marks_dekgettotop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgettotop.ogg
+	sound/vo/awakening/markswell/marks_dekgettotop.ogg
 }
 
 sound oq4_vo_marks_dektopturr {
@@ -1001,7 +1001,7 @@ sound oq4_vo_marks_dektopturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dektopturr.ogg
+	sound/vo/awakening/markswell/marks_dektopturr.ogg
 }
 
 sound oq4_vo_marks_movedektopturr {
@@ -1009,7 +1009,7 @@ sound oq4_vo_marks_movedektopturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_movedektopturr.ogg
+	sound/vo/awakening/markswell/marks_movedektopturr.ogg
 }
 
 sound oq4_vo_marks_dekhelpnavfe {
@@ -1017,7 +1017,7 @@ sound oq4_vo_marks_dekhelpnavfe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekhelpnavfe.ogg
+	sound/vo/awakening/markswell/marks_dekhelpnavfe.ogg
 }
 
 sound oq4_vo_marks_getfeednow {
@@ -1025,7 +1025,7 @@ sound oq4_vo_marks_getfeednow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_getfeednow.ogg
+	sound/vo/awakening/markswell/marks_getfeednow.ogg
 }
 
 sound oq4_vo_marks_dekmovetopt {
@@ -1033,7 +1033,7 @@ sound oq4_vo_marks_dekmovetopt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekmovetopt.ogg
+	sound/vo/awakening/markswell/marks_dekmovetopt.ogg
 }
 
 sound oq4_vo_marks_movedek2 {
@@ -1041,7 +1041,7 @@ sound oq4_vo_marks_movedek2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_movedek2.ogg
+	sound/vo/awakening/markswell/marks_movedek2.ogg
 }
 
 sound oq4_vo_marks_dekgettosec {
@@ -1049,7 +1049,7 @@ sound oq4_vo_marks_dekgettosec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgettosec.ogg
+	sound/vo/awakening/markswell/marks_dekgettosec.ogg
 }
 
 sound oq4_vo_marks_dekgetengin {
@@ -1057,7 +1057,7 @@ sound oq4_vo_marks_dekgetengin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgetengin.ogg
+	sound/vo/awakening/markswell/marks_dekgetengin.ogg
 }
 
 sound oq4_vo_marks_dekprsseng {
@@ -1065,7 +1065,7 @@ sound oq4_vo_marks_dekprsseng {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekprsseng.ogg
+	sound/vo/awakening/markswell/marks_dekprsseng.ogg
 }
 
 sound oq4_vo_marks_deknow {
@@ -1073,7 +1073,7 @@ sound oq4_vo_marks_deknow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_deknow.ogg
+	sound/vo/awakening/markswell/marks_deknow.ogg
 }
 
 sound oq4_vo_marks_grtworkdek {
@@ -1081,7 +1081,7 @@ sound oq4_vo_marks_grtworkdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_grtworkdek.ogg
+	sound/vo/awakening/markswell/marks_grtworkdek.ogg
 }
 
 sound oq4_vo_marks_everyprep {
@@ -1089,7 +1089,7 @@ sound oq4_vo_marks_everyprep {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everyprep.ogg
+	sound/vo/awakening/markswell/marks_everyprep.ogg
 }
 
 sound oq4_vo_marks_everybdyback {
@@ -1097,7 +1097,7 @@ sound oq4_vo_marks_everybdyback {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everybdyback.ogg
+	sound/vo/awakening/markswell/marks_everybdyback.ogg
 }
 
 sound oq4_vo_marks_everybdyout {
@@ -1105,7 +1105,7 @@ sound oq4_vo_marks_everybdyout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_everybdyout.ogg
+	sound/vo/awakening/markswell/marks_everybdyout.ogg
 }
 
 sound oq4_vo_marks_infiltopsid {
@@ -1113,7 +1113,7 @@ sound oq4_vo_marks_infiltopsid {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_infiltopsid.ogg
+	sound/vo/awakening/markswell/marks_infiltopsid.ogg
 }
 
 sound oq4_vo_marks_moveout3 {
@@ -1121,7 +1121,7 @@ sound oq4_vo_marks_moveout3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_moveout3.ogg
+	sound/vo/awakening/markswell/marks_moveout3.ogg
 }
 
 sound oq4_vo_marks_dekstatus {
@@ -1129,7 +1129,7 @@ sound oq4_vo_marks_dekstatus {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekstatus.ogg
+	sound/vo/awakening/markswell/marks_dekstatus.ogg
 }
 
 sound oq4_vo_marks_wealmost {
@@ -1137,7 +1137,7 @@ sound oq4_vo_marks_wealmost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_wealmost.ogg
+	sound/vo/awakening/markswell/marks_wealmost.ogg
 }
 
 sound oq4_vo_marks_mitchwipe {
@@ -1145,7 +1145,7 @@ sound oq4_vo_marks_mitchwipe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_mitchwipe.ogg
+	sound/vo/awakening/markswell/marks_mitchwipe.ogg
 }
 
 sound oq4_vo_marks_takgetcompu {
@@ -1153,7 +1153,7 @@ sound oq4_vo_marks_takgetcompu {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takgetcompu.ogg
+	sound/vo/awakening/markswell/marks_takgetcompu.ogg
 }
 
 sound oq4_vo_marks_dekholdpos {
@@ -1161,7 +1161,7 @@ sound oq4_vo_marks_dekholdpos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekholdpos.ogg
+	sound/vo/awakening/markswell/marks_dekholdpos.ogg
 }
 
 sound oq4_vo_marks_takeupdef {
@@ -1169,7 +1169,7 @@ sound oq4_vo_marks_takeupdef {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takeupdef.ogg
+	sound/vo/awakening/markswell/marks_takeupdef.ogg
 }
 
 sound oq4_vo_marks_mitchturr {
@@ -1177,7 +1177,7 @@ sound oq4_vo_marks_mitchturr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_mitchturr.ogg
+	sound/vo/awakening/markswell/marks_mitchturr.ogg
 }
 
 sound oq4_vo_marks_dekgetgoing {
@@ -1185,7 +1185,7 @@ sound oq4_vo_marks_dekgetgoing {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgetgoing.ogg
+	sound/vo/awakening/markswell/marks_dekgetgoing.ogg
 }
 
 sound oq4_vo_marks_getnow {
@@ -1193,7 +1193,7 @@ sound oq4_vo_marks_getnow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_getnow.ogg
+	sound/vo/awakening/markswell/marks_getnow.ogg
 }
 
 sound oq4_vo_marks_areyouhard {
@@ -1201,7 +1201,7 @@ sound oq4_vo_marks_areyouhard {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_areyouhard.ogg
+	sound/vo/awakening/markswell/marks_areyouhard.ogg
 }
 
 sound oq4_vo_marks_holdposition {
@@ -1209,7 +1209,7 @@ sound oq4_vo_marks_holdposition {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_holdposition.ogg
+	sound/vo/awakening/markswell/marks_holdposition.ogg
 }
 
 sound oq4_vo_marks_pris_lgun {
@@ -1217,7 +1217,7 @@ sound oq4_vo_marks_pris_lgun {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_pris_lgun.ogg
+	sound/vo/awakening/markswell/marks_pris_lgun.ogg
 }
 
 sound oq4_vo_marks_dekstatrep {
@@ -1225,7 +1225,7 @@ sound oq4_vo_marks_dekstatrep {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekstatrep.ogg
+	sound/vo/awakening/markswell/marks_dekstatrep.ogg
 }
 
 sound oq4_vo_marks_shitstrss {
@@ -1233,7 +1233,7 @@ sound oq4_vo_marks_shitstrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_shitstrss.ogg
+	sound/vo/awakening/markswell/marks_shitstrss.ogg
 }
 
 sound oq4_vo_marks_niceevac {
@@ -1241,7 +1241,7 @@ sound oq4_vo_marks_niceevac {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_niceevac.ogg
+	sound/vo/awakening/markswell/marks_niceevac.ogg
 }
 
 sound oq4_vo_marks_marinesget {
@@ -1249,7 +1249,7 @@ sound oq4_vo_marks_marinesget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_marinesget.ogg
+	sound/vo/awakening/markswell/marks_marinesget.ogg
 }
 
 sound oq4_vo_marks_commandfinordlong {
@@ -1257,7 +1257,7 @@ sound oq4_vo_marks_commandfinordlong {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_commandfinordlong.ogg
+	sound/vo/awakening/markswell/marks_commandfinordlong.ogg
 }
 
 sound oq4_vo_marks_dekgetsci {
@@ -1265,7 +1265,7 @@ sound oq4_vo_marks_dekgetsci {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgetsci.ogg
+	sound/vo/awakening/markswell/marks_dekgetsci.ogg
 }
 
 sound oq4_vo_marks_dekprettybsy {
@@ -1273,7 +1273,7 @@ sound oq4_vo_marks_dekprettybsy {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekprettybsy.ogg
+	sound/vo/awakening/markswell/marks_dekprettybsy.ogg
 }
 
 sound oq4_vo_marks_dekordersci {
@@ -1281,7 +1281,7 @@ sound oq4_vo_marks_dekordersci {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekordersci.ogg
+	sound/vo/awakening/markswell/marks_dekordersci.ogg
 }
 
 sound oq4_vo_marks_takwaitfor {
@@ -1289,7 +1289,7 @@ sound oq4_vo_marks_takwaitfor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_takwaitfor.ogg
+	sound/vo/awakening/markswell/marks_takwaitfor.ogg
 }
 
 sound oq4_vo_marks_thiwasthear {
@@ -1297,7 +1297,7 @@ sound oq4_vo_marks_thiwasthear {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_thiwasthear.ogg
+	sound/vo/awakening/markswell/marks_thiwasthear.ogg
 }
 
 sound oq4_vo_marks_dekgettodef {
@@ -1305,7 +1305,7 @@ sound oq4_vo_marks_dekgettodef {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgettodef.ogg
+	sound/vo/awakening/markswell/marks_dekgettodef.ogg
 }
 
 sound oq4_vo_marks_attfalcspeed {
@@ -1313,7 +1313,7 @@ sound oq4_vo_marks_attfalcspeed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_attfalcspeed.ogg
+	sound/vo/awakening/markswell/marks_attfalcspeed.ogg
 }
 
 sound oq4_vo_marks_falcgetto {
@@ -1321,7 +1321,7 @@ sound oq4_vo_marks_falcgetto {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_falcgetto.ogg
+	sound/vo/awakening/markswell/marks_falcgetto.ogg
 }
 
 sound oq4_vo_marks_dekweneedspeed {
@@ -1329,7 +1329,7 @@ sound oq4_vo_marks_dekweneedspeed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekweneedspeed.ogg
+	sound/vo/awakening/markswell/marks_dekweneedspeed.ogg
 }
 
 sound oq4_vo_marks_dekwherehell {
@@ -1337,7 +1337,7 @@ sound oq4_vo_marks_dekwherehell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekwherehell.ogg
+	sound/vo/awakening/markswell/marks_dekwherehell.ogg
 }
 
 sound oq4_vo_marks_dekgoodnex {
@@ -1345,7 +1345,7 @@ sound oq4_vo_marks_dekgoodnex {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekgoodnex.ogg
+	sound/vo/awakening/markswell/marks_dekgoodnex.ogg
 }
 
 sound oq4_vo_marks_wetrycomm {
@@ -1353,7 +1353,7 @@ sound oq4_vo_marks_wetrycomm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_wetrycomm.ogg
+	sound/vo/awakening/markswell/marks_wetrycomm.ogg
 }
 
 sound oq4_vo_marks_dektimeshort {
@@ -1361,7 +1361,7 @@ sound oq4_vo_marks_dektimeshort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dektimeshort.ogg
+	sound/vo/awakening/markswell/marks_dektimeshort.ogg
 }
 
 sound oq4_vo_marks_youonlyfew {
@@ -1369,7 +1369,7 @@ sound oq4_vo_marks_youonlyfew {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_youonlyfew.ogg
+	sound/vo/awakening/markswell/marks_youonlyfew.ogg
 }
 
 sound oq4_vo_marks_moveout5 {
@@ -1377,7 +1377,7 @@ sound oq4_vo_marks_moveout5 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_moveout5.ogg
+	sound/vo/awakening/markswell/marks_moveout5.ogg
 }
 
 sound oq4_vo_marks_getmovoverr {
@@ -1385,7 +1385,7 @@ sound oq4_vo_marks_getmovoverr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_getmovoverr.ogg
+	sound/vo/awakening/markswell/marks_getmovoverr.ogg
 }
 
 sound oq4_vo_marks_gettospeed {
@@ -1393,7 +1393,7 @@ sound oq4_vo_marks_gettospeed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_gettospeed.ogg
+	sound/vo/awakening/markswell/marks_gettospeed.ogg
 }
 
 sound oq4_vo_marks_nexrely {
@@ -1401,7 +1401,7 @@ sound oq4_vo_marks_nexrely {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_nexrely.ogg
+	sound/vo/awakening/markswell/marks_nexrely.ogg
 }
 
 sound oq4_vo_marks_nosuch {
@@ -1409,7 +1409,7 @@ sound oq4_vo_marks_nosuch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_nosuch.ogg
+	sound/vo/awakening/markswell/marks_nosuch.ogg
 }
 
 sound oq4_vo_marks_watchfalcon {
@@ -1417,7 +1417,7 @@ sound oq4_vo_marks_watchfalcon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_watchfalcon.ogg
+	sound/vo/awakening/markswell/marks_watchfalcon.ogg
 }
 
 sound oq4_vo_marks_falconsqkn {
@@ -1425,7 +1425,7 @@ sound oq4_vo_marks_falconsqkn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_falconsqkn.ogg
+	sound/vo/awakening/markswell/marks_falconsqkn.ogg
 }
 
 sound oq4_vo_marks_stroggos {
@@ -1433,7 +1433,7 @@ sound oq4_vo_marks_stroggos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_stroggos.ogg
+	sound/vo/awakening/markswell/marks_stroggos.ogg
 }
 
 sound oq4_vo_marks_deknexusdest {
@@ -1441,7 +1441,7 @@ sound oq4_vo_marks_deknexusdest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_deknexusdest.ogg
+	sound/vo/awakening/markswell/marks_deknexusdest.ogg
 }
 
 sound oq4_vo_marks_dekemclear {
@@ -1449,7 +1449,7 @@ sound oq4_vo_marks_dekemclear {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekemclear.ogg
+	sound/vo/awakening/markswell/marks_dekemclear.ogg
 }
 
 sound oq4_vo_marks_dekhugeenrgy {
@@ -1457,7 +1457,7 @@ sound oq4_vo_marks_dekhugeenrgy {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekhugeenrgy.ogg
+	sound/vo/awakening/markswell/marks_dekhugeenrgy.ogg
 }
 
 sound oq4_vo_marks_godekk {
@@ -1465,7 +1465,7 @@ sound oq4_vo_marks_godekk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_godekk.ogg
+	sound/vo/awakening/markswell/marks_godekk.ogg
 }
 
 sound oq4_vo_marks_wecanhldps {
@@ -1473,7 +1473,7 @@ sound oq4_vo_marks_wecanhldps {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_wecanhldps.ogg
+	sound/vo/awakening/markswell/marks_wecanhldps.ogg
 }
 
 sound oq4_vo_marks_srysrg {
@@ -1481,7 +1481,7 @@ sound oq4_vo_marks_srysrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_srysrg.ogg
+	sound/vo/awakening/markswell/marks_srysrg.ogg
 }
 
 sound oq4_vo_marks_dekyougot {
@@ -1489,7 +1489,7 @@ sound oq4_vo_marks_dekyougot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dekyougot.ogg
+	sound/vo/awakening/markswell/marks_dekyougot.ogg
 }
 
 sound oq4_vo_marks_dek3min {
@@ -1497,7 +1497,7 @@ sound oq4_vo_marks_dek3min {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dek3min.ogg
+	sound/vo/awakening/markswell/marks_dek3min.ogg
 }
 
 sound oq4_vo_marks_dek2min {
@@ -1505,7 +1505,7 @@ sound oq4_vo_marks_dek2min {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_dek2min.ogg
+	sound/vo/awakening/markswell/marks_dek2min.ogg
 }
 
 sound oq4_vo_marks_30sec {
@@ -1513,5 +1513,5 @@ sound oq4_vo_marks_30sec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/markswell/marks_30sec.ogg
+	sound/vo/awakening/markswell/marks_30sec.ogg
 }

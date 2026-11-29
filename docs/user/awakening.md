@@ -169,7 +169,7 @@ A vehicle also passes script `guiEvent` and `setGuiParm` calls to its HUD as wel
 
 ### openQ4's own additions
 
-openQ4's additions to Awakening content live in its own files, in `baseoq4/pak3.pk4`, and never replace the expansion's:
+openQ4's additions to Awakening content live in its own files, in `baseoq4/pak3.pk4`, with the new voices in `baseoq4/zpak_english_awakening.pk4` (The Awakening in English), and never replace the expansion's:
 
 - While The Awakening is running, any definition lookup of `<name>` first tries `<name>_q4x_openq4`. openQ4's turret weapon (`vehicle_chaingun_weapon_q4x_openq4`) inherits the expansion's, keeps its damage and rate of fire, and adds the effects, heat, zoom and convergence; `damage_machinegun_q4x_openq4` gives the player's machinegun Quake 4's damage back.
 - The turret's HUD is `guis/vehicles/turret_hud.gui`. The vehicle's HUD reads the gun's `vehicle_heat`, `vehicle_overheat`, `vehicle_heatwarn` and `vehicle_zoom`.

@@ -194,8 +194,9 @@ bandwidth for the player count you advertise.
 
 Of openQ4's own content packs, a dedicated server needs only
 `baseoq4/pak0.pk4`. A server-only install can delete `pak1.pk4` (light grids),
-`pak2.pk4` (loading screens) and `pak3.pk4` (The Awakening's content) to save
-about 800 MB; the server log then
+`pak2.pk4` (loading screens), `pak3.pk4` (The Awakening's content) and
+`zpak_english_awakening.pk4` (The Awakening's voices) to save
+about 830 MB; the server log then
 notes that they are missing. Players keep using their own copies on your
 server, pure or not, because those packs never enter a server's pure list.
 

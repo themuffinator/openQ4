@@ -9,7 +9,7 @@ sound oq4_vo_mitch_heydarn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_heydarn.ogg
+	sound/vo/awakening/mitchell/mitch_heydarn.ogg
 }
 
 sound oq4_vo_mitch_dnttellwetk {
@@ -17,7 +17,7 @@ sound oq4_vo_mitch_dnttellwetk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_dnttellwetk.ogg
+	sound/vo/awakening/mitchell/mitch_dnttellwetk.ogg
 }
 
 sound oq4_vo_mitch_grabhand {
@@ -25,7 +25,7 @@ sound oq4_vo_mitch_grabhand {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_grabhand.ogg
+	sound/vo/awakening/mitchell/mitch_grabhand.ogg
 }
 
 sound oq4_vo_mitch_ltshldjam {
@@ -33,7 +33,7 @@ sound oq4_vo_mitch_ltshldjam {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_ltshldjam.ogg
+	sound/vo/awakening/mitchell/mitch_ltshldjam.ogg
 }
 
 sound oq4_vo_mitch_therenothing2 {
@@ -41,7 +41,7 @@ sound oq4_vo_mitch_therenothing2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_therenothing2.ogg
+	sound/vo/awakening/mitchell/mitch_therenothing2.ogg
 }
 
 sound oq4_vo_mitch_mostmed {
@@ -49,7 +49,7 @@ sound oq4_vo_mitch_mostmed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_mostmed.ogg
+	sound/vo/awakening/mitchell/mitch_mostmed.ogg
 }
 
 sound oq4_vo_mitch_ivedoneall {
@@ -57,7 +57,7 @@ sound oq4_vo_mitch_ivedoneall {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_ivedoneall.ogg
+	sound/vo/awakening/mitchell/mitch_ivedoneall.ogg
 }
 
 sound oq4_vo_mitch_keepeyeatlas {
@@ -65,7 +65,7 @@ sound oq4_vo_mitch_keepeyeatlas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_keepeyeatlas.ogg
+	sound/vo/awakening/mitchell/mitch_keepeyeatlas.ogg
 }
 
 sound oq4_vo_mitch_termbetter {
@@ -73,7 +73,7 @@ sound oq4_vo_mitch_termbetter {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_termbetter.ogg
+	sound/vo/awakening/mitchell/mitch_termbetter.ogg
 }
 
 sound oq4_vo_mitch_thereanother {
@@ -81,7 +81,7 @@ sound oq4_vo_mitch_thereanother {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_thereanother.ogg
+	sound/vo/awakening/mitchell/mitch_thereanother.ogg
 }
 
 sound oq4_vo_mitch_pain {
@@ -89,7 +89,7 @@ sound oq4_vo_mitch_pain {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_pain.ogg
+	sound/vo/awakening/mitchell/mitch_pain.ogg
 }
 
 sound oq4_vo_mitch_cntholdlng {
@@ -97,7 +97,7 @@ sound oq4_vo_mitch_cntholdlng {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_cntholdlng.ogg
+	sound/vo/awakening/mitchell/mitch_cntholdlng.ogg
 }
 
 sound oq4_vo_mitch_pain2 {
@@ -105,7 +105,7 @@ sound oq4_vo_mitch_pain2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_pain2.ogg
+	sound/vo/awakening/mitchell/mitch_pain2.ogg
 }
 
 sound oq4_vo_mitch_aswell {
@@ -113,7 +113,7 @@ sound oq4_vo_mitch_aswell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_aswell.ogg
+	sound/vo/awakening/mitchell/mitch_aswell.ogg
 }
 
 sound oq4_vo_mitch_gladfalc {
@@ -121,7 +121,7 @@ sound oq4_vo_mitch_gladfalc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_gladfalc.ogg
+	sound/vo/awakening/mitchell/mitch_gladfalc.ogg
 }
 
 sound oq4_vo_mitch_holyshit {
@@ -129,7 +129,7 @@ sound oq4_vo_mitch_holyshit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_holyshit.ogg
+	sound/vo/awakening/mitchell/mitch_holyshit.ogg
 }
 
 sound oq4_vo_mitch_soundsside {
@@ -137,7 +137,7 @@ sound oq4_vo_mitch_soundsside {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_soundsside.ogg
+	sound/vo/awakening/mitchell/mitch_soundsside.ogg
 }
 
 sound oq4_vo_mitch_guessshort {
@@ -145,7 +145,7 @@ sound oq4_vo_mitch_guessshort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_guessshort.ogg
+	sound/vo/awakening/mitchell/mitch_guessshort.ogg
 }
 
 sound oq4_vo_mitch_roger1 {
@@ -153,7 +153,7 @@ sound oq4_vo_mitch_roger1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_roger1.ogg
+	sound/vo/awakening/mitchell/mitch_roger1.ogg
 }
 
 sound oq4_vo_mitch_trianthrupt {
@@ -161,7 +161,7 @@ sound oq4_vo_mitch_trianthrupt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_trianthrupt.ogg
+	sound/vo/awakening/mitchell/mitch_trianthrupt.ogg
 }
 
 sound oq4_vo_mitch_damnrazor {
@@ -169,7 +169,7 @@ sound oq4_vo_mitch_damnrazor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_damnrazor.ogg
+	sound/vo/awakening/mitchell/mitch_damnrazor.ogg
 }
 
 sound oq4_vo_mitch_navayouneedmed {
@@ -177,7 +177,7 @@ sound oq4_vo_mitch_navayouneedmed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_navayouneedmed.ogg
+	sound/vo/awakening/mitchell/mitch_navayouneedmed.ogg
 }
 
 sound oq4_vo_mitch_whoacargo {
@@ -185,7 +185,7 @@ sound oq4_vo_mitch_whoacargo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_whoacargo.ogg
+	sound/vo/awakening/mitchell/mitch_whoacargo.ogg
 }
 
 sound oq4_vo_mitch_onit {
@@ -193,7 +193,7 @@ sound oq4_vo_mitch_onit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_onit.ogg
+	sound/vo/awakening/mitchell/mitch_onit.ogg
 }
 
 sound oq4_vo_mitch_doorsec {
@@ -201,7 +201,7 @@ sound oq4_vo_mitch_doorsec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_doorsec.ogg
+	sound/vo/awakening/mitchell/mitch_doorsec.ogg
 }
 
 sound oq4_vo_mitch_letshell {
@@ -209,7 +209,7 @@ sound oq4_vo_mitch_letshell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_letshell.ogg
+	sound/vo/awakening/mitchell/mitch_letshell.ogg
 }
 
 sound oq4_vo_mitch_theresome {
@@ -217,7 +217,7 @@ sound oq4_vo_mitch_theresome {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_theresome.ogg
+	sound/vo/awakening/mitchell/mitch_theresome.ogg
 }
 
 sound oq4_vo_mitch_whathelldo {
@@ -225,7 +225,7 @@ sound oq4_vo_mitch_whathelldo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_whathelldo.ogg
+	sound/vo/awakening/mitchell/mitch_whathelldo.ogg
 }
 
 sound oq4_vo_mitch_youheartht {
@@ -233,7 +233,7 @@ sound oq4_vo_mitch_youheartht {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_youheartht.ogg
+	sound/vo/awakening/mitchell/mitch_youheartht.ogg
 }
 
 sound oq4_vo_mitch_thatsndmar {
@@ -241,7 +241,7 @@ sound oq4_vo_mitch_thatsndmar {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_thatsndmar.ogg
+	sound/vo/awakening/mitchell/mitch_thatsndmar.ogg
 }
 
 sound oq4_vo_mitch_butthose {
@@ -249,7 +249,7 @@ sound oq4_vo_mitch_butthose {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_butthose.ogg
+	sound/vo/awakening/mitchell/mitch_butthose.ogg
 }
 
 sound oq4_vo_mitch_nahafraid {
@@ -257,7 +257,7 @@ sound oq4_vo_mitch_nahafraid {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_nahafraid.ogg
+	sound/vo/awakening/mitchell/mitch_nahafraid.ogg
 }
 
 sound oq4_vo_mitch_wegonna {
@@ -265,7 +265,7 @@ sound oq4_vo_mitch_wegonna {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_wegonna.ogg
+	sound/vo/awakening/mitchell/mitch_wegonna.ogg
 }
 
 sound oq4_vo_mitch_thereexhaust {
@@ -273,7 +273,7 @@ sound oq4_vo_mitch_thereexhaust {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_thereexhaust.ogg
+	sound/vo/awakening/mitchell/mitch_thereexhaust.ogg
 }
 
 sound oq4_vo_mitch_deklookex {
@@ -281,7 +281,7 @@ sound oq4_vo_mitch_deklookex {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_deklookex.ogg
+	sound/vo/awakening/mitchell/mitch_deklookex.ogg
 }
 
 sound oq4_vo_mitch_dektryblow {
@@ -289,7 +289,7 @@ sound oq4_vo_mitch_dektryblow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_dektryblow.ogg
+	sound/vo/awakening/mitchell/mitch_dektryblow.ogg
 }
 
 sound oq4_vo_mitch_damnmarst {
@@ -297,7 +297,7 @@ sound oq4_vo_mitch_damnmarst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_damnmarst.ogg
+	sound/vo/awakening/mitchell/mitch_damnmarst.ogg
 }
 
 sound oq4_vo_mitch_wowcanyou {
@@ -305,7 +305,7 @@ sound oq4_vo_mitch_wowcanyou {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_wowcanyou.ogg
+	sound/vo/awakening/mitchell/mitch_wowcanyou.ogg
 }
 
 sound oq4_vo_mitch_oncewe {
@@ -313,7 +313,7 @@ sound oq4_vo_mitch_oncewe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_oncewe.ogg
+	sound/vo/awakening/mitchell/mitch_oncewe.ogg
 }
 
 sound oq4_vo_mitch_icantwait {
@@ -321,7 +321,7 @@ sound oq4_vo_mitch_icantwait {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_icantwait.ogg
+	sound/vo/awakening/mitchell/mitch_icantwait.ogg
 }
 
 sound oq4_vo_mitch_fieldgen {
@@ -329,7 +329,7 @@ sound oq4_vo_mitch_fieldgen {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_fieldgen.ogg
+	sound/vo/awakening/mitchell/mitch_fieldgen.ogg
 }
 
 sound oq4_vo_mitch_whatdonestrg {
@@ -337,7 +337,7 @@ sound oq4_vo_mitch_whatdonestrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_whatdonestrg.ogg
+	sound/vo/awakening/mitchell/mitch_whatdonestrg.ogg
 }
 
 sound oq4_vo_mitch_nothinggd {
@@ -345,7 +345,7 @@ sound oq4_vo_mitch_nothinggd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_nothinggd.ogg
+	sound/vo/awakening/mitchell/mitch_nothinggd.ogg
 }
 
 sound oq4_vo_mitch_theycom {
@@ -353,7 +353,7 @@ sound oq4_vo_mitch_theycom {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_theycom.ogg
+	sound/vo/awakening/mitchell/mitch_theycom.ogg
 }
 
 sound oq4_vo_mitch_takeco {
@@ -361,7 +361,7 @@ sound oq4_vo_mitch_takeco {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_takeco.ogg
+	sound/vo/awakening/mitchell/mitch_takeco.ogg
 }
 
 sound oq4_vo_mitch_covm {
@@ -369,7 +369,7 @@ sound oq4_vo_mitch_covm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_covm.ogg
+	sound/vo/awakening/mitchell/mitch_covm.ogg
 }
 
 sound oq4_vo_mitch_underhvyfr {
@@ -377,7 +377,7 @@ sound oq4_vo_mitch_underhvyfr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_underhvyfr.ogg
+	sound/vo/awakening/mitchell/mitch_underhvyfr.ogg
 }
 
 sound oq4_vo_mitch_check6 {
@@ -385,7 +385,7 @@ sound oq4_vo_mitch_check6 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_check6.ogg
+	sound/vo/awakening/mitchell/mitch_check6.ogg
 }
 
 sound oq4_vo_mitch_theyflnk {
@@ -393,7 +393,7 @@ sound oq4_vo_mitch_theyflnk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_theyflnk.ogg
+	sound/vo/awakening/mitchell/mitch_theyflnk.ogg
 }
 
 sound oq4_vo_mitch_tolft {
@@ -401,7 +401,7 @@ sound oq4_vo_mitch_tolft {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_tolft.ogg
+	sound/vo/awakening/mitchell/mitch_tolft.ogg
 }
 
 sound oq4_vo_mitch_comingin {
@@ -409,7 +409,7 @@ sound oq4_vo_mitch_comingin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_comingin.ogg
+	sound/vo/awakening/mitchell/mitch_comingin.ogg
 }
 
 sound oq4_vo_mitch_getdwn {
@@ -417,7 +417,7 @@ sound oq4_vo_mitch_getdwn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_getdwn.ogg
+	sound/vo/awakening/mitchell/mitch_getdwn.ogg
 }
 
 sound oq4_vo_mitch_chkdoor {
@@ -425,7 +425,7 @@ sound oq4_vo_mitch_chkdoor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_chkdoor.ogg
+	sound/vo/awakening/mitchell/mitch_chkdoor.ogg
 }
 
 sound oq4_vo_mitch_mitchhowget {
@@ -433,7 +433,7 @@ sound oq4_vo_mitch_mitchhowget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_mitchhowget.ogg
+	sound/vo/awakening/mitchell/mitch_mitchhowget.ogg
 }
 
 sound oq4_vo_mitch_somestim {
@@ -441,7 +441,7 @@ sound oq4_vo_mitch_somestim {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_somestim.ogg
+	sound/vo/awakening/mitchell/mitch_somestim.ogg
 }
 
 sound oq4_vo_mitch_therestrss {
@@ -449,7 +449,7 @@ sound oq4_vo_mitch_therestrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_therestrss.ogg
+	sound/vo/awakening/mitchell/mitch_therestrss.ogg
 }
 
 sound oq4_vo_mitch_dektrystop {
@@ -457,7 +457,7 @@ sound oq4_vo_mitch_dektrystop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_dektrystop.ogg
+	sound/vo/awakening/mitchell/mitch_dektrystop.ogg
 }
 
 sound oq4_vo_mitch_budge {
@@ -465,7 +465,7 @@ sound oq4_vo_mitch_budge {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_budge.ogg
+	sound/vo/awakening/mitchell/mitch_budge.ogg
 }
 
 sound oq4_vo_mitch_gethim {
@@ -473,7 +473,7 @@ sound oq4_vo_mitch_gethim {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_gethim.ogg
+	sound/vo/awakening/mitchell/mitch_gethim.ogg
 }
 
 sound oq4_vo_mitch_needfollw {
@@ -481,7 +481,7 @@ sound oq4_vo_mitch_needfollw {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_needfollw.ogg
+	sound/vo/awakening/mitchell/mitch_needfollw.ogg
 }
 
 sound oq4_vo_mitch_thereheis {
@@ -489,7 +489,7 @@ sound oq4_vo_mitch_thereheis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_thereheis.ogg
+	sound/vo/awakening/mitchell/mitch_thereheis.ogg
 }
 
 sound oq4_vo_mitch_iseehim {
@@ -497,7 +497,7 @@ sound oq4_vo_mitch_iseehim {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_iseehim.ogg
+	sound/vo/awakening/mitchell/mitch_iseehim.ogg
 }
 
 sound oq4_vo_mitch_therestrss2 {
@@ -505,7 +505,7 @@ sound oq4_vo_mitch_therestrss2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_therestrss2.ogg
+	sound/vo/awakening/mitchell/mitch_therestrss2.ogg
 }
 
 sound oq4_vo_mitch_gotletout {
@@ -513,7 +513,7 @@ sound oq4_vo_mitch_gotletout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_gotletout.ogg
+	sound/vo/awakening/mitchell/mitch_gotletout.ogg
 }
 
 sound oq4_vo_mitch_wecangetst {
@@ -521,7 +521,7 @@ sound oq4_vo_mitch_wecangetst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_wecangetst.ogg
+	sound/vo/awakening/mitchell/mitch_wecangetst.ogg
 }
 
 sound oq4_vo_mitch_whathll {
@@ -529,7 +529,7 @@ sound oq4_vo_mitch_whathll {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_whathll.ogg
+	sound/vo/awakening/mitchell/mitch_whathll.ogg
 }
 
 sound oq4_vo_mitch_arrrg {
@@ -537,7 +537,7 @@ sound oq4_vo_mitch_arrrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_arrrg.ogg
+	sound/vo/awakening/mitchell/mitch_arrrg.ogg
 }
 
 sound oq4_vo_mitch_needtogetdown {
@@ -545,7 +545,7 @@ sound oq4_vo_mitch_needtogetdown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_needtogetdown.ogg
+	sound/vo/awakening/mitchell/mitch_needtogetdown.ogg
 }
 
 sound oq4_vo_mitch_stopmachine {
@@ -553,7 +553,7 @@ sound oq4_vo_mitch_stopmachine {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_stpmachine.ogg
+	sound/vo/awakening/mitchell/mitch_stpmachine.ogg
 }
 
 sound oq4_vo_mitch_letout {
@@ -561,7 +561,7 @@ sound oq4_vo_mitch_letout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_letout.ogg
+	sound/vo/awakening/mitchell/mitch_letout.ogg
 }
 
 sound oq4_vo_mitch_dooropen {
@@ -569,7 +569,7 @@ sound oq4_vo_mitch_dooropen {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_dooropen.ogg
+	sound/vo/awakening/mitchell/mitch_dooropen.ogg
 }
 
 sound oq4_vo_mitch_there {
@@ -577,5 +577,5 @@ sound oq4_vo_mitch_there {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/mitchell/mitch_there.ogg
+	sound/vo/awakening/mitchell/mitch_there.ogg
 }

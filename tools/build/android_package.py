@@ -14,7 +14,7 @@ def content_pack_names() -> tuple[str, ...]:
     """Every runtime pack in tools/build/content_packs.json, in load order."""
     document = json.loads(CONTENT_PACKS_TABLE.read_text(encoding='utf-8'))
     names = tuple(pack['name'] for pack in document['packs'])
-    if not names or any(not re.fullmatch(r'pak[0-9]\.pk4', name) for name in names):
+    if not names or any(not re.fullmatch(r'(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4', name) for name in names):
         raise ValueError('Invalid content pack table')
     return names
 

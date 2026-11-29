@@ -219,7 +219,8 @@ verifiers and Android packaging all read it.
 | `pak0.pk4` | Core runtime, the `liquid_lab` map, the `convoy2b`/`storage1` script overrides | Clients and servers | 13.7 MB |
 | `pak1.pk4` | 51 `.lightgridpack` files and their `.lightgrid` metadata | Clients | 96.4 MB (was 267.5 MB with atlases) |
 | `pak2.pk4` | Loadscreens, TGA and DXT1 DDS | Clients | 530.2 MB (format kept; see below) |
-| `pak3.pk4` | openQ4's Awakening content (since 28 November 2026; see below) | Clients | 11.7 MB |
+| `pak3.pk4` | openQ4's Awakening content (since 28 November 2026; see below) | Clients | 5.3 MB |
+| `zpak_english_awakening.pk4` | The Awakening in English: openQ4's Awakening voices (since 29 November 2026; see below) | Clients | 38.5 MB |
 
 - **Cross-platform bytes.** With `core.autocrlf true`, a Windows checkout packed
   CRLF text into pak0 and pak1 while Linux packed LF, so the packs could never
@@ -249,6 +250,35 @@ verifiers and Android packaging all read it.
   grid had irradiance atlases only and lit nothing visible (a capture with it
   matched one with `r_useLightGrid 0`). `core2.lightgrid` had no atlases at all
   and is no longer packed.
+
+### The Awakening in English, 29 November 2026
+
+**Decided by the maintainer:** openQ4's Awakening voices follow retail Quake 4's
+packaging for voice. Retail's `zpak_english.pk4` carries the English recordings
+under `sound/vo_english/`, while the sound declarations in the base packs name
+`sound/vo/...`; the engine finds a voice sample from the player's language, then
+English (`SoundSample_AppendLocalizedVOVariants`). openQ4 now does the same in
+its own language pack, `zpak_english_awakening.pk4`, "The Awakening in English"
+(`#str_231712`, in all twelve languages).
+
+- **What it holds (995 files):** every re-voiced character's Ogg Vorbis takes,
+  under `sound/vo_english/awakening/<character>/`, and their lip sync
+  (`lipsync/openq4_<character>.lipsync`), which is English: captions and English
+  mouth shapes.
+- **What stays in pak3:** the sound declarations (`sound/openq4_<character>.sndshd`),
+  which are language-neutral and name `sound/vo/awakening/<character>/<line>.ogg`,
+  and the Valkaryne's wordless creature sounds (`sound/openq4/valkaryne/`). A
+  language pack for another language would carry only takes and lip sync.
+- **The name.** `zpak_<language>_<name>.pk4`, retail's form: the engine reads it
+  as an English pack, `zpak_` loads after every `pak`, and it cannot be mistaken
+  for retail's own `q4base/zpak_english.pk4` in name-keyed checks. The pack
+  tools accept it (`CONTENT_PACK_NAME_PATTERN`: `pak0`-`pak9` or
+  `zpak_<language>_<name>`), as do the update manifest, the release asset check,
+  Android packaging and the release workflow; Android's `PackageStorage` now
+  requires it, and pak3, which it had been missing since 28 November.
+- **Client-only, not bulk:** like pak3 it changes with the code that reads it, so
+  it rides in every update archive. A dedicated server does not need it.
+- **Sizes.** pak3 drops from 43.4 to 5.3 MB; the language pack is 38.5 MB.
 
 ### The Awakening's pack, 28 November 2026
 

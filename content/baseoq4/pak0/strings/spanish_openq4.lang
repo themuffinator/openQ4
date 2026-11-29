@@ -1620,6 +1620,7 @@
 	"#str_231702"	"rejillas de iluminación"
 	"#str_231703"	"pantallas de carga"
 	"#str_231711"	"contenido de The Awakening"
+	"#str_231712"	"The Awakening en inglés"
 	"#str_231704"	"Falta %s (%s) en la carpeta %s."
 	"#str_231705"	"%s (%s) de la carpeta %s no coincide con esta versión de openQ4."
 	"#str_231706"	"Instala el paquete completo de openQ4 %s, o descarga cada paquete indicado para esa versión desde %s y guárdalo en la carpeta %s con el mismo nombre."

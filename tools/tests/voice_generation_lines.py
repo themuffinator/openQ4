@@ -45,9 +45,20 @@ ROOT = Path(__file__).resolve().parents[2]
 LINES = ROOT / "docs/dev/voice-generation-lines.json"
 DOC = ROOT / "docs/dev/voice-generation-breakdown.md"
 TOOL = ROOT / "tools/assets/elevenlabs_voice.py"
+# retail's layout: declarations (pak3) name sound/vo/...; the English takes and lip
+# sync are in the English language pack, under sound/vo_english/...
 PACK = ROOT / "content/baseoq4/pak3"
+VOICE_PACK = ROOT / "content/baseoq4/zpak_english_awakening"
 SHADERS = PACK / "sound/openq4_valkaryne.sndshd"
-CAPTIONS = PACK / "lipsync/openq4_valkaryne.lipsync"
+CAPTIONS = VOICE_PACK / "lipsync/openq4_valkaryne.lipsync"
+PACKS_TABLE = ROOT / "tools/build/content_packs.json"
+
+
+def pack_path(target: str) -> Path:
+    """Where a declared sample is installed: sound/vo/ in the language pack's sound/vo_english/."""
+    if target.startswith("sound/vo/"):
+        return VOICE_PACK / "sound/vo_english" / target[len("sound/vo/"):]
+    return PACK / target
 REPAIRS = ROOT / "src/game/awakening/ContentRepairs.inl"
 VALK = "Awakening Valkaryne re-voiced"
 DARN = "Awakening Darnell re-voiced"
@@ -80,12 +91,12 @@ def ogg_vorbis_format(path: Path) -> tuple[int, int] | None:
 def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
     """The installed voice in pak0 and the game's swap (ContentRepairs.inl)."""
     shaders_path = PACK / f"sound/openq4_{voice}.sndshd"
-    captions_path = PACK / f"lipsync/openq4_{voice}.lipsync"
+    captions_path = VOICE_PACK / f"lipsync/openq4_{voice}.lipsync"
     installed = [l for l in valk if l.get("install")]
     shaders: dict[str, list[str]] = {}
     for line in installed:
         shaders.setdefault(line["shader"], []).append(line["target"])
-        take = PACK / line["target"]
+        take = pack_path(line["target"])
         if not take.is_file():
             fail(f"{take.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install)")
         if take.suffix != ".ogg":
@@ -131,14 +142,14 @@ def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
             fail(f"{REPAIRS.name}: re-voiced radio lines must swap after the radio repairs, to their radio copies")
         if 'va( "%s_radio", revoiced )' not in repairs or "Awakening_RevoicedSound(" in radio:
             fail(f"{REPAIRS.name}: the radio must play a line's oq4_<name>_radio copy when it has one")
-        captions = (PACK / f"lipsync/openq4_{voice}.lipsync").read_text(encoding="ascii")
+        captions = (VOICE_PACK / f"lipsync/openq4_{voice}.lipsync").read_text(encoding="ascii")
         declared = (PACK / f"sound/openq4_{voice}.sndshd").read_text(encoding="ascii")
         for line in valk:
             if not line.get("radio_copy"):
                 continue
             copy = Path(line["target"]).with_name(Path(line["target"]).stem + "_radio.ogg").as_posix()
             body = re.search(r"^sound oq4_" + re.escape(line["shader"]) + r"_radio \{(.*?)^\}", declared, re.M | re.S)
-            if not body or re.findall(r"sound/\S+\.ogg", body.group(1)) != [copy] or not (PACK / copy).is_file():
+            if not body or re.findall(r"sound/\S+\.ogg", body.group(1)) != [copy] or not pack_path(copy).is_file():
                 fail(f"{line['id']}: its radio copy must be installed and declared as oq4_{line['shader']}_radio")
             if f"lipSync subtitle/oq4_{line['shader']}_radio\n" not in captions:
                 fail(f"{line['id']}: its radio copy needs a caption")
@@ -193,8 +204,8 @@ def main() -> int:
             fail(f"{line['id']}: preset must be nexus or monitor, with a hive flag")
         # sound/vo_<name>/ is the engine's dialogue path (captions, Dialogue
         # Volume) that its sound/vo/ language remap leaves alone
-        if not line["target"].startswith("sound/vo_openq4/valkaryne/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/valkaryne/")
+        if not line["target"].startswith("sound/vo/awakening/valkaryne/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/valkaryne/")
         if line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: speech replaces its own shader")
         if not line["id"].startswith("vo_valk_") or not line.get("original"):
@@ -223,6 +234,17 @@ def main() -> int:
 
     check_installed_voice(valk)
 
+    packs = {pack["name"]: pack for pack in json.loads(PACKS_TABLE.read_text(encoding="utf-8"))["packs"]}
+    language = packs.get("zpak_english_awakening.pk4")
+    if not language or language.get("source") != "content/baseoq4/zpak_english_awakening" or not language.get("client_only"):
+        fail(f"{PACKS_TABLE.name}: the Awakening's English voices are the client-only zpak_english_awakening.pk4")
+    for voice in sorted({l["voice"].split(" ")[0] for l in data["lines"] if l.get("install")}):
+        if f"lipsync/openq4_{voice}.lipsync" not in language.get("required_files", []) or \
+                f"sound/openq4_{voice}.sndshd" not in packs["pak3.pk4"].get("required_files", []):
+            fail(f"{PACKS_TABLE.name}: {voice}'s declarations belong in pak3, its lip sync in the language pack")
+    if any((PACK / "sound").glob("vo*/**/*.ogg")):
+        fail("pak3 must not carry voice takes: they are the language pack's")
+
     darn = [l for l in data["lines"] if l["group"] == DARN]
     if len(darn) != 165 or "darnell" not in data.get("voices", {}):
         fail(f"{DARN}: expected his 165 lines and a darnell voice profile, found {len(darn)}")
@@ -231,8 +253,8 @@ def main() -> int:
     for line in darn:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Darnell line is dry or radio and replaces its own shader")
-        if not line["target"].startswith("sound/vo_openq4/darnell/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/darnell/")
+        if not line["target"].startswith("sound/vo/awakening/darnell/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/darnell/")
     for preset in ("human", "radio"):
         if f'preset == "{preset}"' not in tool and f'"{preset}"' not in tool:
             fail(f"{TOOL.name}: no processing for preset {preset}")
@@ -247,8 +269,8 @@ def main() -> int:
     for line in strauss:
         if line["preset"] not in ("human", "tube") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Strauss line is dry or in his tube and replaces its own shader")
-        if not line["id"].startswith("vo_strauss_") or not line["target"].startswith("sound/vo_openq4/strauss/"):
-            fail(f"{line['id']}: speech must be his own and live under sound/vo_openq4/strauss/")
+        if not line["id"].startswith("vo_strauss_") or not line["target"].startswith("sound/vo/awakening/strauss/"):
+            fail(f"{line['id']}: speech must be his own and live under sound/vo/awakening/strauss/")
     table = doc[doc.find("#### " + STRAUSS):]
     if doc.find("#### " + STRAUSS) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(strauss)] != [l["id"] for l in strauss]:
         fail(f"{DOC.name}: the {STRAUSS} table does not list the JSON's entries in order")
@@ -262,8 +284,8 @@ def main() -> int:
             fail(f"{line['id']}: a Tak line is dry or radio and replaces its own shader")
         if line.get("radio_copy") and line["preset"] != "human":
             fail(f"{line['id']}: a radio copy belongs to a line spoken face to face")
-        if not line["target"].startswith("sound/vo_openq4/tak/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/tak/")
+        if not line["target"].startswith("sound/vo/awakening/tak/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/tak/")
         for index, seconds in line.get("static", []):
             if index < 0 or not 0.1 <= seconds <= 2.0:
                 fail(f"{line['id']}: a static point is a word index and 0.1-2 s")
@@ -281,8 +303,8 @@ def main() -> int:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Markswell line is dry or radio and replaces its own shader")
         # the alpha misspells some of his names (vo_makrs_, vo_mairs_): the declaration's speaker tag says whose
-        if not line["target"].startswith("sound/vo_openq4/markswell/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/markswell/")
+        if not line["target"].startswith("sound/vo/awakening/markswell/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/markswell/")
     if sum(l["preset"] == "radio" for l in marks) < 69:
         fail(f"{MARKS}: every line a radio plays (69) must go through the radio")
     table = doc[doc.find("#### " + MARKS):]
@@ -296,8 +318,8 @@ def main() -> int:
     for line in mitch:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Mitchell line is dry or radio and replaces its own shader")
-        if not line["target"].startswith("sound/vo_openq4/mitchell/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/mitchell/")
+        if not line["target"].startswith("sound/vo/awakening/mitchell/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/mitchell/")
     if sum(l["preset"] == "radio" for l in mitch) < 10:
         fail(f"{MITCH}: every line a radio plays (10) must go through the radio")
     table = doc[doc.find("#### " + MITCH):]
@@ -311,8 +333,8 @@ def main() -> int:
     for line in nava:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Navajas line is dry or radio and replaces its own shader")
-        if not line["target"].startswith("sound/vo_openq4/navajas/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/navajas/")
+        if not line["target"].startswith("sound/vo/awakening/navajas/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/navajas/")
         if set(line.get("voice_settings", {})) - {"stability"}:
             fail(f"{line['id']}: a line may only loosen the profile's stability")
     if sum(l["preset"] == "radio" for l in nava) < 19 or not any(l.get("voice_settings") for l in nava):
@@ -330,8 +352,8 @@ def main() -> int:
     for line in dek:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Dekard line is dry or radio and replaces its own shader")
-        if not line["target"].startswith("sound/vo_openq4/dekard/"):
-            fail(f"{line['id']}: speech must live under sound/vo_openq4/dekard/")
+        if not line["target"].startswith("sound/vo/awakening/dekard/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/dekard/")
     if sum(l["preset"] == "radio" for l in dek) != 3:
         fail(f"{DEK}: his three m02 radio calls go through the radio, his wrist-com lines stay dry")
     table = doc[doc.find("#### " + DEK):]

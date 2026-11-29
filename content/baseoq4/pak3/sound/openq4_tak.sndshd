@@ -9,7 +9,7 @@ sound oq4_vo_tak_heycorptak {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_heycorptak.ogg
+	sound/vo/awakening/tak/tak_heycorptak.ogg
 }
 
 sound oq4_vo_tak_yessir1 {
@@ -17,7 +17,7 @@ sound oq4_vo_tak_yessir1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_yessir1.ogg
+	sound/vo/awakening/tak/tak_yessir1.ogg
 }
 
 sound oq4_vo_tak_linesec {
@@ -25,7 +25,7 @@ sound oq4_vo_tak_linesec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_linesec.ogg
+	sound/vo/awakening/tak/tak_linesec.ogg
 }
 
 sound oq4_vo_tak_okmitchout {
@@ -33,7 +33,7 @@ sound oq4_vo_tak_okmitchout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okmitchout.ogg
+	sound/vo/awakening/tak/tak_okmitchout.ogg
 }
 
 sound oq4_vo_tak_outsecsarge {
@@ -41,7 +41,7 @@ sound oq4_vo_tak_outsecsarge {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_outsecsarge.ogg
+	sound/vo/awakening/tak/tak_outsecsarge.ogg
 }
 
 sound oq4_vo_tak_almostth {
@@ -49,7 +49,7 @@ sound oq4_vo_tak_almostth {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almostth.ogg
+	sound/vo/awakening/tak/tak_almostth.ogg
 }
 
 sound oq4_vo_tak_gotitdek {
@@ -57,7 +57,7 @@ sound oq4_vo_tak_gotitdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gotitdek.ogg
+	sound/vo/awakening/tak/tak_gotitdek.ogg
 }
 
 sound oq4_vo_tak_dek1 {
@@ -65,7 +65,7 @@ sound oq4_vo_tak_dek1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dek1.ogg
+	sound/vo/awakening/tak/tak_dek1.ogg
 }
 
 sound oq4_vo_tak_dekthiswy {
@@ -73,7 +73,7 @@ sound oq4_vo_tak_dekthiswy {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekthiswy.ogg
+	sound/vo/awakening/tak/tak_dekthiswy.ogg
 }
 
 sound oq4_vo_tak_quiteop {
@@ -81,7 +81,7 @@ sound oq4_vo_tak_quiteop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_quiteop.ogg
+	sound/vo/awakening/tak/tak_quiteop.ogg
 }
 
 sound oq4_vo_tak_marksregrp {
@@ -89,7 +89,7 @@ sound oq4_vo_tak_marksregrp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_marksregrp.ogg
+	sound/vo/awakening/tak/tak_marksregrp.ogg
 }
 
 sound oq4_vo_tak_dntrecallsci {
@@ -97,7 +97,7 @@ sound oq4_vo_tak_dntrecallsci {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dntrecallsci.ogg
+	sound/vo/awakening/tak/tak_dntrecallsci.ogg
 }
 
 sound oq4_vo_tak_strg1 {
@@ -105,7 +105,7 @@ sound oq4_vo_tak_strg1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strg1.ogg
+	sound/vo/awakening/tak/tak_strg1.ogg
 }
 
 sound oq4_vo_tak_openfr1 {
@@ -113,7 +113,7 @@ sound oq4_vo_tak_openfr1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_openfr1.ogg
+	sound/vo/awakening/tak/tak_openfr1.ogg
 }
 
 sound oq4_vo_tak_lookout1 {
@@ -121,7 +121,7 @@ sound oq4_vo_tak_lookout1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lookout1.ogg
+	sound/vo/awakening/tak/tak_lookout1.ogg
 }
 
 sound oq4_vo_tak_deklkout1 {
@@ -129,7 +129,7 @@ sound oq4_vo_tak_deklkout1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_deklkout1.ogg
+	sound/vo/awakening/tak/tak_deklkout1.ogg
 }
 
 sound oq4_vo_tak_kpmov2 {
@@ -137,7 +137,7 @@ sound oq4_vo_tak_kpmov2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_kpmov2.ogg
+	sound/vo/awakening/tak/tak_kpmov2.ogg
 }
 
 sound oq4_vo_tak_almsthr2 {
@@ -145,7 +145,7 @@ sound oq4_vo_tak_almsthr2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almsthr2.ogg
+	sound/vo/awakening/tak/tak_almsthr2.ogg
 }
 
 sound oq4_vo_tak_tkcov2 {
@@ -153,7 +153,7 @@ sound oq4_vo_tak_tkcov2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tkcov2.ogg
+	sound/vo/awakening/tak/tak_tkcov2.ogg
 }
 
 sound oq4_vo_tak_strgturrs2 {
@@ -161,7 +161,7 @@ sound oq4_vo_tak_strgturrs2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strgturrs2.ogg
+	sound/vo/awakening/tak/tak_strgturrs2.ogg
 }
 
 sound oq4_vo_tak_letsgetwlk {
@@ -169,7 +169,7 @@ sound oq4_vo_tak_letsgetwlk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letsgetwlk.ogg
+	sound/vo/awakening/tak/tak_letsgetwlk.ogg
 }
 
 sound oq4_vo_tak_letsget1walk {
@@ -177,7 +177,7 @@ sound oq4_vo_tak_letsget1walk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letsget1walk.ogg
+	sound/vo/awakening/tak/tak_letsget1walk.ogg
 }
 
 sound oq4_vo_tak_ihopethosewl {
@@ -185,7 +185,7 @@ sound oq4_vo_tak_ihopethosewl {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ihopethosewl.ogg
+	sound/vo/awakening/tak/tak_ihopethosewl.ogg
 }
 
 sound oq4_vo_tak_ihopethat {
@@ -193,7 +193,7 @@ sound oq4_vo_tak_ihopethat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ihopethat.ogg
+	sound/vo/awakening/tak/tak_ihopethat.ogg
 }
 
 sound oq4_vo_tak_weneedmvsrg {
@@ -201,7 +201,7 @@ sound oq4_vo_tak_weneedmvsrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_weneedmvsrg.ogg
+	sound/vo/awakening/tak/tak_weneedmvsrg.ogg
 }
 
 sound oq4_vo_tak_alwaysblow {
@@ -209,7 +209,7 @@ sound oq4_vo_tak_alwaysblow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_alwaysblow.ogg
+	sound/vo/awakening/tak/tak_alwaysblow.ogg
 }
 
 sound oq4_vo_tak_gimmeasec {
@@ -217,7 +217,7 @@ sound oq4_vo_tak_gimmeasec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gimmeasec.ogg
+	sound/vo/awakening/tak/tak_gimmeasec.ogg
 }
 
 sound oq4_vo_tak_therewego {
@@ -225,7 +225,7 @@ sound oq4_vo_tak_therewego {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_therewego.ogg
+	sound/vo/awakening/tak/tak_therewego.ogg
 }
 
 sound oq4_vo_tak_whoa {
@@ -233,7 +233,7 @@ sound oq4_vo_tak_whoa {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whoa.ogg
+	sound/vo/awakening/tak/tak_whoa.ogg
 }
 
 sound oq4_vo_tak_whewcls {
@@ -241,7 +241,7 @@ sound oq4_vo_tak_whewcls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whewcls.ogg
+	sound/vo/awakening/tak/tak_whewcls.ogg
 }
 
 sound oq4_vo_tak_whattht {
@@ -249,7 +249,7 @@ sound oq4_vo_tak_whattht {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whattht.ogg
+	sound/vo/awakening/tak/tak_whattht.ogg
 }
 
 sound oq4_vo_tak_strggweapnseen {
@@ -257,7 +257,7 @@ sound oq4_vo_tak_strggweapnseen {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strggweapnseen.ogg
+	sound/vo/awakening/tak/tak_strggweapnseen.ogg
 }
 
 sound oq4_vo_tak_notfrmhr {
@@ -265,7 +265,7 @@ sound oq4_vo_tak_notfrmhr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_notfrmhr.ogg
+	sound/vo/awakening/tak/tak_notfrmhr.ogg
 }
 
 sound oq4_vo_tak_letmegetbr {
@@ -273,7 +273,7 @@ sound oq4_vo_tak_letmegetbr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letmegetbr.ogg
+	sound/vo/awakening/tak/tak_letmegetbr.ogg
 }
 
 sound oq4_vo_tak_almskeepoff {
@@ -281,7 +281,7 @@ sound oq4_vo_tak_almskeepoff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almskeepoff.ogg
+	sound/vo/awakening/tak/tak_almskeepoff.ogg
 }
 
 sound oq4_vo_tak_navaclrdeb {
@@ -289,7 +289,7 @@ sound oq4_vo_tak_navaclrdeb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_navaclrdeb.ogg
+	sound/vo/awakening/tak/tak_navaclrdeb.ogg
 }
 
 sound oq4_vo_tak_getttherdiff {
@@ -297,7 +297,7 @@ sound oq4_vo_tak_getttherdiff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_getttherdiff.ogg
+	sound/vo/awakening/tak/tak_getttherdiff.ogg
 }
 
 sound oq4_vo_tak_thatcoldfire {
@@ -305,7 +305,7 @@ sound oq4_vo_tak_thatcoldfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatcoldfire.ogg
+	sound/vo/awakening/tak/tak_thatcoldfire.ogg
 }
 
 sound oq4_vo_tak_dekclrfirecld {
@@ -313,7 +313,7 @@ sound oq4_vo_tak_dekclrfirecld {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekclrfirecld.ogg
+	sound/vo/awakening/tak/tak_dekclrfirecld.ogg
 }
 
 sound oq4_vo_tak_goodjbdek {
@@ -321,7 +321,7 @@ sound oq4_vo_tak_goodjbdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_goodjbdek.ogg
+	sound/vo/awakening/tak/tak_goodjbdek.ogg
 }
 
 sound oq4_vo_tak_ltrazor16 {
@@ -329,7 +329,7 @@ sound oq4_vo_tak_ltrazor16 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ltrazor16.ogg
+	sound/vo/awakening/tak/tak_ltrazor16.ogg
 }
 
 sound oq4_vo_tak_whthelltht {
@@ -337,7 +337,7 @@ sound oq4_vo_tak_whthelltht {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whthelltht.ogg
+	sound/vo/awakening/tak/tak_whthelltht.ogg
 }
 
 sound oq4_vo_tak_thertheyr {
@@ -345,7 +345,7 @@ sound oq4_vo_tak_thertheyr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thertheyr.ogg
+	sound/vo/awakening/tak/tak_thertheyr.ogg
 }
 
 sound oq4_vo_tak_thereitis {
@@ -353,7 +353,7 @@ sound oq4_vo_tak_thereitis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thereitis.ogg
+	sound/vo/awakening/tak/tak_thereitis.ogg
 }
 
 sound oq4_vo_tak_nahweapgonline {
@@ -361,7 +361,7 @@ sound oq4_vo_tak_nahweapgonline {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_nahweapgonline.ogg
+	sound/vo/awakening/tak/tak_nahweapgonline.ogg
 }
 
 sound oq4_vo_tak_nahweapgon2 {
@@ -369,7 +369,7 @@ sound oq4_vo_tak_nahweapgon2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_nahweapgon2.ogg
+	sound/vo/awakening/tak/tak_nahweapgon2.ogg
 }
 
 sound oq4_vo_tak_gotit1 {
@@ -377,7 +377,7 @@ sound oq4_vo_tak_gotit1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gotit1.ogg
+	sound/vo/awakening/tak/tak_gotit1.ogg
 }
 
 sound oq4_vo_tak_dekgetwlk {
@@ -385,7 +385,7 @@ sound oq4_vo_tak_dekgetwlk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekgetwlk.ogg
+	sound/vo/awakening/tak/tak_dekgetwlk.ogg
 }
 
 sound oq4_vo_tak_okactuator {
@@ -393,7 +393,7 @@ sound oq4_vo_tak_okactuator {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okactuator.ogg
+	sound/vo/awakening/tak/tak_okactuator.ogg
 }
 
 sound oq4_vo_tak_pwr25 {
@@ -401,7 +401,7 @@ sound oq4_vo_tak_pwr25 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pwr25.ogg
+	sound/vo/awakening/tak/tak_pwr25.ogg
 }
 
 sound oq4_vo_tak_pwr50 {
@@ -409,7 +409,7 @@ sound oq4_vo_tak_pwr50 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pwr50.ogg
+	sound/vo/awakening/tak/tak_pwr50.ogg
 }
 
 sound oq4_vo_tak_pwr75 {
@@ -417,7 +417,7 @@ sound oq4_vo_tak_pwr75 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pwr75.ogg
+	sound/vo/awakening/tak/tak_pwr75.ogg
 }
 
 sound oq4_vo_tak_drivepist {
@@ -425,7 +425,7 @@ sound oq4_vo_tak_drivepist {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_drivepist.ogg
+	sound/vo/awakening/tak/tak_drivepist.ogg
 }
 
 sound oq4_vo_tak_walknrlyfun {
@@ -433,7 +433,7 @@ sound oq4_vo_tak_walknrlyfun {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_walknrlyfun.ogg
+	sound/vo/awakening/tak/tak_walknrlyfun.ogg
 }
 
 sound oq4_vo_tak_walknumonefun {
@@ -441,7 +441,7 @@ sound oq4_vo_tak_walknumonefun {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_walknumonefun.ogg
+	sound/vo/awakening/tak/tak_walknumonefun.ogg
 }
 
 sound oq4_vo_tak_rogerthat {
@@ -449,7 +449,7 @@ sound oq4_vo_tak_rogerthat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_rogerthat.ogg
+	sound/vo/awakening/tak/tak_rogerthat.ogg
 }
 
 sound oq4_vo_tak_dekgoodtogo {
@@ -457,7 +457,7 @@ sound oq4_vo_tak_dekgoodtogo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekgoodtogo.ogg
+	sound/vo/awakening/tak/tak_dekgoodtogo.ogg
 }
 
 sound oq4_vo_tak_goodholdwlk {
@@ -465,7 +465,7 @@ sound oq4_vo_tak_goodholdwlk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_goodholdwlk.ogg
+	sound/vo/awakening/tak/tak_goodholdwlk.ogg
 }
 
 sound oq4_vo_tak_thiswlkbetter {
@@ -473,7 +473,7 @@ sound oq4_vo_tak_thiswlkbetter {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thiswlkbetter.ogg
+	sound/vo/awakening/tak/tak_thiswlkbetter.ogg
 }
 
 sound oq4_vo_tak_keepoff2 {
@@ -481,7 +481,7 @@ sound oq4_vo_tak_keepoff2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_keepoff2.ogg
+	sound/vo/awakening/tak/tak_keepoff2.ogg
 }
 
 sound oq4_vo_tak_babyalive {
@@ -489,7 +489,7 @@ sound oq4_vo_tak_babyalive {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_babyalive.ogg
+	sound/vo/awakening/tak/tak_babyalive.ogg
 }
 
 sound oq4_vo_tak_okdekpoint {
@@ -497,7 +497,7 @@ sound oq4_vo_tak_okdekpoint {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okdekpoint.ogg
+	sound/vo/awakening/tak/tak_okdekpoint.ogg
 }
 
 sound oq4_vo_tak_ltsgo2 {
@@ -505,7 +505,7 @@ sound oq4_vo_tak_ltsgo2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ltsgo2.ogg
+	sound/vo/awakening/tak/tak_ltsgo2.ogg
 }
 
 sound oq4_vo_tak_ltsgo2_radio {
@@ -513,7 +513,7 @@ sound oq4_vo_tak_ltsgo2_radio {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ltsgo2_radio.ogg
+	sound/vo/awakening/tak/tak_ltsgo2_radio.ogg
 }
 
 sound oq4_vo_tak_turrdis {
@@ -521,7 +521,7 @@ sound oq4_vo_tak_turrdis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_turrdis.ogg
+	sound/vo/awakening/tak/tak_turrdis.ogg
 }
 
 sound oq4_vo_tak_igotone2 {
@@ -529,7 +529,7 @@ sound oq4_vo_tak_igotone2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_igotone2.ogg
+	sound/vo/awakening/tak/tak_igotone2.ogg
 }
 
 sound oq4_vo_tak_turrdown {
@@ -537,7 +537,7 @@ sound oq4_vo_tak_turrdown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_turrdown.ogg
+	sound/vo/awakening/tak/tak_turrdown.ogg
 }
 
 sound oq4_vo_tak_tre_moving {
@@ -545,7 +545,7 @@ sound oq4_vo_tak_tre_moving {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_moving.ogg
+	sound/vo/awakening/tak/tak_tre_moving.ogg
 }
 
 sound oq4_vo_tak_tre_moving2 {
@@ -553,7 +553,7 @@ sound oq4_vo_tak_tre_moving2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_moving2.ogg
+	sound/vo/awakening/tak/tak_tre_moving2.ogg
 }
 
 sound oq4_vo_tak_tre_dekardgo {
@@ -561,7 +561,7 @@ sound oq4_vo_tak_tre_dekardgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_dekardgo.ogg
+	sound/vo/awakening/tak/tak_tre_dekardgo.ogg
 }
 
 sound oq4_vo_tak_tre_rightbehind {
@@ -569,7 +569,7 @@ sound oq4_vo_tak_tre_rightbehind {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_rightbehind.ogg
+	sound/vo/awakening/tak/tak_tre_rightbehind.ogg
 }
 
 sound oq4_vo_tak_tre_goatlas {
@@ -577,7 +577,7 @@ sound oq4_vo_tak_tre_goatlas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_goatlas.ogg
+	sound/vo/awakening/tak/tak_tre_goatlas.ogg
 }
 
 sound oq4_vo_tak_tre_stop {
@@ -585,7 +585,7 @@ sound oq4_vo_tak_tre_stop {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_stop.ogg
+	sound/vo/awakening/tak/tak_tre_stop.ogg
 }
 
 sound oq4_vo_tak_tre_shitwalker {
@@ -593,7 +593,7 @@ sound oq4_vo_tak_tre_shitwalker {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_shitwalker.ogg
+	sound/vo/awakening/tak/tak_tre_shitwalker.ogg
 }
 
 sound oq4_vo_tak_tre_needocver {
@@ -601,7 +601,7 @@ sound oq4_vo_tak_tre_needocver {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_needocver.ogg
+	sound/vo/awakening/tak/tak_tre_needocver.ogg
 }
 
 sound oq4_vo_tak_tre_urgmove {
@@ -609,7 +609,7 @@ sound oq4_vo_tak_tre_urgmove {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_urgmove.ogg
+	sound/vo/awakening/tak/tak_tre_urgmove.ogg
 }
 
 sound oq4_vo_tak_tre_legstuck {
@@ -617,7 +617,7 @@ sound oq4_vo_tak_tre_legstuck {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_legstuck.ogg
+	sound/vo/awakening/tak/tak_tre_legstuck.ogg
 }
 
 sound oq4_vo_dar_tre_urgmove2 {
@@ -625,7 +625,7 @@ sound oq4_vo_dar_tre_urgmove2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/dar_tre_urgmove2.ogg
+	sound/vo/awakening/tak/dar_tre_urgmove2.ogg
 }
 
 sound oq4_vo_tak_tre_legmoved {
@@ -633,7 +633,7 @@ sound oq4_vo_tak_tre_legmoved {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_legmoved.ogg
+	sound/vo/awakening/tak/tak_tre_legmoved.ogg
 }
 
 sound oq4_vo_tak_tre_secdoor {
@@ -641,7 +641,7 @@ sound oq4_vo_tak_tre_secdoor {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_secdoor.ogg
+	sound/vo/awakening/tak/tak_tre_secdoor.ogg
 }
 
 sound oq4_vo_tak_tre_accesspanel {
@@ -649,7 +649,7 @@ sound oq4_vo_tak_tre_accesspanel {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_accesspanel.ogg
+	sound/vo/awakening/tak/tak_tre_accesspanel.ogg
 }
 
 sound oq4_vo_tak_tre_lockedout {
@@ -657,7 +657,7 @@ sound oq4_vo_tak_tre_lockedout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_lockedout.ogg
+	sound/vo/awakening/tak/tak_tre_lockedout.ogg
 }
 
 sound oq4_vo_tak_tre_hallwayfire {
@@ -665,7 +665,7 @@ sound oq4_vo_tak_tre_hallwayfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_hallwayfire.ogg
+	sound/vo/awakening/tak/tak_tre_hallwayfire.ogg
 }
 
 sound oq4_vo_tak_tre_stroggweapon {
@@ -673,7 +673,7 @@ sound oq4_vo_tak_tre_stroggweapon {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_stroggweapon.ogg
+	sound/vo/awakening/tak/tak_tre_stroggweapon.ogg
 }
 
 sound oq4_vo_tak_tre_stroggweapon2 {
@@ -681,7 +681,7 @@ sound oq4_vo_tak_tre_stroggweapon2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_stroggweapon2.ogg
+	sound/vo/awakening/tak/tak_tre_stroggweapon2.ogg
 }
 
 sound oq4_vo_tak_tre_bypassremind {
@@ -689,7 +689,7 @@ sound oq4_vo_tak_tre_bypassremind {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_bypassremind.ogg
+	sound/vo/awakening/tak/tak_tre_bypassremind.ogg
 }
 
 sound oq4_vo_tak_tre_holdup {
@@ -697,7 +697,7 @@ sound oq4_vo_tak_tre_holdup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_holdup.ogg
+	sound/vo/awakening/tak/tak_tre_holdup.ogg
 }
 
 sound oq4_vo_tak_tre_bypassremind2 {
@@ -705,7 +705,7 @@ sound oq4_vo_tak_tre_bypassremind2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_bypassremind2.ogg
+	sound/vo/awakening/tak/tak_tre_bypassremind2.ogg
 }
 
 sound oq4_vo_tak_tre_thatdidit {
@@ -713,7 +713,7 @@ sound oq4_vo_tak_tre_thatdidit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_thatdidit.ogg
+	sound/vo/awakening/tak/tak_tre_thatdidit.ogg
 }
 
 sound oq4_vo_tak_tre_getback {
@@ -721,7 +721,7 @@ sound oq4_vo_tak_tre_getback {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_getback.ogg
+	sound/vo/awakening/tak/tak_tre_getback.ogg
 }
 
 sound oq4_vo_tak_tre_waiting {
@@ -729,7 +729,7 @@ sound oq4_vo_tak_tre_waiting {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_waiting.ogg
+	sound/vo/awakening/tak/tak_tre_waiting.ogg
 }
 
 sound oq4_vo_tak_tre_opening {
@@ -737,7 +737,7 @@ sound oq4_vo_tak_tre_opening {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tre_opening.ogg
+	sound/vo/awakening/tak/tak_tre_opening.ogg
 }
 
 sound oq4_vo_tak_holdupdek {
@@ -745,7 +745,7 @@ sound oq4_vo_tak_holdupdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holdupdek.ogg
+	sound/vo/awakening/tak/tak_holdupdek.ogg
 }
 
 sound oq4_vo_tak_okdngren {
@@ -753,7 +753,7 @@ sound oq4_vo_tak_okdngren {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okdngren.ogg
+	sound/vo/awakening/tak/tak_okdngren.ogg
 }
 
 sound oq4_vo_tak_strgmine {
@@ -761,7 +761,7 @@ sound oq4_vo_tak_strgmine {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strgmine.ogg
+	sound/vo/awakening/tak/tak_strgmine.ogg
 }
 
 sound oq4_vo_tak_triandamn {
@@ -769,7 +769,7 @@ sound oq4_vo_tak_triandamn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_triandamn.ogg
+	sound/vo/awakening/tak/tak_triandamn.ogg
 }
 
 sound oq4_vo_tak_whenplcgo {
@@ -777,7 +777,7 @@ sound oq4_vo_tak_whenplcgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whenplcgo.ogg
+	sound/vo/awakening/tak/tak_whenplcgo.ogg
 }
 
 sound oq4_vo_tak_holshitdead {
@@ -785,7 +785,7 @@ sound oq4_vo_tak_holshitdead {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holshitdead.ogg
+	sound/vo/awakening/tak/tak_holshitdead.ogg
 }
 
 sound oq4_vo_tak_letmegetdr {
@@ -793,7 +793,7 @@ sound oq4_vo_tak_letmegetdr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letmegetdr.ogg
+	sound/vo/awakening/tak/tak_letmegetdr.ogg
 }
 
 sound oq4_vo_tak_done3 {
@@ -801,7 +801,7 @@ sound oq4_vo_tak_done3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_done3.ogg
+	sound/vo/awakening/tak/tak_done3.ogg
 }
 
 sound oq4_vo_tak_hmmletmesee {
@@ -809,7 +809,7 @@ sound oq4_vo_tak_hmmletmesee {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hmmletmesee.ogg
+	sound/vo/awakening/tak/tak_hmmletmesee.ogg
 }
 
 sound oq4_vo_tak_herekedshoots {
@@ -817,7 +817,7 @@ sound oq4_vo_tak_herekedshoots {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_herekedshoots.ogg
+	sound/vo/awakening/tak/tak_herekedshoots.ogg
 }
 
 sound oq4_vo_tak_yessir2 {
@@ -825,7 +825,7 @@ sound oq4_vo_tak_yessir2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_yessir2.ogg
+	sound/vo/awakening/tak/tak_yessir2.ogg
 }
 
 sound oq4_vo_tak_genat175 {
@@ -833,7 +833,7 @@ sound oq4_vo_tak_genat175 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_genat175.ogg
+	sound/vo/awakening/tak/tak_genat175.ogg
 }
 
 sound oq4_vo_tak_genreachcrit {
@@ -841,7 +841,7 @@ sound oq4_vo_tak_genreachcrit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_genreachcrit.ogg
+	sound/vo/awakening/tak/tak_genreachcrit.ogg
 }
 
 sound oq4_vo_tak_thatgenfall {
@@ -849,7 +849,7 @@ sound oq4_vo_tak_thatgenfall {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatgenfall.ogg
+	sound/vo/awakening/tak/tak_thatgenfall.ogg
 }
 
 sound oq4_vo_tak_gen1failred {
@@ -857,7 +857,7 @@ sound oq4_vo_tak_gen1failred {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gen1failred.ogg
+	sound/vo/awakening/tak/tak_gen1failred.ogg
 }
 
 sound oq4_vo_tak_andgen2fail {
@@ -865,7 +865,7 @@ sound oq4_vo_tak_andgen2fail {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_andgen2fail.ogg
+	sound/vo/awakening/tak/tak_andgen2fail.ogg
 }
 
 sound oq4_vo_tak_letsmvdrn {
@@ -873,7 +873,7 @@ sound oq4_vo_tak_letsmvdrn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letsmvdrn.ogg
+	sound/vo/awakening/tak/tak_letsmvdrn.ogg
 }
 
 sound oq4_vo_tak_sothisfirst {
@@ -881,7 +881,7 @@ sound oq4_vo_tak_sothisfirst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sothisfirst.ogg
+	sound/vo/awakening/tak/tak_sothisfirst.ogg
 }
 
 sound oq4_vo_tak_darnearth {
@@ -889,7 +889,7 @@ sound oq4_vo_tak_darnearth {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_darnearth.ogg
+	sound/vo/awakening/tak/tak_darnearth.ogg
 }
 
 sound oq4_vo_tak_wowtermseen {
@@ -897,7 +897,7 @@ sound oq4_vo_tak_wowtermseen {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wowtermseen.ogg
+	sound/vo/awakening/tak/tak_wowtermseen.ogg
 }
 
 sound oq4_vo_tak_keepemoff {
@@ -905,7 +905,7 @@ sound oq4_vo_tak_keepemoff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_keepemoff.ogg
+	sound/vo/awakening/tak/tak_keepemoff.ogg
 }
 
 sound oq4_vo_tak_ltaccord {
@@ -913,7 +913,7 @@ sound oq4_vo_tak_ltaccord {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ltaccord.ogg
+	sound/vo/awakening/tak/tak_ltaccord.ogg
 }
 
 sound oq4_vo_tak_whoawallsraw {
@@ -921,7 +921,7 @@ sound oq4_vo_tak_whoawallsraw {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whoawallsraw.ogg
+	sound/vo/awakening/tak/tak_whoawallsraw.ogg
 }
 
 sound oq4_vo_tak_weneedfing {
@@ -929,7 +929,7 @@ sound oq4_vo_tak_weneedfing {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_weneedfing.ogg
+	sound/vo/awakening/tak/tak_weneedfing.ogg
 }
 
 sound oq4_vo_tak_ificanget {
@@ -937,7 +937,7 @@ sound oq4_vo_tak_ificanget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ificanget.ogg
+	sound/vo/awakening/tak/tak_ificanget.ogg
 }
 
 sound oq4_vo_tak_watchfire {
@@ -945,7 +945,7 @@ sound oq4_vo_tak_watchfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_watchfire.ogg
+	sound/vo/awakening/tak/tak_watchfire.ogg
 }
 
 sound oq4_vo_tak_trianthuns {
@@ -953,7 +953,7 @@ sound oq4_vo_tak_trianthuns {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_trianthuns.ogg
+	sound/vo/awakening/tak/tak_trianthuns.ogg
 }
 
 sound oq4_vo_tak_ok3 {
@@ -961,7 +961,7 @@ sound oq4_vo_tak_ok3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ok3.ogg
+	sound/vo/awakening/tak/tak_ok3.ogg
 }
 
 sound oq4_vo_tak_noidntsee {
@@ -969,7 +969,7 @@ sound oq4_vo_tak_noidntsee {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_noidntsee.ogg
+	sound/vo/awakening/tak/tak_noidntsee.ogg
 }
 
 sound oq4_vo_tak_comnexus {
@@ -977,7 +977,7 @@ sound oq4_vo_tak_comnexus {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_comnexus.ogg
+	sound/vo/awakening/tak/tak_comnexus.ogg
 }
 
 sound oq4_vo_tak_ifnavabr {
@@ -985,7 +985,7 @@ sound oq4_vo_tak_ifnavabr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ifnavabr.ogg
+	sound/vo/awakening/tak/tak_ifnavabr.ogg
 }
 
 sound oq4_vo_tak_speaknava {
@@ -993,7 +993,7 @@ sound oq4_vo_tak_speaknava {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_speaknava.ogg
+	sound/vo/awakening/tak/tak_speaknava.ogg
 }
 
 sound oq4_vo_tak_anyboderth {
@@ -1001,7 +1001,7 @@ sound oq4_vo_tak_anyboderth {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_anyboderth.ogg
+	sound/vo/awakening/tak/tak_anyboderth.ogg
 }
 
 sound oq4_vo_tak_hmmnexacc {
@@ -1009,7 +1009,7 @@ sound oq4_vo_tak_hmmnexacc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hmmnexacc.ogg
+	sound/vo/awakening/tak/tak_hmmnexacc.ogg
 }
 
 sound oq4_vo_tak_lkarounddek {
@@ -1017,7 +1017,7 @@ sound oq4_vo_tak_lkarounddek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lkarounddek.ogg
+	sound/vo/awakening/tak/tak_lkarounddek.ogg
 }
 
 sound oq4_vo_tak_ltdeki {
@@ -1025,7 +1025,7 @@ sound oq4_vo_tak_ltdeki {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ltdeki.ogg
+	sound/vo/awakening/tak/tak_ltdeki.ogg
 }
 
 sound oq4_vo_tak_rogdek3 {
@@ -1033,7 +1033,7 @@ sound oq4_vo_tak_rogdek3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_rogdek3.ogg
+	sound/vo/awakening/tak/tak_rogdek3.ogg
 }
 
 sound oq4_vo_tak_gooddataacc {
@@ -1041,7 +1041,7 @@ sound oq4_vo_tak_gooddataacc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gooddataacc.ogg
+	sound/vo/awakening/tak/tak_gooddataacc.ogg
 }
 
 sound oq4_vo_tak_swtmoth {
@@ -1049,7 +1049,7 @@ sound oq4_vo_tak_swtmoth {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_swtmoth.ogg
+	sound/vo/awakening/tak/tak_swtmoth.ogg
 }
 
 sound oq4_vo_tak_keepopensome {
@@ -1057,7 +1057,7 @@ sound oq4_vo_tak_keepopensome {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_keepopensome.ogg
+	sound/vo/awakening/tak/tak_keepopensome.ogg
 }
 
 sound oq4_vo_tak_almostdown {
@@ -1065,7 +1065,7 @@ sound oq4_vo_tak_almostdown {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almostdown.ogg
+	sound/vo/awakening/tak/tak_almostdown.ogg
 }
 
 sound oq4_vo_tak_thatdatserious {
@@ -1073,7 +1073,7 @@ sound oq4_vo_tak_thatdatserious {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatdatserious.ogg
+	sound/vo/awakening/tak/tak_thatdatserious.ogg
 }
 
 sound oq4_vo_tak_holysht {
@@ -1081,7 +1081,7 @@ sound oq4_vo_tak_holysht {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holysht.ogg
+	sound/vo/awakening/tak/tak_holysht.ogg
 }
 
 sound oq4_vo_tak_yessfalc {
@@ -1089,7 +1089,7 @@ sound oq4_vo_tak_yessfalc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_yessfalc.ogg
+	sound/vo/awakening/tak/tak_yessfalc.ogg
 }
 
 sound oq4_vo_tak_sciconftac {
@@ -1097,7 +1097,7 @@ sound oq4_vo_tak_sciconftac {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sciconftac.ogg
+	sound/vo/awakening/tak/tak_sciconftac.ogg
 }
 
 sound oq4_vo_tak_straussconv {
@@ -1105,7 +1105,7 @@ sound oq4_vo_tak_straussconv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_straussconv.ogg
+	sound/vo/awakening/tak/tak_straussconv.ogg
 }
 
 sound oq4_vo_tak_straussalive {
@@ -1113,7 +1113,7 @@ sound oq4_vo_tak_straussalive {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_straussalive.ogg
+	sound/vo/awakening/tak/tak_straussalive.ogg
 }
 
 sound oq4_vo_tak_sarge1 {
@@ -1121,7 +1121,7 @@ sound oq4_vo_tak_sarge1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sarge1.ogg
+	sound/vo/awakening/tak/tak_sarge1.ogg
 }
 
 sound oq4_vo_tak_dektherealot {
@@ -1129,7 +1129,7 @@ sound oq4_vo_tak_dektherealot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dektherealot.ogg
+	sound/vo/awakening/tak/tak_dektherealot.ogg
 }
 
 sound oq4_vo_tak_tacnavready {
@@ -1137,7 +1137,7 @@ sound oq4_vo_tak_tacnavready {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tacnavready.ogg
+	sound/vo/awakening/tak/tak_tacnavready.ogg
 }
 
 sound oq4_vo_tak_tactnavradar {
@@ -1145,7 +1145,7 @@ sound oq4_vo_tak_tactnavradar {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_tactnavradar.ogg
+	sound/vo/awakening/tak/tak_tactnavradar.ogg
 }
 
 sound oq4_vo_tak_we75clk {
@@ -1153,7 +1153,7 @@ sound oq4_vo_tak_we75clk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_we75clk.ogg
+	sound/vo/awakening/tak/tak_we75clk.ogg
 }
 
 sound oq4_vo_tak_strgairbursts {
@@ -1161,7 +1161,7 @@ sound oq4_vo_tak_strgairbursts {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strgairbursts.ogg
+	sound/vo/awakening/tak/tak_strgairbursts.ogg
 }
 
 sound oq4_vo_tak_hol60inb {
@@ -1169,7 +1169,7 @@ sound oq4_vo_tak_hol60inb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hol60inb.ogg
+	sound/vo/awakening/tak/tak_hol60inb.ogg
 }
 
 sound oq4_vo_tak_50targ {
@@ -1177,7 +1177,7 @@ sound oq4_vo_tak_50targ {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_50targ.ogg
+	sound/vo/awakening/tak/tak_50targ.ogg
 }
 
 sound oq4_vo_tak_40targ {
@@ -1185,7 +1185,7 @@ sound oq4_vo_tak_40targ {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_40targ.ogg
+	sound/vo/awakening/tak/tak_40targ.ogg
 }
 
 sound oq4_vo_tak_30targ {
@@ -1193,7 +1193,7 @@ sound oq4_vo_tak_30targ {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_30targ.ogg
+	sound/vo/awakening/tak/tak_30targ.ogg
 }
 
 sound oq4_vo_tak_15targ {
@@ -1201,7 +1201,7 @@ sound oq4_vo_tak_15targ {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_15targ.ogg
+	sound/vo/awakening/tak/tak_15targ.ogg
 }
 
 sound oq4_vo_tak_5targ {
@@ -1209,7 +1209,7 @@ sound oq4_vo_tak_5targ {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_5targ.ogg
+	sound/vo/awakening/tak/tak_5targ.ogg
 }
 
 sound oq4_vo_tak_nastyfire {
@@ -1217,7 +1217,7 @@ sound oq4_vo_tak_nastyfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_nastyfire.ogg
+	sound/vo/awakening/tak/tak_nastyfire.ogg
 }
 
 sound oq4_vo_tak_firespread {
@@ -1225,7 +1225,7 @@ sound oq4_vo_tak_firespread {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_firespread.ogg
+	sound/vo/awakening/tak/tak_firespread.ogg
 }
 
 sound oq4_vo_tak_holyshit2 {
@@ -1233,7 +1233,7 @@ sound oq4_vo_tak_holyshit2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holyshit2.ogg
+	sound/vo/awakening/tak/tak_holyshit2.ogg
 }
 
 sound oq4_vo_tak_suppdead {
@@ -1241,7 +1241,7 @@ sound oq4_vo_tak_suppdead {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_suppdead.ogg
+	sound/vo/awakening/tak/tak_suppdead.ogg
 }
 
 sound oq4_vo_tak_trianthtoohot {
@@ -1249,7 +1249,7 @@ sound oq4_vo_tak_trianthtoohot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_trianthtoohot.ogg
+	sound/vo/awakening/tak/tak_trianthtoohot.ogg
 }
 
 sound oq4_vo_tak_cargoaway {
@@ -1257,7 +1257,7 @@ sound oq4_vo_tak_cargoaway {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_cargoaway.ogg
+	sound/vo/awakening/tak/tak_cargoaway.ogg
 }
 
 sound oq4_vo_tak_stroggtrginb {
@@ -1265,7 +1265,7 @@ sound oq4_vo_tak_stroggtrginb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_stroggtrginb.ogg
+	sound/vo/awakening/tak/tak_stroggtrginb.ogg
 }
 
 sound oq4_vo_tak_strggflyers12low {
@@ -1273,7 +1273,7 @@ sound oq4_vo_tak_strggflyers12low {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strggflyers12low.ogg
+	sound/vo/awakening/tak/tak_strggflyers12low.ogg
 }
 
 sound oq4_vo_tak_targs2oclock {
@@ -1281,7 +1281,7 @@ sound oq4_vo_tak_targs2oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_targs2oclock.ogg
+	sound/vo/awakening/tak/tak_targs2oclock.ogg
 }
 
 sound oq4_vo_tak_fly3oclock {
@@ -1289,7 +1289,7 @@ sound oq4_vo_tak_fly3oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_fly3oclock.ogg
+	sound/vo/awakening/tak/tak_fly3oclock.ogg
 }
 
 sound oq4_vo_tak_inb5oclock {
@@ -1297,7 +1297,7 @@ sound oq4_vo_tak_inb5oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_inb5oclock.ogg
+	sound/vo/awakening/tak/tak_inb5oclock.ogg
 }
 
 sound oq4_vo_tak_flyerson6 {
@@ -1305,7 +1305,7 @@ sound oq4_vo_tak_flyerson6 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyerson6.ogg
+	sound/vo/awakening/tak/tak_flyerson6.ogg
 }
 
 sound oq4_vo_tak_cont8oclock {
@@ -1313,7 +1313,7 @@ sound oq4_vo_tak_cont8oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_cont8oclock.ogg
+	sound/vo/awakening/tak/tak_cont8oclock.ogg
 }
 
 sound oq4_vo_tak_flyers9oclock {
@@ -1321,7 +1321,7 @@ sound oq4_vo_tak_flyers9oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyers9oclock.ogg
+	sound/vo/awakening/tak/tak_flyers9oclock.ogg
 }
 
 sound oq4_vo_tak_contact10oclock {
@@ -1329,7 +1329,7 @@ sound oq4_vo_tak_contact10oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contact10oclock.ogg
+	sound/vo/awakening/tak/tak_contact10oclock.ogg
 }
 
 sound oq4_vo_tak_incoming12oclock {
@@ -1337,7 +1337,7 @@ sound oq4_vo_tak_incoming12oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_incoming12oclock.ogg
+	sound/vo/awakening/tak/tak_incoming12oclock.ogg
 }
 
 sound oq4_vo_tak_strgvec90m315 {
@@ -1345,7 +1345,7 @@ sound oq4_vo_tak_strgvec90m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strgvec90m315.ogg
+	sound/vo/awakening/tak/tak_strgvec90m315.ogg
 }
 
 sound oq4_vo_tak_targsb135m315 {
@@ -1353,7 +1353,7 @@ sound oq4_vo_tak_targsb135m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_targsb135m315.ogg
+	sound/vo/awakening/tak/tak_targsb135m315.ogg
 }
 
 sound oq4_vo_tak_flyers180m380 {
@@ -1361,7 +1361,7 @@ sound oq4_vo_tak_flyers180m380 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyers180m380.ogg
+	sound/vo/awakening/tak/tak_flyers180m380.ogg
 }
 
 sound oq4_vo_tak_inbound225m300 {
@@ -1369,7 +1369,7 @@ sound oq4_vo_tak_inbound225m300 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_inbound225m300.ogg
+	sound/vo/awakening/tak/tak_inbound225m300.ogg
 }
 
 sound oq4_vo_tak_flyersi270m315 {
@@ -1377,7 +1377,7 @@ sound oq4_vo_tak_flyersi270m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersi270m315.ogg
+	sound/vo/awakening/tak/tak_flyersi270m315.ogg
 }
 
 sound oq4_vo_tak_contact315m380 {
@@ -1385,7 +1385,7 @@ sound oq4_vo_tak_contact315m380 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contact315m380.ogg
+	sound/vo/awakening/tak/tak_contact315m380.ogg
 }
 
 sound oq4_vo_tak_flyersiv360m315 {
@@ -1393,7 +1393,7 @@ sound oq4_vo_tak_flyersiv360m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersiv360m315.ogg
+	sound/vo/awakening/tak/tak_flyersiv360m315.ogg
 }
 
 sound oq4_vo_tak_contact45m330 {
@@ -1401,7 +1401,7 @@ sound oq4_vo_tak_contact45m330 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contact45m330.ogg
+	sound/vo/awakening/tak/tak_contact45m330.ogg
 }
 
 sound oq4_vo_tak_incomingv90 {
@@ -1409,7 +1409,7 @@ sound oq4_vo_tak_incomingv90 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_incomingv90.ogg
+	sound/vo/awakening/tak/tak_incomingv90.ogg
 }
 
 sound oq4_vo_tak_targb135 {
@@ -1417,7 +1417,7 @@ sound oq4_vo_tak_targb135 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_targb135.ogg
+	sound/vo/awakening/tak/tak_targb135.ogg
 }
 
 sound oq4_vo_tak_flyersv180 {
@@ -1425,7 +1425,7 @@ sound oq4_vo_tak_flyersv180 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersv180.ogg
+	sound/vo/awakening/tak/tak_flyersv180.ogg
 }
 
 sound oq4_vo_tak_inboundv225 {
@@ -1433,7 +1433,7 @@ sound oq4_vo_tak_inboundv225 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_inboundv225.ogg
+	sound/vo/awakening/tak/tak_inboundv225.ogg
 }
 
 sound oq4_vo_tak_flyersv270m315 {
@@ -1441,7 +1441,7 @@ sound oq4_vo_tak_flyersv270m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersv270m315.ogg
+	sound/vo/awakening/tak/tak_flyersv270m315.ogg
 }
 
 sound oq4_vo_tak_contactb315 {
@@ -1449,7 +1449,7 @@ sound oq4_vo_tak_contactb315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contactb315.ogg
+	sound/vo/awakening/tak/tak_contactb315.ogg
 }
 
 sound oq4_vo_tak_flyersv360m315 {
@@ -1457,7 +1457,7 @@ sound oq4_vo_tak_flyersv360m315 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersv360m315.ogg
+	sound/vo/awakening/tak/tak_flyersv360m315.ogg
 }
 
 sound oq4_vo_tak_contactv45 {
@@ -1465,7 +1465,7 @@ sound oq4_vo_tak_contactv45 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contactv45.ogg
+	sound/vo/awakening/tak/tak_contactv45.ogg
 }
 
 sound oq4_vo_tak_dest12oclock {
@@ -1473,7 +1473,7 @@ sound oq4_vo_tak_dest12oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest12oclock.ogg
+	sound/vo/awakening/tak/tak_dest12oclock.ogg
 }
 
 sound oq4_vo_tak_dest2oclock {
@@ -1481,7 +1481,7 @@ sound oq4_vo_tak_dest2oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest2oclock.ogg
+	sound/vo/awakening/tak/tak_dest2oclock.ogg
 }
 
 sound oq4_vo_tak_dest3oclock {
@@ -1489,7 +1489,7 @@ sound oq4_vo_tak_dest3oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest3oclock.ogg
+	sound/vo/awakening/tak/tak_dest3oclock.ogg
 }
 
 sound oq4_vo_tak_dest5oclock {
@@ -1497,7 +1497,7 @@ sound oq4_vo_tak_dest5oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest5oclock.ogg
+	sound/vo/awakening/tak/tak_dest5oclock.ogg
 }
 
 sound oq4_vo_tak_dest6oclock {
@@ -1505,7 +1505,7 @@ sound oq4_vo_tak_dest6oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest6oclock.ogg
+	sound/vo/awakening/tak/tak_dest6oclock.ogg
 }
 
 sound oq4_vo_tak_dest8oclock {
@@ -1513,7 +1513,7 @@ sound oq4_vo_tak_dest8oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest8oclock.ogg
+	sound/vo/awakening/tak/tak_dest8oclock.ogg
 }
 
 sound oq4_vo_tak_dest9oclock {
@@ -1521,7 +1521,7 @@ sound oq4_vo_tak_dest9oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest9oclock.ogg
+	sound/vo/awakening/tak/tak_dest9oclock.ogg
 }
 
 sound oq4_vo_tak_dest10oclock {
@@ -1529,7 +1529,7 @@ sound oq4_vo_tak_dest10oclock {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest10oclock.ogg
+	sound/vo/awakening/tak/tak_dest10oclock.ogg
 }
 
 sound oq4_vo_tak_dest12oclock2 {
@@ -1537,7 +1537,7 @@ sound oq4_vo_tak_dest12oclock2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dest12oclock2.ogg
+	sound/vo/awakening/tak/tak_dest12oclock2.ogg
 }
 
 sound oq4_vo_tak_flyersv90m45 {
@@ -1545,7 +1545,7 @@ sound oq4_vo_tak_flyersv90m45 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersv90m45.ogg
+	sound/vo/awakening/tak/tak_flyersv90m45.ogg
 }
 
 sound oq4_vo_tak_targs135m35 {
@@ -1553,7 +1553,7 @@ sound oq4_vo_tak_targs135m35 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_targs135m35.ogg
+	sound/vo/awakening/tak/tak_targs135m35.ogg
 }
 
 sound oq4_vo_tak_flyers180m50 {
@@ -1561,7 +1561,7 @@ sound oq4_vo_tak_flyers180m50 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyers180m50.ogg
+	sound/vo/awakening/tak/tak_flyers180m50.ogg
 }
 
 sound oq4_vo_tak_inbound225m45 {
@@ -1569,7 +1569,7 @@ sound oq4_vo_tak_inbound225m45 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_inbound225m45.ogg
+	sound/vo/awakening/tak/tak_inbound225m45.ogg
 }
 
 sound oq4_vo_tak_flyersv270m45 {
@@ -1577,7 +1577,7 @@ sound oq4_vo_tak_flyersv270m45 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyersv270m45.ogg
+	sound/vo/awakening/tak/tak_flyersv270m45.ogg
 }
 
 sound oq4_vo_tak_contact315m50 {
@@ -1585,7 +1585,7 @@ sound oq4_vo_tak_contact315m50 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contact315m50.ogg
+	sound/vo/awakening/tak/tak_contact315m50.ogg
 }
 
 sound oq4_vo_tak_flyers360m45 {
@@ -1593,7 +1593,7 @@ sound oq4_vo_tak_flyers360m45 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_flyers360m45.ogg
+	sound/vo/awakening/tak/tak_flyers360m45.ogg
 }
 
 sound oq4_vo_tak_contact45m30 {
@@ -1601,7 +1601,7 @@ sound oq4_vo_tak_contact45m30 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_contact45m30.ogg
+	sound/vo/awakening/tak/tak_contact45m30.ogg
 }
 
 sound oq4_vo_tak_multtargallq {
@@ -1609,7 +1609,7 @@ sound oq4_vo_tak_multtargallq {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_multtargallq.ogg
+	sound/vo/awakening/tak/tak_multtargallq.ogg
 }
 
 sound oq4_vo_tak_toomany {
@@ -1617,7 +1617,7 @@ sound oq4_vo_tak_toomany {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_toomany.ogg
+	sound/vo/awakening/tak/tak_toomany.ogg
 }
 
 sound oq4_vo_tak_multtargallvec {
@@ -1625,7 +1625,7 @@ sound oq4_vo_tak_multtargallvec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_multtargallvec.ogg
+	sound/vo/awakening/tak/tak_multtargallvec.ogg
 }
 
 sound oq4_vo_tak_theyeveryw {
@@ -1633,7 +1633,7 @@ sound oq4_vo_tak_theyeveryw {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_theyeveryw.ogg
+	sound/vo/awakening/tak/tak_theyeveryw.ogg
 }
 
 sound oq4_vo_tak_shitpassair {
@@ -1641,7 +1641,7 @@ sound oq4_vo_tak_shitpassair {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_shitpassair.ogg
+	sound/vo/awakening/tak/tak_shitpassair.ogg
 }
 
 sound oq4_vo_tak_incomingairdef {
@@ -1649,7 +1649,7 @@ sound oq4_vo_tak_incomingairdef {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_incomingairdef.ogg
+	sound/vo/awakening/tak/tak_incomingairdef.ogg
 }
 
 sound oq4_vo_tak_dekareyourmiss {
@@ -1657,7 +1657,7 @@ sound oq4_vo_tak_dekareyourmiss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekareyourmiss.ogg
+	sound/vo/awakening/tak/tak_dekareyourmiss.ogg
 }
 
 sound oq4_vo_tak_hullbrmain {
@@ -1665,7 +1665,7 @@ sound oq4_vo_tak_hullbrmain {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hullbrmain.ogg
+	sound/vo/awakening/tak/tak_hullbrmain.ogg
 }
 
 sound oq4_vo_tak_hullstrssmax {
@@ -1673,7 +1673,7 @@ sound oq4_vo_tak_hullstrssmax {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hullstrssmax.ogg
+	sound/vo/awakening/tak/tak_hullstrssmax.ogg
 }
 
 sound oq4_vo_tak_powersysst {
@@ -1681,7 +1681,7 @@ sound oq4_vo_tak_powersysst {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_powersysst.ogg
+	sound/vo/awakening/tak/tak_powersysst.ogg
 }
 
 sound oq4_vo_tak_wehavemajdam {
@@ -1689,7 +1689,7 @@ sound oq4_vo_tak_wehavemajdam {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wehavemajdam.ogg
+	sound/vo/awakening/tak/tak_wehavemajdam.ogg
 }
 
 sound oq4_vo_tak_damagelevcrty {
@@ -1697,7 +1697,7 @@ sound oq4_vo_tak_damagelevcrty {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_damagelevcrty.ogg
+	sound/vo/awakening/tak/tak_damagelevcrty.ogg
 }
 
 sound oq4_vo_tak_wecnttakeany {
@@ -1705,7 +1705,7 @@ sound oq4_vo_tak_wecnttakeany {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wecnttakeany.ogg
+	sound/vo/awakening/tak/tak_wecnttakeany.ogg
 }
 
 sound oq4_vo_tak_damagelev {
@@ -1713,7 +1713,7 @@ sound oq4_vo_tak_damagelev {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_damagelev.ogg
+	sound/vo/awakening/tak/tak_damagelev.ogg
 }
 
 sound oq4_vo_minordamtoseconday {
@@ -1721,7 +1721,7 @@ sound oq4_vo_minordamtoseconday {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/minordamtoseconday.ogg
+	sound/vo/awakening/tak/minordamtoseconday.ogg
 }
 
 sound oq4_vo_wegotmajordamsec {
@@ -1729,7 +1729,7 @@ sound oq4_vo_wegotmajordamsec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/wegotmajordamsec.ogg
+	sound/vo/awakening/tak/wegotmajordamsec.ogg
 }
 
 sound oq4_vo_tak_wecantakemuch {
@@ -1737,7 +1737,7 @@ sound oq4_vo_tak_wecantakemuch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wecantakemuch.ogg
+	sound/vo/awakening/tak/tak_wecantakemuch.ogg
 }
 
 sound oq4_vo_tak_onmorebigshot {
@@ -1745,7 +1745,7 @@ sound oq4_vo_tak_onmorebigshot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_onmorebigshot.ogg
+	sound/vo/awakening/tak/tak_onmorebigshot.ogg
 }
 
 sound oq4_vo_tak_primaryhydarul {
@@ -1753,7 +1753,7 @@ sound oq4_vo_tak_primaryhydarul {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_primaryhydarul.ogg
+	sound/vo/awakening/tak/tak_primaryhydarul.ogg
 }
 
 sound oq4_vo_tak_50clickslz {
@@ -1761,7 +1761,7 @@ sound oq4_vo_tak_50clickslz {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_50clickslz.ogg
+	sound/vo/awakening/tak/tak_50clickslz.ogg
 }
 
 sound oq4_vo_tak_30clickslz {
@@ -1769,7 +1769,7 @@ sound oq4_vo_tak_30clickslz {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_30clickslz.ogg
+	sound/vo/awakening/tak/tak_30clickslz.ogg
 }
 
 sound oq4_vo_tak_almost10clk {
@@ -1777,7 +1777,7 @@ sound oq4_vo_tak_almost10clk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almost10clk.ogg
+	sound/vo/awakening/tak/tak_almost10clk.ogg
 }
 
 sound oq4_vo_tak_holyshittri {
@@ -1785,7 +1785,7 @@ sound oq4_vo_tak_holyshittri {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holyshittri.ogg
+	sound/vo/awakening/tak/tak_holyshittri.ogg
 }
 
 sound oq4_vo_tak_suppsysdead {
@@ -1793,7 +1793,7 @@ sound oq4_vo_tak_suppsysdead {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_suppsysdead.ogg
+	sound/vo/awakening/tak/tak_suppsysdead.ogg
 }
 
 sound oq4_vo_tak_containhot {
@@ -1801,7 +1801,7 @@ sound oq4_vo_tak_containhot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_containhot.ogg
+	sound/vo/awakening/tak/tak_containhot.ogg
 }
 
 sound oq4_vo_tak_thatwastoo {
@@ -1809,7 +1809,7 @@ sound oq4_vo_tak_thatwastoo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatwastoo.ogg
+	sound/vo/awakening/tak/tak_thatwastoo.ogg
 }
 
 sound oq4_vo_tak_dekletmstrg {
@@ -1817,7 +1817,7 @@ sound oq4_vo_tak_dekletmstrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekletmstrg.ogg
+	sound/vo/awakening/tak/tak_dekletmstrg.ogg
 }
 
 sound oq4_vo_tak_therethatscp {
@@ -1825,7 +1825,7 @@ sound oq4_vo_tak_therethatscp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_therethatscp.ogg
+	sound/vo/awakening/tak/tak_therethatscp.ogg
 }
 
 sound oq4_vo_tak_rdywhnstrs {
@@ -1833,7 +1833,7 @@ sound oq4_vo_tak_rdywhnstrs {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_rdywhnstrs.ogg
+	sound/vo/awakening/tak/tak_rdywhnstrs.ogg
 }
 
 sound oq4_vo_tak_thatdtaquite {
@@ -1841,7 +1841,7 @@ sound oq4_vo_tak_thatdtaquite {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatdtaquite.ogg
+	sound/vo/awakening/tak/tak_thatdtaquite.ogg
 }
 
 sound oq4_vo_tak_oncewegets {
@@ -1849,7 +1849,7 @@ sound oq4_vo_tak_oncewegets {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_oncewegets.ogg
+	sound/vo/awakening/tak/tak_oncewegets.ogg
 }
 
 sound oq4_vo_tak_weneedsecproc {
@@ -1857,7 +1857,7 @@ sound oq4_vo_tak_weneedsecproc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_weneedsecproc.ogg
+	sound/vo/awakening/tak/tak_weneedsecproc.ogg
 }
 
 sound oq4_vo_tak_accordacc {
@@ -1865,7 +1865,7 @@ sound oq4_vo_tak_accordacc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_accordacc.ogg
+	sound/vo/awakening/tak/tak_accordacc.ogg
 }
 
 sound oq4_vo_tak_thatalarmb {
@@ -1873,7 +1873,7 @@ sound oq4_vo_tak_thatalarmb {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatalarmb.ogg
+	sound/vo/awakening/tak/tak_thatalarmb.ogg
 }
 
 sound oq4_vo_tak_thatalarmb_radio {
@@ -1881,7 +1881,7 @@ sound oq4_vo_tak_thatalarmb_radio {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatalarmb_radio.ogg
+	sound/vo/awakening/tak/tak_thatalarmb_radio.ogg
 }
 
 sound oq4_vo_tak_wegottogetg {
@@ -1889,7 +1889,7 @@ sound oq4_vo_tak_wegottogetg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wegottogetg.ogg
+	sound/vo/awakening/tak/tak_wegottogetg.ogg
 }
 
 sound oq4_vo_tak_thatsitdek {
@@ -1897,7 +1897,7 @@ sound oq4_vo_tak_thatsitdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatsitdek.ogg
+	sound/vo/awakening/tak/tak_thatsitdek.ogg
 }
 
 sound oq4_vo_tak_damncutoff {
@@ -1905,7 +1905,7 @@ sound oq4_vo_tak_damncutoff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_damncutoff.ogg
+	sound/vo/awakening/tak/tak_damncutoff.ogg
 }
 
 sound oq4_vo_tak_rogethat3 {
@@ -1913,7 +1913,7 @@ sound oq4_vo_tak_rogethat3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_rogethat3.ogg
+	sound/vo/awakening/tak/tak_rogethat3.ogg
 }
 
 sound oq4_vo_tak_bridgereeng {
@@ -1921,7 +1921,7 @@ sound oq4_vo_tak_bridgereeng {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_bridgereeng.ogg
+	sound/vo/awakening/tak/tak_bridgereeng.ogg
 }
 
 sound oq4_vo_tak_extractcare {
@@ -1929,7 +1929,7 @@ sound oq4_vo_tak_extractcare {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_extractcare.ogg
+	sound/vo/awakening/tak/tak_extractcare.ogg
 }
 
 sound oq4_vo_tak_neg4 {
@@ -1937,7 +1937,7 @@ sound oq4_vo_tak_neg4 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_neg4.ogg
+	sound/vo/awakening/tak/tak_neg4.ogg
 }
 
 sound oq4_vo_tak_foxsq {
@@ -1945,7 +1945,7 @@ sound oq4_vo_tak_foxsq {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_foxsq.ogg
+	sound/vo/awakening/tak/tak_foxsq.ogg
 }
 
 sound oq4_vo_tak_letmeseewh {
@@ -1953,7 +1953,7 @@ sound oq4_vo_tak_letmeseewh {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letmeseewh.ogg
+	sound/vo/awakening/tak/tak_letmeseewh.ogg
 }
 
 sound oq4_vo_tak_okthatconv {
@@ -1961,7 +1961,7 @@ sound oq4_vo_tak_okthatconv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okthatconv.ogg
+	sound/vo/awakening/tak/tak_okthatconv.ogg
 }
 
 sound oq4_vo_tak_weneedtoget {
@@ -1969,7 +1969,7 @@ sound oq4_vo_tak_weneedtoget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_weneedtoget.ogg
+	sound/vo/awakening/tak/tak_weneedtoget.ogg
 }
 
 sound oq4_vo_tak_coverhack {
@@ -1977,7 +1977,7 @@ sound oq4_vo_tak_coverhack {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_coverhack.ogg
+	sound/vo/awakening/tak/tak_coverhack.ogg
 }
 
 sound oq4_vo_tak_isobridge {
@@ -1985,7 +1985,7 @@ sound oq4_vo_tak_isobridge {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_isobridge.ogg
+	sound/vo/awakening/tak/tak_isobridge.ogg
 }
 
 sound oq4_vo_tak_firstbr {
@@ -1993,7 +1993,7 @@ sound oq4_vo_tak_firstbr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_firstbr.ogg
+	sound/vo/awakening/tak/tak_firstbr.ogg
 }
 
 sound oq4_vo_tak_secondact {
@@ -2001,7 +2001,7 @@ sound oq4_vo_tak_secondact {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_secondact.ogg
+	sound/vo/awakening/tak/tak_secondact.ogg
 }
 
 sound oq4_vo_tak_therethird {
@@ -2009,7 +2009,7 @@ sound oq4_vo_tak_therethird {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_therethird.ogg
+	sound/vo/awakening/tak/tak_therethird.ogg
 }
 
 sound oq4_vo_tak_thatwein {
@@ -2017,7 +2017,7 @@ sound oq4_vo_tak_thatwein {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatwein.ogg
+	sound/vo/awakening/tak/tak_thatwein.ogg
 }
 
 sound oq4_vo_tak_imonit3 {
@@ -2025,7 +2025,7 @@ sound oq4_vo_tak_imonit3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_imonit3.ogg
+	sound/vo/awakening/tak/tak_imonit3.ogg
 }
 
 sound oq4_vo_tak_lookslike {
@@ -2033,7 +2033,7 @@ sound oq4_vo_tak_lookslike {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lookslike.ogg
+	sound/vo/awakening/tak/tak_lookslike.ogg
 }
 
 sound oq4_vo_tak_opencells {
@@ -2041,7 +2041,7 @@ sound oq4_vo_tak_opencells {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_opencells.ogg
+	sound/vo/awakening/tak/tak_opencells.ogg
 }
 
 sound oq4_vo_tak_allicando {
@@ -2049,7 +2049,7 @@ sound oq4_vo_tak_allicando {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_allicando.ogg
+	sound/vo/awakening/tak/tak_allicando.ogg
 }
 
 sound oq4_vo_tak_soldsold {
@@ -2057,7 +2057,7 @@ sound oq4_vo_tak_soldsold {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_soldsold.ogg
+	sound/vo/awakening/tak/tak_soldsold.ogg
 }
 
 sound oq4_vo_tak_outtolunch {
@@ -2065,7 +2065,7 @@ sound oq4_vo_tak_outtolunch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_outtolunch.ogg
+	sound/vo/awakening/tak/tak_outtolunch.ogg
 }
 
 sound oq4_vo_tak_shit3 {
@@ -2073,7 +2073,7 @@ sound oq4_vo_tak_shit3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_shit3.ogg
+	sound/vo/awakening/tak/tak_shit3.ogg
 }
 
 sound oq4_vo_tak_strssmedchip {
@@ -2081,7 +2081,7 @@ sound oq4_vo_tak_strssmedchip {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strssmedchip.ogg
+	sound/vo/awakening/tak/tak_strssmedchip.ogg
 }
 
 sound oq4_vo_tak_wehavefindcent {
@@ -2089,7 +2089,7 @@ sound oq4_vo_tak_wehavefindcent {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wehavefindcent.ogg
+	sound/vo/awakening/tak/tak_wehavefindcent.ogg
 }
 
 sound oq4_vo_tak_icanfindstrss {
@@ -2097,7 +2097,7 @@ sound oq4_vo_tak_icanfindstrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_icanfindstrss.ogg
+	sound/vo/awakening/tak/tak_icanfindstrss.ogg
 }
 
 sound oq4_vo_tak_centrctrl {
@@ -2105,7 +2105,7 @@ sound oq4_vo_tak_centrctrl {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_centrctrl.ogg
+	sound/vo/awakening/tak/tak_centrctrl.ogg
 }
 
 sound oq4_vo_tak_thatmain {
@@ -2113,7 +2113,7 @@ sound oq4_vo_tak_thatmain {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thatmain.ogg
+	sound/vo/awakening/tak/tak_thatmain.ogg
 }
 
 sound oq4_vo_tak_hangonlord {
@@ -2121,7 +2121,7 @@ sound oq4_vo_tak_hangonlord {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hangonlord.ogg
+	sound/vo/awakening/tak/tak_hangonlord.ogg
 }
 
 sound oq4_vo_tak_adpsero {
@@ -2129,7 +2129,7 @@ sound oq4_vo_tak_adpsero {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_adpsero.ogg
+	sound/vo/awakening/tak/tak_adpsero.ogg
 }
 
 sound oq4_vo_tak_okgetcls {
@@ -2137,7 +2137,7 @@ sound oq4_vo_tak_okgetcls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_okgetcls.ogg
+	sound/vo/awakening/tak/tak_okgetcls.ogg
 }
 
 sound oq4_vo_tak_ithinkthis {
@@ -2145,7 +2145,7 @@ sound oq4_vo_tak_ithinkthis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ithinkthis.ogg
+	sound/vo/awakening/tak/tak_ithinkthis.ogg
 }
 
 sound oq4_vo_tak_ohshit {
@@ -2153,7 +2153,7 @@ sound oq4_vo_tak_ohshit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ohshit.ogg
+	sound/vo/awakening/tak/tak_ohshit.ogg
 }
 
 sound oq4_vo_tak_itrigalarm {
@@ -2161,7 +2161,7 @@ sound oq4_vo_tak_itrigalarm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_itrigalarm.ogg
+	sound/vo/awakening/tak/tak_itrigalarm.ogg
 }
 
 sound oq4_vo_tak_onit {
@@ -2169,7 +2169,7 @@ sound oq4_vo_tak_onit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_onit.ogg
+	sound/vo/awakening/tak/tak_onit.ogg
 }
 
 sound oq4_vo_tak_theyrehere {
@@ -2177,7 +2177,7 @@ sound oq4_vo_tak_theyrehere {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_theyrehere.ogg
+	sound/vo/awakening/tak/tak_theyrehere.ogg
 }
 
 sound oq4_vo_tak_theretoomany {
@@ -2185,7 +2185,7 @@ sound oq4_vo_tak_theretoomany {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_theretoomany.ogg
+	sound/vo/awakening/tak/tak_theretoomany.ogg
 }
 
 sound oq4_vo_tak_gotmove {
@@ -2193,7 +2193,7 @@ sound oq4_vo_tak_gotmove {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gotmove.ogg
+	sound/vo/awakening/tak/tak_gotmove.ogg
 }
 
 sound oq4_vo_tak_notlong {
@@ -2201,7 +2201,7 @@ sound oq4_vo_tak_notlong {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_notlong.ogg
+	sound/vo/awakening/tak/tak_notlong.ogg
 }
 
 sound oq4_vo_tak_thistrack {
@@ -2209,7 +2209,7 @@ sound oq4_vo_tak_thistrack {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_thistrack.ogg
+	sound/vo/awakening/tak/tak_thistrack.ogg
 }
 
 sound oq4_vo_tak_guidede {
@@ -2217,7 +2217,7 @@ sound oq4_vo_tak_guidede {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_guidede.ogg
+	sound/vo/awakening/tak/tak_guidede.ogg
 }
 
 sound oq4_vo_tak_keepmovdek {
@@ -2225,7 +2225,7 @@ sound oq4_vo_tak_keepmovdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_keepmovdek.ogg
+	sound/vo/awakening/tak/tak_keepmovdek.ogg
 }
 
 sound oq4_vo_tak_directhead {
@@ -2233,7 +2233,7 @@ sound oq4_vo_tak_directhead {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_directhead.ogg
+	sound/vo/awakening/tak/tak_directhead.ogg
 }
 
 sound oq4_vo_tak_hangmom {
@@ -2241,7 +2241,7 @@ sound oq4_vo_tak_hangmom {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hangmom.ogg
+	sound/vo/awakening/tak/tak_hangmom.ogg
 }
 
 sound oq4_vo_tak_actlift {
@@ -2249,7 +2249,7 @@ sound oq4_vo_tak_actlift {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_actlift.ogg
+	sound/vo/awakening/tak/tak_actlift.ogg
 }
 
 sound oq4_vo_tak_pris_door1 {
@@ -2257,7 +2257,7 @@ sound oq4_vo_tak_pris_door1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door1.ogg
+	sound/vo/awakening/tak/tak_pris_door1.ogg
 }
 
 sound oq4_vo_tak_pris_door2 {
@@ -2265,7 +2265,7 @@ sound oq4_vo_tak_pris_door2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door2.ogg
+	sound/vo/awakening/tak/tak_pris_door2.ogg
 }
 
 sound oq4_vo_tak_pris_door3 {
@@ -2273,7 +2273,7 @@ sound oq4_vo_tak_pris_door3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door3.ogg
+	sound/vo/awakening/tak/tak_pris_door3.ogg
 }
 
 sound oq4_vo_tak_pris_door4 {
@@ -2281,7 +2281,7 @@ sound oq4_vo_tak_pris_door4 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door4.ogg
+	sound/vo/awakening/tak/tak_pris_door4.ogg
 }
 
 sound oq4_vo_tak_pris_door5 {
@@ -2289,7 +2289,7 @@ sound oq4_vo_tak_pris_door5 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door5.ogg
+	sound/vo/awakening/tak/tak_pris_door5.ogg
 }
 
 sound oq4_vo_tak_pris_door6 {
@@ -2297,7 +2297,7 @@ sound oq4_vo_tak_pris_door6 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_pris_door6.ogg
+	sound/vo/awakening/tak/tak_pris_door6.ogg
 }
 
 sound oq4_vo_tak_gotalok {
@@ -2305,7 +2305,7 @@ sound oq4_vo_tak_gotalok {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_gotalok.ogg
+	sound/vo/awakening/tak/tak_gotalok.ogg
 }
 
 sound oq4_vo_tak_keepmvcls {
@@ -2313,7 +2313,7 @@ sound oq4_vo_tak_keepmvcls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_keepmvcls.ogg
+	sound/vo/awakening/tak/tak_keepmvcls.ogg
 }
 
 sound oq4_vo_tak_straightah {
@@ -2321,7 +2321,7 @@ sound oq4_vo_tak_straightah {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_straightah.ogg
+	sound/vo/awakening/tak/tak_straightah.ogg
 }
 
 sound oq4_vo_tak_chkright {
@@ -2329,7 +2329,7 @@ sound oq4_vo_tak_chkright {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_chkright.ogg
+	sound/vo/awakening/tak/tak_chkright.ogg
 }
 
 sound oq4_vo_tak_hetoleft {
@@ -2337,7 +2337,7 @@ sound oq4_vo_tak_hetoleft {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hetoleft.ogg
+	sound/vo/awakening/tak/tak_hetoleft.ogg
 }
 
 sound oq4_vo_tak_closingin {
@@ -2345,7 +2345,7 @@ sound oq4_vo_tak_closingin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_closingin.ogg
+	sound/vo/awakening/tak/tak_closingin.ogg
 }
 
 sound oq4_vo_tak_straussdsnt {
@@ -2353,7 +2353,7 @@ sound oq4_vo_tak_straussdsnt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_straussdsnt.ogg
+	sound/vo/awakening/tak/tak_straussdsnt.ogg
 }
 
 sound oq4_vo_tak_watchdek {
@@ -2361,7 +2361,7 @@ sound oq4_vo_tak_watchdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_watchdek.ogg
+	sound/vo/awakening/tak/tak_watchdek.ogg
 }
 
 sound oq4_vo_tak_dekstrss {
@@ -2369,7 +2369,7 @@ sound oq4_vo_tak_dekstrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekstrss.ogg
+	sound/vo/awakening/tak/tak_dekstrss.ogg
 }
 
 sound oq4_vo_tak_holdtgt {
@@ -2377,7 +2377,7 @@ sound oq4_vo_tak_holdtgt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holdtgt.ogg
+	sound/vo/awakening/tak/tak_holdtgt.ogg
 }
 
 sound oq4_vo_tak_wontmuch {
@@ -2385,7 +2385,7 @@ sound oq4_vo_tak_wontmuch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wontmuch.ogg
+	sound/vo/awakening/tak/tak_wontmuch.ogg
 }
 
 sound oq4_vo_tak_evacdek {
@@ -2393,7 +2393,7 @@ sound oq4_vo_tak_evacdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_evacdek.ogg
+	sound/vo/awakening/tak/tak_evacdek.ogg
 }
 
 sound oq4_vo_tak_wecntget {
@@ -2401,7 +2401,7 @@ sound oq4_vo_tak_wecntget {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wecntget.ogg
+	sound/vo/awakening/tak/tak_wecntget.ogg
 }
 
 sound oq4_vo_tak_almostshit {
@@ -2409,7 +2409,7 @@ sound oq4_vo_tak_almostshit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_almostshit.ogg
+	sound/vo/awakening/tak/tak_almostshit.ogg
 }
 
 sound oq4_vo_tak_yessir6 {
@@ -2417,7 +2417,7 @@ sound oq4_vo_tak_yessir6 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_yessir6.ogg
+	sound/vo/awakening/tak/tak_yessir6.ogg
 }
 
 sound oq4_vo_tak_moving5 {
@@ -2425,7 +2425,7 @@ sound oq4_vo_tak_moving5 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_moving5.ogg
+	sound/vo/awakening/tak/tak_moving5.ogg
 }
 
 sound oq4_vo_tak_rogmoveup {
@@ -2433,7 +2433,7 @@ sound oq4_vo_tak_rogmoveup {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_rogmoveup.ogg
+	sound/vo/awakening/tak/tak_rogmoveup.ogg
 }
 
 sound oq4_vo_tak_downmin {
@@ -2441,7 +2441,7 @@ sound oq4_vo_tak_downmin {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_downmin.ogg
+	sound/vo/awakening/tak/tak_downmin.ogg
 }
 
 sound oq4_vo_tak_really2 {
@@ -2449,7 +2449,7 @@ sound oq4_vo_tak_really2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_really2.ogg
+	sound/vo/awakening/tak/tak_really2.ogg
 }
 
 sound oq4_vo_tak_damnfast {
@@ -2457,7 +2457,7 @@ sound oq4_vo_tak_damnfast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_damnfast.ogg
+	sound/vo/awakening/tak/tak_damnfast.ogg
 }
 
 sound oq4_vo_tak_givsec {
@@ -2465,7 +2465,7 @@ sound oq4_vo_tak_givsec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_givsec.ogg
+	sound/vo/awakening/tak/tak_givsec.ogg
 }
 
 sound oq4_vo_tak_strssdecrypt {
@@ -2473,7 +2473,7 @@ sound oq4_vo_tak_strssdecrypt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_strssdecrypt.ogg
+	sound/vo/awakening/tak/tak_strssdecrypt.ogg
 }
 
 sound oq4_vo_tak_wefndunprot {
@@ -2481,7 +2481,7 @@ sound oq4_vo_tak_wefndunprot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wefndunprot.ogg
+	sound/vo/awakening/tak/tak_wefndunprot.ogg
 }
 
 sound oq4_vo_tak_docreat {
@@ -2489,7 +2489,7 @@ sound oq4_vo_tak_docreat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_docreat.ogg
+	sound/vo/awakening/tak/tak_docreat.ogg
 }
 
 sound oq4_vo_tak_dekinsci {
@@ -2497,7 +2497,7 @@ sound oq4_vo_tak_dekinsci {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekinsci.ogg
+	sound/vo/awakening/tak/tak_dekinsci.ogg
 }
 
 sound oq4_vo_tak_heydekwhenyou {
@@ -2505,7 +2505,7 @@ sound oq4_vo_tak_heydekwhenyou {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_heydekwhenyou.ogg
+	sound/vo/awakening/tak/tak_heydekwhenyou.ogg
 }
 
 sound oq4_vo_tak_dekyougoing {
@@ -2513,7 +2513,7 @@ sound oq4_vo_tak_dekyougoing {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekyougoing.ogg
+	sound/vo/awakening/tak/tak_dekyougoing.ogg
 }
 
 sound oq4_vo_tak_dekwepouringover {
@@ -2521,7 +2521,7 @@ sound oq4_vo_tak_dekwepouringover {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekwepouringover.ogg
+	sound/vo/awakening/tak/tak_dekwepouringover.ogg
 }
 
 sound oq4_vo_tak_numrefvalk {
@@ -2529,7 +2529,7 @@ sound oq4_vo_tak_numrefvalk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_numrefvalk.ogg
+	sound/vo/awakening/tak/tak_numrefvalk.ogg
 }
 
 sound oq4_vo_tak_wemins {
@@ -2537,7 +2537,7 @@ sound oq4_vo_tak_wemins {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wemins.ogg
+	sound/vo/awakening/tak/tak_wemins.ogg
 }
 
 sound oq4_vo_tak_whathellgo {
@@ -2545,7 +2545,7 @@ sound oq4_vo_tak_whathellgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_whathellgo.ogg
+	sound/vo/awakening/tak/tak_whathellgo.ogg
 }
 
 sound oq4_vo_tak_dekperi {
@@ -2553,7 +2553,7 @@ sound oq4_vo_tak_dekperi {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekperi.ogg
+	sound/vo/awakening/tak/tak_dekperi.ogg
 }
 
 sound oq4_vo_tak_ineedtostay {
@@ -2561,7 +2561,7 @@ sound oq4_vo_tak_ineedtostay {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ineedtostay.ogg
+	sound/vo/awakening/tak/tak_ineedtostay.ogg
 }
 
 sound oq4_vo_tak_sorrydekn {
@@ -2569,7 +2569,7 @@ sound oq4_vo_tak_sorrydekn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sorrydekn.ogg
+	sound/vo/awakening/tak/tak_sorrydekn.ogg
 }
 
 sound oq4_vo_tak_wefindec {
@@ -2577,7 +2577,7 @@ sound oq4_vo_tak_wefindec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wefindec.ogg
+	sound/vo/awakening/tak/tak_wefindec.ogg
 }
 
 sound oq4_vo_tak_valkact {
@@ -2585,7 +2585,7 @@ sound oq4_vo_tak_valkact {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_valkact.ogg
+	sound/vo/awakening/tak/tak_valkact.ogg
 }
 
 sound oq4_vo_tak_datapoint {
@@ -2593,7 +2593,7 @@ sound oq4_vo_tak_datapoint {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_datapoint.ogg
+	sound/vo/awakening/tak/tak_datapoint.ogg
 }
 
 sound oq4_vo_tak_unfortstrgg {
@@ -2601,7 +2601,7 @@ sound oq4_vo_tak_unfortstrgg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_unfortstrgg.ogg
+	sound/vo/awakening/tak/tak_unfortstrgg.ogg
 }
 
 sound oq4_vo_tak_hundredsmak {
@@ -2609,7 +2609,7 @@ sound oq4_vo_tak_hundredsmak {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hundredsmak.ogg
+	sound/vo/awakening/tak/tak_hundredsmak.ogg
 }
 
 sound oq4_vo_tak_letsgodek {
@@ -2617,7 +2617,7 @@ sound oq4_vo_tak_letsgodek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_letsgodek.ogg
+	sound/vo/awakening/tak/tak_letsgodek.ogg
 }
 
 sound oq4_vo_tak_routtocryo {
@@ -2625,7 +2625,7 @@ sound oq4_vo_tak_routtocryo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_routtocryo.ogg
+	sound/vo/awakening/tak/tak_routtocryo.ogg
 }
 
 sound oq4_vo_tak_srggetmv {
@@ -2633,7 +2633,7 @@ sound oq4_vo_tak_srggetmv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_srggetmv.ogg
+	sound/vo/awakening/tak/tak_srggetmv.ogg
 }
 
 sound oq4_vo_tak_holyshit {
@@ -2641,7 +2641,7 @@ sound oq4_vo_tak_holyshit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_holyshit.ogg
+	sound/vo/awakening/tak/tak_holyshit.ogg
 }
 
 sound oq4_vo_tak_lockclose {
@@ -2649,7 +2649,7 @@ sound oq4_vo_tak_lockclose {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lockclose.ogg
+	sound/vo/awakening/tak/tak_lockclose.ogg
 }
 
 sound oq4_vo_tak_getmvdek {
@@ -2657,7 +2657,7 @@ sound oq4_vo_tak_getmvdek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_getmvdek.ogg
+	sound/vo/awakening/tak/tak_getmvdek.ogg
 }
 
 sound oq4_vo_tak_youthnklt {
@@ -2665,7 +2665,7 @@ sound oq4_vo_tak_youthnklt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_youthnklt.ogg
+	sound/vo/awakening/tak/tak_youthnklt.ogg
 }
 
 sound oq4_vo_tak_dekwatchout {
@@ -2673,7 +2673,7 @@ sound oq4_vo_tak_dekwatchout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_dekwatchout.ogg
+	sound/vo/awakening/tak/tak_dekwatchout.ogg
 }
 
 sound oq4_vo_tak_useboost {
@@ -2681,7 +2681,7 @@ sound oq4_vo_tak_useboost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_useboost.ogg
+	sound/vo/awakening/tak/tak_useboost.ogg
 }
 
 sound oq4_vo_tak_boosting {
@@ -2689,7 +2689,7 @@ sound oq4_vo_tak_boosting {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_boosting.ogg
+	sound/vo/awakening/tak/tak_boosting.ogg
 }
 
 sound oq4_vo_tak_wedefrt {
@@ -2697,7 +2697,7 @@ sound oq4_vo_tak_wedefrt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wedefrt.ogg
+	sound/vo/awakening/tak/tak_wedefrt.ogg
 }
 
 sound oq4_vo_tak_heysrg {
@@ -2705,7 +2705,7 @@ sound oq4_vo_tak_heysrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_heysrg.ogg
+	sound/vo/awakening/tak/tak_heysrg.ogg
 }
 
 sound oq4_vo_tak_hmmsrgna {
@@ -2713,7 +2713,7 @@ sound oq4_vo_tak_hmmsrgna {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_hmmsrgna.ogg
+	sound/vo/awakening/tak/tak_hmmsrgna.ogg
 }
 
 sound oq4_vo_tak_weneveloc {
@@ -2721,7 +2721,7 @@ sound oq4_vo_tak_weneveloc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_weneveloc.ogg
+	sound/vo/awakening/tak/tak_weneveloc.ogg
 }
 
 sound oq4_vo_tak_onceval {
@@ -2729,7 +2729,7 @@ sound oq4_vo_tak_onceval {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_onceval.ogg
+	sound/vo/awakening/tak/tak_onceval.ogg
 }
 
 sound oq4_vo_tak_lockload {
@@ -2737,7 +2737,7 @@ sound oq4_vo_tak_lockload {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lockload.ogg
+	sound/vo/awakening/tak/tak_lockload.ogg
 }
 
 sound oq4_vo_tak_onesecthr {
@@ -2745,7 +2745,7 @@ sound oq4_vo_tak_onesecthr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_onesecthr.ogg
+	sound/vo/awakening/tak/tak_onesecthr.ogg
 }
 
 sound oq4_vo_tak_wowlkplc {
@@ -2753,7 +2753,7 @@ sound oq4_vo_tak_wowlkplc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wowlkplc.ogg
+	sound/vo/awakening/tak/tak_wowlkplc.ogg
 }
 
 sound oq4_vo_tak_maynotknw {
@@ -2761,7 +2761,7 @@ sound oq4_vo_tak_maynotknw {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_maynotknw.ogg
+	sound/vo/awakening/tak/tak_maynotknw.ogg
 }
 
 sound oq4_vo_tak_darncomemrk {
@@ -2769,7 +2769,7 @@ sound oq4_vo_tak_darncomemrk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_darncomemrk.ogg
+	sound/vo/awakening/tak/tak_darncomemrk.ogg
 }
 
 sound oq4_vo_tak_lookslikecomm {
@@ -2777,7 +2777,7 @@ sound oq4_vo_tak_lookslikecomm {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lookslikecomm.ogg
+	sound/vo/awakening/tak/tak_lookslikecomm.ogg
 }
 
 sound oq4_vo_tak_lookathis {
@@ -2785,7 +2785,7 @@ sound oq4_vo_tak_lookathis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_lookathis.ogg
+	sound/vo/awakening/tak/tak_lookathis.ogg
 }
 
 sound oq4_vo_tak_goodquest {
@@ -2793,7 +2793,7 @@ sound oq4_vo_tak_goodquest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_goodquest.ogg
+	sound/vo/awakening/tak/tak_goodquest.ogg
 }
 
 sound oq4_vo_tak_iwonder {
@@ -2801,7 +2801,7 @@ sound oq4_vo_tak_iwonder {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_iwonder.ogg
+	sound/vo/awakening/tak/tak_iwonder.ogg
 }
 
 sound oq4_vo_tak_yourealize {
@@ -2809,7 +2809,7 @@ sound oq4_vo_tak_yourealize {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_yourealize.ogg
+	sound/vo/awakening/tak/tak_yourealize.ogg
 }
 
 sound oq4_vo_tak_usecoredis {
@@ -2817,7 +2817,7 @@ sound oq4_vo_tak_usecoredis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_usecoredis.ogg
+	sound/vo/awakening/tak/tak_usecoredis.ogg
 }
 
 sound oq4_vo_tak_darnell {
@@ -2825,7 +2825,7 @@ sound oq4_vo_tak_darnell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_darnell.ogg
+	sound/vo/awakening/tak/tak_darnell.ogg
 }
 
 sound oq4_vo_tak_evdwn {
@@ -2833,7 +2833,7 @@ sound oq4_vo_tak_evdwn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_evdwn.ogg
+	sound/vo/awakening/tak/tak_evdwn.ogg
 }
 
 sound oq4_vo_tak_itcryocfrz {
@@ -2841,7 +2841,7 @@ sound oq4_vo_tak_itcryocfrz {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_itcryocfrz.ogg
+	sound/vo/awakening/tak/tak_itcryocfrz.ogg
 }
 
 sound oq4_vo_tak_ddcc {
@@ -2849,7 +2849,7 @@ sound oq4_vo_tak_ddcc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_ddcc.ogg
+	sound/vo/awakening/tak/tak_ddcc.ogg
 }
 
 sound oq4_vo_tak_itmakguard {
@@ -2857,7 +2857,7 @@ sound oq4_vo_tak_itmakguard {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_itmakguard.ogg
+	sound/vo/awakening/tak/tak_itmakguard.ogg
 }
 
 sound oq4_vo_tak_darngethell {
@@ -2865,7 +2865,7 @@ sound oq4_vo_tak_darngethell {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_darngethell.ogg
+	sound/vo/awakening/tak/tak_darngethell.ogg
 }
 
 sound oq4_vo_tak_sheflood {
@@ -2873,7 +2873,7 @@ sound oq4_vo_tak_sheflood {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sheflood.ogg
+	sound/vo/awakening/tak/tak_sheflood.ogg
 }
 
 sound oq4_vo_tak_wecantlast {
@@ -2881,7 +2881,7 @@ sound oq4_vo_tak_wecantlast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wecantlast.ogg
+	sound/vo/awakening/tak/tak_wecantlast.ogg
 }
 
 sound oq4_vo_tak_cantfeelhand {
@@ -2889,7 +2889,7 @@ sound oq4_vo_tak_cantfeelhand {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_cantfeelhand.ogg
+	sound/vo/awakening/tak/tak_cantfeelhand.ogg
 }
 
 sound oq4_vo_tak_wowcls {
@@ -2897,7 +2897,7 @@ sound oq4_vo_tak_wowcls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_wowcls.ogg
+	sound/vo/awakening/tak/tak_wowcls.ogg
 }
 
 sound oq4_vo_tak_darnman {
@@ -2905,7 +2905,7 @@ sound oq4_vo_tak_darnman {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_darnman.ogg
+	sound/vo/awakening/tak/tak_darnman.ogg
 }
 
 sound oq4_vo_tak_sargehrvalk {
@@ -2913,7 +2913,7 @@ sound oq4_vo_tak_sargehrvalk {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_sargehrvalk.ogg
+	sound/vo/awakening/tak/tak_sargehrvalk.ogg
 }
 
 sound oq4_vo_tak_readingsorts {
@@ -2921,7 +2921,7 @@ sound oq4_vo_tak_readingsorts {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_readingsorts.ogg
+	sound/vo/awakening/tak/tak_readingsorts.ogg
 }
 
 sound oq4_vo_tak_everover {
@@ -2929,7 +2929,7 @@ sound oq4_vo_tak_everover {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_everover.ogg
+	sound/vo/awakening/tak/tak_everover.ogg
 }
 
 sound oq4_vo_tak_die {
@@ -2937,5 +2937,5 @@ sound oq4_vo_tak_die {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/tak/tak_die.ogg
+	sound/vo/awakening/tak/tak_die.ogg
 }

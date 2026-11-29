@@ -1620,6 +1620,7 @@
 	"#str_231702"	"fényrácsok"
 	"#str_231703"	"betöltőképernyők"
 	"#str_231711"	"The Awakening tartalma"
+	"#str_231712"	"The Awakening angolul"
 	"#str_231704"	"A(z) %s (%s) hiányzik a(z) %s mappából."
 	"#str_231705"	"A(z) %s (%s) a(z) %s mappában nem egyezik az openQ4 ezen verziójával."
 	"#str_231706"	"Telepítsd a teljes openQ4 %s csomagot, vagy töltsd le a felsorolt csomagokat ehhez a verzióhoz innen: %s, és mentsd őket azonos néven a(z) %s mappába."

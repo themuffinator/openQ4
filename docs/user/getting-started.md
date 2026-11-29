@@ -82,7 +82,8 @@ openQ4's own content comes in four packs in `baseoq4/`:
 | `pak0.pk4` | Menus, fonts, text, shaders and other core files | about 14 MB |
 | `pak1.pk4` | Baked light grids (pre-calculated lighting) | about 270 MB |
 | `pak2.pk4` | Loading screens | about 530 MB |
-| `pak3.pk4` | openQ4's additions to The Awakening: its new voices, menus, HUDs and mission scripts | about 12 MB |
+| `pak3.pk4` | openQ4's additions to The Awakening: its menus, HUDs and mission scripts | about 5 MB |
+| `zpak_english_awakening.pk4` | The Awakening in English: openQ4's new voices for the expansion's characters | about 39 MB |
 
 The light grids and loading screens rarely change, and each release's notes say whether they did. When they didn't, you don't need the whole package:
 

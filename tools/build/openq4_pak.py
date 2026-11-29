@@ -19,7 +19,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 GAME_DIR_NAME = "baseoq4"
 CONTENT_PACKS_TABLE_PATH = Path(__file__).resolve().with_name("content_packs.json")
-CONTENT_PACK_NAME_PATTERN = re.compile(r"^pak[0-9]\.pk4$")
+# pak0.pk4-pak9.pk4, or a language pack in retail's zpak_<language>_<name>.pk4 form
+# (zpak_english_awakening.pk4). Numbered packs load by number; zpak_ sorts after
+# every pak, which is why retail named its language media so.
+CONTENT_PACK_NAME_PATTERN = re.compile(r"^(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$")
+NUMBERED_PACK_NAME_PATTERN = re.compile(r"^pak[0-9]\.pk4$")
 CONTENT_PACK_STRING_PATTERN = re.compile(r"^#str_[0-9]{6}$")
 GIT_COMMIT_PATTERN = re.compile(r"^[0-9a-f]{40}$")
 OVERLAY_PACK_NUMBERS = range(3, 10)
@@ -83,7 +87,7 @@ def _parse_overlay_spec(raw: dict, label: str, by_name: Mapping[str, ContentPack
     """An overlay amends a bulk pack between generations and takes its audience and rules."""
     name = raw.get("name")
     base_name = raw.get("overlay_of")
-    if not isinstance(name, str) or not CONTENT_PACK_NAME_PATTERN.match(name) or int(name[3]) not in OVERLAY_PACK_NUMBERS:
+    if not isinstance(name, str) or not NUMBERED_PACK_NAME_PATTERN.match(name) or int(name[3]) not in OVERLAY_PACK_NUMBERS:
         raise RuntimeError(f"{label} overlay must be named pak3.pk4 to pak9.pk4, got {name!r}")
     base = by_name.get(base_name) if isinstance(base_name, str) else None
     if base is None or not base.bulk or base.overlay_of:
@@ -153,7 +157,8 @@ def load_content_pack_specs(path: Path = CONTENT_PACKS_TABLE_PATH) -> tuple[Cont
         if not isinstance(name, str) or not CONTENT_PACK_NAME_PATTERN.match(name):
             # Single digits only: numbered packs load by number, but wider
             # numerals load first, so pak10.pk4 would lose to pak9.pk4.
-            raise RuntimeError(f"{label} has an invalid pack name {name!r}; expected pak0.pk4 to pak9.pk4")
+            raise RuntimeError(f"{label} has an invalid pack name {name!r}; expected pak0.pk4 to pak9.pk4 "
+                               "or a language pack, zpak_<language>_<name>.pk4")
         if name in seen_names:
             raise RuntimeError(f"{label} repeats pack name {name}")
         if not isinstance(source, str) or not source.startswith(f"content/{GAME_DIR_NAME}/"):

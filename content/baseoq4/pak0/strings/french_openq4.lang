@@ -1629,6 +1629,7 @@
 	"#str_231702"	"grilles d'éclairage"
 	"#str_231703"	"écrans de chargement"
 	"#str_231711"	"contenu de The Awakening"
+	"#str_231712"	"The Awakening en anglais"
 	"#str_231704"	"%s (%s) est absent du dossier %s."
 	"#str_231705"	"%s (%s) dans le dossier %s ne correspond pas à cette version d'openQ4."
 	"#str_231706"	"Installez le paquet complet d'openQ4 %s, ou téléchargez chaque pack indiqué pour cette version depuis %s et enregistrez-le dans le dossier %s sous le même nom."

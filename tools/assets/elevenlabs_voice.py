@@ -15,12 +15,16 @@ nothing is installed: a chosen take is integrated by hand.
   python tools/assets/elevenlabs_voice.py process --voice valkaryne [--input DIR] [--only ID ...] [--all-takes]
   python tools/assets/elevenlabs_voice.py install --voice valkaryne [--awakening DIR]
 
-install encodes the processed takes into content/baseoq4/pak3/ as Ogg Vorbis
-(needs the soundfile package; run without python -I if it is installed for the
-user only) and writes their declarations (sound/openq4_<voice>.sndshd); the game swaps them in. A profile
-with "visemes" speaks face to face: speak asks for word timings with each take,
-and install writes a lip-sync declaration per line whose mouth shapes are the
-original line's, retimed to the new take's words.
+install encodes the processed takes as Ogg Vorbis (needs the soundfile package;
+run without python -I if it is installed for the user only) and lays them out as
+retail Quake 4 does its voice: the declarations (sound/openq4_<voice>.sndshd, in
+pak3) name sound/vo/..., and the takes go to the English language pack,
+zpak_english_awakening.pk4, under sound/vo_english/..., which the engine finds
+from the player's language, then English. The lip sync (lipsync/openq4_<voice>.
+lipsync: English captions and mouth shapes) goes to the language pack too. A
+profile with "visemes" speaks face to face: speak asks for word timings with each
+take, and install writes a lip-sync declaration per line whose mouth shapes are
+the original line's, retimed to the new take's words.
 
 voice records a voice id the user supplies and refuses one the account lists as
 cloned: openQ4 voices are designed.
@@ -797,8 +801,20 @@ def cmd_process(args) -> None:
           + ("" if done else f" (no takes in {source}; picks.json maps an id to its chosen take)"))
 
 
-# openQ4's Awakening voices ship in the Awakening's own pack (tools/build/content_packs.json).
+# openQ4's Awakening voices (tools/build/content_packs.json): the declarations in the
+# Awakening's pack, the English takes and lip sync in its English language pack, laid
+# out as retail's zpak_english.pk4 is (sound/vo/... is found under sound/vo_english/...).
 PACK = ROOT / "content" / "baseoq4" / "pak3"
+VOICE_PACK = ROOT / "content" / "baseoq4" / "zpak_english_awakening"
+VOICE_LANGUAGE = "english"
+
+
+def pack_path(target: str) -> Path:
+    """Where a declared sample installs: a sound/vo/ take in the language pack's
+    sound/vo_<language>/ tree, anything else (the Valkaryne's creature sounds) in pak3."""
+    if target.startswith("sound/vo/"):
+        return VOICE_PACK / f"sound/vo_{VOICE_LANGUAGE}" / target[len("sound/vo/"):]
+    return PACK / target
 # Installed voice is Ogg Vorbis, as retail Quake 4's voice is: at 44.1 kHz mono,
 # quality 0.6 is about 112 kbps on speech, a sixth of the WAV (measured
 # 28 November 2026 on Darnell's 165 lines: 34.3 MB to 5.5 MB).
@@ -975,11 +991,11 @@ def cmd_install(args) -> None:
             source = processed / f"{line['id']}.wav"
             if not source.exists():
                 sys.exit(f"{source}: run process first")
-            target = PACK / line["target"]
+            target = pack_path(line["target"])
             target.parent.mkdir(parents=True, exist_ok=True)
             copies = [(source, target)]
             if line.get("radio_copy"):
-                copies.append((processed / f"{line['id']}.radio.wav", PACK / radio_target(line)))
+                copies.append((processed / f"{line['id']}.radio.wav", pack_path(radio_target(line))))
             for wav, out_path in copies:
                 if not wav.exists():
                     sys.exit(f"{wav}: run process first")
@@ -1063,14 +1079,14 @@ def cmd_install(args) -> None:
         shapes = retime_visemes(visemes.get(shader.lower(), ""), json.loads(aligned.read_text()),
                                 timing["offset"], timing["seconds"])
         captions.append(f'lipSync oq4_{shader}\n{{\n\ttext\t\t"{said}"\n\tvisemes\t"english"\t"{shapes}"\n}}')
-    caption_file = PACK / "lipsync" / f"openq4_{args.voice}.lipsync"
+    caption_file = VOICE_PACK / "lipsync" / f"openq4_{args.voice}.lipsync"
     caption_file.parent.mkdir(parents=True, exist_ok=True)
     caption_file.write_text("// Captions for sound/openq4_" + args.voice + ".sndshd: the original lines' text,\n"
                             "// written by tools/assets/elevenlabs_voice.py (install).\n\n"
                             + "\n\n".join(captions) + "\n", encoding="ascii", newline="\n")
     files = sum(len(m) for m in groups.values())
     folders = sorted({str(Path(l["target"]).parent) for m in groups.values() for l in m})
-    print(f"{files} files into {PACK.relative_to(ROOT)} ({', '.join(folders)}), "
+    print(f"{files} files into {VOICE_PACK.relative_to(ROOT)} ({', '.join(folders)}), "
           f"{len(groups)} declarations in {out.relative_to(ROOT)}, {len(captions)} captions in "
           f"{caption_file.relative_to(ROOT)}")
 

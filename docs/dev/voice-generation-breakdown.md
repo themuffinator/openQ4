@@ -928,6 +928,26 @@ carry a stale game module. Stage the game module from the build output.
 
 **Limits.** Nothing has been listened to.
 
+## The Awakening in English (29 November 2026)
+
+**Decision (the user, 29 November 2026):** openQ4's voices follow retail
+Quake 4's packaging, as "The Awakening in English" pack,
+`zpak_english_awakening.pk4`. The sections above record where each voice went
+on the day; since this decision the layout is retail's:
+
+- **Declarations** stay in pak3 (`sound/openq4_<character>.sndshd`) and name
+  `sound/vo/awakening/<character>/<line>.ogg`. A sound/vo/ sample also gets
+  `SSF_VO`, as retail's voice does, which the earlier `sound/vo_openq4/` paths
+  missed.
+- **Takes** are in the language pack under `sound/vo_english/awakening/<character>/`,
+  found from the player's language, then English, so a French or Russian
+  player hears the English takes until a pack for that language exists.
+- **Lip sync** (`lipsync/openq4_<character>.lipsync`: English captions and
+  mouth shapes) is in the language pack too.
+- `elevenlabs_voice.py install` writes this layout (`pack_path`); re-running it
+  for all eight voices after the move changed no file.
+  `voice_generation_lines.py` checks it and the pack table.
+
 ## Retail Quake 4's radio
 
 **Request (the user, 29 November 2026).** Many of The Awakening's radio voices

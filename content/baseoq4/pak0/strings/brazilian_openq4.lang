@@ -1620,6 +1620,7 @@
 	"#str_231702"	"grades de iluminação"
 	"#str_231703"	"telas de carregamento"
 	"#str_231711"	"conteúdo de The Awakening"
+	"#str_231712"	"The Awakening em inglês"
 	"#str_231704"	"%s (%s) está ausente da pasta %s."
 	"#str_231705"	"%s (%s) na pasta %s não corresponde a esta versão do openQ4."
 	"#str_231706"	"Instale o pacote completo do openQ4 %s ou baixe cada pacote listado para essa versão em %s e salve-o na pasta %s com o mesmo nome."

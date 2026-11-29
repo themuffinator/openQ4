@@ -9,7 +9,7 @@ sound oq4_vo_nava_yeahone {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_yeahone.ogg
+	sound/vo/awakening/navajas/nava_yeahone.ogg
 }
 
 sound oq4_vo_nava_sodrnspill {
@@ -17,7 +17,7 @@ sound oq4_vo_nava_sodrnspill {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_sodrnspill.ogg
+	sound/vo/awakening/navajas/nava_sodrnspill.ogg
 }
 
 sound oq4_vo_nava_seegrn {
@@ -25,7 +25,7 @@ sound oq4_vo_nava_seegrn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_seegrn.ogg
+	sound/vo/awakening/navajas/nava_seegrn.ogg
 }
 
 sound oq4_vo_nava_formintro {
@@ -33,7 +33,7 @@ sound oq4_vo_nava_formintro {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_formintro.ogg
+	sound/vo/awakening/navajas/nava_formintro.ogg
 }
 
 sound oq4_vo_nava_letschatob {
@@ -41,7 +41,7 @@ sound oq4_vo_nava_letschatob {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_letschatob.ogg
+	sound/vo/awakening/navajas/nava_letschatob.ogg
 }
 
 sound oq4_vo_nava_timeisshort {
@@ -49,7 +49,7 @@ sound oq4_vo_nava_timeisshort {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_timeisshort.ogg
+	sound/vo/awakening/navajas/nava_timeisshort.ogg
 }
 
 sound oq4_vo_nava_obvioyouhr {
@@ -57,7 +57,7 @@ sound oq4_vo_nava_obvioyouhr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_obvioyouhr.ogg
+	sound/vo/awakening/navajas/nava_obvioyouhr.ogg
 }
 
 sound oq4_vo_nava_blsenoughchrg {
@@ -65,7 +65,7 @@ sound oq4_vo_nava_blsenoughchrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_blsenoughchrg.ogg
+	sound/vo/awakening/navajas/nava_blsenoughchrg.ogg
 }
 
 sound oq4_vo_nava_strgg1 {
@@ -73,7 +73,7 @@ sound oq4_vo_nava_strgg1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_strgg1.ogg
+	sound/vo/awakening/navajas/nava_strgg1.ogg
 }
 
 sound oq4_vo_nava_damnyoutakec {
@@ -81,7 +81,7 @@ sound oq4_vo_nava_damnyoutakec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_damnyoutakec.ogg
+	sound/vo/awakening/navajas/nava_damnyoutakec.ogg
 }
 
 sound oq4_vo_nava_thenwedoitmy {
@@ -89,7 +89,7 @@ sound oq4_vo_nava_thenwedoitmy {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thenwedoitmy.ogg
+	sound/vo/awakening/navajas/nava_thenwedoitmy.ogg
 }
 
 sound oq4_vo_nava_herewegset {
@@ -97,7 +97,7 @@ sound oq4_vo_nava_herewegset {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_herewegset.ogg
+	sound/vo/awakening/navajas/nava_herewegset.ogg
 }
 
 sound oq4_vo_nava_seconchrg {
@@ -105,7 +105,7 @@ sound oq4_vo_nava_seconchrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_seconchrg.ogg
+	sound/vo/awakening/navajas/nava_seconchrg.ogg
 }
 
 sound oq4_vo_nava_thatsit {
@@ -113,7 +113,7 @@ sound oq4_vo_nava_thatsit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thatsit.ogg
+	sound/vo/awakening/navajas/nava_thatsit.ogg
 }
 
 sound oq4_vo_nava_demvawaychrg {
@@ -121,7 +121,7 @@ sound oq4_vo_nava_demvawaychrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_demvawaychrg.ogg
+	sound/vo/awakening/navajas/nava_demvawaychrg.ogg
 }
 
 sound oq4_vo_nava_thosechrglive {
@@ -129,7 +129,7 @@ sound oq4_vo_nava_thosechrglive {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thosechrglive.ogg
+	sound/vo/awakening/navajas/nava_thosechrglive.ogg
 }
 
 sound oq4_vo_nava_detonat {
@@ -137,7 +137,7 @@ sound oq4_vo_nava_detonat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_detonat.ogg
+	sound/vo/awakening/navajas/nava_detonat.ogg
 }
 
 sound oq4_vo_nava_wegotcom {
@@ -145,7 +145,7 @@ sound oq4_vo_nava_wegotcom {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_wegotcom.ogg
+	sound/vo/awakening/navajas/nava_wegotcom.ogg
 }
 
 sound oq4_vo_nava_nounless {
@@ -153,7 +153,7 @@ sound oq4_vo_nava_nounless {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_nounless.ogg
+	sound/vo/awakening/navajas/nava_nounless.ogg
 }
 
 sound oq4_vo_nava_supplyahd {
@@ -161,7 +161,7 @@ sound oq4_vo_nava_supplyahd {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_supplyahd.ogg
+	sound/vo/awakening/navajas/nava_supplyahd.ogg
 }
 
 sound oq4_vo_nava_sndslkstrogg {
@@ -169,7 +169,7 @@ sound oq4_vo_nava_sndslkstrogg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_sndslkstrogg.ogg
+	sound/vo/awakening/navajas/nava_sndslkstrogg.ogg
 }
 
 sound oq4_vo_nava_razor16surv {
@@ -177,7 +177,7 @@ sound oq4_vo_nava_razor16surv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_razor16surv.ogg
+	sound/vo/awakening/navajas/nava_razor16surv.ogg
 }
 
 sound oq4_vo_nava_killit {
@@ -185,7 +185,7 @@ sound oq4_vo_nava_killit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_killit.ogg
+	sound/vo/awakening/navajas/nava_killit.ogg
 }
 
 sound oq4_vo_tak_theybothdest {
@@ -193,7 +193,7 @@ sound oq4_vo_tak_theybothdest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/tak_theybothdest.ogg
+	sound/vo/awakening/navajas/tak_theybothdest.ogg
 }
 
 sound oq4_vo_tak_itdest {
@@ -201,7 +201,7 @@ sound oq4_vo_tak_itdest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/tak_itdest.ogg
+	sound/vo/awakening/navajas/tak_itdest.ogg
 }
 
 sound oq4_vo_nava_itlooklkatlas {
@@ -209,7 +209,7 @@ sound oq4_vo_nava_itlooklkatlas {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_itlooklkatlas.ogg
+	sound/vo/awakening/navajas/nava_itlooklkatlas.ogg
 }
 
 sound oq4_vo_nava_takoncerep {
@@ -217,7 +217,7 @@ sound oq4_vo_nava_takoncerep {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_takoncerep.ogg
+	sound/vo/awakening/navajas/nava_takoncerep.ogg
 }
 
 sound oq4_vo_nava_firstchrg {
@@ -225,7 +225,7 @@ sound oq4_vo_nava_firstchrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_firstchrg.ogg
+	sound/vo/awakening/navajas/nava_firstchrg.ogg
 }
 
 sound oq4_vo_nava_secondchrg {
@@ -233,7 +233,7 @@ sound oq4_vo_nava_secondchrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_secondchrg.ogg
+	sound/vo/awakening/navajas/nava_secondchrg.ogg
 }
 
 sound oq4_vo_nava_thatitdr {
@@ -241,7 +241,7 @@ sound oq4_vo_nava_thatitdr {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thatitdr.ogg
+	sound/vo/awakening/navajas/nava_thatitdr.ogg
 }
 
 sound oq4_vo_nava_dekmvawaychrgs {
@@ -249,7 +249,7 @@ sound oq4_vo_nava_dekmvawaychrgs {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dekmvawaychrgs.ogg
+	sound/vo/awakening/navajas/nava_dekmvawaychrgs.ogg
 }
 
 sound oq4_vo_nava_thosechrglv {
@@ -257,7 +257,7 @@ sound oq4_vo_nava_thosechrglv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thosechrglv.ogg
+	sound/vo/awakening/navajas/nava_thosechrglv.ogg
 }
 
 sound oq4_vo_nava_detonating {
@@ -265,7 +265,7 @@ sound oq4_vo_nava_detonating {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_detonating.ogg
+	sound/vo/awakening/navajas/nava_detonating.ogg
 }
 
 sound oq4_vo_nava_strgincom1 {
@@ -273,7 +273,7 @@ sound oq4_vo_nava_strgincom1 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_strgincom1.ogg
+	sound/vo/awakening/navajas/nava_strgincom1.ogg
 }
 
 sound oq4_vo_nava_blowdoor2 {
@@ -281,7 +281,7 @@ sound oq4_vo_nava_blowdoor2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_blowdoor2.ogg
+	sound/vo/awakening/navajas/nava_blowdoor2.ogg
 }
 
 sound oq4_vo_nava_ltdektak {
@@ -289,7 +289,7 @@ sound oq4_vo_nava_ltdektak {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_ltdektak.ogg
+	sound/vo/awakening/navajas/nava_ltdektak.ogg
 }
 
 sound oq4_vo_nav_tre_stay {
@@ -297,7 +297,7 @@ sound oq4_vo_nav_tre_stay {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nav_tre_stay.ogg
+	sound/vo/awakening/navajas/nav_tre_stay.ogg
 }
 
 sound oq4_vo_nava_doyouneed {
@@ -305,7 +305,7 @@ sound oq4_vo_nava_doyouneed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_doyouneed.ogg
+	sound/vo/awakening/navajas/nava_doyouneed.ogg
 }
 
 sound oq4_vo_nava_whatseems {
@@ -313,7 +313,7 @@ sound oq4_vo_nava_whatseems {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_whatseems.ogg
+	sound/vo/awakening/navajas/nava_whatseems.ogg
 }
 
 sound oq4_vo_nava_isuggpay {
@@ -321,7 +321,7 @@ sound oq4_vo_nava_isuggpay {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_isuggpay.ogg
+	sound/vo/awakening/navajas/nava_isuggpay.ogg
 }
 
 sound oq4_vo_nava_understood {
@@ -329,7 +329,7 @@ sound oq4_vo_nava_understood {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_understood.ogg
+	sound/vo/awakening/navajas/nava_understood.ogg
 }
 
 sound oq4_vo_nava_iwilladmit {
@@ -337,7 +337,7 @@ sound oq4_vo_nava_iwilladmit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_iwilladmit.ogg
+	sound/vo/awakening/navajas/nava_iwilladmit.ogg
 }
 
 sound oq4_vo_nava_shouldmv {
@@ -345,7 +345,7 @@ sound oq4_vo_nava_shouldmv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_shouldmv.ogg
+	sound/vo/awakening/navajas/nava_shouldmv.ogg
 }
 
 sound oq4_vo_nava_orders3 {
@@ -353,7 +353,7 @@ sound oq4_vo_nava_orders3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_orders3.ogg
+	sound/vo/awakening/navajas/nava_orders3.ogg
 }
 
 sound oq4_vo_nava_howhedo {
@@ -361,7 +361,7 @@ sound oq4_vo_nava_howhedo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_howhedo.ogg
+	sound/vo/awakening/navajas/nava_howhedo.ogg
 }
 
 sound oq4_vo_nava_considwedid {
@@ -369,7 +369,7 @@ sound oq4_vo_nava_considwedid {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_considwedid.ogg
+	sound/vo/awakening/navajas/nava_considwedid.ogg
 }
 
 sound oq4_vo_nava_yeahwellwe {
@@ -377,7 +377,7 @@ sound oq4_vo_nava_yeahwellwe {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_yeahwellwe.ogg
+	sound/vo/awakening/navajas/nava_yeahwellwe.ogg
 }
 
 sound oq4_vo_nava_what2 {
@@ -385,7 +385,7 @@ sound oq4_vo_nava_what2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_what2.ogg
+	sound/vo/awakening/navajas/nava_what2.ogg
 }
 
 sound oq4_vo_nava_anothershit {
@@ -393,7 +393,7 @@ sound oq4_vo_nava_anothershit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_anothershit.ogg
+	sound/vo/awakening/navajas/nava_anothershit.ogg
 }
 
 sound oq4_vo_nava_getintopos {
@@ -401,7 +401,7 @@ sound oq4_vo_nava_getintopos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_getintopos.ogg
+	sound/vo/awakening/navajas/nava_getintopos.ogg
 }
 
 sound oq4_vo_nava_weneedpost {
@@ -409,7 +409,7 @@ sound oq4_vo_nava_weneedpost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_weneedpost.ogg
+	sound/vo/awakening/navajas/nava_weneedpost.ogg
 }
 
 sound oq4_vo_nava_munitonline {
@@ -417,7 +417,7 @@ sound oq4_vo_nava_munitonline {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_munitonline.ogg
+	sound/vo/awakening/navajas/nava_munitonline.ogg
 }
 
 sound oq4_vo_nava_dekyounotmiss {
@@ -425,7 +425,7 @@ sound oq4_vo_nava_dekyounotmiss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dekyounotmiss.ogg
+	sound/vo/awakening/navajas/nava_dekyounotmiss.ogg
 }
 
 sound oq4_vo_nava_firemunit {
@@ -433,7 +433,7 @@ sound oq4_vo_nava_firemunit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_firemunit.ogg
+	sound/vo/awakening/navajas/nava_firemunit.ogg
 }
 
 sound oq4_vo_nava_firegrow {
@@ -441,7 +441,7 @@ sound oq4_vo_nava_firegrow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_firegrow.ogg
+	sound/vo/awakening/navajas/nava_firegrow.ogg
 }
 
 sound oq4_vo_nava_firedidnt {
@@ -449,7 +449,7 @@ sound oq4_vo_nava_firedidnt {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_firedidnt.ogg
+	sound/vo/awakening/navajas/nava_firedidnt.ogg
 }
 
 sound oq4_vo_nava_feedjam {
@@ -457,7 +457,7 @@ sound oq4_vo_nava_feedjam {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_feedjam.ogg
+	sound/vo/awakening/navajas/nava_feedjam.ogg
 }
 
 sound oq4_vo_nava_detammofeed {
@@ -465,7 +465,7 @@ sound oq4_vo_nava_detammofeed {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_detammofeed.ogg
+	sound/vo/awakening/navajas/nava_detammofeed.ogg
 }
 
 sound oq4_vo_nava_dammwaitsig {
@@ -473,7 +473,7 @@ sound oq4_vo_nava_dammwaitsig {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dammwaitsig.ogg
+	sound/vo/awakening/navajas/nava_dammwaitsig.ogg
 }
 
 sound oq4_vo_nava_okdekon3 {
@@ -481,7 +481,7 @@ sound oq4_vo_nava_okdekon3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_okdekon3.ogg
+	sound/vo/awakening/navajas/nava_okdekon3.ogg
 }
 
 sound oq4_vo_nava_isaidon3 {
@@ -489,7 +489,7 @@ sound oq4_vo_nava_isaidon3 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_isaidon3.ogg
+	sound/vo/awakening/navajas/nava_isaidon3.ogg
 }
 
 sound oq4_vo_nava_lookinggood {
@@ -497,7 +497,7 @@ sound oq4_vo_nava_lookinggood {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_lookinggood.ogg
+	sound/vo/awakening/navajas/nava_lookinggood.ogg
 }
 
 sound oq4_vo_nava_jamisfree {
@@ -505,7 +505,7 @@ sound oq4_vo_nava_jamisfree {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_jamisfree.ogg
+	sound/vo/awakening/navajas/nava_jamisfree.ogg
 }
 
 sound oq4_vo_nava_wearecls {
@@ -513,7 +513,7 @@ sound oq4_vo_nava_wearecls {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_wearecls.ogg
+	sound/vo/awakening/navajas/nava_wearecls.ogg
 }
 
 sound oq4_vo_nava_planting {
@@ -521,7 +521,7 @@ sound oq4_vo_nava_planting {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_planting.ogg
+	sound/vo/awakening/navajas/nava_planting.ogg
 }
 
 sound oq4_vo_nava_yessir2 {
@@ -529,7 +529,7 @@ sound oq4_vo_nava_yessir2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_yessir2.ogg
+	sound/vo/awakening/navajas/nava_yessir2.ogg
 }
 
 sound oq4_vo_nava_doorsec {
@@ -537,7 +537,7 @@ sound oq4_vo_nava_doorsec {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_doorsec.ogg
+	sound/vo/awakening/navajas/nava_doorsec.ogg
 }
 
 sound oq4_vo_nava_pris_lgun {
@@ -545,7 +545,7 @@ sound oq4_vo_nava_pris_lgun {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_pris_lgun.ogg
+	sound/vo/awakening/navajas/nava_pris_lgun.ogg
 }
 
 sound oq4_vo_nava_exttakecare {
@@ -553,7 +553,7 @@ sound oq4_vo_nava_exttakecare {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_exttakecare.ogg
+	sound/vo/awakening/navajas/nava_exttakecare.ogg
 }
 
 sound oq4_vo_nava_battfine {
@@ -561,7 +561,7 @@ sound oq4_vo_nava_battfine {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_battfine.ogg
+	sound/vo/awakening/navajas/nava_battfine.ogg
 }
 
 sound oq4_vo_nava_couplehrs {
@@ -569,7 +569,7 @@ sound oq4_vo_nava_couplehrs {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_couplehrs.ogg
+	sound/vo/awakening/navajas/nava_couplehrs.ogg
 }
 
 sound oq4_vo_nava_takebeast {
@@ -577,7 +577,7 @@ sound oq4_vo_nava_takebeast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_takebeast.ogg
+	sound/vo/awakening/navajas/nava_takebeast.ogg
 }
 
 sound oq4_vo_nava_stayshrp {
@@ -585,7 +585,7 @@ sound oq4_vo_nava_stayshrp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_stayshrp.ogg
+	sound/vo/awakening/navajas/nava_stayshrp.ogg
 }
 
 sound oq4_vo_nava_wealmstout {
@@ -593,7 +593,7 @@ sound oq4_vo_nava_wealmstout {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_wealmstout.ogg
+	sound/vo/awakening/navajas/nava_wealmstout.ogg
 }
 
 sound oq4_vo_nava_holdfire {
@@ -601,7 +601,7 @@ sound oq4_vo_nava_holdfire {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_holdfire.ogg
+	sound/vo/awakening/navajas/nava_holdfire.ogg
 }
 
 sound oq4_vo_nava_dekletsgo {
@@ -609,7 +609,7 @@ sound oq4_vo_nava_dekletsgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dekletsgo.ogg
+	sound/vo/awakening/navajas/nava_dekletsgo.ogg
 }
 
 sound oq4_vo_nava_wehavenotime {
@@ -617,7 +617,7 @@ sound oq4_vo_nava_wehavenotime {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_wehavenotime.ogg
+	sound/vo/awakening/navajas/nava_wehavenotime.ogg
 }
 
 sound oq4_vo_nava_thepresson {
@@ -625,7 +625,7 @@ sound oq4_vo_nava_thepresson {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thepresson.ogg
+	sound/vo/awakening/navajas/nava_thepresson.ogg
 }
 
 sound oq4_vo_nava_dekshldcom {
@@ -633,7 +633,7 @@ sound oq4_vo_nava_dekshldcom {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dekshldcom.ogg
+	sound/vo/awakening/navajas/nava_dekshldcom.ogg
 }
 
 sound oq4_vo_nava_lookout2 {
@@ -641,7 +641,7 @@ sound oq4_vo_nava_lookout2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_lookout2.ogg
+	sound/vo/awakening/navajas/nava_lookout2.ogg
 }
 
 sound oq4_vo_nava_boosting {
@@ -649,7 +649,7 @@ sound oq4_vo_nava_boosting {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_boosting.ogg
+	sound/vo/awakening/navajas/nava_boosting.ogg
 }
 
 sound oq4_vo_nava_useboost {
@@ -657,7 +657,7 @@ sound oq4_vo_nava_useboost {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_useboost.ogg
+	sound/vo/awakening/navajas/nava_useboost.ogg
 }
 
 sound oq4_vo_nava_dontlot {
@@ -665,7 +665,7 @@ sound oq4_vo_nava_dontlot {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dontlot.ogg
+	sound/vo/awakening/navajas/nava_dontlot.ogg
 }
 
 sound oq4_vo_nava_follw {
@@ -673,7 +673,7 @@ sound oq4_vo_nava_follw {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_follw.ogg
+	sound/vo/awakening/navajas/nava_follw.ogg
 }
 
 sound oq4_vo_nava_roughops {
@@ -681,7 +681,7 @@ sound oq4_vo_nava_roughops {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_roughops.ogg
+	sound/vo/awakening/navajas/nava_roughops.ogg
 }
 
 sound oq4_vo_nava_nexkill {
@@ -689,7 +689,7 @@ sound oq4_vo_nava_nexkill {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_nexkill.ogg
+	sound/vo/awakening/navajas/nava_nexkill.ogg
 }
 
 sound oq4_vo_nava_takhitlite {
@@ -697,7 +697,7 @@ sound oq4_vo_nava_takhitlite {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_takhitlite.ogg
+	sound/vo/awakening/navajas/nava_takhitlite.ogg
 }
 
 sound oq4_vo_nava_whyisplc {
@@ -705,7 +705,7 @@ sound oq4_vo_nava_whyisplc {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_whyisplc.ogg
+	sound/vo/awakening/navajas/nava_whyisplc.ogg
 }
 
 sound oq4_vo_nava_dntthink {
@@ -713,7 +713,7 @@ sound oq4_vo_nava_dntthink {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dntthink.ogg
+	sound/vo/awakening/navajas/nava_dntthink.ogg
 }
 
 sound oq4_vo_nava_smarttak {
@@ -721,7 +721,7 @@ sound oq4_vo_nava_smarttak {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_smarttak.ogg
+	sound/vo/awakening/navajas/nava_smarttak.ogg
 }
 
 sound oq4_vo_nava_usecoredis {
@@ -729,7 +729,7 @@ sound oq4_vo_nava_usecoredis {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_usecoredis.ogg
+	sound/vo/awakening/navajas/nava_usecoredis.ogg
 }
 
 sound oq4_vo_nava_youhrsmthing {
@@ -737,7 +737,7 @@ sound oq4_vo_nava_youhrsmthing {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_youhrsmthing.ogg
+	sound/vo/awakening/navajas/nava_youhrsmthing.ogg
 }
 
 sound oq4_vo_nava_forgettht {
@@ -745,7 +745,7 @@ sound oq4_vo_nava_forgettht {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_forgettht.ogg
+	sound/vo/awakening/navajas/nava_forgettht.ogg
 }
 
 sound oq4_vo_nava_herewegset2 {
@@ -753,7 +753,7 @@ sound oq4_vo_nava_herewegset2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_herewegset2.ogg
+	sound/vo/awakening/navajas/nava_herewegset2.ogg
 }
 
 sound oq4_vo_nava_seconchrg2 {
@@ -761,7 +761,7 @@ sound oq4_vo_nava_seconchrg2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_seconchrg2.ogg
+	sound/vo/awakening/navajas/nava_seconchrg2.ogg
 }
 
 sound oq4_vo_nava_thatsit2 {
@@ -769,7 +769,7 @@ sound oq4_vo_nava_thatsit2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thatsit2.ogg
+	sound/vo/awakening/navajas/nava_thatsit2.ogg
 }
 
 sound oq4_vo_nava_demvawaychrg2 {
@@ -777,7 +777,7 @@ sound oq4_vo_nava_demvawaychrg2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_demvawaychrg2.ogg
+	sound/vo/awakening/navajas/nava_demvawaychrg2.ogg
 }
 
 sound oq4_vo_nava_thosechrglive2 {
@@ -785,7 +785,7 @@ sound oq4_vo_nava_thosechrglive2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thosechrglive2.ogg
+	sound/vo/awakening/navajas/nava_thosechrglive2.ogg
 }
 
 sound oq4_vo_nava_detonat2 {
@@ -793,7 +793,7 @@ sound oq4_vo_nava_detonat2 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_detonat2.ogg
+	sound/vo/awakening/navajas/nava_detonat2.ogg
 }
 
 sound oq4_vo_nava_whathellgo {
@@ -801,7 +801,7 @@ sound oq4_vo_nava_whathellgo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_whathellgo.ogg
+	sound/vo/awakening/navajas/nava_whathellgo.ogg
 }
 
 sound oq4_vo_nava_shoveit {
@@ -809,7 +809,7 @@ sound oq4_vo_nava_shoveit {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_shoveit.ogg
+	sound/vo/awakening/navajas/nava_shoveit.ogg
 }
 
 sound oq4_vo_nava_thanksdarn {
@@ -817,7 +817,7 @@ sound oq4_vo_nava_thanksdarn {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_thanksdarn.ogg
+	sound/vo/awakening/navajas/nava_thanksdarn.ogg
 }
 
 sound oq4_vo_nava_weneedloccryo {
@@ -825,7 +825,7 @@ sound oq4_vo_nava_weneedloccryo {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_weneedloccryo.ogg
+	sound/vo/awakening/navajas/nava_weneedloccryo.ogg
 }
 
 sound oq4_vo_nava_sorryserg {
@@ -833,7 +833,7 @@ sound oq4_vo_nava_sorryserg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_sorryserg.ogg
+	sound/vo/awakening/navajas/nava_sorryserg.ogg
 }
 
 sound oq4_vo_nava_takthatbitch {
@@ -841,7 +841,7 @@ sound oq4_vo_nava_takthatbitch {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_takthatbitch.ogg
+	sound/vo/awakening/navajas/nava_takthatbitch.ogg
 }
 
 sound oq4_vo_nava_letsgonow {
@@ -849,7 +849,7 @@ sound oq4_vo_nava_letsgonow {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_letsgonow.ogg
+	sound/vo/awakening/navajas/nava_letsgonow.ogg
 }
 
 sound oq4_vo_nava_wegotfini {
@@ -857,7 +857,7 @@ sound oq4_vo_nava_wegotfini {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_wegotfini.ogg
+	sound/vo/awakening/navajas/nava_wegotfini.ogg
 }
 
 sound oq4_vo_nava_notwaitsrg {
@@ -865,7 +865,7 @@ sound oq4_vo_nava_notwaitsrg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_notwaitsrg.ogg
+	sound/vo/awakening/navajas/nava_notwaitsrg.ogg
 }
 
 sound oq4_vo_nava_imgonnadest {
@@ -873,7 +873,7 @@ sound oq4_vo_nava_imgonnadest {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_imgonnadest.ogg
+	sound/vo/awakening/navajas/nava_imgonnadest.ogg
 }
 
 sound oq4_vo_nava_hurrydek {
@@ -881,7 +881,7 @@ sound oq4_vo_nava_hurrydek {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_hurrydek.ogg
+	sound/vo/awakening/navajas/nava_hurrydek.ogg
 }
 
 sound oq4_vo_nava_youfast {
@@ -889,7 +889,7 @@ sound oq4_vo_nava_youfast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_youfast.ogg
+	sound/vo/awakening/navajas/nava_youfast.ogg
 }
 
 sound oq4_vo_nava_youwaitinv {
@@ -897,7 +897,7 @@ sound oq4_vo_nava_youwaitinv {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_youwaitinv.ogg
+	sound/vo/awakening/navajas/nava_youwaitinv.ogg
 }
 
 sound oq4_vo_nava_dontdisapp {
@@ -905,7 +905,7 @@ sound oq4_vo_nava_dontdisapp {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dontdisapp.ogg
+	sound/vo/awakening/navajas/nava_dontdisapp.ogg
 }
 
 sound oq4_vo_nava_keepcov {
@@ -913,7 +913,7 @@ sound oq4_vo_nava_keepcov {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_keepcov.ogg
+	sound/vo/awakening/navajas/nava_keepcov.ogg
 }
 
 sound oq4_vo_nava_keepthingsoff {
@@ -921,7 +921,7 @@ sound oq4_vo_nava_keepthingsoff {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_keepthingsoff.ogg
+	sound/vo/awakening/navajas/nava_keepthingsoff.ogg
 }
 
 sound oq4_vo_nava_dekwhere {
@@ -929,7 +929,7 @@ sound oq4_vo_nava_dekwhere {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_dekwhere.ogg
+	sound/vo/awakening/navajas/nava_dekwhere.ogg
 }
 
 sound oq4_vo_nava_plantcharg {
@@ -937,7 +937,7 @@ sound oq4_vo_nava_plantcharg {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_plantcharg.ogg
+	sound/vo/awakening/navajas/nava_plantcharg.ogg
 }
 
 sound oq4_vo_nava_almstdone {
@@ -945,7 +945,7 @@ sound oq4_vo_nava_almstdone {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_almstdone.ogg
+	sound/vo/awakening/navajas/nava_almstdone.ogg
 }
 
 sound oq4_vo_nava_getdet {
@@ -953,7 +953,7 @@ sound oq4_vo_nava_getdet {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_getdet.ogg
+	sound/vo/awakening/navajas/nava_getdet.ogg
 }
 
 sound oq4_vo_nava_die {
@@ -961,5 +961,5 @@ sound oq4_vo_nava_die {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/navajas/nava_die.ogg
+	sound/vo/awakening/navajas/nava_die.ogg
 }

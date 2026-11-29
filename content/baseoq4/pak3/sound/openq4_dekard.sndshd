@@ -9,7 +9,7 @@ sound oq4_vo_dek_takinpos {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_takinpos.ogg
+	sound/vo/awakening/dekard/dek_takinpos.ogg
 }
 
 sound oq4_vo_dek_yrguess {
@@ -17,7 +17,7 @@ sound oq4_vo_dek_yrguess {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_yrguess.ogg
+	sound/vo/awakening/dekard/dek_yrguess.ogg
 }
 
 sound oq4_vo_dek_rptlattrans {
@@ -25,7 +25,7 @@ sound oq4_vo_dek_rptlattrans {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_rptlattrans.ogg
+	sound/vo/awakening/dekard/dek_rptlattrans.ogg
 }
 
 sound oq4_vo_dek_taktube {
@@ -33,7 +33,7 @@ sound oq4_vo_dek_taktube {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_taktube.ogg
+	sound/vo/awakening/dekard/dek_taktube.ogg
 }
 
 sound oq4_vo_dek_rogthat {
@@ -41,7 +41,7 @@ sound oq4_vo_dek_rogthat {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_rogthat.ogg
+	sound/vo/awakening/dekard/dek_rogthat.ogg
 }
 
 sound oq4_vo_dek_wegotstrss {
@@ -49,7 +49,7 @@ sound oq4_vo_dek_wegotstrss {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_wegotstrss.ogg
+	sound/vo/awakening/dekard/dek_wegotstrss.ogg
 }
 
 sound oq4_vo_dek_yessir5 {
@@ -57,7 +57,7 @@ sound oq4_vo_dek_yessir5 {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_yessir5.ogg
+	sound/vo/awakening/dekard/dek_yessir5.ogg
 }
 
 sound oq4_vo_dek_taknavast {
@@ -65,7 +65,7 @@ sound oq4_vo_dek_taknavast {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_taknavast.ogg
+	sound/vo/awakening/dekard/dek_taknavast.ogg
 }
 
 sound oq4_vo_dek_youtwoete {
@@ -73,7 +73,7 @@ sound oq4_vo_dek_youtwoete {
 	minDistance 80
 	maxDistance 900
 	volumeDb 0
-	sound/vo_openq4/dekard/dek_youtwoete.ogg
+	sound/vo/awakening/dekard/dek_youtwoete.ogg
 }
 
 sound oq4_vo_7_6_2 {
@@ -81,7 +81,7 @@ sound oq4_vo_7_6_2 {
 	minDistance	80
 	maxDistance	900
 	volumeDb	0
-	sound/vo_openq4/dekard/7_6_2.ogg
+	sound/vo/awakening/dekard/7_6_2.ogg
 }
 
 sound oq4_vo_7_6_4 {
@@ -89,7 +89,7 @@ sound oq4_vo_7_6_4 {
 	minDistance	80
 	maxDistance	900
 	volumeDb	0
-	sound/vo_openq4/dekard/7_6_4.ogg
+	sound/vo/awakening/dekard/7_6_4.ogg
 }
 
 sound oq4_vo_7_6_5 {
@@ -97,5 +97,5 @@ sound oq4_vo_7_6_5 {
 	minDistance	80
 	maxDistance	900
 	volumeDb	0
-	sound/vo_openq4/dekard/7_6_5.ogg
+	sound/vo/awakening/dekard/7_6_5.ogg
 }
