@@ -222,6 +222,25 @@ def validate_particle_runtime_cost() -> None:
     require(areas, "numAreas >= rvRenderEffectLocal::MAX_CULL_AREAS", "R_EffectBoundsAreaVisible")
 
 
+def validate_soft_particle_tier() -> None:
+    # Soft particles are automatic by preset tier: off where com_machineSpec is 0
+    # (Minimum, Low Power, Low). Both renderers must ask the resolved setting, and a
+    # saved 1 from before the automatic default moves to it once.
+    init = read("src", "renderer", "RenderSystem_init.cpp")
+    require(init, 'idCVar r_softParticles( "r_softParticles", "-1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER,', "RenderSystem_init.cpp")
+    enabled = body_of(init, "bool R_SoftParticlesEnabled( void ) {", "RenderSystem_init.cpp")
+    require(enabled, 'cvarSystem->Find( "com_machineSpec" )', "R_SoftParticlesEnabled")
+    require(enabled, "machineSpec->GetInteger() != 0", "R_SoftParticlesEnabled")
+    for parts in (("src", "renderer", "draw_common.cpp"), ("src", "renderer", "Vulkan", "vk_Backend.cpp")):
+        source = read(*parts)
+        forbid(source, "r_softParticles.GetBool()", parts[-1], "-1 is true as a bool: ask R_SoftParticlesEnabled()")
+        require(source, "R_SoftParticlesEnabled()", parts[-1])
+    common = read("src", "framework", "Common.cpp")
+    migrate = body_of(common, "static void Common_MigrateLegacySoftParticles( void ) {", "Common.cpp")
+    require(migrate, 'cvarSystem->GetCVarInteger( "r_softParticles" ) == 1', "Common_MigrateLegacySoftParticles")
+    require(common, "\tCommon_MigrateLegacySoftParticles();", "Common.cpp")
+
+
 def main() -> int:
     try:
         validate_single_value_tables()
@@ -234,6 +253,7 @@ def main() -> int:
         validate_spawn_domains()
         validate_manager_surface()
         validate_particle_runtime_cost()
+        validate_soft_particle_tier()
     except AssertionError as error:
         print(f"bse_retail_parity: FAILED - {error}")
         return 1

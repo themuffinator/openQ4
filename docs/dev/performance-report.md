@@ -3998,8 +3998,12 @@ mostly memory: 29,000 particles are 9 MB, read through linked lists.
 - **GPU.** Section 17 and the low-end preset work stand: on an integrated GPU
   the cost of effects is fill, the soft-particle stage and its depth copy
   (on the Iris Xe at 1080p, 0.5 ms for soft particles alone and 2.5 ms once
-  nothing else needs the copy, of a Low frame that is now about 9.5 ms). That
-  is a preset decision and is not taken here.
+  nothing else needs the copy, of a Low frame that is now about 9.5 ms).
+  Taken on 29 November: `r_softParticles` defaults to `-1`, on from the
+  Performance preset up and off on Minimum, Low Power and Low. In the combat
+  wave on the Iris Xe at Low the GPU frame falls from 12.4 to 10.4 ms, nearly
+  all of it in the portal-sky view
+  ([performance presets](ui/performance-presets.md#soft-particles-follow-the-tier-29-november-2026)).
 
 ### 30.5 GPU particles, again
 
@@ -4019,5 +4023,5 @@ geometry is still copied once more on its way to the frame's buffers
 **Open.** Effect geometry written straight into the frame's buffers. The
 second service each effect gets per frame (the game tic's and the
 renderer's). Particles sized for the cache (an unlocked particle carries its
-effect's 48-byte spawn frame). On the GPU side, soft particles on the three
-bottom presets.
+effect's 48-byte spawn frame). On the GPU side, the main view's depth copy on
+the bottom presets, which heat haze still asks for.

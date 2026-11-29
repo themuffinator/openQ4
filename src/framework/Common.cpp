@@ -194,6 +194,7 @@ static bool openQ4_IsValidGameModuleName( const char *moduleName );
 
 idCVar com_product_lang_ext( "com_product_lang_ext", "1", CVAR_INTEGER | CVAR_SYSTEM | CVAR_ARCHIVE, "Extension to use when creating language files." );
 idCVar r_skipGlowOverlay( "r_skipGlowOverlay", "0", CVAR_ARCHIVE | CVAR_RENDERER, "skip glow overlays when non-zero" );
+static idCVar r_softParticlesAutoMigrated( "r_softParticlesAutoMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for r_softParticles becoming automatic by preset tier" );
 static idCVar r_borderlessDefaultMigrated( "r_borderlessDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for legacy bordered window defaults" );
 static idCVar net_rateDefaultMigrated( "net_rateDefaultMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for the legacy 25600 B/s network rate caps" );
 static idCVar r_screenFractionPresetMigrated( "r_screenFractionPresetMigrated", "0", CVAR_SYSTEM | CVAR_ARCHIVE | CVAR_BOOL, "one-time migration flag for render scales lowered by older performance presets" );
@@ -251,6 +252,30 @@ static void Common_MigrateLinuxLegacyLowVRamTexturePreset( void ) {
 	cvarSystem->SetCVarInteger( "image_downSizeSpecular", 0, CVAR_ARCHIVE );
 	cvarSystem->SetCVarInteger( "image_downSizeBump", 0, CVAR_ARCHIVE );
 #endif
+}
+
+/*
+==================
+Common_MigrateLegacySoftParticles
+
+r_softParticles was an on/off setting that defaulted to on and had no menu
+entry, and every config archives it. Its default is now -1, automatic: on from
+the Performance preset up and off on Minimum, Low Power and Low. A saved 1
+cannot be told from a deliberate one, so it moves to automatic once; a saved 0
+stays off, and a 1 set afterwards stays on.
+==================
+*/
+static void Common_MigrateLegacySoftParticles( void ) {
+	if ( r_softParticlesAutoMigrated.GetBool() ) {
+		return;
+	}
+
+	if ( cvarSystem->GetCVarInteger( "r_softParticles" ) == 1 ) {
+		common->Printf( "Migrating legacy display config: r_softParticles 1 -> -1 (on from the Performance preset up)\n" );
+		cvarSystem->SetCVarInteger( "r_softParticles", -1, CVAR_ARCHIVE );
+	}
+
+	r_softParticlesAutoMigrated.SetBool( true );
 }
 
 static void Common_MigrateLegacyBorderlessWindowDefault( void ) {
@@ -8508,6 +8533,7 @@ void idCommonLocal::InitGame( void ) {
 	}
 	Common_MigrateLinuxLegacyLowVRamTexturePreset();
 	Common_MigrateLegacyBorderlessWindowDefault();
+	Common_MigrateLegacySoftParticles();
 	Common_MigrateLegacyNetworkRateCaps();
 	Common_MigrateLegacyVRWeaponOffsets();
 	Common_MigrateLegacyVRHudHeight();

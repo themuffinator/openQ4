@@ -8904,7 +8904,7 @@ static bool RB_SoftParticleStageVisible( const shaderStage_t *pStage, const floa
 }
 
 bool RB_DrawSurfHasSoftParticleStage( const drawSurf_t *surf ) {
-	if ( !r_softParticles.GetBool() || !glConfig.GLSLProgramAvailable ) {
+	if ( !R_SoftParticlesEnabled() || !glConfig.GLSLProgramAvailable ) {
 		return false;
 	}
 	if ( surf == NULL || surf->material == NULL || surf->geo == NULL ) {
@@ -8928,7 +8928,7 @@ bool RB_DrawSurfHasSoftParticleStage( const drawSurf_t *surf ) {
 }
 
 static bool RB_SoftParticleStageEligible( const drawSurf_t *surf, const shaderStage_t *pStage ) {
-	if ( !r_softParticles.GetBool() || !glConfig.GLSLProgramAvailable ) {
+	if ( !R_SoftParticlesEnabled() || !glConfig.GLSLProgramAvailable ) {
 		return false;
 	}
 	if ( globalImages == NULL || globalImages->currentDepthImage == NULL || backEnd.viewDef == NULL ) {

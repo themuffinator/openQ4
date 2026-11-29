@@ -1440,7 +1440,7 @@ static bool VK_SoftParticleBlendSupported( int drawStateBits ) {
 }
 
 bool VK_SoftParticleStageSupported( const drawSurf_t *surf, const shaderStage_t *pStage ) {
-	if ( !r_softParticles.GetBool() || surf == NULL || pStage == NULL || surf->geo == NULL ) {
+	if ( !R_SoftParticlesEnabled() || surf == NULL || pStage == NULL || surf->geo == NULL ) {
 		return false;
 	}
 	if ( ( surf->dsFlags & DSF_BSE_EFFECT ) == 0 || ( surf->geo->surfaceFlags & STF_SOFT_PARTICLE_CANDIDATE ) == 0 ) {
@@ -1490,7 +1490,7 @@ static bool VK_SoftParticleStageVisible( const shaderStage_t *pStage, const floa
 }
 
 bool RB_DrawSurfHasSoftParticleStage( const drawSurf_t *surf ) {
-	if ( !r_softParticles.GetBool() || surf == NULL || surf->material == NULL || surf->geo == NULL ) {
+	if ( !R_SoftParticlesEnabled() || surf == NULL || surf->material == NULL || surf->geo == NULL ) {
 		return false;
 	}
 	const idMaterial *shader = surf->material;

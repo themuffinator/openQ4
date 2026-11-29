@@ -115,7 +115,7 @@ See [Display Settings](docs/user/display-settings.md).
 - `r_hdrToneMap 0|1` — HDR filmic tone mapping and colour correction.
 - `r_ssao 0|1` — screen-space ambient occlusion.
 - `r_crt 0|1` — CRT monitor filter. `r_crtChromatic` adds a subtle colour-channel offset (default `0`).
-- `r_softParticles 0|1` — fade smoke, dust and bursts softly where they meet walls and floors. `r_softParticleFadeDistance` sets the fade distance in world units (default `64`).
+- `r_softParticles -1|0|1` — fade smoke, dust and bursts softly where they meet walls and floors. `-1`, the default, turns it on from the Performance preset up and leaves it off on Minimum, Low Power and Low. `r_softParticleFadeDistance` sets the fade distance in world units (default `64`).
 - `r_enhancedMaterials 0|1` — enhanced shading for eligible stock materials; animated and character surfaces keep the classic look. Tune with `r_enhancedMaterialNormalScale`, `r_enhancedMaterialSpecularBoost` and `r_enhancedMaterialFresnel`.
 
 ### Shadows

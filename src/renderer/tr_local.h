@@ -1750,7 +1750,8 @@ extern idCVar r_shadowMapTranslucentBleedReduction;	// moment light-bleed reduct
 extern idCVar r_shadowMapGpuSyncTimings;	// 1 = glFinish-bracket shadow-map passes for GPU-synchronized diagnostics
 extern idCVar r_shadowMapGpuTimerQueries;	// 1 = use GL timer queries for shadow-map GPU diagnostics when available
 extern idCVar r_heatHazeDepthReject;	// 1 = heat haze does not refract the view weapon or other geometry in front of it
-extern idCVar r_softParticles;			// 1 = depth-fade eligible BSE particle surfaces against the opaque scene depth
+extern idCVar r_softParticles;			// depth-fade eligible BSE particle surfaces against the opaque scene depth: -1 = by preset tier, 0 = off, 1 = on
+bool R_SoftParticlesEnabled( void );	// r_softParticles resolved: -1 is on from the Performance preset up
 extern idCVar r_softParticleFadeDistance;	// world-unit fade distance for r_softParticles
 extern idCVar r_enhancedMaterials;		// 1 = use enhanced GLSL interaction shading for stock materials when supported
 extern idCVar r_enhancedMaterialNormalScale;	// tangent-space normal XY scale when enhanced material shading is enabled

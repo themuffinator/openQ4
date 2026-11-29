@@ -25,6 +25,13 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   to a busy effect no longer searches the whole effect for its place. With
   many large effects on screen, effects take 3.5 ms a frame where they took
   8.4. Effects look the same.
+- **The three lowest presets draw smoke and dust without the soft edge.**
+  On Minimum, Low Power and Low, particles no longer fade where they meet a
+  wall, which on integrated graphics costs more than it shows: a heavy fight
+  on an Intel Iris Xe at 1080p drops from 12.4 to 10.4 ms of graphics time a
+  frame. Performance and higher presets look as before. To keep the soft edge
+  on a low preset, set `r_softParticles 1`; `0` turns it off everywhere.
+  Existing configurations move to the new automatic setting once.
 - Older and slower processors gain the most; nothing needs to be changed in
   the settings. Developers: `bse_speeds 1` now also prints the time effects
   take, `bse_cullPortalSky 0` and `bse_fastTrig 0` restore the previous
