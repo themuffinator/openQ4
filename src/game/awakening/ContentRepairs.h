@@ -32,6 +32,10 @@ bool Awakening_SpeechNames( const char *speech, const char *&lipSync, const char
 // The recorded line a stale radio sound name refers to, or the name itself.
 const char *Awakening_RecordedLine( const char *sound );
 
+// What a dialogue key's value speaks: the line itself, or, when the value names
+// another of the speaker's dialogue keys (m01's talk replies), that key's line.
+const char *Awakening_DialogueValue( const idDict &args, const char *value );
+
 // True for a radio line named by a script but declared nowhere. The radio then
 // stays silent instead of sounding the engine's missing-sample tone.
 bool Awakening_UnwrittenLine( const char *sound );

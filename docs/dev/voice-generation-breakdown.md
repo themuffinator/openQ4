@@ -928,6 +928,50 @@ carry a stale game module. Stage the game module from the build output.
 
 **Limits.** Nothing has been listened to.
 
+## Every character's sounds, checked (29 November 2026)
+
+**Request (the user):** confirm each re-voiced character has every sound it
+needs; talking to Darnell, for one, played the missing-sample tone. An audit
+(`.tmp/voice/audit/sound_audit.py`, untracked) walks every map entity whose
+definition names a re-voiced persona, merges its definition chain, the map's
+keys and the keys its own map's script sets at run time, and resolves each key
+the game itself speaks (talk replies, busy replies, follow, chatter, death and
+pain) as the engine does, then checks the declaration and a recording exist.
+
+- **The m01 talk replies (23):** the script sets each talk key to the name of
+  another key; the engine read one level and asked for a sound named after a
+  key. Fixed: `Awakening_DialogueValue` follows the extra level
+  ([register](awakening-missing-voice-lines.md#m01-use-replies-23-resolved-a-key-slip)).
+- **Markswell's third busy reply in the prison** was Tak's "Once we get
+  Strauss..." in his mouth, so it played in Tak's voice. Fixed: his own unused
+  reply, "Dekard, we can't hold this position forever, go!"
+  (`awakeningDialogueCorrections`, applied before the re-voice swap).
+- **Everything else** the game speaks for Darnell, Tak, Markswell, Mitchell,
+  Navajas, Dekard and Strauss resolves to a declared, recorded line, re-voiced
+  where it is theirs. Load-time warnings for `dar_tre_reloading` and
+  `tak_tre_needocver` are the alpha's declarations of lines it never recorded;
+  openQ4's voices have both.
+- **Still open:** the two m08 lines the alpha recorded but never declared
+  (Navajas's `nava_herightsrg`, Darnell's `darn_dntwrryct`) need their words
+  confirmed by ear before the new voices can speak them: the account's key
+  cannot use ElevenLabs speech-to-text.
+
+### Markswell's cold-cannon reminder (m03)
+
+**User's idea:** during the cargo fire Markswell presses Dekard a second time,
+over the radio, to put it out with the cold cannon. The fire gives 40 seconds
+from his first order before the Trianthinide blows and the mission fails, and
+the alpha never repeated the order. `oq4_m03::remindCargoFire` waits for that
+order, then, while the fire still burns and once the radio is quiet, plays
+openQ4's own line at 15 seconds, "Dekard, that fire's still burning! Get on
+that cold cannon and put it out, now!" (`vo_marks_dekusecoldcan`, generated in
+his voice, `like` his first order for distances and volume), and the alpha's
+unused "Dekard, extinguish that cargo NOW!" at 28. The new line exists only in
+openQ4's voice: with the alpha's recordings it is undeclared and the radio
+stays silent for it. `install` now takes such a line (`like`, its caption, its
+mouth shapes from its letters), and the campaign repairs load it with the
+level. Probed: lighting the fire plays both reminders in order.
+
 ## The Awakening in English (29 November 2026)
 
 **Decision (the user, 29 November 2026):** openQ4's voices follow retail
@@ -1947,7 +1991,7 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_tak_everover` | tak | [shouting] Everybody, over here! Look! | human; m08_cryo; original 1.53 s |
 | `vo_tak_die` | tak | [screams in agony] Arrrghh! | human; m08_cryo; original 0.94 s |
 
-#### Awakening Markswell re-voiced (189 clips, 13267 characters)
+#### Awakening Markswell re-voiced (190 clips, 13355 characters)
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
@@ -2140,7 +2184,7 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_marks_dek3min` | markswell | [urgent] Dekard, you've got less than three minutes to get the hell outta there! | radio; m09_valk; plays by radio; original 2.57 s |
 | `vo_marks_dek2min` | markswell | [urgent] Dekard, you've only got two minutes to get out of there! | radio; m09_valk; plays by radio; original 2.12 s |
 | `vo_marks_30sec` | markswell | [shouting] 30 seconds! | radio; m09_valk; plays by radio; original 0.88 s |
-
+| `vo_marks_dekusecoldcan` | markswell | [urgent] Dekard, that fire's still burning! Get on that cold cannon and put it out, now! | radio; m03; openQ4 original line (user's request, 29 November 2026): his second order to put the cargo fire out with the cold cannon, played by radio about 15 s into the 40 s fire if it still burns (oq4_m03::remindCargoFire); no alpha recording, so it plays only in openQ4's voice |
 #### Awakening Mitchell re-voiced (72 clips, 3051 characters)
 
 | ID | Voice | Text | Notes |

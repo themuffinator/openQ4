@@ -1515,3 +1515,11 @@ sound oq4_vo_marks_30sec {
 	volumeDb 0
 	sound/vo/awakening/markswell/marks_30sec.ogg
 }
+
+sound oq4_vo_marks_dekusecoldcan {
+	description	"<Markswell:> Dekard, that fire's still burning! Get on that cold cannon and put it out, now!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_dekusecoldcan.ogg
+}

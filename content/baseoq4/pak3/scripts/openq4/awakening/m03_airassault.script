@@ -4,9 +4,42 @@ namespace oq4_m03 {
 	// Repair rewards must replenish the actual damageable hull. The alpha only
 	// adds them to its failure comparison; idMover stops taking damage at zero,
 	// making the ship immortal after the first repair. Consume each credit once.
+	// The cargo fire gives the player 40 seconds from Markswell's order ("Dekard,
+	// grab that Strogg cold cannon and put out those fires!") before the
+	// Trianthinide blows and the mission fails, and the alpha never repeats it.
+	// While it still burns, he presses again: openQ4's own line at 15 seconds,
+	// then the alpha's unused "Dekard, extinguish that cargo NOW!" at 28. The
+	// new line exists only in openQ4's voice; with the alpha's recordings the
+	// radio stays silent for it (Awakening_UnwrittenLine).
+	// Each waits for the radio to fall quiet, so it never cuts off a line.
+	void remindCargoFire() {
+		float waited;
+		float pressed;
+		while ( isValidEntity( $radiochatter ) && $radiochatter.getKey( "snd_radiochatter" ) != "vo_marks_taktact" ) {
+			sys.wait( 0.25 );
+		}
+		pressed = 0;
+		for ( waited = 0; waited < 38 && pressed < 2; waited += 0.25 ) {
+			if ( !map_m03aa::EVENT_FIRE_CARGO || map_m03aa::CARGO_DUMPED || !isValidEntity( $func_fire_volume_1 ) ) {
+				return;
+			}
+			if ( !$radiochatter.isActive() ) {
+				if ( pressed == 0 && waited >= 15 ) {
+					radioChatterPlay( $radiochatter, "vo_marks_dekusecoldcan" );
+					pressed = 1;
+				} else if ( pressed == 1 && waited >= 28 ) {
+					radioChatterPlay( $radiochatter, "vo_marks_dekextingcarg" );
+					pressed = 2;
+				}
+			}
+			sys.wait( 0.25 );
+		}
+	}
+
 	void monitorRepairs() {
 		float restored;
 		float hull;
+		thread remindCargoFire();
 		while ( isValidEntity( $drop_ship ) ) {
 			hull = $drop_ship.getHealth();
 			restored = map_m03aa::DSHEALTHADD;

@@ -5161,7 +5161,10 @@ bool idAI::Speak( const char *lipsync, bool random ){
 	} else {
 		lipsync = spawnArgs.GetString ( lipsync );
 	}
-	
+	// openQ4: a value naming another of the speaker's keys (the Awakening's
+	// m01 talk replies) speaks that key's line
+	lipsync = Awakening_DialogueValue( spawnArgs, lipsync );
+
 	if ( !lipsync || !*lipsync ) {
 		return false;
 	}

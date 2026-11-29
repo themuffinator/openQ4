@@ -145,6 +145,13 @@ static void Awakening_StartCampaignRepairs( int chapter ) {
 		if ( !gameLocal.FindEntity( "navjas" ) ) {
 			gameLocal.program.SetEntity( "navjas", gameLocal.FindEntity( "navajas" ) );
 		}
+		// openQ4's own cargo-fire reminder (oq4_m03::remindCargoFire) is named by no
+		// map key, so the precache never sees it: load it, and its caption, with the
+		// level. With the alpha's voices it is undeclared and the radio stays silent.
+		const char *reminder = Awakening_RecordedLine( "vo_marks_dekusecoldcan" );
+		if ( declManager->FindType( DECL_SOUND, reminder, false ) != NULL ) {
+			declManager->FindType( DECL_LIPSYNC, reminder, false );
+		}
 		const function_t *monitor = gameLocal.program.FindFunction( "oq4_m03::monitorRepairs" );
 		if ( monitor ) {
 			( new idThread( monitor ) )->DelayedStart( 0 );

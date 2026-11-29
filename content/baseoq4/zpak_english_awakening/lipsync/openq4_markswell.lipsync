@@ -1134,3 +1134,9 @@ lipSync oq4_vo_marks_30sec
 	text		"30 seconds!"
 	visemes	"english"	"x25a <30> TH2x ER3q t2y IY6s <seconds> s6x EH10t k11x AH4q n3t d3p z18o x55a "
 }
+
+lipSync oq4_vo_marks_dekusecoldcan
+{
+	text		"Dekard, that fire's still burning! Get on that cold cannon and put it out, now!"
+	visemes	"english"	"x16a <dekard> d5q EH6q k5q AE6q r5q d6q <that> t4q h4q AE4q t5q <fires> f4q IH5q r4q EH5q s5q <still> s11q t11q IH12q l11q <burning> b7q AH8q r7q n7q IH7q n8q g7q <get> g6q EH6q t7q <on> AA9q n9q <that> t4q h4q AE3q t4q <cold> k10q AA9q l10q d9q <cannon> k6q AE7q n6q AA6q n6q <and> AE3q n4q d3q <put> p6q AH6q t6q <it> IH8q t8q <out> AA4q AH4q t4q x27a <now> n15q AA15q w14q "
+}

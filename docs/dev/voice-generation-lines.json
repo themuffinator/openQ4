@@ -14270,6 +14270,23 @@
    "install": true
   },
   {
+   "group": "Awakening Markswell re-voiced",
+   "id": "vo_marks_dekusecoldcan",
+   "voice": "markswell",
+   "text": "[urgent] Dekard, that fire's still burning! Get on that cold cannon and put it out, now!",
+   "tier": "required",
+   "notes": "m03; openQ4 original line (user's request, 29 November 2026): his second order to put the cargo fire out with the cold cannon, played by radio about 15 s into the 40 s fire if it still burns (oq4_m03::remindCargoFire); no alpha recording, so it plays only in openQ4's voice",
+   "caption": "Dekard, that fire's still burning! Get on that cold cannon and put it out, now!",
+   "preset": "radio",
+   "hive": false,
+   "reference_seconds": null,
+   "original": "",
+   "target": "sound/vo/awakening/markswell/marks_dekusecoldcan.ogg",
+   "shader": "vo_marks_dekusecoldcan",
+   "install": true,
+   "like": "vo_marks_taktact"
+  },
+  {
    "group": "Awakening Mitchell re-voiced",
    "id": "vo_mitch_heydarn",
    "voice": "mitchell",

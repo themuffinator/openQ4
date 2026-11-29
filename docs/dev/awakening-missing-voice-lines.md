@@ -16,7 +16,7 @@ Checked on 16 November 2026 against the installed Awakening content
 | --- | --- | --- | --- |
 | m05 Pain Lord tube marines' screams | 3 | yes | **Resolved**: stand-in screams from existing recordings |
 | m08 Darnell's radio intro | 2 | yes | **Open, recorded**: the samples exist without declarations; the alpha's beep removed |
-| m01 "+use" replies | 23 | yes | **Open, recorded**: a key slip plays the missing-sample tone |
+| m01 "+use" replies | 23 | yes | **Resolved** (29 November 2026): the speaker follows the key the reply names |
 | m01 battle radio (draft) | 29 | placed | **Placed; audio open**: hooked to the shipped battle's scenes, silent until the lines are voiced |
 | m01 draft scenes the maps do not have | 100 | no | **Open**: the scene does not exist in the shipped mission |
 | m01 Darnell and Tak trench lines | 2 | no | **Closed**: declared, called by nothing |
@@ -31,8 +31,7 @@ words anywhere, so there is nothing to voice: its two lines turn out to be recor
 A missing sample is not silent in this engine: the sound system fills it with a
 generated 186 ms tone, so every unrecorded line that is called beeps. The
 alpha beeped where the tube marines should scream, at the end of Darnell's
-radio intro and on every m01 "+use" reply. The first two are fixed; the third
-is open. Everything that would need ElevenLabs is in the
+radio intro and on every m01 "+use" reply. All three are fixed. Everything that would need ElevenLabs is in the
 [voice generation breakdown](voice-generation-breakdown.md).
 
 ## The pieces of a line
@@ -94,7 +93,16 @@ nothing declares silent (no radio icon, no tone); `g_awakeningContentRepairs 0`
 restores the alpha's beep. **Fix:** play both recordings by path from the
 repairs table, under captions written by ear. No generation is needed.
 
-### m01 "+use" replies (23): open, recorded, a key slip
+### m01 "+use" replies (23): resolved, a key slip
+
+**Resolved 29 November 2026** (user's report: talking to Darnell played the
+tone). `idAI::Speak` now asks `Awakening_DialogueValue`, which follows a value
+that names another of the speaker's keys to that key's line, while the content
+repairs are on; retail never stores a key name as a value. All 23 replies play,
+in the re-voiced characters' new voices where they have one. Probed: in the
+trenches Darnell's and Tak's first replies play `oq4_vo_darn_theywait` and
+`oq4_vo_tak_quiteop`.
+
 
 `scripts/maps/m04_stranarus_trench.script` (lines 1178-1185, 1342-1344,
 1400-1422 and 2459-2467) sets the squad's talk keys to the names of other keys

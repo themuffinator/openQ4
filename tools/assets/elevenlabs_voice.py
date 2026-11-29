@@ -985,6 +985,16 @@ def cmd_install(args) -> None:
     declarations = []
     for shader, members in groups.items():
         body = shaders.get(shader.lower())
+        like = members[0].get("like")
+        if body is None and like:
+            # an openQ4 original line, which the content never declared: the
+            # distances and volume of the line it sits beside, and its own caption
+            body = shaders.get(like.lower())
+            if body is None:
+                sys.exit(f"{shader}: the line it is like, {like}, is not declared")
+            caption_text = members[0].get("caption", "").replace('"', "'")
+            speaker_tag = profile.get("character", args.voice.capitalize())
+            body = re.sub(r'description\s+"[^"]*"', "", body) + f'\n description "<{speaker_tag}:> {caption_text}"\n'
         if body is None:
             sys.exit(f"{shader}: the installed content does not declare it")
         for line in members:

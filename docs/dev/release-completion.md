@@ -596,6 +596,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Squadmates answer when you talk to them, and Markswell presses you on the fire, 29 November 2026
+
+- **Talking to your squad in the trenches works.** In the first mission,
+  using a squadmate played a short beep instead of a reply: the alpha's script
+  pointed every reply at the wrong name. Darnell, Tak, Markswell, Mitchell,
+  Navajas and a Hades marine now answer with their 23 recorded replies, in the
+  new voices where they have one.
+- **Markswell no longer borrows Tak's line.** His third reply when talked to in
+  the prison was one of Tak's; it is now his own.
+- **A second order during the cargo fire.** On the gunship, if the cargo is
+  still burning 15 seconds after Markswell's first order, he presses Dekard
+  again over the radio to use the cold cannon (a new openQ4 line in his voice),
+  and once more near the end with a recorded line the alpha never used.
+- Evidence: hidden probes: the trench replies, the prison reply and both fire
+  reminders play with captions. `voice_generation_lines.py` covers the new line.
+
 ## The Awakening in English: the new voices get their own pack, 29 November 2026
 
 - **openQ4's Awakening voices now ship as Quake 4 ships its own:** in a

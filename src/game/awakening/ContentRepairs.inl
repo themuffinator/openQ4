@@ -81,6 +81,19 @@ static const awakeningDialogueKey_t awakeningDialogueKeys[] = {
 	{ "maps/game/m08_cryofac",				"tak",				"lipsync_tak_deathscrm",	"lipsync_tak_die" },
 };
 
+// m01's script sets the squad's talk replies to the names of other keys
+// ($darnell.setKey( "lipsync_talk_primary", "lipsync_darn_theywait" )) where
+// retail sets the line ("vo_1_1_1_46_1"). idAI::Speak reads the key once, so
+// all 23 replies asked for a sound named after a key and sounded the
+// missing-sample tone. Retail never stores a key name as a value.
+const char *Awakening_DialogueValue( const idDict &args, const char *value ) {
+	if ( !value || idStr::Icmpn( value, "lipsync_", 8 ) != 0 || !Awakening_ContentRepairsActive() ) {
+		return value;
+	}
+	const char *line = args.GetString( value, "" );
+	return line[ 0 ] ? line : value;
+}
+
 void Awakening_RestoreDialogueKeys( idDict &args ) {
 	if ( !Awakening_ContentRepairsActive() ) {
 		return;
@@ -427,7 +440,61 @@ static const awakeningEntitySound_t awakeningEntitySounds[] = {
 	{ "maps/game/m06_mcc",		"talkRichards_1",	"s_shader",	"vo_1_1_11_360_2",					"vo_marine_noideawe",				true },
 };
 
+typedef struct awakeningDialogueCorrection_s {
+	const char *map;		// maps/game/<map>, without extension
+	const char *entity;		// the map entity that speaks
+	const char *key;		// its dialogue key, on the entity or its definition
+	const char *written;	// the line the content gives it
+	const char *intended;	// the speaker's own line
+} awakeningDialogueCorrection_t;
+
+static const awakeningDialogueCorrection_t awakeningDialogueCorrections[] = {
+	// Markswell's replies when talked to in the prison are "Get moving Dekard,
+	// now!" and "Are you hard of hearing marine...", then Tak's "Once we get
+	// Strauss..." in Markswell's mouth. His own third, recorded and keyed
+	// nowhere, is "Dekard, we can't hold this position forever, go!"
+	{ "maps/game/m04_prison",	"markswell",	"lipsync_busy_3",	"vo_tak_oncewegets",	"vo_marks_holdposition" },
+};
+
+// Before the re-voice swap, so the corrected line takes its speaker's voice.
+static void Awakening_CorrectDialogue( idDict &args ) {
+	if ( !Awakening_ContentRepairsActive() ) {
+		return;
+	}
+	const char *name = args.GetString( "name" );
+	if ( !name[ 0 ] ) {
+		return;
+	}
+	idStr map;
+	for ( int i = 0; i < (int)( sizeof( awakeningDialogueCorrections ) / sizeof( awakeningDialogueCorrections[ 0 ] ) ); i++ ) {
+		const awakeningDialogueCorrection_t &line = awakeningDialogueCorrections[ i ];
+		if ( idStr::Icmp( name, line.entity ) != 0 ) {
+			continue;
+		}
+		const char *written = args.GetString( line.key, "" );
+		if ( !written[ 0 ] ) {
+			const char *classname = args.GetString( "classname" );
+			const idDeclEntityDef *def = classname[ 0 ] ? gameLocal.FindEntityDef( classname, false ) : NULL;
+			written = def ? def->dict.GetString( line.key, "" ) : "";
+		}
+		if ( idStr::Icmp( written, line.written ) != 0 ) {
+			continue;
+		}
+		if ( !map.Length() ) {
+			map = gameLocal.GetMapName();
+			map.BackSlashesToSlashes();
+			map.StripFileExtension();
+		}
+		if ( map.Icmp( line.map ) != 0 || !Awakening_SoundDeclared( line.intended ) ) {
+			continue;
+		}
+		args.Set( line.key, line.intended );
+		gameLocal.DPrintf( "Awakening: '%s' speaks '%s' for '%s'\n", name, line.intended, line.written );
+	}
+}
+
 void Awakening_CorrectEntitySounds( idDict &args ) {
+	Awakening_CorrectDialogue( args );
 	Awakening_SwapValkaryneSounds( args );
 	Awakening_SwapRevoicedSounds( args );
 	if ( !Awakening_ContentRepairsActive() ) {

@@ -18,7 +18,7 @@ Always checked, from the repository alone:
 - the Tak group has his 365 lines, dry or through the radio as each one plays,
   installed and wired the same way; a line both spoken and played by radio has
   a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
-- the Markswell group has his 189 lines, dry or through the radio as each one
+- the Markswell group has his 189 lines and one openQ4 original line, dry or through the radio as each one
   plays, installed and wired the same way, the Mitchell group his 72, and the
   Navajas group his 120 (steady, with looser lines for his rage), and the
   Dekard group his 12;
@@ -297,8 +297,8 @@ def main() -> int:
     check_installed_voice(tak, "tak")
 
     marks = [l for l in data["lines"] if l["group"] == MARKS]
-    if len(marks) != 189 or not data.get("voices", {}).get("markswell", {}).get("visemes"):
-        fail(f"{MARKS}: expected his 189 lines and a markswell profile with visemes, found {len(marks)}")
+    if len(marks) != 190 or not data.get("voices", {}).get("markswell", {}).get("visemes"):
+        fail(f"{MARKS}: expected his 189 lines and openQ4's cold-cannon reminder (190) and a markswell profile with visemes, found {len(marks)}")
     for line in marks:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Markswell line is dry or radio and replaces its own shader")
