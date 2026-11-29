@@ -255,6 +255,7 @@ extern idCVar	hud_hitMarker;
 extern idCVar	hud_hitMarkerScale;
 extern idCVar	hud_crosshairHitFlash;
 extern idCVar	hud_crosshairAnimated;
+extern idCVar	hud_crosshairCockpit;
 extern idCVar	hud_hitSound;
 extern idCVar	hud_crosshairAmmo;
 extern idCVar	hud_crosshairNames;

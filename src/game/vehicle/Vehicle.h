@@ -216,6 +216,8 @@ public:
 	
 	bool					IsAutoCorrecting		( void ) const { return autoCorrectionBegin != 0; }
 	bool					IsStalled				( void ) const { return vfl.stalled; }
+							// game time of the last hit the vehicle took, shields or hull; 0 never
+	int						GetLastHitTime			( void ) const { return shieldHitTime; }
 
 	void					OnEnter					( void ) { funcs.enter.CallFunc( NULL ); fl.exitedVehicle=false; };
 	void					OnExit					( void ) { if ( !fl.exitedVehicle ) { fl.exitedVehicle=true; funcs.exit.CallFunc( NULL );} };

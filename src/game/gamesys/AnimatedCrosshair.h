@@ -11,7 +11,12 @@
 // walker's twin-gun rails and rocket pod, the hover tank's artillery sight,
 // the speeder bike's chevrons, the turrets' heat rings, the cockpit guns'
 // lock box.  Each answers the state its gun has: salvo, recharge, heat, lock,
-// a friend under the crosshair, a target out of reach.
+// a friend under the crosshair, a target out of reach.  A vehicle with a
+// cockpit (the walker) projects its design onto the canopy glass: raked
+// back, drawn as light on the glass with a faint second reflection, inside
+// the pane's corners and under a heading tape; it boots with a scan line as
+// the pilot climbs in, jolts with the hits the vehicle takes and dies with
+// its electrics.  The aim point itself never leaves the centre.
 //
 // Retained interface only (ui_retained 1): the pieces are windows onto the
 // vector reconstructions of the stock crosshairs, which only that renderer
@@ -60,6 +65,11 @@ struct crosshairSignals_t {
 	bool			overheated;			// venting: it will not fire until it has cooled
 	bool			friendly;			// a friend is under the crosshair: hold fire
 	bool			outOfRange;			// what is under the crosshair is beyond the gun's reach
+	// for a cockpit that projects its crosshair onto the glass
+	bool			hasHeading;
+	float			heading;			// compass degrees the seat looks, clockwise from north (world +y)
+	int				hitTime;			// game time the vehicle last took a hit, 0 never
+	bool			stalled;			// the vehicle's electrics are down
 
 					crosshairSignals_t( void ) { Clear(); }
 	void			Clear( void ) {
@@ -86,6 +96,10 @@ struct crosshairSignals_t {
 		overheated = false;
 		friendly = false;
 		outOfRange = false;
+		hasHeading = false;
+		heading = 0.0f;
+		hitTime = 0;
+		stalled = false;
 	}
 };
 

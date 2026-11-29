@@ -1123,6 +1123,15 @@ void rvVehicleWeapon::GetCrosshairSignals( crosshairSignals_t &signals ) const {
 			signals.zoomed = static_cast<idPlayer *>( driver )->IsZoomed();
 		}
 	}
+	// what a cockpit's glass shows round the crosshair
+	if ( position != NULL ) {
+		signals.hasHeading = true;
+		signals.heading = idMath::AngleNormalize360( 90.0f - position->GetEyeAxis().ToAngles().yaw );
+	}
+	if ( parent.IsValid() ) {
+		signals.hitTime = parent->GetLastHitTime();
+		signals.stalled = parent->IsStalled();
+	}
 	if ( currentAmmo >= 0 && ammoPerCharge > 0 ) {
 		signals.clip = currentAmmo;
 		signals.clipSize = ammoPerCharge;

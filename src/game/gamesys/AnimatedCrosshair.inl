@@ -103,6 +103,29 @@ static const idVec4	colorCrosshairHot( 0.95f, 0.16f, 0.06f, 1.0f );
 static const float	XH_SHEATH				= 0.85f;
 static const float	XH_SHEATH_ALPHA			= 0.6f;
 
+// A cockpit's combiner glass.  The pane is raked back so its top is farther
+// off; its ink is light on the glass, so it glows, keeps a lighter sheath and
+// shows a faint second image from the glass's back face.
+static const float	XH_RAKE					= 0.0016f;	// per virtual unit down: the pane's top edge is a seventh again as far
+static const float	XH_RAKE_COS				= 0.96f;	// the rake foreshortens the pane's height
+static const float	XH_GLOW					= 1.9f;		// how far the light spreads past the stroke
+static const float	XH_GLOW_ALPHA			= 0.17f;
+static const float	XH_GLASS_SHEATH_ALPHA	= 0.32f;
+static const float	XH_GHOST_ALPHA			= 0.14f;
+static const idVec2	XH_GHOST_OFFSET( 0.0f, 2.6f );		// the back face's image, below the front's
+// The pane in virtual (640x480) units, whatever the crosshair's size: the
+// walker's windscreen between its canopy struts and above the cross-bar.
+static const float	XH_PANE_HALF_WIDTH		= 84.0f;
+static const float	XH_PANE_TOP				= -92.0f;
+static const float	XH_PANE_BOTTOM			= 44.0f;
+static const float	XH_TAPE_Y				= -80.0f;	// the heading tape along the pane's top
+static const float	XH_TAPE_HALF_SPAN		= 45.0f;	// degrees either side of the heading
+static const float	XH_TAPE_HALF_WIDTH		= 64.0f;
+// the cockpit's own display green, for a player who kept the stock white
+static const idVec4	colorCockpitPhosphor( 0.62f, 1.0f, 0.55f, 1.0f );
+static const float	XH_BOOT_TIME			= 0.9f;		// seconds from a cold pane to a whole one
+static const float	XH_JOLT_TIME			= 0.38f;
+
 /*
 ================
 Where each design keeps its clear space.  The hit marks dock on the diagonals
@@ -119,6 +142,7 @@ typedef struct xhStyle_s {
 	float	kick;			// how hard a shot lands on this design
 	float	symmetry;		// degrees a turning design can coast to and look the same; 0 is 90
 	bool	ownLock;		// draws its own lock: no corners laid over it
+	bool	cockpit;		// the vehicle has a canopy: the design is projected onto its glass
 } xhStyle_t;
 
 static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
@@ -135,8 +159,8 @@ static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
 	{  6.0f, 0.60f, 13.5f, 24.5f, 1.0f },	// napalm launcher
 	{ 10.5f, 0.85f, 12.5f,  8.5f, 0.6f, 120.0f },	// gauntlet: three teeth
 	{  5.0f, 0.60f, 12.5f, 23.0f, 1.5f },	// vehicle cannon
-	{  5.5f, 0.60f,  0.0f, 15.0f, 0.6f },	// walker machinegun: marks inside the rails
-	{  5.5f, 0.55f,  0.0f, 18.0f, 1.2f, 60.0f, true },	// walker rocket pod: marks inside the salvo
+	{  5.5f, 0.60f,  0.0f, 15.0f, 0.6f, 0.0f, false, true },	// walker machinegun: marks inside the rails
+	{  5.5f, 0.55f,  0.0f, 18.0f, 1.2f, 60.0f, true, true },	// walker rocket pod: marks inside the salvo
 	{  9.0f, 0.80f,  0.0f, 26.0f, 1.5f },	// hover tank cannon: marks between the bars and the ladder
 	{  6.0f, 0.60f,  0.0f, 14.5f, 0.6f, 120.0f },	// hover tank machinegun: marks between the prongs
 	{  4.5f, 0.55f,  0.0f, 19.0f, 0.5f, 180.0f },	// tram gun: marks inside the fangs
@@ -182,9 +206,24 @@ public:
 
 	float				pixel;			// master units to one physical pixel
 
+	// A cockpit's combiner glass: the canvas is a pane raked back from the
+	// eye, so its top lies farther off than its bottom and every point is
+	// drawn through that perspective.  The aim point, the pane's centre, stays
+	// where it was.  shift moves the whole pane (a jolt); a box whose centre
+	// lies below reveal is not drawn yet (the boot scan).
+	float				rake;			// per virtual unit down: how much nearer the pane is
+	float				Unit( void ) const { return unit; }	// virtual units to one master unit
+	idVec2				shift;
+	float				reveal;
+
 private:
 	idVec2				ToScreen( const idVec2 &point ) const {
-		return idVec2( HITMARKER_CENTER_X + point.x * unit * xScale, HITMARKER_CENTER_Y + point.y * unit * yScale );
+		const idVec2 p = point + shift;
+		if ( rake == 0.0f ) {
+			return idVec2( HITMARKER_CENTER_X + p.x * unit * xScale, HITMARKER_CENTER_Y + p.y * unit * yScale );
+		}
+		const float depth = Max( 0.25f, 1.0f - rake * p.y * unit );
+		return idVec2( HITMARKER_CENTER_X + p.x * unit * xScale / depth, HITMARKER_CENTER_Y + p.y * XH_RAKE_COS * unit * yScale / depth );
 	}
 
 	rvHudPrimitives		prims;
@@ -208,6 +247,10 @@ void xhCanvas::Begin( float size, const idVec4 &crosshairColor ) {
 	const float screenHeight = Max( 1.0f, (float)renderSystem->GetScreenHeight() );
 	pixel = (float)SCREEN_HEIGHT / ( screenHeight * unit * yScale );
 
+	rake = 0.0f;
+	shift.Zero();
+	reveal = idMath::INFINITY;
+
 	if ( white == NULL ) {
 		white = declManager->FindMaterial( "_white" );
 	}
@@ -224,7 +267,7 @@ that at the small sizes and shimmer away.
 ================
 */
 void xhCanvas::Box( const idVec2 &center, const idVec2 &along, float halfLength, float halfWidth, const idVec4 &color ) {
-	if ( color.w <= 0.004f || halfLength <= 0.0f ) {
+	if ( color.w <= 0.004f || halfLength <= 0.0f || center.y > reveal ) {
 		return;
 	}
 	halfWidth = Max( halfWidth, 0.5f * pixel );
@@ -1137,12 +1180,23 @@ static void XH_DrawNapalm( xhCanvas &canvas, const xhFrame_t &f, const idMateria
 ===============================================================================
 */
 static int xhStrokePass = -1;			// 0 sheaths, 1 ink, -1 both
+static bool xhGlass = false;			// drawing on a cockpit's glass: light, not ink
+static float xhInkScale = 1.0f;			// the glass's second image is a faint copy
 
-static bool XH_SheathPass( void ) { return xhStrokePass != 1; }
+static bool XH_SheathPass( void ) { return xhStrokePass != 1 && xhInkScale >= 1.0f; }
 static bool XH_InkPass( void ) { return xhStrokePass != 0; }
 
 static idVec4 XH_Sheath( const idVec4 &ink ) {
-	return idVec4( 0.0f, 0.0f, 0.0f, ink.w * XH_SHEATH_ALPHA );
+	return idVec4( 0.0f, 0.0f, 0.0f, ink.w * ( xhGlass ? XH_GLASS_SHEATH_ALPHA : XH_SHEATH_ALPHA ) );
+}
+
+// light on the glass spreads past the stroke in its own color
+static idVec4 XH_Glow( const idVec4 &ink ) {
+	return idVec4( ink.x, ink.y, ink.z, ink.w * XH_GLOW_ALPHA );
+}
+
+static idVec4 XH_InkColor( const idVec4 &ink ) {
+	return idVec4( ink.x, ink.y, ink.z, ink.w * xhInkScale );
 }
 
 // ink drawn toward a state's color, keeping its alpha
@@ -1183,10 +1237,13 @@ static void XH_Stroke( xhCanvas &canvas, const idVec2 &from, const idVec2 &to, f
 	along *= 1.0f / length;
 	const idVec2 middle = ( from + to ) * 0.5f;
 	if ( XH_SheathPass() ) {
+		if ( xhGlass ) {
+			canvas.Box( middle, along, 0.5f * length + XH_GLOW, 0.5f * width + XH_GLOW, XH_Glow( ink ) );
+		}
 		canvas.Box( middle, along, 0.5f * length + XH_SHEATH, 0.5f * width + XH_SHEATH, XH_Sheath( ink ) );
 	}
 	if ( XH_InkPass() ) {
-		canvas.Box( middle, along, 0.5f * length, 0.5f * width, ink );
+		canvas.Box( middle, along, 0.5f * length, 0.5f * width, XH_InkColor( ink ) );
 	}
 }
 
@@ -1200,11 +1257,15 @@ static void XH_ArcStroke( xhCanvas &canvas, float radius, float width, float fro
 		return;
 	}
 	if ( XH_SheathPass() ) {
+		if ( xhGlass ) {
+			const float glowPad = RAD2DEG( XH_GLOW / Max( radius, 1.0f ) );
+			canvas.Arc( radius, width + 2.0f * XH_GLOW, from - glowPad, to + glowPad, XH_Glow( ink ) );
+		}
 		const float pad = RAD2DEG( XH_SHEATH / Max( radius, 1.0f ) );
 		canvas.Arc( radius, width + 2.0f * XH_SHEATH, from - pad, to + pad, XH_Sheath( ink ) );
 	}
 	if ( XH_InkPass() ) {
-		canvas.Arc( radius, width, from, to, ink );
+		canvas.Arc( radius, width, from, to, XH_InkColor( ink ) );
 	}
 }
 
@@ -1213,10 +1274,13 @@ static void XH_DotStroke( xhCanvas &canvas, const idVec2 &center, float radius, 
 		return;
 	}
 	if ( XH_SheathPass() ) {
+		if ( xhGlass ) {
+			canvas.Disc( center, radius + XH_GLOW, XH_Glow( ink ) );
+		}
 		canvas.Disc( center, radius + XH_SHEATH, XH_Sheath( ink ) );
 	}
 	if ( XH_InkPass() ) {
-		canvas.Disc( center, radius, ink );
+		canvas.Disc( center, radius, XH_InkColor( ink ) );
 	}
 }
 
@@ -1227,10 +1291,13 @@ static void XH_DiamondStroke( xhCanvas &canvas, const idVec2 &center, float half
 	}
 	const idVec2 diagonal( HITMARKER_DIAGONAL, HITMARKER_DIAGONAL );
 	if ( XH_SheathPass() ) {
+		if ( xhGlass ) {
+			canvas.Box( center, diagonal, half + XH_GLOW, half + XH_GLOW, XH_Glow( ink ) );
+		}
 		canvas.Box( center, diagonal, half + XH_SHEATH, half + XH_SHEATH, XH_Sheath( ink ) );
 	}
 	if ( XH_InkPass() ) {
-		canvas.Box( center, diagonal, half, half, ink );
+		canvas.Box( center, diagonal, half, half, XH_InkColor( ink ) );
 	}
 }
 
@@ -1709,6 +1776,127 @@ static void XH_DrawSpaceMissiles( xhCanvas &canvas, const xhFrame_t &f, const cr
 	XH_DrawOutOfRange( canvas, f, ink, reach + 5.0f );
 }
 
+/*
+===============================================================================
+
+	A cockpit's glass.
+
+	The design goes onto a pane raked back in front of the pilot.  The pane
+	powers up as the pilot climbs in: its corners come on, then a scan line
+	runs down it and leaves the design and the heading tape behind it.  A hit
+	on the vehicle jolts the projection; a stall of its electrics leaves a
+	faint, flickering ghost until it restarts, when the pane boots again.
+
+===============================================================================
+*/
+typedef struct xhCockpit_s {
+	bool				active;			// a design was on the glass last frame
+	bool				stalled;
+	float				bootStart;		// drawn clock when the pane last powered up
+} xhCockpit_t;
+static xhCockpit_t	xhCockpitState = { false, false, 0.0f };
+static int			xhTestJolt = 0;
+static bool			xhTestBoot = false;
+
+typedef struct xhCockpitFrame_s {
+	float				pane;			// 0..1 the pane's corners coming on
+	float				reveal;			// the scan line's height: nothing below it is drawn yet
+	float				scan;			// the scan line's own brightness
+	float				jolt;			// 1 as a hit lands .. 0
+	float				power;			// 1, or the faint flicker of a stalled cockpit
+} xhCockpitFrame_t;
+
+static void XH_CockpitFrame( bool glass, const crosshairSignals_t &signals, bool calm, bool steady, float unit, xhCockpitFrame_t &c ) {
+	xhCockpit_t &cp = xhCockpitState;
+	const float now = xhState.seconds;
+
+	c.pane = 1.0f;
+	c.reveal = idMath::INFINITY;
+	c.scan = 0.0f;
+	c.jolt = 0.0f;
+	c.power = 1.0f;
+	if ( !glass ) {
+		cp.active = false;
+		return;
+	}
+	// climbing in, or the electrics coming back, powers the pane up
+	if ( !cp.active || ( cp.stalled && !signals.stalled ) || xhTestBoot ) {
+		cp.bootStart = now;
+		xhTestBoot = false;
+	}
+	cp.active = true;
+	cp.stalled = signals.stalled;
+
+	const float t = Max( 0.0f, now - cp.bootStart );
+	c.pane = idMath::ClampFloat( 0.0f, 1.0f, t / 0.2f );
+	const float sweep = ( t - 0.15f ) / ( XH_BOOT_TIME - 0.3f );
+	if ( !calm && sweep < 1.0f ) {
+		c.reveal = XH_Lerp( XH_PANE_TOP, XH_PANE_BOTTOM, idMath::ClampFloat( 0.0f, 1.0f, sweep ) ) / unit;
+		c.scan = ( sweep > 0.0f ) ? 1.0f : 0.0f;
+	}
+
+	const int hitTime = Max( signals.hitTime, xhTestJolt );
+	const int age = gameLocal.time - hitTime;
+	if ( hitTime > 0 && age >= 0 && age < SEC2MS( XH_JOLT_TIME ) ) {
+		const float left = 1.0f - (float)age / SEC2MS( XH_JOLT_TIME );
+		c.jolt = left * left;
+	}
+
+	if ( signals.stalled ) {
+		c.power = steady ? 0.15f : 0.12f + 0.1f * XH_Flicker( 3, gameLocal.time );
+	}
+}
+
+/*
+================
+XH_DrawCockpitPane
+
+The pane's corners, the boot's scan line, and a heading tape along the top:
+a tick every five degrees, longer every fifteen and at the cardinal points,
+a diamond over north, and a caret under the heading.
+================
+*/
+static void XH_DrawCockpitPane( xhCanvas &canvas, const xhFrame_t &f, const crosshairSignals_t &signals, const xhCockpitFrame_t &c ) {
+	const float v = 1.0f / canvas.Unit();		// one virtual unit in master units
+	const float reveal = canvas.reveal;
+	canvas.reveal = idMath::INFINITY;
+
+	const idVec4 edge = canvas.Ink( 0.26f * c.pane * c.power );
+	for ( int i = 0; i < 4; i++ ) {
+		const float sx = ( i & 1 ) ? 1.0f : -1.0f;
+		const float sy = ( i & 2 ) ? 1.0f : -1.0f;
+		const idVec2 corner( sx * XH_PANE_HALF_WIDTH * v, ( sy > 0.0f ? XH_PANE_BOTTOM : XH_PANE_TOP ) * v );
+		const idVec2 points[ 3 ] = { corner - idVec2( sx * 10.0f * v, 0.0f ), corner, corner - idVec2( 0.0f, sy * 7.0f * v ) };
+		XH_PathStroke( canvas, points, 3, 0.7f * v, edge );
+	}
+	if ( c.scan > 0.0f && reveal < XH_PANE_BOTTOM * v ) {
+		XH_Stroke( canvas, idVec2( -XH_PANE_HALF_WIDTH * v, reveal ), idVec2( XH_PANE_HALF_WIDTH * v, reveal ), 0.6f * v,
+				   canvas.Ink( 0.75f * c.scan * c.power ) );
+	}
+	canvas.reveal = reveal;
+
+	if ( !signals.hasHeading ) {
+		return;
+	}
+	const float alpha = 0.7f * c.power * c.pane;
+	const float y = XH_TAPE_Y * v;
+	const float scale = XH_TAPE_HALF_WIDTH * v / XH_TAPE_HALF_SPAN;
+	const int first = (int)idMath::Ceil( ( signals.heading - XH_TAPE_HALF_SPAN ) / 5.0f ) * 5;
+	for ( int degrees = first; (float)degrees <= signals.heading + XH_TAPE_HALF_SPAN; degrees += 5 ) {
+		const float x = ( (float)degrees - signals.heading ) * scale;
+		const float edgeFade = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, ( idMath::Fabs( x ) / ( XH_TAPE_HALF_WIDTH * v ) - 0.6f ) / 0.4f );
+		const int compass = ( ( degrees % 360 ) + 360 ) % 360;
+		const float length = ( ( compass % 90 == 0 ) ? 4.2f : ( ( compass % 15 == 0 ) ? 2.6f : 1.4f ) ) * v;
+		const idVec4 ink = canvas.Ink( alpha * edgeFade );
+		XH_Stroke( canvas, idVec2( x, y ), idVec2( x, y - length ), 0.6f * v, ink );
+		if ( compass == 0 ) {
+			XH_DiamondStroke( canvas, idVec2( x, y - length - 2.0f * v ), 0.9f * v, ink );
+		}
+	}
+	const idVec2 caret[ 3 ] = { idVec2( -1.8f * v, y + 3.4f * v ), idVec2( 0.0f, y + 1.2f * v ), idVec2( 1.8f * v, y + 3.4f * v ) };
+	XH_PathStroke( canvas, caret, 3, 0.7f * v, canvas.Ink( 0.85f * c.power * c.pane ) );
+}
+
 static void XH_DrawVehicle( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design, const crosshairSignals_t &signals ) {
 	switch ( design ) {
 		case XH_WALKER_MGUN:		XH_DrawWalkerMgun( canvas, f ); break;
@@ -1928,6 +2116,11 @@ static void XH_ReadSignals( const rvWeapon *weapon, const rvVehicleWeapon *vehic
 	signals.overheated = xhTest.GetBool( "overheat", signals.overheated ? "1" : "0" );
 	signals.friendly = xhTest.GetBool( "friendly", signals.friendly ? "1" : "0" );
 	signals.outOfRange = xhTest.GetBool( "range", signals.outOfRange ? "1" : "0" );
+	if ( xhTest.FindKey( "heading" ) ) {
+		signals.hasHeading = true;
+		signals.heading = idMath::AngleNormalize360( xhTest.GetFloat( "heading" ) );
+	}
+	signals.stalled = xhTest.GetBool( "stall", signals.stalled ? "1" : "0" );
 	signals.raised = xhTest.GetBool( "raised", signals.raised ? "1" : "0" );
 	signals.rising = xhTest.GetBool( "rising", signals.rising ? "1" : "0" );
 	signals.firing = xhTest.GetBool( "fire", signals.firing ? "1" : "0" );
@@ -2216,6 +2409,8 @@ void rvAnimatedCrosshair::Clear( void ) {
 	xhOwnsMarker = false;
 	xhTestShot = 0;
 	xhDesignCache.valid = false;
+	memset( &xhCockpitState, 0, sizeof( xhCockpitState ) );
+	xhTestJolt = 0;
 }
 
 /*
@@ -2293,6 +2488,12 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 	XH_Advance( signals, shown && drawable, wanted, material, calm, steady );
 
 	const xhState_t &st = xhState;
+	// a cockpit's glass: kept up to date on every frame, drawn or not, so
+	// climbing back in boots the pane again
+	const bool glass = XH_IsVehicleDesign( st.design ) && xhStyles[ st.design ].cockpit && hud_crosshairCockpit.GetBool();
+	const float crosshairSize = (float)idMath::ClampInt( 16, 48, cvarSystem->GetCVarInteger( "g_crosshairSize" ) );
+	xhCockpitFrame_t cockpit;
+	XH_CockpitFrame( glass, signals, calm, steady, crosshairSize / XH_MASTER, cockpit );
 	if ( st.design == XH_NONE ) {
 		return;
 	}
@@ -2307,11 +2508,48 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 
 	// one canvas, so its list keeps the storage of the frames before
 	static xhCanvas canvas;
-	canvas.Begin( (float)idMath::ClampInt( 16, 48, cvarSystem->GetCVarInteger( "g_crosshairSize" ) ), XH_CrosshairColor() );
+	// The glass glows in the cockpit display's green unless the player chose
+	// a crosshair color of their own.
+	idVec4 tint = XH_CrosshairColor();
+	if ( glass && tint.x > 0.99f && tint.y > 0.99f && tint.z > 0.99f ) {
+		tint.Set( colorCockpitPhosphor.x, colorCockpitPhosphor.y, colorCockpitPhosphor.z, tint.w );
+	}
+	canvas.Begin( crosshairSize, tint );
 
 	const xhStyle_t &style = xhStyles[ st.design ];
+	if ( glass ) {
+		canvas.rake = XH_RAKE;
+		const float jolt = cockpit.jolt * f.motion;
+		canvas.shift.Set( 1.8f * jolt * XH_Flicker( 7, gameLocal.time ), 0.7f * jolt * XH_Flicker( 9, gameLocal.time ) );
+		f.alpha *= cockpit.power * ( 1.0f - 0.3f * cockpit.jolt );
+	}
 	XH_DrawAimPoint( canvas, f );
-	if ( st.deploy > 0.0f && XH_IsVehicleDesign( st.design ) ) {
+	if ( glass ) {
+		xhGlass = true;
+		for ( xhStrokePass = 0; xhStrokePass < 2; xhStrokePass++ ) {
+			XH_DrawCockpitPane( canvas, f, signals, cockpit );
+			if ( st.deploy > 0.0f ) {
+				canvas.reveal = cockpit.reveal;
+				XH_DrawVehicle( canvas, f, st.design, signals );
+				canvas.reveal = idMath::INFINITY;
+			}
+		}
+		// the glass's back face shows the design again, faint and a little low;
+		// a jolt throws the two apart
+		if ( st.deploy > 0.0f ) {
+			const idVec2 shift = canvas.shift;
+			xhStrokePass = 1;
+			xhInkScale = XH_GHOST_ALPHA * ( 1.0f + cockpit.jolt );
+			canvas.shift += XH_GHOST_OFFSET * ( 1.0f + 1.5f * cockpit.jolt * f.motion );
+			canvas.reveal = cockpit.reveal;
+			XH_DrawVehicle( canvas, f, st.design, signals );
+			canvas.reveal = idMath::INFINITY;
+			canvas.shift = shift;
+			xhInkScale = 1.0f;
+		}
+		xhStrokePass = -1;
+		xhGlass = false;
+	} else if ( st.deploy > 0.0f && XH_IsVehicleDesign( st.design ) ) {
 		for ( xhStrokePass = 0; xhStrokePass < 2; xhStrokePass++ ) {
 			XH_DrawVehicle( canvas, f, st.design, signals );
 		}
@@ -2372,6 +2610,7 @@ void rvAnimatedCrosshair::Test( const idCmdArgs &args ) {
 						  "       [vehicle <walker_mgun|walker_rockets|tank_cannon|tank_mgun|tram_gun|flatbed_gun|speeder_mgun|\n"
 						  "                speeder_cannon|turret_chaingun|pulse_cannon|space_missiles>]\n"
 						  "       [heat 0..1] [overheat|friendly|range 0/1]\n"
+						  "       cockpit glass (hud_crosshairCockpit): [heading <degrees>] [stall 0/1] [boot] [jolt]\n"
 						  "       testCrosshair profile [frames]: CPU cost of the drawn frames\n" );
 		return;
 	}
@@ -2386,6 +2625,15 @@ void rvAnimatedCrosshair::Test( const idCmdArgs &args ) {
 	}
 	for ( int i = 1; i < args.Argc(); i++ ) {
 		const char *key = args.Argv( i );
+		// the cockpit's glass: power the pane up again, or jolt it as a hit would
+		if ( !idStr::Icmp( key, "boot" ) ) {
+			xhTestBoot = true;
+			continue;
+		}
+		if ( !idStr::Icmp( key, "jolt" ) ) {
+			xhTestJolt = gameLocal.time;
+			continue;
+		}
 		if ( !idStr::Icmp( key, "shot" ) ) {
 			const int wait = ( i + 1 < args.Argc() && idStr::IsNumeric( args.Argv( i + 1 ) ) ) ? atoi( args.Argv( ++i ) ) : 100;
 			xhTestShot = gameLocal.time + Max( 1, wait );

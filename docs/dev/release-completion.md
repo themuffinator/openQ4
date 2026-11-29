@@ -12,6 +12,27 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The walker projects its crosshair onto its canopy glass (preview), 29 November 2026
+
+- [x] Draw the Strogg walker's crosshair as a projection on its canopy glass
+  (`hud_crosshairCockpit 1`, the default, under the animated crosshair): a pane
+  fitted to the windscreen between the canopy struts, raked back in perspective,
+  drawn as light with a glow and a faint second reflection, in the walker's dash
+  green unless the player chose a crosshair colour, with a heading tape along
+  its top. It boots with a scan line on boarding, jolts with hits on the walker
+  and flickers while its electrics are stalled. The aim point stays centred.
+- [x] Driven by vehicle state the walker already keeps (seat heading, last hit,
+  stall), through `rvVehicle::GetLastHitTime` and the crosshair signals; the
+  canvas draws through the pane's perspective, so the design, its hit marks and
+  overlays all land on the glass. `testCrosshair` takes `heading`, `stall`,
+  `boot` and `jolt` for captures.
+- [x] Captured headless in every state and in play on `game/walker` at the
+  default crosshair size, with `hud_crosshairCockpit 0` laying it flat again.
+- [ ] A menu row and its 12-language strings; other cockpits (The Awakening's
+  turret cockpits) once the walker is judged; the pane is fitted to the stock
+  field of view, so a much wider field of view moves the struts away from its
+  corners; a person judging it in play, and in VR, which was not exercised.
+
 ## Every vehicle gets a crosshair of its own, 29 November 2026
 
 - [x] Give each vehicle's guns a bespoke animated crosshair in the new

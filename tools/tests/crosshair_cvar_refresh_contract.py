@@ -210,6 +210,19 @@ def main() -> None:
         '"turret_chaingun"',
         turret_path,
     )
+    # The walker's cockpit glass: on by default, only for designs whose
+    # vehicle has a canopy, and only while the animated crosshair is on.
+    require(
+        read("src/game/gamesys/SysCvar.cpp"),
+        'idCVar hud_crosshairCockpit(		"hud_crosshairCockpit",		"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,',
+        "src/game/gamesys/SysCvar.cpp",
+    )
+    require(
+        normalized(shared),
+        "const bool glass = XH_IsVehicleDesign( st.design ) && xhStyles[ st.design ].cockpit && hud_crosshairCockpit.GetBool();",
+        "AnimatedCrosshair.inl rvAnimatedCrosshair::Draw cockpit glass",
+    )
+
     # every design a gun can name is one the draw dispatches
     names = function(shared, "static xhDesign_t XH_ClassifyVehicle( const char *vehicleClass, const char *ammo, const char *named )", "AnimatedCrosshair.inl")
     dispatch = function(shared, "static void XH_DrawVehicle( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design, const crosshairSignals_t &signals )", "AnimatedCrosshair.inl")

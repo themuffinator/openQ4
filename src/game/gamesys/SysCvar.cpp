@@ -295,6 +295,9 @@ idCVar hud_crosshairHitFlash(		"hud_crosshairHitFlash",	"0",			CVAR_GAME | CVAR_
 // cycles and stand down while it reloads, and hit feedback docks into the design.
 // Retained interface only: the stock interface keeps the still picture.
 idCVar hud_crosshairAnimated(		"hud_crosshairAnimated",	"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "animated crosshair: the weapon's crosshair drawn live, answering shots, charge, reload and hits; needs ui_retained 1" );
+// openQ4: a vehicle with a cockpit (the Strogg walker) projects its animated
+// crosshair onto the canopy glass instead of laying it flat on the screen.
+idCVar hud_crosshairCockpit(		"hud_crosshairCockpit",		"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "a vehicle with a cockpit (the Strogg walker) projects its animated crosshair onto the canopy glass, with a heading tape; needs hud_crosshairAnimated 1" );
 // openQ4 (MP-15): competitive HUD options. Multiplayer only, like the hit feedback above.
 idCVar hud_hitSound(				"hud_hitSound",				"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER, "sound on hits you land: 0 off, 1 Quake 4, 2 four tones falling with the damage dealt, 3 four tones rising with it; the tones need a server that reports amounts (g_hitFeedback 2)", 0, 3 );
 idCVar hud_crosshairAmmo(			"hud_crosshairAmmo",		"0",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "show the ammunition of the weapon in hand beside the crosshair" );

@@ -145,6 +145,8 @@ Each design also has its own behaviour:
 | Cockpit pulse cannon (The Awakening) | Four corners round a ring, with a heat ladder either side and the two barrels' ticks lighting in turn. A friend under the crosshair turns it red and crosses the ring out; a target out of reach opens the corners and rings them with dashes. |
 | Cockpit missile launcher (The Awakening) | A lock box whose corners blink yellow while the lock builds and snap tight in green round a diamond once it holds, with the magazine as pips underneath that go dark as missiles leave and relight as they load. |
 
+**The walker's cockpit glass (preview).** The Strogg walker has a canopy, so its crosshair is projected onto the glass rather than laid flat on your screen. It sits in a pane that fills the windscreen between the canopy struts, raked back like real glass, drawn as light with a faint second reflection, and in the green of the walker's own dash display unless you have picked a crosshair colour. A heading tape along the top of the pane turns as the walker does. The pane powers up with a scan line as you climb in, jolts when the walker is hit, and fades to a flicker while the walker's electrics are stalled, booting again when they come back. The aim point never moves from the centre of the screen. It is on by default; `hud_crosshairCockpit 0` in the console lays the walker's crosshair flat again. There is no menu option for it yet.
+
 Guns without a design of their own keep their own crosshair, animated as above: a cannon that recharges between shots shows the recharge as a sweep, and a gun with a target closes four corners on its crosshair. The air defence cannon keeps its full-screen scope.
 
 Good to know:
