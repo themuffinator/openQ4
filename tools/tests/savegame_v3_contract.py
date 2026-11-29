@@ -359,12 +359,18 @@ def validate_release_layout_contract(session: str, sp: str, mp: str, minimum_bui
     revisions = re.findall(r'\{\s*"(guis/[^"]+)",\s*(\d+),\s*"(guis/savecompat/[^"]+)",\s*"([A-Za-z0-9_]+)"\s*\}', releases_h)
     if not revisions:
         raise AssertionError("SaveGameReleases.h lists no GUI content revisions")
-    pak0 = ROOT / "content/baseoq4/pak0"
+    # openQ4's packs: the stock GUIs ship in pak0, The Awakening's HUDs and their saved revisions in pak3.
+    paks = sorted(path for path in (ROOT / "content/baseoq4").glob("pak[0-9]") if path.is_dir())
+
+    def pak_file(relative: str) -> Path:
+        """Where an openQ4 pack ships a file (pak0 when none does, so a missing file names the usual place)."""
+        return next((pak / relative for pak in paks if (pak / relative).is_file()), ROOT / "content/baseoq4/pak0" / relative)
+
     # A GUI another game ships is read from openQ4's definition of it (idLegacyHudLayout::DefinitionFor).
     definitions = dict(re.findall(r'\{"(guis/[^"]+\.gui)","(guis/openq4/[^"]+\.gui)"\}', read(ROOT / "src/ui/RetainedHud.cpp")))
     for name, _build, saved_definition, current_window in revisions:
-        current = read(pak0 / definitions.get(name, name))
-        saved = read(pak0 / saved_definition)
+        current = read(pak_file(definitions.get(name, name)))
+        saved = read(pak_file(saved_definition))
         if f"windowDef {current_window}" not in current:
             raise AssertionError(f"{name} no longer defines {current_window}, its current-revision signature")
         if f"windowDef {current_window}" in saved:
