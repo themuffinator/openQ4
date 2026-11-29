@@ -148,6 +148,8 @@ static int Sys_Milliseconds(){return 10;}
 struct Console {bool Active() const{return false;}} consoleObject,*console=&consoleObject;
 struct UserCommands {bool inhibited=false;void InhibitUsercmd(int kind,bool value){CHECK(kind==INHIBIT_SESSION);inhibited=value;}} userCommands,*usercmdGen=&userCommands;
 static void ClearMenuControllerRepeatState(){}
+// VR's question, notices and setup (Session_vr.cpp): no desktop route scenario has a headset.
+static void Session_UpdateVR(){}
 struct idSessionLocal {
     idUserInterface *guiActive=nullptr,*guiMainMenu=nullptr,*guiSystem=nullptr,*guiSystemParent=nullptr,*guiTest=nullptr,*guiMsg=nullptr,*guiMsgRestore=nullptr,*guiRestartMenu=nullptr,*guiIntro=nullptr,*guiLoading=nullptr;
     HandleGuiCommand_t guiHandle=nullptr,guiSystemParentHandle=nullptr;
