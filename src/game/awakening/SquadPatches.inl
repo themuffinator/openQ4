@@ -98,3 +98,28 @@ void Awakening_ApplySquadPatch( idDict &args ) {
 	}
 	args.Set( "skin", patch->skin );
 }
+
+// m01's Navajas classes name Darnell's persona, copied from the Darnell classes
+// above them in m01_stranarus_trench.def. The persona brings the name the
+// crosshair shows and the head, so the whole mission called Navajas "PFC
+// Darnell" and gave him Darnell's face. Every later mission names his own.
+static const char *const awakeningNavajasM01Classes[] = {
+	"m01_navajas",
+	"m01_navajas_unarmed",
+};
+
+void Awakening_RepairPersona( idDict &args ) {
+	if ( gameLocal.isMultiplayer || !FS_AwakeningActive() ||
+		idStr::Icmp( args.GetString( "def_persona" ), "persona_q4x_darnell_pfc" ) != 0 ) {
+		return;
+	}
+	const char *classname = args.GetString( "classname" );
+	for ( int i = 0; i < (int)( sizeof( awakeningNavajasM01Classes ) / sizeof( awakeningNavajasM01Classes[0] ) ); ++i ) {
+		if ( idStr::Icmp( classname, awakeningNavajasM01Classes[i] ) == 0 ) {
+			if ( gameLocal.FindEntityDefDict( "persona_q4x_navajas_pvt", false ) != NULL ) {
+				args.Set( "def_persona", "persona_q4x_navajas_pvt" );
+			}
+			return;
+		}
+	}
+}

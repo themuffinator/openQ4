@@ -7,4 +7,8 @@
 // definition's defaults, the map's keys and its persona's, which may set a skin.
 void Awakening_ApplySquadPatch( idDict &args );
 
+// Corrects a persona the content gives the wrong marine. Call before the
+// entity's def_persona is copied into its spawn arguments.
+void Awakening_RepairPersona( idDict &args );
+
 #endif /* !__AWAKENING_SQUADPATCHES_H__ */

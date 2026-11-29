@@ -96,6 +96,17 @@ def main() -> int:
     apply = spawn.find("Awakening_ApplySquadPatch( spawnArgs );")
     parse = spawn.find("gameEdit->ParseSpawnArgsToRenderEntity( &spawnArgs, &renderEntity );")
     check(0 <= persona < apply < parse, "the squad patch must follow the persona and precede the skin's parse")
+    repair = spawn.find("Awakening_RepairPersona( spawnArgs );")
+    check(0 <= repair < persona, "the persona repair must run before the persona's keys are copied")
+    m01 = re.search(r"void Awakening_RepairPersona\( idDict &args \) \{(.*?)\n\}", patches, re.S)
+    check(m01 is not None, "Awakening_RepairPersona is not defined in SquadPatches.inl")
+    if m01 is not None:
+        body = m01.group(1)
+        for key in ("gameLocal.isMultiplayer", "FS_AwakeningActive()", '"persona_q4x_darnell_pfc"',
+                    '"persona_q4x_navajas_pvt"'):
+            check(key in body, f"the persona repair must use {key}")
+    for cls in ("m01_navajas", "m01_navajas_unarmed"):
+        check(f'"{cls}",' in patches, f"the persona repair must cover {cls}, whose m01 def names Darnell's persona")
     check('#include "awakening/SquadPatches.h"' in entity, "Entity.cpp must include SquadPatches.h")
     check('#include "awakening/SquadPatches.inl"' in GAME_LOCAL.read_text(encoding="latin-1"),
           "Game_local.cpp must compile SquadPatches.inl")

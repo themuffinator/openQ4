@@ -1555,6 +1555,8 @@ the [development roadmap](../roadmap.md) for current scope.
 - Levels load faster: sounds now decode on background threads while the rest of the level loads, cutting the sound share of loading Air Defense from about a second to about a quarter of that.
 - Sound memory no longer grows with every level you play: sounds a new level does not use are freed, so two levels in a row hold about 120 MB instead of 230 MB, and sounds load without an extra copy.
 - A damaged sound file is reported in the log instead of playing a beep, ending the game or playing as noise.
+- In The Awakening's first mission, aiming at Navajas no longer names him
+  "PFC Darnell", and he no longer wears Darnell's face.
 - The Awakening's speeder bike now handles as the expansion intended. It reaches
   racing speed instead of crawling, a held turn stays steady instead of spinning
   faster and faster, the bike stops turning as soon as you let go, and it holds

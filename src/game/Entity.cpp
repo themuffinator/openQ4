@@ -583,6 +583,7 @@ void idEntity::Spawn( void ) {
 	}
 
 	// Persona is a set of keys that augment an entity giving it its own custom persona
+	Awakening_RepairPersona( spawnArgs );
 	const idDict* dict;
 	dict = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_persona", "" ), false );
 	if ( dict ) {
