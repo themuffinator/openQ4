@@ -10880,6 +10880,13 @@ void idMultiplayerGame::Clear() {
 	memset( casualCaster, 0, sizeof( casualCaster ) );
 	memset( spectatorChatNoticeTime, 0, sizeof( spectatorChatNoticeTime ) );
 	retainedMenuCovered = false;
+	// The published retained-menu values are pooled strings, which idLib frees
+	// with the game. Where the module stays mapped across a game reload (Apple
+	// builds) this dict would keep stale pointers and free them again on the
+	// next publish; the buying manager's cached decls have the same lifetime.
+	// Found by openQ4-ios.
+	retainedMenuPublished.Clear();
+	mpBuyingManager.ForgetConstants();
 	retainedStatClient = -1;
 	retainedStatIdentity.Clear();
 	for ( int list = 0; list < RETAINED_PLAYER_LISTS; list++ ) {

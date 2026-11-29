@@ -34,7 +34,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
-| [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 5% | 0 / 6 | Adopt the external port |
+| [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 15% | 0 / 6 | Adopt the external port |
 | [User interface (UI)](#new-user-interface) | 31% | 2 / 11 | Toolkit, editor, migration and seven gates |
 | [Retail and campaigns (Q4)](#retail-quake-4-compatibility-and-campaigns) | 75% | 1 / 9 | Full playthroughs, effect parity, save breadth |
 | [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 2 / 6 | Pinned-limb envelope class, worst frame, default decision |
@@ -173,10 +173,10 @@ Checkpoints, acceptance and evidence: [roadmap/android.md](roadmap/android.md).
 
 ## iOS, iPadOS and visionOS
 
-An external port pinned to withdrawn 0.14.0 runs on Apple devices. Open: adoption decisions, shared fixes first, the Apple targets and hardware acceptance.
+An external port pinned to 0.15.0 runs on Apple devices; its patches are classified and the first shared fixes are on main. Open: the author's consultation and the decisions, the remaining shared fixes, the Apple targets and hardware acceptance.
 
 - **IOS-01** Adopt the port. *P2, partial.*
-- **IOS-02** Shared engine fixes first. *P2, not started.*
+- **IOS-02** Shared engine fixes first. *P2, partial.*
 - **IOS-03** iOS and iPadOS client. *P2, not started.*
 - **IOS-04** visionOS window and 3D mode. *P2, not started.*
 - **IOS-05** Apple devices. *P2, not started.*

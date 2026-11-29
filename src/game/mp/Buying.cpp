@@ -219,6 +219,14 @@ riBuyingManager::riBuyingManager() :
 
 riBuyingManager::~riBuyingManager() { }
 
+void riBuyingManager::ForgetConstants( void ) {
+	_buyingGameBalanceConstants = NULL;
+	_itemCostConstants = NULL;
+	opponentKillCashAward = 0;
+	opponentKillFragCount = -1;
+	opponentKillRules = -1;
+}
+
 /*
 ==============
 riBuyingManager::FindConstants

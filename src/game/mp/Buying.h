@@ -101,6 +101,11 @@ public:
 	riBuyingManager();
 	~riBuyingManager();
 
+	// Forgets the cached constants decls and the kill-award latch. Where the
+	// game module stays mapped across a reload (Apple builds) this object is not
+	// rebuilt, and its decl pointers would outlive the decl manager's purge.
+	void					ForgetConstants( void );
+
 	// the rules the server sells by
 	int						GetRules( void ) const;
 

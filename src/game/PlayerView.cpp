@@ -949,6 +949,12 @@ is deliberately a bare contents query: it runs once per audible emitter per fram
 ===================
 */
 static bool OpenQ4_SoundPointInLiquid( const idVec3 &point ) {
+	// No map, no liquid. A render demo played right after a map updated
+	// emitters with no clip world, and the contents query read clip[0] of an
+	// empty list (found by openQ4-ios). MapShutdown also takes the pointer back.
+	if ( gameLocal.GameState() != GAMESTATE_ACTIVE ) {
+		return false;
+	}
 	return gameLocal.LiquidContentsAtPoint( point, NULL ) != 0;
 }
 // openQ4 END

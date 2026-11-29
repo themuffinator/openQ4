@@ -1799,6 +1799,7 @@ static void VK_Device_SavePipelineCache( void ) {
 }
 
 void VK_Device_RecordPipelineCreation( uint64 microseconds ) {
+	vkCtx.lastPipelineCreationMs = Sys_Milliseconds();
 	vkCtx.pipelineCreationsSincePersist++;
 	vkCtx.pipelineCreateMicrosecondsSincePersist += microseconds;
 	vkCtx.pipelineCreateMaxMicrosecondsSincePersist =
@@ -1824,10 +1825,38 @@ void VK_Device_PersistPipelineCache( const char *reason ) {
 		vkCtx.pipelineSlowCreationsSincePersist,
 		static_cast<double>( VK_PIPELINE_SLOW_CREATE_US ) / 1000.0 );
 	VK_Device_SavePipelineCache();
+	vkCtx.lastPipelineCachePersistMs = Sys_Milliseconds();
 	vkCtx.pipelineCreationsSincePersist = 0;
 	vkCtx.pipelineCreateMicrosecondsSincePersist = 0;
 	vkCtx.pipelineCreateMaxMicrosecondsSincePersist = 0;
 	vkCtx.pipelineSlowCreationsSincePersist = 0;
+}
+
+/*
+====================
+VK_Device_CheckpointPipelineCache
+
+The blob used to be written only at shutdown and before a level load, so a
+session that was killed (how Android and iOS end an app) lost every pipeline
+its last map compiled, and the next launch compiled them again mid-play. Wait
+for a few quiet seconds so a burst of compiles is written once, not once per
+pipeline. From openQ4-ios, which checkpointed every 600 frames on the render
+thread; this runs on the main thread with the render thread joined.
+====================
+*/
+static const int VK_PIPELINE_CACHE_QUIET_MS = 3000;
+static const int VK_PIPELINE_CACHE_CHECKPOINT_MS = 30000;
+
+void VK_Device_CheckpointPipelineCache( void ) {
+	if ( vkCtx.pipelineCreationsSincePersist <= 0 ) {
+		return;
+	}
+	const int now = Sys_Milliseconds();
+	if ( now - vkCtx.lastPipelineCreationMs < VK_PIPELINE_CACHE_QUIET_MS
+			|| now - vkCtx.lastPipelineCachePersistMs < VK_PIPELINE_CACHE_CHECKPOINT_MS ) {
+		return;
+	}
+	VK_Device_PersistPipelineCache( "since the last checkpoint" );
 }
 
 void VK_Device_PrintPipelineInfo( void ) {

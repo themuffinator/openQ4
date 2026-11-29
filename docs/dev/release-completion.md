@@ -12,6 +12,37 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Fixes from the iOS port for every platform (IOS-01, IOS-02), 29 November 2026
+
+- [x] Classify the [openQ4-ios](https://github.com/rebelancap/openQ4-ios) port
+  (release 1.2.0, pinned to v0.15.0) against main. Its 33 engine, six game and
+  four SDL patches are each recorded as a shared fix, an Apple platform layer,
+  a redesign onto main's own implementation, or a drop, with the proposed
+  build, layout, module and distribution decisions, in the
+  [iOS port integration inventory](ios-port-integration.md).
+- [x] Land the first shared fixes, credited to the port's author:
+  - "Game Saved" shows once. The HUD and the objective screen both drew it,
+    side by side under openQ4's wide HUD layout.
+  - Playing a render demo straight after a map no longer crashes in the
+    underwater sound test, and the sound world no longer keeps a pointer into
+    a game module that a mode switch has unloaded.
+  - The server browser asks every master in `net_master0`-`net_master4` and
+    accepts each one's list. A master added by the player used to reach only
+    a server's heartbeats. Authorization still comes from `net_master0` alone.
+  - Multiplayer menu state, the buying manager's cached definitions and the
+    animated crosshair's material no longer outlive the game where the module
+    stays loaded across a game reload (macOS and iOS).
+  - OpenAL drains a stale error before it creates a filter or effect, so the
+    filter it did create is no longer thrown away and leaked, and EFX is no
+    longer mistaken for unavailable. A real failure stops the retries until the
+    device restarts.
+  - Vulkan keeps newly compiled pipelines every half minute once compiling has
+    gone quiet, so a session that Android or iOS kills does not compile them
+    again next launch.
+  - A fatal signal on Linux and macOS prints the stack, and a window SDL refuses
+    to create names SDL's reason.
+- [x] Evidence: see [IOS-02 in the roadmap](roadmap/ios.md#ios-task-evidence-and-acceptance).
+
 ## A copy built without git history loads the saves it writes, 29 November 2026
 
 - [x] Read an unnumbered build's own saves with every field they carry. A

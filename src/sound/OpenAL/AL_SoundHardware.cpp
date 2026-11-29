@@ -1983,6 +1983,7 @@ void idSoundHardware_OpenAL::Init()
 
 	efxEnabled = false;
 	efxFiltersAvailable = false;
+	efxFilterCreationFailed = false;
 	auxEffectSlot = 0;
 	auxReverbEffect = 0;
 	maxAuxiliarySends = 0;
@@ -2005,6 +2006,9 @@ void idSoundHardware_OpenAL::Init()
 	}
 	if( s_useEAXReverb.GetBool() && efxExtensionPresent && openQ4_LoadHardwareEfxProcs() )
 	{
+		// The device probes above can leave a latched error; drained here, it
+		// can no longer make EFX look unavailable.
+		DrainALErrors();
 		qalGenEffects( 1, &auxReverbEffect );
 		if( CheckALErrors() == AL_NO_ERROR && auxReverbEffect != 0 )
 		{

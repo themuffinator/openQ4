@@ -174,6 +174,9 @@ public:
 	static netadr_t			GetMasterAddress( void );
 							// look up again, at the next request, the masters that failed to resolve
 	static void				RetryMasterAddresses( void );
+							// a server-list source: slot 0, or another slot an earlier lookup
+							// resolved; never looks a name up itself
+	static bool				IsServerListMaster( const netadr_t from );
 	
 	static void				GetNETServers( );
 	

@@ -103,6 +103,20 @@ public:
 	{
 		return efxFiltersAvailable;
 	}
+	// A filter the device could not create latches until the next Init, so
+	// voices stop asking for every source on every update.
+	bool			EFXFilterCreationFailed() const
+	{
+		return efxFilterCreationFailed;
+	}
+	void			NoteEFXFilterCreationFailed()
+	{
+		if( !efxFilterCreationFailed )
+		{
+			efxFilterCreationFailed = true;
+			common->Warning( "OpenAL: EFX filter creation failed; new voices play unfiltered until the device restarts" );
+		}
+	}
 	ALuint			GetAuxEffectSlot() const
 	{
 		return auxEffectSlot;
@@ -245,6 +259,7 @@ private:
 	int					lastDeviceCheckTime;
 	int					lastPerfPrintTime;
 	bool				efxFiltersAvailable;
+	bool				efxFilterCreationFailed = false;
 	bool				efxEnabled;
 	ALuint				auxEffectSlot;
 	ALuint				auxReverbEffect;

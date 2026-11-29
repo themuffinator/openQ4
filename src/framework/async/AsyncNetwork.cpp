@@ -264,6 +264,34 @@ bool idAsyncNetwork::GetMasterAddress( int index, netadr_t &adr ) {
 
 /*
 ==================
+idAsyncNetwork::IsServerListMaster
+
+The client asks every configured master for servers (GetNETServers), so a list
+from any of them counts. Only slot 0 may look its name up here, as it always
+could: this runs for every out-of-band packet, and a lookup can block. The other
+slots are resolved by the query that sent to them. Authorization and version
+messages still come from slot 0 alone.
+==================
+*/
+bool idAsyncNetwork::IsServerListMaster( const netadr_t from ) {
+	if ( Sys_CompareNetAdrBase( from, GetMasterAddress() ) ) {
+		return true;
+	}
+	for ( int index = 1; index < MAX_MASTER_SERVERS; index++ ) {
+		const master_t &master = masters[ index ];
+		if ( master.var == NULL || master.var->GetString()[0] == '\0' || !master.resolved
+				|| master.var->IsModified() || master.address.type == NA_BAD ) {
+			continue;
+		}
+		if ( Sys_CompareNetAdrBase( from, master.address ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+==================
 idAsyncNetwork::RetryMasterAddresses
 
 Lets the next GetMasterAddress look up again each master whose lookup failed.

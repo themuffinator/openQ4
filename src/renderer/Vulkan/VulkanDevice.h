@@ -260,6 +260,8 @@ typedef struct vkDeviceContext_s {
 	uint64				pipelineCreateMaxMicroseconds;
 	int					pipelineSlowCreations;
 	size_t				pipelineCacheBytes;	// size of the blob last read or written
+	int					lastPipelineCreationMs;		// Sys_Milliseconds of the newest creation
+	int					lastPipelineCachePersistMs;	// Sys_Milliseconds of the last blob write
 
 	// --- Phase D ---
 	VmaAllocator		allocator;
@@ -379,6 +381,10 @@ void	VK_Device_RecordPipelineCreation( uint64 microseconds );
 // level load, so a session that does not exit cleanly keeps what earlier maps
 // compiled.
 void	VK_Device_PersistPipelineCache( const char *reason );
+// Main thread, render thread joined, once per frame: persists new pipelines
+// once creation has been quiet for a few seconds, at most every half minute.
+// Android and iOS end an app by killing it, which skips the shutdown write.
+void	VK_Device_CheckpointPipelineCache( void );
 void	VK_Device_PrintPipelineInfo( void );
 
 // Presented-frame timing (r_vkPresentTiming, VK_KHR_present_wait): the id to

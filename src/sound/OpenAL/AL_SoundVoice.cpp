@@ -1982,59 +1982,77 @@ void idSoundVoice_OpenAL::NoteReverbSends()
 
 /*
 ========================
+OpenQ4_GenUnityLowpassFilter
+
+One low-pass filter at unity gain, or 0. AL errors latch until they are read,
+so an error left behind by earlier unchecked code would otherwise be blamed on
+alGenFilters: the filter it did create was then zeroed and leaked, and the
+voice asked again on its next update, one leaked filter per voice per frame.
+Drain first, and delete a handle whose creation still reported an error.
+========================
+*/
+static ALuint OpenQ4_GenUnityLowpassFilter()
+{
+	DrainALErrors();
+	ALuint filter = 0;
+	qalGenFilters( 1, &filter );
+	if( CheckALErrors() != AL_NO_ERROR || filter == 0 )
+	{
+		if( filter != 0 && qalDeleteFilters != NULL )
+		{
+			qalDeleteFilters( 1, &filter );
+		}
+		return 0;
+	}
+	qalFilteri( filter, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
+	qalFilterf( filter, AL_LOWPASS_GAIN, 1.0f );
+	qalFilterf( filter, AL_LOWPASS_GAINHF, 1.0f );
+	CheckALErrors();
+	return filter;
+}
+
+/*
+========================
 idSoundVoice_OpenAL::CreateWetDryFilters
+
+A genuine creation failure latches on the hardware until the device is next
+initialized: retrying for every voice on every update only repeats the error.
+Voices without filters keep the unfiltered gain path.
 ========================
 */
 void idSoundVoice_OpenAL::CreateWetDryFilters()
 {
 #if OPENQ4_OPENAL_EFX_SUPPORTED
-	if( !soundSystemLocal.hardware.HasEFXFilters() || !openQ4_LoadVoiceEfxProcs() || !alIsSource( openalSource ) )
+	if( !soundSystemLocal.hardware.HasEFXFilters() || soundSystemLocal.hardware.EFXFilterCreationFailed()
+			|| !openQ4_LoadVoiceEfxProcs() || !alIsSource( openalSource ) )
 	{
 		return;
 	}
 	if( openalDirectFilter == 0 )
 	{
-		qalGenFilters( 1, &openalDirectFilter );
-		if( CheckALErrors() == AL_NO_ERROR && openalDirectFilter != 0 )
+		openalDirectFilter = OpenQ4_GenUnityLowpassFilter();
+		if( openalDirectFilter == 0 )
 		{
-			qalFilteri( openalDirectFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
-			qalFilterf( openalDirectFilter, AL_LOWPASS_GAIN, 1.0f );
-			qalFilterf( openalDirectFilter, AL_LOWPASS_GAINHF, 1.0f );
-			CheckALErrors();
-		}
-		else
-		{
-			openalDirectFilter = 0;
+			soundSystemLocal.hardware.NoteEFXFilterCreationFailed();
+			return;
 		}
 	}
 	if( openalAuxFilter == 0 )
 	{
-		qalGenFilters( 1, &openalAuxFilter );
-		if( CheckALErrors() == AL_NO_ERROR && openalAuxFilter != 0 )
+		openalAuxFilter = OpenQ4_GenUnityLowpassFilter();
+		if( openalAuxFilter == 0 )
 		{
-			qalFilteri( openalAuxFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
-			qalFilterf( openalAuxFilter, AL_LOWPASS_GAIN, 1.0f );
-			qalFilterf( openalAuxFilter, AL_LOWPASS_GAINHF, 1.0f );
-			CheckALErrors();
-		}
-		else
-		{
-			openalAuxFilter = 0;
+			soundSystemLocal.hardware.NoteEFXFilterCreationFailed();
+			return;
 		}
 	}
 	if( openalAreaAuxFilter == 0 && soundSystemLocal.hardware.GetMaxAuxiliarySends() >= 2 )
 	{
-		qalGenFilters( 1, &openalAreaAuxFilter );
-		if( CheckALErrors() == AL_NO_ERROR && openalAreaAuxFilter != 0 )
+		openalAreaAuxFilter = OpenQ4_GenUnityLowpassFilter();
+		if( openalAreaAuxFilter == 0 )
 		{
-			qalFilteri( openalAreaAuxFilter, AL_FILTER_TYPE, AL_FILTER_LOWPASS );
-			qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAIN, 1.0f );
-			qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAINHF, 1.0f );
-			CheckALErrors();
-		}
-		else
-		{
-			openalAreaAuxFilter = 0;
+			soundSystemLocal.hardware.NoteEFXFilterCreationFailed();
+			return;
 		}
 	}
 #endif

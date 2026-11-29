@@ -10,7 +10,10 @@ List on the Internet source) and then listServers. The run must show:
 * the master listing the server only once the server answered the master's
   challenge, and writing it to the JSON list;
 * the client's list naming the server, once, with its name and a ping, so the
-  master's reply, both list formats and the browser's own ping all worked.
+  master's reply, both list formats and the browser's own ping all worked;
+* a second client whose net_master0 is a dead loopback port and whose
+  net_master1 is the master listing the server too, so the browser asks every
+  configured master and accepts each one's reply, not slot 0's alone.
 
 Peers bind 127.0.0.1 only, so a runtime at a new path raises no firewall
 prompt. Not covered: the HTTPS list (net_serverListUrl), which needs a
@@ -50,6 +53,8 @@ def main() -> int:
     parser.add_argument("--master-port", type=int, default=28190)
     parser.add_argument("--port", type=int, default=28191)
     parser.add_argument("--client-port", type=int, default=28192)
+    parser.add_argument("--dead-master-port", type=int, default=28193,
+                        help="a loopback port nothing listens on, the second client's net_master0")
     parser.add_argument("--timeout", type=int, default=90, help="maximum seconds for any one step")
     parser.add_argument("--startup-timeout", type=int, default=300)
     args = parser.parse_args()
@@ -69,11 +74,12 @@ def main() -> int:
         "runtime_dir": str(runtime), "runtime_sha256": {key: digest(path) for key, path in paths.items()},
         "checks": [], "commands": {}, "exit_codes": {}, "failures": [],
     }
-    games = {name: output / name / "baseoq4" for name in ("server", "client")}
+    games = {name: output / name / "baseoq4" for name in ("server", "client", "client1")}
     for game in games.values():
         game.mkdir(parents=True, exist_ok=True)
     server = Role("server", games["server"])
     client_log = games["client"] / "logs/openq4.log"
+    client1_log = games["client1"] / "logs/openq4.log"
     write_script(games["server"] / "rot_server_start.cfg", ["echo ROT_SERVER_READY", *server.start_lines()])
     # The browser's search, from the console: the request, time for the replies and
     # the pings, then the list. A second listing covers a slow first ping.
@@ -81,6 +87,7 @@ def main() -> int:
         "waitMsec 2000", "echo MP19_SCAN", "NETScan", "waitMsec 6000",
         "echo MP19_LIST_BEGIN", "listServers", "echo MP19_LIST_END", "waitMsec 4000",
         "echo MP19_LIST2_BEGIN", "listServers", "echo MP19_LIST2_END", "quit"])
+    (games["client1"] / "mp19_browser.cfg").write_bytes((games["client"] / "mp19_browser.cfg").read_bytes())
     master = f"127.0.0.1:{args.master_port}"
     address = f"127.0.0.1:{args.port}"
     # the engine prints a loopback address as localhost
@@ -115,14 +122,14 @@ def main() -> int:
         launch(role, [str(executable)] + [part for key, value in cvars.items() for part in ("+set", key, value)] + tail)
 
     def texts() -> dict[str, str]:
-        return {"server": read_log(server.log), "client": read_log(client_log),
+        return {"server": read_log(server.log), "client": read_log(client_log), "client1": read_log(client1_log),
                 "master": read_log(output / "master-console.log")}
 
     def wait(label: str, predicate, seconds: int | None = None, allow_ended: tuple[str, ...] = ()) -> dict[str, str]:
         until = time.monotonic() + (seconds or args.timeout)
         while time.monotonic() < until:
             current = texts()
-            if re.search(r"FATAL ERROR|Unknown command", current["server"] + current["client"]):
+            if re.search(r"FATAL ERROR|Unknown command", current["server"] + current["client"] + current["client1"]):
                 raise RuntimeError("engine error during " + label)
             if predicate(current):
                 return current
@@ -189,6 +196,20 @@ def main() -> int:
         check("the server is listed once, though both list formats name it",
               max(len(re.findall(rf"\({shown}\)", second)), len(re.findall(rf"\({shown}\)", first))) == 1, second)
         report["exit_codes"]["client"] = processes.pop("client").wait(timeout=60)
+
+        # The same search with the master in slot 1 and nothing behind slot 0.
+        engine("client1", paths["engine"],
+               dict(common | window, fs_savepath=str(games["client1"].parent), fs_devpath=str(games["client1"].parent),
+                    net_port=str(args.client_port), ui_name="Browser1",
+                    net_master0=f"127.0.0.1:{args.dead_master_port}", net_master1=master),
+               ["+exec", "mp19_browser.cfg"])
+        found = wait("the slot 1 client lists servers", lambda t: "\nMP19_LIST2_END" in t["client1"],
+                     args.startup_timeout, allow_ended=("client1",))["client1"]
+        first, second = section(found, "MP19_LIST_BEGIN", "MP19_LIST_END"), section(found, "MP19_LIST2_BEGIN", "MP19_LIST2_END")
+        report["lists"] += [first.strip(), second.strip()]
+        check("a master in net_master1 answers NETScan when net_master0 has none behind it",
+              entry.search(first) is not None or entry.search(second) is not None, first + "\n--\n" + second)
+        report["exit_codes"]["client1"] = processes.pop("client1").wait(timeout=60)
         server.inject(["quit"])
         report["exit_codes"]["server"] = processes.pop("server").wait(timeout=30)
     except Exception as error:  # noqa: BLE001 - the report records the failure

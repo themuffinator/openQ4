@@ -5,7 +5,9 @@
 Part of the [openQ4 development roadmap](../roadmap.md), which carries the summary and the open-task list. This document holds the full checkpoints, acceptance conditions and evidence; update both together, as [maintaining the roadmap](maintaining.md) describes.
 
 Sources: [rebelancap/openQ4-ios](https://github.com/rebelancap/openQ4-ios)
-(GPL-3.0; release v1.1.0, 13 October 2026), [platform support](../platform-support.md),
+(GPL-3.0; release 1.2.0, 27 November 2026), the
+[iOS port integration inventory](../ios-port-integration.md),
+[platform support](../platform-support.md),
 [macOS VM workflow](../macos-vm-testing-workflow.md).
 
 Requested 3 November 2026. An external port already runs openQ4 on iPhone and
@@ -17,12 +19,13 @@ renderer through a static MoltenVK, SDL3 and OpenAL Soft. Porting from it is
 preferred to a fresh implementation. It is not part of this repository.
 
 Its structure determines the work:
-- It pins openQ4 `v0.14.000` (`1621aa21`), the withdrawn release, in
-  `UPSTREAM.pin`, and keeps upstream pristine.
-- It applies 29 engine patches, two game patches and four SDL patches with
-  `patch --fuzz=0`. The largest are the Vulkan backend's live swapchain extent,
-  timers and stereo present (0019, 213 KB) and the SDL3 backend's input, text,
-  mouse, safe-area and screen changes (0005, 84 KB).
+- It pins openQ4 `v0.15.0` (`0fc858e6e`) in `UPSTREAM.pin` and keeps upstream
+  pristine. Main has since moved about 300 commits, including the unified game
+  module (CORE-07).
+- It applies 33 engine patches, six game patches and four SDL patches with
+  `patch --fuzz=0`. The largest are the Vulkan backend's timers, live swapchain
+  extent and stereo present (0019, 180 KB) and the SDL3 backend's input, text,
+  mouse, safe-area and screen changes (0005, 90 KB).
 - An Objective-C/Swift app shell (`ios/shell`, `ios/shell-visionos`) adds a
   checksum-verified `q4base` import that fixes file-name case, settings, data-only
   mods, Siri intents, audio sessions, diagnostics and four localized languages.
@@ -36,14 +39,15 @@ credited in `AGENTS.md`, `README.md` and the release notes when code lands.
 
 ## IOS completion checkpoints
 
-**Estimate: 5%; 0/6 tasks closed.** This credits the identified external port and
-initial integration analysis only. No external build or user report is accepted
-as evidence for an integrated openQ4 Apple-mobile package.
+**Estimate: 15%; 0/6 tasks closed.** This credits the patch-by-patch inventory
+and proposed decisions (IOS-01) and the first shared fixes on main (IOS-02). No
+external build or user report is accepted as evidence for an integrated openQ4
+Apple-mobile package.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| IOS-01 — Partial decision work | Upstream pin, patch counts, shell/build structure and static-module constraints identified. | Consult the author; classify every patch/file; settle Meson/Xcode split, layout, static modules and distribution. |
-| IOS-02 — Not started | Shared-fix candidates identified in the external port. | Rebase/integrate individually; test Windows/Linux/macOS/Android regressions; reconcile touch and saves with canonical implementations. |
+| IOS-01 — Partial decision work | Every engine, game and SDL patch classified and mapped to main; build, layout, module and distribution decisions proposed ([inventory](../ios-port-integration.md)). | Consult the author; the maintainer accepts or amends the proposed decisions. |
+| IOS-02 — Partial | First batch landed with tests: OpenAL latched errors, every master slot, one save notice, the liquid test after a map, mapped-module game state, the Vulkan pipeline-cache checkpoint, the POSIX fatal-signal backtrace, the SDL window-creation reason. | Remaining candidates (0005-B, the 0010 decl copy, a thread-safe 0011 listing cache, 0018, 0019-B/C/D/E); in-world GUI touch shared with Android; macOS and Android runs of the landed batch. |
 | IOS-03 — Not started | External iPhone/iPad implementation available for reference. | Static device/simulator builds, shell/data import, lifecycle/audio, retained UI, twelve-language localization and measured presets. |
 | IOS-04 — Not started | External visionOS window/stereo implementation available for reference. | Integrate shared stereo rendering, ornament/controller controls and declared interaction limits. |
 | IOS-05 — Not started | No integrated-build physical-device evidence. | iPhone/iPad/Vision Pro campaigns, saves/portable cross-loads, MP, input/audio, thermal/memory and comfort; exact contributor build identities. |
@@ -86,6 +90,33 @@ as evidence for an integrated openQ4 Apple-mobile package.
   implementation. Reconcile the port's save handling (its payload-v3 GUI shapes,
   stamp and refusal patches) with Q4-05, Q4-06 and Q4-07 instead of carrying a
   separate reader.
+  - 29 November 2026, first batch, credited to the port's author. Landed: one
+    "Game Saved" notice (game 0003); no liquid query without a map, and the
+    sound world's pointer taken back at map shutdown (game 0005); multiplayer
+    menu state, buying decls and the crosshair material cleared for a module
+    that stays mapped (game 0006, 0007); the browser asks and accepts every
+    master slot while authorization stays on slot 0 (0024); OpenAL drains
+    latched errors, deletes rather than leaks a failed filter and latches a
+    real failure (0012); the Vulkan pipeline cache is checkpointed on the main
+    thread after a quiet period (0021); fatal signals print a backtrace where
+    `<execinfo.h>` exists (0036); `SDL_CreateWindow` failures name SDL's
+    reason (0005-M). The port's save-stamp table, rumble envelope, zip seek
+    cache, BC-texture and vid_restart patches are dropped or redesigned, as the
+    inventory records.
+  - Evidence, Windows x64 (`.install` staged from that build, retail 1.4.2
+    assets): `mp_master_smoke.py` passes, with its new check that a master in
+    `net_master1` answers `NETScan` while `net_master0` has nothing behind it.
+    `game_mode_switch_smoke.py` passes (game_sp, game_mp, game_sp in one
+    process). A save, a render-demo recording, `disconnect` and `playDemo` on
+    `game/airdefense2` (Vulkan) and `game/airdefense1` (GL) finish cleanly
+    with no OpenAL error, with sound running through OpenAL Soft's wave writer.
+    A 45 s Vulkan run logs `pipelines created since the last checkpoint`
+    mid-map. The source contracts `network_ipv6_support.py` and
+    `mp_match_series_live_transaction_contract.py` pass; the latter's
+    map-shutdown harness now counts the sound-hook release. Linux:
+    `posix_signal.cpp` compiles against glibc with the backtrace enabled. Not
+    yet run: macOS and Android runtimes of this batch, and a Linux
+    fatal-signal run.
 - [ ] **IOS-03 — P2, implementation: iOS and iPadOS client.**
   - Build the engine, the Vulkan renderer and both game modules statically for
     `arm64` device and simulator lanes, against MoltenVK, SDL3 and OpenAL Soft

@@ -825,8 +825,15 @@ void idAsyncClient::GetNETServers( void ) {
 	// openQ4 MP-19: the HTTPS list as well, where the player has one; the two merge
 	serverListFallback.Start( cvarSystem->GetCVarString( "net_serverListUrl" ) );
 
-	netadr_t adr;
-	if ( idAsyncNetwork::GetMasterAddress( 0, adr ) ) {
+	// Every configured master, not slot 0 alone: net_master1..4 used to reach
+	// only the server's heartbeats, so a player could add a master but never
+	// see its list (found by openQ4-ios). IsServerListMaster accepts the
+	// replies; duplicate addresses merge in the list.
+	for ( int masterIndex = 0; masterIndex < MAX_MASTER_SERVERS; masterIndex++ ) {
+		netadr_t adr;
+		if ( !idAsyncNetwork::GetMasterAddress( masterIndex, adr ) ) {
+			continue;
+		}
 		clientPort.SendPacket( adr, msg.GetData(), msg.GetSize() );
 
 		// Ask for the address-family tagged list as well. A master that does
@@ -2395,7 +2402,7 @@ idAsyncClient::ProcessServersListMessage
 ==================
 */
 void idAsyncClient::ProcessServersListMessage( const netadr_t from, const idBitMsg &msg ) {
-	if ( !Sys_CompareNetAdrBase( idAsyncNetwork::GetMasterAddress(), from ) ) {
+	if ( !idAsyncNetwork::IsServerListMaster( from ) ) {
 		common->DPrintf( "received a server list from %s - not a valid master\n", Sys_NetAdrToString( from ) );
 		return;
 	}
@@ -2423,7 +2430,7 @@ assembled from explicit bytes rather than read as a short.
 ==================
 */
 void idAsyncClient::ProcessServersListExtMessage( const netadr_t from, const idBitMsg &msg ) {
-	if ( !Sys_CompareNetAdrBase( idAsyncNetwork::GetMasterAddress(), from ) ) {
+	if ( !idAsyncNetwork::IsServerListMaster( from ) ) {
 		common->DPrintf( "received an extended server list from %s - not a valid master\n", Sys_NetAdrToString( from ) );
 		return;
 	}
@@ -2702,20 +2709,21 @@ void idAsyncClient::ConnectionlessMessage( const netadr_t from, const idBitMsg &
 		return;
 	}
 
-	// from master server:
+	// server lists, from any master the list query asked
+	if ( idStr::Icmp( string, "servers" ) == 0 || idStr::Icmp( string, "serversExt" ) == 0 ) {
+		if ( idAsyncNetwork::IsServerListMaster( from ) ) {
+			if ( idStr::Icmp( string, "servers" ) == 0 ) {
+				ProcessServersListMessage( from, msg );
+			} else {
+				// extended, address-family tagged server list
+				ProcessServersListExtMessage( from, msg );
+			}
+			return;
+		}
+	}
+
+	// from the authorizing master (slot 0) only:
 	if ( Sys_CompareNetAdrBase( from, idAsyncNetwork::GetMasterAddress( ) ) ) {
-		// server list
-		if ( idStr::Icmp( string, "servers" ) == 0 ) {
-			ProcessServersListMessage( from, msg );
-			return;
-		}
-
-		// extended, address-family tagged server list
-		if ( idStr::Icmp( string, "serversExt" ) == 0 ) {
-			ProcessServersListExtMessage( from, msg );
-			return;
-		}
-
 		if ( idStr::Icmp( string, "authKey" ) == 0 ) {
 			ProcessAuthKeyMessage( from, msg );
 			return;

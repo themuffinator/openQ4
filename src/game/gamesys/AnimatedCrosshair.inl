@@ -251,9 +251,10 @@ void xhCanvas::Begin( float size, const idVec4 &crosshairColor ) {
 	shift.Zero();
 	reveal = idMath::INFINITY;
 
-	if ( white == NULL ) {
-		white = declManager->FindMaterial( "_white" );
-	}
+	// Looked up every frame, never kept: the canvas is a function-local static,
+	// and where the module stays mapped across a game reload (Apple builds) a
+	// kept pointer named a material the reload had freed (found by openQ4-ios).
+	white = declManager->FindMaterial( "_white" );
 	prims.Clear();
 	prims.Reserve( 256 );
 }
@@ -2411,6 +2412,16 @@ void rvAnimatedCrosshair::Clear( void ) {
 	xhDesignCache.valid = false;
 	memset( &xhCockpitState, 0, sizeof( xhCockpitState ) );
 	xhTestJolt = 0;
+}
+
+/*
+================
+rvAnimatedCrosshair::ReleaseModuleState
+================
+*/
+void rvAnimatedCrosshair::ReleaseModuleState( void ) {
+	Clear();
+	xhTest.Clear();
 }
 
 /*

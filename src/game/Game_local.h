@@ -859,6 +859,8 @@ public:
 	virtual void NotifySaveGameComplete();
 // RAVEN END
 	virtual void			MapShutdown( void );
+							// takes back the function pointers the sound world holds into this module
+	void					ReleaseSoundWorldHooks( void );
 	virtual void			CacheDictionaryMedia( const idDict *dict );
 	virtual void			SpawnPlayer( int clientNum, bool isBot = false, const char* botName = "" );
 	virtual gameReturn_t	RunFrame( const usercmd_t *clientCmds, int activeEditors, bool lastCatchupFrame, int serverGameFrame );

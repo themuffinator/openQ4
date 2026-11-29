@@ -45,6 +45,16 @@ static const char *Posix_RendererStartupPhaseName( void ) {
 #include <errno.h>
 #include <unistd.h>
 
+// glibc and Apple libSystem provide backtrace(); musl does not ship the header,
+// and Android leaves fatal signals to its own runtime (Posix_InitSigs), so
+// neither gets the stack dump.
+#if !defined( __ANDROID__ ) && defined( __has_include )
+#if __has_include( <execinfo.h> )
+#include <execinfo.h>
+#define OPENQ4_POSIX_SIGNAL_BACKTRACE 1
+#endif
+#endif
+
 struct posixSignalRoute_t {
 	int signum;
 	const char *name;
@@ -235,6 +245,20 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 		Posix_AppendFatalBreadcrumbRaw( fatalBreadcrumb );
 	}
 
+#if defined( OPENQ4_POSIX_SIGNAL_BACKTRACE )
+	// The faulting stack, one frame per line (module + offset, and the symbol
+	// where the image keeps one). The handler _exit()s, so the OS writes no crash
+	// report of its own: without this a signal death left only its name.
+	// backtrace_symbols_fd writes straight to the descriptor without allocating;
+	// Posix_InitSigs primes backtrace() so its one-time loader work is done.
+	{
+		void *frames[ 64 ];
+		const int count = backtrace( frames, 64 );
+		Posix_WriteSignalText( "openQ4: fatal signal backtrace:\n" );
+		backtrace_symbols_fd( frames, count, STDERR_FILENO );
+	}
+#endif
+
 	_exit( 128 + signum );
 }
 
@@ -250,6 +274,15 @@ void Posix_InitSigs( ) {
 	fatalError[0] = '\0';
 	pendingQuitSignal = 0;
 	activeFatalSignal = 0;
+
+#if defined( OPENQ4_POSIX_SIGNAL_BACKTRACE )
+	// The first backtrace() call may load the unwinder and allocate, which a
+	// signal handler must not do; take that cost now.
+	{
+		void *primeFrames[ 1 ];
+		backtrace( primeFrames, 1 );
+	}
+#endif
 	
 	/* Set up the structure */
 	action.sa_sigaction = sig_handler;

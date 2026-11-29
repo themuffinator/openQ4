@@ -1271,6 +1271,10 @@ void idGameLocal::Shutdown( void ) {
 	// free memory allocated by class objects
 	Clear();
 
+	// openQ4: module statics holding pooled strings or decl pointers; an Apple
+	// build keeps the module mapped across a game reload, so they outlive it
+	rvAnimatedCrosshair::ReleaseModuleState();
+
 	// animationLib remains live until ShutdownAfterDecls() because model decl
 	// idAnim destructors still decrement idMD5Anim references.
 
@@ -3672,6 +3676,24 @@ void idGameLocal::InstanceClear( void ) {
 
 /*
 ===========
+idGameLocal::ReleaseSoundWorldHooks
+
+The sound world keeps the liquid test across maps and render demos. It points
+into this module, which a mode switch or a campaign remount unloads.
+============
+*/
+void idGameLocal::ReleaseSoundWorldHooks( void ) {
+	if ( soundSystem == NULL ) {
+		return;
+	}
+	idSoundWorld *gameSoundWorld = soundSystem->GetSoundWorldFromId( SOUNDWORLD_GAME );
+	if ( gameSoundWorld != NULL ) {
+		gameSoundWorld->SetLiquidTest( NULL );
+	}
+}
+
+/*
+===========
 idGameLocal::MapShutdown
 ============
 */
@@ -3694,6 +3716,8 @@ void idGameLocal::MapShutdown( void ) {
 	}
 	gamestate = GAMESTATE_SHUTDOWN;
 	idRestoreGame::PrepareMapShutdown();
+
+	ReleaseSoundWorldHooks();
 
 	// The navmesh describes the map that is going away.
 	if ( IsMultiplayerMode() ) {

@@ -551,7 +551,7 @@ def validate_master_server_ipv6_list() -> None:
 
     extended = function_body(source, "void idAsyncClient::ProcessServersListExtMessage", "extended master list")
     for token in (
-        "Sys_CompareNetAdrBase( idAsyncNetwork::GetMasterAddress(), from )",
+        "idAsyncNetwork::IsServerListMaster( from )",
         "const int separator = msg.ReadByte();",
         "if ( separator == '\\\\' )",
         "} else if ( separator == '/' )",
@@ -597,12 +597,29 @@ def validate_master_server_ipv6_list() -> None:
     # Unauthenticated senders must not be able to inject servers.
     reject_source = function_body(
         extended,
-        "if ( !Sys_CompareNetAdrBase( idAsyncNetwork::GetMasterAddress(), from ) )",
+        "if ( !idAsyncNetwork::IsServerListMaster( from ) )",
         "extended master list source check",
     )
     require(reject_source, "return;", "extended master list source check")
+    legacy_source = function_body(
+        legacy,
+        "if ( !idAsyncNetwork::IsServerListMaster( from ) )",
+        "legacy master list source check",
+    )
+    require(legacy_source, "return;", "legacy master list source check")
+
+    # A list may come from any master the query asked, but the lookup that can
+    # block stays out of the per-packet check, and authorization and version
+    # messages still come from the slot 0 master alone.
+    network = read("src/framework/async/AsyncNetwork.cpp")
+    any_master = function_body(network, "bool idAsyncNetwork::IsServerListMaster", "server-list master check")
+    require(any_master, "Sys_CompareNetAdrBase( from, GetMasterAddress() )", "server-list master check slot 0")
+    require(any_master, "!master.resolved", "server-list master check never resolves")
+    reject(any_master, "Sys_StringToNetAdr", "server-list master check never resolves")
 
     request = function_body(source, "void idAsyncClient::GetNETServers", "master list request")
+    require(request, "for ( int masterIndex = 0; masterIndex < MAX_MASTER_SERVERS; masterIndex++ )",
+            "master list request asks every configured master")
     require(request, '"getServers"', "legacy master list request")
     require(request, '"getServersExt"', "extended master list request")
     require_before(request, '"getServers"', '"getServersExt"', "master list request order")
@@ -610,6 +627,12 @@ def validate_master_server_ipv6_list() -> None:
     dispatch = function_body(source, "void idAsyncClient::ConnectionlessMessage", "master reply dispatch")
     require(dispatch, 'idStr::Icmp( string, "serversExt" ) == 0', "extended master reply dispatch")
     require(dispatch, "ProcessServersListExtMessage( from, msg );", "extended master reply dispatch")
+    require_before(dispatch, "idAsyncNetwork::IsServerListMaster( from )",
+                   "// from the authorizing master (slot 0) only:", "server lists before the slot 0 gate")
+    slot0 = dispatch.partition("// from the authorizing master (slot 0) only:")[2]
+    require(slot0, "Sys_CompareNetAdrBase( from, idAsyncNetwork::GetMasterAddress( ) )", "slot 0 master gate")
+    require_before(slot0, "Sys_CompareNetAdrBase( from, idAsyncNetwork::GetMasterAddress( ) )",
+                   'idStr::Icmp( string, "authKey" ) == 0', "authKey only from the slot 0 master")
 
 
 def validate_console_address_arguments() -> None:

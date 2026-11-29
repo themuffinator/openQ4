@@ -117,6 +117,7 @@ This file describes project goals, rules, and upstream credits for anyone workin
 
 **Upstream Credits**
 - [Emile Belanger (emileb)](https://github.com/emileb): original Android, SigmaTouch and GLES support; see `docs/dev/android-gles-integration.md`.
+- [rebelancap](https://github.com/rebelancap): the openQ4-ios iPhone, iPad and Apple Vision Pro port, adopted under IOS-*; see `docs/dev/ios-port-integration.md`.
 - Justin Marshall, including recovering and publishing Quake 4: The Awakening.
 - Robert Beckebans.
 - id Software.

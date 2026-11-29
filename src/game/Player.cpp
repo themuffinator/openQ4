@@ -20596,11 +20596,16 @@ idPlayer::SaveMessage
 */
 void idPlayer::SaveMessage( void ) {
 #ifndef _XENON
-	if ( GetHud( ) ) {
+	// openQ4: one notice. The objective system is always drawn, and in retail
+	// its quicksave_msg covered the HUD's exactly; openQ4's hud.gui anchors its
+	// copy to the top middle of the wide view, so firing both showed two "Game
+	// Saved" notices side by side. The HUD's while it is drawn, the objective
+	// system's while that is open (the HUD is hidden then). From openQ4-ios.
+	if ( objectiveSystemOpen && objectiveSystem ) {
+		objectiveSystem->HandleNamedEvent( "saveMessage" );
+	} else if ( GetHud( ) ) {
 		GetHud()->HandleNamedEvent( "saveMessage" );
-	}
-
-	if ( objectiveSystem ) {
+	} else if ( objectiveSystem ) {
 		objectiveSystem->HandleNamedEvent( "saveMessage" );
 	}
 #endif

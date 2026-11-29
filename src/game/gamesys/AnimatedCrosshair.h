@@ -111,6 +111,10 @@ public:
 	// map load, respawn: nothing carries over
 	static void				Clear( void );
 
+	// game shutdown: drops the testCrosshair overrides, whose pooled strings
+	// must not outlive the game on a module that stays mapped
+	static void				ReleaseModuleState( void );
+
 	// The color the cursor GUI's combat picture takes.  The animated crosshair
 	// draws that picture itself, so the GUI's copy goes transparent while its
 	// windows keep deciding when a combat crosshair is the one showing.  A

@@ -8622,6 +8622,12 @@ static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebuff
 
 		s_sdlWindow = SDL_CreateWindow(GAME_WINDOW_TITLE, parms->width, parms->height, flags);
 		if (!s_sdlWindow) {
+			// SDL's reason is the only actionable detail here: without it the
+			// caller reports a bare window-creation failure and the real cause
+			// (no Vulkan loader, an unsupported flag, no surface extension) is lost.
+			common->Warning("SDL3: SDL_CreateWindow(%s, %dx%d, flags=0x%llx) failed: %s",
+					requestedSurfaceKind == RENDER_SURFACE_VULKAN ? "Vulkan" : "OpenGL",
+					parms->width, parms->height, (unsigned long long)flags, SDL_GetError());
 			return false;
 		}
 		s_sdlWindowSurfaceKind = requestedSurfaceKind;

@@ -1811,6 +1811,13 @@ void idRenderSystemLocal::EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	// At most one backend is in flight. Join after building this front end.
 	R_RenderThread_Sync( "handoff" );
 
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	// with the render thread joined: keep newly compiled pipelines even if the
+	// session is killed rather than shut down
+	extern void VK_Device_CheckpointPipelineCache( void );
+	VK_Device_CheckpointPipelineCache();
+#endif
+
 	// check for dynamic changes that require some initialization
 	R_CheckCvars();
 

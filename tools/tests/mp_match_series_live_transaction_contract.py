@@ -560,6 +560,9 @@ struct idGameLocal {
     bool mpInteractionsGenerated=false;
     bool IsMultiplayerMode() const {return true;}
     void ResetSpecialEffects(){}
+    // the sound world's liquid test points into the module and is taken back
+    int soundHookReleases=0;
+    void ReleaseSoundWorldHooks(){++soundHookReleases;}
     void MapShutdown();
 } gameLocal;
 bool idMultiplayerGame::FinalizeMatchEvidence(bool aborted) {
@@ -586,10 +589,12 @@ int main() {
         assert(!gameLocal.entitiesAlive && gameLocal.mapFileName.empty());
         assert(gameLocal.gamestate==GAMESTATE_NOMAP);
         assert(gameLocal.entityDefCacheClears==1);
+        assert(gameLocal.soundHookReleases==1);
         // Session unload and module shutdown may request teardown twice.
         gameLocal.MapShutdown();
         assert(gameLocal.mpGame.seals==expected);
         assert(gameLocal.entityDefCacheClears==2);
+        assert(gameLocal.soundHookReleases==2);
     }
     puts("map shutdown lifetime: PASS (16 cases)");
 }
