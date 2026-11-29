@@ -12,6 +12,36 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Enhanced Physics: crates tumble, stacks stand and ragdolls come to rest sooner (PHYS), 29 November 2026
+
+- [x] Audit the enhanced solver (`g_enhancedPhysics 1`, still off by default)
+  and correct what the audit found. A crate or barrel now keeps its spin when
+  it is thrown (it used to lose five sixths of it every simulation step and
+  stopped tumbling within two frames). A light object struck by a heavy one no
+  longer leaves with several times the energy that hit it. The bottom crate of
+  a stack keeps its friction. A crate standing on another no longer sinks into
+  it after a bump from below: the flat-floor stacks end where the original
+  simulation leaves them. A ragdoll whose limb lies against a joint limit no
+  longer stays awake for seconds after it has stopped.
+- [x] Cost, Windows x64, floors of five runs with the map's own ragdolls at
+  rest, original / enhanced physics milliseconds over each workload: ragdolls
+  68.9 / 68.5, explosion 98.2 / 43.6, scripted set piece 9.6 / 8.0, sloped
+  stacks 114.6 / 62.7, flat stacks 11.0 / 7.0. Before the round the flat stacks
+  and the explosion cost more than the original. Linux x64, floors of three runs: 78.6 / 74.8, 85.3 / 38.2, 8.3 / 7.1, 104.3 / 55.5 and 8.2 / 5.3.
+- [x] Evidence: the native solver test with new two-body, loaded-support and
+  spin cases; every crate and barrel envelope class on the crater and a flat
+  floor; all eight defect repros (a new `standing-stacks` among them) and all
+  nine coverage cases on Windows and Linux; the seven save, client, demo and
+  dedicated-server checks. The original simulation's workload digests equal
+  those of the build before the round.
+- [ ] Open, and why the option stays off by default: one light-hit class fails
+  (a resting corpse with a limb pinned under another object is stretched for
+  half a second when a weak bump drags it; a build from before the round fails
+  it too), two workloads' worst frame is 0.14 and 0.28 ms above the original's,
+  and the review in motion is the project owner's (side-by-side clips of four
+  scenes were recorded for it). Details:
+  [physics reference](physics-reference.md#fifth-round-an-audit-of-the-solver-29-november).
+
 ## The walker projects its crosshair onto its canopy glass (preview), 29 November 2026
 
 - [x] Draw the Strogg walker's crosshair as a projection on its canopy glass

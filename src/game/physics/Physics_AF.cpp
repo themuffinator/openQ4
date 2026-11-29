@@ -6068,6 +6068,10 @@ void idPhysics_AF::Activate( void ) {
 		// openQ4: a figure woken from rest counts its quiet steps again (enhanced sleeping)
 		OpenQ4Physics::GetTelemetry().NoteCounter( OpenQ4Physics::COUNTER_WAKES );
 		enhancedQuietFrames = 0;
+		enhancedQuietOrigin.SetNum( 0, false );		// the quiet test's window starts again
+		if ( af_enhancedDebug.GetInteger() & 32 ) {
+			gameLocal.Printf( "AF_WAKE %s t=%d\n", self ? self->name.c_str() : "?", gameLocal.time );
+		}
 		// normally gravity is added at the end of a simulation frame
 		// if the figure was at rest add gravity here so it is applied this simulation frame
 		AddGravity();
@@ -6774,6 +6778,9 @@ idPhysics_AF::idPhysics_AF( void ) {
 // RAVEN END
 
 	enhancedQuietFrames = 0;
+	enhancedQuietSteps = 0;
+	enhancedQuietElapsed = 0.0f;
+	enhancedGuardFrame = -1;
 
 #ifdef AF_TIMINGS
 	lastTimerReset = 0;
@@ -7663,6 +7670,8 @@ void idPhysics_AF::RestoreState( void ) {
 	int i;
 
 	current = saved;
+	enhancedQuietFrames = 0;		// openQ4: quiet steps counted on the state this replaces do not carry over
+	enhancedQuietOrigin.SetNum( 0, false );
 
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		*(bodies[i]->current) = bodies[i]->saved;
@@ -8201,6 +8210,8 @@ void idPhysics_AF::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 	}
 
 	current = decodedCurrent;
+	enhancedQuietFrames = 0;		// openQ4: quiet steps counted on the prediction do not carry over
+	enhancedQuietOrigin.SetNum( 0, false );
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		*bodies[i]->current = decodedBodies[i];
 	}

@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **50 / 171** (121 open) |
+| Roadmap tasks closed | **49 / 171** (122 open) |
 | Categories | 21: 2 complete, 17 partial, 2 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -37,7 +37,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 5% | 0 / 6 | Adopt the external port |
 | [User interface (UI)](#new-user-interface) | 31% | 2 / 11 | Toolkit, editor, migration and seven gates |
 | [Retail and campaigns (Q4)](#retail-quake-4-compatibility-and-campaigns) | 75% | 1 / 9 | Full playthroughs, effect parity, save breadth |
-| [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 3 / 6 | CPU overruns, Linux rerun, default decision |
+| [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 2 / 6 | Pinned-limb envelope class, worst frame, default decision |
 | [Multiplayer (MP)](#multiplayer-bots-arena-and-demos) | 55% | 3 / 26 | Human play, parity items, demos, splitscreen, Horde |
 | [Audio and voice (AUD)](#audio-and-voice) | 80% | 0 / 7 | Listening, device and subtitle checks |
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
@@ -221,13 +221,14 @@ Checkpoints, acceptance and evidence: [roadmap/retail-and-campaigns.md](roadmap/
 
 ## Rigid-body and ragdoll physics
 
-Enhanced physics is opt-in; `g_enhancedPhysics 0` runs the unchanged legacy path. Open: CPU overruns on two of five workloads per platform, a repeated full Linux pass, a review in motion and the default decision.
+Enhanced physics is opt-in; `g_enhancedPhysics 0` runs the unchanged legacy path. Open: one envelope class (a pinned limb), a worst-frame overrun of up to 0.3 ms on two workloads, a review in motion and the default decision.
 
 - **PHYS-02** Enhanced rigid bodies. *P2, partial.*
 - **PHYS-03** Enhanced ragdolls and articulated figures. *P2, partial.*
+- **PHYS-04** Behavior preservation and the impulse guard. *P1 for promotion, partial (reopened).*
 - **PHYS-06** Promotion. *P2, partial.*
 
-Closed: PHYS-01, PHYS-04, PHYS-05.
+Closed: PHYS-01, PHYS-05.
 
 Checkpoints, acceptance and evidence: [roadmap/physics.md](roadmap/physics.md).
 

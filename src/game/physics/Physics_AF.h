@@ -1019,12 +1019,19 @@ private:
 	idList<int>				enhancedContactAge;			// 0 when swept this step, else steps carried in the manifold
 	idList<int>				enhancedContactType;		// the collision model's contact type, 0 when unknown
 	idList<int>				enhancedContactFeature;		// the body feature that made each contact, -1 when unknown
+	idList<idVec3>			enhancedContactAnchor;		// where a sweep last reported each contact (kept contacts stay near it)
 	idList<float>			enhancedReach;				// speculative contact reach of each body this step
 	idList<idVec3>			enhancedVerifiedOrigin;		// pose each body was last swept to (the audit sweeps from it)
 	idList<idMat3>			enhancedVerifiedAxis;
 	idList<bool>			enhancedEmbedded;			// body was inside static geometry when the figure woke: swept every step
 	idList<OpenQ4Physics::cachedContact_t> enhancedCache;	// last step's contacts and multipliers
-	int						enhancedQuietFrames;		// consecutive quiet steps toward sleep
+	int						enhancedQuietFrames;		// quiet steps counted toward sleep
+	int						enhancedQuietSteps;			// steps since the poses below were taken
+	float					enhancedQuietElapsed;		// and the time they covered
+	idList<idVec3>			enhancedQuietOrigin;		// each body's pose at the start of the quiet test's window
+	idList<idMat3>			enhancedQuietAxis;
+	int						enhancedGuardFrame;			// game frame the impulse guard's per-body sums belong to
+	idList<float>			enhancedGuardDeltaV;		// velocity each body has gained from impulses this frame
 // openQ4 END
 };
 

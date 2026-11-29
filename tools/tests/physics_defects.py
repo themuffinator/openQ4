@@ -13,6 +13,9 @@ Repros:
   resting-jitter    crate and barrel stacks on Air Defense 1's sloped crater
                     floor: sleep/wake churn, bodies still awake and drift
                     after the stacks should have settled
+  standing-stacks   the same stacks on Hangar Perimeter's flat floor, nudged
+                    from below: a body that ends below where it stood (sunk
+                    into the one under it) or that has left its stack
   twitching         Air Defense 1's placed marine ragdolls, woken by a nudge:
                     figures that never come back to rest
   sliding-corpses   fresh corpses on the crater slope, read before the game
@@ -132,6 +135,45 @@ def analyse_resting(result: dict) -> dict:
         "bodies": len(blocks[-1]), "awake_at_end": total(blocks[-1], "awake"),
         "drift_last_8s": round(max(drift(blocks[0], blocks[1]), drift(blocks[1], blocks[2])), 2),
         "sleeps": stats.get("sleeps", 0), "wakes": stats.get("wakes", 0),
+    }
+
+
+def scenario_standing(args: argparse.Namespace) -> dict:
+    return {
+        "map": "game/hangar1",
+        "steps": [
+            "god", "notarget", "killMonsters", "@wait 30",
+            "physicsStats start standing_stacks",
+            "physicsSpawn moveable_crate1_small 5 stack 72 16 34",
+            "physicsSpawn moveable_barrel_medium1a 4 stack -72 16 50",
+            "@wait 60", "physicsQuality phys_",
+            "physicsImpulse phys_0 0 0 2000", "physicsImpulse phys_5 0 0 6000",
+            f"@wait {8 * SECOND}", "physicsQuality phys_",
+            f"@wait {4 * SECOND}", "physicsQuality phys_",
+            "physicsStats stop",
+        ],
+    }
+
+
+def analyse_standing(result: dict) -> dict:
+    """A stack on a flat floor that is bumped from below must still be a stack afterwards.
+
+    Until 29 November 2026 nothing read where the bodies ended, and in enhanced mode the second crate ended inside
+    the first: a body resting a hair inside its support is not reported by its own contact sweep, and the contact
+    kept from the step before expired after eight steps while it still carried the crate.
+    """
+    blocks = result["quality"]
+    if len(blocks) < 3:
+        return {"error": f"{len(blocks)} quality blocks, want 3"}
+    before, settled, last = blocks[0], blocks[1], blocks[2]
+    names = sorted(set(before) & set(last))
+    shifts = {n: math.hypot(before[n]["origin"][0] - last[n]["origin"][0], before[n]["origin"][1] - last[n]["origin"][1]) for n in names}
+    # The spawned bodies hang where they were placed until something wakes them, so a body's own drop says
+    # nothing: the heights are compared with legacy's, body by body (verdict).
+    return {
+        "bodies": len(names), "heights": {n: round(last[n]["origin"][2], 2) for n in names},
+        "largest_shift": round(max(shifts.values(), default=0.0), 2),
+        "awake_at_end": total(last, "awake"), "drift_last_4s": round(drift(settled, last), 2),
     }
 
 
@@ -347,6 +389,7 @@ def analyse_placed(result: dict) -> dict:
 
 SCENARIOS = {
     "resting-jitter": (scenario_resting_jitter, analyse_resting),
+    "standing-stacks": (scenario_standing, analyse_standing),
     "twitching": (scenario_twitching, analyse_twitching),
     "sliding-corpses": (scenario_sliding, analyse_sliding),
     "stuck-limbs": (scenario_stuck, analyse_stuck),
@@ -368,6 +411,16 @@ def verdict(name: str, legacy: dict, enhanced: dict) -> dict:
     if name == "resting-jitter":
         shows = legacy["wakes"] > 50 or legacy["awake_at_end"] > 0 or legacy["drift_last_8s"] > 1.0
         for field, slack in (("wakes", 20), ("awake_at_end", 0), ("drift_last_8s", 1.0)):
+            if worse(field, slack):
+                why.append(f"{field} {enhanced[field]} > legacy {legacy[field]}")
+    elif name == "standing-stacks":
+        shows = legacy["awake_at_end"] > 0 or legacy["drift_last_4s"] > 1.0
+        # no body may end below where legacy's ends: a body that does has sunk into the one under it
+        sunk = {n: round(z - enhanced["heights"][n], 2) for n, z in legacy["heights"].items()
+                if n in enhanced["heights"] and z - enhanced["heights"][n] > 4.0}
+        if sunk:
+            why.append("sank below legacy's height: " + ", ".join(f"{n} by {d}" for n, d in sorted(sunk.items())))
+        for field, slack in (("largest_shift", 8.0), ("awake_at_end", 0), ("drift_last_4s", 1.0)):
             if worse(field, slack):
                 why.append(f"{field} {enhanced[field]} > legacy {legacy[field]}")
     elif name == "twitching":

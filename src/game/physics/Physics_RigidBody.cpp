@@ -510,6 +510,7 @@ idPhysics_RigidBody::idPhysics_RigidBody( void ) {
 	enhancedEligibility = -1;
 	enhancedQuietFrames = 0;
 	enhancedUndisturbed = true;
+	enhancedEarlyRestBlocked = false;
 	enhancedNumCached = 0;
 
 #ifdef RB_TIMINGS
@@ -644,6 +645,8 @@ idPhysics_RigidBody::SetClipModel
 #define MAX_INERTIA_SCALE		10.0f
 
 void idPhysics_RigidBody::SetClipModel( idClipModel *model, const float density, int id, bool freeOld ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	int minIndex;
 	idMat3 inertiaScale;
 
@@ -825,6 +828,10 @@ void idPhysics_RigidBody::Activate( void ) {
 	if ( current.atRest >= 0 ) {
 		OpenQ4Physics::GetTelemetry().NoteCounter( OpenQ4Physics::COUNTER_WAKES );
 		enhancedQuietFrames = 0;
+		// A body whose rest did not hold (it is woken again this soon) is part of
+		// something that is still settling: it waits for the whole quiet window
+		// next time instead of resting early with its island.
+		enhancedEarlyRestBlocked = gameLocal.time - current.atRest < ENHANCED_EARLY_REST_HOLD_MSEC;
 	}
 	current.atRest = -1;
 	self->BecomeActive( TH_PHYSICS );
@@ -1328,6 +1335,8 @@ idPhysics_RigidBody::RestoreState
 ================
 */
 void idPhysics_RigidBody::RestoreState( void ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	current = saved;
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
@@ -1343,6 +1352,8 @@ idPhysics::SetOrigin
 ================
 */
 void idPhysics_RigidBody::SetOrigin( const idVec3 &newOrigin, int id ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	idVec3 masterOrigin;
 	idMat3 masterAxis;
 
@@ -1368,6 +1379,8 @@ idPhysics::SetAxis
 ================
 */
 void idPhysics_RigidBody::SetAxis( const idMat3 &newAxis, int id ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	idVec3 masterOrigin;
 	idMat3 masterAxis;
 
@@ -1393,6 +1406,8 @@ idPhysics::Move
 ================
 */
 void idPhysics_RigidBody::Translate( const idVec3 &translation, int id ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 
 	current.localOrigin += translation;
 	current.i.position += translation;
@@ -1410,6 +1425,8 @@ idPhysics::Rotate
 ================
 */
 void idPhysics_RigidBody::Rotate( const idRotation &rotation, int id ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	idVec3 masterOrigin;
 	idMat3 masterAxis;
 
@@ -1680,6 +1697,8 @@ idPhysics_RigidBody::SetMaster
 ================
 */
 void idPhysics_RigidBody::SetMaster( idEntity *master, const bool orientated ) {
+	// openQ4: the enhanced manifold and quiet count belong to the state this replaces
+	ResetEnhancedState();
 	idVec3 masterOrigin;
 	idMat3 masterAxis;
 
@@ -1767,6 +1786,11 @@ idPhysics_RigidBody::ReadFromSnapshot
 ================
 */
 void idPhysics_RigidBody::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+	// openQ4: the server's state replaces the predicted one, so quiet steps counted on the
+	// prediction do not carry over. The manifold stays: every contact in it is measured
+	// against the body's pose again before it is used, and a snapshot arrives every frame.
+	enhancedQuietFrames = 0;
+	enhancedEarlyRestBlocked = false;
 	idCQuat quat, localQuat;
 
 	current.atRest = msg.ReadLong();

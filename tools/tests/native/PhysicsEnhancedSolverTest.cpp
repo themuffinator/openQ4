@@ -10,6 +10,7 @@
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <random>
 #include <string>
 #include <vector>
@@ -149,6 +150,7 @@ struct Scene {
 		settings.maxRecoverySpeed = 40.0f;
 		settings.deepPenetration = 4.0f;
 		settings.warmStart = 0.85f;
+		settings.restGap = 0.05f;
 		sleep.linearSpeed = 1.5f;
 		sleep.angularSpeed = 0.05f;
 		sleep.quietFrames = 30;
@@ -201,6 +203,13 @@ struct Scene {
 					c.otherSleeping = o.asleep;
 					c.otherR = c.point - o.x;
 					c.otherVelocity = o.v + o.w.Cross( c.otherR );
+					c.otherKey = f.owner;
+					// like the game glue: a body with a loaded contact of its own behind it cannot give way
+					if ( c.otherVelocity.Dot( c.normal ) <= 10.0f ) {
+						for ( const cachedContact_t &cached : o.cache ) {
+							c.otherBacked |= cached.impulse[0] > 0.0f && cached.normal.Dot( c.normal ) > 0.5f;
+						}
+					}
 				}
 				c.impulse[0] = 0;
 				if ( points ) points[n - 1] = Vec3( (float)f.owner, 0, 0 );
@@ -223,7 +232,9 @@ struct Scene {
 				float verts[24];
 				b.Vertices( verts );
 				for ( const cachedContact_t &cached : b.cache ) {
-					if ( cached.entityNum != -1 || cached.age >= 8 || n >= 32 ) continue;
+					// like the game glue: a kept contact that carried load last step does not expire
+					const bool loaded = cached.impulse[0] > 0.0f;
+					if ( cached.entityNum != -1 || ( cached.age >= 8 && !loaded ) || n >= 32 ) continue;
 					contactKey_t key{ cached.point, cached.normal, cached.entityNum, 0, 0 };
 					bool reported = false;
 					for ( int i = 0; i < n && !reported; i++ ) {
@@ -236,7 +247,7 @@ struct Scene {
 						std::memset( &c, 0, sizeof( c ) );
 						c.point = point; c.normal = cached.normal; c.separation = separation;
 						owners[n] = Vec3( -1, 0, 0 );
-						ages[n] = cached.age + 1;
+						ages[n] = loaded ? 1 : cached.age + 1;
 						n++;
 					}
 					(void)key;
@@ -273,7 +284,7 @@ struct Scene {
 			for ( int i = 0; i < n; i++ ) {
 				const int owner = (int)owners[i].x;
 				if ( contacts[i].normal.z > 0.7f && contacts[i].impulse[0] > 0.0f ) supported = true;
-				if ( owner >= 0 && contacts[i].sharesMass ) {
+				if ( owner >= 0 && contacts[i].reacts ) {
 					if ( bodies[owner].asleep ) { bodies[owner].asleep = false; bodies[owner].quiet = 0; }
 					Body &o = bodies[owner];
 					const Vec3 J = ContactImpulse( contacts[i] ) * -1.0f;
@@ -421,6 +432,7 @@ static void TestSolverNeverAddsEnergy() {
 			c[i].point = b.R * Vec3( b.half.x * u( rng ), b.half.y * u( rng ), b.half.z * u( rng ) );
 			c[i].separation = ( trial & 1 ) ? -2.0f * std::fabs( u( rng ) ) : 0.0f;		// overlap is position-only
 			if ( trial % 5 == 0 ) {
+				c[i].otherKey = i;
 				c[i].otherInvMass = 0.05f;
 				c[i].otherInvInertia = Mat3::Identity();
 				c[i].otherInvInertia.row[0] *= 0.001f; c[i].otherInvInertia.row[1] *= 0.001f; c[i].otherInvInertia.row[2] *= 0.001f;
@@ -433,8 +445,8 @@ static void TestSolverNeverAddsEnergy() {
 		rb.linearVelocity = b.v; rb.angularVelocity = b.w;
 		SolveRigidContacts( rb, c, n, s );
 		b.v = rb.linearVelocity; b.w = rb.angularVelocity;
-		const float after = b.Energy();
-		// other bodies (trial % 5 == 0) are moving at zero velocity: the reaction can only take energy
+		// the other bodies (trial % 5 == 0) start at rest: what the reactions give them counts too
+		const float after = b.Energy() + OtherBodiesEnergyChange( c, n );
 		worstGain = MaxF( worstGain, ( after - before ) / MaxF( before, 1.0f ) );
 	}
 	CHECK( worstGain < 1e-3f, "contact solve raised kinetic energy by %.5f of the initial value", worstGain );
@@ -494,7 +506,9 @@ static void TestImpactsSlideAndBounce() {
 		c.otherInvInertia = Mat3::Zero();
 		c.newContact = false;
 		SolveRigidContacts( rb, &c, 1, s );
-		CHECK( rb.linearVelocity.z <= 0.5f && rb.linearVelocity.z > -100.0f, "kept contact between two bodies: velocity %.2f, want it stopped with no rebound", rb.linearVelocity.z );
+		// equal masses, no rebound: both end at half the approach
+		CHECK( std::fabs( rb.linearVelocity.z + 50.0f ) < 0.5f && std::fabs( c.otherDelta.z + 50.0f ) < 0.5f,
+			"kept contact between two bodies: velocities %.2f and %.2f, want -50 for both (no rebound)", rb.linearVelocity.z, c.otherDelta.z );
 		// the same contact against a fixed support does rebound
 		rb.linearVelocity = Vec3( 0.0f, 0.0f, -100.0f );
 		std::memset( c.impulse, 0, sizeof( c.impulse ) );
@@ -503,6 +517,206 @@ static void TestImpactsSlideAndBounce() {
 		CHECK( std::fabs( rb.linearVelocity.z - 20.0f ) < 0.5f, "kept contact with a fixed support: velocity %.2f, want 20", rb.linearVelocity.z );
 	}
 	std::printf( "impacts: frictionless and bouncing on kept contacts, slow touches keep friction\n" );
+}
+
+// A contact with another moving body is a two-body row. For a central hit the
+// pair must keep its momentum, end with the relative normal velocity the row
+// asks for (zero, or minus the restitution times the approach on a new touch)
+// and never gain kinetic energy, at any mass ratio. Until 29 November 2026 the
+// other body's velocity was frozen during the iterations: the body stopped as
+// if against a wall and the other left with all of its momentum.
+static void TestTwoBodyContacts() {
+	rigidSolverSettings_t s;
+	s.timeStep = 0.016f; s.iterations = 8; s.friction = 0.6f; s.rollingFriction = 0.0f; s.spinningFriction = 0.0f;
+	s.restitution = 0.0f; s.bounceThreshold = 35.0f; s.slop = 0.1f; s.recoveryRate = 0.4f; s.maxRecoverySpeed = 40.0f; s.deepPenetration = 4.0f; s.warmStart = 0.0f;
+	s.impactFriction = 0.0f;
+	const float ratios[] = { 1.0f, 4.0f, 20.0f, 0.25f, 0.05f };
+	const float restitutions[] = { 0.0f, 0.6f };
+	float worstEnergy = 0.0f;
+	for ( float ratio : ratios ) {
+		for ( float e : restitutions ) {
+			const float m1 = 30.0f * ratio, m2 = 30.0f, v0 = -200.0f;
+			s.restitution = e;
+			rigidBody_t rb;
+			rb.invMass = 1.0f / m1;
+			rb.invInertia = Mat3::Zero();
+			rb.centerOfMass = Vec3();
+			rb.linearVelocity = Vec3( 0.0f, 0.0f, v0 );
+			rb.angularVelocity = Vec3();
+			rigidContact_t c;
+			std::memset( &c, 0, sizeof( c ) );
+			c.normal = Vec3( 0.0f, 0.0f, 1.0f );
+			c.point = Vec3( 0.0f, 0.0f, -8.0f );
+			c.otherInvMass = 1.0f / m2;
+			c.otherInvInertia = Mat3::Zero();
+			c.otherKey = 7;
+			c.newContact = true;
+			SolveRigidContacts( rb, &c, 1, s );
+			const float v1 = rb.linearVelocity.z, v2 = c.otherDelta.z;
+			const float before = 0.5f * m1 * v0 * v0;
+			const float after = 0.5f * m1 * v1 * v1 + 0.5f * m2 * v2 * v2;
+			CHECK( std::fabs( m1 * v1 + m2 * v2 - m1 * v0 ) < 1e-2f * std::fabs( m1 * v0 ), "ratio %.2f e %.1f: momentum %.1f, want %.1f", ratio, e, m1 * v1 + m2 * v2, m1 * v0 );
+			CHECK( std::fabs( ( v1 - v2 ) + e * v0 ) < 1.0f, "ratio %.2f e %.1f: relative velocity %.2f, want %.2f", ratio, e, v1 - v2, -e * v0 );
+			CHECK( after <= before * 1.001f, "ratio %.2f e %.1f: pair energy %.0f from %.0f", ratio, e, after, before );
+			CHECK( std::fabs( OtherBodiesEnergyChange( &c, 1 ) - 0.5f * m2 * v2 * v2 ) < 1e-3f * before, "ratio %.2f e %.1f: reported energy given %.0f, real %.0f",
+				ratio, e, OtherBodiesEnergyChange( &c, 1 ), 0.5f * m2 * v2 * v2 );
+			worstEnergy = MaxF( worstEnergy, after / before );
+			// the reaction the caller hands over is what the solve gave the other body
+			CHECK( std::fabs( -ContactImpulse( c ).z * c.otherInvMass - v2 ) < 1e-2f, "ratio %.2f e %.1f: reaction does not match the solved velocity", ratio, e );
+		}
+	}
+	{
+		// two contacts on one other body, off its centre: the pair still loses energy and
+		// the reported energy matches the other body's real gain (rotation included)
+		const float m1 = 40.0f, m2 = 25.0f;
+		rigidBody_t rb;
+		rb.invMass = 1.0f / m1;
+		rb.invInertia = Mat3::Zero();
+		rb.centerOfMass = Vec3();
+		rb.linearVelocity = Vec3( 30.0f, 0.0f, -150.0f );
+		rb.angularVelocity = Vec3();
+		Mat3 inv = Mat3::Identity();
+		inv.row[0] *= 0.002f; inv.row[1] *= 0.003f; inv.row[2] *= 0.004f;
+		rigidContact_t c[2];
+		for ( int i = 0; i < 2; i++ ) {
+			std::memset( &c[i], 0, sizeof( c[i] ) );
+			c[i].normal = Vec3( 0.0f, 0.0f, 1.0f );
+			c[i].point = Vec3( i ? 6.0f : -6.0f, 0.0f, -8.0f );
+			c[i].otherInvMass = 1.0f / m2;
+			c[i].otherInvInertia = inv;
+			c[i].otherR = Vec3( i ? 14.0f : 2.0f, 3.0f, 8.0f );
+			c[i].otherKey = 3;
+			c[i].newContact = true;
+		}
+		s.restitution = 0.0f;
+		s.impactFriction = 1.0f;
+		const float before = 0.5f * m1 * rb.linearVelocity.LengthSqr();
+		SolveRigidContacts( rb, c, 2, s );
+		// rebuild the other body's motion from the two reactions
+		Vec3 linear, angular;
+		for ( int i = 0; i < 2; i++ ) {
+			const Vec3 reaction = ContactImpulse( c[i] ) * -1.0f;
+			linear += reaction * ( 1.0f / m2 );
+			angular += inv.Apply( c[i].otherR.Cross( reaction ) );
+		}
+		Vec3 momentum;
+		SolveSymmetric( inv, angular, momentum );
+		const float given = 0.5f * m2 * linear.LengthSqr() + 0.5f * angular.Dot( momentum );
+		CHECK( c[0].group == c[1].group && c[0].group >= 0, "contacts on one body were not grouped" );
+		CHECK( std::fabs( OtherBodiesEnergyChange( c, 2 ) - given ) < 1e-3f * before, "two contacts: reported energy given %.1f, real %.1f", OtherBodiesEnergyChange( c, 2 ), given );
+		CHECK( 0.5f * m1 * rb.linearVelocity.LengthSqr() + given <= before * 1.001f, "two contacts: pair energy rose" );
+		for ( int i = 0; i < 2; i++ ) {
+			const Vec3 point = linear + angular.Cross( c[i].otherR );
+			CHECK( ( point - c[i].otherDelta ).Length() < 1e-2f, "two contacts: otherDelta %d does not match the reactions", i );
+		}
+	}
+	{
+		// a backed body is the fixed surface it is for this step, and still takes the reaction
+		const float m1 = 30.0f, m2 = 30.0f, v0 = -17.0f;
+		rigidBody_t rb;
+		rb.invMass = 1.0f / m1;
+		rb.invInertia = Mat3::Zero();
+		rb.centerOfMass = Vec3();
+		rb.linearVelocity = Vec3( 0.0f, 0.0f, v0 );
+		rb.angularVelocity = Vec3();
+		rigidContact_t c;
+		std::memset( &c, 0, sizeof( c ) );
+		c.normal = Vec3( 0.0f, 0.0f, 1.0f );
+		c.point = Vec3( 0.0f, 0.0f, -8.0f );
+		c.otherInvMass = 1.0f / m2;
+		c.otherInvInertia = Mat3::Zero();
+		c.otherBacked = true;
+		s.restitution = 0.0f;
+		SolveRigidContacts( rb, &c, 1, s );
+		CHECK( std::fabs( rb.linearVelocity.z ) < 1e-3f, "backed support: body left at %.3f, want it stopped", rb.linearVelocity.z );
+		CHECK( c.reacts && !c.sharesMass && std::fabs( ContactImpulse( c ).z + m1 * v0 ) < 1e-2f, "backed support: reaction %.2f, want %.2f", ContactImpulse( c ).z, -m1 * v0 );
+		CHECK( std::fabs( OtherBodiesEnergyChange( &c, 1 ) ) < 1e-3f, "a resting backed body was given energy" );
+	}
+	std::printf( "two-body contacts: momentum kept, rebound bounded, worst pair energy ratio %.4f\n", worstEnergy );
+}
+
+// A support that only carries the body's load is not an impact, however heavy
+// the load: last step's normal impulse is the measure of it. The bottom body of
+// a stack is pushed into the floor by the bodies above on every step, which
+// reads as an approach of several times gravity's; it must keep its friction
+// and must not rebound. A hit on top of that load still is an impact.
+static void TestLoadedSupportIsNotAnImpact() {
+	rigidSolverSettings_t s;
+	s.timeStep = 0.016f; s.iterations = 8; s.friction = 0.6f; s.rollingFriction = 0.0f; s.spinningFriction = 0.0f;
+	s.restitution = 0.5f; s.bounceThreshold = 34.0f; s.slop = 0.1f; s.recoveryRate = 0.4f; s.maxRecoverySpeed = 40.0f; s.deepPenetration = 4.0f; s.warmStart = 0.85f;
+	s.impactFriction = 0.0f; s.bounceResting = true;
+	const float mass = 30.0f, gdt = 1066.0f * 0.016f;
+	struct Case { float approach; float cached; bool impact; const char *what; };
+	const Case cases[] = {
+		{ 5.0f * gdt, 5.0f * gdt * mass, false, "four bodies' weight on a support that carried it last step" },
+		{ 5.0f * gdt, 0.0f, true, "the same approach on a contact that carried nothing" },
+		{ 5.0f * gdt + 120.0f, 5.0f * gdt * mass, true, "a hit on top of the load" },
+		{ gdt, gdt * mass, false, "a body resting under its own weight" },
+	};
+	for ( const Case &k : cases ) {
+		rigidBody_t rb;
+		rb.invMass = 1.0f / mass;
+		rb.invInertia = Mat3::Zero();
+		rb.centerOfMass = Vec3();
+		rb.linearVelocity = Vec3( 40.0f, 0.0f, -k.approach );
+		rb.angularVelocity = Vec3();
+		rigidContact_t c;
+		std::memset( &c, 0, sizeof( c ) );
+		c.normal = Vec3( 0.0f, 0.0f, 1.0f );
+		c.point = Vec3( 0.0f, 0.0f, -8.0f );
+		c.impulse[0] = k.cached;
+		SolveRigidContacts( rb, &c, 1, s );
+		CHECK( c.impact == k.impact, "%s: impact flag %d", k.what, c.impact ? 1 : 0 );
+		if ( !k.impact ) {
+			CHECK( std::fabs( rb.linearVelocity.z ) < 0.5f, "%s: rebounded at %.2f", k.what, rb.linearVelocity.z );
+			CHECK( rb.linearVelocity.x < 40.0f - 1.0f, "%s: lost its friction (%.2f)", k.what, rb.linearVelocity.x );
+		}
+	}
+	{
+		// the classification does not depend on where a contact stands in the list
+		rigidContact_t c[2];
+		bool flags[2][2];
+		for ( int order = 0; order < 2; order++ ) {
+			rigidBody_t rb;
+			rb.invMass = 1.0f / mass;
+			rb.invInertia = Mat3::Zero();
+			rb.centerOfMass = Vec3();
+			rb.linearVelocity = Vec3( 0.0f, 0.0f, -5.0f * gdt );
+			rb.angularVelocity = Vec3();
+			for ( int i = 0; i < 2; i++ ) {
+				std::memset( &c[i], 0, sizeof( c[i] ) );
+				c[i].normal = Vec3( 0.0f, 0.0f, 1.0f );
+				c[i].point = Vec3( i == order ? 8.0f : -8.0f, 0.0f, -8.0f );
+				c[i].impulse[0] = i == order ? 5.0f * gdt * mass : 0.0f;		// one loaded contact, one new one
+			}
+			SolveRigidContacts( rb, c, 2, s );
+			flags[order][0] = c[order].impact;			// the loaded contact
+			flags[order][1] = c[1 - order].impact;		// the new one
+		}
+		CHECK( flags[0][0] == flags[1][0] && flags[0][1] == flags[1][1], "impact flags depend on the contact order" );
+	}
+	std::printf( "loaded supports: no impact, friction kept, order independent\n" );
+}
+
+// Momentum written for an angular velocity must read back as that velocity
+// through the inverse inertia the body's spin is read with, which for a game
+// rigid body is one sixth of the inverse of its inertia tensor.
+static void TestSpinSurvivesMomentum() {
+	Body b = MakeBox( Vec3( 6, 14, 22 ), 35.0f, Vec3() );
+	b.R = AxisAngle( Vec3( 0.3f, -0.7f, 0.5f ), 1.1f );
+	Mat3 inv = b.InvInertiaWorld().ToSolver();
+	inv.row[0] *= 1.0f / 6.0f; inv.row[1] *= 1.0f / 6.0f; inv.row[2] *= 1.0f / 6.0f;
+	const Vec3 spin( 2.5f, -4.0f, 1.25f );
+	const Vec3 momentum = AngularMomentumFor( inv, spin );
+	const Vec3 back = inv.Apply( momentum );
+	CHECK( ( back - spin ).Length() < 1e-3f, "spin read back as %.4f %.4f %.4f, want %.4f %.4f %.4f", back.x, back.y, back.z, spin.x, spin.y, spin.z );
+	// through the plain inertia tensor (the old write) it would read back as a sixth
+	const Vec3 wrong = inv.Apply( b.InertiaWorld() * spin );
+	CHECK( std::fabs( wrong.Length() * 6.0f - spin.Length() ) < 1e-2f, "the test's own tensors disagree" );
+	Vec3 none;
+	CHECK( !SolveSymmetric( Mat3::Zero(), spin, none ) && none.Length() == 0.0f, "a singular tensor produced momentum" );
+	CHECK( IsFinite( 1.0f ) && IsFinite( 0.0f ) && !IsFinite( std::numeric_limits<float>::infinity() ) && !IsFinite( std::numeric_limits<float>::quiet_NaN() ), "IsFinite" );
+	std::printf( "spin survives the momentum round trip\n" );
 }
 
 static void TestBoxedPGS() {
@@ -685,6 +899,9 @@ int main() {
 	TestBoxedPGS();
 	TestSolverNeverAddsEnergy();
 	TestImpactsSlideAndBounce();
+	TestTwoBodyContacts();
+	TestLoadedSupportIsNotAnImpact();
+	TestSpinSurvivesMomentum();
 	TestDroppedBoxSettles();
 	TestStackStaysStacked();
 	TestNoTunnelling();

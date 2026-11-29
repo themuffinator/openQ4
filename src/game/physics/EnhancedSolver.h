@@ -69,6 +69,41 @@ struct Mat3 {
 	Vec3 Apply( const Vec3 &v ) const { return row[0] * v.x + row[1] * v.y + row[2] * v.z; }
 };
 
+// Solves m.Apply( x ) = b for a symmetric m by Cramer's rule; false (and x zero)
+// when m is singular.
+inline bool SolveSymmetric( const Mat3 &m, const Vec3 &b, Vec3 &x ) {
+	const Vec3 &r0 = m.row[0], &r1 = m.row[1], &r2 = m.row[2];
+	const Vec3 c12 = r1.Cross( r2 );
+	const float det = r0.Dot( c12 );
+	if ( !( std::fabs( det ) > 1e-30f ) ) {
+		x = Vec3();
+		return false;
+	}
+	const float inv = 1.0f / det;
+	x = ( c12 * b.x + r2.Cross( r0 ) * b.y + r0.Cross( r1 ) * b.z ) * inv;
+	return true;
+}
+
+// The angular momentum that reads back as angularVelocity through the inverse
+// inertia the body's angular velocity is read with: invInertia.Apply( L ) ==
+// angularVelocity. A rigid body's stored inverse inertia is not the inverse of
+// its stored inertia (idPhysics_RigidBody keeps the SDK's one sixth of it), so
+// momentum written through the inertia tensor reads back as a sixth of the
+// spin; until 29 November 2026 the enhanced step did that, and every body lost
+// five sixths of its spin on every step.
+inline Vec3 AngularMomentumFor( const Mat3 &invInertia, const Vec3 &angularVelocity ) {
+	Vec3 momentum;
+	SolveSymmetric( invInertia, angularVelocity, momentum );
+	return momentum;
+}
+
+// False for NaN and infinities. Tests the bits, so it holds under any floating-point compiler mode.
+inline bool IsFinite( float v ) {
+	unsigned int bits;
+	std::memcpy( &bits, &v, sizeof( bits ) );
+	return ( bits & 0x7f800000u ) != 0x7f800000u;
+}
+
 inline float Clamp( float v, float lo, float hi ) { return v < lo ? lo : ( v > hi ? hi : v ); }
 inline float MaxF( float a, float b ) { return a > b ? a : b; }
 inline float MinF( float a, float b ) { return a < b ? a : b; }
@@ -216,6 +251,12 @@ struct rigidSolverSettings_t {
 	// for as long as it is awake.
 	float	impactFriction = 1.0f;
 	bool	bounceResting = false;
+	// An overlap is pushed back out to this gap, by position only. A contact
+	// query is a sweep, and a sweep that starts inside a surface does not
+	// report it: a body left resting a hair inside its support (anywhere
+	// within the slop, until 29 November 2026) went unseen by its own query,
+	// and once the kept contact expired it fell through what it stood on.
+	float	restGap = 0.0f;
 };
 
 struct rigidBody_t {
@@ -236,8 +277,10 @@ struct rigidContact_t {
 	float	otherInvMass;		// 0 for the world or a static/kinematic entity
 	Mat3	otherInvInertia;	// world space
 	Vec3	otherR;				// contact point relative to the other body's centre of mass
-	Vec3	otherVelocity;		// velocity of the other body at the contact point
+	Vec3	otherVelocity;		// velocity of the other body at the contact point before the solve
+	int		otherKey;			// identifies the other body: contacts with the same key touch the same body
 	bool	otherSleeping;		// the other body is dynamic but at rest
+	bool	otherBacked;		// the other body cannot give way along the normal: a loaded contact of its own backs it
 	bool	newContact;			// not carried over from the last step: only a new touch bounces
 	// warm start in, accumulated impulses out (normal, two tangents, two rolling, spin)
 	float	impulse[6];
@@ -250,29 +293,38 @@ struct rigidContact_t {
 	float	angularMass[3];		// rolling about tangent[0], tangent[1], spinning about normal
 	float	velocityBias;		// speculative approach allowance or bounce target
 	float	approachSpeed;		// normal speed before the solve (negative when closing)
-	bool	sharesMass;			// solved as a two-body contact: the caller must apply the reaction
+	float	impactSpeed;		// the part of the approach last step's support did not already answer (<= 0)
+	Vec3	otherDelta;			// change of the other body's velocity at the contact point from this solve
+	int		group;				// first contact with the same other body, -1 without one
+	bool	reacts;				// the caller must hand the other body the reaction ( -ContactImpulse )
+	bool	sharesMass;			// solved as a two-body row: the other body's velocity changes with every impulse
 	bool	velocityRows;		// false for deep overlap: position recovery only
 	bool	impact;				// approached above the bounce threshold and reached within the step
 	float	grip;				// share of the Coulomb coefficient this contact has in this step
 };
 
-inline float EffectiveMass( const rigidBody_t &body, const rigidContact_t &c, const Vec3 &direction, bool withOther ) {
+// The solver's arrays are sized for this many contacts; the game glue gathers no more.
+const int RIGID_MAX_CONTACTS = 32;
+
+// 1 / effective mass of the body alone (withOther false) or of the pair along a direction at the contact.
+inline float InverseEffectiveMass( const rigidBody_t &body, const rigidContact_t &c, const Vec3 &direction, bool withOther ) {
 	const Vec3 rn = c.r.Cross( direction );
 	float k = body.invMass + direction.Dot( body.invInertia.Apply( rn ).Cross( c.r ) );
 	if ( withOther && c.otherInvMass > 0.0f ) {
 		const Vec3 on = c.otherR.Cross( direction );
 		k += c.otherInvMass + direction.Dot( c.otherInvInertia.Apply( on ).Cross( c.otherR ) );
 	}
+	return k;
+}
+
+inline float EffectiveMass( const rigidBody_t &body, const rigidContact_t &c, const Vec3 &direction, bool withOther ) {
+	const float k = InverseEffectiveMass( body, c, direction, withOther );
 	return k > 1e-12f ? 1.0f / k : 0.0f;
 }
 
 inline float AngularMass( const rigidBody_t &body, const Vec3 &axis ) {
 	const float k = axis.Dot( body.invInertia.Apply( axis ) );
 	return k > 1e-12f ? 1.0f / k : 0.0f;
-}
-
-inline Vec3 ContactVelocity( const rigidBody_t &body, const rigidContact_t &c ) {
-	return body.linearVelocity + body.angularVelocity.Cross( c.r ) - c.otherVelocity;
 }
 
 inline void ApplyBodyImpulse( rigidBody_t &body, const Vec3 &r, const Vec3 &impulse ) {
@@ -290,27 +342,92 @@ inline void ApplyBodyAngularImpulse( rigidBody_t &body, const Vec3 &angularImpul
 // removed by a separate pseudo-velocity pass that moves the body without adding
 // velocity. On return each contact's impulse[] holds the accumulated impulses for
 // the next step's warm start; the caller applies their reactions to other bodies.
+//
+// A contact with another moving body hands that body the reaction, and is
+// solved in one of two ways, because each body is solved on its own, once a
+// frame, and sees nothing of what holds the other:
+//   - A body that can give way (otherBacked false: nothing behind it along the
+//     normal) makes a true two-body row. Every impulse on the body is an equal
+//     and opposite impulse on the other, and the other's velocity change is
+//     carried through the iterations, so the pair ends with the relative
+//     velocity the row asks for, momentum is conserved and a rebound never
+//     exceeds the restitution.
+//   - A body that is backed (it rests on something that carries load along the
+//     normal: the crate below in a stack, a crate against a wall) cannot give
+//     way, and is solved as the fixed surface it is for this step. It still
+//     receives the reaction, which its own support answers in its own step:
+//     that is how a stack's weight reaches the floor.
+// Until 29 November 2026 every moving body was solved the second way, whatever
+// stood behind it: a free body struck by one four times its mass left at over
+// three times the speed, with 2.8 times the pair's energy. Solving every one
+// the first way is no better: a crate on a crate that stands on the floor sinks
+// into it at half of gravity's speed and never rests.
+//
+// count must not exceed RIGID_MAX_CONTACTS.
 inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int count, const rigidSolverSettings_t &s ) {
 	const float dt = s.timeStep > 1e-6f ? s.timeStep : 1e-6f;
 	const float invDt = 1.0f / dt;
+	Vec3 otherLinear[RIGID_MAX_CONTACTS];		// velocity change of each other body, by group
+	Vec3 otherAngular[RIGID_MAX_CONTACTS];
 
+	if ( count > RIGID_MAX_CONTACTS ) {
+		count = RIGID_MAX_CONTACTS;
+	}
+
+	// geometry and the approach speeds, before any impulse changes them: a
+	// contact's classification must not depend on its place in the list
 	for ( int i = 0; i < count; i++ ) {
 		rigidContact_t &c = contacts[i];
 		c.r = c.point - body.centerOfMass;
 		TangentBasis( c.normal, c.tangent[0], c.tangent[1] );
-		c.approachSpeed = ContactVelocity( body, c ).Dot( c.normal );
+		c.approachSpeed = ( body.linearVelocity + body.angularVelocity.Cross( c.r ) - c.otherVelocity ).Dot( c.normal );
+		c.otherDelta = Vec3();
+		c.group = -1;
+		if ( c.otherInvMass > 0.0f ) {
+			c.group = i;
+			for ( int j = 0; j < i; j++ ) {
+				if ( contacts[j].otherInvMass > 0.0f && contacts[j].otherKey == c.otherKey ) {
+					c.group = contacts[j].group;
+					break;
+				}
+			}
+		}
+	}
 
-		// restitution for impacts that land within this step, otherwise a
-		// speculative allowance: a body may close a gap but never pass through it
-		const bool impact = c.approachSpeed < -s.bounceThreshold && c.separation + c.approachSpeed * dt <= s.slop;
+	const auto contactVelocity = [&]( const rigidContact_t &c ) {
+		Vec3 velocity = body.linearVelocity + body.angularVelocity.Cross( c.r ) - c.otherVelocity;
+		if ( c.sharesMass ) {
+			velocity -= otherLinear[c.group] + otherAngular[c.group].Cross( c.otherR );
+		}
+		return velocity;
+	};
+	const auto applyImpulse = [&]( const rigidContact_t &c, const Vec3 &impulse ) {
+		ApplyBodyImpulse( body, c.r, impulse );
+		if ( c.sharesMass ) {
+			otherLinear[c.group] -= impulse * c.otherInvMass;
+			otherAngular[c.group] -= c.otherInvInertia.Apply( c.otherR.Cross( impulse ) );
+		}
+	};
 
-		// A contact with another dynamic body shares the impulse by both masses and
-		// the caller hands the other body the reaction, which conserves momentum and
-		// never adds energy. A sleeping body that only carries a resting load is
-		// treated as fixed and left asleep, so supports stay quiet under stacks.
-		// Treating an awake light body as fixed and then giving it the full reaction
-		// would amplify energy by the mass ratio, so that is never done.
-		c.sharesMass = c.otherInvMass > 0.0f && ( !c.otherSleeping || impact );
+	for ( int i = 0; i < count; i++ ) {
+		rigidContact_t &c = contacts[i];
+
+		// An impact is an approach that the contact's support does not already
+		// answer. A body that carries others is pushed into its support every
+		// step by their weight (it arrives as reactions between steps) and by
+		// gravity, and last step's normal impulse is the measure of that load:
+		// what it would stop is not an impact. Until 29 November 2026 the whole
+		// approach counted, so the bottom body of any stack of three took its own
+		// support for an impact on every step and lost its friction there.
+		const float supportSpeed = MaxF( c.impulse[0], 0.0f ) * InverseEffectiveMass( body, c, c.normal, false );
+		c.impactSpeed = MinF( c.approachSpeed + supportSpeed, 0.0f );
+		const bool impact = c.impactSpeed < -s.bounceThreshold && c.separation + c.approachSpeed * dt <= s.slop;
+
+		// A sleeping body that only carries a resting load is treated as fixed and
+		// left asleep, so supports stay quiet under stacks. Any other dynamic body
+		// receives the reaction; one that can give way also shares the row.
+		c.reacts = c.otherInvMass > 0.0f && ( !c.otherSleeping || impact );
+		c.sharesMass = c.reacts && !c.otherBacked;
 		// Bodies that start deeply inside one another (spawned overlapping) have no
 		// meaningful contact normal: push them apart by position only.
 		c.velocityRows = c.separation >= -s.deepPenetration;
@@ -323,7 +440,7 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 		c.impact = impact;
 		c.grip = impact ? s.impactFriction : 1.0f;
 		if ( impact && ( c.newContact || ( s.bounceResting && c.otherInvMass <= 0.0f ) ) && s.restitution > 0.0f ) {
-			c.velocityBias = -s.restitution * c.approachSpeed;
+			c.velocityBias = -s.restitution * c.impactSpeed;
 		} else if ( c.separation > s.slop ) {
 			// close the gap down to the slop; a body resting within the slop does not
 			// free-fall into it (that turned resting props into endless micro-bounces)
@@ -331,21 +448,27 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 		} else {
 			c.velocityBias = 0.0f;
 		}
-
-		// warm start
-		if ( s.warmStart > 0.0f ) {
-			for ( int k = 0; k < 6; k++ ) {
-				c.impulse[k] *= s.warmStart;
-			}
-			const Vec3 linear = c.normal * c.impulse[0] + c.tangent[0] * c.impulse[1] + c.tangent[1] * c.impulse[2];
-			ApplyBodyImpulse( body, c.r, linear );
-			ApplyBodyAngularImpulse( body, c.tangent[0] * c.impulse[3] + c.tangent[1] * c.impulse[4] + c.normal * c.impulse[5] );
-		} else {
+		if ( !c.velocityRows || s.warmStart <= 0.0f ) {
 			for ( int k = 0; k < 6; k++ ) {
 				c.impulse[k] = 0.0f;
 			}
 		}
 		c.pseudoImpulse = 0.0f;
+	}
+
+	// warm start
+	if ( s.warmStart > 0.0f ) {
+		for ( int i = 0; i < count; i++ ) {
+			rigidContact_t &c = contacts[i];
+			if ( !c.velocityRows ) {
+				continue;
+			}
+			for ( int k = 0; k < 6; k++ ) {
+				c.impulse[k] *= s.warmStart;
+			}
+			applyImpulse( c, c.normal * c.impulse[0] + c.tangent[0] * c.impulse[1] + c.tangent[1] * c.impulse[2] );
+			ApplyBodyAngularImpulse( body, c.tangent[0] * c.impulse[3] + c.tangent[1] * c.impulse[4] + c.normal * c.impulse[5] );
+		}
 	}
 
 	for ( int iteration = 0; iteration < s.iterations; iteration++ ) {
@@ -381,21 +504,28 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 				if ( c.tangentMass[k] <= 0.0f ) {
 					continue;
 				}
-				const float speed = ContactVelocity( body, c ).Dot( c.tangent[k] );
+				const float speed = contactVelocity( c ).Dot( c.tangent[k] );
 				const float previous = c.impulse[1 + k];
 				const float value = Clamp( previous - speed * c.tangentMass[k], -frictionLimit, frictionLimit );
 				c.impulse[1 + k] = value;
-				ApplyBodyImpulse( body, c.r, c.tangent[k] * ( value - previous ) );
+				applyImpulse( c, c.tangent[k] * ( value - previous ) );
 			}
 
 			// non-penetration
 			if ( c.normalMass > 0.0f ) {
-				const float speed = ContactVelocity( body, c ).Dot( c.normal );
+				const float speed = contactVelocity( c ).Dot( c.normal );
 				const float previous = c.impulse[0];
 				const float value = MaxF( previous + ( c.velocityBias - speed ) * c.normalMass, 0.0f );
 				c.impulse[0] = value;
-				ApplyBodyImpulse( body, c.r, c.normal * ( value - previous ) );
+				applyImpulse( c, c.normal * ( value - previous ) );
 			}
+		}
+	}
+
+	for ( int i = 0; i < count; i++ ) {
+		rigidContact_t &c = contacts[i];
+		if ( c.sharesMass ) {
+			c.otherDelta = otherLinear[c.group] + otherAngular[c.group].Cross( c.otherR );
 		}
 	}
 
@@ -404,7 +534,7 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 	body.pseudoAngular = Vec3();
 	bool penetrating = false;
 	for ( int i = 0; i < count; i++ ) {
-		if ( contacts[i].separation < -s.slop ) {
+		if ( contacts[i].separation < 0.0f ) {
 			penetrating = true;
 			break;
 		}
@@ -413,14 +543,15 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 		for ( int iteration = 0; iteration < s.iterations; iteration++ ) {
 			for ( int i = 0; i < count; i++ ) {
 				rigidContact_t &c = contacts[i];
-				if ( c.separation >= -s.slop ) {
+				if ( c.separation >= 0.0f ) {
 					continue;
 				}
-				const float pseudoMass = c.velocityRows ? c.normalMass : EffectiveMass( body, c, c.normal, false );
+				// the body alone is moved out: the other is left where it is
+				const float pseudoMass = EffectiveMass( body, c, c.normal, false );
 				if ( pseudoMass <= 0.0f ) {
 					continue;
 				}
-				const float target = MinF( s.recoveryRate * ( -c.separation - s.slop ) * invDt, s.maxRecoverySpeed );
+				const float target = MinF( s.recoveryRate * ( s.restGap - c.separation ) * invDt, s.maxRecoverySpeed );
 				const float speed = ( body.pseudoLinear + body.pseudoAngular.Cross( c.r ) ).Dot( c.normal );
 				const float previous = c.pseudoImpulse;
 				const float value = MaxF( previous + ( target - speed ) * pseudoMass, 0.0f );
@@ -431,6 +562,28 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 			}
 		}
 	}
+}
+
+// Total impulse a contact delivered to the body (the other body receives its negative).
+inline Vec3 ContactImpulse( const rigidContact_t &c ) {
+	return c.normal * c.impulse[0] + c.tangent[0] * c.impulse[1] + c.tangent[1] * c.impulse[2];
+}
+
+// Kinetic energy the solve's reactions give the other bodies (negative when
+// they lose it). An impulse -P at a point of a body moving at u there, which
+// ends up changing that point's velocity by du in all, changes the body's
+// energy by -P . ( u + du / 2 ), summed over the points; a backed body's du
+// is zero, since its own support takes the impulse. The energy guard budgets
+// the pair with it: a body may gain what the body that struck it lost.
+inline float OtherBodiesEnergyChange( const rigidContact_t *contacts, int count ) {
+	float change = 0.0f;
+	for ( int i = 0; i < count; i++ ) {
+		const rigidContact_t &c = contacts[i];
+		if ( c.reacts ) {
+			change -= ContactImpulse( c ).Dot( c.otherVelocity + c.otherDelta * 0.5f );
+		}
+	}
+	return change;
 }
 
 // Fraction of the step the body may move before any contact point would close
@@ -476,11 +629,6 @@ inline int MarkLeadingContacts( const rigidContact_t *contacts, int count, float
 	return kept;
 }
 
-// Total impulse a contact delivered to the body (the other body receives its negative).
-inline Vec3 ContactImpulse( const rigidContact_t &c ) {
-	return c.normal * c.impulse[0] + c.tangent[0] * c.impulse[1] + c.tangent[1] * c.impulse[2];
-}
-
 // ---------------------------------------------------------------------------
 // Warm-start cache: last step's impulses, matched by feature and position
 // ---------------------------------------------------------------------------
@@ -490,12 +638,16 @@ struct cachedContact_t {
 	Vec3	normal;
 	Vec3	localPoint;			// the contact in the other body's frame (its origin and axis
 	Vec3	localNormal;		// when it was cached), so the plane moves with a moving body
+	Vec3	anchor;				// where a sweep last reported the contact, in the same frame: a kept
+						// contact may not wander far from it, or a body pushed over an edge
+						// would stand on the plane beyond it
 	int		entityNum;
 	int		id;
 	int		body;				// articulated figure body index (0 for rigid bodies)
 	int		age;				// steps since a sweep last reported it (persistent manifold)
 	int		type;				// the collision model's contact type, 0 when unknown
 	int		feature;			// the body feature that made the contact (vertex, edge or polygon), -1 when unknown
+	int		serial;				// the caller's identity of the touched entity (entity numbers are reused)
 	float	impulse[6];
 };
 

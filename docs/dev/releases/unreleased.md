@@ -616,6 +616,15 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **Enhanced Physics behaves more like real objects, and costs less.** With
+  the optional **Enhanced Physics** setting on, crates and barrels now tumble
+  when a blast throws them instead of sliding upright, a light object hit by a
+  heavy one no longer shoots off, a stack that is bumped from below stays a
+  stack, and bodies come to rest sooner. In testing it now takes no more
+  processor time than the original simulation in any of the measured scenes on
+  Windows and Linux, and about half as much where crates and barrels pile up. The option
+  is still off by default while one remaining case (a body with a limb caught
+  under another object) is fixed and it is reviewed in play.
 - **The Awakening's pause and settings menus run smoothly at high
   resolutions.** At 2560x1440 they drew at 16 to 29 frames a second, because
   their frost, snow and glowing frame edges were drawn with costly smoothing

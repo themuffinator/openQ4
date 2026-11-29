@@ -312,6 +312,7 @@ extern idCVar	rb_enhancedSleepSpeed;
 extern idCVar	rb_enhancedSleepAngularSpeed;
 extern idCVar	rb_enhancedSleepFrames;
 extern idCVar	rb_enhancedRestTest;
+extern idCVar	rb_enhancedIslandRestFrames;
 extern idCVar	rb_enhancedDebug;
 extern idCVar	af_enhancedIterations;
 extern idCVar	af_enhancedTolerance;

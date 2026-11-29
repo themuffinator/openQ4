@@ -56,8 +56,24 @@ rigid-body physics (the convoy hover tank) and bound bodies keep the legacy
 step in both modes. Placement (`DropToFloorAndRest`) and resting bodies use
 the legacy path in both modes.
 
+The fifth round (29 November 2026) corrected five errors in this step, each
+described where it applies below and in
+[Fifth round](#fifth-round-an-audit-of-the-solver-29-november): bodies lost
+their spin, a struck body could leave with several times the energy that hit
+it, the bottom of a stack had no friction, a body could sink through the one
+it stood on, and a contact between two awake bodies could be solved by
+neither.
+
 1. Semi-implicit integration of gravity, external forces, liquid drag and
    buoyancy, with the authored linear and angular friction as implicit decay.
+   Angular velocity is read from, and written back to, angular momentum
+   through one matrix: the body's inverse inertia, which is the SDK's one
+   sixth of the inverse of its inertia tensor
+   (`OpenQ4Physics::AngularMomentumFor`). Until the fifth round the momentum
+   was written back through the inertia tensor itself, so it read back as a
+   sixth of the spin on the next step: a body in free flight kept 0.165 of
+   its angular velocity per step, and a blasted crate stopped tumbling within
+   two frames.
 2. One translation sweep along the motion (`idClip::Contacts` with the step's
    travel plus `rb_enhancedMargin`) is both the collision test and the contact
    query. Each contact's gap is exact. The collision model names the pair of
@@ -65,19 +81,32 @@ the legacy path in both modes.
    edge, or a vertex of the obstacle on a polygon of the body), and the gap is
    measured between those features where the body is now
    (`EnhancedContacts.h`, shared with figures; `rb_enhancedFeatureGaps 0`
-   restores the old estimate for comparison). Until 16 November the gap was
-   estimated from the body vertex nearest the sweep's line, which on faceted
-   ground picked the wrong vertex (see
-   [Contact gaps](#contact-gaps-from-the-collision-models-features)).
+   restores the old estimate for comparison). Contacts are compared and merged
+   where the body is now, not where the sweep met the surface. When the query
+   fills all 32 slots, which it can do on the world alone before it reaches
+   any entity, the step's translation is swept as well.
 3. A persistent manifold keeps surfaces from recent steps that the sweep no
    longer reports. Planes are stored in the touched body's frame, so a body
    resting on a jostled neighbour cannot fall through it once their sweeps
    start inside each other. A kept contact is measured again on the feature
    that made it; when that feature has left the plane, on the lowest vertex
    near the contact point.
+   - **A kept contact that carries load does not expire.** A contact query is
+     a sweep, and a sweep that starts inside a surface does not report it. A
+     body at rest may sit a hair inside its support, so its own query stops
+     seeing what it stands on, and the kept contact is then all that holds
+     it. Until the fifth round every kept contact was dropped after
+     `rb_enhancedPersistFrames` (8) steps: a crate standing on another fell
+     through it eight steps after it came to rest there, and ended inside it.
+     An unloaded kept contact still expires after 8 steps.
+   - **It stays near where a sweep last saw it.** A kept plane has no edges.
+     A kept contact is dropped once it is more than 3 units from the point at
+     which a sweep last reported it, so a body pushed over a ledge does not
+     stand on the plane beyond it. It is also dropped when the entity it
+     belongs to has been removed, replaced in its slot or made non-solid.
 4. Warm-started sequential impulses with Coulomb friction, rolling and
    spinning resistance, and speculative gaps (a gap closes to the slop within
-   a step, never past it).
+   a step, never past it). Each cached contact warm-starts one row.
    - **Friction is μ = 3 × the body's authored contact friction**, clamped to
      0.05..1.2 (`rb_enhancedFrictionScale`): the stock 0.05 is 0.15 and a
      crate's 0.2 is 0.6. Legacy's contact friction is not a coefficient: each
@@ -85,66 +114,115 @@ the legacy path in both modes.
      body knocked loose slides a distance that grows with its speed, not its
      speed squared. The factor is the one at which pushed crates and barrels
      slide as far as legacy's on a flat floor (see
-     [Friction calibration](#friction-calibration)). Until 16 November it was
-     12, which stopped them in a third of the distance.
-   - **An impact slides and bounces.** A contact the body approaches faster
-     than max(20, 2 g dt) units/s and reaches within the step is an impact. It
-     has no friction (`rb_enhancedImpactFrictionScale` 0) and rebounds by the
-     body's bouncyness. That is legacy's collision impulse: along the normal
-     only, with the authored bounce. A new touch always rebounds. A contact
-     the body already had rebounds too (`rb_enhancedBounceResting` 1) when it
-     is with fixed geometry and the body touches no other moving body: a
-     splash shoves a resting crate into the slope it stands on, and with full
-     friction on that impact, and no bounce because the contact was not new,
-     the crate lost its speed where legacy's skipped up the slope. In a stack
-     that rule does not apply. The weight of the bodies above reaches the one
-     below as reactions, which arrive as impacts on its support; rebounding
-     off them kept the flat-floor stacks hopping for as long as they were
-     awake (325 ms of physics against legacy's 88, and still moving after 19
-     seconds). Slower touches keep full friction and do not bounce, so
-     resting and sliding bodies stop as before.
+     [Friction calibration](#friction-calibration)); it was re-measured after
+     the fifth round's corrections and stands.
+   - **An impact slides and bounces.** An impact is a contact the body
+     reaches within the step whose approach its support does not already
+     answer, faster than max(20, 2 g dt) units/s. It has no friction
+     (`rb_enhancedImpactFrictionScale` 0) and rebounds by the body's
+     bouncyness. That is legacy's collision impulse: along the normal only,
+     with the authored bounce. A new touch always rebounds. A contact the
+     body already had rebounds too (`rb_enhancedBounceResting` 1) when it is
+     with fixed geometry and the body touches no other moving body. Slower
+     touches keep full friction and do not bounce, so resting and sliding
+     bodies stop as before.
+   - **A load is not an impact.** A body that carries others is pushed into
+     its support on every step by their weight, which arrives as reactions
+     between its steps: the bottom crate of five approaches the floor at five
+     times gravity's speed per step. Last step's normal impulse on the contact
+     is the measure of that load, and only the approach beyond what it would
+     stop counts toward an impact. Until the fifth round the whole approach
+     counted, so the bottom body of any stack of three or more took its own
+     support for an impact on every step and had no friction there.
 5. Overlap is removed by a pseudo velocity that moves but never accelerates
    the body (bounded to 40 units/s); overlap deeper than 4 units is removed by
-   position only.
-6. Between two awake enhanced bodies each contact is solved once: the body on
-   top owns a stacking contact, the lower entity number a side contact. A
-   contact with another dynamic body shares the impulse by both masses and
-   hands the other the reaction; a sleeping support under a resting load is
-   treated as fixed and left asleep.
-7. The position step stops at the time of impact; a turn that sweeps a
-   body's extent by more than `rb_enhancedRotationSweep` is swept.
+   position only. Any overlap is pushed back out to a gap of half the slop
+   (0.05 units), so a resting body ends where its own sweep can see what it
+   rests on. Until the fifth round overlap within the slop was left alone.
+6. **Two bodies.** Between two awake enhanced bodies each contact is solved
+   once: the body on top owns a stacking contact, the lower entity number a
+   side contact. The other body leaves the contact alone only while the
+   owner's last step really solved a contact with it; a contact the owner
+   does not see (its query is a sweep along its own motion) is solved by the
+   body that does. Every touching contact, owned or not, goes on the body's
+   contact list, so a body leaning on one that owns their contact is still
+   woken when that body moves away. A contact with another moving body hands
+   that body the reaction, and is solved in one of two ways, because each body
+   is solved on its own, once a frame, and sees nothing of what holds the
+   other:
+   - **A body that can give way** makes a two-body row. Every impulse on one
+     is an equal and opposite impulse on the other, carried through the
+     iterations, so the pair keeps its momentum, ends with the relative
+     velocity the row asks for and never gains energy.
+   - **A body that is backed** cannot give way: its last step ended with a
+     loaded contact of its own facing the push, and it is not moving off that
+     support. The crate below in a stack is backed by the floor; a crate
+     against a wall by the wall. It is solved as the fixed surface it is for
+     that step and still receives the reaction, which its own support answers
+     in its own step: that is how a stack's weight reaches the floor.
+   - A sleeping support under a resting load is treated as fixed and left
+     asleep.
+   Until the fifth round every moving body was solved the second way,
+   whatever stood behind it. A free body struck by one four times its mass
+   left at over three times the speed, with 2.8 times the pair's energy; a
+   rebound with bouncyness 0.6 between equal bodies had 2.9 times. Solving
+   every one the first way is no better: a crate on a crate that stands on
+   the floor sinks into it at half of gravity's speed and never rests.
+7. The position step stops at the time of impact. A turn that sweeps the
+   body's extent by more than `rb_enhancedRotationSweep` is tested where it
+   ends: when the turned pose overlaps nothing the body has swung into
+   nothing, and only a turned pose that is blocked is swept, as legacy sweeps
+   it, to find where the turn stops. Until the fifth round every such turn was
+   swept. Bodies then lost their spin within a step or two, so few turns were
+   large; once debris kept its spin the sweeps cost five times everything
+   else the step does (60 ms against legacy's 12 on `sp-setpiece`).
 8. An energy guard limits any kinetic energy gain to the work gravity and
-   external forces did over the step.
-9. Bodies sleep after `rb_enhancedSleepFrames` (10) supported steps below
-   `rb_enhancedSleepSpeed` (1.5 units/s) and `rb_enhancedSleepAngularSpeed`.
-   Until the third round the window was 20 steps at 3 units/s. The sloped
-   stacks then took 1,988 body steps to settle against 879, and a crate or
-   barrel creeping down the crater at 2 to 3 units/s was put to sleep
-   part-way: at 3 units/s with the short window the Dark Matter splash's
-   median travel there fell to 38 units against legacy's 133. Two other rules
-   were measured and dropped: letting a body woken by a neighbour sleep again
-   after two quiet steps (432 sleep and wake cycles in the explosion scene,
-   and 40 % more body steps, because a sleeping neighbour takes a push as a
-   fixed wall), and restarting the window whenever a body had crept a tenth
-   of a unit (46 % more body steps in the same scene). A body
-   that has not moved since it was created also rests as soon as it passes
-   legacy's own test: three contacts around the centre of mass and almost no
-   motion (`rb_enhancedRestTest`). A body placed in a map passes that test on
-   its first step and never simulates, in either mode. Until 16 November the
-   enhanced step waited for the quiet window alone; in that window a pickup
-   balanced on its perch lost the support contacts its sweep no longer
-   reported, tipped over and fell out of reach (see Evidence). A body that
-   has been knocked about waits for the quiet window: resting it by legacy's
-   test put a settling pile's members to rest and woke them again every few
-   steps (293 wakes in 20 seconds on the sloped stacks, against 8). A quiet
-   body does not wake its neighbours, so a settled
-   pile goes to sleep together instead of waking itself every frame; a woken
-   body (any impulse, force, push or script move goes through `Activate`)
-   counts again.
+   external forces and torques did over the step, counted over the body and
+   the bodies it shares contacts with: a body may gain what the body that
+   struck it lost. A step whose result is not finite never reaches the clip
+   world: the body goes back to where the step found it and rests there, with
+   a warning.
+9. **Sleeping.** A body sleeps after `rb_enhancedSleepFrames` (10) supported
+   steps below `rb_enhancedSleepSpeed` (1.5 units/s) and
+   `rb_enhancedSleepAngularSpeed`. Quiet is judged on the larger of the
+   body's velocity and the motion the step made, so a body being pushed out
+   of an overlap, which moves without any velocity, does not count as quiet.
+   Supported means a loaded contact that faces up, or contacts that together
+   carry most of the body's weight (a groove steeper than 45 degrees).
+   - **A body that has not moved since it was created** rests as soon as it
+     passes legacy's own test: three contacts around the centre of mass and
+     almost no motion (`rb_enhancedRestTest`). A body placed in a map passes
+     that test on its first step and never simulates, in either mode.
+   - **A quiet island rests early** (`rb_enhancedIslandRestFrames`, 3). The
+     quiet window exists because a body that rests while its neighbours still
+     move is woken by them a step later, over and over. When every moving
+     body this one touches is asleep or has been quiet as long as it has, and
+     the body passes legacy's test, nothing is left to wake it: a stack that
+     has been bumped and has stopped goes back to sleep together after three
+     steps instead of ten each. A body whose last rest did not hold (it was
+     woken again within a second) waits for the whole window, which keeps a
+     pile that is still settling on a slope from resting and waking in turns.
+     Without this rule the flat-floor stacks took 243 body steps against
+     legacy's 164; with it 102.
+   - A quiet body does not wake its neighbours, so a settled pile goes to
+     sleep together instead of waking itself every frame; a woken body (any
+     impulse, force, push or script move goes through `Activate`) counts
+     again.
+   - Tried before and dropped, in the third round, while bodies could not
+     spin: a window of 20 steps at 3 units/s, letting a body woken by a
+     neighbour sleep again after two quiet steps, restarting the window on a
+     tenth of a unit of creep, and resting any quiet body by legacy's test
+     (see [Known defects](#known-defects-and-what-was-tried)).
+10. Anything but the step that moves the body or replaces what it is (a
+    teleport, a script move, a new clip model, a bind, a restored state)
+    drops the manifold and the quiet count; a network snapshot drops the
+    quiet count and keeps the manifold, whose contacts are measured against
+    the body's pose again before they are used.
 
 The impact callback (`Collide`: bounce sounds, impact damage, break and
-explode on impact) fires for the strongest approaching contact of a step, as
-legacy fires it for its swept collision.
+explode on impact) fires for the strongest impact of a step, as legacy fires
+it for its swept collision; a support that only carries the body's load is
+not one. A callback that stops the body rests it, as in legacy.
 
 ### Articulated figures (PHYS-03)
 
@@ -157,13 +235,26 @@ are still solved exactly by `idAFTree` in linear time.
    (`af_enhancedFeatureGaps`) and the persistent manifold as above. An edge of
    a body lying across an edge of the world is held at the world's edge:
    until 16 November the row acted at the nearest vertex of the body, which
-   for a limb across a ledge is its end, out over the drop.
+   for a limb across a ledge is its end, out over the drop. A kept contact
+   that carried load in the last step does not expire, for the reason given
+   for rigid bodies: a resting limb may sit a hair inside its support, where
+   its own sweep does not report the surface. Until the fifth round such a
+   contact was dropped after `af_enhancedPersistFrames` (8) steps and the limb
+   sank until a sweep or the audit found the surface again. A kept contact is
+   dropped once it is more than 3 units from where a sweep last reported it,
+   or when its entity has been removed, replaced in its slot, made non-solid
+   or has started to move.
 2. The dense LCP over auxiliary rows (limits, contacts, joint and contact
    friction, loop joints) becomes a warm-started projected Gauss-Seidel solve
    on the same constraint matrix. Contact multipliers are matched to last
    step's contacts; limits and friction keep theirs. When the result's LCP
    error stays above `af_enhancedFallbackError` the exact legacy LCP solves
-   the step instead (counted as a solver fallback).
+   the step instead (counted as a solver fallback). The exact solver fails on
+   some of the very sets the iterations could not settle; the iterative
+   result is then kept (until the fifth round the multipliers were zeroed,
+   which left the figure without contact, limit or anchor forces for a step).
+   Each cached contact warm-starts one row, and a multiplier that is not
+   finite is never applied or carried to the next step.
 3. **Impacts slide.** A contact the body approaches faster than the bounce
    threshold and reaches within the step is an impact, and an impact has no
    friction (`af_enhancedImpactFriction` 1 with
@@ -262,10 +353,29 @@ are still solved exactly by `idAFTree` in linear time.
    excess from the motion relative to the figure's centre of mass first,
    which joint and contact forces can change; only an excess larger than
    that also scales the shared motion. Scaling every body uniformly also
-   removed centre-of-mass momentum that no internal force can change.
-   Quiet-frame sleeping and quiet-figure wake rules are as for rigid bodies
-   (sleeping still requires the figure to allow rest).
-11. A ragdoll whose def sets no `velocityTime` inherits the last
+   removed centre-of-mass momentum that no internal force can change. On a
+   step in which the figure's master moved the guard is skipped: a master
+   carries the figure through its anchors, which is work the guard has no
+   measure of, and it would take the motion the master gave back out.
+   A step whose result is not finite never reaches the clip world: the figure
+   stays where the step found it and rests there, with a warning.
+11. **Sleeping.** Legacy's own test still applies. Beside it a figure sleeps
+   once no body of it has gone anywhere for `af_enhancedSleepFrames` (30)
+   steps: every ten steps each body's pose is compared with its pose ten
+   steps before, and the figure is quiet while none has travelled faster than
+   `af_enhancedSleepSpeed` (4 units/s) or turned faster than
+   `af_enhancedSleepAngularSpeed` between the two. Until the fifth round quiet
+   was every body's velocity on every single step. A limb that lies against a
+   joint limit never passes that: gravity turns it into the limit and the
+   position-only recovery turns it back out, a fifth of a unit to and fro
+   every five or six steps for as long as the figure is awake, at up to 15
+   units/s each way and going nowhere. Such a figure stayed awake until
+   legacy's slower test let it go: one corpse of the three in `sp-ragdolls`
+   took 268 steps to rest where the other two took about a hundred (190 with
+   the new test). A figure that still moves by velocity wakes what it
+   touches; a quiet one does not (sleeping still requires the figure to allow
+   rest).
+12. A ragdoll whose def sets no `velocityTime` inherits the last
    `af_enhancedInheritTime` ms of its animation's joint motion plus the
    entity's own velocity (capped per body by `af_enhancedMaxInheritSpeed`),
    instead of starting from rest.
@@ -278,7 +388,11 @@ of J is applied at the hit point and the rest is spread over every body by
 mass (`OpenQ4Physics::SplitImpulse`). The struck body's change never exceeds
 the legacy J / m; a hit whose share per unit mass already exceeds the guard is
 spread fully. Clamps are counted (`impulse_clamps`) together with the largest
-struck-body change (`peak_impulse_dv`) and peak body speeds.
+struck-body change (`peak_impulse_dv`) and peak body speeds. From the fifth
+round the guard counts what a body has gained over the frame, not per
+impulse: several hits on one body in one frame (pellets, or a splash and a
+death push) are bounded together, where ten hits of 250 units/s each used to
+pass as ten hits below the guard.
 
 ## Measurement tools
 
@@ -357,33 +471,17 @@ every one of them.
   an enhanced one. It decided the comparison in opposite directions on the two
   platforms and said nothing about the bodies each workload stages. The
   unrested runs are still made and recorded.
-- **Proposed CPU exceptions (16 November 2026; not accepted; out of date for
-  Linux).** On the Linux build with exact math (17 November) `sp-ragdolls`
-  costs 65 % more than legacy, past the 25 % proposed below, and
-  `sp-flatstacks` 4.1 ms more instead of 8.2. Four measured
-  overruns remain after the third round. The budget lets an exception be
-  declared with its bound before promotion; these are the bounds that would
-  cover what was measured, written down for the project owner to accept or
-  reject. Until one of those happens the CPU budget counts as not met on the
-  workloads named. The measurements are in
-  [CPU on the reference workloads](#cpu-on-the-reference-workloads-phys-02-phys-03-phys-06).
-  1. `sp-flatstacks`, total: up to 10 ms above legacy over the workload
-     (measured 2.8 ms on Windows and 8.2 ms on Linux, on totals of 12 and 10
-     ms). Legacy rests a placed stack on its first step; enhanced keeps each
-     body awake for its quiet window and re-wakes neighbours, so the nine
-     bodies take 425 to 538 steps against 145 to 164. The stack stands in
-     both.
-  2. `sp-ragdolls` on Linux x64, total: up to 25 % above legacy (measured
-     21 %, 16.6 ms; 15 % below legacy on Windows). The three staged corpses
-     take 461 moving steps to settle against 339 with GCC, and 340 against 332
-     with MSVC; a step costs the same in both modes.
-  3. `sp-explosion` on Windows, total: up to 5 % above legacy (measured 3 %,
-     2.2 ms; 26 % below on Linux), and worst frame up to 1 ms above (measured
-     2.68 ms against 1.80, the frame in which the 13 staged bodies take their
-     first step and enhanced builds their contact manifolds).
-  4. Worst frame on any workload: up to 0.05 ms above legacy where both are
-     under half a millisecond (measured 0.41 against 0.37 on `sp-setpiece`
-     and 0.14 against 0.12 on `sp-flatstacks`, both on Linux).
+- **State after the fifth round (29 November 2026).** Aggregate CPU time is at
+  or below legacy's on all five single-player workloads on Windows x64 and on
+  Linux x64 (see [Fifth round](#fifth-round-an-audit-of-the-solver-29-november)).
+  The exceptions proposed on 16 November for `sp-flatstacks`, `sp-ragdolls`
+  and `sp-explosion` totals are withdrawn: none is needed. What is not met is
+  the worst-frame rule on two workloads, `sp-explosion` (1.97 ms against 1.70)
+  and `sp-stacks` (0.83 against 0.69) on Windows, and by under a tenth of a
+  millisecond on `sp-stacks` and `sp-flatstacks` on Linux, in the frame in
+  which the staged bodies take their first step. An exception of up to 0.3 ms
+  above legacy for that frame would cover all four; it is the project owner's to accept or reject, and
+  until then the budget counts as not met on that rule.
 - **Replay.** Legacy mode must reproduce the pre-change binary's workload
   digests exactly. Each mode must reproduce its own digests between runs on
   single-player workloads (multiplayer bots are not deterministic).
@@ -458,7 +556,7 @@ resting corpses dates from 17 November.
 
 ## Evidence
 
-Three rounds. The first (14 November 2026) built the enhanced step; the
+Five rounds. The first (14 November 2026) built the enhanced step; the
 second (15 and 16 November) widened the testing and fixed what it found in
 figures and placed pickups; the third (16 November) fixed the defects the
 second left open, as measured on Windows, and then found three checks
@@ -468,7 +566,10 @@ Putra's lights). The fourth (17 November) traced those three to the Linux
 build itself, which compiled approximate square roots where Windows compiles
 exact ones, and to how the envelope staged its corpses; see [the Linux build
 was running on approximate math](#the-linux-build-was-running-on-approximate-math-fourth-round).
-The tables are the third round's unless a line says otherwise.
+The fifth (29 November) audited the solver itself and corrected it; see
+[Fifth round](#fifth-round-an-audit-of-the-solver-29-november), whose tables
+replace the earlier CPU tables as the current state. The other tables are the
+third round's unless a line says otherwise.
 
 Windows x64, RTX 4060 Laptop, debugoptimized build of the third round's
 sources, measured before they landed as snapshot `c45be1f81` on top of
@@ -1351,6 +1452,227 @@ been run since the change.
   same install (`--retail`), as Linux does. The placed ragdolls' first
   frames on Air Defense 1 are identical to the digit either way.
 
+### Fifth round: an audit of the solver (29 November)
+
+The fourth round left processor time, a repeated Linux pass and a review in
+motion open. The fifth started by reading the enhanced step itself, with two
+independent read-only audits (rigid bodies, figures) checked against live
+traces, and found that the earlier rounds had tuned behaviour on top of
+errors in the solver. Each was confirmed in a trace before it was changed.
+
+**Rigid bodies.**
+
+| Defect | How it was seen | Now |
+| --- | --- | --- |
+| A body lost five sixths of its spin on every step. Momentum was written back through the inertia tensor and read through the SDK's inverse inertia, which is a sixth of its inverse. | `rb_enhancedDebug phys_*` on `sp-explosion`: every body in free flight read `w` 4.72, 0.78, 0.13 on consecutive steps, a ratio of 0.165. | Spin is kept (authored angular friction aside). Blasted crates tumble; debris spins as in legacy. |
+| A contact between two moving bodies was solved against the other body's starting velocity and converged on the impulse a fixed obstacle takes, all of which the other body received. | Native test: a body struck centrally by one four times its mass left at 3.3 times the speed, 2.8 times the pair's energy; with bouncyness 0.6 between equal bodies, 2.9 times. | A body that can give way shares the row (momentum kept, pair energy 0.97 of the start at worst over five mass ratios); a body backed by its own loaded contact is solved as fixed and passes the load on. |
+| The bottom body of a stack took its own support for an impact on every step, and an impact has no friction. | The approach speed of a body carrying four others is five times gravity's per step, above the bounce threshold of twice it. | Only the approach that last step's support impulse does not answer counts. |
+| A body could fall through the one it stood on. A body resting within the slop inside its support is not reported by its own sweep; the kept contact expired after 8 steps while it carried the body. | `sp-flatstacks`, read by position for the first time: after the nudge the second crate ended 25 units down, inside the first, in the fourth round's build as well. Its "the stack stands in both" had been judged on step counts and stills. Trace: the up-facing contacts aged 3, 4 ... 8, then `supported=0` and 225 units/s. | Loaded kept contacts do not expire (within 3 units of where a sweep last saw them) and overlap is pushed back out to a 0.05-unit gap. The three crates end at -5887.7, -5855.6 and -5823.6 against legacy's -5887.8, -5855.5 and -5823.2. New repro `standing-stacks` in `physics_defects.py`. |
+| A contact between two awake bodies could be solved by neither: the owner's sweep runs along its own motion and need not report it. | By reading; the non-owner was then held only by the time of impact, which stops all of its motion while gravity keeps adding velocity. | The non-owner solves a contact the owner's last step did not. |
+| Contacts were merged, and kept contacts recognised, by comparing a sweep's raw point with a point already moved to where the body is. | By reading. | Both are compared where the body is now. |
+| A step that turned a body far was always swept. With spin kept, debris swept on nearly every step at about 0.11 ms a sweep. | `sp-setpiece`: 60 ms against legacy's 12 once spin was kept, 473 sweeps. | The turned pose is tested for overlap first: 10 ms, 55 sweeps. |
+
+Also changed: the impact callback fires for an impact, not for a support that
+only carries load; a callback that stops the body rests it as legacy does; a
+groove steeper than 45 degrees counts as support; the energy guard budgets
+the pair and counts torque; a result that is not finite puts the body to rest
+where it was; teleports, script moves, binds and new clip models drop the
+manifold; cached contacts carry the identity of the entity they touch; a full
+contact query is backed by a swept translation.
+
+**Sleeping, rigid bodies.** With bodies able to spin and stacks no longer
+collapsing, the flat-floor stacks took 243 body steps against legacy's 164,
+because each bumped body waited ten quiet steps. A quiet island now rests
+after three (see [Rigid bodies](#rigid-bodies-phys-02)): 102 steps. The rule
+was first tried without its hold condition and cost the sloped stacks 2,189
+steps against 1,651, with 103 wakes: bodies of a pile still settling rested
+and woke in turns. A body whose last rest lasted less than a second now waits
+for the whole window, which brings the sloped stacks back to 1,521 to 1,786
+steps and 12 or 13 wakes.
+
+**Figures.**
+
+- *A limb on a joint limit chatters.* `af_enhancedDebug 64` on `sp-ragdolls`:
+  one corpse's right forearm moved a fifth of a unit to and fro every five or
+  six steps for as long as the figure was awake, at up to 15 units/s each way,
+  with fourteen limit rows active and the joints themselves 0.02 to 0.08 units
+  apart: gravity turns the limb into its elbow limit and the position-only
+  recovery turns it back. No sweep or audit was involved (bit 128 logged
+  none). Its velocity therefore never fell below the quiet speeds, and the
+  figure stayed awake until legacy's slower test let it go: 268 steps where
+  the other two corpses took 96 and 108. Quiet is now judged on poses ten
+  steps apart. The same corpse then rests after 190 steps.
+- *The quiet speeds.* Measured that way the same corpse still creeps at 3 to
+  5 units/s for two or three seconds on Linux (on the crater's slope, with
+  limbs on their limits; position-only recovery is not resisted by friction),
+  and at 4 units/s and 0.2 rad/s it passed and failed the test in turns: 351
+  steps. Legacy rests a figure at once below 10 units/s. The speeds are now 8
+  units/s and 0.4 rad/s, held for 30 steps: 191 steps there.
+- *Kept contacts, the exact solver's failure, the energy guard under a moving
+  master, the impulse guard per frame, results that are not finite:* as
+  described under [Articulated figures](#articulated-figures-phys-03).
+- *Tried and removed:* making joints that are solved outside the tree
+  (anchors to the world, loop joints) hold position-only recovery as they hold
+  velocity. Putra's lights then stretched 2.25 units under the heavy impulse
+  against 1.33 without it (legacy 0.81), which fails the coverage bound.
+
+**Step counts, the map's ragdolls at rest** (one run each; counts are exact
+and repeat). Legacy / enhanced before the round / enhanced now.
+
+| Workload | Windows x64 | Linux x64 |
+| --- | --- | --- |
+| sp-ragdolls, figure steps | 333 / 412 / 387 | 382 / n.a. / 423 |
+| sp-explosion, rigid steps | 3,248 / 2,711 / 1,590 | 3,186 / n.a. / 1,581 |
+| sp-setpiece, rigid steps | 736 / 732 / 735 | 740 / n.a. / 735 |
+| sp-stacks, rigid steps | 3,434 / 876 / 1,786 | 3,434 / n.a. / 1,786 |
+| sp-flatstacks, rigid steps | 164 / 425 / 102 | 164 / n.a. / 102 |
+
+The sloped stacks take twice the steps they took before the round, and still
+half of legacy's: bodies that keep their spin roll and rock where they used to
+stop dead, and a stack that is bumped on the slope now topples where it used
+to stand (see Visual review). The rigid workloads count the same steps on
+Linux as on Windows.
+
+**Legacy is unchanged by the round.** The legacy workload digests of the
+round's build equal those of the build before it on all five workloads
+(`5cf9a000 7938d5cf` for `sp-ragdolls`, `c0491d14 cce2dec1 5e661628 f0f5978e` for `sp-explosion`, `be80f955 acd7b92e 3b6a3f70` for `sp-stacks`, `b27f89cf ac07c8fa ac07c8fa` for `sp-flatstacks`, on the retail packs with the map's ragdolls at rest; the build before is one of 28 November). The digests recorded on 14 November no longer apply to
+`sp-explosion` and `sp-ragdolls`: they moved between 17 and 25 November with
+commits outside the physics code (a build from 25 November, before the game
+modules were unified, already gives today's; `g_clipFastQueries 0` does not
+bring the old ones back), and from the fourth round on the Windows runs read
+the retail packs' collision data instead of this machine's recompiled files.
+`sp-stacks` and `sp-flatstacks` still give 14 November's.
+
+**Gates on the round's build.**
+
+- `physics_enhanced_solver.py` (native): passes, with new cases for two-body
+  rows at five mass ratios with and without rebound, backed supports, loaded
+  supports that are not impacts, contact-order independence and the spin
+  round trip.
+- `physics_envelope.py`, crates and barrels: every class passes on the crater
+  and on the flat floor. Shoved crates end 0.92x to 1.2x as far as legacy's
+  (medians 15, 30 and 46 units against 13, 25 and 50) and shoved barrels 0.82x
+  to 1.36x. On the flat floor a rocket splash's median is 25 units against 24
+  and the Dark Matter splash's 22 against 38; on the crater 28 against 58 and
+  112 against 133.
+- `physics_envelope.py --scene ai` (Strogg marine corpses, one legacy start):
+  momentum and nine of ten hit classes pass on Windows; rocket and grenade
+  splash medians 166 units against 139, Dark Matter 212 against 196.
+  **`vehicle-bump` fails**: one of six resting corpses reaches 70 units/s
+  against a bound of 62 and has a joint 12 units apart for 26 frames (legacy 7
+  units, none). A build from 28 November, before this round, fails it the same
+  way (70 units/s, 11 units for 18 frames), so it is not this round's change;
+  the fourth round recorded the class as passing on its own sources. See
+  [Known defects](#known-defects-and-what-was-tried).
+- `physics_defects.py`: all eight repros pass on Windows and on Linux x64,
+  the new `standing-stacks` among them. Sloped stacks: 24 sleeps and 13 wakes
+  against legacy's 1,767 and 1,757; joints visibly apart for 10 frames after a
+  Dark Matter splash against 38, 39 units at most against 63; stretch at rest
+  0.75 units against 8.4 in the stuck-limb scene; no limb pierced or embedded
+  in 18 corpses; nothing through an 18-launch thin-wall series; the placed
+  marine sinks 1.1 units on its ledge.
+- `physics_coverage.py`: all nine cases pass on Windows and on Linux x64
+  (Air Defense 1's and Putra's lights under four hits, client debris).
+- `physics_integration.py`: all seven checks pass on Windows (saves both ways
+  and within enhanced, clients on servers of the other mode, MVD playback, a
+  dedicated enhanced server).
+- Linux x64 (WSL, the same sources): the eight defect repros, the nine
+  coverage cases, every crate and barrel class on the crater and the seven
+  integration checks pass. The Strogg envelope's common start cannot be used
+  there at present: the staged save of settled corpses does not restore on
+  current sources (`ReadSyncId: marker mismatch while reading ReadTrace`),
+  which is a fault of the save code on Linux and not of either physics mode
+  (the integration saves restore, and Windows restores the same scene). With
+  each mode staging its own corpses (`--own-start`): momentum and
+  all ten hit classes pass (rocket and grenade splash median 110 units against
+  legacy's 140, Dark Matter 189 against 222; joints visibly apart for 42
+  frames at up to 21 units after a rocket splash against 71 frames and 82).
+  `vehicle-bump` passes there because its own staging leaves no limb pinned.
+- `physics_campaign.py`: the 31-stage stock campaign chain completes in both
+  modes on the retail packs (62 of 62 loads, a save and a load on every map,
+  no errors, 1,675 bodies, 11 pierced joints after settling in each mode),
+  with 263 ms of physics over the walk against legacy's 1,299 (one run each on
+  a busy machine; Convoy 2b and Dispersal cost 1 to 2 ms more than legacy),
+  and the four scripted set pieces match legacy.
+
+**CPU, the map's ragdolls at rest.** `physics_workloads.py --mode both
+--frames --rest env_ragdoll`, legacy / enhanced, floors of repeated runs.
+
+**Windows x64, five runs each.** All 50 runs pass and each mode repeats its
+digests.
+
+| Workload | Total, floor | p99, floor | Worst frame, floor | Total, median | Rigid-body steps | Figure steps | Sleeps, wakes | Enhanced LCP fallbacks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| sp-ragdolls | 68.9 / 68.5 | 0.66 / 0.61 | 0.88 / 0.86 | 114 / 96 | 0 to 12 / 0 | 333 / 387 | 3, 0 / 3, 3 | 24 (1.7 ms) |
+| sp-explosion | 98.2 / 43.6 | 0.37 / 0.32 | 1.70 / 1.97 | 133 / 70 | 3,248 / 1,590 | 0 / 0 | 454, 441 / 25, 12 | 0 |
+| sp-setpiece | 9.6 / 8.0 | 0.06 / 0.04 | 0.30 / 0.30 | 15 / 14 | 736 / 735 | 1 / 1 | 0, 1 / 0, 1 | 0 |
+| sp-stacks | 114.6 / 62.7 | 0.14 / 0.23 | 0.69 / 0.83 | 183 / 87 | 3,434 / 1,786 | 0 / 0 | 1,675, 1,667 / 22, 13 | 0 |
+| sp-flatstacks | 11.0 / 7.0 | 0.06 / 0.08 | 1.14 / 0.67 | 18 / 13 | 164 / 102 | 0 / 0 | 12, 3 / 13, 4 | 0 |
+
+- **Total.** Enhanced costs no more than legacy on any of the five: the same
+  on `sp-ragdolls` (0.6 % less, with 16 % more figure steps at a lower cost a
+  step), 16 % less on `sp-setpiece`, 36 % less on `sp-flatstacks`, 45 % less on
+  `sp-stacks` and 56 % less on `sp-explosion`. The two overruns of the third
+  round are gone (`sp-flatstacks` was 24 % over, `sp-explosion` 3 %).
+- **Worst frame.** Lower or equal on three workloads. On `sp-explosion` it is
+  0.28 ms higher (1.97 against 1.70) and on `sp-stacks` 0.14 ms (0.83 against
+  0.69): in both it is the frame in which the staged bodies take their first
+  step together and build their manifolds. The budget's worst-frame rule is
+  not met on those two.
+- The legacy step counts of `sp-explosion` differ slightly between runs
+  (3,248 and 3,276, the same digests): the scene's exploding barrel spawns
+  debris whose count is not part of the workload digest.
+
+**Linux x64, three runs each** (WSL, llvmpipe, the same sources).
+
+| Workload | Total, floor | p99, floor | Worst frame, floor | Total, median | Rigid-body steps | Figure steps | Sleeps, wakes | Enhanced LCP fallbacks |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| sp-ragdolls | 78.6 / 74.8 | 0.67 / 0.56 | 0.70 / 0.68 | 82 / 78 | 0 / 0 | 382 / 423 | 3, 0 / 3, 3 | 13 (0.4 ms) |
+| sp-explosion | 85.3 / 38.2 | 0.30 / 0.26 | 0.35 / 0.29 | 90 / 40 | 3,186 / 1,581 | 0 / 0 | 451, 438 / 25, 12 | 0 |
+| sp-setpiece | 8.3 / 7.1 | 0.05 / 0.03 | 0.33 / 0.33 | 10 / 9 | 736 / 735 | 1 / 1 | 0, 1 / 0, 1 | 0 |
+| sp-stacks | 104.3 / 55.5 | 0.12 / 0.19 | 0.14 / 0.22 | 110 / 58 | 3,434 / 1,786 | 0 / 0 | 1,675, 1,667 / 22, 13 | 0 |
+| sp-flatstacks | 8.2 / 5.3 | 0.05 / 0.08 | 0.09 / 0.12 | 9 / 6 | 164 / 102 | 0 / 0 | 12, 3 / 13, 4 | 0 |
+
+All 30 runs pass and each mode repeats its digests. Enhanced costs no more
+than legacy in total on any workload here either: 5 % less on `sp-ragdolls`
+(it cost 65 % more after the fourth round), 15 % less on `sp-setpiece`, 34 %
+less on `sp-flatstacks`, 47 % less on `sp-stacks` and 55 % less on
+`sp-explosion`. The worst frame is higher on `sp-stacks` (0.22 ms against
+0.14) and `sp-flatstacks` (0.12 against 0.09), both far under half a
+millisecond.
+
+`mp-frags` on Windows, three runs (bots are not deterministic, so medians and
+ranges):
+
+| | Legacy | Enhanced |
+| --- | --- | --- |
+| Total ms, median (runs) | 955 (955, 889, 964) | 812 (937, 523, 812) |
+| p99 ms, median | 1.51 | 1.10 |
+| Worst frame ms, median (range) | 6.81 (6.7-7.4) | 6.71 (6.0-7.6) |
+| Rigid-body steps (runs) | 27,072; 26,829; 42,894 | 22,986; 10,152; 12,231 |
+| Steps that moved a figure (runs) | 2,538; 2,634; 2,184 | 2,830; 1,756; 2,386 |
+| Sleeps, wakes (median run) | 17,180, 17,210 | 23, 208 |
+| Largest joint stretch, frames visible (per run) | 70 for 265; 57 for 206; 57 for 170 | 18 for 41; 18 for 33; 37 for 46 |
+| LCP fallbacks | | 112 to 176 (8.6 to 13.8 ms) |
+
+On the medians enhanced costs 15 % less than legacy here, where the third
+round read 5 % more; the runs still differ from each other by more than that,
+so the workload shows no overrun and proves no saving. What every run shows is
+legacy's sleep and wake churn (15,000 to 26,000 of each a minute) and its
+stretched player corpses, and neither in enhanced.
+
+**Review in motion.** `recordVideo` clips of four staged scenes in each mode
+(hidden window, one video frame per game tic), joined side by side, legacy on
+the left: a ring of marines killed and then thrown by a grenade, the stacks on
+the crater's slope nudged and then hit by a rocket splash, the explosion
+scene, and the stacks on the flat floor. They were recorded for the project
+owner and read frame by frame here: deaths, falls and gibbing look alike in
+both modes, with no stretched limbs and nothing flung; crates tumble in
+enhanced where they slide upright in legacy; on the slope the nudged stack
+topples in enhanced and stands in legacy until the splash. A person watching
+them is still the gate PHYS-06 names. The clips are local files, not in the
+repository.
+
 ### Known defects and what was tried
 
 **Fixed in the third round** (each was open after the second, and is why an
@@ -1456,6 +1778,36 @@ closed).
    legacy's 1.10, 0.09 over the coverage bound (a quarter more, or one unit
    more). It is far below what shows (8 units), every light comes to rest,
    and on Windows the same case passes at 1.3 against 0.8.
+
+**Fifth round (29 November).** Closed by it: item 1 above for totals (see the
+round's CPU tables), "enhanced corpses settle differently on the two
+platforms" in so far as the cause of the long settles is found (a limb
+chattering on a joint limit, and quiet speeds below the creep of a corpse on
+a slope), the repeated Linux pass and the re-measured Windows tables. New and
+open after it:
+
+- **A limb pinned under another entity when its figure is struck.** In the
+  `vehicle-bump` class one resting corpse has its left lower leg under entity
+  78 of the scene. When the bump drags the figure, the leg's sweep starts in
+  contact with that entity's downward-facing surface and is stopped at
+  fraction 0 on 27 steps running; the rest of the figure moves on at 120 to
+  190 units/s and the knee is 10 to 14 units apart for 26 to 30 frames. Legacy
+  stops the same sweep, but its joints pull the whole figure up at once (peak
+  31 units/s). The class fails its speed bound (70 against 62). It fails the
+  same way on a build from before the round. Carrying the sweep's feature
+  pair into the kept contact, so that it is measured on the edge that caught,
+  was built and did not help (14 units for 30 frames) and was removed.
+- **Corpses creep while limbs lie on joint limits.** Position-only limit
+  recovery is not resisted by friction, and a corpse on the crater's slope
+  moves at 3 to 5 units/s for two or three seconds after it has otherwise
+  stopped. The quiet speeds are set above it; the creep itself is not
+  removed.
+- **Worst frame** on `sp-explosion` and `sp-stacks`, as in
+  [Budgets](#budgets-and-tolerances).
+- **A bumped stack on a slope topples** where legacy's stands (bodies keep
+  their spin now, and three crates on the crater's slope are close to their
+  tipping point). Inside every gate, and visible.
+- **macOS, Android and ARM64** were not run in this round.
 
 **Measured and not kept in the third round.** Each of these was built, run
 and reverted; the numbers are why.

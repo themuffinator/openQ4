@@ -180,13 +180,22 @@ private:
 							// enhanced simulation for passive bodies (EnhancedRigidBody.inl)
 	bool					EvaluateEnhanced( int timeStepMSec, int endTimeMSec );
 	bool					UsesEnhancedPhysics( void ) const;
+							// drops the manifold and the quiet count after anything but the step moved the body
+	void					ResetEnhancedState( void );
+							// this body's last step solved a contact with the entity
+	bool					EnhancedSolvesContactWith( int entityNum ) const;
+							// a loaded contact of this body's own keeps it from giving way to a push against the normal
+	bool					EnhancedBackedAlong( const idVec3 &normal, const idVec3 &pointVelocity ) const;
 
 	// transient enhanced state: never saved or networked; a loaded or newly
 	// spawned body starts with an empty manifold and rebuilds it in one step
 	static const int		ENHANCED_CACHE_SIZE = 16;
+							// a body woken this soon after it came to rest waits for the whole quiet window next time
+	static const int		ENHANCED_EARLY_REST_HOLD_MSEC = 1000;
 	mutable int				enhancedEligibility;		// -1 not yet known, 0 legacy only, 1 enhanced when the map uses it
 	int						enhancedQuietFrames;		// consecutive quiet steps toward sleep
 	bool					enhancedUndisturbed;		// has not moved faster than the sleep speeds since it was created
+	bool					enhancedEarlyRestBlocked;	// the last rest did not hold: wait for the whole quiet window
 	int						enhancedNumCached;
 	OpenQ4Physics::cachedContact_t enhancedCache[ENHANCED_CACHE_SIZE];	// last step's contacts and impulses
 // openQ4 END
