@@ -1,6 +1,6 @@
 {
  "schema": 1,
- "declared": "2026-11-09",
+ "declared": "2026-11-29",
  "machine": {
   "name": "RTX 4060 Laptop reference (MSI Vector GP77 13VF)",
   "platform": "win32",
@@ -18,15 +18,15 @@
  },
  "build": {
   "exe_sha256": [
-   "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b"
+   "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea"
   ],
   "version": [
-   "openQ4 0.13.2-nightly.20260319.1+ga4f7f200.dirty"
+   "openQ4 0.15.0-nightly.20260319.1+g31640258"
   ]
  },
  "runs": [
-  ".tmp/perf-suite/fps02-gl",
-  ".tmp/perf-suite/fps02-vk"
+  ".tmp/perf-suite/campaign-20261129/gate/gl",
+  ".tmp/perf-suite/campaign-20261129/gate/vk"
  ],
  "tolerance": {
   "mean": 0.05,
@@ -42,637 +42,637 @@
    "label": "ultra",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 9.32,
-   "p99_ms": 12.95,
-   "fps_avg": 107.3,
-   "fps_1pct_low": 77.2,
-   "spread_fps_avg": [
-    106.9,
-    107.9
-   ],
-   "max_ms": 28.61,
-   "gpu_mean": 82.3,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.786,
-   "limit_p99_ms": 14.245
-  },
-  {
-   "scenario": "combat_airdefense1",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 9.67,
-   "p99_ms": 11.58,
-   "fps_avg": 103.4,
-   "fps_1pct_low": 86.4,
-   "spread_fps_avg": [
-    102.5,
-    103.5
-   ],
-   "max_ms": 21.12,
-   "gpu_mean": 83.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 10.154,
-   "limit_p99_ms": 12.738
-  },
-  {
-   "scenario": "effects_airdefense1",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 9.03,
-   "p99_ms": 11.65,
-   "fps_avg": 110.7,
-   "fps_1pct_low": 85.9,
-   "spread_fps_avg": [
-    107.5,
-    110.8
-   ],
-   "max_ms": 24.73,
-   "gpu_mean": 83.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.482,
-   "limit_p99_ms": 12.815
-  },
-  {
-   "scenario": "effects_airdefense1",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 10.22,
-   "p99_ms": 12.42,
-   "fps_avg": 97.8,
-   "fps_1pct_low": 80.5,
-   "spread_fps_avg": [
-    97.7,
-    100.5
-   ],
-   "max_ms": 37.15,
-   "gpu_mean": 82.7,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 10.731,
-   "limit_p99_ms": 13.662
-  },
-  {
-   "scenario": "indoor_hub2",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 10.97,
-   "p99_ms": 14.45,
-   "fps_avg": 91.1,
-   "fps_1pct_low": 69.2,
-   "spread_fps_avg": [
-    90.0,
-    91.6
-   ],
-   "max_ms": 29.29,
-   "gpu_mean": 88.6,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 11.519,
-   "limit_p99_ms": 15.895
-  },
-  {
-   "scenario": "indoor_hub2",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 9.38,
-   "p99_ms": 12.46,
-   "fps_avg": 106.6,
-   "fps_1pct_low": 80.2,
-   "spread_fps_avg": [
-    97.8,
-    110.3
-   ],
-   "max_ms": 19.89,
-   "gpu_mean": 87.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.849,
-   "limit_p99_ms": 13.706
-  },
-  {
-   "scenario": "indoor_storage2",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 9.36,
-   "p99_ms": 15.4,
-   "fps_avg": 106.9,
-   "fps_1pct_low": 64.9,
-   "spread_fps_avg": [
-    106.3,
-    107.1
-   ],
-   "max_ms": 28.61,
-   "gpu_mean": 87.9,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.828,
-   "limit_p99_ms": 16.94
-  },
-  {
-   "scenario": "indoor_storage2",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 10.4,
-   "p99_ms": 15.01,
-   "fps_avg": 96.1,
-   "fps_1pct_low": 66.6,
-   "spread_fps_avg": [
-    95.7,
-    101.7
-   ],
-   "max_ms": 27.21,
-   "gpu_mean": 88.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 10.92,
-   "limit_p99_ms": 16.511
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 6.7,
-   "p99_ms": 9.34,
-   "fps_avg": 149.2,
-   "fps_1pct_low": 107.1,
-   "spread_fps_avg": [
-    146.4,
-    149.4
-   ],
-   "max_ms": 19.93,
-   "gpu_mean": 83.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.035,
-   "limit_p99_ms": 10.274
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.65,
-   "p99_ms": 9.88,
-   "fps_avg": 130.7,
-   "fps_1pct_low": 101.2,
-   "spread_fps_avg": [
-    129.3,
-    133.1
-   ],
-   "max_ms": 22.37,
-   "gpu_mean": 82.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 8.033,
-   "limit_p99_ms": 10.868
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 8.9,
-   "p99_ms": 12.71,
-   "fps_avg": 112.4,
-   "fps_1pct_low": 78.7,
-   "spread_fps_avg": [
-    110.7,
-    112.4
-   ],
-   "max_ms": 21.02,
-   "gpu_mean": 84.8,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.345,
-   "limit_p99_ms": 13.981
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 8.64,
-   "p99_ms": 12.76,
-   "fps_avg": 115.7,
-   "fps_1pct_low": 78.4,
-   "spread_fps_avg": [
-    113.2,
-    116.4
-   ],
-   "max_ms": 25.74,
-   "gpu_mean": 84.9,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 9.072,
-   "limit_p99_ms": 14.036
-  },
-  {
-   "scenario": "vehicle_walker",
-   "api": "gl",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "cold",
-   "passes": 3,
-   "mean_ms": 5.81,
-   "p99_ms": 8.46,
-   "fps_avg": 172.0,
-   "fps_1pct_low": 118.3,
-   "spread_fps_avg": [
-    171.6,
-    172.0
-   ],
-   "max_ms": 19.66,
-   "gpu_mean": 77.2,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 6.101,
-   "limit_p99_ms": 9.306
-  },
-  {
-   "scenario": "vehicle_walker",
-   "api": "vk",
-   "tier": "ultra",
-   "settings": "own-ultra",
-   "label": "ultra",
-   "pass_kind": "cold",
-   "passes": 3,
-   "mean_ms": 5.32,
-   "p99_ms": 6.08,
-   "fps_avg": 188.1,
-   "fps_1pct_low": 164.5,
-   "spread_fps_avg": [
-    185.3,
-    188.3
-   ],
-   "max_ms": 18.72,
-   "gpu_mean": 77.2,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.586,
-   "limit_p99_ms": 6.688
-  },
-  {
-   "scenario": "combat_airdefense1",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.92,
-   "p99_ms": 11.7,
-   "fps_avg": 126.3,
-   "fps_1pct_low": 85.5,
-   "spread_fps_avg": [
-    125.0,
-    127.9
-   ],
-   "max_ms": 20.42,
-   "gpu_mean": 80.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 8.316,
-   "limit_p99_ms": 12.87
-  },
-  {
-   "scenario": "combat_airdefense1",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.27,
-   "p99_ms": 10.69,
-   "fps_avg": 137.5,
-   "fps_1pct_low": 93.5,
-   "spread_fps_avg": [
-    130.8,
-    140.4
-   ],
-   "max_ms": 22.22,
-   "gpu_mean": 81.9,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.633,
-   "limit_p99_ms": 11.759
-  },
-  {
-   "scenario": "effects_airdefense1",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.53,
-   "p99_ms": 10.19,
-   "fps_avg": 132.8,
-   "fps_1pct_low": 98.1,
-   "spread_fps_avg": [
-    131.0,
-    133.8
-   ],
-   "max_ms": 18.31,
-   "gpu_mean": 82.7,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.907,
-   "limit_p99_ms": 11.209
-  },
-  {
-   "scenario": "effects_airdefense1",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
    "mean_ms": 7.35,
-   "p99_ms": 9.01,
-   "fps_avg": 136.0,
-   "fps_1pct_low": 111.0,
-   "spread_fps_avg": [
-    135.1,
-    142.9
-   ],
-   "max_ms": 19.89,
-   "gpu_mean": 82.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.718,
-   "limit_p99_ms": 9.911
-  },
-  {
-   "scenario": "indoor_hub2",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 8.3,
-   "p99_ms": 11.33,
-   "fps_avg": 120.5,
-   "fps_1pct_low": 88.3,
-   "spread_fps_avg": [
-    118.1,
-    121.6
-   ],
-   "max_ms": 20.35,
-   "gpu_mean": 87.8,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 8.715,
-   "limit_p99_ms": 12.463
-  },
-  {
-   "scenario": "indoor_hub2",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.61,
-   "p99_ms": 10.07,
-   "fps_avg": 131.4,
-   "fps_1pct_low": 99.3,
-   "spread_fps_avg": [
-    127.8,
-    150.0
-   ],
-   "max_ms": 24.63,
-   "gpu_mean": 87.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.991,
-   "limit_p99_ms": 11.077
-  },
-  {
-   "scenario": "indoor_storage2",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 5.7,
-   "p99_ms": 7.33,
-   "fps_avg": 175.5,
-   "fps_1pct_low": 136.4,
-   "spread_fps_avg": [
-    175.2,
-    176.4
-   ],
-   "max_ms": 17.88,
-   "gpu_mean": 87.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.985,
-   "limit_p99_ms": 8.063
-  },
-  {
-   "scenario": "indoor_storage2",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 5.14,
-   "p99_ms": 6.44,
-   "fps_avg": 194.5,
-   "fps_1pct_low": 155.3,
-   "spread_fps_avg": [
-    193.6,
-    196.6
-   ],
-   "max_ms": 17.98,
-   "gpu_mean": 87.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.397,
-   "limit_p99_ms": 7.084
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 5.46,
-   "p99_ms": 9.6,
-   "fps_avg": 183.2,
-   "fps_1pct_low": 104.2,
-   "spread_fps_avg": [
-    182.4,
-    183.4
-   ],
-   "max_ms": 12.74,
-   "gpu_mean": 83.0,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.733,
-   "limit_p99_ms": 10.56
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 5.42,
-   "p99_ms": 7.63,
-   "fps_avg": 184.7,
-   "fps_1pct_low": 131.0,
-   "spread_fps_avg": [
-    182.9,
-    185.3
-   ],
-   "max_ms": 18.05,
-   "gpu_mean": 83.4,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.691,
-   "limit_p99_ms": 8.393
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 7.31,
-   "p99_ms": 10.48,
-   "fps_avg": 136.8,
-   "fps_1pct_low": 95.4,
+   "p99_ms": 11.23,
+   "fps_avg": 136.1,
+   "fps_1pct_low": 89.0,
    "spread_fps_avg": [
     134.8,
-    138.4
+    137.0
    ],
-   "max_ms": 22.95,
-   "gpu_mean": 84.3,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 7.675,
-   "limit_p99_ms": 11.528
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 6.36,
-   "p99_ms": 9.46,
-   "fps_avg": 157.3,
-   "fps_1pct_low": 105.7,
-   "spread_fps_avg": [
-    153.2,
-    160.3
-   ],
-   "max_ms": 22.79,
-   "gpu_mean": 84.7,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 6.678,
-   "limit_p99_ms": 10.406
-  },
-  {
-   "scenario": "vehicle_walker",
-   "api": "gl",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "cold",
-   "passes": 3,
-   "mean_ms": 4.55,
-   "p99_ms": 6.04,
-   "fps_avg": 219.7,
-   "fps_1pct_low": 165.7,
-   "spread_fps_avg": [
-    219.6,
-    219.9
-   ],
-   "max_ms": 10.38,
-   "gpu_mean": 76.8,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.777,
-   "limit_p99_ms": 6.644
-  },
-  {
-   "scenario": "vehicle_walker",
-   "api": "vk",
-   "tier": "quality",
-   "settings": "own-quality",
-   "label": "quality",
-   "pass_kind": "cold",
-   "passes": 3,
-   "mean_ms": 4.19,
-   "p99_ms": 4.85,
-   "fps_avg": 238.5,
-   "fps_1pct_low": 206.3,
-   "spread_fps_avg": [
-    237.2,
-    238.5
-   ],
-   "max_ms": 13.73,
-   "gpu_mean": 76.0,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.4,
-   "limit_p99_ms": 5.335
+   "max_ms": 130.0,
+   "gpu_mean": 87.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.718,
+   "limit_p99_ms": 12.353
   },
   {
    "scenario": "combat_airdefense1",
-   "api": "gl",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 6.03,
+   "mean_ms": 7.41,
+   "p99_ms": 8.68,
+   "fps_avg": 134.9,
+   "fps_1pct_low": 115.2,
+   "spread_fps_avg": [
+    134.5,
+    137.8
+   ],
+   "max_ms": 86.29,
+   "gpu_mean": 87.6,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.781,
+   "limit_p99_ms": 9.548
+  },
+  {
+   "scenario": "effects_airdefense1",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.32,
+   "p99_ms": 11.11,
+   "fps_avg": 136.6,
+   "fps_1pct_low": 90.0,
+   "spread_fps_avg": [
+    134.7,
+    138.0
+   ],
+   "max_ms": 73.2,
+   "gpu_mean": 87.5,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.686,
+   "limit_p99_ms": 12.221
+  },
+  {
+   "scenario": "effects_airdefense1",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.39,
+   "p99_ms": 8.7,
+   "fps_avg": 135.2,
+   "fps_1pct_low": 115.0,
+   "spread_fps_avg": [
+    130.7,
+    137.5
+   ],
+   "max_ms": 103.95,
+   "gpu_mean": 87.9,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.76,
+   "limit_p99_ms": 9.57
+  },
+  {
+   "scenario": "indoor_hub2",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 6.41,
+   "p99_ms": 9.93,
+   "fps_avg": 156.0,
+   "fps_1pct_low": 100.8,
+   "spread_fps_avg": [
+    155.7,
+    156.6
+   ],
+   "max_ms": 12.26,
+   "gpu_mean": 90.0,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 6.731,
+   "limit_p99_ms": 10.923
+  },
+  {
+   "scenario": "indoor_hub2",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.08,
+   "p99_ms": 8.87,
+   "fps_avg": 141.2,
+   "fps_1pct_low": 112.7,
+   "spread_fps_avg": [
+    139.9,
+    149.3
+   ],
+   "max_ms": 92.37,
+   "gpu_mean": 89.9,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.434,
+   "limit_p99_ms": 9.757
+  },
+  {
+   "scenario": "indoor_storage2",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.28,
+   "p99_ms": 10.94,
+   "fps_avg": 137.3,
+   "fps_1pct_low": 91.4,
+   "spread_fps_avg": [
+    137.2,
+    138.0
+   ],
+   "max_ms": 14.94,
+   "gpu_mean": 91.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.644,
+   "limit_p99_ms": 12.034
+  },
+  {
+   "scenario": "indoor_storage2",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 8.15,
+   "p99_ms": 10.29,
+   "fps_avg": 122.7,
+   "fps_1pct_low": 97.2,
+   "spread_fps_avg": [
+    121.7,
+    124.7
+   ],
+   "max_ms": 84.99,
+   "gpu_mean": 90.0,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 8.558,
+   "limit_p99_ms": 11.319
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.71,
+   "p99_ms": 7.91,
+   "fps_avg": 175.1,
+   "fps_1pct_low": 126.4,
+   "spread_fps_avg": [
+    175.1,
+    175.5
+   ],
+   "max_ms": 55.75,
+   "gpu_mean": 88.0,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.995,
+   "limit_p99_ms": 8.701
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.61,
+   "p99_ms": 7.12,
+   "fps_avg": 178.3,
+   "fps_1pct_low": 140.5,
+   "spread_fps_avg": [
+    175.9,
+    182.9
+   ],
+   "max_ms": 72.74,
+   "gpu_mean": 88.0,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.891,
+   "limit_p99_ms": 7.832
+  },
+  {
+   "scenario": "outdoor_convoy1",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.06,
    "p99_ms": 10.39,
-   "fps_avg": 165.8,
+   "fps_avg": 141.6,
    "fps_1pct_low": 96.3,
    "spread_fps_avg": [
-    165.7,
-    170.7
+    141.3,
+    143.7
    ],
-   "max_ms": 17.6,
-   "gpu_mean": 76.2,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 6.332,
+   "max_ms": 62.28,
+   "gpu_mean": 89.2,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.413,
    "limit_p99_ms": 11.429
   },
   {
+   "scenario": "outdoor_convoy1",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 7.2,
+   "p99_ms": 8.59,
+   "fps_avg": 138.9,
+   "fps_1pct_low": 116.4,
+   "spread_fps_avg": [
+    138.4,
+    143.4
+   ],
+   "max_ms": 74.29,
+   "gpu_mean": 89.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 7.56,
+   "limit_p99_ms": 9.449
+  },
+  {
+   "scenario": "vehicle_walker",
+   "api": "gl",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "cold",
+   "passes": 3,
+   "mean_ms": 5.19,
+   "p99_ms": 6.37,
+   "fps_avg": 192.6,
+   "fps_1pct_low": 157.0,
+   "spread_fps_avg": [
+    191.9,
+    193.6
+   ],
+   "max_ms": 47.77,
+   "gpu_mean": 83.6,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.45,
+   "limit_p99_ms": 7.007
+  },
+  {
+   "scenario": "vehicle_walker",
+   "api": "vk",
+   "tier": "ultra",
+   "settings": "own-ultra",
+   "label": "ultra",
+   "pass_kind": "cold",
+   "passes": 3,
+   "mean_ms": 5.06,
+   "p99_ms": 5.71,
+   "fps_avg": 197.5,
+   "fps_1pct_low": 175.1,
+   "spread_fps_avg": [
+    196.5,
+    197.8
+   ],
+   "max_ms": 49.01,
+   "gpu_mean": 82.4,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.313,
+   "limit_p99_ms": 6.281
+  },
+  {
+   "scenario": "combat_airdefense1",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.33,
+   "p99_ms": 8.87,
+   "fps_avg": 187.6,
+   "fps_1pct_low": 112.8,
+   "spread_fps_avg": [
+    186.7,
+    188.6
+   ],
+   "max_ms": 126.53,
+   "gpu_mean": 87.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.597,
+   "limit_p99_ms": 9.757
+  },
+  {
+   "scenario": "combat_airdefense1",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.47,
+   "p99_ms": 7.41,
+   "fps_avg": 182.8,
+   "fps_1pct_low": 135.0,
+   "spread_fps_avg": [
+    177.2,
+    183.9
+   ],
+   "max_ms": 89.1,
+   "gpu_mean": 86.6,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.744,
+   "limit_p99_ms": 8.151
+  },
+  {
+   "scenario": "effects_airdefense1",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.25,
+   "p99_ms": 8.63,
+   "fps_avg": 190.5,
+   "fps_1pct_low": 115.9,
+   "spread_fps_avg": [
+    188.5,
+    195.3
+   ],
+   "max_ms": 127.06,
+   "gpu_mean": 86.4,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.513,
+   "limit_p99_ms": 9.493
+  },
+  {
+   "scenario": "effects_airdefense1",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.37,
+   "p99_ms": 6.97,
+   "fps_avg": 186.2,
+   "fps_1pct_low": 143.5,
+   "spread_fps_avg": [
+    184.9,
+    189.3
+   ],
+   "max_ms": 65.64,
+   "gpu_mean": 86.5,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.639,
+   "limit_p99_ms": 7.667
+  },
+  {
+   "scenario": "indoor_hub2",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.47,
+   "p99_ms": 6.14,
+   "fps_avg": 223.7,
+   "fps_1pct_low": 162.9,
+   "spread_fps_avg": [
+    223.6,
+    224.8
+   ],
+   "max_ms": 157.38,
+   "gpu_mean": 91.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.694,
+   "limit_p99_ms": 6.754
+  },
+  {
+   "scenario": "indoor_hub2",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.74,
+   "p99_ms": 5.63,
+   "fps_avg": 211.1,
+   "fps_1pct_low": 177.5,
+   "spread_fps_avg": [
+    192.2,
+    213.2
+   ],
+   "max_ms": 85.68,
+   "gpu_mean": 90.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.977,
+   "limit_p99_ms": 6.193
+  },
+  {
+   "scenario": "indoor_storage2",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 3.99,
+   "p99_ms": 6.12,
+   "fps_avg": 250.7,
+   "fps_1pct_low": 163.5,
+   "spread_fps_avg": [
+    248.6,
+    251.4
+   ],
+   "max_ms": 118.89,
+   "gpu_mean": 91.0,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.19,
+   "limit_p99_ms": 6.732
+  },
+  {
+   "scenario": "indoor_storage2",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.26,
+   "p99_ms": 5.02,
+   "fps_avg": 234.7,
+   "fps_1pct_low": 199.0,
+   "spread_fps_avg": [
+    233.1,
+    236.0
+   ],
+   "max_ms": 82.28,
+   "gpu_mean": 90.4,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.473,
+   "limit_p99_ms": 5.522
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.39,
+   "p99_ms": 6.75,
+   "fps_avg": 227.7,
+   "fps_1pct_low": 148.1,
+   "spread_fps_avg": [
+    227.6,
+    228.3
+   ],
+   "max_ms": 63.33,
+   "gpu_mean": 87.4,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.609,
+   "limit_p99_ms": 7.425
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.57,
+   "p99_ms": 5.99,
+   "fps_avg": 218.8,
+   "fps_1pct_low": 167.0,
+   "spread_fps_avg": [
+    215.7,
+    219.1
+   ],
+   "max_ms": 84.03,
+   "gpu_mean": 87.2,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.799,
+   "limit_p99_ms": 6.589
+  },
+  {
+   "scenario": "outdoor_convoy1",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.76,
+   "p99_ms": 7.21,
+   "fps_avg": 210.0,
+   "fps_1pct_low": 138.6,
+   "spread_fps_avg": [
+    209.7,
+    210.2
+   ],
+   "max_ms": 77.51,
+   "gpu_mean": 89.2,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.998,
+   "limit_p99_ms": 7.931
+  },
+  {
+   "scenario": "outdoor_convoy1",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 5.1,
+   "p99_ms": 6.03,
+   "fps_avg": 196.0,
+   "fps_1pct_low": 165.8,
+   "spread_fps_avg": [
+    194.2,
+    202.1
+   ],
+   "max_ms": 95.02,
+   "gpu_mean": 89.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 5.355,
+   "limit_p99_ms": 6.633
+  },
+  {
+   "scenario": "vehicle_walker",
+   "api": "gl",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "cold",
+   "passes": 3,
+   "mean_ms": 3.89,
+   "p99_ms": 5.11,
+   "fps_avg": 257.3,
+   "fps_1pct_low": 195.9,
+   "spread_fps_avg": [
+    255.6,
+    257.6
+   ],
+   "max_ms": 84.53,
+   "gpu_mean": 82.8,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.085,
+   "limit_p99_ms": 5.621
+  },
+  {
+   "scenario": "vehicle_walker",
+   "api": "vk",
+   "tier": "quality",
+   "settings": "own-quality",
+   "label": "quality",
+   "pass_kind": "cold",
+   "passes": 3,
+   "mean_ms": 4.04,
+   "p99_ms": 4.43,
+   "fps_avg": 247.7,
+   "fps_1pct_low": 225.6,
+   "spread_fps_avg": [
+    247.4,
+    248.5
+   ],
+   "max_ms": 54.53,
+   "gpu_mean": 82.5,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.242,
+   "limit_p99_ms": 4.873
+  },
+  {
+   "scenario": "combat_airdefense1",
+   "api": "gl",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 4.46,
+   "p99_ms": 7.83,
+   "fps_avg": 224.0,
+   "fps_1pct_low": 127.8,
+   "spread_fps_avg": [
+    217.9,
+    225.4
+   ],
+   "max_ms": 80.71,
+   "gpu_mean": 86.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.683,
+   "limit_p99_ms": 8.613
+  },
+  {
    "scenario": "combat_airdefense1",
    "api": "vk",
    "tier": "enhanced",
@@ -680,19 +680,19 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 5.04,
-   "p99_ms": 8.98,
-   "fps_avg": 198.2,
-   "fps_1pct_low": 111.3,
+   "mean_ms": 4.55,
+   "p99_ms": 7.26,
+   "fps_avg": 219.7,
+   "fps_1pct_low": 137.7,
    "spread_fps_avg": [
-    188.3,
-    199.7
+    218.5,
+    222.8
    ],
-   "max_ms": 23.07,
-   "gpu_mean": 77.8,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.292,
-   "limit_p99_ms": 9.878
+   "max_ms": 71.52,
+   "gpu_mean": 86.5,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.777,
+   "limit_p99_ms": 7.986
   },
   {
    "scenario": "effects_airdefense1",
@@ -702,19 +702,19 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 5.36,
-   "p99_ms": 8.38,
-   "fps_avg": 186.7,
-   "fps_1pct_low": 119.3,
+   "mean_ms": 4.49,
+   "p99_ms": 7.44,
+   "fps_avg": 222.8,
+   "fps_1pct_low": 134.4,
    "spread_fps_avg": [
-    185.4,
-    190.1
+    220.5,
+    227.3
    ],
-   "max_ms": 17.0,
-   "gpu_mean": 79.8,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.628,
-   "limit_p99_ms": 9.218
+   "max_ms": 10.75,
+   "gpu_mean": 86.8,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.715,
+   "limit_p99_ms": 8.184
   },
   {
    "scenario": "effects_airdefense1",
@@ -724,19 +724,19 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 4.58,
-   "p99_ms": 7.29,
-   "fps_avg": 218.3,
-   "fps_1pct_low": 137.2,
+   "mean_ms": 4.46,
+   "p99_ms": 5.99,
+   "fps_avg": 224.0,
+   "fps_1pct_low": 167.0,
    "spread_fps_avg": [
-    216.7,
-    220.5
+    219.2,
+    226.2
    ],
-   "max_ms": 13.88,
-   "gpu_mean": 80.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.809,
-   "limit_p99_ms": 8.019
+   "max_ms": 56.79,
+   "gpu_mean": 88.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.683,
+   "limit_p99_ms": 6.589
   },
   {
    "scenario": "indoor_hub2",
@@ -746,19 +746,19 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 3.87,
-   "p99_ms": 5.65,
-   "fps_avg": 258.4,
-   "fps_1pct_low": 177.1,
+   "mean_ms": 3.36,
+   "p99_ms": 5.19,
+   "fps_avg": 297.7,
+   "fps_1pct_low": 192.7,
    "spread_fps_avg": [
-    258.3,
-    259.6
+    297.5,
+    297.9
    ],
-   "max_ms": 15.24,
-   "gpu_mean": 87.6,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.064,
-   "limit_p99_ms": 6.215
+   "max_ms": 8.01,
+   "gpu_mean": 91.4,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.528,
+   "limit_p99_ms": 5.709
   },
   {
    "scenario": "indoor_hub2",
@@ -768,18 +768,18 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 3.43,
+   "mean_ms": 3.47,
    "p99_ms": 4.14,
-   "fps_avg": 291.7,
+   "fps_avg": 288.1,
    "fps_1pct_low": 241.8,
    "spread_fps_avg": [
-    288.8,
-    297.7
+    283.3,
+    292.3
    ],
-   "max_ms": 8.24,
-   "gpu_mean": 87.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 3.602,
+   "max_ms": 76.23,
+   "gpu_mean": 90.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.644,
    "limit_p99_ms": 4.554
   },
   {
@@ -790,19 +790,19 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
-   "mean_ms": 4.15,
-   "p99_ms": 5.69,
-   "fps_avg": 241.2,
-   "fps_1pct_low": 175.8,
+   "mean_ms": 3.28,
+   "p99_ms": 5.39,
+   "fps_avg": 305.1,
+   "fps_1pct_low": 185.5,
    "spread_fps_avg": [
-    240.9,
-    241.4
+    304.6,
+    305.2
    ],
-   "max_ms": 10.97,
-   "gpu_mean": 87.2,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.358,
-   "limit_p99_ms": 6.259
+   "max_ms": 8.21,
+   "gpu_mean": 91.3,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.444,
+   "limit_p99_ms": 5.929
   },
   {
    "scenario": "indoor_storage2",
@@ -812,129 +812,129 @@
    "label": "enhanced",
    "pass_kind": "warm",
    "passes": 3,
+   "mean_ms": 3.35,
+   "p99_ms": 3.89,
+   "fps_avg": 299.0,
+   "fps_1pct_low": 256.9,
+   "spread_fps_avg": [
+    297.3,
+    299.6
+   ],
+   "max_ms": 67.5,
+   "gpu_mean": 89.5,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.518,
+   "limit_p99_ms": 4.279
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "gl",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 3.85,
+   "p99_ms": 6.22,
+   "fps_avg": 259.8,
+   "fps_1pct_low": 160.8,
+   "spread_fps_avg": [
+    258.8,
+    259.8
+   ],
+   "max_ms": 69.85,
+   "gpu_mean": 88.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.043,
+   "limit_p99_ms": 6.842
+  },
+  {
+   "scenario": "outdoor_airdefense1",
+   "api": "vk",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 3.88,
+   "p99_ms": 4.83,
+   "fps_avg": 257.7,
+   "fps_1pct_low": 206.9,
+   "spread_fps_avg": [
+    255.3,
+    259.7
+   ],
+   "max_ms": 56.73,
+   "gpu_mean": 87.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.074,
+   "limit_p99_ms": 5.313
+  },
+  {
+   "scenario": "outdoor_convoy1",
+   "api": "gl",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 3.75,
+   "p99_ms": 6.25,
+   "fps_avg": 266.8,
+   "fps_1pct_low": 160.1,
+   "spread_fps_avg": [
+    266.5,
+    266.8
+   ],
+   "max_ms": 103.44,
+   "gpu_mean": 89.1,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.938,
+   "limit_p99_ms": 6.875
+  },
+  {
+   "scenario": "outdoor_convoy1",
+   "api": "vk",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "warm",
+   "passes": 3,
+   "mean_ms": 3.81,
+   "p99_ms": 4.4,
+   "fps_avg": 262.5,
+   "fps_1pct_low": 227.4,
+   "spread_fps_avg": [
+    261.7,
+    262.9
+   ],
+   "max_ms": 70.42,
+   "gpu_mean": 89.2,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 4.001,
+   "limit_p99_ms": 4.84
+  },
+  {
+   "scenario": "vehicle_walker",
+   "api": "gl",
+   "tier": "enhanced",
+   "settings": "own-enhanced",
+   "label": "enhanced",
+   "pass_kind": "cold",
+   "passes": 3,
    "mean_ms": 3.36,
-   "p99_ms": 4.46,
-   "fps_avg": 297.9,
-   "fps_1pct_low": 224.4,
+   "p99_ms": 4.51,
+   "fps_avg": 297.6,
+   "fps_1pct_low": 221.9,
    "spread_fps_avg": [
-    291.5,
-    300.7
+    296.3,
+    298.0
    ],
-   "max_ms": 17.03,
-   "gpu_mean": 87.5,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
+   "max_ms": 6.91,
+   "gpu_mean": 82.7,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
    "limit_mean_ms": 3.528,
-   "limit_p99_ms": 4.906
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "gl",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 4.42,
-   "p99_ms": 6.95,
-   "fps_avg": 226.2,
-   "fps_1pct_low": 143.8,
-   "spread_fps_avg": [
-    224.3,
-    226.7
-   ],
-   "max_ms": 22.36,
-   "gpu_mean": 83.0,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.641,
-   "limit_p99_ms": 7.645
-  },
-  {
-   "scenario": "outdoor_airdefense1",
-   "api": "vk",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 3.92,
-   "p99_ms": 5.23,
-   "fps_avg": 255.2,
-   "fps_1pct_low": 191.3,
-   "spread_fps_avg": [
-    254.4,
-    256.3
-   ],
-   "max_ms": 22.52,
-   "gpu_mean": 83.2,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.116,
-   "limit_p99_ms": 5.753
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "gl",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 4.83,
-   "p99_ms": 6.87,
-   "fps_avg": 207.2,
-   "fps_1pct_low": 145.5,
-   "spread_fps_avg": [
-    207.2,
-    209.0
-   ],
-   "max_ms": 14.02,
-   "gpu_mean": 80.3,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 5.072,
-   "limit_p99_ms": 7.557
-  },
-  {
-   "scenario": "outdoor_convoy1",
-   "api": "vk",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
-   "pass_kind": "warm",
-   "passes": 3,
-   "mean_ms": 4.09,
-   "p99_ms": 6.28,
-   "fps_avg": 244.3,
-   "fps_1pct_low": 159.3,
-   "spread_fps_avg": [
-    242.3,
-    245.5
-   ],
-   "max_ms": 11.12,
-   "gpu_mean": 82.1,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.295,
-   "limit_p99_ms": 6.908
-  },
-  {
-   "scenario": "vehicle_walker",
-   "api": "gl",
-   "tier": "enhanced",
-   "settings": "own-enhanced",
-   "label": "enhanced",
-   "pass_kind": "cold",
-   "passes": 3,
-   "mean_ms": 3.93,
-   "p99_ms": 4.56,
-   "fps_avg": 254.4,
-   "fps_1pct_low": 219.4,
-   "spread_fps_avg": [
-    253.6,
-    254.7
-   ],
-   "max_ms": 12.69,
-   "gpu_mean": 78.5,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 4.127,
-   "limit_p99_ms": 5.016
+   "limit_p99_ms": 4.961
   },
   {
    "scenario": "vehicle_walker",
@@ -944,19 +944,19 @@
    "label": "enhanced",
    "pass_kind": "cold",
    "passes": 3,
-   "mean_ms": 3.5,
-   "p99_ms": 4.06,
-   "fps_avg": 285.6,
-   "fps_1pct_low": 246.3,
+   "mean_ms": 3.38,
+   "p99_ms": 3.77,
+   "fps_avg": 295.5,
+   "fps_1pct_low": 265.0,
    "spread_fps_avg": [
-    285.0,
-    289.9
+    293.5,
+    296.1
    ],
-   "max_ms": 9.89,
-   "gpu_mean": 75.6,
-   "exe": "6d1e35432d096b389502ffb1551b074d0b711b9d688a7bf36df91c04f9d69f1b",
-   "limit_mean_ms": 3.675,
-   "limit_p99_ms": 4.466
+   "max_ms": 74.87,
+   "gpu_mean": 81.6,
+   "exe": "21a550afb29409e687e72178edc7b1ee3375533eb59478a911311208f390a6ea",
+   "limit_mean_ms": 3.549,
+   "limit_p99_ms": 4.147
   }
  ],
  "frameRateTargets": {
@@ -975,7 +975,11 @@
     "interval_ms": 6.67,
     "scene": "game/airdefense1 starting position, 720-degree view rotation over 24 s after a 360-degree warm-up (airdefense_performance.py)",
     "settings": "Quality preset with its 144 FPS cap lifted (com_maxfps 0), Remastered HUD, both renderers; Vulkan records r_vkRenderThread",
-    "budget": {"p99_interval_ms": 6.67, "mean_fps_min": 150, "max_interval_ms": "reported, not judged (user decision, 5 November 2026)"},
+    "budget": {
+     "p99_interval_ms": 6.67,
+     "mean_fps_min": 150,
+     "max_interval_ms": "reported, not judged (user decision, 5 November 2026)"
+    },
     "runs": 3
    },
    {
@@ -985,8 +989,22 @@
     "interval_ms": 4.17,
     "scene": "presentation_look_runtime.py --scenario pacing: game/airdefense1, noclip view turning at 220 degrees/s with late look on (in_presentationView 1); the six FPS-01 scenes are reported against it, not judged",
     "settings": "Enhanced preset with com_maxfps 240 (its 144 cap raised), both renderers; Quality and above are 100 Hz-class tiers (FPS-02) and are not held to 240",
-    "budget": {"p95_interval_ms": 4.6, "p99_interval_ms": 6.3, "engine_input_to_draw_ms": 1.0, "missed_ticks_at_p99": 0},
-    "cases": ["caps 30/60/120/144/165/240/360/uncapped", "vsync on at 240 and uncapped", "adaptive vsync at 240", "variable refresh at refresh-3 Hz", "hidden", "minimized", "menu", "hitch (low-FPS catch-up)"]
+    "budget": {
+     "p95_interval_ms": 4.6,
+     "p99_interval_ms": 6.3,
+     "engine_input_to_draw_ms": 1.0,
+     "missed_ticks_at_p99": 0
+    },
+    "cases": [
+     "caps 30/60/120/144/165/240/360/uncapped",
+     "vsync on at 240 and uncapped",
+     "adaptive vsync at 240",
+     "variable refresh at refresh-3 Hz",
+     "hidden",
+     "minimized",
+     "menu",
+     "hitch (low-FPS catch-up)"
+    ]
    },
    {
     "id": "experimental-360",
@@ -1002,9 +1020,74 @@
    "loading": "steady cadence at the display refresh or its largest whole divisor of at most 90 Hz, never faster than com_maxfps",
    "background": "a window that shows nothing (hidden, minimized, not yet created, app in the background) presents at most 60 Hz, uncapped included",
    "menus": "follow com_maxfps",
-   "presetCaps": {"minimum": 30, "lowpower": 30, "low": 60, "performance": 60, "balanced": 120, "enhanced": 144, "quality": 144, "ultra": 240, "maximum": 240},
+   "presetCaps": {
+    "minimum": 30,
+    "lowpower": 30,
+    "low": 60,
+    "performance": 60,
+    "balanced": 120,
+    "enhanced": 144,
+    "quality": 144,
+    "ultra": 240,
+    "maximum": 240
+   },
    "automaticRecommendation": "caps at the whole-hertz refresh of the window's display (30-1000 Hz), keeping the tier cap when unknown and on power-limited devices",
    "steamDeck": "starts on performance"
+  }
+ },
+ "shadowMapShare": {
+  "declared": "2026-11-29",
+  "owner": "FPS-03 (docs/dev/roadmap.md, docs/dev/performance-report.md section 32)",
+  "note": "Declared by hand; `performance_suite.py budgets` keeps this block when it rewrites the file. The share is the frame time shadow maps add over the same lights drawn with stencil shadows (the toggle `r_useShadowMap 0`), as a fraction of the preset's frame, from a fullscreen toggle ladder (`run --toggle shadowMap=\"r_useShadowMap 0\"`) on the reference machine.",
+  "tier": "ultra",
+  "limit": 0.2,
+  "scenes": [
+   "indoor_hub2",
+   "indoor_storage2"
+  ],
+  "measured": {
+   "date": "2026-11-29",
+   "build": "openQ4 0.15.0-nightly.20260319.1+g31640258",
+   "runs": [
+    ".tmp/perf-suite/campaign-20261129/shadow-gl",
+    ".tmp/perf-suite/campaign-20261129/shadow-vk"
+   ],
+   "indoor_hub2": {
+    "gl": 0.107,
+    "vk": 0.12
+   },
+   "indoor_storage2": {
+    "gl": 0.117,
+    "vk": 0.114
+   }
+  }
+ },
+ "hitchCeilings": {
+  "declared": "2026-11-29",
+  "owner": "FPS-07 (docs/dev/roadmap.md, docs/dev/performance-report.md section 33)",
+  "note": "Declared by hand; `performance_suite.py budgets` keeps this block when it rewrites the file, and `performance_suite.py hitch --runs <hitch_firstuse runs>` checks it. An event's figure is the longest frame of its window in the hitch_firstuse scenario, as the frame's own work (its time less the limiter's wait), fullscreen on the reference machine. 33 ms is two frames at 60 Hz.",
+  "events": {
+   "give_all": 33.0,
+   "explosion": 33.0,
+   "first_shot": 33.0,
+   "scope_zoom": 33.0,
+   "flashlight": 33.0
+  },
+  "exempt": {
+   "spawn_gladiator": "the console `spawn` command loading a class the map did not precache (105 to 190 ms in the command); campaign spawners precache what they spawn through their def_ keys",
+   "spawn_tank": "as spawn_gladiator"
+  },
+  "measured": {
+   "date": "2026-11-29",
+   "build": "openQ4 0.15.0-nightly.20260319.1+g31640258",
+   "runs": [
+    ".tmp/perf-suite/campaign-20261129/hitch-gl",
+    ".tmp/perf-suite/campaign-20261129/hitch-vk"
+   ],
+   "longest_gated_ms": {
+    "gl": 18.0,
+    "vk": 23.0
+   }
   }
  }
 }

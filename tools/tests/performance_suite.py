@@ -1628,7 +1628,7 @@ def budget_markdown(doc: dict[str, Any]) -> list[str]:
 
 
 # Blocks of the budget file that are declared by hand; `budgets` carries them over.
-HAND_DECLARED_BUDGET_BLOCKS = ("frameRateTargets", "shadowMapShare")
+HAND_DECLARED_BUDGET_BLOCKS = ("frameRateTargets", "shadowMapShare", "hitchCeilings")
 
 
 def cmd_budgets(args: argparse.Namespace) -> int:
@@ -1745,6 +1745,71 @@ def check_table(results: list[dict[str, Any]]) -> list[str]:
             lines.append(f"| {r['tier']} | {r['scenario']} | {r['api']} | {r['mean_ms']:.2f} / {r['p99_ms']:.2f} | {r['candidate_mean_ms']:.2f} / {r['candidate_p99_ms']:.2f} | "
                          f"{r['delta_mean_pct']:+.1f}% / {r['delta_p99_pct']:+.1f}% | {r['status']}{' (' + ', '.join(r['over']) + ')' if r.get('over') else ''} |")
     return lines
+
+
+def evaluate_hitch_ceilings(doc: dict[str, Any], run_dirs: list[Path]) -> list[dict[str, Any]]:
+    """The hitch scenario's first-use events against the budget file's hand-declared `hitchCeilings` block (FPS-07).
+
+    An event's figure is the longest frame of its window, as the frame's own work (its time less the frame limiter's
+    wait), over every launch found. `events` maps a gated event to its ceiling in milliseconds; `exempt` names events
+    that are recorded and never fail (loads a developer command triggers, which play does not)."""
+    block = doc.get("hitchCeilings") or {}
+    ceilings: dict[str, float] = {name: float(value) for name, value in (block.get("events") or {}).items()}
+    exempt = set((block.get("exempt") or {}).keys())
+    longest: dict[tuple[str, str, str, str], list[float]] = {}
+    for run_dir in run_dirs:
+        for trace in sorted(run_dir.rglob("hitch_firstuse_*.csv")):
+            event = trace.stem[len("hitch_firstuse_"):]
+            relative = trace.relative_to(run_dir).parts
+            label = relative[0] if len(relative) >= 4 else ""
+            api = ""
+            result = trace.parent / "result.json"
+            if result.is_file():
+                with contextlib.suppress(ValueError, OSError):
+                    api = str(json.loads(result.read_text(encoding="utf-8")).get("api", ""))
+            _, rows = read_frame_intervals(trace)
+            work = [row.get("totalMs", 0.0) - row.get("waitMs", 0.0) for row in rows]
+            if work:
+                longest.setdefault((run_dir.name, label, api, event), []).append(max(work))
+    results = []
+    for (run, label, api, event), values in sorted(longest.items()):
+        ceiling = ceilings.get(event)
+        worst = max(values)
+        if event in exempt:
+            status = "exempt"
+        elif ceiling is None:
+            status = "no ceiling"
+        else:
+            status = "pass" if worst <= ceiling else "fail"
+        results.append({"run": run, "label": label, "api": api, "event": event, "launches": len(values),
+                        "longest_ms": round(worst, 2), "ceiling_ms": ceiling, "status": status})
+    return results
+
+
+def cmd_hitch(args: argparse.Namespace) -> int:
+    """Check hitch_firstuse runs against the declared ceilings; exit 1 when a gated event's longest frame exceeds its ceiling,
+    when a gated event was not measured, or when an event has no ceiling and is not exempt."""
+    budget_path = Path(args.budgets) if Path(args.budgets).is_absolute() else REPO_ROOT / args.budgets
+    doc = json.loads(budget_path.read_text(encoding="utf-8"))
+    if not doc.get("hitchCeilings"):
+        print(f"{budget_path} declares no hitchCeilings")
+        return 2
+    run_dirs = [Path(r) if Path(r).is_absolute() else REPO_ROOT / r for r in args.runs]
+    results = evaluate_hitch_ceilings(doc, run_dirs)
+    lines = ["| run | build | api | event | launches | longest frame ms | ceiling ms | status |", "|---|---|---|---|---|---|---|---|"]
+    for r in results:
+        ceiling = "-" if r["ceiling_ms"] is None else f"{r['ceiling_ms']:.0f}"
+        lines.append(f"| {r['run']} | {r['label']} | {r['api']} | {r['event']} | {r['launches']} | {r['longest_ms']:.1f} | {ceiling} | {r['status']} |")
+    print("\n".join(lines))
+    measured = {r["event"] for r in results}
+    missing = sorted(set((doc["hitchCeilings"].get("events") or {}).keys()) - measured)
+    failed = [r for r in results if r["status"] in ("fail", "no ceiling")]
+    print(f"\nhitch: {sum(1 for r in results if r['status'] == 'pass')} pass, {len(failed)} fail, "
+          f"{sum(1 for r in results if r['status'] == 'exempt')} exempt" + (f"; not measured: {', '.join(missing)}" if missing else ""))
+    if args.out:
+        out = Path(args.out) if Path(args.out).is_absolute() else REPO_ROOT / args.out
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return 1 if failed or missing else 0
 
 
 def cmd_check(args: argparse.Namespace) -> int:
@@ -2336,9 +2401,32 @@ def cmd_self_test(_: argparse.Namespace) -> int:
             expect(code == 2 and "already holds a run" in text, "the gate does not append to an existing run")
             code, text = call("gate", "--runtime", str(root / "no-runtime"), "--output", str(root / "plan2"), "--budgets", str(budgets))
             expect(code == 2 and CLIENT_EXE in text, "a runtime without a client is refused before anything runs")
+        with tempfile.TemporaryDirectory(prefix="openq4-perf-hitch-") as hitch_tmp:
+            hitch_root = Path(hitch_tmp)
+            launch_dir = hitch_root / "run" / "ultra" / "hitch_firstuse" / "round1"
+            launch_dir.mkdir(parents=True)
+            (launch_dir / "result.json").write_text(json.dumps({"api": "vk"}), encoding="utf-8")
+
+            def write_event(name: str, longest: float) -> None:
+                rows = ["frame,totalMs,gapMs,waitMs,eventsMs,configurationMs,commandsMs,sessionMs,drawMs,tailMs,startMs"]
+                for index, total in enumerate([16.7, 16.7, longest + 10.0, 16.7]):
+                    rows.append(f"{index},{total},0,10.0,0,0,0,1,{total - 11.0},0,{index * 16.7}")
+                (launch_dir / f"hitch_firstuse_{name}.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+            write_event("explosion", 12.0)
+            write_event("first_shot", 40.0)
+            write_event("spawn_tank", 150.0)
+            declared = {"hitchCeilings": {"events": {"explosion": 33.0, "first_shot": 33.0}, "exempt": {"spawn_tank": "developer command"}}}
+            rows = {r["event"]: r for r in evaluate_hitch_ceilings(declared, [hitch_root / "run"])}
+            expect(rows["explosion"]["status"] == "pass" and rows["explosion"]["longest_ms"] == 12.0, "a first-use event under its ceiling passes, measured as work")
+            expect(rows["first_shot"]["status"] == "fail", "a first-use event over its ceiling fails")
+            expect(rows["spawn_tank"]["status"] == "exempt" and rows["explosion"]["api"] == "vk", "an exempt event is recorded and never fails")
+            declared["hitchCeilings"]["events"].pop("first_shot")
+            rows = {r["event"]: r for r in evaluate_hitch_ceilings(declared, [hitch_root / "run"])}
+            expect(rows["first_shot"]["status"] == "no ceiling", "an event with no ceiling is reported, not passed")
     finally:
         launch, host_identity, git_checkout_state = saved
-    print("performance_suite: self-test ok (budgets, check, gate record, record verification, run plan)")
+    print("performance_suite: self-test ok (budgets, check, hitch ceilings, gate record, record verification, run plan)")
     return 0
 
 
@@ -2393,6 +2481,11 @@ def build_parser() -> argparse.ArgumentParser:
     check.add_argument("--require-all", action="store_true", help="also fail when a budget entry was not measured")
     check.add_argument("--labels", nargs="+", default=[], help="only the launches of these build labels")
     check.set_defaults(func=cmd_check)
+    hitch = sub.add_parser("hitch", help="check hitch_firstuse runs against the declared first-use ceilings (exit 1 on a hitch over its ceiling)")
+    hitch.add_argument("--budgets", default=GATE_BUDGETS, help="budget file with a hitchCeilings block (default: the committed budgets)")
+    hitch.add_argument("--runs", nargs="+", required=True, help="run directories that hold hitch_firstuse launches")
+    hitch.add_argument("--out", default="", help="also write the table as Markdown")
+    hitch.set_defaults(func=cmd_hitch)
     gate = sub.add_parser("gate", help="the release gate: run, report and check in one command, and write the gate record",
                           description="Run the timed scenarios at the build's own Ultra, Quality and Enhanced presets on OpenGL and Vulkan, "
                                       "report them and check them against the budgets, then write the gate record (JSON) and its table "

@@ -12,6 +12,37 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The first full performance gate passes, and the budgets tighten, 29 November 2026
+
+- **The build is measured faster than its budgets on every preset and both
+  renderers** (developer evidence; players need to do nothing). The first full
+  run of the release gate, on the reference laptop at 2560x1440, passed all 42
+  budgets: Ultra runs 123 to 198 frames a second, Quality 183 to 257 and
+  Enhanced 220 to 305 across the seven test scenes, 5 to 46% faster than when
+  the budgets were set on 9 November. The budgets are now set from this run,
+  so that gain is what the gate protects from here on.
+- **Shadow maps have a declared cost.** At Ultra they add 11 to 12% to a frame
+  over the original stencil shadows in the two heaviest indoor maps, on both
+  renderers, against a declared limit of 20%. When this work began they were
+  three fifths of the frame there. The shadow-mapped picture keeps 98 to 99.5%
+  of the shadow the original draws.
+- **First-use hitches are down to one frame.** The first shot, explosion,
+  scope, flashlight and weapon pick-up of a level each cost 9 to 23 ms at their
+  worst, where the old Ultra took 64 to 95 ms on OpenGL, and the regular
+  100 ms hitches in Nexus Hub are gone. A declared ceiling of 33 ms is now
+  checked by `performance_suite.py hitch`.
+- **Against 0.13.2 at its settings:** OpenGL is 4 to 13% faster on average in
+  every scene; its slowest frames are still less even than 0.13.2's when the
+  frame rate is uncapped. Vulkan is 9 to 20% slower, almost all of it two
+  effects the old Vulkan renderer did not draw (soft particles and the
+  heat-haze fix); with those off it is within 1 to 7%.
+- Still open, and why: the uneven uncapped frames on OpenGL and the last few
+  percent on Vulkan (FPS-06); a 40 to 100 ms pause about once a minute in the
+  input-event pump that 0.13.2 shows at the same rate on this machine, whose
+  cause there is not found (FPS-07); and processor-side cost (FPS-08).
+- Evidence: 234 fullscreen launches in five hours on build `g31640258`;
+  [performance report sections 32 to 35](performance-report.md#32-shadow-map-cost-at-the-re-tiered-ultra-fps-03-closed-29-november-2026).
+
 ## Integrated graphics start at Low, and the low presets run half again as fast, 29 November 2026
 
 - **A PC with only integrated graphics is now recommended Low.** Auto-Detect

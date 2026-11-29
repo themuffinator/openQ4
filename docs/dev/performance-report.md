@@ -1171,10 +1171,13 @@ file with the release notes, saying in the notes what got slower and why.
 
 Two rules of the plan are still applied by hand:
 
-- **New hitch classes.** `hitch_firstuse` is not a timed scenario and has no budget.
-  Before a release, run it (`run --scenarios hitch_firstuse`) and compare the report's
-  **First-use events** table with section 5; a frame above twice the median that the
-  catalog does not have blocks the release like a failed budget.
+- **First-use hitches.** `hitch_firstuse` is not a timed scenario, so the gate does
+  not run it. Before a release, run it on both renderers
+  (`run --scenarios hitch_firstuse --config ...`) and check it:
+  `python tools/tests/performance_suite.py hitch --runs <those runs>` fails when a
+  first-use event's longest frame is over its declared ceiling (33 ms, the
+  `hitchCeilings` block of the budget file; section 33). A long frame of a kind
+  section 33 does not list blocks the release like a failed budget.
 - **Per-system budgets.** Game tic, renderer front end, backend submit, GPU, sound
   update and HUD have no declared millisecond budgets yet. Until they do, a system
   that grows in the `profileFrameWork` phase means or the `r_rendererMetrics 1`
@@ -1275,7 +1278,8 @@ These are the frame-time budgets of the current presets on the reference machine
 RTX 4060 Laptop of section 2, fullscreen 2560x1440, frame cap and vsync off. They are
 regression ceilings for the build as it stands, not targets: no tier holds 220 / 180 in
 every scene. FPS-02 has since re-tiered the presets and redeclared the budgets (section
-11); [`performance-budgets.json`](performance-budgets.json) holds section 11's budgets,
+11), and the first full gate redeclared them again on 29 November 2026 (section 35);
+[`performance-budgets.json`](performance-budgets.json) holds section 35's budgets,
 and the tables below remain the record of the presets before the re-tier. The FPS-01
 Ultra recipe lives on as the Maximum preset, so section 10.1 is what Maximum costs.
 
@@ -1372,8 +1376,9 @@ FPS-02 rebuilt Enhanced, Quality and Ultra so that each holds a declared frame-r
 class on the reference machine, kept the previous Ultra recipe as an explicit
 everything-on preset named **Maximum** that carries no frame-rate target, and
 redeclared the budgets of section 10 from the re-tiered build. The machine-readable
-budgets in [`performance-budgets.json`](performance-budgets.json) are now this
-section's.
+budgets in [`performance-budgets.json`](performance-budgets.json) were this
+section's until 29 November 2026, when the first full gate passed against them and
+redeclared them from its own runs (section 35).
 
 ### 11.1 Refresh classes
 
@@ -4289,3 +4294,292 @@ FPS-08's game-tic and front-end cost and not a preset's.
 
 **Lead.** At Performance on an integrated GPU the portal-sky view still copies
 its depth for the soft particles drawn in it (1.8 ms on the Iris Xe).
+
+
+## 32. Shadow-map cost at the re-tiered Ultra (FPS-03 closed), 29 November 2026
+
+FPS-03 opened with shadow maps at 33 of the old Ultra's 54 ms in hub2. Its
+closure asks for a declared share of the re-tiered Ultra frame in hub2 and
+storage2 on both backends, and pictures at the reference poses.
+
+### 32.1 The declared share
+
+**Shadow maps add at most 20% to the Ultra frame over the same lights drawn
+with stencil shadows, in hub2 and storage2, on both renderers.** The share is
+the toggle `r_useShadowMap 0` in a fullscreen ladder, priced against the base
+windows either side of it. It is declared by hand in
+[`performance-budgets.json`](performance-budgets.json) (`shadowMapShare`), which
+`budgets` carries over when it rewrites the file.
+
+Measured fullscreen at 2560x1440 (build `g31640258`, one ladder per scene and
+renderer, 12 s windows):
+
+| Scene, renderer | Ultra frame | Stencil instead of maps | Share | No shadows at all |
+| --- | ---: | ---: | ---: | ---: |
+| hub2, OpenGL | 6.43 ms | -0.69 ms | 10.7% | -1.35 ms (21.0%) |
+| hub2, Vulkan | 7.20 ms | -0.86 ms | 12.0% | -2.05 ms (28.4%) |
+| storage2, OpenGL | 7.13 to 8.88 ms | -0.84 ms | 11.7% | -2.23 ms (25.9%) |
+| storage2, Vulkan | 8.09 to 9.71 ms | -0.92 ms | 11.4% | -2.07 ms (22.0%) |
+
+storage2's base windows drift with its scripted alarm; each toggle is priced
+against its own neighbours. The same toggles in a hidden window with the cap
+lifted (section 31.2) read 1.0 to 1.25 ms of GPU frame, 15 to 18% of about
+7 ms, and the Vulkan phase timer puts the map passes themselves at 1.46 ms in
+hub2 (1.13 ms reading cached maps into the view, 0.28 ms composing live
+casters, 0.04 ms of point cubes drawn).
+
+### 32.2 Pictures
+
+Ultra, game stopped, HUD and gun hidden, three captures from one pose: the
+preset, `r_useShadowMap 0` and `r_shadows 0`. Shadow is where a picture is more
+than 10 levels of 255 darker than the unshadowed one.
+
+| Scene | Stencil's shadow, share of the view | Mapped keeps of it: OpenGL | Vulkan | Mapped adds, share of the view |
+| --- | ---: | ---: | ---: | ---: |
+| hub2 | 6.4% | 97.8% | 97.9% | 0.64% |
+| Air Defense 1 | 5.2 to 10.5% | 98.6% | 99.3% | 0.06 to 0.32% |
+| convoy1 | 24.0% | 99.3% | 99.5% | 0.17 to 0.18% |
+| storage2 | 0.0% | identical | identical | 0.00% |
+
+What the mapped picture does not keep is the soft edge: 0.07 to 0.17% of the
+view. storage2's reference pose shows no shadow at all, and its mapped and
+stencil pictures are equal in every pixel; three more poses there show under
+1% of shadow and lights that keep flickering with the game stopped, so that
+map says nothing about shadows from a still picture. Its shadows were checked
+when they were fixed (the alarm lights, 11 November).
+
+### 32.3 Enhanced and point lights
+
+Enhanced maps projected and parallel lights and leaves point lights on stencil
+volumes. Mapping them too (`r_shadowMapPointLights 1`), fullscreen:
+
+| Scene | Enhanced: OpenGL | Vulkan | With point lights mapped: OpenGL | Vulkan |
+| --- | ---: | ---: | ---: | ---: |
+| hub2 | 3.34 ms (299 fps) | 3.49 ms (287 fps) | 4.89 ms (204 fps) | 5.54 ms (181 fps) |
+| storage2 | 3.29 ms | 3.37 ms | 3.31 ms | 3.46 ms |
+| combat wave | 4.45 ms | 4.55 ms | 4.82 ms | 4.67 ms |
+
+Enhanced could map its point lights and stay inside its 144 / 90 class even in
+hub2, the densest cluster in the campaign, at a cost of 1.5 to 2.0 ms there
+and under 0.4 ms elsewhere. The ladder of 27 November keeps Enhanced as it is;
+a player who wants it sets Shadows to Medium. No preset changed.
+
+### 32.4 What was set aside
+
+One static cube for both ownerships of a composed Vulkan light (4 of 24 fresh
+maps on the walk that measured it), per-face cube culling (0.07 to 0.16 ms of
+all cube work) and static-world volumes under mapped lights (kept, so the
+stencil fallback stays instant) were measured earlier and not built. Nothing
+else is open under FPS-03.
+
+
+## 33. The hitch catalog again (FPS-07), 29 November 2026
+
+Section 5 catalogued the hitches of the old Ultra. The same scenario and a
+survey of every frame of the gate's runs, on build `g31640258`, fullscreen.
+
+### 33.1 First-use events
+
+`hitch_firstuse`, two launches per preset and renderer; the longest frame of
+each event's window, as the frame's own work:
+
+| Event | OpenGL Ultra | OpenGL Quality | Vulkan Ultra | Vulkan Quality | Section 5, old Ultra on OpenGL |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `give all` | 17.7 ms | 13.8 ms | 14.3 ms | 14.6 ms | 63.6 ms |
+| first explosion | 14.0 ms | 12.4 ms | 15.1 ms | 10.3 ms | 79.3 ms |
+| first shot | 15.5 ms | 10.3 ms | 10.7 ms | 22.6 ms | 94.5 ms |
+| scope overlay | 13.6 ms | 14.7 ms | 15.3 ms | 8.6 ms | 89.9 ms |
+| flashlight | 16.1 ms | 11.0 ms | 10.8 ms | 9.4 ms | 79.6 ms |
+| first spawn of a gladiator | 200.7 ms | 197.3 ms | 182.9 ms | 186.7 ms | 226.9 ms |
+| first spawn of a light tank | 114.3 ms | 112.9 ms | 119.6 ms | 112.2 ms | 175.7 ms |
+
+The window medians are 5.4 to 9.6 ms, so a first use now costs at most one
+extra frame's worth of time. **Declared ceiling: 33 ms** (two frames at
+60 Hz) for the five first-use events, in `performance-budgets.json`
+(`hitchCeilings`), checked by
+
+```
+python tools/tests/performance_suite.py hitch --runs <hitch_firstuse runs>
+```
+
+which passes on both renderers (20 pass, 8 exempt). The two spawns are exempt
+and stay in the table: the time is the console `spawn` command loading a class
+the map did not precache (105 to 190 ms in the `commands` phase, the same on
+0.13.2). Campaign spawners precache what they spawn, through their `def_`
+keys at map load, so play does not take that path.
+
+### 33.2 Sustained spikes
+
+Every frame of the gate's Ultra launches (about 390,000 frames):
+
+- **The hub2 point-shadow frames are gone.** Section 5 had 100 to 124 ms
+  frames at the same sweep direction every turn. hub2 at Ultra on OpenGL now
+  has no frame above 25 ms in 14,515 warm frames (longest 12.3 ms); on Vulkan
+  only the event frames below.
+- **The level transition** draws no frame above 16 ms on either renderer.
+- **One class is left: a frame of 40 to 100 ms in the event pump about once a
+  minute.** 94 frames in the gate's 234 passes have more than 20 ms in the
+  `events` phase, at no particular offset into a pass, on both renderers and
+  at every preset. It is not a regression and not the renderer: the 0.13.2
+  build has them at the same rate in the same campaign (one per 58 to 62 s
+  against one per 54 to 62 s), they occur in a hidden window, and they occur
+  with gamepads switched off (`in_joystick 0`: 2 in 186 s against 3). The
+  storage2 frame of section 5 (134 ms of events) is this class. What on the
+  machine sends the window something that takes that long to answer is not
+  identified: an overlay or peripheral tool hooking the message pump is the
+  likely kind of cause, and a run with such software closed would tell. Until
+  then FPS-07 stays open on this one class.
+
+### 33.3 Load-time classes and their budgets
+
+The classes that the loading work (21 and 28 November) left, each measured
+there, are declared as they stand. None occurs in play.
+
+| Class | Budget | Where |
+| --- | ---: | --- |
+| Building a retained menu document for the first time | 80 ms | menus and loads |
+| A single large read or animation | 60 ms | loads |
+| A multiplayer client's first frame | 240 ms | the hand-off out of a load |
+| First frame after a renderer restart | 1.7 s | applying a setting that needs one |
+
+
+## 34. Against 0.13.2 at its own settings (FPS-06), 29 November 2026
+
+The first fullscreen comparison since the HUD and depth-capture work: build
+`g31640258` at `eq-0132-ultra` against the 0.13.2 rebuild at its Ultra, the
+seven timed scenes, two launches each, interleaved, warm passes. On Vulkan a
+third configuration, `eq-0132-ultra-work`, also turns off soft particles and
+the heat-haze depth test, the two effects that read a copy of the scene depth
+and that 0.13.2's Vulkan backend did not draw. The cvars the two builds share
+were diffed again at these settings: nothing else that reaches the renderer
+differs.
+
+### 34.1 OpenGL
+
+| Scene | 0.13.2 mean / p99 | Current mean / p99 | Mean | p99 |
+| --- | ---: | ---: | ---: | ---: |
+| outdoor_airdefense1 | 4.97 / 7.51 ms | 4.57 / 9.06 ms | -8.0% | +20.6% |
+| outdoor_convoy1 | 5.72 / 7.20 ms | 5.20 / 7.63 ms | -9.0% | +6.0% |
+| combat_airdefense1 | 7.05 / 9.38 ms | 6.78 / 13.08 ms | -3.9% | +39.5% |
+| effects_airdefense1 | 7.11 / 9.49 ms | 6.80 / 11.35 ms | -4.4% | +19.6% |
+| indoor_storage2 | 3.08 / 4.48 ms | 2.69 / 5.05 ms | -12.8% | +12.9% |
+| indoor_hub2 | 4.25 / 6.46 ms | 3.97 / 6.76 ms | -6.7% | +4.6% |
+| vehicle_walker | 4.35 / 5.47 ms | 3.83 / 5.38 ms | -11.8% | -1.6% |
+
+The current build is faster on average in every scene, by 4 to 13%. Its p99 is
+inside the 10% bound in three scenes and outside it in four. The cause is the
+shape of the frame times, not a slower frame:
+
+| combat_airdefense1 | Frames with a game tic: draw | Other frames: draw |
+| --- | ---: | ---: |
+| 0.13.2 | 5.71 ms | 6.50 ms |
+| Current | 7.74 ms | 4.81 ms |
+
+0.13.2 was bound by the GPU on every frame, so its frames were even at about
+7.3 ms. The current build draws a frame without a game tic in 4.8 ms, and a
+frame with one, which carries the new poses, particles and shadow volumes, in
+7.7 ms: four frames in ten at these frame rates. Its p99 is the slow kind of
+frame. Under a 60 Hz cap, where every frame carries a tic, the current build's
+work per frame is lower than 0.13.2's at the median and in the tail (6.17 and
+11.92 ms against 7.27 and 17.51 ms, hidden window, combat wave). So an
+uncapped OpenGL player gets a higher frame rate than on 0.13.2 with less even
+frames, and a capped one gets shorter frames throughout. Evening the uncapped
+frames out means moving tic-frame work (pose and shadow-volume updates) off
+the frame that presents it, which is FPS-08's front end and REN-07's thread.
+
+### 34.2 Vulkan
+
+| Scene | 0.13.2 mean | Current, equal settings | Current, equal work | p99, equal work |
+| --- | ---: | ---: | ---: | ---: |
+| outdoor_airdefense1 | 4.45 ms | 5.12 ms (+15.2%) | 4.65 ms (+4.4%) | +4.0% |
+| outdoor_convoy1 | 5.11 ms | 5.62 ms (+10.0%) | 5.15 ms (+0.8%) | +1.2% |
+| combat_airdefense1 | 6.65 ms | 7.42 ms (+11.5%) | 6.92 ms (+4.0%) | +19.9% |
+| effects_airdefense1 | 6.53 ms | 7.86 ms (+20.3%) | 7.01 ms (+7.4%) | +13.5% |
+| indoor_storage2 | 2.78 ms | 3.03 ms (+8.9%) | 2.81 ms (+1.0%) | +1.8% |
+| indoor_hub2 | 4.00 ms | 4.36 ms (+9.2%) | 4.15 ms (+3.9%) | +3.5% |
+| vehicle_walker | 3.67 ms | 4.17 ms (+13.6%) | 3.75 ms (+2.3%) | +15.9% |
+
+At equal settings the current build is 9 to 20% slower. Of that, 0.2 to
+0.85 ms a frame is soft particles and the heat-haze depth test at eight
+samples: effects the 0.13.2 Vulkan backend did not draw, and that OpenGL has
+drawn in both builds. With those two off the difference is 0.03 to 0.48 ms,
+1 to 7%: inside the 3% bound in storage2, convoy1 and the walker, and 4 to 7%
+over 0.13.2 in the three Air Defense scenes and hub2. Frames are even on
+Vulkan (a tic frame and the others take the same time), so this remainder is
+GPU work in every frame. It is not attributed yet.
+
+### 34.3 Where FPS-06 stands
+
+Not closed: its bound is 3% on the mean and 10% on the p99 in every scene on
+both renderers.
+
+- OpenGL meets the mean everywhere with room, and misses the p99 in four
+  scenes for the reason in 34.1.
+- Vulkan at equal work misses the mean in four scenes by 1 to 4 points.
+- The retained HUD's composition and the depth capture's layout round trip,
+  the two components found before, are confirmed gone in fullscreen: storage2
+  on OpenGL, where the difference was first measured at +1.0 to 1.2 ms, is now
+  0.39 ms faster than 0.13.2.
+
+
+## 35. The first full gate, and the budgets redeclared (FPS-09), 29 November 2026
+
+`performance_suite.py gate` on the staged build of commit `31640258f` (clean
+tree), the reference machine, fullscreen 2560x1440: 132 launches, 126
+measured, none without a rendered frame, 161 minutes. **All 42 budgets
+passed** against the budgets of 9 November:
+
+| Tier | Mean against budget | p99 against budget | Average frame rate | 1% low | Class (average / 1% low) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ultra | -41.6% to -4.9% | -32.7% to -4.6% | 123 to 198 fps | 89 to 175 fps | 75 / 45 |
+| Quality | -46.1% to -3.6% | -45.8% to -8.7% | 183 to 257 fps | 113 to 226 fps | 100 / 60 |
+| Enhanced | -26.0% to +1.2% | -29.9% to +0.0% | 220 to 305 fps | 128 to 265 fps | 144 / 90 |
+
+The build is faster than its budgets by up to 46% (hub2 at Quality on OpenGL,
+8.30 to 4.47 ms), mostly the shadow-map, effects and renderer rounds since 9
+November. Budgets that loose would let a third of that be lost unnoticed, so
+they are redeclared from this run's 126 launches (`budgets`), with the same
+tolerances; the redeclared file passes its own runs. Every tier is far inside
+its refresh class, which is the owner's room to spend on quality if wanted.
+
+**Ultra**
+
+| Scenario | gl mean ms (fps) | gl p99 ms (1% low) | gl gate mean / p99 ms | vk mean ms (fps) | vk p99 ms (1% low) | vk gate mean / p99 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| outdoor_airdefense1 | 5.71 (175) | 7.91 (126) | 6.00 / 8.70 | 5.61 (178) | 7.12 (140) | 5.89 / 7.83 |
+| outdoor_convoy1 | 7.06 (142) | 10.39 (96) | 7.41 / 11.43 | 7.20 (139) | 8.59 (116) | 7.56 / 9.45 |
+| combat_airdefense1 | 7.35 (136) | 11.23 (89) | 7.72 / 12.35 | 7.41 (135) | 8.68 (115) | 7.78 / 9.55 |
+| effects_airdefense1 | 7.32 (137) | 11.11 (90) | 7.69 / 12.22 | 7.39 (135) | 8.70 (115) | 7.76 / 9.57 |
+| indoor_storage2 | 7.28 (137) | 10.94 (91) | 7.64 / 12.03 | 8.15 (123) | 10.29 (97) | 8.56 / 11.32 |
+| indoor_hub2 | 6.41 (156) | 9.93 (101) | 6.73 / 10.92 | 7.08 (141) | 8.87 (113) | 7.43 / 9.76 |
+| vehicle_walker | 5.19 (193) (single pass) | 6.37 (157) | 5.45 / 7.01 | 5.06 (198) (single pass) | 5.71 (175) | 5.31 / 6.28 |
+
+**Quality**
+
+| Scenario | gl mean ms (fps) | gl p99 ms (1% low) | gl gate mean / p99 ms | vk mean ms (fps) | vk p99 ms (1% low) | vk gate mean / p99 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| outdoor_airdefense1 | 4.39 (228) | 6.75 (148) | 4.61 / 7.42 | 4.57 (219) | 5.99 (167) | 4.80 / 6.59 |
+| outdoor_convoy1 | 4.76 (210) | 7.21 (139) | 5.00 / 7.93 | 5.10 (196) | 6.03 (166) | 5.36 / 6.63 |
+| combat_airdefense1 | 5.33 (188) | 8.87 (113) | 5.60 / 9.76 | 5.47 (183) | 7.41 (135) | 5.74 / 8.15 |
+| effects_airdefense1 | 5.25 (190) | 8.63 (116) | 5.51 / 9.49 | 5.37 (186) | 6.97 (144) | 5.64 / 7.67 |
+| indoor_storage2 | 3.99 (251) | 6.12 (164) | 4.19 / 6.73 | 4.26 (235) | 5.02 (199) | 4.47 / 5.52 |
+| indoor_hub2 | 4.47 (224) | 6.14 (163) | 4.69 / 6.75 | 4.74 (211) | 5.63 (178) | 4.98 / 6.19 |
+| vehicle_walker | 3.89 (257) (single pass) | 5.11 (196) | 4.08 / 5.62 | 4.04 (248) (single pass) | 4.43 (226) | 4.24 / 4.87 |
+
+**Enhanced**
+
+| Scenario | gl mean ms (fps) | gl p99 ms (1% low) | gl gate mean / p99 ms | vk mean ms (fps) | vk p99 ms (1% low) | vk gate mean / p99 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| outdoor_airdefense1 | 3.85 (260) | 6.22 (161) | 4.04 / 6.84 | 3.88 (258) | 4.83 (207) | 4.07 / 5.31 |
+| outdoor_convoy1 | 3.75 (267) | 6.25 (160) | 3.94 / 6.88 | 3.81 (262) | 4.40 (227) | 4.00 / 4.84 |
+| combat_airdefense1 | 4.46 (224) | 7.83 (128) | 4.68 / 8.61 | 4.55 (220) | 7.26 (138) | 4.78 / 7.99 |
+| effects_airdefense1 | 4.49 (223) | 7.44 (134) | 4.71 / 8.18 | 4.46 (224) | 5.99 (167) | 4.68 / 6.59 |
+| indoor_storage2 | 3.28 (305) | 5.39 (186) | 3.44 / 5.93 | 3.35 (299) | 3.89 (257) | 3.52 / 4.28 |
+| indoor_hub2 | 3.36 (298) | 5.19 (193) | 3.53 / 5.71 | 3.47 (288) | 4.14 (242) | 3.64 / 4.55 |
+| vehicle_walker | 3.36 (298) (single pass) | 4.51 (222) | 3.53 / 4.96 | 3.38 (296) (single pass) | 3.77 (265) | 3.55 / 4.15 |
+
+The record of the run (`gate.json`, with the build's SHA-256 and every row) is
+in `.tmp/perf-suite/campaign-20261129/gate/`. It is not a release's record:
+no version is assigned to this commit. The next release commits its own as
+`docs/dev/releases/vX.Y.Z.performance.json`, which the release workflow
+requires.
