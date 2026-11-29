@@ -491,6 +491,9 @@ climb from calm to alarm in the squad.
 with nervous energy that speeds him up when he is afraid. He must still hold a
 clinical calm for his patient report.
 
+**Voice.** Re-voiced on 29 November 2026 with a voice the user designed from
+this brief; see [Mitchell re-voiced](voice-generation-breakdown.md#mitchell-re-voiced).
+
 ### Vansen
 
 **Identity.** The pilot of dropship Falcon (m01) and gunship Falcon 1

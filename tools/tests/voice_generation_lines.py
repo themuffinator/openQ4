@@ -19,7 +19,7 @@ Always checked, from the repository alone:
   installed and wired the same way; a line both spoken and played by radio has
   a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
 - the Markswell group has his 189 lines, dry or through the radio as each one
-  plays, installed and wired the same way;
+  plays, installed and wired the same way, and the Mitchell group his 72;
 - the radio preset carries retail's measured curve, drive and keys;
 - docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell,
   Strauss and Tak entries;
@@ -52,6 +52,7 @@ DARN = "Awakening Darnell re-voiced"
 STRAUSS = "Awakening Strauss re-voiced"
 TAK = "Awakening Tak re-voiced"
 MARKS = "Awakening Markswell re-voiced"
+MITCH = "Awakening Mitchell re-voiced"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -284,6 +285,21 @@ def main() -> int:
     if doc.find("#### " + MARKS) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(marks)] != [l["id"] for l in marks]:
         fail(f"{DOC.name}: the {MARKS} table does not list the JSON's entries in order")
     check_installed_voice(marks, "markswell")
+
+    mitch = [l for l in data["lines"] if l["group"] == MITCH]
+    if len(mitch) != 72 or not data.get("voices", {}).get("mitchell", {}).get("visemes"):
+        fail(f"{MITCH}: expected his 72 lines and a mitchell profile with visemes, found {len(mitch)}")
+    for line in mitch:
+        if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Mitchell line is dry or radio and replaces its own shader")
+        if not line["target"].startswith("sound/vo_openq4/mitchell/"):
+            fail(f"{line['id']}: speech must live under sound/vo_openq4/mitchell/")
+    if sum(l["preset"] == "radio" for l in mitch) < 10:
+        fail(f"{MITCH}: every line a radio plays (10) must go through the radio")
+    table = doc[doc.find("#### " + MITCH):]
+    if doc.find("#### " + MITCH) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(mitch)] != [l["id"] for l in mitch]:
+        fail(f"{DOC.name}: the {MITCH} table does not list the JSON's entries in order")
+    check_installed_voice(mitch, "mitchell")
     # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
     for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
         if name not in tool:
@@ -292,7 +308,7 @@ def main() -> int:
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss + tak + marks if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak + marks + mitch if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

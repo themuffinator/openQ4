@@ -28,8 +28,9 @@ effects).
 | Awakening Strauss re-voiced | 25 | 2,918 | required, decided 29 November | Strauss (designed) |
 | Awakening Tak re-voiced | 365 | 19,644 | required, decided 29 November | Tak (designed), 138 lines through retail's radio |
 | Awakening Markswell re-voiced | 189 | 13,267 | required, decided 29 November | Markswell (designed), 105 lines through retail's radio |
-| **Required** | **859** | **45,852** | | |
-| **Everything** | **988 (+6 sound effects)** | **47,477** | | |
+| Awakening Mitchell re-voiced | 72 | 3,051 | required, decided 29 November | Mitchell (designed), 11 lines through retail's radio |
+| **Required** | **931** | **48,903** | | |
+| **Everything** | **1,060 (+6 sound effects)** | **50,528** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -612,10 +613,11 @@ curve, drive, correction and keys.
 - Nothing has been listened to: the takes, the picks, the lip sync and the
   radio are measured, not heard. 31 chosen takes, all shouted barks, reach full
   scale in ElevenLabs' own output.
-- About 90 radio lines of the alpha's actors (Vansen 31, Navajas 16,
+- About 80 radio lines of the alpha's actors (Vansen 31, Navajas 16,
   marines, Fox squad, pilots) are still dry; openQ4 ships none of their
   recordings, so the effect would have to be applied as the game plays them.
-  Markswell's 50 went through the radio with his re-voice.
+  Markswell's 50 and Mitchell's 10 went through the radio with their
+  re-voices.
 - openQ4's voices are not flagged `SSF_VO` (it follows the `sound/vo/` path);
   the dialogue path and the radio channel already route them as voice.
 - A save keeps the keys its level started with.
@@ -703,6 +705,81 @@ device, the setting given on every launch:
 **Limits.** Nothing has been listened to. A radio line from a speaker with no
 entity in the map loads when it first plays, in either voice. The rest are
 Tak's: a save keeps its level's keys; Vulkan, Linux and macOS were not run.
+
+## Mitchell re-voiced
+
+**Decision (the user, 29 November 2026).** Private Mitchell, Falcon's medic on
+his first tour, gets a new voice for all 72 of his lines, from the dropship
+crash to his death at the Pain Lord's machine in m05. The character brief is
+[The Awakening's characters](awakening-characters.md#mitchell).
+
+### The voice
+
+The profile is `voices.mitchell`. The user designed the voice in the
+ElevenLabs app; the account lists it as `generated`.
+
+- **Description** (the user's text): "A young American army medic in his early
+  twenties, on his first tour, frightened but always moving forward.
+  Soft-spoken, sincere light baritone: low and gentle when calm, boyish and
+  earnest, plain and polite, full of worried questions. When afraid his pitch
+  jumps sharply and his words tumble out fast and breathless. Treating the
+  wounded, he steadies into a quiet, clinical, reassuring calm. Compassionate
+  and honest, never macho or brash. Clean studio recording, no music or
+  background noise."
+- **Preview text:** original lines across his range: the clinical calm with a
+  patient, the fear rising, the resolve.
+- **Speech:** `eleven_v3`, stability 0.5, similarity 0.8, speed 1.05.
+  Stability 0.5, not Markswell's 1.0: his brief asks for the squad's biggest
+  climb from calm (138 Hz) to alarm (284 Hz), which 1.0 flattens. The drift
+  Strauss showed at 0.5 was away from a German accent; an American one is the
+  model's own.
+- **Performance tags** on 33 lines: `[shouting]` on short exclaimed barks;
+  pain and death tags on his three wordless lines and his strain at the
+  machine; and moods where the scene asks: `[nervous]` and `[frightened]`
+  going down into bio-processing, `[horrified]` at what the Strogg do there,
+  `[calm]` for his patient reports, `[sad]` for the marines he cannot save,
+  `[desperate]` at the machine.
+
+### How his lines play
+
+- **Radio, 11 lines:** the ten a `func_radiochatter` plays (the gunship's
+  cargo fire in m03, the prison doors in m04, the field generator in m05) and
+  his unplayed gunship call "Whoa, cargo fire!".
+- **Dry (`human`), 61 lines:** everything face to face. In m05 he speaks as
+  `$redshirt2`, and as `$mitchell_to_die` in his death scene; both carry his
+  keys, so both swap.
+
+### Generating
+
+`speak --takes 3` produced 216 takes (9,153 characters) on the paid plan.
+Each line's take is the one nearest the alpha's in length
+(`.tmp/voice/mitchell/picks.json`): a median 1.13 times the original,
+0.82-2.09, the longest his broken-off half sentences and one-word calls. A
+sweep found no take silent or cut short; 11 chosen takes, his shouts and
+screams, reach full scale in the generated audio itself. The installed takes
+run 0.64-6.00 s, 2.5 minutes in all, at -12.9 to -10.5 dBFS while speaking,
+peaks -3.8 to -0.5 dBFS, 2.4 MB.
+
+### In the game (29 November 2026)
+
+- **Audio.** 72 Ogg Vorbis takes under `sound/vo_openq4/mitchell/`, declared in
+  `sound/openq4_mitchell.sndshd` with captions and retimed visemes in
+  `lipsync/openq4_mitchell.lipsync` (pak3's required files).
+- **The swap** is the re-voiced characters' table, fifth row, with its own
+  setting, `g_awakeningMitchellVoice` (saved, on).
+
+Validation, hidden Windows x64 runtime from this tree
+(`.tmp/runtime/awakening-tak`, savepath `.tmp/voice/mitchell/save`), no sound
+device, the setting given on every launch:
+
+| Probe | Result |
+| --- | --- |
+| `mt_m05` | In bio-processing, `$redshirt2` (Mitchell until his death scene) plays `oq4_vo_mitch_nahafraid` face to face and `$mitchell_to_die` his death cry, `oq4_vo_mitch_arrrg`; the radio plays `oq4_vo_mitch_dektryblow`. No new warnings. |
+| `mt_m05off` | `g_awakeningMitchellVoice 0`: the same calls play the alpha's `vo_mitch_*`. |
+| `mt_m03` | The gunship's radio plays `oq4_vo_mitch_damnrazor` and the unplayed `oq4_vo_mitch_whoacargo`. |
+
+**Limits.** Nothing has been listened to. The rest are Tak's: a save keeps
+its level's keys; Vulkan, Linux and macOS were not run.
 
 ## Retail Quake 4's radio
 
@@ -1896,3 +1973,80 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_marks_dek3min` | markswell | [urgent] Dekard, you've got less than three minutes to get the hell outta there! | radio; m09_valk; plays by radio; original 2.57 s |
 | `vo_marks_dek2min` | markswell | [urgent] Dekard, you've only got two minutes to get out of there! | radio; m09_valk; plays by radio; original 2.12 s |
 | `vo_marks_30sec` | markswell | [shouting] 30 seconds! | radio; m09_valk; plays by radio; original 0.88 s |
+
+#### Awakening Mitchell re-voiced (72 clips, 3051 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_mitch_heydarn` | mitchell | [nervous] Hey Darnell, you think those EMP jockeys will actually get the job done? | human; m01_stranarus_trench; original 3.38 s |
+| `vo_mitch_dnttellwetk` | mitchell | [nervous] Don't tell me we're already takin' fire. | human; m01_stranarus_trench; original 2.31 s |
+| `vo_mitch_grabhand` | mitchell | [shouting] Grab my hand! | human; m01_stranarus_trench; original 1.4 s |
+| `vo_mitch_ltshldjam` | mitchell | [panicked] Lieutenant! The shoulder harnesses are jammed. | human; m01_stranarus_trench; original 2.53 s |
+| `vo_mitch_therenothing2` | mitchell | [sad] There's nothing I can do for him. | human; m01_stranarus_trench; original 1.59 s |
+| `vo_mitch_mostmed` | mitchell | Most of my medical equipment blew out when our dropship was hit. | human; m01_stranarus_trench, Mitchell +use; original 2.88 s |
+| `vo_mitch_ivedoneall` | mitchell | I've done all I can for these guys without my equipment. | human; m01_stranarus_trench, Mitchell +use; original 2.44 s |
+| `vo_mitch_keepeyeatlas` | mitchell | Keep an eye out for the Atlas or Hades medics. | human; m01_stranarus_trench, Mitchell +use; original 2.15 s |
+| `vo_mitch_termbetter` | mitchell | This terminal better be the one, we need to get the hell outta here. | human; m02_trian; original 2.91 s |
+| `vo_mitch_thereanother` | mitchell | [shouting] There's another one! | human; m02_trian; original 1.07 s |
+| `vo_mitch_pain` | mitchell | [grunts in pain] Urrggh! | human; m02_trian; original 0.99 s |
+| `vo_mitch_cntholdlng` | mitchell | [strained] I can't hold on much longer. | human; m02_trian; original 2.28 s |
+| `vo_mitch_pain2` | mitchell | [grunts in pain] Ugh! | human; m02_trian; original 0.99 s |
+| `vo_mitch_aswell` | mitchell | [calm] As well as can be expected with three holes in his abdomen. I've got him sedated but we need to keep a close eye on his vitals. | human; m03_airassault; original 5.86 s |
+| `vo_mitch_gladfalc` | mitchell | [relieved] I'm glad to be back on board the Falcon. I'll take a heavy gunship over those dropships any day. | human; m03_airassault; original 4.39 s |
+| `vo_mitch_holyshit` | mitchell | [shocked] Holy shit?! We committed more than half our ground forces to those objectives. | human; m03_airassault; original 3.58 s |
+| `vo_mitch_soundsside` | mitchell | Sounds like I've been sidelined. | human; m03_airassault, Mitchell +use; original 1.95 s |
+| `vo_mitch_guessshort` | mitchell | I guess being shorthanded, we can't afford to lose the only medic. | human; m03_airassault, Mitchell +use; original 2.95 s |
+| `vo_mitch_roger1` | mitchell | Roger. | radio; m03_airassault; plays by radio; original 0.88 s |
+| `vo_mitch_trianthrupt` | mitchell | [panicked] The Trianthinide cargo just ruptured, we've got shrapnel all over the place down here! | radio; m03_airassault; plays by radio; original 3.45 s |
+| `vo_mitch_damnrazor` | mitchell | [alarmed] Damn! Our guest from Razor squad just took some shrapnel! | radio; m03_airassault; plays by radio; original 2.79 s |
+| `vo_mitch_navayouneedmed` | mitchell | Navajas, you need medical? | radio; m03_airassault; plays by radio; original 1.21 s |
+| `vo_mitch_whoacargo` | mitchell | [shouting] Whoa, cargo fire! | radio; m03_airassault; original 1.82 s |
+| `vo_mitch_onit` | mitchell | On it. | human; m04_prison; original 0.47 s |
+| `vo_mitch_doorsec` | mitchell | Door secure. | radio; m04_prison; plays by radio; original 0.93 s |
+| `vo_mitch_letshell` | mitchell | Let's get the hell outta here then, get to Strauss... | radio; m04_prison; plays by radio; original 2.0 s |
+| `vo_mitch_theresome` | mitchell | There's something coming up that lift | human; m04_prison; original 1.28 s |
+| `vo_mitch_whathelldo` | mitchell | [nervous] What the hell do they do down here? | human; m05_bio; original 1.76 s |
+| `vo_mitch_youheartht` | mitchell | [nervous] You hear that? | human; m05_bio; original 0.74 s |
+| `vo_mitch_thatsndmar` | mitchell | [frightened] That... That sounded like marines. | human; m05_bio; original 1.81 s |
+| `vo_mitch_butthose` | mitchell | [horrified] But those screams. I... | human; m05_bio; original 0.92 s |
+| `vo_mitch_nahafraid` | mitchell | [nervous] Nah, I'm afraid of what's in it. | human; m05_bio; original 1.44 s |
+| `vo_mitch_wegonna` | mitchell | We're gonna have to find a way into that control room. | human; m05_bio; original 2.1 s |
+| `vo_mitch_thereexhaust` | mitchell | There should be an exhaust vent somewhere for that field generator | radio; m05_bio; plays by radio; original 2.41 s |
+| `vo_mitch_deklookex` | mitchell | Dekard, look for an exhaust vent attached to that field generator | radio; m05_bio; plays by radio; original 2.91 s |
+| `vo_mitch_dektryblow` | mitchell | Dekard, try blowing up the field generator, it's in there somewhere! | radio; m05_bio; plays by radio; original 3.2 s |
+| `vo_mitch_damnmarst` | mitchell | [sad] Damn, that marine didn't stand a chance. I couldn't do anything for him. | human; m05_bio; original 3.47 s |
+| `vo_mitch_wowcanyou` | mitchell | [uneasy] Wow, can you imagine what goes on in this place? | human; m05_bio, Mitchell +use; original 2.53 s |
+| `vo_mitch_oncewe` | mitchell | Once we find Strauss, I'll feel much better. | human; m05_bio, Mitchell +use; original 2.14 s |
+| `vo_mitch_icantwait` | mitchell | I can't wait to get the hell outta here. | human; m05_bio, Mitchell +use; original 1.58 s |
+| `vo_mitch_fieldgen` | mitchell | Field generator is down Dekard. Good work. | radio; m05_bio; plays by radio; original 2.05 s |
+| `vo_mitch_whatdonestrg` | mitchell | [horrified] What have they done? How can the Strogg do this? | human; m05_bio; original 2.53 s |
+| `vo_mitch_nothinggd` | mitchell | [grim] Nothing good happens to humans in this place. | human; m05_bio; original 2.25 s |
+| `vo_mitch_theycom` | mitchell | They're coming. | human; m05_bio; original 0.65 s |
+| `vo_mitch_takeco` | mitchell | Take cover. | human; m05_bio; original 0.76 s |
+| `vo_mitch_covm` | mitchell | Cover me. | human; m05_bio; original 0.63 s |
+| `vo_mitch_underhvyfr` | mitchell | I'm under heavy fire. | human; m05_bio; original 1.19 s |
+| `vo_mitch_check6` | mitchell | Check your six. | human; m05_bio; original 0.95 s |
+| `vo_mitch_theyflnk` | mitchell | They're trying to flank. | human; m05_bio; original 1.11 s |
+| `vo_mitch_tolft` | mitchell | To the left. | human; m05_bio; original 0.82 s |
+| `vo_mitch_comingin` | mitchell | Coming in from the right. | human; m05_bio; original 1.02 s |
+| `vo_mitch_getdwn` | mitchell | [shouting] Get down! | human; m05_bio; original 0.88 s |
+| `vo_mitch_chkdoor` | mitchell | Check the door. | human; m05_bio; original 0.96 s |
+| `vo_mitch_mitchhowget` | mitchell | [surprised] Mitchell, Dekard, Falcon squad...how did you get down here? | human; m05_bio; original 2.98 s |
+| `vo_mitch_somestim` | mitchell | [calm] Some stims and a medpak and he'll come around | human; m05_bio; original 2.1 s |
+| `vo_mitch_therestrss` | mitchell | There's Strauss, we need to try and get him down | human; m05_bio; original 2.0 s |
+| `vo_mitch_dektrystop` | mitchell | Dekard, try to stop or slow down this machine! | human; m05_bio; original 2.55 s |
+| `vo_mitch_budge` | mitchell | [straining hard] Arrghh... It won't budge! | human; m05_bio; original 1.54 s |
+| `vo_mitch_gethim` | mitchell | [desperate] I can't get him out! | human; m05_bio; original 1.06 s |
+| `vo_mitch_needfollw` | mitchell | We need to follow him! Let's go Dekard! | human; m05_bio; original 1.83 s |
+| `vo_mitch_thereheis` | mitchell | There he is. | human; m05_bio; original 0.78 s |
+| `vo_mitch_iseehim` | mitchell | I see him | human; m05_bio; original 0.72 s |
+| `vo_mitch_therestrss2` | mitchell | There's Strauss. | human; m05_bio; original 0.96 s |
+| `vo_mitch_gotletout` | mitchell | It's got to let out somewhere! | human; m05_bio; original 1.33 s |
+| `vo_mitch_wecangetst` | mitchell | Here, we can get Strauss out here. | human; m05_bio; original 1.63 s |
+| `vo_mitch_whathll` | mitchell | [shocked] What the hell? | human; m05_bio; original 0.93 s |
+| `vo_mitch_arrrg` | mitchell | [screams in agony] Arrrghhh! | human; m05_bio; original 1.01 s |
+| `vo_mitch_needtogetdown` | mitchell | There's Strauss, we need to get down there! | human; m05_bio; original 1.58 s |
+| `vo_mitch_stopmachine` | mitchell | [desperate] Damnit, I can't stop this machine! | human; m05_bio; original 1.71 s |
+| `vo_mitch_letout` | mitchell | This machine has to let out somewhere, we need to follow him. | human; m05_bio; original 2.3 s |
+| `vo_mitch_dooropen` | mitchell | I should be able to open this door so we can follow him | human; m05_bio; original 2.12 s |
+| `vo_mitch_there` | mitchell | [shouting] There! | human; m05_bio; original 0.34 s |

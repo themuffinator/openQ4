@@ -63,11 +63,13 @@
       "required_files": [
         "lipsync/openq4_darnell.lipsync",
         "lipsync/openq4_markswell.lipsync",
+        "lipsync/openq4_mitchell.lipsync",
         "lipsync/openq4_strauss.lipsync",
         "lipsync/openq4_tak.lipsync",
         "lipsync/openq4_valkaryne.lipsync",
         "sound/openq4_darnell.sndshd",
         "sound/openq4_markswell.sndshd",
+        "sound/openq4_mitchell.sndshd",
         "sound/openq4_strauss.sndshd",
         "sound/openq4_tak.sndshd",
         "sound/openq4_valkaryne.sndshd"

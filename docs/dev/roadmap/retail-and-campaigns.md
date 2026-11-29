@@ -363,6 +363,11 @@ Completion substeps must keep three forms of evidence distinct:
   alpha's radio lines remain dry. Probed hidden in m03, m04, m08 and m09;
   measured, not yet listened to. See
   [Markswell re-voiced](../voice-generation-breakdown.md#markswell-re-voiced).
+  Mitchell re-voiced, 29 November (user's request): all 72 of his lines in a
+  designed voice (`g_awakeningMitchellVoice`), 11 through the radio preset.
+  Probed hidden in m03 and m05, including his death scene's own entity;
+  measured, not yet listened to. See
+  [Mitchell re-voiced](../voice-generation-breakdown.md#mitchell-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

@@ -1,0 +1,434 @@
+// Captions for sound/openq4_mitchell.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync oq4_vo_mitch_heydarn
+{
+	text		"Hey Darnell, you think those EMP jockeys will actually get the job done?"
+	visemes	"english"	"x8a <hey> h5u EY7s <darnell> d5v AA5q r6q n4u EH16v l15t x29a <you> y10q UW6q <think> TH4p IH5q NG7r k2l <those> DH5y OW18t z11t <emp> EH11q m23x p8v <jockeys> j6s AA6q k5p IY25u z6t <will> w4q IH4q l4w <actually> AE7r k3f CH3s AH15x w2q AH5q l3x IY3q <get> g5n EH5q t5o <the> DH3s IY10s <job> j10n AA12y b2o <done> d5r AH9v n7t "
+}
+
+lipSync oq4_vo_mitch_dnttellwetk
+{
+	text		"Don't tell me we're already takin' fire."
+	visemes	"english"	"x11a <dont> d2y AA9v n5u t3q <tell> t5r EH5q l10w <me> m6w IY10s <were> w8q ER13s <already> AO12t l4u r8r EH7q d3u IY11s <takin> t11t AE19u k5p IH8q n14q <fire> f3r AY20z ER12v "
+}
+
+lipSync oq4_vo_mitch_grabhand
+{
+	text		"Grab my hand!"
+	visemes	"english"	"x19a <grab> g3x r7t AE4r b3t <my> m9x AY23x <hand> h5w AE33z n9p d3m x26a "
+}
+
+lipSync oq4_vo_mitch_ltshldjam
+{
+	text		"Lieutenant!  The shoulder harnesses are jammed."
+	visemes	"english"	"x13a <lieutenant> l1z UW1q t3t EH5z n2q AH1q n1i t1n x17a <the> DH4x IY5q x24a <shoulder> SH4u OW3r l3w d1w ER3r <harnesses> h10v AA4q r6q n5w AH6q s9s AH6q z9t <are> AA8q r12q <jammed> j11t AE30z m10p d5l x21a "
+}
+
+lipSync oq4_vo_mitch_therenothing2
+{
+	text		"There's nothing I can do for him."
+	visemes	"english"	"x15a <theres> DH3w EH4q r3q z6r <nothing> n8v AH13s TH5m IH9q NG8t <i> AY9s <can> k8n AE3q n8s <do> d3r UW14w <for> f6p AO11t r3q <him> h3r IH5q m12p x24a "
+}
+
+lipSync oq4_vo_mitch_mostmed
+{
+	text		"Most of my medical equipment blew out when our dropship was hit."
+	visemes	"english"	"x9a <most> m9r OW10r s3n t4o <of> AH8u v2u <my> m6v AY9q <medical> m4u EH5q d4k AH5q k4s AH5q l4p <equipment> IH4q k7p w3q IH4q p3q m4t AH3q n12s t3e <blew> b13q l9x UW16q <out> AW16v t3m <when> w4q EH3q n3o <our> AW4q ER14r <dropship> d3o r3q AA9s p5h SH8l IH7q p4k <was> w5q AA6q z13m <hit> h5o IH18v t7k "
+}
+
+lipSync oq4_vo_mitch_ivedoneall
+{
+	text		"I've done all I can for these guys without my equipment."
+	visemes	"english"	"x7a <ive> AY12u v7n <done> d3s AH11u n3t <all> AO10v l6x <i> AY10q <can> k8o AE10t n4q <for> f5g AO5q r5q <these> DH3r IY11s z4p <guys> g6t AY14v z3p <without> w4q IH3q TH6m AW14t t4n <my> m3s AY7q <equipment> IH7r k8l w4q IH3q p2q m5r AH3q n8m t3m x16a "
+}
+
+lipSync oq4_vo_mitch_keepeyeatlas
+{
+	text		"Keep an eye out for the Atlas or Hades medics."
+	visemes	"english"	"x2a <keep> k4s IY5r p2u <an> AE5q n5v <eye> AY17v <out> AW13u t3r <for> f7e AO4q r4q <the> DH5v IY9q <atlas> AE14s t7p l5x AH7q s12q <or> AO4q r6q <hades> h11s EY10q d4t IY11r z7r <medics> m6t EH10s d3q IH11s k5l s14q "
+}
+
+lipSync oq4_vo_mitch_termbetter
+{
+	text		"This terminal better be the one, we need to get the hell outta here."
+	visemes	"english"	"x6a <this> DH5s IH6s s2r <terminal> t11u ER13r m4v AH5q n5z AH4q l5v <better> b7u EH6q t4w ER9r <be> b5s IY8q <the> DH8w IY7q <one> w15t AH19u n12u <we> w3q IY9r <need> n2z IY6t d2v <to> t4z UW5q <get> g4x EH8s t4g <the> DH9w IY7q <hell> h9w EH4s l6y <outta> UW8q t8w AH17q <here> h2v IH17z r4q "
+}
+
+lipSync oq4_vo_mitch_thereanother
+{
+	text		"There's another one!"
+	visemes	"english"	"x8a <theres> DH4u EH3r r3q z3x <another> AH4q n5z AH11u DH3y ER9t <one> w3q AH15x n13q x36a "
+}
+
+lipSync oq4_vo_mitch_pain
+{
+	text		"Urrggh!"
+	visemes	"english"	"x11a <urrggh> ER60z r21r g8n x20a "
+}
+
+lipSync oq4_vo_mitch_cntholdlng
+{
+	text		"I can't hold on much longer."
+	visemes	"english"	"x20a <i> AY10z <cant> k9t AE20x n3x t4z <hold> h3y OW6s l7x d3v <on> AA17z n5n <much> m4s AH16t CH4l <longer> l12t AO14u NG6q g3r ER26z x32a "
+}
+
+lipSync oq4_vo_mitch_pain2
+{
+	text		"Ugh!"
+	visemes	"english"	"x9a <ugh> AH57z g6u x32a "
+}
+
+lipSync oq4_vo_mitch_aswell
+{
+	text		"As well as can be expected with three holes in his abdomen.  I've got him sedated but we need to keep a close eye on his vitals."
+	visemes	"english"	"<as> AE10q z8r <well> w2q EH2q l1y <as> AE4q z5o <can> k7p AE4q n5v <be> b4v IY7q <expected> IH7q k3i s4j p4n EH10s k3g t6q AH3q d9t <with> w5q IH8r DH3j <three> TH5q r5q IY10t <holes> h4s OW6q l15x z6q <in> IH5q n5s <his> h5s IH5q z8p <abdomen> AE11v b2l d3q OW3q m6t AH4q n8r x26a <ive> AY3t v1n EH1q x23a <got> g4t AA8q t4v <him> h3t IH3q m7q <sedated> s9p AH3q d6q EY13u t4s AH3q d10s <but> b9p AH3q t4q <we> w5q IY4q <need> n4x IY7r d5o <to> t7h UW2q <keep> k5p IY13t p4p <a> AH13q <close> k9p l3z OW9s s7r <eye> AY22w <on> AA2q n8p <his> h4p IH7q z7l <vitals> v5q IH12t t2n AO4q l6p z16p x21a "
+}
+
+lipSync oq4_vo_mitch_gladfalc
+{
+	text		"I'm glad to be back on board the Falcon.  I'll take a heavy gunship over those dropships any day."
+	visemes	"english"	"<im> IH1q m15v <glad> g7u l13x AE6q d4r <to> t4u UW4q <be> b5x IY7q <back> b5t AE22w k6p <on> AA7q n7q <board> b6t AO3q r3q d4x <the> DH10r IY3q <falcon> f3p AE6q l12u k5q AH5q n12r x25a <ill> IH3q l2s x21a <take> t5r EY11t k5s <a> AH8q <heavy> h12r EH5q v4r IY8q <gunship> g6r AH10r n6s SH9q IH9q p6q <over> OW8r v3u ER5q <those> DH8w OW10q z6q <dropships> d8s r5q AA14t p8h SH6n IH14s p4i s4n <any> EH3q n4t IY18w <day> d5o EY15t "
+}
+
+lipSync oq4_vo_mitch_holyshit
+{
+	text		"Holy shit?!   We committed more than half our ground forces to those objectives."
+	visemes	"english"	"x7a <holy> h9t OW4q l17y IY12s <shit> SH20w IY19u t5l x17a <we> w8x IY2q <committed> k6r AH4q m9v IH11t t3x AH4q d3q <more> m3v AO5r r2q <than> DH10t AE4q n8p <half> h17p AE12r f9p <our> AW11q ER5q <ground> g3o r4q AW14u n5s d3i <forces> f7n AO8q r7q s11n AH5q z8l <to> t6p UW3q <those> DH6t OW8s z6s <objectives> AH4q b4o j6r EH12s k3m t6n IH9q v5k z14p "
+}
+
+lipSync oq4_vo_mitch_soundsside
+{
+	text		"Sounds like I've been sidelined."
+	visemes	"english"	"x2a <sounds> s12u AW18z n2u d3s z2t <like> l7y AY7q k4s <ive> AY13x v3o <been> b4v IH5q n12v <sidelined> s8u AY15x d3p l12p AY14v n6o d3n x37a "
+}
+
+lipSync oq4_vo_mitch_guessshort
+{
+	text		"I guess being shorthanded, we can't afford to lose the only medic."
+	visemes	"english"	"x5a <i> AY12q <guess> g7w EH13t s3n <being> b5v IY7r IH3q NG5t <shorthanded> SH10r AO9r r8q TH4p AE19v n5s d4t EH4q d10p <we> w5q IY10q <cant> k5o AE6s n4t t1m <afford> AH4g f7q AO5q r4q d4r <to> t6u UW6q <lose> l10x UW14w z4q <the> DH3v IY8s <only> OW10q n5v l5v IY7q <medic> m7w EH14v d3q IH2q k8l x20a "
+}
+
+lipSync oq4_vo_mitch_roger1
+{
+	text		"Roger."
+	visemes	"english"	"x14a <roger> r9q AA17v j7u ER11s x34a "
+}
+
+lipSync oq4_vo_mitch_trianthrupt
+{
+	text		"The Trianthinide cargo just ruptured, we've got shrapnel all over the place down here!"
+	visemes	"english"	"x16a <the> DH4v IY2q <trianthinide> t12x r3q IH6q AE7q n4r TH4w IH3q n4x AY3q d8v EH4q <cargo> k5x AA12v r7s g4x OW3q <just> j5y AH5q s5p t5t <ruptured> r6q AH9q p18v CH8y ER10q d6s <weve> w4q IY4q v6g <got> g10w AA5q t3y <shrapnel> SH12x r3q AE8q p4s n3t AH16w l3v <all> AO7q l15y <over> OW5q v5v ER5q <the> DH6w IY6q <place> p15u l4x EY7q s6t <down> d9v AW11r n5y <here> h7w IH9v r3q x16a "
+}
+
+lipSync oq4_vo_mitch_damnrazor
+{
+	text		"Damn!  Our guest from Razor squad just took some shrapnel!"
+	visemes	"english"	"x19a <damn> d3w AE3r m1x x16a <our> AW11w ER2q x22a <guest> g4w EH2s s1v t1w <from> f5v r6q AH5q m5u <razor> r4q EY14s z13x ER7q <squad> s8w k20v w5q AA4q d5w <just> j4x AH4q s4t t5v <took> t4x UH4q k5s <some> s14x AH8q m6u <shrapnel> SH13x r4q AE17v p12v n3t AH5q l4q x30a "
+}
+
+lipSync oq4_vo_mitch_navayouneedmed
+{
+	text		"Navajas, you need medical?"
+	visemes	"english"	"x21a <navajas> n4r AE6q v6t AE14s j7t AE20u s10p <you> y5q UW4q <need> n4s IY11s d3n <medical> m4t EH8r d5x AH5q k7s AH4q l3v x37a "
+}
+
+lipSync oq4_vo_mitch_whoacargo
+{
+	text		"Whoa, cargo fire!"
+	visemes	"english"	"x22a <whoa> w6q OW7q x16a <cargo> k42x AA2q r2q g2u OW2q <fire> f3y AY38z ER3q x51a "
+}
+
+lipSync oq4_vo_mitch_onit
+{
+	text		"On it."
+	visemes	"english"	"x5a <on> AA17v n6x <it> IH11s t4h x21a "
+}
+
+lipSync oq4_vo_mitch_doorsec
+{
+	text		"Door secure."
+	visemes	"english"	"x16a <door> d6z AO10r r8q <secure> s4s IH3q k6l y7t UH7s r11w x30a "
+}
+
+lipSync oq4_vo_mitch_letshell
+{
+	text		"Let's get the hell outta here then, get to Strauss..."
+	visemes	"english"	"x17a <lets> l4t EH6q t4u s4s <get> g4x EH3q t3l <the> DH9w IY6q <hell> h3y EH3q l9z <outta> UW5q t6y AH6q <here> h10v IH4q r3q <then> DH13t EH7q n21o <get> g6t EH3q t4i <to> t7s UW6q <strauss> s10t t6u r4q AW22z s14o x28a "
+}
+
+lipSync oq4_vo_mitch_theresome
+{
+	text		"There's something coming up that lift"
+	visemes	"english"	"x15a <theres> DH9t EH5q r5q z9u <something> s3u AH3q m2w TH2x IH3q NG2s <coming> k8u AH4q m3y IH4q NG3x <up> AH9r p3s <that> DH5z AE9q t4t <lift> l19x IH16t f11o t20l "
+}
+
+lipSync oq4_vo_mitch_whathelldo
+{
+	text		"What the hell do they do down here?"
+	visemes	"english"	"x15a <what> w7q AH5q t6h <the> DH13u IY6q <hell> h15r EH3q l8x <do> d9r UW8q <they> DH13u EY14s <do> d3s UW14v <down> d8w AW12t n7o <here> h11p IH15s r7q "
+}
+
+lipSync oq4_vo_mitch_youheartht
+{
+	text		"You hear that?"
+	visemes	"english"	"x19a <you> y7q UW5q <hear> h9v IH14t r4q <that> DH9x AE25w t8f x36a "
+}
+
+lipSync oq4_vo_mitch_thatsndmar
+{
+	text		"That... That sounded like marines."
+	visemes	"english"	"x20a <that> DH7w AE18t t5c x60a <that> DH3p AE2q t2k <sounded> s9u AW8q n4v d4v AH4q d4q <like> l6v AY7q k4j <marines> m8r ER14v IY21z n9p z11m "
+}
+
+lipSync oq4_vo_mitch_butthose
+{
+	text		"But those screams.  I -"
+	visemes	"english"	"x3a <but> b3v AH3q t2l <those> DH10v OW12q z25p <screams> s9e k18o r12q IY31s m12v z25t x15a <i> AY12w "
+}
+
+lipSync oq4_vo_mitch_nahafraid
+{
+	text		"Nah, I'm afraid of what's in it."
+	visemes	"english"	"x13a <nah> n3z AA6v x26a <im> IH6q m13r <afraid> AH5q f11n r4q EY5q d5x <of> AH5q v7u <whats> w10q AH8q t7j s13q <in> IH8q n5w <it> IH11u t3h x26a "
+}
+
+lipSync oq4_vo_mitch_wegonna
+{
+	text		"We're gonna have to find away into that control room."
+	visemes	"english"	"x10a <were> w8q ER11q <gonna> g6u AA4q n4u AH3q <have> h4x AE8q v4i <to> t6q UW4q <find> f9q AY8r n4u d3w <a> AE8q <way> w6q AE6q IY5q <into> IH8q n5r t4r UW5q <that> DH3w AE7s t2g <control> k6s AH4q n4n t12q r5q OW6q l11x <room> r5q UW9s m7j "
+}
+
+lipSync oq4_vo_mitch_thereexhaust
+{
+	text		"There should be an exhaust vent somewhere for that field generator"
+	visemes	"english"	"x17a <there> DH3t EH2q r4q <should> SH8y UH2q d5n <be> b2u IY5q <an> AE4q n5w <exhaust> IH6q g2v z11w AO8s s2r t6r <vent> v4w EH7q n5l t4t <somewhere> s7u AH7q m3s w2q EH5q r3q <for> f3t AO3q r2q <that> DH3x AE7q t5o <field> f7x IY6q l5v d5l <generator> j14w EH10q n6u ER10q EY16s t8w ER9q x23a "
+}
+
+lipSync oq4_vo_mitch_deklookex
+{
+	text		"Dekard, look for an exhaust vent attached to that field generator"
+	visemes	"english"	"x26a <dekard> d6x IH10q k4q AA8q r4q d6r x21a <look> l6w UH9q k11t <for> f3s AO2q r3q <an> AE5q n5x <exhaust> IH3q g4v z6w AO12v s3q t9s <vent> v4w EH7q n7m t4s <attached> AH3q t7v AE8r CH5u t6t <to> t5l UW3q <that> DH3x AE10s t3o <field> f9t IY5q l5w d5l <generator> j20v EH6q n7u ER10q EY11q t5v ER8q "
+}
+
+lipSync oq4_vo_mitch_dektryblow
+{
+	text		"Dekard, try blowing up the field generator, it's in there somewhere!"
+	visemes	"english"	"x17a <dekard> d11w IH13s k6x AA4q r4q d16r <try> t7x r3q AY10t <blowing> b4w l9w OW4q IH6q NG3u <up> AH7q p6o <the> DH5x IY5q <field> f5w IY7q l10v d3o <generator> j14w EH7q n9v ER4q EY12r t4w ER11q <its> IH5q t5v s6t <in> IH5q n4v <there> DH5x EH11q r8q <somewhere> s6x AH14w m3t w3q EH6q r3q x35a "
+}
+
+lipSync oq4_vo_mitch_damnmarst
+{
+	text		"Damn, that marine didn't stand a chance.  I couldn't do anything for him."
+	visemes	"english"	"x12a <damn> d7w AE10x m2n <that> DH3v AE4q t5r <marine> m7v ER4q IY19v n4r <didnt> d4x IH5q d4q AH5q n4v t5v <stand> s4q t9x AE9q n4v d5x <a> AH16q <chance> CH18x AE20w n5q s17t x19a <i> AY5q <couldnt> k9t UH4q d3q AH3q n3k t3w <do> d4x UW6q <anything> EH7q n4v IY6q TH4t IH11s NG4n <for> f6v AO7q r6q <him> h23u IH5q m7k "
+}
+
+lipSync oq4_vo_mitch_wowcanyou
+{
+	text		"Wow, can you imagine what goes on in this place?"
+	visemes	"english"	"<wow> w2r AW4v x24a <can> k8n AE4q n5z <you> y7q UW7q <imagine> IH4q m16v AE15t j8p AH4q n6q <what> w4q AH5q t4j <goes> g10s OW13r z7r <on> AA13u n6r <in> IH7q n8s <this> DH3t IH6q s7p <place> p3m l8v EY12t s18q "
+}
+
+lipSync oq4_vo_mitch_oncewe
+{
+	text		"Once we find Strauss, I'll feel much better."
+	visemes	"english"	"x8a <once> w7q AH3q n3s s8u <we> w5q IY9q <find> f4t AY9s n4r d3u <strauss> s7t t9s r5q AW23y s16q <ill> AY5q l11p <feel> f8n IY4q l5s <much> m9u AH6q CH10q <better> b6s EH16r t7s ER14q "
+}
+
+lipSync oq4_vo_mitch_icantwait
+{
+	text		"I can't wait to get the hell outta here."
+	visemes	"english"	"x9a <i> AY13e <cant> k8s AE9q n4p t5p <wait> w10q EY8q t5l <to> t4q UW5q <get> g4v EH4q t7i <the> DH5s IY5q <hell> h4t EH2q l11w <outta> UW9q t7o AH9q <here> h4n IH6r r3q x32a "
+}
+
+lipSync oq4_vo_mitch_fieldgen
+{
+	text		"Field generator is down Dekard.  Good work."
+	visemes	"english"	"x9a <field> f5v IY8s l3y d4p <generator> j7u EH7q n4y ER6q EY7q t4t ER12s <is> IH10q z7m <down> d9u AW16w n5p <dekard> d7p IH11r k9o AA4q r4q d11l <good> g1w UH1q d3t x19a <work> w9r ER14u k10i x34a "
+}
+
+lipSync oq4_vo_mitch_whatdonestrg
+{
+	text		"What have they done?  How can the Strogg do this?"
+	visemes	"english"	"x6a <what> w3q AH1q t2v <have> h3y AE4q v4l <they> DH7p EY16q <done> d4x AH20x n12n x20a <how> h2o AW3q x22a <can> k13q AE7q n6w <the> DH6x IY7q <strogg> s14o t12s r10q AA10q g11p <do> d4s UW14u <this> DH6r IH14t s17o "
+}
+
+lipSync oq4_vo_mitch_nothinggd
+{
+	text		"Nothing good happens to humans in this place."
+	visemes	"english"	"x6a <nothing> n3z AH4t TH1p IH1q NG5o <good> g5o UH13q d9q <happens> h7t AE10r p5p AH3q n6q z5k <to> t8n UW5q <humans> h9q y5q UW4q m9u AH4q n7s z5s <in> IH4q n6u <this> DH6w IH11q s7l <place> p6o l7t EY21u s17o "
+}
+
+lipSync oq4_vo_mitch_theycom
+{
+	text		"They're coming."
+	visemes	"english"	"x7a <theyre> DH6x EY5q r7q EH6q <coming> k7v AH12u m4w IH9s NG6o x19a "
+}
+
+lipSync oq4_vo_mitch_takeco
+{
+	text		"Take cover."
+	visemes	"english"	"x9a <take> t7v EY18s k5m <cover> k5v AH12w v3u ER8t x21a "
+}
+
+lipSync oq4_vo_mitch_covm
+{
+	text		"Cover me."
+	visemes	"english"	"x5a <cover> k6w AH9s v5w ER5q <me> m5v IY11u x26a "
+}
+
+lipSync oq4_vo_mitch_underhvyfr
+{
+	text		"I'm under heavy fire."
+	visemes	"english"	"x7a <im> IH4q m8x <under> AH10q n5u d4w ER5q <heavy> h11w EH6q v3v IY10t <fire> f9l AY21z ER9t x16a "
+}
+
+lipSync oq4_vo_mitch_check6
+{
+	text		"Check your six."
+	visemes	"english"	"x5a <check> CH8v EH7q k6t <your> y10q AO8q r10q <six> s12r IH14x k4n s12n "
+}
+
+lipSync oq4_vo_mitch_theyflnk
+{
+	text		"They're trying to flank."
+	visemes	"english"	"x16a <theyre> DH9v EY6q r7q EH7q <trying> t5w r1q AY5s IH2q NG2u <to> t6z UW9q <flank> f9m l9y AE6r NG7w k6k "
+}
+
+lipSync oq4_vo_mitch_tolft
+{
+	text		"To the left."
+	visemes	"english"	"x8a <to> t8s UW5q <the> DH25u IY25q <left> l2z EH3x f1l t1h x26a "
+}
+
+lipSync oq4_vo_mitch_comingin
+{
+	text		"Coming in from the right."
+	visemes	"english"	"x8a <coming> k6v AH3q m4u IH5q NG4y <in> IH7q n7s <from> f2q r3q AH3q m7y <the> DH5w IY6q <right> r6r AY14y t7m x23a "
+}
+
+lipSync oq4_vo_mitch_getdwn
+{
+	text		"Get down!"
+	visemes	"english"	"x14a <get> g7u EH5q t5p <down> d10u AW38z n6n x17a "
+}
+
+lipSync oq4_vo_mitch_chkdoor
+{
+	text		"Check the door."
+	visemes	"english"	"x5a <check> CH10x EH8q k5o <the> DH8w IY12q <door> d5t AO12z r5s x26a "
+}
+
+lipSync oq4_vo_mitch_mitchhowget
+{
+	text		"Mitchell, Dekard, Falcon squad...how did you get down here?"
+	visemes	"english"	"x17a <mitchell> m12w IH6q CH9s AH6q l4l x21a <dekard> d5x IH13s k12m AA5q r4q d11i <falcon> f3q AE10u l3s k4k AH3q n2l <squad> s9i k13f w9q AA9g d9a x43a <how> h9p AW5q <did> d5y IH5q d6s <you> y6q UW5q <get> g10x EH5q t6n <down> d9u AW16w n7v <here> h3s IH9r r3q x25a "
+}
+
+lipSync oq4_vo_mitch_somestim
+{
+	text		"Some stims and a medpak and he'll come around "
+	visemes	"english"	"x14a <some> s3s AH2q m6u <stims> s10t t10u IH4q m13x z6v <and> AE4q n3x d4z <a> AH10q <medpak> m15v EH8q d8r p4j AE4f k6y <and> AE6w n2o d1p <hell> h4t IY4q l9u <come> k8s AH4q m7s <around> ER12v AW16x n4l d4h "
+}
+
+lipSync oq4_vo_mitch_therestrss
+{
+	text		"There's Strauss, we need to try and get him down"
+	visemes	"english"	"x5a <theres> DH4y EH4q r5q z6w <strauss> s5s t7v r3q AW16y s10p <we> w4q IY4q <need> n3w IY7q d3s <to> t5w UW4q <try> t7s r3q AY4q <and> AE5q n4r d4l <get> g3v EH3q t3t <him> h4y IH4q m8w <down> d6v AW30z n9k x16a "
+}
+
+lipSync oq4_vo_mitch_dektrystop
+{
+	text		"Dekard, try to stop or slow down this machine!"
+	visemes	"english"	"x6a <dekard> d3z IH10t k6q AA3q r4q d7k x21a <try> t8r r4q AY6q <to> t5y UW11q <stop> s9r t4u AA10v p2s <or> AO6q r10q <slow> s13r l8z OW4q <down> d5z AW14t n4v <this> DH5v IH10q s5l <machine> m4s IH5q SH11u IY16y n8o "
+}
+
+lipSync oq4_vo_mitch_budge
+{
+	text		"Arrghh...It won't budge"
+	visemes	"english"	"x15a <arrghh> AH55z r10q g8v x22a <it> IH8q t8q <wont> w17t OW11r n6o t6f <budge> b7w AH30y j28p x33a "
+}
+
+lipSync oq4_vo_mitch_gethim
+{
+	text		"I can't get him out!"
+	visemes	"english"	"x25a <i> AY7q <cant> k8v AE6q n4r t4n <get> g3w EH3q t3y <him> h6z IH5q m9w <out> AW20z t3o x30a "
+}
+
+lipSync oq4_vo_mitch_needfollw
+{
+	text		"We need to follow him!  Lets go Dekard!"
+	visemes	"english"	"x5a <we> w4q IY6s <need> n5r IY4q d3y <to> t8o UW8q <follow> f5u AA12t l5z OW13u <him> h5v IH4q m10n x21a <lets> l6r EH9q t6k s6o <go> g6u OW11u <dekard> d7v IH12v k4u AA3q r2q d8p x18a "
+}
+
+lipSync oq4_vo_mitch_thereheis
+{
+	text		"There he is."
+	visemes	"english"	"x3a <there> DH9x EH6q r10r <he> h4z IY18v <is> IH7t z12o x19a "
+}
+
+lipSync oq4_vo_mitch_iseehim
+{
+	text		"I see him"
+	visemes	"english"	"x12a <i> AY13q <see> s5v IY6v <him> h6z IH6q m16s "
+}
+
+lipSync oq4_vo_mitch_therestrss2
+{
+	text		"There's Strauss.  "
+	visemes	"english"	"x11a <theres> DH8x EH14q r14q z11v <strauss> s5s t5t r4q AW13y s11p "
+}
+
+lipSync oq4_vo_mitch_gotletout
+{
+	text		"It's got to let out somewhere!"
+	visemes	"english"	"x19a <its> IH10q t9o s8r <got> g6v AA5q t3n <to> t4r UW4q <let> l10z EH3q t3y <out> AW12u t4m <somewhere> s11r AH11r m12v w4q EH17u r5q "
+}
+
+lipSync oq4_vo_mitch_wecangetst
+{
+	text		"Here, we can get Strauss out here."
+	visemes	"english"	"x7a <here> h3y IH8u r6r x19a <we> w5q IY4q <can> k5s AE4q n6y <get> g3y EH3q t5m <strauss> s8n t9v r4q AW13t s7v <out> AW14u t3v <here> h5v IH9t r6r x28a "
+}
+
+lipSync oq4_vo_mitch_whathll
+{
+	text		"What the hell?"
+	visemes	"english"	"x27a <what> w4r AH4q t2h <the> DH16u IY10q <hell> h16w EH10s l19z "
+}
+
+lipSync oq4_vo_mitch_arrrg
+{
+	text		"Arrrghhh!"
+	visemes	"english"	"x10a <arrrghhh> AH88z r6q r6q g5i x45a "
+}
+
+lipSync oq4_vo_mitch_needtogetdown
+{
+	text		"There's Strauss, we need to get down there!"
+	visemes	"english"	"x11a <theres> DH4q EH6q r6q z5m <strauss> s6k t5n r4q AW21z s9h <we> w4q IY3q <need> n2q IY4r d3o <to> t3q UW6q <get> g10q EH4q t3y <down> d5y AW12r n6m <there> DH3q EH14v r3q x22a "
+}
+
+lipSync oq4_vo_mitch_stopmachine
+{
+	text		"Damnit, I can't stop this machine!"
+	visemes	"english"	"x9a <damnit> d4q AE4q m5q n4q IH4q t4q <i> IH9q <cant> k7q AE7q n7q t7q <stop> s7q t6q AA6q p6q <this> t6q h6q IH6q s6q <machine> m10q AE10q k11q h10q IH10q n11q EH10q "
+}
+
+lipSync oq4_vo_mitch_letout
+{
+	text		"This machine has to let out somewhere, we need to follow him."
+	visemes	"english"	"x16a <this> DH8u IH11q s9m <machine> m7s IH4q SH8o IY11s n3y <has> h5z AE9q z6j <to> t4n UW6q <let> l9z EH3q t3z <out> AW11s t5i <somewhere> s8p AH6r m5t w7s EH6r r4q x18a <we> w5q IY3q <need> n4y IY8r d3n <to> t5t UW5q <follow> f5s AA10t l13x OW3q <him> h2u IH2q m8l x20a "
+}
+
+lipSync oq4_vo_mitch_dooropen
+{
+	text		"I should be able to open this door so we can follow him"
+	visemes	"english"	"x9a <i> AY9q <should> SH10v UH4q d4q <be> b5w IY8q <able> EY3q b3z AH3q l5u <to> t2x UW8t <open> OW5q p5m AH5q n5s <this> DH4u IH7q s7j <door> d6q AO14t r9q <so> s8p OW4q <we> w3q IY4q <can> k2n AE3q n6m <follow> f5r AA12t l11w OW7q <him> h5s IH9q m21l "
+}
+
+lipSync oq4_vo_mitch_there
+{
+	text		"There!"
+	visemes	"english"	"x10a <there> DH7v EH35w r12q "
+}

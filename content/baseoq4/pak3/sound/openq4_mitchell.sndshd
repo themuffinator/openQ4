@@ -1,0 +1,581 @@
+// Mitchell's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningMitchellVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_mitch_heydarn {
+	description	"<Mitchell:> Hey Darnell, you think those EMP jockeys will actually get the job done?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_heydarn.ogg
+}
+
+sound oq4_vo_mitch_dnttellwetk {
+	description	"<Mitchell:> Don't tell me we're already takin' fire."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_dnttellwetk.ogg
+}
+
+sound oq4_vo_mitch_grabhand {
+	description	"<Mitchell:> Grab my hand!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_grabhand.ogg
+}
+
+sound oq4_vo_mitch_ltshldjam {
+	description	"<Mitchell:> Lieutenant!  The shoulder harnesses are jammed."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_ltshldjam.ogg
+}
+
+sound oq4_vo_mitch_therenothing2 {
+	description	"<Mitchell:> There's nothing I can do for him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_therenothing2.ogg
+}
+
+sound oq4_vo_mitch_mostmed {
+	description	"<Mitchell +use:> Most of my medical equipment blew out when our dropship was hit."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_mostmed.ogg
+}
+
+sound oq4_vo_mitch_ivedoneall {
+	description	"<Mitchell +use:> I've done all I can for these guys without my equipment."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_ivedoneall.ogg
+}
+
+sound oq4_vo_mitch_keepeyeatlas {
+	description	"<Mitchell +use:> Keep an eye out for the Atlas or Hades medics."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_keepeyeatlas.ogg
+}
+
+sound oq4_vo_mitch_termbetter {
+	description	"<Mitchell:> This terminal better be the one, we need to get the hell outta here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_termbetter.ogg
+}
+
+sound oq4_vo_mitch_thereanother {
+	description	"<Mitchell:> There's another one!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_thereanother.ogg
+}
+
+sound oq4_vo_mitch_pain {
+	description	"<Mitchell:> Urrggh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_pain.ogg
+}
+
+sound oq4_vo_mitch_cntholdlng {
+	description	"<Mitchell:> I can't hold on much longer."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_cntholdlng.ogg
+}
+
+sound oq4_vo_mitch_pain2 {
+	description	"<Mitchell:> Ugh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_pain2.ogg
+}
+
+sound oq4_vo_mitch_aswell {
+	description	"<Mitchell:> As well as can be expected with three holes in his abdomen.  I've got him sedated but we need to keep a close eye on his vitals."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_aswell.ogg
+}
+
+sound oq4_vo_mitch_gladfalc {
+	description	"<Mitchell:> I'm glad to be back on board the Falcon.  I'll take a heavy gunship over those dropships any day."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_gladfalc.ogg
+}
+
+sound oq4_vo_mitch_holyshit {
+	description	"<Mitchell:> Holy shit?!   We committed more than half our ground forces to those objectives."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_holyshit.ogg
+}
+
+sound oq4_vo_mitch_soundsside {
+	description	"<Mitchell +use:> Sounds like I've been sidelined."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_soundsside.ogg
+}
+
+sound oq4_vo_mitch_guessshort {
+	description	"<Mitchell +use:> I guess being shorthanded, we can't afford to lose the only medic."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_guessshort.ogg
+}
+
+sound oq4_vo_mitch_roger1 {
+	description	"<Mitchell:> Roger."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_roger1.ogg
+}
+
+sound oq4_vo_mitch_trianthrupt {
+	description	"<Mitchell:> The Trianthinide cargo just ruptured, we've got shrapnel all over the place down here!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_trianthrupt.ogg
+}
+
+sound oq4_vo_mitch_damnrazor {
+	description	"<Mitchell:> Damn!  Our guest from Razor squad just took some shrapnel!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_damnrazor.ogg
+}
+
+sound oq4_vo_mitch_navayouneedmed {
+	description	"<Mitchell:> Navajas, you need medical?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_navayouneedmed.ogg
+}
+
+sound oq4_vo_mitch_whoacargo {
+	description	"<Mitchell:> Whoa, cargo fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_whoacargo.ogg
+}
+
+sound oq4_vo_mitch_onit {
+	description	"<Mitchell:> On it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_onit.ogg
+}
+
+sound oq4_vo_mitch_doorsec {
+	description	"<Mitchell:> Door secure."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_doorsec.ogg
+}
+
+sound oq4_vo_mitch_letshell {
+	description	"<Mitchell:> Let's get the hell outta here then, get to Strauss..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_letshell.ogg
+}
+
+sound oq4_vo_mitch_theresome {
+	description	"<Mitchell:> There's something coming up that lift"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_theresome.ogg
+}
+
+sound oq4_vo_mitch_whathelldo {
+	description	"<Mitchell:> What the hell do they do down here?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_whathelldo.ogg
+}
+
+sound oq4_vo_mitch_youheartht {
+	description	"<Mitchell:> You hear that?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_youheartht.ogg
+}
+
+sound oq4_vo_mitch_thatsndmar {
+	description	"<Mitchell:> That... That sounded like marines."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_thatsndmar.ogg
+}
+
+sound oq4_vo_mitch_butthose {
+	description	"<Mitchell:> But those screams.  I -"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_butthose.ogg
+}
+
+sound oq4_vo_mitch_nahafraid {
+	description	"<Mitchell:> Nah, I'm afraid of what's in it."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_nahafraid.ogg
+}
+
+sound oq4_vo_mitch_wegonna {
+	description	"<Mitchell:> We're gonna have to find away into that control room."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_wegonna.ogg
+}
+
+sound oq4_vo_mitch_thereexhaust {
+	description	"<Mitchell:> There should be an exhaust vent somewhere for that field generator"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_thereexhaust.ogg
+}
+
+sound oq4_vo_mitch_deklookex {
+	description	"<Mitchell:> Dekard, look for an exhaust vent attached to that field generator"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_deklookex.ogg
+}
+
+sound oq4_vo_mitch_dektryblow {
+	description	"<Mitchell:> Dekard, try blowing up the field generator, it's in there somewhere!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_dektryblow.ogg
+}
+
+sound oq4_vo_mitch_damnmarst {
+	description	"<Mitchell:> Damn, that marine didn't stand a chance.  I couldn't do anything for him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_damnmarst.ogg
+}
+
+sound oq4_vo_mitch_wowcanyou {
+	description	"<Mitchell +use:> Wow, can you imagine what goes on in this place?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_wowcanyou.ogg
+}
+
+sound oq4_vo_mitch_oncewe {
+	description	"<Mitchell +use:> Once we find Strauss, I'll feel much better."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_oncewe.ogg
+}
+
+sound oq4_vo_mitch_icantwait {
+	description	"<Mitchell +use:> I can't wait to get the hell outta here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_icantwait.ogg
+}
+
+sound oq4_vo_mitch_fieldgen {
+	description	"<Mitchell:> Field generator is down Dekard.  Good work."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_fieldgen.ogg
+}
+
+sound oq4_vo_mitch_whatdonestrg {
+	description	"<Mitchell:> What have they done?  How can the Strogg do this?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_whatdonestrg.ogg
+}
+
+sound oq4_vo_mitch_nothinggd {
+	description	"<Mitchell:> Nothing good happens to humans in this place."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_nothinggd.ogg
+}
+
+sound oq4_vo_mitch_theycom {
+	description	"<Mitchell:> They're coming."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_theycom.ogg
+}
+
+sound oq4_vo_mitch_takeco {
+	description	"<Mitchell:> Take cover."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_takeco.ogg
+}
+
+sound oq4_vo_mitch_covm {
+	description	"<Mitchell:> Cover me."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_covm.ogg
+}
+
+sound oq4_vo_mitch_underhvyfr {
+	description	"<Mitchell:> I'm under heavy fire."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_underhvyfr.ogg
+}
+
+sound oq4_vo_mitch_check6 {
+	description	"<Mitchell:> Check your six."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_check6.ogg
+}
+
+sound oq4_vo_mitch_theyflnk {
+	description	"<Mitchell:> They're trying to flank."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_theyflnk.ogg
+}
+
+sound oq4_vo_mitch_tolft {
+	description	"<Mitchell:> To the left."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_tolft.ogg
+}
+
+sound oq4_vo_mitch_comingin {
+	description	"<Mitchell:> Coming in from the right."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_comingin.ogg
+}
+
+sound oq4_vo_mitch_getdwn {
+	description	"<Mitchell:> Get down!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_getdwn.ogg
+}
+
+sound oq4_vo_mitch_chkdoor {
+	description	"<Mitchell:> Check the door."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_chkdoor.ogg
+}
+
+sound oq4_vo_mitch_mitchhowget {
+	description	"<Mitchell:> Mitchell, Dekard, Falcon squad...how did you get down here?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_mitchhowget.ogg
+}
+
+sound oq4_vo_mitch_somestim {
+	description	"<Mitchell:> Some stims and a medpak and he'll come around "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_somestim.ogg
+}
+
+sound oq4_vo_mitch_therestrss {
+	description	"<Mitchell:> There's Strauss, we need to try and get him down"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_therestrss.ogg
+}
+
+sound oq4_vo_mitch_dektrystop {
+	description	"<Mitchell:> Dekard, try to stop or slow down this machine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_dektrystop.ogg
+}
+
+sound oq4_vo_mitch_budge {
+	description	"<Mitchell:> Arrghh...It won't budge"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_budge.ogg
+}
+
+sound oq4_vo_mitch_gethim {
+	description	"<Mitchell:> I can't get him out!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_gethim.ogg
+}
+
+sound oq4_vo_mitch_needfollw {
+	description	"<Mitchell:> We need to follow him!  Lets go Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_needfollw.ogg
+}
+
+sound oq4_vo_mitch_thereheis {
+	description	"<Mitchell:> There he is."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_thereheis.ogg
+}
+
+sound oq4_vo_mitch_iseehim {
+	description	"<Mitchell:> I see him"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_iseehim.ogg
+}
+
+sound oq4_vo_mitch_therestrss2 {
+	description	"<Mitchell:> There's Strauss.  "
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_therestrss2.ogg
+}
+
+sound oq4_vo_mitch_gotletout {
+	description	"<Mitchell:> It's got to let out somewhere!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_gotletout.ogg
+}
+
+sound oq4_vo_mitch_wecangetst {
+	description	"<Mitchell:> Here, we can get Strauss out here."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_wecangetst.ogg
+}
+
+sound oq4_vo_mitch_whathll {
+	description	"<Mitchell:> What the hell?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_whathll.ogg
+}
+
+sound oq4_vo_mitch_arrrg {
+	description	"<Mitchell:> Arrrghhh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_arrrg.ogg
+}
+
+sound oq4_vo_mitch_needtogetdown {
+	description	"<Mitchell:> There's Strauss, we need to get down there!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_needtogetdown.ogg
+}
+
+sound oq4_vo_mitch_stopmachine {
+	description	"<Mitchell:> Damnit, I can't stop this machine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_stpmachine.ogg
+}
+
+sound oq4_vo_mitch_letout {
+	description	"<Mitchell:> This machine has to let out somewhere, we need to follow him."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_letout.ogg
+}
+
+sound oq4_vo_mitch_dooropen {
+	description	"<Mitchell:> I should be able to open this door so we can follow him"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_dooropen.ogg
+}
+
+sound oq4_vo_mitch_there {
+	description	"<Mitchell:> There!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo_openq4/mitchell/mitch_there.ogg
+}

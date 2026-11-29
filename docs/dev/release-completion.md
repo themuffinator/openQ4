@@ -596,6 +596,26 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Mitchell gets a new voice, 29 November 2026
+
+- **Mitchell sounds like the young medic he is.** All 72 of his lines in The
+  Awakening, from the dropship crash to the Pain Lord's machine, use an
+  original voice designed for openQ4 with ElevenLabs: soft-spoken and earnest,
+  calm with a patient, his voice jumping when he is afraid, not a copy of the
+  alpha's actor. His lines keep their captions and his mouth moves with the
+  new words, and his radio calls sound like Quake 4's radio.
+- **The alpha's recordings stay one setting away:**
+  `g_awakeningMitchellVoice 0`, before starting the map; radio lines change
+  at once.
+- **The new audio is about 2.4 MB** in `pak3.pk4`.
+- Evidence: hidden probes with no sound device. In bio-processing he speaks
+  the new takes face to face with captions, through his death scene, and
+  over the radio, as he does on the gunship, and the setting at 0 restores
+  the alpha's recordings.
+  `voice_generation_lines.py` covers it. The takes have been measured, not
+  listened to. Generated on the paid ElevenLabs plan.
+  [Mitchell re-voiced](voice-generation-breakdown.md#mitchell-re-voiced).
+
 ## Lieutenant Markswell gets a new voice, 29 November 2026
 
 - **Markswell sounds like the commander his squad follows.** All 189 of his
