@@ -132,10 +132,32 @@ def check_migration_manifest(root: Path, git, revision: str, current: dict, with
     return manifest_path, resources
 
 
+def require_frozen_acceptance_records(previous: dict, current: dict) -> None:
+    """An acceptance record's register entry never changes once it is recorded.
+
+    Every other evidence entry may re-bind its document hash. Re-binding an
+    acceptance record would substitute unreviewed bytes for the ones its
+    transition audited, so every mode keeps the entry exactly.
+    """
+    for name, item in previous["evidence"].items():
+        if isinstance(item, dict) and item.get("kind") == "acceptance_record":
+            require(current["evidence"].get(name) == item, f"An acceptance record's binding cannot change: {name}")
+
+
+def require_current_acceptance(root: Path, revision: str, current: dict, resources: list, rows: dict) -> None:
+    """Earlier acceptance stays only while its records and what it stood on hold."""
+    transition = load_sibling("acceptance_transition")
+    stale = transition.accepted_record_problems(transition.Repository(audit_helpers(), root, revision), current,
+                                                {row.get("resource_id", row.get("path")): row for row in resources}, rows)
+    require(not stale, "Accepted scope has stale evidence; withdraw it (--withdraw/--withdraw-resource) or accept it again: " +
+            "; ".join(f"{key}: {', '.join(value)}" for key, value in sorted(stale.items())))
+
+
 def audit_helpers():
     """The shared checks, handed to the separately reviewed transition module."""
     return types.SimpleNamespace(require=require, read_json=read_json, digest=digest, line_ending_digests=line_ending_digests,
                                  archive_path=archive_path, clean_text=clean_text, require_acyclic=require_acyclic,
+                                 require_frozen_acceptance_records=require_frozen_acceptance_records,
                                  check_source_bindings=check_source_bindings, check_markdown=check_markdown,
                                  __file__=str(Path(__file__).resolve()))
 
@@ -283,14 +305,11 @@ def validate(args) -> dict:
         require(name in current["evidence"], f"Historical evidence removed: {name}")
         require({k: v for k, v in item.items() if k != "sha256"} ==
                 {k: v for k, v in current["evidence"][name].items() if k != "sha256"}, f"Historical evidence scope/result/binding changed: {name}")
+    require_frozen_acceptance_records(previous, current)
 
     manifest_path, resources = check_migration_manifest(root, git, revision, current, withdrawn_resources)
     # Earlier acceptance stays only while its records describe the present files.
-    transition = load_sibling("acceptance_transition")
-    stale = transition.accepted_record_problems(transition.Repository(audit_helpers(), root, revision), current,
-                                                {row["resource_id"]: row for row in resources}, rows)
-    require(not stale, "Accepted scope has stale evidence; withdraw it (--withdraw/--withdraw-resource) or accept it again: " +
-            "; ".join(f"{key}: {', '.join(value)}" for key, value in sorted(stale.items())))
+    require_current_acceptance(root, revision, current, resources, rows)
     files, deferred, historical_unbound = check_source_bindings(root, current, previous, args.defer_hashes)
     links, counts = check_markdown(root, markdown_path, rows, current["normative_sources"]["product"]["path"])
     gates = [name for name in rows if name.startswith(("GATE-", "FINAL-"))]
@@ -365,6 +384,7 @@ def validate_revision(args) -> dict:
     for name, item in previous["evidence"].items():
         require({k: v for k, v in item.items() if k != "sha256"} ==
                 {k: v for k, v in current["evidence"][name].items() if k != "sha256"}, f"Historical evidence scope/result/binding changed: {name}")
+    require_frozen_acceptance_records(previous, current)
     rebound = {f"{group}.{name}": {"before": item.get("sha256"), "after": current[group][name].get("sha256")}
                for group in ("normative_sources", "evidence") for name, item in previous[group].items()
                if item.get("sha256") != current[group][name].get("sha256")}
@@ -452,6 +472,7 @@ def validate_revision(args) -> dict:
     require(all(name in rows for group in current["audit_findings"].values() for name in group), "Unresolved audit finding")
 
     manifest_path, resources = check_migration_manifest(root, git, revision, current)
+    require_current_acceptance(root, revision, current, resources, rows)
     files, deferred, historical_unbound = check_source_bindings(root, current, previous, args.defer_hashes)
     links, counts = check_markdown(root, markdown_path, rows, current["normative_sources"]["product"]["path"])
     return {
@@ -602,8 +623,12 @@ def validate_archive_relocation(args) -> dict:
     migration_bytes = migration_path.read_bytes().replace(b"\r\n", b"\n")
     previous_migration = git_bytes("show", revision + ":docs/dev/ui/migration-manifest.json").replace(b"\r\n", b"\n")
     require(migration_bytes == previous_migration, "Archive relocation changed migration records")
+    require_frozen_acceptance_records(previous, current)
     rows = {row["id"]: row for row in current["requirements"]}
     require(len(rows) == len(current["requirements"]), "Duplicate requirement identity")
+    # Registers older than the acceptance transition hold no acceptance to check.
+    if all("acceptance_evidence" in row for row in rows.values()):
+        require_current_acceptance(root, revision, current, read_json(migration_bytes.decode("utf-8"))["resources"], rows)
     markdown_path = root / "docs/dev/ui/product-requirements.md"
     links, counts = check_markdown(root, markdown_path, rows, current["normative_sources"]["product"]["path"])
     return {
@@ -661,8 +686,14 @@ def validate_inventory_revision(args) -> dict:
         require(row['current_evidence'] == old['current_evidence'] + [evidence_id], 'Inventory history was not preserved')
         invalidated.append(row['id'])
     require(invalidated == ['INV-001'], 'Stale inventory verification must be withdrawn')
+    # Accepted resources keep acceptance only under an unchanged source/include
+    # identity; the revision's withdrawn_acceptance names the rest, whose
+    # records stay in the register as history, and the accepted count follows.
+    accepted = sum(row['translation_status'] == 'accepted' for row in manifest['resources'])
+    withdrawn_resources = [row['resource_id'] for row in manifest.get('withdrawn_acceptance', [])]
     expected = dict(previous['baseline'], engine_revision=revision, companion_revision=revision,
-                    effective_gui_count=len(manifest['resources']), inventory_refresh_evidence=evidence_id)
+                    effective_gui_count=len(manifest['resources']), inventory_refresh_evidence=evidence_id,
+                    translated_or_accepted_resources=accepted)
     require(current['baseline'] == expected, 'Inventory denominator/source identity differs')
     historical = []
     for group in ('normative_sources', 'evidence'):
@@ -686,8 +717,19 @@ def validate_inventory_revision(args) -> dict:
     require(not args.partial and not args.defer_hashes and not getattr(args, 'withdraw', []) and
             not getattr(args, 'withdraw_resource', []), 'Inventory mode cannot grant partial/deferral exceptions')
     rows = {row['id']: row for row in current['requirements']}
+    # A final gate claims every resource accepted; a revision that adds or
+    # withdraws one needs that claim withdrawn first, in a checkpoint.
+    finals = sorted(name for name, row in rows.items() if row['status'] == 'verified' and
+                    (name.startswith('FINAL-') or name == 'GATE-007'))
+    require(not finals or accepted == len(manifest['resources']),
+            'Inventory revision leaves migration resources unaccepted under verified final gates; withdraw them first: ' +
+            ', '.join(finals))
+    # Acceptance the revision keeps must still describe the present files.
+    require_frozen_acceptance_records(previous, current)
+    require_current_acceptance(root, revision, current, manifest['resources'], rows)
     check_markdown(root, root / 'docs/dev/ui/product-requirements.md', rows, current['normative_sources']['product']['path'])
-    report.update(product_acceptance=False, invalidated_requirements=invalidated, historical_evidence=historical)
+    report.update(product_acceptance=False, invalidated_requirements=invalidated, historical_evidence=historical,
+                  withdrawn_resources=withdrawn_resources, accepted_migration_entries=accepted)
     return report
 
 

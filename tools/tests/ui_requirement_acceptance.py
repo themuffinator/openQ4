@@ -571,6 +571,132 @@ class AcceptanceTransitionTests(unittest.TestCase):
         with self.assertRaisesRegex(VALIDATOR.AuditError, "keep the acceptance records as evidence history"):
             self.increment(withdraw=["DOC-001", "WID-001"], withdraw_resource=[self.resource_id(0)])
 
+    def withdraw_rows(self, *names):
+        rows = self.rows()
+        for name in names:
+            history = rows[name]["current_evidence"] + rows[name]["acceptance_evidence"]
+            rows[name].update(status="partial", acceptance_evidence=[], remaining="Accept again.", current_evidence=history)
+
+    def test_checkpoint_withdraws_acceptance_that_stood_on_withdrawn_scope(self):
+        self.accept("acceptance-widgets", ["DOC-001", "WID-001"])
+        self.audit(["DOC-001", "WID-001"])
+        self.land()
+        # WID-001 was proved on DOC-001's acceptance; withdrawing DOC-001
+        # alone would leave WID-001 verified on a dependency that is not.
+        self.withdraw_rows("DOC-001")
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "WID-001: dependency DOC-001 is no longer verified"):
+            self.increment(withdraw=["DOC-001"])
+        self.withdraw_rows("WID-001")
+        self.assertEqual(self.increment(withdraw=["DOC-001", "WID-001"])["withdrawn_requirements"], ["DOC-001", "WID-001"])
+
+    def test_checkpoint_withdraws_final_gates_with_a_withdrawn_resource(self):
+        everything = ["DOC-001", "WID-001", "ART-018", "WID-002", "FLOW-002", "ED-029", "RUN-001"]
+        self.accept("acceptance-all-rows", everything)
+        self.accept("acceptance-gate-two", ["GATE-002"], milestone="M1")
+        self.accept("acceptance-gate-three", ["GATE-003"], milestone="M2")
+        finals = [f"FINAL-00{i}" for i in range(1, 8)]
+        self.accept("acceptance-final", finals)
+        self.accept("acceptance-resources", resources=[self.resource_id(0), self.resource_id(1)])
+        self.audit(everything + ["GATE-002", "GATE-003"] + finals, [self.resource_id(0), self.resource_id(1)])
+        self.land()
+        self.assertTrue(self.increment()["earlier_acceptance_current"])
+        entry = self.current_manifest["resources"][1]
+        entry.update(translation_status="pending", replacement=None, bitmap_exceptions=None, behavior_evidence=[], visual_evidence=[])
+        self.current["baseline"]["translated_or_accepted_resources"] = 1
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "FINAL-001: migration resources no longer accepted"):
+            self.increment(withdraw_resource=[self.resource_id(1)])
+        # A gate keeps a dependency it proved at its own milestone scope.
+        self.withdraw_rows(*finals)
+        report = self.increment(withdraw=finals, withdraw_resource=[self.resource_id(1)])
+        self.assertEqual(report["accepted_migration_entries"], 1)
+        self.assertEqual(self.rows()["GATE-003"]["status"], "verified")
+
+    def test_every_mode_refuses_a_rewritten_acceptance_record(self):
+        record = self.accept("acceptance-widgets", ["DOC-001", "WID-001"])
+        self.audit(["DOC-001", "WID-001"])
+        self.land()
+        self.write(WIDGET, "int Widget() { return 5; }\n")
+        self.commit_register(self.current, "Widget changes after acceptance")
+        self.current["baseline"]["engine_revision"] = self.baseline
+        self.previous = copy.deepcopy(self.current)
+        # Rewrite the record to the new revision and drop the WID-001 claim,
+        # then re-bind its hash in the register as a document hash would be.
+        record.update(engine_revision=self.baseline, companion_revision=self.baseline, requirement_ids=["DOC-001"])
+        record["source_or_asset_hashes"][WIDGET] = self.hash(WIDGET)
+        del record["requirements"]["WID-001"]
+        self.publish(record)
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "acceptance record's binding cannot change: acceptance-widgets"):
+            self.increment()
+        args = argparse.Namespace(root=self.root, baseline=self.baseline, register=None, partial=[], defer_hashes=False,
+                                  revision=True, withdraw=[], withdraw_resource=[])
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "acceptance record's binding cannot change"):
+            VALIDATOR.validate_revision(args)
+        self.accept("acceptance-art", ["ART-018"])
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "acceptance record's binding cannot change"):
+            self.audit(["ART-018"])
+
+    def test_checkpoint_refuses_an_earlier_record_that_no_longer_claims_its_row(self):
+        self.accept("acceptance-document", ["DOC-001"])
+        self.accept("acceptance-art", ["ART-018"])
+        self.audit(["DOC-001", "ART-018"])
+        self.land()
+        # DOC-001 cites a current record that never claimed it.
+        self.rows()["DOC-001"]["acceptance_evidence"] = ["acceptance-art"]
+        self.land("Cite another record")
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "acceptance-art does not claim DOC-001"):
+            self.increment()
+
+    def test_revision_audit_refuses_stale_earlier_acceptance(self):
+        self.accept("acceptance-document", ["DOC-001"])
+        self.audit(["DOC-001"])
+        self.land()
+        self.write(WIDGET, "int Widget() { return 6; }\n")
+        self.current["requirements"].append(requirement("DOC-002", "M1", status="pending"))
+        self.save_register(self.current)
+        args = argparse.Namespace(root=self.root, baseline=self.baseline, register=None, partial=[], defer_hashes=False,
+                                  revision=True, withdraw=[], withdraw_resource=[])
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "Accepted scope has stale evidence"):
+            VALIDATOR.validate_revision(args)
+
+    def test_review_separation_ignores_spacing_and_compatibility_forms(self):
+        for reviewer in ("UI  implementer", "UI implementer", "UI implementer​", "ＵＩ implementer"):
+            with self.subTest(reviewer=reviewer):
+                self.setUp_fresh()
+                record = self.accept("acceptance-document", ["DOC-001"])
+                record["reviewer_or_review_outcome"]["reviewer"] = reviewer
+                self.publish(record)
+                with self.assertRaisesRegex(VALIDATOR.AuditError, "review separate from its author"):
+                    self.audit(["DOC-001"])
+
+    def test_later_transition_accepts_a_dependent_of_landed_acceptance(self):
+        self.accept("acceptance-document", ["DOC-001"])
+        self.audit(["DOC-001"])
+        self.land()
+        record = self.accept("acceptance-widget", ["WID-001"])
+        record["source_or_asset_hashes"].pop(HUD)
+        self.publish(record)
+        self.assertEqual(self.audit(["WID-001"])["accepted_requirements"], ["WID-001"])
+        # The landed dependency's record must still be current, even where the
+        # new record does not bind the changed file.
+        self.write(HUD, '{"format": "retained-ui", "id": "hud", "changed": true}\n')
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "Dependency acceptance is stale"):
+            self.audit(["WID-001"])
+
+    def test_rejects_self_dependency_through_a_supersession_and_cycles(self):
+        # ART-018 replaces ART-003; a successor depending on the row it
+        # replaces would resolve to a dependency on itself.
+        self.rows(self.previous)["ART-018"]["dependencies"] = ["ART-003"]
+        self.commit_register(self.previous, "Successor depends on the row it replaces")
+        self.current = copy.deepcopy(self.previous)
+        self.current["baseline"]["engine_revision"] = self.baseline
+        record = self.accept("acceptance-art", ["ART-018"])
+        record["requirements"]["ART-018"]["dependencies"] = {"ART-018": {"verified_by": ["acceptance-art"]}}
+        self.publish(record)
+        with self.assertRaisesRegex(VALIDATOR.AuditError, "cannot depend on itself"):
+            self.audit(["ART-018"])
+        with self.assertRaisesRegex(ValueError, "Supersession cycle"):
+            TRANSITION.resolve({"ART-003": ["ART-018"], "ART-018": ["ART-003"]}, "ART-003")
+
     def test_command_line_requires_the_acceptance_mode(self):
         result = subprocess.run([sys.executable, str(ROOT / "tools/ui/validate_product_requirements.py"), "--root", str(self.root),
                                  "--baseline", self.baseline, "--accept", "DOC-001", "--output", str(self.root / ".tmp/report.json")],

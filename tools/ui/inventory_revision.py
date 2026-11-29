@@ -121,7 +121,12 @@ def revise(previous: dict, sources: dict, revision: str, previous_blob: str) -> 
                                 'effective_gui_count': len(ids), 'resource_ids': sorted(ids)}
         changes[name] = {'added': sorted(added), 'changed': sorted(changed, key=lambda r: r['path']),
                          'absent_previous_paths': sorted(set(by_path) - paths)}
-    return {
+    # An accepted resource whose source/include identity is gone loses its
+    # acceptance; the revision names it and the records it cited as history.
+    withdrawn = [{'resource_id': row['resource_id'], 'behavior_evidence': row['behavior_evidence'],
+                  'visual_evidence': row['visual_evidence']}
+                 for row in old if row.get('translation_status') == 'accepted' and row.get('resource_id') not in resources]
+    result = {
         'schema_version': 2,
         'status': 'Reconciled lexical inventory; migration acceptance remains governed separately by UI-11.',
         'previous_manifest': {'revision': revision, 'git_blob': previous_blob,
@@ -131,6 +136,9 @@ def revise(previous: dict, sources: dict, revision: str, previous_blob: str) -> 
         'configurations': configurations, 'changes': changes,
         'resources': [resources[key] for key in sorted(resources)],
     }
+    if withdrawn:
+        result['withdrawn_acceptance'] = sorted(withdrawn, key=lambda row: row['resource_id'])
+    return result
 
 
 def git_manifest(root: Path, baseline: str):

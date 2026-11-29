@@ -14,7 +14,7 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **49 / 171** (122 open) |
+| Roadmap tasks closed | **50 / 171** (121 open) |
 | Categories | 21: 2 complete, 17 partial, 2 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
@@ -35,7 +35,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
 | [Android (AND)](#android-and-mobile-rendering) | 70% | 1 / 5 | Device breadth, setup upgrades, Quest headset |
 | [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 5% | 0 / 6 | Adopt the external port |
-| [User interface (UI)](#new-user-interface) | 30% | 1 / 11 | Toolkit, editor, migration and seven gates |
+| [User interface (UI)](#new-user-interface) | 31% | 2 / 11 | Toolkit, editor, migration and seven gates |
 | [Retail and campaigns (Q4)](#retail-quake-4-compatibility-and-campaigns) | 75% | 1 / 9 | Full playthroughs, effect parity, save breadth |
 | [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 3 / 6 | CPU overruns, Linux rerun, default decision |
 | [Multiplayer (MP)](#multiplayer-bots-arena-and-demos) | 55% | 3 / 26 | Human play, parity items, demos, splitscreen, Horde |
@@ -197,9 +197,8 @@ Many retained screens and HUDs run by default, but no requirement is accepted at
 - **UI-07** Full UI performance. *P1, partial.*
 - **UI-08** Final cutover. *P1, partial.*
 - **UI-09** Production toolkit and engine integration. *P1, partial.*
-- **UI-11** Evidence-controlled acceptance tooling. *P1, partial.*
 
-Closed: UI-10.
+Closed: UI-10, UI-11.
 
 Checkpoints, acceptance and evidence: [roadmap/user-interface.md](roadmap/user-interface.md).
 

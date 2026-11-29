@@ -40,7 +40,7 @@ addition:
 | `acceptance_schema` | `1`. |
 | `id` | The record's register key. |
 | `prepared_by` | Who assembled the evidence. |
-| `reviewer_or_review_outcome` | `reviewer`, `outcome` (`accepted`) and ISO `date`; the reviewer cannot be the author. |
+| `reviewer_or_review_outcome` | `reviewer`, `outcome` (`accepted`) and ISO `date`, not later than the audit; the reviewer cannot be the author, compared after Unicode compatibility folding with case, spacing and format characters such as zero-width spaces ignored. |
 | `milestone` | The milestone of the gates the record accepts, otherwise `null`. |
 | `executed`, `rendered` | Whether binaries ran and output was rendered; the matching hash, build, host and capture fields are present exactly when true. |
 | `requirement_ids`, `resource_ids` | The exact claims. |
@@ -71,6 +71,13 @@ an untracked record or an edited working copy cannot grant acceptance. Commit
 reviewed records before auditing the acceptance transition. Evidence paths may
 not contain control characters, including Git batch-protocol line breaks.
 
+Once a transition records an acceptance record, its register entry is frozen.
+Other evidence entries may re-bind a document hash when the document grows,
+but no audit lets an acceptance record's path, hash or scope change: a
+rewritten record would put unreviewed bytes behind an acceptance. A change
+that needs a different record withdraws the acceptance and accepts again with
+a new record.
+
 ## Dependencies, gates and final acceptance
 
 Dependencies resolve through recorded supersessions to the requirements that
@@ -85,8 +92,12 @@ replace them. A proof covers exactly the resolved set:
   dependency cannot be proved this way.
 - A final gate (`FINAL-*`) and the cutover gate `GATE-007` need every
   requirement that a supersession has not replaced verified, apart from the
-  final gates themselves, and every migration resource accepted.
+  final gates themselves, and every migration resource accepted. `GATE-007`
+  has no bounded milestone route.
 - Anything else needs its dependencies verified.
+
+A requirement cannot depend on itself, including through a successor that
+depends on the requirement it replaces.
 
 ## Staleness and withdrawal
 
@@ -105,8 +116,32 @@ acceptance or withdraw the old one:
 - `--withdraw ID` returns a verified requirement to partial. Its acceptance
   records join its current evidence as history.
 - `--withdraw-resource RESOURCE_ID` returns an accepted resource to pending.
+  The records it cited stay in the register, and each still names the
+  resource in its `resource_ids`.
 
 Gates follow the same route and are never accepted by a checkpoint.
+
+An acceptance also lapses when what it stood on is withdrawn. A requirement
+whose record proved a dependency by that dependency's acceptance needs the
+dependency still verified; a gate's dependency proved at the gate's milestone
+scope may stay partial. A final gate (`FINAL-*`, `GATE-007`) needs every
+applicable requirement still verified and every migration resource still
+accepted. A checkpoint that withdraws one of them must withdraw what stood on
+it in the same increment, and an acceptance transition refuses to proceed
+while such an acceptance stands.
+
+## Inventory revisions
+
+An inventory revision (`--inventory-revision`) keeps a resource's acceptance
+only while its `path@closure` identity is unchanged, so the same source and
+include text. An accepted resource whose identity is gone, because its file
+or one of its includes changed or it left every configuration, returns as a
+new pending variant. The revised manifest names each such resource and the
+acceptance records it cited under `withdrawn_acceptance`; those records stay
+in the register as history, and the baseline's accepted-resource count
+follows the new manifest. The revision refuses to proceed while a verified
+final gate would be left over an unaccepted resource, or while any acceptance
+it keeps is stale; withdraw those in a checkpoint first.
 
 ## Commands
 
@@ -124,7 +159,7 @@ The baseline is the commit the transition starts from, and the register's
 ## Validation
 
 `tools/tests/ui_requirement_acceptance.py` runs the production transition and
-checkpoint audits against disposable Git repositories. Its 24 tests cover a
+checkpoint audits against disposable Git repositories. Its 32 tests cover a
 complete acceptance, supersession resolution, a gate's bounded milestone scope,
 resource acceptance and a final gate with every requirement and resource. They
 also cover the failures the roadmap lists:
@@ -142,11 +177,24 @@ also cover the failures the roadmap lists:
 - uncommitted or modified records and control characters in evidence paths;
 - logs offered as artwork, nonimage files with image names, and PNG/TGA
   screenshot evidence;
-- changed or missing binaries, logs and images after earlier acceptance.
+- changed or missing binaries, logs and images after earlier acceptance;
+- a rewritten and re-bound acceptance record, refused by the checkpoint,
+  revision and transition audits, and an earlier record that does not claim
+  the row citing it;
+- a withdrawn dependency or migration resource under requirements and final
+  gates still verified, while a gate keeps a dependency it proved at its own
+  milestone scope;
+- reviewer names that differ from the author only in spacing, a zero-width
+  character or fullwidth letters;
+- a later transition over landed acceptance, including a dependency whose
+  record has gone stale.
 
-The checkpoint and revision audits still refuse acceptance. A stale acceptance
-blocks a checkpoint until it is withdrawn, and a withdrawal must keep its
-history. The command line refuses `--accept` without `--acceptance`. The
+`tools/tests/ui_inventory_revision.py` covers an inventory revision that
+keeps unchanged accepted resources and names each withdrawn one.
+
+The checkpoint, revision, archive and inventory audits still refuse
+acceptance, and each rechecks earlier acceptance: a stale acceptance blocks
+them until it is withdrawn, and a withdrawal must keep its history. The command line refuses `--accept` without `--acceptance`. The
 existing archive and inventory suites pass unchanged, and the current register
 passes the extended checkpoint audit.
 
@@ -157,11 +205,40 @@ audited history. It does not rerun builds, tests or captures, and it cannot judg
 whether a review was competent: it requires every claim to be proved item by
 item and reviewed by someone other than its author. Retail assets are not tracked
 files, so a record binds them through the manifest's resource identity rather
-than by hash. An inventory revision that changes an accepted resource's sources
-is not yet reconciled with this route.
+than by hash, and an inventory revision withdraws the acceptance when that
+identity changes.
 
 The image check recognizes PNG, TGA and JPEG headers; it does not decode the
 pixels or judge their visual content. Review still needs the actual rendered
-output and the exact scope the record claims. The 28 October review found and
-repaired the committed-record, artwork-kind and earlier-artifact checks above;
-no product requirement, gate or migration resource was accepted by that review.
+output and the exact scope the record claims.
+
+Source hashes accept either line-ending form of a tracked file, so that Windows
+and POSIX checkouts agree; a tracked binary asset that changes only in its CR
+and LF bytes is not detected. Staleness is measured against the working tree,
+so audit a clean checkout. Executed and rendered artifacts are local files,
+usually under the ignored `.tmp/`; once anything is accepted, a checkpoint on
+another machine needs those artifacts present with their recorded bytes.
+
+## Reviews
+
+- **28 October 2026:** a source review found that records did not have to be
+  committed, artwork could cite only a log, and earlier acceptance did not
+  recheck binary and capture artifacts. All three were repaired, and evidence
+  paths now reject control characters.
+- **29 November 2026:** an independent review, made without the author's
+  conclusions and with reproductions on fixture repositories, found that an
+  acceptance record could be rewritten and its hash re-bound in a later
+  checkpoint, keeping a stale acceptance verified, and that withdrawing a
+  dependency or resource left whatever stood on it verified. It also found
+  reviewer names that differed from the author only in spacing or character
+  forms, revision and archive audits that did not recheck earlier acceptance,
+  inventory revisions that dropped accepted resources without recording the
+  withdrawal, a supersession cycle that crashed rather than failing, and
+  a successor that could depend on the requirement it replaces. Each is
+  repaired and has a fixture above, and the review found the rest of the
+  transition sound: exact claims, conjunct and constraint proof, evidence
+  resolution, path validation, revision ancestry, committed records, strict
+  types, duplicate keys, milestone scope and final-gate counting.
+
+No product requirement, gate or migration resource was accepted by either
+review.

@@ -19,7 +19,7 @@ archived provenance; new scheduling belongs here.
 
 ## UI completion checkpoints
 
-**Estimate: 30%; 1/11 tasks closed.** The full product denominator includes
+**Estimate: 31%; 2/11 tasks closed.** The full product denominator includes
 runtime/toolkit, editor, artwork, source-bound migration and platform acceptance,
 not just the visible menu pages. The current [register](../ui/product-requirements.json)
 has **120 partial and 197 pending active requirements**, with none verified;
@@ -38,7 +38,7 @@ seven final gates remain pending.
 | UI-08 — Partial prerequisites only | Working routes and refreshed inventory provide cutover inputs. | All seven gates; accepted behavior/artwork/editor/performance across required platforms; external-mod legacy policy and dedicated packaging. |
 | UI-09 — Partial | Retained adapter/control foundations, generated images, stale-action guards and typed animated model scenes exist. | Complete controls/components and public adapter semantics, text queries/bindings, world output/input, timers/instances and save/restart integration. |
 | UI-10 — Closed | Effective retail/base/Awakening inventory refreshed to 358 bound variants; stale acceptance invalidated with positive/negative controls. | Maintain the denominator after source/include changes; inventory closure does not accept a GUI. |
-| UI-11 — Partial | Separate acceptance transition implemented and hardened; 24 fixtures cover artifact/review/path failures. | Separate review of changed tooling; commit/review current per-requirement and per-resource behavior/artwork evidence before accepting anything. |
+| UI-11 — Closed | Separate acceptance transition implemented, hardened and independently reviewed (29 November 2026); records are frozen once recorded, withdrawn scope takes down what stood on it, and inventory revisions withdraw changed resources; 32 acceptance, 14 archive and 8 inventory fixtures. | Maintain the tooling. Accepting a requirement or resource with it, from committed and reviewed per-requirement and per-resource evidence, belongs to the task that owns that scope. |
 
 Completion must advance through the existing dependencies:
 
@@ -595,7 +595,7 @@ Completion must advance through the existing dependencies:
   include closure and exact denominator while retaining existing validator
   restrictions. Positive and negative controls pass. UI-05 owns explicit artwork/
   exception contradictions; UI-11 still owns product acceptance tooling.
-- [ ] **UI-11 — P1, implementation: evidence-controlled acceptance tooling.**
+- [x] **UI-11 — P1, implementation: evidence-controlled acceptance tooling.**
   `validate_product_requirements.py` deliberately freezes migration records and
   forbids new verified requirements/gates in checkpoint, revision and archive
   modes. Add a separately reviewed acceptance transition for exact requirements
@@ -622,6 +622,20 @@ Completion must advance through the existing dependencies:
   tests pass, with archive and inventory modes retaining their restrictions.
   [Review details](../ui/acceptance-transition.md). The changed tooling still needs
   separate review before product acceptance; no requirement or resource is accepted.
+  Closed, 29 November: an [independent review](../ui/acceptance-transition.md#reviews),
+  made without the author's conclusions and proved on fixture repositories,
+  found two ways to keep a false acceptance. A recorded acceptance record could
+  be rewritten and its hash re-bound by a later checkpoint, and withdrawing a
+  dependency or a resource left whatever stood on it verified. Records are now
+  frozen in every audit, earlier acceptance lapses with the scope it stood on or
+  a record that no longer claims it, and final gates lapse with any withdrawn
+  requirement or resource. Review separation ignores spacing and character
+  forms; the revision, archive and inventory audits recheck earlier acceptance;
+  and an inventory revision withdraws an accepted resource whose sources
+  changed, naming it with its records. 32 acceptance, 14 archive and 8 inventory
+  fixtures pass, and the register passes its full checkpoint with its document
+  bindings refreshed. The tooling is complete; no requirement, gate or resource
+  is accepted, and each acceptance stays with the task that owns its scope.
 
 Detailed current evidence: [menu audit](../ui/menu-audit.md),
 [retained screens](../ui/retained-screens.md), [multiplayer menus](../ui/multiplayer-menus.md),

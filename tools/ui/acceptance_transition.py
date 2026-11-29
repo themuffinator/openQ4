@@ -38,6 +38,7 @@ from pathlib import Path
 import re
 import struct
 import subprocess
+import unicodedata
 
 
 RECORD_PREFIX = "docs/dev/ui/acceptance/"
@@ -128,7 +129,20 @@ def resolve(chain, name, seen=()):
     """A superseded dependency resolves to the requirements that replace it."""
     if name not in chain:
         return [name]
+    if name in seen:
+        raise ValueError(f"Supersession cycle: {name}")
     return [leaf for item in chain[name] for leaf in resolve(chain, item, seen + (name,))]
+
+
+def identity(value):
+    """A person's name as compared for separate review.
+
+    Compatibility forms, format characters such as zero-width spaces, and runs
+    of whitespace do not make one person two.
+    """
+    text = unicodedata.normalize("NFKC", value)
+    text = "".join(char for char in text if unicodedata.category(char) != "Cf")
+    return " ".join(text.split()).casefold()
 
 
 def load_record(repo, register, name):
@@ -173,9 +187,9 @@ def load_record(repo, register, name):
                   f"Invalid review outcome: {name}")
     require_text(audit, review["reviewer"], f"reviewer: {name}")
     audit.require(review["outcome"] == ACCEPTED, f"Acceptance record was not accepted in review: {name}")
-    audit.require(isinstance(review["date"], str) and date.fromisoformat(review["date"]).isoformat() == review["date"],
-                  f"Invalid review date: {name}")
-    audit.require(review["reviewer"].strip().casefold() != record["prepared_by"].strip().casefold(),
+    audit.require(isinstance(review["date"], str) and date.fromisoformat(review["date"]).isoformat() == review["date"] and
+                  review["date"] <= date.today().isoformat(), f"Invalid review date: {name}")
+    audit.require(identity(review["reviewer"]) != identity(record["prepared_by"]),
                   f"Acceptance needs a review separate from its author: {name}")
     audit.require(record["result"] == "passed", f"Acceptance record did not pass: {name}")
     for field in ("scope", "limitations"):
@@ -320,9 +334,12 @@ def check_requirement(repo, register, rows, chain, name, record, req):
     resolved = []
     for dep in row["dependencies"]:
         resolved.extend(item for item in resolve(chain, dep) if item not in resolved)
+    audit.require(req not in resolved, f"A requirement cannot depend on itself through a supersession: {name}.{req}")
     deps = proof["dependencies"]
     audit.require(isinstance(deps, dict) and set(deps) == set(resolved), f"Acceptance record does not cover dependencies exactly: {name}.{req}")
-    gate = req.startswith("GATE-")
+    # GATE-001 to GATE-006 accept a bounded milestone scope; GATE-007 is the
+    # cutover gate and, like the final gates, needs everything verified.
+    gate = req.startswith("GATE-") and req != "GATE-007"
     bounded = []
     for dep in resolved:
         entry, dep_row = deps[dep], rows[dep]
@@ -344,7 +361,7 @@ def check_requirement(repo, register, rows, chain, name, record, req):
             bounded.append(dep)
         else:
             audit.require(False, f"Missing dependency acceptance: {req} needs {dep}")
-    if gate:
+    if req.startswith("GATE-"):
         audit.require(record["milestone"] == row["milestone_owner"], f"Gate record names a different milestone: {name}.{req}")
     if req.startswith("FINAL-") or req == "GATE-007":
         replaced = set(chain)
@@ -391,19 +408,61 @@ def check_resource_entry(audit, entry, label):
                       f"Unqualified resource: {label} lacks {field}")
 
 
-def accepted_record_problems(repo, register, manifest_rows, rows):
-    """Staleness of requirements and resources accepted before this audit."""
+def standing_problems(record, req, rows, resources, chain):
+    """What a requirement's acceptance stood on that a later audit withdrew.
+
+    A dependency proved by its verified acceptance must still be verified; one
+    proved at a gate's milestone scope may stay partial. A final gate needs
+    every applicable requirement verified and every resource accepted.
+    """
+    problems = []
+    proof = record["requirements"].get(req)
+    deps = proof.get("dependencies") if isinstance(proof, dict) else None
+    for dep, entry in (deps.items() if isinstance(deps, dict) else ()):
+        dep_row = rows.get(dep)
+        bounded = isinstance(entry, dict) and "milestone" in entry
+        if dep_row is None or dep in chain:
+            problems.append(f"{req}: dependency {dep} was superseded or removed")
+        elif dep_row["status"] != "verified" and not (bounded and dep_row["status"] == "partial"):
+            problems.append(f"{req}: dependency {dep} is no longer verified")
+    if req.startswith("FINAL-") or req == "GATE-007":
+        missing = [item for item, other in rows.items() if item not in chain and not item.startswith("FINAL-") and
+                   item != "GATE-007" and other["status"] != "verified"]
+        unaccepted = [item for item, entry in resources.items() if entry["translation_status"] != ACCEPTED]
+        if missing:
+            problems.append(f"{req}: requirements no longer verified: " + ", ".join(missing[:8]))
+        if unaccepted:
+            problems.append(f"{req}: migration resources no longer accepted: " + ", ".join(unaccepted[:4]))
+    return problems
+
+
+def accepted_record_problems(repo, register, manifest_rows, rows, all_rows=None, all_resources=None):
+    """Staleness of requirements and resources accepted before this audit.
+
+    `rows` and `manifest_rows` are the earlier acceptances to check; the
+    complete register and manifest (defaulting to them) decide whether what
+    each acceptance depended on still stands.
+    """
     problems = {}
+    all_rows = rows if all_rows is None else all_rows
+    all_resources = manifest_rows if all_resources is None else all_resources
+    chain = successors(register)
     for req, row in rows.items():
         if row["status"] == "verified":
             for name in row["acceptance_evidence"]:
-                found = current_record_problems(repo, name, load_record(repo, register, name))
+                record = load_record(repo, register, name)
+                found = current_record_problems(repo, name, record) + standing_problems(record, req, all_rows, all_resources, chain)
+                if req not in record["requirement_ids"]:
+                    found.append(f"{name} does not claim {req}")
                 if found:
                     problems.setdefault(req, []).extend(found)
     for resource_id, entry in manifest_rows.items():
         if entry["translation_status"] == ACCEPTED:
             for name in sorted(set(entry["behavior_evidence"]) | set(entry["visual_evidence"])):
-                found = current_record_problems(repo, name, load_record(repo, register, name))
+                record = load_record(repo, register, name)
+                found = current_record_problems(repo, name, record)
+                if resource_id not in record["resource_ids"]:
+                    found = found + [f"{name} does not claim {resource_id}"]
                 if found:
                     problems.setdefault(resource_id, []).extend(found)
     return problems
@@ -446,6 +505,7 @@ def validate(args, audit) -> dict:
         audit.require({k: v for k, v in item.items() if k != "sha256"} ==
                       {k: v for k, v in current["evidence"][name].items() if k != "sha256"},
                       f"Historical evidence scope/result/binding changed: {name}")
+    audit.require_frozen_acceptance_records(previous, current)
     added = [name for name in current["evidence"] if name not in previous["evidence"]]
 
     # Requirements: identity and order kept; only the named rows change.
@@ -469,6 +529,7 @@ def validate(args, audit) -> dict:
                 audit.require(value == old[field], f"Normative scope/constraints changed: {name}.{field}")
         audit.require(set(old["current_evidence"]) <= set(row["current_evidence"]) and
                       len(row["current_evidence"]) == len(set(row["current_evidence"])), f"Historical requirement evidence removed: {name}")
+        audit.require(all(ref in current["evidence"] for ref in row["current_evidence"]), f"Invalid evidence reference: {name}.current_evidence")
         cited = row["acceptance_evidence"]
         audit.require(bool(cited) and len(cited) == len(set(cited)) and set(cited) <= set(added),
                       f"Acceptance must cite acceptance records added by this transition: {name}")
@@ -550,7 +611,8 @@ def validate(args, audit) -> dict:
 
     # Earlier acceptance must still describe the present files.
     stale = accepted_record_problems(repo, current, {key: value for key, value in by_id.items() if key not in accept_resources},
-                                     {key: value for key, value in rows.items() if key not in accept})
+                                     {key: value for key, value in rows.items() if key not in accept},
+                                     all_rows=rows, all_resources=by_id)
     audit.require(not stale, "Earlier acceptance is stale: " + "; ".join(f"{key}: {', '.join(value)}" for key, value in stale.items()))
     files, deferred, historical_unbound = audit.check_source_bindings(root, current, previous, False)
     markdown_path = root / "docs/dev/ui/product-requirements.md"

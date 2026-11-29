@@ -48,6 +48,28 @@ class InventoryRevisionTest(unittest.TestCase):
         self.assertEqual(self.first['resources'][0]['translation_status'], 'verified')
         self.assertEqual(manifest['previous_manifest']['git_blob'], 'b' * 40)
 
+    def test_changed_sources_withdraw_accepted_resources_explicitly(self):
+        accepted = deepcopy(self.first)
+        for row in accepted['resources']:
+            row.update(translation_status='accepted', behavior_evidence=['run-' + row['path']],
+                       visual_evidence=['image-' + row['path']])
+        # Unchanged sources keep acceptance and name no withdrawal.
+        same = revise(accepted, self.sources, 'a' * 40, 'b' * 40)
+        self.assertNotIn('withdrawn_acceptance', same)
+        self.assertTrue(all(r['translation_status'] == 'accepted' for r in same['resources']))
+        # A changed include leaves the parent's and the include's identities;
+        # both acceptances are named with the records they cited.
+        changed = dict(self.files, **{'guis/part.inc': ('new behavior', [])})
+        manifest = revise(accepted, snapshot({'base': report(changed)}), 'a' * 40, 'b' * 40)
+        withdrawn = {row['resource_id']: row for row in manifest['withdrawn_acceptance']}
+        self.assertEqual(set(withdrawn), {r['resource_id'] for r in accepted['resources']})
+        main = next(r for r in accepted['resources'] if r['path'] == 'guis/main.gui')
+        self.assertEqual(withdrawn[main['resource_id']]['behavior_evidence'], ['run-guis/main.gui'])
+        self.assertTrue(all(r['translation_status'] == 'pending' for r in manifest['resources']))
+        # A removed path withdraws its acceptance too.
+        removed = revise(accepted, snapshot({'base': report({'guis/part.inc': ('part', [])})}), 'a' * 40, 'b' * 40)
+        self.assertEqual([r['resource_id'] for r in removed['withdrawn_acceptance']], [main['resource_id']])
+
     def test_added_removed_changed_are_explicit(self):
         changed = {'guis/new.gui': ('new', []), 'guis/main.gui': ('changed', [])}
         manifest = revise(self.first, snapshot({'base': report(changed)}), 'a' * 40, 'b' * 40)

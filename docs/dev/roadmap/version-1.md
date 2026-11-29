@@ -60,10 +60,10 @@ Part of the [openQ4 development roadmap](../roadmap.md). It defines what openQ4 
 
 ### D1. The interface
 
-The retained interface is the default (`ui_retained 1`), so 1.0 ships it, and it is 30% complete with 0 of 317 requirements verified.
+The retained interface is the default (`ui_retained 1`), so 1.0 ships it, and it is 31% complete with 0 of 317 requirements verified.
 
-- **Option A (proposed):** 1.0 qualifies the retained interface's player-facing screens (UI-01, UI-02, UI-03, UI-05, UI-07). Any screen not yet migrated keeps its stock version. The full corpus migration, the authoring editor, the toolkit, the final cutover and the acceptance tooling (UI-04, UI-06, UI-08, UI-09, UI-11) continue after 1.0.
-- **Option B:** 1.0 waits for the final cutover, adding UI-04, UI-06, UI-08, UI-09 and UI-11 to the gate.
+- **Option A (proposed):** 1.0 qualifies the retained interface's player-facing screens (UI-01, UI-02, UI-03, UI-05, UI-07). Any screen not yet migrated keeps its stock version. The full corpus migration, the authoring editor, the toolkit and the final cutover (UI-04, UI-06, UI-08, UI-09) continue after 1.0.
+- **Option B:** 1.0 waits for the final cutover, adding UI-04, UI-06, UI-08 and UI-09 to the gate.
 
 ### D2. The Awakening
 
@@ -84,7 +84,7 @@ Every other open task, with its current priority. The roadmap keeps scheduling t
 - **Ray tracing:** RT-01, RT-02, RT-03, RT-04, RT-05, RT-06, RT-07.
 - **Virtual reality:** VR-02, VR-04, VR-07, VR-08, VR-09.
 - **Android and Apple:** AND-02, AND-03, AND-04, AND-05, IOS-01, IOS-02, IOS-03, IOS-04, IOS-05, IOS-06.
-- **Interface (D1):** UI-04, UI-06, UI-08, UI-09, UI-11.
+- **Interface (D1):** UI-04, UI-06, UI-08, UI-09.
 - **Campaign:** Q4-04 (D2), Q4-06, Q4-08, Q4-09.
 - **Physics:** PHYS-02, PHYS-03, PHYS-06.
 - **Multiplayer:** MP-01, MP-04, MP-06, MP-07, MP-09, MP-10, MP-11, MP-12, MP-13, MP-14, MP-15, MP-16, MP-17, MP-19, MP-20, MP-21, MP-22, MP-23, MP-24, MP-25, MP-26.

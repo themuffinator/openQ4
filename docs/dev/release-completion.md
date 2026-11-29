@@ -12,6 +12,28 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## UI acceptance tooling closes after independent review (UI-11), 29 November 2026
+
+- [x] Review the UI register's acceptance transition independently, without the
+  author's conclusions, and reproduce each finding on fixture repositories
+  (developer tooling; players need to do nothing). Two holes could keep a false
+  acceptance: an acceptance record could be rewritten and re-bound by a later
+  checkpoint, and a withdrawn dependency or resource left what stood on it
+  verified.
+- [x] Freeze recorded acceptance records in every audit; lapse earlier
+  acceptance with withdrawn dependencies, requirements and resources and with
+  records that no longer claim their row; compare reviewer and author after
+  Unicode compatibility folding; recheck earlier acceptance in the revision,
+  archive and inventory audits; and withdraw accepted resources whose source or
+  include identity an inventory revision changes, naming them with their
+  records. 32 acceptance, 14 archive and 8 inventory fixtures pass.
+- [x] Refresh ten stale document bindings in the register (the visual spec's
+  path fix and nine grown evidence documents) and record the review as
+  `acceptance-transition-independent-review` on GOV-002 and QUAL-006. The full
+  checkpoint audit passes. See [the acceptance transition](ui/acceptance-transition.md#reviews).
+- [ ] No UI requirement, gate or migration resource is accepted; each
+  acceptance stays with the task that owns its scope.
+
 ## The first full performance gate passes, and the budgets tighten, 29 November 2026
 
 - **The build is measured faster than its budgets on every preset and both
