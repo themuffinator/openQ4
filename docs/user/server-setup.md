@@ -19,47 +19,84 @@ which also covers joining, game types and what players can do in a match.
 Open **Multiplayer → Create Server** to host a listen server: you play on it
 while it serves the other players. Pick a map on the left; the settings on the
 right are in four tabs (switch with Q and E, or a controller's shoulder
-buttons). Before the 20 November 2026 development build the page showed a few
-of them and kept the rest behind **Advanced Server Options**.
+buttons), each in titled sections. Rest the pointer on a setting, or move to it
+with the keyboard or a controller, and a short note says what it does (turn
+these off with **Menu Tooltips** under Settings → Game Options →
+Accessibility). Settings that cannot act on the chosen game type dim, and a
+setting that depends on another, such as the join password, dims until that
+one is on.
 
-- **Match** starts with the **Gametype**, then its limits, **Max Players** and
-  **Min Players**, **Fill With Bots** and **Bot Skill** (see [Bots](#bots)),
-  **Warmup**, **Ready Up**, and what follows a match: **Map Rotation**
-  (**Same Map**, **In Order**, **Shuffled** or your **Map Cycle Script**) and
-  **Map Requests**, which lets players queue a map with `mymap`. See
-  [Maps, rotation and the map queue](#maps-rotation-and-the-map-queue). **New in 0.15.0**
-- **Rules** holds how the match plays: the **Ruleset** and its grappling hook,
-  the team settings (**Auto Balance**, **Shuffle Teams**, **Team Damage** and
-  **Timeouts per Team**, which dim outside team modes), **Weapon Stay**,
-  **Buying**, the **Overtime Period (Seconds)**, the **Mercy Lead**, **Item
-  Timers** (who sees respawn timers), **Highlight Limit** and **Allow Forced
-  Models** (what players may show each other), **Allow Spectators** and the
-  **Spectator Lock**. **New in 0.15.0**
-- **Modifiers** (**New in 0.15.0**) changes how any game type plays:
-  a **Preset**, **Instagib**, **Quad Hog**, **Vampiric Damage**, **Weapons
-  Frenzy**, a **Weapon Arena**, the **Powerups** switch, weapon respawn and
-  the self-damage, knockback and fall-damage scales. See
-  [Modifiers and presets](#modifiers-and-presets).
-- **Server** holds the server's name, who can join and how it runs, below.
-- **Buying** (**New in 0.15.0**), on the **Rules** tab, replaces the weapon,
-  armour and ammunition pickups with a buy menu: **Off**, **Quake 4**'s rules or
-  **The Awakening**'s, with its prices, weapon mods and FC Armor Regen. See
-  [Buying in multiplayer](buying.md).
+After 0.15.0 the page also offers what only the console set before: the match
+type, the ready-up share, the countdown, round and timeout lengths, team
+locks, the disconnect pause and rejoin window, vote rules, the tick rate, the
+message of the day and the admin and referee passwords.
 
-On the **Server** tab:
+**Match**
+
+- **Game:** the **Game Type**; the **Match Type**, **Casual** or
+  **Competitive** (a [managed match](competitive-matches.md) under the game
+  type's competitive profile, with its own fixed rules); the game type's
+  limits; and, in the round modes, the **Round Time**.
+- **Players:** **Max Players**, **Min Players**, **Fill With Bots** and **Bot
+  Skill** (see [Bots](#bots)).
+- **Start:** **Warmup**, **Ready-Up**, **Ready to Start (percent)** (the share
+  of players who must be ready, 51 by default, a majority) and the
+  **Countdown (seconds)**.
+- **After the match:** the **Scoreboard Time**, **Map Rotation** (**Same
+  Map**, **In Order**, **Shuffled** or your **Map Cycle Script**), **Map
+  Requests** (players queue a map with `mymap`), **Map Vote After the Match**
+  (players pick the next of three maps) and **Announce Awards**. See
+  [Maps, rotation and the map queue](#maps-rotation-and-the-map-queue).
+
+**Rules**
+
+- **Gameplay:** the **Ruleset** and its grappling hook, **Weapon Stay**,
+  **Buying** ([Buying in multiplayer](buying.md)) and **Team Damage**.
+- **Teams:** **Auto Balance**, **Shuffle Teams** and **Players Lock Teams**
+  (players may lock their own team with `lock`).
+- **Ending early:** **Overtime (seconds)**, the **Mercy Lead** and **Forfeit
+  Empty Team**.
+- **Pauses and returns:** **Timeouts per Side** (each team, or each Duel
+  player), the **Timeout Length**, **Pause on Disconnect** and the **Rejoin
+  Window** (how long a player who leaves keeps their team and score).
+- **Spectators:** **Spectators**, the **Spectator Lock**, **Spectator Chat**,
+  **Open Caster View** and **Item Timers**.
+- **What players may use:** **Hit Feedback**, **Aim Assist**, the **Highlight
+  Limit** and **Forced Models**.
+
+**Modifiers** holds a **Preset**, the modifiers (**Instagib**, **Quad Hog**,
+**Vampiric Damage**, **Weapons Frenzy**, a **Weapon Arena** and the
+**Powerups** switch) and their tuning: weapon respawn and the self-damage,
+knockback and fall-damage scales. See [Modifiers and presets](#modifiers-and-presets).
+
+**Server**
+
+- **Server:** the **Server Name**, the **Message of the Day** players read
+  while the map loads, the **Server Type** and **Dedicated**.
+- **Access:** **Require Password** and its **Join Password**, **Connections
+  per Address** and the **Idle Timeout**.
+- **Administration:** the **Remote Console Password**, the **Admin Password**
+  ([Admins](server-security.md#admins)), the **Referee Password**
+  ([Referee](competitive-matches.md#referee)) and the **Ban List**.
+- **Voting:** **Voting**, **Votes Needed to Pass**, **Votes per Player** and
+  **Spectators Vote** (see [Vote](multiplayer.md#vote)).
+- **Network:** the **Server Tick Rate**, **Upload Rate**, **Pure Server**,
+  **Server-Side Mods** and **Voice Chat**.
+- **Records:** **Player Identities**, **Rankings** and the **Match Log**.
+
+A few notes on the **Server** tab:
 
 - **Server Type** decides who can join. **Internet** lists the server on the
   master servers and accepts players from anywhere; **LAN** keeps it off the
   master servers and accepts only players on your local network.
-- **Dedicated** set to **Yes** hosts without playing, as in the original game.
+- **Dedicated** hosts without playing, as in the original game.
   When the server starts, the game window closes and the openQ4 console window
   takes its place. Type server commands there, such as `spawnServer mp/q4dm2`,
   `kick` and `quit`, and close the window to stop the server. To play on it
   from the same computer, start openQ4 again and join from the server browser.
-- **Idle Timeout** (**New in 0.15.0**) moves a player who sends no input for
-  one, two, five or ten minutes to the spectators (`g_inactivity`).
-- The passwords, **Allow Voting**, **Voice Chat**, **Pure Server**, **Max
-  Rate** and **View Local Server Ban List** are here too.
+- The **Admin Password** must be at least 8 characters; the server reads it
+  when the map starts and then forgets it, so set it again for each new
+  server you start from this page.
 
 ## Instagib
 

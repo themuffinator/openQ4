@@ -31,7 +31,8 @@ The run must show:
 * a `banlist.txt` the server cannot use left as it was, with the bans in memory
   still in force and nothing written over the file;
 * a ban removing the player, refusing their next connection with the reason,
-  written to `banlist.txt`, and lifted by `unban`;
+  written to `banlist.txt` as two rows, their address and the identity they
+  proved (MP-17), and lifted by `unban` of each;
 * `net_serverMaxClientsPerAddress` refusing a second client from one address;
 * `kick <slot>` typed at the console recorded like every other removal;
 * a player with the server's admin password (`net_serverAdminPassword`) logging in after
@@ -100,6 +101,9 @@ SECOND_MAP = "mp/q4dm2"		# the admin stage changes to it
 RCON_SOURCE = re.compile(r"(127[.]0[.]0[.]1|localhost):[0-9]+")
 OTHER_ADDRESS = "127.0.0.2"
 BANLIST_HEADER = "openq4-banlist 1"
+# status's identity column (MP-17): a player's sixteen hex digits once proved on this server, "-" before
+# that (a new map asks again) and always for a bot
+IDENTITY = r"(?:[0-9a-f]{16}|-)"
 
 
 def digest(path: Path) -> str:
@@ -241,6 +245,17 @@ def main() -> int:
                 raise RuntimeError(label + ": the client never became a player")
             time.sleep(0.75)
 
+    def proven_identity(player: str, where: str, label: str) -> tuple[str, str]:
+        """The identity status shows for a player, and that status. A player proves one a moment after joining."""
+        deadline = time.monotonic() + 30
+        while True:
+            status = step(server, label, ["status"])
+            found = re.search(r"^\s*\d+\s+\d+\s+\S+\s+\S+\s+" + re.escape(where) + r"\s+([0-9a-f]{16})\s+" + re.escape(player) + r"\s*$",
+                              status, re.MULTILINE)
+            if found or time.monotonic() >= deadline:
+                return (found[1] if found else "none"), status
+            time.sleep(0.5)
+
     def start_client(name: str, player: str, port: int, ip: str = "127.0.0.1") -> None:
         """A fresh hidden client that connects at once; its console pump starts with it, joined or refused."""
         game = games[name]
@@ -328,7 +343,7 @@ def main() -> int:
 
         # --- status ------------------------------------------------------------
         status = step(server, "status", ["status"])
-        row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+no\s+127\.0\.0\.1\s+-\s+ModPlayer\s*$", status, re.MULTILINE)
+        row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+no\s+127\.0\.0\.1\s+" + IDENTITY + r"\s+ModPlayer\s*$", status, re.MULTILINE)
         check("status names the client's address", row is not None, status)
         check("status marks the bot", re.search(r"^\s*\d+\s+\d+\s+\S+\s+no\s+bot\s+-\s+\S", status, re.MULTILINE) is not None, status)
         check("status counts the player and both bots", "\n3 client(s)" in status, status)
@@ -354,7 +369,7 @@ def main() -> int:
         check("a muted player's line reaches nobody", "hiddenline2" not in heard.replace("say hiddenline2", ""), heard)
         step(client, "a muted player asks for another name", ['set ui_name "Sneaky words"', "waitMsec 2500"])
         status = step(server, "status while muted", ["status"])
-        check("status shows the mute", re.search(r"\byes\s+127\.0\.0\.1\s+-\s+ModPlayer", status) is not None, status)
+        check("status shows the mute", re.search(r"\byes\s+127\.0\.0\.1\s+" + IDENTITY + r"\s+ModPlayer", status) is not None, status)
         check("a muted player is held to the name the mute found them under", "Sneaky" not in status, status)
         step(client, "the muted player's own name again", ['set ui_name "ModPlayer"', "waitMsec 1500"])
 
@@ -388,13 +403,13 @@ def main() -> int:
         # --- the name policy ---------------------------------------------------
         step(client, "ask for a reserved name", ['set ui_name "^1Ad^2min"', "waitMsec 2500"])
         status = step(server, "status after the name change", ["status"])
-        check("a reserved name is refused whatever its colours", re.search(r"127\.0\.0\.1\s+-\s+\^1Ad\^2min_\s*$", status, re.MULTILINE) is not None, status)
+        check("a reserved name is refused whatever its colours", re.search(r"127\.0\.0\.1\s+" + IDENTITY + r"\s+\^1Ad\^2min_\s*$", status, re.MULTILINE) is not None, status)
         step(client, "ask for a reserved name under a five-byte colour code", ['set ui_name "^c900Admin"', "waitMsec 2500"])
         status = step(server, "status after the long colour code", ["status"])
-        check("a reserved name is refused under a five-byte colour code", re.search(r"127\.0\.0\.1\s+-\s+\^c900Admin_\s*$", status, re.MULTILINE) is not None, status)
+        check("a reserved name is refused under a five-byte colour code", re.search(r"127\.0\.0\.1\s+" + IDENTITY + r"\s+\^c900Admin_\s*$", status, re.MULTILINE) is not None, status)
         step(client, "ask for a name that ends in a caret", ['set ui_name "Tail^c"', "waitMsec 2500"])
         status = step(server, "status after the trailing caret", ["status"])
-        check("a caret that would swallow the text after a name is removed", re.search(r"127\.0\.0\.1\s+-\s+Tailc\s*$", status, re.MULTILINE) is not None, status)
+        check("a caret that would swallow the text after a name is removed", re.search(r"127\.0\.0\.1\s+" + IDENTITY + r"\s+Tailc\s*$", status, re.MULTILINE) is not None, status)
         step(client, "take the name back", ['set ui_name "ModPlayer"', "waitMsec 2500"])
 
         # --- ranges ------------------------------------------------------------
@@ -442,16 +457,24 @@ def main() -> int:
               and re.search(r"^ban ", banlist.read_text(encoding="utf-8"), re.MULTILINE) is None)
 
         # --- a ban removes the player and refuses the next connection ----------
+        # MP-17: a player who proved an identity is banned by it as well as by the address range
+        identity, status = proven_identity("ModPlayer", "127.0.0.1", "status before the ban")
+        check("the player has proved an identity before the ban", identity != "none", status)
         mark = len(read_log(client.log))
         banned = step(server, "ban the player", [f"ban {slot} 10m smoke test"])
         check("ban reports the address, the time and the reason", "banned 127.0.0.1/32 (10m): smoke test" in banned, banned)
+        check("ban reports the identity beside the address", f"banned id:{identity} (10m): smoke test" in banned, banned)
         wait("the banned player is dropped", lambda t: TEXT_BANNED in t["client"][mark:], 30)
         check("the player is told they were banned", True)
         status = step(server, "status after the ban", ["status", "banlist"])
         check("the player is gone", "ModPlayer" not in status.partition("ban(s)")[0].partition("client(s)")[0], status)
-        check("banlist names the player and the reason", re.search(r"^\s*1\s+127\.0\.0\.1/32\s+\d+m\s+ModPlayer : smoke test", status, re.MULTILINE) is not None, status)
+        address_row = re.search(r"^\s*(\d+)\s+127\.0\.0\.1/32\s+\d+m\s+ModPlayer : smoke test", status, re.MULTILINE)
+        check("banlist names the player and the reason, by address and by identity", address_row is not None
+              and re.search(r"^\s*\d+\s+id:" + identity + r"\s+\d+m\s+ModPlayer : smoke test", status, re.MULTILINE) is not None
+              and "\n2 ban(s)" in status, status)
         text = banlist.read_text(encoding="utf-8")
-        check("the ban is written to banlist.txt", re.search(r'^ban address 127\.0\.0\.1/32 \d+ \d+ "ModPlayer" "smoke test"$', text, re.MULTILINE) is not None, text)
+        check("the ban is written to banlist.txt", re.search(r'^ban address 127\.0\.0\.1/32 \d+ \d+ "ModPlayer" "smoke test"$', text, re.MULTILINE) is not None
+              and re.search(r'^ban identity ' + identity + r' \d+ \d+ "ModPlayer" "smoke test"$', text, re.MULTILINE) is not None, text)
         check("the comment is kept across the rewrite", "OldCheater" in text, text)
 
         # the removed client sits in its dialog; a fresh one tries from the same address
@@ -466,8 +489,9 @@ def main() -> int:
         check("a refused address is logged once a minute", sum(event["event"] == "refused" for event in events()) == 1)
         retire("banned")
 
-        lifted = step(server, "unban the player", ["unban 1"])
+        lifted = step(server, "unban the player", [f"unban {address_row[1] if address_row else 99}", f"unban id:{identity}", "banlist"])
         check("unban takes a row of the list", "unbanned 127.0.0.1/32" in lifted, lifted)
+        check("unban takes an identity", f"unbanned id:{identity}" in lifted and lifted.rstrip().endswith("0 ban(s)"), lifted)
         check("banlist.txt no longer holds it", re.search(r"^ban ", banlist.read_text(encoding="utf-8"), re.MULTILINE) is None)
         returning = roles["returning"]
         join("returning", "ModPlayer", args.client_port, "join after the unban: client map load")
@@ -489,7 +513,7 @@ def main() -> int:
         join("kicked", "KickMe", args.second_port, "the player to kick joins")
         become_player("the player to kick", kicked)
         status = step(server, "status before the kick", ["status"])
-        row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+no\s+127\.0\.0\.1\s+-\s+KickMe\s*$", status, re.MULTILINE)
+        row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+no\s+127\.0\.0\.1\s+" + IDENTITY + r"\s+KickMe\s*$", status, re.MULTILINE)
         check("the second player is listed", row is not None, status)
         step(server, "kick from the console", [f"kick {row[1] if row else 99}"])
         wait("the kicked player is told", lambda t: TEXT_KICKED in t["kicked"], 30)
@@ -512,7 +536,7 @@ def main() -> int:
 
             def listed(player: str, where: str, label: str) -> str:
                 status = step(server, label, ["status"])
-                row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+\S+\s+" + re.escape(where) + r"\s+-\s+" + re.escape(player) + r"\s*$",
+                row = re.search(r"^\s*(\d+)\s+\d+\s+\S+\s+\S+\s+" + re.escape(where) + r"\s+" + IDENTITY + r"\s+" + re.escape(player) + r"\s*$",
                                 status, re.MULTILINE)
                 check(f"{player} is listed from {where}", row is not None, status)
                 return status
@@ -597,6 +621,8 @@ def main() -> int:
             join("nuisance", "Nuisance", args.second_port, "the admin's second target joins", ip=OTHER_ADDRESS)
             become_player("the admin's second target", nuisance)
             listed("Nuisance", OTHER_ADDRESS, "status before the admin's ban")
+            nuisance_identity, status = proven_identity("Nuisance", OTHER_ADDRESS, "the admin's second target's identity")
+            check("the admin's second target has proved an identity", nuisance_identity != "none", status)
             step(server, "forbid admin bans", ["set g_adminMaxBanMinutes 0"])
             answered("an admin bans where the host forbids it", ["ban Nuisance 10m"], "Admins cannot ban on this server.")
             step(server, "allow admins five minutes", ["set g_adminMaxBanMinutes 5"])
@@ -605,14 +631,17 @@ def main() -> int:
             wait("the banned player is dropped", lambda t: TEXT_BANNED in t["nuisance"][mark:], 30)
             text = banlist.read_text(encoding="utf-8")
             row = re.search(r'^ban address 127\.0\.0\.2/32 (\d+) (\d+) "Nuisance" "being a nuisance"$', text, re.MULTILINE)
-            check("an admin's ban is of the one address, with the reason", row is not None, text)
+            check("an admin's ban is of the one address and the player's identity, with the reason", row is not None
+                  and re.search(r'^ban identity ' + nuisance_identity + r' \d+ \d+ "Nuisance" "being a nuisance"$', text, re.MULTILINE) is not None, text)
             check("an admin's ban ends when the host's limit says, whatever was asked",
                   row is not None and int(row[2]) - int(row[1]) == 300, text)
             status = step(server, "status after the admin's ban", ["status"])
             check("the admin, at another address, stays", "ModPlayer" in status and "Nuisance" not in status, status)
             retire("nuisance")
-            lifted = step(server, "the host lifts the admin's ban", ["unban 1", "set g_adminMaxBanMinutes 1440"])
-            check("only the host lifts it", "unbanned 127.0.0.2/32" in lifted, lifted)
+            lifted = step(server, "the host lifts the admin's ban",
+                          [f"unban {OTHER_ADDRESS}", f"unban id:{nuisance_identity}", "set g_adminMaxBanMinutes 1440", "banlist"])
+            check("only the host lifts it", "unbanned 127.0.0.2/32" in lifted and f"unbanned id:{nuisance_identity}" in lifted
+                  and lifted.rstrip().endswith("0 ban(s)"), lifted)
 
             # the host sees who is an admin and ends the login
             who = step(server, "who is an admin", ["admin"])
@@ -663,12 +692,13 @@ def main() -> int:
             check("everything an admin did is logged beside who did it",
                   [(event["event"], event.get("name")) for event in acts] == [
                       ("mute", "Troublemaker"), ("unmute", "Troublemaker"), ("kick", "Troublemaker"),
-                      ("ban", "Nuisance"), ("kick", "Nuisance")]
+                      ("ban", "Nuisance"), ("kick", "Nuisance"), ("ban", "Nuisance")]	# identity, its removal, address
                   and all(event.get("by") == "admin" and event.get("admin_name") == "ModPlayer"
                           and event.get("admin_address") == "127.0.0.1" for event in acts), json.dumps(acts))
             check("the admin's mute, kick and ban carry their length and reasons",
-                  len(acts) == 5 and acts[0].get("seconds") == 300 and acts[2].get("reason") == "spamming the chat"
-                  and acts[3].get("reason") == "being a nuisance" and acts[3].get("range") == "127.0.0.2/32", json.dumps(acts))
+                  len(acts) == 6 and acts[0].get("seconds") == 300 and acts[2].get("reason") == "spamming the chat"
+                  and acts[3].get("reason") == "being a nuisance" and acts[3].get("identity") == nuisance_identity
+                  and acts[5].get("reason") == "being a nuisance" and acts[5].get("range") == "127.0.0.2/32", json.dumps(acts))
             logins = [(event["event"], event.get("name"), event.get("address")) for event in events()
                       if event["event"].startswith("admin_")]
             mine = ("ModPlayer", "127.0.0.1")
@@ -769,7 +799,7 @@ def main() -> int:
         check("every admin log line is one JSON object with a time", all(
             re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", event.get("time", "")) for event in logged) and len(logged) > 0)
         admin_kinds = [] if args.skip_admin else [
-            "admin_login_failed", "admin_login", "mute", "unmute", "ban", "unban", "admin_logout", "admin_login", "admin_logout",
+            "admin_login_failed", "admin_login", "mute", "unmute", "ban", "ban", "unban", "unban", "admin_logout", "admin_login", "admin_logout",
             "admin_login", "admin_logout", "admin_login_failed", "admin_login", "admin_logout", "admin_logins_off",
             "admin_login_failed"]
         check("the log holds each kind of event in order",
@@ -777,7 +807,7 @@ def main() -> int:
                   "mute", "unmute", "flood",
                   "ban", "ban", "ban", "ban", "unban", "unban", "unban",		# ranges
                   "ban", "ban", "unban", "unban",								# the unusable file
-                  "ban", "refused", "unban", *admin_kinds,
+                  "ban", "ban", "refused", "unban", "unban", *admin_kinds,		# a player: identity and address
                   "mute", "unmute", "mute", "unmute", "ban", "unban", "mute",	# console, rcon, the vote
                   "shutdown_scheduled", "shutdown_cancelled", "shutdown_scheduled", "shutdown"], " ".join(kinds))
         ban = next((event for event in logged if event["event"] == "ban" and event.get("range") == "127.0.0.1/32"), {})

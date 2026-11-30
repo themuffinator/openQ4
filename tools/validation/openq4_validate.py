@@ -756,6 +756,7 @@ def run_python_tests(args: argparse.Namespace, root: Path, env: dict[str, str]) 
         root / "tools" / "tests" / "mp_instagib_contract.py",
         root / "tools" / "tests" / "mp_casual_match_flow_contract.py",
         root / "tools" / "tests" / "mp_match_commands_contract.py",
+        root / "tools" / "tests" / "mp_create_server_contract.py",
         root / "tools" / "tests" / "mp_classic_grapple_contract.py",
         root / "tools" / "tests" / "mp_modifiers_contract.py",
         root / "tools" / "tests" / "mp_map_database_contract.py",
