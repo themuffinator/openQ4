@@ -1656,7 +1656,7 @@
 	"#str_231910"	"Your team regenerates ammunition for 30 seconds."
 	"#str_231911"	"Your team regenerates health for 30 seconds."
 	"#str_231912"	"Your team deals almost double damage for 30 seconds."
-	"#str_231913"	"Your team's armor builds past its maximum for 30 seconds."
+	"#str_231913"	"For 30 seconds your team's flag carrier builds armor past its maximum."
 	"#str_231914"	"Owned"
 	"#str_231915"	"Not enough credits"
 	"#str_231916"	"Team modes only"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"Animates characters on the graphics card instead of the processor. The picture is the same. Quake 4's own characters are light enough that it rarely helps. Heavily animated mods can gain. Takes effect at once."
 	"#str_233604"	"CONSOLE"
 	"#str_233605"	"COMPLETE"
+	"#str_233606"	"Capture the Flag only"
+	"#str_233607"	"Not sold in this mode"
+	"#str_233608"	"USAGE: buy <item>. This server sells:"
+	"#str_233609"	"This server does not sell %s."
 }

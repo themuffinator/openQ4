@@ -13,8 +13,10 @@ docs/user/multiplayer.md and docs/dev/ui/multiplayer-menus.md.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -263,6 +265,68 @@ def check_strings(items: list) -> None:
     assert tables["#str_231920"].count("%s") == 1
 
 
+LANGUAGES = ("brazilian", "czech", "english", "french", "german", "hungarian", "italian", "polish",
+             "russian", "spanish", "turkish", "ukrainian")
+
+
+def check_stock_content() -> None:
+    """Buying runs on the stock content: no expansion def is ever required."""
+    player = read("src/game/Player.cpp")
+    lookup = function_body(player, "const idDeclEntityDef* idPlayer::GetPowerupDef ( int powerupIndex )")
+    multiplayer = lookup[lookup.index("if ( gameLocal.isMultiplayer )"):lookup.index("types = gameLocal.FindEntityDefDict")]
+    # By def name only: the stock powerup_types has no type 16 or 17 to fall back to.
+    assert "return cachedPowerupDefs[powerupIndex];\n\t}" in multiplayer
+    assert "gameLocal.Error" not in multiplayer
+    icon = function_body(player, "const char* idPlayer::GetPowerupIcon( int powerupIndex )")
+    assert '"gfx/guis/hud/icons/item_guard.tga"' in icon and '"gfx/guis/hud/icons/item_regen.tga"' in icon
+    assert "GetPowerupDef(i)->dict" not in player and "GetPowerupDef( i )->dict" not in player
+    assert player.count("GetPowerupIcon( i )") >= 3
+    # FC Armor Regen: a team buy that works on the flag carrier, in Capture the Flag.
+    assert "PowerUpActive( POWERUP_FC_ARMOR_REGEN ) && IsFlagCarrier()" in player
+    status = function_body(player, "itemBuyStatus_t idPlayer::ItemBuyStatus( const char* itemName )")
+    assert 'itemNameStr == "fc_armor_regen" && gameLocal.gameType != GAME_CTF' in status
+    assert "IsFlagCarrier" in read("src/game/Player.h")
+    bot = function_body(read("src/game/bots/Bot.cpp"), "void rvBot::UpdateBuying( idPlayer *self )")
+    assert 'self->IsFlagCarrier() && !self->PowerUpActive( POWERUP_FC_ARMOR_REGEN )' in bot
+    # DeadZone control credits keep the ceiling.
+    zone = function_body(read("src/game/MultiplayerGame.cpp"), "void idMultiplayerGame::ReportZoneControllingPlayer( idPlayer* player )")
+    assert "player->GiveCash(" in zone and "buyMenuCash +=" not in zone
+    # The buy command: list, reasons, and the expansion's spelling of the nailgun mod.
+    buying = read("src/game/mp/Buying.cpp")
+    assert '!idStr::Icmp( item, "wpmod_nailgun_rof" )' in function_body(buying, "const buyCatalogItem_t *MP_FindBuyCatalogItem( const char *item )")
+    reason = function_body(buying, "const char *MP_BuyReason(")
+    for key in ("#str_231916", "#str_233606", "#str_233607"):
+        assert key in reason, key
+    assert "MP_BuyReason( entry, player, status )" in read("src/game/MultiplayerGame.cpp")
+    command = function_body(read("src/game/gamesys/SysCmds.cpp"), "void Cmd_BuyItem_f( const idCmdArgs& args )")
+    for needle in ('"#str_233608"', '"#str_233609"', "MP_FindBuyCatalogItem( args.Argv( 1 ) )", "MP_BuyReason(",
+                   "GenerateImpulseForBuyAttempt( entry->item )"):
+        assert needle in command, needle
+    # Every language carries the new text.
+    for language in LANGUAGES:
+        table = dict(re.findall(r'"(#str_\d+)"\s+"([^"]*)"',
+                                read(f"content/baseoq4/pak0/strings/{language}_openq4.lang")))
+        for key in ("#str_231913", "#str_233606", "#str_233607", "#str_233608", "#str_233609"):
+            assert table.get(key), (language, key)
+        assert table["#str_233609"].count("%s") == 1, language
+    assert "flag carrier" in dict(re.findall(r'"(#str_\d+)"\s+"([^"]*)"',
+                                             read("content/baseoq4/pak0/strings/english_openq4.lang")))["#str_231913"]
+    # Where the stock content is installed, every def the catalog sells exists in it.
+    install = os.environ.get("OPENQ4_STOCK_BASEPATH")
+    if install:
+        defs = set()
+        for pak in sorted(Path(install, "q4base").glob("*.pk4")):
+            with zipfile.ZipFile(pak) as archive:
+                for name in archive.namelist():
+                    if name.lower().endswith(".def"):
+                        text = archive.read(name).decode("latin-1")
+                        defs.update(match.lower() for match in re.findall(r"(?im)^\s*entityDef\s+(\S+)", text))
+        for row in catalog(buying):
+            if row["category"] in ("BUY_CATEGORY_WEAPONS", "BUY_CATEGORY_MODS"):
+                assert row["item"].lower() in defs, row["item"]
+        assert "powerup_fc_armor_regen" not in defs  # why GetPowerupIcon has a stand-in
+
+
 def main() -> int:
     items = check_catalog()
     check_rules_cvar()
@@ -271,6 +335,7 @@ def main() -> int:
     check_votes()
     check_card(items)
     check_strings(items)
+    check_stock_content()
     print("mp_buying_rules_contract: ok")
     return 0
 

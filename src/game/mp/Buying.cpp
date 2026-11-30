@@ -76,6 +76,11 @@ const buyCatalogItem_t *MP_FindBuyCatalogItem( const char *item ) {
 	if ( item == NULL ) {
 		return NULL;
 	}
+	// The Awakening's buy menu and binds name the nailgun's rate-of-fire mod
+	// wpmod_nailgun_rof; the content calls it wpmod_nailgun_power (above).
+	if ( !idStr::Icmp( item, "wpmod_nailgun_rof" ) ) {
+		item = "wpmod_nailgun_power";
+	}
 	for ( int i = 0; i < buyCatalogCount; i++ ) {
 		if ( !idStr::Icmp( buyCatalog[ i ].item, item ) ) {
 			return &buyCatalog[ i ];
@@ -96,6 +101,49 @@ const buyCatalogItem_t *MP_FindBuyCatalogItemForImpulse( int impulse ) {
 		}
 	}
 	return NULL;
+}
+
+/*
+==============
+MP_BuyReason
+
+Why the player cannot buy a catalog item now: the buy card's plate and the
+buy command say it, where the stock buy menu only greyed the price.
+==============
+*/
+const char *MP_BuyReason( const buyCatalogItem_t &entry, idPlayer *player, int status ) {
+	if ( player == NULL || !player->CanBuy() ) {
+		return "#str_231919";
+	}
+	switch ( status ) {
+		case IBS_CANNOT_AFFORD:
+			return "#str_231915";
+		case IBS_ALREADY_HAVE:
+			// Armour at its ceiling is full; what was bought while dead waits.
+			return entry.category == BUY_CATEGORY_GEAR && player->health > 0 ? "#str_231918" : "#str_231914";
+		case IBS_NOT_ALLOWED:
+			if ( entry.category == BUY_CATEGORY_MODS ) {
+				return "#str_231917";
+			}
+			if ( entry.category == BUY_CATEGORY_TEAM ) {
+				// The team specials need a team, and FC Armor Regen a flag to
+				// carry. Retail kept them out of the one-flag and Arena CTF modes,
+				// which are team modes: there they are simply not sold.
+				if ( !gameLocal.IsTeamGame() ) {
+					return "#str_231916";
+				}
+				if ( !idStr::Icmp( entry.item, "fc_armor_regen" ) && !gameLocal.IsFlagGameType() ) {
+					return "#str_233606";
+				}
+				return "#str_233607";
+			}
+			if ( !idStr::Icmp( entry.item, "ammorefill" ) ) {
+				return "#str_231918";
+			}
+			return "#str_231919";
+		default:
+			return "";
+	}
 }
 
 /*

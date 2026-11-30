@@ -4826,11 +4826,11 @@ void idPlayer::UpdateHudPowerUps( idUserInterface *_hud ) {
 				_hud->SetStateInt( "powerup_flag_visible", 1 );
 				flag = true;
 			} else if ( index < 5 ) {
-				_hud->SetStateString ( va("powerup%d_icon", index ), GetPowerupDef(i)->dict.GetString ( "inv_icon" ) );
+				_hud->SetStateString ( va("powerup%d_icon", index ), GetPowerupIcon( i ) );
 				_hud->SetStateString ( va("powerup%d_time", index ), inventory.powerupEndTime[i] == -1 ? "" : va( "%d" , (int)MS2SEC(inventory.powerupEndTime[i] - gameLocal.time) + 1 ) );
 				_hud->SetStateInt ( va( "powerup%d_visible", index ), 1 );
 				// openQ4: the Remastered countdown ring's remaining share, in 60ths
-				const int duration = SEC2MS( GetPowerupDef(i)->dict.GetFloat( "time", "30" ) );
+				const int duration = GetPowerupDuration( i );
 				_hud->SetStateFloat( va( "oq4_powerup%d_left", index ), inventory.powerupEndTime[i] == -1 || duration <= 0 ? 1.0f :
 					idMath::ClampFloat( 0.0f, 1.0f, ceilf( 60.0f * (float)( inventory.powerupEndTime[i] - gameLocal.time ) / (float)duration ) / 60.0f ) );
 				index++;
@@ -6625,7 +6625,7 @@ void idPlayer::UpdatePowerUps( void ) {
 				if( i == POWERUP_CTF_MARINEFLAG || i == POWERUP_CTF_STROGGFLAG || i == POWERUP_CTF_ONEFLAG ) {
 					hud->SetStateInt( "powerup_flag_visible", 1 );
 				} else {
-					hud->SetStateString ( va("powerup%d_icon", index ), GetPowerupDef(i)->dict.GetString ( "inv_icon" ) );
+					hud->SetStateString ( va("powerup%d_icon", index ), GetPowerupIcon( i ) );
 					hud->SetStateString ( va("powerup%d_time", index ), inventory.powerupEndTime[i] == -1 ? "" : va( "%d" , (int)MS2SEC(inventory.powerupEndTime[i] - gameLocal.time) + 1 ) );
 					hud->SetStateInt ( va( "powerup%d_visible", index ), 1 );
 					index++;
@@ -6792,8 +6792,11 @@ void idPlayer::UpdatePowerUps( void ) {
 
 	// Tick armor down if greater than max armor. FC Armor Regen builds it up
 	// instead, FC_ARMOR_REGEN_STEP a pulse, to FC_ARMOR_REGEN_OVER_MAX past max.
+	// openQ4: on the team's flag carrier only. The Awakening's buy menu sold it
+	// as "Flag Carrier Armor Regen", at a fifth of what its whole-team specials
+	// cost; the whole team holds it, and whoever carries the flag regenerates.
 	if ( !gameLocal.isClient && gameLocal.time > nextArmorPulse ) {
-		if ( PowerUpActive( POWERUP_FC_ARMOR_REGEN ) ) {
+		if ( PowerUpActive( POWERUP_FC_ARMOR_REGEN ) && IsFlagCarrier() ) {
 			const int armorCap = Min( inventory.maxarmor + FC_ARMOR_REGEN_OVER_MAX, FC_ARMOR_REGEN_WIRE_MAX );
 			if ( inventory.armor < armorCap ) {
 				inventory.armor = Min( inventory.armor + FC_ARMOR_REGEN_STEP, armorCap );
@@ -11169,6 +11172,10 @@ itemBuyStatus_t idPlayer::ItemBuyStatus( const char* itemName )
 		if ( itemNameStr == "fc_armor_regen" )
 			return IBS_NOT_ALLOWED;
 	}
+	// openQ4: FC Armor Regen works on a flag carrier; Team DM and DeadZone have
+	// no flag, so it bought nothing there.
+	if ( itemNameStr == "fc_armor_regen" && gameLocal.gameType != GAME_CTF )
+		return IBS_NOT_ALLOWED;
 
 	if ( CanSelectWeapon(itemName) != -1 )
 		return IBS_ALREADY_HAVE;
@@ -11305,7 +11312,11 @@ bool idPlayer::AttemptToBuyItem( const char* itemName )
 	idStr itemNameStr = itemName;
 
 	if ( itemNameStr == "ammo_regen" || itemNameStr == "health_regen" || itemNameStr == "damage_boost" || itemNameStr == "fc_armor_regen" ) {
-		return AttemptToBuyTeamPowerup(itemName);
+		const bool bought = AttemptToBuyTeamPowerup(itemName);
+		// openQ4: the credits changed here too; a listen server's own menu
+		// otherwise kept the old balance until something else redrew it
+		gameLocal.mpGame.RedrawLocalBuyMenu();
+		return bought;
 	}
 
 	GiveStuffToPlayer( this, itemName, NULL );
@@ -16170,11 +16181,11 @@ void idPlayer::GetVRWristStatus( vrWristStatus_t &status ) {
 			status.flag = true;
 			continue;
 		}
-		const idDeclEntityDef *def = GetPowerupDef( i );
-		if ( def == NULL || status.powerups >= VR_WRIST_MAX_POWERUPS ) {
+		const char *icon = GetPowerupIcon( i );
+		if ( icon[0] == '\0' || status.powerups >= VR_WRIST_MAX_POWERUPS ) {
 			continue;
 		}
-		status.powerupIcon[status.powerups] = declManager->FindMaterial( def->dict.GetString( "inv_icon" ), false );
+		status.powerupIcon[status.powerups] = declManager->FindMaterial( icon, false );
 		status.powerupSeconds[status.powerups] = inventory.powerupEndTime[i] == -1 ? -1 :
 			static_cast<int>( MS2SEC( inventory.powerupEndTime[i] - gameLocal.time ) ) + 1;
 		status.powerups++;
@@ -20115,12 +20126,15 @@ const idDeclEntityDef* idPlayer::GetPowerupDef ( int powerupIndex ) {
 		return cachedPowerupDefs[powerupIndex];
 	}
 
-	// multiplayer: the def named for the type, whatever number the content gives it
+	// multiplayer: the def named for the type, whatever number the content gives it.
+	// openQ4: multiplayer always runs on the stock content, which has no def for
+	// the Awakening's two powerups (Adrenaline, FC Armor Regen). Its numbers mean
+	// other powerups there, or none: falling back to them asked for type 17 and
+	// ended the match with an error whenever a buying server's team bought FC
+	// Armor Regen. Callers take NULL as "no def"; GetPowerupIcon covers the HUD.
 	if ( gameLocal.isMultiplayer ) {
 		cachedPowerupDefs[powerupIndex] = gameLocal.FindEntityDef( GetPowerupDefName( powerupIndex ), false );
-		if ( cachedPowerupDefs[powerupIndex] ) {
-			return cachedPowerupDefs[powerupIndex];
-		}
+		return cachedPowerupDefs[powerupIndex];
 	}
 	
 	types = gameLocal.FindEntityDefDict( "powerup_types", false );
@@ -20144,6 +20158,40 @@ const idDeclEntityDef* idPlayer::GetPowerupDef ( int powerupIndex ) {
 	gameLocal.Error( "Could not find powerup definition '%d'", powerupIndex );
 	
 	return NULL;
+}
+
+/*
+==============
+idPlayer::GetPowerupIcon
+
+The HUD icon for a powerup: its def's, or for a powerup the content does not
+define (the Awakening's two, on the stock content multiplayer runs on) the
+stock icon nearest to what it does.
+==============
+*/
+const char* idPlayer::GetPowerupIcon( int powerupIndex ) {
+	const idDeclEntityDef *def = GetPowerupDef( powerupIndex );
+	if ( def != NULL ) {
+		return def->dict.GetString( "inv_icon" );
+	}
+	switch ( powerupIndex ) {
+		case POWERUP_FC_ARMOR_REGEN:	return "gfx/guis/hud/icons/item_guard.tga";
+		case POWERUP_ADRENALINE:		return "gfx/guis/hud/icons/item_regen.tga";
+		default:						return "";
+	}
+}
+
+/*
+==============
+idPlayer::GetPowerupDuration
+
+The powerup's full time in milliseconds, from its def; 30 seconds, the team
+powerups' time, for one the content does not define.
+==============
+*/
+int idPlayer::GetPowerupDuration( int powerupIndex ) {
+	const idDeclEntityDef *def = GetPowerupDef( powerupIndex );
+	return SEC2MS( def != NULL ? def->dict.GetFloat( "time", "30" ) : 30.0f );
 }
 
 /*

@@ -1665,7 +1665,7 @@
 	"#str_231910"	"Votre équipe régénère ses munitions pendant 30 secondes."
 	"#str_231911"	"Votre équipe régénère sa santé pendant 30 secondes."
 	"#str_231912"	"Votre équipe inflige presque le double de dégâts pendant 30 secondes."
-	"#str_231913"	"L'armure de votre équipe dépasse son maximum pendant 30 secondes."
+	"#str_231913"	"Pendant 30 secondes, le porteur de drapeau de votre équipe accumule de l'armure au-delà de son maximum."
 	"#str_231914"	"Possédé"
 	"#str_231915"	"Crédits insuffisants"
 	"#str_231916"	"Modes par équipe uniquement"
@@ -2258,4 +2258,8 @@
 	"#str_233603"	"Anime les personnages sur la carte graphique plutôt que sur le processeur. L'image est la même. Les personnages de Quake 4 sont assez légers pour que cela aide rarement . Les mods très animés peuvent y gagner. Prend effet immédiatement."
 	"#str_233604"	"CONSOLE"
 	"#str_233605"	"COMPLÉTER"
+	"#str_233606"	"Capture du drapeau uniquement"
+	"#str_233607"	"Non vendu dans ce mode"
+	"#str_233608"	"UTILISATION : buy <objet>. Ce serveur vend :"
+	"#str_233609"	"Ce serveur ne vend pas %s."
 }

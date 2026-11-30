@@ -1656,7 +1656,7 @@
 	"#str_231910"	"Tvůj tým 30 sekund obnovuje munici."
 	"#str_231911"	"Tvůj tým 30 sekund obnovuje zdraví."
 	"#str_231912"	"Tvůj tým 30 sekund způsobuje téměř dvojnásobné poškození."
-	"#str_231913"	"Brnění tvého týmu 30 sekund roste nad maximum."
+	"#str_231913"	"Nosič vlajky tvého týmu 30 sekund buduje brnění nad maximum."
 	"#str_231914"	"Vlastníš"
 	"#str_231915"	"Málo kreditů"
 	"#str_231916"	"Jen v týmových režimech"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"Animuje postavy na grafické kartě místo procesoru. Obraz je stejný. Postavy Quake 4 jsou tak nenáročné, že to pomůže jen zřídka. Módy s bohatou animací mohou získat. Projeví se ihned."
 	"#str_233604"	"KONZOLE"
 	"#str_233605"	"DOPLNIT"
+	"#str_233606"	"Jen v Capture the Flag"
+	"#str_233607"	"V tomto režimu se neprodává"
+	"#str_233608"	"POUŽITÍ: buy <předmět>. Tento server prodává:"
+	"#str_233609"	"Tento server neprodává %s."
 }

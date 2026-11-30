@@ -1656,7 +1656,7 @@
 	"#str_231910"	"Takımın 30 saniye boyunca mühimmat yeniler."
 	"#str_231911"	"Takımın 30 saniye boyunca sağlık yeniler."
 	"#str_231912"	"Takımın 30 saniye boyunca neredeyse iki kat hasar verir."
-	"#str_231913"	"Takımının zırhı 30 saniye boyunca azami değerin üstüne çıkar."
+	"#str_231913"	"Takımının bayrak taşıyıcısının zırhı 30 saniye boyunca azami değerin üstüne çıkar."
 	"#str_231914"	"Sende var"
 	"#str_231915"	"Kredi yetersiz"
 	"#str_231916"	"Yalnızca takım modlarında"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"Karakterleri işlemci yerine ekran kartında canlandırır. Görüntü aynıdır. Quake 4'ün kendi karakterleri o kadar hafiftir ki nadiren işe yarar. Yoğun animasyonlu modlar kazanç sağlayabilir. Hemen uygulanır."
 	"#str_233604"	"KONSOL"
 	"#str_233605"	"TAMAMLA"
+	"#str_233606"	"Yalnızca Bayrak Kapmaca'da"
+	"#str_233607"	"Bu modda satılmaz"
+	"#str_233608"	"KULLANIM: buy <eşya>. Bu sunucu şunları satıyor:"
+	"#str_233609"	"Bu sunucu %s satmıyor."
 }

@@ -26,14 +26,17 @@ struct idEntity {};
 struct idPlayer : idEntity {
     int entityNumber=0,team=TEAM_MARINE,health=100;
     bool spectating=false,wantSpectate=false,token=true;
-    float buyMenuCash=0;
+    float buyMenuCash=0; int cashCalls=0;
     bool PowerUpActive(int) const { return token; }
+    void GiveCash(float amount) { buyMenuCash+=amount; ++cashCalls; }
 };
 struct State { mpGameState_t phase=GAMEON; mpGameState_t GetMPGameState() const { return phase; } } liveState;
 struct idMultiplayerGame {
     State* gameState=&liveState;
     struct Row { int deadZoneScore=0,teamFragCount=0; } playerState[32];
-    struct Buying { int GetIntValueForKey(const char*,int) const { return 0; } } mpBuyingManager;
+    struct Buying { int GetIntValueForKey(const char*,int) const { return 20; } } mpBuyingManager;
+    bool buying=true;
+    bool IsBuyingAllowedInTheCurrentGameMode() const { return buying; }
     int reportedTeam=TEAM_NONE,reportedCount=-1,reportedSituation=-1,calls=0;
     void ReportZoneControllingPlayer(idPlayer*);
     void ReportZoneController(int team,int count,int situation,idEntity*) {
@@ -118,6 +121,13 @@ int main() {
             gameLocal.mpGame.ReportZoneControllingPlayer(&marine);
             CHECK(gameLocal.mpGame.playerState[0].deadZoneScore==(!client && (phase==GAMEON || phase==SUDDENDEATH)?16:0));
         }
+    }
+    // Control pays through GiveCash, which keeps the credit ceiling, and only where the server sells.
+    for (bool buying:{true,false}) {
+        Reset(); gameLocal.mpGame.buying=buying; marine.buyMenuCash=0; marine.cashCalls=0;
+        gameLocal.mpGame.ReportZoneControllingPlayer(&marine);
+        CHECK(marine.cashCalls==(buying?1:0) && marine.buyMenuCash==(buying?20*0.001f*16:0.0f));
+        CHECK(gameLocal.mpGame.playerState[0].deadZoneScore==16);
     }
     Reset(); gameLocal.isClient=true; idTrigger_Multi clientZone; clientZone.playersInTrigger.push_back(&marine);
     clientZone.HandleControlZoneTrigger(); CHECK(gameLocal.mpGame.calls==0);

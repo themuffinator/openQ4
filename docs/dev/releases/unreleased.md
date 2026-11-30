@@ -660,6 +660,15 @@ the [development roadmap](../roadmap.md) for current scope.
   with a limb caught under another body no longer shows a stretched joint
   when it is nudged. The option is still off by default while its last checks are
   finished and until it has been reviewed in play.
+- **Buying by The Awakening's rules is safer and clearer.** Buying FC Armor
+  Regen no longer ends the match with an error on the standard Quake 4 game
+  files. As the expansion named it, it now strengthens your team's flag
+  carrier, whose armour builds past its maximum for 30 seconds, and it is sold
+  only in Capture the Flag. Holding a DeadZone zone no longer lets your credits
+  pass the server's limit. The `buy` console command now lists what a server
+  sells, with prices, says why you cannot buy something, and accepts the
+  expansion's own name for the nailgun mod. See
+  [Buying in multiplayer](../../user/buying.md).
 - **A copy you build from a source archive can save and load.** If you build
   openQ4 from a downloaded source archive (GitHub's "Download ZIP") instead of
   a git clone, saving and loading did not work. Both now do. Release packages

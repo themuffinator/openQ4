@@ -75,6 +75,8 @@ extern const int				buyCatalogCount;
 
 const buyCatalogItem_t *	MP_FindBuyCatalogItem( const char *item );
 const buyCatalogItem_t *	MP_FindBuyCatalogItemForImpulse( int impulse );
+// #str_ of why the player cannot buy the item now; "" where they can
+const char *				MP_BuyReason( const buyCatalogItem_t &entry, class idPlayer *player, int status );
 
 // the three-way choice from the two server settings, and back
 int			MP_BuyingModeFromServerInfo( const idDict &serverInfo );

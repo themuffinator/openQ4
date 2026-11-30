@@ -106,7 +106,68 @@ The classic buy screen (`guis/buymenu.gui`) lists Quake 4's items. It shows the
 current rules' prices; the Awakening's extras are bought from the card or with
 `buy <item>`.
 
+## FC Armor Regen
+
+The expansion's menu sold it as "Flag Carrier Armor Regen" at 3000, a fifth of
+its whole-team specials. The team buys it as a team powerup (30 seconds, every
+teammate holds it and sees its icon), and it builds armour past the maximum only
+on a holder who carries a flag (`idPlayer::IsFlagCarrier`); everyone else's
+armour behaves as usual. It is sold only in Capture the Flag
+(`ItemBuyStatus`), the one mode that sells team powerups and has a flag to
+carry; elsewhere the card says why (`MP_BuyReason`: team modes only, Capture
+the Flag only, or not sold in this mode for the one-flag and Arena CTF modes
+retail kept team powerups out of). A bot that carries the flag buys it.
+
+## No expansion content
+
+Buying runs on the stock Quake 4 content and openQ4's own files only. The
+weapons, the four mods and their projectiles (`wpmod_*`, `projectile_*`), the
+armour, `BuyingGameBalanceConstants` and `ItemCostConstants` are stock defs;
+the names come from the stock string tables, the details and reasons from
+`*_openq4.lang`; the card's symbols are openQ4's vector atlas.
+
+The stock content has no def for the expansion's two powerups,
+`powerup_fc_armor_regen` and `powerup_adrenaline`. In multiplayer
+`idPlayer::GetPowerupDef` looks a powerup up by its def name only and returns
+NULL where the content has none. It used to fall back to the content's
+`powerup_types` number, which on stock content names no type 17, so a team that
+bought FC Armor Regen ended the match with "Could not find powerup definition
+'17'". `idPlayer::GetPowerupIcon` gives the HUD and VR wrist the stock guard
+icon for FC Armor Regen (the regeneration icon for Adrenaline), and
+`GetPowerupDuration` falls back to the team powerups' 30 seconds.
+
+## The buy command
+
+`buy` (and the expansion's `sq_buy`) with no item lists what the server sells,
+with each item's price and, where it cannot be bought now, why. `buy <item>`
+says why a purchase cannot be made instead of sending it, and takes the
+expansion's own `wpmod_nailgun_rof` for `wpmod_nailgun_power`.
+
+## Credits outside purchases
+
+- DeadZone control pays `playerCashAward_deadZoneControlPerSecond` through
+  `GiveCash`, inside `si_buyModeMaxCredits`, and only where the server sells.
+  It used to add straight to the credits, past the ceiling.
+- The Awakening's `teamCashAward_gameMode*` awards are paid when a DeadZone
+  team wins, which ends the match: the match review resets everyone's credits
+  in the same frame, so they buy nothing. DeadZone has no rounds to carry them
+  into (retail marks the keys obsolete). They stay in the table as the
+  expansion's values.
+- The expansion's own buying code was an earlier Ritual prototype: its DLL
+  names no suicide penalty, medal or DeadZone control award, which retail 1.3
+  added. Its rules pay those as Quake 4's do, as the content sets them.
+
 ## Evidence
+
+- `mp_buying_rules_contract.py` also pins the stock-content rules above (the
+  name-only powerup lookup, the icon stand-ins, FC Armor Regen's flag-carrier
+  gate and CTF-only sale, the DeadZone ceiling, the buy command and the new
+  strings in every language). With `OPENQ4_STOCK_BASEPATH` set to a Quake 4
+  install it checks that every weapon and mod the catalog sells is a stock def.
+- 30 November, a hidden-window CTF listen server on stock content by the
+  Awakening's rules: `buy` listed the catalog with reasons, FC Armor Regen cost
+  3000 with no error and left the armour of a player without the flag at 0,
+  and after taking the Strogg flag that player's armour rose to 60 and then 95.
 
 - `tools/tests/mp_buying_rules_contract.py`: the catalog, both price lists,
   the Awakening's awards, the match-rule mask, the vote and admin transport, the

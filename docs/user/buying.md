@@ -41,8 +41,9 @@ the match.
 
 ## What each set of rules sells
 
-Team powerups last 30 seconds for your whole team and are sold in Team DM, CTF
-and DeadZone.
+Team powerups last 30 seconds for your whole team and are sold in Team DM,
+two-flag Capture the Flag and DeadZone (not in One Flag or the Arena CTF modes).
+FC Armor Regen is sold only in Capture the Flag.
 
 | Item | Quake 4 | The Awakening |
 |---|---|---|
@@ -65,7 +66,7 @@ and DeadZone.
 | Team Ammo Regen | 1000 | 10000 |
 | Team Health Regen | 2000 | 12500 |
 | Team Doubler (almost double damage) | 3000 | 15000 |
-| FC Armor Regen (armour builds past its maximum) | not sold | 3000 |
+| FC Armor Regen (your flag carrier's armour builds past its maximum) | not sold | 3000 |
 
 Quake 4's prices come from the game's own data, so a mod that changes them
 changes these too.
@@ -89,6 +90,12 @@ players at full damage. Its concussion grenades and its core cannon, fire
 cannon and freeze gun need the expansion's own files, which multiplayer does
 not load.
 
+### FC Armor Regen
+
+The Awakening's cheapest team powerup is for your flag carrier. For 30 seconds,
+whoever on your team carries the enemy flag builds armour past the usual
+maximum; your other players keep their armour as normal.
+
 ## Earning credits
 
 You start each match with 1,000 credits and can hold up to 25,000. Both rules
@@ -102,7 +109,6 @@ carrier, and charge 300 credits for a suicide. They differ in the amounts:
 | Capturing the flag | 600, plus 400 for everyone on your team | 1000, plus 1000 for everyone on your team |
 | Returning your flag / stealing theirs | 500 / 300 | 500 / 200 |
 | Killing the flag carrier | 500 | 500 |
-| Winning or losing a DeadZone round | nothing | 3000 for the winners, 2000 for the losers |
 
 Medals and DeadZone control pay the same under both rules.
 
@@ -135,3 +141,5 @@ The classic interface's buy screen lists Quake 4's items. On a server using
 The Awakening's rules it shows The Awakening's prices, but the mods, the Dark
 Matter Gun and FC Armor Regen are bought from the new interface's card, or with
 the console command `buy`, for example `buy wpmod_hyperblaster_bounce1`.
+`buy` on its own lists everything the server sells, with prices and why you
+cannot buy something yet.

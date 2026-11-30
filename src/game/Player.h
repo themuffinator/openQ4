@@ -921,6 +921,7 @@ public:
 	void					StopPowerUpEffect			( int powerup );
 	
 	bool					PowerUpActive				( int powerup ) const;
+	bool					IsFlagCarrier				( void ) const { return PowerUpActive( POWERUP_CTF_MARINEFLAG ) || PowerUpActive( POWERUP_CTF_STROGGFLAG ) || PowerUpActive( POWERUP_CTF_ONEFLAG ); }
 	float					PowerUpModifier				( int type );
 	void					ClearPowerup				( int i );
 	const char*				GetArenaPowerupString		( void );
@@ -932,6 +933,8 @@ public:
 	float                   GetWeaponWheelBlend() const;
 	const idDeclEntityDef*	GetWeaponDef				( int weaponIndex );
 	const idDeclEntityDef*	GetPowerupDef				( int powerupIndex );
+	const char*				GetPowerupIcon				( int powerupIndex );
+	int						GetPowerupDuration			( int powerupIndex );
 	static const char*		GetPowerupDefName			( int powerup );
 	static int				PowerupForContentType		( int contentType );
 

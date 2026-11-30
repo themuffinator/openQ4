@@ -1656,7 +1656,7 @@
 	"#str_231910"	"A csapatod 30 másodpercig lőszert regenerál."
 	"#str_231911"	"A csapatod 30 másodpercig életerőt regenerál."
 	"#str_231912"	"A csapatod 30 másodpercig majdnem dupla sebzést okoz."
-	"#str_231913"	"A csapatod páncélja 30 másodpercig a maximum fölé nő."
+	"#str_231913"	"30 másodpercig a csapatod zászlóvivőjének páncélja a maximum fölé nő."
 	"#str_231914"	"Megvan"
 	"#str_231915"	"Kevés a kredit"
 	"#str_231916"	"Csak csapatmódokban"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"A szereplőket a videokártya animálja a processzor helyett. A kép ugyanaz. A Quake 4 szereplői elég könnyűek ahhoz, hogy ritkán segítsen. A sok animációjú modok nyerhetnek vele. Azonnal érvényes."
 	"#str_233604"	"KONZOL"
 	"#str_233605"	"KIEGÉSZÍTÉS"
+	"#str_233606"	"Csak zászlórablásban"
+	"#str_233607"	"Ebben a módban nem kapható"
+	"#str_233608"	"HASZNÁLAT: buy <tárgy>. Ez a szerver árulja:"
+	"#str_233609"	"Ez a szerver nem árul ilyet: %s."
 }

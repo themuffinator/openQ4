@@ -1656,7 +1656,7 @@
 	"#str_231910"	"Dein Team regeneriert 30 Sekunden lang Munition."
 	"#str_231911"	"Dein Team regeneriert 30 Sekunden lang Gesundheit."
 	"#str_231912"	"Dein Team richtet 30 Sekunden lang fast doppelten Schaden an."
-	"#str_231913"	"Die Rüstung deines Teams wächst 30 Sekunden lang über ihr Maximum."
+	"#str_231913"	"30 Sekunden lang baut der Flaggenträger deines Teams Rüstung über ihr Maximum auf."
 	"#str_231914"	"Im Besitz"
 	"#str_231915"	"Nicht genug Guthaben"
 	"#str_231916"	"Nur in Teammodi"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"Animiert Figuren auf der Grafikkarte statt auf dem Prozessor. Das Bild bleibt gleich. Die Figuren von Quake 4 sind so leicht, dass es selten hilft. Stark animierte Mods können gewinnen. Wirkt sofort."
 	"#str_233604"	"KONSOLE"
 	"#str_233605"	"ERGÄNZEN"
+	"#str_233606"	"Nur in Capture the Flag"
+	"#str_233607"	"In diesem Modus nicht erhältlich"
+	"#str_233608"	"VERWENDUNG: buy <Gegenstand>. Dieser Server verkauft:"
+	"#str_233609"	"Dieser Server verkauft %s nicht."
 }

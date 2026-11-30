@@ -1077,6 +1077,16 @@ Completion substeps:
   purchase that would add nothing is refused before it is charged (bots value
   Classic armour by what it adds, MP-11). A remote-client capture of each mod
   is still owed.
+  Progress, 30 November ([reference](../mp-buying.md#no-expansion-content)):
+  buying no longer reaches for expansion content. Stock content has no
+  `powerup_fc_armor_regen`, and the HUD's lookup fell back to type 17 and ended
+  the match with an error once a team bought FC Armor Regen; multiplayer now
+  takes a missing powerup def as none, with a stock icon. FC Armor Regen works
+  on the flag carrier, as the expansion named it, and is sold only in Capture
+  the Flag; DeadZone control credits respect the ceiling; `buy` lists what is
+  sold and says why a purchase is refused. A hidden-window listen server on
+  stock content bought FC Armor Regen without error and raised only the flag
+  carrier's armour; not yet played by a person.
 - [ ] **MP-11 — P2, implementation and qualification: Classic multiplayer ruleset.**
   A Quake 2 inspired ruleset over the stock maps and weapons
   ([player guide](../../user/classic-ruleset.md)), selected by `si_ruleset` and

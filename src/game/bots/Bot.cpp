@@ -7079,6 +7079,14 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 		return;
 	}
 
+	// A flag carrier buys FC Armor Regen where the rules sell it (The Awakening's,
+	// in Capture the Flag): it works on whoever carries the flag.
+	if ( self->IsFlagCarrier() && !self->PowerUpActive( POWERUP_FC_ARMOR_REGEN ) &&
+		 self->ItemBuyStatus( "fc_armor_regen" ) == IBS_CAN_BUY ) {
+		self->AttemptToBuyItem( "fc_armor_regen" );
+		return;
+	}
+
 	// Then the mod for the gun in hand, where the server's rules sell mods
 	// (The Awakening's), with the same reserve.
 	for ( int i = 0; i < buyCatalogCount; i++ ) {

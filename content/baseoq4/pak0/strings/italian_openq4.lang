@@ -1665,7 +1665,7 @@
 	"#str_231910"	"La tua squadra rigenera munizioni per 30 secondi."
 	"#str_231911"	"La tua squadra rigenera salute per 30 secondi."
 	"#str_231912"	"La tua squadra infligge quasi il doppio dei danni per 30 secondi."
-	"#str_231913"	"L'armatura della tua squadra supera il massimo per 30 secondi."
+	"#str_231913"	"Per 30 secondi il portabandiera della tua squadra accumula armatura oltre il massimo."
 	"#str_231914"	"Posseduto"
 	"#str_231915"	"Crediti insufficienti"
 	"#str_231916"	"Solo modalità a squadre"
@@ -2258,4 +2258,8 @@
 	"#str_233603"	"Anima i personaggi sulla scheda video invece che sul processore. L'immagine è la stessa. I personaggi di Quake 4 sono abbastanza leggeri da renderlo raramente utile. Le mod molto animate possono guadagnarci. Ha effetto subito."
 	"#str_233604"	"CONSOLE"
 	"#str_233605"	"COMPLETA"
+	"#str_233606"	"Solo Cattura la bandiera"
+	"#str_233607"	"Non in vendita in questa modalità"
+	"#str_233608"	"USO: buy <oggetto>. Questo server vende:"
+	"#str_233609"	"Questo server non vende %s."
 }

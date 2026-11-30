@@ -935,15 +935,12 @@ void GiveStuffToPlayer( idPlayer* player, const char* name, const char* value )
 	}
 	if ( gameLocal.IsMultiplayerMode() ) {
 
-		// Quake 4: The Awakening's powerups exist only where its defs do
+		// Quake 4: The Awakening's powerups. The stock content has no def for
+		// them; the game does without one (idPlayer::GetPowerupIcon), as a
+		// buying server's FC Armor Regen must.
 		if ( !idStr::Icmp( name, "adrenaline" ) || !idStr::Icmp( name, "fc_armor_regen" ) ) {
 			const int powerup = !idStr::Icmp( name, "adrenaline" ) ? POWERUP_ADRENALINE : POWERUP_FC_ARMOR_REGEN;
-			const idDict *def = gameLocal.FindEntityDefDict( idPlayer::GetPowerupDefName( powerup ), false );
-			if ( def == NULL ) {
-				gameLocal.Printf( "%s is not in this game's content\n", idPlayer::GetPowerupDefName( powerup ) );
-				return;
-			}
-			player->GivePowerUp( powerup, SEC2MS( def->GetFloat( "time", "30" ) ) );
+			player->GivePowerUp( powerup, player->GetPowerupDuration( powerup ) );
 			return;
 		}
 	}
@@ -4924,7 +4921,41 @@ void Cmd_BuyItem_f( const idCmdArgs& args ) {
 		return;
 	}
 
-	player->GenerateImpulseForBuyAttempt( args.Argv(1) );
+	// openQ4: the classic interface buys the Awakening's extras here, so say what
+	// is for sale and why a purchase cannot be made instead of doing nothing.
+	if ( !gameLocal.isMultiplayer || !gameLocal.mpGame.IsBuyingAllowedInTheCurrentGameMode() ) {
+		common->Printf( "%s\n", common->GetLocalizedString( "#str_231919" ) );
+		return;
+	}
+	riBuyingManager &buying = gameLocal.mpGame.mpBuyingManager;
+	if ( args.Argc() < 2 ) {
+		common->Printf( "%s\n", common->GetLocalizedString( "#str_233608" ) );
+		for ( int i = 0; i < buyCatalogCount; i++ ) {
+			const buyCatalogItem_t &entry = buyCatalog[ i ];
+			if ( !buying.IsItemSold( entry.item ) ) {
+				continue;
+			}
+			const itemBuyStatus_t status = player->ItemBuyStatus( entry.item );
+			const char *reason = ( player->CanBuy() && status == IBS_CAN_BUY ) ? "" : MP_BuyReason( entry, player, status );
+			common->Printf( "  %-28s %6d  %s%s%s\n", entry.item, buying.GetItemPrice( entry.item ),
+				common->GetLocalizedString( entry.name ), reason[ 0 ] ? " - " : "", reason[ 0 ] ? common->GetLocalizedString( reason ) : "" );
+		}
+		return;
+	}
+	// the catalog's name: the Awakening's binds spell one mod its own way
+	const buyCatalogItem_t *entry = MP_FindBuyCatalogItem( args.Argv( 1 ) );
+	if ( entry == NULL || !buying.IsItemSold( entry->item ) ) {
+		common->Printf( common->GetLocalizedString( "#str_233609" ), args.Argv( 1 ) );
+		common->Printf( "\n" );
+		return;
+	}
+	const itemBuyStatus_t status = player->ItemBuyStatus( entry->item );
+	if ( !player->CanBuy() || status != IBS_CAN_BUY ) {
+		common->Printf( "%s: %s\n", common->GetLocalizedString( entry->name ),
+			common->GetLocalizedString( MP_BuyReason( *entry, player, status ) ) );
+		return;
+	}
+	player->GenerateImpulseForBuyAttempt( entry->item );
 }
 // RITUAL END
 

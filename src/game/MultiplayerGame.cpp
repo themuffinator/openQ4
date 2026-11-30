@@ -15441,9 +15441,13 @@ void idMultiplayerGame::ReportZoneControllingPlayer( idPlayer* player )
 	playerState[player->entityNumber].deadZoneScore += gameLocal.GetMSec();
 	playerState[player->entityNumber].teamFragCount = playerState[player->entityNumber].deadZoneScore / 1000;
 
-	float cashPerSecondForDeadZoneControl = (float) gameLocal.mpGame.mpBuyingManager.GetIntValueForKey( "playerCashAward_deadZoneControlPerSecond", 0 );
-//	player->GiveCash( cashPerSecondForDeadZoneControl * 0.001f * (float) gameLocal.GetMSec() );
-	player->buyMenuCash += ( cashPerSecondForDeadZoneControl * 0.001f * (float) gameLocal.GetMSec() );
+	// openQ4: only where the server sells, and within si_buyModeMaxCredits. The
+	// award went straight into the credits every frame, past the ceiling
+	// GiveCash keeps: a player who held the zone long enough ended over it.
+	if ( IsBuyingAllowedInTheCurrentGameMode() ) {
+		const float cashPerSecondForDeadZoneControl = (float) gameLocal.mpGame.mpBuyingManager.GetIntValueForKey( "playerCashAward_deadZoneControlPerSecond", 0 );
+		player->GiveCash( cashPerSecondForDeadZoneControl * 0.001f * (float) gameLocal.GetMSec() );
+	}
 }
 
 
@@ -21098,40 +21102,6 @@ void idMultiplayerGame::PublishRetainedMenu( idUserInterface *card ) {
 
 /*
 ================
-idMultiplayerGame::RetainedBuyReason
-
-Why the player cannot buy a catalog item now, for the buy card's plate: the
-reason the stock buy menu only showed as a greyed price.
-================
-*/
-static const char *RetainedBuyReason( const buyCatalogItem_t &entry, idPlayer *player, itemBuyStatus_t status ) {
-	if ( player == NULL || !player->CanBuy() ) {
-		return "#str_231919";
-	}
-	switch ( status ) {
-		case IBS_CANNOT_AFFORD:
-			return "#str_231915";
-		case IBS_ALREADY_HAVE:
-			// Armour at its ceiling is full; what was bought while dead waits.
-			return entry.category == BUY_CATEGORY_GEAR && player->health > 0 ? "#str_231918" : "#str_231914";
-		case IBS_NOT_ALLOWED:
-			if ( entry.category == BUY_CATEGORY_MODS ) {
-				return "#str_231917";
-			}
-			if ( entry.category == BUY_CATEGORY_TEAM ) {
-				return "#str_231916";
-			}
-			if ( !idStr::Icmp( entry.item, "ammorefill" ) ) {
-				return "#str_231918";
-			}
-			return "#str_231919";
-		default:
-			return "";
-	}
-}
-
-/*
-================
 idMultiplayerGame::PublishRetainedBuy
 
 The buy card (section 14.18): its title, the rules the server sells by, the
@@ -21166,7 +21136,7 @@ bool idMultiplayerGame::PublishRetainedBuy( idUserInterface *card ) {
 		publish( va( "mp.buy%d.price", i ), va( "%d", mpBuyingManager.GetItemPrice( entry.item ) ) );
 		publish( va( "mp.buy%d.detail", i ), entry.detail != NULL ? common->GetLocalizedString( entry.detail ) : "" );
 		publish( va( "mp.buy%d.reason", i ), ( forSale && !available ) ?
-			common->GetLocalizedString( RetainedBuyReason( entry, player, status ) ) : "" );
+			common->GetLocalizedString( MP_BuyReason( entry, player, status ) ) : "" );
 	}
 	static const char *const pageCounts[ BUY_CATEGORY_COUNT ] = {
 		"mp.buy.weapons_count", "mp.buy.mods_count", "mp.buy.gear_count", "mp.buy.team_count" };

@@ -1656,7 +1656,7 @@
 	"#str_231910"	"Sua equipe regenera munição por 30 segundos."
 	"#str_231911"	"Sua equipe regenera vida por 30 segundos."
 	"#str_231912"	"Sua equipe causa quase o dobro de dano por 30 segundos."
-	"#str_231913"	"A armadura da sua equipe passa do máximo por 30 segundos."
+	"#str_231913"	"Por 30 segundos, o portador da bandeira da sua equipe acumula armadura além do máximo."
 	"#str_231914"	"Adquirido"
 	"#str_231915"	"Créditos insuficientes"
 	"#str_231916"	"Só em modos de equipe"
@@ -2249,4 +2249,8 @@
 	"#str_233603"	"Anima os personagens na placa de vídeo em vez do processador. A imagem é a mesma. Os personagens do Quake 4 são leves o bastante para que raramente ajude. Mods com muita animação podem ganhar. Vale na hora."
 	"#str_233604"	"CONSOLE"
 	"#str_233605"	"COMPLETAR"
+	"#str_233606"	"Só em Captura da Bandeira"
+	"#str_233607"	"Não é vendido neste modo"
+	"#str_233608"	"USO: buy <item>. Este servidor vende:"
+	"#str_233609"	"Este servidor não vende %s."
 }
