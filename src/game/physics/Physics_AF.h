@@ -1011,6 +1011,8 @@ private:
 	void					ApplyImpulseEnhanced( const int id, const idVec3 &point, const idVec3 &impulse );
 	float					EnhancedKineticEnergy( const bool next ) const;
 	bool					EnhancedBodyEmbedded( idAFBody *body ) const;
+							// where the clip model a kept contact follows is linked (another entity that can move)
+	bool					EnhancedContactFrame( int entityNum, int id, idVec3 &origin, idMat3 &axis ) const;
 	float					MaxJointStretch( void ) const;
 
 	// transient enhanced state: never saved or networked; rebuilt in one step
@@ -1031,6 +1033,8 @@ private:
 	idList<idVec3>			enhancedQuietOrigin;		// each body's pose at the start of the quiet test's window
 	idList<idMat3>			enhancedQuietAxis;
 	int						enhancedGuardFrame;			// game frame the impulse guard's per-body sums belong to
+	int						enhancedStruckFrame;		// game frame of the last impulse on the figure
+	idList<int>				enhancedStopFrame;			// per body: game frame in which a sweep last stopped it
 	idList<float>			enhancedGuardDeltaV;		// velocity each body has gained from impulses this frame
 // openQ4 END
 };

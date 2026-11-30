@@ -643,9 +643,10 @@ the [development roadmap](../roadmap.md) for current scope.
   heavy one no longer shoots off, a stack that is bumped from below stays a
   stack, and bodies come to rest sooner. In testing it now takes no more
   processor time than the original simulation in any of the measured scenes on
-  Windows and Linux, and about half as much where crates and barrels pile up. The option
-  is still off by default while one remaining case (a body with a limb caught
-  under another object) is fixed and it is reviewed in play.
+  Windows and Linux, and about half as much where crates and barrels pile up. A body
+  with a limb caught under another body no longer shows a stretched joint
+  when it is nudged. The option is still off by default while its last checks are
+  finished and until it has been reviewed in play.
 - **A copy you build from a source archive can save and load.** If you build
   openQ4 from a downloaded source archive (GitHub's "Download ZIP") instead of
   a git clone, saving and loading did not work. Both now do. Release packages

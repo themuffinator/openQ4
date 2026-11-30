@@ -242,8 +242,16 @@ are still solved exactly by `idAFTree` in linear time.
    contact was dropped after `af_enhancedPersistFrames` (8) steps and the limb
    sank until a sweep or the audit found the surface again. A kept contact is
    dropped once it is more than 3 units from where a sweep last reported it,
-   or when its entity has been removed, replaced in its slot, made non-solid
-   or has started to move.
+   or when its entity has been removed, replaced in its slot or made
+   non-solid. A contact with another entity that can move (another figure,
+   a moveable, a mover) is kept in the frame of the clip model it is with:
+   its point, its plane and the place a sweep last reported it follow that
+   clip model. Until 29 November such a contact was dropped as soon as the
+   other entity moved; a limb lying under another corpse then had no row
+   against it once the first stop had woken that corpse (see
+   [the fifth round's follow-up](#follow-up-a-limb-under-another-body)).
+   A contact with a static entity is still dropped if that entity moves, and
+   contacts between a figure's own bodies are not kept.
 2. The dense LCP over auxiliary rows (limits, contacts, joint and contact
    friction, loop joints) becomes a warm-started projected Gauss-Seidel solve
    on the same constraint matrix. Contact multipliers are matched to last
@@ -1689,6 +1697,200 @@ topples in enhanced and stands in legacy until the splash. A person watching
 them is still the gate PHYS-06 names. The clips are local files, not in the
 repository.
 
+### Follow-up: a limb under another body
+
+The round left one envelope class failing, `vehicle-bump` on the common start
+(see [Known defects](#known-defects-and-what-was-tried)): a resting corpse had
+a knee pulled 12 units apart for half a second, and a body of it reached 70
+units/s against a bound of 62. The follow-up of the same day fixes the first
+and not the second.
+
+**Cause.** The corpse's left lower leg lies under another corpse (entity 78
+of the scene, clip model 6: `own=0` in the `af_enhancedDebug 128` trace, so
+it is not the figure's own body, which was the first guess). The bump drags
+the figure. The leg's sweep starts in contact with the downward-facing
+surface above it and stops at fraction 0. A stop leaves a kept contact, so
+that the next step has a row against the surface; but a kept contact with
+another entity was dropped as soon as that entity was no longer at rest, and
+the stop itself wakes the corpse on top. The contact query did not report the
+surface either: it sweeps a body along its own travel, and the leg is swung
+into the surface by the figure's turn. So the leg was stopped by the same
+surface on 27 steps running, with no contact row in any of them, while the
+joints pulled the rest of the figure on.
+
+**Change.** A kept contact with another entity that can move (another figure,
+a moveable, a mover: anything but the world and static entities) is held in
+the frame of the clip model it is with (`EnhancedContactFrame`). Its point,
+its normal and the place a sweep last reported it are stored relative to that
+clip model and carried to where it is on the next step, and the contact is no
+longer dropped when that entity moves. It is dropped when the clip model is
+gone, replaced in its entity slot or no longer solid, or when the two are
+more than 3 units from where a sweep last saw them together. A stop against
+such an entity also records the features the sweep says met, so that the kept
+contact is measured again on the edge that caught and not on the limb's
+nearest vertex; a body that is stopped again on the step after a stop has its
+contacts with that clip model put back on the nearest vertex.
+
+Nothing else changes. Contacts with the world and with static entities, and
+contacts between a figure's own bodies, are the code as it was, to the bit: a
+scene in which no figure touches another movable entity replays as before
+(the Linux Dark Matter stagings below read the same frames and the same peak
+stretch as before the follow-up). Nothing here runs in legacy mode.
+
+**What two wider versions broke, and how it was found.** The first builds of
+the follow-up went further, and each passed the Windows gates. The Linux
+pass, with both modes hit from one legacy save, found both faults; each was
+then confirmed against a build without the follow-up on the same tree.
+
+- *The sweep's features kept for every stop.* One of three stagings of the
+  Dark Matter splash kept a joint more than 8 units apart in all 366 frames
+  of the reading. The trace: a right upper arm wedged in a corner of a static
+  entity of the map, held by a kept contact on its edge, moving at 150 to 290
+  units/s and stopped by the same surface on 354 steps running. A row on an
+  edge holds one point of the edge, and the arm turned about that point into
+  the surface that stopped it.
+- *Contacts between a figure's own bodies kept too* (the first guess at the
+  cause, generalized instead of removed). The stuck-limb repro then left one
+  body of 18 corpses embedded in the wall after its splash, where legacy and
+  the build without the follow-up leave none. That corpse touches only the
+  world, a static entity and its own bodies, so its own kept contacts are
+  the only thing that differed for it. They were never needed: the knee's
+  contact is with another corpse.
+
+Frames with a joint visibly apart on the three Linux stagings of the Dark
+Matter splash, and the Windows knee:
+
+| Build | Staging 1 | Staging 2 | Staging 3 | Linux stuck-limb repro | Windows knee, units for frames |
+| --- | --- | --- | --- | --- | --- |
+| Before the follow-up | 24 | 18 | 41 | passes | 12 for 26 |
+| Own bodies and every entity followed, features for every stop | 366 | 25 | 45 | not run | 5 for 0 |
+| The same, features for no stop | 20 | 28 | 118 | not run | 9 for 8 |
+| The same, features against movable bodies only | 25 | 24 | 118 | one body embedded | 5 for 0 |
+| **Kept: other movable entities only** | 24 | 18 | 41 | passes | 5 for 0 |
+
+Legacy's three stagings sum to 166 frames. The 118 frames of the third
+staging in two of the discarded builds are an older fault, not theirs: a left
+lower leg stopped by a static entity on 114 steps running with the
+nearest-vertex measure, which is the code as it was. It shows in whichever
+build's trajectory happens to wedge a limb; see
+[Known defects](#known-defects-and-what-was-tried).
+
+**Result, Windows, common start** (one legacy save of six resting corpses,
+legacy / enhanced):
+
+| `vehicle-bump` | Before | After |
+| --- | --- | --- |
+| Largest joint stretch | 7 / 12 units | 7 / 5 units |
+| Frames a joint is more than 8 units apart | 0 / 26 | 0 / 0 |
+| Largest travel | 44 / 47 units | 44 / 44 units |
+| Peak body speed six frames after the bump | 31 / 70 units/s | 31 / 70 units/s |
+
+The stretched knee is gone. **The class still fails**, on the speed bound
+alone (62.75 units/s: a quarter more than legacy's, or 24 units/s more).
+
+**The speed that remains, and what was tried for it.** The 70 units/s is one
+body of the bumped corpse six frames after the hit. Legacy's joints and limits
+spread the bump through the whole figure within a step; the iterations
+approach that over several. Each of the following was built and measured on
+the same start (on the follow-up's first build):
+
+| Variant | Peak, enhanced | Kept |
+| --- | --- | --- |
+| The exact solver for 8 steps after any impulse on a figure (`af_enhancedExactFrames 8`) | 56 | No: the class passes, but on Linux the stuck-limb repro then leaves 3 joints pierced after its splash against legacy's 1, and the common-start rocket splash median rises to 195 units against 139. The switch stays in the code, off. |
+| 100 iterations (`af_enhancedIterations`, default 12) | 56 | No: eight times the iterations on every step of every figure |
+| 24 iterations | 69 | No |
+| `af_enhancedWarmStart 1` (default 0.85) | 72 | No |
+| A contact probe for every body of a figure in the step it is woken | 66 | No: reverted |
+
+What is left is one body at 70 units/s for a few frames where legacy's fastest
+moves at 31, with no joint visibly apart and the corpse ending 44 units from
+where it lay, as in legacy. Whether that is inside what PHYS-04 means to keep
+(a wider speed bound for this class) or needs more solver work is the project
+owner's decision; no tolerance is changed here, and PHYS-04 stays open on
+this one number.
+
+**Gates on the follow-up's build** (a game module built from the committed
+physics sources in a separate worktree, so that no other work in progress is
+compiled in; Windows x64, retail packs):
+
+- The reference workloads are untouched in both modes: all five give the
+  round's digests, legacy and enhanced alike, and the same step counts (no
+  figure in them lies against another movable entity).
+- `physics_envelope.py --scene ai`: momentum and nine of ten classes pass;
+  `vehicle-bump` fails on its speed bound alone. The other classes read as in
+  the round: rocket and grenade splash on resting corpses median 166 units
+  against legacy's 139, largest 311 against 172, joints visibly apart for 29
+  frames at up to 33 units against 71 frames and 40; Dark Matter splash 212
+  against 196, largest 584 against 552, 64 frames at up to 35 units against
+  158 and 89; grenade splash on falling corpses 281 against 274; machine gun
+  on falling corpses 49 against 62. The harness now says when a class on
+  resting corpses hits one that is still moving: one of the six corpses of
+  the common start is, in both modes alike, because it is one save.
+- `physics_defects.py`: all eight repros pass. Joints visibly apart for 14
+  frames after a Dark Matter splash against legacy's 38, 28 units at most
+  against 63; stretch at rest 0.84 units against 8.4 in the stuck-limb scene;
+  no limb pierced or embedded in 18 corpses; nothing through the thin-wall
+  series; the placed marine sinks 1.1 units; the sloped stacks sleep 24 times
+  and wake 13 against 1,767 and 1,757.
+- `physics_coverage.py`: all nine cases pass.
+- `physics_integration.py`: all seven checks pass on an idle machine. On the
+  loaded machine of the night before, "client legacy on enhanced server"
+  failed twice: the client joined a listen server that was still starting
+  (one player on its roster instead of five) and had not yet committed its
+  mode. That is the harness's fixed wait before the client starts, not
+  either physics mode.
+- `physics_campaign.py`: the enhanced chain completed in all three runs on
+  this build (62 of 62 loads, a save and a load on every map, no errors,
+  1,675 bodies, 11 pierced joints after settling) and the six set pieces
+  match legacy in each. The legacy chain completed in one of the three, with
+  the same 1,675 bodies and 11 pierced joints, and in that run no map costs
+  more than a millisecond above legacy (352 ms of physics over the walk
+  against 2,249, on a machine also running the Linux table). Its other two
+  runs were ended by the engine, not by either physics mode: a fatal error
+  in the renderer on entering Recomposition (`idVertexCache::Position: bad
+  vertCache_t`), which had ended an enhanced chain the same way on one of the
+  discarded builds, and an access violation while MCC 1 loaded. Neither
+  leaves a physics error in its log, both are in the engine binary these runs
+  share (staged on the morning of 29 November), and they are not explained
+  here.
+- CPU, floors of five runs, legacy / enhanced total ms: `sp-ragdolls` 69.9 /
+  66.2 (333 / 387 figure steps, 24 exact-solver fallbacks), `sp-explosion`
+  111.7 / 45.9, `sp-setpiece` 9.8 / 8.6, `sp-stacks` 112.1 / 65.4,
+  `sp-flatstacks` 11.0 / 7.6. Worst frame: 0.91 / 0.71, 2.50 / 1.75, 0.31 /
+  0.31, 0.70 / 1.01 and 0.71 / 0.71 ms. The rigid code is the round's, and
+  the first-step frame of `sp-explosion` reads 0.75 ms below legacy's here
+  where the round's table reads 0.28 above: the worst frame of the two stack
+  workloads moves by more between measurements than the overrun the budget
+  rule is missed by.
+
+**Linux x64** (WSL, the same sources on current `main`, which loads its own
+saves, so both modes are hit from one legacy save as on Windows):
+
+- `physics_envelope.py --scene ai`: momentum and all ten classes pass.
+  `vehicle-bump` passes there (peak 66 units/s against legacy's 57, stretch 1
+  unit against 3: the Linux staging pins no limb). Rocket and grenade splash
+  median 152 units against 151, largest 365 against 280, joints visibly apart
+  for 19 frames at up to 15 units against 42 frames and 26; Dark Matter 219
+  against 281, largest 513 against 557, 83 frames at up to 52 units against
+  166 and 70; grenade splash on falling corpses 293 against 280.
+- `physics_defects.py`: all eight repros pass (joints visibly apart for 20
+  frames at up to 25 units against legacy's 50 and 76; no limb pierced or
+  embedded after the stuck-limb splash against legacy's one pierced; the
+  sloped stacks sleep 22 times and wake 13 against 1,768 and 1,757).
+- `physics_coverage.py`: all nine cases pass. `physics_integration.py`: all
+  seven checks pass, the three save checks among them.
+- CPU workloads, three runs on a busy machine: all ten digests equal the
+  round's Linux table in both modes, with the same step counts (382 / 423
+  figure steps on `sp-ragdolls`). Floors, legacy / enhanced total ms: 86.0 /
+  84.4, 100.7 / 44.5, 13.8 / 8.9, 125.8 / 63.4 and 9.3 / 6.0; the round's
+  quieter table stands for the cost.
+- An earlier pass with each mode staging its own corpses (`--own-start`) read
+  `vehicle-bump` as failing at 62 units/s against a bound of 44: one corpse of
+  the enhanced staging was still settling from its death fall when the bump
+  landed (its lower leg had reached 68 units/s by itself a second before).
+  The settle time cannot simply be raised, because Strogg corpses are removed
+  ten seconds after death; the harness's new note names such a run.
+
 ### Known defects and what was tried
 
 **Fixed in the third round** (each was open after the second, and is why an
@@ -1804,15 +2006,28 @@ open after it:
 
 - **A limb pinned under another entity when its figure is struck.** In the
   `vehicle-bump` class one resting corpse has its left lower leg under entity
-  78 of the scene. When the bump drags the figure, the leg's sweep starts in
-  contact with that entity's downward-facing surface and is stopped at
-  fraction 0 on 27 steps running; the rest of the figure moves on at 120 to
-  190 units/s and the knee is 10 to 14 units apart for 26 to 30 frames. Legacy
+  78 of the scene, which is another corpse. When the bump drags the figure,
+  the leg's sweep starts in contact with that corpse's downward-facing surface
+  and is stopped at fraction 0 on 27 steps running; the rest of the figure
+  moves on and the knee is 10 to 14 units apart for 26 to 30 frames. Legacy
   stops the same sweep, but its joints pull the whole figure up at once (peak
-  31 units/s). The class fails its speed bound (70 against 62). It fails the
-  same way on a build from before the round. Carrying the sweep's feature
-  pair into the kept contact, so that it is measured on the edge that caught,
-  was built and did not help (14 units for 30 frames) and was removed.
+  31 units/s). The class failed its speed bound (70 against 62) and showed the
+  stretched knee. **The stretched knee is fixed** by
+  [the round's follow-up](#follow-up-a-limb-under-another-body) (5 units, never
+  visibly apart); **the speed bound is still missed**, by the same 70 against
+  62, and that is what keeps PHYS-04 open.
+- **A limb wedged in static geometry is stopped step after step.** Found by
+  the follow-up's Linux pass, in two builds that were discarded for other
+  reasons, and present in the code as it was: after a Dark Matter splash a
+  limb that lands in a corner of the map can be stopped by the same surface
+  at fraction 0 on a hundred steps running while it keeps 150 to 250 units/s,
+  with a joint 20 to 25 units apart for up to two seconds, before it works
+  loose and the corpse settles (118 frames of one staging, where legacy's
+  three stagings sum to 166). The contact rows do not oppose the motion the
+  sweep blocks: the stop is at fraction 0 with the limb's centre moving away
+  from the reported surface, which reads as a sweep that starts in contact.
+  The shipped build's trajectories do not show it on these stagings (24, 18
+  and 41 frames); nothing prevents it. Not fixed; it belongs to PHYS-03.
 - **Corpses creep while limbs lie on joint limits.** Position-only limit
   recovery is not resisted by friction, and a corpse on the crater's slope
   moves at 3 to 5 units/s for two or three seconds after it has otherwise

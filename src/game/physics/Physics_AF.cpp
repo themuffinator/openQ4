@@ -6781,6 +6781,7 @@ idPhysics_AF::idPhysics_AF( void ) {
 	enhancedQuietSteps = 0;
 	enhancedQuietElapsed = 0.0f;
 	enhancedGuardFrame = -1;
+	enhancedStruckFrame = -1000000;
 
 #ifdef AF_TIMINGS
 	lastTimerReset = 0;
