@@ -1681,6 +1681,10 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 	chanParms = shader->parms;
 	OverrideParms( &chanParms, &parms, &chanParms );
 	chanParms.soundShaderFlags |= shaderFlags;
+	if( chanParms.soundShaderFlags & SSF_LOCAL_ONLY )
+	{
+		chanParms.soundShaderFlags &= ~SSF_GLOBAL;
+	}
 
 	if( shader->entries.Num() == 0 )
 	{

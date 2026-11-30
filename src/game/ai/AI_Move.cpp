@@ -1158,6 +1158,17 @@ bool idAI::MoveToEnemy( void ) {
 		aas->PushPointIntoAreaNum( areaNum, pos );
 
 		if ( !PathToGoal( path, PointReachableAreaNum( physicsObj.GetOrigin() ), physicsObj.GetOrigin(), areaNum, pos ) ) {
+			// openQ4 MP-26: no walk reaches the enemy, but a jump pad or a
+			// teleporter may: Horde names the one to head for, and walking
+			// into it carries the monster the rest of the way
+			idVec3 via;
+			int viaArea = 0;
+			if ( hordeTargeting && gameLocal.mpGame.HordeRouteVia( this, pos, via, viaArea ) ) {
+				if ( move.moveCommand == MOVE_TO_POSITION && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
+					return true;
+				}
+				return StartMove( MOVE_TO_POSITION, via, viaArea, NULL, NULL, 8.0f );
+			}
 			return false;
 		}
 	}

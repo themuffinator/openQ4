@@ -2462,4 +2462,10 @@
 	"#str_233982"	"Ondate di una partita dell'Orda. 0 continua finché cadono tutti i combattenti."
 	"#str_233983"	"Vite di ogni combattente per ondata. Chi le esaurisce attende l'ondata seguente."
 	"#str_233984"	"Aggiunge gli Strogg e i boss di The Awakening. Il server e ogni giocatore devono avere The Awakening."
+	"#str_233985"	"Difficoltà dei mostri"
+	"#str_233986"	"Facile;Normale;Difficile;Incubo"
+	"#str_233987"	"Ondata iniziale"
+	"#str_233988"	"Inserisci un numero intero da 1 a 99."
+	"#str_233989"	"Quanto sono resistenti i mostri dell'Orda: la loro salute, i danni che infliggono e quanti ne manda ogni ondata."
+	"#str_233990"	"L'ondata da cui inizia una partita a Orda. Un'ondata successiva inizia con Strogg più numerosi e più forti."
 }

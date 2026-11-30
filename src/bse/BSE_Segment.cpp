@@ -577,12 +577,18 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 			// ricochets) don't always play their first entry.  A looping sound
 			// starts once and survives loop resets; a one-shot replays each loop.
 			const s_channelType channel = static_cast<s_channelType>(mSegmentTemplateHandle + SCHANNEL_ONE);
+			// openQ4: an effect is somewhere in the world, and in multiplayer
+			// where it is matters. A few campaign effects (a monster teleporting
+			// in) carry a global shader, which heard from across a Horde arena
+			// gave every arrival away from everywhere; in multiplayer they fall
+			// off from the effect like every other sound.
+			const int localFlag = (game != NULL && game->IsMultiplayer()) ? SSF_LOCAL_ONLY : 0;
 			if (!st->GetSoundLooping()) {
-				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), 0, false);
+				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), localFlag, false);
 			}
 			else if (!GetSoundPlaying()) {
 				SetSoundPlaying(true);
-				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), SSF_LOOPING, false);
+				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), SSF_LOOPING | localFlag, false);
 			}
 		}
 		SetExpired(true);

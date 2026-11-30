@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Oleadas de una partida de Horda. 0 sigue hasta que caen todos los luchadores."
 	"#str_233983"	"Vidas de cada luchador por oleada. Quien se queda sin ellas espera a la siguiente."
 	"#str_233984"	"Añade los Strogg y jefes de The Awakening. El servidor y cada jugador necesitan The Awakening."
+	"#str_233985"	"Dificultad de los monstruos"
+	"#str_233986"	"Fácil;Normal;Difícil;Pesadilla"
+	"#str_233987"	"Oleada inicial"
+	"#str_233988"	"Introduce un número entero del 1 al 99."
+	"#str_233989"	"Lo duros que son los monstruos de Horda: su salud, el daño que hacen y cuántos envía cada oleada."
+	"#str_233990"	"La oleada con la que empieza una partida de Horda. Una oleada posterior empieza con más Strogg y más duros."
 }

@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Ondas de uma partida de Horda. 0 segue até todos os combatentes caírem."
 	"#str_233983"	"Vidas de cada combatente por onda. Quem fica sem vidas espera a próxima onda."
 	"#str_233984"	"Adiciona os Strogg e chefes do The Awakening. O servidor e cada jogador precisam do The Awakening."
+	"#str_233985"	"Dificuldade dos Monstros"
+	"#str_233986"	"Fácil;Normal;Difícil;Pesadelo"
+	"#str_233987"	"Onda Inicial"
+	"#str_233988"	"Digite um número inteiro de 1 a 99."
+	"#str_233989"	"Quão resistentes são os monstros da Horda: sua vida, o dano que causam e quantos cada onda envia."
+	"#str_233990"	"A onda em que uma partida de Horda começa. Uma onda posterior começa com mais Strogg e mais fortes."
 }

@@ -72,6 +72,11 @@ public:
 	int				GetMeanEngageMsec( void ) const		{ return engagedThisWave ? engageMsecSum / engagedThisWave : 0; }
 	// g_hordeTestTarget: fighters are pinned at one spot and cannot be hurt (benchmarks)
 	bool			TestTargetActive( void ) const;
+	// server: the jump pad or teleporter entry a monster should walk into for a
+	// goal it cannot walk to (idAI::MoveToEnemy asks)
+	bool			RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea );
+	// waves start here (si_hordeStartWave) instead of at 1
+	virtual int		FirstRoundNumber( void ) const;
 	// this wave: times monsters hurt a fighter, the damage, and how many
 	// monster kinds (each boss counted as one) landed a hit
 	int				GetFighterHits( void ) const		{ return fighterHits; }
@@ -127,6 +132,10 @@ private:
 		int					spawnTime;
 		int					firstHitTime;	// first time it hurt a fighter, 0 until then
 		int					nudgeCount;
+		int					spawnSpot;		// the player spawn it arrived at, -1 when moved there
+		int					launchLogTime;
+		idVec3				linkEntry;
+		bool				linkEntrySet;
 		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
 	};
 
@@ -141,9 +150,34 @@ private:
 	void			PlayArrivalEffect( const idVec3 &origin );
 	void			PinTestTarget( void );
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
-	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist );
+	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist, int *spotOut = NULL );
+	float			SpotHeat( int spot );
+	int				SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying );
+	// jump pads and teleporters, as links monster navigation cannot see
+	enum {
+		HORDE_LINK_JUMPPAD,
+		HORDE_LINK_TELEPORTER,
+		HORDE_LINK_MAX_AAS = 4,
+		HORDE_MAX_SPOTS = 128
+	};
+	struct hordeLink_t {
+		int					kind;
+		int					entityNum;
+		idVec3				entry;			// on the floor where a monster walks into it
+		idVec3				exit;			// where it comes down or out
+		float				cost;			// AAS travel time for the trip itself
+		idAAS *				aas[ HORDE_LINK_MAX_AAS ];
+		int					entryArea[ HORDE_LINK_MAX_AAS ];
+		int					exitArea[ HORDE_LINK_MAX_AAS ];
+		int					numAas;
+	};
+	void			BuildLinks( void );
+	bool			LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea );
+	int				LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
+						int toArea, const idVec3 &to, int &link );
+	int				RouteTime( idAI *monster, const idVec3 &goal );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
-	idPlayer *		ChooseTarget( idAI *monster, const int *hunters, bool &reachable ) const;
+	idPlayer *		ChooseTarget( idAI *monster, const int *hunters, bool &reachable );
 	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
 	void			UpdateMonsters( void );
 	void			RecoverStalls( void );
@@ -176,6 +210,11 @@ private:
 	int						engageMsecSum;
 	bool					testSpotChosen;
 	idVec3					testSpot;
+	bool					linksBuilt;
+	int						linkRoutes;			// times a monster was sent to a jump pad or teleporter
+	idList<hordeLink_t>		links;
+	float					spotHeat[ HORDE_MAX_SPOTS ];
+	int						spotHeatTime[ HORDE_MAX_SPOTS ];
 	int						fighterHits;
 	int						fighterDamage;
 	unsigned int			attackerKinds;		// bit per monsterTypes index, the top bit for bosses

@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Egy Horda-futás hullámai. 0 esetén addig tart, amíg minden harcos el nem esik."
 	"#str_233983"	"Minden harcos élete egy hullámban. Aki elfogyasztja, a következő hullámig kimarad."
 	"#str_233984"	"Hozzáadja a The Awakening Stroggjait és főellenségeit. A szervernek és minden játékosnak kell a The Awakening."
+	"#str_233985"	"Szörnyek nehézsége"
+	"#str_233986"	"Könnyű;Normál;Nehéz;Rémálom"
+	"#str_233987"	"Kezdő hullám"
+	"#str_233988"	"Adj meg egy egész számot 1 és 99 között."
+	"#str_233989"	"Milyen szívósak a Horda szörnyei: az életerejük, a sebzésük és hogy hányat küld egy hullám."
+	"#str_233990"	"A hullám, amellyel a Horda-futam kezdődik. Egy későbbi hullám több és erősebb Stroggal indul."
 }

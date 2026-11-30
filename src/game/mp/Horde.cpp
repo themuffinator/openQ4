@@ -58,6 +58,28 @@ static const int HORDE_NUDGE_MSEC			= 4000;
 static const int HORDE_REACH_TRIES			= 6;
 static const float HORDE_MAX_RANGE			= 2000.0f;
 static const float HORDE_FOV				= 200.0f;
+// spawn placement (FindReachingSpawnPoint, after MMREX's Horde)
+static const float HORDE_SPAWN_FAR_DIST		= 512.0f;	// a far spot is at least this far from every fighter
+static const float HORDE_SPAWN_HARD_MIN		= 192.0f;	// no spot nearer a fighter than this
+static const float HORDE_SPAWN_WATCH_DIST	= 1024.0f;	// a fighter this near who looks at a spot spoils it
+static const float HORDE_SPAWN_SCORE_DIST	= 2048.0f;	// distance that scores in full
+static const float HORDE_SPAWN_HEAR_WALK	= 2048.0f;	// a fighter within this walk can hear a spot (with the PVS)
+static const float HORDE_SPAWN_VIEW_DOT		= 0.5f;		// in front of a fighter: within 60 degrees of their view
+static const float HORDE_SPAWN_FINALIST_WINDOW = 0.08f;
+static const float HORDE_SPAWN_STEP			= 72.0f;	// a burst steps this far aside from a taken spot
+static const int HORDE_HEAT_MSEC			= 3000;
+static const float HORDE_HEAT_MAX			= 6.0f;
+static const float HORDE_HEAT_DECAY			= 0.12f;	// per second
+// a jump pad or teleporter trip, over its flight (AAS travel time)
+static const float HORDE_LINK_COST			= 50.0f;
+// si_hordeDifficulty: Easy, Normal, Hard, Nightmare
+static const float hordeDifficultyHealth[ 4 ] = { 0.7f, 1.0f, 1.3f, 1.6f };
+static const float hordeDifficultyDamage[ 4 ] = { 0.6f, 1.0f, 1.4f, 1.8f };
+static const float hordeDifficultyBudget[ 4 ] = { 0.8f, 1.0f, 1.15f, 1.3f };
+
+static int HordeDifficulty( void ) {
+	return idMath::ClampInt( 0, 3, gameLocal.serverInfo.GetInt( "si_hordeDifficulty", "1" ) );
+}
 // how a monster arrives: a Teleport Dropper's spawn effect, and its own
 // teleport-in animation where its model has one
 static const char * const HORDE_ARRIVAL_FX		= "effects/monsters/teleport2.fx";
@@ -132,46 +154,6 @@ static idPlayer *HordeFighter( idEntity *ent ) {
 
 /*
 ================
-SpotRouteToFighters
-
-The AAS travel time from origin to the nearest living fighter for a monster of
-aas's hull, 0 when it can reach none, 1 when there is no fighter to reach. The probe matches
-idAI::PointReachableAreaNum, and the travel flags those a Horde monster
-moves with.
-================
-*/
-static int SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying ) {
-	idVec3 size = aas->GetSettings()->boundingBoxes[ 0 ][ 1 ] * 2.0f;
-	idBounds probe;
-	probe[ 0 ] = -size;
-	size.z = 32.0f;
-	probe[ 1 ] = size;
-	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
-	const int travelFlags = flying ? ( TFL_WALK | TFL_AIR | TFL_FLY ) : ( TFL_WALK | TFL_AIR | TFL_WALKOFFLEDGE );
-	const int fromArea = aas->PointReachableAreaNum( origin, probe, areaFlags );
-	if ( !fromArea ) {
-		return 0;
-	}
-	bool anyFighter = false;
-	int soonest = 0;
-	for ( int c = 0; c < gameLocal.numClients; c++ ) {
-		const idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
-		if ( p == NULL ) {
-			continue;
-		}
-		anyFighter = true;
-		const idVec3 &goal = p->GetPhysics()->GetOrigin();
-		const int toArea = aas->PointReachableAreaNum( goal, probe, areaFlags );
-		const int time = !toArea ? 0 : toArea == fromArea ? 1 : aas->TravelTimeToGoalArea( fromArea, origin, toArea, travelFlags );
-		if ( time > 0 && ( soonest == 0 || time < soonest ) ) {
-			soonest = time;
-		}
-	}
-	return anyFighter ? soonest : 1;
-}
-
-/*
-================
 rvHordeGameState::rvHordeGameState
 ================
 */
@@ -220,6 +202,13 @@ void rvHordeGameState::Clear( void ) {
 	monsters.Clear();
 	testSpotChosen = false;
 	testSpot.Zero();
+	linksBuilt = false;
+	linkRoutes = 0;
+	links.Clear();
+	for ( int i = 0; i < HORDE_MAX_SPOTS; i++ ) {
+		spotHeat[ i ] = 0.0f;
+		spotHeatTime[ i ] = 0;
+	}
 	killsTowardRally = 0;
 	ralliesThisWave = 0;
 	monstersAlive = 0;
@@ -267,8 +256,10 @@ rvHordeGameState::ReadSettings
 ================
 */
 void rvHordeGameState::ReadSettings( void ) {
-	settings.pointsBase = g_hordePointsBase.GetInteger();
-	settings.pointsPerWave = g_hordePointsPerWave.GetInteger();
+	// si_hordeDifficulty also sizes the waves
+	const float budget = hordeDifficultyBudget[ HordeDifficulty() ];
+	settings.pointsBase = Max( 1, (int)( g_hordePointsBase.GetInteger() * budget + 0.5f ) );
+	settings.pointsPerWave = (int)( g_hordePointsPerWave.GetInteger() * budget + 0.5f );
 	settings.contentPeakWave = g_hordeContentPeak.GetInteger();
 	settings.maxAlive = g_hordeMaxAlive.GetInteger();
 	settings.lateAliveCap = Max( settings.maxAlive, g_hordeLateMaxAlive.GetInteger() );
@@ -864,6 +855,24 @@ bool rvHordeGameState::FindSpawnPoint( const idBounds &bounds, idVec3 &origin, i
 
 /*
 ================
+rvHordeGameState::FirstRoundNumber
+
+si_hordeStartWave: a run can begin at a later wave, which plays as that wave
+does in any run (MMREX's g_horde_starting_wave); a finite run never starts
+past its last wave.
+================
+*/
+int rvHordeGameState::FirstRoundNumber( void ) const {
+	int start = Max( 1, gameLocal.serverInfo.GetInt( "si_hordeStartWave", "1" ) );
+	const int waves = gameLocal.serverInfo.GetInt( "si_hordeWaves" );
+	if ( waves > 0 ) {
+		start = Min( start, waves );
+	}
+	return start;
+}
+
+/*
+================
 rvHordeGameState::TestTargetActive
 ================
 */
@@ -954,38 +963,512 @@ void rvHordeGameState::PlayArrivalEffect( const idVec3 &origin ) {
 
 /*
 ================
-rvHordeGameState::FindReachingSpawnPoint
+HordeProbeBounds
 
-A spawn point a monster can get from to a fighter. An arena's floors are
-joined by jump pads and teleporters, which monster navigation cannot use, so
-a monster placed on the wrong floor would never reach anyone. With insist
-false the last candidate is taken anyway when none reaches, so a fighter
-holding an unreachable spot does not stop the wave from spawning.
+The probe idAI::PointReachableAreaNum stands a point in for a hull's AAS.
 ================
 */
-bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist ) {
-	const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
-	bool found = false;
-	int bestTime = 0;
-	for ( int tries = 0; tries < HORDE_REACH_TRIES; tries++ ) {
-		idVec3 candidate;
-		idAngles candidateAngles;
-		if ( !FindSpawnPoint( hull, candidate, candidateAngles, boss ) ||
-			aas->PointReachableAreaNum( candidate, hull, AREA_REACHABLE_WALK ) == 0 ) {
-			continue;
-		}
-		// of the candidates, the one with the shortest walk to a fighter (each is
-		// already g_hordeSpawnMinDist from them): monsters arrive into the fight
-		// instead of across the map from it
-		const int time = SpotRouteToFighters( aas, candidate, flying );
-		if ( !found || ( time > 0 && ( bestTime == 0 || time < bestTime ) ) ) {
-			origin = candidate;
-			angles = candidateAngles;
-			found = true;
-			bestTime = time;
+static idBounds HordeProbeBounds( idAAS *aas ) {
+	idVec3 size = aas->GetSettings()->boundingBoxes[ 0 ][ 1 ] * 2.0f;
+	idBounds probe;
+	probe[ 0 ] = -size;
+	size.z = 32.0f;
+	probe[ 1 ] = size;
+	return probe;
+}
+
+/*
+================
+HordeDropToFloor
+
+point moved down onto the floor under it (within 512 units), for a monster of
+bounds; false when there is none.
+================
+*/
+static bool HordeDropToFloor( const idBounds &bounds, idVec3 &point ) {
+	trace_t tr;
+	const idVec3 top = point + idVec3( 0.0f, 0.0f, 16.0f );
+	gameLocal.TraceBounds( NULL, tr, top, top - idVec3( 0.0f, 0.0f, 528.0f ), bounds, MASK_MONSTERSOLID, NULL );
+	if ( tr.fraction <= 0.0f || tr.fraction >= 1.0f ) {
+		return false;
+	}
+	point = tr.endpos + idVec3( 0.0f, 0.0f, 1.0f );
+	return true;
+}
+
+/*
+================
+rvHordeGameState::BuildLinks
+
+The jump pads and teleporters of the map, as one-way links monster navigation
+cannot see. Quake 4's AAS knows nothing of them, so on an arena whose floors
+they join most of the map was out of a monster's reach. A teleporter is a
+trigger that targets an info_player_teleport: walk into the trigger, come out
+at the destination. A jump pad (rvJumpPad) throws whoever touches it at its
+target, which is the apex of the arc, not the landing: the arc is integrated
+from the pad's launch velocity, worked out as rvJumpPad::Event_FindTargets
+does, and swept with a monster's hull until it comes down on a floor.
+================
+*/
+void rvHordeGameState::BuildLinks( void ) {
+	linksBuilt = true;
+	links.Clear();
+	idAAS *reference = gameLocal.GetAAS( "aas48" );
+	const idBounds hull = ( reference != NULL && reference->GetSettings() != NULL ) ?
+		reference->GetSettings()->boundingBoxes[ 0 ] : idBounds( idVec3( -24, -24, 0 ), idVec3( 24, 24, 88 ) );
+	int pads = 0;
+	int teleporters = 0;
+	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( ent->IsType( rvJumpPad::GetClassType() ) ) {
+			idEntity *target = ent->targets.Num() ? ent->targets[ 0 ].GetEntity() : NULL;
+			if ( target == NULL ) {
+				continue;
+			}
+			const idBounds &padBounds = ent->GetPhysics()->GetAbsBounds();
+			idVec3 entry( padBounds.GetCenter().x, padBounds.GetCenter().y, padBounds[ 1 ].z );
+			if ( !HordeDropToFloor( hull, entry ) ) {
+				continue;
+			}
+			// the pad's launch velocity (rvJumpPad::Event_FindTargets)
+			const idVec3 gravity = gameLocal.GetCurrentGravity( ent );
+			const float g = gravity.Length();
+			if ( g <= 1.0f ) {
+				continue;
+			}
+			const idVec3 down = gravity / g;
+			const idVec3 diff = target->GetPhysics()->GetOrigin() - ent->GetPhysics()->GetOrigin();
+			const idVec3 vert = ( diff * down ) * down;
+			const float apexTime = idMath::Sqrt( vert.Length() / ( 0.5f * g ) );
+			if ( apexTime <= 0.0f ) {
+				continue;
+			}
+			idVec3 horizontal = diff - vert;
+			const float span = horizontal.Normalize();
+			idVec3 velocity = horizontal * ( span / apexTime ) - gravity * apexTime;
+			// fly it with the hull until it lands on a floor
+			idVec3 position = entry + idVec3( 0.0f, 0.0f, 2.0f );
+			const float step = 0.05f;
+			bool landed = false;
+			float flight = 0.0f;
+			for ( int i = 0; i < 160 && !landed; i++ ) {
+				const idVec3 next = position + velocity * step + gravity * ( 0.5f * step * step );
+				trace_t tr;
+				gameLocal.TraceBounds( NULL, tr, position, next, hull, MASK_MONSTERSOLID, NULL );
+				flight += step;
+				if ( tr.fraction >= 1.0f ) {
+					position = next;
+					velocity += gravity * step;
+					continue;
+				}
+				if ( tr.c.normal.z >= 0.7f && velocity * down > 0.0f ) {
+					position = tr.endpos;
+					landed = true;
+					break;
+				}
+				if ( tr.fraction <= 0.0f && velocity * tr.c.normal >= 0.0f ) {
+					break;
+				}
+				position = tr.endpos;
+				velocity -= tr.c.normal * ( velocity * tr.c.normal );
+				velocity += gravity * step;
+			}
+			if ( !landed ) {
+				continue;
+			}
+			hordeLink_t link;
+			link.kind = HORDE_LINK_JUMPPAD;
+			link.entityNum = ent->entityNumber;
+			link.entry = entry;
+			link.exit = position + idVec3( 0.0f, 0.0f, 1.0f );
+			// AAS travel time is a hundredth of a second at 300 units a second
+			link.cost = HORDE_LINK_COST + flight * 100.0f;
+			link.numAas = 0;
+			links.Append( link );
+			pads++;
+		} else if ( ent->IsType( idTrigger_Multi::GetClassType() ) ) {
+			for ( int t = 0; t < ent->targets.Num(); t++ ) {
+				idEntity *dest = ent->targets[ t ].GetEntity();
+				if ( dest == NULL || !dest->IsType( idPlayerStart::GetClassType() ) ||
+					idStr::Icmp( dest->spawnArgs.GetString( "classname" ), "info_player_teleport" ) != 0 ) {
+					continue;
+				}
+				const idBounds &triggerBounds = ent->GetPhysics()->GetAbsBounds();
+				idVec3 entry = triggerBounds.GetCenter();
+				idVec3 exit = dest->GetPhysics()->GetOrigin();
+				if ( !HordeDropToFloor( hull, entry ) || !HordeDropToFloor( hull, exit ) ) {
+					continue;
+				}
+				hordeLink_t link;
+				link.kind = HORDE_LINK_TELEPORTER;
+				link.entityNum = ent->entityNumber;
+				link.entry = entry;
+				link.exit = exit;
+				link.cost = HORDE_LINK_COST;
+				link.numAas = 0;
+				links.Append( link );
+				teleporters++;
+			}
 		}
 	}
-	return found && ( bestTime > 0 || !insist );
+	gameLocal.Printf( "HORDE_LINKS jumppads=%d teleporters=%d\n", pads, teleporters );
+}
+
+/*
+================
+rvHordeGameState::LinkAreas
+
+A link's entry and exit areas in one AAS (cached); false when either end
+stands in no area of it.
+================
+*/
+bool rvHordeGameState::LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea ) {
+	for ( int i = 0; i < link.numAas; i++ ) {
+		if ( link.aas[ i ] == aas ) {
+			entryArea = link.entryArea[ i ];
+			exitArea = link.exitArea[ i ];
+			return entryArea != 0 && exitArea != 0;
+		}
+	}
+	const idBounds probe = HordeProbeBounds( aas );
+	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+	entryArea = aas->PointReachableAreaNum( link.entry, probe, areaFlags );
+	exitArea = aas->PointReachableAreaNum( link.exit, probe, areaFlags );
+	if ( link.numAas < HORDE_LINK_MAX_AAS ) {
+		link.aas[ link.numAas ] = aas;
+		link.entryArea[ link.numAas ] = entryArea;
+		link.exitArea[ link.numAas ] = exitArea;
+		link.numAas++;
+	}
+	return entryArea != 0 && exitArea != 0;
+}
+
+/*
+================
+rvHordeGameState::LinkedTravelTime
+
+The travel time from (fromArea, from) to (toArea, to) for a monster of aas's
+hull: walking when it can, else through the one jump pad or teleporter that
+makes the trip shortest (walk to its entry, the link's own cost, walk on from
+its exit). 0 when neither reaches; link is the link used, -1 for a walk.
+================
+*/
+int rvHordeGameState::LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
+	int toArea, const idVec3 &to, int &link ) {
+	link = -1;
+	if ( aas == NULL || !fromArea || !toArea ) {
+		return 0;
+	}
+	if ( fromArea == toArea ) {
+		return 1;
+	}
+	const int direct = aas->TravelTimeToGoalArea( fromArea, from, toArea, travelFlags );
+	if ( direct > 0 ) {
+		return direct;
+	}
+	if ( !linksBuilt ) {
+		BuildLinks();
+	}
+	int best = 0;
+	for ( int i = 0; i < links.Num(); i++ ) {
+		int entryArea, exitArea;
+		if ( !LinkAreas( links[ i ], aas, flying, entryArea, exitArea ) ) {
+			continue;
+		}
+		const int toEntry = entryArea == fromArea ? 1 : aas->TravelTimeToGoalArea( fromArea, from, entryArea, travelFlags );
+		if ( toEntry <= 0 ) {
+			continue;
+		}
+		const int fromExit = exitArea == toArea ? 1 : aas->TravelTimeToGoalArea( exitArea, links[ i ].exit, toArea, travelFlags );
+		if ( fromExit <= 0 ) {
+			continue;
+		}
+		const int total = toEntry + (int)links[ i ].cost + fromExit;
+		if ( best == 0 || total < best ) {
+			best = total;
+			link = i;
+		}
+	}
+	return best;
+}
+
+/*
+================
+rvHordeGameState::RouteTime
+
+How long a monster takes to get to goal, walking or through a jump pad or
+teleporter; 0 when it cannot.
+================
+*/
+int rvHordeGameState::RouteTime( idAI *monster, const idVec3 &goal ) {
+	const int walk = monster->HordeRouteTime( goal );
+	if ( walk > 0 ) {
+		return walk;
+	}
+	if ( monster->aas == NULL ) {
+		return 0;
+	}
+	const int fromArea = monster->PointReachableAreaNum( monster->GetPhysics()->GetOrigin() );
+	const int toArea = monster->PointReachableAreaNum( goal );
+	int link;
+	return LinkedTravelTime( monster->aas, monster->move.travelFlags, monster->move.moveType == MOVETYPE_FLY,
+		fromArea, monster->GetPhysics()->GetOrigin(), toArea, goal, link );
+}
+
+/*
+================
+rvHordeGameState::RouteVia
+
+The entry of the jump pad or teleporter a monster should walk into for a goal
+it cannot walk to (idAI::MoveToEnemy asks).
+================
+*/
+bool rvHordeGameState::RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea ) {
+	if ( monster == NULL || monster->aas == NULL ) {
+		return false;
+	}
+	const bool flying = monster->move.moveType == MOVETYPE_FLY;
+	const int fromArea = monster->PointReachableAreaNum( monster->GetPhysics()->GetOrigin() );
+	const int toArea = monster->PointReachableAreaNum( goal );
+	int link;
+	if ( LinkedTravelTime( monster->aas, monster->move.travelFlags, flying, fromArea, monster->GetPhysics()->GetOrigin(),
+		toArea, goal, link ) <= 0 || link < 0 ) {
+		return false;
+	}
+	int entryArea, exitArea;
+	if ( !LinkAreas( links[ link ], monster->aas, flying, entryArea, exitArea ) ) {
+		return false;
+	}
+	via = links[ link ].entry;
+	viaArea = entryArea;
+	hordeMonster_t *record = FindRecord( monster );
+	if ( record != NULL && record->linkEntrySet && record->linkEntry.Compare( via, 1.0f ) ) {
+		return true;	// already on its way there
+	}
+	linkRoutes++;
+	gameLocal.DPrintf( "Horde: %s heads for %s %d from %s to %s\n", monster->GetName(),
+		links[ link ].kind == HORDE_LINK_JUMPPAD ? "jump pad" : "teleporter", links[ link ].entityNum,
+		monster->GetPhysics()->GetOrigin().ToString( 0 ), via.ToString( 0 ) );
+	if ( record != NULL ) {
+		record->linkEntry = via;
+		record->linkEntrySet = true;
+	}
+	return true;
+}
+
+/*
+================
+rvHordeGameState::SpotRouteToFighters
+
+The travel time from origin to the nearest living fighter for a monster of
+aas's hull, walking or through a jump pad or teleporter; 0 when it can reach
+none, 1 when there is no fighter to reach. The probe matches
+idAI::PointReachableAreaNum, the travel flags those a Horde monster moves with.
+================
+*/
+int rvHordeGameState::SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying ) {
+	const idBounds probe = HordeProbeBounds( aas );
+	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+	const int travelFlags = flying ? ( TFL_WALK | TFL_AIR | TFL_FLY ) : ( TFL_WALK | TFL_AIR | TFL_WALKOFFLEDGE );
+	const int fromArea = aas->PointReachableAreaNum( origin, probe, areaFlags );
+	if ( !fromArea ) {
+		return 0;
+	}
+	bool anyFighter = false;
+	int soonest = 0;
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		const idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		if ( p == NULL ) {
+			continue;
+		}
+		anyFighter = true;
+		const idVec3 &goal = p->GetPhysics()->GetOrigin();
+		const int toArea = aas->PointReachableAreaNum( goal, probe, areaFlags );
+		int link;
+		const int time = LinkedTravelTime( aas, travelFlags, flying, fromArea, origin, toArea, goal, link );
+		if ( time > 0 && ( soonest == 0 || time < soonest ) ) {
+			soonest = time;
+		}
+	}
+	return anyFighter ? soonest : 1;
+}
+
+/*
+================
+rvHordeGameState::SpotHeat
+
+How hot a spawn spot is: a monster that dies within HORDE_HEAT_MSEC of
+arriving there warms it (MMREX's spawn heat), and the heat cools over time.
+================
+*/
+float rvHordeGameState::SpotHeat( int spot ) {
+	if ( spot < 0 || spot >= HORDE_MAX_SPOTS ) {
+		return 0.0f;
+	}
+	const float cooled = spotHeat[ spot ] - HORDE_HEAT_DECAY * MS2SEC( gameLocal.time - spotHeatTime[ spot ] );
+	spotHeat[ spot ] = Max( 0.0f, cooled );
+	spotHeatTime[ spot ] = gameLocal.time;
+	return spotHeat[ spot ];
+}
+
+/*
+================
+rvHordeGameState::FindReachingSpawnPoint
+
+Where a monster arrives, after MMREX's Horde (q2rex): the player spawns are
+the candidates, each dropped to the floor and clear for the monster's hull
+(a burst that finds a spot taken steps a little to the side). A candidate is
+*far* when a fighter could hear it (in a fighter's PVS with every door open
+and no more than a HORDE_SPAWN_HEAR_WALK walk from one, Quake 4's nearest
+thing to Quake 2's PHS), no fighter within 1024 units is
+looking at it, and every fighter is at least 512 units (or
+g_hordeSpawnMinDist) away. Each scores
+
+    clamp( ( nearest fighter + flyer height bonus ) / 2048, 0, 1 )
+        - 1.25 if a fighter sees it - 0.35 x its heat
+
+and one of the spots within 0.08 of the best score is taken at random. The
+far candidates are used when there are any, then ones a fighter could hear,
+then any. Every candidate must also have a route to a fighter, walking or
+through a jump pad or teleporter, unless insist is false and none has. No
+spot is closer than HORDE_SPAWN_HARD_MIN to a fighter.
+================
+*/
+bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist,
+	int *spotOut ) {
+	const idList<idPlayerStart *> &spots = gameLocal.GetSpawnSpots();
+	if ( spots.Num() == 0 || aas == NULL || aas->GetSettings() == NULL ) {
+		return false;
+	}
+	const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
+
+	// the fighters, what they hear and where they look
+	idPlayer *fighters[ MAX_CLIENTS ];
+	pvsHandle_t hearing[ MAX_CLIENTS ];
+	int numFighters = 0;
+	float clusterZ = 0.0f;
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		if ( p == NULL ) {
+			continue;
+		}
+		fighters[ numFighters ] = p;
+		hearing[ numFighters ] = gameLocal.pvs.SetupCurrentPVS( p->GetPVSAreas(), p->GetNumPVSAreas(), PVS_ALL_PORTALS_OPEN );
+		clusterZ += p->GetPhysics()->GetOrigin().z;
+		numFighters++;
+	}
+	if ( numFighters > 0 ) {
+		clusterZ /= numFighters;
+	}
+	const float farDist = Max( HORDE_SPAWN_FAR_DIST, g_hordeSpawnMinDist.GetFloat() );
+
+	struct candidate_t {
+		idVec3	origin;
+		int		spot;
+		int		tier;		// 0 far, 1 a fighter could hear it, 2 anywhere, 3 no route
+		float	score;
+	};
+	idList<candidate_t> candidates;
+	candidates.SetGranularity( 32 );
+	for ( int i = 0; i < spots.Num(); i++ ) {
+		if ( spots[ i ] == NULL ) {
+			continue;
+		}
+		idVec3 base = spots[ i ]->GetPhysics()->GetOrigin();
+		if ( !HordeDropToFloor( hull, base ) ) {
+			continue;
+		}
+		// a spot taken by the last arrival: a step to the side (never for a boss)
+		idVec3 point = base;
+		bool clear = SpotIsClear( point, hull );
+		for ( int side = 0; side < 4 && !clear && !boss; side++ ) {
+			const float angle = ( side + rng.Float() ) * ( idMath::TWO_PI / 4.0f );
+			point = base + idVec3( idMath::Cos( angle ), idMath::Sin( angle ), 0.0f ) * HORDE_SPAWN_STEP;
+			clear = HordeDropToFloor( hull, point ) && SpotIsClear( point, hull );
+		}
+		if ( !clear || aas->PointReachableAreaNum( point, hull, AREA_REACHABLE_WALK ) == 0 ) {
+			continue;
+		}
+		float nearest = idMath::INFINITY;
+		bool heard = numFighters == 0;
+		bool seen = false;
+		bool watched = false;
+		for ( int f = 0; f < numFighters; f++ ) {
+			const idPlayer *p = fighters[ f ];
+			const float dist = ( p->GetPhysics()->GetOrigin() - point ).Length();
+			nearest = Min( nearest, dist );
+			if ( !gameLocal.pvs.InCurrentPVS( hearing[ f ], point ) ) {
+				continue;
+			}
+			heard = true;
+			// seen: in front of the fighter and in a clear line from their eyes
+			const idVec3 eye = p->GetEyePosition();
+			idVec3 toSpot = point + idVec3( 0.0f, 0.0f, 40.0f ) - eye;
+			const float length = toSpot.Normalize();
+			if ( length < 1.0f || toSpot * p->viewAxis[ 0 ] < HORDE_SPAWN_VIEW_DOT ) {
+				continue;
+			}
+			trace_t tr;
+			gameLocal.TracePoint( NULL, tr, eye, point + idVec3( 0.0f, 0.0f, 40.0f ), MASK_OPAQUE, NULL );
+			if ( tr.fraction >= 1.0f ) {
+				seen = true;
+				watched = watched || dist <= HORDE_SPAWN_WATCH_DIST;
+			}
+		}
+		if ( numFighters > 0 && nearest < HORDE_SPAWN_HARD_MIN ) {
+			continue;
+		}
+		// Quake 2's PHS keeps MMREX's spawns to the rooms around the fighters;
+		// in an open arena a PVS covers nearly everything, so a spot is only
+		// heard when a fighter is also a short walk from it
+		const int route = SpotRouteToFighters( aas, point, flying );
+		const bool reachable = route > 0;
+		heard = heard && reachable && route * 3.0f <= HORDE_SPAWN_HEAR_WALK;
+		candidate_t c;
+		c.origin = point;
+		c.spot = i;
+		c.tier = !reachable ? 3 : ( heard && !watched && nearest >= farDist ) ? 0 : heard ? 1 : 2;
+		const float lift = flying ? ( point.z - clusterZ ) * 0.25f : 0.0f;
+		const float reach = numFighters > 0 ? nearest : HORDE_SPAWN_SCORE_DIST;
+		c.score = idMath::ClampFloat( 0.0f, 1.0f, ( reach + lift ) / HORDE_SPAWN_SCORE_DIST ) - ( seen ? 1.25f : 0.0f ) -
+			SpotHeat( i ) * 0.35f;
+		candidates.Append( c );
+	}
+	for ( int f = 0; f < numFighters; f++ ) {
+		gameLocal.pvs.FreeCurrentPVS( hearing[ f ] );
+	}
+
+	// the best tier there is, then the finalists within the window of its best score
+	int tier = 4;
+	for ( int i = 0; i < candidates.Num(); i++ ) {
+		tier = Min( tier, candidates[ i ].tier );
+	}
+	if ( tier > 3 || ( tier == 3 && insist ) ) {
+		return false;
+	}
+	float best = -idMath::INFINITY;
+	for ( int i = 0; i < candidates.Num(); i++ ) {
+		if ( candidates[ i ].tier == tier ) {
+			best = Max( best, candidates[ i ].score );
+		}
+	}
+	int finalists[ 256 ];
+	int numFinalists = 0;
+	for ( int i = 0; i < candidates.Num() && numFinalists < 256; i++ ) {
+		if ( candidates[ i ].tier == tier && candidates[ i ].score >= best - HORDE_SPAWN_FINALIST_WINDOW ) {
+			finalists[ numFinalists++ ] = i;
+		}
+	}
+	if ( numFinalists == 0 ) {
+		return false;
+	}
+	const candidate_t &chosen = candidates[ finalists[ rng.Int( numFinalists ) ] ];
+	origin = chosen.origin;
+	angles = spots[ chosen.spot ]->GetPhysics()->GetAxis().ToAngles();
+	angles.pitch = angles.roll = 0.0f;
+	if ( spotOut != NULL ) {
+		*spotOut = chosen.spot;
+	}
+	return true;
 }
 
 /*
@@ -1002,7 +1485,7 @@ neither shoot nor reach is no choice at all; with no such choice it takes the
 nearest fighter and reachable is false.
 ================
 */
-idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, bool &reachable ) const {
+idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, bool &reachable ) {
 	idPlayer *nearest = NULL;
 	idPlayer *best = NULL;
 	float nearestDist = idMath::INFINITY;
@@ -1024,7 +1507,7 @@ idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, boo
 		if ( monster->HordeCanShoot( p, dist ) ) {
 			cost = dist / 6.0f;
 		} else {
-			const int route = monster->HordeRouteTime( goal );
+			const int route = RouteTime( monster, goal );
 			if ( route <= 0 ) {
 				continue;
 			}
@@ -1066,7 +1549,8 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	idAngles angles;
 	// the hull has to stand in an area its navigation covers, from which it
 	// can get to a fighter when any spot can
-	if ( !FindReachingSpawnPoint( aas, dict->GetBool( "flying" ), origin, angles, boss >= 0, false ) ) {
+	int spawnSpot = -1;
+	if ( !FindReachingSpawnPoint( aas, dict->GetBool( "flying" ), origin, angles, boss >= 0, false, &spawnSpot ) ) {
 		return NULL;
 	}
 
@@ -1077,6 +1561,9 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	} else if ( champion ) {
 		health = horde::ChampionHealth( settings, naturalHealth, roundNumber );
 	}
+	// si_hordeDifficulty: tougher or softer monsters
+	const int difficulty = HordeDifficulty();
+	health = Max( 1, (int)( health * hordeDifficultyHealth[ difficulty ] + 0.5f ) );
 
 	idDict args;
 	args.Set( "classname", classname );
@@ -1164,12 +1651,14 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 		monster->ProcessEvent( &EV_Activate, arrivalFighter );
 	}
 	PlayArrivalEffect( origin );
+	float damageScale = hordeDifficultyDamage[ difficulty ];
 	if ( boss >= 0 ) {
 		monster->SetHordeMarker( idAI::HORDE_MARKER_BOSS );
 	} else if ( champion ) {
 		monster->SetHordeMarker( idAI::HORDE_MARKER_CHAMPION );
-		monster->SetHordeDamageScale( horde::ChampionDamageMult( settings, naturalHealth ) );
+		damageScale *= horde::ChampionDamageMult( settings, naturalHealth );
 	}
+	monster->SetHordeDamageScale( damageScale );
 
 	hordeMonster_t record;
 	record.spawnId = gameLocal.GetSpawnId( monster );
@@ -1185,6 +1674,9 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	record.spawnTime = gameLocal.time;
 	record.firstHitTime = 0;
 	record.nudgeCount = 0;
+	record.spawnSpot = spawnSpot;
+	record.launchLogTime = 0;
+	record.linkEntrySet = false;
 	monsters.Append( record );
 	monstersAlive++;
 	spawnedThisWave++;
@@ -1292,6 +1784,16 @@ void rvHordeGameState::UpdateMonsters( void ) {
 		}
 		if ( trackTick ) {
 			monster->HordeTrackEnemy();
+		}
+		if ( record.linkEntrySet && ( monster->GetPhysics()->GetOrigin() - record.linkEntry ).LengthSqr() < Square( 64.0f ) ) {
+			record.linkEntrySet = false;
+			gameLocal.DPrintf( "Horde: %s reached its link entry, velocity %s\n", monster->GetName(),
+				monster->GetPhysics()->GetLinearVelocity().ToString( 0 ) );
+		}
+		// a jump pad throwing it (developer log)
+		if ( monster->GetPhysics()->GetLinearVelocity().z > 400.0f && gameLocal.time - record.launchLogTime > 2000 ) {
+			record.launchLogTime = gameLocal.time;
+			gameLocal.DPrintf( "Horde: %s launched at %s\n", monster->GetName(), monster->GetPhysics()->GetOrigin().ToString( 0 ) );
 		}
 
 		// progress, for stall recovery
@@ -1491,6 +1993,10 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 	}
 	record->deathTime = gameLocal.time;
 	lastDamageTime = gameLocal.time;
+	// a monster killed straight after it arrived warms its spawn spot (MMREX's heat)
+	if ( record->spawnSpot >= 0 && record->spawnSpot < HORDE_MAX_SPOTS && gameLocal.time - record->spawnTime < HORDE_HEAT_MSEC ) {
+		spotHeat[ record->spawnSpot ] = Min( HORDE_HEAT_MAX, SpotHeat( record->spawnSpot ) + 1.0f );
+	}
 
 	idPlayer *killer = ( attacker != NULL && attacker->IsType( idPlayer::GetClassType() ) ) ? static_cast< idPlayer * >( attacker ) : NULL;
 	gameLocal.DPrintf( "Horde: %s killed by %s\n", monster->GetName(), attacker != NULL ? attacker->GetName() : "nothing" );

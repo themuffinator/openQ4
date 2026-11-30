@@ -495,7 +495,7 @@ bool rvRoundGameState::ScheduleNextRound( void ) {
 		}
 	}
 
-	roundNumber++;
+	roundNumber = roundNumber > 0 ? roundNumber + 1 : Max( 1, FirstRoundNumber() );
 	roundWinner = TEAM_NONE;
 
 	roundStateTime = gameLocal.time + Max( 0, warmupDelay ) * 1000;

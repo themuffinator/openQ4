@@ -7101,9 +7101,12 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
 	{ "createIdentity",		"identity",		"g_identity",				0, 1,	true },
 	{ "createRanking",		"ranking",		"g_ranking",				0, 1,	true },
 	{ "createMatchLog",		"matchlog",		"g_matchLog",				0, 1,	true },
-	// Horde (MP-26), shown while it is chosen: waves (0 endless), lives in a
-	// wave and whether the run adds The Awakening's Strogg.
+	// Horde (MP-26), shown while it is chosen: waves (0 endless), the wave a
+	// run starts at, the monsters' difficulty, lives in a wave and whether the
+	// run adds The Awakening's Strogg.
 	{ "createHordeWaves",	"hordewaves",	"si_hordeWaves",			0, 99,	false },
+	{ "createHordeStartWave",	"hordestartwave",	"si_hordeStartWave",	1, 99,	false },
+	{ "createHordeDifficulty",	"hordedifficulty",	"si_hordeDifficulty",	0, 3,	false },
 	{ "createHordeLives",	"hordelives",	"si_hordeLives",			1, 9,	false },
 	{ "createHordeAwakening",	"hordeawakening",	"si_hordeAwakening",	0, 1,	true },
 };

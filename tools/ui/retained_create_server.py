@@ -189,6 +189,8 @@ SETTINGS = (
     # run adds The Awakening's Strogg (si_hordeWaves, si_hordeLives,
     # si_hordeAwakening).
     ("hordewaves", "createHordeWaves", "#str_233854", "number", 0, 99, "#str_233857"),
+    ("hordestartwave", "createHordeStartWave", "#str_233987", "number", 1, 99, "#str_233988"),
+    ("hordedifficulty", "createHordeDifficulty", "#str_233985", "choice", 0, 3, None),
     ("hordelives", "createHordeLives", "#str_233855", "slider", 1, 9, None),
     ("hordeawakening", "createHordeAwakening", "#str_41425", "toggle", 0, 1, None),
 )
@@ -212,7 +214,8 @@ HEADING_H = 22.0       # u: a heading's slot, its baseline over a faint olive ru
 CREATE_TABS = (
     ("match", "#str_231004", ("head-game", "create-gametype", "create-matchtype", "create-fraglimit", "create-capturelimit",
                               "create-controltime", "create-timelimit", "create-tourneylimit", "create-roundlimit",
-                              "create-roundtime", "create-hordewaves", "create-hordelives", "create-hordeawakening",
+                              "create-roundtime", "create-hordewaves", "create-hordestartwave", "create-hordedifficulty",
+                              "create-hordelives", "create-hordeawakening",
                               "head-players", "create-maxplayers", "create-minplayers", "create-bots",
                               "create-botskill", "head-start", "create-warmup", "create-ready", "create-readyshare",
                               "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
@@ -272,6 +275,8 @@ CHOICES = {
     "votelimit": ("#str_233832", (0, 1, 2, 3, 5)),
     "tickrate": ("#str_233835", (30, 40, 60, 90)),
     "peraddress": ("#str_233837", (0, 1, 2, 4)),
+    # Horde's monster difficulty: Easy, Normal, Hard, Nightmare (si_hordeDifficulty).
+    "hordedifficulty": ("#str_233986", (0, 1, 2, 3)),
 }
 # The game types each row serves, by index: the limit row's three, Tourney's
 # round limit, and the team modes in which Auto Balance and Team Damage apply
@@ -643,7 +648,7 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     show_when(doc, by_state["tourneylimit"], controls["tourneylimit"], tourney)
     show_when(doc, by_state["roundlimit"], controls["roundlimit"], among(ROUND_TYPES))
     show_when(doc, by_state["roundtime"], controls["roundtime"], among(ROUND_TYPES))
-    for state in ("hordewaves", "hordelives", "hordeawakening"):
+    for state in ("hordewaves", "hordestartwave", "hordedifficulty", "hordelives", "hordeawakening"):
         show_when(doc, by_state[state], controls[state], among(WAVE_TYPES))
     # Horde has no competitive profile (the session keeps it casual).
     lock_unless(doc, controls["matchtype"], {"op": "!", "args": [among(WAVE_TYPES)]})

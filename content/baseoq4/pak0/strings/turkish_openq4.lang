@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Bir Horde koşusundaki dalgalar. 0 tüm savaşçılar düşene kadar sürer."
 	"#str_233983"	"Her savaşçının bir dalgadaki canı. Canı biten bir sonraki dalgaya kadar bekler."
 	"#str_233984"	"The Awakening'in Stroggları ile boslarını ekler. Sunucu ve her oyuncu için The Awakening gerekir."
+	"#str_233985"	"Canavar zorluğu"
+	"#str_233986"	"Kolay;Normal;Zor;Kâbus"
+	"#str_233987"	"Başlangıç dalgası"
+	"#str_233988"	"1 ile 99 arasında bir tam sayı girin."
+	"#str_233989"	"Horde canavarlarının ne kadar dayanıklı olduğu: canları, verdikleri hasar ve her dalganın kaç tane gönderdiği."
+	"#str_233990"	"Bir Horde oyununun başladığı dalga. Daha sonraki bir dalga daha çok ve daha güçlü Strogg ile başlar."
 }

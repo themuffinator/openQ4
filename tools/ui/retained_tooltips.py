@@ -362,6 +362,8 @@ TOOLTIPS = {
     "create-matchlog": "#str_233981",
     "create-hordewaves": "#str_233982",
     "create-hordelives": "#str_233983",
+    "create-hordestartwave": "#str_233990",
+    "create-hordedifficulty": "#str_233989",
     "create-hordeawakening": "#str_233984",
 }
 LABEL = "#str_233000"                      # Menu Tooltips, the ACCESSIBILITY tab's row that turns them off

@@ -666,6 +666,9 @@ public:
 	// goal, on sharp turns and with anything in its path, which in a Horde
 	// crowd was most of the time)
 	void					HordeForceRun					( void );
+	// Horde: a teleporter carries this monster to origin; false, and it stays,
+	// while something stands there (no telefrag, it tries again on its next touch)
+	bool					HordeTeleportTo					( const idVec3 &origin, const idAngles &angles );
 	bool					HordeTargeting					( void ) const { return hordeTargeting; }
 	idEntity *				HordeLastAttacker				( int withinMsec ) const;
 	// can it shoot ent from where it stands: a ranged fighter, ent in range and in sight

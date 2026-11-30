@@ -73,6 +73,8 @@ protected:
 
 	// a round has just gone live
 	virtual void	RoundBegin( void );
+	// the number the first round of a match takes (Horde can start later)
+	virtual int		FirstRoundNumber( void ) const { return 1; }
 	// last chance to normalize mode-specific state before the next respawn
 	virtual void	PrepareNextRound( void );
 	// the round is over; winningTeam is TEAM_NONE for a draw

@@ -2509,4 +2509,10 @@
 	"#str_233982"	"Fale jednego przebiegu Hordy. 0 trwa, aż padną wszyscy wojownicy."
 	"#str_233983"	"Życia każdego wojownika w fali. Kto je wyczerpie, czeka na następną falę."
 	"#str_233984"	"Dodaje Stroggów i bossów z The Awakening. Serwer i każdy gracz potrzebują The Awakening."
+	"#str_233985"	"Trudność potworów"
+	"#str_233986"	"Łatwy;Normalny;Trudny;Koszmar"
+	"#str_233987"	"Fala początkowa"
+	"#str_233988"	"Wpisz liczbę całkowitą od 1 do 99."
+	"#str_233989"	"Jak wytrzymałe są potwory Hordy: ich zdrowie, zadawane obrażenia i liczba w każdej fali."
+	"#str_233990"	"Fala, od której zaczyna się rozgrywka Hordy. Późniejsza fala zaczyna z liczniejszymi i silniejszymi Stroggami."
 }

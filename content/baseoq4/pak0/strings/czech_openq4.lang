@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Vlny jednoho běhu Hordy. 0 běží, dokud nepadnou všichni bojovníci."
 	"#str_233983"	"Životy každého bojovníka ve vlně. Kdo je vyčerpá, čeká na další vlnu."
 	"#str_233984"	"Přidá Strogy a bossy z The Awakening. Server i každý hráč potřebují The Awakening."
+	"#str_233985"	"Obtížnost příšer"
+	"#str_233986"	"Snadná;Normální;Těžká;Noční můra"
+	"#str_233987"	"Počáteční vlna"
+	"#str_233988"	"Zadejte celé číslo od 1 do 99."
+	"#str_233989"	"Jak odolné jsou příšery v Hordě: jejich zdraví, poškození, které způsobují, a kolik jich každá vlna pošle."
+	"#str_233990"	"Vlna, kterou běh Hordy začíná. Pozdější vlna začne s více a silnějšími Stroggy."
 }

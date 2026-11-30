@@ -185,6 +185,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   (q4dm4, three seeds): monsters that reach and hit a still target 0.80
   +-0.06 (0.33), damage per second 74.6 +-7.9 (38.8). `HORDE_UNENGAGED`
   lines (test target only) say why a monster never reached it.
+- [x] Sixth round. Monsters use jump pads and teleporters: Horde finds the
+  map's pads (their landing found by flying the pad's own arc with a monster's
+  hull) and teleporters, and a monster that cannot walk to its fighter heads
+  for the one that gets it there soonest; a teleporter carries a monster to
+  its exit with the player teleport effects, never telefragging (it waits
+  while the exit is taken). Spawns follow MMREX's Horde (q2rex): out of the
+  fighters' sight, preferably a fair way off but in earshot and a short walk,
+  never within 192 units, with spawn heat cooling a spot where monsters die
+  on arrival. The arrival sound is heard near the arrival only: in
+  multiplayer an effect's sound is never global (`SSF_LOCAL_ONLY`). New
+  server settings, on Create Server too: `si_hordeDifficulty` (Easy, Normal,
+  Hard, Nightmare: health x0.7-1.6, damage x0.6-1.8, wave size x0.8-1.3) and
+  `si_hordeStartWave`. Benchmark (q4dm4, three seeds): monsters reaching the
+  target 0.82 +-0.01, first hit 9.4 s after arrival (6.5 s with the old
+  nearest-walk spawns), damage per second 61.4; on q4dm1 the smoke saw
+  monsters launched by pads and carried by teleporters.
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

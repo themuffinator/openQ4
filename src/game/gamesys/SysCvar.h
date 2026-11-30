@@ -641,6 +641,8 @@ extern idCVar	si_autoShuffle;
 extern idCVar	si_shuffleDelay;
 extern idCVar	si_hordeWaves;
 extern idCVar	si_hordeLives;
+extern idCVar	si_hordeDifficulty;
+extern idCVar	si_hordeStartWave;
 extern idCVar	si_hordeAwakening;
 extern idCVar	si_freezeThawTime;
 extern idCVar	si_freezeThawRadius;

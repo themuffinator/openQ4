@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Wellen eines Horde-Laufs. 0 läuft, bis alle Kämpfer gefallen sind."
 	"#str_233983"	"Leben jedes Kämpfers in einer Welle. Wer keine mehr hat, setzt bis zur nächsten Welle aus."
 	"#str_233984"	"Fügt die Strogg und Bosse von The Awakening hinzu. Server und alle Spieler brauchen The Awakening."
+	"#str_233985"	"Monster-Schwierigkeit"
+	"#str_233986"	"Leicht;Normal;Schwer;Albtraum"
+	"#str_233987"	"Startwelle"
+	"#str_233988"	"Gib eine ganze Zahl von 1 bis 99 ein."
+	"#str_233989"	"Wie zäh die Monster der Horde sind: ihre Gesundheit, ihr Schaden und wie viele jede Welle schickt."
+	"#str_233990"	"Die Welle, mit der ein Horde-Lauf beginnt. Eine spätere Welle startet mit mehr und stärkeren Strogg."
 }

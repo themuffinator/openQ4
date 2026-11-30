@@ -13292,6 +13292,16 @@ bool idMultiplayerGame::HordeTestTargetActive( void ) const {
 
 /*
 ================
+idMultiplayerGame::HordeRouteVia
+================
+*/
+bool idMultiplayerGame::HordeRouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->RouteVia( monster, goal, via, viaArea );
+}
+
+/*
+================
 idMultiplayerGame::MonsterDamaged
 ================
 */

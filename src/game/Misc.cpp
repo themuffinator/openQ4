@@ -221,6 +221,26 @@ void idPlayerStart::Teleport( idEntity* other ) {
 void idPlayerStart::Event_TeleportEntity( idEntity* activator, bool predicted, idVec3& prevOrigin ) {
 	idPlayer *player;
 
+	// openQ4 MP-26: a Horde monster that walks into a teleporter comes out of
+	// it as a player does, with a player's teleport effects, but only once
+	// the exit is clear (no telefrag)
+	if ( gameLocal.isMultiplayer && !gameLocal.isClient && activator->IsType( idAI::GetClassType() ) &&
+		static_cast< idAI * >( activator )->HordeTargeting() ) {
+		const idVec3 oldOrigin = activator->GetPhysics()->GetOrigin();
+		if ( static_cast< idAI * >( activator )->HordeTeleportTo( GetPhysics()->GetOrigin(), GetPhysics()->GetAxis().ToAngles() ) ) {
+			gameLocal.DPrintf( "Horde: %s took the teleporter to %s\n", activator->GetName(), GetName() );
+			const idDecl *enter = ( const idDecl * )declManager->FindEffect( "effects/mp/player_teleport.fx", false );
+			const idDecl *exit = ( const idDecl * )declManager->FindEffect( "effects/mp/player/teleport.fx", false );
+			if ( enter != NULL ) {
+				gameLocal.PlayEffect( enter, oldOrigin, idVec3( 0, 0, 1 ).ToMat3(), false, vec3_origin, true );
+			}
+			if ( exit != NULL ) {
+				gameLocal.PlayEffect( exit, activator->GetPhysics()->GetOrigin(), idVec3( 0, 0, 1 ).ToMat3(), false, vec3_origin, true );
+			}
+		}
+		return;
+	}
+
 	if ( activator->IsType( idPlayer::GetClassType() ) ) {
 		player = static_cast<idPlayer*>( activator );
 	} else {

@@ -143,6 +143,8 @@ idCVar si_shuffleDelay(				"si_shuffleDelay",			"5",			CVAR_GAME | CVAR_SERVERIN
 
 // Horde (openQ4 MP-26)
 idCVar si_hordeWaves(				"si_hordeWaves",			"12",			CVAR_GAME | CVAR_SERVERINFO | PC_CVAR_ARCHIVE | CVAR_INTEGER, "Horde: waves in a run, 0 for an endless run", 0, 99 );
+idCVar si_hordeDifficulty(			"si_hordeDifficulty",		"1",			CVAR_GAME | CVAR_SERVERINFO | PC_CVAR_ARCHIVE | CVAR_INTEGER, "Horde: monster difficulty, 0 Easy, 1 Normal, 2 Hard, 3 Nightmare (health, damage and wave size)", 0, 3 );
+idCVar si_hordeStartWave(			"si_hordeStartWave",		"1",			CVAR_GAME | CVAR_SERVERINFO | PC_CVAR_ARCHIVE | CVAR_INTEGER, "Horde: the wave a run begins at", 1, 99 );
 idCVar si_hordeLives(				"si_hordeLives",			"1",			CVAR_GAME | CVAR_SERVERINFO | PC_CVAR_ARCHIVE | CVAR_INTEGER, "Horde: lives each fighter has per wave", 1, 9 );
 idCVar si_hordeAwakening(			"si_hordeAwakening",		"0",			CVAR_GAME | CVAR_SERVERINFO | PC_CVAR_ARCHIVE | CVAR_BOOL, "Horde: run over The Awakening and add its Strogg and bosses; needs it installed on the server and on every client" );
 

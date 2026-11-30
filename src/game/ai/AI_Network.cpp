@@ -182,6 +182,41 @@ int idAI::hordeAttackTally[ 2 ][ 16 ];
 
 /*
 ================
+idAI::HordeTeleportTo
+================
+*/
+bool idAI::HordeTeleportTo( const idVec3 &origin, const idAngles &angles ) {
+	if ( networkReplica || aifl.dead ) {
+		return false;
+	}
+	// a destination placed for a player can be tight for a bigger hull: try
+	// the spot itself, then a ring around it, each a little raised
+	idVec3 dest;
+	bool clear = false;
+	for ( int i = 0; i <= 8 && !clear; i++ ) {
+		const float angle = i * ( idMath::TWO_PI / 8.0f );
+		const float radius = i == 0 ? 0.0f : 40.0f;
+		dest = origin + idVec3( idMath::Cos( angle ) * radius, idMath::Sin( angle ) * radius, i == 0 ? CM_CLIP_EPSILON : 8.0f );
+		trace_t tr;
+		gameLocal.TraceBounds( this, tr, dest, dest, physicsObj.GetBounds(), MASK_MONSTERSOLID, this );
+		clear = tr.fraction >= 1.0f && tr.c.contents == 0 && gameLocal.Contents( this, dest, physicsObj.GetClipModel(), mat3_identity,
+			MASK_MONSTERSOLID, this ) == 0;
+	}
+	if ( !clear ) {
+		return false;
+	}
+	physicsObj.SetOrigin( dest );
+	physicsObj.SetLinearVelocity( vec3_origin );
+	viewAxis = angles.ToMat3();
+	move.current_yaw = move.ideal_yaw = angles.yaw;
+	UpdateVisuals();
+	StopMove( MOVE_STATUS_DONE );
+	ForceTacticalUpdate();
+	return true;
+}
+
+/*
+================
 idAI::HordeForceRun
 ================
 */

@@ -2453,4 +2453,10 @@
 	"#str_233982"	"Waves in a Horde run. 0 runs until every fighter has fallen."
 	"#str_233983"	"Lives each fighter has in a wave. One who runs out sits out until the next wave."
 	"#str_233984"	"Add The Awakening's Strogg and bosses. The server and every player need The Awakening installed."
+	"#str_233985"	"Monster Difficulty"
+	"#str_233986"	"Easy;Normal;Hard;Nightmare"
+	"#str_233987"	"Starting Wave"
+	"#str_233988"	"Enter a whole number from 1 to 99."
+	"#str_233989"	"How tough Horde's monsters are: their health, the damage they deal and how many each wave sends."
+	"#str_233990"	"The wave a Horde run begins at. A later wave starts the run with more and tougher Strogg."
 }

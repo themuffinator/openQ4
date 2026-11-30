@@ -153,6 +153,8 @@
   "create.ranking": {"type": "boolean", "initial": false},
   "create.matchlog": {"type": "boolean", "initial": false},
   "create.hordewaves": {"type": "number", "initial": 0},
+  "create.hordestartwave": {"type": "number", "initial": 1},
+  "create.hordedifficulty": {"type": "number", "initial": 0},
   "create.hordelives": {"type": "number", "initial": 1},
   "create.hordeawakening": {"type": "boolean", "initial": false},
   "create.password": {"type": "string", "initial": ""},
@@ -638,6 +640,16 @@
    "operation": "session.menuValue",
    "input": "number",
    "arguments": {"command": "createHordeWaves", "value": {"input": "value"}}
+  },
+  "createHordeStartWave": {
+   "operation": "session.menuValue",
+   "input": "number",
+   "arguments": {"command": "createHordeStartWave", "value": {"input": "value"}}
+  },
+  "createHordeDifficulty": {
+   "operation": "session.menuValue",
+   "input": "number",
+   "arguments": {"command": "createHordeDifficulty", "value": {"input": "value"}}
   },
   "createHordeLives": {
    "operation": "session.menuValue",
@@ -13169,6 +13181,32 @@
    }
   },
   {
+   "id": "create-hordestartwave.display",
+   "node": "create-hordestartwave",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "create.tab"}, 0]},
+     {"op": "select", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}, "block", "none"]},
+     "none"
+    ]
+   }
+  },
+  {
+   "id": "create-hordedifficulty.display",
+   "node": "create-hordedifficulty",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "create.tab"}, 0]},
+     {"op": "select", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}, "block", "none"]},
+     "none"
+    ]
+   }
+  },
+  {
    "id": "create-hordelives.display",
    "node": "create-hordelives",
    "property": "display",
@@ -19495,6 +19533,855 @@
       ]
      },
      {"op": "*", "args": [16, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-head.width",
+   "node": "create-hordestartwave-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-head.height",
+   "node": "create-hordestartwave-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave.height",
+   "node": "create-hordestartwave",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-focus.height",
+   "node": "create-hordestartwave-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-viewport.left",
+   "node": "create-hordestartwave-viewport",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 13, 262.0]}]
+       },
+       379.9
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 13, 262.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-viewport.width",
+   "node": "create-hordestartwave-viewport",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 540.5, 283.5]}]
+       },
+       411.075
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 540.5, 283.5]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-viewport.top",
+   "node": "create-hordestartwave-viewport",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [2, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           7.0
+          ]
+         }
+        ]
+       },
+       10.15
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [2, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       7.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-viewport.height",
+   "node": "create-hordestartwave-viewport",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-text.height",
+   "node": "create-hordestartwave-text",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-text.line-height",
+   "node": "create-hordestartwave-text",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [18.0, {"op": "/", "args": [-4, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [18.0, {"op": "/", "args": [-4, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-validation.top",
+   "node": "create-hordestartwave-validation",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             1,
+             {
+              "op": "+",
+              "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+             }
+            ]
+           },
+           37.0
+          ]
+         }
+        ]
+       },
+       53.65
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         1,
+         {
+          "op": "+",
+          "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+         }
+        ]
+       },
+       37.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordestartwave-validation.height",
+   "node": "create-hordestartwave-validation",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [16, {"state": "view.text"}]}]},
+       23.2
+      ]
+     },
+     {"op": "*", "args": [16, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-head.width",
+   "node": "create-hordedifficulty-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-head.height",
+   "node": "create-hordedifficulty-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty.height",
+   "node": "create-hordedifficulty",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-focus.height",
+   "node": "create-hordedifficulty-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.left",
+   "node": "create-hordedifficulty-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.top",
+   "node": "create-hordedifficulty-value",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 0]
+         }
+        ]
+       },
+       0.0
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.height",
+   "node": "create-hordedifficulty-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.line-height",
+   "node": "create-hordedifficulty-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 18.0, 36.0]}]
+       },
+       52.2
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 18.0, 36.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.width",
+   "node": "create-hordedifficulty-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 518.5, 267.5]}]
+       },
+       387.875
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 518.5, 267.5]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-value.text-overflow",
+   "node": "create-hordedifficulty-value",
+   "property": "text-overflow",
+   "value": {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, "ellipsis", "clip"]}
+  },
+  {
+   "id": "text.create-hordedifficulty-chevron.top",
+   "node": "create-hordedifficulty-chevron",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-3.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           15.0
+          ]
+         }
+        ]
+       },
+       21.75
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-3.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       15.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-option-0.height",
+   "node": "create-hordedifficulty-option-0",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [22.0, {"state": "view.text"}]}]},
+       31.9
+      ]
+     },
+     {"op": "*", "args": [22.0, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-option-1.height",
+   "node": "create-hordedifficulty-option-1",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [22.0, {"state": "view.text"}]}]},
+       31.9
+      ]
+     },
+     {"op": "*", "args": [22.0, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-option-2.height",
+   "node": "create-hordedifficulty-option-2",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [22.0, {"state": "view.text"}]}]},
+       31.9
+      ]
+     },
+     {"op": "*", "args": [22.0, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordedifficulty-option-3.height",
+   "node": "create-hordedifficulty-option-3",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [22.0, {"state": "view.text"}]}]},
+       31.9
+      ]
+     },
+     {"op": "*", "args": [22.0, {"state": "view.text"}]}
     ]
    }
   },
@@ -57889,6 +58776,222 @@
    "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
   },
   {
+   "id": "tall.create-hordestartwave.width",
+   "node": "create-hordestartwave",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-hordestartwave-focus.width",
+   "node": "create-hordestartwave-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordestartwave-head.left",
+   "node": "create-hordestartwave-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordestartwave-label.font-size",
+   "node": "create-hordestartwave-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordestartwave-label.line-height",
+   "node": "create-hordestartwave-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-hordestartwave-text.width",
+   "node": "create-hordestartwave-text",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5939.2, 4096]}
+  },
+  {
+   "id": "tall.create-hordestartwave-text.font-size",
+   "node": "create-hordestartwave-text",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordestartwave-validation.left",
+   "node": "create-hordestartwave-validation",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordestartwave-validation.width",
+   "node": "create-hordestartwave-validation",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 772.125, 532.5]}
+  },
+  {
+   "id": "tall.create-hordestartwave-validation.font-size",
+   "node": "create-hordestartwave-validation",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13]}
+  },
+  {
+   "id": "tall.create-hordestartwave-validation.line-height",
+   "node": "create-hordestartwave-validation",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-hordedifficulty.width",
+   "node": "create-hordedifficulty",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-focus.width",
+   "node": "create-hordedifficulty-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-head.left",
+   "node": "create-hordedifficulty-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-label.font-size",
+   "node": "create-hordedifficulty-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-label.line-height",
+   "node": "create-hordedifficulty-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-value.font-size",
+   "node": "create-hordedifficulty-value",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-chevron.left",
+   "node": "create-hordedifficulty-chevron",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 785.175, 541.5]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-chevron.width",
+   "node": "create-hordedifficulty-chevron",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-chevron.height",
+   "node": "create-hordedifficulty-chevron",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 8.7, 6]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-viewport.margin-left",
+   "node": "create-hordedifficulty-viewport",
+   "property": "margin-left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 2.9, 2]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-viewport.margin-top",
+   "node": "create-hordedifficulty-viewport",
+   "property": "margin-top",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 2.9, 2]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-0-label.padding-left",
+   "node": "create-hordedifficulty-option-0-label",
+   "property": "padding-left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-0-label.font-size",
+   "node": "create-hordedifficulty-option-0-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-0-label.line-height",
+   "node": "create-hordedifficulty-option-0-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 31.9, 22.0]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-1-label.padding-left",
+   "node": "create-hordedifficulty-option-1-label",
+   "property": "padding-left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-1-label.font-size",
+   "node": "create-hordedifficulty-option-1-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-1-label.line-height",
+   "node": "create-hordedifficulty-option-1-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 31.9, 22.0]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-2-label.padding-left",
+   "node": "create-hordedifficulty-option-2-label",
+   "property": "padding-left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-2-label.font-size",
+   "node": "create-hordedifficulty-option-2-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-2-label.line-height",
+   "node": "create-hordedifficulty-option-2-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 31.9, 22.0]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-3-label.padding-left",
+   "node": "create-hordedifficulty-option-3-label",
+   "property": "padding-left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-3-label.font-size",
+   "node": "create-hordedifficulty-option-3-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-option-3-label.line-height",
+   "node": "create-hordedifficulty-option-3-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 31.9, 22.0]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-scroll-track.width",
+   "node": "create-hordedifficulty-scroll-track",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
+   "id": "tall.create-hordedifficulty-scroll-thumb.width",
+   "node": "create-hordedifficulty-scroll-thumb",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
+  },
+  {
    "id": "tall.create-hordelives.width",
    "node": "create-hordelives",
    "property": "width",
@@ -87325,6 +88428,294 @@
     },
     {
      "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordestartwave.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-hordestartwave-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordestartwave-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordestartwave-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordestartwave.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-hordestartwave-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordestartwave.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-hordestartwave-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordestartwave.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-hordestartwave-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordestartwave.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-hordestartwave-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordestartwave-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordedifficulty.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-hordedifficulty-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordedifficulty-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordedifficulty-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordedifficulty.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-hordedifficulty-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordedifficulty.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-hordedifficulty-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordedifficulty.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-hordedifficulty-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordedifficulty.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-hordedifficulty-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordedifficulty-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -123547,6 +124938,1072 @@
             "disabled": "create-hordewaves.disabled"
            },
            "tooltip": "#str_233982"
+          }
+         },
+         {
+          "id": "create-hordestartwave",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-hordestartwave-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordestartwave-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordestartwave-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "create-hordestartwave-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 241.0, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "create-hordestartwave-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233987"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordestartwave-viewport",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 262.0, "unit": "dp"},
+             "top": {"type": "length", "value": 7.0, "unit": "dp"},
+             "width": {"type": "length", "value": 283.5, "unit": "dp"},
+             "height": {"type": "length", "value": 22.0, "unit": "dp"},
+             "overflow": {"type": "keyword", "value": "hidden"}
+            },
+            "children": [
+             {
+              "id": "create-hordestartwave-field",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "field",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.6]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-hordestartwave-selection",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 0, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[0, 0]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.4]}}
+               }
+              ]
+             },
+             {
+              "id": "create-hordestartwave-text",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_230030"},
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 6, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 4096, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 15, "unit": "dp"},
+               "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+               "white-space": {"type": "keyword", "value": "pre"},
+               "text-align": {"type": "keyword", "value": "left"}
+              }
+             },
+             {
+              "id": "create-hordestartwave-caret",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 1, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 1]}}
+               }
+              ]
+             },
+             {
+              "id": "create-hordestartwave-composition",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 0, "unit": "dp"},
+               "height": {"type": "length", "value": 1, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[0, 0]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "create-hordestartwave-validation",
+            "type": "text",
+            "properties": {
+             "text": {"type": "text", "value": "#str_233988"},
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 37.0, "unit": "dp"},
+             "width": {"type": "length", "value": 532.5, "unit": "dp"},
+             "height": {"type": "length", "value": 16, "unit": "dp"},
+             "font-family": {"type": "font", "value": "lowpixel"},
+             "font-size": {"type": "length", "value": 13, "unit": "dp"},
+             "line-height": {"type": "length", "value": 16, "unit": "dp"},
+             "color": {"type": "color", "value": [0.8941, 0.4275, 0.3373, 1.0]},
+             "white-space": {"type": "keyword", "value": "nowrap"},
+             "overflow": {"type": "keyword", "value": "hidden"},
+             "display": {"type": "keyword", "value": "none"}
+            }
+           }
+          ],
+          "control": {
+           "role": "number",
+           "label": "#str_233987",
+           "action": "createHordeStartWave",
+           "value": {"state": "create.hordestartwave"},
+           "minimum": 1,
+           "maximum": 99,
+           "integer": true,
+           "exponent": false,
+           "maxBytes": 8,
+           "parts": {
+            "viewport": "create-hordestartwave-viewport",
+            "text": "create-hordestartwave-text",
+            "selection": "create-hordestartwave-selection",
+            "caret": "create-hordestartwave-caret",
+            "composition": "create-hordestartwave-composition",
+            "validation": "create-hordestartwave-validation"
+           },
+           "states": {
+            "default": "create-hordestartwave.default",
+            "hover": "create-hordestartwave.hover",
+            "focus": "create-hordestartwave.focus",
+            "pressed": "create-hordestartwave.pressed",
+            "disabled": "create-hordestartwave.disabled"
+           },
+           "tooltip": "#str_233990"
+          }
+         },
+         {
+          "id": "create-hordedifficulty",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-hordedifficulty-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordedifficulty-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordedifficulty-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "create-hordedifficulty-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 241.0, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "create-hordedifficulty-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233985"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordedifficulty-value",
+            "type": "text",
+            "properties": {
+             "text": {"type": "text", "value": "#str_230030"},
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 270.0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 267.5, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "font-family": {"type": "font", "value": "lowpixel"},
+             "font-size": {"type": "length", "value": 14, "unit": "dp"},
+             "line-height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+             "white-space": {"type": "keyword", "value": "nowrap"},
+             "overflow": {"type": "keyword", "value": "hidden"},
+             "text-overflow": {"type": "keyword", "value": "clip"}
+            }
+           },
+           {
+            "id": "create-hordedifficulty-chevron",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 541.5, "unit": "dp"},
+             "top": {"type": "length", "value": 15.0, "unit": "dp"},
+             "width": {"type": "length", "value": 12, "unit": "dp"},
+             "height": {"type": "length", "value": 6, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "chevron",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 1.0}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+               "widthDp": 1.5,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordedifficulty-popup",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 262.0, "unit": "dp"},
+             "top": {"type": "length", "value": 36.0, "unit": "dp"},
+             "width": {"type": "length", "value": 291.5, "unit": "dp"},
+             "height": {"type": "length", "value": 92.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "none"}
+            },
+            "children": [
+             {
+              "id": "create-hordedifficulty-popup-frame",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "rim",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 1]}},
+                 "widthDp": 4,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "body",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.96]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.698, 0.8039, 0.2627, 0.2]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-hordedifficulty-viewport",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "width": {"type": "length", "value": 273.5, "unit": "dp"},
+               "height": {"type": "length", "value": 88.0, "unit": "dp"},
+               "margin-left": {"type": "length", "value": 2, "unit": "dp"},
+               "margin-top": {"type": "length", "value": 2, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "create-hordedifficulty-content",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "children": [
+                 {
+                  "id": "create-hordedifficulty-option-0",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "create-hordedifficulty-option-0-selected",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-0-highlight",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-0-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_233986"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "create-hordedifficulty-option-1",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "create-hordedifficulty-option-1-selected",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-1-highlight",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-1-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_233986"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "create-hordedifficulty-option-2",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "create-hordedifficulty-option-2-selected",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-2-highlight",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-2-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_233986"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 },
+                 {
+                  "id": "create-hordedifficulty-option-3",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                  },
+                  "children": [
+                   {
+                    "id": "create-hordedifficulty-option-3-selected",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-3-highlight",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "paths": [
+                     {
+                      "id": "band",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "create-hordedifficulty-option-3-label",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_233986"},
+                     "position": {"type": "keyword", "value": "relative"},
+                     "display": {"type": "keyword", "value": "block"},
+                     "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"}
+                    }
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "create-hordedifficulty-scroll-track",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 279.5, "unit": "dp"},
+               "top": {"type": "length", "value": 2, "unit": "dp"},
+               "width": {"type": "length", "value": 8, "unit": "dp"},
+               "height": {"type": "length", "value": 88.0, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "create-hordedifficulty-scroll-trough",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "trough",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[{"fraction": 0.375}, {"fraction": 0.0}]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 0.0}]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 1}]]},
+                   {"id": "p3", "op": "line", "points": [[{"fraction": 0.375}, {"fraction": 1}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.12]}}
+                 }
+                ]
+               },
+               {
+                "id": "create-hordedifficulty-scroll-thumb",
+                "type": "group",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 8, "unit": "dp"},
+                 "height": {"type": "length", "value": 24, "unit": "dp"}
+                },
+                "children": [
+                 {
+                  "id": "create-hordedifficulty-scroll-ink",
+                  "type": "vector",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "absolute"},
+                   "left": {"type": "length", "value": 0, "unit": "dp"},
+                   "top": {"type": "length", "value": 0, "unit": "dp"},
+                   "width": {"type": "length", "value": 100, "unit": "%"},
+                   "height": {"type": "length", "value": 100, "unit": "%"}
+                  },
+                  "paths": [
+                   {
+                    "id": "thumb",
+                    "commands": [
+                     {"id": "p0", "op": "move", "points": [[{"fraction": 0.125}, {"fraction": 0.0}]]},
+                     {"id": "p1", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 0.0}]]},
+                     {"id": "p2", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 1}]]},
+                     {"id": "p3", "op": "line", "points": [[{"fraction": 0.125}, {"fraction": 1}]]},
+                     {"id": "close", "op": "close"}
+                    ],
+                    "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.9]}}
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           }
+          ],
+          "control": {
+           "role": "choice",
+           "label": "#str_233985",
+           "action": "createHordeDifficulty",
+           "value": {"state": "create.hordedifficulty"},
+           "states": {
+            "default": "create-hordedifficulty.default",
+            "hover": "create-hordedifficulty.hover",
+            "focus": "create-hordedifficulty.focus",
+            "pressed": "create-hordedifficulty.pressed",
+            "disabled": "create-hordedifficulty.disabled"
+           },
+           "parts": {
+            "popup": "create-hordedifficulty-popup",
+            "viewport": "create-hordedifficulty-viewport",
+            "content": "create-hordedifficulty-content",
+            "value": "create-hordedifficulty-value"
+           },
+           "visibleRows": 4,
+           "options": [
+            {
+             "id": "create-hordedifficulty-option-0",
+             "node": "create-hordedifficulty-option-0",
+             "label": "#str_233986",
+             "value": 0,
+             "parts": {
+              "label": "create-hordedifficulty-option-0-label",
+              "selected": "create-hordedifficulty-option-0-selected",
+              "highlight": "create-hordedifficulty-option-0-highlight"
+             },
+             "labelIndex": 0
+            },
+            {
+             "id": "create-hordedifficulty-option-1",
+             "node": "create-hordedifficulty-option-1",
+             "label": "#str_233986",
+             "value": 1,
+             "parts": {
+              "label": "create-hordedifficulty-option-1-label",
+              "selected": "create-hordedifficulty-option-1-selected",
+              "highlight": "create-hordedifficulty-option-1-highlight"
+             },
+             "labelIndex": 1
+            },
+            {
+             "id": "create-hordedifficulty-option-2",
+             "node": "create-hordedifficulty-option-2",
+             "label": "#str_233986",
+             "value": 2,
+             "parts": {
+              "label": "create-hordedifficulty-option-2-label",
+              "selected": "create-hordedifficulty-option-2-selected",
+              "highlight": "create-hordedifficulty-option-2-highlight"
+             },
+             "labelIndex": 2
+            },
+            {
+             "id": "create-hordedifficulty-option-3",
+             "node": "create-hordedifficulty-option-3",
+             "label": "#str_233986",
+             "value": 3,
+             "parts": {
+              "label": "create-hordedifficulty-option-3-label",
+              "selected": "create-hordedifficulty-option-3-selected",
+              "highlight": "create-hordedifficulty-option-3-highlight"
+             },
+             "labelIndex": 3
+            }
+           ],
+           "placementBounds": "screen",
+           "scrollbar": {
+            "track": "create-hordedifficulty-scroll-track",
+            "thumb": "create-hordedifficulty-scroll-thumb",
+            "lineStep": 22.0,
+            "minimumThumb": 24
+           },
+           "tooltip": "#str_233989"
           }
          },
          {

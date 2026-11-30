@@ -10,15 +10,20 @@ edges, especially on maps it has not been tried on.
 ## Play
 
 Host Horde from **Create Server** by choosing **Horde** as the gametype, or
-join a Horde server from the browser. One player is enough to start a run.
+join a Horde server from the browser. Create Server also sets the number of
+waves, the wave a run starts at, the monsters' difficulty and each fighter's
+lives. One player is enough to start a run.
 Bots join as fighters and hunt the monsters: each heads for the nearest one,
 stops at a safe range once it is in sight (a bot with the gauntlet closes in),
 and breaks off to fetch health or a better weapon when it needs one.
 
 - **Waves.** Each wave counts down, then the monsters arrive in bursts at the
-  map's spawn points, the ones a short walk from the fighters but never right
-  beside them. Each one teleports in with the flash a Teleport Dropper's pods
-  make, and Strogg that have a teleport-in move play it as they arrive. A wave ends when everything it
+  map's spawn points. Each one teleports in with the flash a Teleport
+  Dropper's pods make, heard only near it, and Strogg that have a teleport-in
+  move play it as they arrive. As in MMREX's Horde for Quake 2, monsters
+  prefer spots out of the fighters' sight and a fair way from them (but within
+  earshot and a short walk), never closer than 192 units, and a spot where
+  monsters keep dying the moment they arrive is used less for a while. A wave ends when everything it
   was going to send is dead. While a wave counts down, "Begins in" counts
   under the wave's name. The HUD shows the wave and how many monsters are
   alive.
@@ -42,8 +47,11 @@ and breaks off to fetch health or a better weapon when it needs one.
   you from the side as they run. They run rather than walk, and they shoot
   faster and harder the closer they are, starting from across the arena. They
   do not hide or hold back the way they do in the campaign.
-  Monsters cannot use jump pads or teleporters. A fighter who is out of their
-  reach is hunted by the monsters that can reach them, and a monster left with
+  Monsters use jump pads and teleporters: one with no way to walk to its
+  fighter heads for the pad or teleporter that gets it there soonest, and a
+  teleporter does not deliver it while something stands at the exit. A
+  fighter who is out of their reach even so is hunted by the monsters that
+  can reach them, and a monster left with
   nobody it can get to is moved to where it can.
 
 ### What a run looks like
@@ -85,6 +93,8 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | Setting | Default | What it does |
 |---|---|---|
 | `si_hordeWaves` | `12` | Waves in a run. `0` is endless. |
+| `si_hordeStartWave` | `1` | The wave a run begins at, played as that wave always is: a later start brings more and tougher Strogg, and bosses and later types from the start. A finite run never starts past its last wave. |
+| `si_hordeDifficulty` | `1` | Monster difficulty: `0` Easy, `1` Normal, `2` Hard, `3` Nightmare. Monster health x0.7, x1, x1.3, x1.6; their damage x0.6, x1, x1.4, x1.8; wave size x0.8, x1, x1.15, x1.3. |
 | `si_hordeLives` | `1` | Lives each fighter has per wave. |
 | `si_hordeAwakening` | `0` | Run over The Awakening and add its Strogg (see below). |
 | `g_hordeMaxAlive` | `24` | Most monsters alive at once, before wave 12. |
