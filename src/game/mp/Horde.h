@@ -52,6 +52,8 @@ public:
 	void			MonsterKilled( idAI* monster, idEntity* attacker );
 	// server: a monster this mode owns hurt a fighter
 	void			MonsterHurtFighter( idAI* monster, idPlayer* victim, int damage );
+	// server: something hit a monster this mode owns (logged with g_hordeDebugDamage)
+	void			MonsterDamaged( idAI* monster, idEntity* attacker, int damage, const char* damageDefName );
 	// server: console helpers for testing and hosting (hordeKillAll, hordeSkipWave)
 	void			KillAllMonsters( void );
 
@@ -128,8 +130,8 @@ private:
 	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
 	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist );
-	// the fighter a monster can reach soonest; failing that, the nearest one
-	idPlayer *		NearestFighter( idAI *monster, bool &reachable ) const;
+	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
+	idPlayer *		ChooseTarget( idAI *monster, const int *hunters, bool &reachable ) const;
 	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
 	void			UpdateMonsters( void );
 	void			RecoverStalls( void );

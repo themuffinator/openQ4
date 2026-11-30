@@ -2912,10 +2912,21 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 	// openQ4 MP-26: multiplayer monsters (Horde's) fight on one side and do not
 	// hurt each other. The campaign halves such damage instead, which in an
 	// arena crowd made a monster flinch and bleed every time the one behind it
-	// fired, from a shot no player could see.
-	if ( gameLocal.isMultiplayer && attacker != this && IsType( idAI::GetClassType() ) &&
-		attacker->IsType( idAI::GetClassType() ) && static_cast< idActor * >( attacker )->team == team ) {
-		return;
+	// fired, from a shot no player could see. That includes what a monster
+	// leaves behind once it is gone: a Slimy Transfer's acid pool hurts every
+	// second for six, and after its body is removed the pool has no owner and
+	// its hits come from the world. A shot no player owns does not hurt a
+	// monster either.
+	if ( gameLocal.isMultiplayer && attacker != this && IsType( idAI::GetClassType() ) ) {
+		const bool fromMonster = attacker->IsType( idAI::GetClassType() ) && static_cast< idActor * >( attacker )->team == team;
+		const bool unownedShot = inflictor->IsType( idProjectile::GetClassType() ) && !attacker->IsType( idPlayer::GetClassType() );
+		if ( fromMonster || unownedShot ) {
+			return;
+		}
+	}
+	// openQ4 MP-26: g_hordeDebugDamage logs every hit on a Horde monster
+	if ( gameLocal.isMultiplayer && !gameLocal.isClient && IsType( idAI::GetClassType() ) && static_cast< idAI * >( this )->HordeTargeting() ) {
+		gameLocal.mpGame.MonsterDamaged( static_cast< idAI * >( this ), attacker, damage, damageDefName );
 	}
 
 	// friendly fire damage

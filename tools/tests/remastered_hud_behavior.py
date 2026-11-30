@@ -47,7 +47,7 @@ void ProjectContext(GUI* gui,const View& clientMatchView) {
 @CONTEXT@
 }
 struct idPlayer {
-    bool spectating=false,leader=false;int health=0,minRespawnTime=0,arena=0;
+    bool spectating=false,leader=false;int health=0,minRespawnTime=0,arena=0,entityNumber=0;
     struct {bool dead=true;} pfl;
     bool IsLeader()const{return leader;}
     int GetArena()const{return arena;}
@@ -66,6 +66,9 @@ struct {int time=10000,gameType=0;} gameLocal;
 bool campaign=false;
 bool IsArenaCampaignMatch(){return campaign;}
 bool MPGameTypeHasAny(int type,int flags){return (type&flags)!=0;}
+// Horde's lives (MP-26): no Horde run in these fixtures
+struct HordeFixture {int GetLives(int)const{return 0;}};
+const HordeFixture* GetHordeState(){return nullptr;}
 void ProjectRespawn(GUI* _mphud,idPlayer* localPlayer,mpGameState_t state,bool tourney=false,bool teamGame=false) {
 @RESPAWN@
 }

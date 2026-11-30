@@ -8952,6 +8952,21 @@ windowDef Desktop
 		}
 
 	}
+	// openQ4: Quake Live's "Begins in 3" under the main notice while a match,
+	// round or Horde wave counts down; the game writes it only then
+	windowDef oq4BeginsNotice
+	{
+		rect	120,(126 + "gui::oq4_hudRemastered" * (26.4 * ("fragNotice::textwidth" > 0) * "fragNotice::visible" - 23.5)) - 1000 * "gui::oq4_hudMinimal",400,24
+		screenalignx	middle
+		screenaligny	top
+		visible	1
+		text	"gui::oq4_begins_text"
+		font	"fonts/lowpixel"
+		textscale	0.26
+		textstyle	1
+		textalign	1
+		forecolor	1,1,1,1
+	}
 		
 	// ---------------------------------------------------------------------
 	// Single-player Arena presentation layer.  The world remains visible

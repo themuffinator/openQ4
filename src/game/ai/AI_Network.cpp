@@ -67,6 +67,9 @@ idAI::InitNetworkState
 void idAI::InitNetworkState( void ) {
 	hordeMarker = HORDE_MARKER_NONE;
 	hordeDamageScale = 1.0f;
+	hordeTargeting = false;
+	hordeLastAttacker = NULL;
+	hordeLastAttackTime = 0;
 	networkReplica = false;
 	netSnapPose = true;
 	netOrigin.Zero();
@@ -177,6 +180,30 @@ int idAI::HordeRouteTime( const idVec3 &goal ) const {
 
 /*
 ================
+idAI::HordeLastAttacker
+================
+*/
+idEntity *idAI::HordeLastAttacker( int withinMsec ) const {
+	if ( hordeLastAttackTime == 0 || gameLocal.time - hordeLastAttackTime > withinMsec ) {
+		return NULL;
+	}
+	return hordeLastAttacker.GetEntity();
+}
+
+/*
+================
+idAI::HordeCanShoot
+================
+*/
+bool idAI::HordeCanShoot( idEntity *ent, float distance ) const {
+	if ( ent == NULL || !( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) || distance > combat.attackRange[ 1 ] * 1.25f ) {
+		return false;
+	}
+	return CanSee( ent, false );
+}
+
+/*
+================
 idAI::HordeTrackEnemy
 ================
 */
@@ -199,6 +226,12 @@ bool idAI::HordeNudge( void ) {
 	if ( networkReplica || aifl.dead || aifl.action || !move.fl.moving ) {
 		return false;
 	}
+	const idVec3 &org = physicsObj.GetOrigin();
+	idEntity *blocker = move.obstacle.GetEntity();
+	gameLocal.DPrintf( "Horde: %s (%s) stuck: %s %s at %d %d %d toward %d %d %d, blocked by %s\n", name.c_str(),
+		spawnArgs.GetString( "classname" ), aiMoveCommandString[ move.moveCommand ], aiMoveStatusString[ move.moveStatus ],
+		(int)org.x, (int)org.y, (int)org.z, (int)move.moveDest.x, (int)move.moveDest.y, (int)move.moveDest.z,
+		blocker != NULL ? blocker->GetClassname() : "-" );
 	StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 	ForceTacticalUpdate();
 	return true;

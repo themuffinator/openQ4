@@ -85,9 +85,14 @@ public:
 	bool					BuildReachability( const idStr &fileName, const idAASSettings *settings );
 	bool					BuildTactical( const idStr &fileName, const idAASSettings *settings );
 	void					Shutdown( void );
+	// openQ4: also build the solid brushes of func_static entities into the
+	// navigation, as the game collides with them (aasEnsure: multiplayer maps
+	// were not built with campaign navigation in mind)
+	void					SetIncludeStaticEntities( bool include ) { includeStaticEntities = include; }
 
 private:
 	const idAASSettings *	aasSettings;
+	bool					includeStaticEntities;
 	idAASFileLocal *		file;
 	aasProcNode_t *			procNodes;
 	int						numProcNodes;

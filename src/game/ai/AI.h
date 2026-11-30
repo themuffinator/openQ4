@@ -658,6 +658,14 @@ public:
 	// learns where it now stands and, standing still, chooses again where to
 	// fight from instead of guarding the spot it last saw it.
 	void					HordeTrackEnemy					( void );
+	// Horde chooses this monster's target: the monster keeps the one it is
+	// given instead of taking whoever it sees or hears, and a hit records who
+	// struck it rather than turning on them (Horde weighs that)
+	void					SetHordeTargeting				( bool on ) { hordeTargeting = on; }
+	bool					HordeTargeting					( void ) const { return hordeTargeting; }
+	idEntity *				HordeLastAttacker				( int withinMsec ) const;
+	// can it shoot ent from where it stands: a ranged fighter, ent in range and in sight
+	bool					HordeCanShoot					( idEntity *ent, float distance ) const;
 	// this entity is a client's copy of a server monster
 	bool					IsNetworkReplica				( void ) const { return networkReplica; }
 	// one line of AI state for hordeStatus monsters: think flags, movement,
@@ -684,6 +692,9 @@ protected:
 
 	int						hordeMarker;
 	float					hordeDamageScale;
+	bool					hordeTargeting;
+	idEntityPtr<idEntity>	hordeLastAttacker;
+	int						hordeLastAttackTime;
 	bool					networkReplica;
 	bool					netSnapPose;			// next pose read places the replica outright
 	idVec3					netOrigin;

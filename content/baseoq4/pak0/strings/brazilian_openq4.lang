@@ -274,6 +274,8 @@
 	"#str_41443"	"Makron"
 	"#str_41444"	"Valkaryne"
 	"#str_41445"	"Pain Lord"
+	"#str_41411"	"%s monstro"
+	"#str_41446"	"Começa em %s"
 
 // HUD labels
 	"#str_41400"	"RODADA"

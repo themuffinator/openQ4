@@ -121,6 +121,27 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   kinds, stuck moves and moves per wave and each monster's route to its
   target; the smoke fails a run where no monster, or only one kind, hurts a
   fighter.
+- [x] Third playtest fixes. Targeting: Horde now chooses every monster's
+  target every two seconds (the one it can shoot from where it stands or
+  reach soonest, spread over the fighters, turning on whoever just hurt it);
+  the monster's own AI no longer swaps it for whoever it sees or for what a
+  nearby monster chases. A multiplayer server lets six monsters think in full
+  each frame (`ai_mpComplexThinks`) instead of the campaign's one, so each of
+  two dozen sees, chooses a tactic and decides to attack about every 70 ms
+  rather than every 0.4 s. The pain every second: a Slimy Transfer's acid pool
+  hurts every second for six, and once the Transfer's body was gone the pool's
+  hits had no owner and still hurt monsters; a shot no player owns no longer
+  hurts a monster. Navigation: Horde's navigation builds in curved
+  surfaces and solid `func_static` scenery, which campaign navigation leaves
+  out and which arenas are full of, so monsters walk around pillars and arches
+  instead of into them; navigation an older build made is rebuilt once. HUD:
+  "WAVE 3 | 1 monster", with the singular, and Quake Live's "Begins in"
+  count under the centre notice during the match countdown, a Tourney arena's
+  warm-up and each round or wave countdown, in both HUDs. `g_hordeDebugDamage`
+  logs every hit on a monster. Evidence: q4dm4, five waves: monsters without a
+  route to their target in 42 of 460 samples (77 of 423 before), 80 hits on
+  fighters from five kinds (26); over The Awakening, standing as turrets 31 of
+  480 (162).
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

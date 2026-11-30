@@ -13282,6 +13282,18 @@ void idMultiplayerGame::MonsterHurtPlayer( idAI *monster, idPlayer *victim, int 
 
 /*
 ================
+idMultiplayerGame::MonsterDamaged
+================
+*/
+void idMultiplayerGame::MonsterDamaged( idAI *monster, idEntity *attacker, int damage, const char *damageDefName ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->MonsterDamaged( monster, attacker, damage, damageDefName );
+	}
+}
+
+/*
+================
 idMultiplayerGame::PlayerDeath
 ================
 */
@@ -23005,6 +23017,21 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 			_mphud->SetStateString( "roundtime", "" );
 			_mphud->SetStateBool( "showroundtime", false );
 		}
+
+		// Quake Live's "Begins in" count under the centre notice: the match
+		// countdown after warm-up, a Tourney arena's warm-up, and the count
+		// before each round or Horde wave
+		int beginsMs = 0;
+		if ( state == COUNTDOWN ) {
+			beginsMs = gameState->GetNextMPGameStateTime() - gameLocal.realClientTime;
+		} else if ( gameLocal.gameType == GAME_TOURNEY && localPlayer->GetArena() >= 0 && localPlayer->GetArena() < MAX_ARENAS &&
+			((rvTourneyGameState*)gameState)->GetArena( localPlayer->GetArena() ).GetState() == AS_WARMUP ) {
+			beginsMs = ((rvTourneyGameState*)gameState)->GetArena( localPlayer->GetArena() ).GetNextStateTime() - gameLocal.realClientTime;
+		} else if ( roundState != NULL && state == GAMEON && roundState->GetRoundState() == RS_COUNTDOWN ) {
+			beginsMs = roundState->GetRoundStateTime() - gameLocal.time;
+		}
+		_mphud->SetStateString( "oq4_begins_text", beginsMs > 0 && !IsArenaCampaignMatch()
+			? va( common->GetLocalizedString( "#str_41446" ), va( "%d", ( beginsMs + 999 ) / 1000 ) ) : "" );
 	}
 // openQ4 END
 

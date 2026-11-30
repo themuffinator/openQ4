@@ -52,6 +52,7 @@ idAASBuild::idAASBuild( void ) {
 	numMergedLeafNodes = 0;
 	numLedgeSubdivisions = 0;
 	ledgeMap = NULL;
+	includeStaticEntities = false;
 }
 
 /*
@@ -569,6 +570,12 @@ idBrushList idAASBuild::AddBrushesForMapFile( const idMapFile * mapFile, idBrush
 
 		if ( idStr::Icmp( classname, "func_aas_obstacle" ) == 0 ) {
 			brushList = AddBrushesForMapEntity( mapFile->GetEntity( i ), i, brushList );
+		} else if ( includeStaticEntities && idStr::Icmp( classname, "func_static" ) == 0 ) {
+			// a func_static collides unless it is made non-solid or has no clip model
+			const idDict &epairs = mapFile->GetEntity( i )->epairs;
+			if ( epairs.GetBool( "solid", "1" ) && !epairs.GetBool( "noclipmodel", "0" ) ) {
+				brushList = AddBrushesForMapEntity( mapFile->GetEntity( i ), i, brushList );
+			}
 		}
 	}
 
@@ -1127,8 +1134,37 @@ loads the map's collision, and every later load finds the cached files.
 Unlike runAAS it is not a tool command: a multiplayer server issues it during
 its own map load, where tool commands are refused without cheats.  It floods
 from the player spawns, as a map without monster placements needs.
+
+Campaign navigation leaves out curved patches and every brush entity, which
+campaign maps are built around; an arena's pillars, arches and trims are
+exactly those, and monsters routed through them ran into them. aasEnsure
+builds both in. Files it built are recorded beside them (.aasensure, with
+AASENSURE_VERSION) and rebuilt when that record is missing or older; a hull
+that ships with the map, or that is not in the save path, is left alone.
 ============
 */
+static const int AASENSURE_VERSION = 2;
+
+static bool AAS_FileInSavePath( const idStr &fileName ) {
+	const char *osPath = fileSystem->RelativePathToOSPath( fileName, "fs_savepath" );
+	idFile *f = osPath != NULL && osPath[ 0 ] ? fileSystem->OpenExplicitFileRead( osPath ) : NULL;
+	if ( f == NULL ) {
+		return false;
+	}
+	fileSystem->CloseFile( f );
+	return true;
+}
+
+static int AAS_EnsureRecordVersion( const idStr &recordName ) {
+	void *buffer = NULL;
+	if ( fileSystem->ReadFile( recordName, &buffer, NULL ) < 0 || buffer == NULL ) {
+		return 0;
+	}
+	const int version = atoi( static_cast< const char * >( buffer ) );
+	fileSystem->FreeFile( buffer );
+	return version;
+}
+
 void AASEnsure_f( const idCmdArgs &args ) {
 	if ( args.Argc() < 3 ) {
 		common->Printf( "aasEnsure <mapfile> <aas type> [aas type ...]\n"
@@ -1137,7 +1173,11 @@ void AASEnsure_f( const idCmdArgs &args ) {
 	}
 
 	const idStr mapName = AAS_NormalizeMapName( args.Argv( 1 ) );
+	idStr recordName = mapName;
+	recordName.SetFileExtension( "aasensure" );
+	const bool recordCurrent = AAS_EnsureRecordVersion( recordName ) >= AASENSURE_VERSION;
 	idStrList missing;
+	int outdated = 0;
 	for ( int i = 2; i < args.Argc(); i++ ) {
 		const idStr typeName = args.Argv( i );
 		const idDict *settingsDict = AAS_GetSettingsDict( typeName );
@@ -1149,6 +1189,10 @@ void AASEnsure_f( const idCmdArgs &args ) {
 		fileName.SetFileExtension( settingsDict->GetString( "fileExtension", typeName.c_str() ) );
 		if ( fileSystem->ReadFile( fileName, NULL, NULL ) < 0 ) {
 			missing.AddUnique( typeName );
+		} else if ( !recordCurrent && AAS_FileInSavePath( fileName ) ) {
+			// one an earlier aasEnsure built under older rules
+			missing.AddUnique( typeName );
+			outdated++;
 		}
 	}
 	if ( missing.Num() == 0 ) {
@@ -1162,25 +1206,34 @@ void AASEnsure_f( const idCmdArgs &args ) {
 		return;
 	}
 
-	common->Printf( "aasEnsure: compiling %d missing AAS type%s for %s\n", missing.Num(), missing.Num() == 1 ? "" : "s", mapName.c_str() );
+	common->Printf( "aasEnsure: compiling %d AAS type%s for %s (%d outdated)\n", missing.Num(), missing.Num() == 1 ? "" : "s",
+		mapName.c_str(), outdated );
 	const int startMsec = Sys_Milliseconds();
 	extern void Compiler_SetOutputOverride( const char *basePath );
 	Compiler_SetOutputOverride( "fs_savepath" );
+	bool allBuilt = true;
 	for ( int i = 0; i < missing.Num(); i++ ) {
 		const idDict *settingsDict = AAS_GetSettingsDict( missing[ i ] );
 		idAASBuild aas;
 		idAASSettings settings;
 		settings.FromDict( missing[ i ], settingsDict );
 		settings.playerFlood = true;
+		settings.usePatches = true;
+		aas.SetIncludeStaticEntities( true );
 		// tactical features need a collision world of their own, and building
 		// one disconnects the running game (AAS_GenerateTacticalFeatures); a
 		// server mid-load has to keep it
 		settings.generateTacticalFeatures = false;
 		if ( !aas.Build( mapName, &settings ) ) {
 			common->Warning( "aasEnsure: compiling %s for %s failed", missing[ i ].c_str(), mapName.c_str() );
+			allBuilt = false;
 		}
 	}
 	Compiler_SetOutputOverride( NULL );
+	if ( allBuilt ) {
+		const idStr record = va( "%d\n", AASENSURE_VERSION );
+		fileSystem->WriteFile( recordName, record.c_str(), record.Length(), "fs_savepath" );
+	}
 	common->Printf( "aasEnsure: %s done in %d ms\n", mapName.c_str(), Sys_Milliseconds() - startMsec );
 }
 

@@ -286,6 +286,8 @@
 	"#str_41443"	"Makron"
 	"#str_41444"	"Valkaryne"
 	"#str_41445"	"Pain Lord"
+	"#str_41411"	"Potwory: %s"
+	"#str_41446"	"Początek za %s"
 
 // HUD labels
 	"#str_41400"	"RUNDA"

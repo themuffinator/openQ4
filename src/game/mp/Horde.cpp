@@ -31,6 +31,7 @@ static idCVar g_hordeDropChance(		"g_hordeDropChance",		"0.3",	CVAR_GAME | CVAR_
 static idCVar g_hordeSpawnMinDist(		"g_hordeSpawnMinDist",		"384",	CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "Horde: closest a monster spawns to a living fighter", 64.0f, 4096.0f );
 static idCVar g_hordeCorpseTime(		"g_hordeCorpseTime",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds a monster corpse stays", 1, 60 );
 static idCVar g_hordeStallTime(			"g_hordeStallTime",			"30",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds a monster out of every fighter's view may stand still before it is moved", 5, 600 );
+static idCVar g_hordeDebugDamage(		"g_hordeDebugDamage",		"0",	CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "Horde: log every hit on a monster, with the time, attacker and weapon" );
 static idCVar g_hordeRetargetTime(		"g_hordeRetargetTime",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds between monsters choosing which fighter to hunt", 1, 60 );
 static idCVar g_hordeSeed(				"g_hordeSeed",				"0",	CVAR_GAME | CVAR_INTEGER, "Horde: director seed, 0 for a new one each run" );
 static idCVar g_hordeBuildNav(			"g_hordeBuildNav",			"1",	CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "Horde: compile and cache the monster navigation a map lacks while it loads" );
@@ -53,6 +54,11 @@ static const int HORDE_NUDGE_MSEC			= 4000;
 static const int HORDE_REACH_TRIES			= 4;
 // how often a monster that cannot see its fighter learns where it is
 static const int HORDE_TRACK_MSEC			= 2000;
+// ChooseTarget's weights, in AAS travel time (about a third of a unit of distance)
+static const float HORDE_CROWD_COST			= 150.0f;	// each other monster already on a fighter
+static const float HORDE_KEEP_BONUS			= 100.0f;	// the fighter it already has
+static const float HORDE_THREAT_BONUS		= 250.0f;	// the fighter who just hurt it
+static const int HORDE_THREAT_MSEC			= 4000;
 // retarget checks (g_hordeRetargetTime apart) a monster may spend unable to see
 // or reach any fighter before it is moved: out of sight, and anywhere
 static const int HORDE_STRANDED_HIDDEN		= 2;
@@ -230,8 +236,10 @@ rvHordeGameState::HudWaveText
 idStr rvHordeGameState::HudWaveText( void ) const {
 	idStr text = va( common->GetLocalizedString( "#str_41410" ), va( "%d", roundNumber ) );
 	if ( roundState == RS_ACTIVE ) {
-		text += "  ";
-		text += va( common->GetLocalizedString( "#str_41413" ), va( "%d", monstersAlive ) );
+		// "WAVE 3 | 1 monster": a bar between the two, and the count's own
+		// singular (languages that write "Monsters: 1" use the same label)
+		text += "  |  ";
+		text += va( common->GetLocalizedString( monstersAlive == 1 ? "#str_41411" : "#str_41413" ), va( "%d", monstersAlive ) );
 	}
 	return text;
 }
@@ -867,33 +875,60 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 
 /*
 ================
-rvHordeGameState::NearestFighter
+rvHordeGameState::ChooseTarget
+
+The fighter a monster should go after. Each fighter it can fight costs what it
+takes to reach a fight with them: nothing much when it can shoot them from
+where it stands, otherwise the walk there (AAS travel time, about a third of
+the distance). Each other monster already on that fighter adds to the cost so
+the monsters spread out, the one it has gets a little off so it does not flip
+between two, and the fighter who just hurt it a lot off. A fighter it can
+neither shoot nor reach is no choice at all; with no such choice it takes the
+nearest fighter and reachable is false.
 ================
 */
-idPlayer *rvHordeGameState::NearestFighter( idAI *monster, bool &reachable ) const {
+idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, bool &reachable ) const {
 	idPlayer *nearest = NULL;
-	idPlayer *soonest = NULL;
+	idPlayer *best = NULL;
 	float nearestDist = idMath::INFINITY;
-	int soonestTime = 0;
+	float bestCost = idMath::INFINITY;
+	idEntity *current = monster->GetEnemy();
+	idEntity *attacker = monster->HordeLastAttacker( HORDE_THREAT_MSEC );
 	for ( int c = 0; c < gameLocal.numClients; c++ ) {
 		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
 		if ( p == NULL ) {
 			continue;
 		}
 		const idVec3 &goal = p->GetPhysics()->GetOrigin();
-		const float dist = ( goal - monster->GetPhysics()->GetOrigin() ).LengthSqr();
+		const float dist = ( goal - monster->GetPhysics()->GetOrigin() ).Length();
 		if ( dist < nearestDist ) {
 			nearestDist = dist;
 			nearest = p;
 		}
-		const int route = monster->HordeRouteTime( goal );
-		if ( route > 0 && ( soonest == NULL || route < soonestTime ) ) {
-			soonestTime = route;
-			soonest = p;
+		float cost;
+		if ( monster->HordeCanShoot( p, dist ) ) {
+			cost = dist / 6.0f;
+		} else {
+			const int route = monster->HordeRouteTime( goal );
+			if ( route <= 0 ) {
+				continue;
+			}
+			cost = (float)route;
+		}
+		cost += HORDE_CROWD_COST * ( hunters[ c ] - ( p == current ? 1 : 0 ) );
+		if ( p == current ) {
+			cost -= HORDE_KEEP_BONUS;
+		}
+		if ( p == attacker ) {
+			cost -= HORDE_THREAT_BONUS;
+		}
+		if ( cost < bestCost ) {
+			bestCost = cost;
+			best = p;
 		}
 	}
-	reachable = soonest != NULL;
-	return soonest != NULL ? soonest : nearest;
+	reachable = best != NULL;
+	return best != NULL ? best : nearest;
 }
 
 /*
@@ -969,6 +1004,7 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 		return NULL;
 	}
 	idAI *monster = static_cast< idAI * >( ent );
+	monster->SetHordeTargeting( true );
 	if ( boss >= 0 ) {
 		monster->SetHordeMarker( idAI::HORDE_MARKER_BOSS );
 	} else if ( champion ) {
@@ -1020,6 +1056,17 @@ void rvHordeGameState::UpdateMonsters( void ) {
 	const int retargetMsec = SEC2MS( g_hordeRetargetTime.GetInteger() );
 	int alive = 0;
 
+	// how many living monsters hunt each fighter, for ChooseTarget's spread
+	int hunters[ MAX_CLIENTS ];
+	memset( hunters, 0, sizeof( hunters ) );
+	for ( int i = 0; i < monsters.Num(); i++ ) {
+		const idAI *monster = monsters[ i ].Monster();
+		const idEntity *target = monster != NULL && monster->health > 0 ? const_cast< idAI * >( monster )->GetEnemy() : NULL;
+		if ( target != NULL && target->entityNumber >= 0 && target->entityNumber < MAX_CLIENTS ) {
+			hunters[ target->entityNumber ]++;
+		}
+	}
+
 	for ( int i = monsters.Num() - 1; i >= 0; i-- ) {
 		hordeMonster_t &record = monsters[ i ];
 		idAI *monster = record.Monster();
@@ -1049,32 +1096,36 @@ void rvHordeGameState::UpdateMonsters( void ) {
 			monster->move.travelFlags |= TFL_WALKOFFLEDGE;
 		}
 
-		// hunt: a monster with no enemy, or whose enemy is out of the fight,
-		// takes a fighter at once; every g_hordeRetargetTime (staggered so the
-		// monsters do not all switch together) one that cannot see its enemy,
-		// or has no route to it, takes whichever fighter it can now reach first.
-		// An arena's floors are joined by jump pads and teleporters, which
-		// monster navigation has no notion of, so the nearest fighter is often
-		// one the monster cannot get to at all.
+		// hunt: Horde chooses every monster's target (ChooseTarget) at once
+		// when it has none or its fighter is out of the fight, and again every
+		// HORDE_TRACK_MSEC, staggered so the monsters do not all switch
+		// together. Every g_hordeRetargetTime a monster with no fighter it can
+		// shoot or reach counts as stranded; RecoverStalls moves it. An arena's
+		// floors are joined by jump pads and teleporters, which monster
+		// navigation has no notion of, so many fighters are out of its reach.
 		idEntity *enemy = monster->GetEnemy();
 		const bool enemyGone = enemy == NULL || enemy->health <= 0 ||
 			( enemy->IsType( idPlayer::GetClassType() ) && static_cast< idPlayer * >( enemy )->spectating );
-		const bool retargetTick = ( ( gameLocal.time + monster->entityNumber * 97 ) % Max( 1, retargetMsec ) ) < gameLocal.msec;
-		if ( enemyGone || retargetTick ) {
-			const bool keep = !enemyGone && monster->IsEnemyVisible();
+		const int phase = gameLocal.time + monster->entityNumber * 97;
+		const bool retargetTick = ( phase % Max( 1, retargetMsec ) ) < gameLocal.msec;
+		const bool trackTick = ( phase % HORDE_TRACK_MSEC ) < gameLocal.msec;
+		if ( enemyGone || trackTick || retargetTick ) {
 			bool reachable = false;
-			idPlayer *best = keep ? NULL : NearestFighter( monster, reachable );
+			idPlayer *best = ChooseTarget( monster, hunters, reachable );
 			if ( best != NULL && best != enemy ) {
+				if ( enemy != NULL && enemy->entityNumber >= 0 && enemy->entityNumber < MAX_CLIENTS ) {
+					hunters[ enemy->entityNumber ]--;
+				}
+				hunters[ best->entityNumber ]++;
 				monster->SetEnemy( best );
 			}
-			// stranded: no fighter it can see or get to; RecoverStalls moves it
-			if ( keep || reachable ) {
+			if ( reachable ) {
 				record.strandedTicks = 0;
 			} else if ( retargetTick && best != NULL ) {
 				record.strandedTicks++;
 			}
 		}
-		if ( ( ( gameLocal.time + monster->entityNumber * 97 ) % HORDE_TRACK_MSEC ) < gameLocal.msec ) {
+		if ( trackTick ) {
 			monster->HordeTrackEnemy();
 		}
 
@@ -1200,6 +1251,20 @@ void rvHordeGameState::MonsterHurtFighter( idAI *monster, idPlayer *victim, int 
 	fighterDamage += damage;
 	gameLocal.DPrintf( "Horde: %s hurt %s for %d\n", monster->spawnArgs.GetString( "classname" ), victim->GetName(), damage );
 	attackerKinds |= record->boss >= 0 ? 0x80000000u : 1u << idMath::ClampInt( 0, 30, record->type );
+}
+
+/*
+================
+rvHordeGameState::MonsterDamaged
+================
+*/
+void rvHordeGameState::MonsterDamaged( idAI *monster, idEntity *attacker, int damage, const char *damageDefName ) {
+	if ( !g_hordeDebugDamage.GetBool() || monster == NULL ) {
+		return;
+	}
+	gameLocal.Printf( "HORDE_DAMAGE %d %s (%s) took %d from %s (%s) via %s, health %d\n", gameLocal.time, monster->GetName(),
+		monster->spawnArgs.GetString( "classname" ), damage, attacker != NULL ? attacker->GetName() : "-",
+		attacker != NULL ? attacker->GetClassname() : "-", damageDefName != NULL ? damageDefName : "-", monster->health );
 }
 
 /*
@@ -1678,8 +1743,10 @@ rvHordeGameState::EnsureNavigation
 
 Quake 4 shipped no AAS for its multiplayer maps.  A Horde server compiles the
 hulls its roster paths with the first time it loads such a map and keeps them
-in the save path (engine command aasEnsure); later loads find them.  Runs
-before the game loads the map's collision, since the compiler loads its own.
+in the save path (engine command aasEnsure); later loads find them, and
+aasEnsure rebuilds the ones it made under older rules. Runs before the game
+loads the map's collision, since the compiler loads its own; returns whether
+anything was built, so the caller reloads that collision.
 ================
 */
 bool rvHordeGameState::EnsureNavigation( const char *mapName ) {
@@ -1695,12 +1762,16 @@ bool rvHordeGameState::EnsureNavigation( const char *mapName ) {
 		aasFile.SetFileExtension( horde::AasSizeName( size ) );
 		missing = fileSystem->ReadFile( aasFile.c_str(), NULL, NULL ) < 0;
 	}
-	if ( !missing ) {
-		return false;
-	}
+	// aasEnsure records what it built (<map>.aasensure); a new record means it built
+	idStr record = map;
+	record.SetFileExtension( "aasensure" );
+	ID_TIME_T before = 0;
+	const bool hadRecord = fileSystem->ReadFile( record.c_str(), NULL, &before ) >= 0;
 	cmdSystem->BufferCommandText( CMD_EXEC_NOW, va( "aasEnsure \"%s\" %s %s %s\n", map.c_str(),
 		horde::AasSizeName( horde::AAS_SIZE_32 ), horde::AasSizeName( horde::AAS_SIZE_48 ), horde::AasSizeName( horde::AAS_SIZE_96 ) ) );
-	return true;
+	ID_TIME_T after = 0;
+	const bool hasRecord = fileSystem->ReadFile( record.c_str(), NULL, &after ) >= 0;
+	return missing || ( hasRecord && ( !hadRecord || after != before ) );
 }
 
 /*

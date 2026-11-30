@@ -921,7 +921,7 @@ def center_column(doc: HudDocument) -> dict:
     declare(doc, {"frag_notice_text": "", "frag_notice_persist": False, "main_notice_text": "", "main_notice_persist": False,
                   "oq4_rank_notice_text": "", "oq4_rank_notice_pre": "", "oq4_rank_notice_lead": "", "oq4_rank_notice_post": "",
                   "spectatetext1": "", "oq4_spectating": False, "oq4.frag": False, "oq4.main": False, "oq4.award": False,
-                  "ig_awards": 0, "ig_award": "", "ig_award_num": "", "arena_hudHidden": False})
+                  "ig_awards": 0, "ig_award": "", "ig_award_num": "", "arena_hudHidden": False, "oq4_begins_text": ""})
 
     def notice(ident, size, children):
         h = size * 1.35
@@ -943,6 +943,10 @@ def center_column(doc: HudDocument) -> dict:
     for part in ("main-pre", "main-lead", "main-post"):
         doc.show(part, rank_notice)
     doc.bind("main.display", "main", "display", sel(AND(S("oq4.main"), op("!=", S("main_notice_text"), "")), "flex", "none"))
+    # Quake Live's "Begins in 3" under the notice while a match, round or wave
+    # counts down; the game writes the text only while one does.
+    begins = notice("begins", 12.5, [bound_label(doc, "begins-text", S("oq4_begins_text"), 12.5, WHITE, line=12.5 * 1.35)])
+    doc.bind("begins.display", "begins", "display", sel(AND(op("!=", S("oq4_begins_text"), ""), NOT(shot)), "flex", "none"))
     # Warm-up: the ready reason, breathing (the stock 900 ms cycle); not for spectators.
     warm = notice("warm", 12.5, [bound_label(doc, "warm-text", S("spectatetext1"), 12.5, rgb(SPEC_TEXT), line=12.5 * 1.35,
                                              **{"opacity": num(1)})])
@@ -970,7 +974,7 @@ def center_column(doc: HudDocument) -> dict:
                         children)
     column = ui.group("center", {**ui.absolute(left=0, top=u(81), width=u(640)), "display": ui.keyword("flex"),
                                  "flex-direction": ui.keyword("column"), "align-items": ui.keyword("center")},
-                      [frag, stack("center-b1", [main, stack("center-b2", [warm, awards])])])
+                      [frag, stack("center-b1", [main, begins, stack("center-b2", [warm, awards])])])
     # Timing: 2000 ms hold, 500 ms fade; a persisting notice stays. The lines
     # below move down for a notice and close up after it with page.enter
     # easing (220 ms, cubic 0.16 1 0.3 1); reduced motion reflows at once.

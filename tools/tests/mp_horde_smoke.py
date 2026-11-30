@@ -85,6 +85,10 @@ def main() -> int:
                         help="with --awakening-path: the client lacks The Awakening and must be refused at connect")
     parser.add_argument("--server-set", action="append", default=[], metavar="CVAR=VALUE",
                         help="extra server cvar, e.g. ai_debugActions=* (repeatable)")
+    parser.add_argument("--client-set", action="append", default=[], metavar="CVAR=VALUE",
+                        help="extra client cvar, e.g. gui_debugScript=4 (repeatable)")
+    parser.add_argument("--client-cmd", action="append", default=[], metavar="COMMAND",
+                        help="client console command run before its status loop, e.g. screenshots (repeatable)")
     parser.add_argument("--timeout", type=int, default=420)
     args = parser.parse_args()
 
@@ -138,7 +142,7 @@ def main() -> int:
             if not client_exe.is_file():
                 parser.error("--client needs the staged client")
             (client_save / game_dir / "horde_client.cfg").write_text(
-                "\n".join(["hordeStatus", *(["waitMsec 3000", "hordeStatus"] * 60)]) + "\n", encoding="utf-8")
+                "\n".join([*args.client_cmd, "hordeStatus", *(["waitMsec 3000", "hordeStatus"] * 60)]) + "\n", encoding="utf-8")
             client_common = dict(common)
             if args.client_without_awakening:
                 client_common.pop("fs_awakeningpath", None)
@@ -149,6 +153,9 @@ def main() -> int:
                       "ui_retained": 1, "ui_autoJoin": 1, "ui_spectate": "Play", "ui_name": "HordeClient",
                       "com_skipLoadingContinue": 1, "g_autoExecAfterMapLoad": "horde_client.cfg",
                       "g_autoExecAfterMapLoadDelayMs": 1000}
+            for pair in args.client_set:
+                name, _, value = pair.partition("=")
+                client[name] = value
             # give the server time to build navigation and load before joining
             time.sleep(25)
             client_cmd = [str(client_exe)] + args_for(client) + ["+connect", f"127.0.0.1:{args.port}"]

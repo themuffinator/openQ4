@@ -6,6 +6,17 @@
 #include "AI.h"
 #include "AI_Manager.h"
 
+// openQ4 MP-26: the campaign lets one monster a frame think in full (see, choose
+// a tactic, decide on an attack) and the rest coast; tuned for a handful of
+// monsters, that left each of Horde's two dozen with a full think about every
+// 0.4 s. A multiplayer server lets this many think in full each frame.
+static idCVar ai_mpComplexThinks( "ai_mpComplexThinks", "6", CVAR_GAME | CVAR_INTEGER | CVAR_NOCHEAT,
+	"monsters that think in full each frame on a multiplayer server (Horde); the campaign keeps one", 1, 64 );
+
+static int AI_ComplexThinksPerFrame( void ) {
+	return gameLocal.isMultiplayer ? ai_mpComplexThinks.GetInteger() : 1;
+}
+
 // Keep serialized collection limits stable instead of coupling the save format
 // to container growth or a future entity-number expansion.
 static const int MAX_SAVEGAME_AI_TEAM_MEMBERS = 4096;
@@ -49,8 +60,8 @@ void rvAIManager::RunFrame ( void ){
 		return;
 	}
 
-	// Pop the top simple think off the list
-	if ( !simpleThink.IsListEmpty() ) {
+	// Pop the top simple think off the list (the top few on a multiplayer server)
+	for ( int pop = AI_ComplexThinksPerFrame(); pop > 0 && !simpleThink.IsListEmpty(); pop-- ) {
 		simpleThink.Next()->simpleThinkNode.Remove ( );
 	}
 
@@ -364,10 +375,16 @@ bool rvAIManager::IsSimpleThink ( idAI* ai ) {
 		ai->simpleThinkNode.AddToEnd ( simpleThink );
 	}
 	
-	// If head of list then its a complex think
-	if ( ai->simpleThinkNode.Prev() == NULL ) {
+	// If head of list then its a complex think (or among the first few on a
+	// multiplayer server)
+	const int complexThinks = AI_ComplexThinksPerFrame();
+	int ahead = 0;
+	for ( idAI *prev = ai->simpleThinkNode.Prev(); prev != NULL && ahead < complexThinks; prev = prev->simpleThinkNode.Prev() ) {
+		ahead++;
+	}
+	if ( ahead < complexThinks ) {
 		return false;
-	}	
+	}
 	
 	return true;
 }

@@ -4930,6 +4930,11 @@ bool idAI::CheckForEnemy ( bool useFov, bool force ) {
 		return false;
 	}
 
+	// openQ4 MP-26: Horde picks this monster's target; it keeps the one it has
+	if ( hordeTargeting && enemy.ent ) {
+		return true;
+	}
+
 	// If we already have an enemy and arent being forced to find a new on then just return now
 	if ( enemy.ent && !force ) {
 		return true;
@@ -5614,6 +5619,15 @@ idAI::ReactToPain
 ============
 */
 void idAI::ReactToPain ( idEntity* attacker, int damage ) {
+	// openQ4 MP-26: a Horde monster notes who hit it; Horde weighs that when it
+	// next chooses the monster's target
+	if ( hordeTargeting && enemy.ent ) {
+		if ( attacker != NULL && attacker != this && attacker->IsType( idPlayer::GetClassType() ) ) {
+			hordeLastAttacker = attacker;
+			hordeLastAttackTime = gameLocal.time;
+		}
+		return;
+	}
 	CheckForReplaceEnemy ( attacker );
 }
 	
