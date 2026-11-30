@@ -662,6 +662,10 @@ public:
 	// given instead of taking whoever it sees or hears, and a hit records who
 	// struck it rather than turning on them (Horde weighs that)
 	void					SetHordeTargeting				( bool on ) { hordeTargeting = on; }
+	// Horde: run everywhere a run animation allows (the campaign walks near its
+	// goal, on sharp turns and with anything in its path, which in a Horde
+	// crowd was most of the time)
+	void					HordeForceRun					( void );
 	bool					HordeTargeting					( void ) const { return hordeTargeting; }
 	idEntity *				HordeLastAttacker				( int withinMsec ) const;
 	// can it shoot ent from where it stands: a ranged fighter, ent in range and in sight

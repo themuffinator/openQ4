@@ -31,6 +31,8 @@ static idCVar g_hordeDropChance(		"g_hordeDropChance",		"0.3",	CVAR_GAME | CVAR_
 static idCVar g_hordeSpawnMinDist(		"g_hordeSpawnMinDist",		"384",	CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "Horde: closest a monster spawns to a living fighter", 64.0f, 4096.0f );
 static idCVar g_hordeCorpseTime(		"g_hordeCorpseTime",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds a monster corpse stays", 1, 60 );
 static idCVar g_hordeStallTime(			"g_hordeStallTime",			"30",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds a monster out of every fighter's view may stand still before it is moved", 5, 600 );
+static idCVar g_hordeForceRun(			"g_hordeForceRun",			"1",	CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "Horde: monsters run wherever they have a run animation instead of walking near their goal or past obstacles" );
+static idCVar g_hordeAggressiveRange(	"g_hordeAggressiveRange",	"1500",	CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "Horde: distance from which a monster's attacks start coming faster and harder as it closes in (0 keeps each monster's own)", 0, 8192 );
 static idCVar g_hordeDebugDamage(		"g_hordeDebugDamage",		"0",	CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "Horde: log every hit on a monster, with the time, attacker and weapon" );
 static idCVar g_hordeRetargetTime(		"g_hordeRetargetTime",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds between monsters choosing which fighter to hunt", 1, 60 );
 static idCVar g_hordeSeed(				"g_hordeSeed",				"0",	CVAR_GAME | CVAR_INTEGER, "Horde: director seed, 0 for a new one each run" );
@@ -54,6 +56,10 @@ static const int HORDE_NUDGE_MSEC			= 4000;
 static const int HORDE_REACH_TRIES			= 6;
 static const float HORDE_MAX_RANGE			= 2000.0f;
 static const float HORDE_FOV				= 200.0f;
+// how a monster arrives: a Teleport Dropper's spawn effect, and its own
+// teleport-in animation where its model has one
+static const char * const HORDE_ARRIVAL_FX		= "effects/monsters/teleport2.fx";
+static const char * const HORDE_ARRIVAL_ANIM	= "teleport";
 // how often a monster that cannot see its fighter learns where it is
 static const int HORDE_TRACK_MSEC			= 2000;
 // ChooseTarget's weights, in AAS travel time (about a third of a unit of distance)
@@ -848,6 +854,20 @@ bool rvHordeGameState::FindSpawnPoint( const idBounds &bounds, idVec3 &origin, i
 
 /*
 ================
+rvHordeGameState::PlayArrivalEffect
+
+The Teleport Dropper's spawn effect where a monster arrives, sent to clients.
+================
+*/
+void rvHordeGameState::PlayArrivalEffect( const idVec3 &origin ) {
+	const idDecl *effect = ( const idDecl * )declManager->FindEffect( HORDE_ARRIVAL_FX, false );
+	if ( effect != NULL ) {
+		gameLocal.PlayEffect( effect, origin, idVec3( 0.0f, 0.0f, 1.0f ).ToMat3(), false, vec3_origin, true );
+	}
+}
+
+/*
+================
 rvHordeGameState::FindReachingSpawnPoint
 
 A spawn point a monster can get from to a fighter. An arena's floors are
@@ -982,8 +1002,27 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	// a Horde monster is awake and hunting from the moment it arrives
 	args.SetBool( "ambush", false );
 	args.SetBool( "passive", false );
-	// no "hide" or "trigger_anim" key at all: idAI::Begin waits hidden for an
-	// activation whenever trigger_anim is present, whatever its value
+	// No "hide" key, and "trigger_anim" only with the activation below:
+	// idAI::Begin waits hidden for an activation whenever trigger_anim is
+	// present, whatever its value. Like a Teleport Dropper's pod (rvSpawner), a
+	// monster whose model has a "teleport" animation arrives with it, activated
+	// at once by the fighter nearest the spot.
+	idPlayer *arrivalFighter = NULL;
+	float arrivalDist = idMath::INFINITY;
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		const float dist = p != NULL ? ( p->GetPhysics()->GetOrigin() - origin ).LengthSqr() : idMath::INFINITY;
+		if ( dist < arrivalDist ) {
+			arrivalDist = dist;
+			arrivalFighter = p;
+		}
+	}
+	const idDeclModelDef *modelDef = static_cast< const idDeclModelDef * >(
+		declManager->FindType( DECL_MODELDEF, dict->GetString( "model" ), false ) );
+	const bool arrivalAnim = arrivalFighter != NULL && modelDef != NULL && modelDef->GetAnim( HORDE_ARRIVAL_ANIM ) != 0;
+	if ( arrivalAnim ) {
+		args.Set( "trigger_anim", HORDE_ARRIVAL_ANIM );
+	}
 	args.SetFloat( "visRange", 8192.0f );
 	args.SetFloat( "earRange", 8192.0f );
 	args.SetFloat( "awareRange", 1024.0f );
@@ -1015,6 +1054,9 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 		args.SetVec2( "attackRange", attackRange );
 	}
 	args.SetFloat( "fov", Max( dict->GetFloat( "fov", "90" ), HORDE_FOV ) );
+	// attacks come faster the closer a monster is to its fighter, from
+	// aggressiveRange in: start that pressure from across the arena
+	args.SetFloat( "aggressiveRange", Max( dict->GetFloat( "aggressiveRange", "0" ), g_hordeAggressiveRange.GetFloat() ) );
 	// a monster spawned out of every fighter's connected areas would otherwise
 	// go dormant and never come looking
 	args.SetBool( "neverDormant", true );
@@ -1029,6 +1071,13 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	}
 	idAI *monster = static_cast< idAI * >( ent );
 	monster->SetHordeTargeting( true );
+	if ( g_hordeForceRun.GetBool() ) {
+		monster->HordeForceRun();
+	}
+	if ( arrivalAnim ) {
+		monster->ProcessEvent( &EV_Activate, arrivalFighter );
+	}
+	PlayArrivalEffect( origin );
 	if ( boss >= 0 ) {
 		monster->SetHordeMarker( idAI::HORDE_MARKER_BOSS );
 	} else if ( champion ) {
@@ -1209,6 +1258,7 @@ void rvHordeGameState::RecoverStalls( void ) {
 		idAngles angles;
 		if ( FindReachingSpawnPoint( monster->aas, monster->move.moveType == MOVETYPE_FLY, origin, angles, record.boss >= 0, stranded ) ) {
 			monster->Teleport( origin, angles, NULL );
+			PlayArrivalEffect( origin );
 			monster->HordeNudge();
 			record.lastProgressOrigin = origin;
 			record.lastProgressTime = gameLocal.time;
@@ -1832,6 +1882,7 @@ void rvHordeGameState::PrecacheRoster( void ) {
 	}
 	for ( size_t i = 0; i < sizeof( hordeDrops ) / sizeof( hordeDrops[ 0 ] ); i++ ) {
 		gameLocal.FindEntityDef( hordeDrops[ i ], false );
+		declManager->FindEffect( HORDE_ARRIVAL_FX, false );
 	}
 	for ( size_t i = 0; i < sizeof( hordeRichDrops ) / sizeof( hordeRichDrops[ 0 ] ); i++ ) {
 		gameLocal.FindEntityDef( hordeRichDrops[ i ], false );

@@ -128,6 +128,7 @@ private:
 	bool			SpawnNext( void );
 	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion );
 	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
+	void			PlayArrivalEffect( const idVec3 &origin );
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
 	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one

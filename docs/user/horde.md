@@ -17,7 +17,8 @@ and breaks off to fetch health or a better weapon when it needs one.
 
 - **Waves.** Each wave counts down, then the monsters arrive in bursts at the
   map's spawn points, the ones a short walk from the fighters but never right
-  beside them. A wave ends when everything it
+  beside them. Each one teleports in with the flash a Teleport Dropper's pods
+  make, and Strogg that have a teleport-in move play it as they arrive. A wave ends when everything it
   was going to send is dead. While a wave counts down, "Begins in" counts
   under the wave's name. The HUD shows the wave and how many monsters are
   alive.
@@ -38,8 +39,9 @@ and breaks off to fetch health or a better weapon when it needs one.
   out over the fighters rather than all chasing one, and turn on whoever has
   just hurt them. They close in until they can attack, and drop off ledges to
   get to you. Monsters with guns shoot from further than in the campaign and open fire on
-  you from the side as they run. They do not hide or hold back the way they do
-  in the campaign.
+  you from the side as they run. They run rather than walk, and they shoot
+  faster and harder the closer they are, starting from across the arena. They
+  do not hide or hold back the way they do in the campaign.
   Monsters cannot use jump pads or teleporters. A fighter who is out of their
   reach is hunted by the monsters that can reach them, and a monster left with
   nobody it can get to is moved to where it can.
@@ -101,6 +103,8 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | `g_hordeRetargetTime` | `6` | Longest a monster goes without choosing its target again (it normally chooses every two seconds). A monster with no fighter it can shoot or reach for six seconds out of sight, or twenty in sight, is moved to where it can. |
 | `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
 | `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
+| `g_hordeForceRun` | `1` | Monsters run everywhere they have a run animation, instead of walking near their goal or past obstacles. |
+| `g_hordeAggressiveRange` | `1500` | Distance from which a monster's attacks come faster and harder as it closes in; `0` keeps each monster's campaign value. |
 | `ai_mpComplexThinks` | `6` | Monsters that think in full (look, choose a tactic, decide on an attack) each server frame; the rest only keep moving until their turn. Raise it for sharper monsters at some server cost. |
 | `g_hordeDebugDamage` | `0` | Logs every hit on a monster to the console and log: the time, the monster, the attacker and the weapon. |
 

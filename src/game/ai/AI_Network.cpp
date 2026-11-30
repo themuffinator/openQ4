@@ -182,6 +182,17 @@ int idAI::hordeAttackTally[ 2 ][ 16 ];
 
 /*
 ================
+idAI::HordeForceRun
+================
+*/
+void idAI::HordeForceRun( void ) {
+	if ( HasAnim( ANIMCHANNEL_LEGS, "run" ) && !move.fl.noRun ) {
+		move.fl.noWalk = true;
+	}
+}
+
+/*
+================
 idAI::HordeLastAttacker
 ================
 */

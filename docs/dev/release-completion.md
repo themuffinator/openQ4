@@ -153,6 +153,16 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   seed 7: damage dealt to fighters 1756 (632 before), no route 17 of 388
   samples (62 of 344), standing as turrets 12 (62); q4dm1 over The Awakening,
   seed 3: no route 13 of 454 (70 of 432), turrets 14 (70).
+- [x] Fifth round: monsters arrive the way a Teleport Dropper's pods deliver
+  them, with its teleport flash (sent to clients) and, for Strogg whose model
+  has one, their teleport-in move (activated at once, never left waiting
+  hidden); a monster moved off a dead end flashes in too. Monsters run
+  wherever they have a run animation (`g_hordeForceRun`) and their attacks
+  speed up and hit harder from 1500 units in (`g_hordeAggressiveRange`).
+  Evidence: the arrival move seen in 17-18 samples a run, no monster left
+  hidden, no trigger warnings. Combat totals for these two settings moved
+  within the smoke's run-to-run spread (bot kills and positions dominate it),
+  so they ship as settings a host can turn off.
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a
