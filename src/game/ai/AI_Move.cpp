@@ -1731,6 +1731,12 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 		areaNum	= PointReachableAreaNum( org );
 		if ( PathToGoal( path, areaNum, org, move.toAreaNum, move.moveDest ) ) {
 			seekPos = path.moveGoal;
+			// openQ4 MP-26: a walk off a ledge starts at the ledge's edge; once
+			// there, head for the landing point so the monster steps off rather
+			// than standing at the edge it was steered to
+			if ( path.type == PATHTYPE_WALKOFFLEDGE && ( path.moveGoal - org ).ToVec2().LengthSqr() < Square( 32.0f ) ) {
+				seekPos = path.secondaryGoal;
+			}
 			if ( aas->GetFile() ) {
 				//we have AAS
 				if ( move.fly_offset > 0 ) {

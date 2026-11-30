@@ -49,6 +49,14 @@ static const int HORDE_DROP_REMOVE_MSEC		= 30000;
 static const int HORDE_BOSS_RETRY_MSEC		= 1000;
 static const int HORDE_BOSS_MAX_FAILURES	= 3;
 static const int HORDE_SPAWN_ATTEMPTS		= 24;
+static const int HORDE_NUDGE_MSEC			= 4000;
+static const int HORDE_REACH_TRIES			= 4;
+// how often a monster that cannot see its fighter learns where it is
+static const int HORDE_TRACK_MSEC			= 2000;
+// retarget checks (g_hordeRetargetTime apart) a monster may spend unable to see
+// or reach any fighter before it is moved: out of sight, and anywhere
+static const int HORDE_STRANDED_HIDDEN		= 2;
+static const int HORDE_STRANDED_ANYWHERE	= 5;
 static const float HORDE_SPAWN_SCATTER		= 160.0f;
 
 // items a kill may drop, all multiplayer pickups
@@ -90,6 +98,62 @@ static idAAS *HordeAasFor( const idDict *dict, int tableSize ) {
 
 /*
 ================
+HordeFighter
+
+The player behind ent when it is a fighter still in the wave, else NULL.
+================
+*/
+static idPlayer *HordeFighter( idEntity *ent ) {
+	if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {
+		return NULL;
+	}
+	idPlayer *p = static_cast< idPlayer * >( ent );
+	if ( p->spectating || p->health <= 0 || p->wantSpectate ) {
+		return NULL;
+	}
+	return p;
+}
+
+/*
+================
+SpotReachesFighter
+
+Whether a monster of aas's hull standing at origin has a route to any living
+fighter; true when there is no fighter to reach. The probe matches
+idAI::PointReachableAreaNum, and the travel flags those a Horde monster
+moves with.
+================
+*/
+static bool SpotReachesFighter( idAAS *aas, const idVec3 &origin, bool flying ) {
+	idVec3 size = aas->GetSettings()->boundingBoxes[ 0 ][ 1 ] * 2.0f;
+	idBounds probe;
+	probe[ 0 ] = -size;
+	size.z = 32.0f;
+	probe[ 1 ] = size;
+	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
+	const int travelFlags = flying ? ( TFL_WALK | TFL_AIR | TFL_FLY ) : ( TFL_WALK | TFL_AIR | TFL_WALKOFFLEDGE );
+	const int fromArea = aas->PointReachableAreaNum( origin, probe, areaFlags );
+	if ( !fromArea ) {
+		return false;
+	}
+	bool anyFighter = false;
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		const idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		if ( p == NULL ) {
+			continue;
+		}
+		anyFighter = true;
+		const idVec3 &goal = p->GetPhysics()->GetOrigin();
+		const int toArea = aas->PointReachableAreaNum( goal, probe, areaFlags );
+		if ( toArea && ( toArea == fromArea || aas->TravelTimeToGoalArea( fromArea, origin, toArea, travelFlags ) > 0 ) ) {
+			return true;
+		}
+	}
+	return !anyFighter;
+}
+
+/*
+================
 rvHordeGameState::rvHordeGameState
 ================
 */
@@ -126,6 +190,10 @@ void rvHordeGameState::Clear( void ) {
 	nextSpawnTime = 0;
 	lastDamageTime = 0;
 	stallRecoveries = 0;
+	nudges = 0;
+	fighterHits = 0;
+	fighterDamage = 0;
+	attackerKinds = 0;
 	mapScale = 0.0f;
 	fightersAtWaveStart = 1;
 	monsters.Clear();
@@ -433,6 +501,10 @@ void rvHordeGameState::RoundBegin( void ) {
 	nextSpawnTime = gameLocal.time + settings.firstSpawnDelay;
 	lastDamageTime = gameLocal.time;
 	stallRecoveries = 0;
+	nudges = 0;
+	fighterHits = 0;
+	fighterDamage = 0;
+	attackerKinds = 0;
 
 	gameLocal.Printf( "Horde: wave %d, %d points, %d types, cap %d%s%s%s\n", roundNumber, plan.budget, plan.rosterCount, plan.aliveCap,
 		plan.boss >= 0 ? va( ", boss %s", horde::bossProfiles[ plan.boss ].id ) : "",
@@ -764,6 +836,68 @@ bool rvHordeGameState::FindSpawnPoint( const idBounds &bounds, idVec3 &origin, i
 
 /*
 ================
+rvHordeGameState::FindReachingSpawnPoint
+
+A spawn point a monster can get from to a fighter. An arena's floors are
+joined by jump pads and teleporters, which monster navigation cannot use, so
+a monster placed on the wrong floor would never reach anyone. With insist
+false the last candidate is taken anyway when none reaches, so a fighter
+holding an unreachable spot does not stop the wave from spawning.
+================
+*/
+bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist ) {
+	const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
+	bool found = false;
+	for ( int tries = 0; tries < HORDE_REACH_TRIES; tries++ ) {
+		idVec3 candidate;
+		idAngles candidateAngles;
+		if ( !FindSpawnPoint( hull, candidate, candidateAngles, boss ) ||
+			aas->PointReachableAreaNum( candidate, hull, AREA_REACHABLE_WALK ) == 0 ) {
+			continue;
+		}
+		origin = candidate;
+		angles = candidateAngles;
+		found = true;
+		if ( SpotReachesFighter( aas, candidate, flying ) ) {
+			return true;
+		}
+	}
+	return found && !insist;
+}
+
+/*
+================
+rvHordeGameState::NearestFighter
+================
+*/
+idPlayer *rvHordeGameState::NearestFighter( idAI *monster, bool &reachable ) const {
+	idPlayer *nearest = NULL;
+	idPlayer *soonest = NULL;
+	float nearestDist = idMath::INFINITY;
+	int soonestTime = 0;
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		if ( p == NULL ) {
+			continue;
+		}
+		const idVec3 &goal = p->GetPhysics()->GetOrigin();
+		const float dist = ( goal - monster->GetPhysics()->GetOrigin() ).LengthSqr();
+		if ( dist < nearestDist ) {
+			nearestDist = dist;
+			nearest = p;
+		}
+		const int route = monster->HordeRouteTime( goal );
+		if ( route > 0 && ( soonest == NULL || route < soonestTime ) ) {
+			soonestTime = route;
+			soonest = p;
+		}
+	}
+	reachable = soonest != NULL;
+	return soonest != NULL ? soonest : nearest;
+}
+
+/*
+================
 rvHordeGameState::SpawnMonster
 ================
 */
@@ -778,19 +912,11 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	if ( aas == NULL || aas->GetSettings() == NULL ) {
 		return NULL;
 	}
-	const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
-
 	idVec3 origin;
 	idAngles angles;
-	bool placed = false;
-	for ( int tries = 0; tries < 2 && !placed; tries++ ) {
-		if ( !FindSpawnPoint( hull, origin, angles, boss >= 0 ) ) {
-			continue;
-		}
-		// the hull has to stand in an area its navigation reaches
-		placed = aas->PointReachableAreaNum( origin, hull, AREA_REACHABLE_WALK ) != 0;
-	}
-	if ( !placed ) {
+	// the hull has to stand in an area its navigation covers, from which it
+	// can get to a fighter when any spot can
+	if ( !FindReachingSpawnPoint( aas, dict->GetBool( "flying" ), origin, angles, boss >= 0, false ) ) {
 		return NULL;
 	}
 
@@ -818,6 +944,18 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	args.SetFloat( "earRange", 8192.0f );
 	args.SetFloat( "awareRange", 1024.0f );
 	args.SetFloat( "maxLostVisTime", 3600.0f );
+	// Quake 4's monsters were tuned for campaign corridors, where the player
+	// is never far off. Across a deathmatch arena that tuning leaves them
+	// standing still: a monster looks for a firing spot only within
+	// searchRange of itself (1024 by default) and, finding none, falls back to
+	// standing as a turret or running off to hide. A Horde monster always
+	// closes in when it has nothing better to do, looks further for a firing
+	// spot, and never hides or takes cover (arenas carry no cover features).
+	args.SetBool( "tactical_rush", true );
+	args.SetBool( "tactical_hide", false );
+	args.SetBool( "tactical_cover", false );
+	args.SetBool( "tactical_passive", false );
+	args.Set( "searchRange", "0 2048" );
 	// a monster spawned out of every fighter's connected areas would otherwise
 	// go dormant and never come looking
 	args.SetBool( "neverDormant", true );
@@ -847,6 +985,8 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	record.deathTime = 0;
 	record.lastProgressTime = gameLocal.time;
 	record.lastProgressOrigin = origin;
+	record.movingSince = gameLocal.time;
+	record.strandedTicks = 0;
 	monsters.Append( record );
 	monstersAlive++;
 	return monster;
@@ -901,38 +1041,59 @@ void rvHordeGameState::UpdateMonsters( void ) {
 			alive++;
 		}
 
+		// Quake 4's walking monsters route only along walks; a campaign map is
+		// built so that is enough, but an arena joins its floors with drops
+		// from ledges, and without them most of the map is out of reach. Set
+		// every update because a change of move type resets the flags.
+		if ( ( monster->move.travelFlags & TFL_WALK ) && !( monster->move.travelFlags & TFL_FLY ) ) {
+			monster->move.travelFlags |= TFL_WALKOFFLEDGE;
+		}
+
 		// hunt: a monster with no enemy, or whose enemy is out of the fight,
-		// takes the nearest living fighter
+		// takes a fighter at once; every g_hordeRetargetTime (staggered so the
+		// monsters do not all switch together) one that cannot see its enemy,
+		// or has no route to it, takes whichever fighter it can now reach first.
+		// An arena's floors are joined by jump pads and teleporters, which
+		// monster navigation has no notion of, so the nearest fighter is often
+		// one the monster cannot get to at all.
 		idEntity *enemy = monster->GetEnemy();
 		const bool enemyGone = enemy == NULL || enemy->health <= 0 ||
 			( enemy->IsType( idPlayer::GetClassType() ) && static_cast< idPlayer * >( enemy )->spectating );
-		if ( enemyGone && ( ( gameLocal.time + monster->entityNumber * 97 ) % Max( 1, retargetMsec ) ) < gameLocal.msec ) {
-			idPlayer *best = NULL;
-			float bestDist = idMath::INFINITY;
-			for ( int c = 0; c < gameLocal.numClients; c++ ) {
-				idEntity *ent = gameLocal.entities[ c ];
-				if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {
-					continue;
-				}
-				idPlayer *p = static_cast< idPlayer * >( ent );
-				if ( p->spectating || p->health <= 0 || p->wantSpectate ) {
-					continue;
-				}
-				const float dist = ( p->GetPhysics()->GetOrigin() - monster->GetPhysics()->GetOrigin() ).LengthSqr();
-				if ( dist < bestDist ) {
-					bestDist = dist;
-					best = p;
-				}
-			}
-			if ( best != NULL ) {
+		const bool retargetTick = ( ( gameLocal.time + monster->entityNumber * 97 ) % Max( 1, retargetMsec ) ) < gameLocal.msec;
+		if ( enemyGone || retargetTick ) {
+			const bool keep = !enemyGone && monster->IsEnemyVisible();
+			bool reachable = false;
+			idPlayer *best = keep ? NULL : NearestFighter( monster, reachable );
+			if ( best != NULL && best != enemy ) {
 				monster->SetEnemy( best );
 			}
+			// stranded: no fighter it can see or get to; RecoverStalls moves it
+			if ( keep || reachable ) {
+				record.strandedTicks = 0;
+			} else if ( retargetTick && best != NULL ) {
+				record.strandedTicks++;
+			}
+		}
+		if ( ( ( gameLocal.time + monster->entityNumber * 97 ) % HORDE_TRACK_MSEC ) < gameLocal.msec ) {
+			monster->HordeTrackEnemy();
 		}
 
 		// progress, for stall recovery
+		bool progressed = false;
 		if ( ( monster->GetPhysics()->GetOrigin() - record.lastProgressOrigin ).LengthSqr() > Square( 48.0f ) ) {
 			record.lastProgressOrigin = monster->GetPhysics()->GetOrigin();
 			record.lastProgressTime = gameLocal.time;
+			progressed = true;
+		}
+		// a monster that has been running for HORDE_NUDGE_MSEC without getting
+		// anywhere is pressed against a wall or another monster: it drops that
+		// move and chooses again
+		if ( progressed || !monster->move.fl.moving ) {
+			record.movingSince = gameLocal.time;
+		} else if ( gameLocal.time - record.movingSince >= HORDE_NUDGE_MSEC && monster->HordeNudge() ) {
+			record.movingSince = gameLocal.time;
+			nudges++;
+			gameLocal.DPrintf( "Horde: %s was stuck moving; choosing again\n", monster->GetName() );
 		}
 	}
 	monstersAlive = alive;
@@ -944,7 +1105,9 @@ rvHordeGameState::RecoverStalls
 
 A monster that has not moved for g_hordeStallTime and that no fighter can see
 is moved to a fresh spawn, so a wave can never be held hostage by a monster
-wedged out of reach.
+wedged out of reach. So is a stranded one, which has found no fighter it can
+see or get to for HORDE_STRANDED_HIDDEN retarget checks while out of sight,
+or HORDE_STRANDED_ANYWHERE in sight: it goes where it can reach a fighter.
 ================
 */
 void rvHordeGameState::RecoverStalls( void ) {
@@ -952,25 +1115,30 @@ void rvHordeGameState::RecoverStalls( void ) {
 	for ( int i = 0; i < monsters.Num(); i++ ) {
 		hordeMonster_t &record = monsters[ i ];
 		idAI *monster = record.Monster();
-		if ( monster == NULL || monster->health <= 0 || gameLocal.time - record.lastProgressTime < stallMsec ) {
+		if ( monster == NULL || monster->health <= 0 || monster->aas == NULL || monster->aas->GetSettings() == NULL ) {
 			continue;
 		}
-		record.lastProgressTime = gameLocal.time;
-		if ( gameLocal.InPlayerPVS( monster ) ) {
+		const bool stalled = gameLocal.time - record.lastProgressTime >= stallMsec;
+		const bool stranded = record.strandedTicks >= HORDE_STRANDED_HIDDEN;
+		if ( !stalled && !stranded ) {
 			continue;
 		}
-		idAAS *aas = gameLocal.GetAAS( monster->spawnArgs.GetString( "use_aas", "aas48" ) );
-		if ( aas == NULL || aas->GetSettings() == NULL ) {
+		if ( stalled ) {
+			record.lastProgressTime = gameLocal.time;
+		}
+		if ( gameLocal.InPlayerPVS( monster ) && record.strandedTicks < HORDE_STRANDED_ANYWHERE ) {
 			continue;
 		}
-		const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
 		idVec3 origin;
 		idAngles angles;
-		if ( FindSpawnPoint( hull, origin, angles, record.boss >= 0 ) &&
-			aas->PointReachableAreaNum( origin, hull, AREA_REACHABLE_WALK ) != 0 ) {
+		if ( FindReachingSpawnPoint( monster->aas, monster->move.moveType == MOVETYPE_FLY, origin, angles, record.boss >= 0, stranded ) ) {
 			monster->Teleport( origin, angles, NULL );
+			monster->HordeNudge();
 			record.lastProgressOrigin = origin;
-			gameLocal.DPrintf( "Horde: moved stalled %s\n", monster->GetName() );
+			record.lastProgressTime = gameLocal.time;
+			record.strandedTicks = 0;
+			stallRecoveries++;
+			gameLocal.DPrintf( "Horde: moved %s %s\n", stranded ? "stranded" : "stalled", monster->GetName() );
 		}
 	}
 }
@@ -1016,6 +1184,35 @@ void rvHordeGameState::KillAllMonsters( void ) {
 			monster->Killed( gameLocal.world, gameLocal.world, 0, vec3_origin, INVALID_JOINT );
 		}
 	}
+}
+
+/*
+================
+rvHordeGameState::MonsterHurtFighter
+================
+*/
+void rvHordeGameState::MonsterHurtFighter( idAI *monster, idPlayer *victim, int damage ) {
+	const hordeMonster_t *record = FindRecord( monster );
+	if ( record == NULL || victim == NULL || damage <= 0 ) {
+		return;
+	}
+	fighterHits++;
+	fighterDamage += damage;
+	gameLocal.DPrintf( "Horde: %s hurt %s for %d\n", monster->spawnArgs.GetString( "classname" ), victim->GetName(), damage );
+	attackerKinds |= record->boss >= 0 ? 0x80000000u : 1u << idMath::ClampInt( 0, 30, record->type );
+}
+
+/*
+================
+rvHordeGameState::GetAttackerKinds
+================
+*/
+int rvHordeGameState::GetAttackerKinds( void ) const {
+	int kinds = 0;
+	for ( unsigned int bits = attackerKinds; bits != 0; bits &= bits - 1 ) {
+		kinds++;
+	}
+	return kinds;
 }
 
 /*

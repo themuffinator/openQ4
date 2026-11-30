@@ -156,6 +156,56 @@ void idAI::SetHordeDamageScale( float damageScale ) {
 
 /*
 ================
+idAI::HordeRouteTime
+================
+*/
+int idAI::HordeRouteTime( const idVec3 &goal ) const {
+	if ( aas == NULL ) {
+		return 0;
+	}
+	const idVec3 &org = physicsObj.GetOrigin();
+	const int fromArea = PointReachableAreaNum( org );
+	if ( !fromArea ) {
+		return -2;
+	}
+	const int toArea = PointReachableAreaNum( goal );
+	if ( !toArea ) {
+		return -3;
+	}
+	return fromArea == toArea ? 1 : aas->TravelTimeToGoalArea( fromArea, org, toArea, move.travelFlags );
+}
+
+/*
+================
+idAI::HordeTrackEnemy
+================
+*/
+void idAI::HordeTrackEnemy( void ) {
+	if ( networkReplica || aifl.dead || enemy.ent.GetEntity() == NULL || enemy.fl.visible ) {
+		return;
+	}
+	UpdateEnemyPosition( true );
+	if ( !aifl.action && !move.fl.moving ) {
+		ForceTacticalUpdate();
+	}
+}
+
+/*
+================
+idAI::HordeNudge
+================
+*/
+bool idAI::HordeNudge( void ) {
+	if ( networkReplica || aifl.dead || aifl.action || !move.fl.moving ) {
+		return false;
+	}
+	StopMove( MOVE_STATUS_DEST_UNREACHABLE );
+	ForceTacticalUpdate();
+	return true;
+}
+
+/*
+================
 idAI::ApplyHordeMarkerOverlay
 
 Champions wear the quad damage shell and bosses the haste shell, the same
@@ -439,9 +489,11 @@ idStr idAI::HordeDebugLine( void ) const {
 	}
 	const int area = aas != NULL ? aas->PointAreaNum( org ) : -1;
 	idEntity *enemyEnt = enemy.ent.GetEntity();
-	return va( "%s hidden=%d think=%d active=%d dormant=%d health=%d at %d %d %d area=%d aas=%s move=%s status=%d%s%s%s tac=%s enemy=%s%s range=%d legs=%s",
-		name.c_str(), IsHidden() ? 1 : 0, thinkFlags, IsActive() ? 1 : 0, fl.isDormant ? 1 : 0, health, (int)org.x, (int)org.y, (int)org.z, area,
-		aas != NULL ? "yes" : "no", aiMoveCommandString[ move.moveCommand ], (int)move.moveStatus,
+	// can this monster's navigation reach its enemy at all? (-1: no enemy)
+	const int route = enemyEnt != NULL ? HordeRouteTime( enemyEnt->GetPhysics()->GetOrigin() ) : -1;
+	return va( "%s class=%s hidden=%d think=%d active=%d dormant=%d health=%d at %d %d %d area=%d aas=%s route=%d move=%s status=%d%s%s%s tac=%s enemy=%s%s range=%d legs=%s",
+		name.c_str(), spawnArgs.GetString( "classname" ), IsHidden() ? 1 : 0, thinkFlags, IsActive() ? 1 : 0, fl.isDormant ? 1 : 0, health, (int)org.x, (int)org.y, (int)org.z, area,
+		aas != NULL ? "yes" : "no", route, aiMoveCommandString[ move.moveCommand ], (int)move.moveStatus,
 		move.fl.moving ? " moving" : "", move.fl.done ? " done" : "", move.fl.blocked ? " blocked" : "",
 		aiTacticalString[ combat.tacticalCurrent ], enemyEnt != NULL ? enemyEnt->GetName() : "-", enemy.fl.visible ? " vis" : "",
 		enemyEnt != NULL ? (int)enemy.range : -1, const_cast< idAnimator & >( animator ).CurrentAnim( ANIMCHANNEL_LEGS )->AnimFullName() );

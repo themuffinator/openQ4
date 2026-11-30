@@ -30,7 +30,13 @@ and breaks off to fetch health or a better weapon when it needs one.
 - **Drops.** Kills sometimes drop health, armour or ammunition. Champions and
   bosses always drop something better.
 - Fighters cannot hurt each other unless the server turns on team damage
-  (`si_teamDamage 1`).
+  (`si_teamDamage 1`). Monsters cannot hurt each other either.
+- **Monsters come for you.** They head for the fighter they can reach
+  soonest, close in until they can attack, and drop off ledges to get to you.
+  They do not hide or hold back the way they do in the campaign.
+  Monsters cannot use jump pads or teleporters. A fighter who is out of their
+  reach is hunted by the monsters that can reach them, and a monster left with
+  nobody it can get to is moved to where it can.
 
 ### What a run looks like
 
@@ -83,11 +89,13 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | `g_hordeSpawnMinDist` | `384` | Closest a monster spawns to a living fighter. |
 | `g_hordeCorpseTime` | `6` | Seconds a corpse stays. |
 | `g_hordeStallTime` | `30` | Seconds a monster nobody can see may stand still before it is moved. |
+| `g_hordeRetargetTime` | `6` | Seconds between a monster's checks for a fighter it can see or reach. A monster that finds none twice running, out of sight, is moved; in sight, after five checks. |
 | `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
 | `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
 
-`hordeStatus` prints the current wave and what the first monsters are doing
-(`hordeStatus all` lists every one). `hordeKillAll` ends the current wave
+`hordeStatus` prints the current wave, how often monsters have hurt fighters
+this wave, and what the first monsters are doing, including whether each one
+has a route to its target (`hordeStatus all` lists every one). `hordeKillAll` ends the current wave
 by killing its monsters, which helps when testing a map.
 
 ## Horde over The Awakening

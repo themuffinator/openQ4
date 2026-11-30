@@ -512,6 +512,8 @@ public:
 	void			PlayerDeath( idPlayer *dead, idPlayer *killer, int methodOfDeath );
 	// openQ4 MP-26: a server monster died; Horde scores and counts it
 	void			MonsterKilled( idAI *monster, idEntity *attacker );
+	// openQ4 MP-26: a server monster hurt a player; Horde counts it
+	void			MonsterHurtPlayer( idAI *monster, idPlayer *victim, int damage );
 	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL
 	rvHordeGameState *	GetHordeState( void ) const;
 

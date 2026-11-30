@@ -88,6 +88,21 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   fighters; bots no longer fight each other, hunt the nearest monster and
   shoot it from a safe range;
   the weapon bar shows its icons over The Awakening.
+- [x] Second playtest fixes, monsters that fight: Quake 4's monsters were
+  tuned for campaign corridors and on an arena stood still as turrets, ran off
+  to hide into walls, or could not find a way to anyone. Horde monsters now
+  close in when they cannot shoot, never hide or take cover, look further for a
+  firing spot, drop off ledges, keep track of where their fighter is, hunt the
+  fighter they can reach soonest, spawn where they can reach someone, drop a
+  move that runs them into a wall, and are moved when no fighter is in sight or
+  reach (jump pads and teleporters are beyond monster navigation). Monsters no
+  longer hurt each other: a monster flinched and bled every time the one behind
+  it fired. Evidence: q4dm4, five waves, three bots: monsters moving in 332 of
+  423 samples (146 of 461 before), standing as turrets 34 (121), four kinds
+  hurt fighters (one before). `hordeStatus` reports hits, damage, attacker
+  kinds, stuck moves and moves per wave and each monster's route to its
+  target; the smoke fails a run where no monster, or only one kind, hurts a
+  fighter.
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

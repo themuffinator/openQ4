@@ -13270,6 +13270,18 @@ void idMultiplayerGame::MonsterKilled( idAI *monster, idEntity *attacker ) {
 
 /*
 ================
+idMultiplayerGame::MonsterHurtPlayer
+================
+*/
+void idMultiplayerGame::MonsterHurtPlayer( idAI *monster, idPlayer *victim, int damage ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->MonsterHurtFighter( monster, victim, damage );
+	}
+}
+
+/*
+================
 idMultiplayerGame::PlayerDeath
 ================
 */

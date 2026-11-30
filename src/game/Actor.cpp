@@ -2903,6 +2903,21 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 	int	damage = damageDef->GetInt( "damage" ) * scale;
 	damage = GetDamageForLocation( damage, location );
 
+	if ( g_debugDamage.GetBool() ) {
+		gameLocal.Printf( "Damage: %d %s takes %d from %s (%s) via %s, health %d\n", gameLocal.time, GetName(), damage,
+			attacker ? attacker->GetName() : "-", attacker ? attacker->GetClassname() : "-",
+			damageDefName ? damageDefName : "-", health );
+	}
+
+	// openQ4 MP-26: multiplayer monsters (Horde's) fight on one side and do not
+	// hurt each other. The campaign halves such damage instead, which in an
+	// arena crowd made a monster flinch and bleed every time the one behind it
+	// fired, from a shot no player could see.
+	if ( gameLocal.isMultiplayer && attacker != this && IsType( idAI::GetClassType() ) &&
+		attacker->IsType( idAI::GetClassType() ) && static_cast< idActor * >( attacker )->team == team ) {
+		return;
+	}
+
 	// friendly fire damage
 	bool noDmgFeedback = false;
 	if ( attacker->IsType ( idActor::Type ) && static_cast<idActor*>(attacker)->team == team ) {

@@ -647,6 +647,17 @@ public:
 	// Horde scales a champion's or boss's damage
 	void					SetHordeDamageScale				( float damageScale );
 	float					GetHordeDamageScale				( void ) const { return hordeDamageScale; }
+	// Horde: a monster that has been running without getting anywhere drops
+	// its move and chooses again. Returns false when it is not moving.
+	bool					HordeNudge						( void );
+	// Horde: can this monster's navigation take it to goal? -2 when it stands
+	// in no area, -3 when goal is in none, 0 when no route joins the two,
+	// otherwise the travel time (1 within one area)
+	int						HordeRouteTime					( const idVec3 &goal ) const;
+	// Horde: a monster knows where its fighter is. One that cannot see it
+	// learns where it now stands and, standing still, chooses again where to
+	// fight from instead of guarding the spot it last saw it.
+	void					HordeTrackEnemy					( void );
 	// this entity is a client's copy of a server monster
 	bool					IsNetworkReplica				( void ) const { return networkReplica; }
 	// one line of AI state for hordeStatus monsters: think flags, movement,

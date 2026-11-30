@@ -8,9 +8,12 @@ The server runs fully headless (openQ4-ded). The client, when asked for with
 rendering context; it is the only way to exercise the client-side monster
 replica, and it takes no input and plays no sound.
 
-Bots join as fighters but do not hunt monsters yet, so the run forces its
-waves along with `hordeKillAll` and a defeat comes when the monsters kill
-every bot. Evidence comes from `hordeStatus` lines in both logs.
+Bots join as fighters and hunt the monsters; the run still forces its waves
+along with `hordeKillAll` so it ends on time. Evidence comes from
+`hordeStatus` lines in both logs. The server's lines also measure the fight:
+how often monsters hurt a fighter and how many monster kinds did, which
+monsters had no route to their target, and how often a monster stuck running
+into a wall was made to choose again.
 """
 from __future__ import annotations
 
@@ -42,6 +45,21 @@ def args_for(cvars):
     for name, value in cvars.items():
         command += ["+set", name, str(value)]
     return command
+
+
+COMBAT = re.compile(r"HORDE_STATUS time=\d+ client=0 wave=(\d+) .* nudges=(\d+) moved=(\d+) hits=(\d+) hurt=(\d+) attacker_kinds=(\d+)")
+
+
+def combat_by_wave(log):
+    """The server's per-wave fight counters, taking each wave's last sample
+    before the counters reset for the next wave."""
+    waves = {}
+    for m in COMBAT.finditer(log):
+        wave, nudges, moved, hits, hurt, kinds = map(int, m.groups())
+        best = waves.get(wave)
+        if best is None or hits >= best["hits"]:
+            waves[wave] = {"nudges": nudges, "moved": moved, "hits": hits, "hurt": hurt, "attacker_kinds": kinds}
+    return waves
 
 
 def statuses(log, client):
@@ -174,13 +192,32 @@ def main() -> int:
               and "move=MOVE_NONE" not in line]
     if not args.client_without_awakening and monster_lines and not active:
         failures.append("no monster ever moved: every one stood hidden, unanimated or without a move command")
+    # how the fight went: the monsters must hurt the fighters, and more than one kind of them
+    combat = combat_by_wave(server_log)
+    # each hit a monster lands, from the server's developer print
+    attackers = {}
+    for kind in re.findall(r"Horde: (\S+) hurt ", server_log):
+        attackers[kind] = attackers.get(kind, 0) + 1
+    tactics = {}
+    for line in monster_lines:
+        m = re.search(r" tac=(\w+)", line)
+        if m:
+            tactics[m.group(1)] = tactics.get(m.group(1), 0) + 1
+    no_route = [line.split()[0] + " " + line.split()[1] for line in monster_lines if " route=0 " in line]
+    if not args.client_without_awakening and monster_lines:
+        if not any(w["hits"] for w in combat.values()):
+            failures.append("no monster ever hurt a fighter")
+        elif len(attackers) < 2 and len({l.split()[1] for l in monster_lines}) > 1:
+            failures.append(f"only one kind of monster ever hurt a fighter: {sorted(attackers)}")
     navigation = re.findall(r"aasEnsure: .*", server_log)
     fielded = re.findall(r"Horde: (\d+) of (\d+) monster types can be fielded", server_log)
     report = {"map": args.map_name, "awakening": bool(args.awakening_path), "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
               "waves_seen": waves, "navigation": navigation, "fielded": fielded,
               "wave_plans": re.findall(r"Horde: wave \d+, .*", server_log),
               "max_server_monsters": max((s["entities"] for s in server_status), default=0),
-              "monster_samples": len(monster_lines), "moving_samples": len(active)}
+              "monster_samples": len(monster_lines), "moving_samples": len(active),
+              "combat_by_wave": combat, "hits_by_attacker": attackers, "tactics": tactics, "no_route_samples": len(no_route),
+              "no_route_examples": sorted(set(no_route))[:12]}
     if args.client and args.client_without_awakening:
         # refused before it follows the server: no replica, and the reason logged
         report["client_refused"] = "not installed on this computer" in client_log

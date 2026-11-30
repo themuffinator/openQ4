@@ -50,6 +50,8 @@ public:
 
 	// server: a monster this mode owns has died
 	void			MonsterKilled( idAI* monster, idEntity* attacker );
+	// server: a monster this mode owns hurt a fighter
+	void			MonsterHurtFighter( idAI* monster, idPlayer* victim, int damage );
 	// server: console helpers for testing and hosting (hordeKillAll, hordeSkipWave)
 	void			KillAllMonsters( void );
 
@@ -59,6 +61,13 @@ public:
 	bool			IsWaveSpawning( void ) const		{ return waveSpawning; }
 	int				GetWaveBoss( void ) const			{ return waveBoss; }
 	int				GetWaveTheme( void ) const			{ return waveTheme; }
+	int				GetNudges( void ) const				{ return nudges; }
+	int				GetRecoveries( void ) const			{ return stallRecoveries; }
+	// this wave: times monsters hurt a fighter, the damage, and how many
+	// monster kinds (each boss counted as one) landed a hit
+	int				GetFighterHits( void ) const		{ return fighterHits; }
+	int				GetFighterDamage( void ) const		{ return fighterDamage; }
+	int				GetAttackerKinds( void ) const;
 	int				GetLives( int clientNum ) const;
 	// text for the HUD's round line: "WAVE 3 - 12 MONSTERS"
 	idStr			HudWaveText( void ) const;
@@ -105,6 +114,8 @@ private:
 		int					deathTime;		// 0 while alive
 		int					lastProgressTime;
 		idVec3				lastProgressOrigin;
+		int					movingSince;	// running without progress since; reset while standing
+		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
 	};
 
 	void			ReadSettings( void );
@@ -115,6 +126,10 @@ private:
 	bool			SpawnNext( void );
 	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion );
 	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
+	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
+	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist );
+	// the fighter a monster can reach soonest; failing that, the nearest one
+	idPlayer *		NearestFighter( idAI *monster, bool &reachable ) const;
 	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
 	void			UpdateMonsters( void );
 	void			RecoverStalls( void );
@@ -141,6 +156,10 @@ private:
 	int						nextSpawnTime;
 	int						lastDamageTime;		// last time any monster was hurt, for stall recovery
 	int						stallRecoveries;
+	int						nudges;				// stuck moves dropped this wave
+	int						fighterHits;
+	int						fighterDamage;
+	unsigned int			attackerKinds;		// bit per monsterTypes index, the top bit for bosses
 	float					mapScale;
 	int						fightersAtWaveStart;
 	idList<hordeMonster_t>	monsters;
