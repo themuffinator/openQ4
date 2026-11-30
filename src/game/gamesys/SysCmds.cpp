@@ -6010,6 +6010,18 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 		horde->IsWaveSpawning() ? 1 : 0, horde->GetWaveBoss(), horde->GetWaveTheme(), monsters, living, champions, bosses, hunting, dormant,
 		nearest < idMath::INFINITY ? int( nearest ) : -1, horde->GetNudges(), horde->GetRecoveries(),
 		horde->GetFighterHits(), horde->GetFighterDamage(), horde->GetAttackerKinds() );
+	// how Horde monsters' attacks fared while they saw their target (server)
+	if ( !gameLocal.isClient ) {
+		static const char *const statusKey[] = { "unused", "ok", "disabled", "timer", "exttimer", "minrange", "maxrange", "chance",
+			"anim", "condition", "noenemy" };
+		for ( int kind = 0; kind < 2; kind++ ) {
+			idStr line = va( "HORDE_ATTACKS kind=%s", kind ? "ranged" : "melee" );
+			for ( int status = 1; status < rvAIAction::STATUS_MAX && status < (int)( sizeof( statusKey ) / sizeof( statusKey[ 0 ] ) ); status++ ) {
+				line += va( " %s=%d", statusKey[ status ], idAI::hordeAttackTally[ kind ][ status ] );
+			}
+			gameLocal.Printf( "%s\n", line.c_str() );
+		}
+	}
 	for ( int c = 0; c < gameLocal.numClients; c++ ) {
 		idEntity *ent = gameLocal.entities[ c ];
 		if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {

@@ -142,6 +142,17 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   route to their target in 42 of 460 samples (77 of 423 before), 80 hits on
   fighters from five kinds (26); over The Awakening, standing as turrets 31 of
   480 (162).
+- [x] Fourth round, combat: monsters spawn at whichever of several spawn
+  points is the shortest walk to a fighter (still `g_hordeSpawnMinDist` away),
+  a monster with no fighter to shoot or reach is moved after six seconds out
+  of sight (was twelve), ranged monsters reach half as far again (up to 2000)
+  and stand off a quarter further, and every monster sees and opens fire
+  across 200 degrees, so it shoots at a fighter beside it while it runs.
+  `hordeStatus` tallies how attacks fare while a monster sees its target
+  (`HORDE_ATTACKS`), and the smoke reports it. Evidence: q4dm4, six waves,
+  seed 7: damage dealt to fighters 1756 (632 before), no route 17 of 388
+  samples (62 of 344), standing as turrets 12 (62); q4dm1 over The Awakening,
+  seed 3: no route 13 of 454 (70 of 432), turrets 14 (70).
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

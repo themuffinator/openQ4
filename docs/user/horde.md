@@ -16,7 +16,8 @@ stops at a safe range once it is in sight (a bot with the gauntlet closes in),
 and breaks off to fetch health or a better weapon when it needs one.
 
 - **Waves.** Each wave counts down, then the monsters arrive in bursts at the
-  map's spawn points, away from the fighters. A wave ends when everything it
+  map's spawn points, the ones a short walk from the fighters but never right
+  beside them. A wave ends when everything it
   was going to send is dead. While a wave counts down, "Begins in" counts
   under the wave's name. The HUD shows the wave and how many monsters are
   alive.
@@ -36,7 +37,9 @@ and breaks off to fetch health or a better weapon when it needs one.
   fighter it can shoot from where it stands or reach soonest. Monsters spread
   out over the fighters rather than all chasing one, and turn on whoever has
   just hurt them. They close in until they can attack, and drop off ledges to
-  get to you. They do not hide or hold back the way they do in the campaign.
+  get to you. Monsters with guns shoot from further than in the campaign and open fire on
+  you from the side as they run. They do not hide or hold back the way they do
+  in the campaign.
   Monsters cannot use jump pads or teleporters. A fighter who is out of their
   reach is hunted by the monsters that can reach them, and a monster left with
   nobody it can get to is moved to where it can.
@@ -95,7 +98,7 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | `g_hordeSpawnMinDist` | `384` | Closest a monster spawns to a living fighter. |
 | `g_hordeCorpseTime` | `6` | Seconds a corpse stays. |
 | `g_hordeStallTime` | `30` | Seconds a monster nobody can see may stand still before it is moved. |
-| `g_hordeRetargetTime` | `6` | Seconds between a monster's checks for being stranded with no fighter it can shoot or reach. A monster stranded twice running, out of sight, is moved; in sight, after five checks. |
+| `g_hordeRetargetTime` | `6` | Longest a monster goes without choosing its target again (it normally chooses every two seconds). A monster with no fighter it can shoot or reach for six seconds out of sight, or twenty in sight, is moved to where it can. |
 | `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
 | `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
 | `ai_mpComplexThinks` | `6` | Monsters that think in full (look, choose a tactic, decide on an attack) each server frame; the rest only keep moving until their turn. Raise it for sharper monsters at some server cost. |

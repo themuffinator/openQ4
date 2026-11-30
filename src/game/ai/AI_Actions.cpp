@@ -523,6 +523,19 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 		return false;
 	}
 
+	// openQ4 MP-26: tally how a Horde monster's attacks fare while it sees its
+	// target (hordeStatus prints it)
+	struct hordeTally_t {
+		rvAIAction *action;
+		bool active;
+		~hordeTally_t() {
+			// an action the monster does not have counts for nothing
+			if ( active && action->status != rvAIAction::STATUS_FAIL_DISABLED && action->status >= 0 && action->status < 16 ) {
+				idAI::hordeAttackTally[ action->fl.isMelee ? 0 : 1 ][ action->status ]++;
+			}
+		}
+	} hordeTally = { action, hordeTargeting && action->fl.isAttack && enemy.ent && enemy.fl.visible };
+
 	// Is the action disabled?
 	if ( action->fl.disabled ) {
 		action->status = rvAIAction::STATUS_FAIL_DISABLED;

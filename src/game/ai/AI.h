@@ -666,6 +666,9 @@ public:
 	idEntity *				HordeLastAttacker				( int withinMsec ) const;
 	// can it shoot ent from where it stands: a ranged fighter, ent in range and in sight
 	bool					HordeCanShoot					( idEntity *ent, float distance ) const;
+	// Horde: how the attack actions of Horde monsters with their target in
+	// sight fared, by rvAIAction status: [0] melee, [1] everything else
+	static int				hordeAttackTally[ 2 ][ 16 ];
 	// this entity is a client's copy of a server monster
 	bool					IsNetworkReplica				( void ) const { return networkReplica; }
 	// one line of AI state for hordeStatus monsters: think flags, movement,

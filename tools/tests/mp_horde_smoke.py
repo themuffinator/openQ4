@@ -216,6 +216,10 @@ def main() -> int:
             failures.append("no monster ever hurt a fighter")
         elif len(attackers) < 2 and len({l.split()[1] for l in monster_lines}) > 1:
             failures.append(f"only one kind of monster ever hurt a fighter: {sorted(attackers)}")
+    # how attacks fared while monsters saw their target: the last tally of each kind
+    attack_tally = {}
+    for kind, fields in re.findall(r"HORDE_ATTACKS kind=(\w+) (.*)", server_log):
+        attack_tally[kind] = {k: int(v) for k, v in (pair.split("=") for pair in fields.split())}
     navigation = re.findall(r"aasEnsure: .*", server_log)
     fielded = re.findall(r"Horde: (\d+) of (\d+) monster types can be fielded", server_log)
     report = {"map": args.map_name, "awakening": bool(args.awakening_path), "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
@@ -223,7 +227,7 @@ def main() -> int:
               "wave_plans": re.findall(r"Horde: wave \d+, .*", server_log),
               "max_server_monsters": max((s["entities"] for s in server_status), default=0),
               "monster_samples": len(monster_lines), "moving_samples": len(active),
-              "combat_by_wave": combat, "hits_by_attacker": attackers, "tactics": tactics, "no_route_samples": len(no_route),
+              "combat_by_wave": combat, "hits_by_attacker": attackers, "attack_tally": attack_tally, "tactics": tactics, "no_route_samples": len(no_route),
               "no_route_examples": sorted(set(no_route))[:12]}
     if args.client and args.client_without_awakening:
         # refused before it follows the server: no replica, and the reason logged
