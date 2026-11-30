@@ -456,6 +456,169 @@ static const awakeningDialogueCorrection_t awakeningDialogueCorrections[] = {
 	{ "maps/game/m04_prison",	"markswell",	"lipsync_busy_3",	"vo_tak_oncewegets",	"vo_marks_holdposition" },
 };
 
+/*
+===============================================================================
+
+	The m01 squad's combat barks
+
+	The trench maps' sound and lip-sync files hold some 45 lines each for
+	Darnell and Tak and a dozen for Navajas, recorded and never played: the
+	generated m01_stranarus_trench_vo.def keys them, but no script speaks those
+	keys. The short combat calls among them suit any firefight. Retail Quake 4's marines
+	have no chatter keys, and the classes the m01 squad uses (m01_darnell,
+	m01_tak, m01_navajas in m01_stranarus_trench.def) none either, so in a
+	fight the three said nothing of their own. Each class gets them as the
+	chatter idAI::UpdateChatter already speaks: a random line every
+	chatter_rate_combat seconds while it has an enemy and is not speaking.
+	A beach turret as the enemy picks the calls written for the turrets that
+	pin the squad down. Tak's "I got one!" is his kill announcement.
+	The lines are the alpha's names, set before the re-voice swap, so each
+	takes its speaker's voice setting. Two exist only in openQ4's voices
+	(the alpha declared them and never recorded them); they join only while
+	the new voice speaks. See docs/dev/voice-generation-breakdown.md,
+	"The m01 squad's combat barks".
+
+===============================================================================
+*/
+
+typedef struct awakeningSquadBark_s {
+	const char *classname;	// the squad member's class in both m01 maps
+	const char *key;		// the dialogue key family the line joins
+	const char *line;		// the alpha's declaration
+	bool revoicedOnly;		// recorded only in openQ4's voice
+} awakeningSquadBark_t;
+
+static const awakeningSquadBark_t awakeningSquadBarks[] = {
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_strg1",			false },	// "Strogg!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_openfr1",			false },	// "Open Fire!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_letsgo",			false },	// "Let's go!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_okltsgo1",			false },	// "Ok, let's go!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_gonow1",			false },	// "Go! Now!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_keepmov",			false },	// "Keep movin'"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_tkcov",			false },	// "Take cover!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_dekexposcvr",		false },	// "Dekard! You're exposed, get to cover!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_darn_marinegtdwn",		false },	// "Marine! Get down! You're in their line of fire!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_takecover",		false },	// "Take cover!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_getcover",		false },	// "Get to cover!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_moveup",		false },	// "Move up marines!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_move",			false },	// "Move!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_go",			false },	// "Go!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_getdown",		false },	// "Dekard! Get down!"
+	{ "m01_darnell",	"lipsync_chatter_combat",	"vo_dar_tre_stayback",		false },	// "Stay back!"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_darn_strggturrdwn",		false },	// "The Strogg turrets are on us, get down!"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_darn_holdon",			false },	// "Hold on, we need to stay back until those fire positions are off of us"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_dar_tre_movereload",	false },	// "We need to move while they are reloading!"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_dar_tre_reloading",		true },		// "They're reloading, go!"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_dar_tre_getdown",		false },	// "Dekard! Get down!"
+	{ "m01_darnell",	"lipsync_chatter_turret",	"vo_dar_tre_takecover",		false },	// "Take cover!"
+	{ "m01_tak",		"lipsync_chatter_combat",	"vo_tak_openfr1",			false },	// "Open Fire!"
+	{ "m01_tak",		"lipsync_chatter_combat",	"vo_tak_lookout1",			false },	// "Look out!"
+	{ "m01_tak",		"lipsync_chatter_combat",	"vo_tak_deklkout1",			false },	// "Dekard! Look out!"
+	{ "m01_tak",		"lipsync_chatter_combat",	"vo_tak_tkcov2",			false },	// "Take cover!"
+	{ "m01_tak",		"lipsync_chatter_combat",	"vo_tak_kpmov2",			false },	// "Keep moving, we're almost there!"
+	{ "m01_tak",		"lipsync_chatter_turret",	"vo_tak_strgturrs2",		false },	// "The Strogg turrets are on us, get down!"
+	{ "m01_tak",		"lipsync_chatter_turret",	"vo_tak_tkcov2",			false },	// "Take cover!"
+	{ "m01_tak",		"lipsync_chatter_turret",	"vo_tak_lookout1",			false },	// "Look out!"
+	{ "m01_tak",		"lipsync_chatter_turret",	"vo_tak_tre_needocver",		true },		// "Dekard, we need cover!"
+	{ "m01_tak",		"lipsync_victory",			"vo_tak_igotone2",			false },	// "I got one!"
+	{ "m01_navajas",	"lipsync_chatter_combat",	"vo_nava_strgg1",			false },	// "Strogg!"
+	{ "m01_navajas",	"lipsync_chatter_combat",	"vo_nava_strgincom1",		false },	// "Strogg incoming!"
+};
+
+typedef struct awakeningSquadChatterRate_s {
+	const char *classname;
+	const char *seconds;	// chatter_rate_combat; each bark lands within a quarter of it
+} awakeningSquadChatterRate_t;
+
+static const awakeningSquadChatterRate_t awakeningSquadChatterRates[] = {
+	// two of the three fight together at a time: a call every 7 seconds or so
+	{ "m01_darnell",	"14" },
+	{ "m01_tak",		"14" },
+	// two lines: rarer, so they do not repeat in every fight
+	{ "m01_navajas",	"24" },
+};
+
+static void Awakening_AddSquadBarks( idDict &args ) {
+	if ( !Awakening_ContentRepairsActive() ) {
+		return;
+	}
+	const char *classname = args.GetString( "classname" );
+	const char *rate = NULL;
+	for ( int i = 0; i < (int)( sizeof( awakeningSquadChatterRates ) / sizeof( awakeningSquadChatterRates[ 0 ] ) ); i++ ) {
+		if ( idStr::Icmp( classname, awakeningSquadChatterRates[ i ].classname ) == 0 ) {
+			rate = awakeningSquadChatterRates[ i ].seconds;
+			break;
+		}
+	}
+	// content that gives the squad chatter of its own keeps it
+	const idDeclEntityDef *def = rate != NULL ? gameLocal.FindEntityDef( classname, false ) : NULL;
+	if ( def == NULL || args.FindKey( "chatter_rate_combat" ) != NULL || def->dict.FindKey( "chatter_rate_combat" ) != NULL ) {
+		return;
+	}
+	int count = 0;
+	for ( int i = 0; i < (int)( sizeof( awakeningSquadBarks ) / sizeof( awakeningSquadBarks[ 0 ] ) ); i++ ) {
+		const awakeningSquadBark_t &bark = awakeningSquadBarks[ i ];
+		if ( idStr::Icmp( classname, bark.classname ) != 0 || args.MatchPrefix( bark.key ) != NULL ||
+			def->dict.MatchPrefix( bark.key ) != NULL || !Awakening_SoundDeclared( bark.line ) ) {
+			continue;
+		}
+		// a line the alpha never recorded would sound the missing-sample tone
+		if ( bark.revoicedOnly && Awakening_RevoicedSound( bark.line ) == bark.line ) {
+			continue;
+		}
+		int n = 1;
+		while ( args.FindKey( va( "oq4_%s%d", bark.key, n ) ) != NULL ) {
+			n++;
+		}
+		// numbered apart from the family until every line is in, so the check
+		// above sees only what the content itself gave
+		args.Set( va( "oq4_%s%d", bark.key, n ), bark.line );
+		count++;
+	}
+	if ( count == 0 ) {
+		return;
+	}
+	idStrList moved;
+	for ( const idKeyValue *kv = args.MatchPrefix( "oq4_lipsync_" ); kv != NULL; kv = args.MatchPrefix( "oq4_lipsync_", kv ) ) {
+		moved.Append( kv->GetKey() );
+	}
+	for ( int i = 0; i < moved.Num(); i++ ) {
+		args.Set( moved[ i ].c_str() + 4, args.GetString( moved[ i ] ) );
+		args.Delete( moved[ i ] );
+	}
+	args.Set( "chatter_rate_combat", rate );
+	args.SetBool( "oq4_squadChatter", true );
+	gameLocal.DPrintf( "Awakening: '%s' (%s) has %d combat barks\n", args.GetString( "name" ), classname, count );
+}
+
+// Barks wait while a squadmate within earshot or the radio speaks, so they
+// never talk over the story; a beach turret as the enemy picks its own set.
+const char *Awakening_SquadChatter( const idAI *speaker, const char *chatter ) {
+	if ( speaker == NULL || !speaker->spawnArgs.GetBool( "oq4_squadChatter" ) ) {
+		return chatter;
+	}
+	if ( idFuncRadioChatter::IsPlaying() ) {
+		return NULL;
+	}
+	const idVec3 &origin = speaker->GetPhysics()->GetOrigin();
+	for ( idActor *actor = aiManager.GetAllyTeam( (aiTeam_t)speaker->team ); actor != NULL; actor = actor->teamNode.Next() ) {
+		if ( actor == speaker || actor->fl.hidden || actor->health <= 0 || !actor->IsType( idAI::GetClassType() ) ) {
+			continue;
+		}
+		if ( static_cast<idAI *>( actor )->IsSpeaking() &&
+			( actor->GetPhysics()->GetOrigin() - origin ).LengthSqr() < Square( 1200.0f ) ) {
+			return NULL;
+		}
+	}
+	const idEntity *enemy = speaker->GetEnemy();
+	if ( enemy != NULL && idStr::Icmp( chatter, "lipsync_chatter_combat" ) == 0 &&
+		idStr::Icmpn( enemy->spawnArgs.GetString( "classname" ), "monster_q4x_beach_turret", 24 ) == 0 &&
+		speaker->spawnArgs.MatchPrefix( "lipsync_chatter_turret" ) != NULL ) {
+		return "lipsync_chatter_turret";
+	}
+	return chatter;
+}
+
 // Before the re-voice swap, so the corrected line takes its speaker's voice.
 static void Awakening_CorrectDialogue( idDict &args ) {
 	if ( !Awakening_ContentRepairsActive() ) {
@@ -495,6 +658,7 @@ static void Awakening_CorrectDialogue( idDict &args ) {
 
 void Awakening_CorrectEntitySounds( idDict &args ) {
 	Awakening_CorrectDialogue( args );
+	Awakening_AddSquadBarks( args );
 	Awakening_SwapValkaryneSounds( args );
 	Awakening_SwapRevoicedSounds( args );
 	if ( !Awakening_ContentRepairsActive() ) {

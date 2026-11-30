@@ -972,6 +972,119 @@ stays silent for it. `install` now takes such a line (`like`, its caption, its
 mouth shapes from its letters), and the campaign repairs load it with the
 level. Probed: lighting the fire plays both reminders in order.
 
+## The m01 squad's combat barks (30 November 2026)
+
+**Request (the user):** wire the squad's unused trench barks into the fighting
+in both m01 maps, so they play in the new voices. The trench maps record about
+45 short calls each for Darnell and Tak and a few for Navajas that nothing
+plays: the generated `m01_stranarus_trench_vo.def` keys them, but no script
+speaks those keys, and the classes the squad uses (`m01_darnell`, `m01_tak`,
+`m01_navajas`) have no chatter. Retail Quake 4's marines have none either, so
+in a fight Tak and Navajas said nothing, and Darnell only spoke retail marine
+2's pain and kill lines, which his persona inherits.
+
+**How they play.** `awakeningSquadBarks` (`ContentRepairs.inl`, "The m01
+squad's combat barks") gives each class, at spawn and media precache, the
+chatter `idAI::UpdateChatter` already speaks: a random line every
+`chatter_rate_combat` seconds (14 for Darnell and Tak, 24 for Navajas, who has
+two lines), within a quarter of it, while the speaker has an enemy and is not
+speaking. Content that gives a class chatter of its own keeps it, and
+`g_awakeningContentRepairs 0` leaves the squad as silent as the alpha has it.
+The rows name the alpha's lines and run before the re-voice swap, so each
+character follows its own voice setting.
+
+- **Darnell, 20 lines:** "Strogg!", "Open Fire!", "Let's go!", "Go! Now!",
+  "Take cover!", "Get to cover!", "Move up marines!", "Dekard! You're exposed,
+  get to cover!" and others.
+- **Tak, 8:** "Open Fire!", "Look out!", "Dekard! Look out!", "Take cover!",
+  "Keep moving, we're almost there!", and "I got one!" as his kill
+  announcement (`lipsync_victory`, which the game speaks when he kills).
+- **Navajas, 2:** "Strogg!" (also his bunker call, already repaired) and
+  "Strogg incoming!".
+- **The beach turrets:** with a `monster_q4x_beach_turret` as the enemy,
+  Darnell and Tak speak the calls written for them
+  (`lipsync_chatter_turret`): "The Strogg turrets are on us, get down!",
+  "Hold on, we need to stay back until those fire positions are off of us",
+  "We need to move while they are reloading!", "They're reloading, go!",
+  "Dekard, we need cover!".
+- **They wait.** `Awakening_SquadChatter` holds a bark while a squadmate within
+  1200 units is speaking or the radio is on the air
+  (`idFuncRadioChatter::IsPlaying`), then tries again in two to four seconds,
+  so the barks never talk over the story or each other.
+- **The two lines only openQ4's voices have,** `vo_dar_tre_reloading` and
+  `vo_tak_tre_needocver`, join only while that character's new voice speaks;
+  with the alpha's recordings they would sound the missing-sample tone.
+- **Saves.** `idAI::Restore` now reads the chatter rates from the spawn
+  arguments, as `Spawn` does: they were never saved or reset, so after a load
+  they held whatever the freshly allocated object's memory did, for every
+  chattering AI, retail's monsters included. A save made before this change
+  has no barks on its squad.
+
+**Left out, with why.** The rest of the m01 lines have no scene in the
+shipped maps:
+
+- *A cover-to-cover run under the beach turrets:* Darnell's "This channel is
+  directly in line with the Strogg turrets", "They'll tear us to shreds unless
+  we move while they reload", "Moving", "I'm moving", "Hold on!", "Everybody
+  stop!", "Dekard, what are you doing?", "Ok, get ready to move", and Tak's
+  "Moving", "I'm moving", "Dekard! Stop!", "Dekards goin for it!", "Right
+  behind you Dekard!", "Go Atlas!". The script has the run
+  (`m04_trench_unit1_seq_4_team_run_up`), but no trigger calls it.
+- *Lifting a fallen harvester's leg:* "Harvester!", "Get Down! Harvester!",
+  "We need to move this harvester leg!", "On three...", "Again, on three...",
+  the efforts, "Got it! Let's go!", "Dekard, come on, let's go!", "Dekard,
+  behind you, keep us covered!", "Dekard, keep us covered while we move this
+  walker!", and Tak's "Shit! That walker is blocking our path!", "Damn, it's
+  stuck in the ground, lift it up!", "Leg is moved! Let's go!". The maps have
+  the wreck only as scenery.
+- *A security-door lockout:* Tak's twelve lines from "This security door
+  can't be opened from here" to "Ok, opening the door!", with "Not from here.
+  This terminal is shot." and "Dekard, you can clear this fire with that
+  Strogg cold fire weapon". The shipped building has the freeze-gun fire
+  puzzle, which plays its own lines.
+- *A door breach and a debris exchange:* Navajas's "It looks like Atlas
+  almost breached this door...", "Tak, once the walker is repaired, I'll blow
+  the door", "Thats it. Door is ready!", "Blowing the door!", "Dekard, move
+  away from the charges!", "Those charges are live, get back!", "Damn. You
+  take care of this one too, Tak?", "Then we do it my way...", "Not unless you
+  want this entire area to cave in", "I'll stay here and keep Tak covered",
+  and Tak's "Navajas, can you clear this debris?". The shipped tunnels have
+  him blow the walkers' blockers, with his charge calls over the radio. The
+  two charge warnings could play there if the player stands near a charge;
+  that needs a script and a distance check, so it is left for a later pass.
+- *Earlier takes and finding Razor 16:* lines whose scene plays another take
+  (Darnell's "Dekard! Here!" beside "Dekard! Over here!", Tak's "Almost there."
+  and "Keep them off me!", the walker-repair alternates "Nah, the weapon and
+  guidance systems..." and "Walkers nearly functional, Sir"), and the
+  crashed-dropship find ("Lieutenant, we've located the Razor 16 dropship",
+  "This must be Razor 16", "It's nearly destroyed", "There it is") that the
+  maps have no stop for.
+- *Calls with no moment of their own:* Darnell's "The squad is dead ahead",
+  "Atlas is moving to flank!", "Yes sir."; Tak's "Dekard!", "Dekard, This
+  way!", "Got it.", "Dekard, you're good to go...", "Turret disabled!".
+
+Validation, hidden, no sound device (`ALSOFT_DRIVERS=null`, `s_volume 0`),
+`s_showStartSound` and `s_logSpeech`, a game module built from this tree
+(`.tmp/runtime/awakening-m01`), kit `.tmp/voice/m01barks` (untracked):
+
+| Probe | Result |
+| --- | --- |
+| `t1on` | The landing zone fight (trench 1): Tak plays `oq4_vo_tak_kpmov2`, `_openfr1`, `_tkcov2`, `_deklkout1` and Darnell `oq4_vo_darn_tkcov`, `oq4_vo_dar_tre_moveup`, `oq4_vo_darn_keepmov`, about one call every seven seconds, none over another's line. |
+| `t1off` | The three voice settings at 0: the same fight plays the alpha's `vo_darn_*` and `vo_tak_*` takes; Darnell has 21 barks and Tak 9, without the two openQ4-only lines. |
+| `t2turret` | The last trench (trench 2), Darnell against the beach turrets: `oq4_vo_dar_tre_reloading` and `oq4_vo_darn_strggturrdwn`. |
+| `t2nav` | The stairwell fight (trench 2): Navajas plays `oq4_vo_nava_strgg1` and `oq4_vo_nava_strgincom1`, Tak his barks. |
+| `t2nav2` / `t2load` | A trench 2 save restored in a fresh process: Navajas's `oq4_vo_nava_strgincom1` and Tak's `oq4_vo_tak_lookout1` against newly spawned Strogg. A save made after a console `script` command does not load (the program lists a file named `console` it cannot recompile), so the save probe uses none. |
+
+**Limits.**
+
+- Nothing has been listened to.
+- Darnell's persona still gives him retail marine 2's pain, death and kill
+  barks (`vo_9_11_*`), so in a fight he speaks in two voices, as Strauss
+  does by the user's choice; whether to replace them is the user's call.
+- Tak's kill line was not seen in a probe: the game announces a kill one time
+  in five.
+- Vulkan, Linux and macOS were not run.
+
 ## The Awakening in English (29 November 2026)
 
 **Decision (the user, 29 November 2026):** openQ4's voices follow retail

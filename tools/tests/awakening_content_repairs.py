@@ -378,6 +378,38 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
     if len(tables["m01lines"]) != len(set(tables["m01lines"])):
         raise AssertionError(f"{M01_RADIO_SCRIPT}: a draft line is placed twice")
 
+    # The m01 squad's combat barks: chatter the classes lack, added on the map
+    # entity before the re-voice swap, waiting for squadmates and the radio.
+    tables["squadbarks"] = table(source, "awakeningSquadBarks", 3)
+    tables["squadrates"] = table(source, "awakeningSquadChatterRates", 2)
+    start = source.find("awakeningSquadBarks[] = {")
+    flags = re.findall(r'\{\s*"[^"]*",\s*"[^"]*",\s*"[^"]*",\s*(true|false)\s*\}', source[start:source.find("\n};", start)])
+    if len(flags) != len(tables["squadbarks"]):
+        raise AssertionError("awakeningSquadBarks: every row needs its recorded-only-in-openQ4 flag")
+    tables["squadbarks"] = [row + (flag,) for row, flag in zip(tables["squadbarks"], flags)]
+    if len({row[:3] for row in tables["squadbarks"]}) != len(tables["squadbarks"]):
+        raise AssertionError("awakeningSquadBarks: a line is listed twice in one family")
+    rated = {row[0] for row in tables["squadrates"]}
+    if rated != {row[0] for row in tables["squadbarks"]}:
+        raise AssertionError("awakeningSquadChatterRates must rate exactly the classes that bark")
+    for classname, family, _, _ in tables["squadbarks"]:
+        if family not in ("lipsync_chatter_combat", "lipsync_chatter_turret", "lipsync_victory"):
+            raise AssertionError(f"awakeningSquadBarks: {classname} '{family}' is no key family the game speaks")
+    body = source[source.find("static void Awakening_AddSquadBarks("):]
+    body = body[:body.find("\n}\n")]
+    require(body, "Awakening_ContentRepairsActive()", "Awakening_AddSquadBarks")
+    require(body, 'args.FindKey( "chatter_rate_combat" ) != NULL', "Awakening_AddSquadBarks")
+    require(body, "Awakening_RevoicedSound( bark.line ) == bark.line", "Awakening_AddSquadBarks")
+    correct = source[source.find("void Awakening_CorrectEntitySounds("):]
+    if not 0 <= correct.find("Awakening_AddSquadBarks( args );") < correct.find("Awakening_SwapRevoicedSounds( args );"):
+        raise AssertionError("the squad's barks must be added before the re-voice swap")
+    require(source, "if ( idFuncRadioChatter::IsPlaying() ) {", "Awakening_SquadChatter")
+    ai = read(ROOT / "src/game/ai/AI.cpp")
+    require(ai, "chatter = Awakening_SquadChatter( this, chatter );", "idAI::UpdateChatter")
+    restore = ai[ai.find("void idAI::Restore("):]
+    require(restore[:restore.find("\n}\n")], 'chatterRateCombat = SEC2MS ( spawnArgs.GetFloat ( "chatter_rate_combat", "0" ) );',
+            "idAI::Restore")
+
     # The finale's revisions 5 and 6 (docs/dev/awakening-missions.md, "M09
     # revision 5" and "M09 revision 6"). Fresh starts compile revision 6; a
     # save keeps the revision it was made with, so revision 5 stays as it is.
@@ -1077,6 +1109,44 @@ def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, ret
             raise AssertionError(f"m01 radio: '{line}' is neither a draft radio call nor an over-the-radio line")
         if line.lower() in content.sounds and not content.has_sample(line):
             raise AssertionError(f"m01 radio: '{line}' is declared without its sample; it would play the missing-sample tone")
+
+    # Each barking class is the m01 squad's, and still has no chatter of its own;
+    # each line is the speaker's own, played by nothing else, and recorded by the
+    # alpha unless the row says only openQ4's voice has it.
+    trench_def = strip_comments(read(awakening / "def/levels/m01_stranarus_trench.def"))
+    # the generated <mission>_vo scripts wrap every line and no map runs them
+    scripts = "\n".join(strip_comments(read(path)).lower() for folder in ("scripts", "maps/game")
+                        for path in (awakening / folder).rglob("*.script") if not path.stem.endswith("_vo"))
+    scripts += "\n".join(strip_comments(read(path)).lower()
+                         for path in (ROOT / "content/baseoq4/pak3/scripts").rglob("*.script"))
+    revoiced = "\n".join(read(path) for path in (ROOT / "content/baseoq4/pak3/sound").glob("openq4_*.sndshd"))
+    for classname, family, line, flag in tables["squadbarks"]:
+        if not re.search(r"^\s*entityDef\s+" + re.escape(classname) + r"\s*\{", trench_def, re.M):
+            raise AssertionError(f"squad barks: '{classname}' is not a class of m01_stranarus_trench.def")
+        keys = content.keys(classname)
+        if "chatter_rate_combat" in keys or any(key.startswith(family) for key in keys):
+            raise AssertionError(f"squad barks: {classname} has '{family}' keys of its own; the rows are obsolete")
+        speaker = {"m01_darnell": "darnell", "m01_tak": "tak", "m01_navajas": "navajas"}[classname]
+        persona = content.keys(keys.get("def_persona", ""))
+        if any(key.startswith(family) for key in persona) and family != "lipsync_chatter_turret":
+            raise AssertionError(f"squad barks: {classname}'s persona already speaks '{family}'")
+        if line.lower() not in content.sounds:
+            raise AssertionError(f"squad barks: '{line}' is not declared")
+        if content.has_sample(line) == (flag == "true"):
+            raise AssertionError(f"squad barks: '{line}' is {'' if flag == 'true' else 'not '}recorded by the alpha; fix its flag")
+        # the generated _vo definitions key every line as lipsync_<name>; a
+        # script speaking that key, or any other key holding the line, plays it
+        generated = "lipsync_" + line.lower()[3:]
+        holders = {key for keys in content.defs.values() for key, value in keys.items() if value.lower() == line.lower()}
+        if f'"{line.lower()}"' in scripts or any(f'"{key}"' in scripts for key in holders) or holders - {generated}:
+            raise AssertionError(f"squad barks: something already plays '{line}'")
+        if not re.search(r"^sound\s+oq4_" + re.escape(line) + r"\s*\{", revoiced, re.M | re.I):
+            raise AssertionError(f"squad barks: '{line}' has no oq4_ declaration in openQ4's voices")
+        if f"openq4_{speaker}" not in [path.stem for path in (ROOT / "content/baseoq4/pak3/sound").glob("openq4_*.sndshd")
+                                      if re.search(r"^sound\s+oq4_" + re.escape(line) + r"\s*\{", read(path), re.M | re.I)]:
+            raise AssertionError(f"squad barks: '{line}' is not {speaker}'s line")
+    if "monster_q4x_beach_turret" not in content.defs:
+        raise AssertionError("squad barks: the beach turret class the turret calls follow is gone")
 
     for written, counterpart, pair_left, pair_right in tables["mirrored"]:
         owner, user = JOINT_MODELS[written]

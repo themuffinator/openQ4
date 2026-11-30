@@ -4298,6 +4298,16 @@ void idFuncRadioChatter::Event_IsActive( void ) {
 
 /*
 ================
+idFuncRadioChatter::IsPlaying
+================
+*/
+bool idFuncRadioChatter::IsPlaying( void ) {
+	const idFuncRadioChatter *radio = lastRadioChatter.GetEntity();
+	return radio != NULL && radio->isActive;
+}
+
+/*
+================
 idFuncRadioChatter::RepeatLast
 ================
 */

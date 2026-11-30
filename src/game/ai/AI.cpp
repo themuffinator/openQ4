@@ -502,6 +502,11 @@ void idAI::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( chatterTime );
 //	savefile->ReadInt( chatterRateCombat );		// Don't save
 //	savefile->ReadInt( chatterRateIdle );		// Don't save
+	// openQ4: not saved, so restore them from the spawn arguments as Spawn
+	// reads them; a loaded game otherwise chattered at whatever rate the new
+	// object's memory held
+	chatterRateIdle	  = SEC2MS ( spawnArgs.GetFloat ( "chatter_rate_idle", "0" ) );
+	chatterRateCombat = SEC2MS ( spawnArgs.GetFloat ( "chatter_rate_combat", "0" ) );
 	savefile->ReadInt( i );
 	talkState = static_cast<talkState_t>( i );
 	talkTarget.Restore( savefile );
@@ -3671,6 +3676,13 @@ void idAI::UpdateChatter ( void ) {
 
 	// Start chattering, but not if he's already speaking.  And he might already be speaking because he was scripted to do so.
 	if ( chatterTime > 0 && !IsSpeaking() ) {
+		// openQ4: the Awakening's m01 squad waits for squadmates and the radio,
+		// and has its own calls for the beach turrets
+		chatter = Awakening_SquadChatter( this, chatter );
+		if ( !chatter ) {
+			chatterTime = gameLocal.time + 2000 + gameLocal.random.RandomInt( 2000 );
+			return;
+		}
 		Speak ( chatter, true );
 	}
 

@@ -392,6 +392,10 @@ Completion substeps must keep three forms of evidence distinct:
   Markswell presses Dekard on the m03 cargo fire with a new line. Open: the
   two m08 lines recorded but undeclared need their words. See
   [Every character's sounds, checked](../voice-generation-breakdown.md#every-characters-sounds-checked-29-november-2026).
+  m01 combat barks, 30 November (user's request): 29 unplayed trench lines
+  become the squad's combat chatter in both m01 maps, with turret calls and
+  Tak's kill line; the rest have no scene and are listed as left out. See
+  [The m01 squad's combat barks](../voice-generation-breakdown.md#the-m01-squads-combat-barks-30-november-2026).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

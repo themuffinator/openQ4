@@ -596,6 +596,24 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## The squad calls out in the trench fighting, 30 November 2026
+
+- **Darnell, Tak and Navajas call out in combat in the first mission.** In
+  both trench maps they shout warnings and orders during firefights ("Take
+  cover!", "Open Fire!", "Strogg incoming!", "Keep moving, we're almost
+  there!"), and Darnell and Tak have their own calls when the beach turrets pin
+  them down ("They're reloading, go!"). 29 of these lines were written for the
+  trenches and never played; they speak in the new voices.
+- **They never talk over the story.** A call waits while a squadmate nearby is
+  speaking or the radio is on.
+- **Loaded games keep their chatter on schedule.** How often characters and
+  monsters chatter was not restored with a saved game, so after a load it was
+  left to chance; it now comes back as the level set it.
+- With `g_awakeningDarnellVoice`, `g_awakeningTakVoice` or
+  `g_awakeningNavajasVoice` at 0 the calls play the alpha's own recordings.
+- Evidence: hidden probes of both maps, with the settings on and off, and
+  against the turrets. `awakening_content_repairs.py` checks each line.
+
 ## Squadmates answer when you talk to them, and Markswell presses you on the fire, 29 November 2026
 
 - **Talking to your squad in the trenches works.** In the first mission,

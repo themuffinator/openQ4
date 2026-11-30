@@ -941,6 +941,8 @@ public:
 	void				Restore( idRestoreGame *savefile );
 
 	static void			RepeatLast ( void );
+	// openQ4: whether the last radio call is still on the air
+	static bool			IsPlaying( void );
 
 private:
 	static idEntityPtr<idFuncRadioChatter> lastRadioChatter;
