@@ -246,25 +246,132 @@ enum announcerSound_t {
 	AS_TOURNEY_FINAL_MATCH,
 	AS_GENERAL_TEAM_AMMOREGEN,
 	AS_GENERAL_TEAM_DOUBLER,
+
+	// openQ4 BEGIN
+	// Events only the openQ4 announcer voices (g_announcer 1: content/baseoq4/
+	// pak0/sound/openq4_announcer.sndshd).  Each names a stock cue to fall back
+	// on in announcerSoundInfo[]; with Quake 4's announcer chosen, a cue with no
+	// fallback stays silent, exactly as retail is.  ReceiveAnnouncer reads one
+	// byte, so the total must stay under 256.
+	AS_ROUND_1,							// AS_ROUND_1 + n - 1 is round n, to twenty
+	AS_ROUND_20 = AS_ROUND_1 + 19,
+	AS_ROUND_FINAL,
+	AS_MATCH_POINT,
+	AS_ROUND_YOU_WIN,
+	AS_ROUND_YOU_LOSE,
+	AS_ROUND_DRAW,
+	AS_ROUND_MARINES_WIN,
+	AS_ROUND_STROGG_WIN,
+	AS_MATCH_LAST_STANDING,
+	AS_ONE_ENEMY_LEFT,
+	AS_MATCH_OVERTIME,
+	AS_MATCH_OVERTIME_2,
+	AS_MATCH_OVERTIME_3,
+	AS_MATCH_MARINES_WIN,
+	AS_MATCH_STROGG_WIN,
+	AS_MATCH_DRAWN,
+	AS_MATCH_ABORTED,
+	AS_MATCH_FORFEIT,
+	AS_MATCH_MERCY_RULE,
+	AS_MATCH_TIMEOUT,
+	AS_MATCH_PAUSED,
+	AS_MATCH_RESUMED,
+	AS_PLAYER_DISCONNECTED,
+	AS_CTF_MARINES_HAVE_FLAG,
+	AS_CTF_STROGG_HAVE_FLAG,
+	AS_CTF_MARINE_FLAG_DROPPED,
+	AS_CTF_STROGG_FLAG_DROPPED,
+	AS_CTF_MARINE_FLAG_RETURNED,
+	AS_CTF_STROGG_FLAG_RETURNED,
+	AS_TEAM_MARINES_SCORE,
+	AS_TEAM_STROGG_SCORE,
+	AS_GENERAL_ARMOR_REGEN,
+	AS_QUAD_LOOSE,
+	AS_QUAD_HOG,
+	AS_THIRTY_SECONDS,
+	AS_TEN_SECONDS,
+	AS_ONE_CAPTURE_LEFT,
+	AS_VOTE_NEXT_MAP,
+	AS_FROZEN,
+	AS_THAWED,
+	AS_TEAMMATE_FROZEN,
+	AS_GENERAL_ADRENALINE,
+	AS_GENERAL_WARMUP,
+	AS_WAITING_FOR_PLAYERS,
+	AS_TIMELIMIT_HIT,
+	AS_FRAGLIMIT_HIT,
+	AS_CAPTURELIMIT_HIT,
+	AS_ROUND_TIMES_UP,
+	AS_TELEFRAG,
+	AS_COIN_HEADS,
+	AS_COIN_TAILS,
+	AS_TEAMS_SHUFFLED,
+	AS_TIMEOUT_MARINES,
+	AS_TIMEOUT_STROGG,
+	AS_SERIES_MARINES_WIN,
+	AS_SERIES_STROGG_WIN,
+	AS_ONEFLAG_DROPPED,
+	AS_ONEFLAG_RETURNED,
+	AS_DZ_TEAM_CONTROLS,
+	AS_DZ_ENEMY_CONTROLS,
+	AS_DZ_CONTESTED,
+	AS_DZ_NEUTRAL,
+	AS_DZ_GET_TO_ZONE,
+	AS_DZ_MARINES_CONTROL,
+	AS_DZ_STROGG_CONTROL,
+	AS_TEAMMATE_THAWED,
+	AS_SWITCHED_SIDES,
+	AS_NEW_CHALLENGER,
+	AS_UP_NEXT,
+	AS_TOURNEY_BYE,
+	AS_GENERAL_TEAM_REGEN,
+	AS_GENERAL_GUARD,
+	AS_GENERAL_SCOUT,
+	AS_GENERAL_DOUBLER,
+	AS_GENERAL_AMMOREGEN,
+	AS_HORDE_WAVE_1,					// AS_HORDE_WAVE_1 + n - 1 is wave n, to twenty
+	AS_HORDE_WAVE_20 = AS_HORDE_WAVE_1 + 19,
+	AS_HORDE_FINAL_WAVE,
+	AS_HORDE_WAVE_CLEARED,
+	AS_HORDE_DEFEAT,
+	AS_HORDE_VICTORY,
+	AS_HORDE_BOSS_WAVE,
+	AS_HORDE_BOSS_DEFEATED,
+	AS_HORDE_BOSS_GLADIATOR,
+	AS_HORDE_BOSS_HEAVY_HOVER_TANK,
+	AS_HORDE_BOSS_NETWORK_GUARDIAN,
+	AS_HORDE_BOSS_MAKRON,
+	AS_HORDE_BOSS_VALKARYNE,
+	AS_HORDE_BOSS_PAIN_LORD,
+	AS_HORDE_CHAMPION,
+	AS_HORDE_SWARM,
+	AS_HORDE_CLOSING_IN,
+	AS_HORDE_HEAVY_ASSAULT,
+	AS_HORDE_FLAWLESS,
+	AS_HORDE_BACK_IN_FIGHT,
+	AS_HORDE_LAST_LIFE,
+	AS_HORDE_OUT_UNTIL_NEXT,
+	// openQ4 END
 	AS_NUM_SOUNDS
 };
 
 // openQ4 BEGIN
-// Announcer events for the modes carried over from Quake Live.  Quake 4 ships
-// no round, overtime or elimination voice-overs, and openQ4's rule is to run
-// on the retail assets, so these are aliases onto stock clips rather than new
-// announcerSound_t values.  announcerSoundDefs[] is index-parallel with no
-// compile-time check, so aliasing also avoids the easiest way to break it.
-// Point these at dedicated shaders if a voice pack ever ships.
+static_assert( AS_NUM_SOUNDS <= 256, "ReceiveAnnouncer sends an announcer cue as one byte" );
+
+// The cues Quake 4 already had a line for.
 const announcerSound_t AS_ROUND_PREPARE			= AS_GENERAL_PREPARE_TO_FIGHT;
 const announcerSound_t AS_ROUND_FIGHT			= AS_GENERAL_FIGHT;
-const announcerSound_t AS_ROUND_YOU_WIN			= AS_TEAM_YOU_SCORE;
-const announcerSound_t AS_ROUND_YOU_LOSE		= AS_TEAM_ENEMY_SCORES;
-const announcerSound_t AS_ROUND_DRAW			= AS_TEAM_TEAMS_TIED;
-const announcerSound_t AS_MATCH_OVERTIME		= AS_GENERAL_SUDDEN_DEATH;
-const announcerSound_t AS_MATCH_LAST_STANDING	= AS_GENERAL_ONE_FRAG;
 const announcerSound_t AS_OBJECTIVE_ATTACKED	= AS_CTF_ENEMY_HAS_FLAG;
 const announcerSound_t AS_OBJECTIVE_SECURED		= AS_CTF_YOUR_FLAG_RETURNED;
+
+// One announcer cue: the sound Quake 4's announcer plays (NULL for an event it
+// never voiced), the openQ4 announcer's line, and the stock cue an openQ4-only
+// event falls back on with Quake 4's announcer chosen (AS_NUM_SOUNDS: none).
+typedef struct announcerSoundInfo_s {
+	const char *		stock;
+	const char *		openq4;
+	announcerSound_t	stockFallback;
+} announcerSoundInfo_t;
 
 // Localized team name and colour escape, used by every message that names a
 // team.  Quake 4's teams are Marine and Strogg, which stand in for Quake
@@ -569,6 +676,17 @@ public:
 	void			AnnounceTo( int to, announcerSound_t sound );
 	void			AnnounceToTeam( int team, announcerSound_t sound );
 	void			ReceiveAnnouncer( const idBitMsg &msg );
+	// openQ4: the cue's sound in the chosen announcer (g_announcer), or NULL when
+	// that announcer has no line for it.  AnnouncerSound does the same for a
+	// sound Quake 4 plays outside the queue (the in-game award voices).
+	const idSoundShader *	AnnouncerShader( announcerSound_t sound ) const;
+	static const idSoundShader *	AnnouncerSound( const idSoundShader *stock );
+	// Each side's cue for a team event: the local player's team hears its own,
+	// the other side the opposite, and a spectator the cue naming the team.
+	void			AnnounceTeamEvent( int team, announcerSound_t own, announcerSound_t other,
+										announcerSound_t marines, announcerSound_t strogg, int to = -1 );
+	// The round countdown's call: round n, match point or final round.
+	announcerSound_t	RoundCountdownCue( int roundNumber ) const;
 
 	// authoritative ready state, set from the client's reliable ready message
 	void			ServerSetPlayerReady( int clientNum, bool ready );
@@ -1962,7 +2080,8 @@ private:
 	idLinkList<announcerSoundNode_t>	announcerSoundQueue;
 	announcerSound_t					lastAnnouncerSound;
 
-	static const char* announcerSoundDefs[ AS_NUM_SOUNDS ];
+	// sized by its definition, so a missing entry fails the static_assert in AnnouncerShader
+	static const announcerSoundInfo_t announcerSoundInfo[];
 
 	float			announcerPlayTime;
 

@@ -10,6 +10,16 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **A new multiplayer announcer that calls the whole match.** openQ4 has its
+  own announcer, a deep, commanding voice that says everything Quake 4's did
+  and much that it left silent: the round number, match point and the final
+  round, round wins and losses, overtime, forfeits, timeouts and pauses, who
+  controls the DeadZone, One Flag CTF's flag, Freeze Tag freezes and thaws,
+  the Quad Hog, the last thirty and ten seconds, and every power-up. A tied
+  team match is now called a draw instead of telling one side it won, and
+  spectators hear which team scored or won. Prefer the original voice? Pick
+  **Quake 4** under **Announcer** on Player Setup's HUD tab.
+
 - **A modern console you can use with a controller.** The console now drops
   down as a clean, translucent panel in the style of the new menus, with sharp
   scalable text in colour, a proper scrollbar, a completion list that shows
@@ -544,6 +554,10 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Upgrade Notes
 
+- **Multiplayer has a new announcer voice by default.** To keep Quake 4's
+  original announcer, open Multiplayer, then Player Setup, and on the HUD tab
+  set **Announcer** to **Quake 4** (or `g_announcer 0` in the console).
+
 - **3D headphone audio (HRTF) is now off unless you choose it.** If you had
   **Headphone HRTF** on Auto, which was the default, it is moved to Off once. To
   have it back, open Settings, then Audio, and set **Headphone HRTF** to **On**
@@ -634,6 +648,16 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **A new multiplayer announcer.** An original openQ4 voice records the
+  whole announcer set and voices events Quake 4 left silent or told with the
+  wrong line: round numbers, match point, round and match results for players
+  and spectators, overtime, forfeit, mercy rule, abort, timeouts and pauses,
+  CTF for spectators, One Flag CTF's neutral flag, DeadZone control, Freeze
+  Tag, the Quad Hog, the CTF power-ups and adrenaline, the last thirty and
+  ten seconds, limits, telefrags, coin tosses and team shuffles. The awards
+  use it too. A tied team match no longer tells the Strogg they won.
+  **Announcer** on Player Setup's HUD tab (`g_announcer`) switches back to
+  Quake 4's, which plays exactly what it did before.
 - **The Awakening's grenade launcher upgrade no longer hurts you from afar.**
   The upgraded launcher's wide blast hurt you even when the grenade went off
   far away: a burst 450 units off cost about 40 health. Your own blast now

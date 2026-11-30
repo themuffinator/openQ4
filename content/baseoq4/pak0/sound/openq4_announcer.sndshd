@@ -1,0 +1,2084 @@
+// The openQ4 multiplayer announcer: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> plays in place of retail's <name> while g_announcer is 1;
+// names retail never had are events only this announcer voices.
+
+sound oq4_announce_round_1 {
+	description	"<Announcer:> Round one"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_1.ogg
+}
+
+sound oq4_announce_round_2 {
+	description	"<Announcer:> Round two"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_2.ogg
+}
+
+sound oq4_announce_round_3 {
+	description	"<Announcer:> Round three"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_3.ogg
+}
+
+sound oq4_announce_round_4 {
+	description	"<Announcer:> Round four"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_4.ogg
+}
+
+sound oq4_announce_round_5 {
+	description	"<Announcer:> Round five"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_5.ogg
+}
+
+sound oq4_announce_round_6 {
+	description	"<Announcer:> Round six"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_6.ogg
+}
+
+sound oq4_announce_round_7 {
+	description	"<Announcer:> Round seven"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_7.ogg
+}
+
+sound oq4_announce_round_8 {
+	description	"<Announcer:> Round eight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_8.ogg
+}
+
+sound oq4_announce_round_9 {
+	description	"<Announcer:> Round nine"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_9.ogg
+}
+
+sound oq4_announce_round_10 {
+	description	"<Announcer:> Round ten"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_10.ogg
+}
+
+sound oq4_announce_round_11 {
+	description	"<Announcer:> Round eleven"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_11.ogg
+}
+
+sound oq4_announce_round_12 {
+	description	"<Announcer:> Round twelve"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_12.ogg
+}
+
+sound oq4_announce_round_13 {
+	description	"<Announcer:> Round thirteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_13.ogg
+}
+
+sound oq4_announce_round_14 {
+	description	"<Announcer:> Round fourteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_14.ogg
+}
+
+sound oq4_announce_round_15 {
+	description	"<Announcer:> Round fifteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_15.ogg
+}
+
+sound oq4_announce_round_16 {
+	description	"<Announcer:> Round sixteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_16.ogg
+}
+
+sound oq4_announce_round_17 {
+	description	"<Announcer:> Round seventeen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_17.ogg
+}
+
+sound oq4_announce_round_18 {
+	description	"<Announcer:> Round eighteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_18.ogg
+}
+
+sound oq4_announce_round_19 {
+	description	"<Announcer:> Round nineteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_19.ogg
+}
+
+sound oq4_announce_round_20 {
+	description	"<Announcer:> Round twenty"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_20.ogg
+}
+
+sound oq4_announce_round_final {
+	description	"<Announcer:> Final round"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_final.ogg
+}
+
+sound oq4_announce_match_point {
+	description	"<Announcer:> Match point"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_point.ogg
+}
+
+sound oq4_announce_round_won {
+	description	"<Announcer:> Round won"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_won.ogg
+}
+
+sound oq4_announce_round_lost {
+	description	"<Announcer:> Round lost"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_lost.ogg
+}
+
+sound oq4_announce_round_draw {
+	description	"<Announcer:> Round draw"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_draw.ogg
+}
+
+sound oq4_announce_round_marines_win {
+	description	"<Announcer:> Marines win the round"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_marines_win.ogg
+}
+
+sound oq4_announce_round_strogg_win {
+	description	"<Announcer:> Strogg win the round"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_strogg_win.ogg
+}
+
+sound oq4_announce_last_standing {
+	description	"<Announcer:> Last one standing"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/last_standing.ogg
+}
+
+sound oq4_announce_one_enemy_left {
+	description	"<Announcer:> One enemy remaining"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/one_enemy_left.ogg
+}
+
+sound oq4_announce_overtime {
+	description	"<Announcer:> Overtime!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/overtime.ogg
+}
+
+sound oq4_announce_match_marines_win {
+	description	"<Announcer:> Marines win the match"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_marines_win.ogg
+}
+
+sound oq4_announce_match_strogg_win {
+	description	"<Announcer:> Strogg win the match"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_strogg_win.ogg
+}
+
+sound oq4_announce_match_draw {
+	description	"<Announcer:> Match drawn"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_draw.ogg
+}
+
+sound oq4_announce_match_aborted {
+	description	"<Announcer:> Match aborted"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_aborted.ogg
+}
+
+sound oq4_announce_forfeit {
+	description	"<Announcer:> Forfeit"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/forfeit.ogg
+}
+
+sound oq4_announce_mercy_rule {
+	description	"<Announcer:> Mercy rule"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/mercy_rule.ogg
+}
+
+sound oq4_announce_timeout {
+	description	"<Announcer:> Timeout"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/timeout.ogg
+}
+
+sound oq4_announce_match_paused {
+	description	"<Announcer:> Match paused"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_paused.ogg
+}
+
+sound oq4_announce_match_resumed {
+	description	"<Announcer:> Match resumed"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_resumed.ogg
+}
+
+sound oq4_announce_player_disconnected {
+	description	"<Announcer:> Player disconnected"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/player_disconnected.ogg
+}
+
+sound oq4_announce_flag_marines_have {
+	description	"<Announcer:> Marines have the flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_marines_have.ogg
+}
+
+sound oq4_announce_flag_strogg_have {
+	description	"<Announcer:> Strogg have the flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_strogg_have.ogg
+}
+
+sound oq4_announce_flag_marines_dropped {
+	description	"<Announcer:> Marine flag dropped"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_marines_dropped.ogg
+}
+
+sound oq4_announce_flag_strogg_dropped {
+	description	"<Announcer:> Strogg flag dropped"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_strogg_dropped.ogg
+}
+
+sound oq4_announce_flag_marines_returned {
+	description	"<Announcer:> Marine flag returned"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_marines_returned.ogg
+}
+
+sound oq4_announce_flag_strogg_returned {
+	description	"<Announcer:> Strogg flag returned"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/flag_strogg_returned.ogg
+}
+
+sound oq4_announce_marines_score {
+	description	"<Announcer:> Marines score"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/marines_score.ogg
+}
+
+sound oq4_announce_strogg_score {
+	description	"<Announcer:> Strogg score"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/strogg_score.ogg
+}
+
+sound oq4_announce_armor_regeneration {
+	description	"<Announcer:> Armor regeneration"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/armor_regeneration.ogg
+}
+
+sound oq4_announce_quad_loose {
+	description	"<Announcer:> Quad Damage is loose"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/quad_loose.ogg
+}
+
+sound oq4_announce_quad_hog {
+	description	"<Announcer:> You are the Quad Hog"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/quad_hog.ogg
+}
+
+sound oq4_announce_thirty_seconds {
+	description	"<Announcer:> Thirty seconds"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/thirty_seconds.ogg
+}
+
+sound oq4_announce_ten_seconds {
+	description	"<Announcer:> Ten seconds"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/ten_seconds.ogg
+}
+
+sound oq4_announce_overtime_2 {
+	description	"<Announcer:> Second overtime"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/overtime_2.ogg
+}
+
+sound oq4_announce_overtime_3 {
+	description	"<Announcer:> Third overtime"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/overtime_3.ogg
+}
+
+sound oq4_announce_one_capture_left {
+	description	"<Announcer:> One capture remaining"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/one_capture_left.ogg
+}
+
+sound oq4_announce_vote_next_map {
+	description	"<Announcer:> Vote for the next map"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/vote_next_map.ogg
+}
+
+sound oq4_announce_you_are_frozen {
+	description	"<Announcer:> You've been frozen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/you_are_frozen.ogg
+}
+
+sound oq4_announce_thawed {
+	description	"<Announcer:> Thawed"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/thawed.ogg
+}
+
+sound oq4_announce_teammate_frozen {
+	description	"<Announcer:> Teammate frozen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/teammate_frozen.ogg
+}
+
+sound oq4_announce_adrenaline {
+	description	"<Announcer:> Adrenaline"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/adrenaline.ogg
+}
+
+sound oq4_announce_name_deathmatch {
+	description	"<Announcer:> Deathmatch"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_deathmatch.ogg
+}
+
+sound oq4_announce_name_team_deathmatch {
+	description	"<Announcer:> Team Deathmatch"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_team_deathmatch.ogg
+}
+
+sound oq4_announce_name_tourney {
+	description	"<Announcer:> Tourney"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_tourney.ogg
+}
+
+sound oq4_announce_name_duel {
+	description	"<Announcer:> Duel"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_duel.ogg
+}
+
+sound oq4_announce_name_capture_the_flag {
+	description	"<Announcer:> Capture the Flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_capture_the_flag.ogg
+}
+
+sound oq4_announce_name_one_flag_ctf {
+	description	"<Announcer:> One Flag CTF"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_one_flag_ctf.ogg
+}
+
+sound oq4_announce_name_arena_ctf {
+	description	"<Announcer:> Arena CTF"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_arena_ctf.ogg
+}
+
+sound oq4_announce_name_deadzone {
+	description	"<Announcer:> DeadZone"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_deadzone.ogg
+}
+
+sound oq4_announce_name_clan_arena {
+	description	"<Announcer:> Clan Arena"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_clan_arena.ogg
+}
+
+sound oq4_announce_name_freeze_tag {
+	description	"<Announcer:> Freeze Tag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_freeze_tag.ogg
+}
+
+sound oq4_announce_name_red_rover {
+	description	"<Announcer:> Red Rover"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_red_rover.ogg
+}
+
+sound oq4_announce_name_instagib {
+	description	"<Announcer:> Instagib"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_instagib.ogg
+}
+
+sound oq4_announce_name_quad_hog {
+	description	"<Announcer:> Quad Hog"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_quad_hog.ogg
+}
+
+sound oq4_announce_name_vampiric_damage {
+	description	"<Announcer:> Vampiric Damage"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_vampiric_damage.ogg
+}
+
+sound oq4_announce_name_weapons_frenzy {
+	description	"<Announcer:> Weapons Frenzy"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_weapons_frenzy.ogg
+}
+
+sound oq4_announce_name_rocket_arena {
+	description	"<Announcer:> Rocket Arena"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_rocket_arena.ogg
+}
+
+sound oq4_announce_name_rail_arena {
+	description	"<Announcer:> Rail Arena"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_rail_arena.ogg
+}
+
+sound oq4_announce_name_nadefest {
+	description	"<Announcer:> NadeFest"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_nadefest.ogg
+}
+
+sound oq4_announce_name_classic {
+	description	"<Announcer:> Classic"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_classic.ogg
+}
+
+sound oq4_announce_name_instagib_ctf {
+	description	"<Announcer:> Instagib CTF"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_instagib_ctf.ogg
+}
+
+sound oq4_announce_name_classic_ctf {
+	description	"<Announcer:> Classic CTF"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_classic_ctf.ogg
+}
+
+sound oq4_announce_award_lemming {
+	description	"<Announcer:> Lemming"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_lemming.ogg
+}
+
+sound oq4_announce_award_rail_master {
+	description	"<Announcer:> Rail Master"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_rail_master.ogg
+}
+
+sound oq4_announce_award_rocket_sauce {
+	description	"<Announcer:> Rocket Sauce"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_rocket_sauce.ogg
+}
+
+sound oq4_announce_award_brawler {
+	description	"<Announcer:> Brawler"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_brawler.ogg
+}
+
+sound oq4_announce_award_sniper {
+	description	"<Announcer:> Sniper"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_sniper.ogg
+}
+
+sound oq4_announce_award_critical_failure {
+	description	"<Announcer:> Critical Failure"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_critical_failure.ogg
+}
+
+sound oq4_announce_award_team_player {
+	description	"<Announcer:> Team Player"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_team_player.ogg
+}
+
+sound oq4_announce_award_accuracy {
+	description	"<Announcer:> Accuracy"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_accuracy.ogg
+}
+
+sound oq4_announce_award_frags {
+	description	"<Announcer:> Frags"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_frags.ogg
+}
+
+sound oq4_announce_award_perfect {
+	description	"<Announcer:> Perfect"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/award_perfect.ogg
+}
+
+sound oq4_announce_general_three {
+	description	"<Announcer:> Three"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_three.ogg
+}
+
+sound oq4_announce_general_two {
+	description	"<Announcer:> Two"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_two.ogg
+}
+
+sound oq4_announce_general_one {
+	description	"<Announcer:> One"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_one.ogg
+}
+
+sound oq4_announce_general_you_win {
+	description	"<Announcer:> You win"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_you_win.ogg
+}
+
+sound oq4_announce_general_you_lose {
+	description	"<Announcer:> You lose"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_you_lose.ogg
+}
+
+sound oq4_announce_general_fight {
+	description	"<Announcer:> Fight!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_fight.ogg
+}
+
+sound oq4_announce_general_sudden_death {
+	description	"<Announcer:> Sudden death"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_sudden_death.ogg
+}
+
+sound oq4_announce_general_vote_failed {
+	description	"<Announcer:> Vote failed"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_vote_failed.ogg
+}
+
+sound oq4_announce_general_vote_now {
+	description	"<Announcer:> Vote now"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_vote_now.ogg
+}
+
+sound oq4_announce_general_vote_passed {
+	description	"<Announcer:> Vote passed"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_vote_passed.ogg
+}
+
+sound oq4_announce_general_one_frag {
+	description	"<Announcer:> One frag left"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_one_frag.ogg
+}
+
+sound oq4_announce_general_two_frags {
+	description	"<Announcer:> Two frags left"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_two_frags.ogg
+}
+
+sound oq4_announce_general_three_frags {
+	description	"<Announcer:> Three frags left"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_three_frags.ogg
+}
+
+sound oq4_announce_general_one_minute {
+	description	"<Announcer:> One minute remaining"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_one_minute.ogg
+}
+
+sound oq4_announce_general_five_minute {
+	description	"<Announcer:> Five minutes remaining"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_five_minute.ogg
+}
+
+sound oq4_announce_general_prepare_to_fight {
+	description	"<Announcer:> Prepare to fight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_prepare_to_fight.ogg
+}
+
+sound oq4_announce_general_quad_damage {
+	description	"<Announcer:> Quad Damage"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_quad_damage.ogg
+}
+
+sound oq4_announce_general_regeneration {
+	description	"<Announcer:> Regeneration"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_regeneration.ogg
+}
+
+sound oq4_announce_general_haste {
+	description	"<Announcer:> Haste"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_haste.ogg
+}
+
+sound oq4_announce_general_invisibility {
+	description	"<Announcer:> Invisibility"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_invisibility.ogg
+}
+
+sound oq4_announce_dm_you_tied_lead {
+	description	"<Announcer:> You are tied for the lead"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tied_lead.ogg
+}
+
+sound oq4_announce_dm_you_have_taken_lead {
+	description	"<Announcer:> You have taken the lead"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_taken_lead.ogg
+}
+
+sound oq4_announce_dm_you_lost_lead {
+	description	"<Announcer:> You have lost the lead"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_lost_lead.ogg
+}
+
+sound oq4_announce_team_enemy_score {
+	description	"<Announcer:> The enemy scores"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_enemy_score.ogg
+}
+
+sound oq4_announce_team_you_score {
+	description	"<Announcer:> You score"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_you_score.ogg
+}
+
+sound oq4_announce_team_teams_tied {
+	description	"<Announcer:> Teams are tied"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_teams_tied.ogg
+}
+
+sound oq4_announce_team_strogg_lead {
+	description	"<Announcer:> Strogg lead"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_strogg_lead.ogg
+}
+
+sound oq4_announce_team_marines_lead {
+	description	"<Announcer:> Marines lead"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_marines_lead.ogg
+}
+
+sound oq4_announce_team_join_marine {
+	description	"<Announcer:> You are on the Marines"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_join_marine.ogg
+}
+
+sound oq4_announce_team_join_strogg {
+	description	"<Announcer:> You are on the Strogg"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_join_strogg.ogg
+}
+
+sound oq4_announce_ctf_you_have_flag {
+	description	"<Announcer:> You have the flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_you_have_flag.ogg
+}
+
+sound oq4_announce_ctf_your_team_has_flag {
+	description	"<Announcer:> Your team has the flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_team_has_flag.ogg
+}
+
+sound oq4_announce_ctf_enemy_has_flag {
+	description	"<Announcer:> The enemy has your flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_enemy_has_flag.ogg
+}
+
+sound oq4_announce_ctf_your_team_drops_flag {
+	description	"<Announcer:> Your team dropped the flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_team_drops.ogg
+}
+
+sound oq4_announce_ctf_enemy_drops_flag {
+	description	"<Announcer:> The enemy dropped your flag"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_enemy_drops.ogg
+}
+
+sound oq4_announce_ctf_your_flag_returned {
+	description	"<Announcer:> Your flag was returned"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_flag_returned.ogg
+}
+
+sound oq4_announce_ctf_enemy_returns_flag {
+	description	"<Announcer:> The enemy flag was returned"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ctf_enemy_returns.ogg
+}
+
+sound oq4_mp_announce_award_capture {
+	description	"<Announcer:> Capture"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_capture.ogg
+}
+
+sound oq4_mp_announce_award_humiliation {
+	description	"<Announcer:> Humiliation"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_humiliation.ogg
+}
+
+sound oq4_mp_announce_award_impressive {
+	description	"<Announcer:> Impressive"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_impressive.ogg
+}
+
+sound oq4_mp_announce_award_excellent {
+	description	"<Announcer:> Excellent"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_excellent.ogg
+}
+
+sound oq4_mp_announce_award_assist {
+	description	"<Announcer:> Assist"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_assist.ogg
+}
+
+sound oq4_mp_announce_award_defense {
+	description	"<Announcer:> Defense"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_defense.ogg
+}
+
+sound oq4_mp_announce_award_combo_kill {
+	description	"<Announcer:> Combo kill"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_combo_kill.ogg
+}
+
+sound oq4_mp_announce_award_rampage {
+	description	"<Announcer:> Rampage"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_rampage.ogg
+}
+
+sound oq4_mp_announce_award_holy_shit {
+	description	"<Announcer:> Holy shit!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_award_holy_shit.ogg
+}
+
+sound oq4_announce_tourney_advance {
+	description	"<Announcer:> You advance"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_advance.ogg
+}
+
+sound oq4_announce_tourney_start {
+	description	"<Announcer:> The tournament begins"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_start.ogg
+}
+
+sound oq4_announce_tourney_done {
+	description	"<Announcer:> The tournament is over"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_done.ogg
+}
+
+sound oq4_announce_tourney_eliminated {
+	description	"<Announcer:> You have been eliminated"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_eliminated.ogg
+}
+
+sound oq4_announce_tourney_won {
+	description	"<Announcer:> You won the tournament"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_won.ogg
+}
+
+sound oq4_announce_tourney_prelims {
+	description	"<Announcer:> Preliminaries"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_prelims.ogg
+}
+
+sound oq4_announce_tourney_quarter_finals {
+	description	"<Announcer:> Quarter finals"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_quarter_finals.ogg
+}
+
+sound oq4_announce_tourney_semi_finals {
+	description	"<Announcer:> Semi finals"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_semi_finals.ogg
+}
+
+sound oq4_announce_tourney_final_match {
+	description	"<Announcer:> Final match"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_final_match.ogg
+}
+
+sound oq4_announce_tourney_join_arena_waiting {
+	description	"<Announcer:> Waiting for an arena"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_waiting.ogg
+}
+
+sound oq4_announce_general_team_ammoregen {
+	description	"<Announcer:> Team ammo regeneration"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_team_ammo_regen.ogg
+}
+
+sound oq4_announce_general_team_doubler {
+	description	"<Announcer:> Team doubler"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_team_doubler.ogg
+}
+
+sound oq4_announce_general_guard {
+	description	"<Announcer:> Guard"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_guard.ogg
+}
+
+sound oq4_announce_general_scout {
+	description	"<Announcer:> Scout"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_scout.ogg
+}
+
+sound oq4_announce_general_doubler {
+	description	"<Announcer:> Doubler"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_doubler.ogg
+}
+
+sound oq4_announce_general_ammoregen {
+	description	"<Announcer:> Ammo regeneration"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_ammo_regen.ogg
+}
+
+sound oq4_announce_tourney_join_arena_one {
+	description	"<Announcer:> Join arena one"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_1.ogg
+}
+
+sound oq4_announce_tourney_join_arena_two {
+	description	"<Announcer:> Join arena two"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_2.ogg
+}
+
+sound oq4_announce_tourney_join_arena_three {
+	description	"<Announcer:> Join arena three"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_3.ogg
+}
+
+sound oq4_announce_tourney_join_arena_four {
+	description	"<Announcer:> Join arena four"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_4.ogg
+}
+
+sound oq4_announce_tourney_join_arena_five {
+	description	"<Announcer:> Join arena five"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_5.ogg
+}
+
+sound oq4_announce_tourney_join_arena_six {
+	description	"<Announcer:> Join arena six"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_6.ogg
+}
+
+sound oq4_announce_tourney_join_arena_seven {
+	description	"<Announcer:> Join arena seven"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_7.ogg
+}
+
+sound oq4_announce_tourney_join_arena_eight {
+	description	"<Announcer:> Join arena eight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/stock_tourney_arena_8.ogg
+}
+
+sound oq4_announce_warmup {
+	description	"<Announcer:> Warmup"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/warmup.ogg
+}
+
+sound oq4_announce_waiting_for_players {
+	description	"<Announcer:> Waiting for players"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/waiting_for_players.ogg
+}
+
+sound oq4_announce_timelimit {
+	description	"<Announcer:> Time limit reached"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/timelimit.ogg
+}
+
+sound oq4_announce_fraglimit {
+	description	"<Announcer:> Frag limit reached"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/fraglimit.ogg
+}
+
+sound oq4_announce_capturelimit {
+	description	"<Announcer:> Capture limit reached"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/capturelimit.ogg
+}
+
+sound oq4_announce_times_up {
+	description	"<Announcer:> Time's up"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/times_up.ogg
+}
+
+sound oq4_announce_telefrag {
+	description	"<Announcer:> Telefrag!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/telefrag.ogg
+}
+
+sound oq4_announce_coin_heads {
+	description	"<Announcer:> Heads"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/coin_heads.ogg
+}
+
+sound oq4_announce_coin_tails {
+	description	"<Announcer:> Tails"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/coin_tails.ogg
+}
+
+sound oq4_announce_teams_shuffled {
+	description	"<Announcer:> Teams shuffled"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/teams_shuffled.ogg
+}
+
+sound oq4_announce_timeout_marines {
+	description	"<Announcer:> Marines call a timeout"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/timeout_marines.ogg
+}
+
+sound oq4_announce_timeout_strogg {
+	description	"<Announcer:> Strogg call a timeout"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/timeout_strogg.ogg
+}
+
+sound oq4_announce_series_marines_win {
+	description	"<Announcer:> Marines win the series"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/series_marines_win.ogg
+}
+
+sound oq4_announce_series_strogg_win {
+	description	"<Announcer:> Strogg win the series"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/series_strogg_win.ogg
+}
+
+sound oq4_announce_oneflag_dropped {
+	description	"<Announcer:> The flag has been dropped"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/oneflag_dropped.ogg
+}
+
+sound oq4_announce_oneflag_returned {
+	description	"<Announcer:> The flag has been returned"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/oneflag_returned.ogg
+}
+
+sound oq4_announce_dz_team_controls {
+	description	"<Announcer:> Your team controls the Dead Zone"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_team_controls.ogg
+}
+
+sound oq4_announce_dz_enemy_controls {
+	description	"<Announcer:> The enemy controls the Dead Zone"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_enemy_controls.ogg
+}
+
+sound oq4_announce_dz_contested {
+	description	"<Announcer:> The Dead Zone is contested"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_contested.ogg
+}
+
+sound oq4_announce_dz_neutral {
+	description	"<Announcer:> The Dead Zone is neutral"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_neutral.ogg
+}
+
+sound oq4_announce_dz_get_to_zone {
+	description	"<Announcer:> Get to the Dead Zone!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_get_to_zone.ogg
+}
+
+sound oq4_announce_dz_marines_control {
+	description	"<Announcer:> Marines control the Dead Zone"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_marines_control.ogg
+}
+
+sound oq4_announce_dz_strogg_control {
+	description	"<Announcer:> Strogg control the Dead Zone"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/dz_strogg_control.ogg
+}
+
+sound oq4_announce_teammate_thawed {
+	description	"<Announcer:> Teammate thawed"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/teammate_thawed.ogg
+}
+
+sound oq4_announce_switched_sides {
+	description	"<Announcer:> You've switched sides"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/switched_sides.ogg
+}
+
+sound oq4_announce_new_challenger {
+	description	"<Announcer:> A new challenger"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/new_challenger.ogg
+}
+
+sound oq4_announce_up_next {
+	description	"<Announcer:> You're up next"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/up_next.ogg
+}
+
+sound oq4_announce_tourney_bye {
+	description	"<Announcer:> You have a bye"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/tourney_bye.ogg
+}
+
+sound oq4_announce_team_regeneration {
+	description	"<Announcer:> Team regeneration"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/team_regeneration.ogg
+}
+
+sound oq4_announce_horde_wave_1 {
+	description	"<Announcer:> Wave one"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_1.ogg
+}
+
+sound oq4_announce_horde_wave_2 {
+	description	"<Announcer:> Wave two"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_2.ogg
+}
+
+sound oq4_announce_horde_wave_3 {
+	description	"<Announcer:> Wave three"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_3.ogg
+}
+
+sound oq4_announce_horde_wave_4 {
+	description	"<Announcer:> Wave four"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_4.ogg
+}
+
+sound oq4_announce_horde_wave_5 {
+	description	"<Announcer:> Wave five"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_5.ogg
+}
+
+sound oq4_announce_horde_wave_6 {
+	description	"<Announcer:> Wave six"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_6.ogg
+}
+
+sound oq4_announce_horde_wave_7 {
+	description	"<Announcer:> Wave seven"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_7.ogg
+}
+
+sound oq4_announce_horde_wave_8 {
+	description	"<Announcer:> Wave eight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_8.ogg
+}
+
+sound oq4_announce_horde_wave_9 {
+	description	"<Announcer:> Wave nine"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_9.ogg
+}
+
+sound oq4_announce_horde_wave_10 {
+	description	"<Announcer:> Wave ten"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_10.ogg
+}
+
+sound oq4_announce_horde_wave_11 {
+	description	"<Announcer:> Wave eleven"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_11.ogg
+}
+
+sound oq4_announce_horde_wave_12 {
+	description	"<Announcer:> Wave twelve"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_12.ogg
+}
+
+sound oq4_announce_horde_wave_13 {
+	description	"<Announcer:> Wave thirteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_13.ogg
+}
+
+sound oq4_announce_horde_wave_14 {
+	description	"<Announcer:> Wave fourteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_14.ogg
+}
+
+sound oq4_announce_horde_wave_15 {
+	description	"<Announcer:> Wave fifteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_15.ogg
+}
+
+sound oq4_announce_horde_wave_16 {
+	description	"<Announcer:> Wave sixteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_16.ogg
+}
+
+sound oq4_announce_horde_wave_17 {
+	description	"<Announcer:> Wave seventeen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_17.ogg
+}
+
+sound oq4_announce_horde_wave_18 {
+	description	"<Announcer:> Wave eighteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_18.ogg
+}
+
+sound oq4_announce_horde_wave_19 {
+	description	"<Announcer:> Wave nineteen"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_19.ogg
+}
+
+sound oq4_announce_horde_wave_20 {
+	description	"<Announcer:> Wave twenty"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_20.ogg
+}
+
+sound oq4_announce_horde_final_wave {
+	description	"<Announcer:> Final wave"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_final_wave.ogg
+}
+
+sound oq4_announce_horde_wave_cleared {
+	description	"<Announcer:> Wave cleared"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wave_cleared.ogg
+}
+
+sound oq4_announce_horde_defeat {
+	description	"<Announcer:> Defeat"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_defeat.ogg
+}
+
+sound oq4_announce_horde_victory {
+	description	"<Announcer:> Victory!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_victory.ogg
+}
+
+sound oq4_announce_horde_boss_wave {
+	description	"<Announcer:> Boss wave!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_wave.ogg
+}
+
+sound oq4_announce_horde_boss_defeated {
+	description	"<Announcer:> Boss defeated"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_defeated.ogg
+}
+
+sound oq4_announce_horde_boss_gladiator {
+	description	"<Announcer:> Gladiator"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_gladiator.ogg
+}
+
+sound oq4_announce_horde_boss_heavy_hover_tank {
+	description	"<Announcer:> Heavy Hover Tank"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_heavy_hover_tank.ogg
+}
+
+sound oq4_announce_horde_boss_network_guardian {
+	description	"<Announcer:> Network Guardian"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_network_guardian.ogg
+}
+
+sound oq4_announce_horde_boss_makron {
+	description	"<Announcer:> Makron"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_makron.ogg
+}
+
+sound oq4_announce_horde_boss_valkaryne {
+	description	"<Announcer:> Valkaryne"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_valkaryne.ogg
+}
+
+sound oq4_announce_horde_boss_pain_lord {
+	description	"<Announcer:> Pain Lord"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_boss_pain_lord.ogg
+}
+
+sound oq4_announce_horde_champion {
+	description	"<Announcer:> A champion approaches"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_champion.ogg
+}
+
+sound oq4_announce_horde_swarm {
+	description	"<Announcer:> The swarm approaches"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_swarm.ogg
+}
+
+sound oq4_announce_horde_closing_in {
+	description	"<Announcer:> They're closing in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_closing_in.ogg
+}
+
+sound oq4_announce_horde_heavy_assault {
+	description	"<Announcer:> Heavy assault"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_heavy_assault.ogg
+}
+
+sound oq4_announce_horde_flawless {
+	description	"<Announcer:> Flawless wave!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_flawless.ogg
+}
+
+sound oq4_announce_horde_back_in_fight {
+	description	"<Announcer:> Back in the fight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_back_in_fight.ogg
+}
+
+sound oq4_announce_horde_last_life {
+	description	"<Announcer:> Last life"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_last_life.ogg
+}
+
+sound oq4_announce_horde_out_until_next {
+	description	"<Announcer:> You're out until the next wave"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_out_until_next.ogg
+}

@@ -1438,6 +1438,25 @@ Completion substeps:
   only. Contracts only; not run.
   Second round, 17 November ([second round](../mp-audit-2026-11-17.md#second-round)): item timers build
   their list once a send.
+  Announcer, 30 November ([voice breakdown](../voice-generation-breakdown.md#the-multiplayer-announcer)):
+  a new openQ4 announcer, an original ElevenLabs-designed voice, records all
+  231 lines: the stock set and every event Quake 4 left silent or
+  mis-voiced. `g_announcer` (1, the default; 0 Quake 4's) is a choice on
+  Player Setup's HUD tab. Wired: round numbers, match point and final round,
+  round results with spectator lines, last one standing and one enemy left,
+  timed overtime, team match results (a tie no longer tells the Strogg they
+  won), forfeit, mercy rule, abort, timeouts, pauses and resumption, CTF
+  calls for spectators, One Flag CTF's neutral flag, DeadZone control, Freeze
+  Tag, Quad Hog, the CTF power-ups, adrenaline, FC armour regeneration, the
+  last thirty and ten seconds, limits, telefrags, coin tosses, shuffles and
+  the award voices. With Quake 4's announcer chosen every cue plays what it
+  did before. Verified in a hidden Clan Arena match with each announcer.
+  Recorded, not wired yet: Horde's lines (cues `AS_HORDE_*` exist for the
+  mode's own work), mode and award names (no intro or reel plays them),
+  warmup, waiting for players, one capture left, vote for the next map,
+  series results, Duel queue calls, a bye, a round's time running out,
+  team regeneration and Red Rover's side switch. Open: a person listening to
+  every line in play, and 4:3 captures of the new row.
 - [ ] **MP-16 — P2, implementation: live spectating and casting.** Give live
   spectators what MVD playback already has: follow by name from a named list,
   auto-follow of the killer, the leader, a powerup carrier or a flag carrier

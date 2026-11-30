@@ -12,6 +12,31 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## A new multiplayer announcer (MP-15), 30 November 2026
+
+- [x] An original announcer voice (ElevenLabs Voice Design, designed by the
+  user) records 231 lines: the stock set, the planned events and a second
+  audit's events, including Horde's
+  ([breakdown](voice-generation-breakdown.md#the-multiplayer-announcer)).
+- [x] Installed in pak0 (`sound/openq4_announcer.sndshd`, 6.4 MB of 44.1 kHz
+  mono Ogg Vorbis under `sound/vo_english/mp_openq4/`).
+- [x] `g_announcer` (1 openQ4's, default; 0 Quake 4's), a choice on Player
+  Setup's HUD tab in every language; `announcerSoundInfo[]` gives each cue its
+  stock sound, openQ4 line and stock fallback, so Quake 4's announcer plays
+  exactly what it did; award voices follow the choice.
+- [x] Wired: round countdown, round and match results (with spectators and
+  the tie fix), last one standing and one enemy left, timed overtime,
+  forfeit, mercy rule, abort, timeouts and pauses (managed matches too), CTF
+  for spectators, One Flag CTF's neutral flag, DeadZone control, Freeze Tag,
+  Quad Hog, CTF power-ups, adrenaline, FC armour regeneration, the last thirty
+  and ten seconds, limits, telefrags, coin toss, shuffle.
+- [x] Evidence: `voice_generation_lines.py` checks every line installed and
+  every cue declared; `build_retained_screens.py --check`;
+  `mp_client_options.py`; a hidden Clan Arena listen server with three bots,
+  once with each announcer, logging the cues.
+- [ ] A person listening to every line in play; Horde, mode and award names
+  and the other recorded-only events wired; 4:3 captures of the new row.
+
 ## Match commands after CPMA, Muff Mode and Q4MAX (MP-12), 30 November 2026
 
 - [x] Team locks on every server: `lock`/`unlock` for a player's own team

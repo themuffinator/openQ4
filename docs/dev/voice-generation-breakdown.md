@@ -17,12 +17,14 @@ effects).
 | Group | Clips | Characters | Tier | Voice |
 | --- | --- | --- | --- | --- |
 | Awakening m01 battle radio | 29 | 1,466 | required | 11 anonymous marines (stock or designed voices), Markswell (3) |
-| Multiplayer announcer: missing events | 51 | 704 | required | the announcer |
-| Multiplayer announcer: optional calls | 10 | 145 | optional | the announcer |
-| Multiplayer announcer: mode and modifier names | 21 | 215 | optional | the announcer |
-| Multiplayer announcer: end-game award names | 10 | 90 | optional | the announcer |
+| Multiplayer announcer: missing events | 51 | 704 | required, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: optional calls | 10 | 145 | optional, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: mode and modifier names | 21 | 215 | optional, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: end-game award names | 10 | 90 | optional, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: stock set re-voiced | 70 | 988 | required, decided 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: events found 30 November | 29 | 550 | optional, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: Horde (in development) | 40 | 478 | required for Horde, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer quick chat | 16 | 156 | optional | a Marine and a Strogg player voice |
-| Multiplayer announcer: the stock set re-voiced | 70 | 988 | only with a new announcer voice | the announcer |
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
 | Awakening Strauss re-voiced | 25 | 2,918 | required, decided 29 November | Strauss (designed) |
@@ -32,8 +34,8 @@ effects).
 | Awakening Navajas re-voiced | 120 | 5,651 | required, decided 29 November | Navajas (designed), 22 lines through retail's radio |
 | Awakening Dekard re-voiced | 12 | 504 | required, decided 29 November | Dekard (designed), 3 lines through retail's radio |
 | Awakening Rose re-voiced | 17 | 1,085 | required, decided 30 November | Lieutenant Rose (designed), every line through retail's radio; 6 openQ4 originals |
-| **Required** | **1,080** | **56,143** | | |
-| **Everything** | **1,209 (+6 sound effects)** | **57,768** | | |
+| **Required** | **1,190** | **57,609** | | |
+| **Everything** | **1,278 (+6 sound effects)** | **58,796** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -1570,9 +1572,97 @@ Darnell's 35 radio lines, installed dry or through a rough helmet filter on
 takes; no new generation). The alpha's actors' radio lines are still dry:
 their recordings are the alpha's, and openQ4 ships none of them.
 
+## The multiplayer announcer
+
+**Decision (the user, 30 November 2026).** openQ4 gets its own announcer: an
+original voice from ElevenLabs Voice Design that records the whole set, so a
+match never mixes two voices. Quake 4's announcer stays available.
+
+**The voice.** The user designed it in the ElevenLabs app from the `announcer`
+profile's description (`category generated`; the id is kept in
+`.tmp/voice/announcer/voice.json`, never in the repository). The description
+asks for a larger-than-life arena announcer: a deep bass-baritone, slow and
+deliberate, cold with dry amusement, with flat countdowns and controlled
+bellowed calls, and no game terms. The stock announcer measures a median
+pitch of about 88 Hz; the new voice sits around 76 Hz on the same measure,
+in the same register without imitating the stock actor.
+
+**The lines.** 231 clips, 3,170 characters: the 70 stock calls re-voiced,
+the 51 planned events with the twenty round numbers each a clip of their own,
+the optional calls, mode names and award names, 29 more events from a second
+audit of the game code on 30 November (DeadZone control, One Flag CTF's
+neutral flag, limits, telefrags, coin tosses, timeouts by side, series
+results, Duel queue calls and more), and 40 lines for Horde. The stock
+lines' words are openQ4's own; the decision named each stock line's event,
+and the new voice does not have to say what the stock actor said.
+
+**Recording.** `eleven_v3` at stability 1.0, so every call sounds the same;
+17 bellowed calls ("Fight!", "Humiliation", "Rampage", "Overtime!") loosen to
+0.5. Three takes a line (9,510 characters). A re-voiced stock line keeps the
+take nearest the stock clip's speech length, since the event's timing was
+built around it; any other line keeps its middle-length take. Nothing was
+listened to before install.
+
+**Processing and install.** The `announcer` preset cuts the rumble and levels
+the speech to the stock announcer's hot mastering, dry: the clip plays as a
+global sound. `install` writes `content/baseoq4/pak0/sound/
+openq4_announcer.sndshd` (one `oq4_<name>` declaration per line, carrying
+the stock declarations' distances and volume) and the takes as 44.1 kHz mono
+Ogg Vorbis under pak0's `sound/vo_english/mp_openq4/` (6.4 MB), found from
+`sound/vo/mp_openq4/` by the player's language, then English. pak0 is the core
+pack, which every client loads.
+
+**The game.** `g_announcer` (archived; 1 openQ4's, the default; 0 Quake 4's)
+is a choice on Player Setup's HUD tab. `announcerSoundInfo[]` in
+`MultiplayerGame.cpp` gives every cue its stock sound, its openQ4 line and,
+for an event Quake 4 never voiced, the stock cue it falls back on; a
+`static_assert` holds it to one entry per cue. With Quake 4's announcer chosen
+every cue plays what it played before, and the new events stay silent. The
+award voices, which the player definition names, follow the same choice.
+There are 191 cues, under the 256 a byte on the wire allows.
+
+**Wired** (server-decided cues travel by `AnnounceTo`):
+
+| Event | Before | Now |
+| --- | --- | --- |
+| Round countdown | "Prepare to fight" | the round's number; match point or final round when it can end the match |
+| Round result | "You score", "Enemy scores", "Teams are tied" | round won, lost or drawn; spectators hear which team won |
+| Last one standing | "One frag left" | its own line; the other side hears one enemy remaining |
+| Timed overtime | text only | overtime, second overtime, third overtime |
+| Team match result | a tie told the Strogg they won; spectators heard a stale team's result | match drawn; spectators hear which team won |
+| Forfeit, mercy rule, abort | text only | voiced |
+| Timeouts, pauses, resumption, disconnect pause | text only, and nothing in managed matches | voiced, by side for a team timeout |
+| CTF for spectators | silent | which team has, dropped or got back a flag, and which scored |
+| One Flag CTF's neutral flag | silent | taken (from each side), dropped, returned, scored |
+| DeadZone control | the zone's colour | your team or the enemy controls it, contested, neutral; spectators hear the team |
+| Freeze Tag | text only | frozen, thawed, team mate frozen or thawed |
+| Quad Hog | "Quad Damage" | you are the Quad Hog; Quad Damage is loose |
+| Guard, Scout, Doubler, Ammo Regeneration, Adrenaline | silent | named |
+| FC armour regeneration | "Regeneration" | armour regeneration |
+| The last half minute | silent | thirty seconds, ten seconds |
+| Time, frag and capture limits; telefrags | chat only | voiced |
+| Coin toss, team shuffle | chat only | heads or tails; teams shuffled |
+
+**Recorded, not wired yet.** Horde's lines (its cues, `AS_HORDE_*`, exist for
+the mode's own work to call), the mode and award names (nothing plays an
+intro or an awards reel), warmup, waiting for players, one capture
+remaining, vote for the next map, series results, the Duel queue calls, a
+Tourney bye, a round's time running out, team regeneration (not told apart
+from the personal power-up when it arrives) and Red Rover's side switch
+(which already hears "You are on the ...").
+
+**Verified.** A hidden Clan Arena listen server with three bots, once with
+each announcer, logging every cue (`developer 1` prints `announcer: cue N
+plays <sound>`): openQ4's said round one, round two, match point, round
+lost and last one standing; Quake 4's played prepare to fight, enemy scores
+and one frag left for the same events, as before. An eliminated Clan Arena
+player follows the round as a spectator but keeps its side, and now hears
+its own result. Open: a person listening to every line in play.
+
 ## Decisions before generating
 
-1. **The announcer's voice.** Every new multiplayer line has to sound like the
+1. **The announcer's voice** (decided 30 November: a new openQ4 announcer;
+   see [The multiplayer announcer](#the-multiplayer-announcer)). Every new multiplayer line has to sound like the
    announcer it plays beside. The stock announcer is a real actor's
    performance, and ElevenLabs requires the voice owner's consent to clone an
    identifiable person (the cloning flow asks you to confirm it, and accounts
@@ -1704,7 +1794,26 @@ retakes and voice design.** Either can be cancelled after the month.
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
-| `round_1..round_20` | announcer | Round one ... Round twenty | 20 clips; Clan Arena/Freeze Tag first-to-8 can reach round 15, si_roundLimit allows 99 |
+| `round_1` | announcer | Round one | 20 clips; Clan Arena/Freeze Tag first-to-8 can reach round 15, si_roundLimit allows 99 |
+| `round_2` | announcer | Round two |  |
+| `round_3` | announcer | Round three |  |
+| `round_4` | announcer | Round four |  |
+| `round_5` | announcer | Round five |  |
+| `round_6` | announcer | Round six |  |
+| `round_7` | announcer | Round seven |  |
+| `round_8` | announcer | Round eight |  |
+| `round_9` | announcer | Round nine |  |
+| `round_10` | announcer | Round ten |  |
+| `round_11` | announcer | Round eleven |  |
+| `round_12` | announcer | Round twelve |  |
+| `round_13` | announcer | Round thirteen |  |
+| `round_14` | announcer | Round fourteen |  |
+| `round_15` | announcer | Round fifteen |  |
+| `round_16` | announcer | Round sixteen |  |
+| `round_17` | announcer | Round seventeen |  |
+| `round_18` | announcer | Round eighteen |  |
+| `round_19` | announcer | Round nineteen |  |
+| `round_20` | announcer | Round twenty |  |
 | `round_final` | announcer | Final round | fallback past round twenty, and the deciding round |
 | `match_point` | announcer | Match point |  |
 | `round_won` | announcer | Round won | replaces the 'You score' alias (RoundGameState.cpp:927) |
@@ -1818,76 +1927,155 @@ retakes and voice design.** Either can be cancelled after the month.
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
-| `stock_three` | announcer | Three | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_two` | announcer | Two | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_one` | announcer | One | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_you_win` | announcer | You win | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_you_lose` | announcer | You lose | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_fight` | announcer | Fight! | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_sudden_death` | announcer | Sudden death | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_vote_failed` | announcer | Vote failed | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_vote_now` | announcer | Vote now | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_vote_passed` | announcer | Vote passed | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_one_frag` | announcer | One frag left | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_two_frags` | announcer | Two frags left | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_three_frags` | announcer | Three frags left | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_one_minute` | announcer | One minute remaining | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_five_minute` | announcer | Five minutes remaining | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_prepare_to_fight` | announcer | Prepare to fight | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_quad_damage` | announcer | Quad Damage | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_regeneration` | announcer | Regeneration | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_haste` | announcer | Haste | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_invisibility` | announcer | Invisibility | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tied_lead` | announcer | You are tied for the lead | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_taken_lead` | announcer | You have taken the lead | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_lost_lead` | announcer | You have lost the lead | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_enemy_score` | announcer | The enemy scores | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_you_score` | announcer | You score | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_teams_tied` | announcer | Teams are tied | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_strogg_lead` | announcer | Strogg lead | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_marines_lead` | announcer | Marines lead | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_join_marine` | announcer | You are on the Marines | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_join_strogg` | announcer | You are on the Strogg | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_you_have_flag` | announcer | You have the flag | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_team_has_flag` | announcer | Your team has the flag | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_enemy_has_flag` | announcer | The enemy has your flag | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_team_drops` | announcer | Your team dropped the flag | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_enemy_drops` | announcer | The enemy dropped your flag | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_flag_returned` | announcer | Your flag was returned | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ctf_enemy_returns` | announcer | The enemy flag was returned | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_capture` | announcer | Capture | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_humiliation` | announcer | Humiliation | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_impressive` | announcer | Impressive | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_excellent` | announcer | Excellent | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_assist` | announcer | Assist | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_defense` | announcer | Defense | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_combo_kill` | announcer | Combo kill | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_rampage` | announcer | Rampage | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_award_holy_shit` | announcer | Holy shit! | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_advance` | announcer | You advance | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_start` | announcer | The tournament begins | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_done` | announcer | The tournament is over | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_eliminated` | announcer | You have been eliminated | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_won` | announcer | You won the tournament | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_prelims` | announcer | Preliminaries | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_quarter_finals` | announcer | Quarter finals | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_semi_finals` | announcer | Semi finals | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_final_match` | announcer | Final match | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_waiting` | announcer | Waiting for an arena | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_team_ammo_regen` | announcer | Team ammo regeneration | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_team_doubler` | announcer | Team doubler | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_guard` | announcer | Guard | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_scout` | announcer | Scout | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_doubler` | announcer | Doubler | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_ammo_regen` | announcer | Ammo regeneration | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_1` | announcer | Join arena one | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_2` | announcer | Join arena two | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_3` | announcer | Join arena three | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_4` | announcer | Join arena four | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_5` | announcer | Join arena five | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_6` | announcer | Join arena six | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_7` | announcer | Join arena seven | exact retail words unconfirmed: no transcripts ship; listen before recording |
-| `stock_tourney_arena_8` | announcer | Join arena eight | exact retail words unconfirmed: no transcripts ship; listen before recording |
+| `stock_three` | announcer | Three | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_two` | announcer | Two | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_one` | announcer | One | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_you_win` | announcer | You win | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_you_lose` | announcer | You lose | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_fight` | announcer | Fight! | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_sudden_death` | announcer | Sudden death | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_vote_failed` | announcer | Vote failed | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_vote_now` | announcer | Vote now | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_vote_passed` | announcer | Vote passed | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_one_frag` | announcer | One frag left | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_two_frags` | announcer | Two frags left | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_three_frags` | announcer | Three frags left | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_one_minute` | announcer | One minute remaining | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_five_minute` | announcer | Five minutes remaining | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_prepare_to_fight` | announcer | Prepare to fight | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_quad_damage` | announcer | Quad Damage | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_regeneration` | announcer | Regeneration | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_haste` | announcer | Haste | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_invisibility` | announcer | Invisibility | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tied_lead` | announcer | You are tied for the lead | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_taken_lead` | announcer | You have taken the lead | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_lost_lead` | announcer | You have lost the lead | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_enemy_score` | announcer | The enemy scores | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_you_score` | announcer | You score | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_teams_tied` | announcer | Teams are tied | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_strogg_lead` | announcer | Strogg lead | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_marines_lead` | announcer | Marines lead | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_join_marine` | announcer | You are on the Marines | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_join_strogg` | announcer | You are on the Strogg | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_you_have_flag` | announcer | You have the flag | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_team_has_flag` | announcer | Your team has the flag | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_enemy_has_flag` | announcer | The enemy has your flag | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_team_drops` | announcer | Your team dropped the flag | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_enemy_drops` | announcer | The enemy dropped your flag | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_flag_returned` | announcer | Your flag was returned | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ctf_enemy_returns` | announcer | The enemy flag was returned | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_capture` | announcer | Capture | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_humiliation` | announcer | Humiliation | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_impressive` | announcer | Impressive | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_excellent` | announcer | Excellent | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_assist` | announcer | Assist | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_defense` | announcer | Defense | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_combo_kill` | announcer | Combo kill | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_rampage` | announcer | Rampage | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_award_holy_shit` | announcer | Holy shit! | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_advance` | announcer | You advance | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_start` | announcer | The tournament begins | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_done` | announcer | The tournament is over | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_eliminated` | announcer | You have been eliminated | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_won` | announcer | You won the tournament | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_prelims` | announcer | Preliminaries | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_quarter_finals` | announcer | Quarter finals | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_semi_finals` | announcer | Semi finals | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_final_match` | announcer | Final match | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_waiting` | announcer | Waiting for an arena | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_team_ammo_regen` | announcer | Team ammo regeneration | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_team_doubler` | announcer | Team doubler | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_guard` | announcer | Guard | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_scout` | announcer | Scout | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_doubler` | announcer | Doubler | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_ammo_regen` | announcer | Ammo regeneration | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_1` | announcer | Join arena one | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_2` | announcer | Join arena two | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_3` | announcer | Join arena three | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_4` | announcer | Join arena four | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_5` | announcer | Join arena five | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_6` | announcer | Join arena six | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_7` | announcer | Join arena seven | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+| `stock_tourney_arena_8` | announcer | Join arena eight | re-voiced: plays in place of retail's line while the openQ4 announcer is chosen |
+
+#### Multiplayer announcer: events found 30 November (29 clips, 550 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `warmup` | announcer | Warmup | warmup banner, text only (mp/GameState.cpp) |
+| `waiting_for_players` | announcer | Waiting for players | not enough players to start; HUD text only |
+| `timelimit` | announcer | Time limit reached | MSG_TIMELIMIT, chat only |
+| `fraglimit` | announcer | Frag limit reached | MSG_FRAGLIMIT, chat only |
+| `capturelimit` | announcer | Capture limit reached | MSG_CAPTURELIMIT, chat only |
+| `times_up` | announcer | Time's up | a round's timer runs out (mp/RoundGameState.cpp); silent |
+| `telefrag` | announcer | Telefrag! | MSG_TELEFRAGGED, chat only |
+| `coin_heads` | announcer | Heads | coin-toss vote, chat only |
+| `coin_tails` | announcer | Tails | coin-toss vote, chat only |
+| `teams_shuffled` | announcer | Teams shuffled | shuffle vote passes; silent |
+| `timeout_marines` | announcer | Marines call a timeout | a side's timeout; the generic 'Timeout' covers others |
+| `timeout_strogg` | announcer | Strogg call a timeout |  |
+| `series_marines_win` | announcer | Marines win the series | best-of series end; Match Control card only |
+| `series_strogg_win` | announcer | Strogg win the series |  |
+| `oneflag_dropped` | announcer | The flag has been dropped | One Flag CTF neutral flag; HUD only, silent |
+| `oneflag_returned` | announcer | The flag has been returned | One Flag CTF neutral flag back at the centre; silent |
+| `dz_team_controls` | announcer | Your team controls the Dead Zone | zone taken or regained; zone colour only |
+| `dz_enemy_controls` | announcer | The enemy controls the Dead Zone |  |
+| `dz_contested` | announcer | The Dead Zone is contested | zone deadlocked |
+| `dz_neutral` | announcer | The Dead Zone is neutral | zone goes neutral |
+| `dz_get_to_zone` | announcer | Get to the Dead Zone! | DeadZone power-up picked up; text only |
+| `dz_marines_control` | announcer | Marines control the Dead Zone | spectators and casters |
+| `dz_strogg_control` | announcer | Strogg control the Dead Zone | spectators and casters |
+| `teammate_thawed` | announcer | Teammate thawed | Freeze Tag, text only (mp/RoundModes.cpp) |
+| `switched_sides` | announcer | You've switched sides | Red Rover conversion on death |
+| `new_challenger` | announcer | A new challenger | Duel: the next player is seated |
+| `up_next` | announcer | You're up next | Duel queue |
+| `tourney_bye` | announcer | You have a bye | Tourney bye, text only |
+| `team_regeneration` | announcer | Team regeneration | bought team health regeneration plays plain 'Regeneration' today |
+
+#### Multiplayer announcer: Horde (in development) (40 clips, 478 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `horde_wave_1` | announcer | Wave one | Horde wave countdown |
+| `horde_wave_2` | announcer | Wave two |  |
+| `horde_wave_3` | announcer | Wave three |  |
+| `horde_wave_4` | announcer | Wave four |  |
+| `horde_wave_5` | announcer | Wave five |  |
+| `horde_wave_6` | announcer | Wave six |  |
+| `horde_wave_7` | announcer | Wave seven |  |
+| `horde_wave_8` | announcer | Wave eight |  |
+| `horde_wave_9` | announcer | Wave nine |  |
+| `horde_wave_10` | announcer | Wave ten |  |
+| `horde_wave_11` | announcer | Wave eleven |  |
+| `horde_wave_12` | announcer | Wave twelve |  |
+| `horde_wave_13` | announcer | Wave thirteen |  |
+| `horde_wave_14` | announcer | Wave fourteen |  |
+| `horde_wave_15` | announcer | Wave fifteen |  |
+| `horde_wave_16` | announcer | Wave sixteen |  |
+| `horde_wave_17` | announcer | Wave seventeen |  |
+| `horde_wave_18` | announcer | Wave eighteen |  |
+| `horde_wave_19` | announcer | Wave nineteen |  |
+| `horde_wave_20` | announcer | Wave twenty |  |
+| `horde_final_wave` | announcer | Final wave | the last wave, and past twenty |
+| `horde_wave_cleared` | announcer | Wave cleared | voiced 'You score' (the round alias) today |
+| `horde_defeat` | announcer | Defeat | every fighter down; voiced 'Enemy scores' today |
+| `horde_victory` | announcer | Victory! | every wave survived; text only |
+| `horde_boss_wave` | announcer | Boss wave! | text only |
+| `horde_boss_defeated` | announcer | Boss defeated | text only |
+| `horde_boss_gladiator` | announcer | Gladiator | boss arrives (mp/HordeDirector.h) |
+| `horde_boss_heavy_hover_tank` | announcer | Heavy Hover Tank |  |
+| `horde_boss_network_guardian` | announcer | Network Guardian |  |
+| `horde_boss_makron` | announcer | Makron |  |
+| `horde_boss_valkaryne` | announcer | Valkaryne |  |
+| `horde_boss_pain_lord` | announcer | Pain Lord |  |
+| `horde_champion` | announcer | A champion approaches | champion wave |
+| `horde_swarm` | announcer | The swarm approaches | themed wave |
+| `horde_closing_in` | announcer | They're closing in | themed wave |
+| `horde_heavy_assault` | announcer | Heavy assault | themed wave |
+| `horde_flawless` | announcer | Flawless wave! | a wave with no deaths |
+| `horde_back_in_fight` | announcer | Back in the fight | a fallen fighter rallies |
+| `horde_last_life` | announcer | Last life | lives warning |
+| `horde_out_until_next` | announcer | You're out until the next wave | eliminated for the wave |
 
 #### Awakening Valkaryne re-voiced (37 clips, 6 sound effects, 723 characters)
 

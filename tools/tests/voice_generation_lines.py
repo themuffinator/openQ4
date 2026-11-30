@@ -61,6 +61,43 @@ CAPTIONS = VOICE_PACK / "lipsync/openq4_valkaryne.lipsync"
 PACKS_TABLE = ROOT / "tools/build/content_packs.json"
 
 
+ANNOUNCER_SHADERS = ROOT / "content/baseoq4/pak0/sound/openq4_announcer.sndshd"
+ANNOUNCER_TAKES = ROOT / "content/baseoq4/pak0/sound/vo_english"
+GAME_SOURCE = ROOT / "src/game/MultiplayerGame.cpp"
+
+
+def check_announcer(data: dict) -> None:
+    """The openQ4 multiplayer announcer: every line installed in pak0 as 44.1 kHz
+    mono Ogg Vorbis and declared as oq4_<shader>, and every cue the game's table
+    names (announcerSoundInfo[]) declared, so no event plays nothing by accident."""
+    lines = [l for l in data["lines"] if l["voice"] == "announcer"]
+    profile = data.get("voices", {}).get("announcer", {})
+    if len(lines) < 231 or profile.get("install") != "announcer" or profile.get("cvar") != "g_announcer":
+        fail(f"announcer: expected at least 231 lines and an announcer profile installed by g_announcer, found {len(lines)}")
+    if not ANNOUNCER_SHADERS.is_file():
+        fail(f"{ANNOUNCER_SHADERS.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install --voice announcer)")
+    shaders = ANNOUNCER_SHADERS.read_text(encoding="ascii")
+    declared = dict(re.findall(r"^sound (\S+) \{(.*?)^\}", shaders, re.M | re.S))
+    for line in lines:
+        body = declared.get(f"oq4_{line['shader']}")
+        if body is None or line["target"] not in body or "global" not in body:
+            fail(f"announcer {line['id']}: oq4_{line['shader']} must be declared, global, with its take")
+        take = ANNOUNCER_TAKES / line["target"][len("sound/vo/"):]
+        if not line["target"].startswith("sound/vo/mp_openq4/") or not take.is_file():
+            fail(f"announcer {line['id']}: its take must be installed under pak0's sound/vo_english/mp_openq4/")
+        if ogg_vorbis_format(take) != (44100, 1):
+            fail(f"announcer {take.name}: the game's voice format is 44.1 kHz mono Ogg Vorbis")
+    source = GAME_SOURCE.read_text(encoding="latin-1")
+    table = source[source.index("idMultiplayerGame::announcerSoundInfo[] = {"):]
+    table = table[:table.index("};")]
+    cues = ([f"oq4_{name}" for name in re.findall(r'AS_STOCK\( "([a-z0-9_]+)" \)', table)] +
+            [f"oq4_{name}" for name in re.findall(r'AS_STOCK_AS\( "[^"]+", "([a-z0-9_]+)" \)', table)] +
+            [f"oq4_announce_{name}" for name in re.findall(r'AS_OQ4\( "([a-z0-9_]+)",', table)])
+    missing = sorted(set(cues) - set(declared))
+    if len(cues) < 190 or missing:
+        fail(f"{GAME_SOURCE.name}: announcer cues without an openQ4 line: {missing[:8]}")
+
+
 def pack_path(target: str) -> Path:
     """Where a declared sample is installed: sound/vo/ in the language pack's sound/vo_english/."""
     if target.startswith("sound/vo/"):
@@ -422,6 +459,7 @@ def main() -> int:
     if doc.find("#### " + ROSE) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(rose)] != [l["id"] for l in rose]:
         fail(f"{DOC.name}: the {ROSE} table does not list the JSON's entries in order")
     check_installed_voice(rose, "rose", face=False)
+    check_announcer(data)
     # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
     for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
         if name not in tool:

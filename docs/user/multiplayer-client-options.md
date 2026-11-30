@@ -12,7 +12,7 @@ layouts unless it says otherwise.
 
 Set the HUD options and how you spectate in the menus, on **Multiplayer →
 Player Setup → HUD**, or in a match on the in-match menu's **Settings → HUD**:
-**Hit Sound**, **Crosshair Names**, **Crosshair Ammo**, **Item Timers**,
+**Hit Sound**, **Announcer**, **Crosshair Names**, **Crosshair Ammo**, **Item Timers**,
 **Team Locations**, **Local Clock**, **Spectator Speed** and **Follow View**.
 Your weapon order is on **Player Setup → Player → Weapon Order** and the
 in-match **Settings → Player**. Everything else here, and the same settings,
@@ -50,6 +50,18 @@ nearest landmark on the map: a weapon, a powerup, mega health, armour or a
 flag. A custom map that places `info_location` entities is named by them
 instead. `listLocations` in the console prints a map's landmarks and the name
 of the spot you are standing on.
+
+## The announcer
+
+**Announcer** (`g_announcer`) chooses whose voice calls the match.
+
+| Value | Announcer |
+| --- | --- |
+| `1` | openQ4's (default): everything Quake 4's says, plus round numbers, match point, round and match results, overtime, forfeits, timeouts and pauses, DeadZone control, One Flag CTF's flag, Freeze Tag, the Quad Hog, the last thirty and ten seconds and every power-up |
+| `0` | Quake 4's original announcer, saying exactly what it always has |
+
+As a spectator, openQ4's announcer tells you which team scored, took a flag
+or won. A tied team match is called a draw with either announcer.
 
 ## Hit sounds by damage
 

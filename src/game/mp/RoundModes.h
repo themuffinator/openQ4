@@ -89,6 +89,7 @@ protected:
 
 private:
 	void			ThawPlayer( idPlayer* frozen, idPlayer* thawer );
+	void			AnnounceToSide( idPlayer *subject, announcerSound_t own, announcerSound_t teammates );
 	// somewhere the thawed player can stand without telefragging their rescuer
 	bool			FindThawSpot( idPlayer* frozen, idPlayer* thawer, idVec3 &origin ) const;
 

@@ -566,6 +566,23 @@ int rvStatManager::FreeEvents( int blockNum ) {
 	return (blockEnd - blockStart);
 }
 
+/*
+================
+StartAwardSound
+
+openQ4: an award's voice is the announcer's, so it follows g_announcer.  The
+player definition names Quake 4's (snd_award_<name>); the openQ4 announcer
+plays its oq4_ copy of it.
+================
+*/
+static void StartAwardSound( idPlayer *player, int award ) {
+	const char *name = player->spawnArgs.GetString( va( "snd_award_%s", inGameAwardInfo[ award ].name ), "" );
+	const idSoundShader *shader = idMultiplayerGame::AnnouncerSound( name[ 0 ] ? declManager->FindSound( name, false ) : NULL );
+	if ( shader != NULL ) {
+		player->StartSoundShader( shader, SND_CHANNEL_ANY, 0, false, NULL );
+	}
+}
+
 void rvStatManager::SendInGameAward( inGameAward_t award, int clientNum ) {
 	assert( gameLocal.isServer );
 
@@ -648,11 +665,11 @@ void rvStatManager::ReceiveInGameAward( const idBitMsg& msg ) {
 		}
 
 		if ( player ) {
-			player->StartSound( va( "snd_award_%s", inGameAwardInfo[ award ].name ), SND_CHANNEL_ANY, 0, false, NULL );
+			StartAwardSound( player, award );
 		}
 	}
 	else if ( player && remote && ( player->GetInstance() == remote->GetInstance() ) && (award == IGA_HOLY_SHIT || award == IGA_CAPTURE || award == IGA_HUMILIATION )) {
-			player->StartSound( va( "snd_award_%s", inGameAwardInfo[ award ].name ), SND_CHANNEL_ANY, 0, false, NULL );
+			StartAwardSound( player, award );
 	}
 	inGameAwardHudTime = gameLocal.time;
 
@@ -680,7 +697,7 @@ void rvStatManager::CheckAwardQueue() {
 	if ( player ) {
 			if(!justSound || award == IGA_HOLY_SHIT || award == IGA_CAPTURE)
 			{
-				player->StartSound( va( "snd_award_%s", inGameAwardInfo[ award ].name ), SND_CHANNEL_ANY, 0, false, NULL );
+				StartAwardSound( player, award );
 			}
 	}
 

@@ -11327,7 +11327,9 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
 		{ "hud_teamLocations",		"1",	CVAR_BOOL },
 		{ "hud_localClock",			"0",	CVAR_INTEGER },
 		{ "ui_spectatorSpeed",		"100",	CVAR_INTEGER | CVAR_USERINFO },
-		{ "g_spectatorFollowView",	"0",	CVAR_INTEGER }
+		{ "g_spectatorFollowView",	"0",	CVAR_INTEGER },
+		// the multiplayer announcer: 1 openQ4's, 0 Quake 4's
+		{ "g_announcer",			"1",	CVAR_INTEGER }
 	};
 
 	for ( int i = 0; i < (int)( sizeof( menuGameCVars ) / sizeof( menuGameCVars[0] ) ); i++ ) {

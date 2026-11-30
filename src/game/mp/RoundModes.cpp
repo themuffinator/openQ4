@@ -289,6 +289,30 @@ void rvFreezeTagGameState::PlayerDeath( idPlayer* dead, idPlayer* killer ) {
 	}
 
 	gameLocal.mpGame.CenterPrint( dead->entityNumber, "#str_41350" );
+	AnnounceToSide( dead, AS_FROZEN, AS_TEAMMATE_FROZEN );
+}
+
+/*
+================
+rvFreezeTagGameState::AnnounceToSide
+
+openQ4: the openQ4 announcer voices Freeze Tag (Quake 4's has no lines for
+it): the player it happened to hears one cue, their team mates the other.
+================
+*/
+void rvFreezeTagGameState::AnnounceToSide( idPlayer *subject, announcerSound_t own, announcerSound_t teammates ) {
+	for ( int i = 0; i < gameLocal.numClients; i++ ) {
+		idEntity *ent = gameLocal.entities[ i ];
+		if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+			continue;
+		}
+		idPlayer *player = static_cast< idPlayer * >( ent );
+		if ( player == subject ) {
+			gameLocal.mpGame.AnnounceTo( i, own );
+		} else if ( player->team == subject->team && !player->spectating ) {
+			gameLocal.mpGame.AnnounceTo( i, teammates );
+		}
+	}
 }
 
 /*
@@ -364,6 +388,7 @@ void rvFreezeTagGameState::ThawPlayer( idPlayer* frozen, idPlayer* thawer ) {
 		// unattended thaw: say why they are suddenly back on their feet
 		gameLocal.mpGame.CenterPrint( frozen->entityNumber, "#str_41357" );
 	}
+	AnnounceToSide( frozen, AS_THAWED, AS_TEAMMATE_THAWED );
 }
 
 /*

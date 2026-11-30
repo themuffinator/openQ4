@@ -6452,17 +6452,32 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 			nextHealthPulse = gameLocal.time + HEALTH_PULSE;
 			inventory.maxHealth = 200;
 			inventory.maxarmor = 200;
+			// openQ4: the CTF power-ups were never announced; the openQ4 announcer names them
+			if ( gameLocal.GetLocalPlayer() == this ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_GUARD, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+			}
 
 			break;
 		}
 		case POWERUP_SCOUT: {
 			inventory.armor = 0;
+			if ( gameLocal.GetLocalPlayer() == this ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_SCOUT, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+			}
 
+			break;
+		}
+		case POWERUP_DOUBLER: {
+			if ( gameLocal.GetLocalPlayer() == this ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_DOUBLER, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+			}
 			break;
 		}
 		case POWERUP_AMMOREGEN: {
 			if ( team && gameLocal.GetLocalPlayer() == this ) {
 				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TEAM_AMMOREGEN, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+			} else if ( gameLocal.GetLocalPlayer() == this ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_AMMOREGEN, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
 			}
 			break;
 		}
@@ -6480,12 +6495,16 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 				adrenalineHealthDrain = ADRENALINE_HEALTH_BOOST / Max( 1, time / 1000 );
 				health += ADRENALINE_HEALTH_BOOST - adrenalineHealthDrain;
 			}
+			if ( gameLocal.GetLocalPlayer() == this ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ADRENALINE, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+			}
 			break;
 		}
 		case POWERUP_FC_ARMOR_REGEN: {
 			nextArmorPulse = gameLocal.time + FC_ARMOR_REGEN_PULSE;
 			if ( gameLocal.GetLocalPlayer() == this ) {
-				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_REGENERATION, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
+				// openQ4: its own line (Quake 4's announcer still says "Regeneration")
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ARMOR_REGEN, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
 			}
 			break;
 		}
@@ -6496,6 +6515,7 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 					mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_122000" ) ); // Squirrel@Ritual - Localized for 1.2 Patch
 					mphud->HandleNamedEvent( "main_notice" );
 				}
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_DZ_GET_TO_ZONE, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
 			}
 			break;
 		}

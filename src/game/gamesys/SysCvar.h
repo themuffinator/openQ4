@@ -257,6 +257,7 @@ extern idCVar	hud_crosshairHitFlash;
 extern idCVar	hud_crosshairAnimated;
 extern idCVar	hud_crosshairCockpit;
 extern idCVar	hud_hitSound;
+extern idCVar	g_announcer;
 extern idCVar	hud_crosshairAmmo;
 extern idCVar	hud_crosshairNames;
 extern idCVar	hud_itemTimers;

@@ -644,6 +644,12 @@ def process(x: np.ndarray, preset: str, hive: bool, static: list[tuple[float, fl
     x = x / (np.max(np.abs(x)) + 1e-12)
     if preset == "radio":
         return radio(x, static)
+    if preset == "announcer":
+        # the multiplayer announcer: a dry, close voice played everywhere at once
+        # (a global sound), as loud as retail's announcer clips, which are
+        # mastered hot: the rumble goes, nothing else is coloured
+        y = signal.sosfilt(butter("highpass", 60, order=2), x)
+        return level(y, active_db=-11.2)
     if preset in ("human", "tube"):
         # a human voice, dry: only the rumble goes. The game places it in the room.
         y = signal.sosfilt(butter("highpass", 70, order=2), x)
@@ -969,10 +975,61 @@ def retime_visemes(original: str, alignment: dict, offset: float, seconds: float
     return " ".join(out) + " "
 
 
+# The multiplayer announcer (profile "install": "announcer"): its own declarations
+# and takes in pak0, the core pack every client and server loads, beside retail's
+# announcer (sound/mp.sndshd, sound/vo/mp/), which stays as the stock announcer.
+ANNOUNCER_PACK = ROOT / "content" / "baseoq4" / "pak0"
+# retail's announcer declarations: heard everywhere at full volume
+ANNOUNCER_BODY = ("minDistance", "40"), ("maxDistance", "400"), ("volumeDb", "0"), ("global", None)
+
+
+def announcer_path(target: str) -> Path:
+    """A take named sound/vo/... installs in pak0's English tree, as retail's do in
+    zpak_english.pk4: the engine looks under sound/vo_<language>/, then English."""
+    if not target.startswith("sound/vo/"):
+        sys.exit(f"{target}: announcer takes are named sound/vo/...")
+    return ANNOUNCER_PACK / f"sound/vo_{VOICE_LANGUAGE}" / target[len("sound/vo/"):]
+
+
+def cmd_install_announcer(args, profile: dict, lines: list[dict]) -> None:
+    """Install the announcer: one oq4_<shader> declaration per line, which the game
+    plays in place of <shader> (or for an event retail never voiced) while the
+    openQ4 announcer is chosen."""
+    processed = out_dir(args.voice) / "processed"
+    declarations = []
+    for line in lines:
+        if not line.get("install", True):
+            continue
+        source = processed / f"{line['id']}.wav"
+        if not source.exists():
+            sys.exit(f"{source}: run process first")
+        out_path = announcer_path(line["target"])
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        if not out_path.exists() or out_path.stat().st_mtime < source.stat().st_mtime:
+            encode_ogg(source, out_path, profile.get("ogg_quality", OGG_QUALITY))
+        text = line["text"].encode("ascii", "ignore").decode("ascii").replace('"', "'")
+        body = [f"sound oq4_{line['shader']} {{", f'\tdescription\t"<Announcer:> {text}"']
+        body += [f"\t{key} {value}" if value else f"\t{key}" for key, value in ANNOUNCER_BODY]
+        body += [f"\t{line['target']}", "}"]
+        declarations.append("\n".join(body))
+    header = ("// The openQ4 multiplayer announcer: original audio generated with ElevenLabs\n"
+              "// from the profile in docs/dev/voice-generation-lines.json and processed by\n"
+              "// tools/assets/elevenlabs_voice.py, which writes this file (install).\n"
+              f"// Each oq4_<name> plays in place of retail's <name> while {profile['cvar']} is 1;\n"
+              "// names retail never had are events only this announcer voices.\n")
+    out = ANNOUNCER_PACK / "sound" / f"openq4_{args.voice}.sndshd"
+    out.write_text(header + "\n" + "\n\n".join(declarations) + "\n", encoding="ascii", newline="\n")
+    print(f"{len(declarations)} declarations in {out.relative_to(ROOT)}, takes in "
+          f"{announcer_path('sound/vo/mp_openq4/x').parent.relative_to(ROOT)}")
+
+
 def cmd_install(args) -> None:
     """Copy the processed takes into pak0 and declare them as oq4_<shader>."""
     import re
     profile, lines = load(args.voice)
+    if profile.get("install") == "announcer":
+        cmd_install_announcer(args, profile, lines)
+        return
     awakening = Path(args.awakening) if args.awakening else ROOT / ".home" / "q4xbase"
     shaders = original_shaders(awakening)
     if not shaders:

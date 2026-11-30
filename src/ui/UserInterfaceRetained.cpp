@@ -394,6 +394,8 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"hud_hitSound",{0,0,3,true,{},{0,1,2,3}}},{"hud_crosshairNames",{0,0,2,true,{},{0,1,2}}},{"hud_crosshairAmmo",{1}},
 		{"hud_itemTimers",{1}},{"hud_teamLocations",{1}},{"hud_localClock",{0,0,2,true,{},{0,1,2}}},
 		{"ui_spectatorSpeed",{0,25,300,true}},{"g_spectatorFollowView",{0,0,2,true,{},{0,1,2}}},
+		// the multiplayer announcer: Quake 4's or openQ4's
+		{"g_announcer",{0,0,1,true,{},{0,1}}},
 		// Join Game's list view: rows or tiles.
 		{"ui_browserView",{0,0,1,true,{},{0,1}}},
 		{"cl_player_outline_enemy",{2,0,0,false,levels}},{"cl_player_outline_team",{2,0,0,false,levels}},

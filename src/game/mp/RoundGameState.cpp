@@ -372,6 +372,7 @@ bool rvRoundGameState::CheckMatchEnd( int &winningTeam ) {
 	if ( gameLocal.mpGame.ForfeitTeam() >= 0 ) {
 		winningTeam = gameLocal.mpGame.ForfeitTeam();
 		gameLocal.mpGame.CenterPrint( -1, "#str_41316", idMultiplayerGame::CPARM_TEAM, winningTeam );
+		gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_FORFEIT );
 		return true;
 	}
 
@@ -379,6 +380,7 @@ bool rvRoundGameState::CheckMatchEnd( int &winningTeam ) {
 	if ( mercyTeam >= 0 ) {
 		winningTeam = mercyTeam;
 		gameLocal.mpGame.CenterPrint( -1, "#str_41317", idMultiplayerGame::CPARM_TEAM, winningTeam );
+		gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_MERCY_RULE );
 		return true;
 	}
 
@@ -785,6 +787,18 @@ void rvRoundGameState::PlayerDeath( idPlayer* dead, idPlayer* killer ) {
 				break;
 			}
 		}
+
+		// openQ4: and the other side, that one enemy is left (the openQ4
+		// announcer only: Quake 4's has no line for it)
+		for ( j = 0; j < gameLocal.numClients; j++ ) {
+			idEntity *ent = gameLocal.entities[ j ];
+			if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
+				idPlayer *p = static_cast< idPlayer * >( ent );
+				if ( p->team != dead->team && p->team >= 0 && p->team < TEAM_MAX && PlayerIsAlive( p ) ) {
+					gameLocal.mpGame.AnnounceTo( j, AS_ONE_ENEMY_LEFT );
+				}
+			}
+		}
 	}
 }
 
@@ -902,12 +916,16 @@ void rvRoundGameState::GameStateChanged( void ) {
 		case RS_COUNTDOWN: {
 			localPlayer->GUIMainNotice( va( common->GetLocalizedString( "#str_41330" ), va( "%d", roundNumber ) ), true );
 
+			// openQ4: the openQ4 announcer calls the round (or match point, or the
+			// final round); Quake 4's says "Prepare to fight" as it always did
+			const announcerSound_t roundCue = gameLocal.mpGame.RoundCountdownCue( roundNumber );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( roundCue );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
 
-			gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_PREPARE, gameLocal.time );
+			gameLocal.mpGame.ScheduleAnnouncerSound( roundCue, gameLocal.time );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, roundStateTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, roundStateTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, roundStateTime - 1000 );
@@ -923,6 +941,10 @@ void rvRoundGameState::GameStateChanged( void ) {
 		case RS_COMPLETE: {
 			if ( roundWinner == TEAM_NONE ) {
 				gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_DRAW, gameLocal.time );
+			} else if ( localPlayer->spectating && localPlayer->wantSpectate ) {
+				// openQ4: a spectator has no side; name the team that took it (an
+				// eliminated player follows the round as a spectator but keeps its side)
+				gameLocal.mpGame.ScheduleAnnouncerSound( roundWinner == TEAM_MARINE ? AS_ROUND_MARINES_WIN : AS_ROUND_STROGG_WIN, gameLocal.time );
 			} else if ( roundWinner == localPlayer->team ) {
 				gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_YOU_WIN, gameLocal.time );
 			} else {

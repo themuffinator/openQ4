@@ -2259,4 +2259,6 @@
 	"#str_233703"	"The Strogg team is unlocked."
 	"#str_233704"	"the request was refused"
 	"#str_233705"	"Refused: that cannot be done now."
+	"#str_233740"	"Announcer"
+	"#str_233741"	"Quake 4;openQ4"
 }

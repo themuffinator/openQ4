@@ -122,6 +122,10 @@ bool rvGameState::StartOvertime( void ) {
 	} else {
 		gameLocal.mpGame.CenterPrint( -1, "#str_41310" );
 	}
+	// openQ4: voiced by the openQ4 announcer only (a fourth period and later get
+	// plain "Overtime"); Quake 4's had no line, and its "Sudden death" would lie
+	gameLocal.mpGame.AnnounceTo( -1, overtimeCount == 2 ? AS_MATCH_OVERTIME_2 :
+		( overtimeCount == 3 ? AS_MATCH_OVERTIME_3 : AS_MATCH_OVERTIME ) );
 
 	gameLocal.mpGame.ScheduleTimeAnnouncements();
 
@@ -1287,6 +1291,7 @@ void rvTeamDMGameState::Run( void ) {
 				// openQ4: mercy rule, carried over from Quake Live
 				int mercyTeam = gameLocal.mpGame.MercyLimitHit();
 				gameLocal.mpGame.CenterPrint( -1, "#str_41317", idMultiplayerGame::CPARM_TEAM, mercyTeam );
+				gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_MERCY_RULE );
 				gameLocal.mpGame.PrintMessageEvent( -1, MSG_FRAGLIMIT, mercyTeam );
 				NewState( GAMEREVIEW );
 			} else if ( gameLocal.mpGame.TimeLimitHit() ) {
@@ -1592,6 +1597,9 @@ void rvCTFGameState::GameStateChanged( void ) {
 				} else {
 					gameLocal.mpGame.ScheduleAnnouncerSound ( AS_CTF_YOUR_TEAM_DROPS_FLAG, gameLocal.time, -1, true );
 				}
+			} else if ( flagTeam == TEAM_MARINE || flagTeam == TEAM_STROGG ) {
+				// openQ4: spectators and casters hear whose flag it was
+				gameLocal.mpGame.ScheduleAnnouncerSound ( flagTeam == TEAM_MARINE ? AS_CTF_MARINE_FLAG_DROPPED : AS_CTF_STROGG_FLAG_DROPPED, gameLocal.time, -1, true );
 			}
 
 		if( player->mphud ) {
@@ -1621,6 +1629,10 @@ void rvCTFGameState::GameStateChanged( void ) {
 							gameLocal.mpGame.ScheduleAnnouncerSound ( AS_TEAM_YOU_SCORE, gameLocal.time );
 						}
 					}
+				} else if ( ( flagTeam == TEAM_MARINE || flagTeam == TEAM_STROGG ) &&
+					gameLocal.mpGame.CanCapture( gameLocal.mpGame.OpposingTeam( flagTeam ) ) ) {
+					// openQ4: spectators hear which team scored
+					gameLocal.mpGame.ScheduleAnnouncerSound ( flagTeam == TEAM_MARINE ? AS_TEAM_STROGG_SCORE : AS_TEAM_MARINES_SCORE, gameLocal.time );
 				}
 			} else if( ((rvCTFGameState*)previousGameState)->flagStatus[ i ].state == FS_DROPPED && !noSounds ) {
 				// flag returned
@@ -1630,6 +1642,8 @@ void rvCTFGameState::GameStateChanged( void ) {
 					} else {
 						gameLocal.mpGame.ScheduleAnnouncerSound ( AS_CTF_ENEMY_RETURNS_FLAG, gameLocal.time, -1, true );
 					}
+				} else if ( flagTeam == TEAM_MARINE || flagTeam == TEAM_STROGG ) {
+					gameLocal.mpGame.ScheduleAnnouncerSound ( flagTeam == TEAM_MARINE ? AS_CTF_MARINE_FLAG_RETURNED : AS_CTF_STROGG_FLAG_RETURNED, gameLocal.time, -1, true );
 				}
 			}
 			
@@ -1639,6 +1653,10 @@ void rvCTFGameState::GameStateChanged( void ) {
 			}
 		} else if( flagStatus[ i ].state == FS_TAKEN || flagStatus[ i ].state == FS_TAKEN_STROGG || flagStatus[ i ].state == FS_TAKEN_MARINE ) {
 			// flag taken
+			if ( player->spectating && !noSounds && ( flagTeam == TEAM_MARINE || flagTeam == TEAM_STROGG ) ) {
+				// openQ4: spectators hear which team took the other's flag
+				gameLocal.mpGame.ScheduleAnnouncerSound ( flagTeam == TEAM_MARINE ? AS_CTF_STROGG_HAVE_FLAG : AS_CTF_MARINES_HAVE_FLAG, gameLocal.time, -1, true );
+			}
 			if( flagTeam == player->team ) {
 				if ( !player->spectating ) {
 					if ( !noSounds ) {
@@ -1702,6 +1720,51 @@ void rvCTFGameState::GameStateChanged( void ) {
 			default:
 				break;
 		}
+		AnnounceNeutralFlag( player, ((rvCTFGameState*)previousGameState)->flagStatus[ TEAM_MAX ].state );
+	}
+}
+
+/*
+================
+rvCTFGameState::AnnounceNeutralFlag
+
+openQ4: One Flag CTF's neutral flag was silent.  It has no owner, so taking it
+is told from the holder's side (you, your team, the enemy; a spectator hears
+which team), and a drop or return is the flag's.  Like the team flags, nothing
+is said for a change that comes with a match state change.
+================
+*/
+void rvCTFGameState::AnnounceNeutralFlag( idPlayer *player, flagState_t previous ) {
+	const rvCTFGameState *prev = (rvCTFGameState*)previousGameState;
+	if ( prev == NULL || currentState != prev->currentState || currentState == INACTIVE ) {
+		return;
+	}
+	const flagStatus_t &flag = flagStatus[ TEAM_MAX ];
+	const int holder = ( flag.state == FS_TAKEN_MARINE ) ? TEAM_MARINE : ( flag.state == FS_TAKEN_STROGG ? TEAM_STROGG : -1 );
+	if ( holder >= 0 ) {
+		if ( player->spectating ) {
+			gameLocal.mpGame.ScheduleAnnouncerSound( holder == TEAM_MARINE ? AS_CTF_MARINES_HAVE_FLAG : AS_CTF_STROGG_HAVE_FLAG, gameLocal.time, -1, true );
+		} else if ( flag.clientNum == gameLocal.localClientNum ) {
+			gameLocal.mpGame.ScheduleAnnouncerSound( AS_CTF_YOU_HAVE_FLAG, gameLocal.time, -1, true );
+		} else if ( holder == player->team ) {
+			gameLocal.mpGame.ScheduleAnnouncerSound( AS_CTF_YOUR_TEAM_HAS_FLAG, gameLocal.time, -1, true );
+		} else {
+			gameLocal.mpGame.ScheduleAnnouncerSound( AS_CTF_ENEMY_HAS_FLAG, gameLocal.time, -1, true );
+		}
+	} else if ( flag.state == FS_DROPPED ) {
+		gameLocal.mpGame.ScheduleAnnouncerSound( AS_ONEFLAG_DROPPED, gameLocal.time, -1, true );
+	} else if ( flag.state == FS_AT_BASE && previous == FS_DROPPED ) {
+		gameLocal.mpGame.ScheduleAnnouncerSound( AS_ONEFLAG_RETURNED, gameLocal.time, -1, true );
+	}
+	// a capture (taken -> at base) is told by the score: the team flags' "You
+	// score" path does not see the neutral flag, so tell it here
+	else if ( flag.state == FS_AT_BASE && ( previous == FS_TAKEN_MARINE || previous == FS_TAKEN_STROGG ) ) {
+		const int scorer = ( previous == FS_TAKEN_MARINE ) ? TEAM_MARINE : TEAM_STROGG;
+		if ( player->spectating ) {
+			gameLocal.mpGame.ScheduleAnnouncerSound( scorer == TEAM_MARINE ? AS_TEAM_MARINES_SCORE : AS_TEAM_STROGG_SCORE, gameLocal.time );
+		} else {
+			gameLocal.mpGame.ScheduleAnnouncerSound( scorer == player->team ? AS_TEAM_YOU_SCORE : AS_TEAM_ENEMY_SCORES, gameLocal.time );
+		}
 	}
 }
 
@@ -1748,6 +1811,7 @@ void rvCTFGameState::Run( void ) {
 				// openQ4: mercy rule, carried over from Quake Live
 				int mercyTeam = gameLocal.mpGame.MercyLimitHit();
 				gameLocal.mpGame.CenterPrint( -1, "#str_41317", idMultiplayerGame::CPARM_TEAM, mercyTeam );
+				gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_MERCY_RULE );
 				gameLocal.mpGame.PrintMessageEvent( -1, MSG_CAPTURELIMIT, mercyTeam );
 				NewState( GAMEREVIEW );
 			} else if ( gameLocal.mpGame.TimeLimitHit() ) {

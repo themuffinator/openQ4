@@ -178,6 +178,25 @@
     "speed": 1.05
    },
    "notes": "Designed voice (ElevenLabs category 'generated'), designed by the user in the ElevenLabs app from this description and preview; id supplied on 30 November 2026 and kept in .tmp/voice/rose/voice.json. Heard only by radio, so no visemes. Brief: docs/dev/awakening-characters.md#lieutenant-rose, kept free of game terms the designer cannot read."
+  },
+  "announcer": {
+   "description": "A larger-than-life arena announcer: a man in his forties with a deep, resonant bass-baritone, dark and smooth with a gravelly edge. Slow, deliberate delivery, crisp consonants, savoured vowels. Commanding and cold, with a hint of menace and dry amusement. Countdowns flat and ominous; big moments bellowed with power but controlled, never shrill. Neutral North American English. Not a sports commentator, not a robot. Clean studio recording with a slight tinny overtone, no music or background noise.",
+   "preview_text": "Prepare to fight. ... Three. ... Two. ... One. ... Fight! ... You have taken the lead. ... One minute remaining. ... Your team has the flag. ... The enemy has your flag! ... Round five. ... Match point. ... Sudden death! ... Excellent. ... Impressive. ... Humiliation. ... Marines win the match. ... You have been eliminated.",
+   "character": "The announcer",
+   "cvar": "g_announcer",
+   "install": "announcer",
+   "visemes": false,
+   "design_model": "eleven_ttv_v3",
+   "tts_model": "eleven_v3",
+   "voice_settings": {
+    "stability": 1.0,
+    "similarity_boost": 0.8,
+    "style": 0.0,
+    "use_speaker_boost": true,
+    "speed": 1.0
+   },
+   "notes": "Designed voice (ElevenLabs category 'generated'), designed by the user in the ElevenLabs app from this description and preview; id supplied on 30 November 2026 and kept in .tmp/voice/announcer/voice.json. Steady (stability 1.0) so every call sounds the same; the bellowed calls loosen to 0.5. Kept free of game terms in the design text.",
+   "sfx_model": "eleven_text_to_sound_v2"
   }
  },
  "lines": [
@@ -415,11 +434,223 @@
   },
   {
    "group": "Multiplayer announcer: missing events",
-   "id": "round_1..round_20",
+   "id": "round_1",
    "voice": "announcer",
-   "text": "Round one ... Round twenty",
+   "text": "Round one",
    "tier": "required",
-   "notes": "20 clips; Clan Arena/Freeze Tag first-to-8 can reach round 15, si_roundLimit allows 99"
+   "notes": "20 clips; Clan Arena/Freeze Tag first-to-8 can reach round 15, si_roundLimit allows 99",
+   "shader": "announce_round_1",
+   "target": "sound/vo/mp_openq4/round_1.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_2",
+   "voice": "announcer",
+   "text": "Round two",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_2",
+   "target": "sound/vo/mp_openq4/round_2.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_3",
+   "voice": "announcer",
+   "text": "Round three",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_3",
+   "target": "sound/vo/mp_openq4/round_3.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_4",
+   "voice": "announcer",
+   "text": "Round four",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_4",
+   "target": "sound/vo/mp_openq4/round_4.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_5",
+   "voice": "announcer",
+   "text": "Round five",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_5",
+   "target": "sound/vo/mp_openq4/round_5.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_6",
+   "voice": "announcer",
+   "text": "Round six",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_6",
+   "target": "sound/vo/mp_openq4/round_6.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_7",
+   "voice": "announcer",
+   "text": "Round seven",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_7",
+   "target": "sound/vo/mp_openq4/round_7.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_8",
+   "voice": "announcer",
+   "text": "Round eight",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_8",
+   "target": "sound/vo/mp_openq4/round_8.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_9",
+   "voice": "announcer",
+   "text": "Round nine",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_9",
+   "target": "sound/vo/mp_openq4/round_9.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_10",
+   "voice": "announcer",
+   "text": "Round ten",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_10",
+   "target": "sound/vo/mp_openq4/round_10.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_11",
+   "voice": "announcer",
+   "text": "Round eleven",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_11",
+   "target": "sound/vo/mp_openq4/round_11.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_12",
+   "voice": "announcer",
+   "text": "Round twelve",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_12",
+   "target": "sound/vo/mp_openq4/round_12.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_13",
+   "voice": "announcer",
+   "text": "Round thirteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_13",
+   "target": "sound/vo/mp_openq4/round_13.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_14",
+   "voice": "announcer",
+   "text": "Round fourteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_14",
+   "target": "sound/vo/mp_openq4/round_14.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_15",
+   "voice": "announcer",
+   "text": "Round fifteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_15",
+   "target": "sound/vo/mp_openq4/round_15.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_16",
+   "voice": "announcer",
+   "text": "Round sixteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_16",
+   "target": "sound/vo/mp_openq4/round_16.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_17",
+   "voice": "announcer",
+   "text": "Round seventeen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_17",
+   "target": "sound/vo/mp_openq4/round_17.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_18",
+   "voice": "announcer",
+   "text": "Round eighteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_18",
+   "target": "sound/vo/mp_openq4/round_18.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_19",
+   "voice": "announcer",
+   "text": "Round nineteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_19",
+   "target": "sound/vo/mp_openq4/round_19.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: missing events",
+   "id": "round_20",
+   "voice": "announcer",
+   "text": "Round twenty",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_round_20",
+   "target": "sound/vo/mp_openq4/round_20.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -427,7 +658,10 @@
    "voice": "announcer",
    "text": "Final round",
    "tier": "required",
-   "notes": "fallback past round twenty, and the deciding round"
+   "notes": "fallback past round twenty, and the deciding round",
+   "shader": "announce_round_final",
+   "target": "sound/vo/mp_openq4/round_final.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -435,7 +669,10 @@
    "voice": "announcer",
    "text": "Match point",
    "tier": "required",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_match_point",
+   "target": "sound/vo/mp_openq4/match_point.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -443,7 +680,10 @@
    "voice": "announcer",
    "text": "Round won",
    "tier": "required",
-   "notes": "replaces the 'You score' alias (RoundGameState.cpp:927)"
+   "notes": "replaces the 'You score' alias (RoundGameState.cpp:927)",
+   "shader": "announce_round_won",
+   "target": "sound/vo/mp_openq4/round_won.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -451,7 +691,10 @@
    "voice": "announcer",
    "text": "Round lost",
    "tier": "required",
-   "notes": "replaces the 'Enemy scores' alias (:929)"
+   "notes": "replaces the 'Enemy scores' alias (:929)",
+   "shader": "announce_round_lost",
+   "target": "sound/vo/mp_openq4/round_lost.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -459,7 +702,10 @@
    "voice": "announcer",
    "text": "Round draw",
    "tier": "required",
-   "notes": "replaces the 'Teams are tied' alias (:925)"
+   "notes": "replaces the 'Teams are tied' alias (:925)",
+   "shader": "announce_round_draw",
+   "target": "sound/vo/mp_openq4/round_draw.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -467,7 +713,10 @@
    "voice": "announcer",
    "text": "Marines win the round",
    "tier": "required",
-   "notes": "spectators and casters"
+   "notes": "spectators and casters",
+   "shader": "announce_round_marines_win",
+   "target": "sound/vo/mp_openq4/round_marines_win.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -475,7 +724,10 @@
    "voice": "announcer",
    "text": "Strogg win the round",
    "tier": "required",
-   "notes": "spectators and casters"
+   "notes": "spectators and casters",
+   "shader": "announce_round_strogg_win",
+   "target": "sound/vo/mp_openq4/round_strogg_win.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -483,7 +735,10 @@
    "voice": "announcer",
    "text": "Last one standing",
    "tier": "required",
-   "notes": "replaces the 'One frag left' alias (RoundGameState.cpp:784, RoundModes.cpp:817)"
+   "notes": "replaces the 'One frag left' alias (RoundGameState.cpp:784, RoundModes.cpp:817)",
+   "shader": "announce_last_standing",
+   "target": "sound/vo/mp_openq4/last_standing.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -491,7 +746,10 @@
    "voice": "announcer",
    "text": "One enemy remaining",
    "tier": "required",
-   "notes": "the other side's view of the same event"
+   "notes": "the other side's view of the same event",
+   "shader": "announce_one_enemy_left",
+   "target": "sound/vo/mp_openq4/one_enemy_left.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -499,7 +757,13 @@
    "voice": "announcer",
    "text": "Overtime!",
    "tier": "required",
-   "notes": "timed overtime is text only today (GameState.cpp:121)"
+   "notes": "timed overtime is text only today (GameState.cpp:121)",
+   "shader": "announce_overtime",
+   "target": "sound/vo/mp_openq4/overtime.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -507,7 +771,10 @@
    "voice": "announcer",
    "text": "Marines win the match",
    "tier": "required",
-   "notes": "managed match end is silent for teams (MultiplayerGame.cpp:11656)"
+   "notes": "managed match end is silent for teams (MultiplayerGame.cpp:11656)",
+   "shader": "announce_match_marines_win",
+   "target": "sound/vo/mp_openq4/match_marines_win.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -515,7 +782,10 @@
    "voice": "announcer",
    "text": "Strogg win the match",
    "tier": "required",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_match_strogg_win",
+   "target": "sound/vo/mp_openq4/match_strogg_win.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -523,7 +793,10 @@
    "voice": "announcer",
    "text": "Match drawn",
    "tier": "required",
-   "notes": "a tie plays 'You win' to Strogg today (MultiplayerGame.cpp:20382, a bug)"
+   "notes": "a tie plays 'You win' to Strogg today (MultiplayerGame.cpp:20382, a bug)",
+   "shader": "announce_match_draw",
+   "target": "sound/vo/mp_openq4/match_draw.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -531,7 +804,10 @@
    "voice": "announcer",
    "text": "Match aborted",
    "tier": "required",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_match_aborted",
+   "target": "sound/vo/mp_openq4/match_aborted.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -539,7 +815,10 @@
    "voice": "announcer",
    "text": "Forfeit",
    "tier": "required",
-   "notes": "text only today"
+   "notes": "text only today",
+   "shader": "announce_forfeit",
+   "target": "sound/vo/mp_openq4/forfeit.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -547,7 +826,10 @@
    "voice": "announcer",
    "text": "Mercy rule",
    "tier": "required",
-   "notes": "text only today"
+   "notes": "text only today",
+   "shader": "announce_mercy_rule",
+   "target": "sound/vo/mp_openq4/mercy_rule.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -555,7 +837,10 @@
    "voice": "announcer",
    "text": "Timeout",
    "tier": "required",
-   "notes": "MP-12 timeouts are text only (MultiplayerGame.cpp:23882)"
+   "notes": "MP-12 timeouts are text only (MultiplayerGame.cpp:23882)",
+   "shader": "announce_timeout",
+   "target": "sound/vo/mp_openq4/timeout.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -563,7 +848,10 @@
    "voice": "announcer",
    "text": "Match paused",
    "tier": "required",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_match_paused",
+   "target": "sound/vo/mp_openq4/match_paused.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -571,7 +859,10 @@
    "voice": "announcer",
    "text": "Match resumed",
    "tier": "required",
-   "notes": "'Time in' (MultiplayerGame.cpp:23897); the resume countdown reuses three/two/one"
+   "notes": "'Time in' (MultiplayerGame.cpp:23897); the resume countdown reuses three/two/one",
+   "shader": "announce_match_resumed",
+   "target": "sound/vo/mp_openq4/match_resumed.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -579,7 +870,10 @@
    "voice": "announcer",
    "text": "Player disconnected",
    "tier": "required",
-   "notes": "disconnect pause (MultiplayerGame.cpp:23886)"
+   "notes": "disconnect pause (MultiplayerGame.cpp:23886)",
+   "shader": "announce_player_disconnected",
+   "target": "sound/vo/mp_openq4/player_disconnected.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -587,7 +881,10 @@
    "voice": "announcer",
    "text": "Marines have the flag",
    "tier": "required",
-   "notes": "CTF caster set: spectators hear nothing today (GameState.cpp:1557-1640)"
+   "notes": "CTF caster set: spectators hear nothing today (GameState.cpp:1557-1640)",
+   "shader": "announce_flag_marines_have",
+   "target": "sound/vo/mp_openq4/flag_marines_have.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -595,7 +892,10 @@
    "voice": "announcer",
    "text": "Strogg have the flag",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_flag_strogg_have",
+   "target": "sound/vo/mp_openq4/flag_strogg_have.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -603,7 +903,10 @@
    "voice": "announcer",
    "text": "Marine flag dropped",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_flag_marines_dropped",
+   "target": "sound/vo/mp_openq4/flag_marines_dropped.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -611,7 +914,10 @@
    "voice": "announcer",
    "text": "Strogg flag dropped",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_flag_strogg_dropped",
+   "target": "sound/vo/mp_openq4/flag_strogg_dropped.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -619,7 +925,10 @@
    "voice": "announcer",
    "text": "Marine flag returned",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_flag_marines_returned",
+   "target": "sound/vo/mp_openq4/flag_marines_returned.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -627,7 +936,10 @@
    "voice": "announcer",
    "text": "Strogg flag returned",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_flag_strogg_returned",
+   "target": "sound/vo/mp_openq4/flag_strogg_returned.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -635,7 +947,10 @@
    "voice": "announcer",
    "text": "Marines score",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_marines_score",
+   "target": "sound/vo/mp_openq4/marines_score.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -643,7 +958,10 @@
    "voice": "announcer",
    "text": "Strogg score",
    "tier": "required",
-   "notes": "CTF caster set"
+   "notes": "CTF caster set",
+   "shader": "announce_strogg_score",
+   "target": "sound/vo/mp_openq4/strogg_score.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -651,7 +969,10 @@
    "voice": "announcer",
    "text": "Armor regeneration",
    "tier": "required",
-   "notes": "Awakening armour regen powerup plays 'Regeneration' (Player.cpp:6247)"
+   "notes": "Awakening armour regen powerup plays 'Regeneration' (Player.cpp:6247)",
+   "shader": "announce_armor_regeneration",
+   "target": "sound/vo/mp_openq4/armor_regeneration.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -659,7 +980,13 @@
    "voice": "announcer",
    "text": "Quad Damage is loose",
    "tier": "required",
-   "notes": "Quad Hog modifier, text only (MultiplayerGame.cpp:27903)"
+   "notes": "Quad Hog modifier, text only (MultiplayerGame.cpp:27903)",
+   "shader": "announce_quad_loose",
+   "target": "sound/vo/mp_openq4/quad_loose.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
   },
   {
    "group": "Multiplayer announcer: missing events",
@@ -667,7 +994,10 @@
    "voice": "announcer",
    "text": "You are the Quad Hog",
    "tier": "required",
-   "notes": "Quad Hog modifier (MultiplayerGame.cpp:27856)"
+   "notes": "Quad Hog modifier (MultiplayerGame.cpp:27856)",
+   "shader": "announce_quad_hog",
+   "target": "sound/vo/mp_openq4/quad_hog.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -675,7 +1005,10 @@
    "voice": "announcer",
    "text": "Thirty seconds",
    "tier": "optional",
-   "notes": "clock and round timer"
+   "notes": "clock and round timer",
+   "shader": "announce_thirty_seconds",
+   "target": "sound/vo/mp_openq4/thirty_seconds.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -683,7 +1016,10 @@
    "voice": "announcer",
    "text": "Ten seconds",
    "tier": "optional",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_ten_seconds",
+   "target": "sound/vo/mp_openq4/ten_seconds.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -691,7 +1027,10 @@
    "voice": "announcer",
    "text": "Second overtime",
    "tier": "optional",
-   "notes": "periods are unlimited (MultiplayerGame.cpp:7335)"
+   "notes": "periods are unlimited (MultiplayerGame.cpp:7335)",
+   "shader": "announce_overtime_2",
+   "target": "sound/vo/mp_openq4/overtime_2.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -699,7 +1038,10 @@
    "voice": "announcer",
    "text": "Third overtime",
    "tier": "optional",
-   "notes": ""
+   "notes": "",
+   "shader": "announce_overtime_3",
+   "target": "sound/vo/mp_openq4/overtime_3.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -707,7 +1049,10 @@
    "voice": "announcer",
    "text": "One capture remaining",
    "tier": "optional",
-   "notes": "CTF limit warning"
+   "notes": "CTF limit warning",
+   "shader": "announce_one_capture_left",
+   "target": "sound/vo/mp_openq4/one_capture_left.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -715,7 +1060,10 @@
    "voice": "announcer",
    "text": "Vote for the next map",
    "tier": "optional",
-   "notes": "MP-13 end-of-match map pick is silent"
+   "notes": "MP-13 end-of-match map pick is silent",
+   "shader": "announce_vote_next_map",
+   "target": "sound/vo/mp_openq4/vote_next_map.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -723,7 +1071,10 @@
    "voice": "announcer",
    "text": "You've been frozen",
    "tier": "optional",
-   "notes": "Freeze Tag, text only (RoundModes.cpp:286)"
+   "notes": "Freeze Tag, text only (RoundModes.cpp:286)",
+   "shader": "announce_you_are_frozen",
+   "target": "sound/vo/mp_openq4/you_are_frozen.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -731,7 +1082,10 @@
    "voice": "announcer",
    "text": "Thawed",
    "tier": "optional",
-   "notes": "Freeze Tag"
+   "notes": "Freeze Tag",
+   "shader": "announce_thawed",
+   "target": "sound/vo/mp_openq4/thawed.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -739,7 +1093,10 @@
    "voice": "announcer",
    "text": "Teammate frozen",
    "tier": "optional",
-   "notes": "Freeze Tag"
+   "notes": "Freeze Tag",
+   "shader": "announce_teammate_frozen",
+   "target": "sound/vo/mp_openq4/teammate_frozen.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: optional calls",
@@ -747,7 +1104,10 @@
    "voice": "announcer",
    "text": "Adrenaline",
    "tier": "optional",
-   "notes": "silent pickup (Player.cpp:6234)"
+   "notes": "silent pickup (Player.cpp:6234)",
+   "shader": "announce_adrenaline",
+   "target": "sound/vo/mp_openq4/adrenaline.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -755,7 +1115,10 @@
    "voice": "announcer",
    "text": "Deathmatch",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_deathmatch",
+   "target": "sound/vo/mp_openq4/name_deathmatch.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -763,7 +1126,10 @@
    "voice": "announcer",
    "text": "Team Deathmatch",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_team_deathmatch",
+   "target": "sound/vo/mp_openq4/name_team_deathmatch.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -771,7 +1137,10 @@
    "voice": "announcer",
    "text": "Tourney",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_tourney",
+   "target": "sound/vo/mp_openq4/name_tourney.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -779,7 +1148,10 @@
    "voice": "announcer",
    "text": "Duel",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_duel",
+   "target": "sound/vo/mp_openq4/name_duel.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -787,7 +1159,10 @@
    "voice": "announcer",
    "text": "Capture the Flag",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_capture_the_flag",
+   "target": "sound/vo/mp_openq4/name_capture_the_flag.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -795,7 +1170,10 @@
    "voice": "announcer",
    "text": "One Flag CTF",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_one_flag_ctf",
+   "target": "sound/vo/mp_openq4/name_one_flag_ctf.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -803,7 +1181,10 @@
    "voice": "announcer",
    "text": "Arena CTF",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_arena_ctf",
+   "target": "sound/vo/mp_openq4/name_arena_ctf.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -811,7 +1192,10 @@
    "voice": "announcer",
    "text": "DeadZone",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_deadzone",
+   "target": "sound/vo/mp_openq4/name_deadzone.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -819,7 +1203,10 @@
    "voice": "announcer",
    "text": "Clan Arena",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_clan_arena",
+   "target": "sound/vo/mp_openq4/name_clan_arena.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -827,7 +1214,10 @@
    "voice": "announcer",
    "text": "Freeze Tag",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_freeze_tag",
+   "target": "sound/vo/mp_openq4/name_freeze_tag.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -835,7 +1225,10 @@
    "voice": "announcer",
    "text": "Red Rover",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_red_rover",
+   "target": "sound/vo/mp_openq4/name_red_rover.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -843,7 +1236,10 @@
    "voice": "announcer",
    "text": "Instagib",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_instagib",
+   "target": "sound/vo/mp_openq4/name_instagib.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -851,7 +1247,10 @@
    "voice": "announcer",
    "text": "Quad Hog",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_quad_hog",
+   "target": "sound/vo/mp_openq4/name_quad_hog.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -859,7 +1258,10 @@
    "voice": "announcer",
    "text": "Vampiric Damage",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_vampiric_damage",
+   "target": "sound/vo/mp_openq4/name_vampiric_damage.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -867,7 +1269,10 @@
    "voice": "announcer",
    "text": "Weapons Frenzy",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_weapons_frenzy",
+   "target": "sound/vo/mp_openq4/name_weapons_frenzy.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -875,7 +1280,10 @@
    "voice": "announcer",
    "text": "Rocket Arena",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_rocket_arena",
+   "target": "sound/vo/mp_openq4/name_rocket_arena.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -883,7 +1291,10 @@
    "voice": "announcer",
    "text": "Rail Arena",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_rail_arena",
+   "target": "sound/vo/mp_openq4/name_rail_arena.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -891,7 +1302,10 @@
    "voice": "announcer",
    "text": "NadeFest",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_nadefest",
+   "target": "sound/vo/mp_openq4/name_nadefest.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -899,7 +1313,10 @@
    "voice": "announcer",
    "text": "Classic",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_classic",
+   "target": "sound/vo/mp_openq4/name_classic.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -907,7 +1324,10 @@
    "voice": "announcer",
    "text": "Instagib CTF",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_instagib_ctf",
+   "target": "sound/vo/mp_openq4/name_instagib_ctf.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: mode and modifier names",
@@ -915,7 +1335,10 @@
    "voice": "announcer",
    "text": "Classic CTF",
    "tier": "optional",
-   "notes": "no code announces a mode today; needs a match-start intro"
+   "notes": "no code announces a mode today; needs a match-start intro",
+   "shader": "announce_name_classic_ctf",
+   "target": "sound/vo/mp_openq4/name_classic_ctf.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -923,7 +1346,10 @@
    "voice": "announcer",
    "text": "Lemming",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_lemming",
+   "target": "sound/vo/mp_openq4/award_lemming.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -931,7 +1357,10 @@
    "voice": "announcer",
    "text": "Rail Master",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_rail_master",
+   "target": "sound/vo/mp_openq4/award_rail_master.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -939,7 +1368,10 @@
    "voice": "announcer",
    "text": "Rocket Sauce",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_rocket_sauce",
+   "target": "sound/vo/mp_openq4/award_rocket_sauce.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -947,7 +1379,10 @@
    "voice": "announcer",
    "text": "Brawler",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_brawler",
+   "target": "sound/vo/mp_openq4/award_brawler.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -955,7 +1390,10 @@
    "voice": "announcer",
    "text": "Sniper",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_sniper",
+   "target": "sound/vo/mp_openq4/award_sniper.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -963,7 +1401,10 @@
    "voice": "announcer",
    "text": "Critical Failure",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_critical_failure",
+   "target": "sound/vo/mp_openq4/award_critical_failure.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -971,7 +1412,10 @@
    "voice": "announcer",
    "text": "Team Player",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_team_player",
+   "target": "sound/vo/mp_openq4/award_team_player.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -979,7 +1423,10 @@
    "voice": "announcer",
    "text": "Accuracy",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_accuracy",
+   "target": "sound/vo/mp_openq4/award_accuracy.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -987,7 +1434,10 @@
    "voice": "announcer",
    "text": "Frags",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_frags",
+   "target": "sound/vo/mp_openq4/award_frags.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer announcer: end-game award names",
@@ -995,7 +1445,1584 @@
    "voice": "announcer",
    "text": "Perfect",
    "tier": "optional",
-   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)"
+   "notes": "text only in retail too; for an intermission awards reel (MP-12/MP-17)",
+   "shader": "announce_award_perfect",
+   "target": "sound/vo/mp_openq4/award_perfect.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_three",
+   "voice": "announcer",
+   "text": "Three",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_three",
+   "target": "sound/vo/mp_openq4/stock_three.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_two",
+   "voice": "announcer",
+   "text": "Two",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_two",
+   "target": "sound/vo/mp_openq4/stock_two.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_one",
+   "voice": "announcer",
+   "text": "One",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_one",
+   "target": "sound/vo/mp_openq4/stock_one.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_you_win",
+   "voice": "announcer",
+   "text": "You win",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_you_win",
+   "target": "sound/vo/mp_openq4/stock_you_win.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_you_lose",
+   "voice": "announcer",
+   "text": "You lose",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_you_lose",
+   "target": "sound/vo/mp_openq4/stock_you_lose.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_fight",
+   "voice": "announcer",
+   "text": "Fight!",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_fight",
+   "target": "sound/vo/mp_openq4/stock_fight.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_sudden_death",
+   "voice": "announcer",
+   "text": "Sudden death",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_sudden_death",
+   "target": "sound/vo/mp_openq4/stock_sudden_death.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_vote_failed",
+   "voice": "announcer",
+   "text": "Vote failed",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_vote_failed",
+   "target": "sound/vo/mp_openq4/stock_vote_failed.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_vote_now",
+   "voice": "announcer",
+   "text": "Vote now",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_vote_now",
+   "target": "sound/vo/mp_openq4/stock_vote_now.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_vote_passed",
+   "voice": "announcer",
+   "text": "Vote passed",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_vote_passed",
+   "target": "sound/vo/mp_openq4/stock_vote_passed.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_one_frag",
+   "voice": "announcer",
+   "text": "One frag left",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_one_frag",
+   "target": "sound/vo/mp_openq4/stock_one_frag.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_two_frags",
+   "voice": "announcer",
+   "text": "Two frags left",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_two_frags",
+   "target": "sound/vo/mp_openq4/stock_two_frags.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_three_frags",
+   "voice": "announcer",
+   "text": "Three frags left",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_three_frags",
+   "target": "sound/vo/mp_openq4/stock_three_frags.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_one_minute",
+   "voice": "announcer",
+   "text": "One minute remaining",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_one_minute",
+   "target": "sound/vo/mp_openq4/stock_one_minute.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_five_minute",
+   "voice": "announcer",
+   "text": "Five minutes remaining",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_five_minute",
+   "target": "sound/vo/mp_openq4/stock_five_minute.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_prepare_to_fight",
+   "voice": "announcer",
+   "text": "Prepare to fight",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_prepare_to_fight",
+   "target": "sound/vo/mp_openq4/stock_prepare_to_fight.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_quad_damage",
+   "voice": "announcer",
+   "text": "Quad Damage",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_quad_damage",
+   "target": "sound/vo/mp_openq4/stock_quad_damage.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_regeneration",
+   "voice": "announcer",
+   "text": "Regeneration",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_regeneration",
+   "target": "sound/vo/mp_openq4/stock_regeneration.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_haste",
+   "voice": "announcer",
+   "text": "Haste",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_haste",
+   "target": "sound/vo/mp_openq4/stock_haste.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_invisibility",
+   "voice": "announcer",
+   "text": "Invisibility",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_invisibility",
+   "target": "sound/vo/mp_openq4/stock_invisibility.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tied_lead",
+   "voice": "announcer",
+   "text": "You are tied for the lead",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_dm_you_tied_lead",
+   "target": "sound/vo/mp_openq4/stock_tied_lead.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_taken_lead",
+   "voice": "announcer",
+   "text": "You have taken the lead",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_dm_you_have_taken_lead",
+   "target": "sound/vo/mp_openq4/stock_taken_lead.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_lost_lead",
+   "voice": "announcer",
+   "text": "You have lost the lead",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_dm_you_lost_lead",
+   "target": "sound/vo/mp_openq4/stock_lost_lead.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_enemy_score",
+   "voice": "announcer",
+   "text": "The enemy scores",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_enemy_score",
+   "target": "sound/vo/mp_openq4/stock_enemy_score.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_you_score",
+   "voice": "announcer",
+   "text": "You score",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_you_score",
+   "target": "sound/vo/mp_openq4/stock_you_score.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_teams_tied",
+   "voice": "announcer",
+   "text": "Teams are tied",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_teams_tied",
+   "target": "sound/vo/mp_openq4/stock_teams_tied.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_strogg_lead",
+   "voice": "announcer",
+   "text": "Strogg lead",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_strogg_lead",
+   "target": "sound/vo/mp_openq4/stock_strogg_lead.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_marines_lead",
+   "voice": "announcer",
+   "text": "Marines lead",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_marines_lead",
+   "target": "sound/vo/mp_openq4/stock_marines_lead.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_join_marine",
+   "voice": "announcer",
+   "text": "You are on the Marines",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_join_marine",
+   "target": "sound/vo/mp_openq4/stock_join_marine.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_join_strogg",
+   "voice": "announcer",
+   "text": "You are on the Strogg",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_team_join_strogg",
+   "target": "sound/vo/mp_openq4/stock_join_strogg.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_you_have_flag",
+   "voice": "announcer",
+   "text": "You have the flag",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_you_have_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_you_have_flag.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_team_has_flag",
+   "voice": "announcer",
+   "text": "Your team has the flag",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_your_team_has_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_team_has_flag.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_enemy_has_flag",
+   "voice": "announcer",
+   "text": "The enemy has your flag",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_enemy_has_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_enemy_has_flag.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_team_drops",
+   "voice": "announcer",
+   "text": "Your team dropped the flag",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_your_team_drops_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_team_drops.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_enemy_drops",
+   "voice": "announcer",
+   "text": "The enemy dropped your flag",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_enemy_drops_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_enemy_drops.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_flag_returned",
+   "voice": "announcer",
+   "text": "Your flag was returned",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_your_flag_returned",
+   "target": "sound/vo/mp_openq4/stock_ctf_flag_returned.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ctf_enemy_returns",
+   "voice": "announcer",
+   "text": "The enemy flag was returned",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_ctf_enemy_returns_flag",
+   "target": "sound/vo/mp_openq4/stock_ctf_enemy_returns.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_capture",
+   "voice": "announcer",
+   "text": "Capture",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_capture",
+   "target": "sound/vo/mp_openq4/stock_award_capture.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_humiliation",
+   "voice": "announcer",
+   "text": "Humiliation",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_humiliation",
+   "target": "sound/vo/mp_openq4/stock_award_humiliation.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_impressive",
+   "voice": "announcer",
+   "text": "Impressive",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_impressive",
+   "target": "sound/vo/mp_openq4/stock_award_impressive.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_excellent",
+   "voice": "announcer",
+   "text": "Excellent",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_excellent",
+   "target": "sound/vo/mp_openq4/stock_award_excellent.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_assist",
+   "voice": "announcer",
+   "text": "Assist",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_assist",
+   "target": "sound/vo/mp_openq4/stock_award_assist.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_defense",
+   "voice": "announcer",
+   "text": "Defense",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_defense",
+   "target": "sound/vo/mp_openq4/stock_award_defense.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_combo_kill",
+   "voice": "announcer",
+   "text": "Combo kill",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_combo_kill",
+   "target": "sound/vo/mp_openq4/stock_award_combo_kill.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_rampage",
+   "voice": "announcer",
+   "text": "Rampage",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_rampage",
+   "target": "sound/vo/mp_openq4/stock_award_rampage.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_award_holy_shit",
+   "voice": "announcer",
+   "text": "Holy shit!",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "mp_announce_award_holy_shit",
+   "target": "sound/vo/mp_openq4/stock_award_holy_shit.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_advance",
+   "voice": "announcer",
+   "text": "You advance",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_advance",
+   "target": "sound/vo/mp_openq4/stock_tourney_advance.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_start",
+   "voice": "announcer",
+   "text": "The tournament begins",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_start",
+   "target": "sound/vo/mp_openq4/stock_tourney_start.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_done",
+   "voice": "announcer",
+   "text": "The tournament is over",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_done",
+   "target": "sound/vo/mp_openq4/stock_tourney_done.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_eliminated",
+   "voice": "announcer",
+   "text": "You have been eliminated",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_eliminated",
+   "target": "sound/vo/mp_openq4/stock_tourney_eliminated.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_won",
+   "voice": "announcer",
+   "text": "You won the tournament",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_won",
+   "target": "sound/vo/mp_openq4/stock_tourney_won.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_prelims",
+   "voice": "announcer",
+   "text": "Preliminaries",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_prelims",
+   "target": "sound/vo/mp_openq4/stock_tourney_prelims.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_quarter_finals",
+   "voice": "announcer",
+   "text": "Quarter finals",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_quarter_finals",
+   "target": "sound/vo/mp_openq4/stock_tourney_quarter_finals.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_semi_finals",
+   "voice": "announcer",
+   "text": "Semi finals",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_semi_finals",
+   "target": "sound/vo/mp_openq4/stock_tourney_semi_finals.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_final_match",
+   "voice": "announcer",
+   "text": "Final match",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_final_match",
+   "target": "sound/vo/mp_openq4/stock_tourney_final_match.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_waiting",
+   "voice": "announcer",
+   "text": "Waiting for an arena",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_waiting",
+   "target": "sound/vo/mp_openq4/stock_tourney_waiting.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_team_ammo_regen",
+   "voice": "announcer",
+   "text": "Team ammo regeneration",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_team_ammoregen",
+   "target": "sound/vo/mp_openq4/stock_team_ammo_regen.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_team_doubler",
+   "voice": "announcer",
+   "text": "Team doubler",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_team_doubler",
+   "target": "sound/vo/mp_openq4/stock_team_doubler.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_guard",
+   "voice": "announcer",
+   "text": "Guard",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_guard",
+   "target": "sound/vo/mp_openq4/stock_guard.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_scout",
+   "voice": "announcer",
+   "text": "Scout",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_scout",
+   "target": "sound/vo/mp_openq4/stock_scout.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_doubler",
+   "voice": "announcer",
+   "text": "Doubler",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_doubler",
+   "target": "sound/vo/mp_openq4/stock_doubler.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_ammo_regen",
+   "voice": "announcer",
+   "text": "Ammo regeneration",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_general_ammoregen",
+   "target": "sound/vo/mp_openq4/stock_ammo_regen.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_1",
+   "voice": "announcer",
+   "text": "Join arena one",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_one",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_1.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_2",
+   "voice": "announcer",
+   "text": "Join arena two",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_two",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_2.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_3",
+   "voice": "announcer",
+   "text": "Join arena three",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_three",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_3.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_4",
+   "voice": "announcer",
+   "text": "Join arena four",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_four",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_4.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_5",
+   "voice": "announcer",
+   "text": "Join arena five",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_five",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_5.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_6",
+   "voice": "announcer",
+   "text": "Join arena six",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_six",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_6.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_7",
+   "voice": "announcer",
+   "text": "Join arena seven",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_seven",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_7.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
+   "id": "stock_tourney_arena_8",
+   "voice": "announcer",
+   "text": "Join arena eight",
+   "tier": "required",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "shader": "announce_tourney_join_arena_eight",
+   "target": "sound/vo/mp_openq4/stock_tourney_arena_8.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "warmup",
+   "voice": "announcer",
+   "text": "Warmup",
+   "tier": "optional",
+   "notes": "warmup banner, text only (mp/GameState.cpp)",
+   "shader": "announce_warmup",
+   "target": "sound/vo/mp_openq4/warmup.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "waiting_for_players",
+   "voice": "announcer",
+   "text": "Waiting for players",
+   "tier": "optional",
+   "notes": "not enough players to start; HUD text only",
+   "shader": "announce_waiting_for_players",
+   "target": "sound/vo/mp_openq4/waiting_for_players.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "timelimit",
+   "voice": "announcer",
+   "text": "Time limit reached",
+   "tier": "optional",
+   "notes": "MSG_TIMELIMIT, chat only",
+   "shader": "announce_timelimit",
+   "target": "sound/vo/mp_openq4/timelimit.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "fraglimit",
+   "voice": "announcer",
+   "text": "Frag limit reached",
+   "tier": "optional",
+   "notes": "MSG_FRAGLIMIT, chat only",
+   "shader": "announce_fraglimit",
+   "target": "sound/vo/mp_openq4/fraglimit.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "capturelimit",
+   "voice": "announcer",
+   "text": "Capture limit reached",
+   "tier": "optional",
+   "notes": "MSG_CAPTURELIMIT, chat only",
+   "shader": "announce_capturelimit",
+   "target": "sound/vo/mp_openq4/capturelimit.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "times_up",
+   "voice": "announcer",
+   "text": "Time's up",
+   "tier": "optional",
+   "notes": "a round's timer runs out (mp/RoundGameState.cpp); silent",
+   "shader": "announce_times_up",
+   "target": "sound/vo/mp_openq4/times_up.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "telefrag",
+   "voice": "announcer",
+   "text": "Telefrag!",
+   "tier": "optional",
+   "notes": "MSG_TELEFRAGGED, chat only",
+   "shader": "announce_telefrag",
+   "target": "sound/vo/mp_openq4/telefrag.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "coin_heads",
+   "voice": "announcer",
+   "text": "Heads",
+   "tier": "optional",
+   "notes": "coin-toss vote, chat only",
+   "shader": "announce_coin_heads",
+   "target": "sound/vo/mp_openq4/coin_heads.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "coin_tails",
+   "voice": "announcer",
+   "text": "Tails",
+   "tier": "optional",
+   "notes": "coin-toss vote, chat only",
+   "shader": "announce_coin_tails",
+   "target": "sound/vo/mp_openq4/coin_tails.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "teams_shuffled",
+   "voice": "announcer",
+   "text": "Teams shuffled",
+   "tier": "optional",
+   "notes": "shuffle vote passes; silent",
+   "shader": "announce_teams_shuffled",
+   "target": "sound/vo/mp_openq4/teams_shuffled.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "timeout_marines",
+   "voice": "announcer",
+   "text": "Marines call a timeout",
+   "tier": "optional",
+   "notes": "a side's timeout; the generic 'Timeout' covers others",
+   "shader": "announce_timeout_marines",
+   "target": "sound/vo/mp_openq4/timeout_marines.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "timeout_strogg",
+   "voice": "announcer",
+   "text": "Strogg call a timeout",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_timeout_strogg",
+   "target": "sound/vo/mp_openq4/timeout_strogg.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "series_marines_win",
+   "voice": "announcer",
+   "text": "Marines win the series",
+   "tier": "optional",
+   "notes": "best-of series end; Match Control card only",
+   "shader": "announce_series_marines_win",
+   "target": "sound/vo/mp_openq4/series_marines_win.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "series_strogg_win",
+   "voice": "announcer",
+   "text": "Strogg win the series",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_series_strogg_win",
+   "target": "sound/vo/mp_openq4/series_strogg_win.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "oneflag_dropped",
+   "voice": "announcer",
+   "text": "The flag has been dropped",
+   "tier": "required",
+   "notes": "One Flag CTF neutral flag; HUD only, silent",
+   "shader": "announce_oneflag_dropped",
+   "target": "sound/vo/mp_openq4/oneflag_dropped.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "oneflag_returned",
+   "voice": "announcer",
+   "text": "The flag has been returned",
+   "tier": "required",
+   "notes": "One Flag CTF neutral flag back at the centre; silent",
+   "shader": "announce_oneflag_returned",
+   "target": "sound/vo/mp_openq4/oneflag_returned.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_team_controls",
+   "voice": "announcer",
+   "text": "Your team controls the Dead Zone",
+   "tier": "required",
+   "notes": "zone taken or regained; zone colour only",
+   "shader": "announce_dz_team_controls",
+   "target": "sound/vo/mp_openq4/dz_team_controls.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_enemy_controls",
+   "voice": "announcer",
+   "text": "The enemy controls the Dead Zone",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_dz_enemy_controls",
+   "target": "sound/vo/mp_openq4/dz_enemy_controls.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_contested",
+   "voice": "announcer",
+   "text": "The Dead Zone is contested",
+   "tier": "required",
+   "notes": "zone deadlocked",
+   "shader": "announce_dz_contested",
+   "target": "sound/vo/mp_openq4/dz_contested.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_neutral",
+   "voice": "announcer",
+   "text": "The Dead Zone is neutral",
+   "tier": "required",
+   "notes": "zone goes neutral",
+   "shader": "announce_dz_neutral",
+   "target": "sound/vo/mp_openq4/dz_neutral.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_get_to_zone",
+   "voice": "announcer",
+   "text": "Get to the Dead Zone!",
+   "tier": "required",
+   "notes": "DeadZone power-up picked up; text only",
+   "shader": "announce_dz_get_to_zone",
+   "target": "sound/vo/mp_openq4/dz_get_to_zone.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_marines_control",
+   "voice": "announcer",
+   "text": "Marines control the Dead Zone",
+   "tier": "optional",
+   "notes": "spectators and casters",
+   "shader": "announce_dz_marines_control",
+   "target": "sound/vo/mp_openq4/dz_marines_control.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "dz_strogg_control",
+   "voice": "announcer",
+   "text": "Strogg control the Dead Zone",
+   "tier": "optional",
+   "notes": "spectators and casters",
+   "shader": "announce_dz_strogg_control",
+   "target": "sound/vo/mp_openq4/dz_strogg_control.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "teammate_thawed",
+   "voice": "announcer",
+   "text": "Teammate thawed",
+   "tier": "optional",
+   "notes": "Freeze Tag, text only (mp/RoundModes.cpp)",
+   "shader": "announce_teammate_thawed",
+   "target": "sound/vo/mp_openq4/teammate_thawed.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "switched_sides",
+   "voice": "announcer",
+   "text": "You've switched sides",
+   "tier": "optional",
+   "notes": "Red Rover conversion on death",
+   "shader": "announce_switched_sides",
+   "target": "sound/vo/mp_openq4/switched_sides.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "new_challenger",
+   "voice": "announcer",
+   "text": "A new challenger",
+   "tier": "optional",
+   "notes": "Duel: the next player is seated",
+   "shader": "announce_new_challenger",
+   "target": "sound/vo/mp_openq4/new_challenger.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "up_next",
+   "voice": "announcer",
+   "text": "You're up next",
+   "tier": "optional",
+   "notes": "Duel queue",
+   "shader": "announce_up_next",
+   "target": "sound/vo/mp_openq4/up_next.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "tourney_bye",
+   "voice": "announcer",
+   "text": "You have a bye",
+   "tier": "optional",
+   "notes": "Tourney bye, text only",
+   "shader": "announce_tourney_bye",
+   "target": "sound/vo/mp_openq4/tourney_bye.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: events found 30 November",
+   "id": "team_regeneration",
+   "voice": "announcer",
+   "text": "Team regeneration",
+   "tier": "optional",
+   "notes": "bought team health regeneration plays plain 'Regeneration' today",
+   "shader": "announce_team_regeneration",
+   "target": "sound/vo/mp_openq4/team_regeneration.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_1",
+   "voice": "announcer",
+   "text": "Wave one",
+   "tier": "required",
+   "notes": "Horde wave countdown",
+   "shader": "announce_horde_wave_1",
+   "target": "sound/vo/mp_openq4/horde_wave_1.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_2",
+   "voice": "announcer",
+   "text": "Wave two",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_2",
+   "target": "sound/vo/mp_openq4/horde_wave_2.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_3",
+   "voice": "announcer",
+   "text": "Wave three",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_3",
+   "target": "sound/vo/mp_openq4/horde_wave_3.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_4",
+   "voice": "announcer",
+   "text": "Wave four",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_4",
+   "target": "sound/vo/mp_openq4/horde_wave_4.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_5",
+   "voice": "announcer",
+   "text": "Wave five",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_5",
+   "target": "sound/vo/mp_openq4/horde_wave_5.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_6",
+   "voice": "announcer",
+   "text": "Wave six",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_6",
+   "target": "sound/vo/mp_openq4/horde_wave_6.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_7",
+   "voice": "announcer",
+   "text": "Wave seven",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_7",
+   "target": "sound/vo/mp_openq4/horde_wave_7.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_8",
+   "voice": "announcer",
+   "text": "Wave eight",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_8",
+   "target": "sound/vo/mp_openq4/horde_wave_8.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_9",
+   "voice": "announcer",
+   "text": "Wave nine",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_9",
+   "target": "sound/vo/mp_openq4/horde_wave_9.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_10",
+   "voice": "announcer",
+   "text": "Wave ten",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_10",
+   "target": "sound/vo/mp_openq4/horde_wave_10.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_11",
+   "voice": "announcer",
+   "text": "Wave eleven",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_11",
+   "target": "sound/vo/mp_openq4/horde_wave_11.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_12",
+   "voice": "announcer",
+   "text": "Wave twelve",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_12",
+   "target": "sound/vo/mp_openq4/horde_wave_12.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_13",
+   "voice": "announcer",
+   "text": "Wave thirteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_13",
+   "target": "sound/vo/mp_openq4/horde_wave_13.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_14",
+   "voice": "announcer",
+   "text": "Wave fourteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_14",
+   "target": "sound/vo/mp_openq4/horde_wave_14.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_15",
+   "voice": "announcer",
+   "text": "Wave fifteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_15",
+   "target": "sound/vo/mp_openq4/horde_wave_15.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_16",
+   "voice": "announcer",
+   "text": "Wave sixteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_16",
+   "target": "sound/vo/mp_openq4/horde_wave_16.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_17",
+   "voice": "announcer",
+   "text": "Wave seventeen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_17",
+   "target": "sound/vo/mp_openq4/horde_wave_17.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_18",
+   "voice": "announcer",
+   "text": "Wave eighteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_18",
+   "target": "sound/vo/mp_openq4/horde_wave_18.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_19",
+   "voice": "announcer",
+   "text": "Wave nineteen",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_19",
+   "target": "sound/vo/mp_openq4/horde_wave_19.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_20",
+   "voice": "announcer",
+   "text": "Wave twenty",
+   "tier": "required",
+   "notes": "",
+   "shader": "announce_horde_wave_20",
+   "target": "sound/vo/mp_openq4/horde_wave_20.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_final_wave",
+   "voice": "announcer",
+   "text": "Final wave",
+   "tier": "required",
+   "notes": "the last wave, and past twenty",
+   "shader": "announce_horde_final_wave",
+   "target": "sound/vo/mp_openq4/horde_final_wave.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_wave_cleared",
+   "voice": "announcer",
+   "text": "Wave cleared",
+   "tier": "required",
+   "notes": "voiced 'You score' (the round alias) today",
+   "shader": "announce_horde_wave_cleared",
+   "target": "sound/vo/mp_openq4/horde_wave_cleared.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_defeat",
+   "voice": "announcer",
+   "text": "Defeat",
+   "tier": "required",
+   "notes": "every fighter down; voiced 'Enemy scores' today",
+   "shader": "announce_horde_defeat",
+   "target": "sound/vo/mp_openq4/horde_defeat.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_victory",
+   "voice": "announcer",
+   "text": "Victory!",
+   "tier": "required",
+   "notes": "every wave survived; text only",
+   "shader": "announce_horde_victory",
+   "target": "sound/vo/mp_openq4/horde_victory.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_wave",
+   "voice": "announcer",
+   "text": "Boss wave!",
+   "tier": "required",
+   "notes": "text only",
+   "shader": "announce_horde_boss_wave",
+   "target": "sound/vo/mp_openq4/horde_boss_wave.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_defeated",
+   "voice": "announcer",
+   "text": "Boss defeated",
+   "tier": "required",
+   "notes": "text only",
+   "shader": "announce_horde_boss_defeated",
+   "target": "sound/vo/mp_openq4/horde_boss_defeated.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_gladiator",
+   "voice": "announcer",
+   "text": "Gladiator",
+   "tier": "optional",
+   "notes": "boss arrives (mp/HordeDirector.h)",
+   "shader": "announce_horde_boss_gladiator",
+   "target": "sound/vo/mp_openq4/horde_boss_gladiator.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_heavy_hover_tank",
+   "voice": "announcer",
+   "text": "Heavy Hover Tank",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_horde_boss_heavy_hover_tank",
+   "target": "sound/vo/mp_openq4/horde_boss_heavy_hover_tank.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_network_guardian",
+   "voice": "announcer",
+   "text": "Network Guardian",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_horde_boss_network_guardian",
+   "target": "sound/vo/mp_openq4/horde_boss_network_guardian.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_makron",
+   "voice": "announcer",
+   "text": "Makron",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_horde_boss_makron",
+   "target": "sound/vo/mp_openq4/horde_boss_makron.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_valkaryne",
+   "voice": "announcer",
+   "text": "Valkaryne",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_horde_boss_valkaryne",
+   "target": "sound/vo/mp_openq4/horde_boss_valkaryne.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_boss_pain_lord",
+   "voice": "announcer",
+   "text": "Pain Lord",
+   "tier": "optional",
+   "notes": "",
+   "shader": "announce_horde_boss_pain_lord",
+   "target": "sound/vo/mp_openq4/horde_boss_pain_lord.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_champion",
+   "voice": "announcer",
+   "text": "A champion approaches",
+   "tier": "optional",
+   "notes": "champion wave",
+   "shader": "announce_horde_champion",
+   "target": "sound/vo/mp_openq4/horde_champion.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_swarm",
+   "voice": "announcer",
+   "text": "The swarm approaches",
+   "tier": "optional",
+   "notes": "themed wave",
+   "shader": "announce_horde_swarm",
+   "target": "sound/vo/mp_openq4/horde_swarm.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_closing_in",
+   "voice": "announcer",
+   "text": "They're closing in",
+   "tier": "optional",
+   "notes": "themed wave",
+   "shader": "announce_horde_closing_in",
+   "target": "sound/vo/mp_openq4/horde_closing_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_heavy_assault",
+   "voice": "announcer",
+   "text": "Heavy assault",
+   "tier": "optional",
+   "notes": "themed wave",
+   "shader": "announce_horde_heavy_assault",
+   "target": "sound/vo/mp_openq4/horde_heavy_assault.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_flawless",
+   "voice": "announcer",
+   "text": "Flawless wave!",
+   "tier": "optional",
+   "notes": "a wave with no deaths",
+   "shader": "announce_horde_flawless",
+   "target": "sound/vo/mp_openq4/horde_flawless.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_back_in_fight",
+   "voice": "announcer",
+   "text": "Back in the fight",
+   "tier": "optional",
+   "notes": "a fallen fighter rallies",
+   "shader": "announce_horde_back_in_fight",
+   "target": "sound/vo/mp_openq4/horde_back_in_fight.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_last_life",
+   "voice": "announcer",
+   "text": "Last life",
+   "tier": "optional",
+   "notes": "lives warning",
+   "shader": "announce_horde_last_life",
+   "target": "sound/vo/mp_openq4/horde_last_life.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: Horde (in development)",
+   "id": "horde_out_until_next",
+   "voice": "announcer",
+   "text": "You're out until the next wave",
+   "tier": "optional",
+   "notes": "eliminated for the wave",
+   "shader": "announce_horde_out_until_next",
+   "target": "sound/vo/mp_openq4/horde_out_until_next.ogg",
+   "preset": "announcer"
   },
   {
    "group": "Multiplayer quick chat",
@@ -1124,566 +3151,6 @@
    "text": "Good game.",
    "tier": "optional",
    "notes": "the quick-chat wheel is text only (QuickChat.inl:140-152); clientVoiceChat has no snd_voc_* lines"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_three",
-   "voice": "announcer",
-   "text": "Three",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_two",
-   "voice": "announcer",
-   "text": "Two",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_one",
-   "voice": "announcer",
-   "text": "One",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_you_win",
-   "voice": "announcer",
-   "text": "You win",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_you_lose",
-   "voice": "announcer",
-   "text": "You lose",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_fight",
-   "voice": "announcer",
-   "text": "Fight!",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_sudden_death",
-   "voice": "announcer",
-   "text": "Sudden death",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_vote_failed",
-   "voice": "announcer",
-   "text": "Vote failed",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_vote_now",
-   "voice": "announcer",
-   "text": "Vote now",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_vote_passed",
-   "voice": "announcer",
-   "text": "Vote passed",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_one_frag",
-   "voice": "announcer",
-   "text": "One frag left",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_two_frags",
-   "voice": "announcer",
-   "text": "Two frags left",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_three_frags",
-   "voice": "announcer",
-   "text": "Three frags left",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_one_minute",
-   "voice": "announcer",
-   "text": "One minute remaining",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_five_minute",
-   "voice": "announcer",
-   "text": "Five minutes remaining",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_prepare_to_fight",
-   "voice": "announcer",
-   "text": "Prepare to fight",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_quad_damage",
-   "voice": "announcer",
-   "text": "Quad Damage",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_regeneration",
-   "voice": "announcer",
-   "text": "Regeneration",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_haste",
-   "voice": "announcer",
-   "text": "Haste",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_invisibility",
-   "voice": "announcer",
-   "text": "Invisibility",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tied_lead",
-   "voice": "announcer",
-   "text": "You are tied for the lead",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_taken_lead",
-   "voice": "announcer",
-   "text": "You have taken the lead",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_lost_lead",
-   "voice": "announcer",
-   "text": "You have lost the lead",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_enemy_score",
-   "voice": "announcer",
-   "text": "The enemy scores",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_you_score",
-   "voice": "announcer",
-   "text": "You score",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_teams_tied",
-   "voice": "announcer",
-   "text": "Teams are tied",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_strogg_lead",
-   "voice": "announcer",
-   "text": "Strogg lead",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_marines_lead",
-   "voice": "announcer",
-   "text": "Marines lead",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_join_marine",
-   "voice": "announcer",
-   "text": "You are on the Marines",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_join_strogg",
-   "voice": "announcer",
-   "text": "You are on the Strogg",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_you_have_flag",
-   "voice": "announcer",
-   "text": "You have the flag",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_team_has_flag",
-   "voice": "announcer",
-   "text": "Your team has the flag",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_enemy_has_flag",
-   "voice": "announcer",
-   "text": "The enemy has your flag",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_team_drops",
-   "voice": "announcer",
-   "text": "Your team dropped the flag",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_enemy_drops",
-   "voice": "announcer",
-   "text": "The enemy dropped your flag",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_flag_returned",
-   "voice": "announcer",
-   "text": "Your flag was returned",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ctf_enemy_returns",
-   "voice": "announcer",
-   "text": "The enemy flag was returned",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_capture",
-   "voice": "announcer",
-   "text": "Capture",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_humiliation",
-   "voice": "announcer",
-   "text": "Humiliation",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_impressive",
-   "voice": "announcer",
-   "text": "Impressive",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_excellent",
-   "voice": "announcer",
-   "text": "Excellent",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_assist",
-   "voice": "announcer",
-   "text": "Assist",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_defense",
-   "voice": "announcer",
-   "text": "Defense",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_combo_kill",
-   "voice": "announcer",
-   "text": "Combo kill",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_rampage",
-   "voice": "announcer",
-   "text": "Rampage",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_award_holy_shit",
-   "voice": "announcer",
-   "text": "Holy shit!",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_advance",
-   "voice": "announcer",
-   "text": "You advance",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_start",
-   "voice": "announcer",
-   "text": "The tournament begins",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_done",
-   "voice": "announcer",
-   "text": "The tournament is over",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_eliminated",
-   "voice": "announcer",
-   "text": "You have been eliminated",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_won",
-   "voice": "announcer",
-   "text": "You won the tournament",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_prelims",
-   "voice": "announcer",
-   "text": "Preliminaries",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_quarter_finals",
-   "voice": "announcer",
-   "text": "Quarter finals",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_semi_finals",
-   "voice": "announcer",
-   "text": "Semi finals",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_final_match",
-   "voice": "announcer",
-   "text": "Final match",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_waiting",
-   "voice": "announcer",
-   "text": "Waiting for an arena",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_team_ammo_regen",
-   "voice": "announcer",
-   "text": "Team ammo regeneration",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_team_doubler",
-   "voice": "announcer",
-   "text": "Team doubler",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_guard",
-   "voice": "announcer",
-   "text": "Guard",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_scout",
-   "voice": "announcer",
-   "text": "Scout",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_doubler",
-   "voice": "announcer",
-   "text": "Doubler",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_ammo_regen",
-   "voice": "announcer",
-   "text": "Ammo regeneration",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_1",
-   "voice": "announcer",
-   "text": "Join arena one",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_2",
-   "voice": "announcer",
-   "text": "Join arena two",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_3",
-   "voice": "announcer",
-   "text": "Join arena three",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_4",
-   "voice": "announcer",
-   "text": "Join arena four",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_5",
-   "voice": "announcer",
-   "text": "Join arena five",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_6",
-   "voice": "announcer",
-   "text": "Join arena six",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_7",
-   "voice": "announcer",
-   "text": "Join arena seven",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
-  },
-  {
-   "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
-   "id": "stock_tourney_arena_8",
-   "voice": "announcer",
-   "text": "Join arena eight",
-   "tier": "conditional",
-   "notes": "exact retail words unconfirmed: no transcripts ship; listen before recording"
   },
   {
    "group": "Awakening Valkaryne re-voiced",
