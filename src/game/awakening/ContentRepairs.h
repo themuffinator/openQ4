@@ -42,6 +42,12 @@ const char *Awakening_DialogueValue( const idDict &args, const char *value );
 class idAI;
 const char *Awakening_SquadChatter( const idAI *speaker, const char *chatter );
 
+// The persona keys to copy over an entity's spawn arguments: the persona's
+// own, or, for Darnell's while his new voice speaks, edited holds his own
+// combat barks in place of retail marine 2's (and keeps his own busy replies).
+// Call before idEntity::Spawn copies def_persona's keys.
+const idDict *Awakening_PersonaArgs( const idDict &args, const idDict &persona, idDict &edited );
+
 // True for a radio line named by a script but declared nowhere. The radio then
 // stays silent instead of sounding the engine's missing-sample tone.
 bool Awakening_UnwrittenLine( const char *sound );

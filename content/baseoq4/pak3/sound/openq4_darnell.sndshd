@@ -1323,3 +1323,211 @@ sound oq4_vo_darn_die {
 	volumeDb 0
 	sound/vo/awakening/darnell/darn_die.ogg
 }
+
+sound oq4_vo_darn_pain3 {
+	description	"<Darnell:> Hngh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_pain3.ogg
+}
+
+sound oq4_vo_darn_pain4 {
+	description	"<Darnell:> Agh! Damn it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_pain4.ogg
+}
+
+sound oq4_vo_darn_die2 {
+	description	"<Darnell:> Aaarrgh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_die2.ogg
+}
+
+sound oq4_vo_darn_die3 {
+	description	"<Darnell:> Ugh... damn..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_die3.ogg
+}
+
+sound oq4_vo_darn_die4 {
+	description	"<Darnell:> Nnnaargh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_die4.ogg
+}
+
+sound oq4_vo_darn_contact {
+	description	"<Darnell:> Contact! Light 'em up!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_contact.ogg
+}
+
+sound oq4_vo_darn_whowants {
+	description	"<Darnell:> Come on! Who wants some?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_whowants.ogg
+}
+
+sound oq4_vo_darn_uptop {
+	description	"<Darnell:> Up top! They're up high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_uptop.ogg
+}
+
+sound oq4_vo_darn_contleft {
+	description	"<Darnell:> Contact left!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_contleft.ogg
+}
+
+sound oq4_vo_darn_onleft {
+	description	"<Darnell:> On your left, Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_onleft.ogg
+}
+
+sound oq4_vo_darn_rightside {
+	description	"<Darnell:> Right side! Right side!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_rightside.ogg
+}
+
+sound oq4_vo_darn_onright {
+	description	"<Darnell:> They're comin' in on the right!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_onright.ogg
+}
+
+sound oq4_vo_darn_behindus {
+	description	"<Darnell:> Behind us!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_behindus.ogg
+}
+
+sound oq4_vo_darn_checksix {
+	description	"<Darnell:> Dekard, check your six!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_checksix.ogg
+}
+
+sound oq4_vo_darn_mandown {
+	description	"<Darnell:> Man down! Damn it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_mandown.ogg
+}
+
+sound oq4_vo_darn_gotours {
+	description	"<Darnell:> They got one of ours!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_gotours.ogg
+}
+
+sound oq4_vo_darn_lostmarine {
+	description	"<Darnell:> We lost a marine! Keep firin'!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_lostmarine.ogg
+}
+
+sound oq4_vo_darn_gotone {
+	description	"<Darnell:> Ha! Got one!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_gotone.ogg
+}
+
+sound oq4_vo_darn_talkinabout {
+	description	"<Darnell:> That's what I'm talkin' about!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_talkinabout.ogg
+}
+
+sound oq4_vo_darn_scratchone {
+	description	"<Darnell:> Scratch one Strogg!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_scratchone.ogg
+}
+
+sound oq4_vo_darn_whosnext {
+	description	"<Darnell:> Who's next?!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_whosnext.ogg
+}
+
+sound oq4_vo_darn_downyougo {
+	description	"<Darnell:> Down you go."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_downyougo.ogg
+}
+
+sound oq4_vo_darn_niceshotsarge {
+	description	"<Darnell:> Nice shot, Sarge!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_niceshotsarge.ogg
+}
+
+sound oq4_vo_darn_hellyeah {
+	description	"<Darnell:> Hell yeah, Dekard! Keep 'em comin'!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_hellyeah.ogg
+}
+
+sound oq4_vo_darn_watchfire {
+	description	"<Darnell:> Whoa! Watch your fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_watchfire.ogg
+}
+
+sound oq4_vo_darn_onyourside {
+	description	"<Darnell:> Hey! I'm on your side, Dekard!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/darnell/darn_onyourside.ogg
+}

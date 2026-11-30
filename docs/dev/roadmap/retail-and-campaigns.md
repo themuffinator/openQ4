@@ -406,6 +406,11 @@ Completion substeps must keep three forms of evidence distinct:
   become the squad's combat chatter in both m01 maps, with turret calls and
   Tak's kill line; the rest have no scene and are listed as left out. See
   [The m01 squad's combat barks](../voice-generation-breakdown.md#the-m01-squads-combat-barks).
+  Darnell's combat barks, 30 November (user's choice): his persona's retail
+  marine 2 set gives way to 11 of his re-voiced takes and 26 new lines in his
+  voice while his voice setting is on; his own m02/m04 busy replies are no
+  longer overwritten. Markswell and Jacobson keep retail's set. See
+  [Darnell's combat barks](../voice-generation-breakdown.md#darnells-combat-barks).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

@@ -1183,12 +1183,74 @@ Validation, hidden, no sound device (`ALSOFT_DRIVERS=null`, `s_volume 0`),
 **Limits.**
 
 - Nothing has been listened to.
-- Darnell's persona still gives him retail marine 2's pain, death and kill
-  barks (`vo_9_11_*`), so in a fight he speaks in two voices, as Strauss
-  does by the user's choice; whether to replace them is the user's call.
+- Darnell's persona gave him retail marine 2's pain, death and kill barks
+  (`vo_9_11_*`) beside these; they are his own now (next section).
 - Tak's kill line was not seen in a probe: the game announces a kill one time
   in five.
 - Vulkan, Linux and macOS were not run.
+
+### Darnell's combat barks
+
+**Decision (the user, 30 November 2026):** Darnell's combat barks speak in his
+own voice: his re-voiced takes where the alpha recorded a line that fits, and
+new openQ4 lines in his voice for the rest.
+
+**What he had.** His persona, `persona_q4x_darnell_pfc`, inherits retail
+marine 2's voice set (`lipsync_marine_act1_2`, 61 lines): pain and death, the
+calls on first sight of an enemy (ahead, above, left, right), his kills, the
+player's kills, "man down" and friendly fire. In every mission he fought in two
+voices. Lieutenant Markswell and Chief Jacobson inherit the same set, so in a
+fight Darnell and Markswell also shared one retail voice.
+
+**What he has now,** while `g_awakeningDarnellVoice` is 1 (37 lines in 11
+families, `awakeningDarnellBarks` in `ContentRepairs.inl`):
+
+| Family | When the game speaks it | His lines |
+| --- | --- | --- |
+| pain | hit (animation frames) | "Urrggh!", "Ugh!" (his m02 takes), "Hngh!", "Agh! Damn it!" |
+| death | killed | "Aaarrgh!", "Ugh... damn...", "Nnnaargh!" (his recorded death cry is a radio take) |
+| enemy_default | first sight of a new enemy, a squadmate near | "Strogg!" (m01, m02), "Incoming!", "Open fire!" (m04), "Contact! Light 'em up!", "Come on! Who wants some?!" |
+| enemy_high | the enemy is well above him | "Above us!" (m04), "Up top! They're up high!" |
+| enemy_left, enemy_right | the enemy is to the player's side | "Contact left!", "On your left, Dekard!"; "Right side! Right side!", "They're comin' in on the right!" |
+| enemy_back | the enemy is behind the squadmate nearest it | "Behind us!", "Dekard, check your six!" |
+| mandown | a squadmate dies near him | "Man down! Damn it!", "They got one of ours!", "We lost a marine! Keep firin'!" |
+| victory | he kills an enemy | "Ha! Got one!", "That's what I'm talkin' about!", "Scratch one Strogg!", "Who's next?!", "Down you go." |
+| niceshot | the player kills an enemy near him | "Darnell and Dekard, raising hell once again!", "The Squibs don't stand a chance!" (m02), "Just like the good old days eh Deckard?" (m04), "Nice shot, Sarge!", "Hell yeah, Dekard! Keep 'em comin'!" |
+| checkfire | the player shoots him | "Dekard, what are you doing?" (m01), "Whoa! Watch your fire!", "Hey! I'm on your side, Dekard!" |
+
+The 26 new lines are the Darnell group's last 26 entries (see the table
+below), generated in his voice three takes each (2442 characters), the
+median-length take picked and one near-silent take passed over; each is
+`like` his m01 "Strogg!" for distances and volume, captioned, with mouth shapes
+from its letters. The 11 recorded ones are his existing dry takes.
+
+**How it plays.** `idEntity::Spawn` copies a persona's keys over the entity's
+own, so no map or class key could replace them; `Awakening_PersonaArgs` hands
+that copy an edited persona instead. A family is his own only when every line
+in it speaks in his new voice, so `g_awakeningDarnellVoice 0` leaves him
+retail's set, as the alpha has it. Retail's `enemy_behind` keys give way to
+`enemy_back`, the name the game reads (`idAI::AnnounceNewEnemy`). His lines load
+with every level an entity wears his persona in, since the level's media pass
+never sees persona keys. A save keeps the keys its level started with.
+
+**His busy replies.** The same copy put retail's "Move along. I'm busy."
+(`vo_9_11_30_2`) over his own first reply when he is busy in m02 ("Darnell and
+Dekard, raising hell once again!") and m04 ("I should've brought my shotgun for
+this shit."). A speaker whose own keys have busy replies now keeps them, while
+the content repairs are on; it does not depend on the voice.
+
+Validation, hidden, no sound device (`ALSOFT_DRIVERS=null`, `s_volume 0`),
+kit `.tmp/voice/m01barks` (untracked):
+
+| Probe | Result |
+| --- | --- |
+| `dm04on` | In the prison, `openq4_testSpeak darnell` with one key of each family plays his own take (`oq4_vo_darn_pain3`, `_die2`, `_contact`, `_uptop`, `_contleft`, `_onright`, `_checksix`, `_mandown`, `_scratchone`, `_niceshotsarge`, `oq4_vo_dar_tre_whatdoing`, `oq4_vo_darn_onyourside`); `lipsync_enemy_behind1` and `lipsync_victory8` are gone; busy replies 1 and 2 play `oq4_vo_darn_ishldbrt` and `_justlikeold`. |
+| `dm04off` | `g_awakeningDarnellVoice 0`: every family plays retail's `vo_9_11_*`; busy replies 1 and 2 play the alpha's `vo_darn_ishldbrt` and `vo_darn_justlikeold`. |
+| `dm04main` | `main` before this change: his first busy reply plays retail's `vo_9_11_30_2`. |
+| `dt1on` | The trench 1 landing fight: his pain is `oq4_vo_darn_pain2` and `_pain3`, beside his m01 barks; no late-load warning. |
+
+**Limits.** Nothing has been listened to. Markswell and Jacobson keep retail
+marine 2's set. Vulkan, Linux and macOS were not run.
 
 ## The Awakening in English (29 November 2026)
 
@@ -1640,7 +1702,7 @@ retakes and voice design.** Either can be cancelled after the month.
 | `valkaryne_pain_four` | valkaryne (sound effect) | Electronic female cry of pain breaking into static, metallic resonance. | sound effect, 1 s; vocalisation for snd_pain; replaces sound/strogg/valkaryne/valkaryne_pain_four.ogg; listen to the original first |
 | `valkaryne_death` | valkaryne (sound effect) | Dying female cyborg machine: a long vocoded scream collapsing into electronic static and a falling power-down whine. | sound effect, 3 s; vocalisation for snd_death; replaces sound/strogg/valkaryne/valkaryne_death.ogg; listen to the original first |
 
-#### Awakening Darnell re-voiced (165 clips, 7161 characters)
+#### Awakening Darnell re-voiced (191 clips, 7975 characters)
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
@@ -1809,6 +1871,32 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_darn_noprobfiretm` | darnell | No problem, my fireteam is moving ahead, we should meet up shortly | radio; m08_cryo; plays by radio; original 3.32 s |
 | `vo_darn_holyshitcold` | darnell | [laughs] Holy shit is it cold in here. Dekard, I guess it's your turn to save my ass. Damn, karma's a bitch. Now, don't go thinking that - What the hell is that? | radio; m08_cryo; plays by radio; original 9.13 s |
 | `vo_darn_die` | darnell | [screams in agony] Arrrghh! | radio; m08_cryo; original 0.95 s |
+| `vo_darn_pain3` | darnell | [grunts in pain] Hngh! | human; combat bark (pain); openQ4 original line, no alpha recording |
+| `vo_darn_pain4` | darnell | [pained grunt] Agh! Damn it! | human; combat bark (pain); openQ4 original line, no alpha recording |
+| `vo_darn_die2` | darnell | [screams in agony] Aaarrgh! | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_darn_die3` | darnell | [dying groan] Ugh... damn... | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_darn_die4` | darnell | [cries out in agony] Nnnaargh! | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_darn_contact` | darnell | [shouting] Contact! Light 'em up! | human; combat bark (enemy_default); openQ4 original line, no alpha recording |
+| `vo_darn_whowants` | darnell | [shouting, cocky] Come on! Who wants some?! | human; combat bark (enemy_default); openQ4 original line, no alpha recording |
+| `vo_darn_uptop` | darnell | [shouting] Up top! They're up high! | human; combat bark (enemy_high); openQ4 original line, no alpha recording |
+| `vo_darn_contleft` | darnell | [shouting] Contact left! | human; combat bark (enemy_left); openQ4 original line, no alpha recording |
+| `vo_darn_onleft` | darnell | [shouting] On your left, Dekard! | human; combat bark (enemy_left); openQ4 original line, no alpha recording |
+| `vo_darn_rightside` | darnell | [shouting] Right side! Right side! | human; combat bark (enemy_right); openQ4 original line, no alpha recording |
+| `vo_darn_onright` | darnell | [shouting] They're comin' in on the right! | human; combat bark (enemy_right); openQ4 original line, no alpha recording |
+| `vo_darn_behindus` | darnell | [shouting] Behind us! | human; combat bark (enemy_back); openQ4 original line, no alpha recording |
+| `vo_darn_checksix` | darnell | [shouting] Dekard, check your six! | human; combat bark (enemy_back); openQ4 original line, no alpha recording |
+| `vo_darn_mandown` | darnell | [shouting] Man down! Damn it! | human; combat bark (mandown); openQ4 original line, no alpha recording |
+| `vo_darn_gotours` | darnell | [angry] They got one of ours! | human; combat bark (mandown); openQ4 original line, no alpha recording |
+| `vo_darn_lostmarine` | darnell | [shouting] We lost a marine! Keep firin'! | human; combat bark (mandown); openQ4 original line, no alpha recording |
+| `vo_darn_gotone` | darnell | [laughs] Ha! Got one! | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_darn_talkinabout` | darnell | [cocky] That's what I'm talkin' about! | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_darn_scratchone` | darnell | [shouting] Scratch one Strogg! | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_darn_whosnext` | darnell | [taunting] Who's next?! | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_darn_downyougo` | darnell | [satisfied] Down you go. | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_darn_niceshotsarge` | darnell | [impressed] Nice shot, Sarge! | human; combat bark (niceshot); openQ4 original line, no alpha recording |
+| `vo_darn_hellyeah` | darnell | [laughs] Hell yeah, Dekard! Keep 'em comin'! | human; combat bark (niceshot); openQ4 original line, no alpha recording |
+| `vo_darn_watchfire` | darnell | [shouting] Whoa! Watch your fire! | human; combat bark (checkfire); openQ4 original line, no alpha recording |
+| `vo_darn_onyourside` | darnell | [annoyed] Hey! I'm on your side, Dekard! | human; combat bark (checkfire); openQ4 original line, no alpha recording |
 #### Awakening Strauss re-voiced (25 clips, 2918 characters)
 
 | ID | Voice | Text | Notes |

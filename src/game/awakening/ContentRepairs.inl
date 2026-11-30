@@ -376,6 +376,158 @@ static void Awakening_SwapRevoicedSounds( idDict &args ) {
 	}
 }
 
+/*
+===============================================================================
+
+	Darnell's combat barks
+
+	His persona (persona_q4x_darnell_pfc) inherits retail marine 2's voice set
+	(lipsync_marine_act1_2): pain, death, the new-enemy calls, his kills, the
+	player's kills, "man down" and friendly fire, all in retail's actor. A
+	persona's keys are copied over the entity's own at spawn (idEntity::Spawn),
+	so a map or class key cannot replace them. While his new voice speaks
+	(g_awakeningDarnellVoice 1), each family below is his own instead: his
+	re-voiced takes where the alpha recorded one that fits, and openQ4's
+	lines in his voice for the rest (docs/dev/voice-generation-breakdown.md,
+	"Darnell's combat barks"). With his voice at 0 he keeps retail's set, as
+	the alpha has it. Retail's enemy_behind keys are read by nothing: the game
+	asks for enemy_back.
+
+	The persona also overwrites his own replies when he is busy (m02, m04:
+	"Darnell and Dekard, raising hell once again!") with retail's "Move along.
+	I'm busy."; a speaker with busy replies of its own keeps them.
+
+===============================================================================
+*/
+
+typedef struct awakeningPersonaBark_s {
+	const char *family;		// the key family the game speaks: lipsync_<family>N
+	const char *replaces;	// the persona's family it takes the place of
+	const char *line;		// his line, by the alpha's name: the re-voice swap names his take
+} awakeningPersonaBark_t;
+
+static const char * const awakeningDarnellPersona = "persona_q4x_darnell_pfc";
+
+static const awakeningPersonaBark_t awakeningDarnellBarks[] = {
+	{ "pain",			"pain",				"vo_darn_pain" },			// "Urrggh!" (m02)
+	{ "pain",			"pain",				"vo_darn_pain2" },			// "Ugh!" (m02)
+	{ "pain",			"pain",				"vo_darn_pain3" },			// "Hngh!"
+	{ "pain",			"pain",				"vo_darn_pain4" },			// "Agh! Damn it!"
+	{ "death",			"death",			"vo_darn_die2" },			// "Aaarrgh!"
+	{ "death",			"death",			"vo_darn_die3" },			// "Ugh... damn..."
+	{ "death",			"death",			"vo_darn_die4" },			// "Nnnaargh!"
+	{ "enemy_default",	"enemy_default",	"vo_darn_strg1" },			// "Strogg!" (m01)
+	{ "enemy_default",	"enemy_default",	"vo_darn_strogg3" },		// "Strogg!" (m02)
+	{ "enemy_default",	"enemy_default",	"vo_darn_incom3" },			// "Incoming!" (m04)
+	{ "enemy_default",	"enemy_default",	"vo_darn_openfire" },		// "Open fire!" (m04)
+	{ "enemy_default",	"enemy_default",	"vo_darn_contact" },		// "Contact! Light 'em up!"
+	{ "enemy_default",	"enemy_default",	"vo_darn_whowants" },		// "Come on! Who wants some?!"
+	{ "enemy_high",		"enemy_high",		"vo_darn_aboveus" },		// "Above us!" (m04)
+	{ "enemy_high",		"enemy_high",		"vo_darn_uptop" },			// "Up top! They're up high!"
+	{ "enemy_left",		"enemy_left",		"vo_darn_contleft" },		// "Contact left!"
+	{ "enemy_left",		"enemy_left",		"vo_darn_onleft" },			// "On your left, Dekard!"
+	{ "enemy_right",	"enemy_right",		"vo_darn_rightside" },		// "Right side! Right side!"
+	{ "enemy_right",	"enemy_right",		"vo_darn_onright" },		// "They're comin' in on the right!"
+	{ "enemy_back",		"enemy_behind",		"vo_darn_behindus" },		// "Behind us!"
+	{ "enemy_back",		"enemy_behind",		"vo_darn_checksix" },		// "Dekard, check your six!"
+	{ "mandown",		"mandown",			"vo_darn_mandown" },		// "Man down! Damn it!"
+	{ "mandown",		"mandown",			"vo_darn_gotours" },		// "They got one of ours!"
+	{ "mandown",		"mandown",			"vo_darn_lostmarine" },		// "We lost a marine! Keep firin'!"
+	{ "victory",		"victory",			"vo_darn_gotone" },			// "Ha! Got one!"
+	{ "victory",		"victory",			"vo_darn_talkinabout" },	// "That's what I'm talkin' about!"
+	{ "victory",		"victory",			"vo_darn_scratchone" },		// "Scratch one Strogg!"
+	{ "victory",		"victory",			"vo_darn_whosnext" },		// "Who's next?!"
+	{ "victory",		"victory",			"vo_darn_downyougo" },		// "Down you go."
+	{ "niceshot",		"niceshot",			"vo_darn_darndekrais" },	// "Darnell and Dekard, raising hell once again!" (m02)
+	{ "niceshot",		"niceshot",			"vo_darn_squibsdont" },		// "The Squibs don't stand a chance!" (m02)
+	{ "niceshot",		"niceshot",			"vo_darn_justlikeold" },	// "Just like the good old days eh Deckard?" (m04)
+	{ "niceshot",		"niceshot",			"vo_darn_niceshotsarge" },	// "Nice shot, Sarge!"
+	{ "niceshot",		"niceshot",			"vo_darn_hellyeah" },		// "Hell yeah, Dekard! Keep 'em comin'!"
+	{ "checkfire",		"checkfire",		"vo_dar_tre_whatdoing" },	// "Dekard, what are you doing?" (m01)
+	{ "checkfire",		"checkfire",		"vo_darn_watchfire" },		// "Whoa! Watch your fire!"
+	{ "checkfire",		"checkfire",		"vo_darn_onyourside" },		// "Hey! I'm on your side, Dekard!"
+};
+
+static const int awakeningDarnellBarkCount = (int)( sizeof( awakeningDarnellBarks ) / sizeof( awakeningDarnellBarks[ 0 ] ) );
+
+// Whether every line of the family that starts at row first speaks in his new voice.
+static bool Awakening_DarnellFamilyRevoiced( int first ) {
+	for ( int i = first; i < awakeningDarnellBarkCount &&
+		idStr::Icmp( awakeningDarnellBarks[ i ].family, awakeningDarnellBarks[ first ].family ) == 0; i++ ) {
+		if ( Awakening_RevoicedSound( awakeningDarnellBarks[ i ].line ) == awakeningDarnellBarks[ i ].line ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+static void Awakening_DeletePrefix( idDict &args, const char *prefix ) {
+	const idKeyValue *kv;
+	while ( ( kv = args.MatchPrefix( prefix ) ) != NULL ) {
+		args.Delete( kv->GetKey() );
+	}
+}
+
+const idDict *Awakening_PersonaArgs( const idDict &args, const idDict &persona, idDict &edited ) {
+	if ( gameLocal.isMultiplayer || !FS_AwakeningActive() ||
+		idStr::Icmp( args.GetString( "def_persona" ), awakeningDarnellPersona ) != 0 ) {
+		return &persona;
+	}
+	edited = persona;
+	bool changed = false;
+	if ( Awakening_ContentRepairsActive() && args.MatchPrefix( "lipsync_busy_" ) != NULL &&
+		edited.MatchPrefix( "lipsync_busy_" ) != NULL ) {
+		Awakening_DeletePrefix( edited, "lipsync_busy_" );
+		changed = true;
+	}
+	int families = 0;
+	for ( int first = 0; first < awakeningDarnellBarkCount; ) {
+		int next = first;
+		while ( next < awakeningDarnellBarkCount &&
+			idStr::Icmp( awakeningDarnellBarks[ next ].family, awakeningDarnellBarks[ first ].family ) == 0 ) {
+			next++;
+		}
+		if ( Awakening_DarnellFamilyRevoiced( first ) ) {
+			Awakening_DeletePrefix( edited, va( "lipsync_%s", awakeningDarnellBarks[ first ].replaces ) );
+			Awakening_DeletePrefix( edited, va( "lipsync_%s", awakeningDarnellBarks[ first ].family ) );
+			for ( int i = first; i < next; i++ ) {
+				edited.Set( va( "lipsync_%s%d", awakeningDarnellBarks[ i ].family, i - first + 1 ),
+					Awakening_RevoicedSound( awakeningDarnellBarks[ i ].line ) );
+			}
+			families++;
+			changed = true;
+		}
+		first = next;
+	}
+	if ( !changed ) {
+		return &persona;
+	}
+	const bool ownBusy = persona.MatchPrefix( "lipsync_busy_" ) != NULL && edited.MatchPrefix( "lipsync_busy_" ) == NULL;
+	gameLocal.DPrintf( "Awakening: '%s' keeps %s%s%s\n", args.GetString( "name" ), ownBusy ? "his own busy replies" : "",
+		ownBusy && families ? " and " : "", families ? va( "%d combat families in his own voice", families ) : "" );
+	return &edited;
+}
+
+// The level's media pass never sees persona keys: load his lines with the
+// level wherever an entity wears his persona.
+static void Awakening_PrecacheDarnellBarks( const idDict &args ) {
+	const char *persona = args.GetString( "def_persona", "" );
+	if ( !persona[ 0 ] ) {
+		const idDeclEntityDef *def = gameLocal.FindEntityDef( args.GetString( "classname" ), false );
+		persona = def ? def->dict.GetString( "def_persona", "" ) : "";
+	}
+	if ( idStr::Icmp( persona, awakeningDarnellPersona ) != 0 ) {
+		return;
+	}
+	for ( int i = 0; i < awakeningDarnellBarkCount; i++ ) {
+		const char *revoiced = Awakening_RevoicedSound( awakeningDarnellBarks[ i ].line );
+		if ( revoiced != awakeningDarnellBarks[ i ].line ) {
+			declManager->FindSound( revoiced );
+			declManager->FindType( DECL_LIPSYNC, revoiced, false );
+		}
+	}
+}
+
 // A re-voiced line as the radio plays it: its radio copy when it has one (a
 // line also spoken face to face keeps its dry take for the face).
 static const char *Awakening_RevoicedRadio( const char *sound ) {
@@ -703,6 +855,7 @@ static void Awakening_CorrectDialogue( idDict &args ) {
 void Awakening_CorrectEntitySounds( idDict &args ) {
 	Awakening_CorrectDialogue( args );
 	Awakening_AddSquadBarks( args );
+	Awakening_PrecacheDarnellBarks( args );
 	Awakening_SwapValkaryneSounds( args );
 	Awakening_SwapRevoicedSounds( args );
 	if ( !Awakening_ContentRepairsActive() ) {

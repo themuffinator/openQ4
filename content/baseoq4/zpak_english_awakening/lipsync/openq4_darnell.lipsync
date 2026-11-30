@@ -990,3 +990,159 @@ lipSync oq4_vo_darn_die
 	text		"Arrrghh!"
 	visemes	"english"	"x20a <arrrghh> AH99z AH34z r6q r6q g6e x54a "
 }
+
+lipSync oq4_vo_darn_pain3
+{
+	text		"Hngh!"
+	visemes	"english"	"x8a <hngh> h31q n31q g31q h31q x25a "
+}
+
+lipSync oq4_vo_darn_pain4
+{
+	text		"Agh! Damn it!"
+	visemes	"english"	"x6a <agh> AE15q g14q h14q x40a <damn> d5q AE4q m4q n4q <it> IH6q t5q x32a "
+}
+
+lipSync oq4_vo_darn_die2
+{
+	text		"Aaarrgh!"
+	visemes	"english"	"x8a <aaarrgh> AE49q r50q g49q h49q x38a "
+}
+
+lipSync oq4_vo_darn_die3
+{
+	text		"Ugh... damn..."
+	visemes	"english"	"x15a <ugh> AH17q g17q h17q x74a <damn> d13q AE13q m13q n13q x24a "
+}
+
+lipSync oq4_vo_darn_die4
+{
+	text		"Nnnaargh!"
+	visemes	"english"	"x7a <nnnaargh> n19q AE19q r18q g19q h19q x38a "
+}
+
+lipSync oq4_vo_darn_contact
+{
+	text		"Contact! Light 'em up!"
+	visemes	"english"	"x9a <contact> k3q AA3q n4q t3q AE4q k3q t3q x36a <light> l1q IH1q g1q h1q t1q x27a <em> EH8q m9q x16a <up> AH17q p17q "
+}
+
+lipSync oq4_vo_darn_whowants
+{
+	text		"Come on! Who wants some?!"
+	visemes	"english"	"x10a <come> k4q AA4q m4q EH4q <on> AA15q n16q x24a <who> w3q h2q AA3q <wants> w8q AE9q n8q t9q s9q <some> s8q AA8q m9q EH8q x15a "
+}
+
+lipSync oq4_vo_darn_uptop
+{
+	text		"Up top! They're up high!"
+	visemes	"english"	"x6a <up> AH12q p13q <top> t8q AA9q p9q x26a <theyre> t1q h1q EH2q IY1q r1q EH1q <up> AH12q p11q <high> h12q IH12q g12q h12q x31a "
+}
+
+lipSync oq4_vo_darn_contleft
+{
+	text		"Contact left!"
+	visemes	"english"	"x8a <contact> k4q AA4q n4q t4q AE4q k4q t4q <left> l15q EH15q f15q t14q x37a "
+}
+
+lipSync oq4_vo_darn_onleft
+{
+	text		"On your left, Dekard!"
+	visemes	"english"	"x14a <on> AA4q n4q <your> IY7q AA7q AH6q r7q <left> l10q EH11q f10q t10q <dekard> d6q EH5q k6q AE6q r5q d6q x28a "
+}
+
+lipSync oq4_vo_darn_rightside
+{
+	text		"Right side! Right side!"
+	visemes	"english"	"x10a <right> r3q IH3q g3q h3q t2q <side> s13q IH13q d12q EH13q x24a <right> r4q IH4q g5q h4q t4q <side> s12q IH12q d12q EH12q x24a "
+}
+
+lipSync oq4_vo_darn_onright
+{
+	text		"They're comin' in on the right!"
+	visemes	"english"	"x7a <theyre> t4q h4q EH3q IY4q r3q EH4q <comin> k6q AA6q m6q IH7q n6q <in> IH5q n5q <on> AA7q n6q <the> t4q h5q EH4q <right> r7q IH6q g7q h7q t6q x21a "
+}
+
+lipSync oq4_vo_darn_behindus
+{
+	text		"Behind us!"
+	visemes	"english"	"x11a <behind> b2q EH2q h2q IH1q n2q d2q x18a <us> AH19q s18q x27a "
+}
+
+lipSync oq4_vo_darn_checksix
+{
+	text		"Dekard, check your six!"
+	visemes	"english"	"x10a <dekard> d6q EH7q k7q AE6q r7q d6q x28a <check> k2q h2q EH2q k2q k3q <your> IY6q AA7q AH7q r7q <six> s13q IH13q k13q x22a "
+}
+
+lipSync oq4_vo_darn_mandown
+{
+	text		"Man down! Damn it!"
+	visemes	"english"	"x11a <man> m5q AE6q n5q <down> d13q AA14q w14q n13q x30a <damn> d2q AE3q m2q n3q <it> IH8q t8q x26a "
+}
+
+lipSync oq4_vo_darn_gotours
+{
+	text		"They got one of ours!"
+	visemes	"english"	"x12a <they> t2q h2q EH3q IY2q <got> g7q AA7q t6q <one> AA6q n5q EH5q <of> AA11q f11q <ours> AA12q AH11q r12q s12q x42a "
+}
+
+lipSync oq4_vo_darn_lostmarine
+{
+	text		"We lost a marine! Keep firin'!"
+	visemes	"english"	"x9a <we> w4q EH3q <lost> l8q AA7q s7q t8q <a> AE13q <marine> m9q AE9q r9q IH10q n9q EH9q x27a <keep> k10q EH10q p10q <firin> f11q IH10q r11q IH10q n11q x16a "
+}
+
+lipSync oq4_vo_darn_gotone
+{
+	text		"Ha! Got one!"
+	visemes	"english"	"x16a <ha> h34q AE34q <got> g5q AA6q t5q x34a <one> AA13q n12q EH13q x36a "
+}
+
+lipSync oq4_vo_darn_talkinabout
+{
+	text		"That's what I'm talkin' about!"
+	visemes	"english"	"x9a <thats> t3q h3q AE3q t3q s3q <what> w6q h5q AE6q t6q <im> IH12q m12q <talkin> t10q AE9q l10q k9q IH10q n9q <about> AE3q b3q AA3q AH3q t3q x33a "
+}
+
+lipSync oq4_vo_darn_scratchone
+{
+	text		"Scratch one Strogg!"
+	visemes	"english"	"x10a <scratch> s3q k3q r2q AE3q t3q k2q h3q <one> AA13q n13q EH13q <strogg> s14q t15q r14q AA15q g14q x24a "
+}
+
+lipSync oq4_vo_darn_whosnext
+{
+	text		"Who's next?!"
+	visemes	"english"	"x9a <whos> w6q h6q AA7q s6q <next> n8q EH9q k8q t9q x47a "
+}
+
+lipSync oq4_vo_darn_downyougo
+{
+	text		"Down you go."
+	visemes	"english"	"x16a <down> d8q AA8q w7q n8q <you> IY8q AA7q AH7q <go> g12q AA12q x31a "
+}
+
+lipSync oq4_vo_darn_niceshotsarge
+{
+	text		"Nice shot, Sarge!"
+	visemes	"english"	"x6a <nice> n4q IH5q k4q EH4q <shot> s13q h13q AA12q t13q x17a <sarge> s12q AE12q r13q g12q EH12q "
+}
+
+lipSync oq4_vo_darn_hellyeah
+{
+	text		"Hell yeah, Dekard! Keep 'em comin'!"
+	visemes	"english"	"x16a <hell> h14q EH14q l14q <yeah> IY7q EH8q AE7q h8q x17a <dekard> d6q EH7q k7q AE6q r7q d7q x15a <keep> k4q EH4q p4q x22a <em> EH8q m9q <comin> k10q AA9q m10q IH9q n10q x21a "
+}
+
+lipSync oq4_vo_darn_watchfire
+{
+	text		"Whoa! Watch your fire!"
+	visemes	"english"	"x7a <whoa> w12q h12q AA13q AE12q x34a <watch> w2q AE3q t2q k3q h2q <your> IY5q AA5q AH4q r5q <fire> f13q IH12q r12q EH13q x36a "
+}
+
+lipSync oq4_vo_darn_onyourside
+{
+	text		"Hey! I'm on your side, Dekard!"
+	visemes	"english"	"x7a <hey> h2q EH1q IY2q x18a <im> IH2q m3q x19a <on> AA9q n9q <your> IY8q AA7q AH7q r7q <side> s15q IH14q d14q EH14q <dekard> d7q EH7q k7q AE7q r7q d7q "
+}

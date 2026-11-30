@@ -596,6 +596,23 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Darnell fights in his own voice, 30 November 2026
+
+- **Darnell's combat calls are his own.** In a fight he used to borrow a stock
+  Quake 4 marine's voice for his pain, death, warnings and kill calls, beside
+  his new voice. Now he grunts, warns ("Contact left!", "Dekard, check your
+  six!"), celebrates ("Scratch one Strogg!"), cheers your kills and complains
+  when you hit him in that same voice, using 11 of his recorded lines and 26
+  new ones.
+- **His own replies when he's busy.** In the Trianthinide facility and the
+  prison, his first reply when you talked to him while he was busy was the
+  stock marine's "Move along. I'm busy."; it is his own line again.
+- With `g_awakeningDarnellVoice 0` he keeps the stock marine's combat calls, as
+  the original expansion has them.
+- Evidence: hidden probes of every call family with his voice on and off, the
+  trench fight, and `main`'s busy reply; `voice_generation_lines.py` and
+  `awakening_content_repairs.py` cover the new lines and the table.
+
 ## The squad calls out in the trench fighting, 30 November 2026
 
 - **Darnell, Tak and Navajas call out in combat in the first mission.** In

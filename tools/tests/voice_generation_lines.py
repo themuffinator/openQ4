@@ -9,7 +9,7 @@ Always checked, from the repository alone:
 - the Valkaryne group has her 37 lines and 6 optional sound effects, each line
   with a preset the tool processes, a hive flag and a target under openQ4's own
   folders, and the effects have durations the sound-effect API accepts;
-- the Darnell group has his 165 lines, dry or through retail Quake 4's radio,
+- the Darnell group has his 191 lines (26 of them openQ4 combat barks), dry or through retail Quake 4's radio,
   under openQ4's own folder, each installed with its declaration and a lip-sync declaration whose
   mouth shapes are well formed, and his setting is wired like hers;
 - the Strauss group has his 25 Awakening lines, dry or heard through his
@@ -246,8 +246,8 @@ def main() -> int:
         fail("pak3 must not carry voice takes: they are the language pack's")
 
     darn = [l for l in data["lines"] if l["group"] == DARN]
-    if len(darn) != 165 or "darnell" not in data.get("voices", {}):
-        fail(f"{DARN}: expected his 165 lines and a darnell voice profile, found {len(darn)}")
+    if len(darn) != 191 or "darnell" not in data.get("voices", {}):
+        fail(f"{DARN}: expected his 191 lines and a darnell voice profile, found {len(darn)}")
     if not data["voices"]["darnell"].get("visemes"):
         fail("voice darnell: he speaks face to face, so his profile needs visemes")
     for line in darn:
