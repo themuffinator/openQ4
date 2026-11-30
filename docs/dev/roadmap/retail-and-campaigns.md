@@ -392,6 +392,10 @@ Completion substeps must keep three forms of evidence distinct:
   Markswell presses Dekard on the m03 cargo fire with a new line. Open: the
   two m08 lines recorded but undeclared need their words. See
   [Every character's sounds, checked](../voice-generation-breakdown.md#every-characters-sounds-checked-29-november-2026).
+  m03 gunship chatter, 30 November (user's choice): the battle's unplayed
+  launch calls, praise, kill calls and missile nags play on its own state
+  (spawner `call` hook, kill counters, waves) from openQ4's m03 script. See
+  [The gunship's chatter](../voice-generation-breakdown.md#the-gunships-chatter-m03).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

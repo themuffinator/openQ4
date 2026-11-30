@@ -972,6 +972,50 @@ stays silent for it. `install` now takes such a line (`like`, its caption, its
 mouth shapes from its letters), and the campaign repairs load it with the
 level. Probed: lighting the fire plays both reminders in order.
 
+### The gunship's chatter (m03)
+
+**User's choice (30 November 2026)** from the unplayed lines: the gunship
+battle's chatter. The alpha recorded it and played little: Tak's clock calls,
+Markswell's praise and orders, Darnell's kill calls, the missile nags.
+`oq4_m03::gunshipChatter` and its helpers play them on the battle's own state,
+all in openQ4's m03 script; the alpha's program is untouched.
+
+- **Tak calls launches.** The campaign repairs give each of the 24 spawners a
+  `call` key (the alpha leaves it unset), `oq4_m03::shipLaunching`, which runs
+  before the alpha's own `call_spawned`. When the ship really launches (its
+  path flag `SPLINE_n_COMPLETED` is set), Tak calls its direction from the
+  spawner's HUD compass: "Incoming, 12 o'clock!", "Targets at 2 o'clock!",
+  "Flyers at 3 o'clock!", "Inbound, 5 o'clock!", "Flyers on our 6!", "Contact,
+  8 o'clock!", "Flyers, 9 o'clock!", "Contact, 10 o'clock!", and "Destroyers at
+  2 / 10 o'clock high!" for every bomber; at most every 12 seconds, half the
+  time, for fighters.
+- **Kills.** The wave counter rises as ships launch and falls only as they die;
+  the player's kills raise `TOTAL_PLAYER_KILLS`. About a third of the player's
+  kills earn Markswell's praise in turn ("Good shot Dekard!", "Nice shot
+  Dekard!", "Dekard, well done!", "Good job Dekard."), at most every 25
+  seconds; about a third of the gunners' kills earn Darnell's "I got a lock.
+  Strogg down." ("Destroyer down." in the bomber waves) or Markswell's "Nice
+  shooting gunners!", at most every 30. A reaction waits up to 6 seconds for a
+  quiet radio.
+- **Waves.** "Gunners, fire at will!" as the first wave begins; Darnell's
+  "Cannons are useless, I'm switching to missiles." in the first bomber wave;
+  in a bomber wave with no kill of the player's for 40 seconds, Markswell's
+  "Dekard, use your guided missiles!" (Tak's missile question in wave 5), then
+  Navajas's jibe 20 seconds later.
+- **Restraint.** Every line waits for both radios to be quiet, starts at least
+  6 seconds after the last one, and none plays before the battle, during the
+  cinematics or during the fires, the ammo jam and the engine restart.
+- Darnell's three lines move to the radio preset: they play on the pilot radio,
+  as his scripted feedback lines do (re-processed from his takes).
+
+Probed hidden with the player seated in the belly turret by script
+(`$player1.enterVehicle( $bottomgun )`): wave 1 plays the fire order, Tak's
+launch calls, Darnell's gunner-kill calls and Markswell's gunner praise; a
+player kill counted from the console earns his praise; the wave set to 4 from
+the console plays the missile switch, "Destroyer down." and both missile nags.
+The alpha's own Darnell feedback on a kill and its hull-damage calls do not
+check the radio, so now and then one starts over a chatter line.
+
 ## The Awakening in English (29 November 2026)
 
 **Decision (the user, 29 November 2026):** openQ4's voices follow retail
