@@ -23,7 +23,7 @@ struct idStr:std::string {
 template<class T> struct List:std::vector<T>{int Num()const{return int(this->size());}};
 struct Vec {float x=0;Vec operator-(Vec v)const{return {x-v.x};}float Length()const{return std::abs(x);}};
 struct Fade{float gain=1;float GetVolume(int)const{return gain;}};
-enum {SSF_PRIVATE_SOUND=1,SSF_ANTI_PRIVATE_SOUND=2,SSF_IS_VO=4,SSF_VO_FOR_PLAYER=8,SSF_GLOBAL=16,SSF_NO_OCCLUSION=32,SSF_MUSIC=64,SSF_CREATURE_SPEECH=128};
+enum {SSF_PRIVATE_SOUND=1,SSF_ANTI_PRIVATE_SOUND=2,SSF_IS_VO=4,SSF_VO_FOR_PLAYER=8,SSF_GLOBAL=16,SSF_NO_OCCLUSION=32,SSF_MUSIC=64,SSF_CREATURE_SPEECH=128,SSF_NO_CAPTION=256};
 constexpr int SOUND_MAX_CLASSES=4, DECL_LIPSYNC=0;
 constexpr float SOUND_WORLD_VOLUME_EPSILON=.00001f;
 struct Cvar{bool value=true;bool GetBool()const{return value;}}s_useOcclusion,ui_subtitleUntranscribed;
@@ -103,6 +103,8 @@ int main(){
 		voice.parms.soundShaderFlags=SSF_CREATURE_SPEECH;assert(scene.GetSubtitles(out,2)==0);
 		manager.decls["vo_line"]={"raw","creature line"};
 		assert(scene.GetSubtitles(out,2)==1&&std::string(out[0].text)=="creature line");
+		// The announcer is never captioned, even with a transcript.
+		voice.parms.soundShaderFlags=SSF_NO_CAPTION;assert(scene.GetSubtitles(out,2)==0);
 		manager.decls.erase("vo_line");voice.parms.soundShaderFlags=0;
 		// An authored sample-path declaration fills the gap and reports its source.
 		manager.decls["subtitle/sound/vo/line"]={"raw","pack line"};

@@ -697,6 +697,7 @@ static const char* SoundTranscriptText( const idSoundShader* shader, const idSou
 static bool SoundChannelSubtitle( idSoundWorldLocal* world, idSoundEmitterLocal* emitter, idSoundChannel* channel, const int now, soundSubtitle_t& cue ) {
 	if( channel == NULL || channel->soundShader == NULL || channel->leadinSample == NULL || now < channel->startTime ) return false;
 	const int flags = channel->parms.soundShaderFlags;
+	if( flags & SSF_NO_CAPTION ) return false;
 	const bool self = emitter->emitterId == world->listener.id;
 	if( ( ( flags & SSF_PRIVATE_SOUND ) && !self ) || ( ( flags & SSF_ANTI_PRIVATE_SOUND ) && self ) ) return false;
 	int cursor = idMath::FtoiFast( SoundChannelPlaybackTimeMsec( channel, now ) );

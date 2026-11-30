@@ -29164,7 +29164,8 @@ void idMultiplayerGame::PlayAnnouncerSounds( void ) {
 			// openQ4: developer trace of what the announcer said, for headless tests
 			common->DPrintf( "announcer: cue %d plays %s\n", (int)snd->soundShader,
 				announcerShader != NULL ? announcerShader->GetName() : "nothing" );
-			gameLocal.GetLocalPlayer()->StartSoundShader( announcerShader, SND_CHANNEL_MP_ANNOUNCER, 0, false, &length );
+			// openQ4: the announcer is never captioned
+			gameLocal.GetLocalPlayer()->StartSoundShader( announcerShader, SND_CHANNEL_MP_ANNOUNCER, SSF_NO_CAPTION, false, &length );
 			currentSoundOverride = snd->allowOverride;
 			lastAnnouncerSound = snd->soundShader;
 

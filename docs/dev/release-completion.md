@@ -703,6 +703,16 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   probe that has a grunt and a gladiator bark.
   [Enemy barks are not captioned](audio-voice-evidence.md#enemy-barks-are-not-captioned-28-november-2026).
 
+## The multiplayer announcer gets no subtitles, 30 November 2026
+
+- **Subtitles stay quiet during matches.** With subtitles on, the
+  multiplayer announcer's call-outs were captioned: the stock announcer as
+  **[untranscribed speech]**, the new openQ4 announcer with its words. The
+  announcer is now never captioned, whichever voice you choose; players'
+  and other speech keeps its captions.
+- **What to do.** Nothing.
+- Evidence: `audio_subtitles.py`.
+
 ## The Awakening's marines wear their own squads' patches, 28 November 2026
 
 - **Squad patches** (all Awakening missions). The squad was renamed from
