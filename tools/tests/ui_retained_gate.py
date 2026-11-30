@@ -628,6 +628,9 @@ public:
     int retainedLoadingTip = -1, retainedLoadingTipSlot = 0, retainedLoadingTipAt = 0; void PublishRetainedLoadingTip(bool);
     void BeginRetainedSubpage(idUserInterface*, bool, retainedSubpage_t = RETAINED_SUBPAGE_CAMPAIGN); void UpdateRetainedSubpage();
     bool RetainedSubpageEvent(const sysEvent_t*);
+    // The pointer follows the mouse through a hand-over (MoveBlockedMenuPointer).
+    const idUserInterface* menuPointerGui = nullptr; float menuPointerX = 0, menuPointerY = 0;
+    void MoveBlockedMenuPointer(idUserInterface*, const sysEvent_t*);
     // PAD-05: the on-screen keyboard's requests are its own; no page of this harness shows it.
     idUserInterface* guiOnScreenKeyboard = nullptr; void HandleOnScreenKeyboardRequest(const char*, int) {}
     void PresentRetainedSubpage(bool, retainedSubpage_t); retainedSubpage_t retainedSubpageKind = RETAINED_SUBPAGE_CAMPAIGN;
@@ -2543,6 +2546,10 @@ int main() {
         sysEvent_t release = press; release.evValue2 = 0;
         CHECK(s.RetainedSubpageEvent(&press) && page->events.empty());
         CHECK(s.RetainedSubpageEvent(&release) && page->events.size() == 1 && page->events[0].evValue2 == 0);
+        // The pointer still follows the mouse; nothing else reaches the page.
+        sysEvent_t motion; motion.evType = SE_MOUSE; motion.evValue = 12; motion.evValue2 = -7;
+        page->SetCursor(100, 200);
+        CHECK(s.RetainedSubpageEvent(&motion) && page->events.size() == 1 && page->CursorX() == 112 && page->CursorY() == 193);
         commonObject.time += 349; s.UpdateRetainedSubpage(); CHECK(s.guiActive == page);
         commonObject.time += 1; s.UpdateRetainedSubpage(); auto* sub = s.guiActive;
         CHECK(sub && std::string(sub->Name()) == "guis/menu/campaigns.rui" && s.retainedSubpageFrom == nullptr);
@@ -6314,7 +6321,7 @@ def main() -> int:
         'static const char *Session_LoadFailureText(', 'void idSessionLocal::HandleRetainedSessionRequest(', 'static bool Session_ModSuppliesFile(',
         'void idSessionLocal::BeginRetainedSubpage(', 'void idSessionLocal::UpdateRetainedSubpage(',
         'void idSessionLocal::PresentRetainedSubpage(',
-        'bool idSessionLocal::RetainedSubpageEvent(',
+        'bool idSessionLocal::RetainedSubpageEvent(', 'void idSessionLocal::MoveBlockedMenuPointer(',
         'bool idSessionLocal::BeginRetainedPage(', 'void idSessionLocal::UpdateRetainedPage(', 'void idSessionLocal::ReturnRetainedPage(',
         'void idSessionLocal::ReturnRetainedSinglePlayerHome(',
         'static bool Session_RetainedSaveOperand(', 'void idSessionLocal::BuildRetainedSaveList(',

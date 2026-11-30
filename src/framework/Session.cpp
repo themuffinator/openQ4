@@ -4416,6 +4416,8 @@ void idSessionLocal::Clear() {
 	retainedMultiplayerHandoffUntil = 0;
 	retainedStock.Clear();
 	retainedHandoffUntil = 0;
+	menuPointerGui = NULL;
+	menuPointerX = menuPointerY = 0.0f;
 	retainedPointerX = retainedPointerY = 0.0f;
 	retainedLoadingActive = false;
 	retainedLoadingPhase = 0;
@@ -5327,7 +5329,7 @@ static void Session_RetainedGui_f( const idCmdArgs &args ) {
 		return;
 	}
 #endif
-	common->Printf( "openq4_retainedGui: requires a retained test/active GUI and report | inspect <id> | textfit <id> <text> | widget <id> | focus <id> | pointer <x> <y> | click | menu <action> <0|1> | stick <x> <y> <msec> | number <begin|replace|select|preedit|input|undo|redo|commit|keep|reload|cancel> <id> [text or offsets] | state <id> <value> | pending <key> <value> | lines <key> <line> [line ...] | presentation <alias> <value> <override:0|1> | event <name> | trigger | update | save | restore\n" );
+	common->Printf( "openq4_retainedGui: requires a retained test/active GUI and report | cursor | inspect <id> | textfit <id> <text> | widget <id> | focus <id> | pointer <x> <y> | click | menu <action> <0|1> | stick <x> <y> <msec> | number <begin|replace|select|preedit|input|undo|redo|commit|keep|reload|cancel> <id> [text or offsets] | state <id> <value> | pending <key> <value> | lines <key> <line> [line ...] | presentation <alias> <value> <override:0|1> | event <name> | trigger | update | save | restore\n" );
 }
 
 // The summary card's chat field without device input: "<text>" types it with
@@ -10735,7 +10737,9 @@ void idSessionLocal::Draw() {
 		}
 		guiTest->Redraw( presentationTime );
 	} else if ( guiActive ) {
-		
+		// A screen that took input this frame presents at the pointer.
+		CarryMenuPointer();
+
 		// draw the frozen gui in the background
 		if ( guiActive == guiMsg && guiMsgRestore ) {
 			if ( guiMsgRestore == guiMainMenu && guiRetainedHome != NULL ) {

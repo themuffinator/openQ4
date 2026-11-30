@@ -584,6 +584,10 @@ public:
 	// The menu GUI that ProcessEvent actually delivers input to (a retained
 	// screen covering guiActive receives it instead of guiActive).
 	idUserInterface *	MenuInputGUI() const;
+	// One pointer across menu screens: a screen that takes menu input starts
+	// where the last one's cursor stood, and a hand-over still moves it.
+	void				CarryMenuPointer();
+	void				MoveBlockedMenuPointer( idUserInterface *gui, const sysEvent_t *event );
 	void				UpdateRetainedMultiplayer();
 	void				RetainedMultiplayerFrameEvent();
 	void				RetireRetainedMultiplayer( bool release );
@@ -916,6 +920,11 @@ public:
 	// Retained documents that fell back to their stock screens this session.
 	idStrList			retainedStock;
 	int					retainedHandoffUntil;
+	// The GUI that last took menu input (identity only, never dereferenced)
+	// and where its cursor stood (CarryMenuPointer).
+	const idUserInterface *	menuPointerGui;
+	float				menuPointerX;
+	float				menuPointerY;
 	// The retained loading screen's phase line and prompt device, published
 	// only while that screen presents the load (-1: not published yet).
 	float				retainedPointerX;		// the home screen's last published pointer

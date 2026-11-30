@@ -134,3 +134,33 @@ Also from that unmerged line, brought up to date:
 - A view build is still one main-thread step. Loaded ahead, it lands on a
   resting frame (CONTROLS and GAME OPTIONS are the largest); building a view
   across frames would need a resumable `Runtime::LoadDocument`.
+
+## The pointer through screen changes, 30 November 2026
+
+The cursor stuck when one menu screen handed over to the next, and that felt
+like lag. Two causes:
+
+- **No motion during a hand-over.** While the title or pause hands over to a
+  page (550 ms), to a pop-up (200 ms), or a page to its sub-page (350 ms deeper,
+  300 ms back), the session gives neither screen any input, as the stock
+  choreography's input lock did. Mouse motion was dropped with the rest, so
+  the drawn cursor froze. `MoveBlockedMenuPointer` now moves the cursor of the
+  screen that draws it through the change. It moves only the cursor: no hover,
+  no press, nothing the leaving screen's controls answer.
+- **One cursor per screen.** Each retained document keeps its own cursor, so
+  the arriving screen showed the pointer where it last left it (320,240 on a
+  first visit). The SDL layer then warped the system pointer to that spot.
+  `CarryMenuPointer` hands the position to whichever screen takes menu input
+  (`MenuInputGUI`). It records the position before and after each menu event,
+  and carries it before the menu draws, so an arriving screen never presents a
+  frame at a stale position. A stock message box keeps its own placement over
+  its buttons. Closing the menu clears the record, so reopening it restores
+  the menu's own cursor, as before.
+
+`openq4_retainedGui cursor` prints the active screen's cursor
+(`RETAINED_GUI_CURSOR path=... x=... y=...`). A hidden title probe placed
+the pointer with `openq4_retainedGui pointer` and changed screens through the
+screens' own controls. The cursor arrived where it stood on title to Credits,
+Credits back to the title, title to Settings, and Settings to its Controls
+sub-page. Motion during a hand-over needs a real mouse, so it is checked by
+reading the code, not by a probe.

@@ -52,6 +52,8 @@ public:
     // So is the CONTROLS page's wait for a key.
     bool RetainedControlsKey(const sysEvent_t*){return false;}
     bool OnScreenKeyboardEvent(const sysEvent_t*){return false;}
+    // So is the pointer carried from one menu screen to the next.
+    void CarryMenuPointer(){}void MoveBlockedMenuPointer(idUserInterface*,const sysEvent_t*){}
     // So is the multiplayer card, which never covers a menu here.
     idUserInterface* guiRetainedMultiplayer=nullptr;bool RetainedMultiplayerCovers() const{return false;}
     bool RetainedSummaryChatEvent(const sysEvent_t*){return false;}

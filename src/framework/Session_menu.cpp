@@ -6206,6 +6206,18 @@ void idSessionLocal::MenuEvent( const sysEvent_t *event ) {
 		return;
 	}
 
+	// A screen that took input since the last event starts at the pointer, and
+	// wherever this event leaves the pointer is where the next screen starts.
+	CarryMenuPointer();
+	struct menuPointerRecord_t {
+		idSessionLocal &session;
+		~menuPointerRecord_t() {
+			if ( NativeInput_SessionCurrent() ) {
+				session.CarryMenuPointer();
+			}
+		}
+	} menuPointerRecord = { *this };
+
 	// The on-screen keyboard takes the controller and the pointer over it
 	// while it types into a field; a real keyboard still reaches the field.
 	if ( OnScreenKeyboardEvent( event ) ) {
@@ -6223,6 +6235,7 @@ void idSessionLocal::MenuEvent( const sysEvent_t *event ) {
 		// During a hand-off the legacy page is not presented yet; like the stock
 		// choreography's input lock, nothing reaches either GUI until it is.
 		if ( RetainedHomeInputBlocked() ) {
+			MoveBlockedMenuPointer( guiRetainedHome, event );
 			return;
 		}
 		// A function key the screen leaves alone runs its binding, as over the
@@ -7928,6 +7941,58 @@ idUserInterface *Session_MenuInputGUI( void ) {
 	return sessLocal.MenuInputGUI();
 }
 
+/*
+===============
+idSessionLocal::CarryMenuPointer
+
+Every menu screen keeps its own cursor, but the player sees one pointer. When
+another screen takes menu input (the title hands over to a page, a page to its
+sub-page, Back returns home), it starts where the last one's cursor stood
+rather than where it last left its own; otherwise the cursor jumps, and the
+platform layer warps the system pointer after it. A stock message box keeps its
+own placement over its buttons. Runs before menu input and before the menu
+draws, so the arriving screen never presents a frame with a stale cursor.
+===============
+*/
+void idSessionLocal::CarryMenuPointer() {
+	if ( RetainedUI_IsOpen() ) {
+		return;
+	}
+	idUserInterface *gui = MenuInputGUI();
+	if ( gui == NULL ) {
+		// The menu closed: opening it again restores its own cursor.
+		menuPointerGui = NULL;
+		return;
+	}
+	if ( gui != menuPointerGui && menuPointerGui != NULL && gui != guiMsg ) {
+		gui->SetCursor( menuPointerX, menuPointerY );
+	}
+	menuPointerGui = gui;
+	menuPointerX = gui->CursorX();
+	menuPointerY = gui->CursorY();
+}
+
+/*
+===============
+idSessionLocal::MoveBlockedMenuPointer
+
+While one screen hands over to the next, no input reaches either, as the stock
+choreography's input lock kept it; the pointer still follows the mouse. It
+moves the cursor of the screen that draws it and nothing else: no hover, no
+press, nothing that screen's controls would answer.
+===============
+*/
+void idSessionLocal::MoveBlockedMenuPointer( idUserInterface *gui, const sysEvent_t *event ) {
+	if ( gui == NULL || event == NULL || event->evType != SE_MOUSE ) {
+		return;
+	}
+	gui->SetCursor( gui->CursorX() + event->evValue, gui->CursorY() + event->evValue2 );
+	if ( gui == menuPointerGui ) {
+		menuPointerX = gui->CursorX();
+		menuPointerY = gui->CursorY();
+	}
+}
+
 bool idSessionLocal::RetainedHomeInputBlocked() const {
 	return guiRetainedHome != NULL && common->GetPresentationTime() < retainedHandoffUntil;
 }
@@ -8312,6 +8377,8 @@ bool idSessionLocal::RetainedSubpageEvent( const sysEvent_t *event ) {
 		retainedSubpageFrom->HandleEvent( event, common->GetPresentationTime() );
 		return true;
 	}
+	// The pointer follows the mouse through the change.
+	MoveBlockedMenuPointer( retainedSubpageFrom, event );
 	const bool back = event->evType == SE_KEY && ( event->evValue == K_ESCAPE || idKeyInput::MenuControllerKey( event->evValue ) == K_JOY4 ||
 		event->evValue == K_JOY7 || event->evValue == K_JOY8 );
 	if ( back && retainedSubpageDeeper ) {

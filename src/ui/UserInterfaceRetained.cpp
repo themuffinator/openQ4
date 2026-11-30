@@ -2347,6 +2347,10 @@ bool UI_RetainedDiagnostic(idUserInterface* gui, const idCmdArgs& args) {
 			impl.active ? 1 : 0,cvarSystem->GetCVarFloat("r_brightness"),cvarSystem->GetCVarBool("r_shadows") ? 1 : 0,
 			static_cast<unsigned long long>(impl.RuntimeView()->Statistics().activeContexts));
 		return true;
+	} else if (verb == "cursor" && args.Argc() == 2) {
+		// Where this screen's cursor stands on the 640x480 screen.
+		common->Printf("RETAINED_GUI_CURSOR path=%s x=%.2f y=%.2f\n",owner.Name(),impl.cursorX,impl.cursorY);
+		return true;
 	} else if (verb == "textfit" && args.Argc() == 4) {
 		const std::string id(args.Argv(2));
 		if (!impl.document.Model().FindNode(id)) return false;

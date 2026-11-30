@@ -12,6 +12,16 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The menu pointer no longer sticks between screens, 30 November 2026
+
+- **Menu pointer.** When one menu screen handed over to the next, such as the
+  title opening Settings or Settings opening Controls, the pointer froze for up
+  to half a second and then jumped. It now follows the mouse through the change
+  and arrives where you left it.
+- **What to do.** Nothing.
+- Evidence: a hidden title probe across four screen changes.
+  [The pointer through screen changes](ui/menu-navigation-hitches.md#the-pointer-through-screen-changes-30-november-2026).
+
 ## A new multiplayer announcer (MP-15), 30 November 2026
 
 - [x] An original announcer voice (ElevenLabs Voice Design, designed by the
