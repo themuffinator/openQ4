@@ -1650,9 +1650,17 @@ as a sent cue otherwise may be.
 | Time, frag and capture limits; telefrags | chat only | voiced |
 | Coin toss, team shuffle | chat only | heads or tails; teams shuffled |
 
-**Recorded, not wired yet.** Horde's lines (its cues, `AS_HORDE_*`, exist for
-the mode's own work to call; `AnnounceNumbered( to, AS_HORDE_WAVE_WORD, n )`
-says "Wave" and n), the mode and award names (nothing plays an
+**Horde** (wired after Horde landed, at its session's request): "Wave" and
+the wave's number at the countdown, or the final wave of a finite run; the
+wave's kind as it goes live (boss wave, swarm, closing in, heavy assault, a
+champion); the boss's name as it deploys and its defeat; wave cleared;
+flawless wave, back in the fight, last life and out until the next wave to
+the player concerned; and at the end, Victory or Defeat to everyone. Horde's
+match end used to tell the top scorer "You win" and the rest "You lose"
+whether the run was won or lost; with Quake 4's announcer it now says "You
+win" or "You lose" to everyone by the run's result.
+
+**Recorded, not wired yet.** The mode and award names (nothing plays an
 intro or an awards reel), warmup, waiting for players, one capture
 remaining, vote for the next map, series results, the Duel queue calls, a
 Tourney bye, a round's time running out, team regeneration (not told apart
@@ -1665,7 +1673,10 @@ plays <sound>`): openQ4's said "Round" then "one" (and "two") ahead of the
 countdown, match point, round lost and last one standing; Quake 4's played prepare to fight, enemy scores
 and one frag left for the same events, as before. An eliminated Clan Arena
 player follows the round as a spectator but keeps its side, and now hears
-its own result. Open: a person listening to every line in play.
+its own result. A hidden three-wave Horde run with two bots (waves forced
+clear with `hordeKillAll`) said "Wave" then "one", "Wave" then "two", "Final
+wave", "Wave cleared" after each and "Victory!" at the end; bosses, wave
+kinds and lives did not come up in three waves. Open: a person listening to every line in play.
 
 ## Decisions before generating
 

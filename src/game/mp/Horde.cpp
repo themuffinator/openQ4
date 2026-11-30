@@ -447,13 +447,44 @@ rvHordeGameState::AnnounceWave
 ================
 */
 void rvHordeGameState::AnnounceWave( void ) {
+	// openQ4: the announcer calls the wave's kind as it goes live, after "Fight!"
+	static const announcerSound_t themeCues[ horde::THEME_COUNT ] = {
+		AS_NUM_SOUNDS, AS_HORDE_SWARM, AS_HORDE_CLOSING_IN, AS_HORDE_HEAVY_ASSAULT };
 	if ( plan.boss >= 0 ) {
 		gameLocal.mpGame.CenterPrint( -1, "#str_41414" );
+		gameLocal.mpGame.AnnounceTo( -1, AS_HORDE_BOSS_WAVE );
 	} else if ( plan.theme != horde::THEME_NONE ) {
 		gameLocal.mpGame.CenterPrint( -1, horde::themeInfo[ plan.theme ].banner );
+		if ( plan.theme > horde::THEME_NONE && plan.theme < horde::THEME_COUNT && themeCues[ plan.theme ] != AS_NUM_SOUNDS ) {
+			gameLocal.mpGame.AnnounceTo( -1, themeCues[ plan.theme ] );
+		}
 	} else if ( plan.champion ) {
 		gameLocal.mpGame.CenterPrint( -1, "#str_41422" );
+		gameLocal.mpGame.AnnounceTo( -1, AS_HORDE_CHAMPION );
 	}
+}
+
+/*
+================
+rvHordeGameState::BossCue
+
+openQ4: the announcer's line naming a boss, by its profile id.
+================
+*/
+announcerSound_t rvHordeGameState::BossCue( int boss ) {
+	static const struct { const char *id; announcerSound_t cue; } cues[] = {
+		{ "gladiator", AS_HORDE_BOSS_GLADIATOR }, { "hovertank", AS_HORDE_BOSS_HEAVY_HOVER_TANK },
+		{ "guardian", AS_HORDE_BOSS_NETWORK_GUARDIAN }, { "makron", AS_HORDE_BOSS_MAKRON },
+		{ "valkaryne", AS_HORDE_BOSS_VALKARYNE }, { "painlord", AS_HORDE_BOSS_PAIN_LORD } };
+	if ( boss < 0 || boss >= horde::NUM_BOSS_PROFILES ) {
+		return AS_NUM_SOUNDS;
+	}
+	for ( const auto &entry : cues ) {
+		if ( idStr::Icmp( entry.id, horde::bossProfiles[ boss ].id ) == 0 ) {
+			return entry.cue;
+		}
+	}
+	return AS_NUM_SOUNDS;
 }
 
 /*
@@ -515,6 +546,7 @@ void rvHordeGameState::AwardRound( int winningTeam ) {
 		if ( waveKills[ i ] > 0 && waveDeaths[ i ] == 0 ) {
 			gameLocal.mpGame.AddPlayerScore( p, 2 );
 			gameLocal.mpGame.CenterPrint( i, "#str_41421" );
+			gameLocal.mpGame.AnnounceTo( i, AS_HORDE_FLAWLESS );	// openQ4
 		}
 	}
 }
@@ -598,6 +630,10 @@ void rvHordeGameState::RunDirector( void ) {
 			bossPending = false;
 			horde::SpendBoss( plan );
 			gameLocal.mpGame.CenterPrint( -1, b.nameString );
+			// openQ4: the announcer names the boss as it arrives
+			if ( BossCue( plan.boss ) != AS_NUM_SOUNDS ) {
+				gameLocal.mpGame.AnnounceTo( -1, BossCue( plan.boss ) );
+			}
 			nextSpawnTime = gameLocal.time + 2500;
 		} else if ( ++bossFailures >= HORDE_BOSS_MAX_FAILURES ) {
 			// nowhere it fits: the wave goes on as an escort wave
@@ -1008,6 +1044,7 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 	}
 	if ( record->boss >= 0 ) {
 		gameLocal.mpGame.CenterPrint( -1, "#str_41415" );
+		gameLocal.mpGame.AnnounceTo( -1, AS_HORDE_BOSS_DEFEATED );	// openQ4
 	}
 
 	DropReward( monster, *record );
@@ -1047,6 +1084,7 @@ void rvHordeGameState::Rally( void ) {
 		killsTowardRally = 0;
 		ralliesThisWave++;
 		gameLocal.mpGame.CenterPrint( -1, "#str_41418", idMultiplayerGame::CPARM_CLIENT, i );
+		gameLocal.mpGame.AnnounceTo( i, AS_HORDE_BACK_IN_FIGHT );	// openQ4
 		return;
 	}
 }
@@ -1104,10 +1142,14 @@ void rvHordeGameState::PlayerDeath( idPlayer* dead, idPlayer* killer ) {
 	lives[ i ] = Max( 0, lives[ i ] - 1 );
 	if ( lives[ i ] > 0 ) {
 		gameLocal.mpGame.CenterPrint( i, "#str_41417", idMultiplayerGame::CPARM_INT, lives[ i ] );
+		if ( lives[ i ] == 1 ) {
+			gameLocal.mpGame.AnnounceTo( i, AS_HORDE_LAST_LIFE );	// openQ4
+		}
 		return;
 	}
 	SetEliminated( i, true );
 	gameLocal.mpGame.CenterPrint( i, "#str_41416" );
+	gameLocal.mpGame.AnnounceTo( i, AS_HORDE_OUT_UNTIL_NEXT );	// openQ4
 
 	// the last fighter standing hears about it
 	if ( CountLiveTeamPlayers( TEAM_MARINE ) == 1 ) {
@@ -1181,11 +1223,21 @@ void rvHordeGameState::GameStateChanged( void ) {
 			localPlayer->GUIMainNotice( waves > 0 ?
 				va( common->GetLocalizedString( "#str_41423" ), va( "%d", roundNumber ), va( "%d", waves ) ) :
 				va( common->GetLocalizedString( "#str_41410" ), va( "%d", roundNumber ) ), true );
+			// openQ4: "Wave" and its number, or the final wave of a finite run;
+			// Quake 4's announcer says "Prepare to fight" as before
+			const announcerSound_t number = idMultiplayerGame::AnnouncerNumber( roundNumber );
+			const announcerSound_t waveCue = ( waves > 0 && roundNumber >= waves ) ? AS_HORDE_FINAL_WAVE :
+				( number != AS_NUM_SOUNDS ? AS_HORDE_WAVE_WORD : AS_ROUND_PREPARE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( waveCue );
+			gameLocal.mpGame.RemoveAnnouncerSoundRange( AS_NUMBER_1, AS_NUMBER_20 );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
-			gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_PREPARE, gameLocal.time );
+			gameLocal.mpGame.ScheduleAnnouncerSound( waveCue, gameLocal.time );
+			if ( waveCue == AS_HORDE_WAVE_WORD ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( number, gameLocal.time );
+			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, roundStateTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, roundStateTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, roundStateTime - 1000 );
@@ -1197,7 +1249,11 @@ void rvHordeGameState::GameStateChanged( void ) {
 			break;
 		}
 		case RS_COMPLETE: {
-			gameLocal.mpGame.ScheduleAnnouncerSound( roundWinner == TEAM_MARINE ? AS_ROUND_YOU_WIN : AS_ROUND_YOU_LOSE, gameLocal.time );
+			// openQ4: a cleared wave is called; a lost wave ends the run, and the
+			// match end calls the defeat (MultiplayerGame.cpp, the summary)
+			if ( roundWinner == TEAM_MARINE ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_HORDE_WAVE_CLEARED, gameLocal.time );
+			}
 			break;
 		}
 		default:

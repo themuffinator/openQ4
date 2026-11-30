@@ -1455,9 +1455,11 @@ Completion substeps:
   Tag, Quad Hog, the CTF power-ups, adrenaline, FC armour regeneration, the
   last thirty and ten seconds, limits, telefrags, coin tosses, shuffles and
   the award voices. With Quake 4's announcer chosen every cue plays what it
-  did before. Verified in a hidden Clan Arena match with each announcer.
-  Recorded, not wired yet: Horde's lines (cues `AS_HORDE_*` exist for the
-  mode's own work), mode and award names (no intro or reel plays them),
+  did before. Horde (MP-26) is voiced too: waves, final wave, wave kinds,
+  bosses, wave cleared, lives and rallies, and Victory or Defeat for everyone
+  at the end. Verified in a hidden Clan Arena match with each announcer and a
+  hidden three-wave Horde run.
+  Recorded, not wired yet: mode and award names (no intro or reel plays them),
   warmup, waiting for players, one capture left, vote for the next map,
   series results, Duel queue calls, a bye, a round's time running out,
   team regeneration and Red Rover's side switch. Open: a person listening to

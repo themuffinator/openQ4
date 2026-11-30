@@ -662,8 +662,11 @@ the [development roadmap](../roadmap.md) for current scope.
   and spectators, overtime, forfeit, mercy rule, abort, timeouts and pauses,
   CTF for spectators, One Flag CTF's neutral flag, DeadZone control, Freeze
   Tag, the Quad Hog, the CTF power-ups and adrenaline, the last thirty and
-  ten seconds, limits, telefrags, coin tosses and team shuffles. The awards
-  use it too. A tied team match no longer tells the Strogg they won.
+  ten seconds, limits, telefrags, coin tosses and team shuffles. In Horde it
+  calls each wave, the final wave, bosses by name, cleared waves and your
+  last life, and everyone hears Victory or Defeat at the end instead of
+  "You win" for the top scorer alone. The awards use it too. A tied team
+  match no longer tells the Strogg they won.
   **Announcer** on Player Setup's HUD tab (`g_announcer`) switches back to
   Quake 4's, which plays exactly what it did before.
 - **The Awakening's grenade launcher upgrade no longer hurts you from afar.**

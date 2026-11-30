@@ -124,6 +124,7 @@ private:
 	void			Rally( void );
 	void			DropReward( idAI *monster, const hordeMonster_t &record );
 	void			AnnounceWave( void );
+	static announcerSound_t	BossCue( int boss );
 	hordeMonster_t *FindRecord( idAI *monster );
 
 	// director state (server)

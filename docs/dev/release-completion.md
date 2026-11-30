@@ -30,13 +30,17 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   forfeit, mercy rule, abort, timeouts and pauses (managed matches too), CTF
   for spectators, One Flag CTF's neutral flag, DeadZone control, Freeze Tag,
   Quad Hog, CTF power-ups, adrenaline, FC armour regeneration, the last thirty
-  and ten seconds, limits, telefrags, coin toss, shuffle.
+  and ten seconds, limits, telefrags, coin toss, shuffle; Horde's waves,
+  final wave, wave kinds, bosses, wave cleared, lives and rallies, and its
+  match end (Victory or Defeat for everyone, not win or lose by score).
 - [x] Evidence: `voice_generation_lines.py` checks every line installed and
   every cue declared; `build_retained_screens.py --check`;
   `mp_client_options.py`; a hidden Clan Arena listen server with three bots,
-  once with each announcer, logging the cues.
-- [ ] A person listening to every line in play; Horde, mode and award names
-  and the other recorded-only events wired; 4:3 captures of the new row.
+  once with each announcer, logging the cues; a hidden three-wave Horde run.
+- [ ] A person listening to every line in play; Horde's bosses, wave kinds
+  and lives heard in a real run; mode and award names and the other
+  recorded-only events wired; 4:3 captures of the new row.
+
 ## Create Server offers every server setting, in sections with tooltips, 30 November 2026
 
 - [x] 24 host settings and 3 text fields that only the console set: the match

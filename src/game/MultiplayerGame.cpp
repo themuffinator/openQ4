@@ -21582,7 +21582,13 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 		// various attempts to flag the right call that should trigger the sound failed, so just using a timeout now
 		if ( !UpdateManagedSummaryResult( statSummary, true ) && gameLocal.time - lastVOAnnounce > 1000 ) {
 			idPlayer* player = gameLocal.GetLocalPlayer();
-			if ( gameLocal.IsTeamGame() ) {
+			if ( gameLocal.gameType == GAME_HORDE ) {
+				// openQ4: Horde is won or lost together.  The rank branch below
+				// told the top scorer they won a run everyone had lost.
+				const rvHordeGameState *horde = GetHordeState();
+				ScheduleAnnouncerSound( ( horde != NULL && horde->GetRoundWinner() == TEAM_MARINE ) ?
+					AS_HORDE_VICTORY : AS_HORDE_DEFEAT, gameLocal.time );
+			} else if ( gameLocal.IsTeamGame() ) {
 				const int marineScore = GetScoreForTeam( TEAM_MARINE );
 				const int stroggScore = GetScoreForTeam( TEAM_STROGG );
 				int winningTeam = marineScore > stroggScore ? TEAM_MARINE : TEAM_STROGG;
@@ -28752,7 +28758,7 @@ const announcerSoundInfo_t idMultiplayerGame::announcerSoundInfo[] = {
 	AS_OQ4( "wave", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_HORDE_WAVE_WORD
 	AS_OQ4( "horde_final_wave", AS_GENERAL_PREPARE_TO_FIGHT ),	// AS_HORDE_FINAL_WAVE
 	AS_OQ4( "horde_wave_cleared", AS_TEAM_YOU_SCORE ),			// AS_HORDE_WAVE_CLEARED
-	AS_OQ4( "horde_defeat", AS_TEAM_ENEMY_SCORES ),				// AS_HORDE_DEFEAT
+	AS_OQ4( "horde_defeat", AS_GENERAL_YOU_LOSE ),				// AS_HORDE_DEFEAT
 	AS_OQ4( "horde_victory", AS_GENERAL_YOU_WIN ),				// AS_HORDE_VICTORY
 	AS_OQ4( "horde_boss_wave", AS_NO_FALLBACK ),						// AS_HORDE_BOSS_WAVE
 	AS_OQ4( "horde_boss_defeated", AS_NO_FALLBACK ),					// AS_HORDE_BOSS_DEFEATED
