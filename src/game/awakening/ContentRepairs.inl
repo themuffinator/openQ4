@@ -50,6 +50,8 @@ static bool Awakening_SoundPlayable( const char *name ) {
 		fileSystem->ReadFile( path, NULL, NULL ) > 0;
 }
 
+static const char *Awakening_RevoicedSound( const char *sound );
+
 typedef struct awakeningDialogueKey_s {
 	const char *map;		// maps/game/<map>, without extension
 	const char *entity;		// the map entity that speaks
@@ -74,6 +76,26 @@ static const awakeningDialogueKey_t awakeningDialogueKeys[] = {
 	// lipsync_talk_loop_1, so Meakim and Pappas fell silent after two replies.
 	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_talk_loop1",		"lipsync_talk_loop_1" },
 	{ "maps/game/m04_prison",				"sq2_marine_3",		"lipsync_talk_loop1",		"lipsync_talk_loop_1" },
+	// Meakim is scripted from his first appearance to his last, and his class
+	// says talks 0, so the game answers the player's use as busy (idAI::TalkTo)
+	// and his three talk replies never played: he had no busy replies, so he
+	// said nothing. They are his busy replies, in order. He has no persona and
+	// retail's marine class no voice set, so he was silent when the player shot
+	// him (idAI::AnnounceFriendlyFire) or hurt him with splash damage (the pain
+	// animations speak lipsync_pain). openQ4 recorded a fourth reply, friendly-
+	// fire calls and pain sounds in his new voice only; they join while it
+	// speaks (g_awakeningMeakimVoice). See docs/dev/voice-generation-breakdown.md,
+	// "Meakim re-voiced".
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_busy_1",			"lipsync_talk_primary" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_busy_2",			"lipsync_talk_secondary" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_busy_3",			"lipsync_talk_loop_1" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_busy_4",			"vo_fox2_enjoyview" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_checkfire1",		"vo_fox2_watchfire" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_checkfire2",		"vo_fox2_lookasquib" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_checkfire3",		"vo_fox2_threehours" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_pain1",			"vo_fox2_pain1" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_pain2",			"vo_fox2_pain2" },
+	{ "maps/game/m04_prison",				"sq2_marine_2",		"lipsync_pain3",			"vo_fox2_pain3" },
 	// Three misspelt keys: Navajas's reply to Tak's sightseeing, his alarm as
 	// the cryocene floods in, and Tak's death at the Valkaryne's hands.
 	{ "maps/game/m08_cryofac",				"navajas",			"lipsync_nava_smrttak",		"lipsync_nava_smarttak" },
@@ -145,8 +167,11 @@ void Awakening_RestoreDialogueKeys( idDict &args ) {
 		if ( map.Icmp( line.map ) != 0 ) {
 			continue;
 		}
-		// a key of the speaker's own definition, or the line's declaration
-		const char *recorded = idStr::Icmpn( line.source, "lipsync_", 8 ) == 0 ? args.GetString( line.source ) : line.source;
+		// a key of the speaker's own definition, or the line's declaration in
+		// the voice that speaks: a line recorded only in openQ4's voice has no
+		// declaration under its own name, so it joins only while that voice speaks
+		const char *recorded = idStr::Icmpn( line.source, "lipsync_", 8 ) == 0 ? args.GetString( line.source ) :
+			Awakening_RevoicedSound( line.source );
 		if ( !recorded[ 0 ] || !Awakening_SoundDeclared( recorded ) ) {
 			continue;
 		}
@@ -258,7 +283,7 @@ static void Awakening_SwapValkaryneSounds( idDict &args ) {
 	Re-voiced characters
 
 	Characters openQ4 gives a new voice for every line they speak (docs/dev/
-	voice-generation-breakdown.md): Darnell, Strauss, Tak, Markswell, Mitchell, Navajas and Dekard. Each one's audio is in
+	voice-generation-breakdown.md): Darnell, Strauss, Tak, Markswell, Mitchell, Navajas, Dekard and Meakim. Each one's audio is in
 	content/baseoq4/pak3, declared in sound/openq4_<character>.sndshd as
 	oq4_<name> for each line it replaces, with the original's distances and
 	volume, and lipsync/openq4_<character>.lipsync gives each oq4_<name> its
@@ -301,6 +326,10 @@ static idCVar g_awakeningDekardVoice( "g_awakeningDekardVoice", "1", CVAR_GAME |
 	"Dekard's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
 	"Characters follow it when a level starts, radio lines at once" );
 
+static idCVar g_awakeningMeakimVoice( "g_awakeningMeakimVoice", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
+	"Private Meakim's voice in The Awakening: 1 openQ4's new voice, 0 the alpha's recordings. "
+	"Characters follow it when a level starts" );
+
 typedef struct awakeningRevoiced_s {
 	const char *file;		// the declarations' file, without its folder
 	idCVar *setting;
@@ -314,6 +343,7 @@ static const awakeningRevoiced_t awakeningRevoiced[] = {
 	{ "openq4_mitchell.sndshd",	&g_awakeningMitchellVoice },
 	{ "openq4_navajas.sndshd",	&g_awakeningNavajasVoice },
 	{ "openq4_dekard.sndshd",	&g_awakeningDekardVoice },
+	{ "openq4_meakim.sndshd",	&g_awakeningMeakimVoice },
 };
 
 static const char *Awakening_RevoicedSound( const char *sound ) {
@@ -1123,6 +1153,19 @@ void Awakening_PrecacheContentRepairs( void ) {
 		const char *lipSync = NULL, *sound = NULL;
 		if ( map.Icmp( awakeningSpeech[ i ].map ) == 0 && Awakening_SpeechNames( awakeningSpeech[ i ].speech, lipSync, sound ) ) {
 			declManager->FindSound( sound );
+		}
+	}
+	// lines the dialogue keys above give by declaration: the media precache
+	// reads the map's keys before they are restored
+	for ( int i = 0; i < (int)( sizeof( awakeningDialogueKeys ) / sizeof( awakeningDialogueKeys[ 0 ] ) ); i++ ) {
+		const awakeningDialogueKey_t &line = awakeningDialogueKeys[ i ];
+		if ( map.Icmp( line.map ) != 0 || idStr::Icmpn( line.source, "lipsync_", 8 ) == 0 ) {
+			continue;
+		}
+		const char *sound = Awakening_RevoicedSound( line.source );
+		if ( Awakening_SoundDeclared( sound ) ) {
+			declManager->FindSound( sound );
+			declManager->FindType( DECL_LIPSYNC, sound, false );
 		}
 	}
 }

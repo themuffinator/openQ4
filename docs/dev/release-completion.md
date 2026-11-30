@@ -613,6 +613,28 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   trench fight, and `main`'s busy reply; `voice_generation_lines.py` and
   `awakening_content_repairs.py` cover the new lines and the table.
 
+## The Fox squad's Meakim gets a new voice, and answers when you talk to him, 30 November 2026
+
+- **Private Meakim sounds like himself.** The Fox marine who greets Falcon in
+  the prison, cracks that it is a "sweet little resort" and reports to
+  Lieutenant Rose uses an original openQ4 voice for all seven of his lines:
+  low, husky and quick, with a deadpan gallows humour. His lines keep their
+  captions and his mouth follows the new words.
+- **He answers when you talk to him.** He used to say nothing, because the
+  game treats him as busy for his whole scene. Now his three recorded replies
+  play in order ("I'm Meakim, and that's Pappas..."), and a fourth in his new
+  voice.
+- **He reacts when you hit him.** Shoot him and he tells you to watch your
+  fire; catch him with splash damage and he grunts. The original expansion
+  gave him no such sounds; openQ4 adds them in his new voice.
+- With `g_awakeningMeakimVoice 0` (before starting the map) he keeps the
+  alpha's recordings, still answers with his three recorded replies, and
+  stays silent when hit, as the original expansion has him.
+- Evidence: hidden probes in the prison of each of his keys with his voice on
+  and off; `voice_generation_lines.py` and `awakening_content_repairs.py`
+  cover the new lines and keys. Measured, not listened to.
+  [Meakim re-voiced](voice-generation-breakdown.md#meakim-re-voiced).
+
 ## Markswell commands the fight in his own voice, 30 November 2026
 
 - **Lieutenant Markswell's combat calls are his own.** Like Darnell, he used to

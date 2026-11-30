@@ -64,6 +64,17 @@ COMBAT_KEY_READERS = {
                                          'Speak ( "lipsync_enemy_right", true )', 'Speak ( "lipsync_enemy_default", true )'),
     "src/game/ai/AI.cpp": ('chatter		= "lipsync_chatter_combat";', 'spawnArgs.GetFloat ( "chatter_rate_combat", "0" )'),
 }
+# Keys the game speaks when the player acts on a speaker, which no script names: busy
+# replies when talked to (idAI::TalkTo), friendly fire (idAI::AnnounceFriendlyFire) and
+# pain (retail's marine pain animations: speak_random lipsync_pain).
+REACTION_KEY = re.compile(r"lipsync_(busy_[1-4]|checkfire\d+|pain\d+)")
+REACTION_KEY_READERS = {
+    "src/game/ai/AI.cpp": ('Speak ( va("lipsync_busy_%d",talkBusyCount) )',),
+    "src/game/ai/AI_Announcements.cpp": ('Speak( "lipsync_checkfire", true )',),
+    "src/game/anim/Anim_Blend.cpp": ('token == "speak_random"',),
+}
+# lines recorded only in openQ4's voices: a dialogue row may give one by its alpha name
+REVOICED_DECLS = ROOT / "content/baseoq4/pak3/sound"
 RADIO_SCRIPTS = ("scripts/maps/m06_mcc_invasion.script", "maps/game/m08_cryofac.script")
 # The replies maps/game/m08_cryofac.openq4-v4.script adds: (the line the scene
 # already speaks, the speaker of the reply, the reply). LateMissions.inl holds
@@ -274,7 +285,7 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
         if row[0] not in DIALOGUE_SCRIPTS:
             raise AssertionError(f"dialogue: no script is recorded for {row[0]}")
     # combat keys are read by the game, and a speaker given chatter has a rate
-    for path, tokens in COMBAT_KEY_READERS.items():
+    for path, tokens in list(COMBAT_KEY_READERS.items()) + list(REACTION_KEY_READERS.items()):
         for token in tokens:
             require(read(ROOT / path), token, path)
     rates = {(row[0], row[1]) for row in table(source, "awakeningChatterRates", 3)}
@@ -1066,6 +1077,10 @@ def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, ret
             # a key idAI::TalkTo builds itself: retail spells it this way
             if not re.fullmatch(r"lipsync_talk_(primary|secondary|loop\d+)", key):
                 raise AssertionError(f"{map_name}: '{key}' is not a key the game reads")
+        elif REACTION_KEY.fullmatch(key):
+            # a reply or reaction the game makes: no script may already speak the line
+            if source.lower().startswith("vo_") and re.search(r"\"" + re.escape(source) + r"\"", script, re.I):
+                raise AssertionError(f"{map_name}: the script already speaks '{source}'; the row would repeat it")
         elif COMBAT_KEY.fullmatch(key):
             # a callout the game makes: the line it gives must be one nothing plays yet
             if re.search(r"\"" + re.escape(source) + r"\"", script, re.I):
@@ -1080,8 +1095,10 @@ def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, ret
         recorded = keys.get(source.lower()) if source.lower().startswith("lipsync_") else source
         if not recorded:
             raise AssertionError(f"{map_name}: ${entity} has no '{source}' to speak as '{key}'")
-        if not content.has_sample(recorded):
-            raise AssertionError(f"{map_name}: '{recorded}' ({key}) has no recording")
+        if not content.has_sample(recorded) and not (source.lower().startswith("vo_") and any(
+                re.search(r"^sound oq4_" + re.escape(source) + r" \{", path.read_text(encoding="ascii"), re.M | re.I)
+                for path in REVOICED_DECLS.glob("openq4_*.sndshd"))):
+            raise AssertionError(f"{map_name}: '{recorded}' ({key}) has no recording, alpha or openQ4")
 
     radio_scripts = "\n".join(strip_comments(read(awakening / path)) for path in RADIO_SCRIPTS)
     for stale, recorded in tables["radio"]:

@@ -928,6 +928,91 @@ carry a stale game module. Stage the game module from the build output.
 
 **Limits.** Nothing has been listened to.
 
+## Meakim re-voiced
+
+**Decision (the user, 30 November 2026).** Private Meakim of Fox squad, who
+meets Falcon in the prison (m04), gets a new voice for his full set: his 7
+recorded lines, and openQ4 lines in his voice for every sound the game asks
+of him that the alpha never gave. The character brief is
+[The Awakening's characters](awakening-characters.md#private-meakim).
+
+### The voice
+
+The profile is `voices.meakim`. The user designed the voice in the ElevenLabs
+app from the description below, unchanged; the account lists it as
+`generated`.
+
+- **Description** (472 characters): "An American soldier in his mid-twenties,
+  a rank-and-file private who has been pinned down for hours and copes by
+  cracking jokes about it. Low, husky, slightly raspy voice, laid-back and
+  quiet rather than loud; quick, mumbled, conversational delivery with a dry
+  deadpan wit and a tired smirk you can hear. Gallows humour, never panicked,
+  unimpressed by danger, sincere when it counts. Neutral American accent, no
+  drawl. Clean studio recording, no music or background noise."
+- **Speech:** `eleven_v3`, stability 0.5 (as Darnell and Tak, for the wry
+  lines), similarity 0.8, speed 1.0, a mood tag on every line.
+
+### What the game asks of him
+
+`sq2_marine_2` (`char_marine_prison1`) has no persona, and retail's
+`char_marine` gives him no voice set, so in the alpha he made no sound beyond
+his scripted lines; no retail voice speaks for him. What the player can
+reach:
+
+- **Scripted lines, 4:** the Fox meeting, "Excellent.", his wrist-com report
+  to Rose (retail's `aiSpeakComlinkWait`, a face-to-face line with the com
+  animation) and his directions to the door.
+- **Talk replies, 3, never played:** the map gives him
+  `lipsync_talk_primary`, `_secondary` and `_loop_1`, but his class says
+  `talks 0` and he is scripted from his first appearance to his removal, so
+  `idAI::TalkTo` always answers as busy, and he had no busy replies. His three
+  replies become `lipsync_busy_1` to `_3`, in their order; openQ4 adds a
+  fourth, `vo_fox2_enjoyview`.
+- **Friendly fire:** `idAI::AnnounceFriendlyFire` speaks `lipsync_checkfire`
+  when the player shoots him; three new lines.
+- **Pain:** the player's splash damage plays a pain animation, which speaks
+  `lipsync_pain`; three new lines.
+- **Not given:** death, new-enemy calls and kill calls. He never fights and
+  the player's damage to a squadmate is zero, so nothing would play them.
+
+### Generating
+
+A voice test of four lines (two takes each) first; then `speak --takes 3` for
+all 14, 42 takes and 2,802 characters with the test's takes kept. The recorded
+lines take the take nearest the alpha's length, a median 1.17 times the
+original (1.09-1.53: the alpha's Meakim is quick, about 4.8 words a second),
+the new lines the median-length take; one clipped pain take was passed over.
+The account cannot use Forced Alignment, so word timings come from the speech
+request (`align` locally).
+
+### In the game (30 November 2026)
+
+- **Audio.** 14 Ogg Vorbis takes under `sound/vo/awakening/meakim/` in the
+  English language pack, declared in pak3's `sound/openq4_meakim.sndshd`,
+  with captions and mouth shapes in `lipsync/openq4_meakim.lipsync` (the new
+  lines' built from their letters).
+- **The swap** is the re-voiced characters' table, eighth row, with its own
+  setting, `g_awakeningMeakimVoice` (saved, on).
+- **His keys** are rows of the dialogue-key table (`awakeningDialogueKeys`,
+  m04, `sq2_marine_2`). A row may now name a line openQ4 recorded only in a
+  new voice: it asks for the line in its speaker's voice, so with his setting
+  at 0 those keys are not given and he stays silent as the alpha has him. The
+  map's media precache loads such lines with the level.
+
+Validation, hidden Windows x64 runtime from this tree (`.tmp/runtime/awakening-meakim`),
+no sound device, the setting given on every launch, `openq4_testSpeak
+sq2_marine_2 <key>` in m04:
+
+| Probe | Result |
+| --- | --- |
+| `mk_m04on` | His 7 scripted and talk keys, `lipsync_busy_1`-`4`, `lipsync_checkfire1`-`3` and `lipsync_pain1`-`3` play `oq4_vo_fox2_*` with captions; no late loads. |
+| `mk_m04off` | `g_awakeningMeakimVoice 0`: his lines and busy replies 1-3 play the alpha's `vo_fox2_*`; busy 4, friendly fire and pain are not given. |
+
+**Limits.** Nothing has been listened to. The player's use of him reaching
+the busy replies follows from `idAI::GetTalkState` (scripted means busy); the
+probes speak the keys directly, since no test synthesises input. Pappas
+(`sq2_marine_3`) has the same unreachable talk replies and is not changed here.
+
 ## Every character's sounds, checked (29 November 2026)
 
 **Request (the user):** confirm each re-voiced character has every sound it
@@ -2810,3 +2895,22 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_7_6_2` | dekard | [firm] Stand down Marine. | human; m06_mcc; original 1.34 s |
 | `vo_7_6_4` | dekard | [firm] He's a marine. He has a job to do. | human; m06_mcc; original 2.16 s |
 | `vo_7_6_5` | dekard | [firm] And so do you. | human; m06_mcc; original 0.94 s |
+
+#### Awakening Meakim re-voiced (14 clips, 934 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_fox2_youshutdwn` | meakim | [relieved] You guys from Falcon squad? Great. We need your tech to shut down these processing conveyors, so we can get these marines out. | human; m04_prison; the Fox meeting (foxSquad1Meeting, aiSpeakWait); original 5.62 s |
+| `vo_fox2_meakimpap` | meakim | [wry] I'm Meakim, and that's Pappas. Glad you could join us here in this sweet little resort. | human; m04_prison, Fox Marine 2 +use; his first busy reply when the player uses him (the map's lipsync_talk_primary); original 3.72 s |
+| `vo_fox2_welosttech` | meakim | [tired] We lost our tech about three hours ago. | human; m04_prison, Fox Marine 2 +use; his second busy reply (the map's lipsync_talk_secondary); original 2.04 s |
+| `vo_fox2_roughrider` | meakim | [dry] It's been a rough ride in this place without somebody who can navigate these Strogg interfaces. | human; m04_prison, Fox Marine 2 +use; his third busy reply (the map's lipsync_talk_loop_1); original 3.78 s |
+| `vo_fox2_excellent` | meakim | [pleased] Excellent. | human; m04_prison; after Tak stops the conveyors (takHelpsPappas, aiSpeakWait); original 0.62 s |
+| `vo_fox2_ltrosedone` | meakim | [reporting] Lieutenant Rose, we are done with Falcon here. What are your orders? | human; m04_prison; his wrist-com report to Rose (aiSpeakComlinkWait: face to face with the com animation); original 3.07 s |
+| `vo_fox2_okviacrawl` | meakim | [casual] Okay Falcon, we made it in here via the ceiling crawlspaces, but you should be able to meet up with the rest of Fox through that door. | human; m04_prison; pointing Falcon to the door (takHelpsPappas, aiSpeak); original 5.62 s |
+| `vo_fox2_enjoyview` | meakim | [deadpan] Don't mind me, Sarge. I'm just enjoying the view. | human; m04_prison; busy 4 (lipsync_busy_4); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_watchfire` | meakim | [alarmed] Whoa, whoa! Friendly! Watch your fire! | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_lookasquib` | meakim | [annoyed] Hey! Do I look like a Squib to you? | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_threehours` | meakim | [incredulous] Three hours in this place, and you're the one who shoots me? | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain1` | meakim | [grunts in pain] Ugh! | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain2` | meakim | [pained] Agh! Damn it! | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain3` | meakim | [wincing] Hngh... that's gonna leave a mark. | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |

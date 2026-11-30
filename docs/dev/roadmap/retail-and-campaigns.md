@@ -417,6 +417,13 @@ Completion substeps must keep three forms of evidence distinct:
   his own m02/m04 busy replies are no longer overwritten. Jacobson keeps
   retail's set. See
   [Markswell's combat barks](../voice-generation-breakdown.md#markswells-combat-barks).
+  Meakim re-voiced, 30 November (user's request): Fox squad's Private Meakim's
+  7 m04 lines in a designed voice (`g_awakeningMeakimVoice`), all face to
+  face; his talk replies, unreachable because he is always busy, become his
+  busy replies, and 7 new lines in his voice give him a fourth reply,
+  friendly-fire calls and pain sounds (he has no persona; per-map dialogue
+  keys). Probed hidden in m04; measured, not yet listened to. See
+  [Meakim re-voiced](../voice-generation-breakdown.md#meakim-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the
