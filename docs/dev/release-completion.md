@@ -41,6 +41,18 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   and lives heard in a real run; mode and award names and the other
   recorded-only events wired; 4:3 captures of the new row.
 
+## Create Server's start fades to black, as a new game does, 30 November 2026
+
+- [x] CREATE SERVER fades the menu to black before the server starts, as
+  starting a campaign does, instead of cutting to the next screen. The black
+  holds into the map change; a server that fails to start brings the menu
+  back in view.
+- [x] Evidence: the `createserverstart` capture with
+  `ui_retainedCaptureLoadFade 1` (the menu half faded, then black, then the
+  match), `mp_create_server_contract.py`, `ui_retained_gate.py`.
+- [ ] The game module's reload after the black still shows the start-up
+  screen while it runs, as a campaign started from multiplayer does.
+
 ## Create Server offers every server setting, in sections with tooltips, 30 November 2026
 
 - [x] 24 host settings and 3 text fields that only the console set: the match

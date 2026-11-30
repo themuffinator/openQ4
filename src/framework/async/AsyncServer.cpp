@@ -359,8 +359,9 @@ void idAsyncServer::Spawn( void ) {
 	byte		msgBuf[MAX_MESSAGE_SIZE];
 	netadr_t	from;
 
-	// shutdown any current game
-	session->Stop();
+	// shutdown any current game, keeping a held black wipe: a menu that faded
+	// out to start this server stays black into the map change
+	sessLocal.StopPreservingWipe();
 
 	if ( active ) {
 		return;

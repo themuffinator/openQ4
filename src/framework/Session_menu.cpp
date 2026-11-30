@@ -2330,6 +2330,11 @@ void idSessionLocal::StartMenu( bool playIntro ) {
 		return;
 	}
 	const bool shouldPlayIntro = playIntro && !com_skipLogoVideos.GetBool();
+	if ( menuStartWipeHeld ) {
+		// The server Create Server faded out for never started: the menu
+		// comes back in view rather than under that black.
+		ClearWipe();
+	}
 	if ( guiSystem != NULL && ( guiActive == guiSystem || guiMsgRestore == guiSystem ) ) {
 		ReturnSystemSettings();
 		return;
@@ -5468,6 +5473,17 @@ bool idSessionLocal::StartMenuServer() {
 		cvarSystem->SetCVarInteger( "net_serverDedicated", 1 );
 	} else {
 		cvarSystem->SetCVarInteger( "net_serverDedicated", 0 );
+	}
+
+	// Close the menu to black as a single-player start does. That start fades
+	// the live menu in ExecuteMapChange; here the menu exits before the server
+	// spawns, so the fade runs now, while the menu still presents, and holds
+	// black until the map change's loading screen (idAsyncServer::Spawn keeps
+	// it, and ExecuteMapChange does not fade a black screen again).
+	if ( !IsDedicatedServer() && renderSystem != NULL && renderSystem->IsOpenGLRunning() ) {
+		StartWipe( "gfx/wipes/fade", true );
+		CompleteWipe();
+		menuStartWipeHeld = true;
 	}
 
 	ExitMenu();

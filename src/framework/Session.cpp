@@ -4972,6 +4972,7 @@ idSessionLocal::ClearWipe
 ================
 */
 void idSessionLocal::ClearWipe( void ) {
+	menuStartWipeHeld = false;
 	wipeToBlack = false;
 	wipeHold = false;
 	wipeStopTic = 0;
@@ -8037,7 +8038,11 @@ void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {
 		~startupHandoffScope_t() { active = false; }
 	} startupHandoffScope( startupLoadingHandoff );
 	startupLoadingHandoff = !mapSpawned && guiActive == NULL && !IsDedicatedServer() && RetainedUI_HasInitializationView();
-	if ( !noFadeWipe && !startupLoadingHandoff ) {
+	// A start that already faded its menu to black and holds it (Create
+	// Server's) must not fade again: the restarted fade would show whatever
+	// draws behind the menu that has gone.
+	const bool heldBlack = wipeToBlack && wipeHold && Sys_Milliseconds() - wipeFadeStarted >= wipeFadeDuration;
+	if ( !noFadeWipe && !startupLoadingHandoff && !heldBlack ) {
 		// capture the current screen and start a wipe
 		StartWipe( "gfx/wipes/fade", true );
 

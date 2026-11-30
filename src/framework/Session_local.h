@@ -806,6 +806,9 @@ public:
 	idStr                   retainedDetailCampaign;
 	bool                    wipeToBlack = false;
 	int                     wipeFadeStarted = 0, wipeFadeDuration = 0;
+	// StartMenuServer's black: held into the map change, and released if the
+	// menu comes back instead (a server that failed to start)
+	bool                    menuStartWipeHeld = false;
 	retainedSubpage_t	retainedSubpageKind;	// the sub-page the change goes to or comes back from
 	bool				retainedHomeReturning;
 	// WarmRetainedPages: the page on screen and its focused control when they
