@@ -120,6 +120,16 @@ it, for example "Instagib Deathmatch". If you change `si_instagib` during a
 match, it takes effect at the next map or restart. Run `rescanSI` to restart
 the match with the new setting straight away.
 
+## Horde
+
+Horde (`si_gameType Horde`) is co-operative: the players fight waves of
+server-spawned Strogg together. One player is enough to start a run. The
+first load of a stock map builds the monsters' navigation and saves it, which
+takes about ten seconds once. `si_hordeWaves`, `si_hordeLives` and the
+`g_horde*` settings shape a run. `si_hordeAwakening 1` adds The Awakening's
+Strogg, but then every player needs The Awakening installed to join. See
+[Horde](horde.md) for every setting.
+
 ## Modifiers and presets
 
 **New in 0.15.0.** A modifier changes the rules of whatever game type you are

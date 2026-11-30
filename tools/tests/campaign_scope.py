@@ -159,7 +159,8 @@ def validate_isolation() -> None:
         assert forbidden not in probe, 'discovery must not mount campaign content'
     startup = function_body(fs, 'void idFileSystemLocal::Startup(')
     assert startup.index('!awakeningAllowed') < startup.index('SetupGameDirectories( BASE_GAMEDIR )')
-    assert 'const bool awakeningAllowed = false;' in startup
+    # a dedicated server mounts it only for Horde over The Awakening (MP-26)
+    assert 'const bool awakeningAllowed = FS_MultiplayerAwakeningAllowed();' in startup
     dll = function_body(fs, 'void idFileSystemLocal::FindDLL(')
     assert 'q4xbase' in dll and 'OPENQ4_GAMEDIR' in dll
     # OpenFileReadFlags delegates to the search shared with length-only queries
@@ -184,13 +185,21 @@ def validate_isolation() -> None:
     turret = (ROOT / 'src/game/awakening/ai/Monster_Turret.cpp').read_text()
     assert 'SPAWNCLASS_SUBSTITUTION_FOR_GAME( "q4xbase", rvMonsterTurret, riMonsterTurret )' in turret
     # One game module serves both modes, so the Awakening additions are linked into the multiplayer mode
-    # too; they stay single player because the engine never mounts q4xbase for game_mp, and every
-    # substitution and repair is scoped to the mounted expansion. There is no second game tree.
+    # too; they stay single player because the engine mounts q4xbase for game_mp only for Horde over
+    # The Awakening (MP-26), and every substitution and repair is scoped to the mounted expansion.
+    # There is no second game tree.
     assert not (ROOT / 'src/mpgame').exists(), 'no second game tree carries its own Awakening copy'
     assert (ROOT / 'src/game/awakening').is_dir()
-    assert ("const bool awakeningAllowed = !idStr::Icmp( cvarSystem->GetCVarString( \"si_gameType\" ), \"singleplayer\" ) &&\n"
-            "        idStr::Icmp( cvarSystem->GetCVarString( \"com_nextGameModule\" ), \"game_mp\" );") in startup.replace('\r\n', '\n'), \
-        'the multiplayer mode never mounts the expansion, so its classes never spawn in network play'
+    assert ("const bool awakeningAllowed = ( !idStr::Icmp( cvarSystem->GetCVarString( \"si_gameType\" ), \"singleplayer\" ) &&\n"
+            "        idStr::Icmp( cvarSystem->GetCVarString( \"com_nextGameModule\" ), \"game_mp\" ) ) || FS_MultiplayerAwakeningAllowed();") in startup.replace('\r\n', '\n'), \
+        'the multiplayer mode mounts the expansion only for Horde over The Awakening'
+    # ...and that exception is exactly Horde with si_hordeAwakening, or a client following such a server
+    allowed = function_body(header, 'ID_INLINE bool FS_MultiplayerAwakeningAllowed(')
+    for needle in ('"net_serverAwakening"', '"si_gameType" ), "Horde"', '"si_hordeAwakening"'):
+        assert needle in allowed, f'the multiplayer Awakening exception drifted: {needle}'
+    client = (ROOT / 'src/framework/async/AsyncClient.cpp').read_text(encoding='utf-8')
+    assert '!fileSystem->GetAwakeningContentInfo().ready' in client and '#str_41424' in client, \
+        'a client without The Awakening is refused by a Horde over The Awakening server'
 
 
 def main() -> None:

@@ -6778,6 +6778,9 @@ void idCommonLocal::InitCommands( void ) {
 	cmdSystem->AddCommand( "runAASDir", RunAASDir_f, CMD_FL_TOOL, "compiles AAS files for all maps in a folder", idCmdSystem::ArgCompletion_MapName );
 	cmdSystem->AddCommand( "runReach", RunReach_f, CMD_FL_TOOL, "calculates reachability for an AAS file", idCmdSystem::ArgCompletion_MapName );
 	cmdSystem->AddCommand( "runAASTactical", RunAASTactical_f, CMD_FL_TOOL, "calculates tactical features for an AAS file", idCmdSystem::ArgCompletion_MapName );
+	// openQ4 MP-26: a Horde server compiles the monster navigation a multiplayer
+	// map lacks while the map loads, where tool commands are refused
+	cmdSystem->AddCommand( "aasEnsure", AASEnsure_f, CMD_FL_SYSTEM, "compiles the listed AAS types a map lacks into the save path", idCmdSystem::ArgCompletion_MapName );
 
 #ifdef ID_ALLOW_TOOLS
 	// compilers	
@@ -7638,6 +7641,8 @@ static const openQ4GameTypeRoute_t openQ4_multiplayerGameTypes[] = {
 	{ "Harvester", false },
 	{ "Domination", false },
 	{ "Attack Defend", false },
+	// openQ4 MP-26
+	{ "Horde", true },
 	{ NULL, false }
 };
 
@@ -8345,8 +8350,11 @@ void idCommonLocal::InitGame( void ) {
 	const idStr pendingGameType = cvarSystem->GetCVarString( "si_gameType" );
 
     // Multiplayer never mounts The Awakening: neither as the game nor as the
-    // base beneath a mod, which keeps its place on top.
-    if ( pendingGameModule == "game_mp" && !idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), "q4xbase" ) ) {
+    // base beneath a mod, which keeps its place on top.  openQ4 MP-26: Horde
+    // over The Awakening keeps it.
+    if ( pendingGameModule == "game_mp" && FS_MultiplayerAwakeningAllowed() ) {
+        // kept
+    } else if ( pendingGameModule == "game_mp" && !idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), "q4xbase" ) ) {
         cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
         cvarSystem->SetCVarString( "fs_game_base", "" );
     } else if ( pendingGameModule == "game_mp" && !idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), "q4xbase" ) ) {

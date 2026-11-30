@@ -1762,7 +1762,7 @@ int main() {
               create->state["create.map0"] == "[CMP] Lost Fleet" &&
               create->state["create.map_selected"] == "0" && cvarSystemObject.strings["si_map"] == "mp/q4ctf1" &&
               create->state["create.shot"] == "gfx/guis/loadscreens/generic");
-        s.HandleRetainedSessionRequest(create, "createGameType 12"); CHECK(cvarSystemObject.strings["si_gameType"] == "CTF");
+        s.HandleRetainedSessionRequest(create, "createGameType 13"); CHECK(cvarSystemObject.strings["si_gameType"] == "CTF");
         // A game type no map declares lists every multiplayer map.
         s.HandleRetainedSessionRequest(create, "createGameType 5");
         CHECK(cvarSystemObject.strings["si_gameType"] == "DeadZone" && create->state["create.map_count"] == "3");
@@ -5127,7 +5127,7 @@ def check_create_server(menu: str) -> None:
     gametypes = re.findall(r'"([^"]+)"', re.search(r'RETAINED_CREATE_GAMETYPES\[\] = \{([^}]*)\};', text).group(1))
     assert tuple(gametypes) == create.GAMETYPES, gametypes
     # Every game type has exactly one limit row (the page chooses it).
-    assert sorted([*create.FRAG_TYPES, *create.CAPTURE_TYPES, *create.CONTROL_TYPES]) == list(range(len(create.GAMETYPES)))
+    assert sorted([*create.FRAG_TYPES, *create.CAPTURE_TYPES, *create.CONTROL_TYPES, *create.WAVE_TYPES]) == list(range(len(create.GAMETYPES)))
     rows = re.findall(r'\{ "(create[A-Za-z]+)",\s+"([a-z]+)",\s+"([A-Za-z_]+)",\s+(-?\d+), (\d+),\s+(true|false) \}',
                       re.search(r'RETAINED_CREATE_SETTINGS\[\] = \{(.*?)\n\};', text, re.S).group(1))
     offered = [(verb, state, minimum, maximum, kind) for state, verb, _label, kind, minimum, maximum, _message in create.SETTINGS

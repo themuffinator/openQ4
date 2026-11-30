@@ -26,6 +26,7 @@ typedef enum {
 	GAME_HARVESTER,
 	GAME_DOMINATION,
 	GAME_ATTACK_DEFEND,
+	GAME_HORDE,				// openQ4 MP-26: co-operative waves against the Strogg
 	NUM_GAME_TYPES,
 } gameType_t;
 

@@ -139,6 +139,12 @@ static void ServerBrowserMatchLimit( const char *type, const char *&label, const
 	static const char *rounds[] = { "Clan Arena", "Freeze Tag", "Red Rover" };
 	label = "#str_107660";
 	key = "si_fragLimit";
+	// openQ4 MP-26: a Horde run ends on its wave count
+	if ( !idStr::Icmp( type, "Horde" ) ) {
+		label = "#str_41404";
+		key = "si_hordeWaves";
+		return;
+	}
 	for ( int i = 0; i < static_cast<int>( sizeof( capture ) / sizeof( capture[0] ) ); ++i ) {
 		if ( !idStr::Icmp( type, capture[i] ) ) {
 			label = "#str_107661";
@@ -157,12 +163,33 @@ static void ServerBrowserMatchLimit( const char *type, const char *&label, const
 	}
 }
 
+/*
+================
+ServerBrowserNeedsAwakening
+
+openQ4 MP-26: a Horde server with si_hordeAwakening runs over The Awakening's
+content, which every client must have installed to join.
+================
+*/
+static bool ServerBrowserNeedsAwakening( const idDict &info ) {
+	return !idStr::Icmp( info.GetString( "si_gameType" ), "Horde" ) && info.GetBool( "si_hordeAwakening" );
+}
+
+// whether The Awakening is installed here; asked once, since it reads its packs
+static bool ServerBrowserHaveAwakening( void ) {
+	static int have = -1;
+	if ( have < 0 ) {
+		have = fileSystem->GetAwakeningContentInfo().ready ? 1 : 0;
+	}
+	return have != 0;
+}
+
 static const char *ServerBrowserGameType( const char *type ) {
 	static const char *tokens[] = { "DM", "Tourney", "Team DM", "CTF", "Arena CTF", "DeadZone",
-		"Duel", "Clan Arena", "Freeze Tag", "Red Rover", "One Flag CTF", "Arena One Flag CTF" };
+		"Duel", "Clan Arena", "Freeze Tag", "Red Rover", "One Flag CTF", "Arena One Flag CTF", "Horde" };
 	static const char *labels[] = { "#str_107679", "#str_107676", "#str_107677", "#str_107678",
 		"#str_107681", "#str_42860", "#str_41300", "#str_41301", "#str_41302", "#str_41303",
-		"#str_107680", "#str_107682" };
+		"#str_107680", "#str_107682", "#str_41308" };
 	for ( int i = 0; i < static_cast<int>( sizeof( tokens ) / sizeof( tokens[0] ) ); ++i ) {
 		if ( !idStr::Icmp( type, tokens[i] ) ) {
 			return common->GetLanguageDict()->GetString( labels[i] );
@@ -235,6 +262,10 @@ static const char *ServerBrowserWeaponArena( const char *tokens ) {
 // qualify it, the way the match names itself (rvMPModifiers::Title).
 static idStr ServerBrowserMatchType( const idDict &info ) {
 	idStr title = ServerBrowserGameType( info.GetString( "si_gameType" ) );
+	// openQ4 MP-26: Horde over The Awakening says so, since it needs it installed
+	if ( ServerBrowserNeedsAwakening( info ) ) {
+		title = common->GetLanguageDict()->GetString( "#str_41425" );
+	}
 	const char *tokens = info.GetString( "si_modifiers" );
 	for ( int i = 0; i < SERVER_BROWSER_MODIFIER_COUNT; ++i ) {
 		if ( ServerBrowserHasToken( tokens, SERVER_BROWSER_MODIFIERS[i].name ) ) {
@@ -293,6 +324,7 @@ const char* l_gameTypes[] = {
 	"Red Rover",
 	"One Flag CTF",
 	"Arena One Flag CTF",
+	"Horde",
 	NULL
 };
 
@@ -1229,6 +1261,11 @@ bool idServerScan::IsFiltered( const networkServer_t &server ) {
 			return true;
 		}
 	}
+	// openQ4 MP-26: a server this client would be refused by is not listed
+	if ( ServerBrowserNeedsAwakening( server.serverInfo ) && !ServerBrowserHaveAwakening() ) {
+		return true;
+	}
+
 	// idle server filter
 	keyval = server.serverInfo.FindKey( "si_idleServer" );
 	if ( keyval && !gui_filter_idle.GetInteger() ) {

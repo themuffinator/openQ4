@@ -3041,7 +3041,8 @@ static const char *Session_GetLongMPGameTypeName( const char *gametype ) {
 	// openQ4's own modes, by the names mp/GameTypes.cpp gives them.
 	static const char *const openQ4Modes[][2] = {
 		{ "Duel", "#str_41300" }, { "Clan Arena", "#str_41301" }, { "Freeze Tag", "#str_41302" }, { "Red Rover", "#str_41303" },
-		{ "Overload", "#str_41304" }, { "Harvester", "#str_41305" }, { "Domination", "#str_41306" }, { "Attack Defend", "#str_41307" }
+		{ "Overload", "#str_41304" }, { "Harvester", "#str_41305" }, { "Domination", "#str_41306" }, { "Attack Defend", "#str_41307" },
+		{ "Horde", "#str_41308" }
 	};
 	for ( int i = 0; i < static_cast<int>( sizeof( openQ4Modes ) / sizeof( openQ4Modes[0] ) ); ++i ) {
 		if ( !idStr::Icmp( gametype, openQ4Modes[i][0] ) ) {

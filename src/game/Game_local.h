@@ -1400,6 +1400,8 @@ public:
 
 	idPlayerStart			*RandomSpawn( void );
 	int						NumSpawnSpots( void ) const { return spawnSpots.Num(); }	// openQ4: RandomSpawn needs one
+	// openQ4 MP-26: Horde spawns monsters around the map's player spawns
+	const idList<idPlayerStart*> &GetSpawnSpots( void ) const { return spawnSpots; }
 
 	int						GetStartingIndexForInstance( int instanceID );
 	void					ClientSetStartingIndex( int i ) { clientInstanceFirstFreeIndex = i; }

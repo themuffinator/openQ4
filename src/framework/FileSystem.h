@@ -512,6 +512,22 @@ ID_INLINE bool FS_AwakeningActive( void ) {
 	return cvarSystem != NULL && cvarSystem->GetCVarBool( "fs_awakeningActive" );
 }
 
+// openQ4 MP-26: multiplayer never mounts The Awakening, with one exception:
+// Horde over The Awakening. A server hosting Horde with si_hordeAwakening, and
+// a client following such a server (net_serverAwakening, set by spawnServer and
+// at connect in framework/async/AsyncClient.cpp), run with The Awakening as the
+// game (fs_game q4xbase, openQ4's runtime beneath it, as its campaign does), so
+// server and clients share its decls and packs.
+ID_INLINE bool FS_MultiplayerAwakeningAllowed( void ) {
+	if ( cvarSystem == NULL ) {
+		return false;
+	}
+	if ( cvarSystem->GetCVarBool( "net_serverAwakening" ) ) {
+		return true;
+	}
+	return !idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "Horde" ) && cvarSystem->GetCVarBool( "si_hordeAwakening" );
+}
+
 // Reports a missing or mismatched client-only openQ4 content pack that
 // filesystem startup found, now that the string tables can localize it. Call
 // once after the startup language load; later filesystem restarts report such

@@ -12701,6 +12701,11 @@ bool idMultiplayerGame::EnoughClientsToPlay() {
 		return clients >= 2 && team[ 0 ] && team[ 1 ];
 	}
 
+	// openQ4 MP-26: Horde is co-operative; one fighter is a run
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		return clients >= 1;
+	}
+
 	// openQ4: a Duel is two people, and everyone else is a queue.  Counting the
 	// queue as population means a contender can walk out and the abandoned match
 	// keeps running 1v0 - the queue is standing right there, but nothing promotes
@@ -12751,7 +12756,7 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 	notReady = false;
 	
 	minClients = gameLocal.gameType == GAME_DUEL ? 2 :
-		Max( 2, gameLocal.serverInfo.GetInt( "si_minPlayers" ) );
+		Max( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ? 1 : 2, gameLocal.serverInfo.GetInt( "si_minPlayers" ) );
 	numClients = NumActualClients( false, &team[ 0 ] );
 	if ( gameLocal.gameType == GAME_DUEL ) {
 		numClients = 0;
@@ -13236,6 +13241,31 @@ idPlayer* idMultiplayerGame::FragLeader( void ) {
 	}
 	
 	return rankedPlayers[ 0 ].First();
+}
+
+/*
+================
+idMultiplayerGame::GetHordeState
+================
+*/
+rvHordeGameState *idMultiplayerGame::GetHordeState( void ) const {
+	if ( gameState == NULL || !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ||
+		!gameState->IsType( rvHordeGameState::GetClassType() ) ) {
+		return NULL;
+	}
+	return static_cast< rvHordeGameState * >( gameState );
+}
+
+/*
+================
+idMultiplayerGame::MonsterKilled
+================
+*/
+void idMultiplayerGame::MonsterKilled( idAI *monster, idEntity *attacker ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->MonsterKilled( monster, attacker );
+	}
 }
 
 /*
@@ -22904,7 +22934,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 			int remaining = roundState->GetRoundTimeRemaining();
 
 			_mphud->SetStateInt( "roundnumber", roundState->GetRoundNumber() );
-			_mphud->SetStateString( "roundtext",
+			_mphud->SetStateString( "roundtext", GetHordeState() != NULL ? GetHordeState()->HudWaveText().c_str() :
 				va( common->GetLocalizedString( "#str_41330" ), va( "%d", roundState->GetRoundNumber() ) ) );
 
 			if ( remaining >= 0 ) {
@@ -23432,6 +23462,8 @@ void idMultiplayerGame::PublishRemasteredCompetitive( idUserInterface *_mphud, i
 		if ( arena >= 0 && arena < MAX_ARENAS ) {
 			sub = va( "%s %d", common->GetLocalizedString( "#str_42002" ), arena + 1 );
 		}
+	} else if ( GetHordeState() != NULL ) {
+		sub = GetHordeState()->HudWaveText();
 	} else if ( gameLocal.IsRoundGameType() && gameState != NULL ) {
 		sub = va( common->GetLocalizedString( "#str_41330" ), va( "%d", static_cast< rvRoundGameState * >( gameState )->GetRoundNumber() ) );
 	} else if ( limit > 0 ) {
@@ -23944,8 +23976,10 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 			mayRespawn = teamGame || localPlayer->IsLeader() || IsArenaCampaignMatch();
 		} else if ( state == WARMUP || state == COUNTDOWN || state == GAMEON ) {
 			if ( !tourney ) {
+				// Horde's lives let a fighter respawn mid-wave until the last one
 				mayRespawn = gameState->AllowRespawn( localPlayer ) &&
-					!( state == GAMEON && MPGameTypeHasAny( gameLocal.gameType, GTF_ELIMINATION ) );
+					!( state == GAMEON && MPGameTypeHasAny( gameLocal.gameType, GTF_ELIMINATION ) &&
+						!( GetHordeState() != NULL && GetHordeState()->GetLives( localPlayer->entityNumber ) > 0 ) );
 			} else if ( localPlayer->GetArena() >= 0 && localPlayer->GetArena() < MAX_ARENAS ) {
 				rvTourneyArena &arena = ((rvTourneyGameState*)gameState)->GetArena( localPlayer->GetArena() );
 				mayRespawn = arena.GetState() != AS_DONE && arena.GetState() != AS_INACTIVE &&
@@ -29132,6 +29166,9 @@ void idMultiplayerGame::SetGameType( void ) {
 			break;
 		case MP_GAMESTATE_REDROVER:
 			gameState = new rvRedRoverGameState();
+			break;
+		case MP_GAMESTATE_HORDE:
+			gameState = new rvHordeGameState();
 			break;
 		default:
 			gameLocal.Error( "idMultiplayerGame::SetGameType: validated gametype '%s' has invalid state factory %d", info->name, info->stateFactory );

@@ -51,7 +51,7 @@ from retained_subpage import subpage_document
 # mp_create_val4's values in order, labelled by #str_200929's names; the
 # session's RETAINED_CREATE_GAMETYPES lists the same.
 GAMETYPES = ("DM", "Tourney", "Team DM", "CTF", "Arena CTF", "DeadZone", "Duel", "Clan Arena", "Freeze Tag", "Red Rover",
-             "One Flag CTF", "Arena One Flag CTF")
+             "One Flag CTF", "Arena One Flag CTF", "Horde")
 GAMETYPE_NAMES = "#str_200929"
 MAP_ROWS = 64                             # RETAINED_CREATE_MAP_ROWS in the session
 
@@ -271,6 +271,7 @@ CHOICES = {
 FRAG_TYPES = (0, 1, 2, 6, 7, 8, 9)
 CAPTURE_TYPES = (3, 4, 10, 11)
 CONTROL_TYPES = (5,)
+WAVE_TYPES = (12,)             # Horde: its run ends on si_hordeWaves, no limit row here (MP-26)
 TEAM_TYPES = (2, 3, 4, 5, 7, 8, 9, 10, 11)
 TOURNEY_TYPES = (1,)
 DUEL_TYPES = (6,)

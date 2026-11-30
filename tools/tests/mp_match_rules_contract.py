@@ -157,6 +157,7 @@ def main() -> None:
         "GAME_CA",
         "GAME_FREEZETAG",
         "GAME_REDROVER",
+        "GAME_HORDE",
     ]
     game_values = re.search(
         r"static const mpRuleEnumValueDescriptor_t gameTypeValues\[\] = \{(?P<body>.*?)\n\};",
@@ -168,7 +169,7 @@ def main() -> None:
     listed_modes = re.findall(r"\{\s*(GAME_[A-Z0-9_]+)\s*,", game_values.group("body"))
     if listed_modes != public_modes:
         raise AssertionError(
-            f"rule gametype enum must list exactly 12 public modes: {listed_modes}"
+            f"rule gametype enum must list exactly 13 public modes: {listed_modes}"
         )
     for hidden in (
         "GAME_OVERLOAD",

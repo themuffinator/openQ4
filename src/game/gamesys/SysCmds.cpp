@@ -5952,6 +5952,73 @@ Let the system know about all of our commands
 so it can perform tab completion
 =================
 */
+/*
+==================
+Cmd_HordeKillAll_f
+
+openQ4 MP-26: ends the current Horde wave by killing every monster in it and
+dropping what was left to spawn.  A server operator's tool for testing and for
+unsticking a wave; it is not a cheat because it can only help the fighters.
+==================
+*/
+static void Cmd_HordeKillAll_f( const idCmdArgs &args ) {
+	rvHordeGameState *horde = gameLocal.isMultiplayer && !gameLocal.isClient ? gameLocal.mpGame.GetHordeState() : NULL;
+	if ( horde == NULL ) {
+		gameLocal.Printf( "hordeKillAll: the server is not running Horde\n" );
+		return;
+	}
+	horde->KillAllMonsters();
+}
+
+/*
+==================
+Cmd_HordeStatus_f
+==================
+*/
+static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
+	rvHordeGameState *horde = gameLocal.isMultiplayer ? gameLocal.mpGame.GetHordeState() : NULL;
+	if ( horde == NULL ) {
+		gameLocal.Printf( "hordeStatus: Horde is not running\n" );
+		return;
+	}
+	// the monsters this peer holds: real ones on the server, replicas on a client
+	int monsters = 0, living = 0, champions = 0, bosses = 0, hunting = 0, dormant = 0;
+	float nearest = idMath::INFINITY;
+	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( !ent->IsType( idAI::GetClassType() ) ) {
+			continue;
+		}
+		const idAI *ai = static_cast< const idAI * >( ent );
+		monsters++;
+		if ( ai->health > 0 ) {
+			living++;
+			hunting += ai->GetEnemy() != NULL ? 1 : 0;
+			dormant += ai->fl.isDormant ? 1 : 0;
+			for ( int c = 0; c < gameLocal.numClients; c++ ) {
+				idEntity *client = gameLocal.entities[ c ];
+				if ( client != NULL && client->IsType( idPlayer::GetClassType() ) && client->health > 0 ) {
+					nearest = Min( nearest, ( client->GetPhysics()->GetOrigin() - ai->GetPhysics()->GetOrigin() ).Length() );
+				}
+			}
+		}
+		champions += ai->GetHordeMarker() == idAI::HORDE_MARKER_CHAMPION ? 1 : 0;
+		bosses += ai->GetHordeMarker() == idAI::HORDE_MARKER_BOSS ? 1 : 0;
+	}
+	gameLocal.Printf( "HORDE_STATUS time=%d client=%d wave=%d round_state=%d alive=%d spawning=%d boss=%d theme=%d entities=%d living=%d champions=%d bosses=%d hunting=%d dormant=%d nearest=%d\n",
+		gameLocal.time, gameLocal.isClient ? 1 : 0, horde->GetWave(), horde->GetRoundState(), horde->GetMonstersAlive(),
+		horde->IsWaveSpawning() ? 1 : 0, horde->GetWaveBoss(), horde->GetWaveTheme(), monsters, living, champions, bosses, hunting, dormant,
+		nearest < idMath::INFINITY ? int( nearest ) : -1 );
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idEntity *ent = gameLocal.entities[ c ];
+		if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {
+			continue;
+		}
+		const idPlayer *p = static_cast< const idPlayer * >( ent );
+		gameLocal.Printf( "HORDE_FIGHTER slot=%d health=%d spectating=%d lives=%d team=%d\n", c, p->health,
+			p->spectating ? 1 : 0, horde->GetLives( c ), p->team );
+	}
+}
+
 void idGameLocal::InitConsoleCommands( void ) {
 // RAVEN BEGIN
 // jscott: typeinfo gone - didn't work, it was unfinished
@@ -6016,6 +6083,8 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "openq4_testSpeak",	Cmd_OpenQ4TestSpeak_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"speaks a dialogue key on an AI or plays a sound on a radio chatter entity, and reports a missing line" );
 	cmdSystem->AddCommand( "remove",				Cmd_Remove_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes an entity", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "killMonsters",			Cmd_KillMonsters_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all monsters" );
+	cmdSystem->AddCommand( "hordeKillAll",			Cmd_HordeKillAll_f,			CMD_FL_GAME,				"Horde server: kills every monster in the current wave and ends its spawning" );
+	cmdSystem->AddCommand( "hordeStatus",			Cmd_HordeStatus_f,			CMD_FL_GAME,				"prints the Horde wave state" );
 	cmdSystem->AddCommand( "killMoveables",			Cmd_KillMovables_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all moveables" );
 	cmdSystem->AddCommand( "killRagdolls",			Cmd_KillRagdolls_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all ragdolls" );
 	cmdSystem->AddCommand( "addline",				Cmd_AddDebugLine_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"adds a debug line" );

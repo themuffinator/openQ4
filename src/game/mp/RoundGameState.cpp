@@ -141,6 +141,15 @@ bool rvRoundGameState::IsEliminationMode( void ) const {
 
 /*
 ================
+rvRoundGameState::RoundTimeLimitSeconds
+================
+*/
+int rvRoundGameState::RoundTimeLimitSeconds( void ) const {
+	return gameLocal.serverInfo.GetInt( "si_roundTimeLimit" );
+}
+
+/*
+================
 rvRoundGameState::CountLiveTeamPlayers
 ================
 */
@@ -278,7 +287,7 @@ int rvRoundGameState::GetRoundTimeRemaining( void ) const {
 		return -1;
 	}
 
-	roundTimeLimit = gameLocal.serverInfo.GetInt( "si_roundTimeLimit" );
+	roundTimeLimit = RoundTimeLimitSeconds();
 	if ( roundTimeLimit <= 0 ) {
 		return -1;
 	}
@@ -648,7 +657,7 @@ void rvRoundGameState::Run( void ) {
 		}
 
 		case RS_ACTIVE: {
-			int roundTimeLimit = gameLocal.serverInfo.GetInt( "si_roundTimeLimit" );
+			int roundTimeLimit = RoundTimeLimitSeconds();
 
 			if ( CheckRoundEnd( winningTeam ) ) {
 				if ( SetRoundState( RS_COMPLETE ) ) {

@@ -39,7 +39,8 @@ typedef enum {
 	GS_REDROVER,
 	GS_ATTACKDEFEND,
 	GS_OBELISK,
-	GS_DOMINATION
+	GS_DOMINATION,
+	GS_HORDE
 } gameStateType_t;
 
 class rvGameState {

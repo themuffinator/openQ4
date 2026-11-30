@@ -559,9 +559,21 @@ expansion, a player's mod kept without the expansion beneath it. True when the
 caller must reload the engine for that.
 ==================
 */
+static idCVar net_serverAwakening( "net_serverAwakening", "0", CVAR_SYSTEM | CVAR_BOOL | CVAR_NOCHEAT,
+	"set while this multiplayer session runs over The Awakening for Horde (MP-26): a server hosting it or a client following one" );
+
+// set when spawnServer reloads the engine into The Awakening for Horde: the
+// game module's si_hordeAwakening does not survive that reload, so the replayed
+// spawnServer restores it
+static bool netHordeAwakeningReload = false;
+
 static bool Net_LeaveAwakening( void ) {
     const bool expansionGame = !idStr::Icmp( fileSystem->GetActiveGameDir(), "q4xbase" ) ||
         !idStr::Icmp( cvarSystem->GetCVarString( "fs_game" ), "q4xbase" );
+    // openQ4 MP-26: Horde over The Awakening keeps it
+    if ( FS_MultiplayerAwakeningAllowed() ) {
+        return false;
+    }
     if ( !expansionGame && !FS_AwakeningActive() && idStr::Icmp( cvarSystem->GetCVarString( "fs_game_base" ), "q4xbase" ) ) {
         return false;
     }
@@ -569,6 +581,39 @@ static bool Net_LeaveAwakening( void ) {
         cvarSystem->SetCVarString( "fs_game", OPENQ4_GAMEDIR );
     }
     cvarSystem->SetCVarString( "fs_game_base", "" );
+    return true;
+}
+
+/*
+==================
+Net_EnterAwakeningForHorde
+
+openQ4 MP-26: a Horde server asked to run over The Awakening (si_hordeAwakening)
+mounts it as the game, as its campaign does. True when the caller must reload
+the engine for that. Without The Awakening installed the server plays on
+Quake 4's Strogg alone and says so.
+==================
+*/
+static bool Net_EnterAwakeningForHorde( void ) {
+    if ( idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "Horde" ) || !cvarSystem->GetCVarBool( "si_hordeAwakening" ) ) {
+        return false;
+    }
+    const idCampaignContentInfo info = fileSystem->GetAwakeningContentInfo();
+    if ( !info.ready ) {
+        common->Warning( "si_hordeAwakening: The Awakening is not installed (%s); Horde runs with Quake 4's Strogg only",
+            info.missing.c_str() );
+        cvarSystem->SetCVarBool( "si_hordeAwakening", false );
+        return false;
+    }
+    // the multiplayer reload keeps it mounted (FS_MultiplayerAwakeningAllowed)
+    net_serverAwakening.SetBool( true );
+    if ( FS_AwakeningActive() ) {
+        return false;
+    }
+    // The Awakening as the game, openQ4's runtime beneath it, as its campaign runs
+    cvarSystem->SetCVarString( "fs_game", "q4xbase" );
+    cvarSystem->SetCVarString( "fs_game_base", "" );
+    netHordeAwakeningReload = true;
     return true;
 }
 
@@ -595,7 +640,13 @@ void idAsyncNetwork::SpawnServer_f( const idCmdArgs &args ) {
 	}
 	const bool holdDedicatedAcrossReload = serverDedicated.GetInteger() == 1 && renderSystem->IsOpenGLRunning();
 
-    if ( Net_LeaveAwakening() ) {
+    // a server never follows anyone's Awakening but its own
+    net_serverAwakening.SetBool( false );
+    if ( netHordeAwakeningReload ) {
+        netHordeAwakeningReload = false;
+        cvarSystem->SetCVarBool( "si_hordeAwakening", true );
+    }
+    if ( Net_EnterAwakeningForHorde() || Net_LeaveAwakening() ) {
         const idStr requestedGameType = cvarSystem->GetCVarString( "si_gameType" );
         common->StartupVariable( "si_gameType", true );
         cvarSystem->SetCVarString( "si_gameType", requestedGameType.c_str() );
@@ -735,6 +786,9 @@ static idStr Net_AddressArgument( const idCmdArgs &args ) {
 
 void idAsyncNetwork::Connect_f( const idCmdArgs &args ) {
 
+    // openQ4 MP-26: a new connection starts without any server's Awakening;
+    // the challenge response mounts it again when this server needs it
+    net_serverAwakening.SetBool( false );
     if ( Net_LeaveAwakening() ) {
         const idStr requestedGameType = cvarSystem->GetCVarString( "si_gameType" );
         common->StartupVariable( "si_gameType", true );

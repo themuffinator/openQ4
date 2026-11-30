@@ -61,6 +61,7 @@ idAI::idAI ( void ) {
 	freezeOverlay			= NULL;
 	retchBuffOverlay		= NULL;
 	statusBaseOverlay		= NULL;
+	InitNetworkState();
 	retchDamageDealt		= 1.0f;
 	retchDamageTaken		= 1.0f;
 
@@ -793,10 +794,23 @@ void idAI::Spawn( void ) {
 	jointHandle_t		joint;
 	idVec3				local_dir;
 
+	// openQ4 MP-26: a client's monster is a replica of the server's; it thinks
+	// nothing and needs none of the AI set up below
+	if ( gameLocal.isClient ) {
+		SpawnNetworkReplica();
+		return;
+	}
+
 	// Are all monsters disabled?
 	if ( !g_monsters.GetBool() ) {
 		PostEventMS( &EV_Remove, 0 );
 		return;
+	}
+
+	// openQ4 MP-26: a multiplayer server's monsters reach its clients through
+	// the snapshot (ai/AI_Network.cpp)
+	if ( gameLocal.isMultiplayer ) {
+		fl.networkSync = true;
 	}
 
 	// Initialize the non saved spawn args
@@ -2223,6 +2237,12 @@ void idAI::Killed( idEntity *inflictor, idEntity *attacker, int damage, const id
 	}
 
 	aifl.dead = true;
+
+	// openQ4 MP-26: a multiplayer server's monster belongs to Horde, which
+	// scores, counts and rewards the kill
+	if ( gameLocal.isMultiplayer && !gameLocal.isClient ) {
+		gameLocal.mpGame.MonsterKilled( this, attacker );
+	}
 
 	// turn off my flashlight, if I had one
 	ProcessEvent( &AI_Flashlight, false );

@@ -297,6 +297,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/ObjectiveMarkerLayoutTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-objective-marker-layout', objective_marker_layout_test, timeout: 30)
+  horde_director_test = executable('openq4-horde-director-test',
+    files('tools/tests/native/HordeDirectorTest.cpp'),
+    include_directories: root_include_dir, install: false)
+  test('openq4-horde-director', horde_director_test, timeout: 60)
   screen_touch_core_test = executable('openq4-screen-touch-core-test',
     files('tools/tests/native/ScreenTouchCoreTest.cpp'),
     include_directories: root_include_dir, install: false)

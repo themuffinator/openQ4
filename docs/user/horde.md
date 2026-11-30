@@ -1,0 +1,110 @@
+# Horde
+
+Horde is a co-operative multiplayer mode. Everyone plays on the Marine side
+against waves of Quake 4's Strogg that the server sends in. Clear every wave
+to win the run. The run is lost when every fighter is out of lives.
+
+Horde is new and still being finished (roadmap task MP-26). Expect rough
+edges, especially on maps it has not been tried on.
+
+## Play
+
+Host Horde from **Create Server** by choosing **Horde** as the gametype, or
+join a Horde server from the browser. One player is enough to start a run.
+Bots join as fighters but do not hunt monsters yet.
+
+- **Waves.** Each wave counts down, then the monsters arrive in bursts at the
+  map's spawn points, away from the fighters. A wave ends when everything it
+  was going to send is dead. The HUD shows the wave and how many monsters are
+  alive.
+- **Lives.** Each wave gives every fighter `si_hordeLives` lives (one by
+  default). Dying with lives left respawns you as usual. Losing your last life
+  puts you out until the next wave.
+- **Rally.** Every 10 monster kills by the fighters still standing bring one
+  fighter who is out back into the wave, once per wave. Killing a boss brings
+  one back at once.
+- **Score.** A kill is worth 1, a champion 3 and a boss 10. Fighters who score
+  kills and do not die in a wave earn a flawless bonus of 2.
+- **Drops.** Kills sometimes drop health, armour or ammunition. Champions and
+  bosses always drop something better.
+- Fighters cannot hurt each other unless the server turns on team damage
+  (`si_teamDamage 1`).
+
+### What a run looks like
+
+- New Strogg types join as the run goes on. Strogg Marines and Failed
+  Transfers come from wave 1, Grunts from wave 3, Berserkers and Gunners from
+  wave 5, Gladiators from wave 7, and the Light and Heavy Hover Tanks from waves
+  8 and 9. A type's first wave opens with a few of them.
+- **Champions** wear a glowing quad-damage shell. They are much tougher and
+  hit harder. A run has up to two before wave 12, and occasional ones after.
+- **Boss waves** come every sixth wave from wave 6. The boss wears a haste
+  shell and is announced as it arrives. Bosses are a shielded Gladiator, the
+  Heavy Hover Tank, the Network Guardian and the Makron.
+- **Themed waves** sometimes send a swarm of light Strogg, a melee rush, or a
+  smaller heavy assault.
+- A run lasts `si_hordeWaves` waves (12 by default). `si_hordeWaves 0` is an
+  endless run that keeps getting harder until the fighters fall.
+
+## Host
+
+Horde runs on the stock deathmatch maps. Monsters need navigation (AAS) for
+their size, and Quake 4 shipped none for its multiplayer maps. The first time
+a Horde server loads such a map, it builds the navigation and saves it under
+your save folder (`baseoq4/maps/`). That load takes about ten seconds longer;
+later loads use the saved files. Set `g_hordeBuildNav 0` to turn this off. A
+monster type the map has no navigation for is left out of the run, so nothing
+is ever spawned stuck in place. The `aasEnsure` console command builds a map's
+navigation ahead of time:
+
+```
+aasEnsure mp/q4dm1 aas32 aas48 aas96
+```
+
+### Settings
+
+| Setting | Default | What it does |
+|---|---|---|
+| `si_hordeWaves` | `12` | Waves in a run. `0` is endless. |
+| `si_hordeLives` | `1` | Lives each fighter has per wave. |
+| `si_hordeAwakening` | `0` | Run over The Awakening and add its Strogg (see below). |
+| `g_hordeMaxAlive` | `24` | Most monsters alive at once, before wave 12. |
+| `g_hordeLateMaxAlive` | `32` | The most the alive cap grows to after wave 12. |
+| `g_hordePointsBase`, `g_hordePointsPerWave` | `10`, `4` | A wave's budget: base plus the step for each wave. Each fighter after the first adds 40%. |
+| `g_hordeContentPeak` | `12` | After this wave each wave's budget grows more slowly. |
+| `g_hordeChampions` | `1` | Allow champions. |
+| `g_hordeBossWaves` | `1` | Boss waves every sixth wave from wave 6. |
+| `g_hordeBossForce` | (empty) | A boss every boss wave uses when it can: `gladiator`, `hovertank`, `guardian`, `makron`, `valkaryne` or `painlord`. |
+| `g_hordeThemedWaves` | `1` | Allow themed waves. |
+| `g_hordeRallyKills` | `10` | Kills that bring a fighter back. `0` turns rallies off. |
+| `g_hordeDropChance` | `0.3` | Chance a regular kill drops an item. |
+| `g_hordeSpawnMinDist` | `384` | Closest a monster spawns to a living fighter. |
+| `g_hordeCorpseTime` | `6` | Seconds a corpse stays. |
+| `g_hordeStallTime` | `30` | Seconds a monster nobody can see may stand still before it is moved. |
+| `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
+| `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
+
+`hordeStatus` prints the current wave. `hordeKillAll` ends the current wave
+by killing its monsters, which helps when testing a map.
+
+## Horde over The Awakening
+
+With **The Awakening** installed, a host can set `si_hordeAwakening 1` before
+starting a Horde server. The server then runs over The Awakening's content.
+Its Strogg join the run: the Elite Grunt, the Retch, the Elite Gunner, the
+Walker and the Tank. Its Valkaryne and Pain Lord join the boss waves.
+
+Running over The Awakening changes the content every player loads, so **every
+player needs The Awakening installed** to join:
+
+- The server browser hides Horde over The Awakening servers from players who
+  do not have it, and labels them for players who do.
+- A player without The Awakening who connects directly, for example by
+  address, is told why and not connected.
+- A player who has it follows the server into The Awakening's content, as
+  they would follow a server running a mod, and leaves it again on their next
+  connection elsewhere.
+
+A host without The Awakening who sets `si_hordeAwakening 1` gets a warning,
+and the server runs Horde with Quake 4's Strogg only. Outside Horde,
+multiplayer still never runs over The Awakening.

@@ -2044,6 +2044,20 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const 
 	// NOTE: we could read the pure list from the server at the same time and set it up for the restart
 	// ( if the client can restart directly with the right pak order, then we avoid an extra reloadEngine later.. )
 	if ( otherGameDirectory ) {
+		// openQ4 MP-26: a Horde server that runs over The Awakening shares its
+		// decls, entity numbering and pure packs with every client, so a client
+		// without The Awakening cannot follow it. Refuse with the reason, as
+		// for a Doom 3 server running an expansion the client lacks.
+		if ( ( !idStr::Icmp( serverGameBase, "q4xbase" ) || !idStr::Icmp( serverGame, "q4xbase" ) ) &&
+			 !fileSystem->GetAwakeningContentInfo().ready ) {
+			const char *reason = common->GetLanguageDict()->GetString( "#str_41424" );
+			common->Printf( "%s\n", reason );
+			ClearPendingPackets();
+			cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
+			session->MessageBox( MSG_OK, reason, common->GetLanguageDict()->GetString( "#str_41425" ), false );
+			return;
+		}
+
 		// bug #189 - if the server is running ROE and ROE is not locally installed, refuse to connect or we might crash
 		if ( !fileSystem->HasD3XP() && ( !idStr::Icmp( serverGameBase, "d3xp" ) || !idStr::Icmp( serverGame, "d3xp" ) ) ) {
 			common->Printf( "The server is running an expansion pack that is not installed on this client. Aborting the connection..\n" );
@@ -2060,13 +2074,19 @@ void idAsyncClient::ProcessChallengeResponseMessage( const netadr_t from, const 
 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
 			return;
 		}
+		// The Awakening is not a mod; its readiness is checked above (MP-26)
 		if ( serverGame[ 0 ] &&
 			 idStr::Icmp( serverGame, BASE_GAMEDIR ) &&
+			 idStr::Icmp( serverGame, "q4xbase" ) &&
 			 !fileSystem->GetModInfo( serverGame, modInfo, &modReason ) ) {
 			common->Printf( "The server requires mod '%s', but it is not runnable on this client: %s\n", serverGame, modReason.c_str() );
 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
 			return;
 		}
+
+		// openQ4 MP-26: following a Horde server over The Awakening; the
+		// multiplayer reload keeps it mounted (FS_MultiplayerAwakeningAllowed)
+		cvarSystem->SetCVarBool( "net_serverAwakening", !idStr::Icmp( serverGameBase, "q4xbase" ) || !idStr::Icmp( serverGame, "q4xbase" ) );
 
 		common->Printf( "The server is running a different mod (%s-%s). Restarting..\n", serverGameBase, serverGame );
 		cvarSystem->SetCVarString( "fs_game_base", serverGameBase );

@@ -4462,6 +4462,12 @@ bool idPlayer::UserInfoChanged( void ) {
 	}
 
 	int newTeam = ( idStr::Icmp( userInfo->GetString( "ui_team" ), "Strogg" ) == 0 );
+	// openQ4 MP-26: every Horde fighter is a Marine; the Strogg are the monsters
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		newTeam = TEAM_MARINE;
+		team = TEAM_MARINE;
+		latchedTeam = TEAM_MARINE;
+	}
 
 	if( hud && gameLocal.IsTeamGame() ) {
 		hud->HandleNamedEvent( (team ? "setTeam_strogg" : "setTeam_marine") );
@@ -13828,8 +13834,9 @@ void idPlayer::CalcDamagePoints( idEntity *inflictor, idEntity *attacker, const 
 		armorSave = 0;
 	}
 
- 	// check for team damage
- 	if ( gameLocal.IsTeamGame()
+ 	// check for team damage.  openQ4 MP-26: Horde's fighters share one side
+ 	// without being a team game, so they are spared each other's fire the same way
+ 	if ( ( gameLocal.IsTeamGame() || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) )
  		&& !gameLocal.serverInfo.GetBool( "si_teamDamage" )
  		&& !damageDef->GetBool( "noTeam" )
  		&& player
@@ -14265,7 +14272,8 @@ idPlayer::AddDamageEffect
 */
 void idPlayer::AddDamageEffect( const trace_t &collision, const idVec3 &velocity, const char *damageDefName, idEntity* inflictor ) {
 	if( gameLocal.isMultiplayer ) {
-		if( ! cvarSystem->GetCVarBool("si_teamDamage") && inflictor && inflictor->IsType( idPlayer::GetClassType() ) && gameLocal.IsTeamGame() && ((idPlayer*)inflictor)->team == team ) {
+		if( ! cvarSystem->GetCVarBool("si_teamDamage") && inflictor && inflictor->IsType( idPlayer::GetClassType() ) &&
+			( gameLocal.IsTeamGame() || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) && ((idPlayer*)inflictor)->team == team ) {
 			return;
 		}
 	}
