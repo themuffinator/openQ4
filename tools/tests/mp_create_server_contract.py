@@ -27,6 +27,8 @@ REQUIRED_SETTINGS = (
     "g_intermissionAnnounce", "si_timeoutLength", "g_teamLock", "si_forfeit", "g_pauseOnDisconnect", "g_reconnectRestore",
     "g_spectatorChat", "g_casterAccess", "g_hitFeedback", "si_aimAssist", "g_votePercent", "g_voteLimit", "si_spectatorVote",
     "si_fps", "net_serverMaxClientsPerAddress", "g_identity", "g_ranking", "g_matchLog",
+    # Horde (MP-26), on the page from its game type's commit
+    "si_hordeWaves", "si_hordeLives", "si_hordeAwakening",
     # and what the page already had, which must stay
     "si_timeouts", "si_spectatorLock", "g_inactivity", "si_itemTimers", "g_mapRotation", "g_mapQueue", "si_warmup",
     "si_useReady", "si_allowVoting", "bot_minPlayers",

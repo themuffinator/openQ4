@@ -2343,6 +2343,9 @@
 	"#str_233851"	"Vynucené modely"
 	"#str_233852"	"Oddechové časy na stranu"
 	"#str_233853"	"Zadej celé číslo od 0 do 100."
+	"#str_233854"	"Vlny Hordy"
+	"#str_233855"	"Životy na vlnu"
+	"#str_233857"	"Zadej celé číslo od 0 do 99."
 	"#str_233856"	"Prodloužení (sekundy)"
 	"#str_233860"	"HRA"
 	"#str_233861"	"HRÁČI"
@@ -2445,4 +2448,7 @@
 	"#str_233979"	"Požádá každého hráče o jeho identitu na tomto serveru, pro zákazy, návraty a žebříčky."
 	"#str_233980"	"Vede hodnocení každého hráče a typu hry v ranking.txt."
 	"#str_233981"	"Zapisuje události každého zápasu do logs/match.ndjson."
+	"#str_233982"	"Vlny jednoho běhu Hordy. 0 běží, dokud nepadnou všichni bojovníci."
+	"#str_233983"	"Životy každého bojovníka ve vlně. Kdo je vyčerpá, čeká na další vlnu."
+	"#str_233984"	"Přidá Strogy a bossy z The Awakening. Server i každý hráč potřebují The Awakening."
 }

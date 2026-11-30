@@ -360,6 +360,9 @@ TOOLTIPS = {
     "create-identity": "#str_233979",
     "create-ranking": "#str_233980",
     "create-matchlog": "#str_233981",
+    "create-hordewaves": "#str_233982",
+    "create-hordelives": "#str_233983",
+    "create-hordeawakening": "#str_233984",
 }
 LABEL = "#str_233000"                      # Menu Tooltips, the ACCESSIBILITY tab's row that turns them off
 # The pages whose rows explain themselves; their modals' buttons are left out.

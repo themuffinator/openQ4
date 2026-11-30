@@ -2343,6 +2343,9 @@
 	"#str_233851"	"Modelos forzados"
 	"#str_233852"	"Tiempos muertos por bando"
 	"#str_233853"	"Escribe un número entero del 0 al 100."
+	"#str_233854"	"Oleadas de Horda"
+	"#str_233855"	"Vidas por oleada"
+	"#str_233857"	"Escribe un número entero del 0 al 99."
 	"#str_233856"	"Prórroga (segundos)"
 	"#str_233860"	"PARTIDA"
 	"#str_233861"	"JUGADORES"
@@ -2445,4 +2448,7 @@
 	"#str_233979"	"Pide a cada jugador su identidad en este servidor, para expulsiones, regresos y clasificaciones."
 	"#str_233980"	"Lleva una puntuación de cada jugador y tipo de partida en ranking.txt."
 	"#str_233981"	"Escribe los sucesos de cada encuentro en logs/match.ndjson."
+	"#str_233982"	"Oleadas de una partida de Horda. 0 sigue hasta que caen todos los luchadores."
+	"#str_233983"	"Vidas de cada luchador por oleada. Quien se queda sin ellas espera a la siguiente."
+	"#str_233984"	"Añade los Strogg y jefes de The Awakening. El servidor y cada jugador necesitan The Awakening."
 }

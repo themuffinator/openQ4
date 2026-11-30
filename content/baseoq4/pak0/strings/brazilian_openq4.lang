@@ -2343,6 +2343,9 @@
 	"#str_233851"	"Modelos forçados"
 	"#str_233852"	"Tempos técnicos por lado"
 	"#str_233853"	"Digite um número inteiro de 0 a 100."
+	"#str_233854"	"Ondas da Horda"
+	"#str_233855"	"Vidas por onda"
+	"#str_233857"	"Digite um número inteiro de 0 a 99."
 	"#str_233856"	"Prorrogação (segundos)"
 	"#str_233860"	"JOGO"
 	"#str_233861"	"JOGADORES"
@@ -2445,4 +2448,7 @@
 	"#str_233979"	"Pede a cada jogador a identidade dele neste servidor, para banimentos, retornos e classificações."
 	"#str_233980"	"Mantém uma pontuação de cada jogador e tipo de jogo em ranking.txt."
 	"#str_233981"	"Grava os eventos de cada partida em logs/match.ndjson."
+	"#str_233982"	"Ondas de uma partida de Horda. 0 segue até todos os combatentes caírem."
+	"#str_233983"	"Vidas de cada combatente por onda. Quem fica sem vidas espera a próxima onda."
+	"#str_233984"	"Adiciona os Strogg e chefes do The Awakening. O servidor e cada jogador precisam do The Awakening."
 }

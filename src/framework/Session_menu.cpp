@@ -7073,6 +7073,11 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
 	{ "createIdentity",		"identity",		"g_identity",				0, 1,	true },
 	{ "createRanking",		"ranking",		"g_ranking",				0, 1,	true },
 	{ "createMatchLog",		"matchlog",		"g_matchLog",				0, 1,	true },
+	// Horde (MP-26), shown while it is chosen: waves (0 endless), lives in a
+	// wave and whether the run adds The Awakening's Strogg.
+	{ "createHordeWaves",	"hordewaves",	"si_hordeWaves",			0, 99,	false },
+	{ "createHordeLives",	"hordelives",	"si_hordeLives",			1, 9,	false },
+	{ "createHordeAwakening",	"hordeawakening",	"si_hordeAwakening",	0, 1,	true },
 };
 // The competitive profile each game type plays under the match type's
 // Competitive (the game's MPRecommendedMatchProfileForGameType, by the names
