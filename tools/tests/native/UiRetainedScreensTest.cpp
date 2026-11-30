@@ -309,7 +309,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 	"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
 	"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
-	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog",
+	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeLives","createHordeAwakening",
 	"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
 	"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"};
 // The player settings the multiplayer card's Settings and Voice pages and the
@@ -5559,7 +5559,7 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		"createMapRotation","createMapQueue","createItemTimers","createTimeouts","createSpectatorLock","createInactivity",
 		"createMaxBrightskin","createForcedModels",
 		// the Create Server audit (30 November 2026)
-		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog"};
+		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeLives","createHordeAwakening"};
 	for (const char* verb : verbs) {
 		const auto found = document.Model().actions.find(verb);
 		Check(found != document.Model().actions.end() && found->second.operation == "session.menuValue" &&

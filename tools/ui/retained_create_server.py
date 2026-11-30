@@ -184,6 +184,13 @@ SETTINGS = (
     ("identity", "createIdentity", "#str_233838", "toggle", 0, 1, None),
     ("ranking", "createRanking", "#str_233839", "toggle", 0, 1, None),
     ("matchlog", "createMatchLog", "#str_233840", "toggle", 0, 1, None),
+    # Horde (MP-26), shown while it is chosen: the waves in a run (0 runs
+    # until everyone falls), each fighter's lives in a wave and whether the
+    # run adds The Awakening's Strogg (si_hordeWaves, si_hordeLives,
+    # si_hordeAwakening).
+    ("hordewaves", "createHordeWaves", "#str_233854", "number", 0, 99, "#str_233857"),
+    ("hordelives", "createHordeLives", "#str_233855", "slider", 1, 9, None),
+    ("hordeawakening", "createHordeAwakening", "#str_41425", "toggle", 0, 1, None),
 )
 # The section headings inside the tabs (section 5's upper-case Lowpixel at
 # text.heading): each heading's id and its key. A heading takes no focus.
@@ -205,7 +212,8 @@ HEADING_H = 22.0       # u: a heading's slot, its baseline over a faint olive ru
 CREATE_TABS = (
     ("match", "#str_231004", ("head-game", "create-gametype", "create-matchtype", "create-fraglimit", "create-capturelimit",
                               "create-controltime", "create-timelimit", "create-tourneylimit", "create-roundlimit",
-                              "create-roundtime", "head-players", "create-maxplayers", "create-minplayers", "create-bots",
+                              "create-roundtime", "create-hordewaves", "create-hordelives", "create-hordeawakening",
+                              "head-players", "create-maxplayers", "create-minplayers", "create-bots",
                               "create-botskill", "head-start", "create-warmup", "create-ready", "create-readyshare",
                               "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
                               "create-mapqueue", "create-mappick", "create-announce")),
@@ -635,6 +643,10 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     show_when(doc, by_state["tourneylimit"], controls["tourneylimit"], tourney)
     show_when(doc, by_state["roundlimit"], controls["roundlimit"], among(ROUND_TYPES))
     show_when(doc, by_state["roundtime"], controls["roundtime"], among(ROUND_TYPES))
+    for state in ("hordewaves", "hordelives", "hordeawakening"):
+        show_when(doc, by_state[state], controls[state], among(WAVE_TYPES))
+    # Horde has no competitive profile (the session keeps it casual).
+    lock_unless(doc, controls["matchtype"], {"op": "!", "args": [among(WAVE_TYPES)]})
     script = {"op": "==", "args": [{"state": "create.maprotation"}, 3]}
     mapcycle = next(row for row in rows if row["id"] == "create-mapcycle")
     show_when(doc, mapcycle, "create-mapcycle", script)

@@ -2350,6 +2350,9 @@
 	"#str_233851"	"Modèles imposés"
 	"#str_233852"	"Temps morts par camp"
 	"#str_233853"	"Entrez un nombre entier de 0 à 100."
+	"#str_233854"	"Vagues de Horde"
+	"#str_233855"	"Vies par vague"
+	"#str_233857"	"Entrez un nombre entier de 0 à 99."
 	"#str_233856"	"Prolongation (secondes)"
 	"#str_233860"	"PARTIE"
 	"#str_233861"	"JOUEURS"
@@ -2452,4 +2455,7 @@
 	"#str_233979"	"Demande à chaque joueur son identité sur ce serveur, pour les bannissements, les retours et les classements."
 	"#str_233980"	"Tient un classement de chaque joueur et type de partie dans ranking.txt."
 	"#str_233981"	"Écrit les événements de chaque match dans logs/match.ndjson."
+	"#str_233982"	"Vagues d'une partie de Horde. 0 continue jusqu'à ce que tous les combattants tombent."
+	"#str_233983"	"Vies de chaque combattant par vague. Qui n'en a plus attend la vague suivante."
+	"#str_233984"	"Ajoute les Strogg et les boss de The Awakening. Le serveur et chaque joueur doivent avoir The Awakening."
 }

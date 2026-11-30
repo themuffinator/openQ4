@@ -2341,6 +2341,9 @@
 	"#str_233851"	"Zorunlu modeller"
 	"#str_233852"	"Taraf başına mola"
 	"#str_233853"	"0 ile 100 arasında bir tam sayı girin."
+	"#str_233854"	"Horde dalgaları"
+	"#str_233855"	"Dalga başına can"
+	"#str_233857"	"0 ile 99 arasında bir tam sayı girin."
 	"#str_233856"	"Uzatma (saniye)"
 	"#str_233860"	"OYUN"
 	"#str_233861"	"OYUNCULAR"
@@ -2443,4 +2446,7 @@
 	"#str_233979"	"Yasaklar, dönen oyuncular ve sıralamalar için her oyuncudan bu sunucudaki kimliğini ister."
 	"#str_233980"	"ranking.txt dosyasında her oyuncu ve oyun türü için bir puan tutar."
 	"#str_233981"	"Her maçın olaylarını logs/match.ndjson dosyasına yazar."
+	"#str_233982"	"Bir Horde koşusundaki dalgalar. 0 tüm savaşçılar düşene kadar sürer."
+	"#str_233983"	"Her savaşçının bir dalgadaki canı. Canı biten bir sonraki dalgaya kadar bekler."
+	"#str_233984"	"The Awakening'in Stroggları ile boslarını ekler. Sunucu ve her oyuncu için The Awakening gerekir."
 }

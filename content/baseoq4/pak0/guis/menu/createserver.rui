@@ -152,6 +152,9 @@
   "create.identity": {"type": "boolean", "initial": false},
   "create.ranking": {"type": "boolean", "initial": false},
   "create.matchlog": {"type": "boolean", "initial": false},
+  "create.hordewaves": {"type": "number", "initial": 0},
+  "create.hordelives": {"type": "number", "initial": 1},
+  "create.hordeawakening": {"type": "boolean", "initial": false},
   "create.password": {"type": "string", "initial": ""},
   "create.rconpassword": {"type": "string", "initial": ""},
   "create.adminpassword": {"type": "string", "initial": ""},
@@ -630,6 +633,21 @@
    "operation": "session.menuValue",
    "input": "boolean",
    "arguments": {"command": "createMatchLog", "value": {"input": "value"}}
+  },
+  "createHordeWaves": {
+   "operation": "session.menuValue",
+   "input": "number",
+   "arguments": {"command": "createHordeWaves", "value": {"input": "value"}}
+  },
+  "createHordeLives": {
+   "operation": "session.menuValue",
+   "input": "number",
+   "arguments": {"command": "createHordeLives", "value": {"input": "value"}}
+  },
+  "createHordeAwakening": {
+   "operation": "session.menuValue",
+   "input": "boolean",
+   "arguments": {"command": "createHordeAwakening", "value": {"input": "value"}}
   },
   "enter.create-name": {
    "input": "string",
@@ -13138,6 +13156,60 @@
    }
   },
   {
+   "id": "create-hordewaves.display",
+   "node": "create-hordewaves",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "create.tab"}, 0]},
+     {"op": "select", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}, "block", "none"]},
+     "none"
+    ]
+   }
+  },
+  {
+   "id": "create-hordelives.display",
+   "node": "create-hordelives",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "create.tab"}, 0]},
+     {"op": "select", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}, "block", "none"]},
+     "none"
+    ]
+   }
+  },
+  {
+   "id": "create-hordeawakening.display",
+   "node": "create-hordeawakening",
+   "property": "display",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "create.tab"}, 0]},
+     {"op": "select", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}, "block", "none"]},
+     "none"
+    ]
+   }
+  },
+  {
+   "id": "create-matchtype.enabled",
+   "node": "create-matchtype",
+   "property": "enabled",
+   "value": {"op": "!", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}]}
+  },
+  {
+   "id": "create-matchtype.opacity",
+   "node": "create-matchtype",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [{"op": "!", "args": [{"op": "==", "args": [{"state": "create.gametype"}, 12]}]}, 1, 0.38]
+   }
+  },
+  {
    "id": "create-mapcycle.display",
    "node": "create-mapcycle",
    "property": "display",
@@ -18992,6 +19064,1098 @@
       ]
      },
      {"op": "*", "args": [22.0, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-head.width",
+   "node": "create-hordewaves-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-head.height",
+   "node": "create-hordewaves-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves.height",
+   "node": "create-hordewaves",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-focus.height",
+   "node": "create-hordewaves-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-viewport.left",
+   "node": "create-hordewaves-viewport",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 13, 262.0]}]
+       },
+       379.9
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 13, 262.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-viewport.width",
+   "node": "create-hordewaves-viewport",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 540.5, 283.5]}]
+       },
+       411.075
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 540.5, 283.5]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-viewport.top",
+   "node": "create-hordewaves-viewport",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [2, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           7.0
+          ]
+         }
+        ]
+       },
+       10.15
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [2, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       7.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-viewport.height",
+   "node": "create-hordewaves-viewport",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-text.height",
+   "node": "create-hordewaves-text",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [-4, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-text.line-height",
+   "node": "create-hordewaves-text",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "+", "args": [18.0, {"op": "/", "args": [-4, {"state": "view.text"}]}]},
+           22.0
+          ]
+         }
+        ]
+       },
+       31.9
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "+", "args": [18.0, {"op": "/", "args": [-4, {"state": "view.text"}]}]},
+       22.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-validation.top",
+   "node": "create-hordewaves-validation",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             1,
+             {
+              "op": "+",
+              "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+             }
+            ]
+           },
+           37.0
+          ]
+         }
+        ]
+       },
+       53.65
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         1,
+         {
+          "op": "+",
+          "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+         }
+        ]
+       },
+       37.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordewaves-validation.height",
+   "node": "create-hordewaves-validation",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "*", "args": [1.45, {"op": "*", "args": [16, {"state": "view.text"}]}]},
+       23.2
+      ]
+     },
+     {"op": "*", "args": [16, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-head.width",
+   "node": "create-hordelives-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-head.height",
+   "node": "create-hordelives-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives.height",
+   "node": "create-hordelives",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-focus.height",
+   "node": "create-hordelives-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-track.left",
+   "node": "create-hordelives-track",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-track.top",
+   "node": "create-hordelives-track",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-13.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           0
+          ]
+         }
+        ]
+       },
+       0.0
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-13.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-value.left",
+   "node": "create-hordelives-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 256.5, 505.5]}]
+       },
+       732.975
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 256.5, 505.5]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-value.top",
+   "node": "create-hordelives-value",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 0]
+         }
+        ]
+       },
+       0.0
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-value.height",
+   "node": "create-hordelives-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 26.0]
+         }
+        ]
+       },
+       37.7
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 26.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-value.line-height",
+   "node": "create-hordelives-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 18.0, 26.0]}]
+       },
+       37.7
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 18.0, 26.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordelives-value.width",
+   "node": "create-hordelives-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [48, {"state": "view.text"}]}, 48]
+         }
+        ]
+       },
+       69.6
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [48, {"state": "view.text"}]}, 48]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-head.width",
+   "node": "create-hordeawakening-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-head.height",
+   "node": "create-hordeawakening-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening.height",
+   "node": "create-hordeawakening",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-focus.height",
+   "node": "create-hordeawakening-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-box.left",
+   "node": "create-hordeawakening-box",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-box.top",
+   "node": "create-hordeawakening-box",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-checked.left",
+   "node": "create-hordeawakening-checked",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-hordeawakening-checked.top",
+   "node": "create-hordeawakening-checked",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
     ]
    }
   },
@@ -56659,6 +57823,204 @@
    "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 11.6, 8]}
   },
   {
+   "id": "tall.create-hordewaves.width",
+   "node": "create-hordewaves",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-hordewaves-focus.width",
+   "node": "create-hordewaves-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordewaves-head.left",
+   "node": "create-hordewaves-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordewaves-label.font-size",
+   "node": "create-hordewaves-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordewaves-label.line-height",
+   "node": "create-hordewaves-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-hordewaves-text.width",
+   "node": "create-hordewaves-text",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5939.2, 4096]}
+  },
+  {
+   "id": "tall.create-hordewaves-text.font-size",
+   "node": "create-hordewaves-text",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordewaves-validation.left",
+   "node": "create-hordewaves-validation",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordewaves-validation.width",
+   "node": "create-hordewaves-validation",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 772.125, 532.5]}
+  },
+  {
+   "id": "tall.create-hordewaves-validation.font-size",
+   "node": "create-hordewaves-validation",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13]}
+  },
+  {
+   "id": "tall.create-hordewaves-validation.line-height",
+   "node": "create-hordewaves-validation",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-hordelives.width",
+   "node": "create-hordelives",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-hordelives-focus.width",
+   "node": "create-hordelives-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordelives-head.left",
+   "node": "create-hordelives-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordelives-label.font-size",
+   "node": "create-hordelives-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordelives-label.line-height",
+   "node": "create-hordelives-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-hordelives-track.width",
+   "node": "create-hordelives-track",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 329.875, 227.5]}
+  },
+  {
+   "id": "tall.create-hordelives-track.height",
+   "node": "create-hordelives-track",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 37.7, 26.0]}
+  },
+  {
+   "id": "tall.create-hordelives-fill.top",
+   "node": "create-hordelives-fill",
+   "property": "top",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 15.95, 11]}
+  },
+  {
+   "id": "tall.create-hordelives-fill.height",
+   "node": "create-hordelives-fill",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordelives-thumb.top",
+   "node": "create-hordelives-thumb",
+   "property": "top",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 7.25, 5]}
+  },
+  {
+   "id": "tall.create-hordelives-thumb.width",
+   "node": "create-hordelives-thumb",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordelives-thumb.height",
+   "node": "create-hordelives-thumb",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-hordelives-value.font-size",
+   "node": "create-hordelives-value",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 21.75, 15]}
+  },
+  {
+   "id": "tall.create-hordeawakening.width",
+   "node": "create-hordeawakening",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-hordeawakening-focus.width",
+   "node": "create-hordeawakening-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-hordeawakening-head.left",
+   "node": "create-hordeawakening-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-hordeawakening-label.font-size",
+   "node": "create-hordeawakening-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordeawakening-label.line-height",
+   "node": "create-hordeawakening-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-hordeawakening-box.width",
+   "node": "create-hordeawakening-box",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordeawakening-box.height",
+   "node": "create-hordeawakening-box",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordeawakening-checked.width",
+   "node": "create-hordeawakening-checked",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-hordeawakening-checked.height",
+   "node": "create-hordeawakening-checked",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
    "id": "tall.head-players.width",
    "node": "head-players",
    "property": "width",
@@ -85819,6 +87181,438 @@
     },
     {
      "node": "create-matchlog-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordewaves.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-hordewaves-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordewaves-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordewaves.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-hordewaves-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordewaves.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-hordewaves-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordewaves.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-hordewaves-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordewaves.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-hordewaves-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordewaves-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordelives.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-hordelives-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordelives-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordelives-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordelives.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-hordelives-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordelives-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-hordelives-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordelives.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-hordelives-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordelives-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordelives-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordelives.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-hordelives-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordelives-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordelives-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordelives.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-hordelives-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordelives-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordelives-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordeawakening.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-hordeawakening-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordeawakening-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-hordeawakening-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordeawakening.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-hordeawakening-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordeawakening.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-hordeawakening-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordeawakening.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-hordeawakening-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-hordeawakening.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-hordeawakening-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-hordeawakening-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -121424,6 +123218,963 @@
             "minimumThumb": 24
            },
            "tooltip": "#str_233908"
+          }
+         },
+         {
+          "id": "create-hordewaves",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-hordewaves-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordewaves-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordewaves-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "create-hordewaves-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 241.0, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "create-hordewaves-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233854"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordewaves-viewport",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 262.0, "unit": "dp"},
+             "top": {"type": "length", "value": 7.0, "unit": "dp"},
+             "width": {"type": "length", "value": 283.5, "unit": "dp"},
+             "height": {"type": "length", "value": 22.0, "unit": "dp"},
+             "overflow": {"type": "keyword", "value": "hidden"}
+            },
+            "children": [
+             {
+              "id": "create-hordewaves-field",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "field",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.6]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-hordewaves-selection",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 0, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[0, 0]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.4]}}
+               }
+              ]
+             },
+             {
+              "id": "create-hordewaves-text",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_230030"},
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 6, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 4096, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 15, "unit": "dp"},
+               "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+               "white-space": {"type": "keyword", "value": "pre"},
+               "text-align": {"type": "keyword", "value": "left"}
+              }
+             },
+             {
+              "id": "create-hordewaves-caret",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 1, "unit": "dp"},
+               "height": {"type": "length", "value": 22.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 1]}}
+               }
+              ]
+             },
+             {
+              "id": "create-hordewaves-composition",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 0, "unit": "dp"},
+               "height": {"type": "length", "value": 1, "unit": "dp"},
+               "display": {"type": "keyword", "value": "block"},
+               "opacity": {"type": "number", "value": 1},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "ink",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[0, 0]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[0, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "create-hordewaves-validation",
+            "type": "text",
+            "properties": {
+             "text": {"type": "text", "value": "#str_233857"},
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 37.0, "unit": "dp"},
+             "width": {"type": "length", "value": 532.5, "unit": "dp"},
+             "height": {"type": "length", "value": 16, "unit": "dp"},
+             "font-family": {"type": "font", "value": "lowpixel"},
+             "font-size": {"type": "length", "value": 13, "unit": "dp"},
+             "line-height": {"type": "length", "value": 16, "unit": "dp"},
+             "color": {"type": "color", "value": [0.8941, 0.4275, 0.3373, 1.0]},
+             "white-space": {"type": "keyword", "value": "nowrap"},
+             "overflow": {"type": "keyword", "value": "hidden"},
+             "display": {"type": "keyword", "value": "none"}
+            }
+           }
+          ],
+          "control": {
+           "role": "number",
+           "label": "#str_233854",
+           "action": "createHordeWaves",
+           "value": {"state": "create.hordewaves"},
+           "minimum": 0,
+           "maximum": 99,
+           "integer": true,
+           "exponent": false,
+           "maxBytes": 8,
+           "parts": {
+            "viewport": "create-hordewaves-viewport",
+            "text": "create-hordewaves-text",
+            "selection": "create-hordewaves-selection",
+            "caret": "create-hordewaves-caret",
+            "composition": "create-hordewaves-composition",
+            "validation": "create-hordewaves-validation"
+           },
+           "states": {
+            "default": "create-hordewaves.default",
+            "hover": "create-hordewaves.hover",
+            "focus": "create-hordewaves.focus",
+            "pressed": "create-hordewaves.pressed",
+            "disabled": "create-hordewaves.disabled"
+           },
+           "tooltip": "#str_233982"
+          }
+         },
+         {
+          "id": "create-hordelives",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-hordelives-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordelives-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordelives-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "create-hordelives-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 241.0, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "create-hordelives-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233855"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordelives-track",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 270.0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 227.5, "unit": "dp"},
+             "height": {"type": "length", "value": 26.0, "unit": "dp"}
+            },
+            "children": [
+             {
+              "id": "create-hordelives-ramp",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "tick0",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.384615}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.615385}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick1",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.125002}, {"fraction": 0.360577}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.125002}, {"fraction": 0.639423}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick2",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.25}, {"fraction": 0.336538}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.663462}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick3",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.374998}, {"fraction": 0.3125}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.374998}, {"fraction": 0.6875}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick4",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.5}, {"fraction": 0.288462}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 0.711538}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick5",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.625002}, {"fraction": 0.264423}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.625002}, {"fraction": 0.735577}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick6",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.75}, {"fraction": 0.240385}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.759615}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick7",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.874998}, {"fraction": 0.216346}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.874998}, {"fraction": 0.783654}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               },
+               {
+                "id": "tick8",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 1.0}, {"fraction": 0.192308}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.807692}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.45]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-hordelives-fill",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 11, "unit": "dp"},
+               "width": {"type": "length", "value": 0, "unit": "dp"},
+               "height": {"type": "length", "value": 4, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "create-hordelives-fill-ink",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "fill",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[0, 0]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1}, 0]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1}, 4]]},
+                   {"id": "p3", "op": "line", "points": [[0, 4]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 0.8]}}
+                 }
+                ]
+               }
+              ]
+             },
+             {
+              "id": "create-hordelives-thumb",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 5, "unit": "dp"},
+               "width": {"type": "length", "value": 4, "unit": "dp"},
+               "height": {"type": "length", "value": 16, "unit": "dp"}
+              },
+              "children": [
+               {
+                "id": "create-hordelives-thumb-ink",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "thumb",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 1.0}]]},
+                   {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1.0}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                 }
+                ]
+               }
+              ]
+             }
+            ]
+           },
+           {
+            "id": "create-hordelives-value",
+            "type": "text",
+            "properties": {
+             "text": {"type": "text", "value": "#str_230030"},
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 505.5, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 48, "unit": "dp"},
+             "height": {"type": "length", "value": 26.0, "unit": "dp"},
+             "font-family": {"type": "font", "value": "lowpixel"},
+             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+             "line-height": {"type": "length", "value": 26.0, "unit": "dp"},
+             "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+             "text-align": {"type": "keyword", "value": "right"},
+             "white-space": {"type": "keyword", "value": "nowrap"}
+            }
+           }
+          ],
+          "control": {
+           "role": "slider",
+           "label": "#str_233855",
+           "action": "createHordeLives",
+           "value": {"state": "create.hordelives"},
+           "states": {
+            "default": "create-hordelives.default",
+            "hover": "create-hordelives.hover",
+            "focus": "create-hordelives.focus",
+            "pressed": "create-hordelives.pressed",
+            "disabled": "create-hordelives.disabled"
+           },
+           "minimum": 1,
+           "maximum": 9,
+           "step": 1,
+           "decimals": 0,
+           "orientation": "horizontal",
+           "parts": {
+            "track": "create-hordelives-track",
+            "fill": "create-hordelives-fill",
+            "thumb": "create-hordelives-thumb",
+            "value": "create-hordelives-value"
+           },
+           "tooltip": "#str_233983"
+          }
+         },
+         {
+          "id": "create-hordeawakening",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-hordeawakening-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordeawakening-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordeawakening-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "create-hordeawakening-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 241.0, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "create-hordeawakening-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_41425"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordeawakening-box",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 270.0, "unit": "dp"},
+             "top": {"type": "length", "value": 11.0, "unit": "dp"},
+             "width": {"type": "length", "value": 14, "unit": "dp"},
+             "height": {"type": "length", "value": 14, "unit": "dp"}
+            },
+            "paths": [
+             {
+              "id": "box",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.053571}, {"fraction": 0.053571}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.053571}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.946429}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.053571}, {"fraction": 0.946429}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+               "widthDp": 1.5,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "create-hordeawakening-checked",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 270.0, "unit": "dp"},
+             "top": {"type": "length", "value": 11.0, "unit": "dp"},
+             "width": {"type": "length", "value": 14, "unit": "dp"},
+             "height": {"type": "length", "value": 14, "unit": "dp"},
+             "display": {"type": "keyword", "value": "none"}
+            },
+            "children": [
+             {
+              "id": "create-hordeawakening-mark",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "mark",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.25}, {"fraction": 0.25}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.25}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.75}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.75}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+               }
+              ]
+             }
+            ]
+           }
+          ],
+          "control": {
+           "role": "toggle",
+           "label": "#str_41425",
+           "action": "createHordeAwakening",
+           "value": {"state": "create.hordeawakening"},
+           "states": {
+            "default": "create-hordeawakening.default",
+            "hover": "create-hordeawakening.hover",
+            "focus": "create-hordeawakening.focus",
+            "pressed": "create-hordeawakening.pressed",
+            "disabled": "create-hordeawakening.disabled"
+           },
+           "parts": {"checked": "create-hordeawakening-checked"},
+           "tooltip": "#str_233984"
           }
          },
          {

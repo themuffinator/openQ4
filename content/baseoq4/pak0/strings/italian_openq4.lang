@@ -2350,6 +2350,9 @@
 	"#str_233851"	"Modelli forzati"
 	"#str_233852"	"Timeout per parte"
 	"#str_233853"	"Inserisci un numero intero da 0 a 100."
+	"#str_233854"	"Ondate dell'Orda"
+	"#str_233855"	"Vite per ondata"
+	"#str_233857"	"Inserisci un numero intero da 0 a 99."
 	"#str_233856"	"Supplementare (secondi)"
 	"#str_233860"	"PARTITA"
 	"#str_233861"	"GIOCATORI"
@@ -2452,4 +2455,7 @@
 	"#str_233979"	"Chiede a ogni giocatore la sua identità su questo server, per bandi, rientri e classifiche."
 	"#str_233980"	"Tiene un punteggio per ogni giocatore e tipo di partita in ranking.txt."
 	"#str_233981"	"Scrive gli eventi di ogni incontro in logs/match.ndjson."
+	"#str_233982"	"Ondate di una partita dell'Orda. 0 continua finché cadono tutti i combattenti."
+	"#str_233983"	"Vite di ogni combattente per ondata. Chi le esaurisce attende l'ondata seguente."
+	"#str_233984"	"Aggiunge gli Strogg e i boss di The Awakening. Il server e ogni giocatore devono avere The Awakening."
 }

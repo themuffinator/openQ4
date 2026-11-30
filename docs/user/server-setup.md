@@ -36,7 +36,9 @@ message of the day and the admin and referee passwords.
 - **Game:** the **Game Type**; the **Match Type**, **Casual** or
   **Competitive** (a [managed match](competitive-matches.md) under the game
   type's competitive profile, with its own fixed rules); the game type's
-  limits; and, in the round modes, the **Round Time**.
+  limits; in the round modes, the **Round Time**; and in Horde, the **Horde
+  Waves** (0 runs until everyone falls), **Lives per Wave** and **Horde over
+  The Awakening** (see [Horde](#horde)).
 - **Players:** **Max Players**, **Min Players**, **Fill With Bots** and **Bot
   Skill** (see [Bots](#bots)).
 - **Start:** **Warmup**, **Ready-Up**, **Ready to Start (percent)** (the share

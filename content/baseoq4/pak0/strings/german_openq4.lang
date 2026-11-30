@@ -2341,6 +2341,9 @@
 	"#str_233851"	"Erzwungene Modelle"
 	"#str_233852"	"Auszeiten pro Seite"
 	"#str_233853"	"Gib eine ganze Zahl von 0 bis 100 ein."
+	"#str_233854"	"Horde-Wellen"
+	"#str_233855"	"Leben pro Welle"
+	"#str_233857"	"Gib eine ganze Zahl von 0 bis 99 ein."
 	"#str_233856"	"Verlängerung (Sekunden)"
 	"#str_233860"	"SPIEL"
 	"#str_233861"	"SPIELER"
@@ -2443,4 +2446,7 @@
 	"#str_233979"	"Fragt jeden Spieler nach seiner Identität auf diesem Server, für Banns, Rückkehrer und Ranglisten."
 	"#str_233980"	"Führt eine Wertung für jeden Spieler und Spieltyp in ranking.txt."
 	"#str_233981"	"Schreibt die Ereignisse jedes Matches in logs/match.ndjson."
+	"#str_233982"	"Wellen eines Horde-Laufs. 0 läuft, bis alle Kämpfer gefallen sind."
+	"#str_233983"	"Leben jedes Kämpfers in einer Welle. Wer keine mehr hat, setzt bis zur nächsten Welle aus."
+	"#str_233984"	"Fügt die Strogg und Bosse von The Awakening hinzu. Server und alle Spieler brauchen The Awakening."
 }

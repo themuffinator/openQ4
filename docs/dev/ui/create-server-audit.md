@@ -90,7 +90,8 @@ message), `#str_233860`-`#str_233878` (headings) and `#str_233900`-`#str_233981`
 
 ## Not done
 
-- The Horde session asked for its rows (waves, lives and Horde over The
-  Awakening, shown only for Horde). They follow once its game type lands.
+- Horde's rows (waves, lives and Horde over The Awakening) joined the GAME
+  section once its game type landed (MP-26); they show only while Horde is
+  chosen.
 - Vulkan captures, a tall (portrait) capture and other languages by eye.
   The generator's fit checks cover every language's labels and values.

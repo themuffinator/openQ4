@@ -2341,6 +2341,9 @@
 	"#str_233851"	"Kényszerített modellek"
 	"#str_233852"	"Időkérés oldalanként"
 	"#str_233853"	"Adj meg egy egész számot 0 és 100 között."
+	"#str_233854"	"Horda hullámai"
+	"#str_233855"	"Életek hullámonként"
+	"#str_233857"	"Adj meg egy egész számot 0 és 99 között."
 	"#str_233856"	"Hosszabbítás (mp)"
 	"#str_233860"	"JÁTÉK"
 	"#str_233861"	"JÁTÉKOSOK"
@@ -2443,4 +2446,7 @@
 	"#str_233979"	"Minden játékostól elkéri az identitását ezen a szerveren, kitiltásokhoz, visszatérésekhez és rangsorokhoz."
 	"#str_233980"	"Értékelést vezet minden játékosról és játékmódról a ranking.txt fájlban."
 	"#str_233981"	"Minden mérkőzés eseményeit a logs/match.ndjson fájlba írja."
+	"#str_233982"	"Egy Horda-futás hullámai. 0 esetén addig tart, amíg minden harcos el nem esik."
+	"#str_233983"	"Minden harcos élete egy hullámban. Aki elfogyasztja, a következő hullámig kimarad."
+	"#str_233984"	"Hozzáadja a The Awakening Stroggjait és főellenségeit. A szervernek és minden játékosnak kell a The Awakening."
 }

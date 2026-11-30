@@ -2341,6 +2341,9 @@
 	"#str_233851"	"Forced Models"
 	"#str_233852"	"Timeouts per Side"
 	"#str_233853"	"Enter a whole number from 0 to 100."
+	"#str_233854"	"Horde Waves"
+	"#str_233855"	"Lives per Wave"
+	"#str_233857"	"Enter a whole number from 0 to 99."
 	"#str_233856"	"Overtime (seconds)"
 	"#str_233860"	"GAME"
 	"#str_233861"	"PLAYERS"
@@ -2443,4 +2446,7 @@
 	"#str_233979"	"Ask each player for their identity on this server, for bans, returning players and rankings."
 	"#str_233980"	"Keep a rating for each player and game type in ranking.txt."
 	"#str_233981"	"Write each match's events to logs/match.ndjson."
+	"#str_233982"	"Waves in a Horde run. 0 runs until every fighter has fallen."
+	"#str_233983"	"Lives each fighter has in a wave. One who runs out sits out until the next wave."
+	"#str_233984"	"Add The Awakening's Strogg and bosses. The server and every player need The Awakening installed."
 }

@@ -2397,6 +2397,9 @@
 	"#str_233851"	"Wymuszone modele"
 	"#str_233852"	"Przerwy na stronę"
 	"#str_233853"	"Wpisz liczbę całkowitą od 0 do 100."
+	"#str_233854"	"Fale Hordy"
+	"#str_233855"	"Życia na falę"
+	"#str_233857"	"Wpisz liczbę całkowitą od 0 do 99."
 	"#str_233856"	"Dogrywka (sekundy)"
 	"#str_233860"	"GRA"
 	"#str_233861"	"GRACZE"
@@ -2499,4 +2502,7 @@
 	"#str_233979"	"Prosi każdego gracza o tożsamość na tym serwerze, do banów, powrotów i rankingów."
 	"#str_233980"	"Prowadzi ocenę każdego gracza i trybu gry w ranking.txt."
 	"#str_233981"	"Zapisuje zdarzenia każdego meczu w logs/match.ndjson."
+	"#str_233982"	"Fale jednego przebiegu Hordy. 0 trwa, aż padną wszyscy wojownicy."
+	"#str_233983"	"Życia każdego wojownika w fali. Kto je wyczerpie, czeka na następną falę."
+	"#str_233984"	"Dodaje Stroggów i bossów z The Awakening. Serwer i każdy gracz potrzebują The Awakening."
 }
