@@ -916,7 +916,7 @@
 	"#str_200926"	"MÍSTO"
 	"#str_200927"	"AKTUÁLNÍ MAPA"
 	"#str_200928"	"NASTAVENÍ SERVERU"
-	"#str_200929"	"DM;Turnaj;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF;Horda"
+	"#str_200929"	"Deathmatch;Turnaj;Team Deathmatch;Capture the Flag;Arena Capture the Flag;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag Capture the Flag;Arena One Flag Capture the Flag;Horda"
 	"#str_200930"	"^ik0d / ^ikc7 ZMĚNIT\n^ik90 / ^ikca VYMAZAT\n^ik1b / ^ikcc ZRUŠIT"
 	"#str_200931"	"ZABEZPEČENÝ SERVER"
 	"#str_200932"	"OBLÍBENÝ SERVER"

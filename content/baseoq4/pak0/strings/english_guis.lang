@@ -916,7 +916,7 @@
 	"#str_200926"	"LOCATION"
 	"#str_200927"	"CURRENT MAP"
 	"#str_200928"	"SERVER SETTINGS"
-	"#str_200929"	"DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF;Horde"
+	"#str_200929"	"Deathmatch;Tourney;Team Deathmatch;Capture the Flag;Arena Capture the Flag;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag Capture the Flag;Arena One Flag Capture the Flag;Horde"
 	"#str_200930"	"^ik0d / ^ikc7 CHANGE\n^ik90 / ^ikca CLEAR\n^ik1b / ^ikcc CANCEL"
 	"#str_200931"	"SECURE SERVER"
 	"#str_200932"	"FAVORITE SERVER"

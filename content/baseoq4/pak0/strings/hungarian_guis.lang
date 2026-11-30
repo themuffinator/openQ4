@@ -916,7 +916,7 @@
 	"#str_200926"	"HELYSZÍN"
 	"#str_200927"	"AKTUÁLIS PÁLYA"
 	"#str_200928"	"SZERVERBEÁLLÍTÁSOK"
-	"#str_200929"	"DM;Torna;Team DM;CTF;Aréna CTF;DeadZone;Párbaj;Clan Arena;Freeze Tag;Red Rover;Egyzászlós CTF;Aréna egyzászlós CTF;Horda"
+	"#str_200929"	"Deathmatch;Torna;Team Deathmatch;Capture the Flag;Aréna Capture the Flag;DeadZone;Párbaj;Clan Arena;Freeze Tag;Red Rover;Egyzászlós Capture the Flag;Aréna egyzászlós Capture the Flag;Horda"
 	"#str_200930"	"^ik0d / ^ikc7 MÓDOSÍTÁS\n^ik90 / ^ikca TÖRLÉS\n^ik1b / ^ikcc MÉGSE"
 	"#str_200931"	"BIZTONSÁGOS SZERVER"
 	"#str_200932"	"KEDVENC SZERVER"

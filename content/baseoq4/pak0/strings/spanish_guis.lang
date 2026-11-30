@@ -916,7 +916,7 @@
 	"#str_200926"	"LUGAR"
 	"#str_200927"	"MAPA ACTUAL"
 	"#str_200928"	"AJUSTES DEL SERVIDOR"
-	"#str_200929"	"PaM (DM);Torneo;PaMpE (TDM);CLB;CLB (Arena);Zona Muerta;Duelo;Arena de clanes;Congelación;Red Rover;CLB de una bandera;CLB Arena de una bandera;Horda"
+	"#str_200929"	"Partida a Muerte;Torneo;Partida a Muerte por Equipos;Capturar la Bandera;Capturar la Bandera (Arena);Zona Muerta;Duelo;Arena de clanes;Congelación;Red Rover;Capturar la Bandera Única;Capturar la Bandera Única (Arena);Horda"
 	"#str_200930"	"^ik0d / ^ikc7 CAMBIAR\n^ik90 / ^ikca BORRAR\n^ik1b / ^ikcc CANCELAR"
 	"#str_200931"	"SERVIDOR SEGURO"
 	"#str_200932"	"SERVIDOR FAVORITO"

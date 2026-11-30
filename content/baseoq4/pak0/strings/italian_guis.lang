@@ -916,7 +916,7 @@
 	"#str_200926"	"POSIZIONE"
 	"#str_200927"	"MAPPA ATTUALE"
 	"#str_200928"	"IMPOSTAZIONI SERVER"
-	"#str_200929"	"DM;Torneo;DM a squadre;CTF;CTF Arena;Zona morta;Duello;Arena dei clan;Congelamento;Red Rover;CTF a una bandiera;CTF Arena a una bandiera;Orda"
+	"#str_200929"	"Deathmatch;Torneo;Deathmatch a squadre;Capture the Flag;Arena Capture the Flag;Zona morta;Duello;Arena dei clan;Congelamento;Red Rover;One Flag Capture the Flag;Arena One Flag Capture the Flag;Orda"
 	"#str_200930"	"^ik0d / ^ikc7 MODIFICA\n^ik90 / ^ikca CANCELLA\n^ik1b / ^ikcc ANNULLA"
 	"#str_200931"	"PUNKBUSTER ABILITATO"
 	"#str_200932"	"SERVER FAVORITI"

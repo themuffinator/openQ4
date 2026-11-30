@@ -916,7 +916,7 @@
 	"#str_200926"	"ORT"
 	"#str_200927"	"AKTUELLE KARTE"
 	"#str_200928"	"SERVEREINSTELLUNGEN"
-	"#str_200929"	"DM;Turnier;Team-DM;CTF;Arena-CTF;DeadZone;Duell;Clan Arena;Freeze Tag;Red Rover;Einflaggen-CTF;Arena-Einflaggen-CTF;Horde"
+	"#str_200929"	"Deathmatch;Turnier;Team-Deathmatch;Capture the Flag;Arena Capture the Flag;DeadZone;Duell;Clan Arena;Freeze Tag;Red Rover;Einflaggen-Capture-the-Flag;Arena-Einflaggen-Capture-the-Flag;Horde"
 	"#str_200930"	"^ik0d / ^ikc7 ÄNDERN\n^ik90 / ^ikca LÖSCHEN\n^ik1b / ^ikcc ABBRECHEN"
 	"#str_200931"	"GESICHERTER SERVER"
 	"#str_200932"	"FAVORITENSERVER"

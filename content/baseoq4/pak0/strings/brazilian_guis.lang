@@ -916,7 +916,7 @@
 	"#str_200926"	"LOCAL"
 	"#str_200927"	"MAPA ATUAL"
 	"#str_200928"	"CONFIGURAÇÕES DO SERVIDOR"
-	"#str_200929"	"DM;Torneio;Team DM;CTF;Arena CTF;DeadZone;Duelo;Clan Arena;Freeze Tag;Red Rover;CTF de uma bandeira;Arena CTF de uma bandeira;Horda"
+	"#str_200929"	"Deathmatch;Torneio;Team Deathmatch;Capture a Bandeira;Capture a Bandeira (Arena);DeadZone;Duelo;Clan Arena;Freeze Tag;Red Rover;Capture a Bandeira Única;Capture a Bandeira Única (Arena);Horda"
 	"#str_200930"	"^ik0d / ^ikc7 ALTERAR\n^ik90 / ^ikca LIMPAR\n^ik1b / ^ikcc CANCELAR"
 	"#str_200931"	"SERVIDOR SEGURO"
 	"#str_200932"	"SERVIDOR FAVORITO"

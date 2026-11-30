@@ -916,7 +916,7 @@
 	"#str_200926"	"LIEU"
 	"#str_200927"	"CARTE ACTUELLE"
 	"#str_200928"	"PARAMETRES SERVEUR"
-	"#str_200929"	"MàM;Tournoi;MàM Équipe;CDD;CDD Arène;Zone morte;Duel;Arène de clans;Gel;Red Rover;CDD à un drapeau;CDD Arène à un drapeau;Horde"
+	"#str_200929"	"Match à mort;Tournoi;Match à mort en équipe;Capture du drapeau;Capture du drapeau Arène;Zone morte;Duel;Arène de clans;Gel;Red Rover;Capture du drapeau unique;Capture du drapeau unique Arène;Horde"
 	"#str_200930"	"^ik0d / ^ikc7 MODIFIER\n^ik90 / ^ikca EFFACER\n^ik1b / ^ikcc ANNULER"
 	"#str_200931"	"PUNKBUSTER ACTIVE"
 	"#str_200932"	"SERVEUR FAVORI"
