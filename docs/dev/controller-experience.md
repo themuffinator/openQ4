@@ -317,9 +317,13 @@ settings and leaves the keyboard and mouse alone; `resetKeyboardMouse` does the
 reverse. Neither runs `default.cfg` whole, which would also reset the player's
 name and match settings. Measured gyro calibrations are kept.
 
-**D-pad weapon direction** is unchanged: D-pad right is still the previous
-weapon. VR's stick paging presses the same two keys, so swapping one swaps the
-other. This is left for a decision with the VR track.
+**D-pad weapon direction** (decided 30 November 2026): D-pad right selects
+the next weapon and D-pad left the previous one, in Classic and Bumper
+Jumper, for fresh profiles and Reset Controller. A saved profile keeps its
+own binds, so a profile from before the swap shows Custom until Classic is
+chosen again. VR's weapon-stick paging presses whichever D-pad key holds
+next weapon for up (`idVRSystemOpenXR::SyncInput`), so up pages forward with
+either set of binds.
 
 ## PAD-05: typing with only a controller
 

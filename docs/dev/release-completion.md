@@ -28,8 +28,12 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 - [x] The default keyboard table in the input guide lists every bound action,
   including look up and down, centre view, strafe, Ready, change team,
   spectate, match statistics and the second weapon-wheel key (`Q`).
+- [x] D-pad right selects the next weapon and D-pad left the previous one, in
+  Classic and Bumper Jumper (PAD-06's direction decision). Saved profiles keep
+  their binds and show Custom; VR's weapon-stick up presses whichever D-pad key
+  holds next weapon, so it pages forward with old and new binds alike.
 - [ ] Controls rows for weapon slots 11 and 12, so they can be rebound in the
-  menu; a decision on D-pad weapon direction (PAD-06, shared with VR).
+  menu.
 
 ## A modern console, and the on-screen keyboard for it (PAD-05), 29 November 2026
 

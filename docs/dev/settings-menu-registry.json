@@ -597,11 +597,11 @@
       "label_key": "#str_200115",
       "target_type": "bind",
       "target": "_impulse15",
-      "default": "];MWHEELUP;JOY11",
+      "default": "];MWHEELUP;JOY12",
       "default_keys": [
         "]",
         "MWHEELUP",
-        "JOY11"
+        "JOY12"
       ],
       "restart_required": false,
       "accessibility": "Focusable bindDef row that captures the next key or button for this command."
@@ -621,11 +621,11 @@
       "label_key": "#str_200116",
       "target_type": "bind",
       "target": "_impulse14",
-      "default": "[;MWHEELDOWN;JOY12",
+      "default": "[;MWHEELDOWN;JOY11",
       "default_keys": [
         "[",
         "MWHEELDOWN",
-        "JOY12"
+        "JOY11"
       ],
       "restart_required": false,
       "accessibility": "Focusable bindDef row that captures the next key or button for this command."

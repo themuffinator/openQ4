@@ -45,7 +45,7 @@ These are starting points. Anything you change in the menus is saved and kept on
 | View button (⧉) | Scores or objectives while held |
 | D-pad up | Objectives or scores |
 | D-pad down | Quick-chat wheel (multiplayer) |
-| D-pad left / right | Next / previous weapon |
+| D-pad right / left | Next / previous weapon |
 | Back buttons R4 / L4 / R5 / L5 | Jump / crouch / reload / weapon wheel, when Steam passes them to the game |
 
 In the menus, the D-pad and left stick move the selection (the D-pad always does this while a menu is open, whatever it is bound to in play), A selects and B goes back. Holding the D-pad, stick or bumpers repeats for long lists. Rebind anything on **Settings → Controls**; see [Input settings](input-settings.md#default-controller-buttons) for the full button list.

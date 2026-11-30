@@ -268,8 +268,8 @@ Controller buttons have fixed names (`JOY1`, `JOY2` and so on) so bindings work 
 | View (Back, Select, −) | `JOY8` | Scores or objectives while held, and the button for [context buttons](#context-buttons) |
 | D-pad up | `JOY9` | Objectives or scores |
 | D-pad down | `JOY10` | Quick-chat wheel (multiplayer) |
-| D-pad right | `JOY11` | Previous weapon |
-| D-pad left | `JOY12` | Next weapon |
+| D-pad right | `JOY11` | Next weapon |
+| D-pad left | `JOY12` | Previous weapon |
 | Left stick click | `JOY13` | Run / walk |
 | Right stick click | `JOY14` | Centre view |
 | Right trigger | `JOY15` | Attack |

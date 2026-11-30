@@ -637,6 +637,12 @@ the [development roadmap](../roadmap.md) for current scope.
   scrolling, on a controller, a touch screen or in a headset. `con_retained 0`
   draws the classic console, which also stays in use with the stock interface
   (`ui_retained 0`).
+- **D-pad right now selects the next weapon.** On a controller, D-pad right
+  steps to the next weapon and D-pad left to the previous one, the way most
+  games do it. This is the default for new players and after **Reset
+  Controller**; if you already play with a controller your buttons stay as they
+  were and the Layout row shows Custom, so choose **Classic** to switch. In VR,
+  pushing the weapon-hand stick up still selects the next weapon either way.
 - **Centre View works online, and the default keys cover every weapon.**
   Centre View (`End`, or clicking the right stick) now levels your view in
   multiplayer too, easing it back as Quake 4 did; before, it snapped back at

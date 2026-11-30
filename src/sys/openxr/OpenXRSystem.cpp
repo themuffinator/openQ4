@@ -3446,9 +3446,15 @@ void idVRSystemOpenXR::SyncInput( float frameSeconds ) {
 			UpdateKey( VR_SLOT_WEAPON_STICK_Y, 0, false );
 			snapTurn.latched = true;
 		} else {
-			// weapon stick up / down pages weapons (JOY12 next, JOY11 previous)
+			// weapon stick up / down pages weapons by the D-pad's keys: up is
+			// whichever of them holds next weapon. A fresh profile has it on
+			// D-pad right (JOY11); profiles from before the swap keep it on
+			// D-pad left (JOY12), and up still pages forward for them.
 			const int held = heldKeys[VR_SLOT_WEAPON_STICK_Y];
-			UpdateKey( VR_SLOT_WEAPON_STICK_Y, weapon.stickY > 0.0f ? K_JOY12 : K_JOY11, idMath::Fabs( weapon.stickY ) > ( held ? 0.35f : 0.75f )
+			const bool leftIsNext = idStr::Icmp( idKeyInput::GetBinding( K_JOY12 ), "_impulse14" ) == 0;
+			const int nextKey = leftIsNext ? K_JOY12 : K_JOY11;
+			const int prevKey = leftIsNext ? K_JOY11 : K_JOY12;
+			UpdateKey( VR_SLOT_WEAPON_STICK_Y, weapon.stickY > 0.0f ? nextKey : prevKey, idMath::Fabs( weapon.stickY ) > ( held ? 0.35f : 0.75f )
 				&& idMath::Fabs( weapon.stickY ) > idMath::Fabs( weapon.stickX ) );
 			if ( vr_turnMode.GetInteger() == 1 ) {
 				turn = VR_SmoothTurn( weapon.stickX, vr_smoothTurnSpeed.GetFloat(), frameSeconds, deadzone );
