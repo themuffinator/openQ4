@@ -245,6 +245,12 @@ userCmdString_t	userCmdStrings[] = {
 	{ "_hook",			UB_HOOK },		// openQ4: Classic ruleset grappling hook
 	{ "_gyro",			UB_GYRO },		// openQ4 (PAD-04): pauses or enables gyro aim, by in_gyroActivation
 	{ "_altattack",		UB_ZOOM },		// the Awakening's name for zoom / alternate fire
+	// openQ4: a key bound to centerview (default.cfg's End and R3, the
+	// expansion's End, the Controls row) recentres by the stock impulse. The
+	// console command of that name turns only the local player, which a
+	// multiplayer client's next snapshot turns straight back; the impulse
+	// reaches the server, and eases the view level as Quake 4 did.
+	{ "centerview",		UB_IMPULSE18 },
 	{ "_ingameStats",	UB_BUTTON5 },
 	{ "_voiceChat",		UB_BUTTON6 },
 	{ "_tourney",		UB_BUTTON7 },

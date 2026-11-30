@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Default key bindings checked against every input, 30 November 2026
+
+- [x] Centre View (`End`, the right stick click, the Controls row) works in
+  multiplayer: a key bound to `centerview` now sends Quake 4's own centre-view
+  impulse, which the server sees and which eases the view level. The console
+  command only turned the local player, and a client's next snapshot turned
+  it straight back.
+- [x] The keypad Enter key no longer prints "Unknown command": it was bound to
+  `togglewaitingroom`, an alias removed in April, and is back on the stock
+  `_impulse21` (Tourney's waiting room, which the game itself cut).
+- [x] The Awakening's goob gun and freeze gun, weapon slots 11 and 12, have
+  keys: `=` and `Backspace`, after `-` at the end of the number row. Before
+  they were reachable only by the wheel or by cycling.
+- [x] The default keyboard table in the input guide lists every bound action,
+  including look up and down, centre view, strafe, Ready, change team,
+  spectate, match statistics and the second weapon-wheel key (`Q`).
+- [ ] Controls rows for weapon slots 11 and 12, so they can be rebound in the
+  menu; a decision on D-pad weapon direction (PAD-06, shared with VR).
+
 ## A modern console, and the on-screen keyboard for it (PAD-05), 29 November 2026
 
 - [x] Draw the console with the retained interface: `guis/console.rui`

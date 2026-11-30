@@ -637,6 +637,13 @@ the [development roadmap](../roadmap.md) for current scope.
   scrolling, on a controller, a touch screen or in a headset. `con_retained 0`
   draws the classic console, which also stays in use with the stock interface
   (`ui_retained 0`).
+- **Centre View works online, and the default keys cover every weapon.**
+  Centre View (`End`, or clicking the right stick) now levels your view in
+  multiplayer too, easing it back as Quake 4 did; before, it snapped back at
+  once on a server. In The Awakening, `=` and `Backspace` select the goob gun
+  and the freeze gun, which had no key. The keypad Enter key no longer prints
+  "Unknown command". These are the defaults for new players and for **Reset
+  Keyboard and Mouse**; your own bindings are left as they are.
 - **Enhanced Physics behaves more like real objects, and costs less.** With
   the optional **Enhanced Physics** setting on, crates and barrels now tumble
   when a blast throws them instead of sliding upright, a light object hit by a

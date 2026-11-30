@@ -73,6 +73,9 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Move forward / back | `W` / `S`, or `Up Arrow` / `Down Arrow` |
 | Move left / right | `A` / `D` |
 | Turn left / right | `Left Arrow` / `Right Arrow` |
+| Look up / down | `Page Down` / `Delete` |
+| Centre view | `End` |
+| Strafe (turn keys move sideways) | `Alt` |
 | Jump | `Space` |
 | Crouch | `C` |
 | Run / walk | `Shift` |
@@ -81,9 +84,9 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Reload | `R` |
 | Flashlight | `F` |
 | Last weapon | `G` (**New in 0.15.0**) |
-| Weapon wheel | `E` |
+| Weapon wheel | `E` or `Q` |
 | Next / previous weapon | Mouse wheel down / up, or `[` / `]` |
-| Weapons | `1` to `0` and `-`, in weapon-slot order |
+| Weapons | `1` to `0` and `-`, in weapon-slot order; in The Awakening, `=` and `Backspace` for the goob gun and freeze gun (development builds after 0.15.0) |
 | Grappling hook (Classic multiplayer ruleset) | `Mouse4` (**New in 0.15.0**) |
 | Console | `` ` `` and `~` |
 | Menu | `Escape` |
@@ -92,6 +95,8 @@ The mouse controls are on **Settings → Controls → Mouse**, which starts with
 | Quick-chat wheel (multiplayer) | `V` |
 | Buy menu (multiplayer) | `B` |
 | Vote yes / no (multiplayer) | `F1` / `F2` |
+| Ready / change team / spectate (multiplayer) | `F3` / `F6` / `F7` |
+| Match statistics (multiplayer) | `Z` |
 | Quick save / quick load | `F5` / `F9` |
 | Screenshot | `F12` |
 
