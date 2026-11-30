@@ -336,6 +336,7 @@ extern idCVar	af_enhancedPersistFrames;
 extern idCVar	af_enhancedSleepSpeed;
 extern idCVar	af_enhancedSleepAngularSpeed;
 extern idCVar	af_enhancedSleepFrames;
+extern idCVar	af_enhancedExactFrames;
 extern idCVar	af_enhancedImpulseGuard;
 extern idCVar	af_enhancedImpactFriction;
 extern idCVar	af_enhancedBounce;
