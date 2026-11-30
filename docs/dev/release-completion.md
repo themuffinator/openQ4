@@ -39,7 +39,7 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   the player.
 - [x] Operator commands for the host, the console and a logged-in admin, who
   runs a casual match while playing too: `abort`, `allready`, `setteam`,
-  `shuffle`, `resetmatch`, `nextmap`, `setmap`, `forcevote`; each admin use is
+  `shuffle`, `resetmatch`, `serverNextMap`, `setmap`, `forcevote`; each admin use is
   in the admin log as `match`. A managed match refuses them from an admin.
 - [x] `players` lists everyone with slot, team and ready state.
 - [x] Evidence: `mp_match_commands_contract.py`, the native moderation test's

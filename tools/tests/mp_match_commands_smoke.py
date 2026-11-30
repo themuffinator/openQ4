@@ -5,7 +5,7 @@ A hidden listen host and one remote client, both human, run two scenarios:
 
 team  Team DM. The client locks its own team (g_teamLock 1); the host locks the
       other and the client is kept off it; `players` lists both; a client that
-      is not an admin is refused `nextmap`; the client logs in as an admin and,
+      is not an admin is refused `serverNextMap`; the client logs in as an admin and,
       while playing, locks and unlocks a team, pauses and resumes the match, is
       refused `forcevote` with no vote running, moves itself with `setteam` and
       finally forfeits a side, which ends the match.
@@ -200,7 +200,7 @@ class Run:
         self.perform("host", ["unlock marine"])
         _, state = self.perform("client", ["unlock"])
         self.check("unlock each team", state.get("lock_marine") == 0 and state.get("lock_strogg") == 0, state)
-        self.perform("client", ["nextmap"], 2000)
+        self.perform("client", ["serverNextMap"], 2000)
         self.check("not an admin", "You are not logged in as a server admin." in self.texts()["client"], "client log")
         self.perform("client", [f'set net_clientAdminPassword "{ADMIN_PASSWORD}"', "admin"], 3000)
         self.check("admin login", "You are now a server admin." in self.texts()["client"], "client log")

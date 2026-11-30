@@ -6197,7 +6197,6 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "players",				idMultiplayerGame::Players_f,	CMD_FL_GAME,	"list the players with their slot, team, ready state and the team locks" );
 	cmdSystem->AddCommand( "abort",					idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"end the live match without a result, or stop the countdown (host, admin, referee, console)" );
 	cmdSystem->AddCommand( "resetmatch",			idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"restart the map into warmup (host, admin, console)" );
-	cmdSystem->AddCommand( "nextmap",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"change to the next map (host, admin, console)" );
 	cmdSystem->AddCommand( "setmap",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"change to a map players may vote for: setmap <map> (host, admin, console)" );
 	cmdSystem->AddCommand( "setteam",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"move a player: setteam <slot|name> <marine|strogg|spectator> (host, admin, console)" );
 	cmdSystem->AddCommand( "shuffle",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"shuffle the teams (host, admin, console)" );

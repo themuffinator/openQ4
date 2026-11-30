@@ -394,7 +394,7 @@ console run the match:
 | `setteam <slot\|name> <marine\|strogg\|spectator>` | Host, admin, console | Move a player, past a team lock and the automatic balance |
 | `shuffle` | Host, admin, console | Shuffle the teams |
 | `resetmatch` | Host, admin, console | Restart the map into warmup |
-| `nextmap`, `setmap <map>` | Host, admin, console | Change to the next map, or to a map of the server's map database |
+| `serverNextMap`, `setmap <map>` | Host, admin, console | Change to the next map, or to a map of the server's map database |
 | `forcevote yes\|no` | Host, admin, console | Pass or fail the vote running now |
 
 - **Team locks.** A locked team takes nobody new, in any phase: a spectator
@@ -411,7 +411,7 @@ console run the match:
   admin log. An admin cannot move the host or another admin with `setteam`.
 - **Managed matches** keep their own rules: Match Control's roles and
   proposals run them there, and `allready`, `setteam`, `shuffle`,
-  `resetmatch`, `nextmap`, `setmap` and `forcevote` from an admin are refused.
+  `resetmatch`, `serverNextMap`, `setmap` and `forcevote` from an admin are refused.
 
 ## Match rules
 

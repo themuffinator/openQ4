@@ -1238,7 +1238,7 @@ Completion substeps:
   team for an operator; an emptied team and a new map unlock), `forfeit` for
   a Duel seat that is not ahead or by an operator for a side, Duel timeouts
   from `si_timeouts`, and the operator commands `abort`, `allready`,
-  `setteam`, `shuffle`, `resetmatch`, `nextmap`, `setmap` and `forcevote` for
+  `setteam`, `shuffle`, `resetmatch`, `serverNextMap`, `setmap` and `forcevote` for
   the host, the console and a logged-in admin, who now runs a casual match
   while playing as well as watching; `players` lists everyone. The typed
   commands use the existing operations with three narrow casual grants in the

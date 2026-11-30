@@ -2794,6 +2794,14 @@ idGameLocal::NextMap_f
 ===================
 */
 void idGameLocal::NextMap_f( const idCmdArgs &args ) {
+	// openQ4 MP-12 (match commands): typed on a client, a logged-in admin asks
+	// the server for the next map. (A game command named nextmap would shadow
+	// the engine's nextMap, which a server runs for its own map changes:
+	// command lookup ignores case.)
+	if ( gameLocal.isMultiplayer && gameLocal.isClient ) {
+		idMultiplayerGame::MatchOperator_f( args );
+		return;
+	}
 	if ( gameLocal.mpGame.RejectManagedLegacyMutation( "server next map" ) ) {
 		return;
 	}
