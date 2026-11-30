@@ -120,6 +120,16 @@ it, for example "Instagib Deathmatch". If you change `si_instagib` during a
 match, it takes effect at the next map or restart. Run `rescanSI` to restart
 the match with the new setting straight away.
 
+## Horde
+
+Horde (`si_gameType Horde`) is co-operative: the players fight waves of
+server-spawned Strogg together. One player is enough to start a run. The
+first load of a stock map builds the monsters' navigation and saves it, which
+takes about ten seconds once. `si_hordeWaves`, `si_hordeLives` and the
+`g_horde*` settings shape a run. `si_hordeAwakening 1` adds The Awakening's
+Strogg, but then every player needs The Awakening installed to join. See
+[Horde](horde.md) for every setting.
+
 ## Modifiers and presets
 
 **New in 0.15.0.** A modifier changes the rules of whatever game type you are
@@ -625,7 +635,7 @@ game) and `rankings [game type]` (on the server).
 | `timeout [marine\|strogg]` | Calls a team timeout; players call one for their own side, the dedicated console names the side. **New in 0.15.0** |
 | `timein`, `unpause` | Ends the running timeout or pause early. **New in 0.15.0** |
 | `pause` | Pauses the match with no timeout charged (host, referee or dedicated console); `timein` resumes. **New in 0.15.0** |
-| `abort`, `allready`, `forfeit <side>`, `lock <team>`, `unlock <team>`, `setteam <player> <team>`, `shuffle`, `resetmatch`, `nextmap`, `setmap <map>`, `forcevote yes\|no` | Run the match: end it without a result, ready everyone, concede for a side, lock a team, move a player, shuffle, restart, change the map, settle a vote. A logged-in admin can type them too. See [Match commands](multiplayer.md#match-commands). **After 0.15.0** |
+| `abort`, `allready`, `forfeit <side>`, `lock <team>`, `unlock <team>`, `setteam <player> <team>`, `shuffle`, `resetmatch`, `setmap <map>`, `forcevote yes\|no` | Run the match: end it without a result, ready everyone, concede for a side, lock a team, move a player, shuffle, restart, change the map, settle a vote. A logged-in admin can type them too. See [Match commands](multiplayer.md#match-commands). **After 0.15.0** |
 | `players` | Lists the players with their slot, team and ready state, and the locked teams. **After 0.15.0** |
 | `modifier <name> <0\|1>` | Turns `instagib`, `quadhog`, `vampiric` or `frenzy` on or off and restarts the match; alone, it lists them (**New in 0.15.0**) |
 | `weaponArena <weapon\|none>` | Starts or ends a [weapon arena](#modifiers-and-presets) and restarts the match (**New in 0.15.0**) |

@@ -2158,7 +2158,7 @@ windowDef Desktop
 					visible	1
 					forecolor	1,0.745,0.137,0.8
 					choices	"#str_200217"
-					values	"DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF"
+					values	"DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF;Horde"
 					textscale	0.24
 					font	"fonts/lowpixel"
 					choiceType	0
@@ -3912,7 +3912,7 @@ windowDef Desktop
 					visible	1
 					forecolor	1,0.745,0.137,0.8
 					choices	"#str_200217"
-					values	"DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF"
+					values	"DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF;Horde"
 					textscale	0.24
 					font	"fonts/lowpixel"
 					choiceType	0

@@ -1,0 +1,250 @@
+// Copyright (C) 2026 DarkMatter Productions. Quake 4 SDK EULA.
+// MP-26: asset-free contract for Horde's wave director (src/game/mp/HordeDirector.h).
+// Budgets, taper, scaling, unlocks, featured spawns, themes, champions, the boss
+// schedule, the alive cap and Awakening gating, all with fixed seeds.
+#include "src/game/mp/HordeDirector.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#define CHECK(x) do { if (!(x)) { std::fprintf(stderr,"line %d: %s\n",__LINE__,#x); std::exit(1); } } while (0)
+
+using namespace horde;
+
+static bool IsAwakeningType(int type) { return (monsterTypes[type].flags & MF_AWAKENING) != 0; }
+
+// Runs a whole wave the way the server does: pick, spend, repeat until nothing
+// is affordable. Returns how many regular spawns were made.
+static int DrainWave(const settings_t &s, wavePlan_t &plan, random_t &rng, int *firstPicks, int firstPickCount, int *leftover = nullptr) {
+	int spawns = 0;
+	for (int guard = 0; guard < 4096; guard++) {
+		const int pick = PickMonster(s, plan, rng);
+		if (pick < 0) {
+			// the server forfeits what nothing affordable can spend
+			if (leftover) *leftover = plan.budget;
+			ForfeitBudget(plan);
+			break;
+		}
+		CHECK(pick >= 0 && pick < NUM_MONSTER_TYPES);
+		CHECK(monsterTypes[pick].cost <= plan.budget);
+		bool inRoster = false;
+		for (int i = 0; i < plan.rosterCount; i++) inRoster |= plan.roster[i] == pick;
+		CHECK(inRoster);
+		if (spawns < firstPickCount) firstPicks[spawns] = pick;
+		SpendSpawn(plan, pick);
+		spawns++;
+	}
+	return spawns;
+}
+
+int main() {
+	const settings_t s;
+
+	// ---- budget: linear to the peak, a 60% share of the step after it ----
+	CHECK(BaseWaveBudget(s, 1) == 14);
+	CHECK(BaseWaveBudget(s, 12) == 58);
+	CHECK(BaseWaveBudget(s, 13) == 60);			// 58 + 4 * 0.6 = 60.4
+	CHECK(BaseWaveBudget(s, 22) == 82);			// 58 + 10 * 2.4
+	CHECK(BaseWaveBudget(s, 0) == BaseWaveBudget(s, 1));
+	for (int w = 2; w < 200; w++) CHECK(BaseWaveBudget(s, w) >= BaseWaveBudget(s, w - 1));
+	// the late step is smaller than the early one
+	CHECK(BaseWaveBudget(s, 13) - BaseWaveBudget(s, 12) < BaseWaveBudget(s, 12) - BaseWaveBudget(s, 11));
+
+	// ---- fighter scaling: +40% each, capped at eight fighters ----
+	CHECK(PlayerMultiplier(s, 0) == 1.0f);
+	CHECK(PlayerMultiplier(s, 1) == 1.0f);
+	CHECK(std::abs(PlayerMultiplier(s, 4) - 2.2f) < 1e-5f);
+	CHECK(PlayerMultiplier(s, 8) == PlayerMultiplier(s, 32));
+	CHECK(WaveBudget(s, 12, 4, 1.0f) == 128);	// 58 * 2.2 = 127.6
+	CHECK(WaveBudget(s, 1, 1, 1.0f) == 14);
+
+	// ---- map scaling: reference diagonal is neutral, clamped to [0.5, 2] ----
+	CHECK(MapMultiplier(s, 3000.0f) == 1.0f);
+	CHECK(MapMultiplier(s, 0.0f) == 1.0f);
+	CHECK(std::abs(MapMultiplier(s, 6000.0f) - 1.5f) < 1e-5f);
+	CHECK(MapMultiplier(s, 1.0e9f) == 2.0f);
+	CHECK(MapMultiplier(s, 1.0f) >= 0.5f);
+
+	// ---- alive cap: flat to the peak, +1 a wave after it, never past the late cap ----
+	CHECK(AliveCap(s, 1) == 24);
+	CHECK(AliveCap(s, 12) == 24);
+	CHECK(AliveCap(s, 13) == 25);
+	CHECK(AliveCap(s, 500) == 32);
+
+	// ---- boss schedule: 6, 12, 18 ... ----
+	CHECK(!IsBossWave(s, 1) && !IsBossWave(s, 5) && IsBossWave(s, 6) && !IsBossWave(s, 7));
+	CHECK(IsBossWave(s, 12) && IsBossWave(s, 18) && !IsBossWave(s, 13));
+	{
+		settings_t off = s; off.bossWaves = false;
+		CHECK(!IsBossWave(off, 6));
+	}
+
+	// ---- pacing: inside the interval, with a rest after every burst ----
+	{
+		random_t rng(1234);
+		for (int i = 1; i < 200; i++) {
+			const int d = SpawnInterval(s, rng, i);
+			if (i % s.burstCount == 0) CHECK(d >= s.spawnIntervalMin + s.burstRest && d <= s.spawnIntervalMax + s.burstRest);
+			else CHECK(d >= s.spawnIntervalMin && d <= s.spawnIntervalMax);
+		}
+	}
+
+	// ---- determinism: one seed, one run ----
+	{
+		availability_t avail; avail.All(false);
+		random_t a(77), b(77);
+		championState_t ca, cb;
+		RollChampionAllowance(s, a, ca);
+		RollChampionAllowance(s, b, cb);
+		CHECK(ca.remaining == cb.remaining);
+		for (int w = 1; w <= 30; w++) {
+			wavePlan_t pa = PlanWave(s, avail, w, 3, 1.0f, a, ca, THEME_NONE, -1);
+			wavePlan_t pb = PlanWave(s, avail, w, 3, 1.0f, b, cb, THEME_NONE, -1);
+			CHECK(pa.budget == pb.budget && pa.boss == pb.boss && pa.theme == pb.theme && pa.champion == pb.champion);
+			CHECK(pa.rosterCount == pb.rosterCount && std::memcmp(pa.roster, pb.roster, sizeof(pa.roster)) == 0);
+			int fa[8] = {}, fb[8] = {};
+			CHECK(DrainWave(s, pa, a, fa, 8) == DrainWave(s, pb, b, fb, 8));
+			CHECK(std::memcmp(fa, fb, sizeof(fa)) == 0);
+		}
+		CHECK(a.State() == b.State());
+	}
+
+	// ---- full runs over many seeds: every rule holds on every wave ----
+	for (int awakening = 0; awakening < 2; awakening++) {
+		availability_t avail; avail.All(awakening != 0);
+		for (uint32_t seed = 1; seed <= 300; seed++) {
+			random_t rng(seed);
+			championState_t champs;
+			RollChampionAllowance(s, rng, champs);
+			CHECK(champs.remaining >= 0 && champs.remaining <= s.championMaxPerRun);
+			const int allowance = champs.remaining;
+			int lastTheme = THEME_NONE, lastBoss = -1, championsBeforePeak = 0;
+			for (int w = 1; w <= 40; w++) {
+				const int fighters = 1 + int(seed % 6);
+				wavePlan_t plan = PlanWave(s, avail, w, fighters, 1.0f, rng, champs, lastTheme, lastBoss);
+				CHECK(plan.wave == w);
+				CHECK(plan.budget >= 1);
+				CHECK(plan.rosterCount >= 1);
+				CHECK(plan.aliveCap == AliveCap(s, w));
+				// unlocks, Awakening gating and themes on every roster entry
+				for (int i = 0; i < plan.rosterCount; i++) {
+					const monsterType_t &t = monsterTypes[plan.roster[i]];
+					CHECK(TypeUnlocked(t, w));
+					if (!awakening) CHECK(!IsAwakeningType(plan.roster[i]));
+					if (plan.theme != THEME_NONE) CHECK((t.flags & themeInfo[plan.theme].requiredFlags) != 0);
+				}
+				// themes: never twice running, never on a boss wave, never early
+				if (plan.theme != THEME_NONE) {
+					CHECK(plan.theme != lastTheme);
+					CHECK(plan.boss < 0);
+					CHECK(w >= s.themeMinWave && w >= themeInfo[plan.theme].minWave);
+				}
+				// bosses only on boss waves, from unlocked, permitted profiles
+				if (plan.boss >= 0) {
+					CHECK(IsBossWave(s, w));
+					CHECK(bossProfiles[plan.boss].unlockWave <= w);
+					if (!awakening) CHECK(!(bossProfiles[plan.boss].flags & MF_AWAKENING));
+					CHECK(!plan.champion);
+				} else {
+					CHECK(!IsBossWave(s, w));	// every boss wave finds a boss with the full table
+				}
+				// a champion never before its minimum wave
+				if (plan.champion) {
+					CHECK(w >= s.championMinWave);
+					if (w <= s.contentPeakWave) championsBeforePeak++;
+				}
+				// featured types open the wave
+				int first[8] = {};
+				const int owed = plan.featuredLeft;
+				int leftover = -1;
+				const int spawns = DrainWave(s, plan, rng, first, 8, &leftover);
+				CHECK(spawns >= 1);
+				for (int i = 0; i < owed && i < spawns && i < 8; i++) {
+					CHECK(monsterTypes[first[i]].unlockWave == w);
+				}
+				// an unthemed wave always spends down to zero (the cheapest type is kept)
+				if (plan.theme == THEME_NONE) CHECK(leftover == 0);
+				CHECK(plan.budget == 0);
+				SpendBoss(plan);
+				CHECK(WaveCleared(plan, false, 0));
+				CHECK(!WaveCleared(plan, true, 0) && !WaveCleared(plan, false, 1));
+				if (plan.theme != THEME_NONE) lastTheme = plan.theme; else lastTheme = THEME_NONE;
+				if (plan.boss >= 0) lastBoss = plan.boss;
+			}
+			// the pre-peak allowance is spent, never exceeded
+			CHECK(championsBeforePeak <= allowance);
+		}
+	}
+
+	// ---- boss selection: newest tier, no immediate repeat, forced id, Awakening gate ----
+	{
+		availability_t stock; stock.All(false);
+		availability_t awk; awk.All(true);
+		random_t rng(5);
+		for (int i = 0; i < 200; i++) {
+			const int b6 = SelectBoss(stock, 6, -1, rng);
+			CHECK(b6 >= 0 && bossProfiles[b6].unlockWave == 6);
+			const int b12 = SelectBoss(stock, 12, -1, rng);
+			CHECK(b12 >= 0 && bossProfiles[b12].unlockWave >= 9);
+			const int again = SelectBoss(stock, 12, b12, rng);
+			CHECK(again >= 0);
+			const int b18a = SelectBoss(awk, 18, -1, rng);
+			CHECK(b18a >= 0 && bossProfiles[b18a].unlockWave >= 15);
+		}
+		CHECK(std::strcmp(bossProfiles[SelectBoss(stock, 6, -1, rng, "hovertank")].id, "hovertank") == 0);
+		CHECK(SelectBoss(stock, 12, -1, rng, "valkaryne") >= 0);	// not available: falls back
+		CHECK(std::strcmp(bossProfiles[SelectBoss(awk, 12, -1, rng, "valkaryne")].id, "valkaryne") == 0);
+		CHECK(SelectBoss(stock, 5, -1, rng) == -1);
+		availability_t none;
+		CHECK(SelectBoss(none, 18, -1, rng) == -1);
+		// the only profile left is repeated rather than leaving the wave bossless
+		availability_t one; one.boss[0] = true;
+		CHECK(SelectBoss(one, 6, 0, rng) == 0);
+	}
+
+	// ---- a map with no hull for a type never fields it ----
+	{
+		availability_t avail; avail.All(true);
+		for (int i = 0; i < NUM_MONSTER_TYPES; i++) if (monsterTypes[i].aasSize != AAS_SIZE_32) avail.monster[i] = false;
+		random_t rng(9);
+		championState_t champs;
+		for (int w = 1; w <= 20; w++) {
+			wavePlan_t plan = PlanWave(s, avail, w, 2, 1.0f, rng, champs, THEME_NONE, -1);
+			for (int i = 0; i < plan.rosterCount; i++) CHECK(monsterTypes[plan.roster[i]].aasSize == AAS_SIZE_32);
+			int first[8];
+			DrainWave(s, plan, rng, first, 8);
+		}
+	}
+
+	// ---- champion and boss strength ----
+	CHECK(ChampionHealth(s, 80, 3) == 360);			// floor 300 + 3*20 beats 80*3
+	CHECK(ChampionHealth(s, 550, 7) == 1650);		// 550*3 beats 440
+	CHECK(ChampionDamageMult(s, 80) == s.championDamageMult);
+	CHECK(ChampionDamageMult(s, 1200) == 1.0f);		// natural health 4x the floor: no bonus
+	CHECK(ChampionSpeedMult(s, 300) == s.championSpeedMult);
+	CHECK(ChampionSpeedMult(s, 750) > 1.0f && ChampionSpeedMult(s, 750) < s.championSpeedMult);
+	CHECK(BossHealth(s, 0, 550, 1, 6) == 2200);		// gladiator: 550 * 4
+	CHECK(BossHealth(s, 0, 550, 3, 6) == 3300);		// + 25% per extra fighter
+	CHECK(BossHealth(s, -1, 550, 3, 6) == 550);
+
+	// ---- table hygiene ----
+	CHECK(NUM_MONSTER_TYPES <= MAX_MONSTER_TYPES);
+	for (int i = 0; i < NUM_MONSTER_TYPES; i++) {
+		CHECK(monsterTypes[i].cost >= 1 && monsterTypes[i].unlockWave >= 1 && monsterTypes[i].weight > 0.0f);
+		CHECK(monsterTypes[i].aasSize >= 0 && monsterTypes[i].aasSize < AAS_SIZE_COUNT);
+		for (int j = i + 1; j < NUM_MONSTER_TYPES; j++) CHECK(std::strcmp(monsterTypes[i].classname, monsterTypes[j].classname) != 0);
+	}
+	for (int i = 0; i < NUM_BOSS_PROFILES; i++) {
+		CHECK(bossProfiles[i].unlockWave >= s.bossMinWave && bossProfiles[i].healthMult > 0.0f);
+		CHECK(std::strncmp(bossProfiles[i].nameString, "#str_", 5) == 0);
+		for (int j = i + 1; j < NUM_BOSS_PROFILES; j++) CHECK(std::strcmp(bossProfiles[i].id, bossProfiles[j].id) != 0);
+	}
+	// wave one can always be filled from stock Quake 4 alone
+	{
+		availability_t stock; stock.All(false);
+		CHECK(CheapestAvailable(stock, 1, 0) >= 0);
+	}
+
+	std::printf("horde director contract: ok\n");
+	return 0;
+}

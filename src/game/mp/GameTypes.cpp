@@ -88,6 +88,13 @@ static const mpGameTypeInfo_t mpGameTypeInfoTable[] = {
 	{	GAME_ATTACK_DEFEND,		"Attack Defend",		"ad",		"#str_41307",	"CTF",				"CTF",
 		GTF_TEAM | GTF_FLAG | GTF_ONEFLAG | GTF_ROUND | GTF_ELIMINATION | GTF_TURNS | GTF_SCORELIMIT | GTF_DAMAGESCORE | GTF_FULLARSENAL,
 		MP_GAMESTATE_NONE, false },
+
+	// openQ4 MP-26: co-operative waves of Strogg.  Not GTF_TEAM: everyone is on
+	// the Marine side, so the team-shape rules (both sides populated, forfeits,
+	// balancing) do not apply; Horde blocks fighter-on-fighter damage itself.
+	// Rounds are waves, and the run's length is si_hordeWaves, not a limit flag.
+	{	GAME_HORDE,				"Horde",				"horde",	"#str_41308",	"DM",				"DM",
+		GTF_ROUND | GTF_ELIMINATION | GTF_HORDE, MP_GAMESTATE_HORDE, true },
 };
 
 const int mpNumGameTypeInfo = sizeof( mpGameTypeInfoTable ) / sizeof( mpGameTypeInfoTable[ 0 ] );
@@ -116,6 +123,7 @@ const char *si_gameTypeArgs[] = {
 	"Clan Arena",
 	"Freeze Tag",
 	"Red Rover",
+	"Horde",
 	NULL
 };
 
@@ -313,7 +321,8 @@ static const int mpVoteGameTypeOrder[] = {
 	GAME_FREEZETAG,
 	GAME_REDROVER,
 	GAME_1F_CTF,
-	GAME_ARENA_1F_CTF
+	GAME_ARENA_1F_CTF,
+	GAME_HORDE
 };
 
 static const int mpNumVoteGameTypes = sizeof( mpVoteGameTypeOrder ) / sizeof( mpVoteGameTypeOrder[ 0 ] );

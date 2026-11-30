@@ -258,7 +258,7 @@ Bot traversal, broader navigation and demo reliability are closed. Open: human p
 - **MP-23** Demo storage efficiency. *P2, partial.*
 - **MP-24** Demo robustness and platform breadth. *P1, partial.*
 - **MP-25** Multiplayer splitscreen for up to four local players. *P2, not started.*
-- **MP-26** Horde, a co-operative wave mode against Quake 4's Strogg. *P2, not started.*
+- **MP-26** Horde, a co-operative wave mode against Quake 4's Strogg. *P2, partial.*
 
 Closed: MP-02, MP-03, MP-05.
 

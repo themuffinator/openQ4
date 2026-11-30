@@ -2266,9 +2266,13 @@ bool idActor::StartRagdoll( void ) {
 	// set contact friction dent
 	af.GetPhysics()->SetContactFrictionDent( contactFrictionDent, contactFrictionDentStart, contactFrictionDentEnd );
 
-	// drop any items the actor is holding
+	// drop any items the actor is holding.  openQ4 MP-26: never in multiplayer:
+	// a client's ragdoll is presentation and must not spawn entities of its own,
+	// and Horde drops multiplayer items for kills itself
 	idList<idEntity *> list;
-	idMoveableItem::DropItems( this, "death", &list );
+	if ( !gameLocal.isMultiplayer ) {
+		idMoveableItem::DropItems( this, "death", &list );
+	}
 	for ( int i = 0; i < list.Num(); i++ ) {
 		if ( list[i] && list[i]->GetPhysics() )
 		{
@@ -2290,7 +2294,9 @@ bool idActor::StartRagdoll( void ) {
 	}
 
 	// drop any articulated figures the actor is holding
-	idAFEntity_Base::DropAFs( this, "death", NULL );
+	if ( !gameLocal.isClient ) {
+		idAFEntity_Base::DropAFs( this, "death", NULL );
+	}
 
 	RemoveAttachments();
 

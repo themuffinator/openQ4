@@ -1,0 +1,424 @@
+//----------------------------------------------------------------
+// AI_Network.cpp
+//
+// openQ4 MP-26: monsters on the wire.
+//
+// Quake 4 never sent a monster to a client: idAI and idActor wrote no snapshot
+// state, so a multiplayer client spawned by classname would have stood a
+// monster at the origin forever.  Horde needs every fighter to see every
+// monster, so a multiplayer server now writes, per monster:
+//
+//   - the physics origin and the facing yaw,
+//   - health, and whether it is dead, hidden or ragdolled,
+//   - its Horde marker (none, champion, boss),
+//   - the newest animation on each of the four animation channels: anim
+//     number, start time on the server clock, playback rate and whether it
+//     cycles.
+//
+// Positions and anim records are delta compressed like every other entity:
+// a monster standing still costs a few bits a snapshot.
+//
+// The client side is a replica that runs no AI.  It eases toward the server's
+// position, replays the animation channels from the same start times (a
+// client's game clock is the server's), runs only the presentational frame
+// commands (anim/Anim_Blend.cpp FrameCommandIsPresentation), and on death
+// starts its ragdoll from its own pose.  Ragdolls are presentation, so they
+// are never sent.
+//----------------------------------------------------------------
+
+#include "../../idlib/precompiled.h"
+#pragma hdrstop
+
+#include "../Game_local.h"
+#include "AI.h"
+
+// snapshot layout (protocol 2.42 entity block for idAI)
+static const int AI_NET_FLAG_DEAD		= BIT( 0 );
+static const int AI_NET_FLAG_HIDDEN		= BIT( 1 );
+static const int AI_NET_FLAG_RAGDOLL	= BIT( 2 );
+static const int AI_NET_FLAG_BITS		= 3;
+static const int AI_NET_MARKER_BITS		= 2;
+static const int AI_NET_ANIM_BITS		= 11;		// 2047 anims per model
+static const int AI_NET_MAX_ANIM		= ( 1 << AI_NET_ANIM_BITS ) - 1;
+
+// the channels a monster's animation is mirrored on
+static const int aiNetAnimChannels[ 4 ] = {
+	ANIMCHANNEL_ALL,
+	ANIMCHANNEL_TORSO,
+	ANIMCHANNEL_LEGS,
+	ANIMCHANNEL_HEAD,
+};
+
+// the replica's easing toward the server pose: a gap this large is a teleport
+static const float	AI_NET_SNAP_DISTANCE		= 192.0f;
+// milliseconds over which a replica closes its gap to the server's pose
+static const float	AI_NET_EASE_MSEC			= 50.0f;
+static const int	AI_NET_ANIM_BLEND_MSEC		= 120;
+static const int	AI_NET_PAIN_SOUND_GAP_MSEC	= 700;
+
+static const char * const AI_CHAMPION_OVERLAY	= "models/quaddamage_overlay";
+static const char * const AI_BOSS_OVERLAY		= "models/haste_overlay";
+
+/*
+================
+idAI::InitNetworkState
+================
+*/
+void idAI::InitNetworkState( void ) {
+	hordeMarker = HORDE_MARKER_NONE;
+	hordeDamageScale = 1.0f;
+	networkReplica = false;
+	netSnapPose = true;
+	netOrigin.Zero();
+	netYaw = 0.0f;
+	netFlags = 0;
+	netPainSoundTime = 0;
+	hordeMarkerOverlay = NULL;
+	for ( int i = 0; i < NET_ANIM_CHANNELS; i++ ) {
+		netAnims[ i ].anim = 0;
+		netAnims[ i ].startTime = 0;
+		netAnims[ i ].rate = 1.0f;
+		netAnims[ i ].cycle = false;
+		appliedNetAnims[ i ] = netAnims[ i ];
+	}
+}
+
+/*
+================
+idAI::SpawnNetworkReplica
+
+The client half of idAI::Spawn.  Just enough to stand, collide like the
+server's monster for prediction and hit effects, animate and ragdoll.
+================
+*/
+void idAI::SpawnNetworkReplica( void ) {
+	networkReplica = true;
+	netSnapPose = true;
+	// the client keeps a delta base only for network-synced entities; without
+	// the flag it drops the base the server deltas against and the snapshot
+	// stream falls out of step
+	fl.networkSync = true;
+
+	spawnArgs.GetInt( "team", "1", team );
+	animPrefix = spawnArgs.GetString( "animPrefix", "" );
+
+	// damage is decided by the server
+	fl.takedamage = false;
+
+	animator.RemoveOriginOffset( true );
+	SetCombatModel();
+
+	physicsObj.SetSelf( this );
+	physicsObj.SetClipModel( new idClipModel( GetPhysics()->GetClipModel() ), 1.0f );
+	physicsObj.SetMass( spawnArgs.GetFloat( "mass", "100" ) );
+	if ( spawnArgs.GetBool( "big_monster" ) ) {
+		physicsObj.SetContents( 0 );
+		physicsObj.SetClipMask( MASK_MONSTERSOLID & ~CONTENTS_BODY );
+	} else {
+		physicsObj.SetContents( use_combat_bbox ? ( CONTENTS_BODY | CONTENTS_SOLID ) : CONTENTS_BODY );
+		physicsObj.SetClipMask( MASK_MONSTERSOLID );
+	}
+	idVec3 gravity = spawnArgs.GetVector( "gravityDir", "0 0 -1" );
+	gravity *= g_gravity.GetFloat();
+	physicsObj.SetGravity( gravity );
+	physicsObj.SetOrigin( GetPhysics()->GetOrigin() );
+	SetPhysics( &physicsObj );
+
+	netOrigin = physicsObj.GetOrigin();
+	netYaw = viewAxis[ 0 ].ToYaw();
+	move.current_yaw = netYaw;
+	move.ideal_yaw = netYaw;
+
+	// ClientPredictionThink runs only for entities with think flags
+	BecomeActive( TH_THINK | TH_ANIMATE );
+}
+
+/*
+================
+idAI::SetHordeMarker
+================
+*/
+void idAI::SetHordeMarker( int marker ) {
+	hordeMarker = idMath::ClampInt( HORDE_MARKER_NONE, HORDE_MARKER_COUNT - 1, marker );
+	ApplyHordeMarkerOverlay();
+}
+
+/*
+================
+idAI::SetHordeDamageScale
+================
+*/
+void idAI::SetHordeDamageScale( float damageScale ) {
+	hordeDamageScale = idMath::ClampFloat( 0.1f, 10.0f, damageScale );
+}
+
+/*
+================
+idAI::ApplyHordeMarkerOverlay
+
+Champions wear the quad damage shell and bosses the haste shell, the same
+overlays players carry, so the marker reads at a glance in any light.  The
+marker sits under the freeze and Retch overlays, which outrank it while they
+last (UpdateStatusOverlay).
+================
+*/
+void idAI::ApplyHordeMarkerOverlay( void ) {
+	const idMaterial *wanted = NULL;
+	if ( hordeMarker == HORDE_MARKER_CHAMPION ) {
+		wanted = declManager->FindMaterial( AI_CHAMPION_OVERLAY, false );
+	} else if ( hordeMarker == HORDE_MARKER_BOSS ) {
+		wanted = declManager->FindMaterial( AI_BOSS_OVERLAY, false );
+	}
+	if ( wanted == hordeMarkerOverlay ) {
+		return;
+	}
+	if ( statusBaseOverlay == hordeMarkerOverlay ) {
+		statusBaseOverlay = wanted;
+	}
+	hordeMarkerOverlay = wanted;
+	UpdateStatusOverlay();
+}
+
+/*
+================
+idAI::WriteToSnapshot
+================
+*/
+void idAI::WriteToSnapshot( idBitMsgDelta &msg ) const {
+	const idVec3 origin = GetPhysics()->GetOrigin();
+	msg.WriteFloat( origin.x );
+	msg.WriteFloat( origin.y );
+	msg.WriteFloat( origin.z );
+	// unsigned: a yaw past 180 degrees encodes above a signed short's range
+	msg.WriteBits( ANGLE2SHORT( move.current_yaw ) & 0xffff, 16 );
+	msg.WriteShort( idMath::ClampInt( -32768, 32767, health ) );
+
+	int flags = 0;
+	if ( aifl.dead || health <= 0 ) {
+		flags |= AI_NET_FLAG_DEAD;
+	}
+	if ( IsHidden() ) {
+		flags |= AI_NET_FLAG_HIDDEN;
+	}
+	if ( af.IsActive() ) {
+		flags |= AI_NET_FLAG_RAGDOLL;
+	}
+	msg.WriteBits( flags, AI_NET_FLAG_BITS );
+	msg.WriteBits( hordeMarker, AI_NET_MARKER_BITS );
+
+	idAnimator *anims = const_cast< idAnimator * >( &animator );
+	for ( int i = 0; i < NET_ANIM_CHANNELS; i++ ) {
+		const idAnimBlend *blend = anims->CurrentAnim( aiNetAnimChannels[ i ] );
+		int anim = blend != NULL ? blend->AnimNum() : 0;
+		if ( anim < 0 || anim > AI_NET_MAX_ANIM ) {
+			anim = 0;
+		}
+		msg.WriteBits( anim, AI_NET_ANIM_BITS );
+		if ( anim == 0 ) {
+			continue;
+		}
+		msg.WriteBits( blend->GetCycleCount() < 0 ? 1 : 0, 1 );
+		msg.WriteLong( blend->GetStartTime() );
+		msg.WriteFloat( blend->GetPlaybackRate() );
+	}
+}
+
+/*
+================
+idAI::ReadFromSnapshot
+================
+*/
+void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
+	idVec3 origin;
+	origin.x = msg.ReadFloat();
+	origin.y = msg.ReadFloat();
+	origin.z = msg.ReadFloat();
+	const float yaw = idMath::AngleNormalize180( SHORT2ANGLE( msg.ReadBits( 16 ) ) );
+	const int newHealth = msg.ReadShort();
+	const int flags = msg.ReadBits( AI_NET_FLAG_BITS );
+	const int marker = msg.ReadBits( AI_NET_MARKER_BITS );
+
+	for ( int i = 0; i < NET_ANIM_CHANNELS; i++ ) {
+		netAnimState_t &state = netAnims[ i ];
+		state.anim = msg.ReadBits( AI_NET_ANIM_BITS );
+		if ( state.anim == 0 ) {
+			state.cycle = false;
+			state.startTime = 0;
+			state.rate = 1.0f;
+			continue;
+		}
+		state.cycle = msg.ReadBits( 1 ) != 0;
+		state.startTime = msg.ReadLong();
+		state.rate = msg.ReadFloat();
+		if ( !( state.rate > 0.0f ) || state.rate > 16.0f ) {
+			state.rate = 1.0f;
+		}
+		if ( state.anim >= animator.NumAnims() ) {
+			state.anim = 0;
+		}
+	}
+
+	if ( !networkReplica ) {
+		// a listen server's own monster, or a demo reader with no replica set up
+		return;
+	}
+
+	netOrigin = origin;
+	netYaw = yaw;
+
+	// pain and death are server decisions with sounds of their own; a replica
+	// hears them from the health and life state it is sent
+	const bool wasDead = ( netFlags & AI_NET_FLAG_DEAD ) != 0;
+	const bool dead = ( flags & AI_NET_FLAG_DEAD ) != 0;
+	if ( !netSnapPose ) {
+		if ( dead && !wasDead ) {
+			StartSound( "snd_death", SND_CHANNEL_VOICE, 0, false, NULL );
+		} else if ( !dead && newHealth < health && gameLocal.time >= netPainSoundTime ) {
+			StartSound( "snd_pain_medium", SND_CHANNEL_VOICE, 0, false, NULL );
+			netPainSoundTime = gameLocal.time + AI_NET_PAIN_SOUND_GAP_MSEC;
+		}
+	}
+	health = newHealth;
+	aifl.dead = dead;
+
+	if ( ( flags & AI_NET_FLAG_HIDDEN ) != 0 ) {
+		if ( !IsHidden() ) {
+			idEntity::Hide();
+			physicsObj.SetContents( 0 );
+		}
+	} else if ( IsHidden() && !dead ) {
+		idEntity::Show();
+	}
+
+	// a corpse no longer blocks or takes hits on the client either
+	if ( dead && !wasDead ) {
+		physicsObj.SetContents( 0 );
+		if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 ) {
+			StartRagdoll();
+		}
+	} else if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 && !af.IsActive() ) {
+		StartRagdoll();
+	}
+	netFlags = flags;
+
+	if ( marker != hordeMarker ) {
+		SetHordeMarker( marker );
+	}
+
+	if ( netSnapPose ) {
+		physicsObj.SetOrigin( netOrigin );
+		move.current_yaw = netYaw;
+		viewAxis = idAngles( 0.0f, netYaw, 0.0f ).ToMat3();
+		ApplyNetworkAnimations( true );
+		UpdateVisuals();
+		netSnapPose = false;
+	}
+}
+
+/*
+================
+idAI::ApplyNetworkAnimations
+
+Starts each channel's newest server animation at the server's start time.
+A channel the server has cleared is faded out.
+================
+*/
+void idAI::ApplyNetworkAnimations( bool snap ) {
+	const int blend = snap ? 0 : AI_NET_ANIM_BLEND_MSEC;
+	for ( int i = 0; i < NET_ANIM_CHANNELS; i++ ) {
+		const netAnimState_t &want = netAnims[ i ];
+		netAnimState_t &have = appliedNetAnims[ i ];
+		if ( want == have ) {
+			continue;
+		}
+		const int channel = aiNetAnimChannels[ i ];
+		if ( want.anim <= 0 ) {
+			animator.Clear( channel, gameLocal.time, blend );
+		} else {
+			// the start time is on the server clock, which a client shares, so a
+			// late snapshot joins the animation where the server already is
+			const int start = Min( want.startTime, gameLocal.time );
+			if ( want.anim != have.anim || want.cycle != have.cycle || want.startTime != have.startTime ) {
+				if ( want.cycle ) {
+					animator.CycleAnim( channel, want.anim, start, blend );
+				} else {
+					animator.PlayAnim( channel, want.anim, start, blend );
+				}
+			}
+			idAnimBlend *current = animator.CurrentAnim( channel );
+			if ( current != NULL && current->GetPlaybackRate() != want.rate ) {
+				current->SetPlaybackRate( gameLocal.time, want.rate );
+			}
+		}
+		have = want;
+	}
+}
+
+/*
+================
+idAI::ClientPredictionThink
+================
+*/
+void idAI::ClientPredictionThink( void ) {
+	if ( !networkReplica ) {
+		idActor::ClientPredictionThink();
+		return;
+	}
+
+	// a ragdoll is the client's own presentation from here on
+	if ( af.IsActive() ) {
+		RunPhysics();
+		UpdateAnimation();
+		Present();
+		return;
+	}
+
+	idVec3 current = physicsObj.GetOrigin();
+	const idVec3 delta = netOrigin - current;
+	if ( delta.LengthSqr() > Square( AI_NET_SNAP_DISTANCE ) ) {
+		current = netOrigin;
+	} else {
+		const float fraction = idMath::ClampFloat( 0.0f, 1.0f, gameLocal.GetMSec() / AI_NET_EASE_MSEC );
+		current += delta * fraction;
+	}
+	if ( current != physicsObj.GetOrigin() ) {
+		physicsObj.SetOrigin( current );
+	}
+
+	const float yawDelta = idMath::AngleNormalize180( netYaw - move.current_yaw );
+	const float yawFraction = idMath::ClampFloat( 0.0f, 1.0f, gameLocal.GetMSec() / AI_NET_EASE_MSEC );
+	move.current_yaw = idMath::AngleNormalize180( move.current_yaw + yawDelta * yawFraction );
+	viewAxis = idAngles( 0.0f, move.current_yaw, 0.0f ).ToMat3();
+
+	ApplyNetworkAnimations( false );
+	UpdateAnimation();
+	Present();
+}
+
+/*
+================
+idAI::ClientStale
+
+Out of this client's PVS: keep the replica but stop drawing and colliding with
+it until the server sends it again, then place it outright.
+================
+*/
+bool idAI::ClientStale( void ) {
+	if ( !networkReplica ) {
+		return idActor::ClientStale();
+	}
+	netSnapPose = true;
+	return idActor::ClientStale();
+}
+
+/*
+================
+idAI::ClientUnstale
+================
+*/
+void idAI::ClientUnstale( void ) {
+	idActor::ClientUnstale();
+	if ( networkReplica && !aifl.dead && !( netFlags & AI_NET_FLAG_HIDDEN ) ) {
+		UpdateVisuals();
+	}
+}

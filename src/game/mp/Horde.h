@@ -1,0 +1,164 @@
+//----------------------------------------------------------------
+// Horde.h
+//
+// openQ4 MP-26: Horde, a co-operative wave mode against Quake 4's Strogg.
+//
+// Every player fights on the Marine side against waves of server-spawned
+// monsters.  A wave is a round of the round machine (rvRoundGameState): it
+// counts down, goes live, and ends either cleared - everything it was going to
+// send is dead - or lost, when every fighter is out of lives.  A finite run
+// (si_hordeWaves) is won by clearing its last wave; an endless run (0) lasts
+// until the fighters fall.
+//
+// What a wave contains is decided by the asset-free director in
+// HordeDirector.h.  This class decides where monsters come from, keeps
+// count, hands out lives, rallies and drops, and tells the players.
+//
+// The Awakening: with si_hordeAwakening set and The Awakening's content
+// mounted on the server, its Strogg join the roster and its bosses the boss
+// table.  Mounting it changes the decl set every client must share, so such a
+// server runs over q4xbase and clients without The Awakening are refused at
+// connect (framework/async/AsyncClient.cpp); see docs/user/horde.md.
+//----------------------------------------------------------------
+
+#ifndef __MP_HORDE_H__
+#define __MP_HORDE_H__
+
+#include "RoundGameState.h"
+#include "HordeDirector.h"
+
+class idAI;
+
+class rvHordeGameState : public rvRoundGameState {
+public:
+					rvHordeGameState( bool allocPrevious = true );
+
+	virtual void	Clear( void );
+	virtual void	Run( void );
+	virtual bool	NewState( mpGameState_t newState );
+	virtual void	GameStateChanged( void );
+
+	virtual void	SendState( const idMessageSender &sender, int clientNum = -1 );
+	virtual void	ReceiveState( const idBitMsg& msg );
+	virtual void	SendInitialState( const idMessageSender &sender, int clientNum );
+	virtual void	PackState( idBitMsg& outMsg );
+	virtual void	UnpackState( const idBitMsg& inMsg );
+
+	virtual void	ClientDisconnect( idPlayer* player );
+	virtual bool	AllowRespawn( idPlayer* player );
+	virtual void	PlayerDeath( idPlayer* dead, idPlayer* killer );
+
+	// server: a monster this mode owns has died
+	void			MonsterKilled( idAI* monster, idEntity* attacker );
+	// server: console helpers for testing and hosting (hordeKillAll, hordeSkipWave)
+	void			KillAllMonsters( void );
+
+	// replicated for the HUD and scoreboard
+	int				GetWave( void ) const				{ return roundNumber; }
+	int				GetMonstersAlive( void ) const		{ return monstersAlive; }
+	bool			IsWaveSpawning( void ) const		{ return waveSpawning; }
+	int				GetWaveBoss( void ) const			{ return waveBoss; }
+	int				GetWaveTheme( void ) const			{ return waveTheme; }
+	int				GetLives( int clientNum ) const;
+	// text for the HUD's round line: "WAVE 3 - 12 MONSTERS"
+	idStr			HudWaveText( void ) const;
+
+	bool				operator==( const rvHordeGameState& rhs ) const;
+	rvHordeGameState&	operator=( const rvHordeGameState& rhs );
+
+	virtual	bool	IsType( gameStateType_t type ) const;
+	static gameStateType_t GetClassType( void );
+
+	// the AAS hulls Horde's roster paths with, compiled for a map that ships
+	// none (Game_local.cpp, before the map's collision loads)
+	// true when it compiled anything, which leaves the collision manager
+	// holding a world model the compiler loaded and freed
+	static bool		EnsureNavigation( const char *mapName );
+	// server and client: load every roster entry's media with the map
+	static void		PrecacheRoster( void );
+
+protected:
+	virtual void	RoundBegin( void );
+	virtual void	PrepareNextRound( void );
+	virtual void	RoundEnd( int winningTeam );
+	virtual bool	CheckRoundEnd( int &winningTeam );
+	virtual int		ResolveRoundTimeout( void );
+	virtual bool	CheckMatchEnd( int &winningTeam );
+	virtual bool	IsEliminationMode( void ) const { return true; }
+	virtual bool	PlayerIsAlive( idPlayer* player ) const;
+	virtual int		RoundTimeLimitSeconds( void ) const { return 0; }
+	virtual void	AwardRound( int winningTeam );
+	virtual void	ResetRound( void );
+
+private:
+	struct hordeMonster_t {
+		// a spawn id rather than an idEntityPtr, whose copy assignment takes a
+		// non-const reference and so cannot live in an idList
+		int					spawnId;
+		idAI *				Monster( void ) const {
+			idEntityPtr<idAI> ptr;
+			return ptr.SetSpawnId( spawnId ) ? ptr.GetEntity() : NULL;
+		}
+		int					type;			// monsterTypes index, -1 for a boss
+		int					boss;			// bossProfiles index, -1 otherwise
+		bool				champion;
+		bool				counted;		// counts toward the wave
+		int					deathTime;		// 0 while alive
+		int					lastProgressTime;
+		idVec3				lastProgressOrigin;
+	};
+
+	void			ReadSettings( void );
+	void			ComputeAvailability( void );
+	float			MapScale( void );
+	int				CountFighters( void ) const;
+	void			RunDirector( void );
+	bool			SpawnNext( void );
+	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion );
+	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
+	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
+	void			UpdateMonsters( void );
+	void			RecoverStalls( void );
+	void			RemoveMonsters( bool everything );
+	void			GrantLives( void );
+	void			Rally( void );
+	void			DropReward( idAI *monster, const hordeMonster_t &record );
+	void			AnnounceWave( void );
+	hordeMonster_t *FindRecord( idAI *monster );
+
+	// director state (server)
+	horde::settings_t		settings;
+	horde::availability_t	avail;
+	horde::random_t			rng;
+	horde::championState_t	champions;
+	horde::wavePlan_t		plan;
+	bool					availabilityReady;
+	bool					runStarted;
+	bool					bossPending;
+	int						bossFailures;
+	int						lastTheme;
+	int						lastBoss;
+	int						nextSpawnTime;
+	int						lastDamageTime;		// last time any monster was hurt, for stall recovery
+	int						stallRecoveries;
+	float					mapScale;
+	int						fightersAtWaveStart;
+	idList<hordeMonster_t>	monsters;
+
+	// per player (server)
+	int						waveKills[ MAX_CLIENTS ];
+	int						waveDeaths[ MAX_CLIENTS ];
+	int						killsTowardRally;
+	int						ralliesThisWave;
+
+	// replicated
+	int						monstersAlive;
+	bool					waveSpawning;
+	int						waveBoss;			// bossProfiles index on a boss wave, else -1
+	int						waveTheme;
+	int						lives[ MAX_CLIENTS ];
+
+	static gameStateType_t type;
+};
+
+#endif // __MP_HORDE_H__

@@ -443,6 +443,7 @@ const int MAX_TEAM_POWERUPS = 5;
 // openQ4: gametypes carried over from Quake Live
 #include "mp/RoundGameState.h"
 #include "mp/RoundModes.h"
+#include "mp/Horde.h"
 #include "mp/Duel.h"
 
 typedef struct mpChatLine_s {
@@ -509,6 +510,10 @@ public:
 
 	// updates frag counts and potentially ends the match in sudden death
 	void			PlayerDeath( idPlayer *dead, idPlayer *killer, int methodOfDeath );
+	// openQ4 MP-26: a server monster died; Horde scores and counts it
+	void			MonsterKilled( idAI *monster, idEntity *attacker );
+	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL
+	rvHordeGameState *	GetHordeState( void ) const;
 
 	void			AddChatLine( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	void			PrintChatLine( const char *message, const bool teamChat );

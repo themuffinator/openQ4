@@ -53,6 +53,37 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   groups and OpenGL captures of every tab ([record](ui/create-server-audit.md)).
 - [ ] Vulkan and portrait captures; Horde's rows once its game type lands.
 
+## Horde, co-operative waves against the Strogg (MP-26), 30 November 2026
+
+- [x] New game type **Horde** (`si_gameType Horde`): every player on the
+  Marine side against server-spawned Quake 4 Strogg, in waves that count down,
+  go live and end cleared or lost. Lives per wave (`si_hordeLives`), one rally
+  per wave, finite runs (`si_hordeWaves`, 12 by default) and endless runs (0).
+- [x] A wave director after Muff Mode's Horde: a growing budget that tapers
+  past wave 12, fighter and map scaling, bursts and rests, an alive cap, new
+  Strogg types featured on their first wave, champions with a quad shell, swarm
+  / melee / heavy themed waves and a boss every sixth wave (shielded Gladiator,
+  Heavy Hover Tank, Network Guardian, Makron). Contract:
+  `openq4-horde-director` (native, fixed seeds).
+- [x] Monsters reach clients: pose, health, life state, champion/boss marker
+  and animation channels in the snapshot; clients run a replica that animates,
+  plays its sounds and effects and ragdolls locally.
+- [x] Stock multiplayer maps get monster navigation built once and saved on
+  the first Horde load (`aasEnsure`, `g_hordeBuildNav`).
+- [x] Horde over The Awakening (`si_hordeAwakening 1`): The Awakening's Strogg
+  and two bosses join; the browser hides such servers from players without The
+  Awakening and a direct connect is refused with the reason.
+- [x] Strings in all twelve languages; Horde in the host, vote and browser
+  game-type lists.
+- [x] Evidence: `mp_horde_smoke.py` on a headless dedicated server with a
+  hidden-window OpenGL client, three waves on q4dm1, no snapshot errors; over
+  The Awakening, 19 of 19 roster types and two waves with a following client;
+  a client without The Awakening is refused with the localized reason.
+- [ ] Bots that hunt monsters, spawn anchors, the measured alive cap, the
+  retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
+  Linux, The Awakening from packed (not loose) content and people playing a
+  run (MP-26).
+
 ## Match commands after CPMA, Muff Mode and Q4MAX (MP-12), 30 November 2026
 
 - [x] Team locks on every server: `lock`/`unlock` for a player's own team
@@ -64,7 +95,7 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   the player.
 - [x] Operator commands for the host, the console and a logged-in admin, who
   runs a casual match while playing too: `abort`, `allready`, `setteam`,
-  `shuffle`, `resetmatch`, `nextmap`, `setmap`, `forcevote`; each admin use is
+  `shuffle`, `resetmatch`, `serverNextMap`, `setmap`, `forcevote`; each admin use is
   in the admin log as `match`. A managed match refuses them from an admin.
 - [x] `players` lists everyone with slot, team and ready state.
 - [x] Evidence: `mp_match_commands_contract.py`, the native moderation test's

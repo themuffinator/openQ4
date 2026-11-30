@@ -1532,7 +1532,8 @@ static bool MapSupportsStartServerGameType( const idDict *dict, const char *game
 			MapDeclSupports( dict, "Tourney" ) ||
 			MapDeclSupports( dict, "Arena CTF" );
 	}
-	if ( !idStr::Icmp( gameType, "Duel" ) ) {
+	// openQ4 MP-26: Horde plays on the deathmatch maps
+	if ( !idStr::Icmp( gameType, "Duel" ) || !idStr::Icmp( gameType, "Horde" ) ) {
 		return MapDeclSupports( dict, "DM" );
 	}
 	if ( !idStr::Icmp( gameType, "Clan Arena" ) ||
@@ -6966,7 +6967,7 @@ static const char *const RETAINED_CREATE_SERVER_GUI = "guis/menu/createserver.ru
 static const int RETAINED_CREATE_MAP_ROWS = 64;
 static const char *const RETAINED_CREATE_GAMETYPES[] = {
 	"DM", "Tourney", "Team DM", "CTF", "Arena CTF", "DeadZone", "Duel", "Clan Arena", "Freeze Tag", "Red Rover", "One Flag CTF",
-	"Arena One Flag CTF"
+	"Arena One Flag CTF", "Horde"
 };
 static const int RETAINED_CREATE_GAMETYPE_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_GAMETYPES ) / sizeof( RETAINED_CREATE_GAMETYPES[0] ) );
 // Each setting the page offers: the verb its control asks with

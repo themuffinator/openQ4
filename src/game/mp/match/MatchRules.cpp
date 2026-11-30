@@ -59,11 +59,17 @@ static const uint32_t MP_RULE_MODES_TIMEOUT =
 	MP_RULE_MODES_TEAM |
 	MP_RULE_GAME_BIT( GAME_DUEL );
 
+// openQ4 MP-26: co-operative modes play casually only. No competitive profile
+// offers them, so the casual profile is the one they recommend.
+static const uint32_t MP_RULE_MODES_COOP =
+	MP_RULE_GAME_BIT( GAME_HORDE );
+
 static const uint32_t MP_RULE_MODES_ALL_PUBLIC =
 	MP_RULE_MODES_FRAG |
 	MP_RULE_MODES_CAPTURE |
 	MP_RULE_GAME_BIT( GAME_DEADZONE ) |
-	MP_RULE_MODES_ROUND;
+	MP_RULE_MODES_ROUND |
+	MP_RULE_MODES_COOP;
 
 static bool ValidateAnyField( const mpMatchRulesDraft &draft,
 	const mpMatchRulesValidationContext_t &context, mpRuleValidationFailure_t &failure );
@@ -100,7 +106,8 @@ static const mpRuleEnumValueDescriptor_t gameTypeValues[] = {
 	{ GAME_DUEL,           "Duel",                  "#str_41300" },
 	{ GAME_CA,             "Clan Arena",            "#str_41301" },
 	{ GAME_FREEZETAG,      "Freeze Tag",            "#str_41302" },
-	{ GAME_REDROVER,       "Red Rover",             "#str_41303" }
+	{ GAME_REDROVER,       "Red Rover",             "#str_41303" },
+	{ GAME_HORDE,          "Horde",                 "#str_41308" }
 };
 
 static const mpRuleEnumValueDescriptor_t readinessValues[] = {
@@ -133,7 +140,7 @@ static const mpRuleEnumValueDescriptor_t timeoutResumeValues[] = {
 
 static const mpRuleFieldDescriptor_t ruleFields[] = {
 	MP_RULE_FIELD( MP_RULE_GAME_TYPE, "game_type", MP_RULE_TYPE_ENUM,
-		GAME_DM, GAME_REDROVER, GAME_DM, gameTypeValues, MP_RULE_MODES_ALL_PUBLIC, MP_RULE_FROZEN_REJECT,
+		GAME_DM, GAME_HORDE, GAME_DM, gameTypeValues, MP_RULE_MODES_ALL_PUBLIC, MP_RULE_FROZEN_REJECT,
 		"#str_41600", "#str_41601", ValidateGameTypeField ),
 	MP_RULE_FIELD( MP_RULE_MANAGED_MATCH, "managed_match", MP_RULE_TYPE_BOOL,
 		0, 1, 0, NULL, MP_RULE_MODES_ALL_PUBLIC, MP_RULE_FROZEN_STAGE,
@@ -244,7 +251,7 @@ static const mpRuleFieldDescriptor_t ruleFields[] = {
 
 static_assert( MP_RULE_ARRAY_COUNT( ruleFields ) == MP_RULE_FIELD_COUNT,
 	"every stable match-rule field requires exactly one descriptor" );
-static_assert( MP_RULE_ARRAY_COUNT( gameTypeValues ) == 12,
+static_assert( MP_RULE_ARRAY_COUNT( gameTypeValues ) == 13,
 	"the match-rule game type enum must list exactly the supported public modes" );
 
 typedef struct mpRuleProfileOverride_s {
@@ -711,6 +718,7 @@ mpMatchProfileId_t MPRecommendedMatchProfileForGameType( int gameType ) {
 		case GAME_CA:
 		case GAME_FREEZETAG:
 		case GAME_REDROVER:       return MP_MATCH_PROFILE_COMPETITIVE_ROUND;
+		case GAME_HORDE:          return MP_MATCH_PROFILE_CASUAL;
 		default:                  return MP_MATCH_PROFILE_CUSTOM;
 	}
 }
@@ -860,6 +868,14 @@ bool MPValidateMatchRulesDescriptorTable( mpRuleValidationFailure_t &failure ) {
 			continue;
 		}
 		const mpMatchProfileId_t recommended = MPRecommendedMatchProfileForGameType( gameType );
+		// a co-operative mode recommends the casual profile and only it
+		if ( ModeInMask( gameType, MP_RULE_MODES_COOP ) ) {
+			if ( recommended != MP_MATCH_PROFILE_CASUAL ) {
+				SetFailure( failure, MP_RULE_ERROR_DESCRIPTOR_TABLE, MP_RULE_GAME_TYPE, gameType );
+				return false;
+			}
+			continue;
+		}
 		if ( !IsKnownProfile( recommended ) || recommended == MP_MATCH_PROFILE_CASUAL ||
 				!ModeInMask( gameType, profileDefinitions[ recommended ].descriptor.applicableGameTypes ) ) {
 			SetFailure( failure, MP_RULE_ERROR_DESCRIPTOR_TABLE, MP_RULE_GAME_TYPE, gameType );

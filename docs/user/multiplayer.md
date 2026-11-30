@@ -114,9 +114,12 @@ dedicated server.
 | Clan Arena | `Clan Arena` | Rounds of team elimination. Everyone starts each round with every weapon, full ammunition and armour, and there are no pickups. |
 | Freeze Tag | `Freeze Tag` | Rounds of team elimination where a kill freezes the victim and team mates can thaw them. Freeze the whole other team to win the round. |
 | Red Rover | `Red Rover` | A player you kill joins your team. The round ends when one side is empty, and players are ranked on their own scores. |
+| Horde | `Horde` | Everyone together against waves of Strogg, with boss waves and champions. Clear every wave to win. See [Horde](horde.md). |
 
 Duel, Clan Arena, Freeze Tag and Red Rover come from Quake Live and play on
-the stock Quake 4 maps. Overload, Harvester, Domination and Attack & Defend
+the stock Quake 4 maps. Horde is co-operative and also plays on the stock
+deathmatch maps; it can add The Awakening's Strogg when every player has it
+installed. Overload, Harvester, Domination and Attack & Defend
 are not finished, so openQ4 hides them from hosting, voting and the server
 browser's filters. [Match rules](#match-rules) explains how matches start and
 end in each mode.
@@ -394,7 +397,7 @@ console run the match:
 | `setteam <slot\|name> <marine\|strogg\|spectator>` | Host, admin, console | Move a player, past a team lock and the automatic balance |
 | `shuffle` | Host, admin, console | Shuffle the teams |
 | `resetmatch` | Host, admin, console | Restart the map into warmup |
-| `nextmap`, `setmap <map>` | Host, admin, console | Change to the next map, or to a map of the server's map database |
+| `serverNextMap`, `setmap <map>` | Host, admin, console | Change to the next map, or to a map of the server's map database |
 | `forcevote yes\|no` | Host, admin, console | Pass or fail the vote running now |
 
 - **Team locks.** A locked team takes nobody new, in any phase: a spectator
@@ -411,7 +414,7 @@ console run the match:
   admin log. An admin cannot move the host or another admin with `setteam`.
 - **Managed matches** keep their own rules: Match Control's roles and
   proposals run them there, and `allready`, `setteam`, `shuffle`,
-  `resetmatch`, `nextmap`, `setmap` and `forcevote` from an admin are refused.
+  `resetmatch`, `serverNextMap`, `setmap` and `forcevote` from an admin are refused.
 
 ## Match rules
 

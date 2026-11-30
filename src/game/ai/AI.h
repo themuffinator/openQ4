@@ -609,12 +609,76 @@ public:
 	bool					ApplyRetchBuff( idAI *owner, float dealt, float taken, const idMaterial *overlay );
 	void					ClearRetchBuff( idAI *owner );
 	idAI *					GetRetchBuffOwner( void ) const { return retchBuffOwner.GetEntity(); }
-	virtual float			GetDamageDealtScale( void ) const { return idActor::GetDamageDealtScale() * retchDamageDealt; }
+	virtual float			GetDamageDealtScale( void ) const { return idActor::GetDamageDealtScale() * retchDamageDealt * hordeDamageScale; }
 	virtual float			GetDamageTakenScale( void ) const { return idActor::GetDamageTakenScale() * retchDamageTaken; }
 							// "onlyTarget": the only entities this AI may take as an enemy
 	bool					IsAllowedTarget					( const idEntity *ent ) const;
 
-	void					InitNonPersistentSpawnArgs		( void );	
+	void					InitNonPersistentSpawnArgs		( void );
+
+	/*
+	===============================================================================
+		openQ4 MP-26: monsters on the wire (ai/AI_Network.cpp)
+
+		A multiplayer server runs the real AI and writes each monster's pose,
+		health, life state, Horde marker and animation channels to the
+		snapshot. A client spawns a light replica that thinks nothing: it eases
+		toward the server's position, mirrors the animation channels, runs
+		only the presentational frame commands (sounds, effects, footsteps) and
+		ragdolls locally on death.
+	===============================================================================
+	*/
+public:
+	enum hordeMarker_t {
+		HORDE_MARKER_NONE = 0,
+		HORDE_MARKER_CHAMPION,
+		HORDE_MARKER_BOSS,
+		HORDE_MARKER_COUNT
+	};
+
+	virtual void			WriteToSnapshot					( idBitMsgDelta &msg ) const;
+	virtual void			ReadFromSnapshot				( const idBitMsgDelta &msg );
+	virtual void			ClientPredictionThink			( void );
+	virtual bool			ClientStale						( void );
+	virtual void			ClientUnstale					( void );
+
+	void					SetHordeMarker					( int marker );
+	int						GetHordeMarker					( void ) const { return hordeMarker; }
+	// Horde scales a champion's or boss's damage
+	void					SetHordeDamageScale				( float damageScale );
+	float					GetHordeDamageScale				( void ) const { return hordeDamageScale; }
+	// this entity is a client's copy of a server monster
+	bool					IsNetworkReplica				( void ) const { return networkReplica; }
+
+protected:
+	void					InitNetworkState				( void );
+	void					SpawnNetworkReplica				( void );
+	void					ApplyNetworkAnimations			( bool snap );
+	void					ApplyHordeMarkerOverlay			( void );
+
+	static const int		NET_ANIM_CHANNELS = 4;
+	struct netAnimState_t {
+		int					anim;
+		int					startTime;
+		float				rate;
+		bool				cycle;
+		bool				operator==( const netAnimState_t &other ) const {
+			return anim == other.anim && startTime == other.startTime && rate == other.rate && cycle == other.cycle;
+		}
+		bool				operator!=( const netAnimState_t &other ) const { return !( *this == other ); }
+	};
+
+	int						hordeMarker;
+	float					hordeDamageScale;
+	bool					networkReplica;
+	bool					netSnapPose;			// next pose read places the replica outright
+	idVec3					netOrigin;
+	float					netYaw;
+	int						netFlags;
+	int						netPainSoundTime;
+	netAnimState_t			netAnims[ NET_ANIM_CHANNELS ];
+	netAnimState_t			appliedNetAnims[ NET_ANIM_CHANNELS ];
+	const idMaterial *		hordeMarkerOverlay;
 
 	/*
 	===============================================================================

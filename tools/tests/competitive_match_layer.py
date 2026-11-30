@@ -15,7 +15,7 @@ GAME_ROOT = Path(
 
 PUBLIC_VALUES = (
     "DM;Tourney;Team DM;CTF;Arena CTF;DeadZone;Duel;Clan Arena;"
-    "Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF"
+    "Freeze Tag;Red Rover;One Flag CTF;Arena One Flag CTF;Horde"
 )
 PUBLIC_TOKENS = [
     "DM",
@@ -30,6 +30,7 @@ PUBLIC_TOKENS = [
     "Red Rover",
     "One Flag CTF",
     "Arena One Flag CTF",
+    "Horde",
 ]
 HIDDEN_TOKENS = ["Overload", "Harvester", "Domination", "Attack Defend"]
 MATCH_CONTEXT_TEXT_STATES = (

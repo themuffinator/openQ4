@@ -1117,6 +1117,75 @@ void RunAAS_f( const idCmdArgs &args ) {
 
 /*
 ============
+AASEnsure_f
+
+openQ4 MP-26: compiles the AAS hulls a map lacks, and only those, into the save
+path.  Quake 4 shipped no navigation for its multiplayer maps; a Horde server
+asks for the hulls its roster paths with while the map loads, before the game
+loads the map's collision, and every later load finds the cached files.
+
+Unlike runAAS it is not a tool command: a multiplayer server issues it during
+its own map load, where tool commands are refused without cheats.  It floods
+from the player spawns, as a map without monster placements needs.
+============
+*/
+void AASEnsure_f( const idCmdArgs &args ) {
+	if ( args.Argc() < 3 ) {
+		common->Printf( "aasEnsure <mapfile> <aas type> [aas type ...]\n"
+			"compiles the listed AAS types a map does not already have into the save path\n" );
+		return;
+	}
+
+	const idStr mapName = AAS_NormalizeMapName( args.Argv( 1 ) );
+	idStrList missing;
+	for ( int i = 2; i < args.Argc(); i++ ) {
+		const idStr typeName = args.Argv( i );
+		const idDict *settingsDict = AAS_GetSettingsDict( typeName );
+		if ( settingsDict == NULL ) {
+			common->Warning( "aasEnsure: unknown AAS type '%s'", typeName.c_str() );
+			continue;
+		}
+		idStr fileName = mapName;
+		fileName.SetFileExtension( settingsDict->GetString( "fileExtension", typeName.c_str() ) );
+		if ( fileSystem->ReadFile( fileName, NULL, NULL ) < 0 ) {
+			missing.AddUnique( typeName );
+		}
+	}
+	if ( missing.Num() == 0 ) {
+		return;
+	}
+
+	idStr mapFile = mapName;
+	mapFile.SetFileExtension( "map" );
+	if ( fileSystem->ReadFile( mapFile, NULL, NULL ) < 0 ) {
+		common->Warning( "aasEnsure: %s has no .map source; cannot compile its navigation", mapName.c_str() );
+		return;
+	}
+
+	common->Printf( "aasEnsure: compiling %d missing AAS type%s for %s\n", missing.Num(), missing.Num() == 1 ? "" : "s", mapName.c_str() );
+	const int startMsec = Sys_Milliseconds();
+	extern void Compiler_SetOutputOverride( const char *basePath );
+	Compiler_SetOutputOverride( "fs_savepath" );
+	for ( int i = 0; i < missing.Num(); i++ ) {
+		const idDict *settingsDict = AAS_GetSettingsDict( missing[ i ] );
+		idAASBuild aas;
+		idAASSettings settings;
+		settings.FromDict( missing[ i ], settingsDict );
+		settings.playerFlood = true;
+		// tactical features need a collision world of their own, and building
+		// one disconnects the running game (AAS_GenerateTacticalFeatures); a
+		// server mid-load has to keep it
+		settings.generateTacticalFeatures = false;
+		if ( !aas.Build( mapName, &settings ) ) {
+			common->Warning( "aasEnsure: compiling %s for %s failed", missing[ i ].c_str(), mapName.c_str() );
+		}
+	}
+	Compiler_SetOutputOverride( NULL );
+	common->Printf( "aasEnsure: %s done in %d ms\n", mapName.c_str(), Sys_Milliseconds() - startMsec );
+}
+
+/*
+============
 RunAASDir_f
 ============
 */

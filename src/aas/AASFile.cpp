@@ -38,7 +38,18 @@ If you have questions concerning this license or the applicable additional terms
 static idCVar com_compilerOutput( "com_compilerOutput", "fs_cdpath", CVAR_SYSTEM,
 	"where dmap and AAS write .proc and .aas files: fs_cdpath (beside the engine) or fs_savepath" );
 
+// openQ4 MP-26: aasEnsure writes a running server's navigation to the save
+// path whatever com_compilerOutput says; NULL when nothing overrides it
+static const char *compilerOutputOverride = NULL;
+
+void Compiler_SetOutputOverride( const char *basePath ) {
+	compilerOutputOverride = basePath;
+}
+
 const char *Compiler_OutputBasePath( void ) {
+	if ( compilerOutputOverride != NULL ) {
+		return compilerOutputOverride;
+	}
 	return idStr::Icmp( com_compilerOutput.GetString(), "fs_savepath" ) == 0 ? "fs_savepath" : "fs_cdpath";
 }
 

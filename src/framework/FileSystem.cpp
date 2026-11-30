@@ -6710,11 +6710,13 @@ void idFileSystemLocal::Startup( void ) {
 	// The Awakening is a single-player campaign. It mounts as the game itself
 	// (fs_game q4xbase) or as the base beneath a mod (fs_game <mod>,
 	// fs_game_base q4xbase), never for multiplayer or a dedicated server.
+	// openQ4 MP-26: the one multiplayer exception is Horde over The Awakening,
+	// on the server hosting it and on a client following that server
 #ifdef ID_DEDICATED
-    const bool awakeningAllowed = false;
+    const bool awakeningAllowed = FS_MultiplayerAwakeningAllowed();
 #else
-    const bool awakeningAllowed = !idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "singleplayer" ) &&
-        idStr::Icmp( cvarSystem->GetCVarString( "com_nextGameModule" ), "game_mp" );
+    const bool awakeningAllowed = ( !idStr::Icmp( cvarSystem->GetCVarString( "si_gameType" ), "singleplayer" ) &&
+        idStr::Icmp( cvarSystem->GetCVarString( "com_nextGameModule" ), "game_mp" ) ) || FS_MultiplayerAwakeningAllowed();
 #endif
     if ( !awakeningAllowed ) {
         if ( !idStr::Icmp( fs_game_base.GetString(), "q4xbase" ) ) fs_game_base.SetString( "" );

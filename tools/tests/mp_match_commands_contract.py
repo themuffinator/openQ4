@@ -4,7 +4,7 @@
 
 Players forfeit a Duel they are not winning, take Duel timeouts and lock their
 own team where the server allows it; the host, a logged-in admin and the
-console run the match: abort, allready, resetmatch, nextmap, setmap, setteam,
+console run the match: abort, allready, resetmatch, serverNextMap, setmap, setteam,
 shuffle, forcevote, team locks, pauses and a side's forfeit. The typed pieces
 go through the one match-operation pipeline; the others are bounded admin
 requests. A managed match keeps its own roles, proposals and roster.
@@ -144,11 +144,24 @@ def check_admin_requests() -> None:
 def check_commands_and_strings() -> None:
     cmds = read("src/game/gamesys/SysCmds.cpp")
     for name, handler in (("forfeit", "Forfeit_f"), ("lock", "TeamLock_f"), ("unlock", "TeamLock_f"), ("players", "Players_f"),
-                          ("abort", "MatchOperator_f"), ("resetmatch", "MatchOperator_f"), ("nextmap", "MatchOperator_f"),
+                          ("abort", "MatchOperator_f"), ("resetmatch", "MatchOperator_f"),
                           ("setmap", "MatchOperator_f"), ("setteam", "MatchOperator_f"), ("shuffle", "MatchOperator_f"),
                           ("forcevote", "MatchOperator_f"), ("allready", "MatchOperator_f")):
         require(re.search(rf'AddCommand\( "{name}",\s*idMultiplayerGame::{handler},', cmds) is not None, f"{name} is registered")
     require('MP_MATCHCMD lock_marine=%d lock_strogg=%d' in cmds, "the state report shows the locks")
+    # Command lookup ignores case: a game command must never take an engine
+    # command's name (the game's nextmap once replaced the engine's nextMap,
+    # which a server runs for its own map changes).
+    engine = set()
+    for path in (ROOT / "src/framework").rglob("*.cpp"):
+        engine |= {name.lower() for name in re.findall(r'AddCommand\(\s*"(\w+)"', path.read_text(encoding="utf-8", errors="replace"))}
+    game = {name.lower() for name in re.findall(r'AddCommand\(\s*"(\w+)"', cmds)}
+    added = {"forfeit", "lock", "unlock", "players", "abort", "resetmatch", "setmap", "setteam", "shuffle", "forcevote", "allready"}
+    require("nextmap" in engine and not (added & engine), f"match commands shadow engine commands: {sorted(added & engine)}")
+    require(not re.search(r'AddCommand\(\s*"nextmap"', cmds), "the game registers no nextmap: it would shadow the engine's nextMap")
+    forward = read("src/game/Game_local.cpp")
+    forward = forward[forward.index("void idGameLocal::NextMap_f( const idCmdArgs &args ) {"):][:900]
+    require("idMultiplayerGame::MatchOperator_f( args );" in forward, "serverNextMap on a client is an admin's request")
     for language in LANGUAGES:
         table = read(f"content/baseoq4/pak0/strings/{language}_openq4.lang")
         for string in STRING_IDS:

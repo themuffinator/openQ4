@@ -267,7 +267,7 @@ connected:
 **Running the match.** On a casual server an admin also runs the match from
 their own console, playing or watching: `pause`, `timein`, `abort`,
 `allready`, `forfeit <side>`, `lock` and `unlock <team>`, `setteam`,
-`shuffle`, `resetmatch`, `nextmap`, `setmap` and `forcevote`; see
+`shuffle`, `resetmatch`, `serverNextMap`, `setmap` and `forcevote`; see
 [Match commands](multiplayer.md#match-commands). Each is in the admin log as
 `"event":"match"`. A managed match takes none of them from an admin; its
 referee does that job in Match Control.

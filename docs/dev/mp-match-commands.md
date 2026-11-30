@@ -73,7 +73,7 @@ The new commands follow it:
     is ahead is refused, because the casual result is decided by score and a
     leader could not lose by forfeiting.
 - **Bounded admin requests for the rest.** `allready`, `resetmatch`,
-  `nextmap`, `setmap`, `setteam`, `shuffle` and `forcevote` change the map,
+  `serverNextMap`, `setmap`, `setteam`, `shuffle` and `forcevote` change the map,
   the teams or a vote rather than the match state. They run on the server for
   the host and the console. From a logged-in admin they travel as new
   moderation request values (`MP_MOD_ADMIN_ALLREADY` to
@@ -115,7 +115,7 @@ Match Control.
 | Captains, coach | yes | captain (casual) | none | Managed: captain, coach, substitute, broadcaster, referee |
 | Move a player | `ref` | `setteam` | referee | `setteam` (host, admin, console) (**new** for admins); `forceTeamChange` |
 | Shuffle, balance | vote | `shuffle`, `balance`, votes | vote | `shuffle` (host, admin, console), `callvote shuffle`; `callvote balance` turns automatic balance on or off |
-| Change the map | `ref map` | `setmap`, `nextmap`, votes | vote | `setmap`, `nextmap` (host, admin, console), `callvote map/nextmap/random`, `mymap`, `mappick` |
+| Change the map | `ref map` | `setmap`, `nextmap`, votes | vote | `setmap`, `serverNextMap` (host, admin, console), `callvote map/nextmap/random`, `mymap`, `mappick` |
 | Settle a vote | referee votes | `forcevote` | referee | `forcevote yes\|no` (host, admin, console) (**new**) |
 | Vote set and rules | about forty, `vote_percent`, `vote_limit` | eighteen, flags, `g_vote_limit`, spectator voting | yes | twenty-five, `si_voteFlags`, `g_votePercent`, `g_voteLimit`, `si_spectatorVote` |
 | Referee or admin login | `ref <password>` | `admin <password>` | `ref` | `admin` (challenge and proof; the password is never typed after the command), the referee's sign-in in Match Control |
@@ -137,6 +137,12 @@ Match Control.
   off, so existing configs and menus keep working.
 - **Locking both teams in one command.** A team action has a short cooldown
   per actor, so `lock` names one team at a time.
+- **A `nextmap` command.** Muff Mode's admin types `nextmap`; here it is
+  `serverNextMap`, which a logged-in admin's client forwards. Console commands
+  are found whatever their case, and a game `nextmap` replaced the engine's
+  `nextMap`, which a server runs for its own map changes (fixed 30 November;
+  `mp_match_commands_contract.py` now refuses any match command that shares
+  an engine command's name).
 
 ## Not verified
 

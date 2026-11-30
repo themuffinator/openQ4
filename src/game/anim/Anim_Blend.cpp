@@ -867,11 +867,44 @@ void idAnim::CallFrameCommandSound( const frameCommand_t& command, idEntity* ent
 idAnim::CallFrameCommands
 =====================
 */
+/*
+=====================
+FrameCommandIsPresentation
+
+openQ4 MP-26: the frame commands a client's replica of a server monster may
+run.  Everything else changes game state the server owns.
+=====================
+*/
+static bool FrameCommandIsPresentation( int type ) {
+	switch ( type ) {
+		case FC_SOUND:
+		case FC_SOUND_VOICE:
+		case FC_SOUND_VOICE2:
+		case FC_SOUND_BODY:
+		case FC_SOUND_BODY2:
+		case FC_SOUND_BODY3:
+		case FC_SOUND_WEAPON:
+		case FC_SOUND_ITEM:
+		case FC_SOUND_GLOBAL:
+		case FC_SOUND_CHATTER:
+		case FC_SKIN:
+		case FC_FX:
+		case FC_FOOTSTEP:
+		case FC_LEFTFOOT:
+		case FC_RIGHTFOOT:
+			return true;
+		default:
+			return false;
+	}
+}
+
 void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 	int index;
 	int end;
 	int frame;
 	int numframes;
+	const bool replica = gameLocal.isClient && ent != NULL && ent->IsType( idAI::GetClassType() ) &&
+		static_cast< idAI * >( ent )->IsNetworkReplica();
 
 	numframes = anims[ 0 ]->NumFrames();
 
@@ -905,6 +938,13 @@ void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 				continue;
 			}
 // RAVEN END			
+
+			// openQ4 MP-26: a client's monster is a replica of the server's, so it
+			// only plays what its animation looks and sounds like; the server
+			// runs the attacks, damage, script calls and AI state changes
+			if ( replica && !FrameCommandIsPresentation( command.type ) ) {
+				continue;
+			}
 
 			switch( command.type ) {
 				case FC_SCRIPTFUNCTION: {

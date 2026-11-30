@@ -8,7 +8,7 @@
 //   operations (mp/match/MatchOperations.cpp), so the host, a logged-in admin,
 //   a referee and the dedicated console all pass the same checks, and a
 //   managed match keeps its own rules for them;
-// - allready, resetmatch, nextmap, setmap, setteam, shuffle and forcevote run
+// - allready, resetmatch, serverNextMap, setmap, setteam, shuffle and forcevote run
 //   on the server for the host and the console, and travel as admin requests
 //   (Game_network.cpp, ServerModerationRequest) for a logged-in admin. A
 //   managed match refuses them: its rules and teams change through Match
@@ -454,7 +454,7 @@ bool idMultiplayerGame::ServerSetMap( const char *map, idStr &detail ) {
 ================
 idMultiplayerGame::RunOperatorMatchCommand
 
-The server's half of allready, resetmatch, nextmap, setmap, setteam, shuffle
+The server's half of allready, resetmatch, serverNextMap, setmap, setteam, shuffle
 and forcevote, for the host, the console and a logged-in admin alike.
 ================
 */
@@ -643,7 +643,8 @@ void idMultiplayerGame::Players_f( const idCmdArgs &args ) {
 ================
 idMultiplayerGame::MatchOperator_f
 
-abort, allready, resetmatch, nextmap, setmap, setteam, shuffle and forcevote.
+abort, allready, resetmatch, setmap, setteam, shuffle and forcevote, and
+serverNextMap typed on a client (idGameLocal::NextMap_f).
 abort is a typed operation for every operator; the others run here on the
 server (host or console) or go to the server as an admin's request.
 ================
@@ -670,7 +671,7 @@ void idMultiplayerGame::MatchOperator_f( const idCmdArgs &args ) {
 		verb = MP_MOD_ADMIN_ALLREADY;
 	} else if ( idStr::Icmp( command, "resetmatch" ) == 0 ) {
 		verb = MP_MOD_ADMIN_RESETMATCH;
-	} else if ( idStr::Icmp( command, "nextmap" ) == 0 ) {
+	} else if ( idStr::Icmp( command, "serverNextMap" ) == 0 ) {
 		verb = MP_MOD_ADMIN_NEXTMAP;
 	} else if ( idStr::Icmp( command, "shuffle" ) == 0 ) {
 		verb = MP_MOD_ADMIN_SHUFFLE;

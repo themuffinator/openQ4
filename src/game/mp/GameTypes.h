@@ -49,6 +49,7 @@ const int GTF_TURNS			= BIT( 18 );	// teams alternate attacking each round
 const int GTF_DEADZONE		= BIT( 19 );	// the Ritual DeadZone control artifact
 const int GTF_SINGLEPLAYER	= BIT( 20 );	// not a multiplayer gametype at all
 const int GTF_FULLARSENAL	= BIT( 21 );	// spawn with every weapon, full ammo and full armour
+const int GTF_HORDE			= BIT( 22 );	// co-operative: every player on the Marine side against server monsters
 
 // convenience masks
 const int GTF_ANY_OBJECTIVE	= ( GTF_FLAG | GTF_OBELISK | GTF_CONTROLPOINT | GTF_DEADZONE );
@@ -75,6 +76,7 @@ typedef enum {
 	MP_GAMESTATE_CA,
 	MP_GAMESTATE_FREEZETAG,
 	MP_GAMESTATE_REDROVER,
+	MP_GAMESTATE_HORDE,
 	MP_GAMESTATE_FACTORY_COUNT
 } mpGameStateFactory_t;
 
