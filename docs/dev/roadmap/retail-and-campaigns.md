@@ -392,6 +392,12 @@ Completion substeps must keep three forms of evidence distinct:
   Markswell presses Dekard on the m03 cargo fire with a new line. Open: the
   two m08 lines recorded but undeclared need their words. See
   [Every character's sounds, checked](../voice-generation-breakdown.md#every-characters-sounds-checked-29-november-2026).
+  Mitchell's m05 barks, 30 November (user's request): nine unused callouts as
+  retail marines' new-enemy and combat-chatter keys on `$redshirt2`, and
+  "Nothing good happens..." and "Check the door." at their scenes in M05
+  revision 4; seven earlier drafts of the Strauss scenes stay unplaced. Probed
+  in the storage-room fight, both voices, v3 and v4 saves. See
+  [Mitchell's combat callouts](../voice-generation-breakdown.md#mitchells-combat-callouts-m05).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

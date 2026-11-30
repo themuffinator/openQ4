@@ -972,6 +972,67 @@ stays silent for it. `install` now takes such a line (`like`, its caption, its
 mouth shapes from its letters), and the campaign repairs load it with the
 level. Probed: lighting the fire plays both reminders in order.
 
+### Mitchell's combat callouts (m05)
+
+**Request (the user, 29 November 2026):** wire Mitchell's unused m05 barks
+into his fighting in bio-processing, so they play in his new voice. Of his 72
+re-voiced lines, 18 were recorded, keyed on him and played by nothing. A
+baseline probe confirms it: his m05 entity has none of the keys the game
+speaks in a fight. His persona drops the retail marine voice set
+(`lipsync_marine_act1_3` is commented out), so he made no callouts at all.
+
+- **Callouts, as retail's marines make them.** `awakeningDialogueKeys` gives
+  `$redshirt2` (Mitchell until his death scene) the keys the game reads, from
+  his own keys, so `Awakening_SwapRevoicedSounds` picks his voice or the
+  alpha's by `g_awakeningMitchellVoice`:
+  - on first sight of a new enemy, with the player or a squadmate beside him
+    (`idAI::AnnounceNewEnemy`, one chance in five, two seconds apart across the
+    squad): "To the left." (`lipsync_enemy_left1`), "Coming in from the
+    right." (`_right1`), "Check your six." and "They're trying to flank."
+    (`_back1`, `_back2`), otherwise "They're coming." (`_default1`);
+  - as fight chatter while he has an enemy (`idAI::UpdateChatter`, a line
+    about every 25 seconds, give or take a quarter, never over his own
+    speech): "Take cover.", "Cover me.", "I'm under heavy fire." and "Get
+    down!" (`lipsync_chatter_combat1-4`; `awakeningChatterRates` sets
+    `chatter_rate_combat`, which the game needs, only for a speaker given
+    chatter and only where the content sets none).
+  - `$mitchell_to_die` gets none: he lives only for the Pain Lord's cutscene,
+    where a callout would talk over the scene.
+- **Two lines at their scenes**, in M05 revision 4
+  ([register](awakening-m05-m06.md#m05-revision-4--30-november-2026)):
+  "Nothing good happens to humans in this place.", which the writers' list
+  puts directly after "What have they done? How can the Strogg do this?" off
+  the service lift, and "Check the door." as the storage room's first wave is
+  released through a door.
+- **Left unplaced, seven earlier drafts of the Strauss scenes:** "There's
+  Strauss, we need to try and get him down", "Dekard, try to stop or slow down
+  this machine!", "Arrghh... It won't budge", "I can't get him out!", "We need
+  to follow him! Let's go Dekard!", "There's Strauss." and "It's got to let
+  out somewhere!". The level plays the final takes of the same beats ("There's
+  Strauss, we need to get down there!", "Damnit, I can't stop this machine!",
+  "This machine has to let out somewhere, we need to follow him", "I should be
+  able to open this door so we can follow him"); the drafts would say each
+  thing twice.
+
+Validation, hidden Windows x64 OpenGL client with no sound device
+(`ALSOFT_DRIVERS=null`, `s_noSound 0`, `s_volume 0`), the setting given on
+every launch. Runtime `.tmp/runtime/awakening-m05`: client and packs from
+`.install` of 29 November 23:35, candidate game module SHA-256 `226f24df…`.
+Logs are in `.tmp/m05-mitchell/`.
+
+| Probe | Result |
+| --- | --- |
+| `baseline_keys` | The game module before the change: `$redshirt2` has none of the nine keys, and `openq4_testSpeak` reports each one missing. |
+| `keys_on` | Each key is restored at spawn (`'redshirt2' speaks 'lipsync_enemy_left1' as 'oq4_vo_mitch_tolft'`) and plays his new take; `chatter_rate_combat` is 25; `$mitchell_to_die` has none of them. |
+| `keys_off` | `g_awakeningMitchellVoice 0`: the same nine play the alpha's `vo_mitch_*`, with no missing-sample tone. |
+| `storage` | The level's own fight. From the lift through the Viper meeting to the storage room, its first defenders left alive: "They're trying to flank." on first sight of an enemy, "Cover me." 25 s later, "Check the door." as the level released the first wave, then fight chatter 24 to 31 s apart. Mitchell fell to 230 health and recovered. |
+| `v4` | Revision 4's two lines play: "Nothing good happens to humans in this place." 2.9 s after "What have they done?", and "Check the door." 1 s into the first wave, with Burleson's "Die Strogg!" 2.1 s later. |
+
+The warnings are the baseline's. **Limits.** Nothing has been listened to.
+The new-enemy callouts follow retail's one chance in five, so the live fight
+produced one; the keys probe plays the other four. The probe moved the player
+by console, not on foot.
+
 ## The Awakening in English (29 November 2026)
 
 **Decision (the user, 29 November 2026):** openQ4's voices follow retail

@@ -596,6 +596,24 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Mitchell speaks up in the bio-processing fights, 30 November 2026
+
+- **Mitchell calls the fight** (The Awakening, bio-processing). The alpha
+  recorded his combat lines but never used them, so he fought in silence. He
+  now calls out enemies to your left, your right or behind you, and in a long
+  fight tells you to take cover, get down or cover him, in his new voice.
+  "Check the door." comes as the storage room's first wave arrives, and off
+  the service lift he adds "Nothing good happens to humans in this place."
+- **What to do.** Start bio-processing again to hear them; a save made
+  before this keeps the old, quieter Mitchell. With
+  `g_awakeningMitchellVoice 0` he says them in the alpha's recordings.
+- Evidence: hidden probes with no sound device: in the storage-room fight
+  he calls a flanking enemy, chatters about every 25 seconds and asks you to
+  check the door as the wave is released; each line plays in both voices;
+  saves of the old and the new level script restore and resave.
+  `awakening_content_repairs.py` pins it. Not listened to.
+  [Mitchell's combat callouts](voice-generation-breakdown.md#mitchells-combat-callouts-m05).
+
 ## Squadmates answer when you talk to them, and Markswell presses you on the fire, 29 November 2026
 
 - **Talking to your squad in the trenches works.** In the first mission,

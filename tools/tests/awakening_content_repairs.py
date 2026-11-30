@@ -52,7 +52,16 @@ DIALOGUE_SCRIPTS = {
     "maps/game/m01_stranarus_trench1": "scripts/maps/m04_stranarus_trench.script",
     "maps/game/m01_stranarus_trench2": "scripts/maps/m04_stranarus_trench.script",
     "maps/game/m04_prison": "maps/game/m04_prison.script",
+    "maps/game/m05_bio": "scripts/maps/m05_bio.script",
     "maps/game/m08_cryofac": "maps/game/m08_cryofac.script",
+}
+# Keys the game itself speaks in a fight, which no script names: new-enemy
+# callouts (idAI::AnnounceNewEnemy) and timed chatter (idAI::UpdateChatter).
+COMBAT_KEY = re.compile(r"lipsync_(enemy_(default|left|right|back|high)|chatter_combat)\d+")
+COMBAT_KEY_READERS = {
+    "src/game/ai/AI_Announcements.cpp": ('Speak ( "lipsync_enemy_back", true )', 'Speak ( "lipsync_enemy_left", true )',
+                                         'Speak ( "lipsync_enemy_right", true )', 'Speak ( "lipsync_enemy_default", true )'),
+    "src/game/ai/AI.cpp": ('chatter		= "lipsync_chatter_combat";', 'spawnArgs.GetFloat ( "chatter_rate_combat", "0" )'),
 }
 RADIO_SCRIPTS = ("scripts/maps/m06_mcc_invasion.script", "maps/game/m08_cryofac.script")
 # The replies maps/game/m08_cryofac.openq4-v4.script adds: (the line the scene
@@ -169,6 +178,11 @@ M05_V3_ANCHORS = (
 )
 # Tak's tracking lines radioBattle1 plays, in order
 M05_TAK_LINES = ("vo_tak_gotalok", "vo_tak_keepmvcls", "vo_tak_closingin", "vo_tak_straussdsnt")
+# Revision 4 (awakeningBioV4): the installed anchor of the storage room's first
+# wave, and Mitchell's two lines it and the lift place (the line, the line the
+# writers put directly before it, or None).
+M05_V4_WAVE_ANCHOR = "\t\tsys.trigger( $relay_alamo_wave_1 );\n\t\t\n\t\tsys.wait( 3 );"
+M05_V4_LINES = (("mitch_nothinggd", "mitch_whatdonestrg"), ("mitch_chkdoor", None))
 # Revision 4 of the prison (MissionM04.inl; docs/dev/awakening-missions.md,
 # "M04 revision 4"): each anchor as the installed script spells it, which must
 # match exactly once.
@@ -253,6 +267,16 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
     for row in tables["dialogue"]:
         if row[0] not in DIALOGUE_SCRIPTS:
             raise AssertionError(f"dialogue: no script is recorded for {row[0]}")
+    # combat keys are read by the game, and a speaker given chatter has a rate
+    for path, tokens in COMBAT_KEY_READERS.items():
+        for token in tokens:
+            require(read(ROOT / path), token, path)
+    rates = {(row[0], row[1]) for row in table(source, "awakeningChatterRates", 3)}
+    for map_name, entity, key, _ in tables["dialogue"]:
+        if key.startswith("lipsync_chatter_combat") and (map_name, entity) not in rates:
+            raise AssertionError(f"dialogue: {entity} in {map_name} is given chatter without a rate")
+    require(source, 'args.FindKey( "chatter_rate_combat" ) != NULL ||\n\t\t\targs.MatchPrefix( "lipsync_chatter_combat" ) == NULL',
+            "a rate only for chatter the speaker has, never over the content's own")
     for written, _ in tables["joints"]:
         if written not in JOINT_MODELS:
             raise AssertionError(f"joints: no model is recorded for {written}")
@@ -412,10 +436,16 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
 
     # The bio-processing facility's revision 3.
     m05 = read(ROOT / "src/game/awakening/MissionM05M06.inl")
-    require(m05, 'const bool bioVersion3 = file.Icmp( "maps/game/m05_bio.openq4-v3.script" ) == 0;', "MissionM05M06.inl")
     require(m05, "if ( bioVersion3 && !Awakening_CorrectSource( level, awakeningBioV3,", "revision 3 builds on 1 and 2")
-    require(m05, '( map.Icmp( "maps/game/m06_mcc_invasion" ) == 0 || map.Icmp( "maps/game/m05_bio" ) == 0 ) ? 3 : 2;',
-            "fresh M05 starts compile revision 3")
+    require(m05, 'map.Icmp( "maps/game/m05_bio" ) == 0 ? 4 : map.Icmp( "maps/game/m06_mcc_invasion" ) == 0 ? 3 : 2;',
+            "fresh M05 starts compile revision 4, MCC invasion revision 3")
+    # Revision 4 builds on 3, and v3 saves still recompile v3.
+    require(m05, 'const bool bioVersion4 = file.Icmp( "maps/game/m05_bio.openq4-v4.script" ) == 0;', "MissionM05M06.inl")
+    require(m05, 'const bool bioVersion3 = bioVersion4 || file.Icmp( "maps/game/m05_bio.openq4-v3.script" ) == 0;',
+            "revision 4 includes revision 3")
+    require(m05, "if ( bioVersion4 && !Awakening_CorrectSource( level, awakeningBioV4,", "revision 4 builds on 3")
+    require(m05, r'"\t\t\taiSpeak( $redshirt2, \"lipsync_mitch_nothinggd\" );\n\t\t}" }', "Mitchell after the lift")
+    require(m05, r'"\t\taiSpeak( $redshirt2, \"lipsync_mitch_chkdoor\" );\n\t\tsys.wait( 2 );" }', "the first wave's door")
     require(m05, '{ "//sys.trigger( $gruntintro_speaker ); // WHY DON\'T YOU WORK", "sys.trigger( $gruntintro_speaker );" }',
             "the grunt stinger")
     require(m05, r'"\t\t\taiSpeakWait( $redshirt2, \"lipsync_mitch_whatdonestrg\" );\n\t\t}\n\t\t$redshirt2.setLeader( $player1 );" }',
@@ -624,6 +654,27 @@ def check_m05_revision3(content: "Content") -> None:
         raise AssertionError("persona.def: marine 5's helmeted personas changed")
     if not content.keys(toalson["classname"]).get("def_head"):
         raise AssertionError(f"{toalson['classname']}: no class head for Toalson to keep")
+    # revision 4: the wave anchor, and Mitchell's two lines: his in the
+    # writers' list and in their order, recorded, keyed on him, and unplayed
+    if script.count(M05_V4_WAVE_ANCHOR) != 1:
+        raise AssertionError(f"{M05_SCRIPT}: the first wave's anchor matches {script.count(M05_V4_WAVE_ANCHOR)} times")
+    going_in = "\tvoid goingIn()\n\t{"
+    if "$redshirt2.setLeader( $null_entity );" not in block(script, script.index(going_in) + len(going_in)):
+        raise AssertionError(f"{M05_SCRIPT}: Mitchell no longer stays in the storage room for the waves")
+    order = [name.lower() for name in re.findall(r"void\s+VO_(\w+)\s*\(", writers)]
+    mitchell = content.map_entity(M05_MAP, "redshirt2")
+    keys = content.keys(mitchell["classname"])
+    keys.update(mitchell)
+    for stem, before in M05_V4_LINES:
+        if not re.search(r"void\s+VO_" + stem + r"\s*\([^)]*\)\s*\{\s*//Mitchell:", writers):
+            raise AssertionError(f"{M05_VO_SCRIPT}: {stem} is not one of Mitchell's lines")
+        if before and order.index(stem) != order.index(before) + 1:
+            raise AssertionError(f"{M05_VO_SCRIPT}: the writers no longer place {stem} directly after {before}")
+        line = keys.get(f"lipsync_{stem}")
+        if not line or not content.has_sample(line):
+            raise AssertionError(f"{M05_MAP}: redshirt2 cannot speak lipsync_{stem}")
+        if stem in live:
+            raise AssertionError(f"{M05_SCRIPT}: something plays {stem} already")
 
 
 def model_anims(content: "Content", model: str) -> set[str]:
@@ -958,6 +1009,10 @@ def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, ret
             # a key idAI::TalkTo builds itself: retail spells it this way
             if not re.fullmatch(r"lipsync_talk_(primary|secondary|loop\d+)", key):
                 raise AssertionError(f"{map_name}: '{key}' is not a key the game reads")
+        elif COMBAT_KEY.fullmatch(key):
+            # a callout the game makes: the line it gives must be one nothing plays yet
+            if re.search(r"\"" + re.escape(source) + r"\"", script, re.I):
+                raise AssertionError(f"{map_name}: the script already speaks '{source}'; the row would repeat it")
         elif not re.search(r"aiSpeak\w*\s*\(\s*\$" + re.escape(entity) + r"\s*,\s*\"" + re.escape(key) + r"\"", script, re.I):
             raise AssertionError(f"{map_name}: the script never has ${entity} speak '{key}'")
         args = content.map_entity(map_name, entity)
