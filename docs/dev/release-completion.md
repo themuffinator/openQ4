@@ -163,6 +163,18 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   hidden, no trigger warnings. Combat totals for these two settings moved
   within the smoke's run-to-run spread (bot kills and positions dominate it),
   so they ship as settings a host can turn off.
+- [x] A steady combat benchmark, `tools/tests/mp_horde_combat_bench.py`: no
+  bots, and `g_hordeTestTarget` (a cheat) pins the one fighter at the spawn
+  most others can walk to and keeps monsters from hurting it, so every monster
+  comes for the same still target. It runs named cvar variants over several
+  seeds and reports damage and hits per second, the share of monsters that
+  reach the target and their time to a first hit, each with its spread over
+  the seeds; `hordeStatus` carries the per-wave counts (spawned, engaged,
+  engage_msec). On q4dm4, three seeds: monsters reaching the target 0.32
+  +-0.01; damage per second 40.8 +-7.6 as shipped, 36.9 without
+  `g_hordeForceRun`, 27.1 without `g_hordeAggressiveRange` (lower on every
+  seed). Two thirds of the monsters never reach a still target within a
+  40-second wave: the next thing to fix.
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

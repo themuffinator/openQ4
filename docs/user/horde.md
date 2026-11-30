@@ -110,7 +110,12 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 
 `hordeStatus` prints the current wave, how often monsters have hurt fighters
 this wave, and what the first monsters are doing, including whether each one
-has a route to its target (`hordeStatus all` lists every one). `hordeKillAll` ends the current wave
+has a route to its target (`hordeStatus all` lists every one). For
+comparing monster changes, `g_hordeTestTarget 1` (a cheat) pins every fighter
+at the spawn spot most others can walk to and stops monsters hurting them;
+`tools/tests/mp_horde_combat_bench.py` runs Horde that way over several seeds
+and reports how much damage the monsters deal, how many of them reach the
+target and how fast. `hordeKillAll` ends the current wave
 by killing its monsters, which helps when testing a map.
 
 ## Horde over The Awakening

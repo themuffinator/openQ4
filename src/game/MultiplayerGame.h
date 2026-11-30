@@ -514,6 +514,8 @@ public:
 	void			MonsterKilled( idAI *monster, idEntity *attacker );
 	// openQ4 MP-26: a server monster hurt a player; Horde counts it
 	void			MonsterHurtPlayer( idAI *monster, idPlayer *victim, int damage );
+	// openQ4 MP-26: Horde's benchmark target is on (g_hordeTestTarget)
+	bool			HordeTestTargetActive( void ) const;
 	// openQ4 MP-26: something hit a server monster (Horde's g_hordeDebugDamage log)
 	void			MonsterDamaged( idAI *monster, idEntity *attacker, int damage, const char *damageDefName );
 	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL

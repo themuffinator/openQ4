@@ -6005,11 +6005,12 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 		champions += ai->GetHordeMarker() == idAI::HORDE_MARKER_CHAMPION ? 1 : 0;
 		bosses += ai->GetHordeMarker() == idAI::HORDE_MARKER_BOSS ? 1 : 0;
 	}
-	gameLocal.Printf( "HORDE_STATUS time=%d client=%d wave=%d round_state=%d alive=%d spawning=%d boss=%d theme=%d entities=%d living=%d champions=%d bosses=%d hunting=%d dormant=%d nearest=%d nudges=%d moved=%d hits=%d hurt=%d attacker_kinds=%d\n",
+	gameLocal.Printf( "HORDE_STATUS time=%d client=%d wave=%d round_state=%d alive=%d spawning=%d boss=%d theme=%d entities=%d living=%d champions=%d bosses=%d hunting=%d dormant=%d nearest=%d nudges=%d moved=%d hits=%d hurt=%d attacker_kinds=%d spawned=%d engaged=%d engage_msec=%d\n",
 		gameLocal.time, gameLocal.isClient ? 1 : 0, horde->GetWave(), horde->GetRoundState(), horde->GetMonstersAlive(),
 		horde->IsWaveSpawning() ? 1 : 0, horde->GetWaveBoss(), horde->GetWaveTheme(), monsters, living, champions, bosses, hunting, dormant,
 		nearest < idMath::INFINITY ? int( nearest ) : -1, horde->GetNudges(), horde->GetRecoveries(),
-		horde->GetFighterHits(), horde->GetFighterDamage(), horde->GetAttackerKinds() );
+		horde->GetFighterHits(), horde->GetFighterDamage(), horde->GetAttackerKinds(),
+		horde->GetSpawnedThisWave(), horde->GetEngagedThisWave(), horde->GetMeanEngageMsec() );
 	// how Horde monsters' attacks fared while they saw their target (server)
 	if ( !gameLocal.isClient ) {
 		static const char *const statusKey[] = { "unused", "ok", "disabled", "timer", "exttimer", "minrange", "maxrange", "chance",

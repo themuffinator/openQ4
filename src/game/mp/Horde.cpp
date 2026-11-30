@@ -33,6 +33,8 @@ static idCVar g_hordeCorpseTime(		"g_hordeCorpseTime",		"6",	CVAR_GAME | CVAR_IN
 static idCVar g_hordeStallTime(			"g_hordeStallTime",			"30",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds a monster out of every fighter's view may stand still before it is moved", 5, 600 );
 static idCVar g_hordeForceRun(			"g_hordeForceRun",			"1",	CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE, "Horde: monsters run wherever they have a run animation instead of walking near their goal or past obstacles" );
 static idCVar g_hordeAggressiveRange(	"g_hordeAggressiveRange",	"1500",	CVAR_GAME | CVAR_FLOAT | CVAR_ARCHIVE, "Horde: distance from which a monster's attacks start coming faster and harder as it closes in (0 keeps each monster's own)", 0, 8192 );
+// a benchmark aid, and a cheat like any unflagged cvar in multiplayer
+static idCVar g_hordeTestTarget(		"g_hordeTestTarget",		"0",	CVAR_GAME | CVAR_BOOL, "Horde benchmark: pin every fighter at the best-connected spawn spot and let no monster hurt them (hits still count)" );
 static idCVar g_hordeDebugDamage(		"g_hordeDebugDamage",		"0",	CVAR_GAME | CVAR_BOOL | CVAR_NOCHEAT, "Horde: log every hit on a monster, with the time, attacker and weapon" );
 static idCVar g_hordeRetargetTime(		"g_hordeRetargetTime",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: seconds between monsters choosing which fighter to hunt", 1, 60 );
 static idCVar g_hordeSeed(				"g_hordeSeed",				"0",	CVAR_GAME | CVAR_INTEGER, "Horde: director seed, 0 for a new one each run" );
@@ -208,11 +210,16 @@ void rvHordeGameState::Clear( void ) {
 	stallRecoveries = 0;
 	nudges = 0;
 	fighterHits = 0;
+	spawnedThisWave = 0;
+	engagedThisWave = 0;
+	engageMsecSum = 0;
 	fighterDamage = 0;
 	attackerKinds = 0;
 	mapScale = 0.0f;
 	fightersAtWaveStart = 1;
 	monsters.Clear();
+	testSpotChosen = false;
+	testSpot.Zero();
 	killsTowardRally = 0;
 	ralliesThisWave = 0;
 	monstersAlive = 0;
@@ -521,6 +528,9 @@ void rvHordeGameState::RoundBegin( void ) {
 	stallRecoveries = 0;
 	nudges = 0;
 	fighterHits = 0;
+	spawnedThisWave = 0;
+	engagedThisWave = 0;
+	engageMsecSum = 0;
 	fighterDamage = 0;
 	attackerKinds = 0;
 
@@ -854,6 +864,82 @@ bool rvHordeGameState::FindSpawnPoint( const idBounds &bounds, idVec3 &origin, i
 
 /*
 ================
+rvHordeGameState::TestTargetActive
+================
+*/
+bool rvHordeGameState::TestTargetActive( void ) const {
+	return g_hordeTestTarget.GetBool();
+}
+
+/*
+================
+rvHordeGameState::PinTestTarget
+
+g_hordeTestTarget: every fighter stands at one spot, the player spawn that the
+most other spawns can walk to (aas48, the hull most of the roster uses), so a
+benchmark run measures the monsters against the same still target each time.
+================
+*/
+void rvHordeGameState::PinTestTarget( void ) {
+	if ( !g_hordeTestTarget.GetBool() ) {
+		return;
+	}
+	if ( !testSpotChosen ) {
+		idAAS *aas = gameLocal.GetAAS( "aas48" );
+		const idList<idPlayerStart *> &spots = gameLocal.GetSpawnSpots();
+		if ( aas == NULL || aas->GetSettings() == NULL || spots.Num() == 0 ) {
+			return;
+		}
+		const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
+		const int travelFlags = TFL_WALK | TFL_AIR | TFL_WALKOFFLEDGE;
+		int bestCount = -1;
+		for ( int i = 0; i < spots.Num(); i++ ) {
+			if ( spots[ i ] == NULL ) {
+				continue;
+			}
+			const idVec3 &goal = spots[ i ]->GetPhysics()->GetOrigin();
+			const int goalArea = aas->PointReachableAreaNum( goal, hull, AREA_REACHABLE_WALK );
+			if ( !goalArea ) {
+				continue;
+			}
+			int count = 0;
+			for ( int j = 0; j < spots.Num(); j++ ) {
+				if ( j == i || spots[ j ] == NULL ) {
+					continue;
+				}
+				const idVec3 &from = spots[ j ]->GetPhysics()->GetOrigin();
+				const int fromArea = aas->PointReachableAreaNum( from, hull, AREA_REACHABLE_WALK );
+				if ( fromArea && ( fromArea == goalArea || aas->TravelTimeToGoalArea( fromArea, from, goalArea, travelFlags ) > 0 ) ) {
+					count++;
+				}
+			}
+			if ( count > bestCount ) {
+				bestCount = count;
+				testSpot = goal;
+			}
+		}
+		if ( bestCount < 0 ) {
+			return;
+		}
+		testSpotChosen = true;
+		gameLocal.Printf( "HORDE_TEST_TARGET at %d %d %d, reachable from %d of %d spawns\n",
+			(int)testSpot.x, (int)testSpot.y, (int)testSpot.z, bestCount, spots.Num() - 1 );
+	}
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
+		if ( p == NULL ) {
+			continue;
+		}
+		p->health = Max( p->health, 100 );
+		if ( ( p->GetPhysics()->GetOrigin() - testSpot ).LengthSqr() > Square( 32.0f ) ) {
+			p->GetPhysics()->SetOrigin( testSpot );
+			p->GetPhysics()->SetLinearVelocity( vec3_origin );
+		}
+	}
+}
+
+/*
+================
 rvHordeGameState::PlayArrivalEffect
 
 The Teleport Dropper's spawn effect where a monster arrives, sent to clients.
@@ -1096,8 +1182,11 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	record.lastProgressOrigin = origin;
 	record.movingSince = gameLocal.time;
 	record.strandedTicks = 0;
+	record.spawnTime = gameLocal.time;
+	record.firstHitTime = 0;
 	monsters.Append( record );
 	monstersAlive++;
+	spawnedThisWave++;
 	return monster;
 }
 
@@ -1125,6 +1214,7 @@ where the fighters are.
 ================
 */
 void rvHordeGameState::UpdateMonsters( void ) {
+	PinTestTarget();
 	const int corpseMsec = SEC2MS( g_hordeCorpseTime.GetInteger() );
 	const int retargetMsec = SEC2MS( g_hordeRetargetTime.GetInteger() );
 	int alive = 0;
@@ -1318,9 +1408,14 @@ rvHordeGameState::MonsterHurtFighter
 ================
 */
 void rvHordeGameState::MonsterHurtFighter( idAI *monster, idPlayer *victim, int damage ) {
-	const hordeMonster_t *record = FindRecord( monster );
+	hordeMonster_t *record = FindRecord( monster );
 	if ( record == NULL || victim == NULL || damage <= 0 ) {
 		return;
+	}
+	if ( record->firstHitTime == 0 ) {
+		record->firstHitTime = Max( 1, gameLocal.time );
+		engagedThisWave++;
+		engageMsecSum += gameLocal.time - record->spawnTime;
 	}
 	fighterHits++;
 	fighterDamage += damage;

@@ -13282,6 +13282,16 @@ void idMultiplayerGame::MonsterHurtPlayer( idAI *monster, idPlayer *victim, int 
 
 /*
 ================
+idMultiplayerGame::HordeTestTargetActive
+================
+*/
+bool idMultiplayerGame::HordeTestTargetActive( void ) const {
+	const rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->TestTargetActive();
+}
+
+/*
+================
 idMultiplayerGame::MonsterDamaged
 ================
 */

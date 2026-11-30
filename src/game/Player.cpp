@@ -14066,6 +14066,12 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	// openQ4 MP-26: Horde counts the hits its monsters land
 	if ( gameLocal.isMultiplayer && !gameLocal.isClient && attacker != NULL && attacker->IsType( idAI::GetClassType() ) ) {
 		gameLocal.mpGame.MonsterHurtPlayer( static_cast< idAI * >( attacker ), this, damage + armorSave );
+		// a benchmark's test target counts the hit and takes none of it
+		if ( gameLocal.mpGame.HordeTestTargetActive() ) {
+			inventory.armor += armorSave;
+			armorSave = 0;
+			damage = 0;
+		}
 	}
 
 	// move the world direction vector to local coordinates

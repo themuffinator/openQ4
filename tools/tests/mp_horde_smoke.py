@@ -47,7 +47,8 @@ def args_for(cvars):
     return command
 
 
-COMBAT = re.compile(r"HORDE_STATUS time=\d+ client=0 wave=(\d+) .* nudges=(\d+) moved=(\d+) hits=(\d+) hurt=(\d+) attacker_kinds=(\d+)")
+COMBAT = re.compile(r"HORDE_STATUS time=\d+ client=0 wave=(\d+) .* nudges=(\d+) moved=(\d+) hits=(\d+) hurt=(\d+) attacker_kinds=(\d+)"
+                    r"(?: spawned=(\d+) engaged=(\d+) engage_msec=(\d+))?")
 
 
 def combat_by_wave(log):
@@ -55,10 +56,11 @@ def combat_by_wave(log):
     before the counters reset for the next wave."""
     waves = {}
     for m in COMBAT.finditer(log):
-        wave, nudges, moved, hits, hurt, kinds = map(int, m.groups())
+        wave, nudges, moved, hits, hurt, kinds, spawned, engaged, engage_msec = (int(v or 0) for v in m.groups())
         best = waves.get(wave)
         if best is None or hits >= best["hits"]:
-            waves[wave] = {"nudges": nudges, "moved": moved, "hits": hits, "hurt": hurt, "attacker_kinds": kinds}
+            waves[wave] = {"nudges": nudges, "moved": moved, "hits": hits, "hurt": hurt, "attacker_kinds": kinds,
+                           "spawned": spawned, "engaged": engaged, "engage_msec": engage_msec}
     return waves
 
 

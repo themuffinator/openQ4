@@ -65,6 +65,13 @@ public:
 	int				GetWaveTheme( void ) const			{ return waveTheme; }
 	int				GetNudges( void ) const				{ return nudges; }
 	int				GetRecoveries( void ) const			{ return stallRecoveries; }
+	// this wave: monsters spawned, how many of them have hurt a fighter, and
+	// their mean time from arrival to that first hit (ms)
+	int				GetSpawnedThisWave( void ) const	{ return spawnedThisWave; }
+	int				GetEngagedThisWave( void ) const	{ return engagedThisWave; }
+	int				GetMeanEngageMsec( void ) const		{ return engagedThisWave ? engageMsecSum / engagedThisWave : 0; }
+	// g_hordeTestTarget: fighters are pinned at one spot and cannot be hurt (benchmarks)
+	bool			TestTargetActive( void ) const;
 	// this wave: times monsters hurt a fighter, the damage, and how many
 	// monster kinds (each boss counted as one) landed a hit
 	int				GetFighterHits( void ) const		{ return fighterHits; }
@@ -117,6 +124,8 @@ private:
 		int					lastProgressTime;
 		idVec3				lastProgressOrigin;
 		int					movingSince;	// running without progress since; reset while standing
+		int					spawnTime;
+		int					firstHitTime;	// first time it hurt a fighter, 0 until then
 		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
 	};
 
@@ -129,6 +138,7 @@ private:
 	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion );
 	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
 	void			PlayArrivalEffect( const idVec3 &origin );
+	void			PinTestTarget( void );
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
 	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
@@ -160,6 +170,11 @@ private:
 	int						lastDamageTime;		// last time any monster was hurt, for stall recovery
 	int						stallRecoveries;
 	int						nudges;				// stuck moves dropped this wave
+	int						spawnedThisWave;
+	int						engagedThisWave;
+	int						engageMsecSum;
+	bool					testSpotChosen;
+	idVec3					testSpot;
 	int						fighterHits;
 	int						fighterDamage;
 	unsigned int			attackerKinds;		// bit per monsterTypes index, the top bit for bosses
