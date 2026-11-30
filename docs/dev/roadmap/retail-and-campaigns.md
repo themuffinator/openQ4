@@ -411,6 +411,19 @@ Completion substeps must keep three forms of evidence distinct:
   voice while his voice setting is on; his own m02/m04 busy replies are no
   longer overwritten. Markswell and Jacobson keep retail's set. See
   [Darnell's combat barks](../voice-generation-breakdown.md#darnells-combat-barks).
+  Markswell's combat barks, 30 November (user's choice): the same table
+  (`awakeningPersonaBarks`, now per persona) gives his 11 families two of his
+  re-voiced takes and 25 new lines in his voice while his voice setting is on;
+  his own m02/m04 busy replies are no longer overwritten. Jacobson keeps
+  retail's set. See
+  [Markswell's combat barks](../voice-generation-breakdown.md#markswells-combat-barks).
+  Meakim re-voiced, 30 November (user's request): Fox squad's Private Meakim's
+  7 m04 lines in a designed voice (`g_awakeningMeakimVoice`), all face to
+  face; his talk replies, unreachable because he is always busy, become his
+  busy replies, and 7 new lines in his voice give him a fourth reply,
+  friendly-fire calls and pain sounds (he has no persona; per-map dialogue
+  keys). Probed hidden in m04; measured, not yet listened to. See
+  [Meakim re-voiced](../voice-generation-breakdown.md#meakim-re-voiced).
   Rose re-voiced, 30 November (user's request, full set): Fox squad's radio
   commander in M04, all 11 lines in a designed voice (`g_awakeningRoseVoice`)
   through the radio preset; his four unplayed lines and six openQ4 originals

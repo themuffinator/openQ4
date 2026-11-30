@@ -651,6 +651,7 @@ One of three squads clearing the Strogg prisons, beside the medlabs.
 - **Private Meakim** (`fox marine 2`, 7, conversation 129 Hz): introduces
   himself and Pappas with a crack about the prison as a resort
   (`vo_fox2_meakimpap`); lost their tech three hours earlier. Low and wry.
+  [His brief](#private-meakim) is below.
 - **Private Pappas** (`fox marine 3`, 5, conversation 122 Hz): hands Dekard
   the Strogg incendiary weapon and admits the medlabs next door make him
   nervous (`vo_fox3_makesnerv`).
@@ -680,10 +681,12 @@ he moves his extraction team in (`vo_fox1_copymovein`). When the last cell
 opens he reports the extraction done, thanks Falcon and sends them back to
 their own objective (`vo_fox1_extractcomp`, `vo_fox1_thanksfalc`). Later he
 agrees to recover the marine Falcon finds in no state to fight
-(`vo_fox1_roggetout`, answering `vo_darn_foxsquad`). Four lines play nowhere:
-two calls for Falcon to hurry (`vo_fox1_whereareyou`, `vo_fox1_falcdouble`)
-and two shouts for cover under attack (`vo_fox1_keepsquiboffa`,
-`vo_fox1_damcover`).
+(`vo_fox1_roggetout`, answering `vo_darn_foxsquad`). Four lines the alpha
+plays nowhere: two calls for Falcon to hurry (`vo_fox1_whereareyou`,
+`vo_fox1_falcdouble`) and two shouts for cover under attack
+(`vo_fox1_keepsquiboffa`, `vo_fox1_damcover`). openQ4 places them, with six
+lines of its own in his voice
+([M04: Lieutenant Rose's radio](awakening-missions.md#m04-lieutenant-roses-radio--30-november-2026)).
 
 **Personality and speech.** Radio procedure, compressed: call sign, situation,
 request, out. No small talk and no jokes; impatience when Falcon is slow, and
@@ -703,6 +706,51 @@ pushed up by hours under fire, fast and clipped. Higher and rougher than Meakim
 (30 November 2026): openQ4's designed voice on all 11 lines and six openQ4
 originals, every one through the `radio` preset; profile, settings and
 placement in [Rose re-voiced](voice-generation-breakdown.md#rose-re-voiced).
+
+#### Private Meakim
+
+**Identity.** Private Meakim of Fox squad: map entity `sq2_marine_2` in m04
+(`char_marine_prison1`, which inherits `char_q4x_marine` and the shared
+`char_marine_prison1_dialog`), `npc_name` "PVT Meakim". No persona and the
+default marine head; retail's `char_marine` gives him no voice set of his own,
+so he has no pain, death or combat calls in the alpha.
+
+**Scene.** Fox reached the prison block through the ceiling crawlspaces
+(`vo_fox2_okviacrawl`) and have sat without their tech for three hours
+(`vo_fox2_welosttech`, `vo_fox2_roughrider`). He greets Falcon with relief
+and gets straight to the job (`vo_fox2_youshutdwn`), approves when Tak stops
+the conveyors (`vo_fox2_excellent`), reports to Lieutenant Rose on his wrist
+com (`vo_fox2_ltrosedone`) and points Falcon on. He is scripted from his
+crouched wait until Pappas locks the door behind Falcon and both are removed.
+
+**Personality.** A rank-and-file marine making the best of a bad few hours:
+the prison is a "sweet little resort" (`vo_fox2_meakimpap`), and the jokes
+are how he copes. Practical underneath: his first words to Falcon are the
+plan. He uses "Sarge" and "Falcon", and, as Fox's marines do, "Squibs".
+
+**How he talks.** Quick, casual, conversational: 4.3-4.9 words per second,
+the fastest of Fox, in plain working sentences. Dry rather than loud.
+
+**The alpha's take.** Conversation at 129 Hz (122-151 across his lines),
+exposition 151 Hz; level and unhurried in feeling despite the pace.
+
+**Voice direction.** Low, husky, quiet and quick; deadpan gallows humour with
+a smile in it, never panicked and never shouting unless hurt. Apart from
+Darnell (loud, chesty swagger), Navajas (formal, flat) and Razor 16's Garrett
+(warm, slow, Southern) by being low-key, mumbled and fast. Generated at 0.5
+stability for the wry lines.
+
+**What the game asks of him.** Beyond his seven recorded lines: his talk
+replies are reached as busy replies (his class says `talks 0`, and a
+scripted marine answers as busy anyway), friendly fire (`lipsync_checkfire`)
+and pain from the player's splash damage (`lipsync_pain`, spoken by the pain
+animations). openQ4 adds a fourth busy reply, three friendly-fire calls and
+three pain sounds in his voice (`vo_fox2_enjoyview`, `vo_fox2_watchfire`,
+`vo_fox2_lookasquib`, `vo_fox2_threehours`, `vo_fox2_pain1`-`3`). He never
+fights or dies, so the rest of a combat set would be heard by nobody.
+
+**Voice.** Re-voiced on 30 November 2026 with a voice the user designed from
+this brief; see [Meakim re-voiced](voice-generation-breakdown.md#meakim-re-voiced).
 
 ### Viper squad (m05)
 

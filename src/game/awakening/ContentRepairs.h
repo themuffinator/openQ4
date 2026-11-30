@@ -43,8 +43,9 @@ class idAI;
 const char *Awakening_SquadChatter( const idAI *speaker, const char *chatter );
 
 // The persona keys to copy over an entity's spawn arguments: the persona's
-// own, or, for Darnell's while his new voice speaks, edited holds his own
-// combat barks in place of retail marine 2's (and keeps his own busy replies).
+// own, or, for Darnell's and Markswell's while their new voices speak, edited
+// holds the speaker's own combat barks in place of retail marine 2's (and
+// keeps his own busy replies).
 // Call before idEntity::Spawn copies def_persona's keys.
 const idDict *Awakening_PersonaArgs( const idDict &args, const idDict &persona, idDict &edited );
 

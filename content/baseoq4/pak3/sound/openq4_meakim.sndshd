@@ -1,0 +1,117 @@
+// Meakim's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningMeakimVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_fox2_youshutdwn {
+	description	"<Fox Marine 2:> You guys from Falcon squad, great, we need your tech to shut down these processing conveyers so we can get these marines out."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_youshutdwn.ogg
+}
+
+sound oq4_vo_fox2_meakimpap {
+	description	"<Fox Marine 2 +use:> I'm Meakim and that's Pappas, glad you could join us here is this sweet little resort."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_meakimpap.ogg
+}
+
+sound oq4_vo_fox2_welosttech {
+	description	"<Fox Marine 2 +use:> We lost our tech about 3 hours ago."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_welosttech.ogg
+}
+
+sound oq4_vo_fox2_roughrider {
+	description	"<Fox Marine 2 +use:> It's been a rough ride in this place without somebody who can navigate these Strogg interfaces."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_roughrider.ogg
+}
+
+sound oq4_vo_fox2_excellent {
+	description	"<Fox Marine 2:> Excellent."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_excellent.ogg
+}
+
+sound oq4_vo_fox2_ltrosedone {
+	description	"<Fox Marine 2:> Lieutenant Rose, we are done with Falcon here, what are your orders"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_ltrosedone.ogg
+}
+
+sound oq4_vo_fox2_okviacrawl {
+	description	"<Fox Marine 2:> Ok Falcon, we made it in here via ceiling crawlspaces, but you should be able to meet up with the rest of Fox through that door."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_okviacrawl.ogg
+}
+
+sound oq4_vo_fox2_enjoyview {
+	description	"<Meakim:> Don't mind me, Sarge. I'm just enjoying the view."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_enjoyview.ogg
+}
+
+sound oq4_vo_fox2_watchfire {
+	description	"<Meakim:> Whoa, whoa! Friendly! Watch your fire!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_watchfire.ogg
+}
+
+sound oq4_vo_fox2_lookasquib {
+	description	"<Meakim:> Hey! Do I look like a Squib to you?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_lookasquib.ogg
+}
+
+sound oq4_vo_fox2_threehours {
+	description	"<Meakim:> Three hours in this place, and you're the one who shoots me?"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_threehours.ogg
+}
+
+sound oq4_vo_fox2_pain1 {
+	description	"<Meakim:> Ugh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_pain1.ogg
+}
+
+sound oq4_vo_fox2_pain2 {
+	description	"<Meakim:> Agh! Damn it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_pain2.ogg
+}
+
+sound oq4_vo_fox2_pain3 {
+	description	"<Meakim:> Hngh... that's gonna leave a mark."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/meakim/fox2_pain3.ogg
+}

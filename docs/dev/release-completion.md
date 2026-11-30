@@ -140,10 +140,34 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   nine coverage cases on Windows and Linux; the seven save, client, demo and
   dedicated-server checks. The original simulation's workload digests equal
   those of the build before the round.
-- [ ] Open, and why the option stays off by default: one light-hit class fails
-  (a resting corpse with a limb pinned under another object is stretched for
-  half a second when a weak bump drags it; a build from before the round fails
-  it too), two workloads' worst frame is 0.14 and 0.28 ms above the original's,
+- [x] Follow-up, the same day: a body with a limb caught under another body
+  no longer shows a stretched joint when it is nudged. A corpse's lower leg
+  lay under another corpse; once the first stop had woken that corpse the leg
+  had no contact against it and was stopped in place on 27 steps running while
+  the figure moved on (a knee 12 units apart for half a second). A contact kept
+  between steps with another body that can move now follows that body: the
+  knee is 5 units apart at most, less than the original's 7. Contacts with
+  the map and between a body's own limbs are unchanged, so everything else
+  behaves as it did: the reference workloads give the same digests in both
+  modes as before. Repeated on that build, on Windows and on Linux: the
+  Strogg corpse envelope (on Linux all eleven classes pass), all eight defect
+  repros, all nine coverage cases and the seven save, client, demo and
+  dedicated-server checks; on Windows also the 31-map campaign chain and the
+  cost table (ragdolls 69.9 / 66.2 ms, explosion 111.7 / 45.9, set piece 9.8 /
+  8.6, sloped stacks 112.1 / 65.4, flat stacks 11.0 / 7.6).
+- [ ] Seen while testing, not physics and not explained: the test engine
+  binary of 29 November twice ended a campaign-chain run with a renderer
+  fatal error on entering Recomposition (`idVertexCache::Position: bad
+  vertCache_t`, once in each physics mode) and once with an access violation
+  while MCC 1 loaded. Three other runs of the same chain completed.
+- [x] Decision, 30 November 2026: the project owner widened the speed bound
+  of the light-hit classes (the original's peak x 1.25 + 40 units/s, from
+  + 24), so the nudged corpse's class passes. One body of it still moves at
+  70 units/s for a few frames where the original's fastest moves at 31, with
+  no joint visibly apart and the same travel.
+- [ ] Open, and why the option stays off by default: the multiplayer and
+  Awakening envelope scenes have not been repeated on the corrected solver,
+  two workloads' worst frame is 0.14 and 0.28 ms above the original's,
   and the review in motion is the project owner's (side-by-side clips of four
   scenes were recorded for it). Details:
   [physics reference](physics-reference.md#fifth-round-an-audit-of-the-solver-29-november).
@@ -632,6 +656,46 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 - Evidence: hidden probes of every call family with his voice on and off, the
   trench fight, and `main`'s busy reply; `voice_generation_lines.py` and
   `awakening_content_repairs.py` cover the new lines and the table.
+
+## The Fox squad's Meakim gets a new voice, and answers when you talk to him, 30 November 2026
+
+- **Private Meakim sounds like himself.** The Fox marine who greets Falcon in
+  the prison, cracks that it is a "sweet little resort" and reports to
+  Lieutenant Rose uses an original openQ4 voice for all seven of his lines:
+  low, husky and quick, with a deadpan gallows humour. His lines keep their
+  captions and his mouth follows the new words.
+- **He answers when you talk to him.** He used to say nothing, because the
+  game treats him as busy for his whole scene. Now his three recorded replies
+  play in order ("I'm Meakim, and that's Pappas..."), and a fourth in his new
+  voice.
+- **He reacts when you hit him.** Shoot him and he tells you to watch your
+  fire; catch him with splash damage and he grunts. The original expansion
+  gave him no such sounds; openQ4 adds them in his new voice.
+- With `g_awakeningMeakimVoice 0` (before starting the map) he keeps the
+  alpha's recordings, still answers with his three recorded replies, and
+  stays silent when hit, as the original expansion has him.
+- Evidence: hidden probes in the prison of each of his keys with his voice on
+  and off; `voice_generation_lines.py` and `awakening_content_repairs.py`
+  cover the new lines and keys. Measured, not listened to.
+  [Meakim re-voiced](voice-generation-breakdown.md#meakim-re-voiced).
+
+## Markswell commands the fight in his own voice, 30 November 2026
+
+- **Lieutenant Markswell's combat calls are his own.** Like Darnell, he used to
+  borrow a stock Quake 4 marine's voice for his pain, death, warnings and kill
+  calls, so in a fight he and Darnell even shared it. Now he calls contacts
+  ("Contact, left flank!", "Rear contact! Behind us!"), confirms his kills
+  ("Hostile down."), praises yours ("Fine shooting, Sergeant!") and tells you to
+  check your fire in the calm officer's voice he briefs with, using two of his
+  recorded lines and 25 new ones.
+- **His own replies when he's busy.** In the Trianthinide facility and the
+  prison, his first reply when you talked to him while he was busy was the
+  stock marine's "Move along. I'm busy."; it is his own line again.
+- With `g_awakeningMarkswellVoice 0` he keeps the stock marine's combat calls,
+  as the original expansion has them.
+- Evidence: hidden probes of every call family with his voice on and off, and
+  `main`'s busy reply; `voice_generation_lines.py` and
+  `awakening_content_repairs.py` cover the new lines and the shared table.
 
 ## The squad calls out in the trench fighting, 30 November 2026
 

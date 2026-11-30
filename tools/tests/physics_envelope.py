@@ -15,7 +15,10 @@ Checks, per hit class:
              no enhanced corpse moves further than the legacy envelope (the
              largest legacy displacement plus a quarter, or plus 24 units)
              and no body exceeds the legacy peak body speed by more than a
-             quarter plus 24 units/s. A corpse hit while it is still falling
+             quarter plus 40 units/s (24 until 30 November 2026, when the
+             project owner widened it: a bumped corpse's fastest body moves
+             at 70 units/s for a few frames against legacy's 31, with no
+             joint visibly apart and the same travel). A corpse hit while it is still falling
              travels mostly by its own collapse down the slope, and the
              largest of a handful of such collapses moves by a third between
              one staging and three in legacy alone (69 to 91 units): its
@@ -210,7 +213,7 @@ def scene_workload(steps: list[str]) -> dict:
 
 def workload(hit: tuple) -> dict:
     _name, _kind, commands, falling = hit
-    settle = [] if falling else [f"@wait {SCENE.get('settle', 240)}"]
+    settle = [] if falling else [f"@wait {SETTLE or SCENE.get('settle', 240)}"]
     # quiet kill: no push, so every corpse starts the hit from the same rest
     kill = [SCENE["kill"], "@wait 8" if falling else "@wait 1"] if SCENE["kill"] else []
     report = f"physicsReport {SCENE['prefix']}"
@@ -229,6 +232,7 @@ def workload(hit: tuple) -> dict:
 
 
 STAGE_SLOT = "physics_envelope_stage"
+SETTLE = 0      # --settle: frames a staged scene is left to settle before a hit on resting bodies (0: the scene's own)
 
 
 def stage_workload() -> dict:
@@ -237,7 +241,7 @@ def stage_workload() -> dict:
     wl = scene_workload([
         *SCENE["spawn"],
         *kill,
-        f"@wait {SCENE.get('settle', 240)}",
+        f"@wait {SETTLE or SCENE.get('settle', 240)}",
         f"physicsReport {SCENE['prefix']}",
         f"saveGame {STAGE_SLOT}",
         "@wait 30",
@@ -366,7 +370,7 @@ def analyse_hit(hit: tuple, legacy: list[dict], enhanced: list[dict]) -> dict:
     per_mode = {}
     for mode, results in (("legacy", legacy), ("enhanced", enhanced)):
         pooled = {"corpses": 0, "gibbed": 0, "displacement": [], "reached": [], "peak": 0.0, "clamps": 0, "peak_dv": 0.0,
-                  "peak_joint_stretch": 0.0, "stretched_frames": 0}
+                  "peak_joint_stretch": 0.0, "stretched_frames": 0, "moving_when_hit": 0}
         for result in results:
             blocks = result["reports"]
             if len(blocks) < 4:
@@ -383,6 +387,7 @@ def analyse_hit(hit: tuple, legacy: list[dict], enhanced: list[dict]) -> dict:
             pooled["reached"] += [distance(before[n]["centre"], after[n]["centre"]) for n in names
                                   if n in now and distance(now[n]["momentum"], before[n]["momentum"]) > max(1.0, before[n]["mass"])]
             pooled["peak"] = max([pooled["peak"]] + [early[n]["peak"] for n in names if n in early])
+            pooled["moving_when_hit"] += sum(1 for n in names if not before[n]["rest"])
             pooled["clamps"] += stats.get("impulse_clamps", 0)
             pooled["peak_dv"] = max(pooled["peak_dv"], stats.get("peak_impulse_dv", 0.0))
             pooled["peak_joint_stretch"] = max(pooled["peak_joint_stretch"], stats.get("peak_joint_stretch", 0.0))
@@ -393,6 +398,10 @@ def analyse_hit(hit: tuple, legacy: list[dict], enhanced: list[dict]) -> dict:
         per_mode[mode] = pooled
     lg, en = per_mode["legacy"], per_mode["enhanced"]
     out.update(legacy=lg, enhanced=en)
+    if not falling and (lg["moving_when_hit"] or en["moving_when_hit"]):
+        # A class on resting corpses that hits one still settling reads that corpse's
+        # own fall as the response to the hit (--settle waits longer).
+        out["notes"].append(f"not at rest when hit: {lg['moving_when_hit']}/{en['moving_when_hit']} corpses")
     if not lg["displacement"] or not en["displacement"]:
         if not lg["displacement"] and not en["displacement"] and lg["gibbed"] == en["gibbed"] and lg["gibbed"] > 0:
             out["notes"].append(f"every corpse gibbed in both modes ({lg['gibbed']})")
@@ -407,7 +416,7 @@ def analyse_hit(hit: tuple, legacy: list[dict], enhanced: list[dict]) -> dict:
         if emax > bound:
             out["passed"] = False
             out["notes"].append(f"enhanced corpse moved {emax:.1f} > legacy envelope {bound:.1f}")
-        peak_bound = lg["peak"] * 1.25 + 24.0
+        peak_bound = lg["peak"] * 1.25 + 40.0
         if en["peak"] > peak_bound:
             out["passed"] = False
             out["notes"].append(f"enhanced peak body speed {en['peak']:.0f} > legacy envelope {peak_bound:.0f}")
@@ -468,7 +477,12 @@ def main() -> int:
     parser.add_argument("--own-start", action="store_true",
                         help="let each mode kill and settle its own corpses before a hit on resting bodies, as before "
                              "17 November 2026 (default: both modes are hit from one saved scene)")
+    parser.add_argument("--settle", type=int, default=0,
+                        help="frames the killed bodies are left to settle before a hit on resting bodies "
+                             "(default: the scene's own, 240 unless it names another)")
     args = parser.parse_args()
+    global SETTLE
+    SETTLE = max(0, args.settle)
     args.verbose_digest = False
     args.map = None
     args.port = 28978

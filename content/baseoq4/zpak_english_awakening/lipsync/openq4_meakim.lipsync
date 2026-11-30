@@ -1,0 +1,86 @@
+// Captions for sound/openq4_meakim.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync oq4_vo_fox2_youshutdwn
+{
+	text		"You guys from Falcon squad, great, we need your tech to shut down these processing conveyers so we can get these marines out."
+	visemes	"english"	"x7a <you> y4q UW3q <guys> g5t AY9t z8u <from> f6n r3q AH3q m6p <falcon> f6u AE6q l12x k7p AH4q n7n <squad> s12q k6j w11q AA19u d8i x23a <great> g6q r2q EY11w t5j x19a <we> w6q IY5q <need> n3w IY8r d4r <your> y7q AO7q r8q <tech> t6u EH6q k3i <to> t5n UW5q <shut> SH9t AH10q t5i <down> d7t AW11s n4s <these> DH3u IY10s z5n <processing> p7u r4q AA12s s11o EH6q s6o IH10q NG7q <conveyors> k6q AA5q n6q v6q EH6q IY6q AA6q r6q s6q <so> s6t OW2q <we> w5q IY6q <can> k9p AE5q n6u <get> g4u EH3q t2k <these> DH5t IY8r z6q <marines> m7t ER16s IY19u n6s z9r <out> AW19w t5e x19a "
+}
+
+lipSync oq4_vo_fox2_meakimpap
+{
+	text		"I'm Meakim and that's Pappas, glad you could join us here is this sweet little resort."
+	visemes	"english"	"x7a <im> AY10s m3t <meakim> m12w IY11r k9q IH4q m11u x23a <and> AE7q n8r d7r <thats> DH3u AE12s t3k s3h <pappas> p6v AE25x p6l AH19t s23l x20a <glad> g3o l2s AE4q d2p <you> y5q UW4q <could> k5s UH7q d9m <join> j13s OY8q n10t <us> AH9r s6p <here> h4r IH8r r4q <in> IH4q n5q <this> DH4t IH11q s5s <sweet> s16s w5q IY9q t7m <little> l6r IH3q t4u AH3q l7w <resort> r6q AH5q z20r AO26v r7q t7a "
+}
+
+lipSync oq4_vo_fox2_welosttech
+{
+	text		"We lost our tech about 3 hours ago."
+	visemes	"english"	"x22a <we> w5q IY5q <lost> l8v AO12s s6n t7r <our> AW10q ER13q <tech> t6t EH10s k8l <about> AH3q b6p AW11s t4c <three> t7q h7q r7q EH7q <hours> AW18u ER14r z12n <ago> AH4q g9n OW19w "
+}
+
+lipSync oq4_vo_fox2_roughrider
+{
+	text		"It's been a rough ride in this place without somebody who can navigate these Strogg interfaces."
+	visemes	"english"	"x7a <its> IH5f t5n s5n <been> b6t IH6q n5t <a> AH8q <rough> r11u AH6r f9o <ride> r5q AY12q d5v <in> IH3q n6q <this> DH5q IH8q s7m <place> p8p l5v EY15r s11p <without> w8q IH7q TH6u AW8q t10g <somebody> s6o AH5q m3s b4t AA3q d4t IY7q <who> h4y UW8q <can> k11r AE5q n8s <navigate> n6t AE11s v5p AH4q g6p EY10r t5f <these> DH6o IY15t z5r <strogg> s13o t13t r21r AA18q g15r <interfaces> IH3q n2t t2u ER3q f4n EY7t s6o AH3q z9o "
+}
+
+lipSync oq4_vo_fox2_excellent
+{
+	text		"Excellent."
+	visemes	"english"	"x6a <excellent> EH20t k8q s13r AH5q l19r AH5q n7k t12k "
+}
+
+lipSync oq4_vo_fox2_ltrosedone
+{
+	text		"Lieutenant Rose, we are done with Falcon here, what are your orders"
+	visemes	"english"	"x6a <lieutenant> l2x UW2q t5u EH1q n3v AH2q n2q t2o <rose> r12s OW25y z17p <we> w5q IY5q <are> AA8q r9q <done> d7u AH7q n3t <with> w7q IH7q DH7k <falcon> f11r AE6q l14w k4p AH3q n7o <here> h8o IH27t r9q <what> w2q AH1q t2r x20a <are> AA8q r8q <your> y35u AO15q r9q <orders> AO2u r1q d1o ER2t z4m "
+}
+
+lipSync oq4_vo_fox2_okviacrawl
+{
+	text		"Ok Falcon, we made it in here via ceiling crawlspaces, but you should be able to meet up with the rest of Fox through that door."
+	visemes	"english"	"x8a <okay> AA3q k3q AE4q IY3q <falcon> f10p AE3q l8t k7o AH5q n10p x22a <we> w8q IY6q <made> m8t EY6q d2t <it> IH6q t5u <in> IH8q n7s <here> h5v IH7q r7q <via> v7r AY12w AH2q <the> t4q h4q EH3q <ceiling> s15p IY7q l7v IH6q NG7q <crawlspaces> k5q r3q AO8q l11u s5k p7r EY9q s11o EH11r s10m x21a <but> b4c AH4e t4q <you> y5r UW3q <should> SH10v UH5q d5o <be> b7v IY7q <able> EY4q b4x AH4q l4t <to> t4t UW5q <meet> m8u IY6q t2x <up> AH7r p2n <with> w5q IH4q DH6s <the> DH6u IY5q <rest> r5q EH7q s6k t8o <of> AH7q v10i <fox> f5p AA8x k4j s4l <through> TH8p r6q UW5q <that> DH6v AE16r t6k <door> d11q AO17w r7q "
+}
+
+lipSync oq4_vo_fox2_enjoyview
+{
+	text		"Don't mind me, Sarge. I'm just enjoying the view."
+	visemes	"english"	"x10a <dont> d4q AA4q n4q t4q <mind> m7q IH6q n7q d6q <me> m6q EH6q x21a <sarge> s11q AE11q r11q g11q EH11q x26a <im> IH12q m12q <just> j8q AH8q s8q t8q <enjoying> EH6q n6q j6q AA6q IY6q IH6q n6q g6q <the> t5q h5q EH5q <view> v9q IH9q EH8q w9q "
+}
+
+lipSync oq4_vo_fox2_watchfire
+{
+	text		"Whoa, whoa! Friendly! Watch your fire!"
+	visemes	"english"	"x9a <whoa> w7q h6q AA7q AE7q <whoa> w8q h8q AA8q AE8q x15a <friendly> f6q r6q IH6q EH6q n6q d6q l7q IY6q x22a <watch> w6q AE5q t5q k6q h5q <your> IY6q AA6q AH6q r5q <fire> f10q IH9q r9q EH9q x39a "
+}
+
+lipSync oq4_vo_fox2_lookasquib
+{
+	text		"Hey! Do I look like a Squib to you?"
+	visemes	"english"	"x12a <hey> h10q EH10q IY10q x28a <do> d4q AA4q <i> IH7q <look> l7q AA6q k6q <like> l7q IH6q k7q EH6q <a> AE15q <squib> s11q k12q AH11q IH11q b11q <to> t9q AA9q <you> IY7q AA7q AH7q "
+}
+
+lipSync oq4_vo_fox2_threehours
+{
+	text		"Three hours in this place, and you're the one who shoots me?"
+	visemes	"english"	"x16a <three> t9q h9q r9q EH9q <hours> h10q AA9q AH9q r10q s9q <in> IH7q n8q <this> t5q h5q IH6q s5q <place> p9q l8q AE8q k8q EH9q x21a <and> AE5q n6q d5q <youre> IY7q AA6q AH7q r7q EH6q <the> t5q h5q EH5q <one> AA3q n4q EH3q <who> w6q h7q AA6q <shoots> s8q h8q AA8q t9q s8q <me> m6q EH6q "
+}
+
+lipSync oq4_vo_fox2_pain1
+{
+	text		"Ugh!"
+	visemes	"english"	"x8a <ugh> AH29q g30q h29q x20a "
+}
+
+lipSync oq4_vo_fox2_pain2
+{
+	text		"Agh! Damn it!"
+	visemes	"english"	"x18a <agh> AE17q g17q h17q x27a <damn> d11q AE10q m11q n10q <it> IH14q t13q x43a "
+}
+
+lipSync oq4_vo_fox2_pain3
+{
+	text		"Hngh... that's gonna leave a mark."
+	visemes	"english"	"x5a <hngh> h12q n11q g11q h11q x20a <thats> t5q h6q AE6q t6q s5q <gonna> g7q AA6q n6q AE6q <leave> l4q EH4q AE4q v3q EH4q <a> AE13q <mark> m9q AE9q r9q k9q "
+}

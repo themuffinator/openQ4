@@ -929,6 +929,91 @@ carry a stale game module. Stage the game module from the build output.
 
 **Limits.** Nothing has been listened to.
 
+## Meakim re-voiced
+
+**Decision (the user, 30 November 2026).** Private Meakim of Fox squad, who
+meets Falcon in the prison (m04), gets a new voice for his full set: his 7
+recorded lines, and openQ4 lines in his voice for every sound the game asks
+of him that the alpha never gave. The character brief is
+[The Awakening's characters](awakening-characters.md#private-meakim).
+
+### The voice
+
+The profile is `voices.meakim`. The user designed the voice in the ElevenLabs
+app from the description below, unchanged; the account lists it as
+`generated`.
+
+- **Description** (472 characters): "An American soldier in his mid-twenties,
+  a rank-and-file private who has been pinned down for hours and copes by
+  cracking jokes about it. Low, husky, slightly raspy voice, laid-back and
+  quiet rather than loud; quick, mumbled, conversational delivery with a dry
+  deadpan wit and a tired smirk you can hear. Gallows humour, never panicked,
+  unimpressed by danger, sincere when it counts. Neutral American accent, no
+  drawl. Clean studio recording, no music or background noise."
+- **Speech:** `eleven_v3`, stability 0.5 (as Darnell and Tak, for the wry
+  lines), similarity 0.8, speed 1.0, a mood tag on every line.
+
+### What the game asks of him
+
+`sq2_marine_2` (`char_marine_prison1`) has no persona, and retail's
+`char_marine` gives him no voice set, so in the alpha he made no sound beyond
+his scripted lines; no retail voice speaks for him. What the player can
+reach:
+
+- **Scripted lines, 4:** the Fox meeting, "Excellent.", his wrist-com report
+  to Rose (retail's `aiSpeakComlinkWait`, a face-to-face line with the com
+  animation) and his directions to the door.
+- **Talk replies, 3, never played:** the map gives him
+  `lipsync_talk_primary`, `_secondary` and `_loop_1`, but his class says
+  `talks 0` and he is scripted from his first appearance to his removal, so
+  `idAI::TalkTo` always answers as busy, and he had no busy replies. His three
+  replies become `lipsync_busy_1` to `_3`, in their order; openQ4 adds a
+  fourth, `vo_fox2_enjoyview`.
+- **Friendly fire:** `idAI::AnnounceFriendlyFire` speaks `lipsync_checkfire`
+  when the player shoots him; three new lines.
+- **Pain:** the player's splash damage plays a pain animation, which speaks
+  `lipsync_pain`; three new lines.
+- **Not given:** death, new-enemy calls and kill calls. He never fights and
+  the player's damage to a squadmate is zero, so nothing would play them.
+
+### Generating
+
+A voice test of four lines (two takes each) first; then `speak --takes 3` for
+all 14, 42 takes and 2,802 characters with the test's takes kept. The recorded
+lines take the take nearest the alpha's length, a median 1.17 times the
+original (1.09-1.53: the alpha's Meakim is quick, about 4.8 words a second),
+the new lines the median-length take; one clipped pain take was passed over.
+The account cannot use Forced Alignment, so word timings come from the speech
+request (`align` locally).
+
+### In the game (30 November 2026)
+
+- **Audio.** 14 Ogg Vorbis takes under `sound/vo/awakening/meakim/` in the
+  English language pack, declared in pak3's `sound/openq4_meakim.sndshd`,
+  with captions and mouth shapes in `lipsync/openq4_meakim.lipsync` (the new
+  lines' built from their letters).
+- **The swap** is the re-voiced characters' table, eighth row, with its own
+  setting, `g_awakeningMeakimVoice` (saved, on).
+- **His keys** are rows of the dialogue-key table (`awakeningDialogueKeys`,
+  m04, `sq2_marine_2`). A row may now name a line openQ4 recorded only in a
+  new voice: it asks for the line in its speaker's voice, so with his setting
+  at 0 those keys are not given and he stays silent as the alpha has him. The
+  map's media precache loads such lines with the level.
+
+Validation, hidden Windows x64 runtime from this tree (`.tmp/runtime/awakening-meakim`),
+no sound device, the setting given on every launch, `openq4_testSpeak
+sq2_marine_2 <key>` in m04:
+
+| Probe | Result |
+| --- | --- |
+| `mk_m04on` | His 7 scripted and talk keys, `lipsync_busy_1`-`4`, `lipsync_checkfire1`-`3` and `lipsync_pain1`-`3` play `oq4_vo_fox2_*` with captions; no late loads. |
+| `mk_m04off` | `g_awakeningMeakimVoice 0`: his lines and busy replies 1-3 play the alpha's `vo_fox2_*`; busy 4, friendly fire and pain are not given. |
+
+**Limits.** Nothing has been listened to. The player's use of him reaching
+the busy replies follows from `idAI::GetTalkState` (scripted means busy); the
+probes speak the keys directly, since no test synthesises input. Pappas
+(`sq2_marine_3`) has the same unreachable talk replies and is not changed here.
+
 ## Rose re-voiced
 
 **Decision (the user, 30 November 2026).** Lieutenant Rose, Fox squad's
@@ -986,7 +1071,7 @@ original, 1.01-1.31; each original line's is the median-length take.
 - **Audio.** 17 Ogg Vorbis takes under `sound/vo_english/awakening/rose/` in
   the English language pack, declared in pak3's `sound/openq4_rose.sndshd`,
   with captions in the language pack's `lipsync/openq4_rose.lipsync`.
-- **The swap** is the re-voiced characters' table, eighth row, with its own
+- **The swap** is the re-voiced characters' table, ninth row, with its own
   setting, `g_awakeningRoseVoice` (saved, on). With it at 0 his recorded lines
   play the alpha's takes and the originals stay silent.
 - **Loaded with the level.** No placed entity's keys name his lines, so the
@@ -1323,8 +1408,84 @@ kit `.tmp/voice/m01barks` (untracked):
 | `dm04main` | `main` before this change: his first busy reply plays retail's `vo_9_11_30_2`. |
 | `dt1on` | The trench 1 landing fight: his pain is `oq4_vo_darn_pain2` and `_pain3`, beside his m01 barks; no late-load warning. |
 
-**Limits.** Nothing has been listened to. Markswell and Jacobson keep retail
-marine 2's set. Vulkan, Linux and macOS were not run.
+**Limits.** Nothing has been listened to. Jacobson keeps retail marine 2's
+set; Markswell's own barks followed (next section). Vulkan, Linux and macOS
+were not run.
+
+### Markswell's combat barks
+
+**Decision (the user, 30 November 2026):** Lieutenant Markswell's combat barks
+speak in his own voice, as Darnell's do: his re-voiced takes where the alpha
+recorded a line that fits, and new openQ4 lines in his voice for the rest,
+written for an officer: measured and in command, not Darnell's swagger.
+
+**What he had.** His persona, `persona_q4x_markswell_lt`, inherits the same
+retail marine 2 set as Darnell's (`lipsync_marine_act1_2`), so in a fight he
+spoke in retail's actor beside his new voice, and until Darnell's change the two
+of them shared that one voice. He fights beside the player in m01 (both trench
+maps), m02 and the m04 prison; his m06 entities are passive and do not fight.
+Of his 84 dry takes only two fit a combat call: "Take that thing out!" (m02) and
+"Good job Dekard!" (m01). The rest are briefings, orders and nags.
+
+**What he has now,** while `g_awakeningMarkswellVoice` is 1 (27 lines in 11
+families, his rows of `awakeningPersonaBarks` in `ContentRepairs.inl`):
+
+| Family | When the game speaks it | His lines |
+| --- | --- | --- |
+| pain | hit (animation frames) | "Ngh!", "Agh! I'm hit.", "Ugh! Keep firing!" |
+| death | killed | "Aaagh!", "Ugh... carry on...", "Nnngh!" |
+| enemy_default | first sight of a new enemy, a squadmate near | "Take that thing out!" (m02), "Contact! Weapons free!", "Hostiles ahead! Engage!" |
+| enemy_high | the enemy is well above him | "Above us! High ground!", "Hostiles up high!" |
+| enemy_left, enemy_right | the enemy is to the player's side | "Contact, left flank!", "Dekard, your left!"; "Right flank! Right flank!", "Dekard, on your right!" |
+| enemy_back | the enemy is behind the squadmate nearest it | "Rear contact! Behind us!", "Watch your six, marine!" |
+| mandown | a squadmate dies near him | "Man down! Hold the line!", "We lost one. Make it count." |
+| victory | he kills an enemy | "Hostile down.", "Target neutralized.", "That's one less." |
+| niceshot | the player kills an enemy near him | "Good job Dekard!" (m01), "Fine shooting, Sergeant!", "Nice work, Dekard." |
+| checkfire | the player shoots him | "Check your fire, marine!", "Hold your fire! Friendly!" |
+
+The 25 new lines are the Markswell group's last 25 entries (see the table
+below), generated in his voice (stability 1.0) three takes each (2241
+characters). Each line's take is the median by speaking length among the takes
+with no clipped samples; no take was silent, and only "Hostiles ahead! Engage!"
+had all three touching full scale (its pick, two samples). The installed takes
+run 1.0-2.4 s. Each is `like` his m01 "Good job Dekard!" for distances and
+volume, captioned, with mouth shapes from its letters.
+
+**How it plays.** Darnell's table became one per-persona table: each row names
+the persona whose retail set it replaces, and `Awakening_PersonaArgs` and the
+precache read only that persona's rows, so Markswell joined with rows and
+Darnell's behaviour is unchanged. Everything else is as for Darnell: a family
+is his own only when every line in it speaks in his new voice, so
+`g_awakeningMarkswellVoice 0` leaves him retail's set; `enemy_behind` gives way
+to `enemy_back`; his lines load with every level an entity wears his persona
+in; a save keeps the keys its level started with.
+
+**His busy replies.** The persona's retail "Move along. I'm busy."
+(`vo_9_11_30_2`) overwrote his own first reply when he is busy in m02 ("I'd
+sure like to know how the EMP convoys are proceeding.") and m04 ("Get moving
+Dekard, now!"). Like Darnell's, they are his own again while the content
+repairs are on, whatever the voice.
+
+**`cin_mcc2_sledge`.** m06's cinematic stand-in for Sledge carries Markswell's
+persona by a content slip, so it wears his head and name. It only loops an idle
+animation in the intro and is removed afterwards: it never fights or speaks, so
+his barks on it change nothing, and m06 loads his lines anyway for his real
+entity there. The slip is left as the alpha has it.
+
+Validation, hidden, no sound device (`ALSOFT_DRIVERS=null`, `s_volume 0`),
+runtime `.tmp/runtime/awakening-markswell`, kit `.tmp/markswell-barks`
+(untracked):
+
+| Probe | Result |
+| --- | --- |
+| `mb_m04on` | In the prison, `openq4_testSpeak markswell` with one key of each family plays his own take (`oq4_vo_marks_pain1`, `_pain3`, `_die1`, `_die3`, `_takeout2`, `_hostahead`, `_uphigh`, `_leftflank`, `_yourright`, `_rearcontact`, `_watchsix`, `_lostone`, `_oneless`, `_goodjobdek`, `_nicework`, `_checkfire`, `_holdfire`); `lipsync_enemy_behind1` and `lipsync_victory8` are gone; busy replies 1 to 3 play `oq4_vo_marks_getnow`, `_areyouhard` and `_holdposition`. Darnell's families are unchanged (11 in his own voice). |
+| `mb_m04off` | `g_awakeningMarkswellVoice 0`: every family plays retail's `vo_9_11_*`; busy replies 1 to 3 play the alpha's `vo_marks_getnow`, `vo_marks_areyouhard` and `vo_marks_holdposition`. |
+| `mb_m04main` | `main` before this change (`.install`): his first busy reply plays retail's `vo_9_11_30_2`. |
+| `mb_m02on` | The Trianthinide facility logs `'markswell' keeps his own busy replies and 11 combat families in his own voice` at load. Its spoken probe could not run: hidden m02 runs hit a renderer fault as the cfg starts, on `main`'s build as well (`mb_m02main`). |
+
+**Limits.** Nothing has been listened to. Chief Jacobson keeps retail marine
+2's set (he has no openQ4 voice). The busy-reply fix needs the content repairs.
+Vulkan, Linux and macOS were not run.
 
 ## The Awakening in English (29 November 2026)
 
@@ -2371,7 +2532,7 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_tak_everover` | tak | [shouting] Everybody, over here! Look! | human; m08_cryo; original 1.53 s |
 | `vo_tak_die` | tak | [screams in agony] Arrrghh! | human; m08_cryo; original 0.94 s |
 
-#### Awakening Markswell re-voiced (190 clips, 13355 characters)
+#### Awakening Markswell re-voiced (215 clips, 14102 characters)
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
@@ -2565,6 +2726,31 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_marks_dek2min` | markswell | [urgent] Dekard, you've only got two minutes to get out of there! | radio; m09_valk; plays by radio; original 2.12 s |
 | `vo_marks_30sec` | markswell | [shouting] 30 seconds! | radio; m09_valk; plays by radio; original 0.88 s |
 | `vo_marks_dekusecoldcan` | markswell | [urgent] Dekard, that fire's still burning! Get on that cold cannon and put it out, now! | radio; m03; openQ4 original line (user's request, 29 November 2026): his second order to put the cargo fire out with the cold cannon, played by radio about 15 s into the 40 s fire if it still burns (oq4_m03::remindCargoFire); no alpha recording, so it plays only in openQ4's voice |
+| `vo_marks_pain1` | markswell | [grunts in pain] Ngh! | human; combat bark (pain); openQ4 original line, no alpha recording |
+| `vo_marks_pain2` | markswell | [pained] Agh! I'm hit. | human; combat bark (pain); openQ4 original line, no alpha recording |
+| `vo_marks_pain3` | markswell | [pained grunt] Ugh! Keep firing! | human; combat bark (pain); openQ4 original line, no alpha recording |
+| `vo_marks_die1` | markswell | [cries out in agony] Aaagh! | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_marks_die2` | markswell | [dying groan] Ugh... carry on... | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_marks_die3` | markswell | [screams in agony] Nnngh! | human; combat bark (death); openQ4 original line, no alpha recording |
+| `vo_marks_contact` | markswell | [shouting] Contact! Weapons free! | human; combat bark (enemy_default); openQ4 original line, no alpha recording |
+| `vo_marks_hostahead` | markswell | [shouting] Hostiles ahead! Engage! | human; combat bark (enemy_default); openQ4 original line, no alpha recording |
+| `vo_marks_highgrnd` | markswell | [shouting] Above us! High ground! | human; combat bark (enemy_high); openQ4 original line, no alpha recording |
+| `vo_marks_uphigh` | markswell | [shouting] Hostiles up high! | human; combat bark (enemy_high); openQ4 original line, no alpha recording |
+| `vo_marks_leftflank` | markswell | [shouting] Contact, left flank! | human; combat bark (enemy_left); openQ4 original line, no alpha recording |
+| `vo_marks_yourleft` | markswell | [shouting] Dekard, your left! | human; combat bark (enemy_left); openQ4 original line, no alpha recording |
+| `vo_marks_rightflank` | markswell | [shouting] Right flank! Right flank! | human; combat bark (enemy_right); openQ4 original line, no alpha recording |
+| `vo_marks_yourright` | markswell | [shouting] Dekard, on your right! | human; combat bark (enemy_right); openQ4 original line, no alpha recording |
+| `vo_marks_rearcontact` | markswell | [shouting] Rear contact! Behind us! | human; combat bark (enemy_back); openQ4 original line, no alpha recording |
+| `vo_marks_watchsix` | markswell | [shouting] Watch your six, marine! | human; combat bark (enemy_back); openQ4 original line, no alpha recording |
+| `vo_marks_mandown` | markswell | [grim] Man down! Hold the line! | human; combat bark (mandown); openQ4 original line, no alpha recording |
+| `vo_marks_lostone` | markswell | [grim] We lost one. Make it count. | human; combat bark (mandown); openQ4 original line, no alpha recording |
+| `vo_marks_hostdown` | markswell | [firm] Hostile down. | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_marks_tgtneut` | markswell | [calm] Target neutralized. | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_marks_oneless` | markswell | [dry] That's one less. | human; combat bark (victory); openQ4 original line, no alpha recording |
+| `vo_marks_fineshoot` | markswell | [approving] Fine shooting, Sergeant! | human; combat bark (niceshot); openQ4 original line, no alpha recording |
+| `vo_marks_nicework` | markswell | [warm] Nice work, Dekard. | human; combat bark (niceshot); openQ4 original line, no alpha recording |
+| `vo_marks_checkfire` | markswell | [stern] Check your fire, marine! | human; combat bark (checkfire); openQ4 original line, no alpha recording |
+| `vo_marks_holdfire` | markswell | [shouting] Hold your fire! Friendly! | human; combat bark (checkfire); openQ4 original line, no alpha recording |
 #### Awakening Mitchell re-voiced (72 clips, 3051 characters)
 
 | ID | Voice | Text | Notes |
@@ -2783,6 +2969,25 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_7_6_2` | dekard | [firm] Stand down Marine. | human; m06_mcc; original 1.34 s |
 | `vo_7_6_4` | dekard | [firm] He's a marine. He has a job to do. | human; m06_mcc; original 2.16 s |
 | `vo_7_6_5` | dekard | [firm] And so do you. | human; m06_mcc; original 0.94 s |
+
+#### Awakening Meakim re-voiced (14 clips, 934 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_fox2_youshutdwn` | meakim | [relieved] You guys from Falcon squad? Great. We need your tech to shut down these processing conveyors, so we can get these marines out. | human; m04_prison; the Fox meeting (foxSquad1Meeting, aiSpeakWait); original 5.62 s |
+| `vo_fox2_meakimpap` | meakim | [wry] I'm Meakim, and that's Pappas. Glad you could join us here in this sweet little resort. | human; m04_prison, Fox Marine 2 +use; his first busy reply when the player uses him (the map's lipsync_talk_primary); original 3.72 s |
+| `vo_fox2_welosttech` | meakim | [tired] We lost our tech about three hours ago. | human; m04_prison, Fox Marine 2 +use; his second busy reply (the map's lipsync_talk_secondary); original 2.04 s |
+| `vo_fox2_roughrider` | meakim | [dry] It's been a rough ride in this place without somebody who can navigate these Strogg interfaces. | human; m04_prison, Fox Marine 2 +use; his third busy reply (the map's lipsync_talk_loop_1); original 3.78 s |
+| `vo_fox2_excellent` | meakim | [pleased] Excellent. | human; m04_prison; after Tak stops the conveyors (takHelpsPappas, aiSpeakWait); original 0.62 s |
+| `vo_fox2_ltrosedone` | meakim | [reporting] Lieutenant Rose, we are done with Falcon here. What are your orders? | human; m04_prison; his wrist-com report to Rose (aiSpeakComlinkWait: face to face with the com animation); original 3.07 s |
+| `vo_fox2_okviacrawl` | meakim | [casual] Okay Falcon, we made it in here via the ceiling crawlspaces, but you should be able to meet up with the rest of Fox through that door. | human; m04_prison; pointing Falcon to the door (takHelpsPappas, aiSpeak); original 5.62 s |
+| `vo_fox2_enjoyview` | meakim | [deadpan] Don't mind me, Sarge. I'm just enjoying the view. | human; m04_prison; busy 4 (lipsync_busy_4); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_watchfire` | meakim | [alarmed] Whoa, whoa! Friendly! Watch your fire! | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_lookasquib` | meakim | [annoyed] Hey! Do I look like a Squib to you? | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_threehours` | meakim | [incredulous] Three hours in this place, and you're the one who shoots me? | human; m04_prison; checkfire (lipsync_checkfire); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain1` | meakim | [grunts in pain] Ugh! | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain2` | meakim | [pained] Agh! Damn it! | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox2_pain3` | meakim | [wincing] Hngh... that's gonna leave a mark. | human; m04_prison; pain (lipsync_pain); openQ4 original line (30 November 2026): the alpha gave him nothing here; no alpha recording, so it plays only in openQ4's voice |
 
 #### Awakening Rose re-voiced (17 clips, 1085 characters)
 

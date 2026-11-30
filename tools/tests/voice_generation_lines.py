@@ -18,10 +18,14 @@ Always checked, from the repository alone:
 - the Tak group has his 365 lines, dry or through the radio as each one plays,
   installed and wired the same way; a line both spoken and played by radio has
   a radio copy, oq4_<name>_radio, with its own caption, which the radio prefers;
-- the Markswell group has his 189 lines and one openQ4 original line, dry or through the radio as each one
+- the Markswell group has his 189 lines and 26 openQ4 original lines (his cold-cannon reminder and 25
+  combat barks), dry or through the radio as each one
   plays, installed and wired the same way, the Mitchell group his 72, and the
   Navajas group his 120 (steady, with looser lines for his rage), and the
   Dekard group his 12;
+- the Meakim group has his 7 recorded m04 lines and 7 openQ4 original lines (a fourth busy reply,
+  friendly-fire calls, pain), all dry, installed and wired the same way, and the game gives
+  sq2_marine_2 each new line by its own key;
 - the Rose group has his 11 lines and six openQ4 originals, all through the
   radio (he is never placed), captioned without mouth shapes, and the M04
   script that places the lines the alpha never played names every one of them;
@@ -71,6 +75,14 @@ MARKS = "Awakening Markswell re-voiced"
 MITCH = "Awakening Mitchell re-voiced"
 NAVA = "Awakening Navajas re-voiced"
 DEK = "Awakening Dekard re-voiced"
+MEAK = "Awakening Meakim re-voiced"
+# Meakim's keys in m04 (ContentRepairs.inl awakeningDialogueKeys): his talk replies as busy replies, then
+# openQ4's lines in his voice
+MEAK_KEYS = (("lipsync_busy_1", "lipsync_talk_primary"), ("lipsync_busy_2", "lipsync_talk_secondary"),
+             ("lipsync_busy_3", "lipsync_talk_loop_1"), ("lipsync_busy_4", "vo_fox2_enjoyview"),
+             ("lipsync_checkfire1", "vo_fox2_watchfire"), ("lipsync_checkfire2", "vo_fox2_lookasquib"),
+             ("lipsync_checkfire3", "vo_fox2_threehours"), ("lipsync_pain1", "vo_fox2_pain1"),
+             ("lipsync_pain2", "vo_fox2_pain2"), ("lipsync_pain3", "vo_fox2_pain3"))
 ROSE = "Awakening Rose re-voiced"
 ROSE_SCRIPT = ROOT / "content/baseoq4/pak3/scripts/openq4/awakening/m04_prison_v4.script"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
@@ -303,8 +315,8 @@ def main() -> int:
     check_installed_voice(tak, "tak")
 
     marks = [l for l in data["lines"] if l["group"] == MARKS]
-    if len(marks) != 190 or not data.get("voices", {}).get("markswell", {}).get("visemes"):
-        fail(f"{MARKS}: expected his 189 lines and openQ4's cold-cannon reminder (190) and a markswell profile with visemes, found {len(marks)}")
+    if len(marks) != 215 or not data.get("voices", {}).get("markswell", {}).get("visemes"):
+        fail(f"{MARKS}: expected his 189 lines, openQ4's cold-cannon reminder and 25 combat barks (215) and a markswell profile with visemes, found {len(marks)}")
     for line in marks:
         if line["preset"] not in ("human", "radio") or line.get("shader") != line["id"] or line.get("install") is not True:
             fail(f"{line['id']}: a Markswell line is dry or radio and replaces its own shader")
@@ -367,6 +379,28 @@ def main() -> int:
         fail(f"{DOC.name}: the {DEK} table does not list the JSON's entries in order")
     check_installed_voice(dek, "dekard")
 
+    meak = [l for l in data["lines"] if l["group"] == MEAK]
+    if len(meak) != 14 or not data.get("voices", {}).get("meakim", {}).get("visemes"):
+        fail(f"{MEAK}: expected his 14 lines and a meakim profile with visemes, found {len(meak)}")
+    for line in meak:
+        if line["preset"] != "human" or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: a Meakim line is dry (all face to face) and replaces its own shader")
+        if not line["target"].startswith("sound/vo/awakening/meakim/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/meakim/")
+    originals = [l for l in meak if l.get("original") == ""]
+    if len(originals) != 7 or any(not l.get("like") or l.get("reference_seconds") for l in originals):
+        fail(f"{MEAK}: his 7 openQ4 lines have no original, no reference length, and borrow a line's distances")
+    repairs = REPAIRS.read_text(encoding="utf-8")
+    for key, source in MEAK_KEYS:
+        if not re.search(r'"maps/game/m04_prison",\s+"sq2_marine_2",\s+"' + key + r'",\s+"' + source + '"', repairs):
+            fail(f"{REPAIRS.name}: Meakim (sq2_marine_2) must speak {source} as {key}")
+    if "Awakening_RevoicedSound( line.source );" not in repairs:
+        fail(f"{REPAIRS.name}: a dialogue key's declared line must take its speaker's voice, so a line only "
+             "openQ4's voice recorded joins only while it speaks")
+    table = doc[doc.find("#### " + MEAK):]
+    if doc.find("#### " + MEAK) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(meak)] != [l["id"] for l in meak]:
+        fail(f"{DOC.name}: the {MEAK} table does not list the JSON's entries in order")
+    check_installed_voice(meak, "meakim")
     rose = [l for l in data["lines"] if l["group"] == ROSE]
     originals = [l for l in rose if l.get("like")]
     if len(rose) != 17 or len(originals) != 6 or data.get("voices", {}).get("rose", {}).get("visemes") is not False:
@@ -396,7 +430,7 @@ def main() -> int:
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss + tak + marks + mitch + nava + dek + rose if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak + marks + mitch + nava + dek + meak + rose if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "
