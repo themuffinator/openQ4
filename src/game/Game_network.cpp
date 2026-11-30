@@ -5045,6 +5045,20 @@ void idGameLocal::ServerModerationRequest( int clientNum, const idBitMsg &msg ) 
 		return;
 	}
 
+	if ( MPModAdminVerbIsMatch( verb ) ) {
+		// openQ4 MP-12 (match commands): the admin runs the match as the host does
+		idStr detail;
+		const bool matchDone = mpGame.ServerAdminMatchCommand( clientNum, verb, targetSlot,
+			requestedSeconds, reason, detail );
+		ModerationLogClient( "match", "admin", MPModAdminVerbHasTarget( verb ) ? targetSlot : -1,
+			va( "%s%s%s", MPModAdminVerbName( verb ), detail.Length() > 0 ? " " : "", detail.c_str() ), 0 );
+		common->Printf( "admin %d (%s^0): %s %s^0%s\n", clientNum, userInfo[ clientNum ].GetString( "ui_name" ),
+			MPModAdminVerbName( verb ), detail.c_str(), matchDone ? "" : " (nothing changed)" );
+		ServerSendChatMessage( clientNum, "server", matchDone ? "#str_232655" : "#str_233705",
+			matchDone ? va( "%s %s", MPModAdminVerbName( verb ), detail.c_str() ) : "" );
+		return;
+	}
+
 	mpModTime_t seconds = requestedSeconds > 0 ? requestedSeconds : 0;
 	if ( seconds > MP_MOD_MAX_DURATION_SECONDS ) {
 		seconds = MP_MOD_MAX_DURATION_SECONDS;
@@ -5109,7 +5123,7 @@ bool idGameLocal::ClientModerationRequest( int verb, int clientNum, mpModTime_t 
 			return false;
 		}
 		identity = GetSpawnId( entities[ clientNum ] );
-	} else if ( verb == MP_MOD_ADMIN_LOGOUT ) {
+	} else if ( verb == MP_MOD_ADMIN_LOGOUT || MPModAdminVerbIsMatch( verb ) ) {
 		clientNum = 0;
 	} else {
 		return false;

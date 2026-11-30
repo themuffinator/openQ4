@@ -2007,6 +2007,7 @@ void idMultiplayerGame::BeginCompetitiveFrame( void ) {
 	InitializeMatchItemTimingObservations();
 	CheckDisconnectPauseReturn();
 	AnnounceCasualPauseTransitions();
+	UpdateCasualTeamLocks();
 
 	if ( IsGameplayFrozen() ) {
 		RebaseCompetitivePauseFrame( Max( 0, gameLocal.msec ) );
@@ -2377,7 +2378,9 @@ mpMatchViewAllowedOperationMask_t idMultiplayerGame::AllowedMatchOperationsFor(
 			allowed |= MPMatchViewOperationBit( opcode );
 		}
 	}
-	return allowed;
+	// openQ4 MP-12 (match commands): the casual grants and refusals the
+	// executor applies (team locks, the casual admin, no forfeit while ahead)
+	return CasualMatchCommandOperations( participant, state, allowed );
 }
 
 /*
@@ -5411,6 +5414,8 @@ void idMultiplayerGame::BuildMatchOperationContext( int clientNum,
 		context.casualSideTimeout = !IsManagedMatch() && state != NULL && state->human &&
 			gameLocal.IsTeamGame();
 	}
+	// openQ4 MP-12 (match commands): team locks, the casual admin, forfeits
+	FillCasualMatchCommandContext( clientNum, context );
 	const mpMatchOperationDescriptor_t *descriptor =
 		MPMatchOperationDescriptor( opcode );
 	context.cooldownPolicyAccepted = descriptor != NULL &&
@@ -5824,6 +5829,15 @@ bool idMultiplayerGame::ApplyMatchOperationContinuation( int clientNum,
 			execution.protocolReason = MP_MATCH_PROTOCOL_REASON_INTERNAL;
 			execution.continuation.Clear();
 			return false;
+		}
+		if ( !IsManagedMatch() ) {
+			// openQ4 MP-12 (match commands): a casual server's own side lock
+			const bool changed = SetCasualTeamLock( execution.continuation.side,
+				enabled->value.unsignedValue != 0 );
+			execution.outcome = changed ? MP_OPERATION_APPLIED : MP_OPERATION_NO_CHANGE;
+			execution.reason = MP_OPERATION_REASON_NONE;
+			execution.continuation.Clear();
+			return true;
 		}
 		const mpMatchTeamsMutationResult_t mutation = matchTeams.SetSideLocked(
 			matchSession, execution.continuation.side,
@@ -6703,6 +6717,12 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 		if ( matchSession.GetPhase() == WARMUP ) {
 			gameState->SetNextMPGameState( INACTIVE );
 			gameState->SetNextMPGameStateTime( 0 );
+		}
+		// openQ4 MP-12 (match commands): a casual forfeit by command says who
+		// won; one by a side emptying is announced where it is decided
+		if ( request.opcode == MP_MATCH_OP_FORFEIT && !IsManagedMatch() &&
+			matchSession.GetPhase() == GAMEREVIEW ) {
+			AnnounceCasualForfeit( forfeitingSide );
 		}
 	}
 }
@@ -7822,7 +7842,8 @@ bool idMultiplayerGame::InitializeCompetitiveRules( void ) {
 			gameLocal.serverInfo.GetBool( "si_isBuyingEnabled" ), failure );
 		// openQ4 MP-12: casual team timeouts (si_timeouts, si_timeoutLength). The
 		// rules core wants the count and the length together, in a mode with sides.
-		const bool casualTimeoutMode = MPGameTypeHasAny( gameLocal.gameType, GTF_TEAM );
+		const bool casualTimeoutMode = MPGameTypeHasAny( gameLocal.gameType, GTF_TEAM ) ||
+			gameLocal.gameType == GAME_DUEL;	// openQ4 MP-12: each Duel seat gets the budget
 		const int casualTimeouts = casualTimeoutMode ?
 			idMath::ClampInt( 0, 10, gameLocal.serverInfo.GetInt( "si_timeouts" ) ) : 0;
 		const int casualTimeoutSeconds = casualTimeouts > 0 ?
@@ -8631,7 +8652,9 @@ bool idMultiplayerGame::ResolveManagedDuelForfeitParticipants( int forfeitingSid
 		mpParticipantId authorizer, mpParticipantId &forfeiter,
 		mpParticipantId &winner ) const {
 	forfeiter = winner = mpParticipantId::Invalid();
-	if ( !gameLocal.isServer || gameLocal.isClient || !IsManagedMatch() ||
+	// openQ4 MP-12 (match commands): a casual Duel's forfeit resolves its two
+	// seats the same way; only a managed match keeps series sides.
+	if ( !gameLocal.isServer || gameLocal.isClient ||
 		!matchSessionOperational || gameLocal.gameType != GAME_DUEL ||
 		matchSession.GetPhase() != GAMEREVIEW ||
 		forfeitingSide < MP_SERIES_SIDE_NONE || forfeitingSide >= MP_SERIES_SIDE_COUNT ) {
@@ -8676,7 +8699,10 @@ bool idMultiplayerGame::ResolveManagedDuelForfeitParticipants( int forfeitingSid
 
 void idMultiplayerGame::RecordManagedDuelResult( mpMatchTransitionReason_t reason,
 		int forfeitingSide, mpParticipantId authorizer ) {
-	if ( !gameLocal.isServer || gameLocal.isClient || !IsManagedMatch() ||
+	// openQ4 MP-12 (match commands): a casual Duel records its forfeiter too, so
+	// the turnover retires them even from a tied score
+	if ( !gameLocal.isServer || gameLocal.isClient ||
+		( !IsManagedMatch() && reason != MP_MATCH_TRANSITION_FORFEIT ) ||
 		gameLocal.gameType != GAME_DUEL || gameState == NULL ||
 		matchSession.GetPhase() != GAMEREVIEW ) {
 		return;
@@ -10930,6 +10956,7 @@ void idMultiplayerGame::Clear() {
 	disconnectPauseHumans = 0;
 	disconnectPauseUsedMask = 0;
 	memset( votesCalledThisMap, 0, sizeof( votesCalledThisMap ) );
+	memset( casualTeamLocked, 0, sizeof( casualTeamLocked ) );
 	announcedPauseState = MP_MATCH_PAUSE_RUNNING;
 	disconnectPauseSide = MP_MATCH_SIDE_NONE;
 	abortCheckAfterPause = false;
@@ -25164,6 +25191,10 @@ void idMultiplayerGame::AnnounceCasualPauseTransitions( void ) {
 	switch ( pause.state ) {
 		case MP_MATCH_PAUSED:
 			if ( pause.kind == MP_MATCH_PAUSE_KIND_TEAM_TIMEOUT &&
+				gameLocal.gameType == GAME_DUEL && CompetitionSideSlot( pause.ownerSide ) >= 0 ) {
+				// a Duel seat's timeout names its player
+				CenterPrint( -1, "#str_42770", CPARM_CLIENT, CompetitionSideSlot( pause.ownerSide ) );
+			} else if ( pause.kind == MP_MATCH_PAUSE_KIND_TEAM_TIMEOUT &&
 				pause.ownerSide >= 0 && pause.ownerSide < TEAM_MAX ) {
 				CenterPrint( -1, "#str_42770", CPARM_TEAM, pause.ownerSide );
 			} else if ( pause.kind == MP_MATCH_PAUSE_KIND_TECHNICAL &&
@@ -25424,7 +25455,10 @@ bool idMultiplayerGame::SubmitConsoleMatchOperation( mpMatchOperationRequest_t &
 		submitted = gameLocal.mpGame.ExecuteTrustedLocalMatchOperation( request, execution );
 	}
 	if ( !submitted ) {
-		gameLocal.Printf( "%s: %s%s\n", command, common->GetLocalizedString( "#str_42775" ),
+		// openQ4 MP-12 (match commands): the timeout hint names si_timeouts; the
+		// other commands' refusal says only that
+		gameLocal.Printf( "%s: %s%s\n", command,
+			common->GetLocalizedString( request.opcode == MP_MATCH_OP_TIMEOUT_REQUEST ? "#str_42775" : "#str_233704" ),
 			viaView ? "" : va( " (reason %d)", execution.reason ) );
 	}
 	return submitted;
@@ -25447,7 +25481,10 @@ void idMultiplayerGame::Timeout_f( const idCmdArgs &args ) {
 	mpMatchOperationRequest_t request;
 	request.Clear();
 	request.opcode = MP_MATCH_OP_TIMEOUT_REQUEST;
-	if ( !gameLocal.IsTeamGame() || !MPConsoleTeamTarget( args.Argv( 1 ), request ) ) {
+	// openQ4 MP-12 (match commands): a seated Duel player calls one for their seat
+	const bool sided = gameLocal.IsTeamGame() ? MPConsoleTeamTarget( args.Argv( 1 ), request ) :
+		gameLocal.gameType == GAME_DUEL && MPConsoleCompetitionTarget( args.Argv( 1 ), request );
+	if ( !sided ) {
 		gameLocal.Printf( "%s\n", common->GetLocalizedString( "#str_42774" ) );
 		return;
 	}

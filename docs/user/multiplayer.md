@@ -355,7 +355,8 @@ the console to pause the match for their side, and `timein` to end it early;
 the whole server sees who called it and when play resumes, after a short
 countdown. The host, a signed-in referee or the dedicated console can also
 `pause` the match without spending a timeout, and `timein` or `unpause` ends
-that pause. Duel servers keep their timeouts to managed matches for now.
+that pause. On a Duel server each seated player gets that many timeouts
+and calls them with `timeout` (**after 0.15.0**).
 
 While the match is paused:
 
@@ -364,6 +365,53 @@ While the match is paused:
 - the match clock and the respawn, item, powerup and other game timers stop,
   and pick up where they left off;
 - play resumes after a countdown.
+
+### Match commands
+
+**After 0.15.0.** The match controls players know from CPMA, Muff Mode and
+Q4MAX work on every server. Type them in the console.
+
+| Command | Who | What it does |
+|---|---|---|
+| `players` | Anyone | Lists everyone with their slot, team, whether they are playing or watching and, when the server uses ready-up, whether they are ready |
+| `ready`, `notready`, `readyup` | Players | Mark yourself ready, withdraw, or switch between the two |
+| `timeout`, `timein` | A player on a team, or in a Duel seat | Take one of your side's timeouts, or end it early; see [Timeouts](#timeouts) |
+| `forfeit` | A seated Duel player who is not ahead | Concede the match. Your opponent wins and stays on, and you go to the back of the queue, even from a tied score |
+| `lock`, `unlock` | A player on a team, where the server allows it | Close your team to new players, or open it again |
+| `callvote`, `vote` | Players | See [Vote](#vote) |
+
+The host, an admin who has logged in (see
+[Admins](server-security.md#admins)), a signed-in referee and the dedicated
+console run the match:
+
+| Command | Who | What it does |
+|---|---|---|
+| `pause`, `timein` | Host, admin, referee, console | Pause the match without spending a timeout, and resume it |
+| `abort` | Host, admin, referee, console | Stop the countdown, or end live play with no result |
+| `forfeit <marine\|strogg>`, in Duel `forfeit <a\|b>` | Host, admin, referee, console | Concede the match for a side that is not ahead |
+| `lock <marine\|strogg>`, `unlock <marine\|strogg>` | Host, admin, referee, console | Lock or unlock either team |
+| `allready` | Host, admin, console | Mark everyone ready, during a warmup that waits for ready players |
+| `setteam <slot\|name> <marine\|strogg\|spectator>` | Host, admin, console | Move a player, past a team lock and the automatic balance |
+| `shuffle` | Host, admin, console | Shuffle the teams |
+| `resetmatch` | Host, admin, console | Restart the map into warmup |
+| `nextmap`, `setmap <map>` | Host, admin, console | Change to the next map, or to a map of the server's map database |
+| `forcevote yes\|no` | Host, admin, console | Pass or fail the vote running now |
+
+- **Team locks.** A locked team takes nobody new, in any phase: a spectator
+  who asks to join it stays a spectator, and a player on the other team stays
+  there, each told why. Players already on it stay, and bots fill by the
+  host's rules. A lock opens by itself when its team has no human left
+  playing on it, and every lock ends with the map. Players may lock their own
+  team only where the operator sets `g_teamLock 1`; by default only the host,
+  admins, referees and the console lock teams.
+- **Forfeits.** A side that is ahead cannot forfeit. A team's own forfeit
+  needs its operator, or, in a managed match, its side ballot.
+- **Admins play too.** On a casual server an admin runs these from their own
+  console while playing as well as while watching, and each one is in the
+  admin log. An admin cannot move the host or another admin with `setteam`.
+- **Managed matches** keep their own rules: Match Control's roles and
+  proposals run them there, and `allready`, `setteam`, `shuffle`,
+  `resetmatch`, `nextmap`, `setmap` and `forcevote` from an admin are refused.
 
 ## Match rules
 

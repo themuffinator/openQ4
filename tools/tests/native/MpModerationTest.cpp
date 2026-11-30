@@ -849,6 +849,37 @@ static void TestAdmins( void ) {
 	CHECK( MPModAdminCheck( MP_MOD_ADMIN_NONE, 3, 5, player, 1440 ) == MP_MOD_ADMIN_REFUSED_VERB );
 	CHECK( MPModAdminCheck( MP_MOD_ADMIN_VERB_COUNT, 3, 5, player, 1440 ) == MP_MOD_ADMIN_REFUSED_VERB );
 	CHECK( MPModAdminCheck( 200, 3, 5, player, 1440 ) == MP_MOD_ADMIN_REFUSED_VERB );
+
+	// MP-12 match commands: appended after the moderation requests
+	CHECK( MP_MOD_ADMIN_ALLREADY == 6 && MP_MOD_ADMIN_RESETMATCH == 7 && MP_MOD_ADMIN_NEXTMAP == 8 &&
+		MP_MOD_ADMIN_SETMAP == 9 && MP_MOD_ADMIN_SETTEAM == 10 && MP_MOD_ADMIN_SHUFFLE == 11 &&
+		MP_MOD_ADMIN_FORCEVOTE == 12 && MP_MOD_ADMIN_VERB_COUNT == 13 );
+	CHECK( !MPModAdminVerbIsMatch( MP_MOD_ADMIN_LOGOUT ) && !MPModAdminVerbIsMatch( MP_MOD_ADMIN_BAN ) );
+	CHECK( MPModAdminVerbIsMatch( MP_MOD_ADMIN_ALLREADY ) && MPModAdminVerbIsMatch( MP_MOD_ADMIN_FORCEVOTE ) );
+	CHECK( !MPModAdminVerbIsMatch( MP_MOD_ADMIN_VERB_COUNT ) && !MPModAdminVerbIsMatch( 200 ) );
+	CHECK( std::strcmp( MPModAdminVerbName( MP_MOD_ADMIN_SETMAP ), "setmap" ) == 0 );
+	// the match requests without a player pass to the game, which decides
+	for ( int verb = MP_MOD_ADMIN_ALLREADY; verb < MP_MOD_ADMIN_VERB_COUNT; verb++ ) {
+		if ( verb != MP_MOD_ADMIN_SETTEAM ) {
+			CHECK( !MPModAdminVerbHasTarget( verb ) );
+			CHECK( MPModAdminCheck( verb, 3, 0, nobody, 0 ) == MP_MOD_ADMIN_OK );
+		}
+	}
+	// setteam moves the admin, a player or a bot; never the host or another admin
+	CHECK( MPModAdminVerbHasTarget( MP_MOD_ADMIN_SETTEAM ) );
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 5, player, 0 ) == MP_MOD_ADMIN_OK );
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 3, player, 0 ) == MP_MOD_ADMIN_OK );
+	mpModAdminTarget_t teamBot = player;
+	teamBot.bot = true;
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 5, teamBot, 0 ) == MP_MOD_ADMIN_OK );
+	mpModAdminTarget_t teamHost = player;
+	teamHost.host = true;
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 5, teamHost, 0 ) == MP_MOD_ADMIN_REFUSED_HOST );
+	mpModAdminTarget_t teamAdmin = player;
+	teamAdmin.admin = true;
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 5, teamAdmin, 0 ) == MP_MOD_ADMIN_REFUSED_ADMIN );
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 3, teamAdmin, 0 ) == MP_MOD_ADMIN_OK );
+	CHECK( MPModAdminCheck( MP_MOD_ADMIN_SETTEAM, 3, 5, nobody, 0 ) == MP_MOD_ADMIN_REFUSED_TARGET );
 }
 
 // Whether the bytes are well-formed UTF-8, by the same reading the log uses.

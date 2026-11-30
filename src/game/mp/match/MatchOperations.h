@@ -135,6 +135,18 @@ typedef struct mpOperationAdapterContext_s {
 	// side may call and end that side's own timeouts without a captain seat.
 	// Set by the adapter; it grants nothing else.
 	bool casualSideTimeout;
+	// openQ4 MP-12 (match commands): on a casual server an active human on a
+	// side may lock and unlock that side's own joins when g_teamLock allows it.
+	// Set by the adapter; it grants nothing else.
+	bool casualTeamLock;
+	// openQ4 MP-12 (match commands): a logged-in server admin on a casual
+	// server runs the match as the host does: timeouts and resumes for either
+	// side, a technical pause, an abort, a side's forfeit and team locks. It is
+	// never set in a managed match, where the referee grant applies instead.
+	bool casualOperator;
+	// openQ4 MP-12 (match commands): on a casual server, the sides (bit per
+	// side; competition sides in Duel) that are ahead and so cannot forfeit.
+	unsigned int casualLeadingSideMask;
 	// A failed adapter bootstrap leaves the previous aggregate resident only so
 	// its sealed evidence/checkpoint can be retried.  No typed operation may
 	// mutate that aggregate until a complete session is operational again.

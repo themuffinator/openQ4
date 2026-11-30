@@ -339,7 +339,8 @@ it, for example `connect [2001:db8::1]:28004`. Every address form is under
 | `g_votePercent` | Percentage of the players eligible when a vote starts that must vote yes for it to pass (default 51, a plain majority). **New in 0.15.0** |
 | `g_voteLimit` | Most votes one player may call on a map; `0` for no limit. **New in 0.15.0** |
 | `si_spectatorVote` | `1` lets spectators call and cast votes. A player who is out for the round or on the scoreboard is not a spectator and can always vote. **New in 0.15.0** |
-| `si_timeouts`, `si_timeoutLength` | Team timeouts each side may call in a team match (`0` for none) and how long one lasts, in seconds. See [Timeouts](multiplayer.md#timeouts). **New in 0.15.0** |
+| `si_timeouts`, `si_timeoutLength` | Team timeouts each side may call in a team match (`0` for none) and how long one lasts, in seconds. See [Timeouts](multiplayer.md#timeouts). **New in 0.15.0**; each Duel seat gets them too after 0.15.0 |
+| `g_teamLock` | `1` lets players lock and unlock their own team with `lock` and `unlock`; `0` (the default) leaves team locks to the host, admins, referees and the console. See [Match commands](multiplayer.md#match-commands). **After 0.15.0** |
 | `si_spectatorLock` | During live play, `1` keeps spectators, and anyone who connects, from joining the game until it ends and `2` keeps players from leaving it too. **New in 0.15.0** |
 | `g_inactivity` | Seconds a playing human may send no input before being moved to spectators (or dropped when `si_spectators` is off); `0` turns it off. **New in 0.15.0** |
 | `g_pauseOnDisconnect` | Seconds a live team match pauses when a playing human loses their connection, so they can reconnect; `0` turns it off. One pause a side a match; it ends when the player is back, and a kick or an idle drop does not start one. **New in 0.15.0** |
@@ -587,6 +588,8 @@ game) and `rankings [game type]` (on the server).
 | `timeout [marine\|strogg]` | Calls a team timeout; players call one for their own side, the dedicated console names the side. **New in 0.15.0** |
 | `timein`, `unpause` | Ends the running timeout or pause early. **New in 0.15.0** |
 | `pause` | Pauses the match with no timeout charged (host, referee or dedicated console); `timein` resumes. **New in 0.15.0** |
+| `abort`, `allready`, `forfeit <side>`, `lock <team>`, `unlock <team>`, `setteam <player> <team>`, `shuffle`, `resetmatch`, `nextmap`, `setmap <map>`, `forcevote yes\|no` | Run the match: end it without a result, ready everyone, concede for a side, lock a team, move a player, shuffle, restart, change the map, settle a vote. A logged-in admin can type them too. See [Match commands](multiplayer.md#match-commands). **After 0.15.0** |
+| `players` | Lists the players with their slot, team and ready state, and the locked teams. **After 0.15.0** |
 | `modifier <name> <0\|1>` | Turns `instagib`, `quadhog`, `vampiric` or `frenzy` on or off and restarts the match; alone, it lists them (**New in 0.15.0**) |
 | `weaponArena <weapon\|none>` | Starts or ends a [weapon arena](#modifiers-and-presets) and restarts the match (**New in 0.15.0**) |
 | `preset <name>` | Applies a [preset](#presets) and restarts the match (**New in 0.15.0**) |

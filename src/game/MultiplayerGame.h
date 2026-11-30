@@ -600,6 +600,29 @@ public:
 	static void		TimeIn_f( const idCmdArgs &args );
 	static void		Pause_f( const idCmdArgs &args );
 	static bool		SubmitConsoleMatchOperation( mpMatchOperationRequest_t &request, const char *command );
+	// openQ4 MP-12 (match commands, mp/MatchCommands.cpp): what CPMA, Muff Mode
+	// and Q4MAX give players and operators on any server
+	static void		Forfeit_f( const idCmdArgs &args );
+	static void		TeamLock_f( const idCmdArgs &args );		// lock / unlock [marine|strogg]
+	static void		Players_f( const idCmdArgs &args );
+	static void		MatchOperator_f( const idCmdArgs &args );	// allready, resetmatch, nextmap, setmap, setteam, shuffle, forcevote
+	static bool		MPConsoleCompetitionTarget( const char *seatName, mpMatchOperationRequest_t &request );
+	bool			CasualTeamLocked( int team ) const;
+	bool			CasualTeamLockHolds( const idPlayer *player, int team ) const;	// would keep this player off that team
+	bool			SetCasualTeamLock( int team, bool locked );
+	void			ClearCasualTeamLocks( void );
+	void			UpdateCasualTeamLocks( void );
+	int				CompetitionSideSlot( int side ) const;	// the seated Duel player of a competition side, or -1
+	bool			ServerAdminMatchCommand( int adminClient, int verb, int targetSlot, int value, const char *text, idStr &detail );
+	bool			RunOperatorMatchCommand( int verb, int targetSlot, int value, const char *text, idStr &detail );
+	bool			ServerForceVote( bool pass );
+	bool			ServerSetPlayerTeam( int clientNum, int team );		// TEAM_MARINE, TEAM_STROGG or TEAM_MAX for spectators
+	bool			ServerSetMap( const char *map, idStr &detail );
+	void			FillCasualMatchCommandContext( int clientNum, mpOperationAdapterContext_t &context ) const;
+	mpMatchViewAllowedOperationMask_t CasualMatchCommandOperations( mpParticipantId participant,
+						const mpMatchParticipantState *state, mpMatchViewAllowedOperationMask_t allowed ) const;
+	unsigned int	CasualLeadingSideMask( void ) const;
+	void			AnnounceCasualForfeit( int forfeitingSide );
 	static void		DropWeapon_f( const idCmdArgs &args );
 	static void		MessageMode_f( const idCmdArgs &args );
 	static void		VoiceChat_f( const idCmdArgs &args );
@@ -1740,6 +1763,7 @@ private:
 	int				nextVoteRejectNoticeTime[ MAX_CLIENTS ];
 	int				votesCalledThisMap[ MAX_CLIENTS ];	// g_voteLimit: votes a connection started on this map
 	mpMatchPauseState_t	announcedPauseState;		// the pause state the casual centre print last described
+	bool			casualTeamLocked[ TEAM_MAX ];	// openQ4 MP-12: lock/unlock on a casual server; cleared with the map
 	int				disconnectPauseSide;		// g_pauseOnDisconnect: the side that lost a player
 	int				disconnectPauseHumans;		// playing humans left on that side when its pause began
 	int				disconnectPauseUsedMask;	// sides that have had their disconnect pause this match

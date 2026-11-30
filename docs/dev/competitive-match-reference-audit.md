@@ -1439,3 +1439,10 @@ counterfeited from names, addresses or an unwritten GUID stands, and the
 decision is whether an opt-in key pair the player controls is acceptable.
 *Delayed live broadcast* keeps its deferral, now stated as OPT-04 with MP-16
 taking the live follow and caster features that need no relay.
+
+**Command-level follow-up (30 November 2026).** A check of each match command
+and control against the three references, after MP-12 to MP-19 had landed,
+found five gaps left, all on casual servers: team locks, a forfeit command,
+Duel timeouts, an admin who can run the match and a player list. They are
+closed under MP-12; the comparison table and the design are in
+[match commands](mp-match-commands.md).

@@ -417,6 +417,17 @@ static bool IsSeriesOpcode( mpMatchOperationOpcode_t opcode ) {
 		opcode == MP_MATCH_OP_SERIES_CONTESTANT_BIND;
 }
 
+// openQ4 MP-12 (match commands): what a casual server's admin may run, as the
+// host does. Rules, proposals, rosters and series belong to managed matches.
+static bool IsCasualOperatorOpcode( mpMatchOperationOpcode_t opcode ) {
+	return opcode == MP_MATCH_OP_TIMEOUT_REQUEST ||
+		opcode == MP_MATCH_OP_TECH_PAUSE_REQUEST ||
+		opcode == MP_MATCH_OP_RESUME_REQUEST ||
+		opcode == MP_MATCH_OP_ABORT ||
+		opcode == MP_MATCH_OP_FORFEIT ||
+		opcode == MP_MATCH_OP_TEAM_LOCK_SET;
+}
+
 static bool IsOwnSideOrAuthority( int requestedSide,
 		const mpOperationResolvedPrincipal &principal,
 		const mpOperationAdapterContext_t &context,
@@ -428,7 +439,8 @@ static bool IsOwnSideOrAuthority( int requestedSide,
 		context.actorCompetitionSide == requestedSide ) {
 		return true;
 	}
-	if ( context.localOperator || context.preauthenticatedRefereeGrant ) {
+	if ( context.localOperator || context.preauthenticatedRefereeGrant ||
+		context.casualOperator ) {
 		return true;
 	}
 	return HasCapability( principal.actorCapabilities, authorityCapability );
@@ -477,6 +489,17 @@ static bool IsAuthorized( const mpMatchOperationRequest_t &request,
 			request.opcode == MP_MATCH_OP_RESUME_REQUEST ) ) {
 		return true;
 	}
+	// openQ4 MP-12 (match commands): a casual side's own team lock, where the
+	// server lets players lock (g_teamLock). The execution holds the target to
+	// the actor's side.
+	if ( context.casualTeamLock && principal.actorState != NULL &&
+		principal.actorState->active && IsPlayableSide( principal.actorState->side ) &&
+		request.opcode == MP_MATCH_OP_TEAM_LOCK_SET ) {
+		return true;
+	}
+	if ( context.casualOperator && IsCasualOperatorOpcode( request.opcode ) ) {
+		return true;
+	}
 
 	if ( ( principal.actorCapabilities & policy->anySessionCapability ) != 0 ) {
 		return true;
@@ -519,6 +542,9 @@ mpOperationAdapterContext_s::mpOperationAdapterContext_s( void ) {
 	actorCompetitionSide = MP_MATCH_SIDE_NONE;
 	actorSeriesSide = MP_MATCH_SIDE_NONE;
 	casualSideTimeout = false;
+	casualTeamLock = false;
+	casualOperator = false;
+	casualLeadingSideMask = 0;
 	sessionOperational = false;
 	countdownPrerequisitesSatisfied = false;
 	cooldownPolicyAccepted = false;
@@ -930,7 +956,7 @@ mpOperationExecutionResult_t mpMatchOperationExecutor::ExecuteInternal(
 			mpMatchPauseReason_t pauseReason = MP_MATCH_PAUSE_REASON_TECHNICAL_FAULT;
 			if ( context.localOperator ) {
 				pauseReason = MP_MATCH_PAUSE_REASON_SERVER_FAULT;
-			} else if ( context.preauthenticatedRefereeGrant ||
+			} else if ( context.preauthenticatedRefereeGrant || context.casualOperator ||
 					HasCapability( principal.actorCapabilities, MP_MATCH_CAP_PAUSE_CONTROL ) ) {
 				pauseReason = MP_MATCH_PAUSE_REASON_REFEREE;
 			}
@@ -940,6 +966,7 @@ mpOperationExecutionResult_t mpMatchOperationExecutor::ExecuteInternal(
 
 		case MP_MATCH_OP_RESUME_REQUEST: {
 			if ( context.localOperator || context.preauthenticatedRefereeGrant ||
+					context.casualOperator ||
 					HasCapability( principal.actorCapabilities, MP_MATCH_CAP_PAUSE_CONTROL ) ) {
 				return FromSessionMutation( session.RequestResumeByAuthority(
 					request.expectedSessionRevision ), session, rules, proposals, series );
@@ -1504,6 +1531,13 @@ mpOperationExecutionResult_t mpMatchOperationExecutor::ExecuteInternal(
 					!IsOwnSideOrAuthority( principal.targetSide, principal, context,
 						MP_MATCH_CAP_PHASE_CONTROL ) ) {
 				return Reject( MP_OPERATION_REASON_TARGET_ALIGNMENT,
+					session, rules, proposals, series );
+			}
+			// openQ4 MP-12 (match commands): on a casual server a forfeit
+			// concedes a match the side is not winning, as in Muff Mode; the
+			// legacy result is decided by score, and a leader cannot lose it.
+			if ( ( context.casualLeadingSideMask & ( 1u << principal.targetSide ) ) != 0 ) {
+				return Reject( MP_OPERATION_REASON_NOT_AUTHORIZED,
 					session, rules, proposals, series );
 			}
 			if ( series.GetState() != MP_SERIES_DISABLED &&

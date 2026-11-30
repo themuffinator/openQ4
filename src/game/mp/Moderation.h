@@ -1672,6 +1672,15 @@ typedef enum {
 	MP_MOD_ADMIN_UNMUTE,
 	MP_MOD_ADMIN_BAN,
 	MP_MOD_ADMIN_LOGOUT,
+	// openQ4 MP-12 (match commands): an admin runs a casual match as the host
+	// does. Appended, so a 0.15.0 server answers them as unknown requests.
+	MP_MOD_ADMIN_ALLREADY,		// everyone ready, during a warmup that waits for them
+	MP_MOD_ADMIN_RESETMATCH,	// restart the map into warmup
+	MP_MOD_ADMIN_NEXTMAP,		// change to the next map
+	MP_MOD_ADMIN_SETMAP,		// change to the map named in the reason field
+	MP_MOD_ADMIN_SETTEAM,		// put the target on the team in the time field (0 Marine, 1 Strogg, 2 spectators)
+	MP_MOD_ADMIN_SHUFFLE,		// shuffle the teams
+	MP_MOD_ADMIN_FORCEVOTE,		// pass (time field 1) or fail (0) the vote running now
 	MP_MOD_ADMIN_VERB_COUNT
 } mpModAdminVerb_t;
 
@@ -1697,7 +1706,14 @@ typedef struct mpModAdminTarget_s {
 } mpModAdminTarget_t;
 
 inline bool MPModAdminVerbHasTarget( int verb ) {
-	return verb == MP_MOD_ADMIN_KICK || verb == MP_MOD_ADMIN_MUTE || verb == MP_MOD_ADMIN_UNMUTE || verb == MP_MOD_ADMIN_BAN;
+	return verb == MP_MOD_ADMIN_KICK || verb == MP_MOD_ADMIN_MUTE || verb == MP_MOD_ADMIN_UNMUTE || verb == MP_MOD_ADMIN_BAN ||
+		verb == MP_MOD_ADMIN_SETTEAM;
+}
+
+// openQ4 MP-12 (match commands): the requests that run the match rather than
+// act on a player's connection.
+inline bool MPModAdminVerbIsMatch( int verb ) {
+	return verb >= MP_MOD_ADMIN_ALLREADY && verb < MP_MOD_ADMIN_VERB_COUNT;
 }
 
 inline const char *MPModAdminVerbName( int verb ) {
@@ -1707,6 +1723,13 @@ inline const char *MPModAdminVerbName( int verb ) {
 		case MP_MOD_ADMIN_UNMUTE:	return "unmute";
 		case MP_MOD_ADMIN_BAN:		return "ban";
 		case MP_MOD_ADMIN_LOGOUT:	return "logout";
+		case MP_MOD_ADMIN_ALLREADY:	return "allready";
+		case MP_MOD_ADMIN_RESETMATCH:	return "resetmatch";
+		case MP_MOD_ADMIN_NEXTMAP:	return "nextmap";
+		case MP_MOD_ADMIN_SETMAP:	return "setmap";
+		case MP_MOD_ADMIN_SETTEAM:	return "setteam";
+		case MP_MOD_ADMIN_SHUFFLE:	return "shuffle";
+		case MP_MOD_ADMIN_FORCEVOTE:	return "forcevote";
 		default:					return "";
 	}
 }
@@ -1747,11 +1770,26 @@ inline mpModAdminResult_t MPModAdminCheck( int verb, int actorSlot, int targetSl
 	if ( verb == MP_MOD_ADMIN_LOGOUT ) {
 		return MP_MOD_ADMIN_OK;
 	}
+	// a match request without a player: the game decides whether it applies now
+	if ( MPModAdminVerbIsMatch( verb ) && !MPModAdminVerbHasTarget( verb ) ) {
+		return MP_MOD_ADMIN_OK;
+	}
 	if ( !MPModAdminVerbHasTarget( verb ) ) {
 		return MP_MOD_ADMIN_REFUSED_VERB;
 	}
 	if ( targetSlot < 0 || !target.connected || !target.current ) {
 		return MP_MOD_ADMIN_REFUSED_TARGET;
+	}
+	if ( verb == MP_MOD_ADMIN_SETTEAM ) {
+		// an admin moves themself, any other player or a bot; the host and other
+		// admins choose their own team
+		if ( target.host ) {
+			return MP_MOD_ADMIN_REFUSED_HOST;
+		}
+		if ( target.admin && targetSlot != actorSlot ) {
+			return MP_MOD_ADMIN_REFUSED_ADMIN;
+		}
+		return MP_MOD_ADMIN_OK;
 	}
 	if ( targetSlot == actorSlot ) {
 		return MP_MOD_ADMIN_REFUSED_SELF;

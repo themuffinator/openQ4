@@ -264,6 +264,14 @@ connected:
 | `mute <slot\|name> [time]`, `unmute <slot\|name>` | Stops, or restores, the player's text chat |
 | `ban <slot\|name> [time] [reason]` | Bans the player's address and removes them. The ban lasts at most `g_adminMaxBanMinutes`; asking for longer, or for a permanent ban, gives that limit |
 
+**Running the match.** On a casual server an admin also runs the match from
+their own console, playing or watching: `pause`, `timein`, `abort`,
+`allready`, `forfeit <side>`, `lock` and `unlock <team>`, `setteam`,
+`shuffle`, `resetmatch`, `nextmap`, `setmap` and `forcevote`; see
+[Match commands](multiplayer.md#match-commands). Each is in the admin log as
+`"event":"match"`. A managed match takes none of them from an admin; its
+referee does that job in Match Control.
+
 The server answers each command in the chat area. Put a name that has spaces
 in quotes. An admin who is watching rather than playing also gets the
 referee's controls in Match Control for the current map; an admin who is

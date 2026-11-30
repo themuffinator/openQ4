@@ -286,6 +286,16 @@ void rvDuelGameState::RotateLoser( void ) {
 		return;
 	}
 
+	// openQ4 MP-12 (match commands): a forfeit retires its player, also from a
+	// tied score (a casual forfeit is refused to the player who leads)
+	if ( forfeitingContender >= 0 && ( forfeitingContender == contenders[ 0 ] ||
+		forfeitingContender == contenders[ 1 ] ) ) {
+		const int seat = forfeitingContender == contenders[ 0 ] ? 0 : 1;
+		queue.Append( contenders[ seat ] );
+		contenders[ seat ] = -1;
+		return;
+	}
+
 	if ( gameLocal.mpGame.GetScore( first ) == gameLocal.mpGame.GetScore( second ) ) {
 		// a drawn duel puts both back in line, as Quake Live does
 		queue.Append( contenders[ 0 ] );

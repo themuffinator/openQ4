@@ -12,6 +12,26 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Match commands after CPMA, Muff Mode and Q4MAX (MP-12), 30 November 2026
+
+- [x] Team locks on every server: `lock`/`unlock` for a player's own team
+  where `g_teamLock 1`, either team for the host, an admin, a referee or the
+  console, in any phase; an emptied team and a new map unlock.
+- [x] `forfeit`: a seated Duel player who is not ahead concedes and goes to
+  the back of the queue, even from a tied score; an operator forfeits a side.
+- [x] Duel timeouts: each seat gets `si_timeouts`, and the centre print names
+  the player.
+- [x] Operator commands for the host, the console and a logged-in admin, who
+  runs a casual match while playing too: `abort`, `allready`, `setteam`,
+  `shuffle`, `resetmatch`, `nextmap`, `setmap`, `forcevote`; each admin use is
+  in the admin log as `match`. A managed match refuses them from an admin.
+- [x] `players` lists everyone with slot, team and ready state.
+- [x] Evidence: `mp_match_commands_contract.py`, the native moderation test's
+  new request values and `mp_match_commands_smoke.py` on a hidden OpenGL
+  listen host with a remote client (Team DM and Duel).
+- [ ] Vulkan, a dedicated server, real input and the Match Control card's
+  casual lock toggle by eye.
+
 ## The Awakening's grenade launcher upgrade stops hurting you from across the room, 30 November 2026
 
 - **Grenade launcher upgrade** (The Awakening, from Trian Facility on). The

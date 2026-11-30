@@ -127,7 +127,8 @@ reconnect would take over.
 synced, on by default (`g_adminLog`). Events: `ban`, `unban`, `mute`,
 `unmute`, `kick`, `flood`, `refused`, `shutdown_scheduled`,
 `shutdown_cancelled`, `shutdown`, `admin_login`, `admin_login_failed`,
-`admin_logout`. Fields as they apply: `time` (UTC),
+`admin_logout`, and `match` for an admin's match command
+([match commands](mp-match-commands.md)). Fields as they apply: `time` (UTC),
 `event`, `by` (`console`, `admin`, `vote`, `menu`, `server`), `slot`, `name`,
 `address`, `range`, `reason`, `seconds`, `expires`, `when`, and for what a
 logged-in admin asked for `admin_slot`, `admin_name`, `admin_address`. A value too long

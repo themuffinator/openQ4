@@ -157,6 +157,14 @@ the [development roadmap](../roadmap.md) for current scope.
   on your weapon after you die, and Capture the Flag servers with buying on
   start their matches again. See [Buying in multiplayer](../../user/buying.md).
 
+- **Run a match the way CPMA, Muff Mode and Q4MAX players expect.** Lock your
+  team with `lock` where the server allows it, `forfeit` a Duel you are not
+  winning, take timeouts in Duel, and list everyone with `players`. Server
+  admins can now run a casual match from their own console while they play:
+  pause it, end it, ready everyone, move or shuffle players, lock a team,
+  change the map and settle a vote. See
+  [Match commands](../../user/multiplayer.md#match-commands).
+
 - **Build levels in the experimental editor.** `editorExperimental` now edits
   brushes and patches as well as entities: move, turn and scale them in new
   top, front and side views or in 3D, on a grid and with texture lock, draw new

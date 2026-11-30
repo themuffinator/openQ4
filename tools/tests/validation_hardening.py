@@ -734,6 +734,7 @@ def validate_validation_wiring() -> None:
         # Hidden listen-server smokes and hardware-bound capture harnesses: they
         # launch the staged client, so the argument-free suite cannot run them.
         "mp_casual_flow_smoke.py",
+        "mp_match_commands_smoke.py",
         "mp_client_options_smoke.py",
         # Generates PngFixtures.inc and runs the openq4-png-codec native test.
         "png_codec.py",

@@ -5446,6 +5446,9 @@ static void Cmd_OpenQ4ReportMPState_f( const idCmdArgs &args ) {
 		mp.GetMatchSession().GetPause().state, mp.GetMatchSession().GetPause().kind,
 		mp.GetMatchSession().GetTimeoutBudget( 0 ).remaining, mp.GetMatchSession().GetTimeoutBudget( 1 ).remaining,
 		gameLocal.serverInfo.GetInt( "si_roundLimit" ) );
+	// openQ4 MP-12 (match commands): the casual team locks
+	gameLocal.Printf( "MP_MATCHCMD lock_marine=%d lock_strogg=%d\n",
+		mp.CasualTeamLocked( TEAM_MARINE ) ? 1 : 0, mp.CasualTeamLocked( TEAM_STROGG ) ? 1 : 0 );
 	idPlayer *local = gameLocal.GetLocalPlayer();
 	if ( local != NULL ) {
 		gameLocal.Printf( "MP_LOCAL client=%d entity=%d demo=%d serverDemo=%d repeater=%d spectator=%d fake=%d spectating=%d follow0=%d\n",
@@ -6179,7 +6182,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "unready",				idMultiplayerGame::NotReady_f,	CMD_FL_GAME,	"withdraw your ready state" );
 	cmdSystem->AddCommand( "readyup",				idMultiplayerGame::ReadyUp_f,	CMD_FL_GAME,	"toggle your ready state" );
 	cmdSystem->AddCommand( "forceReady",			idMultiplayerGame::ForceReady_f,	CMD_FL_GAME,	"force a managed match through readiness using the typed authority path" );
-	cmdSystem->AddCommand( "allready",				idMultiplayerGame::ForceReady_f,	CMD_FL_GAME,	"force all players ready" );
+	cmdSystem->AddCommand( "allready",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"force all players ready (host, admin, console)" );
 	cmdSystem->AddCommand( "matchSeriesBind",		idMultiplayerGame::SeriesBind_f,	CMD_FL_GAME,	"bind a current Duel connection after series recovery: matchSeriesBind <a|b> <client slot>" );
 	cmdSystem->AddCommand( "matchBroadcaster",		idMultiplayerGame::Broadcaster_f,	CMD_FL_GAME,	"grant or revoke broadcaster observation for a current spectator: matchBroadcaster <client slot> <on|off>" );
 	// openQ4 MP-12: timeouts and pauses from the console, on casual servers too
@@ -6187,6 +6190,18 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "timein",				idMultiplayerGame::TimeIn_f,	CMD_FL_GAME,	"end the running timeout or pause early" );
 	cmdSystem->AddCommand( "unpause",				idMultiplayerGame::TimeIn_f,	CMD_FL_GAME,	"end the running timeout or pause early" );
 	cmdSystem->AddCommand( "pause",					idMultiplayerGame::Pause_f,		CMD_FL_GAME,	"pause the match (host, referee or dedicated console); timein resumes" );
+	// openQ4 MP-12 (match commands): CPMA, Muff Mode and Q4MAX's match controls
+	cmdSystem->AddCommand( "forfeit",				idMultiplayerGame::Forfeit_f,	CMD_FL_GAME,	"concede the match: a seated Duel player who is not ahead, or (host, admin, console) forfeit <marine|strogg|a|b>" );
+	cmdSystem->AddCommand( "lock",					idMultiplayerGame::TeamLock_f,	CMD_FL_GAME,	"lock your team against new players (g_teamLock 1), or (host, admin, referee, console) lock <marine|strogg>" );
+	cmdSystem->AddCommand( "unlock",				idMultiplayerGame::TeamLock_f,	CMD_FL_GAME,	"unlock your team, or (host, admin, referee, console) unlock <marine|strogg>" );
+	cmdSystem->AddCommand( "players",				idMultiplayerGame::Players_f,	CMD_FL_GAME,	"list the players with their slot, team, ready state and the team locks" );
+	cmdSystem->AddCommand( "abort",					idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"end the live match without a result, or stop the countdown (host, admin, referee, console)" );
+	cmdSystem->AddCommand( "resetmatch",			idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"restart the map into warmup (host, admin, console)" );
+	cmdSystem->AddCommand( "nextmap",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"change to the next map (host, admin, console)" );
+	cmdSystem->AddCommand( "setmap",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"change to a map players may vote for: setmap <map> (host, admin, console)" );
+	cmdSystem->AddCommand( "setteam",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"move a player: setteam <slot|name> <marine|strogg|spectator> (host, admin, console)" );
+	cmdSystem->AddCommand( "shuffle",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"shuffle the teams (host, admin, console)" );
+	cmdSystem->AddCommand( "forcevote",				idMultiplayerGame::MatchOperator_f,	CMD_FL_GAME,	"pass or fail the vote running now: forcevote <yes|no> (host, admin, console)" );
 	cmdSystem->AddCommand( "openq4_assertMPClientActive", Cmd_OpenQ4AssertMPClientActive_f, CMD_FL_GAME | CMD_FL_CHEAT, "fail validation unless the local multiplayer player is active and not spectating" );
 	cmdSystem->AddCommand( "openq4_reportClientOptions", Cmd_OpenQ4ReportClientOptions_f, CMD_FL_GAME | CMD_FL_CHEAT, "report the local player's competitive client options (weapon order, location, team info, item timers, hit sounds) to the console" );
 	cmdSystem->AddCommand( "openq4_reportMPState", Cmd_OpenQ4ReportMPState_f, CMD_FL_GAME | CMD_FL_CHEAT, "report local multiplayer phases, scores and player state to the console" );

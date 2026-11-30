@@ -4407,7 +4407,18 @@ bool idPlayer::UserInfoChanged( void ) {
  		// back (idMultiplayerGame::DisconnectPauseAdmits).
  		const bool joiningPlay = !spec && ( wantSpectate == true || arriving );
  		const bool heldOpen = livePlay && gameLocal.mpGame.DisconnectPauseAdmits( userInfo->GetString( "ui_team" ) );
- 		if ( ( liveState == SUDDENDEATH || ( livePlay && spectatorLock >= 1 ) ) && joiningPlay && !heldOpen ) {
+ 		// openQ4 MP-12 (match commands): a locked team takes nobody new, in any phase
+ 		const int requestedTeam = idStr::Icmp( userInfo->GetString( "ui_team" ), "Strogg" ) == 0 ? TEAM_STROGG : TEAM_MARINE;
+ 		const bool teamLocked = joiningPlay && gameLocal.IsTeamGame() && !heldOpen &&
+ 			gameLocal.mpGame.CasualTeamLockHolds( this, requestedTeam );
+ 		if ( teamLocked ) {
+ 			userInfo->Set( "ui_spectate", "Spectate" );
+ 			modifiedInfo |= true;
+ 			wantSpectate = true;
+ 			if ( gameLocal.isServer ) {
+ 				gameLocal.ServerSendChatMessage( entityNumber, "server", requestedTeam == TEAM_STROGG ? "#str_233701" : "#str_233700" );
+ 			}
+ 		} else if ( ( liveState == SUDDENDEATH || ( livePlay && spectatorLock >= 1 ) ) && joiningPlay && !heldOpen ) {
  			userInfo->Set( "ui_spectate", "Spectate" );
  			modifiedInfo |= true;
  			wantSpectate = true;
@@ -4461,7 +4472,16 @@ bool idPlayer::UserInfoChanged( void ) {
 	if ( gameLocal.IsTeamGame() && newTeam != latchedTeam ) {
 		team = newTeam;
 
-		if ( gameLocal.isServer ) {
+		if ( gameLocal.isServer && !wantSpectate && gameLocal.mpGame.CasualTeamLockHolds( this, newTeam ) ) {
+			// openQ4 MP-12 (match commands): a player in the game stays off a locked team
+			userInfo->Set( "ui_team", gameLocal.mpGame.teamNames[ latchedTeam ] );
+			if ( IsLocalClient() ) {
+				cvarSystem->SetCVarString( "ui_team", gameLocal.mpGame.teamNames[ latchedTeam ] );
+			}
+			modifiedInfo = true;
+			gameLocal.ServerSendChatMessage( entityNumber, "server", newTeam == TEAM_STROGG ? "#str_233701" : "#str_233700" );
+			team = latchedTeam;
+		} else if ( gameLocal.isServer ) {
 			int verifyTeam = gameLocal.mpGame.VerifyTeamSwitch( newTeam, this );
 			if( verifyTeam != newTeam ) {
 				if( verifyTeam == TEAM_MARINE || verifyTeam == TEAM_STROGG ) {
