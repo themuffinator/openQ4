@@ -1246,6 +1246,11 @@ Completion substeps:
   server refuses. `mp_match_commands_contract.py`, new native moderation checks
   and `mp_match_commands_smoke.py` (hidden listen host and a remote client,
   Team DM and Duel) pass on OpenGL.
+  Progress, 30 November (Create Server): the host sets every one of these
+  policies, and the match type, the ready-up share, the countdown, round time,
+  vote rules, tick rate, message of the day and admin and referee passwords,
+  from Create Server, in titled sections with a tooltip on every row
+  ([record](../ui/create-server-audit.md)).
 - [ ] **MP-13 — P2, implementation: map pools, rotation and the player queue.**
   Replace the `si_mapCycle` string and `mapcycle.scriptcfg` with one structured
   map database (Muff Mode `mapdb.json`, CPMA `map_cfgdir`): for each stock or

@@ -165,6 +165,14 @@ the [development roadmap](../roadmap.md) for current scope.
   change the map and settle a vote. See
   [Match commands](../../user/multiplayer.md#match-commands).
 
+- **Host every server setting from Create Server.** The page now offers what
+  only the console could set: Casual or Competitive matches, the share of
+  players who must be ready to start (a majority by default), the countdown,
+  round and timeout lengths, team locks, vote rules, the tick rate, a message
+  of the day and the admin and referee passwords. Each tab is in titled
+  sections, and every setting explains itself when you rest on it. See
+  [Hosting from the game](../../user/server-setup.md#hosting-from-the-game).
+
 - **Build levels in the experimental editor.** `editorExperimental` now edits
   brushes and patches as well as entities: move, turn and scale them in new
   top, front and side views or in 3D, on a grid and with texture lock, draw new

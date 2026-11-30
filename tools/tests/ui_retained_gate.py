@@ -5141,15 +5141,22 @@ def check_create_server(menu: str) -> None:
         {'createGameType'} | {verb for verb, *_rest in rows}
     assert {verb for verb in cpp_allowlist(adapter, 'bool SessionMenuCommand(') if verb.startswith('create')} == \
         {'createBack', 'createMap', 'createStart', 'createName', 'createMapCycle', 'createPassword', 'createRconPassword',
-         'createMapsNewer', 'createMapsOlder', 'createBanList', 'createBanPick', 'createBanRemove'}
+         'createMapsNewer', 'createMapsOlder', 'createBanList', 'createBanPick', 'createBanRemove', 'createMotd',
+         'createAdminPassword', 'createRefPassword'}
     # The text fields against the generator: the name, the map cycle and the
     # two passwords, each capped at its stock field's length.
     texts = re.findall(r'\{ "(create[A-Za-z]+)",\s+"(create\.[a-z]+)",\s+"([A-Za-z_]+)",\s+(\d+) \}',
                        re.search(r'RETAINED_CREATE_TEXTS\[\] = \{(.*?)\n\};', text, re.S).group(1))
+    # The Create Server audit (30 November 2026) added the message of the day
+    # and the admin and referee passwords after them.
+    passwords = {verb: (f'create.{state}', limit) for state, verb, _label, _event, limit in create.PASSWORDS}
     assert [(verb, state, int(limit)) for verb, state, _cvar, limit in texts] == \
-        [('createName', 'create.name', create.NAME_BYTES), ('createMapCycle', 'create.mapcycle', create.MAPCYCLE_BYTES)] + \
-        [(verb, f'create.{state}', create.PASSWORD_BYTES) for state, verb, _label, _event in create.PASSWORDS], texts
-    assert [cvar for _verb, _state, cvar, _limit in texts] == ['si_name', 'g_mapCycle', 'g_password', 'net_serverRemoteConsolePassword']
+        [('createName', 'create.name', create.NAME_BYTES), ('createMapCycle', 'create.mapcycle', create.MAPCYCLE_BYTES),
+         ('createPassword', *passwords['createPassword']), ('createRconPassword', *passwords['createRconPassword']),
+         ('createMotd', 'create.motd', create.MOTD_BYTES), ('createAdminPassword', *passwords['createAdminPassword']),
+         ('createRefPassword', *passwords['createRefPassword'])], texts
+    assert [cvar for _verb, _state, cvar, _limit in texts] == ['si_name', 'g_mapCycle', 'g_password', 'net_serverRemoteConsolePassword',
+                                                               'si_motd', 'net_serverAdminPassword', 'g_refPassword']
     # Nothing of the stock page is missing, so the page is the default.
     missing = re.search(r'RETAINED_CREATE_SERVER_MISSING\[\] = \{([^}]*)\};', text).group(1)
     assert missing.strip() == 'NULL', missing
@@ -5174,7 +5181,10 @@ def check_create_server(menu: str) -> None:
     policy = {ident: (control.get('masked', False), control.get('allowEmpty', False), control['maxBytes'])
               for ident, control in controls.items() if control['role'] == 'text'}
     assert policy == {'create-name': (False, False, 25), 'create-mapcycle': (False, True, 200),
-                      'create-password': (True, True, 16), 'create-rconpassword': (True, True, 16)}, policy
+                      'create-password': (True, True, 16), 'create-rconpassword': (True, True, 16),
+                      # the Create Server audit (30 November 2026)
+                      'create-motd': (False, True, 256), 'create-adminpassword': (True, True, 64),
+                      'create-refpassword': (True, True, 64)}, policy
     assert ('static bool Session_RetainedCreateServerEnabled( void ) {\n\treturn Session_RetainedScreensEnabled() && '
             '( ui_retainedMultiplayer.GetBool() || RETAINED_CREATE_SERVER_MISSING[0] == NULL );') in text
     # The stock page and this one start a server the same way.

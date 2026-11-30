@@ -1767,6 +1767,19 @@ SCENARIOS = {
     ]),
     # Left and right step Create Server's Gametype with its list closed, and
     # wrap at either end.
+    # The Create Server audit (30 November 2026): every tab's sections, from its
+    # top and scrolled to its last row (the row's tooltip shows after 500 ms).
+    'createserver-sections': (None, [
+        'waitMsec 4000',
+        'openq4_retainedGui focus nav_multiplayer', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'waitMsec 1500', 'openq4_retainedGui focus create', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'waitMsec 2000', 'openq4_retainedGui focus "create-announce"', 'waitMsec 900', 'screenshot "screenshots/sections-match-end.tga"',
+        'openq4_retainedGui event tab_rules', 'waitMsec 500', 'openq4_retainedGui focus "create-ruleset"', 'waitMsec 900',
+        'screenshot "screenshots/sections-rules.tga"',
+        'openq4_retainedGui focus "create-forcedmodels"', 'waitMsec 900', 'screenshot "screenshots/sections-rules-end.tga"',
+        'openq4_retainedGui event tab_server', 'waitMsec 500', 'openq4_retainedGui focus "create-matchlog"', 'waitMsec 900',
+        'screenshot "screenshots/sections-server-end.tga"', 'openq4_retainedGui report',
+    ]),
     'createserver-stepping': (None, [
         'waitMsec 4000',
         'openq4_retainedGui focus nav_multiplayer', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',

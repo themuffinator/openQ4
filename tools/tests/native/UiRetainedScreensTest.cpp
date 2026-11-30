@@ -284,7 +284,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"arenaTierPrevious","arenaTierNext","arenaEasier","arenaHarder","arenaStart","arenaReset","arenaResetConfirm","arenaResetCancel","arenaRetry","arenaDismiss",
 	"multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerBack","playerSetupClose",
 	"createBack","createMap","createStart","createName","createMapCycle","createPassword","createRconPassword","createMapsNewer",
-	"createMapsOlder","createBanList","createBanPick","createBanRemove",
+	"createMapsOlder","createBanList","createBanPick","createBanRemove","createMotd","createAdminPassword","createRefPassword",
 	"joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet","joinSourceLan",
 	"joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers","joinSortGameType","joinSortMap",
 	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
@@ -309,6 +309,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 	"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
 	"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
+	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog",
 	"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
 	"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"};
 // The player settings the multiplayer card's Settings and Voice pages and the
@@ -4007,9 +4008,9 @@ static void CheckCreateServerBanList(ScreenHost& host, const char* path) {
 	runtime.Frame(viewport,0.7);
 	Check(runtime.RunEvent("tab_server",0.8,effects,error),"the SERVER tab");
 	runtime.Frame(viewport,1.05);
-	// VIEW LOCAL SERVER BAN LIST is SERVER's last row, on the row pitch.
-	Check(Near(bounds("create-banlist").y,bounds("create-rate").y+36,1) && runtime.FocusControl("create-banlist",1.1),
-		"VIEW LOCAL SERVER BAN LIST follows Max Rate on the row pitch");
+	// BAN LIST closes ADMINISTRATION after the referee password, on the row pitch.
+	Check(Near(bounds("create-banlist").y,bounds("create-refpassword").y+36,1) && runtime.FocusControl("create-banlist",1.1),
+		"BAN LIST follows the referee password on the row pitch");
 	Check(runtime.RunEvent("banListOpen",1.2,effects,error) && effects.actions.size() == 1 && effects.actions[0].action == "createBanList",
 		"the row asks the session for the list");
 	runtime.Frame(viewport,1.45);
@@ -5556,7 +5557,9 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		"createUsePass","createServerMods","createWeaponStay","createPure","createRate","createReady","createSpectators","createWarmup",
 		"createVoice","createBuying","createBots","createBotSkill","createShuffle","createOvertime","createMercy","createRoundLimit",
 		"createMapRotation","createMapQueue","createItemTimers","createTimeouts","createSpectatorLock","createInactivity",
-		"createMaxBrightskin","createForcedModels"};
+		"createMaxBrightskin","createForcedModels",
+		// the Create Server audit (30 November 2026)
+		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog"};
 	for (const char* verb : verbs) {
 		const auto found = document.Model().actions.find(verb);
 		Check(found != document.Model().actions.end() && found->second.operation == "session.menuValue" &&
@@ -5565,7 +5568,8 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	const std::pair<const char*,const char*> menu[] = {{"back","createBack"},{"createMap","createMap"},{"createStart","createStart"},
 		{"createName","createName"},{"mapsNewer","createMapsNewer"},{"mapsOlder","createMapsOlder"},{"createMapCycle","createMapCycle"},
 		{"createPassword","createPassword"},{"createRconPassword","createRconPassword"},{"createBanList","createBanList"},
-		{"createBanPick","createBanPick"},{"createBanRemove","createBanRemove"}};
+		{"createBanPick","createBanPick"},{"createBanRemove","createBanRemove"},{"createMotd","createMotd"},
+		{"createAdminPassword","createAdminPassword"},{"createRefPassword","createRefPassword"}};
 	for (const auto& [action, command] : menu) {
 		const auto found = document.Model().actions.find(action);
 		Check(found != document.Model().actions.end() && std::get<std::string>(found->second.arguments.at("command").literal) == command,
@@ -5582,6 +5586,13 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		const auto spec = field(id);
 		Check(spec.textField && spec.masked && spec.allowEmpty && spec.maxBytes == 16,"a password field is masked, may be empty and takes 16 bytes");
 	}
+	// The admin and referee passwords take 64 bytes; the message of the day 256 and shows.
+	for (const char* id : {"create-adminpassword","create-refpassword"}) {
+		const auto spec = field(id);
+		Check(spec.textField && spec.masked && spec.allowEmpty && spec.maxBytes == 64,"the admin and referee passwords are masked and take 64 bytes");
+	}
+	const auto motdField = field("create-motd");
+	Check(!motdField.masked && motdField.allowEmpty && motdField.maxBytes == 256,"the message of the day may be empty and takes 256 bytes");
 	const auto nameField = field("create-name"), cycleField = field("create-mapcycle");
 	Check(!nameField.masked && !nameField.allowEmpty && nameField.maxBytes == 25 && !cycleField.masked && cycleField.allowEmpty &&
 		cycleField.maxBytes == 200,"the server name needs text; the map cycle may be empty");
@@ -5610,12 +5621,15 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	const auto shot = bounds("create-shot-back"), list = bounds("maps-list"), gametype = bounds("create-gametype"), start = bounds("create_start");
 	Check(Near(shot.x,x0+45*u,1) && Near(shot.y,75*u,1) && Near(shot.width,183*u,1) && Near(list.x,x0+42*u,1) && Near(list.y,219*u,1),
 		"the levelshot and the map list stand where the stock page's do");
-	Check(Near(gametype.x,x0+228*u,1) && Near(gametype.y,73*u,1) && Near(gametype.height,24*u,.5f) && Near(start.x,x0+244*u,1) &&
-		Near(start.y,397*u,1),"MATCH starts with the game type at 228,73 u on the 24 u pitch and CREATE SERVER stands at 244,397 u");
+	// MATCH opens on its GAME heading (22 u, the Create Server audit), then the game type on the 24 u pitch.
+	const auto gameHeading = bounds("head-game");
+	Check(Near(gameHeading.x,x0+228*u,1) && Near(gameHeading.y,73*u,1) && Near(gameHeading.height,22*u,.5f) &&
+		Near(gametype.x,x0+228*u,1) && Near(gametype.y,(73+22)*u,1) && Near(gametype.height,24*u,.5f) && Near(start.x,x0+244*u,1) &&
+		Near(start.y,397*u,1),"MATCH starts with its GAME heading at 228,73 u, the game type under it on the 24 u pitch, and CREATE SERVER stands at 244,397 u");
 	const auto strip = bounds("tab-match");
 	Check(strip.y+strip.height <= 73*u+.5f && strip.x >= x0+228*u-.5f,"the tab strip stands over the settings column");
 	const auto frag = bounds("create-fraglimit"), time = bounds("create-timelimit");
-	Check(Near(frag.y,(73+24)*u,1) && Near(time.y,(73+48)*u,1),"each setting takes the next 24 u row");
+	Check(Near(frag.y,(73+22+48)*u,1) && Near(time.y,(73+22+72)*u,1),"each setting takes the next 24 u row (after the match type)");
 	Check(text("create-name","display") == "none" && text("create-usepass","display") == "none" && text("create-bots","display") == "block" &&
 		text("create-ruleset","display") == "none" && text("create-maprotation","display") == "block","MATCH shows the match's rows alone");
 	Check(text("map-1-name","text") == "SANDSTORM" && text("map-1-selected","display") == "block" && text("map-0-selected","display") == "none" &&
@@ -5649,8 +5663,8 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	// Q steps back, and from MATCH Q wraps to SERVER.
 	Check(runtime.RunEvent("onTabNext",1.3,effects,error) && runtime.FocusedControl() == "tab-rules","E shows RULES");
 	runtime.Frame(viewport,1.35);
-	Check(text("create-ruleset","display") == "block" && text("create-gametype","display") == "none" && Near(bounds("create-ruleset").y,73*u,1),
-		"RULES shows the rules' rows from the column's top");
+	Check(text("create-ruleset","display") == "block" && text("create-gametype","display") == "none" && Near(bounds("head-gameplay").y,73*u,1) &&
+		Near(bounds("create-ruleset").y,(73+22)*u,1),"RULES shows its GAMEPLAY heading and the rules' rows from the column's top");
 	// Outside team modes the team rows lock (Tourney here); the grappling
 	// hook acts under the Classic ruleset alone; the spectator lock needs
 	// spectators.
@@ -5668,12 +5682,15 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	Check(runtime.RunEvent("onTabPrevious",1.5,effects,error) && runtime.RunEvent("onTabPrevious",1.51,effects,error) &&
 		runtime.FocusedControl() == "tab-server","Q from MATCH wraps to SERVER");
 	runtime.Frame(viewport,1.55);
-	Check(text("create-name","display") == "block" && Near(bounds("create-name").y,73*u,1) && text("create-ruleset","display") == "none",
-		"SERVER starts with the server's name");
+	Check(text("create-name","display") == "block" && Near(bounds("head-server").y,73*u,1) && Near(bounds("create-name").y,(73+22)*u,1) &&
+		text("create-ruleset","display") == "none","SERVER starts with its SERVER heading and the server's name");
 	// The password rows follow Use password, as the stock popup's do; Set
 	// password dims and hides its text while Use password is off.
 	const auto usepass = bounds("create-usepass"), password = bounds("create-password"), rcon = bounds("create-rconpassword");
-	Check(Near(password.y,usepass.y+24*u,1) && Near(rcon.y,usepass.y+48*u,1),"Set password and the remote console password follow Use password");
+	// ACCESS: Require Password, its Join Password, connections per address and
+	// the idle timeout; ADMINISTRATION's heading (22 u) then the remote console password.
+	Check(Near(password.y,usepass.y+24*u,1) && Near(rcon.y,usepass.y+(4*24+22)*u,1),
+		"the join password follows Require Password, and the remote console password leads ADMINISTRATION");
 	Check(runtime.GetControlState("create-password") == ControlState::Disabled && text("create-password-viewport","display") == "none" &&
 		runtime.GetControlState("create-rconpassword") != ControlState::Disabled,"without Use password, Set password is locked and its text hidden");
 	Check(runtime.SetState({{"create.usepass",true}},error,1.56),"Use password");

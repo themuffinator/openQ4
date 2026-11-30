@@ -80,7 +80,7 @@ NAME_BYTES = 25                           # mp_create_val1: maxchars 25
 SETTINGS = (
     ("lan", "createLan", "#str_200947", "choice", 0, 1, None),
     ("dedicated", "createDedicated", "#str_200053", "toggle", 0, 1, None),
-    ("gametype", "createGameType", "#str_200042", "choice", 0, len(GAMETYPES) - 1, None),
+    ("gametype", "createGameType", "#str_233800", "choice", 0, len(GAMETYPES) - 1, None),
     ("autobalance", "createAutoBalance", "#str_201008", "toggle", 0, 1, None),
     ("fraglimit", "createFragLimit", "#str_200060", "number", 0, 999, "#str_231123"),
     ("capturelimit", "createCaptureLimit", "#str_200215", "number", 1, 999, "#str_231124"),
@@ -88,18 +88,18 @@ SETTINGS = (
     ("timelimit", "createTimeLimit", "#str_200061", "slider", 0, 60, None),
     ("maxplayers", "createMaxPlayers", "#str_200046", "slider", 1, 16, None),
     ("minplayers", "createMinPlayers", "#str_201007", "slider", 1, 16, None),
-    ("voting", "createVoting", "#str_201025", "toggle", 0, 1, None),
+    ("voting", "createVoting", "#str_233841", "toggle", 0, 1, None),
     ("teamdamage", "createTeamDamage", "#str_200058", "toggle", 0, 1, None),
     ("tourneylimit", "createTourneyLimit", "#str_200214", "number", 1, 999, "#str_231124"),
-    ("usepass", "createUsePass", "#str_200067", "toggle", 0, 1, None),
-    ("servermods", "createServerMods", "#str_200071", "toggle", 0, 1, None),
+    ("usepass", "createUsePass", "#str_233849", "toggle", 0, 1, None),
+    ("servermods", "createServerMods", "#str_233843", "toggle", 0, 1, None),
     ("weaponstay", "createWeaponStay", "#str_200967", "toggle", 0, 1, None),
     ("pure", "createPure", "#str_200073", "toggle", 0, 1, None),
-    ("rate", "createRate", "#str_200074", "choice", 0, 5, None),
-    ("ready", "createReady", "#str_200975", "toggle", 0, 1, None),
-    ("spectators", "createSpectators", "#str_200064", "toggle", 0, 1, None),
-    ("warmup", "createWarmup", "#str_200062", "toggle", 0, 1, None),
-    ("voice", "createVoice", "#str_201021", "toggle", 0, 1, None),
+    ("rate", "createRate", "#str_233844", "choice", 0, 5, None),
+    ("ready", "createReady", "#str_233804", "toggle", 0, 1, None),
+    ("spectators", "createSpectators", "#str_233846", "toggle", 0, 1, None),
+    ("warmup", "createWarmup", "#str_233803", "toggle", 0, 1, None),
+    ("voice", "createVoice", "#str_233842", "toggle", 0, 1, None),
     # Off, Quake 4's buy menu or The Awakening's (si_isBuyingEnabled and si_buyingRules).
     ("buying", "createBuying", "#str_231901", "choice", 0, 2, None),
     ("bots", "createBots", "#str_42210", "choice", 0, 16, None),
@@ -107,7 +107,7 @@ SETTINGS = (
     # openQ4's match rules a host sets most (si_shuffle, si_overtime,
     # si_mercyLimit, si_roundLimit), under the Match Control page's labels.
     ("shuffle", "createShuffle", "#str_201044", "toggle", 0, 1, None),
-    ("overtime", "createOvertime", "#str_41642", "number", 0, 999, "#str_231123"),   # seconds
+    ("overtime", "createOvertime", "#str_233856", "number", 0, 999, "#str_231123"),   # seconds
     ("mercy", "createMercy", "#str_41638", "number", 0, 999, "#str_231123"),
     ("roundlimit", "createRoundLimit", "#str_41404", "slider", 0, 60, None),
     # openQ4's Classic multiplayer ruleset (si_ruleset) and its grappling hook.
@@ -136,7 +136,7 @@ SETTINGS = (
     ("maprotation", "createMapRotation", "#str_232600", "choice", 0, 3, None),
     ("mapqueue", "createMapQueue", "#str_232602", "toggle", 0, 1, None),
     ("itemtimers", "createItemTimers", "#str_232603", "choice", 0, 2, None),
-    ("timeouts", "createTimeouts", "#str_41658", "slider", 0, 10, None),
+    ("timeouts", "createTimeouts", "#str_233852", "slider", 0, 10, None),
     ("spectatorlock", "createSpectatorLock", "#str_232605", "choice", 0, 2, None),
     ("inactivity", "createInactivity", "#str_232607", "choice", 0, 600, None),
     # What players may show each other (MP-15): the strongest brightskin,
@@ -144,8 +144,57 @@ SETTINGS = (
     # appearance rows' levels) and whether they may force others' models
     # (si_forcedModels).
     ("maxbrightskin", "createMaxBrightskin", "#str_232631", "choice", 0, 3, None),
-    ("forcedmodels", "createForcedModels", "#str_232632", "toggle", 0, 1, None),
+    ("forcedmodels", "createForcedModels", "#str_233851", "toggle", 0, 1, None),
+    # The Create Server audit (30 November 2026): what the host could set only
+    # at the console. The match type (casual, or the game type's competitive
+    # profile, g_matchProfile: Session_RetainedCreateValue), the start (the
+    # ready share in percent of si_warmupReadyPercentage, si_countDown), a
+    # round's length (si_roundTimeLimit), the final scoreboard's time
+    # (g_gameReviewPause), the map vote and the announcements after a match
+    # (g_mapPick, g_intermissionAnnounce); timeouts' length, team locks by
+    # players, forfeits of empty teams, the disconnect pause and the rejoin
+    # window (si_timeoutLength, g_teamLock, si_forfeit, g_pauseOnDisconnect,
+    # g_reconnectRestore); spectator chat and the open caster view
+    # (g_spectatorChat, g_casterAccess); what players may use (g_hitFeedback,
+    # si_aimAssist); the vote rules (g_votePercent, g_voteLimit,
+    # si_spectatorVote); the tick rate (si_fps), connections per address
+    # (net_serverMaxClientsPerAddress) and the records (g_identity, g_ranking,
+    # g_matchLog).
+    ("matchtype", "createMatchType", "#str_233801", "choice", 0, 1, None),
+    ("readyshare", "createReadyShare", "#str_233805", "number", 0, 100, "#str_233853"),
+    ("countdown", "createCountdown", "#str_233806", "slider", 4, 30, None),
+    ("roundtime", "createRoundTime", "#str_233807", "choice", 0, 300, None),
+    ("reviewtime", "createReviewTime", "#str_233809", "choice", 10, 60, None),
+    ("mappick", "createMapPick", "#str_233811", "toggle", 0, 1, None),
+    ("announce", "createAnnounce", "#str_233812", "toggle", 0, 1, None),
+    ("timeoutlength", "createTimeoutLength", "#str_233813", "choice", 10, 600, None),
+    ("teamlock", "createTeamLock", "#str_233815", "toggle", 0, 1, None),
+    ("forfeit", "createForfeit", "#str_233816", "toggle", 0, 1, None),
+    ("pausedisconnect", "createPauseDisconnect", "#str_233817", "choice", 0, 300, None),
+    ("rejoin", "createRejoin", "#str_233819", "choice", 0, 600, None),
+    ("spectatorchat", "createSpectatorChat", "#str_233820", "toggle", 0, 1, None),
+    ("casteraccess", "createCasterAccess", "#str_233821", "toggle", 0, 1, None),
+    ("hitfeedback", "createHitFeedback", "#str_233822", "choice", 0, 2, None),
+    ("aimassist", "createAimAssist", "#str_233824", "choice", 0, 3, None),
+    ("votepercent", "createVotePercent", "#str_233829", "choice", 1, 100, None),
+    ("votelimit", "createVoteLimit", "#str_233831", "choice", 0, 10, None),
+    ("spectatorvote", "createSpectatorVote", "#str_233833", "toggle", 0, 1, None),
+    ("tickrate", "createTickRate", "#str_233834", "choice", 30, 90, None),
+    ("peraddress", "createPerAddress", "#str_233836", "choice", 0, 16, None),
+    ("identity", "createIdentity", "#str_233838", "toggle", 0, 1, None),
+    ("ranking", "createRanking", "#str_233839", "toggle", 0, 1, None),
+    ("matchlog", "createMatchLog", "#str_233840", "toggle", 0, 1, None),
 )
+# The section headings inside the tabs (section 5's upper-case Lowpixel at
+# text.heading): each heading's id and its key. A heading takes no focus.
+HEADINGS = {
+    "head-game": "#str_233860", "head-players": "#str_233861", "head-start": "#str_233862", "head-after": "#str_233863",
+    "head-gameplay": "#str_233864", "head-teams": "#str_233865", "head-ending": "#str_233866", "head-pauses": "#str_233867",
+    "head-spectators": "#str_233868", "head-options": "#str_233869", "head-preset": "#str_233870",
+    "head-modifiers": "#str_233871", "head-tuning": "#str_233872", "head-server": "#str_233873", "head-access": "#str_233874",
+    "head-admin": "#str_233875", "head-voting": "#str_233876", "head-network": "#str_233877", "head-records": "#str_233878",
+}
+HEADING_H = 22.0       # u: a heading's slot, its baseline over a faint olive rule
 # The page's tabs over its settings column (the multiplayer menu tree audit,
 # 20 November 2026): the stock page showed eleven rows and hid the rest in
 # ADVANCED OPTIONS, a dialog of four tabs. Each tab's name and its rows, in
@@ -154,20 +203,28 @@ SETTINGS = (
 # changes it; SERVER who may join and how the server runs. A row a game type
 # does not use gives its place; one that cannot act on it dims.
 CREATE_TABS = (
-    ("match", "#str_231004", ("create-gametype", "create-fraglimit", "create-capturelimit", "create-controltime", "create-timelimit",
-                              "create-tourneylimit", "create-roundlimit", "create-maxplayers", "create-minplayers", "create-bots",
-                              "create-botskill", "create-warmup", "create-ready", "create-maprotation", "create-mapcycle",
-                              "create-mapqueue")),
-    ("rules", "#str_41704", ("create-ruleset", "create-grapple", "create-autobalance", "create-shuffle", "create-teamdamage",
-                             "create-weaponstay", "create-buying", "create-overtime", "create-mercy", "create-itemtimers",
-                             "create-maxbrightskin", "create-forcedmodels", "create-spectators", "create-spectatorlock",
-                             "create-timeouts")),
-    ("modifiers", "#str_231986", ("create-preset", "create-instagib", "create-quadhog", "create-vampiric", "create-frenzy",
-                                  "create-weaponarena", "create-powerups", "create-weaponrespawn", "create-selfdamage",
-                                  "create-knockback", "create-falldamage")),
-    ("server", "#str_231007", ("create-name", "create-lan", "create-dedicated", "create-usepass", "create-password",
-                               "create-rconpassword", "create-voting", "create-voice", "create-inactivity", "create-pure",
-                               "create-servermods", "create-rate", "create-banlist")),
+    ("match", "#str_231004", ("head-game", "create-gametype", "create-matchtype", "create-fraglimit", "create-capturelimit",
+                              "create-controltime", "create-timelimit", "create-tourneylimit", "create-roundlimit",
+                              "create-roundtime", "head-players", "create-maxplayers", "create-minplayers", "create-bots",
+                              "create-botskill", "head-start", "create-warmup", "create-ready", "create-readyshare",
+                              "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
+                              "create-mapqueue", "create-mappick", "create-announce")),
+    ("rules", "#str_233847", ("head-gameplay", "create-ruleset", "create-grapple", "create-weaponstay", "create-buying",
+                              "create-teamdamage", "head-teams", "create-autobalance", "create-shuffle", "create-teamlock",
+                              "head-ending", "create-overtime", "create-mercy", "create-forfeit", "head-pauses",
+                              "create-timeouts", "create-timeoutlength", "create-pausedisconnect", "create-rejoin",
+                              "head-spectators", "create-spectators", "create-spectatorlock", "create-spectatorchat",
+                              "create-casteraccess", "create-itemtimers", "head-options", "create-hitfeedback",
+                              "create-aimassist", "create-maxbrightskin", "create-forcedmodels")),
+    ("modifiers", "#str_233848", ("head-preset", "create-preset", "head-modifiers", "create-instagib", "create-quadhog",
+                                  "create-vampiric", "create-frenzy", "create-weaponarena", "create-powerups", "head-tuning",
+                                  "create-weaponrespawn", "create-selfdamage", "create-knockback", "create-falldamage")),
+    ("server", "#str_231007", ("head-server", "create-name", "create-motd", "create-lan", "create-dedicated", "head-access",
+                               "create-usepass", "create-password", "create-peraddress", "create-inactivity", "head-admin",
+                               "create-rconpassword", "create-adminpassword", "create-refpassword", "create-banlist",
+                               "head-voting", "create-voting", "create-votepercent", "create-votelimit", "create-spectatorvote",
+                               "head-network", "create-tickrate", "create-rate", "create-pure", "create-servermods",
+                               "create-voice", "head-records", "create-identity", "create-ranking", "create-matchlog")),
 )
 TAB_ROWS = 13           # the rows the column shows at once; a longer tab scrolls
 # Each choice's stock list and its values.
@@ -193,6 +250,20 @@ CHOICES = {
     "inactivity": ("#str_232608", (0, 60, 120, 300, 600)),
     # Off, Low, Medium or High (no limit), as the appearance rows name them.
     "maxbrightskin": ("#str_41207", (0, 1, 2, 3)),
+    # The Create Server audit's lists: the values are the CVar's own (seconds,
+    # percent, Hz, players), but the match type's (Session_RetainedCreateValue).
+    "matchtype": ("#str_233802", (0, 1)),
+    "roundtime": ("#str_233808", (0, 60, 90, 120, 180, 300)),
+    "reviewtime": ("#str_233810", (10, 15, 20, 30, 45, 60)),
+    "timeoutlength": ("#str_233814", (30, 60, 90, 120, 180, 300)),
+    "pausedisconnect": ("#str_233818", (0, 30, 60, 120, 180, 300)),
+    "rejoin": ("#str_232608", (0, 60, 120, 300, 600)),
+    "hitfeedback": ("#str_233823", (0, 1, 2)),
+    "aimassist": ("#str_233825", (0, 1, 2, 3)),
+    "votepercent": ("#str_233830", (51, 60, 67, 75, 100)),
+    "votelimit": ("#str_233832", (0, 1, 2, 3, 5)),
+    "tickrate": ("#str_233835", (30, 40, 60, 90)),
+    "peraddress": ("#str_233837", (0, 1, 2, 4)),
 }
 # The game types each row serves, by index: the limit row's three, Tourney's
 # round limit, and the team modes in which Auto Balance and Team Damage apply
@@ -202,6 +273,7 @@ CAPTURE_TYPES = (3, 4, 10, 11)
 CONTROL_TYPES = (5,)
 TEAM_TYPES = (2, 3, 4, 5, 7, 8, 9, 10, 11)
 TOURNEY_TYPES = (1,)
+DUEL_TYPES = (6,)
 ROUND_TYPES = (7, 8, 9)       # the round modes, which end on si_roundLimit (GTF_ROUNDLIMIT)
 
 MAPCYCLE_BYTES = 200                       # pop_createAdv_mapcycle_val: maxchars 200
@@ -209,10 +281,15 @@ MAPCYCLE_BYTES = 200                       # pop_createAdv_mapcycle_val: maxchar
 # game's password (shown only while Use password is on) and the remote console
 # password. Each is masked, may be empty and takes 16 bytes (maxchars 16).
 PASSWORDS = (
-    ("password", "createPassword", "#str_200068", "passwordEntered"),
-    ("rconpassword", "createRconPassword", "#str_200069", "rconPasswordEntered"),
+    ("password", "createPassword", "#str_233850", "passwordEntered", 16),
+    ("rconpassword", "createRconPassword", "#str_200069", "rconPasswordEntered", 16),
+    # The Create Server audit: the admin password (net_serverAdminPassword, at
+    # least 8 bytes, which the server reads when a map starts and then forgets)
+    # and the referee's (g_refPassword, converted to a verifier at session start).
+    ("adminpassword", "createAdminPassword", "#str_233827", "adminPasswordEntered", 64),
+    ("refpassword", "createRefPassword", "#str_233828", "refPasswordEntered", 64),
 )
-PASSWORD_BYTES = 16
+MOTD_BYTES = 256                           # si_motd: the loading screen's three lines
 # PLAYER BAN LIST (stock pop_p_createAdv_banlist): the game's ban list under
 # NAME and GUID, BAN_ROWS rows at most on the stock 20 u pitch, REMOVE BAN and
 # CLOSE where YES and NO stand; the MODS dialog's construction, as wide as
@@ -369,14 +446,29 @@ def map_row(doc: Document, index: int, row_w: float) -> dict:
                  control={"role": "button", "label": PLACEHOLDER, "event": event, "states": ids})
 
 
-def password_row(doc: Document, state: str, verb: str, label_key: str, event: str, width: float, value_x: float, row_h: float) -> dict:
+def password_row(doc: Document, state: str, verb: str, label_key: str, event: str, limit: int, width: float, value_x: float,
+                 row_h: float) -> dict:
     """A password row: a masked text field that may be empty, committing into
     create.<state> and asking `verb`, which the session takes as its CVar."""
     doc.state[f"create.{state}"] = {"type": "string", "initial": ""}
     doc.session(verb, verb)
     doc.events[event] = [{"op": "action", "action": verb}]
-    return text_row(doc, f"create-{state}", label_key, width, value_x, f"create.{state}", event, PASSWORD_BYTES,
+    return text_row(doc, f"create-{state}", label_key, width, value_x, f"create.{state}", event, limit,
                     row_h, allow_empty=True, masked=True)
+
+
+def heading_row(ident: str, key: str, width: float) -> dict:
+    """A section heading inside a tab (section 5: upper-case Lowpixel 14/18 at
+    text.heading), its baseline over a faint olive rule across the row; it
+    takes no focus and no input."""
+    height = U * HEADING_H
+    text = label(f"{ident}-label", key, {**absolute(left=8, top=height - 22, width=width - 16, height=18),
+                 **typeface("lowpixel", 14, 18, [1, 1, 1, 0.4]), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
+                 "pointer-events": keyword("none")})
+    rule = vector(f"{ident}-rule", {**absolute(left=6, top=height - 3, width=width - 12, height=1.2), "pointer-events": keyword("none")}, [
+        path("rule", [(0, 0.6), ({"fraction": 1}, 0.6)], closed=False, stroke=stroke(solid(rgb(OLIVE, 0.26)), 1.2))])
+    return group(ident, {"position": keyword("relative"), "display": keyword("block"), "width": length(width), "height": length(height),
+                         "flex-shrink": number(0), "pointer-events": keyword("none")}, [text, rule])
 
 
 def link_row(doc: Document, ident: str, label_key: str, width: float, row_h: float, event: str) -> dict:
@@ -517,6 +609,13 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     doc.events["nameEntered"] = [{"op": "action", "action": "createName"}]
     rows.append(text_row(doc, "create-name", "#str_200052", width, value_x, "create.name", "nameEntered", NAME_BYTES, row_h))
     rows += [password_row(doc, *password, width, value_x, row_h) for password in PASSWORDS]
+    # The message of the day (si_motd), which players read while the map loads.
+    doc.state["create.motd"] = {"type": "string", "initial": ""}
+    doc.session("createMotd", "createMotd")
+    doc.events["motdEntered"] = [{"op": "action", "action": "createMotd"}]
+    rows.append(text_row(doc, "create-motd", "#str_233826", width, value_x, "create.motd", "motdEntered", MOTD_BYTES, row_h,
+                         allow_empty=True))
+    rows += [heading_row(ident, key, width) for ident, key in HEADINGS.items()]
     doc.state["create.mapcycle"] = {"type": "string", "initial": ""}
     doc.session("createMapCycle", "createMapCycle")
     doc.events["mapCycleEntered"] = [{"op": "action", "action": "createMapCycle"}]
@@ -526,7 +625,7 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     # page; its CLOSE comes back to this row.
     doc.session("createBanList", "createBanList")
     doc.events["banListOpen"] = [{"op": "action", "action": "createBanList"}, {"op": "call", "event": "banModalShow"}]
-    rows.append(link_row(doc, "create-banlist", "#str_200948", width, row_h, "banListOpen"))
+    rows.append(link_row(doc, "create-banlist", "#str_233845", width, row_h, "banListOpen"))
 
     # What each row acts on.
     team, tourney = among(TEAM_TYPES), among(TOURNEY_TYPES)
@@ -534,11 +633,23 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
         show_when(doc, by_state[state], controls[state], among(types))
     show_when(doc, by_state["tourneylimit"], controls["tourneylimit"], tourney)
     show_when(doc, by_state["roundlimit"], controls["roundlimit"], among(ROUND_TYPES))
+    show_when(doc, by_state["roundtime"], controls["roundtime"], among(ROUND_TYPES))
     script = {"op": "==", "args": [{"state": "create.maprotation"}, 3]}
     mapcycle = next(row for row in rows if row["id"] == "create-mapcycle")
     show_when(doc, mapcycle, "create-mapcycle", script)
-    for state in ("autobalance", "shuffle", "teamdamage", "timeouts"):
+    for state in ("autobalance", "shuffle", "teamdamage", "teamlock", "forfeit", "pausedisconnect"):
         lock_unless(doc, controls[state], team)
+    # Timeouts serve the teams and, since 30 November, each Duel seat; their
+    # length matters while there are any.
+    sides = among(TEAM_TYPES + DUEL_TYPES)
+    lock_unless(doc, controls["timeouts"], sides)
+    lock_unless(doc, controls["timeoutlength"], {"op": "&&", "args": [sides, {"op": ">", "args": [{"state": "create.timeouts"}, 0]}]})
+    # The ready share counts only while players ready up in a warmup.
+    lock_unless(doc, controls["readyshare"], {"op": "&&", "args": [{"state": "create.warmup"}, {"state": "create.ready"}]})
+    for state in ("spectatorchat", "casteraccess"):
+        lock_unless(doc, controls[state], {"state": "create.spectators"})
+    for state in ("votepercent", "votelimit", "spectatorvote"):
+        lock_unless(doc, controls[state], {"state": "create.voting"})
     using = {"state": "create.usepass"}
     lock_unless(doc, "create-password", using)
     doc.bind("create-password-viewport.display", "create-password-viewport", "display", {"op": "select", "args": [using, "block", "none"]})
@@ -590,12 +701,17 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     # Above 100 % text each row's value stands under its label (section 2's
     # reflow) and the rows scroll in the column's room.
     for row in rows:
-        if row["control"]["role"] != "button":
+        if row.get("control") and row["control"]["role"] != "button":
             stack_row(doc, row, width, value_x, row_h)
     column = group("create-options", {**absolute(left=U * OPTIONS[0], top=U * OPTIONS[1], width=width, height=row_h * TAB_ROWS),
                                       "display": keyword("flex"), "flex-direction": keyword("column"), "overflow": keyword("auto")},
                    rows)
-    return strip, column
+    # Every tab now runs past the column's thirteen rows (the Create Server
+    # audit), so the column carries the map list's scrollbar at its trailing
+    # edge, the trough just clear of the plates.
+    scrollbar = objectives_scrollbar(doc, "options_scroll", "create-options", OLIVE, ORANGE, U * OPTIONS[0] + width - 14,
+                                     U * OPTIONS[1], row_h * TAB_ROWS, line_step=row_h, key="#str_231004")
+    return strip, column, scrollbar
 
 
 def check_create_fits() -> None:
@@ -609,11 +725,13 @@ def check_create_fits() -> None:
     # VIEW LOCAL SERVER BAN LIST in its row, and PLAYER BAN LIST's title (the
     # wide title slot) and empty line.
     ban_w, _ = ban_dialog_size()
-    one_line += [("#str_200948", "lowpixel", 15, U * OPTIONS[2] - 60), ("#str_231130", "lowpixel", 15, ban_w - 2 * U * BAN_LIST_LEFT),
+    one_line += [("#str_233845", "lowpixel", 15, U * OPTIONS[2] - 60),
+                 *((key, "lowpixel", 14, U * OPTIONS[2] - 16) for key in HEADINGS.values()), ("#str_231130", "lowpixel", 15, ban_w - 2 * U * BAN_LIST_LEFT),
                  ("#str_200921", "marine", 20, ban_w * (1 - 7 / 512) - 6 - (ban_w * 14 / 512 + 17))]
     check_fits(tuple(one_line), ())
     from retained_mp_menus import wrapped_width
-    labels = [key for _, _, key, *_ in SETTINGS] + ["#str_200052", "#str_200072", *(key for _, _, key, _ in PASSWORDS)]
+    labels = [key for _, _, key, *_ in SETTINGS] + ["#str_200052", "#str_200072", "#str_233826",
+                                                    *(key for _, _, key, *_ in PASSWORDS)]
     over = {(key, language): round(wrapped_width(text)) for key in labels for language, text in table_text(key).items()
             if wrapped_width(text) > U * VALUE_X - 29}
     if over:
@@ -695,7 +813,7 @@ def create_server_document() -> dict:
                                      line_step=U * MAP_ROW_H, key="#str_200050")
 
     # The settings under their tabs, the strip in the header's room.
-    strip, column = settings_tabs(doc, U * OPTIONS[2], U * VALUE_X, U * ROW_PITCH)
+    strip, column, options_scroll = settings_tabs(doc, U * OPTIONS[2], U * VALUE_X, U * ROW_PITCH)
     tabs = group("create-tabs", absolute(left=U * OPTIONS[0], top=U * TABS_TOP, width=U * OPTIONS[2], height=U * (OPTIONS[1] - TABS_TOP)), strip)
     start = primary_plate(doc, "create_start", "#str_200026", *START, action="createStart", label_box=(43.0, 6.0, 215.0, 25.0), text=23.7,
                           marker=(13.0, 9.5, 18.0))
@@ -715,10 +833,10 @@ def create_server_document() -> dict:
     activate = [{"op": "setState", "values": {"create.tab": 0}}, {"op": "focus", "control": "create_start"}]
     # Above 100 % text the maps' rows and the settings grow; the headings,
     # the tabs and CREATE SERVER are furniture and keep their size.
-    for node in [*headings, *shot, scrollbar, tabs, start]:
+    for node in [*headings, *shot, scrollbar, options_scroll, tabs, start]:
         fixed_text(doc, node)
     return tall_create_page(subpage_document(doc, "create", "#str_200002", "#str_200026", "create_start",
-                                             [*headings, *shot, viewport, scrollbar, tabs, column, start, back], [bans],
+                                             [*headings, *shot, viewport, scrollbar, tabs, column, options_scroll, start, back], [bans],
                                              activate=activate))
 
 
@@ -756,7 +874,7 @@ def tall_create_page(result: dict) -> dict:
     tabs_top = shot_top + shot_h + 18
     tall.block(("create-tabs",), (U * OPTIONS[0], U * TABS_TOP), (MARGIN, tabs_top), TALL_GROW)
     options_top = tabs_top + U * (OPTIONS[1] - TABS_TOP) * TALL_GROW
-    tall.block(("create-options",), (U * OPTIONS[0], U * OPTIONS[1]), (MARGIN, options_top), TALL_GROW)
+    tall.block(("create-options", "options_scroll"), (U * OPTIONS[0], U * OPTIONS[1]), (MARGIN, options_top), TALL_GROW)
     start_top = options_top + U * ROW_PITCH * TAB_ROWS * TALL_GROW + 10
     tall.block(("create_start",), (U * START[0], U * START[1]), (MARGIN, start_top), 1.3)
     tall.dialogs(TALL_GROW)

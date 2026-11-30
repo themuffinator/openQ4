@@ -7043,7 +7043,50 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
 	// Session_RetainedCreateValue) and forced models.
 	{ "createMaxBrightskin",	"maxbrightskin",	"si_maxBrightskin",		0, 3,	false },	// Session_RetainedCreateValue
 	{ "createForcedModels",	"forcedmodels",	"si_forcedModels",			0, 1,	true },
+	// The Create Server audit (30 November 2026): the host settings only the
+	// console set before. The match type is casual (0) or the chosen game
+	// type's competitive profile (1, g_matchProfile) and the ready share is a
+	// percentage of si_warmupReadyPercentage (both Session_RetainedCreateValue);
+	// the lists' values are each CVar's own seconds, percent, Hz or players.
+	{ "createMatchType",	"matchtype",	"g_matchProfile",			0, 1,	false },	// Session_RetainedCreateValue
+	{ "createReadyShare",	"readyshare",	"si_warmupReadyPercentage",	0, 100,	false },	// Session_RetainedCreateValue
+	{ "createCountdown",	"countdown",	"si_countDown",				4, 30,	false },
+	{ "createRoundTime",	"roundtime",	"si_roundTimeLimit",		0, 300,	false },
+	{ "createReviewTime",	"reviewtime",	"g_gameReviewPause",		10, 60,	false },
+	{ "createMapPick",		"mappick",		"g_mapPick",				0, 1,	true },
+	{ "createAnnounce",		"announce",		"g_intermissionAnnounce",	0, 1,	true },
+	{ "createTimeoutLength",	"timeoutlength",	"si_timeoutLength",		10, 600,	false },
+	{ "createTeamLock",		"teamlock",		"g_teamLock",				0, 1,	true },
+	{ "createForfeit",		"forfeit",		"si_forfeit",				0, 1,	true },
+	{ "createPauseDisconnect",	"pausedisconnect",	"g_pauseOnDisconnect",	0, 300,	false },
+	{ "createRejoin",		"rejoin",		"g_reconnectRestore",		0, 600,	false },
+	{ "createSpectatorChat",	"spectatorchat",	"g_spectatorChat",		0, 1,	true },
+	{ "createCasterAccess",	"casteraccess",	"g_casterAccess",			0, 1,	true },
+	{ "createHitFeedback",	"hitfeedback",	"g_hitFeedback",			0, 2,	false },
+	{ "createAimAssist",	"aimassist",	"si_aimAssist",				0, 3,	false },
+	{ "createVotePercent",	"votepercent",	"g_votePercent",			1, 100,	false },
+	{ "createVoteLimit",	"votelimit",	"g_voteLimit",				0, 10,	false },
+	{ "createSpectatorVote",	"spectatorvote",	"si_spectatorVote",		0, 1,	true },
+	{ "createTickRate",		"tickrate",		"si_fps",					30, 90,	false },
+	{ "createPerAddress",	"peraddress",	"net_serverMaxClientsPerAddress",	0, 16,	false },
+	{ "createIdentity",		"identity",		"g_identity",				0, 1,	true },
+	{ "createRanking",		"ranking",		"g_ranking",				0, 1,	true },
+	{ "createMatchLog",		"matchlog",		"g_matchLog",				0, 1,	true },
 };
+// The competitive profile each game type plays under the match type's
+// Competitive (the game's MPRecommendedMatchProfileForGameType, by the names
+// in RETAINED_CREATE_GAMETYPES); a game type with none stays casual.
+typedef struct retainedCreateProfile_s {
+	const char *	gameType;
+	const char *	profile;
+} retainedCreateProfile_t;
+static const retainedCreateProfile_t RETAINED_CREATE_PROFILES[] = {
+	{ "DM", "competitive_dm" }, { "Tourney", "competitive_tourney" }, { "Team DM", "competitive_tdm" },
+	{ "CTF", "competitive_ctf" }, { "Arena CTF", "competitive_ctf" }, { "One Flag CTF", "competitive_ctf" },
+	{ "Arena One Flag CTF", "competitive_ctf" }, { "DeadZone", "competitive_deadzone" }, { "Duel", "competitive_duel" },
+	{ "Clan Arena", "competitive_round" }, { "Freeze Tag", "competitive_round" }, { "Red Rover", "competitive_round" },
+};
+static const int RETAINED_CREATE_PROFILE_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_PROFILES ) / sizeof( RETAINED_CREATE_PROFILES[0] ) );
 // si_maxBrightskin's levels, the appearance rows' Off, Low, Medium and High.
 static const float RETAINED_CREATE_BRIGHTSKIN_LEVELS[] = { 0.0f, 0.35f, 0.7f, 1.0f };
 static const int RETAINED_CREATE_SETTING_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_SETTINGS ) / sizeof( RETAINED_CREATE_SETTINGS[0] ) );
@@ -7061,6 +7104,11 @@ static const retainedCreateText_t RETAINED_CREATE_TEXTS[] = {
 	{ "createMapCycle",		"create.mapcycle",		"g_mapCycle",						200 },
 	{ "createPassword",		"create.password",		"g_password",						16 },
 	{ "createRconPassword",	"create.rconpassword",	"net_serverRemoteConsolePassword",	16 },
+	// The Create Server audit: the message of the day and the admin and
+	// referee passwords, which the server reads at the next map and forgets.
+	{ "createMotd",			"create.motd",			"si_motd",							256 },
+	{ "createAdminPassword",	"create.adminpassword",	"net_serverAdminPassword",			64 },
+	{ "createRefPassword",	"create.refpassword",	"g_refPassword",					64 },
 };
 static const int RETAINED_CREATE_TEXT_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_TEXTS ) / sizeof( RETAINED_CREATE_TEXTS[0] ) );
 // PLAYER BAN LIST's rows (BAN_ROWS in tools/ui/retained_create_server.py):
@@ -9984,10 +10032,38 @@ static void Session_SetRetainedCreatePreset( int value ) {
 	cvarSystem->SetCVarString( "si_preset", RETAINED_CREATE_PRESETS[ value - 1 ].name );
 }
 
+// The competitive profile the current game type plays, or casual.
+static const char *Session_RetainedCreateProfile( void ) {
+	const char *gameType = cvarSystem->GetCVarString( "si_gameType" );
+	for ( int i = 0; i < RETAINED_CREATE_PROFILE_COUNT; ++i ) {
+		if ( !idStr::Icmp( gameType, RETAINED_CREATE_PROFILES[ i ].gameType ) ) {
+			return RETAINED_CREATE_PROFILES[ i ].profile;
+		}
+	}
+	return "casual";
+}
+
+// A competitive match type follows the game type: called after the game type
+// changes and before the server starts, it keeps g_matchProfile on the
+// chosen game type's profile. A casual one is left alone.
+static void Session_SyncRetainedCreateProfile( void ) {
+	const char *profile = cvarSystem->GetCVarString( "g_matchProfile" );
+	if ( profile[ 0 ] != '\0' && idStr::Icmp( profile, "casual" ) != 0 ) {
+		cvarSystem->SetCVarString( "g_matchProfile", Session_RetainedCreateProfile() );
+	}
+}
+
 // A setting's value as the page offers it. Buying is one choice over two
 // CVars: off, or on with Quake 4's rules or The Awakening's (si_buyingRules,
 // the game's mp/Buying.h).
 static int Session_RetainedCreateValue( const retainedCreateSetting_t &setting ) {
+	if ( !idStr::Icmp( setting.verb, "createMatchType" ) ) {
+		const char *profile = cvarSystem->GetCVarString( "g_matchProfile" );
+		return profile[ 0 ] != '\0' && idStr::Icmp( profile, "casual" ) != 0 ? 1 : 0;
+	}
+	if ( !idStr::Icmp( setting.verb, "createReadyShare" ) ) {
+		return idMath::ClampInt( 0, 100, idMath::Ftoi( cvarSystem->GetCVarFloat( "si_warmupReadyPercentage" ) * 100.0f + 0.5f ) );
+	}
 	if ( !idStr::Icmp( setting.verb, "createBuying" ) ) {
 		return !cvarSystem->GetCVarBool( "si_isBuyingEnabled" ) ? 0 : cvarSystem->GetCVarInteger( "si_buyingRules" ) == 1 ? 2 : 1;
 	}
@@ -10018,6 +10094,14 @@ static int Session_RetainedCreateValue( const retainedCreateSetting_t &setting )
 }
 
 static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setting, int value ) {
+	if ( !idStr::Icmp( setting.verb, "createMatchType" ) ) {
+		cvarSystem->SetCVarString( "g_matchProfile", value != 0 ? Session_RetainedCreateProfile() : "casual" );
+		return;
+	}
+	if ( !idStr::Icmp( setting.verb, "createReadyShare" ) ) {
+		cvarSystem->SetCVarFloat( "si_warmupReadyPercentage", idMath::ClampInt( 0, 100, value ) / 100.0f );
+		return;
+	}
 	if ( !idStr::Icmp( setting.verb, "createBuying" ) ) {
 		// Off keeps the rules for the next time buying is on.
 		cvarSystem->SetCVarBool( "si_isBuyingEnabled", value != 0 );
@@ -10276,6 +10360,7 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 		return;
 	}
 	if ( !idStr::Icmp( request, "createStart" ) ) {
+		Session_SyncRetainedCreateProfile();
 		StartMenuServer();
 		return;
 	}
@@ -10338,6 +10423,7 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 			return;
 		}
 		cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ value ] );
+		Session_SyncRetainedCreateProfile();
 		PublishRetainedCreateServer( gui );
 		PublishRetainedCreateMaps( gui, true );
 		return;
@@ -10352,6 +10438,7 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 		const idStr gameTypeBefore = cvarSystem->GetCVarString( "si_gameType" );
 		Session_SetRetainedCreateValue( setting, value );
 		if ( gameTypeBefore.Icmp( cvarSystem->GetCVarString( "si_gameType" ) ) != 0 ) {
+			Session_SyncRetainedCreateProfile();
 			PublishRetainedCreateServer( gui );
 			PublishRetainedCreateMaps( gui, true );
 			return;

@@ -12,6 +12,22 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Create Server offers every server setting, in sections with tooltips, 30 November 2026
+
+- [x] 24 host settings and 3 text fields that only the console set: the match
+  type (Casual, or the game type's competitive profile), the ready-up share
+  (51% by default, Muff Mode's), the countdown, round and scoreboard time, the
+  map vote and announcements after a match, the timeout length, team locks,
+  forfeits of empty teams, the disconnect pause, the rejoin window, spectator
+  chat, the open caster view, hit feedback, aim assist, the vote rules, the
+  tick rate, connections per address, identities, rankings and the match log,
+  the message of the day and the admin and referee passwords.
+- [x] Every tab in titled sections, a scrollbar on the settings column,
+  modern labels and a tooltip on every row, in all twelve languages.
+- [x] Evidence: `mp_create_server_contract.py`, the native retained-screens
+  groups and OpenGL captures of every tab ([record](ui/create-server-audit.md)).
+- [ ] Vulkan and portrait captures; Horde's rows once its game type lands.
+
 ## Match commands after CPMA, Muff Mode and Q4MAX (MP-12), 30 November 2026
 
 - [x] Team locks on every server: `lock`/`unlock` for a player's own team
