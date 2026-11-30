@@ -2317,22 +2317,16 @@ void idGameLocal::LoadMap( const char *mapName, int randseed ) {
 // RAVEN END
 
 	// openQ4 MP-26: a Horde server builds the monster navigation a multiplayer
-	// map never shipped, once, before the map's collision loads: the AAS
-	// compiler loads and frees a collision map of its own
-	bool rebuildCollision = false;
+	// map never shipped, once, before the map's collision loads (aasEnsure
+	// skips the tactical pass, so it leaves the collision manager untouched)
 	if ( isMultiplayer && !isClient && MPGameTypeHasAny( gameType, GTF_HORDE ) ) {
-		rebuildCollision = rvHordeGameState::EnsureNavigation( mapFileName.c_str() );
+		rvHordeGameState::EnsureNavigation( mapFileName.c_str() );
 	}
 
 	// load the collision map
 	networkSystem->SetLoadingText( common->GetLocalizedString( "#str_107668" ) );
 	phaseStartMsec = Sys_Milliseconds();
-	if ( rebuildCollision ) {
-		// the compiler loaded and freed this map's collision; build it afresh
-		collisionModelManager->LoadMap( mapFile, true );
-	} else {
-		collisionModelManager->LoadMap( mapFile, false );
-	}
+	collisionModelManager->LoadMap( mapFile, false );
 	collisionMsec = Sys_Milliseconds() - phaseStartMsec;
 	phaseStartMsec = Sys_Milliseconds();
 	if ( !mapFile->ApplyEntityStringFiles() ) {

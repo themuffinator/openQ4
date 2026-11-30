@@ -207,7 +207,7 @@ static bool BotCombatCurrentShotModel( idPlayer *shooter, botCombatShotModel_t &
 		// idPlayer::Damage reads knockback_team in team games, falling back to knockback.
 		const int knockback = splash->GetInt( "knockback", "0" );
 		model.teamKnockback	= (float)Max( 0, splash->GetInt( "knockback_team", va( "%d", knockback ) ) );
-		model.selfKnockback	= gameLocal.IsTeamGame() ? model.teamKnockback : (float)Max( 0, knockback );
+		model.selfKnockback	= gameLocal.PlayersShareSide() ? model.teamKnockback : (float)Max( 0, knockback );
 		model.selfPushScale	= Max( 0.0f, splash->GetFloat( "attackerPushScale", "2" ) );
 	}
 
@@ -314,7 +314,7 @@ BotCombatSameTeam
 ================
 */
 static bool BotCombatSameTeam( const idPlayer *self, const idPlayer *other ) {
-	return self && other && gameLocal.IsTeamGame() && self->team == other->team;
+	return self && other && gameLocal.PlayersShareSide() && self->team == other->team;
 }
 
 /*
@@ -433,7 +433,7 @@ static float BotCombatSplashDamageTo( idPlayer *shooter, idPlayer *player, idEnt
 		 player->entityNumber < 0 || player->entityNumber >= MAX_CLIENTS || !player->GetPhysics() ) {
 		return 0.0f;
 	}
-	if ( player != shooter && gameLocal.IsTeamGame() && shooter && player->team == shooter->team &&
+	if ( player != shooter && gameLocal.PlayersShareSide() && shooter && player->team == shooter->team &&
 		 !gameLocal.serverInfo.GetBool( "si_teamDamage" ) ) {
 		return 0.0f;
 	}
@@ -469,7 +469,7 @@ and exposure tests for live teammates in this arena, projected to impact time.
 static bool BotCombatSplashThreatensTeamMate( idPlayer *shooter, idEntity *splashIgnore,
 											  const idVec3 &impact, float radius,
 											  float impactTime ) {
-	if ( !shooter || !gameLocal.IsTeamGame() || radius <= 0.0f ) {
+	if ( !shooter || !gameLocal.PlayersShareSide() || radius <= 0.0f ) {
 		return false;
 	}
 
@@ -563,7 +563,7 @@ falloff, multiplayer push direction and g_knockback, then require a landing.
 static bool BotCombatSplashThrowsTeamMate( idPlayer *shooter, idEntity *splashIgnore,
 										   const idVec3 &impact, const botCombatShotModel_t &model,
 										   float impactTime ) {
-	if ( !shooter || !gameLocal.IsTeamGame() || model.splashRadius <= 0.0f ||
+	if ( !shooter || !gameLocal.PlayersShareSide() || model.splashRadius <= 0.0f ||
 		 model.teamKnockback <= 0.0f || !navMesh.IsValid() ) {
 		return false;
 	}
@@ -624,7 +624,7 @@ team-mate 500 units/s.
 */
 static bool BotCombatPenetratingShotHitsTeamMate( idPlayer *shooter, const idVec3 &shotOrigin,
 												  const idVec3 &shotDirection ) {
-	if ( !shooter || !shooter->weapon || !gameLocal.IsTeamGame() ) {
+	if ( !shooter || !shooter->weapon || !gameLocal.PlayersShareSide() ) {
 		return false;
 	}
 	const char *hitscanName = shooter->weapon->spawnArgs.GetString( "def_hitscan", "" );
@@ -669,7 +669,7 @@ static bool BotCombatShotCrossesMovingTeamMate( idPlayer *shooter,
 												 const idVec3 &segmentEnd,
 												 float startTime, float endTime,
 												 float projectileRadius ) {
-	if ( !shooter || !gameLocal.IsTeamGame() ) {
+	if ( !shooter || !gameLocal.PlayersShareSide() ) {
 		return false;
 	}
 
@@ -964,7 +964,7 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 			}
 		}
 
-		if ( gameLocal.IsTeamGame() && gameLocal.serverInfo.GetBool( "si_teamDamage" ) ) {
+		if ( gameLocal.PlayersShareSide() && gameLocal.serverInfo.GetBool( "si_teamDamage" ) ) {
 			for ( int i = 0; i < gameLocal.numClients; i++ ) {
 				idPlayer *teamMate = gameLocal.GetClientByNum( i );
 				if ( !BotCombatValidClientPlayer( teamMate ) || teamMate == shooter ||
@@ -978,7 +978,7 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 					return false;
 				}
 			}
-		} else if ( gameLocal.IsTeamGame() ) {
+		} else if ( gameLocal.PlayersShareSide() ) {
 			// Team damage off still leaves the push: RadiusDamage shoves every
 			// hull in the blast before it asks whether it may hurt it.  A
 			// rocket landing at a team-mate's feet on a ledge is a team-mate in

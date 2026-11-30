@@ -140,7 +140,10 @@ def weapon_strip(doc: HudDocument, *, strogg: bool = False, awakening: bool = Fa
         # Each slot holds its roster weapon; multiplayer's first slot is the
         # gauntlet (the stock strip's weaponN_icon follows the same order).
         sp_glyph = roster[i]
-        mp_glyph = MP_ROSTER[i] if not awakening and i < len(MP_ROSTER) else None
+        # The Awakening's multiplayer player keeps Quake 4's first ten slots
+        # (gauntlet to dark matter gun), so Horde over The Awakening (MP-26)
+        # shows them; its own weapons from slot 10 have no multiplayer glyph.
+        mp_glyph = MP_ROSTER[i] if i < len(MP_ROSTER) and ( not awakening or i < 10 ) else None
         sp_on = vec_icon(f"{sid}-dim", sp_glyph, other_colour)
         sp_sel = vec_icon(f"{sid}-sel", sp_glyph, selected_colour)
         doc.show(sp_on["id"], AND(NOT(mp), OR(NOT(selected), empty)))

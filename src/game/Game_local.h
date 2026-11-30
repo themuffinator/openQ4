@@ -1334,6 +1334,9 @@ public:
 	bool					IsFlagGameType( void ) { return MPGameTypeHasAny( gameType, GTF_FLAG ); }
 	bool					IsTeamGameType( void ) { return MPGameTypeHasAny( gameType, GTF_TEAM ); }
 	bool					IsRoundGameType( void ) { return MPGameTypeHasAny( gameType, GTF_ROUND ); }
+	// openQ4 MP-26: players fight on sides - a team game, or Horde, where every
+	// player is a Marine against the monsters
+	bool					PlayersShareSide( void ) const { return IsTeamGame() || MPGameTypeHasAny( gameType, GTF_HORDE ); }
 	bool					IsGameTypeFlagged( int mask ) { return MPGameTypeHasAny( gameType, mask ); }
 	bool					IsTeamPowerups( void );
 

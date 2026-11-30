@@ -698,7 +698,7 @@ def validate_weapons_aim_and_fire(bot: str, combat: str) -> None:
     require_all(
         team_splash,
         (
-            "gameLocal.IsTeamGame()",
+            "gameLocal.PlayersShareSide()",
             "teamMate->GetInstance() != shooter->GetInstance()",
             "!gameLocal.mpGame.CanPlay( teamMate )",
             "BotCombatSameTeam( shooter, teamMate )",

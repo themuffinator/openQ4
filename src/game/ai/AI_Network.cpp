@@ -104,6 +104,8 @@ void idAI::SpawnNetworkReplica( void ) {
 
 	// damage is decided by the server
 	fl.takedamage = false;
+	// the AI never runs here, but code that reads its state must not find garbage
+	combat.tacticalCurrent = AITACTICAL_NONE;
 
 	animator.RemoveOriginOffset( true );
 	SetCombatModel();
@@ -421,4 +423,26 @@ void idAI::ClientUnstale( void ) {
 	if ( networkReplica && !aifl.dead && !( netFlags & AI_NET_FLAG_HIDDEN ) ) {
 		UpdateVisuals();
 	}
+}
+
+/*
+================
+idAI::HordeDebugLine
+================
+*/
+idStr idAI::HordeDebugLine( void ) const {
+	const idVec3 &org = physicsObj.GetOrigin();
+	// a client's replica runs no AI: its movement and tactical state were never set
+	if ( networkReplica ) {
+		return va( "%s replica hidden=%d health=%d at %d %d %d marker=%d", name.c_str(), IsHidden() ? 1 : 0, health,
+			(int)org.x, (int)org.y, (int)org.z, hordeMarker );
+	}
+	const int area = aas != NULL ? aas->PointAreaNum( org ) : -1;
+	idEntity *enemyEnt = enemy.ent.GetEntity();
+	return va( "%s hidden=%d think=%d active=%d dormant=%d health=%d at %d %d %d area=%d aas=%s move=%s status=%d%s%s%s tac=%s enemy=%s%s range=%d legs=%s",
+		name.c_str(), IsHidden() ? 1 : 0, thinkFlags, IsActive() ? 1 : 0, fl.isDormant ? 1 : 0, health, (int)org.x, (int)org.y, (int)org.z, area,
+		aas != NULL ? "yes" : "no", aiMoveCommandString[ move.moveCommand ], (int)move.moveStatus,
+		move.fl.moving ? " moving" : "", move.fl.done ? " done" : "", move.fl.blocked ? " blocked" : "",
+		aiTacticalString[ combat.tacticalCurrent ], enemyEnt != NULL ? enemyEnt->GetName() : "-", enemy.fl.visible ? " vis" : "",
+		enemyEnt != NULL ? (int)enemy.range : -1, const_cast< idAnimator & >( animator ).CurrentAnim( ANIMCHANNEL_LEGS )->AnimFullName() );
 }

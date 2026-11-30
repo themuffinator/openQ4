@@ -963,6 +963,10 @@ void rvBot::OnSpawn( void ) {
 	}
 
 	enemy				= NULL;
+	hordeTarget			= NULL;
+	hordeTargetCheckTime	= 0;
+	hordeTargetVisible	= false;
+	hordeTargetPoint.Zero();
 	enemyAcquiredTime	= 0;
 	enemyLastSeenTime	= 0;
 	enemyLastSeenVelocity.Zero();
@@ -1200,7 +1204,8 @@ bool rvBot::IsEnemy( idPlayer *self, idPlayer *other ) const {
 		 !gameLocal.mpGame.CanPlay( other ) || other->spectating || other->health <= 0 ) {
 		return false;
 	}
-	if ( gameLocal.IsTeamGame() && other->team == self->team ) {
+	// openQ4 MP-26: Horde's fighters share the Marine side without a team game
+	if ( gameLocal.PlayersShareSide() && other->team == self->team ) {
 		return false;
 	}
 
@@ -6887,6 +6892,10 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 		}
 
 		aimPointValid = true;
+	} else if ( hordeTargetVisible && hordeTarget.GetEntity() != NULL ) {
+		// openQ4 MP-26: a Horde monster in view; the slew below turns onto it
+		aimPoint = hordeTargetPoint;
+		aimPointValid = true;
 	} else {
 		aimPoint = IdleAimPoint( self, eye );
 	}
@@ -7324,11 +7333,164 @@ static float BotWeaponSplashRadius( idPlayer *self ) {
 
 /*
 ================
+rvBot::UpdateHordeTarget
+
+openQ4 MP-26: in Horde no player is an enemy, so the fight is with the
+monsters. Four times a second the bot takes the nearest living monster within
+its sight range that it has a clear line to; in between it keeps aiming at the
+one it has, as long as it stays in view.
+================
+*/
+void rvBot::UpdateHordeTarget( idPlayer *self ) {
+	if ( !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) || enemy.GetEntity() != NULL ) {
+		hordeTarget = NULL;
+		hordeTargetVisible = false;
+		return;
+	}
+
+	idVec3 eye;
+	idMat3 axis;
+	self->GetViewPos( eye, axis );
+
+	idEntity *current = hordeTarget.GetEntity();
+	if ( current != NULL && ( current->health <= 0 || current->IsHidden() ) ) {
+		current = NULL;
+		hordeTarget = NULL;
+	}
+
+	// a point a little above the middle of a monster, where most of its body is
+	const auto aimAt = []( idEntity *monster ) {
+		const idBounds &bounds = monster->GetPhysics()->GetAbsBounds();
+		idVec3 point = bounds.GetCenter();
+		point.z += ( bounds[1].z - bounds[0].z ) * 0.15f;
+		return point;
+	};
+	const auto visible = [&]( idEntity *monster, const idVec3 &point ) {
+		trace_t tr;
+		gameLocal.TracePoint( self, tr, eye, point, MASK_SHOT_RENDERMODEL, self );
+		return tr.fraction >= 1.0f || ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES &&
+			gameLocal.entities[ tr.c.entityNum ] != NULL &&
+			gameLocal.entities[ tr.c.entityNum ]->GetDamageEntity() == monster );
+	};
+
+	if ( gameLocal.time >= hordeTargetCheckTime ) {
+		hordeTargetCheckTime = gameLocal.time + 250;
+		const float sightSqr = traits.sightRange * traits.sightRange;
+		idEntity *best = NULL;
+		float bestDistSqr = sightSqr;
+		idVec3 bestPoint;
+		for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+			if ( !ent->IsType( idAI::GetClassType() ) || ent->health <= 0 || ent->IsHidden() ||
+				 ent->GetInstance() != self->GetInstance() ) {
+				continue;
+			}
+			const idVec3 point = aimAt( ent );
+			const float distSqr = ( point - eye ).LengthSqr();
+			// the current target keeps a quarter of its distance as a margin
+			const float scored = ( ent == current ) ? distSqr * 0.75f : distSqr;
+			if ( scored >= bestDistSqr || !visible( ent, point ) ) {
+				continue;
+			}
+			best = ent;
+			bestDistSqr = scored;
+			bestPoint = point;
+		}
+		if ( best != NULL ) {
+			if ( best != current ) {
+				// a new target takes a reaction to register, as a player does
+				enemyFireTime = gameLocal.time + (int)traits.reactionMsec;
+				onTargetTime = 0;
+			}
+			hordeTarget = best;
+			hordeTargetPoint = bestPoint;
+			hordeTargetVisible = true;
+		} else {
+			hordeTarget = NULL;
+			hordeTargetVisible = false;
+		}
+		return;
+	}
+
+	if ( current != NULL ) {
+		hordeTargetPoint = aimAt( current );
+		hordeTargetVisible = visible( current, hordeTargetPoint );
+	} else {
+		hordeTargetVisible = false;
+	}
+}
+
+/*
+================
+rvBot::UpdateHordeFire
+
+The player-fight trigger discipline, reduced to what a monster needs: wait out
+the reaction, fire once the view is on the target and has stopped swinging, in
+the weapon's reach and on its cadence.
+================
+*/
+void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
+	rvGameState *state = gameLocal.mpGame.GetGameState();
+	if ( !aimPointValid || ( state && state->WeaponsLocked() ) || gameLocal.time < enemyFireTime ||
+		 !self->weapon || self->weapon->IsReloading() || self->weapon->IsHolstered() ) {
+		onTargetTime = 0;
+		wasFiring = false;
+		return;
+	}
+
+	idVec3 eye;
+	idMat3 axis;
+	self->GetViewPos( eye, axis );
+	idVec3 dir = aimPoint - eye;
+	const float shotRange = dir.Normalize();
+	if ( shotRange <= 0.0f ) {
+		return;
+	}
+	const float angle = RAD2DEG( idMath::ACos( idMath::ClampFloat( -1.0f, 1.0f, dir * aimAngles.ToForward() ) ) );
+	const float fireCone = traits.fireConeDeg * ( 0.5f + traits.initiative );
+	if ( angle > fireCone ) {
+		onTargetTime = 0;
+		wasFiring = false;
+		return;
+	}
+	onTargetTime += gameLocal.GetMSec();
+	if ( onTargetTime < (int)( traits.aimSettleMsec * 0.5f ) ) {
+		wasFiring = false;
+		return;
+	}
+
+	const float weaponRange = self->weapon->spawnArgs.GetFloat( "range", "0" );
+	if ( weaponRange > 0.0f && weaponRange < BOT_WEAPON_REACH_LIMIT && shotRange > weaponRange + 48.0f ) {
+		wasFiring = false;
+		return;
+	}
+	const float fireRate = self->weapon->spawnArgs.GetFloat( "fireRate", "0" );
+	const bool sustained = BotCurrentWeaponInfo( self ).sustained;
+	const bool singleShot = !sustained && ( fireRate <= 0.0f || fireRate > BOT_AUTO_FIRE_RATE );
+	if ( singleShot && ( gameLocal.time < nextSingleShotTime || !self->weapon->IsReady() ) ) {
+		wasFiring = false;
+		return;
+	}
+
+	cmd.buttons |= BUTTON_ATTACK;
+	if ( singleShot ) {
+		nextSingleShotTime = gameLocal.time + Max( gameLocal.GetMSec(), (int)( fireRate * 1000.0f * 0.85f ) );
+		onTargetTime = 0;
+	}
+	wasFiring = true;
+}
+
+/*
+================
 rvBot::UpdateFire
 ================
 */
 void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
 	idPlayer *foe = enemy.GetEntity();
+
+	if ( !foe && hordeTargetVisible && hordeTarget.GetEntity() != NULL ) {
+		UpdateHordeFire( self, cmd );
+		return;
+	}
 
 	if ( !foe || !aimPointValid || !IsEnemy( self, foe ) ) {
 		onTargetTime	= 0;
@@ -8081,6 +8243,7 @@ void rvBot::Think( usercmd_t &cmd ) {
 		return;
 	}
 	UpdateEnemy( self );
+	UpdateHordeTarget( self );
 	AdoptPadLaunch( self );
 	// When this flight began, for telling a knock's throw from the bot's own jump.
 	if ( self->pfl.onGround ) {

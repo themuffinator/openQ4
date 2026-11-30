@@ -11,7 +11,8 @@ edges, especially on maps it has not been tried on.
 
 Host Horde from **Create Server** by choosing **Horde** as the gametype, or
 join a Horde server from the browser. One player is enough to start a run.
-Bots join as fighters but do not hunt monsters yet.
+Bots join as fighters and shoot the monsters they see, but they do not yet go
+looking for them.
 
 - **Waves.** Each wave counts down, then the monsters arrive in bursts at the
   map's spawn points, away from the fighters. A wave ends when everything it
@@ -84,7 +85,8 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
 | `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
 
-`hordeStatus` prints the current wave. `hordeKillAll` ends the current wave
+`hordeStatus` prints the current wave and what the first monsters are doing
+(`hordeStatus all` lists every one). `hordeKillAll` ends the current wave
 by killing its monsters, which helps when testing a map.
 
 ## Horde over The Awakening

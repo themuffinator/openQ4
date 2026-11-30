@@ -812,8 +812,8 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	// a Horde monster is awake and hunting from the moment it arrives
 	args.SetBool( "ambush", false );
 	args.SetBool( "passive", false );
-	args.SetBool( "hide", false );
-	args.SetBool( "trigger_anim", false );
+	// no "hide" or "trigger_anim" key at all: idAI::Begin waits hidden for an
+	// activation whenever trigger_anim is present, whatever its value
 	args.SetFloat( "visRange", 8192.0f );
 	args.SetFloat( "earRange", 8192.0f );
 	args.SetFloat( "awareRange", 1024.0f );
@@ -1035,6 +1035,7 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 	lastDamageTime = gameLocal.time;
 
 	idPlayer *killer = ( attacker != NULL && attacker->IsType( idPlayer::GetClassType() ) ) ? static_cast< idPlayer * >( attacker ) : NULL;
+	gameLocal.DPrintf( "Horde: %s killed by %s\n", monster->GetName(), attacker != NULL ? attacker->GetName() : "nothing" );
 	if ( killer != NULL && !killer->spectating ) {
 		const int points = record->boss >= 0 ? 10 : ( record->champion ? 3 : 1 );
 		gameLocal.mpGame.AddPlayerScore( killer, points );

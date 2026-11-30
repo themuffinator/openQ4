@@ -5990,7 +5990,8 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 		}
 		const idAI *ai = static_cast< const idAI * >( ent );
 		monsters++;
-		if ( ai->health > 0 ) {
+		// a hidden monster is not in the fight, whatever its health
+		if ( ai->health > 0 && !ai->IsHidden() ) {
 			living++;
 			hunting += ai->GetEnemy() != NULL ? 1 : 0;
 			dormant += ai->fl.isDormant ? 1 : 0;
@@ -6016,6 +6017,16 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 		const idPlayer *p = static_cast< const idPlayer * >( ent );
 		gameLocal.Printf( "HORDE_FIGHTER slot=%d health=%d spectating=%d lives=%d team=%d\n", c, p->health,
 			p->spectating ? 1 : 0, horde->GetLives( c ), p->team );
+	}
+	// the AI state of the first living monsters (all of them with "hordeStatus all")
+	const int listed = ( args.Argc() > 1 && !idStr::Icmp( args.Argv( 1 ), "all" ) ) ? MAX_GENTITIES : 12;
+	int shown = 0;
+	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL && shown < listed; ent = ent->spawnNode.Next() ) {
+		if ( ent->IsType( idAI::GetClassType() ) && ent->health > 0 ) {
+			const idStr line = static_cast< idAI * >( ent )->HordeDebugLine();
+			gameLocal.Printf( "HORDE_MONSTER %s\n", line.c_str() );
+			shown++;
+		}
 	}
 }
 

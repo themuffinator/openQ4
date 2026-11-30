@@ -71,8 +71,7 @@ public:
 
 	// the AAS hulls Horde's roster paths with, compiled for a map that ships
 	// none (Game_local.cpp, before the map's collision loads)
-	// true when it compiled anything, which leaves the collision manager
-	// holding a world model the compiler loaded and freed
+	// true when it compiled anything
 	static bool		EnsureNavigation( const char *mapName );
 	// server and client: load every roster entry's media with the map
 	static void		PrecacheRoster( void );

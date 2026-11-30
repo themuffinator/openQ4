@@ -83,7 +83,11 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   hidden-window OpenGL client, three waves on q4dm1, no snapshot errors; over
   The Awakening, 19 of 19 roster types and two waves with a following client;
   a client without The Awakening is refused with the localized reason.
-- [ ] Bots that hunt monsters, spawn anchors, the measured alive cap, the
+- [x] First playtest fixes: monsters spawned hidden and frozen (a
+  `trigger_anim` key made them wait to be activated) and now hunt the
+  fighters; bots no longer fight each other and shoot the monsters in view;
+  the weapon bar shows its icons over The Awakening.
+- [ ] Bots that seek monsters out, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a
   run (MP-26).

@@ -65,6 +65,8 @@ def main() -> int:
     parser.add_argument("--awakening-path", type=Path, help="fs_awakeningpath; with it the run is Horde over The Awakening")
     parser.add_argument("--client-without-awakening", action="store_true",
                         help="with --awakening-path: the client lacks The Awakening and must be refused at connect")
+    parser.add_argument("--server-set", action="append", default=[], metavar="CVAR=VALUE",
+                        help="extra server cvar, e.g. ai_debugActions=* (repeatable)")
     parser.add_argument("--timeout", type=int, default=420)
     args = parser.parse_args()
 
@@ -83,10 +85,12 @@ def main() -> int:
     # the server's script: fighters, then each wave runs a while and is cleared
     # over The Awakening the client reloads into it before it joins; give it time
     lead = 60000 if args.awakening_path else 2000
-    script = [f"addbot {name} 3 exact" for name in BOT_NAMES[:args.bots]] + [f"waitMsec {lead}", "echo HORDE_SMOKE_BEGIN"]
+    # game cvars given with --server-set are applied again once the game module has registered them
+    script = [f'set {pair.partition("=")[0]} "{pair.partition("=")[2]}"' for pair in args.server_set]
+    script += [f"addbot {name} 3 exact" for name in BOT_NAMES[:args.bots]] + [f"waitMsec {lead}", "echo HORDE_SMOKE_BEGIN"]
     for _ in range(args.waves):
         for _ in range(max(1, args.wave_seconds // 5)):
-            script += ["waitMsec 5000", "hordeStatus"]
+            script += ["waitMsec 5000", "hordeStatus monsters"]
         script += ["hordeKillAll", "waitMsec 9000", "hordeStatus"]
     script += ["waitMsec 3000", "hordeStatus", "echo HORDE_SMOKE_END", "quit"]
     (server_save / game_dir / "horde_smoke.cfg").write_text("\n".join(script) + "\n", encoding="utf-8")
@@ -102,6 +106,9 @@ def main() -> int:
               "si_roundEndDelay": 2, "si_timeLimit": 0, "g_hordeSeed": args.seed, "bot_enable": 1,
               "bot_minPlayers": 0, "bot_chat": 0, "g_autoExecAfterMapLoad": "horde_smoke.cfg",
               "g_autoExecAfterMapLoadDelayMs": 500}
+    for pair in args.server_set:
+        name, _, value = pair.partition("=")
+        server[name] = value
     server_cmd = [str(ded)] + args_for(server) + ["+spawnServer", args.map_name]
     (output / "server-launch.json").write_text(json.dumps(server_cmd, indent=2), encoding="utf-8")
 
@@ -161,12 +168,19 @@ def main() -> int:
             failures.append("the server never fielded a monster")
         if len(waves) < 2:
             failures.append(f"the run did not advance past one wave (waves seen: {waves})")
+    # monsters that are in the fight: shown, running their AI, animating
+    monster_lines = re.findall(r"HORDE_MONSTER (.*)", server_log)
+    active = [line for line in monster_lines if " hidden=0 " in line and not line.rstrip().endswith("legs=")
+              and "move=MOVE_NONE" not in line]
+    if not args.client_without_awakening and monster_lines and not active:
+        failures.append("no monster ever moved: every one stood hidden, unanimated or without a move command")
     navigation = re.findall(r"aasEnsure: .*", server_log)
     fielded = re.findall(r"Horde: (\d+) of (\d+) monster types can be fielded", server_log)
     report = {"map": args.map_name, "awakening": bool(args.awakening_path), "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
               "waves_seen": waves, "navigation": navigation, "fielded": fielded,
               "wave_plans": re.findall(r"Horde: wave \d+, .*", server_log),
-              "max_server_monsters": max((s["entities"] for s in server_status), default=0)}
+              "max_server_monsters": max((s["entities"] for s in server_status), default=0),
+              "monster_samples": len(monster_lines), "moving_samples": len(active)}
     if args.client and args.client_without_awakening:
         # refused before it follows the server: no replica, and the reason logged
         report["client_refused"] = "not installed on this computer" in client_log

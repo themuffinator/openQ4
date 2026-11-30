@@ -649,6 +649,9 @@ public:
 	float					GetHordeDamageScale				( void ) const { return hordeDamageScale; }
 	// this entity is a client's copy of a server monster
 	bool					IsNetworkReplica				( void ) const { return networkReplica; }
+	// one line of AI state for hordeStatus monsters: think flags, movement,
+	// tactical state, enemy and navigation area
+	idStr					HordeDebugLine					( void ) const;
 
 protected:
 	void					InitNetworkState				( void );

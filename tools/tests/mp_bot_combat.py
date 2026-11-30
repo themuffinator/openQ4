@@ -143,7 +143,7 @@ def main() -> None:
 
     team_splash = function_body(source, "static bool BotCombatSplashThreatensTeamMate")
     for contract in (
-        "gameLocal.IsTeamGame()",
+        "gameLocal.PlayersShareSide()",
         "teamMate->GetInstance() != shooter->GetInstance()",
         "!gameLocal.mpGame.CanPlay( teamMate )",
         "teamMate->spectating",
@@ -341,7 +341,7 @@ def validate_team_knockback_throw() -> None:
     model = function_body(combat, "static bool BotCombatCurrentShotModel(")
     require(model, 'splash->GetInt( "knockback_team", va( "%d", knockback ) )', context)
     require(model, "model.power = power;", context)
-    require(model, 'model.selfKnockback\t= gameLocal.IsTeamGame() ? model.teamKnockback : (float)Max( 0, knockback );', "self knockback mode")
+    require(model, 'model.selfKnockback\t= gameLocal.PlayersShareSide() ? model.teamKnockback : (float)Max( 0, knockback );', "self knockback mode")
     require(model, 'splash->GetFloat( "attackerPushScale", "2" )', "self push scale")
 
     line_of_fire = function_body(combat, "bool BotCombatLineOfFireIsSafe(")

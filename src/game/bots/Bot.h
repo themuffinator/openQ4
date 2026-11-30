@@ -161,6 +161,10 @@ private:
 	idPlayer *				GetPlayer( void ) const;
 
 	void					UpdateEnemy( idPlayer *self );
+	// openQ4 MP-26: a Horde bot with no player to fight takes the nearest
+	// monster it can see, and shoots it once its aim has settled on it
+	void					UpdateHordeTarget( idPlayer *self );
+	void					UpdateHordeFire( idPlayer *self, usercmd_t &cmd );
 	void					UpdateGoal( idPlayer *self );
 	void					UpdateMovement( idPlayer *self, usercmd_t &cmd );
 	bool					HoldForPad( idPlayer *self, idVec3 &moveDir );
@@ -403,6 +407,10 @@ private:
 
 	// -- combat --
 	idEntityPtr<idPlayer>	enemy;
+	idEntityPtr<idEntity>	hordeTarget;			// MP-26: the monster a Horde bot is fighting
+	int						hordeTargetCheckTime;
+	bool					hordeTargetVisible;
+	idVec3					hordeTargetPoint;
 	int						enemyAcquiredTime;
 	int						enemyLastSeenTime;
 	idVec3					enemyLastSeenOrigin;	// last known position: seen, or heard approximately
