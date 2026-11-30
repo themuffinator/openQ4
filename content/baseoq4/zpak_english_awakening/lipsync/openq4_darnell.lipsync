@@ -532,7 +532,7 @@ lipSync oq4_vo_darn_topsideturr
 lipSync oq4_vo_darn_gotalock
 {
 	text		"I got a lock.  Strogg down."
-	visemes	"english"	"x8a <i> AY11q <got> g7y AA5q t4y <a> AH9x <lock> l3y AA3q k13v x35a <strogg> s17u t23w r6q AA11q g5s <down> d39w AW5q n4q "
+	visemes	"english"	"x17a <i> AY11q <got> g7y AA5q t4y <a> AH9x <lock> l3y AA3q k13v x35a <strogg> s17u t23w r6q AA11q g5s <down> d31w AW3q n4q x21a "
 }
 
 lipSync oq4_vo_darn_watchtarg
@@ -550,7 +550,7 @@ lipSync oq4_vo_darn_flydown
 lipSync oq4_vo_darn_destdown
 {
 	text		"Destroyer down."
-	visemes	"english"	"x7a <destroyer> d3y AH4q s14t t11x r3q OY13u ER5q <down> d33x AW4q n4s x27a "
+	visemes	"english"	"x16a <destroyer> d3y AH4q s14t t11x r3q OY13u ER5q <down> d33x AW4q n4s x38a "
 }
 
 lipSync oq4_vo_darn_threemore
@@ -562,7 +562,7 @@ lipSync oq4_vo_darn_threemore
 lipSync oq4_vo_darn_cannonsuseless
 {
 	text		"Cannons are useless, I'm switching to missiles."
-	visemes	"english"	"x9a <cannons> k7x AE13w n2w AH3q n2s z4u <are> AA6q r9q <useless> y6t UW7u s7u l2w AH2q s4u <im> IH3r m2s x28a <switching> s11u w4q IH9s CH7w IH3q NG5q <to> t5y UW5q <missiles> m5s IH9t s7r AH3q l3n z16s x40a "
+	visemes	"english"	"x18a <cannons> k7x AE13w n2w AH3q n2s z4u <are> AA6q r9q <useless> y6t UW7u s7u l2w AH2q s4u <im> IH3r m2s x28a <switching> s11u w4q IH9s CH7w IH3q NG5q <to> t5y UW5q <missiles> m5s IH9t s7r AH3q l3n z16s x51a "
 }
 
 lipSync oq4_vo_darn_illkeepcov

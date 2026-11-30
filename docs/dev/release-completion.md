@@ -614,6 +614,19 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   `awakening_content_repairs.py` pins it. Not listened to.
   [Mitchell's combat callouts](voice-generation-breakdown.md#mitchells-combat-callouts-m05).
 
+## The gunship battle talks, 30 November 2026
+
+- **The squad chatters through the gunship battle.** Lines the alpha recorded
+  and never used now play as the fight unfolds: Tak calls each incoming
+  fighter by its clock position and every destroyer, Markswell praises your
+  kills and the gunners', Darnell calls his own ("Destroyer down."), and if a
+  destroyer wave goes on without a kill from you, Markswell and Navajas tell
+  you to use your missiles. The chatter waits for the radio and keeps quiet
+  during the fires, the jammed feeder and the engine restart.
+- Evidence: hidden probes with the player seated in the belly turret: the
+  fire order, launch calls, kill calls, praise, missile switch and missile
+  nags play on the battle's own events.
+
 ## Squadmates answer when you talk to them, and Markswell presses you on the fire, 29 November 2026
 
 - **Talking to your squad in the trenches works.** In the first mission,

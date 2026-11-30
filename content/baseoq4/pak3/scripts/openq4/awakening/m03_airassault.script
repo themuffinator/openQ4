@@ -4,6 +4,212 @@ namespace oq4_m03 {
 	// Repair rewards must replenish the actual damageable hull. The alpha only
 	// adds them to its failure comparison; idMover stops taking damage at zero,
 	// making the ship immortal after the first repair. Consume each credit once.
+	// ---- Gunship chatter -------------------------------------------------------
+	// The alpha recorded the battle's chatter and played little of it: Tak's
+	// clock calls as ships launch, Markswell's praise and orders, Darnell's
+	// kill calls. openQ4 plays them on the battle's own state: a launch hook on
+	// the 24 spawners (their "call" key, which the alpha leaves unset), the
+	// wave, and the kill counters. Every line waits for a quiet radio, is
+	// spaced out, and stays silent during the fires, the jam, the engine and
+	// the cinematics, which have their own dialogue.
+
+	float chatterNext;			// game time before which no chatter line starts
+	float calloutNext;			// game time before which Tak calls no launch
+	float praiseNext;			// ... Markswell praises no kill
+	float gunnerNext;			// ... Darnell calls no gunner kill
+	float praiseTurn;
+	float gunnerTurn;
+
+	boolean chatterQuiet() {
+		if ( map_m03aa::WAVE < 1 || map_m03aa::INTROCIN || map_m03aa::PLAYER_EVENT_IN_PROGRESS ) {
+			return false;
+		}
+		if ( map_m03aa::EVENT_FIRE_REAR || map_m03aa::EVENT_FIRE_CARGO || map_m03aa::EVENT_AMMO || map_m03aa::EVENT_ENGINE ) {
+			return false;
+		}
+		if ( sys.getTime() < chatterNext || $radiochatter.isActive() || $radiochatter_pilot.isActive() ) {
+			return false;
+		}
+		return true;
+	}
+
+	void chatterSay( entity radio, string line ) {
+		radioChatterPlay( radio, line );
+		chatterNext = sys.getTime() + 6;
+	}
+
+	void shipCallout( string spawnerName ) {
+		boolean launching;
+		string direction;
+		string line;
+		launching = false;
+		if ( spawnerName == "fighter_spawn_1" ) { launching = map_m03aa::SPLINE_1_COMPLETED; direction = "NE"; }
+		if ( spawnerName == "fighter_spawn_2" ) { launching = map_m03aa::SPLINE_2_COMPLETED; direction = "NE"; }
+		if ( spawnerName == "fighter_spawn_3" ) { launching = map_m03aa::SPLINE_3_COMPLETED; direction = "NE"; }
+		if ( spawnerName == "fighter_spawn_4" ) { launching = map_m03aa::SPLINE_4_COMPLETED; direction = "SW"; }
+		if ( spawnerName == "fighter_spawn_5" ) { launching = map_m03aa::SPLINE_5_COMPLETED; direction = "SW"; }
+		if ( spawnerName == "fighter_spawn_6" ) { launching = map_m03aa::SPLINE_6_COMPLETED; direction = "SW"; }
+		if ( spawnerName == "fighter_spawn_7" ) { launching = map_m03aa::SPLINE_7_COMPLETED; direction = "NW"; }
+		if ( spawnerName == "fighter_spawn_8" ) { launching = map_m03aa::SPLINE_8_COMPLETED; direction = "NW"; }
+		if ( spawnerName == "fighter_spawn_9" ) { launching = map_m03aa::SPLINE_9_COMPLETED; direction = "NW"; }
+		if ( spawnerName == "fighter_spawn_10" ) { launching = map_m03aa::SPLINE_10_COMPLETED; direction = "SE"; }
+		if ( spawnerName == "fighter_spawn_11" ) { launching = map_m03aa::SPLINE_11_COMPLETED; direction = "SE"; }
+		if ( spawnerName == "fighter_spawn_12" ) { launching = map_m03aa::SPLINE_12_COMPLETED; direction = "SE"; }
+		if ( spawnerName == "bomber_spawn_1" ) { launching = map_m03aa::SPLINE_13_COMPLETED; direction = "BNE"; }
+		if ( spawnerName == "bomber_spawn_2" ) { launching = map_m03aa::SPLINE_14_COMPLETED; direction = "BNE"; }
+		if ( spawnerName == "bomber_spawn_3" ) { launching = map_m03aa::SPLINE_15_COMPLETED; direction = "BNW"; }
+		if ( spawnerName == "bomber_spawn_4" ) { launching = map_m03aa::SPLINE_16_COMPLETED; direction = "BNW"; }
+		if ( spawnerName == "fighter_spawn_0_1" ) { launching = map_m03aa::SPLINE_17_COMPLETED; direction = "N"; }
+		if ( spawnerName == "fighter_spawn_0_2" ) { launching = map_m03aa::SPLINE_18_COMPLETED; direction = "N"; }
+		if ( spawnerName == "fighter_spawn_90_1" ) { launching = map_m03aa::SPLINE_19_COMPLETED; direction = "E"; }
+		if ( spawnerName == "fighter_spawn_90_2" ) { launching = map_m03aa::SPLINE_20_COMPLETED; direction = "E"; }
+		if ( spawnerName == "fighter_spawn_180_1" ) { launching = map_m03aa::SPLINE_21_COMPLETED; direction = "S"; }
+		if ( spawnerName == "fighter_spawn_180_2" ) { launching = map_m03aa::SPLINE_22_COMPLETED; direction = "S"; }
+		if ( spawnerName == "fighter_spawn_270_1" ) { launching = map_m03aa::SPLINE_23_COMPLETED; direction = "W"; }
+		if ( spawnerName == "fighter_spawn_270_2" ) { launching = map_m03aa::SPLINE_24_COMPLETED; direction = "W"; }
+		// the alpha launches a ship only onto a free path; a bomber is always called
+		if ( !launching || ( direction != "BNE" && direction != "BNW" &&
+			( sys.getTime() < calloutNext || sys.random( 1 ) < 0.5 ) ) || !chatterQuiet() ) {
+			return;
+		}
+		if ( direction == "N" ) { line = "vo_tak_incoming12oclock"; }
+		if ( direction == "NE" ) { line = "vo_tak_targs2oclock"; }
+		if ( direction == "E" ) { line = "vo_tak_fly3oclock"; }
+		if ( direction == "SE" ) { line = "vo_tak_inb5oclock"; }
+		if ( direction == "S" ) { line = "vo_tak_flyerson6"; }
+		if ( direction == "SW" ) { line = "vo_tak_cont8oclock"; }
+		if ( direction == "W" ) { line = "vo_tak_flyers9oclock"; }
+		if ( direction == "NW" ) { line = "vo_tak_contact10oclock"; }
+		if ( direction == "BNE" ) { line = "vo_tak_dest2oclock"; }
+		if ( direction == "BNW" ) { line = "vo_tak_dest10oclock"; }
+		chatterSay( $radiochatter, line );
+		calloutNext = sys.getTime() + 12;
+	}
+
+	// A spawner's "call": runs as a frame command, before the alpha's own
+	// call_spawned launches the ship, so the path flag still says whether it will.
+	void shipLaunching( entity spawner ) {
+		shipCallout( spawner.getName() );
+	}
+
+	void missileNags( float wave ) {
+		float kills;
+		float waited;
+		kills = map_m03aa::TOTAL_PLAYER_KILLS;
+		for ( waited = 0; waited < 40 && map_m03aa::WAVE == wave; waited += 0.5 ) {
+			if ( map_m03aa::TOTAL_PLAYER_KILLS != kills ) {
+				return;
+			}
+			sys.wait( 0.5 );
+		}
+		while ( map_m03aa::WAVE == wave && map_m03aa::TOTAL_PLAYER_KILLS == kills && !chatterQuiet() ) {
+			sys.wait( 0.5 );
+		}
+		if ( map_m03aa::WAVE != wave || map_m03aa::TOTAL_PLAYER_KILLS != kills ) {
+			return;
+		}
+		if ( wave == 4 ) {
+			chatterSay( $radiochatter, "vo_marks_dekusemiss" );
+		} else {
+			chatterSay( $radiochatter, "vo_tak_dekareyourmiss" );
+		}
+		for ( waited = 0; waited < 20 && map_m03aa::WAVE == wave; waited += 0.5 ) {
+			if ( map_m03aa::TOTAL_PLAYER_KILLS != kills ) {
+				return;
+			}
+			sys.wait( 0.5 );
+		}
+		while ( map_m03aa::WAVE == wave && map_m03aa::TOTAL_PLAYER_KILLS == kills && !chatterQuiet() ) {
+			sys.wait( 0.5 );
+		}
+		if ( wave == 4 && map_m03aa::WAVE == wave && map_m03aa::TOTAL_PLAYER_KILLS == kills ) {
+			chatterSay( $radiochatter, "vo_nava_dekyounotmiss" );
+		}
+	}
+
+	// A wave's line, once the radio falls quiet (the wave's own dialogue first),
+	// given up after 15 seconds or when the wave ends.
+	void waveBeat( float wave, float delay, entity radio, string line ) {
+		float waited;
+		sys.wait( delay );
+		for ( waited = 0; waited < 15 && map_m03aa::WAVE == wave; waited += 0.25 ) {
+			if ( chatterQuiet() ) {
+				chatterSay( radio, line );
+				return;
+			}
+			sys.wait( 0.25 );
+		}
+	}
+
+	void gunshipChatter() {
+		float lastWave;
+		float lastShips;
+		float lastKills;
+		float killed;
+		float byPlayer;
+		float praiseUntil;		// a kill of the player's waits this long for a quiet radio
+		float gunnerUntil;
+		lastWave = map_m03aa::WAVE;
+		lastShips = map_m03aa::STROGG_WAVE_SHIP_COUNTER;
+		lastKills = map_m03aa::TOTAL_PLAYER_KILLS;
+		praiseNext = 0;
+		gunnerNext = 0;
+		praiseUntil = 0;
+		gunnerUntil = 0;
+		while ( isValidEntity( $drop_ship ) ) {
+			// a wave begins
+			if ( map_m03aa::WAVE != lastWave ) {
+				lastWave = map_m03aa::WAVE;
+				if ( lastWave == 1 ) {
+					thread waveBeat( 1, 4, $radiochatter, "vo_marks_gunnersfire" );
+				}
+				if ( lastWave == 4 ) {
+					thread waveBeat( 4, 8, $radiochatter_pilot, "vo_darn_cannonsuseless" );
+				}
+				if ( lastWave == 4 || lastWave == 5 ) {
+					thread missileNags( lastWave );
+				}
+			}
+			// kills: the counter rises as ships launch and falls only as they die
+			killed = 0;
+			if ( map_m03aa::STROGG_WAVE_SHIP_COUNTER < lastShips ) {
+				killed = lastShips - map_m03aa::STROGG_WAVE_SHIP_COUNTER;
+			}
+			byPlayer = map_m03aa::TOTAL_PLAYER_KILLS - lastKills;
+			lastShips = map_m03aa::STROGG_WAVE_SHIP_COUNTER;
+			lastKills = map_m03aa::TOTAL_PLAYER_KILLS;
+			if ( byPlayer > 0 && sys.getTime() >= praiseNext && praiseUntil < sys.getTime() && sys.random( 1 ) < 0.35 ) {
+				praiseUntil = sys.getTime() + 6;
+			} else if ( killed > byPlayer && sys.getTime() >= gunnerNext && gunnerUntil < sys.getTime() && sys.random( 1 ) < 0.35 ) {
+				gunnerUntil = sys.getTime() + 6;
+			}
+			if ( praiseUntil >= sys.getTime() && chatterQuiet() ) {
+				praiseTurn = praiseTurn + 1;
+				if ( praiseTurn > 4 ) {
+					praiseTurn = 1;
+				}
+				if ( praiseTurn == 1 ) { chatterSay( $radiochatter, "vo_marks_goodshotdek" ); }
+				if ( praiseTurn == 2 ) { chatterSay( $radiochatter, "vo_marks_niceshotdek" ); }
+				if ( praiseTurn == 3 ) { chatterSay( $radiochatter, "vo_marks_dekwelldone" ); }
+				if ( praiseTurn == 4 ) { chatterSay( $radiochatter, "vo_marks_goodjbdek" ); }
+				praiseNext = sys.getTime() + 25;
+				praiseUntil = 0;
+			} else if ( gunnerUntil >= sys.getTime() && chatterQuiet() ) {
+				gunnerTurn = gunnerTurn + 1;
+				if ( gunnerTurn % 3 == 0 ) {
+					chatterSay( $radiochatter, "vo_marks_niceshootgun" );
+				} else if ( map_m03aa::WAVE >= 4 ) {
+					chatterSay( $radiochatter_pilot, "vo_darn_destdown" );
+				} else {
+					chatterSay( $radiochatter_pilot, "vo_darn_gotalock" );
+				}
+				gunnerNext = sys.getTime() + 30;
+				gunnerUntil = 0;
+			}
+			sys.wait( 0.1 );
+		}
+	}
+
 	// The cargo fire gives the player 40 seconds from Markswell's order ("Dekard,
 	// grab that Strogg cold cannon and put out those fires!") before the
 	// Trianthinide blows and the mission fails, and the alpha never repeats it.
@@ -40,6 +246,7 @@ namespace oq4_m03 {
 		float restored;
 		float hull;
 		thread remindCargoFire();
+		thread gunshipChatter();
 		while ( isValidEntity( $drop_ship ) ) {
 			hull = $drop_ship.getHealth();
 			restored = map_m03aa::DSHEALTHADD;

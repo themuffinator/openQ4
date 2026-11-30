@@ -92,6 +92,11 @@ static void Awakening_RepairMapArgs( int chapter, idDict &args ) {
 	if ( chapter == 3 && !idStr::Icmp( name, "forwardgui" ) &&
 		!idStr::Icmp( args.GetString( "gui_Parm3" ), "map_m03aa::engineFireOut" ) ) {
 		args.Set( "gui_Parm3", "oq4_m03::restartEngine" );
+	} else if ( chapter == 3 && !idStr::Icmp( args.GetString( "classname" ), "func_spawner" ) &&
+		!idStr::Icmpn( args.GetString( "call_spawned" ), "map_m03aa::", 11 ) && !args.FindKey( "call" ) ) {
+		// the gunship battle's ships: Tak calls each launch (oq4_m03::shipLaunching).
+		// "call" runs before the alpha's own call_spawned, which the spawner keeps.
+		args.Set( "call", "oq4_m03::shipLaunching" );
 	} else if ( chapter == 4 ) {
 		Awakening_RepairPrisonAlarm( args );
 		if ( !idStr::Icmp( name, "trigger_relay_15" ) &&
