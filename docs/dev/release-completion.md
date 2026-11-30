@@ -596,6 +596,26 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   The pack, release, installer and packaging tests cover it.
   [The Awakening's pack](content-pack-distribution.md#the-awakenings-pack-28-november-2026).
 
+## Lieutenant Rose gets a new voice, and Fox squad's radio talks, 30 November 2026
+
+- **Fox squad's commander has a new voice** (The Awakening, the prison).
+  Lieutenant Rose is only ever heard over the radio; all of his lines now use
+  an original openQ4 voice, a hoarse, strained officer who has been pinned
+  down for hours, and they sound like Quake 4's squad radio.
+- **He talks you through the rescue.** Four of his lines were recorded for the
+  expansion and never used, and openQ4 adds six new ones in his voice: he
+  tells you where his first group is if you take too long, reports from the
+  cell block and urges you on while you fight your way there, warns you of
+  Strogg behind you, calls the cells as they open and shouts for cover when
+  his lower team comes under attack, and answers when Darnell takes one of his
+  men. Each waits for the radio to be quiet and is dropped once its moment has
+  passed. Start the prison again to hear them.
+- With `g_awakeningRoseVoice 0` his recorded lines play the alpha's takes and
+  openQ4's own lines stay silent.
+- Evidence: a hidden, silent probe of every new moment in the prison with the
+  setting on and off; `voice_generation_lines.py` covers the lines and the
+  script that places them.
+
 ## Darnell fights in his own voice, 30 November 2026
 
 - **Darnell's combat calls are his own.** In a fight he used to borrow a stock

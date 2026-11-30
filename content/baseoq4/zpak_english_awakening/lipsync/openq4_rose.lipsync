@@ -1,0 +1,87 @@
+// Captions for sound/openq4_rose.sndshd: the original lines' text,
+// written by tools/assets/elevenlabs_voice.py (install).
+
+lipSync subtitle/oq4_vo_fox1_thisisrose
+{
+	text	"This is Lieutenant Rose from Fox squad to any marines with a tech in the Prison facility, requesting immediate assistance."
+}
+
+lipSync subtitle/oq4_vo_fox1_rogfalcsplit
+{
+	text	"Roger Falcon, we are split up and both groups need immediate assistance"
+}
+
+lipSync subtitle/oq4_vo_fox1_pointdir
+{
+	text	"Point them in our direction, we have an entire cell block to recover."
+}
+
+lipSync subtitle/oq4_vo_fox1_whereareyou
+{
+	text	"Where are you Falcon squad, we need you here ASAP."
+}
+
+lipSync subtitle/oq4_vo_fox1_falcdouble
+{
+	text	"Falcon squad, double time it!"
+}
+
+lipSync subtitle/oq4_vo_fox1_copymovein
+{
+	text	"Copy that, we are moving in."
+}
+
+lipSync subtitle/oq4_vo_fox1_keepsquiboffa
+{
+	text	"Keep these squibs offa' us!"
+}
+
+lipSync subtitle/oq4_vo_fox1_damcover
+{
+	text	"Damnit, we need cover!"
+}
+
+lipSync subtitle/oq4_vo_fox1_extractcomp
+{
+	text	"Extraction complete"
+}
+
+lipSync subtitle/oq4_vo_fox1_thanksfalc
+{
+	text	"Thanks Falcon, we couldn't have done this without you, now get back to your objective"
+}
+
+lipSync subtitle/oq4_vo_fox1_roggetout
+{
+	text	"roger that falcon, We'll get him out."
+}
+
+lipSync subtitle/oq4_vo_fox1_conveyors
+{
+	text	"Falcon, my first group's at the conveyors. Get your tech to them."
+}
+
+lipSync subtitle/oq4_vo_fox1_holding
+{
+	text	"We're holding the cell block. Come in hot, they're all over us."
+}
+
+lipSync subtitle/oq4_vo_fox1_behindyou
+{
+	text	"Falcon, behind you! Contacts at your back!"
+}
+
+lipSync subtitle/oq4_vo_fox1_firstcell
+{
+	text	"First cell's open. Medics, move!"
+}
+
+lipSync subtitle/oq4_vo_fox1_lowerteam
+{
+	text	"Upper cells clear. Lower team, go!"
+}
+
+lipSync subtitle/oq4_vo_fox1_bestman
+{
+	text	"Copy that. He's one of my best. Bring him back in one piece."
+}

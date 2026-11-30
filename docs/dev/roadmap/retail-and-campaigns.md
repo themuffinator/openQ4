@@ -411,6 +411,12 @@ Completion substeps must keep three forms of evidence distinct:
   voice while his voice setting is on; his own m02/m04 busy replies are no
   longer overwritten. Markswell and Jacobson keep retail's set. See
   [Darnell's combat barks](../voice-generation-breakdown.md#darnells-combat-barks).
+  Rose re-voiced, 30 November (user's request, full set): Fox squad's radio
+  commander in M04, all 11 lines in a designed voice (`g_awakeningRoseVoice`)
+  through the radio preset; his four unplayed lines and six openQ4 originals
+  placed by `oq4_m04_v4::roseRadio`. Probed hidden; four test lines heard and
+  approved by the user, the rest not yet listened to. See
+  [Rose re-voiced](../voice-generation-breakdown.md#rose-re-voiced).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

@@ -22,6 +22,9 @@ Always checked, from the repository alone:
   plays, installed and wired the same way, the Mitchell group his 72, and the
   Navajas group his 120 (steady, with looser lines for his rage), and the
   Dekard group his 12;
+- the Rose group has his 11 lines and six openQ4 originals, all through the
+  radio (he is never placed), captioned without mouth shapes, and the M04
+  script that places the lines the alpha never played names every one of them;
 - the radio preset carries retail's measured curve, drive and keys;
 - docs/dev/voice-generation-breakdown.md lists the same Valkaryne, Darnell,
   Strauss and Tak entries;
@@ -68,6 +71,8 @@ MARKS = "Awakening Markswell re-voiced"
 MITCH = "Awakening Mitchell re-voiced"
 NAVA = "Awakening Navajas re-voiced"
 DEK = "Awakening Dekard re-voiced"
+ROSE = "Awakening Rose re-voiced"
+ROSE_SCRIPT = ROOT / "content/baseoq4/pak3/scripts/openq4/awakening/m04_prison_v4.script"
 VISEME = re.compile(r"^(?:<[a-z0-9]+>|(?:[A-Z]{2}|[a-z])\d{1,2}[a-z])$")
 
 
@@ -88,7 +93,7 @@ def ogg_vorbis_format(path: Path) -> tuple[int, int] | None:
     return rate, channels
 
 
-def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
+def check_installed_voice(valk: list[dict], voice: str = "valkaryne", face: bool = True) -> None:
     """The installed voice in pak0 and the game's swap (ContentRepairs.inl)."""
     shaders_path = PACK / f"sound/openq4_{voice}.sndshd"
     captions_path = VOICE_PACK / f"lipsync/openq4_{voice}.lipsync"
@@ -112,7 +117,8 @@ def check_installed_voice(valk: list[dict], voice: str = "valkaryne") -> None:
     for line in installed:
         if line.get("kind") == "sfx":
             continue
-        if voice == "valkaryne":
+        if voice == "valkaryne" or not face:
+            # heard, never seen speaking: a caption alone
             if f"lipSync subtitle/oq4_{line['shader']}\n" not in captions:
                 fail(f"{captions_path.name}: no caption for oq4_{line['shader']}")
             continue
@@ -360,6 +366,28 @@ def main() -> int:
     if doc.find("#### " + DEK) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(dek)] != [l["id"] for l in dek]:
         fail(f"{DOC.name}: the {DEK} table does not list the JSON's entries in order")
     check_installed_voice(dek, "dekard")
+
+    rose = [l for l in data["lines"] if l["group"] == ROSE]
+    originals = [l for l in rose if l.get("like")]
+    if len(rose) != 17 or len(originals) != 6 or data.get("voices", {}).get("rose", {}).get("visemes") is not False:
+        fail(f"{ROSE}: expected his 11 lines, six originals and a rose profile without visemes, found {len(rose)}")
+    for line in rose:
+        if line["preset"] != "radio" or line.get("shader") != line["id"] or line.get("install") is not True:
+            fail(f"{line['id']}: Rose is only heard by radio; each line replaces its own shader")
+        if not line["target"].startswith("sound/vo/awakening/rose/"):
+            fail(f"{line['id']}: speech must live under sound/vo/awakening/rose/")
+    for line in originals:
+        if line.get("original") or line.get("reference_seconds") is not None or "openQ4 original line" not in line["notes"]:
+            fail(f"{line['id']}: an openQ4 original has no alpha recording and says so")
+    script = ROSE_SCRIPT.read_text(encoding="utf-8")
+    placed = set(re.findall(r'radioChatterPlay\( \$prison1_radiochatter, "(vo_fox1_[a-z]+)" \)', script))
+    unplayed = {l["id"] for l in rose if "the alpha plays it nowhere" in l["notes"]}
+    if len(unplayed) != 4 or placed != unplayed | {l["id"] for l in originals}:
+        fail(f"{ROSE_SCRIPT.name}: must play his four unplayed lines and his six originals, found {sorted(placed)}")
+    table = doc[doc.find("#### " + ROSE):]
+    if doc.find("#### " + ROSE) < 0 or re.findall(r"^\| `([a-z0-9_]+)` \|", table, re.M)[:len(rose)] != [l["id"] for l in rose]:
+        fail(f"{DOC.name}: the {ROSE} table does not list the JSON's entries in order")
+    check_installed_voice(rose, "rose", face=False)
     # retail Quake 4's radio, as measured: curve, drive, post-drive correction and keys
     for name in ("RADIO_CURVE = (", "RADIO_POST = (", "RADIO_DRIVE = ", "KEY_UP = ", "KEY_DOWN = ", "def radio_level("):
         if name not in tool:
@@ -368,7 +396,7 @@ def main() -> int:
     awakening = args.awakening or ROOT / ".home" / "q4xbase"
     have = (awakening / "sound").is_dir()
     if have:
-        for line in speech + [l for l in darn + strauss + tak + marks + mitch + nava + dek if l.get("reference_seconds")]:
+        for line in speech + [l for l in darn + strauss + tak + marks + mitch + nava + dek + rose if l.get("reference_seconds")]:
             if not (awakening / line["original"]).is_file():
                 fail(f"{line['id']}: original {line['original']} not found")
     print(f"voice_generation_lines: ok ({len(data['lines'])} lines, {len(data.get('voices', {}))} voice profiles, "

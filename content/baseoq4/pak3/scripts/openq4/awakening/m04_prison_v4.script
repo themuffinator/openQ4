@@ -1,0 +1,166 @@
+// Append new callbacks without changing helpers referenced by existing saves.
+#include "scripts/openq4/awakening/m04_prison_v3.script"
+
+namespace oq4_m04_v4 {
+	// ---- Lieutenant Rose on Fox squad's radio --------------------------------
+	// Rose is never placed: he is a voice on $prison1_radiochatter. The alpha
+	// recorded four of his lines that nothing plays (two calls for Falcon to
+	// hurry, two shouts for cover), and openQ4 adds lines in his own voice where
+	// a moment needs one. Each thread follows the authored sequence by what it
+	// leaves behind (the radio line last set, a used trigger_once, a removed
+	// marine, an open cell's frame), never changing it. Every line plays once,
+	// only on a quiet radio, and only while its moment lasts. With the alpha's
+	// voices openQ4's own lines are undeclared and the radio stays silent.
+
+	float radioQuiet() {
+		return !$prison1_radiochatter.isActive();
+	}
+
+	float lastRadio( string line ) {
+		return $prison1_radiochatter.getKey( "snd_radiochatter" ) == line;
+	}
+
+	// a cell's frame turns its light on (shaderParm7 1) as the cell opens.
+	// Script && evaluates both sides: test the entity first.
+	float cellOpen( entity frame ) {
+		if ( !isValidEntity( frame ) ) {
+			return 0;
+		}
+		return frame.getShaderParm( 7 ) >= 1;
+	}
+
+	// His second call splits Fox in two. If Falcon has not reached the first
+	// group (Meakim and Pappas, at the conveyors) 75 s later, he says where.
+	void roseConveyors() {
+		float waited;
+		while ( !lastRadio( "vo_fox1_rogfalcsplit" ) ) {
+			if ( !isValidEntity( $trigger_once_137 ) ) {
+				return;
+			}
+			sys.wait( 0.25 );
+		}
+		for ( waited = 0; isValidEntity( $trigger_once_137 ); waited += 0.25 ) {
+			if ( waited >= 75 && radioQuiet() && isLivingEntity( $tak ) ) {
+				radioChatterPlay( $prison1_radiochatter, "vo_fox1_conveyors" );
+				return;
+			}
+			sys.wait( 0.25 );
+		}
+	}
+
+	// He has sent Falcon on to his own cell block ("Point them in our
+	// direction"); Pappas locks the conveyor room behind them and his first
+	// group leaves. He reports at 15 s and presses at 60 s and 100 s, until the
+	// runner meets Falcon at cell block 1 (trigger_once_123).
+	void roseOnTheWay() {
+		float waited;
+		float said;
+		while ( !lastRadio( "vo_fox1_pointdir" ) ) {
+			if ( !isValidEntity( $trigger_once_123 ) ) {
+				return;
+			}
+			sys.wait( 0.25 );
+		}
+		while ( isValidEntity( $sq2_marine_2 ) ) {
+			if ( !isValidEntity( $trigger_once_123 ) ) {
+				return;
+			}
+			sys.wait( 0.25 );
+		}
+		said = 0;
+		for ( waited = 0; said < 3 && isValidEntity( $trigger_once_123 ); waited += 0.25 ) {
+			if ( radioQuiet() && isLivingEntity( $tak ) ) {
+				if ( said == 0 && waited >= 15 ) {
+					radioChatterPlay( $prison1_radiochatter, "vo_fox1_holding" );
+					said = 1;
+				} else if ( said == 1 && waited >= 60 ) {
+					radioChatterPlay( $prison1_radiochatter, "vo_fox1_whereareyou" );
+					said = 2;
+				} else if ( said == 2 && waited >= 100 ) {
+					radioChatterPlay( $prison1_radiochatter, "vo_fox1_falcdouble" );
+					said = 3;
+				}
+			}
+			sys.wait( 0.25 );
+		}
+	}
+
+	// Cell block 1, from his "moving in" to the last cell: Strogg in behind
+	// the block about 15 s on (cellblock1Help's 13 s wait), the first upper
+	// cell, the lower break (cellblock_1_spawner2 sends Strogg at his lower
+	// team) and its second cell. A moment that has passed by the time the
+	// radio is quiet is skipped.
+	void roseCellBlock() {
+		float waited;
+		float behind;
+		float first;
+		float lower;
+		float lowerAt;
+		float squibs;
+		float cover;
+		while ( !lastRadio( "vo_fox1_copymovein" ) ) {
+			sys.wait( 0.25 );
+		}
+		behind = 0;
+		first = 0;
+		lower = 0;
+		lowerAt = 0;
+		squibs = 0;
+		cover = 0;
+		for ( waited = 0; isLivingEntity( $tak ) && !cellOpen( $CB1_grid_8_frame ); waited += 0.25 ) {
+			if ( radioQuiet() ) {
+				if ( !behind && waited >= 15 ) {
+					behind = 1;
+					if ( waited < 30 ) {
+						radioChatterPlay( $prison1_radiochatter, "vo_fox1_behindyou" );
+					}
+				} else if ( !first && cellOpen( $CB1_grid_1_frame ) ) {
+					first = 1;
+					if ( !cellOpen( $CB1_grid_2_frame ) ) {
+						radioChatterPlay( $prison1_radiochatter, "vo_fox1_firstcell" );
+					}
+				} else if ( !lower && cellOpen( $CB1_grid_4_frame ) ) {
+					lower = 1;
+					lowerAt = waited;
+					if ( !cellOpen( $CB1_grid_5_frame ) ) {
+						radioChatterPlay( $prison1_radiochatter, "vo_fox1_lowerteam" );
+					}
+				} else if ( lower && !squibs && waited >= lowerAt + 3 ) {
+					squibs = 1;
+					if ( isLivingEntity( $CB1_marine_medic_lwr ) && !cellOpen( $CB1_grid_7_frame ) ) {
+						radioChatterPlay( $prison1_radiochatter, "vo_fox1_keepsquiboffa" );
+					}
+				} else if ( squibs && !cover && cellOpen( $CB1_grid_6_frame ) ) {
+					cover = 1;
+					radioChatterPlay( $prison1_radiochatter, "vo_fox1_damcover" );
+				}
+			}
+			sys.wait( 0.25 );
+		}
+	}
+
+	// Darnell tells Dekard he has sent Mitchell and a Fox marine to him
+	// (vo_darn_foxmeet). Rose answers for his man, who dies beside Mitchell in
+	// the bio-processing plant.
+	void roseBestMan() {
+		while ( !lastRadio( "vo_darn_foxmeet" ) ) {
+			sys.wait( 0.25 );
+		}
+		sys.wait( 1 );
+		while ( !radioQuiet() ) {
+			sys.wait( 0.25 );
+		}
+		sys.wait( 0.5 );
+		radioChatterPlay( $prison1_radiochatter, "vo_fox1_bestman" );
+	}
+
+	void roseRadio() {
+		if ( !isValidEntity( $prison1_radiochatter ) ) {
+			return;
+		}
+		thread roseConveyors();
+		thread roseOnTheWay();
+		thread roseCellBlock();
+		thread roseBestMan();
+	}
+}

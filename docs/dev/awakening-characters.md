@@ -644,9 +644,10 @@ higher and more strained than Falcon's men.
 
 One of three squads clearing the Strogg prisons, beside the medlabs.
 
-- **Lieutenant Rose** (`fox marine 1`, 11 recorded, exposition 197 Hz): calls
-  for any marines with a tech, coordinates the cell-block extraction, thanks
-  Falcon and sends them on. Terse, urgent, grateful.
+- **Lieutenant Rose** (`fox marine 1`, 11 recorded, a man, heard only by
+  radio): calls for any marines with a tech, coordinates the cell-block
+  extraction, thanks Falcon and sends them on. Terse, urgent, grateful. See
+  [Lieutenant Rose](#lieutenant-rose).
 - **Private Meakim** (`fox marine 2`, 7, conversation 129 Hz): introduces
   himself and Pappas with a crack about the prison as a resort
   (`vo_fox2_meakimpap`); lost their tech three hours earlier. Low and wry.
@@ -659,6 +660,49 @@ One of three squads clearing the Strogg prisons, beside the medlabs.
   (`vo_fox5_whatmatt`, `vo_fox5_saidshutp`), and his conversation voice is the
   lowest measured in the expansion, 112 Hz. Contemptuous, flat, tough.
 - **Private Hoff** (`insane marine 1`): a prisoner who only mumbles.
+
+#### Lieutenant Rose
+
+**Who.** Fox squad's commanding officer. He is never placed in m04: Meakim
+(`sq2_marine_2`) and Pappas (`sq2_marine_3`) are his men at the conveyors,
+Fox marine 4 is his runner at cell block 1, and Rose himself is only a voice
+on `$prison1_radiochatter`. His squad has been inside for hours and lost its
+tech three hours before Falcon arrives (`vo_fox2_welosttech`). Nothing in the
+content gives his sex; the alpha recorded a man (below), and openQ4 keeps him
+one.
+
+**Arc.** His open call for any marines with a tech brings Falcon to the
+prison's Fox squad (`vo_fox1_thisisrose`); he answers Darnell that Fox is
+split in two and both halves need help (`vo_fox1_rogfalcsplit`). When Meakim
+reports the conveyors stopped, Rose sends Falcon on to his cell block
+(`vo_fox1_pointdir`). Fox marine 4 tells him Falcon's tech is on the cells and
+he moves his extraction team in (`vo_fox1_copymovein`). When the last cell
+opens he reports the extraction done, thanks Falcon and sends them back to
+their own objective (`vo_fox1_extractcomp`, `vo_fox1_thanksfalc`). Later he
+agrees to recover the marine Falcon finds in no state to fight
+(`vo_fox1_roggetout`, answering `vo_darn_foxsquad`). Four lines play nowhere:
+two calls for Falcon to hurry (`vo_fox1_whereareyou`, `vo_fox1_falcdouble`)
+and two shouts for cover under attack (`vo_fox1_keepsquiboffa`,
+`vo_fox1_damcover`).
+
+**Personality and speech.** Radio procedure, compressed: call sign, situation,
+request, out. No small talk and no jokes; impatience when Falcon is slow, and
+the one warm moment is a short, plain thanks before he hands Falcon back to its
+mission. He calls the Strogg "squibs" like the rest of the marines.
+
+**Voice.** In the alpha, a man: his calm, clipped lines sit at 136-181 Hz
+(`vo_fox1_roggetout`, `vo_fox1_pointdir`, `vo_fox1_copymovein`), his calls for
+help are raised to 233-240 Hz, and his shouts reach 316-329 Hz
+(`vo_fox1_damcover`, `vo_fox1_keepsquiboffa`, `vo_fox1_extractcomp`), at 4-5
+words a second. His third formant (about 2.45-2.6 kHz) matches Meakim's and
+Pappas's, not Vansen's (2.8-3 kHz). He is the second lieutenant on Falcon's
+radio, so he must not sound like Markswell: where Markswell is a warm, even
+baritone who briefs in complete sentences, Rose is a hoarse, strained tenor,
+pushed up by hours under fire, fast and clipped. Higher and rougher than Meakim
+(129 Hz, wry) and nothing like Darnell's swagger. Decided and shipped
+(30 November 2026): openQ4's designed voice on all 11 lines and six openQ4
+originals, every one through the `radio` preset; profile, settings and
+placement in [Rose re-voiced](voice-generation-breakdown.md#rose-re-voiced).
 
 ### Viper squad (m05)
 

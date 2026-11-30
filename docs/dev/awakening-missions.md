@@ -2631,10 +2631,9 @@ in the old one and hidden `lostStraussDialog` from it.
 Of the recorded lines nothing plays, these stay unplaced; no scene, speaker
 or trigger exists for them:
 
-- Lieutenant Rose's "Where are you, Falcon squad…", "Falcon squad, double
-  time it!", "Keep these squibs offa' us!" and "Damnit, we need cover!", and
-  Klauson's "More Strogg, take 'em down!": combat calls with no authored
-  moment;
+- Klauson's "More Strogg, take 'em down!": a combat call with no authored
+  moment (Lieutenant Rose's four were placed on 30 November; see
+  [Lieutenant Rose's radio](#m04-lieutenant-roses-radio--30-november-2026));
 - Navajas's offer of the lightning gun, an alternate of Markswell's, which
   plays;
 - Strauss's muffled line;
@@ -2782,3 +2781,55 @@ sides, show each patch on the chest and the squeezed copy upright on the
 shoulder. `tools/tests/awakening_squad_patch_contract.py` pins the skins,
 materials, images, generator output, squad table and call order. Not checked:
 a full play-through.
+
+## M04: Lieutenant Rose's radio — 30 November 2026
+
+Lieutenant Rose, Fox squad's commander, is never placed in the prison: he is a
+voice on `$prison1_radiochatter`. The user gave him a new voice
+([Rose re-voiced](voice-generation-breakdown.md#rose-re-voiced)) and asked for
+a full set: every line of his the game can play, with new lines wherever a
+moment needs one. The alpha recorded 11 lines for him and plays seven; the
+other four (two calls for Falcon to hurry, two shouts for cover) had no
+authored moment. openQ4 places those four and six openQ4 originals in his
+voice.
+
+Fresh M04 starts compile `scripts/openq4/awakening/m04_prison_v4.script`,
+which includes revision 3's helpers unchanged, and the campaign repairs start
+`oq4_m04_v4::roseRadio` with the level and load its lines and captions. Nothing
+in the installed script changes. Each thread follows the authored sequence by
+what it leaves behind (the radio line last set, a used `trigger_once`, a
+removed marine, an open cell's frame light), plays each line once, waits for
+a quiet radio, and drops a line whose moment has passed.
+
+| Moment | What follows it | Line |
+| --- | --- | --- |
+| His second call splits Fox in two (`vo_fox1_rogfalcsplit`). | Falcon has not reached Meakim and Pappas (`trigger_once_137` unused) 75 s later. | openQ4: "Falcon, my first group's at the conveyors. Get your tech to them." |
+| He sends Falcon on ("Point them in our direction") and Pappas locks the conveyor room behind them (`sq2_marine_2` removed). | 15 s later, unless Falcon has met his runner at cell block 1 (`trigger_once_123`). | openQ4: "We're holding the cell block. Come in hot, they're all over us." |
+| The same. | 60 s and 100 s, under the same condition. | "Where are you, Falcon squad? We need you here ASAP." then "Falcon squad, double time it!" |
+| His "Copy that, we are moving in." | 15 s later, as `cellblock1Help` sends Strogg in behind the block (until 30 s). | openQ4: "Falcon, behind you! Contacts at your back!" |
+| Tak opens the first upper cell (`CB1_grid_1_frame` lit). | Before the second opens. | openQ4: "First cell's open. Medics, move!" |
+| The last upper cell opens and the lower break begins (`CB1_grid_4_frame`; `cellblock_1_spawner2`). | Before the first lower cell opens. | openQ4: "Upper cells clear. Lower team, go!" |
+| The same. | 3 s later, while the lower medic lives and before the third lower cell. | "Keep these squibs offa' us!" |
+| The lower team's second cell opens (`CB1_grid_6_frame`). | | "Damnit, we need cover!" |
+| Darnell tells Dekard he has sent Mitchell and a Fox marine (`vo_darn_foxmeet`). | When the radio falls quiet. | openQ4: "Copy that. He's one of my best. Bring him back in one piece." That marine dies beside Mitchell in bio-processing. |
+
+The cell-block thread stops when the last cell opens ("Extraction complete"
+follows) or Tak dies. With `g_awakeningRoseVoice 0` the four recorded lines
+play the alpha's takes, and the six originals are undeclared, so the radio
+stays silent for them (as for Markswell's cold-cannon reminder in m03).
+
+Validation: hidden Windows x64 OpenGL client from this tree, sound on
+OpenAL's null device at volume 0, `fs_awakeningpath` at the user-supplied
+content. Console calls stood in for the scenes: `openq4_testSpeak` set the
+radio's line as the mission script does, `script` removed `sq2_marine_2` (as
+`pappasLocksDoor` does) and lit the cell frames (as `readyCellBreak` and
+`CellBreakLower` do). Logs are in `.tmp/voice/rose/runs/` (untracked).
+
+| Probe | Result |
+| --- | --- |
+| `rose_on2` (`g_awakeningRoseVoice 1`) | His call plays `oq4_vo_fox1_thisisrose`; the conveyors line 80 s after his second call (75 s of 0.25 s waits, rounded to frames); "holding" 16 s after Meakim is removed, "Where are you" at 64 s and "double time" at 107 s; "behind you" 16 s after "moving in"; "first cell" on the first frame, "lower team" on the fourth, "squibs" 3 s later, "cover" on the sixth; his answer 2 s after Darnell's call ends. No caption loads late. |
+| `rose_off` (`g_awakeningRoseVoice 0`) | His recorded lines play the alpha's `vo_fox1_*` (including the placed "squibs"); each original is reported undeclared and the radio stays silent. |
+
+Limits: no route was played with player movement and no fight was fought,
+so the cell block's timing against a real extraction (medics stalling,
+reinforcements) was not seen. Vulkan, Linux and macOS were not run.

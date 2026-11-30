@@ -1,0 +1,141 @@
+// Rose's openQ4 voice: original audio generated with ElevenLabs
+// from the profile in docs/dev/voice-generation-lines.json and processed by
+// tools/assets/elevenlabs_voice.py, which writes this file (install).
+// Each oq4_<name> replaces the Awakening's <name> while g_awakeningRoseVoice is 1;
+// distances, volume and captions are the original declarations'.
+
+sound oq4_vo_fox1_thisisrose {
+	description	"<Fox Marine 1:> This is Lieutenant Rose from Fox squad to any marines with a tech in the Prison facility, requesting immediate assistance."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_thisisrose.ogg
+}
+
+sound oq4_vo_fox1_rogfalcsplit {
+	description	"<Fox Marine 1:> Roger Falcon, we are split up and both groups need immediate assistance"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_rogfalcsplit.ogg
+}
+
+sound oq4_vo_fox1_pointdir {
+	description	"<Fox Marine 1:> Point them in our direction, we have an entire cell block to recover."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_pointdir.ogg
+}
+
+sound oq4_vo_fox1_whereareyou {
+	description	"<Fox Marine 1:> Where are you Falcon squad, we need you here ASAP."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_whereareyou.ogg
+}
+
+sound oq4_vo_fox1_falcdouble {
+	description	"<Fox Marine 1:> Falcon squad, double time it!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_falcdouble.ogg
+}
+
+sound oq4_vo_fox1_copymovein {
+	description	"<Fox Marine 1:> Copy that, we are moving in."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_copymovein.ogg
+}
+
+sound oq4_vo_fox1_keepsquiboffa {
+	description	"<Fox Marine 1:> Keep these squibs offa' us!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_keepsquiboffa.ogg
+}
+
+sound oq4_vo_fox1_damcover {
+	description	"<Fox Marine 1:> Damnit, we need cover!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_damcover.ogg
+}
+
+sound oq4_vo_fox1_extractcomp {
+	description	"<Fox Marine 1:> Extraction complete"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_extractcomp.ogg
+}
+
+sound oq4_vo_fox1_thanksfalc {
+	description	"<Fox Marine 1:> Thanks Falcon, we couldn't have done this without you, now get back to your objective"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_thanksfalc.ogg
+}
+
+sound oq4_vo_fox1_roggetout {
+	description	"<Fox Marine 1:> roger that falcon, We'll get him out."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_roggetout.ogg
+}
+
+sound oq4_vo_fox1_conveyors {
+	description	"<Rose:> Falcon, my first group's at the conveyors. Get your tech to them."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_conveyors.ogg
+}
+
+sound oq4_vo_fox1_holding {
+	description	"<Rose:> We're holding the cell block. Come in hot, they're all over us."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_holding.ogg
+}
+
+sound oq4_vo_fox1_behindyou {
+	description	"<Rose:> Falcon, behind you! Contacts at your back!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_behindyou.ogg
+}
+
+sound oq4_vo_fox1_firstcell {
+	description	"<Rose:> First cell's open. Medics, move!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_firstcell.ogg
+}
+
+sound oq4_vo_fox1_lowerteam {
+	description	"<Rose:> Upper cells clear. Lower team, go!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_lowerteam.ogg
+}
+
+sound oq4_vo_fox1_bestman {
+	description	"<Rose:> Copy that. He's one of my best. Bring him back in one piece."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/rose/fox1_bestman.ogg
+}

@@ -31,8 +31,9 @@ effects).
 | Awakening Mitchell re-voiced | 72 | 3,051 | required, decided 29 November | Mitchell (designed), 11 lines through retail's radio |
 | Awakening Navajas re-voiced | 120 | 5,651 | required, decided 29 November | Navajas (designed), 22 lines through retail's radio |
 | Awakening Dekard re-voiced | 12 | 504 | required, decided 29 November | Dekard (designed), 3 lines through retail's radio |
-| **Required** | **1,063** | **55,058** | | |
-| **Everything** | **1,192 (+6 sound effects)** | **56,683** | | |
+| Awakening Rose re-voiced | 17 | 1,085 | required, decided 30 November | Lieutenant Rose (designed), every line through retail's radio; 6 openQ4 originals |
+| **Required** | **1,080** | **56,143** | | |
+| **Everything** | **1,209 (+6 sound effects)** | **57,768** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -927,6 +928,79 @@ game_x64`) refreshes `builddir/content/baseoq4/game_x64.dll`; the copy in
 carry a stale game module. Stage the game module from the build output.
 
 **Limits.** Nothing has been listened to.
+
+## Rose re-voiced
+
+**Decision (the user, 30 November 2026).** Lieutenant Rose, Fox squad's
+commander in the prison (`fox marine 1`), gets a new voice for all 11 of his
+lines, and a full set: his four recorded lines that nothing played are placed,
+and six openQ4 originals in his voice fill moments that needed one. He is
+never placed in the map, so every line plays by radio. The content never says
+whether Rose is a man or a woman; the alpha recorded a man (calm lines at
+136-181 Hz, a third formant matching the other Fox men's rather than
+Vansen's), and the user chose to keep him one. The brief is
+[The Awakening's characters](awakening-characters.md#lieutenant-rose).
+
+### The voice
+
+The profile is `voices.rose`. The user designed the voice in the ElevenLabs
+app from the description below, unchanged; the account lists it as
+`generated` ("(Q4 Awakening) Rose", labelled male, middle-aged, American).
+
+- **Description** (455 characters): "A Marine lieutenant in his early forties,
+  pinned down for hours with his squad and running on adrenaline and no
+  sleep. Hoarse, tight tenor with a rough edge, pushed high by strain; fast,
+  clipped, economical sentences in clean radio procedure. Urgent but never
+  panicked: he calls for help, gives orders and shouts over gunfire, and his
+  rare thanks come out tired and sincere. Never cocky, never chatty. Clean
+  studio recording, no music or background noise."
+- **Speech:** `eleven_v3`, stability 0.5 (his lines run from clipped calm to
+  shouting over gunfire), similarity 0.8, speed 1.05. Every line carries a
+  delivery tag (`[urgent]`, `[clipped]`, `[shouting]`, `[tired, sincere]`...).
+  "offa'" is spoken "off of"; captions keep the alpha's words.
+- **Kept apart from Markswell,** the other lieutenant on Falcon's radio: a
+  hoarse, strained tenor against Markswell's warm, even baritone. The voice
+  sits high: the dry test takes measured 225-370 Hz against the alpha's
+  153-283 Hz on the same lines. The user heard four test lines against the
+  alpha's and approved them.
+
+### How his lines play
+
+All 17 through the `radio` preset, captioned (`subtitle/oq4_vo_fox1_*`) with
+no mouth shapes, since he is never seen. The seven the alpha plays keep their
+moments. The four it never played, and the six originals (`like` his "Copy
+that" for distances and volume), are placed by `oq4_m04_v4::roseRadio`
+([M04: Lieutenant Rose's radio](awakening-missions.md#m04-lieutenant-roses-radio--30-november-2026)):
+a nag if Falcon is slow to reach his first group, a report and two calls to
+hurry on the way to his cell block, a warning, two orders and two shouts for
+cover during the extraction, and his answer when Darnell takes one of his men.
+
+### Generating
+
+`speak --takes 3` produced 51 takes (3,255 characters). Each recorded line's
+take is the one nearest the alpha's in length: a median 1.08 times the
+original, 1.01-1.31; each original line's is the median-length take.
+
+### In the game (30 November 2026)
+
+- **Audio.** 17 Ogg Vorbis takes under `sound/vo_english/awakening/rose/` in
+  the English language pack, declared in pak3's `sound/openq4_rose.sndshd`,
+  with captions in the language pack's `lipsync/openq4_rose.lipsync`.
+- **The swap** is the re-voiced characters' table, eighth row, with its own
+  setting, `g_awakeningRoseVoice` (saved, on). With it at 0 his recorded lines
+  play the alpha's takes and the originals stay silent.
+- **Loaded with the level.** No placed entity's keys name his lines, so the
+  campaign repairs load all 17 and their captions when M04 starts; before,
+  his seven played lines loaded their captions late.
+
+Probed hidden with no sound device, the setting on and off: every placed line
+plays at its moment in order, and at 0 the alpha's takes play and the
+originals stay silent (the probes are in
+[M04: Lieutenant Rose's radio](awakening-missions.md#m04-lieutenant-roses-radio--30-november-2026)).
+
+**Limits.** The user heard four test lines (his call, "moving in", "we need
+cover" and his thanks) against the alpha's and approved the voice; the other
+takes have not been listened to.
 
 ## Every character's sounds, checked (29 November 2026)
 
@@ -2709,3 +2783,25 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_7_6_2` | dekard | [firm] Stand down Marine. | human; m06_mcc; original 1.34 s |
 | `vo_7_6_4` | dekard | [firm] He's a marine. He has a job to do. | human; m06_mcc; original 2.16 s |
 | `vo_7_6_5` | dekard | [firm] And so do you. | human; m06_mcc; original 0.94 s |
+
+#### Awakening Rose re-voiced (17 clips, 1085 characters)
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `vo_fox1_thisisrose` | rose | [urgent] This is Lieutenant Rose from Fox squad to any marines with a tech in the Prison facility, requesting immediate assistance. | radio; m04_prison; plays by radio; original 5.35 s |
+| `vo_fox1_rogfalcsplit` | rose | [urgent] Roger, Falcon, we are split up and both groups need immediate assistance. | radio; m04_prison; plays by radio; original 3.3 s |
+| `vo_fox1_pointdir` | rose | [clipped] Point them in our direction, we have an entire cell block to recover. | radio; m04_prison; plays by radio; original 2.9 s |
+| `vo_fox1_whereareyou` | rose | [urgent, impatient] Where are you, Falcon squad? We need you here ASAP. | radio; m04_prison; the alpha plays it nowhere; openQ4 plays it by radio (oq4_m04_v4::roseOnTheWay, about 60 s after the door locks behind Falcon at the conveyors if Falcon has not reached his cell block); original 2.41 s |
+| `vo_fox1_falcdouble` | rose | [shouting] Falcon squad, double time it! | radio; m04_prison; the alpha plays it nowhere; openQ4 plays it by radio (oq4_m04_v4::roseOnTheWay, about 100 s after the door locks if Falcon still has not reached his cell block); original 1.65 s |
+| `vo_fox1_copymovein` | rose | [clipped] Copy that, we are moving in. | radio; m04_prison; plays by radio; original 1.63 s |
+| `vo_fox1_keepsquiboffa` | rose | [shouting] Keep these squibs off of us! | radio; m04_prison; the alpha plays it nowhere; openQ4 plays it by radio (oq4_m04_v4::roseCellBlock, when the lower cells open and Strogg come for his lower team); original 1.53 s |
+| `vo_fox1_damcover` | rose | [shouting, under fire] Damn it, we need cover! | radio; m04_prison; the alpha plays it nowhere; openQ4 plays it by radio (oq4_m04_v4::roseCellBlock, once the lower team's second cell is open); original 1.35 s |
+| `vo_fox1_extractcomp` | rose | [breathless, relieved] Extraction complete. | radio; m04_prison; plays by radio; original 1.31 s |
+| `vo_fox1_thanksfalc` | rose | [tired, sincere] Thanks, Falcon, we couldn't have done this without you. Now get back to your objective. | radio; m04_prison; plays by radio; original 3.61 s |
+| `vo_fox1_roggetout` | rose | [clipped] Roger that, Falcon, we'll get him out. | radio; m04_prison; plays by radio; original 1.54 s |
+| `vo_fox1_conveyors` | rose | [urgent] Falcon, my first group's at the conveyors. Get your tech to them. | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseConveyors, 75 s after his call if Falcon has not reached Meakim and Pappas; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox1_holding` | rose | [urgent, strained] We're holding the cell block. Come in hot, they're all over us. | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseOnTheWay, about 15 s after the door locks behind Falcon at the conveyors; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox1_behindyou` | rose | [shouting] Falcon, behind you! Contacts at your back! | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseCellBlock, as Strogg come in behind the cell block about 15 s after his 'moving in'; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox1_firstcell` | rose | [clipped] First cell's open. Medics, move! | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseCellBlock, when Tak opens the first upper cell; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox1_lowerteam` | rose | [clipped] Upper cells clear. Lower team, go! | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseCellBlock, when the last upper cell opens and the lower break begins; no alpha recording, so it plays only in openQ4's voice |
+| `vo_fox1_bestman` | rose | [steady] Copy that. He's one of my best. Bring him back in one piece. | radio; m04_prison; openQ4 original line (user's choice, 30 November 2026): oq4_m04_v4::roseBestMan, answering Darnell's radio call that a Fox marine goes with Mitchell (vo_darn_foxmeet); that marine dies beside Mitchell in m05; no alpha recording, so it plays only in openQ4's voice |
