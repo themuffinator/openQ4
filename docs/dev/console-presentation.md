@@ -80,8 +80,12 @@ console uses, and the keyboard's console row in step with the documents;
 The panel draws while `con_retained` (default 1) and `ui_retained` are both on
 and the document loads. The classic console draws instead when either is 0,
 in the editors, in a dedicated server, and for the rest of the session once
-the document is missing, fails to load or stops drawing. The frame-rate and
-diagnostic readouts drawn with the console stay as they were.
+the document is missing, fails to load or stops drawing. An engine reload
+(entering The Awakening, loading a mod, following a server into its content)
+replaces the interface manager and the panel with it: the console forgets the
+old panel when the new game loads its graphics and loads the document again,
+rather than taking the lost panel for one that stopped drawing. The frame-rate
+and diagnostic readouts drawn with the console stay as they were.
 
 ## The on-screen keyboard over the console
 

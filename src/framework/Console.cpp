@@ -1626,6 +1626,19 @@ the renderSystem is initialized
 ==============
 */
 void idConsoleLocal::LoadGraphics() {
+	// A new game (an engine reload: entering The Awakening, a mod, or a
+	// server's content) brings a new interface manager, and the panel the
+	// console held went with the old one. Load the document again rather than
+	// taking the lost panel for a failed one and drawing the classic console
+	// for the rest of the session.
+	retainedGui = NULL;
+	retainedUnavailable = false;
+	retainedDrawn = false;
+	retainedPending = false;
+	retainedState.clear();
+	if ( retainedLayout.valid ) {
+		retainedLayout.valid = false;
+	}
 // jmarshall
 	charSetShader = declManager->FindMaterial( "fonts/english/bigchars" );
 // jmarshall end

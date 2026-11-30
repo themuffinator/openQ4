@@ -185,6 +185,10 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   that opens the console by command, types and completes `g_skill` on the
   keyboard, runs it, pages the log and closes it with Back; `con_retained 0`
   draws the classic console with the same keyboard.
+- [x] The new console survives an engine reload: entering The Awakening, a
+  mod or a Horde server over The Awakening used to leave the classic console
+  for the rest of the session. Evidence: the Horde-over-Awakening smoke's
+  client reloads `guis/console.rui` after the reload with no fallback warning.
 - [ ] A real controller, touch screen and headset on the console's keyboard;
   captures in each shipped language.
 
