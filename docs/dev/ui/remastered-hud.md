@@ -322,11 +322,10 @@ player it is the Remastered layout. In multiplayer:
   stood at the view's edges were dropped as clutter (visual spec 1.48).
 - **Readouts.** The status bar, the weapon strip and the pickups grow by 15%
   about the bottom edge (`status_scale`, still limited to the span on narrow
-  views). The chat box keeps its 8 u clearance above the bar and stays low:
-  short of the 180 u it needs beside the bar, it is
-  200 u wide, or as wide as the space beside the widest enlarged strip allows,
-  down to 120 u at 4:3. With the scoreline the vote moves to the top-leading
-  corner (36 u down); the free camera's name tags add a health line.
+  views). The chat box keeps its 8 u clearance above the bar, stays low and
+  ends 8 u short of the enlarged pickup lines (295.7 u at 16:9, 189 u at 4:3).
+  With the scoreline the vote moves to the top-leading corner (36 u down); the
+  free camera's name tags add a health line.
 - **Narrow views.** Below about 16:9 at the HUD scale in use
   (`under_match_bar`, only while the scoreline shows), the kill feed, the
   managed-match card, the lag notice and the item timers step 38 u down, so the

@@ -1133,8 +1133,9 @@ def voice(doc: HudDocument) -> list:
 
 CHAT_FIELDS = {"name": "", "text": "", "kind": 0, "team": -1, "you": False, "live": False, "alpha": 0}
 # The open input's history (up to eight messages), the stock message limit
-# (the message-mode edit control's maxchars) and the line pitch, 20 dp.
-CHAT_SLOTS, CHAT_LIMIT, CHAT_PITCH = 8, 128, 13.3
+# (the message-mode edit control's maxchars), the line pitch, 18 dp, and the
+# type, Lowpixel 14.4 dp: nine tenths of the HUD's 16 dp on its 20 dp pitch.
+CHAT_SLOTS, CHAT_LIMIT, CHAT_PITCH, CHAT_TYPE = 8, 128, 12.0, 9.6
 # Under the lines while the input is open (atlas mpChat): a 7 u gap, the
 # prompt row (9 u, or two rows 4 u apart where the box is too narrow for the
 # prompts; the peer measures it, oq4.chatPrompts in canvas dp), 4 u, then the
@@ -1142,21 +1143,32 @@ CHAT_SLOTS, CHAT_LIMIT, CHAT_PITCH = 8, 128, 13.3
 CHAT_INPUT = 38
 
 
+# The widest practical pickup line (14.8), in u at the center scale: every
+# English pickup with a repeat count (Dark Matter Cores x2, 161 u) and every
+# translated one but two team regeneration powerups fit. The follow card a
+# spectator sees in its place is 236 u.
+CHAT_PICKUP_CLEAR, CHAT_FOLLOW_CLEAR = 200, 236
+
+
 def chat_geometry() -> tuple:
     """The chat box's bottom above the bottom edge and its width, in the
-    bottom-leading anchor's dp (see chat_box)."""
+    bottom-leading anchor's dp (see chat_box). The box stands 8 u above the
+    status bar and runs from its 8 u inset toward the center of the view, up to
+    half the view's width, ending 8 u short of the widest practical pickup line
+    centered over the status bar (a spectator's follow card instead), so a line
+    is as long as it can be without reaching what shows there."""
     from remastered_hud_base import status_scale
     scale = S("hud.scale")
     bar_scale = status_scale(True)
-    beside = lambda half: op("/", op("-", op("-", op("/", S("hud.width"), 2), op("*", u(half), bar_scale)), S("hud.left")), scale)
-    room = op("-", beside(219), u(16))
-    wide = op(">=", room, u(180))
-    competitive = op("==", S("hud.layout"), 3)
-    strip_room = op("clamp", op("-", beside(165), u(14)), u(120), u(200))
-    width = sel(wide, op("min", room, u(300)), sel(competitive, strip_room, u(200)))
+    to_center = op("/", op("-", op("/", S("hud.width"), 2), S("hud.left")), scale)
+    pickup = op("/", op("*", u(CHAT_PICKUP_CLEAR / 2), bar_scale), scale)
+    card = op("/", op("*", u(CHAT_FOLLOW_CLEAR / 2), S("hud.centerScale")), scale)
+    reserve = sel(S("oq4_spectating"), op("max", pickup, card), pickup)
+    half_view = op("/", op("/", S("hud.width"), 2), scale)
+    width = op("clamp", op("-", op("-", to_center, u(16)), reserve), u(120), half_view)
     # Its bottom clears the status bar's top (51 u, 15% higher in Competitive) by 8 u.
-    clearance = op("+", op("/", op("*", u(51), bar_scale), scale), u(8))
-    return sel(competitive, clearance, sel(wide, u(59), u(150))), width
+    bottom = op("+", op("/", op("*", u(51), bar_scale), scale), u(8))
+    return bottom, width
 
 
 def chat_history_room() -> tuple:
@@ -1183,7 +1195,7 @@ def chat_history_room() -> tuple:
 
 def chat_lines(doc: HudDocument) -> list:
     """The chat box's lines (14.9): four messages at rest, newest at the
-    bottom, Lowpixel 16 dp on a 20 dp pitch; each on its own plate at 0.35
+    bottom, Lowpixel 14.4 dp on an 18 dp pitch; each on its own plate at 0.35
     as wide as its text; a team message opens with the TEAM tag and takes the
     team's text color; all-chat is #FFFF8D with white names; server and vote
     lines carry the information symbol in white at 0.70; your lines use the
@@ -1229,15 +1241,15 @@ def chat_lines(doc: HudDocument) -> list:
                              "stroke": {"paint": ui.solid([1, 1, 1, 0.7]), "widthDp": u(1.1), "minimumPixels": 0, "join": "miter",
                                         "cap": "butt"}}])])
         doc.show(info["id"], server)
-        name = ui.label(cid + "-name", BOUND_TEXT, {**ui.typeface(FACE, u(10.7), u(13.3), WHITE), "display": ui.keyword("inline")})
+        name = ui.label(cid + "-name", BOUND_TEXT, {**ui.typeface(FACE, u(CHAT_TYPE), u(CHAT_PITCH), WHITE), "display": ui.keyword("inline")})
         doc.bind(cid + "-name.text", cid + "-name", "text", S(f("name")))
         doc.bind(cid + "-name.color", cid + "-name", "color", name_colour)
-        colon = ui.label(cid + "-colon", "#str_231227", {**ui.typeface(FACE, u(10.7), u(13.3), WHITE), "display": ui.keyword("inline"),
+        colon = ui.label(cid + "-colon", "#str_231227", {**ui.typeface(FACE, u(CHAT_TYPE), u(CHAT_PITCH), WHITE), "display": ui.keyword("inline"),
                                                          "white-space": ui.keyword("pre")})
         doc.bind(cid + "-colon.color", cid + "-colon", "color", name_colour)
         doc.bind(cid + "-name.display", cid + "-name", "display", sel(server, "none", "inline"))
         doc.bind(cid + "-colon.display", cid + "-colon", "display", sel(server, "none", "inline"))
-        body = ui.label(cid + "-text", BOUND_TEXT, {**ui.typeface(FACE, u(10.7), u(13.3), rgb(NOTE)), "display": ui.keyword("inline")})
+        body = ui.label(cid + "-text", BOUND_TEXT, {**ui.typeface(FACE, u(CHAT_TYPE), u(CHAT_PITCH), rgb(NOTE)), "display": ui.keyword("inline")})
         doc.bind(cid + "-text.text", cid + "-text", "text", S(f("text")))
         doc.bind(cid + "-text.color", cid + "-text", "color", text_colour)
         words = ui.group(cid + "-words", {"position": ui.keyword("relative"), "display": ui.keyword("block"), "flex-shrink": ui.number(1),
@@ -1275,19 +1287,13 @@ def chat_lines(doc: HudDocument) -> list:
 
 
 def chat_box(doc: HudDocument, children: list) -> dict:
-    """The leading-side box (14.9). Its bottom clears the status bar by 8 u
-    (59 u above the bottom edge); where at least 180 u lie between the
-    leading edge and the status bar it spans that space, up to 300 u;
-    otherwise it is 200 u wide and rises to 150 u above the bottom edge,
-    clear of the weapon strip. The voice plates sit directly above it.
-
-    Competitive grows the status bar, the strip and the pickups by 15%: the
-    box keeps its bottom 8 u above the enlarged status bar and, where it is
-    not wide, is 200 u wide or as wide as the space beside the widest strip
-    (eleven weapons), down to 120 u."""
+    """The leading-side box (14.9): its bottom 8 u above the status bar
+    (59 u above the bottom edge; Competitive's 15% larger bar lifts it), and
+    as wide as the view allows short of the pickup lines (chat_geometry), up
+    to half the view. The voice plates sit directly above it."""
     # Anchor-local dp (the bl anchor is scaled by hud.scale about its corner).
     bottom, width = chat_geometry()
-    box = ui.group("chatbox", {**ui.absolute(left=u(8), width=u(300), height=u(400)), "bottom": ui.length(u(59)), "display": ui.keyword("flex"),
+    box = ui.group("chatbox", {**ui.absolute(left=u(8), width=u(311), height=u(400)), "bottom": ui.length(u(59)), "display": ui.keyword("flex"),
                                "flex-direction": ui.keyword("column"), "justify-content": ui.keyword("flex-end"),
                                "align-items": ui.keyword("flex-start")}, children)
     doc.bind("chatbox.width", "chatbox", "width", width)
@@ -1340,7 +1346,7 @@ def chat_input(doc: HudDocument) -> dict:
     to 0.55 at the trailing end, with #CCCC51 rails down the leading side,
     along the lower-leading cut and the first 70% of the bottom. In the field
     the channel tag (ALL in #FFFF8D, TEAM in your team's text color), then the
-    entry in Lowpixel 10.7 u #FFFF8D with the caret (a bar, or an underline
+    entry in Lowpixel 9.6 u #FFFF8D with the caret (a bar, or an underline
     while overstriking) blinking once a second, steady under reduced motion.
     The entry scrolls sideways to keep the caret 3 u inside its view; text
     clipped before the view fades under a #FFFF8D mark, and from 80% of the
@@ -1370,7 +1376,7 @@ def chat_input(doc: HudDocument) -> dict:
     tag_team = tag_node(doc, "chatin-team", "#str_231001", [("m", rgb(MAR_T), NOT(strogg)), ("s", rgb(STR_T), strogg)],
                         display=ui.keyword("none"))
     doc.bind("chatin-team.display", "chatin-team", "display", sel(team, "block", "none"))
-    entry = {**ui.typeface(FACE, u(10.7), u(18), rgb(NOTE)), "white-space": ui.keyword("pre")}
+    entry = {**ui.typeface(FACE, u(CHAT_TYPE), u(18), rgb(NOTE)), "white-space": ui.keyword("pre")}
     clear = [0, 0, 0, 0]
     # The text before the caret three times: an invisible spacer in the view's
     # flow, which lays out as wide as the text but no wider than the view
@@ -1394,7 +1400,7 @@ def chat_input(doc: HudDocument) -> dict:
     carets = []
     over = S("oq4_chatin_overstrike")
     for cid, steady in (("chatin-caret", False), ("chatin-caret-steady", True)):
-        caret = ui.group(cid, {**ui.absolute(left=u(0.2), top=u(4), width=u(1.2), height=u(10)), "display": ui.keyword("block"),
+        caret = ui.group(cid, {**ui.absolute(left=u(0.2), top=u(4.5), width=u(1.2), height=u(9)), "display": ui.keyword("block"),
                                "background-color": ui.colour(rgb(NOTE)), "opacity": num(1)})
         doc.bind(cid + ".width", cid, "width", sel(over, u(5), u(1.2)))
         doc.bind(cid + ".height", cid, "height", sel(over, u(1.2), u(10)))

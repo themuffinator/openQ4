@@ -993,7 +993,7 @@ static void CheckRemasteredMpHud(ScreenHost& host, const char* path) {
 	Check(runtime.SetState(wrappedChat,error,3.96),error.c_str());
 	runtime.Frame(RemasteredViewport(1280,720),3.97);
 	Bounds restedHistory;
-	Check(runtime.GetBounds("chatlog",restedHistory) && restedHistory.height<=8*13.3f*1.5f+1,
+	Check(runtime.GetBounds("chatlog",restedHistory) && restedHistory.height<=8*12.f*1.5f+1,
 		"wrapped messages stay within eight lines while chat input is closed");
 	Check(runtime.SetState({{"oq4_chat1_live",false},{"oq4_chat2_live",false},{"oq4_chat3_live",false},
 		{"oq4_chat0_text",std::string("rail on the bridge")}},error,3.98),error.c_str());
@@ -1156,7 +1156,9 @@ static void CheckRemasteredMpHud(ScreenHost& host, const char* path) {
 		if (v.y > field.y && v.y < field.y+field.height && v.a > .99f && std::abs(v.b-0x8D/255.f) < .02f && v.r > .99f) {
 			inkLeft = std::min(inkLeft,v.x); inkRight = std::max(inkRight,v.x); ++ink;
 		}
-	Check(ink > 0 && inkLeft >= view.x-1 && inkRight <= at.x+1.5f && inkRight > at.x-12,
+	// The last glyph's quad may overhang its advance past the caret; the view
+	// clips it 3 u on.
+	Check(ink > 0 && inkLeft >= view.x-1 && inkRight <= view.x+view.width+1 && inkRight > at.x-12,
 		"the view clips the scrolled text before it and shows its end at the caret");
 	const auto count = runtime.PresentedValue("chatin-count","text");
 	Check(Shown(runtime,"chatin-count") && count && count->text == "8","the characters left show past 80% of the limit");
@@ -1438,8 +1440,7 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 		"the vote sits in the top-leading corner");
 	Check(runtime.SetState({{"voteNotice",0.0}},error,.9),error.c_str());
 
-	// Chat clears the 15% larger status bar by 8 u (21:9, where the box spans
-	// the room beside it).
+	// Chat clears the 15% larger status bar by 8 u (21:9).
 	Check(runtime.SetState(RemasteredLayout(2520,1080),error,1.0),error.c_str());
 	Check(runtime.SetState({{"oq4_chat0_live",true},{"oq4_chat0_alpha",1.0},{"oq4_chat0_name",std::string("Kaz")},
 		{"oq4_chat0_text",std::string("rail on the bridge")},{"oq4_chat0_kind",0.0}},error,1.05),error.c_str());
@@ -1448,8 +1449,9 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 	const float px = 1080/720.f;
 	Check(Shown(runtime,"chat0") && runtime.GetBounds("chat0",chat) && Near(chat.y+chat.height,1080-(51*1.15f+8)*1.5f*px,3.f),
 		"chat clears the enlarged status bar by 8 u");
-	// Narrower views keep the box low: 200 u wide at 16:9, and at 4:3 as wide
-	// as the space beside the widest enlarged strip allows, down to 120 u.
+	// The box stays low and reaches toward the center, ending 8 u short of the
+	// widest practical pickup line (200 u, enlarged by 15%): 295.7 u at 16:9 and
+	// 189 u at 4:3.
 	Check(runtime.SetState(RemasteredLayout(1280,720),error,1.12),error.c_str());
 	StateValues lines;
 	for (int i = 0; i < 4; ++i) {
@@ -1466,10 +1468,10 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 			Bounds line;
 			if (runtime.GetBounds("chat"+std::to_string(i),line)) top = std::min(top,line.y);
 		}
-		const float expected = width == 1280 ? 200*1.5f : 120*1.5f;
+		const float expected = (width/1.5f/2-16-100*1.15f)*1.5f;
 		Check(runtime.GetBounds("chatbox",box) && Near(box.width,expected,1.f) && Near(box.y+box.height,720-(51*1.15f+8)*1.5f,2.f),
-			width == 1280 ? "at 16:9 the box stays 8 u above the enlarged status bar, 200 u wide" :
-				"at 4:3 the box narrows beside the enlarged strip instead of rising");
+			width == 1280 ? "at 16:9 the box stays 8 u above the enlarged status bar, short of the pickup lines" :
+				"at 4:3 the box narrows short of the pickup lines instead of rising");
 		Check(top > 200*1.5f,"four chat lines stay low");
 	}
 	Check(runtime.SetState(RemasteredLayout(1280,720),error,1.2),error.c_str());
@@ -1489,7 +1491,7 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 	Check(Shown(runtime,"chat0") && Shown(runtime,"chat7") && Shown(runtime,"chatin"),"the input's history shows the messages that fit");
 	Check(runtime.GetBounds("chat0",oldest) && runtime.GetBounds("vote",card) && oldest.y > card.y+card.height,
 		"the history stays under the vote card");
-	// At 4:3 the box narrows to 120 u: the prompts wrap onto a second row and
+	// At 4:3 the box narrows short of the pickup lines (189 u enlarged) and
 	// wrapped history is clipped at the room's top, never reaching the card.
 	StateValues wrapped;
 	for (int i = 0; i < 8; ++i)
@@ -1528,6 +1530,10 @@ static void CheckRemasteredCompetitiveHud(ScreenHost& host, const char* path) {
 	const auto cut = runtime.PresentedValue("chat"+std::to_string(lowest),"opacity");
 	const auto whole = runtime.PresentedValue("chat"+std::to_string(first),"opacity");
 	Check(cut && cut->data[0] < .01 && whole && whole->data[0] > .99,"the cut line fades and the whole ones stay");
+	Check(runtime.GetBounds("chatin-prompts",promptRow) && promptRow.height < 15*1.5f,"the prompts keep one row in the 4:3 box");
+	// At a 200% HUD scale the 4:3 box bottoms out at 120 u and the prompts wrap.
+	Check(runtime.SetState(RemasteredLayout(960,720,2.f),error,1.2236),error.c_str());
+	runtime.Frame(RemasteredViewport(960,720),1.2238);
 	Check(runtime.GetBounds("chatin-prompts",promptRow) && promptRow.height > 15*1.5f,"the prompts wrap in a 120 u box");
 	Check(runtime.SetState(RemasteredLayout(1280,720),error,1.224),error.c_str());
 	StateValues rest{{"oq4_chatting",false},{"oq4_chat_count",0.0},{"voteNotice",0.0}};

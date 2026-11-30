@@ -22,9 +22,11 @@ The look depends on your **HUD Layout** (in **Settings → Game Options**):
 
 - **Remastered** (the default): the four latest messages sit at the left edge
   above the status bar, each on its own plate, and leave one by one after a few
-  seconds. Opening chat shows up to eight recent messages above an entry field
-  that names the channel (ALL or TEAM), keeps your cursor in view, counts the
-  characters you have left near the limit and shows the Send, Channel and
+  seconds. A line runs toward the middle of the screen, stopping just short of
+  the pickup messages there (about a third of a 16:9 screen), before it wraps
+  between words. Opening chat shows up to eight recent messages above an entry
+  field that names the channel (ALL or TEAM), keeps your cursor in view, counts
+  the characters you have left near the limit and shows the Send, Channel and
   Cancel keys. The history shows only whole messages and never covers the
   Competitive layout's team list.
 - **Classic**: chat grows upward above the lower HUD in Quake 4's olive frame.
@@ -68,7 +70,7 @@ once and are saved automatically.
 
 | Setting | Default | Range and meaning |
 | --- | --- | --- |
-| `ui_chatScale` | `1` | `0.75`–`2`; text and spacing size |
+| `ui_chatScale` | `0.9` | `0.75`–`2`; text and spacing size |
 | `ui_chatWidth` | `320` | `200`–`600`, in the HUD's 640×480 units |
 | `ui_chatLines` | `6` | `2`–`16` visible lines, limited by the space on screen |
 | `ui_chatAlpha` | `0.5` | `0`–`1`; background opacity |
