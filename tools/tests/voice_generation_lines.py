@@ -72,8 +72,13 @@ def check_announcer(data: dict) -> None:
     names (announcerSoundInfo[]) declared, so no event plays nothing by accident."""
     lines = [l for l in data["lines"] if l["voice"] == "announcer"]
     profile = data.get("voices", {}).get("announcer", {})
-    if len(lines) < 231 or profile.get("install") != "announcer" or profile.get("cvar") != "g_announcer":
-        fail(f"announcer: expected at least 231 lines and an announcer profile installed by g_announcer, found {len(lines)}")
+    if len(lines) < 213 or profile.get("install") != "announcer" or profile.get("cvar") != "g_announcer":
+        fail(f"announcer: expected at least 213 lines and an announcer profile installed by g_announcer, found {len(lines)}")
+    # round and wave numbers are a word and a number clip, never combined clips
+    ids = {l["id"] for l in lines}
+    if not {"round", "wave", *(f"number_{n}" for n in range(1, 21))} <= ids or any(
+            re.fullmatch(r"(round|horde_wave)_\d+", i) for i in ids):
+        fail("announcer: round and wave numbers must be 'Round'/'Wave' and number_1..number_20 clips")
     if not ANNOUNCER_SHADERS.is_file():
         fail(f"{ANNOUNCER_SHADERS.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install --voice announcer)")
     shaders = ANNOUNCER_SHADERS.read_text(encoding="ascii")
@@ -94,7 +99,7 @@ def check_announcer(data: dict) -> None:
             [f"oq4_{name}" for name in re.findall(r'AS_STOCK_AS\( "[^"]+", "([a-z0-9_]+)" \)', table)] +
             [f"oq4_announce_{name}" for name in re.findall(r'AS_OQ4\( "([a-z0-9_]+)",', table)])
     missing = sorted(set(cues) - set(declared))
-    if len(cues) < 190 or missing:
+    if len(cues) < 173 or missing:
         fail(f"{GAME_SOURCE.name}: announcer cues without an openQ4 line: {missing[:8]}")
 
 

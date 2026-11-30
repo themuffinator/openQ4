@@ -925,7 +925,12 @@ void rvRoundGameState::GameStateChanged( void ) {
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
 
+			gameLocal.mpGame.RemoveAnnouncerSoundRange( AS_NUMBER_1, AS_NUMBER_20 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( roundCue, gameLocal.time );
+			if ( roundCue == AS_ROUND_WORD ) {
+				// "Round", then its number: the queue plays the second after the first
+				gameLocal.mpGame.ScheduleAnnouncerSound( idMultiplayerGame::AnnouncerNumber( roundNumber ), gameLocal.time );
+			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, roundStateTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, roundStateTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, roundStateTime - 1000 );

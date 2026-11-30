@@ -1445,7 +1445,7 @@ Completion substeps:
   their list once a send.
   Announcer, 30 November ([voice breakdown](../voice-generation-breakdown.md#the-multiplayer-announcer)):
   a new openQ4 announcer, an original ElevenLabs-designed voice, records all
-  231 lines: the stock set and every event Quake 4 left silent or
+  213 lines (round and wave numbers as a word and a number clip): the stock set and every event Quake 4 left silent or
   mis-voiced. `g_announcer` (1, the default; 0 Quake 4's) is a choice on
   Player Setup's HUD tab. Wired: round numbers, match point and final round,
   round results with spectator lines, last one standing and one enemy left,

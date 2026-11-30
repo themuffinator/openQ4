@@ -24645,7 +24645,37 @@ void idMultiplayerGame::AnnounceTo( int to, announcerSound_t sound ) {
 	idPlayer *local = gameLocal.GetLocalPlayer();
 	if ( local != NULL && ( to == -1 || to == local->entityNumber ) ) {
 		RemoveAnnouncerSound( sound );
-		ScheduleAnnouncerSound( sound, gameLocal.time, -1, true );
+		ScheduleAnnouncerSound( sound, gameLocal.time, -1, !IsAnnouncerLeadIn( sound ) );
+	}
+}
+
+/*
+================
+idMultiplayerGame::IsAnnouncerLeadIn
+
+openQ4: "Round" and "Wave" lead into a number sent straight after them.  A sent
+cue may be cut short by the next one; these must not be, or the number would
+cut the word.
+================
+*/
+bool idMultiplayerGame::IsAnnouncerLeadIn( int sound ) {
+	return ( sound == AS_ROUND_WORD || sound == AS_HORDE_WAVE_WORD );
+}
+
+/*
+================
+idMultiplayerGame::AnnounceNumbered
+
+Server side: "Round" or "Wave" and then n, as two cues.  Past twenty there is no
+number clip, and the lead-in word's stock fallback ("Prepare to fight") plays
+alone, as it does with Quake 4's announcer.
+================
+*/
+void idMultiplayerGame::AnnounceNumbered( int to, announcerSound_t leadIn, int n ) {
+	AnnounceTo( to, leadIn );
+	const announcerSound_t number = AnnouncerNumber( n );
+	if ( number != AS_NUM_SOUNDS ) {
+		AnnounceTo( to, number );
 	}
 }
 
@@ -24688,7 +24718,7 @@ void idMultiplayerGame::ReceiveAnnouncer( const idBitMsg &msg ) {
 	}
 
 	RemoveAnnouncerSound( sound );
-	ScheduleAnnouncerSound( (announcerSound_t)sound, gameLocal.time, -1, true );
+	ScheduleAnnouncerSound( (announcerSound_t)sound, gameLocal.time, -1, !IsAnnouncerLeadIn( sound ) );
 }
 
 /*
@@ -28590,26 +28620,27 @@ const announcerSoundInfo_t idMultiplayerGame::announcerSoundInfo[] = {
 	AS_STOCK_AS( "sound/vo/mp/9_99_360_6", "announce_general_team_doubler" ),		// AS_GENERAL_TEAM_DOUBLER
 
 	// Events only the openQ4 announcer voices
-	AS_OQ4( "round_1", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_ROUND_1
-	AS_OQ4( "round_2", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_3", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_4", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_5", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_6", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_7", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_8", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_9", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_10", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_11", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_12", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_13", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_14", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_15", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_16", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_17", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_18", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_19", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "round_20", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_ROUND_20
+	AS_OQ4( "round", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_ROUND_WORD
+	AS_OQ4( "number_1", AS_NO_FALLBACK ),			// AS_NUMBER_1
+	AS_OQ4( "number_2", AS_NO_FALLBACK ),
+	AS_OQ4( "number_3", AS_NO_FALLBACK ),
+	AS_OQ4( "number_4", AS_NO_FALLBACK ),
+	AS_OQ4( "number_5", AS_NO_FALLBACK ),
+	AS_OQ4( "number_6", AS_NO_FALLBACK ),
+	AS_OQ4( "number_7", AS_NO_FALLBACK ),
+	AS_OQ4( "number_8", AS_NO_FALLBACK ),
+	AS_OQ4( "number_9", AS_NO_FALLBACK ),
+	AS_OQ4( "number_10", AS_NO_FALLBACK ),
+	AS_OQ4( "number_11", AS_NO_FALLBACK ),
+	AS_OQ4( "number_12", AS_NO_FALLBACK ),
+	AS_OQ4( "number_13", AS_NO_FALLBACK ),
+	AS_OQ4( "number_14", AS_NO_FALLBACK ),
+	AS_OQ4( "number_15", AS_NO_FALLBACK ),
+	AS_OQ4( "number_16", AS_NO_FALLBACK ),
+	AS_OQ4( "number_17", AS_NO_FALLBACK ),
+	AS_OQ4( "number_18", AS_NO_FALLBACK ),
+	AS_OQ4( "number_19", AS_NO_FALLBACK ),
+	AS_OQ4( "number_20", AS_NO_FALLBACK ),			// AS_NUMBER_20
 	AS_OQ4( "round_final", AS_GENERAL_PREPARE_TO_FIGHT ),		// AS_ROUND_FINAL
 	AS_OQ4( "match_point", AS_GENERAL_PREPARE_TO_FIGHT ),		// AS_MATCH_POINT
 	AS_OQ4( "round_won", AS_TEAM_YOU_SCORE ),					// AS_ROUND_YOU_WIN
@@ -28684,26 +28715,7 @@ const announcerSoundInfo_t idMultiplayerGame::announcerSoundInfo[] = {
 	AS_OQ4( "general_scout", AS_NO_FALLBACK ),							// AS_GENERAL_SCOUT
 	AS_OQ4( "general_doubler", AS_NO_FALLBACK ),						// AS_GENERAL_DOUBLER
 	AS_OQ4( "general_ammoregen", AS_NO_FALLBACK ),						// AS_GENERAL_AMMOREGEN
-	AS_OQ4( "horde_wave_1", AS_GENERAL_PREPARE_TO_FIGHT ),		// AS_HORDE_WAVE_1
-	AS_OQ4( "horde_wave_2", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_3", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_4", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_5", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_6", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_7", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_8", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_9", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_10", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_11", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_12", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_13", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_14", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_15", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_16", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_17", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_18", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_19", AS_GENERAL_PREPARE_TO_FIGHT ),
-	AS_OQ4( "horde_wave_20", AS_GENERAL_PREPARE_TO_FIGHT ),		// AS_HORDE_WAVE_20
+	AS_OQ4( "wave", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_HORDE_WAVE_WORD
 	AS_OQ4( "horde_final_wave", AS_GENERAL_PREPARE_TO_FIGHT ),	// AS_HORDE_FINAL_WAVE
 	AS_OQ4( "horde_wave_cleared", AS_TEAM_YOU_SCORE ),			// AS_HORDE_WAVE_CLEARED
 	AS_OQ4( "horde_defeat", AS_TEAM_ENEMY_SCORES ),				// AS_HORDE_DEFEAT
@@ -28816,7 +28828,8 @@ void idMultiplayerGame::AnnounceTeamEvent( int team, announcerSound_t own, annou
 idMultiplayerGame::RoundCountdownCue
 
 Round modes play "first to si_roundLimit": the round that can end the match is
-match point, or the final round when it decides for either side.  Past round
+match point, or the final round when it decides for either side.  Otherwise it
+is "Round" and the round's number, two clips played back to back; past round
 twenty the openQ4 announcer has no number, so it says what Quake 4 did.
 ================
 */
@@ -28832,10 +28845,22 @@ announcerSound_t idMultiplayerGame::RoundCountdownCue( int roundNumber ) const {
 			return AS_MATCH_POINT;
 		}
 	}
-	if ( roundNumber >= 1 && roundNumber <= 20 ) {
-		return (announcerSound_t)( AS_ROUND_1 + roundNumber - 1 );
+	if ( AnnouncerNumber( roundNumber ) != AS_NUM_SOUNDS ) {
+		return AS_ROUND_WORD;
 	}
 	return AS_GENERAL_PREPARE_TO_FIGHT;
+}
+
+/*
+================
+idMultiplayerGame::AnnouncerNumber
+================
+*/
+announcerSound_t idMultiplayerGame::AnnouncerNumber( int n ) {
+	if ( n < 1 || n > 20 ) {
+		return AS_NUM_SOUNDS;
+	}
+	return (announcerSound_t)( AS_NUMBER_1 + n - 1 );
 }
 
 void idMultiplayerGame::ScheduleAnnouncerSound( announcerSound_t sound, float time, int instance, bool allowOverride ) {

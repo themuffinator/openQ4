@@ -15,8 +15,9 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 ## A new multiplayer announcer (MP-15), 30 November 2026
 
 - [x] An original announcer voice (ElevenLabs Voice Design, designed by the
-  user) records 231 lines: the stock set, the planned events and a second
-  audit's events, including Horde's
+  user) records 213 lines: the stock set, the planned events and a second
+  audit's events, including Horde's; round and wave numbers are a word
+  ("Round", "Wave") and a number clip played back to back
   ([breakdown](voice-generation-breakdown.md#the-multiplayer-announcer)).
 - [x] Installed in pak0 (`sound/openq4_announcer.sndshd`, 6.4 MB of 44.1 kHz
   mono Ogg Vorbis under `sound/vo_english/mp_openq4/`).

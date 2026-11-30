@@ -17,13 +17,13 @@ effects).
 | Group | Clips | Characters | Tier | Voice |
 | --- | --- | --- | --- | --- |
 | Awakening m01 battle radio | 29 | 1,466 | required | 11 anonymous marines (stock or designed voices), Markswell (3) |
-| Multiplayer announcer: missing events | 51 | 704 | required, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: missing events | 52 | 589 | required, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: optional calls | 10 | 145 | optional, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: mode and modifier names | 21 | 215 | optional, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: end-game award names | 10 | 90 | optional, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: stock set re-voiced | 70 | 988 | required, decided 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: events found 30 November | 29 | 550 | optional, recorded 30 November | the openQ4 announcer (designed) |
-| Multiplayer announcer: Horde (in development) | 40 | 478 | required for Horde, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: Horde (in development) | 21 | 270 | required for Horde, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer quick chat | 16 | 156 | optional | a Marine and a Strogg player voice |
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
@@ -34,8 +34,8 @@ effects).
 | Awakening Navajas re-voiced | 120 | 5,651 | required, decided 29 November | Navajas (designed), 22 lines through retail's radio |
 | Awakening Dekard re-voiced | 12 | 504 | required, decided 29 November | Dekard (designed), 3 lines through retail's radio |
 | Awakening Rose re-voiced | 17 | 1,085 | required, decided 30 November | Lieutenant Rose (designed), every line through retail's radio; 6 openQ4 originals |
-| **Required** | **1,190** | **57,609** | | |
-| **Everything** | **1,278 (+6 sound effects)** | **58,796** | | |
+| **Required** | **1,172** | **57,286** | | |
+| **Everything** | **1,260 (+6 sound effects)** | **58,473** | | |
 
 Not counted: the 100 m01 draft lines whose scenes the shipped maps do not have
 (their scenes must exist first; see the
@@ -1587,18 +1587,23 @@ bellowed calls, and no game terms. The stock announcer measures a median
 pitch of about 88 Hz; the new voice sits around 76 Hz on the same measure,
 in the same register without imitating the stock actor.
 
-**The lines.** 231 clips, 3,170 characters: the 70 stock calls re-voiced,
-the 51 planned events with the twenty round numbers each a clip of their own,
-the optional calls, mode names and award names, 29 more events from a second
-audit of the game code on 30 November (DeadZone control, One Flag CTF's
-neutral flag, limits, telefrags, coin tosses, timeouts by side, series
-results, Duel queue calls and more), and 40 lines for Horde. The stock
+**The lines.** 213 clips, 2,847 characters: the 70 stock calls re-voiced,
+the planned events, the optional calls, mode names and award names, 29 more
+events from a second audit of the game code on 30 November (DeadZone
+control, One Flag CTF's neutral flag, limits, telefrags, coin tosses,
+timeouts by side, series results, Duel queue calls and more), and 21 lines
+for Horde. Round and wave numbers are not combined clips (the user's call):
+"Round" and "Wave" are clips of their own, and twenty spoken numbers, one to
+twenty, follow either; the game plays the word and the number back to back.
+The first recording's forty combined clips ("Round one", "Wave one" ...)
+were replaced the same day. The stock
 lines' words are openQ4's own; the decision named each stock line's event,
 and the new voice does not have to say what the stock actor said.
 
 **Recording.** `eleven_v3` at stability 1.0, so every call sounds the same;
 17 bellowed calls ("Fight!", "Humiliation", "Rampage", "Overtime!") loosen to
-0.5. Three takes a line (9,510 characters). A re-voiced stock line keeps the
+0.5. Three takes a line (9,510 characters, and 135 more for the words and
+numbers). A re-voiced stock line keeps the
 take nearest the stock clip's speech length, since the event's timing was
 built around it; any other line keeps its middle-length take. Nothing was
 listened to before install.
@@ -1619,13 +1624,15 @@ for an event Quake 4 never voiced, the stock cue it falls back on; a
 `static_assert` holds it to one entry per cue. With Quake 4's announcer chosen
 every cue plays what it played before, and the new events stay silent. The
 award voices, which the player definition names, follow the same choice.
-There are 191 cues, under the 256 a byte on the wire allows.
+There are 173 cues, under the 256 a byte on the wire allows. "Round" and
+"Wave" lead into a number cue, so they are never cut short by the next cue,
+as a sent cue otherwise may be.
 
 **Wired** (server-decided cues travel by `AnnounceTo`):
 
 | Event | Before | Now |
 | --- | --- | --- |
-| Round countdown | "Prepare to fight" | the round's number; match point or final round when it can end the match |
+| Round countdown | "Prepare to fight" | "Round" and its number (to twenty); match point or final round when it can end the match |
 | Round result | "You score", "Enemy scores", "Teams are tied" | round won, lost or drawn; spectators hear which team won |
 | Last one standing | "One frag left" | its own line; the other side hears one enemy remaining |
 | Timed overtime | text only | overtime, second overtime, third overtime |
@@ -1644,7 +1651,8 @@ There are 191 cues, under the 256 a byte on the wire allows.
 | Coin toss, team shuffle | chat only | heads or tails; teams shuffled |
 
 **Recorded, not wired yet.** Horde's lines (its cues, `AS_HORDE_*`, exist for
-the mode's own work to call), the mode and award names (nothing plays an
+the mode's own work to call; `AnnounceNumbered( to, AS_HORDE_WAVE_WORD, n )`
+says "Wave" and n), the mode and award names (nothing plays an
 intro or an awards reel), warmup, waiting for players, one capture
 remaining, vote for the next map, series results, the Duel queue calls, a
 Tourney bye, a round's time running out, team regeneration (not told apart
@@ -1653,8 +1661,8 @@ from the personal power-up when it arrives) and Red Rover's side switch
 
 **Verified.** A hidden Clan Arena listen server with three bots, once with
 each announcer, logging every cue (`developer 1` prints `announcer: cue N
-plays <sound>`): openQ4's said round one, round two, match point, round
-lost and last one standing; Quake 4's played prepare to fight, enemy scores
+plays <sound>`): openQ4's said "Round" then "one" (and "two") ahead of the
+countdown, match point, round lost and last one standing; Quake 4's played prepare to fight, enemy scores
 and one frag left for the same events, as before. An eliminated Clan Arena
 player follows the round as a spectator but keeps its side, and now hears
 its own result. Open: a person listening to every line in play.
@@ -1790,30 +1798,31 @@ retakes and voice design.** Either can be cancelled after the month.
 | `vo_4_2_2_19` | marine1 | They're all dead!  All of'em.  I'm not letting'em take me, Command.  You hear me?  They won't take me! (Gunshot) |  |
 | `vo_4_2_2_20` | marine1 | Oh shit!  They're taking us apart.  Twelfth mobile division was just fucking incinerated. You copy, Command? |  |
 
-#### Multiplayer announcer: missing events (51 clips, 704 characters)
+#### Multiplayer announcer: missing events (52 clips, 589 characters)
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
-| `round_1` | announcer | Round one | 20 clips; Clan Arena/Freeze Tag first-to-8 can reach round 15, si_roundLimit allows 99 |
-| `round_2` | announcer | Round two |  |
-| `round_3` | announcer | Round three |  |
-| `round_4` | announcer | Round four |  |
-| `round_5` | announcer | Round five |  |
-| `round_6` | announcer | Round six |  |
-| `round_7` | announcer | Round seven |  |
-| `round_8` | announcer | Round eight |  |
-| `round_9` | announcer | Round nine |  |
-| `round_10` | announcer | Round ten |  |
-| `round_11` | announcer | Round eleven |  |
-| `round_12` | announcer | Round twelve |  |
-| `round_13` | announcer | Round thirteen |  |
-| `round_14` | announcer | Round fourteen |  |
-| `round_15` | announcer | Round fifteen |  |
-| `round_16` | announcer | Round sixteen |  |
-| `round_17` | announcer | Round seventeen |  |
-| `round_18` | announcer | Round eighteen |  |
-| `round_19` | announcer | Round nineteen |  |
-| `round_20` | announcer | Round twenty |  |
+| `round` | announcer | Round | said before a number clip: round n is 'Round' then the number (to twenty) |
+| `number_1` | announcer | One | a number called after 'Round' or 'Wave' |
+| `number_2` | announcer | Two |  |
+| `number_3` | announcer | Three |  |
+| `number_4` | announcer | Four |  |
+| `number_5` | announcer | Five |  |
+| `number_6` | announcer | Six |  |
+| `number_7` | announcer | Seven |  |
+| `number_8` | announcer | Eight |  |
+| `number_9` | announcer | Nine |  |
+| `number_10` | announcer | Ten |  |
+| `number_11` | announcer | Eleven |  |
+| `number_12` | announcer | Twelve |  |
+| `number_13` | announcer | Thirteen |  |
+| `number_14` | announcer | Fourteen |  |
+| `number_15` | announcer | Fifteen |  |
+| `number_16` | announcer | Sixteen |  |
+| `number_17` | announcer | Seventeen |  |
+| `number_18` | announcer | Eighteen |  |
+| `number_19` | announcer | Nineteen |  |
+| `number_20` | announcer | Twenty |  |
 | `round_final` | announcer | Final round | fallback past round twenty, and the deciding round |
 | `match_point` | announcer | Match point |  |
 | `round_won` | announcer | Round won | replaces the 'You score' alias (RoundGameState.cpp:927) |
@@ -2032,30 +2041,11 @@ retakes and voice design.** Either can be cancelled after the month.
 | `tourney_bye` | announcer | You have a bye | Tourney bye, text only |
 | `team_regeneration` | announcer | Team regeneration | bought team health regeneration plays plain 'Regeneration' today |
 
-#### Multiplayer announcer: Horde (in development) (40 clips, 478 characters)
+#### Multiplayer announcer: Horde (in development) (21 clips, 270 characters)
 
 | ID | Voice | Text | Notes |
 | --- | --- | --- | --- |
-| `horde_wave_1` | announcer | Wave one | Horde wave countdown |
-| `horde_wave_2` | announcer | Wave two |  |
-| `horde_wave_3` | announcer | Wave three |  |
-| `horde_wave_4` | announcer | Wave four |  |
-| `horde_wave_5` | announcer | Wave five |  |
-| `horde_wave_6` | announcer | Wave six |  |
-| `horde_wave_7` | announcer | Wave seven |  |
-| `horde_wave_8` | announcer | Wave eight |  |
-| `horde_wave_9` | announcer | Wave nine |  |
-| `horde_wave_10` | announcer | Wave ten |  |
-| `horde_wave_11` | announcer | Wave eleven |  |
-| `horde_wave_12` | announcer | Wave twelve |  |
-| `horde_wave_13` | announcer | Wave thirteen |  |
-| `horde_wave_14` | announcer | Wave fourteen |  |
-| `horde_wave_15` | announcer | Wave fifteen |  |
-| `horde_wave_16` | announcer | Wave sixteen |  |
-| `horde_wave_17` | announcer | Wave seventeen |  |
-| `horde_wave_18` | announcer | Wave eighteen |  |
-| `horde_wave_19` | announcer | Wave nineteen |  |
-| `horde_wave_20` | announcer | Wave twenty |  |
+| `wave` | announcer | Wave | said before a number clip: wave n is 'Wave' then the number (to twenty) |
 | `horde_final_wave` | announcer | Final wave | the last wave, and past twenty |
 | `horde_wave_cleared` | announcer | Wave cleared | voiced 'You score' (the round alias) today |
 | `horde_defeat` | announcer | Defeat | every fighter down; voiced 'Enemy scores' today |

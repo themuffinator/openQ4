@@ -4,184 +4,193 @@
 // Each oq4_<name> plays in place of retail's <name> while g_announcer is 1;
 // names retail never had are events only this announcer voices.
 
-sound oq4_announce_round_1 {
-	description	"<Announcer:> Round one"
+sound oq4_announce_round {
+	description	"<Announcer:> Round"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_1.ogg
+	sound/vo/mp_openq4/round.ogg
 }
 
-sound oq4_announce_round_2 {
-	description	"<Announcer:> Round two"
+sound oq4_announce_number_1 {
+	description	"<Announcer:> One"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_2.ogg
+	sound/vo/mp_openq4/number_1.ogg
 }
 
-sound oq4_announce_round_3 {
-	description	"<Announcer:> Round three"
+sound oq4_announce_number_2 {
+	description	"<Announcer:> Two"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_3.ogg
+	sound/vo/mp_openq4/number_2.ogg
 }
 
-sound oq4_announce_round_4 {
-	description	"<Announcer:> Round four"
+sound oq4_announce_number_3 {
+	description	"<Announcer:> Three"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_4.ogg
+	sound/vo/mp_openq4/number_3.ogg
 }
 
-sound oq4_announce_round_5 {
-	description	"<Announcer:> Round five"
+sound oq4_announce_number_4 {
+	description	"<Announcer:> Four"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_5.ogg
+	sound/vo/mp_openq4/number_4.ogg
 }
 
-sound oq4_announce_round_6 {
-	description	"<Announcer:> Round six"
+sound oq4_announce_number_5 {
+	description	"<Announcer:> Five"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_6.ogg
+	sound/vo/mp_openq4/number_5.ogg
 }
 
-sound oq4_announce_round_7 {
-	description	"<Announcer:> Round seven"
+sound oq4_announce_number_6 {
+	description	"<Announcer:> Six"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_7.ogg
+	sound/vo/mp_openq4/number_6.ogg
 }
 
-sound oq4_announce_round_8 {
-	description	"<Announcer:> Round eight"
+sound oq4_announce_number_7 {
+	description	"<Announcer:> Seven"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_8.ogg
+	sound/vo/mp_openq4/number_7.ogg
 }
 
-sound oq4_announce_round_9 {
-	description	"<Announcer:> Round nine"
+sound oq4_announce_number_8 {
+	description	"<Announcer:> Eight"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_9.ogg
+	sound/vo/mp_openq4/number_8.ogg
 }
 
-sound oq4_announce_round_10 {
-	description	"<Announcer:> Round ten"
+sound oq4_announce_number_9 {
+	description	"<Announcer:> Nine"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_10.ogg
+	sound/vo/mp_openq4/number_9.ogg
 }
 
-sound oq4_announce_round_11 {
-	description	"<Announcer:> Round eleven"
+sound oq4_announce_number_10 {
+	description	"<Announcer:> Ten"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_11.ogg
+	sound/vo/mp_openq4/number_10.ogg
 }
 
-sound oq4_announce_round_12 {
-	description	"<Announcer:> Round twelve"
+sound oq4_announce_number_11 {
+	description	"<Announcer:> Eleven"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_12.ogg
+	sound/vo/mp_openq4/number_11.ogg
 }
 
-sound oq4_announce_round_13 {
-	description	"<Announcer:> Round thirteen"
+sound oq4_announce_number_12 {
+	description	"<Announcer:> Twelve"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_13.ogg
+	sound/vo/mp_openq4/number_12.ogg
 }
 
-sound oq4_announce_round_14 {
-	description	"<Announcer:> Round fourteen"
+sound oq4_announce_number_13 {
+	description	"<Announcer:> Thirteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_14.ogg
+	sound/vo/mp_openq4/number_13.ogg
 }
 
-sound oq4_announce_round_15 {
-	description	"<Announcer:> Round fifteen"
+sound oq4_announce_number_14 {
+	description	"<Announcer:> Fourteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_15.ogg
+	sound/vo/mp_openq4/number_14.ogg
 }
 
-sound oq4_announce_round_16 {
-	description	"<Announcer:> Round sixteen"
+sound oq4_announce_number_15 {
+	description	"<Announcer:> Fifteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_16.ogg
+	sound/vo/mp_openq4/number_15.ogg
 }
 
-sound oq4_announce_round_17 {
-	description	"<Announcer:> Round seventeen"
+sound oq4_announce_number_16 {
+	description	"<Announcer:> Sixteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_17.ogg
+	sound/vo/mp_openq4/number_16.ogg
 }
 
-sound oq4_announce_round_18 {
-	description	"<Announcer:> Round eighteen"
+sound oq4_announce_number_17 {
+	description	"<Announcer:> Seventeen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_18.ogg
+	sound/vo/mp_openq4/number_17.ogg
 }
 
-sound oq4_announce_round_19 {
-	description	"<Announcer:> Round nineteen"
+sound oq4_announce_number_18 {
+	description	"<Announcer:> Eighteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_19.ogg
+	sound/vo/mp_openq4/number_18.ogg
 }
 
-sound oq4_announce_round_20 {
-	description	"<Announcer:> Round twenty"
+sound oq4_announce_number_19 {
+	description	"<Announcer:> Nineteen"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/round_20.ogg
+	sound/vo/mp_openq4/number_19.ogg
+}
+
+sound oq4_announce_number_20 {
+	description	"<Announcer:> Twenty"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/number_20.ogg
 }
 
 sound oq4_announce_round_final {
@@ -1723,184 +1732,13 @@ sound oq4_announce_team_regeneration {
 	sound/vo/mp_openq4/team_regeneration.ogg
 }
 
-sound oq4_announce_horde_wave_1 {
-	description	"<Announcer:> Wave one"
+sound oq4_announce_wave {
+	description	"<Announcer:> Wave"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
 	global
-	sound/vo/mp_openq4/horde_wave_1.ogg
-}
-
-sound oq4_announce_horde_wave_2 {
-	description	"<Announcer:> Wave two"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_2.ogg
-}
-
-sound oq4_announce_horde_wave_3 {
-	description	"<Announcer:> Wave three"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_3.ogg
-}
-
-sound oq4_announce_horde_wave_4 {
-	description	"<Announcer:> Wave four"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_4.ogg
-}
-
-sound oq4_announce_horde_wave_5 {
-	description	"<Announcer:> Wave five"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_5.ogg
-}
-
-sound oq4_announce_horde_wave_6 {
-	description	"<Announcer:> Wave six"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_6.ogg
-}
-
-sound oq4_announce_horde_wave_7 {
-	description	"<Announcer:> Wave seven"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_7.ogg
-}
-
-sound oq4_announce_horde_wave_8 {
-	description	"<Announcer:> Wave eight"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_8.ogg
-}
-
-sound oq4_announce_horde_wave_9 {
-	description	"<Announcer:> Wave nine"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_9.ogg
-}
-
-sound oq4_announce_horde_wave_10 {
-	description	"<Announcer:> Wave ten"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_10.ogg
-}
-
-sound oq4_announce_horde_wave_11 {
-	description	"<Announcer:> Wave eleven"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_11.ogg
-}
-
-sound oq4_announce_horde_wave_12 {
-	description	"<Announcer:> Wave twelve"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_12.ogg
-}
-
-sound oq4_announce_horde_wave_13 {
-	description	"<Announcer:> Wave thirteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_13.ogg
-}
-
-sound oq4_announce_horde_wave_14 {
-	description	"<Announcer:> Wave fourteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_14.ogg
-}
-
-sound oq4_announce_horde_wave_15 {
-	description	"<Announcer:> Wave fifteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_15.ogg
-}
-
-sound oq4_announce_horde_wave_16 {
-	description	"<Announcer:> Wave sixteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_16.ogg
-}
-
-sound oq4_announce_horde_wave_17 {
-	description	"<Announcer:> Wave seventeen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_17.ogg
-}
-
-sound oq4_announce_horde_wave_18 {
-	description	"<Announcer:> Wave eighteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_18.ogg
-}
-
-sound oq4_announce_horde_wave_19 {
-	description	"<Announcer:> Wave nineteen"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_19.ogg
-}
-
-sound oq4_announce_horde_wave_20 {
-	description	"<Announcer:> Wave twenty"
-	minDistance 40
-	maxDistance 400
-	volumeDb 0
-	global
-	sound/vo/mp_openq4/horde_wave_20.ogg
+	sound/vo/mp_openq4/wave.ogg
 }
 
 sound oq4_announce_horde_final_wave {

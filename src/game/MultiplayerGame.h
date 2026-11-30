@@ -253,8 +253,9 @@ enum announcerSound_t {
 	// on in announcerSoundInfo[]; with Quake 4's announcer chosen, a cue with no
 	// fallback stays silent, exactly as retail is.  ReceiveAnnouncer reads one
 	// byte, so the total must stay under 256.
-	AS_ROUND_1,							// AS_ROUND_1 + n - 1 is round n, to twenty
-	AS_ROUND_20 = AS_ROUND_1 + 19,
+	AS_ROUND_WORD,						// "Round", then AnnouncerNumber( n )
+	AS_NUMBER_1,						// AS_NUMBER_1 + n - 1 says n, to twenty
+	AS_NUMBER_20 = AS_NUMBER_1 + 19,
 	AS_ROUND_FINAL,
 	AS_MATCH_POINT,
 	AS_ROUND_YOU_WIN,
@@ -329,8 +330,7 @@ enum announcerSound_t {
 	AS_GENERAL_SCOUT,
 	AS_GENERAL_DOUBLER,
 	AS_GENERAL_AMMOREGEN,
-	AS_HORDE_WAVE_1,					// AS_HORDE_WAVE_1 + n - 1 is wave n, to twenty
-	AS_HORDE_WAVE_20 = AS_HORDE_WAVE_1 + 19,
+	AS_HORDE_WAVE_WORD,					// "Wave", then AnnouncerNumber( n )
 	AS_HORDE_FINAL_WAVE,
 	AS_HORDE_WAVE_CLEARED,
 	AS_HORDE_DEFEAT,
@@ -685,8 +685,15 @@ public:
 	// the other side the opposite, and a spectator the cue naming the team.
 	void			AnnounceTeamEvent( int team, announcerSound_t own, announcerSound_t other,
 										announcerSound_t marines, announcerSound_t strogg, int to = -1 );
-	// The round countdown's call: round n, match point or final round.
+	// The round countdown's call: AS_ROUND_WORD (followed by the round's
+	// number), match point or final round.
 	announcerSound_t	RoundCountdownCue( int roundNumber ) const;
+	// A number said after "Round" or "Wave": AS_NUMBER_1 + n - 1, or
+	// AS_NUM_SOUNDS past twenty.
+	static announcerSound_t	AnnouncerNumber( int n );
+	static bool		IsAnnouncerLeadIn( int sound );
+	// Server side: "Round" or "Wave" (leadIn) and then n, as two cues (Horde's waves).
+	void			AnnounceNumbered( int to, announcerSound_t leadIn, int n );
 
 	// authoritative ready state, set from the client's reliable ready message
 	void			ServerSetPlayerReady( int clientNum, bool ready );
