@@ -651,6 +651,20 @@ public:
 	void				CompleteWipe();
 	void				ClearWipe();
 
+	// A game started from the menus fades the screen to black and hands it to
+	// the start-up view at once, which presents through a game-module reload
+	// and the old level's unload until the loading screen takes over, instead
+	// of a held black screen. FadeToStartView fades and hands over (false
+	// where the view cannot present: ui_retained 0, no renderer, a dedicated
+	// server); `reveal` waits out the view's fade in from black, for a caller
+	// whose next step presents nothing (a module reload). The view ends when
+	// the loading screen begins, a GUI opens, or no map change follows.
+	bool				CanPresentStartView() const;
+	bool				FadeToStartView( bool reveal );
+	void				BeginStartView( bool reveal );
+	void				EndStartView();
+	bool				StartViewActive() const;
+
 	void				ShowLoadingGui();
 
 	void				ScrubSaveGameFileName( idStr &saveFileName ) const;

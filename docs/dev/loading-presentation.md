@@ -113,7 +113,8 @@ its menus and built the loading screen: 224-352 ms in Air Defense 1, at least
 pages then. When a map change starts with no menu and no level up and the
 startup view still alive (`startupLoadingHandoff`), it now skips the fade and
 keeps presenting the startup view through that work, handing straight to the
-loading screen's first frame. The menu's own fade into a load is unchanged.
+loading screen's first frame. A start from the menus now takes the same
+hand-off after its fade (next section).
 Offers draw the view only where the interface can (`RetainedUI_CanUpdateInitialization`),
 and the fallback screen's menu watchdog waits while the hand-off is under way.
 
@@ -123,6 +124,43 @@ presents 14-19 frames from the end of startup to the loading screen, longest gap
 multiplayer server started the same way still has two gaps of 77-164 ms
 where it builds its multiplayer menus (retained document builds, below), with
 the startup view on screen instead of black.
+
+## From the menus to the first loading screen
+
+A game started from the menus used to fade the menu to black and hold black
+until the loading screen built: the old level's unload and the loading screen's
+build in a single-player start, and a whole game-module reload as well when the
+start changes module (Create Server, Arena, a campaign started while the menus
+run as multiplayer). It now takes the same hand-off. The menu fades to black
+(240 ms) and the startup view takes over at once, opening on its own black veil
+and fading in (240 ms), then presents until the loading screen's first frame
+(`idSessionLocal::FadeToStartView`).
+
+- **In the map change** (a new game, a loaded game, a server joined once its
+  map is known): `ExecuteMapChange` fades the menu, hands over and sets
+  `startupLoadingHandoff`, so loading offers draw the view through the unload.
+  A level change, with no menu up, keeps its fade.
+- **Before a module reload** (Create Server, Arena's launch, `StartNewGame`
+  switching to `game_sp`): the fade in plays out first, since the reload
+  presents nothing while it tears the interface down and the last frame stays
+  on screen. The view built again inside the reload's `InitGame` starts past
+  its entrance (`RetainedUI_SetInitializationContinues`), so it does not open
+  from black a second time, and `Draw` presents it, titled LOADING GAME..., until
+  the replayed command's map change hands it to the loading screen.
+- **Ending it:** the loading screen's start, any GUI opened (`SetGUI`), a
+  message box, the menu coming back (`StartMenu`, as a failed module reload
+  does), or five seconds of the view's frames outside a map change with
+  nothing following, which returns to the menu.
+
+The state is file-scope in `Session.cpp`, because the session clears its
+members across the module reload the start runs through. A connect that is
+still reaching its server keeps its dialog, with its abort, and the view
+starts only with the map change. Dedicated servers and `ui_retained 0` keep the
+held black. Hidden-window captures (`createserverstart`, `campaignstart`,
+`arenamatch` with `ui_retainedCaptureLoadFade 1`) show the menu half faded,
+black, the view (`loading-start-view`), then the level: Create Server's reload
+presents 88 frames of the view over 1.6 s, and a campaign start about 15 frames
+through the unload.
 
 ## The hand-off into the level
 

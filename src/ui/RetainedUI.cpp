@@ -1539,6 +1539,10 @@ std::string savedCheckpoint;
 int restartGeneration = -1, languageGeneration = -1;
 retainedUIView_t* initializationView = nullptr;
 bool initializationEntered = false; // onEnter ran: the first frame is on screen.
+// A game start already shows the view: one built again (a game-module reload
+// tore the interface down) comes back as it was, not through its entrance
+// from black. Survives RetainedUI_Shutdown; the session sets and clears it.
+bool initializationContinues = false;
 std::uint64_t languageRevision = 0, loadedLanguageRevision = (std::numeric_limits<std::uint64_t>::max)();
 const std::chrono::steady_clock::time_point epoch = std::chrono::steady_clock::now();
 struct ProfileSample { openq4::ui::RuntimeStatistics statistics; double engineMilliseconds; };
@@ -2283,6 +2287,7 @@ void RetainedUI_EndInitialization() {
 bool RetainedUI_HasInitializationView() {
 	return initializationView != nullptr && !initializationView->failed;
 }
+void RetainedUI_SetInitializationContinues(bool continues) { initializationContinues = continues; }
 bool RetainedUI_CanUpdateInitialization() {
 	return std::this_thread::get_id() == editThread && !editCallDepth && !editWorkDepth &&
 		!resourcesRefreshing && !editDraining && initializationView && !initializationView->failed &&
@@ -2307,10 +2312,13 @@ bool RetainedUI_DrawInitialization(const char* message) {
 		fileSystem->FreeFile(bytes);
 		if (!loaded) { ReportViewDiagnostics(path,diagnostics); RetainedUI_EndInitialization(); failedGeneration = generation; return false; }
 		openq4::ui::Runtime::EventEffects effects; std::string error;
-		if (!initializationView->runtime->RunEvent("onInit",PresentationTime(),effects,error)) {
+		// Continuing, its timelines start two seconds back, past the 1.3 s
+		// entrance and its veil, and onEnter does not replay it.
+		const double enterAt = initializationContinues ? (std::max)(0.0,PresentationTime()-2.0) : PresentationTime();
+		if (!initializationView->runtime->RunEvent("onInit",enterAt,effects,error)) {
 			RetainedUI_EndInitialization(); return false;
 		}
-		initializationEntered = false;
+		initializationEntered = initializationContinues;
 	} else if (!initializationEntered) {
 		// The first frame pays document and geometry creation behind the
 		// entrance's veiled opening pose. Restart the entrance once that frame
@@ -2642,6 +2650,7 @@ void RetainedUI_PrecacheModelWorlds() {}
 bool RetainedUI_DrawInitialization(const char*) { return false; }
 bool RetainedUI_CanUpdateInitialization() { return false; }
 bool RetainedUI_HasInitializationView() { return false; }
+void RetainedUI_SetInitializationContinues(bool) {}
 void RetainedUI_EndInitialization() {}
 void RetainedUI_Init() {}
 void RetainedUI_Shutdown() {}

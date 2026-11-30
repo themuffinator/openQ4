@@ -41,17 +41,23 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   and lives heard in a real run; mode and award names and the other
   recorded-only events wired; 4:3 captures of the new row.
 
-## Create Server's start fades to black, as a new game does, 30 November 2026
+## Starting a game goes from the menu to the start-up screen, not to black, 30 November 2026
 
-- [x] CREATE SERVER fades the menu to black before the server starts, as
-  starting a campaign does, instead of cutting to the next screen. The black
-  holds into the map change; a server that fails to start brings the menu
-  back in view.
-- [x] Evidence: the `createserverstart` capture with
-  `ui_retainedCaptureLoadFade 1` (the menu half faded, then black, then the
-  match), `mp_create_server_contract.py`, `ui_retained_gate.py`.
-- [ ] The game module's reload after the black still shows the start-up
-  screen while it runs, as a campaign started from multiplayer does.
+- [x] Starting a campaign, loading a save, joining or creating a server, or
+  launching an Arena match fades the menu to black and brings up the animated
+  start-up screen at once, which stays until the loading screen, instead of
+  holding a black screen while the old level unloads or the game switches
+  between single player and multiplayer. CREATE SERVER now fades out as a new
+  game does rather than cutting away. A start that fails brings the menu back.
+- [x] Evidence: hidden-window `createserverstart`, `campaignstart` (new) and
+  `arenamatch` captures with `ui_retainedCaptureLoadFade 1`, run from one
+  private runtime: the menu half faded, black, the start-up screen, then the
+  level; `mp_create_server_contract.py`, `arena_campaign_presentation_contract.py`,
+  the loading pacifier tests, `ui_retained_gate.py`
+  ([how it works](loading-presentation.md#from-the-menus-to-the-first-loading-screen)).
+- [ ] Seen on a real display, Vulkan included: whether the window keeps the
+  start-up screen's last frame while a module reload rebuilds the renderer.
+  A join from the server browser and loading a save were not captured.
 
 ## Create Server offers every server setting, in sections with tooltips, 30 November 2026
 

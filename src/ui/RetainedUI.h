@@ -87,6 +87,9 @@ bool RetainedUI_DrawInitialization(const char* message);
 bool RetainedUI_CanUpdateInitialization();
 // The startup screen's view is still up (it stays until a menu or a level presents).
 bool RetainedUI_HasInitializationView();
+// A game start shows the start-up view through a game-module reload: built
+// again while this is set, the view comes back past its entrance from black.
+void RetainedUI_SetInitializationContinues(bool continues);
 void RetainedUI_EndInitialization();
 
 struct sysEvent_s;

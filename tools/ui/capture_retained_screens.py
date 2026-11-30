@@ -237,6 +237,17 @@ SCENARIOS = {
         'openq4_retainedGui focus chapter_back', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
         'waitMsec 1200', 'ui_retainedStatus', 'openq4_retainedGui report', 'screenshot "screenshots/campaignskill-chapters-back.tga"',
     ]),
+    # START on the campaign's difficulty page starts the campaign: the title
+    # fades to black and the start-up view takes over at once, presenting
+    # until the loading screen (ui_retainedCaptureLoadFade captures each step).
+    'campaignstart': (None, [
+        'waitMsec 4000', 'campaignMenu', 'waitMsec 1200',
+        'openq4_retainedGui focus campaign', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'waitMsec 1200', 'openq4_retainedGui focus quake4', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'waitMsec 400', 'openq4_retainedGui focus newgame', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        'waitMsec 1200', 'openq4_retainedGui focus start', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',
+        AFTER_MAP, 'ui_retainedStatus', 'screenshot "screenshots/campaignstart-level.tga"',
+    ]),
     'pause': ('game/airdefense1', [
         'openq4_assertMenuActivation 10000', 'waitMsec 1200', 'ui_retainedStatus', 'screenshot "screenshots/pause.tga"',
         'openq4_retainedGui focus nav_restart', 'waitMsec 400', 'screenshot "screenshots/pause-focus.tga"',

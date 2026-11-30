@@ -2335,6 +2335,8 @@ void idSessionLocal::StartMenu( bool playIntro ) {
 		// comes back in view rather than under that black.
 		ClearWipe();
 	}
+	// Likewise a game start's start-up view (FadeToStartView).
+	EndStartView();
 	if ( guiSystem != NULL && ( guiActive == guiSystem || guiMsgRestore == guiSystem ) ) {
 		ReturnSystemSettings();
 		return;
@@ -2413,6 +2415,10 @@ idSessionLocal::SetGUI
 */
 void idSessionLocal::SetGUI( idUserInterface *gui, HandleGuiCommand_t handle ) {
 	if ( RetainedUI_IsOpen() ) RetainedUI_Close();
+	if ( gui != NULL ) {
+		// A GUI opened over a game start ends its start-up view: it shows.
+		EndStartView();
+	}
 	const char	*cmd;
 	const bool arenaSoundRoute =
 		( guiActive != NULL && idStr::Icmp( guiActive->Name(), "guis/arena_pause.gui" ) == 0 ) ||
@@ -5475,12 +5481,18 @@ bool idSessionLocal::StartMenuServer() {
 		cvarSystem->SetCVarInteger( "net_serverDedicated", 0 );
 	}
 
-	// Close the menu to black as a single-player start does. That start fades
-	// the live menu in ExecuteMapChange; here the menu exits before the server
-	// spawns, so the fade runs now, while the menu still presents, and holds
-	// black until the map change's loading screen (idAsyncServer::Spawn keeps
-	// it, and ExecuteMapChange does not fade a black screen again).
-	if ( !IsDedicatedServer() && renderSystem != NULL && renderSystem->IsOpenGLRunning() ) {
+	// Close the menu to black as a single-player start does, and go to the
+	// start-up view at once. That start fades the live menu in
+	// ExecuteMapChange; here the menu exits before the server spawns, so the
+	// fade runs now, while the menu still presents, and the view fades in
+	// before the game module reloads, which presents nothing while it tears
+	// the interface down. The view presents on into the map change. A
+	// dedicated server closes the window instead, and ui_retained 0 has no
+	// view: both hold black until the map change's loading screen
+	// (idAsyncServer::Spawn keeps it, and ExecuteMapChange does not fade a
+	// black screen again).
+	const bool startView = !dedicated && FadeToStartView( true );
+	if ( !startView && !IsDedicatedServer() && renderSystem != NULL && renderSystem->IsOpenGLRunning() ) {
 		StartWipe( "gfx/wipes/fade", true );
 		CompleteWipe();
 		menuStartWipeHeld = true;

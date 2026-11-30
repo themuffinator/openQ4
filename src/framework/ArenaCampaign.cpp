@@ -2560,6 +2560,9 @@ void idArenaCampaign::CommitPendingMatch() {
 		return;
 	}
 	common->Printf( "arena campaign: entrance complete, launching match %d\n", token );
+	// The entrance hands over to the start-up view, which presents through the
+	// game module's reload into game_mp and on until the loading screen.
+	sessLocal.FadeToStartView( true );
 	sessLocal.ExitMenu();
 	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "spawnServer \"%s\"\n", match->map.c_str() ) );
 }
