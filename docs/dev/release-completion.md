@@ -175,6 +175,16 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   `g_hordeForceRun`, 27.1 without `g_hordeAggressiveRange` (lower on every
   seed). Two thirds of the monsters never reach a still target within a
   40-second wave: the next thing to fix.
+- [x] Monsters all think: Quake 4's AI manager was switched off in
+  multiplayer and its frame never ran there, so only the first few monsters
+  in its think rotation ever thought in full; every other monster only
+  coasted, never noticing a fighter in front of it, choosing a tactic or
+  deciding to attack, and a route it marked blocked stayed blocked for good.
+  A multiplayer server now runs the manager. Horde monsters also no longer
+  close routes for the whole horde when a crowd blocks one. The benchmark
+  (q4dm4, three seeds): monsters that reach and hit a still target 0.80
+  +-0.06 (0.33), damage per second 74.6 +-7.9 (38.8). `HORDE_UNENGAGED`
+  lines (test target only) say why a monster never reached it.
 - [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a

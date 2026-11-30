@@ -5441,7 +5441,8 @@ TIME_THIS_SCOPE("idGameLocal::RunFrame - gameDebug.BeginFrame()");
 		}
 
 		// nmckenzie: Let AI System stuff update itself.
-		if ( !isMultiplayer ) {
+		// openQ4 MP-26: a multiplayer server too, for Horde's monsters
+		if ( !isMultiplayer || !isClient ) {
 #ifndef _MPBETA
 			if ( profileFrameSections ) {
 				probeSectionStartMs = Sys_Milliseconds();

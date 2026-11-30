@@ -2297,7 +2297,12 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &seekPos, idRea
 		float dist;
 
 		dist = seekPos.DistToLineSeg(physicsObj.GetOrigin(), goalPos, scale);
-		if (scale<0.95f && dist>50.0f) {
+		// openQ4 MP-26: a blocked reach is closed to every monster for up to five
+		// seconds and renewed while its blockers stand still. In a Horde crowd the
+		// blockers are monsters stopped to shoot and the fighters themselves, and
+		// the reaches into a fighter's area closed for the whole horde at once:
+		// they steer round each other instead.
+		if (scale<0.95f && dist>50.0f && !hordeTargeting) {
 			aiManager.MarkReachBlocked(aas, goalReach, path.allObstacles);
 		}
  	}

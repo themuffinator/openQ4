@@ -1184,6 +1184,7 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	record.strandedTicks = 0;
 	record.spawnTime = gameLocal.time;
 	record.firstHitTime = 0;
+	record.nudgeCount = 0;
 	monsters.Append( record );
 	monstersAlive++;
 	spawnedThisWave++;
@@ -1307,6 +1308,7 @@ void rvHordeGameState::UpdateMonsters( void ) {
 			record.movingSince = gameLocal.time;
 		} else if ( gameLocal.time - record.movingSince >= HORDE_NUDGE_MSEC && monster->HordeNudge() ) {
 			record.movingSince = gameLocal.time;
+			record.nudgeCount++;
 			nudges++;
 			gameLocal.DPrintf( "Horde: %s was stuck moving; choosing again\n", monster->GetName() );
 		}
@@ -1393,6 +1395,30 @@ void rvHordeGameState::KillAllMonsters( void ) {
 	horde::ForfeitBudget( plan );
 	bossPending = false;
 	waveSpawning = false;
+	// a benchmark wants to know why monsters never reached its target
+	if ( g_hordeTestTarget.GetBool() ) {
+		for ( int i = 0; i < monsters.Num(); i++ ) {
+			const hordeMonster_t &record = monsters[ i ];
+			idAI *monster = record.Monster();
+			if ( monster == NULL || monster->health <= 0 || record.firstHitTime != 0 ) {
+				continue;
+			}
+			const idStr line = monster->HordeDebugLine();
+			// what blocks its sight of its target, if anything
+			idEntity *target = monster->GetEnemy();
+			idStr sight = "-";
+			if ( target != NULL ) {
+				trace_t tr;
+				const idVec3 to = target->IsType( idActor::GetClassType() ) ? static_cast< idActor * >( target )->GetEyePosition() : target->GetPhysics()->GetOrigin();
+				gameLocal.TracePoint( monster, tr, monster->GetEyePosition(), to, MASK_OPAQUE, monster );
+				idEntity *hit = tr.fraction < 1.0f ? gameLocal.GetTraceEntity( tr ) : NULL;
+				sight = va( "cansee=%d hidden=%d frac=%.2f hit=%s eye_dz=%d", monster->CanSee( target, false ) ? 1 : 0, target->IsHidden() ? 1 : 0,
+					tr.fraction, hit != NULL ? hit->GetClassname() : "-", (int)( to.z - monster->GetEyePosition().z ) );
+			}
+			gameLocal.Printf( "HORDE_UNENGAGED age=%d target_dist=%d stranded=%d nudges=%d %s %s\n", gameLocal.time - record.spawnTime,
+				(int)( monster->GetPhysics()->GetOrigin() - testSpot ).Length(), record.strandedTicks, record.nudgeCount, sight.c_str(), line.c_str() );
+		}
+	}
 	for ( int i = 0; i < monsters.Num(); i++ ) {
 		idAI *monster = monsters[ i ].Monster();
 		if ( monster != NULL && monster->health > 0 ) {

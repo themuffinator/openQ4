@@ -126,6 +126,7 @@ private:
 		int					movingSince;	// running without progress since; reset while standing
 		int					spawnTime;
 		int					firstHitTime;	// first time it hurt a fighter, 0 until then
+		int					nudgeCount;
 		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
 	};
 

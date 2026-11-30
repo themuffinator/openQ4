@@ -537,11 +537,12 @@ idStr idAI::HordeDebugLine( void ) const {
 	idEntity *enemyEnt = enemy.ent.GetEntity();
 	// can this monster's navigation reach its enemy at all? (-1: no enemy)
 	const int route = enemyEnt != NULL ? HordeRouteTime( enemyEnt->GetPhysics()->GetOrigin() ) : -1;
-	return va( "%s class=%s hidden=%d think=%d active=%d dormant=%d health=%d at %d %d %d area=%d aas=%s route=%d move=%s status=%d%s%s%s tac=%s enemy=%s%s range=%d legs=%s torso=%s",
+	return va( "%s class=%s hidden=%d think=%d active=%d dormant=%d health=%d at %d %d %d area=%d aas=%s route=%d move=%s status=%d%s%s%s tac=%s enemy=%s%s range=%d legs=%s torso=%s seen_ago=%d simple=%d",
 		name.c_str(), spawnArgs.GetString( "classname" ), IsHidden() ? 1 : 0, thinkFlags, IsActive() ? 1 : 0, fl.isDormant ? 1 : 0, health, (int)org.x, (int)org.y, (int)org.z, area,
 		aas != NULL ? "yes" : "no", route, aiMoveCommandString[ move.moveCommand ], (int)move.moveStatus,
 		move.fl.moving ? " moving" : "", move.fl.done ? " done" : "", move.fl.blocked ? " blocked" : "",
 		aiTacticalString[ combat.tacticalCurrent ], enemyEnt != NULL ? enemyEnt->GetName() : "-", enemy.fl.visible ? " vis" : "",
 		enemyEnt != NULL ? (int)enemy.range : -1, const_cast< idAnimator & >( animator ).CurrentAnim( ANIMCHANNEL_LEGS )->AnimFullName(),
-		const_cast< idAnimator & >( animator ).CurrentAnim( ANIMCHANNEL_TORSO )->AnimFullName() );
+		const_cast< idAnimator & >( animator ).CurrentAnim( ANIMCHANNEL_TORSO )->AnimFullName(),
+		enemy.lastVisibleTime ? gameLocal.time - enemy.lastVisibleTime : -1, aifl.simpleThink ? 1 : 0 );
 }

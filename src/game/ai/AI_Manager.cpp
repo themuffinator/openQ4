@@ -43,7 +43,13 @@ rvAIManager::IsActive
 ================
 */
 bool rvAIManager::IsActive( void ){
-	if( gameLocal.isMultiplayer ){
+	// openQ4 MP-26: a multiplayer server runs monsters now (Horde). Retail
+	// switched the manager off in multiplayer, so its frame never ran: the
+	// first monsters in its think rotation kept the full thinks for good and
+	// every other one only ever coasted (never looking, choosing a tactic or
+	// deciding to attack), and a reach it marked blocked stayed blocked. A
+	// client's monsters are replicas that do not think.
+	if( gameLocal.isMultiplayer && gameLocal.isClient ){
 		return false;
 	}
 
