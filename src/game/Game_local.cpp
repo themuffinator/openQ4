@@ -8563,6 +8563,12 @@ void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEnt
 		radius = 1;
 	}
 
+	// openQ4: Awakening's grenade launcher upgrade (wpmod_grenade_concussion_blast) swaps in
+	// this splash, whose 800-unit radius is meant for the enemies it throws about. The
+	// expansion's own game DLL hurts the attacker with it only inside a third of that radius,
+	// close to a stock grenade's 250, and not at all beyond; read from its RadiusDamage.
+	// Without the rule a grenade going off far away still cost the player health.
+	const bool attackerConcussionRadius = !idStr::Icmp( damageDefName, "damage_grenadeSplashConcussion" );
 
 // ddynerman: multiple clip worlds
 	numListedClipModels = ClipModelsTouchingBounds( inflictor, idBounds(origin).Expand(radius), MASK_ALL, clipModelList, MAX_GENTITIES );
@@ -8642,7 +8648,12 @@ void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEnt
 			dir[2] += 24;
  
  			// get the damage scale
-			damageScale = dmgPower * ( 1.0f - dist / radius );
+			if ( ent == attacker && attackerConcussionRadius ) {
+				const float attackerRadius = radius / 3.0f;
+				damageScale = ( dist < attackerRadius ) ? dmgPower * ( 1.0f - dist / attackerRadius ) : 0.0f;
+			} else {
+				damageScale = dmgPower * ( 1.0f - dist / radius );
+			}
 			
 			if ( ent == attacker ) {
 				damageScale *= attackerDamageScale;

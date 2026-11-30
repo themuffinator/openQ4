@@ -12,6 +12,18 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The Awakening's grenade launcher upgrade stops hurting you from across the room, 30 November 2026
+
+- **Grenade launcher upgrade** (The Awakening, from Trian Facility on). The
+  upgraded launcher's wide blast also hurt you, even when the grenade went off
+  far away: a burst 450 units off cost about 40 health. Your own blast now
+  hurts you only up close, as in the expansion's original code. Enemies still
+  feel its full reach.
+- **What to do.** Nothing.
+- Evidence: a hidden m01 probe, the same six shots on the old and new game
+  module.
+  [Grenade launcher upgrade](awakening-missions.md#grenade-launcher-upgrade-self-damage-at-range--30-november-2026).
+
 ## Default key bindings checked against every input, 30 November 2026
 
 - [x] Centre View (`End`, the right stick click, the Controls row) works in

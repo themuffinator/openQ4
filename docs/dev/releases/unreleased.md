@@ -626,6 +626,11 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **The Awakening's grenade launcher upgrade no longer hurts you from afar.**
+  The upgraded launcher's wide blast hurt you even when the grenade went off
+  far away: a burst 450 units off cost about 40 health. Your own blast now
+  hurts you only up close, as in the expansion's original code, while enemies
+  still feel its full reach.
 - **The console is redrawn in the new interface's style, and works without a
   keyboard.** It drops down as a panel with scalable Profont text, coloured
   output, a thin scrollbar, a completion list with each setting's value (in

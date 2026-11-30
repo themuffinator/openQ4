@@ -2833,3 +2833,38 @@ radio's line as the mission script does, `script` removed `sq2_marine_2` (as
 Limits: no route was played with player movement and no fight was fought,
 so the cell block's timing against a real extraction (medics stalling,
 reinforcements) was not seen. Vulkan, Linux and macOS were not run.
+
+## Grenade launcher upgrade: self-damage at range — 30 November 2026
+
+The upgrade M02, M08 and M09 hand out (`weaponmod_grenade_concussion_blast`)
+switches the grenade launcher to `projectile_grenade_concussion`, whose splash
+`damage_grenadeSplashConcussion` keeps the stock 200 damage but has an 800-unit
+radius (a stock grenade's is 250). openQ4 applied it through the stock
+`idGameLocal::RadiusDamage`, so the player took half that splash, fading only
+with distance over the full 800 units: a grenade going off 450 units away cost
+about 43 health. The October audit filed the mod as an ordinary `def_projectile`
+swap; the content is, but the expansion's own game DLL treats this splash
+specially.
+
+Its `RadiusDamage` (at `0x20048f3c` in the alpha's `gamex86.dll`, the only
+reader of the name) checks the damage def name whenever the entity hit is the
+attacker. For `damage_grenadeSplashConcussion` it scales the attacker's damage
+over a third of the radius (267 units) and gives none beyond it. Enemies, and
+the push, keep the full 800 units, and the attacker's 0.5 share still applies.
+Retail's DLL has no such branch. openQ4 now does the same in
+`idGameLocal::RadiusDamage`. A hit worth 0 plays no pain and no hit marker.
+
+Validation: hidden, silent Windows x64 OpenGL client with no input, on
+`m01_stranarus_trench2`'s flat ground at skill 1. The player was given the
+launcher and the upgrade, then fired one grenade at each of six pitches, with
+health reset before each shot (`g_debugDamage 1`). The old build and the
+candidate used the same staged runtime, with only `game_x64.dll` swapped.
+
+| Pitch | Before | After |
+| --- | --- | --- |
+| 0, 20, 40, 60 degrees down | 43, 39, 48, 56 damage | 0 |
+| 75 degrees down (about 200 units) | 74 | 21 |
+| 89 degrees (at the feet) | 100 | 100 |
+
+Limits: Vulkan, Linux and macOS were not run; damage to enemies and the push
+are unchanged and were not re-measured.
