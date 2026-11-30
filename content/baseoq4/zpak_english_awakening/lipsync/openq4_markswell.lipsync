@@ -1140,3 +1140,153 @@ lipSync oq4_vo_marks_dekusecoldcan
 	text		"Dekard, that fire's still burning! Get on that cold cannon and put it out, now!"
 	visemes	"english"	"x16a <dekard> d5q EH6q k5q AE6q r5q d6q <that> t4q h4q AE4q t5q <fires> f4q IH5q r4q EH5q s5q <still> s11q t11q IH12q l11q <burning> b7q AH8q r7q n7q IH7q n8q g7q <get> g6q EH6q t7q <on> AA9q n9q <that> t4q h4q AE3q t4q <cold> k10q AA9q l10q d9q <cannon> k6q AE7q n6q AA6q n6q <and> AE3q n4q d3q <put> p6q AH6q t6q <it> IH8q t8q <out> AA4q AH4q t4q x27a <now> n15q AA15q w14q "
 }
+
+lipSync oq4_vo_marks_pain1
+{
+	text		"Ngh!"
+	visemes	"english"	"x6a <ngh> n25q g25q h25q x23a "
+}
+
+lipSync oq4_vo_marks_pain2
+{
+	text		"Agh! I'm hit."
+	visemes	"english"	"x24a <agh> AE4q g5q h4q x30a <im> IH3q m2q x21a <hit> h16q IH15q t16q x28a "
+}
+
+lipSync oq4_vo_marks_pain3
+{
+	text		"Ugh! Keep firing!"
+	visemes	"english"	"x6a <ugh> AH7q g7q h7q x20a <keep> k2q EH1q p2q x30a <firing> f12q IH12q r12q IH12q n12q g12q x16a "
+}
+
+lipSync oq4_vo_marks_die1
+{
+	text		"Aaagh!"
+	visemes	"english"	"x7a <aaagh> AE30q g29q h30q x60a "
+}
+
+lipSync oq4_vo_marks_die2
+{
+	text		"Ugh... carry on..."
+	visemes	"english"	"x5a <ugh> AH20q g19q h19q x70a <carry> k12q AE12q r11q IY12q <on> AA10q n10q "
+}
+
+lipSync oq4_vo_marks_die3
+{
+	text		"Nnngh!"
+	visemes	"english"	"x7a <nnngh> n74q g73q h74q "
+}
+
+lipSync oq4_vo_marks_contact
+{
+	text		"Contact! Weapons free!"
+	visemes	"english"	"x6a <contact> k2q AA3q n2q t3q AE2q k2q t3q x21a <weapons> w12q EH11q AE11q p11q AA12q n11q s11q <free> f17q r17q EH17q "
+}
+
+lipSync oq4_vo_marks_hostahead
+{
+	text		"Hostiles ahead! Engage!"
+	visemes	"english"	"x5a <hostiles> h4q AA4q s4q t4q IH4q l4q EH4q s4q <ahead> AE9q h9q EH9q AE9q d9q x21a <engage> EH13q n14q g13q AE14q g13q EH14q "
+}
+
+lipSync oq4_vo_marks_highgrnd
+{
+	text		"Above us! High ground!"
+	visemes	"english"	"x6a <above> AE4q b4q AA4q v4q EH4q <us> AH18q s19q x28a <high> h4q IH3q g4q h4q <ground> g9q r9q AA9q AH10q n9q d9q x79a "
+}
+
+lipSync oq4_vo_marks_uphigh
+{
+	text		"Hostiles up high!"
+	visemes	"english"	"x7a <hostiles> h4q AA4q s4q t4q IH4q l4q EH4q s4q <up> AH12q p13q <high> h11q IH12q g12q h12q x47a "
+}
+
+lipSync oq4_vo_marks_leftflank
+{
+	text		"Contact, left flank!"
+	visemes	"english"	"x7a <contact> k2q AA2q n2q t2q AE1q k2q t2q x20a <left> l16q EH16q f16q t16q <flank> f5q l6q AE5q n5q k6q x22a "
+}
+
+lipSync oq4_vo_marks_yourleft
+{
+	text		"Dekard, your left!"
+	visemes	"english"	"x9a <dekard> d7q EH6q k7q AE6q r6q d7q <your> IY4q AA4q AH3q r4q <left> l11q EH11q f11q t11q x29a "
+}
+
+lipSync oq4_vo_marks_rightflank
+{
+	text		"Right flank! Right flank!"
+	visemes	"english"	"x10a <right> r2q IH3q g2q h3q t2q <flank> f10q l10q AE9q n10q k10q x32a <right> r9q IH9q g10q h9q t9q <flank> f10q l10q AE11q n10q k10q "
+}
+
+lipSync oq4_vo_marks_yourright
+{
+	text		"Dekard, on your right!"
+	visemes	"english"	"x6a <dekard> d6q EH6q k6q AE6q r7q d6q x19a <on> AA4q n4q <your> IY5q AA6q AH5q r5q <right> r7q IH6q g6q h6q t7q x34a "
+}
+
+lipSync oq4_vo_marks_rearcontact
+{
+	text		"Rear contact! Behind us!"
+	visemes	"english"	"x6a <rear> r3q EH2q AE3q r3q <contact> k10q AA9q n9q t10q AE9q k9q t10q x17a <behind> b6q EH6q h6q IH6q n6q d7q <us> AH11q s11q x67a "
+}
+
+lipSync oq4_vo_marks_watchsix
+{
+	text		"Watch your six, marine!"
+	visemes	"english"	"x7a <watch> w2q AE2q t2q k2q h2q <your> IY6q AA6q AH6q r6q <six> s7q IH8q k8q x17a <marine> m7q AE7q r7q IH8q n7q EH7q x28a "
+}
+
+lipSync oq4_vo_marks_mandown
+{
+	text		"Man down! Hold the line!"
+	visemes	"english"	"x3a <man> m5q AE4q n5q <down> d9q AA9q w10q n9q x16a <hold> h1q AA2q l1q d1q x18a <the> t11q h11q EH12q <line> l12q IH12q n13q EH12q "
+}
+
+lipSync oq4_vo_marks_lostone
+{
+	text		"We lost one. Make it count."
+	visemes	"english"	"x6a <we> w5q EH5q <lost> l10q AA10q s10q t10q <one> AA8q n8q EH9q x41a <make> m4q AE4q k3q EH4q <it> IH7q t6q <count> k8q AA8q AH8q n8q t8q x39a "
+}
+
+lipSync oq4_vo_marks_hostdown
+{
+	text		"Hostile down."
+	visemes	"english"	"x7a <hostile> h4q AA4q s4q t4q IH4q l4q EH4q <down> d12q AA12q w12q n12q x20a "
+}
+
+lipSync oq4_vo_marks_tgtneut
+{
+	text		"Target neutralized."
+	visemes	"english"	"x10a <target> t3q AE3q r2q g3q EH3q t2q <neutralized> n10q EH9q AH9q t9q r10q AE9q l9q IH9q z10q EH9q d9q "
+}
+
+lipSync oq4_vo_marks_oneless
+{
+	text		"That's one less."
+	visemes	"english"	"x5a <thats> t5q h4q AE4q t5q s4q <one> AA9q n10q EH9q <less> l19q EH19q s18q "
+}
+
+lipSync oq4_vo_marks_fineshoot
+{
+	text		"Fine shooting, Sergeant!"
+	visemes	"english"	"x15a <fine> f2q IH3q n2q EH3q <shooting> s8q h7q AA8q t8q IH7q n8q g8q <sergeant> s6q EH6q r6q g7q EH6q AE6q n6q t7q "
+}
+
+lipSync oq4_vo_marks_nicework
+{
+	text		"Nice work, Dekard."
+	visemes	"english"	"x8a <nice> n7q IH6q k7q EH6q <work> w9q AA9q r8q k9q <dekard> d5q EH5q k5q AE6q r5q d5q x16a "
+}
+
+lipSync oq4_vo_marks_checkfire
+{
+	text		"Check your fire, marine!"
+	visemes	"english"	"x8a <check> k2q h2q EH2q k2q k2q <your> IY8q AA8q AH8q r7q <fire> f8q IH8q r8q EH7q x17a <marine> m7q AE7q r7q IH7q n7q EH7q x29a "
+}
+
+lipSync oq4_vo_marks_holdfire
+{
+	text		"Hold your fire! Friendly!"
+	visemes	"english"	"x7a <hold> h2q AA1q l2q d2q <your> IY6q AA5q AH6q r5q <fire> f12q IH12q r11q EH12q x29a <friendly> f6q r5q IH6q EH6q n6q d5q l6q IY6q x43a "
+}

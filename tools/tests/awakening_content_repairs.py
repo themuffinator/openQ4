@@ -231,6 +231,11 @@ def require(text: str, token: str, context: str) -> None:
         raise AssertionError(f"Missing {token!r} in {context}")
 
 
+# The personas whose retail combat barks awakeningPersonaBarks replaces, and
+# the re-voiced speaker each one belongs to.
+PERSONA_BARK_VOICES = {"persona_q4x_darnell_pfc": "darnell", "persona_q4x_markswell_lt": "markswell"}
+
+
 def table(source: str, name: str, width: int) -> list[tuple[str, ...]]:
     start = source.find(f"{name}[] = {{")
     if start < 0:
@@ -429,20 +434,24 @@ def check_sources() -> dict[str, list[tuple[str, ...]]]:
     if not 0 <= correct.find("Awakening_AddSquadBarks( args );") < correct.find("Awakening_SwapRevoicedSounds( args );"):
         raise AssertionError("the squad's barks must be added before the re-voice swap")
     require(source, "if ( idFuncRadioChatter::IsPlaying() ) {", "Awakening_SquadChatter")
-    # Darnell's combat barks: his persona's retail set, edited before idEntity::Spawn copies it.
-    tables["darnellbarks"] = table(source, "awakeningDarnellBarks", 3)
-    families = [row[0] for row in tables["darnellbarks"]]
-    if any(families.index(f) + families.count(f) - 1 != len(families) - 1 - families[::-1].index(f) for f in families):
-        raise AssertionError("awakeningDarnellBarks: each family's rows must be together")
-    if len({row[2] for row in tables["darnellbarks"]}) != len(tables["darnellbarks"]):
-        raise AssertionError("awakeningDarnellBarks: a line is listed twice")
+    # The squad's combat barks: a persona's retail set, edited before idEntity::Spawn copies it.
+    tables["personabarks"] = table(source, "awakeningPersonaBarks", 4)
+    groups = [(row[0], row[1]) for row in tables["personabarks"]]
+    for kind in (lambda g: g[0], lambda g: g):
+        runs = [kind(g) for i, g in enumerate(groups) if i == 0 or kind(g) != kind(groups[i - 1])]
+        if len(runs) != len(set(runs)):
+            raise AssertionError("awakeningPersonaBarks: each persona's rows, and each of its families' rows, must be together")
+    if {row[0] for row in tables["personabarks"]} != set(PERSONA_BARK_VOICES):
+        raise AssertionError(f"awakeningPersonaBarks: expected the personas {sorted(PERSONA_BARK_VOICES)}")
+    if len({row[3] for row in tables["personabarks"]}) != len(tables["personabarks"]):
+        raise AssertionError("awakeningPersonaBarks: a line is listed twice")
     entity = read(ROOT / "src/game/Entity.cpp")
     persona_edit = entity.find("dict = Awakening_PersonaArgs( spawnArgs, *dict, editedPersona );")
     if not 0 <= persona_edit < entity.find("spawnArgs.Copy ( *dict );"):
-        raise AssertionError("Entity.cpp must edit Darnell's persona before its keys are copied")
+        raise AssertionError("Entity.cpp must edit the speaker's persona before its keys are copied")
     body = source[source.find("const idDict *Awakening_PersonaArgs("):]
     body = body[:body.find("\n}\n")]
-    require(body, "Awakening_DarnellFamilyRevoiced( first )", "Awakening_PersonaArgs")
+    require(body, "Awakening_PersonaFamilyRevoiced( first )", "Awakening_PersonaArgs")
     require(body, "Awakening_ContentRepairsActive()", "Awakening_PersonaArgs")
     ai = read(ROOT / "src/game/ai/AI.cpp")
     require(ai, "chatter = Awakening_SquadChatter( this, chatter );", "idAI::UpdateChatter")
@@ -1219,23 +1228,24 @@ def check_content(tables: dict[str, list[tuple[str, ...]]], awakening: Path, ret
     if "monster_q4x_beach_turret" not in content.defs:
         raise AssertionError("squad barks: the beach turret class the turret calls follow is gone")
 
-    # Each family Darnell's own voice takes over is one his persona gives him in
+    # Each family a speaker's own voice takes over is one his persona gives him in
     # retail's voice, and each of his lines is a dry take in his new voice.
-    persona = content.keys("persona_q4x_darnell_pfc")
-    if not any(value.lower().startswith("vo_9_11_") for value in persona.values()):
-        raise AssertionError("darnell barks: his persona no longer inherits retail marine 2's set")
-    voice_lines = {l["id"]: l for l in json.loads(read(ROOT / "docs/dev/voice-generation-lines.json"))["lines"]
-                   if l["voice"] == "darnell"}
-    darnell_sound = read(ROOT / "content/baseoq4/pak3/sound/openq4_darnell.sndshd")
-    for family, replaces, line in tables["darnellbarks"]:
-        if not any(key.startswith(f"lipsync_{replaces}") for key in persona):
-            raise AssertionError(f"darnell barks: his persona has no '{replaces}' keys to replace")
-        if line not in voice_lines or voice_lines[line]["preset"] != "human":
-            raise AssertionError(f"darnell barks: '{line}' is not a dry take of his new voice")
-        if not re.search(r"^sound\s+oq4_" + re.escape(line) + r"\s*\{", darnell_sound, re.M):
-            raise AssertionError(f"darnell barks: '{line}' is not installed")
-        if line.lower() not in content.sounds and voice_lines[line].get("original"):
-            raise AssertionError(f"darnell barks: '{line}' claims an alpha recording the content does not declare")
+    voice_lines = {l["id"]: l for l in json.loads(read(ROOT / "docs/dev/voice-generation-lines.json"))["lines"]}
+    for persona_name, voice in PERSONA_BARK_VOICES.items():
+        persona = content.keys(persona_name)
+        if not any(value.lower().startswith("vo_9_11_") for value in persona.values()):
+            raise AssertionError(f"{voice} barks: {persona_name} no longer inherits retail marine 2's set")
+        sound = read(ROOT / f"content/baseoq4/pak3/sound/openq4_{voice}.sndshd")
+        for _, family, replaces, line in (row for row in tables["personabarks"] if row[0] == persona_name):
+            if not any(key.startswith(f"lipsync_{replaces}") for key in persona):
+                raise AssertionError(f"{voice} barks: his persona has no '{replaces}' keys to replace")
+            entry = voice_lines.get(line)
+            if entry is None or entry["voice"] != voice or entry["preset"] != "human":
+                raise AssertionError(f"{voice} barks: '{line}' is not a dry take of his new voice")
+            if not re.search(r"^sound\s+oq4_" + re.escape(line) + r"\s*\{", sound, re.M):
+                raise AssertionError(f"{voice} barks: '{line}' is not installed")
+            if line.lower() not in content.sounds and entry.get("original"):
+                raise AssertionError(f"{voice} barks: '{line}' claims an alpha recording the content does not declare")
 
     for written, counterpart, pair_left, pair_right in tables["mirrored"]:
         owner, user = JOINT_MODELS[written]

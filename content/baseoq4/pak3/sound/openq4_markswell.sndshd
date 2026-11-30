@@ -1523,3 +1523,203 @@ sound oq4_vo_marks_dekusecoldcan {
 	volumeDb 0
 	sound/vo/awakening/markswell/marks_dekusecoldcan.ogg
 }
+
+sound oq4_vo_marks_pain1 {
+	description	"<Markswell:> Ngh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_pain1.ogg
+}
+
+sound oq4_vo_marks_pain2 {
+	description	"<Markswell:> Agh! I'm hit."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_pain2.ogg
+}
+
+sound oq4_vo_marks_pain3 {
+	description	"<Markswell:> Ugh! Keep firing!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_pain3.ogg
+}
+
+sound oq4_vo_marks_die1 {
+	description	"<Markswell:> Aaagh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_die1.ogg
+}
+
+sound oq4_vo_marks_die2 {
+	description	"<Markswell:> Ugh... carry on..."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_die2.ogg
+}
+
+sound oq4_vo_marks_die3 {
+	description	"<Markswell:> Nnngh!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_die3.ogg
+}
+
+sound oq4_vo_marks_contact {
+	description	"<Markswell:> Contact! Weapons free!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_contact.ogg
+}
+
+sound oq4_vo_marks_hostahead {
+	description	"<Markswell:> Hostiles ahead! Engage!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_hostahead.ogg
+}
+
+sound oq4_vo_marks_highgrnd {
+	description	"<Markswell:> Above us! High ground!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_highgrnd.ogg
+}
+
+sound oq4_vo_marks_uphigh {
+	description	"<Markswell:> Hostiles up high!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_uphigh.ogg
+}
+
+sound oq4_vo_marks_leftflank {
+	description	"<Markswell:> Contact, left flank!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_leftflank.ogg
+}
+
+sound oq4_vo_marks_yourleft {
+	description	"<Markswell:> Dekard, your left!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_yourleft.ogg
+}
+
+sound oq4_vo_marks_rightflank {
+	description	"<Markswell:> Right flank! Right flank!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_rightflank.ogg
+}
+
+sound oq4_vo_marks_yourright {
+	description	"<Markswell:> Dekard, on your right!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_yourright.ogg
+}
+
+sound oq4_vo_marks_rearcontact {
+	description	"<Markswell:> Rear contact! Behind us!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_rearcontact.ogg
+}
+
+sound oq4_vo_marks_watchsix {
+	description	"<Markswell:> Watch your six, marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_watchsix.ogg
+}
+
+sound oq4_vo_marks_mandown {
+	description	"<Markswell:> Man down! Hold the line!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_mandown.ogg
+}
+
+sound oq4_vo_marks_lostone {
+	description	"<Markswell:> We lost one. Make it count."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_lostone.ogg
+}
+
+sound oq4_vo_marks_hostdown {
+	description	"<Markswell:> Hostile down."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_hostdown.ogg
+}
+
+sound oq4_vo_marks_tgtneut {
+	description	"<Markswell:> Target neutralized."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_tgtneut.ogg
+}
+
+sound oq4_vo_marks_oneless {
+	description	"<Markswell:> That's one less."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_oneless.ogg
+}
+
+sound oq4_vo_marks_fineshoot {
+	description	"<Markswell:> Fine shooting, Sergeant!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_fineshoot.ogg
+}
+
+sound oq4_vo_marks_nicework {
+	description	"<Markswell:> Nice work, Dekard."
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_nicework.ogg
+}
+
+sound oq4_vo_marks_checkfire {
+	description	"<Markswell:> Check your fire, marine!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_checkfire.ogg
+}
+
+sound oq4_vo_marks_holdfire {
+	description	"<Markswell:> Hold your fire! Friendly!"
+	minDistance 80
+	maxDistance 900
+	volumeDb 0
+	sound/vo/awakening/markswell/marks_holdfire.ogg
+}

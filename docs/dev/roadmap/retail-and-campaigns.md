@@ -411,6 +411,12 @@ Completion substeps must keep three forms of evidence distinct:
   voice while his voice setting is on; his own m02/m04 busy replies are no
   longer overwritten. Markswell and Jacobson keep retail's set. See
   [Darnell's combat barks](../voice-generation-breakdown.md#darnells-combat-barks).
+  Markswell's combat barks, 30 November (user's choice): the same table
+  (`awakeningPersonaBarks`, now per persona) gives his 11 families two of his
+  re-voiced takes and 25 new lines in his voice while his voice setting is on;
+  his own m02/m04 busy replies are no longer overwritten. Jacobson keeps
+  retail's set. See
+  [Markswell's combat barks](../voice-generation-breakdown.md#markswells-combat-barks).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

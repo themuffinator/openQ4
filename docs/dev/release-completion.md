@@ -613,6 +613,24 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   trench fight, and `main`'s busy reply; `voice_generation_lines.py` and
   `awakening_content_repairs.py` cover the new lines and the table.
 
+## Markswell commands the fight in his own voice, 30 November 2026
+
+- **Lieutenant Markswell's combat calls are his own.** Like Darnell, he used to
+  borrow a stock Quake 4 marine's voice for his pain, death, warnings and kill
+  calls, so in a fight he and Darnell even shared it. Now he calls contacts
+  ("Contact, left flank!", "Rear contact! Behind us!"), confirms his kills
+  ("Hostile down."), praises yours ("Fine shooting, Sergeant!") and tells you to
+  check your fire in the calm officer's voice he briefs with, using two of his
+  recorded lines and 25 new ones.
+- **His own replies when he's busy.** In the Trianthinide facility and the
+  prison, his first reply when you talked to him while he was busy was the
+  stock marine's "Move along. I'm busy."; it is his own line again.
+- With `g_awakeningMarkswellVoice 0` he keeps the stock marine's combat calls,
+  as the original expansion has them.
+- Evidence: hidden probes of every call family with his voice on and off, and
+  `main`'s busy reply; `voice_generation_lines.py` and
+  `awakening_content_repairs.py` cover the new lines and the shared table.
+
 ## The squad calls out in the trench fighting, 30 November 2026
 
 - **Darnell, Tak and Navajas call out in combat in the first mission.** In
