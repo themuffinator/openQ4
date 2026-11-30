@@ -2609,8 +2609,8 @@ and goes. A vehicle's gauges and weapon panel take the status bar's place
   groups stop at the 21:9 edges and the rest of the view stays clear. The HUD
   width setting (16:9, 21:9 or Full) sets that limit.
 - **No overlap.** Groups never overlap. The chat box always clears the status
-  bar vertically and ends short of the pickup lines centered over it (section
-  14.9).
+  bar vertically (section 14.9); below 16:9, where the leading screen is too
+  narrow for it beside the status bar, it also rises clear of the weapon strip.
 - **Side-screen groups.** They extend into the center screen only as far as
   their content needs, and never with a backing wider than their content.
   Notices, the kill feed and chat carry their backing inside their own
@@ -3066,7 +3066,9 @@ places.
   Competitive shows no team status lists at the view's edges.
 - **Readouts.** The status bar grows by 15% about the bottom edge, with the
   weapon strip and pickups above it, and the chat box keeps its 8 u clearance
-  above it. The box stays low and ends short of the enlarged pickup lines.
+  above it. The box stays low: where it cannot span
+  the space beside the status bar it is 200 u wide, or as wide as the space
+  beside the widest strip allows, down to 120 u (4:3).
 - **Vote.** With the scoreline, the vote takes the top-leading corner that the
   panels left; in deathmatch it keeps its Remastered place under the standing.
 - **Tourney.** The bracket strip leaves the top; the scoreboard's bracket tree
@@ -3119,21 +3121,19 @@ then heavy and light armor, in map order within each.
 - **Placement.** The box sits on the leading edge and always clears the
   status bar vertically: its bottom is 8 u above the status bar's top edge,
   the gauges' top, 51 u above the bottom edge. Opening the input pushes the
-  lines up; the box never lowers. The voice bars sit directly above the box.
-- **Width.** The box runs from its 8 u inset toward the center of the view,
-  up to half the view's width, and ends 8 u short of the widest practical
-  pickup line centered over the status bar: 200 u at the center scale, which
-  holds every English pickup with a repeat count and every translated one but
-  two team regeneration powerups. A spectator's 236 u follow card takes the
-  pickups' place. That is about 311 u (466 dp) at 16:9 and 204 u at 4:3 (the
-  box never narrows below 120 u), so a line runs to about 36% of a 16:9 view
-  before it wraps; the strip above the pickups may pass behind the upper lines
-  of a long message.
-- **Lines.** Four messages at rest, newest at the bottom, in Lowpixel 14.4 dp
-  on an 18 dp pitch (nine tenths of the HUD's 16 dp on 20 dp), with the stock
-  timing. A long message wraps between words inside the box and keeps all its
-  lines together, up to eight lines in all; the stock let one message's pieces
-  push out its own first line.
+  lines up; the box never lowers. Where the space between the leading edge and
+  the status bar is at least 180 u (from 16:9 at 100% HUD scale), the box
+  spans it. Where it is not, the box is 200 u (300 dp) wide and rises until its
+  bottom is 150 u above the bottom edge, clear of the weapon strip too. The
+  voice bars sit directly above the box.
+- **Width.** Spanning the leading space, the box is as wide as the space
+  beside the status bar, up to 300 u (450 dp): about 190 u (285 dp) at 16:9,
+  covering the leading screen and the first 93 u of the center screen, and
+  300 u at 21:9, within the leading screen.
+- **Lines.** Four messages at rest, newest at the bottom, in Lowpixel 16 dp on
+  a 20 dp pitch, with the stock timing. A long message wraps inside the box and
+  keeps all its lines together, up to eight lines in all; the stock let one
+  message's pieces push out its own first line.
 - **Line backing.** Each line sits on its own sheared HUD plate at black 0.35,
   as wide as its text. Nothing wider darkens the view.
 - **Line content.** A line reads name, then message.
@@ -3150,7 +3150,7 @@ then heavy and light armor, in map order within each.
     the leading side, the lower-leading cut and the bottom.
   - **Channel.** A channel tag replaces the stock SEND label: ALL in #FFFF8D,
     or TEAM in the team's text color. The channel switches while typing.
-  - **Entry.** Lowpixel 14.4 dp in #FFFF8D with the text caret. Once 80% of the
+  - **Entry.** Lowpixel 16 dp in #FFFF8D with the text caret. Once 80% of the
     stock message limit is used, a count of the remaining characters appears
     at the trailing end.
   - **Prompts.** Send, Channel and Cancel, with the active device's glyphs.

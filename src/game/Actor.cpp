@@ -2086,6 +2086,12 @@ bool idActor::CanSeeFrom ( const idVec3& from, const idEntity *ent, bool useFov 
 		return false;
 	}
 
+	// openQ4 MP-26: an invisible fighter is unseen by monsters (idPlayer::HiddenFromMonsters)
+	if ( gameLocal.isMultiplayer && IsType( idAI::GetClassType() ) && ent->IsType( idPlayer::GetClassType() ) &&
+		static_cast< const idPlayer * >( ent )->HiddenFromMonsters( from ) ) {
+		return false;
+	}
+
 	if ( ent->IsType( idActor::Type ) ) {
 		toPos  = ((idActor*)ent)->GetEyePosition();
 	} else {

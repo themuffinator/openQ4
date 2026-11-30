@@ -1542,6 +1542,7 @@ idPlayer::idPlayer() {
 	oldFlags				= 0;
 
 	lastHitTime				= 0;
+	lastWeaponFireTime		= 0;
 	lastHitFrame			= 0;
 	lastHitArmor			= false;
 	hitFeedbackCount		= 0;
@@ -5643,6 +5644,8 @@ void idPlayer::WeaponFireFeedback( const idDict *weaponDef ) {
 	// force a blink
 	blink_time = 0;
 
+	lastWeaponFireTime = gameLocal.time;
+
 	// play the fire animation
 	pfl.weaponFired = true;
 
@@ -6008,6 +6011,34 @@ bool idPlayer::GiveItem( idItem *item, bool updateHud ) {
 //RITUAL END
 
 	return gave;
+}
+
+/*
+===============
+idPlayer::HiddenFromMonsters
+
+openQ4 MP-26: invisibility hides a fighter from Horde's monsters as it does a
+player from Quake 2's (rerelease): they cannot see an invisible fighter at
+all, except when it bumps into one, and for a second after it fires it only
+flickers into their sight (a 35% chance each time one looks, as the
+rerelease's fading alpha gives).
+===============
+*/
+bool idPlayer::HiddenFromMonsters( const idVec3 &viewer ) const {
+	if ( !PowerUpActive( POWERUP_INVISIBILITY ) ) {
+		return false;
+	}
+	// bumping into it: close side by side (viewer is a monster's eyes)
+	idVec3 offset = GetPhysics()->GetOrigin() - viewer;
+	const float rise = idMath::Fabs( offset.z );
+	offset.z = 0.0f;
+	if ( offset.LengthSqr() <= Square( 96.0f ) && rise <= 128.0f ) {
+		return false;
+	}
+	if ( lastWeaponFireTime && gameLocal.time - lastWeaponFireTime < 1000 ) {
+		return gameLocal.random.RandomFloat() >= 0.35f;
+	}
+	return true;
 }
 
 /*

@@ -89,6 +89,8 @@ def main() -> int:
                         help="extra server cvar, e.g. ai_debugActions=* (repeatable)")
     parser.add_argument("--client-set", action="append", default=[], metavar="CVAR=VALUE",
                         help="extra client cvar, e.g. gui_debugScript=4 (repeatable)")
+    parser.add_argument("--wave-cmd", action="append", default=[], metavar="COMMAND",
+                        help="server console command run every five seconds of each wave, e.g. hordeGiveAll quad (repeatable)")
     parser.add_argument("--client-cmd", action="append", default=[], metavar="COMMAND",
                         help="client console command run before its status loop, e.g. screenshots (repeatable)")
     parser.add_argument("--timeout", type=int, default=420)
@@ -114,7 +116,7 @@ def main() -> int:
     script += [f"addbot {name} 3 exact" for name in BOT_NAMES[:args.bots]] + [f"waitMsec {lead}", "echo HORDE_SMOKE_BEGIN"]
     for _ in range(args.waves):
         for _ in range(max(1, args.wave_seconds // 5)):
-            script += ["waitMsec 5000", "hordeStatus monsters"]
+            script += ["waitMsec 5000", *args.wave_cmd, "hordeStatus monsters"]
         script += ["hordeKillAll", "waitMsec 9000", "hordeStatus"]
     script += ["waitMsec 3000", "hordeStatus", "echo HORDE_SMOKE_END", "quit"]
     (server_save / game_dir / "horde_smoke.cfg").write_text("\n".join(script) + "\n", encoding="utf-8")

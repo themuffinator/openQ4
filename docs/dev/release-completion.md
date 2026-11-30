@@ -12,20 +12,6 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
-## Multiplayer chat lines run wider, in slightly smaller text, 30 November 2026
-
-- **Wider chat.** In the Remastered HUD a chat line now runs from the left edge
-  toward the middle of the screen, stopping just short of the pickup messages
-  there, before it wraps between words: about 311 u at 16:9, up from 190 u, so
-  most messages fit on one line. The box still sits just above the status bar.
-- **Smaller text.** Chat lines and the entry field are nine tenths of their
-  former size. The Classic layout's chat size (`ui_chatScale`) defaults to 0.9
-  in a new configuration; a value your configuration already saved is kept.
-- **What to do.** Nothing.
-- Evidence: the Remastered HUD native checks (placement at 16:9, 21:9 and 4:3,
-  Competitive, prompt wrapping at a 200% HUD scale) and the generated-document
-  check.
-
 ## A new multiplayer announcer (MP-15), 30 November 2026
 
 - [x] An original announcer voice (ElevenLabs Voice Design, designed by the
@@ -239,6 +225,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   listen host with a remote client (Team DM and Duel).
 - [ ] Vulkan, a dedicated server, real input and the Match Control card's
   casual lock toggle by eye.
+- [x] Seventh round. Invisibility hides a fighter from the Strogg as Quake 2's
+  rerelease does: they cannot see an invisible fighter unless it bumps into
+  them, for a second after it fires they only catch glimpses, Horde gives none
+  of them its position, and a monster that loses its fighter drops it (a
+  still, invisible target took 335 hits instead of 1007). Quad damage was
+  measured working on monsters (three times a hit); what blunted it was
+  health: multiplayer monsters took the campaign's last skill (+40% or +80%
+  health, more aggression) although g_skill is no multiplayer setting, and
+  that is gone. Champions' health floor now grows 10 a wave and stops at 600
+  (was 20 a wave, unbounded); bosses gain 3% a wave, at most +50% (was 5%,
+  unbounded). The roster ramps: the weakest Strogg retire (Transfers after
+  wave 10, the Strogg Marine after 12, the Shotgun Marine after 14) and the
+  heavy ones grow faster, so at wave 10 Gladiators and Hover Tanks are 21% of
+  spawns (14%) and the chaff 30% (40%), and from wave 13 heavies are about a
+  third. `hordeGiveAll` (a cheat) gives every fighter an item; the smoke takes
+  `--wave-cmd`.
 
 ## The Awakening's grenade launcher upgrade stops hurting you from across the room, 30 November 2026
 

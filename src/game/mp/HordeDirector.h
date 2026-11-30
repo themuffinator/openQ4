@@ -65,29 +65,29 @@ struct monsterType_t {
 // carried in the wave plan and in the native test's expected sequences.
 static const monsterType_t monsterTypes[] = {
 	// chaff
-	{ "monster_strogg_marine",			1,  0, 1, 1.00f, -0.04f, MF_SWARM | MF_RANGED,	AAS_SIZE_32 },
-	{ "monster_failed_transfer",		1, 10, 1, 0.70f,  0.00f, MF_SWARM | MF_MELEE,	AAS_SIZE_32 },
-	{ "monster_strogg_marine_sgun",		2,  0, 1, 0.85f, -0.02f, MF_SWARM | MF_RANGED,	AAS_SIZE_32 },
-	{ "monster_slimy_transfer",			3, 10, 1, 0.60f,  0.00f, MF_SWARM | MF_MELEE,	AAS_SIZE_32 },
+	{ "monster_strogg_marine",			1, 12, 1, 1.00f, -0.09f, MF_SWARM | MF_RANGED,	AAS_SIZE_32 },
+	{ "monster_failed_transfer",		1, 10, 1, 0.70f, -0.06f, MF_SWARM | MF_MELEE,	AAS_SIZE_32 },
+	{ "monster_strogg_marine_sgun",		2, 14, 1, 0.85f, -0.07f, MF_SWARM | MF_RANGED,	AAS_SIZE_32 },
+	{ "monster_slimy_transfer",			3, 10, 1, 0.60f, -0.05f, MF_SWARM | MF_MELEE,	AAS_SIZE_32 },
 	// early
-	{ "monster_tactical",				2,  0, 2, 0.90f,  0.02f, MF_RANGED,				AAS_SIZE_32 },
-	{ "monster_strogg_marine_mgun",		3,  0, 2, 0.90f,  0.00f, MF_RANGED,				AAS_SIZE_32 },
-	{ "monster_grunt",					3,  0, 2, 1.05f,  0.02f, MF_MELEE,				AAS_SIZE_48 },
-	{ "monster_tactical_railgun",		4,  0, 2, 0.70f,  0.03f, MF_RANGED,				AAS_SIZE_32 },
+	{ "monster_tactical",				2,  0, 2, 0.90f, -0.02f, MF_RANGED,				AAS_SIZE_32 },
+	{ "monster_strogg_marine_mgun",		3,  0, 2, 0.90f, -0.02f, MF_RANGED,				AAS_SIZE_32 },
+	{ "monster_grunt",					3,  0, 2, 1.05f,  0.03f, MF_MELEE,				AAS_SIZE_48 },
+	{ "monster_tactical_railgun",		4,  0, 2, 0.70f,  0.04f, MF_RANGED,				AAS_SIZE_32 },
 	// mid
-	{ "monster_berserker",				5,  0, 3, 0.90f,  0.03f, MF_MELEE,				AAS_SIZE_48 },
-	{ "monster_gunner",					5,  0, 3, 0.90f,  0.03f, MF_RANGED,				AAS_SIZE_48 },
-	{ "monster_iron_maiden",			6,  0, 3, 0.75f,  0.03f, MF_RANGED,				AAS_SIZE_32 },
-	{ "monster_gladiator",				7,  0, 4, 0.70f,  0.04f, MF_HEAVY | MF_RANGED,	AAS_SIZE_48 },
+	{ "monster_berserker",				5,  0, 3, 0.90f,  0.06f, MF_MELEE,				AAS_SIZE_48 },
+	{ "monster_gunner",					5,  0, 3, 0.90f,  0.06f, MF_RANGED,				AAS_SIZE_48 },
+	{ "monster_iron_maiden",			6,  0, 3, 0.75f,  0.05f, MF_RANGED,				AAS_SIZE_32 },
+	{ "monster_gladiator",				7,  0, 4, 0.90f,  0.14f, MF_HEAVY | MF_RANGED,	AAS_SIZE_48 },
 	// heavy
-	{ "monster_lt_tank",				8,  0, 5, 0.55f,  0.04f, MF_HEAVY,				AAS_SIZE_48 },
-	{ "monster_hh_tank",				9,  0, 5, 0.50f,  0.04f, MF_HEAVY | MF_RANGED,	AAS_SIZE_48 },
+	{ "monster_lt_tank",				8,  0, 5, 0.90f,  0.15f, MF_HEAVY,				AAS_SIZE_48 },
+	{ "monster_hh_tank",				9,  0, 5, 0.90f,  0.15f, MF_HEAVY | MF_RANGED,	AAS_SIZE_48 },
 	// The Awakening
-	{ "monster_q4x_grunt_elite",		5,  0, 3, 0.60f,  0.03f, MF_AWAKENING | MF_MELEE,				AAS_SIZE_48 },
-	{ "monster_q4x_retch",				6,  0, 3, 0.70f,  0.03f, MF_AWAKENING | MF_RANGED,				AAS_SIZE_96 },
-	{ "monster_q4x_gunner_elite",		8,  0, 4, 0.50f,  0.04f, MF_AWAKENING | MF_RANGED,				AAS_SIZE_48 },
-	{ "monster_q4x_walker",				10, 0, 6, 0.45f,  0.04f, MF_AWAKENING | MF_HEAVY | MF_RANGED,	AAS_SIZE_32 },
-	{ "monster_q4x_tank",				11, 0, 7, 0.40f,  0.04f, MF_AWAKENING | MF_HEAVY,				AAS_SIZE_48 },
+	{ "monster_q4x_grunt_elite",		5,  0, 3, 0.70f,  0.06f, MF_AWAKENING | MF_MELEE,				AAS_SIZE_48 },
+	{ "monster_q4x_retch",				6,  0, 3, 0.75f,  0.05f, MF_AWAKENING | MF_RANGED,				AAS_SIZE_96 },
+	{ "monster_q4x_gunner_elite",		8,  0, 4, 0.80f,  0.12f, MF_AWAKENING | MF_RANGED,				AAS_SIZE_48 },
+	{ "monster_q4x_walker",				10, 0, 6, 0.85f,  0.15f, MF_AWAKENING | MF_HEAVY | MF_RANGED,	AAS_SIZE_32 },
+	{ "monster_q4x_tank",				11, 0, 7, 0.80f,  0.15f, MF_AWAKENING | MF_HEAVY,				AAS_SIZE_48 },
 };
 static const int NUM_MONSTER_TYPES = sizeof( monsterTypes ) / sizeof( monsterTypes[ 0 ] );
 static const int MAX_MONSTER_TYPES = 32;
@@ -181,7 +181,8 @@ struct settings_t {
 	int		championMinWave = 3;
 	float	championHealthMult = 3.0f;
 	int		championHealthFloor = 300;
-	int		championHealthPerWave = 20;
+	int		championHealthPerWave = 10;
+	int		championHealthFloorCap = 600;	// the floor stops growing here (wave 30)
 	float	championDamageMult = 1.5f;
 	float	championSpeedMult = 1.2f;
 	// bosses
@@ -190,6 +191,8 @@ struct settings_t {
 	int		bossInterval = 6;
 	float	bossBudgetMult = 0.8f;
 	float	bossHealthPerFighter = 0.25f;
+	float	bossHealthPerWave = 0.03f;		// after the boss unlocks
+	float	bossHealthWaveCap = 0.5f;		// at most +50% from waves
 };
 
 /*
@@ -399,21 +402,29 @@ struct availability_t {
 	}
 };
 
+// The cheapest type a wave can spend its last points on: one still in its wave
+// range when there is any, so a retired type (lastWave) stays retired instead
+// of joining every later wave as the budget's filler.
 inline int CheapestAvailable( const availability_t &avail, int wave, int requiredFlags ) {
-	int best = -1;
-	for ( int i = 0; i < NUM_MONSTER_TYPES; i++ ) {
-		const monsterType_t &t = monsterTypes[ i ];
-		if ( !avail.monster[ i ] || !TypeUnlocked( t, wave ) ) {
-			continue;
+	for ( int pass = 0; pass < 2; pass++ ) {
+		int best = -1;
+		for ( int i = 0; i < NUM_MONSTER_TYPES; i++ ) {
+			const monsterType_t &t = monsterTypes[ i ];
+			if ( !avail.monster[ i ] || !( pass == 0 ? TypeInRange( t, wave ) : TypeUnlocked( t, wave ) ) ) {
+				continue;
+			}
+			if ( requiredFlags && !( t.flags & requiredFlags ) ) {
+				continue;
+			}
+			if ( best < 0 || t.cost < monsterTypes[ best ].cost ) {
+				best = i;
+			}
 		}
-		if ( requiredFlags && !( t.flags & requiredFlags ) ) {
-			continue;
-		}
-		if ( best < 0 || t.cost < monsterTypes[ best ].cost ) {
-			best = i;
+		if ( best >= 0 ) {
+			return best;
 		}
 	}
-	return best;
+	return -1;
 }
 
 // the game module's idlib redirects the C string functions, so the header
@@ -672,7 +683,8 @@ Champion and boss strength
 ================
 */
 inline int ChampionHealth( const settings_t &s, int naturalHealth, int wave ) {
-	const int floorHealth = s.championHealthFloor + (std::max)( 0, wave ) * s.championHealthPerWave;
+	const int floorHealth = (std::min)( s.championHealthFloor + (std::max)( 0, wave ) * s.championHealthPerWave,
+		(std::max)( s.championHealthFloor, s.championHealthFloorCap ) );
 	return (std::max)( int( naturalHealth * s.championHealthMult ), floorHealth );
 }
 
@@ -698,7 +710,8 @@ inline int BossHealth( const settings_t &s, int bossIndex, int naturalHealth, in
 	}
 	const bossProfile_t &b = bossProfiles[ bossIndex ];
 	const float fighterMult = 1.0f + (std::max)( 0, fighters - 1 ) * (std::max)( 0.0f, s.bossHealthPerFighter );
-	const float waveMult = 1.0f + (std::max)( 0, wave - b.unlockWave ) * 0.05f;
+	const float waveMult = 1.0f + (std::min)( (std::max)( 0.0f, s.bossHealthWaveCap ),
+		(std::max)( 0, wave - b.unlockWave ) * s.bossHealthPerWave );
 	return (std::max)( 1, int( naturalHealth * b.healthMult * fighterMult * waveMult + 0.5f ) );
 }
 

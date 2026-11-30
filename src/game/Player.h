@@ -353,6 +353,7 @@ public:
 	int						oldFlags;
 
 	int						lastHitTime;			// last time projectile fired by player hit target
+	int						lastWeaponFireTime;		// openQ4 MP-26: last time this player fired (an invisible one shows itself)
 	int						lastSavingThrowTime;	// for the "free miss" effect
 
 	struct playerFlags_s {
@@ -921,6 +922,9 @@ public:
 	void					StopPowerUpEffect			( int powerup );
 	
 	bool					PowerUpActive				( int powerup ) const;
+	// openQ4 MP-26: an invisible player that has not fired for a moment and is
+	// not right beside viewer cannot be seen by monsters (Quake 2 rerelease rule)
+	bool					HiddenFromMonsters			( const idVec3 &viewer ) const;
 	bool					IsFlagCarrier				( void ) const { return PowerUpActive( POWERUP_CTF_MARINEFLAG ) || PowerUpActive( POWERUP_CTF_STROGGFLAG ) || PowerUpActive( POWERUP_CTF_ONEFLAG ); }
 	float					PowerUpModifier				( int type );
 	void					ClearPowerup				( int i );

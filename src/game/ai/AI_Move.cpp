@@ -1139,6 +1139,11 @@ bool idAI::MoveToEnemy( void ) {
 
 //	pos = LastKnownPosition ( enemy.ent );
 	pos = enemy.ent->GetPhysics()->GetOrigin ( );
+	// openQ4 MP-26: an invisible fighter is chased to where it was last seen
+	if ( hordeTargeting && enemy.ent->IsType( idPlayer::GetClassType() ) &&
+		static_cast< idPlayer * >( enemy.ent.GetEntity() )->HiddenFromMonsters( GetEyePosition() ) ) {
+		pos = enemy.lastKnownPosition;
+	}
 	
 	// If we are already moving to the entity and its position hasnt changed then we are done
 	if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {

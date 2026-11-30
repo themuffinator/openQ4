@@ -5961,6 +5961,27 @@ dropping what was left to spawn.  A server operator's tool for testing and for
 unsticking a wave; it is not a cheat because it can only help the fighters.
 ==================
 */
+/*
+==================
+Cmd_HordeGiveAll_f
+
+Horde testing (a cheat): gives every fighter an item, as give does the local
+player, so a dedicated server's bots can be handed quad damage or invisibility.
+==================
+*/
+static void Cmd_HordeGiveAll_f( const idCmdArgs &args ) {
+	if ( args.Argc() < 2 || !gameLocal.isMultiplayer || gameLocal.isClient || !gameLocal.CheatsOk( false ) ) {
+		gameLocal.Printf( "usage: hordeGiveAll <item> [value] (a cheat, on a multiplayer server)\n" );
+		return;
+	}
+	for ( int c = 0; c < gameLocal.numClients; c++ ) {
+		idEntity *ent = gameLocal.entities[ c ];
+		if ( ent != NULL && ent->IsType( idPlayer::GetClassType() ) && !static_cast< idPlayer * >( ent )->spectating ) {
+			GiveStuffToPlayer( static_cast< idPlayer * >( ent ), args.Argv( 1 ), args.Argv( 2 ) );
+		}
+	}
+}
+
 static void Cmd_HordeKillAll_f( const idCmdArgs &args ) {
 	rvHordeGameState *horde = gameLocal.isMultiplayer && !gameLocal.isClient ? gameLocal.mpGame.GetHordeState() : NULL;
 	if ( horde == NULL ) {
@@ -6108,6 +6129,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "openq4_testSpeak",	Cmd_OpenQ4TestSpeak_f,		CMD_FL_GAME|CMD_FL_CHEAT,	"speaks a dialogue key on an AI or plays a sound on a radio chatter entity, and reports a missing line" );
 	cmdSystem->AddCommand( "remove",				Cmd_Remove_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"removes an entity", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "killMonsters",			Cmd_KillMonsters_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all monsters" );
+	cmdSystem->AddCommand( "hordeGiveAll",			Cmd_HordeGiveAll_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"Horde testing: gives every fighter an item, as give does" );
 	cmdSystem->AddCommand( "hordeKillAll",			Cmd_HordeKillAll_f,			CMD_FL_GAME,				"Horde server: kills every monster in the current wave and ends its spawning" );
 	cmdSystem->AddCommand( "hordeStatus",			Cmd_HordeStatus_f,			CMD_FL_GAME,				"prints the Horde wave state" );
 	cmdSystem->AddCommand( "killMoveables",			Cmd_KillMovables_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"removes all moveables" );

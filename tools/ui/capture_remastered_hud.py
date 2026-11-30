@@ -421,20 +421,6 @@ SCENARIOS = {
         'chatCaret 4', 'waitMsec 300', shot('mp-chat-caret'),
         'chatHistory up', 'waitMsec 300', shot('mp-chat-history'),
     ]),
-    # Chat lines as wide as the box allows (14.9): a long message wraps between
-    # words short of the widest practical pickup line, shown beside it, in the
-    # Remastered and Competitive layouts and over the open input.
-    'mp-chat-wide': ('mp:mp/q4dm1', [
-        'set g_autoExecAfterMapLoad ""', 'waitMsec 2500',
-        'say Hold the lower ramp until the quad comes up, then push through the bridge and keep the railgun covered from the top',
-        'waitMsec 200', 'say on my way', 'waitMsec 300', shot('chatwide-lines'),
-        *hud('guis/hud.gui', 'state itemtext "Dark Matter Cores"', 'state itemicon gfx/guis/hud/icons/item_dmg.tga',
-             'event itemPickup', 'event itemPickup'), 'waitMsec 200', shot('chatwide-pickup'),
-        'set ui_hudLayout 3', 'waitMsec 400', shot('chatwide-competitive'), 'set ui_hudLayout 1', 'waitMsec 400',
-        'clientMessageMode', 'waitMsec 300',
-        'chatInput "Rail on the bridge, quad in ten, armor on the lower walkway and the mega is up next"', 'waitMsec 400',
-        shot('chatwide-input'),
-    ]),
     # A spectator follows a bot (the follow card with Next, Previous and Free
     # camera), then flies free from its view: name tags over the players in
     # view. Warm-up keeps the match from ending as abandoned when the only

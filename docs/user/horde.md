@@ -56,12 +56,24 @@ and breaks off to fetch health or a better weapon when it needs one.
 
 ### What a run looks like
 
-- New Strogg types join as the run goes on. Strogg Marines and Failed
-  Transfers come from wave 1, Grunts from wave 3, Berserkers and Gunners from
-  wave 5, Gladiators from wave 7, and the Light and Heavy Hover Tanks from waves
-  8 and 9. A type's first wave opens with a few of them.
+- New Strogg types join as the run goes on, and the weakest leave it. Strogg
+  Marines and Failed Transfers come from wave 1, Shotgun Marines and Tactical
+  Transfers from wave 2, Slimy Transfers, Machinegun Marines and Grunts from
+  wave 3, Railgun Tacticals from wave 4, Berserkers and Gunners from wave 5,
+  Iron Maidens from wave 6, Gladiators from wave 7, and the Light and Heavy
+  Hover Tanks from waves 8 and 9. A type's first wave opens with a few of
+  them. The Transfers stop after wave 10, the Strogg Marine after 12 and the
+  Shotgun Marine after 14, and the heavier Strogg grow more common each wave:
+  by wave 10 Gladiators and Hover Tanks are about a fifth of a wave, from wave
+  13 about a third. Over The Awakening its five Strogg join from waves 5 to 11.
 - **Champions** wear a glowing quad-damage shell. They are much tougher and
-  hit harder. A run has up to two before wave 12, and occasional ones after.
+  hit harder: three times their health, and at least 300 plus 10 a wave (that
+  floor stops at 600). A run has up to two before wave 12, and occasional ones
+  after. Bosses gain 3% health a wave after they first appear, at most +50%.
+- **Powerups** work on the Strogg as on players: quad damage triples what you
+  deal them, and invisibility hides you. A monster cannot see an invisible
+  fighter unless it bumps into them, and for a second after they fire it only
+  catches glimpses; one that loses its fighter looks for someone else.
 - **Boss waves** come every sixth wave from wave 6. The boss wears a haste
   shell and is announced as it arrives. Bosses are a shielded Gladiator, the
   Heavy Hover Tank, the Network Guardian and the Makron.

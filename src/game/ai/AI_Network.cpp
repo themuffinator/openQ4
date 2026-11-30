@@ -259,6 +259,11 @@ void idAI::HordeTrackEnemy( void ) {
 	if ( networkReplica || aifl.dead || enemy.ent.GetEntity() == NULL || enemy.fl.visible ) {
 		return;
 	}
+	// an invisible fighter is not tracked: the monster hunts where it last saw it
+	if ( enemy.ent->IsType( idPlayer::GetClassType() ) &&
+		static_cast< idPlayer * >( enemy.ent.GetEntity() )->HiddenFromMonsters( GetEyePosition() ) ) {
+		return;
+	}
 	UpdateEnemyPosition( true );
 	if ( !aifl.action && !move.fl.moving ) {
 		ForceTacticalUpdate();

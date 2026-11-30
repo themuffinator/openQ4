@@ -1146,7 +1146,10 @@ void idAI::Event_PostSpawn( void ) {
 		default:
 			break;
 		}
-	} else {
+	} else if ( !gameLocal.isMultiplayer ) {
+		// openQ4 MP-26: the campaign's skill is not a multiplayer setting (it
+		// cannot be changed there, but kept whatever the campaign last left);
+		// Horde has its own difficulty (si_hordeDifficulty)
 		health *= 1.0f + gameLocal.GetDifficultyModifier( );
 	}
 	// RAVEN END

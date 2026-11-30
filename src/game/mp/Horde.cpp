@@ -1492,9 +1492,15 @@ idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, boo
 	float bestCost = idMath::INFINITY;
 	idEntity *current = monster->GetEnemy();
 	idEntity *attacker = monster->HordeLastAttacker( HORDE_THREAT_MSEC );
+	bool anyHidden = false;
 	for ( int c = 0; c < gameLocal.numClients; c++ ) {
 		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
 		if ( p == NULL ) {
+			continue;
+		}
+		// an invisible fighter is no choice while it stays hidden
+		if ( p->HiddenFromMonsters( monster->GetEyePosition() ) ) {
+			anyHidden = true;
 			continue;
 		}
 		const idVec3 &goal = p->GetPhysics()->GetOrigin();
@@ -1525,7 +1531,8 @@ idPlayer *rvHordeGameState::ChooseTarget( idAI *monster, const int *hunters, boo
 			best = p;
 		}
 	}
-	reachable = best != NULL;
+	// fighters hiding is not the monster being stranded
+	reachable = best != NULL || anyHidden;
 	return best != NULL ? best : nearest;
 }
 
@@ -1769,6 +1776,16 @@ void rvHordeGameState::UpdateMonsters( void ) {
 		if ( enemyGone || trackTick || retargetTick ) {
 			bool reachable = false;
 			idPlayer *best = ChooseTarget( monster, hunters, reachable );
+			// its fighter turned invisible and nobody else is in view: it loses
+			// them, as Quake 2's monsters do, until one shows itself or hurts it
+			if ( best == NULL && enemy != NULL && enemy->IsType( idPlayer::GetClassType() ) &&
+				static_cast< idPlayer * >( enemy )->HiddenFromMonsters( monster->GetEyePosition() ) ) {
+				if ( enemy->entityNumber >= 0 && enemy->entityNumber < MAX_CLIENTS ) {
+					hunters[ enemy->entityNumber ]--;
+				}
+				monster->ClearEnemy();
+				enemy = NULL;
+			}
 			if ( best != NULL && best != enemy ) {
 				if ( enemy != NULL && enemy->entityNumber >= 0 && enemy->entityNumber < MAX_CLIENTS ) {
 					hunters[ enemy->entityNumber ]--;

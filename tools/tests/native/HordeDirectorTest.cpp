@@ -162,8 +162,12 @@ int main() {
 				for (int i = 0; i < owed && i < spawns && i < 8; i++) {
 					CHECK(monsterTypes[first[i]].unlockWave == w);
 				}
-				// an unthemed wave always spends down to zero (the cheapest type is kept)
-				if (plan.theme == THEME_NONE) CHECK(leftover == 0);
+				// an unthemed wave spends down to less than its cheapest type (which
+				// is always kept); once the 1-point chaff retires that can leave a point
+				if (plan.theme == THEME_NONE) {
+					const int cheapest = CheapestAvailable(avail, w, 0);
+					CHECK(cheapest >= 0 && leftover >= 0 && leftover < monsterTypes[cheapest].cost);
+				}
 				CHECK(plan.budget == 0);
 				SpendBoss(plan);
 				CHECK(WaveCleared(plan, false, 0));
@@ -217,7 +221,9 @@ int main() {
 	}
 
 	// ---- champion and boss strength ----
-	CHECK(ChampionHealth(s, 80, 3) == 360);			// floor 300 + 3*20 beats 80*3
+	CHECK(ChampionHealth(s, 80, 3) == 330);			// floor 300 + 3*10 beats 80*3
+	CHECK(ChampionHealth(s, 80, 50) == 600);		// the floor stops growing at its cap
+	CHECK(BossHealth(s, 0, 550, 1, 40) == 3300);	// waves add at most +50%
 	CHECK(ChampionHealth(s, 550, 7) == 1650);		// 550*3 beats 440
 	CHECK(ChampionDamageMult(s, 80) == s.championDamageMult);
 	CHECK(ChampionDamageMult(s, 1200) == 1.0f);		// natural health 4x the floor: no bonus

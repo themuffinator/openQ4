@@ -2723,7 +2723,10 @@ void idAI::UpdateEnemy ( void ) {
 		if ( !gameLocal.isMultiplayer && g_skill.GetInteger() >= MAX_SKILL_LEVELS - 1 ) {
 			aggressiveRange *= 1.5f;
 		}
-		combat.aggressiveScale = (g_skill.GetFloat() / ( MAX_SKILL_LEVELS - 1 ));
+		// openQ4 MP-26: multiplayer monsters fight at the campaign's normal skill
+		// (g_skill keeps whatever the campaign last left and cannot be changed there)
+		const float skill = gameLocal.isMultiplayer ? 1.0f : g_skill.GetFloat();
+		combat.aggressiveScale = ( skill / ( MAX_SKILL_LEVELS - 1 ) );
 		combat.aggressiveScale *= 1.0f - idMath::ClampFloat ( 0.0f, 1.0f, enemy.range / aggressiveRange );
 		combat.aggressiveScale += 1.0f;
 	}
@@ -3433,7 +3436,7 @@ bool idAI::AttackMelee ( const char *attackName, const idDict* meleeDict ) {
 	// check for the "saving throw" automatic melee miss on lethal blow
 	// stupid place for this.
 	bool forceMiss = false;
-	if ( enemyEnt->IsType( idPlayer::GetClassType() ) && g_skill.GetInteger() < 2 ) {
+	if ( enemyEnt->IsType( idPlayer::GetClassType() ) && ( gameLocal.isMultiplayer ? 1 : g_skill.GetInteger() ) < 2 ) {
 		int	damage, armor;
 		idPlayer *player = static_cast<idPlayer*>( enemyEnt );
 		player->CalcDamagePoints( this, this, meleeDict, 1.0f, INVALID_JOINT, &damage, &armor );
