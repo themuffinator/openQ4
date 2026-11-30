@@ -85,9 +85,10 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   a client without The Awakening is refused with the localized reason.
 - [x] First playtest fixes: monsters spawned hidden and frozen (a
   `trigger_anim` key made them wait to be activated) and now hunt the
-  fighters; bots no longer fight each other and shoot the monsters in view;
+  fighters; bots no longer fight each other, hunt the nearest monster and
+  shoot it from a safe range;
   the weapon bar shows its icons over The Awakening.
-- [ ] Bots that seek monsters out, spawn anchors, the measured alive cap, the
+- [ ] Bots spreading out over different monsters, spawn anchors, the measured alive cap, the
   retained HUD readout and scoreboard, Create Server rows, demos, Vulkan,
   Linux, The Awakening from packed (not loose) content and people playing a
   run (MP-26).

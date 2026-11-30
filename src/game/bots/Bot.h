@@ -43,7 +43,8 @@ typedef enum {
 	BOTGOAL_ROAM,				// no reason to be anywhere in particular
 	BOTGOAL_ITEM,				// heading for a pickup
 	BOTGOAL_ENEMY,				// closing on a player
-	BOTGOAL_OBJECTIVE			// flag, carrier, rescue, or control point
+	BOTGOAL_OBJECTIVE,			// flag, carrier, rescue, or control point
+	BOTGOAL_MONSTER				// Horde (MP-26): closing on a monster
 } botGoalType_t;
 
 //----------------------------------------------------------------
@@ -165,6 +166,11 @@ private:
 	// monster it can see, and shoots it once its aim has settled on it
 	void					UpdateHordeTarget( idPlayer *self );
 	void					UpdateHordeFire( idPlayer *self, usercmd_t &cmd );
+	// the living monster nearest the bot that it has not given up on, or NULL
+	idEntity *				NearestHordeMonster( idPlayer *self ) const;
+	bool					HordeMonsterAlive( const idEntity *monster ) const;
+	// in view and close enough to fight from where the bot stands
+	bool					HoldingHordeStandoff( idPlayer *self, const idEntity *monster ) const;
 	void					UpdateGoal( idPlayer *self );
 	void					UpdateMovement( idPlayer *self, usercmd_t &cmd );
 	bool					HoldForPad( idPlayer *self, idVec3 &moveDir );

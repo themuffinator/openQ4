@@ -200,7 +200,7 @@ template<class T> struct idEntityPtr {
     T* GetEntity() const { return ptr; }
     idEntityPtr& operator=(T* p) { ptr=p; return *this; }
 };
-enum { BOTGOAL_NONE,BOTGOAL_ROAM,BOTGOAL_ITEM,BOTGOAL_ENEMY,BOTGOAL_OBJECTIVE };
+enum { BOTGOAL_NONE,BOTGOAL_ROAM,BOTGOAL_ITEM,BOTGOAL_ENEMY,BOTGOAL_OBJECTIVE,BOTGOAL_MONSTER };
 enum { BOTOBJ_NONE,BOTOBJ_CAPTURE,BOTOBJ_INTERCEPT,BOTOBJ_RETURN,BOTOBJ_ESCORT,BOTOBJ_FETCH,BOTOBJ_RESCUE,BOTOBJ_CONTROL,BOTOBJ_DEFEND };
 const int MAX_CLIENTS=64;
 const int MAX_GENTITIES=64;
@@ -510,6 +510,12 @@ struct rvBot {
     void Avoid(idEntity* e,int) { if(e) { avoided.push_back(e); ++abandoned; } }
     void QueueChat(int,const char*,const char*,const char*) { ++denied; }
     idVec3 EnemyPursuitOrigin() const { return enemyLastSeenOrigin; }
+    // Horde (MP-26): the monster on offer and whether the bot is in reach of it
+    idEntity* hordeMonster=nullptr;
+    bool hordeHold=false;
+    idEntity* NearestHordeMonster(idPlayer*) const { return HordeMonsterAlive(hordeMonster) ? hordeMonster : nullptr; }
+    bool HordeMonsterAlive(const idEntity* m) const { return m && !m->hidden; }
+    bool HoldingHordeStandoff(idPlayer*,const idEntity* m) const { return hordeHold && m==hordeMonster; }
     float ItemUtility(idPlayer*,idItem* item) const { return item->utility; }
     bool IsEnemy(idPlayer* self,idPlayer* other) const { return other && other!=self && other->health>0; }
     bool CanSee(idPlayer*,idEntity* e,idVec3* point) const {
@@ -685,6 +691,19 @@ void TestGoals() {
     doomed.UpdateGoal(&self);
     CHECK(doomed.goalType!=BOTGOAL_ENEMY);
     old.utility=1;
+    // Horde: with no player to fight, a monster is hunted over a wander, the
+    // route refreshes as it moves, and in reach the bot holds and fights.
+    {
+        Reset(); idEntity monster; monster.physics.origin={300,0,0};
+        rvBot hunter; hunter.hordeMonster=&monster;
+        hunter.UpdateGoal(&self);
+        CHECK(hunter.goalType==BOTGOAL_MONSTER && hunter.goalEntity.GetEntity()==&monster && !hunter.path.IsEmpty());
+        hunter.hordeHold=true; gameLocal.time+=1000; hunter.UpdateGoal(&self);
+        CHECK(hunter.goalType==BOTGOAL_MONSTER && hunter.path.IsEmpty());
+        // a dead or vanished monster is let go
+        monster.hidden=true; hunter.hordeHold=false; navMesh.roam=true; gameLocal.time+=1000; hunter.UpdateGoal(&self);
+        CHECK(hunter.goalType!=BOTGOAL_MONSTER);
+    }
     // A fresh wander must replace the previous goal's distance baseline.
     Reset(); navMesh.roam=true; rvBot wander; wander.goalBestDistance=10;
     wander.UpdateGoal(&self); CHECK(wander.goalBestDistance==800);

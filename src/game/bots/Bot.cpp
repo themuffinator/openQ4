@@ -2479,7 +2479,7 @@ bool rvBot::Repath( idPlayer *self, const idVec3 &goal, bool preserveProgress ) 
 	// A chase - an enemy, or a player the objective follows - is happy to end
 	// beside its target when the target stands where no node fits.
 	idEntity *goalTarget = goalEntity.GetEntity();
-	const bool pursuit = goalType == BOTGOAL_ENEMY ||
+	const bool pursuit = goalType == BOTGOAL_ENEMY || goalType == BOTGOAL_MONSTER ||
 		( goalType == BOTGOAL_OBJECTIVE && goalTarget && goalTarget->IsType( idPlayer::GetClassType() ) );
 	if ( !navMesh.FindPath( self->GetPhysics()->GetOrigin(), goal, found, pursuit, BotMaxSafeFallDelta( self ) ) ) {
 		if ( routeSurvives ) {
@@ -3437,6 +3437,17 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 			enemyPathTime = gameLocal.time;
 			goalOrigin = EnemyPursuitOrigin();
 			Repath( self, goalOrigin, true );
+		} else if ( goalType == BOTGOAL_MONSTER && HordeMonsterAlive( goalEntity.GetEntity() ) &&
+					gameLocal.time - enemyPathTime > BOT_REPATH_COMBAT_MSEC ) {
+			// openQ4 MP-26: a monster keeps moving too; stop short once it is in reach
+			enemyPathTime = gameLocal.time;
+			if ( HoldingHordeStandoff( self, goalEntity.GetEntity() ) ) {
+				path.Clear();
+				pathCorner = 0;
+			} else {
+				goalOrigin = goalEntity.GetEntity()->GetPhysics()->GetOrigin();
+				Repath( self, goalOrigin, true );
+			}
 		} else if ( routeActive ) {
 			return;
 		}
@@ -3473,7 +3484,14 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	const bool currentEnemyValid = goalType == BOTGOAL_ENEMY && enemyMovementAvailable &&
 		goalEntity.GetEntity() == currentFoe && routeActive;
 	const bool currentRoamValid = goalType == BOTGOAL_ROAM && routeActive;
-	const bool currentValid = currentItemValid || currentObjectiveValid || currentEnemyValid || currentRoamValid;
+	// openQ4 MP-26: in Horde, with no player to fight, the fight is a monster
+	idEntity *monster = !currentFoe ? NearestHordeMonster( self ) : NULL;
+	idEntity *currentMonster = goalType == BOTGOAL_MONSTER ? goalEntity.GetEntity() : NULL;
+	const bool currentMonsterAlive = HordeMonsterAlive( currentMonster );
+	const bool currentMonsterValid = currentMonsterAlive &&
+		( routeActive || HoldingHordeStandoff( self, currentMonster ) );
+	const bool currentValid = currentItemValid || currentObjectiveValid || currentEnemyValid || currentRoamValid ||
+		currentMonsterValid;
 
 	rvNavPath itemPath;
 	float itemUtility = 0.0f;
@@ -3552,6 +3570,20 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		enemyPriority += 8.0f;
 	}
 
+	// A Horde monster is worth hunting about as much as a player enemy, and
+	// less while the bot is after health.
+	float monsterPriority = 0.0f;
+	if ( monster != NULL || currentMonsterAlive ) {
+		monsterPriority = 30.0f + traits.pursuit * 12.0f + traits.aggression * 8.0f;
+		if ( wantHealth ) {
+			monsterPriority *= criticalHealth ? 0.35f : 0.65f;
+		}
+	}
+	// the monster already being fought stays the target while it lives
+	if ( currentMonsterAlive ) {
+		monster = currentMonster;
+	}
+
 	// Hysteresis compares the challenger with what the current goal is worth
 	// now, not what it was worth when selected.  In particular, a new team claim
 	// can deliberately lower an escort/rescue utility so another bot peels off.
@@ -3559,6 +3591,8 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		goalUtility = objectivePriority;
 	} else if ( currentEnemyValid ) {
 		goalUtility = enemyPriority;
+	} else if ( currentMonsterValid ) {
+		goalUtility = monsterPriority;
 	}
 
 	int desiredType = BOTGOAL_ROAM;
@@ -3576,10 +3610,15 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		desiredType = BOTGOAL_ENEMY;
 		desiredPriority = enemyPriority;
 	}
+	if ( monsterPriority > desiredPriority && objectivePriority <= 0.0f ) {
+		desiredType = BOTGOAL_MONSTER;
+		desiredPriority = monsterPriority;
+	}
 
 	const bool sameDesired =
 		( desiredType == BOTGOAL_ITEM && goalType == desiredType && goalEntity.GetEntity() == item ) ||
 		( desiredType == BOTGOAL_ENEMY && goalType == desiredType && goalEntity.GetEntity() == currentFoe ) ||
+		( desiredType == BOTGOAL_MONSTER && goalType == desiredType && goalEntity.GetEntity() == monster ) ||
 		( desiredType == BOTGOAL_OBJECTIVE && currentObjectiveValid );
 	const bool urgentRuleChange = desiredType == BOTGOAL_OBJECTIVE &&
 		( !currentObjectiveValid || desiredPriority >= 85.0f );
@@ -3605,8 +3644,24 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		return;
 	}
 
+	// A monster in view and in reach is fought from where the bot stands.
+	if ( sameDesired && desiredType == BOTGOAL_MONSTER && HoldingHordeStandoff( self, monster ) ) {
+		goalUtility = desiredPriority;
+		goalProgressTime = gameLocal.time;
+		goalGiveUpTime = Max( goalGiveUpTime, gameLocal.time + BOT_GOAL_GIVEUP_MSEC );
+		path.Clear();
+		pathCorner = 0;
+		return;
+	}
+
 	if ( sameDesired && routeActive ) {
 		goalUtility = desiredPriority;
+		if ( desiredType == BOTGOAL_MONSTER && gameLocal.time - enemyPathTime > BOT_REPATH_COMBAT_MSEC ) {
+			enemyPathTime = gameLocal.time;
+			goalOrigin = monster->GetPhysics()->GetOrigin();
+			Repath( self, goalOrigin, true );
+			return;
+		}
 		if ( desiredType == BOTGOAL_ENEMY && gameLocal.time - enemyPathTime > BOT_REPATH_COMBAT_MSEC ) {
 			enemyPathTime = gameLocal.time;
 			goalOrigin = EnemyPursuitOrigin();
@@ -3665,6 +3720,11 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		enemyPathTime = gameLocal.time;
 		selectedOrigin = EnemyPursuitOrigin();
 		selectedEntity = currentFoe;
+		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, true, BotMaxSafeFallDelta( self ) );
+	} else if ( desiredType == BOTGOAL_MONSTER && monster ) {
+		enemyPathTime = gameLocal.time;
+		selectedOrigin = monster->GetPhysics()->GetOrigin();
+		selectedEntity = monster;
 		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, true, BotMaxSafeFallDelta( self ) );
 	}
 
@@ -7333,6 +7393,61 @@ static float BotWeaponSplashRadius( idPlayer *self ) {
 
 /*
 ================
+rvBot::NearestHordeMonster
+
+openQ4 MP-26: the hunt goal's target. Straight-line distance is enough to
+choose by; the route to it is what the goal then plans.
+================
+*/
+idEntity *rvBot::NearestHordeMonster( idPlayer *self ) const {
+	if ( !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		return NULL;
+	}
+	const idVec3 origin = self->GetPhysics()->GetOrigin();
+	idEntity *best = NULL;
+	float bestDistSqr = idMath::INFINITY;
+	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( !ent->IsType( idAI::GetClassType() ) || ent->health <= 0 || ent->IsHidden() ||
+			 ent->GetInstance() != self->GetInstance() || IsAvoided( ent ) ) {
+			continue;
+		}
+		const float distSqr = ( ent->GetPhysics()->GetOrigin() - origin ).LengthSqr();
+		if ( distSqr < bestDistSqr ) {
+			best = ent;
+			bestDistSqr = distSqr;
+		}
+	}
+	return best;
+}
+
+/*
+================
+rvBot::HordeMonsterAlive
+================
+*/
+bool rvBot::HordeMonsterAlive( const idEntity *monster ) const {
+	return monster != NULL && monster->health > 0 && !monster->IsHidden();
+}
+
+/*
+================
+rvBot::HoldingHordeStandoff
+
+A ranged weapon fights a monster it can see from a stand-off distance rather
+than walking into its claws; the gauntlet closes to its reach.
+================
+*/
+bool rvBot::HoldingHordeStandoff( idPlayer *self, const idEntity *monster ) const {
+	if ( monster == NULL || monster != hordeTarget.GetEntity() || !hordeTargetVisible ) {
+		return false;
+	}
+	const float reach = BotCurrentWeaponInfo( self ).reach;
+	const float standoff = reach > 0.0f ? reach * 0.8f : 384.0f;
+	return ( monster->GetPhysics()->GetOrigin() - self->GetPhysics()->GetOrigin() ).LengthSqr() < Square( standoff );
+}
+
+/*
+================
 rvBot::UpdateHordeTarget
 
 openQ4 MP-26: in Horde no player is an enemy, so the fight is with the
@@ -8290,14 +8405,14 @@ void rvBot::Think( usercmd_t &cmd ) {
 	}
 
 	if ( bot_debug.GetInteger() >= 2 && gameLocal.time >= nextStatusTime ) {
-		static const char *goalNames[] = { "none", "roam", "item", "enemy", "objective" };
+		static const char *goalNames[] = { "none", "roam", "item", "enemy", "objective", "monster" };
 		static const char *objectiveNames[] = { "none", "capture", "intercept", "return", "escort", "fetch", "rescue", "control", "defend" };
 		static const char *mistakeNames[] = { "-", "losetrack", "mistimed", "wrongweapon", "latedodge" };
 
 		nextStatusTime = gameLocal.time + 2000;
 
 		idPlayer *foe = enemy.GetEntity();
-		idStr goalLabel = goalNames[idMath::ClampInt( 0, 4, goalType )];
+		idStr goalLabel = goalNames[idMath::ClampInt( 0, 5, goalType )];
 		if ( goalType == BOTGOAL_OBJECTIVE ) {
 			goalLabel += ":";
 			goalLabel += objectiveNames[idMath::ClampInt( 0, 8, objectiveKind )];
