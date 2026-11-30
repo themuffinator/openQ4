@@ -87,7 +87,9 @@ otherwise on its first opening.
 - **Plates**: the in-game light plate at a 36 dp pitch with the item's HUD
   atlas icon, its name, a lock where it cannot be bought now, a check where it
   is owned, and its price in the value colour, red where it is out of reach.
-  An unavailable plate dims to 0.6 and shakes when chosen.
+  An unavailable plate dims to 0.6 and shakes when chosen. The hot plate's
+  name pops together with its lock or check (`buy-<i>-name`); popped alone,
+  the name grew onto the glyph 8 dp after it.
 - **Detail**: the hot plate shows, in the column beside the list, the weapon
   wheel's drawing of the weapon (the weapon a mod fits) or the item's symbol,
   the name, the price, why it cannot be bought now or that it is owned, and
@@ -175,8 +177,8 @@ expansion's own `wpmod_nailgun_rof` for `wpmod_nailgun_power`.
   hooks and the generated documents.
 - `openq4-ui-retained-buy` (`tools/tests/native/UiRetainedBuyChecks.inl`): the
   card validates and lays out in a runtime; plates, locks, checks, red prices,
-  the collapsing rows, the detail beside the focused plate, purchases and the
-  empty MODS page.
+  the collapsing rows, the detail beside the focused plate, the hot plate's
+  name and lock popping together, purchases and the empty MODS page.
 - `tools/tests/ui_retained_gate.py`: the session covers the buy menu with the
   card, `mpBuy <index>` reaches the game as `retained buy <index>`, malformed
   or out-of-range requests ask nothing, and Back closes.

@@ -179,7 +179,7 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
                  hud_svg.icon_nodes(small, f"{ident}-icon-g", 0, 0, ICON_H))
     name = label(f"{ident}-label", PLACEHOLDER, {"position": keyword("relative"), "display": keyword("block"), "flex-shrink": number(1),
                  "min-width": length(0), "overflow": keyword("hidden"), **typeface("marine", LABEL_SIZE, ROW_H, [1, 1, 1, 0.8]),
-                 "white-space": keyword("nowrap"), "transform": transform()})
+                 "white-space": keyword("nowrap")})
     doc.bind(f"{ident}-label.text", f"{ident}-label", "text", S(f"{key}.label"))
     lock = padlock(f"{ident}-lock", rgb(ERROR))
     check = vector(f"{ident}-check", {"position": keyword("relative"), "display": keyword("none"), "width": length(13),
@@ -188,6 +188,11 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     locked = {"op": "&&", "args": [{"op": "!", "args": [S(f"{key}.available")]}, {"op": "!", "args": [S(f"{key}.owned")]}]}
     doc.bind(f"{ident}-lock.display", f"{ident}-lock", "display", sel(locked, "block", "none"))
     doc.bind(f"{ident}-check.display", f"{ident}-check", "display", sel(S(f"{key}.owned"), "block", "none"))
+    # The name and its lock or check pop together on a hot plate. Popped alone,
+    # the name moved and grew onto the glyph 8 dp after it, which stayed put.
+    named = group(f"{ident}-name", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                                    "align-items": keyword("center"), "flex-shrink": number(1), "min-width": length(0),
+                                    "transform": transform()}, [name, lock, check])
     gap = group(f"{ident}-gap", {"position": keyword("relative"), "display": keyword("block"), "flex-grow": number(1), "height": length(1)})
     # The price in the value colour, or the error colour where it is out of
     # reach; one copy shows.
@@ -204,7 +209,7 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     row = group(f"{ident}-row", {**absolute(left=LABEL_X, top=0, width=width - LABEL_X - 12, height=ROW_H), "display": keyword("flex"),
                                  "flex-direction": keyword("row"), "align-items": keyword("center"), "pointer-events": keyword("none"),
                                  "opacity": number(1)},
-                [name, lock, check, gap, price, dear])
+                [named, gap, price, dear])
 
     # The detail beside the list, shown while the plate is hot: the drawing,
     # the name, the price, why it cannot be had now (or that it is owned),
@@ -242,7 +247,7 @@ def buy_plate(doc: Document, index: int, item: str, offset, width: float, detail
     def state(plate_opacity, marker, hot, focus, tint, moved, shown_detail):
         return [(f"{ident}-plate", "opacity", number(plate_opacity)), (f"{ident}-marker", "opacity", number(marker)),
                 (f"{ident}-marker-hot", "opacity", number(hot)), (f"{ident}-focus", "opacity", number(focus)),
-                (f"{ident}-label", "color", colour(tint)), (f"{ident}-label", "transform", moved),
+                (f"{ident}-label", "color", colour(tint)), (f"{ident}-name", "transform", moved),
                 (f"{ident}-detail", "opacity", number(shown_detail))]
     label_w = width - LABEL_X - 12
     ids = doc.states(ident, {

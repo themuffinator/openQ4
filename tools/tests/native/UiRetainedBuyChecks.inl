@@ -90,6 +90,15 @@ static void CheckBuy(ScreenHost& host, const char* path) {
 	Check(Near(bounds("buy-7-detail").y,bounds("page-weapons").y,.5f),"a lower plate's detail keeps the page's top");
 	Check(text("buy-7-detail-reason","display") == "block" && text("buy-7-detail-reason","text") == "Not enough credits",
 		"the detail says why it cannot be bought");
+	// The hot plate's name pops together with its lock: popped alone, the name
+	// moved and grew onto the lock 8 dp after it.
+	const auto named = bounds("buy-7-name"), lock = bounds("buy-7-lock"), nameText = bounds("buy-7-label");
+	Check(lock.x >= nameText.x+nameText.width+7.5f && lock.x+lock.width <= named.x+named.width+.5f,
+		"the lock follows the name inside the group that pops");
+	const auto pop = runtime.PresentedValue("buy-7-name","transform");
+	const auto alone = runtime.PresentedValue("buy-7-label","transform");
+	Check(pop && Near(float(pop->data[2]),1.03f,.001f) && (!alone || Near(float(alone->data[2]),1,.001f)),
+		"the hot plate pops its name and lock together");
 	effects = {};
 	Check(runtime.RunEvent("buy_7",1.9,effects,error) && effects.actions.empty(),"an unavailable plate buys nothing");
 	effects = {};
