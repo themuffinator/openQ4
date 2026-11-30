@@ -37,7 +37,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [iOS and visionOS (IOS)](#ios-ipados-and-visionos) | 15% | 0 / 6 | Adopt the external port |
 | [User interface (UI)](#new-user-interface) | 31% | 2 / 11 | Toolkit, editor, migration and seven gates |
 | [Retail and campaigns (Q4)](#retail-quake-4-compatibility-and-campaigns) | 75% | 1 / 9 | Full playthroughs, effect parity, save breadth |
-| [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 2 / 6 | One light-hit speed bound, worst frame, default decision |
+| [Physics (PHYS)](#rigid-body-and-ragdoll-physics) | 90% | 2 / 6 | Multiplayer and Awakening envelope repeat, worst frame, default decision |
 | [Multiplayer (MP)](#multiplayer-bots-arena-and-demos) | 55% | 3 / 26 | Human play, parity items, demos, splitscreen, Horde |
 | [Audio and voice (AUD)](#audio-and-voice) | 80% | 0 / 7 | Listening, device and subtitle checks |
 | [Controller (PAD)](#controller-experience) | 75% | 0 / 10 | Physical runs, keyboard, setup panel, feel reviews |
@@ -221,7 +221,7 @@ Checkpoints, acceptance and evidence: [roadmap/retail-and-campaigns.md](roadmap/
 
 ## Rigid-body and ragdoll physics
 
-Enhanced physics is opt-in; `g_enhancedPhysics 0` runs the unchanged legacy path. Open: one envelope class (a bumped corpse's peak speed; its stretched joint is fixed), a worst-frame overrun of up to 0.3 ms on two workloads, a review in motion and the default decision.
+Enhanced physics is opt-in; `g_enhancedPhysics 0` runs the unchanged legacy path. Open: the multiplayer and Awakening envelope scenes repeated on the current solver, a worst-frame overrun of up to 0.3 ms on two workloads, a review in motion and the default decision.
 
 - **PHYS-02** Enhanced rigid bodies. *P2, partial.*
 - **PHYS-03** Enhanced ragdolls and articulated figures. *P2, partial.*

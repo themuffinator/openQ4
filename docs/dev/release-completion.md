@@ -160,10 +160,14 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   fatal error on entering Recomposition (`idVertexCache::Position: bad
   vertCache_t`, once in each physics mode) and once with an access violation
   while MCC 1 loaded. Three other runs of the same chain completed.
-- [ ] Open, and why the option stays off by default: one light-hit class
-  still fails, on speed alone (one body of that nudged corpse moves at 70
-  units/s for a few frames against a bound of 62; the original's fastest moves
-  at 31), two workloads' worst frame is 0.14 and 0.28 ms above the original's,
+- [x] Decision, 30 November 2026: the project owner widened the speed bound
+  of the light-hit classes (the original's peak x 1.25 + 40 units/s, from
+  + 24), so the nudged corpse's class passes. One body of it still moves at
+  70 units/s for a few frames where the original's fastest moves at 31, with
+  no joint visibly apart and the same travel.
+- [ ] Open, and why the option stays off by default: the multiplayer and
+  Awakening envelope scenes have not been repeated on the corrected solver,
+  two workloads' worst frame is 0.14 and 0.28 ms above the original's,
   and the review in motion is the project owner's (side-by-side clips of four
   scenes were recorded for it). Details:
   [physics reference](physics-reference.md#fifth-round-an-audit-of-the-solver-29-november).

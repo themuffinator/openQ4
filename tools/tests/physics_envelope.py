@@ -15,7 +15,10 @@ Checks, per hit class:
              no enhanced corpse moves further than the legacy envelope (the
              largest legacy displacement plus a quarter, or plus 24 units)
              and no body exceeds the legacy peak body speed by more than a
-             quarter plus 24 units/s. A corpse hit while it is still falling
+             quarter plus 40 units/s (24 until 30 November 2026, when the
+             project owner widened it: a bumped corpse's fastest body moves
+             at 70 units/s for a few frames against legacy's 31, with no
+             joint visibly apart and the same travel). A corpse hit while it is still falling
              travels mostly by its own collapse down the slope, and the
              largest of a handful of such collapses moves by a third between
              one staging and three in legacy alone (69 to 91 units): its
@@ -413,7 +416,7 @@ def analyse_hit(hit: tuple, legacy: list[dict], enhanced: list[dict]) -> dict:
         if emax > bound:
             out["passed"] = False
             out["notes"].append(f"enhanced corpse moved {emax:.1f} > legacy envelope {bound:.1f}")
-        peak_bound = lg["peak"] * 1.25 + 24.0
+        peak_bound = lg["peak"] * 1.25 + 40.0
         if en["peak"] > peak_bound:
             out["passed"] = False
             out["notes"].append(f"enhanced peak body speed {en['peak']:.0f} > legacy envelope {peak_bound:.0f}")

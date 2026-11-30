@@ -496,7 +496,9 @@ every one of them.
 - **Envelope.** Momentum within 2 %; light hits within the legacy
   displacement envelope (largest legacy displacement + 25 % or + 24 units,
   whichever is larger) and a peak body speed within the same kind of bound
-  (legacy peak x 1.25 + 24 units/s); heavy hits with a median displacement
+  (legacy peak x 1.25 + 40 units/s; + 24 until 30 November 2026, when the
+  project owner widened it for the bumped corpse of the
+  [fifth round's follow-up](#follow-up-a-limb-under-another-body)); heavy hits with a median displacement
   within 0.4x-1.6x of legacy, or both under 32 units. A hit that gibs every
   corpse in both modes passes, since both modes treated it alike and nothing
   is left to compare.
@@ -1785,8 +1787,8 @@ legacy / enhanced):
 | Largest travel | 44 / 47 units | 44 / 44 units |
 | Peak body speed six frames after the bump | 31 / 70 units/s | 31 / 70 units/s |
 
-The stretched knee is gone. **The class still fails**, on the speed bound
-alone (62.75 units/s: a quarter more than legacy's, or 24 units/s more).
+The stretched knee is gone. The class still failed, on the speed bound alone
+as it then stood (62.75 units/s: a quarter more than legacy's, plus 24).
 
 **The speed that remains, and what was tried for it.** The 70 units/s is one
 body of the bumped corpse six frames after the hit. Legacy's joints and limits
@@ -1805,9 +1807,17 @@ the same start (on the follow-up's first build):
 What is left is one body at 70 units/s for a few frames where legacy's fastest
 moves at 31, with no joint visibly apart and the corpse ending 44 units from
 where it lay, as in legacy. Whether that is inside what PHYS-04 means to keep
-(a wider speed bound for this class) or needs more solver work is the project
-owner's decision; no tolerance is changed here, and PHYS-04 stays open on
-this one number.
+or needs more solver work was the project owner's decision.
+
+**Decision, 30 November 2026: the bound is widened.** The project owner
+accepted the difference. The light classes' speed bound is now legacy's peak
+x 1.25 + 40 units/s (it was + 24), which is 78 units/s for this class against
+the 70.3 measured (legacy 30.7). With it `vehicle-bump` passes, and the other
+light classes pass as they did (machine gun on falling corpses: 160 against a
+bound of 196, where it was 180). The solver is not changed by the decision;
+the body still moves at 70 units/s, and the variants above stay recorded for
+whoever wants it lower. What PHYS-04 still lacks is a repeat of the
+multiplayer and Awakening scenes on the fifth round's solver.
 
 **Gates on the follow-up's build** (a game module built from the committed
 physics sources in a separate worktree, so that no other work in progress is
@@ -2014,8 +2024,9 @@ open after it:
   31 units/s). The class failed its speed bound (70 against 62) and showed the
   stretched knee. **The stretched knee is fixed** by
   [the round's follow-up](#follow-up-a-limb-under-another-body) (5 units, never
-  visibly apart); **the speed bound is still missed**, by the same 70 against
-  62, and that is what keeps PHYS-04 open.
+  visibly apart). The speed is unchanged (70 against the 62 of the bound as
+  it was); on 30 November the project owner widened the bound to legacy's
+  peak x 1.25 + 40 units/s, and the class passes.
 - **A limb wedged in static geometry is stopped step after step.** Found by
   the follow-up's Linux pass, in two builds that were discarded for other
   reasons, and present in the code as it was: after a Dark Matter splash a
