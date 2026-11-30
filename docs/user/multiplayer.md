@@ -446,6 +446,14 @@ the two with `readyup`.
   human leaves, the match is aborted and any bots wait for players.
 - Tied scores share a place: `10, 10, 9` is first, first, third.
 
+**Skip to the next game.** The final scores stay up for 30 seconds
+(`g_gameReviewPause`). To move on sooner, choose **Next Game** on the summary
+(Escape, or click it), press your fire key, or type `ready`. The prompt then
+reads READY and chat shows who is waiting. The next game starts as soon as
+every player has asked, or 10 seconds after the first one did. The scores
+always stay up for at least 5 seconds, and bots never hold it up. A server
+owner can turn this off with `g_gameReviewReady 0`.
+
 What follows a match, from the same map again to a shuffled rotation, is the
 server's choice; see
 [Maps, rotation and the map queue](server-setup.md#maps-rotation-and-the-map-queue).

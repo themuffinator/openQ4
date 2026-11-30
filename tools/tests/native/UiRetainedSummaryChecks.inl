@@ -149,7 +149,12 @@ static void CheckSummary(ScreenHost& host, const char* path) {
 	Check(runtime.SetState({{"mp.players.kills_shown",true}},error,4.4),"a flag mode");
 	runtime.Frame(viewport,4.5);
 	Check(text("board-a-0-kills","display") == "block" && text("board-head-kills","display") == "block","KILLS shows in the flag modes");
-	// Back returns to the game, as the stock summary's Esc does.
-	Check(runtime.RunEvent("onBack",4.6,effects,error) && asked("mpClose"),"Back returns to the game");
+	// Back is Next Game: the session hands it to the game, which asks the
+	// server to end the review; READY stands in its place once asked.
+	Check(text("prompt-advance","display") == "flex" && text("prompt-asked","display") == "none","NEXT GAME on the back key");
+	Check(runtime.RunEvent("onBack",4.6,effects,error) && asked("mpClose"),"Back asks for the next game");
+	Check(runtime.SetState({{"mp.summary.advance_sent",true}},error,4.7),"the game says it asked");
+	runtime.Frame(viewport,4.8);
+	Check(text("prompt-advance","display") == "none" && text("prompt-asked","display") == "flex","READY once asked");
 	host.softFocus = false;
 }

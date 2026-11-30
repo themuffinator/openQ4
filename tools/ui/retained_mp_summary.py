@@ -24,7 +24,9 @@ from retained_mp_menus import (BAND_TINTS, ESCAPE_H, ESCAPE_TABS, INSET, KEY_ENT
 # The tabs in the stock summary's order; the stock summary has no stock page
 # to hand off to.
 SUMMARY_TABS = [("summary", "#str_200282", None), ("statistics", "#str_200283", None), ("scoreboard", "#str_200284", None)]
-RETURN_TO_GAME = "#str_200005"
+# The back verb is Next Game (Quake II/III intermissions): it asks the server
+# to end the review, and READY stands in its place once asked.
+NEXT_GAME, READY_WORD = "#str_233991", "#str_231017"
 CHAT_HEADING, ACCURACY_KEY, CLAN_KEY = "#str_200196", "#str_200203", "#str_200256"
 NAME_KEY, SCORE_KEY, KILLS_KEY, DEATHS_KEY, TIME_KEY, PING_KEY = (
     "#str_200242", "#str_200198", "#str_200201", "#str_200202", "#str_200244", "#str_200037")
@@ -651,9 +653,9 @@ def scoreboard_page(doc: Document, index: int, ident: str, width: float, height:
 # ------------------------------------------------------------- the prompts
 
 def prompt_bars(doc: Document, width: float, height: float) -> list:
-    """The prompt bar (section 14.18): Return to game on the back key, Tabs
-    and Select; while you type, Send, Channel where team chat exists, and
-    Cancel instead."""
+    """The prompt bar (section 14.18): Next Game on the back key, then READY
+    once asked, Tabs and Select; while you type, Send, Channel where team chat
+    exists, and Cancel instead."""
     # The card's own prompts answer the mouse as their keys do; while you
     # type, the chat field owns Enter and Escape, so those are legends.
     def prompt(ident: str, keys: list, verb: str, clickable: bool = True) -> list:
@@ -662,8 +664,19 @@ def prompt_bars(doc: Document, width: float, height: float) -> list:
             item["properties"]["flex-shrink"] = number(0)
         return entry
     box = absolute(left=INSET, top=height - PROMPT_BOTTOM - PROMPT_H, width=width - 2 * INSET, height=PROMPT_H)
+    # Next Game, then READY as a dimmed legend on the same key until the
+    # review ends (the game publishes mp.summary.advance_sent).
+    def holder(ident: str, entry: list) -> dict:
+        return group(ident, {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                             "align-items": keyword("center"), "flex-shrink": number(0)}, entry)
+    back = holder("prompt-advance", prompt("prompt-back", [KEY_ESCAPE], NEXT_GAME))
+    asked = holder("prompt-asked", prompt("prompt-ready", [KEY_ESCAPE], READY_WORD, False))
+    asked["properties"]["opacity"] = number(0.5)
+    doc.state["mp.summary.advance_sent"] = {"type": "boolean", "initial": False}
+    shown(doc, "prompt-advance", NOT(S("mp.summary.advance_sent")), "flex")
+    shown(doc, "prompt-asked", S("mp.summary.advance_sent"), "flex")
     rest = row_flex("prompts", {**box, "display": keyword("flex")},
-                    prompt("prompt-back", [KEY_ESCAPE], RETURN_TO_GAME) + prompt("prompt-tabs", [KEY_PREVIOUS, KEY_NEXT], VERB_TABS) +
+                    [back, asked] + prompt("prompt-tabs", [KEY_PREVIOUS, KEY_NEXT], VERB_TABS) +
                     prompt("prompt-select", [KEY_ENTER], VERB_SELECT))
     channel = group("prompt-channel", {"position": keyword("relative"), "display": keyword("none"), "flex-direction": keyword("row"),
                                        "align-items": keyword("center")}, prompt("prompt-channel-k", [KEY_TAB], CHANNEL_WORD, False))
@@ -694,7 +707,8 @@ def check_labels(width: float) -> None:
 
 def summary_document() -> dict:
     """The summary card (section 14.14), opened at the end of a match with the
-    chat field focused; Esc returns to the game, as the stock summary's."""
+    chat field at rest; Esc is Next Game, which asks the server to end the
+    review as a fire press does."""
     doc = Document("openq4.mp_summary")
     width, height = card_width(), ESCAPE_H
     check_labels(width - 2 * INSET)

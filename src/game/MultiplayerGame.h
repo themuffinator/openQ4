@@ -711,6 +711,16 @@ public:
 
 	// authoritative ready state, set from the client's reliable ready message
 	void			ServerSetPlayerReady( int clientNum, bool ready );
+	// openQ4: Next Game, the end-of-match review's early exit (Quake II/III
+	// intermissions). A player asks with a fresh fire press or the summary
+	// card's Next Game; the review ends when every player has asked, or a
+	// little after the first did, never before a short grace.
+	void			ResetReviewAdvance( void );
+	int				ServerReviewAdvanceTime( int deadline );
+	void			ServerMarkReviewReady( int clientNum );
+	static void		SendReviewAdvance( void );
+	bool			LocalReviewAdvanceSent( void ) const { return localReviewAdvanceSent; }
+	void			ClearLocalReviewAdvance( void ) { localReviewAdvanceSent = false; }
 	bool			IsManagedMatch( void ) const;
 	// openQ4: the map database changed settings for the map about to load; a
 	// casual session imports its rules from them again when that map starts.
@@ -1626,6 +1636,13 @@ private:
 	// introductions or of the end-of-match ceremony.
 	bool			arenaCeremonySkipping;
 	bool			arenaSkipButtonHeld;
+	// Next Game (ResetReviewAdvance): who asked, whose trigger is still held
+	// from the match, when the review began and when the first player asked.
+	bool			reviewAdvanceReady[ MAX_CLIENTS ];
+	bool			reviewAdvanceHeld[ MAX_CLIENTS ];
+	int				reviewAdvanceStartTime;
+	int				reviewAdvanceFirstTime;
+	bool			localReviewAdvanceSent;
 	bool			arenaMenuWasPaused;
 	bool			arenaSoundPauseOwned;
 	// The introduction order, latched when it arms: teammates first, then the

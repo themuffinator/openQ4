@@ -382,6 +382,7 @@ it, for example `connect [2001:db8::1]:28004`. Every address form is under
 | `g_mapPick` | `1` offers three maps to pick from when a match ends (**New in 0.15.0**) |
 | `si_autoAction` | What the server does for every match it runs: `demo` records a multi-view demo, `stats` writes `stats/<match>.json`, e.g. `si_autoAction "demo stats"`. Players see it in the server information. A managed match records itself. **After 0.15.0** |
 | `g_intermissionAnnounce` | `1` names the next map while the final scoreboard is up and reads out each player's end-of-match awards; see [Picking the next map](#picking-the-next-map). Off by default. **After 0.15.0** |
+| `g_gameReviewReady` | `1` (default) lets players leave the final scoreboard early with Next Game, fire or `ready`: the next game starts when every player has asked, or 10 seconds after the first, never under 5 seconds; `0` always waits `g_gameReviewPause`. **After 0.15.0** |
 | `g_mapDatabase` | The file that adjusts the map database, `mapdb.txt` by default (**New in 0.15.0**) |
 | `g_mapCycle` | Map cycle script. In 0.14.1 it runs whenever `si_mapCycle` is empty; from 0.15.0 only with `g_mapRotation 3` |
 | `si_allowVoting`, `si_voteFlags` | `si_allowVoting 1` lets players call votes; `si_voteFlags` is a bit mask of the votes you forbid (type `si_voteFlags` for the bits) |
@@ -592,7 +593,8 @@ Players choose with `mappick 1`, `mappick 2` or `mappick 3` while the
 scoreboard is up, and can change their mind. The most picked map is next; a
 tie is settled at random between the leaders, and if nobody picks, the first
 map, which is the rotation's own, is played. Give players time with
-`g_gameReviewPause` (seconds).
+`g_gameReviewPause` (seconds). Players who choose Next Game can end the scoreboard
+sooner; see `g_gameReviewReady`.
 
 The pick is not offered when a map is queued, in Tourney, or when fewer than
 two maps can be offered.

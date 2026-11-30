@@ -6259,6 +6259,16 @@ void idSessionLocal::MenuEvent( const sysEvent_t *event ) {
 		// it leaves alone runs its binding, as over the stock menu (F1 and F2
 		// vote).
 		idUserInterface *card = guiRetainedMultiplayer;
+		// Over the summary the fire key is Next Game, as a fire press left a
+		// Quake II or Quake III intermission. A keyboard key or controller
+		// button only: the mouse keeps pointing at the card.
+		if ( RetainedSummaryCovers() && event->evType == SE_KEY && event->evValue2 == 1 &&
+			( event->evValue < K_MOUSE1 || event->evValue > K_MOUSE8 ) &&
+			idKeyInput::KeyIsBoundTo( event->evValue, "_attack" ) ) {
+			// The summary's back verb, which is Next Game there.
+			HandleRetainedMultiplayerRequest( card, "mpClose" );
+			return;
+		}
 		menuCommand = card->HandleEvent( event, common->GetPresentationTime() );
 		if ( menuCommand && menuCommand[0] ) {
 			DispatchCommand( card, menuCommand );
@@ -13330,7 +13340,10 @@ void idSessionLocal::HandleRetainedMultiplayerRequest( idUserInterface *gui, con
 	} else if ( !idStr::Icmp( request, "mpSettingsAudio" ) ) {
 		command = "mainMenu fromMp_toAudio";
 	} else if ( !idStr::Icmp( request, "mpClose" ) ) {
-		command = "close";
+		// The summary's back verb, and its fire key (MenuEvent), is Next Game:
+		// it asks the server to end the review and keeps the scores up (the
+		// game closes the summary itself when no review is left to end).
+		command = RetainedSummaryCovers() ? "nextGame" : "close";
 	} else if ( !idStr::Icmp( request, "mpMainMenu" ) ) {
 		command = "mainMenu";
 	} else if ( !idStr::Icmp( request, "mpDisconnect" ) ) {

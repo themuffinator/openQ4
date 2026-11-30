@@ -2459,4 +2459,6 @@
 	"#str_233988"	"Introduce un número entero del 1 al 99."
 	"#str_233989"	"Lo duros que son los monstruos de Horda: su salud, el daño que hacen y cuántos envía cada oleada."
 	"#str_233990"	"La oleada con la que empieza una partida de Horda. Una oleada posterior empieza con más Strogg y más duros."
+	"#str_233991"	"SIGUIENTE PARTIDA"
+	"#str_233992"	"Listo para la siguiente partida: "
 }

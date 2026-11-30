@@ -2459,4 +2459,6 @@
 	"#str_233988"	"Digite um número inteiro de 1 a 99."
 	"#str_233989"	"Quão resistentes são os monstros da Horda: sua vida, o dano que causam e quantos cada onda envia."
 	"#str_233990"	"A onda em que uma partida de Horda começa. Uma onda posterior começa com mais Strogg e mais fortes."
+	"#str_233991"	"PRÓXIMA PARTIDA"
+	"#str_233992"	"Pronto para a próxima partida: "
 }

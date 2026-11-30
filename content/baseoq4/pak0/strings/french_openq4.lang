@@ -2468,4 +2468,6 @@
 	"#str_233988"	"Entrez un nombre entier de 1 à 99."
 	"#str_233989"	"La résistance des monstres de la Horde : leur santé, les dégâts qu’ils infligent et leur nombre par vague."
 	"#str_233990"	"La vague par laquelle commence une partie de Horde. Une vague plus tardive commence avec des Strogg plus nombreux et plus coriaces."
+	"#str_233991"	"PARTIE SUIVANTE"
+	"#str_233992"	"Prêt pour la partie suivante : "
 }

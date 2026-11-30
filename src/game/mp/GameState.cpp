@@ -284,6 +284,8 @@ void rvGameState::GameStateChanged( void ) {
 
 	// Check for a currentState change
 	if( currentState != previousGameState->currentState ) {
+		// openQ4: a Next Game sent in one review is not an answer in the next
+		gameLocal.mpGame.ClearLocalReviewAdvance();
 		const bool arenaCampaign = gameLocal.mpGame.IsArenaCampaignMatch();
 		if( currentState == WARMUP ) {
 			// openQ4: the Arena presentation is reset on the authoritative WARMUP
@@ -549,6 +551,10 @@ void rvGameState::Run( void ) {
 				} else {
 					nextStateTime = gameLocal.time + (1000 * cvarSystem->GetCVarInteger( "g_gameReviewPause" ));
 				}
+			}
+			// openQ4: Next Game brings the deadline forward for the players who asked
+			if ( nextState == NEXTGAME ) {
+				nextStateTime = gameLocal.mpGame.ServerReviewAdvanceTime( nextStateTime );
 			}
 			break;
 		}
@@ -860,6 +866,8 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 
 			//statManager->DebugPrint();
 			nextState = INACTIVE;	// used to abort a game. cancel out any upcoming state change
+			// openQ4: Next Game starts each review with nobody asking
+			gameLocal.mpGame.ResetReviewAdvance();
 
 			const bool keepArenaTableau = gameLocal.mpGame.IsArenaCampaignMatch();
 			for( i = 0; i < gameLocal.numClients; i++ ) {

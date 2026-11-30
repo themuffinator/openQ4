@@ -14,7 +14,7 @@
     "visual": {
       "path": "docs/dev/ui-visual-design.md",
       "authority": "normative visual, interaction and editor contract",
-      "sha256": "9b0c9789bc0456273456311e266506eaa7e674bec1cd5b1eef08dfaab8238bf0"
+      "sha256": "36351697b3ddc68ae24cd27d5908bed1aa2f2eb72d09b65cd11ecf097b5c9dc3"
     },
     "product": {
       "path": "docs/dev/archive/2026-10-18/plans/ui-product-completion.md",

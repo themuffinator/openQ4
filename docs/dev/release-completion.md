@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Next Game ends the final scoreboard early, 30 November 2026
+
+- **Next Game.** The summary at the end of a multiplayer match offers Next Game
+  where it offered Return to game. Choose it (Escape, or click it), press your
+  fire key, or type `ready`, and the prompt reads READY while chat shows who
+  is waiting. As in Quake II and Quake III, the next game starts once every
+  player has asked, or 10 seconds after the first one did, instead of always
+  sitting out the 30-second review. The scores stay up for at least 5 seconds,
+  and bots never hold it up.
+- **Servers.** On by default; `g_gameReviewReady 0` keeps the full
+  `g_gameReviewPause`. Next Game travels as the existing ready message, so
+  mixed versions keep playing together; on an older build, close the summary
+  and press fire.
+- **What to do.** Nothing.
+- Evidence: the retained summary native checks (Next Game on the back key,
+  READY once asked) and a hidden listen-server probe: `ready` one second into
+  the review moved to the next map at the five-second mark rather than after
+  30 seconds; with `g_gameReviewReady 0` it waited the full review.
+
 ## The menu pointer no longer sticks between screens, 30 November 2026
 
 - **Menu pointer.** When one menu screen handed over to the next, such as the

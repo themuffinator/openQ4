@@ -1295,6 +1295,7 @@ idMultiplayerGame::idMultiplayerGame() {
 	memset( serverDropInFlight, 0, sizeof( serverDropInFlight ) );
 	disconnectPauseHumans = 0;
 	disconnectPauseUsedMask = 0;
+	ResetReviewAdvance();
 	mapListTruncationWarned = false;
 	matchItemTimingFullWarned = false;
 	currentStatClientNum = -1;
@@ -10893,7 +10894,8 @@ idMultiplayerGame::Clear
 */
 void idMultiplayerGame::Clear() {
 	ResetVoiceState();
-	
+	ResetReviewAdvance();
+
 	int		i;
 	UpdateArenaSoundPause( false );
 
@@ -19042,6 +19044,8 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 	}
 	publish( "mp.summary.my_team", local != NULL && team && local->team == TEAM_STROGG ? "1" : "0" );
 	publish( "mp.summary.channels", team ? "1" : "0" );
+	// Next Game, once asked, shows READY until the review ends.
+	publish( "mp.summary.advance_sent", localReviewAdvanceSent ? "1" : "0" );
 }
 
 /*
@@ -22041,6 +22045,16 @@ const char* idMultiplayerGame::HandleGuiCommands( const char *_menuCommand ) {
 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
 			return NULL;
 		} else if (	!idStr::Icmp( cmd, "close" ) ) {
+			DisableMenu( );
+			return NULL;
+		} else if ( !idStr::Icmp( cmd, "nextGame" ) ) {
+			// openQ4: the summary card's Next Game asks for the next game and
+			// keeps the scores up. With no review left to end, it closes the
+			// summary as Return to Game did.
+			if ( currentMenu == 3 && gameState != NULL && gameState->GetMPGameState() == GAMEREVIEW ) {
+				SendReviewAdvance();
+				continue;
+			}
 			DisableMenu( );
 			return NULL;
 		} else if ( !idStr::Icmp( cmd, "arenaPause" ) ) {
@@ -25780,6 +25794,130 @@ void idMultiplayerGame::Broadcaster_f( const idCmdArgs &args ) {
 // openQ4 BEGIN
 /*
 ================
+idMultiplayerGame::ResetReviewAdvance
+
+Next Game: the end-of-match review ends early once its players want to move
+on, the way a fire press left a Quake II or Quake III intermission. Every
+human player in the game has a say; bots have none. A trigger still held
+from the match does not count until it is released, so the last shot of a
+match cannot skip its scores.
+================
+*/
+static const int REVIEW_ADVANCE_GRACE_MSEC = 5000;	// Quake III's minimum intermission
+static const int REVIEW_ADVANCE_WAIT_MSEC = 10000;	// after the first player asks
+
+static idCVar g_gameReviewReady( "g_gameReviewReady", "1", CVAR_GAME | CVAR_BOOL | CVAR_ARCHIVE,
+	"end-of-match review: 1 lets players skip ahead with fire or Next Game; the review ends when every player "
+	"asks, or ten seconds after the first, never before five seconds; 0 always waits g_gameReviewPause" );
+
+void idMultiplayerGame::ResetReviewAdvance( void ) {
+	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+		reviewAdvanceReady[ i ] = false;
+		reviewAdvanceHeld[ i ] = true;
+	}
+	reviewAdvanceStartTime = gameLocal.time;
+	reviewAdvanceFirstTime = 0;
+	localReviewAdvanceSent = false;
+}
+
+/*
+================
+idMultiplayerGame::ServerMarkReviewReady
+================
+*/
+void idMultiplayerGame::ServerMarkReviewReady( int clientNum ) {
+	if ( gameLocal.isClient || clientNum < 0 || clientNum >= MAX_CLIENTS || reviewAdvanceReady[ clientNum ] ||
+		!g_gameReviewReady.GetBool() || IsArenaCampaignMatch() ||
+		gameState == NULL || gameState->GetMPGameState() != GAMEREVIEW || !playerState[ clientNum ].ingame ) {
+		return;
+	}
+	idEntity *ent = gameLocal.entities[ clientNum ];
+	if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ||
+		!MPIsHumanMatchParticipant( static_cast<idPlayer *>( ent ) ) ) {
+		return;
+	}
+	reviewAdvanceReady[ clientNum ] = true;
+	if ( reviewAdvanceFirstTime == 0 ) {
+		reviewAdvanceFirstTime = gameLocal.time;
+	}
+	gameLocal.Printf( "review: client %d is ready for the next game\n", clientNum );
+	gameLocal.ServerSendChatMessage( -1, "server", "#str_233992",
+		gameLocal.userInfo[ clientNum ].GetString( "ui_name", "a player" ) );
+}
+
+/*
+================
+idMultiplayerGame::ServerReviewAdvanceTime
+
+The review's deadline, brought forward for the players who asked: at once
+when all of them have, REVIEW_ADVANCE_WAIT_MSEC after the first otherwise,
+and never sooner than the grace (and Tourney's brackets) allow. The game
+state is networked, so every client's clock shows the new deadline.
+================
+*/
+int idMultiplayerGame::ServerReviewAdvanceTime( int deadline ) {
+	if ( gameLocal.isClient || !g_gameReviewReady.GetBool() || IsArenaCampaignMatch() || gameLocal.usercmds == NULL ) {
+		return deadline;
+	}
+	int players = 0;
+	int ready = 0;
+	for ( int i = 0; i < gameLocal.numClients && i < MAX_CLIENTS; i++ ) {
+		idEntity *ent = gameLocal.entities[ i ];
+		if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) || !playerState[ i ].ingame ||
+			!MPIsHumanMatchParticipant( static_cast<idPlayer *>( ent ) ) ) {
+			reviewAdvanceReady[ i ] = false;
+			reviewAdvanceHeld[ i ] = true;
+			continue;
+		}
+		const bool pressed = ( gameLocal.usercmds[ i ].buttons & BUTTON_ATTACK ) != 0;
+		if ( pressed && !reviewAdvanceHeld[ i ] ) {
+			ServerMarkReviewReady( i );
+		}
+		reviewAdvanceHeld[ i ] = pressed;
+		players++;
+		if ( reviewAdvanceReady[ i ] ) {
+			ready++;
+		}
+	}
+	if ( players == 0 || ready == 0 ) {
+		return deadline;
+	}
+	int earliest = reviewAdvanceStartTime + REVIEW_ADVANCE_GRACE_MSEC;
+	if ( gameLocal.gameType == GAME_TOURNEY ) {
+		earliest += 5000;	// the end brackets, as rvGameState::Run allows
+	}
+	const int wanted = ready == players ? gameLocal.time : reviewAdvanceFirstTime + REVIEW_ADVANCE_WAIT_MSEC;
+	return Min( deadline, Max( wanted, earliest ) );
+}
+
+/*
+================
+idMultiplayerGame::SendReviewAdvance
+
+The summary card's Next Game. It travels as the one-byte ready message,
+which the server reads as Next Game during the review.
+================
+*/
+void idMultiplayerGame::SendReviewAdvance( void ) {
+	idMultiplayerGame &mp = gameLocal.mpGame;
+	if ( !gameLocal.isMultiplayer || mp.gameState == NULL || mp.gameState->GetMPGameState() != GAMEREVIEW ) {
+		return;
+	}
+	mp.localReviewAdvanceSent = true;
+	if ( gameLocal.isClient ) {
+		idBitMsg outMsg;
+		byte msgBuf[ 32 ];
+		outMsg.Init( msgBuf, sizeof( msgBuf ) );
+		outMsg.WriteByte( GAME_RELIABLE_MESSAGE_READY );
+		outMsg.WriteByte( 1 );
+		networkSystem->ClientSendReliableMessage( outMsg );
+	} else {
+		mp.ServerMarkReviewReady( gameLocal.localClientNum );
+	}
+}
+
+/*
+================
 idMultiplayerGame::ServerSetPlayerReady
 
 Authoritative ready state.  Quake 4 carried ready in the ui_ready userinfo
@@ -25797,6 +25935,17 @@ void idMultiplayerGame::ServerSetPlayerReady( int clientNum, bool isReady ) {
 	}
 
 	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return;
+	}
+
+	// The end-of-match review reads the same byte as Next Game. It is not
+	// match readiness (no revision, capability or evidence depends on it),
+	// so it takes managed matches and the spectators the review makes of
+	// everyone; an older server ignores it outside warm-up.
+	if ( gameState != NULL && gameState->GetMPGameState() == GAMEREVIEW ) {
+		if ( isReady ) {
+			ServerMarkReviewReady( clientNum );
+		}
 		return;
 	}
 
@@ -25857,6 +26006,15 @@ checkbox and the scoreboard icon still reflect the real state.
 void idMultiplayerGame::SendReady( bool isReady ) {
 	if ( !gameLocal.isMultiplayer ) {
 		gameLocal.Printf( "ready: only valid in multiplayer\n" );
+		return;
+	}
+
+	// During the end-of-match review, ready is Next Game.
+	rvGameState *state = gameLocal.mpGame.GetGameState();
+	if ( state != NULL && state->GetMPGameState() == GAMEREVIEW ) {
+		if ( isReady ) {
+			SendReviewAdvance();
+		}
 		return;
 	}
 
@@ -25926,6 +26084,11 @@ idMultiplayerGame::ReadyUp_f
 ================
 */
 void idMultiplayerGame::ReadyUp_f( const idCmdArgs &args ) {
+	rvGameState *state = gameLocal.mpGame.GetGameState();
+	if ( state != NULL && state->GetMPGameState() == GAMEREVIEW ) {
+		SendReady( true );
+		return;
+	}
 	SendReady( idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" ) != 0 );
 }
 // openQ4 END

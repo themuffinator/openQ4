@@ -2459,4 +2459,6 @@
 	"#str_233988"	"Enter a whole number from 1 to 99."
 	"#str_233989"	"How tough Horde's monsters are: their health, the damage they deal and how many each wave sends."
 	"#str_233990"	"The wave a Horde run begins at. A later wave starts the run with more and tougher Strogg."
+	"#str_233991"	"NEXT GAME"
+	"#str_233992"	"Ready for the next game: "
 }

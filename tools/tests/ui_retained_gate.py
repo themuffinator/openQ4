@@ -3523,7 +3523,7 @@ int main() {
         CHECK(s.guiRetainedMultiplayer == nullptr && card->state["card.tab"] == "0" && s.guiRetainedReleasing == nullptr);
         // The match summary takes the summary card, which opens on its first page
         // with the chat field at rest; its chat field asks the session to type,
-        // and Back is the summary's own close. The menu replacing the summary
+        // and Back is the summary's Next Game. The menu replacing the summary
         // retires the summary card and covers the menu with its own.
         static idUserInterface summary("guis/summary.gui"); summary = idUserInterface("guis/summary.gui"); summary.state["gameDraw"] = "1";
         gameObject.publish = [](idUserInterface* gui) { gui->SetStateInt("mp.protocol", 4); gui->SetStateBool("mp.cover_allowed", true); };
@@ -3539,9 +3539,13 @@ int main() {
         s.guiActive = &mpMenu; s.UpdateRetainedMultiplayer(); s.UpdateRetainedMultiplayer();
         CHECK(s.guiRetainedMultiplayer == card && !s.retainedMultiplayerSummary && !s.retainedSummaryTyping && !sheet->active);
         s.guiActive = &summary; s.UpdateRetainedMultiplayer(); CHECK(s.guiRetainedMultiplayer == sheet);
+        // Back over the summary is Next Game: during the review the game keeps
+        // the scores up; with no review left it closes the summary.
+        s.HandleRetainedSessionRequest(sheet, "mpClose");
+        CHECK(gameObject.guiCommands.back() == "nextGame" && s.guiActive == &summary && s.guiRetainedMultiplayer == sheet);
         gameObject.answer = [](const char*) -> const char* { return nullptr; };
         s.HandleRetainedSessionRequest(sheet, "mpClose");
-        CHECK(gameObject.guiCommands.back() == "close" && s.guiActive == nullptr && s.guiRetainedMultiplayer == nullptr &&
+        CHECK(gameObject.guiCommands.back() == "nextGame" && s.guiActive == nullptr && s.guiRetainedMultiplayer == nullptr &&
               sheet->named.back() == "release");
         s.HandleRetainedSessionRequest(card, "mpSummaryChat"); CHECK(s.summaryChats == 1);  // only over the summary
         s.guiRetainedReleasing = nullptr;

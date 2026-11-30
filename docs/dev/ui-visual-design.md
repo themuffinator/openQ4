@@ -3529,8 +3529,9 @@ card of section 14.18, never the stock's soft backing: the Escape card's
 construction and size over the softened view, opened on its SUMMARY tab with
 the chat field focused. The header holds the map, then the mode, the time to
 the next map in the value color and the score. The tab strip holds SUMMARY,
-STATISTICS and SCOREBOARD, and the prompt bar Return to game on the back
-button, Tabs and Select.
+STATISTICS and SCOREBOARD, and the prompt bar Next Game on the back
+button, Tabs and Select. Next Game (the fire key too) asks the server to end
+the review and keeps the card up; READY, dimmed, replaces it once asked.
 
 - **Result.** A header band across the page in the winners' color (olive for
   deathmatch, Tourney and a draw) holds the result in Marine: MARINE TEAM

@@ -2468,4 +2468,6 @@
 	"#str_233988"	"Inserisci un numero intero da 1 a 99."
 	"#str_233989"	"Quanto sono resistenti i mostri dell'Orda: la loro salute, i danni che infliggono e quanti ne manda ogni ondata."
 	"#str_233990"	"L'ondata da cui inizia una partita a Orda. Un'ondata successiva inizia con Strogg più numerosi e più forti."
+	"#str_233991"	"PARTITA SUCCESSIVA"
+	"#str_233992"	"Pronto per la partita successiva: "
 }
