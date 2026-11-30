@@ -234,6 +234,48 @@ probe placed the player near each scene. No route was played with player
 movement. The radio waits were checked only against the scenes the probes
 staged, and the lines have not been heard.
 
+## M05 revision 4 — 30 November 2026
+
+The user asked for Mitchell's unused bio-processing barks to play in his
+fighting, in his new voice. Eleven of revision 3's
+[unplaced lines](#not-placed) now play; the others stay unplaced for the
+reasons given there.
+
+- **His callouts and fight chatter** are spawn keys, not script:
+  `awakeningDialogueKeys` gives `$redshirt2` retail's new-enemy keys
+  (`lipsync_enemy_default1`, `_left1`, `_right1`, `_back1`, `_back2`) and
+  combat chatter (`lipsync_chatter_combat1` to `4`, with a 25-second
+  `chatter_rate_combat`), each set from one of his own recorded keys. The nine
+  lines and the keys are listed in
+  [Mitchell's combat callouts](voice-generation-breakdown.md#mitchells-combat-callouts-m05).
+  They apply to existing saves only from a fresh map start, since a save
+  keeps its spawn keys.
+- **Two lines at their scenes.** Fresh M05 starts compile
+  `maps/game/m05_bio.openq4-v4.script`: revision 3 and two edits
+  (`awakeningBioV4`). Off the service lift, Mitchell follows "What have they
+  done? How can the Strogg do this?" with "Nothing good happens to humans in
+  this place.", next in the writers' list, as he sets off after the player.
+  In the storage room he says "Check the door." a second before the first
+  wave's door opens; Burleson's "Die Strogg!" keeps its three seconds. A v1
+  to v3 save keeps its revision.
+
+`awakening_content_repairs.py` pins the rows, the rate, the readers in
+`AI_Announcements.cpp` and `AI.cpp`, and both edits. With the content present
+it checks that each combat row's line is one the script never speaks, that
+the wave anchor matches once and Mitchell is still left in the storage room,
+and that both scene lines are his in the writers' list, in its order,
+recorded, keyed on him and unplayed.
+
+Validation used the same hidden, soundless runtime as the callouts
+([evidence](voice-generation-breakdown.md#mitchells-combat-callouts-m05)):
+
+| Probe | Result |
+| --- | --- |
+| `v4` | "Mission corrections v4". The lift and storage functions, called from the console: "Nothing good happens to humans in this place." follows "What have they done?" by 2.9 s; "Check the door." plays 1 s into the first wave, and "Die Strogg!" 2.1 s after it. |
+| `storage` | Walked by console from the lift to the storage room, its defenders left alive: once they fell, the level started the first wave itself and Mitchell said "Check the door." |
+| `save_v3`, `load_v3` | A save made with the game module before this change (revision 3) restores with the candidate in a fresh process, recompiles `m05_bio.openq4-v3.script` with its eleven light threads, and resaves. |
+| `save_v4`, `load_v4` | A fresh revision 4 save restores, recompiles `m05_bio.openq4-v4.script`, keeps Mitchell's callout keys and their rate, and resaves. |
+
 ## Save and campaign boundaries
 
 Fresh starts compile corrected copies of the installed scripts into private
@@ -244,8 +286,8 @@ The harvester's installed animation frame callback deliberately keeps its
 original `m06b::TURRET_DEAD` flag; the corrected encounter waits for that flag.
 
 Saved corrected programs recompile the same virtual version, regardless of the
-fresh-start toggle. Fresh starts use v3 for M05 and MCC invasion, and v2 for MCC arrival. The
-v1/v2 generated script statements remain unchanged for their existing saves. Unknown
+fresh-start toggle. Fresh starts use v4 for M05, v3 for MCC invasion, and v2 for MCC arrival. The
+v1 to v3 generated script statements remain unchanged for their existing saves. Unknown
 source anchors, a changed world callback, or a mapper's
 map sidecar leave the original mission in control. Missing source on a corrected
 save fails its load instead of substituting a different suspended program.
@@ -257,7 +299,8 @@ format is unchanged. The third review leaves both v1 and v2 script statements
 unchanged. AI improvements apply to existing saves; restart a map to adopt its
 corrected entity panels, lights and monitor assignments. Restart MCC invasion
 to adopt the v3 delayed-activation guard, and M05 to adopt its revision 3
-(Mitchell after the lift, the stinger, Tak's radio and Toalson's persona).
+(Mitchell after the lift, the stinger, Tak's radio and Toalson's persona) and
+revision 4 (Mitchell's callouts and his two scene lines).
 
 ## Validation
 

@@ -392,10 +392,20 @@ Completion substeps must keep three forms of evidence distinct:
   Markswell presses Dekard on the m03 cargo fire with a new line. Open: the
   two m08 lines recorded but undeclared need their words. See
   [Every character's sounds, checked](../voice-generation-breakdown.md#every-characters-sounds-checked-29-november-2026).
+  m03 gunship chatter, 30 November (user's choice): the battle's unplayed
+  launch calls, praise, kill calls and missile nags play on its own state
+  (spawner `call` hook, kill counters, waves) from openQ4's m03 script. See
+  [The gunship's chatter](../voice-generation-breakdown.md#the-gunships-chatter-m03).
+  Mitchell's m05 barks, 30 November (user's request): nine unused callouts as
+  retail marines' new-enemy and combat-chatter keys on `$redshirt2`, and
+  "Nothing good happens..." and "Check the door." at their scenes in M05
+  revision 4; seven earlier drafts of the Strauss scenes stay unplaced. Probed
+  in the storage-room fight, both voices, v3 and v4 saves. See
+  [Mitchell's combat callouts](../voice-generation-breakdown.md#mitchells-combat-callouts-m05).
   m01 combat barks, 30 November (user's request): 29 unplayed trench lines
   become the squad's combat chatter in both m01 maps, with turret calls and
   Tak's kill line; the rest have no scene and are listed as left out. See
-  [The m01 squad's combat barks](../voice-generation-breakdown.md#the-m01-squads-combat-barks-30-november-2026).
+  [The m01 squad's combat barks](../voice-generation-breakdown.md#the-m01-squads-combat-barks).
   M09 frost, 21 November (hidden, input-free, Normal, OpenGL): all three
   freezing-fog slabs move on the map's schedule, hurt once they reach head height,
   ignore armour, and respond to their second-stage triggers; crouching clears the

@@ -79,6 +79,35 @@ static const awakeningDialogueKey_t awakeningDialogueKeys[] = {
 	{ "maps/game/m08_cryofac",				"navajas",			"lipsync_nava_smrttak",		"lipsync_nava_smarttak" },
 	{ "maps/game/m08_cryofac",				"navajas",			"lipsync_nava_whathll",		"lipsync_nava_whathellgo" },
 	{ "maps/game/m08_cryofac",				"tak",				"lipsync_tak_deathscrm",	"lipsync_tak_die" },
+	// Mitchell's combat callouts in bio-processing: recorded and keyed on him,
+	// but his persona drops the retail marine voice set (lipsync_marine_act1_3
+	// is commented out), so he had no callouts and nothing spoke these. The
+	// keys are the ones retail's marines are given: first sight of a new
+	// enemy, with the player or a squadmate beside him, called left, right,
+	// behind or plain (idAI::AnnounceNewEnemy), and timed combat chatter
+	// (idAI::UpdateChatter, rate below). Only redshirt2: mitchell_to_die is
+	// the Pain Lord cutscene's, where a callout would talk over the scene.
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_enemy_default1",	"lipsync_mitch_theycom" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_enemy_left1",		"lipsync_mitch_tolft" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_enemy_right1",		"lipsync_mitch_comingin" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_enemy_back1",		"lipsync_mitch_check6" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_enemy_back2",		"lipsync_mitch_theyflnk" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_chatter_combat1",	"lipsync_mitch_takeco" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_chatter_combat2",	"lipsync_mitch_covm" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_chatter_combat3",	"lipsync_mitch_underhvyfr" },
+	{ "maps/game/m05_bio",					"redshirt2",		"lipsync_chatter_combat4",	"lipsync_mitch_getdwn" },
+};
+
+typedef struct awakeningChatterRate_s {
+	const char *map;		// maps/game/<map>, without extension
+	const char *entity;		// the map entity given combat chatter above
+	const char *seconds;	// chatter_rate_combat: a line about this often, give or take a quarter
+} awakeningChatterRate_t;
+
+// idAI::UpdateChatter says nothing without a rate. Retail's quickest chatterers
+// grunt every 4 to 9 seconds; a squadmate's words would grate at that pace.
+static const awakeningChatterRate_t awakeningChatterRates[] = {
+	{ "maps/game/m05_bio",	"redshirt2",	"25" },
 };
 
 // m01's script sets the squad's talk replies to the names of other keys
@@ -123,6 +152,21 @@ void Awakening_RestoreDialogueKeys( idDict &args ) {
 		}
 		args.Set( line.key, recorded );
 		gameLocal.DPrintf( "Awakening: '%s' speaks '%s' as '%s'\n", name, line.key, recorded );
+	}
+	for ( int i = 0; i < (int)( sizeof( awakeningChatterRates ) / sizeof( awakeningChatterRates[ 0 ] ) ); i++ ) {
+		const awakeningChatterRate_t &rate = awakeningChatterRates[ i ];
+		if ( idStr::Icmp( name, rate.entity ) != 0 || args.FindKey( "chatter_rate_combat" ) != NULL ||
+			args.MatchPrefix( "lipsync_chatter_combat" ) == NULL ) {
+			continue;
+		}
+		if ( !map.Length() ) {
+			map = gameLocal.GetMapName();
+			map.BackSlashesToSlashes();
+			map.StripFileExtension();
+		}
+		if ( map.Icmp( rate.map ) == 0 ) {
+			args.Set( "chatter_rate_combat", rate.seconds );
+		}
 	}
 }
 

@@ -972,7 +972,112 @@ stays silent for it. `install` now takes such a line (`like`, its caption, its
 mouth shapes from its letters), and the campaign repairs load it with the
 level. Probed: lighting the fire plays both reminders in order.
 
-## The m01 squad's combat barks (30 November 2026)
+### The gunship's chatter (m03)
+
+**User's choice (30 November 2026)** from the unplayed lines: the gunship
+battle's chatter. The alpha recorded it and played little: Tak's clock calls,
+Markswell's praise and orders, Darnell's kill calls, the missile nags.
+`oq4_m03::gunshipChatter` and its helpers play them on the battle's own state,
+all in openQ4's m03 script; the alpha's program is untouched.
+
+- **Tak calls launches.** The campaign repairs give each of the 24 spawners a
+  `call` key (the alpha leaves it unset), `oq4_m03::shipLaunching`, which runs
+  before the alpha's own `call_spawned`. When the ship really launches (its
+  path flag `SPLINE_n_COMPLETED` is set), Tak calls its direction from the
+  spawner's HUD compass: "Incoming, 12 o'clock!", "Targets at 2 o'clock!",
+  "Flyers at 3 o'clock!", "Inbound, 5 o'clock!", "Flyers on our 6!", "Contact,
+  8 o'clock!", "Flyers, 9 o'clock!", "Contact, 10 o'clock!", and "Destroyers at
+  2 / 10 o'clock high!" for every bomber; at most every 12 seconds, half the
+  time, for fighters.
+- **Kills.** The wave counter rises as ships launch and falls only as they die;
+  the player's kills raise `TOTAL_PLAYER_KILLS`. About a third of the player's
+  kills earn Markswell's praise in turn ("Good shot Dekard!", "Nice shot
+  Dekard!", "Dekard, well done!", "Good job Dekard."), at most every 25
+  seconds; about a third of the gunners' kills earn Darnell's "I got a lock.
+  Strogg down." ("Destroyer down." in the bomber waves) or Markswell's "Nice
+  shooting gunners!", at most every 30. A reaction waits up to 6 seconds for a
+  quiet radio.
+- **Waves.** "Gunners, fire at will!" as the first wave begins; Darnell's
+  "Cannons are useless, I'm switching to missiles." in the first bomber wave;
+  in a bomber wave with no kill of the player's for 40 seconds, Markswell's
+  "Dekard, use your guided missiles!" (Tak's missile question in wave 5), then
+  Navajas's jibe 20 seconds later.
+- **Restraint.** Every line waits for both radios to be quiet, starts at least
+  6 seconds after the last one, and none plays before the battle, during the
+  cinematics or during the fires, the ammo jam and the engine restart.
+- Darnell's three lines move to the radio preset: they play on the pilot radio,
+  as his scripted feedback lines do (re-processed from his takes).
+
+Probed hidden with the player seated in the belly turret by script
+(`$player1.enterVehicle( $bottomgun )`): wave 1 plays the fire order, Tak's
+launch calls, Darnell's gunner-kill calls and Markswell's gunner praise; a
+player kill counted from the console earns his praise; the wave set to 4 from
+the console plays the missile switch, "Destroyer down." and both missile nags.
+The alpha's own Darnell feedback on a kill and its hull-damage calls do not
+check the radio, so now and then one starts over a chatter line.
+
+### Mitchell's combat callouts (m05)
+
+**Request (the user, 29 November 2026):** wire Mitchell's unused m05 barks
+into his fighting in bio-processing, so they play in his new voice. Of his 72
+re-voiced lines, 18 were recorded, keyed on him and played by nothing. A
+baseline probe confirms it: his m05 entity has none of the keys the game
+speaks in a fight. His persona drops the retail marine voice set
+(`lipsync_marine_act1_3` is commented out), so he made no callouts at all.
+
+- **Callouts, as retail's marines make them.** `awakeningDialogueKeys` gives
+  `$redshirt2` (Mitchell until his death scene) the keys the game reads, from
+  his own keys, so `Awakening_SwapRevoicedSounds` picks his voice or the
+  alpha's by `g_awakeningMitchellVoice`:
+  - on first sight of a new enemy, with the player or a squadmate beside him
+    (`idAI::AnnounceNewEnemy`, one chance in five, two seconds apart across the
+    squad): "To the left." (`lipsync_enemy_left1`), "Coming in from the
+    right." (`_right1`), "Check your six." and "They're trying to flank."
+    (`_back1`, `_back2`), otherwise "They're coming." (`_default1`);
+  - as fight chatter while he has an enemy (`idAI::UpdateChatter`, a line
+    about every 25 seconds, give or take a quarter, never over his own
+    speech): "Take cover.", "Cover me.", "I'm under heavy fire." and "Get
+    down!" (`lipsync_chatter_combat1-4`; `awakeningChatterRates` sets
+    `chatter_rate_combat`, which the game needs, only for a speaker given
+    chatter and only where the content sets none).
+  - `$mitchell_to_die` gets none: he lives only for the Pain Lord's cutscene,
+    where a callout would talk over the scene.
+- **Two lines at their scenes**, in M05 revision 4
+  ([register](awakening-m05-m06.md#m05-revision-4--30-november-2026)):
+  "Nothing good happens to humans in this place.", which the writers' list
+  puts directly after "What have they done? How can the Strogg do this?" off
+  the service lift, and "Check the door." as the storage room's first wave is
+  released through a door.
+- **Left unplaced, seven earlier drafts of the Strauss scenes:** "There's
+  Strauss, we need to try and get him down", "Dekard, try to stop or slow down
+  this machine!", "Arrghh... It won't budge", "I can't get him out!", "We need
+  to follow him! Let's go Dekard!", "There's Strauss." and "It's got to let
+  out somewhere!". The level plays the final takes of the same beats ("There's
+  Strauss, we need to get down there!", "Damnit, I can't stop this machine!",
+  "This machine has to let out somewhere, we need to follow him", "I should be
+  able to open this door so we can follow him"); the drafts would say each
+  thing twice.
+
+Validation, hidden Windows x64 OpenGL client with no sound device
+(`ALSOFT_DRIVERS=null`, `s_noSound 0`, `s_volume 0`), the setting given on
+every launch. Runtime `.tmp/runtime/awakening-m05`: client and packs from
+`.install` of 29 November 23:35, candidate game module SHA-256 `226f24df…`.
+Logs are in `.tmp/m05-mitchell/`.
+
+| Probe | Result |
+| --- | --- |
+| `baseline_keys` | The game module before the change: `$redshirt2` has none of the nine keys, and `openq4_testSpeak` reports each one missing. |
+| `keys_on` | Each key is restored at spawn (`'redshirt2' speaks 'lipsync_enemy_left1' as 'oq4_vo_mitch_tolft'`) and plays his new take; `chatter_rate_combat` is 25; `$mitchell_to_die` has none of them. |
+| `keys_off` | `g_awakeningMitchellVoice 0`: the same nine play the alpha's `vo_mitch_*`, with no missing-sample tone. |
+| `storage` | The level's own fight. From the lift through the Viper meeting to the storage room, its first defenders left alive: "They're trying to flank." on first sight of an enemy, "Cover me." 25 s later, "Check the door." as the level released the first wave, then fight chatter 24 to 31 s apart. Mitchell fell to 230 health and recovered. |
+| `v4` | Revision 4's two lines play: "Nothing good happens to humans in this place." 2.9 s after "What have they done?", and "Check the door." 1 s into the first wave, with Burleson's "Die Strogg!" 2.1 s later. |
+
+The warnings are the baseline's. **Limits.** Nothing has been listened to.
+The new-enemy callouts follow retail's one chance in five, so the live fight
+produced one; the keys probe plays the other four. The probe moved the player
+by console, not on foot.
+
+### The m01 squad's combat barks
 
 **Request (the user):** wire the squad's unused trench barks into the fighting
 in both m01 maps, so they play in the new voices. The trench maps record about

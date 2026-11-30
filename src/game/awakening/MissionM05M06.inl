@@ -183,6 +183,24 @@ static const awakeningMissionCorrection_t awakeningBioV3[] = {
 	  "\t\topenq4_takTracksStrauss( \"vo_tak_straussdsnt\" );" },
 };
 
+// Revision 4 (30 November 2026), applied over revision 3. Fresh starts only;
+// v1 to v3 saves keep theirs. Two of Mitchell's recorded lines that nothing
+// played, at the moments the writers' list and the level give them.
+static const awakeningMissionCorrection_t awakeningBioV4[] = {
+	// The writers' list follows "What have they done? How can the Strogg do
+	// this?" off the service lift with "Nothing good happens to humans in this
+	// place." He says it as he sets off after the player.
+	{ "\t\t\taiSpeakWait( $redshirt2, \"lipsync_mitch_whatdonestrg\" );\n\t\t}",
+	  "\t\t\taiSpeakWait( $redshirt2, \"lipsync_mitch_whatdonestrg\" );\n"
+	  "\t\t\taiSpeak( $redshirt2, \"lipsync_mitch_nothinggd\" );\n\t\t}" },
+	// The storage room's first wave comes through a door two seconds after its
+	// relay. "Check the door." comes before it opens; Burleson's "Die Strogg!"
+	// keeps its three seconds.
+	{ "\t\tsys.trigger( $relay_alamo_wave_1 );\n\t\t\n\t\tsys.wait( 3 );",
+	  "\t\tsys.trigger( $relay_alamo_wave_1 );\n\t\t\n\t\tsys.wait( 1 );\n"
+	  "\t\taiSpeak( $redshirt2, \"lipsync_mitch_chkdoor\" );\n\t\tsys.wait( 2 );" },
+};
+
 static bool Awakening_CorrectTeleporterV2( idStr &source, const char *flag, const char *monitor,
 	const char *spin, const char *core, const char *broken, const char *spawner ) {
 	const idStr entry = va( "void %s()\n\t{", monitor );
@@ -216,10 +234,13 @@ static const awakeningMissionCorrection_t awakeningInvasionV3[] = {
 static bool Awakening_LoadM05M06Script( const char *filename, idStr &source ) {
 	idStr file = filename;
 	file.BackSlashesToSlashes();
-	const bool bioVersion3 = file.Icmp( "maps/game/m05_bio.openq4-v3.script" ) == 0;
+	const bool bioVersion4 = file.Icmp( "maps/game/m05_bio.openq4-v4.script" ) == 0;
+	const bool bioVersion3 = bioVersion4 || file.Icmp( "maps/game/m05_bio.openq4-v3.script" ) == 0;
 	const bool version3 = bioVersion3 || file.Icmp( "maps/game/m06_mcc_invasion.openq4-v3.script" ) == 0;
 	const bool version2 = version3 || file.Find( ".openq4-v2.script", false ) >= 0;
-	if ( version3 ) {
+	if ( bioVersion4 ) {
+		file.Replace( ".openq4-v4.script", ".openq4-v1.script" );
+	} else if ( version3 ) {
 		file.Replace( ".openq4-v3.script", ".openq4-v1.script" );
 	} else if ( version2 ) {
 		file.Replace( ".openq4-v2.script", ".openq4-v1.script" );
@@ -243,6 +264,10 @@ static bool Awakening_LoadM05M06Script( const char *filename, idStr &source ) {
 		}
 		if ( bioVersion3 && !Awakening_CorrectSource( level, awakeningBioV3,
 				sizeof( awakeningBioV3 ) / sizeof( awakeningBioV3[0] ) ) ) {
+			return false;
+		}
+		if ( bioVersion4 && !Awakening_CorrectSource( level, awakeningBioV4,
+				sizeof( awakeningBioV4 ) / sizeof( awakeningBioV4[0] ) ) ) {
 			return false;
 		}
 		source = boss + "\n" + level;
@@ -302,7 +327,7 @@ void Awakening_PrepareM05M06( idDict &worldArgs ) {
 	if ( fileSystem->ReadFile( map + ".script", NULL, NULL ) > 0 ) {
 		return;
 	}
-	const int versionNumber = ( map.Icmp( "maps/game/m06_mcc_invasion" ) == 0 || map.Icmp( "maps/game/m05_bio" ) == 0 ) ? 3 : 2;
+	const int versionNumber = map.Icmp( "maps/game/m05_bio" ) == 0 ? 4 : map.Icmp( "maps/game/m06_mcc_invasion" ) == 0 ? 3 : 2;
 	idStr version = map + va( ".openq4-v%d.script", versionNumber );
 	idStr source;
 	if ( !Awakening_LoadM05M06Script( version, source ) ) {
