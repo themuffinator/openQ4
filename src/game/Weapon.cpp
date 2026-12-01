@@ -3507,8 +3507,12 @@ void rvWeapon::UpdateCrosshairGUI( idUserInterface* gui ) const {
 	//gui->SetStateString ( "crossImage", spawnArgs.GetString ( "mtr_crosshair" ) );
 // RAVEN END
 	// openQ4: the animated crosshair draws the design itself, so the GUI's
-	// copy of it goes transparent while its windows keep choosing the cursor
-	gui->SetStateString( "crossColor", rvAnimatedCrosshair::CursorColor( g_crosshairCustom.GetBool() ? g_crosshairCustomFile.GetString() : spawnArgs.GetString( "mtr_crosshair" ) ) );
+	// copy of it goes transparent while its windows keep choosing the cursor.
+	// Looked up from the weapon's signals: a weapon can wear a design of its
+	// own in place of the picture it names.
+	crosshairSignals_t signals;
+	GetCrosshairSignals( signals );
+	gui->SetStateString( "crossColor", rvAnimatedCrosshair::CursorColor( signals ) );
 	gui->SetStateInt( "crossOffsetX", spawnArgs.GetInt( "crosshairOffsetX", "0" ) );
 	gui->SetStateInt( "crossOffsetY", spawnArgs.GetInt( "crosshairOffsetY", "0" ) );
  	gui->StateChanged( gameLocal.time );
@@ -3524,6 +3528,10 @@ nothing here is saved, sent or fed back into the weapon.
 */
 void rvWeapon::GetCrosshairSignals( crosshairSignals_t &signals ) const {
 	signals.design = g_crosshairCustom.GetBool() ? g_crosshairCustomFile.GetString() : spawnArgs.GetString( "mtr_crosshair" );
+	if ( !g_crosshairCustom.GetBool() ) {
+		signals.weaponClass = ( weaponDef != NULL ) ? weaponDef->GetName() : "";
+		signals.weaponDesign = spawnArgs.GetString( "animatedCrosshair" );
+	}
 	signals.weaponKey = ( owner != NULL ) ? owner->GetCurrentWeapon() + 1 : 0;
 	signals.raised = !wfl.hide && ( status == WP_READY || status == WP_OUTOFAMMO || status == WP_RELOAD || status == WP_FLASHLIGHT );
 	signals.rising = !wfl.hide && status == WP_RISING;

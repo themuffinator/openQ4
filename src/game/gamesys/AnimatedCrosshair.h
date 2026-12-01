@@ -18,6 +18,13 @@
 // the pilot climbs in, jolts with the hits the vehicle takes and dies with
 // its electrics.  The aim point itself never leaves the centre.
 //
+// The Awakening's guns borrow stock pictures in their defs; here they wear
+// designs of their own, drawn from strokes as the vehicles' are: the freeze
+// gun's ice crystal over its recharging cell, the goob gun's quivering blob
+// inside its five canisters, the core cannon's loaded spike between harpoon
+// barbs.  Its gauntlet, whose def names the shotgun's picture, gets the
+// gauntlet's design back.
+//
 // Retained interface only (ui_retained 1): the pieces are windows onto the
 // vector reconstructions of the stock crosshairs, which only that renderer
 // has.  The stock interface keeps the cursor GUI's picture.
@@ -54,6 +61,14 @@ struct crosshairSignals_t {
 	float			charge;				// 0..1 held charge, or -1 for a weapon that does not charge
 	float			spin;				// 0..1 barrel, drum or blade speed
 	float			lock;				// 0 nothing, below 1 acquiring, 1 locked
+	float			tank;				// 0..1 how full the weapon's own store is (a cell that recharges, fuel canisters), or -1
+
+	// The weapon in hand.  A weapon whose def borrows another weapon's picture
+	// (the Awakening's guns do) wears a design of its own, chosen by its def
+	// or named outright.  Empty under a custom crosshair: the player's choice
+	// is the design on every weapon.
+	const char *	weaponClass;		// the weapon's def name
+	const char *	weaponDesign;		// its def's "animatedCrosshair": a design named outright, "stock" for its picture, or ""
 
 	// A vehicle's gun.  Each vehicle wears a crosshair of its own, chosen by
 	// what the vehicle is and which of its guns this is, or named outright.
@@ -88,6 +103,9 @@ struct crosshairSignals_t {
 		charge = -1.0f;
 		spin = 0.0f;
 		lock = 0.0f;
+		tank = -1.0f;
+		weaponClass = "";
+		weaponDesign = "";
 		vehicle = false;
 		vehicleClass = "";
 		vehicleAmmo = "";
@@ -118,11 +136,10 @@ public:
 	// The color the cursor GUI's combat picture takes.  The animated crosshair
 	// draws that picture itself, so the GUI's copy goes transparent while its
 	// windows keep deciding when a combat crosshair is the one showing.  A
-	// design it does not animate keeps g_crosshairColor.
-	static const char *		CursorColor( const char *design );
-	// The same for a vehicle's gun, which may wear a design of its own in
-	// place of its picture.  stockColor is the color the picture takes when
-	// it shows; NULL is g_crosshairColor.
+	// design it does not animate keeps g_crosshairColor.  Looked up from the
+	// signals of the weapon in hand or the vehicle's gun, either of which may
+	// wear a design of its own in place of its picture.  stockColor is the
+	// color the picture takes when it shows; NULL is g_crosshairColor.
 	static const char *		CursorColor( const crosshairSignals_t &signals, const char *stockColor = NULL );
 
 	// true once after the option, or the interface it needs, changes

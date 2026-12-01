@@ -14,7 +14,8 @@
 	each shot holds that recharge back for FREEZEGUN_RECHARGE_DELAY ms, so a
 	sustained spray still drains it. Shader parm 6 on the view model is the
 	drained fraction of that charge (0 full, 1 empty): openQ4's override of
-	the coolant-tube material dims the tubes' glow with it.
+	the coolant-tube material dims the tubes' glow with it, and the animated
+	crosshair's ring of cells reads the same charge.
 
 ===============================================================================
 */
@@ -27,10 +28,12 @@ public:
 
 	virtual void			Spawn( void );
 	virtual void			Think( void );
+	virtual void			GetCrosshairDetail( crosshairSignals_t &signals ) const;
 	void					PreSave( void );
 	void					PostSave( void );
 
 private:
+	float					BatteryCharge( void ) const;
 	void					UpdateBatteryGlow( void );
 
 	float					shownDrain;	// last parm 6 written; not saved, rewritten after a load
@@ -96,13 +99,12 @@ void rvWeaponFreezeGun::PostSave( void ) {
 
 /*
 ================
-rvWeaponFreezeGun::UpdateBatteryGlow
+rvWeaponFreezeGun::BatteryCharge
+
+0..1 of the charge the battery recharges to.
 ================
 */
-void rvWeaponFreezeGun::UpdateBatteryGlow( void ) {
-	if ( viewModel == NULL ) {
-		return;
-	}
+float rvWeaponFreezeGun::BatteryCharge( void ) const {
 	float charge = 1.0f;
 	if ( ClipSize() ) {
 		charge = (float)AmmoInClip() / ClipSize();
@@ -114,7 +116,30 @@ void rvWeaponFreezeGun::UpdateBatteryGlow( void ) {
 			charge = (float)AmmoAvailable() / full;
 		}
 	}
-	const float drain = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, charge );
+	return idMath::ClampFloat( 0.0f, 1.0f, charge );
+}
+
+/*
+================
+rvWeaponFreezeGun::GetCrosshairDetail
+
+openQ4: see rvWeapon::GetCrosshairSignals
+================
+*/
+void rvWeaponFreezeGun::GetCrosshairDetail( crosshairSignals_t &signals ) const {
+	signals.tank = BatteryCharge();
+}
+
+/*
+================
+rvWeaponFreezeGun::UpdateBatteryGlow
+================
+*/
+void rvWeaponFreezeGun::UpdateBatteryGlow( void ) {
+	if ( viewModel == NULL ) {
+		return;
+	}
+	const float drain = 1.0f - BatteryCharge();
 	if ( drain != shownDrain ) {
 		shownDrain = drain;
 		viewModel->SetShaderParm( FREEZEGUN_SPARM_BATTERY, drain );

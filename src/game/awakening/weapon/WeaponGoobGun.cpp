@@ -19,7 +19,25 @@
 class WeaponGoobGun : public WeaponNapalmGun {
 public:
 	CLASS_PROTOTYPE( WeaponGoobGun );
+
+	virtual void			GetCrosshairDetail( crosshairSignals_t &signals ) const;
 };
 
 CLASS_DECLARATION( WeaponNapalmGun, WeaponGoobGun )
 END_CLASS
+
+/*
+================
+WeaponGoobGun::GetCrosshairDetail
+
+openQ4: see rvWeapon::GetCrosshairSignals.  The five canisters drain together
+with the clip, as the view model's do; without a clip (multiplayer) they show
+the ammunition against what the gun can carry.
+================
+*/
+void WeaponGoobGun::GetCrosshairDetail( crosshairSignals_t &signals ) const {
+	const int clipSize = ClipSize();
+	const int capacity = ( clipSize > 0 ) ? clipSize : GetMaxAmmo();
+	const int left = ( clipSize > 0 ) ? AmmoInClip() : AmmoAvailable();
+	signals.tank = ( capacity > 0 ) ? idMath::ClampFloat( 0.0f, 1.0f, (float)left / (float)capacity ) : -1.0f;
+}

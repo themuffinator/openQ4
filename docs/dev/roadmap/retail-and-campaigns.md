@@ -138,6 +138,13 @@ Completion substeps must keep three forms of evidence distinct:
   v1/v2 script statements remain unchanged.
   Focused encounter and restore evidence belongs there; full traversal remains
   part of this gate.
+  Progress, 1 December: the expansion's weapons wear animated crosshairs of
+  their own instead of borrowed stock pictures (freeze gun battery cells,
+  goob gun canisters and flamethrower, core cannon spike and scope; the
+  gauntlet gets its own design back). Captured hidden and input-free on
+  `game/airdefense1` under `q4xbase` from real fire, drain, recharge and
+  cycle plus held flame, reload, scope and empty states; per-frame cost at or
+  below the spinning hyperblaster's in the same run.
   Progress, 18 November: the menu switch between Quake 4 and The Awakening
   remounts in place (`idCommonLocal::RemountCampaign`) instead of reloading the
   engine; decl fingerprints after a switch match fresh starts in both

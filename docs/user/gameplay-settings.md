@@ -127,6 +127,15 @@ Each design also has its own behaviour:
 | Napalm launcher | The shot throws the splatter ring wide and a quarter turn round; it draws back in as the next charge comes up. |
 | Gauntlet | Three teeth turn round the disc while the blade spins. |
 
+**The Awakening's weapons** borrow other weapons' crosshairs in the expansion itself: the Freeze Gun the blaster's, the Goob Gun the rocket launcher's, the Core Cannon the grenade launcher's and its gauntlet the shotgun's. With Animated Crosshair on, each gets a design of its own:
+
+| Crosshair | What it shows |
+| --- | --- |
+| Freeze Gun | An ice crystal inside a ring of six cells, which are the self-charging battery. Holding the trigger pushes the crystal's arms out as the spray spreads and sends frost drifting off it. The cells go dark one by one as the spray drains the battery, frost over again in order as it recharges, flash when it is full and blink when it runs low. A flat battery shatters the crystal; it knits back together as the charge returns. |
+| Goob Gun | A quivering blob of goo inside the launcher's five canisters, which drain together with the clip and click a fifth of a turn with each shot. The blob wobbles like jelly on the shot and throws off drops, and a drip swells under it as the next charge comes up. Reloading bubbles the canisters full one after another; an empty gun's blob sags. With the flamethrower mod, aiming turns the blob into a flickering ring of flame that spits embers. |
+| Core Cannon | The loaded spike, poised over the aim point between two harpoon barbs, with drop marks underneath. The shot sends the spike down through the aim point and throws the barbs apart; the next spike slides into place as the cannon cycles, and flashes when it is ready. The scope stretches the barbs into marked hairlines and the drop marks into a ladder. With no spikes left, only a ghost of one remains and the barbs hang. |
+| Gauntlet | The gauntlet's own design, as above. |
+
 **Hits.** With the [hit marker](#hit-marker) on, its marks dock into the clear space of the design in hand, and the design keeps your crosshair colour with only a light cast of the hit's colour. With the marker off, the design takes the whole tint instead. A hit that lands while the design is folded away still draws its marks at full strength round the aim point.
 
 **Vehicles** wear crosshairs of their own. In stock Quake 4 most vehicle guns borrow an infantry weapon's crosshair, three of them the machinegun's; with Animated Crosshair on, each vehicle's gun gets its own design, drawn and animated the same way, and hits you land from a vehicle dock on it too:

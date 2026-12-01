@@ -70,6 +70,10 @@ typedef enum {
 	XH_NAPALM,
 	XH_GAUNTLET,
 	XH_CANNON,
+	// the Awakening's guns: drawn from strokes, as the vehicles' designs are
+	XH_FREEZE_GUN,
+	XH_GOOB_GUN,
+	XH_SPIKE_GUN,
 	// the vehicles' own: drawn from strokes, with no stock art behind them
 	XH_WALKER_MGUN,
 	XH_WALKER_ROCKETS,
@@ -87,9 +91,19 @@ typedef enum {
 
 static const xhDesign_t XH_FIRST_VEHICLE = XH_WALKER_MGUN;
 
+static const xhDesign_t XH_FIRST_STROKE = XH_FREEZE_GUN;
+
 static bool XH_IsVehicleDesign( xhDesign_t design ) {
 	return design >= XH_FIRST_VEHICLE && design < XH_DESIGN_COUNT;
 }
+
+// drawn from strokes: no stock art to find, and each stroke its own sheath
+static bool XH_IsStrokeDesign( xhDesign_t design ) {
+	return design >= XH_FIRST_STROKE && design < XH_DESIGN_COUNT;
+}
+
+// the freeze gun's cells as they recharge: ice forming
+static const idVec4	colorCrosshairFrost( 0.62f, 0.88f, 1.0f, 1.0f );
 
 // The Awakening's cockpit guns keep the expansion's own state colors
 static const idVec4	colorCockpitAcquire( 1.0f, 1.0f, 0.0f, 1.0f );
@@ -159,6 +173,9 @@ static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
 	{  6.0f, 0.60f, 13.5f, 24.5f, 1.0f },	// napalm launcher
 	{ 10.5f, 0.85f, 12.5f,  8.5f, 0.6f, 120.0f },	// gauntlet: three teeth
 	{  5.0f, 0.60f, 12.5f, 23.0f, 1.5f },	// vehicle cannon
+	{ 16.0f, 0.70f,  0.0f, 16.0f, 0.35f },	// freeze gun: marks outside the ring of cells
+	{ 10.5f, 0.60f,  0.0f, 20.5f, 1.2f },	// goob gun: marks between the blob and the canisters
+	{  8.0f, 0.80f,  0.0f, 19.0f, 1.4f },	// spike gun: marks off the axes the spike and barbs keep
 	{  5.5f, 0.60f,  0.0f, 15.0f, 0.6f, 0.0f, false, true },	// walker machinegun: marks inside the rails
 	{  5.5f, 0.55f,  0.0f, 18.0f, 1.2f, 60.0f, true, true },	// walker rocket pod: marks inside the salvo
 	{  9.0f, 0.80f,  0.0f, 26.0f, 1.5f },	// hover tank cannon: marks between the bars and the ladder
@@ -454,6 +471,10 @@ typedef struct xhState_s {
 	float				overheat;
 	float				friendly;
 	float				range;				// 0..1 out of reach
+
+	// a weapon's own store: the freeze gun's cell, the goob gun's canisters
+	float				tank;
+	bool				hasTank;
 } xhState_t;
 
 static xhState_t	xhState;
@@ -561,7 +582,7 @@ static float XH_Flicker( int slot, int time ) {
 
 /*
 ================
-XH_DesignForMaterial
+XH_ClassifyMaterial
 ================
 */
 static xhDesign_t XH_ClassifyMaterial( const char *name ) {
@@ -678,6 +699,59 @@ static xhDesign_t XH_ClassifyVehicle( const char *vehicleClass, const char *ammo
 
 /*
 ================
+XH_ClassifyWeapon
+
+The crosshair a weapon in hand wears in place of its picture.  The
+Awakening's guns borrow stock pictures (the freeze gun the blaster's, the
+goob gun the rocket launcher's, the core cannon the grenade launcher's), so
+the design goes by the weapon's def; its gauntlet names the shotgun's picture
+and gets the gauntlet's design back.  A def can name a design outright with
+"animatedCrosshair", or "stock" for its own picture.
+================
+*/
+static xhDesign_t XH_ClassifyWeapon( const char *weaponClass, const char *named ) {
+	static const struct {
+		const char *	name;
+		xhDesign_t		design;
+	} names[] = {
+		{ "freeze_gun",		XH_FREEZE_GUN },
+		{ "goob_gun",		XH_GOOB_GUN },
+		{ "spike_gun",		XH_SPIKE_GUN },
+		{ "gauntlet",		XH_GAUNTLET }
+	};
+	// weapon def prefix: the multiplayer defs add "_mp"
+	static const struct {
+		const char *	weapon;
+		xhDesign_t		design;
+	} fitted[] = {
+		{ "weapon_freezegun",	XH_FREEZE_GUN },
+		{ "weapon_goobgun",		XH_GOOB_GUN },
+		{ "weapon_spikegun",	XH_SPIKE_GUN },
+		{ "weapon_gauntlet",	XH_GAUNTLET }
+	};
+
+	if ( named != NULL && named[ 0 ] != '\0' ) {
+		for ( int i = 0; i < (int)( sizeof( names ) / sizeof( names[ 0 ] ) ); i++ ) {
+			if ( !idStr::Icmp( named, names[ i ].name ) ) {
+				return names[ i ].design;
+			}
+		}
+		// "stock", or a name this build does not know: the picture's design
+		return XH_NONE;
+	}
+	if ( weaponClass == NULL || weaponClass[ 0 ] == '\0' ) {
+		return XH_NONE;
+	}
+	for ( int i = 0; i < (int)( sizeof( fitted ) / sizeof( fitted[ 0 ] ) ); i++ ) {
+		if ( !idStr::Icmpn( weaponClass, fitted[ i ].weapon, idStr::Length( fitted[ i ].weapon ) ) ) {
+			return fitted[ i ].design;
+		}
+	}
+	return XH_NONE;
+}
+
+/*
+================
 XH_LookupDesign
 
 The weapon in hand names the same design frame after frame, so the last
@@ -687,6 +761,8 @@ a search.
 */
 typedef struct xhDesignCache_s {
 	idStr				name;
+	idStr				weaponClass;
+	idStr				weaponDesign;
 	idStr				vehicleClass;
 	idStr				vehicleAmmo;
 	idStr				vehicleDesign;
@@ -697,41 +773,35 @@ typedef struct xhDesignCache_s {
 } xhDesignCache_t;
 static xhDesignCache_t xhDesignCache;
 
-static const xhDesignCache_t &XH_LookupDesign( const char *name, bool vehicle, const char *vehicleClass, const char *vehicleAmmo, const char *vehicleDesign ) {
+static const xhDesignCache_t &XH_LookupDesign( const crosshairSignals_t &signals ) {
 	xhDesignCache_t &cache = xhDesignCache;
-	if ( name == NULL ) {
-		name = "";
-	}
-	if ( !vehicle ) {
-		vehicleClass = vehicleAmmo = vehicleDesign = "";
-	}
-	vehicleClass = ( vehicleClass != NULL ) ? vehicleClass : "";
-	vehicleAmmo = ( vehicleAmmo != NULL ) ? vehicleAmmo : "";
-	vehicleDesign = ( vehicleDesign != NULL ) ? vehicleDesign : "";
-	if ( !cache.valid || cache.vehicle != vehicle || cache.name.Icmp( name ) != 0 || cache.vehicleClass.Icmp( vehicleClass ) != 0 ||
-		 cache.vehicleAmmo.Icmp( vehicleAmmo ) != 0 || cache.vehicleDesign.Icmp( vehicleDesign ) != 0 ) {
+	const bool vehicle = signals.vehicle;
+	const char *name = ( signals.design != NULL ) ? signals.design : "";
+	const char *weaponClass = ( !vehicle && signals.weaponClass != NULL ) ? signals.weaponClass : "";
+	const char *weaponDesign = ( !vehicle && signals.weaponDesign != NULL ) ? signals.weaponDesign : "";
+	const char *vehicleClass = ( vehicle && signals.vehicleClass != NULL ) ? signals.vehicleClass : "";
+	const char *vehicleAmmo = ( vehicle && signals.vehicleAmmo != NULL ) ? signals.vehicleAmmo : "";
+	const char *vehicleDesign = ( vehicle && signals.vehicleDesign != NULL ) ? signals.vehicleDesign : "";
+	if ( !cache.valid || cache.vehicle != vehicle || cache.name.Icmp( name ) != 0 ||
+		 cache.weaponClass.Icmp( weaponClass ) != 0 || cache.weaponDesign.Icmp( weaponDesign ) != 0 ||
+		 cache.vehicleClass.Icmp( vehicleClass ) != 0 || cache.vehicleAmmo.Icmp( vehicleAmmo ) != 0 ||
+		 cache.vehicleDesign.Icmp( vehicleDesign ) != 0 ) {
 		cache.name = name;
 		cache.vehicle = vehicle;
+		cache.weaponClass = weaponClass;
+		cache.weaponDesign = weaponDesign;
 		cache.vehicleClass = vehicleClass;
 		cache.vehicleAmmo = vehicleAmmo;
 		cache.vehicleDesign = vehicleDesign;
-		cache.design = vehicle ? XH_ClassifyVehicle( vehicleClass, vehicleAmmo, vehicleDesign ) : XH_NONE;
+		cache.design = vehicle ? XH_ClassifyVehicle( vehicleClass, vehicleAmmo, vehicleDesign ) : XH_ClassifyWeapon( weaponClass, weaponDesign );
 		if ( cache.design == XH_NONE ) {
 			cache.design = XH_ClassifyMaterial( name );
 		}
-		// the vehicles' own designs are strokes: they have no art to find
-		cache.material = ( cache.design != XH_NONE && !XH_IsVehicleDesign( cache.design ) ) ? declManager->FindMaterial( name ) : NULL;
+		// the designs drawn from strokes have no art to find
+		cache.material = ( cache.design != XH_NONE && !XH_IsStrokeDesign( cache.design ) ) ? declManager->FindMaterial( name ) : NULL;
 		cache.valid = true;
 	}
 	return cache;
-}
-
-static const xhDesignCache_t &XH_LookupDesign( const crosshairSignals_t &signals ) {
-	return XH_LookupDesign( signals.design, signals.vehicle, signals.vehicleClass, signals.vehicleAmmo, signals.vehicleDesign );
-}
-
-static xhDesign_t XH_DesignForMaterial( const char *name ) {
-	return XH_LookupDesign( name, false, NULL, NULL, NULL ).design;
 }
 
 /*
@@ -802,6 +872,8 @@ typedef struct xhFrame_s {
 	float	overheat;
 	float	friendly;
 	float	range;			// out of reach
+	float	tank;			// how full the weapon's own store is
+	bool	hasTank;
 } xhFrame_t;
 
 static idVec4 XH_Ink( const xhCanvas &canvas, const xhFrame_t &f, float alpha ) {
@@ -1918,6 +1990,318 @@ static void XH_DrawVehicle( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t des
 /*
 ===============================================================================
 
+	The Awakening's guns.
+
+	The expansion's new weapons borrow stock pictures in their defs, so they
+	wear designs of their own here.  Drawn from strokes, as the vehicles'
+	designs are, and the same way: every sheath first, then the ink.
+
+===============================================================================
+*/
+
+/*
+================
+XH_DrawFreezeGun
+
+An ice crystal inside a ring of six cells.  The crystal grows its arms as the
+gun comes up; held fire pushes its arms out as the bolts spread, and frost
+drifts out between them.  The arms come to rest while the spray runs, so
+only the frost and the draining cell are drawn anew each frame.  The cells are the battery:
+they go dark from the last as the spray drains it, freeze over again one
+after another as it recharges, and flash when it is full again.  A flat
+battery shatters the crystal at its barbs; it knits back together as the
+charge returns.
+================
+*/
+static void XH_DrawFreezeGun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4	ink = XH_Ink( canvas, f, f.open );
+	const float		shatter = XH_EaseInOut( f.empty );
+	const float		squeeze = 1.0f - 0.08f * f.punch;
+	const float		flare = f.sustain;
+	const float		turn = -30.0f * ( 1.0f - f.slide );
+	const float		root = 2.6f * squeeze * f.slide;
+	const float		knee = 6.4f * squeeze * f.slide;
+	const float		tip = 10.6f * squeeze * f.slide;
+	const float		barb = 2.7f * Max( 0.0f, f.seat );
+	const float		barbAngle = DEG2RAD( 40.0f );
+	const float		bc = idMath::Cos( barbAngle );
+	const float		bs = idMath::Sin( barbAngle );
+
+	for ( int i = 0; i < 6; i++ ) {
+		const idVec2	along = xhCanvas::Bearing( turn + 60.0f * (float)i );
+		const idVec2	across( -along.y, along.x );
+		// broken at the barbs, each outer half drifting off a little askew
+		const idVec2	drift = ( along * ( 1.8f + 0.7f * XH_Flicker( i, 0 ) ) + across * ( 0.9f * XH_Flicker( i + 6, 0 ) ) ) * shatter;
+		// the spray: each arm pushed out along itself
+		const float		push = 1.6f * flare;
+		const idVec2	kneePoint = along * ( knee + push );
+
+		if ( shatter > 0.001f ) {
+			XH_Stroke( canvas, along * ( root + push ), kneePoint - along * ( 0.5f * shatter ), 1.5f, ink );
+			XH_Stroke( canvas, kneePoint + drift, along * ( tip + push ) + drift, 1.5f, ink );
+		} else {
+			// whole: one stroke, not two
+			XH_Stroke( canvas, along * ( root + push ), along * ( tip + push ), 1.5f, ink );
+		}
+		if ( barb > 0.05f ) {
+			const idVec2 base = kneePoint + drift;
+			XH_Stroke( canvas, base, base + ( along * bc + across * bs ) * barb, 1.2f, ink );
+			XH_Stroke( canvas, base, base + ( along * bc - across * bs ) * barb, 1.2f, ink );
+		}
+	}
+
+	// frost drifting out between the arms while the spray runs: light on its
+	// own, with no sheath, since it never holds still long enough to need one
+	if ( f.fire > 0.02f && f.motion > 0.5f && XH_InkPass() ) {
+		const idVec4	frost = XH_Tint( ink, colorCrosshairFrost, 0.7f );
+		const idVec2	diagonal( HITMARKER_DIAGONAL, HITMARKER_DIAGONAL );
+		for ( int i = 0; i < 6; i++ ) {
+			const float age = fmodf( f.seconds * 2.4f + 0.37f * (float)i, 1.0f );
+			const float size = 0.8f * ( 1.0f - 0.5f * age );
+			idVec4 mote = frost;
+			mote.w *= 0.85f * f.fire * ( 1.0f - age );
+			canvas.Box( xhCanvas::Bearing( turn + 30.0f + 60.0f * (float)i ) * ( 3.5f + 8.0f * age ), diagonal, size, size, mote );
+		}
+	}
+
+	// the cells: lit in order, the one recharging frosting over as it fills
+	const float charge = f.hasTank ? f.tank : 1.0f;
+	const float cells = 6.0f * charge;
+	const float low = ( f.hasTank && charge > 0.0f && charge < 0.34f ) ? f.pulse * ( 0.5f + 0.5f * idMath::Sin( f.seconds * 9.0f ) ) : 0.0f;
+	const float radius = 13.4f * ( 0.7f + 0.3f * f.slide ) * squeeze + 0.7f * f.ready;
+	const float half = 21.0f * f.slide;
+	idVec4 glass = ink;
+	glass.w *= 0.4f;
+	for ( int i = 0; i < 6; i++ ) {
+		const float middle = 30.0f + 60.0f * (float)i;
+		const float from = middle - half;
+		const float to = middle + half;
+		const float full = idMath::ClampFloat( 0.0f, 1.0f, cells - (float)i );
+		const float lit = from + ( to - from ) * full;
+		if ( full > 0.0f ) {
+			idVec4 cell = ( full < 1.0f ) ? XH_Tint( ink, colorCrosshairFrost, 0.85f ) : ink;
+			cell.w *= 1.0f - 0.45f * low;
+			XH_ArcStroke( canvas, radius, 1.7f + 0.5f * f.ready, from, lit, cell );
+		}
+		// an empty cell keeps only its far end, a tick that says where it stops
+		if ( full < 1.0f && XH_InkPass() ) {
+			canvas.Spoke( to - 1.2f, radius - 1.3f, radius + 1.3f, 1.0f, glass );
+		}
+	}
+
+	XH_DotStroke( canvas, vec2_origin, 1.1f * Max( 0.0f, f.seat ), ink );
+}
+
+/*
+================
+XH_DrawGoobGun
+
+A quivering blob of goo inside the launcher's five canisters.  The blob
+oozes at rest, squashes and stretches like jelly on a shot and throws five
+drops off between the canisters, and a drip swells under it as the next
+charge comes up, falling with the shot.  The canisters drain together with
+the clip, click a fifth round with each shot and bubble full one after
+another on a reload.  An empty gun's blob sags.  The flamethrower
+(zoomed, with the expansion's flame mod) turns the blob into a flickering
+ring of flame that spits embers.
+================
+*/
+static const int XH_GOOB_POINTS = 12;
+
+static void XH_DrawGoobGun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4	ink = XH_Ink( canvas, f, f.open );
+	const float		flame = XH_EaseInOut( f.zoom );
+	const float		slump = XH_EaseInOut( f.empty );
+	const float		level = f.hasTank ? f.tank : 1.0f;
+	// a fifth round with the shot lands where it started: the canisters look
+	// the same, and they hold still for the rest of the cycle
+	const float		click = ( f.shotAge >= 0 && f.shotAge < 260 ) ? XH_EaseOut( (float)f.shotAge / 260.0f ) : 1.0f;
+	const float		turn = 36.0f * ( 1.0f - f.slide ) + 72.0f * click;
+
+	// the blob: two slow waves round it at rest, the jelly squash of the shot
+	// spring, and flames licking out of it on the flamethrower
+	const float		radius = ( 8.4f - 2.2f * slump ) * ( 0.5f + 0.5f * f.slide ) - 0.6f * f.punch;
+	// the spring's last trace would reshape the blob every frame for nothing
+	const float		squash = ( idMath::Fabs( f.kick ) > 0.01f ) ? 0.14f * f.kick * f.motion : 0.0f;
+	// The ooze moves a fraction of a pixel in a tenth of a second, so ten steps
+	// a second look the same as every frame, and every step draws the blob anew.
+	const float		ooze = 0.045f * f.motion;
+	const float		oozeClock = idMath::Floor( f.seconds * 10.0f ) / 10.0f;
+	const float		lick = flame * f.motion * ( 0.07f + 0.08f * f.fire );
+	const idVec4	blob = XH_Tint( ink, colorCrosshairWarm, 0.8f * flame );
+	idVec2			ring[ XH_GOOB_POINTS + 2 ];
+
+	for ( int i = 0; i < XH_GOOB_POINTS + 2; i++ ) {
+		const int	k = i % XH_GOOB_POINTS;
+		const float	a = DEG2RAD( 360.0f * (float)k / (float)XH_GOOB_POINTS );
+		float		r = radius * ( 1.0f + ooze * idMath::Sin( 3.0f * a + 2.3f * oozeClock ) + 0.6f * ooze * idMath::Sin( 5.0f * a - 1.7f * oozeClock ) );
+		if ( lick > 0.0f ) {
+			r += radius * lick * ( 0.6f + 0.6f * idMath::Sin( 7.0f * a + 15.0f * f.seconds ) + 0.4f * XH_Flicker( k, f.time ) );
+		}
+		ring[ i ].Set( idMath::Sin( a ) * r * ( 1.0f + squash ), -idMath::Cos( a ) * r * ( 1.0f - squash ) + 1.3f * slump );
+	}
+	// one point past the start closes the loop without a notch
+	XH_PathStroke( canvas, ring, XH_GOOB_POINTS + 2, 1.8f, blob );
+
+	// the canisters
+	const float		reach = 12.2f + 3.0f * ( 1.0f - f.slide ) - 1.4f * flame + 0.6f * f.kick;
+	const float		length = 6.0f;
+	const float		chase = 6.0f * fmodf( f.seconds * 1.1f, 1.0f );
+	const idVec4	fuel = XH_Tint( ink, colorCrosshairWarm, 0.6f * flame );
+	idVec4			glass = ink;
+	glass.w *= 0.28f;
+	for ( int i = 0; i < 5; i++ ) {
+		const float		bearing = turn + 72.0f * (float)i;
+		const idVec2	along = xhCanvas::Bearing( bearing );
+		const idVec2	across( -along.y, along.x );
+		const idVec2	cap = along * ( reach + length + 0.8f );
+		float			fill = level;
+		if ( f.reload > 0.02f ) {
+			fill = Max( fill, f.reload * idMath::ClampFloat( 0.0f, 1.0f, chase - (float)i ) );
+		}
+		// the glass is faint enough to need no sheath of its own
+		if ( XH_InkPass() ) {
+			canvas.Spoke( bearing, reach, reach + length, 3.0f, glass );
+		}
+		if ( fill > 0.01f ) {
+			XH_SpokeStroke( canvas, bearing, reach + 0.7f, reach + 0.7f + ( length - 1.4f ) * fill, 1.5f, fuel );
+		}
+		XH_Stroke( canvas, cap - across * 1.9f, cap + across * 1.9f, 1.1f, ink );
+	}
+
+	// the drip under the blob, swelling as the next charge comes up
+	const float bottom = radius * ( 1.0f - squash ) + 1.3f * slump;
+	if ( flame < 0.98f ) {
+		const float		swell = f.cycle;
+		const float		dropRadius = ( 0.5f + 1.1f * swell ) * Max( 0.0f, f.seat );
+		// sways on the ooze's clock, so the design at rest holds still between its steps
+		const idVec2	drop( 0.3f * idMath::Sin( oozeClock * 2.6f ) * f.motion, bottom + 0.6f + dropRadius );
+		idVec4			goo = ink;
+		goo.w *= 1.0f - flame;
+		if ( swell > 0.55f ) {
+			XH_Stroke( canvas, idVec2( 0.0f, bottom - 0.6f ), drop, 0.9f * dropRadius, goo );
+		}
+		XH_DotStroke( canvas, drop, dropRadius, goo );
+	}
+
+	if ( f.shotAge >= 0 && f.shotAge < 380 && f.motion > 0.5f ) {
+		// the drop that fell with the shot
+		if ( f.shotAge < 320 && flame < 0.5f ) {
+			const float age = (float)f.shotAge / 320.0f;
+			idVec4 goo = ink;
+			goo.w *= 1.0f - age;
+			XH_DotStroke( canvas, idVec2( 0.0f, bottom + 2.2f + 22.0f * age * age ), 1.6f * ( 1.0f - 0.4f * age ), goo );
+		}
+		// five drops thrown off between the canisters; embers off the flame
+		const float age = (float)f.shotAge / 380.0f;
+		const float out = radius + 1.5f + 8.5f * XH_EaseOut( age );
+		idVec4 spatter = XH_Tint( ink, colorCrosshairHot, 0.7f * flame );
+		spatter.w *= 0.9f * ( 1.0f - age ) * ( 1.0f - age );
+		for ( int i = 0; i < 5; i++ ) {
+			const idVec2 at = xhCanvas::Bearing( turn + 36.0f + 72.0f * (float)i ) * out + idVec2( 0.0f, 6.0f * age * age );
+			XH_DiamondStroke( canvas, at, 1.1f * ( 1.0f - 0.5f * age ), spatter );
+		}
+	}
+
+	XH_DotStroke( canvas, vec2_origin, 1.0f * Max( 0.0f, f.seat ), ink );
+}
+
+/*
+================
+XH_DrawSpikeGun
+
+The core cannon's loaded spike, poised over the aim point between two
+harpoon barbs, with holdover ticks under it for the spike's drop.  The shot
+sends the spike down through the aim point and throws the barbs apart; the
+next spike slides down out of the dark into its seat as the gun cycles, the
+barbs closing in behind it, and seats with a flash.  The scope draws the
+barbs out into hairlines with mil ticks and the holdover into a ladder.  Out
+of spikes only a ghost of one is left, and the barbs hang.
+================
+*/
+static void XH_DrawSpikeGun( xhCanvas &canvas, const xhFrame_t &f ) {
+	const idVec4	ink = XH_Ink( canvas, f, f.open );
+	const float		wait = 1.0f - f.cycle;
+	const float		scope = XH_EaseInOut( f.zoom );
+	const float		empty = XH_EaseInOut( f.empty );
+
+	// the barbs
+	const float		apart = 5.0f * wait * idMath::Sqrt( wait ) + 2.2f * f.kick - 1.0f * f.punch + 14.0f * ( 1.0f - f.slide ) + 1.5f * f.standby;
+	const float		inner = 6.0f + apart - 1.0f * scope;
+	const float		outer = inner + 9.0f + 10.0f * scope;
+	const float		hang = DEG2RAD( 20.0f * empty );
+	const float		hc = idMath::Cos( hang );
+	const float		hs = idMath::Sin( hang );
+	const float		hook = 2.4f * ( 1.0f - scope );
+	idVec4			tick = ink;
+	tick.w *= scope;
+	for ( int side = -1; side <= 1; side += 2 ) {
+		const float		sx = (float)side;
+		const idVec2	along( sx * hc, hs );	// an empty gun's barbs hang at their outer ends
+		const idVec2	up( sx * hs, -hc );
+		const idVec2	from = along * inner;
+
+		XH_Stroke( canvas, from, along * outer, 1.5f - 0.5f * scope, ink );
+		if ( hook > 0.05f ) {
+			XH_Stroke( canvas, from, from + along * ( 0.9f * hook ) + up * hook, 1.2f, ink );
+		}
+		if ( scope > 0.02f ) {
+			for ( int k = 1; k <= 3; k++ ) {
+				const idVec2	at = along * ( inner + 4.5f * (float)k );
+				const float		h = ( k == 2 ) ? 1.6f : 1.0f;
+				XH_Stroke( canvas, at - up * h, at + up * h, 0.9f, tick );
+			}
+		}
+	}
+
+	// the spike: it slides down out of the dark as the gun cycles and seats a
+	// little short of the aim point; through the scope it draws up small
+	const float		scale = 1.0f - 0.4f * scope;
+	const float		tipY = -( 4.6f + 16.0f * ( 1.0f - f.slide ) + 13.0f * ( 1.0f - XH_EaseOut( f.cycle ) ) + 2.0f * scope );
+	idVec4			spike = XH_Ink( canvas, f, f.open * ( 0.15f + 0.85f * f.cycle ) * ( 1.0f - 0.75f * empty ) );
+	if ( f.ready > 0.0f ) {
+		spike = XH_Mix( spike, idVec4( 1.0f, 1.0f, 1.0f, spike.w ), 0.55f * f.ready );
+	}
+	const idVec2	head[ 3 ] = { idVec2( -2.4f * scale, tipY - 5.2f * scale ), idVec2( 0.0f, tipY ), idVec2( 2.4f * scale, tipY - 5.2f * scale ) };
+	const idVec2	fins[ 3 ] = { idVec2( -2.0f * scale, tipY - 16.0f * scale ), idVec2( 0.0f, tipY - 13.0f * scale ), idVec2( 2.0f * scale, tipY - 16.0f * scale ) };
+	XH_PathStroke( canvas, head, 3, 1.4f, spike );
+	XH_Stroke( canvas, idVec2( 0.0f, tipY - 1.0f * scale ), idVec2( 0.0f, tipY - 14.5f * scale ), 1.3f, spike );
+	XH_PathStroke( canvas, fins, 3, 1.1f, spike );
+
+	// the spike that left with the shot, streaking down through the aim point
+	if ( f.shotAge >= 0 && f.shotAge < 150 && f.motion > 0.5f ) {
+		const float	age = (float)f.shotAge / 150.0f;
+		const float	y = -4.6f + 26.0f * age;
+		idVec4		streak = ink;
+		streak.w *= 1.0f - age;
+		XH_Stroke( canvas, idVec2( 0.0f, y - 12.0f ), idVec2( 0.0f, y ), 1.3f * ( 1.0f - 0.5f * age ), streak );
+	}
+
+	// holdover for the spike's drop: two ticks, a ladder of four through the scope
+	const int rungs = ( scope > 0.02f ) ? 4 : 2;
+	for ( int k = 0; k < rungs; k++ ) {
+		const float	y = 6.5f + 3.6f * (float)k + 1.5f * f.kick + 3.0f * ( 1.0f - f.slide );
+		const float	half = ( 2.6f - 0.45f * (float)k ) * ( 1.0f + 0.3f * scope );
+		idVec4		rung = ( k < 2 ) ? ink : tick;
+		rung.w *= 0.85f;
+		XH_Stroke( canvas, idVec2( -half, y ), idVec2( half, y ), 1.1f, rung );
+	}
+
+	XH_DotStroke( canvas, vec2_origin, 0.95f * Max( 0.0f, f.seat ), ink );
+}
+
+static void XH_DrawStrokeWeapon( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design ) {
+	switch ( design ) {
+		case XH_FREEZE_GUN:	XH_DrawFreezeGun( canvas, f ); break;
+		case XH_GOOB_GUN:	XH_DrawGoobGun( canvas, f ); break;
+		case XH_SPIKE_GUN:	XH_DrawSpikeGun( canvas, f ); break;
+		default:			break;
+	}
+}
+
+/*
+===============================================================================
+
 	Overlays every design shares.
 
 ===============================================================================
@@ -2108,6 +2492,10 @@ static void XH_ReadSignals( const rvWeapon *weapon, const rvVehicleWeapon *vehic
 		signals.design = xhTest.GetString( "design" );
 		signals.weaponKey = idStr::Hash( signals.design );
 	}
+	if ( xhTest.FindKey( "weapon" ) ) {
+		signals.weaponDesign = xhTest.GetString( "weapon" );
+		signals.weaponKey = idStr::Hash( signals.weaponDesign ) ^ 0x20000;
+	}
 	if ( xhTest.FindKey( "vehicle" ) ) {
 		signals.vehicle = true;
 		signals.vehicleDesign = xhTest.GetString( "vehicle" );
@@ -2134,6 +2522,7 @@ static void XH_ReadSignals( const rvWeapon *weapon, const rvVehicleWeapon *vehic
 	signals.charge = xhTest.GetFloat( "charge", va( "%f", signals.charge ) );
 	signals.spin = xhTest.GetFloat( "spin", va( "%f", signals.spin ) );
 	signals.lock = xhTest.GetFloat( "lock", va( "%f", signals.lock ) );
+	signals.tank = xhTest.GetFloat( "tank", va( "%f", signals.tank ) );
 	if ( xhTestShot != 0 ) {
 		signals.nextAttackTime = xhTestShot;
 	}
@@ -2250,6 +2639,21 @@ static void XH_Advance( const crosshairSignals_t &signals, bool shown, xhDesign_
 	st.friendly = XH_Approach( st.friendly, signals.friendly ? 1.0f : 0.0f, dt / 0.1f );
 	st.range = XH_Approach( st.range, signals.outOfRange ? 1.0f : 0.0f, dt / 0.2f );
 
+	// a weapon's own store: taken as it is when the design comes up, then
+	// eased, so a battery recharging in steps fills smoothly.  A store that
+	// tops up again flashes, as a reload does.
+	if ( signals.tank >= 0.0f ) {
+		const float tank = idMath::ClampFloat( 0.0f, 1.0f, signals.tank );
+		const float wasTank = st.tank;
+		st.tank = st.hasTank ? XH_Approach( st.tank, tank, dt / 0.15f ) : tank;
+		if ( st.hasTank && st.tank >= 1.0f && wasTank < 1.0f && !steady ) {
+			st.readyFlash = 1.0f;
+		}
+		st.hasTank = true;
+	} else {
+		st.hasTank = false;
+	}
+
 	const float wasReloading = st.reload;
 	st.reload = XH_Approach( st.reload, signals.reloading ? 1.0f : 0.0f, dt / ( signals.reloading ? 0.15f : 0.2f ) );
 	if ( !signals.reloading && wasReloading >= 1.0f && !signals.empty && !steady ) {
@@ -2288,7 +2692,10 @@ static void XH_Advance( const crosshairSignals_t &signals, bool shown, xhDesign_
 	// Whatever turns keeps turning while its weapon does, then coasts on to
 	// the next place the design looks the same, so it never snaps back.
 	const float symmetry = ( xhStyles[ st.design ].symmetry > 0.0f ) ? xhStyles[ st.design ].symmetry : 90.0f;
-	const float speed = ( st.design == XH_GAUNTLET ) ? 620.0f : ( XH_IsVehicleDesign( st.design ) ? 200.0f : 300.0f );
+	float speed = XH_IsVehicleDesign( st.design ) ? 200.0f : 300.0f;
+	if ( st.design == XH_GAUNTLET ) {
+		speed = 620.0f;
+	}
 	if ( calm ) {
 		st.spinPhase = 0.0f;
 	} else if ( st.spin > 0.02f ) {
@@ -2343,6 +2750,8 @@ static void XH_BuildFrame( xhFrame_t &f, bool calm, bool steady ) {
 	f.overheat = st.overheat;
 	f.friendly = st.friendly;
 	f.range = st.range;
+	f.tank = st.tank;
+	f.hasTank = st.hasTank;
 
 	f.cycle = 1.0f;
 	if ( st.cycling && st.shotInterval > 0 ) {
@@ -2429,14 +2838,6 @@ void rvAnimatedCrosshair::ReleaseModuleState( void ) {
 rvAnimatedCrosshair::CursorColor
 ================
 */
-const char *rvAnimatedCrosshair::CursorColor( const char *design ) {
-	if ( !Enabled() || XH_DesignForMaterial( design ) == XH_NONE ) {
-		return g_crosshairColor.GetString();
-	}
-	const idVec4 &color = XH_CrosshairColor();
-	return va( "%g %g %g 0", color.x, color.y, color.z );
-}
-
 const char *rvAnimatedCrosshair::CursorColor( const crosshairSignals_t &signals, const char *stockColor ) {
 	if ( !Enabled() || XH_LookupDesign( signals ).design == XH_NONE ) {
 		return ( stockColor != NULL ) ? stockColor : g_crosshairColor.GetString();
@@ -2485,7 +2886,7 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 	const xhDesignCache_t &lookup = XH_LookupDesign( signals );
 	const xhDesign_t wanted = lookup.design;
 	const idMaterial *material = lookup.material;
-	const bool drawable = wanted != XH_NONE && ( material != NULL || XH_IsVehicleDesign( wanted ) );
+	const bool drawable = wanted != XH_NONE && ( material != NULL || XH_IsStrokeDesign( wanted ) );
 
 	// The cursor GUI still decides which cursor is showing: the combat
 	// crosshair gives way to the use hand, the talk frame and the rest.
@@ -2568,6 +2969,13 @@ void rvAnimatedCrosshair::Draw( idUserInterface *cursor, const rvWeapon *weapon,
 		if ( !style.ownLock ) {
 			XH_DrawLock( canvas, f, style );
 		}
+	} else if ( st.deploy > 0.0f && XH_IsStrokeDesign( st.design ) ) {
+		for ( xhStrokePass = 0; xhStrokePass < 2; xhStrokePass++ ) {
+			XH_DrawStrokeWeapon( canvas, f, st.design );
+		}
+		xhStrokePass = -1;
+		XH_DrawGauge( canvas, f, style, signals );
+		XH_DrawLock( canvas, f, style );
 	} else if ( st.deploy > 0.0f ) {
 		switch ( st.design ) {
 			case XH_BLASTER:	XH_DrawBlaster( canvas, f ); break;
@@ -2617,7 +3025,8 @@ void rvAnimatedCrosshair::Test( const idCmdArgs &args ) {
 		xhTestShot = 0;
 		gameLocal.Printf( "testCrosshair: released\n"
 						  "usage: testCrosshair [design <material>] [raised|rising|fire|reload|empty|zoom 0/1] [clip n] [clipsize n]\n"
-						  "       [progress|charge|spin|lock 0..1] [shot <ms>]\n"
+						  "       [progress|charge|spin|lock|tank 0..1] [shot <ms>]\n"
+						  "       [weapon <freeze_gun|goob_gun|spike_gun|gauntlet|stock>]\n"
 						  "       [vehicle <walker_mgun|walker_rockets|tank_cannon|tank_mgun|tram_gun|flatbed_gun|speeder_mgun|\n"
 						  "                speeder_cannon|turret_chaingun|pulse_cannon|space_missiles>]\n"
 						  "       [heat 0..1] [overheat|friendly|range 0/1]\n"

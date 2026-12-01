@@ -229,6 +229,36 @@ def main() -> None:
     for design in re.findall(r'\{ "[a-z_]+",\s+(XH_[A-Z_]+) \}', names):
         require(dispatch, f"case {design}:", "AnimatedCrosshair.inl XH_DrawVehicle")
 
+    # The weapon in hand can wear a design of its own in place of the picture
+    # its def names (the Awakening's guns borrow stock pictures).  It reports
+    # its def and any named design except under a custom crosshair, and the
+    # cursor picture goes transparent from the same signals the draw reads.
+    weapon_path = "src/game/Weapon.cpp"
+    weapon = read(weapon_path)
+    require_order(
+        function(weapon, "void rvWeapon::UpdateCrosshairGUI( idUserInterface* gui ) const", weapon_path),
+        ("GetCrosshairSignals( signals );", 'gui->SetStateString( "crossColor", rvAnimatedCrosshair::CursorColor( signals ) );'),
+        f"{weapon_path} UpdateCrosshairGUI weapon design",
+    )
+    require_order(
+        normalized(function(weapon, "void rvWeapon::GetCrosshairSignals( crosshairSignals_t &signals ) const", weapon_path)),
+        ("if ( !g_crosshairCustom.GetBool() ) {", "signals.weaponClass =", 'signals.weaponDesign = spawnArgs.GetString( "animatedCrosshair" );'),
+        f"{weapon_path} GetCrosshairSignals weapon identity",
+    )
+    for path, signature in (
+        ("src/game/awakening/weapon/WeaponFreezeGun.cpp", "void rvWeaponFreezeGun::GetCrosshairDetail( crosshairSignals_t &signals ) const"),
+        ("src/game/awakening/weapon/WeaponGoobGun.cpp", "void WeaponGoobGun::GetCrosshairDetail( crosshairSignals_t &signals ) const"),
+    ):
+        require(function(read(path), signature, path), "signals.tank =", f"{path} {signature}")
+    weapon_names = function(shared, "static xhDesign_t XH_ClassifyWeapon( const char *weaponClass, const char *named )", "AnimatedCrosshair.inl")
+    for weapon_def in ("weapon_freezegun", "weapon_goobgun", "weapon_spikegun", "weapon_gauntlet"):
+        require(weapon_names, f'"{weapon_def}"', "AnimatedCrosshair.inl XH_ClassifyWeapon")
+    stroke_dispatch = function(shared, "static void XH_DrawStrokeWeapon( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design )", "AnimatedCrosshair.inl")
+    for design in set(re.findall(r'\{ "[a-z_]+",\s+(XH_[A-Z_]+) \}', weapon_names)):
+        if design == "XH_GAUNTLET":
+            continue
+        require(stroke_dispatch, f"case {design}:", "AnimatedCrosshair.inl XH_DrawStrokeWeapon")
+
     # Suite membership and CI execution are checked by game_regression_suite.py.
     print("crosshair_cvar_refresh_contract: ok")
 

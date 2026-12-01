@@ -119,7 +119,10 @@ const DIAG = .70710678, HALF = 32;
 /* Clear space per design: hit dock and scale, gauge radius, outer edge, kick strength. */
 const STYLE = { generic: [17, .9, 20, 16, 1], blaster: [14.5, 1, 16.5, 13, 1], machinegun: [14.5, .8, 16, 19, .8], shotgun: [9.5, .9, 11, 7.5, 1.5],
   grenade: [5.5, .62, 13.5, 22, 1.2], nailgun: [5, .6, 11.5, 30, .5], rocket: [5, .55, 25.5, 29, 1.3], railgun: [8.5, .85, 20, 17.5, 1.4],
-  lightning: [0, 1, 10, 28, .6], napalm: [6, .6, 13.5, 24.5, 1], gauntlet: [10.5, .85, 12.5, 8.5, .6], cannon: [5, .6, 12.5, 23, 1.5] };
+  lightning: [0, 1, 10, 28, .6], napalm: [6, .6, 13.5, 24.5, 1], gauntlet: [10.5, .85, 12.5, 8.5, .6], cannon: [5, .6, 12.5, 23, 1.5],
+  freeze: [16, .7, 0, 16, .35], goob: [10.5, .6, 0, 20.5, 1.2], spike: [8, .8, 0, 19, 1.4] };
+/* The Awakening's guns wear designs drawn from strokes, each with its own dark sheath, drawn twice: sheaths, then ink. */
+const STROKED = new Set(["freeze", "goob", "spike"]);
 /* The weapons, with their stock fire rate and clip (def/weapons/*.def). charge: s to full; spin: reports barrel speed. */
 const WEAPONS = [
   ["blaster", "Blaster", "crosshair_blaster", { interval: 150, charge: .8 }],
@@ -134,10 +137,14 @@ const WEAPONS = [
   ["napalm", "Napalm launcher", "crosshair_napalm", { interval: 800, clip: 20 }],
   ["gauntlet", "Gauntlet", "crosshair_gauntlet", { interval: 400 }],
   ["cannon", "Vehicle cannon", "vehicle_cannon", { interval: 1000, lock: true }],
+  ["freeze", "Freeze Gun", "crosshair_blaster", { interval: 100, battery: 35 }],
+  ["goob", "Goob Gun", "crosshair_rocketlauncher", { interval: 800, clip: 20, tank: true, zoomRate: 200 }],
+  ["spike", "Core Cannon", "crosshair_grenadelauncher", { interval: 1600 }],
   ["generic", "Custom mark", "crosshair_q3_5", { interval: 100, clip: 40 }]];
 /* Hit marker tiers (HitMarker.cpp): duration, hold, alpha, spread, length, width scales; punch. */
 const TIERS = { normal: [240, .28, .85, 1, 1, 1, .7], kill: [420, .38, 1, 1.7, 1.35, 1.25, 1.25] };
 const HIT = [.95, .17, .14], KILL = [1, .88, .82], ACQUIRE = [.97, .75, 0], LOCKED = [.9, .1, .05];
+const FROST = [.62, .88, 1], WARM = [1, .62, .1], HOT = [.95, .16, .06];
 
 const easeOut = x => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
 const easeInOut = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); };
@@ -267,6 +274,122 @@ const D = {
     c.art(-HALF, -HALF, HALF, HALF, 0, sc, [0, 0], c.ink(f, f.open));
   },
 };
+/* Strokes with a sheath (XH_Stroke and friends): pass 0 draws the sheaths, pass 1 the ink. */
+const tint = (k, col, a) => a <= 0 ? k : [...mixc(k.slice(0, 3), col, Math.min(1, Math.max(0, a))), k[3]];
+const withA = (k, a) => [...k.slice(0, 3), k[3] * a];
+const add = (p, q, s = 1) => [p[0] + q[0] * s, p[1] + q[1] * s];
+const mul = (p, s) => [p[0] * s, p[1] * s];
+function kit(c, pass) {
+  const SH = .85, sheath = k => [0, 0, 0, k[3] * .6];
+  const k = {
+    ink: pass === 1,
+    stroke(a, b, w, ink) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < .001 || ink[3] <= .004) return;
+      const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], d = [dx / L, dy / L];
+      if (pass === 0) c.box(m, d, L / 2 + SH, w / 2 + SH, sheath(ink)); else c.box(m, d, L / 2, w / 2, ink);
+    },
+    spoke(br, r0, r1, w, ink) { const d = bearing(br); k.stroke(mul(d, r0), mul(d, r1), w, ink); },
+    arc(r, w, from, to, ink) {
+      if (ink[3] <= .004 || to - from <= .05) return;
+      if (pass === 0) { const pad = SH / Math.max(r, 1) * 180 / Math.PI; c.arc(r, w + 2 * SH, from - pad, to + pad, sheath(ink)); } else c.arc(r, w, from, to, ink);
+    },
+    dot(p, r, ink) { if (r <= 0 || ink[3] <= .004) return; if (pass === 0) c.disc(p, r + SH, sheath(ink)); else c.disc(p, r, ink); },
+    diamond(p, h, ink) { if (h <= 0 || ink[3] <= .004) return; const d = [DIAG, DIAG]; if (pass === 0) c.box(p, d, h + SH, h + SH, sheath(ink)); else c.box(p, d, h, h, ink); },
+    path(pts, w, ink) {
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < .001) continue;
+        const u = [dx / L, dy / L];
+        k.stroke(i > 0 ? add(a, u, -w / 2) : a, i + 2 < pts.length ? add(b, u, w / 2) : b, w, ink);
+      }
+    },
+  };
+  return k;
+}
+const S = {
+  /* XH_DrawFreezeGun: an ice crystal in a ring of six battery cells */
+  freeze(c, f, k) {
+    const ink = c.ink(f, f.open), shatter = easeInOut(f.empty), squeeze = 1 - .08 * f.punch, push = 1.6 * f.sustain, turn = -30 * (1 - f.slide);
+    const root = 2.6 * squeeze * f.slide, knee = 6.4 * squeeze * f.slide, tip = 10.6 * squeeze * f.slide, barb = 2.7 * Math.max(0, f.seat);
+    const bc = Math.cos(40 * Math.PI / 180), bs = Math.sin(40 * Math.PI / 180);
+    for (let i = 0; i < 6; i++) {
+      const al = bearing(turn + 60 * i), ac = [-al[1], al[0]], kp = mul(al, knee + push);
+      const drift = mul(add(mul(al, 1.8 + .7 * flicker(i, 0)), ac, .9 * flicker(i + 6, 0)), shatter);
+      if (shatter > .001) { k.stroke(mul(al, root + push), add(kp, al, -.5 * shatter), 1.5, ink); k.stroke(add(kp, drift), add(mul(al, tip + push), drift), 1.5, ink); }
+      else k.stroke(mul(al, root + push), mul(al, tip + push), 1.5, ink);
+      if (barb > .05) { const b = add(kp, drift); k.stroke(b, add(b, add(mul(al, bc), ac, bs), barb), 1.2, ink); k.stroke(b, add(b, add(mul(al, bc), ac, -bs), barb), 1.2, ink); }
+    }
+    if (f.fire > .02 && f.motion > .5 && k.ink) {
+      const frost = tint(ink, FROST, .7);
+      for (let i = 0; i < 6; i++) { const age = (f.seconds * 2.4 + .37 * i) % 1, sz = .8 * (1 - .5 * age); c.box(mul(bearing(turn + 30 + 60 * i), 3.5 + 8 * age), [DIAG, DIAG], sz, sz, withA(frost, .85 * f.fire * (1 - age))); }
+    }
+    const charge = f.hasTank ? f.tank : 1, cells = 6 * charge, low = f.hasTank && charge > 0 && charge < .34 ? f.pulse * (.5 + .5 * Math.sin(f.seconds * 9)) : 0;
+    const r = 13.4 * (.7 + .3 * f.slide) * squeeze + .7 * f.ready, half = 21 * f.slide, glass = withA(ink, .4);
+    for (let i = 0; i < 6; i++) {
+      const mid = 30 + 60 * i, from = mid - half, to = mid + half, full = Math.min(1, Math.max(0, cells - i)), lit = from + (to - from) * full;
+      if (full > 0) k.arc(r, 1.7 + .5 * f.ready, from, lit, withA(full < 1 ? tint(ink, FROST, .85) : ink, 1 - .45 * low));
+      if (full < 1 && k.ink) c.spoke(to - 1.2, r - 1.3, r + 1.3, 1, glass);
+    }
+    k.dot([0, 0], 1.1 * Math.max(0, f.seat), ink);
+  },
+  /* XH_DrawGoobGun: a quivering blob inside five canisters */
+  goob(c, f, k) {
+    const ink = c.ink(f, f.open), flame = easeInOut(f.zoom), slump = easeInOut(f.empty), level = f.hasTank ? f.tank : 1;
+    const click = f.shotAge >= 0 && f.shotAge < 260 ? easeOut(f.shotAge / 260) : 1, turn = 36 * (1 - f.slide) + 72 * click;
+    const radius = (8.4 - 2.2 * slump) * (.5 + .5 * f.slide) - .6 * f.punch, squash = Math.abs(f.kick) > .01 ? .14 * f.kick * f.motion : 0;
+    const ooze = .045 * f.motion, clock = Math.floor(f.seconds * 10) / 10, lick = flame * f.motion * (.07 + .08 * f.fire), N = 12, ring = [];
+    for (let i = 0; i < N + 2; i++) {
+      const kk = i % N, a = 2 * Math.PI * kk / N;
+      let rr = radius * (1 + ooze * Math.sin(3 * a + 2.3 * clock) + .6 * ooze * Math.sin(5 * a - 1.7 * clock));
+      if (lick > 0) rr += radius * lick * (.6 + .6 * Math.sin(7 * a + 15 * f.seconds) + .4 * flicker(kk, f.time));
+      ring.push([Math.sin(a) * rr * (1 + squash), -Math.cos(a) * rr * (1 - squash) + 1.3 * slump]);
+    }
+    k.path(ring, 1.8, tint(ink, WARM, .8 * flame));
+    const reach = 12.2 + 3 * (1 - f.slide) - 1.4 * flame + .6 * f.kick, len = 6, chase = 6 * ((f.seconds * 1.1) % 1), fuel = tint(ink, WARM, .6 * flame), glass = withA(ink, .28);
+    for (let i = 0; i < 5; i++) {
+      const br = turn + 72 * i, al = bearing(br), ac = [-al[1], al[0]], cap = mul(al, reach + len + .8);
+      let fill = level; if (f.reload > .02) fill = Math.max(fill, f.reload * Math.min(1, Math.max(0, chase - i)));
+      if (k.ink) c.spoke(br, reach, reach + len, 3, glass);
+      if (fill > .01) k.spoke(br, reach + .7, reach + .7 + (len - 1.4) * fill, 1.5, fuel);
+      k.stroke(add(cap, ac, -1.9), add(cap, ac, 1.9), 1.1, ink);
+    }
+    const bottom = radius * (1 - squash) + 1.3 * slump;
+    if (flame < .98) {
+      const dr = (.5 + 1.1 * f.cycle) * Math.max(0, f.seat), drop = [.3 * Math.sin(clock * 2.6) * f.motion, bottom + .6 + dr], goo = withA(ink, 1 - flame);
+      if (f.cycle > .55) k.stroke([0, bottom - .6], drop, .9 * dr, goo);
+      k.dot(drop, dr, goo);
+    }
+    if (f.shotAge >= 0 && f.shotAge < 380 && f.motion > .5) {
+      if (f.shotAge < 320 && flame < .5) { const age = f.shotAge / 320; k.dot([0, bottom + 2.2 + 22 * age * age], 1.6 * (1 - .4 * age), withA(ink, 1 - age)); }
+      const age = f.shotAge / 380, out = radius + 1.5 + 8.5 * easeOut(age), sp = withA(tint(ink, HOT, .7 * flame), .9 * (1 - age) ** 2);
+      for (let i = 0; i < 5; i++) k.diamond(add(mul(bearing(turn + 36 + 72 * i), out), [0, 6 * age * age]), 1.1 * (1 - .5 * age), sp);
+    }
+    k.dot([0, 0], Math.max(0, f.seat), ink);
+  },
+  /* XH_DrawSpikeGun: the core cannon's loaded spike between harpoon barbs */
+  spike(c, f, k) {
+    const ink = c.ink(f, f.open), w = 1 - f.cycle, scope = easeInOut(f.zoom), empty = easeInOut(f.empty);
+    const apart = 5 * w * Math.sqrt(w) + 2.2 * f.kick - f.punch + 14 * (1 - f.slide) + 1.5 * f.standby, inner = 6 + apart - scope, outer = inner + 9 + 10 * scope;
+    const hang = 20 * empty * Math.PI / 180, hc = Math.cos(hang), hs = Math.sin(hang), hook = 2.4 * (1 - scope), tick = withA(ink, scope);
+    for (const sx of [-1, 1]) {
+      const al = [sx * hc, hs], up = [sx * hs, -hc], from = mul(al, inner);
+      k.stroke(from, mul(al, outer), 1.5 - .5 * scope, ink);
+      if (hook > .05) k.stroke(from, add(add(from, al, .9 * hook), up, hook), 1.2, ink);
+      if (scope > .02) for (let j = 1; j <= 3; j++) { const at = mul(al, inner + 4.5 * j), h = j === 2 ? 1.6 : 1; k.stroke(add(at, up, -h), add(at, up, h), .9, tick); }
+    }
+    const sc = 1 - .4 * scope, tipY = -(4.6 + 16 * (1 - f.slide) + 13 * (1 - easeOut(f.cycle)) + 2 * scope);
+    let sp = c.ink(f, f.open * (.15 + .85 * f.cycle) * (1 - .75 * empty));
+    if (f.ready > 0) sp = [...mixc(sp.slice(0, 3), [1, 1, 1], .55 * f.ready), sp[3]];
+    k.path([[-2.4 * sc, tipY - 5.2 * sc], [0, tipY], [2.4 * sc, tipY - 5.2 * sc]], 1.4, sp);
+    k.stroke([0, tipY - sc], [0, tipY - 14.5 * sc], 1.3, sp);
+    k.path([[-2 * sc, tipY - 16 * sc], [0, tipY - 13 * sc], [2 * sc, tipY - 16 * sc]], 1.1, sp);
+    if (f.shotAge >= 0 && f.shotAge < 150 && f.motion > .5) { const age = f.shotAge / 150, y = -4.6 + 26 * age; k.stroke([0, y - 12], [0, y], 1.3 * (1 - .5 * age), withA(ink, 1 - age)); }
+    for (let j = 0; j < (scope > .02 ? 4 : 2); j++) {
+      const y = 6.5 + 3.6 * j + 1.5 * f.kick + 3 * (1 - f.slide), h = (2.6 - .45 * j) * (1 + .3 * scope);
+      k.stroke([-h, y], [h, y], 1.1, withA(j < 2 ? ink : tick, .85));
+    }
+    k.dot([0, 0], .95 * Math.max(0, f.seat), ink);
+  },
+};
 /* Overlays: the aim point a folded design leaves, the reload gauge, a vehicle gun's lock corners, the docked hit. */
 function overlays(c, f, design, sig, st) {
   const s = STYLE[design];
@@ -305,12 +428,14 @@ const artFor = name => { if (artIds[name]) return artIds[name]; const id = "xhAr
   const s = svgEl("svg", { id, x: -32, y: -32, width: 64, height: 64, viewBox: "0 0 64 64", overflow: "visible" }, artDefs);
   s.innerHTML = A.uniqueIds((A.CROSSHAIRS[name]?.svg || "").replace(/#FFFFFF/gi, "currentColor")); return artIds[name] = id; };
 const g = svgEl("g", {}, stage);
-const sig = { raised: true, firing: false, reloading: false, empty: false, zoomed: false, next: 0, clip: -1, clipSize: 0, charge: -1, spin: 0, lock: 0 };
+const sig = { raised: true, firing: false, reloading: false, empty: false, zoomed: false, next: 0, clip: -1, clipSize: 0, charge: -1, spin: 0, lock: 0, tank: -1, ammo: 0, regenAt: 0 };
 const st = { deploy: 0, aim: 1, kick: 0, kv: 0, shotT: 0, shotS: -1e9, interval: 0, cycling: false, ready: 0, fire: 0, reload: 0, empty: 0, zoom: 0,
-  charge: 0, lastCharge: 0, spin: 0, lock: 0, lockFlash: 0, spinPhase: 0, busy: 0, lastClip: -1, clipPop: 0, seconds: 0, design: null, swapTo: null, hit: null };
+  charge: 0, lastCharge: 0, spin: 0, lock: 0, lockFlash: 0, spinPhase: 0, busy: 0, lastClip: -1, clipPop: 0, seconds: 0, design: null, swapTo: null, hit: null,
+  sustain: 0, tank: 1, hasTank: false };
 let last = performance.now(), chargeHeld = false, lockT = 0, reloadT = 0;
 const designOf = w => w[3].design || w[0];
-function shoot(now) { const iv = weapon[3].interval; sig.next = now + iv;
+function shoot(now) { const wd = weapon[3], iv = sig.zoomed && wd.zoomRate ? wd.zoomRate : wd.interval; sig.next = now + iv;
+  if (wd.battery) { sig.ammo = Math.max(0, sig.ammo - 1); sig.regenAt = now + 1000; }
   st.shotT = now; st.shotS = st.seconds; st.interval = iv; st.cycling = iv >= 450; st.kv += 56 * STYLE[designOf(weapon)][4] * (reduce ? .3 : 1);
   if (sig.clip > 0) sig.clip--;
   if (sig.clip === 0 && sig.clipSize > 0) setTimeout(() => { if (!sig.empty && sig.clip === 0) { sig.reloading = true; reloadT = performance.now(); } }, iv); }   // an empty clip reloads
@@ -318,7 +443,10 @@ function frame(now) {
   let dt = Math.min(.25, Math.max(0, (now - last) / 1000)); last = now; st.seconds += dt;
   const w = weapon[3], want = designOf(weapon);
   /* signals */
-  if (sig.firing && !sig.reloading && now >= sig.next && sig.clip !== 0 && !sig.empty) shoot(now);
+  if (sig.firing && !sig.reloading && now >= sig.next && sig.clip !== 0 && !sig.empty && !(w.battery && sig.ammo <= 0)) shoot(now);
+  /* the freeze gun's battery: 5 of 35 back every 200 ms, held off for a second after each shot */
+  if (w.battery) { if (now >= sig.regenAt && sig.ammo < w.battery) { sig.ammo = Math.min(w.battery, sig.ammo + 5); sig.regenAt = now + 200; } sig.tank = sig.empty ? 0 : sig.ammo / w.battery; }
+  else if (w.tank) sig.tank = sig.empty ? 0 : sig.clip >= 0 ? sig.clip / w.clip : 1;
   if (chargeHeld) sig.charge = Math.min(1, sig.charge + dt / (w.charge || 1));
   if (sig.reloading) { const t = (now - reloadT) / 1500;
     if (sig.clipSize >= 2 && sig.clipSize <= 12) sig.clip = Math.min(sig.clipSize, Math.floor(t * sig.clipSize) + 0);
@@ -327,13 +455,15 @@ function frame(now) {
   if (w.lock && lockT) sig.lock = Math.min(1, (now - lockT) / 1200); else if (!lockT) sig.lock = 0;
   /* deploy: a different weapon folds the old design before the new one assembles */
   if (st.design !== want) { st.deploy = st.design ? approach(st.deploy, 0, dt / .07) : 0;
-    if (st.deploy <= 0) { Object.assign(st, { design: want, kick: 0, kv: 0, cycling: false, charge: 0, spin: 0, lock: 0, spinPhase: 0, shotS: -1e9 }); st.material = weapon[2]; } }
+    if (st.deploy <= 0) { Object.assign(st, { design: want, kick: 0, kv: 0, cycling: false, charge: 0, spin: 0, lock: 0, spinPhase: 0, shotS: -1e9, sustain: 0, hasTank: false }); st.material = weapon[2]; } }
   else st.deploy = sig.raised ? approach(st.deploy, 1, dt / .26) : approach(st.deploy, 0, dt / .11);
   if (st.cycling && now >= sig.next) { st.cycling = false; st.ready = reduce ? 0 : 1; }
   for (let left = dt; left > 0; left -= .004) { const h = Math.min(left, .004); st.kv += (-900 * st.kick - 2 * .52 * 30 * st.kv) * h; st.kick += st.kv * h; }
   st.kick = Math.min(2.2, Math.max(-.5, st.kick));
   st.fire = approach(st.fire, sig.firing ? 1 : 0, dt / (sig.firing ? .08 : .25));
-  st.empty = approach(st.empty, sig.empty ? 1 : 0, dt / .2); st.zoom = approach(st.zoom, sig.zoomed ? 1 : 0, dt / .15);
+  st.empty = approach(st.empty, sig.empty || (w.battery && sig.ammo <= 0) ? 1 : 0, dt / .2); st.zoom = approach(st.zoom, sig.zoomed ? 1 : 0, dt / .15);
+  st.sustain = approach(st.sustain, sig.firing ? 1 : 0, dt / (sig.firing ? 1.2 : .7));
+  if (sig.tank >= 0) { const was = st.tank; st.tank = st.hasTank ? approach(st.tank, sig.tank, dt / .15) : sig.tank; if (st.hasTank && st.tank >= 1 && was < 1 && !reduce) st.ready = 1; st.hasTank = true; } else st.hasTank = false;
   st.spin = approach(st.spin, st.design === "gauntlet" ? (sig.firing ? 1 : 0) : sig.spin, dt / .12);
   const was = st.reload; st.reload = approach(st.reload, sig.reloading ? 1 : 0, dt / (sig.reloading ? .15 : .2));
   if (!sig.reloading && was >= 1 && !sig.empty && !reduce) st.ready = 1;
@@ -352,6 +482,7 @@ function frame(now) {
   const f = { open: st.deploy, slide: reduce ? 1 : easeOut(st.deploy), seat: reduce ? 1 : easeBack(st.deploy), kick: st.kick, fire: st.fire, reload: st.reload, empty: st.empty,
     standby, zoom: st.zoom, charge: st.charge, spin: st.spin, spinPhase: st.spinPhase, lock: st.lock, lockFlash: st.lockFlash, ready: st.ready, time: now, seconds: st.seconds,
     shotAge: st.shotS > -1e8 ? since : -1, alpha: (reduce ? st.deploy : 1) * (1 - .45 * standby), aim: 1, motion: reduce ? 0 : 1, pulse: reduce ? 0 : 1,
+    sustain: st.sustain, tank: st.tank, hasTank: st.hasTank,
     cycle: st.cycling && st.interval > 0 ? Math.min(1, since / st.interval) : 1, hitColor: HIT, hitMix: 0, hitAlpha: 0, punch: 0, marks, tier: "normal", kill: false, hitExpansion: 0 };
   if (st.hit) { const t = TIERS[st.hit.tier], life = (now - st.hit.t0) / t[0];
     if (life >= 1 || life < 0) st.hit = null;
@@ -361,7 +492,7 @@ function frame(now) {
       if (marks && STYLE[st.design][0] > 0) f.hitMix *= .3; } }
   g.innerHTML = "";
   const c = canvas(g, color, artFor(st.material || weapon[2]));
-  if (st.deploy > 0) D[st.design](c, f);
+  if (st.deploy > 0) { if (STROKED.has(st.design)) { S[st.design](c, f, kit(c, 0)); S[st.design](c, f, kit(c, 1)); } else D[st.design](c, f); }
   overlays(c, f, st.design, sig, st);
 }
 const loop = now => { if (stage.isConnected) { try { frame(now); } catch (e) { return; } requestAnimationFrame(loop); } };
@@ -370,7 +501,7 @@ requestAnimationFrame(loop);
 /* Controls. */
 const picker = document.getElementById("xhAnimWeapon"), acts = document.getElementById("xhAnimActs"), status = document.getElementById("xhAnimInfo");
 const reset = () => { Object.assign(sig, { firing: false, reloading: false, empty: false, zoomed: false, charge: weapon[3].charge ? 0 : -1, spin: 0, lock: 0,
-  clip: weapon[3].clip || -1, clipSize: weapon[3].clip || 0 }); chargeHeld = false; lockT = 0; sync(); };
+  clip: weapon[3].clip || -1, clipSize: weapon[3].clip || 0, tank: -1, ammo: weapon[3].battery || 0, regenAt: 0 }); chargeHeld = false; lockT = 0; sync(); };
 function sync() {
   acts?.querySelectorAll("[data-a]").forEach(b => { const a = b.dataset.a, w = weapon[3];
     const can = a === "charge" ? !!w.charge : a === "lock" ? !!w.lock : a === "reload" ? !!w.clip : true;

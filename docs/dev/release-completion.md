@@ -12,6 +12,43 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The Awakening's weapons get crosshairs of their own, 1 December 2026
+
+- **Unique crosshairs.** The Awakening's new weapons used other weapons'
+  crosshairs: the Freeze Gun the blaster's, the Goob Gun the rocket
+  launcher's, the Core Cannon the grenade launcher's. Its gauntlet used the
+  shotgun's. With Animated Crosshair on, each now has its own animated design:
+  - **Freeze Gun:** an ice crystal inside six cells that show its
+    self-charging battery. The cells drain one by one as you spray, frost over
+    again as the battery recharges and flash when it is full. A flat battery
+    shatters the crystal.
+  - **Goob Gun:** a quivering blob of goo inside five canisters that drain
+    with the clip. It splatters and wobbles on every shot, a drip swells as the
+    next charge comes up, and the flamethrower turns it into a ring of flame.
+  - **Core Cannon:** the loaded spike between harpoon barbs. Each shot fires
+    the spike, and the next one slides into place as the cannon reloads. The
+    scope stretches the barbs into marked hairlines, with a drop ladder below.
+  - **Gauntlet:** its own spinning-teeth design again.
+- **Light on the frame.** The designs stay still when nothing changes and
+  redraw only the parts that move. Measured per drawn frame at 1920x1080
+  against the spinning hyperblaster in the same run: the Freeze Gun mid-spray
+  costs 0.6 to 0.8 times as much, the Goob Gun firing 0.9 to 1.0 times and
+  the Core Cannon firing about 0.4 to 0.5 times; at rest all three cost a
+  fraction of that.
+- **What to do.** Nothing. They need the new interface and Animated Crosshair
+  (both on by default); the classic interface keeps the expansion's own
+  crosshairs. A mod's weapon can choose one of these designs by name with
+  `animatedCrosshair` in its weapon def (`freeze_gun`, `goob_gun`,
+  `spike_gun`, `gauntlet`), or `stock` to keep its own picture.
+- **For developers.** `testCrosshair weapon <name>` and `testCrosshair tank
+  <0..1>` hold a weapon design and its battery or canister level.
+- Evidence: `crosshair_cvar_refresh_contract.py` (weapon identity, cursor
+  colour from the weapon's signals, store reporting, design dispatch); hidden,
+  input-free captures on `game/airdefense1` under `q4xbase` from `.install`:
+  real spray, drain, recharge and cycles of all three guns, plus held flame,
+  reload, scope, empty and gauntlet states; `testCrosshair profile 300`
+  across four runs. The atlas's live crosshair stage previews all three.
+
 ## Next Game ends the final scoreboard early, 30 November 2026
 
 - **Next Game.** The summary at the end of a multiplayer match offers Next Game
