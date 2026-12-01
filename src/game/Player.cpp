@@ -135,7 +135,8 @@ static int Player_GetCorpseRemoveDelayMS( void ) {
 		return SEC2MS( overrideDelay );
 	}
 
-	return 1000;
+	// Corpse Time's default (0): twice the stock one second before the death skin starts.
+	return 2000;
 }
 
 static int Player_GetCorpseSinkMode( void ) {

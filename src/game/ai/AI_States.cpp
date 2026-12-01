@@ -26,6 +26,9 @@ static const int	CORPSE_SINK_TIME_MS_SP			= 15000;
 static const int	CORPSE_SINK_TIME_MS_MP			= 1500;
 #define CORPSE_SINK_TIME_MS		( gameLocal.isMultiplayer ? CORPSE_SINK_TIME_MS_MP : CORPSE_SINK_TIME_MS_SP )
 static const float	CORPSE_SINK_DISTANCE			= 16.0f;
+// Corpse Time's default (0) keeps bodies twice as long as each monster's stock
+// "burnaway" and "removeDelay" timing.
+static const float	CORPSE_DEFAULT_DELAY_SCALE		= 2.0f;
 
 static float AI_GetCorpseRemoveDelaySettingSeconds( void ) {
 	return gameLocal.isMultiplayer ? g_corpseRemoveDelayMP.GetFloat() : g_corpseRemoveDelaySP.GetFloat();
@@ -56,7 +59,7 @@ static float AI_ResolveCorpseBurnDelaySeconds( float defaultBurnDelay ) {
 		return overrideDelay;
 	}
 
-	return defaultBurnDelay;
+	return defaultBurnDelay * CORPSE_DEFAULT_DELAY_SCALE;
 }
 
 static float AI_ResolveCorpseRemoveDelaySeconds( float defaultBurnDelay, float defaultRemoveDelay ) {
@@ -73,8 +76,16 @@ static float AI_ResolveCorpseRemoveDelaySeconds( float defaultBurnDelay, float d
 		const float removeOffset = ( defaultBurnDelay > 0.0f && defaultRemoveDelay > defaultBurnDelay ) ? ( defaultRemoveDelay - defaultBurnDelay ) : 0.0f;
 		return overrideDelay + removeOffset;
 	}
+	if ( defaultRemoveDelay < 0.0f ) {
+		return defaultRemoveDelay;
+	}
+	if ( defaultBurnDelay > 0.0f ) {
+		// Removal follows the later burn by the same margin, so the burn-away
+		// itself plays for its stock length.
+		return defaultRemoveDelay + defaultBurnDelay * ( CORPSE_DEFAULT_DELAY_SCALE - 1.0f );
+	}
 
-	return defaultRemoveDelay;
+	return defaultRemoveDelay * CORPSE_DEFAULT_DELAY_SCALE;
 }
 
 CLASS_STATES_DECLARATION ( idAI )
