@@ -282,10 +282,13 @@ struct DetailSpec {
 // reaching the next control replaces it at once. Any press, key, wheel or
 // edit hides it until the subject changes, and an open list hides it.
 // `enter`, when named, is the timeline the runtime plays as a tooltip
-// appears (not as one replaces another). The card holds no controls and the
+// appears (not as one replaces another). `leave`, when named, is the
+// timeline it plays as a tooltip goes without another taking its place: the
+// state keeps the text for the timeline's duration, so the card stays shown
+// while it fades, and empties after it. The card holds no controls and the
 // runtime owns its left and top.
 struct TooltipSpec {
-	std::string state, card, enter;
+	std::string state, card, enter, leave;
 };
 struct ControlReadback {
 	StateValue value;

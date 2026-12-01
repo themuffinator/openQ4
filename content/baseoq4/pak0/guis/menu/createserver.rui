@@ -1423,10 +1423,34 @@
   "motdEntered": [{"op": "action", "action": "createMotd"}],
   "mapCycleEntered": [{"op": "action", "action": "createMapCycle"}],
   "banListOpen": [{"op": "action", "action": "createBanList"}, {"op": "call", "event": "banModalShow"}],
-  "tab_match": [{"op": "setState", "values": {"create.tab": 0}}],
-  "tab_rules": [{"op": "setState", "values": {"create.tab": 1}}],
-  "tab_modifiers": [{"op": "setState", "values": {"create.tab": 2}}],
-  "tab_server": [{"op": "setState", "values": {"create.tab": 3}}],
+  "tab_match": [
+   {
+    "op": "if",
+    "condition": {"op": "!=", "args": [{"state": "create.tab"}, 0]},
+    "then": [{"op": "setState", "values": {"create.tab": 0}}, {"op": "playTimeline", "timeline": "create-tab-enter"}]
+   }
+  ],
+  "tab_rules": [
+   {
+    "op": "if",
+    "condition": {"op": "!=", "args": [{"state": "create.tab"}, 1]},
+    "then": [{"op": "setState", "values": {"create.tab": 1}}, {"op": "playTimeline", "timeline": "create-tab-enter"}]
+   }
+  ],
+  "tab_modifiers": [
+   {
+    "op": "if",
+    "condition": {"op": "!=", "args": [{"state": "create.tab"}, 2]},
+    "then": [{"op": "setState", "values": {"create.tab": 2}}, {"op": "playTimeline", "timeline": "create-tab-enter"}]
+   }
+  ],
+  "tab_server": [
+   {
+    "op": "if",
+    "condition": {"op": "!=", "args": [{"state": "create.tab"}, 3]},
+    "then": [{"op": "setState", "values": {"create.tab": 3}}, {"op": "playTimeline", "timeline": "create-tab-enter"}]
+   }
+  ],
   "onTabNext": [
    {
     "op": "setState",
@@ -1448,6 +1472,7 @@
      }
     }
    },
+   {"op": "playTimeline", "timeline": "create-tab-enter"},
    {
     "op": "if",
     "condition": {"op": "==", "args": [{"state": "create.tab"}, 0]},
@@ -1490,6 +1515,7 @@
      }
     }
    },
+   {"op": "playTimeline", "timeline": "create-tab-enter"},
    {
     "op": "if",
     "condition": {"op": "==", "args": [{"state": "create.tab"}, 0]},
@@ -90165,6 +90191,21 @@
    ]
   },
   {
+   "id": "create-tab-enter",
+   "durationMs": 160,
+   "tracks": [
+    {
+     "node": "create-options",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 160, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
    "id": "tab-match.default",
    "durationMs": 300,
    "tracks": [
@@ -98899,6 +98940,17 @@
       },
       {"atMs": 100, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
+    }
+   ]
+  },
+  {
+   "id": "tooltip.leave",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "tooltip",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 80, "value": {"type": "number", "value": 0}}]
     }
    ]
   },
@@ -118780,6 +118832,7 @@
          "display": {"type": "keyword", "value": "flex"},
          "flex-direction": {"type": "keyword", "value": "column"},
          "overflow": {"type": "keyword", "value": "auto"},
+         "opacity": {"type": "number", "value": 1},
          "margin-top": {"type": "length", "value": -250.5, "unit": "dp"}
         },
         "children": [
@@ -173389,5 +173442,5 @@
    }
   ]
  },
- "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter"}
+ "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter", "leave": "tooltip.leave"}
 }

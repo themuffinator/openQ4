@@ -12,6 +12,32 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Menus that move with you, 1 December 2026
+
+- **Brief, quiet transitions in the new interface's menus.** Things that
+  appear and disappear now do so with a short motion instead of popping:
+  - **Tooltips** fade out over 80 ms instead of vanishing; moving straight to
+    the next option still swaps them at once.
+  - **Drop-down lists** fade in over 100 ms and out over 80 ms. A click goes
+    straight through a closing list, and your choice shows in the row at once.
+  - **Tabs** on the Settings pages and the in-game multiplayer menu slide the
+    new page in from the side its tab lies on, settled within a fifth of a
+    second; the old page clears first, so the two never print over each
+    other. Create Server's tabs fade their new rows in.
+  Nothing waits for an animation: every control works the moment it appears,
+  and a page at rest costs what it did before. **Reduced Motion** keeps only
+  short fades. The classic menus are unchanged.
+- Evidence: `RetainedUiTest` (`CheckTooltip`: the exit keeps the text while
+  it fades, then restores the card; a replacement mid-exit shows at once),
+  `UiDocumentTest` (`CheckTooltipSchema`: the exit must name its own
+  timeline) and `UiValueRuntimeTest` (`WidgetsAtRest`: a closed list stays
+  placed without taking the pointer while it fades, then hides and the page
+  rests). The hidden-window OpenGL capture `capture_retained_screens.py
+  --scenario menu-transitions` caught each transition mid-flight on GAME
+  OPTIONS. Details and the one deviation from section 8 (the tab switch is
+  sequenced, because a literal `page.leave` overlapped the pages' text) are
+  in [transitions.md](ui/transitions.md).
+
 ## The Awakening's weapons get crosshairs of their own, 1 December 2026
 
 - **Unique crosshairs.** The Awakening's new weapons used other weapons'

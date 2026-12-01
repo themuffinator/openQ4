@@ -423,7 +423,7 @@ private:
 			return;
 		}
 		const auto& tooltip = root["tooltip"];
-		Fields(tooltip,"/tooltip",{"state","card","enter","extensions"});
+		Fields(tooltip,"/tooltip",{"state","card","enter","leave","extensions"});
 		TooltipSpec spec;
 		spec.state = Id(tooltip["state"],"/tooltip/state");
 		const auto declared = model.state.find(spec.state);
@@ -443,6 +443,11 @@ private:
 		if (tooltip.isMember("enter")) {
 			spec.enter = Id(tooltip["enter"],"/tooltip/enter");
 			Require(timelineIndex.contains(spec.enter),tooltip["enter"],"/tooltip/enter","The tooltip's entrance must name a timeline");
+		}
+		if (tooltip.isMember("leave")) {
+			spec.leave = Id(tooltip["leave"],"/tooltip/leave");
+			Require(timelineIndex.contains(spec.leave),tooltip["leave"],"/tooltip/leave","The tooltip's exit must name a timeline");
+			Require(spec.leave != spec.enter,tooltip["leave"],"/tooltip/leave","The tooltip's exit and entrance need their own timelines");
 		}
 		model.tooltip = std::move(spec);
 	}

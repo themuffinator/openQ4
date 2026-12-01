@@ -25,6 +25,7 @@ from pathlib import Path
 
 import build_retained_screens as b
 import hud_svg
+from retained_page_motion import add_switch_timelines, play_switch
 from build_retained_screens import (EASE_OUT, FULL, MARKER, OLIVE, ORANGE, RAIL_CARD, SOFT_FOCUS_BLUR,
                                     SOFT_FOCUS_SATURATION, VALUE, Document, absolute, colour, confirmation, group,
                                     keyword, label, length, linear, link, marker_path, number, path, picture, rgb, solid,
@@ -53,7 +54,6 @@ KEYCAP_W, KEYCAP_GAP = 20.0, 6.0
 PAGE_TOP = TAB_TOP + TAB_RISE + 16.0
 PROMPT_H = 22.0
 PROMPT_BOTTOM = 16.0
-PAGE_FADE_MS = 150
 OPEN_MS, RISE_MS, REDUCED_MS, RELEASE_MS = 250, 150, 80, 250
 RISE_DP = 12.0
 PLACEHOLDER = "#str_230030"    # bound labels' text before their first binding
@@ -427,7 +427,7 @@ def page_group(doc: Document, index: int, ident: str, width: float, height: floa
     doc.bind(f"page-{ident}.display", f"page-{ident}", "display", {"op": "select", "args": [shown, "block", "none"]})
     page_height = height - PAGE_TOP - PROMPT_BOTTOM - PROMPT_H - 16
     return group(f"page-{ident}", {**absolute(left=INSET, top=PAGE_TOP, width=width - 2 * INSET, height=page_height),
-                                   "display": keyword("none"), "opacity": number(1)}, children)
+                                   "display": keyword("none"), "opacity": number(1), "transform": transform()}, children)
 
 
 def handoff_page(doc: Document, index: int, ident: str, width: float, height: float) -> tuple[dict, str]:
@@ -3416,18 +3416,12 @@ def card_motion(doc: Document, tabs: list, focus: list) -> None:
                       "then": focus[index], **({"else": steps} if steps else {})}]
         return steps[0]
     for index, (ident, _key, _window) in enumerate(tabs):
-        page = f"page-{ident}"
-        # The page arriving fades in from nothing; every other page fades from
-        # where it stands to nothing, which leaves hidden pages at 0.
-        doc.timelines.add(f"show-{ident}", PAGE_FADE_MS, [
-            track(page, "opacity", [(0, number(0)), (1, number(0)), (PAGE_FADE_MS, number(1))]),
-            *[track(f"page-{other}", "opacity", [(0, number(1)), (PAGE_FADE_MS, number(0))])
-              for other, _k, _w in tabs if other != ident],
-        ], complete="pageShown")
+        # Section 8's page.enter and page.leave (retained_page_motion.py).
+        add_switch_timelines(doc, [f"page-{other}" for other, _k, _w in tabs], index, f"show-{ident}", "pageShown")
         doc.events[f"tab_{ident}"] = [
             {"op": "if", "condition": {"op": "!=", "args": [{"state": "card.tab"}, index]},
              "then": [*stop_voice, {"op": "setState", "values": {"card.leaving": {"state": "card.tab"}, "card.tab": index}},
-                      {"op": "playTimeline", "timeline": f"show-{ident}"}, *focus[index]]},
+                      play_switch("card.leaving", index, f"show-{ident}"), *focus[index]]},
         ]
     doc.events["pageShown"] = [{"op": "setState", "values": {"card.leaving": -1}}]
     for name, step in (("onTabPrevious", -1), ("onTabNext", 1)):

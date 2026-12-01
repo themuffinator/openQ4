@@ -14,7 +14,7 @@ A document may define one tooltip (section 7's small popover, WID-012), and
 any control except a scrollbar may name the text it explains itself with:
 
 ```json
-"tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter"}
+"tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter", "leave": "tooltip.leave"}
 ```
 
 A control's `"tooltip": "#str_233090"` is a localization key, or a string
@@ -32,7 +32,13 @@ shows, or within 300 ms of one showing, the pointer reaching the next
 control replaces it at once, without the entrance. Any press, menu input,
 wheel step or input cancel hides it, and it stays hidden until the subject
 changes. With no tooltip to show the state is empty, and bindings hide the
-card.
+card. When `leave` names a timeline, a tooltip that goes without another
+taking its place plays it first: the state keeps the text for the
+timeline's duration, so the card stays shown while it fades, then empties,
+and the card's animated values return to their authored ones. One shown
+again mid-exit cancels the exit and comes back at rest. The settings pages'
+exit is `popover.leave`, 80 ms of opacity; see
+[transitions.md](transitions.md) for the menus' other show and hide motion.
 
 The runtime places `card` by its measured box: 12 dp after and 15 dp below
 the pointer, on the pointer's leading side before it would cross the

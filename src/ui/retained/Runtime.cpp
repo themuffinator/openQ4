@@ -2048,13 +2048,17 @@ struct Runtime::Impl {
 	// opening on its first control shows none to a player at the mouse.
 	bool tooltipKeyed = false;
 	double tooltipSince = 0, tooltipHidden = -std::numeric_limits<double>::infinity();
+	// A tooltip fading out (TooltipSpec::leave): its state keeps the text
+	// until the exit's end, so the card stays shown while it fades.
+	bool tooltipLeaving = false;
+	double tooltipLeaveEnd = 0;
 	float tooltipLeft = 0, tooltipTop = 0;
 	static constexpr double TooltipPointerSeconds = 0.3, TooltipFocusSeconds = 0.5, TooltipGroupSeconds = 0.3;
 	// Input hides a tooltip until the subject changes, and ends its group.
 	void QuietTooltip() { tooltipQuiet = true; tooltipHidden = -std::numeric_limits<double>::infinity(); }
 	void ResetTooltip() {
-		tooltipSubject.clear(); tooltipByPointer = tooltipShown = tooltipQuiet = tooltipGroup = tooltipPlaced = tooltipKeyed = false;
-		tooltipSince = 0; tooltipHidden = -std::numeric_limits<double>::infinity();
+		tooltipSubject.clear(); tooltipByPointer = tooltipShown = tooltipQuiet = tooltipGroup = tooltipPlaced = tooltipKeyed = tooltipLeaving = false;
+		tooltipSince = 0; tooltipLeaveEnd = 0; tooltipHidden = -std::numeric_limits<double>::infinity();
 	}
 	// A program's focus request that the current layout could not take: its
 	// control appears with the same state change. The next frame's layout
@@ -2526,6 +2530,21 @@ struct Runtime::Impl {
 		card->SetProperty(Rml::PropertyId::Top,Rml::Property(top,Rml::Unit::PX));
 		return true;
 	}
+	// Puts the values the tooltip's exit animates back to their authored ones.
+	void RestoreTooltipCard(const TooltipSpec& spec) {
+		motion.Cancel(spec.leave,CancelPolicy::Hold,time);
+		PropertyValues authored;
+		for (const auto& timeline : canonical->Model().timelines) {
+			if (timeline.id != spec.leave) continue;
+			for (const auto& track : timeline.tracks) {
+				const PropertyKey key{track.node,track.property};
+				if (const auto found = motion.Base().find(key); found != motion.Base().end()) authored.emplace(key,found->second);
+			}
+			break;
+		}
+		std::string error;
+		if (!authored.empty() && !motion.WriteValues(authored,error)) host.Log(true,error);
+	}
 	// Writes the tooltip's text to its state once its subject has waited its
 	// delay (TooltipSpec), and empties it otherwise. True when the state
 	// changed (its bindings are then applied).
@@ -2560,7 +2579,29 @@ struct Runtime::Impl {
 		const bool enter = show && !tooltipShown && !tooltipGroup;
 		// The group runs from the last moment one showed.
 		if (show) tooltipHidden = time;
-		tooltipShown = show;
+		const bool wasShown = std::exchange(tooltipShown,show);
+		if (show && tooltipLeaving) {
+			// One shows again mid-exit: the card comes back at rest.
+			tooltipLeaving = false; motion.Cancel(spec.leave,CancelPolicy::RestoreBase,time);
+		}
+		// One that goes without another taking its place fades out
+		// (popover.leave), from wherever its entrance had reached.
+		bool fading = false;
+		if (!show && wasShown && !spec.leave.empty()) {
+			for (const auto& timeline : canonical->Model().timelines) {
+				if (timeline.id != spec.leave) continue;
+				tooltipLeaving = fading = motion.Play(spec.leave,time);
+				tooltipLeaveEnd = time+timeline.durationMs/1000.0;
+				if (fading) ApplyMotion();
+				break;
+			}
+		}
+		if (tooltipLeaving) {
+			if (time < tooltipLeaveEnd) return fading;
+			// Faded out: the card goes, and returns to its authored values
+			// so the next one shown at once (a replacement) is not invisible.
+			tooltipLeaving = false; RestoreTooltipCard(spec);
+		}
 		const StateValues change{{spec.state, show ? text : std::string{}}};
 		if (!state.WouldChange(change)) return false;
 		State candidate = state; std::string error;
@@ -4309,6 +4350,9 @@ bool Runtime::Layout(const Viewport& viewport,double seconds) {
 	impl->valueView.SetSafeArea(viewport.safeLeft,viewport.safeTop,viewport.safeRight,viewport.safeBottom);
 	if (impl->pointerPresent) viewport.WindowToDocument(impl->windowPointerX,impl->windowPointerY,impl->pointerX,impl->pointerY);
 	if (std::isfinite(seconds)) impl->time = std::max(impl->time, seconds);
+	impl->valueView.SetClock(impl->time,impl->motion.ReducedMotion());
+	// A list fading in or out repaints its opacity each frame until it settles.
+	if (impl->valueView.Fading()) impl->presentationDirty=true;
 	ContextClock clock(*impl->services,impl->time,impl->strictPreparation?&impl->preparationFailed:nullptr);
 	impl->AdvanceTouch();
 	const auto presentationStart=impl->Stats().Now();

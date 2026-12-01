@@ -11824,6 +11824,17 @@
    ]
   },
   {
+   "id": "tooltip.leave",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "tooltip",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 80, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
    "id": "snow",
    "durationMs": 80000,
    "iterations": 0,
@@ -61678,7 +61689,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "block"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -69234,5 +69246,5 @@
    }
   ]
  },
- "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter"}
+ "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter", "leave": "tooltip.leave"}
 }

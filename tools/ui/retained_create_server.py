@@ -44,6 +44,7 @@ from build_retained_screens import (ACCEL, BOTTOM_TO_PAGE, CANVAS_W, CRUMB_SCALE
                                     objectives_scrollbar, page_prompts, page_title, path, rgb, solid, stroke, text_width, track,
                                     transform, typeface, vector)
 from retained_difficulty import check_fits, primary_plate
+from retained_page_motion import PAGE_ENTER_EASE
 from retained_mp_menus import match_number_row, row_face, row_states as setting_states, stack_row, value_row
 from retained_saves import PLACEHOLDER, backing, bind_selected, grow_rows, pager_row, picture_frame, row_plates, row_states, table_text
 from retained_subpage import subpage_document
@@ -77,6 +78,7 @@ NAME_BYTES = 25                           # mp_create_val1: maxchars 25
 # The session's RETAINED_CREATE_SETTINGS holds the same verbs, states and
 # ranges. The stock page and its advanced popup held them on two levels; the
 # page now holds every one of them under its tabs (CREATE_TABS).
+TAB_ENTER_MS = 160   # ms: a new tab's rows fade in (docs/dev/ui/transitions.md)
 SETTINGS = (
     ("lan", "createLan", "#str_200947", "choice", 0, 1, None),
     ("dedicated", "createDedicated", "#str_200053", "toggle", 0, 1, None),
@@ -708,13 +710,21 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     count = len(CREATE_TABS)
     focus_shown = [{"op": "if", "condition": shows(tab), "then": [{"op": "focus", "control": f"tab-{name}"}]}
                    for tab, (name, _key, _idents) in enumerate(CREATE_TABS)]
+    # A new tab's rows replace the old ones at once and fade in (section 8's
+    # page.enter curve, opacity alone: the column scrolls, and a slide would
+    # part it from its scrollbar). See docs/dev/ui/transitions.md.
+    doc.timelines.add("create-tab-enter", TAB_ENTER_MS, [
+        # The 1 ms key holds it at 0: a play retargets its first key from the column's current value.
+        track("create-options", "opacity", [(0, number(0)), (1, number(0), PAGE_ENTER_EASE), (TAB_ENTER_MS, number(1))])])
+    enter = {"op": "playTimeline", "timeline": "create-tab-enter"}
     for tab, (name, _key, _idents) in enumerate(CREATE_TABS):
-        doc.events[f"tab_{name}"] = [{"op": "setState", "values": {"create.tab": tab}}]
+        doc.events[f"tab_{name}"] = [{"op": "if", "condition": {"op": "!=", "args": [{"state": "create.tab"}, tab]},
+                                      "then": [{"op": "setState", "values": {"create.tab": tab}}, enter]}]
     for event, step in (("onTabNext", 1), ("onTabPrevious", -1)):
         target = (count - 1 + step) % count
         for tab in reversed(range(count - 1)):
             target = {"op": "select", "args": [shows(tab), (tab + step) % count, target]}
-        doc.events[event] = [{"op": "setState", "values": {"create.tab": target}}, *focus_shown]
+        doc.events[event] = [{"op": "setState", "values": {"create.tab": target}}, enter, *focus_shown]
     strip = tab_strip(doc, width, [(name, key, None) for name, key, _idents in CREATE_TABS], top=0, state="create.tab")
     # Above 100 % text each row's value stands under its label (section 2's
     # reflow) and the rows scroll in the column's room.
@@ -722,7 +732,8 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
         if row.get("control") and row["control"]["role"] != "button":
             stack_row(doc, row, width, value_x, row_h)
     column = group("create-options", {**absolute(left=U * OPTIONS[0], top=U * OPTIONS[1], width=width, height=row_h * TAB_ROWS),
-                                      "display": keyword("flex"), "flex-direction": keyword("column"), "overflow": keyword("auto")},
+                                      "display": keyword("flex"), "flex-direction": keyword("column"), "overflow": keyword("auto"),
+                                      "opacity": number(1)},
                    rows)
     # Every tab now runs past the column's thirteen rows (the Create Server
     # audit), so the column carries the map list's scrollbar at its trailing

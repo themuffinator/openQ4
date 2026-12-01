@@ -1477,6 +1477,33 @@ SCENARIOS = {
         'set ui_tooltips 0', 'openq4_retainedGui pointer 470 135', 'waitMsec 900', 'openq4_retainedGui report',
         'openq4_retainedGui inspect tooltip', 'set ui_tooltips 1',
     ]),
+    # Show and hide transitions (docs/dev/ui/transitions.md) on GAME OPTIONS,
+    # each caught mid-flight and at rest: a tooltip's 80 ms exit (`inspect
+    # tooltip` reports its opacity while it stays shown, then none), a tab's
+    # 220 ms slide both ways (the arriving page part way in, the one leaving
+    # part way out), and a list's 100 ms entrance and 80 ms exit.
+    'menu-transitions': (None, [
+        'waitMsec 9500', 'openq4_retainedGui focus nav_settings', *menu_step('accept'), 'waitMsec 1200',
+        'openq4_retainedGui focus game', *menu_step('accept'), 'waitMsec 1500',
+        'openq4_retainedGui pointer 150 170', 'waitMsec 600', 'openq4_retainedGui inspect tooltip',
+        'openq4_retainedGui pointer 320 6', 'waitMsec 30', 'openq4_retainedGui inspect tooltip',
+        'screenshot "screenshots/transition-tooltip-leaving.tga"',
+        'waitMsec 300', 'openq4_retainedGui inspect tooltip',
+        'openq4_retainedGui event tab_hud', 'waitMsec 40',
+        'openq4_retainedGui inspect "game-page-hud"', 'openq4_retainedGui inspect "game-page-general"',
+        'screenshot "screenshots/transition-tab-forward.tga"', 'waitMsec 500',
+        'openq4_retainedGui inspect "game-page-hud"', 'openq4_retainedGui inspect "game-page-general"',
+        'screenshot "screenshots/transition-tab-rest.tga"',
+        'openq4_retainedGui event tab_general', 'waitMsec 40',
+        'openq4_retainedGui inspect "game-page-general"', 'openq4_retainedGui inspect "game-page-hud"',
+        'screenshot "screenshots/transition-tab-back.tga"', 'waitMsec 500',
+        'openq4_retainedGui focus game_screenshotformat', 'waitMsec 100', 'openq4_retainedGui choice open game_screenshotformat',
+        'waitMsec 20', 'screenshot "screenshots/transition-list-opening.tga"', 'waitMsec 400',
+        'screenshot "screenshots/transition-list-open.tga"',
+        'openq4_retainedGui menu back 1', 'openq4_retainedGui menu back 0', 'waitMsec 20',
+        'screenshot "screenshots/transition-list-closing.tga"', 'waitMsec 400', 'openq4_retainedGui report',
+        'screenshot "screenshots/transition-list-closed.tga"',
+    ]),
     'settings-system': (None, [
         'waitMsec 14000', 'openq4_retainedGui focus nav_settings', *menu_step('accept'), 'waitMsec 1200',
         'openq4_retainedGui focus display', 'openq4_retainedGui menu accept 1', 'openq4_retainedGui menu accept 0',

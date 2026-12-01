@@ -32,8 +32,9 @@ import math
 
 from build_retained_screens import (CANVAS_W, FULL, ORANGE, OLIVE, TARGET_STATE, TEXT_LENGTHS, TEXT_STATE, U, VALUE, Document,
                                     absolute, colour, fixed_text, group, keyword, label, length, linear, number, page_prompts, path,
-                                    rgb, solid, stroke, text_width, touch_target, track, typeface, vector)
+                                    rgb, solid, stroke, text_width, touch_target, track, transform, typeface, vector)
 from retained_create_server import header_band
+from retained_page_motion import add_switch_timelines, place_tracks, play_switch
 from retained_mp_menus import (ERROR, KEYCAP_GAP, KEYCAP_W, PLACEHOLDER, STRIP_EDGE, TAB_FLARE, TAB_PAD, TAB_RISE, TAB_SHOULDER,
                                TAB_SIZE, any_text, label_column, row_face, row_states, tab_strip, value_row, wrapped_width)
 from retained_subpage import subpage_document
@@ -51,7 +52,6 @@ VALUE_MIN = 150.0                         # dp: the value column never starts ne
 BACKING_ALPHA = 0.6                       # the stock page backing's
 BACKING_STOPS = ((4.0, 0.0), (40.0, 1.0), (636.0, 1.0), (660.0, 0.0))   # u on the canvas
 TAB_STATE, LEAVING_STATE = "page.tab", "page.leaving"   # "settings." states belong to the settings service
-TAB_FADE_MS = 150                         # the Escape card's page cross-fade
 HEADING_FACE = ("lowpixel", 14, [1, 1, 1, 0.4])   # Create Server's headings
 # A heading or a note starts where its rows' labels do, 21 dp in: at the
 # column's edge it began before the strip's backing and the header band's
@@ -666,7 +666,7 @@ def settings_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, 
             shown = {"op": "||", "args": [current, {"op": "==", "args": [{"state": LEAVING_STATE}, index]}]}
             doc.bind(f"{prefix}-page-{ident}.display", f"{prefix}-page-{ident}", "display", {"op": "select", "args": [shown, "block", "none"]})
         pages.append(group(f"{prefix}-page-{ident}", {**FULL, "display": keyword("none" if tabbed and index else "block"),
-                                                      "opacity": number(1)}, parts))
+                                                      "opacity": number(1), "transform": transform()}, parts))
     focus = [(first_focus or {}).get(ident, [{"op": "focus", "control": first}]) for (ident, _key, _columns), first in zip(tabs, firsts)]
     if tabbed:
         _tab_programs(doc, prefix, tabs, focus)
@@ -695,23 +695,15 @@ def show_tab(doc: Document, prefix: str, tabs: list, index: int) -> list:
 
 def _tab_programs(doc: Document, prefix: str, tabs: list, focus: list) -> None:
     count = len(tabs)
+    pages = [f"{prefix}-page-{ident}" for ident, _k, _c in tabs]
     for index, (ident, _key, _columns) in enumerate(tabs):
-        page = f"{prefix}-page-{ident}"
-        others = [f"{prefix}-page-{other}" for other, _k, _c in tabs if other != ident]
-        # The page arriving fades in from nothing; every other page fades from
-        # where it stands to nothing, which leaves hidden pages at 0.
-        doc.timelines.add(f"show-{ident}", TAB_FADE_MS, [
-            track(page, "opacity", [(0, number(0)), (1, number(0)), (TAB_FADE_MS, number(1))]),
-            *[track(other, "opacity", [(0, number(1)), (TAB_FADE_MS, number(0))]) for other in others],
-        ], complete="pageShown")
-        doc.timelines.add(f"place-{ident}", 1, [
-            track(page, "opacity", [(0, number(1)), (1, number(1))]),
-            *[track(other, "opacity", [(0, number(0)), (1, number(0))]) for other in others],
-        ])
+        # Section 8's page.enter and page.leave (retained_page_motion.py).
+        add_switch_timelines(doc, pages, index, f"show-{ident}", "pageShown")
+        doc.timelines.add(f"place-{ident}", 1, place_tracks(pages, index))
         doc.events[f"tab_{ident}"] = [
             {"op": "if", "condition": {"op": "!=", "args": [{"state": TAB_STATE}, index]},
              "then": [{"op": "setState", "values": {LEAVING_STATE: {"state": TAB_STATE}, TAB_STATE: index}},
-                      {"op": "playTimeline", "timeline": f"show-{ident}"}, *focus[index]]},
+                      play_switch(LEAVING_STATE, index, f"show-{ident}"), *focus[index]]},
         ]
     doc.events["pageShown"] = [{"op": "setState", "values": {LEAVING_STATE: -1}}]
     for name, step in (("onTabPrevious", -1), ("onTabNext", 1)):

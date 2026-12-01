@@ -5958,7 +5958,12 @@
       "condition": {"op": "!=", "args": [{"state": "page.tab"}, 0]},
       "then": [
        {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 0}},
-       {"op": "playTimeline", "timeline": "show-graphics"},
+       {
+        "op": "if",
+        "condition": {"op": "<", "args": [{"state": "page.leaving"}, 0]},
+        "then": [{"op": "playTimeline", "timeline": "show-graphics"}],
+        "else": [{"op": "playTimeline", "timeline": "show-graphics-back"}]
+       },
        {"op": "focus", "control": "settings_preset"}
       ]
      }
@@ -5986,7 +5991,12 @@
       "condition": {"op": "!=", "args": [{"state": "page.tab"}, 1]},
       "then": [
        {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 1}},
-       {"op": "playTimeline", "timeline": "show-screen"},
+       {
+        "op": "if",
+        "condition": {"op": "<", "args": [{"state": "page.leaving"}, 1]},
+        "then": [{"op": "playTimeline", "timeline": "show-screen"}],
+        "else": [{"op": "playTimeline", "timeline": "show-screen-back"}]
+       },
        {
         "op": "if",
         "condition": {
@@ -6065,7 +6075,12 @@
       "condition": {"op": "!=", "args": [{"state": "page.tab"}, 2]},
       "then": [
        {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 2}},
-       {"op": "playTimeline", "timeline": "show-image"},
+       {
+        "op": "if",
+        "condition": {"op": "<", "args": [{"state": "page.leaving"}, 2]},
+        "then": [{"op": "playTimeline", "timeline": "show-image"}],
+        "else": [{"op": "playTimeline", "timeline": "show-image-back"}]
+       },
        {"op": "focus", "control": "settings_brightness"}
       ]
      }
@@ -6093,7 +6108,12 @@
       "condition": {"op": "!=", "args": [{"state": "page.tab"}, 3]},
       "then": [
        {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 3}},
-       {"op": "playTimeline", "timeline": "show-effects"},
+       {
+        "op": "if",
+        "condition": {"op": "<", "args": [{"state": "page.leaving"}, 3]},
+        "then": [{"op": "playTimeline", "timeline": "show-effects"}],
+        "else": [{"op": "playTimeline", "timeline": "show-effects-back"}]
+       },
        {"op": "focus", "control": "settings_shadows"}
       ]
      }
@@ -6121,7 +6141,12 @@
       "condition": {"op": "!=", "args": [{"state": "page.tab"}, 4]},
       "then": [
        {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 4}},
-       {"op": "playTimeline", "timeline": "show-experimental"},
+       {
+        "op": "if",
+        "condition": {"op": "<", "args": [{"state": "page.leaving"}, 4]},
+        "then": [{"op": "playTimeline", "timeline": "show-experimental"}],
+        "else": [{"op": "playTimeline", "timeline": "show-experimental-back"}]
+       },
        {"op": "focus", "control": "settings_volumetrics"}
       ]
      }
@@ -84709,7 +84734,7 @@
   },
   {
    "id": "show-graphics",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "settings-page-graphics",
@@ -84717,28 +84742,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "settings-page-screen",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-effects",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-experimental",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-graphics-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -84753,9 +84980,25 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
     },
     {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-screen",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
@@ -84763,20 +85006,44 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-effects",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-experimental",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-screen",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "settings-page-screen",
@@ -84784,28 +85051,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "settings-page-graphics",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-effects",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-experimental",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-screen-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "settings-page-screen",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -84815,14 +85284,30 @@
    "durationMs": 1,
    "tracks": [
     {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-screen",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
     },
     {
-     "node": "settings-page-graphics",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
@@ -84830,20 +85315,44 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-effects",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-experimental",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-image",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "settings-page-image",
@@ -84851,28 +85360,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "settings-page-graphics",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-effects",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-experimental",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-image-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -84882,14 +85593,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "settings-page-image",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "settings-page-graphics",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
@@ -84897,20 +85611,57 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-effects",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-experimental",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-effects",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "settings-page-effects",
@@ -84918,28 +85669,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "settings-page-graphics",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-experimental",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-effects-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -84949,14 +85902,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "settings-page-effects",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "settings-page-graphics",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
@@ -84964,20 +85920,57 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-image",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-experimental",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-experimental",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "settings-page-experimental",
@@ -84985,28 +85978,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "settings-page-graphics",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-image",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-effects",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-experimental-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -85016,14 +86211,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "settings-page-experimental",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "settings-page-graphics",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-graphics",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "settings-page-screen",
@@ -85031,14 +86229,51 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-screen",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-image",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "settings-page-image",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "settings-page-effects",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings-page-effects",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "settings-page-experimental",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
@@ -86141,6 +87376,17 @@
       },
       {"atMs": 100, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
+    }
+   ]
+  },
+  {
+   "id": "tooltip.leave",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "tooltip",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 80, "value": {"type": "number", "value": 0}}]
     }
    ]
   }
@@ -89310,7 +90556,8 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "block"},
-           "opacity": {"type": "number", "value": 1}
+           "opacity": {"type": "number", "value": 1},
+           "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
           "children": [
            {
@@ -98904,7 +100151,8 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
-           "opacity": {"type": "number", "value": 1}
+           "opacity": {"type": "number", "value": 1},
+           "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
           "children": [
            {
@@ -112514,7 +113762,8 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
-           "opacity": {"type": "number", "value": 1}
+           "opacity": {"type": "number", "value": 1},
+           "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
           "children": [
            {
@@ -119893,7 +121142,8 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
-           "opacity": {"type": "number", "value": 1}
+           "opacity": {"type": "number", "value": 1},
+           "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
           "children": [
            {
@@ -124848,7 +126098,8 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
-           "opacity": {"type": "number", "value": 1}
+           "opacity": {"type": "number", "value": 1},
+           "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
           "children": [
            {
@@ -132541,5 +133792,5 @@
    }
   }
  },
- "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter"}
+ "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter", "leave": "tooltip.leave"}
 }

@@ -495,7 +495,12 @@
     "condition": {"op": "!=", "args": [{"state": "page.tab"}, 0]},
     "then": [
      {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 0}},
-     {"op": "playTimeline", "timeline": "show-general"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "page.leaving"}, 0]},
+      "then": [{"op": "playTimeline", "timeline": "show-general"}],
+      "else": [{"op": "playTimeline", "timeline": "show-general-back"}]
+     },
      {"op": "focus", "control": "game_autoreload"}
     ]
    }
@@ -506,7 +511,12 @@
     "condition": {"op": "!=", "args": [{"state": "page.tab"}, 1]},
     "then": [
      {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 1}},
-     {"op": "playTimeline", "timeline": "show-hud"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "page.leaving"}, 1]},
+      "then": [{"op": "playTimeline", "timeline": "show-hud"}],
+      "else": [{"op": "playTimeline", "timeline": "show-hud-back"}]
+     },
      {"op": "focus", "control": "game_hudlayout"}
     ]
    }
@@ -517,7 +527,12 @@
     "condition": {"op": "!=", "args": [{"state": "page.tab"}, 2]},
     "then": [
      {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 2}},
-     {"op": "playTimeline", "timeline": "show-viewweapon"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "page.leaving"}, 2]},
+      "then": [{"op": "playTimeline", "timeline": "show-viewweapon"}],
+      "else": [{"op": "playTimeline", "timeline": "show-viewweapon-back"}]
+     },
      {"op": "focus", "control": "game_showgun"}
     ]
    }
@@ -528,7 +543,12 @@
     "condition": {"op": "!=", "args": [{"state": "page.tab"}, 3]},
     "then": [
      {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 3}},
-     {"op": "playTimeline", "timeline": "show-accessibility"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "page.leaving"}, 3]},
+      "then": [{"op": "playTimeline", "timeline": "show-accessibility"}],
+      "else": [{"op": "playTimeline", "timeline": "show-accessibility-back"}]
+     },
      {"op": "focus", "control": "game_viewkick"}
     ]
    }
@@ -539,7 +559,12 @@
     "condition": {"op": "!=", "args": [{"state": "page.tab"}, 4]},
     "then": [
      {"op": "setState", "values": {"page.leaving": {"state": "page.tab"}, "page.tab": 4}},
-     {"op": "playTimeline", "timeline": "show-vr"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "page.leaving"}, 4]},
+      "then": [{"op": "playTimeline", "timeline": "show-vr"}],
+      "else": [{"op": "playTimeline", "timeline": "show-vr-back"}]
+     },
      {"op": "focus", "control": "game_vr"}
     ]
    }
@@ -71880,7 +71905,7 @@
   },
   {
    "id": "show-general",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "game-page-general",
@@ -71888,28 +71913,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "game-page-hud",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-accessibility",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-vr",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-general-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -71924,9 +72151,25 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
     },
     {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-hud",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
@@ -71934,20 +72177,44 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-accessibility",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-vr",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-hud",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "game-page-hud",
@@ -71955,28 +72222,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "game-page-general",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-accessibility",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-vr",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-hud-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "game-page-hud",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -71986,14 +72455,30 @@
    "durationMs": 1,
    "tracks": [
     {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-hud",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
     },
     {
-     "node": "game-page-general",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
@@ -72001,20 +72486,44 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-accessibility",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-vr",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-viewweapon",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "game-page-viewweapon",
@@ -72022,28 +72531,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "game-page-general",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-accessibility",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-vr",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-viewweapon-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -72053,14 +72764,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "game-page-viewweapon",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "game-page-general",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
@@ -72068,20 +72782,57 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-accessibility",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-vr",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-accessibility",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "game-page-accessibility",
@@ -72089,28 +72840,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "game-page-general",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-vr",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-accessibility-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -72120,14 +73073,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "game-page-accessibility",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "game-page-general",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
@@ -72135,20 +73091,57 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-viewweapon",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-vr",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
   {
    "id": "show-vr",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "game-page-vr",
@@ -72156,28 +73149,230 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "game-page-general",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-viewweapon",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-accessibility",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-vr-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -72187,14 +73382,17 @@
    "durationMs": 1,
    "tracks": [
     {
-     "node": "game-page-vr",
-     "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
-    },
-    {
      "node": "game-page-general",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-general",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "game-page-hud",
@@ -72202,14 +73400,51 @@
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-hud",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-viewweapon",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
     },
     {
+     "node": "game-page-viewweapon",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
      "node": "game-page-accessibility",
      "property": "opacity",
      "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 1, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "game-page-accessibility",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 1, "value": {"type": "number", "value": 1}}]
+    },
+    {
+     "node": "game-page-vr",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ]
   },
@@ -73349,6 +74584,17 @@
       },
       {"atMs": 100, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
+    }
+   ]
+  },
+  {
+   "id": "tooltip.leave",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "tooltip",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 80, "value": {"type": "number", "value": 0}}]
     }
    ]
   },
@@ -123141,7 +124387,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "block"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -134746,7 +135993,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -142492,7 +143740,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -146974,7 +148223,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -150681,7 +151931,8 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -169221,5 +170472,5 @@
    }
   ]
  },
- "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter"}
+ "tooltip": {"state": "tooltip.text", "card": "tooltip", "enter": "tooltip.enter", "leave": "tooltip.leave"}
 }

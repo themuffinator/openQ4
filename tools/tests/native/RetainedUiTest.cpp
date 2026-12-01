@@ -1429,6 +1429,34 @@ static void CheckTooltip(TestHost& host) {
 	runtime.SetTouchPointer(true); runtime.PointerMove(100,660,9); runtime.Frame(viewport,9.1); runtime.Frame(viewport,10);
 	Check(tip().empty(),"a finger shows no tooltips");
 	runtime.SetTouchPointer(false);
+
+	// An exit (popover.leave): the card keeps its text while it fades, then
+	// goes and returns to its authored values; a replacement skips it.
+	std::string leaving = source;
+	const std::string inTimeline = R"json({"id":"in","durationMs":100)json";
+	leaving.replace(leaving.find(inTimeline),inTimeline.size(),R"json({"id":"out","durationMs":80,"tracks":[{"node":"card","property":"opacity","keys":[
+	   {"atMs":0,"value":{"type":"number","value":1}},{"atMs":80,"value":{"type":"number","value":0}}]}]},)json"+inTimeline);
+	const std::string spec = R"json("enter":"in"})json";
+	leaving.replace(leaving.find(spec),spec.size(),R"json("enter":"in","leave":"out"})json");
+	Runtime fading(host);
+	diagnostics.clear();
+	const bool fadingLoaded = fading.Initialize() && fading.LoadDocument(leaving,"tooltip-leave.rui",diagnostics);
+	for (const auto& d : diagnostics) std::fprintf(stderr,"%s %s\n",d.pointer.c_str(),d.message.c_str());
+	Check(fadingLoaded,"the tooltip document with an exit loads");
+	const auto fadingTip = [&] { StateValue value; return fading.GetStateValue("tip",value) ? std::get<std::string>(value) : std::string("?"); };
+	const auto cardOpacity = [&] { const auto value = fading.PresentedValue("card","opacity"); return value ? value->data[0] : -1.0; };
+	fading.Frame(viewport,1);
+	fading.PointerMove(100,50,1); fading.Frame(viewport,1.05); fading.Frame(viewport,1.4); fading.Frame(viewport,1.6);
+	Check(fadingTip() == "#str_tip_upper" && Near(cardOpacity(),1),"it shows as before");
+	fading.PointerMove(900,500,2); fading.Frame(viewport,2.01); fading.Frame(viewport,2.05);
+	Check(fadingTip() == "#str_tip_upper","leaving its control, the card keeps its text while it fades");
+	Check(cardOpacity() > 0.05 && cardOpacity() < 0.95,"and is part way out");
+	fading.Frame(viewport,2.1);
+	Check(fadingTip().empty() && Near(cardOpacity(),1),"after the exit it goes, back at its authored opacity");
+	fading.PointerMove(100,50,3); fading.Frame(viewport,3.05); fading.Frame(viewport,3.4); fading.Frame(viewport,3.6);
+	fading.PointerMove(900,500,3.62); fading.Frame(viewport,3.63); fading.Frame(viewport,3.65);
+	fading.PointerMove(100,660,3.66); fading.Frame(viewport,3.67); fading.Frame(viewport,3.68);
+	Check(fadingTip() == "#str_tip_lower" && Near(cardOpacity(),1),"the next control mid-exit replaces it at once, at rest");
 }
 // Accept's verb follows focus (section 13.4): the focused button's prompt,
 // a key or a string expression over state, the caller's fallback for a

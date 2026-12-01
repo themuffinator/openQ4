@@ -529,6 +529,12 @@ static void CheckTooltipSchema() {
 	Check(refused(document(R"(,"tooltip":{"state":"tip","card":"root"})",""),"below the root"),"below the root");
 	Check(refused(document(R"(,"tooltip":{"state":"tip","card":"row"})",""),"cannot hold controls"),"the card holds no controls");
 	Check(refused(document(R"(,"tooltip":{"state":"tip","card":"card","enter":"absent"})",""),"must name a timeline"),"the entrance is a timeline");
+	Check(valid(document(R"(,"tooltip":{"state":"tip","card":"card","enter":"in","leave":"out"})","",R"(,{"id":"out","durationMs":80,"tracks":[
+		{"node":"card","property":"opacity","keys":[{"atMs":0,"value":{"type":"number","value":1}},{"atMs":80,"value":{"type":"number","value":0}}]}]})"),model) &&
+		model.Model().tooltip->leave == "out","the exit names a timeline of its own");
+	Check(refused(document(R"(,"tooltip":{"state":"tip","card":"card","leave":"absent"})",""),"must name a timeline"),"the exit is a timeline");
+	Check(refused(document(R"(,"tooltip":{"state":"tip","card":"card","enter":"in","leave":"in"})",""),"their own timelines"),
+		"the exit is not the entrance");
 	Check(refused(document(definition,"","",R"(,"bindings":[{"id":"left","node":"card","property":"left","value":{"state":"subject"}}])"),
 		"cannot be bound"),"nothing binds the card's left");
 	Check(refused(document(definition,"",R"(,{"id":"t","durationMs":100,"tracks":[{"node":"card","property":"top","keys":[

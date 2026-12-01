@@ -440,6 +440,11 @@ Completion must advance through the existing dependencies:
   restores stock feedback for fresh SP/MP profiles and preserves archived opt-ins;
   four actual-map default/write/restore/reset runs pass. Optional marker artwork,
   timing and the remaining visual-policy qualification stay open.
+  Progress, 1 December: [show and hide transitions](../ui/transitions.md) for
+  tooltips (an 80 ms exit), choice lists (100 ms in, 80 ms out), settings and
+  multiplayer-card tabs (a sequenced 220 ms slide) and Create Server's tabs; a
+  mid-switch capture showed section 8's literal `page.leave` overlapping the
+  pages' text, so the tabs deviate as recorded there.
 - [ ] **UI-06 — P1, implementation: finish the visual authoring editor.** Build on
   DocumentEdit/history/prepared-view foundations: shell, hierarchy, property/layout/
   anchor tools, reusable components, pen/path/gradient/mask editing, timelines/state

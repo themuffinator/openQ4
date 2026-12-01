@@ -591,8 +591,9 @@ static void CheckEscape(ScreenHost& host, const char* path) {
 		lists[row+".bars_r"] = tints[client][0]/255; lists[row+".bars_g"] = tints[client][1]/255; lists[row+".bars_b"] = tints[client][2]/255;
 	}
 	Check(runtime.SetState(lists,error,2.9),"publish the Players page");
-	// Q, E and the strip's keycaps: the next tab at once, its page cross-fading
-	// over 150 ms, the leaving page shown but out of reach meanwhile.
+	// Q, E and the strip's keycaps: the next tab at once, the leaving page
+	// gone in 80 ms and the arriving one in by 220 ms (retained_page_motion.py),
+	// the leaving page shown but out of reach meanwhile.
 	Check(runtime.RunEvent("onTabNext",3,effects,error),"E moves to the next tab");
 	Check(std::get<double>(runtime.GetState().at("card.tab")) == 1 && std::get<double>(runtime.GetState().at("card.leaving")) == 0,
 		"the players tab is current and the team page is leaving");
@@ -603,7 +604,7 @@ static void CheckEscape(ScreenHost& host, const char* path) {
 	Check(!runtime.CanActivateControl("team-slot-0",3.075) && runtime.CanActivateControl("players-a-1",3.075),
 		"the leaving page takes no input");
 	Check(runtime.FocusedControl() == "players-a-1","the arriving page focuses the player whose statistics show");
-	runtime.Frame(viewport,3.2);
+	runtime.Frame(viewport,3.25);
 	Check(text("page-team","display") == "none" && Near(number("page-players","opacity"),1,.001f) &&
 		std::get<double>(runtime.GetState().at("card.leaving")) == -1,"the cross-fade ends with one page");
 	Check(text("tab-players-active","display") == "block" && text("tab-team-active","display") == "none","the new tab rises");

@@ -138,7 +138,29 @@ struct ValueControlView::Impl {
 		std::optional<ControlReadback> painted;
 		std::uint64_t paintedPass = 0;
 		bool paintedOpen = false;
+		// The list's presentation fade (section 8's popover.enter and
+		// popover.leave): it fades in from the opening that shows it, and a
+		// list that was shown fades out where it stood after it closes, taking
+		// no pointer. Only the popup's filter opacity moves, never a box.
+		std::uint64_t fadeOpening = 0;
+		double fadeStart = 0, fadeFrom = 1;
+		bool fadeShown = false, fadeClosing = false;
 	};
+	// Section 8: popover.enter 100 ms, popover.leave 80 ms; reduced motion
+	// keeps them as opacity alone, within 80 ms.
+	static constexpr double ListEnterSeconds = 0.1, ListLeaveSeconds = 0.08, ReducedFadeSeconds = 0.08;
+	double now = 0;
+	bool reducedMotion = false;
+	double EnterSeconds() const { return reducedMotion ? std::min(ListEnterSeconds,ReducedFadeSeconds) : ListEnterSeconds; }
+	double LeaveSeconds() const { return reducedMotion ? std::min(ListLeaveSeconds,ReducedFadeSeconds) : ListLeaveSeconds; }
+	// The fade's share of the list's opacity: an ease-out entrance, then a
+	// linear exit from wherever the entrance had reached.
+	double Fade(const Entry& entry) const {
+		if (entry.fadeClosing) return entry.fadeFrom*(1-std::clamp((now-entry.fadeStart)/LeaveSeconds(),0.0,1.0));
+		if (!entry.fadeOpening) return 1;
+		const double progress = std::clamp((now-entry.fadeStart)/EnterSeconds(),0.0,1.0);
+		return 1-(1-progress)*(1-progress);
+	}
 	// What a write requested and what the element then held: a later write of
 	// the same request is skipped while the element still holds that value.
 	// openQ4: properties compare as RmlUi values, not as formatted strings,
@@ -202,6 +224,10 @@ struct ValueControlView::Impl {
 		const auto& properties = Authored(id); const auto found = properties.find("display");
 		const auto shown = found != properties.end() && found->second.text != "none" ? found->second.text : "block";
 		return Property(id,"display",visible ? shown : "none");
+	}
+	std::string AuthoredKeyword(const std::string& id, const std::string& property, const std::string& fallback) const {
+		const auto& properties = Authored(id); const auto found = properties.find(property);
+		return found != properties.end() && found->second.type == ValueType::Keyword ? found->second.text : fallback;
 	}
 	std::string Translate(const std::string& value) const { return translate ? translate(value) : value; }
 	// An unavailable option's label reads at the visual specification's
@@ -390,11 +416,30 @@ struct ValueControlView::Impl {
 		// Absolute row content can leave RmlUi's scroll extent equal to its
 		// client extent. This viewport still always clips its authored rows.
 		changed |= Property(choice.viewport,"clip","always");
-		double alpha = 1;
+		if (view.popupOpen && entry.fadeOpening != view.popupToken) {
+			// A new opening fades in, from where a list still fading out stood.
+			const double carried = entry.fadeClosing ? Fade(entry) : 0;
+			entry.fadeOpening = view.popupToken; entry.fadeClosing = false;
+			entry.fadeStart = now-(1-std::sqrt(std::max(0.0,1-carried)))*EnterSeconds();
+		} else if (!view.popupOpen && entry.fadeOpening && !entry.fadeClosing) {
+			if (entry.fadeShown) { entry.fadeFrom = Fade(entry); entry.fadeStart = now; entry.fadeClosing = true; }
+			else entry.fadeOpening = 0;
+		}
+		const double fade = Fade(entry);
+		double alpha = fade;
 		for (const auto& id : entry.opacityAncestry) alpha *= std::clamp(opacity(id),0.0,1.0);
 		changed |= Property(choice.popup,"filter",alpha < 1 ? "opacity("+Number(alpha)+")" : "none");
+		if (entry.fadeClosing) {
+			// Closed: it stays where its last placement left it while it fades,
+			// and the pointer reaches what lies beneath.
+			if (fade > 0 && entry.anchor->IsVisible(true) && width > 0 && height > 0) return Property(choice.popup,"pointer-events","none") || changed;
+			entry.fadeClosing = false; entry.fadeOpening = 0;
+		}
+		changed |= Property(choice.popup,"pointer-events",AuthoredKeyword(choice.popup,"pointer-events","auto"));
 		const bool open = view.popupOpen && entry.anchor->IsVisible(true) && width > 0 && height > 0;
-		const bool shown = Display(choice.popup,open); changed |= shown; if (!open) return changed;
+		const bool shown = Display(choice.popup,open); changed |= shown;
+		entry.fadeShown = open;
+		if (!open) return changed;
 		// A popup shown in this pass, and rows changed in it, still hold the
 		// boxes of their last layout: another size, text scale or list. Those
 		// boxes may place the popup but never refuse it, as a refusal hides the
@@ -669,6 +714,15 @@ bool ValueControlView::Initialize(std::shared_ptr<const DocumentModel> model, Rm
 bool ValueControlView::PaintsNode(const std::string& id, const std::string& property) const {
 	return impl->paintedNodes.contains(id) || (property == "opacity" && impl->opacityNodes.contains(id));
 }
+void ValueControlView::SetClock(double seconds, bool reducedMotion) {
+	if (std::isfinite(seconds)) impl->now = seconds;
+	impl->reducedMotion = reducedMotion;
+}
+bool ValueControlView::Fading() const {
+	for (const auto& [id,entry] : impl->entries)
+		if (entry.fadeClosing || (entry.fadeOpening && impl->now-entry.fadeStart < impl->EnterSeconds())) return true;
+	return false;
+}
 void ValueControlView::SetSafeArea(float left, float top, float right, float bottom) {
 	const auto inset = [](float value) { return std::isfinite(value) ? std::max(value,0.f) : 0.f; };
 	impl->safeLeft = inset(left); impl->safeTop = inset(top); impl->safeRight = inset(right); impl->safeBottom = inset(bottom);
@@ -704,7 +758,7 @@ bool ValueControlView::Paint(Interaction& interaction, const std::map<std::strin
 			// A settled closed list: its value, labels, availability and rows
 			// stand as its last paint left them.
 			if (pass != 0 && !view->popupOpen && !entry.paintedOpen && entry.paintedPass == pass && entry.painted == accepted) continue;
-			entry.painted = accepted; entry.paintedPass = pass; entry.paintedOpen = view->popupOpen;
+			entry.painted = accepted; entry.paintedPass = pass;
 			std::string value = impl->ValueText(accepted.value);
 			entry.optionCount = accepted.optionCount ? std::min(*accepted.optionCount,choice->options.size()) : choice->options.size();
 			bool rows = false;
@@ -722,6 +776,8 @@ bool ValueControlView::Paint(Interaction& interaction, const std::map<std::strin
 			changed |= rows;
 			changed |= impl->Text(choice->valueText,value);
 			changed |= impl->Popup(entry,*choice,*view,interaction,id,width,height,ratio,opacity,rows);
+			// A list fading out repaints each pass until it has gone.
+			entry.paintedOpen = view->popupOpen || entry.fadeClosing;
 		}
 	}
 	return changed;

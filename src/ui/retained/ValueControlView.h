@@ -35,6 +35,12 @@ public:
 	// The window's safe area as pixel insets from the view's edges: a popup
 	// opens within it, 4 dp clear, as it otherwise does within the view.
 	void SetSafeArea(float left, float top, float right, float bottom);
+	// The presentation clock (seconds) and reduced motion, for a list's fade
+	// in and out (section 8's popover.enter and popover.leave).
+	void SetClock(double seconds, bool reducedMotion);
+	// Whether a list is fading in or out: its paint changes with the clock,
+	// so the caller presents another pass each frame until it has settled.
+	bool Fading() const;
 	// Whether a presented `property` of canonical node `id` can undo what a
 	// choice's paint wrote: its value text, anything in its popup or its
 	// parts, or the opacity of an ancestor its popup's filter reads. A

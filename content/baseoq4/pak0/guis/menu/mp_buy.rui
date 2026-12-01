@@ -376,7 +376,12 @@
     "condition": {"op": "!=", "args": [{"state": "card.tab"}, 0]},
     "then": [
      {"op": "setState", "values": {"card.leaving": {"state": "card.tab"}, "card.tab": 0}},
-     {"op": "playTimeline", "timeline": "show-weapons"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "card.leaving"}, 0]},
+      "then": [{"op": "playTimeline", "timeline": "show-weapons"}],
+      "else": [{"op": "playTimeline", "timeline": "show-weapons-back"}]
+     },
      {
       "op": "if",
       "condition": {"state": "mp.buy0.shown"},
@@ -441,7 +446,12 @@
     "condition": {"op": "!=", "args": [{"state": "card.tab"}, 1]},
     "then": [
      {"op": "setState", "values": {"card.leaving": {"state": "card.tab"}, "card.tab": 1}},
-     {"op": "playTimeline", "timeline": "show-mods"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "card.leaving"}, 1]},
+      "then": [{"op": "playTimeline", "timeline": "show-mods"}],
+      "else": [{"op": "playTimeline", "timeline": "show-mods-back"}]
+     },
      {
       "op": "if",
       "condition": {"state": "mp.buy9.shown"},
@@ -471,7 +481,12 @@
     "condition": {"op": "!=", "args": [{"state": "card.tab"}, 2]},
     "then": [
      {"op": "setState", "values": {"card.leaving": {"state": "card.tab"}, "card.tab": 2}},
-     {"op": "playTimeline", "timeline": "show-gear"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "card.leaving"}, 2]},
+      "then": [{"op": "playTimeline", "timeline": "show-gear"}],
+      "else": [{"op": "playTimeline", "timeline": "show-gear-back"}]
+     },
      {
       "op": "if",
       "condition": {"state": "mp.buy13.shown"},
@@ -494,7 +509,12 @@
     "condition": {"op": "!=", "args": [{"state": "card.tab"}, 3]},
     "then": [
      {"op": "setState", "values": {"card.leaving": {"state": "card.tab"}, "card.tab": 3}},
-     {"op": "playTimeline", "timeline": "show-team"},
+     {
+      "op": "if",
+      "condition": {"op": "<", "args": [{"state": "card.leaving"}, 3]},
+      "then": [{"op": "playTimeline", "timeline": "show-team"}],
+      "else": [{"op": "playTimeline", "timeline": "show-team-back"}]
+     },
      {
       "op": "if",
       "condition": {"state": "mp.buy16.shown"},
@@ -12591,7 +12611,7 @@
   },
   {
    "id": "show-weapons",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "page-weapons",
@@ -12599,30 +12619,193 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "page-mods",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-gear",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-team",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-weapons-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "page-weapons",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
   },
   {
    "id": "show-mods",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "page-mods",
@@ -12630,30 +12813,193 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "page-weapons",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-gear",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-team",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-mods-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "page-mods",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
   },
   {
    "id": "show-gear",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "page-gear",
@@ -12661,30 +13007,193 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "page-weapons",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-mods",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-team",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-gear-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "page-gear",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
   },
   {
    "id": "show-team",
-   "durationMs": 150,
+   "durationMs": 220,
    "tracks": [
     {
      "node": "page-team",
@@ -12692,23 +13201,186 @@
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}},
       {"atMs": 1, "value": {"type": "number", "value": 0}},
-      {"atMs": 150, "value": {"type": "number", "value": 1}}
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
      ]
     },
     {
      "node": "page-weapons",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-mods",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     },
     {
      "node": "page-gear",
      "property": "opacity",
-     "keys": [{"atMs": 0, "value": {"type": "number", "value": 1}}, {"atMs": 150, "value": {"type": "number", "value": 0}}]
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [-8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    }
+   ],
+   "complete": "pageShown"
+  },
+  {
+   "id": "show-team-back",
+   "durationMs": 220,
+   "tracks": [
+    {
+     "node": "page-team",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}},
+      {"atMs": 1, "value": {"type": "number", "value": 0}},
+      {"atMs": 60, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 220, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "page-team",
+     "property": "transform",
+     "keys": [
+      {"atMs": 0, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {"atMs": 1, "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]}},
+      {
+       "atMs": 60,
+       "value": {"type": "transform", "unit": "dp", "value": [-12.0, 0, 1, 1, 0]},
+       "easing": [0.16, 1, 0.3, 1]
+      },
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-weapons",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-mods",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}},
+      {"atMs": 80, "value": {"type": "number", "value": 0}},
+      {"atMs": 220, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "page-gear",
+     "property": "transform",
+     "keys": [
+      {
+       "atMs": 0,
+       "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]},
+       "easing": [0.33, 0, 0.67, 1]
+      },
+      {"atMs": 80, "value": {"type": "transform", "unit": "dp", "value": [8.0, 0, 1, 1, 0]}},
+      {"atMs": 220, "value": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}}
+     ]
     }
    ],
    "complete": "pageShown"
@@ -14408,7 +15080,8 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -19804,7 +20477,8 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -22132,7 +22806,8 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {
@@ -23894,7 +24569,8 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
-         "opacity": {"type": "number", "value": 1}
+         "opacity": {"type": "number", "value": 1},
+         "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
         "children": [
          {

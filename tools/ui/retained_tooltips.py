@@ -18,7 +18,8 @@ never again on the same row after a press, key, wheel or edit until the
 subject changes. It places the card clear of the pointer's arrow, or under
 the focused row, inside the safe area; the card takes no input. The card
 fades in over the section 8 `tooltip` token (100 ms) and drifts 4 dp into
-place; reduced motion shows it at once. `ui_tooltips 0` (Game Options,
+place, and fades out over `popover.leave` (80 ms) unless another replaces
+it; reduced motion shows it at once and keeps the fade within 80 ms. `ui_tooltips 0` (Game Options,
 Accessibility, Menu Tooltips) turns them off.
 
 Every value row of the pages this module serves must name a tooltip:
@@ -36,6 +37,8 @@ ENABLED = "tooltip.enabled"                # ui_tooltips
 CARD = "tooltip"
 ENTER = "tooltip.enter"
 ENTER_MS = 100                             # section 8's tooltip token
+LEAVE = "tooltip.leave"
+LEAVE_MS = 80                              # section 8's popover.leave: linear opacity
 DRIFT = 4.0                                # dp the card travels into place
 MAX_W = 300.0                              # dp: the text's widest line at 100 % text
 PAD_X, PAD_TOP, PAD_BOTTOM = 11.0, 7.0, 8.0   # dp
@@ -392,7 +395,7 @@ def card_frame() -> dict:
 
 
 def card(doc_state: dict, bindings: list) -> tuple:
-    """The tooltip card and its entrance, for a document's root."""
+    """The tooltip card, its entrance and its exit, for a document's root."""
     doc_state[STATE] = {"type": "string", "initial": ""}
     doc_state[ENABLED] = {"type": "boolean", "initial": True, "cvar": "ui_tooltips"}
     face, size, line = FACE
@@ -411,7 +414,11 @@ def card(doc_state: dict, bindings: list) -> tuple:
         track(CARD, "opacity", [(0, number(0)), (ENTER_MS, number(1))]),
         track(CARD, "transform", [(0, transform(ty=DRIFT), EASE_OUT), (ENTER_MS, transform())]),
     ]}
-    return node, enter
+    # The runtime keeps the text while this plays, then empties it.
+    leave = {"id": LEAVE, "durationMs": LEAVE_MS, "tracks": [
+        track(CARD, "opacity", [(0, number(1)), (LEAVE_MS, number(0))]),
+    ]}
+    return node, enter, leave
 
 
 def _controls(node: dict):
@@ -449,10 +456,10 @@ def with_tooltips(result: dict) -> dict:
         raise SystemExit(f"{result['id']}: no row names a tooltip")
     state = result.setdefault("state", {})
     bindings = result.setdefault("bindings", [])
-    node, enter = card(state, bindings)
-    result.setdefault("timelines", []).append(enter)
+    node, enter, leave = card(state, bindings)
+    result.setdefault("timelines", []).extend((enter, leave))
     result["root"].setdefault("children", []).append(node)
-    result["tooltip"] = {"state": STATE, "card": CARD, "enter": ENTER}
+    result["tooltip"] = {"state": STATE, "card": CARD, "enter": ENTER, "leave": LEAVE}
     return result
 
 

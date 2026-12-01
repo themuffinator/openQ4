@@ -236,9 +236,16 @@ static void WidgetsAtRest(TestHost& host) {
 	}
 	view.Key(MenuInput::Back);view.Frame();
 	Check(!view.Widget("choice").popupOpen && view.runtime.Statistics().frameReplays==0,"the frame a list closes in draws afresh");
+	auto* closing=Rml::GetContext(0)->GetDocument(0)->GetElementById("popup");
+	const auto computed=[&]()->const Rml::ComputedValues&{return closing->GetComputedValues();};
+	Check(closing && computed().display()!=Rml::Style::Display::None && computed().pointer_events()==Rml::Style::PointerEvents::None,
+		"a closed list stays where it was while it fades, and takes no pointer");
+	// It fades out over popover.leave (80 ms, 10 ms frames here), then rests.
 	bool rested=false;
-	for (int frame=0;frame<6 && !rested;++frame) { view.Frame(); rested=quiet(); }
+	for (int frame=0;frame<14 && !rested;++frame) { view.Frame(); rested=quiet(); }
 	Check(rested,"a closed list leaves the page at rest");
+	Check(computed().display()==Rml::Style::Display::None && computed().pointer_events()!=Rml::Style::PointerEvents::None,
+		"then it is hidden and takes the pointer again when it next opens");
 }
 // The stock menu sounds (visual section 8, MOT-006): Focus once each time a
 // device event moves the lit control or option, never for frames, programs, a
@@ -326,6 +333,8 @@ static void ProjectedDragAndHandoff(TestHost& host) {
 static void PopupAndPersistence(TestHost& host) {
 	View view(host);view.runtime.FocusControl("choice",view.time);view.Key(MenuInput::Accept);view.Frame();
 	Check(view.Widget("choice").popupOpen && view.runtime.TakeActions().empty(),"opening choice does not propose a value");
+	// Past the list's entrance fade (popover.enter): the ink checks below compose settled opacity.
+	view.time+=.1;view.Frame();
 	const auto popup=view.BoxOf("popup"), anchor=view.BoxOf("choice");
 	Check(popup.y+popup.height<=anchor.y+.05 && popup.x>=0 && popup.x+popup.width<=640.05 && popup.height>=79,"popup escapes parent clip, flips above and clamps to viewport");
 	Check(host.fonts.contains({"choice-font",18})&&host.glyphs.contains('<')&&host.glyphs.contains('>'),"portal retains inherited font and translated markup characters remain text");
@@ -492,6 +501,8 @@ static void PaddedValueParts(TestHost& host) {
         Check(Near(clip->GetClientHeight(),lastBottom-firstTop)&&firstTop>=clipTop-.05&&lastBottom<=clipTop+clip->GetClientHeight()+.05,
             "padded popup clipping area contains exactly the requested complete rows");
         Check(popup.x>=0&&popup.y>=0&&popup.x+popup.width<=view.viewport.width+.05&&popup.y+popup.height<=view.viewport.height+.05,"padded popup stays within actual host viewport");
+        // Past the list's entrance fade (popover.enter), which repaints its opacity each frame.
+        view.time+=.1;view.Frame();
         const auto before=popup;view.Frame();popup=view.BoxOf("popup");
         Check(Near(before.x,popup.x)&&Near(before.y,popup.y)&&Near(before.width,popup.width)&&Near(before.height,popup.height)&&view.runtime.Statistics().geometryCompiles==0,"framed popup settles without repeated geometry work");
         Check(view.runtime.TakeActions().empty(),"padding changes never create accepted value proposals");
