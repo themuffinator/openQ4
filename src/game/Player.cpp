@@ -12459,7 +12459,7 @@ void idPlayer::UpdateAimAssist( void ) {
 	// pm_showAimAssist 1: what was considered, once a second
 	int considered = 0, inReach = 0;
 	const char *blockedBy = "";
-	if ( level.range > 0.0f && !spectating && health > 0 ) {
+	if ( level.range > 0.0f && !spectating && health > 0 && !IsInVehicle() ) {
 		const idVec3 eye = GetEyePosition();
 		const idVec3 forward = viewAngles.ToForward();
 		idEntity *best = NULL;
@@ -12908,6 +12908,7 @@ void idPlayer::Think( void ) {
 			}
 		}
 
+		UpdateAimAssist();
 		return;
 	}
 

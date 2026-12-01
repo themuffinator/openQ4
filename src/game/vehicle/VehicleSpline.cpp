@@ -93,7 +93,7 @@ void rvVehicleSpline::Think( void ) {
 			moveAmount = positions[0].mInputCmd.forwardmove;
 		}
 		
-		moveAmount = Sign( moveAmount );
+		moveAmount = idMath::ClampFloat( -1.0f, 1.0f, moveAmount / 127.0f );
 	}
 
 	physicsObj.SetSpeed( OpenQ4_TurboVehicleTopSpeed( idealSpeed ) * moveAmount );

@@ -2640,15 +2640,15 @@ void rvVehicleThruster::RunPhysics ( void ) {
 	mult = 0.0f;
 	switch ( key )	{
 		case KEY_FORWARD:
-			mult = idMath::ClampFloat ( -1.0f, 1.0f, position->mInputCmd.forwardmove );
+			mult = idMath::ClampFloat ( -1.0f, 1.0f, static_cast<float>( position->mInputCmd.forwardmove ) / 127.0f );
 			break;
 
 		case KEY_RIGHT:
-			mult = idMath::ClampFloat ( -1.0f, 1.0f, position->mInputCmd.rightmove );
+			mult = idMath::ClampFloat ( -1.0f, 1.0f, static_cast<float>( position->mInputCmd.rightmove ) / 127.0f );
 			break;
 
 		case KEY_UP:
-			mult = idMath::ClampFloat ( -1.0f, 1.0f, position->mInputCmd.upmove );
+			mult = idMath::ClampFloat ( -1.0f, 1.0f, static_cast<float>( position->mInputCmd.upmove ) / 127.0f );
 			break;
 	}
 	

@@ -129,11 +129,17 @@ void rvVehicleWalker::UpdateState ( void ) {
 	rvVehiclePosition& pos = positions[0];
 	usercmd_t& cmd	= pos.mInputCmd;
 
+	const int absForward = idMath::Abs( static_cast<int>( cmd.forwardmove ) );
+	const int absRight = idMath::Abs( static_cast<int>( cmd.rightmove ) );
+	// Keep slight vertical thumbstick wander while strafing sideways from
+	// bouncing the walker between walk-forward, stop and walk-backward states.
+	const bool forwardActive = absForward > 0 && absForward * 4 >= absRight;
+
 	vfl.driver		= pos.IsOccupied();
-  	vfl.forward		= (vfl.driver && cmd.forwardmove > 0);
-  	vfl.backward	= (vfl.driver && cmd.forwardmove < 0);
-  	vfl.right		= (vfl.driver && cmd.rightmove < 0);
-  	vfl.left		= (vfl.driver && cmd.rightmove > 0);	
+	vfl.forward		= (vfl.driver && forwardActive && cmd.forwardmove > 0);
+	vfl.backward	= (vfl.driver && forwardActive && cmd.forwardmove < 0);
+	vfl.right		= (vfl.driver && cmd.rightmove < 0);
+	vfl.left		= (vfl.driver && cmd.rightmove > 0);
 	vfl.strafe		= (vfl.driver && cmd.buttons & BUTTON_STRAFE );
 
 	if ( g_vehicleMode.GetInteger() != 0 ) {
@@ -147,9 +153,9 @@ rvVehicleWalker::SetInput
 ================
 */
 void rvVehicleWalker::SetInput ( int position, const usercmd_t& cmd, const idAngles& newAngles ) {
-	usercmd_t* pcmd = const_cast<usercmd_t*>( &cmd );
-	pcmd->rightmove *= -1;
-	GetPosition(position)->SetInput ( cmd, newAngles );
+	usercmd_t walkerCmd = cmd;
+	walkerCmd.rightmove = static_cast<signed char>( idMath::ClampInt( -127, 127, -static_cast<int>( cmd.rightmove ) ) );
+	GetPosition(position)->SetInput ( walkerCmd, newAngles );
 }
 
 /*
@@ -158,11 +164,15 @@ rvVehicleWalker::HandleStrafing
 ================
 */
 void rvVehicleWalker::HandleStrafing ( void ) {
-	if ( vfl.right ) {
-		additionalDelta -= spawnArgs.GetVector( "strafe_delta", "0 0 1.2" );
+	if ( !vfl.driver ) {
+		return;
 	}
-	if ( vfl.left ) {
-		additionalDelta += spawnArgs.GetVector( "strafe_delta", "0 0 1.2" );
+
+	// Scale strafe delta by analog stick deflection so minor sideways wander
+	// while walking forward does not snap to full-speed diagonal strafing.
+	const float strafeScale = idMath::ClampFloat( -1.0f, 1.0f, static_cast<float>( positions[0].mInputCmd.rightmove ) / 127.0f );
+	if ( strafeScale != 0.0f ) {
+		additionalDelta += spawnArgs.GetVector( "strafe_delta", "0 0 1.2" ) * strafeScale;
 	}
 }
 

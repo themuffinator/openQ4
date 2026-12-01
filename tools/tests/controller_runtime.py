@@ -46,12 +46,18 @@ Scenarios:
             connection is announced once, the panel opens from its row, a
             held button lights, a trigger fills its bar, Accept runs each
             motor in turn and Back closes it
+  walker    the Construction Zone walker follows analog stick direction:
+            minor sideways stick deflection while walking forward/backward
+            stays nearly straight instead of snapping to full strafe, half
+            throttle scales speed, and vertical wobble while strafing stays
+            a clean sideways strafe
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import subprocess
@@ -420,7 +426,38 @@ SCENARIOS = {
         *press("back"), "waitMsec 900",
         "openq4_retainedGui report", *inspect("controllerTestModal"), *step("closed"),
     ],
+    "walker": [
+        "god", "virtualController attach xbox", WAIT,
+        "testVehicle playerWalker enter", "waitMsec 3500", "getviewpos", *step("start"),
+        # slight right tilt while pushing forward (~2.9 deg): must not snap to full diagonal strafe
+        "virtualController axis 0 lefty -1", "virtualController axis 0 leftx 0.05", "waitMsec 1000",
+        "getviewpos", *step("slight_right"),
+        "virtualController axis 0 lefty 0", "virtualController axis 0 leftx 0", "waitMsec 700",
+        "getviewpos", *step("before_back"),
+        # backward with slight left tilt
+        "virtualController axis 0 lefty 1", "virtualController axis 0 leftx -0.05", "waitMsec 1000",
+        "getviewpos", *step("back_slight_left"),
+        "virtualController axis 0 lefty 0", "virtualController axis 0 leftx 0", "waitMsec 700",
+        "getviewpos", *step("before_slight_left"),
+        # slight left tilt while pushing forward (~-2.9 deg)
+        "virtualController axis 0 lefty -1", "virtualController axis 0 leftx -0.05", "waitMsec 1000",
+        "getviewpos", *step("slight_left"),
+        "virtualController axis 0 lefty 0", "virtualController axis 0 leftx 0", "waitMsec 700",
+        "getviewpos", *step("before_half_fwd"),
+        # half forward throttle (~50% past 0.18 inner dead zone): straight and slower than full forward
+        "virtualController axis 0 lefty -0.59", "virtualController axis 0 leftx 0", "waitMsec 1000",
+        "getviewpos", *step("half_fwd"),
+        "virtualController axis 0 lefty 0", "virtualController axis 0 leftx 0", "waitMsec 700",
+        "getviewpos", *step("before_strafe"),
+        # pure right strafe while vertical axis wobbles across zero: must stay a clean sideways strafe
+        "virtualController axis 0 leftx 1", "virtualController axis 0 lefty -0.08", "waitMsec 500",
+        "virtualController axis 0 lefty 0.08", "waitMsec 500",
+        "getviewpos", *step("strafe_wobble"),
+        "virtualController axis 0 lefty 0", "virtualController axis 0 leftx 0",
+    ],
 }
+
+SCENARIO_MAPS = {"walker": "walker"}
 
 
 def launch(args, name: str) -> tuple[str, object]:
@@ -455,7 +492,7 @@ def launch(args, name: str) -> tuple[str, object]:
     command = [str(exe)]
     for key, value in settings.items():
         command += ["+set", key, value]
-    command += ["+map", "game/" + args.map]
+    command += ["+map", "game/" + SCENARIO_MAPS.get(name, args.map)]
     stdout_path = game / "logs" / f"controller_{name}.stdout"
     stdout_path.parent.mkdir(parents=True, exist_ok=True)
     with stdout_path.open("w", encoding="utf-8") as output:
@@ -893,7 +930,51 @@ def check_testpanel(steps: Steps, failures: list[str]) -> dict:
     return {"motors": motors, "fill": held["test-lt-fill"]["bounds"][2] if held["test-lt-fill"] else None}
 
 
-CHECKS = {"keyboard": check_keyboard, "testpanel": check_testpanel, "menu": check_menu, "assist": check_assist, "layout": check_layout, "feedback": check_feedback, "gyro": check_gyro, "baseline": lambda steps, failures: {}, "handover": check_handover, "twins": check_twins, "pause": check_pause, "battery": check_battery, "turnrate": check_turnrate}
+def check_walker(steps: Steps, failures: list[str]) -> dict:
+    s = steps
+    viewpos = re.compile(r"\(([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\)\s+([-\d.]+)")
+
+    def pose(name: str) -> tuple[float, float, float]:
+        found = viewpos.findall(s[name]["since"])
+        assert found, f"no getviewpos in {name}"
+        x, y, _z, yaw = (float(v) for v in found[-1])
+        return x, y, yaw
+
+    def motion(start: str, end: str) -> tuple[float, float, float]:
+        x0, y0, yaw = pose(start)
+        x1, y1, _ = pose(end)
+        dx, dy = x1 - x0, y1 - y0
+        rad = math.radians(yaw)
+        fx, fy = math.cos(rad), math.sin(rad)
+        rx, ry = fy, -fx
+        fwd = dx * fx + dy * fy
+        right = dx * rx + dy * ry
+        return fwd, right, math.degrees(math.atan2(right, fwd))
+
+    sr_fwd, sr_right, sr_ang = motion("start", "slight_right")
+    expect(sr_fwd > 120.0 and 0.0 < sr_ang < 6.0,
+           f"slight right stick while moving forward stays nearly straight: fwd={sr_fwd:.1f} right={sr_right:.1f} ang={sr_ang:+.2f}", failures)
+    bl_fwd, bl_right, bl_ang = motion("before_back", "back_slight_left")
+    expect(bl_fwd < -90.0 and abs(bl_right) < 15.0,
+           f"slight left stick while backing up stays nearly straight: fwd={bl_fwd:.1f} right={bl_right:.1f} ang={bl_ang:+.2f}", failures)
+    sl_fwd, sl_right, sl_ang = motion("before_slight_left", "slight_left")
+    expect(sl_fwd > 120.0 and -6.0 < sl_ang < 0.0,
+           f"slight left stick while moving forward stays nearly straight: fwd={sl_fwd:.1f} right={sl_right:.1f} ang={sl_ang:+.2f}", failures)
+    hf_fwd, hf_right, hf_ang = motion("before_half_fwd", "half_fwd")
+    expect(40.0 < hf_fwd < sr_fwd * 0.75 and abs(hf_ang) < 1.0,
+           f"half forward throttle scales speed and moves straight: fwd={hf_fwd:.1f} right={hf_right:.1f} ang={hf_ang:+.2f}", failures)
+    sw_fwd, sw_right, sw_ang = motion("before_strafe", "strafe_wobble")
+    expect(sw_right > 100.0 and abs(sw_fwd) < 25.0 and sw_ang > 75.0,
+           f"strafing with minor vertical stick wobble stays sideways: fwd={sw_fwd:.1f} right={sw_right:.1f} ang={sw_ang:+.2f}", failures)
+    return {
+        "slight_right_deg": round(sr_ang, 2),
+        "slight_left_deg": round(sl_ang, 2),
+        "half_fwd": round(hf_fwd, 1),
+        "strafe_wobble_deg": round(sw_ang, 2),
+    }
+
+
+CHECKS = {"walker": check_walker, "keyboard": check_keyboard, "testpanel": check_testpanel, "menu": check_menu, "assist": check_assist, "layout": check_layout, "feedback": check_feedback, "gyro": check_gyro, "baseline": lambda steps, failures: {}, "handover": check_handover, "twins": check_twins, "pause": check_pause, "battery": check_battery, "turnrate": check_turnrate}
 
 
 def main() -> int:

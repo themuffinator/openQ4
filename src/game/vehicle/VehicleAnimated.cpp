@@ -95,6 +95,9 @@ void rvVehicleAnimated::Think ( void ) {
 
 	viewAngles.Normalize360();
 	animator.GetDelta( gameLocal.time - gameLocal.GetMSec(), gameLocal.time, delta );
+	if ( positions[0].IsOccupied() && !IsFrozen() && IsMovementEnabled() && !vfl.scripted && ( vfl.forward || vfl.backward ) ) {
+		delta *= idMath::ClampFloat( 0.0f, 1.0f, idMath::Fabs( static_cast<float>( cmd.forwardmove ) ) / 127.0f );
+	}
 	delta += additionalDelta;
 	if ( OpenQ4_TurboVehicleSpeedsActive() && positions[0].IsOccupied() && IsMovementEnabled() ) {
 		delta *= OPENQ4_TURBO_VEHICLE_SPEED_SCALE;

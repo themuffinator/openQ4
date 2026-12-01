@@ -685,6 +685,13 @@ the [development roadmap](../roadmap.md) for current scope.
   scrolling, on a controller, a touch screen or in a headset. `con_retained 0`
   draws the classic console, which also stays in use with the stock interface
   (`ui_retained 0`).
+- **The Walker moves straight on a controller.** On Construction Zone, pushing
+  the left stick forward with a slight sideways tilt used to snap the Walker
+  into full-speed diagonal strafing, making it veer left and right until the
+  stick sat dead centre. Walker movement, thruster vehicles and spline vehicles
+  now scale smoothly with analog stick travel, and minor vertical stick wander
+  while strafing sideways no longer bumps the Walker into forward or backward
+  walk cycles. Keyboard controls behave identically to before.
 - **D-pad right now selects the next weapon.** On a controller, D-pad right
   steps to the next weapon and D-pad left to the previous one, the way most
   games do it. This is the default for new players and after **Reset
