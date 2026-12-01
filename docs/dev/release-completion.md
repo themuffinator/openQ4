@@ -830,7 +830,8 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 - **Subtitles stay quiet during matches.** With subtitles on, the
   multiplayer announcer's call-outs were captioned: the stock announcer as
   **[untranscribed speech]**, the new openQ4 announcer with its words. The
-  announcer is now never captioned, whichever voice you choose; players'
+  announcer, medal call-outs such as "Impressive!" included, is now never
+  captioned, whichever voice you choose; players'
   and other speech keeps its captions.
 - **What to do.** Nothing.
 - Evidence: `audio_subtitles.py`.
