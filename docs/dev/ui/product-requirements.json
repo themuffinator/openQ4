@@ -14,7 +14,7 @@
     "visual": {
       "path": "docs/dev/ui-visual-design.md",
       "authority": "normative visual, interaction and editor contract",
-      "sha256": "36351697b3ddc68ae24cd27d5908bed1aa2f2eb72d09b65cd11ecf097b5c9dc3"
+      "sha256": "5b10d585838a7695cdbf789b830e84c898d9e92f36ad3da0187d622fb45216ac"
     },
     "product": {
       "path": "docs/dev/archive/2026-10-18/plans/ui-product-completion.md",
@@ -920,7 +920,7 @@
       "scope": "Classic canvas and gauge artwork, clipped family-specific traces, repeating Strogg grain, per-readout ammo gains and notice separation; compact readiness/live match cards, complete round clocks, respawn countdowns, vote glyphs, arena sudden-death state, Tourney wording/instructions/banners, and bounded chat. Native and Windows engine evidence is limited to the cases in the linked record. The remaining HUD review, full aspect/device/backend matrix and product acceptance remain open.",
       "local_capture_summary": ".tmp/claude-continuation/hud/validation-summary.json",
       "local_capture_summary_sha256": "835d3b0f478bc9d5b9f9863f3e6e9b2c6f3831d2b3b9e9ebc322ab41ef5f428f",
-      "sha256": "598d40ceeaeb975d437a2e5a7105c78b7cab513924edaa2c6a475ebfad190e3b"
+      "sha256": "9b728783cf3c05048c3a98cbd7758331a0bdc66697861f529c10e93302974d61"
     },
     "retained-loadgame-evidence": {
       "kind": "implementation_checkpoint",
@@ -1082,7 +1082,7 @@
       "kind": "implementation_checkpoint",
       "path": "docs/dev/ui/remastered-hud.md",
       "scope": "The Remastered HUD documents as recorded: the objectives display held on the scores button in play (every objective three at a time, a COMPLETED section, weapon-cycle scrolling, Toggle Objectives through g_objectivesToggle with its HUD prompt), the new-objective and objective-complete notices on their own timers and OBJECTIVE FAILED, in both families; The Awakening's on-foot documents (the expansion's strip roster, Falcon's squad emblem on the transmission display, the ship panel on foot) and vehicle documents (the space cannon's ship-status panel, the MCC cannon's hull readout, the speeder's status bar, race display, boost and prompts, the GEV's cluster), with the capture scenarios that drive each (objectives, objectives-toggle, turret, mcc, speeder, gev). A documentation checkpoint of work landed with the Remastered HUD; it does not qualify the aspect-ratio, layout or device matrices.",
-      "sha256": "598d40ceeaeb975d437a2e5a7105c78b7cab513924edaa2c6a475ebfad190e3b"
+      "sha256": "9b728783cf3c05048c3a98cbd7758331a0bdc66697861f529c10e93302974d61"
     },
     "inventory-stage-one": {
       "kind": "source_inventory_revision",
@@ -1277,7 +1277,7 @@
       "baseline_engine_revision": "53e31d1e90b2284dc6fe6b16472caf81bad16714",
       "companion_revision": "53e31d1e90b2284dc6fe6b16472caf81bad16714",
       "scope": "UI-04/FLOW-062: the retained implant overlay driven through the Medical Labs script itself (nanocyteFade and determineScream through `script`, the level's own functions) and a real save, at 4:3, 16:9, 21:9, 32:9 and 9:16 and in German: activation, the hide by 4650 ms, a mid-sequence restart, the hurt pulse while hidden, the localized save notice and reduced motion.",
-      "sha256": "598d40ceeaeb975d437a2e5a7105c78b7cab513924edaa2c6a475ebfad190e3b",
+      "sha256": "9b728783cf3c05048c3a98cbd7758331a0bdc66697861f529c10e93302974d61",
       "local_capture_summary": ".tmp/ui/implant-overlay/validation-evidence.json",
       "local_capture_summary_sha256": "1c1e411486a484bbee29a4fde2c2d27ee482cc6bd75aef5b0db8d5800a1a9980"
     },

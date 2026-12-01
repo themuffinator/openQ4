@@ -7,7 +7,7 @@
 #include "ChatWindow.h"
 #include "RetainedHud.h"
 
-static idCVar ui_chatScale("ui_chatScale", "1", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT, "chat font and spacing scale", 0.75f, 2.0f);
+static idCVar ui_chatScale("ui_chatScale", "0.9", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT, "chat font and spacing scale", 0.75f, 2.0f);
 static idCVar ui_chatWidth("ui_chatWidth", "320", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT, "chat width in 640x480 GUI units", 200.0f, 600.0f);
 static idCVar ui_chatLines("ui_chatLines", "6", CVAR_GUI | CVAR_ARCHIVE | CVAR_INTEGER, "maximum visible chat history lines", 2, 16);
 static idCVar ui_chatAlpha("ui_chatAlpha", "0.5", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT, "chat background opacity", 0.0f, 1.0f);
@@ -284,19 +284,19 @@ void idChatWindow::Reflow(float width, float scale) {
 The Remastered chat box (ui-visual-design.md 14.9) for the stock interface's
 HUD in the Remastered layout, from the lines the game publishes for it
 (oq4_chat<slot>_*, oldest first): each message on its own plate at 0.35 as
-wide as its text, newest at the bottom, Lowpixel on a 13.3 u pitch. All-chat
+wide as its text, newest at the bottom, Lowpixel on a 12 u pitch. All-chat
 is #FFFF8D with white names, a team line opens with the TEAM tag in the
 team's text colour, a server line is white at 0.70, and your own lines take
 the header band at 0.30. The box sits 8 u in from the leading edge with its
-bottom 59 u above the bottom edge, clear of the status bar, wherever at least
-180 u lie between the edge and the 438 u status bar (up to 300 u wide);
-otherwise it is 200 u wide and rises to 150 u, clear of the weapon strip.
+bottom 8 u above the status bar, and runs toward the center of the view, up to
+half its width, ending 8 u short of the widest practical pickup line (200 u)
+centered over the status bar.
 */
 void idChatWindow::DrawRemasteredLines(const float edges[4]) {
     const int slots = 8;
-    // Lowpixel 10.7 u and the tag's 7.2 u, matched to the Remastered type.
-    const float scale = 0.2f, tagScale = 0.13f;
-    const float pitch = 13.3f, padding = 4.0f, gap = 2.0f;
+    // Lowpixel 9.6 u and the tag's 7.2 u, matched to the Remastered type.
+    const float scale = 0.18f, tagScale = 0.13f;
+    const float pitch = 12.0f, padding = 4.0f, gap = 2.0f;
     // The slots' state keys, built once: most frames have no line to draw.
     struct SlotKeys { idStr live, alpha, kind, team, you, name, text; };
     static SlotKeys keys[slots];
@@ -318,15 +318,15 @@ void idChatWindow::DrawRemasteredLines(const float edges[4]) {
         if (gui->GetStateBool(keys[slot].live)) { count = slot + 1; }
     }
     if (count == 0) { return; }
-    // The HUD scale sizes the box about its bottom-leading corner, in the room
-    // the scaled status bar leaves it.
+    // The HUD scale sizes the box about its bottom-leading corner; the center
+    // scale sizes the status bar and the pickup lines it keeps clear of.
     const float hudScale = gui->LegacyScale();
+    const float centerScale = gui->LegacyCenterScale();
     const float leading = -edges[0];
-    const float room = (320.0f - 219.0f * gui->LegacyCenterScale() - 16.0f - leading) / hudScale;
-    const bool wide = room >= 180.0f;
-    const float boxWidth = wide ? Min(room, 300.0f) : 200.0f;
+    const float toCenter = (320.0f - leading) / hudScale;
+    const float boxWidth = idMath::ClampFloat(120.0f, toCenter, toCenter - 16.0f - 100.0f * centerScale / hudScale);
     const float left = leading + 8.0f;
-    float bottom = 480.0f + edges[3] - (wide ? 59.0f : 150.0f);
+    float bottom = 480.0f + edges[3] - (51.0f * centerScale / hudScale + 8.0f);
     float groupX = 0.0f, groupY = 0.0f, groupScale = 1.0f;
     dc->GetGroupScale(groupX, groupY, groupScale);
     if (hudScale != 1.0f) { dc->SetGroupScale(leading, 480.0f + edges[3], hudScale); }
@@ -363,9 +363,9 @@ void idChatWindow::DrawRemasteredLines(const float edges[4]) {
         if (teamLine) {
             // The header-band tag: the team's text colour at 0.85 under dark Lowpixel.
             const idVec4 plate = strogg ? idVec4(1.0f, 0.557f, 0.0f, 0.85f * alpha) : idVec4(0.667f, 0.890f, 0.333f, 0.85f * alpha);
-            dc->DrawFilledRect(left + padding, top + 2.0f, tagWidth, 10.0f, plate);
+            dc->DrawFilledRect(left + padding, top + 1.0f, tagWidth, 10.0f, plate);
             dc->DrawText(tag, tagScale, 1, idVec4(0.063f, 0.078f, 0.039f, alpha),
-                idRectangle(left + padding, top + 2.0f, tagWidth, 10.0f), false);
+                idRectangle(left + padding, top + 1.0f, tagWidth, 10.0f), false);
         }
         const idVec4 ink(1.0f, 1.0f, 1.0f, server ? 0.7f * alpha : alpha);
         idStr colour;

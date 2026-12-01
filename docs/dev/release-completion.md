@@ -40,6 +40,19 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 - **What to do.** Nothing.
 - Evidence: a hidden title probe across four screen changes.
   [The pointer through screen changes](ui/menu-navigation-hitches.md#the-pointer-through-screen-changes-30-november-2026).
+## Multiplayer chat lines run wider, in slightly smaller text, 30 November 2026
+
+- **Wider chat.** In the Remastered HUD a chat line now runs from the left edge
+  toward the middle of the screen, stopping just short of the pickup messages
+  there, before it wraps between words: about 311 u at 16:9, up from 190 u, so
+  most messages fit on one line. The box still sits just above the status bar.
+- **Smaller text.** Chat lines and the entry field are nine tenths of their
+  former size. The Classic layout's chat size (`ui_chatScale`) defaults to 0.9
+  in a new configuration; a value your configuration already saved is kept.
+- **What to do.** Nothing.
+- Evidence: the Remastered HUD native checks (placement at 16:9, 21:9 and 4:3,
+  Competitive, prompt wrapping at a 200% HUD scale) and the generated-document
+  check.
 
 ## A new multiplayer announcer (MP-15), 30 November 2026
 
