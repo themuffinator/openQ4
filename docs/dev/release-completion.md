@@ -12,6 +12,29 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Bio-Processing no longer crashes after the storage room's second wave (#266), 1 December 2026
+
+- **Crash fixed.** In The Awakening's Bio-Processing level the game could
+  crash a second after the storage room's second wave fell, as the Gladiator
+  dropped in. It happened when the last Strogg killed in that wave was blown
+  apart or burned away during that second.
+- **Cause.** The map's relays pass on the entity that set them off, and the
+  one that ends wave 2 waits a second first. A relay keeps that entity only as
+  a weak reference, so when it is gone by then the relay fires with none, and
+  the next relay's script call read the name of a missing entity. A script
+  call with a missing entity argument now receives the world instead, as the
+  death callbacks already did for a missing killer (#230). Scripts that ignore
+  the argument, as this one does, run exactly as authored. The fix is in the
+  shared script-call path, so it covers every trigger, spawner and mover that
+  passes an entity to a script.
+- Evidence: the reporter's minidump (dev build 2673) symbolized against a
+  local build of the same code shows `idEntity::GetName` reading a null entity
+  for `relay_alamo_wave_3`'s script call. A headless m05_bio probe that
+  activates `relay_alamo_wave_2_end` with a spawned entity and removes the
+  entity before the delay runs out crashed the 29 November build with the
+  same null read. With the fix the level plays on and the relay's
+  `gladiatorOut` thread runs. `awakening_gameplay_contract.py` pins the fix.
+
 ## The goob gun's burning globs stick to enemies, 1 December 2026
 
 - **Napalm sticks to what it hits.** In The Awakening, a goob gun shot that hit

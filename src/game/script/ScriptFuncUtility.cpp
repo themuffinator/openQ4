@@ -291,9 +291,18 @@ rvScriptFuncUtility::InsertEntity
 ================
 */
 void rvScriptFuncUtility::InsertEntity( const idEntity* parm, int index ) {
-	assert( parm );
-
-	InsertString( parm->GetName(), index );
+	// openQ4: an entity argument can be gone by the time it is passed. A
+	// delayed relay keeps its activator only as a weak reference, so when the
+	// monster that set it off is gibbed or removed during the delay, the relay
+	// fires with no activator. Awakening's m05_bio crashed this way (#266):
+	// relay_alamo_wave_2_end waits a second after the last wave-2 kill, then
+	// relay_alamo_wave_3 calls its "call" script with that activator. Report a
+	// missing entity as the world, as the death callbacks report a missing
+	// killer (#230); scripts that ignore the argument run as authored.
+	if ( parm == NULL ) {
+		parm = gameLocal.world;
+	}
+	InsertString( parm != NULL ? parm->GetName() : "", index );
 }
 
 /*

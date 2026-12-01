@@ -29,6 +29,8 @@ Phase 5).
 - Map scripts' g_fov becomes a view offset, and m07's hurt volumes honour
   velscale.
 - The headless test tools the audit relies on stay registered.
+- A script call whose entity argument is gone (a delayed relay's activator
+  gibbed during the delay) passes the world instead of crashing (#266).
 
 None of these keys appears in retail content, so stock behaviour is unchanged,
 except that retail's cinematic harvester no longer fails a turn it has no
@@ -489,8 +491,20 @@ def check_death_callback_killer() -> None:
             "ScriptFuncUtility.h")
 
 
+def check_missing_script_entity() -> None:
+    """m05_bio's relay_alamo_wave_3 ran its call with a gibbed activator (#266)."""
+    source = read("src/game/script/ScriptFuncUtility.cpp")
+    insert = function_body(source, "void rvScriptFuncUtility::InsertEntity(", "ScriptFuncUtility.cpp")
+    require_order(insert, ("if ( parm == NULL ) {", "parm = gameLocal.world;",
+                           "InsertString( parm != NULL ? parm->GetName() : \"\", index );"),
+                  "rvScriptFuncUtility::InsertEntity")
+    if "assert( parm );" in insert:
+        raise SystemExit("rvScriptFuncUtility::InsertEntity: a missing entity is expected, not asserted")
+
+
 def main() -> int:
     check_death_callback_killer()
+    check_missing_script_entity()
     check_valkaryne()
     check_target_filter()
     check_pain_lord()
