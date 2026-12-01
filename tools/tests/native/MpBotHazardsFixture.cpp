@@ -60,6 +60,7 @@ struct idEntity {
 	bool IsType( int t ) const { return t == type; }
 	bool IsBound() const { return master != nullptr; }
 	idEntity *GetBindMaster() const { return master; }
+	int GetInstance() const { return 0; }
 };
 struct idTrigger_Hurt : idEntity {
 	idTrigger_Hurt() { type = GetClassType(); }
@@ -72,6 +73,7 @@ struct idMover_Binary : idEntity {
 	static int GetClassType() { return 3; }
 	bool GetTranslationBounds( const idBounds &, idBounds & ) const;
 };
+struct idMover_Periodic : idEntity { static int GetClassType() { return 4; } };
 struct { Node spawnedEntities; } gameLocal;
 template<class T> struct List : std::vector<T> {
 	void Clear() { this->clear(); }

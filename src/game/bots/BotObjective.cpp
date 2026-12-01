@@ -767,7 +767,9 @@ BotFindFreezeTagObjective
 ================
 */
 static bool BotFindFreezeTagObjective( idPlayer *self, botObjective_t &out ) {
-	rvRoundGameState *state = static_cast<rvRoundGameState *>( gameLocal.mpGame.GetGameState() );
+	rvGameState *rawState = gameLocal.mpGame.GetGameState();
+	rvRoundGameState *state = ( rawState && rawState->IsType( rvRoundGameState::GetClassType() ) ) ?
+		static_cast<rvRoundGameState *>( rawState ) : NULL;
 	if ( !state || !state->RoundIsLive() ) {
 		return false;
 	}

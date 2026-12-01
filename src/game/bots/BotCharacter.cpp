@@ -236,8 +236,10 @@ static bool BotParseNumber( idLexer &lexer, float &out, const char *sourceName, 
 		return false;
 	}
 
-	if ( token.type == TT_PUNCTUATION && token == "-" ) {
-		sign = -1.0f;
+	if ( token.type == TT_PUNCTUATION && ( token == "-" || token == "+" ) ) {
+		if ( token == "-" ) {
+			sign = -1.0f;
+		}
 		if ( !lexer.ReadTokenOnLine( &token ) ) {
 			gameLocal.Warning( "bot file '%s' line %d: '%s' has no value after the sign", sourceName, lexer.GetLineNum(), key );
 			return false;
@@ -245,11 +247,20 @@ static bool BotParseNumber( idLexer &lexer, float &out, const char *sourceName, 
 	}
 
 	if ( token.type != TT_NUMBER ) {
+		if ( token == "{" ) {
+			lexer.UnreadToken( &token );
+		}
 		gameLocal.Warning( "bot file '%s' line %d: '%s' wanted a number, found '%s'", sourceName, lexer.GetLineNum(), key, token.c_str() );
 		return false;
 	}
 
-	out = sign * token.GetFloatValue();
+	const float value = sign * token.GetFloatValue();
+	if ( FLOAT_IS_NAN( value ) || FLOAT_IS_INF( value ) ) {
+		gameLocal.Warning( "bot file '%s' line %d: '%s' has non-finite number '%s'", sourceName, lexer.GetLineNum(), key, token.c_str() );
+		return false;
+	}
+
+	out = value;
 
 	return true;
 }
@@ -281,8 +292,9 @@ static bool BotParseString( idLexer &lexer, idStr &out, const char *sourceName, 
 BotSkipUnknownKey
 
 An unknown key is a warning and never an error: these files are content, and
-content must not be able to kill a server.  A key followed by a brace takes the
-whole block with it so the rest of the file still reads cleanly.
+content must not be able to kill a server.  A key followed by a brace (either
+directly or after arguments on the same line, such as an unknown named block)
+takes the whole block with it so the rest of the file still reads cleanly.
 ================
 */
 static void BotSkipUnknownKey( idLexer &lexer, const idToken &token, const char *sourceName, const char *owner ) {
@@ -290,8 +302,15 @@ static void BotSkipUnknownKey( idLexer &lexer, const idToken &token, const char 
 
 	if ( lexer.PeekTokenString( "{" ) ) {
 		lexer.SkipBracedSection();
-	} else {
-		lexer.SkipRestOfLine();
+		return;
+	}
+
+	idToken rest;
+	while ( lexer.ReadTokenOnLine( &rest ) ) {
+		if ( rest == "{" ) {
+			lexer.SkipBracedSection( false );
+			return;
+		}
 	}
 }
 
@@ -334,19 +353,23 @@ static bool BotParseSkillBlock( idLexer &lexer, rvBotTraitMods *skillMods, const
 	// only the line would leave the block's own closing brace to be read as the
 	// end of the style or character it sits in.
 	if ( !BotParseNumber( lexer, level, sourceName, "skill" ) ) {
-		lexer.SkipBracedSection();
+		if ( lexer.PeekTokenString( "{" ) ) {
+			lexer.SkipBracedSection();
+		}
+		return true;
+	}
+
+	// An out of range level is skipped rather than clamped: silently folding a
+	// "skill 7" block into level 5 would be a worse surprise than losing it.
+	if ( level < 1.0f || level > (float)BOT_SKILL_LEVELS ) {
+		gameLocal.Warning( "bot file '%s' line %d: %s has skill level %g, expected 1..%d", sourceName, lexer.GetLineNum(), owner, level, BOT_SKILL_LEVELS );
+		if ( lexer.PeekTokenString( "{" ) ) {
+			lexer.SkipBracedSection();
+		}
 		return true;
 	}
 
 	const int index = (int)level;
-
-	// An out of range level is skipped rather than clamped: silently folding a
-	// "skill 7" block into level 5 would be a worse surprise than losing it.
-	if ( index < 1 || index > BOT_SKILL_LEVELS ) {
-		gameLocal.Warning( "bot file '%s' line %d: %s has skill level %d, expected 1..%d", sourceName, lexer.GetLineNum(), owner, index, BOT_SKILL_LEVELS );
-		lexer.SkipBracedSection();
-		return true;
-	}
 
 	if ( !lexer.ExpectTokenString( "{" ) ) {
 		return false;
@@ -779,7 +802,7 @@ void rvBotCharacter::Clear( void ) {
 	}
 	replies.Clear();
 
-	inUse = false;
+	useCount = 0;
 }
 
 /*
@@ -821,7 +844,10 @@ which of their lines had gone quiet.
 bool rvBotCharacter::ParseChatBlock( idLexer &lexer, const char *sourceName ) {
 	idToken token;
 
-	if ( !lexer.ReadTokenOnLine( &token ) ) {
+	if ( !lexer.ReadTokenOnLine( &token ) || token == "{" ) {
+		if ( token == "{" ) {
+			lexer.UnreadToken( &token );
+		}
 		gameLocal.Warning( "bot file '%s' line %d: 'chat' with no event name", sourceName, lexer.GetLineNum() );
 		// Consume the block that follows, or its lines read as unknown keys
 		// and its closing brace ends the enclosing character early.
@@ -835,7 +861,9 @@ bool rvBotCharacter::ParseChatBlock( idLexer &lexer, const char *sourceName ) {
 
 	if ( event == BOTCHAT_NUM ) {
 		gameLocal.Warning( "bot file '%s' line %d: character '%s' has unknown chat event '%s'", sourceName, lexer.GetLineNum(), name.c_str(), token.c_str() );
-		lexer.SkipBracedSection();
+		if ( lexer.PeekTokenString( "{" ) ) {
+			lexer.SkipBracedSection();
+		}
 		return true;
 	}
 
@@ -948,7 +976,10 @@ bool rvBotCharacter::ParseReplyBlock( idLexer &lexer, const char *sourceName ) {
 
 	rule.Clear();
 
-	if ( !lexer.ReadTokenOnLine( &token ) ) {
+	if ( !lexer.ReadTokenOnLine( &token ) || token == "{" ) {
+		if ( token == "{" ) {
+			lexer.UnreadToken( &token );
+		}
 		gameLocal.Warning( "bot file '%s' line %d: 'reply' with no rule name", sourceName, lexer.GetLineNum() );
 		if ( lexer.PeekTokenString( "{" ) ) {
 			lexer.SkipBracedSection();		// see ParseChatBlock
@@ -994,12 +1025,11 @@ bool rvBotCharacter::ParseReplyBlock( idLexer &lexer, const char *sourceName ) {
 		if ( token.Icmp( "priority" ) == 0 ) {
 			float value;
 			if ( BotParseNumber( lexer, value, sourceName, "priority" ) ) {
-				const int requested = (int)value;
-				if ( requested < 0 || requested > 100 ) {
-					gameLocal.Warning( "bot file '%s' line %d: %s priority %d was clamped to 0..100",
-									   sourceName, lexer.GetLineNum(), owner.c_str(), requested );
+				if ( value < 0.0f || value > 100.0f ) {
+					gameLocal.Warning( "bot file '%s' line %d: %s priority %g was clamped to 0..100",
+									   sourceName, lexer.GetLineNum(), owner.c_str(), value );
 				}
-				rule.priority = idMath::ClampInt( 0, 100, requested );
+				rule.priority = (int)idMath::ClampFloat( 0.0f, 100.0f, value );
 			}
 			continue;
 		}
@@ -1190,7 +1220,7 @@ bool rvBotCharacter::Parse( idLexer &lexer, const char *sourceName ) {
 			BotParseString( lexer, modelStrogg, sourceName, "modelStrogg" );
 		} else if ( token.Icmp( "skillBand" ) == 0 ) {
 			if ( BotParseNumber( lexer, number, sourceName, "skillBand" ) ) {
-				minSkill = idMath::ClampInt( 1, BOT_SKILL_LEVELS, (int)number );
+				minSkill = (int)idMath::ClampFloat( 1.0f, (float)BOT_SKILL_LEVELS, number );
 				maxSkill = minSkill;
 
 				// "skillBand 5" is a one-level band and must not warn that the
@@ -1199,7 +1229,14 @@ bool rvBotCharacter::Parse( idLexer &lexer, const char *sourceName ) {
 				if ( lexer.ReadTokenOnLine( &second ) ) {
 					lexer.UnreadToken( &second );
 					if ( BotParseNumber( lexer, number, sourceName, "skillBand" ) ) {
-						maxSkill = idMath::ClampInt( minSkill, BOT_SKILL_LEVELS, (int)number );
+						const int parsedMax = (int)idMath::ClampFloat( 1.0f, (float)BOT_SKILL_LEVELS, number );
+						if ( parsedMax < minSkill ) {
+							gameLocal.Warning( "bot file '%s' line %d: %s has inverted skillBand %d..%d; clamping to %d..%d",
+											   sourceName, lexer.GetLineNum(), owner.c_str(), minSkill, parsedMax, minSkill, minSkill );
+							maxSkill = minSkill;
+						} else {
+							maxSkill = parsedMax;
+						}
 					}
 				}
 			}
@@ -1760,7 +1797,7 @@ const rvBotCharacter *rvBotCharacterManager::PickCharacter( int skillLevel, bool
 			// forces one character is asking for a field of clones, and would
 			// otherwise get exactly one bot and then silence.
 			if ( markUsed ) {
-				character->inUse = true;
+				character->useCount++;
 			}
 			return character;
 		}
@@ -1798,7 +1835,7 @@ const rvBotCharacter *rvBotCharacterManager::PickCharacter( int skillLevel, bool
 		}
 
 		if ( markUsed ) {
-			chosen->inUse = true;
+			chosen->useCount++;
 		}
 
 		return chosen;
@@ -1823,7 +1860,7 @@ void rvBotCharacterManager::MarkCharacterUsed( const rvBotCharacter *character )
 
 	for ( int i = 0; i < characters.Num(); i++ ) {
 		if ( characters[i] == character ) {
-			characters[i]->inUse = true;
+			characters[i]->useCount++;
 			return;
 		}
 	}
@@ -1845,7 +1882,9 @@ void rvBotCharacterManager::ReleaseCharacter( const rvBotCharacter *character ) 
 
 	for ( int i = 0; i < characters.Num(); i++ ) {
 		if ( characters[i] == character ) {
-			characters[i]->inUse = false;
+			if ( characters[i]->useCount > 0 ) {
+				characters[i]->useCount--;
+			}
 			return;
 		}
 	}
@@ -1858,7 +1897,7 @@ rvBotCharacterManager::ReleaseAllCharacters
 */
 void rvBotCharacterManager::ReleaseAllCharacters( void ) {
 	for ( int i = 0; i < characters.Num(); i++ ) {
-		characters[i]->inUse = false;
+		characters[i]->useCount = 0;
 	}
 }
 
@@ -1947,6 +1986,9 @@ rvBotCharacterManager::EffectiveSkill
 float rvBotCharacterManager::EffectiveSkill( int skillLevel, float variance, int seed ) {
 	const float level = (float)idMath::ClampInt( 1, BOT_SKILL_LEVELS, skillLevel );
 
+	if ( FLOAT_IS_NAN( variance ) || FLOAT_IS_INF( variance ) ) {
+		variance = 0.0f;
+	}
 	variance = idMath::ClampFloat( 0.0f, 2.0f, variance );
 
 	if ( variance <= 0.0f ) {
@@ -1992,6 +2034,9 @@ void rvBotCharacterManager::BaselineTraits( float skillLevel, botTraits_t &trait
 		traits.weaponBias[i].bias = 1.0f;
 	}
 
+	if ( FLOAT_IS_NAN( skillLevel ) || FLOAT_IS_INF( skillLevel ) ) {
+		skillLevel = 3.0f;
+	}
 	skillLevel = idMath::ClampFloat( 1.0f, (float)BOT_SKILL_LEVELS, skillLevel );
 
 	// The lower of the two bracketing rows, held one short of the end so that
@@ -2154,14 +2199,37 @@ a character whose every line for an event needs a missing token simply stays
 quiet - silence is already a valid answer here.
 ================
 */
+static bool BotIsChatTokenChar( char c ) {
+	const byte b = (byte)c;
+	return idStr::CharIsAlpha( b ) || idStr::CharIsNumeric( b ) || c == '_';
+}
+
 static bool BotChatLineIsUsable( const idStr &line, const botChatTokens_t &tokens ) {
 	botChatTokenBinding_t	bindings[8];
 	const int				count = BotChatTokenTable( tokens, bindings, 8 );
 
-	for ( int i = 0; i < count; i++ ) {
-		if ( bindings[i].value->IsEmpty() && line.Find( bindings[i].token, false ) != -1 ) {
-			return false;
+	for ( int pos = 0; pos < line.Length(); pos++ ) {
+		if ( line[pos] != '$' || pos + 1 >= line.Length() ) {
+			continue;
 		}
+		int end = pos + 1;
+		while ( end < line.Length() && BotIsChatTokenChar( line[end] ) ) {
+			end++;
+		}
+		if ( end == pos + 1 ) {
+			continue;
+		}
+		const int tokenLen = end - pos;
+		for ( int i = 0; i < count; i++ ) {
+			if ( (int)strlen( bindings[i].token ) == tokenLen &&
+				 idStr::Icmpn( line.c_str() + pos, bindings[i].token, tokenLen ) == 0 ) {
+				if ( bindings[i].value->IsEmpty() ) {
+					return false;
+				}
+				break;
+			}
+		}
+		pos = end - 1;
 	}
 
 	return true;
@@ -2170,15 +2238,52 @@ static bool BotChatLineIsUsable( const idStr &line, const botChatTokens_t &token
 /*
 ================
 BotSubstituteChatTokens
+
+Single-pass substitution over the original template so a player name containing
+"$map", "$weapon" or "$item" cannot trigger second-order expansion, and strip
+color/formatting escapes from untrusted player names so they cannot bleed into
+the rest of the bot's sentence.
 ================
 */
 static void BotSubstituteChatTokens( idStr &line, const botChatTokens_t &tokens ) {
 	botChatTokenBinding_t	bindings[8];
 	const int				count = BotChatTokenTable( tokens, bindings, 8 );
+	idStr					cleanOther = tokens.other;
+	cleanOther.RemoveEscapes( S_ESCAPE_ALL );
 
-	for ( int i = 0; i < count; i++ ) {
-		line.Replace( bindings[i].token, bindings[i].value->c_str() );
+	idStr result;
+	result.CapLength( 0 );
+
+	for ( int pos = 0; pos < line.Length(); ) {
+		if ( line[pos] == '$' && pos + 1 < line.Length() && BotIsChatTokenChar( line[pos + 1] ) ) {
+			int end = pos + 1;
+			while ( end < line.Length() && BotIsChatTokenChar( line[end] ) ) {
+				end++;
+			}
+			const int tokenLen = end - pos;
+			bool matched = false;
+			for ( int i = 0; i < count; i++ ) {
+				if ( (int)strlen( bindings[i].token ) == tokenLen &&
+					 idStr::Icmpn( line.c_str() + pos, bindings[i].token, tokenLen ) == 0 ) {
+					if ( bindings[i].value == &tokens.other ) {
+						result.Append( cleanOther );
+					} else {
+						result.Append( *bindings[i].value );
+					}
+					matched = true;
+					break;
+				}
+			}
+			if ( matched ) {
+				pos = end;
+				continue;
+			}
+		}
+		result.Append( line[pos] );
+		pos++;
 	}
+
+	line = result;
 }
 
 /*

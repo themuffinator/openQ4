@@ -504,11 +504,13 @@ private:
 	float					strafeSide;
 	int						strafeFlipTime;
 	bool					dodgeJump;
+	bool					dodgeFromProjectile;
 	idVec3					dodgeDirection;		// world-space step chosen for the pending dodge, zero for "strafe"
 
 	// -- chat --
 	idStr					chatPending;
 	bool					chatTeamOnly;
+	int						chatPendingTeam;
 	bool					chatPendingIsReply;
 	int						chatSendTime;
 	int						killStreak;
@@ -590,6 +592,7 @@ public:
 	void					OnSpawnPlayer( int clientNum, bool isBot, const char *botName );
 	void					OnClientDisconnect( int clientNum );
 	void					OnMapShutdown( void );
+	void					OnMapRestart( int instance );
 	// Called from idPlayer::SpawnToPoint for every spawn, including the
 	// teleports a round or match restart makes without killing anyone.
 	void					OnPlayerRespawned( int clientNum );
@@ -653,6 +656,8 @@ public:
 	// server frame before any bot thinks.  A decision tick reads this instead
 	// of walking the whole spawned-entity list again for every bot.
 	const idList<idItem *> &	GetItems( void ) const { return items; }
+	// Active Horde monsters (idAI) cached once per server frame.
+	const idList<idEntity *> &	GetHordeMonsters( void ) const { return hordeMonsters; }
 
 	// Item timing.  Called from idItem::Pickup when a respawn is scheduled.
 	// Only bots that witness the pickup - the taker, anyone within earshot,
@@ -703,6 +708,7 @@ private:
 	int						nextMinPlayerCheck;
 
 	idList<idItem *>		items;
+	idList<idEntity *>		hordeMonsters;
 
 	int						probeHealth;			// pending bot_probeHealth value
 	int						probeKnockback;		// and its knockback milliseconds

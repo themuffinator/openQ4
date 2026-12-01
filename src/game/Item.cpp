@@ -579,6 +579,9 @@ void idItem::Think( void ) {
 			}
 			PostEventSec( &EV_RespawnItem, respawn );
 			gameLocal.mpGame.ObserveCompetitiveItemPickup( this, respawn );
+			if ( gameLocal.isMultiplayer && gameLocal.isServer ) {
+				botManager.OnItemPickup( this, holder, respawn );
+			}
 		}
 		return;
 	}
@@ -1039,14 +1042,18 @@ bool idItem::Pickup( idPlayer *player ) {
 		}
 	}
 
-	// openQ4: bots time the pickups they witness, the way a player does.
-	if ( gameLocal.isMultiplayer && gameLocal.isServer ) {
-		botManager.OnItemPickup( this, player, ( respawn && !dropped && !no_respawn ) ? respawn : 0.0f );
-	}
-
 	// openQ4: Classic mega health starts draining now and holds its respawn until the
 	// holder is back at the normal limit; Think starts the clock from there.
-	if ( respawn && !dropped && !no_respawn && gameLocal.IsClassicRuleset() && spawnArgs.FindKey( "inv_megahealth" ) ) {
+	const bool classicMegaDeferred = respawn && !dropped && !no_respawn &&
+		gameLocal.IsClassicRuleset() && spawnArgs.FindKey( "inv_megahealth" ) != NULL;
+
+	// openQ4: bots time the pickups they witness, the way a player does.
+	// Deferred Classic mega health notifies bots again in idItem::Think when its respawn actually starts.
+	if ( gameLocal.isMultiplayer && gameLocal.isServer ) {
+		botManager.OnItemPickup( this, player, ( respawn && !dropped && !no_respawn && !classicMegaDeferred ) ? respawn : 0.0f );
+	}
+
+	if ( classicMegaDeferred ) {
 		player->StartClassicMegaHealth();
 		classicMegaHolder = player;
 		classicMegaRespawn = respawn;

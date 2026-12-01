@@ -73,52 +73,61 @@ def main() -> None:
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mp-bot-jumps-", dir=output) as directory:
         path = Path(directory)
-        cpp, exe = path / "jumps.cpp", path / ("jumps.exe" if os.name == "nt" else "jumps")
-        cpp.write_text(fixture, encoding="utf-8")
-        command = [compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wno-unused-const-variable",
-                   str(cpp), "-o", str(exe)]
-        if os.environ.get("MP_MATCH_TEST_SANITIZERS") == "1":
-            command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-        subprocess.run(command, cwd=path, check=True)
-        subprocess.run([str(exe)], cwd=path, check=True)
+        run_index = 0
+
+        def compile_and_run(source_text: str) -> subprocess.CompletedProcess[str]:
+            nonlocal run_index
+            tag = f"jumps_{run_index}"
+            run_index += 1
+            src = path / f"{tag}.cpp"
+            bin_path = path / (f"{tag}.exe" if os.name == "nt" else tag)
+            src.write_text(source_text, encoding="utf-8")
+            cmd = [compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wno-unused-const-variable",
+                   str(src), "-o", str(bin_path)]
+            if os.environ.get("MP_MATCH_TEST_SANITIZERS") == "1":
+                cmd += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+            subprocess.run(cmd, cwd=path, check=True)
+            return subprocess.run([str(bin_path)], cwd=path, capture_output=True, text=True)
+
+        prod = compile_and_run(fixture)
+        if prod.stdout:
+            print(prod.stdout, end="")
+        if prod.stderr:
+            print(prod.stderr, end="")
+        assert prod.returncode == 0, f"production jump trajectories failed ({prod.returncode})"
         origin_anchor = "idVec3 position = origin;\n\tidVec3 velocity = velocityIn;\n\tint unstuck = 0;"
         assert fixture.count(origin_anchor) == 1
         mutated = fixture.replace(origin_anchor,
             "idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );\n\tidVec3 velocity = velocityIn;\n\tint unstuck = 0;")
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated)
         assert result.returncode != 0, "lifted air-recovery origin mutation escaped"
         print("Live air-recovery origin: artificial lift mutation rejected")
         mutated = fixture.replace(
-            "if ( navMesh.AirInputLandingSafe( origin, velocity, wish, limit, NULL, NULL, &heldTouch, &heldBrake, knockMsec, self ) || heldBrake )",
-            "if ( wish.LengthSqr() > 0.0f && ( navMesh.AirInputLandingSafe( origin, velocity, wish, limit, NULL, NULL, &heldTouch, &heldBrake, knockMsec, self ) || heldBrake ) )")
+            "if ( navMesh.AirInputLandingSafe( origin, velocity, wish, limit, &lastTouchdown, NULL, &heldTouch, &heldBrake, knockMsec, self, &heldOverLimit",
+            "if ( wish.LengthSqr() > 0.0f && ( navMesh.AirInputLandingSafe( origin, velocity, wish, limit, &lastTouchdown, NULL, &heldTouch, &heldBrake, knockMsec, self, &heldOverLimit")
+        # Close the extra opening parenthesis on the same line
+        mutated = mutated.replace(
+            "|| heldBrake )",
+            "|| heldBrake ) )",
+            1)
         assert mutated != fixture
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated)
         assert result.returncode != 0, "discarded safe-coast mutation escaped"
         print("Proven air coast: nonzero-only mutation rejected")
         anchor = "for ( int elapsed = 0; elapsed < 1000; elapsed += 16 )"
         assert fixture.count(anchor) == 1
-        cpp.write_text(fixture.replace(anchor,
-            "for ( int elapsed = 1000; elapsed < 1000; elapsed += 16 )"), encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(fixture.replace(anchor,
+            "for ( int elapsed = 1000; elapsed < 1000; elapsed += 16 )"))
         assert result.returncode != 0, "omitted friction-free slide mutation escaped"
         print("Grounded knockback: omitted slide mutation rejected")
         anchor = "if ( idMath::Fabs( trace.c.normal.z ) < 0.01f )"
         assert fixture.count(anchor) == 1
-        cpp.write_text(fixture.replace(anchor, "if ( false && idMath::Fabs( trace.c.normal.z ) < 0.01f )"), encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(fixture.replace(anchor, "if ( false && idMath::Fabs( trace.c.normal.z ) < 0.01f )"))
         assert result.returncode != 0, "missing air-step mutation escaped"
         print("Descending recovery: missing air-step mutation rejected")
         mutated = fixture.replace("!RecoveryStepClear( trace.endpos, stop, &supportedOrigin )", "true")
         assert mutated != fixture
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated)
         assert result.returncode != 0, "rim-recovery rejection mutation escaped"
         print("Inward rim landing: old rejection mutation failed")
         for label, anchor, replacement in (
@@ -150,18 +159,14 @@ def main() -> None:
              "velocity += wish * 0.0f;"),
         ):
             assert fixture.count(anchor) == 1
-            cpp.write_text(fixture.replace(anchor, replacement), encoding="utf-8")
-            subprocess.run(command, cwd=path, check=True)
-            result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+            result = compile_and_run(fixture.replace(anchor, replacement))
             assert result.returncode != 0, f"{label} mutation escaped"
             print(f"{label}: reverted-fix mutation rejected")
         mutated = fixture.replace(
             "const float groundSpeed = speed * ( groundWish ? Min( 1.0f, inputLength ) : 1.0f );",
             "const float groundSpeed = speed;")
         assert mutated != fixture
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated)
         assert result.returncode != 0, "full-speed-only drop mutation escaped"
         print("Careful drop: full-speed-only mutation rejected")
         registry = (ROOT / "tools/tests/native/MpBotTransportFixture.cpp").read_text(encoding="utf-8")
@@ -173,16 +178,15 @@ def main() -> None:
             "bool rvNavMesh::NaturalPadLanding(",
             "bool rvNavMesh::IsSteeredPadLanding(",
         ))
-        # Keep the second native fixture separate: Windows can briefly retain
-        # the just-executed image even after its process has exited.
         transport_cpp = path / "transports.cpp"
         transport_exe = path / ("transports.exe" if os.name == "nt" else "transports")
-        command[command.index(str(cpp))] = str(transport_cpp)
-        command[command.index(str(exe))] = str(transport_exe)
-        cpp, exe = transport_cpp, transport_exe
-        cpp.write_text(registry.replace("// PRODUCTION_FUNCTIONS", registry_bodies), encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        subprocess.run([str(exe)], cwd=path, check=True)
+        transport_cpp.write_text(registry.replace("// PRODUCTION_FUNCTIONS", registry_bodies), encoding="utf-8")
+        tcmd = [compiler, "-std=c++17", "-O2", "-Wall", "-Wextra", "-Wno-unused-const-variable",
+                str(transport_cpp), "-o", str(transport_exe)]
+        if os.environ.get("MP_MATCH_TEST_SANITIZERS") == "1":
+            tcmd += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+        subprocess.run(tcmd, cwd=path, check=True)
+        subprocess.run([str(transport_exe)], cwd=path, check=True)
 
 
 if __name__ == "__main__":

@@ -55,6 +55,15 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 								idVec3 *impactPoint = NULL );
 
 //----------------------------------------------------------------
+// Non-player target variant (Horde monsters).  Enforces the same projectile
+// trajectory, team-mate crossing, penetrating railgun, self-splash/knockback,
+// team-mate splash/knockback, and world-obstruction rules as player combat.
+//----------------------------------------------------------------
+bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTarget,
+										 const idVec3 &shotOrigin, const idVec3 &aimPoint,
+										 float splashSafetyRadius );
+
+//----------------------------------------------------------------
 // Finds the most immediate hostile projectile whose relative trajectory
 // approaches within threatClearance of the player's moving bounds during the
 // next lookAheadSeconds.  Projectile gravity and collision bounds are sampled

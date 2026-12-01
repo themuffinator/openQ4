@@ -553,28 +553,39 @@ def validate_weapons_aim_and_fire(bot: str, combat: str) -> None:
     )
 
     update_aim = function_body(bot, "void rvBot::UpdateAim", "rvBot::UpdateAim")
+    ballistic = function_body(bot, "static void BotSolveBallisticArc", "BotSolveBallisticArc")
     require_all(
         update_aim,
         (
             "const float speed = ProjectileSpeed( self )",
             "const idVec3 gravity = ProjectileGravity( self )",
-            "foeVel - ownVel",
-            "gravity * ( -0.5f * flight * flight )",
-            "aimBelief + lead + gravityCompensation",
+            "GetPushedLinearVelocity()",
+            "foeVel - pushVel",
+            "BotSolveBallisticArc( eye, aimBelief + lead, speed, gravity, flight, gravityCompensation )",
             "aimPoint = aimBelief + lead + gravityCompensation",
         ),
         "rvBot::UpdateAim ballistic lead/gravity compensation",
     )
+    require_all(
+        ballistic,
+        (
+            "gravity * ( -0.5f * flight * flight )",
+            "const float disc = b * b - 4.0f * a * c;",
+        ),
+        "BotSolveBallisticArc closed-form bounded gravity compensation",
+    )
     # Drop is compensated in full at every skill; skill shows in the lead.
     # Scaling gravity by aimLead landed novice grenades so short that the
     # usefulness proof refused nearly every one.
-    if "flight * flight * traits.aimLead" in update_aim:
+    if "flight * flight * traits.aimLead" in update_aim or "flight * flight * traits.aimLead" in ballistic:
         raise AssertionError("rvBot::UpdateAim scales projectile drop by lead skill")
+    if "foeVel - ownVel" in update_aim:
+        raise AssertionError("rvBot::UpdateAim must not subtract non-inherited running velocity")
     require_regex(
         update_aim,
         r"for\s*\(\s*int\s+i\s*=\s*0\s*;\s*i\s*<\s*[23]\s*;.*?"
-        r"flight\s*=.*?gravityCompensation",
-        "rvBot::UpdateAim iterative ballistic flight solution",
+        r"BotSolveBallisticArc\(",
+        "rvBot::UpdateAim iterative ballistic lead with closed-form arc",
     )
     # A pure lag trails a steady runner by speed x time constant forever, and
     # a slew damped against standing still trails anything crossing the view:
@@ -588,7 +599,7 @@ def validate_weapons_aim_and_fire(bot: str, combat: str) -> None:
             "aimBelief += aimPerceivedVelocity * ( traits.aimAnticipation * dt )",
             "const idVec3 foeVel = foeVisible ? aimPerceivedVelocity : enemyLastSeenVelocity",
             "mag / dt > BOT_AIM_RATE_JUMP",
-            "const idAngles pursuitRate = foe ? aimTargetRate : ang_zero",
+            "const idAngles pursuitRate = trackingTarget ? aimTargetRate : ang_zero;",
             "( aimRate[i] - pursuitRate[i] )",
         ),
         "rvBot::UpdateAim motion anticipation and smooth pursuit",

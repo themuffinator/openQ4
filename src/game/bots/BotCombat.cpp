@@ -7,6 +7,7 @@
 
 #include "../Game_local.h"
 #include "../Projectile.h"
+#include "../mp/Modifiers.h"
 #include "BotCombat.h"
 #include "NavMesh.h"
 
@@ -38,10 +39,10 @@ static const float BOTCOMBAT_TEAM_PUSH_RADIUS		= 48.0f;
 // A kick slower than this moves a player but cannot throw one off a walkway;
 // it is the same strong-knock floor a bot's own air recovery reacts to.
 static const float BOTCOMBAT_TEAM_KNOCK_MIN_SPEED	= 150.0f;
-// No stock round's blast, burn or residual radius exceeds the Dark Matter
-// Gun's 768; a round further off than that plus its travel is rejected before
-// its definitions are read.
-static const float BOTCOMBAT_MAX_SPLASH_REACH		= 768.0f;
+// No stock or Classic round's blast, burn or residual radius exceeds Classic
+// Dark Matter Gun's 1000; a round further off than that plus its travel is
+// rejected before its definitions are read.
+static const float BOTCOMBAT_MAX_SPLASH_REACH		= 1024.0f;
 
 struct botCombatShotModel_t {
 	const idDict *projectileDef;
@@ -541,7 +542,8 @@ static bool BotCombatSplashThrowsShooter( idPlayer *shooter, idEntity *splashIgn
 	idVec3 direction = ( origin + idVec3( 0.0f, 0.0f, 31.875f ) ) - impact;
 	direction.z += 24.0f;
 	direction.Normalize();
-	const idVec3 kick = direction * ( g_knockback.GetFloat() * (float)knockback * model.selfPushScale / 200.0f );
+	const idVec3 kick = direction * ( g_knockback.GetFloat() * (float)knockback * model.selfPushScale / 200.0f ) *
+		rvMPModifiers::KnockbackScale();
 	// An affordable health trade can still throw the shooter into the void.
 	// Prove the grounded slide as well as the flight; ordinary stopping friction
 	// is unavailable during the new knockback interval, even when the authored
@@ -598,7 +600,8 @@ static bool BotCombatSplashThrowsTeamMate( idPlayer *shooter, idEntity *splashIg
 		if ( direction.Normalize() <= 0.0f ) {
 			continue;
 		}
-		const idVec3 kick = direction * ( g_knockback.GetFloat() * (float)knockback / 200.0f );
+		const idVec3 kick = direction * ( g_knockback.GetFloat() * (float)knockback / 200.0f ) *
+			rvMPModifiers::KnockbackScale();
 		if ( kick.LengthSqr() < Square( BOTCOMBAT_TEAM_KNOCK_MIN_SPEED ) ) {
 			continue;
 		}
@@ -947,7 +950,7 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 			return false;
 		}
 		const float selfDamage = BotCombatSplashDamageTo( shooter, shooter, splashIgnore,
-			actualImpact, shotModel, impactTime );
+			actualImpact, shotModel, impactTime ) * rvMPModifiers::SelfDamageScale();
 		if ( selfDamage > 0.0f ) {
 			// A direct hit does the direct damage and nothing more: the game
 			// hands RadiusDamage the struck actor as the one to skip.  Counting
@@ -956,9 +959,25 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 			const float foeDamage = ( hitPlayer == intendedFoe ) ?
 				shotModel.directDamage :
 				BotCombatSplashDamageTo( shooter, intendedFoe, splashIgnore, actualImpact, shotModel, impactTime );
-			const float pool = (float)Max( 0, shooter->health ) +
-				(float)Max( 0, shooter->inventory.armor ) * 0.66f;
-			if ( selfDamage >= pool - BOTCOMBAT_SELF_SPLASH_RESERVE ||
+			// Mirror idPlayer::CalcDamagePoints: armour absorbs up to its
+			// protection share (Classic tier or g_armorProtectionMP), and the
+			// remainder comes directly out of health.  Treating armour as an
+			// additive health pool allowed a 10-HP / 100-armour bot to suicide
+			// on a 40-damage self-blast.
+			const int rawDmg = (int)idMath::Ceil( selfDamage );
+			int armorSave = 0;
+			if ( gameLocal.IsClassicRuleset() ) {
+				armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
+					shooter->inventory.armor, rawDmg, false );
+			} else {
+				const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
+				armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
+				if ( armorSave >= rawDmg && rawDmg > 0 ) {
+					armorSave = rawDmg - 1;
+				}
+			}
+			const float healthLoss = Max( 0.0f, selfDamage - (float)armorSave );
+			if ( healthLoss >= (float)Max( 0, shooter->health ) - BOTCOMBAT_SELF_SPLASH_RESERVE ||
 				 ( selfDamage > BOTCOMBAT_SELF_SPLASH_TOLERANCE && selfDamage * 2.0f > foeDamage ) ) {
 				return false;
 			}
@@ -1044,6 +1063,170 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 	// Hitting another hostile player or a distant piece of world is safe for
 	// deliberate suppression.  The caller explicitly opted out of usefulness.
 	return true;
+}
+
+/*
+================
+BotCombatLineOfFireIsSafeForEntity
+
+Safety check for shooting a non-player target (Horde monsters).  Prevents bots
+from blowing themselves up on rushing melee monsters, firing through teammates
+with penetrating railguns or rockets, or wasting splash shots into nearby walls.
+================
+*/
+bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTarget,
+										 const idVec3 &shotOrigin, const idVec3 &aimPoint,
+										 float splashSafetyRadius ) {
+	if ( !BotCombatValidClientPlayer( shooter ) || !gameLocal.mpGame.CanPlay( shooter ) ||
+		 shooter->spectating || shooter->health <= 0 || !intendedTarget ||
+		 intendedTarget->health <= 0 || intendedTarget->IsHidden() ||
+		 intendedTarget->GetInstance() != shooter->GetInstance() ||
+		 ( aimPoint - shotOrigin ).LengthSqr() <= idMath::FLOAT_EPSILON ) {
+		return false;
+	}
+
+	idVec3 shotDirection = aimPoint - shotOrigin;
+	const float aimDistance = shotDirection.Normalize();
+
+	trace_t trace;
+	trace.fraction = 1.0f;
+	trace.endpos = aimPoint;
+	idVec3 actualImpact = aimPoint;
+	float impactTime = 0.0f;
+	idEntity *hit = NULL;
+	bool sweepCapped = false;
+
+	botCombatShotModel_t shotModel;
+	const bool projectileShot = BotCombatCurrentShotModel( shooter, shotModel );
+	if ( projectileShot ) {
+		const float minimumFlight = Max( MS2SEC( gameLocal.GetMSec() ), 0.01f );
+		sweepCapped = aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;
+		const float flightTime = idMath::ClampFloat( minimumFlight,
+			BOTCOMBAT_MAX_SHOT_FLIGHT, aimDistance / shotModel.speed );
+		const idVec3 launchVelocity = shotDirection * shotModel.speed;
+		const float estimatedTravel = ( shotModel.speed +
+			shotModel.gravity.Length() * flightTime * 0.5f ) * flightTime;
+		const int steps = idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
+			BOTCOMBAT_MAX_TRAJECTORY_STEPS, idMath::Ceil( estimatedTravel / 48.0f ) );
+
+		idVec3 previous = shotOrigin;
+		float previousTime = 0.0f;
+		for ( int i = 1; i <= steps; i++ ) {
+			const float segmentTime = flightTime * ( (float)i / (float)steps );
+			const idVec3 segmentEnd = BotCombatTrajectoryPoint( shotOrigin, launchVelocity,
+				shotModel.gravity, segmentTime );
+
+			gameLocal.TraceBounds( shooter, trace, previous, segmentEnd, shotModel.bounds,
+				shotModel.clipMask, shooter );
+			const float tracedTime = previousTime +
+				( segmentTime - previousTime ) * idMath::ClampFloat( 0.0f, 1.0f, trace.fraction );
+
+			if ( BotCombatShotCrossesMovingTeamMate( shooter, previous, trace.endpos,
+												previousTime, tracedTime,
+												shotModel.boundsRadius ) ) {
+				return false;
+			}
+
+			actualImpact = trace.endpos;
+			impactTime = tracedTime;
+			if ( trace.fraction < 1.0f ) {
+				hit = BotCombatTraceEntity( trace );
+				break;
+			}
+
+			previous = segmentEnd;
+			previousTime = segmentTime;
+		}
+	} else {
+		gameLocal.TracePoint( shooter, trace, shotOrigin, aimPoint,
+							 MASK_SHOT_BOUNDINGBOX, shooter );
+		actualImpact = ( trace.fraction < 1.0f ) ? trace.endpos : aimPoint;
+		hit = ( trace.fraction < 1.0f ) ? BotCombatTraceEntity( trace ) : NULL;
+		if ( BotCombatPenetratingShotHitsTeamMate( shooter, shotOrigin, shotDirection ) ) {
+			return false;
+		}
+	}
+
+	idPlayer *hitPlayer = ( hit && hit->IsType( idPlayer::GetClassType() ) ) ?
+		static_cast<idPlayer *>( hit ) : NULL;
+	if ( hitPlayer && ( hitPlayer == shooter || BotCombatSameTeam( shooter, hitPlayer ) ) ) {
+		return false;
+	}
+
+	idEntity *splashIgnore = BotCombatSplashIgnore( hit, intendedTarget );
+	const bool impactKnown = hit != NULL || !sweepCapped;
+	if ( projectileShot && impactKnown && shotModel.splashRadius > 0.0f ) {
+		if ( BotCombatSplashThrowsShooter( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
+			return false;
+		}
+		const float selfDamage = BotCombatSplashDamageTo( shooter, shooter, splashIgnore,
+			actualImpact, shotModel, impactTime ) * rvMPModifiers::SelfDamageScale();
+		if ( selfDamage > 0.0f ) {
+			const int rawDmg = (int)idMath::Ceil( selfDamage );
+			int armorSave = 0;
+			if ( gameLocal.IsClassicRuleset() ) {
+				armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
+					shooter->inventory.armor, rawDmg, false );
+			} else {
+				const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
+				armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
+				if ( armorSave >= rawDmg && rawDmg > 0 ) {
+					armorSave = rawDmg - 1;
+				}
+			}
+			const float healthLoss = Max( 0.0f, selfDamage - (float)armorSave );
+			// In Horde lives are finite: refuse self-splash beyond a small graze or lethal reserve.
+			if ( healthLoss >= (float)Max( 0, shooter->health ) - BOTCOMBAT_SELF_SPLASH_RESERVE ||
+				 selfDamage > BOTCOMBAT_SELF_SPLASH_TOLERANCE ) {
+				return false;
+			}
+		}
+		if ( gameLocal.PlayersShareSide() && gameLocal.serverInfo.GetBool( "si_teamDamage" ) ) {
+			for ( int i = 0; i < gameLocal.numClients; i++ ) {
+				idPlayer *teamMate = gameLocal.GetClientByNum( i );
+				if ( !BotCombatValidClientPlayer( teamMate ) || teamMate == shooter ||
+					 teamMate->GetInstance() != shooter->GetInstance() ||
+					 !gameLocal.mpGame.CanPlay( teamMate ) || teamMate->spectating ||
+					 teamMate->health <= 0 || !BotCombatSameTeam( shooter, teamMate ) ) {
+					continue;
+				}
+				if ( BotCombatSplashDamageTo( shooter, teamMate, splashIgnore, actualImpact,
+											   shotModel, impactTime ) > BOTCOMBAT_TEAM_SPLASH_TOLERANCE ) {
+					return false;
+				}
+			}
+		} else if ( gameLocal.PlayersShareSide() ) {
+			if ( BotCombatSplashThreatensTeamMate( shooter, splashIgnore, actualImpact,
+					Min( shotModel.splashRadius, BOTCOMBAT_TEAM_PUSH_RADIUS ), impactTime ) ) {
+				return false;
+			}
+		}
+		if ( BotCombatSplashThrowsTeamMate( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
+			return false;
+		}
+	} else if ( !projectileShot && splashSafetyRadius > 0.0f ) {
+		if ( BotCombatSplashThreatensPlayer( shooter, splashIgnore, actualImpact,
+											 splashSafetyRadius, impactTime ) ||
+			 BotCombatSplashThreatensTeamMate( shooter, splashIgnore, actualImpact,
+											   splashSafetyRadius, impactTime ) ) {
+			return false;
+		}
+	}
+
+	if ( !hit || hit == intendedTarget || hit->GetDamageEntity() == intendedTarget ||
+		 hit->IsType( idAI::GetClassType() ) ) {
+		return true;
+	}
+
+	// Stopped on world/cover: only fire if splash reaches the monster.
+	const float usefulRadius = ( projectileShot && shotModel.splashRadius > 0.0f ) ?
+		shotModel.splashRadius : splashSafetyRadius;
+	if ( usefulRadius <= 0.0f || !intendedTarget->GetPhysics() ) {
+		return false;
+	}
+	const idBounds targetBounds = intendedTarget->GetPhysics()->GetAbsBounds() +
+		intendedTarget->GetPhysics()->GetLinearVelocity() * Max( 0.0f, impactTime );
+	return targetBounds.ShortestDistance( actualImpact ) < usefulRadius;
 }
 
 struct botCombatProjectileImpact_t {
@@ -1216,6 +1399,12 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 			continue;
 		}
 		const float splashRadius = BotCombatProjectileSplashRadius( projectile );
+		// The bot's own non-splash round never collides with its owner and has
+		// no blast to dodge; skipping it avoids tracing every nail or plasma
+		// bolt the bot itself fired.
+		if ( owner == self && splashRadius <= 0.0f ) {
+			continue;
+		}
 
 		// Analytic rejection first.  Over the horizon the projectile can cover at
 		// most estimatedTravel and the player at most its own speed times the
@@ -1237,6 +1426,29 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 		const int steps = idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
 			BOTCOMBAT_MAX_TRAJECTORY_STEPS,
 			(int)idMath::Ceil( estimatedTravel / segmentLength ) );
+
+		// For a non-splash projectile that detonates on walls (cannot bounce
+		// into us or hurt us with splash), a wall hit can only make it LESS
+		// dangerous.  Check the cheap arithmetic parabola first and skip the
+		// collision sweep entirely when it passes wide.
+		if ( splashRadius <= 0.0f && projectile->spawnArgs.GetBool( "detonate_on_world", "0" ) ) {
+			float minUnblocked = BotCombatProjectileDistanceAtTime( selfBounds,
+				selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+				0.0f, NULL );
+			for ( int i = 1; i <= steps && minUnblocked > unsafeClearance; i++ ) {
+				const float intervalStart = lookAheadSeconds * ( (float)( i - 1 ) / (float)steps );
+				const float intervalEnd = lookAheadSeconds * ( (float)i / (float)steps );
+				minUnblocked = Min( minUnblocked, BotCombatProjectileDistanceAtTime( selfBounds,
+					selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+					( intervalStart + intervalEnd ) * 0.5f, NULL ) );
+				minUnblocked = Min( minUnblocked, BotCombatProjectileDistanceAtTime( selfBounds,
+					selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+					intervalEnd, NULL ) );
+			}
+			if ( minUnblocked > unsafeClearance ) {
+				continue;
+			}
+		}
 
 		// A terminating wall/actor collision limits the direct-flight search.  A
 		// bounce does not: without simulating the contact normal, it cannot prove
@@ -1316,21 +1528,25 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 			}
 		}
 
-		// A grenade that has settled beside the bot has no useful closest-motion
-		// solution, but its queued fuse is exactly why the bot should leave; so
-		// is a napalm glob burning where it lies.  The event system does not
-		// expose remaining fuse time, so use a short warning deadline for
-		// nearly-resting ordnance that still hurts.
+		// A grenade that has settled (or is slowly rolling) beside the bot has
+		// no useful closest-motion solution, but its queued fuse is exactly why
+		// the bot should leave; so is a napalm glob burning where it lies.  The
+		// event system does not expose remaining fuse time, so use a short
+		// warning deadline for nearly-resting ordnance that still hurts.
 		const bool armedFuse = splashRadius > 0.0f && BotCombatProjectileLingers( projectile );
-		if ( armedFuse && projectileVelocity.LengthSqr() <= Square( 8.0f ) ) {
+		if ( armedFuse && ( projectileVelocity.LengthSqr() <= Square( 8.0f ) ||
+			 projectileVelocity.LengthSqr() <= Square( 128.0f ) ) ) {
 			const float fuseWarningTime = Min( lookAheadSeconds, 0.25f );
-			if ( BotCombatSplashThreatensPlayer( self, projectile, projectileOrigin,
+			const idVec3 fusePoint = BotCombatTrajectoryPoint( projectileOrigin,
+				projectileVelocity, projectileGravity,
+				projectileVelocity.LengthSqr() <= Square( 8.0f ) ? 0.0f : fuseWarningTime );
+			if ( BotCombatSplashThreatensPlayer( self, projectile, fusePoint,
 					splashRadius, fuseWarningTime ) && fuseWarningTime < candidateTime ) {
 				projectileThreat = true;
 				candidateTime = fuseWarningTime;
 				candidateDistance = ( selfBounds + selfVelocity * fuseWarningTime ).ShortestDistance(
-					projectileOrigin );
-				candidatePoint = projectileOrigin;
+					fusePoint );
+				candidatePoint = fusePoint;
 			}
 		}
 

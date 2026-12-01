@@ -192,6 +192,8 @@ public:
 	bool				IsReady						( void ) const;
 	bool				IsReloading					( void ) const;
 	bool				IsHolstered					( void ) const;
+	// openQ4: server-side cooldown deadline so bots align single-shot fire with the weapon's real attack gate
+	int					GetNextAttackTime			( void ) const { return nextAttackTime; }
 	bool				ShowCrosshair				( void ) const;
 	bool				CanDrop						( void ) const;
 	bool				CanZoom						( void ) const;

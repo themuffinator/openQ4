@@ -114,7 +114,6 @@ static const int	navNeighbourY[8] = { 0,  1,  1,  1,  0, -1, -1, -1 };
 
 // Loaded once per build and reused for every probe; rebuilding a trace model
 // per trace dominates generation time otherwise.
-static idClipModel *		navAgentModel = NULL;
 static idTraceModel			navAgentTrace;
 static idBounds				navAgentBounds;
 static idTraceModel			navSupportTrace;	// the middle of the agent's footprint, NAV_LANDING_SUPPORT each way
@@ -340,9 +339,10 @@ static bool NavTraceTranslation( trace_t &trace, const idVec3 &start, const idVe
 	for ( int i = 0; i < num; i++ ) {
 		const idClipModel *touch = touching[i];
 		idEntity *ent = touch ? touch->GetEntity() : NULL;
-		if ( !ent || !touch->GetCollisionModel() ||
+		if ( !ent ||
 			 ( touch->GetContents() & ( CONTENTS_BODY | CONTENTS_CORPSE ) ) ||
-			 ent->IsType( idActor::GetClassType() ) || NavDoorIsWalkActivated( ent ) ) {
+			 ent->IsType( idActor::GetClassType() ) || NavDoorIsWalkActivated( ent ) ||
+			 touch->IsRenderModel() || !touch->HasCollisionModel() || !touch->GetCollisionModel() ) {
 			continue;
 		}
 
@@ -422,9 +422,10 @@ static bool NavAgentHasGroundContacts( const idVec3 &origin, const idVec3 &gravi
 	for ( int i = 0; i < num; i++ ) {
 		const idClipModel *touch = touching[i];
 		idEntity *ent = touch ? touch->GetEntity() : NULL;
-		if ( !ent || !touch->GetCollisionModel() ||
+		if ( !ent ||
 			( touch->GetContents() & ( CONTENTS_BODY | CONTENTS_CORPSE ) ) ||
-			ent->IsType( idActor::GetClassType() ) || NavDoorIsWalkActivated( ent ) ) {
+			ent->IsType( idActor::GetClassType() ) || NavDoorIsWalkActivated( ent ) ||
+			touch->IsRenderModel() || !touch->HasCollisionModel() || !touch->GetCollisionModel() ) {
 			continue;
 		}
 		count = collisionModelManager->Contacts( contacts, 10, origin, direction, CONTACT_EPSILON,
@@ -748,13 +749,10 @@ void rvNavMesh::Clear( void ) {
 	fieldSerial		= 0;
 	rejectSerial	= 0;
 	linkRejectTag.Clear();
+	scratchNodePath.Clear();
 	fieldPriced		= false;
 	nextSnapReportTime = 0;
-
-	if ( navAgentModel ) {
-		delete navAgentModel;
-		navAgentModel = NULL;
-	}
+	ResetStats();
 }
 
 /*
@@ -1139,7 +1137,8 @@ and caught-pad continuation has a bounded flight budget.
 */
 bool rvNavMesh::AirInputLandingSafe( const idVec3 &origin, const idVec3 &velocityIn, const idVec3 &wishIn,
 									 float maxImpactDelta, idVec3 *touchdown, bool *landedSupported, bool *touchedAffordable,
-									 bool *brakedAffordable, int knockMsec, const idPlayer *self ) const {
+									 bool *brakedAffordable, int knockMsec, const idPlayer *self,
+									 bool *landedOverLimit ) const {
 	if ( brakedAffordable ) {
 		*brakedAffordable = false;
 	}
@@ -1148,6 +1147,9 @@ bool rvNavMesh::AirInputLandingSafe( const idVec3 &origin, const idVec3 &velocit
 	}
 	if ( touchedAffordable ) {
 		*touchedAffordable = false;
+	}
+	if ( landedOverLimit ) {
+		*landedOverLimit = false;
 	}
 	const idVec3 gravity = gameLocal.GetGravity();
 	if ( gravity.Length() <= 1.0f ) {
@@ -1267,6 +1269,16 @@ bool rvNavMesh::AirInputLandingSafe( const idVec3 &origin, const idVec3 &velocit
 				continue;
 			}
 			if ( NavLandingImpactDelta( trace, velocity + gravity * ( dt * trace.fraction ), gravity ) > maxImpactDelta ) {
+				if ( landedOverLimit ) {
+					const idVec3 flatOver( velocity.x, velocity.y, 0.0f );
+					const idVec3 stopOver = trace.endpos + flatOver * ( dt + flatOver.Length() / ( 20.0f * speed ) );
+					idVec3 supportedOver = trace.endpos;
+					if ( TransportOnMove( trace.endpos, stopOver, -1 ) < 0 &&
+						 ( NavLandingSupported( supportedOver ) ||
+						   RecoveryStepClear( trace.endpos, stopOver, &supportedOver ) ) ) {
+						*landedOverLimit = true;
+					}
+				}
 				return reject( "impact budget" );
 			}
 			idVec3 flat( velocity.x, velocity.y, 0.0f );
@@ -1307,7 +1319,10 @@ bool rvNavMesh::AirInputLandingSafe( const idVec3 &origin, const idVec3 &velocit
 		} else {
 			position = trace.endpos;
 		}
-		velocity -= trace.c.normal * ( velocity * trace.c.normal );
+		const float into = velocity * trace.c.normal;
+		if ( into < 0.0f ) {
+			velocity -= trace.c.normal * into;
+		}
 		velocity += gravity * dt;
 	}
 	return reject( "no landing" );
@@ -1333,7 +1348,7 @@ bool rvNavMesh::KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &veloc
 	idVec3 wish( wishIn.x, wishIn.y, 0.0f );
 	wish.Normalize();
 	if ( velocityIn.z > 0.0f ) {
-		return AirInputLandingSafe( origin, velocityIn, wish, maxImpactDelta );
+		return AirInputLandingSafe( origin, velocityIn, wish, maxImpactDelta, NULL, NULL, NULL, NULL, knockMsec );
 	}
 	idVec3 position = origin;
 	idVec3 velocity = velocityIn;
@@ -1343,7 +1358,7 @@ bool rvNavMesh::KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &veloc
 	for ( int elapsed = 0; elapsed < 1000; elapsed += 16 ) {
 		trace_t ground;
 		if ( NavAgentTranslation( ground, position, position - groundProbe ) ) {
-			return AirInputLandingSafe( position, velocity, wish, maxImpactDelta ) ||
+			return AirInputLandingSafe( position, velocity, wish, maxImpactDelta, NULL, NULL, NULL, NULL, Max( 0, knockMsec - elapsed ) ) ||
 				reject( "air", position, velocity, vec3_origin );
 		}
 		// A future splash can arrive while the shooter is already falling.
@@ -1450,6 +1465,18 @@ static bool NavRecoveryFootprintContains( const idVec3 &point ) {
 static bool NavRecoverySharedSupport( const idVec3 &from, const idVec3 &to ) {
 	static const idBounds pinBounds( idVec3( -0.01f, -0.01f, 0.0f ), idVec3( 0.01f, 0.01f, 0.01f ) );
 	static const idTraceModel pin( pinBounds );
+	const idVec3 lift( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	// The shared midpoint sits inside both footprints whenever they overlap,
+	// avoiding up to sixteen vertex probes in the common interior-floor case.
+	const idVec3 mid = ( from + to ) * 0.5f;
+	if ( NavRecoveryFootprintContains( mid - from ) && NavRecoveryFootprintContains( mid - to ) ) {
+		trace_t trace;
+		if ( !NavTraceTranslation( trace, mid + lift, mid - lift, pin, pinBounds ) &&
+			 trace.fraction > 0.0f && trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z &&
+			 idMath::Fabs( trace.endpos.z - from.z ) <= NAV_GROUND_OFFSET ) {
+			return true;
+		}
+	}
 	const idVec3 bases[2] = { from, to };
 	for ( int side = 0; side < 2; side++ ) {
 		for ( int i = 0; i < navAgentTrace.numVerts; i++ ) {
@@ -1465,7 +1492,6 @@ static bool NavRecoverySharedSupport( const idVec3 &from, const idVec3 &to ) {
 				continue;
 			}
 			trace_t trace;
-			const idVec3 lift( 0.0f, 0.0f, NAV_GROUND_OFFSET );
 			if ( !NavTraceTranslation( trace, anchor + lift, anchor - lift, pin, pinBounds ) &&
 				 trace.fraction > 0.0f && trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z &&
 				 idMath::Fabs( trace.endpos.z - from.z ) <= NAV_GROUND_OFFSET ) {
@@ -1610,6 +1636,9 @@ void rvNavMesh::GatherSeeds( idList<idVec3> &seeds ) const {
 	idEntity *ent;
 
 	for ( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( ent->GetInstance() != 0 ) {
+			continue;
+		}
 		if ( ent->IsType( idPlayerStart::GetClassType() ) || ent->IsType( idItem::GetClassType() ) ) {
 			seeds.Append( ent->GetPhysics()->GetOrigin() );
 			continue;
@@ -1632,7 +1661,7 @@ void rvNavMesh::GatherSeeds( idList<idVec3> &seeds ) const {
 	// Anyone already in the map is standing somewhere legal.
 	for ( int i = 0; i < gameLocal.numClients; i++ ) {
 		idPlayer *player = gameLocal.GetClientByNum( i );
-		if ( player && !player->spectating ) {
+		if ( player && !player->spectating && player->GetInstance() == 0 ) {
 			seeds.Append( player->GetPhysics()->GetOrigin() );
 		}
 	}
@@ -1656,7 +1685,7 @@ void rvNavMesh::GatherHazards( void ) {
 	hazards.Clear();
 
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-		if ( !ent->IsType( idTrigger_Hurt::GetClassType() ) || !ent->GetPhysics() ) {
+		if ( ent->GetInstance() != 0 || !ent->IsType( idTrigger_Hurt::GetClassType() ) || !ent->GetPhysics() ) {
 			continue;
 		}
 
@@ -1693,7 +1722,10 @@ void rvNavMesh::GatherHazards( void ) {
 	const int lethalVolumes = hazards.Num();
 	const float agentHeight = GetAgentBounds()[1].z;
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-		if ( !ent->IsType( idMover::GetClassType() ) || !ent->GetPhysics() ) {
+		if ( ent->GetInstance() != 0 || !ent->GetPhysics() ||
+			 ( !ent->IsType( idMover::GetClassType() ) &&
+			   !ent->IsType( idMover_Binary::GetClassType() ) &&
+			   !ent->IsType( idMover_Periodic::GetClassType() ) ) ) {
 			continue;
 		}
 
@@ -2428,6 +2460,9 @@ bool rvNavMesh::PadLanding( idEntity *pad, const idVec3 &launch, const idVec3 *s
 		// Coming down on standable ground ends the flight.  A wall or a
 		// ceiling takes the velocity into it and the arc carries on along it.
 		if ( trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z && velocity * down > 0.0f ) {
+			if ( IsLethalFloor( trace.endpos ) ) {
+				return false;
+			}
 			landing = trace.endpos;
 			if ( flightSeconds ) {
 				*flightSeconds = (float)( step + 1 ) * NAV_PAD_STEP_SECONDS;
@@ -2442,7 +2477,10 @@ bool rvNavMesh::PadLanding( idEntity *pad, const idVec3 &launch, const idVec3 *s
 			return false;		// wedged: no honest landing to report
 		}
 		position = trace.endpos;
-		velocity -= trace.c.normal * ( velocity * trace.c.normal );
+		const float into = velocity * trace.c.normal;
+		if ( into < 0.0f ) {
+			velocity -= trace.c.normal * into;
+		}
 		velocity += gravity * NAV_PAD_STEP_SECONDS;
 	}
 
@@ -2550,9 +2588,11 @@ bool rvNavMesh::PadLandings( idEntity *pad, int from, const idBounds &entryBound
 								  flew ? steered.ToString( 0 ) : "nowhere" );
 			}
 		}
-	} else if ( targetNode != -1 && targetNode != from ) {
-		// No arc to fly - no gravity here, or wedged at launch: the floor
-		// under the target, as before there was a simulation.
+	} else if ( targetNode != -1 && targetNode != from &&
+				gameLocal.GetCurrentGravity( pad ).Length() <= 1.0f ) {
+		// No gravity here: fall back to the floor under the target.
+		// A flight that simply fell into a void or hit lethal floor must NOT
+		// pretend targetNode is a natural landing; let steered discovery run.
 		landings.Append( targetNode );
 		costs.Append( NAV_JUMPPAD_COST );
 		return true;
@@ -2769,6 +2809,9 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 	int		 numLinksAdded = 0;
 
 	for ( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+		if ( ent->GetInstance() != 0 ) {
+			continue;
+		}
 		int		travelType;
 		float	cost;
 
@@ -2782,6 +2825,12 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 				continue;
 			}
 			if ( !ent->targets[0].GetEntity()->IsType( idPlayerStart::GetClassType() ) ) {
+				continue;
+			}
+			if ( ent->spawnArgs.GetBool( "noTouch", "0" ) ||
+				 ent->spawnArgs.GetBool( "noClient", "0" ) ||
+				 ent->spawnArgs.GetBool( "onlyVehicle", "0" ) ||
+				 ent->spawnArgs.GetBool( "triggerFirst", "0" ) ) {
 				continue;
 			}
 			travelType	= NAVTRAVEL_TELEPORT;
@@ -2831,7 +2880,7 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 			if ( bot_debug.GetBool() && travelType == NAVTRAVEL_JUMPPAD ) {
 				gameLocal.Printf( "rvNavMesh: pad '%s' from %s lands at %s, cost %.0f%s\n", ent->GetName(),
 								  nodes[from].origin.ToString( 0 ), nodes[landings[i]].origin.ToString( 0 ), costs[i],
-								  i == 0 ? "" : " (steered)" );
+								  ( i == 0 && naturalFirst ) ? "" : " (steered)" );
 			}
 		}
 
@@ -3367,7 +3416,6 @@ bool rvNavMesh::Build( void ) {
 	gridOrigin = gameLocal.GetWorldBounds( NULL )[0];
 
 	navAgentTrace = NavCreateAgentTrace( GetAgentBounds() );
-	navAgentModel = new idClipModel( navAgentTrace );
 	const float support = Min( NAV_LANDING_SUPPORT, GetAgentBounds()[1].x * 0.5f );
 	navSupportBounds[0].Set( -support, -support, 0.0f );
 	navSupportBounds[1].Set( support, support, support );
@@ -3409,6 +3457,8 @@ bool rvNavMesh::Build( void ) {
 	fieldTargetTag.SetNum( nodes.Num(), true );
 	fieldPricedTag.SetNum( nodes.Num(), true );
 	fieldPricedCost.SetNum( nodes.Num(), true );
+	linkRejectTag.SetNum( links.Num(), true );
+	scratchNodePath.SetGranularity( 64 );
 	heap.Resize( 1024, 1024 );
 
 	for ( int i = 0; i < nodes.Num(); i++ ) {
@@ -3417,8 +3467,12 @@ bool rvNavMesh::Build( void ) {
 		fieldTargetTag[i] = 0;
 		fieldPricedTag[i] = 0;
 	}
+	for ( int i = 0; i < links.Num(); i++ ) {
+		linkRejectTag[i] = 0;
+	}
 	searchSerial = 0;
 	fieldSerial = 0;
+	rejectSerial = 0;
 
 	BuildLandmarks();
 
@@ -3850,6 +3904,9 @@ the search drops it instead of flooding a dead-end pit.
 */
 float rvNavMesh::Heuristic( int node, int goal ) const {
 	float h = heuristicScale * ( nodes[goal].origin - nodes[node].origin ).Length();
+	if ( numLandmarks <= 0 ) {
+		return h;
+	}
 	const float *nodeRow = landmarkCost.Ptr() + node * NAV_LANDMARK_STRIDE;
 	const float *goalRow = landmarkCost.Ptr() + goal * NAV_LANDMARK_STRIDE;
 
@@ -3964,6 +4021,14 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 						if ( nodes[i].flags & NAVNODE_TRANSPORT ) {
 							continue;
 						}
+						// Reject stacked floors that fail WalkableLine's pure
+						// arithmetic slope bound before spending the trace budget.
+						const float dz = idMath::Fabs( nodes[i].origin.z - origin.z );
+						const float flatSqr = Square( nodes[i].origin.x - origin.x ) + Square( nodes[i].origin.y - origin.y );
+						const float stepLimit = pm_stepsize.GetFloat();
+						if ( dz > stepLimit && Square( dz - stepLimit ) > flatSqr ) {
+							continue;
+						}
 						if ( probesLeft <= 0 ) {
 							continue;
 						}
@@ -4044,7 +4109,10 @@ int rvNavMesh::NodeForEntity( const idEntity *ent ) const {
 	}
 
 	const int number = ent->entityNumber;
-	const idVec3 &origin = ent->GetPhysics()->GetOrigin();
+	// Brush trigger volumes (such as Dead Zone controlZone triggers) often sit
+	// at world origin (0,0,0) while their actual volume lives at GetAbsBounds().
+	const idVec3 origin = ent->IsType( idTrigger::GetClassType() ) ?
+		ent->GetPhysics()->GetAbsBounds().GetCenter() : ent->GetPhysics()->GetOrigin();
 	navEntitySnap_t &snap = entitySnaps[number];
 
 	// A snap is a probe of the live world as well as of the mesh: its lines
@@ -4455,8 +4523,11 @@ int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const navFie
 			ranked = false;
 		}
 
-		// A target the landmarks prove unreachable, or out of range, stays
-		// unpriced without a search.
+		// A target the SCC closure or landmarks prove unreachable, or out of
+		// range, stays unpriced without a search.
+		if ( node != startNode && !NodeCanReach( startNode, node ) ) {
+			continue;
+		}
 		const float lower = ( node == startNode ) ? 0.0f : Heuristic( startNode, node );
 		if ( lower >= NAV_UNREACHED || lower > maxCost ) {
 			continue;
@@ -4818,7 +4889,10 @@ bool rvNavMesh::IsLethalFloor( const idVec3 &floor ) const {
 		return true;
 	}
 
-	return lethalLiquidSeen && NavPointInLethalLiquid( floor );
+	// Always test lava/slime contents: pits deeper than NAV_MAX_DROP or across
+	// gaps are never probed by FloodFill, so lethalLiquidSeen can be false on a
+	// map whose bottom pit is lava.
+	return NavPointInLethalLiquid( floor );
 }
 
 /*
@@ -4850,7 +4924,7 @@ void rvNavMesh::GatherDynamicSolids( void ) {
 	dynamicSolidSpawnIds.Clear();
 
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-		if ( !NavIsDynamicSolid( ent ) || !ent->GetPhysics() ||
+		if ( ent->GetInstance() != 0 || !NavIsDynamicSolid( ent ) || !ent->GetPhysics() ||
 			 !( ent->GetPhysics()->GetContents() & NAV_CLIP_MASK ) ) {
 			continue;
 		}
@@ -4872,7 +4946,9 @@ bool rvNavMesh::DynamicSolidNear( const idBounds &bounds ) const {
 	for ( int i = 0; i < dynamicSolids.Num(); i++ ) {
 		const int number = dynamicSolids[i];
 		idEntity *ent = gameLocal.entities[number];
-		if ( !ent || gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] || !ent->GetPhysics() ) {
+		if ( !ent || gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] ||
+			 ent->IsHidden() || !ent->GetPhysics() ||
+			 !( ent->GetPhysics()->GetContents() & NAV_CLIP_MASK ) ) {
 			continue;
 		}
 		if ( ent->GetPhysics()->GetAbsBounds().IntersectsBounds( bounds ) ) {
@@ -4910,7 +4986,8 @@ bool rvNavMesh::DynamicTranslation( trace_t &trace, const idVec3 &start, const i
 	for ( int i = 0; i < dynamicSolids.Num(); i++ ) {
 		const int number = dynamicSolids[i];
 		idEntity *ent = gameLocal.entities[number];
-		if ( !ent || gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] || !ent->GetPhysics() ||
+		if ( !ent || gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] ||
+			 ent->IsHidden() || !ent->GetPhysics() ||
 			 NavDoorIsWalkActivated( ent ) ) {
 			continue;
 		}
@@ -4921,7 +4998,9 @@ bool rvNavMesh::DynamicTranslation( trace_t &trace, const idVec3 &start, const i
 
 		for ( int c = 0; c < physics->GetNumClipModels(); c++ ) {
 			const idClipModel *clip = physics->GetClipModel( c );
-			if ( !clip || !clip->GetCollisionModel() || !( clip->GetContents() & NAV_CLIP_MASK ) ) {
+			if ( !clip || !clip->IsEnabled() || !clip->IsLinked() ||
+				 !( clip->GetContents() & NAV_CLIP_MASK ) ||
+				 clip->IsRenderModel() || !clip->HasCollisionModel() || !clip->GetCollisionModel() ) {
 				continue;
 			}
 
@@ -5056,6 +5135,7 @@ bool rvNavMesh::LinkTraversable( int fromNode, int linkIndex ) const {
 					return false;
 				}
 			} else if ( !action->IsType( idTrigger_Multi::GetClassType() ) ||
+						!action->GetPhysics() || action->GetPhysics()->GetContents() == 0 ||
 						!action->targets[0].GetEntity()->IsType( idPlayerStart::GetClassType() ) ) {
 				return false;
 			}
@@ -5146,11 +5226,36 @@ void rvNavMesh::StringPull( const idList<int> &nodePath, const idVec3 &goal, rvN
 				across.z = 0.0f;
 				const float rise = nodes[nodePath[i + 1]].origin.z - source.z;
 				if ( across.Normalize() > cellSize * 1.6f || rise > pm_stepsize.GetFloat() * 2.0f ) {
-					const idVec3 runup = source - across * NAV_GAP_RUNUP;
-					const idVec3 &before = ( path.Num() > 0 ) ? path[path.Num() - 1].origin : nodes[nodePath[0]].origin;
-					if ( ( before - runup ).LengthSqr() > 1.0f &&
-						 WalkableLine( before, runup ) && WalkableLine( runup, source ) ) {
-						path.Append( runup, NAVTRAVEL_WALK );
+					const float stepSize = pm_stepsize.GetFloat();
+					const idVec3 rawRunup = source - across * NAV_GAP_RUNUP;
+					idVec3 runup = rawRunup;
+					const bool haveRunupFloor = SampleFloor( rawRunup + idVec3( 0.0f, 0.0f, stepSize ),
+						stepSize * 2.0f + NAV_GROUND_OFFSET, runup ) &&
+						idMath::Fabs( runup.z - source.z ) <= stepSize;
+					const bool lastIsWalkSource = path.Num() > 0 &&
+						path.corners[path.Num() - 1].travelType == NAVTRAVEL_WALK &&
+						( path.corners[path.Num() - 1].origin - source ).LengthSqr() <= 1.0f;
+					if ( haveRunupFloor && lastIsWalkSource ) {
+						// Replace the trailing walk-to-source corner with runup so the
+						// bot aligns behind the edge before approaching it, instead of
+						// yo-yoing source -> runup -> source.  Skip if already aligned.
+						const idVec3 &before = ( path.Num() >= 2 ) ?
+							path.corners[path.Num() - 2].origin : nodes[nodePath[0]].origin;
+						idVec3 approach = source - before;
+						approach.z = 0.0f;
+						const bool alreadyAligned = approach.Normalize() >= NAV_GAP_RUNUP * 0.75f &&
+							approach * across >= 0.90f;
+						if ( !alreadyAligned && ( before - runup ).LengthSqr() > 1.0f &&
+							 WalkableLine( before, runup ) && WalkableLine( runup, source ) ) {
+							path.corners[path.Num() - 1].origin = runup;
+						}
+					} else if ( haveRunupFloor ) {
+						const idVec3 &before = ( path.Num() > 0 ) ?
+							path[path.Num() - 1].origin : nodes[nodePath[0]].origin;
+						if ( ( before - runup ).LengthSqr() > 1.0f &&
+							 WalkableLine( before, runup ) && WalkableLine( runup, source ) ) {
+							path.Append( runup, NAVTRAVEL_WALK );
+						}
 					}
 				}
 			}
@@ -5393,8 +5498,12 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 			const int nearest = FindNearestNode( point, 256.0f, false );
 			const char *failure = "no node within 256";
 			if ( nearest != -1 ) {
-				failure = ( nodes[nearest].flags & NAVNODE_TRANSPORT ) ? "nearest is a transport" : "walkable";
-				WalkableLine( point, nodes[nearest].origin, &failure );
+				if ( nodes[nearest].flags & NAVNODE_TRANSPORT ) {
+					failure = "nearest is a transport";
+				} else {
+					failure = "walkable";
+					WalkableLine( point, nodes[nearest].origin, &failure );
+				}
 			}
 			gameLocal.Printf( "rvNavMesh: no node near route %s %s: %s%s%s\n",
 							  ( startNode == -1 ) ? "start" : "goal", point.ToString( 0 ), failure,
@@ -5443,7 +5552,8 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 	// relaxed by every repair pass: a wide blocker rejects a link a pass, and
 	// a failed flood relaxes every edge of the graph against the whole list.
 	rejectSerial++;
-	if ( linkRejectTag.Num() != links.Num() ) {
+	if ( rejectSerial <= 0 || linkRejectTag.Num() != links.Num() ) {
+		rejectSerial = 1;
 		linkRejectTag.SetNum( links.Num() );
 		for ( int i = 0; i < links.Num(); i++ ) {
 			linkRejectTag[i] = 0;
@@ -5455,6 +5565,8 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 		stats.quickRejects++;
 		return false;
 	}
+
+	const bool checkImpact = maxImpactDelta < NAV_UNREACHED;
 
 	for ( int repair = 0; repair <= NAV_MAX_ROUTE_REPAIRS; repair++ ) {
 		if ( repair > 0 ) {
@@ -5493,10 +5605,31 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 				}
 
 				const int next = links[l].node;
+				if ( closedTag[next] == searchSerial ) {
+					continue;
+				}
 				const float tentative = gScore[current] + links[l].cost;
 
 				if ( openTag[next] == searchSerial && tentative >= gScore[next] ) {
 					continue;
+				}
+
+				// For a low-health bot, reject lethal drop/jump/pad edges during
+				// A* expansion (cached in linkRejectTag) instead of discovering
+				// them one cell at a time across wide ledges and exhausting
+				// NAV_MAX_ROUTE_REPAIRS.  Removing edges preserves admissibility.
+				if ( checkImpact &&
+					 ( links[l].travelType == NAVTRAVEL_DROP ||
+					   links[l].travelType == NAVTRAVEL_JUMP ||
+					   links[l].travelType == NAVTRAVEL_JUMPPAD ) ) {
+					navCorner_t edgeLanding;
+					edgeLanding.origin = nodes[next].origin;
+					edgeLanding.travelType = links[l].travelType;
+					edgeLanding.actionEntityNum = links[l].actionEntityNum;
+					if ( !LandingSurvivable( nodes[current].origin, edgeLanding, maxImpactDelta ) ) {
+						linkRejectTag[l] = rejectSerial;
+						continue;
+					}
 				}
 
 				// A node first seen this search gets its bound computed once;
@@ -5522,9 +5655,9 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 			return false;
 		}
 
-		// Unwind, then reverse.
-		idList<int> nodePath;
-		nodePath.SetGranularity( 64 );
+		// Unwind, then reverse using the reusable scratch buffer.
+		idList<int> &nodePath = scratchNodePath;
+		nodePath.SetNum( 0, false );
 
 		for ( int node = goalNode; node != -1; node = cameFrom[node] ) {
 			nodePath.Append( node );

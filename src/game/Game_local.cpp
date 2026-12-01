@@ -2556,6 +2556,7 @@ void idGameLocal::LocalMapRestart( int instance ) {
 	// openQ4: every item of the restarted instance is back (rvItemTimers::OnMapRestart)
 	if ( isMultiplayer && !isClient ) {
 		mpGame.itemTimers.OnMapRestart( instance );
+		botManager.OnMapRestart( instance );
 	}
 
 	// once the map is populated, set the spawnCount back to where it was so we don't risk any collision

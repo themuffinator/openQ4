@@ -385,7 +385,7 @@ public:
 	int						GetMaxSkill( void ) const { return maxSkill; }
 	bool					FitsSkill( int skillLevel ) const { return skillLevel >= minSkill && skillLevel <= maxSkill; }
 
-	bool					IsInUse( void ) const { return inUse; }
+	bool					IsInUse( void ) const { return useCount > 0; }
 
 	// Player model decl names.  Empty means "leave the default alone".  The
 	// team variants exist because idPlayer rejects a model whose decl team
@@ -443,7 +443,7 @@ private:
 	// Mutable because picking a line is logically a read of the character.
 	mutable int				lastChat[BOTCHAT_NUM];
 
-	bool					inUse;				// a bot currently owns this character
+	int						useCount;			// live bots currently wearing this character
 };
 
 //----------------------------------------------------------------

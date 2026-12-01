@@ -337,7 +337,8 @@ public:
 	bool					AirInputLandingSafe( const idVec3 &origin, const idVec3 &velocity, const idVec3 &wish,
 											 float maxImpactDelta, idVec3 *touchdown = NULL,
 											 bool *landedSupported = NULL, bool *touchedAffordable = NULL,
-											 bool *brakedAffordable = NULL, int knockMsec = 0, const idPlayer *self = NULL ) const;
+											 bool *brakedAffordable = NULL, int knockMsec = 0, const idPlayer *self = NULL,
+											 bool *landedOverLimit = NULL ) const;
 	bool					RecoveryBrakeClear( const trace_t &impact, const idVec3 &velocity,
 											 float remainingSeconds, int knockMsec ) const;
 	bool					KnockSlideLandingSafe( const idVec3 &origin, const idVec3 &velocity,
@@ -558,6 +559,7 @@ private:
 	mutable bool			fieldPriced;	// the live field is the ranked form's priced table
 	mutable idList<int>		fieldPricedTag;	// fieldSerial marks a node that table priced
 	mutable idList<float>	fieldPricedCost;
+	mutable idList<int>		scratchNodePath;// reused A* unwind buffer to avoid per-search allocations
 
 	mutable idList<navEntitySnap_t>	entitySnaps;	// indexed by entity number
 	mutable navStats_t		stats;

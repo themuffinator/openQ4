@@ -44,6 +44,7 @@ def main() -> None:
         "static float BotGapToPad(",
         "static bool BotPadFlightsShareCorridor(",
         "static bool BotPadCorridorBusy(",
+        "static float BotGroundBrakeStrength(",
         "bool rvBot::HoldForPad(",
         "void rvBot::ResetDodgeJump(",
         "void rvBot::AdoptPadLaunch(",
@@ -55,7 +56,6 @@ def main() -> None:
         "bool rvBot::GuardLandingContinuation(",
         "static bool BotPadFlightComplete(",
         "void rvBot::ApplyMove(",
-        "static float BotGroundBrakeStrength(",
         "void rvBot::ProbeAirControl(",
         "void rvBot::PressJump(",
         "void rvBot::TryDodgeJump(",
@@ -96,21 +96,33 @@ def main() -> None:
     output.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="mp-bot-regressions-", dir=output) as directory:
         path = Path(directory)
-        cpp, exe = path / "bots.cpp", path / ("bots.exe" if os.name == "nt" else "bots")
-        cpp.write_text(harness, encoding="utf-8")
-        command = [compiler, "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-const-variable",
-                   "-Wno-unused-parameter", str(cpp), "-o", str(exe)]
-        if os.environ.get("MP_MATCH_TEST_SANITIZERS") == "1":
-            command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
-        subprocess.run(command, cwd=path, check=True)
-        subprocess.run([str(exe)], cwd=path, check=True)
+        run_index = 0
+
+        def compile_and_run(source_text: str, *args: str) -> subprocess.CompletedProcess[str]:
+            nonlocal run_index
+            tag = f"bots_{run_index}"
+            run_index += 1
+            src = path / f"{tag}.cpp"
+            bin_path = path / (f"{tag}.exe" if os.name == "nt" else tag)
+            src.write_text(source_text, encoding="utf-8")
+            cmd = [compiler, "-std=c++17", "-Wall", "-Wextra", "-Wno-unused-const-variable",
+                   "-Wno-unused-parameter", str(src), "-o", str(bin_path)]
+            if os.environ.get("MP_MATCH_TEST_SANITIZERS") == "1":
+                cmd += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
+            subprocess.run(cmd, cwd=path, check=True)
+            return subprocess.run([str(bin_path), *args], cwd=path, capture_output=True, text=True)
+
+        prod = compile_and_run(harness)
+        if prod.stdout:
+            print(prod.stdout, end="")
+        if prod.stderr:
+            print(prod.stderr, end="")
+        assert prod.returncode == 0, f"production regressions failed ({prod.returncode})"
         # Slipping off a WALK rim is recoverable without an enemy impulse.
         # Reverting admission to knock-only must fail the live-state cases.
         mutated = harness.replace("( !knocked && !walkingFall )", "!knocked")
         assert mutated != harness
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe), "landings"], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated, "landings")
         assert result.returncode != 0, "knock-only walking-fall mutation escaped"
         print("Unpressed WALK recovery: knock-only mutation rejected")
         for label, anchor, replacement in (
@@ -121,16 +133,12 @@ def main() -> None:
         ):
             mutated = harness.replace(anchor, replacement)
             assert mutated != harness, label
-            cpp.write_text(mutated, encoding="utf-8")
-            subprocess.run(command, cwd=path, check=True)
-            result = subprocess.run([str(exe), "landings"], cwd=path, capture_output=True, text=True)
+            result = compile_and_run(mutated, "landings")
             assert result.returncode != 0, f"{label} mutation escaped"
             print(f"{label}: reverted-fix mutation rejected")
         mutated = harness.replace("!protectCoast && !BotAirLandingUnsafe", "!BotAirLandingUnsafe")
         assert mutated != harness
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe), "landings"], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated, "landings")
         assert result.returncode != 0, "late knocked-coast ownership mutation escaped"
         print("Knocked coast: late-ownership mutation rejected")
         for label, anchor, replacement in (
@@ -177,9 +185,7 @@ def main() -> None:
              "model.attackerScale <= 0.0f || model.selfPushScale <= 0.0f )"),
         ):
             assert harness.count(anchor) == 1
-            cpp.write_text(harness.replace(anchor, replacement), encoding="utf-8")
-            subprocess.run(command, cwd=path, check=True)
-            result = subprocess.run([str(exe)], cwd=path, capture_output=True, text=True)
+            result = compile_and_run(harness.replace(anchor, replacement))
             assert result.returncode != 0, f"{label} mutation escaped"
             print(f"{label}: reverted-fix mutation rejected")
         # A stale takeoff proof must not own movement after its flight loses
@@ -187,18 +193,14 @@ def main() -> None:
         mutated = harness.replace("if ( dodgeHopAirborne && gameLocal.time >= dodgeHopCheckTime )",
                                   "if ( false && dodgeHopAirborne && gameLocal.time >= dodgeHopCheckTime )")
         assert mutated != harness
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe), "movement"], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated, "movement")
         assert result.returncode != 0, "stale dodge proof mutation escaped"
         print("Dodge flight revalidation: disabled-check mutation rejected")
         mutated = harness.replace(
             "goalBestDistance = PathDistanceRemaining( self->GetPhysics()->GetOrigin() ) + pendingProgress;\n\tif ( !preserveProgress ) {",
             "if ( !preserveProgress ) {\n\t\tgoalBestDistance = PathDistanceRemaining( self->GetPhysics()->GetOrigin() );")
         assert mutated != harness
-        cpp.write_text(mutated, encoding="utf-8")
-        subprocess.run(command, cwd=path, check=True)
-        result = subprocess.run([str(exe), "goals"], cwd=path, capture_output=True, text=True)
+        result = compile_and_run(mutated, "goals")
         assert result.returncode != 0, "historical route-distance mutation escaped"
         print("Goal progress: historical-distance mutation rejected")
 

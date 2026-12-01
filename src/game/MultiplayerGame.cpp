@@ -3569,6 +3569,7 @@ void idMultiplayerGame::SendChangedMatchViews( bool force ) {
 		idEntity *entity = gameLocal.entities[ clientNum ];
 		if ( entity == NULL || !entity->IsType( idPlayer::GetClassType() ) ||
 			static_cast<idPlayer *>( entity )->IsFakeClient() ||
+			botManager.IsBot( clientNum ) ||
 			( !force && matchViewSentRevision[ clientNum ] == matchViewRevision ) ) {
 			continue;
 		}
@@ -10021,7 +10022,7 @@ bool idMultiplayerGame::ServerReconcileManagedUserInfo( int clientNum,
 		return corrected;
 	}
 	idPlayer *player = static_cast<idPlayer *>( gameLocal.entities[ clientNum ] );
-	if ( player->IsFakeClient() ) {
+	if ( player->IsFakeClient() || botManager.IsBot( clientNum ) ) {
 		return false;
 	}
 

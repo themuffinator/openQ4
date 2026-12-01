@@ -44,8 +44,12 @@ struct idEntity {
     struct Target { idEntity* entity; idEntity* GetEntity() const { return entity; } };
     idList<Target> targets;
     struct Link { idEntity* next=nullptr; idEntity* Next() const { return next; } } spawnNode;
+    struct SpawnArgs {
+        bool GetBool(const char*, const char* fallback = "0") const { return fallback && fallback[0] != '0'; }
+    } spawnArgs;
     bool IsType(int t) const { return type==t; }
     bool IsActive(int) const { return live; }
+    int GetInstance() const { return 0; }
     const char* GetName() const { return "pad_fixture"; }
     Physics* GetPhysics() { return &physics; }
 };
