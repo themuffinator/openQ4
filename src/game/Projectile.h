@@ -39,6 +39,9 @@ public :
 
 	idEntity *				GetOwner( void ) const;
 
+	// openQ4: drops the burst globs clinging to anything in this entity's bind team (ClingTo)
+	static void				DropClingingFrom( idEntity *anchor );
+
 	virtual void			Think( void );
 	virtual void			ThinkMatchPaused( int deltaMsec );
 	virtual void			Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location );
@@ -75,7 +78,11 @@ protected:
 	void					ReadStickSettings	( void );
 	void					HoldStuck			( void );
 	void					Stick				( const trace_t &collision, idEntity *ent, const idVec3 &dir );
+	void					BindToStruck		( const trace_t &collision, idEntity *ent );
 	void					UpdatePin			( void );
+	void					ClingTo				( const trace_t &collision, idEntity *anchor );
+	void					DropFromAnchor		( void );
+	void					LandDroppedGlob		( void );
 
 
 	idEntityPtr<idEntity>	owner;
@@ -120,6 +127,7 @@ protected:
 	idVec3					pinDir;				// the direction it was travelling
 	idEntityPtr<idEntity>	passedThrough;		// the actor a passThroughActors projectile last hurt (not saved)
 	bool					applyRotation;		// "applyRotation": turn the model to its flight each frame (not saved)
+	bool					clinging;			// a burst glob riding what its parent struck, or falling from it (ClingTo; not saved)
 	
 	idStr					impactEntity;
 	int						numImpactEntities;

@@ -72,6 +72,7 @@ idProjectile::idProjectile( void ) {
 	flyEffectAttenuateSpeed = 0.0f;
 	bounceCount			= 0;
 	applyRotation		= true;
+	clinging			= false;
 	sticky				= false;
 	passThroughActors	= false;
 	maxPinDistance		= 0.0f;
@@ -252,6 +253,11 @@ void idProjectile::Restore( idRestoreGame *savefile ) {
 	int savedState;
 	savefile->ReadInt( savedState );
 	state = ( savedState == PROJECTILE_SAVED_STUCK ) ? STUCK : (projectileState_t)savedState;
+
+	// openQ4: not saved. An exploded projectile that is still shown is a clinging burst glob,
+	// bound to what it clings to or falling from it (ClingTo); its bind and hidden state
+	// were restored with the entity.
+	clinging = ( state == EXPLODED && !IsHidden() );
 }
 
 /*
@@ -760,6 +766,18 @@ void idProjectile::Think( void ) {
 	// a stuck projectile may still have a corpse to pin
 	if ( state == STUCK && pinVictim.IsValid() ) {
 		UpdatePin();
+	}
+
+	// a clinging burst glob falls off what it clings to once that is hidden (a gib drops it
+	// before the body goes: DropClingingFrom), and burns out where it lands
+	if ( clinging ) {
+		if ( IsBound() ) {
+			if ( GetBindMaster()->IsHidden() ) {
+				DropFromAnchor();
+			}
+		} else if ( physicsObj.IsAtRest() || physicsObj.HasGroundContacts() ) {
+			LandDroppedGlob();
+		}
 	}
 
 	Present();
@@ -1329,17 +1347,7 @@ void idProjectile::Stick( const trace_t &collision, idEntity *ent, const idVec3 
 	SetOrigin( collision.endpos );
 	GetPhysics()->UnlinkClip();
 	HoldStuck();
-
-	if ( ent != NULL && ent != gameLocal.world ) {
-		const jointHandle_t joint = CLIPMODEL_ID_TO_JOINT_HANDLE( collision.c.id );
-		if ( joint != INVALID_JOINT && ent->IsType( idAnimatedEntity::GetClassType() ) ) {
-			BindToJoint( ent, joint, true );
-		} else if ( ent->IsType( idAFEntity_Base::GetClassType() ) && static_cast<idAFEntity_Base *>( ent )->IsActiveAF() ) {
-			BindToBody( ent, collision.c.id, true );
-		} else {
-			Bind( ent, true );
-		}
-	}
+	BindToStruck( collision, ent );
 
 	if ( maxPinDistance > 0.0f && !gameLocal.isMultiplayer && ent != NULL && ent->IsType( idActor::GetClassType() ) &&
 		 ent->health <= 0 && ent->spawnArgs.GetBool( "canBePinned", "1" ) ) {
@@ -1351,6 +1359,163 @@ void idProjectile::Stick( const trace_t &collision, idEntity *ent, const idVec3 
 
 	if ( g_debugDamage.GetBool() ) {
 		gameLocal.Printf( "projectile '%s' stuck in '%s'%s\n", GetName(), ent ? ent->GetName() : "", pinVictim.IsValid() ? ", may pin it" : "" );
+	}
+}
+
+/*
+================
+idProjectile::BindToStruck
+
+Binds the projectile, where it is, to what a collision struck: the joint that
+was hit on an animated entity, the body that was hit on a ragdoll, or else
+the entity itself. Nothing for the world.
+================
+*/
+void idProjectile::BindToStruck( const trace_t &collision, idEntity *ent ) {
+	if ( ent == NULL || ent == gameLocal.world ) {
+		return;
+	}
+	const jointHandle_t joint = CLIPMODEL_ID_TO_JOINT_HANDLE( collision.c.id );
+	if ( joint != INVALID_JOINT && ent->IsType( idAnimatedEntity::GetClassType() ) ) {
+		BindToJoint( ent, joint, true );
+	} else if ( ent->IsType( idAFEntity_Base::GetClassType() ) && static_cast<idAFEntity_Base *>( ent )->IsActiveAF() ) {
+		BindToBody( ent, collision.c.id, true );
+	} else {
+		Bind( ent, true );
+	}
+}
+
+/*
+================
+idProjectile::ClingTo
+
+openQ4: a glob from an impact burst (SpawnImpactEntities) whose parent struck
+an entity bursts on it at once and clings there: bound to the joint or body
+that was hit, it carries its "fx_impact" lump and its residual burn along until
+it is removed. The Awakening's goob gun globs used to pile up on each other in
+the air where the parent hit (their clip models had no owner, so they collided
+with one another), and the burning lumps they left stayed hanging there when an
+enemy they hit moved on or died.
+================
+*/
+void idProjectile::ClingTo( const trace_t &collision, idEntity *anchor ) {
+	// Explode backs a projectile 8 units off the surface it hit; the lump belongs where the
+	// parent struck
+	SetOrigin( collision.endpos - 8.0f * collision.c.normal );
+	Explode( &collision, false, NULL );
+	if ( state != EXPLODED ) {
+		return;
+	}
+
+	// something that can move carries the glob; the world and static geometry keep the lump
+	// where it is
+	const bool moves = anchor != NULL && anchor != gameLocal.world &&
+		( !anchor->GetPhysics()->IsType( idPhysics_Static::GetClassType() ) || anchor->GetBindMaster() != NULL );
+	if ( moves ) {
+		BindToStruck( collision, anchor );
+	}
+	clinging = IsBound();
+
+	if ( clinging ) {
+		// The glob itself is the lump while it rides: the burst's "fx_impact" (the goob gun's
+		// globburn) spawns its glob once, in the world, where it would hang behind a moving
+		// enemy. The burn the glob's damage lit on the enemy carries its flames.
+		Show();
+		BecomeActive( TH_THINK );
+	} else {
+		gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_impact" ), GetPhysics()->GetOrigin(), collision.c.normal.ToMat3() );
+	}
+
+	if ( g_debugDamage.GetBool() ) {
+		gameLocal.Printf( "projectile '%s' %s '%s'\n", GetName(), clinging ? "clings to" : "burns on", anchor ? anchor->GetName() : "" );
+	}
+}
+
+/*
+================
+idProjectile::DropFromAnchor
+
+A clinging burst glob lets go of what it clung to and falls, carrying its
+residual burn, until LandDroppedGlob puts it down.
+================
+*/
+void idProjectile::DropFromAnchor( void ) {
+	if ( !clinging || !IsBound() ) {
+		return;
+	}
+
+	const idEntity *anchor = GetBindMaster();
+	Unbind();
+
+	// it lands and stays: the goob glob's def inherits a grenade's bounce
+	physicsObj.SetClipMask( MASK_SOLID );
+	physicsObj.SetBouncyness( 0.0f, false );
+	physicsObj.SetLinearVelocity( vec3_origin );
+	if ( physicsObj.GetGravity() == vec3_zero ) {
+		physicsObj.SetGravity( gameLocal.GetCurrentGravity( this ) );
+	}
+	physicsObj.Activate();
+	BecomeActive( TH_PHYSICS );
+
+	if ( g_debugDamage.GetBool() ) {
+		gameLocal.Printf( "projectile '%s' falls off '%s' at %s\n", GetName(), anchor ? anchor->GetName() : "", GetPhysics()->GetOrigin().ToString( 0 ) );
+	}
+}
+
+/*
+================
+idProjectile::LandDroppedGlob
+
+A dropped burst glob that reaches the floor rests on it, rather than on its
+clip box, and burns out there as the burst's lumps do: "fx_impact" takes over
+from the glob's own model.
+================
+*/
+void idProjectile::LandDroppedGlob( void ) {
+	const idVec3 start = physicsObj.GetOrigin();
+	trace_t tr;
+	gameLocal.TracePoint( this, tr, start, start + physicsObj.GetGravityNormal() * 64.0f, MASK_SOLID, this );
+	if ( tr.fraction >= 1.0f && !physicsObj.IsAtRest() ) {
+		// no floor under it yet: keep falling
+		return;
+	}
+	clinging = false;
+	if ( tr.fraction < 1.0f ) {
+		physicsObj.SetOrigin( tr.endpos - physicsObj.GetGravityNormal() * 2.0f );
+	}
+	physicsObj.PutToRest();
+	Hide();
+
+	const idVec3 up = -physicsObj.GetGravityNormal();
+	gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_impact" ), physicsObj.GetOrigin(),
+		( tr.fraction < 1.0f ? tr.c.normal : up ).ToMat3() );
+
+	if ( g_debugDamage.GetBool() ) {
+		gameLocal.Printf( "projectile '%s' lands at %s\n", GetName(), physicsObj.GetOrigin().ToString( 0 ) );
+	}
+}
+
+/*
+================
+idProjectile::DropClingingFrom
+
+Drops every burst glob clinging to anything in the anchor's bind team, before
+the anchor goes away: a gibbed body is removed with everything bound to it.
+================
+*/
+void idProjectile::DropClingingFrom( idEntity *anchor ) {
+	if ( anchor == NULL ) {
+		return;
+	}
+	idStaticList<idProjectile *, 128> globs;
+	idEntity *master = anchor->GetTeamMaster() ? anchor->GetTeamMaster() : anchor;
+	for ( idEntity *ent = master; ent != NULL; ent = ent->GetNextTeamEntity() ) {
+		if ( ent->IsType( idProjectile::GetClassType() ) && static_cast<idProjectile *>( ent )->clinging && globs.Num() < globs.Max() ) {
+			globs.Append( static_cast<idProjectile *>( ent ) );
+		}
+	}
+	for ( int i = 0; i < globs.Num(); i++ ) {
+		globs[ i ]->DropFromAnchor();
 	}
 }
 
@@ -1483,6 +1648,14 @@ void idProjectile::SpawnImpactEntities(const trace_t& collision, const idVec3 ve
 	//from colliding with the surface.
 	idVec3 origin = collision.endpos;
 	origin += 10.0f * collision.c.normal;
+
+	// openQ4: in single player a glob that would burst on contact with what this projectile
+	// struck bursts there at once and clings to it (ClingTo)
+	idEntity *struck = gameLocal.entities[ collision.c.entityNum ];
+	const bool struckActor = struck != NULL && ( struck->IsType( idActor::GetClassType() ) || struck->IsType( idAFAttachment::GetClassType() ) );
+	const bool cling = !gameLocal.isMultiplayer && !gameLocal.isClient && struck != NULL &&
+		impactEntityDict->GetBool( struckActor ? "detonate_on_actor" : "detonate_on_world" );
+
 	for(int i = 0;i < numImpactEntities; i++)
 	{
 		idProjectile* spawnProjectile = NULL;
@@ -1517,7 +1690,18 @@ void idProjectile::SpawnImpactEntities(const trace_t& collision, const idVec3 ve
 
 			//Now orient the direction to the surface world orientation.
 			direction = impactAxes * tempDirection;
+			// openQ4: Create gives the glob's clip model its owner, as every other launch does,
+			// so a burst neither collides with itself nor stops on the shooter
+			spawnProjectile->Create(owner.GetEntity(), origin, direction);
 			spawnProjectile->Launch(origin, direction, reflectionVelocity);
+
+			if ( g_debugDamage.GetBool() ) {
+				gameLocal.Printf( "projectile '%s' bursts '%s' at %s\n", GetName(), spawnProjectile->GetName(), origin.ToString( 0 ) );
+			}
+
+			if ( cling ) {
+				spawnProjectile->ClingTo( collision, struck );
+			}
 		}
 	}
 }
@@ -1659,6 +1843,11 @@ idProjectile::Event_ResidualDamage
 void idProjectile::Event_ResidualDamage ( idEntity* ignore ) {
 	const char *residual_damage = spawnArgs.GetString( "def_residual_damage" );
 	if ( residual_damage[0] != '\0' ) {
+		if ( g_debugDamage.GetBool() ) {
+			const idEntity *anchor = GetBindMaster();
+			gameLocal.Printf( "projectile '%s' burns at %s%s%s\n", GetName(), physicsObj.GetOrigin().ToString( 0 ),
+				anchor ? " on " : "", anchor ? anchor->GetName() : "" );
+		}
 		gameLocal.RadiusDamage( physicsObj.GetOrigin(), this, owner, ignore, this, residual_damage, damagePower, &hitCount );
 	}
 
@@ -1743,6 +1932,12 @@ void idProjectile::Explode( const trace_t *collision, const bool showExplodeFX, 
 		state = showExplodeFX ? EXPLODED : IMPACTED;
 	} else {
 		state = EXPLODED;
+	}
+
+	if ( g_debugDamage.GetBool() ) {
+		const idEntity *hit = collision ? gameLocal.entities[ collision->c.entityNum ] : NULL;
+		gameLocal.Printf( "projectile '%s' exploded at %s: %s%s, ground contacts %d\n", GetName(), endpos.ToString( 0 ),
+			hit ? "hit " : "fuse", hit ? hit->GetName() : "", physicsObj.HasGroundContacts() ? 1 : 0 );
 	}
 
 	if ( gameLocal.isClient ) {

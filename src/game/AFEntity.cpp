@@ -1665,6 +1665,8 @@ void idAFEntity_Gibbable::Gib( const idVec3 &dir, const char *damageDefName ) {
 	if ( !gameLocal.isMultiplayer && this->IsType( idPlayer::GetClassType() )) {
 		return;
 	}
+	// openQ4: burning globs clinging to the body fall off rather than vanish with it
+	idProjectile::DropClingingFrom( this );
 	PostEventSec( &EV_Gibbed, spawnArgs.GetFloat ( "gibRemoveDelay", "0" ) );
 // RAVEN END
 }

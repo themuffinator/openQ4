@@ -13,8 +13,9 @@ Phase 5).
 - Elite grunts pull with a gravity well, elite gunners spread their fire,
   tactical elites throw grenades (only their model has the animation).
 - Space flyers honour canturn, noFaceEnemy and their master's pitch and roll.
-- The goob gun's burst, burn stacking, alternate muzzle flash and the player's
-  flamethrower pose; the spike's impact force and fixed rotation.
+- The goob gun's burst (its globs cling to what the shot struck), burn
+  stacking, alternate muzzle flash and the player's flamethrower pose; the
+  spike's impact force and fixed rotation.
 - A vehicle's script GUI events and parameters reach its HUD, as the
   expansion's rvVehicle passed them on: m07's race timer and m06's MCC health.
 - m09's flares are not single quads; R_FlareDeform warns once per material.
@@ -320,6 +321,25 @@ def check_weapons() -> None:
                                       "bool &hitTeleporter )", "Projectile.cpp"),
             "ApplyImpactForce(ent, collision, dir);", "idProjectile::Collide")
     require(read("src/game/Game_local.cpp"), '!kv->GetKey().Icmp( "impactEntity" )', "Game_local.cpp")
+    # A burst glob is created like any other launch (its clip model has an owner, so the
+    # burst neither collides with itself nor stops on the shooter), and in single player a
+    # glob that would burst on what its parent struck clings to it, its lump with it.
+    burst = function_body(projectile, "void idProjectile::SpawnImpactEntities(", "Projectile.cpp")
+    require_order(burst, ("!gameLocal.isMultiplayer", "spawnProjectile->Create(owner.GetEntity(), origin, direction);",
+                          "spawnProjectile->Launch(", "spawnProjectile->ClingTo( collision, struck );"),
+                  "idProjectile::SpawnImpactEntities")
+    # Clinging, the glob shows its own model: globburn spawns its glob once, in the world,
+    # where it would hang behind a moving enemy. Static surfaces and landings play it.
+    require_order(function_body(projectile, "void idProjectile::ClingTo(", "Projectile.cpp"),
+                  ("Explode( &collision, false, NULL );", "BindToStruck( collision, anchor );", "Show();",
+                   '"fx_impact"'),
+                  "idProjectile::ClingTo")
+    require_order(function_body(projectile, "void idProjectile::LandDroppedGlob(", "Projectile.cpp"),
+                  ("physicsObj.PutToRest();", "Hide();", '"fx_impact"'), "idProjectile::LandDroppedGlob")
+    require(function_body(projectile, "void idProjectile::Think(", "Projectile.cpp"), "DropFromAnchor();",
+            "idProjectile::Think")
+    require_order(function_body(read("src/game/AFEntity.cpp"), "void idAFEntity_Gibbable::Gib(", "AFEntity.cpp"),
+                  ("idProjectile::DropClingingFrom( this );", "PostEventSec( &EV_Gibbed"), "idAFEntity_Gibbable::Gib")
     require(read("src/game/Weapon.cpp"), '"fx_altmuzzleflash"', "Weapon.cpp")
     torso_fire = function_body(read("src/game/Player_States.cpp"), "stateResult_t idPlayer::State_Torso_Fire (",
                                "Player_States.cpp")

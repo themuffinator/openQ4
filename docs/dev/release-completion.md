@@ -12,6 +12,45 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## The goob gun's burning globs stick to enemies, 1 December 2026
+
+- **Napalm sticks to what it hits.** In The Awakening, a goob gun shot that hit
+  an enemy left its six smaller burning globs hanging in the air in front of
+  it, where they stayed once the enemy moved on or died. The globs now cling
+  to the enemy where the shot struck and move with it, a ragdoll included,
+  while the enemy burns. If the body is blown apart they drop to the floor
+  beneath it and burn out there. On walls and floors the globs burn on the
+  surface the shot hit, where they used to float about ten units off it.
+- **Cause.** The burst's globs were launched without the setup every other
+  projectile gets, so their collision had no owner: the six globs, spawned on
+  top of each other, collided with one another and burst in a pile ten units
+  off the hit point (one sometimes escaped and popped in mid-air), and could
+  stop on the shooter. The alpha's own game code did the same. Every burst
+  glob is now created like any other projectile, in multiplayer too, where the
+  Quake 4 napalm's single dropped glob simply no longer collides with the
+  player who fired it. In single player a glob that would burst on what its
+  parent struck bursts there at once. On anything that can move it binds to
+  the joint or body that was hit and shows its own glob model, carrying its
+  residual burn: the burst's lump effect spawns its glob once, in the world,
+  so it would hang behind a moving enemy. On static surfaces it plays that
+  lump effect where it lies, and a glob that falls off a gibbed body plays it
+  where it lands. Damage is unchanged: each glob still deals its splash on
+  bursting, and burns still merge on the enemy.
+- Evidence: headless probes on m01 part 2 (`fs_game q4xbase`,
+  `g_debugDamage 1`, the goob gun fired with `openq4_testInput` at a
+  `monster_strogg_marine`). Before the fix, four of six globs burst against
+  their siblings 10 units off an enemy hit, and five of six 10 units above the
+  floor. After it, all six cling to the enemy at the hit point; moved 160 units,
+  their residual burns tick at its new position; a corpse thrown about 330
+  units by the death push carries them along; `damage tgt2 1 damage_gib` drops
+  them to the floor below, where they rest; and floor hits leave all six on
+  the floor. Hidden-window OpenGL screenshots show the glob on the marine's
+  chest, still on it after the move with nothing left in the air, the lumps
+  burning on the floor after the gib, and a floor hit's lumps burning on the
+  floor. `awakening_gameplay_contract.py` pins the burst's `Create`, the cling
+  and the gib drop.
+- Not covered: multiplayer play with the Quake 4 napalm was not run.
+
 ## Menus that move with you, 1 December 2026
 
 - **Brief, quiet transitions in the new interface's menus.** Things that
