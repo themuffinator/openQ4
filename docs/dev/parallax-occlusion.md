@@ -29,8 +29,7 @@ Vulkan. REN-11 keeps it (an opt-in upgrade with the stage's own scale and bias)
 and qualifies it in the laboratory; the production height source is the new
 `heightMap` keyword. Classic `heightmap( image, scale )` image programs fold a
 height into a bump map and never offset texture coordinates; they are not
-parallax sources. A `heightMap` for stock content can be rebuilt from Raven's
-baked normal maps with [`reconstruct_heightmaps.py`](heightmap-reconstruction.md).
+parallax sources.
 
 ## Contract
 
