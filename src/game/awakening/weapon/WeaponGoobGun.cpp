@@ -30,9 +30,9 @@ END_CLASS
 ================
 WeaponGoobGun::GetCrosshairDetail
 
-openQ4: see rvWeapon::GetCrosshairSignals.  The five canisters drain together
-with the clip, as the view model's do; without a clip (multiplayer) they show
-the ammunition against what the gun can carry.
+openQ4: see rvWeapon::GetCrosshairSignals.  The crosshair's gear teeth are
+the fuel: the clip, as the view model's canisters show it, or without a clip
+(multiplayer) the ammunition against what the gun can carry.
 ================
 */
 void WeaponGoobGun::GetCrosshairDetail( crosshairSignals_t &signals ) const {

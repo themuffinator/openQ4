@@ -20,10 +20,10 @@
 //
 // The Awakening's guns borrow stock pictures in their defs; here they wear
 // designs of their own, drawn from strokes as the vehicles' are: the freeze
-// gun's ice crystal over its recharging cell, the goob gun's quivering blob
-// inside its five canisters, the core cannon's loaded spike between harpoon
-// barbs.  Its gauntlet, whose def names the shotgun's picture, gets the
-// gauntlet's design back.
+// gun's ice crystal over its recharging cell, the napalm launcher's segmented
+// gear (the patch's napalm crosshair, its chunks become teeth), the core
+// cannon's loaded spike between harpoon barbs.  Its gauntlet, whose def names
+// the shotgun's picture, gets the gauntlet's design back.
 //
 // Retained interface only (ui_retained 1): the pieces are windows onto the
 // vector reconstructions of the stock crosshairs, which only that renderer

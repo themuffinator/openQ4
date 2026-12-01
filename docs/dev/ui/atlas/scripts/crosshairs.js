@@ -120,9 +120,9 @@ const DIAG = .70710678, HALF = 32;
 const STYLE = { generic: [17, .9, 20, 16, 1], blaster: [14.5, 1, 16.5, 13, 1], machinegun: [14.5, .8, 16, 19, .8], shotgun: [9.5, .9, 11, 7.5, 1.5],
   grenade: [5.5, .62, 13.5, 22, 1.2], nailgun: [5, .6, 11.5, 30, .5], rocket: [5, .55, 25.5, 29, 1.3], railgun: [8.5, .85, 20, 17.5, 1.4],
   lightning: [0, 1, 10, 28, .6], napalm: [6, .6, 13.5, 24.5, 1], gauntlet: [10.5, .85, 12.5, 8.5, .6], cannon: [5, .6, 12.5, 23, 1.5],
-  freeze: [16, .7, 0, 16, .35], goob: [10.5, .6, 0, 20.5, 1.2], spike: [8, .8, 0, 19, 1.4] };
+  freeze: [16, .7, 0, 16, .35], napalmGear: [10.5, .6, 0, 25, 1], spike: [8, .8, 0, 19, 1.4] };
 /* The Awakening's guns wear designs drawn from strokes, each with its own dark sheath, drawn twice: sheaths, then ink. */
-const STROKED = new Set(["freeze", "goob", "spike"]);
+const STROKED = new Set(["freeze", "napalmGear", "spike"]);
 /* The weapons, with their stock fire rate and clip (def/weapons/*.def). charge: s to full; spin: reports barrel speed. */
 const WEAPONS = [
   ["blaster", "Blaster", "crosshair_blaster", { interval: 150, charge: .8 }],
@@ -138,7 +138,7 @@ const WEAPONS = [
   ["gauntlet", "Gauntlet", "crosshair_gauntlet", { interval: 400 }],
   ["cannon", "Vehicle cannon", "vehicle_cannon", { interval: 1000, lock: true }],
   ["freeze", "Freeze Gun", "crosshair_blaster", { interval: 100, battery: 35 }],
-  ["goob", "Goob Gun", "crosshair_rocketlauncher", { interval: 800, clip: 20, tank: true, zoomRate: 200 }],
+  ["napalmGear", "Napalm Launcher (Awakening)", "crosshair_rocketlauncher", { interval: 800, clip: 20, tank: true, zoomRate: 200 }],
   ["spike", "Core Cannon", "crosshair_grenadelauncher", { interval: 1600 }],
   ["generic", "Custom mark", "crosshair_q3_5", { interval: 100, clip: 40 }]];
 /* Hit marker tiers (HitMarker.cpp): duration, hold, alpha, spread, length, width scales; punch. */
@@ -331,37 +331,32 @@ const S = {
     }
     k.dot([0, 0], 1.1 * Math.max(0, f.seat), ink);
   },
-  /* XH_DrawGoobGun: a quivering blob inside five canisters */
-  goob(c, f, k) {
-    const ink = c.ink(f, f.open), flame = easeInOut(f.zoom), slump = easeInOut(f.empty), level = f.hasTank ? f.tank : 1;
+  /* XH_DrawNapalmLauncher: the patch's napalm crosshair as a gear in five segments, its teeth the fuel */
+  napalmGear(c, f, k) {
+    const ink = c.ink(f, f.open), flame = easeInOut(f.zoom), broken = easeInOut(f.empty), SEG = 5, TEETH = 3, PITCH = 20;
+    const lit = (f.hasTank ? f.tank : 1) * SEG * TEETH, chase = (SEG * TEETH + 2) * ((f.seconds * .8) % 1);
     const click = f.shotAge >= 0 && f.shotAge < 260 ? easeOut(f.shotAge / 260) : 1, turn = 36 * (1 - f.slide) + 72 * click;
-    const radius = (8.4 - 2.2 * slump) * (.5 + .5 * f.slide) - .6 * f.punch, squash = Math.abs(f.kick) > .01 ? .14 * f.kick * f.motion : 0;
-    const ooze = .045 * f.motion, clock = Math.floor(f.seconds * 10) / 10, lick = flame * f.motion * (.07 + .08 * f.fire), N = 12, ring = [];
-    for (let i = 0; i < N + 2; i++) {
-      const kk = i % N, a = 2 * Math.PI * kk / N;
-      let rr = radius * (1 + ooze * Math.sin(3 * a + 2.3 * clock) + .6 * ooze * Math.sin(5 * a - 1.7 * clock));
-      if (lick > 0) rr += radius * lick * (.6 + .6 * Math.sin(7 * a + 15 * f.seconds) + .4 * flicker(kk, f.time));
-      ring.push([Math.sin(a) * rr * (1 + squash), -Math.cos(a) * rr * (1 - squash) + 1.3 * slump]);
-    }
-    k.path(ring, 1.8, tint(ink, WARM, .8 * flame));
-    const reach = 12.2 + 3 * (1 - f.slide) - 1.4 * flame + .6 * f.kick, len = 6, chase = 6 * ((f.seconds * 1.1) % 1), fuel = tint(ink, WARM, .6 * flame), glass = withA(ink, .28);
-    for (let i = 0; i < 5; i++) {
-      const br = turn + 72 * i, al = bearing(br), ac = [-al[1], al[0]], cap = mul(al, reach + len + .8);
-      let fill = level; if (f.reload > .02) fill = Math.max(fill, f.reload * Math.min(1, Math.max(0, chase - i)));
-      if (k.ink) c.spoke(br, reach, reach + len, 3, glass);
-      if (fill > .01) k.spoke(br, reach + .7, reach + .7 + (len - 1.4) * fill, 1.5, fuel);
-      k.stroke(add(cap, ac, -1.9), add(cap, ac, 1.9), 1.1, ink);
-    }
-    const bottom = radius * (1 - squash) + 1.3 * slump;
-    if (flame < .98) {
-      const dr = (.5 + 1.1 * f.cycle) * Math.max(0, f.seat), drop = [.3 * Math.sin(clock * 2.6) * f.motion, bottom + .6 + dr], goo = withA(ink, 1 - flame);
-      if (f.cycle > .55) k.stroke([0, bottom - .6], drop, .9 * dr, goo);
-      k.dot(drop, dr, goo);
+    const scale = (1 + .4 * (1 - f.slide)) * (1 - .05 * f.punch - .1 * flame), radius = 19 * scale;
+    const half = 30 * f.slide * (1 - .25 * broken), apart = 2.5 * broken, body = tint(ink, WARM, .6 * flame), stub = withA(ink, .3);
+    let tooth = tint(ink, WARM, .8 * flame); if (f.ready > 0) tooth = [...mixc(tooth.slice(0, 3), [1, 1, 1], .5 * f.ready), tooth[3]];
+    for (let s = 0; s < SEG; s++) {
+      const mid = turn + 72 * s, r = radius + apart, pts = [];
+      for (let e = 0; e <= TEETH; e++) pts.push(mul(bearing(mid - half + 2 * half * e / TEETH), r));
+      const mitre = 1.3 * Math.tan(half / TEETH * Math.PI / 180);   // closes each corner's outside without overlapping
+      for (let e = 0; e < TEETH; e++) { const a = pts[e], b = pts[e + 1], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+        k.stroke(e > 0 ? add(a, u, -mitre) : a, e + 1 < TEETH ? add(b, u, mitre) : b, 2.6, body); }
+      for (let t = 0; t < TEETH; t++) {
+        const i = s * TEETH + t; let full = Math.min(1, Math.max(0, lit - i));
+        if (f.reload > .02) full = Math.max(full, f.reload * Math.min(1, Math.max(0, chase - i)));
+        const br = mid + PITCH * (t - 1) * f.slide, root = r * Math.cos(half / TEETH * Math.PI / 180) + .9;
+        if (full < .5) { k.spoke(br, root, root + 1, 3, stub); continue; }
+        const flare = flame * (2.2 + 1.2 * f.fire * f.motion * flicker(i, f.time));
+        k.spoke(br, root, root + 3.4 + .6 * f.ready + flare, 3.2 - .9 * flame, tooth);
+      }
     }
     if (f.shotAge >= 0 && f.shotAge < 380 && f.motion > .5) {
-      if (f.shotAge < 320 && flame < .5) { const age = f.shotAge / 320; k.dot([0, bottom + 2.2 + 22 * age * age], 1.6 * (1 - .4 * age), withA(ink, 1 - age)); }
-      const age = f.shotAge / 380, out = radius + 1.5 + 8.5 * easeOut(age), sp = withA(tint(ink, HOT, .7 * flame), .9 * (1 - age) ** 2);
-      for (let i = 0; i < 5; i++) k.diamond(add(mul(bearing(turn + 36 + 72 * i), out), [0, 6 * age * age]), 1.1 * (1 - .5 * age), sp);
+      const age = f.shotAge / 380, out = radius + 2 + 9 * easeOut(age), sp = withA(tint(ink, mixc(WARM, HOT, age), .8), .9 * (1 - age) ** 2);
+      for (let s = 0; s < SEG; s++) k.diamond(add(mul(bearing(turn + 36 + 72 * s), out), [0, 6 * age * age]), 1.1 * (1 - .5 * age), sp);
     }
     k.dot([0, 0], Math.max(0, f.seat), ink);
   },

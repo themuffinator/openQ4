@@ -72,7 +72,7 @@ typedef enum {
 	XH_CANNON,
 	// the Awakening's guns: drawn from strokes, as the vehicles' designs are
 	XH_FREEZE_GUN,
-	XH_GOOB_GUN,
+	XH_NAPALM_LAUNCHER,
 	XH_SPIKE_GUN,
 	// the vehicles' own: drawn from strokes, with no stock art behind them
 	XH_WALKER_MGUN,
@@ -174,7 +174,7 @@ static const xhStyle_t xhStyles[ XH_DESIGN_COUNT ] = {
 	{ 10.5f, 0.85f, 12.5f,  8.5f, 0.6f, 120.0f },	// gauntlet: three teeth
 	{  5.0f, 0.60f, 12.5f, 23.0f, 1.5f },	// vehicle cannon
 	{ 16.0f, 0.70f,  0.0f, 16.0f, 0.35f },	// freeze gun: marks outside the ring of cells
-	{ 10.5f, 0.60f,  0.0f, 20.5f, 1.2f },	// goob gun: marks between the blob and the canisters
+	{ 10.5f, 0.60f,  0.0f, 25.0f, 1.0f },	// napalm launcher: marks inside the gear
 	{  8.0f, 0.80f,  0.0f, 19.0f, 1.4f },	// spike gun: marks off the axes the spike and barbs keep
 	{  5.5f, 0.60f,  0.0f, 15.0f, 0.6f, 0.0f, false, true },	// walker machinegun: marks inside the rails
 	{  5.5f, 0.55f,  0.0f, 18.0f, 1.2f, 60.0f, true, true },	// walker rocket pod: marks inside the salvo
@@ -472,7 +472,7 @@ typedef struct xhState_s {
 	float				friendly;
 	float				range;				// 0..1 out of reach
 
-	// a weapon's own store: the freeze gun's cell, the goob gun's canisters
+	// a weapon's own store: the freeze gun's cell, the napalm launcher's fuel
 	float				tank;
 	bool				hasTank;
 } xhState_t;
@@ -703,7 +703,7 @@ XH_ClassifyWeapon
 
 The crosshair a weapon in hand wears in place of its picture.  The
 Awakening's guns borrow stock pictures (the freeze gun the blaster's, the
-goob gun the rocket launcher's, the core cannon the grenade launcher's), so
+napalm launcher the rocket launcher's, the core cannon the grenade launcher's), so
 the design goes by the weapon's def; its gauntlet names the shotgun's picture
 and gets the gauntlet's design back.  A def can name a design outright with
 "animatedCrosshair", or "stock" for its own picture.
@@ -715,7 +715,8 @@ static xhDesign_t XH_ClassifyWeapon( const char *weaponClass, const char *named 
 		xhDesign_t		design;
 	} names[] = {
 		{ "freeze_gun",		XH_FREEZE_GUN },
-		{ "goob_gun",		XH_GOOB_GUN },
+		{ "napalm_launcher",	XH_NAPALM_LAUNCHER },
+		{ "goob_gun",		XH_NAPALM_LAUNCHER },	// its def's name
 		{ "spike_gun",		XH_SPIKE_GUN },
 		{ "gauntlet",		XH_GAUNTLET }
 	};
@@ -725,7 +726,7 @@ static xhDesign_t XH_ClassifyWeapon( const char *weaponClass, const char *named 
 		xhDesign_t		design;
 	} fitted[] = {
 		{ "weapon_freezegun",	XH_FREEZE_GUN },
-		{ "weapon_goobgun",		XH_GOOB_GUN },
+		{ "weapon_goobgun",		XH_NAPALM_LAUNCHER },	// the napalm launcher
 		{ "weapon_spikegun",	XH_SPIKE_GUN },
 		{ "weapon_gauntlet",	XH_GAUNTLET }
 	};
@@ -2094,116 +2095,109 @@ static void XH_DrawFreezeGun( xhCanvas &canvas, const xhFrame_t &f ) {
 
 /*
 ================
-XH_DrawGoobGun
+XH_DrawNapalmLauncher
 
-A quivering blob of goo inside the launcher's five canisters.  The blob
-oozes at rest, squashes and stretches like jelly on a shot and throws five
-drops off between the canisters, and a drip swells under it as the next
-charge comes up, falling with the shot.  The canisters drain together with
-the clip, click a fifth round with each shot and bubble full one after
-another on a reload.  An empty gun's blob sags.  The flamethrower
-(zoomed, with the expansion's flame mod) turns the blob into a flickering
-ring of flame that spits embers.
+The Awakening's napalm launcher (its def is weapon_goobgun) wears the napalm
+gun's crosshair from the 1.4 patch reinterpreted as a gear: the chunks round
+its broken ring become teeth, and the ring breaks into five segments of
+three flat facets, a tooth on each.  No Quake emblem inside, no spattered
+edges.
+
+The teeth are the fuel: they go out from the last as the clip drains,
+leaving stubs, and light again one after another on a reload.  Each shot
+clicks the gear a segment round, which lands where it started, and spits
+burning drops out of the gaps; the teeth flash when the next charge is
+ready.  On the flamethrower (zoomed, with the expansion's flame mod) every
+shot clicks it on, so it runs like a motor, the gear draws in and its teeth
+flare into flames.  An empty launcher's segments drift apart.
+
+At rest nothing moves, and fuel changes only which teeth are lit, so a
+launcher that is not firing is not drawn anew.  A facet is one quad and its
+sheath where an arc of the same span is several, which keeps the click,
+the one time the whole gear moves, cheap.
 ================
 */
-static const int XH_GOOB_POINTS = 12;
+static const int	XH_NAPALM_SEGMENTS = 5;
+static const int	XH_NAPALM_TEETH = 3;		// to a segment
+static const float	XH_NAPALM_PITCH = 20.0f;	// degrees between teeth: one to a facet
+static const float	XH_NAPALM_HALF = 30.0f;		// a segment's half span: 12 degree gaps
 
-static void XH_DrawGoobGun( xhCanvas &canvas, const xhFrame_t &f ) {
+static void XH_DrawNapalmLauncher( xhCanvas &canvas, const xhFrame_t &f ) {
 	const idVec4	ink = XH_Ink( canvas, f, f.open );
 	const float		flame = XH_EaseInOut( f.zoom );
-	const float		slump = XH_EaseInOut( f.empty );
-	const float		level = f.hasTank ? f.tank : 1.0f;
-	// a fifth round with the shot lands where it started: the canisters look
-	// the same, and they hold still for the rest of the cycle
+	const float		broken = XH_EaseInOut( f.empty );
+	const int		teeth = XH_NAPALM_SEGMENTS * XH_NAPALM_TEETH;
+	const float		lit = ( f.hasTank ? f.tank : 1.0f ) * (float)teeth;
+	const float		chase = (float)( teeth + 2 ) * fmodf( f.seconds * 0.8f, 1.0f );
+	// a segment round with each shot: it lands looking the same, and holds still after
 	const float		click = ( f.shotAge >= 0 && f.shotAge < 260 ) ? XH_EaseOut( (float)f.shotAge / 260.0f ) : 1.0f;
 	const float		turn = 36.0f * ( 1.0f - f.slide ) + 72.0f * click;
-
-	// the blob: two slow waves round it at rest, the jelly squash of the shot
-	// spring, and flames licking out of it on the flamethrower
-	const float		radius = ( 8.4f - 2.2f * slump ) * ( 0.5f + 0.5f * f.slide ) - 0.6f * f.punch;
-	// the spring's last trace would reshape the blob every frame for nothing
-	const float		squash = ( idMath::Fabs( f.kick ) > 0.01f ) ? 0.14f * f.kick * f.motion : 0.0f;
-	// The ooze moves a fraction of a pixel in a tenth of a second, so ten steps
-	// a second look the same as every frame, and every step draws the blob anew.
-	const float		ooze = 0.045f * f.motion;
-	const float		oozeClock = idMath::Floor( f.seconds * 10.0f ) / 10.0f;
-	const float		lick = flame * f.motion * ( 0.07f + 0.08f * f.fire );
-	const idVec4	blob = XH_Tint( ink, colorCrosshairWarm, 0.8f * flame );
-	idVec2			ring[ XH_GOOB_POINTS + 2 ];
-
-	for ( int i = 0; i < XH_GOOB_POINTS + 2; i++ ) {
-		const int	k = i % XH_GOOB_POINTS;
-		const float	a = DEG2RAD( 360.0f * (float)k / (float)XH_GOOB_POINTS );
-		float		r = radius * ( 1.0f + ooze * idMath::Sin( 3.0f * a + 2.3f * oozeClock ) + 0.6f * ooze * idMath::Sin( 5.0f * a - 1.7f * oozeClock ) );
-		if ( lick > 0.0f ) {
-			r += radius * lick * ( 0.6f + 0.6f * idMath::Sin( 7.0f * a + 15.0f * f.seconds ) + 0.4f * XH_Flicker( k, f.time ) );
-		}
-		ring[ i ].Set( idMath::Sin( a ) * r * ( 1.0f + squash ), -idMath::Cos( a ) * r * ( 1.0f - squash ) + 1.3f * slump );
+	// no swell on the shot: the click carries it, and after the click only the drops move
+	const float		scale = ( 1.0f + 0.4f * ( 1.0f - f.slide ) ) * ( 1.0f - 0.05f * f.punch - 0.10f * flame );
+	const float		radius = 19.0f * scale;
+	const float		half = XH_NAPALM_HALF * f.slide * ( 1.0f - 0.25f * broken );
+	const float		apart = 2.5f * broken;
+	const idVec4	body = XH_Tint( ink, colorCrosshairWarm, 0.6f * flame );
+	idVec4			tooth = XH_Tint( ink, colorCrosshairWarm, 0.8f * flame );
+	if ( f.ready > 0.0f ) {
+		tooth = XH_Mix( tooth, idVec4( 1.0f, 1.0f, 1.0f, tooth.w ), 0.5f * f.ready );
 	}
-	// one point past the start closes the loop without a notch
-	XH_PathStroke( canvas, ring, XH_GOOB_POINTS + 2, 1.8f, blob );
+	idVec4			stub = ink;
+	stub.w *= 0.3f;
 
-	// the canisters
-	const float		reach = 12.2f + 3.0f * ( 1.0f - f.slide ) - 1.4f * flame + 0.6f * f.kick;
-	const float		length = 6.0f;
-	const float		chase = 6.0f * fmodf( f.seconds * 1.1f, 1.0f );
-	const idVec4	fuel = XH_Tint( ink, colorCrosshairWarm, 0.6f * flame );
-	idVec4			glass = ink;
-	glass.w *= 0.28f;
-	for ( int i = 0; i < 5; i++ ) {
-		const float		bearing = turn + 72.0f * (float)i;
-		const idVec2	along = xhCanvas::Bearing( bearing );
-		const idVec2	across( -along.y, along.x );
-		const idVec2	cap = along * ( reach + length + 0.8f );
-		float			fill = level;
-		if ( f.reload > 0.02f ) {
-			fill = Max( fill, f.reload * idMath::ClampFloat( 0.0f, 1.0f, chase - (float)i ) );
+	for ( int k = 0; k < XH_NAPALM_SEGMENTS; k++ ) {
+		const float		middle = turn + 72.0f * (float)k;
+		const float		r = radius + apart;
+		idVec2			facets[ XH_NAPALM_TEETH + 1 ];
+		for ( int e = 0; e <= XH_NAPALM_TEETH; e++ ) {
+			facets[ e ] = xhCanvas::Bearing( middle - half + 2.0f * half * (float)e / (float)XH_NAPALM_TEETH ) * r;
 		}
-		// the glass is faint enough to need no sheath of its own
-		if ( XH_InkPass() ) {
-			canvas.Spoke( bearing, reach, reach + length, 3.0f, glass );
+		// Each facet runs past an inner vertex by just enough to close the
+		// corner's outside (half its width times the tangent of half the
+		// bend), where a joined path's overlap would show as a seam while the
+		// gear is dimmed.
+		const float mitre = 1.3f * idMath::Tan( DEG2RAD( half / (float)XH_NAPALM_TEETH ) );
+		for ( int e = 0; e < XH_NAPALM_TEETH; e++ ) {
+			idVec2 along = facets[ e + 1 ] - facets[ e ];
+			along.Normalize();
+			const idVec2 from = ( e > 0 ) ? facets[ e ] - along * mitre : facets[ e ];
+			const idVec2 to = ( e + 1 < XH_NAPALM_TEETH ) ? facets[ e + 1 ] + along * mitre : facets[ e + 1 ];
+			XH_Stroke( canvas, from, to, 2.6f, body );
 		}
-		if ( fill > 0.01f ) {
-			XH_SpokeStroke( canvas, bearing, reach + 0.7f, reach + 0.7f + ( length - 1.4f ) * fill, 1.5f, fuel );
-		}
-		XH_Stroke( canvas, cap - across * 1.9f, cap + across * 1.9f, 1.1f, ink );
-	}
 
-	// the drip under the blob, swelling as the next charge comes up
-	const float bottom = radius * ( 1.0f - squash ) + 1.3f * slump;
-	if ( flame < 0.98f ) {
-		const float		swell = f.cycle;
-		const float		dropRadius = ( 0.5f + 1.1f * swell ) * Max( 0.0f, f.seat );
-		// sways on the ooze's clock, so the design at rest holds still between its steps
-		const idVec2	drop( 0.3f * idMath::Sin( oozeClock * 2.6f ) * f.motion, bottom + 0.6f + dropRadius );
-		idVec4			goo = ink;
-		goo.w *= 1.0f - flame;
-		if ( swell > 0.55f ) {
-			XH_Stroke( canvas, idVec2( 0.0f, bottom - 0.6f ), drop, 0.9f * dropRadius, goo );
+		for ( int t = 0; t < XH_NAPALM_TEETH; t++ ) {
+			const int	index = k * XH_NAPALM_TEETH + t;
+			float		full = idMath::ClampFloat( 0.0f, 1.0f, lit - (float)index );
+			if ( f.reload > 0.02f ) {
+				full = Max( full, f.reload * idMath::ClampFloat( 0.0f, 1.0f, chase - (float)index ) );
+			}
+			const float	bearing = middle + XH_NAPALM_PITCH * (float)( t - 1 ) * f.slide;
+			// from the facet's outer face, which lies inside the circle at its middle
+			const float	root = r * idMath::Cos( DEG2RAD( half / (float)XH_NAPALM_TEETH ) ) + 0.9f;
+			if ( full < 0.5f ) {
+				// spent: a stub
+				XH_SpokeStroke( canvas, bearing, root, root + 1.0f, 3.0f, stub );
+				continue;
+			}
+			// the flamethrower lengthens the teeth into flames, flickering while it fires
+			const float	flare = flame * ( 2.2f + 1.2f * f.fire * f.motion * XH_Flicker( index, f.time ) );
+			XH_SpokeStroke( canvas, bearing, root, root + 3.4f + 0.6f * f.ready + flare, 3.2f - 0.9f * flame, tooth );
 		}
-		XH_DotStroke( canvas, drop, dropRadius, goo );
 	}
 
+	// burning drops spat out of the gaps
 	if ( f.shotAge >= 0 && f.shotAge < 380 && f.motion > 0.5f ) {
-		// the drop that fell with the shot
-		if ( f.shotAge < 320 && flame < 0.5f ) {
-			const float age = (float)f.shotAge / 320.0f;
-			idVec4 goo = ink;
-			goo.w *= 1.0f - age;
-			XH_DotStroke( canvas, idVec2( 0.0f, bottom + 2.2f + 22.0f * age * age ), 1.6f * ( 1.0f - 0.4f * age ), goo );
-		}
-		// five drops thrown off between the canisters; embers off the flame
-		const float age = (float)f.shotAge / 380.0f;
-		const float out = radius + 1.5f + 8.5f * XH_EaseOut( age );
-		idVec4 spatter = XH_Tint( ink, colorCrosshairHot, 0.7f * flame );
-		spatter.w *= 0.9f * ( 1.0f - age ) * ( 1.0f - age );
-		for ( int i = 0; i < 5; i++ ) {
-			const idVec2 at = xhCanvas::Bearing( turn + 36.0f + 72.0f * (float)i ) * out + idVec2( 0.0f, 6.0f * age * age );
-			XH_DiamondStroke( canvas, at, 1.1f * ( 1.0f - 0.5f * age ), spatter );
+		const float	age = (float)f.shotAge / 380.0f;
+		const float	out = radius + 2.0f + 9.0f * XH_EaseOut( age );
+		idVec4		spit = XH_Tint( ink, XH_Mix( colorCrosshairWarm, colorCrosshairHot, age ), 0.8f );
+		spit.w *= 0.9f * ( 1.0f - age ) * ( 1.0f - age );
+		for ( int k = 0; k < XH_NAPALM_SEGMENTS; k++ ) {
+			const idVec2 at = xhCanvas::Bearing( turn + 36.0f + 72.0f * (float)k ) * out + idVec2( 0.0f, 6.0f * age * age );
+			XH_DiamondStroke( canvas, at, 1.1f * ( 1.0f - 0.5f * age ), spit );
 		}
 	}
 
-	XH_DotStroke( canvas, vec2_origin, 1.0f * Max( 0.0f, f.seat ), ink );
+	XH_DotStroke( canvas, vec2_origin, Max( 0.0f, f.seat ), ink );
 }
 
 /*
@@ -2293,7 +2287,7 @@ static void XH_DrawSpikeGun( xhCanvas &canvas, const xhFrame_t &f ) {
 static void XH_DrawStrokeWeapon( xhCanvas &canvas, const xhFrame_t &f, xhDesign_t design ) {
 	switch ( design ) {
 		case XH_FREEZE_GUN:	XH_DrawFreezeGun( canvas, f ); break;
-		case XH_GOOB_GUN:	XH_DrawGoobGun( canvas, f ); break;
+		case XH_NAPALM_LAUNCHER:	XH_DrawNapalmLauncher( canvas, f ); break;
 		case XH_SPIKE_GUN:	XH_DrawSpikeGun( canvas, f ); break;
 		default:			break;
 	}
@@ -3026,7 +3020,7 @@ void rvAnimatedCrosshair::Test( const idCmdArgs &args ) {
 		gameLocal.Printf( "testCrosshair: released\n"
 						  "usage: testCrosshair [design <material>] [raised|rising|fire|reload|empty|zoom 0/1] [clip n] [clipsize n]\n"
 						  "       [progress|charge|spin|lock|tank 0..1] [shot <ms>]\n"
-						  "       [weapon <freeze_gun|goob_gun|spike_gun|gauntlet|stock>]\n"
+						  "       [weapon <freeze_gun|napalm_launcher|spike_gun|gauntlet|stock>]\n"
 						  "       [vehicle <walker_mgun|walker_rockets|tank_cannon|tank_mgun|tram_gun|flatbed_gun|speeder_mgun|\n"
 						  "                speeder_cannon|turret_chaingun|pulse_cannon|space_missiles>]\n"
 						  "       [heat 0..1] [overheat|friendly|range 0/1]\n"

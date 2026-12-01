@@ -140,7 +140,7 @@ Completion substeps must keep three forms of evidence distinct:
   part of this gate.
   Progress, 1 December: the expansion's weapons wear animated crosshairs of
   their own instead of borrowed stock pictures (freeze gun battery cells,
-  goob gun canisters and flamethrower, core cannon spike and scope; the
+  napalm launcher gear and flamethrower, core cannon spike and scope; the
   gauntlet gets its own design back). Captured hidden and input-free on
   `game/airdefense1` under `q4xbase` from real fire, drain, recharge and
   cycle plus held flame, reload, scope and empty states; per-frame cost at or
