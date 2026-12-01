@@ -749,8 +749,8 @@ def check_create_fits() -> None:
     choice's names in its value column; the number rows check their own
     messages and the tab strip its tabs."""
     one_line = [("#str_200050", "lowpixel", 14, U * MAPS_HEAD[2]), ("#str_200026", "marine", 23.7, U * 215),
-                ("#str_231127", "marine", 16, U * (MAP_LIST[2] - 16 - 18)),
-                ("#str_231128", "marine", 16, U * (MAP_LIST[2] - 16 - 18))]
+                ("#str_231127", "marine", 16, U * (MAP_LIST[2] - 22 - 18)),
+                ("#str_231128", "marine", 16, U * (MAP_LIST[2] - 22 - 18))]
     # VIEW LOCAL SERVER BAN LIST in its row, and PLAYER BAN LIST's title (the
     # wide title slot) and empty line.
     ban_w, _ = ban_dialog_size()
@@ -827,7 +827,7 @@ def create_server_document() -> dict:
                                                              height=U * 16), **heading}),
     ]
     left, top, list_w, list_h = MAP_LIST
-    row_w = list_w - 16
+    row_w = list_w - 22
     newer = pager_row(doc, "maps-newer", "#str_231127", "mapsNewer", {"op": ">", "args": [{"state": "create.map_first"}, 0]}, row_w=row_w)
     older = pager_row(doc, "maps-older", "#str_231128", "mapsOlder",
                       {"op": "<", "args": [{"op": "+", "args": [{"state": "create.map_first"}, MAP_ROWS]}, {"state": "create.map_count"}]},
@@ -838,7 +838,7 @@ def create_server_document() -> dict:
     grow_rows(doc, maps)
     viewport = group("maps-list", {**absolute(left=U * left, top=U * top, width=U * row_w, height=U * list_h), "overflow": keyword("auto")},
                      [maps])
-    scrollbar = objectives_scrollbar(doc, "maps_scroll", "maps-list", OLIVE, ORANGE, U * (left + list_w) - 16, U * top, U * list_h,
+    scrollbar = objectives_scrollbar(doc, "maps_scroll", "maps-list", OLIVE, ORANGE, U * (left + list_w) - 36, U * top, U * list_h,
                                      line_step=U * MAP_ROW_H, key="#str_200050")
 
     # The settings under their tabs, the strip in the header's room.

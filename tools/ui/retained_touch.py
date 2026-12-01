@@ -630,19 +630,21 @@ def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, ove
                                                                           {"op": "==", "args": [{"state": "page.tab"}, index]}]},
                                                     key, title_value]}
     back = button(sizes, timelines, back_id or f"{prefix}_back", "#str_230045", {"event": "touchBack"}, width=120)
-    back["properties"].update({"position": keyword("absolute"), "left": length(8), "top": length((HEADER_DP - ROW_H_DP) / 2),
-                               "margin-bottom": length(0)})
-    title = label("touch-page-title", title_key, {**absolute(left=140, top=0, right=12, height=HEADER_DP), "font-family": font("marine"),
-                  "font-size": length(TITLE_DP), "line-height": length(HEADER_DP), "color": colour([1, 1, 1, 0.8]),
-                  "white-space": keyword("nowrap"), "overflow": keyword("hidden"), "text-overflow": keyword("ellipsis"),
-                  "pointer-events": keyword("none")})
+    back["properties"].update({"margin-bottom": length(0), "margin-right": length(12)})
+    title = label("touch-page-title", title_key, {"position": keyword("relative"), "display": keyword("block"),
+                  "flex-grow": number(1), "flex-shrink": number(1), "min-width": length(0),
+                  "font-family": font("marine"), "font-size": length(TITLE_DP), "line-height": length(28),
+                  "color": colour([1, 1, 1, 0.8]), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
+                  "text-overflow": keyword("ellipsis"), "pointer-events": keyword("none")})
     if tabbed:
         doc.bind("touch-page-title.text", "touch-page-title", "text", title_value)
-    rule = vector("touch-header-rule", {**absolute(left=0, top=HEADER_DP - 1, right=0, height=1)}, [
+    rule = vector("touch-header-rule", {**absolute(left=0, bottom=0, right=0, height=1), "pointer-events": keyword("none")}, [
         path("rule", [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, 1), (0, 1)], fill=solid(rgb(OLIVE, 0.6)))])
-    header = group("touch-header", {"position": keyword("relative"), "display": keyword("block"), "width": length(100, "%"),
-                                    "height": length(HEADER_DP), "flex-shrink": number(0), "opacity": number(1),
-                                    "background-color": colour([0.02, 0.025, 0.015, 0.92])}, [rule, title, back])
+    header = group("touch-header", {"position": keyword("relative"), "display": keyword("flex"), "flex-direction": keyword("row"),
+                                    "align-items": keyword("center"), "width": length(100, "%"), "min-height": length(HEADER_DP),
+                                    "box-sizing": keyword("border-box"), "padding-left": length(8), "padding-right": length(12),
+                                    "padding-top": length(4), "padding-bottom": length(4), "flex-shrink": number(0), "opacity": number(1),
+                                    "background-color": colour([0.02, 0.025, 0.015, 0.92])}, [rule, back, title])
     # Back from a category returns to the list; from the list it leaves.
     back_steps = ([{"op": "if", "condition": {"op": "!", "args": [listing]},
                     "then": [{"op": "setState", "values": {"touch.list": True}}, {"op": "focus", "control": f"touch-tab-{tabs[0][0]}"}],

@@ -27237,6 +27237,12 @@
    }
   },
   {
+   "id": "settings-page-graphics.pointer-events",
+   "node": "settings-page-graphics",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 0]}, "auto", "none"]}
+  },
+  {
    "id": "tall.settings-screen-head-0.height",
    "node": "settings-screen-head-0",
    "property": "height",
@@ -47425,6 +47431,12 @@
    }
   },
   {
+   "id": "settings-page-screen.pointer-events",
+   "node": "settings-page-screen",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 1]}, "auto", "none"]}
+  },
+  {
    "id": "tall.settings-image-head-0.height",
    "node": "settings-image-head-0",
    "property": "height",
@@ -59341,6 +59353,12 @@
    }
   },
   {
+   "id": "settings-page-image.pointer-events",
+   "node": "settings-page-image",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 2]}, "auto", "none"]}
+  },
+  {
    "id": "tall.settings-effects-head-0.height",
    "node": "settings-effects-head-0",
    "property": "height",
@@ -68505,6 +68523,12 @@
    }
   },
   {
+   "id": "settings-page-effects.pointer-events",
+   "node": "settings-page-effects",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 3]}, "auto", "none"]}
+  },
+  {
    "id": "tall.settings-experimental-head-0.height",
    "node": "settings-experimental-head-0",
    "property": "height",
@@ -73346,6 +73370,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "settings-page-experimental.pointer-events",
+   "node": "settings-page-experimental",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 4]}, "auto", "none"]}
   },
   {
    "id": "prompt-231042-cap.display",
@@ -137422,6 +137452,7 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "block"},
+           "pointer-events": {"type": "keyword", "value": "auto"},
            "opacity": {"type": "number", "value": 1},
            "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
@@ -147017,6 +147048,7 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"},
            "opacity": {"type": "number", "value": 1},
            "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
@@ -160628,6 +160660,7 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"},
            "opacity": {"type": "number", "value": 1},
            "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
@@ -168008,6 +168041,7 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"},
            "opacity": {"type": "number", "value": 1},
            "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },
@@ -172964,6 +172998,7 @@
            "width": {"type": "length", "value": 100, "unit": "%"},
            "height": {"type": "length", "value": 100, "unit": "%"},
            "display": {"type": "keyword", "value": "none"},
+           "pointer-events": {"type": "keyword", "value": "none"},
            "opacity": {"type": "number", "value": 1},
            "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
           },

@@ -507,7 +507,7 @@ def heading(doc: Document, column: str, sort: int, key: str | None, left: float,
     list is sorted by it, pointing up while it runs ascending."""
     ident = f"heading-{column}"
     doc.session(verb, verb)
-    height = U * 16
+    height = U * (LIST[1] - HEADING_TOP)
     tint = [1, 1, 1, 0.6]
     if key is not None:
         face = label(f"{ident}-label", key, {**absolute(left=0, top=0, width=U * width - CHEVRON_ROOM, height=height),
@@ -844,7 +844,8 @@ def load_progress(doc: Document) -> list:
              {"op": "select", "args": [{"op": ">", "args": [{"state": "join.progress"}, 0]}, "block", "none"]})
     notice = label("join-load-notice", PLACEHOLDER, {**absolute(left=U * LOAD_NOTICE[0], top=U * LOAD_NOTICE[1], width=U * LOAD_NOTICE[2],
                                                                 height=U * 16), **typeface("lowpixel", 15, U * 16, [1, 1, 1, 0.8]),
-                                                     "white-space": keyword("nowrap"), "overflow": keyword("hidden")})
+                                                     "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
+                                                     "pointer-events": keyword("none")})
     doc.bind("join-load-notice.text", "join-load-notice", "text", {"state": "join.notice"})
     return [track, fill, notice]
 
@@ -1181,7 +1182,7 @@ def tall_join_page(result: dict) -> dict:
     tall.block(("join-source", "join_internet", "join_lan"), (U * SOURCE[0], U * SOURCE[1]), (MARGIN, 86 + controls_h), TALL_CONTROLS)
     tall.show("join-header", "none", "block")
     heads_top = 86 + 2 * controls_h + 14
-    head_h = U * 16 * TALL_GROW
+    head_h = U * (LIST[1] - HEADING_TOP) * TALL_GROW
     list_left = U * LIST[0]
     for column, *_rest in COLUMNS:
         ident = f"heading-{column}"

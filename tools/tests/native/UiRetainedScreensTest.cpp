@@ -1151,6 +1151,94 @@ static void CheckAdmin(ScreenHost& host, const char* path) {
 		Check(runtime.FocusedControl() == "admin-player-28","the chosen player's row takes the focus");
 		Check(row.y >= list.y-.5f && row.y+row.height <= list.y+list.height+.5f,"and stands inside the list");
 	}
+	// Mouse clicks reach every section of Admin without overlay blocking:
+	// switching tabs by click, selecting a player, opening Map, dragging/clicking
+	// Frag Limit, clicking the left half of Restart Map, clicking the bottom edge
+	// of Apply/Kick (past -reason/-detail), focusing Console's field, and clicking
+	// an arriving earlier tab while Admin is still fading out.
+	{
+		double mt = 10.0;
+		const auto clickAt = [&](float x, float y) {
+			runtime.PointerMove(x,y,mt += .01);
+			runtime.PointerButton(true,mt += .01);
+			runtime.PointerButton(false,mt += .01);
+		};
+		const auto clickCenter = [&](const std::string& id) {
+			const auto b = bounds(id);
+			clickAt(b.x+b.width*.5f,b.y+b.height*.5f);
+		};
+		Check(runtime.SetState({{"mp.admin.player.count",3.0},{"mp.admin.player.selected",-1.0},{"card.admin_section",0.0},
+			{"mp.admin.kick.available",false},{"mp.admin.kick.reason",std::string("Choose a player first.")},
+			{"mp.admin.apply.available",true},{"mp.admin.apply.detail",std::string("Apply")}},error,mt),"reset Admin for mouse test");
+		runtime.Frame(viewport,mt += .3);
+		const auto kickBox = bounds("admin-kick");
+		runtime.PointerMove(kickBox.x+kickBox.width*.5f,kickBox.y+kickBox.height-2.f,mt += .01);
+		Check(runtime.HoveredControl() == "admin-kick","the bottom of an action plate is not blocked by its reason label");
+		runtime.TakeActions();
+		clickCenter("admin-player-1");
+		const auto pickActs = runtime.TakeActions();
+		Check(pickActs.size() == 1 && pickActs[0].node == "admin-player-1","clicking a player row selects it");
+		clickCenter("admin-tab-server");
+		const auto tabSrvActs = runtime.TakeActions();
+		Check(tabSrvActs.size() == 1 && tabSrvActs[0].event == "admin_section_server","clicking the Server section tab activates it");
+		Check(runtime.RunEvent("admin_section_server",mt += .01,effects,error),"enter Server section");
+		runtime.Frame(viewport,mt += .3);
+		// Left-column Choice (Map): clicking opens its popup (was 100% blocked by admin-apply-holder).
+		const auto mapBox = bounds("admin-row-map");
+		runtime.PointerMove(mapBox.x+mapBox.width*.5f,mapBox.y+mapBox.height*.5f,mt += .01);
+		Check(runtime.HoveredControl() == "admin-row-map","pointer reaches Admin Server Map row");
+		clickCenter("admin-row-map");
+		runtime.Frame(viewport,mt += .05);
+		Check(runtime.GetWidgetState("admin-row-map")->popupOpen,"clicking Admin Server Map opens its list");
+		runtime.MenuAction(MenuInput::Back,true,mt += .01); runtime.MenuAction(MenuInput::Back,false,mt += .01);
+		runtime.Frame(viewport,mt += .15);
+		// Left-column Slider (Frag Limit): pointer reaches center & track click proposes a value.
+		const auto fragBox = bounds("admin-row-fraglimit");
+		runtime.PointerMove(fragBox.x+fragBox.width*.5f,fragBox.y+fragBox.height*.5f,mt += .01);
+		Check(runtime.HoveredControl() == "admin-row-fraglimit","pointer reaches Admin Server Frag Limit row");
+		runtime.TakeActions();
+		const auto trackBox = bounds("admin-row-fraglimit-track");
+		clickAt(trackBox.x+trackBox.width*.75f,trackBox.y+trackBox.height*.5f);
+		const auto fragActs = runtime.TakeActions();
+		Check(fragActs.size() == 1 && fragActs[0].action == "mpAdminFragLimit","clicking Admin Server Frag Limit slider proposes a value");
+		runtime.AcknowledgeControlProposal(fragActs[0].node,fragActs[0].proposalToken,true);
+		// Right-column Toggle (Restart Map): left half (label side) was blocked by admin-apply-holder.
+		const auto restartBox = bounds("admin-row-restart");
+		runtime.PointerMove(restartBox.x+20.f,restartBox.y+restartBox.height*.5f,mt += .01);
+		Check(runtime.HoveredControl() == "admin-row-restart","pointer reaches the left half of Admin Server Restart Map");
+		runtime.TakeActions();
+		clickAt(restartBox.x+20.f,restartBox.y+restartBox.height*.5f);
+		const auto restartActs = runtime.TakeActions();
+		Check(restartActs.size() == 1 && restartActs[0].action == "mpAdminRestart","clicking left half of Restart Map toggles it");
+		runtime.AcknowledgeControlProposal(restartActs[0].node,restartActs[0].proposalToken,true);
+		// Bottom edge of Apply Changes (where -detail/-reason sits): still clickable.
+		const auto applyBox = bounds("admin-apply");
+		runtime.PointerMove(applyBox.x+applyBox.width*.5f,applyBox.y+applyBox.height-2.f,mt += .01);
+		Check(runtime.HoveredControl() == "admin-apply","pointer reaches the bottom of Apply Changes");
+		runtime.TakeActions();
+		clickAt(applyBox.x+applyBox.width*.5f,applyBox.y+applyBox.height-2.f);
+		const auto applyActs = runtime.TakeActions();
+		Check(applyActs.size() == 1 && applyActs[0].event == "admin_apply","clicking the bottom of Apply Changes activates it");
+		// Console section tab and command input by mouse click.
+		runtime.TakeActions();
+		clickCenter("admin-tab-console");
+		const auto tabConActs = runtime.TakeActions();
+		Check(tabConActs.size() == 1 && tabConActs[0].event == "admin_section_console","clicking the Console section tab activates it");
+		Check(runtime.RunEvent("admin_section_console",mt += .01,effects,error),"enter Console section");
+		runtime.Frame(viewport,mt += .3);
+		clickCenter("admin-command");
+		Check(runtime.FocusedControl() == "admin-command","clicking the Console command field focuses it");
+		// Mid-transition: leaving Admin (tab 7) for Team (tab 0) must not block Team controls while Admin fades out.
+		Check(runtime.SetState({{"mp.action0.shown",true},{"mp.action0.available",true},{"mp.action0.label",std::string("Join")}},error,mt),
+			"show a Team action");
+		Check(runtime.RunEvent("tab_team",mt += .01,effects,error),"switch from Admin to Team");
+		runtime.Frame(viewport,mt += .04);
+		Check(text("page-admin","display") == "block" && text("page-admin","pointer-events") == "none",
+			"leaving Admin page keeps displaying while fading out without blocking pointer events");
+		const auto team0 = bounds("team-slot-0");
+		runtime.PointerMove(team0.x+team0.width*.5f,team0.y+team0.height*.5f,mt += .01);
+		Check(runtime.HoveredControl() == "team-slot-0","pointer reaches Team while Admin is fading out");
+	}
 	Check(host.errors == 0,"no runtime diagnostics across the Admin page");
 }
 
@@ -5956,29 +6044,35 @@ static void ReachTargets(const Node& node, std::vector<std::string>& ancestors, 
 }
 
 // Pointer reach (the menu audit): the pointer at the centre of every control
-// that can take input lights that control. Hit testing takes the topmost box
-// under the pointer, so a full-size group later in a document takes the hits
-// of every control under it, even at opacity 0; the keyboard, controllers and
-// engine captures never hit-test, so only the pointer shows it. `values`
-// publish the page (its rows shown, its plates enabled) and `arrive` brings it
-// in; then each tab and up to `dialogs` of its dialogs (the Objectives page
-// among them) are probed over the page at rest. A control a list clips out of
-// view is reached by scrolling it in, and is left out. Returns the controls
-// the pointer reached.
+// that can take input lights that control, and no interior point near its
+// edges is swallowed by a non-interactive overlay. Hit testing takes the
+// topmost box under the pointer, so a full-size group or label later in a
+// document takes the hits of every control under it, even at opacity 0; the
+// keyboard, controllers and engine captures never hit-test, so only the
+// pointer shows it. `values` publish the page (its rows shown, its plates
+// enabled) and `arrive` brings it in; then any `extraEvents` (inner sections,
+// sub-panels), each tab and up to `dialogs` of its dialogs are probed over
+// the page at rest. A control a list clips out of view is reached by scrolling
+// it in, and is left out. Returns the controls the pointer reached.
 static std::set<std::string> CheckPointerReach(ScreenHost& host, const char* path, const char* name, const StateValues& values,
-	const char* arrive, size_t dialogs = 64) {
+	const char* arrive, size_t dialogs = 64, const std::vector<std::string>& extraEvents = {},
+	InterfaceVariant variant = InterfaceVariant::Desktop, float textScale = 1.f) {
 	Document document; std::vector<Diagnostic> diagnostics;
 	Check(document.Load(Read(path),diagnostics),"a page loads for the pointer probe");
+	const auto savedCVars = host.cvars;
+	for (const auto& [id,declaration] : document.Model().state)
+		if (!declaration.cvar.empty()) host.cvars.emplace(declaration.cvar,declaration.initial);
 	Runtime runtime(host);
 	Check(runtime.Initialize() && runtime.LoadDocument(document,name,diagnostics),"the page loads into a runtime for the pointer probe");
 	Viewport viewport; viewport.canvasHeight = 720; viewport.width = 1280; viewport.height = 720;
+	viewport.variant = variant; viewport.textScale = textScale;
 	std::string error; Runtime::EventEffects effects;
 	double now = 1;
 	Check(values.empty() || runtime.SetState(values,error,now),"publish the page for the pointer probe");
 	std::vector<std::string> ancestors, clips; std::vector<ReachTarget> targets;
 	ReachTargets(document.Model().root,ancestors,clips,targets);
 	std::set<std::string> reached;
-	std::vector<std::string> missed;
+	std::vector<std::string> missed, clippedEmpty;
 	const auto settle = [&](const std::string& event) {
 		const bool ran = runtime.RunEvent(event,now += .1,effects,error);
 		if (!ran) std::fprintf(stderr,"%s: %s did not run: %s\n",name,event.c_str(),error.c_str());
@@ -6010,35 +6104,68 @@ static std::set<std::string> CheckPointerReach(ScreenHost& host, const char* pat
 				left = std::max(left,view.x); top = std::max(top,view.y);
 				right = std::min(right,view.x+view.width); bottom = std::min(bottom,view.y+view.height);
 			}
-			if (right-left < 1 || bottom-top < 1 || !runtime.CanActivateControl(target.id,now)) continue;
+			const float w = right - left, h = bottom - top;
+			if (w < 1 || h < 1 || !runtime.CanActivateControl(target.id,now)) continue;
 			// The hit test runs as the pointer moves; the state is current at once.
-			runtime.PointerMove((left+right)*.5f,(top+bottom)*.5f,now += .01);
+			const float cx = (left+right)*.5f, cy = (top+bottom)*.5f;
+			runtime.PointerMove(cx,cy,now += .01);
 			if (runtime.GetControlState(target.id) == ControlState::Hover) reached.insert(target.id);
-			else missed.push_back(target.id);
+			else { missed.push_back(target.id); continue; }
+			// Also sample interior edge points: a non-interactive overlay covering
+			// part of a control returns no hovered control (empty), unlike an
+			// intentional adjacent control overlap (e.g. an inline reset button).
+			if (w >= 2 && h >= 2) {
+				const float xs[3] = {left + std::min(w*.15f,10.f), cx, right - std::min(w*.15f,10.f)};
+				const float ys[3] = {top + std::min(h*.2f,4.f), cy, bottom - std::min(h*.2f,4.f)};
+				bool deadEdge = false;
+				for (int iy = 0; iy < 3 && !deadEdge; ++iy)
+					for (int ix = 0; ix < 3 && !deadEdge; ++ix) {
+						if (ix == 1 && iy == 1) continue;
+						runtime.PointerMove(xs[ix],ys[iy],now += .002);
+						if (runtime.HoveredControl().empty()) deadEdge = true;
+					}
+				if (deadEdge) clippedEmpty.push_back(target.id);
+			}
 		}
 	};
 	settle(arrive);
 	probe();
+	std::set<std::string> visited;
+	for (const auto& event : extraEvents) {
+		visited.insert(event);
+		settle(event);
+		probe();
+		const bool isShow = event.size() > 4 && (event.ends_with("show") || event.ends_with("Show"));
+		if (isShow) {
+			const auto hide = event.substr(0,event.size()-4) + (event.ends_with("Show") ? "Hide" : "hide");
+			if (runtime.HasEvent(hide)) settle(hide);
+		}
+	}
 	// Each tab, then each dialog or page that shows over the screen.
 	for (const bool tabs : {true,false})
 		for (const auto& [event,program] : document.Model().events) {
-			if (tabs ? !event.starts_with("tab_") : !event.ends_with("show")) continue;
+			if (visited.contains(event)) continue;
+			const bool isShow = event.size() > 4 && (event.ends_with("show") || event.ends_with("Show"));
+			if (tabs ? !event.starts_with("tab_") : !isShow) continue;
 			if (!tabs && dialogs-- == 0) break;
 			settle(event);
 			probe();
-			const auto hide = event.substr(0,event.size()-4)+"hide";
+			const auto hide = event.substr(0,event.size()-4) + (event.ends_with("Show") ? "Hide" : "hide");
 			if (!tabs && runtime.HasEvent(hide)) settle(hide);
 		}
+	host.cvars = savedCVars;
 	for (const auto& id : missed) std::fprintf(stderr,"%s: the pointer at the centre of %s does not reach it\n",name,id.c_str());
+	for (const auto& id : clippedEmpty) std::fprintf(stderr,"%s: a non-interactive overlay covers an edge of %s\n",name,id.c_str());
 	if (reached.empty()) std::fprintf(stderr,"%s: the pointer probe found no control to reach\n",name);
-	Check(missed.empty() && !reached.empty(),"the pointer reaches every control at its centre");
+	Check(missed.empty() && clippedEmpty.empty() && !reached.empty(),"the pointer reaches every control at its centre and edges");
 	return reached;
 }
 
 // Every retained menu screen under the pointer probe. The pages are published
 // so that their rows show and their plates are enabled, and the probe must
 // reach the plates a later full-size group once covered: Load Game's, Restart
-// Level's, Demos' and Save Game's.
+// Level's, Demos', Save Game's, Create Server's map scroll, Join Game's sort
+// headings, touch settings headers at 200% text scale, and the MP Admin page.
 static std::string Sibling(const char* path, const char* name);
 static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 	host.recordDraws = false;
@@ -6070,18 +6197,18 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		{"demos.canPlay",true},{"demos.canDelete",true}},"onActivate"),{"row-0","tag-mvd","tag-render","tag-legacy","tag-incomplete","demo_play",
 		"demo_delete","demo_refresh","demo_back","deleteModal_yes","deleteModal_no"}),"Demos' plates, tags, demo, BACK and confirmation take the pointer");
 	Check(probed(CheckPointerReach(host,argv[24],"guis/menu/credits.rui",{},"onActivate"),{"credits_back"}),"Credits' BACK takes the pointer");
-	Check(probed(CheckPointerReach(host,argv[27],"guis/menu/createserver.rui",{{"create.map_count",3.0},{"create.map_first",0.0},
-		{"create.map_selected",1.0}},"onActivate"),{"create_start","create_back","create-name","map-0","map-2"}),
-		"Create Server's options, maps and dialogs take the pointer");
+	Check(probed(CheckPointerReach(host,argv[27],"guis/menu/createserver.rui",{{"create.map_count",20.0},{"create.map_first",0.0},
+		{"create.map_selected",1.0}},"onActivate"),{"create_start","create_back","create-name","map-0","map-2","maps_scroll"}),
+		"Create Server's options, maps, map scroll and dialogs take the pointer");
 	Check(probed(CheckPointerReach(host,argv[28],"guis/menu/joingame.rui",{{"join.count",3.0},{"join.first",0.0},{"join.selected",0.0},
-		{"join.listed",3.0}},"onActivate"),{"server-0","server-2","join_server","join_newlist","join_refresh","join_back"}),
-		"Join Game's servers, actions and dialogs take the pointer");
-	// The homes, sub-pages and cards: every control they show. The Escape
-	// card's sixteen confirmations are one construction over the same card, and
-	// each costs two of its 90 ms frames: one stands for them.
+		{"join.listed",3.0},{"join.scanning",true},{"join.progress",0.5},{"join.notice",std::string("Scanning")}},"onActivate"),
+		{"heading-fav","heading-name","heading-ping","heading-map","server-0","server-2","join_server","join_newlist","join_refresh","join_back"}),
+		"Join Game's sort headings, servers, actions and dialogs take the pointer");
+	// The homes, sub-pages and cards: every control they show.
 	CheckPointerReach(host,argv[1],"guis/menu/title.rui",{{"menu_continue",true}},"open");
 	CheckPointerReach(host,argv[2],"guis/menu/pause.rui",{},"open");
 	CheckPointerReach(host,argv[4],"guis/menu/pause_strogg.rui",{},"open");
+	CheckPointerReach(host,Sibling(argv[25],"arena_pause.rui").c_str(),"guis/menu/arena_pause.rui",{},"open");
 	CheckPointerReach(host,argv[5],"guis/menu/singleplayer.rui",{},"onActivate");
 	CheckPointerReach(host,argv[6],"guis/menu/campaigns.rui",{},"onActivate");
 	CheckPointerReach(host,argv[6],"guis/menu/campaigns.rui",{{"awakening_ready",true},{"awakening_present",true}},"onActivate");
@@ -6095,13 +6222,99 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 	for (int row = 0; row < 3; ++row) chapters["chapter.row"+std::to_string(row)+".open"] = true;
 	Check(probed(CheckPointerReach(host,Sibling(argv[13],"chapters.rui").c_str(),"guis/menu/chapters.rui",chapters,"onActivate"),
 		{"row-0","row-2","chapter_start","chapter_back"}),"CHAPTERS' levels, START CHAPTER and BACK take the pointer");
-	CheckPointerReach(host,argv[7],"guis/menu/mp_escape.rui",{{"mp.action0.shown",true},{"mp.action0.available",true},
-		{"mp.action1.shown",true},{"mp.action1.available",true}},"open",1);
-	CheckPointerReach(host,argv[8],"guis/menu/mp_welcome.rui",{},"open");
+	// MP Escape card: password gate (mp.admin.valid = false), then live Admin +
+	// every tab and inner section (admin_section_*, match_section_*, settings_section_*).
+	Check(probed(CheckPointerReach(host,argv[7],"guis/menu/mp_escape.rui",{{"mp.admin.valid",false},
+		{"mp.action0.shown",true},{"mp.action0.available",false},
+		{"mp.action1.shown",true},{"mp.action1.available",true}},"open",0,{"tab_admin"}),
+		{"admin-password","admin-accept"}),
+		"the Escape card's Admin password gate and unavailable action plates take the pointer");
+	StateValues esc = {
+		{"mp.admin.valid",true},{"mp.admin.player.count",3.0},{"mp.admin.player.selected",1.0},
+		{"mp.admin.client",1.0},{"mp.admin.identity",std::string("4097")},
+		{"mp.admin.ban_count",2.0},{"mp.admin.ban_selected",0.0},
+		{"mp.admin.map_count",2.0},{"mp.admin.gametype_count",2.0},{"mp.admin.buying_count",3.0},
+		{"mp.match.available",true},{"mp.match.side.shown",true},{"mp.match.team.count",2.0},
+		{"mp.players.a.shown",true},{"mp.players.a.count",2.0},{"mp.players.b.shown",true},{"mp.players.b.count",2.0},
+		{"mp.players.s.count",1.0},{"mp.stat.client",0.0},{"mp.stat.identity",std::string("4096")},
+		{"mp.mute.shown",true},{"mp.mute.available",true},{"mp.friend.shown",true},{"mp.friend.available",true},
+		{"mp.vote.running",true},{"mp.vote.yes.shown",true},{"mp.vote.yes.available",true},
+		{"mp.vote.no.shown",true},{"mp.vote.no.available",true},{"mp.vote.call.shown",true},{"mp.vote.call.available",true},
+		{"mp.action0.shown",true},{"mp.action0.available",true},{"mp.action1.shown",true},{"mp.action1.available",true},
+		{"order.on",true},
+	};
+	for (const char* a : {"kick","ban","switch","apply"}) {
+		esc[std::string("mp.admin.")+a+".shown"] = true;
+		esc[std::string("mp.admin.")+a+".available"] = true;
+		esc[std::string("mp.admin.")+a+".detail"] = std::string("Anderson");
+	}
+	for (const char* f : {"map","gametype","timelimit","fraglimit","capturelimit","tourneylimit","controltime","balance","shuffle","restart","buying"})
+		esc[std::string("mp.admin.")+f+".row_shown"] = true;
+	Check(probed(CheckPointerReach(host,argv[7],"guis/menu/mp_escape.rui",esc,"open",1,{
+		"tab_match","match_section_status","match_section_teams","match_section_proposals",
+		"match_section_rules","match_section_series","match_section_evidence",
+		"tab_settings","settings_section_player","settings_section_appearance","settings_section_hud",
+		"tab_admin","admin_section_players","admin_section_server","admin_section_console",
+		"banModalShow","adminKickModalShow"}),
+		{"admin-player-0","admin-kick","admin-ban","admin-switch","admin-bans","admin-row-banlength","admin-row-banreason",
+		"admin-tab-players","admin-tab-server","admin-tab-console",
+		"admin-row-map","admin-row-gametype","admin-row-fraglimit","admin-row-restart","admin-apply","admin-command"}),
+		"the Escape card's Admin Players, Server and Console controls take the pointer across centres and edges");
+	Check(probed(CheckPointerReach(host,argv[8],"guis/menu/mp_welcome.rui",{{"mp.welcome.team_mode",true},
+		{"mp.join0.shown",true},{"mp.join0.available",true},{"mp.join1.shown",true},{"mp.join1.available",false},
+		{"mp.join2.shown",true},{"mp.join2.available",true}},"open"),
+		{"join-slot-0","join-slot-2"}),"Welcome's team cards and action plates take the pointer");
+	CheckPointerReach(host,argv[8],"guis/menu/mp_welcome.rui",{{"mp.welcome.team_mode",false},
+		{"mp.join0.shown",true},{"mp.join0.available",true}},"open");
+	CheckPointerReach(host,Sibling(argv[7],"mp_buy.rui").c_str(),"guis/menu/mp_buy.rui",{{"mp.buy.weapons_count",4.0},
+		{"mp.buy0.shown",true},{"mp.buy0.available",true},{"mp.buy0.label",std::string("Machinegun")}},"open");
+	CheckPointerReach(host,Sibling(argv[7],"mp_summary.rui").c_str(),"guis/menu/mp_summary.rui",{{"mp.players.a.shown",true},
+		{"mp.players.a.count",2.0}},"open");
 	CheckPointerReach(host,argv[23],"guis/menu/restartmenu.rui",{},"onActivate");
 	CheckPointerReach(host,argv[25],"guis/menu/arena.rui",{{"arena_loaded",true},{"arena_canStart",true},{"arena_difficulty",3.0},
 		{"arenaCampaignProgress",5.0},{"arena_canReset",true}},"onActivate");
-	CheckPointerReach(host,argv[26],"guis/menu/multiplayer.rui",{},"onActivate");
+	CheckPointerReach(host,argv[26],"guis/menu/multiplayer.rui",{{"order.on",true}},"onActivate",64,
+		{"setupOpen","tab_player","tab_opponents","tab_teammates","tab_hud"});
+	// Settings pages (desktop and touch at 100% and 200% text scale).
+	CheckPointerReach(host,Sibling(argv[1],"settings.rui").c_str(),"guis/menu/settings.rui",{},"onActivate");
+	for (const char* page : {"audio","controls","game","system"}) {
+		const std::string rel = std::string("settings/")+page+".rui";
+		CheckPointerReach(host,Sibling(argv[1],rel.c_str()).c_str(),("guis/menu/"+rel).c_str(),{},"onActivate",1);
+	}
+	for (const auto& [page, back] : std::vector<std::pair<const char*,const char*>>{
+		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"}}) {
+		const std::string rel = std::string("touch/")+page+".rui";
+		const std::string path = Sibling(argv[1],rel.c_str());
+		for (const float scale : {1.f, 2.f})
+			Check(probed(CheckPointerReach(host,path.c_str(),("guis/menu/"+rel).c_str(),{},"onActivate",1,{},
+				InterfaceVariant::Touch,scale),{back}),
+				"touch settings header and BACK remain reachable at 100% and 200% text scale");
+	}
+	// Mid-transition tab switch on a tabbed settings page: a later leaving tab
+	// (game-page-hud) must not block the arriving earlier tab (game-page-general).
+	{
+		Document doc; std::vector<Diagnostic> diags;
+		const std::string gamePath = Sibling(argv[1],"settings/game.rui");
+		Check(doc.Load(Read(gamePath.c_str()),diags),"settings/game.rui loads for tab-transition pointer test");
+		const auto saved = host.cvars;
+		for (const auto& [id,decl] : doc.Model().state)
+			if (!decl.cvar.empty()) host.cvars.emplace(decl.cvar,decl.initial);
+		Runtime rt(host);
+		Check(rt.Initialize() && rt.LoadDocument(doc,"guis/menu/settings/game.rui",diags),"settings/game.rui runtime init");
+		Viewport vp; vp.canvasHeight = 720; vp.width = 1280; vp.height = 720;
+		std::string err; Runtime::EventEffects fx;
+		Check(rt.RunEvent("onActivate",1.0,fx,err),"activate settings/game");
+		rt.Frame(vp,2.0);
+		Check(rt.RunEvent("tab_hud",2.1,fx,err),"switch to HUD tab");
+		rt.Frame(vp,3.0);
+		Check(rt.RunEvent("tab_general",3.1,fx,err),"switch back to General tab");
+		rt.Frame(vp,3.12);   // 20 ms into the 220 ms transition: game-page-hud is still fading out
+		Bounds langBox;
+		Check(rt.GetBounds("game_language",langBox),"game_language has bounds mid-transition");
+		rt.PointerMove(langBox.x + langBox.width*.5f, langBox.y + langBox.height*.5f, 3.125);
+		Check(rt.HoveredControl() == "game_language","leaving settings tab does not swallow pointer hits on arriving tab");
+		host.cvars = saved;
+	}
 	host.recordDraws = true;
 }
 

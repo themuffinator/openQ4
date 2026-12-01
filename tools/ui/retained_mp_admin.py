@@ -375,7 +375,7 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
                                                            height=len(BAN_CHOICES) * VOTE_ROW_H), "display": keyword("flex"),
                                               "flex-direction": keyword("column")}, ban_rows)
     players_section = section_group("players", 0, [player_list, group("admin-actions", b.absolute(left=right_x, top=0, width=right_w,
-                                                                                                     height=section_height), actions),
+                                                                                                     height=len(ACTIONS) * SLOT_PITCH), actions),
                                                    bans_row, ban_choices])
 
     # Server: the drafted settings in two columns, Apply changes across the
@@ -398,16 +398,16 @@ def admin_page(doc: Document, index: int, ident: str, width: float, height: floa
         if control[0] == "choice":
             enabled = {"op": "&&", "args": [enabled, {"op": ">", "args": [{"state": f"mp.admin.{key}_count"}, 0]}]}
         doc.bind(f"admin-row-{key}.enabled", f"admin-row-{key}", "enabled", enabled)
-    server_left = group("admin-server-left", {**b.absolute(left=0, top=0, width=server_left_w, height=section_height),
+    server_left = group("admin-server-left", {**b.absolute(left=0, top=0, width=server_left_w, height=len(left_rows) * VOTE_ROW_H),
                                               "display": keyword("flex"), "flex-direction": keyword("column")}, left_rows)
     server_right = group("admin-server-right", {**b.absolute(left=server_right_x, top=0, width=server_right_w, height=len(right_rows) * VOTE_ROW_H),
                                                 "display": keyword("flex"), "flex-direction": keyword("column")}, right_rows)
     apply_name, apply_verb = APPLY
-    apply = action_plate(doc, "admin-apply", f"mp.admin.{apply_name}", apply_w, section_height - 58, "admin_apply",
+    apply = action_plate(doc, "admin-apply", f"mp.admin.{apply_name}", apply_w, 0, "admin_apply",
                          [{"op": "action", "action": apply_verb}], primary=True, menu_button=True)
     controls.append("admin-apply")
     server_section = section_group("server", 1, [server_left, server_right,
-                                                 group("admin-apply-holder", b.absolute(left=0, top=0, width=apply_w, height=section_height),
+                                                 group("admin-apply-holder", b.absolute(left=0, top=section_height - 58, width=apply_w, height=58),
                                                        [apply])])
 
     # Console: the newest lines in the stock console's frame, the field under them.

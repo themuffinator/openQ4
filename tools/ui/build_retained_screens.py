@@ -5584,6 +5584,7 @@ def main() -> int:
         safe_frame(document)
         check_text_bindings(document)
     stale = []
+    max_source_bytes = 16 * 1024 * 1024
     for name, document in documents.items():
         output = OUTPUTS[name]
         rendered = render(document)
@@ -5595,8 +5596,14 @@ def main() -> int:
                 stale.append(str(output.relative_to(ROOT)))
             continue
         output.parent.mkdir(parents=True, exist_ok=True)
-        output.write_bytes(rendered.encode("utf-8"))
-        print(f"wrote {output.relative_to(ROOT)} ({len(rendered)} bytes)")
+        payload = rendered.encode("utf-8")
+        keep_lf = output.exists() and b"\r\n" not in output.read_bytes()
+        if keep_lf or len(payload) > max_source_bytes:
+            payload = rendered.replace("\r\n", "\n").encode("utf-8")
+        if len(payload) > max_source_bytes:
+            raise SystemExit(f"{output.relative_to(ROOT)}: {len(payload)} bytes exceeds the {max_source_bytes}-byte source limit")
+        output.write_bytes(payload)
+        print(f"wrote {output.relative_to(ROOT)} ({len(payload)} bytes)")
     if stale:
         print("stale generated documents: " + ", ".join(stale), file=sys.stderr)
         return 1

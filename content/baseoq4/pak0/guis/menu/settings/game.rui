@@ -19455,6 +19455,12 @@
    }
   },
   {
+   "id": "game-page-general.pointer-events",
+   "node": "game-page-general",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 0]}, "auto", "none"]}
+  },
+  {
    "id": "tall.game-hud-head-0.height",
    "node": "game-hud-head-0",
    "property": "height",
@@ -30413,6 +30419,12 @@
    }
   },
   {
+   "id": "game-page-hud.pointer-events",
+   "node": "game-page-hud",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 1]}, "auto", "none"]}
+  },
+  {
    "id": "game-viewweapon-columns.flex-direction",
    "node": "game-viewweapon-columns",
    "property": "flex-direction",
@@ -36127,6 +36139,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "game-page-viewweapon.pointer-events",
+   "node": "game-page-viewweapon",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 2]}, "auto", "none"]}
   },
   {
    "id": "tall.game-accessibility-head-0.height",
@@ -42362,6 +42380,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "game-page-accessibility.pointer-events",
+   "node": "game-page-accessibility",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 3]}, "auto", "none"]}
   },
   {
    "id": "game-vr-columns.flex-direction",
@@ -58195,6 +58219,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "game-page-vr.pointer-events",
+   "node": "game-page-vr",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "page.tab"}, 4]}, "auto", "none"]}
   },
   {
    "id": "prompt-231042-cap.display",
@@ -77484,6 +77514,7 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "block"},
+         "pointer-events": {"type": "keyword", "value": "auto"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -89090,6 +89121,7 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -96837,6 +96869,7 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -101320,6 +101353,7 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -105028,6 +105062,7 @@
          "width": {"type": "length", "value": 100, "unit": "%"},
          "height": {"type": "length", "value": 100, "unit": "%"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },

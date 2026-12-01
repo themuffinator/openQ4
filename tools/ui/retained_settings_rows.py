@@ -665,7 +665,10 @@ def settings_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, 
                 _enable_while(doc, control, current)
             shown = {"op": "||", "args": [current, {"op": "==", "args": [{"state": LEAVING_STATE}, index]}]}
             doc.bind(f"{prefix}-page-{ident}.display", f"{prefix}-page-{ident}", "display", {"op": "select", "args": [shown, "block", "none"]})
+            doc.bind(f"{prefix}-page-{ident}.pointer-events", f"{prefix}-page-{ident}", "pointer-events",
+                     {"op": "select", "args": [current, "auto", "none"]})
         pages.append(group(f"{prefix}-page-{ident}", {**FULL, "display": keyword("none" if tabbed and index else "block"),
+                                                      **({"pointer-events": keyword("none" if index else "auto")} if tabbed else {}),
                                                       "opacity": number(1), "transform": transform()}, parts))
     focus = [(first_focus or {}).get(ident, [{"op": "focus", "control": first}]) for (ident, _key, _columns), first in zip(tabs, firsts)]
     if tabbed:

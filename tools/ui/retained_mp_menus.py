@@ -425,9 +425,10 @@ def page_group(doc: Document, index: int, ident: str, width: float, height: floa
         doc.bind(f"{control}.enabled", control, "enabled", current)
     shown = {"op": "||", "args": [current, {"op": "==", "args": [{"state": "card.leaving"}, index]}]}
     doc.bind(f"page-{ident}.display", f"page-{ident}", "display", {"op": "select", "args": [shown, "block", "none"]})
+    doc.bind(f"page-{ident}.pointer-events", f"page-{ident}", "pointer-events", {"op": "select", "args": [current, "auto", "none"]})
     page_height = height - PAGE_TOP - PROMPT_BOTTOM - PROMPT_H - 16
     return group(f"page-{ident}", {**absolute(left=INSET, top=PAGE_TOP, width=width - 2 * INSET, height=page_height),
-                                   "display": keyword("none"), "opacity": number(1), "transform": transform()}, children)
+                                   "display": keyword("none"), "pointer-events": keyword("none"), "opacity": number(1), "transform": transform()}, children)
 
 
 def handoff_page(doc: Document, index: int, ident: str, width: float, height: float) -> tuple[dict, str]:
@@ -541,7 +542,7 @@ def action_plate(doc: Document, ident: str, key: str, width: float, top: float, 
     plate["properties"]["opacity"] = number(1)
     doc.bind(f"{ident}.opacity", ident, "opacity", {"op": "select", "args": [{"state": f"{key}.available"}, 1, 0.6]})
     side = {**absolute(left=26, top=40, width=width - 26, height=18), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
-            "display": keyword("none")}
+            "display": keyword("none"), "pointer-events": keyword("none")}
     reason = label(f"{ident}-reason", PLACEHOLDER, {**side, **typeface("lowpixel", 14, 18, rgb(ERROR)), "opacity": number(1)})
     detail = label(f"{ident}-detail", PLACEHOLDER, {**side, **typeface("lowpixel", 14, 18, [1, 1, 1, 0.7])})
     doc.bind(f"{ident}-reason.text", f"{ident}-reason", "text", {"state": f"{key}.reason"})
@@ -1187,7 +1188,7 @@ def team_card(doc: Document, team: int, left: float, width: float) -> tuple[dict
     doc.bind(f"{ident}-lock.display", f"{ident}-lock", "display", {"op": "select", "args": [unavailable, "block", "none"]})
     reason = label(f"{ident}-reason", PLACEHOLDER, {**absolute(left=16, top=TEAM_CARD_H - 22, width=width - 32, height=18),
                    **typeface("lowpixel", 14, 18, rgb(ERROR)), "white-space": keyword("nowrap"), "overflow": keyword("hidden"),
-                   "display": keyword("none"), "opacity": number(1)})
+                   "display": keyword("none"), "opacity": number(1), "pointer-events": keyword("none")})
     doc.bind(f"{ident}-reason.text", f"{ident}-reason", "text", {"state": f"{key}.reason"})
     doc.bind(f"{ident}-reason.display", f"{ident}-reason", "display", {"op": "select", "args": [unavailable, "block", "none"]})
     ids = doc.states(ident, {

@@ -2312,6 +2312,12 @@
     ]
    }
   },
+  {
+   "id": "page-weapons.pointer-events",
+   "node": "page-weapons",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "card.tab"}, 0]}, "auto", "none"]}
+  },
   {"id": "buy-9-label.text", "node": "buy-9-label", "property": "text", "value": {"state": "mp.buy9.label"}},
   {
    "id": "buy-9-lock.display",
@@ -2890,6 +2896,12 @@
     ]
    }
   },
+  {
+   "id": "page-mods.pointer-events",
+   "node": "page-mods",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "card.tab"}, 1]}, "auto", "none"]}
+  },
   {"id": "buy-13-label.text", "node": "buy-13-label", "property": "text", "value": {"state": "mp.buy13.label"}},
   {
    "id": "buy-13-lock.display",
@@ -3301,6 +3313,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "page-gear.pointer-events",
+   "node": "page-gear",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "card.tab"}, 2]}, "auto", "none"]}
   },
   {"id": "buy-16-label.text", "node": "buy-16-label", "property": "text", "value": {"state": "mp.buy16.label"}},
   {
@@ -3873,6 +3891,12 @@
      "none"
     ]
    }
+  },
+  {
+   "id": "page-team.pointer-events",
+   "node": "page-team",
+   "property": "pointer-events",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "card.tab"}, 3]}, "auto", "none"]}
   },
   {"id": "header-title.text", "node": "header-title", "property": "text", "value": {"state": "mp.buy.title"}},
   {
@@ -15080,6 +15104,7 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -20477,6 +20502,7 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -22806,6 +22832,7 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
@@ -24569,6 +24596,7 @@
          "width": {"type": "length", "value": 859.0, "unit": "dp"},
          "height": {"type": "length", "value": 325.0, "unit": "dp"},
          "display": {"type": "keyword", "value": "none"},
+         "pointer-events": {"type": "keyword", "value": "none"},
          "opacity": {"type": "number", "value": 1},
          "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
         },
