@@ -1146,7 +1146,7 @@ def test_pbr_energy_and_occlusion_contract() -> None:
     for token in (
         "PBREnergyCompensationColor(f0, PBRSpecularAlbedo(ndotv, roughness))",
         "if ((dataFlags & 16) != 0)",
-        "PBRScreenAO(clamp(aoTexel * pc.b.x, 0.0, 1.0), dataFlags), objectNormal, viewDir, vPBRNormal) * vVertexColor);",
+        "PBRScreenAO(aoValue, dataFlags), objectNormal, viewDir, vPBRNormal) * vertexTint);",
     ):
         require(direct, token, "Vulkan direct roughness/AO coverage")
     environment = read(ROOT / "src/renderer/Vulkan/shaders/pbr_environment.glsl")
@@ -1688,6 +1688,53 @@ def test_native_gl_pbr_owner_stays_in_the_gl_module() -> None:
                "\tRB_GLPBR_PrepareFrame( frame );\n#endif\n")
     if _calls_outside_module_guard(guarded, "RB_GLPBR_", "OPENQ4_RENDERER_GLES_MODULE"):
         raise AssertionError("the module-guard scan must accept guarded calls")
+
+
+def test_pbr_blend_layer_contract() -> None:
+    """Two-layer vertexColor/inverseVertexColor PBR blends stay wired on both backends."""
+    material = read(ROOT / "src/renderer/Material.cpp")
+    for token in (
+        'idMaterial::ParsePBRBlendLayerBlock(',
+        '!token.Icmp( "blendLayer" )',
+        '!token.Icmp( "heightBlend" )',
+    ):
+        require(material, token, "PBR blendLayer parser")
+    contract = read(ROOT / "src/renderer/PBRNativeContract.cpp")
+    for token in (
+        "bool R_PBRNative_HasBlendedClassicInteractionTopology(",
+        "out.blend.enabled = true;",
+        "out.blend.heightBlend =",
+    ):
+        require(contract, token, "shared PBR blendLayer contract")
+    gl_owner = read(ROOT / "src/renderer/draw_pbr.cpp")
+    for token in (
+        "static const int GL_PBR_UNIT_BLEND_DATA = 15;",
+        "uniform vec4 uPBRBlend;",
+        "float PBRBlendFactor(",
+    ):
+        require(gl_owner, token, "OpenGL single-pass PBR blendLayer")
+    vk_direct = read(ROOT / "src/renderer/Vulkan/shaders/pbr_direct.glsl")
+    for token in (
+        "#ifdef VK_PBR_BLEND_LAYER",
+        "layout(set = 0, binding = 1) uniform sampler2D blendAlbedoMap;",
+        "float PBRBlendFactor(",
+    ):
+        require(vk_direct, token, "Vulkan PBR blendLayer shader")
+    vk_exec = read(ROOT / "src/renderer/Vulkan/vk_GuiExecutor.cpp")
+    for token in (
+        '#include "shaders/pbr_blend_spv.h"',
+        '#include "shaders/pbr_blend_hdr_spv.h"',
+        "VkDescriptorSet VK_Exec_PBRBlendDescriptor(",
+        "VkPipeline VK_Exec_PBRBlendInteractionPipeline(",
+    ):
+        require(vk_exec, token, "Vulkan PBR blendLayer pipelines")
+    vk_inter = read(ROOT / "src/renderer/Vulkan/vk_Interactions.cpp")
+    for token in (
+        "R_PBRNative_HasBlendedClassicInteractionTopology(",
+        "VK_Exec_PBRBlendDescriptor(",
+        "VK_Exec_PBRBlendInteractionPipeline(",
+    ):
+        require(vk_inter, token, "Vulkan PBR blendLayer submission")
 
 
 def main() -> int:

@@ -91,6 +91,94 @@ bool R_PBRNative_HasSingleClassicInteractionTopology( const drawSurf_t *surf ) {
 	return bumpStage >= 0 && diffuseStage > bumpStage && specularStage > diffuseStage;
 }
 
+/*
+====================
+R_PBRNative_HasBlendedClassicInteractionTopology
+
+Two-layer vertex-color terrain blends (e.g. sand01_to_sharprock01_brown) have
+exactly two active classic bump -> diffuse [-> specular] groups whose diffuse
+(and optional specular) stages carry complementary vertexColor /
+inverseVertexColor modulation, with standard explicit untransformed UVs and no
+ambient or custom stages. Sets *invertedOut = true when Group 0 uses
+SVC_INVERSE_MODULATE and Group 1 uses SVC_MODULATE.
+====================
+*/
+bool R_PBRNative_HasBlendedClassicInteractionTopology( const drawSurf_t *surf, bool *invertedOut ) {
+	if ( invertedOut != NULL ) {
+		*invertedOut = false;
+	}
+	if ( surf == NULL || surf->material == NULL || surf->shaderRegisters == NULL ) {
+		return false;
+	}
+	const idMaterial *material = surf->material;
+	const pbrMaterialInfo_t &info = material->GetPBRInfo();
+	if ( !info.enabled || !info.blendLayer.enabled || info.emissive.present
+			|| material->Coverage() != MC_OPAQUE ) {
+		return false;
+	}
+	const float *registers = surf->shaderRegisters;
+	const int registerCount = material->GetNumRegisters();
+
+	int group = -1;
+	int bumpStage[2] = { -1, -1 };
+	int diffuseStage[2] = { -1, -1 };
+	int specularStage[2] = { -1, -1 };
+	stageVertexColor_t groupVC[2] = { SVC_IGNORE, SVC_IGNORE };
+
+	for ( int stageIndex = 0; stageIndex < material->GetNumStages(); ++stageIndex ) {
+		const shaderStage_t *stage = material->GetStage( stageIndex );
+		if ( stage == NULL || stage->newStage != NULL || stage->hasAlphaTest
+				|| stage->texture.image == NULL
+				|| stage->texture.texgen != TG_EXPLICIT || stage->texture.hasMatrix
+				|| stage->privatePolygonOffset != 0.0f
+				|| stage->conditionRegister < 0 || stage->conditionRegister >= registerCount ) {
+			return false;
+		}
+		const float condition = registers[ stage->conditionRegister ];
+		if ( !std::isfinite( condition ) || condition == 0.0f ) {
+			return false;
+		}
+		switch ( stage->lighting ) {
+			case SL_BUMP:
+				if ( group >= 0 && diffuseStage[group] < 0 ) {
+					return false;
+				}
+				if ( ++group >= 2 ) {
+					return false;
+				}
+				bumpStage[group] = stageIndex;
+				break;
+			case SL_DIFFUSE:
+				if ( group < 0 || bumpStage[group] < 0 || diffuseStage[group] >= 0
+						|| ( stage->vertexColor != SVC_MODULATE && stage->vertexColor != SVC_INVERSE_MODULATE ) ) {
+					return false;
+				}
+				diffuseStage[group] = stageIndex;
+				groupVC[group] = stage->vertexColor;
+				break;
+			case SL_SPECULAR:
+				if ( group < 0 || diffuseStage[group] < 0 || specularStage[group] >= 0
+						|| stage->vertexColor != groupVC[group] ) {
+					return false;
+				}
+				specularStage[group] = stageIndex;
+				break;
+			default:
+				return false;
+		}
+	}
+
+	if ( group != 1 || bumpStage[0] < 0 || diffuseStage[0] <= bumpStage[0]
+			|| bumpStage[1] < 0 || diffuseStage[1] <= bumpStage[1]
+			|| groupVC[0] == groupVC[1] ) {
+		return false;
+	}
+	if ( invertedOut != NULL ) {
+		*invertedOut = ( groupVC[0] == SVC_INVERSE_MODULATE );
+	}
+	return true;
+}
+
 bool R_PBRNative_PerforatedCoverageMatches( const drawSurf_t *surf ) {
 	if ( surf == NULL || surf->material == NULL ) {
 		return false;
@@ -298,11 +386,12 @@ static void R_Parallax_Fade( float fade[4] ) {
 void R_PBRNative_ParallaxParameters( const pbrNativeMaterial_t &material, float params[4], float fade[4] ) {
 	params[0] = params[1] = params[2] = params[3] = 0.0f;
 	fade[0] = fade[1] = fade[2] = fade[3] = 0.0f;
-	if ( !material.parallax ) {
+	const bool anyParallax = material.parallax || ( material.blend.enabled && material.blend.parallax );
+	if ( !anyParallax ) {
 		return;
 	}
-	params[0] = material.parallaxScale;
-	params[1] = material.parallaxBias;
+	params[0] = material.parallax ? material.parallaxScale : 0.0f;
+	params[1] = material.parallax ? material.parallaxBias : 0.0f;
 	params[2] = (float)idMath::ClampInt( 8, 64, r_parallaxSamples.GetInteger() );
 	params[3] = r_parallaxShadows.GetBool() ? 1.0f : 0.0f;
 	R_Parallax_Fade( fade );
@@ -348,8 +437,7 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 	memset( &out, 0, sizeof( out ) );
 	if ( !r_rendererModernQuality.GetBool() || !r_pbrMaterials.GetBool() || r_skipBump.GetBool()
 			|| r_skipDiffuse.GetBool() || r_skipSpecular.GetBool()
-			|| surf == NULL || surf->material == NULL
-			|| !R_PBRNative_HasSingleClassicInteractionTopology( surf ) ) {
+			|| surf == NULL || surf->material == NULL ) {
 		return false;
 	}
 
@@ -357,11 +445,23 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 	if ( !material->HasPBR() ) {
 		return false;
 	}
+	const pbrMaterialInfo_t &info = material->GetPBRInfo();
+	const bool isBlended = info.blendLayer.enabled;
+	bool blendInverted = false;
+	if ( isBlended ) {
+		if ( !R_PBRNative_HasBlendedClassicInteractionTopology( surf, &blendInverted ) ) {
+			return false;
+		}
+	} else {
+		if ( !R_PBRNative_HasSingleClassicInteractionTopology( surf ) ) {
+			return false;
+		}
+	}
 	switch ( material->Coverage() ) {
 		case MC_OPAQUE:
 			break;
 		case MC_PERFORATED:
-			if ( !R_PBRNative_PerforatedCoverageMatches( surf ) ) {
+			if ( isBlended || !R_PBRNative_PerforatedCoverageMatches( surf ) ) {
 				return false;
 			}
 			break;
@@ -370,7 +470,7 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 			// composite in the material walk instead of adding in the light pass.
 			// An owner that cannot own that composite must not take the BRDF
 			// either, or the surface would be lit natively and composited classically.
-			if ( !translucentAdmitted || !R_PBRNative_TransparentStage( surf, NULL, NULL ) ) {
+			if ( isBlended || !translucentAdmitted || !R_PBRNative_TransparentStage( surf, NULL, NULL ) ) {
 				return false;
 			}
 			break;
@@ -383,7 +483,6 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 			|| !R_MaterialResourceTable_PBRModernPathEligible( *resourceRecord ) ) {
 		return false;
 	}
-	const pbrMaterialInfo_t &info = material->GetPBRInfo();
 	// Quake 4 AGB normals deliberately retain the bump/RXGB upload path.
 	// RGB/RG normals bypass that swizzle through material-data storage.
 	const int normalUsage =
@@ -402,6 +501,53 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 			|| ( info.roughness.present && !R_PBRNative_ImageReady( info.roughness.image, TD_MATERIAL_DATA ) )
 			|| ( info.ao.present && !R_PBRNative_ImageReady( info.ao.image, TD_MATERIAL_DATA ) ) ) {
 		return false;
+	}
+
+	if ( isBlended ) {
+		const pbrBlendLayerInfo_t &blend = info.blendLayer;
+		const int blendNormalUsage =
+			blend.normalFormat == PBR_NORMAL_QUAKE4_AGB ? TD_BUMP : TD_MATERIAL_DATA;
+		// Two-layer blends pack both layers into ORM (or scalar-only) so
+		// separate metallic/roughness/AO slots stay free for Layer 2 maps.
+		if ( info.metallic.present || info.roughness.present || info.ao.present
+				|| blend.metallic.present || blend.roughness.present || blend.ao.present
+				|| !blend.albedo.present
+				|| !R_PBRNative_ImageReady( blend.albedo.image, TD_PBR_COLOR )
+				|| ( blend.normal.present && ( blend.normalFormat < PBR_NORMAL_QUAKE4_AGB
+					|| blend.normalFormat > PBR_NORMAL_TANGENT_XYZ
+					|| !R_PBRNative_ImageReady( blend.normal.image, blendNormalUsage ) ) )
+				|| ( blend.orm.present && !R_PBRNative_ImageReady( blend.orm.image, TD_MATERIAL_DATA ) ) ) {
+			return false;
+		}
+		out.blend.enabled = true;
+		out.blend.inverted = blendInverted;
+		out.blend.normalImage = blend.normal.present ? blend.normal.image : globalImages->flatNormalMap;
+		out.blend.albedoImage = blend.albedo.image;
+		out.blend.dataImage = blend.orm.present ? blend.orm.image : globalImages->whiteImage;
+		out.blend.dataFlags = blend.orm.present ? 1 : 0;
+		out.blend.normalFormat = blend.normal.present ? (int)blend.normalFormat + 1 : 0;
+		out.blend.metallic = idMath::ClampFloat( 0.0f, 1.0f,
+			R_PBRNative_RegisterValue( surf, blend.metallicRegister, 0.0f ) );
+		out.blend.roughness = idMath::ClampFloat( 0.0f, 1.0f,
+			R_PBRNative_RegisterValue( surf, blend.roughnessRegister, 0.5f ) );
+		out.blend.normalScale = idMath::ClampFloat( 0.0f, 4.0f,
+			R_PBRNative_RegisterValue( surf, blend.normalScaleRegister, 1.0f ) );
+		out.blend.ao = idMath::ClampFloat( 0.0f, 1.0f,
+			R_PBRNative_RegisterValue( surf, blend.aoRegister, 1.0f ) );
+		out.blend.heightBlend = idMath::ClampFloat( 0.0f, 1.0f,
+			R_PBRNative_RegisterValue( surf, blend.heightBlendRegister, 0.0f ) );
+		if ( blend.parallax && r_parallaxOcclusion.GetBool()
+				&& ( out.blend.dataFlags & 1 ) != 0 && out.blend.dataImage == blend.orm.image ) {
+			const float hs = idMath::ClampFloat( 0.0f, 0.25f,
+				R_PBRNative_RegisterValue( surf, blend.heightScaleRegister, 0.04f ) );
+			const float hr = idMath::ClampFloat( 0.0f, 1.0f,
+				R_PBRNative_RegisterValue( surf, blend.heightReferenceRegister, 1.0f ) );
+			if ( hs > 0.0f ) {
+				out.blend.parallax = true;
+				out.blend.parallaxScale = hs;
+				out.blend.parallaxBias = -hr * hs;
+			}
+		}
 	}
 
 	// Unused slots still need valid images. The flags keep their placeholder
@@ -427,6 +573,10 @@ bool R_PBRNative_Material( const drawSurf_t *surf, bool translucentAdmitted, pbr
 			R_PBRNative_RegisterValue( surf, info.emissiveColorRegisters[component], 0.0f ) );
 	}
 	R_PBRNative_ResolveParallax( surf, out.dataFlags, out.dataImage, out.parallax, out.parallaxScale, out.parallaxBias );
+	if ( out.blend.enabled && out.blend.parallax && !out.parallax ) {
+		R_Parallax_TouchStats();
+		g_parallaxStats.admitted++;
+	}
 	return true;
 }
 

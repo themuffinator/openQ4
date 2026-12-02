@@ -165,6 +165,13 @@ VkPipelineLayout VK_Exec_ProbeEnvironmentPipelineLayout();
 VkPipeline VK_Exec_ShadowInteractionPipeline( void );
 VkPipeline VK_Exec_PointShadowInteractionPipeline( void );
 VkPipelineLayout VK_Exec_ShadowInteractionPipelineLayout( void );
+VkPipeline VK_Exec_PBRBlendInteractionPipeline( int shadowMode );
+VkPipelineLayout VK_Exec_PBRBlendInteractionPipelineLayout( bool shadowed );
+VkPipeline VK_Exec_PBRBlendProbeEnvironmentPipeline();
+VkPipelineLayout VK_Exec_PBRBlendProbeEnvironmentPipelineLayout();
+VkPipeline VK_Exec_PBRBlendBakedEnvironmentPipeline( bool probes );
+VkPipelineLayout VK_Exec_PBRBlendBakedEnvironmentPipelineLayout();
+VkDescriptorSet VK_Exec_PBRBlendDescriptor( idImage * const images[4] );
 // source-alpha variants of the three above, for native ordered transparency
 VkPipeline VK_Exec_TransparentInteractionPipeline( int shadowMode, bool composite );
 VkPipeline VK_Exec_StencilShadowPipeline( void );
@@ -2292,6 +2299,7 @@ typedef struct vkPBRDirectInteraction_s {
 	bool		parallax;
 	float		parallaxScale;
 	float		parallaxBias;
+	pbrNativeBlendLayer_t blend;
 } vkPBRDirectInteraction_t;
 
 static float VK_PBRRegisterValue( const drawSurf_t *surf, int registerIndex, float fallback ) {
@@ -2508,12 +2516,23 @@ static bool VK_PBRDirectMaterial( const drawSurf_t *surf,
 		return false;
 	}
 	if ( !r_rendererModernQuality.GetBool() || !r_pbrMaterials.GetBool() || r_skipBump.GetBool()
-			|| r_skipDiffuse.GetBool() || r_skipSpecular.GetBool()
-			|| !VK_PBRHasSingleClassicInteractionTopology( surf ) ) {
+			|| r_skipDiffuse.GetBool() || r_skipSpecular.GetBool() ) {
 		return false;
 	}
 
 	const idMaterial *material = surf->material;
+	const pbrMaterialInfo_t &info = material->GetPBRInfo();
+	const bool isBlended = info.blendLayer.enabled;
+	bool blendInverted = false;
+	if ( isBlended ) {
+		if ( !R_PBRNative_HasBlendedClassicInteractionTopology( surf, &blendInverted ) ) {
+			return false;
+		}
+	} else {
+		if ( !VK_PBRHasSingleClassicInteractionTopology( surf ) ) {
+			return false;
+		}
+	}
 	if ( !VK_PBRHasMatchingDepthCoverage( surf ) ) {
 		return false;
 	}
@@ -2523,7 +2542,6 @@ static bool VK_PBRDirectMaterial( const drawSurf_t *surf,
 			|| !R_MaterialResourceTable_PBRModernPathEligible( *resourceRecord ) ) {
 		return false;
 	}
-	const pbrMaterialInfo_t &info = material->GetPBRInfo();
 	// Quake 4 AGB normals deliberately retain the bump/RXGB upload path.
 	// RGB/RG normals bypass that swizzle through material-data storage.
 	const textureUsage_t normalUsage =
@@ -2542,6 +2560,51 @@ static bool VK_PBRDirectMaterial( const drawSurf_t *surf,
 			|| ( info.roughness.present && !VK_PBRImageReady( info.roughness.image, TD_MATERIAL_DATA ) )
 			|| ( info.ao.present && !VK_PBRImageReady( info.ao.image, TD_MATERIAL_DATA ) ) ) {
 		return false;
+	}
+
+	if ( isBlended ) {
+		const pbrBlendLayerInfo_t &blend = info.blendLayer;
+		const textureUsage_t blendNormalUsage =
+			blend.normalFormat == PBR_NORMAL_QUAKE4_AGB ? TD_BUMP : TD_MATERIAL_DATA;
+		if ( info.metallic.present || info.roughness.present || info.ao.present
+				|| blend.metallic.present || blend.roughness.present || blend.ao.present
+				|| !blend.albedo.present
+				|| !VK_PBRImageReady( blend.albedo.image, TD_PBR_COLOR )
+				|| ( blend.normal.present && ( blend.normalFormat < PBR_NORMAL_QUAKE4_AGB
+					|| blend.normalFormat > PBR_NORMAL_TANGENT_XYZ
+					|| !VK_PBRImageReady( blend.normal.image, blendNormalUsage ) ) )
+				|| ( blend.orm.present && !VK_PBRImageReady( blend.orm.image, TD_MATERIAL_DATA ) ) ) {
+			return false;
+		}
+		out.blend.enabled = true;
+		out.blend.inverted = blendInverted;
+		out.blend.normalImage = blend.normal.present ? blend.normal.image : globalImages->flatNormalMap;
+		out.blend.albedoImage = blend.albedo.image;
+		out.blend.dataImage = blend.orm.present ? blend.orm.image : globalImages->whiteImage;
+		out.blend.dataFlags = blend.orm.present ? 1 : 0;
+		out.blend.normalFormat = blend.normal.present ? (int)blend.normalFormat + 1 : 0;
+		out.blend.metallic = idMath::ClampFloat( 0.0f, 1.0f,
+			VK_PBRRegisterValue( surf, blend.metallicRegister, 0.0f ) );
+		out.blend.roughness = idMath::ClampFloat( 0.0f, 1.0f,
+			VK_PBRRegisterValue( surf, blend.roughnessRegister, 0.5f ) );
+		out.blend.normalScale = idMath::ClampFloat( 0.0f, 4.0f,
+			VK_PBRRegisterValue( surf, blend.normalScaleRegister, 1.0f ) );
+		out.blend.ao = idMath::ClampFloat( 0.0f, 1.0f,
+			VK_PBRRegisterValue( surf, blend.aoRegister, 1.0f ) );
+		out.blend.heightBlend = idMath::ClampFloat( 0.0f, 1.0f,
+			VK_PBRRegisterValue( surf, blend.heightBlendRegister, 0.0f ) );
+		if ( blend.parallax && r_parallaxOcclusion.GetBool()
+				&& ( out.blend.dataFlags & 1 ) != 0 && out.blend.dataImage == blend.orm.image ) {
+			const float hs = idMath::ClampFloat( 0.0f, 0.25f,
+				VK_PBRRegisterValue( surf, blend.heightScaleRegister, 0.04f ) );
+			const float hr = idMath::ClampFloat( 0.0f, 1.0f,
+				VK_PBRRegisterValue( surf, blend.heightReferenceRegister, 1.0f ) );
+			if ( hs > 0.0f ) {
+				out.blend.parallax = true;
+				out.blend.parallaxScale = hs;
+				out.blend.parallaxBias = -hr * hs;
+			}
+		}
 	}
 
 	// Unused slots still need valid descriptors. The corresponding flags keep
@@ -2581,10 +2644,34 @@ static void VK_PBRWriteParallax( vkInteractionBlock_t &block, const vkPBRDirectI
 	contract.parallax = material.parallax;
 	contract.parallaxScale = material.parallaxScale;
 	contract.parallaxBias = material.parallaxBias;
+	contract.blend = material.blend;
 	R_PBRNative_ParallaxParameters( contract, block.celParams, block.specularColor );
-	if ( material.parallax ) {
+	if ( material.parallax || ( material.blend.enabled && material.blend.parallax ) ) {
 		R_Parallax_CountDraw();
 	}
+}
+
+static int VK_PBRBlendDataFlags( const vkPBRDirectInteraction_t &material ) {
+	if ( !material.blend.enabled ) {
+		return 0;
+	}
+	return ( ( material.blend.dataFlags & 1 ) != 0 ? 128 : 0 )
+		| ( ( material.blend.normalFormat & 3 ) << 8 )
+		| ( material.blend.parallax ? 1024 : 0 )
+		| ( material.parallax ? 2048 : 0 );
+}
+
+static void VK_PBRWriteBlendParams( vkInteractionBlock_t &block, const vkPBRDirectInteraction_t &material ) {
+	if ( !material.blend.enabled ) {
+		return;
+	}
+	block.flatDiffuseParams[ 0 ] = material.blend.metallic;
+	block.flatDiffuseParams[ 1 ] = material.blend.roughness;
+	block.flatDiffuseParams[ 2 ] = material.blend.normalScale;
+	block.flatDiffuseParams[ 3 ] = material.blend.ao;
+	block.specularColor[ 2 ] = material.blend.parallax ? material.blend.parallaxScale : 0.0f;
+	block.specularColor[ 3 ] = material.blend.parallax ? material.blend.parallaxBias : 0.0f;
+	block.diffuseColor[ 3 ] = material.blend.heightBlend;
 }
 
 static bool VK_PBRDirectInteraction( const drawInteraction_t *din,
@@ -2633,6 +2720,7 @@ static bool VK_PBR_BakedClassicMaterial( const drawSurf_t *surf, vkPBRDirectInte
 
 struct vkPBRPreparedDraw_t {
 	bool bakedProbes;
+	bool blendLayer;
 	const srfTriangles_t *geo;
 	VkPipeline pipeline;
 	VkPipelineLayout layout;
@@ -2709,9 +2797,15 @@ static bool VK_PBR_PrepareEnvironment( VkCommandBuffer cmd, const viewDef_t *vie
 		return VK_PBRPrepareFailed( "environment-probe-resource" );
 	}
 	const bool authored = illuminated && probeSet != VK_NULL_HANDLE;
-	const VkPipeline pipeline = baked != NULL ? VK_NULL_HANDLE : authored ? VK_Exec_ProbeEnvironmentPipeline( transparent )
+	const bool blendLayer = !classicBaked && material.blend.enabled;
+	const VkPipeline pipeline = baked != NULL ? VK_NULL_HANDLE
+		: blendLayer ? ( authored ? VK_Exec_PBRBlendProbeEnvironmentPipeline() : VK_Exec_PBRBlendInteractionPipeline( 0 ) )
+		: authored ? VK_Exec_ProbeEnvironmentPipeline( transparent )
 		: transparent ? VK_Exec_TransparentInteractionPipeline( 0, composite ) : VK_Exec_InteractionPipeline();
-	const VkPipelineLayout layout = baked != NULL ? VK_Exec_BakedEnvironmentPipelineLayout() : authored ? VK_Exec_ProbeEnvironmentPipelineLayout() : VK_Exec_InteractionPipelineLayout();
+	const VkPipelineLayout layout = baked != NULL
+		? ( blendLayer ? VK_Exec_PBRBlendBakedEnvironmentPipelineLayout() : VK_Exec_BakedEnvironmentPipelineLayout() )
+		: authored ? ( blendLayer ? VK_Exec_PBRBlendProbeEnvironmentPipelineLayout() : VK_Exec_ProbeEnvironmentPipelineLayout() )
+		: ( blendLayer ? VK_Exec_PBRBlendInteractionPipelineLayout( false ) : VK_Exec_InteractionPipelineLayout() );
 	if ( VK_PBRPrepareFault( composite ? 1 : 9 ) || ( baked == NULL && pipeline == VK_NULL_HANDLE ) || layout == VK_NULL_HANDLE ) {
 		return VK_PBRPrepareFailed( composite ? "coverage-pipeline" : "environment-pipeline" );
 	}
@@ -2731,10 +2825,22 @@ static bool VK_PBR_PrepareEnvironment( VkCommandBuffer cmd, const viewDef_t *vie
 		&& VK_PostProcess_SSAOField( viewDef, &screenAO, &screenAOFlip );
 	idImage *images[6] = { material.metallicImage != NULL ? material.metallicImage
 			: screenAOUsed ? screenAO : globalImages->whiteImage,
-		material.normalImage, atlas, ( illuminated || diagnostic || baked != NULL ) && info.ao.present ? info.ao.image : globalImages->whiteImage,
+		material.normalImage, atlas, ( !blendLayer && ( illuminated || diagnostic || baked != NULL ) && info.ao.present ) ? info.ao.image : globalImages->whiteImage,
 		material.albedoImage, material.dataImage };
 	VkDescriptorSet *sets = prepared.sets;
-	for ( int i = 0; i < 6; ++i ) {
+	if ( blendLayer ) {
+		idImage *blendImages[4] = {
+			screenAOUsed ? screenAO : globalImages->whiteImage,
+			material.blend.albedoImage,
+			material.blend.normalImage,
+			material.blend.dataImage,
+		};
+		sets[0] = VK_Exec_PBRBlendDescriptor( blendImages );
+		if ( VK_PBRPrepareFault( composite ? 2 : 10 ) || sets[0] == VK_NULL_HANDLE ) {
+			return VK_PBRPrepareFailed( composite ? "coverage-descriptor" : "environment-descriptor" );
+		}
+	}
+	for ( int i = blendLayer ? 1 : 0; i < 6; ++i ) {
 		sets[i] = images[i] != NULL ? VK_Exec_ImageDescriptor( images[i]->GetDeviceHandle(), true ) : VK_NULL_HANDLE;
 		if ( VK_PBRPrepareFault( composite ? 2 : 10 ) || sets[i] == VK_NULL_HANDLE ) {
 			return VK_PBRPrepareFailed( composite ? "coverage-descriptor" : "environment-descriptor" );
@@ -2761,25 +2867,37 @@ static bool VK_PBR_PrepareEnvironment( VkCommandBuffer cmd, const viewDef_t *vie
 		worldRows[row][3] = ( authored || baked != NULL ) ? surf->space->modelMatrix[12 + row] : 0.0f;
 	}
 	stageVertexColor_t vertexColor = SVC_IGNORE;
-	for ( int i = 0; i < surf->material->GetNumStages(); ++i ) {
-		const shaderStage_t *stage = surf->material->GetStage( i );
-		float *s = NULL, *t = NULL;
-		float *color = NULL;
-		if ( stage->lighting == SL_BUMP ) { s = block.bumpMatrixS; t = block.bumpMatrixT; }
-		if ( stage->lighting == SL_DIFFUSE ) {
-			s = block.diffuseMatrixS; t = block.diffuseMatrixT;
-			color = block.diffuseColor;
-			vertexColor = stage->vertexColor;
+	if ( blendLayer ) {
+		block.bumpMatrixS[0] = 1.0f; block.bumpMatrixT[1] = 1.0f;
+		block.diffuseMatrixS[0] = 1.0f; block.diffuseMatrixT[1] = 1.0f;
+		block.specularMatrixS[0] = 1.0f; block.specularMatrixT[1] = 1.0f;
+		block.diffuseColor[0] = 1.0f;
+		block.diffuseColor[1] = 1.0f;
+		block.diffuseColor[2] = 1.0f;
+		block.diffuseColor[3] = 1.0f;
+		vertexColor = material.blend.inverted ? SVC_INVERSE_MODULATE : SVC_MODULATE;
+	} else {
+		for ( int i = 0; i < surf->material->GetNumStages(); ++i ) {
+			const shaderStage_t *stage = surf->material->GetStage( i );
+			float *s = NULL, *t = NULL;
+			float *color = NULL;
+			if ( stage->lighting == SL_BUMP ) { s = block.bumpMatrixS; t = block.bumpMatrixT; }
+			if ( stage->lighting == SL_DIFFUSE ) {
+				s = block.diffuseMatrixS; t = block.diffuseMatrixT;
+				color = block.diffuseColor;
+				vertexColor = stage->vertexColor;
+			}
+			if ( stage->lighting == SL_SPECULAR ) { s = block.specularMatrixS; t = block.specularMatrixT; }
+			if ( s == NULL ) { continue; }
+			idImage *unused;
+			idVec4 matrix[2];
+			VK_SetDrawInteraction( stage, surf->shaderRegisters, &unused, matrix, color );
+			memcpy( s, matrix[0].ToFloatPtr(), sizeof( float ) * 4 );
+			memcpy( t, matrix[1].ToFloatPtr(), sizeof( float ) * 4 );
 		}
-		if ( stage->lighting == SL_SPECULAR ) { s = block.specularMatrixS; t = block.specularMatrixT; }
-		if ( s == NULL ) { continue; }
-		idImage *unused;
-		idVec4 matrix[2];
-		VK_SetDrawInteraction( stage, surf->shaderRegisters, &unused, matrix, color );
-		memcpy( s, matrix[0].ToFloatPtr(), sizeof( float ) * 4 );
-		memcpy( t, matrix[1].ToFloatPtr(), sizeof( float ) * 4 );
 	}
 	VK_PBRWriteParallax( block, material );
+	VK_PBRWriteBlendParams( block, material );
 	const int offset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 	if ( VK_PBRPrepareFault( composite ? 3 : 11 ) || offset < 0 || ( baked != NULL && baked->failure == 3 ) ) {
 		return VK_PBRPrepareFailed( composite ? "coverage-uniform" : "environment-uniform" );
@@ -2799,8 +2917,9 @@ static bool VK_PBR_PrepareEnvironment( VkCommandBuffer cmd, const viewDef_t *vie
 	// Weight of the analytic studio environment under authored probes: the
 	// laboratory mode only. Classic draws use b.y for their ambient direction.
 	push.b[1] = r_pbrAnalyticEnvironment.GetBool() ? 1.0f : 0.0f;
-	push.c[0] = float( material.dataFlags | ( info.ao.present ? 8 : 0 )
-		| ( screenAOUsed ? 32 | ( screenAOFlip ? 64 : 0 ) : 0 ) );
+	push.c[0] = float( material.dataFlags | ( !blendLayer && info.ao.present ? 8 : 0 )
+		| ( screenAOUsed ? 32 | ( screenAOFlip ? 64 : 0 ) : 0 )
+		| VK_PBRBlendDataFlags( material ) );
 	push.c[1] = float( material.normalFormat );
 	push.c[2] = diagnostic ? float( debugMode )
 		: baked != NULL && !illuminated ? 0.0f : idMath::ClampFloat( 0.0f, 4.0f, r_pbrIBLIntensity.GetFloat() );
@@ -2810,6 +2929,7 @@ static bool VK_PBR_PrepareEnvironment( VkCommandBuffer cmd, const viewDef_t *vie
 	push.d[1] = material.metallic;
 	push.d[2] = material.roughness;
 	push.d[3] = material.normalScale;
+	prepared.blendLayer = blendLayer;
 	prepared.geo = tri;
 	prepared.pipeline = pipeline;
 	prepared.layout = layout;
@@ -2921,13 +3041,20 @@ bool VK_PBR_RetargetBakedView( const viewDef_t *view ) {
 		vkPBRBakedView.reason = "pipeline";
 		return false;
 	}
-	VkPipeline pipelines[2] = {};
+	VkPipeline pipelines[4] = {};
 	for ( const auto &item : vkPBRBakedView.draws ) {
-		const int variant = item.second.bakedProbes ? 1 : 0;
-		if ( pipelines[variant] == VK_NULL_HANDLE ) { pipelines[variant] = VK_Exec_BakedEnvironmentPipeline( variant != 0 ); }
+		const int variant = ( item.second.blendLayer ? 2 : 0 ) + ( item.second.bakedProbes ? 1 : 0 );
+		if ( pipelines[variant] == VK_NULL_HANDLE ) {
+			pipelines[variant] = item.second.blendLayer
+				? VK_Exec_PBRBlendBakedEnvironmentPipeline( item.second.bakedProbes )
+				: VK_Exec_BakedEnvironmentPipeline( item.second.bakedProbes );
+		}
 		if ( pipelines[variant] == VK_NULL_HANDLE ) { vkPBRBakedView.reason = "pipeline"; return false; }
 	}
-	for ( auto &item : vkPBRBakedView.draws ) { item.second.pipeline = pipelines[item.second.bakedProbes ? 1 : 0]; }
+	for ( auto &item : vkPBRBakedView.draws ) {
+		const int variant = ( item.second.blendLayer ? 2 : 0 ) + ( item.second.bakedProbes ? 1 : 0 );
+		item.second.pipeline = pipelines[variant];
+	}
 	vkPBRBakedView.retargeted = true;
 	return true;
 }
@@ -3007,7 +3134,9 @@ static bool VK_PBR_DrawProductionBaked( VkCommandBuffer cmd, const viewDef_t *vi
 	if ( !VK_PBR_PrepareEnvironment( cmd, viewDef, surf, tri, mvp, 0.0f, false, prepared, &baked ) ) {
 		return false;
 	}
-	prepared.pipeline = VK_Exec_BakedEnvironmentPipeline( prepared.bakedProbes );
+	prepared.pipeline = prepared.blendLayer
+		? VK_Exec_PBRBlendBakedEnvironmentPipeline( prepared.bakedProbes )
+		: VK_Exec_BakedEnvironmentPipeline( prepared.bakedProbes );
 	if ( prepared.pipeline == VK_NULL_HANDLE ) {
 		return false;
 	}
@@ -3403,6 +3532,16 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	const VkPipelineLayout layout = shadowDraw ? interPass.layoutShadowed : interPass.layout;
 	vkPBRDirectInteraction_t pbr;
 	const bool nativePBR = allowNativePBR && VK_PBRDirectInteraction( din, pbr );
+	const bool blendPBR = nativePBR && pbr.blend.enabled;
+	VkPipeline blendPipeline = VK_NULL_HANDLE;
+	VkPipelineLayout activeLayout = layout;
+	if ( blendPBR ) {
+		blendPipeline = VK_Exec_PBRBlendInteractionPipeline( shadowDraw ? interPass.shadowMode : 0 );
+		activeLayout = VK_Exec_PBRBlendInteractionPipelineLayout( shadowDraw );
+		if ( blendPipeline == VK_NULL_HANDLE || activeLayout == VK_NULL_HANDLE ) {
+			return;
+		}
+	}
 	if ( vkPBRTransparentView.preparing && !nativePBR ) {
 		VK_PBRPrepareFailed( "direct-material" );
 		return;
@@ -3417,7 +3556,7 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 
 	// An ambient light stage evaluates diffuse only, so it never reads
 	// roughness. With separate maps its slot 5 carries the AO map instead.
-	int pbrDataFlags = nativePBR ? pbr.dataFlags : 0;
+	int pbrDataFlags = nativePBR ? ( pbr.dataFlags | VK_PBRBlendDataFlags( pbr ) ) : 0;
 	idImage *pbrDataImage = nativePBR ? pbr.dataImage : NULL;
 	if ( nativePBR && din->ambientLight && pbr.aoImage != NULL && ( pbr.dataFlags & 1 ) == 0 ) {
 		pbrDataFlags = ( pbr.dataFlags & ~4 ) | 16;
@@ -3433,11 +3572,21 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 		pbrDataFlags |= 32 | ( screenAOFlip ? 64 : 0 );
 	}
 	VkDescriptorSet sets[ 8 ];
-	sets[ 0 ] = interPass.specTableSet;
-	if ( nativePBR && pbr.metallicImage != NULL ) {
-		sets[ 0 ] = VK_Exec_ImageDescriptor( pbr.metallicImage->GetDeviceHandle(), true );
-	} else if ( screenAO != NULL ) {
-		sets[ 0 ] = VK_Exec_ImageDescriptor( screenAO->GetDeviceHandle(), true );
+	if ( blendPBR ) {
+		idImage *blendImages[ 4 ] = {
+			screenAO != NULL ? screenAO : globalImages->whiteImage,
+			pbr.blend.albedoImage,
+			pbr.blend.normalImage,
+			pbr.blend.dataImage,
+		};
+		sets[ 0 ] = VK_Exec_PBRBlendDescriptor( blendImages );
+	} else {
+		sets[ 0 ] = interPass.specTableSet;
+		if ( nativePBR && pbr.metallicImage != NULL ) {
+			sets[ 0 ] = VK_Exec_ImageDescriptor( pbr.metallicImage->GetDeviceHandle(), true );
+		} else if ( screenAO != NULL ) {
+			sets[ 0 ] = VK_Exec_ImageDescriptor( screenAO->GetDeviceHandle(), true );
+		}
 	}
 	sets[ 1 ] = VK_Exec_ImageDescriptor( ( nativePBR ? pbr.normalImage : din->bumpImage )->GetDeviceHandle(), true );
 	sets[ 2 ] = VK_Exec_ImageDescriptor( din->lightFalloffImage->GetDeviceHandle(), true );
@@ -3478,6 +3627,7 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	block.celParams[ 3 ] = celBanded ? R_CelBandSoftness() : 0.0f;
 	if ( nativePBR ) {
 		VK_PBRWriteParallax( block, pbr );
+		VK_PBRWriteBlendParams( block, pbr );
 	}
 
 	const int uboOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
@@ -3570,35 +3720,53 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 		return;
 	}
 
-	// Sets 0-5 are pass/material-constant image sets. The interaction and
-	// shadow-interaction pipeline layouts are built from the same set layouts
-	// for sets 0..6 and the same push range (vk_GuiExecutor.cpp), so they are
-	// compatible for sets 0..5 and a suffix rebind with either layout leaves
-	// the untouched prefix defined. Sets 6..7 carry the per-draw dynamic
-	// offsets and are always rebound; nothing else in this pass binds
-	// descriptor sets on this command buffer, so the mirror below stays live.
-	int firstChangedSet = interPass.imageSetsValid ? 6 : 0;
-	if ( interPass.imageSetsValid ) {
-		for ( int i = 0 ; i < 6 ; i++ ) {
-			if ( sets[ i ] != interPass.lastImageSets[ i ] ) {
-				firstChangedSet = i;
-				break;
+	if ( blendPBR ) {
+		// Two-layer PBR blends widen set 0 to four samplers, so bind the blend
+		// pipeline + full set range, draw, and restore the chain's stock pipeline.
+		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, blendPipeline );
+		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
+				0, 6, sets, 0, NULL );
+		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
+				6, (uint32_t)( setCount - 6 ), sets + 6, shadowDraw ? 2 : 1, dynamicOffsets );
+		vkCmdPushConstants( interPass.cmd, activeLayout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
+		vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
+		interPass.imageSetsValid = false;
+		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
+				: interPass.shadowMode == 1 ? interPass.pipelineShadowed : interPass.pipelineUnshadowed );
+	} else {
+		// Sets 0-5 are pass/material-constant image sets. The interaction and
+		// shadow-interaction pipeline layouts are built from the same set layouts
+		// for sets 0..6 and the same push range (vk_GuiExecutor.cpp), so they are
+		// compatible for sets 0..5 and a suffix rebind with either layout leaves
+		// the untouched prefix defined. Sets 6..7 carry the per-draw dynamic
+		// offsets and are always rebound; nothing else in this pass binds
+		// descriptor sets on this command buffer, so the mirror below stays live.
+		int firstChangedSet = interPass.imageSetsValid ? 6 : 0;
+		if ( interPass.imageSetsValid ) {
+			for ( int i = 0 ; i < 6 ; i++ ) {
+				if ( sets[ i ] != interPass.lastImageSets[ i ] ) {
+					firstChangedSet = i;
+					break;
+				}
 			}
 		}
-	}
-	if ( firstChangedSet < 6 ) {
+		if ( firstChangedSet < 6 ) {
+			vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
+					(uint32_t)firstChangedSet, (uint32_t)( 6 - firstChangedSet ),
+					sets + firstChangedSet, 0, NULL );
+		}
 		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
-				(uint32_t)firstChangedSet, (uint32_t)( 6 - firstChangedSet ),
-				sets + firstChangedSet, 0, NULL );
+				6, (uint32_t)( setCount - 6 ), sets + 6, shadowDraw ? 2 : 1, dynamicOffsets );
+		memcpy( interPass.lastImageSets, sets, sizeof( interPass.lastImageSets ) );
+		interPass.imageSetsValid = true;
+		vkCmdPushConstants( interPass.cmd, layout,
+				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
+		vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
 	}
-	vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
-			6, (uint32_t)( setCount - 6 ), sets + 6, shadowDraw ? 2 : 1, dynamicOffsets );
-	memcpy( interPass.lastImageSets, sets, sizeof( interPass.lastImageSets ) );
-	interPass.imageSetsValid = true;
-	vkCmdPushConstants( interPass.cmd, layout,
-			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
-	VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
-	vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
 	if ( geo != din->surf->geo && din->surf->geo->numIndexes > 0 ) {
 		// Subsequent classic/material-program stages retain their own subset.
 		VK_Exec_BindTriGeometry( interPass.cmd, interPass.slot, din->surf->geo );
@@ -4809,6 +4977,12 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	// Stock content has no PBR material, and VK_PBRDirectMaterial admits none
 	// without one, so such a surface skips the walk over its stages.
 	const bool pbrOwnerEligible = surfaceShader->HasPBR() && VK_PBRHasSingleClassicInteractionTopology( surf );
+	bool pbrBlendInverted = false;
+	vkPBRDirectInteraction_t pbrBlendCheck;
+	const bool pbrBlendAdmitted = !preparing && surfaceShader->HasPBR()
+		&& surfaceShader->GetPBRInfo().blendLayer.enabled
+		&& R_PBRNative_HasBlendedClassicInteractionTopology( surf, &pbrBlendInverted )
+		&& VK_PBRDirectMaterial( surf, pbrBlendCheck );
 	for ( int lightStageNum = 0 ; lightStageNum < lightStageCount ; lightStageNum++ ) {
 		if ( preparing && vkPBRTransparentView.failed ) {
 			break;
@@ -4844,6 +5018,23 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 		lightColor[1] = backEnd.lightScale * lightRegs[ lightStage->color.registers[1] ];
 		lightColor[2] = backEnd.lightScale * lightRegs[ lightStage->color.registers[2] ];
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
+
+		if ( pbrBlendAdmitted ) {
+			inter.bumpImage = globalImages->flatNormalMap;
+			inter.diffuseImage = globalImages->whiteImage;
+			inter.specularImage = globalImages->whiteImage;
+			inter.bumpMatrix[0].Set( 1, 0, 0, 0 );
+			inter.bumpMatrix[1].Set( 0, 1, 0, 0 );
+			inter.diffuseMatrix[0].Set( 1, 0, 0, 0 );
+			inter.diffuseMatrix[1].Set( 0, 1, 0, 0 );
+			inter.specularMatrix[0].Set( 1, 0, 0, 0 );
+			inter.specularMatrix[1].Set( 0, 1, 0, 0 );
+			inter.diffuseColor.Set( lightColor[0], lightColor[1], lightColor[2], lightColor[3] );
+			inter.specularColor.Set( lightColor[0], lightColor[1], lightColor[2], lightColor[3] );
+			inter.vertexColor = pbrBlendInverted ? SVC_INVERSE_MODULATE : SVC_MODULATE;
+			VK_SubmitInteraction( &inter, true );
+			continue;
+		}
 
 		// go through the individual stages
 		for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceStageCount ; surfaceStageNum++ ) {

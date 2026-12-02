@@ -59,7 +59,13 @@ vec3 EvaluateBakedClassic() {
 #endif
 
 vec3 EvaluatePBREnvironment() {
-    vec3 albedo = PBRAlbedoTexture(diffuseMap, vDiffuseTexCoord).rgb * inter.diffuseColor.rgb;
+    float blendW = PBRBlendFactor(vSpecularTexCoord);
+#ifdef VK_PBR_BLEND_LAYER
+    vec3 vertexTint = vec3(1.0);
+#else
+    vec3 vertexTint = vVertexColor;
+#endif
+    vec3 albedo = PBRSampleAlbedo(vDiffuseTexCoord, blendW) * inter.diffuseColor.rgb;
     int flags = int(pc.c.x + 0.5);
     float metallic = pc.d.y, roughness = pc.d.z, ao = pc.b.x;
     if ((flags & 1) != 0) {
@@ -71,6 +77,19 @@ vec3 EvaluatePBREnvironment() {
         if ((flags & 8) != 0) ao *= PBRDataTexture(lightProjectionMap, vSpecularTexCoord).r;
     }
     metallic = clamp(metallic, 0.0, 1.0);
+    ao = clamp(ao, 0.0, 1.0);
+#ifdef VK_PBR_BLEND_LAYER
+    float m1 = inter.flatDiffuseParams.x;
+    float r1 = inter.flatDiffuseParams.y;
+    float ao1 = inter.flatDiffuseParams.w;
+    if ((flags & 128) != 0) {
+        vec3 orm1 = PBRDataTexture(blendDataMap, vSpecularTexCoord).rgb;
+        ao1 *= orm1.r; r1 *= orm1.g; m1 *= orm1.b;
+    }
+    metallic = mix(clamp(m1, 0.0, 1.0), metallic, blendW);
+    roughness = mix(r1, roughness, blendW);
+    ao = mix(clamp(ao1, 0.0, 1.0), ao, blendW);
+#endif
     roughness = PBRRoughness(roughness);
     ao = PBRScreenAO(clamp(ao, 0.0, 1.0), flags);
     mat3 basis = mat3(SafeNormalize(vPBRTangent0), SafeNormalize(vPBRTangent1), SafeNormalize(vPBRNormal));
@@ -120,9 +139,9 @@ vec3 EvaluatePBREnvironment() {
     // decodes the display-encoded atlas texels.
     vec4 baked = ModernBakedIrradiance(vLightProjectionTexCoord.xyw, n, true);
     diffuse = ModernBakedClamp((1.0 - fresnel) * diffuseColor
-        * baked.rgb * diffuseAO * vVertexColor, baked.w);
-    return PBRDisplayOutput(diffuse + specular * pc.c.z * vVertexColor);
+        * baked.rgb * diffuseAO * vertexTint, baked.w);
+    return PBRDisplayOutput(diffuse + specular * pc.c.z * vertexTint);
 #else
-    return PBRDisplayOutput((diffuse + specular) * pc.c.z * vVertexColor);
+    return PBRDisplayOutput((diffuse + specular) * pc.c.z * vertexTint);
 #endif
 }

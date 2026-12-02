@@ -346,6 +346,14 @@ void idMaterial::CommonInit() {
 	pbrInfo.heightScaleRegister = -1;
 	pbrInfo.heightReferenceRegister = -1;
 	pbrInfo.autoLegacyFallback = true;
+	pbrInfo.blendLayer.normalFormat = PBR_NORMAL_UNSPECIFIED;
+	pbrInfo.blendLayer.metallicRegister = -1;
+	pbrInfo.blendLayer.roughnessRegister = -1;
+	pbrInfo.blendLayer.aoRegister = -1;
+	pbrInfo.blendLayer.normalScaleRegister = -1;
+	pbrInfo.blendLayer.heightScaleRegister = -1;
+	pbrInfo.blendLayer.heightReferenceRegister = -1;
+	pbrInfo.blendLayer.heightBlendRegister = -1;
 	R_ResetSpecularProbeMaterialInfo( specularProbeInfo );
 
 	decalInfo.stayTime = 10000;
@@ -490,6 +498,14 @@ void idMaterial::FreeData() {
 	pbrInfo.heightScaleRegister = -1;
 	pbrInfo.heightReferenceRegister = -1;
 	pbrInfo.autoLegacyFallback = true;
+	pbrInfo.blendLayer.normalFormat = PBR_NORMAL_UNSPECIFIED;
+	pbrInfo.blendLayer.metallicRegister = -1;
+	pbrInfo.blendLayer.roughnessRegister = -1;
+	pbrInfo.blendLayer.aoRegister = -1;
+	pbrInfo.blendLayer.normalScaleRegister = -1;
+	pbrInfo.blendLayer.heightScaleRegister = -1;
+	pbrInfo.blendLayer.heightReferenceRegister = -1;
+	pbrInfo.blendLayer.heightBlendRegister = -1;
 	R_ResetSpecularProbeMaterialInfo( specularProbeInfo );
 }
 
@@ -2745,6 +2761,226 @@ bool idMaterial::ParsePBRImage( idLexer &src, pbrMaterialTexture_t &target, cons
 
 /*
 ================
+idMaterial::ParsePBRBlendLayerBlock
+
+Parses an optional secondary PBR layer inside `pbr { ... }` for single-pass
+vertex-color terrain blending (matching Quake 4's vertexColor /
+inverseVertexColor two-layer materials).
+================
+*/
+bool idMaterial::ParsePBRBlendLayerBlock( idLexer &src, const textureRepeat_t trpDefault ) {
+	pbrBlendLayerInfo_t &blend = pbrInfo.blendLayer;
+	if ( blend.enabled ) {
+		src.Warning( "multiple PBR blendLayer blocks in material '%s'", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+	if ( !src.ExpectTokenString( "{" ) ) {
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+
+	blend.enabled = true;
+	blend.metallicRegister = GetExpressionConstant( 0.0f );
+	blend.roughnessRegister = GetExpressionConstant( 0.5f );
+	blend.aoRegister = GetExpressionConstant( 1.0f );
+	blend.normalScaleRegister = GetExpressionConstant( 1.0f );
+	blend.heightBlendRegister = GetExpressionConstant( 0.0f );
+
+	idToken token;
+	while ( src.ReadToken( &token ) ) {
+		if ( token == "}" ) {
+			break;
+		}
+		if ( !token.Icmp( "normalFormat" ) ) {
+			idToken value;
+			if ( !src.ReadTokenOnLine( &value ) ) {
+				src.Warning( "PBR blendLayer normalFormat expects a value in material '%s'", GetName() );
+				SetMaterialFlag( MF_DEFAULTED );
+				return false;
+			}
+			if ( !value.Icmp( "quake4AGB" ) ) {
+				blend.normalFormat = PBR_NORMAL_QUAKE4_AGB;
+			} else if ( !value.Icmp( "tangentRG" ) ) {
+				blend.normalFormat = PBR_NORMAL_TANGENT_RG;
+			} else if ( !value.Icmp( "tangentXYZ" ) ) {
+				blend.normalFormat = PBR_NORMAL_TANGENT_XYZ;
+			} else {
+				src.Warning( "unknown PBR blendLayer normalFormat '%s' in material '%s'", value.c_str(), GetName() );
+				SetMaterialFlag( MF_DEFAULTED );
+				return false;
+			}
+			continue;
+		}
+		if ( !token.Icmp( "albedoMap" ) ) {
+			if ( !ParsePBRImage( src, blend.albedo, TD_PBR_COLOR, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "normalMap" ) ) {
+			if ( !ParsePBRImage( src, blend.normal, TD_BUMP, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "ormMap" ) ) {
+			if ( !ParsePBRImage( src, blend.orm, TD_MATERIAL_DATA, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "metallicMap" ) ) {
+			if ( !ParsePBRImage( src, blend.metallic, TD_MATERIAL_DATA, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "roughnessMap" ) ) {
+			if ( !ParsePBRImage( src, blend.roughness, TD_MATERIAL_DATA, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "aoMap" ) ) {
+			if ( !ParsePBRImage( src, blend.ao, TD_MATERIAL_DATA, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "heightMap" ) ) {
+			if ( blend.height.present ) {
+				src.Warning( "PBR blendLayer heightMap is duplicated in material '%s'", GetName() );
+				SetMaterialFlag( MF_DEFAULTED );
+				return false;
+			}
+			if ( !ParsePBRImage( src, blend.height, TD_MATERIAL_DATA, trpDefault ) ) return false;
+			continue;
+		}
+		if ( !token.Icmp( "heightScale" ) ) {
+			blend.heightScaleRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "heightReference" ) ) {
+			blend.heightReferenceRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "heightBlend" ) ) {
+			blend.heightBlendRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "metallic" ) ) {
+			blend.metallicRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "roughness" ) ) {
+			blend.roughnessRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "ao" ) ) {
+			blend.aoRegister = ParseExpression( src );
+			continue;
+		}
+		if ( !token.Icmp( "normalScale" ) ) {
+			blend.normalScaleRegister = ParseExpression( src );
+			continue;
+		}
+		src.Warning( "unknown PBR blendLayer parameter '%s' in material '%s'", token.c_str(), GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+
+	if ( token != "}" ) {
+		src.Warning( "unterminated PBR blendLayer block in material '%s'", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+	if ( !blend.albedo.present ) {
+		src.Warning( "PBR blendLayer in '%s' has no albedoMap", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+	if ( blend.normal.present && blend.normalFormat == PBR_NORMAL_UNSPECIFIED ) {
+		src.Warning( "PBR blendLayer normalMap in '%s' requires normalFormat", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+	if ( blend.orm.present && ( blend.metallic.present || blend.roughness.present || blend.ao.present ) ) {
+		src.Warning( "PBR blendLayer in '%s' cannot combine ormMap with separate metallic/roughness/AO maps", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+
+	if ( blend.normal.present && blend.normal.image != NULL
+			&& blend.normalFormat != PBR_NORMAL_QUAKE4_AGB ) {
+		const pbrMaterialTexture_t &normal = blend.normal;
+		const unsigned int normalFlags = normal.noMips ? R_ResolveMaterialNoMipFlags( pd->qualityInputs, 0 ) : 0;
+		blend.normal.image = R_LoadMaterialImage( normal.image->GetName(),
+			static_cast<textureFilter_t>( normal.filter ), static_cast<textureRepeat_t>( normal.repeat ),
+			TD_MATERIAL_DATA, CF_2D, normal.allowPicmip, normalFlags );
+	}
+
+	if ( !blend.orm.present && ( blend.metallic.present || blend.roughness.present || blend.ao.present ) ) {
+		pbrMaterialTexture_t *channels[3] = { &blend.ao, &blend.roughness, &blend.metallic };
+		const pbrMaterialTexture_t *reference = NULL;
+		idStr program = "packORM( ";
+		for ( int i = 0; i < 3; ++i ) {
+			const pbrMaterialTexture_t &channel = *channels[i];
+			program += i > 0 ? ", " : "";
+			if ( !channel.present || channel.image == NULL ) {
+				program += "_white";
+				continue;
+			}
+			if ( reference == NULL ) {
+				reference = &channel;
+			}
+			program += channel.image->GetName();
+		}
+		program += " )";
+		if ( reference != NULL && program.Length() < MAX_IMAGE_NAME ) {
+			const unsigned int flags = reference->noMips ? R_ResolveMaterialNoMipFlags( pd->qualityInputs, 0 ) : 0;
+			idImage *packed = R_LoadMaterialImage( program.c_str(), static_cast<textureFilter_t>( reference->filter ),
+				static_cast<textureRepeat_t>( reference->repeat ), TD_MATERIAL_DATA, CF_2D, reference->allowPicmip, flags );
+			if ( packed != NULL && packed != globalImages->defaultImage ) {
+				blend.orm = *reference;
+				blend.orm.image = packed;
+				blend.orm.present = true;
+				for ( int i = 0; i < 3; ++i ) {
+					channels[i]->present = false;
+					channels[i]->image = NULL;
+				}
+				blend.packedSeparateData = true;
+			}
+		}
+	}
+
+	if ( !blend.height.present
+			&& ( blend.heightScaleRegister >= 0 || blend.heightReferenceRegister >= 0 ) ) {
+		src.Warning( "PBR blendLayer in '%s' sets heightScale or heightReference without a heightMap", GetName() );
+	}
+	if ( blend.height.present && blend.height.image != NULL ) {
+		if ( blend.heightScaleRegister < 0 ) {
+			blend.heightScaleRegister = GetExpressionConstant( 0.04f );
+		}
+		if ( blend.heightReferenceRegister < 0 ) {
+			blend.heightReferenceRegister = GetExpressionConstant( 1.0f );
+		}
+		const bool separateData = blend.metallic.present || blend.roughness.present || blend.ao.present;
+		const bool hadORM = blend.orm.present && blend.orm.image != NULL;
+		idStr program = "packORMH( ";
+		program += hadORM ? blend.orm.image->GetName() : "_white";
+		program += ", ";
+		program += blend.height.image->GetName();
+		program += " )";
+		if ( !separateData && program.Length() < MAX_IMAGE_NAME ) {
+			const pbrMaterialTexture_t &reference = hadORM ? blend.orm : blend.height;
+			const unsigned int flags = reference.noMips ? R_ResolveMaterialNoMipFlags( pd->qualityInputs, 0 ) : 0;
+			idImage *packed = R_LoadMaterialImage( program.c_str(), static_cast<textureFilter_t>( reference.filter ),
+				static_cast<textureRepeat_t>( reference.repeat ), TD_MATERIAL_DATA, CF_2D, reference.allowPicmip, flags );
+			if ( packed != NULL && packed != globalImages->defaultImage ) {
+				const pbrMaterialTexture_t sampling = reference;
+				blend.orm = sampling;
+				blend.orm.image = packed;
+				blend.orm.present = true;
+				blend.parallax = true;
+				blend.parallaxAddedORM = !hadORM;
+			}
+		}
+	}
+
+	return true;
+}
+
+/*
+================
 idMaterial::ParsePBRBlock
 ================
 */
@@ -2916,6 +3152,10 @@ bool idMaterial::ParsePBRBlock( idLexer &src, const textureRepeat_t trpDefault )
 			pbrInfo.autoLegacyFallback = value == "1";
 			continue;
 		}
+		if ( !token.Icmp( "blendLayer" ) ) {
+			if ( !ParsePBRBlendLayerBlock( src, trpDefault ) ) return false;
+			continue;
+		}
 
 		src.Warning( "unknown PBR parameter '%s' in material '%s'", token.c_str(), GetName() );
 		SetMaterialFlag( MF_DEFAULTED );
@@ -2944,6 +3184,11 @@ bool idMaterial::ParsePBRBlock( idLexer &src, const textureRepeat_t trpDefault )
 	}
 	if ( pbrInfo.orm.present && ( pbrInfo.metallic.present || pbrInfo.roughness.present || pbrInfo.ao.present ) ) {
 		src.Warning( "PBR material '%s' cannot combine ormMap with separate metallic/roughness/AO maps", GetName() );
+		SetMaterialFlag( MF_DEFAULTED );
+		return false;
+	}
+	if ( pbrInfo.blendLayer.enabled && pbrInfo.emissive.present ) {
+		src.Warning( "PBR material '%s' cannot combine blendLayer with emissiveMap", GetName() );
 		SetMaterialFlag( MF_DEFAULTED );
 		return false;
 	}
@@ -4463,7 +4708,9 @@ void idMaterial::AddReference() {
 		&pbrInfo.albedo, &pbrInfo.normal, &pbrInfo.orm, &pbrInfo.metallic,
 		&pbrInfo.roughness, &pbrInfo.ao, &pbrInfo.emissive,
 		&pbrInfo.legacyBump, &pbrInfo.legacyDiffuse,
-		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive
+		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive,
+		&pbrInfo.blendLayer.albedo, &pbrInfo.blendLayer.normal, &pbrInfo.blendLayer.orm,
+		&pbrInfo.blendLayer.metallic, &pbrInfo.blendLayer.roughness, &pbrInfo.blendLayer.ao
 	};
 	for ( unsigned int i = 0; i < sizeof( pbrTextures ) / sizeof( pbrTextures[0] ); ++i ) {
 		if ( pbrTextures[i]->present && pbrTextures[i]->image != NULL ) {
@@ -4513,7 +4760,9 @@ void idMaterial::ResolveUse() {
 		&pbrInfo.albedo, &pbrInfo.normal, &pbrInfo.orm, &pbrInfo.metallic,
 		&pbrInfo.roughness, &pbrInfo.ao, &pbrInfo.emissive,
 		&pbrInfo.legacyBump, &pbrInfo.legacyDiffuse,
-		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive
+		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive,
+		&pbrInfo.blendLayer.albedo, &pbrInfo.blendLayer.normal, &pbrInfo.blendLayer.orm,
+		&pbrInfo.blendLayer.metallic, &pbrInfo.blendLayer.roughness, &pbrInfo.blendLayer.ao
 	};
 	for ( unsigned int i = 0; i < sizeof( pbrTextures ) / sizeof( pbrTextures[0] ); ++i ) {
 		if ( pbrTextures[i]->present && pbrTextures[i]->image != NULL ) {
@@ -6046,7 +6295,9 @@ void idMaterial::ReloadImages( bool force ) const
 		&pbrInfo.albedo, &pbrInfo.normal, &pbrInfo.orm, &pbrInfo.metallic,
 		&pbrInfo.roughness, &pbrInfo.ao, &pbrInfo.emissive,
 		&pbrInfo.legacyBump, &pbrInfo.legacyDiffuse,
-		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive
+		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive,
+		&pbrInfo.blendLayer.albedo, &pbrInfo.blendLayer.normal, &pbrInfo.blendLayer.orm,
+		&pbrInfo.blendLayer.metallic, &pbrInfo.blendLayer.roughness, &pbrInfo.blendLayer.ao
 	};
 	for ( unsigned int i = 0; i < sizeof( pbrTextures ) / sizeof( pbrTextures[0] ); ++i ) {
 		if ( pbrTextures[i]->present && pbrTextures[i]->image != NULL ) {
@@ -6087,7 +6338,9 @@ void idMaterial::CollectImages( idList<idImage *> &images ) const {
 		&pbrInfo.albedo, &pbrInfo.normal, &pbrInfo.orm, &pbrInfo.metallic,
 		&pbrInfo.roughness, &pbrInfo.ao, &pbrInfo.emissive,
 		&pbrInfo.legacyBump, &pbrInfo.legacyDiffuse,
-		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive
+		&pbrInfo.legacySpecular, &pbrInfo.legacyEmissive,
+		&pbrInfo.blendLayer.albedo, &pbrInfo.blendLayer.normal, &pbrInfo.blendLayer.orm,
+		&pbrInfo.blendLayer.metallic, &pbrInfo.blendLayer.roughness, &pbrInfo.blendLayer.ao
 	};
 	for ( unsigned int i = 0; i < sizeof( pbrTextures ) / sizeof( pbrTextures[0] ); ++i ) {
 		images.Append( pbrTextures[i]->present ? pbrTextures[i]->image : NULL );

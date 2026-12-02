@@ -49,7 +49,9 @@ static const int GL_PBR_UNIT_ENVIRONMENT = 11;
 static const int GL_PBR_UNIT_PROBE_RECORDS = 12;
 static const int GL_PBR_UNIT_PROBE_INDICES = 13;
 static const int GL_PBR_UNIT_SCREEN_AO = 14;
+static const int GL_PBR_UNIT_BLEND_DATA = 15;
 static const int GL_PBR_REQUIRED_IMAGE_UNITS = 15;
+static const int GL_PBR_BLEND_REQUIRED_IMAGE_UNITS = 16;
 // The environment program reuses the shadow units for the baked light grid.
 static const int GL_PBR_UNIT_BAKED_IRRADIANCE = 5;
 static const int GL_PBR_UNIT_BAKED_VISIBILITY = 6;
@@ -108,8 +110,14 @@ static const char *glPBRVertexLibrary =
 	"uniform vec4 uPBRParallaxFade;\n"	/* fade start, fade end (world units) */ \
 	"bool gPBRParallax;\n" \
 	"vec4 gPBRParallaxHit;\n" \
+	"vec4 gPBRParallaxEffective;\n" \
 	"vec2 gPBRBumpDx, gPBRBumpDy, gPBRAlbedoDx, gPBRAlbedoDy, gPBRDataDx, gPBRDataDy;\n" \
 	"float OpenQ4ParallaxHeight( vec2 uv, vec2 dx, vec2 dy ) {\n" \
+	"	if ( uPBRBlend.x > 0.5 ) {\n" \
+	"		float h0 = uPBRBlendParallax.z > 0.5 ? OPENQ4_TEXTURE_GRAD( uSpecularMap, uv, dx, dy ).a : 1.0;\n" \
+	"		float h1 = uPBRBlendParallax.w > 0.5 ? OPENQ4_TEXTURE_GRAD( uPBRBlendDataMap, uv, dx, dy ).a : 1.0;\n" \
+	"		return mix( h1, h0, gPBRBlendWeight );\n" \
+	"	}\n" \
 	"	return OPENQ4_TEXTURE_GRAD( uSpecularMap, uv, dx, dy ).a;\n" \
 	"}\n" \
 	"#define OPENQ4_PBR_PARALLAX_KERNEL 1\n" \
@@ -126,8 +134,12 @@ static const char *glPBRVertexLibrary =
 	/* Once per fragment, before any material sample: OpenQ4PBRDirect and */ \
 	/* the environment main call it first (arguments evaluate in order). */ \
 	"void PBRParallaxBegin() {\n" \
+	"	gPBRBlendWeight = uPBRBlend.x > 0.5 ? clamp( vVertexColor.r, 0.0, 1.0 ) : 1.0;\n" \
 	"	gPBRParallaxHit = vec4( 0.0 );\n" \
-	"	gPBRParallax = uPBRParallax.x > 0.0 && uPBRParallax.z > 0.5;\n" \
+	"	float effScale = uPBRBlend.x > 0.5 ? mix( uPBRBlendParallax.x, uPBRParallax.x, gPBRBlendWeight ) : uPBRParallax.x;\n" \
+	"	float effBias = uPBRBlend.x > 0.5 ? mix( uPBRBlendParallax.y, uPBRParallax.y, gPBRBlendWeight ) : uPBRParallax.y;\n" \
+	"	gPBRParallaxEffective = vec4( effScale, effBias, uPBRParallax.z, uPBRParallax.w );\n" \
+	"	gPBRParallax = effScale > 0.0 && uPBRParallax.z > 0.5;\n" \
 	"	if ( !gPBRParallax ) {\n" \
 	"		return;\n" \
 	"	}\n" \
@@ -138,7 +150,7 @@ static const char *glPBRVertexLibrary =
 	"	gPBRDataDx = dFdx( vSpecularTexCoord );\n" \
 	"	gPBRDataDy = dFdy( vSpecularTexCoord );\n" \
 	"	gPBRParallaxHit = OpenQ4ParallaxTrace( vSpecularTexCoord, PBRParallaxTangent( vViewVector ),\n" \
-	"		uPBRParallax, uPBRParallaxFade, length( vViewVector ), gPBRDataDx, gPBRDataDy );\n" \
+	"		gPBRParallaxEffective, uPBRParallaxFade, length( vViewVector ), gPBRDataDx, gPBRDataDy );\n" \
 	"}\n" \
 	"vec4 PBRParallaxTexture( sampler2D map, vec2 texCoord, vec2 dx, vec2 dy ) {\n" \
 	"	if ( gPBRParallax ) {\n" \
@@ -160,19 +172,41 @@ static const char *glPBRVertexLibrary =
 #define GL_PBR_MATERIAL_GLSL \
 	"uniform sampler2D uPBRMetallicMap;\n" \
 	"uniform sampler2D uPBRAOMap;\n" \
+	"uniform sampler2D uPBRBlendDataMap;\n" \
 	"uniform vec4 uPBRMaterial;\n"	/* metallic, roughness, normal scale, AO scalar */ \
 	"uniform vec4 uPBRLayout;\n"	/* packed ORM, metallic map, roughness map, AO map */ \
 	"uniform vec4 uPBRMode;\n"		/* normal encoding, display-referred, specular AA, ambient light */ \
 	"uniform vec4 uPBRTransparent;\n"	/* authored stage alpha scale (0: additive), coverage only */ \
+	"uniform vec4 uPBRBlend;\n"		/* x enabled, y blendNormalEncoding, z blendPackedORM, w heightBlend */ \
+	"uniform vec4 uPBRBlendMaterial;\n"	/* metallic2, roughness2, normal scale2, AO scalar2 */ \
+	"uniform vec4 uPBRBlendParallax;\n"	/* scale2, bias2, primaryParallax, blendParallax */ \
 	"uniform sampler2D uPBRScreenAOMap;\n" \
 	"uniform vec4 uPBRScreenAO;\n"	/* x SSAO field bound, yz 1 / its size */ \
 	"varying vec3 vPBRTangent0;\n" \
 	"varying vec3 vPBRTangent1;\n" \
 	"varying vec3 vPBRNormal;\n" \
+	"float gPBRBlendWeight;\n" \
 	"vec3 PBRSafeNormalize( vec3 value ) {\n" \
 	"	return value * inversesqrt( max( dot( value, value ), 1.0e-8 ) );\n" \
 	"}\n" \
 	GL_PBR_PARALLAX_GLSL \
+	"float PBRBlendFactor( vec2 dataTexCoord ) {\n" \
+	"	if ( uPBRBlend.x < 0.5 ) {\n" \
+	"		return 1.0;\n" \
+	"	}\n" \
+	"	float w = clamp( vVertexColor.r, 0.0, 1.0 );\n" \
+	"	if ( uPBRBlend.w > 0.001 ) {\n" \
+	"		float h0 = uPBRBlendParallax.z > 0.5 ? PBR_DATA_TEXTURE( uSpecularMap, dataTexCoord ).a : 0.5;\n" \
+	"		float h1 = uPBRBlendParallax.w > 0.5 ? PBR_DATA_TEXTURE( uPBRBlendDataMap, dataTexCoord ).a : 0.5;\n" \
+	"		float w0 = w > 0.001 ? ( h0 * uPBRBlend.w + w ) : -1.0;\n" \
+	"		float w1 = ( 1.0 - w ) > 0.001 ? ( h1 * uPBRBlend.w + ( 1.0 - w ) ) : -1.0;\n" \
+	"		float ma = max( w0, w1 ) - max( uPBRBlend.w * 0.5, 0.01 );\n" \
+	"		float b0 = max( w0 - ma, 0.0 );\n" \
+	"		float b1 = max( w1 - ma, 0.0 );\n" \
+	"		w = b0 / max( b0 + b1, 1.0e-5 );\n" \
+	"	}\n" \
+	"	return w;\n" \
+	"}\n" \
 	/* Ordered transparency: the albedo supplies the per-texel coverage the */ \
 	/* authored stage would have sampled. Additive draws keep zero alpha.   */ \
 	"float OpenQ4PBRAlpha() {\n" \
@@ -180,30 +214,45 @@ static const char *glPBRVertexLibrary =
 	"		? clamp( PBR_ALBEDO_TEXTURE( uDiffuseMap, vDiffuseTexCoord ).a * uPBRTransparent.x, 0.0, 1.0 ) : 0.0;\n" \
 	"}\n" \
 	/* 0 flat, 1 Quake 4 AGB, 2 tangent RG, 3 tangent XYZ (pbrNormalFormat_t + 1) */ \
-	"vec3 PBRMappedNormal( vec2 texCoord ) {\n" \
-	"	float encoding = floor( uPBRMode.x + 0.5 );\n" \
+	"vec3 PBRDecodeNormal( vec4 value, float rawEncoding, float scale ) {\n" \
+	"	float encoding = floor( rawEncoding + 0.5 );\n" \
 	"	if ( encoding < 0.5 ) {\n" \
 	"		return vec3( 0.0, 0.0, 1.0 );\n" \
 	"	}\n" \
-	"	vec4 value = PBR_BUMP_TEXTURE( uBumpMap, texCoord );\n" \
 	"	vec3 normal;\n" \
 	"	if ( abs( encoding - 2.0 ) < 0.5 ) {\n" \
-	"		vec2 xy = ( value.rg * 2.0 - 1.0 ) * uPBRMaterial.z;\n" \
+	"		vec2 xy = ( value.rg * 2.0 - 1.0 ) * scale;\n" \
 	"		normal = vec3( xy, sqrt( max( 1.0 - dot( xy, xy ), 0.0 ) ) );\n" \
 	"	} else {\n" \
 	"		normal = ( encoding > 2.5 ? value.rgb : value.agb ) * 2.0 - 1.0;\n" \
-	"		normal.xy *= uPBRMaterial.z;\n" \
+	"		normal.xy *= scale;\n" \
 	"	}\n" \
 	"	float lengthSquared = dot( normal, normal );\n" \
 	"	return lengthSquared > 1.0e-8 ? normal * inversesqrt( lengthSquared ) : vec3( 0.0, 0.0, 1.0 );\n" \
 	"}\n" \
-	"vec3 PBRObjectNormal( vec2 texCoord ) {\n" \
-	"	vec3 mapped = PBRMappedNormal( texCoord );\n" \
+	"vec3 PBRMappedNormal( vec2 texCoord, float blendW ) {\n" \
+	"	vec3 n0 = PBRDecodeNormal( PBR_BUMP_TEXTURE( uBumpMap, texCoord ), uPBRMode.x, uPBRMaterial.z );\n" \
+	"	if ( uPBRBlend.x > 0.5 ) {\n" \
+	"		vec3 n1 = PBRDecodeNormal( PBR_BUMP_TEXTURE( uPBRAOMap, texCoord ), uPBRBlend.y, uPBRBlendMaterial.z );\n" \
+	"		return PBRSafeNormalize( mix( n1, n0, blendW ) );\n" \
+	"	}\n" \
+	"	return n0;\n" \
+	"}\n" \
+	"vec3 PBRObjectNormal( vec2 texCoord, float blendW ) {\n" \
+	"	vec3 mapped = PBRMappedNormal( texCoord, blendW );\n" \
 	"	return PBRSafeNormalize( PBRSafeNormalize( vPBRTangent0 ) * mapped.x\n" \
 	"		+ PBRSafeNormalize( vPBRTangent1 ) * mapped.y + PBRSafeNormalize( vPBRNormal ) * mapped.z );\n" \
 	"}\n" \
+	"vec3 PBRSampleAlbedo( vec2 texCoord, float blendW ) {\n" \
+	"	vec3 a0 = PBR_ALBEDO_TEXTURE( uDiffuseMap, texCoord ).rgb;\n" \
+	"	if ( uPBRBlend.x > 0.5 ) {\n" \
+	"		vec3 a1 = PBR_ALBEDO_TEXTURE( uPBRMetallicMap, texCoord ).rgb;\n" \
+	"		return mix( a1, a0, blendW );\n" \
+	"	}\n" \
+	"	return a0;\n" \
+	"}\n" \
 	/* x metallic, y perceptual roughness (unfiltered), z AO */ \
-	"vec3 PBRMaterialData( vec2 dataTexCoord ) {\n" \
+	"vec3 PBRMaterialData( vec2 dataTexCoord, float blendW ) {\n" \
 	"	float metallic = uPBRMaterial.x;\n" \
 	"	float roughness = uPBRMaterial.y;\n" \
 	"	float ao = uPBRMaterial.w;\n" \
@@ -217,7 +266,21 @@ static const char *glPBRVertexLibrary =
 	"		if ( uPBRLayout.z > 0.5 ) roughness *= PBR_DATA_TEXTURE( uSpecularMap, dataTexCoord ).r;\n" \
 	"	}\n" \
 	"	if ( uPBRLayout.w > 0.5 ) ao *= PBR_DATA_TEXTURE( uPBRAOMap, dataTexCoord ).r;\n" \
-	"	return vec3( clamp( metallic, 0.0, 1.0 ), roughness, clamp( ao, 0.0, 1.0 ) );\n" \
+	"	vec3 d0 = vec3( clamp( metallic, 0.0, 1.0 ), roughness, clamp( ao, 0.0, 1.0 ) );\n" \
+	"	if ( uPBRBlend.x > 0.5 ) {\n" \
+	"		float m1 = uPBRBlendMaterial.x;\n" \
+	"		float r1 = uPBRBlendMaterial.y;\n" \
+	"		float ao1 = uPBRBlendMaterial.w;\n" \
+	"		if ( uPBRBlend.z > 0.5 ) {\n" \
+	"			vec3 orm1 = PBR_DATA_TEXTURE( uPBRBlendDataMap, dataTexCoord ).rgb;\n" \
+	"			ao1 *= orm1.r;\n" \
+	"			r1 *= orm1.g;\n" \
+	"			m1 *= orm1.b;\n" \
+	"		}\n" \
+	"		vec3 d1 = vec3( clamp( m1, 0.0, 1.0 ), r1, clamp( ao1, 0.0, 1.0 ) );\n" \
+	"		return mix( d1, d0, blendW );\n" \
+	"	}\n" \
+	"	return d0;\n" \
 	"}\n" \
 	/* SSAO occludes indirect light only, as the lesser of its occlusion and */ \
 	/* the material AO: both describe the same crevices. Direct light never */ \
@@ -296,9 +359,11 @@ static void RB_GLPBR_BuildFragmentLibrary( void ) {
 		"}\n"
 		"vec3 OpenQ4PBRDirect( vec3 shadow ) {\n"
 		"	PBRParallaxBegin();\n"
+		"	float blendW = PBRBlendFactor( vSpecularTexCoord );\n"
+		"	vec3 vertexTint = uPBRBlend.x > 0.5 ? vec3( 1.0 ) : vVertexColor;\n"
 		// Color uses sRGB storage and decodes before filtering. Data stays linear.
-		"	vec3 albedo = PBR_ALBEDO_TEXTURE( uDiffuseMap, vDiffuseTexCoord ).rgb;\n"
-		"	vec3 data = PBRMaterialData( vSpecularTexCoord );\n"
+		"	vec3 albedo = PBRSampleAlbedo( vDiffuseTexCoord, blendW );\n"
+		"	vec3 data = PBRMaterialData( vSpecularTexCoord, blendW );\n"
 		"	float metallic = data.x;\n"
 		"	vec3 radiance = PBRClassicLightIrradianceColor(\n"
 		"		texture2DProj( uLightFalloffMap, vLightFalloffTexCoord ).rgb\n"
@@ -307,7 +372,7 @@ static void RB_GLPBR_BuildFragmentLibrary( void ) {
 		"	float roughness = PBRRoughness( data.y );\n"
 		// A flat tangent-space normal still varies across a curved surface:
 		// measure the final normal in object space for specular AA.
-		"	vec3 objectNormal = PBRObjectNormal( vBumpTexCoord );\n"
+		"	vec3 objectNormal = PBRObjectNormal( vBumpTexCoord, blendW );\n"
 		"	vec3 normalDx = dFdx( objectNormal );\n"
 		"	vec3 normalDy = dFdy( objectNormal );\n"
 		"	if ( uPBRMode.z > 0.5 ) {\n"
@@ -316,7 +381,7 @@ static void RB_GLPBR_BuildFragmentLibrary( void ) {
 		"	vec3 viewDir = PBRSafeNormalize( vViewVector );\n"
 		"	if ( uPBRMode.w > 0.5 ) {\n"
 		"		return PBRDisplayOutput( PBRUniformEnvironmentLight( radiance, albedo, metallic, roughness, PBRScreenAO( data.z ),\n"
-		"			objectNormal, viewDir, vPBRNormal ) * vVertexColor );\n"
+		"			objectNormal, viewDir, vPBRNormal ) * vertexTint );\n"
 		"	}\n"
 		"	vec3 lightDir = PBRSafeNormalize( vLightVector );\n"
 		"	vec3 halfDir = PBRSafeNormalize( lightDir + viewDir );\n"
@@ -340,12 +405,12 @@ static void RB_GLPBR_BuildFragmentLibrary( void ) {
 		// The parallax self-shadow is direct visibility, like the shadow factor.
 		"#ifdef OPENQ4_PBR_PARALLAX\n"
 		"	if ( gPBRParallax ) {\n"
-		"		return PBRDisplayOutput( ( diffuse + specular ) * radiance * ndotl * vVertexColor\n"
+		"		return PBRDisplayOutput( ( diffuse + specular ) * radiance * ndotl * vertexTint\n"
 		"			* OpenQ4ParallaxShadow( vSpecularTexCoord, gPBRParallaxHit, PBRParallaxTangent( vLightVector ),\n"
-		"				uPBRParallax, gPBRDataDx, gPBRDataDy ) );\n"
+		"				gPBRParallaxEffective, gPBRDataDx, gPBRDataDy ) );\n"
 		"	}\n"
 		"#endif\n"
-		"	return PBRDisplayOutput( ( diffuse + specular ) * radiance * ndotl * vVertexColor );\n"
+		"	return PBRDisplayOutput( ( diffuse + specular ) * radiance * ndotl * vertexTint );\n"
 		"}\n";
 }
 
@@ -583,6 +648,10 @@ void RB_GLPBR_LookupReceiverUniforms( GLhandleARB program, glPBRReceiverUniforms
 	uniforms.screenAOMap = glGetUniformLocationARB( program, "uPBRScreenAOMap" );
 	uniforms.parallax = glGetUniformLocationARB( program, "uPBRParallax" );
 	uniforms.parallaxFade = glGetUniformLocationARB( program, "uPBRParallaxFade" );
+	uniforms.blend = glGetUniformLocationARB( program, "uPBRBlend" );
+	uniforms.blendMaterial = glGetUniformLocationARB( program, "uPBRBlendMaterial" );
+	uniforms.blendParallax = glGetUniformLocationARB( program, "uPBRBlendParallax" );
+	uniforms.blendDataMap = glGetUniformLocationARB( program, "uPBRBlendDataMap" );
 	// Sampler units are program state: assign them once, at link.
 	GLhandleARB previous = glGetHandleARB( GL_PROGRAM_OBJECT_ARB );
 	glUseProgramObjectARB( program );
@@ -594,6 +663,9 @@ void RB_GLPBR_LookupReceiverUniforms( GLhandleARB program, glPBRReceiverUniforms
 	}
 	if ( uniforms.screenAOMap >= 0 ) {
 		glUniform1iARB( uniforms.screenAOMap, GL_PBR_UNIT_SCREEN_AO );
+	}
+	if ( uniforms.blendDataMap >= 0 ) {
+		glUniform1iARB( uniforms.blendDataMap, GL_PBR_UNIT_BLEND_DATA );
 	}
 	glUseProgramObjectARB( previous );
 }
@@ -929,21 +1001,23 @@ static const char *RB_GLPBR_EnvironmentFragment( void ) {
 		"	prefiltered = mix( prefiltered, radiance / weightSum, coverage );\n"
 		"	irradiance = mix( irradiance, diffuse / weightSum, coverage );\n"
 		"}\n"
-		"vec3 EvaluatePBRDiagnostic( int mode ) {\n"
+		"vec3 EvaluatePBRDiagnostic( int mode, float blendW ) {\n"
 		"	if ( mode == 7 ) {\n"
 		"		return vec3( 0.0, 1.0, 0.0 );\n"
 		"	}\n"
 		"	if ( mode == 1 ) {\n"
-		"		return PBR_ALBEDO_TEXTURE( uDiffuseMap, vDiffuseTexCoord ).rgb;\n"
+		"		return PBRSampleAlbedo( vDiffuseTexCoord, blendW );\n"
 		"	}\n"
 		"	if ( mode == 2 ) {\n"
-		"		return PBREnvironmentWorld( PBRObjectNormal( vBumpTexCoord ) ) * 0.5 + 0.5;\n"
+		"		return PBREnvironmentWorld( PBRObjectNormal( vBumpTexCoord, blendW ) ) * 0.5 + 0.5;\n"
 		"	}\n"
-		"	vec3 data = PBRMaterialData( vSpecularTexCoord );\n"
+		"	vec3 data = PBRMaterialData( vSpecularTexCoord, blendW );\n"
 		"	return vec3( mode == 3 ? data.x : mode == 4 ? PBRRoughness( data.y ) : data.z );\n"
 		"}\n"
 		"void main() {\n"
 		"	PBRParallaxBegin();\n"
+		"	float blendW = PBRBlendFactor( vSpecularTexCoord );\n"
+		"	vec3 vertexTint = uPBRBlend.x > 0.5 ? vec3( 1.0 ) : vVertexColor;\n"
 		"	float alpha = OpenQ4PBRAlpha();\n"
 		// A translucent surface owes the frame its coverage before any light:
 		// the background keeps 1 - alpha (black composited through the alpha).
@@ -953,15 +1027,15 @@ static const char *RB_GLPBR_EnvironmentFragment( void ) {
 		"	}\n"
 		"	int diagnostic = int( uPBREnvironment.y + 0.5 );\n"
 		"	if ( diagnostic != 0 ) {\n"
-		"		gl_FragColor = vec4( EvaluatePBRDiagnostic( diagnostic ), alpha );\n"
+		"		gl_FragColor = vec4( EvaluatePBRDiagnostic( diagnostic, blendW ), alpha );\n"
 		"		return;\n"
 		"	}\n"
-		"	vec3 albedo = PBR_ALBEDO_TEXTURE( uDiffuseMap, vDiffuseTexCoord ).rgb * uDiffuseColor.rgb;\n"
-		"	vec3 data = PBRMaterialData( vSpecularTexCoord );\n"
+		"	vec3 albedo = PBRSampleAlbedo( vDiffuseTexCoord, blendW ) * uDiffuseColor.rgb;\n"
+		"	vec3 data = PBRMaterialData( vSpecularTexCoord, blendW );\n"
 		"	float metallic = data.x;\n"
 		"	float roughness = PBRRoughness( data.y );\n"
 		"	float ao = PBRScreenAO( data.z );\n"
-		"	vec3 objectNormal = PBRObjectNormal( vBumpTexCoord );\n"
+		"	vec3 objectNormal = PBRObjectNormal( vBumpTexCoord, blendW );\n"
 		"	vec3 dx = dFdx( objectNormal ), dy = dFdy( objectNormal );\n"
 		"	if ( uPBRMode.z > 0.5 ) {\n"
 		"		roughness = PBRFilteredRoughness( roughness, 0.5 * ( dot( dx, dx ) + dot( dy, dy ) ) );\n"
@@ -1001,11 +1075,11 @@ static const char *RB_GLPBR_EnvironmentFragment( void ) {
 		// irradiance and keeps the reflections (pbr_environment.glsl).
 		"	vec4 baked = ModernBakedIrradiance( vWorldPosition, n, true );\n"
 		"	if ( baked.x >= 0.0 ) {\n"
-		"		diffuse = ModernBakedClamp( ( 1.0 - fresnel ) * diffuseColor * baked.rgb * diffuseAO * vVertexColor, baked.w );\n"
-		"		gl_FragColor = vec4( PBRDisplayOutput( diffuse + specular * uPBREnvironment.x * vVertexColor ), alpha );\n"
+		"		diffuse = ModernBakedClamp( ( 1.0 - fresnel ) * diffuseColor * baked.rgb * diffuseAO * vertexTint, baked.w );\n"
+		"		gl_FragColor = vec4( PBRDisplayOutput( diffuse + specular * uPBREnvironment.x * vertexTint ), alpha );\n"
 		"		return;\n"
 		"	}\n"
-		"	gl_FragColor = vec4( PBRDisplayOutput( ( diffuse + specular ) * uPBREnvironment.x * vVertexColor ), alpha );\n"
+		"	gl_FragColor = vec4( PBRDisplayOutput( ( diffuse + specular ) * uPBREnvironment.x * vertexTint ), alpha );\n"
 		"}\n";
 	return glPBREnvironmentFragment.c_str();
 }
@@ -1350,9 +1424,12 @@ static bool RB_GLPBR_Admit( const drawSurf_t *surf, pbrNativeMaterial_t *materia
 		reason = "gpu-posed-geometry";
 	} else if ( !R_PBRNative_Material( surf, g_glPBRTranslucentView, material ) ) {
 		reason = "material-contract";
-	} else if ( material.parallax && !RB_GLPBR_ParallaxCompiled() ) {
+	} else if ( material.blend.enabled && glConfig.maxTextureImageUnits < GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
+		reason = "resources";
+	} else if ( ( material.parallax || ( material.blend.enabled && material.blend.parallax ) ) && !RB_GLPBR_ParallaxCompiled() ) {
 		// No explicit-gradient sampling: every pass draws the surface flat.
 		material.parallax = false;
+		material.blend.parallax = false;
 		g_glPBRStats.lastParallaxDecline = "texture-lod";
 	} else if ( RB_GLPBR_Translucent( surf ) && !RB_GLPBR_LoadEnvironmentProgram() ) {
 		// Its coverage composite draws with the environment program.
@@ -1459,9 +1536,30 @@ static void RB_GLPBR_SetMaterialUniforms( const glPBRReceiverUniforms_t &uniform
 		if ( uniforms.parallaxFade >= 0 ) {
 			glUniform4fvARB( uniforms.parallaxFade, 1, fade );
 		}
-		if ( material.parallax ) {
+		if ( material.parallax || ( material.blend.enabled && material.blend.parallax ) ) {
 			R_Parallax_CountDraw();
 		}
+	}
+	if ( uniforms.blend >= 0 ) {
+		glUniform4fARB( uniforms.blend,
+			material.blend.enabled ? 1.0f : 0.0f,
+			material.blend.enabled ? static_cast<float>( material.blend.normalFormat ) : 0.0f,
+			material.blend.enabled && ( material.blend.dataFlags & 1 ) ? 1.0f : 0.0f,
+			material.blend.enabled ? material.blend.heightBlend : 0.0f );
+	}
+	if ( uniforms.blendMaterial >= 0 ) {
+		glUniform4fARB( uniforms.blendMaterial,
+			material.blend.enabled ? material.blend.metallic : 0.0f,
+			material.blend.enabled ? material.blend.roughness : 0.5f,
+			material.blend.enabled ? material.blend.normalScale : 1.0f,
+			material.blend.enabled ? material.blend.ao : 1.0f );
+	}
+	if ( uniforms.blendParallax >= 0 ) {
+		glUniform4fARB( uniforms.blendParallax,
+			material.blend.enabled && material.blend.parallax ? material.blend.parallaxScale : 0.0f,
+			material.blend.enabled && material.blend.parallax ? material.blend.parallaxBias : 0.0f,
+			material.parallax ? 1.0f : 0.0f,
+			material.blend.enabled && material.blend.parallax ? 1.0f : 0.0f );
 	}
 	if ( uniforms.screenAO >= 0 ) {
 		// The field describes the opaque surface in front: a translucent or
@@ -1476,10 +1574,21 @@ static void RB_GLPBR_SetMaterialUniforms( const glPBRReceiverUniforms_t &uniform
 }
 
 static void RB_GLPBR_BindMaterialImages( const pbrNativeMaterial_t &material ) {
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D,
-		( material.metallicImage != NULL ? material.metallicImage : globalImages->whiteImage )->GetDeviceHandle() );
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D,
-		( material.aoImage != NULL ? material.aoImage : globalImages->whiteImage )->GetDeviceHandle() );
+	if ( material.blend.enabled ) {
+		// Packed-ORM two-layer blends reuse units 9 and 10 (unused separate
+		// metallic/AO slots) plus unit 15 for Layer 2's albedo, normal, and ORM.
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, material.blend.albedoImage->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D, material.blend.normalImage->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, material.blend.dataImage->GetDeviceHandle() );
+	} else {
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D,
+			( material.metallicImage != NULL ? material.metallicImage : globalImages->whiteImage )->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D,
+			( material.aoImage != NULL ? material.aoImage : globalImages->whiteImage )->GetDeviceHandle() );
+		if ( glConfig.maxTextureImageUnits >= GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
+			RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, globalImages->whiteImage->GetDeviceHandle() );
+		}
+	}
 	RB_GLPBR_BindImage( GL_PBR_UNIT_DATA, material.dataImage );
 	RB_GLPBR_BindImage( GL_PBR_UNIT_ALBEDO, material.albedoImage );
 	RB_GLPBR_BindImage( GL_PBR_UNIT_NORMAL, material.normalImage );
@@ -1499,6 +1608,9 @@ void RB_GLPBR_UnbindReceiverUnits( void ) {
 	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, 0 );
 	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D, 0 );
 	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_SCREEN_AO, GL_TEXTURE_2D, 0 );
+	if ( glConfig.maxTextureImageUnits >= GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
+		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, 0 );
+	}
 }
 
 static void RB_GLPBR_SetVertexColorParams( GLint location, stageVertexColor_t vertexColor ) {
@@ -1763,6 +1875,21 @@ static void RB_GLPBR_EnvironmentPass( const drawSurf_t *surf, const pbrNativeMat
 	}
 	stageVertexColor_t vertexColor = SVC_IGNORE;
 	RB_GLPBR_SetEnvironmentMatrices( program, surf, vertexColor );
+	if ( material.blend.enabled ) {
+		// Blended PBR surfaces use untransformed UVs and consume vVertexColor.r
+		// as Layer 0's blend weight (1 - w for blendLayer).
+		const float idS[4] = { 1.0f, 0.0f, 0.0f, 0.0f };
+		const float idT[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
+		const float white[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+		if ( program.bumpMatrixS >= 0 ) glUniform4fvARB( program.bumpMatrixS, 1, idS );
+		if ( program.bumpMatrixT >= 0 ) glUniform4fvARB( program.bumpMatrixT, 1, idT );
+		if ( program.diffuseMatrixS >= 0 ) glUniform4fvARB( program.diffuseMatrixS, 1, idS );
+		if ( program.diffuseMatrixT >= 0 ) glUniform4fvARB( program.diffuseMatrixT, 1, idT );
+		if ( program.specularMatrixS >= 0 ) glUniform4fvARB( program.specularMatrixS, 1, idS );
+		if ( program.specularMatrixT >= 0 ) glUniform4fvARB( program.specularMatrixT, 1, idT );
+		if ( program.diffuseColor >= 0 ) glUniform4fvARB( program.diffuseColor, 1, white );
+		vertexColor = material.blend.inverted ? SVC_INVERSE_MODULATE : SVC_MODULATE;
+	}
 	RB_GLPBR_SetVertexColorParams( program.vertexColorParams, vertexColor );
 	RB_GLPBR_SetMaterialUniforms( program.pbr, material, false, alphaScale, coverageOnly );
 	if ( program.environment >= 0 ) {

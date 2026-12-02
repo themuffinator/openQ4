@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "draw_pbr.h"
+#include "PBRNativeContract.h"
 
 /*
 
@@ -960,6 +961,10 @@ void RB_CreateSingleDrawInteractionsFiltered( const drawSurf_t *surf, void (*Dra
 
 	const int lightStageCount = lightShader->GetNumStages();
 	const int surfaceStageCount = surfaceShader->GetNumStages();
+	bool pbrBlendInverted = false;
+	const bool pbrBlendSingleSubmit = RB_GLPBR_NativePassActive()
+		&& surfaceShader->HasPBR() && surfaceShader->GetPBRInfo().blendLayer.enabled
+		&& R_PBRNative_HasBlendedClassicInteractionTopology( surf, &pbrBlendInverted );
 	for ( int lightStageNum = 0 ; lightStageNum < lightStageCount ; lightStageNum++ ) {
 		const shaderStage_t	*lightStage = lightShader->GetStage( lightStageNum );
 
@@ -992,6 +997,25 @@ void RB_CreateSingleDrawInteractionsFiltered( const drawSurf_t *surf, void (*Dra
 		lightColor[1] = backEnd.lightScale * lightRegs[ lightStage->color.registers[1] ];
 		lightColor[2] = backEnd.lightScale * lightRegs[ lightStage->color.registers[2] ];
 		lightColor[3] = lightRegs[ lightStage->color.registers[3] ];
+
+		if ( pbrBlendSingleSubmit ) {
+			// Two-layer vertex-color PBR blend evaluates both layers in one
+			// pass per light stage instead of flushing two classic groups.
+			inter.bumpImage = globalImages->flatNormalMap;
+			inter.diffuseImage = globalImages->whiteImage;
+			inter.specularImage = globalImages->whiteImage;
+			inter.bumpMatrix[0].Set( 1.0f, 0.0f, 0.0f, 0.0f );
+			inter.bumpMatrix[1].Set( 0.0f, 1.0f, 0.0f, 0.0f );
+			inter.diffuseMatrix[0].Set( 1.0f, 0.0f, 0.0f, 0.0f );
+			inter.diffuseMatrix[1].Set( 0.0f, 1.0f, 0.0f, 0.0f );
+			inter.specularMatrix[0].Set( 1.0f, 0.0f, 0.0f, 0.0f );
+			inter.specularMatrix[1].Set( 0.0f, 1.0f, 0.0f, 0.0f );
+			inter.diffuseColor.Set( lightColor[0], lightColor[1], lightColor[2], lightColor[3] );
+			inter.specularColor.Set( lightColor[0], lightColor[1], lightColor[2], lightColor[3] );
+			inter.vertexColor = pbrBlendInverted ? SVC_INVERSE_MODULATE : SVC_MODULATE;
+			RB_SubmittInteraction( &inter, DrawInteraction );
+			continue;
+		}
 
 		// go through the individual stages
 		for ( int surfaceStageNum = 0 ; surfaceStageNum < surfaceStageCount ; surfaceStageNum++ ) {

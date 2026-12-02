@@ -7,8 +7,9 @@ vec3 EvaluatePBRDebug() {
     if (mode == 7) {
         return vec3(0.0, 1.0, 0.0);
     }
+    float blendW = PBRBlendFactor(vSpecularTexCoord);
     if (mode == 1) {
-        return PBRAlbedoTexture(diffuseMap, vDiffuseTexCoord).rgb;
+        return PBRSampleAlbedo(vDiffuseTexCoord, blendW);
     }
     if (mode == 2) {
         vec3 mapped = PBRDirectNormal(vBumpTexCoord);
@@ -30,6 +31,20 @@ vec3 EvaluatePBRDebug() {
         if ((flags & 4) != 0) roughness *= PBRDataTexture(specularMap, vSpecularTexCoord).r;
         if ((flags & 8) != 0) ao *= PBRDataTexture(lightProjectionMap, vSpecularTexCoord).r;
     }
+#ifdef VK_PBR_BLEND_LAYER
+    float m1 = inter.flatDiffuseParams.x;
+    float r1 = inter.flatDiffuseParams.y;
+    float ao1 = inter.flatDiffuseParams.w;
+    if ((flags & 128) != 0) {
+        vec3 orm1 = PBRDataTexture(blendDataMap, vSpecularTexCoord).rgb;
+        ao1 *= orm1.r;
+        r1 *= orm1.g;
+        m1 *= orm1.b;
+    }
+    metallic = mix(clamp(m1, 0.0, 1.0), clamp(metallic, 0.0, 1.0), blendW);
+    roughness = mix(r1, roughness, blendW);
+    ao = mix(clamp(ao1, 0.0, 1.0), clamp(ao, 0.0, 1.0), blendW);
+#endif
     return vec3(mode == 3 ? clamp(metallic, 0.0, 1.0)
         : mode == 4 ? PBRRoughness(roughness) : clamp(ao, 0.0, 1.0));
 }

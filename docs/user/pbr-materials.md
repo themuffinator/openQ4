@@ -127,13 +127,68 @@ offset, and with `r_parallaxOcclusion 1` traces the same ray as `heightMap`,
 using the stage's own scale and bias. OpenGL has no implementation of that
 program, so such a stage does not draw there; use `heightMap` instead.
 
+### Two-layer vertex-colour blends
+
+Opaque terrain materials that blend two classic layers with `vertexColor` and
+`inverseVertexColor` can draw as a single native PBR pass by adding a
+`blendLayer` block inside `pbr`:
+
+```text
+textures/rock/sand_to_rock
+{
+    materialType rock
+    { blend bumpmap; map textures/rock/sand_local }
+    { blend diffusemap; map textures/rock/sand_d; vertexColor }
+    { blend bumpmap; map textures/rock/rock_local }
+    { blend diffusemap; map textures/rock/rock_d; inverseVertexColor }
+
+    pbr
+    {
+        workflow metallicRoughness
+        albedoMap textures/rock/sand_albedo
+        normalMap textures/rock/sand_normal
+        normalFormat tangentXYZ
+        ormMap textures/rock/sand_orm
+        metallic 1
+        roughness 1
+        ao 1
+        blendLayer
+        {
+            albedoMap textures/rock/rock_albedo
+            normalMap textures/rock/rock_normal
+            normalFormat tangentXYZ
+            ormMap textures/rock/rock_orm
+            metallic 1
+            roughness 1
+            ao 1
+            heightMap textures/rock/rock_height
+            heightScale 0.04
+            heightReference 1
+            heightBlend 0.15
+        }
+    }
+}
+```
+
+The top-level `pbr` inputs correspond to the first classic layer and
+`blendLayer` corresponds to the second; openQ4 reads the mesh vertex colour
+automatically (including reversed `inverseVertexColor`/`vertexColor` ordering),
+blends albedo, normals, roughness, metalness, AO and parallax depth in linear
+space in one pass on both OpenGL and Vulkan, and optionally sharpens transitions
+using `heightBlend` (`0` = pure linear vertex blend; values up to `1` modulate
+transitions by each layer's `heightMap`). Both layers use packed `ormMap` (or
+scalar values without separate data maps), explicit untransformed UVs, opaque
+coverage, and no `emissiveMap`.
+
 ### Rules the renderer checks
 
 A material that breaks one of these rules keeps its classic stages, on both
 renderers:
 
-- The classic part must have exactly one active `bumpmap`, `diffusemap`,
-  `specularmap` sequence, in that order.
+- The classic part must have either one active `bumpmap`, `diffusemap`,
+  `specularmap` sequence, in that order, or (when `blendLayer` is authored)
+  two active opaque `bumpmap`, `diffusemap` (plus optional `specularmap`)
+  groups with complementary `vertexColor` / `inverseVertexColor` modulation.
 - **Cutouts:** set the `alphaTest` threshold on the classic diffuse stage, and
   make that stage use the same image as `albedoMap`, with no texture
   transforms. A cutout casts a shadow with its holes in it under mapped

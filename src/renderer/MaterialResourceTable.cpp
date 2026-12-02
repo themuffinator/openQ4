@@ -1990,7 +1990,31 @@ static void R_MaterialResourceTable_FinalizePBRContract( materialResourceTableRe
 		R_MaterialResourceTable_AddPBRFallback( record, MATERIAL_RESOURCE_PBR_FALLBACK_MISSING_IMAGE );
 	}
 	if ( record.fallbackReason != MATERIAL_RESOURCE_FALLBACK_NONE ) {
-		R_MaterialResourceTable_AddPBRFallback( record, MATERIAL_RESOURCE_PBR_FALLBACK_CLASSIC_FEATURE );
+		const bool hasBlendLayer = record.material != NULL && record.material->GetPBRInfo().blendLayer.enabled;
+		bool blendContractOk = false;
+		if ( hasBlendLayer
+				&& ( record.fallbackFlags & ~MATERIAL_RESOURCE_FALLBACK_FLAG_VERTEX_COLOR ) == 0
+				&& record.materialClass == RENDER_MATERIAL_OPAQUE
+				&& !record.hasPBREmissive && !record.alphaTest
+				&& record.blendStageCount == 0 && record.additiveStageCount == 0 && record.filterStageCount == 0
+				&& !record.pbrSeparateMaterialData ) {
+			const pbrBlendLayerInfo_t &blend = record.material->GetPBRInfo().blendLayer;
+			auto blendImgReady = []( const pbrMaterialTexture_t &tex, bool required ) -> bool {
+				if ( !tex.present ) {
+					return !required;
+				}
+				return tex.image != NULL && tex.image->IsLoaded() && !tex.image->IsDefaulted()
+					&& !R_IsMutableRenderImage( tex.image );
+			};
+			blendContractOk = !blend.metallic.present && !blend.roughness.present && !blend.ao.present
+				&& blendImgReady( blend.albedo, true )
+				&& ( !blend.normal.present || blend.normalFormat != PBR_NORMAL_UNSPECIFIED )
+				&& blendImgReady( blend.normal, blend.normal.present )
+				&& blendImgReady( blend.orm, blend.orm.present );
+		}
+		if ( !blendContractOk ) {
+			R_MaterialResourceTable_AddPBRFallback( record, MATERIAL_RESOURCE_PBR_FALLBACK_CLASSIC_FEATURE );
+		}
 	}
 
 	// Resource readiness describes parsed, resident PBR inputs independently of

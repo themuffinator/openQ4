@@ -14,6 +14,24 @@ class idMaterial;
 struct drawSurf_s;
 typedef struct drawSurf_s drawSurf_t;
 
+typedef struct pbrNativeBlendLayer_s {
+	bool		enabled;
+	bool		inverted;		// true when classic Group 0 uses SVC_INVERSE_MODULATE
+	idImage *	normalImage;	// secondary PBR normal, or _flat when none
+	idImage *	albedoImage;	// secondary sRGB albedo
+	idImage *	dataImage;		// secondary packed ORM/ORMH, else _white
+	int			dataFlags;		// 1 packed ORM, 0 scalar only
+	int			normalFormat;	// 0 flat; otherwise pbrNormalFormat_t + 1
+	float		metallic;
+	float		roughness;
+	float		normalScale;
+	float		ao;
+	bool		parallax;
+	float		parallaxScale;
+	float		parallaxBias;
+	float		heightBlend;	// 0 pure linear vertexColor blend; >0 height-modulated contrast
+} pbrNativeBlendLayer_t;
+
 typedef struct pbrNativeMaterial_s {
 	idImage *	normalImage;	// PBR normal, or _flat when the material has none
 	idImage *	albedoImage;	// sRGB color with linear coverage alpha
@@ -35,6 +53,8 @@ typedef struct pbrNativeMaterial_s {
 	bool		parallax;
 	float		parallaxScale;
 	float		parallaxBias;
+	// Optional second layer blended by vertex color in a single pass.
+	pbrNativeBlendLayer_t blend;
 } pbrNativeMaterial_t;
 
 float	R_PBRNative_RegisterValue( const drawSurf_t *surf, int registerIndex, float fallback );
@@ -44,6 +64,11 @@ bool	R_PBRNative_ImageReady( const idImage *image, int expectedUsage );
 // classic decomposition submits once per light stage and the PBR draw can
 // replace that submit. Declared duplicates are rejected even when inactive.
 bool	R_PBRNative_HasSingleClassicInteractionTopology( const drawSurf_t *surf );
+
+// Exactly two complementary active classic bump -> diffuse [-> specular]
+// groups (vertexColor + inverseVertexColor), for single-pass two-layer PBR
+// terrain blends. Sets *invertedOut = true when Group 0 is inverseVertexColor.
+bool	R_PBRNative_HasBlendedClassicInteractionTopology( const drawSurf_t *surf, bool *invertedOut );
 
 // A perforated material's depth fill owns its coverage. The single alpha-test
 // stage must sample the PBR albedo itself with untransformed coordinates.

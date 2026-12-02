@@ -23,6 +23,10 @@ typedef struct glPBRReceiverUniforms_s {
 	GLint	screenAOMap;
 	GLint	parallax;		// REN-11: scale, bias, most samples, self-shadow; zero when flat
 	GLint	parallaxFade;	// x fade start, y fade end
+	GLint	blend;			// x enabled, y normal encoding2, z packed ORM2, w heightBlend
+	GLint	blendMaterial;	// x metallic2, y roughness2, z normalScale2, w ao2
+	GLint	blendParallax;	// x scale2, y bias2, z primaryParallax, w blendParallax
+	GLint	blendDataMap;
 } glPBRReceiverUniforms_t;
 
 // True when this surface's lighting is owned by the native PBR draws in the

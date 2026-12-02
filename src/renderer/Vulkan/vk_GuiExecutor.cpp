@@ -72,6 +72,8 @@
 #include "vk_HDRScene.h"
 #include "vk_MaterialPrograms.h"
 #include "shaders/gui_shaders_spv.h"
+#include "shaders/pbr_blend_spv.h"
+#include "shaders/pbr_blend_hdr_spv.h"
 #include "shaders/temporal_resolve_spv.h"
 #include "shaders/target_test_spv.h"
 #include "shaders/color_resolve_spv.h"
@@ -185,7 +187,7 @@ static const int VK_MAX_ENV_PIPELINES = 32;
 // evicted authored versions return their entries.
 static const int VK_MAX_PROGRAM_PIPELINES = 512;
 static const int VK_MAX_BLEND_LIGHT_PIPELINES = 32;
-static const int VK_MAX_SPECIAL_PIPELINES = 96;
+static const int VK_MAX_SPECIAL_PIPELINES = 128;
 static const int VK_MAX_TEMPORAL_RESOLVE_PIPELINES = 8;
 static const int VK_MAX_POST_PIPELINES = 128;
 static const int VK_MAX_DESCRIPTOR_SETS = VK_MAX_IMAGES;
@@ -280,6 +282,14 @@ enum vkSpecialPipelineKind_t {
 	VK_SPECIAL_BAKED_PROBE_ENVIRONMENT,
 	VK_SPECIAL_SHADOW_INTERACTION,
 	VK_SPECIAL_POINT_SHADOW_INTERACTION,
+	// Two-layer vertex-color PBR terrain blend pipelines (set 0 carries
+	// screen AO + Layer 2 albedo/normal/data samplers).
+	VK_SPECIAL_PBR_BLEND_INTERACTION,
+	VK_SPECIAL_PBR_BLEND_SHADOW_INTERACTION,
+	VK_SPECIAL_PBR_BLEND_POINT_SHADOW_INTERACTION,
+	VK_SPECIAL_PBR_BLEND_PROBE_ENVIRONMENT,
+	VK_SPECIAL_PBR_BLEND_BAKED_ENVIRONMENT,
+	VK_SPECIAL_PBR_BLEND_BAKED_PROBE_ENVIRONMENT,
 	// Native ordered PBR transparency replays admitted interaction draws in
 	// the material walk's sort position: the first composites through the
 	// authored source alpha, the rest add through the same alpha.
@@ -2817,6 +2827,292 @@ static void VK_Exec_BakedShutdown() {
 	vkBakedLayout = VK_NULL_HANDLE;
 }
 
+// Two-layer vertex-color PBR blend receivers reuse sets 1..7 from the standard
+// interaction/environment layouts and widen set 0 to four combined image
+// samplers (0=screenAO/unused, 1=blendAlbedo, 2=blendNormal, 3=blendData).
+static const int VK_PBR_BLEND_MAX_SETS = 256;
+struct vkPBRBlendDescriptor_t {
+	unsigned int handles[4], generations[4];
+	VkDescriptorSet set;
+};
+static VkDescriptorSetLayout vkPBRBlendSetLayout;
+static VkPipelineLayout vkPBRBlendInteractionLayout;
+static VkPipelineLayout vkPBRBlendShadowInteractionLayout;
+static VkPipelineLayout vkPBRBlendProbeLayout;
+static VkPipelineLayout vkPBRBlendBakedLayout;
+static VkShaderModule vkPBRBlendModules[6];
+static VkShaderModule vkPBRBlendHdrModules[6];
+static VkDescriptorPool vkPBRBlendPools[VK_FRAMES_IN_FLIGHT];
+static vkPBRBlendDescriptor_t vkPBRBlendDescriptors[VK_FRAMES_IN_FLIGHT][VK_PBR_BLEND_MAX_SETS];
+static int vkPBRBlendSetCounts[VK_FRAMES_IN_FLIGHT];
+static bool vkPBRBlendPoolReady[VK_FRAMES_IN_FLIGHT];
+
+static void VK_Exec_PBRBlendBeginFrame( int slot ) {
+	vkPBRBlendSetCounts[slot] = 0;
+	vkPBRBlendPoolReady[slot] = vkPBRBlendPools[slot] == VK_NULL_HANDLE
+		|| vkResetDescriptorPool( vkCtx.device, vkPBRBlendPools[slot], 0 ) == VK_SUCCESS;
+}
+
+VkPipelineLayout VK_Exec_PBRBlendInteractionPipelineLayout( bool shadowed ) {
+	return shadowed ? vkPBRBlendShadowInteractionLayout : vkPBRBlendInteractionLayout;
+}
+
+VkPipelineLayout VK_Exec_PBRBlendProbeEnvironmentPipelineLayout() {
+	return vkPBRBlendProbeLayout;
+}
+
+VkPipelineLayout VK_Exec_PBRBlendBakedEnvironmentPipelineLayout() {
+	return vkPBRBlendBakedLayout;
+}
+
+VkPipeline VK_Exec_PBRBlendInteractionPipeline( int shadowMode ) {
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	vkSpecialPipelineKind_t kind;
+	VkShaderModule vertModule;
+	VkShaderModule fragModule;
+	VkPipelineLayout layout;
+	switch ( shadowMode ) {
+		case 1:
+			kind = VK_SPECIAL_PBR_BLEND_SHADOW_INTERACTION;
+			vertModule = vkExec.interactionShadowVertModule;
+			fragModule = target.hdrAccumulation ? vkPBRBlendHdrModules[1] : vkPBRBlendModules[1];
+			layout = vkPBRBlendShadowInteractionLayout;
+			break;
+		case 2:
+			kind = VK_SPECIAL_PBR_BLEND_POINT_SHADOW_INTERACTION;
+			vertModule = vkExec.interactionShadowPointVertModule;
+			fragModule = target.hdrAccumulation ? vkPBRBlendHdrModules[2] : vkPBRBlendModules[2];
+			layout = vkPBRBlendShadowInteractionLayout;
+			break;
+		default:
+			kind = VK_SPECIAL_PBR_BLEND_INTERACTION;
+			vertModule = vkExec.interactionVertModule;
+			fragModule = target.hdrAccumulation ? vkPBRBlendHdrModules[0] : vkPBRBlendModules[0];
+			layout = vkPBRBlendInteractionLayout;
+			break;
+	}
+	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
+	if ( cached != VK_NULL_HANDLE ) { return cached; }
+	if ( vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	VkVertexInputBindingDescription binding;
+	VkVertexInputAttributeDescription attrs[6];
+	VkPipelineVertexInputStateCreateInfo vertexInput;
+	VK_Exec_InteractionVertexInput( binding, attrs, vertexInput );
+	return VK_Exec_StoreSpecialPipeline( kind, target,
+		VK_Exec_CreatePipeline( vertModule, fragModule, &vertexInput,
+			GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, layout, false, false, target ) );
+}
+
+VkPipeline VK_Exec_PBRBlendProbeEnvironmentPipeline() {
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	VkPipeline cached = VK_Exec_FindSpecialPipeline( VK_SPECIAL_PBR_BLEND_PROBE_ENVIRONMENT, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
+	if ( cached != VK_NULL_HANDLE ) { return cached; }
+	const VkShaderModule fragment = target.hdrAccumulation ? vkPBRBlendHdrModules[3] : vkPBRBlendModules[3];
+	if ( vkExec.interactionVertModule == VK_NULL_HANDLE || fragment == VK_NULL_HANDLE
+			|| vkPBRBlendProbeLayout == VK_NULL_HANDLE ) { return VK_NULL_HANDLE; }
+	VkVertexInputBindingDescription binding;
+	VkVertexInputAttributeDescription attrs[6];
+	VkPipelineVertexInputStateCreateInfo vertexInput;
+	VK_Exec_InteractionVertexInput( binding, attrs, vertexInput );
+	return VK_Exec_StoreSpecialPipeline( VK_SPECIAL_PBR_BLEND_PROBE_ENVIRONMENT, target,
+		VK_Exec_CreatePipeline( vkExec.interactionVertModule, fragment, &vertexInput,
+			GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, vkPBRBlendProbeLayout, false, false, target ) );
+}
+
+VkPipeline VK_Exec_PBRBlendBakedEnvironmentPipeline( bool probes ) {
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	if ( vkPBRBlendBakedLayout == VK_NULL_HANDLE ) { return VK_NULL_HANDLE; }
+	const vkSpecialPipelineKind_t kind = probes
+		? VK_SPECIAL_PBR_BLEND_BAKED_PROBE_ENVIRONMENT : VK_SPECIAL_PBR_BLEND_BAKED_ENVIRONMENT;
+	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
+	if ( cached != VK_NULL_HANDLE ) { return cached; }
+	const int moduleIdx = probes ? 5 : 4;
+	const VkShaderModule fragment = target.hdrAccumulation ? vkPBRBlendHdrModules[moduleIdx] : vkPBRBlendModules[moduleIdx];
+	if ( vkExec.interactionVertModule == VK_NULL_HANDLE || fragment == VK_NULL_HANDLE ) { return VK_NULL_HANDLE; }
+	VkVertexInputBindingDescription binding;
+	VkVertexInputAttributeDescription attrs[6];
+	VkPipelineVertexInputStateCreateInfo vertexInput;
+	VK_Exec_InteractionVertexInput( binding, attrs, vertexInput );
+	return VK_Exec_StoreSpecialPipeline( kind, target,
+		VK_Exec_CreatePipeline( vkExec.interactionVertModule, fragment, &vertexInput,
+			GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE, vkPBRBlendBakedLayout, false, false, target ) );
+}
+
+VkDescriptorSet VK_Exec_PBRBlendDescriptor( idImage * const images[4] ) {
+	const int slot = vkExec.frameSlot;
+	if ( !vkExec.frameOpen || slot < 0 || !vkPBRBlendPoolReady[slot] || vkPBRBlendSetLayout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	vkPBRBlendDescriptor_t item = {};
+	VkDescriptorImageInfo infos[4] = {};
+	for ( int i = 0; i < 4; ++i ) {
+		if ( images[i] == NULL ) { return VK_NULL_HANDLE; }
+		item.handles[i] = images[i]->GetDeviceHandle();
+		const vkImageEntry_t *entry = VK_Image_GetEntry( item.handles[i] );
+		if ( entry == NULL || entry->view == VK_NULL_HANDLE || entry->sampler == VK_NULL_HANDLE
+				|| entry->isCube || entry->viewType == VK_IMAGE_VIEW_TYPE_3D
+				|| entry->viewType == VK_IMAGE_VIEW_TYPE_2D_ARRAY
+				|| entry->samples != VK_SAMPLE_COUNT_1_BIT ) { return VK_NULL_HANDLE; }
+		item.generations[i] = entry->generation;
+		infos[i].sampler = entry->sampler;
+		infos[i].imageView = entry->view;
+		infos[i].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+	}
+	for ( int i = 0; i < vkPBRBlendSetCounts[slot]; ++i ) {
+		const vkPBRBlendDescriptor_t &cached = vkPBRBlendDescriptors[slot][i];
+		if ( memcmp( cached.handles, item.handles, sizeof( item.handles ) ) == 0
+				&& memcmp( cached.generations, item.generations, sizeof( item.generations ) ) == 0 ) {
+			return cached.set;
+		}
+	}
+	if ( vkPBRBlendSetCounts[slot] >= VK_PBR_BLEND_MAX_SETS ) {
+		static bool warned = false;
+		if ( !warned ) {
+			warned = true;
+			common->Warning( "Vulkan: more than %d PBR blend image sets in a frame; extra draws are skipped", VK_PBR_BLEND_MAX_SETS );
+		}
+		return VK_NULL_HANDLE;
+	}
+	if ( vkPBRBlendPools[slot] == VK_NULL_HANDLE ) {
+		VkDescriptorPoolSize poolSize = { VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, VK_PBR_BLEND_MAX_SETS * 4 };
+		VkDescriptorPoolCreateInfo poolInfo = {};
+		poolInfo.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+		poolInfo.maxSets = VK_PBR_BLEND_MAX_SETS;
+		poolInfo.poolSizeCount = 1;
+		poolInfo.pPoolSizes = &poolSize;
+		if ( vkCreateDescriptorPool( vkCtx.device, &poolInfo, NULL, &vkPBRBlendPools[slot] ) != VK_SUCCESS ) {
+			return VK_NULL_HANDLE;
+		}
+	}
+	VkDescriptorSetAllocateInfo allocate = {};
+	allocate.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+	allocate.descriptorPool = vkPBRBlendPools[slot];
+	allocate.descriptorSetCount = 1;
+	allocate.pSetLayouts = &vkPBRBlendSetLayout;
+	if ( vkAllocateDescriptorSets( vkCtx.device, &allocate, &item.set ) != VK_SUCCESS ) { return VK_NULL_HANDLE; }
+	VkWriteDescriptorSet writes[4] = {};
+	for ( int i = 0; i < 4; ++i ) {
+		writes[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		writes[i].dstSet = item.set;
+		writes[i].dstBinding = (uint32_t)i;
+		writes[i].descriptorCount = 1;
+		writes[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		writes[i].pImageInfo = &infos[i];
+	}
+	vkUpdateDescriptorSets( vkCtx.device, 4, writes, 0, NULL );
+	vkPBRBlendDescriptors[slot][vkPBRBlendSetCounts[slot]++] = item;
+	return item.set;
+}
+
+static bool VK_Exec_PBRBlendCreateLayout( const VkDescriptorSetLayout baseLayouts[8],
+		VkDescriptorSetLayout probeLayout, VkPipelineLayoutCreateInfo info ) {
+	const struct {
+		const unsigned char *code;
+		unsigned int size;
+		const unsigned char *hdrCode;
+		unsigned int hdrSize;
+	} spvTable[6] = {
+		{ vk_pbr_blend_interaction_frag_spv, vk_pbr_blend_interaction_frag_spv_size,
+		  vk_pbr_blend_hdr_interaction_frag_spv, vk_pbr_blend_hdr_interaction_frag_spv_size },
+		{ vk_pbr_blend_interaction_shadow_frag_spv, vk_pbr_blend_interaction_shadow_frag_spv_size,
+		  vk_pbr_blend_hdr_interaction_shadow_frag_spv, vk_pbr_blend_hdr_interaction_shadow_frag_spv_size },
+		{ vk_pbr_blend_interaction_shadow_point_frag_spv, vk_pbr_blend_interaction_shadow_point_frag_spv_size,
+		  vk_pbr_blend_hdr_interaction_shadow_point_frag_spv, vk_pbr_blend_hdr_interaction_shadow_point_frag_spv_size },
+		{ vk_pbr_blend_pbr_probe_environment_frag_spv, vk_pbr_blend_pbr_probe_environment_frag_spv_size,
+		  vk_pbr_blend_hdr_pbr_probe_environment_frag_spv, vk_pbr_blend_hdr_pbr_probe_environment_frag_spv_size },
+		{ vk_pbr_blend_pbr_baked_environment_frag_spv, vk_pbr_blend_pbr_baked_environment_frag_spv_size,
+		  vk_pbr_blend_hdr_pbr_baked_environment_frag_spv, vk_pbr_blend_hdr_pbr_baked_environment_frag_spv_size },
+		{ vk_pbr_blend_pbr_baked_probe_environment_frag_spv, vk_pbr_blend_pbr_baked_probe_environment_frag_spv_size,
+		  vk_pbr_blend_hdr_pbr_baked_probe_environment_frag_spv, vk_pbr_blend_hdr_pbr_baked_probe_environment_frag_spv_size },
+	};
+	VkShaderModuleCreateInfo smci = {};
+	smci.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+	for ( int i = 0; i < 6; ++i ) {
+		smci.codeSize = spvTable[i].size;
+		smci.pCode = (const uint32_t *)spvTable[i].code;
+		if ( vkCreateShaderModule( vkCtx.device, &smci, NULL, &vkPBRBlendModules[i] ) != VK_SUCCESS ) {
+			common->Warning( "Vulkan: PBR blend shader module %d creation failed", i );
+			return false;
+		}
+		smci.codeSize = spvTable[i].hdrSize;
+		smci.pCode = (const uint32_t *)spvTable[i].hdrCode;
+		if ( vkCreateShaderModule( vkCtx.device, &smci, NULL, &vkPBRBlendHdrModules[i] ) != VK_SUCCESS ) {
+			common->Warning( "Vulkan: PBR blend HDR shader module %d creation failed", i );
+			return false;
+		}
+	}
+
+	VkDescriptorSetLayoutBinding bindings[4] = {};
+	for ( int i = 0; i < 4; ++i ) {
+		bindings[i].binding = (uint32_t)i;
+		bindings[i].descriptorCount = 1;
+		bindings[i].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		bindings[i].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+	}
+	VkDescriptorSetLayoutCreateInfo dslci = {};
+	dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+	dslci.bindingCount = 4;
+	dslci.pBindings = bindings;
+	if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkPBRBlendSetLayout ) != VK_SUCCESS ) {
+		common->Warning( "Vulkan: PBR blend descriptor set layout creation failed" );
+		return false;
+	}
+
+	VkDescriptorSetLayout layouts[8];
+	memcpy( layouts, baseLayouts, sizeof( layouts ) );
+	layouts[0] = vkPBRBlendSetLayout;
+
+	info.pSetLayouts = layouts;
+	info.setLayoutCount = 7;
+	if ( vkCreatePipelineLayout( vkCtx.device, &info, NULL, &vkPBRBlendInteractionLayout ) != VK_SUCCESS ) {
+		return false;
+	}
+	info.setLayoutCount = 8;
+	layouts[7] = vkExec.shadowSetLayout;
+	if ( vkCreatePipelineLayout( vkCtx.device, &info, NULL, &vkPBRBlendShadowInteractionLayout ) != VK_SUCCESS ) {
+		return false;
+	}
+	layouts[7] = probeLayout;
+	if ( vkCreatePipelineLayout( vkCtx.device, &info, NULL, &vkPBRBlendProbeLayout ) != VK_SUCCESS ) {
+		return false;
+	}
+	layouts[7] = vkBakedLayout;
+	if ( vkCreatePipelineLayout( vkCtx.device, &info, NULL, &vkPBRBlendBakedLayout ) != VK_SUCCESS ) {
+		return false;
+	}
+	return true;
+}
+
+static void VK_Exec_PBRBlendShutdown() {
+	if ( vkPBRBlendBakedLayout != VK_NULL_HANDLE ) { vkDestroyPipelineLayout( vkCtx.device, vkPBRBlendBakedLayout, NULL ); }
+	if ( vkPBRBlendProbeLayout != VK_NULL_HANDLE ) { vkDestroyPipelineLayout( vkCtx.device, vkPBRBlendProbeLayout, NULL ); }
+	if ( vkPBRBlendShadowInteractionLayout != VK_NULL_HANDLE ) { vkDestroyPipelineLayout( vkCtx.device, vkPBRBlendShadowInteractionLayout, NULL ); }
+	if ( vkPBRBlendInteractionLayout != VK_NULL_HANDLE ) { vkDestroyPipelineLayout( vkCtx.device, vkPBRBlendInteractionLayout, NULL ); }
+	if ( vkPBRBlendSetLayout != VK_NULL_HANDLE ) { vkDestroyDescriptorSetLayout( vkCtx.device, vkPBRBlendSetLayout, NULL ); }
+	for ( int i = 0; i < 6; ++i ) {
+		if ( vkPBRBlendModules[i] != VK_NULL_HANDLE ) { vkDestroyShaderModule( vkCtx.device, vkPBRBlendModules[i], NULL ); }
+		if ( vkPBRBlendHdrModules[i] != VK_NULL_HANDLE ) { vkDestroyShaderModule( vkCtx.device, vkPBRBlendHdrModules[i], NULL ); }
+		vkPBRBlendModules[i] = VK_NULL_HANDLE;
+		vkPBRBlendHdrModules[i] = VK_NULL_HANDLE;
+	}
+	for ( int slot = 0; slot < VK_FRAMES_IN_FLIGHT; ++slot ) {
+		if ( vkPBRBlendPools[slot] != VK_NULL_HANDLE ) { vkDestroyDescriptorPool( vkCtx.device, vkPBRBlendPools[slot], NULL ); }
+		vkPBRBlendPools[slot] = VK_NULL_HANDLE;
+		vkPBRBlendSetCounts[slot] = 0;
+		vkPBRBlendPoolReady[slot] = false;
+	}
+	vkPBRBlendBakedLayout = VK_NULL_HANDLE;
+	vkPBRBlendProbeLayout = VK_NULL_HANDLE;
+	vkPBRBlendShadowInteractionLayout = VK_NULL_HANDLE;
+	vkPBRBlendInteractionLayout = VK_NULL_HANDLE;
+	vkPBRBlendSetLayout = VK_NULL_HANDLE;
+}
+
 
 VkPipelineLayout VK_Exec_InteractionPipelineLayout( void ) {
 	return vkExec.interactionPipelineLayout;
@@ -4670,6 +4966,10 @@ static bool VK_GuiExecutor_Init( void ) {
 		common->Warning( "Vulkan: shadow interaction pipeline layout creation failed" );
 		return false;
 	}
+	if ( !VK_Exec_PBRBlendCreateLayout( interactionSetLayouts, probeSetLayout, plci ) ) {
+		common->Warning( "Vulkan: PBR blend pipeline layout creation failed" );
+		return false;
+	}
 
 	// r_shadowMapDebugOverlay: the shadow receiver set layout at slot 0, so
 	// the published atlas set and any point cube set bind straight into the
@@ -4948,6 +5248,7 @@ void VK_GuiExecutor_Shutdown( void ) {
 	if ( vkExec.probeEnvironmentPipelineLayout != VK_NULL_HANDLE ) {
 		vkDestroyPipelineLayout( vkCtx.device, vkExec.probeEnvironmentPipelineLayout, NULL );
 	}
+	VK_Exec_PBRBlendShutdown();
 	VK_Exec_BakedShutdown();
 	VK_MaterialPrograms_Shutdown();
 	VK_PBRProbes_Shutdown();
@@ -5578,6 +5879,7 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 	vkExec.uniformRings[ slot ].cursor = 0;
 	VK_StaticGeo_BeginFrame( slot );
 	VK_Exec_BakedBeginFrame( slot );
+	VK_Exec_PBRBlendBeginFrame( slot );
 	VK_MaterialPrograms_BeginFrame( slot );
 	if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.frames; }
 	vkExec.vertexRings[ slot ].overflowWarned = false;

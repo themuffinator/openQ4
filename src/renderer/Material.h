@@ -71,6 +71,28 @@ typedef struct {
 
 typedef struct {
 	bool				enabled;
+	pbrNormalFormat_t	normalFormat;
+	pbrMaterialTexture_t albedo;
+	pbrMaterialTexture_t normal;
+	pbrMaterialTexture_t orm;
+	pbrMaterialTexture_t metallic;
+	pbrMaterialTexture_t roughness;
+	pbrMaterialTexture_t ao;
+	pbrMaterialTexture_t height;
+	int					metallicRegister;
+	int					roughnessRegister;
+	int					aoRegister;
+	int					normalScaleRegister;
+	int					heightScaleRegister;
+	int					heightReferenceRegister;
+	int					heightBlendRegister;
+	bool				packedSeparateData;
+	bool				parallax;
+	bool				parallaxAddedORM;
+} pbrBlendLayerInfo_t;
+
+typedef struct {
+	bool				enabled;
 	pbrWorkflow_t		workflow;
 	pbrNormalFormat_t	normalFormat;
 	pbrMaterialTexture_t albedo;
@@ -108,6 +130,10 @@ typedef struct {
 	int					heightReferenceRegister;
 	bool				parallax;
 	bool				parallaxAddedORM;
+	// Optional second material layer blended against the primary layer by the
+	// surface's vertex color (matching Quake 4's vertexColor / inverseVertexColor
+	// two-layer terrain materials in a single linear PBR pass).
+	pbrBlendLayerInfo_t	blendLayer;
 } pbrMaterialInfo_t;
 
 // An authored specular probe is renderer metadata carried by a light material.
@@ -941,6 +967,7 @@ private:
 	void				ParseShaderTexture(idLexer& src, newShaderStage_t* newStage);
 	void				ParseStage(idLexer& src, const textureRepeat_t trpDefault = TR_REPEAT);
 	bool				ParsePBRBlock(idLexer& src, const textureRepeat_t trpDefault);
+	bool				ParsePBRBlendLayerBlock(idLexer& src, const textureRepeat_t trpDefault);
 	bool				ParsePBRImage(idLexer& src, pbrMaterialTexture_t& target, const int usage, const textureRepeat_t trpDefault);
 	bool				ParseSpecularProbeBlock(idLexer& src);
 	void				AddPBRLegacyFallbackStages(const textureRepeat_t trpDefault);

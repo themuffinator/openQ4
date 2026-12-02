@@ -14,8 +14,16 @@
 // exactly as they always did.
 #include "../../ParallaxOcclusion.h"
 
+#ifdef VK_PBR_BLEND_LAYER
+layout(set = 0, binding = 1) uniform sampler2D blendAlbedoMap;
+layout(set = 0, binding = 2) uniform sampler2D blendNormalMap;
+layout(set = 0, binding = 3) uniform sampler2D blendDataMap;
+#endif
+
 bool gPBRParallax = false;
 vec4 gPBRParallaxHit = vec4(0.0);
+vec4 gPBRParallaxParams = vec4(0.0);
+float gPBRBlendWeight = 1.0;
 vec2 gPBRBumpDx, gPBRBumpDy, gPBRAlbedoDx, gPBRAlbedoDy, gPBRDataDx, gPBRDataDy;
 
 // The retail guide keeps its height in the red channel of the RXGB bump
@@ -26,7 +34,14 @@ float OpenQ4ParallaxHeight(vec2 uv, vec2 dx, vec2 dy) {
     if (gParallaxRetailHeight) {
         return textureGrad(bumpMap, uv, dx, dy).r;
     }
+#ifdef VK_PBR_BLEND_LAYER
+    int flags = int(pc.c.x + 0.5);
+    float h0 = (flags & 2048) != 0 ? textureGrad(specularMap, uv, dx, dy).a : 1.0;
+    float h1 = (flags & 1024) != 0 ? textureGrad(blendDataMap, uv, dx, dy).a : 1.0;
+    return mix(h1, h0, gPBRBlendWeight);
+#else
     return textureGrad(specularMap, uv, dx, dy).a;
+#endif
 }
 
 vec3 PBRParallaxTangent(vec3 objectVector) {
@@ -37,7 +52,17 @@ vec3 PBRParallaxTangent(vec3 objectVector) {
 
 // pbrDraw: this draw is a native PBR draw, whose block carries the inputs.
 void PBRParallaxBegin(bool pbrDraw) {
+#ifdef VK_PBR_BLEND_LAYER
+    gPBRBlendWeight = clamp(vVertexColor.r, 0.0, 1.0);
+    float effScale = mix(inter.specularColor.z, inter.celParams.x, gPBRBlendWeight);
+    float effBias = mix(inter.specularColor.w, inter.celParams.y, gPBRBlendWeight);
+    gPBRParallaxParams = vec4(effScale, effBias, inter.celParams.z, inter.celParams.w);
+    gPBRParallax = pbrDraw && effScale > 0.0 && inter.celParams.z > 0.5;
+#else
+    gPBRBlendWeight = 1.0;
+    gPBRParallaxParams = inter.celParams;
     gPBRParallax = pbrDraw && inter.celParams.x > 0.0 && inter.celParams.z > 0.5;
+#endif
     if (!gPBRParallax) {
         return;
     }
@@ -48,7 +73,7 @@ void PBRParallaxBegin(bool pbrDraw) {
     gPBRDataDx = dFdx(vSpecularTexCoord);
     gPBRDataDy = dFdy(vSpecularTexCoord);
     gPBRParallaxHit = OpenQ4ParallaxTrace(vSpecularTexCoord, PBRParallaxTangent(vViewVector),
-        inter.celParams, inter.specularColor, length(vViewVector), gPBRDataDx, gPBRDataDy);
+        gPBRParallaxParams, inter.specularColor, length(vViewVector), gPBRDataDx, gPBRDataDy);
 }
 
 vec4 PBRBumpTexture(sampler2D map, vec2 texCoord) {
@@ -72,13 +97,34 @@ vec4 PBRDataTexture(sampler2D map, vec2 texCoord) {
     return texture(map, texCoord);
 }
 
+float PBRBlendFactor(vec2 dataTexCoord) {
+#ifdef VK_PBR_BLEND_LAYER
+    float w = gPBRBlendWeight;
+    float hb = inter.diffuseColor.w;
+    if (hb > 0.001) {
+        int flags = int(pc.c.x + 0.5);
+        float h0 = (flags & 2048) != 0 ? PBRDataTexture(specularMap, dataTexCoord).a : 0.5;
+        float h1 = (flags & 1024) != 0 ? PBRDataTexture(blendDataMap, dataTexCoord).a : 0.5;
+        float w0 = w > 0.001 ? (h0 * hb + w) : -1.0;
+        float w1 = (1.0 - w) > 0.001 ? (h1 * hb + (1.0 - w)) : -1.0;
+        float ma = max(w0, w1) - max(hb * 0.5, 0.01);
+        float b0 = max(w0 - ma, 0.0);
+        float b1 = max(w1 - ma, 0.0);
+        w = b0 / max(b0 + b1, 1.0e-5);
+    }
+    return w;
+#else
+    return 1.0;
+#endif
+}
+
 // The light's visibility through the height field; 1 without the option.
 float PBRParallaxShadow(vec3 objectLight) {
     if (!gPBRParallax) {
         return 1.0;
     }
     return OpenQ4ParallaxShadow(vSpecularTexCoord, gPBRParallaxHit,
-        PBRParallaxTangent(objectLight), inter.celParams, gPBRDataDx, gPBRDataDy);
+        PBRParallaxTangent(objectLight), gPBRParallaxParams, gPBRDataDx, gPBRDataDy);
 }
 
 // The retail Parallaxbump guide on classic draws (pc.d.x == 0): pc.c.xy carry
@@ -135,23 +181,46 @@ float PBRTransparentAlpha(vec2 albedoTexCoord) {
     return clamp(PBRAlbedoTexture(diffuseMap, albedoTexCoord).a * pc.a.w, 0.0, 1.0);
 }
 
-vec3 PBRDirectNormal(vec2 texCoord) {
-    int encoding = int(pc.c.y + 0.5);
+vec3 PBRDecodeNormalSample(vec4 value, int encoding, float scale) {
     if (encoding == 0) {
         return vec3(0.0, 0.0, 1.0);
     }
-    vec4 value = PBRBumpTexture(bumpMap, texCoord);
     vec3 normal;
     if (encoding == 2) {
-        vec2 xy = (value.rg * 2.0 - 1.0) * pc.d.w;
+        vec2 xy = (value.rg * 2.0 - 1.0) * scale;
         normal = vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
     } else {
         normal = (encoding == 3 ? value.rgb : value.agb) * 2.0 - 1.0;
-        normal.xy *= pc.d.w;
+        normal.xy *= scale;
     }
     float lengthSquared = dot(normal, normal);
     return lengthSquared > 1.0e-8
         ? normal * inversesqrt(lengthSquared) : vec3(0.0, 0.0, 1.0);
+}
+
+vec3 PBRDirectNormal(vec2 texCoord) {
+    int encoding = int(pc.c.y + 0.5);
+    vec3 n0 = PBRDecodeNormalSample(PBRBumpTexture(bumpMap, texCoord), encoding, pc.d.w);
+#ifdef VK_PBR_BLEND_LAYER
+    int flags = int(pc.c.x + 0.5);
+    int blendEncoding = (flags >> 8) & 3;
+    vec3 n1 = PBRDecodeNormalSample(PBRBumpTexture(blendNormalMap, texCoord),
+        blendEncoding, inter.flatDiffuseParams.z);
+    float w = PBRBlendFactor(vSpecularTexCoord);
+    return SafeNormalize(mix(n1, n0, w));
+#else
+    return n0;
+#endif
+}
+
+vec3 PBRSampleAlbedo(vec2 texCoord, float blendW) {
+    vec3 a0 = PBRAlbedoTexture(diffuseMap, texCoord).rgb;
+#ifdef VK_PBR_BLEND_LAYER
+    vec3 a1 = PBRAlbedoTexture(blendAlbedoMap, texCoord).rgb;
+    return mix(a1, a0, blendW);
+#else
+    return a0;
+#endif
 }
 
 // SSAO occludes indirect light only, as the lesser of its occlusion and the
@@ -222,8 +291,14 @@ vec3 PBRUniformEnvironmentLight(vec3 irradiance, vec3 albedo, float metallic, fl
 
 vec3 EvaluatePBRDirect(vec3 localNormal, vec2 albedoTexCoord,
         vec2 dataTexCoord, float shadowFactor) {
+    float blendW = PBRBlendFactor(dataTexCoord);
+#ifdef VK_PBR_BLEND_LAYER
+    vec3 vertexTint = vec3(1.0);
+#else
+    vec3 vertexTint = vVertexColor;
+#endif
     // Color uses sRGB storage and decodes before filtering. Data stays linear.
-    vec3 albedo = PBRAlbedoTexture(diffuseMap, albedoTexCoord).rgb;
+    vec3 albedo = PBRSampleAlbedo(albedoTexCoord, blendW);
     int dataFlags = int(pc.c.x + 0.5);
     vec2 materialData = vec2(1.0);
     float aoTexel = 1.0;
@@ -240,11 +315,27 @@ vec3 EvaluatePBRDirect(vec3 localNormal, vec2 albedoTexCoord,
         }
     }
     float metallic = clamp(materialData.x * pc.d.y, 0.0, 1.0);
+    float rawRoughness = materialData.y * pc.d.z;
+    float aoValue = clamp(aoTexel * pc.b.x, 0.0, 1.0);
+#ifdef VK_PBR_BLEND_LAYER
+    float m1 = inter.flatDiffuseParams.x;
+    float r1 = inter.flatDiffuseParams.y;
+    float ao1 = inter.flatDiffuseParams.w;
+    if ((dataFlags & 128) != 0) {
+        vec3 orm1 = PBRDataTexture(blendDataMap, dataTexCoord).rgb;
+        ao1 *= orm1.r;
+        r1 *= orm1.g;
+        m1 *= orm1.b;
+    }
+    metallic = mix(clamp(m1, 0.0, 1.0), metallic, blendW);
+    rawRoughness = mix(r1, rawRoughness, blendW);
+    aoValue = mix(clamp(ao1, 0.0, 1.0), aoValue, blendW);
+#endif
     vec3 radiance = PBRClassicLightIrradianceColor(
         textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb
         * textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb
         * inter.diffuseColor.rgb) * shadowFactor;
-    float roughness = PBRRoughness(materialData.y * pc.d.z);
+    float roughness = PBRRoughness(rawRoughness);
     // A flat tangent-space normal still varies across a curved surface.
     // Measure the final normal in object space; rigid model rotation leaves
     // this variance unchanged. The three interaction variants share the same
@@ -268,10 +359,10 @@ vec3 EvaluatePBRDirect(vec3 localNormal, vec2 albedoTexCoord,
         // of the roughness map for this light stage only (flag 16), which
         // then leaves the scalar roughness.
         if ((dataFlags & 16) != 0) {
-            aoTexel = PBRDataTexture(specularMap, dataTexCoord).r;
+            aoValue = clamp(PBRDataTexture(specularMap, dataTexCoord).r * pc.b.x, 0.0, 1.0);
         }
         return PBRDisplayOutput(PBRUniformEnvironmentLight(radiance, albedo, metallic, roughness,
-            PBRScreenAO(clamp(aoTexel * pc.b.x, 0.0, 1.0), dataFlags), objectNormal, viewDir, vPBRNormal) * vVertexColor);
+            PBRScreenAO(aoValue, dataFlags), objectNormal, viewDir, vPBRNormal) * vertexTint);
     }
     vec3 lightDir = SafeNormalize(vLightVector);
     vec3 halfDir = SafeNormalize(lightDir + viewDir);
@@ -294,6 +385,6 @@ vec3 EvaluatePBRDirect(vec3 localNormal, vec2 albedoTexCoord,
         * albedo * (1.0 / 3.14159265);
     // Authored AO modulates indirect irradiance, never this direct light.
     // The parallax self-shadow is direct visibility, like the shadow factor.
-    return PBRDisplayOutput((diffuse + specular) * radiance * ndotl * vVertexColor
+    return PBRDisplayOutput((diffuse + specular) * radiance * ndotl * vertexTint
         * PBRParallaxShadow(vLightVector));
 }
