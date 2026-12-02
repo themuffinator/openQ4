@@ -2757,6 +2757,9 @@ void idPlayer::PrecacheHudPresentation( void ) {
 		if ( hud_damageNumbers.GetInteger() > DAMAGENUMBERS_OFF ) {
 			uiManager->PrecacheHudPrimitives( "native/damage-numbers" );
 		}
+		if ( hud_scorePlums.GetBool() ) {
+			uiManager->PrecacheHudPrimitives( "native/score-plums" );
+		}
 	}
 }
 

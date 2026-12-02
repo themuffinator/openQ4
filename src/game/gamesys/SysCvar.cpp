@@ -288,6 +288,7 @@ idCVar hud_inputColor(				"hud_inputColor",			"1 0 0",		CVAR_GAME | CVAR_ARCHIVE
 idCVar hud_damageNumbers(			"hud_damageNumbers",		"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER, "floating damage numbers over the players you hit: 0 off, 1 opponents only, 2 all damage you deal including team mates and yourself", 0, 2 );
 idCVar hud_damageNumberStyle(		"hud_damageNumberStyle",	"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER, "damage number colouring: 1 white through red across the damage range, 2 one colour per damage band, 3 one colour per weapon", 1, 3 );
 idCVar hud_damageNumberScale(		"hud_damageNumberScale",	"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT, "damage number size multiplier", 0.25f, 4.0f );
+idCVar hud_scorePlums(				"hud_scorePlums",			"1",			CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL, "floating Quake III Arena style score plums when you earn or lose points in multiplayer" );
 
 // Crosshair hit marker.  Four angled marks bloom out of the crosshair and fade
 // on every hit the player lands, sized by how much the hit was worth.  It

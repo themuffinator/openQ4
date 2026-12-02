@@ -18,6 +18,7 @@
 #include "mp/Buying.h"
 #include "mp/Modifiers.h"
 #include "mp/HitFeedback.h"
+#include "mp/ScorePlums.h"
 #include "mp/HitSounds.h"
 #include "mp/Locations.h"
 #include "mp/TeamInfo.h"
@@ -2065,6 +2066,8 @@ public:
 	// openQ4: live damage numbers for the local view.  Client side only, but
 	// a listen server host stages into the same slab.
 	rvDamageNumbers			damageNumbers;
+	// openQ4: Quake III Arena style score plums for the local view.
+	rvScorePlums			scorePlums;
 	// openQ4 (MP-15): landmark place names, team mates beyond the snapshot and
 	// the item timers the server admits this client to
 	rvMapLocations			locations;

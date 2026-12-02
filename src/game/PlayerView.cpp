@@ -759,6 +759,7 @@ void idPlayerView::SingleView( idUserInterface *hud, const renderView_t *view, i
 		// HUD proper takes the foreground
 		if ( gameLocal.isMultiplayer ) {
 			gameLocal.mpGame.damageNumbers.Draw( view );
+			gameLocal.mpGame.scorePlums.Draw( view );
 		}
 
 		if ( !gameLocal.isMultiplayer ) {

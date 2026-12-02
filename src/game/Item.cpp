@@ -2413,8 +2413,10 @@ bool rvItemCTFFlag::GiveToPlayer( idPlayer* player, bool updateHud ) {
 		// If the flag was dropped, return it		
 		if ( dropped ) {
 			// openQ4: the Classic ruleset pays Threewave CTF's recovery bonus
-			if ( !rvClassicRules::AwardFlagReturn( player ) ) {
+			const idVec3 flagOrigin = GetPhysics()->GetAbsBounds().GetCenter();
+			if ( !rvClassicRules::AwardFlagReturn( player, &flagOrigin ) ) {
 				gameLocal.mpGame.AddPlayerTeamScore( player, 2 );
+				rvScorePlums::ServerSend( player, flagOrigin, 2 );
 			}
 			statManager->FlagReturned( player );
 			ResetFlag ( teamPowerup );
@@ -2489,6 +2491,7 @@ bool rvItemCTFFlag::Pickup( idPlayer *player ) {
 	// openQ4: Threewave CTF gives nothing for lifting the flag
 	if ( !rvClassicRules::AwardFlagPickup( player ) ) {
 		gameLocal.mpGame.AddPlayerTeamScore( player, 1 );
+		rvScorePlums::ServerSend( player, GetPhysics()->GetAbsBounds().GetCenter(), 1 );
 	}
 
 	if( gameLocal.gameType == GAME_CTF || gameLocal.gameType == GAME_ARENA_CTF ) { 

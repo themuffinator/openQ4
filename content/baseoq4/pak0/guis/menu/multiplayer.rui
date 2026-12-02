@@ -177,6 +177,7 @@
   "cvar.cl_player_outline_width": {"type": "string", "initial": "", "cvar": "cl_player_outline_width"},
   "cvar.hud_hitSound": {"type": "number", "initial": 0, "cvar": "hud_hitSound"},
   "cvar.g_announcer": {"type": "number", "initial": 0, "cvar": "g_announcer"},
+  "cvar.hud_scorePlums": {"type": "boolean", "initial": false, "cvar": "hud_scorePlums"},
   "cvar.hud_crosshairNames": {"type": "number", "initial": 0, "cvar": "hud_crosshairNames"},
   "cvar.hud_crosshairAmmo": {"type": "boolean", "initial": false, "cvar": "hud_crosshairAmmo"},
   "cvar.hud_itemTimers": {"type": "boolean", "initial": false, "cvar": "hud_itemTimers"},
@@ -431,6 +432,11 @@
    "operation": "settings.player.set",
    "input": "number",
    "arguments": {"cvar": "g_announcer", "value": {"input": "value"}}
+  },
+  "set.hud_scorePlums": {
+   "operation": "settings.player.set",
+   "input": "boolean",
+   "arguments": {"cvar": "hud_scorePlums", "value": {"input": "value"}}
   },
   "set.hud_crosshairNames": {
    "operation": "settings.player.set",
@@ -6761,6 +6767,12 @@
   {
    "id": "setup-announcer.tab",
    "node": "setup-announcer",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.tab"}, 3]}, "block", "none"]}
+  },
+  {
+   "id": "setup-scoreplums.tab",
+   "node": "setup-scoreplums",
    "property": "display",
    "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "setup.tab"}, 3]}, "block", "none"]}
   },
@@ -28393,6 +28405,338 @@
       ]
      },
      {"op": "*", "args": [22.0, {"state": "view.text"}]}
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-head.width",
+   "node": "setup-scoreplums-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 579.0, 161.0]}
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 579.0, 161.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-head.height",
+   "node": "setup-scoreplums-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "select",
+        "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}, 45.0]
+       }
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}, 45.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums.height",
+   "node": "setup-scoreplums",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "select",
+        "args": [
+         {"op": ">", "args": [{"state": "view.text"}, 1]},
+         {
+          "op": "+",
+          "args": [{"op": "*", "args": [22.5, {"state": "view.text"}]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}]
+         },
+         45.0
+        ]
+       }
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [22.5, {"state": "view.text"}]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}]
+       },
+       45.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-focus.height",
+   "node": "setup-scoreplums-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": ">", "args": [{"state": "view.text"}, 1]},
+     {
+      "op": "+",
+      "args": [{"op": "*", "args": [22.5, {"state": "view.text"}]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}]
+     },
+     45.0
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-box.left",
+   "node": "setup-scoreplums-box",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 190.0]}
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 190.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-box.top",
+   "node": "setup-scoreplums-box",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "select",
+        "args": [
+         {"op": ">", "args": [{"state": "view.text"}, 1]},
+         {
+          "op": "+",
+          "args": [
+           {"op": "+", "args": [-7.0, {"op": "*", "args": [22.5, {"state": "view.text"}]}]},
+           {"op": "*", "args": [11.25, {"state": "view.text"}]}
+          ]
+         },
+         15.5
+        ]
+       }
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [22.5, {"state": "view.text"}]}]},
+         {"op": "*", "args": [11.25, {"state": "view.text"}]}
+        ]
+       },
+       15.5
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-checked.left",
+   "node": "setup-scoreplums-checked",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 190.0]}
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 190.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.setup-scoreplums-checked.top",
+   "node": "setup-scoreplums-checked",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       {
+        "op": "select",
+        "args": [
+         {"op": ">", "args": [{"state": "view.text"}, 1]},
+         {
+          "op": "+",
+          "args": [
+           {"op": "+", "args": [-7.0, {"op": "*", "args": [22.5, {"state": "view.text"}]}]},
+           {"op": "*", "args": [11.25, {"state": "view.text"}]}
+          ]
+         },
+         15.5
+        ]
+       }
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [22.5, {"state": "view.text"}]}]},
+         {"op": "*", "args": [11.25, {"state": "view.text"}]}
+        ]
+       },
+       15.5
+      ]
+     }
     ]
    }
   },
@@ -86866,6 +87210,474 @@
    }
   },
   {
+   "id": "tall.setup-scoreplums.width",
+   "node": "setup-scoreplums",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       612.0
+      ]
+     },
+     612.0
+    ]
+   }
+  },
+  {
+   "id": "tall.setup-scoreplums-focus.transform",
+   "node": "setup-scoreplums-focus",
+   "property": "transform",
+   "value": [
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "*",
+       "args": [
+        {
+         "op": "-",
+         "args": [
+          {
+           "op": "max",
+           "args": [
+            1,
+            {
+             "op": "min",
+             "args": [
+              1.3185,
+              {
+               "op": "/",
+               "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+              }
+             ]
+            }
+           ]
+          },
+          1
+         ]
+        },
+        {"op": "*", "args": [0.5, 4]}
+       ]
+      },
+      0
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "*",
+       "args": [
+        {
+         "op": "-",
+         "args": [
+          {
+           "op": "max",
+           "args": [
+            1,
+            {
+             "op": "min",
+             "args": [
+              1.3185,
+              {
+               "op": "/",
+               "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+              }
+             ]
+            }
+           ]
+          },
+          1
+         ]
+        },
+        {
+         "op": "*",
+         "args": [
+          0.5,
+          {
+           "op": "select",
+           "args": [
+            {"op": ">", "args": [{"state": "view.text"}, 1]},
+            {
+             "op": "+",
+             "args": [{"op": "*", "args": [22.5, {"state": "view.text"}]}, {"op": "*", "args": [22.5, {"state": "view.text"}]}]
+            },
+            45.0
+           ]
+          }
+         ]
+        }
+       ]
+      },
+      0
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "max",
+       "args": [
+        1,
+        {
+         "op": "min",
+         "args": [
+          1.3185,
+          {
+           "op": "/",
+           "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+          }
+         ]
+        }
+       ]
+      },
+      1
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "max",
+       "args": [
+        1,
+        {
+         "op": "min",
+         "args": [
+          1.3185,
+          {
+           "op": "/",
+           "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+          }
+         ]
+        }
+       ]
+      },
+      1
+     ]
+    },
+    0
+   ]
+  },
+  {
+   "id": "tall.setup-scoreplums-head.left",
+   "node": "setup-scoreplums-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       21
+      ]
+     },
+     21
+    ]
+   }
+  },
+  {
+   "id": "tall.setup-scoreplums-label.font-size",
+   "node": "setup-scoreplums-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       14
+      ]
+     },
+     14
+    ]
+   }
+  },
+  {
+   "id": "tall.setup-scoreplums-label.line-height",
+   "node": "setup-scoreplums-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       13.0
+      ]
+     },
+     13.0
+    ]
+   }
+  },
+  {
+   "id": "tall.setup-scoreplums-box.transform",
+   "node": "setup-scoreplums-box",
+   "property": "transform",
+   "value": [
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "*",
+       "args": [
+        {
+         "op": "-",
+         "args": [
+          {
+           "op": "max",
+           "args": [
+            1,
+            {
+             "op": "min",
+             "args": [
+              1.3185,
+              {
+               "op": "/",
+               "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+              }
+             ]
+            }
+           ]
+          },
+          1
+         ]
+        },
+        {"op": "*", "args": [0.5, 14]}
+       ]
+      },
+      0
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "*",
+       "args": [
+        {
+         "op": "-",
+         "args": [
+          {
+           "op": "max",
+           "args": [
+            1,
+            {
+             "op": "min",
+             "args": [
+              1.3185,
+              {
+               "op": "/",
+               "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+              }
+             ]
+            }
+           ]
+          },
+          1
+         ]
+        },
+        {"op": "*", "args": [0.5, 14]}
+       ]
+      },
+      0
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "max",
+       "args": [
+        1,
+        {
+         "op": "min",
+         "args": [
+          1.3185,
+          {
+           "op": "/",
+           "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+          }
+         ]
+        }
+       ]
+      },
+      1
+     ]
+    },
+    {
+     "op": "select",
+     "args": [
+      {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+      {
+       "op": "max",
+       "args": [
+        1,
+        {
+         "op": "min",
+         "args": [
+          1.3185,
+          {
+           "op": "/",
+           "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+          }
+         ]
+        }
+       ]
+      },
+      1
+     ]
+    },
+    0
+   ]
+  },
+  {
+   "id": "tall.setup-scoreplums-checked.width",
+   "node": "setup-scoreplums-checked",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       14
+      ]
+     },
+     14
+    ]
+   }
+  },
+  {
+   "id": "tall.setup-scoreplums-checked.height",
+   "node": "setup-scoreplums-checked",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 1.0]},
+     {
+      "op": "*",
+      "args": [
+       {
+        "op": "max",
+        "args": [
+         1,
+         {
+          "op": "min",
+          "args": [
+           1.3185,
+           {
+            "op": "/",
+            "args": [{"op": "+", "args": [-490.0, {"op": "/", "args": [960.0, {"state": "view.aspect"}]}]}, 674.0]
+           }
+          ]
+         }
+        ]
+       },
+       14
+      ]
+     },
+     14
+    ]
+   }
+  },
+  {
    "id": "tall.setup-crosshairnames.width",
    "node": "setup-crosshairnames",
    "property": "width",
@@ -103664,6 +104476,150 @@
     },
     {
      "node": "setup-announcer-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-scoreplums.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "setup-scoreplums-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "setup-scoreplums-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "setup-scoreplums-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-scoreplums.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "setup-scoreplums-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-scoreplums.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "setup-scoreplums-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-scoreplums.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "setup-scoreplums-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "setup-scoreplums.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "setup-scoreplums-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "setup-scoreplums-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -155579,6 +156535,238 @@
             "lineStep": 22.0,
             "minimumThumb": 24
            }
+          }
+         },
+         {
+          "id": "setup-scoreplums",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "none"},
+           "width": {"type": "length", "value": 612.0, "unit": "dp"},
+           "height": {"type": "length", "value": 45.0, "unit": "dp"},
+           "opacity": {"type": "number", "value": 1},
+           "flex-shrink": {"type": "number", "value": 0},
+           "left": {"type": "length", "value": 0, "unit": "dp"},
+           "top": {"type": "length", "value": 0, "unit": "dp"}
+          },
+          "children": [
+           {
+            "id": "setup-scoreplums-plate",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"}
+            },
+            "paths": [
+             {
+              "id": "plate",
+              "commands": [
+               {
+                "id": "p0",
+                "op": "move",
+                "points": [[{"fraction": 0.00980392156862745}, {"fraction": 0.022222222222222223}]]
+               },
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.022222222222222223}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.9777777777777777}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9777777777777777}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.15555555555555556}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+               "widthDp": 1,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "setup-scoreplums-wash",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 100, "unit": "%"},
+             "height": {"type": "length", "value": 100, "unit": "%"},
+             "opacity": {"type": "number", "value": 0}
+            },
+            "paths": [
+             {
+              "id": "wash",
+              "commands": [
+               {
+                "id": "p0",
+                "op": "move",
+                "points": [[{"fraction": 0.00980392156862745}, {"fraction": 0.022222222222222223}]]
+               },
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.022222222222222223}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.9777777777777777}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9777777777777777}]]},
+               {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.15555555555555556}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {
+               "type": "linear",
+               "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+               "to": [{"fraction": 1}, {"fraction": 0.0}],
+               "stops": [
+                {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "id": "setup-scoreplums-focus",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 0, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 4, "unit": "dp"},
+             "height": {"type": "length", "value": 45.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 0},
+             "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
+            },
+            "paths": [
+             {
+              "id": "rail",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.15555555555555556}]]},
+               {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.022222222222222223}]]},
+               {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9777777777777777}]]},
+               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9777777777777777}]]},
+               {"id": "close", "op": "close"}
+              ],
+              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+             }
+            ]
+           },
+           {
+            "id": "setup-scoreplums-head",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 21, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 161.0, "unit": "dp"},
+             "height": {"type": "length", "value": 45.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "flex"},
+             "flex-direction": {"type": "keyword", "value": "row"},
+             "align-items": {"type": "keyword", "value": "center"}
+            },
+            "children": [
+             {
+              "id": "setup-scoreplums-label",
+              "type": "text",
+              "properties": {
+               "text": {"type": "text", "value": "#str_233998"},
+               "position": {"type": "keyword", "value": "relative"},
+               "display": {"type": "keyword", "value": "block"},
+               "flex-shrink": {"type": "number", "value": 1},
+               "min-width": {"type": "length", "value": 0, "unit": "dp"},
+               "font-family": {"type": "font", "value": "lowpixel"},
+               "font-size": {"type": "length", "value": 14, "unit": "dp"},
+               "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+               "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+               "white-space": {"type": "keyword", "value": "normal"},
+               "overflow": {"type": "keyword", "value": "hidden"}
+              }
+             }
+            ]
+           },
+           {
+            "id": "setup-scoreplums-box",
+            "type": "vector",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 190.0, "unit": "dp"},
+             "top": {"type": "length", "value": 15.5, "unit": "dp"},
+             "width": {"type": "length", "value": 14, "unit": "dp"},
+             "height": {"type": "length", "value": 14, "unit": "dp"},
+             "transform": {"type": "transform", "unit": "dp", "value": [0, 0, 1, 1, 0]}
+            },
+            "paths": [
+             {
+              "id": "box",
+              "commands": [
+               {"id": "p0", "op": "move", "points": [[0.75, 0.75]]},
+               {"id": "p1", "op": "line", "points": [[13.25, 0.75]]},
+               {"id": "p2", "op": "line", "points": [[13.25, 13.25]]},
+               {"id": "p3", "op": "line", "points": [[0.75, 13.25]]},
+               {"id": "close", "op": "close"}
+              ],
+              "stroke": {
+               "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+               "widthDp": 1.5,
+               "minimumPixels": 1,
+               "join": "miter",
+               "cap": "butt"
+              }
+             }
+            ]
+           },
+           {
+            "id": "setup-scoreplums-checked",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 190.0, "unit": "dp"},
+             "top": {"type": "length", "value": 15.5, "unit": "dp"},
+             "width": {"type": "length", "value": 14, "unit": "dp"},
+             "height": {"type": "length", "value": 14, "unit": "dp"},
+             "display": {"type": "keyword", "value": "none"}
+            },
+            "children": [
+             {
+              "id": "setup-scoreplums-mark",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "mark",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.25}, {"fraction": 0.25}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.25}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.75}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.75}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+               }
+              ]
+             }
+            ]
+           }
+          ],
+          "control": {
+           "role": "toggle",
+           "label": "#str_233998",
+           "action": "set.hud_scorePlums",
+           "value": {"state": "cvar.hud_scorePlums"},
+           "states": {
+            "default": "setup-scoreplums.default",
+            "hover": "setup-scoreplums.hover",
+            "focus": "setup-scoreplums.focus",
+            "pressed": "setup-scoreplums.pressed",
+            "disabled": "setup-scoreplums.disabled"
+           },
+           "parts": {"checked": "setup-scoreplums-checked"}
           }
          },
          {

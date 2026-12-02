@@ -11027,6 +11027,7 @@ void idMultiplayerGame::Clear() {
 	memset( &switchThrottle, 0, sizeof( switchThrottle ) );
 	voiceChatThrottle = 0;
 	damageNumbers.Clear();
+	scorePlums.Clear();
 	rvHitSounds::Clear();
 	cosmeticForcedModels = -1;
 	clientOptionsGui = NULL;
@@ -11357,6 +11358,7 @@ void idMultiplayerGame::FlagCaptured( idPlayer *player ) {
 		// openQ4: the Classic ruleset pays Threewave CTF's capture, team and assist bonuses
 		if ( !rvClassicRules::AwardCapture( player ) ) {
 			AddPlayerTeamScore( player, 5 );
+			rvScorePlums::ServerSend( player, player->GetPhysics()->GetAbsBounds().GetCenter(), 5 );
 		}
 		
 // RITUAL BEGIN
@@ -13568,29 +13570,39 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 		idPlayer::NoteSpectatorAutoFollowKill( killer != NULL ? killer->entityNumber : -1, dead->entityNumber );
 	}
 
+	const idVec3 plumOrigin = dead != NULL ? dead->GetPhysics()->GetAbsBounds().GetCenter() : vec3_origin;
+
 	if ( killer ) {
 		if ( gameLocal.IsTeamGame() ) {
 			if ( killer == dead || killer->team == dead->team ) {
 				// suicide or teamkill
+				idPlayer *penalized = ( killer == dead ) ? dead : killer;
 
 				// in flag games, we subtract suicides from team-score rather than player score, which is the true
 				// kill count
 				if( gameLocal.IsFlagGameType() ) {
-					AddPlayerTeamScore( killer == dead ? dead : killer, -1 );
+					AddPlayerTeamScore( penalized, -1 );
 				} else {
-					AddPlayerScore( killer == dead ? dead : killer, -1 );
+					AddPlayerScore( penalized, -1 );
 				}
+				rvScorePlums::ServerSend( penalized, plumOrigin, -1 );
 
 			} else {
 				// mark a kill
+				int killPoints = 1;
 				AddPlayerScore( killer, 1 );
-			}
-			
-			// additional CTF points (openQ4: the Classic ruleset pays Threewave CTF's frag bonuses instead)
-			if( gameLocal.IsFlagGameType() && !rvClassicRules::AwardFragBonuses( dead, killer ) ) {
-				if( dead->PowerUpActive( killer->team ? POWERUP_CTF_STROGGFLAG : POWERUP_CTF_MARINEFLAG ) ) {
-					AddPlayerTeamScore( killer, 2 );
+
+				// additional CTF points (openQ4: the Classic ruleset pays Threewave CTF's frag bonuses instead)
+				if( gameLocal.IsFlagGameType() ) {
+					int ctfBonus = 0;
+					if ( rvClassicRules::AwardFragBonuses( dead, killer, &ctfBonus ) ) {
+						killPoints += ctfBonus;
+					} else if( dead->PowerUpActive( killer->team ? POWERUP_CTF_STROGGFLAG : POWERUP_CTF_MARINEFLAG ) ) {
+						AddPlayerTeamScore( killer, 2 );
+						killPoints += 2;
+					}
 				}
+				rvScorePlums::ServerSend( killer, plumOrigin, killPoints );
 			}
 			if( gameLocal.gameType == GAME_TDM ) {
 				if ( killer == dead || killer->team == dead->team ) {
@@ -13605,7 +13617,9 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 			if( gameLocal.gameType != GAME_TOURNEY || ((rvTourneyGameState*)gameState)->GetArena( killer->GetArena() ).GetState() != AS_WARMUP ) {
 				// openQ4: under Quad Hog only the hog's frags and the frag on the hog score
 				if ( QuadHogFragScores( killer, dead ) ) {
-					AddPlayerScore( killer, ( killer == dead ) ? -1 : 1 );
+					const int delta = ( killer == dead ) ? -1 : 1;
+					AddPlayerScore( killer, delta );
+					rvScorePlums::ServerSend( killer, plumOrigin, delta );
 				}
 				if ( HasModifier( MPMOD_QUADHOG ) ) {
 					common->DPrintf( "Quad Hog: client %d killed client %d, hog %d: %s\n", killer->entityNumber, dead->entityNumber,
@@ -13628,6 +13642,7 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 		} else {
 			AddPlayerScore( dead, -1 );
 		}
+		rvScorePlums::ServerSend( dead, plumOrigin, -1 );
 
 		if( gameLocal.gameType == GAME_TOURNEY ) {
 			AddPlayerTeamScore( dead, -1 );

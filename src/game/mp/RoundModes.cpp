@@ -145,6 +145,7 @@ void rvClanArenaGameState::PlayerDamage( idPlayer* attacker, idPlayer* victim, i
 	if ( award > 0 ) {
 		damageResidue[ index ] -= award * CA_DAMAGE_PER_SCORE;
 		gameLocal.mpGame.AddPlayerScore( attacker, award );
+		rvScorePlums::ServerSend( attacker, victim->GetPhysics()->GetAbsBounds().GetCenter(), award );
 	}
 }
 
@@ -379,6 +380,7 @@ void rvFreezeTagGameState::ThawPlayer( idPlayer* frozen, idPlayer* thawer ) {
 
 	if ( thawer != NULL ) {
 		gameLocal.mpGame.AddPlayerScore( thawer, 1 );
+		rvScorePlums::ServerSend( thawer, frozen->GetPhysics()->GetAbsBounds().GetCenter(), 1 );
 		// "%s thawed %s" - the team wants to know who came back, not just who did it
 		gameLocal.mpGame.CenterPrintTeam( frozen->team, "#str_41353",
 			idMultiplayerGame::CPARM_CLIENT, thawer->entityNumber,

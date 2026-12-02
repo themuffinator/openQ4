@@ -251,6 +251,7 @@ extern idCVar	hud_inputColor;
 extern idCVar	hud_damageNumbers;
 extern idCVar	hud_damageNumberStyle;
 extern idCVar	hud_damageNumberScale;
+extern idCVar	hud_scorePlums;
 extern idCVar	hud_hitMarker;
 extern idCVar	hud_hitMarkerScale;
 extern idCVar	hud_crosshairHitFlash;

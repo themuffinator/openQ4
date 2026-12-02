@@ -12,8 +12,8 @@ layouts unless it says otherwise.
 
 Set the HUD options and how you spectate in the menus, on **Multiplayer →
 Player Setup → HUD**, or in a match on the in-match menu's **Settings → HUD**:
-**Hit Sound**, **Announcer**, **Crosshair Names**, **Crosshair Ammo**, **Item Timers**,
-**Team Locations**, **Local Clock**, **Spectator Speed** and **Follow View**.
+**Hit Sound**, **Announcer**, **Score Plums**, **Crosshair Names**, **Crosshair Ammo**,
+**Item Timers**, **Team Locations**, **Local Clock**, **Spectator Speed** and **Follow View**.
 Your weapon order is on **Player Setup → Player → Weapon Order** and the
 in-match **Settings → Player**. Everything else here, and the same settings,
 can be typed in the console (`~`) or put in your `autoexec.cfg`. They are
@@ -62,6 +62,21 @@ of the spot you are standing on.
 
 As a spectator, openQ4's announcer tells you which team scored, took a flag
 or won. A tied team match is called a draw with either announcer.
+
+## Score plums
+
+**Score Plums** (`hud_scorePlums`, on by default) replicates Quake III Arena's
+floating score indicators in multiplayer. Whenever you earn or lose points in a
+live match—frags, carrier kills, flag captures, returns and assists, assault
+points, Clan Arena damage points, Freeze Tag thaws, Horde kills, or penalties—the
+point delta (`+1`, `+3`, `+5`, `-1`, and so on) floats upward from the spot where
+the points were scored over four seconds and fades out over the last second.
+
+- Only you (and spectators following your view) see your score plums.
+- Score plums are hidden during warmup and countdown unless the server turns on
+  `si_warmupScoring 1`.
+- Turn them off on **Player Setup → HUD**, in-match **Settings → HUD**, or with
+  `hud_scorePlums 0`.
 
 ## Hit sounds by damage
 

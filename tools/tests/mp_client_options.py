@@ -189,8 +189,9 @@ def check_messages() -> None:
     enum = local[local.index("GAME_UNRELIABLE_MESSAGE_EVENT,"):]
     enum = enum[:enum.index("};")]
     names = re.findall(r"GAME_UNRELIABLE_MESSAGE_\w+", enum)
-    require(names[-4:] == ["GAME_UNRELIABLE_MESSAGE_HITINFO", "GAME_UNRELIABLE_MESSAGE_TEAMINFO",
-                           "GAME_UNRELIABLE_MESSAGE_ITEMTIMERS", "GAME_UNRELIABLE_MESSAGE_COUNT"],
+    hitinfo = names.index("GAME_UNRELIABLE_MESSAGE_HITINFO")
+    require(names[hitinfo:hitinfo + 3] == ["GAME_UNRELIABLE_MESSAGE_HITINFO", "GAME_UNRELIABLE_MESSAGE_TEAMINFO",
+                                           "GAME_UNRELIABLE_MESSAGE_ITEMTIMERS"] and names[-1] == "GAME_UNRELIABLE_MESSAGE_COUNT",
             "the two messages are appended after HITINFO: the ordinals are the wire format")
     network = read("src/game/Game_network.cpp")
     process = function_body(network, "void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg )")

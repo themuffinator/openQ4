@@ -193,6 +193,12 @@ seta hud_damageNumberStyle 2
 seta hud_damageNumberScale 1.25
 ```
 
+### Score plums (multiplayer)
+
+In multiplayer, openQ4 floats Quake III Arena–style score plums (`+1`, `+5`, `-1`, and so on) upward from the spot where you earn or lose points—frags, flag objectives, Freeze Tag thaws, Clan Arena points, and Horde kills—fading out over four seconds. They are visible only to you and spectators following you, and stay hidden during warmup.
+
+- **Score Plums** (`hud_scorePlums`, default `1`): toggle on **Multiplayer → Player Setup → HUD**, in-match **Settings → HUD**, or set `hud_scorePlums 0` in the console to turn them off.
+
 ## Field of view
 
 There is no field-of-view slider in the menus; set it from the console with `g_fov` (default `90`), for example `g_fov 100`. The number is the horizontal angle on a 4:3 screen. On a wider screen openQ4 keeps the same vertical view and shows more at the sides, so you don't need to raise it for widescreen. Multiplayer accepts `90` to `175`. To make sure your value is applied every time, put `set g_fov 100` in your `autoexec.cfg` (see [Input settings](input-settings.md#config-files)).
@@ -356,6 +362,7 @@ All of these are saved automatically. Type them in the console, or put them in a
 | Setting | Default | What it does |
 |---|---:|---|
 | `hud_objectiveMarkers` | `1` | Objective markers for CTF bases, control points and DeadZone zones. |
+| `hud_scorePlums` | `1` | Quake III Arena–style floating score plums when you earn or lose points in multiplayer. |
 | `hud_damageNumbers` | `1` | Damage numbers: `0` off, `1` opponents only, `2` everything you deal. |
 | `hud_damageNumberStyle` | `1` | `1` white to red, `2` colour per damage band, `3` colour per weapon. |
 | `hud_damageNumberScale` | `1` | Damage number size, `0.25` to `4`. |

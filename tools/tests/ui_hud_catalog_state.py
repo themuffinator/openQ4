@@ -57,6 +57,8 @@ STATE_MUTATIONS = (
      "(void)GeneratedHud(source);"),
     ("multiplayer: the damage numbers are not precached", "mp_presentation",
      "if ( hud_damageNumbers.GetInteger() > DAMAGENUMBERS_OFF ) {", "if ( false ) {"),
+    ("multiplayer: the score plums are not precached", "mp_presentation",
+     "if ( hud_scorePlums.GetBool() ) {", "if ( false ) {"),
     ("multiplayer: every player precaches", "mp_presentation",
      "entityNumber != gameLocal.localClientNum ) return;", "false ) return;"),
     ("multiplayer: the stock interface precaches", "mp_presentation",

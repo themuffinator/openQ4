@@ -656,6 +656,14 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **Quake III Arena–style score plums in multiplayer.** Whenever you earn or
+  lose points during a live match—frags, flag captures, returns and carrier
+  bonuses, assault points, Clan Arena points, Freeze Tag thaws, Horde kills, or
+  penalties—the point delta floats upward from where it happened over four
+  seconds and fades out, visible only to you and spectators following your view.
+  Enabled by default (`hud_scorePlums 1`) and toggleable under **Score Plums**
+  on **Multiplayer → Player Setup → HUD** and in-match **Settings → HUD**.
+
 - **Horde co-op wave mode feels sharper, fairer, and more readable.**
   Opening waves now start calm and relaxed—smaller squads arriving at an
   unhurried pace under a gently climbing simultaneous enemy cap—before

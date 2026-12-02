@@ -4060,6 +4060,19 @@ static void Cmd_TestHudOverlays_f(const idCmdArgs& args) {
 	rvHitMarker::Trigger(75,0,HITMARKER_PRECISE);
 }
 
+static void Cmd_TestScorePlum_f( const idCmdArgs &args ) {
+	idPlayer *player = gameLocal.GetLocalPlayer();
+	if ( player == NULL || !gameLocal.CheatsOk() ) {
+		return;
+	}
+	idVec3 origin;
+	idMat3 axis;
+	player->GetViewPos( origin, axis );
+	const int score = args.Argc() > 1 ? atoi( args.Argv( 1 ) ) : 1;
+	const float distance = args.Argc() > 2 ? Max( 16.0f, static_cast<float>( atof( args.Argv( 2 ) ) ) ) : 160.0f;
+	gameLocal.mpGame.scorePlums.Add( origin + axis[ 0 ] * distance, score );
+}
+
 /*
 ==================
 Cmd_TestCrosshair_f
@@ -6166,6 +6179,7 @@ void idGameLocal::InitConsoleCommands( void ) {
 	cmdSystem->AddCommand( "testHitMaterials", Cmd_TestHitMaterials_f, CMD_FL_GAME|CMD_FL_CHEAT, "sample a posed entity's material types and hitscan effects", idGameLocal::ArgCompletion_EntityName );
 	cmdSystem->AddCommand( "testWeaponScope", Cmd_TestWeaponScope_f, CMD_FL_GAME|CMD_FL_CHEAT, "report the current scope and optionally set its zoom state", idCmdSystem::ArgCompletion_Boolean );
 	cmdSystem->AddCommand("testHudOverlays",Cmd_TestHudOverlays_f,CMD_FL_GAME|CMD_FL_CHEAT,"stages damage numbers, hit feedback and one network graph sample without input");
+	cmdSystem->AddCommand("testScorePlum",Cmd_TestScorePlum_f,CMD_FL_GAME|CMD_FL_CHEAT,"stages a multiplayer score plum in front of the view (usage: testScorePlum [score] [distance])");
 	cmdSystem->AddCommand( "testSave",				Cmd_TestSave_f,				CMD_FL_GAME|CMD_FL_CHEAT,	"writes out a test savegame" );
 	cmdSystem->AddCommand( "testModel",				idTestModel::TestModel_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a model", idTestModel::ArgCompletion_TestModel );
 	cmdSystem->AddCommand( "testSkin",				idTestModel::TestSkin_f,			CMD_FL_GAME|CMD_FL_CHEAT,	"tests a skin on an existing testModel", idCmdSystem::ArgCompletion_Decl<DECL_SKIN> );

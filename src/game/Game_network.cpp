@@ -6341,6 +6341,11 @@ void idGameLocal::ProcessUnreliableMessage( const idBitMsg &msg ) {
 			mpGame.itemTimers.ClientReceive( msg );
 			break;
 		}
+		// openQ4: Quake III Arena style score plums
+		case GAME_UNRELIABLE_MESSAGE_SCOREPLUM: {
+			mpGame.scorePlums.ClientReceive( msg );
+			break;
+		}
 #ifdef _USE_VOICECHAT
 		case GAME_UNRELIABLE_MESSAGE_VOICEDATA_SERVER: {
 			mpGame.ReceiveAndPlayVoiceData( msg );

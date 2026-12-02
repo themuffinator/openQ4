@@ -112,9 +112,9 @@ public:
 	// Threewave CTF scoring.  Each returns true when it handled the award, so
 	// the caller skips the stock Quake 4 points.
 	static void				NoteDamage( idPlayer *victim, idPlayer *attacker );
-	static bool				AwardFragBonuses( idPlayer *victim, idPlayer *killer );
+	static bool				AwardFragBonuses( idPlayer *victim, idPlayer *killer, int *awardedBonus = NULL );
 	static bool				AwardFlagPickup( idPlayer *player );
-	static bool				AwardFlagReturn( idPlayer *player );
+	static bool				AwardFlagReturn( idPlayer *player, const idVec3 *plumOrigin = NULL );
 	static bool				AwardCapture( idPlayer *capturer );
 };
 

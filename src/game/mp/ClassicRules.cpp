@@ -779,7 +779,10 @@ void rvClassicRules::NoteDamage( idPlayer *victim, idPlayer *attacker ) {
 rvClassicRules::AwardFragBonuses
 ================
 */
-bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer ) {
+bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer, int *awardedBonus ) {
+	if ( awardedBonus != NULL ) {
+		*awardedBonus = 0;
+	}
 	if ( !ClassicCtfActive() ) {
 		return false;
 	}
@@ -792,6 +795,9 @@ bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer ) {
 	// fragging the enemy flag carrier
 	if ( CarriesFlag( victim ) ) {
 		mp.AddPlayerTeamScore( killer, CLASSIC_CTF_FRAG_CARRIER_BONUS );
+		if ( awardedBonus != NULL ) {
+			*awardedBonus = CLASSIC_CTF_FRAG_CARRIER_BONUS;
+		}
 		classicCtf[ killer->entityNumber ].lastFraggedCarrier = gameLocal.time;
 		// the danger to the carrier is over for everyone on the killer's side
 		for ( int i = 0; i < MAX_CLIENTS; i++ ) {
@@ -807,6 +813,9 @@ bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer ) {
 	const int hurt = classicCtf[ victim->entityNumber ].lastHurtCarrier;
 	if ( hurt && gameLocal.time - hurt < CLASSIC_CTF_CARRIER_DANGER_PROTECT_TIMEOUT && !CarriesFlag( killer ) ) {
 		mp.AddPlayerTeamScore( killer, CLASSIC_CTF_CARRIER_DANGER_PROTECT_BONUS );
+		if ( awardedBonus != NULL ) {
+			*awardedBonus = CLASSIC_CTF_CARRIER_DANGER_PROTECT_BONUS;
+		}
 		return true;
 	}
 
@@ -814,6 +823,9 @@ bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer ) {
 	idEntity *flag = BaseFlag( killer->team );
 	if ( flag != NULL && ( Near( victim, flag, CLASSIC_CTF_TARGET_PROTECT_RADIUS ) || Near( killer, flag, CLASSIC_CTF_ATTACKER_PROTECT_RADIUS ) ) ) {
 		mp.AddPlayerTeamScore( killer, CLASSIC_CTF_FLAG_DEFENSE_BONUS );
+		if ( awardedBonus != NULL ) {
+			*awardedBonus = CLASSIC_CTF_FLAG_DEFENSE_BONUS;
+		}
 		return true;
 	}
 
@@ -826,6 +838,9 @@ bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer ) {
 		}
 		if ( Near( victim, carrier, CLASSIC_CTF_TARGET_PROTECT_RADIUS ) || Near( killer, carrier, CLASSIC_CTF_ATTACKER_PROTECT_RADIUS ) ) {
 			mp.AddPlayerTeamScore( killer, CLASSIC_CTF_CARRIER_PROTECT_BONUS );
+			if ( awardedBonus != NULL ) {
+				*awardedBonus = CLASSIC_CTF_CARRIER_PROTECT_BONUS;
+			}
 		}
 		break;
 	}
@@ -848,11 +863,14 @@ bool rvClassicRules::AwardFlagPickup( idPlayer *player ) {
 rvClassicRules::AwardFlagReturn
 ================
 */
-bool rvClassicRules::AwardFlagReturn( idPlayer *player ) {
+bool rvClassicRules::AwardFlagReturn( idPlayer *player, const idVec3 *plumOrigin ) {
 	if ( !ClassicCtfActive() || !ClientValid( player ) ) {
 		return false;
 	}
 	gameLocal.mpGame.AddPlayerTeamScore( player, CLASSIC_CTF_RECOVERY_BONUS );
+	rvScorePlums::ServerSend( player,
+		plumOrigin != NULL ? *plumOrigin : player->GetPhysics()->GetAbsBounds().GetCenter(),
+		CLASSIC_CTF_RECOVERY_BONUS );
 	classicCtf[ player->entityNumber ].lastReturnedFlag = gameLocal.time;
 	return true;
 }
@@ -868,6 +886,7 @@ bool rvClassicRules::AwardCapture( idPlayer *capturer ) {
 	}
 
 	idMultiplayerGame &mp = gameLocal.mpGame;
+	const idVec3 captureOrigin = capturer->GetPhysics()->GetAbsBounds().GetCenter();
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		idPlayer *p = static_cast<idPlayer *>( gameLocal.entities[ i ] );
 		if ( p == NULL || !p->IsType( idPlayer::GetClassType() ) || p->spectating ) {
@@ -880,13 +899,17 @@ bool rvClassicRules::AwardCapture( idPlayer *capturer ) {
 		}
 		// the capturer takes the capture bonus, team mates the team bonus, and
 		// everyone - the capturer too, as in Threewave - their assists
-		mp.AddPlayerTeamScore( p, ( p == capturer ) ? CLASSIC_CTF_CAPTURE_BONUS : CLASSIC_CTF_TEAM_BONUS );
+		int awarded = ( p == capturer ) ? CLASSIC_CTF_CAPTURE_BONUS : CLASSIC_CTF_TEAM_BONUS;
+		mp.AddPlayerTeamScore( p, awarded );
 		if ( classicCtf[ i ].lastReturnedFlag && gameLocal.time - classicCtf[ i ].lastReturnedFlag < CLASSIC_CTF_RETURN_FLAG_ASSIST_TIMEOUT ) {
 			mp.AddPlayerTeamScore( p, CLASSIC_CTF_RETURN_FLAG_ASSIST_BONUS );
+			awarded += CLASSIC_CTF_RETURN_FLAG_ASSIST_BONUS;
 		}
 		if ( classicCtf[ i ].lastFraggedCarrier && gameLocal.time - classicCtf[ i ].lastFraggedCarrier < CLASSIC_CTF_FRAG_CARRIER_ASSIST_TIMEOUT ) {
 			mp.AddPlayerTeamScore( p, CLASSIC_CTF_FRAG_CARRIER_ASSIST_BONUS );
+			awarded += CLASSIC_CTF_FRAG_CARRIER_ASSIST_BONUS;
 		}
+		rvScorePlums::ServerSend( p, captureOrigin, awarded );
 	}
 	return true;
 }

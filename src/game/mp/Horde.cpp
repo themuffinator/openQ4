@@ -1197,6 +1197,7 @@ void rvHordeGameState::AwardRound( int winningTeam ) {
 		gameLocal.mpGame.AddPlayerWin( p, 1 );
 		if ( survivalBonus > 0 && waveKills[ i ] > 0 && waveDeaths[ i ] == 0 ) {
 			gameLocal.mpGame.AddPlayerScore( p, survivalBonus );
+			rvScorePlums::ServerSend( p, p->GetPhysics()->GetAbsBounds().GetCenter(), survivalBonus );
 			gameLocal.mpGame.CenterPrint( i, "#str_41465", idMultiplayerGame::CPARM_INT, roundNumber,
 				idMultiplayerGame::CPARM_INT, survivalBonus );
 			gameLocal.mpGame.AnnounceTo( i, AS_HORDE_FLAWLESS );	// openQ4
@@ -3962,7 +3963,9 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 		}
 		const int basePoints = record->boss >= 0 ? 10 : ( record->champion ? 3 : 1 );
 		const int bonusPoints = horde::MomentumScoreBonus( momentum, g_hordeStreakScoreBonus.GetInteger() );
-		gameLocal.mpGame.AddPlayerScore( killer, basePoints + bonusPoints );
+		const int killScore = basePoints + bonusPoints;
+		gameLocal.mpGame.AddPlayerScore( killer, killScore );
+		rvScorePlums::ServerSend( killer, monster->GetPhysics()->GetAbsBounds().GetCenter(), killScore );
 	}
 	if ( record->boss >= 0 ) {
 		bossHealth = 0;

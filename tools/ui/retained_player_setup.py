@@ -32,6 +32,7 @@ FIELDS_LEFT, HEADING_LEFT = 40.0, 49.0     # dp: the rows' column and the headin
 HUD_ROWS = (
     ("hud_hitSound", "#str_232609", "choice", ("#str_232610", (0, 1, 2, 3))),
     ("g_announcer", "#str_233740", "choice", ("#str_233741", (0, 1))),
+    ("hud_scorePlums", "#str_233998", "toggle", None),
     ("hud_crosshairNames", "#str_232611", "choice", ("#str_232612", (0, 1, 2))),
     ("hud_crosshairAmmo", "#str_232613", "toggle", None),
     ("hud_itemTimers", "#str_232603", "toggle", None),

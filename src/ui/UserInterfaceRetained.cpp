@@ -393,7 +393,7 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"ui_identity",{1}},
 		// Player Setup's HUD tab and the card's Settings page: the multiplayer
 		// HUD's options and how a spectator follows a player.
-		{"hud_hitSound",{0,0,3,true,{},{0,1,2,3}}},{"hud_crosshairNames",{0,0,2,true,{},{0,1,2}}},{"hud_crosshairAmmo",{1}},
+		{"hud_hitSound",{0,0,3,true,{},{0,1,2,3}}},{"hud_scorePlums",{1}},{"hud_crosshairNames",{0,0,2,true,{},{0,1,2}}},{"hud_crosshairAmmo",{1}},
 		{"hud_itemTimers",{1}},{"hud_teamLocations",{1}},{"hud_localClock",{0,0,2,true,{},{0,1,2}}},
 		{"ui_spectatorSpeed",{0,25,300,true}},{"g_spectatorFollowView",{0,0,2,true,{},{0,1,2}}},
 		// the multiplayer announcer: Quake 4's or openQ4's

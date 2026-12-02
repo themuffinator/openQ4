@@ -98,6 +98,7 @@ static bool retainedInterface = true;
 static bool animatedCrosshair = true;
 static bool hitMarker = true;
 static int damageNumbers = 1;
+static bool scorePlums = true;
 struct FakeCvars {
 	bool GetCVarBool( const char *name ) const { return std::string( name ) == "ui_retained" && retainedInterface; }
 } cvarStorage, *cvarSystem = &cvarStorage;
@@ -220,6 +221,7 @@ struct idCVar {
 };
 static idCVar hud_hitMarker{ &hitMarker, nullptr };
 static idCVar hud_damageNumbers{ nullptr, &damageNumbers };
+static idCVar hud_scorePlums{ &scorePlums, nullptr };
 static const int DAMAGENUMBERS_OFF = 0;
 struct rvAnimatedCrosshair {
 	static bool Enabled( void ) { return animatedCrosshair && retainedInterface; }
@@ -370,17 +372,18 @@ template <typename Player> static std::vector<std::string> Spawn( int entity, in
 }
 static void CheckGamePrecache() {
 	using List = std::vector<std::string>;
-	retainedInterface = animatedCrosshair = hitMarker = true;
+	retainedInterface = animatedCrosshair = hitMarker = scorePlums = true;
 	damageNumbers = 1;
-	Expect( Spawn<mpgame::idPlayer>( 2, 2 ) == List{ "native/crosshair", "native/damage-numbers" },
-		"multiplayer: the animated crosshair (which draws the hit marker) and the damage numbers" );
+	Expect( Spawn<mpgame::idPlayer>( 2, 2 ) == List{ "native/crosshair", "native/damage-numbers", "native/score-plums" },
+		"multiplayer: the animated crosshair (which draws the hit marker), the damage numbers and the score plums" );
 	animatedCrosshair = false;
-	Expect( Spawn<mpgame::idPlayer>( 2, 2 ) == List{ "native/hit-marker", "native/damage-numbers" },
-		"multiplayer without the animated crosshair: the hit marker and the damage numbers" );
+	Expect( Spawn<mpgame::idPlayer>( 2, 2 ) == List{ "native/hit-marker", "native/damage-numbers", "native/score-plums" },
+		"multiplayer without the animated crosshair: the hit marker, the damage numbers and the score plums" );
 	hitMarker = false;
 	damageNumbers = 0;
-	Expect( Spawn<mpgame::idPlayer>( 2, 2 ).empty(), "multiplayer with neither shown: nothing" );
-	animatedCrosshair = hitMarker = true;
+	scorePlums = false;
+	Expect( Spawn<mpgame::idPlayer>( 2, 2 ).empty(), "multiplayer with none shown: nothing" );
+	animatedCrosshair = hitMarker = scorePlums = true;
 	damageNumbers = 2;
 	Expect( Spawn<mpgame::idPlayer>( 3, 2 ).empty(), "another client's player precaches nothing" );
 	Expect( Spawn<mpgame::idPlayer>( 0, -1 ).empty(), "a dedicated server precaches nothing" );

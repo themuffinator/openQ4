@@ -410,6 +410,8 @@ enum {
 	// timers the server's policy admits the recipient to (mp/ItemTimers.h)
 	GAME_UNRELIABLE_MESSAGE_TEAMINFO,
 	GAME_UNRELIABLE_MESSAGE_ITEMTIMERS,
+	// openQ4: Quake III Arena style floating score plums (mp/ScorePlums.h)
+	GAME_UNRELIABLE_MESSAGE_SCOREPLUM,
 
 	GAME_UNRELIABLE_MESSAGE_COUNT
 };

@@ -11468,6 +11468,7 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
 		{ "ui_identity",			"1",	CVAR_BOOL | CVAR_USERINFO },
 		{ "g_inactivity",			"0",	CVAR_INTEGER },
 		{ "hud_hitSound",			"1",	CVAR_INTEGER },
+		{ "hud_scorePlums",			"1",	CVAR_BOOL },
 		{ "hud_crosshairAmmo",		"0",	CVAR_BOOL },
 		{ "hud_crosshairNames",		"1",	CVAR_INTEGER },
 		{ "hud_itemTimers",			"1",	CVAR_BOOL },

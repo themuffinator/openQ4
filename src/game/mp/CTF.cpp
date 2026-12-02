@@ -200,6 +200,7 @@ void rvCTF_AssaultPoint::Event_Touch( idEntity *activator, trace_t *trace ) {
 		rvItemCTFFlag::ResetFlag ( enemyPowerup );
 
 		gameLocal.mpGame.AddPlayerTeamScore( player, 2 );
+		rvScorePlums::ServerSend( player, GetPhysics()->GetAbsBounds().GetCenter(), 2 );
 
 		((rvCTFGameState*)gameLocal.mpGame.GetGameState())->SetAPOwner( index, owner );
 
