@@ -257,6 +257,8 @@ static const openQ4SaveGameGuiRevision_t OPENQ4_SAVEGAME_GUI_REVISIONS[] = {
 	{ "guis/vehicles/speederplayerhud.gui",	2342,	"guis/savecompat/q4x_speederplayerhud_r1.gui",	"lock_state_msg" },
 	// The Classic multiplayer ruleset tints the multiplayer armour vest by tier: two more vest windows
 	{ "guis/hud.gui",			2438,	"guis/savecompat/hud_r4.gui",			"icon_armorvest_mp_jacket" },
+	// The Awakening's dropship gun HUD draws the view cone over the ship in Remastered as well as Classic
+	{ "guis/vehicles/airassault/turretplayerhud.gui",	3022,	"guis/savecompat/q4x_turretplayerhud_r2.gui",	"viewtracking_over" },
 };
 
 static inline const openQ4SaveGameGuiRevision_t *OpenQ4_FindSaveGameGuiRevision( const char *guiName, int layoutBuild ) {

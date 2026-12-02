@@ -1209,9 +1209,9 @@ windowDef Desktop
 //-----------------------
 
 	// The top trailing corner, under the transmission display. The cone shows
-	// where the gun looks: the view's yaw over the ship in the stock layout,
-	// and relative to the ship's nose, under the ship, in Remastered
-	// (ui-visual-design.md 14.12), which also lets the view through the disc.
+	// where the gun looks over the ship: the view's yaw in the stock layout,
+	// and relative to the ship's nose in Remastered (ui-visual-design.md 14.12),
+	// which also lets the view through the disc.
 	windowDef shipstatus
 	{
 		rect	512,32,128,128
@@ -1231,14 +1231,6 @@ windowDef Desktop
 			visible	1
 			background	"gfx/guis/vehicle/airassault/hud_base_02"
 			matcolor	1,1,1,0.501
-		}
-		windowDef viewtracking_under
-		{
-			rect	4,4,120,120
-			visible	"gui::oq4_hudRemastered"
-			background	"gfx/guis/vehicle/airassault/hud_base_03"
-			matcolor	1,1,1,1
-			rotate	"gui::playerYaw" - "gui::oq4_shipYaw" * "gui::oq4_hudRemastered"
 		}
 		windowDef ship_core_01
 		{
@@ -1461,10 +1453,10 @@ windowDef Desktop
 				transition "ship_warning_NW::matcolor" "1,1,1,1" "0,0,0,0" "3000" ;
 			}
 		}
-		windowDef viewtracking
+		windowDef viewtracking_over
 		{
 			rect	4,4,120,120
-			visible	1 - "gui::oq4_hudRemastered"
+			visible	1
 			background	"gfx/guis/vehicle/airassault/hud_base_03"
 			matcolor	1,1,1,1
 			rotate	"gui::playerYaw" - "gui::oq4_shipYaw" * "gui::oq4_hudRemastered"

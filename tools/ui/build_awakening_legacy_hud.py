@@ -168,10 +168,10 @@ def image(name: str, rect: str, art: str, *, visible: str = "0", colour: str = "
 """
 
 
-def ship_panel(*, visible: str, cone_visible: str, cone_rotate: str, cone_under: str | None = None) -> str:
+def ship_panel(*, visible: str, cone_visible: str, cone_rotate: str, cone_name: str = "viewtracking") -> str:
     """The panel's windows: the disc, the ship, its five damaged sections, the
     objective markers, the darts with their timelines, and the gun's view cone
-    (`cone_under`: a second cone below the ship, as the Remastered panel has it)."""
+    over the ship."""
     out = [f"""	windowDef shipstatus
 	{{
 		rect	512,32,128,128
@@ -181,8 +181,6 @@ def ship_panel(*, visible: str, cone_visible: str, cone_rotate: str, cone_under:
 """,
            image("ship_base_01", "0,0,128,128", "hud_base_01", visible="1", colour='1,1,1,1 - 0.15 * "gui::oq4_hudRemastered"'),
            image("ship_base_02", "0,0,128,128", "hud_base_02", visible="1", colour="1,1,1,0.501")]
-    if cone_under is not None:
-        out.append(image("viewtracking_under", "4,4,120,120", "hud_base_03", visible=cone_under, extra=f"\t\t\trotate\t{cone_rotate}\n"))
     out.append(image("ship_core_01", "27,0,75,128", "hud_ship_01", visible="1"))
     for index in range(1, DAMAGE + 1):
         out.append(image(f"ship_core_{index + 1:02d}", "27,0,75,128", f"hud_ship_{index + 1:02d}"))
@@ -203,7 +201,7 @@ def ship_panel(*, visible: str, cone_visible: str, cone_rotate: str, cone_under:
 			}}
 		}}
 """)
-    out.append(image("viewtracking", "4,4,120,120", "hud_base_03", visible=cone_visible, extra=f"\t\t\trotate\t{cone_rotate}\n"))
+    out.append(image(cone_name, "4,4,120,120", "hud_base_03", visible=cone_visible, extra=f"\t\t\trotate\t{cone_rotate}\n"))
     out.append("\t}\n\n")
     return "".join(out)
 
@@ -435,10 +433,10 @@ def generate_turret(source: str) -> str:
 //-----------------------
 
 	// The top trailing corner, under the transmission display. The cone shows
-	// where the gun looks: the view's yaw over the ship in the stock layout,
-	// and relative to the ship's nose, under the ship, in Remastered
-	// (ui-visual-design.md 14.12), which also lets the view through the disc.
-""" + ship_panel(visible="1", cone_visible='1 - "gui::oq4_hudRemastered"', cone_under='"gui::oq4_hudRemastered"',
+	// where the gun looks over the ship: the view's yaw in the stock layout,
+	// and relative to the ship's nose in Remastered (ui-visual-design.md 14.12),
+	// which also lets the view through the disc.
+""" + ship_panel(visible="1", cone_visible="1", cone_name="viewtracking_over",
                  cone_rotate='"gui::playerYaw" - "gui::oq4_shipYaw" * "gui::oq4_hudRemastered"'))
     return finish(text, vehicle_header("guis/vehicles/airassault/turretplayerhud.gui", "dropship guns"))
 

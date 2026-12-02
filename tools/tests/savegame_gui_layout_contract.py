@@ -57,7 +57,7 @@ SERIALIZED_GUIS: dict[str, str] = {
     "guis/openq4/awakening/q4xhud.gui": "56a23a1fc2515b0ade85217725d68684d0f8bde6",
     "guis/openq4/awakening/cannonplayerhud.gui": "c9534629a60ffedf211207d5f979c7e8c5ecf598",
     "guis/openq4/awakening/speederplayerhud.gui": "91ce8efaf287ba39fa72ad03b77173142609befe",
-    "guis/openq4/awakening/turretplayerhud.gui": "e108d7a8aa51171cea6f77e9b923d629d42aad44",
+    "guis/openq4/awakening/turretplayerhud.gui": "740a7ac3a4459f8fa343154fbed7ccea91bf1b24",
     "guis/vehicles/airdef_cannon.gui": "e92ae101f581b82a2885ac970b8755a92e1cbcae",
     "guis/vehicles/hud.gui": "fcea89c5dd4a1a0b0afcb46ae3cdd4ea2beb42b1",
     "guis/vehicles/strogg_noise.gui": "d0777427b93ec45c90c6dfdf3ba6352aec981dc6",
@@ -228,6 +228,15 @@ GUI_REVISIONS: list[dict[str, object]] = [
         "marker": "icon_armorvest_mp_jacket",
         "savedBlob": "79d25f0c7b5035f118655e1f9f01db89157e6140",
         "shippedIn": "25ba79add",
+    },
+    {
+        "gui": "guis/vehicles/airassault/turretplayerhud.gui",
+        "firstBuild": 3022,
+        "savedDefinition": "guis/savecompat/q4x_turretplayerhud_r2.gui",
+        "marker": "viewtracking_over",
+        "savedBlob": "e108d7a8aa51171cea6f77e9b923d629d42aad44",
+        "shippedIn": "b077a0a14",
+        "definition": "guis/openq4/awakening/turretplayerhud.gui",
     },
 ]
 

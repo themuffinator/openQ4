@@ -115,22 +115,6 @@ def ship_panel(doc: HudDocument, *, always: bool, cone: bool) -> dict:
                                     fill=radial_paint(64, 64, 56, [(0, [0, 0, 0, 0.5]), (28, [0, 0, 0, 0.5]), (40, [0, 0, 0, 0.25]),
                                                                    (56, [0, 0, 0, 0])]))]),
     ]
-    if cone:
-        reach, half = 33.7, math.radians(26)
-        left = (60 - reach * math.sin(half), 60 - reach * math.cos(half))
-        right = (60 + reach * math.sin(half), 60 - reach * math.cos(half))
-        wedge = [(60, 60), left] + arc_points(60, 60, reach, -90 - 26, -90 + 26)[1:-1] + [right]
-        fill = {"type": "linear", "from": [u(60), u(60)], "to": [u(60), u(60 - reach)],
-                "stops": [{"at": 0, "color": ui.colour([*olive[:3], 0.7])}, {"at": 1, "color": ui.colour([*olive[:3], 0.14])}]}
-        cone_paths = [pts_path("wedge", scaled(wedge), fill=fill, blend="additive"),
-                      pts_path("edge-l", scaled([(60, 60), left]), stroke=stroke([*olive[:3], 0.95], u(1.3)), closed=False, blend="additive"),
-                      pts_path("edge-r", scaled([(60, 60), right]), stroke=stroke([*olive[:3], 0.95], u(1.3)), closed=False, blend="additive"),
-                      pts_path("hub", scaled(circle_points(60, 60, 2.35, 24)), stroke=stroke([*olive[:3], 0.55], u(1.9)), blend="additive")]
-        turning = box("ship-cone", u(4), u(4), u(120), u(120), [vec("ship-cone-v", cone_paths)], transform=ui.transform())
-        # The gun's heading relative to the ship's nose, counter-clockwise for a left turn.
-        doc.bind("ship-cone.turn", "ship-cone", "transform",
-                 [0, 0, 1, 1, op("-", 0, op("-", S("playerYaw"), S("oq4_shipYaw")))])
-        layers.append(turning)
     layers.append(vec("ship-hull", [pts_path("hull", scaled(SHIP), fill=ui.solid(rgb("#475736")),
                                               stroke=stroke(rgb("#63883C"), u(1.1), join="round"))]))
     for index, section in enumerate(DAMAGE):
@@ -180,6 +164,22 @@ def ship_panel(doc: HudDocument, *, always: bool, cone: bool) -> dict:
             keys.append((t, num(envelope * (1 if step % 2 == 0 else 0.4))))
         doc.timeline(ident + "-fade", DART_MS, [tr(ident, "opacity", keys)], essential=True)
         doc.on(f"warning_{name}", {"op": "setState", "values": {"oq4.ship": True}}, play(ident + "-fade"))
+    if cone:
+        reach, half = 33.7, math.radians(26)
+        left = (60 - reach * math.sin(half), 60 - reach * math.cos(half))
+        right = (60 + reach * math.sin(half), 60 - reach * math.cos(half))
+        wedge = [(60, 60), left] + arc_points(60, 60, reach, -90 - 26, -90 + 26)[1:-1] + [right]
+        fill = {"type": "linear", "from": [u(60), u(60)], "to": [u(60), u(60 - reach)],
+                "stops": [{"at": 0, "color": ui.colour([*olive[:3], 0.7])}, {"at": 1, "color": ui.colour([*olive[:3], 0.14])}]}
+        cone_paths = [pts_path("wedge", scaled(wedge), fill=fill, blend="additive"),
+                      pts_path("edge-l", scaled([(60, 60), left]), stroke=stroke([*olive[:3], 0.95], u(1.3)), closed=False, blend="additive"),
+                      pts_path("edge-r", scaled([(60, 60), right]), stroke=stroke([*olive[:3], 0.95], u(1.3)), closed=False, blend="additive"),
+                      pts_path("hub", scaled(circle_points(60, 60, 2.35, 24)), stroke=stroke([*olive[:3], 0.55], u(1.9)), blend="additive")]
+        turning = box("ship-cone", u(4), u(4), u(120), u(120), [vec("ship-cone-v", cone_paths)], transform=ui.transform())
+        # The gun's heading relative to the ship's nose, counter-clockwise for a left turn.
+        doc.bind("ship-cone.turn", "ship-cone", "transform",
+                 [0, 0, 1, 1, op("-", 0, op("-", S("playerYaw"), S("oq4_shipYaw")))])
+        layers.append(turning)
     panel = box("ship", u(PANEL_X), u(PANEL_Y), u(128), u(128), layers, **{"display": ui.keyword("block" if always else "none")})
     if not always:
         doc.show("ship", S("oq4.ship"))

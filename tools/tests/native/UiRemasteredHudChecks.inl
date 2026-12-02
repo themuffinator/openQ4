@@ -1890,7 +1890,16 @@ static void CheckRemasteredTurretHud(ScreenHost& host, const char* path) {
 	runtime.Frame(RemasteredViewport(1280,720),4.2);
 	const auto faded = runtime.PresentedValue("ship-warn-NE","opacity");
 	Check(faded && float(faded->data[0]) < .01,"the dart has faded after 3 s");
-	// The view cone follows the gun relative to the ship's nose.
+	// The view cone draws over the ship and its damage sections, and follows the gun relative to the ship's nose.
+	const auto* shipNode = document.Model().FindNode("ship");
+	int hullIndex = -1, damageIndex = -1, coneIndex = -1;
+	if (shipNode) for (int i = 0; i < int(shipNode->children.size()); ++i) {
+		if (shipNode->children[i].id == "ship-hull") hullIndex = i;
+		else if (shipNode->children[i].id == "ship-damage5") damageIndex = i;
+		else if (shipNode->children[i].id == "ship-cone") coneIndex = i;
+	}
+	Check(hullIndex >= 0 && damageIndex > hullIndex && coneIndex > damageIndex,
+		"the view cone sorts over the ship hull and damage sections");
 	Check(runtime.SetState({{"playerYaw",120.0},{"oq4_shipYaw",90.0}},error,4.3),error.c_str());
 	runtime.Frame(RemasteredViewport(1280,720),4.35);
 	const auto cone = runtime.PresentedValue("ship-cone","transform");

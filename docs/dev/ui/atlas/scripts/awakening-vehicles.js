@@ -43,14 +43,6 @@ function shipPanel(parent, defs, x, y) {
   svgEl("circle", { cx: 64, cy: 64, r: 57.6, fill: "none", stroke: radial(defs, 64, 64, 58.75, [[56.4, "#4D682F"], [58.75, "#64883D"]]), "stroke-width": 2.3 }, c);
   /* hud_base_02 at 0.501: a black centre shade, full to r 28, half at r 40, gone by r 56 */
   svgEl("circle", { cx: 64, cy: 64, r: 56, fill: radial(defs, 64, 64, 56, [[0, "#000", .5], [28, "#000", .5], [40, "#000", .25], [56, "#000", 0]]) }, c);
-  /* viewtracking (hud_base_03, additive): a 52-degree cone to 33.7 u from a small hub, turning with the gun's yaw */
-  const cone = svgEl("g", { style: ADD }, c);
-  const coneFill = svgEl("linearGradient", { id: uid("cg"), x1: 0, y1: 1, x2: 0, y2: 0 }, defs);
-  [[0, "#585E29", .7], [1, "#585E29", .14]].forEach(([o, col, a]) => svgEl("stop", { offset: o, "stop-color": col, "stop-opacity": a }, coneFill));
-  const reach = 33.7, half = 26 * Math.PI / 180;
-  svgEl("path", { d: `M64 64L${64 - reach * Math.sin(half)} ${64 - reach * Math.cos(half)}A${reach} ${reach} 0 0 1 ${64 + reach * Math.sin(half)} ${64 - reach * Math.cos(half)}Z`, fill: `url(#${coneFill.id})` }, cone);
-  svgEl("path", { d: `M64 64L${64 - reach * Math.sin(half)} ${64 - reach * Math.cos(half)}M64 64L${64 + reach * Math.sin(half)} ${64 - reach * Math.cos(half)}`, stroke: "#585E29", "stroke-width": 1.3, "stroke-opacity": .95 }, cone);
-  svgEl("circle", { cx: 64, cy: 64, r: 2.35, fill: "none", stroke: "#585E29", "stroke-width": 1.9, "stroke-opacity": .55 }, cone);
   /* hud_ship_01: the dropship from above, nose up */
   svgEl("path", { d: poly(SHIP), fill: "#475736", stroke: "#63883C", "stroke-width": 1.1, "stroke-linejoin": "round" }, c);
   const dmg = DAMAGE.map(p => svgEl("path", { d: poly(p), fill: "#A13C2B", stroke: "#76351D", "stroke-width": .9, "stroke-linejoin": "round", opacity: 0 }, c));
@@ -70,6 +62,14 @@ function shipPanel(parent, defs, x, y) {
     svgEl("path", { d: "M-4.1 -5.25L0 7.1L3.75 -4.9L1.5 -1.9L-1.5 -1.9L-3.75 -4.1Z", fill: "#D50000" }, w);
     return { k, w, t0: -1e9 };
   });
+  /* viewtracking (hud_base_03, additive): a 52-degree cone to 33.7 u from a small hub, turning with the gun's yaw */
+  const cone = svgEl("g", { style: ADD }, c);
+  const coneFill = svgEl("linearGradient", { id: uid("cg"), x1: 0, y1: 1, x2: 0, y2: 0 }, defs);
+  [[0, "#585E29", .7], [1, "#585E29", .14]].forEach(([o, col, a]) => svgEl("stop", { offset: o, "stop-color": col, "stop-opacity": a }, coneFill));
+  const reach = 33.7, half = 26 * Math.PI / 180;
+  svgEl("path", { d: `M64 64L${64 - reach * Math.sin(half)} ${64 - reach * Math.cos(half)}A${reach} ${reach} 0 0 1 ${64 + reach * Math.sin(half)} ${64 - reach * Math.cos(half)}Z`, fill: `url(#${coneFill.id})` }, cone);
+  svgEl("path", { d: `M64 64L${64 - reach * Math.sin(half)} ${64 - reach * Math.cos(half)}M64 64L${64 + reach * Math.sin(half)} ${64 - reach * Math.cos(half)}`, stroke: "#585E29", "stroke-width": 1.3, "stroke-opacity": .95 }, cone);
+  svgEl("circle", { cx: 64, cy: 64, r: 2.35, fill: "none", stroke: "#585E29", "stroke-width": 1.9, "stroke-opacity": .55 }, cone);
   return { g, cone, dmg, marks, warns };
 }
 
