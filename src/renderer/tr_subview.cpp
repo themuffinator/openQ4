@@ -599,8 +599,8 @@ void R_XrayRender( drawSurf_t *surf, textureStage_t *stage, idScreenRect scissor
 	parms->superView = tr.viewDef;
 	parms->subviewSurface = surf;
 
-	// triangle culling order changes with mirroring
-	parms->isMirror = ( ( (int)parms->isMirror ^ (int)tr.viewDef->isMirror ) != 0 );
+	// X-ray subviews inherit the current view's orientation without mirroring it.
+	parms->isMirror = tr.viewDef->isMirror;
 
 	// generate render commands for it
 	R_RenderView( parms );

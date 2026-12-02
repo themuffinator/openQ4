@@ -148,6 +148,8 @@ uBrush_t *CopyBrush (uBrush_t *brush)
 	{
 		if (brush->sides[i].winding)
 			newbrush->sides[i].winding = brush->sides[i].winding->Copy();
+		if (brush->sides[i].visibleHull)
+			newbrush->sides[i].visibleHull = brush->sides[i].visibleHull->Copy();
 	}
 
 	return newbrush;
@@ -589,6 +591,7 @@ void SplitBrush (uBrush_t *brush, int planenum, uBrush_t **front, uBrush_t **bac
 		// the brush isn't really split
 		int		side;
 
+		delete w;
 		side = BrushMostlyOnSide( brush, plane );
 		if (side == PSIDE_FRONT)
 			*front = CopyBrush (brush);
@@ -636,6 +639,7 @@ void SplitBrush (uBrush_t *brush, int planenum, uBrush_t **front, uBrush_t **bac
 			b[j]->numsides++;
 			*cs = *s;
 			cs->winding = cw[j];
+			cs->visibleHull = NULL;
 		}
 	}
 
@@ -671,6 +675,7 @@ void SplitBrush (uBrush_t *brush, int planenum, uBrush_t **front, uBrush_t **bac
 			FreeBrush (b[1]);
 			*back = CopyBrush (brush);
 		}
+		delete midwinding;
 		return;
 	}
 
@@ -682,6 +687,7 @@ void SplitBrush (uBrush_t *brush, int planenum, uBrush_t **front, uBrush_t **bac
 
 		cs->planenum = planenum^i^1;
 		cs->material = NULL;
+		cs->visibleHull = NULL;
 		if (i==0)
 			cs->winding = midwinding->Copy();
 		else

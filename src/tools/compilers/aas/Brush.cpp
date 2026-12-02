@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "Brush.h"
+#include <vector>
 
 #define BRUSH_EPSILON					0.1f
 #define BRUSH_PLANE_NORMAL_EPSILON		0.00001f
@@ -202,6 +203,7 @@ bool idBrush::RemoveSidesWithoutWinding( void ) {
 			continue;
 		}
 
+		delete sides[i];
 		sides.RemoveIndex( i );
 		i--;
 	}
@@ -1396,7 +1398,6 @@ idBrushList::Merge
 */
 void idBrushList::Merge( bool (*MergeAllowed)( idBrush *b1, idBrush *b2 ) ) {
 	idPlaneSet planeList;
-	idBrush *b1, *b2, *nextb2;
 	int numMerges;
 
 	common->Printf( "[Brush Merge]\n");
@@ -1404,25 +1405,110 @@ void idBrushList::Merge( bool (*MergeAllowed)( idBrush *b1, idBrush *b2 ) ) {
 
 	CreatePlaneList( planeList );
 
+	const int count = Num();
+	if ( count <= 1 ) {
+		common->Printf( "\r%6d brushes merged\n", 0 );
+		return;
+	}
+
+	std::vector<idBrush *> brushes;
+	brushes.reserve( count );
+	int maxPlaneNum = -1;
+	for ( idBrush *b = Head(); b; b = b->next ) {
+		brushes.push_back( b );
+		for ( int s = 0; s < b->GetNumSides(); s++ ) {
+			const int planeNum = b->GetSide( s )->GetPlaneNum();
+			if ( planeNum > maxPlaneNum ) {
+				maxPlaneNum = planeNum;
+			}
+		}
+	}
+
+	std::vector<bool> alive( count, true );
+	std::vector<std::vector<int>> planeBuckets( static_cast<size_t>( maxPlaneNum + 2 ) );
+	for ( int idx = 0; idx < count; idx++ ) {
+		idBrush *b = brushes[idx];
+		for ( int s = 0; s < b->GetNumSides(); s++ ) {
+			const int planeNum = b->GetSide( s )->GetPlaneNum();
+			if ( planeNum >= 0 ) {
+				auto &bucket = planeBuckets[planeNum];
+				if ( bucket.empty() || bucket.back() != idx ) {
+					bucket.push_back( idx );
+				}
+			}
+		}
+	}
+
+	std::vector<int> visitStamp( count, 0 );
+	int currentStamp = 0;
 	numMerges = 0;
-	for ( b1 = Head(); b1; b1 = b1->next ) {
 
-		for ( b2 = Head(); b2; b2 = nextb2 ) {
-			nextb2 = b2->Next();
+	for ( int idx1 = 0; idx1 < count; idx1++ ) {
+		if ( !alive[idx1] ) {
+			continue;
+		}
+		idBrush *b1 = brushes[idx1];
 
-			if ( b2 == b1 ) {
-				continue;
+		for ( ;; ) {
+			bool mergedAny = false;
+			currentStamp++;
+
+			for ( int s = 0; s < b1->GetNumSides() && !mergedAny; s++ ) {
+				const int oppPlane = b1->GetSide( s )->GetPlaneNum() ^ 1;
+				if ( oppPlane < 0 || oppPlane >= static_cast<int>( planeBuckets.size() ) ) {
+					continue;
+				}
+
+				auto &bucket = planeBuckets[oppPlane];
+				size_t writePos = 0;
+				for ( size_t bi = 0; bi < bucket.size(); bi++ ) {
+					const int idx2 = bucket[bi];
+					if ( !alive[idx2] ) {
+						continue;
+					}
+					bucket[writePos++] = idx2;
+					if ( mergedAny || idx2 == idx1 || visitStamp[idx2] == currentStamp ) {
+						continue;
+					}
+					visitStamp[idx2] = currentStamp;
+
+					idBrush *b2 = brushes[idx2];
+					if ( MergeAllowed && !MergeAllowed( b1, b2 ) ) {
+						continue;
+					}
+					if ( b1->TryMerge( b2, planeList ) ) {
+						alive[idx2] = false;
+						delete b2;
+						brushes[idx2] = NULL;
+						writePos--;
+						for ( int ns = 0; ns < b1->GetNumSides(); ns++ ) {
+							const int np = b1->GetSide( ns )->GetPlaneNum();
+							if ( np >= 0 && np < static_cast<int>( planeBuckets.size() ) ) {
+								auto &nb = planeBuckets[np];
+								if ( nb.empty() || nb.back() != idx1 ) {
+									nb.push_back( idx1 );
+								}
+							}
+						}
+						DisplayRealTimeString( "\r%6d", ++numMerges );
+						mergedAny = true;
+					}
+				}
+				bucket.resize( writePos );
 			}
 
-			if ( MergeAllowed && !MergeAllowed( b1, b2 ) ) {
-				continue;
+			if ( !mergedAny ) {
+				break;
 			}
+		}
+	}
 
-			if ( b1->TryMerge( b2, planeList ) ) {
-				Delete( b2 );
-				DisplayRealTimeString( "\r%6d", ++numMerges );
-				nextb2 = Head();
-			}
+	head = tail = NULL;
+	numBrushes = 0;
+	numBrushSides = 0;
+	for ( int idx = 0; idx < count; idx++ ) {
+		if ( alive[idx] ) {
+			AddToTail( brushes[idx] );
 		}
 	}
 

@@ -4,6 +4,7 @@
 #include "tr_local.h"
 #include "ModernLightImageAtlas.h"
 #include "GLStateCache.h"
+#include "GLPixelTransferScope.h"
 
 /*
 ================================================================================
@@ -289,6 +290,7 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 	static byte scratch[MODERN_LIGHT_ATLAS_CELL * MODERN_LIGHT_ATLAS_CELL * 4];
 	const int usable = MODERN_LIGHT_ATLAS_CELL - 2 * MODERN_LIGHT_ATLAS_BORDER;
 	const int perRow = R_ModernLightImageAtlas_CellsPerRow();
+	idGLPixelTransferScope pixelTransfer;
 
 	for ( int i = 0; i < MODERN_LIGHT_ATLAS_MAX_ENTRIES; ++i ) {
 		modernLightAtlasEntry_t &entry = rg_modernLightAtlasEntries[i];

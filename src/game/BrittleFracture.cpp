@@ -968,8 +968,13 @@ void idBrittleFracture::DropFloatingIslands( const idVec3 &point, const idVec3 &
 	dir = impulse;
 	dir.Normalize();
 
+	if ( shards.Num() <= 0 ) {
+		return;
+	}
+
 	numIslands = 0;
-	queue = (shard_t **) _alloca16( shards.Num() * sizeof(shard_t **) );
+	OPENQ4_ALLOC16_SCRATCH( shard_t *, queueScratch, shards.Num() );
+	queue = queueScratch;
 	for ( i = 0; i < shards.Num(); i++ ) {
 		shards[i]->islandNum = 0;
 	}
@@ -994,7 +999,8 @@ void idBrittleFracture::DropFloatingIslands( const idVec3 &point, const idVec3 &
 			touchesEdge = true;
 		}
 
-		for ( curShard = queue[queueStart]; queueStart < queueEnd; curShard = queue[++queueStart] ) {
+		while ( queueStart < queueEnd ) {
+			curShard = queue[queueStart++];
 
 			for ( j = 0; j < curShard->neighbours.Num(); j++ ) {
 

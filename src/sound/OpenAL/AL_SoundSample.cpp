@@ -1114,6 +1114,11 @@ void idSoundSample_OpenAL::CreateOpenALBuffer()
 			buffers[0].bufferSize = bufferSize;
 
 			totalBufferSize = bufferSize;
+
+			format.basic.formatTag = idWaveFile::FORMAT_PCM;
+			format.basic.bitsPerSample = 16;
+			format.basic.blockSize = format.basic.numChannels * 2;
+			format.basic.avgBytesPerSec = format.basic.samplesPerSec * format.basic.blockSize;
 		}
 		else if( format.basic.formatTag == idWaveFile::FORMAT_XMA2 || format.basic.formatTag == idWaveFile::FORMAT_EXTENSIBLE )
 		{
@@ -3319,7 +3324,7 @@ int32 idSoundSample_OpenAL::MS_ADPCM_nibble( MS_ADPCM_decodeState_t* state, int8
 
 int idSoundSample_OpenAL::MS_ADPCM_decode( uint8** audio_buf, uint32* audio_len )
 {
-	static MS_ADPCM_decodeState_t	states[2];
+	MS_ADPCM_decodeState_t			states[2] = {};
 	MS_ADPCM_decodeState_t*			state[2];
 
 	uint8* encoded;

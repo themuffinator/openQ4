@@ -3245,9 +3245,9 @@ bool idMatX::IsOrthonormal( const float epsilon ) const {
 
 		ptr2 = mat + i;
 		sum = ptr2[0] * ptr2[0] - 1.0f;
-		for ( i = 1; i < numRows; i++ ) {
+		for ( int n = 1; n < numRows; n++ ) {
 			ptr2 += numColumns;
-			sum += ptr2[i] * ptr2[i];
+			sum += ptr2[0] * ptr2[0];
 		}
 		if ( idMath::Fabs( sum ) > epsilon ) {
 			return false;
@@ -3840,7 +3840,7 @@ bool idMatX::Inverse_UpdateRankOne( const idVecX &v, const idVecX &w, float alph
 
 	Multiply( y, v );
 	TransposeMultiply( z, w );
-	beta = 1.0f + ( w * y );
+	beta = 1.0f + alpha * ( w * y );
 
 	if ( beta == 0.0f ) {
 		return false;
@@ -4969,11 +4969,12 @@ void idMatX::QR_MultiplyFactors( idMatX &m, const idVecX &c, const idVecX &d ) c
 		}
 	}
 
+	m.SetSize( numRows, numColumns );
 	for ( i = 0; i < numRows; i++ ) {
 		for ( j = 0; j < numColumns; j++ ) {
-			sum = Q[i][j] * d[i];
-			for ( k = 0; k < i; k++ ) {
-				sum += Q[i][k] * (*this)[j][k];
+			sum = Q[i][j] * d[j];
+			for ( k = 0; k < j; k++ ) {
+				sum += Q[i][k] * (*this)[k][j];
 			}
 			m[i][j] = sum;
 		}
@@ -5202,6 +5203,10 @@ bool idMatX::SVD_Factor( idVecX &w, idMatX &V ) {
 					flag = 0;
 					break;
 				}
+				if ( nm < 0 ) {
+					flag = 0;
+					break;
+				}
 				if ( ( idMath::Fabs( w[nm] ) + anorm ) == anorm /* idMath::Fabs( w[nm] ) < idMath::FLT_EPSILON */ ) {
 					break;
 				}
@@ -5391,21 +5396,14 @@ void idMatX::SVD_MultiplyFactors( idMatX &m, const idVecX &w, const idMatX &V ) 
 
 	for ( r = 0; r < numRows; r++ ) {
 		// calculate row of matrix
-// RAVEN BEGIN
-// jscott: renamed to prevent name clash
-		if ( w[r] >= idMath::FLOAT_EPSILON ) {
-// RAVEN END
-			for ( i = 0; i < V.GetNumRows(); i++ ) {
-				sum = 0.0f;
-				for ( j = 0; j < numColumns; j++ ) {
-					sum += (*this)[r][j] * V[i][j];
+		for ( i = 0; i < V.GetNumRows(); i++ ) {
+			sum = 0.0;
+			for ( j = 0; j < numColumns; j++ ) {
+				if ( w[j] >= idMath::FLOAT_EPSILON ) {
+					sum += (*this)[r][j] * w[j] * V[i][j];
 				}
-				m[r][i] = sum * w[r];
 			}
-		} else {
-			for ( i = 0; i < V.GetNumRows(); i++ ) {
-				m[r][i] = 0.0f;
-			}
+			m[r][i] = sum;
 		}
 	}
 }

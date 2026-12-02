@@ -3926,8 +3926,11 @@ void idEarthQuake::Think( void ) {
 			}
 			return;
 		}
-		float shakeVolume = soundSystem->CurrentShakeAmplitudeForPosition( SOUNDWORLD_GAME, gameLocal.time, gameLocal.GetLocalPlayer()->firstPersonViewOrigin );
-		gameLocal.RadiusPush( GetPhysics()->GetOrigin(), 256, 1500 * shakeVolume, this, this, 1.0f, true );
+		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+		if ( localPlayer != NULL ) {
+			float shakeVolume = soundSystem->CurrentShakeAmplitudeForPosition( SOUNDWORLD_GAME, gameLocal.time, localPlayer->firstPersonViewOrigin );
+			gameLocal.RadiusPush( GetPhysics()->GetOrigin(), 256, 1500 * shakeVolume, this, this, 1.0f, true );
+		}
 	}
 	BecomeInactive( TH_UPDATEVISUALS );
 }

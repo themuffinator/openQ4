@@ -205,6 +205,7 @@ void idAASLocal::SetupRoutingCache( void ) {
 
 	cacheListStart = cacheListEnd = NULL;
 	totalCacheMemory = 0;
+	numPortalCaches = 0;
 }
 
 /*
@@ -243,18 +244,22 @@ void idAASLocal::DeletePortalCache( void ) {
 
 // RAVEN BEGIN
 // rjohnson: init these variables for proper shutdown during init of aas
-	if ( !portalCacheIndex ) {
+	if ( !portalCacheIndex || numPortalCaches <= 0 ) {
 		return;
 	}
 // RAVEN END
 
-	for ( i = 0; i < file->GetNumAreas(); i++ ) {
+	for ( i = 0; i < file->GetNumAreas() && numPortalCaches > 0; i++ ) {
 		for ( cache = portalCacheIndex[i]; cache; cache = portalCacheIndex[i] ) {
 			portalCacheIndex[i] = cache->next;
 			UnlinkCache( cache );
 			delete cache;
+			if ( numPortalCaches > 0 ) {
+				numPortalCaches--;
+			}
 		}
 	}
+	numPortalCaches = 0;
 }
 
 /*
@@ -295,6 +300,7 @@ void idAASLocal::ShutdownRoutingCache( void ) {
 
 	cacheListStart = cacheListEnd = NULL;
 	totalCacheMemory = 0;
+	numPortalCaches = 0;
 }
 
 /*
@@ -310,6 +316,7 @@ bool idAASLocal::SetupRouting( void ) {
 	areaUpdate = NULL;
 	portalUpdate = NULL;
 	goalAreaTravelTimes = NULL;
+	numPortalCaches = 0;
 // RAVEN END
 
 	CalculateAreaTravelTimes();
@@ -742,6 +749,10 @@ void idAASLocal::DeleteOldestCache( void ) const {
 		portalCacheIndex[cache->areaNum] = cache->next;
 	}
 
+	if ( cache->type == CACHETYPE_PORTAL && numPortalCaches > 0 ) {
+		numPortalCaches--;
+	}
+
 	delete cache;
 }
 
@@ -1070,6 +1081,7 @@ idRoutingCache *idAASLocal::GetPortalRoutingCache( int clusterNum, int areaNum, 
 			portalCacheIndex[areaNum]->prev = cache;
 		}
 		portalCacheIndex[areaNum] = cache;
+		numPortalCaches++;
 		UpdatePortalRoutingCache( cache );
 	}
 	LinkCache( cache );

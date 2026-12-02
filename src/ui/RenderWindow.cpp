@@ -206,17 +206,23 @@ void idRenderWindow::BuildAnimation( int time ) {
 	for ( int i = 0; i < MAX_RENDERWINDOW_MODELS; ++i ) {
 		renderEntity_t &renderEntity = worldEntity[i];
 		renderEntity.suppressSurfaceMask = 0;
+		if ( renderEntity.joints ) {
+			Mem_Free16( renderEntity.joints );
+			renderEntity.joints = NULL;
+		}
+		renderEntity.numJoints = 0;
+		modelAnim[i] = NULL;
+		animLength[i] = 0;
+		animEndTime[i] = 0;
 
 		if ( !renderEntity.hModel || !animName[i].Length() || !animClass[i].Length() ) {
 			continue;
 		}
 
-		renderEntity.numJoints = renderEntity.hModel->NumJoints();
-		if ( renderEntity.numJoints <= 0 ) {
+		const int numJoints = renderEntity.hModel->NumJoints();
+		if ( numJoints <= 0 ) {
 			continue;
 		}
-
-		renderEntity.joints = static_cast<idJointMat *>( Mem_Alloc16( renderEntity.numJoints * sizeof( *renderEntity.joints ) ) );
 
 		const idDict *animDef = gameEdit->FindEntityDefDict( animClass[i].c_str(), false );
 		if ( animDef ) {
@@ -229,6 +235,8 @@ void idRenderWindow::BuildAnimation( int time ) {
 
 		modelAnim[i] = gameEdit->ANIM_GetAnimFromEntityDef( animClass[i].c_str(), animName[i].c_str() );
 		if ( modelAnim[i] ) {
+			renderEntity.numJoints = numJoints;
+			renderEntity.joints = static_cast<idJointMat *>( Mem_Alloc16( renderEntity.numJoints * sizeof( *renderEntity.joints ) ) );
 			animLength[i] = gameEdit->ANIM_GetLength( modelAnim[i] );
 			animEndTime[i] = time + animLength[i];
 		}

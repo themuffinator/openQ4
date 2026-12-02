@@ -133,6 +133,7 @@ private:	// routing data
 	mutable idRoutingCache *	cacheListStart;			// start of list with cache sorted from oldest to newest
 	mutable idRoutingCache *	cacheListEnd;			// end of list with cache sorted from oldest to newest
 	mutable int					totalCacheMemory;		// total cache memory used
+	mutable int					numPortalCaches;		// active entries in portalCacheIndex
 	idList<idRoutingObstacle *>	obstacleList;			// list with obstacles
 
 private:	// routing

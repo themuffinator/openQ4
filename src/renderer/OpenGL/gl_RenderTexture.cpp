@@ -451,6 +451,8 @@ bool idRenderTexture::InitRenderTexture(void) {
 	}
 	deviceHandle = generatedHandle;
 	deviceHandleGeneration = tr.glContextGeneration;
+	GLint prevFramebuffer = static_cast<GLint>( r_defaultFramebuffer );
+	glGetIntegerv( GL_FRAMEBUFFER_BINDING, &prevFramebuffer );
 	glBindFramebuffer(GL_FRAMEBUFFER, deviceHandle);
 
 	bool isTexture3D = false;
@@ -539,8 +541,10 @@ bool idRenderTexture::InitRenderTexture(void) {
 	ApplyDebugLabel();
 	if ( r_defaultRenderTarget == this ) {
 		r_defaultFramebuffer = deviceHandle;
+		glBindFramebuffer( GL_FRAMEBUFFER, deviceHandle );
+	} else {
+		glBindFramebuffer( GL_FRAMEBUFFER, static_cast<GLuint>( prevFramebuffer ) );
 	}
-	glBindFramebuffer( GL_FRAMEBUFFER, r_defaultFramebuffer );
 	return true;
 }
 

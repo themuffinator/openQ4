@@ -1210,7 +1210,7 @@ void Conbuf_AppendText(const char* pMsg)
 	//
 	const char *bufferEnd = buffer + sizeof( buffer ) - 1;
 	while (msg[i] && b < bufferEnd) {
-		if (msg[i] == '\n' && msg[i + 1] == '\r') {
+		if ((msg[i] == '\n' && msg[i + 1] == '\r') || (msg[i] == '\r' && msg[i + 1] == '\n')) {
 			if ( b + 2 > bufferEnd ) {
 				break;
 			}
@@ -1258,6 +1258,9 @@ void Conbuf_AppendText(const char* pMsg)
 	if (s_totalChars > 0x7000) {
 		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
 		s_totalChars = bufLen;
+	} else {
+		const LRESULT endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
+		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, (WPARAM)endPos, (LPARAM)endPos);
 	}
 
 	//

@@ -448,7 +448,7 @@ bool R_CreateLightingCache( const idRenderEntityLocal *ent, const idRenderLightL
 	R_GlobalPointToLocal( ent->modelMatrix, light->globalLightOrigin, localLightOrigin );
 
 	int	size = tri->ambientSurface->numVerts * sizeof( lightingCache_t );
-	lightingCache_t *cache = (lightingCache_t *)_alloca16( size );
+	OPENQ4_ALLOC16_SCRATCH( lightingCache_t, cache, tri->ambientSurface->numVerts );
 
 #if 1
 
@@ -589,7 +589,7 @@ void R_SkyboxTexGen( drawSurf_t *surf, const idVec3 &viewOrg ) {
 		return;
 	}
 	int size = numVerts * sizeof( idVec3 );
-	idVec3 *texCoords = (idVec3 *) _alloca16( size );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, texCoords, numVerts );
 
 	const idDrawVert *verts = surf->geo->verts;
 	for ( i = 0; i < numVerts; i++ ) {
@@ -681,7 +681,7 @@ void R_WobbleskyTexGen( drawSurf_t *surf, const idVec3 &viewOrg ) {
 		return;
 	}
 	int size = numVerts * sizeof( idVec3 );
-	idVec3 *texCoords = (idVec3 *) _alloca16( size );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, texCoords, numVerts );
 
 	const idDrawVert *verts = surf->geo->verts;
 	for ( i = 0; i < numVerts; i++ ) {
@@ -759,7 +759,7 @@ static void R_POTCorrectionTexGen( drawSurf_t *surf ) {
 	}
 
 	const int size = numVerts * sizeof( idVec2 );
-	idVec2 *texCoords = (idVec2 *)_alloca16( size );
+	OPENQ4_ALLOC16_SCRATCH( idVec2, texCoords, numVerts );
 	const idDrawVert *verts = surf->geo->verts;
 	for ( int vertNum = 0; vertNum < numVerts; ++vertNum ) {
 		texCoords[vertNum].x = correctionFactor.x * verts[vertNum].st.x;
@@ -792,7 +792,7 @@ static void R_SpecularTexGen( drawSurf_t *surf, const idVec3 &globalLightOrigin,
 
 	// FIXME: change to 3 component?
 	int	size = tri->numVerts * sizeof( idVec4 );
-	idVec4 *texCoords = (idVec4 *) _alloca16( size );
+	OPENQ4_ALLOC16_SCRATCH( idVec4, texCoords, tri->numVerts );
 
 #if 1
 

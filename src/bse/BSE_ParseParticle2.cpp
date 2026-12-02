@@ -1472,6 +1472,13 @@ void rvParticleTemplate::Duplicate(rvParticleTemplate const& copy) {
 	Purge();
 	PurgeTraceModel();
 	*this = copy;
+	mTraceModelIndex = -1;
+	if (copy.mTraceModelIndex >= 0 && bse != NULL) {
+		const idTraceModel* srcTraceModel = bse->GetTraceModel(copy.mTraceModelIndex);
+		if (srcTraceModel != NULL) {
+			mTraceModelIndex = bse->AddTraceModel(new idTraceModel(*srcTraceModel));
+		}
+	}
 
 	if (copy.mTrailInfo != NULL && !copy.mTrailInfo->mStatic) {
 		mTrailInfo = new rvTrailInfo(*copy.mTrailInfo);

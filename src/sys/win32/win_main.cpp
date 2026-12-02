@@ -651,8 +651,16 @@ void Sys_CreateThread(xthread_t function, void* parms, xthreadPriority priority,
 		0,		// DWORD cbStack,
 		(LPTHREAD_START_ROUTINE)function,	// LPTHREAD_START_ROUTINE lpStartAddr,
 		parms,	// LPVOID lpvThreadParm,
-		0,		//   DWORD fdwCreate,
+		CREATE_SUSPENDED,		//   DWORD fdwCreate,
 		&threadId);
+	if (temp == NULL) {
+		info.threadHandle = 0;
+		info.threadId = 0;
+		info.stopRequested = false;
+		info.name = name;
+		common->Warning("Sys_CreateThread: CreateThread failed (%lu)\n", GetLastError());
+		return;
+	}
 	info.threadHandle = reinterpret_cast<uintptr_t>(temp);
 	info.threadId = static_cast<uint32_t>( threadId );
 	info.stopRequested = false;
@@ -678,6 +686,7 @@ void Sys_CreateThread(xthread_t function, void* parms, xthreadPriority priority,
 		Sys_LeaveCriticalSection();
 		common->DPrintf("WARNING: MAX_THREADS reached\n");
 	}
+	ResumeThread(temp);
 }
 
 /*
@@ -750,9 +759,11 @@ Sys_DestroyThread
 */
 void Sys_DestroyThread(xthreadInfo& info) {
 	Sys_RequestThreadStop( info );
-	WaitForSingleObject(reinterpret_cast<HANDLE>(info.threadHandle), INFINITE);
-	CloseHandle(reinterpret_cast<HANDLE>(info.threadHandle));
-	info.threadHandle = 0;
+	if ( info.threadHandle != 0 ) {
+		WaitForSingleObject(reinterpret_cast<HANDLE>(info.threadHandle), INFINITE);
+		CloseHandle(reinterpret_cast<HANDLE>(info.threadHandle));
+		info.threadHandle = 0;
+	}
 	info.threadId = 0;
 	info.stopRequested = false;
 	Sys_RemoveThreadInfo( info );
@@ -1039,8 +1050,15 @@ static void Sys_CreateParentDirectories( const char *filePath ) {
 		return;
 	}
 	*lastSeparator = '\0';
-	for ( char *p = dir + 2; *p != '\0'; p++ ) {
-		if ( *p == '\\' && p[-1] != ':' ) {
+	if ( dir[0] == '\0' ) {
+		return;
+	}
+	char *start = ( dir[0] != '\0' && dir[1] == ':' ) ? ( dir + 2 ) : dir;
+	if ( *start == '\\' ) {
+		start++;
+	}
+	for ( char *p = start; *p != '\0'; p++ ) {
+		if ( *p == '\\' && p > dir && p[-1] != ':' ) {
 			*p = '\0';
 			CreateDirectoryA( dir, NULL );
 			*p = '\\';

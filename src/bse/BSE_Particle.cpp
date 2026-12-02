@@ -1622,10 +1622,13 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 	}
 
 	const idVec3 endPos = position + length;
-	const idDeclTable* jitterTable = (pt->mElecInfo != NULL)
-		? ResolveElectricityJitterTable(pt->mElecInfo->mJitterTableName, mJitterTable)
-		: ResolveElectricityJitterTable(idStr(), mJitterTable);
-	mJitterTable = jitterTable;
+	const idDeclTable* jitterTable = mJitterTable;
+	if (jitterTable == NULL || jitterTable->IsImplicit()) {
+		jitterTable = (pt->mElecInfo != NULL)
+			? ResolveElectricityJitterTable(pt->mElecInfo->mJitterTableName, mJitterTable)
+			: ResolveElectricityJitterTable(idStr(), mJitterTable);
+		mJitterTable = jitterTable;
+	}
 	RenderBranch(effect, &work, position, endPos, jitterTable);
 
 	idVec3 forkBases[BSE_MAX_FORKS];

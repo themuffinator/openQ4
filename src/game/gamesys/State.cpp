@@ -179,21 +179,27 @@ void rvStateThread::Clear ( bool ignoreStateCalls ) {
 	stateCall_t* call;
 	
 	// Clear all states from the main state list
-	for( call = states.Next(); call != NULL; call = states.Next() ) {
-		if ( !ignoreStateCalls && (call->flags & (SFLAG_ONCLEAR|SFLAG_ONCLEARONLY) ) ) {
-			owner->ProcessState ( call->state, call->parms );
-		}
+	while ( ( call = states.Next() ) != NULL ) {
+		const auto state = call->state;
+		const stateParms_t parms = call->parms;
+		const int flags = call->flags;
 		call->node.Remove();
 		delete call;
+		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
+			owner->ProcessState( state, parms );
+		}
 	}		
 	
 	// Clear all interrupted states
-	for( call = interrupted.Next(); call != NULL; call = interrupted.Next() ) {
-		if ( !ignoreStateCalls && (call->flags & (SFLAG_ONCLEAR|SFLAG_ONCLEARONLY) ) ) {
-			owner->ProcessState ( call->state, call->parms );
-		}
+	while ( ( call = interrupted.Next() ) != NULL ) {
+		const auto state = call->state;
+		const stateParms_t parms = call->parms;
+		const int flags = call->flags;
 		call->node.Remove();
 		delete call;
+		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
+			owner->ProcessState( state, parms );
+		}
 	}		
 
 	insertAfter		= NULL;
@@ -424,6 +430,8 @@ rvStateThread::Restore
 void rvStateThread::Restore( idRestoreGame *saveFile, idClass* owner ) {
 	int numStates;
 	int packedFlags;
+
+	Clear( true );
 
 	saveFile->ReadString( name );
 

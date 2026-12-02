@@ -718,7 +718,7 @@ static bool openQ4_TextBackgroundRect( const q4ScaledFont_t &scaledFont, float x
 }
 
 static bool openQ4_TextCursorReached( int cursor, int count ) {
-	return cursor != Q4_TEXT_CURSOR_NONE && cursor <= count;
+	return cursor >= 0 && cursor <= count;
 }
 
 static void openQ4_ApplyRgbTextEscapeColor( idVec4 &drawTextColor, idVec4 &currentColor, const unsigned char *payload ) {
@@ -2054,6 +2054,11 @@ void idDeviceContext::CaptureLegacyText(const char* text, const char* family, fl
 	const bool savedClipping=enableClipping;
 	const float savedWidth=vidWidth, savedHeight=vidHeight;
 	SetFont(font);
+	if ( !activeFont ) {
+		activeFont = savedActiveFont;
+		useFont = savedUseFont;
+		return;
+	}
 	const float savedMaxWidth=activeFont->maxWidth, savedMaxHeight=activeFont->maxHeight;
 	vidWidth=640; vidHeight=480;
 	xScale=yScale=1; xOffset=yOffset=0; mat.Identity(); origin.Zero();
@@ -3104,6 +3109,8 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 	int newLine = 0;
 	int newLineWidth = 0;
 	float textWidth = 0.0f;
+	float lineAdvanceX = 0.0f;
+	float lineVisibleRight = 0.0f;
 	bool lineBreak = false;
 	bool wordBreak = false;
 	const char *p = text;
@@ -3155,8 +3162,9 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 		charGlyph.bytes = 1;
 		charGlyph.codePoint = (unsigned int)(unsigned char)*p;
 		charGlyph.glyph = NULL;
+		bool hasCharGlyph = false;
 		if ( escapeLength == 0 ) {
-			openQ4_TextGlyphAt( useFont, p, charGlyph );
+			hasCharGlyph = openQ4_TextGlyphAt( useFont, p, charGlyph );
 		}
 		const int charBytes = Max( 1, charGlyph.bytes );
 
@@ -3186,7 +3194,7 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 			}
 		}
 
-		if ( !lineBreak && ( textWidth + nextCharWidth ) > rectDraw.w && !( isIconEscape && len == 0 ) ) {
+		if ( !lineBreak && ( textWidth + nextCharWidth ) > rectDraw.w && !( isIconEscape && len == 0 ) && ( !wrap || len > 0 ) ) {
 			if ( len > 0 && newLine == 0 ) {
 				newLine = len;
 				newLinePtr = p;
@@ -3242,6 +3250,8 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 			newLine = 0;
 			newLineWidth = 0;
 			textWidth = 0.0f;
+			lineAdvanceX = 0.0f;
+			lineVisibleRight = 0.0f;
 			lineBreak = false;
 			wordBreak = false;
 			continue;
@@ -3250,6 +3260,29 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 		if ( escapeLength > 0 ) {
 			if ( escapeFits ) {
 				len += escapeSourceLength;
+				if ( isIconEscape && escapeRepeats > 0 && useFont != NULL && useScale != 0.0f ) {
+					int keyNum = -1;
+					float bindingHeightRatio = Q4_KEY_BINDING_INLINE_HEIGHT_RATIO;
+					if ( openQ4_ExtractKeyBindingIcon( escapePayload, keyNum, &bindingHeightRatio ) ) {
+						const float bindingWidth = GetKeyBindingIconWidth( keyNum, textScale, bindingHeightRatio ) * escapeRepeats;
+						lineVisibleRight = Max( lineVisibleRight, lineAdvanceX + bindingWidth );
+						lineAdvanceX += bindingWidth;
+						SetFontByScale( textScale );
+					} else {
+						char iconCode[4];
+						if ( openQ4_ExtractIconCode( escapePayload, iconCode ) ) {
+							const embeddedIcon_t *icon = NULL;
+							if ( FindIcon( iconCode, &icon ) && icon->height > 0.0f ) {
+								const glyphInfo_t *referenceGlyph = &useFont->glyphs[Q4_EMBEDDED_ICON_REFERENCE_GLYPH];
+								const float iconWidth = static_cast<float>( openQ4_EmbeddedIconWidthUnits( icon->width, icon->height, referenceGlyph->height, Q4_EMBEDDED_ICON_DRAW_WIDTH ) );
+								for ( int repeatIndex = 0; repeatIndex < escapeRepeats; ++repeatIndex ) {
+									lineVisibleRight = Max( lineVisibleRight, lineAdvanceX + iconWidth * useScale );
+									lineAdvanceX += iconWidth;
+								}
+							}
+						}
+					}
+				}
 			}
 			p += escapeSourceLength;
 		} else {
@@ -3258,11 +3291,17 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 					buff[len++] = p[i];
 				}
 				buff[len] = '\0';
+				if ( hasCharGlyph && useFont != NULL && useScale != 0.0f ) {
+					lineVisibleRight = Max( lineVisibleRight, openQ4_GlyphVisibleRightEdge( lineAdvanceX, useFont, useScale, charGlyph.glyph ) );
+					lineAdvanceX += openQ4_ScaledGlyphAdvance( useScale, charGlyph.glyph, static_cast<float>( adjust ) );
+				}
 			}
 			p += charBytes;
 		}
 
-		textWidth = static_cast<float>( TextWidth( buff, textScale, -1, adjust ) );
+		textWidth = ( useFont != NULL && useScale != 0.0f )
+			? static_cast<float>( static_cast<int>( idMath::Ceil( Max( lineAdvanceX, lineVisibleRight ) ) ) )
+			: 0.0f;
 	}
 
 	if ( openQ4_ShouldDrawFinalTextCursor( cursor ) ) {

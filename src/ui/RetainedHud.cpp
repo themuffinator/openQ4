@@ -193,6 +193,7 @@ bool idRetainedHud::Prepare(const char* source) {
 	if (!impl->catalog->error.empty()) { impl->Failure(source,impl->catalog->error); return false; }
 	impl->view=RetainedUI_CreateView(); std::vector<Diagnostic> diagnostics;
 	if (!impl->view || !RetainedUI_LoadParsedView(impl->view,impl->catalog->artwork,Artwork,diagnostics)) {
+		if (impl->view) { RetainedUI_DestroyView(impl->view); impl->view=nullptr; }
 		impl->Failure(source,diagnostics.empty()?"retained HUD view unavailable":diagnostics.front().message); return false;
 	}
 	common->Printf("RETAINED_HUD_LOADED %s\n",source);

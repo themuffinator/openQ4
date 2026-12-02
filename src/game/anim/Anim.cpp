@@ -1244,10 +1244,10 @@ idMD5Anim::ConvertTimeToFrame
 ====================
 */
 void idMD5Anim::ConvertTimeToFrame( int time, int cyclecount, frameBlend_t &frame ) const {
-	int frameTime;
-	int frameNum;
+	int64_t frameTime;
+	int64_t frameNum;
 
-	if ( numFrames <= 1 ) {
+	if ( numFrames <= 1 || frameRate <= 0 ) {
 		frame.frame1		= 0;
 		frame.frame2		= 0;
 		frame.backlerp		= 0.0f;
@@ -1265,11 +1265,12 @@ void idMD5Anim::ConvertTimeToFrame( int time, int cyclecount, frameBlend_t &fram
 		return;
 	}
 	
-	frameTime			= time * frameRate;
+	frameTime			= static_cast<int64_t>( time ) * static_cast<int64_t>( frameRate );
 	frameNum			= frameTime / 1000;
-	frame.cycleCount	= frameNum / ( numFrames - 1 );
+	const int64_t cycles = frameNum / ( numFrames - 1 );
+	frame.cycleCount	= ( cycles > idMath::INT_MAX ) ? idMath::INT_MAX : static_cast<int>( cycles );
 
-	if ( ( cyclecount > 0 ) && ( frame.cycleCount >= cyclecount ) ) {
+	if ( ( cyclecount > 0 ) && ( cycles >= cyclecount ) ) {
 		frame.cycleCount	= cyclecount - 1;
 		frame.frame1		= numFrames - 1;
 		frame.frame2		= frame.frame1;
@@ -1278,13 +1279,13 @@ void idMD5Anim::ConvertTimeToFrame( int time, int cyclecount, frameBlend_t &fram
 		return;
 	}
 	
-	frame.frame1 = frameNum % ( numFrames - 1 );
+	frame.frame1 = static_cast<int>( frameNum % ( numFrames - 1 ) );
 	frame.frame2 = frame.frame1 + 1;
 	if ( frame.frame2 >= numFrames ) {
 		frame.frame2 = 0;
 	}
 
-	frame.backlerp	= ( frameTime % 1000 ) * 0.001f;
+	frame.backlerp	= static_cast<float>( frameTime % 1000 ) * 0.001f;
 	frame.frontlerp	= 1.0f - frame.backlerp;
 }
 
@@ -1298,10 +1299,17 @@ MD5_FRAMERATE is always 24
 ====================
 */
 int idMD5Anim::ConvertFrameToTime( frameBlend_t &frame ) const {
-	int		time;
+	if ( numFrames <= 1 || frameRate <= 0 ) {
+		return 0;
+	}
+
+	int wrappedFrame = frame.frame1 % ( numFrames - 1 );
+	if ( wrappedFrame < 0 ) {
+		wrappedFrame += ( numFrames - 1 );
+	}
 
 	// Adjust the time so the lerping doesn't break the reverse calc
-	time = ( ( frame.frame1 % (numFrames - 1)) * 1000 ) / frameRate;
+	int time = static_cast<int>( ( static_cast<int64_t>( wrappedFrame ) * 1000 ) / frameRate );
 	time += 500 / frameRate;
 
 	return( time );

@@ -1399,7 +1399,8 @@ rvVehicle::DrawHUD
 ================
 */
 void rvVehicle::DrawHUD ( int position ) {
-	if ( !hud || gameLocal.GetLocalPlayer()->IsObjectiveUp() || gameLocal.GetLocalPlayer()->objectiveSystemOpen ) {
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	if ( !hud || !localPlayer || localPlayer->IsObjectiveUp() || localPlayer->objectiveSystemOpen ) {
 		return;
 	}
 	

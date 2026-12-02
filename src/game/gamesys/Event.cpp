@@ -455,6 +455,9 @@ void idEvent::WriteDebugInfo( void ) {
 	int		count = 0;
 
 	idFile *FH = fileSystem->OpenFileAppend( "idEvents.txt" );
+	if ( !FH ) {
+		return;
+	}
 
 	FH->Printf( "Num Events = %d\n", EventQueue.Num() );
 

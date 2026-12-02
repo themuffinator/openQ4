@@ -393,9 +393,11 @@ void	ClipTriList( const mapTri_t *list, const idPlane &plane, float epsilon,
 
 		newList = WindingToTriList( frontW, tri );
 		AppendTriList( front, &frontTail, newList );
+		delete frontW;
 
 		newList = WindingToTriList( backW, tri );
 		AppendTriList( back, &backTail, newList );
+		delete backW;
 
 		delete w;
 	}

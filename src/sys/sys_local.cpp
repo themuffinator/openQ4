@@ -501,7 +501,18 @@ const char *Sys_TimeStampToStr( ID_TIME_T timeStamp ) {
 	static char timeString[MAX_STRING_CHARS];
 	timeString[0] = '\0';
 
-	tm*	time = localtime( &timeStamp );
+	struct tm timeBuf;
+	memset( &timeBuf, 0, sizeof( timeBuf ) );
+#if defined( _WIN32 )
+	if ( localtime_s( &timeBuf, &timeStamp ) != 0 ) {
+		return timeString;
+	}
+#else
+	if ( localtime_r( &timeStamp, &timeBuf ) == NULL ) {
+		return timeString;
+	}
+#endif
+	const tm *time = &timeBuf;
 	idStr out;
 	
 	idStr lang = cvarSystem->GetCVarString( "sys_lang" );

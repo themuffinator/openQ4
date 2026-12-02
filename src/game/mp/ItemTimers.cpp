@@ -263,6 +263,8 @@ int rvItemTimers::CollectTracked( itemTimerTracked_t *tracked, int maxTracked ) 
 	int bucketCount[ 3 ] = { 0, 0, 0 };
 	itemTimerTracked_t found[ MP_ITEMTIMERS_MAX_TRACKED ];
 	int foundCount = 0;
+	char respawnGameTypeKey[ 128 ];
+	idStr::snPrintf( respawnGameTypeKey, sizeof( respawnGameTypeKey ), "respawn_%s", gameLocal.serverInfo.GetString( "si_gameType" ) );
 	for ( int entityNumber = MAX_CLIENTS; entityNumber < MAX_GENTITIES && foundCount < MP_ITEMTIMERS_MAX_TRACKED; entityNumber++ ) {
 		idEntity *ent = gameLocal.entities[ entityNumber ];
 		if ( ent == NULL || !ent->IsType( idItem::GetClassType() ) ) {
@@ -271,7 +273,19 @@ int rvItemTimers::CollectTracked( itemTimerTracked_t *tracked, int maxTracked ) 
 		const idItem *item = static_cast< const idItem * >( ent );
 		const itemTimerKind_t kind = KindForItem( item );
 		const int priority = MPItemTimerPriority( kind );
-		if ( priority < 0 || priority > 2 || !Tracked( item ) ) {
+		if ( priority < 0 || priority > 2 ) {
+			continue;
+		}
+		const idDict &args = item->spawnArgs;
+		if ( args.GetBool( "dropped" ) || args.GetBool( "no_respawn" ) || args.GetBool( "inv_objective" ) ||
+			 args.GetInt( "givenToPlayer", "-1" ) != -1 ) {
+			continue;
+		}
+		float respawn = args.GetFloat( respawnGameTypeKey, "-1.0" );
+		if ( respawn < 0.0f ) {
+			respawn = args.GetFloat( "respawn", "5.0" );
+		}
+		if ( respawn <= 0.0f ) {
 			continue;
 		}
 		itemTimerTracked_t &entry = found[ foundCount++ ];
@@ -342,7 +356,8 @@ void rvItemTimers::ServerFrame( void ) {
 	}
 
 	itemTimerTracked_t tracked[ MP_ITEMTIMERS_MAX_TRACKED ];
-	const int trackedCount = CollectTracked( tracked, MP_ITEMTIMERS_MAX_TRACKED );
+	int trackedCount = 0;
+	bool collectedTracked = false;
 
 	bool sent = false;
 	for ( int recipient = 0; recipient < Min( gameLocal.numClients, MAX_CLIENTS ); recipient++ ) {
@@ -356,6 +371,11 @@ void rvItemTimers::ServerFrame( void ) {
 		const idPlayer *player = static_cast< const idPlayer * >( ent );
 		if ( !MPItemTimersAdmit( policy, managed, player->wantSpectate ) ) {
 			continue;
+		}
+
+		if ( !collectedTracked ) {
+			trackedCount = CollectTracked( tracked, MP_ITEMTIMERS_MAX_TRACKED );
+			collectedTracked = true;
 		}
 
 		itemTimerRow_t rows[ MP_ITEMTIMERS_MAX_ROWS ];
@@ -379,6 +399,10 @@ void rvItemTimers::ServerFrame( void ) {
 	// A recording is watched by spectators, so it carries the list whenever the
 	// policy shows it to anyone; one copy, addressed to whoever plays it back.
 	if ( sent || gameLocal.IsServerDemoRecording() ) {
+		if ( !collectedTracked ) {
+			trackedCount = CollectTracked( tracked, MP_ITEMTIMERS_MAX_TRACKED );
+			collectedTracked = true;
+		}
 		itemTimerRow_t rows[ MP_ITEMTIMERS_MAX_ROWS ];
 		const int count = RowsFromTracked( tracked, trackedCount, rows, MP_ITEMTIMERS_MAX_ROWS, -1 );
 

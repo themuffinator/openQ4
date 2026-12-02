@@ -55,6 +55,10 @@ idMarkerWindow::idMarkerWindow(idUserInterfaceLocal *g) : idWindow(g) {
 }
 
 idMarkerWindow::~idMarkerWindow() {
+	if ( imageBuff != NULL ) {
+		Mem_Free( imageBuff );
+		imageBuff = NULL;
+	}
 }
 
 bool idMarkerWindow::ParseInternalVar(const char *_name, idParser *src) {
@@ -201,7 +205,7 @@ const char *idMarkerWindow::RouteMouseCoords(float xd, float yd) {
 	}
 	for (i = 0; i < c; i++) {
 		markerData_t &md = markerTimes[i];
-		if (md.rect.Contains(gui->CursorY(), gui->CursorX())) {
+		if (md.rect.Contains(gui->CursorX(), gui->CursorY())) {
 			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName());
 			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1");
 			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "");
@@ -210,7 +214,7 @@ const char *idMarkerWindow::RouteMouseCoords(float xd, float yd) {
 	}
 
 	if (i >= c) {
-		if (currentMarker == -1) {
+		if (currentMarker < 0 || currentMarker >= c) {
 			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "0 0 0 0");
 			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "No Preview");
 		} else {
@@ -267,7 +271,10 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 	if (activate) {
 		int i;
 		gui->GetDesktop()->SetChildWinVarVal("markerText", "text", "");
-		imageBuff = (dword*)Mem_Alloc(512*64*4);
+		if ( imageBuff != NULL ) {
+			Mem_Free( imageBuff );
+			imageBuff = NULL;
+		}
 		markerTimes.Clear();
 		currentMarker = -1;
 		currentTime = -1;
@@ -277,8 +284,19 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 		if (statData.Length()) {
 			idFile *file = fileSystem->OpenFileRead(statData);
 			if (file) {
-				file->Read(&numStats, sizeof(numStats));
-				file->Read(loggedStats, numStats * sizeof(loggedStats[0]));
+				if ( file->Read(&numStats, sizeof(numStats)) != sizeof(numStats) || numStats < 0 ) {
+					numStats = 0;
+				} else if ( numStats > MAX_LOGGED_STATS ) {
+					numStats = MAX_LOGGED_STATS;
+				}
+				if ( numStats > 0 ) {
+					int bytesRead = file->Read(loggedStats, numStats * sizeof(loggedStats[0]));
+					if ( bytesRead < 0 ) {
+						numStats = 0;
+					} else {
+						numStats = Min( numStats, bytesRead / static_cast<int>( sizeof(loggedStats[0]) ) );
+					}
+				}
 				for (i = 0; i < numStats; i++) {
 					if (loggedStats[i].health < 0) {
 						loggedStats[i].health = 0;
@@ -314,6 +332,7 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 				markerTimes.Append(md);
 			}
 			fileSystem->FreeFileList( markers );
+			imageBuff = (dword*)Mem_Alloc(512*64*4);
 			memset(imageBuff, 0, 512*64*4);
 			float step = 511.0f / (numStats - 1);
 			float x1, y1, x2, y2;
@@ -337,6 +356,7 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 			}
 			renderSystem->UploadMaterialStageScratchImage(background, 0, (byte*)imageBuff, 512, 64);
 			Mem_Free(imageBuff);
+			imageBuff = NULL;
 		}
 	}
 }

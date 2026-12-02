@@ -36,9 +36,11 @@ struct idAAS {
 	idAASFile file;
 	int ownerArea = 1;
 	mutable int lastWalkTravelFlags = 0;
+	mutable int walkPathCalls = 0;
 	idAASFile *GetFile() { return &file; }
 	int PointReachableAreaNum( const idVec3 &, int, int ) const { return ownerArea; }
 	bool WalkPathValid( int, const idVec3 &, int, const idVec3 &, int travelFlags, idVec3 &, int & ) const {
+		++walkPathCalls;
 		lastWalkTravelFlags = travelFlags;
 		return ( travelFlags & TFL_AIR ) != 0;
 	}
@@ -49,7 +51,14 @@ struct AI : Entity { idAAS *aas = nullptr; int PointReachableAreaNum( const idVe
 struct { idAAS *aas = nullptr; idAAS *GetAAS( int ) { return aas; } int GetTime() const { return 0; } } gameLocal;
 struct { int GetInteger() const { return 0; } } ai_showTacticalFeatures;
 struct Common { void Printf( const char *, ... ) {} } commonValue, *common = &commonValue;
-struct TestSet { idVec3 mOrigin; struct { float mMin = 0, mMax = 1.0f; } mDistance; };
+struct TestSet {
+	idVec3 mOrigin;
+	struct {
+		float mMin = 0, mMax = 1.0f, mWeight = 0.0f;
+		bool IsActive() const { return ( mMin > -1.0f || mMax < 1.0f || mWeight != 0.0f ); }
+		bool Test( float, float = 1.0f ) { return true; }
+	} mDistance;
+};
 class rvAASTacticalSensorLocal {
 public:
 	Entity *mOwner = nullptr;
@@ -63,9 +72,21 @@ public:
 	std::vector<int> seen;
 	float weightRange = 0.0f;
 	float weightValue = 0.0f;
+	bool acceptFeatures = true;
 	float SearchComputeWeightRange( float & ) { return weightRange; }
 	float SearchComputeWeight() { return weightValue; }
-	bool TestValid( aasFeature_t *feature, float ) { seen.push_back( feature->id ); return true; }
+	bool TestValidExceptOwnerDistance( aasFeature_t *feature, float &straightDistance ) {
+		straightDistance = mFromOwner.mOrigin.Dist( feature->Origin() );
+		if ( !acceptFeatures ) {
+			return false;
+		}
+		seen.push_back( feature->id );
+		return true;
+	}
+	bool TestValid( aasFeature_t *feature, float ) {
+		float d = 0.0f;
+		return TestValidExceptOwnerDistance( feature, d );
+	}
 	bool IsRejected( const aasFeature_t * ) const { return false; }
 	void Search();
 };
@@ -152,6 +173,22 @@ int main( int argc, char ** ) {
 	Check( sensor.seen == std::vector<int>({30}), "tactical search must skip TFL_INVALID reaches/areas and honor mMax > 1.0" );
 	Check( aas.file.features[2].weight >= 220, "feature weight must stay unsigned in [0, 255] without signed char overflow" );
 	Check( sensor.mFromOwner.mDistance.mMin == -1.0f, "tactical search must not overwrite disabled negative mMin" );
+
+	// Deferred WalkPathValid: features failing cheap filters or with an inactive
+	// owner distance test must skip AAS path traces completely.
+	aas.walkPathCalls = 0;
+	sensor.acceptFeatures = false;
+	sensor.mFromOwner.mDistance.mMin = 0.0f;
+	sensor.mFromOwner.mDistance.mMax = 2.0f;
+	sensor.seen.clear(); sensor.Search();
+	Check( aas.walkPathCalls == 0, "features failing cheap filters must not run WalkPathValid" );
+	sensor.acceptFeatures = true;
+	sensor.mFromOwner.mDistance.mMin = -1.0f;
+	sensor.mFromOwner.mDistance.mMax = 1.0f;
+	sensor.mFromOwner.mDistance.mWeight = 0.0f;
+	aas.walkPathCalls = 0;
+	sensor.seen.clear(); sensor.Search();
+	Check( aas.walkPathCalls == 0, "inactive owner distance test must skip WalkPathValid" );
 
 	if ( !failures ) { std::puts( "tactical search ordering, reuse and large-map bounds passed" ); }
 	return failures ? 1 : 0;

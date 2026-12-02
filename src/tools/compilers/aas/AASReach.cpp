@@ -32,6 +32,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "../../../aas/AASFile.h"
 #include "../../../aas/AASFile_local.h"
 #include "AASReach.h"
+#include <algorithm>
+#include <vector>
 
 #define INSIDEUNITS							2.0f
 #define INSIDEUNITS_WALKEND					0.5f
@@ -332,11 +334,13 @@ bool idAASReach::Reachability_Step_Barrier_WaterJump_WalkOffLedge( int area1num,
 	floor_foundReach = false;
 	floor_bestDist = 99999;
 	floor_bestLength = 0;
+	floor_bestArea1FloorEdgeNum = 0;
 	floor_bestArea2FloorEdgeNum = 0;
 
 	water_foundReach = false;
 	water_bestDist = 99999;
 	water_bestLength = 0;
+	water_bestArea1FloorEdgeNum = 0;
 	water_bestArea2FloorEdgeNum = 0;
 
 	for ( i = 0; i < area1->numFaces; i++ ) {
@@ -413,6 +417,9 @@ bool idAASReach::Reachability_Step_Barrier_WaterJump_WalkOffLedge( int area1num,
 					orthogonal = file->settings.invGravityDir.Cross( normal );
 					invGravityDot = file->settings.invGravityDir * file->settings.invGravityDir;
 					orthogonalDot = orthogonal * orthogonal;
+					if ( orthogonalDot <= 1e-6f ) {
+						continue;
+					}
 					// projection into the step plane
 					// NOTE: since gravity is vertical this is just the z coordinate
 					y1 = v1[2];//(v1 * file->settings.invGravity) / invGravityDot;
@@ -625,7 +632,7 @@ bool idAASReach::Reachability_Step_Barrier_WaterJump_WalkOffLedge( int area1num,
 					waterJumpReach->fromAreaNum = area1num;
 					waterJumpReach->start = water_bestStart;
 					waterJumpReach->end = water_bestEnd + INSIDEUNITS_WATERJUMP * water_bestNormal;
-					waterJumpReach->edgeNum = abs( floor_bestArea1FloorEdgeNum );
+					waterJumpReach->edgeNum = abs( water_bestArea1FloorEdgeNum );
 					waterJumpReach->travelTime = file->settings.tt_waterJump;
 					AddReachabilityToArea( waterJumpReach, area1num );
 					return true;
@@ -898,19 +905,67 @@ bool idAASReach::Build( const idMapFile *mapFile, idAASFileLocal *file ) {
 		Reachability_EqualFloorHeight( i );
 	}
 
+	struct aasWalkAreaEntry_t {
+		int		areaNum;
+		float	minX;
+		float	maxX;
+		float	minY;
+		float	maxY;
+	};
+	std::vector<aasWalkAreaEntry_t> walkAreas;
+	walkAreas.reserve( file->areas.Num() );
+	for ( i = 1; i < file->areas.Num(); i++ ) {
+		if ( !( file->areas[i].flags & AREA_REACHABLE_WALK ) ) {
+			continue;
+		}
+		if ( !AreaHasFloor( i ) && !CanSwimInArea( i ) ) {
+			continue;
+		}
+		const idBounds &b = file->areas[i].bounds;
+		walkAreas.push_back( { i, b[0][0], b[1][0], b[0][1], b[1][1] } );
+	}
+	std::sort( walkAreas.begin(), walkAreas.end(), []( const aasWalkAreaEntry_t &a, const aasWalkAreaEntry_t &b ) {
+		return a.minX < b.minX;
+	} );
+	std::vector<float> prefixMaxX( walkAreas.size() );
+	if ( !walkAreas.empty() ) {
+		prefixMaxX[0] = walkAreas[0].maxX;
+		for ( size_t k = 1; k < walkAreas.size(); k++ ) {
+			prefixMaxX[k] = Max( prefixMaxX[k - 1], walkAreas[k].maxX );
+		}
+	}
+
 	lastPercent = -1;
 	for ( i = 1; i < file->areas.Num(); i++ ) {
 
 		if ( !( file->areas[i].flags & AREA_REACHABLE_WALK ) ) {
 			continue;
 		}
+		if ( !AreaHasFloor( i ) && !CanSwimInArea( i ) ) {
+			continue;
+		}
 
-		for ( j = 0; j < file->areas.Num(); j++ ) {
-			if ( i == j ) {
+		const idBounds &bi = file->areas[i].bounds;
+		const float minXCut = bi[0][0] - 2.0f;
+		const float maxXCut = bi[1][0] + 2.0f;
+		const float minYCut = bi[0][1] - 2.0f;
+		const float maxYCut = bi[1][1] + 2.0f;
+
+		const auto upperIt = std::upper_bound( walkAreas.begin(), walkAreas.end(), maxXCut,
+			[]( float limit, const aasWalkAreaEntry_t &entry ) {
+				return limit < entry.minX;
+			} );
+		for ( size_t k = static_cast<size_t>( upperIt - walkAreas.begin() ); k > 0; ) {
+			--k;
+			if ( prefixMaxX[k] < minXCut ) {
+				break;
+			}
+			const aasWalkAreaEntry_t &cand = walkAreas[k];
+			if ( cand.maxX < minXCut || cand.minY > maxYCut || cand.maxY < minYCut ) {
 				continue;
 			}
-
-			if ( !( file->areas[j].flags & AREA_REACHABLE_WALK ) ) {
+			j = cand.areaNum;
+			if ( i == j ) {
 				continue;
 			}
 

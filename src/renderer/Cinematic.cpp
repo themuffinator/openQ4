@@ -867,6 +867,9 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 			break;
 		}
 		if (!newd) {
+			if (data + 2 > dataEnd) {
+				break;
+			}
 			newd = 7;
 			celdata = data[0] + data[1] * 256;
 			data += 2;
@@ -880,6 +883,9 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 
 		switch (code) {
 		case	0x8000:													// vq code
+			if (data >= dataEnd) {
+				return;
+			}
 			blit8_32((byte*)&vq8[(*data) * 128], status[index], samplesPerLine);
 			data++;
 			index += 5;
@@ -887,7 +893,13 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 		case	0xc000:													// drop
 			index++;													// skip 8x8
 			for (i = 0; i < 4; i++) {
+				if (status[index] == NULL) {
+					return;
+				}
 				if (!newd) {
+					if (data + 2 > dataEnd) {
+						return;
+					}
 					newd = 7;
 					celdata = data[0] + data[1] * 256;
 					data += 2;
@@ -900,10 +912,16 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 
 				switch (code) {											// code in top two bits of code
 				case	0x8000:										// 4x4 vq code
+					if (data >= dataEnd) {
+						return;
+					}
 					blit4_32((byte*)&vq4[(*data) * 32], status[index], samplesPerLine);
 					data++;
 					break;
 				case	0xc000:										// 2x2 vq code
+					if (data + 4 > dataEnd) {
+						return;
+					}
 					blit2_32((byte*)&vq2[(*data) * 8], status[index], samplesPerLine);
 					data++;
 					blit2_32((byte*)&vq2[(*data) * 8], status[index] + 8, samplesPerLine);
@@ -914,6 +932,9 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 					data++;
 					break;
 				case	0x4000:										// motion compensation
+					if (data >= dataEnd) {
+						return;
+					}
 					{
 						// mcomp[] is built from attacker-controllable frame-header
 						// offsets; validate the 4x4 source block stays inside the
@@ -931,6 +952,9 @@ void idCinematicLocal::blitVQQuad32fs(byte** status, unsigned char* data, const 
 			}
 			break;
 		case	0x4000:													// motion compensation
+			if (data >= dataEnd) {
+				return;
+			}
 			{
 				// See the 4x4 case: bound the 8x8 motion-compensation source
 				// block against the decode image before reading it.

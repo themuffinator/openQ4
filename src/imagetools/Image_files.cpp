@@ -406,15 +406,23 @@ static void LoadTGA( const char *name, byte **pic, int *width, int *height, ID_T
 	}
 
 	if ( targa_header.image_type != 2 && targa_header.image_type != 10 && targa_header.image_type != 3 ) {
+		R_FreeImageSourceFile( buffer );
 		common->Error( "LoadTGA( %s ): Only type 2 (RGB), 3 (gray), and 10 (RGB) TGA images supported\n", name );
 	}
 
 	if ( targa_header.colormap_type != 0 ) {
+		R_FreeImageSourceFile( buffer );
 		common->Error( "LoadTGA( %s ): colormaps not supported\n", name );
 	}
 
 	if ( ( targa_header.pixel_size != 32 && targa_header.pixel_size != 24 ) && targa_header.image_type != 3 ) {
+		R_FreeImageSourceFile( buffer );
 		common->Error( "LoadTGA( %s ): Only 32 or 24 bit images supported (no colormaps)\n", name );
+	}
+
+	if ( targa_header.image_type == 3 && targa_header.pixel_size != 8 ) {
+		R_FreeImageSourceFile( buffer );
+		common->Error( "LoadTGA( %s ): Only 8 bit grayscale TGA images supported\n", name );
 	}
 
 	// width * height * 4 can overflow a 32-bit int on crafted headers, wrapping the
@@ -427,6 +435,7 @@ static void LoadTGA( const char *name, byte **pic, int *width, int *height, ID_T
 	if ( targa_header.image_type == 2 || targa_header.image_type == 3 ) {
 		numBytes = targa_header.width * targa_header.height * ( targa_header.pixel_size >> 3 );
 		if ( numBytes > fileSize - 18 - targa_header.id_length ) {
+			R_FreeImageSourceFile( buffer );
 			common->Error( "LoadTGA( %s ): incomplete file\n", name );
 		}
 	}
@@ -746,10 +755,10 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
    */
 
   /* Step 4: set parameters for decompression */
-
-  /* In this example, we don't need to change any of the defaults set by
-   * jpeg_read_header(), so we do nothing here.
-   */
+  // Expand grayscale/YCbCr inputs into 4-component RGBA (vendored jpeg-6 uses RGB_PIXELSIZE=4).
+  if ( cinfo.jpeg_color_space == JCS_GRAYSCALE || cinfo.jpeg_color_space == JCS_YCbCr ) {
+    cinfo.out_color_space = JCS_RGB;
+  }
 
   /* Step 5: Start decompressor */
 
@@ -784,8 +793,12 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
   out = (byte *)R_StaticAlloc(cinfo.output_width*cinfo.output_height*4);
 
   *pic = out;
-  *width = cinfo.output_width;
-  *height = cinfo.output_height;
+  if ( width ) {
+    *width = cinfo.output_width;
+  }
+  if ( height ) {
+    *height = cinfo.output_height;
+  }
 
   /* Step 6: while (scan lines remain to be read) */
   /*           jpeg_read_scanlines(...); */
@@ -3276,14 +3289,16 @@ bool R_LoadCubeImages( const char *imgName, cubeFiles_t extensions, byte *pics[6
 	for ( i = 0 ; i < 6 ; i++ ) {
 		idStr::snPrintf( fullName, sizeof( fullName ), "%s%s", imgName, sides[i] );
 
-		ID_TIME_T thisTime;
+		ID_TIME_T thisTime = FILE_NOT_FOUND_TIMESTAMP;
+		width = 0;
+		height = 0;
 		if ( !pics ) {
 			// just checking timestamps
 			R_LoadImageProgram( fullName, NULL, &width, &height, &thisTime );
 		} else {
 			R_LoadImageProgram( fullName, &pics[i], &width, &height, &thisTime );
 		}
-		if ( thisTime == FILE_NOT_FOUND_TIMESTAMP || (pics && !pics[i]) ) {
+		if ( thisTime == FILE_NOT_FOUND_TIMESTAMP || ( pics && !pics[i] ) ) {
 			break;
 		}
 		if ( i == 0 ) {

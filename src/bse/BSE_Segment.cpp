@@ -17,6 +17,7 @@
 
 #include <math.h>
 #include <stdint.h>
+#include <vector>
 
 #include "../renderer/Model_local.h"
 #include "../renderer/tr_local.h"
@@ -1112,19 +1113,19 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 		}
 	}
 	else {
-		idList<openq4::bse::DrawParticle<rvParticle>> drawList;
-		drawList.SetGranularity(64);
+		static thread_local std::vector<openq4::bse::DrawParticle<rvParticle>> drawList;
+		drawList.clear();
 		for (rvParticle* p = mUsedHead; p; p = p->GetNext()) {
 			if (prefetchBytes > 0 && p->GetNext()) {
 				BSE_PrefetchBytes(p->GetNext(), prefetchBytes);
 			}
-			drawList.Append({p, depthSort ? p->UpdateViewDist(view[0]) : 0.0f,
-				static_cast<std::size_t>(drawList.Num())});
+			drawList.push_back({p, depthSort ? p->UpdateViewDist(view[0]) : 0.0f,
+				drawList.size()});
 		}
-		const int drawCount = drawList.Num();
+		const int drawCount = static_cast<int>(drawList.size());
 
-		if (depthSort) {
-			openq4::bse::SortParticleDepth(drawList.Ptr(), drawCount);
+		if (depthSort && drawCount > 1) {
+			openq4::bse::SortParticleDepth(drawList.data(), drawCount);
 		}
 
 		if (inverseOrder) {

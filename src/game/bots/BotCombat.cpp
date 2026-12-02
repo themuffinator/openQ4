@@ -878,10 +878,11 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 		const float flightTime = idMath::ClampFloat( minimumFlight,
 			BOTCOMBAT_MAX_SHOT_FLIGHT, aimDistance / shotModel.speed );
 		const idVec3 launchVelocity = shotDirection * shotModel.speed;
-		const float estimatedTravel = ( shotModel.speed +
-			shotModel.gravity.Length() * flightTime * 0.5f ) * flightTime;
-		const int steps = idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
-			BOTCOMBAT_MAX_TRAJECTORY_STEPS, idMath::Ceil( estimatedTravel / 48.0f ) );
+		const float gravityLength = shotModel.gravity.Length();
+		const int steps = ( gravityLength <= idMath::FLOAT_EPSILON ) ? 1 :
+			idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
+				BOTCOMBAT_MAX_TRAJECTORY_STEPS,
+				idMath::Ceil( ( shotModel.speed + gravityLength * flightTime * 0.5f ) * flightTime / 48.0f ) );
 
 		idVec3 previous = shotOrigin;
 		float previousTime = 0.0f;
@@ -1104,10 +1105,11 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 		const float flightTime = idMath::ClampFloat( minimumFlight,
 			BOTCOMBAT_MAX_SHOT_FLIGHT, aimDistance / shotModel.speed );
 		const idVec3 launchVelocity = shotDirection * shotModel.speed;
-		const float estimatedTravel = ( shotModel.speed +
-			shotModel.gravity.Length() * flightTime * 0.5f ) * flightTime;
-		const int steps = idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
-			BOTCOMBAT_MAX_TRAJECTORY_STEPS, idMath::Ceil( estimatedTravel / 48.0f ) );
+		const float gravityLength = shotModel.gravity.Length();
+		const int steps = ( gravityLength <= idMath::FLOAT_EPSILON ) ? 1 :
+			idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
+				BOTCOMBAT_MAX_TRAJECTORY_STEPS,
+				idMath::Ceil( ( shotModel.speed + gravityLength * flightTime * 0.5f ) * flightTime / 48.0f ) );
 
 		idVec3 previous = shotOrigin;
 		float previousTime = 0.0f;
@@ -1287,6 +1289,9 @@ static botCombatProjectileImpact_t BotCombatFindProjectileImpact(
 	const idBounds bounds = BotCombatSymmetricProjectileBounds(
 		projectile->GetPhysics()->GetBounds() );
 	const int clipMask = projectile->GetPhysics()->GetClipMask();
+	if ( gravity.LengthSqr() <= idMath::FLOAT_EPSILON ) {
+		steps = 1;
+	}
 	idVec3 previous = origin;
 	float previousTime = 0.0f;
 

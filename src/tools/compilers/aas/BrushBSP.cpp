@@ -158,7 +158,7 @@ void idBrushBSPPortal::Flip( void ) {
 	if ( backNode ) {
 		RemoveFromNode( backNode );
 	}
-	AddToNodes( frontNode, backNode );
+	AddToNodes( backNode, frontNode );
 
 	plane = -plane;
 	planeNum ^= 1;
@@ -883,7 +883,7 @@ idBrushBSPNode *idBrushBSP::ProcessGridCell( idBrushBSPNode *node, int skipConte
 
 	BuildBrushBSP_r( node, planeList, testedPlanes, skipContents );
 
-	delete testedPlanes;
+	delete[] testedPlanes;
 
 #ifdef OUPUT_BSP_STATS_PER_GRID_CELL
 	common->Printf( "\r%6d splits\n", numGridCellSplits );
@@ -1203,6 +1203,7 @@ void idBrushBSP::SplitNodePortals( idBrushBSPNode *node ) {
 
 		if ( !frontWinding && !backWinding ) {
 			// tiny windings on both sides
+			delete p;
 			continue;
 		}
 

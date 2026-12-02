@@ -493,7 +493,7 @@ void rvStatManager::WeaponHit( const idActor* attacker, const idEntity* victim, 
 		return;
 	}
 
-	if( victim && victim != attacker ) {
+	if( attacker && victim && victim != attacker ) {
 		if( attacker->IsType( idPlayer::GetClassType() ) ) {
 			// if attacker was a player, track hit and damage dealt
 			int hitBlock;
@@ -532,8 +532,11 @@ void rvStatManager::Damage( const idEntity* attacker, const idEntity* victim, in
 }
 
 void rvStatManager::FlagDropped( const idPlayer* player, const idEntity* attacker ) {
+	if ( !player ) {
+		return;
+	}
 	int blockNum;
-	rvStatFlagDrop* stat = statAllocator.AllocStatFlagDrop( gameLocal.time, player->entityNumber, attacker->entityNumber, player->team, &blockNum );
+	rvStatFlagDrop* stat = statAllocator.AllocStatFlagDrop( gameLocal.time, player->entityNumber, attacker ? attacker->entityNumber : -1, player->team, &blockNum );
 	statQueue.Append( rvPair<rvStat*, int>( (rvStat*)(stat), blockNum ) );
 }
 void rvStatManager::FlagReturned( const idPlayer* player ) {
@@ -578,6 +581,10 @@ int rvStatManager::FreeEvents( int blockNum ) {
 			blockEnd = i;
 			break;
 		}
+	}
+
+	if ( blockStart != -1 && blockEnd == -1 ) {
+		blockEnd = statQueue.Num();
 	}
 
 	if( blockStart == -1 || blockEnd == -1 ) {
@@ -638,7 +645,7 @@ void rvStatManager::ReceiveInGameAward( const idBitMsg& msg ) {
 
 	// openQ4: both bytes index fixed tables below - the award counts and names,
 	// and the per-client icon rows
-	if ( award < 0 || award >= IGA_NUM_AWARDS || client < 0 || client >= MAX_CLIENTS ) {
+	if ( award <= IGA_INVALID || award >= IGA_NUM_AWARDS || client < 0 || client >= MAX_CLIENTS ) {
 		common->Warning( "Ignoring in-game award %d for client %d", (int)award, client );
 		return;
 	}
@@ -719,6 +726,10 @@ void rvStatManager::CheckAwardQueue() {
 	int award = awardQueue.StackTop().First();
 	bool justSound = awardQueue.StackTop().Second();
 	awardQueue.StackPop();
+
+	if ( award <= IGA_INVALID || award >= IGA_NUM_AWARDS ) {
+		return;
+	}
 
 	if ( player ) {
 			if(!justSound || award == IGA_HOLY_SHIT || award == IGA_CAPTURE || award == IGA_HUMILIATION || award == IGA_RAMPAGE)
@@ -1418,6 +1429,7 @@ void rvPlayerStat::Clear( void ) {
 	memset( weaponHits, 0, sizeof(int) * MAX_WEAPONS );
 	memset( weaponKills, 0, sizeof(int) * MAX_WEAPONS );
 	memset( inGameAwards, 0, sizeof( int ) * (int)IGA_NUM_AWARDS );
+	endGameAwards.Clear();
 
 	kills = deaths = suicides = lastUpdateTime = damageTaken = damageGiven = 0;
 	damageRatio = 0.0f;
@@ -1459,9 +1471,13 @@ void rvPlayerStat::UnpackStats( const idBitMsg& msg ) {
 		inGameAwards[ i ] = msg.ReadByte();
 	}
 
-	endGameAwards.SetNum( msg.ReadByte() );
-	for( int i = 0; i < endGameAwards.Num(); i++ ) {
-		endGameAwards[ i ] = (endGameAward_t)msg.ReadByte();
+	endGameAwards.Clear();
+	const int awardCount = msg.ReadByte();
+	for( int i = 0; i < awardCount && !msg.IsReadOverflowed(); i++ ) {
+		const int award = msg.ReadByte();
+		if ( !msg.IsReadOverflowed() && award > EGA_INVALID && award < EGA_NUM_AWARDS && endGameAwards.Num() < EGA_NUM_AWARDS ) {
+			endGameAwards.Append( (endGameAward_t)award );
+		}
 	}
 
 	deaths = msg.ReadBits( ASYNC_PLAYER_DEATH_BITS );

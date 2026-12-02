@@ -300,7 +300,7 @@ Will return NULL if the lines are colinear
 static	optVertex_t *EdgeIntersection( const optVertex_t *p1, const optVertex_t *p2, 
 									  const optVertex_t *l1, const optVertex_t *l2, optimizeGroup_t *opt ) {
 	float	f;
-	idDrawVert	*v;
+	idDrawVert	v;
 	idVec3	dir1, dir2, cross1, cross2;
 
 	dir1 = p1->pv - l1->pv;
@@ -317,17 +317,15 @@ static	optVertex_t *EdgeIntersection( const optVertex_t *p1, const optVertex_t *
 
 	f = cross1[2] / ( cross1[2] - cross2[2] );
 
-	// FIXME: how are we freeing this, since it doesn't belong to a tri?
-	v = (idDrawVert *)Mem_Alloc( sizeof( *v ) );
-	memset( v, 0, sizeof( *v ) );
+	v.Clear();
 
-	v->xyz = p1->v.xyz * ( 1.0 - f ) + p2->v.xyz * f;
-	v->normal = p1->v.normal * ( 1.0 - f ) + p2->v.normal * f;
-	v->normal.Normalize();
-	v->st[0] = p1->v.st[0] * ( 1.0 - f ) + p2->v.st[0] * f;
-	v->st[1] = p1->v.st[1] * ( 1.0 - f ) + p2->v.st[1] * f;
+	v.xyz = p1->v.xyz * ( 1.0 - f ) + p2->v.xyz * f;
+	v.normal = p1->v.normal * ( 1.0 - f ) + p2->v.normal * f;
+	v.normal.Normalize();
+	v.st[0] = p1->v.st[0] * ( 1.0 - f ) + p2->v.st[0] * f;
+	v.st[1] = p1->v.st[1] * ( 1.0 - f ) + p2->v.st[1] * f;
 
-	return FindOptVertex( v, opt );
+	return FindOptVertex( &v, opt );
 }
 
 

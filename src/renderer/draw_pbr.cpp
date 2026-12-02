@@ -26,6 +26,7 @@
 #include "ModernSpecularProbeAtlas.h"
 #include "ModernClusteredLighting.h"
 #include "ModernLightGridGLSL.h"
+#include "GLPixelTransferScope.h"
 
 idCVar r_glPBR( "r_glPBR", "1", CVAR_RENDERER | CVAR_BOOL,
 	"draw admitted PBR materials natively in the classic OpenGL light loop; 0 keeps their classic stages" );
@@ -1260,15 +1261,21 @@ static const rendererSpecularProbeView_t *RB_GLPBR_ProbeView( const viewDef_t *v
 	return NULL;
 }
 
+static idList<float> g_glPBRProbeIndexTexels;
+static bool g_glPBRProbeRecordAllocated = false;
+static int g_glPBRProbeIndexAllocatedHeight = 0;
+
 static bool RB_GLPBR_UploadProbeView( const rendererSpecularProbeView_t &view ) {
 	if ( g_glPBRProbeUploadedView == view.viewDef && g_glPBRProbeUploadedFrame == backEnd.frameCount ) {
 		return true;
 	}
 	if ( g_glPBRProbeRecordTexture == 0 ) {
 		glGenTextures( 1, &g_glPBRProbeRecordTexture );
+		g_glPBRProbeRecordAllocated = false;
 	}
 	if ( g_glPBRProbeIndexTexture == 0 ) {
 		glGenTextures( 1, &g_glPBRProbeIndexTexture );
+		g_glPBRProbeIndexAllocatedHeight = 0;
 	}
 	if ( g_glPBRProbeRecordTexture == 0 || g_glPBRProbeIndexTexture == 0 ) {
 		return false;
@@ -1277,24 +1284,35 @@ static bool RB_GLPBR_UploadProbeView( const rendererSpecularProbeView_t &view ) 
 	const int pairs = static_cast<int>( view.indices.size() );
 	const int width = GL_PBR_PROBE_INDEX_WIDTH;
 	const int height = Max( 1, ( pairs + width - 1 ) / width );
-	idList<float> indexTexels;
-	indexTexels.SetNum( width * height );
+	g_glPBRProbeIndexTexels.SetNum( width * height, false );
 	for ( int i = 0; i < width * height; ++i ) {
-		indexTexels[i] = i < pairs && view.indices[i] != 0xffffffffu ? static_cast<float>( view.indices[i] ) : -1.0f;
+		g_glPBRProbeIndexTexels[i] = i < pairs && view.indices[i] != 0xffffffffu ? static_cast<float>( view.indices[i] ) : -1.0f;
 	}
+	idGLPixelTransferScope pixelTransfer;
 	glActiveTextureARB( GL_TEXTURE0_ARB + GL_PBR_UNIT_PROBE_RECORDS );
 	glBindTexture( GL_TEXTURE_2D, g_glPBRProbeRecordTexture );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0 );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA32F, 7, RENDERER_CLUSTER_SPECULAR_PROBE_MAX_RECORDS, 0,
-		GL_RGBA, GL_FLOAT, view.records );
+	if ( !g_glPBRProbeRecordAllocated ) {
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0 );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA32F, 7, RENDERER_CLUSTER_SPECULAR_PROBE_MAX_RECORDS, 0,
+			GL_RGBA, GL_FLOAT, view.records );
+		g_glPBRProbeRecordAllocated = true;
+	} else {
+		glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, 7, RENDERER_CLUSTER_SPECULAR_PROBE_MAX_RECORDS,
+			GL_RGBA, GL_FLOAT, view.records );
+	}
 	glActiveTextureARB( GL_TEXTURE0_ARB + GL_PBR_UNIT_PROBE_INDICES );
 	glBindTexture( GL_TEXTURE_2D, g_glPBRProbeIndexTexture );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
-	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0 );
-	glTexImage2D( GL_TEXTURE_2D, 0, GL_R32F, width, height, 0, GL_RED, GL_FLOAT, indexTexels.Ptr() );
+	if ( g_glPBRProbeIndexAllocatedHeight != height ) {
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 0 );
+		glTexImage2D( GL_TEXTURE_2D, 0, GL_R32F, width, height, 0, GL_RED, GL_FLOAT, g_glPBRProbeIndexTexels.Ptr() );
+		g_glPBRProbeIndexAllocatedHeight = height;
+	} else {
+		glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RED, GL_FLOAT, g_glPBRProbeIndexTexels.Ptr() );
+	}
 	glActiveTextureARB( GL_TEXTURE0_ARB + Max( 0, backEnd.glState.currenttmu ) );
 	g_glPBRProbeUploadedView = view.viewDef;
 	g_glPBRProbeUploadedFrame = backEnd.frameCount;
@@ -1303,6 +1321,9 @@ static bool RB_GLPBR_UploadProbeView( const rendererSpecularProbeView_t &view ) 
 
 void RB_GLPBR_Shutdown( void ) {
 	g_glPBRProbeViews.clear();
+	g_glPBRProbeIndexTexels.Clear();
+	g_glPBRProbeRecordAllocated = false;
+	g_glPBRProbeIndexAllocatedHeight = 0;
 	g_glPBRProbeUploadedView = NULL;
 	if ( glDeleteTextures != NULL ) {
 		if ( g_glPBRProbeRecordTexture != 0 ) {

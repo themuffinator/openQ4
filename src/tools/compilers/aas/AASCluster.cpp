@@ -305,13 +305,14 @@ idAASCluster::CreatePortals
 */
 void idAASCluster::CreatePortals( void ) {
 	int i;
-	aasPortal_t portal;
+	aasPortal_t portal = {};
 
 	for ( i = 1; i < file->areas.Num(); i++ ) {
 		// if the area is a cluster portal
 		if ( file->areas[i].contents & AREACONTENTS_CLUSTERPORTAL ) {
 			portal.areaNum = i;
 			portal.clusters[0] = portal.clusters[1] = 0;
+			portal.clusterAreaNum[0] = portal.clusterAreaNum[1] = 0;
 			portal.maxAreaTravelTime = 0;
 			file->portals.Append( portal );
 		}
@@ -356,7 +357,7 @@ bool idAASCluster::TestPortals( void ) {
 
 		// may not removed this portal if it has a reversed reachability to a removed portal
 		for ( reach = area->rev_reach; reach; reach = reach->rev_next ) {
-			area2 = &file->areas[ reach->toAreaNum ];
+			area2 = &file->areas[ reach->fromAreaNum ];
 			if ( area2->contents & AREACONTENTS_CLUSTERPORTAL ) {
 				continue;
 			}
@@ -427,7 +428,7 @@ void idAASCluster::RemoveInvalidPortals( void ) {
 		for ( j = 0; j < file->areas[i].numFaces; j++ ) {
 			face1Num = file->faceIndex[ file->areas[i].firstFace + j ];
 			face1 = &file->faces[ abs(face1Num) ];
-			otherAreaNum = face1->areas[ face1Num < 0 ];
+			otherAreaNum = face1->areas[ INTSIGNBITNOTSET( face1Num ) ];
 
 			if ( !otherAreaNum ) {
 				continue;
@@ -436,7 +437,7 @@ void idAASCluster::RemoveInvalidPortals( void ) {
 			for ( k = 0; k < j; k++ ) {
 				face2Num = file->faceIndex[ file->areas[i].firstFace + k ];
 				face2 = &file->faces[ abs(face2Num) ];
-				if ( otherAreaNum == face2->areas[ face2Num < 0 ] ) {
+				if ( otherAreaNum == face2->areas[ INTSIGNBITNOTSET( face2Num ) ] ) {
 					break;
 				}
 			}
@@ -450,7 +451,7 @@ void idAASCluster::RemoveInvalidPortals( void ) {
 		}
 
 		if ( numOpenAreas <= 1 ) {
-			file->areas[i].contents &= AREACONTENTS_CLUSTERPORTAL;
+			file->areas[i].contents &= ~AREACONTENTS_CLUSTERPORTAL;
 			numInvalidPortals++;
 		}
 	}

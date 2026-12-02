@@ -239,11 +239,19 @@ struct rvTest
 	}
 
 	///////////////////////////////////////////////////////////////////////////
+	// IsActive - Returns true if this test has bounds or weight
+	///////////////////////////////////////////////////////////////////////////
+	bool			IsActive() const
+	{
+		return (mMin>-1.0f || mMax<1.0f || mWeight!=0.0f);
+	}
+
+	///////////////////////////////////////////////////////////////////////////
 	// Test - Records the value out of the range and returns true if succeeded
 	///////////////////////////////////////////////////////////////////////////
 	bool			Test(float Value, float MaxScale=1.0f)	
 	{
-		if (mMin>-1.0f || mMax<1.0f || mWeight!=0.0f)
+		if (IsActive())
 		{
 			mValue = Value;
 			if (MaxScale!=1.0f)
@@ -362,6 +370,43 @@ struct rvTestSet
 	float			WeightRange(float& negatives)
 	{
 		return (mDistance.WeightRange(negatives) + mFacingDot.WeightRange(negatives) + mDirectionDot.WeightRange(negatives));
+	}
+
+	///////////////////////////////////////////////////////////////////////////
+	// TestNoDistance - Runs direction/facing/direction-dot checks without distance
+	///////////////////////////////////////////////////////////////////////////
+	bool			TestNoDistance(aasFeature_t* f, float& straightDistance)
+	{
+		// First Compute The Direction
+		//-----------------------------
+		idVec3 origin	= mOrigin;
+		mDirection		= f->Origin() - origin;
+
+		// If Project Origin Is True, Then Move Origin Along Facing Vector
+		//-----------------------------------------------------------------
+		if (mProjectOrigin && mFacing.LengthSqr() > VECTOR_EPSILON)
+		{
+			mDirection.ProjectOntoVector(mFacing);
+			origin	   += mDirection;
+			mDirection	= f->Origin() - origin;
+		}
+
+		straightDistance = mDirection.Normalize();
+
+		// THE FACING TEST
+		//-----------------
+		if (!mFacingDot.Test(f->Normal()*mFacing))
+		{
+			return false;
+		}
+
+		// THE DIRECTION TEST
+		//--------------------
+		if (!mDirectionDot.Test(f->Normal()*mDirection))
+		{
+			return false;
+		}
+		return true;
 	}
 
 	///////////////////////////////////////////////////////////////////////////
@@ -550,6 +595,7 @@ struct rvAASTacticalSensorLocal : rvAASTacticalSensor
 	// Feature Testing
 	///////////////////////////////////////////////////////////////////////////////
 	void			TestSetupCurrentValues();
+	bool			TestValidExceptOwnerDistance(aasFeature_t* f, float& ownerStraightDistance);
 	bool			TestValid(aasFeature_t* f, float walkDistanceToFeature);
 	bool			TestValidWithCurrentState(aasFeature_t* f=0);
 
@@ -1062,7 +1108,7 @@ bool rvAASTacticalSensorLocal::TestValidWithCurrentState(aasFeature_t* f)
 // search parameters.  An optional walk distance may be passed into the function
 // to replace the from owner straight line distance.
 ///////////////////////////////////////////////////////////////////////////////
-bool rvAASTacticalSensorLocal::TestValid(aasFeature_t* f, float walkDistanceToFeature)
+bool rvAASTacticalSensorLocal::TestValidExceptOwnerDistance(aasFeature_t* f, float& ownerStraightDistance)
 {
  	static idVec3 LeanNormal;
  	static idVec3 Up(0.0f,0.0f,1.0f);
@@ -1087,7 +1133,7 @@ bool rvAASTacticalSensorLocal::TestValid(aasFeature_t* f, float walkDistanceToFe
 
 	// Does It Pass The Tests?
 	//-------------------------
-	if (!mFromOwner.Test(f, walkDistanceToFeature) ||
+	if (!mFromOwner.TestNoDistance(f, ownerStraightDistance) ||
 		!mFromEnemy.Test(f) ||
 		!mFromTether.Test(f) ||
 		!mFromPath.Test(f) ||
@@ -1137,6 +1183,18 @@ bool rvAASTacticalSensorLocal::TestValid(aasFeature_t* f, float walkDistanceToFe
 	// Everything Passed, This Feature Is Good To Go
 	//-----------------------------------------------
 	return true;
+}
+
+bool rvAASTacticalSensorLocal::TestValid(aasFeature_t* f, float walkDistanceToFeature)
+{
+	float ownerStraightDistance = 0.0f;
+	if (!TestValidExceptOwnerDistance(f, ownerStraightDistance))
+	{
+		return false;
+	}
+
+	const float effectiveDistance = walkDistanceToFeature ? walkDistanceToFeature : ownerStraightDistance;
+	return mFromOwner.mDistance.Test(effectiveDistance, MAX_DISTANCE);
 }
 
 
@@ -1544,25 +1602,38 @@ void rvAASTacticalSensorLocal::Search()
 					continue;
 				}
 
-				// If Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
-				//-------------------------------------------------------------------------------------
-				if (aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK|TFL_AIR, endPos, endAreaNum))
-				{
-					walkDistanceToFeature = 0.0f;	// Allows Test to use straight line distance computed
-				}
-
-				// If It Is Not Possible To Straight Line Walk To A Feature, Use The Enter Point And Distance Of The Area (Which Is A Rough Appx)
-				//--------------------------------------------------------------------------------------------------------------------------------
-				else
-				{
-					walkDistanceToFeature = sr.mDistance + ((sr.mReach)?(sr.mReach->end.Dist(featureOrigin)):(mFromOwner.mOrigin.Dist(featureOrigin)));
-				}
-
-				// Test The Feature To See If It's Valid
-				//---------------------------------------
-				if (!TestValid(featurePtr, walkDistanceToFeature))
+				// Test cheap filters before running AAS WalkPathValid
+				//-----------------------------------------------------
+				float straightDistanceToFeature = 0.0f;
+				if (!TestValidExceptOwnerDistance(featurePtr, straightDistanceToFeature))
 				{
 					continue;
+				}
+
+				if (mFromOwner.mDistance.IsActive())
+				{
+					// If Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
+					//-------------------------------------------------------------------------------------
+					if (aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK|TFL_AIR, endPos, endAreaNum))
+					{
+						walkDistanceToFeature = straightDistanceToFeature;
+					}
+
+					// If It Is Not Possible To Straight Line Walk To A Feature, Use The Enter Point And Distance Of The Area (Which Is A Rough Appx)
+					//--------------------------------------------------------------------------------------------------------------------------------
+					else
+					{
+						walkDistanceToFeature = sr.mDistance + ((sr.mReach)?(sr.mReach->end.Dist(featureOrigin)):(mFromOwner.mOrigin.Dist(featureOrigin)));
+						if (walkDistanceToFeature == 0.0f)
+						{
+							walkDistanceToFeature = straightDistanceToFeature;
+						}
+					}
+
+					if (!mFromOwner.mDistance.Test(walkDistanceToFeature, MAX_DISTANCE))
+					{
+						continue;
+					}
 				}
 
 				// Compute The Weight 

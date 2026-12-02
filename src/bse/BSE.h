@@ -116,6 +116,7 @@ public:
 	void					InitTime(rvBSE* effect, rvSegmentTemplate* st, float time);
 	void					ResetTime(rvBSE* effect, float time);
 	void					Advance(rvBSE* effect);
+	void					AdvanceBy(float delta) { mSegStartTime += delta; mLastTime = mSegStartTime; }
 	void					Rewind(rvBSE* effect);
 	void					Init(rvBSE* effect, const rvDeclEffect* decl, int segmentTemplateHandle, float time);
 	void					InitParticles(rvBSE* effect);

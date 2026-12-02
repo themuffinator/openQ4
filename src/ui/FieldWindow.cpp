@@ -103,6 +103,7 @@ void idFieldWindow::Draw(int time, float x, float y) {
 		cursorPos = len;
 	}
 	// Retail Q4 uses authored textSpacing to choose the visible prefix, then draws the field text without extra spacing.
-	dc->DrawText( &text[paintOffset], scale, 0, foreColor, rect, false, (( flags & WIN_FOCUS ) || showCursor ) ? cursorPos - paintOffset : -1, false, NULL, 0, 0, style );
+	const int drawCursor = ( ( ( flags & WIN_FOCUS ) || showCursor ) && cursorPos >= paintOffset ) ? ( cursorPos - paintOffset ) : -1;
+	dc->DrawText( &text[paintOffset], scale, 0, foreColor, rect, false, drawCursor, false, NULL, 0, 0, style );
 }
 

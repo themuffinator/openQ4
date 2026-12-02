@@ -58,9 +58,13 @@ void idToken::NumberValue( void ) {
 				else {
 					div = false;
 				}
-				pow = 0;
 				for ( pow = 0; *p; p++ ) {
-					pow = pow * 10 + (int) (*p - '0');
+					if ( pow < 400 ) {
+						pow = pow * 10 + (int) (*p - '0');
+					}
+				}
+				if ( pow > 325 ) {
+					pow = 325;
 				}
 				for ( m = 1.0, i = 0; i < pow; i++ ) {
 					m *= 10.0;
@@ -68,7 +72,7 @@ void idToken::NumberValue( void ) {
 				if ( div ) {
 					floatvalue /= m;
 				}
-				else {
+				else if ( floatvalue != 0.0 ) {
 					floatvalue *= m;
 				}
 			}
@@ -86,7 +90,7 @@ void idToken::NumberValue( void ) {
 		c = 0;
 		while( *p && *p != ':' ) {
 			if ( *p == '.' ) {
-				while( c != 3 ) {
+				while( c < 3 ) {
 					intvalue = intvalue * 10;
 					c++;
 				}
@@ -98,7 +102,7 @@ void idToken::NumberValue( void ) {
 			}
 			p++;
 		}
-		while( c != 3 ) {
+		while( c < 3 ) {
 			intvalue = intvalue * 10;
 			c++;
 		}

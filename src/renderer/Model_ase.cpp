@@ -372,15 +372,22 @@ static void ASE_KeyMESH_FACE_LIST( const char *token )
 		// from 3DS to our standard (clockwise facing out)
 		ASE_GetToken( false );	// skip label
 		ASE_GetToken( false );	// first vertex
-		pMesh->faces[ase.currentFace].vertexNum[0] = atoi( ase.token );
+		const int v0 = atoi( ase.token );
                 
 		ASE_GetToken( false );	// skip label
 		ASE_GetToken( false );	// second vertex
-		pMesh->faces[ase.currentFace].vertexNum[2] = atoi( ase.token );
+		const int v2 = atoi( ase.token );
 
 		ASE_GetToken( false );	// skip label
 		ASE_GetToken( false );	// third vertex
-		pMesh->faces[ase.currentFace].vertexNum[1] = atoi( ase.token );
+		const int v1 = atoi( ase.token );
+
+		if ( pMesh->numVertexes > 0 && ( v0 < 0 || v0 >= pMesh->numVertexes || v1 < 0 || v1 >= pMesh->numVertexes || v2 < 0 || v2 >= pMesh->numVertexes ) ) {
+			common->Error( "ASE MESH_FACE vertex index out of range (%d, %d, %d of %d)", v0, v1, v2, pMesh->numVertexes );
+		}
+		pMesh->faces[ase.currentFace].vertexNum[0] = v0;
+		pMesh->faces[ase.currentFace].vertexNum[2] = v2;
+		pMesh->faces[ase.currentFace].vertexNum[1] = v1;
 
 		ASE_GetToken( true );
 
@@ -730,7 +737,7 @@ static void ASE_KeyMESH( const char *token )
 	else if ( !strcmp( token, "*MESH_NORMALS" ) )
 	{
 		if ( !pMesh->faces ) {
-			common->Warning( "*MESH_NORMALS before *MESH_FACE_LIST" );
+			common->Error( "*MESH_NORMALS before *MESH_FACE_LIST" );
 		}
 		ase.currentFace = 0;
 		VERBOSE( ( ".....parsing MESH_NORMALS\n" ) );

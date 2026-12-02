@@ -1284,6 +1284,11 @@ public:
 	}
 
 	float& operator=(const float& other) {
+		if (!data) {
+			static float fallback = 0.0f;
+			fallback = other;
+			return fallback;
+		}
 		*data = other;
 		if (guiDict) {
 			guiDict->SetFloat(GetName(), *data);
@@ -1316,6 +1321,9 @@ public:
 	}
 
 	virtual void Set(const char* val) {
+		if (!data) {
+			return;
+		}
 		*data = atof(val);
 		if (guiDict) {
 			guiDict->SetFloat(GetName(), *data);
@@ -1323,16 +1331,16 @@ public:
 	}
 	virtual void Update() {
 		const char* s = GetName();
-		if (guiDict && s[0] != '\0') {
+		if (data && guiDict && s[0] != '\0') {
 			*data = guiDict->GetFloat(s);
 		}
 	}
 	virtual const char* c_str() const {
-		return va("%f", *data);
+		return va("%f", data ? *data : 0.0f);
 	}
 	virtual void WriteToSaveGame(idFile* savefile) { }
 	virtual void ReadFromSaveGame(idFile* savefile) { }
-	virtual float x(void) const { return *data; };
+	virtual float x(void) const { return data ? *data : 0.0f; };
 protected:
 	float* data;
 	idWinVec4* ownerVec4;

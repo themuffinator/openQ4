@@ -385,7 +385,7 @@ bool rvBSEManagerLocal::ServiceEffectTimed(class rvRenderEffectLocal* def, float
 idRenderModel* rvBSEManagerLocal::RenderEffect(class rvRenderEffectLocal* def, const struct viewDef_s* view) {
 	if (!def || !def->effect) {
 		if (def && def->dynamicModel) {
-			delete def->dynamicModel;
+			renderModelManager->FreeModel(def->dynamicModel);
 			def->dynamicModel = NULL;
 			def->dynamicModelFrameCount = 0;
 		}

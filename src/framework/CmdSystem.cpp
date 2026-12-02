@@ -105,7 +105,7 @@ private:
 	void					ExecuteWithRawText( const idCmdArgs &args, const char *rawText );
 	void					ExecuteCommandText( const char *text );
 	void					InsertCommandText( const char *text );
-	void					AppendCommandText( const char *text );
+	bool					AppendCommandText( const char *text );
 
 	static void				ListByFlags( const idCmdArgs &args, cmdFlags_t flags );
 	static void				List_f( const idCmdArgs &args );
@@ -671,7 +671,7 @@ void idCmdSystemLocal::InsertCommandText( const char *text ) {
 	int		i;
 
 	len = idLib::SizeToInt( strlen( text ) + 1, "idCmdSystemLocal::InsertCommandText" );
-	if ( len + textLength > (int)sizeof( textBuf ) ) {
+	if ( len + textLength >= (int)sizeof( textBuf ) ) {
 		common->Printf( "idCmdSystemLocal::InsertText: buffer overflow\n" );
 		return;
 	}
@@ -697,17 +697,18 @@ idCmdSystemLocal::AppendCommandText
 Adds command text at the end of the buffer, does NOT add a final \n
 ============
 */
-void idCmdSystemLocal::AppendCommandText( const char *text ) {
+bool idCmdSystemLocal::AppendCommandText( const char *text ) {
 	int l;
 	
 	l = idLib::SizeToInt( strlen( text ), "idCmdSystemLocal::AppendCommandText" );
 
 	if ( textLength + l >= (int)sizeof( textBuf ) ) {
 		common->Printf( "idCmdSystemLocal::AppendText: buffer overflow\n" );
-		return;
+		return false;
 	}
 	memcpy( textBuf + textLength, text, l );
 	textLength += l;
+	return true;
 }
 
 /*
@@ -747,8 +748,9 @@ void idCmdSystemLocal::BufferCommandArgs( cmdExecution_t exec, const idCmdArgs &
 			break;
 		}
 		case CMD_EXEC_APPEND: {
-			AppendCommandText( "_execTokenized\n" );
-			tokenizedCmds.Append( args );
+			if ( AppendCommandText( "_execTokenized\n" ) ) {
+				tokenizedCmds.Append( args );
+			}
 			break;
 		}
 		default: {

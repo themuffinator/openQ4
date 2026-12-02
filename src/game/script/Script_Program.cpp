@@ -538,7 +538,7 @@ rvTypeDefInt::Parse
 ================
 */
 int	rvTypeDefInt::Parse( const char* source ) const {
-	int i;
+	int i = 0;
 
 	sscanf( source, Format(), &i );
 
@@ -582,7 +582,7 @@ bool rvTypeDefInt::IsValid( const char* source ) const {
 ================
 */
 float rvTypeDefFloat::Parse( const char* source ) const {
-	float f;
+	float f = 0.0f;
 
 	sscanf( source, Format(), &f );
 
@@ -626,7 +626,7 @@ rvTypeDefVec3::Parse
 ================
 */
 idVec3 rvTypeDefVec3::Parse( const char* source ) const {
-	idVec3 v;
+	idVec3 v( 0.0f, 0.0f, 0.0f );
 
 	sscanf( source, Format(), &v[0], &v[1], &v[2] );
 
@@ -663,7 +663,8 @@ rvTypeDefVec3::IsValid
 */
 bool rvTypeDefVec3::IsValid( const char* source ) const {
 	//Looking for two ' '
-	return idStr::FindChar(source, ' ', idStr::FindChar(source, ' ') ) != -1;
+	const int firstSpace = idStr::FindChar( source, ' ' );
+	return firstSpace != -1 && idStr::FindChar( source, ' ', firstSpace + 1 ) != -1;
 }
 
 /*
@@ -754,7 +755,16 @@ rvTypeDefBool::Parse
 ================
 */
 bool rvTypeDefBool::Parse( const char* source ) const {
-	unsigned int b;
+	if ( source == NULL ) {
+		return false;
+	}
+	if ( !idStr::Icmp( source, "true" ) ) {
+		return true;
+	}
+	if ( !idStr::Icmp( source, "false" ) ) {
+		return false;
+	}
+	unsigned int b = 0;
 
 	sscanf( source, Format(), &b );
 
@@ -1930,11 +1940,15 @@ function_t *idProgram::FindFunction( const char *name, const idTypeDef *type ) c
 	const idVarDef	*tdef;
 	const idVarDef	*def;
 
+	if ( !type || !type->def ) {
+		return NULL;
+	}
+
 	// look for the function
 	def = NULL;
-	for( tdef = type->def; tdef != &def_object; tdef = tdef->TypeDef()->SuperClass()->def ) {
+	for( tdef = type->def; tdef != NULL && tdef != &def_object; tdef = tdef->TypeDef()->SuperClass() ? tdef->TypeDef()->SuperClass()->def : NULL ) {
 		def = GetDef( NULL, name, tdef );
-		if ( def ) {
+		if ( def && def->Type() == ev_function ) {
 			return def->value.functionPtr;
 		}
 	}

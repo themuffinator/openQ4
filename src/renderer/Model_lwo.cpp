@@ -2511,6 +2511,14 @@ int lwAllocPolygons( lwPolygonList *plist, int npols, int nverts )
 {
 	int i;
 
+	if ( npols < 0 || nverts < 0 ) return 0;
+	if ( npols == 0 && nverts == 0 ) {
+		plist->offset = plist->count;
+		plist->voffset = plist->vcount;
+		return 1;
+	}
+	if ( plist->count + npols <= 0 ) return 0;
+
 	plist->offset = plist->count;
 	plist->count += npols;
 	lwPolygon *oldpol = plist->pol;
@@ -2525,13 +2533,17 @@ int lwAllocPolygons( lwPolygonList *plist, int npols, int nverts )
 	plist->voffset = plist->vcount;
 	plist->vcount += nverts;
 	lwPolVert *oldpolv = plist->pol[0].v;
-	plist->pol[0].v = (lwPolVert*)Mem_Alloc( plist->vcount * sizeof( lwPolVert ) );
-	if ( !plist->pol[ 0 ].v ) return 0;
-	if ( oldpolv ) {
-		memcpy( plist->pol[0].v, oldpolv, plist->voffset * sizeof( lwPolVert ) );
-		Mem_Free( oldpolv );
+	if ( plist->vcount > 0 ) {
+		plist->pol[0].v = (lwPolVert*)Mem_Alloc( plist->vcount * sizeof( lwPolVert ) );
+		if ( !plist->pol[ 0 ].v ) return 0;
+		if ( oldpolv ) {
+			memcpy( plist->pol[0].v, oldpolv, plist->voffset * sizeof( lwPolVert ) );
+			Mem_Free( oldpolv );
+		}
+		memset( plist->pol[ 0 ].v + plist->voffset, 0, nverts * sizeof( lwPolVert ) );
+	} else {
+		plist->pol[0].v = NULL;
 	}
-	memset( plist->pol[ 0 ].v + plist->voffset, 0, nverts * sizeof( lwPolVert ) );
 
 	/* fix up the old vertex pointers */
 
@@ -2560,27 +2572,40 @@ int lwGetPolygons( idFile *fp, int cksize, lwPolygonList *plist, int ptoffset )
 
 
    if ( cksize == 0 ) return 1;
+   if ( cksize < 4 ) return 0;
 
    /* read the whole chunk */
 
    set_flen( 0 );
    type = getU4( fp );
    buf = (unsigned char*)getbytes( fp, cksize - 4 );
-   if ( cksize != get_flen() ) goto Fail;
+   if ( !buf || cksize != get_flen() ) goto Fail;
 
    /* count the polygons and vertices */
 
    nverts = 0;
    npols = 0;
    bp = buf;
+   {
+      unsigned char *bufEnd = buf + ( cksize - 4 );
+      while ( bp < bufEnd ) {
+         if ( bp + 2 > bufEnd ) goto Fail;
+         nv = sgetU2( &bp );
+         nv &= 0x03FF;
+         nverts += nv;
+         npols++;
+         for ( i = 0; i < nv; i++ ) {
+            if ( bp >= bufEnd ) goto Fail;
+            const int vxLen = ( *bp == 0xFF ) ? 4 : 2;
+            if ( bp + vxLen > bufEnd ) goto Fail;
+            j = sgetVX( &bp );
+         }
+      }
+   }
 
-   while ( bp < buf + cksize - 4 ) {
-      nv = sgetU2( &bp );
-      nv &= 0x03FF;
-      nverts += nv;
-      npols++;
-      for ( i = 0; i < nv; i++ )
-         j = sgetVX( &bp );
+   if ( npols == 0 ) {
+      Mem_Free( buf );
+      return 1;
    }
 
    if ( !lwAllocPolygons( plist, npols, nverts ))

@@ -109,9 +109,12 @@ void rvAIManager::RunFrame ( void ){
 
 		// if any one of the blockers moved or no longer exists, re-enable this reach
 		if ( !b.blockers.Num() || j<b.blockers.Num() ) {
-			b.aas->SetReachabilityState(b.reach, true);
+			if ( b.aas && b.reach ) {
+				b.aas->SetReachabilityState(b.reach, true);
+			}
 			blockedReaches.RemoveIndex(i);
-			break;
+			i--;
+			continue;
 		}
 
 		// DEBUG GRAPHICS
@@ -153,6 +156,7 @@ void rvAIManager::Clear( void ) {
 	timerTactical.Clear ( );
 	timerMove.Clear ( );
 
+	UnMarkAllReachBlocked();
 	blockedReaches.Clear ( );
 	helpers.Clear ( );
 	simpleThink.Clear ( );
@@ -172,7 +176,9 @@ rvAIManager::UnMarkAllReachBlocked
 void rvAIManager::UnMarkAllReachBlocked( void )
 {
 	for ( int i=0; i<blockedReaches.Num(); i++ ) {
-		blockedReaches[i].aas->SetReachabilityState(blockedReaches[i].reach, true);
+		if ( blockedReaches[i].aas && blockedReaches[i].reach ) {
+			blockedReaches[i].aas->SetReachabilityState(blockedReaches[i].reach, true);
+		}
 	}
 }
 

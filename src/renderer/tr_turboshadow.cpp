@@ -686,14 +686,16 @@ srfTriangles_t *R_CreateTurboShadowVolumeForSurface( const idRenderEntityLocal *
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 	if ( tri->primBatchMesh != NULL ) {
 		shadowTri = R_CreatePackedTurboShadowVolume( ent, tri, light, cullInfo );
+		if ( shadowTri != NULL && gpuStencilFallback ) {
+			R_GpuSkinning_RecordFallback( GPU_SKINNING_FALLBACK_STENCIL_VOLUME );
+		}
+		return shadowTri;
 	}
 #endif
 
-	if ( shadowTri == NULL && tr.backEndRendererHasVertexPrograms
-		&& r_useShadowVertexProgram.GetBool() ) {
+	if ( tr.backEndRendererHasVertexPrograms && r_useShadowVertexProgram.GetBool() ) {
 		shadowTri = R_CreateVertexProgramTurboShadowVolume( ent, tri, light, cullInfo );
-	}
-	if ( shadowTri == NULL ) {
+	} else {
 		shadowTri = R_CreateTurboShadowVolume( ent, tri, light, cullInfo );
 	}
 	if ( shadowTri != NULL && gpuStencilFallback ) {

@@ -95,17 +95,19 @@ static void R_HeightmapToNormalMap(byte* data, int width, int height, float scal
 
 	idVec3	dir, dir2;
 	for (i = 0; i < height; i++) {
+		const int nextI = (i + 1 < height) ? (i + 1) : 0;
 		for (j = 0; j < width; j++) {
+			const int nextJ = (j + 1 < width) ? (j + 1) : 0;
 			int		d1, d2, d3, d4;
 			int		a1, a2, a3, a4;
 
 			// FIXME: look at five points?
 
 			// look at three points to estimate the gradient
-			a1 = d1 = depth[(i * width + j)];
-			a2 = d2 = depth[(i * width + ((j + 1) & (width - 1)))];
-			a3 = d3 = depth[(((i + 1) & (height - 1)) * width + j)];
-			a4 = d4 = depth[(((i + 1) & (height - 1)) * width + ((j + 1) & (width - 1)))];
+			a1 = d1 = depth[i * width + j];
+			a2 = d2 = depth[i * width + nextJ];
+			a3 = d3 = depth[nextI * width + j];
+			a4 = d4 = depth[nextI * width + nextJ];
 
 			d2 -= d1;
 			d3 -= d1;
@@ -151,14 +153,17 @@ static void R_ImageScale(byte* data, int width, int height, float scale[4]) {
 	c = width * height * 4;
 
 	for (i = 0; i < c; i++) {
-		j = (byte)(data[i] * scale[i & 3]);
-		if (j < 0) {
+		const float scaled = data[i] * scale[i & 3];
+		if (scaled <= 0.0f) {
 			j = 0;
 		}
-		else if (j > 255) {
+		else if (scaled >= 255.0f) {
 			j = 255;
 		}
-		data[i] = j;
+		else {
+			j = (int)scaled;
+		}
+		data[i] = (byte)j;
 	}
 }
 
@@ -274,14 +279,25 @@ static void R_SmoothNormalMap(byte* data, int width, int height) {
 	orig = (byte*)R_StaticAlloc(width * height * 4);
 	memcpy(orig, data, width * height * 4);
 
-	for (i = 0; i < width; i++) {
-		for (j = 0; j < height; j++) {
+	for (j = 0; j < height; j++) {
+		for (i = 0; i < width; i++) {
 			normal = vec3_origin;
-			for (k = -1; k < 2; k++) {
-				for (l = -1; l < 2; l++) {
-					byte* in;
-
-					in = orig + (((j + l) & (height - 1)) * width + ((i + k) & (width - 1))) * 4;
+			for (l = -1; l < 2; l++) {
+				int sy = j + l;
+				if (sy < 0) {
+					sy += height;
+				} else if (sy >= height) {
+					sy -= height;
+				}
+				const byte* rowIn = orig + sy * width * 4;
+				for (k = -1; k < 2; k++) {
+					int sx = i + k;
+					if (sx < 0) {
+						sx += width;
+					} else if (sx >= width) {
+						sx -= width;
+					}
+					const byte* in = rowIn + sx * 4;
 
 					// ignore 000 and -1 -1 -1
 					if (in[0] == 0 && in[1] == 0 && in[2] == 0) {
@@ -794,6 +810,9 @@ bool R_LoadImageProgram(const char* name, byte** pic, int* width, int* height, I
 	}
 
 	const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+	if (!loaded && timestamps) {
+		*timestamps = FILE_NOT_FOUND_TIMESTAMP;
+	}
 
 	src.FreeSource();
 	return loaded;

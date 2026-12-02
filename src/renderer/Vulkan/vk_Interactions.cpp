@@ -3729,9 +3729,7 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 		// pipeline + full set range, draw, and restore the chain's stock pipeline.
 		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, blendPipeline );
 		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
-				0, 6, sets, 0, NULL );
-		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
-				6, (uint32_t)( setCount - 6 ), sets + 6, shadowDraw ? 2 : 1, dynamicOffsets );
+				0, (uint32_t)setCount, sets, shadowDraw ? 2 : 1, dynamicOffsets );
 		vkCmdPushConstants( interPass.cmd, activeLayout,
 				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
 		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
@@ -3757,13 +3755,9 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 				}
 			}
 		}
-		if ( firstChangedSet < 6 ) {
-			vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
-					(uint32_t)firstChangedSet, (uint32_t)( 6 - firstChangedSet ),
-					sets + firstChangedSet, 0, NULL );
-		}
 		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
-				6, (uint32_t)( setCount - 6 ), sets + 6, shadowDraw ? 2 : 1, dynamicOffsets );
+				(uint32_t)firstChangedSet, (uint32_t)( setCount - firstChangedSet ),
+				sets + firstChangedSet, shadowDraw ? 2 : 1, dynamicOffsets );
 		memcpy( interPass.lastImageSets, sets, sizeof( interPass.lastImageSets ) );
 		interPass.imageSetsValid = true;
 		vkCmdPushConstants( interPass.cmd, layout,
@@ -7069,16 +7063,20 @@ void VK_ClassicFogBlend_DrawOwnedView( const viewDef_t *viewDef ) {
 		vkCmdSetCullMode( prepared.cmd, plan.cullMode );
 		vkCmdBindPipeline( prepared.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
 			plan.pipeline );
-		vkCmdBindDescriptorSets( prepared.cmd,
-			VK_PIPELINE_BIND_POINT_GRAPHICS, prepared.layout, 0, 2,
-			plan.textureSets, 0, NULL );
 		if ( plan.primitive->kind
 				== CLASSIC_FOG_BLEND_PRIMITIVE_BLEND_RECEIVER ) {
+			const VkDescriptorSet sets[ 3 ] = {
+				plan.textureSets[ 0 ], plan.textureSets[ 1 ], prepared.uniformSet
+			};
 			const uint32_t dynamicOffset =
 				static_cast<uint32_t>( plan.uniformOffset );
 			vkCmdBindDescriptorSets( prepared.cmd,
-				VK_PIPELINE_BIND_POINT_GRAPHICS, prepared.layout, 2, 1,
-				&prepared.uniformSet, 1, &dynamicOffset );
+				VK_PIPELINE_BIND_POINT_GRAPHICS, prepared.layout, 0, 3,
+				sets, 1, &dynamicOffset );
+		} else {
+			vkCmdBindDescriptorSets( prepared.cmd,
+				VK_PIPELINE_BIND_POINT_GRAPHICS, prepared.layout, 0, 2,
+				plan.textureSets, 0, NULL );
 		}
 		vkCmdPushConstants( prepared.cmd, prepared.layout,
 			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,

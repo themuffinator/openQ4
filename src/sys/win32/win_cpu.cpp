@@ -492,8 +492,15 @@ bool GetCPUInfo(cpuInfo_t& cpuInfo) {
 				}
 
 				buffer = (PSYSTEM_LOGICAL_PROCESSOR_INFORMATION)malloc(returnLength);
+				if (buffer == NULL) {
+					common->Printf("Sys_CPUCount error: allocation failure\n");
+					return false;
+				}
 			}
 			else {
+				if (buffer) {
+					free(buffer);
+				}
 				common->Printf("Sys_CPUCount error: %d\n", GetLastError());
 				return false;
 			}
@@ -528,6 +535,7 @@ bool GetCPUInfo(cpuInfo_t& cpuInfo) {
 					cpuInfo.cacheLevel[level].count++;
 				}
 				else {
+					cpuInfo.cacheLevel[level].count = 1;
 					cpuInfo.cacheLevel[level].associativity = Cache->Associativity;
 					cpuInfo.cacheLevel[level].lineSize = Cache->LineSize;
 					cpuInfo.cacheLevel[level].size = Cache->Size;

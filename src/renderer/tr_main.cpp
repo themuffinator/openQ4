@@ -795,10 +795,42 @@ Returns true if the box is outside the given global frustum, (positive sides are
 =================
 */
 bool R_CullLocalBox( const idBounds &bounds, const float modelMatrix[16], int numPlanes, const idPlane *planes ) {
-	if ( R_RadiusCullLocalBox( bounds, modelMatrix, numPlanes, planes ) ) {
-		return true;
+	const int cullMode = r_useCulling.GetInteger();
+	if ( cullMode == 0 ) {
+		return false;
 	}
-	return R_CornerCullLocalBox( bounds, modelMatrix, numPlanes, planes );
+	if ( cullMode < 2 ) {
+		return R_RadiusCullLocalBox( bounds, modelMatrix, numPlanes, planes );
+	}
+
+	const idVec3 localCenter = ( bounds[0] + bounds[1] ) * 0.5f;
+	const idVec3 halfExtents(
+		idMath::Fabs( bounds[1][0] - localCenter[0] ),
+		idMath::Fabs( bounds[1][1] - localCenter[1] ),
+		idMath::Fabs( bounds[1][2] - localCenter[2] ) );
+
+	idVec3 worldCenter;
+	R_LocalPointToGlobal( modelMatrix, localCenter, worldCenter );
+
+	const idVec3 axisX( modelMatrix[0] * halfExtents.x, modelMatrix[1] * halfExtents.x, modelMatrix[2] * halfExtents.x );
+	const idVec3 axisY( modelMatrix[4] * halfExtents.y, modelMatrix[5] * halfExtents.y, modelMatrix[6] * halfExtents.y );
+	const idVec3 axisZ( modelMatrix[8] * halfExtents.z, modelMatrix[9] * halfExtents.z, modelMatrix[10] * halfExtents.z );
+
+	for ( int i = 0; i < numPlanes; i++ ) {
+		const idPlane &frust = planes[i];
+		const idVec3 &normal = frust.Normal();
+		const float projectedRadius =
+			idMath::Fabs( normal * axisX ) +
+			idMath::Fabs( normal * axisY ) +
+			idMath::Fabs( normal * axisZ );
+		if ( frust.Distance( worldCenter ) > projectedRadius ) {
+			tr.pc.c_box_cull_out++;
+			return true;
+		}
+	}
+
+	tr.pc.c_box_cull_in++;
+	return false;
 }
 
 /*

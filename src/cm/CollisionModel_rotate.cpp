@@ -1503,6 +1503,12 @@ void idCollisionModelManagerLocal::Rotation180( trace_t *results, const idVec3 &
 			poly->plane *= invModelAxis;
 		}
 	}
+	if ( startAngle != 0.0f ) {
+		const idMat3 &startAxis = startRotation.ToMat3();
+		for ( poly = tw.polys, i = 0; i < tw.numPolys; i++, poly++ ) {
+			poly->plane *= startAxis;
+		}
+	}
 
 	// setup trm polygons
 	for ( poly = tw.polys, i = 0; i < tw.numPolys; i++, poly++ ) {

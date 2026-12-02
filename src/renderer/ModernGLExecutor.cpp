@@ -5051,7 +5051,28 @@ static void R_ModernGLExecutor_SetClassicStage( const modernGLSubmitCommand_t &c
 	if ( !transformed && dirty < 0 ) {
 		return;
 	}
-	const GLint location = glGetUniformLocation( command.program, "uClassicStage[0]" );
+	struct classicStageLocEntry_t {
+		GLuint program;
+		GLint location;
+	};
+	static idList<classicStageLocEntry_t> locCache;
+	static int locCacheGen = -1;
+	if ( locCacheGen != tr.glContextGeneration ) {
+		locCache.Clear();
+		locCacheGen = tr.glContextGeneration;
+	}
+	GLint location = -2;
+	for ( int i = 0; i < locCache.Num(); ++i ) {
+		if ( locCache[i].program == command.program ) {
+			location = locCache[i].location;
+			break;
+		}
+	}
+	if ( location == -2 ) {
+		location = glGetUniformLocation( command.program, "uClassicStage[0]" );
+		classicStageLocEntry_t entry = { command.program, location };
+		locCache.Append( entry );
+	}
 	if ( !transformed ) {
 		memset( &stage, 0, sizeof( stage ) );
 		rg_modernClassicStagePrograms.RemoveIndex( dirty );

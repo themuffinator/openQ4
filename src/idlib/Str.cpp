@@ -642,33 +642,21 @@ idStr::CheckExtension
 =============
 */
 bool idStr::CheckExtension( const char *name, const char *ext ) {
-	const char *s1 = name + Length( name ) - 1;
-	const char *s2 = ext + Length( ext ) - 1;
-	int c1, c2, d;
-
-	do {
-		c1 = *s1--;
-		c2 = *s2--;
-
-		d = c1 - c2;
-		while( d ) {
-			if ( c1 <= 'Z' && c1 >= 'A' ) {
-				d += ('a' - 'A');
-				if ( !d ) {
-					break;
-				}
-			}
-			if ( c2 <= 'Z' && c2 >= 'A' ) {
-				d -= ('a' - 'A');
-				if ( !d ) {
-					break;
-				}
-			}
+	if ( name == NULL || ext == NULL || ext[0] == '\0' ) {
+		return false;
+	}
+	const int nameLen = Length( name );
+	const int extLen = Length( ext );
+	if ( ext[0] == '.' ) {
+		if ( nameLen < extLen ) {
 			return false;
 		}
-	} while( s1 > name && s2 > ext );
-
-	return ( s1 >= name );
+		return Icmp( name + nameLen - extLen, ext ) == 0;
+	}
+	if ( nameLen < extLen + 1 || name[nameLen - extLen - 1] != '.' ) {
+		return false;
+	}
+	return Icmp( name + nameLen - extLen, ext ) == 0;
 }
 
 /*
@@ -728,6 +716,9 @@ idStr::StripLeading
 ============
 */
 void idStr::StripLeading( const char c ) {
+	if ( c == '\0' ) {
+		return;
+	}
 	while( data[ 0 ] == c ) {
 		memmove( &data[ 0 ], &data[ 1 ], len );
 		len--;
@@ -1439,6 +1430,7 @@ void idStr::EnsurePrintable( void ) {
 
 			memmove( &data[i], &data[i + 1], len - i );
 			len--;
+			i--;
 		}
 	}
 }
@@ -2329,14 +2321,13 @@ void idStr::Split( const char* source, idList<idStr>& list, const char delimiter
 			if( endIndex == -1 ) {
 				common->Error( "Couldn't find expected char %c in idStr::Split\n", groupDelimiter );
 			}
-			element = localSource.Mid( startIndex, endIndex );
+			element = localSource.Mid( startIndex, endIndex - startIndex );
 			element.Strip( groupDelimiter );
 			list.Append( element );
 			element.Clear();
 			startIndex = endIndex + 1;
 			continue;
 		} else if( currentChar == delimiter ) {
-			element += '\0';
 			list.Append( element );
 			element.Clear();
 			endIndex = ++startIndex;
@@ -2348,7 +2339,6 @@ void idStr::Split( const char* source, idList<idStr>& list, const char delimiter
 	}
 
 	if( element.Length() ) {
-		element += '\0';
 		list.Append( element );
 	}
 }

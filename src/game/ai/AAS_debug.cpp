@@ -431,17 +431,23 @@ void idAASLocal::ShowAreas( const idVec3 &origin, bool ShowProblemAreas ) const 
 	}
 
 	areaNum = PointReachableAreaNum( origin, DefaultSearchBounds(), (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) );
+	if ( areaNum <= 0 || areaNum >= file->GetNumAreas() ) {
+		return;
+	}
 
-	areasVisited = (byte *) _alloca16( file->GetNumAreas() );
+	OPENQ4_ALLOC16_SCRATCH( byte, areasVisitedScratch, file->GetNumAreas() );
+	areasVisited = areasVisitedScratch;
 	memset( areasVisited, 0, file->GetNumAreas() * sizeof( byte ) );
-	areaQueue = (int *) _alloca16( file->GetNumAreas() * sizeof( int ) );
+	OPENQ4_ALLOC16_SCRATCH( int, areaQueueScratch, file->GetNumAreas() );
+	areaQueue = areaQueueScratch;
 
 	queueStart = 0;
 	queueEnd = 1;
 	areaQueue[0] = areaNum;
 	areasVisited[areaNum] = true;
 
-	for ( curArea = areaNum; queueStart < queueEnd; curArea = areaQueue[++queueStart] ) {
+	while ( queueStart < queueEnd ) {
+		curArea = areaQueue[queueStart++];
 		area = &file->GetArea( curArea );
 
 		// add new areas to the queue

@@ -284,19 +284,31 @@ template< class objType, class keyType, int maxChildrenPerNode >
 ID_INLINE objType *idBTree<objType,keyType,maxChildrenPerNode>::FindLargestSmallerEqual( keyType key ) const {
 	idBTreeNode<objType,keyType> *node;
 
-	for ( node = root->lastChild; node != NULL; node = node->lastChild ) {
-		while( node->prev ) {
-			if ( node->key <= key ) {
+	if ( root == NULL ) {
+		return NULL;
+	}
+	for ( node = root->firstChild; node != NULL; node = node->firstChild ) {
+		while( node->next ) {
+			if ( node->key >= key ) {
 				break;
 			}
-			node = node->prev;
+			node = node->next;
 		}
 		if ( node->object ) {
 			if ( node->key <= key ) {
 				return node->object;
-			} else {
+			}
+			while ( node && node->prev == NULL ) {
+				node = node->parent;
+			}
+			if ( node == NULL ) {
 				return NULL;
 			}
+			node = node->prev;
+			while ( node->lastChild ) {
+				node = node->lastChild;
+			}
+			return node->object;
 		}
 	}
 	return NULL;
@@ -320,7 +332,7 @@ ID_INLINE idBTreeNode<objType,keyType> *idBTree<objType,keyType,maxChildrenPerNo
 		while( node && node->next == NULL ) {
 			node = node->parent;
 		}
-		return node;
+		return node ? node->next : NULL;
 	}
 }
 

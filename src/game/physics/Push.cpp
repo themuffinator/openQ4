@@ -816,6 +816,7 @@ int idPush::TryRotatePushEntity( trace_t &results, idEntity *check, idClipModel 
 	physics->Rotate( newRotation );
 
 	// set pusher into final position
+	const idMat3 oldAxis = clipModel->GetAxis();
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
 	clipModel->Link( clipModel->GetEntity(), clipModel->GetId(), clipModel->GetOrigin(), newAxis );
@@ -837,6 +838,7 @@ int idPush::TryRotatePushEntity( trace_t &results, idEntity *check, idClipModel 
 		// rotate the collision model back to axial
 		if ( !RotateEntityToAxial( check, rotationPoint ) ) {
 			// don't allow rotation if the bbox is no longer axial
+			clipModel->Link( clipModel->GetEntity(), clipModel->GetId(), clipModel->GetOrigin(), oldAxis );
 			return PUSH_BLOCKED;
 		}
 	}

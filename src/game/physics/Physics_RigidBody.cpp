@@ -678,6 +678,10 @@ void idPhysics_RigidBody::SetClipModel( idClipModel *model, const float density,
 
 	// check whether or not the inertia tensor is balanced
 	minIndex = Min3Index( inertiaTensor[0][0], inertiaTensor[1][1], inertiaTensor[2][2] );
+	if ( inertiaTensor[minIndex][minIndex] <= FLT_EPSILON || FLOAT_IS_NAN( inertiaTensor[minIndex][minIndex] ) ) {
+		inertiaTensor.Identity();
+		minIndex = 0;
+	}
 	inertiaScale.Identity();
 	inertiaScale[0][0] = inertiaTensor[0][0] / inertiaTensor[minIndex][minIndex];
 	inertiaScale[1][1] = inertiaTensor[1][1] / inertiaTensor[minIndex][minIndex];
@@ -1010,7 +1014,12 @@ bool idPhysics_RigidBody::EvaluateLegacy( int timeStepMSec, int endTimeMSec ) {
 	collisionIterations = 0;
 	numImpactCollisions = 0;
 
+	const idVec3 baseExternalForce = current.externalForce;
+	const idVec3 baseExternalTorque = current.externalTorque;
+
 	while ( remainingTime > RB_COLLISION_MIN_TIMESTEP ) {
+		current.externalForce = baseExternalForce;
+		current.externalTorque = baseExternalTorque;
 		next = current;
 
 		// Treat liquid as a damping medium instead of a one-time blocking collision hack.

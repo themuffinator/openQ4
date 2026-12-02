@@ -225,6 +225,7 @@ private:
 	record_t				pendingRecord;
 	record_t				playbackMapState;
 	record_t				playbackNetworkState;
+	idList<byte>			snapshotScratch;
 	idList<indexEntry_t>	recordingIndex;
 	// openQ4 MP-22: a client-view recording or its playback
 	bool					clientView;

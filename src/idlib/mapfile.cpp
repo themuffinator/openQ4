@@ -393,7 +393,7 @@ idMapBrush *idMapBrush::Parse( Lexer &src, const idVec3 &origin, bool newFormat,
 
 // RAVEN BEGIN
 // jscott: make sure the material is properly parsed
-		declManager->FindMaterial( token );
+		declManager->FindMaterial( side->material );
 // RAVEN END
 
 // RAVEN BEGIN
@@ -645,6 +645,7 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 	do {
 		if ( !src.ReadToken(&token) ) {
 			src.Error( "idMapEntity::Parse: EOF without closing brace" );
+			delete mapEnt;
 			return NULL;
 		}
 		if ( token == "}" ) {
@@ -655,7 +656,8 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 			// parse a brush or patch
 			if ( !src.ReadToken( &token ) ) {
 				src.Error( "idMapEntity::Parse: unexpected EOF" );
-				return NULL;
+				delete mapEnt;
+			return NULL;
 			}
 
 			if ( worldent ) {
@@ -666,7 +668,8 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 			if ( token.Icmpn( "brush", 5 ) == 0 ) {
 				mapBrush = idMapBrush::Parse( src, origin, ( !token.Icmp( "brushDef2" ) || !token.Icmp( "brushDef3" ) ), version );
 				if ( !mapBrush ) {
-					return NULL;
+					delete mapEnt;
+			return NULL;
 				}
 				mapEnt->AddPrimitive( mapBrush );
 			}
@@ -674,7 +677,8 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 			else if ( token.Icmpn( "patch", 5 ) == 0 ) {
 				mapPatch = idMapPatch::Parse( src, origin, !token.Icmp( "patchDef3" ), version );
 				if ( !mapPatch ) {
-					return NULL;
+					delete mapEnt;
+			return NULL;
 				}
 				mapEnt->AddPrimitive( mapPatch );
 			}
@@ -683,7 +687,8 @@ idMapEntity *idMapEntity::Parse( Lexer &src, bool worldSpawn, int version ) {
 				src.UnreadToken( &token );
 				mapBrush = idMapBrush::ParseQ3( src, origin );
 				if ( !mapBrush ) {
-					return NULL;
+					delete mapEnt;
+			return NULL;
 				}
 				mapEnt->AddPrimitive( mapBrush );
 			}

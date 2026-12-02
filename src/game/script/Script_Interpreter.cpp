@@ -478,8 +478,8 @@ void idInterpreter::StackTrace( void ) const {
 	}
 
 	top = callStackDepth;
-	if ( top >= MAX_STACK_DEPTH ) {
-		top = MAX_STACK_DEPTH - 1;
+	if ( top > MAX_STACK_DEPTH ) {
+		top = MAX_STACK_DEPTH;
 	}
 	
 	if ( !currentFunction ) {
@@ -488,7 +488,7 @@ void idInterpreter::StackTrace( void ) const {
 		gameLocal.Printf( "%12s : %s\n", gameLocal.program.GetFilename( currentFunction->filenum ), currentFunction->Name() );
 	}
 
-	for( i = top; i >= 0; i-- ) {
+	for( i = top - 1; i >= 0; i-- ) {
 		f = callStack[ i ].f;
 		if ( !f ) {
 			gameLocal.Printf( "<NO FUNCTION>\n" );
@@ -510,7 +510,7 @@ void idInterpreter::Error( const char *fmt, ... ) const {
 	char	text[ 1024 ];
 
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
 	StackTrace();
@@ -535,7 +535,7 @@ void idInterpreter::Warning( const char *fmt, ... ) const {
 	char	text[ 1024 ];
 
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
 	if ( ( instructionPointer >= 0 ) && ( instructionPointer < gameLocal.program.NumStatements() ) ) {
@@ -568,7 +568,8 @@ void idInterpreter::DisplayInfo( void ) const {
 			gameLocal.Printf( "%12s : %s\n", gameLocal.program.GetFilename( currentFunction->filenum ), currentFunction->Name() );
 		}
 
-		for( i = callStackDepth; i > 0; i-- ) {
+		const int top = ( callStackDepth > MAX_STACK_DEPTH ) ? MAX_STACK_DEPTH : callStackDepth;
+		for( i = top - 1; i >= 0; i-- ) {
 			gameLocal.Printf( "              " );
 			f = callStack[ i ].f;
 			if ( !f ) {
@@ -958,6 +959,7 @@ void idInterpreter::CallSysEvent( const function_t *func, int argsize ) {
 	int 				pos;
 	int 				start;
 	intptr_t			data[ D_EVENT_MAXARGS ];
+	memset( data, 0, sizeof( data ) );
 	const idEventDef	*evdef;
 	const char			*format;
 
@@ -972,6 +974,9 @@ void idInterpreter::CallSysEvent( const function_t *func, int argsize ) {
 
 	format = evdef->GetArgFormat();
 	for( j = 0, i = 0, pos = 0; ( pos < argsize ) || ( format[ i ] != 0 ); i++ ) {
+		if ( i >= D_EVENT_MAXARGS ) {
+			Error( "Too many arguments for event '%s'.", evdef->GetName() );
+		}
 		switch( format[ i ] ) {
 		case D_EVENT_INTEGER :
 			source.intPtr = ( int * )&localstack[ start + pos ];
@@ -1754,7 +1759,7 @@ bool idInterpreter::Execute( void ) {
 			var_b = GetVariable( st->b );
 			if ( var_b.evalPtr && var_b.evalPtr->stringPtr ) {
 				var_a = GetVariable( st->a );
-				if ( *var_a.floatPtr != 0.0f ) {
+				if ( *var_a.intPtr != 0 ) {
 					idStr::Copynz( var_b.evalPtr->stringPtr, "true", MAX_STRING_LEN );
 				} else {
 					idStr::Copynz( var_b.evalPtr->stringPtr, "false", MAX_STRING_LEN );

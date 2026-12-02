@@ -1363,6 +1363,7 @@ void VPCALL idSIMD_Generic::MatX_MultiplyMatX( idMatX &dst, const idMatX &m1, co
 						}
 						return;
 					}
+					break;
 				}
 				case 5: {
 					if ( l == 5 ) {		// 5x6 * 6x5
@@ -1380,6 +1381,7 @@ void VPCALL idSIMD_Generic::MatX_MultiplyMatX( idMatX &dst, const idMatX &m1, co
 						}
 						return;
 					}
+					break;
 				}
 				case 6: {
 					switch( l ) {
@@ -3450,6 +3452,11 @@ void VPCALL idSIMD_Generic::TransformVertsMinMax4Bone( rvSilTraceVertT * RESTRIC
 	curMax[2] = -FLT_MAX;
 
 	vertexOutputData = (byte* RESTRICT ) silTraceVertOutputData;
+	if ( numVerts <= 0 ) {
+		min.x = curMin[0]; min.y = curMin[1]; min.z = curMin[2];
+		max.x = curMax[0]; max.y = curMax[1]; max.z = curMax[2];
+		return;
+	}
 	endVertexInputData = vertexInputData + vertStride*numVerts;
 	do 
 	{
@@ -3520,6 +3527,11 @@ void VPCALL idSIMD_Generic::TransformVertsMinMax1Bone( rvSilTraceVertT * RESTRIC
 	curMax[2] = -FLT_MAX;
 
 	vertexOutputData = (byte* RESTRICT ) silTraceVertOutputData;
+	if ( numVerts <= 0 ) {
+		min.x = curMin[0]; min.y = curMin[1]; min.z = curMin[2];
+		max.x = curMax[0]; max.y = curMax[1]; max.z = curMax[2];
+		return;
+	}
 	endVertexInputData = vertexInputData + vertStride*numVerts;
 	do 
 	{

@@ -316,13 +316,9 @@ int riBuyingManager::GetIntValueForKey( const char* keyName, int defaultValue ) 
 		return defaultValue;
 	}
 
-	for( int i = 0; i < constants->dict.GetNumKeyVals(); i++ )
-	{
-		const idKeyValue* keyValuePair = constants->dict.GetKeyVal( i );
-		if( !keyValuePair->GetKey().Icmp( keyName ) )
-		{
-			return atoi( keyValuePair->GetValue() );
-		}
+	const idKeyValue *keyValuePair = constants->dict.FindKey( keyName );
+	if ( keyValuePair ) {
+		return atoi( keyValuePair->GetValue() );
 	}
 
 	return defaultValue;

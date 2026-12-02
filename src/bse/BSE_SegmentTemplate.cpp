@@ -15,6 +15,7 @@
 
 void rvSegmentTemplate::CreateParticleTemplate(rvDeclEffect* effect, idParser* src, int particleType)
 {
+	mParticleTemplate.Purge();
 	mParticleTemplate.Init();
 	mParticleTemplate.mType = particleType;
 	mParticleTemplate.SetParameterCounts();

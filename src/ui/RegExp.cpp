@@ -171,7 +171,11 @@ void idRegister::SetToRegs( float *registers ) {
 			break;
 		}
 		case FLOAT: {
-			v[0] = *static_cast<idWinFloat*>(var);
+			if ( idWinFloatPtr *fp = dynamic_cast<idWinFloatPtr*>( var ) ) {
+				v[0] = fp->x();
+			} else {
+				v[0] = *static_cast<idWinFloat*>( var );
+			}
 			break;
 		}
 		case INT: {
@@ -231,7 +235,11 @@ void idRegister::GetFromRegs( float *registers ) {
 			break;
 		}
 		case FLOAT: {
-			*static_cast<idWinFloat*>(var) = v[0];
+			if ( idWinFloatPtr *fp = dynamic_cast<idWinFloatPtr*>( var ) ) {
+				*fp = v[0];
+			} else {
+				*static_cast<idWinFloat*>( var ) = v[0];
+			}
 			break;
 		}
 		case INT: {
@@ -525,10 +533,12 @@ void idRegisterList::ReadFromDemoFile(idDemoFile *f) {
 
 	f->ReadInt( c );
 	regs.DeleteContents( true );
+	regHash.Clear();
 	for ( int i = 0; i < c; i++ ) {
 		idRegister *reg = new idRegister;
 		reg->ReadFromDemoFile( f );
-		regs.Append( reg );
+		int index = regs.Append( reg );
+		regHash.Add( regHash.GenerateKey( reg->name, false ), index );
 	}
 }
 

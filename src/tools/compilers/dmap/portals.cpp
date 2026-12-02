@@ -391,6 +391,7 @@ static void SplitNodePortals( node_t *node ) {
 
 		if ( !frontwinding && !backwinding )
 		{	// tiny windings on both sides
+			FreePortal( p );
 			continue;
 		}
 
@@ -895,6 +896,9 @@ static void FindInterAreaPortals_r( node_t *node ) {
 			continue;	// already emited
 		}
 
+		if ( numInterAreaPortals >= MAX_INTER_AREA_PORTALS ) {
+			common->Error( "MAX_INTER_AREA_PORTALS" );
+		}
 		iap = &interAreaPortals[numInterAreaPortals];
 		numInterAreaPortals++;
 		if ( side->planenum == p->onnode->planenum ) {

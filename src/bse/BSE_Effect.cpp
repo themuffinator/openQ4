@@ -458,6 +458,9 @@ void rvBSE::InitModel(idRenderModel* model)
 idRenderModel* rvBSE::Render(idRenderModel* model, const struct renderEffect_s* owner, const struct viewDef_s* view)
 {
 	if (!bse_render.GetInteger() || !owner || !view) {
+		if (model) {
+			renderModelManager->FreeModel(model);
+		}
 		return NULL;
 	}
 
@@ -604,7 +607,7 @@ void rvBSE::UpdateSegments(float time)
 	v3 = this->mDeclEffect->mSegmentTemplates.Num();
 	if (v3 > 0)
 	{
-		if (v3 != this->mSegments.Size())
+		if (v3 != this->mSegments.Num())
 		{
 			mSegments.SetNum(v3);
 		}
@@ -650,10 +653,27 @@ void rvBSE::UpdateSegments(float time)
 	// already in full flow when first seen: the first service back-fills the
 	// particles those loops would have emitted.
 	if (GetLooping() && GetAmbient() && mDuration != 0.0f) {
-		while (time - 2.0f * mDuration > mStartTime) {
-			mStartTime += mDuration;
-			for (int i = 0; i < mSegments.Num(); ++i) {
-				mSegments[i].Advance(this);
+		if (mDuration > 0.0f) {
+			const double gap = static_cast<double>(time) - 2.0 * static_cast<double>(mDuration) - static_cast<double>(mStartTime);
+			if (gap > 0.0) {
+				const double wholeLoops = floor(gap / static_cast<double>(mDuration));
+				if (wholeLoops > 1.0) {
+					const float bulkShift = static_cast<float>((wholeLoops - 1.0) * static_cast<double>(mDuration));
+					mStartTime += bulkShift;
+					for (int i = 0; i < mSegments.Num(); ++i) {
+						mSegments[i].AdvanceBy(bulkShift);
+					}
+				}
+				while (time - 2.0f * mDuration > mStartTime) {
+					const float prevStart = mStartTime;
+					mStartTime += mDuration;
+					for (int i = 0; i < mSegments.Num(); ++i) {
+						mSegments[i].Advance(this);
+					}
+					if (mStartTime <= prevStart) {
+						break;
+					}
+				}
 			}
 		}
 		mCurrentTime -= 2.0f * mDuration;

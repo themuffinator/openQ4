@@ -44,6 +44,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <fcntl.h>
 #include <limits.h>
 #include <time.h>
+#include <atomic>
 
 #if defined( USE_SDL3 )
 #include <SDL3/SDL.h>
@@ -281,26 +282,31 @@ void Sys_Quit(void) {
 Sys_Milliseconds
 ================
 */
-static uint64_t sys_timeBaseNs = 0;
-static int sys_lastMilliseconds = 0;
+static std::atomic<uint64_t> sys_timeBaseNs( 0 );
+static std::atomic<int> sys_lastMilliseconds( 0 );
 
 int Sys_Milliseconds( void ) {
 	struct timespec ts;
 
 	if ( clock_gettime( CLOCK_MONOTONIC, &ts ) != 0 ) {
-		return sys_lastMilliseconds;
+		return sys_lastMilliseconds.load( std::memory_order_relaxed );
 	}
 
 	const uint64_t nowNs = static_cast<uint64_t>( ts.tv_sec ) * 1000000000ull + static_cast<uint64_t>( ts.tv_nsec );
 
-	if ( sys_timeBaseNs == 0 ) {
-		sys_timeBaseNs = nowNs;
-		sys_lastMilliseconds = 0;
-		return sys_lastMilliseconds;
+	uint64_t baseNs = sys_timeBaseNs.load( std::memory_order_acquire );
+	if ( baseNs == 0 ) {
+		uint64_t expected = 0;
+		if ( sys_timeBaseNs.compare_exchange_strong( expected, nowNs, std::memory_order_acq_rel ) ) {
+			sys_lastMilliseconds.store( 0, std::memory_order_relaxed );
+			return 0;
+		}
+		baseNs = expected;
 	}
 
-	sys_lastMilliseconds = static_cast<int>( ( nowNs - sys_timeBaseNs ) / 1000000ull );
-	return sys_lastMilliseconds;
+	const int elapsed = ( nowNs >= baseNs ) ? static_cast<int>( ( nowNs - baseNs ) / 1000000ull ) : 0;
+	sys_lastMilliseconds.store( elapsed, std::memory_order_relaxed );
+	return elapsed;
 }
 
 /*
@@ -1350,6 +1356,8 @@ static const char *tty_InputState( int &inputLength, int &inputCursor ) {
 	return buffer;
 }
 
+static pthread_mutex_t posix_ttyMutex = PTHREAD_MUTEX_INITIALIZER;
+
 // clear the display of the line currently edited
 // bring cursor back to beginning of line
 void tty_Hide() {
@@ -1358,8 +1366,10 @@ void tty_Hide() {
 	if ( !tty_enabled ) {
 		return;
 	}
+	pthread_mutex_lock( &posix_ttyMutex );
 	if ( input_hide ) {
 		input_hide++;
+		pthread_mutex_unlock( &posix_ttyMutex );
 		return;
 	}
 	(void)tty_InputState( buf_len, cursor );
@@ -1374,6 +1384,7 @@ void tty_Hide() {
 		buf_len--;
 	}
 	input_hide++;
+	pthread_mutex_unlock( &posix_ttyMutex );
 }
 
 // show the current line
@@ -1382,7 +1393,11 @@ void tty_Show() {
 	if ( !tty_enabled ) {
 		return;
 	}
-	assert( input_hide > 0 );
+	pthread_mutex_lock( &posix_ttyMutex );
+	if ( input_hide <= 0 ) {
+		pthread_mutex_unlock( &posix_ttyMutex );
+		return;
+	}
 	input_hide--;
 	if ( input_hide == 0 ) {
 		int bufferLength = 0;
@@ -1397,6 +1412,7 @@ void tty_Show() {
 			}
 		}
 	}
+	pthread_mutex_unlock( &posix_ttyMutex );
 }
 
 void tty_FlushIn() {
@@ -1664,6 +1680,10 @@ char *Posix_ConsoleInput( void ) {
 		// I'm pretty sure it could be re-enabled if needed, and just handling the Finder failure case right (TTimo)
 #ifndef MACOS_X
 		// no terminal support - read only complete lines
+		static bool		stdinClosed = false;
+		if ( stdinClosed ) {
+			return NULL;
+		}
 		int				len;
 		fd_set			fdset;
 		struct timeval	timeout;
@@ -1676,22 +1696,26 @@ char *Posix_ConsoleInput( void ) {
 			return NULL;
 		}
 
-		len = read( 0, input_ret, sizeof( input_ret ) );
+		len = read( 0, input_ret, sizeof( input_ret ) - 1 );
 		if ( len == 0 ) {
-			// EOF
+			// EOF: stop polling a closed pipe every frame
+			stdinClosed = true;
 			return NULL;
 		}
 
-		if ( len < 1 ) {
+		if ( len < 0 ) {
 			Sys_Printf( "read failed: %s\n", strerror( errno ) );	// something bad happened, cancel this line and print an error
 			return NULL;
 		}
 
-		if ( len == sizeof( input_ret ) ) {
+		if ( len == static_cast<int>( sizeof( input_ret ) - 1 ) ) {
 			Sys_Printf( "read overflow\n" );	// things are likely to break, as input will be cut into pieces
 		}
 
-		input_ret[ len-1 ] = '\0';		// rip off the \n and terminate
+		while ( len > 0 && ( input_ret[ len - 1 ] == '\n' || input_ret[ len - 1 ] == '\r' ) ) {
+			len--;
+		}
+		input_ret[ len ] = '\0';
 		return input_ret;
 #endif
 	}

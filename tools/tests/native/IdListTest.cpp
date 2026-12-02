@@ -95,6 +95,26 @@ int main( int argc, char **argv ) {
 	for ( int i = 0; i < source.Num(); ++i ) {
 		Check( destination[i].value == i, "bulk append changed order" );
 	}
+
+	// Self-assignment must be a no-op instead of clearing the list before copying.
+	const int prevNum = strings.Num();
+	const std::string prevFirst = strings[0];
+	const std::string prevLast = strings[prevNum - 1];
+	idList<std::string> &sameStrings = strings;
+	strings = sameStrings;
+	Check( strings.Num() == prevNum && strings[0] == prevFirst && strings[prevNum - 1] == prevLast,
+		"self-assignment corrupted list contents" );
+
+	// DeleteContents(false) must safely handle empty lists (NULL buffer) and null out slots.
+	idList<int *> ptrs;
+	ptrs.DeleteContents( false );
+	Check( ptrs.Num() == 0, "DeleteContents(false) on empty list changed count" );
+	ptrs.Append( new int( 42 ) );
+	ptrs.Append( new int( 99 ) );
+	ptrs.DeleteContents( false );
+	Check( ptrs.Num() == 2 && ptrs[0] == nullptr && ptrs[1] == nullptr,
+		"DeleteContents(false) did not null remaining pointer slots" );
+
 	if ( !failures ) { std::puts( "idList priority, aliasing and linear bulk-copy tests passed" ); }
 	return failures ? 1 : 0;
 }

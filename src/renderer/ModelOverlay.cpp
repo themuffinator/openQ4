@@ -260,8 +260,10 @@ void idRenderModelOverlay::CreateOverlay( const idRenderModel *model, const idPl
 	}
 
 	// make temporary buffers for the building process
-	overlayVertex_t	*overlayVerts = (overlayVertex_t *)_alloca( maxVerts * sizeof( *overlayVerts ) );
+	OPENQ4_ALLOC16_SCRATCH( overlayVertex_t, overlayVerts, maxVerts );
 	OPENQ4_ALLOC16_SCRATCH( glIndex_t, overlayIndexes, maxIndexes );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, maxVerts );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes, maxIndexes );
 
 	// pull out the triangles we need from the base surfaces
 	const int baseSurfaceCount = model->NumBaseSurfaces();
@@ -298,8 +300,6 @@ void idRenderModelOverlay::CreateOverlay( const idRenderModel *model, const idPl
 		srfTriangles_t materializedTri;
 
 		if ( R_TriHasPrimBatchMesh( stri ) && ( stri->verts == NULL || stri->indexes == NULL ) ) {
-			idDrawVert *tempVerts = (idDrawVert *)_alloca16( stri->numVerts * sizeof( tempVerts[0] ) );
-			glIndex_t *tempIndexes = (glIndex_t *)_alloca16( stri->numIndexes * sizeof( tempIndexes[0] ) );
 			if ( !R_MaterializePrimBatchOverlayTriangles( *stri, materializedTri, tempVerts, tempIndexes ) ) {
 				continue;
 			}

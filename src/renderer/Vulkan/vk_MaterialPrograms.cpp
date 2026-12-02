@@ -14,6 +14,7 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 // Developer drill for the descriptor-refusal path on a real driver: frame
@@ -57,14 +58,14 @@ std::vector<std::unique_ptr<Program>> programs;
 // key -> version index. A key the full table refused maps to the frame
 // serial it was refused at in rejectedKeys instead, so its sources are not
 // re-read on every draw.
-std::map<std::string, int> currentPrograms;
-std::map<std::string, uint64_t> rejectedKeys;
+std::unordered_map<std::string, int> currentPrograms;
+std::unordered_map<std::string, uint64_t> rejectedKeys;
 std::mutex nativeFamilyMutex;
 std::map<std::string, vkGLSLProgramFamily_t> nativeFamilies;
 // Advances whenever nativeFamilies is cleared, so verdicts cached from
 // VK_MaterialPrograms_NeedsStencil are recomputed against the new sources.
 int nativeFamilyGeneration = 0;
-std::map<std::string, bool> arbTranslatable;
+std::unordered_map<std::string, bool> arbTranslatable;
 std::mutex diagnosticMutex;
 std::set<std::string> diagnostics;
 int suppressedDiagnostics = 0;
@@ -261,16 +262,33 @@ int ParameterComponents( const newShaderStage_t *stage, int slot ) {
     }
 }
 
+static void AppendInt( std::string &out, int value ) {
+    char buf[16];
+    const int n = idStr::snPrintf( buf, sizeof( buf ), "%d", value );
+    if ( n > 0 ) {
+        out.append( buf, static_cast<size_t>( n ) );
+    }
+}
+
 Program *Find( const newShaderStage_t *stage ) {
     if ( stage == NULL || !stage->glslProgram ) { return NULL; }
     // Binding names, order and semantic types distinguish shared program names.
     // Numeric register values are per draw and must not cause recompilation.
-    std::string key = stage->glslProgramName;
+    thread_local std::string key;
+    key.clear();
+    key.append( stage->glslProgramName );
     for ( int i = 0; i < stage->numShaderParms; ++i ) {
-        key += "|p:" + std::string( stage->shaderParmNames[i] ) + ":" + std::to_string( stage->shaderParmBindings[i] )
-            + ":" + std::to_string( stage->shaderParmNumRegisters[i] );
+        key.append( "|p:" );
+        key.append( stage->shaderParmNames[i] );
+        key.push_back( ':' );
+        AppendInt( key, stage->shaderParmBindings[i] );
+        key.push_back( ':' );
+        AppendInt( key, stage->shaderParmNumRegisters[i] );
     }
-    for ( int i = 0; i < stage->numShaderTextures; ++i ) { key += "|t:" + std::string( stage->shaderTextureNames[i] ); }
+    for ( int i = 0; i < stage->numShaderTextures; ++i ) {
+        key.append( "|t:" );
+        key.append( stage->shaderTextureNames[i] );
+    }
     auto found = currentPrograms.find( key );
     if ( found != currentPrograms.end() ) { return programs[found->second].get(); }
     if ( RecentlyRejected( key ) ) { return NULL; }
@@ -347,13 +365,20 @@ bool ReadARBSource( const char *file, std::string &source ) {
 }
 
 Program *FindARB( const char *vertexFile, const char *fragmentFile ) {
-    const std::string vertexName = vertexFile != NULL ? vertexFile : "";
-    const std::string fragmentName = fragmentFile != NULL ? fragmentFile : "";
-    if ( vertexName.empty() && fragmentName.empty() ) { return NULL; }
-    const std::string key = "arb|" + vertexName + "|" + fragmentName;
+    const char *vertexCStr = vertexFile != NULL ? vertexFile : "";
+    const char *fragmentCStr = fragmentFile != NULL ? fragmentFile : "";
+    if ( vertexCStr[0] == '\0' && fragmentCStr[0] == '\0' ) { return NULL; }
+    thread_local std::string key;
+    key.clear();
+    key.append( "arb|" );
+    key.append( vertexCStr );
+    key.push_back( '|' );
+    key.append( fragmentCStr );
     auto found = currentPrograms.find( key );
     if ( found != currentPrograms.end() ) { return programs[found->second].get(); }
     if ( RecentlyRejected( key ) ) { return NULL; }
+    const std::string vertexName( vertexCStr );
+    const std::string fragmentName( fragmentCStr );
     oq4material::ARBTranslateRequest request;
     request.vertexName = vertexName.empty() ? "" : "glprogs/" + vertexName;
     request.fragmentName = fragmentName.empty() ? "" : "glprogs/" + fragmentName;
@@ -743,7 +768,10 @@ bool VK_MaterialPrograms_BindARB( const char *vertexFile, const char *fragmentFi
 
 bool VK_MaterialPrograms_ARBTranslatable( unsigned int target, const char *file ) {
     if ( file == NULL || file[0] == '\0' ) { return false; }
-    const std::string key = std::string( target == GL_VERTEX_PROGRAM_ARB ? "v|" : "f|" ) + file;
+    thread_local std::string key;
+    key.clear();
+    key.append( target == GL_VERTEX_PROGRAM_ARB ? "v|" : "f|" );
+    key.append( file );
     const auto cached = arbTranslatable.find( key );
     if ( cached != arbTranslatable.end() ) { return cached->second; }
     oq4material::ARBTranslateRequest request;

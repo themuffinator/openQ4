@@ -458,11 +458,33 @@ static vkTemporalMotionSlot_t vkTemporalMotionStoredSlot;
 static int vkTemporalMotionActiveSlot = 0;
 static bool vkTemporalMotionStoredSlotInitialized = false;
 
+static void VK_Post_ResetMotionViewState( vkPostMotionViewState_t &state ) {
+	state.renderWorld = NULL;
+	state.mapName.Clear();
+	state.videoRestartCount = 0;
+	state.viewportWidth = 0;
+	state.viewportHeight = 0;
+	state.renderTime = 0;
+	state.fovX = 0.0f;
+	state.fovY = 0.0f;
+	state.viewOrigin.Zero();
+	state.viewAxis[ 0 ].Zero();
+	state.viewAxis[ 1 ].Zero();
+	state.viewAxis[ 2 ].Zero();
+	memset( state.reconstructInfo, 0, sizeof( state.reconstructInfo ) );
+	memset( state.projectInfo, 0, sizeof( state.projectInfo ) );
+	memset( state.depthProjection, 0, sizeof( state.depthProjection ) );
+	memset( state.projectionMatrix, 0, sizeof( state.projectionMatrix ) );
+	memset( state.worldModelViewMatrix, 0, sizeof( state.worldModelViewMatrix ) );
+	memset( state.neutralProjectOffset, 0, sizeof( state.neutralProjectOffset ) );
+	state.forceUpdate = false;
+}
+
 static void VK_PostProcess_SelectTemporalMotionSlot( int slot ) {
 	slot = slot == 1 ? 1 : 0;
 	vkTemporalMotionSlot_t &other = vkTemporalMotionStoredSlot;
 	if ( !vkTemporalMotionStoredSlotInitialized ) {
-		memset( &other.viewHistory, 0, sizeof( other.viewHistory ) );
+		VK_Post_ResetMotionViewState( other.viewHistory );
 		other.generation = 0;
 		other.viewIdentity = 0;
 		other.frame = -1;
@@ -593,6 +615,7 @@ static void VK_Post_MotionBlurRecordDisabled( const char *reason ) {
 }
 
 void VK_PostProcess_ResetTemporalMotion( void ) {
+	VK_Post_ResetMotionViewState( vkTemporalMotionViewHistory );
 	vkTemporalMotionEntityHistory.Clear();
 	vkTemporalMotionNextEntityHistory.Clear();
 	vkTemporalMotionGeneration = 0;
@@ -2911,6 +2934,7 @@ static bool VK_Post_DepthOfField( const viewDef_t *viewDef, idRenderTexture *sce
 		if ( !VK_Post_DofStep( next, fragModule, block, NULL, depthImage,
 				vkPostDof.images[ vkPostDof.focusCurrent ], NULL ) ) {
 			VK_Post_ForgetDofFocus();
+			VK_Exec_SetRenderTarget( sceneTarget, sceneCubeFace );
 			return false;
 		}
 		vkPostDof.focusCurrent = next;

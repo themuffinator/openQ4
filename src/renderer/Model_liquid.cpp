@@ -132,15 +132,20 @@ void idRenderModelLiquid::WaterDrop( int x, int y, float *page ) {
 	int		cx, cy;
 	int		left,top,right,bottom;
 	int		square;
+	if ( drop_radius <= 0 || verts_x < 3 || verts_y < 3 ) {
+		return;
+	}
 	int		radsquare = drop_radius * drop_radius;
 	float	invlength = 1.0f / ( float )radsquare;
 	float	dist;
 
 	if ( x < 0 ) {
-		x = 1 + drop_radius + random.RandomInt( verts_x - 2 * drop_radius - 1 );
+		const int xSpan = verts_x - 2 * drop_radius - 1;
+		x = ( xSpan > 0 ) ? ( 1 + drop_radius + random.RandomInt( xSpan ) ) : ( verts_x / 2 );
 	}
 	if ( y < 0 ) {
-		y = 1 + drop_radius + random.RandomInt( verts_y - 2 * drop_radius - 1 );
+		const int ySpan = verts_y - 2 * drop_radius - 1;
+		y = ( ySpan > 0 ) ? ( 1 + drop_radius + random.RandomInt( ySpan ) ) : ( verts_y / 2 );
 	}
 
 	left=-drop_radius; right = drop_radius;
@@ -189,7 +194,7 @@ void idRenderModelLiquid::IntersectBounds( const idBounds &bounds, float displac
 	down	= bounds[ 0 ].z;
 	up		= bounds[ 1 ].z;
 
-	if ( ( right < 1 ) || ( left >= verts_x ) || ( bottom < 1 ) || ( top >= verts_x ) ) {
+	if ( ( right < 1 ) || ( left >= verts_x ) || ( bottom < 1 ) || ( top >= verts_y ) ) {
 		return;
 	}
 

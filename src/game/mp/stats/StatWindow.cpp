@@ -299,11 +299,16 @@ void rvStatWindow::SelectPlayer( int clientNum ) {
 	// end-game awards
 	for( int i = 0; i < EGA_NUM_AWARDS; i++ ) {
 		if( i < clientStat->endGameAwards.Num() ) {
-			statHud->SetStateInt( va( "eg_award%d", i ), 1 );
+			const int award = clientStat->endGameAwards[ i ];
+			if ( award > EGA_INVALID && award < EGA_NUM_AWARDS && endGameAwardInfo[ award ].name != NULL ) {
+				statHud->SetStateInt( va( "eg_award%d", i ), 1 );
 // RAVEN BEGIN
 // rhummer: Localized the award strings..
-			statHud->SetStateString( va( "eg_award%d_text", i ), common->GetLocalizedString( endGameAwardInfo[ clientStat->endGameAwards[ i ] ].name ) );
+				statHud->SetStateString( va( "eg_award%d_text", i ), common->GetLocalizedString( endGameAwardInfo[ award ].name ) );
 // RAVEN END
+			} else {
+				statHud->SetStateInt( va( "eg_award%d", i ), 0 );
+			}
 		} else {
 			statHud->SetStateInt( va( "eg_award%d", i), 0 );
 		}

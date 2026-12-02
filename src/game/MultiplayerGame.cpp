@@ -25525,6 +25525,31 @@ void idMultiplayerGame::ReceiveAnnouncer( const idBitMsg &msg ) {
 	ScheduleAnnouncerSound( (announcerSound_t)sound, gameLocal.time, -1, !IsAnnouncerLeadIn( sound ) );
 }
 
+static idStr MPFormatLocalizedTemplate( const char *tmpl, const char *p1, const char *p2 ) {
+	idStr out;
+	if ( tmpl == NULL ) {
+		return out;
+	}
+	const char *parms[2] = { p1 != NULL ? p1 : "", p2 != NULL ? p2 : "" };
+	int parmIdx = 0;
+	for ( const char *s = tmpl; *s != '\0'; ++s ) {
+		if ( s[0] == '%' && s[1] != '\0' ) {
+			if ( s[1] == '%' ) {
+				out.Append( '%' );
+				++s;
+				continue;
+			}
+			if ( s[1] == 's' && parmIdx < 2 ) {
+				out.Append( parms[parmIdx++] );
+				++s;
+				continue;
+			}
+		}
+		out.Append( *s );
+	}
+	return out;
+}
+
 /*
 ================
 idMultiplayerGame::ReceiveCenterPrint
@@ -25541,13 +25566,18 @@ void idMultiplayerGame::ReceiveCenterPrint( const idBitMsg &msg ) {
 	parm1 = msg.ReadShort();
 	type2 = msg.ReadBits( 2 );
 	parm2 = msg.ReadShort();
+	if ( msg.IsReadOverflowed() ) {
+		return;
+	}
 
 	idPlayer *local = gameLocal.GetLocalPlayer();
 	if ( local == NULL ) {
 		return;
 	}
 
-	local->GUIMainNotice( va( common->GetLocalizedString( strId ), MPFormatCenterPrintParm( type1, parm1 ), MPFormatCenterPrintParm( type2, parm2 ) ), persist );
+	const char *localized = common->GetLocalizedString( strId );
+	const idStr notice = MPFormatLocalizedTemplate( localized, MPFormatCenterPrintParm( type1, parm1 ), MPFormatCenterPrintParm( type2, parm2 ) );
+	local->GUIMainNotice( notice.c_str(), persist );
 }
 // openQ4 END
 

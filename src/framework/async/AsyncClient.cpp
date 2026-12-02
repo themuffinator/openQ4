@@ -3553,13 +3553,18 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 			sys->OpenURL( buf, true );
 		}
 	} else if ( infoType == SERVER_DL_LIST ) {
+		// Copy the pending request metadata before disconnecting because
+		// disconnect invokes Clear(), which resets dlCount and dlChecksums.
+		const int requestedDlCount = dlCount;
+		int requestedChecksums[ MAX_PURE_PAKS ];
+		memcpy( requestedChecksums, dlChecksums, sizeof( requestedChecksums ) );
 		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 		if ( dlList.Num() ) {
 			common->Warning( "tried to process a download list while already busy downloading things" );
 			return;
 		}
-		if ( dlCount < 0 || dlCount > MAX_PURE_PAKS ) {
-			common->Warning( "bad download count %d from pending request", dlCount );
+		if ( requestedDlCount < 0 || requestedDlCount > MAX_PURE_PAKS ) {
+			common->Warning( "bad download count %d from pending request", requestedDlCount );
 			return;
 		}
 		// read the URLs, check against what we requested, prompt for download
@@ -3568,7 +3573,7 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 		do {
 			pakIndex++;
 			pakDl = msg.ReadByte();
-			if ( pakDl != SERVER_PAK_END && pakIndex >= dlCount ) {
+			if ( pakDl != SERVER_PAK_END && pakIndex >= requestedDlCount ) {
 				common->Warning( "server sent more download entries than requested" );
 				dlList.Clear();
 				return;
@@ -3598,7 +3603,7 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 					return;
 				}
 				// checksums are not transmitted, we read them from the dl request we sent
-				entry.checksum = dlChecksums[ pakIndex ];
+				entry.checksum = requestedChecksums[ pakIndex ];
 				totalDlSize += entry.size;
 				dlList.Append( entry );
 				common->Printf( "download %s from %s ( 0x%x )\n", entry.filename.c_str(), entry.url.c_str(), entry.checksum );
@@ -3610,8 +3615,8 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 				entry.checksum = 0;
 				dlList.Append( entry );
 				// first pak is game pak, only fail it if we actually requested it
-				if ( pakIndex != 0 || dlChecksums[ 0 ] != 0 ) {
-					common->Printf( "no download offered for %s ( 0x%x )\n", entry.filename.c_str(), dlChecksums[ pakIndex ] );
+				if ( pakIndex != 0 || requestedChecksums[ 0 ] != 0 ) {
+					common->Printf( "no download offered for %s ( 0x%x )\n", entry.filename.c_str(), requestedChecksums[ pakIndex ] );
 					gotAllFiles = false;
 				}
 			} else if ( pakDl != SERVER_PAK_END ) {
@@ -3620,12 +3625,11 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 				return;
 			}			
 		} while ( pakDl != SERVER_PAK_END );
-		if ( dlList.Num() < dlCount ) {
-			common->Printf( "%d files were ignored by the server\n", dlCount - dlList.Num() );
+		if ( dlList.Num() < requestedDlCount ) {
+			common->Printf( "%d files were ignored by the server\n", requestedDlCount - dlList.Num() );
 			gotAllFiles = false;
 		}
 		sizeStr.BestUnit( "%.2f", totalDlSize, MEASURE_SIZE );
-		cmdSystem->BufferCommandText( CMD_EXEC_NOW, "disconnect" );
 		if ( totalDlSize == 0 ) {
 			// was no downloadable stuff for us
 			// "Can't connect to the pure server: no downloads offered"

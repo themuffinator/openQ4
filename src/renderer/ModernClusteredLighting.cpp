@@ -2369,38 +2369,29 @@ static bool R_ModernClusteredLighting_AppendSpecularProbe( modernClusterGridReco
 	return true;
 }
 
-static void R_ModernClusteredLighting_ClusterCenter( const modernClusterGridRecord_t &grid,
-		int tileX, int tileY, int sliceZ, float center[3] ) {
-	const float nearZ = Max( 0.01f, grid.nearZ );
-	const float farZ = Max( nearZ + 1.0f, grid.farZ );
-	const float sliceFraction = ( static_cast<float>( sliceZ ) + 0.5f )
-		/ static_cast<float>( Max( 1, grid.sliceCountZ ) );
-	const float z = nearZ * std::exp( std::log( farZ / nearZ ) * sliceFraction );
-	const float ndcX = ( static_cast<float>( tileX ) + 0.5f )
-		/ static_cast<float>( Max( 1, grid.tileCountX ) ) * 2.0f - 1.0f;
-	// idScreenRect, GL fragment coordinates and both CSR builders all count
-	// rows from the bottom. Probe selection must use the same physical row.
-	const float ndcY = ( static_cast<float>( tileY ) + 0.5f )
-		/ static_cast<float>( Max( 1, grid.tileCountY ) ) * 2.0f - 1.0f;
-	center[0] = 0.0f;
-	center[1] = 0.0f;
-	center[2] = z;
-	if ( grid.viewDef != NULL ) {
-		const float projectionX = grid.viewDef->projectionMatrix[0];
-		const float projectionY = grid.viewDef->projectionMatrix[5];
-		if ( idMath::Fabs( projectionX ) > 0.0001f ) {
-			center[0] = -( ndcX + grid.viewDef->projectionMatrix[8] ) * z / projectionX;
-		}
-		if ( idMath::Fabs( projectionY ) > 0.0001f ) {
-			center[1] = ( ndcY + grid.viewDef->projectionMatrix[9] ) * z / projectionY;
-		}
-	}
-}
-
 static void R_ModernClusteredLighting_BinSpecularProbes( rendererClusteredLightingStats_t &stats ) {
 	stats.probeReferences = 0;
+	if ( rg_clusteredLightingFrame.probeCount <= 0 ) {
+		return;
+	}
 	for ( int gridIndex = 0; gridIndex < rg_clusteredLightingFrame.gridCount; ++gridIndex ) {
 		const modernClusterGridRecord_t &grid = rg_clusteredLightingFrame.grids[gridIndex];
+		if ( grid.probeCount <= 0 ) {
+			continue;
+		}
+		const float nearZ = Max( 0.01f, grid.nearZ );
+		const float farZ = Max( nearZ + 1.0f, grid.farZ );
+		const float logRatio = std::log( farZ / nearZ );
+		const float invSlices = 1.0f / static_cast<float>( Max( 1, grid.sliceCountZ ) );
+		const float invTilesX = 1.0f / static_cast<float>( Max( 1, grid.tileCountX ) );
+		const float invTilesY = 1.0f / static_cast<float>( Max( 1, grid.tileCountY ) );
+		const bool hasProjX = grid.viewDef != NULL && idMath::Fabs( grid.viewDef->projectionMatrix[0] ) > 0.0001f;
+		const bool hasProjY = grid.viewDef != NULL && idMath::Fabs( grid.viewDef->projectionMatrix[5] ) > 0.0001f;
+		const float invProjX = hasProjX ? ( 1.0f / grid.viewDef->projectionMatrix[0] ) : 0.0f;
+		const float invProjY = hasProjY ? ( 1.0f / grid.viewDef->projectionMatrix[5] ) : 0.0f;
+		const float projOffsetX = grid.viewDef != NULL ? grid.viewDef->projectionMatrix[8] : 0.0f;
+		const float projOffsetY = grid.viewDef != NULL ? grid.viewDef->projectionMatrix[9] : 0.0f;
+
 		for ( int localProbeIndex = 0; localProbeIndex < grid.probeCount; ++localProbeIndex ) {
 			const int probeIndex = grid.firstProbe + localProbeIndex;
 			if ( probeIndex < 0 || probeIndex >= rg_clusteredLightingFrame.probeCount ) {
@@ -2416,14 +2407,24 @@ static void R_ModernClusteredLighting_BinSpecularProbes( rendererClusteredLighti
 			const float origin[3] = { probe.cameraOrigin.x, probe.cameraOrigin.y, probe.cameraOrigin.z };
 			const float blendDistance = probe.radius * probe.blendFraction;
 			for ( int z = sliceMinZ; z <= sliceMaxZ; ++z ) {
+				const float sliceFraction = ( static_cast<float>( z ) + 0.5f ) * invSlices;
+				const float centerZ = nearZ * std::exp( logRatio * sliceFraction );
+				const float negZInvProjX = -centerZ * invProjX;
+				const float zInvProjY = centerZ * invProjY;
 				for ( int y = tileMinY; y <= tileMaxY; ++y ) {
+					const float ndcY = ( static_cast<float>( y ) + 0.5f ) * invTilesY * 2.0f - 1.0f;
+					const float centerY = hasProjY ? ( ndcY + projOffsetY ) * zInvProjY : 0.0f;
 					for ( int x = tileMinX; x <= tileMaxX; ++x ) {
 						const int clusterIndex = R_ModernClusteredLighting_ClusterIndex( grid, x, y, z );
 						if ( clusterIndex < 0 || clusterIndex >= rg_clusteredLightingFrame.clusterCount ) {
 							continue;
 						}
-						float center[3];
-						R_ModernClusteredLighting_ClusterCenter( grid, x, y, z, center );
+						const float ndcX = ( static_cast<float>( x ) + 0.5f ) * invTilesX * 2.0f - 1.0f;
+						const float center[3] = {
+							hasProjX ? ( ndcX + projOffsetX ) * negZInvProjX : 0.0f,
+							centerY,
+							centerZ
+						};
 						advancedLightingProbeCandidate_t candidate;
 						candidate.probeIndex = probeIndex;
 						candidate.stableId = probe.stableLightIdentity;

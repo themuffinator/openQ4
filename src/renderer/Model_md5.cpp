@@ -922,12 +922,19 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	tris.SetNum( count * 3 );
 	numTris = count;
+	const int vertCount = texCoords.Num();
 	for ( i = 0; i < count; i++ ) {
 		parser.ExpectTokenString( "tri" );
 		parser.ParseInt();
-		tris[i * 3 + 0] = parser.ParseInt();
-		tris[i * 3 + 1] = parser.ParseInt();
-		tris[i * 3 + 2] = parser.ParseInt();
+		const int v0 = parser.ParseInt();
+		const int v1 = parser.ParseInt();
+		const int v2 = parser.ParseInt();
+		if ( v0 < 0 || v0 >= vertCount || v1 < 0 || v1 >= vertCount || v2 < 0 || v2 >= vertCount ) {
+			parser.Error( "Triangle vertex index out of range (%d, %d, %d of %d verts).", v0, v1, v2, vertCount );
+		}
+		tris[i * 3 + 0] = v0;
+		tris[i * 3 + 1] = v1;
+		tris[i * 3 + 2] = v2;
 	}
 
 	parser.ExpectTokenString( "numweights" );
@@ -1970,8 +1977,9 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 
 	tr.pc.c_generateMd5++;
 
-	if ( r_useNewSkinning.GetBool() && !collisionOnly && skinSpaceToLocalMats.Num() == joints.Num() ) {
-		idJointMat *transformedJoints = (idJointMat *)_alloca16( joints.Num() * sizeof( transformedJoints[0] ) );
+	const bool useNewSkinning = r_useNewSkinning.GetBool() && !collisionOnly && skinSpaceToLocalMats.Num() == joints.Num();
+	OPENQ4_ALLOC16_SCRATCH( idJointMat, transformedJoints, useNewSkinning ? joints.Num() : 0 );
+	if ( useNewSkinning ) {
 		SIMDProcessor->MultiplyJoints( transformedJoints, ent->joints, skinSpaceToLocalMats.Ptr(), joints.Num() );
 		entJoints = transformedJoints;
 		gpuJointPaletteReady = true;

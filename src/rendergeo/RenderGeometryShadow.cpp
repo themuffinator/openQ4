@@ -774,9 +774,12 @@ static void R_CalcPointCull( const srfTriangles_t *tri, const idPlane frustum[6]
 		return;
 	}
 
-	planeSide = (float *) _alloca16( tri->numVerts * sizeof( float ) );
-	side1 = (byte *) _alloca16( tri->numVerts * sizeof( byte ) );
-	side2 = (byte *) _alloca16( tri->numVerts * sizeof( byte ) );
+	OPENQ4_ALLOC16_SCRATCH( float, planeSideScratch, tri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( byte, side1Scratch, tri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( byte, side2Scratch, tri->numVerts );
+	planeSide = planeSideScratch;
+	side1 = side1Scratch;
+	side2 = side2Scratch;
 	SIMDProcessor->Memset( side1, 0, tri->numVerts * sizeof( byte ) );
 	SIMDProcessor->Memset( side2, 0, tri->numVerts * sizeof( byte ) );
 
@@ -824,7 +827,8 @@ static void R_CreateShadowVolumeInFrustum( const idRenderEntityLocal *ent,
 	int		firstShadowVert;
 	int		cullBits;
 
-	pointCull = (unsigned short *)_alloca16( tri->numVerts * sizeof( pointCull[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( unsigned short, pointCullScratch, tri->numVerts );
+	pointCull = pointCullScratch;
 
 	// test the vertexes for inside the light frustum, which will allow
 	// us to completely cull away some triangles from consideration.
@@ -1288,8 +1292,10 @@ srfTriangles_t *R_CreateShadowVolume( const idRenderEntityLocal *ent,
 	// the facing information will be the same for all six projections
 	// from a point light, as well as for any directed lights
 	globalFacing = cullInfo.facing;
-	faceCastsShadow = (byte *)_alloca16( tri->numIndexes / 3 + 1 );	// + 1 for fake dangling edge face
-	remap = (int *)_alloca16( tri->numVerts * sizeof( remap[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( byte, faceCastsShadowScratch, tri->numIndexes / 3 + 1 );	// + 1 for fake dangling edge face
+	OPENQ4_ALLOC16_SCRATCH( int, remapScratch, tri->numVerts );
+	faceCastsShadow = faceCastsShadowScratch;
+	remap = remapScratch;
 
 	R_GlobalPointToLocal( ent->modelMatrix, light->globalLightOrigin, lightOrigin );
 

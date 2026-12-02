@@ -104,7 +104,7 @@ static void SetBrushContents( uBrush_t *b ) {
 	// a brush is only opaque if all sides are opaque
 	b->opaque = true;
 
-	for ( i=1 ; i<b->numsides ; i++, s++ ) {
+	for ( i=0 ; i<b->numsides ; i++ ) {
 		s = &b->sides[i];
 
 		if ( !s->material ) {
@@ -211,7 +211,7 @@ static bool RemoveDuplicateBrushPlanes( uBrush_t * b ) {
 
 	sides = b->sides;
 
-	for ( i = 1 ; i < b->numsides ; i++ ) {
+	for ( i = 0 ; i < b->numsides ; i++ ) {
 
 		// check for a degenerate plane
 		if ( sides[i].planenum == -1) {
@@ -264,6 +264,9 @@ static void ParseBrush( const idMapBrush *mapBrush, int primitiveNum ) {
 	int			i;
 	bool		fixedDegeneracies = false;
 
+	if ( mapBrush->GetNumSides() > MAX_BUILD_SIDES ) {
+		common->Error( "ParseBrush: brush %d on entity %d has %d sides (max %d)", entityPrimitive, dmapGlobals.num_entities - 1, mapBrush->GetNumSides(), MAX_BUILD_SIDES );
+	}
 	buildBrush->entitynum = dmapGlobals.num_entities-1;
 	buildBrush->brushnum = entityPrimitive;
 	buildBrush->numsides = mapBrush->GetNumSides();

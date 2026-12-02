@@ -117,7 +117,7 @@ void rvVehicleDriver::Think ( void ) {
 		if ( IsMoving() ) {
 
 			// if we're slowing down lerp throttle.
-			if ( pathTargetInfo.throttle < lastPathTargetInfo.throttle ) {
+			if ( pathTargetInfo.throttle < lastPathTargetInfo.throttle && pathTargetInfo.initialDistance > FLT_EPSILON ) {
 				desiredThrottle			= idMath::Lerp( lastPathTargetInfo.throttle, pathTargetInfo.throttle, targetDistance / pathTargetInfo.initialDistance );
 			} else {
 				// otherwise accelerate rapidly or maintain throttle.
@@ -324,28 +324,38 @@ idEntity* rvVehicleDriver::ChooseNextNode( idEntity* target ) {
 		case VDPM_MoveTo:
 			bestDist	= FLT_MAX;
 
-			for ( int i = target->targets.Num() - 1; i; i -- ) {
-				float distance = ( target->targets[ i ]->GetPhysics()->GetOrigin() - pathingOrigin ).LengthSqr();
+			for ( int i = target->targets.Num() - 1; i >= 0; i-- ) {
+				idEntity *candidate = target->targets[ i ].GetEntity();
+				if ( !candidate || !candidate->GetPhysics() ) {
+					continue;
+				}
+				float distance = ( candidate->GetPhysics()->GetOrigin() - pathingOrigin ).LengthSqr();
 
 				if ( bestDist > distance ) {
 					bestDist = distance;
-					best = target->targets[ i ];
+					best = candidate;
 				}
 			}
 
 			break;
 
 		case VDPM_MoveAway:
-			bestDist = FLT_MIN;
+			bestDist = -1.0f;
 		
-			for ( int i = target->targets.Num() - 1; i; i -- ) {
-				float distance = ( target->targets[ i ]->GetPhysics()->GetOrigin() - pathingOrigin ).LengthSqr();
+			for ( int i = target->targets.Num() - 1; i >= 0; i-- ) {
+				idEntity *candidate = target->targets[ i ].GetEntity();
+				if ( !candidate || !candidate->GetPhysics() ) {
+					continue;
+				}
+				float distance = ( candidate->GetPhysics()->GetOrigin() - pathingOrigin ).LengthSqr();
 
 				if ( bestDist < distance ) {
 					bestDist = distance;
-					best = target->targets[ i ];
+					best = candidate;
 				}
 			}
+
+			break;
 
 		case VDPM_Custom:
 			if ( pathingEntity ) {

@@ -647,11 +647,17 @@ static mapTri_t	*FixTriangleAgainstHash( const mapTri_t *tri ) {
 	// the list past it falls back to scanning the remaining passes
 	idBounds region = reach;
 	region.ExpandSelf( 2.0f );
-	int cellMins[3], cellMaxs[3], numCells = 1;
+	int cellMins[3], cellMaxs[3];
+	int64_t numCells = 1;
 	for ( i = 0 ; i < 3 ; i++ ) {
 		cellMins[i] = TJuncCell( region[0][i] );
 		cellMaxs[i] = TJuncCell( region[1][i] );
-		numCells *= cellMaxs[i] - cellMins[i] + 1;
+		const int64_t span = static_cast<int64_t>( cellMaxs[i] ) - static_cast<int64_t>( cellMins[i] ) + 1;
+		if ( span <= 0 || numCells > TJUNC_MAX_GRID_CELLS / span ) {
+			numCells = TJUNC_MAX_GRID_CELLS + 1;
+			break;
+		}
+		numCells *= span;
 	}
 
 	bool scan = true;
@@ -912,6 +918,9 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 			}
 
 			idRenderModel	*model = renderModelManager->FindModel( modelName );
+			if ( !model ) {
+				continue;
+			}
 
 //			common->Printf( "adding T junction verts for %s.\n", entity->mapEntity->epairs.GetString( "name" ) );
 
@@ -930,16 +939,19 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 
 			for ( i = 0 ; i < model->NumSurfaces() ; i++ ) {
 				const modelSurface_t *surface = model->Surface( i );
+				if ( !surface || !surface->geometry ) {
+					continue;
+				}
 				const srfTriangles_t *tri = surface->geometry;
 
 				mapTri_t	mapTri;
 				memset( &mapTri, 0, sizeof( mapTri ) );
 				mapTri.material = surface->shader;
 				// don't let discretes (autosprites, etc) merge together
-				if ( mapTri.material->IsDiscrete() ) {
+				if ( mapTri.material && mapTri.material->IsDiscrete() ) {
 					mapTri.mergeGroup = (void *)surface;
 				}
-				for ( int j = 0 ; j < tri->numVerts ; j += 3 ) {
+				for ( int j = 0 ; j < tri->numVerts ; j++ ) {
 					idVec3 v = tri->verts[j].xyz * axis + origin;
 					GetHashVert( v );
 				}

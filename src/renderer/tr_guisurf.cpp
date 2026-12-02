@@ -85,7 +85,13 @@ void R_SurfaceToTextureAxis( const srfTriangles_t *tri, idVec3 &origin, idVec3 a
 	float		v;
 	idVec3		aPos, bPos, cPos;
 
-	if ( tri == NULL || tri->verts == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
+	if ( tri == NULL || tri->verts == NULL || tri->indexes == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
+		R_ClearGuiTextureAxes( origin, axis );
+		return;
+	}
+	if ( tri->indexes[0] < 0 || tri->indexes[0] >= tri->numVerts
+		|| tri->indexes[1] < 0 || tri->indexes[1] >= tri->numVerts
+		|| tri->indexes[2] < 0 || tri->indexes[2] >= tri->numVerts ) {
 		R_ClearGuiTextureAxes( origin, axis );
 		return;
 	}

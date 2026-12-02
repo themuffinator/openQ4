@@ -225,7 +225,7 @@ ID_INLINE void idList<type>::DeleteContents( bool clear ) {
 
 	if ( clear ) {
 		Clear();
-	} else {
+	} else if ( list != NULL && size > 0 ) {
 		memset( list, 0, size * sizeof( type ) );
 	}
 }
@@ -587,6 +587,10 @@ Copies the contents and size attributes of another list.
 template< class type >
 ID_INLINE idList<type> &idList<type>::operator=( const idList<type> &other ) {
 	int	i;
+
+	if ( this == &other ) {
+		return *this;
+	}
 
 	Clear();
 

@@ -591,6 +591,9 @@ static bool RB_Volumetric_EnsureFogTarget( rbVolumetricView_t &state ) {
 	return target != NULL;
 }
 
+static GLuint rbVolumetricRawDepthSampler = 0;
+static int rbVolumetricRawDepthSamplerGen = -1;
+
 // Saved scene state across a pass drawn inside the light loop.
 typedef struct rbVolumetricSavedState_s {
 	GLint		viewport[4];
@@ -807,15 +810,36 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 	GLint savedMinFilter = GL_NEAREST;
 	GLint savedMagFilter = GL_NEAREST;
 	GLenum shadowTarget = GL_TEXTURE_2D;
+	bool usedRawDepthSampler = false;
 	if ( kind != VOLUMETRIC_SHADOW_NONE ) {
 		shadowTarget = kind == VOLUMETRIC_SHADOW_POINT ? GL_TEXTURE_CUBE_MAP : GL_TEXTURE_2D;
 		RB_Volumetric_BindTexture( 3, shadow->image );
-		glGetTexParameteriv( shadowTarget, GL_TEXTURE_COMPARE_MODE, &savedCompare );
-		glGetTexParameteriv( shadowTarget, GL_TEXTURE_MIN_FILTER, &savedMinFilter );
-		glGetTexParameteriv( shadowTarget, GL_TEXTURE_MAG_FILTER, &savedMagFilter );
-		glTexParameteri( shadowTarget, GL_TEXTURE_COMPARE_MODE, GL_NONE );
-		glTexParameteri( shadowTarget, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
-		glTexParameteri( shadowTarget, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		if ( glGenSamplers != NULL && glSamplerParameteri != NULL && glBindSampler != NULL ) {
+			if ( rbVolumetricRawDepthSampler == 0 || rbVolumetricRawDepthSamplerGen != tr.glContextGeneration ) {
+				rbVolumetricRawDepthSampler = 0;
+				glGenSamplers( 1, &rbVolumetricRawDepthSampler );
+				if ( rbVolumetricRawDepthSampler != 0 ) {
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_COMPARE_MODE, GL_NONE );
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+					glSamplerParameteri( rbVolumetricRawDepthSampler, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE );
+					rbVolumetricRawDepthSamplerGen = tr.glContextGeneration;
+				}
+			}
+		}
+		if ( rbVolumetricRawDepthSampler != 0 && rbVolumetricRawDepthSamplerGen == tr.glContextGeneration ) {
+			glBindSampler( 3, rbVolumetricRawDepthSampler );
+			usedRawDepthSampler = true;
+		} else {
+			glGetTexParameteriv( shadowTarget, GL_TEXTURE_COMPARE_MODE, &savedCompare );
+			glGetTexParameteriv( shadowTarget, GL_TEXTURE_MIN_FILTER, &savedMinFilter );
+			glGetTexParameteriv( shadowTarget, GL_TEXTURE_MAG_FILTER, &savedMagFilter );
+			glTexParameteri( shadowTarget, GL_TEXTURE_COMPARE_MODE, GL_NONE );
+			glTexParameteri( shadowTarget, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
+			glTexParameteri( shadowTarget, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
+		}
 		if ( kind == VOLUMETRIC_SHADOW_PROJECTED ) {
 			float rows[4][VOLUMETRIC_MAX_CASCADES * 4];
 			for ( int c = 0; c < VOLUMETRIC_MAX_CASCADES; c++ ) {
@@ -891,10 +915,14 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 	}
 
 	if ( kind != VOLUMETRIC_SHADOW_NONE ) {
-		RB_Volumetric_BindTexture( 3, shadow->image );
-		glTexParameteri( shadowTarget, GL_TEXTURE_COMPARE_MODE, savedCompare );
-		glTexParameteri( shadowTarget, GL_TEXTURE_MIN_FILTER, savedMinFilter );
-		glTexParameteri( shadowTarget, GL_TEXTURE_MAG_FILTER, savedMagFilter );
+		if ( usedRawDepthSampler ) {
+			glBindSampler( 3, 0 );
+		} else {
+			RB_Volumetric_BindTexture( 3, shadow->image );
+			glTexParameteri( shadowTarget, GL_TEXTURE_COMPARE_MODE, savedCompare );
+			glTexParameteri( shadowTarget, GL_TEXTURE_MIN_FILTER, savedMinFilter );
+			glTexParameteri( shadowTarget, GL_TEXTURE_MAG_FILTER, savedMagFilter );
+		}
 	}
 	for ( int unit = 3; unit >= 0; unit-- ) {
 		RB_Volumetric_BindTexture( unit, NULL );
@@ -1054,6 +1082,13 @@ void RB_Volumetric_GL_Shutdown( void ) {
 		rbVolumetricDepthImages[i] = NULL;
 		rbVolumetricScatterImages[i] = NULL;
 		rbVolumetricFogImages[i] = NULL;
+	}
+	if ( rbVolumetricRawDepthSampler != 0 ) {
+		if ( rbVolumetricRawDepthSamplerGen == tr.glContextGeneration && glDeleteSamplers != NULL ) {
+			glDeleteSamplers( 1, &rbVolumetricRawDepthSampler );
+		}
+		rbVolumetricRawDepthSampler = 0;
+		rbVolumetricRawDepthSamplerGen = -1;
 	}
 	memset( &rbVolumetricPool, 0, sizeof( rbVolumetricPool ) );
 	memset( &rbVolumetricView, 0, sizeof( rbVolumetricView ) );

@@ -131,9 +131,9 @@ void rvScriptFuncUtility::Save( idSaveGame *savefile ) const {
 
 	savefile->WriteString( GetFunc()->Name() );
 
-	savefile->WriteInt( NumParms() );
-	for( int ix = 0; ix < NumParms(); ++ix ) {
-		savefile->WriteString( func->Name() );
+	savefile->WriteInt( parms.Num() );
+	for( int ix = 0; ix < parms.Num(); ++ix ) {
+		savefile->WriteString( parms[ix].c_str() );
 	}
 }
 
@@ -342,7 +342,10 @@ rvScriptFuncUtility::FindFunction
 const function_t* rvScriptFuncUtility::FindFunction( const char* name ) const {
 	idTypeDef* type = gameLocal.program.FindType( name );
 	if( type ) {//Find based on type
-		return gameLocal.program.FindFunction( name, type );
+		const function_t* fn = gameLocal.program.FindFunction( name, type );
+		if ( fn ) {
+			return fn;
+		}
 	}
 
 	//Find based on scope
@@ -402,6 +405,11 @@ bool rvScriptFuncUtility::Valid() const {
 	//	gameLocal.Warning( "Number of parms doesn't equal the num required by function %s\n", func->Name() );
 	//	return false;
 	//}
+
+	if( parms.Num() < NumParms() ) {
+		gameLocal.Warning( "Number of parms (%d) is fewer than required (%d) by function %s\n", parms.Num(), NumParms(), func->Name() );
+		return false;
+	}
 
 	for( int ix = 0; ix < NumParms(); ++ix ) {
 		type = GetParmType( ix );

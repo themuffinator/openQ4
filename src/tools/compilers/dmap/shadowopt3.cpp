@@ -1146,7 +1146,7 @@ void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 	glIndex_t	*remap = (glIndex_t *)_alloca( sizeof( *remap ) * tri->numVerts );
 
 	for ( i = 0 ; i < tri->numIndexes ; i++ ) {
-		if ( tri->indexes[i] > tri->numVerts || tri->indexes[i] < 0 ) {
+		if ( tri->indexes[i] >= tri->numVerts || tri->indexes[i] < 0 ) {
 			common->Error( "CleanupOptimizedShadowTris: index out of range" );
 		}
 	}

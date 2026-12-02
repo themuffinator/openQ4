@@ -1834,7 +1834,7 @@ void idWindow::Transition() {
 			}
 			else if (valp) {
 				*valp = data->interp.GetEndValue()[0];
-			} else {
+			} else if ( r ) {
 				*r = data->interp.GetEndValue();
 			}
 		} else {
@@ -1847,7 +1847,7 @@ void idWindow::Transition() {
 				}
 				else if (valp) {
 					*valp = data->interp.GetCurrentValue(gui->GetTime())[0];
-				} else {
+				} else if ( r ) {
 					*r = data->interp.GetCurrentValue( gui->GetTime() );
 				}
 			} else {
@@ -2095,8 +2095,10 @@ void idWindow::DrawBackground(const idRectangle &drawRect) {
 
 		float scalex, scaley;
 		if ( flags & WIN_NATURALMAT ) {
-			scalex = drawRect.w / background->GetImageWidth();
-			scaley = drawRect.h / background->GetImageHeight();
+			const int imgW = background->GetImageWidth();
+			const int imgH = background->GetImageHeight();
+			scalex = ( imgW > 0 ) ? ( drawRect.w / imgW ) : matScalex;
+			scaley = ( imgH > 0 ) ? ( drawRect.h / imgH ) : matScaley;
 		} else {
 			scalex = matScalex;
 			scaley = matScaley;

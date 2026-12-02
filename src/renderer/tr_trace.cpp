@@ -93,7 +93,8 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 	planes[3][3] = - end * planes[3].Normal();
 
 	// catagorize each point against the four planes
-	cullBits = (byte *) _alloca16( tri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( byte, cullBitsScratch, tri->numVerts );
+	cullBits = cullBitsScratch;
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 	if ( tri->silTraceVerts != NULL ) {
 		SIMDProcessor->TracePointCull(

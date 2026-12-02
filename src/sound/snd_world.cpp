@@ -1247,6 +1247,10 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 		}
 
 		// pick a point on the portal to serve as our virtual sound origin
+		if( re.w == NULL )
+		{
+			continue;
+		}
 		idVec3	source;
 
 		idPlane	pl;
@@ -1278,9 +1282,11 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 				{
 					// move it in
 					float div = edgeNormal.Normalize();
-					d /= div;
-
-					source -= d * edgeNormal;
+					if( div > 1e-6f )
+					{
+						d /= div;
+						source -= d * edgeNormal;
+					}
 				}
 			}
 		}

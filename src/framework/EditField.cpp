@@ -638,6 +638,9 @@ void idEditField::CharEvent( int ch ) {
 	if ( ch == 'e' - 'a' + 1 ) {	// ctrl-e is end
 		cursor = len;
 		scroll = cursor - widthInChars;
+		if ( scroll < 0 ) {
+			scroll = 0;
+		}
 		return;
 	}
 
@@ -871,9 +874,9 @@ void idEditField::Draw( int x, int y, int width, bool showCursor, const idMateri
 	} else {
 		if ( scroll + drawLen > len ) {
 			scroll = len - drawLen;
-			if ( scroll < 0 ) {
-				scroll = 0;
-			}
+		}
+		if ( scroll < 0 ) {
+			scroll = 0;
 		}
 		prestep = scroll;
 

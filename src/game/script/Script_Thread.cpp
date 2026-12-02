@@ -957,7 +957,7 @@ void idThread::Error( const char *fmt, ... ) const {
 	char	text[ 1024 ];
 
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
 	// openQ4: the text is already formatted; as a format, a '%' in a script's
@@ -975,7 +975,7 @@ void idThread::Warning( const char *fmt, ... ) const {
 	char	text[ 1024 ];
 
 	va_start( argptr, fmt );
-	vsprintf( text, fmt, argptr );
+	idStr::vsnPrintf( text, sizeof( text ), fmt, argptr );
 	va_end( argptr );
 
 	interpreter.Warning( "%s", text );
@@ -1608,7 +1608,7 @@ void idThread::Event_VecToAngles( idVec3 &vec ) {
 
 void idThread::Event_VecRotate(idVec3 &vecToBeRotated, idVec3 &rotateHowMuch)
 {
-	idVec3 vecResult;
+	idVec3 vecResult( vec3_origin );
 
 //	VectorRotate3(vecToBeRotated, rotateHowMuch, vecResult);
 	gameLocal.Printf("'vecRotate' doesn't work -- I guess Keith should find a replacement for VectorRotate3 now...\n");
@@ -2015,7 +2015,7 @@ void idThread::Event_StrMid( const char *string, int start, int num ) {
 		start = len;
 	}
 
-	if ( start + num > len ) {
+	if ( num > len - start ) {
 		num = len - start;
 	}
 
@@ -2131,7 +2131,9 @@ idThread::Event_DrawText
 ================
 */
 void idThread::Event_DrawText( const char *text, const idVec3 &origin, float scale, const idVec3 &color, const int align, const float lifetime ) {
-	gameRenderWorld->DrawText( text, origin, scale, idVec4( color.x, color.y, color.z, 0.0f ), gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), align, SEC2MS( lifetime ) );
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	const idMat3 viewAxis = localPlayer != NULL ? localPlayer->viewAngles.ToMat3() : mat3_identity;
+	gameRenderWorld->DrawText( text, origin, scale, idVec4( color.x, color.y, color.z, 0.0f ), viewAxis, align, SEC2MS( lifetime ) );
 }
 
 /*

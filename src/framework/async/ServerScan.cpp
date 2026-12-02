@@ -431,17 +431,20 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 
 	if ( server.challenge != challenge ) {
 		common->DPrintf( "idServerScan::InfoResponse - ignoring response from %s, wrong challenge %d.", serv.c_str(), server.challenge );
-		return false;
+		return -1;
 	}
 
 	if ( scan_state == NET_SCAN ) {	
 		const idKeyValue *info = net_info.FindKey( serv.c_str() );
 		if ( !info ) {
 			common->DPrintf( "idServerScan::InfoResponse NET_SCAN: reply from unknown %s\n", serv.c_str() );
-			return false;
+			return -1;
 		}
 		int id = atoi( info->GetValue() );
 		net_info.Delete( serv.c_str() );
+		if ( id < 0 || id >= net_servers.Num() ) {
+			return -1;
+		}
 		inServer_t iserv = net_servers[ id ];
 		server.ping = Sys_Milliseconds() - iserv.time;
 		server.id = iserv.id;
@@ -453,7 +456,7 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 		for ( int i = 0; i < Num() ; i++ ) {
 			if ( Sys_CompareNetAdrBase( (*this)[ i ].adr, server.adr ) && (*this)[ i ].adr.port == server.adr.port ) {
 				common->DPrintf( "idServerScan::InfoResponse LAN_SCAN: duplicate server %s\n", serv.c_str() );
-				return true;
+				return i;
 			}
 		}
 	}
@@ -474,9 +477,18 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 	}
 
 	int index = Append( server );
-	m_sortedServers.Append( Num()-1 );
 	l_serverScan = this;
-	m_sortedServers.Sort( idServerScan::Cmp );
+	int lo = 0;
+	int hi = m_sortedServers.Num();
+	while ( lo < hi ) {
+		const int mid = lo + ( hi - lo ) / 2;
+		if ( idServerScan::Cmp( &m_sortedServers[ mid ], &index ) <= 0 ) {
+			lo = mid + 1;
+		} else {
+			hi = mid;
+		}
+	}
+	m_sortedServers.Insert( index, lo );
 	ApplyFilter();
 
 	return index;

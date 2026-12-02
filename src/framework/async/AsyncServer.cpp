@@ -892,6 +892,9 @@ idAsyncServer::IsClientInGame
 ==================
 */
 bool idAsyncServer::IsClientInGame( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return false;
+	}
 	return ( clients[clientNum].clientState >= SCS_INGAME );
 }
 
@@ -901,6 +904,9 @@ idAsyncServer::GetClientPing
 ==================
 */
 int idAsyncServer::GetClientPing( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 99999;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -916,6 +922,9 @@ idAsyncServer::GetClientPrediction
 ==================
 */
 int idAsyncServer::GetClientPrediction( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 99999;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -931,6 +940,9 @@ idAsyncServer::GetClientTimeSinceLastPacket
 ==================
 */
 int idAsyncServer::GetClientTimeSinceLastPacket( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 99999;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -946,6 +958,9 @@ idAsyncServer::GetClientTimeSinceLastInput
 ==================
 */
 int idAsyncServer::GetClientTimeSinceLastInput( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 99999;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -961,6 +976,9 @@ idAsyncServer::GetClientOutgoingRate
 ==================
 */
 int idAsyncServer::GetClientOutgoingRate( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return -1;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -976,6 +994,9 @@ idAsyncServer::GetClientIncomingRate
 ==================
 */
 int idAsyncServer::GetClientIncomingRate( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return -1;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -991,6 +1012,9 @@ idAsyncServer::GetClientOutgoingCompression
 ==================
 */
 float idAsyncServer::GetClientOutgoingCompression( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 0.0f;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -1006,6 +1030,9 @@ idAsyncServer::GetClientIncomingCompression
 ==================
 */
 float idAsyncServer::GetClientIncomingCompression( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 0.0f;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {
@@ -1021,6 +1048,9 @@ idAsyncServer::GetClientIncomingPacketLoss
 ==================
 */
 float idAsyncServer::GetClientIncomingPacketLoss( int clientNum ) const {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return 0.0f;
+	}
 	const serverClient_t &client = clients[clientNum];
 
 	if ( client.clientState < SCS_CONNECTED ) {

@@ -34,6 +34,7 @@ idAASLocal::idAASLocal
 */
 idAASLocal::idAASLocal( void ) {
 	file = NULL;
+	numPortalCaches = 0;
 }
 
 /*

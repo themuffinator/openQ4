@@ -291,6 +291,11 @@ static unsigned int MVD_ReadLittleUInt( const byte *data ) {
 	return LittleLong( value );
 }
 
+static void MVD_WriteLittleUInt( byte *data, unsigned int value ) {
+	const unsigned int little = LittleLong( value );
+	memcpy( data, &little, sizeof( little ) );
+}
+
 static unsigned short MVD_ReadLittleUShort( const byte *data ) {
 	unsigned short value;
 	memcpy( &value, data, sizeof( value ) );
@@ -874,6 +879,7 @@ void idMultiViewDemo::ClearState() {
 	pendingRecord.payload.Clear();
 	playbackMapState.payload.Clear();
 	playbackNetworkState.payload.Clear();
+	snapshotScratch.Clear();
 	recordingIndex.Clear();
 	clientView = false;
 	viewClient = MAX_ASYNC_CLIENTS;
@@ -2788,10 +2794,12 @@ void idMultiViewDemo::CaptureServerFrame( int gameFrame, int gameTime ) {
 	}
 
 	const int snapshotBytes = idMath::ClampInt( 1, 16, mvd_maxSnapshotMB.GetInteger() ) * 1024 * 1024;
-	idList<byte> buffer;
-	buffer.SetNum( snapshotBytes );
+	const int scratchBytes = 12 + snapshotBytes;
+	if ( snapshotScratch.Num() < scratchBytes ) {
+		snapshotScratch.SetNum( scratchBytes, false );
+	}
 	idBitMsg msg;
-	msg.Init( buffer.Ptr(), buffer.Num() );
+	msg.Init( snapshotScratch.Ptr() + 12, snapshotBytes );
 	msg.SetAllowOverflow( true );
 	msg.BeginWriting();
 
@@ -2803,13 +2811,11 @@ void idMultiViewDemo::CaptureServerFrame( int gameFrame, int gameTime ) {
 		return;
 	}
 
-	idFile_Memory payload( "MVD snapshot" );
-	payload.WriteInt( gameFrame );
-	payload.WriteInt( gameTime );
-	payload.WriteInt( sequence );
-	payload.Write( msg.GetData(), msg.GetSize() );
+	MVD_WriteLittleUInt( snapshotScratch.Ptr(), static_cast<unsigned int>( gameFrame ) );
+	MVD_WriteLittleUInt( snapshotScratch.Ptr() + 4, static_cast<unsigned int>( gameTime ) );
+	MVD_WriteLittleUInt( snapshotScratch.Ptr() + 8, static_cast<unsigned int>( sequence ) );
 	const int snapshotOffset = file->Tell();
-	if ( !WriteRecord( MVD_RECORD_SNAPSHOT, 2, MVD_RECORD_FLAG_REQUIRED, payload.GetDataPtr(), payload.Length() ) ) {
+	if ( !WriteRecord( MVD_RECORD_SNAPSHOT, 2, MVD_RECORD_FLAG_REQUIRED, snapshotScratch.Ptr(), 12 + msg.GetSize() ) ) {
 		const idStr failure = lastError;
 		StopRecording( failure.c_str(), false );
 		return;
@@ -3760,12 +3766,20 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool 
 	if ( !handled ) {
 		return true;
 	}
+	if ( record.payload.Num() < 8 ) {
+		lastError = "truncated MVD client record";
+		return false;
+	}
 	const byte *bytes = record.payload.Ptr();
 	const int stampFrame = static_cast<int>( MVD_ReadLittleUInt( bytes ) );
 	const int stampTime = static_cast<int>( MVD_ReadLittleUInt( bytes + 4 ) );
 	const int ticMsec = Max( 1, common->GetUserCmdMSec() );
 
 	if ( record.type == MVD_RECORD_CLIENT_SNAPSHOT ) {
+		if ( record.payload.Num() < 13 ) {
+			lastError = "truncated MVD client snapshot";
+			return false;
+		}
 		const int clientFrame = static_cast<int>( MVD_ReadLittleUInt( bytes + 8 ) );
 		idBitMsg msg;
 		msg.Init( bytes + 12, record.payload.Num() - 12 );
@@ -3836,6 +3850,10 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool 
 		haveSnapshot = true;
 		snapshotCount++;
 	} else if ( record.type == MVD_RECORD_CLIENT_APPLY ) {
+		if ( record.payload.Num() != 12 ) {
+			lastError = "invalid MVD client apply record";
+			return false;
+		}
 		const int sequence = static_cast<int>( MVD_ReadLittleUInt( bytes + 8 ) );
 		if ( !game->ClientApplySnapshot( viewClient, sequence ) ) {
 			lastError = va( "could not apply MVD client snapshot %d", sequence );
@@ -3843,6 +3861,10 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool 
 		}
 		reliableCount++;
 	} else if ( record.type == MVD_RECORD_CLIENT_RELIABLE ) {
+		if ( record.payload.Num() < 9 ) {
+			lastError = "truncated MVD client reliable message";
+			return false;
+		}
 		idBitMsg msg;
 		msg.Init( bytes + 8, record.payload.Num() - 8 );
 		msg.SetSize( record.payload.Num() - 8 );
@@ -3850,6 +3872,10 @@ bool idMultiViewDemo::ProcessClientPlaybackRecord( const record_t &record, bool 
 		game->ClientProcessReliableMessage( viewClient, msg );
 		reliableCount++;
 	} else {
+		if ( record.payload.Num() < 13 ) {
+			lastError = "truncated MVD client command";
+			return false;
+		}
 		const int frame = static_cast<int>( MVD_ReadLittleUInt( bytes + 8 ) );
 		idBitMsg msg;
 		msg.Init( bytes + 12, record.payload.Num() - 12 );
@@ -4070,6 +4096,16 @@ bool idMultiViewDemo::JumpToKeyframe( int index, bool &worldReset ) {
 		return false;
 	}
 	const openq4_mvd::Keyframe entry = keyframes[index];
+	struct MvdOffsetRestoreGuard {
+		idFile *	file;
+		int			offset;
+		bool		active;
+		~MvdOffsetRestoreGuard() {
+			if ( active && file != NULL && offset >= 0 ) {
+				file->Seek( offset, FS_SEEK_SET );
+			}
+		}
+	} restoreOffset = { file, file->Tell(), true };
 	record_t record;
 	if ( file->Seek( entry.fileOffset, FS_SEEK_SET ) != 0 || ReadRecord( file, record ) != MVD_READ_OK ) {
 		lastError = va( "could not read the keyframe at offset %d", entry.fileOffset );
@@ -4112,6 +4148,7 @@ bool idMultiViewDemo::JumpToKeyframe( int index, bool &worldReset ) {
 #endif
 	const int restoreFollowClient = clientView ? DEMO_FOLLOW_FREE : preferredFollowClient >= 0 ?
 		preferredFollowClient : game->GetDemoFollowClient();
+	restoreOffset.active = false;
 	worldReset = true;
 	resettingPlayback = true;
 	game->SetDemoState( DEMO_NONE, false, false );
@@ -4205,6 +4242,16 @@ bool idMultiViewDemo::JumpToClientKeyframe( int index, bool &worldReset ) {
 		return false;
 	}
 	const openq4_mvd::Keyframe entry = keyframes[index];
+	struct MvdOffsetRestoreGuard {
+		idFile *	file;
+		int			offset;
+		bool		active;
+		~MvdOffsetRestoreGuard() {
+			if ( active && file != NULL && offset >= 0 ) {
+				file->Seek( offset, FS_SEEK_SET );
+			}
+		}
+	} restoreOffset = { file, file->Tell(), true };
 	record_t record;
 	if ( file->Seek( entry.fileOffset, FS_SEEK_SET ) != 0 || ReadRecord( file, record ) != MVD_READ_OK ) {
 		lastError = va( "could not read the keyframe at offset %d", entry.fileOffset );
@@ -4245,6 +4292,7 @@ bool idMultiViewDemo::JumpToClientKeyframe( int index, bool &worldReset ) {
 	const bool restoreDemoMenu =
 		sessLocal.guiDemoMenu != NULL && sessLocal.guiActive == sessLocal.guiDemoMenu;
 #endif
+	restoreOffset.active = false;
 	worldReset = true;
 	resettingPlayback = true;
 	game->SetDemoState( DEMO_NONE, false, false );
@@ -4496,7 +4544,8 @@ bool idMultiViewDemo::RecordTimestamp( const record_t &record, int &gameTime ) c
 			return false;
 		}
 	} else if ( MVD_IsClientRecord( record.type ) ) {
-		if ( record.version != 1 || record.payload.Num() < 12 ) {
+		const int minimum = record.type == MVD_RECORD_CLIENT_RELIABLE ? 9 : 12;
+		if ( record.version != 1 || record.payload.Num() < minimum ) {
 			return false;
 		}
 	} else if ( record.type == MVD_RECORD_CLIENT_KEYFRAME ) {
@@ -5562,7 +5611,8 @@ bool idMultiViewDemo::Recover( const idCmdArgs &args ) {
 			lastLiveFrame = Max( lastLiveFrame, static_cast<int>( MVD_ReadLittleUInt( record.payload.Ptr() ) ) );
 			lastLiveTime = Max( lastLiveTime, static_cast<int>( MVD_ReadLittleUInt( record.payload.Ptr() + 4 ) ) );
 		}
-		if ( record.type == MVD_RECORD_MARKER || record.type == MVD_RECORD_KEYFRAME ) {
+		if ( record.type == MVD_RECORD_MARKER || record.type == MVD_RECORD_KEYFRAME ||
+			 record.type == MVD_RECORD_CLIENT_KEYFRAME ) {
 			// Copied verbatim, so its offset and counts still describe the output.
 			NoteNavigationRecord( record, outputOffset );
 		}
