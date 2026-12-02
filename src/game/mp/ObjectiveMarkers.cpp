@@ -275,10 +275,60 @@ idVec2 RadarOctagonEdge(float cx,float cy,float half,float cut,float angleRad) {
 	}
 	return idVec2(cx+dx*t,cy+dy*t);
 }
+
+// Client-side static monster radar echoes captured only as the sweep beam crosses each threat.
+struct HordeRadarScanState {
+	horde::radarEcho_t echoes[horde::RADAR_MAX_ECHOES];
+	int count=0;
+	int lastTime=-1;
+	int lastWave=-1;
+	float prevSweep=0.f;
+
+	void Reset() {
+		count=0;
+		lastTime=-1;
+		lastWave=-1;
+		prevSweep=0.f;
+	}
+
+	void RecordEcho(float x,float y,float z,int kind,int now) {
+		for (int i=0;i<count;++i) {
+			if (echoes[i].kind==kind && now-echoes[i].scanTime<horde::RADAR_ECHO_DEDUP_MSEC) {
+				const float dx=echoes[i].x-x,dy=echoes[i].y-y,dz=echoes[i].z-z;
+				if (dx*dx+dy*dy+dz*dz<=horde::RADAR_ECHO_DEDUP_DIST_SQR) {
+					echoes[i].x=x; echoes[i].y=y; echoes[i].z=z; echoes[i].scanTime=now;
+					return;
+				}
+			}
+		}
+		int slot=count;
+		if (slot>=horde::RADAR_MAX_ECHOES) {
+			slot=0;
+			for (int i=1;i<count;++i) {
+				if (echoes[i].scanTime<echoes[slot].scanTime) slot=i;
+			}
+		} else {
+			count++;
+		}
+		echoes[slot]={x,y,z,kind,now};
+	}
+
+	void Prune(int now) {
+		for (int i=count-1;i>=0;--i) {
+			const int age=now-echoes[i].scanTime;
+			if (age<0 || age>=horde::RADAR_ECHO_FADE_MSEC) {
+				echoes[i]=echoes[--count];
+			}
+		}
+	}
+};
+
+HordeRadarScanState gHordeRadarScan;
 }
 
 void rvObjectiveMarkers::Clear() {
 	objectives.Clear(); nextScan=0;
+	gHordeRadarScan.Reset();
 }
 
 void rvObjectiveMarkers::Discover() {
@@ -492,7 +542,7 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			paint.Line(rx,ry,fovR.x,fovR.y,.65f*rUnit,fovEdge);
 
 			// Subtle rotating phosphor sweep beam (1 revolution every ~3.14s)
-			const float sweepRad=fmodf(float(gameLocal.time)*.0020f,idMath::TWO_PI);
+			const float sweepRad=horde::RadarSweepAngle(gameLocal.time);
 			static const float sweepAlphas[4]={.105f,.062f,.032f,.014f};
 			const float sliceRad=DEG2RAD(6.f);
 			for (int s=0;s<4;++s) {
@@ -522,17 +572,36 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			paint.OctagonCorners(rx,ry,half,cut,1.45f*rUnit,idVec4(.80f,.86f,.44f,.94f*hudOpacity));
 			paint.Line(rx,ry-half-1.f*rUnit,rx,ry-half+3.8f*rUnit,1.35f*rUnit,idVec4(.88f,.94f,.52f,.92f*hudOpacity));
 
-			// Project server-replicated radar contacts relative to viewer's feet origin & camera heading
+			// Project server-replicated radar contacts relative to viewer's feet origin & camera heading.
+			// Allies stay live; monster contacts are captured statically only when the radar sweep
+			// beam crosses their bearing and fade out over the revolution (phosphor decay).
 			const idVec3 viewerPos=viewer->GetPhysics() ? viewer->GetPhysics()->GetOrigin() : view->vieworg;
 			const idVec2 fwd2(view->viewaxis[0].x,view->viewaxis[0].y);
 			const float viewerYaw=(fwd2.LengthSqr()>1e-4f) ? RAD2DEG(atan2f(fwd2.y,fwd2.x)) : viewer->viewAngles.yaw;
 			const float radarRange=idMath::ClampFloat(600.f,3000.f,hud_hordeRadarRange.GetFloat());
 
+			const int waveNow=horde->GetWave();
+			const bool radarReset=(gHordeRadarScan.lastTime<0 || gameLocal.time<gHordeRadarScan.lastTime ||
+				gameLocal.time-gHordeRadarScan.lastTime>1000 || waveNow!=gHordeRadarScan.lastWave);
+			if (radarReset) {
+				gHordeRadarScan.Reset();
+				gHordeRadarScan.lastWave=waveNow;
+				gHordeRadarScan.lastTime=gameLocal.time;
+				gHordeRadarScan.prevSweep=sweepRad;
+			}
+			const float prevSweep=gHordeRadarScan.prevSweep;
+			const bool beamMoved=(!radarReset && gameLocal.time>gHordeRadarScan.lastTime);
+			gHordeRadarScan.prevSweep=sweepRad;
+			gHordeRadarScan.lastTime=gameLocal.time;
+			gHordeRadarScan.Prune(gameLocal.time);
+
 			struct RadarEntry {
 				int kind;
+				float fade;
+				float flash;
 				horde::radarBlipProjection_t proj;
 			};
-			RadarEntry entries[horde::RADAR_MAX_BLIPS];
+			RadarEntry entries[horde::RADAR_MAX_ECHOES+horde::RADAR_MAX_BLIPS];
 			int entryCount=0;
 			const int rawCount=Min(horde->GetRadarCount(),(int)horde::RADAR_MAX_BLIPS);
 			for (int i=0;i<rawCount;++i) {
@@ -544,10 +613,37 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 					if (dx*dx+dy*dy<1600.f && fabsf(dz)<72.f) {
 						continue;	// omit self blip at center
 					}
+					entries[entryCount].kind=kind;
+					entries[entryCount].fade=1.f;
+					entries[entryCount].flash=0.f;
+					entries[entryCount].proj=horde::ProjectRadarBlip(
+						viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
+					entryCount++;
+				} else if (beamMoved) {
+					const horde::radarBlipProjection_t liveProj=horde::ProjectRadarBlip(
+						viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
+					const bool atCenter=(liveProj.nx*liveProj.nx+liveProj.ny*liveProj.ny)<1e-4f;
+					const float blipAngle=horde::RadarBlipAngle(liveProj.nx,liveProj.ny);
+					if (atCenter || horde::RadarAngleInSweep(prevSweep,sweepRad,blipAngle)) {
+						gHordeRadarScan.RecordEcho(bx,by,bz,kind,gameLocal.time);
+					}
 				}
-				entries[entryCount].kind=kind;
+			}
+
+			for (int i=0;i<gHordeRadarScan.count;++i) {
+				const horde::radarEcho_t& echo=gHordeRadarScan.echoes[i];
+				const int age=gameLocal.time-echo.scanTime;
+				const float fade=horde::RadarEchoFade(age);
+				if (fade<=0.01f) {
+					continue;
+				}
+				const float flash=(age>=0 && age<horde::RADAR_ECHO_FLASH_MSEC)
+					? (1.f-float(age)/float(horde::RADAR_ECHO_FLASH_MSEC)) : 0.f;
+				entries[entryCount].kind=echo.kind;
+				entries[entryCount].fade=fade;
+				entries[entryCount].flash=flash;
 				entries[entryCount].proj=horde::ProjectRadarBlip(
-					viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
+					viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,echo.x,echo.y,echo.z,radarRange,horde::RADAR_CHAMFER_RATIO);
 				entryCount++;
 			}
 
@@ -563,13 +659,17 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 					const float py=ry+pr.ny*blipR;
 					const float dim=pr.clamped ? .80f : 1.f;
 					const float sz=pr.clamped ? .82f : 1.f;
-					const float alpha=dim*hudOpacity;
+					const float alpha=dim*entries[i].fade*hudOpacity;
+					const float pingBoost=entries[i].flash;
 					idVec4 caratCol(.92f,.92f,.84f,.85f*alpha);
 					float caratOff=3.2f*rUnit;
 
 					if (wantKind==horde::RADAR_BOSS) {
 						const float outerR=(3.8f+.5f*pulse)*rUnit*sz;
 						const float coreR=2.3f*rUnit*sz;
+						if (pingBoost>0.f) {
+							paint.DiamondOutline(px,py,outerR+(1.f-pingBoost)*2.4f*rUnit,.85f*rUnit,idVec4(1.f,.88f,.44f,.72f*pingBoost*hudOpacity));
+						}
 						paint.Diamond(px,py,outerR+.9f*rUnit,idVec4(0.f,0.f,0.f,.65f*alpha));
 						paint.DiamondOutline(px,py,outerR,1.1f*rUnit,idVec4(1.f,.80f,.24f,.96f*alpha));
 						paint.Diamond(px,py,coreR,idVec4(1.f,.22f,.12f,.98f*alpha));
@@ -578,6 +678,9 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 					} else if (wantKind==horde::RADAR_CHAMPION) {
 						const float outerR=(3.0f+.35f*pulse)*rUnit*sz;
 						const float coreR=1.75f*rUnit*sz;
+						if (pingBoost>0.f) {
+							paint.DiamondOutline(px,py,outerR+(1.f-pingBoost)*2.0f*rUnit,.80f*rUnit,idVec4(.64f,.96f,1.f,.68f*pingBoost*hudOpacity));
+						}
 						paint.Diamond(px,py,outerR+.8f*rUnit,idVec4(0.f,0.f,0.f,.60f*alpha));
 						paint.DiamondOutline(px,py,outerR,.95f*rUnit,idVec4(.34f,.88f,1.f,.94f*alpha));
 						paint.Diamond(px,py,coreR,idVec4(.76f,.96f,1.f,.96f*alpha));
@@ -591,6 +694,9 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 						caratOff=allyR+1.4f*rUnit;
 					} else {
 						const float foeR=2.25f*rUnit*sz;
+						if (pingBoost>0.f) {
+							paint.DiamondOutline(px,py,foeR+(1.f-pingBoost)*1.8f*rUnit,.75f*rUnit,idVec4(1.f,.76f,.34f,.65f*pingBoost*hudOpacity));
+						}
 						paint.Diamond(px,py,foeR+.8f*rUnit,idVec4(0.f,0.f,0.f,.58f*alpha));
 						paint.Diamond(px,py,foeR,idVec4(1.f,.48f,.05f,.94f*alpha));
 						caratCol=idVec4(1.f,.68f,.26f,.85f*alpha);

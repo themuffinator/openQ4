@@ -2442,6 +2442,63 @@ idUserInterface* idPlayer::GetCursorGUI( void ) {
 
 /*
 ==============
+Player_ShouldServerAutoJoin
+
+openQ4: MMREX auto-join policy on the server.  Bots always auto-join; humans
+auto-join when they opted in via ui_autoJoin, or when the server requests
+si_autoJoin or disallows spectators (si_spectators 0).  In the server-driven
+case the listen server host honors si_ownerAutoJoin (default 1), matching
+MuffMode's g_owner_auto_join.
+==============
+*/
+static bool Player_ShouldServerAutoJoin( const idPlayer *player, const idDict *userInfo ) {
+	if ( player == NULL ) {
+		return false;
+	}
+	if ( player->IsFakeClient() || ( !gameLocal.isClient && botManager.IsBot( player->entityNumber ) ) ) {
+		return true;
+	}
+	if ( userInfo != NULL && userInfo->GetBool( "ui_autoJoin", "0" ) ) {
+		return true;
+	}
+	const bool serverAutoJoin = gameLocal.serverInfo.GetBool( "si_autoJoin", "0" ) ||
+		!gameLocal.serverInfo.GetBool( "si_spectators", "1" );
+	if ( !serverAutoJoin ) {
+		return false;
+	}
+	const bool isListenHost = !gameLocal.isClient && gameLocal.isListenServer &&
+		player->entityNumber == gameLocal.localClientNum;
+	if ( isListenHost && !gameLocal.serverInfo.GetBool( "si_ownerAutoJoin", "1" ) ) {
+		return false;
+	}
+	return true;
+}
+
+/*
+==============
+Player_ShouldLocalClientAutoJoin
+
+openQ4: client-side counterpart of Player_ShouldServerAutoJoin used to suppress
+the initial Welcome menu when client or server auto-join applies.
+==============
+*/
+static bool Player_ShouldLocalClientAutoJoin( void ) {
+	if ( cvarSystem->GetCVarBool( "ui_autoJoin" ) ) {
+		return true;
+	}
+	const bool serverAutoJoin = gameLocal.serverInfo.GetBool( "si_autoJoin", "0" ) ||
+		!gameLocal.serverInfo.GetBool( "si_spectators", "1" );
+	if ( !serverAutoJoin ) {
+		return false;
+	}
+	if ( gameLocal.isListenServer && !gameLocal.serverInfo.GetBool( "si_ownerAutoJoin", "1" ) ) {
+		return false;
+	}
+	return true;
+}
+
+/*
+==============
 idPlayer::Spawn
 
 Prepare any resources used by the player.
@@ -2463,23 +2520,46 @@ void idPlayer::Spawn( void ) {
 		// always start in spectating state waiting to be spawned in
 		// do this before SetClipModel to get the right bounding box
 		spectating = true;
-		initialJoinPending = !gameLocal.isClient && !IsFakeClient();
-		initialJoinSpectateApplied = false;
-		initialJoinMenuPending = IsLocalClient() && !cvarSystem->GetCVarBool( "ui_autoJoin" );
+		idDict *userInfo = GetUserInfo();
+		// openQ4 (MMREX): preserve a player's established join choice across map
+		// changes so finishing a match and loading the next map never kicks
+		// active players back to spectator or re-opens the Welcome menu.
+		const bool alreadyJoinedServer = !gameLocal.isClient && userInfo != NULL && userInfo->GetBool( "ui_joined", "0" );
+		const bool alreadyJoinedLocal = IsLocalClient() && cvarSystem->GetCVarBool( "ui_joined" );
+		const bool autoJoinLocal = IsLocalClient() && Player_ShouldLocalClientAutoJoin();
+		initialJoinPending = !gameLocal.isClient && !IsFakeClient() && !alreadyJoinedServer;
+		initialJoinSpectateApplied = alreadyJoinedServer;
+		initialJoinMenuPending = IsLocalClient() && !alreadyJoinedLocal && !autoJoinLocal;
 		if ( initialJoinPending ) {
-			idDict *userInfo = GetUserInfo();
-			const bool autoJoin = userInfo->GetBool( "ui_autoJoin", "0" );
-			userInfo->SetBool( "ui_joined", autoJoin );
+			const bool autoJoin = Player_ShouldServerAutoJoin( this, userInfo );
 			if ( autoJoin ) {
+				userInfo->SetBool( "ui_joined", true );
 				userInfo->Set( "ui_spectate", "Play" );
-			} else {
+				if ( gameLocal.IsTeamGame() && !botManager.IsBot( entityNumber ) &&
+					!IsFakeClient() && !gameLocal.mpGame.IsArenaCampaignMatch() ) {
+					const int picked = gameLocal.mpGame.AutoJoinTeam();
+					userInfo->Set( "ui_team", picked == TEAM_STROGG ? "Strogg" : "Marine" );
+				}
+			} else if ( userInfo->GetNumKeyVals() > 0 ) {
+				userInfo->SetBool( "ui_joined", false );
 				userInfo->Set( "ui_spectate", "Spectate" );
 				wantSpectate = true;
+			} else {
+				wantSpectate = true;
+			}
+		} else if ( alreadyJoinedServer ) {
+			const bool spec = ( idStr::Icmp( userInfo->GetString( "ui_spectate" ), "Spectate" ) == 0 );
+			wantSpectate = spec;
+			if ( !spec ) {
+				forceRespawn = true;
 			}
 		}
 		if ( initialJoinMenuPending ) {
 			cvarSystem->SetCVarBool( "ui_joined", false );
 			cvarSystem->SetCVarString( "ui_spectate", "Spectate" );
+		} else if ( IsLocalClient() && !alreadyJoinedLocal && autoJoinLocal ) {
+			cvarSystem->SetCVarBool( "ui_joined", true );
+			cvarSystem->SetCVarString( "ui_spectate", "Play" );
 		}
 	} else {
 		initialJoinPending = false;
@@ -4326,8 +4406,10 @@ bool idPlayer::UserInfoChanged( void ) {
 	}
 
 	spec = ( idStr::Icmp( userInfo->GetString( "ui_spectate" ), "Spectate" ) == 0 );
-	// openQ4: someone whose first join is decided by this call (see the lock below)
-	const bool arriving = !gameLocal.isClient && initialJoinPending && !botManager.IsBot( entityNumber );
+	// openQ4: someone whose first join is decided by this call (see the lock below).
+	// Players carrying ui_joined == 1 from the previous map are already established.
+	const bool alreadyJoined = userInfo->GetBool( "ui_joined", "0" );
+	const bool arriving = !gameLocal.isClient && initialJoinPending && !alreadyJoined && !botManager.IsBot( entityNumber );
 	if ( !gameLocal.isClient && initialJoinPending ) {
 		if ( gameLocal.isServer && managedMatch ) {
 			// Managed userinfo has already been reconciled through the authoritative
@@ -4356,7 +4438,11 @@ bool idPlayer::UserInfoChanged( void ) {
 				cmdSystem->BufferCommandText( CMD_EXEC_INSERT,
 					va( "updateUI %d\n", entityNumber ) );
 			}
-		} else if ( userInfo->GetBool( "ui_autoJoin", "0" ) ) {
+		} else if ( alreadyJoined ) {
+			initialJoinPending = false;
+			initialJoinSpectateApplied = true;
+			initialJoinMenuPending = false;
+		} else if ( Player_ShouldServerAutoJoin( this, userInfo ) ) {
 			initialJoinPending = false;
 			initialJoinSpectateApplied = true;
 			initialJoinMenuPending = false;
@@ -4366,6 +4452,17 @@ bool idPlayer::UserInfoChanged( void ) {
 			}
 			if ( IsLocalClient() ) {
 				cvarSystem->SetCVarBool( "ui_joined", true );
+			}
+			if ( gameLocal.IsTeamGame() && !botManager.IsBot( entityNumber ) &&
+				!IsFakeClient() && !gameLocal.mpGame.IsArenaCampaignMatch() ) {
+				const char *pickedTeam = gameLocal.mpGame.AutoJoinTeam() == TEAM_STROGG ? "Strogg" : "Marine";
+				if ( idStr::Icmp( userInfo->GetString( "ui_team" ), pickedTeam ) != 0 ) {
+					userInfo->Set( "ui_team", pickedTeam );
+					if ( IsLocalClient() ) {
+						cvarSystem->SetCVarString( "ui_team", pickedTeam );
+					}
+					modifiedInfo |= true;
+				}
 			}
 			if ( spec ) {
 				userInfo->Set( "ui_spectate", "Play" );
@@ -4378,7 +4475,7 @@ bool idPlayer::UserInfoChanged( void ) {
 					forceRespawn = true;
 				}
 			}
-		} else if ( !userInfo->GetBool( "ui_joined", "0" ) ) {
+		} else if ( !alreadyJoined ) {
 			initialJoinSpectateApplied = true;
 			initialJoinSpectate = true;
 			if ( !spec ) {
@@ -12607,8 +12704,11 @@ void idPlayer::UpdateHud( void ) {
 
 	if ( gameLocal.isMultiplayer && initialJoinMenuPending ) {
 		initialJoinMenuPending = false;
-		// openQ4 MP-22: a demo's recorded player has nothing to join
-		if ( !cvarSystem->GetCVarBool( "ui_autoJoin" ) && gameLocal.GetDemoState() != DEMO_PLAYING ) {
+		// openQ4 MP-22: a demo's recorded player has nothing to join; MMREX:
+		// players who already joined on a previous map or satisfy server/client
+		// auto-join skip the Welcome menu.
+		if ( !cvarSystem->GetCVarBool( "ui_joined" ) && !Player_ShouldLocalClientAutoJoin() &&
+			gameLocal.GetDemoState() != DEMO_PLAYING ) {
 			gameLocal.mpGame.ShowInitialJoinMenu();
 		}
 	}
@@ -14177,8 +14277,14 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	// move the world direction vector to local coordinates
 	ClientDamageEffects( damageDef->dict, dir, damage, damageDefName );
 
- 	// inform the attacker that they hit someone
- 	attacker->DamageFeedback( this, inflictor, damage );
+ 	// inform the attacker that they hit someone.
+ 	// openQ4: in MP, pass combined health + armor damage to player attackers so
+ 	// Classic 100%-armor-absorbed hits still report feedback while zero-damage
+ 	// hits (e.g. si_teamDamage 0, spawn protection, godmode) stay silent.
+ 	int feedbackDamage = ( gameLocal.isMultiplayer && attacker->IsType( idPlayer::GetClassType() ) )
+ 		? ( damage + armorSave )
+ 		: damage;
+ 	attacker->DamageFeedback( this, inflictor, feedbackDamage );
 	
 	int debugMethodOfDeath = -1;
 	if ( inflictor->IsType( idProjectile::GetClassType() ) ) {
@@ -20131,6 +20237,12 @@ void idPlayer::DamageFeedback( idEntity *victim, idEntity *inflictor, int &damag
 		return;
 	}
 
+	// openQ4: never play hit feedback/sounds when no damage was actually taken
+	// (for example shooting teammates with si_teamDamage 0, spawn protection, or godmode).
+	if ( damage <= 0 ) {
+		return;
+	}
+
 	bool armorHit = false;
 
 	if ( gameLocal.isMultiplayer && victim->IsType( idPlayer::GetClassType() ) ) {
@@ -20139,8 +20251,8 @@ void idPlayer::DamageFeedback( idEntity *victim, idEntity *inflictor, int &damag
 			return;
 		}
 		idPlayer *p = static_cast< idPlayer * >( victim );
-		if ( gameLocal.IsTeamGame() && p->team == team ) {
-			// no feedback for team hits
+		if ( gameLocal.PlayersShareSide() && p->team == team ) {
+			// no feedback for team hits (including Horde squadmates)
 			return;
 		}
 		if ( p->inventory.armor > 0 ) {

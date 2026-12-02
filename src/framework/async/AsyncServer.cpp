@@ -518,6 +518,9 @@ void idAsyncServer::Kill( void ) {
 	// Dedicated servers keep their UDP port open so remote rcon can restart
 	// them; listen servers release the socket when returning to the menu.
 	if ( !sessLocal.IsDedicatedServer() ) {
+		// openQ4: shutting down a listen server clears the per-session join choice
+		// so the next fresh server starts cleanly; map changes keep ui_joined intact.
+		cvarSystem->SetCVarBool( "ui_joined", false );
 		ClosePort();
 	}
 }

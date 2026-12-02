@@ -4916,8 +4916,35 @@ void rvHordeGameState::GameStateChanged( void ) {
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
-			localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );
-			gameLocal.mpGame.ScheduleAnnouncerSound( AS_HORDE_FIGHT, gameLocal.time );
+			// openQ4: match the wave-start banner text to the randomly picked
+			// announcer callout (or keep stock "FIGHT!" when g_announcer == 0).
+			static const struct {
+				announcerSound_t	cue;
+				const char *		banner;
+			} hordeFightCalls[] = {
+				{ AS_HORDE_FIGHT_INCOMING,			"#str_41470" },
+				{ AS_HORDE_FIGHT_LOCK_AND_LOAD,		"#str_41471" },
+				{ AS_HORDE_FIGHT_HERE_THEY_COME,	"#str_41472" },
+				{ AS_HORDE_FIGHT_HOLD_THE_LINE,		"#str_41473" },
+				{ AS_HORDE_FIGHT_WEAPONS_FREE,		"#str_41474" },
+				{ AS_HORDE_FIGHT_STAND_YOUR_GROUND,	"#str_41475" },
+				{ AS_HORDE_FIGHT_SURVIVE,			"#str_41476" },
+				{ AS_HORDE_FIGHT_GIVE_THEM_HELL,	"#str_41477" },
+			};
+			const int numFightCalls = sizeof( hordeFightCalls ) / sizeof( hordeFightCalls[ 0 ] );
+			if ( g_announcer.GetInteger() != 0 ) {
+				static int lastFightPick = -1;
+				int pick = gameLocal.random.RandomInt( numFightCalls );
+				if ( numFightCalls > 1 && pick == lastFightPick ) {
+					pick = ( pick + 1 + gameLocal.random.RandomInt( numFightCalls - 1 ) ) % numFightCalls;
+				}
+				lastFightPick = pick;
+				localPlayer->GUIMainNotice( common->GetLocalizedString( hordeFightCalls[ pick ].banner ) );
+				gameLocal.mpGame.ScheduleAnnouncerSound( hordeFightCalls[ pick ].cue, gameLocal.time );
+			} else {
+				localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_HORDE_FIGHT, gameLocal.time );
+			}
 			break;
 		}
 		case RS_COMPLETE: {

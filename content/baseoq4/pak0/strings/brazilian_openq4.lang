@@ -304,6 +304,16 @@
 	"#str_41467"	"Horda Infinita"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s derrotou o chefe e ganhou uma vida extra!"
+	"#str_41470"	"CHEGANDO!"
+	"#str_41471"	"PREPARAR ARMAS!"
+	"#str_41472"	"LÁ VÊM ELES!"
+	"#str_41473"	"SEGUREM A LINHA!"
+	"#str_41474"	"FOGO LIVRE!"
+	"#str_41475"	"MANTENHAM POSIÇÃO!"
+	"#str_41476"	"SOBREVIVAM!"
+	"#str_41477"	"MANDEM VER!"
+	"#str_41478"	"Aguardando jogadores ficarem prontos"
+	"#str_41479"	"Pressione %s para cancelar prontidão"
 
 // HUD labels
 	"#str_41400"	"RODADA"

@@ -304,6 +304,16 @@
 	"#str_41467"	"Nekonecna horda"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s porazil bosse a ziskal zivot navic!"
+	"#str_41470"	"BLÍŽÍ SE!"
+	"#str_41471"	"NABÍT A PŘIPRAVIT!"
+	"#str_41472"	"UŽ JDOU!"
+	"#str_41473"	"DRŽTE LINII!"
+	"#str_41474"	"PALBA VOLNÁ!"
+	"#str_41475"	"NEUSTUPUJTE!"
+	"#str_41476"	"PŘEŽIJTE!"
+	"#str_41477"	"DEJTE JIM PEKLO!"
+	"#str_41478"	"Čeká se na připravenost hráčů"
+	"#str_41479"	"Stiskni %s pro zrušení připravenosti"
 
 // HUD labels
 	"#str_41400"	"KOLO"

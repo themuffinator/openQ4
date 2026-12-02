@@ -212,12 +212,22 @@ static bool Key_IsValidKeyNum( int keynum ) {
 	return keys != NULL && keynum >= 0 && keynum < MAX_KEYS;
 }
 
+static bool IsReadyToggleBinding( const char *bind ) {
+	return bind != NULL && ( idStr::Icmp( bind, "_impulse17" ) == 0 || idStr::Icmp( bind, "readyup" ) == 0 );
+}
+
 static bool BindingsEquivalent( const char *lhs, const char *rhs ) {
 	if ( !lhs || !rhs || !lhs[0] || !rhs[0] ) {
 		return false;
 	}
 
 	if ( idStr::Icmp( lhs, rhs ) == 0 ) {
+		return true;
+	}
+
+	// openQ4: treat Quake Live's `readyup` command and Quake 4's `_impulse17`
+	// as equivalent toggle-ready bindings for HUD prompts and Controls display.
+	if ( IsReadyToggleBinding( lhs ) && IsReadyToggleBinding( rhs ) ) {
 		return true;
 	}
 

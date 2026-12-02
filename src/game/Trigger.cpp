@@ -713,7 +713,9 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 			// openQ4: Horde monsters route through MP teleporter triggers even when the map omitted anyTouch.
 			bool allowHordeTeleporter = false;
 			if ( gameLocal.isMultiplayer && !gameLocal.isClient && gameLocal.gameType == GAME_HORDE &&
-				touchClient && other->IsType( idAI::GetClassType() ) && static_cast< idAI * >( other )->HordeTargeting() ) {
+				touchClient && other->IsType( idAI::GetClassType() ) &&
+				other->health > 0 && !static_cast< idAI * >( other )->aifl.dead &&
+				static_cast< idAI * >( other )->HordeTargeting() ) {
 				for ( int t = 0; t < targets.Num(); t++ ) {
 					idEntity *dest = targets[ t ].GetEntity();
 					if ( dest != NULL && dest->IsType( idPlayerStart::GetClassType() ) &&

@@ -304,6 +304,16 @@
 	"#str_41467"	"Horde infinie"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s a vaincu le boss et gagne une vie supplementaire !"
+	"#str_41470"	"ENNEMIS EN APPROCHE !"
+	"#str_41471"	"ARMEZ ET CHARGEZ !"
+	"#str_41472"	"LES VOILÀ !"
+	"#str_41473"	"TENEZ LA LIGNE !"
+	"#str_41474"	"FEU À VOLONTÉ !"
+	"#str_41475"	"TENEZ BON !"
+	"#str_41476"	"SURVIVEZ !"
+	"#str_41477"	"FAITES-LEUR VIVRE L'ENFER !"
+	"#str_41478"	"En attente des joueurs"
+	"#str_41479"	"Appuyez sur %s pour annuler"
 
 // HUD labels
 	"#str_41400"	"ROUND"

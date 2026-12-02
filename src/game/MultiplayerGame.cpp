@@ -7813,7 +7813,7 @@ bool idMultiplayerGame::InitializeCompetitiveRules( void ) {
 		imported = imported && draft.SetInteger( MP_RULE_MIN_ACTIVE_HUMANS, 1, failure );
 		imported = imported && draft.SetInteger( MP_RULE_MIN_ACTIVE_PLAYERS,
 			gameLocal.gameType == GAME_DUEL ? 2 :
-				Max( 2, gameLocal.serverInfo.GetInt( "si_minPlayers" ) ), failure );
+				Max( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ? 1 : 2, gameLocal.serverInfo.GetInt( "si_minPlayers" ) ), failure );
 		imported = imported && draft.SetInteger( MP_RULE_MIN_TEAM_SIZE,
 			Max( 1, gameLocal.serverInfo.GetInt( "si_teamSizeMin" ) ), failure );
 		imported = imported && draft.SetBool( MP_RULE_REQUIRE_BOTH_TEAMS,
@@ -10069,9 +10069,15 @@ bool idMultiplayerGame::ServerReconcileManagedUserInfo( int clientNum,
 		aggregateChanged = bound.WasApplied();
 	}
 
+	const bool serverAutoJoin = gameLocal.serverInfo.GetBool( "si_autoJoin", "0" ) ||
+		!gameLocal.serverInfo.GetBool( "si_spectators", "1" );
+	const bool isListenHost = !gameLocal.isClient && gameLocal.isListenServer &&
+		clientNum == gameLocal.localClientNum;
+	const bool autoJoinAllowed = info.GetBool( "ui_autoJoin", "0" ) ||
+		( serverAutoJoin && ( !isListenHost || gameLocal.serverInfo.GetBool( "si_ownerAutoJoin", "1" ) ) );
 	const bool requestedActive =
 		idStr::Icmp( info.GetString( "ui_spectate" ), "Spectate" ) != 0 ||
-		( player->initialJoinPending && info.GetBool( "ui_autoJoin", "0" ) &&
+		( player->initialJoinPending && autoJoinAllowed &&
 			matchSession.GetPhase() == WARMUP );
 	const int requestedSide = gameLocal.IsTeamGame() ?
 		( idStr::Icmp( info.GetString( "ui_team" ), "Strogg" ) == 0 ?
@@ -12811,6 +12817,44 @@ bool idMultiplayerGame::EnoughClientsToPlay() {
 
 /*
 ================
+MPReadyBindingKeys
+
+openQ4: resolve the active ready keybind for warmup prompts.  _impulse17 and
+readyup are treated as equivalent by idKeyInput::BindingsEquivalent, and we
+also fall back to explicit ready / notready / unready bindings when no toggle
+key is bound.
+================
+*/
+static const char *MPReadyBindingKeys( bool isReady, bool forPrompt ) {
+	const char *unbound = common->GetLocalizedString( "#str_07133" );
+	const auto lookup = [&]( const char *cmd ) -> const char * {
+		return forPrompt ? common->KeysFromBindingForPrompt( cmd ) : common->KeysFromBinding( cmd );
+	};
+
+	const char *keys = lookup( "_impulse17" );
+	if ( keys != NULL && keys[ 0 ] != '\0' && idStr::Icmp( keys, unbound ) != 0 ) {
+		return keys;
+	}
+	if ( isReady ) {
+		const char *notReadyKeys = lookup( "notready" );
+		if ( notReadyKeys != NULL && notReadyKeys[ 0 ] != '\0' && idStr::Icmp( notReadyKeys, unbound ) != 0 ) {
+			return notReadyKeys;
+		}
+		const char *unreadyKeys = lookup( "unready" );
+		if ( unreadyKeys != NULL && unreadyKeys[ 0 ] != '\0' && idStr::Icmp( unreadyKeys, unbound ) != 0 ) {
+			return unreadyKeys;
+		}
+	} else {
+		const char *readyKeys = lookup( "ready" );
+		if ( readyKeys != NULL && readyKeys[ 0 ] != '\0' && idStr::Icmp( readyKeys, unbound ) != 0 ) {
+			return readyKeys;
+		}
+	}
+	return keys;
+}
+
+/*
+================
 idMultiplayerGame::AllPlayersReady
 ================
 */
@@ -12974,21 +13018,19 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 					} else {
 						*reason = common->GetLocalizedString( "#str_41343" );
 					}
-				} else if( local->IsReady() ) {
-					// Tourney has a different hud layout, so needs a different "you are (not)ready" string
-					if( gameLocal.gameType == GAME_TOURNEY ) {
-						*reason = va( common->GetLocalizedString( "#str_110018" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
-					} else {
-						// The stock non-tourney HUD fits two normal-height lines in a
-						// 40-pixel window.  A large prompt keycap raises both line skips
-						// and clips the second line completely.
-						*reason = va( common->GetLocalizedString( "#str_107711" ), common->KeysFromBinding( "_impulse17" ) );
-					}
 				} else {
-					if( gameLocal.gameType == GAME_TOURNEY ) {
-						*reason = va( common->GetLocalizedString( "#str_110017" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
+					const bool readyNow = local->IsReady();
+					const char *statusLine = common->GetLocalizedString( "#str_41478" );
+					const char *actionFmt = common->GetLocalizedString( readyNow ? "#str_41479" : "#str_41323" );
+					// openQ4: Quake Live style warmup reminder: neutral status line
+					// paired with a color-coded ready/unready action line (green when
+					// ready, red when not ready).  Tourney uses a single-line slot.
+					if ( gameLocal.gameType == GAME_TOURNEY ) {
+						const char *readyKey = MPReadyBindingKeys( readyNow, true );
+						*reason = va( "%s - %s%s", statusLine, readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
 					} else {
-						*reason = va( common->GetLocalizedString( "#str_107710" ), common->KeysFromBinding( "_impulse17" ) );
+						const char *readyKey = MPReadyBindingKeys( readyNow, false );
+						*reason = va( "%s\n%s%s", statusLine, readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
 					}
 				}
 			}
@@ -23613,9 +23655,34 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		spectateText2.Clear();
 	}
 
+	idStr warmupStatus;
+	idStr warmupReady;
+	bool warmupIsReady = false;
+	if ( !IsArenaCampaignMatch() && gameState->GetMPGameState() == WARMUP &&
+		!( localPlayer->spectating && localPlayer->wantSpectate ) &&
+		gameLocal.gameType != GAME_TOURNEY && spectateText1.Length() > 0 ) {
+		const int nl = spectateText1.Find( '\n' );
+		if ( nl >= 0 ) {
+			warmupStatus = spectateText1.Left( nl );
+			warmupReady = spectateText1.Mid( nl + 1, spectateText1.Length() - nl - 1 );
+			// Strip leading stock color escape (^1 / ^2) because the retained HUD
+			// colors warm-ready-text directly from oq4_warmup_is_ready.
+			if ( warmupReady.Length() >= 2 && warmupReady[ 0 ] == '^' &&
+				( warmupReady[ 1 ] == '1' || warmupReady[ 1 ] == '2' ) ) {
+				warmupReady = warmupReady.Right( warmupReady.Length() - 2 );
+			}
+			warmupIsReady = localPlayer->IsReady();
+		} else {
+			warmupStatus = spectateText1;
+		}
+	}
+
 	_mphud->SetStateString( "spectatetext0", spectateText0 );
 	_mphud->SetStateString( "spectatetext1", spectateText1 );
 	_mphud->SetStateString( "spectatetext2", spectateText2 );
+	_mphud->SetStateString( "oq4_warmup_status", warmupStatus );
+	_mphud->SetStateString( "oq4_warmup_ready", warmupReady );
+	_mphud->SetStateBool( "oq4_warmup_is_ready", warmupIsReady );
 	_mphud->SetStateString( "oq4_tourney_label", state == COUNTDOWN ? "" :
 		tourneyRoundName != NULL ? tourneyRoundName : spectateText0.c_str() );
 
@@ -26460,7 +26527,11 @@ void idMultiplayerGame::ReadyUp_f( const idCmdArgs &args ) {
 		SendReady( true );
 		return;
 	}
-	SendReady( idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" ) != 0 );
+	idPlayer *local = gameLocal.GetLocalPlayer();
+	const bool currentlyReady = ( local != NULL && gameLocal.serverInfo.GetBool( "si_useReady" ) )
+		? local->IsReady()
+		: ( idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" ) == 0 );
+	SendReady( !currentlyReady );
 }
 // openQ4 END
 
@@ -28316,7 +28387,10 @@ void idMultiplayerGame::ToggleReady( void ) {
 		}
 	}	
 
-	ready = ( idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" ) == 0 );
+	idPlayer *local = gameLocal.GetLocalPlayer();
+	ready = ( local != NULL && gameLocal.serverInfo.GetBool( "si_useReady" ) )
+		? local->IsReady()
+		: ( idStr::Icmp( cvarSystem->GetCVarString( "ui_ready" ), "Ready" ) == 0 );
 	SendReady( !ready );
 }
 
@@ -29472,6 +29546,14 @@ const announcerSoundInfo_t idMultiplayerGame::announcerSoundInfo[] = {
 	AS_OQ4( "play_resumes_in", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_PLAY_RESUMES_IN
 	AS_OQ4( "prepare_your_team", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_PREPARE_YOUR_TEAM
 	AS_OQ4( "horde_fight", AS_GENERAL_FIGHT ),							// AS_HORDE_FIGHT
+	AS_OQ4( "horde_fight_incoming", AS_GENERAL_FIGHT ),					// AS_HORDE_FIGHT_INCOMING
+	AS_OQ4( "horde_fight_lock_and_load", AS_GENERAL_FIGHT ),			// AS_HORDE_FIGHT_LOCK_AND_LOAD
+	AS_OQ4( "horde_fight_here_they_come", AS_GENERAL_FIGHT ),			// AS_HORDE_FIGHT_HERE_THEY_COME
+	AS_OQ4( "horde_fight_hold_the_line", AS_GENERAL_FIGHT ),			// AS_HORDE_FIGHT_HOLD_THE_LINE
+	AS_OQ4( "horde_fight_weapons_free", AS_GENERAL_FIGHT ),				// AS_HORDE_FIGHT_WEAPONS_FREE
+	AS_OQ4( "horde_fight_stand_your_ground", AS_GENERAL_FIGHT ),		// AS_HORDE_FIGHT_STAND_YOUR_GROUND
+	AS_OQ4( "horde_fight_survive", AS_GENERAL_FIGHT ),					// AS_HORDE_FIGHT_SURVIVE
+	AS_OQ4( "horde_fight_give_them_hell", AS_GENERAL_FIGHT ),			// AS_HORDE_FIGHT_GIVE_THEM_HELL
 	AS_OQ4( "horde_wildcard_clone_army", AS_NO_FALLBACK ),				// AS_HORDE_WILDCARD_CLONE_ARMY
 	AS_OQ4( "horde_wildcard_glass_cannon", AS_NO_FALLBACK ),			// AS_HORDE_WILDCARD_GLASS_CANNON
 	AS_OQ4( "horde_wildcard_low_gravity", AS_NO_FALLBACK ),				// AS_HORDE_WILDCARD_LOW_GRAVITY

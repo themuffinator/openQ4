@@ -81,6 +81,33 @@ int main() {
 	// 4. Bandwidth check: full 40-blip packed payload fits in 160 bytes.
 	Check( horde::RADAR_MAX_BLIPS * sizeof( uint32_t ) == 160, "max 40-blip radar payload is 160 bytes" );
 
-	std::printf( "HordeRadarTest: 32-bit packing, heading-up projection, chamfered rim clamp & elevation ok (%d failures)\n", failures );
+	// 5. Sweep bearing & arc crossing (including 2*pi -> 0 wraparound).
+	{
+		const float top = horde::RadarBlipAngle( 0.0f, -1.0f );
+		const float right = horde::RadarBlipAngle( 1.0f, 0.0f );
+		const float bottom = horde::RadarBlipAngle( 0.0f, 1.0f );
+		const float left = horde::RadarBlipAngle( -1.0f, 0.0f );
+		Check( std::fabs( top ) < 1e-4f, "straight ahead maps to bearing 0" );
+		Check( std::fabs( right - horde::RADAR_TWO_PI * 0.25f ) < 1e-4f, "right maps to pi/2" );
+		Check( std::fabs( bottom - horde::RADAR_TWO_PI * 0.5f ) < 1e-4f, "behind maps to pi" );
+		Check( std::fabs( left - horde::RADAR_TWO_PI * 0.75f ) < 1e-4f, "left maps to 3*pi/2" );
+
+		Check( horde::RadarAngleInSweep( 1.0f, 1.8f, right ), "clockwise sweep crosses right bearing" );
+		Check( !horde::RadarAngleInSweep( 1.8f, 2.5f, right ), "sweep past right does not re-trigger it" );
+		Check( horde::RadarAngleInSweep( horde::RADAR_TWO_PI - 0.2f, 0.2f, top ), "wraparound sweep crosses bearing 0" );
+		Check( !horde::RadarAngleInSweep( horde::RADAR_TWO_PI - 0.2f, 0.2f, bottom ), "wraparound sweep skips opposite bearing" );
+	}
+
+	// 6. Phosphor echo decay monotonically fades from 1.0 at scan time to 0.0 at fade duration.
+	{
+		const float f0 = horde::RadarEchoFade( 0 );
+		const float fMid = horde::RadarEchoFade( horde::RADAR_ECHO_FADE_MSEC / 2 );
+		const float fEnd = horde::RadarEchoFade( horde::RADAR_ECHO_FADE_MSEC );
+		Check( std::fabs( f0 - 1.0f ) < 1e-4f, "fresh scan starts at full alpha" );
+		Check( fMid > 0.2f && fMid < 0.6f, "mid-life echo fades smoothly" );
+		Check( fEnd == 0.0f && horde::RadarEchoFade( -5 ) == 0.0f, "expired or invalid echo has 0 alpha" );
+	}
+
+	std::printf( "HordeRadarTest: 32-bit packing, heading-up projection, chamfered rim clamp, sweep & decay ok (%d failures)\n", failures );
 	return failures == 0 ? 0 : 1;
 }

@@ -304,6 +304,16 @@
 	"#str_41467"	"Horde Endless"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s defeated the boss and earned an extra life!"
+	"#str_41470"	"INCOMING!"
+	"#str_41471"	"LOCK AND LOAD!"
+	"#str_41472"	"HERE THEY COME!"
+	"#str_41473"	"HOLD THE LINE!"
+	"#str_41474"	"WEAPONS FREE!"
+	"#str_41475"	"STAND YOUR GROUND!"
+	"#str_41476"	"SURVIVE!"
+	"#str_41477"	"GIVE THEM HELL!"
+	"#str_41478"	"Waiting for players to ready up"
+	"#str_41479"	"Press %s to unready"
 
 // HUD labels
 	"#str_41400"	"ROUND"

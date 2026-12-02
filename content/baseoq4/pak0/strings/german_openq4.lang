@@ -304,6 +304,16 @@
 	"#str_41467"	"Horde Endlos"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s hat den Boss besiegt und ein Extraleben verdient!"
+	"#str_41470"	"FEINDE IM ANMARSCH!"
+	"#str_41471"	"DURCHLADEN!"
+	"#str_41472"	"DA KOMMEN SIE!"
+	"#str_41473"	"HALTET DIE LINIE!"
+	"#str_41474"	"FEUER FREI!"
+	"#str_41475"	"HALTET STAND!"
+	"#str_41476"	"ÜBERLEBT!"
+	"#str_41477"	"MACHT IHNEN DIE HÖLLE HEISS!"
+	"#str_41478"	"Warte auf Bereitschaft der Spieler"
+	"#str_41479"	"Drücke %s, um nicht bereit zu sein"
 
 // HUD labels
 	"#str_41400"	"RUNDE"

@@ -304,6 +304,16 @@
 	"#str_41467"	"Orda infinita"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s ha sconfitto il boss e ha guadagnato una vita extra!"
+	"#str_41470"	"IN ARRIVO!"
+	"#str_41471"	"ARMI PRONTE!"
+	"#str_41472"	"ECCOLI!"
+	"#str_41473"	"TENETE LA LINEA!"
+	"#str_41474"	"FUOCO LIBERO!"
+	"#str_41475"	"RESISTETE!"
+	"#str_41476"	"SOPRAVVIVETE!"
+	"#str_41477"	"SCATENATE L'INFERNO!"
+	"#str_41478"	"In attesa che i giocatori siano pronti"
+	"#str_41479"	"Premi %s per non essere pronto"
 
 // HUD labels
 	"#str_41400"	"ROUND"

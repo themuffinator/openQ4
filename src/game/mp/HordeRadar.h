@@ -20,6 +20,21 @@ constexpr float RADAR_XY_QUANT			= 16.0f;	// 11-bit signed [-1024..1023] -> [-16
 constexpr float RADAR_Z_QUANT			= 32.0f;	// 8-bit signed [-128..127] -> [-4096..+4064] units
 constexpr float RADAR_ELEVATION_THRESH	= 96.0f;	// vertical offset (units) to show above/below carat
 constexpr float RADAR_CHAMFER_RATIO		= 0.30f;	// 45-degree corner cut fraction of half-width
+constexpr float RADAR_TWO_PI			= 6.28318530717958647692f;
+constexpr float RADAR_SWEEP_RAD_PER_MS	= 0.0020f;	// 1 full clockwise revolution every ~3.14s
+constexpr int RADAR_ECHO_FADE_MSEC		= 2900;		// phosphor fade duration after a monster is scanned
+constexpr int RADAR_ECHO_FLASH_MSEC		= 180;		// brief bright ping highlight when freshly scanned
+constexpr int RADAR_ECHO_DEDUP_MSEC		= 1400;		// deduplicate rapid re-scans of a stationary spot
+constexpr float RADAR_ECHO_DEDUP_DIST_SQR = 48.0f * 48.0f;
+constexpr int RADAR_MAX_ECHOES			= 96;
+
+struct radarEcho_t {
+	float	x;
+	float	y;
+	float	z;
+	int		kind;
+	int		scanTime;
+};
 
 enum radarKind_t {
 	RADAR_REGULAR	= 0,
@@ -134,6 +149,46 @@ inline radarBlipProjection_t ProjectRadarBlip(
 		out.elevation = RADAR_LEVEL;
 	}
 	return out;
+}
+
+inline float RadarWrapAngle( float rad ) {
+	float a = std::fmod( rad, RADAR_TWO_PI );
+	if ( a < 0.0f ) {
+		a += RADAR_TWO_PI;
+	}
+	return a;
+}
+
+inline float RadarSweepAngle( int timeMs ) {
+	return RadarWrapAngle( static_cast<float>( timeMs ) * RADAR_SWEEP_RAD_PER_MS );
+}
+
+// Clockwise bearing [0, 2*pi) in radar screen space: 0 = top (-ny), pi/2 = right (+nx).
+inline float RadarBlipAngle( float nx, float ny ) {
+	return RadarWrapAngle( std::atan2( nx, -ny ) );
+}
+
+// True when the clockwise sweep from prevSweep to curSweep crosses blipAngle.
+inline bool RadarAngleInSweep( float prevSweep, float curSweep, float blipAngle ) {
+	const float a0 = RadarWrapAngle( prevSweep );
+	const float a1 = RadarWrapAngle( curSweep );
+	const float b = RadarWrapAngle( blipAngle );
+	if ( a0 == a1 ) {
+		return false;
+	}
+	if ( a1 > a0 ) {
+		return b > a0 && b <= a1;
+	}
+	return b > a0 || b <= a1;
+}
+
+// Smooth phosphor decay from 1.0 right at scan time down to 0.0 at fadeMsec.
+inline float RadarEchoFade( int ageMs, int fadeMsec = RADAR_ECHO_FADE_MSEC ) {
+	if ( ageMs < 0 || fadeMsec <= 0 || ageMs >= fadeMsec ) {
+		return 0.0f;
+	}
+	const float rem = 1.0f - static_cast<float>( ageMs ) / static_cast<float>( fadeMsec );
+	return rem * std::sqrt( rem );
 }
 
 } // namespace horde

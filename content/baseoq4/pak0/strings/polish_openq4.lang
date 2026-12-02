@@ -316,6 +316,16 @@
 	"#str_41467"	"Horda bez konca"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s pokonal bossa i zdobyl dodatkowe zycie!"
+	"#str_41470"	"NADCHODZĄ!"
+	"#str_41471"	"PRZEŁADOWAĆ BROŃ!"
+	"#str_41472"	"JUŻ TU SĄ!"
+	"#str_41473"	"UTRZYMAĆ LINIĘ!"
+	"#str_41474"	"OGNIA!"
+	"#str_41475"	"NIE COFAĆ SIĘ!"
+	"#str_41476"	"PRZETRWAJ!"
+	"#str_41477"	"ZROBCIE IM PIEKŁO!"
+	"#str_41478"	"Oczekiwanie na gotowość graczy"
+	"#str_41479"	"Naciśnij %s, aby cofnąć gotowość"
 
 // HUD labels
 	"#str_41400"	"RUNDA"

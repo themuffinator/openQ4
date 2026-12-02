@@ -304,6 +304,16 @@
 	"#str_41467"	"Sonsuz Suru"
 	"#str_41468"	"RADAR"
 	"#str_41469"	"%s patronu yendi ve ekstra can kazandi!"
+	"#str_41470"	"GELİYORLAR!"
+	"#str_41471"	"SİLAHLAR HAZIR!"
+	"#str_41472"	"İŞTE GELİYORLAR!"
+	"#str_41473"	"HATTI TUTUN!"
+	"#str_41474"	"ATEŞ SERBEST!"
+	"#str_41475"	"YERİNİZİ KORUYUN!"
+	"#str_41476"	"HAYATTA KALIN!"
+	"#str_41477"	"CEHENNEMİ YAŞATIN!"
+	"#str_41478"	"Oyuncuların hazır olması bekleniyor"
+	"#str_41479"	"Hazırlığı iptal etmek için %s tuşuna bas"
 
 // HUD labels
 	"#str_41400"	"RAUNT"

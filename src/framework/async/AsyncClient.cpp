@@ -708,6 +708,12 @@ void idAsyncClient::DisconnectFromServer( void ) {
 	}
 
 	if ( clientState != CS_PURERESTART ) {
+		if ( clientState >= CS_CONNECTED ) {
+			// openQ4: leaving a server resets the per-session join choice so the
+			// next fresh connection presents the Welcome screen cleanly, whereas
+			// map changes on the same server keep ui_joined intact (MMREX).
+			cvarSystem->SetCVarBool( "ui_joined", false );
+		}
 		channel.Shutdown();
 		clientState = CS_DISCONNECTED;
 	}

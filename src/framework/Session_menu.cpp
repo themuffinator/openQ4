@@ -13379,6 +13379,7 @@ bool idSessionLocal::BeginRetainedLoadingHold() {
 	// ExecuteMapChange asks just before it marks the map spawned.
 	if ( !retainedLoadingActive || guiLoading == NULL || !IsMultiplayer() || readDemo != NULL ||
 			idAsyncNetwork::multiViewDemo.IsPlaying() || cvarSystem->GetCVarBool( "ui_autoJoin" ) ||
+			cvarSystem->GetCVarBool( "ui_joined" ) || cvarSystem->GetCVarBool( "si_autoJoin" ) ||
 			!Session_RetainedMultiplayerEnabled( true ) || retainedStock.FindIndex( RETAINED_MP_WELCOME_GUI ) >= 0 ||
 			Session_ModSuppliesFile( "guis/mpmain.gui" ) ) {
 		return false;

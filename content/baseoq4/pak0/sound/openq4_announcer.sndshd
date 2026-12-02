@@ -1992,6 +1992,78 @@ sound oq4_announce_horde_fight {
 	sound/vo/mp_openq4/horde_fight_give_them_hell.ogg
 }
 
+sound oq4_announce_horde_fight_incoming {
+	description	"<Announcer:> Incoming!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_incoming.ogg
+}
+
+sound oq4_announce_horde_fight_lock_and_load {
+	description	"<Announcer:> Lock and load!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_lock_and_load.ogg
+}
+
+sound oq4_announce_horde_fight_here_they_come {
+	description	"<Announcer:> Here they come!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_here_they_come.ogg
+}
+
+sound oq4_announce_horde_fight_hold_the_line {
+	description	"<Announcer:> Hold the line!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_hold_the_line.ogg
+}
+
+sound oq4_announce_horde_fight_weapons_free {
+	description	"<Announcer:> Weapons free!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_weapons_free.ogg
+}
+
+sound oq4_announce_horde_fight_stand_your_ground {
+	description	"<Announcer:> Stand your ground!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_stand_your_ground.ogg
+}
+
+sound oq4_announce_horde_fight_survive {
+	description	"<Announcer:> Survive!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_survive.ogg
+}
+
+sound oq4_announce_horde_fight_give_them_hell {
+	description	"<Announcer:> Give them hell!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_fight_give_them_hell.ogg
+}
+
 sound oq4_announce_horde_wildcard_clone_army {
 	description	"<Announcer:> Clone Army!"
 	minDistance 40

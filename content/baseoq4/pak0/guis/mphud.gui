@@ -8054,7 +8054,6 @@ windowDef Desktop
 			textscale	0.31 - 0.05 * "gui::oq4_hudRemastered"
 			visible	("gui::gametype" != 2) * ((1 - "gui::oq4_hudRemastered") + "gui::oq4_hudRemastered" * "gui::oq4_hudShowExtras" * ("gui::oq4_state" == 1) * ("gui::oq4_spectating" == 0))
 			keynames	1
-			oneline	1
 			textalign	1
 			textstyle	1
 			textspacing	-1

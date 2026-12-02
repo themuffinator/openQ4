@@ -597,6 +597,8 @@ extern idCVar	g_refPassword;
 extern idCVar	g_matchEvidence;
 extern idCVar	g_matchSeriesRecoveryId;
 extern idCVar	si_spectators;
+extern idCVar	si_autoJoin;
+extern idCVar	si_ownerAutoJoin;
 extern idCVar	si_minPlayers;
 // RAVEN BEGIN
 // shouchard:  CTF
