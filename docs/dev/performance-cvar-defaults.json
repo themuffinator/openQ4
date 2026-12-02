@@ -768,6 +768,7 @@
   "r_vkStartupFailure": "0",
   "r_vkStartupFailureDevice": "-1",
   "r_vkStaticGeometry": "1",
+  "r_vkStaticGeometryDeviceLocal": "-1",
   "r_vkStaticGeometryMegs": "96",
   "r_vkStaticInteractionIndexes": "1",
   "r_vkStaticShadowVolumes": "1",

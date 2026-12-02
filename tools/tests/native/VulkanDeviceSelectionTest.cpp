@@ -405,7 +405,11 @@ int main() {
 	Require( withOptional.hasPortabilitySubset && withOptional.hasSampleLocations, "optional extension beyond old cap lost" );
 	Reset( "admission without optional extensions" );
 	const auto withoutOptional = Select( 0 );
-	Require( !withoutOptional.hasPortabilitySubset && !withoutOptional.hasSampleLocations, "optional extension invented" );
+	Require( !withoutOptional.hasPortabilitySubset && !withoutOptional.hasSampleLocations && !withoutOptional.hasShaderViewportIndexLayer && !withoutOptional.hasShaderOutputLayer, "optional extension invented" );
+	Reset( "Vulkan 1.2 core shaderOutputLayer without legacy viewport-layer extension" );
+	devices[0].features12.shaderOutputLayer = VK_TRUE;
+	const auto withCoreLayer = Select( 0 );
+	Require( withCoreLayer.hasShaderOutputLayer && !withCoreLayer.hasShaderViewportIndexLayer, "Vulkan 1.2 shaderOutputLayer feature lost" );
 	Reset( "automatic selection resumes after a failed adapter", 3 ); Select( 1, -1, VK_ERROR_FEATURE_NOT_PRESENT, 1 );
 	Require( devices[0].propertiesCalls == 1 && devices[2].propertiesCalls == 1, "ranked resume requires complete inventory" );
 	Reset( "resume skips an unsuitable next device", 3 ); devices[1].dynamicRendering = VK_FALSE;

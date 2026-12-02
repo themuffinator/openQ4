@@ -96,10 +96,14 @@ VkResult CheckCandidate( const vkDeviceSelectionApi_t &api, VkSurfaceKHR surface
 	if ( result != VK_SUCCESS ) { return result; }
 	VkPhysicalDeviceVulkan13Features features13 = {};
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
+	VkPhysicalDeviceVulkan12Features features12 = {};
+	features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+	features12.pNext = &features13;
 	VkPhysicalDeviceFeatures2 features = {};
 	features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
-	features.pNext = &features13;
+	features.pNext = &features12;
 	api.getFeatures2( device, &features );
+	candidate.hasShaderOutputLayer = features12.shaderOutputLayer == VK_TRUE;
 	reason = "dynamic rendering unsupported";
 	if ( !features13.dynamicRendering ) { return VK_ERROR_FEATURE_NOT_PRESENT; }
 	reason = "synchronization2 unsupported";

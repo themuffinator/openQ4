@@ -71,8 +71,8 @@ Tooltips row's label) and builds the card: the section 7 small popover, a
 black 0.94 body inside one `marine.rail.card` rail (`awakening.rail.card`
 in The Awakening's copies, by its palette remap) with 8 dp cuts at the
 top-trailing and bottom-leading corners and a second rail inside the top
-cut, and the text in the settings rows' Lowpixel 14 dp face, wrapping at
-300 dp. Its entrance is the `tooltip` token, 100 ms of opacity, with a
+cut, and the text in Lowpixel 13 dp, a step under the settings rows' 14 dp,
+wrapping at 280 dp. Its entrance is the `tooltip` token, 100 ms of opacity, with a
 4 dp drift into place; reduced motion shows it at once.
 
 Each tooltip says, in a sentence or two, what the option does and what it

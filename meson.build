@@ -3990,6 +3990,17 @@ if build_renderer_vk and build_engine
   if host_system == 'windows'
     renderer_vk_module_args += ['-DVK_USE_PLATFORM_WIN32_KHR', '-DGLAPI=extern']
     renderer_vk_c_args += ['-DGLAPI=extern']
+  elif host_system == 'linux'
+    # Linux shared modules already build with hidden visibility and a version
+    # script exporting only GetRenderAPI. Disable GCC's default semantic
+    # interposition so PIC builds retain cross-function inlining and IPA parity
+    # with MSVC and Clang.
+    if cpp.has_argument('-fno-semantic-interposition')
+      renderer_vk_module_args += ['-fno-semantic-interposition']
+    endif
+    if cc.has_argument('-fno-semantic-interposition')
+      renderer_vk_c_args += ['-fno-semantic-interposition']
+    endif
   endif
   renderer_vk_link_args = []
   renderer_vk_link_depends = []

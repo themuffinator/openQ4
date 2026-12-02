@@ -697,9 +697,13 @@ void GLimp_SwapBuffers( void ) {
 		}
 	}
 
-	// The frame is closed now: the one point in the loop where a changed
-	// window size can be adopted.
-	(void)VK_PollWindowAndReconcileSwapchain();
+	// The frame is closed now: on window-driven surfaces (Wayland, where the
+	// driver never emits OUT_OF_DATE on resize), adopt a changed window size
+	// immediately after present. Non-window-driven surfaces (Win32/X11) already
+	// updated the UI viewport before present and rely on OUT_OF_DATE/SUBOPTIMAL.
+	if ( vkCtx.surfaceExtentWindowDriven ) {
+		(void)VK_PollWindowAndReconcileSwapchain();
+	}
 }
 
 void GLimp_ActivateContext( void ) {

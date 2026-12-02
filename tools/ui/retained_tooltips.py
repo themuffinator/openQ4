@@ -8,7 +8,7 @@ costs. The page carries one tooltip card (Document.h's TooltipSpec): the
 section 7 small popover, a compact cut plate whose black body sits inside
 one marine.rail.card rail with an 8 dp cut at its top-trailing and
 bottom-leading corners, a second rail inside the top cut, and the text in
-the settings rows' 14 dp face, wrapping at 300 dp.
+a 13 dp face, a step under the settings rows' 14, wrapping at 280 dp.
 
 The runtime decides when it shows: 300 ms after the pointer comes to rest
 on a row, at once when the pointer moves on from one row's tooltip to the
@@ -40,12 +40,12 @@ ENTER_MS = 100                             # section 8's tooltip token
 LEAVE = "tooltip.leave"
 LEAVE_MS = 80                              # section 8's popover.leave: linear opacity
 DRIFT = 4.0                                # dp the card travels into place
-MAX_W = 300.0                              # dp: the text's widest line at 100 % text
-PAD_X, PAD_TOP, PAD_BOTTOM = 11.0, 7.0, 8.0   # dp
+MAX_W = 280.0                              # dp: the text's widest line at 100 % text
+PAD_X, PAD_TOP, PAD_BOTTOM = 10.0, 6.0, 7.0   # dp
 CUT, NICK = 8.0, 2.0                       # dp: the major and minor corner cuts
 BODY = [0, 0, 0, 0.94]                     # the card's body (section 6)
 TEXT_TINT = [1, 1, 1, 0.9]
-FACE = ("lowpixel", 14, 18)                # the settings rows' labels: face, size, line height (dp)
+FACE = ("lowpixel", 13, 16)                # a step under the settings rows' 14/18 labels: face, size, line height (dp)
 # The control roles every row must explain; buttons explain themselves by
 # their labels unless the table names them.
 VALUE_ROLES = ("toggle", "slider", "choice", "number", "text")

@@ -1454,7 +1454,34 @@ static void VK_Image_RecordUpload( VkCommandBuffer cmd, void *user ) {
 	VkImageMemoryBarrier2 toTransfer;
 	memset( &toTransfer, 0, sizeof( toTransfer ) );
 	toTransfer.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-	toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+	switch ( ctx->oldLayout ) {
+		case VK_IMAGE_LAYOUT_UNDEFINED:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_NONE;
+			toTransfer.srcAccessMask = 0;
+			break;
+		case VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+				| VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+				| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+			toTransfer.srcAccessMask = 0;
+			break;
+		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			toTransfer.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			break;
+		case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			toTransfer.srcAccessMask = 0;
+			break;
+		case VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+			toTransfer.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+			break;
+		default:
+			toTransfer.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+			toTransfer.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+			break;
+	}
 	toTransfer.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 	toTransfer.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
 	toTransfer.oldLayout = ctx->oldLayout;

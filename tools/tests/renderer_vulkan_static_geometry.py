@@ -30,15 +30,40 @@ typedef unsigned char byte;
 typedef uint64_t uint64;
 typedef uint64_t VkDeviceSize;
 typedef int VkResult;
+typedef uintptr_t VkCommandBuffer;
+typedef void ( *vkImmediateRecord_t )( VkCommandBuffer, void * );
 enum { VK_SUCCESS = 0, VK_ERROR_OUT_OF_DEVICE_MEMORY = -2 };
-enum { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO = 12, VK_BUFFER_USAGE_INDEX_BUFFER_BIT = 0x40, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT = 0x80 };
-enum { VMA_MEMORY_USAGE_AUTO = 7, VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT = 0x400,
+enum { VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO = 12,
+       VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 = 1000314001,
+       VK_STRUCTURE_TYPE_DEPENDENCY_INFO = 1000314003,
+       VK_BUFFER_USAGE_TRANSFER_SRC_BIT = 0x1,
+       VK_BUFFER_USAGE_TRANSFER_DST_BIT = 0x2,
+       VK_BUFFER_USAGE_INDEX_BUFFER_BIT = 0x40,
+       VK_BUFFER_USAGE_VERTEX_BUFFER_BIT = 0x80 };
+enum { VMA_MEMORY_USAGE_AUTO = 7, VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE = 8, VMA_MEMORY_USAGE_AUTO_PREFER_HOST = 9,
+       VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT = 0x400,
        VMA_ALLOCATION_CREATE_MAPPED_BIT = 0x4 };
+enum { VK_PIPELINE_STAGE_2_TRANSFER_BIT = 0x1000,
+       VK_PIPELINE_STAGE_2_VERTEX_ATTRIBUTE_INPUT_BIT = 0x800,
+       VK_PIPELINE_STAGE_2_INDEX_INPUT_BIT = 0x100000000ULL };
+enum { VK_ACCESS_2_TRANSFER_WRITE_BIT = 0x1000,
+       VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT = 0x4,
+       VK_ACCESS_2_INDEX_READ_BIT = 0x2 };
+constexpr uint32_t VK_QUEUE_FAMILY_IGNORED = ~0u;
+constexpr VkDeviceSize VK_WHOLE_SIZE = ~0ull;
 typedef uintptr_t VkBuffer;
-typedef uintptr_t VmaAllocation;
+typedef void *VmaAllocation;
 typedef uintptr_t VmaVirtualBlock;
 typedef uintptr_t VmaVirtualAllocation;
 struct VkBufferCreateInfo { int sType; VkDeviceSize size; int usage; };
+struct VkBufferCopy { VkDeviceSize srcOffset; VkDeviceSize dstOffset; VkDeviceSize size; };
+struct VkBufferMemoryBarrier2 {
+    int sType; uint64_t srcStageMask; uint64_t srcAccessMask;
+    uint64_t dstStageMask; uint64_t dstAccessMask;
+    uint32_t srcQueueFamilyIndex; uint32_t dstQueueFamilyIndex;
+    VkBuffer buffer; VkDeviceSize offset; VkDeviceSize size;
+};
+struct VkDependencyInfo { int sType; uint32_t bufferMemoryBarrierCount; const VkBufferMemoryBarrier2 *pBufferMemoryBarriers; };
 struct VmaAllocationCreateInfo { int usage; int flags; };
 struct VmaAllocationInfo { void *pMappedData; };
 struct VmaVirtualBlockCreateInfo { VkDeviceSize size; };
@@ -67,19 +92,22 @@ struct Common {
 } commonStore, *common = &commonStore;
 struct CVarInt { int value; int GetInteger() const { return value; } };
 struct CVarBool { bool value; bool GetBool() const { return value; } };
-CVarInt r_vkStaticGeometry{ 1 }, r_vkStaticGeometryMegs{ 8 };
+CVarInt r_vkStaticGeometry{ 1 }, r_vkStaticGeometryMegs{ 8 }, r_vkStaticGeometryDeviceLocal{ -1 };
 CVarBool r_vkStaticShadowVolumes{ true }, r_vkStaticSurfaceIndexes{ true }, r_vkStaticInteractionIndexes{ true };
 int clockMsec = 1000;
 int Sys_Milliseconds() { return clockMsec; }
 
 // the device double
-struct { int allocator = 1; } vkCtx;
+struct { int allocator = 1; bool largeHostVisibleDeviceLocal = true; bool presentationBlocked = false; } vkCtx;
 struct Ring { VkBuffer buffer = 77; };
 struct IndexRing { VkBuffer buffer = 78; };
 struct { Ring vertexRings[ VK_FRAMES_IN_FLIGHT ]; IndexRing indexRings[ VK_FRAMES_IN_FLIGHT ]; } vkExec;
 std::vector<unsigned char> deviceBytes;
+std::vector<unsigned char> stagingBytes[ VK_FRAMES_IN_FLIGHT ];
+int nextStagingSlot = 0;
 bool refuseBuffer = false;
 int buffersCreated = 0, buffersDestroyed = 0, blocksDestroyed = 0;
+int stagedCopyBatches = 0, stagedCopyRegions = 0, stagedBarriers = 0, uploadFlushes = 0;
 VkDeviceSize flushedBegin = 0, flushedEnd = 0;
 int flushes = 0;
 std::map<VkDeviceSize, VkDeviceSize> liveRanges;	// offset -> size
@@ -87,16 +115,51 @@ VkDeviceSize blockSize = 0;
 
 VkResult vmaCreateBuffer( int, const VkBufferCreateInfo *bci, const VmaAllocationCreateInfo *vaci,
         VkBuffer *buffer, VmaAllocation *allocation, VmaAllocationInfo *info ) {
+    if ( refuseBuffer ) { return VK_ERROR_OUT_OF_DEVICE_MEMORY; }
+    if ( bci->usage == VK_BUFFER_USAGE_TRANSFER_SRC_BIT ) {
+        assert( ( vaci->flags & VMA_ALLOCATION_CREATE_MAPPED_BIT ) != 0 && info != nullptr );
+        const int idx = nextStagingSlot++ % VK_FRAMES_IN_FLIGHT;
+        stagingBytes[ idx ].assign( static_cast<size_t>( bci->size ), 0 );
+        *buffer = 5000 + idx; *allocation = reinterpret_cast<void *>( static_cast<uintptr_t>( 5100 + idx ) ); info->pMappedData = stagingBytes[ idx ].data();
+        ++buffersCreated;
+        return VK_SUCCESS;
+    }
+    if ( ( bci->usage & VK_BUFFER_USAGE_TRANSFER_DST_BIT ) != 0 ) {
+        assert( bci->usage == ( VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT ) );
+        assert( vaci->usage == VMA_MEMORY_USAGE_AUTO_PREFER_DEVICE && vaci->flags == 0 && info == nullptr );
+        deviceBytes.assign( static_cast<size_t>( bci->size ), 0xCD );
+        *buffer = 4242; *allocation = reinterpret_cast<void *>( static_cast<uintptr_t>( 4243 ) );
+        ++buffersCreated;
+        return VK_SUCCESS;
+    }
     // vertex streams and the index lists that ride on a block share the buffer
     assert( bci->usage == ( VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT )
             && ( vaci->flags & VMA_ALLOCATION_CREATE_MAPPED_BIT ) != 0 );
-    if ( refuseBuffer ) { return VK_ERROR_OUT_OF_DEVICE_MEMORY; }
     deviceBytes.assign( static_cast<size_t>( bci->size ), 0xCD );
-    *buffer = 4242; *allocation = 4243; info->pMappedData = deviceBytes.data();
+    *buffer = 4242; *allocation = reinterpret_cast<void *>( static_cast<uintptr_t>( 4243 ) ); info->pMappedData = deviceBytes.data();
     ++buffersCreated;
     return VK_SUCCESS;
 }
 void vmaDestroyBuffer( int, VkBuffer, VmaAllocation ) { ++buffersDestroyed; }
+void vkCmdCopyBuffer( VkCommandBuffer, VkBuffer src, VkBuffer dst, uint32_t count, const VkBufferCopy *regions ) {
+    assert( dst == 4242 && src >= 5000 && src < 5000 + VK_FRAMES_IN_FLIGHT );
+    const auto &staging = stagingBytes[ src - 5000 ];
+    for ( uint32_t i = 0; i < count; ++i ) {
+        std::memcpy( deviceBytes.data() + regions[ i ].dstOffset, staging.data() + regions[ i ].srcOffset,
+            static_cast<size_t>( regions[ i ].size ) );
+    }
+    stagedCopyRegions += static_cast<int>( count );
+}
+void vkCmdPipelineBarrier2( VkCommandBuffer, const VkDependencyInfo *dep ) {
+    assert( dep->bufferMemoryBarrierCount == 1 && dep->pBufferMemoryBarriers[ 0 ].buffer == 4242 );
+    ++stagedBarriers;
+}
+bool VK_Device_BatchedUpload( vkImmediateRecord_t record, void *user, VkBuffer, VmaAllocation, VkDeviceSize ) {
+    ++stagedCopyBatches;
+    record( 1, user );
+    return true;
+}
+void VK_Device_FlushUploadBatch( void ) { ++uploadFlushes; }
 VkResult vmaCreateVirtualBlock( const VmaVirtualBlockCreateInfo *info, VmaVirtualBlock *block ) {
     blockSize = info->size; liveRanges.clear(); *block = 4244; return VK_SUCCESS;
 }
@@ -701,9 +764,33 @@ int main() {
     Frame( VK_STATIC_GEO_PROMOTE_MSEC );
     assert( VK_StaticGeo_VertexOffset( &tris[ 0 ], streamBytes ) == -1 && common->warnings == warningsBefore + 1 && buffersCreated == 1 );
 
+    // Small-BAR discrete GPU (no large HOST_VISIBLE|DEVICE_LOCAL heap): static
+    // geometry allocates pure DEVICE_LOCAL VRAM with per-slot host staging and
+    // flushes promoted ranges via VK_Device_BatchedUpload before frame submit.
+    VK_StaticGeo_Shutdown();
+    refuseBuffer = false;
+    vkCtx.largeHostVisibleDeviceLocal = false;
+    r_vkStaticGeometryDeviceLocal.value = -1;
+    stagedCopyBatches = stagedCopyRegions = stagedBarriers = uploadFlushes = 0;
+    Frame();
+    assert( VK_StaticGeo_VertexOffset( &tris[ 0 ], streamBytes ) == -1 );
+    Frame( VK_STATIC_GEO_PROMOTE_MSEC );
+    const int stagedOffset = VK_StaticGeo_VertexOffset( &tris[ 0 ], streamBytes );
+    assert( stagedOffset >= 0 && ( stagedOffset & VK_STATIC_GEO_FLAG ) != 0 );
+    assert( vkStaticGeo.deviceLocal && vkStaticGeo.mapped == nullptr );
+    assert( VK_StaticGeo_Flush() );
+    assert( stagedCopyBatches == 1 && stagedCopyRegions == 1 && stagedBarriers == 1 && uploadFlushes == 1 );
+    assert( !std::memcmp( deviceBytes.data() + ( stagedOffset & ~VK_STATIC_GEO_FLAG ), big.data(), streamBytes ) );
+    // A second frame with no new promotions submits no copy batch.
+    Frame( 16 );
+    assert( VK_StaticGeo_VertexOffset( &tris[ 0 ], streamBytes ) == stagedOffset );
+    assert( VK_StaticGeo_Flush() && stagedCopyBatches == 1 && uploadFlushes == 1 );
+    VK_StaticGeo_Shutdown();
+    vkCtx.largeHostVisibleDeviceLocal = true;
+
     std::puts( "Vulkan static geometry: promotion delay, recycled headers, retirement, exclusions, verify mode, eviction, "
                "shadow volume streams and owned index lists, surfaces' own index lists, interactions' index lists and the "
-               "front end's rule for them, and device refusal passed" );
+               "front end's rule for them, small-BAR device-local staging, and device refusal passed" );
     return 0;
 }
 '''

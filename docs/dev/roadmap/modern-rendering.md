@@ -12,7 +12,7 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 65%; 5/13 tasks closed.** PBR, temporal features and qualified shared
+**Estimate: 65%; 5/14 tasks closed.** PBR, temporal features and qualified shared
 rendering domains exist (REN-01). Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance.
@@ -32,6 +32,7 @@ diagnostics establish whole-frame ownership or production performance.
 | REN-11 — Closed | Ray-marched parallax occlusion for the PBR `heightMap` keyword on GL and Vulkan: one shared kernel, refinement, distance fade, gradient-correct sampling, optional self-shadow; every lighting pass traces the same ray (per-light, shadow-mapped, ambient, environment, probes, grids, diagnostics). The retail `Parallaxbump` stage upgrades on Vulkan. Default off with byte-identical rollback; backend parity within the flat-surface noise; cost priced at 2560x1440 ([evidence](../parallax-occlusion.md#qualification-21-november-2026)). Stock content has no parallax surface. | Linux (Mesa GL and Vulkan) and the Android emulator (GLES declines cleanly) pass. VR headset confirmation and physical Linux GPUs, macOS and Android devices belong to platform qualification; a preset decision waits for authored content. |
 | REN-12 — Partial | Depth of field on GL and Vulkan from one lens model (`DepthOfFieldCore.h`): thin-lens CoC from the view's field of view on a 36 mm sensor, autofocus with an eased pull, tile-dilated scatter-as-gather bokeh (round or bladed, highlight weighting) at half or full resolution, before motion blur and bloom. The `r_dof*` promotional camera is cheat-only with no menu entry. The game asks through `SetViewDepthOfField` (render API 38, a `renderViewDepthOfField_t`): the weapon wheel's view-weapon focus, a focused in-world GUI (a thin lens on the cursor's point, view weapon kept sharp by `VIEW_DOF_SHARP_VIEW_WEAPON`), and map scripts (`sys.setDepthOfField`, `setDepthOfFieldFocus`, `setDepthOfFieldLens`, `clearDepthOfField`, declared by the compiler on first use, state saved in the worldspawn's spawn args). The player's **Depth of Field** setting (`r_depthOfField`, SYSTEM catalog V8) gates both and is on from Enhanced up. Windows captures on both backends; `DepthOfFieldCore` native test. Priced and trimmed 25 November (performance report section 21): the game's focus spaces its gather samples, about a third off its Vulkan cost. | No declared FPS budget for this situational pass; the OpenGL saving unmeasured (no GL timer query around the pass, whole-frame time too noisy); Linux, macOS and Android (GLES declines) not run; capture-tool review of the bokeh on authored character shots; the campaign's cinematics (REN-13). |
 | REN-13 — Not started | REN-12's scripted lens is in place for cinematics to use. | Dynamic depth of field across the campaign's cinematics: engine-driven focus for cinematic cameras on stock assets first, then per-scene direction where it needs it; see the task below. |
+| REN-14 — Not started | GPU skinning (`r_gpuSkinning`, off by default) and CPU skinning both deform one bind-pose mesh per surface, so a mesh refined once at load reaches every pass unchanged. No tessellation stage exists on either backend. | Crease-aware, load-time refinement of MD5 character meshes behind an opt-in setting: original vertices fixed, hard corners, flat panels and straight edges kept exact, no seam cracks, shadows and decals following the refined surface; see the task below. |
 
 ## REN task evidence and acceptance
 
@@ -1211,3 +1212,37 @@ diagnostics establish whole-frame ownership or production performance.
   Acceptance: every stock cinematic plays with focus that follows its subject
   on GL and Vulkan, with the Depth of Field setting off restoring the original
   image, no save or script-program change, and a reviewed capture per scene.
+- [ ] **REN-14 — P3, implementation: shape-preserving mesh refinement for
+  animated characters.** Not started; the user's direction (30 November 2026).
+  Smoother NPC silhouettes (heads, shoulders, Strogg flesh) on stock assets,
+  without changing their shape. Stock characters have no displacement maps, so
+  this rounds silhouettes only; normal maps keep carrying surface detail.
+  1. Refine MD5 bind-pose meshes once at load, behind an opt-in setting that is
+     off by default: one or two levels of Phong-style subdivision, with the
+     joint weights blended for each new vertex. Every pass then sees one
+     ordinary, denser mesh: CPU and GPU skinning, shadow maps, stencil shadow
+     volumes, decals and overlays, on every backend including GLES and
+     MoltenVK.
+  2. Shape rules. Original vertices never move. New vertices are placed with
+     one welded geometric normal per position, so UV and smoothing seams
+     cannot crack; shading normals are unchanged. An edge is a crease when its
+     faces meet more sharply than a threshold (about 40-50 degrees, measured
+     from the faces rather than from authored normals, which sometimes smooth
+     a hard edge) or when its normals split. A crease is refined linearly, and
+     curvature fades to zero towards it, so hard corners, flat panels and
+     straight edges keep their exact shape. A curvature strength below 1
+     avoids bulging.
+  3. Small engine-side overrides by model or material ("keep sharp", "smooth
+     fully") for low-sided round parts the angle test misjudges, such as a
+     six-sided barrel. No new assets.
+  Hardware tessellation (a GL 4.0 or Vulkan tessellation stage) comes later,
+  only if distance-adaptive detail is wanted; GLES lacks it and MoltenVK
+  supports it awkwardly.
+  Acceptance: on GL and Vulkan, stock marines, a Strogg Grunt, a Gladiator and
+  a heavily mechanical Strogg refine with no seam cracks, with creases and
+  flat panels within a stated tolerance of the base mesh, and with decals,
+  stencil shadows and shadow maps following the refined surface. Game-side
+  bounds, traces and hit detection are unchanged. With the setting off, frames
+  match the current output byte for byte. The skinning and shadow cost of each
+  level is measured with GPU skinning on and off, and a close-up capture set is
+  reviewed.

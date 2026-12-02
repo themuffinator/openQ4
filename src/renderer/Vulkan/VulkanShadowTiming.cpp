@@ -70,13 +70,19 @@ static bool VK_ShadowGpuTiming_Available( void ) {
 }
 
 bool VK_ShadowGpuTiming_Enabled( void ) {
-	// OpenGL writes its shadow timer queries whenever r_shadowMapGpuTimerQueries
-	// is set, independently of whether a report prints this frame, so the
-	// numbers are already warm when one does. Mirror that: a handful of
-	// timestamps per view is not worth gating on the report interval.
-	return VK_ShadowGpuTiming_Available()
-		&& ( r_shadowMapGpuTimerQueries.GetBool()
-			|| r_shadowMapGpuSyncTimings.GetBool() );
+	// Match OpenGL's RB_ShadowMapGpuTimerQueriesAvailable: shadow GPU timer
+	// queries only feed r_shadowMapReport and r_shadowMapDebugOverlay. Issuing
+	// vkCmdResetQueryPool + BOTTOM_OF_PIPE timestamps unconditionally every
+	// view drains the GPU pipeline between shadow phases (especially on AMD
+	// RADV / Intel ANV) when no diagnostic consumer is active.
+	if ( !VK_ShadowGpuTiming_Available() ) {
+		return false;
+	}
+	if ( r_shadowMapGpuSyncTimings.GetBool() ) {
+		return true;
+	}
+	return r_shadowMapGpuTimerQueries.GetBool()
+		&& ( r_shadowMapReport.GetInteger() > 0 || r_shadowMapDebugOverlay.GetBool() );
 }
 
 static bool VK_ShadowGpuTiming_EnsureQueryPool( void ) {

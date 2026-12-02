@@ -6408,29 +6408,52 @@ static void SDL3_DestroyGameWindow(void) {
 }
 
 static void SDL3_UpdateNativeWindowHandles(void) {
-	SDL3_RetireNativeWindowPublication();
 #if defined(OPENQ4_SDL3_POSIX_HOST)
+	if (s_nativeWindowLive) {
+		SDL3_RetireNativeWindowPublication();
+	}
 	win32.hWnd = NULL;
 	win32.hDC = NULL;
 	// the rendering context handle is owned by the context half of the seam
 	// (renderer/OpenGL/gl_ContextSDL3.cpp); the old reverse write is gone
 	win32.hGLRC = NULL;
 #else
-	win32.hWnd = NULL;
-	win32.hDC = NULL;
-	win32.hGLRC = NULL;
-
 	if (!s_sdlWindow) {
+		if (s_nativeWindowLive || win32.hWnd != NULL) {
+			SDL3_RetireNativeWindowPublication();
+		}
+		win32.hWnd = NULL;
+		win32.hDC = NULL;
+		win32.hGLRC = NULL;
 		return;
 	}
 
 	SDL_PropertiesID props = SDL_GetWindowProperties(s_sdlWindow);
 	if (props == 0) {
+		if (s_nativeWindowLive || win32.hWnd != NULL) {
+			SDL3_RetireNativeWindowPublication();
+		}
+		win32.hWnd = NULL;
+		win32.hDC = NULL;
+		win32.hGLRC = NULL;
 		return;
 	}
 
-	win32.hWnd = (HWND)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
-	win32.hDC = (HDC)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HDC_POINTER, NULL);
+	HWND newHwnd = (HWND)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL);
+	HDC newHdc = (HDC)SDL_GetPointerProperty(props, SDL_PROP_WINDOW_WIN32_HDC_POINTER, NULL);
+	const auto newHandle = reinterpret_cast<std::uintptr_t>(newHwnd);
+	const auto newWindow = static_cast<std::uint64_t>(SDL_GetWindowID(s_sdlWindow));
+	if (s_nativeWindowLive && newHandle != 0 && newWindow != 0 &&
+		win32.hWnd == newHwnd && s_nativeInputWindow.handle == newHandle && s_nativeInputWindow.window == newWindow) {
+		win32.hDC = newHdc;
+		win32.hGLRC = NULL;
+		return;
+	}
+
+	SDL3_RetireNativeWindowPublication();
+	win32.hWnd = newHwnd;
+	win32.hDC = newHdc;
+	win32.hGLRC = NULL;
 	SDL3_PublishNativeWindowIdentity();
 #endif
 }

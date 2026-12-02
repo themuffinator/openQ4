@@ -100,6 +100,9 @@ struct Context {
     bool offscreenFrames=false;
     VkImage offscreenImages[2]{handle<VkImage>(16),handle<VkImage>(17)};
     VkImageView offscreenViews[2]{handle<VkImageView>(18),handle<VkImageView>(19)};
+    bool hdrOutput=false;
+    VkImage compositionImages[2]{handle<VkImage>(22),handle<VkImage>(23)};
+    VkImageView compositionViews[2]{handle<VkImageView>(24),handle<VkImageView>(25)};
     VkImageView depthViews[2]{};
     VkCommandBuffer uploadCommandBuffer=handle<VkCommandBuffer>(20);
     VkFence uploadFence=handle<VkFence>(21);
@@ -111,13 +114,14 @@ struct Context {
     int frameSlot=0,recordingSlot=0,swapInterval=1;
     bool strictSwapInterval=false; int strictSwapIntervalValue=0,strictSwapIntervalCvar=0;
 } vkCtx;
-struct vkRing_t { void* mapped=nullptr; int cursor=0; VmaAllocation allocation=nullptr; bool overflowWarned=false; };
+static constexpr size_t VK_VERTEX_RING_BYTES = 96u * 1024u * 1024u;
+struct vkRing_t { void* mapped=nullptr; int cursor=0; size_t capacity=VK_VERTEX_RING_BYTES; VmaAllocation allocation=nullptr; bool overflowWarned=false; bool growRequested=false; };
 struct Pipeline { VkPipeline pipeline{}; };
 struct Executor {
     bool frameOpen=false,acquireWaitPending=false,displayColorMapped=false;
     bool acquireTimedOut=false; int acquireTimeoutFrame=0;
     int frameSlot=0; uint32_t swapImageIndex=0; VkCommandBuffer cmd=handle<VkCommandBuffer>(4);
-    VkImage frameImage{}; VkImageView frameImageView{}; bool framePresentable=false,windowless=false;
+    VkImage frameImage{}; VkImageView frameImageView{}; bool framePresentable=false,windowless=false,frameHDROutput=false;
     vkRing_t vertexRings[2],indexRings[2],uniformRings[2];
     int temporalNativeWidth=0,temporalNativeHeight=0,temporalHistoryGenerationSeen=0;
     VkFormat temporalSwapchainFormat=VK_FORMAT_UNDEFINED,pipelineTargetFormat=VK_FORMAT_R8G8B8A8_UNORM;
@@ -154,10 +158,15 @@ static void VK_Device_DestroySwapchainObjects(){assert(!onRenderThread);calls.em
 static void vkDestroySurfaceKHR(VkInstance,VkSurfaceKHR,const void*){assert(!onRenderThread);}
 static VkResult vkGetPhysicalDeviceSurfaceSupportKHR(VkPhysicalDevice,uint32_t,VkSurfaceKHR,VkBool32* result){*result=VK_TRUE;return VK_SUCCESS;}
 static bool VK_Device_SurfaceExtentChanged(){return surfaceExtentChanged;}
+static bool VK_Device_HDROutputChanged(){return false;}
+static bool VK_HDROutput_RetirePipeline(){return true;}
+static VkImage VK_HDROutput_Encode(){return vkCtx.swapchainImages[vkExec.swapImageIndex];}
+static void VK_HDROutput_FinishCapture(int){}
 // The withheld-image drill (r_vkPresentationFailureTest 3) runs before each
 // acquisition; the double records that and can report a failed release.
 static bool VK_Device_ServiceWithheldImages(){++withheldCalls;return withheldOkay;}
 static void VK_ShadowMap_BeginFrame(){}
+static void VK_Ring_MaybeGrowVertexRing(int){}
 static VkResult vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice,VkSurfaceKHR,VkSurfaceCapabilitiesKHR* caps){
     std::memset(caps,0,sizeof(*caps));caps->currentExtent=surfaceExtent;return VK_SUCCESS;
 }
@@ -191,6 +200,7 @@ static VkResult vkDeviceWaitIdle(VkDevice){calls.emplace_back("idle");return idl
 static void vkDestroyPipeline(VkDevice,VkPipeline,const void*){calls.emplace_back("destroy-pipeline");}
 static VkResult vkFreeDescriptorSets(VkDevice,VkDescriptorPool,uint32_t,const VkDescriptorSet*){return VK_SUCCESS;}
 static VkResult vkWaitForFences(VkDevice,uint32_t,const VkFence*,VkBool32,uint64_t){++waitCalls;return waitResult;}
+static VkResult vkGetFenceStatus(VkDevice,VkFence){return waitResult;}
 static VkResult vkResetFences(VkDevice,uint32_t,const VkFence*){return resetFenceResult;}
 static VkResult vkResetCommandBuffer(VkCommandBuffer,VkCommandBufferResetFlags){return resetResult;}
 static VkResult vkBeginCommandBuffer(VkCommandBuffer,const VkCommandBufferBeginInfo*){return beginResult;}
@@ -471,6 +481,34 @@ int main(){
     assert(vkCtx.strictSwapInterval && r_swapInterval.value==1);
     supportedModes={VK_PRESENT_MODE_FIFO_KHR,VK_PRESENT_MODE_FIFO_RELAXED_KHR};
     assert(VK_Device_RecreateSwapchain() && snapshot().swapInterval==-1);
+    // Non-strict adaptive sync (r_swapInterval -1) must select FIFO_RELAXED when available
+    // and fall back cleanly to FIFO when unavailable.
+    reset();
+    r_swapInterval.value=-1;
+    supportedModes={VK_PRESENT_MODE_FIFO_KHR,VK_PRESENT_MODE_IMMEDIATE_KHR,VK_PRESENT_MODE_FIFO_RELAXED_KHR};
+    {
+        VkPresentModeKHR mode=VK_PRESENT_MODE_FIFO_KHR;
+        assert(VK_Device_SelectPresentMode(-1,false,mode) && mode==VK_PRESENT_MODE_FIFO_RELAXED_KHR);
+    }
+    supportedModes={VK_PRESENT_MODE_FIFO_KHR,VK_PRESENT_MODE_IMMEDIATE_KHR};
+    {
+        VkPresentModeKHR mode=VK_PRESENT_MODE_IMMEDIATE_KHR;
+        assert(VK_Device_SelectPresentMode(-1,false,mode) && mode==VK_PRESENT_MODE_FIFO_KHR);
+    }
+    // Non-blocking upload poll retires completed batches without waiting when still in flight.
+    reset();
+    vkCtx.uploadBatchInFlight=true;
+    vkCtx.numUploadBatchInFlight=1;
+    vkCtx.uploadBatchInFlightBuffers[0]=handle<VkBuffer>(77);
+    vkCtx.uploadBatchInFlightAllocations[0]=(void*)77;
+    waitResult=VK_NOT_READY;
+    const int waitsBeforePoll=waitCalls;
+    VK_Device_PollUploadBatch();
+    assert(vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==1 && waitCalls==waitsBeforePoll);
+    waitResult=VK_SUCCESS;
+    VK_Device_PollUploadBatch();
+    assert(!vkCtx.uploadBatchInFlight && vkCtx.numUploadBatchInFlight==0 && waitCalls==waitsBeforePoll+1);
+    assert(vkCtx.uploadBatchCompletedSerial==vkCtx.uploadBatchSerial);
     // GL must count only a successful actual swap, and expose queried values.
     reset();baseline=snapshot();GLimp_SwapBuffers();s=snapshot();assert(s.presentedSequence==baseline.presentedSequence+1);
     glSwapOkay=false;GLimp_SwapBuffers();assert(snapshot().presentedSequence==s.presentedSequence && snapshot().outcome==RDP_PRESENT_FAILED);
@@ -502,6 +540,7 @@ def main():
     source += method(device, "bool VK_Device_RecoverSurface( void )")
     source += method(device, "void VK_Device_CompleteThreadedRecovery( void )")
     source += method(device, "void VK_Device_WaitUploadBatch( void )")
+    source += method(device, "void VK_Device_PollUploadBatch( void )")
     source += method(device, "void VK_Device_FlushUploadBatch( void )")
     source += method(gui, "bool VK_GuiExecutor_BeginFrame( void )")
     source += method(gui, "static bool VK_GuiExecutor_SubmitFrame( bool present )")
@@ -523,7 +562,7 @@ def main():
         text = path.read_text(encoding="utf-8", errors="replace")
         for call in text.split("vkAcquireNextImageKHR(")[1:]:
             assert "UINT64_MAX" not in call.split(";", 1)[0], f"unbounded swapchain acquisition in {path.name}"
-    create = method(device, "static bool VK_Device_CreateSwapchain( void )")
+    create = method(device, "static bool VK_Device_CreateSwapchainOnce( void )")
     assert create.index("VK_Device_RequestedSwapInterval()") < create.index("VK_Device_SelectPresentMode(")
     assert "R_IsRecoverableRendererRestart() || vkCtx.strictSwapInterval" in create
     # The double above mirrors this fallback; keep them in step.
@@ -534,6 +573,10 @@ def main():
     # A hidden window's offscreen images live and die with its swapchain.
     assert "VK_Device_WindowHidden() && !r_vkHiddenWindowPresent.GetBool()" in create
     assert create.index("VK_Device_CreateDepthImages()") < create.index("VK_Device_CreateOffscreenImages()")
+    # Composite alpha and TRANSFER_DST must be capability-checked for Wayland/compositor robustness.
+    assert "caps.supportedCompositeAlpha" in create
+    assert "caps.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_DST_BIT" in create
+    assert "vkCtx.swapchainTransferDst" in create
     destroy = method(device, "static void VK_Device_DestroySwapchainObjects( void )")
     assert "VK_Device_ReleaseWithheldImages();" in destroy and "vmaDestroyImage( vkCtx.allocator, vkCtx.offscreenImages[ i ]" in destroy
     assert "vkCtx.offscreenFrames = false;" in destroy
