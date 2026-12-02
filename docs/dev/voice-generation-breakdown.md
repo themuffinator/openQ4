@@ -24,6 +24,7 @@ effects).
 | Multiplayer announcer: stock set re-voiced | 70 | 988 | required, decided 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: events found 30 November | 29 | 550 | optional, recorded 30 November | the openQ4 announcer (designed) |
 | Multiplayer announcer: Horde (in development) | 21 | 270 | required for Horde, recorded 30 November | the openQ4 announcer (designed) |
+| Multiplayer announcer: countdowns, Horde fight and gaps | 31 | 408 | required/optional, recorded 2 December | the openQ4 announcer (designed) |
 | Multiplayer quick chat | 16 | 156 | optional | a Marine and a Strogg player voice |
 | Awakening Valkaryne re-voiced | 37 (+6 sound effects) | 723 | required (2 optional), decided 28 November | the Valkaryne (designed, machine) |
 | Awakening Darnell re-voiced | 165 | 7,161 | required, decided 28 November | Darnell (designed) |
@@ -2077,6 +2078,44 @@ retakes and voice design.** Either can be cancelled after the month.
 | `horde_back_in_fight` | announcer | Back in the fight | a fallen fighter rallies |
 | `horde_last_life` | announcer | Last life | lives warning |
 | `horde_out_until_next` | announcer | You're out until the next wave | eliminated for the wave |
+
+#### Multiplayer announcer: countdowns, Horde fight and gaps (31 clips, 408 characters)
+
+Generated 2 December 2026 on the same openQ4 announcer voice (`eleven_v3`, stability `1.0` for steady calls and `0.5` for bellowed calls), alongside refreshing `stock_award_rampage` to bellowed `Rampage!`. The eight `horde_fight_*` lines share the multi-sample `no_dups` shader `oq4_announce_horde_fight`.
+
+| ID | Voice | Text | Notes |
+| --- | --- | --- | --- |
+| `match_begins_in` | announcer | Match begins in | match countdown lead-in before 3-2-1 |
+| `round_begins_in` | announcer | Round begins in | round countdown lead-in before 3-2-1 |
+| `wave_begins_in` | announcer | Wave begins in | Horde wave countdown lead-in before 3-2-1 |
+| `begins_in` | announcer | Begins in | short countdown lead-in after Round N / Wave N |
+| `play_resumes_in` | announcer | Play resumes in | pause/timeout resume countdown lead-in |
+| `prepare_your_team` | announcer | Prepare your team | team-mode match countdown callout |
+| `horde_fight_incoming` | announcer | Incoming! | Q2REX/MMREX Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_lock_and_load` | announcer | Lock and load! | Q2REX/MMREX Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_here_they_come` | announcer | Here they come! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_hold_the_line` | announcer | Hold the line! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_weapons_free` | announcer | Weapons free! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_stand_your_ground` | announcer | Stand your ground! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_survive` | announcer | Survive! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_fight_give_them_hell` | announcer | Give them hell! | Horde wave-start (`oq4_announce_horde_fight`, `no_dups`) |
+| `horde_wildcard_clone_army` | announcer | Clone Army! | Horde wildcard wave |
+| `horde_wildcard_glass_cannon` | announcer | Glass Cannon! | Horde wildcard wave |
+| `horde_wildcard_low_gravity` | announcer | Low Gravity! | Horde wildcard wave |
+| `horde_wildcard_pinball_night` | announcer | Pinball Night! | Horde wildcard wave |
+| `horde_wildcard_gauntlet_storm` | announcer | Gauntlet Storm! | Horde wildcard wave |
+| `horde_wildcard_get_over_here` | announcer | Get over here! | Horde wildcard wave |
+| `horde_extra_life` | announcer | Extra life! | Horde boss-kill extra-life reward |
+| `horde_momentum` | announcer | Momentum | Horde killstreak momentum lead-in before `number_1..20` |
+| `horde_teammate_rallied` | announcer | Teammate back in the fight | Horde squad rally notice |
+| `first_frag` | announcer | First frag! | first PvP frag of a live match |
+| `overtime_respawn` | announcer | Respawn delay increased | prolonged overtime respawn delay step-up |
+| `round_over` | announcer | Round over | neutral round-end fallback cue |
+| `name_horde` | announcer | Horde | gametype name |
+| `name_overload` | announcer | Overload | gametype name |
+| `name_harvester` | announcer | Harvester | gametype name |
+| `name_domination` | announcer | Domination | gametype name |
+| `name_attack_defend` | announcer | Attack and Defend | gametype name |
 
 #### Awakening Valkaryne re-voiced (37 clips, 6 sound effects, 723 characters)
 

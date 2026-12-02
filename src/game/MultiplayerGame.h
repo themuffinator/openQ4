@@ -352,6 +352,25 @@ enum announcerSound_t {
 	AS_HORDE_BACK_IN_FIGHT,
 	AS_HORDE_LAST_LIFE,
 	AS_HORDE_OUT_UNTIL_NEXT,
+	AS_MATCH_BEGINS_IN,
+	AS_ROUND_BEGINS_IN,
+	AS_WAVE_BEGINS_IN,
+	AS_BEGINS_IN,
+	AS_PLAY_RESUMES_IN,
+	AS_PREPARE_YOUR_TEAM,
+	AS_HORDE_FIGHT,
+	AS_HORDE_WILDCARD_CLONE_ARMY,
+	AS_HORDE_WILDCARD_GLASS_CANNON,
+	AS_HORDE_WILDCARD_LOW_GRAVITY,
+	AS_HORDE_WILDCARD_PINBALL_NIGHT,
+	AS_HORDE_WILDCARD_GAUNTLET_STORM,
+	AS_HORDE_WILDCARD_GET_OVER_HERE,
+	AS_HORDE_EXTRA_LIFE,
+	AS_HORDE_MOMENTUM,
+	AS_HORDE_TEAMMATE_RALLIED,
+	AS_FIRST_FRAG,
+	AS_OVERTIME_RESPAWN,
+	AS_ROUND_OVER,
 	// openQ4 END
 	AS_NUM_SOUNDS
 };
@@ -933,6 +952,7 @@ public:
 	void			ClearAnnouncerSounds( void );
 	void			FlushMatchPhaseAnnouncerSounds( mpGameState_t newState );
 	void			UpdateDuelQueueAnnouncements( void );
+	void			ResetFirstFragAnnounced( void ) { firstFragAnnounced = false; }
 // shouchard:  server admin stuff
 	typedef struct 
 	{
@@ -1952,6 +1972,7 @@ private:
 	int				announcedDuelContenders[ 2 ];	// server-side contender tracker for AS_NEW_CHALLENGER
 	int				announcedDuelNextUp;		// server-side queue front tracker for AS_UP_NEXT
 	bool			announcedDuelSeeded;		// suppress challenger noise on initial warmup fill
+	bool			firstFragAnnounced;			// server-side tracker for AS_FIRST_FRAG per live match
 	bool			casualTeamLocked[ TEAM_MAX ];	// openQ4 MP-12: lock/unlock on a casual server; cleared with the map
 	int				disconnectPauseSide;		// g_pauseOnDisconnect: the side that lost a player
 	int				disconnectPauseHumans;		// playing humans left on that side when its pause began

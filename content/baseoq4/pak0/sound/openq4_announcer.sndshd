@@ -1238,7 +1238,7 @@ sound oq4_mp_announce_award_combo_kill {
 }
 
 sound oq4_mp_announce_award_rampage {
-	description	"<Announcer:> Rampage"
+	description	"<Announcer:> Rampage!"
 	minDistance 40
 	maxDistance 400
 	volumeDb 0
@@ -1919,4 +1919,228 @@ sound oq4_announce_horde_out_until_next {
 	volumeDb 0
 	global
 	sound/vo/mp_openq4/horde_out_until_next.ogg
+}
+
+sound oq4_announce_match_begins_in {
+	description	"<Announcer:> Match begins in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/match_begins_in.ogg
+}
+
+sound oq4_announce_round_begins_in {
+	description	"<Announcer:> Round begins in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_begins_in.ogg
+}
+
+sound oq4_announce_wave_begins_in {
+	description	"<Announcer:> Wave begins in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/wave_begins_in.ogg
+}
+
+sound oq4_announce_begins_in {
+	description	"<Announcer:> Begins in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/begins_in.ogg
+}
+
+sound oq4_announce_play_resumes_in {
+	description	"<Announcer:> Play resumes in"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/play_resumes_in.ogg
+}
+
+sound oq4_announce_prepare_your_team {
+	description	"<Announcer:> Prepare your team"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/prepare_your_team.ogg
+}
+
+sound oq4_announce_horde_fight {
+	description	"<Announcer:> Incoming! / Lock and load! / Here they come! / Hold the line! / Weapons free! / Stand your ground! / Survive! / Give them hell!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	no_dups
+	sound/vo/mp_openq4/horde_fight_incoming.ogg
+	sound/vo/mp_openq4/horde_fight_lock_and_load.ogg
+	sound/vo/mp_openq4/horde_fight_here_they_come.ogg
+	sound/vo/mp_openq4/horde_fight_hold_the_line.ogg
+	sound/vo/mp_openq4/horde_fight_weapons_free.ogg
+	sound/vo/mp_openq4/horde_fight_stand_your_ground.ogg
+	sound/vo/mp_openq4/horde_fight_survive.ogg
+	sound/vo/mp_openq4/horde_fight_give_them_hell.ogg
+}
+
+sound oq4_announce_horde_wildcard_clone_army {
+	description	"<Announcer:> Clone Army!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_clone_army.ogg
+}
+
+sound oq4_announce_horde_wildcard_glass_cannon {
+	description	"<Announcer:> Glass Cannon!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_glass_cannon.ogg
+}
+
+sound oq4_announce_horde_wildcard_low_gravity {
+	description	"<Announcer:> Low Gravity!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_low_gravity.ogg
+}
+
+sound oq4_announce_horde_wildcard_pinball_night {
+	description	"<Announcer:> Pinball Night!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_pinball_night.ogg
+}
+
+sound oq4_announce_horde_wildcard_gauntlet_storm {
+	description	"<Announcer:> Gauntlet Storm!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_gauntlet_storm.ogg
+}
+
+sound oq4_announce_horde_wildcard_get_over_here {
+	description	"<Announcer:> Get over here!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_wildcard_get_over_here.ogg
+}
+
+sound oq4_announce_horde_extra_life {
+	description	"<Announcer:> Extra life!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_extra_life.ogg
+}
+
+sound oq4_announce_horde_momentum {
+	description	"<Announcer:> Momentum"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_momentum.ogg
+}
+
+sound oq4_announce_horde_teammate_rallied {
+	description	"<Announcer:> Teammate back in the fight"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/horde_teammate_rallied.ogg
+}
+
+sound oq4_announce_first_frag {
+	description	"<Announcer:> First frag!"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/first_frag.ogg
+}
+
+sound oq4_announce_overtime_respawn {
+	description	"<Announcer:> Respawn delay increased"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/overtime_respawn.ogg
+}
+
+sound oq4_announce_round_over {
+	description	"<Announcer:> Round over"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/round_over.ogg
+}
+
+sound oq4_announce_name_horde {
+	description	"<Announcer:> Horde"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_horde.ogg
+}
+
+sound oq4_announce_name_overload {
+	description	"<Announcer:> Overload"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_overload.ogg
+}
+
+sound oq4_announce_name_harvester {
+	description	"<Announcer:> Harvester"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_harvester.ogg
+}
+
+sound oq4_announce_name_domination {
+	description	"<Announcer:> Domination"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_domination.ogg
+}
+
+sound oq4_announce_name_attack_defend {
+	description	"<Announcer:> Attack and Defend"
+	minDistance 40
+	maxDistance 400
+	volumeDb 0
+	global
+	sound/vo/mp_openq4/name_attack_defend.ogg
 }

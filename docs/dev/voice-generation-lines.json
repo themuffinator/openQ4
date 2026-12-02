@@ -1970,9 +1970,9 @@
    "group": "Multiplayer announcer: stock set re-voiced (only for a new announcer voice)",
    "id": "stock_award_rampage",
    "voice": "announcer",
-   "text": "Rampage",
+   "text": "Rampage!",
    "tier": "required",
-   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen",
+   "notes": "re-voiced: plays in place of retail's line while the openQ4 announcer is chosen (awarded on 10 player frags without dying)",
    "shader": "mp_announce_award_rampage",
    "target": "sound/vo/mp_openq4/stock_award_rampage.ogg",
    "preset": "announcer",
@@ -2824,6 +2824,395 @@
    "notes": "eliminated for the wave",
    "shader": "announce_horde_out_until_next",
    "target": "sound/vo/mp_openq4/horde_out_until_next.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "match_begins_in",
+   "voice": "announcer",
+   "text": "Match begins in",
+   "tier": "required",
+   "notes": "match countdown lead-in before 3-2-1 (GameState.cpp COUNTDOWN and Tourney arena warmup)",
+   "shader": "announce_match_begins_in",
+   "target": "sound/vo/mp_openq4/match_begins_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "round_begins_in",
+   "voice": "announcer",
+   "text": "Round begins in",
+   "tier": "required",
+   "notes": "round countdown lead-in before 3-2-1 (RoundGameState.cpp RS_COUNTDOWN)",
+   "shader": "announce_round_begins_in",
+   "target": "sound/vo/mp_openq4/round_begins_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "wave_begins_in",
+   "voice": "announcer",
+   "text": "Wave begins in",
+   "tier": "required",
+   "notes": "Horde wave countdown lead-in before 3-2-1 (Horde.cpp RS_COUNTDOWN)",
+   "shader": "announce_wave_begins_in",
+   "target": "sound/vo/mp_openq4/wave_begins_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "begins_in",
+   "voice": "announcer",
+   "text": "Begins in",
+   "tier": "required",
+   "notes": "short countdown lead-in after Round N / Wave N when countdown window is tight",
+   "shader": "announce_begins_in",
+   "target": "sound/vo/mp_openq4/begins_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "play_resumes_in",
+   "voice": "announcer",
+   "text": "Play resumes in",
+   "tier": "required",
+   "notes": "pause/timeout resume countdown lead-in before 3-2-1 (matches #str_42772)",
+   "shader": "announce_play_resumes_in",
+   "target": "sound/vo/mp_openq4/play_resumes_in.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "prepare_your_team",
+   "voice": "announcer",
+   "text": "Prepare your team",
+   "tier": "required",
+   "notes": "team-mode match countdown callout (Quake Live / MMREX parity)",
+   "shader": "announce_prepare_your_team",
+   "target": "sound/vo/mp_openq4/prepare_your_team.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_incoming",
+   "voice": "announcer",
+   "text": "Incoming!",
+   "tier": "required",
+   "notes": "Q2REX/MMREX Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_incoming.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_lock_and_load",
+   "voice": "announcer",
+   "text": "Lock and load!",
+   "tier": "required",
+   "notes": "Q2REX/MMREX Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_lock_and_load.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_here_they_come",
+   "voice": "announcer",
+   "text": "Here they come!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_here_they_come.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_hold_the_line",
+   "voice": "announcer",
+   "text": "Hold the line!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_hold_the_line.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_weapons_free",
+   "voice": "announcer",
+   "text": "Weapons free!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_weapons_free.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_stand_your_ground",
+   "voice": "announcer",
+   "text": "Stand your ground!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_stand_your_ground.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_survive",
+   "voice": "announcer",
+   "text": "Survive!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_survive.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_fight_give_them_hell",
+   "voice": "announcer",
+   "text": "Give them hell!",
+   "tier": "required",
+   "notes": "Horde wave-start replacement for Fight! (random no_dups pool)",
+   "shader": "announce_horde_fight",
+   "target": "sound/vo/mp_openq4/horde_fight_give_them_hell.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_clone_army",
+   "voice": "announcer",
+   "text": "Clone Army!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_CLONE_ARMY)",
+   "shader": "announce_horde_wildcard_clone_army",
+   "target": "sound/vo/mp_openq4/horde_wildcard_clone_army.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_glass_cannon",
+   "voice": "announcer",
+   "text": "Glass Cannon!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_GLASS_CANNON)",
+   "shader": "announce_horde_wildcard_glass_cannon",
+   "target": "sound/vo/mp_openq4/horde_wildcard_glass_cannon.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_low_gravity",
+   "voice": "announcer",
+   "text": "Low Gravity!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_LOW_GRAVITY)",
+   "shader": "announce_horde_wildcard_low_gravity",
+   "target": "sound/vo/mp_openq4/horde_wildcard_low_gravity.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_pinball_night",
+   "voice": "announcer",
+   "text": "Pinball Night!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_PINBALL_NIGHT)",
+   "shader": "announce_horde_wildcard_pinball_night",
+   "target": "sound/vo/mp_openq4/horde_wildcard_pinball_night.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_gauntlet_storm",
+   "voice": "announcer",
+   "text": "Gauntlet Storm!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_GAUNTLET_STORM)",
+   "shader": "announce_horde_wildcard_gauntlet_storm",
+   "target": "sound/vo/mp_openq4/horde_wildcard_gauntlet_storm.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_wildcard_get_over_here",
+   "voice": "announcer",
+   "text": "Get over here!",
+   "tier": "optional",
+   "notes": "Horde wildcard wave banner (HordeDirector.h WILDCARD_GET_OVER_HERE)",
+   "shader": "announce_horde_wildcard_get_over_here",
+   "target": "sound/vo/mp_openq4/horde_wildcard_get_over_here.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_extra_life",
+   "voice": "announcer",
+   "text": "Extra life!",
+   "tier": "optional",
+   "notes": "Horde boss kill extra-life reward (#str_41469)",
+   "shader": "announce_horde_extra_life",
+   "target": "sound/vo/mp_openq4/horde_extra_life.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_momentum",
+   "voice": "announcer",
+   "text": "Momentum",
+   "tier": "optional",
+   "notes": "Horde killstreak momentum lead-in before number_1..20 (#str_41456)",
+   "shader": "announce_horde_momentum",
+   "target": "sound/vo/mp_openq4/horde_momentum.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "horde_teammate_rallied",
+   "voice": "announcer",
+   "text": "Teammate back in the fight",
+   "tier": "optional",
+   "notes": "Horde squad notice when a fallen fighter rallies (#str_41418)",
+   "shader": "announce_horde_teammate_rallied",
+   "target": "sound/vo/mp_openq4/horde_teammate_rallied.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "first_frag",
+   "voice": "announcer",
+   "text": "First frag!",
+   "tier": "optional",
+   "notes": "first PvP frag of a live match (Quake Live / MMREX parity)",
+   "shader": "announce_first_frag",
+   "target": "sound/vo/mp_openq4/first_frag.ogg",
+   "preset": "announcer",
+   "voice_settings": {
+    "stability": 0.5
+   }
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "overtime_respawn",
+   "voice": "announcer",
+   "text": "Respawn delay increased",
+   "tier": "optional",
+   "notes": "prolonged overtime respawn delay escalation (#str_41328)",
+   "shader": "announce_overtime_respawn",
+   "target": "sound/vo/mp_openq4/overtime_respawn.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "round_over",
+   "voice": "announcer",
+   "text": "Round over",
+   "tier": "optional",
+   "notes": "neutral round-end fallback cue",
+   "shader": "announce_round_over",
+   "target": "sound/vo/mp_openq4/round_over.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "name_horde",
+   "voice": "announcer",
+   "text": "Horde",
+   "tier": "optional",
+   "notes": "gametype name (completes GameTypes.cpp roster)",
+   "shader": "announce_name_horde",
+   "target": "sound/vo/mp_openq4/name_horde.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "name_overload",
+   "voice": "announcer",
+   "text": "Overload",
+   "tier": "optional",
+   "notes": "gametype name (completes GameTypes.cpp roster)",
+   "shader": "announce_name_overload",
+   "target": "sound/vo/mp_openq4/name_overload.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "name_harvester",
+   "voice": "announcer",
+   "text": "Harvester",
+   "tier": "optional",
+   "notes": "gametype name (completes GameTypes.cpp roster)",
+   "shader": "announce_name_harvester",
+   "target": "sound/vo/mp_openq4/name_harvester.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "name_domination",
+   "voice": "announcer",
+   "text": "Domination",
+   "tier": "optional",
+   "notes": "gametype name (completes GameTypes.cpp roster)",
+   "shader": "announce_name_domination",
+   "target": "sound/vo/mp_openq4/name_domination.ogg",
+   "preset": "announcer"
+  },
+  {
+   "group": "Multiplayer announcer: countdowns, Horde fight and gaps",
+   "id": "name_attack_defend",
+   "voice": "announcer",
+   "text": "Attack and Defend",
+   "tier": "optional",
+   "notes": "gametype name (completes GameTypes.cpp roster)",
+   "shader": "announce_name_attack_defend",
+   "target": "sound/vo/mp_openq4/name_attack_defend.ogg",
    "preset": "announcer"
   },
   {

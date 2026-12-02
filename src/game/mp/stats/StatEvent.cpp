@@ -94,6 +94,7 @@ void rvStatKill::RegisterInGame( rvPlayerStat* stats ) {
 	// no award processing for suicides
 	if( victimClientNum == playerClientNum ) {
 		stats[ playerClientNum ].suicides++;		
+		rvStatManager::ResetKillStreak( playerClientNum );
 		return;
 	}
 
@@ -110,6 +111,7 @@ void rvStatKill::RegisterInGame( rvPlayerStat* stats ) {
 
 	if( gameLocal.IsTeamGame() && player->team == victim->team ) {
 		teamKill = true;
+		rvStatManager::ResetKillStreak( playerClientNum );
 	}
 
 
@@ -127,11 +129,12 @@ void rvStatKill::RegisterInGame( rvPlayerStat* stats ) {
 		statManager->GiveInGameAward( IGA_EXCELLENT, playerClientNum );
 	}
 
-	// check for rampage award
-	if( !teamKill && ( gibbed && victimClientNum != playerClientNum ) && 
-		( lastKills[ 0 ] && lastKills[ 0 ]->gibbed && lastKills[ 0 ]->victimClientNum != playerClientNum ) && 
-		( lastKills[ 1 ] && lastKills[ 1 ]->gibbed && lastKills[ 1 ]->victimClientNum != playerClientNum ) ) {
+	// openQ4: Rampage medal for 10 player frags without dying (and every 10 thereafter)
+	if ( !teamKill && victimClientNum != playerClientNum && player != NULL && player->health > 0 ) {
+		const int streak = rvStatManager::IncrementKillStreak( playerClientNum );
+		if ( streak > 0 && ( streak % rvStatManager::RAMPAGE_STREAK_STEP ) == 0 ) {
 			statManager->GiveInGameAward( IGA_RAMPAGE, playerClientNum );
+		}
 	}
 
 
@@ -226,6 +229,7 @@ rvStatDeath::rvStatDeath( int t, int p, int mod ) : rvStat( t ) {
 
 void rvStatDeath::RegisterInGame( rvPlayerStat* stats ) {
 	stats[ playerClientNum ].deaths++;	
+	rvStatManager::ResetKillStreak( playerClientNum );
 }
 
 /*

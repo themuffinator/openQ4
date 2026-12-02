@@ -12,6 +12,45 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Expanded multiplayer announcer samples and 10-frag Rampage medal, 2 December 2026
+
+- **Countdown lead-in callouts (`begins in...`, `Play resumes in`, and `Prepare your team`).**
+  Generated and wired dedicated openQ4 announcer samples for match, round, Horde
+  wave, and timeout/pause resume countdowns (`Match begins in`, `Round begins in`,
+  `Wave begins in`, `Begins in`, and `Play resumes in`) ahead of `3, 2, 1`, plus
+  `Prepare your team` for team-mode match starts. Each cue keeps clean stock
+  Quake 4 fallbacks when `g_announcer 0` is selected.
+- **Randomized Q2REX/MMREX-style Horde wave-start callouts.** Replaced the
+  generic `Fight!` cue at Horde wave start with `oq4_announce_horde_fight`, a
+  multi-sample `no_dups` shader that randomly rotates across 8 Horde-specific
+  bellowed lines (`Incoming!`, `Lock and load!`, `Here they come!`, `Hold the
+  line!`, `Weapons free!`, `Stand your ground!`, `Survive!`, and `Give them
+  hell!`) without immediate repeats.
+- **Horde wildcards, momentum, extra life, rally, First Frag, and 10-frag Rampage medal.**
+  Generated and wired announcer cues for all 6 Horde Wildcard waves (`Clone Army!`,
+  `Glass Cannon!`, `Low Gravity!`, `Pinball Night!`, `Gauntlet Storm!`, `Get over
+  here!`), Horde kill-streak momentum tiers (`Momentum` + number), boss-kill
+  `Extra life!`, squadmate rally alerts (`Teammate back in the fight`), live PvP
+  `First frag!`, overtime `Respawn delay increased`, neutral `Round over`,
+  team competition series wins, and the remaining gametype names (`Horde`,
+  `Overload`, `Harvester`, `Domination`, `Attack and Defend`). Updated
+  `IsAnnouncerLeadIn` so Horde wave-kind cues and `Boss defeated` play out in
+  full without being clipped by immediate follow-up announcements. Refreshed
+  the bellowed `Rampage!` announcer sample (`oq4_mp_announce_award_rampage`) and
+  wired `IGA_RAMPAGE` to award on every 10 player frags without dying (reset on
+  death, suicide, teamkill, spectate, team switch, or match start) with arena-wide
+  audio feedback.
+- Evidence: `voice_generation_lines.py` (244 announcer takes across 237 shaders,
+  192 `announcerSound_t` cues, all 44.1 kHz mono Ogg Vorbis), `mp_match_polish_contract.py`,
+  `mp_match_flow_contract.py`, `mp_casual_match_flow_contract.py`, and
+  `repository_path_portability.py` all pass. Live staged `.install/` runs verified
+  `wave_begins_in`, non-repeating random `oq4_announce_horde_fight` clip picks
+  (`horde_fight_lock_and_load`, `horde_fight_weapons_free`, `horde_fight_hold_the_line`),
+  full non-truncated wildcard -> Horde fight playback (`2250 ms` gap),
+  `prepare_your_team` + `match_begins_in` + `play_resumes_in` in TDM,
+  `round_begins_in` in Clan Arena, `first_frag` in DM, and `g_announcer 0` stock
+  fallback behavior.
+
 ## Quake Live-style multiplayer match progression, center text, and pause polish, 2 December 2026
 
 - **Cleaner match-start, round, and timeout center text.** Match countdowns now

@@ -72,8 +72,8 @@ def check_announcer(data: dict) -> None:
     names (announcerSoundInfo[]) declared, so no event plays nothing by accident."""
     lines = [l for l in data["lines"] if l["voice"] == "announcer"]
     profile = data.get("voices", {}).get("announcer", {})
-    if len(lines) < 213 or profile.get("install") != "announcer" or profile.get("cvar") != "g_announcer":
-        fail(f"announcer: expected at least 213 lines and an announcer profile installed by g_announcer, found {len(lines)}")
+    if len(lines) < 244 or profile.get("install") != "announcer" or profile.get("cvar") != "g_announcer":
+        fail(f"announcer: expected at least 244 lines and an announcer profile installed by g_announcer, found {len(lines)}")
     # round and wave numbers are a word and a number clip, never combined clips
     ids = {l["id"] for l in lines}
     if not {"round", "wave", *(f"number_{n}" for n in range(1, 21))} <= ids or any(
@@ -83,7 +83,9 @@ def check_announcer(data: dict) -> None:
         fail(f"{ANNOUNCER_SHADERS.relative_to(ROOT)}: not installed (run elevenlabs_voice.py install --voice announcer)")
     shaders = ANNOUNCER_SHADERS.read_text(encoding="ascii")
     declared = dict(re.findall(r"^sound (\S+) \{(.*?)^\}", shaders, re.M | re.S))
+    shader_members: dict[str, list[str]] = {}
     for line in lines:
+        shader_members.setdefault(line["shader"], []).append(line["target"])
         body = declared.get(f"oq4_{line['shader']}")
         if body is None or line["target"] not in body or "global" not in body:
             fail(f"announcer {line['id']}: oq4_{line['shader']} must be declared, global, with its take")
@@ -92,6 +94,11 @@ def check_announcer(data: dict) -> None:
             fail(f"announcer {line['id']}: its take must be installed under pak0's sound/vo_english/mp_openq4/")
         if ogg_vorbis_format(take) != (44100, 1):
             fail(f"announcer {take.name}: the game's voice format is 44.1 kHz mono Ogg Vorbis")
+    for shader, targets in shader_members.items():
+        if len(targets) > 1 and "no_dups" not in declared.get(f"oq4_{shader}", ""):
+            fail(f"announcer oq4_{shader}: multi-take shaders must set no_dups for non-repeating random selection")
+    if len(shader_members.get("announce_horde_fight", [])) < 8:
+        fail("announcer oq4_announce_horde_fight: expected an assortment of at least 8 Horde wave-start lines")
     source = GAME_SOURCE.read_text(encoding="latin-1")
     table = source[source.index("idMultiplayerGame::announcerSoundInfo[] = {"):]
     table = table[:table.index("};")]
@@ -99,7 +106,7 @@ def check_announcer(data: dict) -> None:
             [f"oq4_{name}" for name in re.findall(r'AS_STOCK_AS\( "[^"]+", "([a-z0-9_]+)" \)', table)] +
             [f"oq4_announce_{name}" for name in re.findall(r'AS_OQ4\( "([a-z0-9_]+)",', table)])
     missing = sorted(set(cues) - set(declared))
-    if len(cues) < 173 or missing:
+    if len(cues) < 192 or missing:
         fail(f"{GAME_SOURCE.name}: announcer cues without an openQ4 line: {missing[:8]}")
 
 

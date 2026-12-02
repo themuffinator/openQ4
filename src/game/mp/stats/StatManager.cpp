@@ -19,6 +19,27 @@ rvStatManager*	statManager = &statManagerLocal;
 comboKillState_t rvStatManager::comboKillState[ MAX_CLIENTS ] = { CKS_NONE };
 int				rvStatManager::lastRailShot[ MAX_CLIENTS ] = { -2 };
 int				rvStatManager::lastRailShotHits[ MAX_CLIENTS ] = { 0 };
+int				rvStatManager::killStreak[ MAX_CLIENTS ] = { 0 };
+
+void rvStatManager::ResetKillStreak( int clientNum ) {
+	if ( clientNum >= 0 && clientNum < MAX_CLIENTS ) {
+		killStreak[ clientNum ] = 0;
+	}
+}
+
+int rvStatManager::IncrementKillStreak( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return 0;
+	}
+	return ++killStreak[ clientNum ];
+}
+
+int rvStatManager::GetKillStreak( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return 0;
+	}
+	return killStreak[ clientNum ];
+}
 
 inGameAwardInfo_t inGameAwardInfo[ IGA_NUM_AWARDS ] = {
 	//IGA_INVALID
@@ -358,6 +379,7 @@ void rvStatManager::Shutdown( void ) {
 		comboKillState[ q ] = CKS_NONE;
 		lastRailShot[ q ] = -2;
 		lastRailShotHits[ q ] = 0;
+		killStreak[ q ] = 0;
 	}
 }
 
@@ -375,6 +397,7 @@ void rvStatManager::BeginGame( void ) {
 		comboKillState[ q ] = CKS_NONE;
 		lastRailShot[ q ] = -2;
 		lastRailShotHits[ q ] = 0;
+		killStreak[ q ] = 0;
 	}
 }
 
@@ -410,11 +433,13 @@ void rvStatManager::ClientConnect( int clientNum ) {
 	int blockNum;
 	rvStatClientConnect* stat = statAllocator.AllocStatClientConnect( gameLocal.time, clientNum, &blockNum );
 	statQueue.Append( rvPair<rvStat*,int>( (rvStat*)stat, blockNum ) );
+	ResetKillStreak( clientNum );
 }
 
 void rvStatManager::ClientDisconnect( int clientNum ) {
 	// re-init player stats
 	playerStats[ clientNum ] = rvPlayerStat();
+	ResetKillStreak( clientNum );
 }
 
 void rvStatManager::Kill( const idPlayer* victim, const idEntity* killer, int methodOfDeath ) {
@@ -669,7 +694,7 @@ void rvStatManager::ReceiveInGameAward( const idBitMsg& msg ) {
 			StartAwardSound( player, award );
 		}
 	}
-	else if ( player && remote && ( player->GetInstance() == remote->GetInstance() ) && (award == IGA_HOLY_SHIT || award == IGA_CAPTURE || award == IGA_HUMILIATION )) {
+	else if ( player && remote && ( player->GetInstance() == remote->GetInstance() ) && (award == IGA_HOLY_SHIT || award == IGA_CAPTURE || award == IGA_HUMILIATION || award == IGA_RAMPAGE )) {
 			StartAwardSound( player, award );
 	}
 	inGameAwardHudTime = gameLocal.time;
@@ -696,7 +721,7 @@ void rvStatManager::CheckAwardQueue() {
 	awardQueue.StackPop();
 
 	if ( player ) {
-			if(!justSound || award == IGA_HOLY_SHIT || award == IGA_CAPTURE)
+			if(!justSound || award == IGA_HOLY_SHIT || award == IGA_CAPTURE || award == IGA_HUMILIATION || award == IGA_RAMPAGE)
 			{
 				StartAwardSound( player, award );
 			}
@@ -944,6 +969,7 @@ void rvStatManager::ClearStats( void ) {
 	for ( int q = 0; q < MAX_CLIENTS; ++q ) {
 		lastRailShot[ q ] = -2;
 		lastRailShotHits[ q ] = 0;
+		killStreak[ q ] = 0;
 	}
 #ifdef _XENON
 	lastFullUpdate = -50000;

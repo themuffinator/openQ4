@@ -992,25 +992,37 @@ def announcer_path(target: str) -> Path:
 
 
 def cmd_install_announcer(args, profile: dict, lines: list[dict]) -> None:
-    """Install the announcer: one oq4_<shader> declaration per line, which the game
-    plays in place of <shader> (or for an event retail never voiced) while the
-    openQ4 announcer is chosen."""
+    """Install the announcer: one oq4_<shader> declaration per shader (grouping
+    lines that share a shader into a multi-sample non-repeating declaration),
+    which the game plays in place of <shader> (or for an event retail never
+    voiced) while the openQ4 announcer is chosen."""
     processed = out_dir(args.voice) / "processed"
-    declarations = []
+    groups: dict[str, list[dict]] = {}
     for line in lines:
         if not line.get("install", True):
             continue
-        source = processed / f"{line['id']}.wav"
-        if not source.exists():
-            sys.exit(f"{source}: run process first")
-        out_path = announcer_path(line["target"])
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-        if not out_path.exists() or out_path.stat().st_mtime < source.stat().st_mtime:
-            encode_ogg(source, out_path, profile.get("ogg_quality", OGG_QUALITY))
-        text = line["text"].encode("ascii", "ignore").decode("ascii").replace('"', "'")
-        body = [f"sound oq4_{line['shader']} {{", f'\tdescription\t"<Announcer:> {text}"']
+        groups.setdefault(line["shader"], []).append(line)
+    declarations = []
+    for shader, members in groups.items():
+        targets = []
+        texts = []
+        for line in members:
+            source = processed / f"{line['id']}.wav"
+            if not source.exists():
+                sys.exit(f"{source}: run process first")
+            out_path = announcer_path(line["target"])
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            if not out_path.exists() or out_path.stat().st_mtime < source.stat().st_mtime:
+                encode_ogg(source, out_path, profile.get("ogg_quality", OGG_QUALITY))
+            targets.append(line["target"])
+            texts.append(line["text"].encode("ascii", "ignore").decode("ascii").replace('"', "'"))
+        description = " / ".join(texts)
+        body = [f"sound oq4_{shader} {{", f'\tdescription\t"<Announcer:> {description}"']
         body += [f"\t{key} {value}" if value else f"\t{key}" for key, value in ANNOUNCER_BODY]
-        body += [f"\t{line['target']}", "}"]
+        if len(targets) > 1:
+            body.append("\tno_dups")
+        body += [f"\t{target}" for target in targets]
+        body.append("}")
         declarations.append("\n".join(body))
     header = ("// The openQ4 multiplayer announcer: original audio generated with ElevenLabs\n"
               "// from the profile in docs/dev/voice-generation-lines.json and processed by\n"

@@ -224,6 +224,52 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
         "DM/Duel end-of-match audio handles ties as draws and avoids telling spectators You Lose",
     )
 
+    # New countdown lead-in cues ("begins in...", "Play resumes in", "Prepare your team"),
+    # Horde wave-start assortment + wildcards/momentum/extra-life/rally, first frag, and 10-frag Rampage medal.
+    changed = function_body(state, "void rvGameState::GameStateChanged(")
+    require("AS_MATCH_BEGINS_IN" in changed and "AS_PREPARE_YOUR_TEAM" in changed, "match countdown uses Match begins in and Prepare your team")
+    require("AS_OVERTIME_RESPAWN" in base_run, "overtime respawn delay escalation announces AS_OVERTIME_RESPAWN")
+    require("AS_ROUND_BEGINS_IN" in round_changed and "AS_BEGINS_IN" in round_changed, "round countdown uses Round begins in / Begins in")
+    require("AS_WAVE_BEGINS_IN" in horde_changed and "AS_HORDE_FIGHT" in horde_changed, "Horde uses Wave begins in and randomized AS_HORDE_FIGHT")
+    require("AS_ROUND_FIGHT" not in horde_changed, "Horde RS_ACTIVE replaces generic Fight! with AS_HORDE_FIGHT")
+
+    horde_announce = function_body(horde, "void rvHordeGameState::AnnounceWave(")
+    for wildcard_cue in (
+        "AS_HORDE_WILDCARD_CLONE_ARMY",
+        "AS_HORDE_WILDCARD_GLASS_CANNON",
+        "AS_HORDE_WILDCARD_LOW_GRAVITY",
+        "AS_HORDE_WILDCARD_PINBALL_NIGHT",
+        "AS_HORDE_WILDCARD_GAUNTLET_STORM",
+        "AS_HORDE_WILDCARD_GET_OVER_HERE",
+    ):
+        require(wildcard_cue in horde_announce, f"Horde AnnounceWave voices {wildcard_cue}")
+
+    horde_killed = function_body(horde, "void rvHordeGameState::MonsterKilled(")
+    require("AS_HORDE_MOMENTUM" in horde_killed and "AS_HORDE_EXTRA_LIFE" in horde_killed, "Horde voices momentum tier-ups and boss extra life")
+    horde_rally = function_body(horde, "void rvHordeGameState::Rally(")
+    require("AS_HORDE_TEAMMATE_RALLIED" in horde_rally, "Horde voices squadmate rally notification")
+
+    pause = function_body(mp, "void idMultiplayerGame::AnnounceCasualPauseTransitions(")
+    require("AS_PLAY_RESUMES_IN" in pause, "pause resume countdown voices Play resumes in")
+    death = function_body(mp, "void idMultiplayerGame::PlayerDeath(")
+    require("AS_FIRST_FRAG" in death, "live PvP match voices First frag!")
+
+    stat_hdr = read("src/game/mp/stats/StatManager.h")
+    stat_evt = read("src/game/mp/stats/StatEvent.cpp")
+    stat_mgr = read("src/game/mp/stats/StatManager.cpp")
+    require("RAMPAGE_STREAK_STEP = 10" in stat_hdr, "Rampage medal triggers every 10 player frags without dying")
+    kill_reg = function_body(stat_evt, "void rvStatKill::RegisterInGame(")
+    death_reg = function_body(stat_evt, "void rvStatDeath::RegisterInGame(")
+    require(
+        "rvStatManager::IncrementKillStreak( playerClientNum )" in kill_reg
+        and "RAMPAGE_STREAK_STEP" in kill_reg
+        and "GiveInGameAward( IGA_RAMPAGE, playerClientNum )" in kill_reg,
+        "rvStatKill awards IGA_RAMPAGE on 10 player frags without dying",
+    )
+    require("rvStatManager::ResetKillStreak( playerClientNum );" in death_reg, "rvStatDeath resets Rampage streak on death")
+    recv_iga = function_body(stat_mgr, "void rvStatManager::ReceiveInGameAward(")
+    require("award == IGA_RAMPAGE" in recv_iga, "ReceiveInGameAward broadcasts Rampage announcer cue in the arena")
+
 
 def main() -> None:
     check_centerprint_localization_formats()

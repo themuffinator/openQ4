@@ -308,6 +308,12 @@ public:
 	static comboKillState_t		comboKillState[ MAX_CLIENTS ];
 	static int					lastRailShot[ MAX_CLIENTS ];
 	static int					lastRailShotHits[ MAX_CLIENTS ];
+	// openQ4: per-life player frag streak for the 10-frag Rampage medal
+	static const int			RAMPAGE_STREAK_STEP = 10;
+	static int					killStreak[ MAX_CLIENTS ];
+	static void					ResetKillStreak( int clientNum );
+	static int					IncrementKillStreak( int clientNum );
+	static int					GetKillStreak( int clientNum );
 
 private:
 	idList<rvPair<rvStat*, int> >	statQueue;

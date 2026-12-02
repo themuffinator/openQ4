@@ -943,12 +943,15 @@ void rvRoundGameState::GameStateChanged( void ) {
 
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_BEGINS_IN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_BEGINS_IN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_WORD );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_MATCH_POINT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_FINAL );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_YOU_WIN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_YOU_LOSE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_DRAW );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_OVER );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_MARINES_WIN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_STROGG_WIN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_TIMES_UP );
@@ -962,6 +965,12 @@ void rvRoundGameState::GameStateChanged( void ) {
 				// "Round", then its number: the queue plays the second after the first
 				gameLocal.mpGame.ScheduleAnnouncerSound( idMultiplayerGame::AnnouncerNumber( roundNumber ), gameLocal.time );
 			}
+			const int remainingMsec = roundStateTime - gameLocal.time;
+			if ( remainingMsec >= 7500 ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_BEGINS_IN, roundStateTime - 5400 );
+			} else if ( remainingMsec >= 6800 ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_BEGINS_IN, roundStateTime - 4900 );
+			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, roundStateTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, roundStateTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, roundStateTime - 1000 );
@@ -971,6 +980,8 @@ void rvRoundGameState::GameStateChanged( void ) {
 		case RS_ACTIVE: {
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_BEGINS_IN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_BEGINS_IN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
@@ -982,6 +993,8 @@ void rvRoundGameState::GameStateChanged( void ) {
 		case RS_COMPLETE: {
 			if ( roundWinner == TEAM_NONE ) {
 				gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_DRAW, gameLocal.time );
+			} else if ( roundWinner != TEAM_MARINE && roundWinner != TEAM_STROGG ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_OVER, gameLocal.time );
 			} else if ( localPlayer->spectating && localPlayer->wantSpectate ) {
 				// openQ4: a spectator has no side; name the team that took it (an
 				// eliminated player follows the round as a spectator but keeps its side)

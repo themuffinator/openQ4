@@ -1366,14 +1366,25 @@ rvHordeGameState::AnnounceWave
 ================
 */
 void rvHordeGameState::AnnounceWave( void ) {
-	// openQ4: the announcer calls the wave's kind as it goes live, after "Fight!"
+	// openQ4: the announcer calls the wave's kind as it goes live, after the Horde start cue
 	static const announcerSound_t themeCues[ horde::THEME_COUNT ] = {
 		AS_NUM_SOUNDS, AS_HORDE_SWARM, AS_HORDE_CLOSING_IN, AS_HORDE_HEAVY_ASSAULT };
+	static const announcerSound_t wildcardCues[ horde::WILDCARD_COUNT ] = {
+		AS_NUM_SOUNDS,
+		AS_HORDE_WILDCARD_CLONE_ARMY,
+		AS_HORDE_WILDCARD_GLASS_CANNON,
+		AS_HORDE_WILDCARD_LOW_GRAVITY,
+		AS_HORDE_WILDCARD_PINBALL_NIGHT,
+		AS_HORDE_WILDCARD_GAUNTLET_STORM,
+		AS_HORDE_WILDCARD_GET_OVER_HERE };
 	if ( plan.boss >= 0 ) {
 		gameLocal.mpGame.CenterPrint( -1, "#str_41414" );
 		gameLocal.mpGame.AnnounceTo( -1, AS_HORDE_BOSS_WAVE );
 	} else if ( plan.wildcard != horde::WILDCARD_NONE && plan.wildcard < horde::WILDCARD_COUNT ) {
 		gameLocal.mpGame.CenterPrint( -1, horde::wildcardInfo[ plan.wildcard ].banner );
+		if ( wildcardCues[ plan.wildcard ] != AS_NUM_SOUNDS ) {
+			gameLocal.mpGame.AnnounceTo( -1, wildcardCues[ plan.wildcard ] );
+		}
 	} else if ( plan.theme != horde::THEME_NONE ) {
 		gameLocal.mpGame.CenterPrint( -1, horde::themeInfo[ plan.theme ].banner );
 		if ( plan.theme > horde::THEME_NONE && plan.theme < horde::THEME_COUNT && themeCues[ plan.theme ] != AS_NUM_SOUNDS ) {
@@ -4501,6 +4512,7 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 			streakProgress[ k ] = ( maxTier > 0 && momentum < maxTier ) ? ( killStreak[ k ] % step ) : step;
 			if ( momentum > prevTier && g_hordeMomentumMessages.GetBool() ) {
 				gameLocal.mpGame.CenterPrint( k, "#str_41456", idMultiplayerGame::CPARM_INT, momentum );
+				gameLocal.mpGame.AnnounceNumbered( k, AS_HORDE_MOMENTUM, momentum );
 			}
 		}
 		const int basePoints = record->boss >= 0 ? 10 : ( record->champion ? 3 : 1 );
@@ -4534,6 +4546,9 @@ void rvHordeGameState::MonsterKilled( idAI *monster, idEntity *attacker ) {
 			gameLocal.mpGame.CenterPrint( -1, "#str_41415" );
 		}
 		gameLocal.mpGame.AnnounceTo( -1, AS_HORDE_BOSS_DEFEATED );	// openQ4
+		if ( earnedExtraLife && killer != NULL ) {
+			gameLocal.mpGame.AnnounceTo( killer->entityNumber, AS_HORDE_EXTRA_LIFE );
+		}
 	}
 
 	DropReward( monster, *record, momentum );
@@ -4613,6 +4628,11 @@ void rvHordeGameState::Rally( void ) {
 	rallyCursor = ( best + 1 ) % gameLocal.numClients;
 	gameLocal.mpGame.CenterPrint( -1, "#str_41418", idMultiplayerGame::CPARM_CLIENT, best );
 	gameLocal.mpGame.AnnounceTo( best, AS_HORDE_BACK_IN_FIGHT );	// openQ4
+	for ( int i = 0; i < gameLocal.numClients; i++ ) {
+		if ( i != best && gameLocal.entities[ i ] != NULL && gameLocal.entities[ i ]->IsType( idPlayer::GetClassType() ) ) {
+			gameLocal.mpGame.AnnounceTo( i, AS_HORDE_TEAMMATE_RALLIED );
+		}
+	}
 }
 
 /*
@@ -4830,6 +4850,8 @@ void rvHordeGameState::GameStateChanged( void ) {
 				( number != AS_NUM_SOUNDS ? AS_HORDE_WAVE_WORD : AS_ROUND_PREPARE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_WAVE_BEGINS_IN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_BEGINS_IN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_WAVE_WORD );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_FINAL_WAVE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_WAVE_CLEARED );
@@ -4841,6 +4863,12 @@ void rvHordeGameState::GameStateChanged( void ) {
 			if ( waveCue == AS_HORDE_WAVE_WORD ) {
 				gameLocal.mpGame.ScheduleAnnouncerSound( number, gameLocal.time );
 			}
+			const int remainingMsec = roundStateTime - gameLocal.time;
+			if ( remainingMsec >= 7000 ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_WAVE_BEGINS_IN, roundStateTime - 5000 );
+			} else if ( remainingMsec >= 6500 ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_BEGINS_IN, roundStateTime - 4900 );
+			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, roundStateTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, roundStateTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, roundStateTime - 1000 );
@@ -4849,11 +4877,13 @@ void rvHordeGameState::GameStateChanged( void ) {
 		case RS_ACTIVE: {
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_WAVE_BEGINS_IN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_BEGINS_IN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
 			localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );
-			gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_FIGHT, gameLocal.time );
+			gameLocal.mpGame.ScheduleAnnouncerSound( AS_HORDE_FIGHT, gameLocal.time );
 			break;
 		}
 		case RS_COMPLETE: {

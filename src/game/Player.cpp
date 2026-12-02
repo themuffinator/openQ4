@@ -3572,6 +3572,7 @@ void idPlayer::ServerSpectate( bool spectate ) {
  		Spectate( spectate );
 		gameLocal.mpGame.GetGameState()->Spectate( this );
    		if ( spectate ) {
+			rvStatManager::ResetKillStreak( entityNumber );
   			SetSpectateOrigin( );
  		} 
 	}

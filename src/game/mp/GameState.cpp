@@ -317,6 +317,9 @@ void rvGameState::GameStateChanged( void ) {
 			soundSystem->SetActiveSoundWorld(true);
 			if( gameLocal.gameType != GAME_TOURNEY && previousGameState->currentState != INACTIVE ) {
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+				gameLocal.mpGame.RemoveAnnouncerSound( AS_PREPARE_YOUR_TEAM );
+				gameLocal.mpGame.RemoveAnnouncerSound( AS_MATCH_BEGINS_IN );
+				gameLocal.mpGame.RemoveAnnouncerSound( AS_BEGINS_IN );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
@@ -328,15 +331,24 @@ void rvGameState::GameStateChanged( void ) {
 				// A zero-length countdown (si_warmup 0) moves straight into GAMEON
 				// on the next frame; queuing "Prepare to fight" there would delay
 				// "Fight!" into live play.
+				const announcerSound_t prepCue = gameLocal.IsTeamGame() ? AS_PREPARE_YOUR_TEAM : AS_GENERAL_PREPARE_TO_FIGHT;
 				if ( !arenaCampaign ) {
 					if ( nextStateTime > gameLocal.time ) {
-						gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT, gameLocal.time );
+						const int remainingMsec = nextStateTime - gameLocal.time;
+						if ( remainingMsec >= 7500 ) {
+							gameLocal.mpGame.ScheduleAnnouncerSound( prepCue, gameLocal.time );
+							gameLocal.mpGame.ScheduleAnnouncerSound( AS_MATCH_BEGINS_IN, nextStateTime - 5200 );
+						} else if ( remainingMsec >= 5000 && gameLocal.mpGame.AnnouncerShader( AS_MATCH_BEGINS_IN ) != NULL ) {
+							gameLocal.mpGame.ScheduleAnnouncerSound( AS_MATCH_BEGINS_IN, Max( gameLocal.time, nextStateTime - 5200 ) );
+						} else {
+							gameLocal.mpGame.ScheduleAnnouncerSound( prepCue, gameLocal.time );
+						}
 					}
 					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, nextStateTime - 3000 );
 					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, nextStateTime - 2000 );
 					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, nextStateTime - 1000 );
 				} else if ( !gameLocal.IsRoundGameType() ) {
-					gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT, gameLocal.time );
+					gameLocal.mpGame.ScheduleAnnouncerSound( prepCue, gameLocal.time );
 				}
 			}
 			if ( arenaCampaign ) {
@@ -679,6 +691,7 @@ void rvGameState::Run( void ) {
 					overtimeAnnouncedRespawnSec = respawnDelaySec;
 					gameLocal.ServerSendChatMessage( -1, "server",
 						va( common->GetLocalizedString( "#str_41328" ), va( "%d", respawnDelaySec ) ) );
+					gameLocal.mpGame.AnnounceTo( -1, AS_OVERTIME_RESPAWN );
 				}
 			}
 			break;
@@ -726,6 +739,7 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 
 			// openQ4: warmup is never in overtime
 			StopOvertime();
+			gameLocal.mpGame.ResetFirstFragAnnounced();
 
 			// openQ4: a fresh Arena warmup (or a countdown that fell back to it)
 			// starts from an empty presentation. This is the authoritative edge:
@@ -809,6 +823,7 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 			fragLimitTimeout = 0;
 			// openQ4: a fresh match never inherits the previous one's overtime
 			StopOvertime();
+			gameLocal.mpGame.ResetFirstFragAnnounced();
 
 			// write server initial reliable messages to give everyone new base
 			for( i = 0; i < MAX_CLIENTS; i++ ) {
@@ -2402,6 +2417,7 @@ void rvTourneyGameState::GameStateChanged( void ) {
 
 		if( localPlayer && (thisArena.GetState() == AS_WARMUP) && (thisArena.GetState() != previousArena.GetState()) && localPlayer->GetArena() == thisArena.GetArenaID() ) {
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_MATCH_BEGINS_IN );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
@@ -2411,6 +2427,9 @@ void rvTourneyGameState::GameStateChanged( void ) {
 				warmupEndTime = gameLocal.time + ( gameLocal.serverInfo.GetInt( "si_countdown" ) * 1000 ) + 5000;
 			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT, gameLocal.time + 5000 );
+			if ( warmupEndTime - ( gameLocal.time + 5000 ) >= 7500 ) {
+				gameLocal.mpGame.ScheduleAnnouncerSound( AS_MATCH_BEGINS_IN, warmupEndTime - 5200 );
+			}
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_THREE, warmupEndTime - 3000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_TWO, warmupEndTime - 2000 );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_GENERAL_ONE, warmupEndTime - 1000 );
@@ -2424,6 +2443,7 @@ void rvTourneyGameState::GameStateChanged( void ) {
 		if( (thisArena.GetState() == AS_ROUND) && (thisArena.GetState() != previousArena.GetState()) ) {
   			if( localPlayer && localPlayer->GetArena() == thisArena.GetArenaID() ) {
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+				gameLocal.mpGame.RemoveAnnouncerSound( AS_MATCH_BEGINS_IN );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 				gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );

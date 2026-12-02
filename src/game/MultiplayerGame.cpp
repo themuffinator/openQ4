@@ -9548,6 +9548,18 @@ bool idMultiplayerGame::CommitCompetitionSeriesMapEvidence(
 	matchSeriesReport = reportCandidate;
 	matchSeriesLinkedSessionId = matchSession.GetSessionId();
 	matchSeriesAwaitingMapSession = false;
+	if ( gameLocal.IsTeamGame() && matchSeries.GetState() == MP_SERIES_COMPLETE ) {
+		const int compWinner = ( matchSeries.GetWins( 0 ) > matchSeries.GetWins( 1 ) ) ? 0 :
+			( matchSeries.GetWins( 1 ) > matchSeries.GetWins( 0 ) ? 1 : -1 );
+		if ( compWinner >= 0 && compWinner < MP_SERIES_SIDE_COUNT ) {
+			const int teamWinner = matchSeriesGameSideForCompetition[ compWinner ];
+			if ( teamWinner == TEAM_MARINE ) {
+				AnnounceTo( -1, AS_SERIES_MARINES_WIN );
+			} else if ( teamWinner == TEAM_STROGG ) {
+				AnnounceTo( -1, AS_SERIES_STROGG_WIN );
+			}
+		}
+	}
 	return true;
 }
 
@@ -10979,6 +10991,7 @@ void idMultiplayerGame::Clear() {
 	announcedDuelContenders[ 1 ] = -1;
 	announcedDuelNextUp = -1;
 	announcedDuelSeeded = false;
+	firstFragAnnounced = false;
 	disconnectPauseSide = MP_MATCH_SIDE_NONE;
 	abortCheckAfterPause = false;
 	clientMatchView.Clear();
@@ -13704,6 +13717,18 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 	}
 	
 	SendDeathMessage( killer, dead, methodOfDeath, killer ? killer->PowerUpActive( POWERUP_QUADDAMAGE ) : false );
+
+	// openQ4: call first frag of a live PvP match (Quake Live / MMREX parity)
+	if ( !firstFragAnnounced && killer != NULL && killer != dead &&
+		!MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) &&
+		!( gameLocal.IsTeamGame() && killer->team == dead->team ) &&
+		gameState != NULL &&
+		( gameState->GetMPGameState() == GAMEON || gameState->GetMPGameState() == SUDDENDEATH ) &&
+		( gameLocal.gameType != GAME_TOURNEY ||
+			static_cast< rvTourneyGameState * >( gameState )->GetArena( killer->GetArena() ).GetState() != AS_WARMUP ) ) {
+		firstFragAnnounced = true;
+		AnnounceTo( -1, AS_FIRST_FRAG );
+	}
 
 	statManager->Kill( dead, killer, methodOfDeath );
 
@@ -25029,13 +25054,23 @@ void idMultiplayerGame::AnnounceMercyRule( int winningTeam ) {
 ================
 idMultiplayerGame::IsAnnouncerLeadIn
 
-openQ4: "Round" and "Wave" lead into a number sent straight after them.  A sent
-cue may be cut short by the next one; these must not be, or the number would
-cut the word.
+openQ4: cues that immediately precede a paired follow-up ("Round"/"Wave"/
+"Momentum" before a number, Horde wave-kind cues before AS_HORDE_FIGHT, and
+"Boss defeated" before "Extra life!").  A sent cue may be cut short by the
+next one; these must play out in full before the follow-up starts.
 ================
 */
 bool idMultiplayerGame::IsAnnouncerLeadIn( int sound ) {
-	return ( sound == AS_ROUND_WORD || sound == AS_HORDE_WAVE_WORD );
+	return ( sound == AS_ROUND_WORD ||
+		sound == AS_HORDE_WAVE_WORD ||
+		sound == AS_HORDE_MOMENTUM ||
+		sound == AS_HORDE_BOSS_WAVE ||
+		sound == AS_HORDE_BOSS_DEFEATED ||
+		sound == AS_HORDE_CHAMPION ||
+		sound == AS_HORDE_SWARM ||
+		sound == AS_HORDE_CLOSING_IN ||
+		sound == AS_HORDE_HEAVY_ASSAULT ||
+		( sound >= AS_HORDE_WILDCARD_CLONE_ARMY && sound <= AS_HORDE_WILDCARD_GET_OVER_HERE ) );
 }
 
 /*
@@ -25668,7 +25703,7 @@ void idMultiplayerGame::AnnounceCasualPauseTransitions( void ) {
 		}
 	} else if ( resumeSecondChanged ) {
 		if ( stateChanged && resumeSeconds >= 5 ) {
-			AnnounceTo( -1, AS_GENERAL_PREPARE_TO_FIGHT );
+			AnnounceTo( -1, AS_PLAY_RESUMES_IN );
 		}
 		if ( resumeSeconds == 3 ) {
 			AnnounceTo( -1, AS_GENERAL_THREE );
@@ -27847,6 +27882,7 @@ void idMultiplayerGame::SwitchToTeam( int clientNum, int oldteam, int newteam ) 
 	// second obituary feed.  The victim already gets told directly.
 	if ( !gameLocal.isClient && newteam >= 0 &&
 		 !MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) ) {
+		rvStatManager::ResetKillStreak( clientNum );
 		// clients might not have userinfo of joining client at this point, so
 		// send down the player's name
 		idPlayer *p = static_cast<idPlayer *>( gameLocal.entities[ clientNum ] );
@@ -28654,6 +28690,12 @@ end-of-match or forfeit/mercy lines already queued for the new phase.
 */
 void idMultiplayerGame::FlushMatchPhaseAnnouncerSounds( mpGameState_t newState ) {
 	RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+	RemoveAnnouncerSound( AS_PREPARE_YOUR_TEAM );
+	RemoveAnnouncerSound( AS_MATCH_BEGINS_IN );
+	RemoveAnnouncerSound( AS_ROUND_BEGINS_IN );
+	RemoveAnnouncerSound( AS_WAVE_BEGINS_IN );
+	RemoveAnnouncerSound( AS_BEGINS_IN );
+	RemoveAnnouncerSound( AS_PLAY_RESUMES_IN );
 	RemoveAnnouncerSound( AS_GENERAL_THREE );
 	RemoveAnnouncerSound( AS_GENERAL_TWO );
 	RemoveAnnouncerSound( AS_GENERAL_ONE );
@@ -29385,6 +29427,25 @@ const announcerSoundInfo_t idMultiplayerGame::announcerSoundInfo[] = {
 	AS_OQ4( "horde_back_in_fight", AS_NO_FALLBACK ),					// AS_HORDE_BACK_IN_FIGHT
 	AS_OQ4( "horde_last_life", AS_NO_FALLBACK ),						// AS_HORDE_LAST_LIFE
 	AS_OQ4( "horde_out_until_next", AS_NO_FALLBACK ),					// AS_HORDE_OUT_UNTIL_NEXT
+	AS_OQ4( "match_begins_in", AS_NO_FALLBACK ),						// AS_MATCH_BEGINS_IN
+	AS_OQ4( "round_begins_in", AS_NO_FALLBACK ),						// AS_ROUND_BEGINS_IN
+	AS_OQ4( "wave_begins_in", AS_NO_FALLBACK ),							// AS_WAVE_BEGINS_IN
+	AS_OQ4( "begins_in", AS_NO_FALLBACK ),								// AS_BEGINS_IN
+	AS_OQ4( "play_resumes_in", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_PLAY_RESUMES_IN
+	AS_OQ4( "prepare_your_team", AS_GENERAL_PREPARE_TO_FIGHT ),			// AS_PREPARE_YOUR_TEAM
+	AS_OQ4( "horde_fight", AS_GENERAL_FIGHT ),							// AS_HORDE_FIGHT
+	AS_OQ4( "horde_wildcard_clone_army", AS_NO_FALLBACK ),				// AS_HORDE_WILDCARD_CLONE_ARMY
+	AS_OQ4( "horde_wildcard_glass_cannon", AS_NO_FALLBACK ),			// AS_HORDE_WILDCARD_GLASS_CANNON
+	AS_OQ4( "horde_wildcard_low_gravity", AS_NO_FALLBACK ),				// AS_HORDE_WILDCARD_LOW_GRAVITY
+	AS_OQ4( "horde_wildcard_pinball_night", AS_NO_FALLBACK ),			// AS_HORDE_WILDCARD_PINBALL_NIGHT
+	AS_OQ4( "horde_wildcard_gauntlet_storm", AS_NO_FALLBACK ),			// AS_HORDE_WILDCARD_GAUNTLET_STORM
+	AS_OQ4( "horde_wildcard_get_over_here", AS_NO_FALLBACK ),			// AS_HORDE_WILDCARD_GET_OVER_HERE
+	AS_OQ4( "horde_extra_life", AS_NO_FALLBACK ),						// AS_HORDE_EXTRA_LIFE
+	AS_OQ4( "horde_momentum", AS_NO_FALLBACK ),							// AS_HORDE_MOMENTUM
+	AS_OQ4( "horde_teammate_rallied", AS_NO_FALLBACK ),					// AS_HORDE_TEAMMATE_RALLIED
+	AS_OQ4( "first_frag", AS_NO_FALLBACK ),								// AS_FIRST_FRAG
+	AS_OQ4( "overtime_respawn", AS_NO_FALLBACK ),						// AS_OVERTIME_RESPAWN
+	AS_OQ4( "round_over", AS_NO_FALLBACK ),								// AS_ROUND_OVER
 };
 
 #undef AS_STOCK
