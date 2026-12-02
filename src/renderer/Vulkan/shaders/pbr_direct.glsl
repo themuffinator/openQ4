@@ -24,6 +24,7 @@ bool gPBRParallax = false;
 vec4 gPBRParallaxHit = vec4(0.0);
 vec4 gPBRParallaxParams = vec4(0.0);
 float gPBRBlendWeight = 1.0;
+float gPBRNormalLength = 1.0;
 vec2 gPBRBumpDx, gPBRBumpDy, gPBRAlbedoDx, gPBRAlbedoDy, gPBRDataDx, gPBRDataDy;
 
 // The retail guide keeps its height in the red channel of the RXGB bump
@@ -181,7 +182,8 @@ float PBRTransparentAlpha(vec2 albedoTexCoord) {
     return clamp(PBRAlbedoTexture(diffuseMap, albedoTexCoord).a * pc.a.w, 0.0, 1.0);
 }
 
-vec3 PBRDecodeNormalSample(vec4 value, int encoding, float scale) {
+vec3 PBRDecodeNormalSample(vec4 value, int encoding, float scale, out float rawLen) {
+    rawLen = 1.0;
     if (encoding == 0) {
         return vec3(0.0, 0.0, 1.0);
     }
@@ -190,7 +192,9 @@ vec3 PBRDecodeNormalSample(vec4 value, int encoding, float scale) {
         vec2 xy = (value.rg * 2.0 - 1.0) * scale;
         normal = vec3(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
     } else {
-        normal = (encoding == 3 ? value.rgb : value.agb) * 2.0 - 1.0;
+        vec3 raw = (encoding == 3 ? value.rgb : value.agb) * 2.0 - 1.0;
+        rawLen = mix(1.0, min(length(raw), 1.0), clamp(scale, 0.0, 1.0));
+        normal = raw;
         normal.xy *= scale;
     }
     float lengthSquared = dot(normal, normal);
@@ -200,15 +204,20 @@ vec3 PBRDecodeNormalSample(vec4 value, int encoding, float scale) {
 
 vec3 PBRDirectNormal(vec2 texCoord) {
     int encoding = int(pc.c.y + 0.5);
-    vec3 n0 = PBRDecodeNormalSample(PBRBumpTexture(bumpMap, texCoord), encoding, pc.d.w);
+    float len0;
+    vec3 n0 = PBRDecodeNormalSample(PBRBumpTexture(bumpMap, texCoord), encoding, pc.d.w, len0);
 #ifdef VK_PBR_BLEND_LAYER
     int flags = int(pc.c.x + 0.5);
     int blendEncoding = (flags >> 8) & 3;
+    float len1;
     vec3 n1 = PBRDecodeNormalSample(PBRBumpTexture(blendNormalMap, texCoord),
-        blendEncoding, inter.flatDiffuseParams.z);
+        blendEncoding, inter.flatDiffuseParams.z, len1);
     float w = PBRBlendFactor(vSpecularTexCoord);
-    return SafeNormalize(mix(n1, n0, w));
+    vec3 blended = mix(n1, n0, w);
+    gPBRNormalLength = min(mix(len1, len0, w), min(length(blended), 1.0));
+    return SafeNormalize(blended);
 #else
+    gPBRNormalLength = len0;
     return n0;
 #endif
 }
@@ -349,6 +358,7 @@ vec3 EvaluatePBRDirect(vec3 localNormal, vec2 albedoTexCoord,
     if (pc.c.w > 0.5) {
         roughness = PBRFilteredRoughness(roughness,
             0.5 * (dot(normalDx, normalDx) + dot(normalDy, normalDy)));
+        roughness = PBRToksvigRoughness(roughness, gPBRNormalLength);
     }
     vec3 viewDir = SafeNormalize(vViewVector);
     if (pc.a.z > 0.5) {

@@ -289,9 +289,10 @@ using GLbitfield=unsigned;using GLclampf=float;using GLfloat=float;
 #define ID_INLINE inline
 template<class T> T Max(T a,T b){return std::max(a,b);}
 enum : unsigned {GL_FALSE=0,GL_TRUE=1,GL_POLYGON_BIT=0x8,GL_DEPTH_BUFFER_BIT=0x100,GL_STENCIL_BUFFER_BIT=0x400,GL_VIEWPORT_BIT=0x800,
-    GL_ENABLE_BIT=0x2000,GL_COLOR_BUFFER_BIT=0x4000,GL_SCISSOR_BIT=0x80000,GL_ALL_ATTRIB_BITS=0xFFFFFFFFu,
+    GL_ENABLE_BIT=0x2000,GL_COLOR_BUFFER_BIT=0x4000,GL_SCISSOR_BIT=0x80000,GL_MULTISAMPLE_BIT=0x20000000u,GL_ALL_ATTRIB_BITS=0xFFFFFFFFu,
     GL_CULL_FACE=0x0B44,GL_DEPTH_TEST=0x0B71,GL_STENCIL_TEST=0x0B90,GL_VIEWPORT=0x0BA2,GL_BLEND=0x0BE2,GL_SCISSOR_BOX=0x0C10,
-    GL_SCISSOR_TEST=0x0C11,GL_COLOR_CLEAR_VALUE=0x0C22,GL_MAX_VIEWPORT_DIMS=0x0D3A,GL_TEXTURE_2D=0x0DE1,GL_ARRAY_BUFFER_BINDING_ARB=0x8894};
+    GL_SCISSOR_TEST=0x0C11,GL_COLOR_CLEAR_VALUE=0x0C22,GL_MAX_VIEWPORT_DIMS=0x0D3A,GL_TEXTURE_2D=0x0DE1,
+    GL_SAMPLE_ALPHA_TO_COVERAGE=0x809E,GL_ARRAY_BUFFER_BINDING_ARB=0x8894};
 enum {CVAR_RENDERER=1,CVAR_INTEGER=2};
 struct idCmdSystem {template<int,int> static void ArgCompletion_Integer(){}};
 struct idCVar {
@@ -308,11 +309,12 @@ struct idVertexCache {
     static void InvalidateBufferBindings(){cacheKnows=false;++cacheInvalidations;}
 };
 // the driver
-struct DriverState {bool blend=false,scissorTest=false,stencil=false,cull=false,depth=false,texture=false;int scissor[4]={0,0,640,480},viewport[4]={0,0,640,480};float clear[4]={0,0,0,0};};
+struct DriverState {bool blend=false,scissorTest=false,stencil=false,cull=false,depth=false,alphaToCoverage=false,texture=false;int scissor[4]={0,0,640,480},viewport[4]={0,0,640,480};float clear[4]={0,0,0,0};};
 static DriverState driver;static DriverState driverStack[64];static GLbitfield driverMask[64];static int driverDepth=0;
 static unsigned arrayBuffer=0;static int queries=0;
 static bool* driverEnable(GLenum cap){switch(cap){case GL_BLEND:return &driver.blend;case GL_SCISSOR_TEST:return &driver.scissorTest;
-    case GL_STENCIL_TEST:return &driver.stencil;case GL_CULL_FACE:return &driver.cull;case GL_DEPTH_TEST:return &driver.depth;default:return &driver.texture;}}
+    case GL_STENCIL_TEST:return &driver.stencil;case GL_CULL_FACE:return &driver.cull;case GL_DEPTH_TEST:return &driver.depth;
+    case GL_SAMPLE_ALPHA_TO_COVERAGE:return &driver.alphaToCoverage;default:return &driver.texture;}}
 static void glEnable(GLenum cap){*driverEnable(cap)=true;}
 static void glDisable(GLenum cap){*driverEnable(cap)=false;}
 static GLboolean glIsEnabled(GLenum cap){++queries;return *driverEnable(cap)?GL_TRUE:GL_FALSE;}
@@ -326,6 +328,7 @@ static void glPopAttrib(){assert(driverDepth>0);const DriverState& s=driverStack
     if(m&(GL_ENABLE_BIT|GL_STENCIL_BUFFER_BIT))driver.stencil=s.stencil;
     if(m&(GL_ENABLE_BIT|GL_POLYGON_BIT))driver.cull=s.cull;
     if(m&(GL_ENABLE_BIT|GL_DEPTH_BUFFER_BIT))driver.depth=s.depth;
+    if(m&(GL_ENABLE_BIT|GL_MULTISAMPLE_BIT))driver.alphaToCoverage=s.alphaToCoverage;
     if(m&GL_ENABLE_BIT)driver.texture=s.texture;
     if(m&GL_SCISSOR_BIT)std::memcpy(driver.scissor,s.scissor,sizeof(s.scissor));
     if(m&GL_VIEWPORT_BIT)std::memcpy(driver.viewport,s.viewport,sizeof(s.viewport));
@@ -354,9 +357,11 @@ int main(){
     assert(box(GL_VIEWPORT,0,0,640,480) && queries==3);assert(clear(0,0,0,0) && queries==4);assert(clear(0,0,0,0) && queries==4);
     // What the renderer sets is answered without the driver.
     queries=0;
-    glEnable(GL_SCISSOR_TEST);glEnable(GL_STENCIL_TEST);glEnable(GL_CULL_FACE);glEnable(GL_DEPTH_TEST);glEnable(GL_BLEND);glDisable(GL_STENCIL_TEST);
+    glEnable(GL_SCISSOR_TEST);glEnable(GL_STENCIL_TEST);glEnable(GL_CULL_FACE);glEnable(GL_DEPTH_TEST);glEnable(GL_BLEND);glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);glDisable(GL_STENCIL_TEST);
     assert(glIsEnabled(GL_SCISSOR_TEST)==GL_TRUE && glIsEnabled(GL_STENCIL_TEST)==GL_FALSE && glIsEnabled(GL_CULL_FACE)==GL_TRUE
-        && glIsEnabled(GL_DEPTH_TEST)==GL_TRUE && glIsEnabled(GL_BLEND)==GL_TRUE);
+        && glIsEnabled(GL_DEPTH_TEST)==GL_TRUE && glIsEnabled(GL_BLEND)==GL_TRUE && glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE)==GL_TRUE);
+    glPushAttrib(GL_MULTISAMPLE_BIT);glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);assert(glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE)==GL_FALSE);glPopAttrib();
+    assert(glIsEnabled(GL_SAMPLE_ALPHA_TO_COVERAGE)==GL_TRUE && driver.alphaToCoverage);
     glScissor(10,20,300,200);glViewport(5,6,1280,720);glClearColor(0.25f,0.5f,0.75f,1.0f);
     assert(box(GL_SCISSOR_BOX,10,20,300,200) && box(GL_VIEWPORT,5,6,1280,720) && clear(0.25f,0.5f,0.75f,1.0f));
     assert(queries==0 && driver.scissorTest && driver.blend && !driver.stencil && driver.viewport[2]==1280);

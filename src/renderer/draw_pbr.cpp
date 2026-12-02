@@ -186,6 +186,7 @@ static const char *glPBRVertexLibrary =
 	"varying vec3 vPBRTangent1;\n" \
 	"varying vec3 vPBRNormal;\n" \
 	"float gPBRBlendWeight;\n" \
+	"float gPBRNormalLength;\n" \
 	"vec3 PBRSafeNormalize( vec3 value ) {\n" \
 	"	return value * inversesqrt( max( dot( value, value ), 1.0e-8 ) );\n" \
 	"}\n" \
@@ -214,8 +215,9 @@ static const char *glPBRVertexLibrary =
 	"		? clamp( PBR_ALBEDO_TEXTURE( uDiffuseMap, vDiffuseTexCoord ).a * uPBRTransparent.x, 0.0, 1.0 ) : 0.0;\n" \
 	"}\n" \
 	/* 0 flat, 1 Quake 4 AGB, 2 tangent RG, 3 tangent XYZ (pbrNormalFormat_t + 1) */ \
-	"vec3 PBRDecodeNormal( vec4 value, float rawEncoding, float scale ) {\n" \
+	"vec3 PBRDecodeNormalEx( vec4 value, float rawEncoding, float scale, out float rawLen ) {\n" \
 	"	float encoding = floor( rawEncoding + 0.5 );\n" \
+	"	rawLen = 1.0;\n" \
 	"	if ( encoding < 0.5 ) {\n" \
 	"		return vec3( 0.0, 0.0, 1.0 );\n" \
 	"	}\n" \
@@ -224,18 +226,25 @@ static const char *glPBRVertexLibrary =
 	"		vec2 xy = ( value.rg * 2.0 - 1.0 ) * scale;\n" \
 	"		normal = vec3( xy, sqrt( max( 1.0 - dot( xy, xy ), 0.0 ) ) );\n" \
 	"	} else {\n" \
-	"		normal = ( encoding > 2.5 ? value.rgb : value.agb ) * 2.0 - 1.0;\n" \
+	"		vec3 raw = ( encoding > 2.5 ? value.rgb : value.agb ) * 2.0 - 1.0;\n" \
+	"		rawLen = mix( 1.0, min( length( raw ), 1.0 ), clamp( scale, 0.0, 1.0 ) );\n" \
+	"		normal = raw;\n" \
 	"		normal.xy *= scale;\n" \
 	"	}\n" \
 	"	float lengthSquared = dot( normal, normal );\n" \
 	"	return lengthSquared > 1.0e-8 ? normal * inversesqrt( lengthSquared ) : vec3( 0.0, 0.0, 1.0 );\n" \
 	"}\n" \
 	"vec3 PBRMappedNormal( vec2 texCoord, float blendW ) {\n" \
-	"	vec3 n0 = PBRDecodeNormal( PBR_BUMP_TEXTURE( uBumpMap, texCoord ), uPBRMode.x, uPBRMaterial.z );\n" \
+	"	float len0;\n" \
+	"	vec3 n0 = PBRDecodeNormalEx( PBR_BUMP_TEXTURE( uBumpMap, texCoord ), uPBRMode.x, uPBRMaterial.z, len0 );\n" \
 	"	if ( uPBRBlend.x > 0.5 ) {\n" \
-	"		vec3 n1 = PBRDecodeNormal( PBR_BUMP_TEXTURE( uPBRAOMap, texCoord ), uPBRBlend.y, uPBRBlendMaterial.z );\n" \
-	"		return PBRSafeNormalize( mix( n1, n0, blendW ) );\n" \
+	"		float len1;\n" \
+	"		vec3 n1 = PBRDecodeNormalEx( PBR_BUMP_TEXTURE( uPBRAOMap, texCoord ), uPBRBlend.y, uPBRBlendMaterial.z, len1 );\n" \
+	"		vec3 blended = mix( n1, n0, blendW );\n" \
+	"		gPBRNormalLength = min( mix( len1, len0, blendW ), min( length( blended ), 1.0 ) );\n" \
+	"		return PBRSafeNormalize( blended );\n" \
 	"	}\n" \
+	"	gPBRNormalLength = len0;\n" \
 	"	return n0;\n" \
 	"}\n" \
 	"vec3 PBRObjectNormal( vec2 texCoord, float blendW ) {\n" \
@@ -377,6 +386,7 @@ static void RB_GLPBR_BuildFragmentLibrary( void ) {
 		"	vec3 normalDy = dFdy( objectNormal );\n"
 		"	if ( uPBRMode.z > 0.5 ) {\n"
 		"		roughness = PBRFilteredRoughness( roughness, 0.5 * ( dot( normalDx, normalDx ) + dot( normalDy, normalDy ) ) );\n"
+		"		roughness = PBRToksvigRoughness( roughness, gPBRNormalLength );\n"
 		"	}\n"
 		"	vec3 viewDir = PBRSafeNormalize( vViewVector );\n"
 		"	if ( uPBRMode.w > 0.5 ) {\n"
@@ -1039,6 +1049,7 @@ static const char *RB_GLPBR_EnvironmentFragment( void ) {
 		"	vec3 dx = dFdx( objectNormal ), dy = dFdy( objectNormal );\n"
 		"	if ( uPBRMode.z > 0.5 ) {\n"
 		"		roughness = PBRFilteredRoughness( roughness, 0.5 * ( dot( dx, dx ) + dot( dy, dy ) ) );\n"
+		"		roughness = PBRToksvigRoughness( roughness, gPBRNormalLength );\n"
 		"	}\n"
 		"	vec3 n = PBREnvironmentWorld( objectNormal );\n"
 		"	vec3 v = PBREnvironmentWorld( vViewVector );\n"
@@ -1960,8 +1971,19 @@ void RB_GLPBR_DrawEnvironment( const drawSurf_t *surf ) {
 		return;
 	}
 	const int previousTmu = backEnd.glState.currenttmu;
+	// The depth prepass already established per-sample coverage for perforated
+	// surfaces (GLS_DEPTHFUNC_EQUAL inherits it). Environment and diagnostic
+	// draws emit alpha = 0 for non-translucent surfaces, which would discard
+	// every MSAA sample if GL_SAMPLE_ALPHA_TO_COVERAGE stayed enabled.
+	const bool alphaToCoverage = glIsEnabled( GL_SAMPLE_ALPHA_TO_COVERAGE ) != GL_FALSE;
+	if ( alphaToCoverage ) {
+		glDisable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+	}
 	RB_GLPBR_EnvironmentPass( surf, material, ac, diagnostic, false, 0.0f,
 		GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_EQUAL, grid );
+	if ( alphaToCoverage ) {
+		glEnable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+	}
 	// The ambient walk set the fixed-function texcoord pointer for its stages.
 	glTexCoordPointer( 2, GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_ST_OFFSET ) );
 	if ( previousTmu >= 0 ) {
@@ -2120,6 +2142,12 @@ bool RB_GLPBR_DrawEmissionStage( const drawSurf_t *surf, int stageIndex ) {
 	}
 
 	const int previousTmu = backEnd.glState.currenttmu;
+	// Perforated surfaces already inherit their MSAA sample mask from the
+	// depth prepass; do not re-mask emission coverage via alpha-to-coverage.
+	const bool alphaToCoverage = glIsEnabled( GL_SAMPLE_ALPHA_TO_COVERAGE ) != GL_FALSE;
+	if ( alphaToCoverage ) {
+		glDisable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+	}
 	// The classic glow stage's own blend, depth and mask state.
 	GL_State( stage->drawStateBits );
 	glDisable( GL_VERTEX_PROGRAM_ARB );
@@ -2141,6 +2169,9 @@ bool RB_GLPBR_DrawEmissionStage( const drawSurf_t *surf, int stageIndex ) {
 	glDisableVertexAttribArrayARB( 8 );
 
 	RB_GLPBR_ReleaseProgramState();
+	if ( alphaToCoverage ) {
+		glEnable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+	}
 	glTexCoordPointer( 2, GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_ST_OFFSET ) );
 	if ( previousTmu >= 0 ) {
 		GL_SelectTexture( previousTmu );

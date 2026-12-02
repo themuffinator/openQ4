@@ -354,6 +354,14 @@ int main() {
             previous=filtered;
         }
         Require(kernel::PBRFilteredRoughness(r,0.1f)==kernel::PBRFilteredRoughness(r,10),"specular AA footprint cap");
+        Require(std::fabs(kernel::PBRToksvigRoughness(r, 1.0f) - r) < 1e-7f, "Toksvig preserves unit normal");
+        Require(std::fabs(kernel::PBRToksvigRoughness(r, 0.99f) - r) < 1e-7f, "Toksvig preserves quantized flat normal");
+        float toksvigPrev = r;
+        for (float len : {0.95f, 0.85f, 0.70f, 0.50f, 0.25f}) {
+            const float filtered = kernel::PBRToksvigRoughness(r, len);
+            Require(filtered >= toksvigPrev && filtered <= 1.0f, "Toksvig widens monotonically without overflow");
+            toksvigPrev = filtered;
+        }
     }
 
     for (float r : roughnesses) {

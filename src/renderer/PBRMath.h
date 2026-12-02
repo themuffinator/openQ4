@@ -23,6 +23,19 @@ OPENQ4_PBR_INLINE float PBRFilteredRoughness(float perceptualRoughness, float no
     float kernel = PBRClamp(2.0 * normalVariance, 0.0, 0.18); \
     return sqrt(sqrt(PBRClamp(alpha * alpha + kernel, 0.0, 1.0))); \
 } \
+/* Sub-pixel normal variance from filtered normal-map length (Toksvig 2005): \
+   mipmapping and bilinear filtering shorten averaged XYZ normals below unit \
+   length wherever micro-detail turns; folding that shortfall into GGX slope \
+   variance suppresses specular aliasing on beveled and distant metals. A    \
+   small quantization margin keeps flat 8-bit/BC7 normals unchanged. */      \
+OPENQ4_PBR_INLINE float PBRToksvigRoughness(float perceptualRoughness, float normalLength) { \
+    float r = PBRRoughness(perceptualRoughness); \
+    float len = PBRClamp(normalLength, 0.05, 1.0); \
+    float variance = (1.0 - len) / len - 0.015; \
+    if (variance <= 0.0) { return r; } \
+    float alpha = r * r; \
+    return sqrt(sqrt(PBRClamp(alpha * alpha + variance, 0.0, 1.0))); \
+} \
 OPENQ4_PBR_INLINE float PBRSRGBToLinear(float value) { \
     float x = PBRClamp(value, 0.0, 1.0); \
     return x <= 0.04045 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4); \

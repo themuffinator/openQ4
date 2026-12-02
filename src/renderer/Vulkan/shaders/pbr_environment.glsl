@@ -97,6 +97,7 @@ vec3 EvaluatePBREnvironment() {
     vec3 dx = dFdx(objectNormal), dy = dFdy(objectNormal);
     if (pc.c.w > 0.5) {
         roughness = PBRFilteredRoughness(roughness, 0.5 * (dot(dx, dx) + dot(dy, dy)));
+        roughness = PBRToksvigRoughness(roughness, gPBRNormalLength);
     }
     vec3 n = PBREnvironmentWorld(objectNormal);
     vec3 v = PBREnvironmentWorld(vViewVector);

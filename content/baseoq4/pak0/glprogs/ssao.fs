@@ -562,11 +562,16 @@ void FieldMain( vec2 uv ) {
 }
 
 // Mode 2. The debug view shows the field's AO, white where no AO applies, as
-// the classic resolve's debug view does.
+// the classic resolve's debug view does. When blended as a multiply into the
+// scene target, write the classic factor directly so MSAA samples stay intact.
 void ApplyMain( vec2 uv ) {
 	vec3 field = texture2D( AOField, gl_FragCoord.xy * fieldInvSize ).rgb;
 	if ( ssaoDebugView > 0.5 ) {
 		gl_FragColor = vec4( vec3( field.b > 0.5 ? field.r : 1.0 ), 1.0 );
+		return;
+	}
+	if ( ssaoMultiply > 0.5 ) {
+		gl_FragColor = vec4( field.g, field.g, field.g, 1.0 );
 		return;
 	}
 	vec4 scene = texture2D( Scene, uv );

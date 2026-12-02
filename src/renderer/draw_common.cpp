@@ -3402,14 +3402,15 @@ static void RB_STD_SSAO( void ) {
 	// Classic views draw the raw AO into the occlusion target and resolve it
 	// with a depth-aware filter that averages its interleaved sample patterns
 	// away; the debug view writes the resolved AO itself. A view with native
-	// PBR's occlusion field (already filtered) applies its classic factor, and
-	// it and the validation reference keep the scene copy.
+	// PBR's occlusion field (already filtered) multiplies its classic factor
+	// into the scene samples the same way so MSAA subsample diversity stays
+	// intact; only the validation reference keeps the scene copy.
 	const bool field = RB_SSAOFieldValid();
 	const bool debug = r_ssaoDebug.GetBool();
 	const bool reference = r_glSSAOReferenceComposition.GetBool();
-	const bool multiply = !field && !reference && !debug;
+	const bool multiply = !reference && !debug;
 	bool sceneCopied = false;
-	if ( ( field || reference ) && !debug ) {
+	if ( reference && !debug ) {
 		sceneImage->CopyFramebuffer(
 			backEnd.viewDef->viewport.x1,
 			backEnd.viewDef->viewport.y1,
@@ -3464,11 +3465,13 @@ static void RB_STD_SSAO( void ) {
 		return;
 	}
 	if ( field ) {
-		// Mode 2 reads the scene copy (or, with the debug view, only the field).
-		const int textureWidth = debug ? depthImage->GetOpts().width : sceneImage->GetOpts().width;
-		const int textureHeight = debug ? depthImage->GetOpts().height : sceneImage->GetOpts().height;
+		// Mode 2 multiplies the field's classic factor directly into the scene
+		// target, or reads the scene copy in reference mode (debug shows only
+		// the field).
+		const int textureWidth = ( multiply || debug ) ? depthImage->GetOpts().width : sceneImage->GetOpts().width;
+		const int textureHeight = ( multiply || debug ) ? depthImage->GetOpts().height : sceneImage->GetOpts().height;
 		RB_DrawSSAOPass( 2.0f, sceneImage, depthImage, finalDepthImage, NULL,
-			rbSSAOFieldImage, viewportWidth, viewportHeight, textureWidth, textureHeight, false );
+			rbSSAOFieldImage, viewportWidth, viewportHeight, textureWidth, textureHeight, multiply );
 		return;
 	}
 

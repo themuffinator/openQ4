@@ -2238,6 +2238,199 @@ void R_GLCopy_PrintTargetStateInfo( void ) {
 	glCopyKnown.known = glCopyKnown.asked = glCopyKnown.compared = glCopyKnown.differed = 0;
 }
 
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+#ifndef GL_TEXTURE_BINDING_2D_MULTISAMPLE
+#define GL_TEXTURE_BINDING_2D_MULTISAMPLE 0x9104
+#endif
+
+// Reversible Karis tone-mapped MSAA resolve for FP16 HDR scene targets.
+// Standard glBlitFramebuffer box-averages raw HDR subsamples before tone
+// mapping, so a single bright PBR specular sample (radiance >> 1) blows out a
+// partial-coverage silhouette edge to near-white. Pixels with max sample <= 1
+// stay bit-identical to linear averaging, and uniform bright HDR surfaces
+// invert back to their exact input radiance.
+struct glHDRMSAAResolveProgram_t {
+	GLhandleARB	program;
+	GLhandleARB	vertexShader;
+	GLhandleARB	fragmentShader;
+	GLint		sourceLoc;
+	GLint		offsetLoc;
+	GLint		sampleCountLoc;
+	int			generation;
+	bool		attempted;
+	bool		valid;
+};
+
+static glHDRMSAAResolveProgram_t g_glHDRMSAAResolve;
+
+static bool R_GL_EnsureHDRMSAAResolveProgram( void ) {
+	if ( g_glHDRMSAAResolve.attempted && g_glHDRMSAAResolve.generation == tr.videoRestartCount ) {
+		return g_glHDRMSAAResolve.valid;
+	}
+	memset( &g_glHDRMSAAResolve, 0, sizeof( g_glHDRMSAAResolve ) );
+	g_glHDRMSAAResolve.attempted = true;
+	g_glHDRMSAAResolve.generation = tr.videoRestartCount;
+
+	if ( !glConfig.GLSLProgramAvailable || !glConfig.GLSL130Available
+			|| glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES ) {
+		return false;
+	}
+	const bool core150 = glConfig.backendCaps.glVersion >= 3.2f;
+	if ( !core150 && !GLCapabilityProbe_HasExtension( "GL_ARB_texture_multisample" ) ) {
+		return false;
+	}
+
+	const char *vertSrc = core150
+		? "#version 150 compatibility\n"
+		  "void main() {\n"
+		  "	gl_Position = vec4( gl_Vertex.xy, 0.0, 1.0 );\n"
+		  "}\n"
+		: "#version 130\n"
+		  "void main() {\n"
+		  "	gl_Position = vec4( gl_Vertex.xy, 0.0, 1.0 );\n"
+		  "}\n";
+	const char *fragHeader = core150
+		? "#version 150 compatibility\n"
+		: "#version 130\n#extension GL_ARB_texture_multisample : require\n";
+	static const char *fragBody =
+		"uniform sampler2DMS uSource;\n"
+		"uniform ivec2 uOffset;\n"
+		"uniform int uSampleCount;\n"
+		"void main() {\n"
+		"	ivec2 texSize = textureSize( uSource );\n"
+		"	ivec2 coord = clamp( ivec2( gl_FragCoord.xy ) + uOffset, ivec2( 0 ), max( texSize - ivec2( 1 ), ivec2( 0 ) ) );\n"
+		"	vec4 sumLinear = vec4( 0.0 );\n"
+		"	vec3 sumKaris = vec3( 0.0 );\n"
+		"	float maxPeak = 0.0;\n"
+		"	int count = max( uSampleCount, 1 );\n"
+		"	for ( int i = 0; i < count; ++i ) {\n"
+		"		vec4 s = texelFetch( uSource, coord, i );\n"
+		"		vec3 c = s.rgb;\n"
+		"		if ( any( isnan( c ) ) || any( isinf( c ) ) ) {\n"
+		"			c = vec3( 0.0 );\n"
+		"		}\n"
+		"		c = clamp( c, vec3( 0.0 ), vec3( 65504.0 ) );\n"
+		"		float peak = max( max( c.r, c.g ), c.b );\n"
+		"		maxPeak = max( maxPeak, peak );\n"
+		"		sumLinear += vec4( c, s.a );\n"
+		"		sumKaris += c / ( 1.0 + peak );\n"
+		"	}\n"
+		"	float invCount = 1.0 / float( count );\n"
+		"	vec3 linearAvg = sumLinear.rgb * invCount;\n"
+		"	float alphaAvg = sumLinear.a * invCount;\n"
+		"	float hdrBlend = clamp( ( maxPeak - 1.0 ) * 2.0, 0.0, 1.0 );\n"
+		"	if ( hdrBlend <= 0.0 ) {\n"
+		"		gl_FragColor = vec4( linearAvg, alphaAvg );\n"
+		"		return;\n"
+		"	}\n"
+		"	vec3 karisCompressed = sumKaris * invCount;\n"
+		"	float karisPeak = max( max( karisCompressed.r, karisCompressed.g ), karisCompressed.b );\n"
+		"	vec3 karisAvg = karisCompressed / max( 1.0 - karisPeak, 1.0 / 65504.0 );\n"
+		"	gl_FragColor = vec4( mix( linearAvg, karisAvg, hdrBlend ), alphaAvg );\n"
+		"}\n";
+
+	GLhandleARB vs = glCreateShaderObjectARB( GL_VERTEX_SHADER_ARB );
+	GLhandleARB fs = glCreateShaderObjectARB( GL_FRAGMENT_SHADER_ARB );
+	glShaderSourceARB( vs, 1, &vertSrc, NULL );
+	glCompileShaderARB( vs );
+	GLint vsOk = GL_FALSE;
+	glGetObjectParameterivARB( vs, GL_OBJECT_COMPILE_STATUS_ARB, &vsOk );
+
+	const GLcharARB *fragParts[2] = { fragHeader, fragBody };
+	glShaderSourceARB( fs, 2, fragParts, NULL );
+	glCompileShaderARB( fs );
+	GLint fsOk = GL_FALSE;
+	glGetObjectParameterivARB( fs, GL_OBJECT_COMPILE_STATUS_ARB, &fsOk );
+
+	if ( vsOk == GL_FALSE || fsOk == GL_FALSE ) {
+		if ( vs != 0 ) glDeleteObjectARB( vs );
+		if ( fs != 0 ) glDeleteObjectARB( fs );
+		return false;
+	}
+
+	GLhandleARB prog = glCreateProgramObjectARB();
+	glAttachObjectARB( prog, vs );
+	glAttachObjectARB( prog, fs );
+	glLinkProgramARB( prog );
+	GLint linkOk = GL_FALSE;
+	glGetObjectParameterivARB( prog, GL_OBJECT_LINK_STATUS_ARB, &linkOk );
+	if ( linkOk == GL_FALSE ) {
+		glDetachObjectARB( prog, vs );
+		glDetachObjectARB( prog, fs );
+		glDeleteObjectARB( prog );
+		glDeleteObjectARB( vs );
+		glDeleteObjectARB( fs );
+		return false;
+	}
+
+	g_glHDRMSAAResolve.program = prog;
+	g_glHDRMSAAResolve.vertexShader = vs;
+	g_glHDRMSAAResolve.fragmentShader = fs;
+	g_glHDRMSAAResolve.sourceLoc = glGetUniformLocationARB( prog, "uSource" );
+	g_glHDRMSAAResolve.offsetLoc = glGetUniformLocationARB( prog, "uOffset" );
+	g_glHDRMSAAResolve.sampleCountLoc = glGetUniformLocationARB( prog, "uSampleCount" );
+	g_glHDRMSAAResolve.valid = true;
+	return true;
+}
+
+bool R_GL_ResolveHDRMSAATexture( GLuint srcTexture, int srcSamples, int srcX, int srcY, int width, int height ) {
+	if ( srcTexture == 0 || srcSamples <= 1 || width <= 0 || height <= 0 ) {
+		return false;
+	}
+	if ( !R_GL_EnsureHDRMSAAResolveProgram() ) {
+		return false;
+	}
+
+	// Save fixed-function state server-side via glPushAttrib (tracked by
+	// GLQueryShadow) rather than issuing synchronous glGet*/glIsEnabled
+	// roundtrips that stall threaded OpenGL drivers on every HDR resolve.
+	glPushAttrib( GL_VIEWPORT_BIT | GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_POLYGON_BIT );
+	const int savedTmu = backEnd.glState.currenttmu;
+	glActiveTextureARB( GL_TEXTURE0_ARB );
+
+	glViewport( 0, 0, width, height );
+	glDisable( GL_DEPTH_TEST );
+	glDepthMask( GL_FALSE );
+	glDisable( GL_CULL_FACE );
+	glDisable( GL_BLEND );
+	glDisable( GL_STENCIL_TEST );
+	glDisable( GL_ALPHA_TEST );
+	glDisable( GL_SAMPLE_ALPHA_TO_COVERAGE );
+	if ( glConfig.backendCaps.hasFramebufferSRGB ) {
+		glDisable( GL_FRAMEBUFFER_SRGB );
+	}
+	glColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
+	glPolygonMode( GL_FRONT_AND_BACK, GL_FILL );
+	glDisable( GL_VERTEX_PROGRAM_ARB );
+	glDisable( GL_FRAGMENT_PROGRAM_ARB );
+
+	glBindTexture( GL_TEXTURE_2D_MULTISAMPLE, srcTexture );
+	glUseProgramObjectARB( g_glHDRMSAAResolve.program );
+	if ( g_glHDRMSAAResolve.sourceLoc >= 0 ) {
+		glUniform1iARB( g_glHDRMSAAResolve.sourceLoc, 0 );
+	}
+	if ( g_glHDRMSAAResolve.offsetLoc >= 0 ) {
+		glUniform2iARB( g_glHDRMSAAResolve.offsetLoc, srcX, srcY );
+	}
+	if ( g_glHDRMSAAResolve.sampleCountLoc >= 0 ) {
+		glUniform1iARB( g_glHDRMSAAResolve.sampleCountLoc, srcSamples );
+	}
+
+	glBegin( GL_QUADS );
+	glVertex2f( -1.0f, -1.0f );
+	glVertex2f(  1.0f, -1.0f );
+	glVertex2f(  1.0f,  1.0f );
+	glVertex2f( -1.0f,  1.0f );
+	glEnd();
+
+	glUseProgramObjectARB( 0 );
+	glBindTexture( GL_TEXTURE_2D_MULTISAMPLE, 0 );
+	glActiveTextureARB( GL_TEXTURE0_ARB + ( savedTmu >= 0 ? savedTmu : 0 ) );
+	glPopAttrib();
+	return true;
+}
+#endif
+
 /*
 ====================
 CopyFramebuffer
@@ -2337,7 +2530,22 @@ bool idImage::CopyFramebuffer( int x, int y, int imageWidth, int imageHeight,
 		// glBlitFramebuffer obeys scissor state; ensure the copy is not clipped by a prior light scissor.
 		R_GLCopy_DisableScissor( saved );
 
-		glBlitFramebuffer( x, y, x + imageWidth, y + imageHeight, 0, 0, imageWidth, imageHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+		bool resolvedHDR = false;
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+		if ( readingFromRenderTexture && !isCube ) {
+			idImage *srcColor = backEnd.renderTexture->GetColorImage( 0 );
+			if ( srcColor != NULL && srcColor->GetOpts().numMSAASamples > 1
+					&& srcColor->GetOpts().format == FMT_RGBA16F ) {
+				resolvedHDR = R_GL_ResolveHDRMSAATexture(
+					srcColor->GetDeviceHandle(),
+					srcColor->GetOpts().numMSAASamples,
+					x, y, imageWidth, imageHeight );
+			}
+		}
+#endif
+		if ( !resolvedHDR ) {
+			glBlitFramebuffer( x, y, x + imageWidth, y + imageHeight, 0, 0, imageWidth, imageHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST );
+		}
 		{
 			// FPS-05: a blit out of a multisampled target is a resolve.
 			extern void R_CountMSAAResolve( bool depth );

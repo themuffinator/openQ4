@@ -93,12 +93,13 @@ enum glShadowEnable_t {
 	GLSHADOW_STENCIL_TEST,
 	GLSHADOW_CULL_FACE,
 	GLSHADOW_DEPTH_TEST,
+	GLSHADOW_SAMPLE_ALPHA_TO_COVERAGE,
 	GLSHADOW_NUM_ENABLES
 };
 
 // the attribute group that saves each enable besides GL_ENABLE_BIT
 static const GLbitfield glShadowEnableGroups[GLSHADOW_NUM_ENABLES] = {
-	GL_COLOR_BUFFER_BIT, GL_SCISSOR_BIT, GL_STENCIL_BUFFER_BIT, GL_POLYGON_BIT, GL_DEPTH_BUFFER_BIT
+	GL_COLOR_BUFFER_BIT, GL_SCISSOR_BIT, GL_STENCIL_BUFFER_BIT, GL_POLYGON_BIT, GL_DEPTH_BUFFER_BIT, GL_MULTISAMPLE_BIT
 };
 
 struct glShadowState_t {
@@ -154,12 +155,13 @@ static ID_INLINE void R_GLShadow_FollowContext( void ) {
 
 static ID_INLINE int R_GLShadow_EnableIndex( const GLenum cap ) {
 	switch ( cap ) {
-		case GL_BLEND:			return GLSHADOW_BLEND;
-		case GL_SCISSOR_TEST:	return GLSHADOW_SCISSOR_TEST;
-		case GL_STENCIL_TEST:	return GLSHADOW_STENCIL_TEST;
-		case GL_CULL_FACE:		return GLSHADOW_CULL_FACE;
-		case GL_DEPTH_TEST:		return GLSHADOW_DEPTH_TEST;
-		default:				return -1;
+		case GL_BLEND:						return GLSHADOW_BLEND;
+		case GL_SCISSOR_TEST:				return GLSHADOW_SCISSOR_TEST;
+		case GL_STENCIL_TEST:				return GLSHADOW_STENCIL_TEST;
+		case GL_CULL_FACE:					return GLSHADOW_CULL_FACE;
+		case GL_DEPTH_TEST:					return GLSHADOW_DEPTH_TEST;
+		case GL_SAMPLE_ALPHA_TO_COVERAGE:	return GLSHADOW_SAMPLE_ALPHA_TO_COVERAGE;
+		default:							return -1;
 	}
 }
 
@@ -1277,7 +1279,24 @@ static void RB_ResolveMSAA(const void* data) {
 	{
 		glReadBuffer(GL_COLOR_ATTACHMENT0 + i);
 		glDrawBuffer(GL_COLOR_ATTACHMENT0 + i);
-		glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		bool resolvedHDR = false;
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+		extern bool R_GL_ResolveHDRMSAATexture( GLuint srcTexture, int srcSamples, int srcX, int srcY, int width, int height );
+		idImage *srcColor = cmd->msaaRenderTexture->GetColorImage( i );
+		const idImage *dstColor = cmd->destRenderTexture->GetColorImage( i );
+		if ( srcColor != NULL && dstColor != NULL
+				&& srcColor->GetOpts().numMSAASamples > 1
+				&& dstColor->GetOpts().numMSAASamples <= 1
+				&& srcColor->GetOpts().format == FMT_RGBA16F ) {
+			resolvedHDR = R_GL_ResolveHDRMSAATexture(
+				srcColor->GetDeviceHandle(),
+				srcColor->GetOpts().numMSAASamples,
+				0, 0, width, height );
+		}
+#endif
+		if ( !resolvedHDR ) {
+			glBlitFramebuffer(0, 0, width, height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		}
 	}
 
 	// Reading the error flag is a state query: a driver that queues its commands

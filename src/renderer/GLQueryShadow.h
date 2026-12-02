@@ -28,7 +28,7 @@
 	nothing has set yet (a new context) is asked for once and remembered.
 
 	Tracked: the enables GL_BLEND, GL_SCISSOR_TEST, GL_STENCIL_TEST,
-	GL_CULL_FACE and GL_DEPTH_TEST, the scissor box, the viewport, the
+	GL_CULL_FACE, GL_DEPTH_TEST and GL_SAMPLE_ALPHA_TO_COVERAGE, the scissor box, the viewport, the
 	clear colour, and the array buffer binding the vertex cache already
 	tracks. Everything else is passed through and counted.
 
