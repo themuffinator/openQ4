@@ -6,11 +6,18 @@
 #include "GameTypes.h"
 #include "CTF.h"
 #include "Horde.h"
+#include "HordeRadar.h"
 #include "ObjectiveMarkerLayout.h"
 #include "../gamesys/HudPrimitives.h"
 
 idCVar hud_objectiveMarkers("hud_objectiveMarkers", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_BOOL,
 	"show multiplayer objective locations, status and distance");
+idCVar hud_hordeRadar("hud_hordeRadar", "1", CVAR_GAME | CVAR_ARCHIVE | CVAR_INTEGER,
+	"Horde tactical radar placement (0 = off, 1 = top-left, 2 = top-right, 3 = bottom-left)", 0, 3);
+idCVar hud_hordeRadarScale("hud_hordeRadarScale", "1.0", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT,
+	"Horde tactical radar size multiplier (0.7 to 1.6)", 0.7f, 1.6f);
+idCVar hud_hordeRadarRange("hud_hordeRadarRange", "1400", CVAR_GAME | CVAR_ARCHIVE | CVAR_FLOAT,
+	"Horde tactical radar detection range in world units (600 to 3000)", 600.0f, 3000.0f);
 
 namespace {
 constexpr int MaxVisible = 8;
@@ -142,6 +149,68 @@ public:
 		const idVec2 quad[4]={idVec2(x0,y0),idVec2(x1,y0),idVec2(x1,y1),idVec2(x0,y1)};
 		Polygon(quad,color);
 	}
+	void Triangle(idVec2 a,idVec2 b,idVec2 c,const idVec4& color) {
+		// Enforce clockwise winding on the y-down canvas so both retained RmlUi
+		// and the stock GUI renderer render the triangle consistently.
+		if ((b.x-a.x)*(c.y-a.y)-(b.y-a.y)*(c.x-a.x)<0.f) {
+			const idVec2 tmp=b; b=c; c=tmp;
+		}
+		const idVec2 tri[4]={a,b,c,c};
+		Polygon(tri,color);
+	}
+	void OctagonFill(float cx,float cy,float half,float cut,const idVec4& fill) {
+		const float c=Min(cut,half*.95f);
+		const float x0=cx-half,x1=cx+half,y0=cy-half,y1=cy+half;
+		const idVec2 topQ[4]={idVec2(x0+c,y0),idVec2(x1-c,y0),idVec2(x1,y0+c),idVec2(x0,y0+c)};
+		const idVec2 midQ[4]={idVec2(x0,y0+c),idVec2(x1,y0+c),idVec2(x1,y1-c),idVec2(x0,y1-c)};
+		const idVec2 botQ[4]={idVec2(x0,y1-c),idVec2(x1,y1-c),idVec2(x1-c,y1),idVec2(x0+c,y1)};
+		Polygon(topQ,fill);
+		Polygon(midQ,fill);
+		Polygon(botQ,fill);
+	}
+	void OctagonRing(float cx,float cy,float half,float cut,float width,const idVec4& color) {
+		const float c=Min(cut,half*.95f);
+		const float x0=cx-half,x1=cx+half,y0=cy-half,y1=cy+half;
+		const idVec2 v[8]={
+			idVec2(x0+c,y0),idVec2(x1-c,y0),
+			idVec2(x1,y0+c),idVec2(x1,y1-c),
+			idVec2(x1-c,y1),idVec2(x0+c,y1),
+			idVec2(x0,y1-c),idVec2(x0,y0+c)
+		};
+		for (int i=0;i<8;++i) {
+			Line(v[i].x,v[i].y,v[(i+1)%8].x,v[(i+1)%8].y,width,color);
+		}
+	}
+	void OctagonCorners(float cx,float cy,float half,float cut,float width,const idVec4& color) {
+		// Accentuate the four 45-degree Quake 4 Marine chamfer bevels with crisp corner brackets
+		const float c=Min(cut,half*.95f);
+		const float stub=c*.34f;
+		const float x0=cx-half,x1=cx+half,y0=cy-half,y1=cy+half;
+		// Top-left bevel
+		Line(x0,y0+c+stub,x0,y0+c,width,color);
+		Line(x0,y0+c,x0+c,y0,width,color);
+		Line(x0+c,y0,x0+c+stub,y0,width,color);
+		// Top-right bevel
+		Line(x1-c-stub,y0,x1-c,y0,width,color);
+		Line(x1-c,y0,x1,y0+c,width,color);
+		Line(x1,y0+c,x1,y0+c+stub,width,color);
+		// Bottom-right bevel
+		Line(x1,y1-c-stub,x1,y1-c,width,color);
+		Line(x1,y1-c,x1-c,y1,width,color);
+		Line(x1-c,y1,x1-c-stub,y1,width,color);
+		// Bottom-left bevel
+		Line(x0+c+stub,y1,x0+c,y1,width,color);
+		Line(x0+c,y1,x0,y1-c,width,color);
+		Line(x0,y1-c,x0,y1-c-stub,width,color);
+	}
+	void Diamond(float x,float y,float r,const idVec4& color) {
+		const idVec2 d[4]={idVec2(x,y-r),idVec2(x+r,y),idVec2(x,y+r),idVec2(x-r,y)};
+		Polygon(d,color);
+	}
+	void DiamondOutline(float x,float y,float r,float width,const idVec4& color) {
+		const idVec2 d[4]={idVec2(x,y-r),idVec2(x+r,y),idVec2(x,y+r),idVec2(x-r,y)};
+		Outline(d,width,color);
+	}
 	void ChamferBox(float x0,float y0,float x1,float y1,float cut,const idVec4& fill,const idVec4& border,float borderW) {
 		const float c=Min(cut,Min((x1-x0)*.4f,(y1-y0)*.4f));
 		// Fill composed of 3 quads matching a 45-degree chamfered top-right & bottom-left frame
@@ -189,6 +258,23 @@ private:
 	const idMaterial* white;
 	rvHudPrimitives packet;
 };
+
+idVec2 RadarOctagonEdge(float cx,float cy,float half,float cut,float angleRad) {
+	const float dx=sinf(angleRad);
+	const float dy=-cosf(angleRad);
+	const float ax=fabsf(dx);
+	const float ay=fabsf(dy);
+	const float maxAxis=Max(ax,ay);
+	const float sumAxis=ax+ay;
+	float t=1e9f;
+	if (maxAxis>1e-5f) {
+		t=Min(t,half/maxAxis);
+	}
+	if (sumAxis>1e-5f) {
+		t=Min(t,(2.f*half-cut)/sumAxis);
+	}
+	return idVec2(cx+dx*t,cy+dy*t);
+}
 }
 
 void rvObjectiveMarkers::Clear() {
@@ -240,7 +326,9 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 		const int myTier=viewerAlive ? horde->GetMomentumTier(viewer->entityNumber) : 0;
 		const bool drawMomentum=(phase==GAMEON && viewerAlive && myTier>0);
 		const bool drawMarkers=(phase==GAMEON && viewerAlive && hud_objectiveMarkers.GetBool() && !viewer->IsZoomed() && horde->GetMarkerCount()>0);
-		if (!drawBossBar && !drawWildcard && !drawRally && !drawMomentum && !drawMarkers) return;
+		const int radarMode=hud_hordeRadar.GetInteger();
+		const bool drawRadar=((phase==WARMUP || phase==COUNTDOWN || phase==GAMEON) && viewerAlive && radarMode>0 && !viewer->IsZoomed());
+		if (!drawBossBar && !drawWildcard && !drawRally && !drawMomentum && !drawMarkers && !drawRadar) return;
 
 		Painter paint(640.f/width);
 		const float cx=width*.5f;
@@ -355,6 +443,195 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			}
 			const idStr momText=va(common->GetLocalizedString("#str_41464"),va("%d",myTier));
 			paint.Text(momText.c_str(),mx0+mW*.5f,my0+2.f*scale,scale*.82f,mW-10.f*scale,idVec4(.96f,.95f,.86f,.95f*hudOpacity));
+		}
+
+		if (drawRadar) {
+			const float rScale=idMath::ClampFloat(.7f,1.6f,hud_hordeRadarScale.GetFloat());
+			const float rUnit=scale*rScale;
+			const float half=44.f*rUnit;
+			const float cut=half*horde::RADAR_CHAMFER_RATIO;
+			const float innerHalf=half-3.2f*rUnit;
+			const float innerCut=innerHalf*horde::RADAR_CHAMFER_RATIO;
+			const float blipR=innerHalf-2.2f*rUnit;
+
+			float rx=0.f,ry=0.f;
+			if (radarMode==2) {
+				rx=width-Max(14.f*scale,width*safe+6.f*scale)-half;
+				const float topPad=drawMomentum ? Max(118.f*scale,480.f*safe+98.f*scale) : Max(104.f*scale,480.f*safe+84.f*scale);
+				ry=topPad+half;
+			} else if (radarMode==3) {
+				rx=Max(12.f*scale,width*safe+6.f*scale)+half;
+				ry=480.f-Max(66.f*scale,480.f*safe+58.f*scale)-half;
+			} else {
+				// Top-left below the MP timer + WAVE status bars (which occupy y ~ 82..126 in 480p coords)
+				rx=Max(12.f*scale,width*safe+6.f*scale)+half;
+				ry=Max(134.f*scale,480.f*safe+116.f*scale)+half;
+			}
+
+			// Subtle outer shadow halo + deep Marine olive-slate tactical glass backing
+			paint.OctagonFill(rx,ry,half+1.6f*rUnit,cut+.5f*rUnit,idVec4(0.f,0.f,0.f,.34f*hudOpacity));
+			paint.OctagonFill(rx,ry,half,cut,idVec4(.022f,.038f,.026f,.74f*hudOpacity));
+
+			// Forward heading-up FOV cone matching the viewer's horizontal field of view
+			const float halfFovRad=DEG2RAD(idMath::ClampFloat(60.f,115.f,view->fov_x)*.5f);
+			const int fovSteps=12;
+			const idVec2 rCenter(rx,ry);
+			const idVec4 fovFill(.56f,.84f,.32f,.085f*hudOpacity);
+			for (int s=0;s<fovSteps;++s) {
+				const float a0=-halfFovRad+(2.f*halfFovRad)*float(s)/float(fovSteps);
+				const float a1=-halfFovRad+(2.f*halfFovRad)*float(s+1)/float(fovSteps);
+				paint.Triangle(rCenter,
+					RadarOctagonEdge(rx,ry,innerHalf,innerCut,a0),
+					RadarOctagonEdge(rx,ry,innerHalf,innerCut,a1),
+					fovFill);
+			}
+			const idVec2 fovL=RadarOctagonEdge(rx,ry,innerHalf,innerCut,-halfFovRad);
+			const idVec2 fovR=RadarOctagonEdge(rx,ry,innerHalf,innerCut,halfFovRad);
+			const idVec4 fovEdge(.66f,.88f,.38f,.22f*hudOpacity);
+			paint.Line(rx,ry,fovL.x,fovL.y,.65f*rUnit,fovEdge);
+			paint.Line(rx,ry,fovR.x,fovR.y,.65f*rUnit,fovEdge);
+
+			// Subtle rotating phosphor sweep beam (1 revolution every ~3.14s)
+			const float sweepRad=fmodf(float(gameLocal.time)*.0020f,idMath::TWO_PI);
+			static const float sweepAlphas[4]={.105f,.062f,.032f,.014f};
+			const float sliceRad=DEG2RAD(6.f);
+			for (int s=0;s<4;++s) {
+				const float a0=sweepRad-sliceRad*float(s+1);
+				const float a1=sweepRad-sliceRad*float(s);
+				paint.Triangle(rCenter,
+					RadarOctagonEdge(rx,ry,innerHalf,innerCut,a0),
+					RadarOctagonEdge(rx,ry,innerHalf,innerCut,a1),
+					idVec4(.58f,.88f,.36f,sweepAlphas[s]*hudOpacity));
+			}
+			const idVec2 sweepTip=RadarOctagonEdge(rx,ry,innerHalf,innerCut,sweepRad);
+			paint.Line(rx,ry,sweepTip.x,sweepTip.y,.75f*rUnit,idVec4(.72f,.94f,.46f,.25f*hudOpacity));
+
+			// Concentric 50% octagonal range ring and broken tactical crosshairs
+			const idVec4 gridCol(.54f,.70f,.36f,.24f*hudOpacity);
+			paint.OctagonRing(rx,ry,innerHalf*.5f,innerCut*.5f,.65f*rUnit,gridCol);
+			const float gap=innerHalf*.24f;
+			const float arm=innerHalf*.94f;
+			paint.Line(rx,ry-gap,rx,ry-arm,.65f*rUnit,gridCol);
+			paint.Line(rx,ry+gap,rx,ry+arm,.65f*rUnit,gridCol);
+			paint.Line(rx-gap,ry,rx-arm,ry,.65f*rUnit,gridCol);
+			paint.Line(rx+gap,ry,rx+arm,ry,.65f*rUnit,gridCol);
+
+			// Inner hairline bezel, main olive-steel frame, 45-degree corner brackets, and top nose tick
+			paint.OctagonRing(rx,ry,innerHalf,innerCut,.65f*rUnit,idVec4(.48f,.62f,.32f,.26f*hudOpacity));
+			paint.OctagonRing(rx,ry,half,cut,1.05f*rUnit,idVec4(.54f,.64f,.34f,.86f*hudOpacity));
+			paint.OctagonCorners(rx,ry,half,cut,1.45f*rUnit,idVec4(.80f,.86f,.44f,.94f*hudOpacity));
+			paint.Line(rx,ry-half-1.f*rUnit,rx,ry-half+3.8f*rUnit,1.35f*rUnit,idVec4(.88f,.94f,.52f,.92f*hudOpacity));
+
+			// Project server-replicated radar contacts relative to viewer's feet origin & camera heading
+			const idVec3 viewerPos=viewer->GetPhysics() ? viewer->GetPhysics()->GetOrigin() : view->vieworg;
+			const idVec2 fwd2(view->viewaxis[0].x,view->viewaxis[0].y);
+			const float viewerYaw=(fwd2.LengthSqr()>1e-4f) ? RAD2DEG(atan2f(fwd2.y,fwd2.x)) : viewer->viewAngles.yaw;
+			const float radarRange=idMath::ClampFloat(600.f,3000.f,hud_hordeRadarRange.GetFloat());
+
+			struct RadarEntry {
+				int kind;
+				horde::radarBlipProjection_t proj;
+			};
+			RadarEntry entries[horde::RADAR_MAX_BLIPS];
+			int entryCount=0;
+			const int rawCount=Min(horde->GetRadarCount(),(int)horde::RADAR_MAX_BLIPS);
+			for (int i=0;i<rawCount;++i) {
+				float bx=0.f,by=0.f,bz=0.f;
+				int kind=horde::RADAR_REGULAR;
+				horde::UnpackRadarContact(horde->GetRadarBlip(i),bx,by,bz,kind);
+				if (kind==horde::RADAR_ALLY) {
+					const float dx=bx-viewerPos.x,dy=by-viewerPos.y,dz=bz-viewerPos.z;
+					if (dx*dx+dy*dy<1600.f && fabsf(dz)<72.f) {
+						continue;	// omit self blip at center
+					}
+				}
+				entries[entryCount].kind=kind;
+				entries[entryCount].proj=horde::ProjectRadarBlip(
+					viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
+				entryCount++;
+			}
+
+			// Draw in priority z-order: allies -> regular Strogg -> champions -> bosses
+			const float pulse=.80f+.20f*sinf(float(gameLocal.time)*.010f);
+			static const int drawOrder[4]={horde::RADAR_ALLY,horde::RADAR_REGULAR,horde::RADAR_CHAMPION,horde::RADAR_BOSS};
+			for (int pIdx=0;pIdx<4;++pIdx) {
+				const int wantKind=drawOrder[pIdx];
+				for (int i=0;i<entryCount;++i) {
+					if (entries[i].kind!=wantKind) continue;
+					const auto& pr=entries[i].proj;
+					const float px=rx+pr.nx*blipR;
+					const float py=ry+pr.ny*blipR;
+					const float dim=pr.clamped ? .80f : 1.f;
+					const float sz=pr.clamped ? .82f : 1.f;
+					const float alpha=dim*hudOpacity;
+					idVec4 caratCol(.92f,.92f,.84f,.85f*alpha);
+					float caratOff=3.2f*rUnit;
+
+					if (wantKind==horde::RADAR_BOSS) {
+						const float outerR=(3.8f+.5f*pulse)*rUnit*sz;
+						const float coreR=2.3f*rUnit*sz;
+						paint.Diamond(px,py,outerR+.9f*rUnit,idVec4(0.f,0.f,0.f,.65f*alpha));
+						paint.DiamondOutline(px,py,outerR,1.1f*rUnit,idVec4(1.f,.80f,.24f,.96f*alpha));
+						paint.Diamond(px,py,coreR,idVec4(1.f,.22f,.12f,.98f*alpha));
+						caratCol=idVec4(1.f,.82f,.32f,.92f*alpha);
+						caratOff=outerR+1.6f*rUnit;
+					} else if (wantKind==horde::RADAR_CHAMPION) {
+						const float outerR=(3.0f+.35f*pulse)*rUnit*sz;
+						const float coreR=1.75f*rUnit*sz;
+						paint.Diamond(px,py,outerR+.8f*rUnit,idVec4(0.f,0.f,0.f,.60f*alpha));
+						paint.DiamondOutline(px,py,outerR,.95f*rUnit,idVec4(.34f,.88f,1.f,.94f*alpha));
+						paint.Diamond(px,py,coreR,idVec4(.76f,.96f,1.f,.96f*alpha));
+						caratCol=idVec4(.48f,.92f,1.f,.90f*alpha);
+						caratOff=outerR+1.4f*rUnit;
+					} else if (wantKind==horde::RADAR_ALLY) {
+						const float allyR=2.0f*rUnit*sz;
+						paint.Diamond(px,py,allyR+.8f*rUnit,idVec4(0.f,0.f,0.f,.58f*alpha));
+						paint.Diamond(px,py,allyR,idVec4(.52f,.92f,.34f,.92f*alpha));
+						caratCol=idVec4(.64f,.95f,.46f,.85f*alpha);
+						caratOff=allyR+1.4f*rUnit;
+					} else {
+						const float foeR=2.25f*rUnit*sz;
+						paint.Diamond(px,py,foeR+.8f*rUnit,idVec4(0.f,0.f,0.f,.58f*alpha));
+						paint.Diamond(px,py,foeR,idVec4(1.f,.48f,.05f,.94f*alpha));
+						caratCol=idVec4(1.f,.68f,.26f,.85f*alpha);
+						caratOff=foeR+1.4f*rUnit;
+					}
+
+					// Elevation carat (^ above / v below when +/-96u off viewer's floor)
+					if (pr.elevation==horde::RADAR_ABOVE) {
+						const float cw=1.7f*rUnit,ch=1.4f*rUnit;
+						paint.Line(px-cw,py-caratOff,px,py-caratOff-ch,.8f*rUnit,caratCol);
+						paint.Line(px,py-caratOff-ch,px+cw,py-caratOff,.8f*rUnit,caratCol);
+					} else if (pr.elevation==horde::RADAR_BELOW) {
+						const float cw=1.7f*rUnit,ch=1.4f*rUnit;
+						paint.Line(px-cw,py+caratOff,px,py+caratOff+ch,.8f*rUnit,caratCol);
+						paint.Line(px,py+caratOff+ch,px+cw,py+caratOff,.8f*rUnit,caratCol);
+					}
+				}
+			}
+
+			// Crisp center Marine directional chevron pointing UP (always topmost)
+			const idVec2 tip(rx,ry-4.2f*rUnit);
+			const idVec2 leftW(rx-3.1f*rUnit,ry+2.7f*rUnit);
+			const idVec2 rightW(rx+3.1f*rUnit,ry+2.7f*rUnit);
+			const idVec2 notch(rx,ry+.9f*rUnit);
+			const idVec4 chevShadow(0.f,0.f,0.f,.75f*hudOpacity);
+			const idVec4 chevFill(.92f,.98f,.78f,.96f*hudOpacity);
+			paint.Triangle(idVec2(tip.x,tip.y-.9f*rUnit),idVec2(leftW.x-.8f*rUnit,leftW.y+.8f*rUnit),idVec2(notch.x,notch.y+.9f*rUnit),chevShadow);
+			paint.Triangle(idVec2(tip.x,tip.y-.9f*rUnit),idVec2(notch.x,notch.y+.9f*rUnit),idVec2(rightW.x+.8f*rUnit,rightW.y+.8f*rUnit),chevShadow);
+			paint.Triangle(tip,leftW,notch,chevFill);
+			paint.Triangle(tip,notch,rightW,chevFill);
+
+			// Compact chamfered footer pill: "RADAR  36m"
+			const int rangeMetres=idMath::ClampInt(1,999,idMath::Ftoi(radarRange*.0254f+.5f));
+			const idStr rangeStr=va(common->GetLocalizedString("#str_231325"),rangeMetres);
+			const idStr footerStr=va("%s  %s",common->GetLocalizedString("#str_41468"),rangeStr.c_str());
+			const float footW=half*1.58f;
+			const float footH=12.5f*rUnit;
+			const float fy0=ry+half+2.5f*rUnit;
+			paint.ChamferBox(rx-footW*.5f,fy0,rx+footW*.5f,fy0+footH,3.f*rUnit,
+				idVec4(.022f,.038f,.026f,.72f*hudOpacity),idVec4(.54f,.64f,.34f,.68f*hudOpacity),.75f*rUnit);
+			paint.Text(footerStr.c_str(),rx,fy0+1.5f*rUnit,rUnit*.74f,footW-6.f*rUnit,idVec4(.86f,.92f,.72f,.92f*hudOpacity));
 		}
 
 		if (drawMarkers) {

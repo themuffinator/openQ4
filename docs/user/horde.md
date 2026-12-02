@@ -19,26 +19,41 @@ champions and bosses, stop at a safe range once a target is in sight (a bot
 with the gauntlet closes in), and break off to fetch health or a better weapon
 when needed.
 
-- **Waves.** While waiting for players during warmup, a few reward-free
-  practice Strogg spawn to warm up on (`g_hordeWarmupCap`). Each wave counts
-  down, then the monsters arrive in bursts at the map's spawn points (or
-  map-authored Horde spawn anchors). Each one teleports in with the flash a
-  Teleport Dropper's pods make, heard only near it, and Strogg that have a
-  teleport-in move play it as they arrive. As in MMREX's Horde for Quake 2,
-  monsters prefer spots out of the fighters' sight and a fair way from them
-  (but within earshot and a short walk), never closer than 192 units, and a
-  spot where monsters keep dying the moment they arrive is used less for a
-  while. Adaptive pacing (`g_hordeAdaptivePacing`) eases spawn speed slightly
-  when the team is under heavy pressure and tightens it when a wave is being
-  cleared comfortably. A wave ends when everything it was going to send is
-  dead. While a wave counts down, "Begins in" counts under the wave's name.
-  The HUD shows the wave (including `WAVE X OF Y` on finite runs), remaining
-  monsters, and your lives left when `si_hordeLives > 1`. Boss waves display a
-  top-screen health bar with a smooth trailing damage drain and low-health pulse
-  (visible to eliminated spectators too), active Wildcard Waves show a
-  persistent HUD badge, active rallies show a live kill-progress bar, personal
-  kill streaks show a Momentum tier badge, and bosses, champions, and the final
-  remaining monsters display directional markers on the HUD.
+- **Waves & Pacing.** While waiting for players during warmup, a few
+  reward-free practice Strogg spawn to warm up on (`g_hordeWarmupCap`). Each
+  wave counts down, then monsters arrive in bursts at the map's spawn points
+  (or map-authored Horde spawn anchors). Opening waves (1–4) start calm and
+  relaxed—small squads of 2–3 arriving at an unhurried cadence under a lower
+  simultaneous cap (starting at 6 on wave 1 and climbing steadily each wave to
+  `g_hordeMaxAlive` by wave 10)—and hold off Champions, themed surges, and
+  wildcards until wave 3–4 so players can settle in before the siege escalates
+  smoothly wave by wave toward wave 12 and endless play. Each monster teleports
+  in with the flash a Teleport Dropper's pods make, heard only near it, and
+  Strogg that have a teleport-in move play it as they arrive. As in MMREX's
+  Horde for Quake 2, monsters prefer spots out of the fighters' sight and a
+  fair way from them (but within earshot and a short walk), never closer than
+  192 units, and a spot where monsters keep dying the moment they arrive is
+  used less for a while. Adaptive pacing (`g_hordeAdaptivePacing`) eases spawn
+  speed slightly when the team is under heavy pressure and tightens it from
+  wave 3 onward when a wave is being cleared comfortably. A wave ends when
+  everything it was going to send is dead. While a wave counts down, "Begins
+  in" counts under the wave's name. The HUD shows the wave (including
+  `WAVE X OF Y` on finite runs), remaining monsters, and your lives left when
+  `si_hordeLives > 1`. Boss waves display a top-screen health bar with a smooth
+  trailing damage drain and low-health pulse (visible to eliminated spectators
+  too), active Wildcard Waves show a persistent HUD badge, active rallies show
+  a live kill-progress bar, personal kill streaks show a Momentum tier badge,
+  and bosses, champions, and the final remaining monsters display directional
+  markers on the HUD.
+- **Tactical Radar.** Horde includes a heading-up 45-degree chamfered octagonal
+  tactical radar (`hud_hordeRadar`, top-left by default) showing your forward
+  field of view, subtle phosphor sweep, concentric 50% range ring, living
+  Marine squadmates (green), regular Strogg (orange), Champions (cyan), and
+  Bosses (crimson/gold) across the whole arena—even behind walls—with `^`/`v`
+  elevation indicators for contacts on upper or lower levels and rim clamping
+  for distant threats. Adjust placement (`hud_hordeRadar`: `0` off, `1`
+  top-left, `2` top-right, `3` bottom-left), size (`hud_hordeRadarScale`), and
+  detection range (`hud_hordeRadarRange`) to taste.
 - **Lives & Rallies.** Each wave gives every fighter `si_hordeLives` lives (one
   by default). Dying with lives left respawns you as usual. Losing your last
   life puts you out as a spectator until a rally or the next wave (with
@@ -184,9 +199,9 @@ deathmatch spawns: `info_horde_spawn` (ground), `info_horde_flying_spawn`
 | `si_hordeDifficulty` | `1` | Monster difficulty: `0` Easy, `1` Normal, `2` Hard, `3` Nightmare. Monster health x0.7, x1, x1.3, x1.6; their damage x0.6, x1, x1.4, x1.8; wave size x0.8, x1, x1.15, x1.3. |
 | `si_hordeLives` | `1` | Lives each fighter has per wave. |
 | `si_hordeAwakening` | `0` | Run over The Awakening and add its Strogg (see below). |
-| `g_hordeMaxAlive` | `24` | Most monsters alive at once, before wave 12. |
+| `g_hordeMaxAlive` | `24` | Peak simultaneous monster cap reached by wave 10 (early waves ramp up steadily from 6 on wave 1). |
 | `g_hordeLateMaxAlive` | `32` | The most the alive cap grows to after wave 12. |
-| `g_hordePointsBase`, `g_hordePointsPerWave` | `10`, `4` | A wave's budget: base plus the step for each wave. Each fighter after the first adds 40%. |
+| `g_hordePointsBase`, `g_hordePointsPerWave` | `6`, `5` | A wave's budget: eased gently on waves 1–4 for a calm start, then climbing steadily to wave 12. Each fighter after the first adds 40%. |
 | `g_hordeContentPeak` | `12` | After this wave each wave's budget grows more slowly. |
 | `g_hordeAdaptivePacing` | `1` | Smoothly adapt spawn cadence, alive cap, and slight next-wave budget to live combat pressure. |
 | `g_hordeChampions` | `1` | Allow champions. |
@@ -214,6 +229,9 @@ deathmatch spawns: `info_horde_spawn` (ground), `info_horde_flying_spawn`
 | `g_hordeStreakUpgradeChance` | `0.20` | Per-tier chance a dropped item upgrades one step up its value ladder. |
 | `g_hordeMomentumMessages` | `1` | Show center-print notices when reaching a new Momentum tier. |
 | `g_hordeMarkThreshold` | `3` | Show HUD threat markers on remaining monsters once spawning ends and at most this many survive (`0` = bosses only). |
+| `hud_hordeRadar` | `1` | Client HUD tactical radar placement (`0` off, `1` top-left, `2` top-right, `3` bottom-left). |
+| `hud_hordeRadarScale` | `1.0` | Client HUD tactical radar size multiplier (`0.7`–`1.6`). |
+| `hud_hordeRadarRange` | `1400` | Client HUD tactical radar detection range in world units (`600`–`3000`). |
 | `g_hordeTargetModel` | `1` | Strategy-driven bounded utility targeting with reachability gating and switch hysteresis (`0` uses the simpler legacy target picker). |
 | `g_hordeTargetSpreadWeight` | `512` | Target spreading strength across living fighters. |
 | `g_hordeTargetAggression` | `1.0` | Weight multiplier on fighter threat (powerups, weapons, streaks, firing). |
@@ -233,7 +251,7 @@ deathmatch spawns: `info_horde_spawn` (ground), `info_horde_flying_spawn`
 | `g_hordeDebugDamage` | `0` | Logs every hit on a monster to the console and log: the time, the monster, the attacker and the weapon. |
 
 `hordeStatus` prints the current wave, active wildcard modifier, boss health,
-HUD threat marker count, adaptive pacing multiplier, how often monsters have
+HUD threat marker and radar contact counts, adaptive pacing multiplier, how often monsters have
 hurt fighters this wave, and what the first monsters are doing, including
 whether each one has a route to its target (`hordeStatus all` lists every one). For
 comparing monster changes, `g_hordeTestTarget 1` (a cheat) pins every fighter

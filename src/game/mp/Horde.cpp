@@ -18,8 +18,8 @@ gameStateType_t rvHordeGameState::type = GS_HORDE;
 
 // server tuning; the run-shaping values (waves, lives, The Awakening) are
 // serverinfo in gamesys/SysCvar.cpp so clients can show them
-static idCVar g_hordePointsBase(		"g_hordePointsBase",		"10",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: wave budget before the per-wave step", 1, 200 );
-static idCVar g_hordePointsPerWave(		"g_hordePointsPerWave",		"4",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: budget points added each wave up to the content peak", 0, 100 );
+static idCVar g_hordePointsBase(		"g_hordePointsBase",		"6",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: wave budget before the per-wave step", 1, 200 );
+static idCVar g_hordePointsPerWave(		"g_hordePointsPerWave",		"5",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: budget points added each wave up to the content peak", 0, 100 );
 static idCVar g_hordeContentPeak(		"g_hordeContentPeak",		"12",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: wave after which the budget grows more slowly", 1, 99 );
 static idCVar g_hordeMaxAlive(			"g_hordeMaxAlive",			"24",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: most counted monsters alive at once before the content peak", 1, 48 );
 static idCVar g_hordeLateMaxAlive(		"g_hordeLateMaxAlive",		"32",	CVAR_GAME | CVAR_INTEGER | CVAR_ARCHIVE, "Horde: ceiling the alive cap grows to past the content peak", 1, 64 );
@@ -83,6 +83,7 @@ typedef enum {
 	MSG_HORDE_MARKERS,
 	MSG_HORDE_RALLY,
 	MSG_HORDE_STREAK,
+	MSG_HORDE_RADAR,
 } msgHorde_t;
 
 static const int HORDE_MONSTER_TEAM			= 1;
@@ -141,6 +142,7 @@ static const float HORDE_STICKY_CLOSE_DIST	= 256.0f;
 static const int HORDE_ELIM_REMIND_MSEC		= 20000;
 static const int HORDE_BOSS_HP_SYNC_MSEC	= 150;
 static const int HORDE_MARKER_SYNC_MSEC		= 500;
+static const int HORDE_RADAR_SYNC_MSEC		= 250;
 static const int HORDE_WARMUP_SPAWN_MSEC	= 2500;
 
 static bool HordeFilterMatches( const idStr &filter, const char *candidate ) {
@@ -322,6 +324,7 @@ void rvHordeGameState::Clear( void ) {
 	nextFlankSign = 1;
 	lastBossHealthSyncTime = 0;
 	lastMarkerSyncTime = 0;
+	lastRadarSyncTime = 0;
 	memset( fighterCrowd, 0, sizeof( fighterCrowd ) );
 	killsTowardRally = 0;
 	ralliesThisWave = 0;
@@ -337,6 +340,8 @@ void rvHordeGameState::Clear( void ) {
 	rallyTarget = 0;
 	streakStep = 5;
 	markerCount = 0;
+	radarCount = 0;
+	memset( radarBlips, 0, sizeof( radarBlips ) );
 	for ( int i = 0; i < HORDE_MAX_MARKERS; i++ ) {
 		markers[ i ].origin.Zero();
 		markers[ i ].kind = HORDE_MARKER_REGULAR;
@@ -820,7 +825,13 @@ float rvHordeGameState::ComputeLiveAdaptiveSpawnMult( void ) const {
 		const int killed = Max( 0, plan.spawned - monstersAlive );
 		clearRatio = float( killed + 1 ) / float( Max( 1, monstersAlive ) );
 	}
-	return horde::ComputeAdaptiveSpawnMult( avgHealthRatio, deathPressure, clearRatio );
+	float mult = horde::ComputeAdaptiveSpawnMult( avgHealthRatio, deathPressure, clearRatio );
+	// Keep opening waves 1-2 genuinely calm and relaxed: adaptive pacing may
+	// still ease off if fighters struggle, but never accelerates early spawns.
+	if ( roundNumber <= 2 && mult > 1.0f ) {
+		mult = 1.0f;
+	}
+	return mult;
 }
 
 /*
@@ -874,6 +885,8 @@ bool rvHordeGameState::NewState( mpGameState_t newState ) {
 		bossHealth = 0;
 		bossMaxHealth = 0;
 		markerCount = 0;
+		radarCount = 0;
+		lastRadarSyncTime = 0;
 		for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 			lives[ i ] = 0;
 			killStreak[ i ] = 0;
@@ -891,6 +904,8 @@ bool rvHordeGameState::NewState( mpGameState_t newState ) {
 		bossHealth = 0;
 		bossMaxHealth = 0;
 		markerCount = 0;
+		radarCount = 0;
+		lastRadarSyncTime = 0;
 		nextWarmupSpawnTime = gameLocal.time + 1500;
 	}
 	return true;
@@ -939,6 +954,7 @@ void rvHordeGameState::PrepareNextRound( void ) {
 	bossHealth = 0;
 	bossMaxHealth = 0;
 	markerCount = 0;
+	lastRadarSyncTime = 0;
 }
 
 /*
@@ -1009,6 +1025,7 @@ void rvHordeGameState::RoundBegin( void ) {
 	bossHealth = 0;
 	bossMaxHealth = 0;
 	markerCount = 0;
+	lastRadarSyncTime = 0;
 	lastTheme = plan.theme;
 	if ( plan.boss >= 0 ) {
 		lastBoss = plan.boss;
@@ -1021,7 +1038,7 @@ void rvHordeGameState::RoundBegin( void ) {
 	}
 	waveSpawning = true;
 	lastAdaptiveSpawnMult = 1.0f;
-	nextSpawnTime = gameLocal.time + settings.firstSpawnDelay;
+	nextSpawnTime = gameLocal.time + horde::WaveFirstSpawnDelay( settings, roundNumber );
 	lastDamageTime = gameLocal.time;
 	waveStallStage = 0;
 	stallRecoveries = 0;
@@ -1210,6 +1227,7 @@ void rvHordeGameState::RoundEnd( int winningTeam ) {
 	rallyProgress = 0;
 	rallyTarget = 0;
 	markerCount = 0;
+	lastRadarSyncTime = 0;
 	if ( winningTeam != TEAM_MARINE ) {
 		// the run is lost; nothing left fighting needs to keep running
 		RemoveMonsters( true );
@@ -1371,7 +1389,7 @@ void rvHordeGameState::RunDirector( void ) {
 		nextSpawnTime = gameLocal.time + 1000;
 		return;
 	}
-	nextSpawnTime = gameLocal.time + horde::SpawnInterval( settings, rng, plan.spawned, lastAdaptiveSpawnMult );
+	nextSpawnTime = gameLocal.time + horde::SpawnInterval( settings, rng, plan.spawned, lastAdaptiveSpawnMult, roundNumber );
 }
 
 /*
@@ -3422,6 +3440,61 @@ the final remaining monsters of a wave.
 ================
 */
 void rvHordeGameState::UpdateReplicatedCombatState( void ) {
+	// Tactical radar contacts (4 Hz, 32-bit packed): active across WARMUP and
+	// GAMEON (including inter-wave countdowns) so players always see non-PVS
+	// threats and Marine squadmates without the radar blinking out between waves.
+	const bool wantRadar = ( currentState == WARMUP || currentState == GAMEON );
+	if ( !wantRadar ) {
+		radarCount = 0;
+	} else if ( radarCount == 0 || lastRadarSyncTime == 0 || gameLocal.time - lastRadarSyncTime >= HORDE_RADAR_SYNC_MSEC ) {
+		lastRadarSyncTime = gameLocal.time;
+		int rCount = 0;
+		// Pass 0 = bosses, pass 1 = champions
+		for ( int pass = 0; pass < 2 && rCount < horde::RADAR_MAX_BLIPS; pass++ ) {
+			for ( int i = 0; i < monsters.Num() && rCount < horde::RADAR_MAX_BLIPS; i++ ) {
+				const hordeMonster_t &rec = monsters[ i ];
+				const idAI *m = rec.Monster();
+				if ( m == NULL || m->health <= 0 || m->aifl.dead || m->IsHidden() ) {
+					continue;
+				}
+				const int rKind = rec.boss >= 0 ? horde::RADAR_BOSS : ( rec.champion ? horde::RADAR_CHAMPION : horde::RADAR_REGULAR );
+				if ( ( pass == 0 && rKind != horde::RADAR_BOSS ) || ( pass == 1 && rKind != horde::RADAR_CHAMPION ) ) {
+					continue;
+				}
+				const idVec3 pos = m->GetPhysics()->GetOrigin();
+				radarBlips[ rCount++ ] = horde::PackRadarContact( pos.x, pos.y, pos.z, rKind );
+			}
+		}
+		// Pass 2 = living Marine squadmates (prioritized ahead of regular Strogg
+		// so allies never get crowded out in high-population late waves)
+		for ( int c = 0; c < gameLocal.numClients && rCount < horde::RADAR_MAX_BLIPS; c++ ) {
+			const idEntity *ent = gameLocal.entities[ c ];
+			if ( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {
+				continue;
+			}
+			const idPlayer *p = static_cast< const idPlayer * >( ent );
+			if ( p->spectating || p->wantSpectate || p->health <= 0 ) {
+				continue;
+			}
+			const idVec3 pos = p->GetPhysics()->GetOrigin();
+			radarBlips[ rCount++ ] = horde::PackRadarContact( pos.x, pos.y, pos.z, horde::RADAR_ALLY );
+		}
+		// Pass 3 = regular monsters (warmup or wave)
+		for ( int i = 0; i < monsters.Num() && rCount < horde::RADAR_MAX_BLIPS; i++ ) {
+			const hordeMonster_t &rec = monsters[ i ];
+			if ( rec.boss >= 0 || rec.champion ) {
+				continue;
+			}
+			const idAI *m = rec.Monster();
+			if ( m == NULL || m->health <= 0 || m->aifl.dead || m->IsHidden() ) {
+				continue;
+			}
+			const idVec3 pos = m->GetPhysics()->GetOrigin();
+			radarBlips[ rCount++ ] = horde::PackRadarContact( pos.x, pos.y, pos.z, horde::RADAR_REGULAR );
+		}
+		radarCount = rCount;
+	}
+
 	if ( currentState != GAMEON || roundState != RS_ACTIVE ) {
 		bossHealth = 0;
 		bossMaxHealth = 0;
@@ -4209,6 +4282,7 @@ void rvHordeGameState::SendInitialState( const idMessageSender &sender, int clie
 	invalidState.rallyTarget = -1;
 	invalidState.streakStep = -1;
 	invalidState.markerCount = -1;
+	invalidState.radarCount = -1;
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		invalidState.lives[ i ] = -1;
 		invalidState.momentumTier[ i ] = -1;
@@ -4274,6 +4348,20 @@ void rvHordeGameState::PackState( idBitMsg& outMsg ) {
 			outMsg.WriteShort( idMath::ClampInt( -32767, 32767, int( markers[ i ].origin.x ) ) );
 			outMsg.WriteShort( idMath::ClampInt( -32767, 32767, int( markers[ i ].origin.y ) ) );
 			outMsg.WriteShort( idMath::ClampInt( -32767, 32767, int( markers[ i ].origin.z ) ) );
+		}
+	}
+	bool radarChanged = ( radarCount != previous->radarCount );
+	for ( int i = 0; !radarChanged && i < radarCount && i < horde::RADAR_MAX_BLIPS; i++ ) {
+		if ( radarBlips[ i ] != previous->radarBlips[ i ] ) {
+			radarChanged = true;
+		}
+	}
+	if ( radarChanged ) {
+		const int n = idMath::ClampInt( 0, horde::RADAR_MAX_BLIPS, radarCount );
+		outMsg.WriteByte( MSG_HORDE_RADAR );
+		outMsg.WriteByte( n );
+		for ( int i = 0; i < n; i++ ) {
+			outMsg.WriteLong( int( radarBlips[ i ] ) );
 		}
 	}
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
@@ -4358,6 +4446,17 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 				}
 				break;
 			}
+			case MSG_HORDE_RADAR: {
+				const int n = inMsg.ReadByte();
+				radarCount = idMath::ClampInt( 0, horde::RADAR_MAX_BLIPS, n );
+				for ( int i = 0; i < n; i++ ) {
+					const uint32_t packed = uint32_t( inMsg.ReadLong() );
+					if ( i < horde::RADAR_MAX_BLIPS ) {
+						radarBlips[ i ] = packed;
+					}
+				}
+				break;
+			}
 			case MSG_HORDE_LIVES: {
 				const int client = inMsg.ReadByte();
 				const int count = inMsg.ReadByte();
@@ -4399,11 +4498,16 @@ bool rvHordeGameState::operator==( const rvHordeGameState& rhs ) const {
 		waveWildcard != rhs.waveWildcard || bossHealth != rhs.bossHealth ||
 		bossMaxHealth != rhs.bossMaxHealth || rallyProgress != rhs.rallyProgress ||
 		rallyTarget != rhs.rallyTarget || streakStep != rhs.streakStep ||
-		markerCount != rhs.markerCount ) {
+		markerCount != rhs.markerCount || radarCount != rhs.radarCount ) {
 		return false;
 	}
 	for ( int i = 0; i < markerCount && i < HORDE_MAX_MARKERS; i++ ) {
 		if ( markers[ i ].kind != rhs.markers[ i ].kind || markers[ i ].origin != rhs.markers[ i ].origin ) {
+			return false;
+		}
+	}
+	for ( int i = 0; i < radarCount && i < horde::RADAR_MAX_BLIPS; i++ ) {
+		if ( radarBlips[ i ] != rhs.radarBlips[ i ] ) {
 			return false;
 		}
 	}
@@ -4436,6 +4540,10 @@ rvHordeGameState& rvHordeGameState::operator=( const rvHordeGameState& rhs ) {
 	markerCount = rhs.markerCount;
 	for ( int i = 0; i < HORDE_MAX_MARKERS; i++ ) {
 		markers[ i ] = rhs.markers[ i ];
+	}
+	radarCount = rhs.radarCount;
+	for ( int i = 0; i < horde::RADAR_MAX_BLIPS; i++ ) {
+		radarBlips[ i ] = rhs.radarBlips[ i ];
 	}
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		lives[ i ] = rhs.lives[ i ];
@@ -4530,6 +4638,18 @@ void rvHordeGameState::PrecacheRoster( void ) {
 			continue;
 		}
 		const idDict *dict = gameLocal.FindEntityDefDict( b.classname, false );
+		if ( dict != NULL ) {
+			gameLocal.CacheDictionaryMedia( dict );
+		}
+	}
+	// Failed Transfers split dynamically on fatal damage; precache both halves so
+	// the first split mid-wave never hitches loading models/sounds.
+	static const char *splitDefs[] = {
+		"monster_failed_transfer_torso",
+		"monster_failed_transfer_legs"
+	};
+	for ( int i = 0; i < 2; i++ ) {
+		const idDict *dict = gameLocal.FindEntityDefDict( splitDefs[ i ], false );
 		if ( dict != NULL ) {
 			gameLocal.CacheDictionaryMedia( dict );
 		}

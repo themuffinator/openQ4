@@ -27,6 +27,7 @@
 #include "RoundGameState.h"
 #include "HordeDirector.h"
 #include "HordeSwarm.h"
+#include "HordeRadar.h"
 
 class idAI;
 
@@ -97,6 +98,8 @@ public:
 	int				GetStreakStep( void ) const			{ return streakStep; }
 	int				GetMarkerCount( void ) const		{ return markerCount; }
 	const hordeThreatMarker_t &GetMarker( int index ) const { return markers[ index ]; }
+	int				GetRadarCount( void ) const			{ return radarCount; }
+	uint32_t		GetRadarBlip( int index ) const		{ return radarBlips[ index ]; }
 	float			GetAdaptiveSpawnMult( void ) const	{ return lastAdaptiveSpawnMult; }
 	int				GetNudges( void ) const				{ return nudges; }
 	int				GetRecoveries( void ) const			{ return stallRecoveries; }
@@ -365,6 +368,7 @@ private:
 	int						nextFlankSign;		// alternates +1/-1 across spawned monsters
 	int						lastBossHealthSyncTime;
 	int						lastMarkerSyncTime;
+	int						lastRadarSyncTime;
 	hordeFighterCrowd_t		fighterCrowd[ MAX_CLIENTS ];
 	int						fighterHits;
 	int						fighterDamage;
@@ -397,6 +401,8 @@ private:
 	int						streakStep;
 	int						markerCount;
 	hordeThreatMarker_t		markers[ HORDE_MAX_MARKERS ];
+	int						radarCount;
+	uint32_t				radarBlips[ horde::RADAR_MAX_BLIPS ];
 	int						lives[ MAX_CLIENTS ];
 	int						momentumTier[ MAX_CLIENTS ];
 	int						streakProgress[ MAX_CLIENTS ];

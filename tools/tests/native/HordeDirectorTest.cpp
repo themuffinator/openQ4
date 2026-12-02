@@ -40,14 +40,19 @@ static int DrainWave(const settings_t &s, wavePlan_t &plan, random_t &rng, int *
 int main() {
 	const settings_t s;
 
-	// ---- budget: linear to the peak, a 60% share of the step after it ----
-	CHECK(BaseWaveBudget(s, 1) == 14);
-	CHECK(BaseWaveBudget(s, 12) == 58);
-	CHECK(BaseWaveBudget(s, 13) == 60);			// 58 + 4 * 0.6 = 60.4
-	CHECK(BaseWaveBudget(s, 22) == 82);			// 58 + 10 * 2.4
+	// ---- budget: calm opening (waves 1-4), steady linear climb to peak, 60% step past peak ----
+	CHECK(BaseWaveBudget(s, 1) == 6);			// (6 + 5) * 0.55 = 6.05
+	CHECK(BaseWaveBudget(s, 2) == 11);			// (6 + 10) * 0.70 = 11.2
+	CHECK(BaseWaveBudget(s, 3) == 18);			// (6 + 15) * 0.84 = 17.64
+	CHECK(BaseWaveBudget(s, 4) == 24);			// (6 + 20) * 0.94 = 24.44
+	CHECK(BaseWaveBudget(s, 5) == 31);			// (6 + 25) * 1.00 = 31
+	CHECK(BaseWaveBudget(s, 12) == 66);
+	CHECK(BaseWaveBudget(s, 13) == 69);			// 66 + 5 * 0.6 = 69
+	CHECK(BaseWaveBudget(s, 22) == 96);			// 66 + 10 * 3
 	CHECK(BaseWaveBudget(s, 0) == BaseWaveBudget(s, 1));
 	for (int w = 2; w < 200; w++) CHECK(BaseWaveBudget(s, w) >= BaseWaveBudget(s, w - 1));
-	// the late step is smaller than the early one
+	// opening waves step up steadily and the late step is smaller than the mid step
+	CHECK(BaseWaveBudget(s, 1) < BaseWaveBudget(s, 2) && BaseWaveBudget(s, 2) < BaseWaveBudget(s, 3));
 	CHECK(BaseWaveBudget(s, 13) - BaseWaveBudget(s, 12) < BaseWaveBudget(s, 12) - BaseWaveBudget(s, 11));
 
 	// ---- fighter scaling: +40% each, capped at eight fighters ----
@@ -55,8 +60,8 @@ int main() {
 	CHECK(PlayerMultiplier(s, 1) == 1.0f);
 	CHECK(std::abs(PlayerMultiplier(s, 4) - 2.2f) < 1e-5f);
 	CHECK(PlayerMultiplier(s, 8) == PlayerMultiplier(s, 32));
-	CHECK(WaveBudget(s, 12, 4, 1.0f) == 128);	// 58 * 2.2 = 127.6
-	CHECK(WaveBudget(s, 1, 1, 1.0f) == 14);
+	CHECK(WaveBudget(s, 12, 4, 1.0f) == 145);	// 66 * 2.2 = 145.2
+	CHECK(WaveBudget(s, 1, 1, 1.0f) == 6);
 
 	// ---- map scaling: reference diagonal is neutral, clamped to [0.5, 2] ----
 	CHECK(MapMultiplier(s, 3000.0f) == 1.0f);
@@ -65,11 +70,15 @@ int main() {
 	CHECK(MapMultiplier(s, 1.0e9f) == 2.0f);
 	CHECK(MapMultiplier(s, 1.0f) >= 0.5f);
 
-	// ---- alive cap: flat to the peak, +1 a wave after it, never past the late cap ----
-	CHECK(AliveCap(s, 1) == 24);
+	// ---- alive cap: ramps calmly from earlyAliveMin to maxAlive, then +1/wave to lateAliveCap ----
+	CHECK(AliveCap(s, 1) == 6);
+	CHECK(AliveCap(s, 2) == 8);
+	CHECK(AliveCap(s, 5) == 14);
+	CHECK(AliveCap(s, 10) == 24);
 	CHECK(AliveCap(s, 12) == 24);
 	CHECK(AliveCap(s, 13) == 25);
 	CHECK(AliveCap(s, 500) == 32);
+	for (int w = 2; w < 60; w++) CHECK(AliveCap(s, w) >= AliveCap(s, w - 1));
 
 	// ---- boss schedule: 6, 12, 18 ... ----
 	CHECK(!IsBossWave(s, 1) && !IsBossWave(s, 5) && IsBossWave(s, 6) && !IsBossWave(s, 7));
@@ -79,7 +88,13 @@ int main() {
 		CHECK(!IsBossWave(off, 6));
 	}
 
-	// ---- pacing: inside the interval, with a rest after every burst ----
+	// ---- pacing: calm opening waves tightening wave-to-wave, with a rest after every burst ----
+	CHECK(WaveBurstCount(s, 1) == 2 && WaveBurstCount(s, 2) == 3 && WaveBurstCount(s, 4) == 4);
+	CHECK(WaveBurstCount(s, 7) == 5 && WaveBurstCount(s, 10) == 6);
+	CHECK(WaveFirstSpawnDelay(s, 1) > WaveFirstSpawnDelay(s, 2));
+	CHECK(WaveFirstSpawnDelay(s, 2) > WaveFirstSpawnDelay(s, 3));
+	CHECK(WaveFirstSpawnDelay(s, 3) > WaveFirstSpawnDelay(s, 5));
+	for (int w = 2; w <= 15; w++) CHECK(WavePacingScale(w) <= WavePacingScale(w - 1));
 	{
 		random_t rng(1234);
 		for (int i = 1; i < 200; i++) {
@@ -87,6 +102,14 @@ int main() {
 			if (i % s.burstCount == 0) CHECK(d >= s.spawnIntervalMin + s.burstRest && d <= s.spawnIntervalMax + s.burstRest);
 			else CHECK(d >= s.spawnIntervalMin && d <= s.spawnIntervalMax);
 		}
+		random_t rEarly(99), rMid(99), rLate(99);
+		int sumW1 = 0, sumW7 = 0, sumW12 = 0;
+		for (int i = 1; i <= 20; i++) {
+			sumW1 += SpawnInterval(s, rEarly, i, 1.0f, 1);
+			sumW7 += SpawnInterval(s, rMid, i, 1.0f, 7);
+			sumW12 += SpawnInterval(s, rLate, i, 1.0f, 12);
+		}
+		CHECK(sumW1 > sumW7 && sumW7 > sumW12);
 	}
 
 	// ---- determinism: one seed, one run ----
@@ -293,9 +316,9 @@ int main() {
 		championState_t champs;
 		RollChampionAllowance(ws, rng, champs);
 		int seenMask = 0;
-		for (int w = 2; w <= 40; w++) {
+		for (int w = 1; w <= 40; w++) {
 			wavePlan_t plan = PlanWave(ws, avail, w, 2, 1.0f, rng, champs, THEME_NONE, -1);
-			if (plan.boss >= 0) {
+			if (plan.boss >= 0 || w < 3) {
 				CHECK(plan.wildcard == WILDCARD_NONE);
 			} else {
 				CHECK(plan.wildcard > WILDCARD_NONE && plan.wildcard < WILDCARD_COUNT);

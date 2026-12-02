@@ -176,12 +176,12 @@ struct wildcardInfo_t {
 
 static const wildcardInfo_t wildcardInfo[ WILDCARD_COUNT ] = {
 	{ "none",			"",				0, 0, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
-	{ "clone_army",		"#str_41450",	2, 7, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
-	{ "glass_cannon",	"#str_41451",	3, 8, 0.45f, 1.75f, 1.00f, 1.00f, 1.00f, false },
-	{ "low_gravity",	"#str_41452",	2, 4, 1.00f, 1.00f, 0.55f, 1.00f, 1.00f, false },
-	{ "pinball_night",	"#str_41453",	3, 4, 1.00f, 0.85f, 0.65f, 3.00f, 1.00f, false },
-	{ "gauntlet_storm",	"#str_41454",	2, 5, 1.00f, 1.00f, 1.00f, 1.00f, 4.00f, false },
-	{ "get_over_here",	"#str_41455",	3, 4, 1.00f, 0.85f, 1.00f, 1.00f, 1.00f, true  },
+	{ "clone_army",		"#str_41450",	3, 7, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "glass_cannon",	"#str_41451",	4, 8, 0.45f, 1.75f, 1.00f, 1.00f, 1.00f, false },
+	{ "low_gravity",	"#str_41452",	3, 4, 1.00f, 1.00f, 0.55f, 1.00f, 1.00f, false },
+	{ "pinball_night",	"#str_41453",	4, 4, 1.00f, 0.85f, 0.65f, 3.00f, 1.00f, false },
+	{ "gauntlet_storm",	"#str_41454",	3, 5, 1.00f, 1.00f, 1.00f, 1.00f, 4.00f, false },
+	{ "get_over_here",	"#str_41455",	4, 4, 1.00f, 0.85f, 1.00f, 1.00f, 1.00f, true  },
 };
 
 /*
@@ -192,9 +192,9 @@ Defaults are the game's cvar defaults; the game copies its cvars in each wave.
 ================
 */
 struct settings_t {
-	// budget
-	int		pointsBase = 10;
-	int		pointsPerWave = 4;
+	// budget: calm early waves that build steady momentum up to the content peak
+	int		pointsBase = 6;
+	int		pointsPerWave = 5;
 	int		contentPeakWave = 12;
 	float	lateBudgetFactor = 0.6f;	// share of pointsPerWave added per wave past the peak
 	// scaling
@@ -202,13 +202,14 @@ struct settings_t {
 	int		playerScaleMax = 8;
 	float	mapScaleRef = 3000.0f;		// spawn spread diagonal that means "normal sized"
 	float	mapScaleFactor = 0.5f;
-	// pacing (milliseconds)
+	// pacing (milliseconds, baseline mid/late wave; WavePacingScale eases early waves)
 	int		spawnIntervalMin = 400;
 	int		spawnIntervalMax = 800;
 	int		burstCount = 5;
 	int		burstRest = 2000;
 	int		firstSpawnDelay = 500;
-	// population
+	// population: ramps steadily from earlyAliveMin on wave 1 up to maxAlive, then lateAliveCap
+	int		earlyAliveMin = 6;
 	int		maxAlive = 24;
 	int		lateAlivePerWave = 1;
 	int		lateAliveCap = 32;
@@ -224,12 +225,12 @@ struct settings_t {
 	// wildcards (opt-in)
 	float	wildcardChance = 0.0f;
 	bool	wildcardAllowBossWaves = false;
-	// champions
+	// champions (held off during the relaxed waves 1-3 opening)
 	bool	champions = true;
 	bool	championForce = false;
 	int		championMaxPerRun = 2;
 	float	championChance = 0.6f;
-	int		championMinWave = 3;
+	int		championMinWave = 4;
 	float	championHealthMult = 3.0f;
 	int		championHealthFloor = 300;
 	int		championHealthPerWave = 10;
@@ -302,22 +303,33 @@ inline float MapMultiplier( const settings_t &s, float diagonal ) {
 ================
 WaveBudget
 
-base + wave * perWave up to the content peak; past it each wave adds only a
-share of perWave, so an endless run keeps rising without outrunning the alive
-cap.  Scaled by fighter count and map size; never below one point.
+Calm opening waves (waves 1-4 eased smoothly by WaveOpeningBudgetScale) that
+build steady wave-to-wave momentum up to the content peak; past the peak each
+wave adds a reduced share of pointsPerWave so endless runs escalate cleanly
+without outrunning the alive cap.  Scaled by fighter count and map size.
 ================
 */
+inline float WaveOpeningBudgetScale( int wave ) {
+	switch ( wave ) {
+		case 1: return 0.55f;
+		case 2: return 0.70f;
+		case 3: return 0.84f;
+		case 4: return 0.94f;
+		default: return 1.00f;
+	}
+}
+
 inline int BaseWaveBudget( const settings_t &s, int wave ) {
 	wave = (std::max)( 1, wave );
 	const int peak = (std::max)( 1, s.contentPeakWave );
 	float budget;
 	if ( wave <= peak ) {
-		budget = float( s.pointsBase + wave * s.pointsPerWave );
+		budget = float( s.pointsBase + wave * s.pointsPerWave ) * WaveOpeningBudgetScale( wave );
 	} else {
 		budget = float( s.pointsBase + peak * s.pointsPerWave ) +
 			float( wave - peak ) * s.pointsPerWave * (std::max)( 0.0f, s.lateBudgetFactor );
 	}
-	return (std::max)( 1, int( budget ) );
+	return (std::max)( 1, int( budget + 0.5f ) );
 }
 
 inline int WaveBudget( const settings_t &s, int wave, int fighters, float mapMult ) {
@@ -329,17 +341,23 @@ inline int WaveBudget( const settings_t &s, int wave, int fighters, float mapMul
 ================
 AliveCap
 
-How many counted monsters may be alive at once.  Grows slowly past the peak
-and never past lateAliveCap; the server also clamps it to what its snapshot
-budget can carry.
+How many counted monsters may be alive at once.  Starts relaxed on wave 1
+(earlyAliveMin, default 6) and steps up steadily each wave to maxAlive (24)
+by wave 10, then grows +1/wave past the content peak up to lateAliveCap (32,
+bounded by the measured MP-08 snapshot budget).
 ================
 */
 inline int AliveCap( const settings_t &s, int wave ) {
-	int cap = (std::max)( 1, s.maxAlive );
-	if ( wave > s.contentPeakWave ) {
-		cap = (std::min)( (std::max)( cap, s.lateAliveCap ), cap + ( wave - s.contentPeakWave ) * (std::max)( 0, s.lateAlivePerWave ) );
+	wave = (std::max)( 1, wave );
+	const int hi = (std::max)( 1, s.maxAlive );
+	const int lo = (std::max)( 1, (std::min)( hi, s.earlyAliveMin ) );
+	const int peak = (std::max)( 1, s.contentPeakWave );
+	if ( wave <= peak ) {
+		const int rampWaves = (std::max)( 1, peak - 3 );	// wave 1 -> wave 10 for peak 12
+		const float t = (std::min)( 1.0f, float( wave - 1 ) / float( rampWaves ) );
+		return lo + int( float( hi - lo ) * t + 0.5f );
 	}
-	return cap;
+	return (std::min)( (std::max)( hi, s.lateAliveCap ), hi + ( wave - peak ) * (std::max)( 0, s.lateAlivePerWave ) );
 }
 
 inline bool IsBossWave( const settings_t &s, int wave ) {
@@ -428,18 +446,79 @@ inline int AdaptiveAliveCap( int baseCap, float adaptiveMult ) {
 /*
 ================
 Spawn pacing
+
+Early waves trickle in smaller, calmer squads with generous breathers between
+bursts; each subsequent wave tightens the rhythm smoothly into a steady siege.
 ================
 */
-inline int SpawnInterval( const settings_t &s, random_t &rng, int spawnedThisWave, float adaptiveMult = 1.0f ) {
-	const int lo = (std::max)( 50, (std::min)( s.spawnIntervalMin, s.spawnIntervalMax ) );
-	const int hi = (std::max)( lo, s.spawnIntervalMax );
+inline float WavePacingScale( int wave ) {
+	static const float table[] = {
+		2.15f,	// wave 1: calm and relaxed
+		1.85f,	// wave 2: gentle step
+		1.58f,	// wave 3: building rhythm
+		1.36f,	// wave 4: steady engagements
+		1.18f,	// wave 5: rising pressure
+		1.06f,	// wave 6: first boss wave
+		1.00f,	// wave 7: baseline mid-run
+		0.98f,	// wave 8
+		0.95f,	// wave 9
+		0.92f,	// wave 10
+		0.90f,	// wave 11
+		0.88f,	// wave 12+: peak intensity
+	};
+	const int idx = (std::max)( 0, (std::min)( int( sizeof( table ) / sizeof( table[ 0 ] ) ) - 1, wave - 1 ) );
+	return table[ idx ];
+}
+
+inline int WaveBurstCount( const settings_t &s, int wave ) {
+	if ( s.burstCount <= 0 ) {
+		return 0;
+	}
+	wave = (std::max)( 1, wave );
+	float frac = 1.0f;
+	if ( wave == 1 ) {
+		frac = 0.40f;	// squads of 2 when burstCount = 5
+	} else if ( wave <= 3 ) {
+		frac = 0.60f;	// squads of 3
+	} else if ( wave <= 5 ) {
+		frac = 0.80f;	// squads of 4
+	} else if ( wave >= 10 ) {
+		frac = 1.20f;	// squads of 6 late-run
+	}
+	return (std::max)( 1, int( float( s.burstCount ) * frac + 0.5f ) );
+}
+
+inline int WaveFirstSpawnDelay( const settings_t &s, int wave ) {
+	const int base = (std::max)( 100, s.firstSpawnDelay );
+	wave = (std::max)( 1, wave );
+	if ( wave == 1 ) {
+		return int( base * 2.8f + 0.5f );	// ~1.4s breath on wave 1
+	}
+	if ( wave == 2 ) {
+		return int( base * 2.2f + 0.5f );	// ~1.1s on wave 2
+	}
+	if ( wave == 3 ) {
+		return int( base * 1.7f + 0.5f );	// ~0.85s on wave 3
+	}
+	if ( wave == 4 ) {
+		return int( base * 1.3f + 0.5f );	// ~0.65s on wave 4
+	}
+	return base;
+}
+
+inline int SpawnInterval( const settings_t &s, random_t &rng, int spawnedThisWave, float adaptiveMult = 1.0f, int wave = 7 ) {
+	const float pace = WavePacingScale( wave );
+	const int lo = (std::max)( 50, int( float( (std::min)( s.spawnIntervalMin, s.spawnIntervalMax ) ) * pace + 0.5f ) );
+	const int hi = (std::max)( lo, int( float( (std::max)( s.spawnIntervalMin, s.spawnIntervalMax ) ) * pace + 0.5f ) );
 	int delay = rng.Range( lo, hi );
 	if ( adaptiveMult != 1.0f ) {
 		const float mult = ClampAdaptiveSpawnMult( adaptiveMult );
 		delay = (std::max)( 100, int( float( delay ) / mult + 0.5f ) );
 	}
-	if ( s.burstCount > 0 && spawnedThisWave > 0 && ( spawnedThisWave % s.burstCount ) == 0 ) {
-		delay += (std::max)( 0, s.burstRest );
+	const int burst = WaveBurstCount( s, wave );
+	if ( burst > 0 && spawnedThisWave > 0 && ( spawnedThisWave % burst ) == 0 ) {
+		const int rest = int( float( (std::max)( 0, s.burstRest ) ) * ( 0.5f + 0.5f * pace ) + 0.5f );
+		delay += rest;
 	}
 	return delay;
 }

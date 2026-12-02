@@ -294,6 +294,7 @@
 	"#str_41465"	"Vague %s terminee - Sans faute +%s"
 	"#str_41466"	"Meilleur tueur de la vague"
 	"#str_41467"	"Horde infinie"
+	"#str_41468"	"RADAR"
 
 // HUD labels
 	"#str_41400"	"ROUND"

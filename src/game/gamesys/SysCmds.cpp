@@ -6026,11 +6026,11 @@ static void Cmd_HordeStatus_f( const idCmdArgs &args ) {
 		champions += ai->GetHordeMarker() == idAI::HORDE_MARKER_CHAMPION ? 1 : 0;
 		bosses += ai->GetHordeMarker() == idAI::HORDE_MARKER_BOSS ? 1 : 0;
 	}
-	gameLocal.Printf( "HORDE_STATUS time=%d client=%d wave=%d round_state=%d alive=%d spawning=%d boss=%d theme=%d wildcard=%d boss_hp=%d/%d markers=%d rally=%d/%d sounds=%d adaptive=%.2f entities=%d living=%d champions=%d bosses=%d hunting=%d dormant=%d nearest=%d nudges=%d moved=%d hits=%d hurt=%d attacker_kinds=%d spawned=%d engaged=%d engage_msec=%d yields=%d lof_repos=%d route_deferred=%d\n",
+	gameLocal.Printf( "HORDE_STATUS time=%d client=%d wave=%d round_state=%d alive=%d spawning=%d boss=%d theme=%d wildcard=%d boss_hp=%d/%d markers=%d radar=%d rally=%d/%d sounds=%d adaptive=%.2f entities=%d living=%d champions=%d bosses=%d hunting=%d dormant=%d nearest=%d nudges=%d moved=%d hits=%d hurt=%d attacker_kinds=%d spawned=%d engaged=%d engage_msec=%d yields=%d lof_repos=%d route_deferred=%d\n",
 		gameLocal.time, gameLocal.isClient ? 1 : 0, horde->GetWave(), horde->GetRoundState(), horde->GetMonstersAlive(),
 		horde->IsWaveSpawning() ? 1 : 0, horde->GetWaveBoss(), horde->GetWaveTheme(), horde->GetWaveWildcard(),
-		horde->GetBossHealth(), horde->GetBossMaxHealth(), horde->GetMarkerCount(), horde->GetRallyProgress(),
-		horde->GetRallyTarget(), idAI::hordeBroadcastSoundCount, horde->GetAdaptiveSpawnMult(),
+		horde->GetBossHealth(), horde->GetBossMaxHealth(), horde->GetMarkerCount(), horde->GetRadarCount(),
+		horde->GetRallyProgress(), horde->GetRallyTarget(), idAI::hordeBroadcastSoundCount, horde->GetAdaptiveSpawnMult(),
 		monsters, living, champions, bosses, hunting, dormant,
 		nearest < idMath::INFINITY ? int( nearest ) : -1, horde->GetNudges(), horde->GetRecoveries(),
 		horde->GetFighterHits(), horde->GetFighterDamage(), horde->GetAttackerKinds(),
