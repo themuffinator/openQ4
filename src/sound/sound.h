@@ -85,6 +85,8 @@ static const int	SSF_MUSIC =				BIT( 23 ); // Music - Muted when the player is p
 static const int	SSF_CREATURE_SPEECH =	BIT( 24 ); // A hostile creature speaks (the game sets it): captioned only from a transcript, never a marker or script line
 static const int	SSF_LOCAL_ONLY =		BIT( 25 ); // falls off from its emitter even where its shader says global (multiplayer effect sounds)
 static const int	SSF_NO_CAPTION =		BIT( 26 ); // never captioned, transcript or not (the game sets it: the multiplayer announcer)
+static const int	SSF_MP_ANNOUNCER =		BIT( 27 ); // multiplayer announcer / award voice (scaled by s_announcerVolume, independent of s_dialogueVolume)
+static const int	SSF_MP_AMBIENT =		BIT( 28 ); // multiplayer map ambience (speaker/light/ambient effect sounds; scaled by s_mpAmbientVolume)
 
 // these options can be overriden from sound shader defaults on a per-emitter and per-channel basis
 typedef struct

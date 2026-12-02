@@ -216,6 +216,12 @@ def toggle(ident: str, label_key: str, cvar: str) -> tuple:
     return ("toggle", ident, label_key, cvar, None)
 
 
+def inverted_toggle(ident: str, label_key: str, cvar: str) -> tuple:
+    """A check box over a Boolean CVar whose true value disables the feature
+    (g_skipPlayerShadowsMP): checked while the CVar is false."""
+    return ("inverted_toggle", ident, label_key, cvar, None)
+
+
 def slider(ident: str, label_key: str, cvar: str, minimum: float, maximum: float, step: float, decimals: int = 0) -> tuple:
     return ("slider", ident, label_key, cvar, (minimum, maximum, step, decimals))
 
@@ -234,7 +240,7 @@ def choice(ident: str, label_key: str, cvar: str, key: str, values: tuple) -> tu
     return ("choice", ident, label_key, cvar, (key, values))
 
 
-CVAR_KINDS = ("toggle", "flag", "slider", "choice")
+CVAR_KINDS = ("toggle", "inverted_toggle", "flag", "slider", "choice")
 FINE_STEPS = 100                          # a slider with more steps than this takes a typed number too
 
 
@@ -277,6 +283,12 @@ def cvar_row(doc: Document, row: tuple, value_x: float) -> dict:
     if kind == "toggle":
         return setting_row(doc, ident, label_key, "toggle", value_x, value=cvar_state(doc, cvar, "boolean"),
                            action=setting_action(doc, cvar, "boolean"))
+    if kind == "inverted_toggle":
+        action = f"inv.{cvar}"
+        doc.actions[action] = {"operation": "settings.player.set", "input": "boolean",
+                               "arguments": {"cvar": cvar, "value": {"op": "select", "args": [{"input": "value"}, False, True]}}}
+        checked = {"op": "!", "args": [cvar_state(doc, cvar, "boolean")]}
+        return setting_row(doc, ident, label_key, "toggle", value_x, value=checked, action=action)
     if kind == "flag":
         off, on = extra
         action = f"flag.{cvar}"
@@ -514,6 +526,7 @@ def _note_line(ident: str, key: str, lead: float) -> dict:
 
 def settings_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, note: str | dict | None = None,
                      activate=None, overlays: list = (), back_event: str | None = None, back_id: str | None = None,
+                     back_command: str | None = None, crumb: str = CRUMB,
                      slots: int = COLUMN_SLOTS, footer: list = (), body: str | None = None,
                      first_focus: dict | None = None, portrait: bool = True, prompts: dict | None = None) -> dict:
     """The page: `tabs` holds each tab's (id, label, columns), a column a list
@@ -537,7 +550,7 @@ def settings_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, 
     check_settings_text(tabs, note)
     tabbed = len(tabs) > 1
     if back_event is None:
-        doc.session("back", f"{prefix}Back")
+        doc.session("back", back_command or f"{prefix}Back")
     doc.state.update({TAB_STATE: {"type": "number", "initial": 0}, LEAVING_STATE: {"type": "number", "initial": -1}})
     width = U * CONTENT_W
     chrome, pages, firsts, above = [], [], [], []
@@ -684,7 +697,7 @@ def settings_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, 
         back = page_prompts(doc, back_id or f"{prefix}_back", event=back_event, **(prompts or {}))
     if body is not None:
         pages = [group(body, FULL, pages)]
-    return subpage_document(doc, prefix, CRUMB, title_key, firsts[0], [*chrome, *pages, *footer, back, *above], list(overlays),
+    return subpage_document(doc, prefix, crumb, title_key, firsts[0], [*chrome, *pages, *footer, back, *above], list(overlays),
                             stretch=tuple(scrollers), activate=activate(steps) if activate else steps,
                             backing_node=settings_backing(f"{prefix}-backing"))
 

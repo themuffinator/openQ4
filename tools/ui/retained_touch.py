@@ -51,7 +51,8 @@ TITLE_DP = 20.0            # a screen's title
 HEADER_DP = 64.0           # a settings page's header
 ROW_W_DP, ROW_H_DP = 368.0, 56.0   # a settings row in the touch pages
 VALUE_ROOM_DP = 172.0               # the row's value: a choice's text, a slider's track and number
-TOUCH_PAGES = {"game": "touch_game", "controls": "touch_controls", "audio": "touch_audio", "system": "touch_system"}
+TOUCH_PAGES = {"game": "touch_game", "controls": "touch_controls", "audio": "touch_audio", "system": "touch_system",
+               "mp_preferences": "touch_mp_preferences"}
 FOOTER_PAD_DP = 12.0                # around the footer's message and button
 
 
@@ -266,7 +267,7 @@ MENUS = {
     "pause": PAUSE, "pause_strogg": PAUSE, "pause_awakening": PAUSE,
     "singleplayer": ("#str_42000", ["campaign", "arena", "back"], HUB),
     "campaigns": ("#str_230038", ["quake4", "awakening", "newgame", "chapters", "back"], HUB),
-    "multiplayer": ("#str_200002", ["join", "create", "demos", "setup", "back"], HUB),
+    "multiplayer": ("#str_200002", ["join", "create", "demos", "setup", "preferences", "back"], HUB),
     "settings": ("#str_200009", ["controls", "game", "display", "audio", "defaults", "back"], HUB),
     "settings_awakening": ("#str_200009", ["controls", "game", "display", "audio", "defaults", "back"], HUB),
     # New Game's difficulty, the restart screen after a death, Restart
@@ -455,6 +456,7 @@ def touch_geometry():
     import retained_audio
     import retained_controls
     import retained_game
+    import retained_mp_preferences
     import retained_settings_rows
     import retained_system
     import retained_vr
@@ -465,7 +467,8 @@ def touch_geometry():
     values = {"COLUMN_W": ROW_W_DP / U, "ROW_PITCH": ROW_H_DP / U, "FINE_STEPS": float("inf"), "NOTE_W": ROW_W_DP - 29,
               "TOUCH_MARKS": True}
     saved = []
-    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_system):
+    for module in (retained_settings_rows, retained_game, retained_controls, retained_audio, retained_vr, retained_system,
+                   retained_mp_preferences):
         for name, value in values.items():
             if hasattr(module, name):
                 saved.append((module, name, getattr(module, name)))
@@ -544,8 +547,8 @@ def touch_footer(ident: str, message: dict, action: dict) -> dict:
 
 
 def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, overlays: list = (), back_event: str | None = None,
-                  back_id: str | None = None, footer: list = (), body: str | None = None, first_focus: dict | None = None,
-                  activate=None, **_unused) -> dict:
+                  back_id: str | None = None, back_command: str | None = None, footer: list = (), body: str | None = None,
+                  first_focus: dict | None = None, activate=None, **_unused) -> dict:
     """A settings page in the touch variant: Back and the page's title in
     a 64 dp header; under it, on a page of several categories, the list of
     them as big buttons, and a category's rows once one is chosen (Back
@@ -560,7 +563,7 @@ def touch_subpage(doc: Document, prefix: str, title_key: str, tabs: list, *, ove
     tabbed = len(tabs) > 1
     bounds = body
     if back_event is None:
-        doc.session("back", f"{prefix}Back")
+        doc.session("back", back_command or f"{prefix}Back")
         leave = [{"op": "action", "action": "back"}]
     elif back_event == "onBack":
         # The page's own Back program (SYSTEM asks before it drops a draft)

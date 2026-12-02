@@ -4,7 +4,7 @@
 
 namespace openq4::ui {
 
-enum class PlayerSetupField { Name, Clan, Model, Page, Rail, Rotation, ForceModel };
+enum class PlayerSetupField { Name, Clan, Model, ModelMarine, ModelStrogg, Page, Rail, Rotation };
 struct PlayerSetupRequest {
     PlayerSetupField field = PlayerSetupField::Name;
     StateValue value;

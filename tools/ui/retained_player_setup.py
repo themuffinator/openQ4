@@ -12,26 +12,18 @@ from build_retained_screens import (CANVAS_W, FULL, OLIVE, ORANGE, TEXT, VALUE, 
                                     label, length, linear, number, path, rgb, solid, stroke, text_sum, text_times, text_width, transform,
                                     typeface, vector)
 from retained_create_server import text_row
-from retained_mp_menus import (APPEARANCE_ROWS, OUTLINE_WIDTHS, any_text, cvar_state, in_game_plate, setting_action, stack_row,
-                               value_row)
+from retained_mp_menus import cvar_state, in_game_plate, setting_action, stack_row, value_row
 from retained_saves import table_text
 
 MODEL_ROWS = 128  # Bounded choice page, not a limit on the installed catalog.
 ROTATION_LABEL = "#str_231547"
-IDENTITY_LABEL = "#str_232837"     # "Player Identity" (MP-17)
-# The rows are 612 dp wide from 40 dp in: the tab strip's four labels and its
-# keycaps need 605 dp in the widest language (Brazilian Portuguese), and the
-# preview's bay starts 13 dp past them. At 540 dp from 87 dp in they held the
-# three tabs before HUD (the multiplayer menu tree audit, 20 November 2026).
-WIDTH, VALUE_X, ROW_H = 612.0, 190.0, 45.0
+MARINE_MODEL_LABEL = "#str_234002"
+STROGG_MODEL_LABEL = "#str_234003"
+DEFAULT_MODEL_LABEL = "#str_234004"
+WIDTH, VALUE_X, ROW_H = 612.0, 210.0, 45.0
 FIELDS_LEFT, HEADING_LEFT = 40.0, 49.0     # dp: the rows' column and the heading over it
-# The HUD tab: the multiplayer HUD's options (MP-15, docs/user/multiplayer-
-# client-options.md) and how a spectator follows a player (MP-16), which only
-# the console set before. Each row: its CVar, label, kind and, for a choice,
-# its names' list and values; a slider its range and step.
+# Shared multiplayer HUD rows used by the in-match Escape card's Settings -> HUD section.
 HUD_ROWS = (
-    ("hud_hitSound", "#str_232609", "choice", ("#str_232610", (0, 1, 2, 3))),
-    ("g_announcer", "#str_233740", "choice", ("#str_233741", (0, 1))),
     ("hud_scorePlums", "#str_233998", "toggle", None),
     ("hud_crosshairNames", "#str_232611", "choice", ("#str_232612", (0, 1, 2))),
     ("hud_crosshairAmmo", "#str_232613", "toggle", None),
@@ -41,9 +33,7 @@ HUD_ROWS = (
     ("ui_spectatorSpeed", "#str_232617", "slider", (25, 300, 5)),
     ("g_spectatorFollowView", "#str_232618", "choice", ("#str_232619", (0, 1, 2))),
 )
-# The page stands from 72 u, under the docked top band: from 130 u its rows
-# ran under the bottom band, and two tabs' last rows and BACK had to be
-# scrolled to.
+# The page stands from 72 u, under the docked top band.
 SETUP_TOP, FIELDS_H = 72.0, 312.0          # u: the heading's top, and the rows' room under it
 # The preview's figure in the canvas (FIGURE): its middle and its feet (dp).
 BAY_X, BAY_FEET = 0.83 * 960, (0.226 + 0.527) * 720
@@ -148,7 +138,8 @@ def hud_rows(doc: Document, width: float, value_x: float, row_h: float, prefix: 
                                   entries=[((names, option), value) for option, value in enumerate(values)], row_h=row_h,
                                   placement=placement, wrap=wrap))
         elif kind == "slider":
-            built.append(value_row(doc, ident, key, "slider", width, value_x, value=value, action=action, slider=(*spec, 0),
+            slider_spec = (*spec, 0) if len(spec) == 3 else spec
+            built.append(value_row(doc, ident, key, "slider", width, value_x, value=value, action=action, slider=slider_spec,
                                   row_h=row_h, wrap=wrap))
         else:
             built.append(value_row(doc, ident, key, "toggle", width, value_x, value=value, action=action, row_h=row_h, wrap=wrap))
@@ -277,7 +268,9 @@ def stack_rail(doc: Document, row: dict) -> None:
 
 
 def player_setup(doc: Document) -> dict:
-    """A same-level editor: stock leading rows and right-side animated preview.
+    """A same-level character profile editor inside the Multiplayer page:
+    name, clan tag, default/FFA model, Marine and Strogg team models, model
+    rotation, rail color and handicap beside the 3D animated character preview.
 
     Back closes this editor onto PLAYER SETUP; committed changes already apply,
     and unfinished field text is discarded by the ordinary hidden-owner rules.
@@ -287,12 +280,16 @@ def player_setup(doc: Document) -> dict:
                       "setup.catalog": {"type": "number", "initial": 0},
                       "setup.model_row": {"type": "number", "initial": -1},
                       "setup.model_count": {"type": "number", "initial": 0},
+                      "setup.marine_row": {"type": "number", "initial": -1},
+                      "setup.marine_count": {"type": "number", "initial": 0},
+                      "setup.strogg_row": {"type": "number", "initial": -1},
+                      "setup.strogg_count": {"type": "number", "initial": 0},
                       "setup.previous": {"type": "boolean", "initial": False},
                       "setup.next": {"type": "boolean", "initial": False},
                       "setup.rotation": {"type": "number", "initial": 200},
                       "setup.rail": {"type": "number", "initial": -1}})
-    for state in ("name", "clan", "observed_name", "observed_clan", "observed_model", "observed_rail",
-                  "model_name", "body", "head", "skin", "head_skin", "notice"):
+    for state in ("name", "clan", "observed_name", "observed_clan", "observed_model", "observed_marine",
+                  "observed_strogg", "observed_rail", "model_name", "body", "head", "skin", "head_skin", "notice"):
         doc.state[f"setup.{state}"] = {"type": "string", "initial": ""}
     rows = []
     for ident, key, field, size, empty in (("name", "#str_200078", "name", 23, False),
@@ -323,124 +320,28 @@ def player_setup(doc: Document) -> dict:
         doc.bind(f"setup-model-{ident}.enabled",f"setup-model-{ident}","enabled",{"state":allowed})
         button["control"]["context"] = {"op": "numberText", "args": [{"state": "setup.catalog"}]}
         pages.append(button)
-    rows.append(group("setup-model-pages", {"position": keyword("relative"), "width": length(WIDTH), "height": length(44),
-                                            "flex-shrink": number(0)}, pages))
+    pages_row = group("setup-model-pages", {"position": keyword("relative"), "width": length(WIDTH), "height": length(44),
+                                            "flex-shrink": number(0), "display": keyword("none")}, pages)
+    doc.bind("setup-model-pages.display", "setup-model-pages", "display",
+             {"op": "select", "args": [{"op": "||", "args": [{"state": "setup.previous"}, {"state": "setup.next"}]}, "block", "none"]})
+    rows.append(pages_row)
+    for team, key, field in (("marine", MARINE_MODEL_LABEL, "model_marine"), ("strogg", STROGG_MODEL_LABEL, "model_strogg")):
+        team_options = [(DEFAULT_MODEL_LABEL, -1)]
+        for row in range(MODEL_ROWS):
+            doc.state[f"setup.{team}.{row}.name"] = {"type": "string", "initial": ""}
+            team_options.append(({"state": f"setup.{team}.{row}.name"}, row))
+        team_action = proposal(doc, team, field, value={"input": "value"}, expected=f"setup.observed_{team}", kind="number")
+        rows.append(value_row(doc, f"setup-model-{team}", key, "choice", WIDTH, VALUE_X,
+                              value={"state": f"setup.{team}_row"}, action=team_action, entries=team_options,
+                              count={"op": "+", "args": [{"state": f"setup.{team}_count"}, 1]},
+                              row_h=ROW_H, placement="setup-fields", wrap=True))
     action = proposal(doc, "rotation", "rotation", value={"input": "value"}, kind="number")
     rows.append(value_row(doc, "setup-rotation", ROTATION_LABEL, "slider", WIDTH, VALUE_X,
                           value={"state": "setup.rotation"}, action=action, slider=(0, 360, 5, 0), row_h=ROW_H, wrap=True))
-    rail, rail_controls = rail_row(doc)
+    rail, _rail_controls = rail_row(doc)
     rows.append(rail)
-    own = [row["id"] for row in rows]
-    # The page held the player's own name, model and rail color. It now has
-    # three tabs (user note, 11 November 2026): PLAYER, those rows and the
-    # handicap; OPPONENTS and TEAMMATES, how each side is drawn: its outline,
-    # rim light, their color, its brightskin and that color, the settings the
-    # in-game card's Settings page has (retained_mp_menus.settings_page), set
-    # the same way (settings.player.set, read back from each CVar). The
-    # outline's width, which both sides share, stands on OPPONENTS, and
-    # TEAMMATES says that its rows apply in team modes.
     rows.append(value_row(doc, "setup-handicap", "#str_223001", "slider", WIDTH, VALUE_X, value=cvar_state(doc, "ui_handicap", "number"),
                           action=setting_action(doc, "ui_handicap", "number"), slider=(1, 100, 1, 0), row_h=ROW_H, wrap=True))
-    own.append("setup-handicap")
-    # WEAPON ORDER opens over the page (multiplayer_document adds the dialog).
-    rows.append(weapon_order_link(doc, "setup-weaponorder", WIDTH, ROW_H))
-    own.append("setup-weaponorder")
-    # Whether the game proves the player's identity to each server (MP-17,
-    # ui_identity): on unless the player turns it off, as the user decided on
-    # 23 November 2026.
-    rows.append(value_row(doc, "setup-identity", IDENTITY_LABEL, "toggle", WIDTH, VALUE_X, value=cvar_state(doc, "ui_identity", "boolean"),
-                          action=setting_action(doc, "ui_identity", "boolean"), row_h=ROW_H, wrap=True))
-    own.append("setup-identity")
-    sides = {1: [], 2: []}
-    # OPPONENTS' first row forces a model on every other player outside team
-    # modes (g_forceModel), from the same catalog page as the player's own
-    # model, through the same proposal: Off, then the page's models. The
-    # in-game card's Settings page forces the two teams' models, which depend
-    # on the team the player is on.
-    doc.state.update({"setup.force_row": {"type": "number", "initial": -1}, "setup.observed_force": {"type": "string", "initial": ""}})
-    forced = [(("#str_41207", 0), -1)] + [({"state": f"setup.model.{row}.name"}, row) for row in range(MODEL_ROWS)]
-    rows.append(value_row(doc, "setup-enemy-model", "#str_41204", "choice", WIDTH, VALUE_X, value={"state": "setup.force_row"},
-                          action=proposal(doc, "force", "force_model", value={"input": "value"}, expected="setup.observed_force",
-                                          kind="number"),
-                          entries=forced, count={"op": "+", "args": [{"state": "setup.model_count"}, 1]}, row_h=ROW_H,
-                          placement="setup-fields", wrap=True))
-    sides[1].append("setup-enemy-model")
-    for tab, side in ((1, "enemy"), (2, "team")):
-        for label_key, enemy, team, list_key, values in APPEARANCE_ROWS:
-            cvar = enemy if tab == 1 else team
-            node = f"setup-{side}-{cvar.split('_', 2)[2].replace('_' + side, '').replace('_', '-')}"
-            rows.append(value_row(doc, node, label_key, "choice", WIDTH, VALUE_X, value=cvar_state(doc, cvar, "string"),
-                                  action=setting_action(doc, cvar, "string"),
-                                  entries=[((list_key, option), value) for option, value in enumerate(values)], row_h=ROW_H,
-                                  placement="setup-fields", wrap=True))
-            sides[tab].append(node)
-    rows.append(value_row(doc, "setup-outline-width", "#str_41211", "choice", WIDTH, VALUE_X,
-                          value=cvar_state(doc, "cl_player_outline_width", "string"), action=setting_action(doc, "cl_player_outline_width", "string"),
-                          entries=[(("#str_41214", option), value) for option, value in enumerate(OUTLINE_WIDTHS)], row_h=ROW_H,
-                          placement="setup-fields", wrap=True))
-    sides[1].append("setup-outline-width")
-    team_note = label("setup-team-note", "#str_41212", {"position": keyword("relative"), "width": length(WIDTH), "height": length(40),
-                                                        **typeface("lowpixel", 14, 20, [1, 1, 1, 0.6]), "white-space": keyword("normal"),
-                                                        "overflow": keyword("hidden"), "display": keyword("block")})
-    rows.append(team_note)
-    sides[2].append("setup-team-note")
-    hud = hud_rows(doc, WIDTH, VALUE_X, ROW_H, "setup")
-    rows += hud
-    hud_ids = [row["id"] for row in hud]
-    value_rows = [ident for ident in sides[1] + sides[2] if ident != "setup-team-note"] + ["setup-handicap", "setup-identity", *hud_ids]
-    # Each row shows on its tab alone.
-    doc.state["setup.tab"] = {"type": "number", "initial": 0}
-    by_id = {row["id"]: row for row in rows}
-    for tab, idents in ((0, own), (1, sides[1]), (2, sides[2]), (3, hud_ids)):
-        for ident in idents:
-            row = by_id[ident]
-            shown = row["properties"].get("display", keyword("block"))["value"]
-            on_tab = {"op": "==", "args": [{"state": "setup.tab"}, tab]}
-            if ident == "setup-model-pages":
-                # PREVIOUS and NEXT page a catalog of more than 128 models: with
-                # one page neither can do anything, and the row gives its place.
-                on_tab = {"op": "&&", "args": [on_tab, {"op": "||", "args": [{"state": "setup.previous"}, {"state": "setup.next"}]}]}
-                row["properties"]["display"] = keyword("none")
-            else:
-                row["properties"]["display"] = keyword(shown if tab == 0 else "none")
-            doc.bind(f"{ident}.tab", ident, "display", {"op": "select", "args": [on_tab, shown, "none"]})
-    # The tabs are the in-game card's strip (retained_mp_menus.tab_strip): the
-    # shown tab rises in the tab green inside its outline, each tab is as wide
-    # as its label in the running language and a share of the rest, and the Q
-    # and E keycaps at its ends, or a controller's shoulder buttons, step
-    # through them (onTabPrevious, onTabNext) and take the focus to the tab.
-    # Three plates with an underline stood here first; their labels had to
-    # shrink to 13 dp to fit the longest translations.
-    from retained_mp_menus import TAB_RISE, tab_strip
-    names = (("player", "#str_200255"), ("opponents", "#str_42037"), ("teammates", "#str_42038"), ("hud", "#str_231235"))
-    shows = lambda tab: {"op": "==", "args": [{"state": "setup.tab"}, tab]}  # noqa: E731
-    focus_shown = [{"op": "if", "condition": shows(tab), "then": [{"op": "focus", "control": f"tab-{ident}"}]}
-                   for tab, (ident, _key) in enumerate(names)]
-    for tab, (ident, _key) in enumerate(names):
-        doc.events[f"tab_{ident}"] = [{"op": "setState", "values": {"setup.tab": tab}}]
-    for event, step in (("onTabNext", 1), ("onTabPrevious", -1)):
-        assert event not in doc.events, event
-        target = (len(names) - 1 + step) % len(names)
-        for tab in reversed(range(len(names) - 1)):
-            target = {"op": "select", "args": [shows(tab), (tab + step) % len(names), target]}
-        doc.events[event] = [{"op": "if", "condition": {"state": "setup.open"},
-                              "then": [{"op": "setState", "values": {"setup.tab": target}}, *focus_shown]}]
-    from retained_mp_menus import TAB_SIZE, strip_chrome, tab_slot
-    import build_retained_screens as b
-    for language in b.LANGUAGES:
-        needed = sum(tab_slot(text_width("marine", b.engine_text(key)[language], TAB_SIZE)) for _, key in names) * 1.02 + strip_chrome()
-        if needed > WIDTH:
-            raise SystemExit(f"Player Setup's tabs need {needed:.0f} dp in {language}, past its {WIDTH:g} dp rows")
-    strip = tab_strip(doc, WIDTH, [(ident, key, None) for ident, key in names], top=0, state="setup.tab")
-    rows.insert(0, group("setup-tabs", {"position": keyword("relative"), "width": length(WIDTH), "height": length(TAB_RISE + 8),
-                                        "flex-shrink": number(0)}, strip))
-    # A colour's row shows the colour beside its name.
-    for tab, side in ((1, "enemy"), (2, "team")):
-        for _label, enemy, team, _list, values in APPEARANCE_ROWS:
-            cvar = enemy if tab == 1 else team
-            if cvar.endswith("_color"):
-                ident = f"setup-{side}-{cvar.split('_', 2)[2].replace('_' + side, '').replace('_', '-')}"
-                by_id[ident]["children"] += colour_chip(doc, ident, cvar_state(doc, cvar, "string"), values)
     doc.session("playerSetupClose", "playerSetupClose")
     rows.append(in_game_plate(doc, "setup-close", "#str_230045", 0, 0, width=WIDTH, action="playerSetupClose"))
     # Let the rows flow in a viewport: enlarged text and narrow windows retain
@@ -448,13 +349,11 @@ def player_setup(doc: Document) -> dict:
     for row in rows:
         row["properties"].update({"position": keyword("relative"), "left": length(0), "top": length(0),
                                    "flex-shrink": number(0)})
-    # Above 100 % text each setting's value stands under its label and the
-    # rows scroll (section 2's reflow); the plates are furniture.
+    stackable = ("setup-name", "setup-clan", "setup-model", "setup-model-marine", "setup-model-strogg",
+                 "setup-rotation", "setup-handicap")
     for row in rows:
-        if row["id"] in ("setup-name", "setup-clan", "setup-model", "setup-rotation", *value_rows):
+        if row["id"] in stackable:
             stack_row(doc, row, WIDTH, VALUE_X, ROW_H)
-        elif row["id"] == "setup-team-note":
-            doc.bind("text.setup-team-note.height", "setup-team-note", "height", text_times(40))
         elif row["id"] == "setup-rail":
             stack_rail(doc, row)
         else:
@@ -476,26 +375,7 @@ def player_setup(doc: Document) -> dict:
     current = label("setup-current-model", "#str_230030", {**absolute(left=U*421, top=U*380, width=U*200, height=48),
                                                           **typeface("lowpixel", 16, 22, rgb(VALUE)), "overflow": keyword("hidden"),
                                                           "text-align": keyword("center"), "text-overflow": keyword("ellipsis")})
-    # On OPPONENTS, while a model is forced, the preview is that model: the
-    # session names its parts (setup.force_*) as it does the player's own.
-    for state in ("force_body", "force_head", "force_skin", "force_head_skin", "force_name"):
-        doc.state[f"setup.{state}"] = {"type": "string", "initial": ""}
-    forced_shown = {"op": "&&", "args": [{"op": "==", "args": [{"state": "setup.tab"}, 1]},
-                                         {"op": "!=", "args": [{"state": "setup.force_body"}, ""]}]}
-    forced = {"id": "setup-preview-forced", "type": "model",
-              "properties": {**absolute(left=0, top=0, width=CANVAS_W, height=720), "pointer-events": keyword("none"), "display": keyword("none")},
-              "scene": {"parts": [
-                  {"model": {"state": "setup.force_body"}, "skin": {"state": "setup.force_skin"}, "anim": "idle", "animClass": "player_ui_anims"},
-                  {"model": {"state": "setup.force_head"}, "skin": {"state": "setup.force_head_skin"}, "joint": "chest", "anim": "idle",
-                   "animClass": {"state": "setup.force_head"}},
-                  {"model": "weapon_machinegun_world", "joint": "PST_ATTACHER", "anim": "idle", "animClass": "weapon_blaster_gui"}],
-                  "origin": [-50, 0, -40], "rotation": [0, {"state": "setup.rotation"}, 0], "camera": [-160, 65, -5],
-                  "lights": [{"origin": [-100, -50, -60], "colour": [.45, .25, .125]}, {"origin": [-120, 120, 120], "colour": [.8, .9, 1]}]}}
-    model["properties"]["display"] = keyword("block")
-    doc.bind("setup-preview.display", "setup-preview", "display", {"op": "select", "args": [forced_shown, "none", "block"]})
-    doc.bind("setup-preview-forced.display", "setup-preview-forced", "display", {"op": "select", "args": [forced_shown, "block", "none"]})
-    doc.bind("setup-current-model.text", "setup-current-model", "text",
-             {"op": "select", "args": [forced_shown, {"state": "setup.force_name"}, {"state": "setup.model_name"}]})
+    doc.bind("setup-current-model.text", "setup-current-model", "text", {"state": "setup.model_name"})
     bay = preview_bay()
     notice = label("setup-notice", "#str_230030", {**absolute(left=HEADING_LEFT, top=U*413, width=U*520, height=40),
                                                    **typeface("lowpixel", 14, 20, rgb(VALUE)), "overflow": keyword("hidden")})
@@ -506,15 +386,10 @@ def player_setup(doc: Document) -> dict:
     for node in (current, notice):
         doc.bind(f"text.{node['id']}.height", node["id"], "height", text_times(node["properties"]["height"]["value"]))
     pane = group("setup-panel", {**absolute(left=0, top=0, width=CANVAS_W, height=720), "display": keyword("none")},
-                 [bay, model, forced, heading, current, fields, notice])
+                 [bay, model, heading, current, fields, notice])
     doc.bind("setup-panel.display", "setup-panel", "display", {"op": "select", "args": [{"state": "setup.open"}, "block", "none"]})
-    # A tall view sizes the rows for the tab with the most: the player's.
-    tall_player_setup(doc, pane, [row for row in rows if row["id"] in ("setup-tabs", "setup-close", *own)])
-    # The forced model's preview stands where the player's does in a tall
-    # view too, and the bay stays with the landscape figure.
+    tall_player_setup(doc, pane, [row for row in rows if row["id"] != "setup-model-pages"])
     from build_retained_screens import tall_condition
-    for binding in [binding for binding in doc.bindings if binding["node"] == "setup-preview" and binding["property"] != "display"]:
-        doc.bind(binding["id"].replace("setup-preview", "setup-preview-forced"), "setup-preview-forced", binding["property"], binding["value"])
     doc.bind("setup-bay.display", "setup-bay", "display", {"op": "select", "args": [tall_condition(doc), "none", "block"]})
     return pane
 

@@ -391,9 +391,19 @@ static const int RETAINED_AUDIO_SPEAKERS[] = { 0, 2, 6 };
 // #str_229908's order.
 static const char *const RETAINED_GAME_GUI = "guis/menu/settings/game.rui";
 static const char *const RETAINED_GAME_VERBS[] = {
-	"gameGunPosition", "gameForceModel", "gameCrosshair", "gameCorpseTime", "gameLanguage"
+	"gameGunPosition", "gameCrosshair", "gameCorpseTime", "gameLanguage"
 };
 static const int RETAINED_GAME_VERB_COUNT = sizeof( RETAINED_GAME_VERBS ) / sizeof( RETAINED_GAME_VERBS[0] );
+// The retained Multiplayer Preferences page (tools/ui/retained_mp_preferences.py):
+// its document, its session-applied value verbs, and the model list bound.
+static const char *const RETAINED_MP_PREFERENCES_GUI = "guis/menu/mp_preferences.rui";
+static const int RETAINED_MP_PREFS_MODELS = 64;
+static const char *const RETAINED_MP_PREFS_VERBS[] = {
+	"mpPrefsAnnouncerVolume", "mpPrefsAmbientVolume", "mpPrefsVoiceVolume",
+	"mpPrefsAutoDemo", "mpPrefsAutoScreenshot", "mpPrefsAutoStats",
+	"mpPrefsForceModel", "mpPrefsForceMarine", "mpPrefsForceStrogg"
+};
+static const int RETAINED_MP_PREFS_VERB_COUNT = sizeof( RETAINED_MP_PREFS_VERBS ) / sizeof( RETAINED_MP_PREFS_VERBS[0] );
 static const char *const RETAINED_GAME_LANGUAGES[] = {
 	"english", "spanish", "french", "italian", "polish", "russian", "german", "brazilian", "czech", "hungarian", "turkish", "ukrainian"
 };
@@ -2023,30 +2033,88 @@ static void SetMainMenuMPModelVars( idUserInterface *gui ) {
 
 // Player Setup is an editor inside the Multiplayer page, not a child route.
 // The session owns the complete catalog; a bounded choice page does not cap it.
+// Team models (ui_model_marine, ui_model_strogg) sit beside the default model
+// (ui_model), and whichever one was last edited drives the 3D preview.
+#ifndef ID_DEDICATED
+static bool Session_ResolvePlayerPreviewModel( const char *declName, int team, idStr &body, idStr &head, idStr &skin, idStr &headSkin, idStr &displayName ) {
+	body.Clear(); head.Clear(); skin.Clear(); headSkin.Clear(); displayName.Clear();
+	idStr resolved = declName != NULL ? declName : "";
+	idStr description, modelTeam;
+	bool valid = resolved.Length() > 0 &&
+		MainMenuExtractPlayerModelInfo( resolved.c_str(), body, head, skin, description, modelTeam ) &&
+		( team < 0 || MainMenuModelAllowedForTeam( modelTeam, true, team ) );
+	if ( !valid ) {
+		idDict defDict;
+		if ( MainMenuReadEntityDefWithoutMedia( "player_marine_mp_ui", defDict ) ) {
+			const char *key = ( team >= 0 && team < 2 ) ? va( "def_default_model_%s", mainMenuMPTeamNames[ team ] ) : "def_default_model";
+			const char *fallback = defDict.GetString( key );
+			if ( fallback[0] && MainMenuExtractPlayerModelInfo( fallback, body, head, skin, description, modelTeam ) ) {
+				resolved = fallback;
+				valid = true;
+			}
+		}
+	}
+	if ( !valid ) {
+		return false;
+	}
+	DeclPlayerModel_CacheMediaForDecl(
+		static_cast<const rvDeclPlayerModel *>( declManager->FindType( DECL_PLAYER_MODEL, resolved.c_str(), false ) ) );
+	declManager->FindType( DECL_ENTITYDEF, "player_ui_anims", false );
+	declManager->FindType( DECL_ENTITYDEF, "weapon_blaster_gui", false );
+	if ( head.Length() > 0 ) {
+		const idDeclEntityDef *headDef = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, head.c_str(), false ) );
+		if ( headDef != NULL ) {
+			headSkin = headDef->dict.GetString( "skin" );
+		}
+	}
+	const char *localized = description.Length() ? common->GetLocalizedString( description.c_str() ) : "";
+	displayName = ( localized != NULL && localized[0] ) ? localized : resolved.c_str();
+	return body.Length() > 0;
+}
+#endif
+
 bool idSessionLocal::PublishRetainedPlayerSetup( idUserInterface *gui, bool rebuild ) {
 #ifndef ID_DEDICATED
 	using namespace openq4::ui;
 	if ( !gui || !guiMainMenu || !gameEdit ) return false;
-	const idStr cvar = MainMenuModelCVarName( MainMenuResolveModelTeam() );
+	const idStr cvar( "ui_model" );
 	const idStr language = cvarSystem->GetCVarString( "sys_lang" );
 	const idStr current = cvarSystem->GetCVarString( cvar.c_str() );
+	const idStr marineCurrent = cvarSystem->GetCVarString( "ui_model_marine" );
+	const idStr stroggCurrent = cvarSystem->GetCVarString( "ui_model_strogg" );
 	const int declarations = declManager->GetNumDecls( DECL_PLAYER_MODEL );
 	const bool contextChanged = retainedSetupCvar != cvar || retainedSetupLanguage != language || retainedSetupDeclCount != declarations;
 	const bool selectedChanged = retainedSetupValue != current;
 	if ( rebuild || contextChanged || selectedChanged || !gui->State().GetString("setup.body")[0] ) {
 		if ( (rebuild || contextChanged) && retainedSetupCatalog >= 0x7fffffffu ) return false;
 		SetMainMenuMPModelVars( guiMainMenu );
-		MainMenuBuildModelChoices( MainMenuIsTeamGame(), MainMenuResolveModelTeam(), retainedSetupModels, retainedSetupNames );
+		MainMenuBuildModelChoices( false, -1, retainedSetupModels, retainedSetupNames );
+		MainMenuBuildModelChoices( true, 0, retainedSetupMarineModels, retainedSetupMarineNames );
+		MainMenuBuildModelChoices( true, 1, retainedSetupStroggModels, retainedSetupStroggNames );
 		retainedSetupCvar = cvar; retainedSetupLanguage = language; retainedSetupDeclCount = declarations;
 		retainedSetupValue = cvarSystem->GetCVarString( cvar.c_str() );
+		if ( retainedSetupModels.FindIndex( retainedSetupValue ) < 0 ) {
+			idDict defDict;
+			const char *fallback = MainMenuReadEntityDefWithoutMedia( "player_marine_mp_ui", defDict ) ? defDict.GetString( "def_default_model" ) : "";
+			if ( fallback[0] && retainedSetupModels.FindIndex( fallback ) >= 0 ) {
+				retainedSetupValue = fallback;
+			} else if ( retainedSetupModels.Num() > 0 ) {
+				retainedSetupValue = retainedSetupModels[ 0 ];
+			}
+		}
 		if ( rebuild || contextChanged ) ++retainedSetupCatalog;
 		const int selected = retainedSetupModels.FindIndex( retainedSetupValue );
 		retainedSetupFirst = selected >= 0 ? selected / int(PlayerSetupModelRows) * int(PlayerSetupModelRows) : 0;
-		gui->SetStateString( "setup.body", guiMainMenu->State().GetString("player_model_name") );
-		gui->SetStateString( "setup.head", guiMainMenu->State().GetString("player_head_model_name") );
-		gui->SetStateString( "setup.skin", guiMainMenu->State().GetString("player_skin_name") );
-		gui->SetStateString( "setup.head_skin", guiMainMenu->State().GetString("player_head_skin_name") );
-		gui->SetStateString( "setup.model_name", selected >= 0 ? Session_RetainedPlayerText(retainedSetupNames[selected].c_str(),256,1).c_str() : "" );
+	}
+	const char *previewDecl = retainedSetupPreviewTeam == 0 ? marineCurrent.c_str() :
+		retainedSetupPreviewTeam == 1 ? stroggCurrent.c_str() : retainedSetupValue.c_str();
+	idStr body, head, skin, headSkin, modelName;
+	if ( Session_ResolvePlayerPreviewModel( previewDecl, retainedSetupPreviewTeam, body, head, skin, headSkin, modelName ) ) {
+		gui->SetStateString( "setup.body", body.c_str() );
+		gui->SetStateString( "setup.head", head.c_str() );
+		gui->SetStateString( "setup.skin", skin.c_str() );
+		gui->SetStateString( "setup.head_skin", headSkin.c_str() );
+		gui->SetStateString( "setup.model_name", Session_RetainedPlayerText( modelName.c_str(), 256, 1 ).c_str() );
 	}
 	if ( !gui->State().GetString("setup.body")[0] ) return false;
 	// An epoch changes before replacing a page or catalog. Deferred choices
@@ -2058,43 +2126,34 @@ bool idSessionLocal::PublishRetainedPlayerSetup( idUserInterface *gui, bool rebu
 			gui->SetStateString( va("setup.model.%u.name",row), int(row) < count ? Session_RetainedPlayerText(retainedSetupNames[index].c_str(),256,1).c_str() : "" );
 		}
 		gui->SetStateInt( "setup.model_count", count );
+		const int marineCount = Min( int(PlayerSetupModelRows), retainedSetupMarineModels.Num() );
+		for ( unsigned int row = 0; row < PlayerSetupModelRows; ++row ) {
+			gui->SetStateString( va("setup.marine.%u.name",row), int(row) < marineCount ? Session_RetainedPlayerText(retainedSetupMarineNames[row].c_str(),256,1).c_str() : "" );
+		}
+		gui->SetStateInt( "setup.marine_count", marineCount );
+		const int stroggCount = Min( int(PlayerSetupModelRows), retainedSetupStroggModels.Num() );
+		for ( unsigned int row = 0; row < PlayerSetupModelRows; ++row ) {
+			gui->SetStateString( va("setup.strogg.%u.name",row), int(row) < stroggCount ? Session_RetainedPlayerText(retainedSetupStroggNames[row].c_str(),256,1).c_str() : "" );
+		}
+		gui->SetStateInt( "setup.strogg_count", stroggCount );
 		gui->SetStateInt( "setup.catalog", int(retainedSetupCatalog) );
 		gui->SetStateBool( "setup.previous", retainedSetupFirst > 0 );
 		gui->SetStateBool( "setup.next", retainedSetupFirst + count < retainedSetupModels.Num() );
 	}
 	const int selected = retainedSetupModels.FindIndex( retainedSetupValue );
 	gui->SetStateInt( "setup.model_row", selected >= retainedSetupFirst && selected < retainedSetupFirst + int(PlayerSetupModelRows) ? selected-retainedSetupFirst : -1 );
+	const int marineIndex = marineCurrent.Length() ? retainedSetupMarineModels.FindIndex( marineCurrent ) : -1;
+	gui->SetStateInt( "setup.marine_row", marineIndex >= 0 && marineIndex < int(PlayerSetupModelRows) ? marineIndex : -1 );
+	const int stroggIndex = stroggCurrent.Length() ? retainedSetupStroggModels.FindIndex( stroggCurrent ) : -1;
+	gui->SetStateInt( "setup.strogg_row", stroggIndex >= 0 && stroggIndex < int(PlayerSetupModelRows) ? stroggIndex : -1 );
 	for ( const char *field : {"name","clan"} ) {
 		const char *value = cvarSystem->GetCVarString( va("ui_%s",field) );
 		gui->SetStateString( va("setup.%s",field), value );
 		gui->SetStateString( va("setup.observed_%s",field), value );
 	}
-	gui->SetStateString( "setup.observed_model", retainedSetupValue.c_str() );
-	// OPPONENTS' forced model: its row on this catalog page, or none.
-	const idStr forcedModel = cvarSystem->GetCVarString( "g_forceModel" );
-	const int forcedIndex = forcedModel.Length() ? retainedSetupModels.FindIndex( forcedModel ) : -1;
-	gui->SetStateInt( "setup.force_row", forcedIndex >= retainedSetupFirst && forcedIndex < retainedSetupFirst + int(PlayerSetupModelRows) ?
-		forcedIndex-retainedSetupFirst : -1 );
-	gui->SetStateString( "setup.observed_force", forcedModel.c_str() );
-	// Its parts and name, for OPPONENTS' preview: the forced model as the
-	// player's own is named, or none.
-	idStr forcedBody, forcedHead, forcedSkin, forcedDescription, forcedTeam, forcedHeadSkin;
-	if ( forcedIndex >= 0 && MainMenuExtractPlayerModelInfo( forcedModel.c_str(), forcedBody, forcedHead, forcedSkin, forcedDescription, forcedTeam ) ) {
-		if ( forcedHead.Length() ) {
-			const idDeclEntityDef *head = static_cast<const idDeclEntityDef *>( declManager->FindType( DECL_ENTITYDEF, forcedHead.c_str(), false ) );
-			if ( head != NULL ) {
-				forcedHeadSkin = head->dict.GetString( "skin" );
-			}
-		}
-	} else {
-		forcedBody.Clear(); forcedHead.Clear(); forcedSkin.Clear();
-	}
-	gui->SetStateString( "setup.force_body", forcedBody.c_str() );
-	gui->SetStateString( "setup.force_head", forcedHead.c_str() );
-	gui->SetStateString( "setup.force_skin", forcedSkin.c_str() );
-	gui->SetStateString( "setup.force_head_skin", forcedHeadSkin.c_str() );
-	gui->SetStateString( "setup.force_name", forcedIndex >= 0 && forcedBody.Length() ?
-		Session_RetainedPlayerText( retainedSetupNames[ forcedIndex ].c_str(), 256, 1 ).c_str() : "" );
+	gui->SetStateString( "setup.observed_model", cvarSystem->GetCVarString( "ui_model" ) );
+	gui->SetStateString( "setup.observed_marine", marineCurrent.c_str() );
+	gui->SetStateString( "setup.observed_strogg", stroggCurrent.c_str() );
 	const char *tint = cvarSystem->GetCVarString("ui_hitscanTint");
 	gui->SetStateString( "setup.observed_rail", tint );
 	float hue=0,saturation=0,brightness=0;
@@ -2115,6 +2174,7 @@ bool idSessionLocal::PublishRetainedPlayerSetup( idUserInterface *gui, bool rebu
 bool idSessionLocal::OpenRetainedPlayerSetup( idUserInterface *gui ) {
 #ifndef ID_DEDICATED
 	retainedSetupRotation = 200;
+	retainedSetupPreviewTeam = -1;
 	if ( !PublishRetainedPlayerSetup(gui,true) ) return false;
 	gui->SetStateString("setup.notice","");
 	gui->HandleNamedEvent("setupOpen");
@@ -2143,20 +2203,24 @@ void idSessionLocal::HandleRetainedPlayerSetupRequest( idUserInterface *gui, con
 			if ( index < 0 || index >= retainedSetupModels.Num() ) { notice("#str_231548"); return; }
 			idStr model,head,skin,description,team;
 			wanted=retainedSetupModels[int(index)];
-			if ( !MainMenuExtractPlayerModelInfo(wanted.c_str(),model,head,skin,description,team) ||
-				!MainMenuModelAllowedForTeam(team,MainMenuIsTeamGame(),MainMenuResolveModelTeam()) ) { notice("#str_231548"); return; }
-			cvar=retainedSetupCvar.c_str(); break;
+			if ( !MainMenuExtractPlayerModelInfo(wanted.c_str(),model,head,skin,description,team) ) { notice("#str_231548"); return; }
+			cvar="ui_model"; retainedSetupPreviewTeam = -1; break;
 		}
-		case PlayerSetupField::ForceModel: {
-			// The model every other player shows outside team modes: a row of the
-			// catalog page, or none.
+		case PlayerSetupField::ModelMarine: {
 			const int row = int(std::get<double>(request.value));
 			if ( row >= 0 ) {
-				const long long index = static_cast<long long>(retainedSetupFirst) + row;
-				if ( index >= retainedSetupModels.Num() ) { notice("#str_231548"); return; }
-				wanted=retainedSetupModels[int(index)];
+				if ( row >= retainedSetupMarineModels.Num() ) { notice("#str_231548"); return; }
+				wanted = retainedSetupMarineModels[ row ];
 			}
-			cvar="g_forceModel"; break;
+			cvar = "ui_model_marine"; retainedSetupPreviewTeam = 0; break;
+		}
+		case PlayerSetupField::ModelStrogg: {
+			const int row = int(std::get<double>(request.value));
+			if ( row >= 0 ) {
+				if ( row >= retainedSetupStroggModels.Num() ) { notice("#str_231548"); return; }
+				wanted = retainedSetupStroggModels[ row ];
+			}
+			cvar = "ui_model_strogg"; retainedSetupPreviewTeam = 1; break;
 		}
 		case PlayerSetupField::Rail: {
 			static const int hues[7] = {0,30,60,120,180,240,330};
@@ -2979,7 +3043,6 @@ void idSessionLocal::PublishRetainedGame( idUserInterface *gui ) {
 		}
 	}
 	gui->SetStateInt( "game.gunPosition", gunPosition );
-	gui->SetStateBool( "game.forceModel", cvarSystem->GetCVarString( "g_forceModel" )[0] != '\0' );
 	const idDict *crosshairs = MainMenuCrosshairDict();
 	if ( crosshairs != NULL ) {
 		const idKeyValue *current = MainMenuFindCrosshair( *crosshairs, cvarSystem->GetCVarString( "g_crosshairCustomFile" ), 0 );
@@ -3043,11 +3106,7 @@ void idSessionLocal::HandleRetainedGameRequest( idUserInterface *gui, const char
 			guiMainMenu->SetStateInt( "g_gunXYZ", value );
 			ApplyMainMenuGunPositionChoice( guiMainMenu );
 			break;
-		case 1:
-			guiMainMenu->SetStateBool( "ui_proskins", value != 0 );
-			ApplyMainMenuForceModelChoice( guiMainMenu );
-			break;
-		case 2: {
+		case 1: {
 			// The crosshair at this place (1 for the first), shown in the stock
 			// page's preview as it is chosen.
 			const idDict *crosshairs = MainMenuCrosshairDict();
@@ -3062,14 +3121,14 @@ void idSessionLocal::HandleRetainedGameRequest( idUserInterface *gui, const char
 			MainMenuPublishCrosshair( guiMainMenu, 0 );
 			break;
 		}
-		case 3:
+		case 2:
 			if ( value < 0 || value >= static_cast<int>( sizeof( MAINMENU_CORPSE_TIME_PRESET_VALUES ) / sizeof( MAINMENU_CORPSE_TIME_PRESET_VALUES[0] ) ) ) {
 				return;
 			}
 			guiMainMenu->SetStateInt( "corpse_time_choice", value );
 			ApplyMainMenuCorpseTimeChoice( guiMainMenu );
 			break;
-		case 4:
+		case 3:
 			if ( value < 0 || value >= RETAINED_GAME_LANGUAGE_COUNT ) {
 				return;
 			}
@@ -8221,11 +8280,12 @@ void idSessionLocal::BeginRetainedSubpage( idUserInterface *gui, bool deeper, re
 	retainedDetailTarget = 0;
 	const bool create = subpage == RETAINED_SUBPAGE_CREATE_SERVER, join = subpage == RETAINED_SUBPAGE_JOIN_GAME;
 	const bool demos = subpage == RETAINED_SUBPAGE_DEMOS;
+	const bool prefs = subpage == RETAINED_SUBPAGE_MP_PREFERENCES;
 	const bool arena = subpage == RETAINED_SUBPAGE_ARENA;
 	const retainedSettingsSubpage_t *settings = Session_RetainedSettingsSubpage( subpage );
 	const char *other = settings != NULL ? ( deeper ? settings->gui : RETAINED_SETTINGSPAGE_GUI ) :
-		create || join || demos ? ( !deeper ? RETAINED_MPPAGE_GUI : create ? RETAINED_CREATE_SERVER_GUI :
-			join ? RETAINED_JOIN_GAME_GUI : RETAINED_DEMOS_GUI ) :
+		create || join || demos || prefs ? ( !deeper ? RETAINED_MPPAGE_GUI : create ? RETAINED_CREATE_SERVER_GUI :
+			join ? RETAINED_JOIN_GAME_GUI : demos ? RETAINED_DEMOS_GUI : RETAINED_MP_PREFERENCES_GUI ) :
 		!deeper ? RETAINED_SINGLEPLAYER_GUI : arena ? RETAINED_ARENA_GUI : RETAINED_CAMPAIGNS_GUI;
 	const bool system = subpage == RETAINED_SUBPAGE_SETTINGS_SYSTEM && deeper;
 	if ( ( system ? !RetainedSystemAvailable() : FindRetainedGui( other, true, false ) == NULL ) ||
@@ -8235,7 +8295,7 @@ void idSessionLocal::BeginRetainedSubpage( idUserInterface *gui, bool deeper, re
 		return;
 	}
 	gui->HandleNamedEvent( !deeper ? "subpageLeave" : settings != NULL ? settings->enter : create ? "subpageEnterCreate" :
-		join ? "subpageEnterJoin" : demos ? "subpageEnterDemos" : arena ? "subpageEnterArena" : "subpageEnter" );
+		join ? "subpageEnterJoin" : demos ? "subpageEnterDemos" : prefs ? "subpageEnterPreferences" : arena ? "subpageEnterArena" : "subpageEnter" );
 	PumpApplicationActions( gui );
 	retainedSubpageFrom = gui;
 	retainedSubpageDeeper = deeper;
@@ -8340,23 +8400,33 @@ void idSessionLocal::PresentRetainedSubpage( bool deeper, retainedSubpage_t subp
 		}
 		return;
 	}
-	if ( subpage == RETAINED_SUBPAGE_CREATE_SERVER || subpage == RETAINED_SUBPAGE_JOIN_GAME || subpage == RETAINED_SUBPAGE_DEMOS ) {
+	if ( subpage == RETAINED_SUBPAGE_CREATE_SERVER || subpage == RETAINED_SUBPAGE_JOIN_GAME ||
+			subpage == RETAINED_SUBPAGE_DEMOS || subpage == RETAINED_SUBPAGE_MP_PREFERENCES ) {
 		const bool create = subpage == RETAINED_SUBPAGE_CREATE_SERVER, demos = subpage == RETAINED_SUBPAGE_DEMOS;
+		const bool prefs = subpage == RETAINED_SUBPAGE_MP_PREFERENCES;
 		if ( deeper && create ) {
 			OpenRetainedCreateServer();
 		} else if ( deeper && demos ) {
 			OpenRetainedDemos();
+		} else if ( deeper && prefs ) {
+			OpenRetainedMpPreferences();
 		} else if ( deeper ) {
 			OpenRetainedJoinGame();
-		} else if ( OpenRetainedMultiplayerPage( create ? "create" : demos ? "demos" : "join" ) ) {
-			guiActive->HandleNamedEvent( "subpageReturn" );
-			PumpApplicationActions( guiActive );
-		} else if ( guiMainMenu != NULL ) {
-			// The Multiplayer page cannot present (its view stopped drawing,
-			// or the gate went off): Back finds the stock Multiplayer page,
-			// as Back from a stock page does, rather than staying put.
-			SetGUI( guiMainMenu, NULL );
-			guiMainMenu->HandleNamedEvent( "openMultiplayerStock" );
+		} else {
+			if ( prefs ) {
+				retainedMpPreferencesParent = NULL;
+				retainedMpPreferencesParentHandle = NULL;
+			}
+			if ( OpenRetainedMultiplayerPage( create ? "create" : demos ? "demos" : prefs ? "preferences" : "join" ) ) {
+				guiActive->HandleNamedEvent( "subpageReturn" );
+				PumpApplicationActions( guiActive );
+			} else if ( guiMainMenu != NULL ) {
+				// The Multiplayer page cannot present (its view stopped drawing,
+				// or the gate went off): Back finds the stock Multiplayer page,
+				// as Back from a stock page does, rather than staying put.
+				SetGUI( guiMainMenu, NULL );
+				guiMainMenu->HandleNamedEvent( "openMultiplayerStock" );
+			}
 		}
 		return;
 	}
@@ -8489,6 +8559,12 @@ void idSessionLocal::HandleRetainedSessionRequest( idUserInterface *gui, const c
 	if ( request != NULL && gui != NULL && gui == guiRetainedControls ) {
 		if ( gui == guiActive ) {
 			HandleRetainedControlsRequest( gui, request );
+		}
+		return;
+	}
+	if ( request != NULL && gui != NULL && gui == guiRetainedMpPreferences ) {
+		if ( gui == guiActive ) {
+			HandleRetainedMpPreferencesRequest( gui, request );
 		}
 		return;
 	}
@@ -8809,6 +8885,7 @@ bool idSessionLocal::BeginRetainedPage( const char *request ) {
 		page->SetStateBool( "from_join", false );
 		page->SetStateBool( "from_demos", false );
 		page->SetStateBool( "from_setup", false );
+		page->SetStateBool( "from_preferences", false );
 		Session_PublishMultiplayerSummaries( page, this );
 		page->StateChanged( common->GetPresentationTime() );
 	} else if ( settings ) {
@@ -8840,7 +8917,8 @@ bool idSessionLocal::RetainedPageActive() const {
 
 bool idSessionLocal::RetainedChildPageActive() const {
 	return guiActive != NULL && ( guiActive == guiRetainedGame || guiActive == guiRetainedControls || guiActive == guiRetainedAudio ||
-		guiActive == guiRetainedArena || guiActive == guiRetainedCreate || guiActive == guiRetainedJoin || guiActive == guiRetainedDemos );
+		guiActive == guiRetainedArena || guiActive == guiRetainedCreate || guiActive == guiRetainedJoin || guiActive == guiRetainedDemos ||
+		guiActive == guiRetainedMpPreferences );
 }
 
 // The hand-off's end: the page presents over the home that handed off, which
@@ -9533,6 +9611,7 @@ bool idSessionLocal::OpenRetainedMultiplayerPage( const char *section ) {
 	page->SetStateBool( "from_join", section != NULL && !idStr::Icmp( section, "join" ) );
 	page->SetStateBool( "from_demos", section != NULL && !idStr::Icmp( section, "demos" ) );
 	page->SetStateBool( "from_setup", section != NULL && !idStr::Icmp( section, "setup" ) );
+	page->SetStateBool( "from_preferences", section != NULL && !idStr::Icmp( section, "preferences" ) );
 	Session_PublishMultiplayerSummaries( page, this );
 	page->StateChanged( common->GetPresentationTime() );
 	SetGUI( page, NULL );
@@ -9694,10 +9773,6 @@ void idSessionLocal::HandleRetainedMultiplayerPageRequest( idUserInterface *gui,
 	if ( retainedMpPageDest != 0 || retainedSubpageFrom != NULL || guiMainMenu == NULL ) {
 		return;
 	}
-	// Player Setup's WEAPON ORDER dialog.
-	if ( Session_WeaponOrderRequest( gui, request ) ) {
-		return;
-	}
 	if ( !idStr::Icmpn(request,openq4::ui::PlayerSetupRequestPrefix,sizeof(openq4::ui::PlayerSetupRequestPrefix)-1) ) {
 		HandleRetainedPlayerSetupRequest(gui,request+sizeof(openq4::ui::PlayerSetupRequestPrefix)-1);
 		return;
@@ -9710,6 +9785,10 @@ void idSessionLocal::HandleRetainedMultiplayerPageRequest( idUserInterface *gui,
 		return;
 	}
 	if ( !idStr::Icmp(request,"multiplayerSetup") && OpenRetainedPlayerSetup(gui) ) {
+		return;
+	}
+	if ( !idStr::Icmp( request, "multiplayerPreferences" ) && RetainedMpPreferencesAvailable() ) {
+		BeginRetainedSubpage( gui, true, RETAINED_SUBPAGE_MP_PREFERENCES );
 		return;
 	}
 	if ( !idStr::Icmp( request, "multiplayerCreate" ) && RetainedCreateServerPage() != NULL ) {
@@ -9765,6 +9844,253 @@ void idSessionLocal::HandleRetainedMultiplayerPageRequest( idUserInterface *gui,
 	PumpApplicationActions( gui );
 	retainedMpPageDest = dest;
 	retainedMpPageAt = common->GetPresentationTime() + RETAINED_MPPAGE_LEAVE_MSEC;
+#endif
+}
+
+#ifndef ID_DEDICATED
+static int Session_AutoActionMask( const char *text ) {
+	int mask = 0;
+	if ( text == NULL ) {
+		return 0;
+	}
+	const char *cursor = text;
+	while ( *cursor != '\0' ) {
+		while ( *cursor == ' ' || *cursor == ',' || *cursor == '\t' || *cursor == ';' ) {
+			cursor++;
+		}
+		idStr word;
+		while ( *cursor != '\0' && *cursor != ' ' && *cursor != ',' && *cursor != '\t' && *cursor != ';' ) {
+			word += *cursor++;
+		}
+		word.ToLower();
+		if ( word == "demo" ) {
+			mask |= 1 << 0;
+		} else if ( word == "ss" || word == "screenshot" ) {
+			mask |= 1 << 1;
+		} else if ( word == "stats" ) {
+			mask |= 1 << 2;
+		}
+	}
+	return mask;
+}
+
+static void Session_AutoActionSetWord( int bit, bool enable ) {
+	const char *current = cvarSystem->GetCVarString( "ui_autoAction" );
+	int mask = Session_AutoActionMask( current );
+	if ( enable ) {
+		mask |= ( 1 << bit );
+	} else {
+		mask &= ~( 1 << bit );
+	}
+	idStrList extra;
+	const char *cursor = current;
+	while ( cursor != NULL && *cursor != '\0' ) {
+		while ( *cursor == ' ' || *cursor == ',' || *cursor == '\t' || *cursor == ';' ) {
+			cursor++;
+		}
+		idStr raw;
+		while ( *cursor != '\0' && *cursor != ' ' && *cursor != ',' && *cursor != '\t' && *cursor != ';' ) {
+			raw += *cursor++;
+		}
+		if ( raw.Length() == 0 ) {
+			continue;
+		}
+		idStr lower = raw;
+		lower.ToLower();
+		if ( lower != "demo" && lower != "ss" && lower != "screenshot" && lower != "stats" ) {
+			extra.Append( raw );
+		}
+	}
+	idStr out;
+	static const char *const canonical[ 3 ] = { "demo", "ss", "stats" };
+	for ( int i = 0; i < 3; ++i ) {
+		if ( ( mask & ( 1 << i ) ) != 0 ) {
+			if ( out.Length() > 0 ) {
+				out += " ";
+			}
+			out += canonical[ i ];
+		}
+	}
+	for ( int i = 0; i < extra.Num(); ++i ) {
+		if ( out.Length() > 0 ) {
+			out += " ";
+		}
+		out += extra[ i ];
+	}
+	cvarSystem->SetCVarString( "ui_autoAction", out.c_str() );
+}
+#endif
+
+/*
+===============
+idSessionLocal::RetainedMpPreferencesAvailable
+===============
+*/
+bool idSessionLocal::RetainedMpPreferencesAvailable() const {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	return Session_RetainedScreensEnabled() && retainedStock.FindIndex( RETAINED_MP_PREFERENCES_GUI ) < 0;
+#endif
+}
+
+/*
+===============
+idSessionLocal::OpenRetainedMpPreferences
+
+The retained Multiplayer Preferences sub-page, opened either from the
+Multiplayer page (BeginRetainedSubpage) or from the in-match Escape card's
+Settings page.
+===============
+*/
+bool idSessionLocal::OpenRetainedMpPreferences() {
+#ifdef ID_DEDICATED
+	return false;
+#else
+	if ( !RetainedMpPreferencesAvailable() || guiMsgRestore != NULL || guiTest != NULL ) {
+		return false;
+	}
+	const bool fromMpPage = guiRetainedMpPage != NULL && guiActive == guiRetainedMpPage;
+	const bool fromInGame = RetainedMultiplayerCovers();
+	if ( !fromMpPage && !fromInGame ) {
+		return false;
+	}
+	if ( guiRetainedMpPreferences != NULL && UI_RetainedViewFailed( guiRetainedMpPreferences ) ) {
+		common->Warning( "retained UI: '%s' stopped drawing", RETAINED_MP_PREFERENCES_GUI );
+		retainedStock.AddUnique( RETAINED_MP_PREFERENCES_GUI );
+		guiRetainedMpPreferences = NULL;
+		return false;
+	}
+	if ( guiRetainedMpPreferences == NULL ) {
+		guiRetainedMpPreferences = FindRetainedGui( RETAINED_MP_PREFERENCES_GUI, true, false );
+	}
+	if ( guiRetainedMpPreferences == NULL ) {
+		return false;
+	}
+	retainedMpPreferencesParent = guiActive;
+	retainedMpPreferencesParentHandle = guiHandle;
+	PublishRetainedMpPreferences( guiRetainedMpPreferences );
+	SetGUI( guiRetainedMpPreferences, NULL );
+	return guiActive == guiRetainedMpPreferences;
+#endif
+}
+
+/*
+===============
+idSessionLocal::ReturnRetainedMpPreferences
+===============
+*/
+void idSessionLocal::ReturnRetainedMpPreferences() {
+#ifndef ID_DEDICATED
+	if ( guiRetainedMpPreferences == NULL || guiActive != guiRetainedMpPreferences || retainedMpPreferencesParent == NULL ) {
+		return;
+	}
+	if ( guiRetainedMpPage != NULL && retainedMpPreferencesParent == guiRetainedMpPage ) {
+		BeginRetainedSubpage( guiRetainedMpPreferences, false, RETAINED_SUBPAGE_MP_PREFERENCES );
+		return;
+	}
+	idUserInterface *parent = retainedMpPreferencesParent;
+	const HandleGuiCommand_t handler = retainedMpPreferencesParentHandle;
+	retainedMpPreferencesParent = NULL;
+	retainedMpPreferencesParentHandle = NULL;
+	SetGUI( parent, handler );
+	UpdateRetainedMultiplayer();
+#endif
+}
+
+/*
+===============
+idSessionLocal::PublishRetainedMpPreferences
+
+Publishes the session-computed rows of Multiplayer Preferences: the three
+multiplayer volume sliders as whole percents, the ui_autoAction switches,
+and the forced-model lists (FFA, Marine and Strogg).
+===============
+*/
+void idSessionLocal::PublishRetainedMpPreferences( idUserInterface *gui ) {
+#ifndef ID_DEDICATED
+	if ( gui == NULL ) {
+		return;
+	}
+	const auto percent = []( const char *cvar ) {
+		return idMath::ClampInt( 0, 100, idMath::Ftoi( cvarSystem->GetCVarFloat( cvar ) * 100.0f + 0.5f ) );
+	};
+	gui->SetStateInt( "mpprefs.announcerVolume", percent( "s_announcerVolume" ) );
+	gui->SetStateInt( "mpprefs.ambientVolume", percent( "s_mpAmbientVolume" ) );
+	gui->SetStateInt( "mpprefs.voiceVolume", percent( "s_voiceVolume" ) );
+
+	const int autoMask = Session_AutoActionMask( cvarSystem->GetCVarString( "ui_autoAction" ) );
+	gui->SetStateBool( "mpprefs.autoDemo", ( autoMask & ( 1 << 0 ) ) != 0 );
+	gui->SetStateBool( "mpprefs.autoScreenshot", ( autoMask & ( 1 << 1 ) ) != 0 );
+	gui->SetStateBool( "mpprefs.autoStats", ( autoMask & ( 1 << 2 ) ) != 0 );
+
+	const auto publishModels = [&]( const char *statePrefix, const char *cvar, bool isTeam, int team, idStrList &values ) {
+		idStrList names;
+		MainMenuBuildModelChoices( isTeam, team, values, names );
+		const int count = Min( values.Num(), RETAINED_MP_PREFS_MODELS );
+		const idStr current = cvarSystem->GetCVarString( cvar );
+		int selected = -1;
+		for ( int i = 0; i < count; ++i ) {
+			gui->SetStateString( va( "%s.%d.label", statePrefix, i ), Session_RetainedPlayerText( names[ i ].c_str(), 128, 1 ).c_str() );
+			if ( current.Length() > 0 && !values[ i ].Icmp( current ) ) {
+				selected = i;
+			}
+		}
+		for ( int i = count; i < RETAINED_MP_PREFS_MODELS; ++i ) {
+			gui->SetStateString( va( "%s.%d.label", statePrefix, i ), "" );
+		}
+		gui->SetStateInt( va( "%s.count", statePrefix ), count );
+		gui->SetStateInt( statePrefix, selected );
+	};
+	publishModels( "mpprefs.forceModel", "g_forceModel", false, -1, retainedMpPrefsModels );
+	publishModels( "mpprefs.forceMarine", "g_forceMarineModel", true, 0, retainedMpPrefsMarineModels );
+	publishModels( "mpprefs.forceStrogg", "g_forceStroggModel", true, 1, retainedMpPrefsStroggModels );
+
+	gui->StateChanged( common->GetPresentationTime() );
+#endif
+}
+
+/*
+===============
+idSessionLocal::HandleRetainedMpPreferencesRequest
+===============
+*/
+void idSessionLocal::HandleRetainedMpPreferencesRequest( idUserInterface *gui, const char *request ) {
+#ifndef ID_DEDICATED
+	if ( Session_WeaponOrderRequest( gui, request ) ) {
+		return;
+	}
+	if ( !idStr::Icmp( request, "mpPrefsBack" ) ) {
+		ReturnRetainedMpPreferences();
+		return;
+	}
+	int field = -1, value = 0;
+	if ( !Session_RetainedValueRequest( request, RETAINED_MP_PREFS_VERBS, RETAINED_MP_PREFS_VERB_COUNT, field, value ) ) {
+		return;
+	}
+	switch ( field ) {
+		case 0: cvarSystem->SetCVarFloat( "s_announcerVolume", idMath::ClampInt( 0, 100, value ) / 100.0f ); break;
+		case 1: cvarSystem->SetCVarFloat( "s_mpAmbientVolume", idMath::ClampInt( 0, 100, value ) / 100.0f ); break;
+		case 2: cvarSystem->SetCVarFloat( "s_voiceVolume", idMath::ClampInt( 0, 100, value ) / 100.0f ); break;
+		case 3: Session_AutoActionSetWord( 0, value != 0 ); break;
+		case 4: Session_AutoActionSetWord( 1, value != 0 ); break;
+		case 5: Session_AutoActionSetWord( 2, value != 0 ); break;
+		case 6:
+			cvarSystem->SetCVarString( "g_forceModel",
+				value >= 0 && value < retainedMpPrefsModels.Num() ? retainedMpPrefsModels[ value ].c_str() : "" );
+			break;
+		case 7:
+			cvarSystem->SetCVarString( "g_forceMarineModel",
+				value >= 0 && value < retainedMpPrefsMarineModels.Num() ? retainedMpPrefsMarineModels[ value ].c_str() : "" );
+			break;
+		case 8:
+			cvarSystem->SetCVarString( "g_forceStroggModel",
+				value >= 0 && value < retainedMpPrefsStroggModels.Num() ? retainedMpPrefsStroggModels[ value ].c_str() : "" );
+			break;
+		default:
+			return;
+	}
+	PublishRetainedMpPreferences( gui );
 #endif
 }
 
@@ -12456,7 +12782,8 @@ void idSessionLocal::PrefetchRetainedNextPages() {
 		{ RETAINED_PAUSE_STROGG_GUI, RETAINED_SETTINGSPAGE_GUI, NULL, NULL, NULL },
 		{ RETAINED_SINGLEPLAYER_GUI, RETAINED_CAMPAIGNS_GUI, NULL, NULL, NULL },
 		{ RETAINED_CAMPAIGNS_GUI, RETAINED_SKILL_GUI, RETAINED_CHAPTERS_GUI, NULL, NULL },
-		{ RETAINED_SETTINGSPAGE_GUI, RETAINED_CONTROLS_GUI, RETAINED_GAME_GUI, RETAINED_SYSTEM_GUI, RETAINED_AUDIO_GUI }
+		{ RETAINED_SETTINGSPAGE_GUI, RETAINED_CONTROLS_GUI, RETAINED_GAME_GUI, RETAINED_SYSTEM_GUI, RETAINED_AUDIO_GUI },
+		{ RETAINED_MPPAGE_GUI, RETAINED_MP_PREFERENCES_GUI, NULL, NULL, NULL }
 	};
 	// The page on screen: a retained home stands over the legacy menu.
 	static const idUserInterface *seen = NULL;
@@ -12515,7 +12842,7 @@ void idSessionLocal::WarmRetainedPages() {
 		{ RETAINED_SINGLEPLAYER_GUI, RETAINED_CAMPAIGNS_GUI, RETAINED_ARENA_GUI, NULL, NULL },
 		{ RETAINED_CAMPAIGNS_GUI, RETAINED_SKILL_GUI, RETAINED_CHAPTERS_GUI, NULL, NULL },
 		{ RETAINED_SETTINGSPAGE_GUI, RETAINED_CONTROLS_GUI, RETAINED_GAME_GUI, RETAINED_AUDIO_GUI, NULL },
-		{ RETAINED_MPPAGE_GUI, RETAINED_CREATE_SERVER_GUI, RETAINED_JOIN_GAME_GUI, RETAINED_DEMOS_GUI, NULL }
+		{ RETAINED_MPPAGE_GUI, RETAINED_CREATE_SERVER_GUI, RETAINED_JOIN_GAME_GUI, RETAINED_DEMOS_GUI, RETAINED_MP_PREFERENCES_GUI }
 	};
 	if ( !Session_RetainedScreensEnabled() || guiActive == NULL || guiTest != NULL || insideExecuteMapChange ) {
 		return;
@@ -12646,6 +12973,8 @@ void idSessionLocal::PrepareRetainedLevel( const char *mapPath, bool multiplayer
 	RetireRetainedMultiplayer( false );
 	retainedMultiplayerUncovered = false;
 	retainedMultiplayerHandoff = -1;
+	retainedMpPreferencesParent = NULL;
+	retainedMpPreferencesParentHandle = NULL;
 	if ( multiplayer ) {
 		// The multiplayer cards load here too, and each map opens them on
 		// their first pages.
@@ -13547,6 +13876,11 @@ void idSessionLocal::HandleRetainedMultiplayerRequest( idUserInterface *gui, con
 		command = "mainMenu fromMp_toSystem";
 	} else if ( !idStr::Icmp( request, "mpSettingsAudio" ) ) {
 		command = "mainMenu fromMp_toAudio";
+	} else if ( !idStr::Icmp( request, "mpSettingsPreferences" ) ) {
+		if ( OpenRetainedMpPreferences() ) {
+			RetireRetainedMultiplayer( false );
+		}
+		return;
 	} else if ( !idStr::Icmp( request, "mpClose" ) ) {
 		// The summary's back verb, and its fire key (MenuEvent), is Next Game:
 		// it asks the server to end the review and keeps the scores up (the

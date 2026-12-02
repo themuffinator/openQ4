@@ -44,6 +44,8 @@ extern idCVar s_noSound;
 extern idCVar s_volume;
 extern idCVar s_musicVolume;
 extern idCVar s_dialogueVolume;
+extern idCVar s_announcerVolume;
+extern idCVar s_mpAmbientVolume;
 extern idCVar s_constantAmplitude;
 extern idCVar s_speakerFraction;
 extern idCVar s_radioChatterFraction;
@@ -955,8 +957,19 @@ void idSoundChannel::UpdateVolume( int currentTime )
 	{
 		volumeScale *= SoundSanitizeUnitValue( s_musicVolume.GetFloat(), 1.0f );
 	}
+	else if( ( parms.soundShaderFlags & SSF_MP_ANNOUNCER ) != 0 )
+	{
+		// Multiplayer announcer lines live under sound/vo/, so scale them here
+		// before dialogue classification to keep announcer volume independent of
+		// campaign s_dialogueVolume.
+		volumeScale *= SoundSanitizeUnitValue( s_announcerVolume.GetFloat(), 1.0f );
+	}
 	else
 	{
+		if( ( parms.soundShaderFlags & SSF_MP_AMBIENT ) != 0 )
+		{
+			volumeScale *= SoundSanitizeUnitValue( s_mpAmbientVolume.GetFloat(), 1.0f );
+		}
 		// Classify the sample actually playing, including a leadin/loop change.
 		// This also survives save/restore and localized fallback without storing
 		// a new flag in saves or changing retail attenuation/voice priority.

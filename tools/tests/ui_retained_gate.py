@@ -508,8 +508,8 @@ static const char* va(const char* fmt, ...) {
     va_list args; va_start(args, fmt); std::vsnprintf(text, sizeof(buffers[0]), fmt, args); va_end(args); return text;
 }
 typedef enum { RETAINED_SUBPAGE_CAMPAIGN, RETAINED_SUBPAGE_ARENA, RETAINED_SUBPAGE_CREATE_SERVER, RETAINED_SUBPAGE_JOIN_GAME,
-    RETAINED_SUBPAGE_DEMOS, RETAINED_SUBPAGE_SETTINGS_CONTROLS, RETAINED_SUBPAGE_SETTINGS_GAME, RETAINED_SUBPAGE_SETTINGS_AUDIO,
-    RETAINED_SUBPAGE_SETTINGS_SYSTEM } retainedSubpage_t;
+    RETAINED_SUBPAGE_DEMOS, RETAINED_SUBPAGE_MP_PREFERENCES, RETAINED_SUBPAGE_SETTINGS_CONTROLS, RETAINED_SUBPAGE_SETTINGS_GAME,
+    RETAINED_SUBPAGE_SETTINGS_AUDIO, RETAINED_SUBPAGE_SETTINGS_SYSTEM } retainedSubpage_t;
 // Whether the SYSTEM page's draft lets it leave (its own compiled cases,
 // ui_system_session_route.py, cover a draft not applied).
 static bool systemCanReturn = true;
@@ -769,6 +769,13 @@ public:
     }
     bool PublishRetainedPlayerSetup(idUserInterface*) { ++playerSetupPublishes; return playerSetupPublishOk; }
     void HandleRetainedPlayerSetupRequest(idUserInterface*, const char* request) { playerSetupRequests.push_back(request); }
+    // The Multiplayer Preferences sub-page; its readback and verbs have their own source contracts.
+    idUserInterface *guiRetainedMpPreferences = nullptr, *retainedMpPreferencesParent = nullptr;
+    HandleGuiCommand_t retainedMpPreferencesParentHandle = nullptr;
+    bool RetainedMpPreferencesAvailable() const; bool OpenRetainedMpPreferences(); void ReturnRetainedMpPreferences();
+    std::vector<idUserInterface*> mpPrefsPublishes; std::vector<std::string> mpPrefsRequests;
+    void PublishRetainedMpPreferences(idUserInterface* gui) { mpPrefsPublishes.push_back(gui); }
+    void HandleRetainedMpPreferencesRequest(idUserInterface*, const char* request) { mpPrefsRequests.push_back(request); }
     // Its Create Server sub-page and the maps it lists; the servers started.
     idUserInterface* guiRetainedCreate = nullptr; idList<int> retainedCreateMaps; int retainedCreateMapFirst = 0, retainedCreateMapSelected = -1;
     struct retainedLevelshot_t { idStr name; bool map = false, material = false; };
@@ -905,7 +912,7 @@ static const char* const DOCUMENTS[] = {"guis/menu/title.rui", "guis/menu/pause.
     "guis/menu/loadgame.rui", "guis/menu/savegame.rui", "guis/menu/restartlevel.rui",
     "guis/menu/loadgame_strogg.rui", "guis/menu/savegame_strogg.rui", "guis/menu/restartlevel_strogg.rui",
     "guis/menu/demos.rui", "guis/menu/restartmenu.rui", "guis/menu/credits.rui",
-    "guis/menu/arena.rui", "guis/menu/multiplayer.rui", "guis/menu/createserver.rui", "guis/menu/joingame.rui",
+    "guis/menu/arena.rui", "guis/menu/multiplayer.rui", "guis/menu/mp_preferences.rui", "guis/menu/createserver.rui", "guis/menu/joingame.rui",
     "guis/menu/arena_pause.rui", "guis/menu/settings/audio.rui", "guis/menu/settings/game.rui",
     "guis/menu/settings/controls.rui", "guis/menu/settings.rui", "guis/menu/mp_buy.rui"};
 // The documents that fell back to their stock screens, in order.
@@ -1587,13 +1594,13 @@ int main() {
         auto s = Session(true); s.PreloadRetainedScreens(); s.UpdateRetainedHome();
         auto* title = s.guiRetainedHome; auto* page = s.guiRetainedMpPage;
         CHECK(page && std::string(page->Name()) == "guis/menu/multiplayer.rui" && s.RetainedMultiplayerPage() == page);
-        page->state["from_create"] = page->state["from_join"] = page->state["from_demos"] = page->state["from_setup"] = "1";
+        page->state["from_create"] = page->state["from_join"] = page->state["from_demos"] = page->state["from_setup"] = page->state["from_preferences"] = "1";
         s.HandleRetainedSessionRequest(title, "multiplayer");
         CHECK(legacyActions.empty() && s.retainedPagePending == page && title->named.back() == "depart" &&
               title->named[title->named.size() - 2] == "carry_multiplayer");
         // From the title the page starts on its primary action: no section to return onto.
         CHECK(page->state["from_create"] == "0" && page->state["from_join"] == "0" && page->state["from_demos"] == "0" &&
-              page->state["from_setup"] == "0");
+              page->state["from_setup"] == "0" && page->state["from_preferences"] == "0");
         commonObject.time += 550; s.UpdateRetainedHome(); s.UpdateRetainedPage();
         CHECK(s.guiActive == page && s.RetainedPageActive() && s.retainedPageHome == title);
         s.HandleRetainedSessionRequest(page, "unknown"); CHECK(s.guiActive == page && s.retainedMpPageDest == 0);
@@ -1707,6 +1714,20 @@ int main() {
         auto* page = s.guiRetainedMpPage; CHECK(s.guiActive == page);
         s.HandleRetainedSessionRequest(page, "multiplayerCreate");
         CHECK(s.retainedMpPageDest == 0 && page->named.back() == "subpageEnterCreate" && s.retainedSubpageFrom == page);
+    }
+    {   // MULTIPLAYER PREFERENCES goes deeper from Multiplayer, publishes on open,
+        // and mpPrefsBack climbs back onto PREFERENCES.
+        auto s = Session(true); s.PreloadRetainedScreens(); s.UpdateRetainedHome();
+        s.HandleRetainedSessionRequest(s.guiRetainedHome, "multiplayer"); commonObject.time += 550; s.UpdateRetainedHome(); s.UpdateRetainedPage();
+        auto* page = s.guiRetainedMpPage; CHECK(s.guiActive == page);
+        s.HandleRetainedSessionRequest(page, "multiplayerPreferences");
+        CHECK(s.retainedMpPageDest == 0 && page->named.back() == "subpageEnterPreferences" && s.retainedSubpageFrom == page);
+        commonObject.time += 350; s.UpdateRetainedSubpage();
+        CHECK(s.guiRetainedMpPreferences != nullptr && s.guiActive == s.guiRetainedMpPreferences && s.mpPrefsPublishes.size() == 1);
+        s.ReturnRetainedMpPreferences();
+        CHECK(s.guiRetainedMpPreferences->named.back() == "subpageLeave" && s.retainedSubpageFrom == s.guiRetainedMpPreferences);
+        commonObject.time += 300; s.UpdateRetainedSubpage();
+        CHECK(s.guiActive == page && page->state["from_preferences"] == "1" && s.retainedMpPreferencesParent == nullptr);
     }
     {   // CREATE SERVER goes deeper as Campaign does, and at 350 ms the
         // sub-page presents with the settings, the game type's maps (si_map's
@@ -4873,20 +4894,21 @@ def check_prompt_glyphs(compiler: str, directory: Path) -> None:
         sibling = name.replace('_awakening.rui', '.rui')
         assert prompt_groups.get(sibling) == prompt_groups[name], (name, sibling)
     # The title, both pauses, Single Player, Campaign, the campaign difficulty
-    # page and CHAPTERS, Multiplayer and SETTINGS, the seven pages with their own
-    # prompt bars and the Strogg pause's three, the loading screen, the Escape,
-    # Welcome, summary and buy cards, the Arena pause card and the CONTROLS, GAME
-    # OPTIONS, DISPLAY (SYSTEM) and AUDIO sub-pages: 29. The Awakening's pause,
-    # Load, Save and Restart pages and its SETTINGS and four sub-pages: 9 more.
-    # The on-screen keyboard draws the controller's button on each function key (PAD-05): 1.
-    assert documents == 39, documents
+    # page and CHAPTERS, Multiplayer and SETTINGS, the eight pages with their own
+    # prompt bars (including Multiplayer Preferences) and the Strogg pause's three,
+    # the loading screen, the Escape, Welcome, summary and buy cards, the Arena
+    # pause card and the CONTROLS, GAME OPTIONS, DISPLAY (SYSTEM) and AUDIO
+    # sub-pages: 30. The Awakening's pause, Load, Save and Restart pages and its
+    # SETTINGS and four sub-pages: 9 more. The on-screen keyboard draws the
+    # controller's button on each function key (PAD-05): 1.
+    assert documents == 40, documents
     # The cards' and the settings sub-pages' tab keys take the shoulders, as do
-    # the Escape, Welcome and buy cards' Tabs prompts, Player Setup's tab strip
-    # on the Multiplayer page and Create Server's tab strip (3f3665233): 24, and
-    # 6 on the Awakening's settings sub-pages. Every Accept and Back prompt
-    # follows Swap Confirm and Back: 57, and 19 on the Awakening's pages.
+    # the Escape, Welcome and buy cards' Tabs prompts, Multiplayer Preferences'
+    # tab strip and Create Server's tab strip: 24, and 6 on the Awakening's
+    # settings sub-pages. Every Accept and Back prompt follows Swap Confirm and
+    # Back: 59, and 19 on the Awakening's pages.
     assert shoulders == 30, shoulders
-    assert swapping == 76, swapping
+    assert swapping == 78, swapping
     print(f'ui_retained gate: prompt glyphs follow the active device in {documents} documents')
 
 
@@ -5529,8 +5551,8 @@ def check_retained_multiplayer(menu: str, session: str) -> None:
     # verb with its control's value.
     assert 'vote' not in handoffs
     adapter = (ROOT / 'src/ui/UserInterfaceRetained.cpp').read_text(encoding='utf-8', errors='replace')
-    # (The Create Server page's verbs are check_create_server's.)
-    value_verbs = {verb for verb in cpp_allowlist(adapter, 'bool SessionMenuValueCommand(') if not verb.startswith(('create', 'audio', 'game', 'controls', 'weaponOrder'))}
+    # (The Create Server and Multiplayer Preferences pages' verbs have their own checks.)
+    value_verbs = {verb for verb in cpp_allowlist(adapter, 'bool SessionMenuValueCommand(') if not verb.startswith(('create', 'audio', 'game', 'controls', 'weaponOrder', 'mpPrefs'))}
     fields = re.findall(r'"(mpVote[A-Za-z]+)"', re.search(r'RETAINED_MP_VOTE_FIELDS\[\] = \{([^}]*)\};', menu).group(1))
     appearance = re.findall(r'"(mp[A-Za-z]+)"', re.search(r'RETAINED_MP_APPEARANCE_VALUES\[\] = \{([^}]*)\};', menu).group(1))
     choices = re.findall(r'"(mp[A-Za-z]+)"', re.search(r'RETAINED_MP_MATCH_CHOICES\[\] = \{([^}]*)\};', menu).group(1))
@@ -5719,7 +5741,7 @@ def main() -> int:
                        'guis/menu/settings/game_awakening.rui', 'guis/menu/settings/audio_awakening.rui',
                        'guis/menu/settings/system_awakening.rui',
                        'guis/menu/demos.rui', 'guis/menu/restartmenu.rui', 'guis/menu/credits.rui', 'guis/menu/arena.rui',
-                       'guis/menu/multiplayer.rui', 'guis/menu/createserver.rui', 'guis/menu/joingame.rui',
+                       'guis/menu/multiplayer.rui', 'guis/menu/mp_preferences.rui', 'guis/menu/createserver.rui', 'guis/menu/joingame.rui',
                        'guis/menu/arena_pause.rui', 'guis/menu/settings/audio.rui', 'guis/menu/settings/game.rui',
                        'guis/menu/settings/controls.rui', 'guis/menu/settings.rui', 'guis/menu/msgbox.rui',
                        'guis/menu/mp_buy.rui',
@@ -5798,7 +5820,7 @@ def main() -> int:
     for verb in game_verbs:
         assert game_document['actions'][verb]['arguments'] == {'command': verb, 'value': {'input': 'value'}}, verb
     game_request = function_body(menu, 'void idSessionLocal::HandleRetainedGameRequest(')
-    for applied in ('ApplyMainMenuGunPositionChoice( guiMainMenu );', 'ApplyMainMenuForceModelChoice( guiMainMenu );',
+    for applied in ('ApplyMainMenuGunPositionChoice( guiMainMenu );',
                     'MainMenuPublishCrosshair( guiMainMenu, 0 );', 'ApplyMainMenuCorpseTimeChoice( guiMainMenu );',
                     'HandleMainMenuCommands( "reloadLanguage ; reloadGuis" );'):
         assert applied in game_request, applied
@@ -5807,6 +5829,21 @@ def main() -> int:
     assert re.findall(r'"([a-z]+)"', re.search(r'RETAINED_GAME_LANGUAGES\[\] = \{([^}]*)\};', menu).group(1)) == stock_languages
     assert len(stock_languages) == retained_game.LANGUAGES
     rules = player_setting_rules(adapter)
+    # Multiplayer Preferences (tools/ui/retained_mp_preferences.py): its value
+    # verbs match the session's table and the adapter's allowlist, its model
+    # row budget matches the session's, and every CVar row is allowlisted.
+    import retained_mp_preferences
+    mp_prefs_verbs = re.findall(r'"(mpPrefs[A-Za-z]+)"', re.search(r'RETAINED_MP_PREFS_VERBS\[\] = \{([^}]*)\};', menu).group(1))
+    adapter_mp_prefs = [verb for verb in cpp_allowlist(adapter, 'bool SessionMenuValueCommand(') if verb.startswith('mpPrefs')]
+    assert mp_prefs_verbs == list(retained_mp_preferences.VERBS) and sorted(adapter_mp_prefs) == sorted(mp_prefs_verbs)
+    assert f'static const int RETAINED_MP_PREFS_MODELS = {retained_mp_preferences.MODELS};' in menu
+    mp_prefs_doc = json.loads(re.sub(r'^\s*//.*$', '', (ROOT / 'content/baseoq4/pak0/guis/menu/mp_preferences.rui').read_text(encoding='utf-8'), flags=re.M))
+    assert mp_prefs_doc['canvas']['height'] == 720 and mp_prefs_doc['actions']['back'] == {'operation': 'session.menu', 'arguments': {'command': 'mpPrefsBack'}}
+    for verb in mp_prefs_verbs:
+        assert mp_prefs_doc['actions'][verb]['operation'] == 'session.menuValue' and \
+            mp_prefs_doc['actions'][verb]['arguments'] == {'command': verb, 'value': {'input': 'value'}}, verb
+    for cvar, _kind, _extra in retained_mp_preferences.setting_rows():
+        assert cvar in rules, f'MP Preferences CVar {cvar} is not allowlisted in FindPlayerSetting'
     # A setting only the retained interface honors has no stock row: the game
     # must gate it on ui_retained, or the stock page owes players the row.
     RETAINED_ONLY_GAME_SETTINGS = {'hud_crosshairAnimated': ('src/game/gamesys/AnimatedCrosshair.inl',
@@ -6185,8 +6222,9 @@ def main() -> int:
         {ident: timeline for ident, _row, _key, timeline in retained_settings_page.DEEPER} and len(settings_subpages) == 4
     assert ('RETAINED_SUBPAGE_SETTINGS_SYSTEM', 'display', 'RETAINED_SYSTEM_GUI', 'subpageEnterDisplay') in settings_subpages
     for name, event in (('singleplayer', 'subpageEnter'), ('campaigns', 'subpageLeave'), ('multiplayer', 'subpageEnterCreate'),
-                        ('multiplayer', 'subpageEnterJoin'), ('multiplayer', 'subpageEnterDemos'), ('createserver', 'subpageLeave'),
-                        ('joingame', 'subpageLeave'), ('demos', 'subpageLeave'),
+                        ('multiplayer', 'subpageEnterJoin'), ('multiplayer', 'subpageEnterDemos'),
+                        ('multiplayer', 'subpageEnterPreferences'), ('createserver', 'subpageLeave'),
+                        ('joingame', 'subpageLeave'), ('demos', 'subpageLeave'), ('mp_preferences', 'subpageLeave'),
                         *[('settings', enter) for *_rest, enter in settings_subpages],
                         *[(f'settings/{page}', 'subpageLeave') for page in ('controls', 'game', 'system', 'audio')]):
         text = menu_document(name).read_text(encoding='utf-8')
@@ -6399,6 +6437,8 @@ def main() -> int:
         'void idSessionLocal::PublishRetainedAudio(', 'void idSessionLocal::HandleRetainedAudioRequest(',
         'bool idSessionLocal::RetainedGameAvailable(', 'bool idSessionLocal::OpenRetainedGame(',
         'void idSessionLocal::OpenRetainedGameRoute(', 'void idSessionLocal::ReturnRetainedGame(',
+        'bool idSessionLocal::RetainedMpPreferencesAvailable(', 'bool idSessionLocal::OpenRetainedMpPreferences(',
+        'void idSessionLocal::ReturnRetainedMpPreferences(',
         'bool idSessionLocal::RetainedSettingsParent(', 'idUserInterface *idSessionLocal::RetainedSettingsPage(',
         'bool idSessionLocal::OpenRetainedSettingsPage(', 'void idSessionLocal::HandleRetainedSettingsPageRequest(',
         'void idSessionLocal::UpdateRetainedSettingsPage(',

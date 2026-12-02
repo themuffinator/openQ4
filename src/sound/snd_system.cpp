@@ -43,7 +43,9 @@ idCVar s_noSound( "s_noSound", "0", CVAR_SOUND | CVAR_BOOL | CVAR_NOCHEAT, "retu
 // the mixer still keeps a channel's gain within its headroom.
 idCVar s_volume( "s_volume", "0.5", CVAR_SOUND | CVAR_ARCHIVE | CVAR_FLOAT, "master volume: 1 is full scale, and the menu goes up to 2 as Quake 4's did" );
 idCVar s_musicVolume( "s_musicVolume", "0.5", CVAR_ARCHIVE | CVAR_FLOAT, "music volume (0-1)", 0.0f, 1.0f );
-idCVar s_dialogueVolume( "s_dialogueVolume", "1", CVAR_ARCHIVE | CVAR_FLOAT, "spoken dialogue volume (0-1), independent of music and multiplayer voice chat", 0.0f, 1.0f );
+idCVar s_dialogueVolume( "s_dialogueVolume", "1", CVAR_ARCHIVE | CVAR_FLOAT, "spoken dialogue volume (0-1), independent of music, multiplayer announcer and voice chat", 0.0f, 1.0f );
+idCVar s_announcerVolume( "s_announcerVolume", "1", CVAR_SOUND | CVAR_ARCHIVE | CVAR_FLOAT, "multiplayer announcer volume (0-1), independent of dialogue volume", 0.0f, 1.0f );
+idCVar s_mpAmbientVolume( "s_mpAmbientVolume", "1", CVAR_SOUND | CVAR_ARCHIVE | CVAR_FLOAT, "multiplayer map ambient sound volume (0-1)", 0.0f, 1.0f );
 idCVar ui_subtitles( "ui_subtitles", "0", CVAR_GUI | CVAR_ARCHIVE | CVAR_BOOL | CVAR_NOCHEAT, "show installed dialogue transcripts during playback" );
 idCVar ui_subtitleScale( "ui_subtitleScale", "1", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "subtitle text size", 1.0f, 2.0f );
 idCVar ui_subtitleBackground( "ui_subtitleBackground", "0.6", CVAR_GUI | CVAR_ARCHIVE | CVAR_FLOAT | CVAR_NOCHEAT, "subtitle backing opacity", 0.0f, 1.0f );

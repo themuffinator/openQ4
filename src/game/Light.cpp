@@ -821,7 +821,7 @@ void idLight::BecomeBroken( idEntity *activator ) {
 			idSoundEmitter *emitter = soundSystem->EmitterForIndex( SOUNDWORLD_GAME, refSound.referenceSoundHandle );
 			if( emitter ) {
 				emitter->UpdateEmitter( refSound.origin, refSound.velocity, refSound.listenerId, &refSound.parms );
-				emitter->StartSound( alternate, SND_CHANNEL_ANY, 0.0, 0 );
+				emitter->StartSound( alternate, SND_CHANNEL_ANY, 0.0, gameLocal.isMultiplayer ? SSF_MP_AMBIENT : 0 );
 			}
 		}
 	}

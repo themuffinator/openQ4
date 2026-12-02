@@ -11,7 +11,8 @@ This guide covers how the game plays, looks and sounds: difficulty and Turbo Mod
 | Difficulty, Turbo Mode | The **New Game** page; during a campaign, the in-game menu's **Restart Level** | The **New Game** page; during a campaign, the in-game menu's **Difficulty** |
 | HUD layout, size and opacity | **Settings → Game Options → HUD** | Game Options, **HUD** section |
 | Crosshair, hit marker, animated crosshair | **Settings → Game Options → HUD** | Game Options, **Crosshair** section (no animated crosshair) |
-| Auto weapon switch, skip cinematics, corpses, enhanced physics, language, console access, pickup and opponent styles | **Settings → Game Options → General** | Game Options, **Gameplay** section |
+| Auto weapon switch, skip cinematics, corpses, enhanced physics, language, console access | **Settings → Game Options → General** | Game Options, **Gameplay** section |
+| Multiplayer pickup style, opponent weapons, forced models, announcer/ambient volumes, HUD, voice, and network preferences | **Multiplayer → Preferences** (or in-match **Settings → Preferences**) | Game Options / Multiplayer menus (`ui_retained 0`) |
 | Weapon field of view and position, Show Gun, Gun Position | **Settings → Game Options → View Weapon** (**General** in 0.14.1) | Game Options, **View Weapon** section |
 | View kick, screen and cinematic shake, reduced flashing, opaque menu backing, dialogue subtitles | **Settings → Game Options → Accessibility** (**General** and **HUD** in 0.14.1; subtitles were on **Audio** in 0.15.0) | Game Options, **Gameplay** and **HUD** sections; subtitles on **Settings → Audio** |
 | Volume, room reverb, speakers | **Settings → Audio** | **Settings → Audio** |

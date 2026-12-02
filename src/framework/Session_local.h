@@ -218,6 +218,7 @@ typedef enum {
 	RETAINED_SUBPAGE_CREATE_SERVER,	// Multiplayer's Create Server
 	RETAINED_SUBPAGE_JOIN_GAME,		// Multiplayer's Join Game, the server browser
 	RETAINED_SUBPAGE_DEMOS,			// Multiplayer's Demos, the demo library
+	RETAINED_SUBPAGE_MP_PREFERENCES,	// Multiplayer's Preferences
 	RETAINED_SUBPAGE_SETTINGS_CONTROLS,	// Settings' CONTROLS
 	RETAINED_SUBPAGE_SETTINGS_GAME,	// Settings' GAME OPTIONS
 	RETAINED_SUBPAGE_SETTINGS_AUDIO,	// Settings' AUDIO
@@ -484,6 +485,11 @@ public:
 	bool				OpenRetainedPlayerSetup( idUserInterface *gui );
 	bool				PublishRetainedPlayerSetup( idUserInterface *gui, bool rebuild = false );
 	void				HandleRetainedPlayerSetupRequest( idUserInterface *gui, const char *payload );
+	bool				RetainedMpPreferencesAvailable() const;
+	bool				OpenRetainedMpPreferences();
+	void				ReturnRetainedMpPreferences();
+	void				PublishRetainedMpPreferences( idUserInterface *gui );
+	void				HandleRetainedMpPreferencesRequest( idUserInterface *gui, const char *request );
 	// The right stick (section 13.5), its deflection -1..1 held for `seconds`:
 	// y scrolls the view's detail area and x turns Player Setup's preview, as
 	// its Rotation row does. Whether anything moved.
@@ -953,10 +959,16 @@ public:
 	int					retainedMpPageLeft;		// the stock Multiplayer page it last left for, which Back returns from
 	int					retainedMpPageAt;		// presentation time that page takes over
 	idStrList			retainedSetupModels, retainedSetupNames;
+	idStrList			retainedSetupMarineModels, retainedSetupMarineNames;
+	idStrList			retainedSetupStroggModels, retainedSetupStroggNames;
 	idStr				retainedSetupCvar, retainedSetupValue, retainedSetupLanguage;
 	unsigned int		retainedSetupCatalog;
-	int					retainedSetupFirst, retainedSetupDeclCount;
+	int					retainedSetupFirst, retainedSetupDeclCount, retainedSetupPreviewTeam;
 	float				retainedSetupRotation;
+	idUserInterface *	guiRetainedMpPreferences;	// the retained Multiplayer Preferences page (NULL until it loads)
+	idUserInterface *	retainedMpPreferencesParent;
+	HandleGuiCommand_t	retainedMpPreferencesParentHandle;
+	idStrList			retainedMpPrefsModels, retainedMpPrefsMarineModels, retainedMpPrefsStroggModels;
 	idUserInterface *	guiRetainedSettingsPage;	// the retained SETTINGS page (NULL until it loads)
 	int					retainedSettingsDest;		// the stock settings panel it is leaving for (0: none)
 	int					retainedSettingsLeft;		// the stock panel it last left for, which Back returns from

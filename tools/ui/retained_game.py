@@ -73,11 +73,6 @@ SECTIONS = (
         choice("game_console", "#str_229922", "con_allowConsole", "#str_229923", (0, 1)),
         choice("game_screenshotformat", "#str_231775", "r_screenshotFormat", "#str_231776", (0, 1)),
     )),
-    ("players", "#str_232545", (
-        choice("game_simpleitems", "#str_41215", "g_simpleItems", "#str_41216", (0, 1, 2, 3)),
-        choice("game_opponentweapons", "#str_41217", "g_mpFlatOpponentWeapons", "#str_41218", (0, 1)),
-        ("verb_toggle", "game_forcemodel", "#str_223006", "gameForceModel", None),
-    )),
     ("hud", "#str_231235", (
         choice("game_hudlayout", "#str_231236", "ui_hudLayout", "#str_231237", (0, 1, 2, 3)),
         slider("game_hudscale", "#str_231238", "ui_hudScale", 0.5, 2, 0.05, 2),
@@ -178,7 +173,7 @@ SECTIONS = (
 )
 VIEW_PLACE = 5                             # the view weapon's rows that place it: Show Gun to the Z offset
 # The session's verbs, in the order HandleRetainedGameRequest takes them.
-VERBS = ("gameGunPosition", "gameForceModel", "gameCrosshair", "gameCorpseTime", "gameLanguage")
+VERBS = ("gameGunPosition", "gameCrosshair", "gameCorpseTime", "gameLanguage")
 
 
 def setting_rows() -> list:
@@ -190,7 +185,7 @@ def setting_rows() -> list:
 # whole sections under their headings, or a run of one section's rows
 # (section, first, end) where the tab is that section alone.
 TABS = (
-    ("general", "#str_231542", (("gameplay",), ("interface", "players", "video"))),
+    ("general", "#str_231542", (("gameplay",), ("interface", "video"))),
     ("hud", "#str_231235", (("hud",), ("crosshair",))),
     ("viewweapon", "#str_229952", (("viewweapon", 0, VIEW_PLACE), ("viewweapon", VIEW_PLACE, None))),
     ("accessibility", "#str_232542", (("motion",), ("visibility", "subtitles"))),
@@ -287,8 +282,6 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
         state = {"gameGunPosition": "game.gunPosition", "gameCorpseTime": "game.corpseTime", "gameLanguage": "game.language"}[binding]
         entries = [((key, index), index, *([False] if enabled is not None and index >= enabled else [])) for index in range(count)]
         return setting_row(doc, ident, label, "choice", value_x, value={"state": state}, action=binding, entries=entries)
-    if kind == "verb_toggle":
-        return setting_row(doc, ident, label, "toggle", value_x, value={"state": "game.forceModel"}, action=binding)
     if kind == "crosshair":
         return crosshair_row(doc, ident, label, binding, value_x)
     if kind == "opener":
@@ -302,13 +295,13 @@ def game_row(doc: Document, row: tuple, value_x: float) -> dict:
 def game_document(touch: bool = False) -> dict:
     doc = Document("openq4.game")
     doc.state.update({
-        "game.gunPosition": {"type": "number", "initial": -1}, "game.forceModel": {"type": "boolean", "initial": False},
+        "game.gunPosition": {"type": "number", "initial": -1},
         "game.crosshair": {"type": "number", "initial": 1}, "game.crosshairImage": {"type": "string", "initial": ""},
         "game.corpseTime": {"type": "number", "initial": 0}, "game.language": {"type": "number", "initial": 0},
         "game.languageReloaded": {"type": "boolean", "initial": False},
     })
     for verb in VERBS:
-        doc.actions[verb] = {"operation": "session.menuValue", "input": "boolean" if verb == "gameForceModel" else "number",
+        doc.actions[verb] = {"operation": "session.menuValue", "input": "number",
                              "arguments": {"command": verb, "value": {"input": "value"}}}
     sections = {section: (heading_key, rows) for section, heading_key, rows in SECTIONS}
     value_x = rows_value_column(row for _section, _heading, rows in SECTIONS for row in rows)

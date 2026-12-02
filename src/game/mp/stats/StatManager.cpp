@@ -604,8 +604,8 @@ static void StartAwardSound( idPlayer *player, int award ) {
 	const char *name = player->spawnArgs.GetString( va( "snd_award_%s", inGameAwardInfo[ award ].name ), "" );
 	const idSoundShader *shader = idMultiplayerGame::AnnouncerSound( name[ 0 ] ? declManager->FindSound( name, false ) : NULL );
 	if ( shader != NULL ) {
-		// the announcer is never captioned
-		player->StartSoundShader( shader, SND_CHANNEL_ANY, SSF_NO_CAPTION, false, NULL );
+		// the announcer is never captioned and scales with s_announcerVolume
+		player->StartSoundShader( shader, SND_CHANNEL_ANY, SSF_NO_CAPTION | SSF_MP_ANNOUNCER, false, NULL );
 	}
 }
 

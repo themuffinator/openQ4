@@ -66,6 +66,7 @@ struct ScreenHost final : Host {
 		// (Player Setup's HUD tab, the card's Settings page).
 		{"hud_hitSound",1.0},{"hud_scorePlums",true},{"hud_crosshairNames",1.0},{"hud_crosshairAmmo",false},{"hud_itemTimers",true},{"hud_teamLocations",true},
 		{"hud_localClock",0.0},{"ui_spectatorSpeed",100.0},{"g_spectatorFollowView",0.0},{"g_announcer",1.0},
+		{"s_announcerVolume",1.0},{"s_mpAmbientVolume",1.0},
 		// Player Setup's Player Identity (MP-17), on by default.
 		{"ui_identity",true},
 		// VR SETUP over the title and pause (retained_vr.py) at its defaults.
@@ -282,7 +283,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"demosBack","demosSelect","demosPlay","demosDelete","demosRefresh","demosFilter","demosNewer","demosOlder","modsSelect","modsLoad","deathRestart","deathLoad","deathMenu","creditsBack",
 	"arenaBack","arenaTier0","arenaTier1","arenaTier2","arenaTier3","arenaTier4","arenaMatch0","arenaMatch1","arenaMatch2","arenaMatch3",
 	"arenaTierPrevious","arenaTierNext","arenaEasier","arenaHarder","arenaStart","arenaReset","arenaResetConfirm","arenaResetCancel","arenaRetry","arenaDismiss",
-	"multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerBack","playerSetupClose",
+	"multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerPreferences","multiplayerBack","playerSetupClose","mpPrefsBack",
 	"createBack","createMap","createStart","createName","createMapCycle","createPassword","createRconPassword","createMapsNewer",
 	"createMapsOlder","createBanList","createBanPick","createBanRemove","createMotd","createAdminPassword","createRefPassword",
 	"createRevert","createResetDefaults",
@@ -291,7 +292,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
 	"oskKey","oskShift","oskLayer","oskSpace","oskLeft","oskRight","oskBackspace","oskDone","oskCancel","oskComplete","oskOlder","oskNewer","oskPageUp","oskPageDown","controlsClear","controlsBack","controlsTouchLayout","settingsBack","settingsControls","settingsGame","settingsDisplay","settingsAudio","settingsDefaults","joinConnect","joinSearch","joinSearchClear","joinSortNext",
 	"mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction","mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction",
-	"mpVoteYes","mpVoteNo","mpCallVote","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","weaponOrderOpen","weaponOrderPick",
+	"mpVoteYes","mpVoteNo","mpCallVote","mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
 		"weaponOrderReset","mpMatch","mpMatchSelect",
 	"mpSummaryChat","mpAdminPass","mpAdminSelect","mpAdminKick","mpAdminBan","mpAdminSwitch","mpAdminBans","mpAdminBanPick","mpAdminUnban",
 	"mpAdminApply","mpAdminConsole","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy"};
@@ -312,11 +313,18 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
 	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeStartWave","createHordeDifficulty","createHordeLives","createHordeAwakening",
 	"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
-	"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"};
-// The player settings the multiplayer card's Settings and Voice pages and the
-// GAME OPTIONS page change.
+	"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage",
+	"mpPrefsAnnouncerVolume","mpPrefsAmbientVolume","mpPrefsVoiceVolume","mpPrefsAutoDemo","mpPrefsAutoScreenshot","mpPrefsAutoStats",
+	"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg"};
+// The player settings the multiplayer card's Settings and Voice pages, the
+// Multiplayer Preferences page, and the GAME OPTIONS page change.
 static const std::set<std::string> PlayerSettings = {"ui_handicap","ui_identity","hud_hitSound","hud_scorePlums","hud_crosshairNames","hud_crosshairAmmo","hud_itemTimers",
-	"hud_teamLocations","hud_localClock","ui_spectatorSpeed","g_spectatorFollowView","g_announcer","cl_player_outline_enemy","cl_player_outline_team",
+	"hud_teamLocations","hud_localClock","ui_spectatorSpeed","g_spectatorFollowView","g_announcer","s_announcerVolume","s_mpAmbientVolume",
+	"ui_autoJoin","g_deathCamera","g_chaseCameraRange","g_chaseCameraHeight","g_playerLean","net_clientPredictWeaponSwitch","g_precachePlayerModels",
+	"net_clientLagOMeter","net_clientDownload","net_clientMaxRate","hud_damageNumbers","hud_damageNumberStyle","hud_damageNumberScale",
+	"hud_objectiveMarkers","hud_hordeRadar","hud_hordeRadarScale","hud_hordeRadarRange","hud_showSpeed","hud_showInput",
+	"ui_chatTime","ui_chatLines","ui_chatAlpha","ui_chatScale","g_skipPlayerShadowsMP","g_skipItemShadowsMP",
+	"cl_player_outline_enemy","cl_player_outline_team",
 	"cl_player_rimlight_enemy","cl_player_rimlight_team","cl_player_visibility_enemy_color","cl_player_visibility_team_color",
 	"cl_player_brightskin_enemy","cl_player_brightskin_team","cl_player_brightskin_enemy_color","cl_player_brightskin_team_color",
 	"cl_player_outline_width","s_voiceChatSend","s_voiceChatReceive","s_voiceChatEcho","s_voiceVolume","s_micInputLevel",
@@ -379,12 +387,15 @@ static void CheckSessionActions(const Document& document) {
 					"Join Game's layout button asks for rows or tiles alone");
 				continue;
 			}
-			// A check box over a CVar of two texts (Invert Mouse) picks one of them by its value.
+			// A check box over a CVar of two texts (Invert Mouse) picks one of them by its value;
+			// an inverted boolean check box (e.g. Player Shadows over g_skipPlayerShadowsMP) negates its input.
 			const auto& value = action.arguments.at("value");
 			const bool flag = id.rfind("flag.",0) == 0 && value.op == "select" && value.args.size() == 3 && value.args[0].inputValue &&
 				value.args[1].type == 2 && value.args[2].type == 2;
+			const bool inverted = id.rfind("inv.",0) == 0 && value.op == "select" && value.args.size() == 3 && value.args[0].inputValue &&
+				value.args[1].type == 1 && value.args[2].type == 1;
 			Check(cvar != action.arguments.end() && action.arguments.size() == 2 && PlayerSettings.contains(std::get<std::string>(cvar->second.literal)) &&
-				(value.inputValue || flag) && action.inputType,"a setting control sets an allowlisted player setting");
+				(value.inputValue || flag || inverted) && action.inputType,"a setting control sets an allowlisted player setting");
 			continue;
 		}
 		const bool value = action.operation == "session.menuValue";
@@ -1804,11 +1815,14 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 			Check(Near(box.y,previous+26,.01f) && Near(box.height,26,.01f),"the player's rows stack");
 			previous = box.y;
 		}
-		// Controls, Game Options, Display and Audio stand beside them, inside the page.
-		const auto audio = bounds("settings-mpSettingsAudio"), pageBox = bounds("page-settings"), name = bounds("settings-name");
-		Check(bounds("settings-mpSettingsControls").x >= name.x+name.width && audio.y+audio.height <= pageBox.y+pageBox.height+.5f &&
-			audio.y > bounds("settings-mpSettingsSystem").y,"Controls, Game Options, Display and Audio stand beside the player's rows");
-		Check(text("settings-section-appearance","display") == "none" && text("settings-section-hud","display") == "none",
+		// Controls, Game Options, Display, Audio and Preferences stand beside them, inside the page.
+		const auto audio = bounds("settings-mpSettingsAudio"), prefs = bounds("settings-mpSettingsPreferences"),
+			pageBox = bounds("page-settings"), name = bounds("settings-name");
+		Check(bounds("settings-mpSettingsControls").x >= name.x+name.width && prefs.y+prefs.height <= pageBox.y+pageBox.height+.5f &&
+			audio.y > bounds("settings-mpSettingsSystem").y && prefs.y > audio.y,
+			"Controls, Game Options, Display, Audio and Preferences stand beside the player's rows");
+		Check(text("settings-section-appearance","display") == "none" && text("settings-section-hud","display") == "none" &&
+			text("settings-section-audio","display") == "none",
 			"PLAYER shows its section alone");
 		// Name and clan are the card's own fields: Enter sets each.
 		Check(runtime.RunEvent("settings_name_entered",1.5,effects,error) && effects.actions.size() == 1 &&
@@ -1851,16 +1865,28 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 		Check(text("settings-row-1-teammates","display") == "none" && text("settings-heading-teammates","display") == "none" &&
 			text("settings-team-note","display") == "block" && !runtime.FocusControl("settings-row-0-teammates",2.31),
 			"outside team modes only the opponents' column shows");
-		// HUD: the multiplayer HUD's options and spectating, each its setting.
+		// HUD: the multiplayer HUD's options, and spectating + Weapon Order beside them.
 		Check(runtime.RunEvent("settings_section_hud",2.32,effects,error),"the HUD section");
 		runtime.Frame(viewport,2.33);
 		Check(text("settings-section-hud","display") == "block" && runtime.FocusControl("settings-hud-crosshairammo",2.34),"focus Crosshair Ammo");
 		press(runtime,MenuInput::Accept,2.35);
 		invocation = taken(runtime,"set.hud_crosshairAmmo");
 		Check(invocation.operation == "settings.player.set" && std::get<bool>(invocation.arguments.at("value")),"a HUD option sets its setting");
-		const auto speed = bounds("settings-hud-spectatorspeed"), hit = bounds("settings-hud-hitsound");
-		Check(speed.x > hit.x+hit.width && Near(speed.y,hit.y,.01f),"spectating stands beside the HUD's options");
-		// Display and Audio leave for the main menu's pages.
+		const auto speed = bounds("settings-hud-spectatorspeed"), plums = bounds("settings-hud-scoreplums");
+		Check(speed.x > plums.x+plums.width && Near(speed.y,plums.y,.01f),"spectating stands beside the HUD's options");
+		Check(bounds("settings-weaponorder").y > bounds("settings-hud-spectatorfollowview").y &&
+			Near(bounds("settings-weaponorder").x,speed.x,.5f),"Weapon Order stands under Spectating on the HUD section");
+		// AUDIO: announcer, announcer/ambient volume and hit sound live in-match.
+		Check(runtime.RunEvent("settings_section_audio",2.36,effects,error),"the AUDIO section");
+		runtime.Frame(viewport,2.37);
+		Check(text("settings-section-audio","display") == "block" && text("settings-section-hud","display") == "none","AUDIO shows its section alone");
+		Check(runtime.FocusControl("settings-audio-announcervolume",2.372),"focus Announcer Volume");
+		press(runtime,MenuInput::Left,2.374);
+		Check(taken(runtime,"set.s_announcerVolume").operation == "settings.player.set","Announcer Volume sets s_announcerVolume");
+		Check(runtime.FocusControl("settings-audio-mpambientvolume",2.376),"focus Ambient Volume");
+		press(runtime,MenuInput::Left,2.378);
+		Check(taken(runtime,"set.s_mpAmbientVolume").operation == "settings.player.set","Ambient Volume sets s_mpAmbientVolume");
+		// Display, Audio and Preferences leave for their retained pages.
 		Check(runtime.RunEvent("settings_section_player",2.38,effects,error),"back to PLAYER");
 		runtime.Frame(viewport,2.39);
 		Check(runtime.FocusControl("settings-mpSettingsSystem",2.4),"focus Display");
@@ -1869,10 +1895,12 @@ static void CheckSettings(ScreenHost& host, const char* escapePath, const char* 
 		Check(runtime.FocusControl("settings-mpSettingsAudio",2.42),"focus Audio");
 		press(runtime,MenuInput::Accept,2.43);
 		Check(taken(runtime,"mpSettingsAudio").operation == "session.menu","Audio leaves for the main menu's page");
-		// WEAPON ORDER: the row under the handicap asks the session for the
-		// order and opens the dialog; a row's Accept names its row to the
-		// session, which lights the picked one; the rows wait for an order.
-		Check(Near(bounds("settings-weaponorder").y,bounds("settings-handicap").y+26,.01f),"Weapon Order follows the handicap");
+		Check(runtime.FocusControl("settings-mpSettingsPreferences",2.432),"focus Preferences");
+		press(runtime,MenuInput::Accept,2.434);
+		Check(taken(runtime,"mpSettingsPreferences").operation == "session.menu","Preferences opens the MP Preferences page");
+		// WEAPON ORDER: asks the session for the order and opens the dialog;
+		// a row's Accept names its row to the session, which lights the picked
+		// one; the rows wait for an order.
 		Check(runtime.RunEvent("weaponOrderShow",2.44,effects,error) && effects.actions.size() == 1 &&
 			effects.actions[0].action == "weaponOrderOpen","Weapon Order asks the session for the order");
 		runtime.Frame(viewport,2.65);
@@ -3451,7 +3479,8 @@ static void CheckMultiplayerPage(ScreenHost& host, const char* path) {
 	Check(diagnostics.empty() && document.Model().id == "openq4.multiplayer" && document.Model().canvasHeight == 720,"the Multiplayer page validates");
 	CheckSessionActions(document);
 	const std::pair<const char*,const char*> verbs[] = {{"back","multiplayerBack"},{"multiplayerJoin","multiplayerJoin"},
-		{"multiplayerCreate","multiplayerCreate"},{"multiplayerDemos","multiplayerDemos"},{"multiplayerSetup","multiplayerSetup"}};
+		{"multiplayerCreate","multiplayerCreate"},{"multiplayerDemos","multiplayerDemos"},{"multiplayerSetup","multiplayerSetup"},
+		{"multiplayerPreferences","multiplayerPreferences"}};
 	for (const auto& [action, command] : verbs) {
 		const auto found = document.Model().actions.find(action);
 		Check(found != document.Model().actions.end() && std::get<std::string>(found->second.arguments.at("command").literal) == command,
@@ -3471,9 +3500,9 @@ static void CheckMultiplayerPage(ScreenHost& host, const char* path) {
 	runtime.Frame(viewport,0.5);
 	// The 4:3 canvas at 1280x720: x = 160 dp, 1 u = 1.5 dp.
 	const float x0 = 160, u = 1.5f;
-	const char* const rows[] = {"join","create","demos","setup","back"};
-	const char* const keys[] = {"#str_200187","#str_200026","#str_41500","#str_231122","#str_230045"};
-	for (int row = 0; row < 5; ++row) {
+	const char* const rows[] = {"join","create","demos","setup","preferences","back"};
+	const char* const keys[] = {"#str_200187","#str_200026","#str_41500","#str_231122","#str_234000","#str_230045"};
+	for (int row = 0; row < 6; ++row) {
 		const std::string label = std::string(rows[row]) + "-label";
 		const auto box = bounds(label);
 		Check(Near(box.x,x0+44*u) && Near(box.y,(181+30*row+2.8f)*u,.05f) && text(label,"text") == keys[row],
@@ -3494,12 +3523,12 @@ static void CheckMultiplayerPage(ScreenHost& host, const char* path) {
 	// Each section summarizes itself in the column while it is the subject
 	// (section 13.7), CREATE SERVER over si_map's levelshot once the session
 	// names one; BACK, or no subject, keeps the description.
-	const char* const summaries[] = {"summary-join","summary-create","summary-demos","summary-setup"};
-	for (int row = 0; row < 4; ++row) {
+	const char* const summaries[] = {"summary-join","summary-create","summary-demos","summary-setup","summary-preferences"};
+	for (int row = 0; row < 5; ++row) {
 		Check(runtime.FocusControl(rows[row],1.21+row*.01),"focus a section");
 		runtime.Frame(viewport,1.215+row*.01);
 		bool alone = Near(value("description","opacity"),0,.001f);
-		for (int other = 0; other < 4; ++other) alone = alone && Near(value(summaries[other],"opacity"),other == row ? 1.f : 0.f,.001f);
+		for (int other = 0; other < 5; ++other) alone = alone && Near(value(summaries[other],"opacity"),other == row ? 1.f : 0.f,.001f);
 		Check(alone && Near(bounds(summaries[row]).y,details.y,.5f),"its summary takes the description's place");
 		Check(text("summary-create-shots","display") == "none","no levelshot shows while the session names none");
 	}
@@ -5398,9 +5427,12 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 		{"game_subtitleuntranscribed","ui_subtitleUntranscribed"}});
 	for (const char* moved : {"game_freelook","game_togglezoom","game_scopesensitivity","game_msensitivity","game_controller","game_promptstyle"})
 		Check(!document.Model().FindNode(moved),"the mouse, controller and aim rows are on CONTROLS");
-	for (const char* setting : {"set.in_freeLook","set.sensitivity","set.in_joystick"})
+	for (const char* moved : {"game_simpleitems","game_opponentweapons","game_forcemodel"})
+		Check(!document.Model().FindNode(moved),"the multiplayer item and player rows are on MULTIPLAYER PREFERENCES");
+	for (const char* setting : {"set.in_freeLook","set.sensitivity","set.in_joystick","set.g_simpleItems","set.g_mpFlatOpponentWeapons"})
 		Check(!document.Model().actions.contains(setting),"and their settings with them");
-	for (const char* verb : {"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"}) {
+	Check(!document.Model().actions.contains("gameForceModel"),"Force Model moved off GAME OPTIONS");
+	for (const char* verb : {"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage"}) {
 		const auto found = document.Model().actions.find(verb);
 		Check(found != document.Model().actions.end() && found->second.operation == "session.menuValue" &&
 			std::get<std::string>(found->second.arguments.at("command").literal) == verb,"a computed row asks the session");
@@ -5420,20 +5452,18 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	const auto bounds = [&](const std::string& id) { Bounds b; Check(runtime.GetBounds(id,b),"a GAME page node is laid out"); return b; };
 	const auto tab = [&]() { return std::get<double>(runtime.GetState().at("page.tab")); };
 	const auto taken = [&](const char* action) { return TakeOneAction(runtime,action); };
-	Check(runtime.SetState({{"game.gunPosition",0.0},{"game.forceModel",false},{"game.crosshair",3.0},
+	Check(runtime.SetState({{"game.gunPosition",0.0},{"game.crosshair",3.0},
 		{"game.crosshairImage",std::string("gfx/guis/crosshairs/crosshair_blaster.tga")},{"game.corpseTime",6.0},{"game.language",0.0}},error,0.1),
 		"the session publishes the computed rows");
 	Check(runtime.RunEvent("onActivate",0.2,effects,error),"the page arrives");
 	runtime.Frame(viewport,0.5);
 	Check(tab() == 0 && runtime.FocusedControl() == "game_autoreload","the page opens on GENERAL's first row");
-	// GENERAL: GAMEPLAY in the first column, INTERFACE and ITEMS AND PLAYERS
-	// in the second; Down from the first column's last row goes on to the
-	// second, and Up from the first row reaches the tab.
-	const auto gameplay = bounds("game_autoreload"), interface = bounds("game_language"), players = bounds("game_simpleitems");
+	// GENERAL: GAMEPLAY in the first column, INTERFACE and VIDEO CAPTURE in the
+	// second; Down from the first column's last row goes on to the second, and
+	// Up from the first row reaches the tab.
+	const auto gameplay = bounds("game_autoreload"), interface = bounds("game_language"), video = bounds("game_videoformat");
 	Check(interface.x > gameplay.x+gameplay.width,"the sections stand in two columns");
-	Check(std::abs(players.x-interface.x) < .5f && players.y > interface.y,"ITEMS AND PLAYERS follows INTERFACE");
-	const auto video = bounds("game_videoformat"), forcemodel = bounds("game_forcemodel");
-	Check(std::abs(video.x-interface.x) < .5f && video.y > forcemodel.y,"VIDEO CAPTURE follows ITEMS AND PLAYERS");
+	Check(std::abs(video.x-interface.x) < .5f && video.y > interface.y,"VIDEO CAPTURE follows INTERFACE");
 	Check(runtime.FocusControl("game_skipcinematics",0.51),"focus the first column's last row");
 	press(MenuInput::Down,0.52);
 	Check(runtime.FocusedControl() == "game_language","Down goes on to the second column");
@@ -5458,8 +5488,8 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 	runtime.Frame(viewport,0.62);
 	Check(runtime.FocusControl("game_videoaudio",0.63),"an MP4 records sound again");
 	// HUD: the crosshair colour list reads g_crosshairColor and offers the
-	// next colour.
-	Check(runtime.RunEvent("onTabNext",1.25,effects,error),"the next tab");
+	// next colour once the 220 ms tab slide settles.
+	Check(runtime.RunEvent("onTabNext",1.0,effects,error),"the next tab");
 	runtime.Frame(viewport,1.26);
 	Check(tab() == 1 && runtime.FocusedControl() == "game_hudlayout","HUD follows GENERAL, on its first row");
 	Check(!runtime.FocusControl("game_autoreload",1.27),"GENERAL's rows rest while another tab is current");
@@ -5528,6 +5558,97 @@ static void CheckGamePage(ScreenHost& host, const char* path) {
 		"the panel fits a portrait view");
 	CheckSettingsPortrait(runtime,document,"game_skipcinematics","game_language","game_videotiming","game-general-rows",2.2);
 	CheckSettingsTextScale(host,runtime,document,"game-general","game_skipcinematics","game_language","game_videotiming",2.3);
+	host.cvars = saved;
+}
+
+// The retained MULTIPLAYER PREFERENCES page (tools/ui/retained_mp_preferences.py):
+// four tabs (GAMEPLAY, AUDIO, HUD, APPEARANCE) holding all multiplayer-specific
+// client preferences, announcer and MP ambient volumes, inverted shadow toggles,
+// dependent rows and the Weapon Order dialog.
+static void CheckMpPreferencesPage(ScreenHost& host, const char* path) {
+	const auto source = Read(path);
+	Document document; std::vector<Diagnostic> diagnostics;
+	if (!document.Load(source,diagnostics)) for (const auto& d : diagnostics) std::fprintf(stderr,"%u:%u %s %s\n",unsigned(d.line),unsigned(d.column),d.pointer.c_str(),d.message.c_str());
+	Check(diagnostics.empty() && document.Model().id == "openq4.mp_preferences" && document.Model().canvasHeight == 720,
+		"the MULTIPLAYER PREFERENCES page validates on the 4:3 canvas");
+	CheckSessionActions(document);
+	CheckCvarRows(document,{{"mpprefs_autojoin","ui_autoJoin"},{"mpprefs_announcer","g_announcer"},
+		{"mpprefs_hitsound","hud_hitSound"},{"mpprefs_scoreplums","hud_scorePlums"},
+		{"mpprefs_damagenumbers","hud_damageNumbers"},{"mpprefs_horderadar","hud_hordeRadar"},
+		{"mpprefs_simpleitems","g_simpleItems"},{"mpprefs_opponentweapons","g_mpFlatOpponentWeapons"}});
+	for (const auto& [control, cvar] : {std::pair{"mpprefs_playershadows","g_skipPlayerShadowsMP"},
+		std::pair{"mpprefs_itemshadows","g_skipItemShadowsMP"}}) {
+		const auto* node = document.Model().FindNode(control);
+		const auto actionName = std::string("inv.") + cvar;
+		const auto found = document.Model().actions.find(actionName);
+		Check(node && node->control && node->control->action == actionName && found != document.Model().actions.end() &&
+			found->second.operation == "settings.player.set" && std::get<std::string>(found->second.arguments.at("cvar").literal) == cvar,
+			"an inverted shadow toggle maps to its skip CVar");
+	}
+	for (const char* verb : {"mpPrefsAnnouncerVolume","mpPrefsAmbientVolume","mpPrefsVoiceVolume",
+		"mpPrefsAutoDemo","mpPrefsAutoScreenshot","mpPrefsAutoStats",
+		"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg"}) {
+		const auto found = document.Model().actions.find(verb);
+		Check(found != document.Model().actions.end() && found->second.operation == "session.menuValue" &&
+			std::get<std::string>(found->second.arguments.at("command").literal) == verb,"a computed MP preference asks the session");
+	}
+	Check(std::get<std::string>(document.Model().actions.at("back").arguments.at("command").literal) == "mpPrefsBack",
+		"BACK asks the session to return");
+	const auto saved = host.cvars;
+	host.cvars.insert({{"s_voiceChatCapture",false},{"hud_damageNumbers",0.0},{"hud_hordeRadar",0.0},
+		{"g_skipPlayerShadowsMP",false},{"g_skipItemShadowsMP",false}});
+	for (const auto& [name, declaration] : document.Model().state)
+		if (!declaration.cvar.empty()) host.cvars.emplace(declaration.cvar,declaration.initial);
+	Runtime runtime(host);
+	Check(runtime.Initialize() && runtime.LoadDocument(source,"guis/menu/mp_preferences.rui",diagnostics),"MP Preferences loads into a runtime");
+	auto viewport = SettingsViewport(document); std::string error; Runtime::EventEffects effects;
+	const auto press = [&](MenuInput input, double at) { runtime.MenuAction(input,true,at); runtime.MenuAction(input,false,at+.01); };
+	const auto tab = [&]() { return std::get<double>(runtime.GetState().at("page.tab")); };
+	const auto taken = [&](const char* action) { return TakeOneAction(runtime,action); };
+	Check(runtime.SetState({{"mpprefs.announcerVolume",100.0},{"mpprefs.ambientVolume",100.0},{"mpprefs.voiceVolume",100.0},
+		{"mpprefs.forceModel.count",1.0},{"mpprefs.forceModel.0.label",std::string("Marine")},
+		{"mpprefs.forceMarine.count",0.0},{"mpprefs.forceStrogg.count",0.0}},error,0.1),
+		"the session publishes MP Preferences computed rows");
+	Check(runtime.RunEvent("onActivate",0.2,effects,error),"MP Preferences arrives");
+	runtime.Frame(viewport,0.5);
+	Check(tab() == 0 && runtime.FocusedControl() == "mpprefs_weaponorder","MP Preferences opens on GAMEPLAY's first row");
+	// AUDIO tab: Announcer Volume and Ambient Volume step via session verbs;
+	// Voice mic rows stay locked until Voice Capture is turned on.
+	Check(runtime.RunEvent("onTabNext",0.6,effects,error),"switch to AUDIO tab");
+	runtime.Frame(viewport,0.7);
+	Check(tab() == 1 && runtime.FocusedControl() == "mpprefs_announcer","AUDIO opens on Announcer");
+	Check(runtime.FocusControl("mpprefs_announcervolume",0.72),"focus Announcer Volume");
+	press(MenuInput::Left,0.74);
+	Check(std::get<double>(taken("mpPrefsAnnouncerVolume").arguments.at("value")) == 95,"Left lowers Announcer Volume");
+	Check(runtime.FocusControl("mpprefs_ambientvolume",0.76),"focus Ambient Volume");
+	press(MenuInput::Left,0.78);
+	Check(std::get<double>(taken("mpPrefsAmbientVolume").arguments.at("value")) == 95,"Left lowers Ambient Volume");
+	Check(!runtime.FocusControl("mpprefs_voicesend",0.8),"Voice Send waits for microphone consent");
+	host.cvars["s_voiceChatCapture"] = true;
+	runtime.Frame(viewport,0.85);
+	Check(runtime.FocusControl("mpprefs_voicesend",0.86),"Voice Send unlocks with microphone consent");
+	// HUD tab: dependent rows follow Damage Numbers and Horde Radar.
+	Check(runtime.RunEvent("onTabNext",0.9,effects,error),"switch to HUD tab");
+	runtime.Frame(viewport,1.0);
+	Check(tab() == 2,"HUD tab is active");
+	Check(!runtime.FocusControl("mpprefs_damagenumberstyle",1.02) && !runtime.FocusControl("mpprefs_radarscale",1.03),
+		"Damage Numbers Style and Radar Size wait for their parent switches");
+	host.cvars["hud_damageNumbers"] = 1.0; host.cvars["hud_hordeRadar"] = 1.0;
+	runtime.Frame(viewport,1.05);
+	Check(runtime.FocusControl("mpprefs_damagenumberstyle",1.06) && runtime.FocusControl("mpprefs_radarscale",1.07),
+		"turning on Damage Numbers and Horde Radar unlocks their tuning rows");
+	// APPEARANCE tab: inverted Player Shadows check box writes g_skipPlayerShadowsMP = true when unchecked.
+	Check(runtime.RunEvent("onTabNext",1.1,effects,error),"switch to APPEARANCE tab");
+	runtime.Frame(viewport,1.2);
+	Check(tab() == 3,"APPEARANCE tab is active");
+	Check(runtime.FocusControl("mpprefs_playershadows",1.22),"focus Player Shadows");
+	press(MenuInput::Accept,1.24);
+	auto shadow = taken("inv.g_skipPlayerShadowsMP");
+	Check(std::get<std::string>(shadow.arguments.at("cvar")) == "g_skipPlayerShadowsMP" && std::get<bool>(shadow.arguments.at("value")),
+		"unchecking Player Shadows sets g_skipPlayerShadowsMP to true");
+	// Back returns via mpPrefsBack.
+	Check(runtime.RunEvent("onBack",1.3,effects,error) && effects.actions.size() == 1 &&
+		std::get<std::string>(effects.actions[0].arguments.at("command")) == "mpPrefsBack","Back asks the session to return");
 	host.cvars = saved;
 }
 
@@ -6314,7 +6435,7 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 	Check(probed(CheckPointerReach(host,argv[7],"guis/menu/mp_escape.rui",esc,"open",1,{
 		"tab_match","match_section_status","match_section_teams","match_section_proposals",
 		"match_section_rules","match_section_series","match_section_evidence",
-		"tab_settings","settings_section_player","settings_section_appearance","settings_section_hud",
+		"tab_settings","settings_section_player","settings_section_appearance","settings_section_hud","settings_section_audio",
 		"tab_admin","admin_section_players","admin_section_server","admin_section_console",
 		"banModalShow","adminKickModalShow"}),
 		{"admin-player-0","admin-kick","admin-ban","admin-switch","admin-bans","admin-row-banlength","admin-row-banreason",
@@ -6334,8 +6455,8 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 	CheckPointerReach(host,argv[23],"guis/menu/restartmenu.rui",{},"onActivate");
 	CheckPointerReach(host,argv[25],"guis/menu/arena.rui",{{"arena_loaded",true},{"arena_canStart",true},{"arena_difficulty",3.0},
 		{"arenaCampaignProgress",5.0},{"arena_canReset",true}},"onActivate");
-	CheckPointerReach(host,argv[26],"guis/menu/multiplayer.rui",{{"order.on",true}},"onActivate",64,
-		{"setupOpen","tab_player","tab_opponents","tab_teammates","tab_hud"});
+	CheckPointerReach(host,argv[26],"guis/menu/multiplayer.rui",{},"onActivate",64,{"setupOpen"});
+	CheckPointerReach(host,Sibling(argv[1],"mp_preferences.rui").c_str(),"guis/menu/mp_preferences.rui",{{"order.on",true}},"onActivate",1);
 	// Settings pages (desktop and touch at 100% and 200% text scale).
 	CheckPointerReach(host,Sibling(argv[1],"settings.rui").c_str(),"guis/menu/settings.rui",{},"onActivate");
 	for (const char* page : {"audio","controls","game","system"}) {
@@ -6343,7 +6464,7 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		CheckPointerReach(host,Sibling(argv[1],rel.c_str()).c_str(),("guis/menu/"+rel).c_str(),{},"onActivate",1);
 	}
 	for (const auto& [page, back] : std::vector<std::pair<const char*,const char*>>{
-		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"}}) {
+		{"audio","audio_back"},{"controls","controls_back"},{"game","game_back"},{"system","settings_back"},{"mp_preferences","mpprefs_back"}}) {
 		const std::string rel = std::string("touch/")+page+".rui";
 		const std::string path = Sibling(argv[1],rel.c_str());
 		for (const float scale : {1.f, 2.f})
@@ -8361,8 +8482,9 @@ int main(int argc, char** argv) {
 	if (runs("pages")) CheckCreditsPage(host,argv[24]);
 	if (runs("pages")) CheckArenaPage(host,argv[5],argv[25]);
 	if (runs("mp-pages")) CheckMultiplayerPage(host,argv[26]);
+	if (runs("mp-pages")) CheckMpPreferencesPage(host,Sibling(argv[1],"mp_preferences.rui").c_str());
 	if (runs("mp-pages")) CheckColumnPageTextScale(host,argv[26],"guis/menu/multiplayer.rui",{},{},
-		{"description","summary-join","summary-create","summary-demos","summary-setup"});
+		{"description","summary-join","summary-create","summary-demos","summary-setup","summary-preferences"});
 	if (runs("mp-pages")) CheckCreateServerPage(host,argv[27]);
 	if (runs("mp-pages")) CheckCreateServerBanList(host,argv[27]);
 	if (runs("mp-pages")) CheckJoinGamePage(host,argv[28]);

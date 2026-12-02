@@ -11,10 +11,11 @@ std::optional<PlayerSetupField> Field(const std::string& name) {
     if (name=="name") return PlayerSetupField::Name;
     if (name=="clan") return PlayerSetupField::Clan;
     if (name=="model") return PlayerSetupField::Model;
+    if (name=="model_marine") return PlayerSetupField::ModelMarine;
+    if (name=="model_strogg") return PlayerSetupField::ModelStrogg;
     if (name=="page") return PlayerSetupField::Page;
     if (name=="rail") return PlayerSetupField::Rail;
     if (name=="rotation") return PlayerSetupField::Rotation;
-    if (name=="force_model") return PlayerSetupField::ForceModel;
     return {};
 }
 bool Literal(const Expression& expression) {
@@ -33,8 +34,8 @@ bool ValidFieldValue(PlayerSetupField field, const StateValue& value) {
     if (field==PlayerSetupField::Rotation) return *number>=0 && *number<=360;
     if (*number!=std::floor(*number)) return false;
     if (field==PlayerSetupField::Model) return *number>=0 && *number<PlayerSetupModelRows;
-    // A row of the catalog page, or -1 for no forced model.
-    if (field==PlayerSetupField::ForceModel) return *number>=-1 && *number<PlayerSetupModelRows;
+    // A row of the team catalog, or -1 for the team's default model.
+    if (field==PlayerSetupField::ModelMarine || field==PlayerSetupField::ModelStrogg) return *number>=-1 && *number<PlayerSetupModelRows;
     if (field==PlayerSetupField::Page) return *number==-1 || *number==1;
     return *number>=0 && *number<7;
 }

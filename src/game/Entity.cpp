@@ -2789,6 +2789,12 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
 
 	UpdateSound();
 
+	// openQ4: tag multiplayer map ambient speakers and humming lights so s_mpAmbientVolume
+	// scales map ambience independently of combat and movement cues.
+	if ( gameLocal.isMultiplayer && ( IsType( idSound::GetClassType() ) || IsType( idLight::GetClassType() ) ) ) {
+		soundShaderFlags |= SSF_MP_AMBIENT;
+	}
+
 	idSoundEmitter *emitter = soundSystem->EmitterForIndex( SOUNDWORLD_GAME, refSound.referenceSoundHandle );
 	if ( emitter ) {
 		emitter->UpdateEmitter( refSound.origin, refSound.velocity, refSound.listenerId, &refSound.parms );

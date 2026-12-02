@@ -26,6 +26,7 @@ GAME_NETWORK = ROOT / "src/game/Game_network.cpp"
 SESSION = ROOT / "src/framework/Session.cpp"
 UI_RETAINED = ROOT / "src/ui/UserInterfaceRetained.cpp"
 PLAYER_SETUP = ROOT / "tools/ui/retained_player_setup.py"
+MP_PREFERENCES = ROOT / "tools/ui/retained_mp_preferences.py"
 
 
 def read(path: Path) -> str:
@@ -127,6 +128,7 @@ def validate_menu_wiring() -> None:
     require(read(SESSION), '"hud_scorePlums"', "Session.cpp menuGameCVars")
     require(read(UI_RETAINED), '{"hud_scorePlums",{1}}', "UserInterfaceRetained.cpp")
     require(read(PLAYER_SETUP), '("hud_scorePlums", "#str_233998", "toggle", None)', "retained_player_setup.py")
+    require(read(MP_PREFERENCES), 'toggle("mpprefs_scoreplums", "#str_233998", "hud_scorePlums")', "retained_mp_preferences.py")
 
 
 def main() -> None:

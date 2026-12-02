@@ -462,17 +462,25 @@ SLOT_LABELS = ("#str_231014", "#str_231016", "#str_231017", "#str_231018", "#str
 JOIN_FORMAT, TEAM_NAMES = "#str_231015", ("#str_200197", "#str_200199")
 
 
+_ANY_TEXT_CACHE: dict[str, dict[str, str]] | None = None
+
+
 def any_text(key: str) -> dict:
     """`key`'s text in every shipped language, from any of its tables (the
     English table where a language's own lacks it, as the engine falls back)."""
-    import re
-    texts = {}
-    for language in ("english",) + tuple(b.LANGUAGES):
-        for path in sorted(b.STRINGS.glob(f"{language}_*.lang")):
-            for line in path.read_text(encoding="utf-8").splitlines():
-                match = re.match(r'\s*"(#str_\d+)"\s+"(.*)"\s*$', line)
-                if match and match.group(1) == key:
-                    texts[language] = match.group(2)
+    global _ANY_TEXT_CACHE
+    if _ANY_TEXT_CACHE is None:
+        import re
+        cache: dict[str, dict[str, str]] = {}
+        pattern = re.compile(r'\s*"(#str_\d+)"\s+"(.*)"\s*$')
+        for language in ("english",) + tuple(b.LANGUAGES):
+            for path in sorted(b.STRINGS.glob(f"{language}_*.lang")):
+                for line in path.read_text(encoding="utf-8").splitlines():
+                    match = pattern.match(line)
+                    if match:
+                        cache.setdefault(match.group(1), {})[language] = match.group(2)
+        _ANY_TEXT_CACHE = cache
+    texts = _ANY_TEXT_CACHE.get(key, {})
     return {language: texts.get(language, texts["english"]) for language in b.LANGUAGES}
 
 
@@ -2150,8 +2158,14 @@ def check_settings_labels(width: float, value_x: float, right_w: float, cell_w: 
         raise SystemExit(f"Settings page labels past their room: {over}")
 
 
-SETTINGS_SECTIONS = (("player", "#str_200255"), ("appearance", "#str_232620"), ("hud", "#str_231235"))
-HUD_HEADING, SPECTATING_HEADING = "#str_231235", "#str_232621"
+SETTINGS_SECTIONS = (("player", "#str_200255"), ("appearance", "#str_232620"), ("hud", "#str_231235"), ("audio", "#str_229901"))
+HUD_HEADING, SPECTATING_HEADING, MP_AUDIO_HEADING = "#str_231235", "#str_232621", "#str_234008"
+MP_AUDIO_ROWS = (
+    ("g_announcer", "#str_233740", "choice", ("#str_233741", (0, 1))),
+    ("s_announcerVolume", "#str_234030", "slider", (0, 1, 0.05, 2)),
+    ("s_mpAmbientVolume", "#str_234031", "slider", (0, 1, 0.05, 2)),
+    ("hud_hitSound", "#str_232609", "choice", ("#str_232610", (0, 1, 2, 3))),
+)
 
 
 def settings_section_tab(doc: Document, position: int, section: str, key: str) -> tuple[dict, str]:
@@ -2237,18 +2251,19 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
                  {"op": "select", "args": [{"op": "==", "args": [{"state": "card.settings_section"}, position]}, "block", "none"]})
         return node
 
-    # PLAYER: the player's rows, and the main menu's settings pages beside them.
+    # PLAYER: the player's own character rows, and the settings/preferences hand-off plates beside them.
     handicap = value_row(doc, "settings-handicap", "#str_223001", "slider", left_w, value_x, value=cvar_state(doc, "ui_handicap", "number"),
                          action=setting_action(doc, "ui_handicap", "number"), slider=(1, 100, 1, 0), wrap=True)
     rows, player_controls = player_rows(doc, index, left_w, value_x, (handicap, "settings-handicap"))
     controls += player_controls
-    # WEAPON ORDER opens over the card (escape_document adds the dialog).
-    from retained_player_setup import weapon_order_link
-    rows.append(weapon_order_link(doc, "settings-weaponorder", left_w, VOTE_ROW_H))
-    controls.append("settings-weaponorder")
     player = [group("settings-player", {**absolute(left=0, top=0, width=left_w, height=len(rows) * VOTE_ROW_H),
                                         "display": keyword("flex"), "flex-direction": keyword("column")}, rows)]
     plates, plate_controls = settings_plates(doc, "settings", right_x, 0, min(right_w, 320))
+    doc.session("mpSettingsPreferences", "mpSettingsPreferences")
+    prefs_plate = in_game_plate(doc, "settings-mpSettingsPreferences", "#str_234000", right_x, 50 * len(SETTINGS_PLATES),
+                                width=min(right_w, 320), action="mpSettingsPreferences")
+    plates.append(prefs_plate)
+    plate_controls.append("settings-mpSettingsPreferences")
     player += plates
     controls += plate_controls
 
@@ -2293,27 +2308,39 @@ def settings_page(doc: Document, index: int, ident: str, width: float, height: f
     doc.bind("settings-team-note.display", "settings-team-note", "display", {"op": "select", "args": [team_mode, "none", "block"]})
     appearance.append(note)
 
-    # HUD: the HUD's options, and spectating beside them.
-    from retained_player_setup import HUD_ROWS, hud_rows
+    # HUD: the HUD's options, and spectating + Weapon Order beside them.
+    from retained_player_setup import HUD_ROWS, hud_rows, weapon_order_link
     hud_keys = tuple(key for _cvar, key, _kind, _spec in HUD_ROWS)
     # The label column holds every language in two lines and English in one.
     hud_x = max(label_column(hud_keys), math.ceil(max(b.text_width("lowpixel", any_text(key)["english"], 15) for key in hud_keys)) + 29)
     split = next(index for index, (cvar, *_rest) in enumerate(HUD_ROWS) if cvar == "ui_spectatorSpeed")
     hud_rows_left = hud_rows(doc, left_w, hud_x, VOTE_ROW_H, "settings-hud", placement="card", rows=HUD_ROWS[:split])
     spectate = hud_rows(doc, right_w, hud_x, VOTE_ROW_H, "settings-hud", placement="card", rows=HUD_ROWS[split:])
+    weapon_order = weapon_order_link(doc, "settings-weaponorder", right_w, VOTE_ROW_H)
+    weapon_order["properties"].update(absolute(left=right_x, top=VOTE_HEAD_H + len(spectate) * VOTE_ROW_H + 12))
     hud = [heading_text("settings-heading-hud", HUD_HEADING, 0, 0, left_w),
            group("settings-hud", {**absolute(left=0, top=VOTE_HEAD_H, width=left_w, height=len(hud_rows_left) * VOTE_ROW_H),
                                   "display": keyword("flex"), "flex-direction": keyword("column")}, hud_rows_left),
            heading_text("settings-heading-spectating", SPECTATING_HEADING, right_x, 0, right_w),
            group("settings-spectate", {**absolute(left=right_x, top=VOTE_HEAD_H, width=right_w, height=len(spectate) * VOTE_ROW_H),
-                                       "display": keyword("flex"), "flex-direction": keyword("column")}, spectate)]
-    controls += [row["id"] for row in hud_rows_left + spectate]
+                                       "display": keyword("flex"), "flex-direction": keyword("column")}, spectate),
+           weapon_order]
+    controls += [row["id"] for row in hud_rows_left + spectate] + ["settings-weaponorder"]
 
-    sections = [section_group("player", 0, player), section_group("appearance", 1, appearance), section_group("hud", 2, hud)]
+    # AUDIO: live multiplayer announcer, announcer/ambient volume and hit sound.
+    audio_keys = tuple(key for _cvar, key, _kind, _spec in MP_AUDIO_ROWS)
+    audio_x = max(label_column(audio_keys), math.ceil(max(b.text_width("lowpixel", any_text(key)["english"], 15) for key in audio_keys)) + 29)
+    audio_rows = hud_rows(doc, left_w + 60, audio_x, VOTE_ROW_H, "settings-audio", placement="card", rows=MP_AUDIO_ROWS)
+    audio_sec = [heading_text("settings-heading-audio", MP_AUDIO_HEADING, 0, 0, left_w + 60),
+                 group("settings-audio", {**absolute(left=0, top=VOTE_HEAD_H, width=left_w + 60, height=len(audio_rows) * VOTE_ROW_H),
+                                          "display": keyword("flex"), "flex-direction": keyword("column")}, audio_rows)]
+    controls += [row["id"] for row in audio_rows]
+
+    sections = [section_group("player", 0, player), section_group("appearance", 1, appearance),
+                section_group("hud", 2, hud), section_group("audio", 3, audio_sec)]
     page = page_group(doc, index, ident, width, height, [strip, rule, *sections], controls)
-    # The page opens on its section's first control: the name, the forced
-    # model or the hit sound.
-    first = {0: "settings-name", 1: "settings-row-0-opponents", 2: hud_rows_left[0]["id"]}
+    # The page opens on its section's first control.
+    first = {0: "settings-name", 1: "settings-row-0-opponents", 2: hud_rows_left[0]["id"], 3: audio_rows[0]["id"]}
     focus: list = []
     for position in reversed(range(len(SETTINGS_SECTIONS))):
         focus = [{"op": "if", "condition": {"op": "==", "args": [{"state": "card.settings_section"}, position]},

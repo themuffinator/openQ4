@@ -54,6 +54,7 @@ OUTPUTS = {
     "demos": PAK0 / "guis" / "menu" / "demos.rui",
     "arena": PAK0 / "guis" / "menu" / "arena.rui",
     "multiplayer": PAK0 / "guis" / "menu" / "multiplayer.rui",
+    "mp_preferences": PAK0 / "guis" / "menu" / "mp_preferences.rui",
     "createserver": PAK0 / "guis" / "menu" / "createserver.rui",
     "joingame": PAK0 / "guis" / "menu" / "joingame.rui",
     "audio": PAK0 / "guis" / "menu" / "settings" / "audio.rui",
@@ -435,6 +436,7 @@ SUMMARY_SHOT = (395.0, 77.0, 140.0, 105.0)   # u: left, top, width, height
 # The sections' sentences, in every shipped language.
 SUMMARY_CAMPAIGN, SUMMARY_ARENA = "#str_231552", "#str_231553"
 SUMMARY_JOIN, SUMMARY_CREATE, SUMMARY_DEMOS, SUMMARY_SETUP = "#str_231554", "#str_231555", "#str_231556", "#str_231557"
+SUMMARY_PREFERENCES = "#str_234001"
 SUMMARY_CONTROLS, SUMMARY_GAME, SUMMARY_DISPLAY, SUMMARY_AUDIO = "#str_231571", "#str_231572", "#str_231573", "#str_231574"
 SUMMARY_NEWGAME, SUMMARY_CHAPTERS = "#str_231575", "#str_231576"
 
@@ -5501,7 +5503,7 @@ def render(document: dict) -> str:
 
 
 NOTICE_DOCUMENTS = ("title", "pause", "singleplayer", "campaigns", "skill", "loadgame", "savegame", "restartlevel", "demos",
-                    "restartmenu", "credits", "arena", "multiplayer", "createserver", "joingame", "arena_pause", "settings")
+                    "restartmenu", "credits", "arena", "multiplayer", "mp_preferences", "createserver", "joingame", "arena_pause", "settings")
 
 
 def main() -> int:
@@ -5522,6 +5524,7 @@ def main() -> int:
     from retained_credits import credits_document
     from retained_arena import arena_document
     from retained_mp_page import multiplayer_document
+    from retained_mp_preferences import mp_preferences_document
     from retained_create_server import create_server_document
     from retained_join_game import join_game_document
     from retained_arena_pause import arena_pause_document
@@ -5548,6 +5551,7 @@ def main() -> int:
                  "credits": credits_document(),
                  "arena": arena_document(),
                  "multiplayer": multiplayer_document(),
+                 "mp_preferences": mp_preferences_document(),
                  "createserver": create_server_document(),
                  "joingame": join_game_document(),
                  "mp_escape": escape_document(), "mp_welcome": welcome_document(), "mp_summary": summary_document(),
@@ -5576,7 +5580,8 @@ def main() -> int:
     documents["touch_msgbox"] = touch_message_box()
     OUTPUTS["touch_msgbox"] = PAK0 / "guis" / "menu" / "touch" / "msgbox.rui"
     with touch_geometry():
-        builders = {"game": game_document, "controls": controls_document, "audio": audio_document, "system": system_document}
+        builders = {"game": game_document, "controls": controls_document, "audio": audio_document, "system": system_document,
+                    "mp_preferences": mp_preferences_document}
         for page, name in TOUCH_PAGES.items():
             documents[name] = builders[page](touch=True)
             OUTPUTS[name] = PAK0 / "guis" / "menu" / "touch" / f"{page}.rui"

@@ -4350,8 +4350,14 @@ void idSessionLocal::Clear() {
 	retainedMpPageLeft = 0;
 	retainedMpPageAt = 0;
 	retainedSetupModels.Clear(); retainedSetupNames.Clear();
+	retainedSetupMarineModels.Clear(); retainedSetupMarineNames.Clear();
+	retainedSetupStroggModels.Clear(); retainedSetupStroggNames.Clear();
 	retainedSetupCvar.Clear(); retainedSetupValue.Clear(); retainedSetupLanguage.Clear();
-	retainedSetupCatalog = 0; retainedSetupFirst = 0; retainedSetupDeclCount = -1; retainedSetupRotation = 200;
+	retainedSetupCatalog = 0; retainedSetupFirst = 0; retainedSetupDeclCount = -1; retainedSetupPreviewTeam = -1; retainedSetupRotation = 200;
+	guiRetainedMpPreferences = NULL;
+	retainedMpPreferencesParent = NULL;
+	retainedMpPreferencesParentHandle = NULL;
+	retainedMpPrefsModels.Clear(); retainedMpPrefsMarineModels.Clear(); retainedMpPrefsStroggModels.Clear();
 	guiRetainedSettingsPage = NULL;
 	retainedSettingsDest = 0;
 	retainedSettingsLeft = 0;
@@ -11464,20 +11470,58 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
 		{ "si_maxBrightskin",		"1",	CVAR_FLOAT | CVAR_SERVERINFO },
 		{ "si_forcedModels",		"1",	CVAR_BOOL | CVAR_SERVERINFO },
 		{ "ui_weaponOrder",			"",		CVAR_USERINFO },
-		// MP-17: Player Setup's Player Identity, on unless the player turns it off
+		// MP-17: Player Identity, on unless the player turns it off
 		{ "ui_identity",			"1",	CVAR_BOOL | CVAR_USERINFO },
+		{ "ui_autoJoin",			"0",	CVAR_BOOL | CVAR_USERINFO },
+		{ "ui_autoAction",			"",		CVAR_NOCHEAT },
+		{ "ui_model_marine",		"",		CVAR_USERINFO },
+		{ "ui_model_strogg",		"",		CVAR_USERINFO },
 		{ "g_inactivity",			"0",	CVAR_INTEGER },
+		{ "g_deathCamera",			"0",	CVAR_BOOL | CVAR_NOCHEAT },
+		{ "g_chaseCameraRange",		"96",	CVAR_FLOAT | CVAR_NOCHEAT },
+		{ "g_chaseCameraHeight",	"12",	CVAR_FLOAT | CVAR_NOCHEAT },
+		{ "g_playerLean",			"1",	CVAR_FLOAT },
+		{ "net_clientPredictWeaponSwitch", "1", CVAR_BOOL },
+		{ "g_precachePlayerModels",	"1",	CVAR_BOOL },
+		{ "net_clientLagOMeter",	"0",	CVAR_BOOL | CVAR_NOCHEAT },
 		{ "hud_hitSound",			"1",	CVAR_INTEGER },
+		{ "hud_damageNumbers",		"1",	CVAR_INTEGER },
+		{ "hud_damageNumberStyle",	"1",	CVAR_INTEGER },
+		{ "hud_damageNumberScale",	"1",	CVAR_FLOAT },
 		{ "hud_scorePlums",			"1",	CVAR_BOOL },
+		{ "hud_objectiveMarkers",	"1",	CVAR_BOOL },
+		{ "hud_hordeRadar",			"1",	CVAR_INTEGER },
+		{ "hud_hordeRadarScale",	"1.0",	CVAR_FLOAT },
+		{ "hud_hordeRadarRange",	"1400",	CVAR_FLOAT },
 		{ "hud_crosshairAmmo",		"0",	CVAR_BOOL },
 		{ "hud_crosshairNames",		"1",	CVAR_INTEGER },
 		{ "hud_itemTimers",			"1",	CVAR_BOOL },
 		{ "hud_teamLocations",		"1",	CVAR_BOOL },
 		{ "hud_localClock",			"0",	CVAR_INTEGER },
+		{ "hud_showSpeed",			"0",	CVAR_BOOL },
+		{ "hud_showInput",			"0",	CVAR_BOOL },
 		{ "ui_spectatorSpeed",		"100",	CVAR_INTEGER | CVAR_USERINFO },
 		{ "g_spectatorFollowView",	"0",	CVAR_INTEGER },
 		// the multiplayer announcer: 1 openQ4's, 0 Quake 4's
-		{ "g_announcer",			"1",	CVAR_INTEGER }
+		{ "g_announcer",			"1",	CVAR_INTEGER },
+		{ "g_forceModel",			"",		0 },
+		{ "g_forceMarineModel",		"",		0 },
+		{ "g_forceStroggModel",		"",		0 },
+		{ "g_simpleItems",			"0",	CVAR_INTEGER },
+		{ "g_mpFlatOpponentWeapons","0",	CVAR_BOOL },
+		{ "g_skipPlayerShadowsMP",	"0",	CVAR_BOOL },
+		{ "g_skipItemShadowsMP",	"0",	CVAR_BOOL },
+		{ "cl_player_outline_enemy",	"0",	CVAR_FLOAT },
+		{ "cl_player_outline_team",		"0",	CVAR_FLOAT },
+		{ "cl_player_outline_width",	"2.0",	CVAR_FLOAT },
+		{ "cl_player_rimlight_enemy",	"0",	CVAR_FLOAT },
+		{ "cl_player_rimlight_team",	"0",	CVAR_FLOAT },
+		{ "cl_player_visibility_enemy_color", "1 0.12 0.05", 0 },
+		{ "cl_player_visibility_team_color",  "0.1 0.85 0.25", 0 },
+		{ "cl_player_brightskin_enemy",	"0",	CVAR_FLOAT },
+		{ "cl_player_brightskin_team",	"0",	CVAR_FLOAT },
+		{ "cl_player_brightskin_enemy_color", "1 0.05 0.02", 0 },
+		{ "cl_player_brightskin_team_color",  "0.05 1 0.22", 0 }
 	};
 
 	for ( int i = 0; i < (int)( sizeof( menuGameCVars ) / sizeof( menuGameCVars[0] ) ); i++ ) {

@@ -12,6 +12,37 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Multiplayer Preferences menu, clean Player Setup, and MP audio volume controls, 2 December 2026
+
+- **Dedicated Multiplayer → Preferences menu.** Multiplayer-specific client
+  options now live together under **Multiplayer → Preferences** (also reachable
+  from the in-match Escape menu via **Settings → Player → Preferences**) across
+  four tabs: **Gameplay** (Combat & Match, Recording & Identity, Network,
+  Spectating, plus the Weapon Order dialog), **Audio** (Announcer, Announcer
+  Volume, Ambient Volume, Hit Sound, and Voice Chat), **HUD** (Match HUD, Horde
+  Radar, Combat Feedback, and Chat), and **Appearance** (Opponents, Teammates,
+  Forced Models, Pickup Style, Opponent Weapon Style, and MP Shadows).
+  Multiplayer-only rows (`g_simpleItems`, `g_mpFlatOpponentWeapons`, Force
+  Model) were moved off **Settings → Game Options**.
+- **Focused Player Setup.** **Multiplayer → Player Setup** is now a single
+  character-profile screen beside the 3D model preview (**Name**, **Clan Tag**,
+  **Model**, **Marine Model**, **Strogg Model**, **Model Rotation**, **Rail
+  Color**, and **Handicap**), with all non-profile preference tabs removed.
+- **Independent MP announcer and ambient volume controls.** Added archived
+  `s_announcerVolume` and `s_mpAmbientVolume` (`0.0`–`1.0`, default `1.0`)
+  tagged via `SSF_MP_ANNOUNCER` and `SSF_MP_AMBIENT` so multiplayer announcer
+  voices stay independent of campaign dialogue volume (`s_dialogueVolume`) and
+  multiplayer map ambience (speakers, light hums, ambient BSE effects) can be
+  adjusted without affecting single-player levels. Both sliders are exposed in
+  **Multiplayer → Preferences → Audio** and the new in-match **Settings →
+  Audio** section.
+- Evidence: `mp_preferences_and_volumes_contract.py`, `ui_retained_gate.py`,
+  `lang_table_encoding.py`, `mp_score_plums_contract.py`, `mp_client_options.py`,
+  `sound_volume_retail_contract.py`, `settings_menu_coverage.py`,
+  `UiPlayerSetupRequestTest`, and `UiRetainedScreensTest` (including the new
+  `CheckMpPreferencesPage` and touch/desktop pointer-reach checks) pass,
+  alongside live in-game multiplayer verification against staged `.install/`.
+
 ## Expanded multiplayer announcer samples and 10-frag Rampage medal, 2 December 2026
 
 - **Countdown lead-in callouts (`begins in...`, `Play resumes in`, and `Prepare your team`).**

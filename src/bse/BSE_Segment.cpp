@@ -582,7 +582,7 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 			// in) carry a global shader, which heard from across a Horde arena
 			// gave every arrival away from everywhere; in multiplayer they fall
 			// off from the effect like every other sound.
-			const int localFlag = (game != NULL && game->IsMultiplayer()) ? SSF_LOCAL_ONLY : 0;
+			const int localFlag = (game != NULL && game->IsMultiplayer()) ? (SSF_LOCAL_ONLY | (effect->GetAmbient() ? SSF_MP_AMBIENT : 0)) : 0;
 			if (!st->GetSoundLooping()) {
 				emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), localFlag, false);
 			}

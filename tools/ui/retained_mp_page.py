@@ -28,24 +28,26 @@ from build_retained_screens import (ACCEL, BOTTOM_TO_PAGE, CANVAS_W, CRUMB_SCALE
                                     by_language, colour, crumb_fits, crumb_transform, fixed_text, framing_bands, group, keyword, label,
                                     length, lit_field, navigation_plate, number, page_prompts, reflow_details, rgb, tall_page, OLIVE, track, transform,
                                     typeface, wrap_menu, section_summaries, summary_subject, fit_summary_shots, SUMMARY_JOIN,
-                                    SUMMARY_CREATE, SUMMARY_DEMOS, SUMMARY_SETUP)
+                                    SUMMARY_CREATE, SUMMARY_DEMOS, SUMMARY_SETUP, SUMMARY_PREFERENCES)
 from retained_difficulty import check_fits
 
 NAV_TOP = 181.0    # the stock Multiplayer page's first button (mp_b1)
 SECTIONS = (("join", "#str_200187", "multiplayerJoin"), ("create", "#str_200026", "multiplayerCreate"),
-            ("demos", "#str_41500", "multiplayerDemos"), ("setup", "#str_231122", "multiplayerSetup"))
-DESCRIPTION = "#str_231550"    # the page's description, naming its four sections
+            ("demos", "#str_41500", "multiplayerDemos"), ("setup", "#str_231122", "multiplayerSetup"),
+            ("preferences", "#str_234000", "multiplayerPreferences"))
+DESCRIPTION = "#str_231550"    # the page's description
 # Each section summarizes itself in the content column while it has focus or
 # hover (section 13.7): CREATE SERVER over its map's levelshot.
 SUMMARIES = [("join", SUMMARY_JOIN, None), ("create", SUMMARY_CREATE, "summary.create.shot"),
-             ("demos", SUMMARY_DEMOS, None), ("setup", SUMMARY_SETUP, None)]
+             ("demos", SUMMARY_DEMOS, None), ("setup", SUMMARY_SETUP, None),
+             ("preferences", SUMMARY_PREFERENCES, None)]
 DEPART_MS = 300    # the stock page's slide; the stock page arrives at 500 ms
 DETAILS = (210.0, 140.0)    # the content column's box, u
 DETAIL_TEXT, DETAIL_LINE = 18, 26
 # The sections that go deeper: each's place among the sections, its label
 # (which carries to the step's foot) and the name of its enter timeline.
 DEEPER = (("create", 1, "#str_200026", "subpageEnterCreate"), ("join", 0, "#str_200187", "subpageEnterJoin"),
-          ("demos", 2, "#str_41500", "subpageEnterDemos"))
+          ("demos", 2, "#str_41500", "subpageEnterDemos"), ("preferences", 4, "#str_234000", "subpageEnterPreferences"))
 
 
 def check_multiplayer_fits() -> None:
@@ -120,16 +122,13 @@ def multiplayer_document() -> dict:
     for shot in shots:
         binding = next(b for b in doc.bindings if b["node"] == shot["id"] and b["property"] == "display")
         binding["value"] = {"op": "select", "args": [{"state": "setup.open"}, "none", binding["value"]]}
-    from retained_player_setup import check_weapon_order_fits, player_setup, weapon_order_modal
+    from retained_player_setup import player_setup
     content["children"].append(player_setup(doc))
-    check_weapon_order_fits()
-    weapon_order = weapon_order_modal(doc)
     for ident in ("navigation", "details"):
         content_node = next(node for node in content["children"] if node["id"]==ident)
         content_node["properties"]["display"] = keyword("block" if ident=="details" else "flex")
         doc.bind(f"{ident}.setup-display",ident,"display",{"op":"select","args":[{"state":"setup.open"},"none","block" if ident=="details" else "flex"]})
-    # Each opening starts on the PLAYER tab, where its first focus is.
-    doc.events["setupOpen"] = [{"op":"setState","values":{"setup.open":True,"setup.tab":0}}, {"op":"focus","control":"setup-name"}]
+    doc.events["setupOpen"] = [{"op":"setState","values":{"setup.open":True}}, {"op":"focus","control":"setup-name"}]
     doc.events["setupClose"] = [{"op":"setState","values":{"setup.open":False}}, {"op":"focus","control":"setup"}]
     # Going deeper, the section's label carries from its row into the slot at
     # the step's foot (title.carry, 300 ms).
@@ -231,6 +230,4 @@ def multiplayer_document() -> dict:
         *lit_field("field", 0.7), *bands, content, titles,
         # The pages' prompt bar, as legends: the page's own BACK is its button.
         page_prompts(doc, in_canvas=False),
-        # Player Setup's WEAPON ORDER, over everything.
-        weapon_order,
     ])))

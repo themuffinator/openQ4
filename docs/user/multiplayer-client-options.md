@@ -10,14 +10,15 @@ show each other. None of them changes the rules of the game. Each has its own
 setting, and each works in the Remastered, Minimal, Competitive and Classic HUD
 layouts unless it says otherwise.
 
-Set the HUD options and how you spectate in the menus, on **Multiplayer →
-Player Setup → HUD**, or in a match on the in-match menu's **Settings → HUD**:
-**Hit Sound**, **Announcer**, **Score Plums**, **Crosshair Names**, **Crosshair Ammo**,
-**Item Timers**, **Team Locations**, **Local Clock**, **Spectator Speed** and **Follow View**.
-Your weapon order is on **Player Setup → Player → Weapon Order** and the
-in-match **Settings → Player**. Everything else here, and the same settings,
-can be typed in the console (`~`) or put in your `autoexec.cfg`. They are
-saved with your profile.
+Configure your multiplayer preferences in the menus under **Multiplayer →
+Preferences** (organized into **Gameplay**, **Audio**, **HUD**, and **Appearance**),
+or during a match from the Escape menu's **Settings** tab (**Player**,
+**Appearance**, **HUD**, **Audio**, and the **Preferences** button for the full
+page). Character profile settings (**Name**, **Clan Tag**, **Model**, **Marine
+Model**, **Strogg Model**, **Model Rotation**, **Rail Color**, and **Handicap**)
+live in **Multiplayer → Player Setup**. Every setting here can also be typed in
+the console (`~`) or placed in your `autoexec.cfg`, and is saved with your
+profile.
 
 ## Chat tokens
 
@@ -63,6 +64,17 @@ of the spot you are standing on.
 As a spectator, openQ4's announcer tells you which team scored, took a flag
 or won. A tied team match is called a draw with either announcer.
 
+## Multiplayer audio levels
+
+Two dedicated volume sliders on **Multiplayer → Preferences → Audio** (and in-match
+**Settings → Audio**) let you balance multiplayer audio without affecting the
+single-player campaign:
+
+| Setting | Default | What it scales |
+| --- | --- | --- |
+| `s_announcerVolume` | `1.0` | Multiplayer announcer callouts and medal/award voices (`0` to `1`, displayed as `0%`–`100%`). Independent of campaign Dialogue Volume (`s_dialogueVolume`). |
+| `s_mpAmbientVolume` | `1.0` | Multiplayer map ambient loops, light hums, and ambient particle effects (`0` to `1`, displayed as `0%`–`100%`). Single-player ambience is unaffected. |
+
 ## Score plums
 
 **Score Plums** (`hud_scorePlums`, on by default) replicates Quake III Arena's
@@ -75,8 +87,8 @@ the points were scored over four seconds and fades out over the last second.
 - Only you (and spectators following your view) see your score plums.
 - Score plums are hidden during warmup and countdown unless the server turns on
   `si_warmupScoring 1`.
-- Turn them off on **Player Setup → HUD**, in-match **Settings → HUD**, or with
-  `hud_scorePlums 0`.
+- Turn them off on **Multiplayer → Preferences → HUD**, in-match **Settings → HUD**,
+  or with `hud_scorePlums 0`.
 
 ## Hit sounds by damage
 

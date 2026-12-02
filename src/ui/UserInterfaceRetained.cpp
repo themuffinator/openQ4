@@ -254,7 +254,8 @@ bool SessionMenuCommand(const std::string& command) {
         "arenaBack","arenaTier0","arenaTier1","arenaTier2","arenaTier3","arenaTier4","arenaMatch0","arenaMatch1",
         "arenaMatch2","arenaMatch3","arenaTierPrevious","arenaTierNext","arenaEasier","arenaHarder","arenaStart",
         "arenaReset","arenaResetConfirm","arenaResetCancel","arenaRetry","arenaDismiss",
-        "multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerBack","playerSetupClose",
+        "multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerPreferences","multiplayerBack","playerSetupClose",
+        "mpPrefsBack",
         "createBack","createMap","createStart","createName","createMapCycle","createPassword","createRconPassword",
         "createMapsNewer","createMapsOlder","createBanList","createBanPick","createBanRemove","createMotd","createAdminPassword","createRefPassword",
         "createRevert","createResetDefaults",
@@ -271,7 +272,7 @@ bool SessionMenuCommand(const std::string& command) {
         "joinConnect","joinSearch","joinSearchClear","joinSortNext",
         "mpClose","mpMainMenu","mpDisconnect","mpStockPage","mpTeamAction",
         "mpSelectPlayer","mpMute","mpFriend","mpWelcomeAction","mpVoteYes","mpVoteNo","mpCallVote",
-        "mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","weaponOrderOpen","weaponOrderPick",
+        "mpRail","mpSettingsControls","mpSettingsGame","mpSettingsSystem","mpSettingsAudio","mpSettingsPreferences","weaponOrderOpen","weaponOrderPick",
 		"weaponOrderReset","mpMatch","mpMatchSelect","mpSummaryChat",
         "mpAdminPass","mpAdminSelect","mpAdminKick","mpAdminBan","mpAdminSwitch","mpAdminBans","mpAdminBanPick","mpAdminUnban",
         "mpAdminApply","mpAdminConsole","mpRefereeLogin","mpSettingsName","mpSettingsClan","mpBuy",
@@ -366,7 +367,9 @@ bool SessionMenuValueCommand(const std::string& command) {
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
 		"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeStartWave","createHordeDifficulty","createHordeLives","createHordeAwakening",
 		"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
-		"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"};
+		"gameGunPosition","gameCrosshair","gameCorpseTime","gameLanguage",
+		"mpPrefsAnnouncerVolume","mpPrefsAmbientVolume","mpPrefsVoiceVolume","mpPrefsAutoDemo","mpPrefsAutoScreenshot","mpPrefsAutoStats",
+		"mpPrefsForceModel","mpPrefsForceMarine","mpPrefsForceStrogg"};
 	return commands.contains(command);
 }
 
@@ -389,15 +392,24 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		"1 0.1 0.85","1 1 1"};
 	static const std::map<std::string,PlayerSetting> settings = {
 		{"ui_handicap",{0,1,100,true}},
-		// Player Setup's Player Identity (MP-17).
+		// Multiplayer Preferences (MP-17, gameplay, network, spectating, audio, HUD, chat, appearance).
 		{"ui_identity",{1}},
-		// Player Setup's HUD tab and the card's Settings page: the multiplayer
-		// HUD's options and how a spectator follows a player.
-		{"hud_hitSound",{0,0,3,true,{},{0,1,2,3}}},{"hud_scorePlums",{1}},{"hud_crosshairNames",{0,0,2,true,{},{0,1,2}}},{"hud_crosshairAmmo",{1}},
+		{"ui_autoJoin",{1}},{"g_deathCamera",{1}},{"g_chaseCameraRange",{0,32,256,false}},{"g_chaseCameraHeight",{0,-16,96,false}},
+		{"g_playerLean",{0,0,1,false}},{"net_clientPredictWeaponSwitch",{1}},{"g_precachePlayerModels",{1}},
+		{"net_clientLagOMeter",{1}},{"net_clientDownload",{0,0,2,true,{},{0,1,2}}},
+		{"net_clientMaxRate",{0,16000,256000,true,{},{16000,25600,64000,128000,256000}}},
+		{"hud_hitSound",{0,0,3,true,{},{0,1,2,3}}},{"hud_damageNumbers",{0,0,2,true,{},{0,1,2}}},
+		{"hud_damageNumberStyle",{0,1,3,true,{},{1,2,3}}},{"hud_damageNumberScale",{0,0.25,4,false}},
+		{"hud_scorePlums",{1}},{"hud_objectiveMarkers",{1}},{"hud_hordeRadar",{0,0,3,true,{},{0,1,2,3}}},
+		{"hud_hordeRadarScale",{0,0.7,1.6,false}},{"hud_hordeRadarRange",{0,600,3000,false}},
+		{"hud_crosshairNames",{0,0,2,true,{},{0,1,2}}},{"hud_crosshairAmmo",{1}},
 		{"hud_itemTimers",{1}},{"hud_teamLocations",{1}},{"hud_localClock",{0,0,2,true,{},{0,1,2}}},
+		{"hud_showSpeed",{1}},{"hud_showInput",{1}},
+		{"ui_chatTime",{0,0,60,false}},{"ui_chatLines",{0,2,16,true}},{"ui_chatAlpha",{0,0,1,false}},{"ui_chatScale",{0,0.75,2,false}},
 		{"ui_spectatorSpeed",{0,25,300,true}},{"g_spectatorFollowView",{0,0,2,true,{},{0,1,2}}},
-		// the multiplayer announcer: Quake 4's or openQ4's
-		{"g_announcer",{0,0,1,true,{},{0,1}}},
+		// the multiplayer announcer and map ambience volumes
+		{"g_announcer",{0,0,1,true,{},{0,1}}},{"s_announcerVolume",{0,0,1}},{"s_mpAmbientVolume",{0,0,1}},
+		{"g_skipPlayerShadowsMP",{1}},{"g_skipItemShadowsMP",{1}},
 		// Join Game's list view: rows or tiles.
 		{"ui_browserView",{0,0,1,true,{},{0,1}}},
 		{"cl_player_outline_enemy",{2,0,0,false,levels}},{"cl_player_outline_team",{2,0,0,false,levels}},
