@@ -1568,17 +1568,17 @@ void rvVehicleWeapon::GetLockInfo( const idVec3& eyeOrigin, const idMat3& eyeAxi
 //		gameLocal.TracePoint( parent.GetEntity(), tr, eyeOrigin, end, MASK_SHOT_BOUNDINGBOX, NULL );
 		gameLocal.TracePoint( parent.GetEntity(), tr, eyeOrigin, end, MASK_SHOT_RENDERMODEL, NULL );
 
-		if ( tr.fraction < 1.0 ) {
+		if ( tr.fraction < 1.0 && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) {
 			newTargetEnt = gameLocal.entities[ tr.c.entityNum ];
-			lockFound = true;
+			lockFound = ( newTargetEnt != NULL );
 	
 			// Make sure the target is an actor and is alive
-			if ( !(newTargetEnt->IsType ( idActor::GetClassType() ) || newTargetEnt->IsType ( idProjectile::GetClassType() )) || newTargetEnt->health <= 0 ) {
+			if ( !newTargetEnt || !(newTargetEnt->IsType ( idActor::GetClassType() ) || newTargetEnt->IsType ( idProjectile::GetClassType() )) || newTargetEnt->health <= 0 ) {
 				newTargetEnt = NULL;
 				lockFound = false;
 			} else {
 				//see if there's a joint to lock onto
-				if ( newTargetEnt->spawnArgs.MatchPrefix ( "lockJoint" ) ) {
+				if ( newTargetEnt->GetAnimator() && newTargetEnt->spawnArgs.MatchPrefix ( "lockJoint" ) ) {
 					jointHandle_t testJointHandle;
 					idVec3 testJointOffset;
 					idStr lockJointName;

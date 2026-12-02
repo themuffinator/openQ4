@@ -894,8 +894,18 @@ void rvParticle::EmitSmokeParticles(rvBSE* effect, rvSegment* child, rvParticleT
 		return;
 	}
 
+	const float interval = child->AttenuateInterval(effect, childTemplate);
+	if (interval <= BSE_TIME_EPSILON) {
+		return;
+	}
 	const float timeEnd = time + 0.016000001f;
-	while (mLastTrailTime < timeEnd) {
+	if (mLastTrailTime < mStartTime) {
+		const float skip = ceilf((mStartTime - mLastTrailTime) / interval) * interval;
+		mLastTrailTime += skip;
+	}
+	int emitted = 0;
+	const int maxEmitPerStep = 256;
+	while (mLastTrailTime < timeEnd && emitted < maxEmitPerStep) {
 		if (mLastTrailTime >= mStartTime && mLastTrailTime < mEndTime) {
 			// Trail history is timed from the particle's birth, even after a bounce has
 			// restarted its motion.
@@ -912,12 +922,9 @@ void rvParticle::EmitSmokeParticles(rvBSE* effect, rvSegment* child, rvParticleT
 			}
 
 			child->SpawnParticle(effect, childTemplate, mLastTrailTime, position, velocity.ToMat3());
+			++emitted;
 		}
 
-		const float interval = child->AttenuateInterval(effect, childTemplate);
-		if (interval <= BSE_TIME_EPSILON) {
-			break;
-		}
 		mLastTrailTime += interval;
 	}
 }
@@ -1012,7 +1019,8 @@ void rvParticle::RenderMotion(rvBSE* effect, rvParticleTemplate* pt, srfTriangle
 		segmentColor.w *= (1.0f - t);
 		RenderQuadTrail(effect, tri, halfWidth, t, segmentColor, position, segment == 0);
 
-		const float sampleTime = time - t * delta;
+		const float nextT = static_cast<float>(segment + 1) / static_cast<float>(mTrailCount);
+		const float sampleTime = time - nextT * delta;
 		EvaluatePosition(effect, pt, position, sampleTime);
 	}
 
@@ -1323,6 +1331,9 @@ bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const 
 	}
 
 	const srfTriangles_t* src = surf->geometry;
+	if (!src->verts || !src->indexes || src->numVerts <= 0 || src->numIndexes <= 0) {
+		return false;
+	}
 	if (!HasTriCapacity(tri, src->numVerts, src->numIndexes)) {
 		return false;
 	}

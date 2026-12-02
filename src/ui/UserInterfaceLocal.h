@@ -104,6 +104,7 @@ public:
 	// Legacy implementation/editor access only; not part of the game interface.
 	idWindow *					GetDesktop() const { return desktop; }
 	void						SetBindHandler( idWindow *win ) { bindHandler = win; }
+	void						ClearBindHandler( idWindow *win ) { if ( bindHandler == win ) { bindHandler = NULL; } }
 	bool						Active() const override { return active; }
 	bool						ControllerNavigation() const { return controllerNavigation; }
 	void						SetControllerNavigation( bool enabled ) { controllerNavigation = enabled; }

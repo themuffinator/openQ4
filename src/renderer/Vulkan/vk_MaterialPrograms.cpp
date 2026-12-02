@@ -488,10 +488,12 @@ VkDescriptorPool DrawPool( int slot ) {
 } // namespace
 
 vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
-    std::lock_guard<std::mutex> lock( nativeFamilyMutex );
     if ( program == NULL ) { return VK_GLSL_PROGRAM_FAMILY_UNKNOWN; }
-    const auto cached = nativeFamilies.find( program );
-    if ( cached != nativeFamilies.end() ) { return cached->second; }
+    {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        const auto cached = nativeFamilies.find( program );
+        if ( cached != nativeFamilies.end() ) { return cached->second; }
+    }
     idStr canonical = program;
     canonical.BackSlashesToSlashes(); canonical.ToLower();
     if ( canonical.Cmpn( "glprogs/", 8 ) == 0 ) { canonical = canonical.Mid( 8, canonical.Length() - 8 ); }
@@ -499,12 +501,21 @@ vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
     for ( const auto &signature : vkNativeMaterialSources ) {
         if ( canonical == signature.program ) { candidate = signature.family; break; }
     }
-    if ( candidate == VK_GLSL_PROGRAM_FAMILY_UNKNOWN ) { return candidate; }
-    if ( nativeFamilies.size() >= MaxPrograms ) {
-        if ( Report( "native", "capacity" ) ) {
-            common->Warning( "Vulkan: native material source cache exhausted; '%s' is treated as authored", program );
+    if ( candidate == VK_GLSL_PROGRAM_FAMILY_UNKNOWN ) {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        if ( nativeFamilies.size() < MaxPrograms ) {
+            nativeFamilies.emplace( program, VK_GLSL_PROGRAM_FAMILY_UNKNOWN );
         }
         return VK_GLSL_PROGRAM_FAMILY_UNKNOWN;
+    }
+    {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        if ( nativeFamilies.size() >= MaxPrograms ) {
+            if ( Report( "native", "capacity" ) ) {
+                common->Warning( "Vulkan: native material source cache exhausted; '%s' is treated as authored", program );
+            }
+            return VK_GLSL_PROGRAM_FAMILY_UNKNOWN;
+        }
     }
     std::string vertex, fragment;
     int vertexBytes = 0, fragmentBytes = 0;
@@ -528,9 +539,20 @@ vkGLSLProgramFamily_t VK_MaterialPrograms_NativeFamily( const char *program ) {
         // with no authored source at all; a partial override must fail openly.
         selected = candidate;
     }
-    nativeFamilies.emplace( program, selected );
-    common->Printf( "Vulkan: GLSL source selection '%s': %s\n", program,
-        selected == VK_GLSL_PROGRAM_FAMILY_UNKNOWN ? "authored source" : pair ? "verified native source" : "built-in default (no source)" );
+    bool inserted = false;
+    {
+        std::lock_guard<std::mutex> lock( nativeFamilyMutex );
+        const auto existing = nativeFamilies.find( program );
+        if ( existing != nativeFamilies.end() ) { return existing->second; }
+        if ( nativeFamilies.size() < MaxPrograms ) {
+            nativeFamilies.emplace( program, selected );
+            inserted = true;
+        }
+    }
+    if ( inserted ) {
+        common->Printf( "Vulkan: GLSL source selection '%s': %s\n", program,
+            selected == VK_GLSL_PROGRAM_FAMILY_UNKNOWN ? "authored source" : pair ? "verified native source" : "built-in default (no source)" );
+    }
     return selected;
 }
 
@@ -647,18 +669,43 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
     const VkDescriptorPool pool = DrawPool( slot );
     if ( pool == VK_NULL_HANDLE ) { return Fail( *program, "frame descriptor capacity exhausted" ); }
     VkDescriptorImageInfo descriptors[oq4material::MaxTextures] = {};
+    // Hoist the default white texture descriptor lookup once when any unused
+    // texture slot needs a fallback binding.
+    const unsigned allSlotsMask = ( oq4material::MaxTextures >= 32 ) ? ~0u : ( ( 1u << oq4material::MaxTextures ) - 1u );
+    const bool hasUnusedSlots = ( program->compiled.textureMask & allSlotsMask ) != allSlotsMask;
+    VkDescriptorImageInfo whiteDescriptor = {};
+    if ( hasUnusedSlots ) {
+        idImage *whiteImg = globalImages->whiteImage;
+        if ( whiteImg == NULL ) { return Fail( *program, "missing shader texture" ); }
+        if ( VK_Exec_ImageDescriptor( whiteImg->GetDeviceHandle(), true ) == VK_NULL_HANDLE ) {
+            return Fail( *program, "shader texture is not resident" );
+        }
+        const vkImageEntry_t *whiteEntry = VK_Image_GetEntry( whiteImg->GetDeviceHandle() );
+        if ( whiteEntry == NULL || whiteEntry->view == VK_NULL_HANDLE || whiteEntry->isCube
+            || whiteEntry->viewType == VK_IMAGE_VIEW_TYPE_3D || whiteEntry->viewType == VK_IMAGE_VIEW_TYPE_2D_ARRAY
+            || whiteEntry->samples != VK_SAMPLE_COUNT_1_BIT ) {
+            return Fail( *program, "shader texture type/sample mismatch" );
+        }
+        whiteDescriptor.sampler = whiteEntry->sampler;
+        whiteDescriptor.imageView = whiteEntry->view;
+        whiteDescriptor.imageLayout = whiteEntry->layout;
+    }
     // Images Vulkan rendered keep top-down rows; the compiled program flips
     // its 2D coordinates for those slots (GLSLCompiler.cpp FlipHelpers).
     unsigned flipMask = 0;
     for ( int i = 0; i < oq4material::MaxTextures; ++i ) {
         const bool used = (program->compiled.textureMask & (1u << i)) != 0;
-        idImage *image = used ? images[i] : globalImages->whiteImage;
-        if ( image == NULL ) { return Fail( *program, "missing shader texture" ); }
         const bool cube = (program->compiled.cubeTextureMask & (1u << i)) != 0;
-        // A sampler3D or sampler2DArray slot takes an image
-        // of that view type; the shared descriptor cache never holds one.
         const bool volume = (program->compiled.volumeTextureMask & (1u << i)) != 0;
         const bool array = (program->compiled.arrayTextureMask & (1u << i)) != 0;
+        if ( !used && !cube && !volume && !array ) {
+            descriptors[i] = whiteDescriptor;
+            continue;
+        }
+        idImage *image = used ? images[i] : globalImages->whiteImage;
+        if ( image == NULL ) { return Fail( *program, "missing shader texture" ); }
+        // A sampler3D or sampler2DArray slot takes an image
+        // of that view type; the shared descriptor cache never holds one.
         if ( used && ( volume || array ) ) {
             if ( !image->IsLoaded() ) { image->ActuallyLoadImage( true ); }
         } else if ( VK_Exec_ImageDescriptor( image->GetDeviceHandle(), !cube ) == VK_NULL_HANDLE ) {

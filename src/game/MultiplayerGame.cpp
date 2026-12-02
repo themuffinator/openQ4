@@ -12114,7 +12114,7 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 				scoreBoard->SetStateString ( 
 					va("spectator_scores_item_%i", i), 
 					va("%s\t%s\t%s\t%s\t%s\t%i\t%i\t", 
-					( player->spectator && player->IsPlayerMuted( unrankedPlayers[ i ] ) ? I_VOICE_DISABLED : I_VOICE_ENABLED ), // mute icon
+					( player->IsPlayerMuted( unrankedPlayers[ i ] ) ? I_VOICE_DISABLED : I_VOICE_ENABLED ), // mute icon
 					( player->IsFriend( unrankedPlayers[ i ] ) ? I_FRIEND_ENABLED : I_FRIEND_DISABLED ),	// friend icon
 					unrankedPlayers[ i ]->GetUserInfo()->GetString( "ui_name" ),							// name
 					unrankedPlayers[ i ]->GetUserInfo()->GetString( "ui_clan" ),							// clan
@@ -12202,7 +12202,7 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 			scoreBoard->SetStateString ( 
 				va("spectator_scores_item_%i", i), 
 				va("%s\t%s\t%s\t%s\t%s\t%i\t%s\t", 
-				( player->spectator && player->IsPlayerMuted( unrankedPlayers[ i ] ) ? I_VOICE_DISABLED : I_VOICE_ENABLED ), // mute icon
+				( player->IsPlayerMuted( unrankedPlayers[ i ] ) ? I_VOICE_DISABLED : I_VOICE_ENABLED ), // mute icon
 				( player->IsFriend( unrankedPlayers[ i ] ) ? I_FRIEND_ENABLED : I_FRIEND_DISABLED ),	// friend icon
 				unrankedPlayers[ i ]->GetUserInfo()->GetString( "ui_name" ),							// name
 				unrankedPlayers[ i ]->GetUserInfo()->GetString( "ui_clan" ),							// clan
@@ -22241,7 +22241,7 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 				// heard the result of whatever team it last played on
 				if ( marineScore == stroggScore ) {
 					ScheduleAnnouncerSound( AS_MATCH_DRAWN, gameLocal.time );
-				} else if ( player->spectating && player->wantSpectate ) {
+				} else if ( player == NULL || ( player->spectating && player->wantSpectate ) ) {
 					ScheduleAnnouncerSound( winningTeam == TEAM_MARINE ? AS_MATCH_MARINES_WIN : AS_MATCH_STROGG_WIN, gameLocal.time );
 				} else if( player->team == winningTeam ) {
 					ScheduleAnnouncerSound( AS_GENERAL_YOU_WIN, gameLocal.time );
@@ -22270,6 +22270,9 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 	} else if ( currentMenu == 4 ) {
 		//if( mpClientGameState.gameState.currentState == COUNTDOWN ) {
 			idPlayer* player = gameLocal.GetLocalPlayer();
+			if ( player == NULL || buyMenu == NULL ) {
+				return NULL;
+			}
 			buyMenu->SetStateString( "field_credits", va("%i", (int)player->buyMenuCash) );
 			buyMenu->SetStateInt( "price_shotgun", player->GetItemCost("weapon_shotgun") );
 			buyMenu->SetStateInt( "price_hyperblaster", player->GetItemCost("weapon_hyperblaster") );
@@ -22356,11 +22359,13 @@ void idMultiplayerGame::DisableMenu( void ) {
 		}
 	}
 
-	mainGui->DeleteStateVar( va( "sa_playerList_item_%d", 0 ) );
-	mainGui->SetStateString( "sa_playerList_sel_0", "-1" );
+	if ( mainGui != NULL ) {
+		mainGui->DeleteStateVar( va( "sa_playerList_item_%d", 0 ) );
+		mainGui->SetStateString( "sa_playerList_sel_0", "-1" );
 
-	mainGui->DeleteStateVar( va( "sa_banList_item_%d", 0 ) );
-	mainGui->SetStateString( "sa_banList_sel_0", "-1" );
+		mainGui->DeleteStateVar( va( "sa_banList_item_%d", 0 ) );
+		mainGui->SetStateString( "sa_banList_sel_0", "-1" );
+	}
 
 	// asalmon: Need to refresh stats periodically if the player is looking at stats
 	currentStatClient = -1;
@@ -23451,7 +23456,8 @@ bool idMultiplayerGame::Draw( int clientNum ) {
 	}
 
 	if ( player->spectating ) {
-		viewPlayer = static_cast<idPlayer *>( gameLocal.entities[ player->spectator ] );
+		idEntity *specEnt = ( player->spectator >= 0 && player->spectator < MAX_CLIENTS ) ? gameLocal.entities[ player->spectator ] : NULL;
+		viewPlayer = ( specEnt && specEnt->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( specEnt ) : NULL;
 		if ( viewPlayer == NULL ) {
 			return false;
 		}
@@ -23830,7 +23836,12 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		// line 1 - why we aren't playing
 		if( localPlayer->wantSpectate ) {
 			if( localPlayer->spectator != localPlayer->entityNumber ) {
-				spectateText0 = va( common->GetLocalizedString( "#str_107672" ), gameLocal.GetClientByNum( localPlayer->spectator )->GetUserInfo()->GetString( "ui_name" ) );
+				idPlayer *followed = gameLocal.GetClientByNum( localPlayer->spectator );
+				if ( followed != NULL ) {
+					spectateText0 = va( common->GetLocalizedString( "#str_107672" ), followed->GetUserInfo()->GetString( "ui_name" ) );
+				} else if( localPlayer->spectating ) {
+					spectateText0 = common->GetLocalizedString( "#str_107673" );
+				}
 			} else if( localPlayer->spectating ) {
 				spectateText0 = common->GetLocalizedString( "#str_107673" );
 			}
@@ -23882,7 +23893,12 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		// non-tourney spectate text
 		if( localPlayer->spectating ) {
 			if( localPlayer->spectator != localPlayer->entityNumber ) {
-				spectateText0 = va( common->GetLocalizedString( "#str_107672" ), gameLocal.GetClientByNum( localPlayer->spectator )->GetUserInfo()->GetString( "ui_name" ) );
+				idPlayer *followed = gameLocal.GetClientByNum( localPlayer->spectator );
+				if ( followed != NULL ) {
+					spectateText0 = va( common->GetLocalizedString( "#str_107672" ), followed->GetUserInfo()->GetString( "ui_name" ) );
+				} else if( localPlayer->spectating ) {
+					spectateText0 = common->GetLocalizedString( "#str_107673" );
+				}
 			} else if( localPlayer->spectating ) {
 				spectateText0 = common->GetLocalizedString( "#str_107673" );
 			}
@@ -28908,6 +28924,9 @@ void idMultiplayerGame::VoiceChat( const idCmdArgs &args, bool team ) {
 
 	voc = args.Argv( 1 );
 	spawnArgs = gameLocal.FindEntityDefDict( "player_marine", false );
+	if ( spawnArgs == NULL ) {
+		return;
+	}
 	keyval = spawnArgs->MatchPrefix( "snd_voc_", NULL );
 	index = 0;
 	while ( keyval ) {
@@ -28943,6 +28962,9 @@ void idMultiplayerGame::ProcessVoiceChat( int clientNum, bool team, int index ) 
 	idStr				text_key;
 	idPlayer			*p;
 
+	if ( clientNum < 0 || clientNum >= MAX_CLIENTS || index < 0 ) {
+		return;
+	}
 	p = static_cast< idPlayer * >( gameLocal.entities[ clientNum ] );
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
@@ -28957,6 +28979,9 @@ void idMultiplayerGame::ProcessVoiceChat( int clientNum, bool team, int index ) 
 
 	// lookup the sound def
 	spawnArgs = gameLocal.FindEntityDefDict( "player_marine", false );
+	if ( spawnArgs == NULL ) {
+		return;
+	}
 	keyval = spawnArgs->MatchPrefix( "snd_voc_", NULL );
 	while ( index > 0 && keyval ) {
 		keyval = spawnArgs->MatchPrefix( "snd_voc_", keyval );

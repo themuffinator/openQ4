@@ -414,6 +414,28 @@ static const rbVolumetricProgram_t *RB_Volumetric_Program( int index ) {
 	for ( int i = 0; i < RB_VOL_UNIFORM_COUNT; i++ ) {
 		program.uniforms[i] = glGetUniformLocationARB( program.program, rbVolumetricUniformNames[i] );
 	}
+	// Bind fixed sampler texture-unit uniforms once at link time instead of
+	// re-uploading them on every light and composite draw.
+	glUseProgramObjectARB( program.program );
+	if ( program.uniforms[RB_VOL_U_DEPTH] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_DEPTH], 0 );
+	}
+	if ( program.uniforms[RB_VOL_U_PROJECTION] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_PROJECTION], 1 );
+	}
+	if ( program.uniforms[RB_VOL_U_SCATTER] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_SCATTER], 1 );
+	}
+	if ( program.uniforms[RB_VOL_U_FALLOFF] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_FALLOFF], 2 );
+	}
+	if ( program.uniforms[RB_VOL_U_SHADOW_MAP] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_SHADOW_MAP], 3 );
+	}
+	if ( program.uniforms[RB_VOL_U_POINT_SHADOW_MAP] >= 0 ) {
+		glUniform1iARB( program.uniforms[RB_VOL_U_POINT_SHADOW_MAP], 3 );
+	}
+	glUseProgramObjectARB( 0 );
 	program.failed = false;
 	common->Printf( "Loaded built-in GLSL program '%s'\n", names[index] );
 	return &program;
@@ -428,12 +450,6 @@ static void RB_Volumetric_Uniform4( const rbVolumetricProgram_t *program, int un
 static void RB_Volumetric_Uniform1( const rbVolumetricProgram_t *program, int uniform, const float *value, int count = 1 ) {
 	if ( program->uniforms[uniform] >= 0 ) {
 		glUniform1fvARB( program->uniforms[uniform], count, value );
-	}
-}
-
-static void RB_Volumetric_Sampler( const rbVolumetricProgram_t *program, int uniform, int unit ) {
-	if ( program->uniforms[uniform] >= 0 ) {
-		glUniform1iARB( program->uniforms[uniform], unit );
 	}
 }
 
@@ -771,11 +787,6 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 	GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS );
 
 	glUseProgramObjectARB( program->program );
-	RB_Volumetric_Sampler( program, RB_VOL_U_DEPTH, 0 );
-	RB_Volumetric_Sampler( program, RB_VOL_U_PROJECTION, 1 );
-	RB_Volumetric_Sampler( program, RB_VOL_U_FALLOFF, 2 );
-	RB_Volumetric_Sampler( program, RB_VOL_U_SHADOW_MAP, 3 );
-	RB_Volumetric_Sampler( program, RB_VOL_U_POINT_SHADOW_MAP, 3 );
 	if ( program->uniforms[RB_VOL_U_CLIP_TO_WORLD] >= 0 ) {
 		glUniformMatrix4fvARB( program->uniforms[RB_VOL_U_CLIP_TO_WORLD], 1, GL_FALSE, state.clipToWorld );
 	}
@@ -957,8 +968,6 @@ static void RB_Volumetric_DrawComposite( rbVolumetricView_t &state, const rbVolu
 			: ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_SRC_ALPHA | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS ) );
 	}
 	glUseProgramObjectARB( program->program );
-	RB_Volumetric_Sampler( program, RB_VOL_U_DEPTH, 0 );
-	RB_Volumetric_Sampler( program, RB_VOL_U_SCATTER, 1 );
 	if ( program->uniforms[RB_VOL_U_CLIP_TO_WORLD] >= 0 ) {
 		glUniformMatrix4fvARB( program->uniforms[RB_VOL_U_CLIP_TO_WORLD], 1, GL_FALSE, state.clipToWorld );
 	}

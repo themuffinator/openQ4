@@ -613,9 +613,12 @@ void idAASLocal::SortWallEdges( int *edges, int numEdges ) const {
 		return;
 	}
 
-	wallEdges = (wallEdge_t *) _alloca16( numEdges * sizeof( wallEdge_t ) );
-	sequenceFirst = (wallEdge_t **)_alloca16( numEdges * sizeof( wallEdge_t * ) );
-	sequenceLast = (wallEdge_t **)_alloca16( numEdges * sizeof( wallEdge_t * ) );
+	OPENQ4_ALLOC16_SCRATCH( wallEdge_t, wallEdgesScratch, numEdges );
+	OPENQ4_ALLOC16_SCRATCH( wallEdge_t *, sequenceFirstScratch, numEdges );
+	OPENQ4_ALLOC16_SCRATCH( wallEdge_t *, sequenceLastScratch, numEdges );
+	wallEdges = wallEdgesScratch;
+	sequenceFirst = sequenceFirstScratch;
+	sequenceLast = sequenceLastScratch;
 
 	for ( i = 0; i < numEdges; i++ ) {
 		wallEdges[i].edgeNum = edges[i];
@@ -641,11 +644,10 @@ void idAASLocal::SortWallEdges( int *edges, int numEdges ) const {
 		}
 		if ( j < numSequences ) {
 			numSequences--;
-			for ( k = j; k < numSequences; k++ ) {
-				sequenceFirst[k] = sequenceFirst[k+1];
-				sequenceLast[k] = sequenceLast[k+1];
-			}
-			i = -1;
+			sequenceFirst[j] = sequenceFirst[numSequences];
+			sequenceLast[j] = sequenceLast[numSequences];
+			// Only sequence i gained a new endpoint; re-test i against remaining suffixes.
+			i--;
 		}
 	}
 

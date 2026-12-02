@@ -180,7 +180,45 @@ static float HordeWeaponThreat01( const idPlayer *p ) {
 	if ( p == NULL ) {
 		return 0.15f;
 	}
-	const char *name = p->spawnArgs.GetString( va( "def_weapon%d", p->GetCurrentWeapon() ), "" );
+	const int weaponIdx = p->GetCurrentWeapon();
+	const int entNum = p->entityNumber;
+	struct weaponThreatCache_t {
+		int		weaponIdx;
+		int		spawnArgCount;
+		int		cacheTime;
+		float	threat;
+	};
+	static weaponThreatCache_t cache[ MAX_CLIENTS ];
+	if ( entNum >= 0 && entNum < MAX_CLIENTS ) {
+		weaponThreatCache_t &slot = cache[ entNum ];
+		const int argCount = p->spawnArgs.GetNumKeyVals();
+		if ( slot.weaponIdx == weaponIdx && slot.spawnArgCount == argCount &&
+			 slot.cacheTime > 0 && gameLocal.time >= slot.cacheTime && ( gameLocal.time - slot.cacheTime ) < 2000 ) {
+			return slot.threat;
+		}
+		float threat = 0.20f;
+		const char *name = p->spawnArgs.GetString( va( "def_weapon%d", weaponIdx ), "" );
+		if ( name == NULL || !name[ 0 ] ) {
+			threat = 0.25f;
+		} else if ( idStr::FindText( name, "dmg", false ) >= 0 ) {
+			threat = 1.00f;
+		} else if ( idStr::FindText( name, "railgun", false ) >= 0 || idStr::FindText( name, "rocket", false ) >= 0 ) {
+			threat = 0.85f;
+		} else if ( idStr::FindText( name, "lightning", false ) >= 0 || idStr::FindText( name, "hyperblaster", false ) >= 0 ) {
+			threat = 0.70f;
+		} else if ( idStr::FindText( name, "nailgun", false ) >= 0 || idStr::FindText( name, "grenade", false ) >= 0 ||
+			idStr::FindText( name, "shotgun", false ) >= 0 ) {
+			threat = 0.55f;
+		} else if ( idStr::FindText( name, "machinegun", false ) >= 0 ) {
+			threat = 0.35f;
+		}
+		slot.weaponIdx = weaponIdx;
+		slot.spawnArgCount = argCount;
+		slot.cacheTime = gameLocal.time;
+		slot.threat = threat;
+		return threat;
+	}
+	const char *name = p->spawnArgs.GetString( va( "def_weapon%d", weaponIdx ), "" );
 	if ( name == NULL || !name[ 0 ] ) {
 		return 0.25f;
 	}
@@ -2792,12 +2830,10 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 
 	idAAS *hulls[ horde::AAS_SIZE_COUNT ];
 	idBounds probes[ horde::AAS_SIZE_COUNT ];
-	for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
-		hulls[ sz ] = gameLocal.GetAAS( horde::AasSizeName( sz ) );
-		if ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL ) {
-			probes[ sz ] = HordeProbeBounds( hulls[ sz ] );
-		}
-	}
+	bool hullsLoaded = false;
+
+	const int maxStreak = Max( 1, g_hordeStreakStep.GetInteger() * Max( 1, g_hordeStreakMaxTier.GetInteger() ) );
+	const bool multiLife = gameLocal.serverInfo.GetInt( "si_hordeLives" ) > 1;
 
 	for ( int c = 0; c < MAX_CLIENTS; c++ ) {
 		hordeFighterCrowd_t &fc = fighterCrowd[ c ];
@@ -2832,7 +2868,6 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 		const float powerup01 = ( p->PowerUpActive( POWERUP_QUADDAMAGE ) || p->PowerUpActive( POWERUP_DOUBLER ) ) ? 1.0f :
 			( ( p->PowerUpActive( POWERUP_HASTE ) || p->PowerUpActive( POWERUP_REGENERATION ) || p->PowerUpActive( POWERUP_GUARD ) ) ? 0.65f : 0.0f );
 		const float weapon01 = HordeWeaponThreat01( p );
-		const int maxStreak = Max( 1, g_hordeStreakStep.GetInteger() * Max( 1, g_hordeStreakMaxTier.GetInteger() ) );
 		const float streak01 = idMath::ClampFloat( 0.0f, 1.0f, float( killStreak[ c ] ) / float( maxStreak ) );
 		const float firing01 = ( p->usercmd.buttons & BUTTON_ATTACK ) != 0 ? 1.0f : 0.0f;
 		const float packThreat01 = ( fc.packThreatTime > 0 && ( gameLocal.time - fc.packThreatTime ) <= HORDE_PACK_THREAT_MSEC ) ? 1.0f : 0.0f;
@@ -2842,11 +2877,20 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 		const float armorDeficit01 = 1.0f - idMath::ClampFloat( 0.0f, 1.0f, float( p->inventory.armor ) / 100.0f );
 		const float hurt01 = ( fc.lastHurtTime > 0 && ( gameLocal.time - fc.lastHurtTime ) <= 2500 ) ? 1.0f : 0.0f;
 		const float dry01 = ( p->weapon != NULL && p->weapon->AmmoAvailable() == 0 ) ? 1.0f : 0.0f;
-		const float lastLife01 = ( lives[ c ] <= 1 && gameLocal.serverInfo.GetInt( "si_hordeLives" ) > 1 ) ? 1.0f : 0.0f;
+		const float lastLife01 = ( lives[ c ] <= 1 && multiLife ) ? 1.0f : 0.0f;
 		fc.vuln01 = horde::VulnerabilityUtility( healthDeficit01, armorDeficit01, hurt01, dry01, lastLife01, PlayerProtected( c ) );
 		fc.isolation01 = 1.0f;
 
 		if ( !fc.aasAreaValid || ( fc.origin - fc.aasAreaOrigin ).LengthSqr() > Square( 8.0f ) ) {
+			if ( !hullsLoaded ) {
+				for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
+					hulls[ sz ] = gameLocal.GetAAS( horde::AasSizeName( sz ) );
+					if ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL ) {
+						probes[ sz ] = HordeProbeBounds( hulls[ sz ] );
+					}
+				}
+				hullsLoaded = true;
+			}
 			for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
 				fc.aasArea[ sz ] = ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL )
 					? hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK )
@@ -5176,12 +5220,19 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 				break;
 			case MSG_HORDE_MARKERS: {
 				const int n = inMsg.ReadByte();
+				if ( inMsg.IsReadOverflowed() ) {
+					return;
+				}
 				markerCount = idMath::ClampInt( 0, HORDE_MAX_MARKERS, n );
 				for ( int i = 0; i < n; i++ ) {
 					const int kind = inMsg.ReadByte();
 					const short mx = inMsg.ReadShort();
 					const short my = inMsg.ReadShort();
 					const short mz = inMsg.ReadShort();
+					if ( inMsg.IsReadOverflowed() ) {
+						markerCount = Min( markerCount, i );
+						return;
+					}
 					if ( i < HORDE_MAX_MARKERS ) {
 						markers[ i ].kind = kind;
 						markers[ i ].origin.Set( float( mx ), float( my ), float( mz ) );
@@ -5191,9 +5242,16 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 			}
 			case MSG_HORDE_RADAR: {
 				const int n = inMsg.ReadByte();
+				if ( inMsg.IsReadOverflowed() ) {
+					return;
+				}
 				radarCount = idMath::ClampInt( 0, horde::RADAR_MAX_BLIPS, n );
 				for ( int i = 0; i < n; i++ ) {
 					const uint32_t packed = uint32_t( inMsg.ReadLong() );
+					if ( inMsg.IsReadOverflowed() ) {
+						radarCount = Min( radarCount, i );
+						return;
+					}
 					if ( i < horde::RADAR_MAX_BLIPS ) {
 						radarBlips[ i ] = packed;
 					}
@@ -5203,6 +5261,9 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 			case MSG_HORDE_LIVES: {
 				const int client = inMsg.ReadByte();
 				const int count = inMsg.ReadByte();
+				if ( inMsg.IsReadOverflowed() ) {
+					return;
+				}
 				if ( client >= 0 && client < MAX_CLIENTS ) {
 					lives[ client ] = count;
 				}
@@ -5213,6 +5274,9 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 				const int tier = inMsg.ReadByte();
 				const int prog = inMsg.ReadByte();
 				const int step = inMsg.ReadByte();
+				if ( inMsg.IsReadOverflowed() ) {
+					return;
+				}
 				streakStep = Max( 1, step );
 				if ( client >= 0 && client < MAX_CLIENTS ) {
 					momentumTier[ client ] = tier;
@@ -5221,7 +5285,7 @@ void rvHordeGameState::UnpackState( const idBitMsg& inMsg ) {
 				break;
 			}
 			default:
-				gameLocal.Error( "rvHordeGameState::UnpackState() - Unknown data identifier '%d'\n", index );
+				gameLocal.Warning( "rvHordeGameState::UnpackState() - Unknown data identifier '%d'\n", index );
 				return;
 		}
 	}

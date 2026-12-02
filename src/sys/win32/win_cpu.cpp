@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "win_local.h"
+#include <atomic>
 
 
 /*
@@ -61,17 +62,19 @@ Sys_ClockTicksPerSecond
 ================
 */
 double Sys_ClockTicksPerSecond(void) {
-	static double ticks = 0.0;
+	static std::atomic<double> ticks( 0.0 );
+	double cached = ticks.load( std::memory_order_acquire );
 
-	if ( ticks <= 0.0 ) {
+	if ( cached <= 0.0 ) {
 		LARGE_INTEGER li;
 
-		if ( QueryPerformanceFrequency( &li ) ) {
-			ticks = static_cast<double>( li.QuadPart );
+		if ( QueryPerformanceFrequency( &li ) && li.QuadPart > 0 ) {
+			cached = static_cast<double>( li.QuadPart );
+			ticks.store( cached, std::memory_order_release );
 		}
 	}
 
-	return ticks;
+	return cached;
 }
 
 

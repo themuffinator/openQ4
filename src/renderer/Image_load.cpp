@@ -2010,6 +2010,10 @@ void R_BindTextureForDirectAccess( unsigned int target, int texnum ) {
 static GLuint r_copyFramebufferFbo = 0;
 static GLuint r_copyDepthbufferFbo = 0;
 
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+static void R_GL_PurgeHDRMSAAResolveProgram( void );
+#endif
+
 /*
 ====================
 R_PurgeFramebufferCopyFBOs
@@ -2027,6 +2031,9 @@ void R_PurgeFramebufferCopyFBOs( void ) {
 		glDeleteFramebuffers( 1, &r_copyDepthbufferFbo );
 		r_copyDepthbufferFbo = 0;
 	}
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+	R_GL_PurgeHDRMSAAResolveProgram();
+#endif
 }
 
 // A cubemap is complete only when all six faces have matching storage. A
@@ -2267,6 +2274,25 @@ struct glHDRMSAAResolveProgram_t {
 };
 
 static glHDRMSAAResolveProgram_t g_glHDRMSAAResolve;
+
+static void R_GL_PurgeHDRMSAAResolveProgram( void ) {
+	if ( g_glHDRMSAAResolve.program != 0 ) {
+		if ( g_glHDRMSAAResolve.vertexShader != 0 ) {
+			glDetachObjectARB( g_glHDRMSAAResolve.program, g_glHDRMSAAResolve.vertexShader );
+		}
+		if ( g_glHDRMSAAResolve.fragmentShader != 0 ) {
+			glDetachObjectARB( g_glHDRMSAAResolve.program, g_glHDRMSAAResolve.fragmentShader );
+		}
+		glDeleteObjectARB( g_glHDRMSAAResolve.program );
+	}
+	if ( g_glHDRMSAAResolve.vertexShader != 0 ) {
+		glDeleteObjectARB( g_glHDRMSAAResolve.vertexShader );
+	}
+	if ( g_glHDRMSAAResolve.fragmentShader != 0 ) {
+		glDeleteObjectARB( g_glHDRMSAAResolve.fragmentShader );
+	}
+	memset( &g_glHDRMSAAResolve, 0, sizeof( g_glHDRMSAAResolve ) );
+}
 
 static bool R_GL_EnsureHDRMSAAResolveProgram( void ) {
 	if ( g_glHDRMSAAResolve.attempted && g_glHDRMSAAResolve.generation == tr.videoRestartCount ) {

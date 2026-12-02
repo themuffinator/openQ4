@@ -235,7 +235,10 @@ ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms1Particle &env, float time,
 }
 
 ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms2Particle &env, float time, float oneOverDuration, float *dest ) {
-	if ( mFastLookUp ) {
+	if ( !dest ) {
+		return;
+	}
+	if ( mFastLookUp && mTable ) {
 		float rate = mRate.x;
 		if ( mIsCount ) {
 			rate = rate * oneOverDuration;
@@ -263,7 +266,10 @@ ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms2Particle &env, float time,
 }
 
 ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms3Particle &env, float time, float oneOverDuration, float *dest ) {
-	if ( mFastLookUp ) {
+	if ( !dest ) {
+		return;
+	}
+	if ( mFastLookUp && mTable ) {
 		float rate = mRate.x;
 		if ( mIsCount ) {
 			rate = rate * oneOverDuration;

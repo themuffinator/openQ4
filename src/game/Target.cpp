@@ -1590,7 +1590,8 @@ rvTarget_BossBattle::Event_AllowShieldBar
 */
 void rvTarget_BossBattle::Event_AllowShieldBar( float activate )
 {
-	idUserInterface *hud = gameLocal.GetLocalPlayer()->GetHud();
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	idUserInterface *hud = localPlayer ? localPlayer->GetHud() : NULL;
 	if ( hud ) 
 	{
 		if( activate )	{
@@ -1609,7 +1610,8 @@ rvTarget_BossBattle::Event_AllowShieldWarningBar
 */
 void rvTarget_BossBattle::Event_AllowShieldWarningBar( float activate )
 {
-	idUserInterface *hud = gameLocal.GetLocalPlayer()->GetHud();
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	idUserInterface *hud = localPlayer ? localPlayer->GetHud() : NULL;
 	if ( hud ) 
 	{
 		if( activate )	{
@@ -1628,7 +1630,8 @@ rvTarget_BossBattle::Event_SetShieldPercent
 */
 void rvTarget_BossBattle::Event_SetShieldPercent( float percent ) {
 
-	idUserInterface *hud = gameLocal.GetLocalPlayer()->GetHud();
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	idUserInterface *hud = localPlayer ? localPlayer->GetHud() : NULL;
 	if ( hud ) 
 	{
 		hud->SetStateFloat( "boss_shield_percent", percent );
@@ -1643,7 +1646,8 @@ rvTarget_BossBattle::Event_SetMaxBossHealth
 */
 void rvTarget_BossBattle::Event_SetBossMaxHealth( float f ) {
 
-	idUserInterface *hud = gameLocal.GetLocalPlayer()->GetHud();
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	idUserInterface *hud = localPlayer ? localPlayer->GetHud() : NULL;
 	if ( hud ) 
 	{
 

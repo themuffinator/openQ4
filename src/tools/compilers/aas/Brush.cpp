@@ -54,7 +54,7 @@ void DisplayRealTimeString( const char *string, ... ) {
 	time = Sys_Milliseconds();
 	if ( time > lastUpdateTime + OUTPUT_UPDATE_TIME ) {
 		va_start( argPtr, string );
-		vsprintf( buf, string, argPtr );
+		idStr::vsnPrintf( buf, sizeof( buf ), string, argPtr );
 		va_end( argPtr );
 		common->Printf( "%s", buf );
 		lastUpdateTime = time;

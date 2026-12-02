@@ -1885,8 +1885,12 @@ bool idPort::GetPacketBlocking( netadr_t &from, void *data, int &size, int maxSi
 	size = 0;
 	memset( &from, 0, sizeof( from ) );
 	from.type = NA_BAD;
-	if ( timeout < 0 ) {
-		return GetPacket( from, data, size, maxSize );
+
+	if ( GetPacket( from, data, size, maxSize ) ) {
+		return true;
+	}
+	if ( timeout <= 0 ) {
+		return false;
 	}
 
 	Net_WaitForUDPPacket( netSocket, netSocket6, timeout );

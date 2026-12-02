@@ -474,7 +474,7 @@ int	idCollisionModelManagerLocal::TransformedPointContents( const idVec3 &p, idC
 	// subtract origin offset
 	p_l = p - origin;
 	if ( modelAxis.IsRotated() ) {
-		p_l *= modelAxis;
+		p_l *= modelAxis.Transpose();
 	}
 	return idCollisionModelManagerLocal::PointContents( p_l, model );
 }
@@ -632,6 +632,14 @@ int idCollisionModelManagerLocal::ContentsTrm( trace_t *results, const idVec3 &s
 	results->fraction = ( results->c.contents == 0 );
 	results->endpos = start;
 	results->endAxis = trmAxis;
+	if ( results->c.contents != 0 ) {
+		if ( model_rotated ) {
+			results->c.normal *= modelAxis;
+			results->c.point *= modelAxis;
+		}
+		results->c.point += modelOrigin;
+		results->c.dist = results->c.normal * results->c.point;
+	}
 
 	return results->c.contents;
 }

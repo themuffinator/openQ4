@@ -847,12 +847,16 @@ static void R_ExpandDeform( drawSurf_t *surf ) {
 	idDrawVert *ac;
 
 	tri = surf->geo;
+	if ( tri == NULL || tri->numVerts <= 0 ) {
+		return;
+	}
 
 	// this srfTriangles_t and all its indexes and caches are in frame
 	// memory, and will be automatically disposed of
 	newTri = (srfTriangles_t *)R_ClearedFrameAlloc( sizeof( *newTri ) );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, acScratch, tri->numVerts );
+	ac = acScratch;
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-	ac = (idDrawVert *)_alloca16( tri->numVerts * sizeof( idDrawVert ) );
 	R_CopyDeformSourceTriangles( tri, newTri, ac );
 	if ( tri->primBatchMesh != NULL ) {
 		// Packed MD5R materialization reconstructs XYZ/ST/color data, so expand
@@ -873,7 +877,6 @@ static void R_ExpandDeform( drawSurf_t *surf ) {
 	newTri->numVerts = tri->numVerts;
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = tri->indexes;
-	ac = (idDrawVert *)_alloca16( newTri->numVerts * sizeof( idDrawVert ) );
 #endif
 
 	float dist = surf->shaderRegisters[ surf->material->GetDeformRegister(0) ];

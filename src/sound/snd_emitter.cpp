@@ -224,7 +224,7 @@ static float SoundChannelSampleAmplitude( idSoundChannel* chan, const int curren
 	if( shakeData != NULL && shakeData[0] != '\0' )
 	{
 		const int shakeDataLength = idStr::Length( shakeData );
-		int shakeIndex = SOUND_SHADER_SHAKE_RATE_HZ * relativeTime / 1000;
+		int shakeIndex = static_cast<int>( ( static_cast<int64>( SOUND_SHADER_SHAKE_RATE_HZ ) * relativeTime ) / 1000 );
 		if( ( chan->parms.soundShaderFlags & SSF_LOOPING ) != 0 )
 		{
 			shakeIndex %= shakeDataLength;
@@ -2101,7 +2101,7 @@ float idSoundEmitterLocal::CurrentAmplitude()
 				shakeDataLength++;
 			}
 
-			int shakeIndex = SOUND_SHADER_SHAKE_RATE_HZ * relativeTime / 1000;
+			int shakeIndex = static_cast<int>( ( static_cast<int64>( SOUND_SHADER_SHAKE_RATE_HZ ) * relativeTime ) / 1000 );
 			if( ( chan->parms.soundShaderFlags & SSF_LOOPING ) != 0 )
 			{
 				shakeIndex %= shakeDataLength;

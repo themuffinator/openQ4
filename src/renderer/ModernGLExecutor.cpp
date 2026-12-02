@@ -10639,21 +10639,23 @@ static void R_ModernGLExecutor_BlitVisibleDepthToTarget(
 	// particular, the first gameplay handoff can still target it while the
 	// game creates its post-process target; treating it as single-sample
 	// permits an illegal scaled depth blit during that transition.
-	R_GLStateCache().BindFramebuffer( GL_DRAW_FRAMEBUFFER, targetFramebuffer );
-	GLint targetSamples = 0;
-	glGetIntegerv( GL_SAMPLES, &targetSamples );
-
-	// SSAO and other legacy post-process depth consumers still rely on the same
-	// depth blit path that CopyDepthbuffer() uses for MSAA scene targets. Only
-	// skip here when a multisample blit would need to rescale, which OpenGL does
-	// not allow.
-	if ( ( sceneDepth->samples > 1 || targetSamples > 1 )
-		&& ( Max( 1, sceneDepth->width ) != targetWidth || Max( 1, sceneDepth->height ) != targetHeight ) ) {
-		return;
+	// Only query GL_SAMPLES when dimensions actually differ and the source
+	// is single-sample, avoiding an unshadowed driver round-trip on the
+	// common 1:1 depth-copy path.
+	if ( Max( 1, sceneDepth->width ) != targetWidth || Max( 1, sceneDepth->height ) != targetHeight ) {
+		if ( sceneDepth->samples > 1 ) {
+			return;
+		}
+		R_GLStateCache().BindFramebuffer( GL_DRAW_FRAMEBUFFER, targetFramebuffer );
+		GLint targetSamples = 0;
+		glGetIntegerv( GL_SAMPLES, &targetSamples );
+		if ( targetSamples > 1 ) {
+			return;
+		}
 	}
 
-	glBindFramebuffer( GL_READ_FRAMEBUFFER, sceneDepth->framebuffer );
-	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, targetFramebuffer );
+	R_GLStateCache().BindFramebuffer( GL_READ_FRAMEBUFFER, sceneDepth->framebuffer );
+	R_GLStateCache().BindFramebuffer( GL_DRAW_FRAMEBUFFER, targetFramebuffer );
 	glReadBuffer( GL_NONE );
 	glDrawBuffer( GL_NONE );
 	glBlitFramebuffer(

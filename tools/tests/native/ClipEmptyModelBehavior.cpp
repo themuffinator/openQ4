@@ -96,6 +96,14 @@ int main() {
 	check( list[4] == nullptr, "pass entity still ignored" );
 	check( list[5] == nullptr, "pass entity's own missiles still ignored" );
 
+	// passEntity2 must still be filtered when passEntity is null.
+	num = clip.GetTraceClipModels( bounds, -1, nullptr, list, &self );
+	check( num == 6, "list length is preserved with passEntity2 only" );
+	check( list[0] == nullptr, "placeholder dropped with passEntity2 only" );
+	check( list[1] == &trace && list[2] == &mapModel && list[3] == &render, "collidable models kept with passEntity2 only" );
+	check( list[4] == nullptr, "passEntity2 ignored when passEntity is null" );
+	check( list[5] == &ownRocket, "unrelated owned clip kept when passEntity is null" );
+
 	std::printf( "clip empty model behavior: %d checks passed\n", checks );
 	return 0;
 }

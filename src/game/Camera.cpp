@@ -1780,9 +1780,10 @@ void idCameraAnim::Start( void ) {
 	// if the player has already created the renderview for this frame, have him update it again so that the camera starts this frame
 // RAVEN BEGIN
 // mekberg: make sure render view is valid.
-	if ( gameLocal.GetLocalPlayer( )->GetRenderView( ) && gameLocal.GetLocalPlayer()->GetRenderView()->time == gameLocal.time ) {
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	if ( localPlayer && localPlayer->GetRenderView( ) && localPlayer->GetRenderView()->time == gameLocal.time ) {
 // RAVEN END
-		gameLocal.GetLocalPlayer()->CalculateRenderView();
+		localPlayer->CalculateRenderView();
 	}
 }
 

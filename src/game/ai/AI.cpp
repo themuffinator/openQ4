@@ -1386,6 +1386,11 @@ void idAI::UpdateLiquid( void ) {
 		return;
 	}
 
+	// Fast-path maps that contain no liquid brushes or liquid clip models.
+	if ( liquidLevel == 0 && !gameLocal.GetEntityClipWorld( this )->HasLiquidContents() ) {
+		return;
+	}
+
 	int newType = 0;
 	const int newLevel = gameLocal.LiquidLevelForEntity( this, newType );
 

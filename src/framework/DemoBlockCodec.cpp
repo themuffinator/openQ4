@@ -475,8 +475,9 @@ bool decoder_t::Unpack( uint8_t codec, const uint8_t *packed, size_t packedBytes
 					return false;
 				}
 				uint8_t *to = out + produced;
+				const uint8_t *from = to - rep;
 				for ( size_t i = 0; i < literalBytes; i++ ) {
-					to[i] = static_cast<uint8_t>( literal[i] ^ to[i - rep] );
+					to[i] = static_cast<uint8_t>( literal[i] ^ from[i] );
 				}
 			} else {
 				memcpy( out + produced, literal, literalBytes );

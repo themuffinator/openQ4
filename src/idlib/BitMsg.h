@@ -896,6 +896,7 @@ public:
 class idBitMsgQueue {
 public:
 					idBitMsgQueue();
+					~idBitMsgQueue();
 
 	void			Init( void );
 

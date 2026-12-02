@@ -435,7 +435,11 @@ void idAASBuild::AddLedge( const idVec3 &v1, const idVec3 &v2, idBrushBSPNode *n
 		else {
 			ledgeList[merged].AddPoint( ledgeList[i].start );
 			ledgeList[merged].AddPoint( ledgeList[i].end );
-			ledgeList.RemoveIndex(i);
+			const int last = ledgeList.Num() - 1;
+			if ( i != last ) {
+				ledgeList[i] = ledgeList[last];
+			}
+			ledgeList.SetNum( last, false );
 			break;
 		}
 	}

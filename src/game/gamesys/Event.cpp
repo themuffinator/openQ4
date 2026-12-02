@@ -154,7 +154,7 @@ idEventDef::idEventDef( const char *command, const char *formatspec, char return
 	assert( formatLength <= D_EVENT_MAXARGS );
 	if ( formatLength > D_EVENT_MAXARGS ) {
 		eventError = true;
-		sprintf( eventErrorMsg, "idEventDef::idEventDef : Too many args for '%s' event.", name );
+		idStr::snPrintf( eventErrorMsg, sizeof( eventErrorMsg ), "idEventDef::idEventDef : Too many args for '%s' event.", name );
 		return;
 	}
 	numargs = static_cast<int>( formatLength );
@@ -202,7 +202,7 @@ idEventDef::idEventDef( const char *command, const char *formatspec, char return
 
 		default :
 			eventError = true;
-			sprintf( eventErrorMsg, "idEventDef::idEventDef : Invalid arg format '%s' string for '%s' event.", formatspec, name );
+			idStr::snPrintf( eventErrorMsg, sizeof( eventErrorMsg ), "idEventDef::idEventDef : Invalid arg format '%s' string for '%s' event.", formatspec, name );
 			return;
 			break;
 		}
@@ -219,14 +219,14 @@ idEventDef::idEventDef( const char *command, const char *formatspec, char return
 		if ( idStr::Cmp( command, ev->name ) == 0 ) {
 			if ( idStr::Cmp( formatspec, ev->formatspec ) != 0 ) {
 				eventError = true;
-				sprintf( eventErrorMsg, "idEvent '%s' defined twice with same name but differing format strings ('%s'!='%s').",
+				idStr::snPrintf( eventErrorMsg, sizeof( eventErrorMsg ), "idEvent '%s' defined twice with same name but differing format strings ('%s'!='%s').",
 					command, formatspec, ev->formatspec );
 				return;
 			}
 
 			if ( ev->returnType != returnType ) {
 				eventError = true;
-				sprintf( eventErrorMsg, "idEvent '%s' defined twice with same name but differing return types ('%c'!='%c').",
+				idStr::snPrintf( eventErrorMsg, sizeof( eventErrorMsg ), "idEvent '%s' defined twice with same name but differing return types ('%c'!='%c').",
 					command, returnType, ev->returnType );
 				return;
 			}
@@ -240,7 +240,7 @@ idEventDef::idEventDef( const char *command, const char *formatspec, char return
 
 	if ( numEventDefs >= MAX_EVENTS ) {
 		eventError = true;
-		sprintf( eventErrorMsg, "numEventDefs >= MAX_EVENTS" );
+		idStr::snPrintf( eventErrorMsg, sizeof( eventErrorMsg ), "numEventDefs >= MAX_EVENTS" );
 		return;
 	}
 	eventDefList[numEventDefs] = ev;

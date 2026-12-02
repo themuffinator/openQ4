@@ -74,19 +74,27 @@ Script_Set
 =========================
 */
 void Script_Set(idWindow *window, idList<idGSWinVar> *src) {
+	if ( !window || !src || src->Num() < 2 || (*src)[0].var == NULL || (*src)[1].var == NULL ) {
+		return;
+	}
 	idStr key, val;
 	idWinStr *dest = dynamic_cast<idWinStr*>((*src)[0].var);
 	if (dest) {
 		if (idStr::Icmp(*dest, "cmd") == 0) {
 			dest = dynamic_cast<idWinStr*>((*src)[1].var);
+			if ( !dest ) {
+				return;
+			}
 			int parmCount = src->Num();
 			if (parmCount > 2) {
 				val = dest->c_str();
 				int i = 2;
 				while (i < parmCount) {
-					val += " \"";
-					val += (*src)[i].var->c_str();
-					val += "\"";
+					if ( (*src)[i].var != NULL ) {
+						val += " \"";
+						val += (*src)[i].var->c_str();
+						val += "\"";
+					}
 					i++;
 				}
 				window->AddCommand(val);
@@ -566,7 +574,13 @@ Script_NonInteractive
 ===================
 */
 void Script_NonInteractive(idWindow* window, idList<idGSWinVar>* src) {
+	if ( !window || !window->GetGui() || !src || src->Num() < 1 ) {
+		return;
+	}
 	idWinStr* parm = dynamic_cast<idWinStr*>((*src)[0].var);
+	if ( !parm ) {
+		return;
+	}
 	int val = atoi(parm->c_str());
 
 	// Quake 4 GUI scripts use "nonInteractive 1" to disable input.
@@ -917,6 +931,9 @@ void idGuiScript::FixupParms(idWindow *win) {
 			}
 		}
 	} else if (handler == &Script_SetLightColor) {
+		if (parms.Num() < 1) {
+			return;
+		}
 		idWinStr *str = dynamic_cast<idWinStr*>(parms[0].var);
 		if (str) {
 			idWinVar *dest = win->GetWinVarByName(*str, true);
@@ -932,12 +949,16 @@ void idGuiScript::FixupParms(idWindow *win) {
 	} else if (handler == &Script_Transition) {
 		if (parms.Num() < 4) {
 			common->Warning("Window %s in gui %s has a bad transition definition", win->GetName(), win->GetGui()->GetSourceFile()); 
+			return;
 		}
 		idWinStr *str = dynamic_cast<idWinStr*>(parms[0].var);
 		assert(str);
+		if (!str) {
+			return;
+		}
 
 		// 
-		drawWin_t *destowner;
+		drawWin_t *destowner = NULL;
 		idWinVar *dest = win->GetWinVarByName(*str, true, &destowner );
 		// 
 
@@ -954,14 +975,17 @@ void idGuiScript::FixupParms(idWindow *win) {
 		int c;
 		for ( c = 1; c < 3; c ++ ) {
 			str = dynamic_cast<idWinStr*>(parms[c].var);
+			if ( !str ) {
+				continue;
+			}
 
 			idWinVec4 *v4 = new idWinVec4;
 			parms[c].var = v4;
 			parms[c].own = true;
 
-			drawWin_t* owner;
+			drawWin_t* owner = NULL;
 
-			if ( (*str[0]) == '$' ) {
+			if ( str->c_str()[0] == '$' ) {
 				dest = win->GetWinVarByName ( (const char*)(*str) + 1, true, &owner );
 				if ( !dest ) {
 					// The unresolved token stays the operand, and none of it parses as a number,
@@ -979,15 +1003,16 @@ void idGuiScript::FixupParms(idWindow *win) {
 // jmarshall - quake 4 guis
 				if ( owner && destowner) {
 // jmarshall end
-					ownerparent = owner->simp?owner->simp->GetParent():owner->win->GetParent();
-					destparent  = destowner->simp?destowner->simp->GetParent():destowner->win->GetParent();
+					ownerparent = owner->simp ? owner->simp->GetParent() : ( owner->win ? owner->win->GetParent() : NULL );
+					destparent  = destowner->simp ? destowner->simp->GetParent() : ( destowner->win ? destowner->win->GetParent() : NULL );
 
 					// If its the rectangle they are referencing then adjust it 
-					if ( ownerparent && destparent && 
-						(dest == (owner->simp?owner->simp->GetWinVarByName ( "rect" ):owner->win->GetWinVarByName ( "rect" ) ) ) )
+					idWinVar *ownerRect = owner->simp ? owner->simp->GetWinVarByName ( "rect" ) : ( owner->win ? owner->win->GetWinVarByName ( "rect" ) : NULL );
+					idWinRectangle *destRect = dynamic_cast<idWinRectangle*>(dest);
+					if ( ownerparent && destparent && destRect != NULL && dest == ownerRect )
 					{
 						idRectangle rect;
-						rect = *(dynamic_cast<idWinRectangle*>(dest));
+						rect = *destRect;
 						ownerparent->ClientToScreen ( &rect );
 						destparent->ScreenToClient ( &rect );
 						*v4 = rect.ToVec4 ( );

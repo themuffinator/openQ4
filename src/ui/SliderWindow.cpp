@@ -55,6 +55,9 @@ void idSliderWindow::CommonInit() {
 	scrollbar = false;
 
 	verticalFlip = false;
+	thumbWidth = 0.0f;
+	thumbHeight = 0.0f;
+	lastValue = 0.0f;
 }
 
 idSliderWindow::idSliderWindow(idDeviceContext *d, idUserInterfaceLocal *g) : idWindow(d, g) {

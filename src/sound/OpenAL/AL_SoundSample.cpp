@@ -763,29 +763,34 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			playBegin < 0 ||
 			playLength < 0 )
 		{
+			FreeData();
 			return false;
 		}
 		if( !idWaveFile::ReadWaveFormatDirect( format, fileIn ) )
 		{
+			FreeData();
 			return false;
 		}
 		int num;
 		if( !openQ4_ReadBigExact( fileIn, num ) || num < 0 || num > fileLength )
 		{
+			FreeData();
 			return false;
 		}
-		if( !SoundResizeAmplitude( amplitude, amplitudeReserved, num ) ) return false;
+		if( !SoundResizeAmplitude( amplitude, amplitudeReserved, num ) ) { FreeData(); return false; }
 		if( !openQ4_ReadExact( fileIn, amplitude.Ptr(), amplitude.Num() ) )
 		{
-			SoundResizeAmplitude( amplitude, amplitudeReserved, 0 );
+			FreeData();
 			return false;
 		}
 		if( !openQ4_ReadBigExact( fileIn, totalBufferSize ) || totalBufferSize <= 0 )
 		{
+			FreeData();
 			return false;
 		}
 		if( !openQ4_ReadBigExact( fileIn, num ) || num <= 0 || num > totalBufferSize || num > 16384 )
 		{
+			FreeData();
 			return false;
 		}
 		buffers.SetNum( num );
@@ -799,21 +804,13 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 				buffers[ i ].bufferSize <= 0 ||
 				buffers[ i ].bufferSize > remainingBufferBytes )
 			{
-				for( int j = 0; j < i; j++ )
-				{
-					FreeBuffer( buffers[ j ].buffer );
-				}
-				buffers.Clear();
+				FreeData();
 				return false;
 			}
 			buffers[ i ].buffer = AllocBuffer( buffers[ i ].bufferSize, GetName() );
 			if( buffers[ i ].buffer == NULL || !openQ4_ReadExact( fileIn, buffers[ i ].buffer, buffers[ i ].bufferSize ) )
 			{
-				for( int j = 0; j <= i; j++ )
-				{
-					FreeBuffer( buffers[ j ].buffer );
-				}
-				buffers.Clear();
+				FreeData();
 				return false;
 			}
 			buffers[ i ].buffer = GPU_CONVERT_CPU_TO_CPU_CACHED_READONLY_ADDRESS( buffers[ i ].buffer );
@@ -821,11 +818,7 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 		}
 		if( remainingBufferBytes != 0 )
 		{
-			for( int i = 0; i < buffers.Num(); i++ )
-			{
-				FreeBuffer( buffers[ i ].buffer );
-			}
-			buffers.Clear();
+			FreeData();
 			return false;
 		}
 		return true;
@@ -2562,10 +2555,14 @@ bool idSoundSample_OpenAL::LoadRoQ( const idStr& filename )
 		while( offset <= fileLen - 8 ) {
 			if( fileIn->Seek( offset, FS_SEEK_SET ) != 0 || !openQ4_ReadExact( fileIn, header, 8 ) ) return false;
 			const int chunkId = header[0] | ( header[1] << 8 );
-			const int chunkSize = header[2] | ( header[3] << 8 ) | ( header[4] << 16 );
+			const uint32 chunkSizeU = static_cast<uint32>( header[2] ) |
+				( static_cast<uint32>( header[3] ) << 8 ) |
+				( static_cast<uint32>( header[4] ) << 16 ) |
+				( static_cast<uint32>( header[5] ) << 24 );
 			const int argument = header[6] | ( header[7] << 8 );
 			offset += 8;
-			if( chunkSize > fileLen - offset ) return false;
+			if( chunkSizeU > static_cast<uint32>( fileLen - offset ) ) return false;
+			const int chunkSize = static_cast<int>( chunkSizeU );
 			const int chunkChannels = chunkId == ROQ_SOUND_MONO ? 1 : chunkId == ROQ_SOUND_STEREO ? 2 : 0;
 			if( chunkChannels != 0 ) {
 				if( ( channels && channels != chunkChannels ) || chunkSize % chunkChannels != 0 ||
@@ -2685,22 +2682,31 @@ Called before deleting the object and at the start of LoadResource()
 static void SoundMemoryReclaim() {
 	// Only old-map cache entries may be reclaimed. Keep every current-map,
 	// never-purge and active-channel reference, including inaudible/paused ones.
+	// Pre-collect active sample pointers once so reclamation is O(N + M) rather than O(N * M).
+	idList<const idSoundSample*> activeSamples;
+	for( int w = 0; w < soundSystemLocal.soundWorlds.Num(); ++w ) {
+		const idSoundWorldLocal* world = soundSystemLocal.soundWorlds[w];
+		if( world == NULL ) continue;
+		for( int e = 0; e < world->emitters.Num(); ++e ) {
+			const idSoundEmitterLocal* emitter = world->emitters[e];
+			if( emitter == NULL ) continue;
+			for( int c = 0; c < emitter->channels.Num(); ++c ) {
+				const idSoundChannel* channel = emitter->channels[c];
+				if( channel == NULL ) continue;
+				if( channel->leadinSample != NULL ) activeSamples.Append( channel->leadinSample );
+				if( channel->loopingSample != NULL ) activeSamples.Append( channel->loopingSample );
+			}
+		}
+	}
+	if( activeSamples.Num() > 1 ) {
+		std::sort( activeSamples.Ptr(), activeSamples.Ptr() + activeSamples.Num() );
+	}
+	const idSoundSample* const* activeBegin = activeSamples.Ptr();
+	const idSoundSample* const* activeEnd = activeBegin + activeSamples.Num();
 	for( int i = 0; i < soundSystemLocal.samples.Num(); ++i ) {
 		idSoundSample* sample = soundSystemLocal.samples[i];
 		if( !sample->IsLoaded() || sample->GetNeverPurge() || sample->GetLevelLoadReferenced() ) continue;
-		bool active = false;
-		for( int w = 0; w < soundSystemLocal.soundWorlds.Num() && !active; ++w ) {
-			const idSoundWorldLocal* world = soundSystemLocal.soundWorlds[w];
-			if( world == NULL ) continue;
-			for( int e = 0; e < world->emitters.Num() && !active; ++e ) {
-				const idSoundEmitterLocal* emitter = world->emitters[e];
-				if( emitter == NULL ) continue;
-				for( int c = 0; c < emitter->channels.Num(); ++c ) {
-					const idSoundChannel* channel = emitter->channels[c];
-					if( channel != NULL && ( channel->leadinSample == sample || channel->loopingSample == sample ) ) { active = true; break; }
-				}
-			}
-		}
+		const bool active = activeSamples.Num() > 0 && std::binary_search( activeBegin, activeEnd, static_cast<const idSoundSample*>( sample ) );
 		if( !active ) sample->FreeData();
 	}
 	// Cancel discarded jobs before joining retained work: uploading a discarded
@@ -2742,10 +2748,21 @@ void idSoundSample_OpenAL::FreeData()
 
 	if( openalBuffer != 0 )
 	{
-		if( soundSystemLocal.hardware.openalContext == NULL || alcGetCurrentContext() != soundSystemLocal.hardware.openalContext )
+		if( soundSystemLocal.hardware.openalContext == NULL )
 		{
 			openalBuffer = 0;
 			return;
+		}
+		ALCcontext *prevContext = alcGetCurrentContext();
+		bool temporarilyBound = false;
+		if( prevContext != soundSystemLocal.hardware.openalContext )
+		{
+			if( prevContext != NULL || !alcMakeContextCurrent( soundSystemLocal.hardware.openalContext ) )
+			{
+				openalBuffer = 0;
+				return;
+			}
+			temporarilyBound = true;
 		}
 
 		alGetError(); // clear any existing error
@@ -2759,6 +2776,10 @@ void idSoundSample_OpenAL::FreeData()
 			}
 		}
 		openalBuffer = 0;
+		if( temporarilyBound )
+		{
+			alcMakeContextCurrent( NULL );
+		}
 	}
 }
 
@@ -2809,7 +2830,7 @@ float idSoundSample_OpenAL::GetAmplitude( int timeMS ) const
 	{
 		return 0.0f;
 	}
-	int index = timeMS * 60 / 1000;
+	int index = static_cast<int>( ( static_cast<int64>( timeMS ) * 60 ) / 1000 );
 	if( index < 0 || index >= amplitude.Num() )
 	{
 		return 0.0f;

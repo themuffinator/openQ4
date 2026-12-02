@@ -3093,16 +3093,22 @@ idRenderModel *idGameEdit::AF_CreateMesh( const idDict &args, idVec3 &meshOrigin
 	ent.customSkin = modelDef->GetSkin();
 	ent.bounds.Clear();
 	ent.numJoints = numMD5joints;
-	ent.joints = ( idJointMat * )_alloca16( ent.numJoints * sizeof( *ent.joints ) );
+	OPENQ4_ALLOC16_SCRATCH( idJointMat, entJointsScratch, Max( ent.numJoints, 1 ) );
+	ent.joints = entJointsScratch;
 
 	// create animation from of the af_pose
 	ANIM_CreateAnimFrame( md5, MD5anim, ent.numJoints, ent.joints, 1, modelDef->GetVisualOffset(), false );
 
 	// buffers to store the initial origin and axis for each body
-	bodyOrigin = (idVec3 *) _alloca16( af->bodies.Num() * sizeof( idVec3 ) );
-	bodyAxis = (idMat3 *) _alloca16( af->bodies.Num() * sizeof( idMat3 ) );
-	newBodyOrigin = (idVec3 *) _alloca16( af->bodies.Num() * sizeof( idVec3 ) );
-	newBodyAxis = (idMat3 *) _alloca16( af->bodies.Num() * sizeof( idMat3 ) );
+	const int numAFBodies = Max( af->bodies.Num(), 1 );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, bodyOriginScratch, numAFBodies );
+	OPENQ4_ALLOC16_SCRATCH( idMat3, bodyAxisScratch, numAFBodies );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, newBodyOriginScratch, numAFBodies );
+	OPENQ4_ALLOC16_SCRATCH( idMat3, newBodyAxisScratch, numAFBodies );
+	bodyOrigin = bodyOriginScratch;
+	bodyAxis = bodyAxisScratch;
+	newBodyOrigin = newBodyOriginScratch;
+	newBodyAxis = newBodyAxisScratch;
 
 	// finish the AF positions
 	data.ent = &ent;
@@ -3153,18 +3159,23 @@ idRenderModel *idGameEdit::AF_CreateMesh( const idDict &args, idVec3 &meshOrigin
 	}
 
 	// save the original joints
-	originalJoints = ( idJointMat * )_alloca16( numMD5joints * sizeof( originalJoints[0] ) );
+	const int jointScratchCount = Max( numMD5joints, 1 );
+	OPENQ4_ALLOC16_SCRATCH( idJointMat, originalJointsScratch, jointScratchCount );
+	originalJoints = originalJointsScratch;
 // RAVEN BEGIN
 // JSinger: Changed to call optimized memcpy
 	SIMDProcessor->Memcpy( originalJoints, ent.joints, numMD5joints * sizeof( originalJoints[0] ) );
 // RAVEN END
 
 	// buffer to store the joint mods
-	jointMod = (declAFJointMod_t *) _alloca16( numMD5joints * sizeof( declAFJointMod_t ) );
+	OPENQ4_ALLOC16_SCRATCH( declAFJointMod_t, jointModScratch, jointScratchCount );
+	jointMod = jointModScratch;
 	memset( jointMod, -1, numMD5joints * sizeof( declAFJointMod_t ) );
-	modifiedOrigin = (idVec3 *) _alloca16( numMD5joints * sizeof( idVec3 ) );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, modifiedOriginScratch, jointScratchCount );
+	modifiedOrigin = modifiedOriginScratch;
 	memset( modifiedOrigin, 0, numMD5joints * sizeof( idVec3 ) );
-	modifiedAxis = (idMat3 *) _alloca16( numMD5joints * sizeof( idMat3 ) );
+	OPENQ4_ALLOC16_SCRATCH( idMat3, modifiedAxisScratch, jointScratchCount );
+	modifiedAxis = modifiedAxisScratch;
 	memset( modifiedAxis, 0, numMD5joints * sizeof( idMat3 ) );
 
 	// get all the joint modifications

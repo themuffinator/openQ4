@@ -225,7 +225,7 @@ bool rvVehiclePosition::SetDriver ( idActor* driver ) {
 				mDriver->Bind ( mParent, true );
 				mDriver->GetPhysics()->SetOrigin( mDriverOffset );
 			}
-		} else {// If not bound put the vehicle first in the active list
+		} else if ( mParent->IsActive() ) {// If not bound put the vehicle first in the active list
 			mParent->activeNode.Remove();
 			mParent->activeNode.AddToFront( gameLocal.activeEntities );
 		}

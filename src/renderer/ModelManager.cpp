@@ -60,6 +60,7 @@ public:
 private:
 	idList<idRenderModel*>	models;
 	idHashIndex				hash;
+	idHashIndex				ptrHash;
 	idRenderModel *			defaultModel;
 	idRenderModel *			beamModel;
 	idRenderModel *			coneBeamModel;
@@ -388,6 +389,11 @@ void idRenderModelManagerLocal::Init() {
 	AddModel( sprite );
 }
 
+static ID_INLINE int R_ModelPointerHashKey( const idRenderModel *model ) {
+	const uintptr_t bits = reinterpret_cast<uintptr_t>( model ) >> 4;
+	return static_cast<int>( bits ^ ( bits >> 16 ) );
+}
+
 /*
 =================
 idRenderModelManagerLocal::Shutdown
@@ -396,6 +402,7 @@ idRenderModelManagerLocal::Shutdown
 void idRenderModelManagerLocal::Shutdown() {
 	models.DeleteContents( true );
 	hash.Free();
+	ptrHash.Free();
 }
 
 /*
@@ -593,7 +600,13 @@ bool idRenderModelManagerLocal::ContainsModel( const idRenderModel *model ) cons
 		return false;
 	}
 
-	return models.FindIndex( const_cast<idRenderModel *>( model ) ) >= 0;
+	const int key = R_ModelPointerHashKey( model );
+	for ( int i = ptrHash.First( key ); i != -1; i = ptrHash.Next( i ) ) {
+		if ( models[i] == model ) {
+			return true;
+		}
+	}
+	return false;
 }
 
 /*
@@ -611,7 +624,9 @@ idRenderModelManagerLocal::AddModel
 =================
 */
 void idRenderModelManagerLocal::AddModel( idRenderModel *model ) {
-	hash.Add( hash.GenerateKey( model->Name(), false ), models.Append( model ) );
+	const int index = models.Append( model );
+	hash.Add( hash.GenerateKey( model->Name(), false ), index );
+	ptrHash.Add( R_ModelPointerHashKey( model ), index );
 }
 
 /*
@@ -620,8 +635,22 @@ idRenderModelManagerLocal::RemoveModel
 =================
 */
 void idRenderModelManagerLocal::RemoveModel( idRenderModel *model ) {
-	int index = models.FindIndex( model );
+	if ( model == NULL ) {
+		return;
+	}
+	const int ptrKey = R_ModelPointerHashKey( model );
+	int index = -1;
+	for ( int i = ptrHash.First( ptrKey ); i != -1; i = ptrHash.Next( i ) ) {
+		if ( models[i] == model ) {
+			index = i;
+			break;
+		}
+	}
+	if ( index < 0 ) {
+		return;
+	}
 	hash.RemoveIndex( hash.GenerateKey( model->Name(), false ), index );
+	ptrHash.RemoveIndex( ptrKey, index );
 	models.RemoveIndex( index );
 }
 

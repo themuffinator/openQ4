@@ -497,19 +497,22 @@ idItem::GetPhysicsToVisualTransform
 */
 bool idItem::GetPhysicsToVisualTransform( idVec3 &origin, idMat3 &axis ) {
 	if( simpleItem ) {
-		if ( gameLocal.GetLocalPlayer() && gameLocal.GetLocalPlayer()->GetRenderView() ) {
-			if( gameLocal.GetLocalPlayer()->spectating ) {
-				idPlayer* spec = (idPlayer*)gameLocal.entities[ gameLocal.GetLocalPlayer()->spectator ];
+		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+		if ( localPlayer && localPlayer->GetRenderView() ) {
+			if( localPlayer->spectating ) {
+				const int specIdx = localPlayer->spectator;
+				idPlayer* spec = ( specIdx >= 0 && specIdx < MAX_CLIENTS && gameLocal.entities[ specIdx ] && gameLocal.entities[ specIdx ]->IsType( idPlayer::GetClassType() ) )
+					? static_cast<idPlayer*>( gameLocal.entities[ specIdx ] ) : NULL;
 				if( spec && spec->GetRenderView() ) {
 					axis = spec->GetRenderView()->viewaxis;
 				} else {
 					// openQ4: the followed player can be gone before the next
 					// snapshot retargets us; axis was left unset here and the
 					// caller used it anyway, for every simple item that frame
-					axis = gameLocal.GetLocalPlayer()->GetRenderView()->viewaxis;
+					axis = localPlayer->GetRenderView()->viewaxis;
 				}
 			} else {
-				axis = gameLocal.GetLocalPlayer()->GetRenderView()->viewaxis;	
+				axis = localPlayer->GetRenderView()->viewaxis;
 			}
 		} else {
 			// dedicated server for instance
@@ -1240,9 +1243,10 @@ void idItem::Event_Pickup( int clientNum ) {
 	}
 	
 	if( clientNum == gameLocal.localClientNum ) {
-		player = (idPlayer*)gameLocal.entities[ clientNum ];
-		player->lastPickupTime = gameLocal.time;
+		idEntity *ent = ( clientNum >= 0 && clientNum < MAX_CLIENTS ) ? gameLocal.entities[ clientNum ] : NULL;
+		player = ( ent && ent->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer*>( ent ) : NULL;
 		if ( player ) {
+			player->lastPickupTime = gameLocal.time;
 			player->GiveItem( this );
 		}
 	}

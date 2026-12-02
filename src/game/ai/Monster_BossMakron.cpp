@@ -1008,7 +1008,8 @@ void rvMonsterBossMakron::LightningSweep ( idVec3 attackVector, rvClientEffectPt
 	}	
 
 	//hurt anything in the way
-	idEntity* ent = gameLocal.entities[tr.c.entityNum];
+	idEntity* ent = ( tr.fraction < 1.0f && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES )
+		? gameLocal.entities[tr.c.entityNum] : NULL;
 
 	if( ent)	{
 		ent->Damage ( this, this, attackVector, spawnArgs.GetString ( "def_makron_sweep_damage" ), 1.0f, 0 );

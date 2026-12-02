@@ -703,13 +703,25 @@ static int Con_FindBestCompletionDistance( const char *match, const char *needle
 	}
 
 	for ( int start = 0; start < matchLen; ++start ) {
+		if ( bestDistance == 0 && bestBoundary ) {
+			break;
+		}
 		const int candidateMaxLen = matchLen - start;
 		const bool boundary = Con_IsCompletionBoundary( match, start );
+		if ( bestDistance == 0 && !boundary ) {
+			continue;
+		}
 
 		for ( int windowLen = minWindowLen; windowLen <= maxWindowLen && windowLen <= candidateMaxLen; ++windowLen ) {
-			const int limit = ( bestDistance <= maxDistance ) ? bestDistance - 1 : maxDistance;
+			int limit = maxDistance;
+			if ( bestDistance <= maxDistance ) {
+				limit = ( boundary && !bestBoundary ) ? bestDistance : ( bestDistance - 1 );
+			}
+			if ( limit < 0 ) {
+				break;
+			}
 			const int distance = Con_BoundedCompletionDistance( needle, needleLen, match + start, windowLen, limit );
-			if ( distance > maxDistance ) {
+			if ( distance > limit ) {
 				continue;
 			}
 
@@ -719,6 +731,9 @@ static int Con_FindBestCompletionDistance( const char *match, const char *needle
 				bestDistance = distance;
 				bestStart = start;
 				bestBoundary = boundary;
+				if ( bestDistance == 0 && bestBoundary ) {
+					break;
+				}
 			}
 		}
 	}

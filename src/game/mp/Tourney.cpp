@@ -296,10 +296,10 @@ void rvTourneyArena::NewState( arenaState_t newState ) {
 	switch( newState ) {
 		case AS_DONE: {
 			winner = GetLeader();
-			assert( winner );
-			gameLocal.Printf( "rvTourneyArena::UpdateState() - %s has won this arena\n", GetLeader()->GetUserInfo()->GetString( "ui_name" ) );	
-
-			winner->SetTourneyStatus( PTS_ADVANCED );
+			if ( winner != NULL ) {
+				gameLocal.Printf( "rvTourneyArena::UpdateState() - %s has won this arena\n", winner->GetUserInfo()->GetString( "ui_name" ) );
+				winner->SetTourneyStatus( PTS_ADVANCED );
+			}
 
 			if( GetLoser() ) {
 				GetLoser()->SetTourneyStatus( PTS_ELIMINATED );
@@ -318,11 +318,11 @@ void rvTourneyArena::NewState( arenaState_t newState ) {
 
 			// when we're done, put anyone who was spectating into another arena
 			for( int i = 0; i < MAX_CLIENTS; i++ ) {
-				idPlayer* player = (idPlayer*)gameLocal.entities[ i ];
-
-				if( player == NULL ) {
+				idEntity *ent = gameLocal.entities[ i ];
+				if( ent == NULL || !ent->IsType( idPlayer::GetClassType() ) ) {
 					continue;
 				}
+				idPlayer* player = static_cast<idPlayer*>( ent );
 
 				if( player->GetArena() == arenaID ) {
 					player->JoinInstance( ((rvTourneyGameState*)gameLocal.mpGame.GetGameState())->GetNextActiveArena( arenaID ) );
@@ -336,8 +336,12 @@ void rvTourneyArena::NewState( arenaState_t newState ) {
 			fragLimitTimeout = 0;
 
 			// respawn the arena
-			players[ 0 ]->ServerSpectate( false );
-			players[ 1 ]->ServerSpectate( false );
+			if( players[ 0 ] ) {
+				players[ 0 ]->ServerSpectate( false );
+			}
+			if( players[ 1 ] ) {
+				players[ 1 ]->ServerSpectate( false );
+			}
 			gameLocal.LocalMapRestart( arenaID );
 			break;
 		}
@@ -422,25 +426,33 @@ void rvTourneyArena::UnpackState( const idBitMsg& inMsg ) {
 	int playerTwoNum = inMsg.ReadChar();
 	int winnerNum = inMsg.ReadChar();
 
-	if ( playerOneNum >= 0 && playerOneNum < MAX_CLIENTS ) {
-		players[ 0 ] = (idPlayer*)gameLocal.entities[ playerOneNum ];
+	if ( playerOneNum >= 0 && playerOneNum < MAX_CLIENTS &&
+		 gameLocal.entities[ playerOneNum ] && gameLocal.entities[ playerOneNum ]->IsType( idPlayer::GetClassType() ) ) {
+		players[ 0 ] = static_cast<idPlayer*>( gameLocal.entities[ playerOneNum ] );
 	} else {
 		players[ 0 ] = NULL;
 	}
 
-	if ( playerTwoNum >= 0 && playerTwoNum < MAX_CLIENTS ) {
-		players[ 1 ] = (idPlayer*)gameLocal.entities[ playerTwoNum ];
+	if ( playerTwoNum >= 0 && playerTwoNum < MAX_CLIENTS &&
+		 gameLocal.entities[ playerTwoNum ] && gameLocal.entities[ playerTwoNum ]->IsType( idPlayer::GetClassType() ) ) {
+		players[ 1 ] = static_cast<idPlayer*>( gameLocal.entities[ playerTwoNum ] );
 	} else {
 		players[ 1 ] = NULL;
 	}
 
-	if ( winnerNum >= 0 && winnerNum < MAX_CLIENTS ) {
-		winner = (idPlayer*)gameLocal.entities[ winnerNum ];
+	if ( winnerNum >= 0 && winnerNum < MAX_CLIENTS &&
+		 gameLocal.entities[ winnerNum ] && gameLocal.entities[ winnerNum ]->IsType( idPlayer::GetClassType() ) ) {
+		winner = static_cast<idPlayer*>( gameLocal.entities[ winnerNum ] );
 	} else {
 		winner = NULL;
 	}
 
-	arenaState = (arenaState_t)inMsg.ReadByte();
+	const int rawState = inMsg.ReadByte();
+	if ( rawState >= AS_INACTIVE && rawState <= AS_DONE ) {
+		arenaState = (arenaState_t)rawState;
+	} else {
+		arenaState = AS_INACTIVE;
+	}
 	nextStateTime = inMsg.ReadLong();
 	fragLimitTimeout = inMsg.ReadLong();
 	matchStartTime = inMsg.ReadLong();
@@ -641,12 +653,12 @@ void rvTourneyGUI::ArenaDone( int arena ) {
 	idPlayer** players = tourneyArena.GetPlayers();
 
 	if( winner == NULL ) {
-		common->Error( "rvTourneyGUI::ArenaDone() - Called on arena '%d' which is not done!\n", arena );
+		common->Warning( "rvTourneyGUI::ArenaDone() - Called on arena '%d' which is not done!\n", arena );
 		return;
 	}
 
 	if( winner != players[ 0 ] && winner != players[ 1 ] ) {
-		common->Error( "rvTourneyGUI::ArenaDone() - Arena '%d' is reporting a winner that is not in the arena!\n", arena );
+		common->Warning( "rvTourneyGUI::ArenaDone() - Arena '%d' is reporting a winner that is not in the arena!\n", arena );
 		return;
 	}
 

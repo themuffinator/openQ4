@@ -284,6 +284,7 @@ static GLuint	rb_glesD3TestVbo = 0;
 static GLuint	rb_glesD3TestIbo = 0;
 static bool		rb_glesD3ResourcesReady = false;
 static bool		rb_glesD3ResourcesFailed = false;
+static int		rb_glesD3ContextGeneration = -1;
 
 /*
 ====================
@@ -291,6 +292,13 @@ RB_GLESD3_EnsureResources
 ====================
 */
 bool RB_GLESD3_EnsureResources( void ) {
+	if ( rb_glesD3ContextGeneration != tr.glContextGeneration ) {
+		rb_glesD3TestVbo = 0;
+		rb_glesD3TestIbo = 0;
+		rb_glesD3ResourcesReady = false;
+		rb_glesD3ResourcesFailed = false;
+		rb_glesD3ContextGeneration = tr.glContextGeneration;
+	}
 	if ( rb_glesD3ResourcesReady ) {
 		return true;
 	}

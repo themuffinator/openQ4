@@ -812,10 +812,13 @@ void Sys_InitNetworking(void)
 		return;
 	}
 	ifindex = 0;
-	while ( ifindex < ifc.ifc_len ) {
-		common->Printf( "found interface %s - ", ifc.ifc_buf + ifindex );
+	if ( ifc.ifc_len < 0 ) {
+		ifc.ifc_len = 0;
+	}
+	while ( ifindex + static_cast<int>( sizeof( ifreq ) ) <= ifc.ifc_len ) {
 		// find the type - ignore interfaces for which we can find we can't get IP and mask ( not configured )
 		ifr = (ifreq*)( ifc.ifc_buf + ifindex );
+		common->Printf( "found interface %.*s - ", static_cast<int>( sizeof( ifr->ifr_name ) ), ifr->ifr_name );
 		if ( ioctl( s, SIOCGIFADDR, ifr ) < 0 ) {
 			common->Printf( "SIOCGIFADDR failed: %s\n", strerror( errno ) );			
 		} else {
@@ -1242,7 +1245,10 @@ static bool Net_SendDatagram( int ipv4Socket, int ipv6Socket, const netadr_t &to
 		return false;
 	}
 
-	const int ret = sendto( socketFd, data, size, 0, reinterpret_cast<struct sockaddr *>( &addr ), addrLen );
+	ssize_t ret;
+	do {
+		ret = sendto( socketFd, data, size, 0, reinterpret_cast<struct sockaddr *>( &addr ), addrLen );
+	} while ( ret == -1 && errno == EINTR );
 	if ( ret == -1 ) {
 		common->Printf( "idPort::SendPacket ERROR: to %s: %s\n", Sys_NetAdrToString( to ), strerror( errno ) );
 		return false;
@@ -1327,7 +1333,10 @@ static bool Net_GetPacketFromSocket( int socketFd, const char *context, netadr_t
 		message.msg_iov = &iov;
 		message.msg_iovlen = 1;
 
-		const ssize_t ret = recvmsg( socketFd, &message, 0 );
+		ssize_t ret;
+		do {
+			ret = recvmsg( socketFd, &message, 0 );
+		} while ( ret == -1 && errno == EINTR );
 
 		if ( ret == -1 ) {
 			if ( errno == EAGAIN || errno == EWOULDBLOCK || errno == ECONNREFUSED ) {

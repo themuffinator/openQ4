@@ -5356,7 +5356,7 @@ idEntity::Event_GetLastBlocker
 void idEntity::Event_GetLastBlocker(idThread *thread) {
 	int	whichEntNum = GetLastBlocker();
 
-	if (whichEntNum < 0 || whichEntNum == ENTITYNUM_WORLD) {
+	if (whichEntNum < 0 || whichEntNum >= ENTITYNUM_WORLD) {
 		thread->ReturnEntity(this);
 		return;
 	}
@@ -7555,8 +7555,9 @@ bool idAnimatedEntity::GetJointTransformForAnim( jointHandle_t jointHandle, int 
 		return false;
 	}
 
-	frame = ( idJointMat * )_alloca16( numJoints * sizeof( idJointMat ) );
-	gameEdit->ANIM_CreateAnimFrame( animator.ModelHandle(), anim->MD5Anim( 0 ), renderEntity.numJoints, frame, frameTime, animator.ModelDef()->GetVisualOffset(), animator.RemoveOrigin() );
+	OPENQ4_ALLOC16_SCRATCH( idJointMat, frameScratch, numJoints );
+	frame = frameScratch;
+	gameEdit->ANIM_CreateAnimFrame( animator.ModelHandle(), anim->MD5Anim( 0 ), numJoints, frame, frameTime, animator.ModelDef()->GetVisualOffset(), animator.RemoveOrigin() );
 
 	offset = frame[ jointHandle ].ToVec3();
 	axis = frame[ jointHandle ].ToMat3();

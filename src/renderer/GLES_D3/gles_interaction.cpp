@@ -206,11 +206,17 @@ static void GLESD3_DrawInteraction( const drawInteraction_t *din ) {
 		return;
 	}
 
-	float mvp[ 16 ];
-	myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+	static const viewEntity_t *gles_cachedMvpSpace = NULL;
+	static const viewDef_t *gles_cachedMvpView = NULL;
+	static float gles_cachedMvp[ 16 ];
+	if ( gles_cachedMvpSpace != surf->space || gles_cachedMvpView != backEnd.viewDef ) {
+		myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, gles_cachedMvp );
+		gles_cachedMvpSpace = surf->space;
+		gles_cachedMvpView = backEnd.viewDef;
+	}
 
 	R_GLESD3_UseProgram( program );
-	glUniformMatrix4fv( program->uMVP, 1, GL_FALSE, mvp );
+	glUniformMatrix4fv( program->uMVP, 1, GL_FALSE, gles_cachedMvp );
 
 	glUniform4fv( program->uLocalLightOrigin, 1, din->localLightOrigin.ToFloatPtr() );
 	glUniform4fv( program->uLocalViewOrigin, 1, din->localViewOrigin.ToFloatPtr() );
@@ -247,8 +253,6 @@ static void GLESD3_DrawInteraction( const drawInteraction_t *din ) {
 	vertexColor[3] = ( din->vertexColor == SVC_IGNORE ) ? 1.0f : 0.0f;
 	glUniform4fv( program->uVertexColor, 1, vertexColor );
 
-	GL_SelectTexture( GLESD3_TMU_SPECULAR_TABLE );
-	globalImages->specularTableImage->Bind();
 	GL_SelectTexture( GLESD3_TMU_BUMP );
 	din->bumpImage->Bind();
 	GL_SelectTexture( GLESD3_TMU_LIGHT_FALLOFF );
@@ -539,6 +543,10 @@ void RB_GLESD3_DrawInteractions( void ) {
 
 	GL_Cull( CT_FRONT_SIDED );
 	RB_GLESD3_ResetShadowDrawCount();
+
+	GL_SelectTexture( GLESD3_TMU_SPECULAR_TABLE );
+	globalImages->specularTableImage->Bind();
+	GL_SelectTexture( 0 );
 
 	backEnd.currentSpace = NULL;
 	RB_SetSurfaceWinding( backEnd.currentSpace );

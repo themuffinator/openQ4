@@ -560,8 +560,30 @@ bool idLCP_Square::Solve( const idMatX &o_m, idVecX &o_x, const idVecX &o_b, con
 	}
 
 	// sub matrix for factorization 
-	clamped.SetData( m.GetNumRows(), m.GetNumColumns(), MATX_ALLOCA( m.GetNumRows() * m.GetNumColumns() ) );
-	diagonal.SetData( m.GetNumRows(), VECX_ALLOCA( m.GetNumRows() ) );
+	const int numRows = m.GetNumRows();
+	const int numCols = m.GetNumColumns();
+	OPENQ4_ALLOC16_SCRATCH( float, clampedBuf, ( ( static_cast<size_t>( numRows ) * static_cast<size_t>( numCols ) ) + 3 ) & ~static_cast<size_t>( 3 ) );
+	clamped.SetData( numRows, numCols, clampedBuf );
+	diagonal.SetData( numRows, VECX_ALLOCA( numRows ) );
+	struct MatrixUnpermuter {
+		idMatX &mat;
+		int *perm;
+		~MatrixUnpermuter() {
+			const int n = mat.GetNumRows();
+			for ( int r = 0; r < n; r++ ) {
+				int c;
+				for ( c = 0; c < n; c++ ) {
+					if ( perm[c] == r ) {
+						break;
+					}
+				}
+				if ( r != c && c < n ) {
+					mat.SwapColumns( r, c );
+					idSwap( perm[r], perm[c] );
+				}
+			}
+		}
+	} unpermuteGuard{ m, permuted };
 
 	// all unbounded variables are clamped
 	numClamped = numUnbounded;
@@ -759,18 +781,7 @@ bool idLCP_Square::Solve( const idMatX &o_m, idVecX &o_x, const idVecX &o_b, con
 		o_x[permuted[i]] = f[i];
 	}
 
-	// unpermute original matrix
-	for ( i = 0; i < m.GetNumRows(); i++ ) {
-		for ( j = 0; j < m.GetNumRows(); j++ ) {
-			if ( permuted[j] == i ) {
-				break;
-			}
-		}
-		if ( i != j ) {
-			m.SwapColumns( i, j );
-			idSwap( permuted[i], permuted[j] );
-		}
-	}
+	// original matrix is unpermuted by unpermuteGuard on return
 
 	return true;
 }
@@ -1350,8 +1361,30 @@ bool idLCP_Symmetric::Solve( const idMatX &o_m, idVecX &o_x, const idVecX &o_b, 
 	}
 
 	// sub matrix for factorization 
-	clamped.SetData( m.GetNumRows(), m.GetNumColumns(), MATX_ALLOCA( m.GetNumRows() * m.GetNumColumns() ) );
-	diagonal.SetData( m.GetNumRows(), VECX_ALLOCA( m.GetNumRows() ) );
+	const int numRows = m.GetNumRows();
+	const int numCols = m.GetNumColumns();
+	OPENQ4_ALLOC16_SCRATCH( float, clampedBuf, ( ( static_cast<size_t>( numRows ) * static_cast<size_t>( numCols ) ) + 3 ) & ~static_cast<size_t>( 3 ) );
+	clamped.SetData( numRows, numCols, clampedBuf );
+	diagonal.SetData( numRows, VECX_ALLOCA( numRows ) );
+	struct MatrixUnpermuter {
+		idMatX &mat;
+		int *perm;
+		~MatrixUnpermuter() {
+			const int n = mat.GetNumRows();
+			for ( int r = 0; r < n; r++ ) {
+				int c;
+				for ( c = 0; c < n; c++ ) {
+					if ( perm[c] == r ) {
+						break;
+					}
+				}
+				if ( r != c && c < n ) {
+					mat.SwapColumns( r, c );
+					idSwap( perm[r], perm[c] );
+				}
+			}
+		}
+	} unpermuteGuard{ m, permuted };
 	solveCache1.SetData( m.GetNumRows(), VECX_ALLOCA( m.GetNumRows() ) );
 	solveCache2.SetData( m.GetNumRows(), VECX_ALLOCA( m.GetNumRows() ) );
 
@@ -1553,18 +1586,7 @@ bool idLCP_Symmetric::Solve( const idMatX &o_m, idVecX &o_x, const idVecX &o_b, 
 		o_x[permuted[i]] = f[i];
 	}
 
-	// unpermute original matrix
-	for ( i = 0; i < m.GetNumRows(); i++ ) {
-		for ( j = 0; j < m.GetNumRows(); j++ ) {
-			if ( permuted[j] == i ) {
-				break;
-			}
-		}
-		if ( i != j ) {
-			m.SwapColumns( i, j );
-			idSwap( permuted[i], permuted[j] );
-		}
-	}
+	// original matrix is unpermuted by unpermuteGuard on return
 
 	return true;
 }

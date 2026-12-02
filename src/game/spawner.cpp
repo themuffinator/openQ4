@@ -274,7 +274,7 @@ idEntity *rvSpawner::GetSpawnPoint ( void ) {
 		}
 		
 		// Skip the spawn point because its currently visible?
-		if ( skipVisible && gameLocal.GetLocalPlayer()->CanSee ( spawnEnt, true ) ) {
+		if ( skipVisible && gameLocal.GetLocalPlayer() && gameLocal.GetLocalPlayer()->CanSee ( spawnEnt, true ) ) {
 			continue;
 		}
 

@@ -314,7 +314,10 @@ static void ClipOccluders( idVec4 *verts, glIndex_t *indexes, int numIndexes,
 										 idVec3 projectionOrigin ) {
 	int					numTris = numIndexes / 3;
 	int					i;
-	shadowTri_t			*tris = (shadowTri_t *)_alloca( numTris * sizeof( *tris ) );
+	if ( numTris <= 0 ) {
+		return;
+	}
+	OPENQ4_ALLOC16_SCRATCH( shadowTri_t, tris, numTris );
 	shadowTri_t			*tri;
 
 	common->Printf( "ClipOccluders: %i triangles\n", numTris );
@@ -428,6 +431,10 @@ static void OptimizeOutputTris( void ) {
 	numOutputTris = 0;
 	for ( checkGroup = optGroups ; checkGroup ; checkGroup = checkGroup->nextGroup ) {
 		for ( mapTri_t *mtri = checkGroup->triList ; mtri ; mtri = mtri->next ) {
+			if ( numOutputTris >= MAX_SHADOW_TRIS ) {
+				FreeOptimizeGroupList( optGroups );
+				common->Error( "OptimizeOutputTris: numOutputTris >= MAX_SHADOW_TRIS" );
+			}
 			shadowTri_t *tri = &outputTris[numOutputTris];
 			numOutputTris++;
 			tri->v[0] = mtri->v[0].xyz;
@@ -441,10 +448,12 @@ static void OptimizeOutputTris( void ) {
 //==================================================================================
 
 static int EdgeSort( const void *a,  const void *b ) {
-	if ( *(unsigned *)a < *(unsigned *)b ) {
+	const uint64_t ea = *static_cast<const uint64_t *>( a );
+	const uint64_t eb = *static_cast<const uint64_t *>( b );
+	if ( ea < eb ) {
 		return -1;
 	}
-	if ( *(unsigned *)a > *(unsigned *)b ) {
+	if ( ea > eb ) {
 		return 1;
 	}
 	return 0;
@@ -463,7 +472,7 @@ for all sil edges, but this will avoid the bulk of the checks.
 static void GenerateSilEdges( void ) {
 	int		i, j;
 
-	unsigned	*edges = (unsigned *)_alloca( (numOutputTris*3+1)*sizeof(*edges) );
+	OPENQ4_ALLOC16_SCRATCH( uint64_t, edges, numOutputTris * 3 + 1 );
 	int		numEdges = 0;
 
 	numSilEdges = 0;
@@ -485,19 +494,21 @@ static void GenerateSilEdges( void ) {
 				continue;		// degenerate
 			}
 			if ( v1 > v2 ) {
-				edges[numEdges] = ( v1 << 16 ) | ( v2 << 1 );
+				edges[numEdges] = ( static_cast<uint64_t>( static_cast<uint32_t>( v1 ) ) << 33 ) |
+					( static_cast<uint64_t>( static_cast<uint32_t>( v2 ) ) << 1 );
 			} else {
-				edges[numEdges] = ( v2 << 16 ) | ( v1 << 1 ) | 1;
+				edges[numEdges] = ( static_cast<uint64_t>( static_cast<uint32_t>( v2 ) ) << 33 ) |
+					( static_cast<uint64_t>( static_cast<uint32_t>( v1 ) ) << 1 ) | 1ULL;
 			}
 			numEdges++;
 		}
 	}
 
 	qsort( edges, numEdges, sizeof( edges[0] ), EdgeSort );
-	edges[numEdges] = -1;	// force the last to make an edge if no matched to previous
+	edges[numEdges] = ~0ULL;	// force the last to make an edge if no matched to previous
 
 	for ( i = 0 ; i < numEdges ; i++ ) {
-		if ( ( edges[i] ^ edges[i+1] ) == 1 ) {
+		if ( ( edges[i] ^ edges[i+1] ) == 1ULL ) {
 			// skip the next one, because we matched and
 			// removed both
 			i++;
@@ -505,12 +516,12 @@ static void GenerateSilEdges( void ) {
 		}
 		// this is an unmatched edge, so we need to generate a sil plane
 		int		v1, v2;
-		if ( edges[i] & 1 ) {
-			v2 = edges[i] >> 16;
-			v1 = ( edges[i] >> 1 ) & 0x7fff;
+		if ( edges[i] & 1ULL ) {
+			v2 = static_cast<int>( edges[i] >> 33 );
+			v1 = static_cast<int>( ( edges[i] >> 1 ) & 0xffffffffULL );
 		} else {
-			v1 = edges[i] >> 16;
-			v2 = ( edges[i] >> 1 ) & 0x7fff;
+			v1 = static_cast<int>( edges[i] >> 33 );
+			v2 = static_cast<int>( ( edges[i] >> 1 ) & 0xffffffffULL );
 		}
 
 		if ( numSilEdges == MAX_SIL_EDGES ) {
@@ -1138,15 +1149,22 @@ removes degenerate tris
 void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 	int		i;
 
+	if ( tri == NULL || tri->numVerts <= 0 ) {
+		return;
+	}
+
 	// unique all the verts
 	maxUniqued = tri->numVerts;
-	uniqued = (idVec3 *)_alloca( sizeof( *uniqued ) * maxUniqued );
+	OPENQ4_ALLOC16_SCRATCH( idVec3, uniquedScratch, maxUniqued );
+	uniqued = uniquedScratch;
 	numUniqued = 0;
 
-	glIndex_t	*remap = (glIndex_t *)_alloca( sizeof( *remap ) * tri->numVerts );
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, remap, tri->numVerts );
 
 	for ( i = 0 ; i < tri->numIndexes ; i++ ) {
 		if ( tri->indexes[i] >= tri->numVerts || tri->indexes[i] < 0 ) {
+			uniqued = NULL;
+			maxUniqued = 0;
 			common->Error( "CleanupOptimizedShadowTris: index out of range" );
 		}
 	}
@@ -1159,6 +1177,8 @@ void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 		tri->shadowVertexes[i].xyz.ToVec3() = uniqued[i];
 		tri->shadowVertexes[i].xyz[3] = 1;
 	}
+	uniqued = NULL;
+	maxUniqued = 0;
 
 	for ( i = 0 ; i < tri->numIndexes ; i++ ) {
 		tri->indexes[i] = remap[tri->indexes[i]];

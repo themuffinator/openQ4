@@ -104,7 +104,7 @@ private:
 	class ttReader {
 	public:
 						ttReader( const byte *base, int size ) : data( base ), length( size ), valid( true ) {}
-		bool			InRange( int offset, int count ) const { return offset >= 0 && count >= 0 && offset + count <= length; }
+		bool			InRange( int offset, int count ) const { return offset >= 0 && count >= 0 && offset <= length && count <= length - offset; }
 		byte			U8( int offset ) const;
 		unsigned short	U16( int offset ) const;
 		short			S16( int offset ) const;

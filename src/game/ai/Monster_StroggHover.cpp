@@ -1285,13 +1285,14 @@ bool rvMonsterStroggHover::MarkerPosValid ( void )
 		} else if ( GetEnemy()->IsType( idActor::GetClassType() ) ) {
 			enemyAct = static_cast<idActor*>(GetEnemy());
 		}
-		idEntity* hitEnt = gameLocal.entities[trace.c.entityNum];
+		idEntity* hitEnt = ( trace.fraction < 1.0f && trace.c.entityNum >= 0 && trace.c.entityNum < MAX_GENTITIES )
+			? gameLocal.entities[trace.c.entityNum] : NULL;
 		idActor* hitAct = NULL;
 		if ( hitEnt && hitEnt->IsType( idActor::GetClassType() ) ) {
 			hitAct = static_cast<idActor*>(hitEnt);
 		}
 		if ( trace.fraction >= 1.0f 
-			|| (enemyAct && enemyAct->IsInVehicle() && enemyAct->GetVehicleController().GetVehicle() == gameLocal.entities[trace.c.entityNum])
+			|| (enemyAct && enemyAct->IsInVehicle() && enemyAct->GetVehicleController().GetVehicle() == hitEnt)
 			|| (enemyVeh && hitAct && hitAct->IsInVehicle() && hitAct->GetVehicleController().GetVehicle() == enemyVeh) )
 		{//have a clear LOS to enemy
 			if ( PointReachableAreaNum( marker.GetEntity()->GetPhysics()->GetOrigin() ) )

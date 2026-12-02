@@ -4981,6 +4981,11 @@ is standing in. Ankle-deep lava is precisely the case this code exists for, so i
 ================
 */
 void rvBot::UpdateLiquidMovement( idPlayer *self, usercmd_t &cmd ) {
+	if ( !gameLocal.GetEntityClipWorld( self )->HasLiquidContents() ) {
+		surfacingForAir = false;
+		return;
+	}
+
 	const int feetLiquid = LiquidAtFeet();
 	if ( !feetLiquid ) {
 		surfacingForAir = false;
@@ -5118,10 +5123,17 @@ idVec3 rvBot::AvoidLiquidHazard( const idVec3 &moveDir ) const {
 		return moveDir;
 	}
 
+	// Fast-path maps that contain neither liquid volumes nor navmesh hazard volumes.
+	const bool hasLiquid = gameLocal.GetEntityClipWorld( self )->HasLiquidContents();
+	const bool hazardVolumes = navMesh.IsValid() && navMesh.NumHazards() > 0;
+	if ( !hasLiquid && !hazardVolumes ) {
+		return moveDir;
+	}
+
 	// already standing in it: escaping is UpdateLiquidMovement's job, and refusing to move here
 	// would only pin the bot in the hazard
 	const int hazardMask = CONTENTS_LAVA | CONTENTS_SLIME;
-	if ( LiquidAtFeet() & hazardMask ) {
+	if ( hasLiquid && ( LiquidAtFeet() & hazardMask ) ) {
 		return moveDir;
 	}
 
@@ -5133,23 +5145,24 @@ idVec3 rvBot::AvoidLiquidHazard( const idVec3 &moveDir ) const {
 	// whose liquid surface is recessed below the walkway lip (like mp/liquid_lab
 	// at -16u) are detected by probing down to the floor/pit beneath the step
 	// without piercing solid floors into rooms below.
-	const bool hazardVolumes = navMesh.IsValid() && navMesh.NumHazards() > 0;
 	const bool alreadyBurning = hazardVolumes && navMesh.IsHazardous( origin, true );
 	auto pointIsHazard = [&]( const idVec3 &sample ) -> bool {
-		if ( gameLocal.LiquidContentsAtPoint( sample + lift, self ) & hazardMask ) {
+		if ( hasLiquid && ( gameLocal.LiquidContentsAtPoint( sample + lift, self ) & hazardMask ) ) {
 			return true;
 		}
 		if ( hazardVolumes && !alreadyBurning && navMesh.IsHazardous( sample, true ) ) {
 			return true;
 		}
-		trace_t dropTrace;
-		gameLocal.TracePoint( self, dropTrace,
-			sample + idVec3( 0.0f, 0.0f, 8.0f ),
-			sample - idVec3( 0.0f, 0.0f, 24.0f ),
-			MASK_SOLID, self );
-		if ( dropTrace.endpos.z < sample.z - 1.0f &&
-			 ( gameLocal.LiquidContentsAtPoint( dropTrace.endpos + lift, self ) & hazardMask ) ) {
-			return true;
+		if ( hasLiquid ) {
+			trace_t dropTrace;
+			gameLocal.TracePoint( self, dropTrace,
+				sample + idVec3( 0.0f, 0.0f, 8.0f ),
+				sample - idVec3( 0.0f, 0.0f, 24.0f ),
+				MASK_SOLID, self );
+			if ( dropTrace.endpos.z < sample.z - 1.0f &&
+				 ( gameLocal.LiquidContentsAtPoint( dropTrace.endpos + lift, self ) & hazardMask ) ) {
+				return true;
+			}
 		}
 		return false;
 	};

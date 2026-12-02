@@ -612,6 +612,9 @@ ID_INLINE char &idStr::operator[]( int index ) {
 ID_INLINE void idStr::operator=( const idStr &text ) {
 	int l;
 
+	if ( this == &text ) {
+		return;
+	}
 	l = text.Length();
 	EnsureAlloced( idStrAllocationDetail::SaturatingAdd( static_cast<size_t>( l ), 1 ), false );
 	memcpy( data, text.data, l );

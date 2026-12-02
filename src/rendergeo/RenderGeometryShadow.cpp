@@ -1138,6 +1138,7 @@ void R_MakeShadowFrustums( idRenderLightLocal *light ) {
 			}
 
 			frust->numPlanes = 6;
+			frust->makeClippedPlanes = centerOutside;
 			frust->planes[5] = backPlane;
 			frust->planes[4] = backPlane;	// we don't really need the extra plane
 
@@ -1160,8 +1161,6 @@ void R_MakeShadowFrustums( idRenderLightLocal *light ) {
 						// use this plane instead of the edged plane
 						frust->planes[edge] = sidePlane;
 					}
-					// we can't guarantee a neighbor, so add sill planes at edge
-					light->shadowFrustums[ light->numShadowFrustums ].makeClippedPlanes = true;
 				}
 			}
 			light->numShadowFrustums++;

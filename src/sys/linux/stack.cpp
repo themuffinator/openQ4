@@ -85,9 +85,14 @@ Sys_GetCallStack
 ==================
 */
 void Sys_GetCallStack( address_t *callStack, const int callStackSize ) {
-	int i;
-	i = backtrace( (void **)callStack, callStackSize );	
-	while( i < callStackSize ) {
+	if ( callStack == NULL || callStackSize <= 0 ) {
+		return;
+	}
+	int i = backtrace( (void **)callStack, callStackSize );
+	if ( i < 0 ) {
+		i = 0;
+	}
+	while ( i < callStackSize ) {
 		callStack[i++] = 0;
 	}
 }
@@ -101,14 +106,30 @@ const char *	Sys_GetCallStackStr( const address_t *callStack, int callStackSize 
 	static char string[MAX_STRING_CHARS*2];
 	char **strings;
 	int i;
-	
-	strings = backtrace_symbols( (void **)callStack, callStackSize );
+
 	string[ 0 ] = '\0';
-	for ( i = 0; i < callStackSize; i++ ) {
-		idStr::snPrintf( string + strlen( string ), MAX_STRING_CHARS*2 - strlen( string ) - 1, "%s\n", strings[ i ] );
+	if ( callStack == NULL || callStackSize <= 0 ) {
+		return string;
+	}
+	strings = backtrace_symbols( (void **)callStack, callStackSize );
+	if ( strings == NULL ) {
+		return string;
+	}
+	size_t used = 0;
+	for ( i = 0; i < callStackSize && used + 1 < sizeof( string ); i++ ) {
+		const char *line = strings[ i ] != NULL ? strings[ i ] : "<unknown>";
+		const int written = idStr::snPrintf( string + used, static_cast<int>( sizeof( string ) - used ), "%s\n", line );
+		if ( written <= 0 ) {
+			break;
+		}
+		used += static_cast<size_t>( written );
+		if ( used >= sizeof( string ) ) {
+			used = sizeof( string ) - 1;
+			break;
+		}
 	}
 	free( strings );
-	return string;	
+	return string;
 }
 
 
@@ -119,10 +140,16 @@ Sys_GetCallStackStr
 */
 const char * Sys_GetCallStackCurStr( int depth ) {
 	address_t array[ 32 ];
-	size_t size;
-	
-	size = backtrace( (void **)array, Min( 32, depth ) );
-	return Sys_GetCallStackStr( array, (int)size );
+	const int clampedDepth = depth < 0 ? 0 : ( depth > 32 ? 32 : depth );
+	if ( clampedDepth == 0 ) {
+		return "";
+	}
+
+	const int size = backtrace( (void **)array, clampedDepth );
+	if ( size <= 0 ) {
+		return "";
+	}
+	return Sys_GetCallStackStr( array, size );
 }
 
 /*

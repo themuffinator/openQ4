@@ -6613,12 +6613,16 @@ void idPhysics_AF::DebugDraw( void ) {
 	idVec3 center;
 	idMat3 axis;
 
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+
 	if ( af_highlightConstraint.GetString()[0] ) {
 		constraint = GetConstraint( af_highlightConstraint.GetString() );
 		if ( constraint ) {
 			constraint->GetCenter( center );
-			axis = gameLocal.GetLocalPlayer()->viewAngles.ToMat3();
-			gameRenderWorld->DebugCone( colorYellow, center, (axis[2] - axis[1]) * 4.0f, 0.0f, 1.0f, 0 );
+			if ( localPlayer != NULL ) {
+				axis = localPlayer->viewAngles.ToMat3();
+				gameRenderWorld->DebugCone( colorYellow, center, (axis[2] - axis[1]) * 4.0f, 0.0f, 1.0f, 0 );
+			}
 
 			if ( af_showConstrainedBodies.GetBool() ) {
 				cvarSystem->SetCVarString( "cm_drawColor", colorCyan.ToString( 0 ) );
@@ -6663,26 +6667,29 @@ void idPhysics_AF::DebugDraw( void ) {
 		}
 	}
 
-	if ( af_showBodyNames.GetBool() ) {
+	if ( af_showBodyNames.GetBool() && localPlayer != NULL ) {
+		axis = localPlayer->viewAngles.ToMat3();
 		for ( i = 0; i < bodies.Num(); i++ ) {
 			body = bodies[i];
-			gameRenderWorld->DrawText( body->GetName().c_str(), body->GetWorldOrigin(), 0.08f, colorCyan, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
+			gameRenderWorld->DrawText( body->GetName().c_str(), body->GetWorldOrigin(), 0.08f, colorCyan, axis, 1 );
 		}
 	}
 
-	if ( af_showMass.GetBool() ) {
+	if ( af_showMass.GetBool() && localPlayer != NULL ) {
+		axis = localPlayer->viewAngles.ToMat3();
 		for ( i = 0; i < bodies.Num(); i++ ) {
 			body = bodies[i];
-			gameRenderWorld->DrawText( va( "\n%1.2f", 1.0f / body->GetInverseMass() ), body->GetWorldOrigin(), 0.08f, colorCyan, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
+			gameRenderWorld->DrawText( va( "\n%1.2f", 1.0f / body->GetInverseMass() ), body->GetWorldOrigin(), 0.08f, colorCyan, axis, 1 );
 		}
 	}
 
-	if ( af_showTotalMass.GetBool() ) {
-		axis = gameLocal.GetLocalPlayer()->viewAngles.ToMat3();
+	if ( af_showTotalMass.GetBool() && localPlayer != NULL && bodies.Num() > 0 ) {
+		axis = localPlayer->viewAngles.ToMat3();
 		gameRenderWorld->DrawText( va( "\n%1.2f", totalMass ), bodies[0]->GetWorldOrigin() + axis[2] * 8.0f, 0.15f, colorCyan, axis, 1 );
 	}
 
-	if ( af_showInertia.GetBool() ) {
+	if ( af_showInertia.GetBool() && localPlayer != NULL ) {
+		axis = localPlayer->viewAngles.ToMat3();
 		for ( i = 0; i < bodies.Num(); i++ ) {
 			body = bodies[i];
 			idMat3 &I = body->inertiaTensor;
@@ -6690,7 +6697,7 @@ void idPhysics_AF::DebugDraw( void ) {
 										I[0].x, I[0].y, I[0].z,
 										I[1].x, I[1].y, I[1].z,
 										I[2].x, I[2].y, I[2].z ),
-										body->GetWorldOrigin(), 0.05f, colorCyan, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
+										body->GetWorldOrigin(), 0.05f, colorCyan, axis, 1 );
 		}
 	}
 
@@ -6713,17 +6720,18 @@ void idPhysics_AF::DebugDraw( void ) {
 		}
 	}
 
-	if ( af_showConstraintNames.GetBool() ) {
+	if ( af_showConstraintNames.GetBool() && localPlayer != NULL ) {
+		axis = localPlayer->viewAngles.ToMat3();
 		for ( i = 0; i < primaryConstraints.Num(); i++ ) {
 			constraint = primaryConstraints[i];
 			constraint->GetCenter( center );
-			gameRenderWorld->DrawText( constraint->GetName().c_str(), center, 0.08f, colorCyan, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
+			gameRenderWorld->DrawText( constraint->GetName().c_str(), center, 0.08f, colorCyan, axis, 1 );
 		}
 		if ( !af_showPrimaryOnly.GetBool() ) {
 			for ( i = 0; i < auxiliaryConstraints.Num(); i++ ) {
 				constraint = auxiliaryConstraints[i];
 				constraint->GetCenter( center );
-				gameRenderWorld->DrawText( constraint->GetName().c_str(), center, 0.08f, colorCyan, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
+				gameRenderWorld->DrawText( constraint->GetName().c_str(), center, 0.08f, colorCyan, axis, 1 );
 			}
 		}
 	}

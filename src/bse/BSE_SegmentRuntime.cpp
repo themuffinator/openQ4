@@ -640,13 +640,13 @@ void rvSegment::AddToParticleCount(rvBSE* effect, int count, int loopCount, floa
 
 	// ValidateSpawnRates keeps a trail's interval at 0.002s or more; the clamp only
 	// guards a trail name that resolves to a segment with no spawn rate.
-	const int mult = static_cast<int>(ceilf((duration + BSE_FUTURE) / Max(BSE_TIME_EPSILON, mSecondsPerParticle.y))) + 1;
-	mLoopParticleCount += loopCount * mult;
-	mParticleCount += count * mult;
+	const int64_t mult = static_cast<int64_t>(ceilf((duration + BSE_FUTURE) / Max(BSE_TIME_EPSILON, mSecondsPerParticle.y))) + 1;
+	const int64_t particleCap = static_cast<int64_t>(GetSegmentParticleCap());
+	const int64_t nextLoop = static_cast<int64_t>(mLoopParticleCount) + static_cast<int64_t>(loopCount) * mult;
+	const int64_t nextCount = static_cast<int64_t>(mParticleCount) + static_cast<int64_t>(count) * mult;
 
-	const int particleCap = GetSegmentParticleCap();
-	mParticleCount = idMath::ClampInt(0, particleCap, mParticleCount);
-	mLoopParticleCount = idMath::ClampInt(0, particleCap, mLoopParticleCount);
+	mParticleCount = static_cast<int>(idMath::ClampInt(0, static_cast<int>(particleCap), static_cast<int>(Min(nextCount, particleCap))));
+	mLoopParticleCount = static_cast<int>(idMath::ClampInt(0, static_cast<int>(particleCap), static_cast<int>(Min(nextLoop, particleCap))));
 }
 
 void rvSegment::CalcTrailCounts(rvBSE* effect, rvSegmentTemplate* st, rvParticleTemplate* pt, float duration) {

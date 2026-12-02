@@ -139,6 +139,16 @@ static void Posix_WriteSignalNumber( int value ) {
 	Posix_WriteSignalText( buffer + pos );
 }
 
+static void Posix_AppendBounded( char *dst, size_t dstSize, size_t &used, const char *src ) {
+	if ( dst == NULL || dstSize == 0 || src == NULL ) {
+		return;
+	}
+	while ( *src != '\0' && used + 1 < dstSize ) {
+		dst[ used++ ] = *src++;
+	}
+	dst[ used ] = '\0';
+}
+
 /*
 ================
 Posix_ClearSigs
@@ -148,6 +158,7 @@ void Posix_ClearSigs( ) {
 	struct sigaction action;
 	
 	/* Set up the structure */
+	memset( &action, 0, sizeof( action ) );
 	action.sa_handler = SIG_DFL;
 	sigemptyset( &action.sa_mask );
 	action.sa_flags = 0;
@@ -177,6 +188,7 @@ sig_handler
 static void sig_handler( int signum, siginfo_t *info, void *context ) {
 	(void)info;
 	(void)context;
+	const int savedErrno = errno;
 
 	const posixSignalRoute_t *route = Posix_FindSignalRoute( signum );
 	if ( route != NULL && route->graceful ) {
@@ -184,6 +196,7 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 		Posix_WriteSignalText( "openQ4: received " );
 		Posix_WriteSignalText( route->name );
 		Posix_WriteSignalText( ", requesting shutdown\n" );
+		errno = savedErrno;
 		return;
 	}
 
@@ -226,12 +239,14 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 	// bundles capture signal deaths. Pure memory ops plus the raw
 	// open/write/close appender keep this async-signal-safe.
 	char breadcrumb[ 448 ];
-	strcpy( breadcrumb, "fatal signal " );
-	strcat( breadcrumb, Posix_SignalName( signum ) );
-	strcat( breadcrumb, "; last renderer startup phase: " );
-	strcat( breadcrumb, Posix_RendererStartupPhaseName() );
-	strcat( breadcrumb, "; last game module phase: " );
-	strcat( breadcrumb, Com_GameModuleLoadPhaseSignalName() );
+	size_t breadcrumbLen = 0;
+	breadcrumb[ 0 ] = '\0';
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, "fatal signal " );
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, Posix_SignalName( signum ) );
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, "; last renderer startup phase: " );
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, Posix_RendererStartupPhaseName() );
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, "; last game module phase: " );
+	Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, Com_GameModuleLoadPhaseSignalName() );
 	Posix_AppendFatalBreadcrumbRaw( breadcrumb );
 
 	// Its own line so the fatal message keeps a bounded stack buffer of its own;
@@ -239,9 +254,10 @@ static void sig_handler( int signum, siginfo_t *info, void *context ) {
 	// untruncated text has already gone to stderr above.
 	if ( fatalError[0] != '\0' ) {
 		char fatalBreadcrumb[ 512 ];
-		strcpy( fatalBreadcrumb, "fatal error being reported: " );
-		strncat( fatalBreadcrumb, fatalError,
-			sizeof( fatalBreadcrumb ) - strlen( fatalBreadcrumb ) - 1 );
+		size_t fatalBreadcrumbLen = 0;
+		fatalBreadcrumb[ 0 ] = '\0';
+		Posix_AppendBounded( fatalBreadcrumb, sizeof( fatalBreadcrumb ), fatalBreadcrumbLen, "fatal error being reported: " );
+		Posix_AppendBounded( fatalBreadcrumb, sizeof( fatalBreadcrumb ), fatalBreadcrumbLen, fatalError );
 		Posix_AppendFatalBreadcrumbRaw( fatalBreadcrumb );
 	}
 
@@ -285,6 +301,7 @@ void Posix_InitSigs( ) {
 #endif
 	
 	/* Set up the structure */
+	memset( &action, 0, sizeof( action ) );
 	action.sa_sigaction = sig_handler;
 	sigemptyset( &action.sa_mask );
 	action.sa_flags = SA_SIGINFO;

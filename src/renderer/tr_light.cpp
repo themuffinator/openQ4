@@ -2685,13 +2685,6 @@ static void R_AddOptimizedPrelightShadows( viewLight_t *vLight ) {
 	}
 
 	idRenderLightLocal *light = vLight->lightDef;
-	if ( !R_IsUsablePrelightModel( prelightModel ) ) {
-		common->DWarning( "R_AddOptimizedPrelightShadows: discarding stale prelight model pointer for lightDef %d", light->index );
-		light->parms.prelightModel = NULL;
-		vLight->shadowMapIncompleteMapMask |=
-			vLight->shadowMapPrelightMapMissingMask;
-		return;
-	}
 	light->parms.prelightModel = prelightModel;
 
 	if ( !prelightModel->NumSurfaces() ) {

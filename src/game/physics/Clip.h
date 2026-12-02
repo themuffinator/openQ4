@@ -109,6 +109,8 @@ private:
 	int						renderModelHandle;		// render model def handle
 
 	struct clipLink_s *		clipLinks;				// links into sectors
+	idClip *				linkedClipWorld;		// clip world this model is linked into (runtime only)
+	bool					countedAsLiquid;		// true while counted in linkedClipWorld->waterClipModelCount
 	int						touchCount;
 
 	void					Init( void );			// initialize
@@ -304,6 +306,7 @@ public:
 
 	const idBounds &		GetWorldBounds( void ) const;
 	idCollisionModel *		GetWorldCollisionModel( void ) const { return world; }
+	bool					HasLiquidContents( void ) const { return worldHasLiquid || ( waterClipModelCount > 0 ); }
 
 // RAVEN BEGIN
 // ddynerman: change to static
@@ -343,6 +346,9 @@ private:
 	struct clipSector_s *	clipSectors;
 	idCollisionModel *		world;
 	idBounds				worldBounds;
+	int						worldContents;
+	int						waterClipModelCount;
+	bool					worldHasLiquid;
 	idClipModel				temporaryClipModel;
 
 	mutable int				touchCount;

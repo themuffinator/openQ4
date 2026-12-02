@@ -1802,8 +1802,8 @@ rvDeclGuide::RemoveOuterBracing
 */
 void rvDeclGuide::RemoveOuterBracing( void ) {
 	const int closeBrace = mDefinition.Last( '}' );
-	if ( closeBrace > 0 ) {
-		mDefinition = mDefinition.Left( closeBrace - 1 );
+	if ( closeBrace >= 0 ) {
+		mDefinition = mDefinition.Left( closeBrace );
 	}
 
 	const int openBrace = mDefinition.Find( '{' );
@@ -2684,7 +2684,10 @@ void idDeclManagerLocal::WriteDecls( idFile *file, idDeclFile *declFile, const i
 
 		idStr declText;
 		BuildPackedDeclText( decl, declText );
-		int linearIndex = linearLists[(int)decl->type].FindIndex( decl );
+		const idList<idDeclLocal*> &typeList = linearLists[(int)decl->type];
+		int linearIndex = ( decl->index >= 0 && decl->index < typeList.Num() && typeList[decl->index] == decl )
+			? decl->index
+			: typeList.FindIndex( decl );
 		if ( linearIndex < 0 ) {
 			linearIndex = decl->index;
 		}
@@ -2756,7 +2759,6 @@ idDeclManagerLocal::GetChecksum
 */
 int idDeclManagerLocal::GetChecksum( void ) const {
 	int i, j, total, num;
-	int *checksumData;
 
 	// get the total number of decls
 	total = 0;
@@ -2765,7 +2767,7 @@ int idDeclManagerLocal::GetChecksum( void ) const {
 	}
 
 	const int checksumCapacity = total > 0 ? total * 2 : 2;
-	checksumData = (int *) _alloca16( checksumCapacity * sizeof( int ) );
+	OPENQ4_ALLOC16_SCRATCH( int, checksumData, checksumCapacity );
 
 	total = 0;
 	for ( i = 0; i < DECL_MAX_TYPES; i++ ) {

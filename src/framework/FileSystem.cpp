@@ -1690,7 +1690,7 @@ private:
 	// a file at osPath was written, created or removed: drop its directory's
 	// listing, when that directory is one the cache keeps
 	void					ForgetOSListingFor( const char *osPath );
-	bool					ResolveCaseInsensitiveOSPath( const char *path, idStr &resolvedPath, bool finalSegmentIsFile );
+	bool					ResolveCaseInsensitiveOSPath( const char *path, idStr &resolvedPath, bool finalSegmentIsFile, bool *outExists = NULL );
 	int						HashFileName( const char *fname ) const;
 	int						ListOSFiles( const char *directory, const char *extension, idStrList &list );
 	FILE *					OpenOSFile( const char *name, const char *mode, idStr *caseSensitiveName = NULL );
@@ -2287,7 +2287,8 @@ FILE *idFileSystemLocal::OpenOSFile( const char *fileName, const char *mode, idS
 	fp = fopen( fileName, mode );
 	if ( !fp && fs_caseSensitiveOS.GetBool() ) {
 		idStr resolvedFileName;
-		if ( ResolveCaseInsensitiveOSPath( fileName, resolvedFileName, true ) ) {
+		bool resolvedExists = false;
+		if ( ResolveCaseInsensitiveOSPath( fileName, resolvedFileName, true, &resolvedExists ) ) {
 			fp = fopen( resolvedFileName, mode );
 			if ( fp ) {
 				if ( caseSensitiveName ) {
@@ -2301,6 +2302,9 @@ FILE *idFileSystemLocal::OpenOSFile( const char *fileName, const char *mode, idS
 			} else {
 				common->Warning( "idFileSystemLocal::OpenFileRead: fs_caseSensitiveOS 1 resolved %s to %s but could not open it", fileName, resolvedFileName.c_str() );
 			}
+		}
+		if ( !resolvedExists ) {
+			return NULL;
 		}
 
 		fpath = fileName;
@@ -2602,7 +2606,10 @@ bool idFileSystemLocal::FindCaseInsensitiveOSPathEntry( const char *directory, c
 idFileSystemLocal::ResolveCaseInsensitiveOSPath
 ===================
 */
-bool idFileSystemLocal::ResolveCaseInsensitiveOSPath( const char *path, idStr &resolvedPath, bool finalSegmentIsFile ) {
+bool idFileSystemLocal::ResolveCaseInsensitiveOSPath( const char *path, idStr &resolvedPath, bool finalSegmentIsFile, bool *outExists ) {
+	if ( outExists != NULL ) {
+		*outExists = false;
+	}
 	if ( !path ) {
 		resolvedPath.Clear();
 		return false;
@@ -2683,6 +2690,9 @@ bool idFileSystemLocal::ResolveCaseInsensitiveOSPath( const char *path, idStr &r
 	}
 
 	ReplaceSeparators( resolvedPath );
+	if ( outExists != NULL ) {
+		*outExists = true;
+	}
 	return changed;
 }
 

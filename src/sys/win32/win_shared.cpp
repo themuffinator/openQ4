@@ -209,6 +209,7 @@ bool Sys_ResolveDriveProbePath( const char *path, char *resolvedPath, size_t res
 #endif
 
 #include <stdint.h>
+#include <mutex>
 
 /*
 ================
@@ -216,17 +217,14 @@ Sys_Milliseconds
 ================
 */
 int Sys_Milliseconds(void) {
-	int sys_curtime;
-	static int sys_timeBase;
-	static bool	initialized = false;
+	static std::once_flag initFlag;
+	static DWORD sys_timeBase = 0;
 
-	if (!initialized) {
+	std::call_once( initFlag, []() {
 		sys_timeBase = timeGetTime();
-		initialized = true;
-	}
-	sys_curtime = timeGetTime() - sys_timeBase;
+	} );
 
-	return sys_curtime;
+	return static_cast<int>( timeGetTime() - sys_timeBase );
 }
 
 /*
@@ -235,14 +233,27 @@ Sys_Microseconds
 ========================
 */
 uint64_t Sys_Microseconds(void) {
-	static uint64_t ticksPerMicrosecondTimes1024 = 0;
+	static std::once_flag freqFlag;
+	static uint64_t freq = 0;
 
-	if (ticksPerMicrosecondTimes1024 == 0) {
-		ticksPerMicrosecondTimes1024 = ((uint64_t)Sys_ClockTicksPerSecond() << 10) / 1000000;
-		assert(ticksPerMicrosecondTimes1024 > 0);
+	std::call_once( freqFlag, []() {
+		LARGE_INTEGER li;
+		if ( QueryPerformanceFrequency( &li ) && li.QuadPart > 0 ) {
+			freq = static_cast<uint64_t>( li.QuadPart );
+		}
+	} );
+
+	if ( freq == 0 ) {
+		return static_cast<uint64_t>( static_cast<uint32_t>( Sys_Milliseconds() ) ) * 1000ULL;
 	}
 
-	return ((uint64_t)((int64_t)Sys_GetClockTicks() << 10)) / ticksPerMicrosecondTimes1024;
+	LARGE_INTEGER counter;
+	if ( !QueryPerformanceCounter( &counter ) || counter.QuadPart < 0 ) {
+		return 0;
+	}
+
+	const uint64_t ticks = static_cast<uint64_t>( counter.QuadPart );
+	return ( ticks / freq ) * 1000000ULL + ( ( ticks % freq ) * 1000000ULL ) / freq;
 }
 
 

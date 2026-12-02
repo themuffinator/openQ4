@@ -67,7 +67,7 @@ ID_INLINE void idVectorSet<type,dimension>::Init( const type &mins, const type &
 
 	for ( i = 0; i < dimension; i++ ) {
 		boxSize = ( maxs[i] - mins[i] ) / (float) boxHashSize;
-		boxInvSize[i] = 1.0f / boxSize;
+		boxInvSize[i] = ( boxSize > 0.0f ) ? ( 1.0f / boxSize ) : 0.0f;
 		boxHalfSize[i] = boxSize * 0.5f;
 	}
 }
@@ -144,7 +144,7 @@ public:
 							idVectorSubset( const type &mins, const type &maxs, const int boxHashSize, const int initialSize );
 
 							// returns total size of allocated memory
-	size_t					Allocated( void ) const { return idList<type>::Allocated() + hash.Allocated(); }
+	size_t					Allocated( void ) const { return hash.Allocated(); }
 							// returns total size of allocated memory including size of type
 	size_t					Size( void ) const { return sizeof( *this ) + Allocated(); }
 
@@ -189,14 +189,13 @@ ID_INLINE void idVectorSubset<type,dimension>::Init( const type &mins, const typ
 
 	for ( i = 0; i < dimension; i++ ) {
 		boxSize = ( maxs[i] - mins[i] ) / (float) boxHashSize;
-		boxInvSize[i] = 1.0f / boxSize;
+		boxInvSize[i] = ( boxSize > 0.0f ) ? ( 1.0f / boxSize ) : 0.0f;
 		boxHalfSize[i] = boxSize * 0.5f;
 	}
 }
 
 template< class type, int dimension >
 ID_INLINE void idVectorSubset<type,dimension>::Clear( void ) {
-	idList<type>::Clear();
 	hash.Clear();
 }
 

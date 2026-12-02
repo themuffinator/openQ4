@@ -81,6 +81,7 @@ bool idDeclSkin::Parse( const char *text, const int textLength, bool noCaching )
 	src.SkipUntilString( "{" );
 
 	associatedModels.Clear();
+	mappings.Clear();
 
 	while (1) {
 		if ( !src.ReadToken( &token ) ) {
@@ -134,7 +135,7 @@ bool idDeclSkin::Parse( const char *text, const int textLength, bool noCaching )
 	}
 
 	(void)noCaching;
-	return false;
+	return true;
 }
 
 /*

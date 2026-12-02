@@ -411,12 +411,12 @@ void idBounds::FromPointRotation( const idVec3 &point, const idRotation &rotatio
 		(*this) = BoundsForPointRotation( point, rotation );
 	}
 	else {
-
-		radius = ( point - rotation.GetOrigin() ).Length();
+		const idVec3 &rotOrigin = rotation.GetOrigin();
+		radius = ( point - rotOrigin ).Length();
 
 		// FIXME: these bounds are usually way larger
-		b[0].Set( -radius, -radius, -radius );
-		b[1].Set( radius, radius, radius );
+		b[0].Set( rotOrigin.x - radius, rotOrigin.y - radius, rotOrigin.z - radius );
+		b[1].Set( rotOrigin.x + radius, rotOrigin.y + radius, rotOrigin.z + radius );
 	}
 }
 
@@ -444,13 +444,14 @@ void idBounds::FromBoundsRotation( const idBounds &bounds, const idVec3 &origin,
 		}
 	}
 	else {
-
-		point = (bounds[1] - bounds[0]) * 0.5f;
-		radius = (bounds[1] - point).Length() + (point - rotation.GetOrigin()).Length();
+		const idVec3 &rotOrigin = rotation.GetOrigin();
+		const idVec3 center = bounds.GetCenter() * axis + origin;
+		const float halfDiag = ( bounds[1] - bounds[0] ).Length() * 0.5f;
+		radius = halfDiag + ( center - rotOrigin ).Length();
 
 		// FIXME: these bounds are usually way larger
-		b[0].Set( -radius, -radius, -radius );
-		b[1].Set( radius, radius, radius );
+		b[0].Set( rotOrigin.x - radius, rotOrigin.y - radius, rotOrigin.z - radius );
+		b[1].Set( rotOrigin.x + radius, rotOrigin.y + radius, rotOrigin.z + radius );
 	}
 }
 

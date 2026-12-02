@@ -995,7 +995,7 @@ void idLight::Think( void ) {
 
 // RAVEN BEGIN
 // bdube: gui controlled lights		
-		if ( lightGUI ) {
+		if ( lightGUI && lightGUI->GetRenderEntity() && lightGUI->GetRenderEntity()->gui[0] ) {
 			SetColor ( lightGUI->GetRenderEntity()->gui[0]->GetLightColor ( ) );
 		}
 // RAVEN END

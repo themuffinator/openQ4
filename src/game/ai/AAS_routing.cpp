@@ -377,7 +377,7 @@ void idAASLocal::RemoveRoutingCacheUsingArea( int areaNum ) {
 		// remove all the cache in the cluster the area is in
 		DeleteClusterCache( clusterNum );
 	}
-	else {
+	else if ( clusterNum < 0 ) {
 		// if this is a portal remove all cache in both the front and back cluster
 		DeleteClusterCache( file->GetPortal( -clusterNum ).clusters[0] );
 		DeleteClusterCache( file->GetPortal( -clusterNum ).clusters[1] );
@@ -1395,6 +1395,14 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 					(unsigned int)AreaTravelTime( curUpdate->areaNum, curUpdate->start, reach->start ) +
 					(unsigned int)reach->travelTime;
 
+			// Early-out before normalizing/projecting when the base travel time
+			// (before any non-negative target-proximity penalty) is already beaten.
+			const unsigned short baseT = SaturatingTravelTime( t32 );
+			if ( ( bestTravelTime && baseT >= bestTravelTime ) ||
+				 ( goalAreaTravelTimes[nextAreaNum] && baseT >= goalAreaTravelTimes[nextAreaNum] ) ) {
+				continue;
+			}
+
 			// project target origin onto movement vector through the area
 			v1 = reach->end - curUpdate->start;
 			v1.Normalize();
@@ -1449,12 +1457,12 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 			}
 
 			// If outside of max distance skip this area without tainting parent state
-			idVec3 point = origin;
-			float  areaDist;
-			file->PushPointIntoAreaNum ( nextAreaNum, point );
-			areaDist = (origin-point).LengthFast();
-			if ( maxDistance > 0.0f && areaDist > maxDistance ) {
-				continue;
+			if ( maxDistance > 0.0f ) {
+				idVec3 point = origin;
+				file->PushPointIntoAreaNum ( nextAreaNum, point );
+				if ( (origin - point).LengthSqr() > Square( maxDistance ) ) {
+					continue;
+				}
 			}
 
 			nextUpdate = &areaUpdate[nextAreaNum];

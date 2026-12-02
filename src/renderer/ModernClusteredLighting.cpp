@@ -2392,6 +2392,28 @@ static void R_ModernClusteredLighting_BinSpecularProbes( rendererClusteredLighti
 		const float projOffsetX = grid.viewDef != NULL ? grid.viewDef->projectionMatrix[8] : 0.0f;
 		const float projOffsetY = grid.viewDef != NULL ? grid.viewDef->projectionMatrix[9] : 0.0f;
 
+		// Precompute per-slice depth and per-tile NDC coordinates once per grid
+		// rather than evaluating exp() and affine transforms inside the triple
+		// loop for every probe.
+		idList<float> sliceCenterZ;
+		sliceCenterZ.SetNum( Max( 1, grid.sliceCountZ ), false );
+		for ( int z = 0; z < grid.sliceCountZ; ++z ) {
+			const float sliceFraction = ( static_cast<float>( z ) + 0.5f ) * invSlices;
+			sliceCenterZ[z] = nearZ * std::exp( logRatio * sliceFraction );
+		}
+		idList<float> tileCoordY;
+		tileCoordY.SetNum( Max( 1, grid.tileCountY ), false );
+		for ( int y = 0; y < grid.tileCountY; ++y ) {
+			const float ndcY = ( static_cast<float>( y ) + 0.5f ) * invTilesY * 2.0f - 1.0f;
+			tileCoordY[y] = hasProjY ? ( ndcY + projOffsetY ) * invProjY : 0.0f;
+		}
+		idList<float> tileCoordX;
+		tileCoordX.SetNum( Max( 1, grid.tileCountX ), false );
+		for ( int x = 0; x < grid.tileCountX; ++x ) {
+			const float ndcX = ( static_cast<float>( x ) + 0.5f ) * invTilesX * 2.0f - 1.0f;
+			tileCoordX[x] = hasProjX ? ( ndcX + projOffsetX ) * -invProjX : 0.0f;
+		}
+
 		for ( int localProbeIndex = 0; localProbeIndex < grid.probeCount; ++localProbeIndex ) {
 			const int probeIndex = grid.firstProbe + localProbeIndex;
 			if ( probeIndex < 0 || probeIndex >= rg_clusteredLightingFrame.probeCount ) {
@@ -2407,21 +2429,16 @@ static void R_ModernClusteredLighting_BinSpecularProbes( rendererClusteredLighti
 			const float origin[3] = { probe.cameraOrigin.x, probe.cameraOrigin.y, probe.cameraOrigin.z };
 			const float blendDistance = probe.radius * probe.blendFraction;
 			for ( int z = sliceMinZ; z <= sliceMaxZ; ++z ) {
-				const float sliceFraction = ( static_cast<float>( z ) + 0.5f ) * invSlices;
-				const float centerZ = nearZ * std::exp( logRatio * sliceFraction );
-				const float negZInvProjX = -centerZ * invProjX;
-				const float zInvProjY = centerZ * invProjY;
+				const float centerZ = sliceCenterZ[z];
 				for ( int y = tileMinY; y <= tileMaxY; ++y ) {
-					const float ndcY = ( static_cast<float>( y ) + 0.5f ) * invTilesY * 2.0f - 1.0f;
-					const float centerY = hasProjY ? ( ndcY + projOffsetY ) * zInvProjY : 0.0f;
+					const float centerY = tileCoordY[y] * centerZ;
 					for ( int x = tileMinX; x <= tileMaxX; ++x ) {
 						const int clusterIndex = R_ModernClusteredLighting_ClusterIndex( grid, x, y, z );
 						if ( clusterIndex < 0 || clusterIndex >= rg_clusteredLightingFrame.clusterCount ) {
 							continue;
 						}
-						const float ndcX = ( static_cast<float>( x ) + 0.5f ) * invTilesX * 2.0f - 1.0f;
 						const float center[3] = {
-							hasProjX ? ( ndcX + projOffsetX ) * negZInvProjX : 0.0f,
+							tileCoordX[x] * centerZ,
 							centerY,
 							centerZ
 						};

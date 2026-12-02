@@ -364,10 +364,14 @@ Frees all references and lit surfaces from the light
 void R_FreeLightDefDerivedData( idRenderLightLocal *ldef ) {
 	areaReference_t	*lref, *nextRef;
 
-	// rmove any portal fog references
-	for ( doublePortal_t *dp = ldef->foggedPortals ; dp ; dp = dp->nextFoggedPortal ) {
+	// remove any portal fog references
+	doublePortal_t *nextDp = NULL;
+	for ( doublePortal_t *dp = ldef->foggedPortals ; dp ; dp = nextDp ) {
+		nextDp = dp->nextFoggedPortal;
 		dp->fogLight = NULL;
+		dp->nextFoggedPortal = NULL;
 	}
+	ldef->foggedPortals = NULL;
 
 	// free all the interactions
 	while ( ldef->firstInteraction != NULL ) {

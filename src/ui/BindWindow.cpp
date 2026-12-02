@@ -53,7 +53,9 @@ idBindWindow::idBindWindow(idUserInterfaceLocal *g) : idWindow(g) {
 }
 
 idBindWindow::~idBindWindow() {
-
+	if ( gui != NULL ) {
+		gui->ClearBindHandler( this );
+	}
 }
 
 

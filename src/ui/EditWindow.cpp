@@ -49,7 +49,7 @@ static int openQ4_EditWindowEscapeLength( const char *text ) {
 
 bool idEditWindow::ParseInternalVar( const char *_name, idParser *src ) {
 	if ( idStr::Icmp( _name, "maxchars" ) == 0) {
-		maxChars = src->ParseInt();
+		maxChars = Max( 0, src->ParseInt() );
 		return true;
 	}
 	if ( idStr::Icmp( _name, "numeric" ) == 0) {
@@ -302,7 +302,7 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 		}
 
 		if ( key == 'h' - 'a' + 1 || key == K_BACKSPACE ) {	// ctrl-h is backspace
-   			if ( cursorPos > 0 ) {
+   			if ( cursorPos > 0 && len > 0 ) {
 				if ( cursorPos >= len ) {
 					buffer[len - 1] = 0;
 					cursorPos = len - 1;

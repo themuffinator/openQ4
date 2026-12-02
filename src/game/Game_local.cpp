@@ -4680,7 +4680,9 @@ pvsHandle_t idGameLocal::GetClientPVS( idPlayer *player, pvsType_t type ) {
 	} else if ( camera ) {
 		return pvs.SetupCurrentPVS( camera->GetPVSAreas(), camera->GetNumPVSAreas() );
 	} else {
-		if ( player->spectating && player->spectator != player->entityNumber && entities[ player->spectator ] ) {
+		if ( player->spectating && player->spectator != player->entityNumber &&
+			 player->spectator >= 0 && player->spectator < MAX_CLIENTS &&
+			 entities[ player->spectator ] && entities[ player->spectator ]->IsType( idPlayer::GetClassType() ) ) {
 			player = static_cast<idPlayer*>( entities[ player->spectator ] );
 		}
 		return pvs.SetupCurrentPVS( player->GetPVSAreas(), player->GetNumPVSAreas() );
@@ -4997,12 +4999,13 @@ void idGameLocal::SortActiveEntityList( void ) {
 		for ( ent = activeEntities.Next(); ent != NULL; ent = next_ent ) {
 			next_ent = ent->activeNode.Next();
 			for ( part = ent->GetBindMaster ( ); part; part = part->GetBindMaster ( ) ) {
+				if ( !part->IsActive() ) {
+					continue;
+				}
 				// Ensure we dont rerun the whole active entity list if our cached next_ent is one 
 				// of the entities we are moving
 				if ( next_ent == part ) {
 					next_ent = next_ent->activeNode.Next();
-					part = ent->GetBindMaster ( );
-					continue;
 				}
 				part->activeNode.Remove();
 				part->activeNode.AddToFront( activeEntities );												

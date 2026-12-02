@@ -191,7 +191,8 @@ void rvStatWindow::SetupStatWindow( idUserInterface* hud, bool useSpectator ) {
 	}
 
 	statHud->SetStateInt( "gametype", gameLocal.gameType );
-	statHud->SetStateInt( "playerteam", gameLocal.GetLocalPlayer()->team );
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	statHud->SetStateInt( "playerteam", localPlayer ? localPlayer->team : TEAM_NONE );
 
 	statHud->StateChanged ( gameLocal.time );
 
@@ -324,7 +325,8 @@ void rvStatWindow::SelectPlayer( int clientNum ) {
 	int score = gameLocal.IsTeamGame() ? (gameLocal.mpGame.GetTeamScore( clientNum ) + gameLocal.mpGame.GetScore( clientNum )): gameLocal.mpGame.GetScore( clientNum );
 	statHud->SetStateString( "stat_score", va( "%d", score ) );
 
-	if( gameLocal.GetLocalPlayer()->IsFriend( clientNum ) ) {
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	if( localPlayer && localPlayer->IsFriend( clientNum ) ) {
 		// remove friend label
 		statHud->SetStateString( "friend_button", common->GetLocalizedString( "#str_200249" ) );
 	} else {
@@ -332,7 +334,7 @@ void rvStatWindow::SelectPlayer( int clientNum ) {
 		statHud->SetStateString( "friend_button", common->GetLocalizedString( "#str_200248" ) );
 	}
 
-	if( gameLocal.GetLocalPlayer()->IsPlayerMuted( clientNum ) ) {
+	if( localPlayer && localPlayer->IsPlayerMuted( clientNum ) ) {
 		// unmute label
 		statHud->SetStateString( "mute_button", common->GetLocalizedString( "#str_200251" ) );
 	} else {

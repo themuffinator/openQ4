@@ -2179,7 +2179,9 @@ bool idRenderModelStatic::ConvertASEToModelSurfaces( const struct aseModel_s *as
 	// the modeling programs can save out multiple surfaces with a common
 	// material, but we would like to mege them together where possible
 	// meaning that this->NumSurfaces() <= ase->objects.currentElements
-	mergeTo = (int *)_alloca( ase->objects.Num() * sizeof( *mergeTo ) ); 
+	idList<int> mergeToStorage;
+	mergeToStorage.SetNum( ase->objects.Num() );
+	mergeTo = mergeToStorage.Ptr(); 
 	surf.geometry = NULL;
 	if ( ase->materials.Num() == 0 ) {
 		// if we don't have any materials, dump everything into a single surface
@@ -2498,7 +2500,9 @@ bool idRenderModelStatic::ConvertLWOToModelSurfaces( const struct st_lwObject *l
 
 	// the modeling programs can save out multiple surfaces with a common
 	// material, but we would like to merge them together where possible
-	mergeTo = (int *)_alloca( i * sizeof( mergeTo[0] ) ); 
+	idList<int> mergeToStorage;
+	mergeToStorage.SetNum( i );
+	mergeTo = mergeToStorage.Ptr();
 	memset( &surf, 0, sizeof( surf ) );
 
 	if ( !r_mergeModelSurfaces.GetBool() ) {
@@ -2544,7 +2548,7 @@ bool idRenderModelStatic::ConvertLWOToModelSurfaces( const struct st_lwObject *l
 	lwLayer *layer = lwo->layer;
 
 	// vertex positions
-	if ( layer->point.count <= 0 ) {
+	if ( !layer || layer->point.count <= 0 ) {
 		common->Warning( "ConvertLWOToModelSurfaces: model \'%s\' has bad or missing vertex data", name.c_str() );
 		return false;
 	}
@@ -3071,7 +3075,9 @@ bool idRenderModelStatic::ConvertMAToModelSurfaces (const struct maModel_s *ma )
 	// the modeling programs can save out multiple surfaces with a common
 	// material, but we would like to mege them together where possible
 	// meaning that this->NumSurfaces() <= ma->objects.currentElements
-	mergeTo = (int *)_alloca( ma->objects.Num() * sizeof( *mergeTo ) ); 
+	idList<int> mergeToStorage;
+	mergeToStorage.SetNum( ma->objects.Num() );
+	mergeTo = mergeToStorage.Ptr(); 
 
 	surf.geometry = NULL;
 	if ( ma->materials.Num() == 0 ) {

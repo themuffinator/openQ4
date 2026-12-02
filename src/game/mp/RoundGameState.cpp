@@ -1146,8 +1146,11 @@ void rvRoundGameState::UnpackState( const idBitMsg& inMsg ) {
 				roundWinner = inMsg.ReadChar();
 				break;
 			default:
-				gameLocal.Error( "rvRoundGameState::UnpackState() - Unknown data identifier '%d'\n", index );
+				gameLocal.Warning( "rvRoundGameState::UnpackState() - Unknown data identifier '%d'\n", index );
 				return;
+		}
+		if ( inMsg.IsReadOverflowed() ) {
+			return;
 		}
 	}
 }

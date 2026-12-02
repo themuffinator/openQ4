@@ -127,8 +127,8 @@ idWinding2D::Split
 =============
 */
 int idWinding2D::Split( const idVec3 &plane, const float epsilon, idWinding2D **front, idWinding2D **back ) const {
-	float			dists[MAX_POINTS_ON_WINDING_2D];
-	byte			sides[MAX_POINTS_ON_WINDING_2D];
+	float			dists[MAX_POINTS_ON_WINDING_2D+1];
+	byte			sides[MAX_POINTS_ON_WINDING_2D+1];
 	int				counts[3];
 	float			dot;
 	int				i, j;
@@ -177,21 +177,21 @@ int idWinding2D::Split( const idVec3 &plane, const float epsilon, idWinding2D **
 		p1 = &p[i];
 		
 		if ( sides[i] == SIDE_ON ) {
-			f->p[f->numPoints] = *p1;
-			f->numPoints++;
-			b->p[b->numPoints] = *p1;
-			b->numPoints++;
+			if ( f->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+				f->p[f->numPoints++] = *p1;
+			}
+			if ( b->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+				b->p[b->numPoints++] = *p1;
+			}
 			continue;
 		}
 	
-		if ( sides[i] == SIDE_FRONT ) {
-			f->p[f->numPoints] = *p1;
-			f->numPoints++;
+		if ( sides[i] == SIDE_FRONT && f->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+			f->p[f->numPoints++] = *p1;
 		}
 
-		if ( sides[i] == SIDE_BACK ) {
-			b->p[b->numPoints] = *p1;
-			b->numPoints++;
+		if ( sides[i] == SIDE_BACK && b->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+			b->p[b->numPoints++] = *p1;
 		}
 
 		if ( sides[i+1] == SIDE_ON || sides[i+1] == sides[i] ) {
@@ -208,9 +208,9 @@ int idWinding2D::Split( const idVec3 &plane, const float epsilon, idWinding2D **
 			for ( j = 0; j < 2; j++ ) {
 				// avoid round off error when possible
 				if ( plane[j] == 1.0f ) {
-					mid[j] = plane.z;
-				} else if ( plane[j] == -1.0f ) {
 					mid[j] = -plane.z;
+				} else if ( plane[j] == -1.0f ) {
+					mid[j] = plane.z;
 				} else {
 					mid[j] = (*p1)[j] + dot * ((*p2)[j] - (*p1)[j]);
 				}
@@ -220,19 +220,21 @@ int idWinding2D::Split( const idVec3 &plane, const float epsilon, idWinding2D **
 			for ( j = 0; j < 2; j++ ) {
 				// avoid round off error when possible
 				if ( plane[j] == 1.0f ) {
-					mid[j] = plane.z;
-				} else if ( plane[j] == -1.0f ) {
 					mid[j] = -plane.z;
+				} else if ( plane[j] == -1.0f ) {
+					mid[j] = plane.z;
 				} else {
 					mid[j] = (*p2)[j] + dot * ( (*p1)[j] - (*p2)[j] );
 				}
 			}
 		}
 
-		f->p[f->numPoints] = mid;
-		f->numPoints++;
-		b->p[b->numPoints] = mid;
-		b->numPoints++;
+		if ( f->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+			f->p[f->numPoints++] = mid;
+		}
+		if ( b->numPoints < MAX_POINTS_ON_WINDING_2D ) {
+			b->p[b->numPoints++] = mid;
+		}
 	}
 
 	return SIDE_CROSS;
@@ -313,9 +315,9 @@ bool idWinding2D::ClipInPlace( const idVec3 &plane, const float epsilon, const b
 		for ( j = 0; j < 2; j++ ) {
 			// avoid round off error when possible
 			if ( plane[j] == 1.0f ) {
-				mid[j] = plane.z;
-			} else if ( plane[j] == -1.0f ) {
 				mid[j] = -plane.z;
+			} else if ( plane[j] == -1.0f ) {
+				mid[j] = plane.z;
 			} else {
 				mid[j] = (*p1)[j] + dot * ((*p2)[j] - (*p1)[j]);
 			}

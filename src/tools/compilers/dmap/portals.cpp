@@ -519,23 +519,38 @@ FloodPortals_r
 =============
 */
 void FloodPortals_r (node_t *node, int dist) {
-	uPortal_t	*p;
-	int			s;
-
-	if ( node->occupied ) {
+	if ( !node || node->occupied || node->opaque ) {
 		return;
 	}
 
-	if ( node->opaque ) {
-		return;
-	}
+	struct floodItem_t {
+		node_t *node;
+		int dist;
+	};
+	idList<floodItem_t> queue;
+	queue.SetGranularity( 1024 );
 
 	c_floodedleafs++;
 	node->occupied = dist;
+	floodItem_t first = { node, dist };
+	queue.Append( first );
 
-	for (p=node->portals ; p ; p = p->next[s]) {
-		s = (p->nodes[1] == node);
-		FloodPortals_r (p->nodes[!s], dist+1);
+	for ( int head = 0; head < queue.Num(); head++ ) {
+		node_t *cur = queue[head].node;
+		const int curDist = queue[head].dist;
+		uPortal_t *p;
+		int s;
+		for ( p = cur->portals; p; p = p->next[s] ) {
+			s = ( p->nodes[1] == cur );
+			node_t *other = p->nodes[!s];
+			if ( !other || other->occupied || other->opaque ) {
+				continue;
+			}
+			c_floodedleafs++;
+			other->occupied = curDist + 1;
+			floodItem_t nextItem = { other, curDist + 1 };
+			queue.Append( nextItem );
+		}
 	}
 }
 
@@ -734,35 +749,43 @@ FloodAreas_r
 */
 void FloodAreas_r (node_t *node)
 {
-	uPortal_t	*p;
-	int			s;
-
-	if ( node->area != -1 ) {
-		return;		// allready got it
-	}
-	if ( node->opaque ) {
+	if ( !node || node->area != -1 || node->opaque ) {
 		return;
 	}
 
+	idList<node_t *> queue;
+	queue.SetGranularity( 1024 );
+
 	c_areaFloods++;
 	node->area = c_areas;
+	queue.Append( node );
 
-	for ( p=node->portals ; p ; p = p->next[s] ) {
-		node_t	*other;
+	for ( int head = 0; head < queue.Num(); head++ ) {
+		node_t *cur = queue[head];
+		uPortal_t *p;
+		int s;
 
-		s = (p->nodes[1] == node);
-		other = p->nodes[!s];
+		for ( p = cur->portals; p; p = p->next[s] ) {
+			s = ( p->nodes[1] == cur );
+			node_t *other = p->nodes[!s];
 
-		if ( !Portal_Passable(p) ) {
-			continue;
+			if ( !other || other->area != -1 || other->opaque ) {
+				continue;
+			}
+
+			if ( !Portal_Passable( p ) ) {
+				continue;
+			}
+
+			// can't flood through an area portal
+			if ( FindSideForPortal( p ) ) {
+				continue;
+			}
+
+			c_areaFloods++;
+			other->area = c_areas;
+			queue.Append( other );
 		}
-
-		// can't flood through an area portal
-		if ( FindSideForPortal( p ) ) {
-			continue;
-		}
-
-		FloodAreas_r( other );
 	}
 }
 

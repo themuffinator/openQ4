@@ -413,7 +413,7 @@ void idPVS::PassagePVS( void ) const {
 	// free the allocated stack
 	for ( s = stack; s; s = stack ) {
 		stack = stack->next;
-		delete[] s;
+		delete[] reinterpret_cast<byte *>( s );
 	}
 
 	// destroy the passages
@@ -1049,18 +1049,25 @@ pvsHandle_t idPVS::SetupCurrentPVS( const int *sourceAreas, const int numSourceA
 
 	if ( type != PVS_CONNECTED_AREAS ) {
 		// merge PVS of all areas the source is in
+		memset( currentPVS[handle.i].pvs, 0, areaVisBytes );
+		bool copiedFirst = false;
+		for ( i = 0; i < numSourceAreas; i++ ) {
+			if ( sourceAreas[i] < 0 || sourceAreas[i] >= numAreas ) {
+				assert( false );
+				continue;
+			}
+			if ( !copiedFirst ) {
 // RAVEN BEGIN
 // JSinger: Changed to call optimized memcpy
-		SIMDProcessor->Memcpy( currentPVS[handle.i].pvs, areaPVS + sourceAreas[0] * areaVisBytes, areaVisBytes );
+				SIMDProcessor->Memcpy( currentPVS[handle.i].pvs, areaPVS + sourceAreas[i] * areaVisBytes, areaVisBytes );
 // RAVEN END
-		for ( i = 1; i < numSourceAreas; i++ ) {
-
-			assert( sourceAreas[i] >= 0 && sourceAreas[i] < numAreas );
-
-			vis = reinterpret_cast<dword*>(areaPVS + sourceAreas[i] * areaVisBytes);
-			pvs = reinterpret_cast<dword*>(currentPVS[handle.i].pvs);
-			for ( j = 0; j < areaVisDwords; j++ ) {
-				*pvs++ |= *vis++;
+				copiedFirst = true;
+			} else {
+				vis = reinterpret_cast<dword*>(areaPVS + sourceAreas[i] * areaVisBytes);
+				pvs = reinterpret_cast<dword*>(currentPVS[handle.i].pvs);
+				for ( j = 0; j < areaVisDwords; j++ ) {
+					*pvs++ |= *vis++;
+				}
 			}
 		}
 	} else {
@@ -1075,6 +1082,9 @@ pvsHandle_t idPVS::SetupCurrentPVS( const int *sourceAreas, const int numSourceA
 
 	// get all areas connected to any of the source areas
 	for ( i = 0; i < numSourceAreas; i++ ) {
+		if ( sourceAreas[i] < 0 || sourceAreas[i] >= numAreas ) {
+			continue;
+		}
 		if ( !connectedAreas[sourceAreas[i]] ) {
 			GetConnectedAreas( sourceAreas[i], connectedAreas );
 		}
@@ -1169,7 +1179,7 @@ bool idPVS::InCurrentPVS( const pvsHandle_t handle, const idVec3 &target ) const
 
 	targetArea = gameRenderWorld->PointInArea( target );
 
-	if ( targetArea == -1 ) {
+	if ( targetArea < 0 || targetArea >= numAreas ) {
 		return false;
 	}
 
@@ -1192,6 +1202,9 @@ bool idPVS::InCurrentPVS( const pvsHandle_t handle, const idBounds &target ) con
 	numTargetAreas = gameRenderWorld->BoundsInAreas( target, targetAreas, MAX_BOUNDS_AREAS );
 
 	for ( i = 0; i < numTargetAreas; i++ ) {
+		if ( targetAreas[i] < 0 || targetAreas[i] >= numAreas ) {
+			continue;
+		}
 		if ( currentPVS[handle.i].pvs[targetAreas[i]>>3] & (1 << (targetAreas[i]&7)) ) {
 			return true;
 		}

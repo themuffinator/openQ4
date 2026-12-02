@@ -575,15 +575,17 @@ idSurface::IsConnected
 bool idSurface::IsConnected( void ) const {
 	int i, j, numIslands, numTris;
 	int queueStart, queueEnd;
-	int *queue, *islandNum;
 	int curTri, nextTri, edgeNum;
 	const int *index;
 
 	numIslands = 0;
 	numTris = indexes.Num() / 3;
-	islandNum = (int *) _alloca16( numTris * sizeof( int ) );
+	if ( numTris <= 1 ) {
+		return true;
+	}
+	OPENQ4_ALLOC16_SCRATCH( int, islandNum, numTris );
 	memset( islandNum, -1, numTris * sizeof( int ) );
-	queue = (int *) _alloca16( numTris * sizeof( int ) );
+	OPENQ4_ALLOC16_SCRATCH( int, queue, numTris );
 
 	for ( i = 0; i < numTris; i++ ) {
 
@@ -591,12 +593,13 @@ bool idSurface::IsConnected( void ) const {
 			continue;
 		}
 
-        queueStart = 0;
+		queueStart = 0;
 		queueEnd = 1;
 		queue[0] = i;
 		islandNum[i] = numIslands;
 
-		for ( curTri = queue[queueStart]; queueStart < queueEnd; curTri = queue[++queueStart] ) {
+		while ( queueStart < queueEnd ) {
+			curTri = queue[queueStart++];
 
 			index = &edgeIndexes[curTri * 3];
 
@@ -746,7 +749,7 @@ idSurface::LineIntersection
 bool idSurface::LineIntersection( const idVec3 &start, const idVec3 &end, bool backFaceCull ) const {
 	float scale;
 
-	RayIntersection( start, end - start, scale, false );
+	RayIntersection( start, end - start, scale, backFaceCull );
 	return ( scale >= 0.0f && scale <= 1.0f );
 }
 
@@ -758,12 +761,14 @@ idSurface::RayIntersection
 bool idSurface::RayIntersection( const idVec3 &start, const idVec3 &dir, float &scale, bool backFaceCull ) const {
 	int i, i0, i1, i2, s0, s1, s2;
 	float d, s;
-	byte *sidedness;
 	idPluecker rayPl, pl;
 	idPlane plane;
 
-	sidedness = (byte *)_alloca( edges.Num() * sizeof(byte) );
 	scale = idMath::INFINITY;
+	if ( edges.Num() <= 0 || edgeIndexes.Num() <= 0 ) {
+		return false;
+	}
+	OPENQ4_ALLOC16_SCRATCH( byte, sidedness, edges.Num() );
 
 	rayPl.FromRay( start, dir );
 
@@ -813,12 +818,14 @@ idSurface::GenerateEdgeIndexes
 */
 void idSurface::GenerateEdgeIndexes( void ) {
 	int i, j, i0, i1, i2, s, v0, v1, edgeNum;
-	int *index, *vertexEdges, *edgeChain;
+	int *index;
 	surfaceEdge_t e[3];
 
-	vertexEdges = (int *) _alloca16( verts.Num() * sizeof( int ) );
-	memset( vertexEdges, -1, verts.Num() * sizeof( int ) );
-	edgeChain = (int *) _alloca16( indexes.Num() * sizeof( int ) );
+	OPENQ4_ALLOC16_SCRATCH( int, vertexEdges, Max( verts.Num(), 1 ) );
+	if ( verts.Num() > 0 ) {
+		memset( vertexEdges, -1, verts.Num() * sizeof( int ) );
+	}
+	OPENQ4_ALLOC16_SCRATCH( int, edgeChain, Max( indexes.Num(), 1 ) );
 
 	edgeIndexes.SetNum( indexes.Num(), true );
 

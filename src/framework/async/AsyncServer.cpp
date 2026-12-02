@@ -4543,7 +4543,7 @@ void idAsyncServer::ProcessDownloadRequestMessage( const netadr_t from, const id
 
 	// read the checksums, build path names and pass that to the game code
 	dlPakChecksum = msg.ReadLong();
-	while ( dlPakChecksum ) {
+	while ( dlPakChecksum && !msg.IsReadOverflowed() ) {
 		if ( numPaks >= MAX_PURE_PAKS ) {
 			common->Warning( "client requested too many download paks" );
 			return;
@@ -4557,6 +4557,10 @@ void idAsyncServer::ProcessDownloadRequestMessage( const netadr_t from, const id
 		pakNames.Append( pakbuf );
 		numPaks++;
 		dlPakChecksum = msg.ReadLong();
+	}
+	if ( msg.IsReadOverflowed() ) {
+		common->Warning( "client download request message truncated" );
+		return;
 	}
 
 	for ( i = 0; i < pakNames.Num(); i++ ) {
@@ -4671,6 +4675,10 @@ idAsyncServer::ServerSetBotUserCommand
 ===============
 */
 int idAsyncServer::ServerSetBotUserCommand(int clientNum, int frameNum, const usercmd_t& cmd) {
+	(void)frameNum;
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		return -1;
+	}
 	usercmd_t realcmd;
 
 	// Ensure this client is a bot.
@@ -4678,8 +4686,8 @@ int idAsyncServer::ServerSetBotUserCommand(int clientNum, int frameNum, const us
 		return -1;
 
 	realcmd = cmd;
-	realcmd.gameTime = gameFrame;
-	realcmd.duplicateCount = gameTime;
+	realcmd.gameTime = gameTime;
+	realcmd.duplicateCount = 0;
 
 	int index = gameFrame & (MAX_USERCMD_BACKUP - 1);
 	userCmds[index][clientNum] = realcmd;

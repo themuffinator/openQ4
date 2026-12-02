@@ -528,7 +528,7 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 
 		MatchAndAppendToken(src, "(");
 
-		R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+		const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
 
 		for (i = 0; i < 4; i++) {
 			MatchAndAppendToken(src, ",");
@@ -538,40 +538,40 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 		}
 
 		// process it
-		if (pic && *pic) {
+		if (loaded && pic && *pic) {
 			R_ImageScale(*pic, *width, *height, scale);
 		}
 
 		MatchAndAppendToken(src, ")");
-		return true;
+		return loaded;
 	}
 
 	if (!token.Icmp("invertAlpha")) {
 		MatchAndAppendToken(src, "(");
 
-		R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+		const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
 
 		// process it
-		if (pic && *pic) {
+		if (loaded && pic && *pic) {
 			R_InvertAlpha(*pic, *width, *height);
 		}
 
 		MatchAndAppendToken(src, ")");
-		return true;
+		return loaded;
 	}
 
 	if (!token.Icmp("invertColor")) {
 		MatchAndAppendToken(src, "(");
 
-		R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+		const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
 
 		// process it
-		if (pic && *pic) {
+		if (loaded && pic && *pic) {
 			R_InvertColor(*pic, *width, *height);
 		}
 
 		MatchAndAppendToken(src, ")");
-		return true;
+		return loaded;
 	}
 
 	if (!token.Icmp("makeIntensity")) {
@@ -579,10 +579,10 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 
 		MatchAndAppendToken(src, "(");
 
-		R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+		const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
 
 		// copy red to green, blue, and alpha
-		if (pic && *pic) {
+		if (loaded && pic && *pic) {
 			int		c;
 			c = *width * *height * 4;
 			for (i = 0; i < c; i += 4) {
@@ -593,7 +593,7 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 		}
 
 		MatchAndAppendToken(src, ")");
-		return true;
+		return loaded;
 	}
 
 	// jmarshall - quake 4 support
@@ -752,10 +752,10 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 
 		MatchAndAppendToken(src, "(");
 
-		R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
+		const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);
 
 		// average RGB into alpha, then set RGB to white
-		if (pic && *pic) {
+		if (loaded && pic && *pic) {
 			int		c;
 			c = *width * *height * 4;
 			for (i = 0; i < c; i += 4) {
@@ -767,7 +767,7 @@ static bool R_ParseImageProgram_r(idLexer& src, byte** pic, int* width, int* hei
 		}
 
 		MatchAndAppendToken(src, ")");
-		return true;
+		return loaded;
 	}
 
 	// if we are just parsing instead of loading or checking,

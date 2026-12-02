@@ -2550,10 +2550,11 @@ int idDeviceContext::DrawText(float x, float y, float scale, idVec4 color, const
 				payloadLength = openQ4_TextEscapeLength( reinterpret_cast<const char *>( payload ), &payloadType );
 				if ( payloadLength <= 0 ) {
 					s += escapeLength;
+					count += escapeLength;
 					continue;
 				}
 				sourceAdvance = escapeLength + payloadLength;
-				countAdvance = payloadLength;
+				countAdvance = sourceAdvance;
 				repeats = openQ4_TextEscapeRepeatCount( reinterpret_cast<const char *>( s ) );
 			}
 

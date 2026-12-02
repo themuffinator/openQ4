@@ -266,48 +266,56 @@ void idAASBuild::GravSubdivLeafNode( idBrushBSPNode *node ) {
 		return;
 	}
 
-	splitterOrder = (int *) _alloca( planeList.Num() * sizeof( int ) );
-	bestNumSplits = (int *) _alloca( planeList.Num() * sizeof( int ) );
-	numSplitters = 0;
+	bool splitSucceeded = false;
+	{
+		idList<int> splitterOrderList;
+		idList<int> bestNumSplitsList;
+		splitterOrderList.SetNum( planeList.Num(), false );
+		bestNumSplitsList.SetNum( planeList.Num(), false );
+		splitterOrder = splitterOrderList.Ptr();
+		bestNumSplits = bestNumSplitsList.Ptr();
+		numSplitters = 0;
 
-	// test all possible seperators and sort them from best to worst
-	for ( i = 0; i < planeList.Num(); i += 2 ) {
-		numSplits = 0;
+		// test all possible seperators and sort them from best to worst
+		for ( i = 0; i < planeList.Num(); i += 2 ) {
+			numSplits = 0;
 
-		for ( p1 = node->GetPortals(); p1; p1 = p1->Next(s1) ) {
-			s1 = (p1->GetNode(1) == node);
-			if ( p1->GetWinding()->PlaneSide( planeList[i], 0.1f ) == SIDE_CROSS ) {
-				numSplits++;
-			}
-		}
-
-		for ( j = 0; j < numSplitters; j++ ) {
-			if ( numSplits < bestNumSplits[j] ) {
-				for ( k = numSplitters; k > j; k-- ) {
-					bestNumSplits[k] = bestNumSplits[k-1];
-					splitterOrder[k] = splitterOrder[k-1];
+			for ( p1 = node->GetPortals(); p1; p1 = p1->Next(s1) ) {
+				s1 = (p1->GetNode(1) == node);
+				if ( p1->GetWinding()->PlaneSide( planeList[i], 0.1f ) == SIDE_CROSS ) {
+					numSplits++;
 				}
+			}
+
+			for ( j = 0; j < numSplitters; j++ ) {
+				if ( numSplits < bestNumSplits[j] ) {
+					for ( k = numSplitters; k > j; k-- ) {
+						bestNumSplits[k] = bestNumSplits[k-1];
+						splitterOrder[k] = splitterOrder[k-1];
+					}
+					bestNumSplits[j] = numSplits;
+					splitterOrder[j] = i;
+					numSplitters++;
+					break;
+				}
+			}
+			if ( j >= numSplitters ) {
 				bestNumSplits[j] = numSplits;
 				splitterOrder[j] = i;
 				numSplitters++;
+			}
+		}
+
+		// try all seperators in order from best to worst
+		for ( i = 0; i < numSplitters; i++ ) {
+			if ( node->Split( planeList[splitterOrder[i]], -1 ) ) {
+				// we found a seperator that works
+				splitSucceeded = true;
 				break;
 			}
 		}
-		if ( j >= numSplitters ) {
-			bestNumSplits[j] = numSplits;
-			splitterOrder[j] = i;
-			numSplitters++;
-		}
 	}
-
-	// try all seperators in order from best to worst
-	for ( i = 0; i < numSplitters; i++ ) {
-		if ( node->Split( planeList[splitterOrder[i]], -1 ) ) {
-			// we found a seperator that works
-			break;
-		}
-	}
-	if ( i >= numSplitters) {
+	if ( !splitSucceeded ) {
 		return;
 	}
 

@@ -468,13 +468,20 @@ void SpawnModel3(float* result, const rvParticleParms& parms, idVec3* normal, co
 		const modelSurface_t* surface = model->Surface(rvRandom::irand(0, model->NumSurfaces() - 1));
 		tri = surface ? surface->geometry : NULL;
 	}
-	if (!tri || !tri->verts || !tri->indexes || tri->numIndexes < 3) {
+	if (!tri || !tri->verts || !tri->indexes || tri->numVerts <= 0 || tri->numIndexes < 3) {
 		out = (parms.mMins + parms.mMaxs) * 0.5f;
 		SpawnGetNormal(normal, out, centre);
 		return;
 	}
 
 	const glIndex_t* corner = tri->indexes + rvRandom::irand(0, tri->numIndexes / 3 - 1) * 3;
+	if (corner[0] < 0 || corner[0] >= tri->numVerts ||
+		corner[1] < 0 || corner[1] >= tri->numVerts ||
+		corner[2] < 0 || corner[2] >= tri->numVerts) {
+		out = (parms.mMins + parms.mMaxs) * 0.5f;
+		SpawnGetNormal(normal, out, centre);
+		return;
+	}
 	const idVec3& a = tri->verts[corner[0]].xyz;
 	const idVec3& b = tri->verts[corner[1]].xyz;
 	const idVec3& c = tri->verts[corner[2]].xyz;

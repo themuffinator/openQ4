@@ -708,12 +708,12 @@ static bool R_ShadowMapOffscreenLiveCasterSkips( const viewLight_t *vLight,
 static void R_RecordShadowMapCaster( viewLight_t *vLight,
 		const idRenderEntityLocal *entityDef, const idMaterial *shader,
 		const srfTriangles_t *casterTris, const bool translucent,
-		const bool expandedCaster, const bool localOwnership ) {
+		const bool expandedCaster, const bool localOwnership,
+		const bool dynamicCaster ) {
 	if ( vLight == NULL ) {
 		return;
 	}
 
-	const bool dynamicCaster = R_ShadowMapCasterIsDynamic( entityDef, shader );
 	vLight->shadowMapCasterCount++;
 	if ( shader != NULL && shader->Coverage() == MC_PERFORATED ) {
 		vLight->shadowMapAlphaCasterCount++;
@@ -748,7 +748,11 @@ static void R_RecordShadowMapCaster( viewLight_t *vLight,
 	int hash = static_cast<int>( 2166136261u );
 	hash = R_ShadowMapHashInt( hash, entityDef != NULL ? entityDef->index : -1 );
 	hash = R_ShadowMapHashInt( hash, shader != NULL ? static_cast<int>( shader->Coverage() ) : -1 );
-	hash = R_ShadowMapHashString( hash, shader != NULL ? shader->GetName() : NULL );
+	if ( shader != NULL && shader->Index() >= 0 ) {
+		hash = R_ShadowMapHashInt( hash, shader->Index() );
+	} else {
+		hash = R_ShadowMapHashString( hash, shader != NULL ? shader->GetName() : NULL );
+	}
 	hash = R_ShadowMapHashInt( hash, shader != NULL ? shader->GetNumStages() : 0 );
 	hash = R_ShadowMapHashInt( hash,
 		shader != NULL ? static_cast<int>( shader->GetCullType() ) : -1 );
@@ -2508,6 +2512,29 @@ void idInteraction::AddActiveInteraction( void ) {
 	// (R_ShadowMapLinkPrelightCaster). The world surfaces stand aside for it.
 	const bool worldCastsFromPrelight =
 		prelightOwnsShadows && R_ShadowMapPrelightCaster( lightDef ) != NULL;
+	// Entity/light shadow-suppression and light-motion flags are invariant
+	// across all surfaces of this interaction; hoist them out of the loop.
+	bool shadowSuppressed = false;
+	if ( interactionHasShadows && !r_skipSuppress.GetBool() ) {
+		if ( entityDef->parms.suppressShadowInViewID &&
+			entityDef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
+			shadowSuppressed = true;
+		}
+		// A levelshot leaves out the player's view models, so their shadows
+		// go with them: a view model can still reach the view as a
+		// shadow-only entity of a light it is in.
+		if ( R_ShouldSuppressViewModelForLevelshot( tr.viewDef->renderView.viewID,
+				entityDef->parms.allowSurfaceInViewID, entityDef->parms.weaponDepthHackInViewID ) ) {
+			shadowSuppressed = true;
+		}
+		if ( entityDef->parms.suppressShadowInLightID &&
+			entityDef->parms.suppressShadowInLightID == lightDef->parms.lightId ) {
+			shadowSuppressed = true;
+		}
+	}
+	const bool lightHoldsStill = ( interactionHasShadows && !shadowSuppressed && shadowMapCasterPolicyActive )
+		? !R_ShadowMapLightIsMoving( lightDef, tr.frameCount )
+		: false;
 
 	// for each surface of this entity / light interaction
 	for ( int i = 0; i < numSurfaces; i++ ) {
@@ -2662,28 +2689,7 @@ void idInteraction::AddActiveInteraction( void ) {
 			}
 		}
 
-		if ( !interactionHasShadows ) {
-			continue;
-		}
-		bool shadowSuppressed = false;
-		if ( !r_skipSuppress.GetBool() ) {
-			if ( entityDef->parms.suppressShadowInViewID &&
-				entityDef->parms.suppressShadowInViewID == tr.viewDef->renderView.viewID ) {
-				shadowSuppressed = true;
-			}
-			// A levelshot leaves out the player's view models, so their shadows
-			// go with them: a view model can still reach the view as a
-			// shadow-only entity of a light it is in.
-			if ( R_ShouldSuppressViewModelForLevelshot( tr.viewDef->renderView.viewID,
-					entityDef->parms.allowSurfaceInViewID, entityDef->parms.weaponDepthHackInViewID ) ) {
-				shadowSuppressed = true;
-			}
-			if ( entityDef->parms.suppressShadowInLightID &&
-				entityDef->parms.suppressShadowInLightID == lightDef->parms.lightId ) {
-				shadowSuppressed = true;
-			}
-		}
-		if ( shadowSuppressed ) {
+		if ( !interactionHasShadows || shadowSuppressed ) {
 			continue;
 		}
 
@@ -2730,11 +2736,9 @@ void idInteraction::AddActiveInteraction( void ) {
 			// each time the player crossed its range, in either direction.
 			// A light that moves draws its map every frame whatever is in
 			// it, so its casters keep the LOD.
-			const bool lightHoldsStill =
-				!R_ShadowMapLightIsMoving( lightDef, tr.frameCount );
+			const bool dynamicCasterSurf = R_ShadowMapCasterIsDynamic( entityDef, shadowShader );
 			const bool casterLODAdmitted = sint->shadowStencilEligible
-				|| ( lightHoldsStill
-					&& !R_ShadowMapCasterIsDynamic( entityDef, shadowShader ) )
+				|| ( lightHoldsStill && !dynamicCasterSurf )
 				|| R_CachedInteractionShadowLODAdmitted( sint, entityDef );
 			const bool skipPointLightEmitterCaster =
 				R_CachedShouldSkipPointLightEmitterCaster( sint, vLight, shadowShader, localLightOrigin, lightDef->parms.lightRadius );
@@ -2793,11 +2797,10 @@ void idInteraction::AddActiveInteraction( void ) {
 					R_TouchShadowMapCache( casterTris->ambientCache );
 					R_TouchShadowMapCache( casterTris->indexCache );
 					R_RecordShadowMapCaster( vLight, entityDef, shadowShader,
-						casterTris, false, shadowMapCasterOnly, shadowMapNoSelfShadow );
+						casterTris, false, shadowMapCasterOnly, shadowMapNoSelfShadow, dynamicCasterSurf );
 
 					// dynamic casters go to their own chains so cached static
 					// tiles stay valid while they move (composed per frame)
-					const bool dynamicCasterSurf = R_ShadowMapCasterIsDynamic( entityDef, shadowShader );
 					if ( shadowMapNoSelfShadow ) {
 						R_LinkShadowMapCasterSurf( dynamicCasterSurf ? &vLight->localShadowMapDynamicCasters : &vLight->localShadowMapCasters,
 							casterTris, vEntity, &entityDef->parms, shadowShader, shadowScissor );
@@ -2817,7 +2820,7 @@ void idInteraction::AddActiveInteraction( void ) {
 					R_TouchShadowMapCache( casterTris->ambientCache );
 					R_TouchShadowMapCache( casterTris->indexCache );
 					R_RecordShadowMapCaster( vLight, entityDef, shadowShader,
-						casterTris, true, shadowMapCasterOnly, shadowMapNoSelfShadow );
+						casterTris, true, shadowMapCasterOnly, shadowMapNoSelfShadow, dynamicCasterSurf );
 
 					if ( shadowMapNoSelfShadow ) {
 						R_LinkShadowMapCasterSurf( &vLight->localTranslucentShadowMapCasters,

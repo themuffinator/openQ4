@@ -1043,14 +1043,15 @@ void skipbytes( idFile *fp, int n )
 int getI1( idFile *fp )
 {
    int i, c;
+   unsigned char b = 0;
 
    if ( flen == FLEN_ERROR ) return 0;
-	c = 0;
-   i = fp->Read(&c, 1);
-   if ( i < 0 ) {
+   i = fp->Read( &b, 1 );
+   if ( i != 1 ) {
       flen = FLEN_ERROR;
       return 0;
    }
+   c = b;
    if ( c > 127 ) c -= 256;
    flen += 1;
    return c;
@@ -1089,12 +1090,12 @@ int getI4( idFile *fp )
 
 unsigned char getU1( idFile *fp )
 {
-   int i, c;
+   int i;
+   unsigned char c = 0;
 
    if ( flen == FLEN_ERROR ) return 0;
-	  c = 0;
-   i = fp->Read(&c, 1);
-   if ( i < 0 ) {
+   i = fp->Read( &c, 1 );
+   if ( i != 1 ) {
       flen = FLEN_ERROR;
       return 0;
    }

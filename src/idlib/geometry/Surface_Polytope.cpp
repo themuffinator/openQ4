@@ -35,7 +35,7 @@ void idSurface_Polytope::FromPlanes( const idPlane *planes, const int numPlanes 
 		}
 
 		for ( j = 0; j < w.GetNumPoints(); j++ ) {
-			for ( k = 0; k < verts.Num(); j++ ) {
+			for ( k = 0; k < verts.Num(); k++ ) {
 				if ( verts[k].xyz.Compare( w[j].ToVec3(), POLYTOPE_VERTEX_EPSILON ) ) {
 					break;
 				}
@@ -254,8 +254,8 @@ int idSurface_Polytope::SplitPolytope( const idPlane &plane, const float epsilon
 
 	side = Split( plane, epsilon, &surface[0], &surface[1], onPlaneEdges[0], onPlaneEdges[1] );
 
-	*front = polytopeSurfaces[0] = new idSurface_Polytope;
-	*back = polytopeSurfaces[1] = new idSurface_Polytope;
+	polytopeSurfaces[0] = NULL;
+	polytopeSurfaces[1] = NULL;
 
 	for ( s = 0; s < 2; s++ ) {
 		if ( surface[s] ) {

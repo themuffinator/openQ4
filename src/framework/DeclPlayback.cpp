@@ -392,19 +392,28 @@ bool rvDeclPlayback::Finish(float desiredDuration) {
 
 	float sourceTime = 0.0f;
 	float outputTime = 0.0f;
-	while (sourceTime <= temp.duration) {
+	const float frameStep = PlaybackFrameStep( *this );
+	if ( temp.duration <= 0.0f || speed <= 0.0f || frameStep <= 0.0f ) {
 		rvDeclPlaybackData pbd;
 		pbd.Init();
-
-		temp.GetCurrentData(PBFL_GET_POSITION | PBFL_GET_ANGLES, sourceTime, 0.0f, &pbd);
-
-		points.AddValue(outputTime, pbd.GetPosition() - origin);
-		angles.AddValue(outputTime, pbd.GetAngles());
+		temp.GetCurrentData(PBFL_GET_POSITION | PBFL_GET_ANGLES, 0.0f, 0.0f, &pbd);
+		points.AddValue(0.0f, pbd.GetPosition() - origin);
+		angles.AddValue(0.0f, pbd.GetAngles());
 		bounds.AddPoint(pbd.GetPosition() - origin);
+	} else {
+		while (sourceTime <= temp.duration) {
+			rvDeclPlaybackData pbd;
+			pbd.Init();
 
-		const float frameStep = PlaybackFrameStep( *this );
-		sourceTime += speed * frameStep;
-		outputTime += frameStep;
+			temp.GetCurrentData(PBFL_GET_POSITION | PBFL_GET_ANGLES, sourceTime, 0.0f, &pbd);
+
+			points.AddValue(outputTime, pbd.GetPosition() - origin);
+			angles.AddValue(outputTime, pbd.GetAngles());
+			bounds.AddPoint(pbd.GetPosition() - origin);
+
+			sourceTime += speed * frameStep;
+			outputTime += frameStep;
+		}
 	}
 
 	DeclPlayback_ToolPlaybackFinished();

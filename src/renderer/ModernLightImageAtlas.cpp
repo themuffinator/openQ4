@@ -307,6 +307,14 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 
 		R_GLStateCache().ActiveTextureUnit( 0 );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, entry.sourceTexnum );
+		GLint texW = 0;
+		GLint texH = 0;
+		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &texW );
+		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &texH );
+		if ( texW <= 0 || texH <= 0 || texW > MODERN_LIGHT_ATLAS_CELL || texH > MODERN_LIGHT_ATLAS_CELL
+				|| texW != width || texH != height ) {
+			continue;
+		}
 		glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, scratch );
 
 		const int cellX = ( entry.cell % perRow ) * MODERN_LIGHT_ATLAS_CELL + MODERN_LIGHT_ATLAS_BORDER;

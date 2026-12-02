@@ -435,10 +435,17 @@ rvClientCrawlEffect::rvClientCrawlEffect ( void ) {
 
 rvClientCrawlEffect::rvClientCrawlEffect ( const idDecl *effect, idEntity* ent, int _crawlTime, idList<jointHandle_t>* joints ) : rvClientEffect ( effect ) {
 	int i;
-	
+
+	jointStart = 0;
+	jointEnd = 0;
+	crawlDir = 1;
+	crawlTime = 0;
+	nextCrawl = 0;
+
 	// Crawl effects require an animated entity
 	crawlEnt = dynamic_cast<idAnimatedEntity*>(ent);
-	if ( !crawlEnt) {
+	if ( !crawlEnt || !ent->GetAnimator() ) {
+		crawlEnt = NULL;
 		return;
 	}
 	

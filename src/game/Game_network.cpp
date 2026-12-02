@@ -1173,7 +1173,9 @@ void idGameLocal::ServerWriteSnapshot( int clientNum, int sequence, idBitMsg &ms
 	player = static_cast<idPlayer *>( entities[ clientNum ] );
 	assert( player );
 
-	if ( player->spectating && player->spectator != clientNum && entities[ player->spectator ] ) {
+	if ( player->spectating && player->spectator != clientNum &&
+		 player->spectator >= 0 && player->spectator < MAX_CLIENTS &&
+		 entities[ player->spectator ] && entities[ player->spectator ]->IsType( idPlayer::GetClassType() ) ) {
 		spectated = static_cast< idPlayer * >( entities[ player->spectator ] );
 	} else {
 		spectated = player;

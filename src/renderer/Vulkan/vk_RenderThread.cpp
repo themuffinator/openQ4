@@ -51,7 +51,6 @@ void R_RenderThread_Error( const char *message, bool fatal ) {
 }
 
 static frameData_t *rt_frame = NULL;
-static glconfig_t rt_config;
 static viewDef_t *rt_primaryView = NULL;
 static bool rt_takingScreenshot = false;
 static bool rt_frontEndOverlap = false;
@@ -103,7 +102,6 @@ static void R_RenderThread_Main( void ) {
 		bool fatal = false;
 		const int start = Sys_Milliseconds();
 		R_SetBackEndFrameData( rt_frame );
-		glConfig = rt_config;
 		try {
 			RB_ExecuteBackEndCommands( cmds );
 		} catch ( const renderThreadException_t &ex ) {
@@ -212,7 +210,6 @@ bool R_RenderThread_Begin( const emptyCommand_t *cmds ) {
 	R_CountFrameData();
 	R_TemporalPresentation_SubmitFrame();
 	rt_frame = frameData;
-	rt_config = glConfig;
 	rt_primaryView = tr.primaryView;
 	rt_takingScreenshot = tr.takingScreenshot;
 	rt_frontEndOverlap = R_RenderThread_OverlapRequested();

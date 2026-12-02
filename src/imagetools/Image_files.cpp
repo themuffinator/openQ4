@@ -427,9 +427,9 @@ static void LoadTGA( const char *name, byte **pic, int *width, int *height, ID_T
 
 	// width * height * 4 can overflow a 32-bit int on crafted headers, wrapping the
 	// allocation below while the decode loops still write the full extent
-	if ( (int64)targa_header.width * targa_header.height * 4 > 0x7FFFFFFF ) {
+	if ( targa_header.width == 0 || targa_header.height == 0 || (int64)targa_header.width * targa_header.height * 4 > 0x7FFFFFFF ) {
 		R_FreeImageSourceFile( buffer );
-		common->Error( "LoadTGA( %s ): dimensions too large (%i x %i)\n", name, targa_header.width, targa_header.height );
+		common->Error( "LoadTGA( %s ): invalid dimensions (%i x %i)\n", name, targa_header.width, targa_header.height );
 	}
 
 	if ( targa_header.image_type == 2 || targa_header.image_type == 3 ) {
@@ -620,9 +620,7 @@ static void LoadTGA( const char *name, byte **pic, int *width, int *height, ID_T
 	}
 
 	if ( (targa_header.attributes & (1<<5)) ) {			// image flp bit
-		if ( width != NULL && height != NULL ) {
-			R_VerticalFlip( *pic, *width, *height );
-		}
+		R_VerticalFlip( *pic, columns, rows );
 	}
 
 	R_FreeImageSourceFile( buffer );
@@ -686,7 +684,7 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
 		if ( imageFileTape != NULL ) {
 			void *raw = NULL;
 			len = R_ReadImageSourceFile( filename, pic ? &raw : NULL, timestamp );
-			if ( len < 0 || !pic ) {
+			if ( len <= 0 || !pic || len > 0x7FFFFFFF - 4096 ) {
 				R_FreeImageSourceFile( raw );
 				return;
 			}
@@ -708,6 +706,11 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
 		if ( !pic ) {
 			fileSystem->CloseFile( f );
 			return;	// just getting timestamp
+		}
+		if ( len <= 0 || len > 0x7FFFFFFF - 4096 ) {
+			fileSystem->CloseFile( f );
+			common->Warning( "LoadJPG( %s ): invalid file length (%i)\n", filename, len );
+			return;
 		}
 		// Only the 4096-byte tail needs zeroing (fill_input_buffer over-reads
 		// past the payload); the body is fully overwritten by the read. Zeroing
@@ -774,22 +777,24 @@ static void LoadJPG( const char *filename, unsigned char **pic, int *width, int 
    * In this example, we need to make an output work buffer of the right size.
    */ 
   /* JSAMPLEs per row in output buffer */
-  row_stride = cinfo.output_width * cinfo.output_components;
-
-  if (cinfo.output_components!=4) {
-		common->DWarning( "JPG %s is unsupported color depth (%d)",
-			filename, cinfo.output_components);
+  if ( cinfo.output_components != 4 ) {
+		common->Warning( "LoadJPG( %s ): unsupported color depth (%d)\n",
+			filename, cinfo.output_components );
+		jpeg_destroy_decompress( &cinfo );
+		Mem_Free( fbuffer );
+		return;
   }
   // output_width/height are JDIMENSION (unsigned); the product * 4 wraps a
   // 32-bit computation before widening to the allocation size, so the scanline
   // loop below would then write far past a tiny buffer. Reject oversize
   // dimensions up front, mirroring the TGA loader (libjpeg permits dimensions
   // well beyond 2^31/4 pixels, so this is reachable on crafted files).
-  if ( (int64)cinfo.output_width * cinfo.output_height * 4 > 0x7FFFFFFF ) {
+  if ( cinfo.output_width == 0 || cinfo.output_height == 0 || (int64)cinfo.output_width * cinfo.output_height * 4 > 0x7FFFFFFF ) {
 		jpeg_destroy_decompress( &cinfo );
 		Mem_Free( fbuffer );
-		common->Error( "LoadJPG( %s ): dimensions too large (%i x %i)\n", filename, cinfo.output_width, cinfo.output_height );
+		common->Error( "LoadJPG( %s ): invalid dimensions (%i x %i)\n", filename, cinfo.output_width, cinfo.output_height );
   }
+  row_stride = cinfo.output_width * cinfo.output_components;
   out = (byte *)R_StaticAlloc(cinfo.output_width*cinfo.output_height*4);
 
   *pic = out;

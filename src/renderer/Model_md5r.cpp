@@ -1927,6 +1927,15 @@ bool R_MD5R_CreateLightTris(
 	const rvSilTraceVertT *batchSilTraceVerts = reinterpret_cast<const rvSilTraceVertT *>( sourceTri.silTraceVerts );
 	int totalIndexCount = 0;
 
+	int maxBatchSilTraceIndices = 1;
+	for ( int primBatchIndex = 0; primBatchIndex < numPrimBatches; ++primBatchIndex ) {
+		const int batchSilTraceIndexCount = mesh->primBatches[ primBatchIndex ].silTraceGeoSpec.primitiveCount * 3;
+		if ( batchSilTraceIndexCount > maxBatchSilTraceIndices ) {
+			maxBatchSilTraceIndices = batchSilTraceIndexCount;
+		}
+	}
+	OPENQ4_ALLOC16_SCRATCH( glIndex_t, destSilTraceIndices, maxBatchSilTraceIndices );
+
 	for ( int primBatchIndex = 0; primBatchIndex < numPrimBatches; ++primBatchIndex ) {
 		const rvMD5RPrimBatch &primBatch = mesh->primBatches[ primBatchIndex ];
 		const int batchTriangleCount = primBatch.silTraceGeoSpec.primitiveCount;
@@ -1934,7 +1943,6 @@ bool R_MD5R_CreateLightTris(
 		const int batchDrawIndexCount = primBatch.drawGeoSpec.primitiveCount * 3;
 		const glIndex_t *batchSilTraceSource = silTraceIndexBuffer->indices.Ptr() + primBatch.silTraceGeoSpec.indexStart;
 		const glIndex_t *batchDrawSource = drawIndexBuffer->indices.Ptr() + primBatch.drawGeoSpec.indexStart;
-		glIndex_t *destSilTraceIndices = (glIndex_t *)_alloca16( Max( batchSilTraceIndexCount, 1 ) * sizeof( destSilTraceIndices[0] ) );
 		int emittedIndexCount = 0;
 
 		if ( batchSilTraceIndexCount != batchDrawIndexCount ) {
@@ -6386,8 +6394,9 @@ idRenderModel *rvRenderModelMD5R::InstantiateDynamicModel( const renderEntity_s 
 	}
 
 	const idJointMat *entJoints = ent->joints;
-	if ( skinSpaceToLocalMats.Num() == joints.Num() ) {
-		idJointMat *transformedJoints = (idJointMat *)_alloca16( joints.Num() * sizeof( transformedJoints[ 0 ] ) );
+	const bool needsSkinSpaceTransform = ( skinSpaceToLocalMats.Num() == joints.Num() && joints.Num() > 0 );
+	OPENQ4_ALLOC16_SCRATCH( idJointMat, transformedJoints, needsSkinSpaceTransform ? joints.Num() : 1 );
+	if ( needsSkinSpaceTransform ) {
 		SIMDProcessor->MultiplyJoints( transformedJoints, ent->joints, skinSpaceToLocalMats.Ptr(), joints.Num() );
 		entJoints = transformedJoints;
 	}
@@ -6417,7 +6426,7 @@ idRenderModel *rvRenderModelMD5R::InstantiateDynamicModel( const renderEntity_s 
 	}
 
 	const int meshCount = meshes.Num();
-	bool *activeMeshes = (bool *)_alloca( ( meshCount > 0 ? meshCount : 1 ) * sizeof( activeMeshes[0] ) );
+	OPENQ4_ALLOC16_SCRATCH( bool, activeMeshes, meshCount > 0 ? meshCount : 1 );
 	memset( activeMeshes, 0, meshCount * sizeof( activeMeshes[0] ) );
 
 	for ( int lodMeshIndex = 0; lodMeshIndex < allLODMeshes.Num(); ++lodMeshIndex ) {

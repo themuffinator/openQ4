@@ -39,7 +39,7 @@ idListGUILocal::StateChanged
 void idListGUILocal::StateChanged() {
 	int i;
 
-	if ( !m_stateUpdates ) {
+	if ( !m_stateUpdates || m_pGUI == NULL ) {
 		return;
 	}
 
@@ -59,6 +59,9 @@ idListGUILocal::GetNumSelections
 ====================
 */
 int idListGUILocal::GetNumSelections() {
+	if ( m_pGUI == NULL ) {
+		return 0;
+	}
 	return m_pGUI->State().GetInt( va( "%s_numsel", m_name.c_str() ) );
 }
 
@@ -70,6 +73,9 @@ idListGUILocal::GetSelection
 int idListGUILocal::GetSelection( char *s, int size, int _sel ) const {
 	if ( s && size > 0 ) {
 		s[ 0 ] = '\0';
+	}
+	if ( m_pGUI == NULL ) {
+		return -1;
 	}
 	const int sel = m_pGUI->State().GetInt( va( "%s_sel_%i", m_name.c_str(), _sel ), "-1" );
 	if ( sel < 0 || sel >= m_ids.Num() ) {
@@ -88,6 +94,9 @@ idListGUILocal::SetSelection
 ====================
 */
 void idListGUILocal::SetSelection( int sel ) {
+	if ( m_pGUI == NULL ) {
+		return;
+	}
 	m_pGUI->SetStateInt( va( "%s_sel_0", m_name.c_str() ), sel );
 	StateChanged();
 }

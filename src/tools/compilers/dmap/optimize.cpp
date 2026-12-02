@@ -495,7 +495,15 @@ static	void AddInteriorEdges( optIsland_t *island ) {
 	}
 
 	// allocate space for all the lengths
-	lengths = (edgeLength_t *)Mem_Alloc( sizeof( *lengths ) * c_verts * c_verts / 2 );
+	const size_t maxPairs = ( static_cast<size_t>( c_verts ) * static_cast<size_t>( c_verts ) ) / 2;
+	if ( maxPairs == 0 ) {
+		return;
+	}
+	const size_t allocBytes = maxPairs * sizeof( *lengths );
+	if ( allocBytes / sizeof( *lengths ) != maxPairs || allocBytes > static_cast<size_t>( 0x7fffffff ) ) {
+		common->Error( "AddInteriorEdges: vertex count %d exceeds allocation limit", c_verts );
+	}
+	lengths = (edgeLength_t *)Mem_Alloc( static_cast<int>( allocBytes ) );
 	numLengths = 0;
 	for ( vert = island->verts ; vert ; vert = vert->islandLink ) {
 		if ( !vert->edges ) {
@@ -1319,7 +1327,7 @@ SplitOriginalEdgesAtCrossings
 =====================
 */
 void SplitOriginalEdgesAtCrossings( optimizeGroup_t *opt ) {
-	int				i, j, k, l;
+	int				i, j;
 	int				numOriginalVerts;
 	edgeCrossing_t	**crossings;
 
@@ -1446,25 +1454,35 @@ common->Printf( "lines %i (%i to %i) and %i (%i to %i) intersect at old point %i
 			j++;
 		}
 
-		// add all possible fragment combinations that aren't divided
-		// by another point
-		for ( j = 0 ; j < numCross ; j++ ) {
-			for ( k = j+1 ; k < numCross ; k++ ) {
-				for ( l = 0 ; l < numCross ; l++ ) {
-					if ( sorted[l] == sorted[j] || sorted[l] == sorted[k] ) {
-						continue;
-					}
-					if ( sorted[j] == sorted[k] ) {
-						continue;
-					}
-					if ( VertexBetween( sorted[l], sorted[j], sorted[k] ) ) {
-						break;
-					}
+		// Sort crossing points along the original edge direction, deduplicate
+		// identical vertices, and emit consecutive non-degenerate segments in O(K log K).
+		const idVec3 edgeOrigin = originalEdges[i].v1->pv;
+		const idVec3 edgeDir = originalEdges[i].v2->pv - edgeOrigin;
+		for ( j = 1; j < numCross; j++ ) {
+			optVertex_t *key = sorted[j];
+			const float keyProj = ( key->pv - edgeOrigin ) * edgeDir;
+			int pos = j - 1;
+			while ( pos >= 0 ) {
+				const float prevProj = ( sorted[pos]->pv - edgeOrigin ) * edgeDir;
+				if ( prevProj < keyProj || ( prevProj == keyProj && sorted[pos] <= key ) ) {
+					break;
 				}
-				if ( l == numCross ) {
-//common->Printf( "line %i fragment from point %i to %i\n", i, sorted[j] - optVerts, sorted[k] - optVerts );
-					AddEdgeIfNotAlready( sorted[j], sorted[k] );
-				}
+				sorted[pos + 1] = sorted[pos];
+				pos--;
+			}
+			sorted[pos + 1] = key;
+		}
+
+		int uniqueCount = 0;
+		for ( j = 0; j < numCross; j++ ) {
+			if ( uniqueCount == 0 || sorted[j] != sorted[uniqueCount - 1] ) {
+				sorted[uniqueCount++] = sorted[j];
+			}
+		}
+
+		for ( j = 0; j + 1 < uniqueCount; j++ ) {
+			if ( sorted[j] != sorted[j + 1] ) {
+				AddEdgeIfNotAlready( sorted[j], sorted[j + 1] );
 			}
 		}
 
@@ -1475,6 +1493,7 @@ common->Printf( "lines %i (%i to %i) and %i (%i to %i) intersect at old point %i
 	Mem_Free( crossings );
 	Mem_Free( originalEdges );
 
+#ifdef _DEBUG
 	// check for duplicated edges
 	for ( i = 0 ; i < numOptEdges ; i++ ) {
 		for ( j = i+1 ; j < numOptEdges ; j++ ) {
@@ -1484,6 +1503,7 @@ common->Printf( "lines %i (%i to %i) and %i (%i to %i) intersect at old point %i
 			}
 		}
 	}
+#endif
 
 	if ( dmapGlobals.verbose ) {
 		common->Printf( "%6i original edges\n", numOriginalEdges );

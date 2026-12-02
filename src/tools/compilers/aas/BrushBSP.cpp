@@ -1386,17 +1386,22 @@ void idBrushBSP::LeakFile( const idStr &fileName ) {
 
 	count = 0;
 	node = outside;
-	while( node->occupied > 1 ) {
+	while( node && node->occupied > 1 ) {
 
 		// find the best portal exit
 		next = node->occupied;
+		nextNode = NULL;
+		nextPortal = NULL;
 		for (p = node->portals; p; p = p->next[!s] ) {
 			s = (p->nodes[0] == node);
-			if ( p->nodes[s]->occupied && p->nodes[s]->occupied < next ) {
+			if ( p->nodes[s] && p->nodes[s]->occupied && p->nodes[s]->occupied < next ) {
 				nextPortal = p;
 				nextNode = p->nodes[s];
 				next = nextNode->occupied;
 			}
+		}
+		if ( !nextNode || !nextPortal || !nextPortal->winding ) {
+			break;
 		}
 		node = nextNode;
 		mid = nextPortal->winding->GetCenter();
@@ -1416,38 +1421,48 @@ idBrushBSP::FloodThroughPortals_r
 ============
 */
 void idBrushBSP::FloodThroughPortals_r( idBrushBSPNode *node, int contents, int depth ) {
-	idBrushBSPPortal *p;
-	int s;
-
-	if ( node->occupied ) {
-		common->Error( "FloodThroughPortals_r: node already occupied\n" );
-	}
 	if ( !node ) {
 		common->Error( "FloodThroughPortals_r: NULL node\n" );
+		return;
+	}
+	if ( node->occupied ) {
+		common->Error( "FloodThroughPortals_r: node already occupied\n" );
+		return;
 	}
 
+	idList<idBrushBSPNode *> queue;
+	queue.SetGranularity( 1024 );
 	node->occupied = depth;
+	queue.Append( node );
 
-	for ( p = node->portals; p; p = p->next[s] ) {
-		s = (p->nodes[1] == node);
+	for ( int head = 0; head < queue.Num(); head++ ) {
+		idBrushBSPNode *cur = queue[head];
+		const int nextDepth = cur->occupied + 1;
+		idBrushBSPPortal *p;
+		int s;
 
-		// if the node at the other side of the portal is removed
-		if ( !p->nodes[!s] ) {
-			continue;
+		for ( p = cur->portals; p; p = p->next[s] ) {
+			s = ( p->nodes[1] == cur );
+			idBrushBSPNode *other = p->nodes[!s];
+
+			// if the node at the other side of the portal is removed
+			if ( !other ) {
+				continue;
+			}
+
+			// if the node at the other side of the portal is occupied already
+			if ( other->occupied ) {
+				continue;
+			}
+
+			// can't flood through the portal if it has the seperating contents at the other side
+			if ( other->contents & contents ) {
+				continue;
+			}
+
+			other->occupied = nextDepth;
+			queue.Append( other );
 		}
-
-		// if the node at the other side of the portal is occupied already
-		if ( p->nodes[!s]->occupied ) {
-			continue;
-		}
-
-		// can't flood through the portal if it has the seperating contents at the other side
-		if ( p->nodes[!s]->contents & contents ) {
-			continue;
-		}
-
-		// flood recursively through the current portal
-		FloodThroughPortals_r( p->nodes[!s], contents, depth+1 );
 	}
 }
 

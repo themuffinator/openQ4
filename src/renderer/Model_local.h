@@ -738,8 +738,10 @@ private:
 class idRenderModelLiquid : public idRenderModelStatic {
 public:
 								idRenderModelLiquid();
+	virtual						~idRenderModelLiquid();
 
 	virtual void				InitFromFile( const char *fileName );
+	virtual void				PurgeModel();
 	virtual dynamicModel_t		IsDynamicModel() const;
 	virtual idRenderModel *		InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel );
 	virtual idBounds			Bounds( const struct renderEntity_s *ent ) const;

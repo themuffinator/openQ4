@@ -1651,6 +1651,7 @@ static void	R_DuplicateMirroredVertexes( srfTriangles_t *tri ) {
 
 #ifdef USE_TRI_DATA_ALLOCATOR
 	tri->verts = triVertexAllocator.Resize( tri->verts, totalVerts );
+	tri->numAllocedVerts = totalVerts;
 #else
 	idDrawVert *oldVerts = tri->verts;
 	R_AllocStaticTriSurfVerts( tri, totalVerts );

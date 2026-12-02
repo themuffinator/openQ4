@@ -717,7 +717,9 @@ Sys_RequestThreadStop
 ==================
 */
 void Sys_RequestThreadStop( xthreadInfo& info ) {
+	Sys_EnterCriticalSection();
 	info.stopRequested = true;
+	Sys_LeaveCriticalSection();
 	if ( win32.backgroundDownloadSemaphore ) {
 		Sys_TriggerEvent();
 	}
@@ -729,7 +731,10 @@ Sys_IsThreadStopRequested
 ==================
 */
 bool Sys_IsThreadStopRequested( const xthreadInfo& info ) {
-	return info.stopRequested;
+	Sys_EnterCriticalSection();
+	const bool stopRequested = info.stopRequested;
+	Sys_LeaveCriticalSection();
+	return stopRequested;
 }
 
 /*
@@ -764,9 +769,9 @@ void Sys_DestroyThread(xthreadInfo& info) {
 		CloseHandle(reinterpret_cast<HANDLE>(info.threadHandle));
 		info.threadHandle = 0;
 	}
+	Sys_RemoveThreadInfo( info );
 	info.threadId = 0;
 	info.stopRequested = false;
-	Sys_RemoveThreadInfo( info );
 }
 
 /*

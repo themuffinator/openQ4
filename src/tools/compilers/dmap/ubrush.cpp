@@ -648,11 +648,7 @@ void SplitBrush (uBrush_t *brush, int planenum, uBrush_t **front, uBrush_t **bac
 
 	for (i=0 ; i<2 ; i++)
 	{
-		if ( !BoundBrush (b[i]) ) {
-			break;
-		}
-
-		if ( b[i]->numsides < 3 )
+		if ( !BoundBrush (b[i]) || b[i]->numsides < 3 )
 		{
 			FreeBrush (b[i]);
 			b[i] = NULL;

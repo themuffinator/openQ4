@@ -2673,12 +2673,13 @@ void rvTourneyGameState::UnpackState( const idBitMsg& inMsg ) {
 				// openQ4: these index tourneyHistory's rounds, of which there are
 				// MAX_ROUNDS. The check used MAX_ARENAS, twice as many, so a server
 				// or demo could write four rows of names past the array.
-				if ( startRound < 1 || startRound > MAX_ROUNDS ||
+				if ( inMsg.IsReadOverflowed() ||
+					 startRound < 1 || startRound > MAX_ROUNDS ||
 					 rnd < 1 || rnd > MAX_ROUNDS ||
 					 maxr < 1 || maxr > MAX_ROUNDS ) {
 					common->Warning( "Ignoring invalid tourney history range %d/%d/%d",
 						startRound, rnd, maxr );
-					break;
+					return;
 				}
 
 				for( int i = startRound - 1; i <= Min( (rnd - 1), (maxr - 1) ); i++ ) {
@@ -2689,6 +2690,9 @@ void rvTourneyGameState::UnpackState( const idBitMsg& inMsg ) {
 						tourneyHistory[ i ][ j ].playerTwoScore = inMsg.ReadChar();
 						tourneyHistory[ i ][ j ].playerOneNum = inMsg.ReadChar();
 						tourneyHistory[ i ][ j ].playerTwoNum = inMsg.ReadChar();
+						if ( inMsg.IsReadOverflowed() ) {
+							return;
+						}
 
 						if( tourneyHistory[ i ][ j ].playerOneNum < 0 || tourneyHistory[ i ][ j ].playerOneNum >= MAX_CLIENTS ) {
 							tourneyHistory[ i ][ j ].playerOneNum = -1;
@@ -2712,7 +2716,8 @@ void rvTourneyGameState::UnpackState( const idBitMsg& inMsg ) {
 				if ( index >= MSG_TOURNEY_ARENAINFO && index < MSG_TOURNEY_ARENAINFO + MAX_ARENAS ) {
 					arenas[ index - MSG_TOURNEY_ARENAINFO ].UnpackState( inMsg );
 				} else {
-					gameLocal.Error( "rvTourneyGameState::UnpackState() - Unknown data identifier '%d'\n", index );
+					gameLocal.Warning( "rvTourneyGameState::UnpackState() - Unknown data identifier '%d'\n", index );
+					return;
 				}
 				break;
 			}

@@ -273,6 +273,8 @@ void idInternalCVar::Update( const idCVar *cvar ) {
 		Mem_Free( valueStrings );
 		valueStrings = CopyValueStrings( cvar->GetValueStrings() );
 		valueCompletion = cvar->GetValueCompletion();
+		const int priorArchiveFlag = flags & CVAR_ARCHIVE;
+		flags |= cvar->GetFlags();
 		UpdateValue();
 		// The value is the one the user already set, so a cvar the
 		// configuration already archives has nothing new to write. Flag
@@ -280,10 +282,10 @@ void idInternalCVar::Update( const idCVar *cvar ) {
 		// a "set" value meets a CVAR_ARCHIVE declaration. Flagging it for
 		// every archived cvar of a module loaded after the config rewrote
 		// the config file on every launch.
-		cvarSystem->SetModifiedFlags( cvar->GetFlags() & ~( flags & CVAR_ARCHIVE ) );
+		cvarSystem->SetModifiedFlags( cvar->GetFlags() & ~priorArchiveFlag );
+	} else {
+		flags |= cvar->GetFlags();
 	}
-
-	flags |= cvar->GetFlags();
 
 	UpdateCheat();
 
@@ -608,17 +610,28 @@ const char *CreateColumn( const char *text, int columnWidth, const char *indent,
 	string.Clear();
 	for ( lastLine = i = 0; text[i] != '\0'; i++ ) {
 		if ( i - lastLine >= columnWidth || text[i] == '\n' ) {
-			while( i > 0 && text[i] > ' ' && text[i] != '/' && text[i] != ',' && text[i] != '\\' ) {
+			const int breakLimit = i;
+			while ( i > lastLine && text[i] > ' ' && text[i] != '/' && text[i] != ',' && text[i] != '\\' ) {
 				i--;
 			}
-			while( lastLine < i ) {
+			if ( i == lastLine && text[i] != '\n' ) {
+				// Single word exceeds columnWidth; hard-break so we make forward progress.
+				i = breakLimit;
+				while ( lastLine < i ) {
+					string.Append( text[lastLine++] );
+				}
+				string.Append( indent );
+				i--;
+				continue;
+			}
+			while ( lastLine < i ) {
 				string.Append( text[lastLine++] );
 			}
 			string.Append( indent );
 			lastLine++;
 		}
 	}
-	while( lastLine < i ) {
+	while ( lastLine < i ) {
 		string.Append( text[lastLine++] );
 	}
 	return string.c_str();

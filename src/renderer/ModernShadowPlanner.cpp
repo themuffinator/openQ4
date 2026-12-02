@@ -80,9 +80,16 @@ static ID_INLINE int R_ModernShadowPlanner_DescriptorKey( const viewLight_t *vie
 	return ( int )( ( ( uintptr_t )viewLight ) >> 4 );
 }
 static modernShadowPlannerFairnessHistory_t rg_modernShadowPlannerFairnessHistory[MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS];
+static idHashIndex rg_modernShadowPlannerFairnessPtrHash;
+static idHashIndex rg_modernShadowPlannerFairnessIdxHash;
 static int rg_modernShadowPlannerFairnessEpoch = 0;
 static int rg_modernShadowPlannerFairnessHighWater = 0;	// count of ever-allocated (valid) fairness slots; valid slots always form the prefix [0, highWater)
 static bool rg_modernShadowPlannerInitialized = false;
+
+static ID_INLINE int R_ModernShadowPlanner_FairnessPtrKey( const idRenderLightLocal *lightDef ) {
+	const uintptr_t bits = reinterpret_cast<uintptr_t>( lightDef ) >> 4;
+	return static_cast<int>( bits ^ ( bits >> 16 ) );
+}
 
 static void R_ModernShadowPlanner_SetStatus( modernShadowPlannerStats_t &stats, const char *status ) {
 	idStr::Copynz( stats.status, status != NULL ? status : "unknown", sizeof( stats.status ) );
@@ -90,6 +97,8 @@ static void R_ModernShadowPlanner_SetStatus( modernShadowPlannerStats_t &stats, 
 
 static void R_ModernShadowPlanner_ResetFairnessHistory( void ) {
 	memset( rg_modernShadowPlannerFairnessHistory, 0, sizeof( rg_modernShadowPlannerFairnessHistory ) );
+	rg_modernShadowPlannerFairnessPtrHash.Clear();
+	rg_modernShadowPlannerFairnessIdxHash.Clear();
 	rg_modernShadowPlannerFairnessEpoch = 0;
 	rg_modernShadowPlannerFairnessHighWater = 0;
 }
@@ -110,29 +119,27 @@ static bool R_ModernShadowPlanner_FairnessHistoryMatches( const modernShadowPlan
 }
 
 static modernShadowPlannerFairnessHistory_t *R_ModernShadowPlanner_FindFairnessHistory( const modernShadowLightDescriptor_t &descriptor, const bool allocate ) {
-	if ( descriptor.lightDefIndex < 0 && R_ModernShadowPlanner_FairnessLightDef( descriptor ) == NULL ) {
+	const idRenderLightLocal *lightDef = R_ModernShadowPlanner_FairnessLightDef( descriptor );
+	if ( descriptor.lightDefIndex < 0 && lightDef == NULL ) {
 		return NULL;
 	}
 
-	// Valid slots always form the prefix [0, highWater): slots become valid only
-	// via allocation, which reuses a stale slot inside the prefix or claims the
-	// slot at the prefix end, and only ResetFairnessHistory clears slots. The
-	// scan is therefore bounded by the high-water mark and stays byte-for-byte
-	// equivalent to a full scan over all MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS.
-	const int scanLimit = Min( rg_modernShadowPlannerFairnessHighWater, MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS );
-	modernShadowPlannerFairnessHistory_t *oldest = &rg_modernShadowPlannerFairnessHistory[0];
-	modernShadowPlannerFairnessHistory_t *firstReusable = NULL;
-	for ( int historyIndex = 0; historyIndex < scanLimit; ++historyIndex ) {
-		modernShadowPlannerFairnessHistory_t &history = rg_modernShadowPlannerFairnessHistory[historyIndex];
-		if ( R_ModernShadowPlanner_FairnessHistoryMatches( history, descriptor ) ) {
-			return &history;
+	// O(1) hash lookup first (preserving exact pointer-before-index matching semantics).
+	if ( lightDef != NULL ) {
+		const int ptrKey = R_ModernShadowPlanner_FairnessPtrKey( lightDef );
+		for ( int i = rg_modernShadowPlannerFairnessPtrHash.First( ptrKey ); i != -1; i = rg_modernShadowPlannerFairnessPtrHash.Next( i ) ) {
+			modernShadowPlannerFairnessHistory_t &history = rg_modernShadowPlannerFairnessHistory[i];
+			if ( history.valid && history.lightDef == lightDef ) {
+				return &history;
+			}
 		}
-		if ( allocate && firstReusable == NULL
-				&& ( !history.valid || rg_modernShadowPlannerFairnessEpoch - history.lastSeenEpoch > MODERN_SHADOW_FAIRNESS_STALE_EPOCHS ) ) {
-			firstReusable = &history;
-		}
-		if ( history.lastSeenEpoch < oldest->lastSeenEpoch ) {
-			oldest = &history;
+	}
+	if ( descriptor.lightDefIndex >= 0 ) {
+		for ( int i = rg_modernShadowPlannerFairnessIdxHash.First( descriptor.lightDefIndex ); i != -1; i = rg_modernShadowPlannerFairnessIdxHash.Next( i ) ) {
+			modernShadowPlannerFairnessHistory_t &history = rg_modernShadowPlannerFairnessHistory[i];
+			if ( R_ModernShadowPlanner_FairnessHistoryMatches( history, descriptor ) ) {
+				return &history;
+			}
 		}
 	}
 
@@ -140,20 +147,51 @@ static modernShadowPlannerFairnessHistory_t *R_ModernShadowPlanner_FindFairnessH
 		return NULL;
 	}
 
+	// Valid slots always form the prefix [0, highWater): allocate a fresh slot
+	// when below capacity, or reuse the first stale / oldest slot on eviction.
+	const int scanLimit = Min( rg_modernShadowPlannerFairnessHighWater, MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS );
+	modernShadowPlannerFairnessHistory_t *oldest = &rg_modernShadowPlannerFairnessHistory[0];
+	modernShadowPlannerFairnessHistory_t *firstReusable = NULL;
+	for ( int historyIndex = 0; historyIndex < scanLimit; ++historyIndex ) {
+		modernShadowPlannerFairnessHistory_t &history = rg_modernShadowPlannerFairnessHistory[historyIndex];
+		if ( firstReusable == NULL
+				&& ( !history.valid || rg_modernShadowPlannerFairnessEpoch - history.lastSeenEpoch > MODERN_SHADOW_FAIRNESS_STALE_EPOCHS ) ) {
+			firstReusable = &history;
+			break;
+		}
+		if ( history.lastSeenEpoch < oldest->lastSeenEpoch ) {
+			oldest = &history;
+		}
+	}
+
 	if ( firstReusable != NULL ) {
 		oldest = firstReusable;
 	} else if ( scanLimit < MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS ) {
 		oldest = &rg_modernShadowPlannerFairnessHistory[scanLimit];
 	}
+	const int oldestIndex = static_cast<int>( oldest - rg_modernShadowPlannerFairnessHistory );
+	if ( oldest->valid ) {
+		if ( oldest->lightDef != NULL ) {
+			rg_modernShadowPlannerFairnessPtrHash.Remove( R_ModernShadowPlanner_FairnessPtrKey( oldest->lightDef ), oldestIndex );
+		}
+		if ( oldest->lightDefIndex >= 0 ) {
+			rg_modernShadowPlannerFairnessIdxHash.Remove( oldest->lightDefIndex, oldestIndex );
+		}
+	}
 	memset( oldest, 0, sizeof( *oldest ) );
 	oldest->valid = true;
-	oldest->lightDef = R_ModernShadowPlanner_FairnessLightDef( descriptor );
+	oldest->lightDef = lightDef;
 	oldest->lightDefIndex = descriptor.lightDefIndex;
 	oldest->lastBudgetClass = -1;
 	oldest->lastPolicy = -1;
 	oldest->lastFallbackReason = -1;
 	oldest->lastSeenEpoch = rg_modernShadowPlannerFairnessEpoch;
-	const int oldestIndex = static_cast<int>( oldest - rg_modernShadowPlannerFairnessHistory );
+	if ( lightDef != NULL ) {
+		rg_modernShadowPlannerFairnessPtrHash.Add( R_ModernShadowPlanner_FairnessPtrKey( lightDef ), oldestIndex );
+	}
+	if ( descriptor.lightDefIndex >= 0 ) {
+		rg_modernShadowPlannerFairnessIdxHash.Add( descriptor.lightDefIndex, oldestIndex );
+	}
 	if ( oldestIndex >= rg_modernShadowPlannerFairnessHighWater ) {
 		rg_modernShadowPlannerFairnessHighWater = oldestIndex + 1;
 	}

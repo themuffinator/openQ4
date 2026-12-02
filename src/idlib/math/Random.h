@@ -111,10 +111,11 @@ ID_INLINE int idRandom2::RandomInt( void ) {
 }
 
 ID_INLINE int idRandom2::RandomInt( int max ) {
-	if ( max == 0 ) {
-		return 0;		// avoid divide by zero error
+	if ( max <= 0 ) {
+		return 0;		// avoid divide by zero or invalid shift
 	}
-	return ( RandomInt() >> ( 16 - idMath::BitsForInteger( max ) ) ) % max;
+	const int shift = 16 - idMath::BitsForInteger( max );
+	return ( ( shift > 0 ) ? ( RandomInt() >> shift ) : RandomInt() ) % max;
 }
 
 ID_INLINE float idRandom2::RandomFloat( void ) {

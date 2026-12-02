@@ -420,7 +420,10 @@ idPhysics_Parametric::SetSpline
 ================
 */
 void idPhysics_Parametric::SetSpline( idCurve_Spline<idVec3> *spline, int accelTime, int decelTime, bool useSplineAngles ) {
-	if ( current.spline != NULL ) {
+	if ( current.spline != NULL && current.spline != spline ) {
+		if ( saved.spline == current.spline ) {
+			saved.spline = NULL;
+		}
 		delete current.spline;
 		current.spline = NULL;
 	}
@@ -761,6 +764,10 @@ idPhysics_Parametric::RestoreState
 */
 void idPhysics_Parametric::RestoreState( void ) {
 
+	if ( current.spline != NULL && current.spline != saved.spline ) {
+		delete current.spline;
+		current.spline = NULL;
+	}
 	current = saved;
 
 	if ( clipModel ) {

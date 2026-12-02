@@ -892,6 +892,13 @@ void idWindow::CleanUp() {
 	for (i = 0; i < SCRIPT_COUNT; i++) {
 		delete scripts[i];
 	}
+	for (i = 0; i < numOps && i < static_cast<int>( ops.size() ); i++) {
+		if (ops[i].b == -2) {
+			delete[] reinterpret_cast<char *>(ops[i].a);
+			ops[i].a = 0;
+			ops[i].b = -1;
+		}
+	}
 	CommonInit();
 }
 

@@ -283,6 +283,7 @@ void SoundVoiceChat_InitCommands() {
 
 void SoundVoiceChat_OutputInterrupted() {
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
+	if ( alcGetCurrentContext() == NULL ) return;
 	for ( Playback& channel : playback ) if ( channel.source ) alSourceStop( channel.source );
 #endif
 }
@@ -294,10 +295,13 @@ void SoundVoiceChat_Shutdown() {
 	captureErrorReported = false;
 #endif
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
+	const bool hasContext = ( alcGetCurrentContext() != NULL );
 	for ( Playback& channel : playback ) {
-		Flush( channel );
-		if ( channel.source ) alDeleteSources( 1, &channel.source );
-		for ( ALuint buffer : channel.buffers ) if ( buffer ) alDeleteBuffers( 1, &buffer );
+		if ( hasContext ) {
+			Flush( channel );
+			if ( channel.source ) alDeleteSources( 1, &channel.source );
+			for ( ALuint buffer : channel.buffers ) if ( buffer ) alDeleteBuffers( 1, &buffer );
+		}
 		channel = {};
 	}
 #endif
@@ -436,6 +440,7 @@ void SoundVoiceChat_Render() {
 	if ( !sessionActive ) return;
 	if ( VoiceNow() - lastUpdate > 250 || s_noSound.GetBool() ) { SoundVoiceChat_Shutdown(); return; }
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
+	if ( alcGetCurrentContext() == NULL ) return;
 	for ( Playback& channel : playback ) {
 		if ( channel.source && channel.client >= 0 ) {
 			if ( VoiceNow() - channel.lastFrame > 200 ||

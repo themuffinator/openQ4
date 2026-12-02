@@ -379,11 +379,12 @@ void idCollisionModelManagerLocal::ParseVertices( Lexer *src, idCollisionModelLo
 
 	src->ExpectTokenString( "{" );
 	model->numVertices = src->ParseInt();
-	if ( model->numVertices < 0 ) {
+	const int maxCmVertices = static_cast<int>( ( 256u * 1024u * 1024u ) / sizeof( cm_vertex_t ) );
+	if ( model->numVertices < 0 || model->numVertices > maxCmVertices ) {
 		src->Error( "ParseVertices: bad vertex count %d", model->numVertices );
 	}
 	model->maxVertices = model->numVertices;
-	model->vertices = (cm_vertex_t *) Mem_Alloc( model->maxVertices * sizeof( cm_vertex_t ) );
+	model->vertices = (cm_vertex_t *) Mem_Alloc( static_cast<size_t>( model->maxVertices ) * sizeof( cm_vertex_t ) );
 	for ( i = 0; i < model->numVertices; i++ ) {
 		if ( ( i & 255 ) == 0 ) {
 			common->LoadingCheckpoint();
@@ -411,11 +412,12 @@ void idCollisionModelManagerLocal::ParseEdges( Lexer *src, idCollisionModelLocal
 	// polygon's edge numbers as the model loads, so a map's collision file
 	// could write twelve bytes at an offset of its choosing. The generated
 	// cache already holds what it reads and writes to these ranges.
-	if ( model->numEdges < 0 ) {
+	const int maxCmEdges = static_cast<int>( ( 256u * 1024u * 1024u ) / sizeof( cm_edge_t ) );
+	if ( model->numEdges < 0 || model->numEdges > maxCmEdges ) {
 		src->Error( "ParseEdges: bad edge count %d", model->numEdges );
 	}
 	model->maxEdges = model->numEdges;
-	model->edges = (cm_edge_t *) Mem_Alloc( model->maxEdges * sizeof( cm_edge_t ) );
+	model->edges = (cm_edge_t *) Mem_Alloc( static_cast<size_t>( model->maxEdges ) * sizeof( cm_edge_t ) );
 	for ( i = 0; i < model->numEdges; i++ ) {
 		if ( ( i & 255 ) == 0 ) {
 			common->LoadingCheckpoint();
@@ -447,6 +449,12 @@ idCollisionModelManagerLocal::ParseNodes
 */
 cm_node_t *idCollisionModelManagerLocal::ParseNodes( Lexer *src, idCollisionModelLocal *model, cm_node_t *parent ) {
 	cm_node_t *node;
+	int depth = 0;
+	for ( cm_node_t *anc = parent; anc != NULL; anc = anc->parent ) {
+		if ( ++depth > 1024 ) {
+			src->Error( "ParseNodes: BSP depth limit exceeded" );
+		}
+	}
 
 	model->numNodes++;
 	node = AllocNode( model, model->numNodes < NODE_BLOCK_SIZE_SMALL ? NODE_BLOCK_SIZE_SMALL : NODE_BLOCK_SIZE_LARGE );
@@ -624,8 +632,13 @@ void idCollisionModelManagerLocal::ParseBrushes( Lexer *src, idCollisionModelLoc
 			b->contents = ContentsFromString( token, retailContentsNames );
 			// Quake 4 .cm brush entries may optionally include a primitive number on the same line.
 			// Only consume a token if it appears before a line break to avoid eating the next brush count.
-			if ( src->ReadTokenOnLine( &token ) && token.type == TT_NUMBER ) {
-				b->primitiveNum = token.GetIntValue();
+			if ( src->ReadTokenOnLine( &token ) ) {
+				if ( token.type == TT_NUMBER ) {
+					b->primitiveNum = token.GetIntValue();
+				} else {
+					src->UnreadToken( &token );
+					b->primitiveNum = 0;
+				}
 			} else {
 				b->primitiveNum = 0;
 			}
@@ -685,6 +698,9 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 			src->Error( "ParseCollisionModel: expected '{' but found '%s'", token.c_str() );
 		}
 	}
+	bool parsedVertices = false;
+	bool parsedEdges = false;
+	bool parsedNodes = false;
 	while ( !src->CheckTokenString( "}" ) ) {
 
 		if ( !src->ReadToken( &token ) ) {
@@ -692,16 +708,28 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 		}
 
 		if ( token == "vertices" ) {
+			if ( parsedVertices ) {
+				src->Error( "ParseCollisionModel: duplicate 'vertices' section" );
+			}
+			parsedVertices = true;
 			ParseVertices( src, model );
 			continue;
 		}
 
 		if ( token == "edges" ) {
+			if ( parsedEdges ) {
+				src->Error( "ParseCollisionModel: duplicate 'edges' section" );
+			}
+			parsedEdges = true;
 			ParseEdges( src, model );
 			continue;
 		}
 
 		if ( token == "nodes" ) {
+			if ( parsedNodes ) {
+				src->Error( "ParseCollisionModel: duplicate 'nodes' section" );
+			}
+			parsedNodes = true;
 			src->ExpectTokenString( "{" );
 			model->node = ParseNodes( src, model, NULL );
 			src->ExpectTokenString( "}" );
@@ -709,16 +737,25 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 		}
 
 		if ( token == "polygons" ) {
+			if ( model->node == NULL ) {
+				src->Error( "ParseCollisionModel: 'polygons' section before 'nodes'" );
+			}
 			ParsePolygons( src, model );
 			continue;
 		}
 
 		if ( token == "brushes" ) {
+			if ( model->node == NULL ) {
+				src->Error( "ParseCollisionModel: 'brushes' section before 'nodes'" );
+			}
 			ParseBrushes( src, model, retailContentsNames );
 			continue;
 		}
 
 		src->Error( "ParseCollisionModel: bad token \"%s\"", token.c_str() );
+	}
+	if ( model->node == NULL ) {
+		src->Error( "ParseCollisionModel: missing 'nodes' section" );
 	}
 	// calculate edge normals
 	checkCount++;

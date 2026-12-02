@@ -306,8 +306,11 @@ byte *R_MipMapWithAlphaSpecularity( const byte *in, int width, int height ) {
 	}
 
 	// convert the incoming texture to centered floating point
+	if ( (int64)width * height * 4 * (int64)sizeof( *fbuf ) > 0x7FFFFFFF ) {
+		common->FatalError( "R_MipMapWithAlphaSpecularity called with oversize %i,%i", width, height );
+	}
 	c = width * height;
-	fbuf = (float *)_alloca( c * 4 * sizeof( *fbuf ) );
+	fbuf = (float *)R_StaticAlloc( c * 4 * sizeof( *fbuf ) );
 	in_p = in;
 	fbuf_p = fbuf;
 	for ( i = 0 ; i < c ; i++, in_p+=4, fbuf_p += 4 ) {
@@ -328,7 +331,10 @@ byte *R_MipMapWithAlphaSpecularity( const byte *in, int width, int height ) {
 		newHeight = 1;
 	}
 	out = (byte *)R_StaticAlloc( newWidth * newHeight * 4 );
-    if (!out) return NULL;
+    if (!out) {
+		R_StaticFree( fbuf );
+		return NULL;
+	}
 	out_p = out;
 
 	in_p = in;
@@ -367,6 +373,7 @@ byte *R_MipMapWithAlphaSpecularity( const byte *in, int width, int height ) {
 		}
 	}
 
+	R_StaticFree( fbuf );
 	return out;
 }
 

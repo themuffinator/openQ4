@@ -394,6 +394,12 @@ Sys_DestroyThread
 */
 void Sys_DestroyThread( xthreadInfo& info ) {
 	assert( info.threadHandle );
+	if ( info.threadHandle == 0 ) {
+		Sys_RemoveThreadInfo( info );
+		info.threadId = 0;
+		info.stopRequested = false;
+		return;
+	}
 	const pthread_t thread = Sys_HandleToPThread( info.threadHandle );
 	if ( pthread_equal( thread, pthread_self() ) ) {
 		common->Error( "ERROR: Sys_DestroyThread attempted to join current thread %s\n", info.name );

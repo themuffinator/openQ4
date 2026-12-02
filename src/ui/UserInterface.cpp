@@ -49,6 +49,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "../framework/Session.h"
 #include "RetainedUI.h"
 #include "RetainedHud.h"
+#include <algorithm>
 #include <limits>
 #include <cstring>
 #include <unordered_set>
@@ -118,7 +119,7 @@ struct LegacyLevelLoadCache {
     void Reference() const {
         for (const auto& resource : resources) {
             const idDecl* decl = declManager->FindType(resource.type, resource.name.c_str());
-            if (resource.guiSort) static_cast<const idMaterial*>(decl)->SetSort(SS_GUI);
+            if (decl != NULL && resource.guiSort) static_cast<const idMaterial*>(decl)->SetSort(SS_GUI);
         }
     }
 };
@@ -1012,6 +1013,31 @@ static bool UI_IsGameplayScopedGuiPath( const char *path ) {
 	return false;
 }
 
+static void CollectMaterialGlobalGuis( idList<const idUserInterface *> &out ) {
+	out.Clear();
+	if ( declManager == NULL ) {
+		return;
+	}
+	const int numMaterials = declManager->GetNumDecls( DECL_MATERIAL );
+	for ( int j = 0; j < numMaterials; j++ ) {
+		const idMaterial *material = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, j, false ) );
+		if ( material != NULL ) {
+			const idUserInterface *globalGui = material->GlobalGui();
+			if ( globalGui != NULL ) {
+				out.Append( globalGui );
+			}
+		}
+	}
+	if ( out.Num() > 1 ) {
+		std::sort( out.Ptr(), out.Ptr() + out.Num() );
+	}
+}
+
+static bool IsGuiReferencedByMaterials( const idList<const idUserInterface *> &materialGuis, const idUserInterface *gui ) {
+	return materialGuis.Num() > 0 &&
+		std::binary_search( materialGuis.Ptr(), materialGuis.Ptr() + materialGuis.Num(), gui );
+}
+
 void idUserInterfaceManagerLocal::PurgeLevelGuis() {
 	ClearHudPrimitives();
 	for ( int i = 0; i < guis.Num(); i++ ) {
@@ -1025,23 +1051,19 @@ void idUserInterfaceManagerLocal::PurgeLevelGuis() {
 	for ( int i = 0; i < snapshot.Num(); i++ ) {
 		identities.Append( snapshot[ i ]->allocationId );
 	}
+	idList<const idUserInterface *> materialGuis;
+	bool collectedMaterialGuis = false;
 	for ( int i = 0; i < snapshot.Num(); i++ ) {
 		idUserInterfaceManaged *gui = snapshot[ i ];
 		if ( guis.Find( gui ) == NULL || gui->allocationId != identities[ i ] ) {
 			continue;
 		}
 		if ( gui->GetRefs() == 0 ) {
-			bool remove = true;
-			if ( declManager != NULL ) {
-				for ( int j = 0; j < declManager->GetNumDecls( DECL_MATERIAL ); j++ ) {
-					const idMaterial *material = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, j, false ) );
-					if ( material != NULL && material->GlobalGui() == gui ) {
-						remove = false;
-						break;
-					}
-				}
+			if ( !collectedMaterialGuis ) {
+				CollectMaterialGlobalGuis( materialGuis );
+				collectedMaterialGuis = true;
 			}
-			if ( remove ) {
+			if ( !IsGuiReferencedByMaterials( materialGuis, gui ) ) {
 				delete gui;
 			}
 		}
@@ -1054,6 +1076,8 @@ void idUserInterfaceManagerLocal::EndLevelLoad() {
 	for ( int i = 0; i < snapshot.Num(); i++ ) {
 		identities.Append( snapshot[ i ]->allocationId );
 	}
+	idList<const idUserInterface *> materialGuis;
+	bool collectedMaterialGuis = false;
 	for ( int i = 0; i < snapshot.Num(); i++ ) {
 		idUserInterfaceManaged *gui = snapshot[ i ];
 		if ( guis.Find( gui ) == NULL || gui->allocationId != identities[ i ] ) {
@@ -1063,15 +1087,11 @@ void idUserInterfaceManagerLocal::EndLevelLoad() {
 			//common->Printf( "purging %s.\n", gui->GetSourceFile() );
 
 			// use this to make sure no materials still reference this gui
-			bool remove = true;
-			for ( int j = 0; j < declManager->GetNumDecls( DECL_MATERIAL ); j++ ) {
-				const idMaterial *material = static_cast<const idMaterial *>(declManager->DeclByIndex( DECL_MATERIAL, j, false ));
-				if ( material->GlobalGui() == gui ) {
-					remove = false;
-					break;
-				}
+			if ( !collectedMaterialGuis ) {
+				CollectMaterialGlobalGuis( materialGuis );
+				collectedMaterialGuis = true;
 			}
-			if ( remove ) {
+			if ( !IsGuiReferencedByMaterials( materialGuis, gui ) ) {
 				delete gui;
 			}
 		}
@@ -1388,6 +1408,9 @@ bool idUserInterfaceLocal::InitFromFile( const char *qpath, bool rebuild, bool c
 	idDeclReferenceObserver mediaObserver( levelLoadCache.get(), LegacyLevelLoadCache::Referenced );
 
 	if ( rebuild ) {
+		bindHandler = NULL;
+		hoverControl = nullptr;
+		lightColorVar = NULL;
 		delete desktop;
 		chatWindow = NULL;
 		desktop = new idWindow( this );
@@ -1565,7 +1588,9 @@ void idUserInterfaceLocal::HandleNamedEvent ( const char* eventName ) {
 	if ( !idStr::Icmp( eventName, "itemPickup" ) ) {
 		PublishLegacyPickup();
 	}
-	desktop->RunNamedEvent( eventName );
+	if ( desktop != NULL ) {
+		desktop->RunNamedEvent( eventName );
+	}
 	// The Remastered layout answers the same events as the stock windows,
 	// including those sent before its first frame, which it replays.
 	if ( !remastered ) {
@@ -1713,9 +1738,10 @@ void idUserInterfaceLocal::DeleteStateVar( const char *varName ) {
 // publication to the replacement (events may have changed its value), while
 // avoiding a redundant pooled-string allocation and release in the stock dict.
 static const char *SetGuiDictionaryValue( idDict &state, const char *name, const char *value ) {
+	const char *safeValue = value ? value : "";
 	const idKeyValue *entry = state.FindKey( name );
-	if ( entry && entry->GetValue() == value ) return entry->GetValue().c_str();
-	state.Set( name, value );
+	if ( entry && entry->GetValue() == safeValue ) return entry->GetValue().c_str();
+	state.Set( name, safeValue );
 	// Updating an existing entry keeps its address. Its old pooled value may
 	// have supplied name, so do not look up that potentially freed string again.
 	return entry ? entry->GetValue().c_str() : state.GetString( name );

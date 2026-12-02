@@ -704,8 +704,10 @@ void rvSegment::CalcCounts(rvBSE* effect, float time) {
 			count = static_cast<int>(idMath::Ceil(mCount.y));
 			loopCount = count;
 			if (!st->GetInfiniteDuration() && effectMinDuration > BSE_TIME_EPSILON && effectMinDuration < particleMaxDuration) {
-				const int extraLoops = static_cast<int>(idMath::Ceil(particleMaxDuration / effectMinDuration)) + 1;
-				loopCount = count * extraLoops + 1;
+				const int64_t extraLoops = static_cast<int64_t>(idMath::Ceil(particleMaxDuration / effectMinDuration)) + 1;
+				const int64_t totalLoops = static_cast<int64_t>(count) * extraLoops + 1;
+				const int particleCap = GetSegmentParticleCap();
+				loopCount = static_cast<int>(Min<int64_t>(totalLoops, static_cast<int64_t>(particleCap)));
 			}
 		}
 		break;

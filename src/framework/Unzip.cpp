@@ -985,7 +985,11 @@ extern int unzOpenCurrentFile (unzFile file)
 	
 	if ((s->cur_file_info.compression_method!=0) &&
         (s->cur_file_info.compression_method!=Z_DEFLATED))
-		err=UNZ_BADZIPFILE;
+	{
+		TRYFREE(pfile_in_zip_read_info->read_buffer);
+		TRYFREE(pfile_in_zip_read_info);
+		return UNZ_BADZIPFILE;
+	}
 	Store = s->cur_file_info.compression_method==0;
 
 	pfile_in_zip_read_info->crc32_wait=s->cur_file_info.crc;
@@ -1004,8 +1008,13 @@ extern int unzOpenCurrentFile (unzFile file)
 	  pfile_in_zip_read_info->stream.opaque = (voidp)0; 
       
 	  err=zng_inflateInit2(&pfile_in_zip_read_info->stream, -MAX_WBITS);
-	  if (err == Z_OK)
+	  if (err == Z_OK) {
 	    pfile_in_zip_read_info->stream_initialised=1;
+	  } else {
+	    TRYFREE(pfile_in_zip_read_info->read_buffer);
+	    TRYFREE(pfile_in_zip_read_info);
+	    return UNZ_INTERNALERROR;
+	  }
         /* windowBits is passed < 0 to tell that there is no zlib header.
          * Note that in this case inflate *requires* an extra "dummy" byte
          * after the compressed stream in order to complete decompression and

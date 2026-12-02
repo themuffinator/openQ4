@@ -1532,12 +1532,20 @@ Per-light draws
 ===============================================================================
 */
 
+static void RB_GLPBR_BindRawUnitNoRestore( int unit, GLenum target, GLuint texture ) {
+	glActiveTextureARB( GL_TEXTURE0_ARB + unit );
+	glBindTexture( target, texture );
+}
+
+static void RB_GLPBR_RestoreTrackedUnit( void ) {
+	glActiveTextureARB( GL_TEXTURE0_ARB + Max( 0, backEnd.glState.currenttmu ) );
+}
+
 static void RB_GLPBR_BindRawUnit( int unit, GLenum target, GLuint texture ) {
 	// Units above the eight tracked by idImage::Bind bind directly; restore
 	// the tracked active unit afterwards.
-	glActiveTextureARB( GL_TEXTURE0_ARB + unit );
-	glBindTexture( target, texture );
-	glActiveTextureARB( GL_TEXTURE0_ARB + Max( 0, backEnd.glState.currenttmu ) );
+	RB_GLPBR_BindRawUnitNoRestore( unit, target, texture );
+	RB_GLPBR_RestoreTrackedUnit();
 }
 
 static void RB_GLPBR_BindImage( int unit, idImage *image ) {
@@ -1613,18 +1621,19 @@ static void RB_GLPBR_BindMaterialImages( const pbrNativeMaterial_t &material ) {
 	if ( material.blend.enabled ) {
 		// Packed-ORM two-layer blends reuse units 9 and 10 (unused separate
 		// metallic/AO slots) plus unit 15 for Layer 2's albedo, normal, and ORM.
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, material.blend.albedoImage->GetDeviceHandle() );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D, material.blend.normalImage->GetDeviceHandle() );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, material.blend.dataImage->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, material.blend.albedoImage->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_AO, GL_TEXTURE_2D, material.blend.normalImage->GetDeviceHandle() );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, material.blend.dataImage->GetDeviceHandle() );
 	} else {
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D,
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D,
 			( material.metallicImage != NULL ? material.metallicImage : globalImages->whiteImage )->GetDeviceHandle() );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D,
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_AO, GL_TEXTURE_2D,
 			( material.aoImage != NULL ? material.aoImage : globalImages->whiteImage )->GetDeviceHandle() );
 		if ( glConfig.maxTextureImageUnits >= GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
-			RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, globalImages->whiteImage->GetDeviceHandle() );
+			RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, globalImages->whiteImage->GetDeviceHandle() );
 		}
 	}
+	RB_GLPBR_RestoreTrackedUnit();
 	RB_GLPBR_BindImage( GL_PBR_UNIT_DATA, material.dataImage );
 	RB_GLPBR_BindImage( GL_PBR_UNIT_ALBEDO, material.albedoImage );
 	RB_GLPBR_BindImage( GL_PBR_UNIT_NORMAL, material.normalImage );
@@ -1641,12 +1650,13 @@ const srfTriangles_t *RB_GLPBR_BindReceiverInteraction( const glPBRReceiverUnifo
 }
 
 void RB_GLPBR_UnbindReceiverUnits( void ) {
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, 0 );
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_AO, GL_TEXTURE_2D, 0 );
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_SCREEN_AO, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_METALLIC, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_AO, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_SCREEN_AO, GL_TEXTURE_2D, 0 );
 	if ( glConfig.maxTextureImageUnits >= GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, 0 );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_BLEND_DATA, GL_TEXTURE_2D, 0 );
 	}
+	RB_GLPBR_RestoreTrackedUnit();
 }
 
 static void RB_GLPBR_SetVertexColorParams( GLint location, stageVertexColor_t vertexColor ) {
@@ -1899,12 +1909,14 @@ static void RB_GLPBR_EnvironmentPass( const drawSurf_t *surf, const pbrNativeMat
 		memcpy( probeHeader[4], probeView->worldToView[1], sizeof( probeHeader[4] ) );
 		memcpy( probeHeader[5], probeView->worldToView[2], sizeof( probeHeader[5] ) );
 		memcpy( probeHeader[6], probeView->projection, sizeof( probeHeader[6] ) );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, g_glPBRProbeRecordTexture );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, g_glPBRProbeIndexTexture );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, g_glPBRProbeRecordTexture );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, g_glPBRProbeIndexTexture );
+		RB_GLPBR_RestoreTrackedUnit();
 	} else {
 		// grid.w = 0: no authored record applies; keep valid textures bound.
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, R_ModernSpecularProbeAtlas_Texture() );
-		RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, R_ModernSpecularProbeAtlas_Texture() );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, R_ModernSpecularProbeAtlas_Texture() );
+		RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, R_ModernSpecularProbeAtlas_Texture() );
+		RB_GLPBR_RestoreTrackedUnit();
 	}
 	if ( program.probeHeader >= 0 ) {
 		glUniform4fvARB( program.probeHeader, 7, probeHeader[0] );
@@ -1956,9 +1968,10 @@ static void RB_GLPBR_EnvironmentPass( const drawSurf_t *surf, const pbrNativeMat
 	RB_DrawElementsWithCounters( surf->geo );
 	RB_GLPBR_EnableVertexArrays( false );
 
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_ENVIRONMENT, GL_TEXTURE_2D, 0 );
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, 0 );
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_ENVIRONMENT, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_RECORDS, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_BindRawUnitNoRestore( GL_PBR_UNIT_PROBE_INDICES, GL_TEXTURE_2D, 0 );
+	RB_GLPBR_RestoreTrackedUnit();
 	if ( grid != NULL ) {
 		// Tracked units: unbinding also disables them for the fixed-function
 		// stages that follow in the walk.

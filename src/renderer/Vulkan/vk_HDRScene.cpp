@@ -273,7 +273,11 @@ static bool VK_HDR_Prepare( idRenderTexture *destination, bool preview = false )
 			GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
 		ready = hdrScene.seedPipeline != VK_NULL_HANDLE;
 	}
-	return VK_Exec_SetRenderTarget( destination ) && ready;
+	// Leave hdrScene.accumulation bound on success so BeginView can validate
+	// accumulation pipelines and run VK_HDR_Seed without bouncing back and
+	// forth through destination (which would emit redundant render-pass breaks
+	// and image layout transitions every frame).
+	return ready;
 }
 
 static void VK_HDR_DrawState( const viewDef_t *view ) {
@@ -342,9 +346,10 @@ bool VK_HDRScene_BeginView( const viewDef_t *view, const char *rejection ) {
 		VK_HDR_CountOutcome( view, preview, reason );
 		return false;
 	}
-	bool ready = VK_Exec_SetRenderTarget( hdrScene.accumulation ) && VK_Exec_HDRScenePipelinesReady( view );
-	ready = VK_Exec_SetRenderTarget( destination ) && ready;
+	// VK_HDR_Prepare already left hdrScene.accumulation bound.
+	bool ready = VK_Exec_HDRScenePipelinesReady( view );
 	if ( !ready ) {
+		(void)VK_Exec_SetRenderTarget( destination );
 		VK_PostProcess_DiscardLinearOutput();
 		reason = "material-pipelines";
 		VK_HDR_CountOutcome( view, preview, reason );
@@ -354,8 +359,8 @@ bool VK_HDRScene_BeginView( const viewDef_t *view, const char *rejection ) {
 		// Ordered transparency runs after the opaque combine, on the float
 		// preview target. Its original LDR pipelines cannot be replayed there.
 		ready = VK_Exec_SetRenderTarget( hdrScene.previewTarget ) && VK_PBR_RetargetTransparentView( view );
-		ready = VK_Exec_SetRenderTarget( destination ) && ready;
 		if ( !ready ) {
+			(void)VK_Exec_SetRenderTarget( destination );
 			(void)VK_PBR_RetargetTransparentView( view );
 			reason = "transparent-pipelines";
 			VK_HDR_CountOutcome( view, preview, reason );

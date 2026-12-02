@@ -299,6 +299,7 @@ static void TestHostileLayers() {
 		{ "a match that repeats itself", { 4 << 1, 60, 2 }, 4, 64, true },
 		{ "the last distance again", { 8 << 1, 8, 500, 8 << 1, 8, 0 }, 16, 32, true },
 		{ "delta literals", { 0, 8, 300, ( 8 << 1 ) | 1, 0 }, 8, 16, true },
+		{ "same-block delta literals", { 8 << 1, 4, 4, ( 8 << 1 ) | 1, 0 }, 16, 20, true },
 		{ "a distance before the history", { 4 << 1, 16, 2000 }, 4, 20, false },
 		{ "a distance of nothing, with no last distance", { 4 << 1, 16, 0 }, 4, 20, false },
 		{ "delta literals with no last distance", { ( 8 << 1 ) | 1, 0 }, 8, 8, false },
