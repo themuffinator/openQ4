@@ -368,6 +368,7 @@ TOOLTIPS = {
     "create-hordestartwave": "#str_233990",
     "create-hordedifficulty": "#str_233989",
     "create-hordeawakening": "#str_233984",
+    "create_reset": "#str_233997",
 }
 LABEL = "#str_233000"                      # Menu Tooltips, the ACCESSIBILITY tab's row that turns them off
 # The pages whose rows explain themselves; their modals' buttons are left out.
@@ -448,6 +449,8 @@ def with_tooltips(result: dict) -> dict:
         if owner in TOOLTIPS and ident not in in_modal:
             control["tooltip"] = TOOLTIPS[owner]
             named.add(owner)
+        elif ident.startswith("create-") and ident.endswith("_reset") and ident not in in_modal:
+            control["tooltip"] = "#str_233996"
         elif control.get("role") in VALUE_ROLES and ident not in in_modal:
             missing.append(ident)
     if missing:

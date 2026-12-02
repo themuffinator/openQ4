@@ -285,6 +285,7 @@ static const std::set<std::string> SessionCommands = {"continue","singlePlayer",
 	"multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerBack","playerSetupClose",
 	"createBack","createMap","createStart","createName","createMapCycle","createPassword","createRconPassword","createMapsNewer",
 	"createMapsOlder","createBanList","createBanPick","createBanRemove","createMotd","createAdminPassword","createRefPassword",
+	"createRevert","createResetDefaults",
 	"joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet","joinSourceLan",
 	"joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers","joinSortGameType","joinSortMap",
 	"joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext","joinFilterFull","joinFilterEmpty","joinFilterPassword","joinGameTypePrevious","joinGameTypeNext","joinClearFilters","noticeAction0","noticeAction1","noticeAction2","vrRecenter","vrCalibrateHeight","vrDetect","audioBack","gameBack","controlsBind","controlsResetController","controlsResetKeyboard","controlsCalibrateGyro","controlsRumbleTest",
@@ -309,7 +310,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 	"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
 	"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
-	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeLives","createHordeAwakening",
+	"createMatchType","createReadyShare","createCountdown","createRoundTime","createReviewTime","createMapPick","createAnnounce","createTimeoutLength","createTeamLock","createForfeit","createPauseDisconnect","createRejoin","createSpectatorChat","createCasterAccess","createHitFeedback","createAimAssist","createVotePercent","createVoteLimit","createSpectatorVote","createTickRate","createPerAddress","createIdentity","createRanking","createMatchLog","createHordeWaves","createHordeStartWave","createHordeDifficulty","createHordeLives","createHordeAwakening",
 	"audioVolume","audioMusic","audioDialogue","audioBackend","audioDevice","audioEax","audioSpeakers","audioHrtf","audioRetailUpsampling",
 	"gameGunPosition","gameForceModel","gameCrosshair","gameCorpseTime","gameLanguage"};
 // The player settings the multiplayer card's Settings and Voice pages and the
@@ -5658,11 +5659,32 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		{"createName","createName"},{"mapsNewer","createMapsNewer"},{"mapsOlder","createMapsOlder"},{"createMapCycle","createMapCycle"},
 		{"createPassword","createPassword"},{"createRconPassword","createRconPassword"},{"createBanList","createBanList"},
 		{"createBanPick","createBanPick"},{"createBanRemove","createBanRemove"},{"createMotd","createMotd"},
-		{"createAdminPassword","createAdminPassword"},{"createRefPassword","createRefPassword"}};
+		{"createAdminPassword","createAdminPassword"},{"createRefPassword","createRefPassword"},
+		{"createRevert","createRevert"},{"createResetDefaults","createResetDefaults"}};
 	for (const auto& [action, command] : menu) {
 		const auto found = document.Model().actions.find(action);
 		Check(found != document.Model().actions.end() && std::get<std::string>(found->second.arguments.at("command").literal) == command,
 			"the page's verbs reach the session");
+	}
+	// Score limit and time limit rows pair a slider with an integer numeric box.
+	for (const auto& [id, minValue, maxValue] : std::vector<std::tuple<const char*,double,double>>{
+			{"create-fraglimit",0.0,999.0},{"create-capturelimit",1.0,999.0},
+			{"create-controltime",1.0,999.0},{"create-timelimit",0.0,60.0}}) {
+		const auto* sliderNode = document.Model().FindNode(id);
+		const auto* numberNode = document.Model().FindNode(std::string(id) + "_number");
+		Check(sliderNode && sliderNode->control && std::holds_alternative<SliderSpec>(sliderNode->control->widget),
+			"score limit and time limit rows carry a slider");
+		Check(numberNode && numberNode->control && std::holds_alternative<NumberSpec>(numberNode->control->widget),
+			"score limit and time limit rows carry a paired numeric text box");
+		if (sliderNode && sliderNode->control && std::holds_alternative<SliderSpec>(sliderNode->control->widget)) {
+			const auto& slider = std::get<SliderSpec>(sliderNode->control->widget);
+			Check(Near(slider.minimum,minValue,.001f) && Near(slider.maximum,maxValue,.001f),"limit slider uses the setting's range");
+		}
+		if (numberNode && numberNode->control && std::holds_alternative<NumberSpec>(numberNode->control->widget)) {
+			const auto& entry = std::get<NumberSpec>(numberNode->control->widget);
+			Check(!entry.textField && entry.integer && Near(entry.minimum,minValue,.001f) && Near(entry.maximum,maxValue,.001f),
+				"limit numeric text box accepts whole numbers in the setting's range");
+		}
 	}
 	// The text fields: the passwords masked, 16 bytes and possibly empty as the
 	// stock fields were; the map cycle may be empty, the server name not.
@@ -5707,41 +5729,62 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	runtime.Frame(viewport,0.7);
 	// The 4:3 canvas at 1280x720: x = 160 dp, 1 u = 1.5 dp.
 	const float x0 = 160, u = 1.5f;
-	const auto shot = bounds("create-shot-back"), list = bounds("maps-list"), gametype = bounds("create-gametype"), start = bounds("create_start");
+	const auto shot = bounds("create-shot-back"), list = bounds("maps-list"), gametype = bounds("create-gametype"),
+		start = bounds("create_start"), reset = bounds("create_reset");
 	Check(Near(shot.x,x0+45*u,1) && Near(shot.y,75*u,1) && Near(shot.width,183*u,1) && Near(list.x,x0+42*u,1) && Near(list.y,219*u,1),
 		"the levelshot and the map list stand where the stock page's do");
 	// MATCH opens on its GAME heading (22 u, the Create Server audit), then the game type on the 24 u pitch.
 	const auto gameHeading = bounds("head-game");
 	Check(Near(gameHeading.x,x0+228*u,1) && Near(gameHeading.y,73*u,1) && Near(gameHeading.height,22*u,.5f) &&
-		Near(gametype.x,x0+228*u,1) && Near(gametype.y,(73+22)*u,1) && Near(gametype.height,24*u,.5f) && Near(start.x,x0+244*u,1) &&
-		Near(start.y,397*u,1),"MATCH starts with its GAME heading at 228,73 u, the game type under it on the 24 u pitch, and CREATE SERVER stands at 244,397 u");
+		Near(gametype.x,x0+228*u,1) && Near(gametype.y,(73+22)*u,1) && Near(gametype.height,24*u,.5f) && Near(start.x,x0+228*u,1) &&
+		Near(start.y,397*u,1) && reset.x >= start.x+start.width+6 && Near(reset.x+reset.width,x0+(228+377)*u,1),
+		"MATCH starts with its GAME heading at 228,73 u, CREATE SERVER aligns to the column, and RESET TO DEFAULTS stands beside it flush to the column's trailing edge");
+	Check(runtime.GetControlState("create_reset") == ControlState::Disabled && text("create-fraglimit_reset","display") == "none",
+		"Reset to Defaults is disabled and row revert buttons are hidden while all settings are at default");
 	const auto strip = bounds("tab-match");
 	Check(strip.y+strip.height <= 73*u+.5f && strip.x >= x0+228*u-.5f,"the tab strip stands over the settings column");
-	const auto frag = bounds("create-fraglimit"), time = bounds("create-timelimit");
-	Check(Near(frag.y,(73+22+48)*u,1) && Near(time.y,(73+22+72)*u,1),"each setting takes the next 24 u row (after the match type)");
-	Check(text("create-name","display") == "none" && text("create-usepass","display") == "none" && text("create-bots","display") == "block" &&
-		text("create-ruleset","display") == "none" && text("create-maprotation","display") == "block","MATCH shows the match's rows alone");
+	const auto frag = bounds("create-fraglimit"), fragTrack = bounds("create-fraglimit-track"), fragNum = bounds("create-fraglimit_number"),
+		time = bounds("create-timelimit"), timeTrack = bounds("create-timelimit-track"), timeNum = bounds("create-timelimit_number");
+	Check(Near(frag.y,(73+22+48)*u,1) && Near(time.y,(73+22+72)*u,1) &&
+		Near(frag.width,377*u,1) && Near(time.width,377*u,1) &&
+		Near(fragNum.y,frag.y,1) && fragNum.x >= fragTrack.x+fragTrack.width+8 && fragNum.x+fragNum.width <= frag.x+frag.width &&
+		Near(timeNum.y,time.y,1) && timeNum.x >= timeTrack.x+timeTrack.width+8 && timeNum.x+timeNum.width <= time.x+time.width,
+		"each setting takes the next 24 u row and limit rows place their paired numeric box inside the full-width plate beside the slider track");
+	Check(text("create-name_marked","display") == "none" && text("create-usepass_marked","display") == "none" && text("create-bots_marked","display") == "block" &&
+		text("create-ruleset_marked","display") == "none" && text("create-maprotation_marked","display") == "block","MATCH shows the match's rows alone");
 	Check(text("map-1-name","text") == "SANDSTORM" && text("map-1-selected","display") == "block" && text("map-0-selected","display") == "none" &&
 		text("map-3","display") == "none","the published maps fill the list with the chosen one lit");
 	Check(text("crumb","text") == "#str_200002" && text("title","text") == "#str_200026" && Near(bounds("title").x,x0+136*u,1),
 		"MULTIPLAYER is the crumb and CREATE SERVER titles the sub-page at the step's foot");
 	Check(Near(value("band-top","transform",0),(323+97)*u,.05f),"the top band stands one notch on");
+	// A modified row reveals its revert arrow and enables Reset to Defaults;
+	// clicking the revert arrow asks for createRevert on that setting and returns focus.
+	Check(runtime.SetState({{"create.fraglimit.modified",true},{"create.any_modified",true}},error,0.72),"mark Frag Limit modified");
+	runtime.Frame(viewport,0.73);
+	Check(text("create-fraglimit_reset","display") == "block" && runtime.GetControlState("create-fraglimit_reset") != ControlState::Disabled &&
+		text("create-timelimit_reset","display") == "none" && runtime.GetControlState("create_reset") != ControlState::Disabled,
+		"modifying a setting shows its revert button alone and enables Reset to Defaults");
+	Check(runtime.RunEvent("revert.create-fraglimit",0.74,effects,error) && effects.actions.size() == 1 &&
+		effects.actions[0].action == "createRevert" && runtime.FocusedControl() == "create-fraglimit",
+		"activating a row's revert arrow requests createRevert and returns focus to the setting");
+	Check(runtime.SetState({{"create.fraglimit.modified",false},{"create.any_modified",false}},error,0.75),"clear modified marks");
+	runtime.Frame(viewport,0.76);
 	// The game type picks the limit row: DM Frag Limit, CTF Capture Limit,
 	// DeadZone Control Time, Tourney its round limit too. The map cycle
 	// script's name shows only while Map Rotation runs it.
-	Check(text("create-fraglimit","display") == "block" && text("create-capturelimit","display") == "none" &&
-		text("create-tourneylimit","display") == "none" && text("create-mapcycle","display") == "none",
+	Check(text("create-fraglimit_marked","display") == "block" && text("create-capturelimit_marked","display") == "none" &&
+		text("create-tourneylimit_marked","display") == "none" && text("create-mapcycle_marked","display") == "none",
 		"Deathmatch: Frag Limit, no tournament rounds, no map cycle script");
 	Check(runtime.SetState({{"create.gametype",3.0}},error,0.8),"CTF");
 	runtime.Frame(viewport,0.85);
-	Check(text("create-fraglimit","display") == "none" && text("create-capturelimit","display") == "block","CTF: Capture Limit");
+	Check(text("create-fraglimit_marked","display") == "none" && text("create-capturelimit_marked","display") == "block","CTF: Capture Limit");
 	Check(runtime.SetState({{"create.gametype",5.0}},error,0.9),"DeadZone");
 	runtime.Frame(viewport,0.95);
-	Check(text("create-controltime","display") == "block" && text("create-capturelimit","display") == "none","DeadZone: Control Time");
+	Check(text("create-controltime_marked","display") == "block" && text("create-capturelimit_marked","display") == "none","DeadZone: Control Time");
 	Check(runtime.SetState({{"create.gametype",1.0},{"create.maprotation",3.0}},error,1.0),"Tourney, and the map cycle script");
 	runtime.Frame(viewport,1.05);
-	Check(text("create-tourneylimit","display") == "block" && text("create-fraglimit","display") == "block" &&
-		text("create-mapcycle","display") == "block","Tourney: its round limit; the script rotation names its script");
+	Check(text("create-tourneylimit_marked","display") == "block" && text("create-fraglimit_marked","display") == "block" &&
+		text("create-mapcycle_marked","display") == "block","Tourney: its round limit; the script rotation names its script");
 	// A map row's first Accept asks for its map; Accept on the chosen one moves
 	// on to CREATE SERVER.
 	Check(runtime.RunEvent("mapRow2",1.1,effects,error) && effects.actions.size() == 1 && effects.actions[0].action == "createMap",
@@ -5752,27 +5795,31 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	// Q steps back, and from MATCH Q wraps to SERVER.
 	Check(runtime.RunEvent("onTabNext",1.3,effects,error) && runtime.FocusedControl() == "tab-rules","E shows RULES");
 	runtime.Frame(viewport,1.35);
-	Check(text("create-ruleset","display") == "block" && text("create-gametype","display") == "none" && Near(bounds("head-gameplay").y,73*u,1) &&
+	Check(text("create-ruleset_marked","display") == "block" && text("create-gametype_marked","display") == "none" && Near(bounds("head-gameplay").y,73*u,1) &&
 		Near(bounds("create-ruleset").y,(73+22)*u,1),"RULES shows its GAMEPLAY heading and the rules' rows from the column's top");
 	// Outside team modes the team rows lock (Tourney here); the grappling
 	// hook acts under the Classic ruleset alone; the spectator lock needs
-	// spectators.
-	Check(runtime.GetControlState("create-autobalance") == ControlState::Disabled && runtime.GetControlState("create-shuffle") == ControlState::Disabled &&
+	// spectators; a locked row's revert button locks with it.
+	Check(runtime.SetState({{"create.autobalance.modified",true}},error,1.36),"mark Auto Balance modified while locked");
+	runtime.Frame(viewport,1.37);
+	Check(runtime.GetControlState("create-autobalance") == ControlState::Disabled && runtime.GetControlState("create-autobalance_reset") == ControlState::Disabled &&
+		runtime.GetControlState("create-shuffle") == ControlState::Disabled &&
 		runtime.GetControlState("create-teamdamage") == ControlState::Disabled && runtime.GetControlState("create-timeouts") == ControlState::Disabled &&
 		runtime.GetControlState("create-grapple") == ControlState::Disabled && runtime.GetControlState("create-spectatorlock") == ControlState::Disabled,
-		"Tourney under Quake 4's rules with no spectators: the team rows, the hook and the lock are locked");
+		"Tourney under Quake 4's rules with no spectators: the team rows, the hook, the lock and a locked row's revert button are locked");
 	Check(runtime.SetState({{"create.gametype",3.0},{"create.ruleset",1.0},{"create.spectators",true}},error,1.4),"Classic CTF with spectators");
 	runtime.Frame(viewport,1.45);
-	Check(runtime.GetControlState("create-autobalance") != ControlState::Disabled && runtime.GetControlState("create-timeouts") != ControlState::Disabled &&
+	Check(runtime.GetControlState("create-autobalance") != ControlState::Disabled && runtime.GetControlState("create-autobalance_reset") != ControlState::Disabled &&
+		runtime.GetControlState("create-timeouts") != ControlState::Disabled &&
 		runtime.GetControlState("create-grapple") != ControlState::Disabled && runtime.GetControlState("create-spectatorlock") != ControlState::Disabled,
-		"in a team mode under the Classic rules every row there applies");
-	Check(text("create-maxbrightskin","display") == "block" && text("create-forcedmodels","display") == "block",
+		"in a team mode under the Classic rules every row and its revert button apply");
+	Check(text("create-maxbrightskin_marked","display") == "block" && text("create-forcedmodels_marked","display") == "block",
 		"RULES holds what players may show each other");
 	Check(runtime.RunEvent("onTabPrevious",1.5,effects,error) && runtime.RunEvent("onTabPrevious",1.51,effects,error) &&
 		runtime.FocusedControl() == "tab-server","Q from MATCH wraps to SERVER");
 	runtime.Frame(viewport,1.55);
-	Check(text("create-name","display") == "block" && Near(bounds("head-server").y,73*u,1) && Near(bounds("create-name").y,(73+22)*u,1) &&
-		text("create-ruleset","display") == "none","SERVER starts with its SERVER heading and the server's name");
+	Check(text("create-name_marked","display") == "block" && Near(bounds("head-server").y,73*u,1) && Near(bounds("create-name").y,(73+22)*u,1) &&
+		text("create-ruleset_marked","display") == "none","SERVER starts with its SERVER heading and the server's name");
 	// The password rows follow Use password, as the stock popup's do; Set
 	// password dims and hides its text while Use password is off.
 	const auto usepass = bounds("create-usepass"), password = bounds("create-password"), rcon = bounds("create-rconpassword");
@@ -5790,8 +5837,8 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	// Instagib locks the rules it overrides, and Quad Hog is a Deathmatch rule.
 	Check(runtime.RunEvent("tab_modifiers",1.58,effects,error),"the MODIFIERS tab");
 	runtime.Frame(viewport,1.59);
-	Check(text("create-preset","display") == "block" && text("create-instagib","display") == "block" &&
-		text("create-selfdamage","display") == "block" && text("create-name","display") == "none",
+	Check(text("create-preset_marked","display") == "block" && text("create-instagib_marked","display") == "block" &&
+		text("create-selfdamage_marked","display") == "block" && text("create-name_marked","display") == "none",
 		"MODIFIERS shows the preset, the modifiers and the scales");
 	Check(runtime.GetControlState("create-vampiric") != ControlState::Disabled && runtime.GetControlState("create-frenzy") != ControlState::Disabled &&
 		runtime.GetControlState("create-quadhog") == ControlState::Disabled,"Quad Hog is locked outside Deathmatch");
@@ -5805,12 +5852,24 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	Check(runtime.GetControlState("create-frenzy") == ControlState::Disabled && runtime.GetControlState("create-vampiric") != ControlState::Disabled,
 		"a weapon arena locks Weapons Frenzy and nothing else here");
 	Check(runtime.SetState({{"create.weaponarena",0.0}},error,1.64),"no arena");
+	// Reset to Defaults opens its confirmation modal, and YES asks for createResetDefaults.
+	Check(runtime.SetState({{"create.any_modified",true}},error,1.65),"enable Reset to Defaults");
+	Check(runtime.RunEvent("resetModalShow",1.66,effects,error),"open Reset to Defaults confirmation");
+	runtime.Frame(viewport,1.67);
+	Check(text("resetModal","display") == "block","Reset to Defaults confirmation shows");
+	Check(runtime.RunEvent("resetDefaultsConfirmed",1.68,effects,error) && effects.actions.size() == 1 &&
+		effects.actions[0].action == "createResetDefaults",
+		"confirming Reset to Defaults requests createResetDefaults");
+	Check(runtime.SetState({{"create.any_modified",false}},error,1.69),"session clears any_modified after reset");
+	runtime.Frame(viewport,2.05);
+	Check(text("resetModal","display") == "none" && runtime.FocusedControl() == "create_start",
+		"Reset to Defaults confirmation closes after its leave timeline and returns focus to CREATE SERVER");
 	// Each arrival starts on MATCH with CREATE SERVER focused.
-	Check(runtime.RunEvent("onActivate",1.7,effects,error),"the page arrives again");
-	runtime.Frame(viewport,2.0);
-	Check(text("create-gametype","display") == "block" && text("create-preset","display") == "none" && runtime.FocusedControl() == "create_start",
+	Check(runtime.RunEvent("onActivate",2.1,effects,error),"the page arrives again");
+	runtime.Frame(viewport,2.4);
+	Check(text("create-gametype_marked","display") == "block" && text("create-preset_marked","display") == "none" && runtime.FocusedControl() == "create_start",
 		"an arrival shows MATCH");
-	Check(runtime.RunEvent("onBack",2.1,effects,error) && effects.actions.size() == 1 && effects.actions[0].action == "back","Back asks to climb out");
+	Check(runtime.RunEvent("onBack",2.5,effects,error) && effects.actions.size() == 1 && effects.actions[0].action == "back","Back asks to climb out");
 	// Back: the title drops at once and the band steps back while the crumb
 	// holds; the crumb returns over the last 150 ms; the page sweeps out.
 	Check(runtime.RunEvent("subpageLeave",3,effects,error),"Back climbs one level");
@@ -6198,8 +6257,10 @@ static void CheckMenusPointerReach(ScreenHost& host, char** argv) {
 		"demo_delete","demo_refresh","demo_back","deleteModal_yes","deleteModal_no"}),"Demos' plates, tags, demo, BACK and confirmation take the pointer");
 	Check(probed(CheckPointerReach(host,argv[24],"guis/menu/credits.rui",{},"onActivate"),{"credits_back"}),"Credits' BACK takes the pointer");
 	Check(probed(CheckPointerReach(host,argv[27],"guis/menu/createserver.rui",{{"create.map_count",20.0},{"create.map_first",0.0},
-		{"create.map_selected",1.0}},"onActivate"),{"create_start","create_back","create-name","map-0","map-2","maps_scroll"}),
-		"Create Server's options, maps, map scroll and dialogs take the pointer");
+		{"create.map_selected",1.0},{"create.any_modified",true},{"create.fraglimit.modified",true}},"onActivate"),
+		{"create_start","create_reset","create_back","create-name","create-fraglimit","create-fraglimit_number","create-fraglimit_reset",
+		"create-timelimit","create-timelimit_number","map-0","map-2","maps_scroll","resetModal_yes","resetModal_no"}),
+		"Create Server's options, limit sliders and text boxes, revert and reset controls, maps, map scroll and dialogs take the pointer");
 	Check(probed(CheckPointerReach(host,argv[28],"guis/menu/joingame.rui",{{"join.count",3.0},{"join.first",0.0},{"join.selected",0.0},
 		{"join.listed",3.0},{"join.scanning",true},{"join.progress",0.5},{"join.notice",std::string("Scanning")}},"onActivate"),
 		{"heading-fav","heading-name","heading-ping","heading-map","server-0","server-2","join_server","join_newlist","join_refresh","join_back"}),
@@ -6730,17 +6791,21 @@ static void CheckMenusTextScale(ScreenHost& host, char** argv) {
 // SERVER tabs, Join Game's status, empty state and entry dialogs,
 // and Player Setup, whose value stands under its label above 100 %.
 static void CheckMultiplayerTextScale(ScreenHost& host, char** argv) {
-	StateValues create{{"create.map_count",3.0},{"create.map_first",0.0},{"create.map_selected",0.0},{"create.gametype",0.0}};
+	StateValues create{{"create.map_count",3.0},{"create.map_first",0.0},{"create.map_selected",0.0},{"create.gametype",0.0},
+		{"create.fraglimit.modified",true},{"create.any_modified",true}};
 	CheckTextScaleCase(host,{argv[27],"guis/menu/createserver.rui",create,{"onActivate"},
 		{{{"create-gametype-head","create-gametype-value"},1},{{"create-warmup-head","create-warmup-box"},1},
-		 {{"create-fraglimit-head","create-fraglimit-viewport"},1}},
+		 {{"create-fraglimit-head","create-fraglimit-track"},1},{{"create-fraglimit-head","create-fraglimit_number-viewport"},1},
+		 {{"create-timelimit-head","create-timelimit-track"},1},{{"create-timelimit-head","create-timelimit_number-viewport"},1}},
 		{{"create-gametype-value","create-gametype"},{"create-gametype-chevron","create-gametype"},{"create-warmup-box","create-warmup"},
-		 {"create-fraglimit-viewport","create-fraglimit"},{"create-gametype-head","create-gametype"}},
-		{"create_start","create_back","create-options"}});
+		 {"create-fraglimit-track","create-fraglimit"},{"create-fraglimit_number-viewport","create-fraglimit_number"},
+		 {"create-fraglimit_reset","create-fraglimit_marked"},{"create-timelimit-track","create-timelimit"},
+		 {"create-timelimit_number-viewport","create-timelimit_number"},{"create-gametype-head","create-gametype"}},
+		{"create_start","create_reset","create_back","create-options"}});
 	CheckTextScaleCase(host,{argv[27],"guis/menu/createserver.rui",create,{"onActivate","tab_server"},
 		{{{"create-name-head","create-name-viewport"},1},{{"create-rate-head","create-rate-value"},1}},
 		{{"create-rate-value","create-rate"},{"create-banlist-label","create-banlist"},{"create-banlist-chevron","create-banlist"},
-		 {"create-name-viewport","create-name"},{"create-name-head","create-name"}},{"create_start","create_back","create-options"}});
+		 {"create-name-viewport","create-name"},{"create-name-head","create-name"}},{"create_start","create_reset","create_back","create-options"}});
 	StateValues join{{"join.count",0.0},{"join.listed",0.0},{"join.scanning",false},{"join.status",std::string("No servers found")}};
 	CheckTextScaleCase(host,{argv[28],"guis/menu/joingame.rui",join,{"onActivate"},
 		{{{"servers-list","join-gametype-value","join-status"},0,1},{{"join-empty-heading","join-empty","join_emptynew"}}},

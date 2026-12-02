@@ -2461,4 +2461,9 @@
 	"#str_233990"	"Vlna, kterou běh Hordy začíná. Pozdější vlna začne s více a silnějšími Stroggy."
 	"#str_233991"	"DALŠÍ HRA"
 	"#str_233992"	"Připraven na další hru: "
+	"#str_233993"	"OBNOVIT VÝCHOZÍ"
+	"#str_233994"	"Obnovit všechna nastavení serveru na výchozí hodnoty?"
+	"#str_233995"	"Obnovit výchozí"
+	"#str_233996"	"Vrátí toto nastavení na výchozí hodnotu."
+	"#str_233997"	"Vrátí všechna nastavení serveru na výchozí hodnoty."
 }

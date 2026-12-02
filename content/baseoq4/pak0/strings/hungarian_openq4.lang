@@ -2461,4 +2461,9 @@
 	"#str_233990"	"A hullám, amellyel a Horda-futam kezdődik. Egy későbbi hullám több és erősebb Stroggal indul."
 	"#str_233991"	"KÖVETKEZŐ MECCS"
 	"#str_233992"	"Kész a következő meccsre: "
+	"#str_233993"	"VISSZAÁLLÍTÁS"
+	"#str_233994"	"Minden szerverbeállítás visszaállítása az alapértékekre?"
+	"#str_233995"	"Alapérték visszaállítása"
+	"#str_233996"	"Visszaállítja ezt a beállítást az alapértelmezett értékre."
+	"#str_233997"	"Visszaállítja az összes szerverbeállítást az alapértelmezett értékre."
 }

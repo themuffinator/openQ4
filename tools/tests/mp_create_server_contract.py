@@ -77,9 +77,20 @@ def main() -> int:
         require("createserver" in tooltips.PAGES, "Create Server's rows carry tooltips")
         missing = sorted(ident for ident in rows if ident not in tooltips.TOOLTIPS)
         require(not missing, f"rows without a tooltip: {missing}")
+        # Score limit and time limit rows must pair a slider with a text box.
+        kinds = {state: kind for state, _verb, _label, kind, *_ in create.SETTINGS}
+        for state in ("fraglimit", "capturelimit", "controltime", "timelimit"):
+            require(kinds.get(state) == "slider_entry", f"{state} uses a slider with a paired text box")
+        # Start Server settings must archive across restarts.
+        sys_cvar = read("src/game/gamesys/SysCvar.cpp")
+        async_net = read("src/framework/async/AsyncNetwork.cpp")
+        require(re.search(r'\bidCVar si_countDown\([^\n]*PC_CVAR_ARCHIVE', sys_cvar), "si_countDown is archived")
+        require(re.search(r'\bidCVar si_weaponStay\([^\n]*PC_CVAR_ARCHIVE', sys_cvar), "si_weaponStay is archived")
+        require(re.search(r'serverAllowServerMod\([^\n]*CVAR_ARCHIVE', async_net), "net_serverAllowServerMod is archived")
         # the strings the page names, in every language
         keys = set(re.findall(r"#str_(23380\d|23381\d|23382\d|23383\d|23384\d|23385\d|23386\d|23387\d)", read("tools/ui/retained_create_server.py")))
         keys |= {key[5:] for key in tooltips.TOOLTIPS.values() if key.startswith("#str_2339")}
+        keys |= {"233993", "233994", "233995", "233996", "233997"}
         require(len(keys) > 100, f"the page names its new strings ({len(keys)})")
         for language in LANGUAGES:
             lang = read(f"content/baseoq4/pak0/strings/{language}_openq4.lang")
@@ -87,7 +98,8 @@ def main() -> int:
             require(not absent, f"{language} lacks {absent[:8]}")
         # the generated page is current with the generator's rows
         document = read("content/baseoq4/pak0/guis/menu/createserver.rui")
-        for verb in ("createMatchType", "createReadyShare", "createMotd", "createAdminPassword", "createRefPassword", "options_scroll"):
+        for verb in ("createMatchType", "createReadyShare", "createMotd", "createAdminPassword", "createRefPassword",
+                     "createRevert", "createResetDefaults", "create_reset", "resetModal", "options_scroll"):
             require(f'"{verb}"' in document, f"createserver.rui carries {verb} (regenerate with build_retained_screens.py)")
     except (AssertionError, AttributeError, ValueError) as error:
         print(f"mp_create_server_contract: FAIL: {error}")

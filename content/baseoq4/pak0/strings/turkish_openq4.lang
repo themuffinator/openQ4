@@ -2461,4 +2461,9 @@
 	"#str_233990"	"Bir Horde oyununun başladığı dalga. Daha sonraki bir dalga daha çok ve daha güçlü Strogg ile başlar."
 	"#str_233991"	"SONRAKİ OYUN"
 	"#str_233992"	"Sonraki oyuna hazır: "
+	"#str_233993"	"VARSAYILANA DÖN"
+	"#str_233994"	"Tüm sunucu ayarları varsayılan değerlere sıfırlansın mı?"
+	"#str_233995"	"Varsayılana dön"
+	"#str_233996"	"Bu ayarı varsayılan değerine döndürür."
+	"#str_233997"	"Tüm sunucu ayarlarını varsayılan değerlerine döndürür."
 }

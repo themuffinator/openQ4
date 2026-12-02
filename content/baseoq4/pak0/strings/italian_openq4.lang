@@ -2470,4 +2470,9 @@
 	"#str_233990"	"L'ondata da cui inizia una partita a Orda. Un'ondata successiva inizia con Strogg più numerosi e più forti."
 	"#str_233991"	"PARTITA SUCCESSIVA"
 	"#str_233992"	"Pronto per la partita successiva: "
+	"#str_233993"	"RIPRISTINA"
+	"#str_233994"	"Ripristinare tutti i parametri del server ai valori predefiniti?"
+	"#str_233995"	"Ripristina predefinito"
+	"#str_233996"	"Ripristina il valore predefinito di questa impostazione."
+	"#str_233997"	"Ripristina tutte le impostazioni del server ai valori predefiniti."
 }

@@ -2517,4 +2517,9 @@
 	"#str_233990"	"Fala, od której zaczyna się rozgrywka Hordy. Późniejsza fala zaczyna z liczniejszymi i silniejszymi Stroggami."
 	"#str_233991"	"NASTĘPNA GRA"
 	"#str_233992"	"Gotowy do następnej gry: "
+	"#str_233993"	"PRZYWRÓĆ"
+	"#str_233994"	"Przywrócić wszystkie ustawienia serwera do wartości domyślnych?"
+	"#str_233995"	"Przywróć domyślne"
+	"#str_233996"	"Przywraca domyślną wartość tego ustawienia."
+	"#str_233997"	"Przywraca wszystkie ustawienia serwera do wartości domyślnych."
 }

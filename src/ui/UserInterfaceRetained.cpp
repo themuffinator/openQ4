@@ -257,6 +257,7 @@ bool SessionMenuCommand(const std::string& command) {
         "multiplayerJoin","multiplayerCreate","multiplayerDemos","multiplayerSetup","multiplayerBack","playerSetupClose",
         "createBack","createMap","createStart","createName","createMapCycle","createPassword","createRconPassword",
         "createMapsNewer","createMapsOlder","createBanList","createBanPick","createBanRemove","createMotd","createAdminPassword","createRefPassword",
+        "createRevert","createResetDefaults",
         "joinBack","joinPick","joinServer","joinSpectate","joinNewer","joinOlder","joinRefresh","joinNewList","joinSourceInternet",
         "joinSourceLan","joinClearSort","joinSortFavorite","joinSortLocked","joinSortName","joinSortPing","joinSortPlayers",
         "joinSortGameType","joinSortMap","joinSortDedicated","joinSortRepeater","joinFavorite","joinModPrevious","joinModNext",
@@ -1568,6 +1569,7 @@ void idUserInterfaceRetained::StateChanged(int time, bool redraw) {
 		!impl->RuntimeView()->SetState(values,error,RetainedUI_PresentationTime())) impl->Error(error);
 	else {
 		impl->ApplicationCommitted();
+		impl->SettleSessionNumbers();
 		impl->lastError.clear();
 		if (!impl->interactiveSet) {
 			const bool nextInteractive = impl->hasControls && !NonInteractive(impl->state);

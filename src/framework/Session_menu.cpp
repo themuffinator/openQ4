@@ -87,6 +87,7 @@ extern glconfig_t glConfig;
 #endif
 
 idCVar	idSessionLocal::gui_configServerRate( "gui_configServerRate", "0", CVAR_GUI | CVAR_ARCHIVE | CVAR_ROM | CVAR_INTEGER, "" );
+idCVar	gui_createServerGameType( "gui_createServerGameType", "", CVAR_GUI | CVAR_ARCHIVE | CVAR_NOCHEAT, "remembered multiplayer game type for the Start Server menu" );
 idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 28 );
 // The stock Display page's Ambient Occlusion choice: 0 off, else r_ssaoMethod + 1
 // (SSAO, HBAO, GTAO). SyncMainMenuAmbientOcclusionChoice keeps it in step with
@@ -10031,14 +10032,19 @@ void idSessionLocal::UpdateRetainedMultiplayerPage() {
 }
 
 #ifndef ID_DEDICATED
-// The chosen game type's index among the page's, from si_gameType; a value
-// the page does not offer (singleplayer, say) reads as DM, as the stock
-// MAPScan reads it.
+// The chosen game type's index among the page's, from si_gameType when it
+// holds a multiplayer game type, else the archived gui_createServerGameType
+// choice so a single-player launch does not wipe it, else DM.
 static int Session_RetainedCreateGameType( void ) {
-	const char *gametype = cvarSystem->GetCVarString( "si_gameType" );
-	for ( int i = 0; i < RETAINED_CREATE_GAMETYPE_COUNT; ++i ) {
-		if ( !idStr::Icmp( gametype, RETAINED_CREATE_GAMETYPES[i] ) ) {
-			return i;
+	const char *const candidates[ 2 ] = {
+		cvarSystem->GetCVarString( "si_gameType" ),
+		cvarSystem->GetCVarString( "gui_createServerGameType" )
+	};
+	for ( int c = 0; c < 2; ++c ) {
+		for ( int i = 0; i < RETAINED_CREATE_GAMETYPE_COUNT; ++i ) {
+			if ( !idStr::Icmp( candidates[ c ], RETAINED_CREATE_GAMETYPES[ i ] ) ) {
+				return i;
+			}
 		}
 	}
 	return 0;
@@ -10120,7 +10126,9 @@ static int Session_RetainedCreatePreset( void ) {
 				continue;
 			}
 			const char *wanted = kv->GetValue().c_str();
-			const char *actual = cvarSystem->GetCVarString( key );
+			const char *actual = !idStr::Icmp( key, "si_gameType" )
+				? RETAINED_CREATE_GAMETYPES[ Session_RetainedCreateGameType() ]
+				: cvarSystem->GetCVarString( key );
 			const bool text = !idStr::Icmp( key, "si_gameType" ) || !idStr::Icmp( key, "si_weaponArena" );
 			if ( text ? idStr::Icmp( wanted, actual ) != 0 : atoi( wanted ) != atoi( actual ) ) {
 				return 0;
@@ -10134,21 +10142,26 @@ static int Session_RetainedCreatePreset( void ) {
 static void Session_SetRetainedCreatePreset( int value ) {
 	if ( value <= 0 || value > RETAINED_CREATE_PRESET_COUNT ) {
 		// Custom keeps every setting and only stops naming a preset.
-		cvarSystem->SetCVarString( "si_preset", "" );
+		cvarSystem->SetCVarString( "si_preset", "", CVAR_ARCHIVE );
 		return;
 	}
 	idDict settings;
 	Session_RetainedCreatePresetSettings( value - 1, settings );
 	for ( int i = 0; i < settings.GetNumKeyVals(); ++i ) {
 		const idKeyValue *kv = settings.GetKeyVal( i );
-		cvarSystem->SetCVarString( kv->GetKey().c_str(), kv->GetValue().c_str() );
+		const char *key = kv->GetKey().c_str();
+		const char *val = kv->GetValue().c_str();
+		cvarSystem->SetCVarString( key, val, CVAR_ARCHIVE );
+		if ( !idStr::Icmp( key, "si_gameType" ) ) {
+			cvarSystem->SetCVarString( "gui_createServerGameType", val, CVAR_ARCHIVE );
+		}
 	}
 	cvarSystem->SetCVarString( "si_preset", RETAINED_CREATE_PRESETS[ value - 1 ].name );
 }
 
 // The competitive profile the current game type plays, or casual.
 static const char *Session_RetainedCreateProfile( void ) {
-	const char *gameType = cvarSystem->GetCVarString( "si_gameType" );
+	const char *gameType = RETAINED_CREATE_GAMETYPES[ Session_RetainedCreateGameType() ];
 	for ( int i = 0; i < RETAINED_CREATE_PROFILE_COUNT; ++i ) {
 		if ( !idStr::Icmp( gameType, RETAINED_CREATE_PROFILES[ i ].gameType ) ) {
 			return RETAINED_CREATE_PROFILES[ i ].profile;
@@ -10163,7 +10176,7 @@ static const char *Session_RetainedCreateProfile( void ) {
 static void Session_SyncRetainedCreateProfile( void ) {
 	const char *profile = cvarSystem->GetCVarString( "g_matchProfile" );
 	if ( profile[ 0 ] != '\0' && idStr::Icmp( profile, "casual" ) != 0 ) {
-		cvarSystem->SetCVarString( "g_matchProfile", Session_RetainedCreateProfile() );
+		cvarSystem->SetCVarString( "g_matchProfile", Session_RetainedCreateProfile(), CVAR_ARCHIVE );
 	}
 }
 
@@ -10209,23 +10222,23 @@ static int Session_RetainedCreateValue( const retainedCreateSetting_t &setting )
 
 static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setting, int value ) {
 	if ( !idStr::Icmp( setting.verb, "createMatchType" ) ) {
-		cvarSystem->SetCVarString( "g_matchProfile", value != 0 ? Session_RetainedCreateProfile() : "casual" );
+		cvarSystem->SetCVarString( "g_matchProfile", value != 0 ? Session_RetainedCreateProfile() : "casual", CVAR_ARCHIVE );
 		return;
 	}
 	if ( !idStr::Icmp( setting.verb, "createReadyShare" ) ) {
-		cvarSystem->SetCVarFloat( "si_warmupReadyPercentage", idMath::ClampInt( 0, 100, value ) / 100.0f );
+		cvarSystem->SetCVarFloat( "si_warmupReadyPercentage", idMath::ClampInt( 0, 100, value ) / 100.0f, CVAR_ARCHIVE );
 		return;
 	}
 	if ( !idStr::Icmp( setting.verb, "createBuying" ) ) {
 		// Off keeps the rules for the next time buying is on.
-		cvarSystem->SetCVarBool( "si_isBuyingEnabled", value != 0 );
+		cvarSystem->SetCVarBool( "si_isBuyingEnabled", value != 0, CVAR_ARCHIVE );
 		if ( value != 0 ) {
-			cvarSystem->SetCVarInteger( "si_buyingRules", value == 2 ? 1 : 0 );
+			cvarSystem->SetCVarInteger( "si_buyingRules", value == 2 ? 1 : 0, CVAR_ARCHIVE );
 		}
 		return;
 	}
 	if ( !idStr::Icmp( setting.verb, "createWeaponArena" ) ) {
-		cvarSystem->SetCVarString( "si_weaponArena", RETAINED_CREATE_WEAPON_ARENAS[ idMath::ClampInt( 0, RETAINED_CREATE_WEAPON_ARENA_COUNT - 1, value ) ] );
+		cvarSystem->SetCVarString( "si_weaponArena", RETAINED_CREATE_WEAPON_ARENAS[ idMath::ClampInt( 0, RETAINED_CREATE_WEAPON_ARENA_COUNT - 1, value ) ], CVAR_ARCHIVE );
 		return;
 	}
 	if ( !idStr::Icmp( setting.verb, "createPreset" ) ) {
@@ -10233,10 +10246,163 @@ static void Session_SetRetainedCreateValue( const retainedCreateSetting_t &setti
 		return;
 	}
 	if ( !idStr::Icmp( setting.verb, "createMaxBrightskin" ) ) {
-		cvarSystem->SetCVarFloat( "si_maxBrightskin", RETAINED_CREATE_BRIGHTSKIN_LEVELS[ idMath::ClampInt( 0, 3, value ) ] );
+		cvarSystem->SetCVarFloat( "si_maxBrightskin", RETAINED_CREATE_BRIGHTSKIN_LEVELS[ idMath::ClampInt( 0, 3, value ) ], CVAR_ARCHIVE );
 		return;
 	}
-	cvarSystem->SetCVarInteger( setting.cvar, value );
+	cvarSystem->SetCVarInteger( setting.cvar, value, CVAR_ARCHIVE );
+}
+
+// Private server credentials must never be archived to openQ4Config.cfg.
+static bool Session_RetainedCreateIsPrivateCVar( const char *cvar ) {
+	return !idStr::Icmp( cvar, "net_serverRemoteConsolePassword" ) ||
+		!idStr::Icmp( cvar, "net_serverAdminPassword" ) ||
+		!idStr::Icmp( cvar, "g_refPassword" );
+}
+
+static int Session_RetainedCreateArchiveFlags( const char *cvar ) {
+	return Session_RetainedCreateIsPrivateCVar( cvar ) ? 0 : CVAR_ARCHIVE;
+}
+
+// The default value of each Start Server setting as the page offers it,
+// matching the CVar declarations in SysCvar.cpp and AsyncNetwork.cpp.
+static int Session_RetainedCreateDefaultValue( const retainedCreateSetting_t &setting ) {
+	if ( !idStr::Icmp( setting.state, "pure" ) ) {
+		// game_sp registers si_pure as 0 and game_mp registers it as 1.
+		return !idStr::Icmp( cvarSystem->GetCVarString( "com_activeGameModule" ), "game_sp" ) ? 0 : 1;
+	}
+	struct retainedCreateDefault_t {
+		const char *	state;
+		int				value;
+	};
+	static const retainedCreateDefault_t defaults[] = {
+		{ "autobalance",	1 },
+		{ "fraglimit",		10 },
+		{ "capturelimit",	5 },
+		{ "controltime",	120 },
+		{ "timelimit",		10 },
+		{ "maxplayers",		12 },
+		{ "minplayers",		1 },
+		{ "tourneylimit",	3 },
+		{ "ready",			1 },
+		{ "spectators",		1 },
+		{ "warmup",			1 },
+		{ "voice",			1 },
+		{ "botskill",		3 },
+		{ "overtime",		120 },
+		{ "roundlimit",		8 },
+		{ "grapple",		1 },
+		{ "powerups",		1 },
+		{ "selfdamage",		100 },
+		{ "knockback",		100 },
+		{ "falldamage",		100 },
+		{ "maprotation",	1 },
+		{ "mapqueue",		1 },
+		{ "itemtimers",		1 },
+		{ "maxbrightskin",	3 },
+		{ "forcedmodels",	1 },
+		{ "readyshare",		51 },
+		{ "countdown",		10 },
+		{ "roundtime",		180 },
+		{ "reviewtime",		30 },
+		{ "timeoutlength",	60 },
+		{ "forfeit",		1 },
+		{ "rejoin",			300 },
+		{ "hitfeedback",	2 },
+		{ "votepercent",	51 },
+		{ "tickrate",		60 },
+		{ "identity",		1 },
+		{ "hordewaves",		12 },
+		{ "hordestartwave",	1 },
+		{ "hordedifficulty",	1 },
+		{ "hordelives",		1 },
+	};
+	for ( int i = 0; i < static_cast<int>( sizeof( defaults ) / sizeof( defaults[ 0 ] ) ); ++i ) {
+		if ( !idStr::Icmp( setting.state, defaults[ i ].state ) ) {
+			return defaults[ i ].value;
+		}
+	}
+	return 0;
+}
+
+static const char *Session_RetainedCreateDefaultText( const char *cvar ) {
+	if ( !idStr::Icmp( cvar, "si_name" ) ) {
+		return "openQ4 Server";
+	}
+	if ( !idStr::Icmp( cvar, "g_mapCycle" ) ) {
+		return "mapcycle";
+	}
+	return "";
+}
+
+static bool Session_ResetRetainedCreateSetting( const char *state, bool &gameTypeChanged ) {
+	gameTypeChanged = false;
+	if ( state == NULL || state[ 0 ] == '\0' ) {
+		return false;
+	}
+	if ( !idStr::Icmp( state, "gametype" ) ) {
+		const int before = Session_RetainedCreateGameType();
+		cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ 0 ], CVAR_ARCHIVE );
+		cvarSystem->SetCVarString( "gui_createServerGameType", "", CVAR_ARCHIVE );
+		Session_SyncRetainedCreateProfile();
+		gameTypeChanged = ( before != 0 );
+		return true;
+	}
+	for ( int i = 0; i < RETAINED_CREATE_SETTING_COUNT; ++i ) {
+		const retainedCreateSetting_t &setting = RETAINED_CREATE_SETTINGS[ i ];
+		if ( idStr::Icmp( setting.state, state ) ) {
+			continue;
+		}
+		const int defaultValue = Session_RetainedCreateDefaultValue( setting );
+		if ( !idStr::Icmp( setting.cvar, "si_pure" ) ) {
+			cvarSystem->SetCVarInteger( "si_pure", defaultValue );
+		} else if ( !idStr::Icmp( setting.verb, "createBuying" ) ) {
+			cvarSystem->SetCVarBool( "si_isBuyingEnabled", false, CVAR_ARCHIVE );
+			cvarSystem->SetCVarInteger( "si_buyingRules", 0, CVAR_ARCHIVE );
+		} else {
+			Session_SetRetainedCreateValue( setting, defaultValue );
+		}
+		if ( !idStr::Icmp( setting.cvar, "si_maxPlayers" ) && cvarSystem->GetCVarInteger( "si_minPlayers" ) > defaultValue ) {
+			cvarSystem->SetCVarInteger( "si_minPlayers", defaultValue, CVAR_ARCHIVE );
+		} else if ( !idStr::Icmp( setting.cvar, "si_minPlayers" ) && cvarSystem->GetCVarInteger( "si_maxPlayers" ) < defaultValue ) {
+			cvarSystem->SetCVarInteger( "si_maxPlayers", defaultValue, CVAR_ARCHIVE );
+		}
+		return true;
+	}
+	for ( int i = 0; i < RETAINED_CREATE_TEXT_COUNT; ++i ) {
+		const retainedCreateText_t &field = RETAINED_CREATE_TEXTS[ i ];
+		if ( !idStr::Icmp( field.state, state ) || !idStr::Icmp( field.state, va( "create.%s", state ) ) ) {
+			cvarSystem->SetCVarString( field.cvar, Session_RetainedCreateDefaultText( field.cvar ), Session_RetainedCreateArchiveFlags( field.cvar ) );
+			return true;
+		}
+	}
+	return false;
+}
+
+static void Session_ResetRetainedCreateDefaults( bool &gameTypeChanged ) {
+	const int before = Session_RetainedCreateGameType();
+	cvarSystem->SetCVarString( "si_preset", "", CVAR_ARCHIVE );
+	cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ 0 ], CVAR_ARCHIVE );
+	cvarSystem->SetCVarString( "gui_createServerGameType", "", CVAR_ARCHIVE );
+	for ( int i = 0; i < RETAINED_CREATE_SETTING_COUNT; ++i ) {
+		const retainedCreateSetting_t &setting = RETAINED_CREATE_SETTINGS[ i ];
+		if ( !idStr::Icmp( setting.verb, "createPreset" ) ) {
+			continue;
+		}
+		const int defaultValue = Session_RetainedCreateDefaultValue( setting );
+		if ( !idStr::Icmp( setting.cvar, "si_pure" ) ) {
+			cvarSystem->SetCVarInteger( "si_pure", defaultValue );
+		} else if ( !idStr::Icmp( setting.verb, "createBuying" ) ) {
+			cvarSystem->SetCVarBool( "si_isBuyingEnabled", false, CVAR_ARCHIVE );
+			cvarSystem->SetCVarInteger( "si_buyingRules", 0, CVAR_ARCHIVE );
+		} else {
+			Session_SetRetainedCreateValue( setting, defaultValue );
+		}
+	}
+	for ( int i = 0; i < RETAINED_CREATE_TEXT_COUNT; ++i ) {
+		const retainedCreateText_t &field = RETAINED_CREATE_TEXTS[ i ];
+		cvarSystem->SetCVarString( field.cvar, Session_RetainedCreateDefaultText( field.cvar ), Session_RetainedCreateArchiveFlags( field.cvar ) );
+	}
+	gameTypeChanged = ( before != 0 );
 }
 
 // A setting's request, "<verb> <value>": its index in RETAINED_CREATE_SETTINGS
@@ -10327,24 +10493,39 @@ idSessionLocal::PublishRetainedCreateServer
 
 The page's settings as their CVars hold them, within the ranges it offers,
 its text fields' (RETAINED_CREATE_TEXTS), and the chosen game type, which
-picks the limit row and the slot under Allow Voting.
+picks the limit row and the slot under Allow Voting. Each row also publishes
+whether it differs from its default (create.<state>.modified) and the page
+publishes create.any_modified for Reset to Defaults.
 ===============
 */
 void idSessionLocal::PublishRetainedCreateServer( idUserInterface *gui ) {
 #ifndef ID_DEDICATED
+	bool anyModified = false;
 	for ( int i = 0; i < RETAINED_CREATE_SETTING_COUNT; ++i ) {
 		const retainedCreateSetting_t &setting = RETAINED_CREATE_SETTINGS[i];
 		const int value = Session_RetainedCreateValue( setting );
+		const bool modified = ( value != Session_RetainedCreateDefaultValue( setting ) );
 		if ( setting.boolean ) {
 			gui->SetStateBool( va( "create.%s", setting.state ), value != 0 );
 		} else {
 			gui->SetStateInt( va( "create.%s", setting.state ), value );
 		}
+		gui->SetStateBool( va( "create.%s.modified", setting.state ), modified );
+		anyModified = anyModified || modified;
 	}
 	for ( int i = 0; i < RETAINED_CREATE_TEXT_COUNT; ++i ) {
-		gui->SetStateString( RETAINED_CREATE_TEXTS[i].state, cvarSystem->GetCVarString( RETAINED_CREATE_TEXTS[i].cvar ) );
+		const retainedCreateText_t &field = RETAINED_CREATE_TEXTS[i];
+		const char *value = cvarSystem->GetCVarString( field.cvar );
+		const bool modified = ( idStr::Cmp( value, Session_RetainedCreateDefaultText( field.cvar ) ) != 0 );
+		gui->SetStateString( field.state, value );
+		gui->SetStateBool( va( "%s.modified", field.state ), modified );
+		anyModified = anyModified || modified;
 	}
-	gui->SetStateInt( "create.gametype", Session_RetainedCreateGameType() );
+	const int gameType = Session_RetainedCreateGameType();
+	const bool gameTypeModified = ( gameType != 0 );
+	gui->SetStateInt( "create.gametype", gameType );
+	gui->SetStateBool( "create.gametype.modified", gameTypeModified );
+	gui->SetStateBool( "create.any_modified", anyModified || gameTypeModified );
 	gui->StateChanged( common->GetPresentationTime() );
 #endif
 }
@@ -10401,7 +10582,7 @@ void idSessionLocal::PublishRetainedCreateMaps( idUserInterface *gui, bool resca
 	idStr shot = RETAINED_LOAD_GENERIC_SHOT;
 	if ( retainedCreateMapSelected >= 0 ) {
 		const char *path = fileSystem->GetMapDecl( retainedCreateMaps[ retainedCreateMapSelected ] )->GetString( "path" );
-		cvarSystem->SetCVarString( "si_map", path );
+		cvarSystem->SetCVarString( "si_map", path, CVAR_ARCHIVE );
 		shot = RetainedPauseShot( path );
 	} else {
 		cvarSystem->SetCVarString( "si_map", "" );
@@ -10459,9 +10640,10 @@ a higher minimum raising the maximum. The game type lists its maps again. A
 map row chooses its map (create.pick) and the pagers page the list; a text
 field hands over its text, which the session caps at the field's stock
 length; PLAYER BAN LIST lists the bans, a row chooses its ban
-(create.ban_pick) and REMOVE BAN removes it; CREATE SERVER starts the server
-as the stock page's does; BACK climbs to the Multiplayer page. A change of
-level under way takes none.
+(create.ban_pick) and REMOVE BAN removes it; createRevert returns one setting
+(create.revert) to its default and createResetDefaults returns every setting
+to its default; CREATE SERVER starts the server as the stock page's does;
+BACK climbs to the Multiplayer page. A change of level under way takes none.
 ===============
 */
 void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, const char *request ) {
@@ -10475,7 +10657,30 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 	}
 	if ( !idStr::Icmp( request, "createStart" ) ) {
 		Session_SyncRetainedCreateProfile();
+		cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ Session_RetainedCreateGameType() ], CVAR_ARCHIVE );
 		StartMenuServer();
+		return;
+	}
+	if ( !idStr::Icmp( request, "createResetDefaults" ) ) {
+		bool gameTypeChanged = false;
+		Session_ResetRetainedCreateDefaults( gameTypeChanged );
+		PublishRetainedCreateServer( gui );
+		if ( gameTypeChanged ) {
+			PublishRetainedCreateMaps( gui, true );
+		}
+		return;
+	}
+	if ( !idStr::Icmp( request, "createRevert" ) ) {
+		const idStr state = gui->State().GetString( "create.revert" );
+		bool gameTypeChanged = false;
+		if ( !Session_ResetRetainedCreateSetting( state.c_str(), gameTypeChanged ) ) {
+			common->Warning( "retained UI: Create Server asked to revert unknown setting '%s'", state.c_str() );
+			return;
+		}
+		PublishRetainedCreateServer( gui );
+		if ( gameTypeChanged ) {
+			PublishRetainedCreateMaps( gui, true );
+		}
 		return;
 	}
 	if ( !idStr::Icmp( request, "createMap" ) ) {
@@ -10524,7 +10729,7 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 		const retainedCreateText_t &field = RETAINED_CREATE_TEXTS[i];
 		if ( !idStr::Icmp( request, field.verb ) ) {
 			const idStr text = Session_RetainedCreateText( gui, field.state, field.limit );
-			cvarSystem->SetCVarString( field.cvar, text.c_str() );
+			cvarSystem->SetCVarString( field.cvar, text.c_str(), Session_RetainedCreateArchiveFlags( field.cvar ) );
 			PublishRetainedCreateServer( gui );
 			return;
 		}
@@ -10536,7 +10741,8 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 			common->Warning( "retained UI: Create Server asked for game type %d", value );
 			return;
 		}
-		cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ value ] );
+		cvarSystem->SetCVarString( "si_gameType", RETAINED_CREATE_GAMETYPES[ value ], CVAR_ARCHIVE );
+		cvarSystem->SetCVarString( "gui_createServerGameType", RETAINED_CREATE_GAMETYPES[ value ], CVAR_ARCHIVE );
 		Session_SyncRetainedCreateProfile();
 		PublishRetainedCreateServer( gui );
 		PublishRetainedCreateMaps( gui, true );
@@ -10549,18 +10755,18 @@ void idSessionLocal::HandleRetainedCreateServerRequest( idUserInterface *gui, co
 			return;
 		}
 		// A preset may name a game type, and the maps offered follow it.
-		const idStr gameTypeBefore = cvarSystem->GetCVarString( "si_gameType" );
+		const int gameTypeBefore = Session_RetainedCreateGameType();
 		Session_SetRetainedCreateValue( setting, value );
-		if ( gameTypeBefore.Icmp( cvarSystem->GetCVarString( "si_gameType" ) ) != 0 ) {
+		if ( gameTypeBefore != Session_RetainedCreateGameType() ) {
 			Session_SyncRetainedCreateProfile();
 			PublishRetainedCreateServer( gui );
 			PublishRetainedCreateMaps( gui, true );
 			return;
 		}
 		if ( !idStr::Icmp( setting.cvar, "si_maxPlayers" ) && cvarSystem->GetCVarInteger( "si_minPlayers" ) > value ) {
-			cvarSystem->SetCVarInteger( "si_minPlayers", value );
+			cvarSystem->SetCVarInteger( "si_minPlayers", value, CVAR_ARCHIVE );
 		} else if ( !idStr::Icmp( setting.cvar, "si_minPlayers" ) && cvarSystem->GetCVarInteger( "si_maxPlayers" ) < value ) {
-			cvarSystem->SetCVarInteger( "si_maxPlayers", value );
+			cvarSystem->SetCVarInteger( "si_maxPlayers", value, CVAR_ARCHIVE );
 		}
 		PublishRetainedCreateServer( gui );
 		return;

@@ -1323,7 +1323,6 @@ static idStr Common_BuildPlatformProfileConfigName( const char *profileName ) {
 }
 	void						CheckToolMode( void );
 	void						CloseLogFile( void );
-	void						WriteConfiguration( void );
 	void						DumpWarnings( void );
 	void						SingleAsyncTic( void );
 	void						AttachBSE( void );
@@ -1331,6 +1330,7 @@ static idStr Common_BuildPlatformProfileConfigName( const char *profileName ) {
 	void						LoadGameDLL( void );
 	void						UnloadGameDLL( void );
 public:
+	void						WriteConfiguration( void );
 	bool						RemountCampaign( const char *gameDir, const char *gameBase );
 private:
 	void						FilterLangList( idStrList* list, idStr lang );
@@ -2214,6 +2214,8 @@ void idCommonLocal::Quit( void ) {
 			idAsyncNetwork::server.Kill();
 			WriteConfiguration();
 		}
+		// Flush any archived changes made on the final frame (e.g. menu edits right before quit).
+		WriteConfiguration();
 		Shutdown();
 	}
 
@@ -5278,6 +5280,8 @@ void Com_ReloadEngine_f( const idCmdArgs &args ) {
 		~preserveWindowScope_t() { GLimp_PreserveWindowOnShutdown( false ); }
 	};
 	{
+		// Flush pending archived edits (e.g. Create Server settings) before ShutdownGame/InitGame replays openQ4Config.cfg.
+		commonLocal.WriteConfiguration();
 		const bool preserveWindow = menu && idAsyncNetwork::serverDedicated.GetInteger() != 1 &&
 			renderSystem != NULL && renderSystem->IsOpenGLRunning() && !R_RendererModule_SelectionReloadPending();
 		preserveWindowScope_t preserveWindowScope( preserveWindow );
@@ -5456,6 +5460,8 @@ void Com_ReloadGameModule_f( const idCmdArgs &args ) {
 	bool oldShutdownComplete = false;
 	bool newInitStarted = false;
 	try {
+		// Flush pending archived edits (e.g. Create Server settings) before ShutdownGame/InitGame replays openQ4Config.cfg.
+		commonLocal.WriteConfiguration();
 		GLimp_PreserveWindowOnShutdown( true );
 		commonLocal.ShutdownGame( true );
 		oldShutdownComplete = true;

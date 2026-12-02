@@ -2461,4 +2461,9 @@
 	"#str_233990"	"A onda em que uma partida de Horda começa. Uma onda posterior começa com mais Strogg e mais fortes."
 	"#str_233991"	"PRÓXIMA PARTIDA"
 	"#str_233992"	"Pronto para a próxima partida: "
+	"#str_233993"	"REDEFINIR TUDO"
+	"#str_233994"	"Redefinir todas as configurações do servidor para os padrões?"
+	"#str_233995"	"Restaurar padrão"
+	"#str_233996"	"Restaura esta configuração ao valor padrão."
+	"#str_233997"	"Restaura todas as configurações do servidor aos valores padrão."
 }

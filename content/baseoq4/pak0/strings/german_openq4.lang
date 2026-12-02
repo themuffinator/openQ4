@@ -2461,4 +2461,9 @@
 	"#str_233990"	"Die Welle, mit der ein Horde-Lauf beginnt. Eine spätere Welle startet mit mehr und stärkeren Strogg."
 	"#str_233991"	"NÄCHSTE PARTIE"
 	"#str_233992"	"Bereit für die nächste Partie: "
+	"#str_233993"	"ZURÜCKSETZEN"
+	"#str_233994"	"Alle Server-Einstellungen auf die Standardwerte zurücksetzen?"
+	"#str_233995"	"Zurücksetzen"
+	"#str_233996"	"Setzt diese Einstellung auf den Standardwert zurück."
+	"#str_233997"	"Setzt alle Server-Einstellungen auf die Standardwerte zurück."
 }

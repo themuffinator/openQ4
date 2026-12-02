@@ -2461,4 +2461,9 @@
 	"#str_233990"	"The wave a Horde run begins at. A later wave starts the run with more and tougher Strogg."
 	"#str_233991"	"NEXT GAME"
 	"#str_233992"	"Ready for the next game: "
+	"#str_233993"	"RESET TO DEFAULTS"
+	"#str_233994"	"Reset all Start Server settings to their default values?"
+	"#str_233995"	"Revert to Default"
+	"#str_233996"	"Returns this setting to its default value."
+	"#str_233997"	"Returns every Start Server setting to its default value."
 }

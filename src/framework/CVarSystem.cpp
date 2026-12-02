@@ -651,13 +651,18 @@ void idCVarSystemLocal::SetInternal( const char *name, const char *value, int fl
 	internal = FindInternal( name );
 
 	if ( internal ) {
-		internal->InternalSetString( value );
+		const int addedFlags = ( flags & ~CVAR_STATIC ) & ~internal->flags;
 		internal->flags |= flags & ~CVAR_STATIC;
+		internal->InternalSetString( value );
+		if ( addedFlags & CVAR_ARCHIVE ) {
+			SetModifiedFlags( CVAR_ARCHIVE );
+		}
 		internal->UpdateCheat();
 	} else {
 		internal = new idInternalCVar( name, value, flags );
 		hash = cvarHash.GenerateKey( internal->nameString.c_str(), false );
 		cvarHash.Add( hash, cvars.Append( internal ) );
+		SetModifiedFlags( internal->GetFlags() );
 	}
 }
 

@@ -37,15 +37,15 @@ default.
 """
 from __future__ import annotations
 
-from build_retained_screens import (ACCEL, BOTTOM_TO_PAGE, CANVAS_W, CRUMB_SCALE, CRUMB_SLOT, CRUMB_SPAN, FULL, OLIVE, ORANGE,
+from build_retained_screens import (ACCEL, BOTTOM_TO_PAGE, CANVAS_W, CRUMB_SCALE, CRUMB_SLOT, CRUMB_SPAN, FULL, MARKER, OLIVE, ORANGE,
                                     PAGE_TITLE_H, PAGE_TITLE_W, SUBPAGE_SLOT, TITLE_SLOT, TOP_TO_PAGE, TOP_TO_SUBPAGE, U, VALUE,
                                     Document, absolute, action_plate, by_language, colour, confirmation, crumb_fits,
                                     crumb_transform, framing_bands, group, keyword, label, length, linear, lit_field, number,
-                                    objectives_scrollbar, page_prompts, page_title, path, rgb, solid, stroke, text_width, track,
+                                    objectives_scrollbar, page_prompts, page_title, path, pop, rgb, solid, stroke, text_width, track,
                                     transform, typeface, vector)
 from retained_difficulty import check_fits, primary_plate
 from retained_page_motion import PAGE_ENTER_EASE
-from retained_mp_menus import match_number_row, row_face, row_states as setting_states, stack_row, value_row
+from retained_mp_menus import ERROR, match_number_row, row_face, row_states as setting_states, stack_row, value_row, wrapped_width
 from retained_saves import PLACEHOLDER, backing, bind_selected, grow_rows, pager_row, picture_frame, row_plates, row_states, table_text
 from retained_subpage import subpage_document
 
@@ -69,12 +69,23 @@ OPTIONS = (228.0, 73.0, 377.0)            # mp_create_b1-b12: 377 u on a 24 u pi
 ROW_PITCH = 24.0
 VALUE_X = 180.0                           # mp_create_val*: 408 u, 180 u into the row
 TABS_TOP = 51.0                           # u: the settings' tab strip, its baseline 2 u over the rows
-START = (244.0, 397.0, 275.0, 37.0)       # mp_create_serverbtn
-NAME_BYTES = 25                           # mp_create_val1: maxchars 25
+START = (228.0, 397.0, round(322.0 / U, 4), 37.0)       # mp_create_serverbtn, aligned to the settings column
+START_LABEL = (25.0, 6.0, round(284.5 / U, 4), 25.0)
+START_MARKER = (8.0, 9.5, 15.0)
+RESET_GAP = 8.0                                         # dp between CREATE SERVER and RESET TO DEFAULTS
+RESET_LEFT = round(U * START[0] + U * START[2] + RESET_GAP, 4)
+RESET_W = round(U * (OPTIONS[0] + OPTIONS[2]) - RESET_LEFT, 4)
+RESET_H = 45.0                                          # action_plate height (35 dp visible open cut plate)
+RESET_TOP = round(U * START[1] + (U * START[3] - RESET_H) / 2, 4)
+ENTRY_W = 66.0                                          # dp: paired numeric entry beside limit sliders
+ENTRY_GAP = 6.0
+ENTRY_RIGHT_CLEAR = 16.0                                # dp: clear of options_scroll hitbox (width - 14)
+NAME_BYTES = 25                                         # mp_create_val1: maxchars 25
 
 # The setting rows: (state, verb, label, kind, minimum, maximum, message).
-# A choice's entries come from CHOICES; a number row says `message` outside
-# its range; a slider runs from its minimum to its maximum in whole steps.
+# A choice's entries come from CHOICES; a number or slider_entry row says
+# `message` outside its range; a slider runs from its minimum to its maximum
+# in whole steps.
 # The session's RETAINED_CREATE_SETTINGS holds the same verbs, states and
 # ranges. The stock page and its advanced popup held them on two levels; the
 # page now holds every one of them under its tabs (CREATE_TABS).
@@ -84,10 +95,10 @@ SETTINGS = (
     ("dedicated", "createDedicated", "#str_200053", "toggle", 0, 1, None),
     ("gametype", "createGameType", "#str_233800", "choice", 0, len(GAMETYPES) - 1, None),
     ("autobalance", "createAutoBalance", "#str_201008", "toggle", 0, 1, None),
-    ("fraglimit", "createFragLimit", "#str_200060", "number", 0, 999, "#str_231123"),
-    ("capturelimit", "createCaptureLimit", "#str_200215", "number", 1, 999, "#str_231124"),
-    ("controltime", "createControlTime", "#str_222013", "number", 1, 999, "#str_231124"),
-    ("timelimit", "createTimeLimit", "#str_200061", "slider", 0, 60, None),
+    ("fraglimit", "createFragLimit", "#str_200060", "slider_entry", 0, 999, "#str_231123"),
+    ("capturelimit", "createCaptureLimit", "#str_200215", "slider_entry", 1, 999, "#str_231124"),
+    ("controltime", "createControlTime", "#str_222013", "slider_entry", 1, 999, "#str_231124"),
+    ("timelimit", "createTimeLimit", "#str_200061", "slider_entry", 0, 60, "#str_231125"),
     ("maxplayers", "createMaxPlayers", "#str_200046", "slider", 1, 16, None),
     ("minplayers", "createMinPlayers", "#str_201007", "slider", 1, 16, None),
     ("voting", "createVoting", "#str_233841", "toggle", 0, 1, None),
@@ -382,45 +393,259 @@ def text_row(doc: Document, ident: str, label_key: str, width: float, value_x: f
                  control=control)
 
 
+def return_arrow_paths(tint: list) -> list:
+    """The crisp 12x12 dp vector return arrow used for Reset to Defaults and
+    each row's individual revert-to-default button."""
+    return [
+        path("head", [(0, 4), (4, 0), (4, 8)], fill=solid(tint)),
+        path("tail", [(4, 4), (9, 4), (11, 6), (11, 9), (9, 11), (3, 11)], closed=False, stroke=stroke(solid(tint), 1.5)),
+    ]
+
+
+def slider_entry_row(doc: Document, ident: str, label_key: str, width: float, value_x: float, value: dict, action: str,
+                     minimum: int, maximum: int, message: str, row_h: float) -> tuple[dict, dict]:
+    """A whole-number slider paired with a typed numeric entry box in one
+    full-width row plate: the slider steps smoothly across the range while the
+    recessed inset box accepts any exact integer in range, both through `action`
+    and both clear of the column's scrollbar."""
+    entry_left = width - ENTRY_RIGHT_CLEAR - ENTRY_W
+    track_w = entry_left - 18.0 - value_x
+    slider = value_row(doc, ident, label_key, "slider", width, value_x, value=value, action=action,
+                       slider=(minimum, maximum, 1, 0), row_h=row_h, placement="screen", wrap=True)
+    slider["properties"].update(absolute(left=0, top=0))
+    for child in slider["children"]:
+        if child["id"] == f"{ident}-value":
+            child["properties"]["display"] = keyword("none")
+        elif child["id"] == f"{ident}-track":
+            old = child["properties"]["width"]["value"]
+            child["properties"]["width"] = length(track_w)
+            child["properties"]["top"] = length((row_h - child["properties"]["height"]["value"]) / 2)
+            for drawn in next(part for part in child["children"] if part["id"] == f"{ident}-ramp")["paths"]:
+                for command in drawn["commands"]:
+                    command["points"] = [[round(x * track_w / old, 3), y] for x, y in command["points"]]
+    paired = f"{ident}_number"
+    field_h = 22.0
+    top = (row_h - field_h) / 2
+    whole = [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})]
+    ink = lambda name, tint, w, h: vector(name, {**absolute(left=0, top=0, width=w, height=h), "display": keyword("block"),
+                                                 "opacity": number(1), "pointer-events": keyword("none")},
+                                          [path("ink", whole, fill=solid(tint))])
+    parts = {part: f"{paired}-{part}" for part in ("viewport", "text", "selection", "caret", "composition", "validation")}
+    plate = vector(f"{paired}-field", {**absolute(left=0, top=top, width=ENTRY_W, height=field_h), "pointer-events": keyword("none")},
+                   [path("field", whole, fill=solid([0, 0, 0, 0.6]), stroke=stroke(solid(rgb(OLIVE, 0.45)), 1))])
+    focus = vector(f"{paired}-focus", {**absolute(left=0, top=top, width=ENTRY_W, height=field_h), "opacity": number(0),
+                                       "pointer-events": keyword("none")}, [path("focus", whole, stroke=stroke(solid(rgb(ORANGE)), 1.5))])
+    text = label(parts["text"], PLACEHOLDER, {**absolute(left=6, top=0, width=4096, height=field_h),
+                 **typeface("lowpixel", 15, field_h, rgb(VALUE)), "white-space": keyword("pre"), "text-align": keyword("left")})
+    viewport = group(parts["viewport"], {**absolute(left=0, top=top, width=ENTRY_W, height=field_h), "display": keyword("block"),
+                                         "overflow": keyword("hidden")},
+                     [ink(parts["selection"], rgb(ORANGE, 0.4), 0, field_h), text, ink(parts["caret"], [1, 1, 1, 1], 1, field_h),
+                      ink(parts["composition"], rgb(ORANGE), 0, 1)])
+    over = {language: round(wrapped_width(item)) for language, item in table_text(message).items()
+            if wrapped_width(item) > value_x - 29}
+    if over:
+        raise SystemExit(f"{ident}'s range message {message} would not fit its label's two lines: {over}")
+    validation = label(parts["validation"], message, {
+        **absolute(left=21 - entry_left, top=1, width=value_x - 29, height=row_h - 2),
+        "padding-top": length((row_h - 2 - 26) / 2),
+        **typeface("lowpixel", 14, 13, rgb(ERROR)), "background-color": colour([0.035, 0.047, 0.031, 1]),
+        "white-space": keyword("normal"), "overflow": keyword("hidden"), "display": keyword("none"), "pointer-events": keyword("none")})
+    control = {"role": "number", "label": label_key, "action": action, "value": value, "minimum": minimum, "maximum": maximum,
+               "integer": True, "exponent": False, "maxBytes": 8, "parts": parts, "navigation": {"left": ident},
+               "states": doc.states(paired, {state: [(f"{paired}-focus", "opacity", number(level))] for state, level in (
+                   ("default", 0), ("hover", 0.55), ("focus", 1), ("pressed", 1), ("disabled", 0))})}
+    entry = group(paired, {**absolute(left=entry_left, top=0, width=ENTRY_W, height=row_h), "opacity": number(1)},
+                  [plate, focus, viewport, validation], control=control)
+    return slider, entry
+
+
+def revert_mark(doc: Document, row_parts: list, ident: str, state: str, width: float, row_h: float) -> dict:
+    """Wraps a setting row with its individual graphical revert-to-default
+    button in the gutter between the focus rail and the label. Shown only while
+    create.<state>.modified is true; activating it reverts that single setting
+    and returns focus to the row."""
+    modified_key = f"create.{state}.modified"
+    doc.state[modified_key] = {"type": "boolean", "initial": False}
+    modified = {"state": modified_key}
+    button = f"{ident}_reset"
+    whole = [(0, 0), ({"fraction": 1}, 0), ({"fraction": 1}, {"fraction": 1}), (0, {"fraction": 1})]
+    arrow = vector(f"{button}-arrow", {**absolute(left=1, top=(row_h - 12) / 2, width=12, height=12), "opacity": number(0.85),
+                                       "pointer-events": keyword("none")}, return_arrow_paths(rgb(ORANGE)))
+    focus = vector(f"{button}-focus", {**absolute(left=0, top=(row_h - 16) / 2, width=16, height=16), "opacity": number(0),
+                                       "pointer-events": keyword("none")},
+                   [path("focus", whole, fill=solid(rgb(ORANGE, 0.18)), stroke=stroke(solid(rgb(ORANGE)), 1))])
+    states = doc.states(button, {name: [(f"{button}-arrow", "opacity", number(ink)), (f"{button}-focus", "opacity", number(ring))]
+                                 for name, ink, ring in (("default", 0.85, 0), ("hover", 1, 0.55), ("focus", 1, 1), ("pressed", 1, 1),
+                                                         ("disabled", 0.4, 0))})
+    mark = group(button, {**absolute(left=4, top=0, width=16, height=row_h), "display": keyword("none"), "opacity": number(1)},
+                 [focus, arrow], control={"role": "button", "label": "#str_233995", "event": f"revert.{ident}", "states": states,
+                                          "navigation": {"left": button, "right": ident}})
+    doc.events[f"revert.{ident}"] = [{"op": "if", "condition": modified, "then": [
+        {"op": "setState", "values": {"create.revert": state}},
+        {"op": "action", "action": "createRevert"},
+        {"op": "focus", "control": ident},
+    ]}]
+    doc.bind(f"{button}.display", button, "display", {"op": "select", "args": [modified, "block", "none"]})
+    doc.bind(f"{button}.enabled", button, "enabled", modified)
+    return group(f"{ident}_marked", {"position": keyword("relative"), "display": keyword("block"), "width": length(width),
+                                     "height": length(row_h), "flex-shrink": number(0)}, [*row_parts, mark])
+
+
+def reset_plate(doc: Document, ident: str, key: str, left: float, top: float, width: float, height: float, event: str) -> dict:
+    """The page-level Reset to Defaults action plate beside CREATE SERVER:
+    section 6's open 45-degree cut plate with a vector return-arrow glyph and
+    Marine 16 dp label, enabled only while at least one setting is modified."""
+    band_top, band_bottom, cut = 5.0, 40.0, 20.0
+    fill = [(0, rgb(OLIVE, 0.49)), (0.33, rgb(OLIVE, 0.49)), (1, rgb(OLIVE, 0))]
+    rail = [(0, rgb(OLIVE)), (0.33, rgb(OLIVE)), (1, rgb(OLIVE, 0))]
+    plate = vector(f"{ident}-plate", {**absolute(left=0, top=0, width=width, height=height), "opacity": number(0.48)}, [
+        path("fill", [(0, band_top), (width, band_top), (width, band_bottom), (cut, band_bottom), (0, band_bottom - cut)],
+             fill=linear((0, 0), (width, 0), fill)),
+        path("rail", [(0.75, band_top), (0.75, band_bottom - cut), (cut, band_bottom - 0.75), (width, band_bottom - 0.75)],
+             closed=False, stroke=stroke(linear((0, 0), (width, 0), rail), 1.5)),
+    ])
+    focus = vector(f"{ident}-focus", {**absolute(left=0, top=0, width=width, height=height), "opacity": number(0)}, [
+        path("inset", [(3.5, band_top + 3), (3.5, band_bottom - cut + 1.5), (cut + 1.5, band_bottom - 3.5), (width - 20, band_bottom - 3.5)],
+             closed=False, stroke=stroke(solid(rgb(ORANGE)), 1.2))])
+    marker_rest = vector(f"{ident}-marker", {**absolute(left=12, top=(height - 12) / 2, width=12, height=12), "opacity": number(0.75),
+                                             "pointer-events": keyword("none")}, return_arrow_paths(rgb(MARKER)))
+    marker_hot = vector(f"{ident}-marker-hot", {**absolute(left=12, top=(height - 12) / 2, width=12, height=12), "opacity": number(0),
+                                                "pointer-events": keyword("none")}, return_arrow_paths(rgb(ORANGE)))
+    label_w = width - 34
+    text_node = label(f"{ident}-label", key, {**absolute(left=29, top=0, width=label_w, height=height),
+                      **typeface("marine", 16, height, [1, 1, 1, 0.85]), "white-space": keyword("nowrap"), "transform": transform()})
+    ids = doc.states(ident, {
+        "default": [(f"{ident}-plate", "opacity", number(0.48)), (f"{ident}-marker", "opacity", number(0.75)),
+                    (f"{ident}-marker-hot", "opacity", number(0)), (f"{ident}-focus", "opacity", number(0)),
+                    (f"{ident}-label", "color", colour([1, 1, 1, 0.85])), (f"{ident}-label", "transform", transform())],
+        "hover": [(f"{ident}-plate", "opacity", number(0.85)), (f"{ident}-marker", "opacity", number(0)),
+                  (f"{ident}-marker-hot", "opacity", number(1)), (f"{ident}-focus", "opacity", number(0)),
+                  (f"{ident}-label", "color", colour(rgb(ORANGE))), (f"{ident}-label", "transform", pop(label_w))],
+        "focus": [(f"{ident}-plate", "opacity", number(0.85)), (f"{ident}-marker", "opacity", number(0)),
+                  (f"{ident}-marker-hot", "opacity", number(1)), (f"{ident}-focus", "opacity", number(1)),
+                  (f"{ident}-label", "color", colour(rgb(ORANGE))), (f"{ident}-label", "transform", pop(label_w))],
+        "pressed": [(f"{ident}-plate", "opacity", number(1)), (f"{ident}-marker", "opacity", number(0)),
+                    (f"{ident}-marker-hot", "opacity", number(1)), (f"{ident}-focus", "opacity", number(1)),
+                    (f"{ident}-label", "color", colour(rgb(ORANGE))), (f"{ident}-label", "transform", pop(label_w, 1, 1))],
+        "disabled": [(f"{ident}-plate", "opacity", number(0.28)), (f"{ident}-marker", "opacity", number(0.3)),
+                     (f"{ident}-marker-hot", "opacity", number(0)), (f"{ident}-focus", "opacity", number(0)),
+                     (f"{ident}-label", "color", colour([1, 1, 1, 0.35])), (f"{ident}-label", "transform", transform())],
+    })
+    doc.bind(f"{ident}.enabled", ident, "enabled", {"state": "create.any_modified"})
+    return group(ident, absolute(left=left, top=top, width=width, height=height),
+                 [plate, focus, marker_rest, marker_hot, text_node],
+                 control={"role": "button", "label": key, "event": event, "states": ids})
+
+
 def setting_rows(doc: Document, settings: tuple, width: float, value_x: float, row_h: float, controls: dict, placement: str) -> list:
     """The rows of `settings` (see SETTINGS), each reading create.<state> and
-    asking its verb, a choice's list unfolding within `placement`; `controls`
-    gets each row's node id by state."""
+    asking its verb, a choice's list unfolding within `placement`; each row is
+    wrapped with its individual revert-to-default button. Returns (ident, node)
+    pairs and fills `controls` with each row's primary control id by state."""
     rows = []
     for state, verb, label_key, kind, minimum, maximum, message in settings:
         key = f"create.{state}"
         doc.state[key] = {"type": "boolean", "initial": False} if kind == "toggle" else {"type": "number", "initial": minimum}
-        action = setting_action(doc, verb, "number" if kind == "slider" else kind)
+        action = setting_action(doc, verb, "number" if kind in ("slider", "slider_entry") else kind)
         ident = f"create-{state}"
-        if kind == "number":
-            row = match_number_row(doc, ident, label_key, width, value_x, value={"state": key}, action=action, maximum=maximum,
-                                   message=message, minimum=minimum, row_h=row_h)
+        if kind == "slider_entry":
+            parts = list(slider_entry_row(doc, ident, label_key, width, value_x, value={"state": key}, action=action,
+                                          minimum=minimum, maximum=maximum, message=message, row_h=row_h))
+        elif kind == "number":
+            parts = [match_number_row(doc, ident, label_key, width, value_x, value={"state": key}, action=action, maximum=maximum,
+                                      message=message, minimum=minimum, row_h=row_h)]
         elif kind == "slider":
-            row = value_row(doc, ident, label_key, "slider", width, value_x, value={"state": key}, action=action,
-                            slider=(minimum, maximum, 1, 0), row_h=row_h, wrap=True)
+            parts = [value_row(doc, ident, label_key, "slider", width, value_x, value={"state": key}, action=action,
+                               slider=(minimum, maximum, 1, 0), row_h=row_h, wrap=True)]
         else:
             entries = None
             if kind == "choice":
                 names, values = CHOICES[state]
                 # A stock list by index, or each option's own key.
                 entries = [(names[index] if isinstance(names, tuple) else (names, index), value) for index, value in enumerate(values)]
-            row = value_row(doc, ident, label_key, kind, width, value_x, value={"state": key}, action=action, entries=entries,
-                            row_h=row_h, placement=placement, wrap=True)
-        rows.append(row)
+            parts = [value_row(doc, ident, label_key, kind, width, value_x, value={"state": key}, action=action, entries=entries,
+                               row_h=row_h, placement=placement, wrap=True)]
+        rows.append((ident, revert_mark(doc, parts, ident, state, width, row_h)))
         controls[state] = ident
     return rows
 
 
-def show_when(doc: Document, row: dict, ident: str, expression: dict) -> None:
+def show_when(doc: Document, row: dict, expression: dict) -> None:
     """The row takes its slot only while `expression` holds."""
+    ident = row["id"]
     row["properties"]["display"] = keyword("none")
     doc.bind(f"{ident}.display", ident, "display", {"op": "select", "args": [expression, "block", "none"]})
 
 
-def lock_unless(doc: Document, ident: str, expression: dict) -> None:
-    """The row dims and takes no input unless `expression` holds."""
+def lock_unless(doc: Document, ident: str, expression: dict, *, slider_entry: bool = False) -> None:
+    """The row, its paired entry (when any) and its revert button dim and take
+    no input unless `expression` holds."""
     doc.bind(f"{ident}.enabled", ident, "enabled", expression)
     doc.bind(f"{ident}.opacity", ident, "opacity", {"op": "select", "args": [expression, 1, 0.38]})
+    if slider_entry:
+        paired = f"{ident}_number"
+        doc.bind(f"{paired}.enabled", paired, "enabled", expression)
+        doc.bind(f"{paired}.opacity", paired, "opacity", {"op": "select", "args": [expression, 1, 0.38]})
+    button = f"{ident}_reset"
+    enabled = next((binding for binding in doc.bindings if binding["node"] == button and binding["property"] == "enabled"), None)
+    if enabled is not None:
+        both = {"op": "&&", "args": [expression, enabled["value"]]}
+        enabled["value"] = both
+        doc.bind(f"{button}.opacity", button, "opacity", {"op": "select", "args": [expression, 1, 0.38]})
+        event = doc.events.get(f"revert.{ident}")
+        if event:
+            event[0]["condition"] = both
+
+
+def stack_marked_row(doc: Document, wrapper: dict, ident: str, width: float, value_x: float, row_h: float) -> None:
+    """Reflows a revert-marked setting row above 100 % text: stacks the row
+    under its label, grows the wrapper with it, centres the revert arrow on
+    the label's line (clear of line 2's value), and for slider_entry rows moves
+    the paired numeric box onto line 2 beside the slider track."""
+    import build_retained_screens as b
+    children = wrapper["children"]
+    primary = children[0]
+    stack_row(doc, primary, width, value_x, row_h)
+    LARGER, TEXT = b.LARGER, b.TEXT
+    grown = next(binding["value"]["args"][1] for binding in doc.bindings
+                 if binding["node"] == ident and binding["property"] == "height")
+    lead = next(binding["value"]["args"][1] for binding in doc.bindings
+                if binding["node"] == f"{ident}-head" and binding["property"] == "height")
+    half = {"op": "*", "args": [row_h / 2, TEXT]}
+    doc.bind(f"text.{wrapper['id']}.height", wrapper["id"], "height", {"op": "select", "args": [LARGER, grown, row_h]})
+    button = f"{ident}_reset"
+    doc.bind(f"text.{button}.height", button, "height", {"op": "select", "args": [LARGER, lead, row_h]})
+    doc.bind(f"text.{button}-arrow.top", f"{button}-arrow", "top",
+             {"op": "select", "args": [LARGER, {"op": "/", "args": [{"op": "-", "args": [lead, 12]}, 2]}, (row_h - 12) / 2]})
+    doc.bind(f"text.{button}-focus.top", f"{button}-focus", "top",
+             {"op": "select", "args": [LARGER, {"op": "/", "args": [{"op": "-", "args": [lead, 16]}, 2]}, (row_h - 16) / 2]})
+    if len(children) == 3 and children[1]["id"] == f"{ident}_number":
+        paired = f"{ident}_number"
+        authored_left = width - ENTRY_RIGHT_CLEAR - ENTRY_W
+        field_h = 22.0
+        authored_top = (row_h - field_h) / 2
+        entry_w = b.text_times(ENTRY_W)
+        entry_left = b.text_sum(width - ENTRY_RIGHT_CLEAR, {"op": "*", "args": [-ENTRY_W, TEXT]})
+        doc.bind(f"text.{paired}.left", paired, "left", {"op": "select", "args": [LARGER, entry_left, authored_left]})
+        doc.bind(f"text.{paired}.top", paired, "top", {"op": "select", "args": [LARGER, lead, 0]})
+        doc.bind(f"text.{paired}.width", paired, "width", {"op": "select", "args": [LARGER, entry_w, ENTRY_W]})
+        doc.bind(f"text.{paired}.height", paired, "height", {"op": "select", "args": [LARGER, half, row_h]})
+        box_h = b.text_sum(-4, half)
+        for part in (f"{paired}-field", f"{paired}-focus", f"{paired}-viewport"):
+            doc.bind(f"text.{part}.top", part, "top", {"op": "select", "args": [LARGER, 2, authored_top]})
+            doc.bind(f"text.{part}.width", part, "width", {"op": "select", "args": [LARGER, entry_w, ENTRY_W]})
+            doc.bind(f"text.{part}.height", part, "height", {"op": "select", "args": [LARGER, box_h, field_h]})
+        doc.bind(f"text.{paired}-text.height", f"{paired}-text", "height", {"op": "select", "args": [LARGER, box_h, field_h]})
+        doc.bind(f"text.{paired}-text.line-height", f"{paired}-text", "line-height",
+                 {"op": "select", "args": [LARGER, b.text_sum(row_h / 2, {"op": "/", "args": [-4, TEXT]}), field_h]})
+        doc.bind(f"text.{paired}-validation.left", f"{paired}-validation", "left",
+                 {"op": "select", "args": [LARGER, b.text_sum(21 - (width - ENTRY_RIGHT_CLEAR), entry_w), 21 - authored_left]})
+        doc.bind(f"text.{paired}-validation.top", f"{paired}-validation", "top",
+                 {"op": "select", "args": [LARGER, b.text_sum(1, {"op": "*", "args": [-1, lead]}), 1]})
+        doc.bind(f"text.{paired}-validation.width", f"{paired}-validation", "width",
+                 {"op": "select", "args": [LARGER, width - 33, value_x - 29]})
+        doc.bind(f"text.{paired}-validation.height", f"{paired}-validation", "height",
+                 {"op": "select", "args": [LARGER, b.text_sum(-2, lead), row_h - 2]})
 
 
 def header_band(ident: str, left: float, top: float, width: float, height: float) -> dict:
@@ -620,43 +845,47 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     fixed loadout (Instagib, a weapon arena) dims the rules it overrides.
     Returns the strip's nodes and the column."""
     controls = {}
-    rows = setting_rows(doc, SETTINGS, width, value_x, row_h, controls, "screen")
-    by_state = {state: row for (state, *_), row in zip(SETTINGS, rows)}
+    entries = setting_rows(doc, SETTINGS, width, value_x, row_h, controls, "screen")
+    by_state = {state: node for (state, *_), (_ident, node) in zip(SETTINGS, entries)}
     doc.events["nameEntered"] = [{"op": "action", "action": "createName"}]
-    rows.append(text_row(doc, "create-name", "#str_200052", width, value_x, "create.name", "nameEntered", NAME_BYTES, row_h))
-    rows += [password_row(doc, *password, width, value_x, row_h) for password in PASSWORDS]
+    entries.append(("create-name", revert_mark(doc, [text_row(doc, "create-name", "#str_200052", width, value_x, "create.name",
+                                                              "nameEntered", NAME_BYTES, row_h)], "create-name", "name", width, row_h)))
+    entries += [(f"create-{password[0]}", revert_mark(doc, [password_row(doc, *password, width, value_x, row_h)],
+                                                      f"create-{password[0]}", password[0], width, row_h))
+                for password in PASSWORDS]
     # The message of the day (si_motd), which players read while the map loads.
     doc.state["create.motd"] = {"type": "string", "initial": ""}
     doc.session("createMotd", "createMotd")
     doc.events["motdEntered"] = [{"op": "action", "action": "createMotd"}]
-    rows.append(text_row(doc, "create-motd", "#str_233826", width, value_x, "create.motd", "motdEntered", MOTD_BYTES, row_h,
-                         allow_empty=True))
-    rows += [heading_row(ident, key, width) for ident, key in HEADINGS.items()]
+    entries.append(("create-motd", revert_mark(doc, [text_row(doc, "create-motd", "#str_233826", width, value_x, "create.motd",
+                                                              "motdEntered", MOTD_BYTES, row_h, allow_empty=True)],
+                                               "create-motd", "motd", width, row_h)))
+    entries += [(ident, heading_row(ident, key, width)) for ident, key in HEADINGS.items()]
     doc.state["create.mapcycle"] = {"type": "string", "initial": ""}
     doc.session("createMapCycle", "createMapCycle")
     doc.events["mapCycleEntered"] = [{"op": "action", "action": "createMapCycle"}]
-    rows.append(text_row(doc, "create-mapcycle", "#str_200072", width, value_x, "create.mapcycle", "mapCycleEntered",
-                         MAPCYCLE_BYTES, row_h, allow_empty=True))
+    mapcycle = revert_mark(doc, [text_row(doc, "create-mapcycle", "#str_200072", width, value_x, "create.mapcycle", "mapCycleEntered",
+                                          MAPCYCLE_BYTES, row_h, allow_empty=True)], "create-mapcycle", "mapcycle", width, row_h)
+    entries.append(("create-mapcycle", mapcycle))
     # VIEW LOCAL SERVER BAN LIST asks for the list, then opens it over the
     # page; its CLOSE comes back to this row.
     doc.session("createBanList", "createBanList")
     doc.events["banListOpen"] = [{"op": "action", "action": "createBanList"}, {"op": "call", "event": "banModalShow"}]
-    rows.append(link_row(doc, "create-banlist", "#str_233845", width, row_h, "banListOpen"))
+    entries.append(("create-banlist", link_row(doc, "create-banlist", "#str_233845", width, row_h, "banListOpen")))
 
     # What each row acts on.
     team, tourney = among(TEAM_TYPES), among(TOURNEY_TYPES)
     for state, types in (("fraglimit", FRAG_TYPES), ("capturelimit", CAPTURE_TYPES), ("controltime", CONTROL_TYPES)):
-        show_when(doc, by_state[state], controls[state], among(types))
-    show_when(doc, by_state["tourneylimit"], controls["tourneylimit"], tourney)
-    show_when(doc, by_state["roundlimit"], controls["roundlimit"], among(ROUND_TYPES))
-    show_when(doc, by_state["roundtime"], controls["roundtime"], among(ROUND_TYPES))
+        show_when(doc, by_state[state], among(types))
+    show_when(doc, by_state["tourneylimit"], tourney)
+    show_when(doc, by_state["roundlimit"], among(ROUND_TYPES))
+    show_when(doc, by_state["roundtime"], among(ROUND_TYPES))
     for state in ("hordewaves", "hordestartwave", "hordedifficulty", "hordelives", "hordeawakening"):
-        show_when(doc, by_state[state], controls[state], among(WAVE_TYPES))
+        show_when(doc, by_state[state], among(WAVE_TYPES))
     # Horde has no competitive profile (the session keeps it casual).
     lock_unless(doc, controls["matchtype"], {"op": "!", "args": [among(WAVE_TYPES)]})
     script = {"op": "==", "args": [{"state": "create.maprotation"}, 3]}
-    mapcycle = next(row for row in rows if row["id"] == "create-mapcycle")
-    show_when(doc, mapcycle, "create-mapcycle", script)
+    show_when(doc, mapcycle, script)
     for state in ("autobalance", "shuffle", "teamdamage", "teamlock", "forfeit", "pausedisconnect"):
         lock_unless(doc, controls[state], team)
     # Timeouts serve the teams and, since 30 November, each Duel seat; their
@@ -688,7 +917,7 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     lock_unless(doc, "create-quadhog", {"op": "&&", "args": [not_instagib, {"op": "==", "args": [{"state": "create.gametype"}, 0]}]})
 
     # The rows in their tabs' order, each shown on its tab alone.
-    by_id = {row["id"]: row for row in rows}
+    by_id = dict(entries)
     assert sorted(by_id) == sorted(ident for _, _, idents in CREATE_TABS for ident in idents), sorted(by_id)
     rows = [by_id[ident] for _, _, idents in CREATE_TABS for ident in idents]
     doc.state["create.tab"] = {"type": "number", "initial": 0}
@@ -697,14 +926,16 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
         for ident in idents:
             # A row its game type or another setting shows keeps that
             # condition on its tab; every other row shows on its tab alone.
-            own = next((binding for binding in doc.bindings if binding["node"] == ident and binding["property"] == "display"), None)
+            node = by_id[ident]
+            node_id = node["id"]
+            own = next((binding for binding in doc.bindings if binding["node"] == node_id and binding["property"] == "display"), None)
             if own is not None:
                 own["value"] = {"op": "select", "args": [on_tab, own["value"], "none"]}
-                by_id[ident]["properties"]["display"] = keyword("none")
+                node["properties"]["display"] = keyword("none")
                 continue
-            shown = by_id[ident]["properties"].get("display", keyword("block"))["value"]
-            by_id[ident]["properties"]["display"] = keyword(shown if tab == 0 else "none")
-            doc.bind(f"{ident}.tab", ident, "display", {"op": "select", "args": [on_tab, shown, "none"]})
+            shown = node["properties"].get("display", keyword("block"))["value"]
+            node["properties"]["display"] = keyword(shown if tab == 0 else "none")
+            doc.bind(f"{node_id}.tab", node_id, "display", {"op": "select", "args": [on_tab, shown, "none"]})
     from retained_mp_menus import tab_strip
     shows = lambda tab: {"op": "==", "args": [{"state": "create.tab"}, tab]}  # noqa: E731
     count = len(CREATE_TABS)
@@ -728,9 +959,11 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     strip = tab_strip(doc, width, [(name, key, None) for name, key, _idents in CREATE_TABS], top=0, state="create.tab")
     # Above 100 % text each row's value stands under its label (section 2's
     # reflow) and the rows scroll in the column's room.
-    for row in rows:
-        if row.get("control") and row["control"]["role"] != "button":
-            stack_row(doc, row, width, value_x, row_h)
+    for ident, node in entries:
+        if node["id"] == f"{ident}_marked":
+            stack_marked_row(doc, node, ident, width, value_x, row_h)
+        elif node.get("control") and node["control"]["role"] != "button":
+            stack_row(doc, node, width, value_x, row_h)
     column = group("create-options", {**absolute(left=U * OPTIONS[0], top=U * OPTIONS[1], width=width, height=row_h * TAB_ROWS),
                                       "display": keyword("flex"), "flex-direction": keyword("column"), "overflow": keyword("auto"),
                                       "opacity": number(1)},
@@ -748,7 +981,8 @@ def check_create_fits() -> None:
     labels on one line, a row's label in its column on two lines, and a
     choice's names in its value column; the number rows check their own
     messages and the tab strip its tabs."""
-    one_line = [("#str_200050", "lowpixel", 14, U * MAPS_HEAD[2]), ("#str_200026", "marine", 23.7, U * 215),
+    one_line = [("#str_200050", "lowpixel", 14, U * MAPS_HEAD[2]), ("#str_200026", "marine", 23.7, U * START_LABEL[2]),
+                ("#str_233993", "marine", 16, RESET_W - 34),
                 ("#str_231127", "marine", 16, U * (MAP_LIST[2] - 22 - 18)),
                 ("#str_231128", "marine", 16, U * (MAP_LIST[2] - 22 - 18))]
     # VIEW LOCAL SERVER BAN LIST in its row, and PLAYER BAN LIST's title (the
@@ -804,6 +1038,8 @@ def create_server_document() -> dict:
     doc.session("createMap", "createMap")
     doc.session("createStart", "createStart")
     doc.session("createName", "createName")
+    doc.session("createRevert", "createRevert")
+    doc.session("createResetDefaults", "createResetDefaults")
     doc.session("mapsNewer", "createMapsNewer")
     doc.session("mapsOlder", "createMapsOlder")
     doc.events["onBack"] = [{"op": "action", "action": "back"}]
@@ -815,6 +1051,8 @@ def create_server_document() -> dict:
         "create.pick": {"type": "number", "initial": -1},
         "create.shot": {"type": "string", "initial": ""},
         "create.name": {"type": "string", "initial": ""},
+        "create.revert": {"type": "string", "initial": ""},
+        "create.any_modified": {"type": "boolean", "initial": False},
     })
 
     # The map selection: the chosen map's levelshot over the list.
@@ -844,8 +1082,19 @@ def create_server_document() -> dict:
     # The settings under their tabs, the strip in the header's room.
     strip, column, options_scroll = settings_tabs(doc, U * OPTIONS[2], U * VALUE_X, U * ROW_PITCH)
     tabs = group("create-tabs", absolute(left=U * OPTIONS[0], top=U * TABS_TOP, width=U * OPTIONS[2], height=U * (OPTIONS[1] - TABS_TOP)), strip)
-    start = primary_plate(doc, "create_start", "#str_200026", *START, action="createStart", label_box=(43.0, 6.0, 215.0, 25.0), text=23.7,
-                          marker=(13.0, 9.5, 18.0))
+    start = primary_plate(doc, "create_start", "#str_200026", *START, action="createStart", label_box=START_LABEL, text=23.7,
+                          marker=START_MARKER)
+    reset_btn = reset_plate(doc, "create_reset", "#str_233993", RESET_LEFT, RESET_TOP, RESET_W, RESET_H, "resetModalShow")
+    reset_modal = confirmation(doc, "resetModal", "#str_233993", "#str_233994", None, yes_event="resetDefaultsConfirmed")
+    doc.events["resetDefaultsConfirmed"] = [
+        {"op": "call", "event": "resetModalHide"},
+        {"op": "action", "action": "createResetDefaults"},
+    ]
+    doc.events["resetModalHidden"].append({
+        "op": "if",
+        "condition": {"op": "!", "args": [{"state": "create.any_modified"}]},
+        "then": [{"op": "focus", "control": "create_start"}],
+    })
     back = page_prompts(doc, "create_back", action="back")
 
     # PLAYER BAN LIST stands over the page, and closing it returns the focus
@@ -861,12 +1110,12 @@ def create_server_document() -> dict:
     # Each arrival starts on MATCH.
     activate = [{"op": "setState", "values": {"create.tab": 0}}, {"op": "focus", "control": "create_start"}]
     # Above 100 % text the maps' rows and the settings grow; the headings,
-    # the tabs and CREATE SERVER are furniture and keep their size.
-    for node in [*headings, *shot, scrollbar, options_scroll, tabs, start]:
+    # the tabs, CREATE SERVER and RESET TO DEFAULTS are furniture and keep their size.
+    for node in [*headings, *shot, scrollbar, options_scroll, tabs, start, reset_btn]:
         fixed_text(doc, node)
     return tall_create_page(subpage_document(doc, "create", "#str_200002", "#str_200026", "create_start",
-                                             [*headings, *shot, viewport, scrollbar, tabs, column, options_scroll, start, back], [bans],
-                                             activate=activate))
+                                             [*headings, *shot, viewport, scrollbar, tabs, column, options_scroll, start, reset_btn, back],
+                                             [bans, reset_modal], activate=activate))
 
 
 # A tall view's Create Server page (retained_tall): MAP SELECTION, the chosen
@@ -905,7 +1154,7 @@ def tall_create_page(result: dict) -> dict:
     options_top = tabs_top + U * (OPTIONS[1] - TABS_TOP) * TALL_GROW
     tall.block(("create-options", "options_scroll"), (U * OPTIONS[0], U * OPTIONS[1]), (MARGIN, options_top), TALL_GROW)
     start_top = options_top + U * ROW_PITCH * TAB_ROWS * TALL_GROW + 10
-    tall.block(("create_start",), (U * START[0], U * START[1]), (MARGIN, start_top), 1.3)
+    tall.block(("create_start", "create_reset"), (U * START[0], U * START[1]), (MARGIN, start_top), 1.3)
     tall.dialogs(TALL_GROW)
     tall.shade("create-backing", BACKING_ALPHA)
     return result

@@ -2461,4 +2461,9 @@
 	"#str_233990"	"La oleada con la que empieza una partida de Horda. Una oleada posterior empieza con más Strogg y más duros."
 	"#str_233991"	"SIGUIENTE PARTIDA"
 	"#str_233992"	"Listo para la siguiente partida: "
+	"#str_233993"	"RESTABLECER"
+	"#str_233994"	"¿Restablecer todos los ajustes del servidor a sus valores predeterminados?"
+	"#str_233995"	"Restablecer"
+	"#str_233996"	"Devuelve este ajuste a su valor predeterminado."
+	"#str_233997"	"Devuelve todos los ajustes del servidor a sus valores predeterminados."
 }

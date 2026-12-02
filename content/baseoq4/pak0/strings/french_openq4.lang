@@ -2470,4 +2470,9 @@
 	"#str_233990"	"La vague par laquelle commence une partie de Horde. Une vague plus tardive commence avec des Strogg plus nombreux et plus coriaces."
 	"#str_233991"	"PARTIE SUIVANTE"
 	"#str_233992"	"Prêt pour la partie suivante : "
+	"#str_233993"	"RÉINITIALISER"
+	"#str_233994"	"Réinitialiser tous les paramètres du serveur aux valeurs par défaut ?"
+	"#str_233995"	"Rétablir par défaut"
+	"#str_233996"	"Rétablit la valeur par défaut de ce paramètre."
+	"#str_233997"	"Rétablit tous les paramètres du serveur à leurs valeurs par défaut."
 }
