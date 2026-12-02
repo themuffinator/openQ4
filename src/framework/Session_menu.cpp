@@ -7079,7 +7079,7 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
 	{ "createKnockback",	"knockback",	"si_knockback",				0, 999,	false },
 	{ "createFallDamage",	"falldamage",	"si_fallDamage",			0, 999,	false },
 	{ "createWeaponRespawn",	"weaponrespawn",	"si_weaponRespawn",		0, 999,	false },
-	{ "createPreset",		"preset",		"si_preset",				0, 11,	false },	// Session_RetainedCreateValue
+	{ "createPreset",		"preset",		"si_preset",				0, 13,	false },	// Session_RetainedCreateValue
 	// The host settings the multiplayer menu tree audit (20 November 2026)
 	// brought onto the page from the console: the map database's rotation and
 	// map requests, who sees item timers, casual team timeouts, the spectator
@@ -10078,6 +10078,8 @@ static const retainedCreatePreset_t RETAINED_CREATE_PRESETS[] = {
 	{ "classic",		"si_ruleset 1" },
 	{ "instactf",		"si_gameType CTF si_instagib 1 si_captureLimit 8" },
 	{ "classicctf",		"si_gameType CTF si_ruleset 1 si_classicGrapple 1 si_captureLimit 8" },
+	{ "horde",			"si_gameType Horde si_hordeWaves 12 si_hordeDifficulty 1 si_hordeLives 1" },
+	{ "hordeendless",	"si_gameType Horde si_hordeWaves 0 si_hordeDifficulty 1 si_hordeLives 1" },
 };
 static const int RETAINED_CREATE_PRESET_COUNT = static_cast<int>( sizeof( RETAINED_CREATE_PRESETS ) / sizeof( RETAINED_CREATE_PRESETS[0] ) );
 

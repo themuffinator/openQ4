@@ -197,7 +197,8 @@ const char *idMultiplayerGame::ClientIdentity( int clientNum ) const {
 }
 
 bool idMultiplayerGame::IdentityRankingEnabled( void ) const {
-	return g_ranking.GetBool() && IdentityCasual();
+	// openQ4 MP-26: Horde is unranked co-op play (no MP-17 Elo ratings).
+	return g_ranking.GetBool() && IdentityCasual() && !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE );
 }
 
 /*

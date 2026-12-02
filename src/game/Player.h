@@ -483,7 +483,7 @@ public:
 
 	// openQ4: hit feedback staged this server frame, so a hitscan burst reports
 	// one accumulated number instead of one per pellet.
-	idEntityPtr<idPlayer>	hitFeedbackVictim;
+	idEntityPtr<idActor>	hitFeedbackVictim;
 	int						hitFeedbackWeapon;
 	int						hitFeedbackDamage;
 	int						hitFeedbackFlags;
@@ -982,7 +982,7 @@ public:
 	void					TriggerHitSound				( bool armor );
 
 	// openQ4: server side hit feedback, accumulated across a frame
-	void					AccumulateHitFeedback		( idPlayer *victim, int weapon, int damage, int hitFlags );
+	void					AccumulateHitFeedback		( idActor *victim, int weapon, int damage, int hitFlags );
 	void					FlushHitFeedback			( void );
 	void					FlushHitFeedbackState		( void );
 

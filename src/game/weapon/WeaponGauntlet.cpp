@@ -216,7 +216,7 @@ void rvWeaponGauntlet::Attack ( void ) {
 	// openQ4: the gauntlet traces itself instead of going through idGameLocal::HitScan, so it
 	// needs its own lag compensation bracket.  Only the trace is rewound, and the restore runs
 	// immediately after it, so none of the early returns below can escape it.
-	idGameLocal::mpLagCompRestore_t	lagCompRestore[ MAX_CLIENTS ];
+	idGameLocal::mpLagCompRestore_t	lagCompRestore[ idGameLocal::MP_LAGCOMP_MAX_RESTORE ];
 	int			lagCompRestoreCount = 0;
 	bool		lagCompApplied = false;
 

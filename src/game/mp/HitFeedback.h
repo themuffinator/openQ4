@@ -8,6 +8,7 @@
 #ifndef __GAME_MP_HITFEEDBACK_H__
 #define __GAME_MP_HITFEEDBACK_H__
 
+class idActor;
 class idPlayer;
 class idEntity;
 
@@ -69,7 +70,7 @@ public:
 	// presentation - that is the recipient's business.  hitFlags carries what
 	// only the damage site knows: whether armour soaked part of the hit and
 	// whether it finished the victim.
-	static void				ServerSend( idPlayer *victim, idEntity *attacker, int weapon, int damage, int hitFlags );
+	static void				ServerSend( idActor *victim, idEntity *attacker, int weapon, int damage, int hitFlags );
 
 private:
 	// Quake Live sizes its world marker slab at 32 and drops new markers when

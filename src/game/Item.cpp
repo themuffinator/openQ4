@@ -1040,6 +1040,11 @@ bool idItem::Pickup( idPlayer *player ) {
 		if ( ( weaponItem || ammoItem ) && gameLocal.mpGame.HasModifier( MPMOD_FRENZY ) ) {
 			respawn = Min( respawn, Max( MP_FRENZY_RESPAWN_FLOOR, respawn * MP_FRENZY_RESPAWN_SCALE ) );
 		}
+		// openQ4 MP-26: non-weapon pickups respawn slower in Horde so monster
+		// drops and resource management matter (weapons stay exempt, after MMREX)
+		if ( !weaponItem && MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+			respawn *= gameLocal.mpGame.HordeItemRespawnScale();
+		}
 	}
 
 	// openQ4: Classic mega health starts draining now and holds its respawn until the

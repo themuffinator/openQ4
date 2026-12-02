@@ -641,12 +641,21 @@ public:
 	virtual void			ClientPredictionThink			( void );
 	virtual bool			ClientStale						( void );
 	virtual void			ClientUnstale					( void );
+	virtual bool			ClientReceiveEvent				( int event, int time, const idBitMsg &msg );
+
+	// Horde: rate-limited sound broadcasting for server AI sounds outside
+	// animation frame commands (which replicas already execute locally).
+	bool					HordeShouldBroadcastSound		( s_channelType channel );
+	bool					HordeShouldBroadcastStopSound	( s_channelType channel ) const;
+	static int				hordeBroadcastSoundCount;
 
 	void					SetHordeMarker					( int marker );
 	int						GetHordeMarker					( void ) const { return hordeMarker; }
-	// Horde scales a champion's or boss's damage
+	// Horde scales a champion's or boss's damage and movement/animation speed
 	void					SetHordeDamageScale				( float damageScale );
 	float					GetHordeDamageScale				( void ) const { return hordeDamageScale; }
+	void					SetHordeSpeedScale				( float speedScale );
+	float					GetHordeSpeedScale				( void ) const { return hordeSpeedScale; }
 	// Horde: a monster that has been running without getting anywhere drops
 	// its move and chooses again. Returns false when it is not moving.
 	bool					HordeNudge						( void );
@@ -719,6 +728,7 @@ protected:
 
 	int						hordeMarker;
 	float					hordeDamageScale;
+	float					hordeSpeedScale;
 	bool					hordeTargeting;
 	idEntityPtr<idEntity>	hordeLastAttacker;
 	int						hordeLastAttackTime;
@@ -732,6 +742,11 @@ protected:
 	float					netYaw;
 	int						netFlags;
 	int						netPainSoundTime;
+	int						netLastVoiceSoundTime;
+	bool					netDeathSoundPlayed;
+	bool					netDeathSoundSent;
+	bool					netAmbientActive;
+	int						netSoundBroadcastTime[ 4 ];
 	netAnimState_t			netAnims[ NET_ANIM_CHANNELS ];
 	netAnimState_t			appliedNetAnims[ NET_ANIM_CHANNELS ];
 	const idMaterial *		hordeMarkerOverlay;

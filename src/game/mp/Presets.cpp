@@ -42,6 +42,8 @@ static const mpPresetInfo_t mpPresetTable[] = {
 	{ "classic",		"#str_231988",	"si_ruleset 1" },
 	{ "instactf",		"#str_231984",	"si_gameType CTF si_instagib 1 si_captureLimit 8" },
 	{ "classicctf",		"#str_231985",	"si_gameType CTF si_ruleset 1 si_classicGrapple 1 si_captureLimit 8" },
+	{ "horde",			"#str_41308",	"si_gameType Horde si_hordeWaves 12 si_hordeDifficulty 1 si_hordeLives 1" },
+	{ "hordeendless",	"#str_41467",	"si_gameType Horde si_hordeWaves 0 si_hordeDifficulty 1 si_hordeLives 1" },
 };
 
 static const int mpNumPresets = sizeof( mpPresetTable ) / sizeof( mpPresetTable[ 0 ] );
@@ -52,6 +54,7 @@ static const char *const mpPresetLimitKeys[] = {
 	"si_fragLimit", "si_timeLimit", "si_captureLimit", "si_roundLimit", "si_roundTimeLimit", "si_scoreLimit",
 	"si_tourneyLimit", "si_controlTime", "si_overtime", "si_mercyLimit", "si_teamDamage", "si_weaponStay",
 	"si_warmupWeapons", "si_classicGrapple", "si_isBuyingEnabled", "si_buyingRules",
+	"si_hordeWaves", "si_hordeStartWave", "si_hordeDifficulty", "si_hordeLives", "si_hordeAwakening",
 };
 
 /*

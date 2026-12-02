@@ -2930,9 +2930,19 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 			return;
 		}
 	}
-	// openQ4 MP-26: g_hordeDebugDamage logs every hit on a Horde monster
-	if ( gameLocal.isMultiplayer && !gameLocal.isClient && IsType( idAI::GetClassType() ) && static_cast< idAI * >( this )->HordeTargeting() ) {
-		gameLocal.mpGame.MonsterDamaged( static_cast< idAI * >( this ), attacker, damage, damageDefName );
+	// openQ4 MP-26: g_hordeDebugDamage logs every hit on a Horde monster, and
+	// Horde modifiers (Instagib, Wildcard Gauntlet Storm) scale damage before it lands
+	const bool hordeMonsterHit = gameLocal.isMultiplayer && !gameLocal.isClient &&
+		IsType( idAI::GetClassType() ) && static_cast< idAI * >( this )->HordeTargeting();
+	if ( hordeMonsterHit ) {
+		idAI *hordeAi = static_cast< idAI * >( this );
+		if ( damage > 0 && health > 0 && attacker->IsType( idPlayer::GetClassType() ) ) {
+			if ( gameLocal.mpGame.IsInstagib() ) {
+				damage = hordeAi->GetHordeMarker() == idAI::HORDE_MARKER_NONE ? Max( damage, health ) : Max( damage, 300 );
+			}
+			damage = gameLocal.mpGame.HordeModifyMonsterDamage( hordeAi, inflictor, attacker, damage, damageDefName );
+		}
+		gameLocal.mpGame.MonsterDamaged( hordeAi, attacker, damage, damageDefName );
 	}
 
 	// friendly fire damage
@@ -3033,6 +3043,18 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 	if ( damage > 0 ) {
 		int oldHealth = health;
 		AdjustHealthByDamage ( damage );
+		// openQ4 MP-26: hit feedback (hitmarkers, hit sounds, damage numbers)
+		// and Vampiric Damage when a fighter hits a living Horde monster
+		if ( hordeMonsterHit && oldHealth > 0 && health < oldHealth && attacker->IsType( idPlayer::GetClassType() ) ) {
+			idPlayer *attackingPlayer = static_cast< idPlayer * >( attacker );
+			const int appliedDamage = oldHealth - Max( 0, health );
+			int hitFlags = 0;
+			if ( health <= 0 ) {
+				hitFlags |= HITFLAG_KILL;
+			}
+			attackingPlayer->AccumulateHitFeedback( this, debugMethodOfDeath, appliedDamage, hitFlags );
+			gameLocal.mpGame.ApplyVampiricDamage( attackingPlayer, this, appliedDamage, oldHealth );
+		}
 		// Honor the actor's damage gate before converting an accepted lethal hit
 		// to ice. A living one-HP AI still needs to enter the frozen state.
 		if ( oldHealth > 0 && health < oldHealth && health <= 1 &&

@@ -942,9 +942,24 @@ void idAnim::CallFrameCommands( idEntity *ent, int from, int to ) const {
 			// openQ4 MP-26: a client's monster is a replica of the server's, so it
 			// only plays what its animation looks and sounds like; the server
 			// runs the attacks, damage, script calls and AI state changes
-			if ( replica && !FrameCommandIsPresentation( command.type ) ) {
+			const bool isPresentation = FrameCommandIsPresentation( command.type );
+			if ( replica && !isPresentation ) {
 				continue;
 			}
+			// Guard presentation frame commands on the server so idEntity::StartSoundShader
+			// knows the client replica already runs this sound locally and does not
+			// broadcast a duplicate EVENT_STARTSOUNDSHADER.
+			struct frameCmdPresentationGuard_t {
+				bool prev;
+				frameCmdPresentationGuard_t( bool active ) : prev( gameLocal.inFrameCommandPresentation ) {
+					if ( active ) {
+						gameLocal.inFrameCommandPresentation = true;
+					}
+				}
+				~frameCmdPresentationGuard_t() {
+					gameLocal.inFrameCommandPresentation = prev;
+				}
+			} presentationGuard( isPresentation );
 
 			switch( command.type ) {
 				case FC_SCRIPTFUNCTION: {
@@ -4318,7 +4333,7 @@ idAnimator::SetPlaybackRate
 =====================
 */
 void idAnimator::SetPlaybackRateScale( float scale ) {
-	scale = idMath::ClampFloat( 0.001f, 1.0f, scale );
+	scale = idMath::ClampFloat( 0.001f, 4.0f, scale );
 	if ( scale == playbackRateScale ) {
 		return;
 	}

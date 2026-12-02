@@ -656,6 +656,32 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Change Log
 
+- **Horde co-op wave mode feels sharper, fairer, and more readable.**
+  Boss waves now display a dedicated health bar at the top of the screen with
+  smooth trailing damage drain, a low-health pulse, and visibility for
+  eliminated spectators, while active Wildcard Waves, rally kill progress, and
+  personal Momentum tiers show live HUD badges and bosses, champions, and the
+  last remaining monsters show directional threat markers. Remote players now
+  hear full monster gunfire, shield hums, pain, death, and ambient audio
+  alongside animation sounds. Hitmarkers, hit tones, damage numbers, Vampiric
+  Damage, Instagib, and server-side hitscan lag compensation now work on Horde
+  monsters just like on players, and the Horde scoreboard now displays all
+  fighters and marks who is eliminated. Champions move and attack faster as
+  waves climb, consecutive kills without dying build kill-streak Momentum tiers
+  that boost score and upgrade monster-profiled item drops (with bosses able to
+  drop powerups), wave clears name the top slayer without blanking flawless
+  bonuses, battered survivors recover some health and base ammo between waves,
+  active powerups pause between waves, and non-weapon pickups respawn more
+  slowly so drops matter. Rallies now bring back eliminated fighters in fair
+  round-robin order with brief spawn protection, late-wave backup weapons, and
+  periodic spectator reminders. Pacing adapts smoothly to live combat pressure,
+  monsters coordinate flanks and spread out intelligently across fighters,
+  co-op bots spread across packs and focus bosses, warmup spawns practice
+  monsters, Horde stays unranked without PvP ratings or awards reels, built-in
+  **Horde** and **Horde Endless** presets are available in Create Server and
+  the console, and hosts can opt into six Wildcard Wave modifiers
+  (`g_hordeWildcardChance`) or place typed spawn anchors in community maps. See
+  [Horde](../../user/horde.md).
 - **A new multiplayer announcer.** An original openQ4 voice records the
   whole announcer set and voices events Quake 4 left silent or told with the
   wrong line: round numbers, match point, round and match results for players

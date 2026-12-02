@@ -99,6 +99,7 @@ public:
 	void					RebindCharacter( void );
 
 	bool					IsActive( void ) const { return active; }
+	idEntity *				GetHordeTarget( void ) const { return hordeTarget.GetEntity(); }
 	int						GetClientNum( void ) const { return clientNum; }
 	const char *			GetName( void ) const { return name.c_str(); }
 
@@ -673,6 +674,7 @@ public:
 	const idList<idItem *> &	GetItems( void ) const { return items; }
 	// Active Horde monsters (idAI) cached once per server frame.
 	const idList<idEntity *> &	GetHordeMonsters( void ) const { return hordeMonsters; }
+	int						CountBotsTargetingHordeMonster( const idEntity *monster, int excludeClient ) const;
 
 	// Item timing.  Called from idItem::Pickup when a respawn is scheduled.
 	// Only bots that witness the pickup - the taker, anyone within earshot,

@@ -251,6 +251,140 @@ int main() {
 		CHECK(CheapestAvailable(stock, 1, 0) >= 0);
 	}
 
+	// ---- adaptive pacing: coasting speeds up, struggling eases off, bounded ----
+	CHECK(std::abs(ComputeAdaptiveSpawnMult(0.55f, 0.20f, 0.90f) - 1.0f) < 1e-5f);
+	CHECK(ComputeAdaptiveSpawnMult(1.0f, 0.0f, 2.5f) > 1.30f);
+	CHECK(ComputeAdaptiveSpawnMult(1.0f, 0.0f, 2.5f) <= 1.35f + 1e-5f);
+	CHECK(ComputeAdaptiveSpawnMult(0.10f, 0.95f, 0.20f) < 0.75f);
+	CHECK(std::abs(ComputeAdaptiveSpawnMult(0.0f, 1.0f, 0.0f) - 0.65f) < 1e-5f);
+	CHECK(ComputeAdaptiveSpawnMult(0.10f, 0.95f, 0.20f) >= 0.65f - 1e-5f);
+	CHECK(ComputeAdaptiveBudgetMult(1.35f) <= 1.08f + 1e-5f && ComputeAdaptiveBudgetMult(1.35f) > 1.0f);
+	CHECK(ComputeAdaptiveBudgetMult(0.65f) >= 0.92f - 1e-5f && ComputeAdaptiveBudgetMult(0.65f) < 1.0f);
+	CHECK(std::abs(ComputeAdaptiveBudgetMult(1.0f) - 1.0f) < 1e-5f);
+	CHECK(AdaptiveAliveCap(24, 1.35f) == 24);		// coasting never raises alive cap above base
+	CHECK(AdaptiveAliveCap(24, 0.75f) == 18);		// struggling lowers concurrent pressure
+	CHECK(AdaptiveAliveCap(1, 0.65f) == 1);
+	{
+		random_t r1(42), r2(42);
+		const int fast = SpawnInterval(s, r1, 1, 1.35f);
+		const int slow = SpawnInterval(s, r2, 1, 0.65f);
+		CHECK(fast < slow && fast >= 100);
+	}
+
+	// ---- boss damage scaling and repeat-window history ----
+	CHECK(BossDamageMult(s, 0, 6) > 1.1f && BossDamageMult(s, 0, 6) < 1.2f);
+	CHECK(BossDamageMult(s, 0, 60) > BossDamageMult(s, 0, 6));
+	CHECK(std::abs(BossDamageMult(s, 0, 60) - s.bossDamageMult * (1.0f + s.bossDamageWaveCap)) < 1e-4f);
+	{
+		availability_t awk; awk.All(true);
+		random_t rng(99);
+		const int recent[2] = { 2, 4 };	// guardian (12) and valkaryne (12)
+		// tier window 3 at wave 12 has only {2,4}; with repeat window 2 it relaxes oldest-first and picks 4
+		const int pick = SelectBossWithHistory(awk, 12, recent, 2, 2, 3, 6, 6, rng);
+		CHECK(pick == 4);
+	}
+
+	// ---- opt-in wildcard waves: off by default, bounded and clean when enabled ----
+	{
+		availability_t avail; avail.All(false);
+		settings_t ws = s;
+		ws.wildcardChance = 1.0f;
+		random_t rng(321);
+		championState_t champs;
+		RollChampionAllowance(ws, rng, champs);
+		int seenMask = 0;
+		for (int w = 2; w <= 40; w++) {
+			wavePlan_t plan = PlanWave(ws, avail, w, 2, 1.0f, rng, champs, THEME_NONE, -1);
+			if (plan.boss >= 0) {
+				CHECK(plan.wildcard == WILDCARD_NONE);
+			} else {
+				CHECK(plan.wildcard > WILDCARD_NONE && plan.wildcard < WILDCARD_COUNT);
+				CHECK(plan.theme == THEME_NONE);
+				CHECK(!plan.champion);
+				CHECK(plan.featuredLeft == 0);
+				seenMask |= (1 << plan.wildcard);
+				if (plan.wildcard == WILDCARD_CLONE_ARMY) {
+					CHECK(plan.cloneType >= 0 && plan.rosterCount == 1 && plan.roster[0] == plan.cloneType);
+				}
+				int first[4] = {};
+				CHECK(DrainWave(ws, plan, rng, first, 4) >= 1);
+			}
+		}
+		for (int i = WILDCARD_NONE + 1; i < WILDCARD_COUNT; i++) {
+			CHECK((seenMask & (1 << i)) != 0);
+			CHECK(std::strncmp(wildcardInfo[i].banner, "#str_", 5) == 0);
+		}
+	}
+
+	// ---- strategy targeting model: dominance invariant, reachability gate, hysteresis & unreach memory ----
+	for (int st = 0; st < STRAT_COUNT; st++) {
+		const strategyWeights_t w = StrategyWeights(static_cast<strategy_t>(st));
+		const float total = w.prox + w.free + w.threat + w.vuln + w.isolation;
+		const float hi = (std::max)({ w.prox, w.free, w.threat, w.vuln, w.isolation });
+		CHECK(total > 0.0f && hi / total <= 0.351f);
+	}
+	CHECK(StrategyForType(0, -1) == STRAT_SWARM);		// strogg marine
+	CHECK(StrategyForType(8, -1) == STRAT_HUNTER);		// berserker
+	CHECK(StrategyForType(7, -1) == STRAT_ARTILLERY);	// railgun tactical
+	CHECK(StrategyForType(11, -1) == STRAT_BRUISER);	// gladiator
+	CHECK(StrategyForType(-1, 0) == STRAT_BRUISER);		// boss
+	CHECK(ProximityUtility(0.0f, 768.0f) == 1.0f);
+	CHECK(std::abs(ProximityUtility(768.0f, 768.0f) - 0.5f) < 1e-5f);
+	CHECK(LoadUtility(0, 3.0f) == 1.0f && LoadUtility(3, 3.0f) == 0.0f);
+	CHECK(ComparableTargetLoad(2, true, true) == 2 && ComparableTargetLoad(2, false, true) == 3);
+	CHECK(IsolationUtility(0.0f, 0) == 1.0f);			// solo fighter is maximally isolated
+	CHECK(IsolationUtility(512.0f, 1, 1024.0f) == 0.5f);
+	CHECK(VulnerabilityUtility(1.0f, 1.0f, 1.0f, 1.0f, 1.0f, true) < 0.30f);
+	{
+		const strategyWeights_t w = ApplySizeToWeights(StrategyWeights(STRAT_BRUISER), HullBulkForAas(AAS_SIZE_96));
+		const float sharp = GateSharpen(w.gateBias, HullBulkForAas(AAS_SIZE_96), false);
+		const targetTerms_t great = { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f };
+		const targetTerms_t modest = { 0.5f, 0.5f, 0.4f, 0.3f, 0.3f };
+		const float blockedScore = ComputeGatedTargetScore(great, w, 0.10f, sharp);
+		const float reachableScore = ComputeGatedTargetScore(modest, w, 1.0f, sharp);
+		CHECK(reachableScore > blockedScore);
+		CHECK(!ShouldSwitchTarget(0.53f, 0.50f, 0.05f, 1.0f, 1.0f));
+		CHECK(ShouldSwitchTarget(0.56f, 0.50f, 0.05f, 1.0f, 1.0f));
+		CHECK(ShouldSwitchTarget(0.51f, 0.50f, 0.08f, 0.15f, 0.90f));
+		uint32_t mask = 0;
+		UnreachMaskSet(mask, 2);
+		UnreachMaskSet(mask, 5);
+		CHECK(UnreachMaskTest(mask, 2) && UnreachMaskTest(mask, 5) && !UnreachMaskTest(mask, 3));
+		UnreachMaskClear(mask, 2);
+		CHECK(!UnreachMaskTest(mask, 2) && UnreachMaskTest(mask, 5));
+		CHECK(std::abs(UnreachFactor(true, 0, 12000, 0.12f) - 0.12f) < 1e-5f);
+		CHECK(UnreachFactor(true, 6000, 12000, 0.12f) > 0.5f);
+		CHECK(UnreachFactor(true, 12000, 12000, 0.12f) == 1.0f);
+	}
+
+	// ---- kill-streak momentum & profiled loot tables ----
+	CHECK(PerformanceTier(0, 5, 3) == 0 && PerformanceTier(4, 5, 3) == 0);
+	CHECK(PerformanceTier(5, 5, 3) == 1 && PerformanceTier(15, 5, 3) == 3 && PerformanceTier(50, 5, 3) == 3);
+	CHECK(std::abs(EffectiveDropChance(0.30f, 0.08f, 2) - 0.46f) < 1e-5f);
+	CHECK(MomentumScoreBonus(3, 1) == 3);
+	CHECK(UpgradeDrop(DROP_HEALTH_SMALL) == DROP_HEALTH_LARGE);
+	CHECK(UpgradeDrop(DROP_HEALTH_LARGE) == DROP_HEALTH_MEGA);
+	CHECK(UpgradeDrop(DROP_ARMOR_SHARD) == DROP_ARMOR_SMALL);
+	CHECK(UpgradeDrop(DROP_ARMOR_SMALL) == DROP_ARMOR_LARGE);
+	for (int i = 0; i < NUM_MONSTER_TYPES; i++) {
+		CHECK(monsterDropProfiles[i].items[0] != DROP_NONE);
+		CHECK(DropClassname(monsterDropProfiles[i].items[0]) != nullptr);
+	}
+	{
+		random_t rng(777);
+		int powerups = 0;
+		for (int i = 0; i < 200; i++) {
+			const dropItem_t bd = PickBossDrop(rng, 0.35f);
+			CHECK(bd != DROP_NONE && DropClassname(bd) != nullptr);
+			if (bd >= DROP_POWERUP_QUAD && bd <= DROP_POWERUP_INVIS) powerups++;
+		}
+		CHECK(powerups > 30 && powerups < 120);
+		const dropItem_t cd = PickChampionDrop(3, rng, 1.0f, 0.08f, 0.20f);
+		CHECK(cd != DROP_NONE && DropClassname(cd) != nullptr);
+	}
+	{
+	}
+
 	std::printf("horde director contract: ok\n");
 	return 0;
 }

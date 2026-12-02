@@ -4,16 +4,20 @@
 //
 // openQ4 MP-26: the asset-free half of Horde, the co-operative wave mode.
 //
-// Everything that decides WHAT a wave contains lives here and nothing that
-// decides WHERE or HOW it reaches the world: the roster and boss tables, the
-// per-wave point budget and its taper past the content peak, fighter and map
-// scaling, spawn pacing, the alive cap, unlock waves with featured first
-// spawns, roster variety, champions, themed waves and the boss schedule.
+// Everything that decides WHAT a wave contains, HOW monsters weigh targets,
+// HOW adaptive pressure paces spawning and WHAT kills drop lives here and
+// nothing that decides WHERE or HOW entities reach the world: the roster and
+// boss tables, the per-wave point budget and its taper past the content peak,
+// fighter and map scaling, adaptive pacing, spawn bursts, the alive cap,
+// unlock waves with featured first spawns, roster variety, champions, themed
+// waves, opt-in wildcard waves, the boss schedule, strategy-driven targeting,
+// kill-streak momentum and profiled loot drops.
 //
 // The shape follows Muff Mode's Horde for the Quake II Rerelease (MMREX,
-// mm_horde*.cpp, mm_horde_ai_rules.h), adapted to Quake 4's Strogg rather
-// than copied: Quake 4 monsters are fewer, tougher and costlier to send to a
-// client, so the budget starts lower and the alive cap is smaller.
+// mm_horde*.cpp, mm_horde_ai_rules.h, mm_horde_tables.cpp), adapted to
+// Quake 4's Strogg rather than copied: Quake 4 monsters are fewer, tougher
+// and costlier to send to a client, so the budget starts lower and the alive
+// cap is smaller.
 //
 // The header depends only on the C++ standard library so the native contract
 // test (tools/tests/native/HordeDirectorTest.cpp) drives the exact code the
@@ -139,6 +143,49 @@ static const themeInfo_t themeInfo[ THEME_COUNT ] = {
 
 /*
 ================
+Opt-in Wildcard Waves (after MMREX's Wildcard Waves)
+
+Disabled by default (wildcardChance = 0). When enabled, a Wildcard replaces
+theme, roster trim, featured spawns and champion rolls for that wave so
+modifiers never stack, and never alters boss units.
+================
+*/
+enum wildcard_t {
+	WILDCARD_NONE = 0,
+	WILDCARD_CLONE_ARMY,		// one eligible regular monster type fills the wave
+	WILDCARD_GLASS_CANNON,		// fragile but lethal regular monsters
+	WILDCARD_LOW_GRAVITY,		// 55% gravity on fighters and monsters for this wave
+	WILDCARD_PINBALL_NIGHT,		// 65% gravity, 3x knockback on fighters, 85% monster damage
+	WILDCARD_GAUNTLET_STORM,	// 4x player gauntlet damage against non-boss monsters
+	WILDCARD_GET_OVER_HERE,		// 85% regular monster damage + capped pull toward attacker
+	WILDCARD_COUNT
+};
+
+struct wildcardInfo_t {
+	const char *	id;
+	const char *	banner;			// #str_ id
+	int				minWave;
+	int				weight;
+	float			healthMult;
+	float			damageMult;
+	float			gravityScale;
+	float			knockbackMult;
+	float			gauntletMult;
+	bool			pullOnHit;
+};
+
+static const wildcardInfo_t wildcardInfo[ WILDCARD_COUNT ] = {
+	{ "none",			"",				0, 0, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "clone_army",		"#str_41450",	2, 7, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "glass_cannon",	"#str_41451",	3, 8, 0.45f, 1.75f, 1.00f, 1.00f, 1.00f, false },
+	{ "low_gravity",	"#str_41452",	2, 4, 1.00f, 1.00f, 0.55f, 1.00f, 1.00f, false },
+	{ "pinball_night",	"#str_41453",	3, 4, 1.00f, 0.85f, 0.65f, 3.00f, 1.00f, false },
+	{ "gauntlet_storm",	"#str_41454",	2, 5, 1.00f, 1.00f, 1.00f, 1.00f, 4.00f, false },
+	{ "get_over_here",	"#str_41455",	3, 4, 1.00f, 0.85f, 1.00f, 1.00f, 1.00f, true  },
+};
+
+/*
+================
 settings_t
 
 Defaults are the game's cvar defaults; the game copies its cvars in each wave.
@@ -174,8 +221,12 @@ struct settings_t {
 	bool	themedWaves = true;
 	float	themeChance = 0.2f;
 	int		themeMinWave = 4;
+	// wildcards (opt-in)
+	float	wildcardChance = 0.0f;
+	bool	wildcardAllowBossWaves = false;
 	// champions
 	bool	champions = true;
+	bool	championForce = false;
 	int		championMaxPerRun = 2;
 	float	championChance = 0.6f;
 	int		championMinWave = 3;
@@ -189,10 +240,15 @@ struct settings_t {
 	bool	bossWaves = true;
 	int		bossMinWave = 6;
 	int		bossInterval = 6;
+	int		bossTierWindow = 3;
+	int		bossRepeatWindow = 2;
 	float	bossBudgetMult = 0.8f;
 	float	bossHealthPerFighter = 0.25f;
 	float	bossHealthPerWave = 0.03f;		// after the boss unlocks
 	float	bossHealthWaveCap = 0.5f;		// at most +50% from waves
+	float	bossDamageMult = 1.15f;			// base boss outgoing damage multiplier
+	float	bossDamagePerWave = 0.015f;		// after the boss unlocks
+	float	bossDamageWaveCap = 0.35f;		// at most +35% from waves
 };
 
 /*
@@ -293,15 +349,95 @@ inline bool IsBossWave( const settings_t &s, int wave ) {
 	return ( ( wave - s.bossMinWave ) % s.bossInterval ) == 0;
 }
 
+inline float ClampFiniteFloat( float value, float fallback, float lo, float hi ) {
+	if ( lo > hi ) {
+		std::swap( lo, hi );
+	}
+	if ( !std::isfinite( value ) ) {
+		value = fallback;
+	}
+	if ( !std::isfinite( value ) ) {
+		value = lo;
+	}
+	return (std::min)( hi, (std::max)( lo, value ) );
+}
+
+inline float Probability( float value, float fallback = 0.0f ) {
+	return ClampFiniteFloat( value, fallback, 0.0f, 1.0f );
+}
+
+/*
+================
+Adaptive pacing (after MMREX's AdaptivePressureMult)
+
+Speeds spawns up when fighters are coasting (high health, few deaths, fast
+clear rate) and eases off both spawn cadence and effective alive cap when they
+are getting hammered.
+================
+*/
+inline float ClampAdaptiveSpawnMult( float mult ) {
+	return ClampFiniteFloat( mult, 1.0f, 0.65f, 1.35f );
+}
+
+inline float ComputeAdaptiveSpawnMult( float healthFrac, float deathPressure, float clearRatio ) {
+	healthFrac = Probability( healthFrac, 1.0f );
+	deathPressure = Probability( deathPressure, 0.0f );
+	clearRatio = ClampFiniteFloat( clearRatio, 1.0f, 0.0f, 100.0f );
+
+	float mult = 1.0f;
+	if ( healthFrac > 0.65f && deathPressure < 0.35f && clearRatio > 1.1f ) {
+		const float coast = (std::min)( { ( healthFrac - 0.65f ) / 0.35f,
+			( 0.35f - deathPressure ) / 0.35f,
+			( clearRatio - 1.1f ) / 0.9f } );
+		mult = 1.0f + 0.35f * Probability( coast );
+	} else if ( healthFrac < 0.40f || deathPressure > 0.75f || clearRatio < 0.55f ) {
+		float struggle = 0.0f;
+		if ( healthFrac < 0.40f ) {
+			struggle = (std::max)( struggle, ( 0.40f - healthFrac ) / 0.40f );
+		}
+		if ( deathPressure > 0.75f ) {
+			struggle = (std::max)( struggle, ( deathPressure - 0.75f ) / 0.25f );
+		}
+		if ( clearRatio < 0.55f ) {
+			struggle = (std::max)( struggle, ( 0.55f - clearRatio ) / 0.55f );
+		}
+		mult = 1.0f - 0.35f * Probability( struggle );
+	}
+	return ClampAdaptiveSpawnMult( mult );
+}
+
+inline float ComputeAdaptiveBudgetMult( float prevWavePressure ) {
+	prevWavePressure = ClampAdaptiveSpawnMult( prevWavePressure );
+	if ( prevWavePressure > 1.05f ) {
+		return ClampFiniteFloat( prevWavePressure, 1.0f, 1.0f, 1.08f );
+	}
+	if ( prevWavePressure < 0.90f ) {
+		return ClampFiniteFloat( prevWavePressure, 1.0f, 0.92f, 1.0f );
+	}
+	return 1.0f;
+}
+
+inline int AdaptiveAliveCap( int baseCap, float adaptiveMult ) {
+	if ( baseCap <= 0 ) {
+		return 0;
+	}
+	const float scale = (std::min)( ClampAdaptiveSpawnMult( adaptiveMult ), 1.0f );
+	return (std::max)( 1, int( float( baseCap ) * scale + 0.5f ) );
+}
+
 /*
 ================
 Spawn pacing
 ================
 */
-inline int SpawnInterval( const settings_t &s, random_t &rng, int spawnedThisWave ) {
+inline int SpawnInterval( const settings_t &s, random_t &rng, int spawnedThisWave, float adaptiveMult = 1.0f ) {
 	const int lo = (std::max)( 50, (std::min)( s.spawnIntervalMin, s.spawnIntervalMax ) );
 	const int hi = (std::max)( lo, s.spawnIntervalMax );
 	int delay = rng.Range( lo, hi );
+	if ( adaptiveMult != 1.0f ) {
+		const float mult = ClampAdaptiveSpawnMult( adaptiveMult );
+		delay = (std::max)( 100, int( float( delay ) / mult + 0.5f ) );
+	}
 	if ( s.burstCount > 0 && spawnedThisWave > 0 && ( spawnedThisWave % s.burstCount ) == 0 ) {
 		delay += (std::max)( 0, s.burstRest );
 	}
@@ -370,6 +506,8 @@ struct wavePlan_t {
 	int		initialBudget = 0;
 	int		aliveCap = 0;
 	int		theme = THEME_NONE;
+	int		wildcard = WILDCARD_NONE;
+	int		cloneType = -1;		// monsterTypes index when wildcard == WILDCARD_CLONE_ARMY
 	int		boss = -1;			// bossProfiles index, -1 for none
 	bool	champion = false;	// the first regular spawn of the wave is a champion
 	int		rosterCount = 0;
@@ -442,14 +580,28 @@ inline bool StringsEqual( const char *a, const char *b ) {
 
 /*
 ================
-SelectBoss
+SelectBossWithHistory / SelectBoss
 
-The newest profiles unlocked so far are preferred (those within three waves of
-the latest unlock), the most recently fought is skipped when anything else is
-available, and g_hordeBossForce names one outright.
+Profiles unlocked since the previous scheduled boss wave or within tierWindow
+of the newest unlocked boss form the selection band, so boss cadence never
+skips a tier (after MMREX's MM_Horde_BossInSelectionBand). The repeatWindow
+most recent bosses are skipped when anything else is available, relaxing
+oldest-first when a tier has fewer alternatives. g_hordeBossForce names one
+outright.
 ================
 */
-inline int SelectBoss( const availability_t &avail, int wave, int lastBoss, random_t &rng, const char *force = nullptr ) {
+inline bool BossInSelectionBand( int bossUnlockWave, int newestUnlock, int tierWindow,
+	int wave, int firstBossWave, int bossInterval ) {
+	const int prevBossWave = wave <= (std::max)( 1, firstBossWave )
+		? 0
+		: wave - (std::max)( 1, bossInterval );
+	return bossUnlockWave > prevBossWave ||
+		bossUnlockWave >= newestUnlock - (std::max)( 0, tierWindow );
+}
+
+inline int SelectBossWithHistory( const availability_t &avail, int wave,
+	const int *history, int historyCount, int repeatWindow, int tierWindow,
+	int bossMinWave, int bossInterval, random_t &rng, const char *force = nullptr ) {
 	if ( force && force[ 0 ] ) {
 		for ( int i = 0; i < NUM_BOSS_PROFILES; i++ ) {
 			if ( avail.boss[ i ] && StringsEqual( bossProfiles[ i ].id, force ) ) {
@@ -466,15 +618,26 @@ inline int SelectBoss( const availability_t &avail, int wave, int lastBoss, rand
 	if ( newestUnlock == 0 ) {
 		return -1;
 	}
+	const int maxExcl = history != nullptr && historyCount > 0
+		? (std::min)( historyCount, (std::max)( 0, repeatWindow ) )
+		: 0;
 	int candidates[ NUM_BOSS_PROFILES ];
 	int count = 0;
-	for ( int pass = 0; pass < 2 && count == 0; pass++ ) {
+	for ( int excluded = maxExcl; excluded >= 0 && count == 0; excluded-- ) {
 		for ( int i = 0; i < NUM_BOSS_PROFILES; i++ ) {
 			const bossProfile_t &b = bossProfiles[ i ];
-			if ( !avail.boss[ i ] || b.unlockWave > wave || b.unlockWave < newestUnlock - 3 ) {
+			if ( !avail.boss[ i ] || b.unlockWave > wave ||
+				!BossInSelectionBand( b.unlockWave, newestUnlock, tierWindow, wave, bossMinWave, bossInterval ) ) {
 				continue;
 			}
-			if ( pass == 0 && i == lastBoss ) {
+			bool recent = false;
+			for ( int h = 0; h < excluded; h++ ) {
+				if ( history[ h ] == i ) {
+					recent = true;
+					break;
+				}
+			}
+			if ( recent ) {
 				continue;
 			}
 			candidates[ count++ ] = i;
@@ -483,17 +646,54 @@ inline int SelectBoss( const availability_t &avail, int wave, int lastBoss, rand
 	return count ? candidates[ rng.Int( count ) ] : -1;
 }
 
+inline int SelectBoss( const availability_t &avail, int wave, int lastBoss, random_t &rng, const char *force = nullptr ) {
+	const int history[ 1 ] = { lastBoss };
+	return SelectBossWithHistory( avail, wave, lastBoss >= 0 ? history : nullptr, lastBoss >= 0 ? 1 : 0,
+		1, 3, 6, 6, rng, force );
+}
+
+inline int SelectWildcard( const settings_t &s, int wave, bool isBossWave, random_t &rng ) {
+	const float chance = Probability( s.wildcardChance );
+	if ( chance <= 0.0f || ( isBossWave && !s.wildcardAllowBossWaves ) ) {
+		return WILDCARD_NONE;
+	}
+	if ( rng.Float() >= chance ) {
+		return WILDCARD_NONE;
+	}
+	int totalWeight = 0;
+	for ( int i = WILDCARD_NONE + 1; i < WILDCARD_COUNT; i++ ) {
+		if ( wave >= wildcardInfo[ i ].minWave && wildcardInfo[ i ].weight > 0 ) {
+			totalWeight += wildcardInfo[ i ].weight;
+		}
+	}
+	if ( totalWeight <= 0 ) {
+		return WILDCARD_NONE;
+	}
+	int roll = rng.Int( totalWeight );
+	for ( int i = WILDCARD_NONE + 1; i < WILDCARD_COUNT; i++ ) {
+		if ( wave < wildcardInfo[ i ].minWave || wildcardInfo[ i ].weight <= 0 ) {
+			continue;
+		}
+		if ( roll < wildcardInfo[ i ].weight ) {
+			return i;
+		}
+		roll -= wildcardInfo[ i ].weight;
+	}
+	return WILDCARD_NONE;
+}
+
 /*
 ================
 PlanWave
 
 Fixes everything about a wave before its first spawn: its budget, whether it
-is a boss or themed wave, which types it may use, which of those it features
-first, and whether it carries a champion.
+is a boss, wildcard or themed wave, which types it may use, which of those it
+features first, and whether it carries a champion.
 ================
 */
 inline wavePlan_t PlanWave( const settings_t &s, const availability_t &avail, int wave, int fighters, float mapMult,
-	random_t &rng, championState_t &champions, int lastTheme, int lastBoss, const char *bossForce = nullptr ) {
+	random_t &rng, championState_t &champions, int lastTheme, int lastBoss, const char *bossForce = nullptr,
+	const int *bossHistory = nullptr, int bossHistoryCount = 0 ) {
 	wavePlan_t plan;
 	plan.wave = (std::max)( 1, wave );
 	wave = plan.wave;
@@ -502,15 +702,38 @@ inline wavePlan_t PlanWave( const settings_t &s, const availability_t &avail, in
 
 	// boss
 	if ( IsBossWave( s, wave ) ) {
-		plan.boss = SelectBoss( avail, wave, lastBoss, rng, bossForce );
+		if ( bossHistory != nullptr && bossHistoryCount > 0 ) {
+			plan.boss = SelectBossWithHistory( avail, wave, bossHistory, bossHistoryCount,
+				s.bossRepeatWindow, s.bossTierWindow, s.bossMinWave, s.bossInterval, rng, bossForce );
+		} else {
+			plan.boss = SelectBoss( avail, wave, lastBoss, rng, bossForce );
+		}
 		if ( plan.boss >= 0 ) {
 			plan.budget = (std::max)( 1, int( plan.budget * s.bossBudgetMult + 0.5f ) );
 		}
 	}
 
-	// theme: never on a boss wave, never twice running, and only when enough
-	// on-theme types are available to fill it
-	if ( plan.boss < 0 && s.themedWaves && wave >= s.themeMinWave && rng.Float() < s.themeChance ) {
+	// opt-in wildcard: replaces theme, roster trim, featured spawns and champion
+	plan.wildcard = SelectWildcard( s, wave, plan.boss >= 0, rng );
+	if ( plan.wildcard == WILDCARD_CLONE_ARMY ) {
+		int cloneCandidates[ MAX_MONSTER_TYPES ];
+		int cloneCount = 0;
+		for ( int i = 0; i < NUM_MONSTER_TYPES; i++ ) {
+			const monsterType_t &t = monsterTypes[ i ];
+			if ( avail.monster[ i ] && TypeInRange( t, wave ) && t.cost <= plan.budget ) {
+				cloneCandidates[ cloneCount++ ] = i;
+			}
+		}
+		if ( cloneCount > 0 ) {
+			plan.cloneType = cloneCandidates[ rng.Int( cloneCount ) ];
+		} else {
+			plan.wildcard = WILDCARD_NONE;
+		}
+	}
+
+	// theme: never on a boss or wildcard wave, never twice running, and only
+	// when enough on-theme types are available to fill it
+	if ( plan.boss < 0 && plan.wildcard == WILDCARD_NONE && s.themedWaves && wave >= s.themeMinWave && rng.Float() < s.themeChance ) {
 		int candidates[ THEME_COUNT ];
 		int count = 0;
 		for ( int theme = THEME_NONE + 1; theme < THEME_COUNT; theme++ ) {
@@ -535,65 +758,76 @@ inline wavePlan_t PlanWave( const settings_t &s, const availability_t &avail, in
 	}
 	const int requiredFlags = themeInfo[ plan.theme ].requiredFlags;
 
-	// roster: every eligible type, trimmed at random down to a size between the
-	// wave's minimum variety and all of them, always keeping the cheapest so
-	// the budget can be spent to zero
-	int eligible[ MAX_MONSTER_TYPES ];
-	int eligibleCount = 0;
-	for ( int i = 0; i < NUM_MONSTER_TYPES; i++ ) {
-		const monsterType_t &t = monsterTypes[ i ];
-		if ( !avail.monster[ i ] || !TypeInRange( t, wave ) ) {
-			continue;
+	// roster: Clone Army fields only its chosen type; otherwise every eligible
+	// type, trimmed at random down to a size between the wave's minimum variety
+	// and all of them, always keeping the cheapest so the budget spends down
+	if ( plan.wildcard == WILDCARD_CLONE_ARMY && plan.cloneType >= 0 ) {
+		plan.roster[ plan.rosterCount++ ] = plan.cloneType;
+	} else {
+		int eligible[ MAX_MONSTER_TYPES ];
+		int eligibleCount = 0;
+		for ( int i = 0; i < NUM_MONSTER_TYPES; i++ ) {
+			const monsterType_t &t = monsterTypes[ i ];
+			if ( !avail.monster[ i ] || !TypeInRange( t, wave ) ) {
+				continue;
+			}
+			if ( requiredFlags && !( t.flags & requiredFlags ) ) {
+				continue;
+			}
+			eligible[ eligibleCount++ ] = i;
 		}
-		if ( requiredFlags && !( t.flags & requiredFlags ) ) {
-			continue;
-		}
-		eligible[ eligibleCount++ ] = i;
-	}
-	const int cheapest = CheapestAvailable( avail, wave, requiredFlags );
-	if ( eligibleCount > 0 ) {
-		const int minTypes = (std::min)( eligibleCount, (std::max)( 1, s.waveMinTypes + ( wave - 1 ) / (std::max)( 1, s.waveTypeRamp ) ) );
-		const int keep = rng.Range( minTypes, eligibleCount );
-		// shuffle, then keep the first 'keep'
-		for ( int i = eligibleCount - 1; i > 0; i-- ) {
-			const int j = rng.Int( i + 1 );
-			std::swap( eligible[ i ], eligible[ j ] );
-		}
-		for ( int i = 0; i < keep; i++ ) {
-			plan.roster[ plan.rosterCount++ ] = eligible[ i ];
-		}
-		if ( cheapest >= 0 && std::find( plan.roster, plan.roster + plan.rosterCount, cheapest ) == plan.roster + plan.rosterCount ) {
+		const int cheapest = CheapestAvailable( avail, wave, requiredFlags );
+		if ( eligibleCount > 0 ) {
+			const int minTypes = (std::min)( eligibleCount, (std::max)( 1, s.waveMinTypes + ( wave - 1 ) / (std::max)( 1, s.waveTypeRamp ) ) );
+			const int keep = rng.Range( minTypes, eligibleCount );
+			// shuffle, then keep the first 'keep'
+			for ( int i = eligibleCount - 1; i > 0; i-- ) {
+				const int j = rng.Int( i + 1 );
+				std::swap( eligible[ i ], eligible[ j ] );
+			}
+			for ( int i = 0; i < keep; i++ ) {
+				plan.roster[ plan.rosterCount++ ] = eligible[ i ];
+			}
+			if ( cheapest >= 0 && std::find( plan.roster, plan.roster + plan.rosterCount, cheapest ) == plan.roster + plan.rosterCount ) {
+				plan.roster[ plan.rosterCount++ ] = cheapest;
+			}
+		} else if ( cheapest >= 0 ) {
 			plan.roster[ plan.rosterCount++ ] = cheapest;
 		}
-	} else if ( cheapest >= 0 ) {
-		plan.roster[ plan.rosterCount++ ] = cheapest;
 	}
 
-	// featured: types that unlock on exactly this wave open it
-	for ( int i = 0; i < plan.rosterCount; i++ ) {
-		if ( monsterTypes[ plan.roster[ i ] ].unlockWave == wave ) {
-			plan.featured[ plan.featuredCount++ ] = plan.roster[ i ];
+	// featured: types that unlock on exactly this wave open it (skipped on wildcards)
+	if ( plan.wildcard == WILDCARD_NONE ) {
+		for ( int i = 0; i < plan.rosterCount; i++ ) {
+			if ( monsterTypes[ plan.roster[ i ] ].unlockWave == wave ) {
+				plan.featured[ plan.featuredCount++ ] = plan.roster[ i ];
+			}
 		}
+		plan.featuredLeft = plan.featuredCount ? (std::max)( 0, s.featuredSpawns ) : 0;
 	}
-	plan.featuredLeft = plan.featuredCount ? (std::max)( 0, s.featuredSpawns ) : 0;
 
 	// champion: the run's allowance spread over the waves up to the peak, a
-	// flat chance after it; never on a boss wave
-	if ( s.champions && plan.boss < 0 && wave >= s.championMinWave ) {
-		float chance;
-		if ( wave <= s.contentPeakWave ) {
-			const int wavesLeft = (std::max)( 1, s.contentPeakWave - wave + 1 );
-			chance = champions.remaining > 0 ? float( champions.remaining ) / float( wavesLeft ) : 0.0f;
-		} else {
-			const int span = (std::max)( 1, s.contentPeakWave - s.championMinWave + 1 );
-			chance = float( (std::max)( 0, s.championMaxPerRun ) ) * s.championChance / float( span );
-		}
-		if ( rng.Float() < chance ) {
-			plan.champion = true;
-			if ( champions.remaining > 0 ) {
-				champions.remaining--;
+	// flat chance after it; never on a boss or wildcard wave
+	if ( plan.boss < 0 && plan.wildcard == WILDCARD_NONE ) {
+		if ( s.champions && wave >= s.championMinWave ) {
+			float chance;
+			if ( wave <= s.contentPeakWave ) {
+				const int wavesLeft = (std::max)( 1, s.contentPeakWave - wave + 1 );
+				chance = champions.remaining > 0 ? float( champions.remaining ) / float( wavesLeft ) : 0.0f;
+			} else {
+				const int span = (std::max)( 1, s.contentPeakWave - s.championMinWave + 1 );
+				chance = float( (std::max)( 0, s.championMaxPerRun ) ) * s.championChance / float( span );
 			}
-			champions.spawnedThisRun++;
+			if ( rng.Float() < chance ) {
+				plan.champion = true;
+				if ( champions.remaining > 0 ) {
+					champions.remaining--;
+				}
+				champions.spawnedThisRun++;
+			}
+		}
+		if ( s.championForce ) {
+			plan.champion = true;
 		}
 	}
 
@@ -715,6 +949,16 @@ inline int BossHealth( const settings_t &s, int bossIndex, int naturalHealth, in
 	return (std::max)( 1, int( naturalHealth * b.healthMult * fighterMult * waveMult + 0.5f ) );
 }
 
+inline float BossDamageMult( const settings_t &s, int bossIndex, int wave ) {
+	if ( bossIndex < 0 || bossIndex >= NUM_BOSS_PROFILES ) {
+		return 1.0f;
+	}
+	const bossProfile_t &b = bossProfiles[ bossIndex ];
+	const float waveMult = 1.0f + (std::min)( (std::max)( 0.0f, s.bossDamageWaveCap ),
+		(std::max)( 0, wave - b.unlockWave ) * (std::max)( 0.0f, s.bossDamagePerWave ) );
+	return ClampFiniteFloat( s.bossDamageMult, 1.15f, 0.1f, 10.0f ) * waveMult;
+}
+
 /*
 ================
 WaveCleared
@@ -724,6 +968,503 @@ A wave ends when nothing is left to spawn and no counted monster is alive.
 */
 inline bool WaveCleared( const wavePlan_t &plan, bool bossPending, int aliveCounted ) {
 	return plan.budget <= 0 && !bossPending && aliveCounted <= 0;
+}
+
+/*
+================
+Strategy-driven targeting (after MMREX's mm_horde_ai_rules.h)
+
+Each monster combines bounded [0,1] utility terms into a weighted mean (where
+every strategy keeps max(weight)/total <= 0.35 so no single term dominates),
+then multiplies by a reachability gate shaped by the monster's hull bulk.
+Higher score wins.
+================
+*/
+enum strategy_t {
+	STRAT_BALANCED = 0,
+	STRAT_SWARM,
+	STRAT_HUNTER,
+	STRAT_ARTILLERY,
+	STRAT_BRUISER,
+	STRAT_COUNT
+};
+
+struct strategyWeights_t {
+	float	prox = 0.0f;
+	float	free = 0.0f;
+	float	threat = 0.0f;
+	float	vuln = 0.0f;
+	float	isolation = 0.0f;
+	float	proxHalf = 768.0f;		// effective units where proximity reads 0.5
+	float	gateBias = 0.0f;		// added to hull-derived reachability sharpening
+	float	switchScale = 1.0f;		// multiplier on base retarget switch margin
+};
+
+struct targetTerms_t {
+	float	prox = 0.0f;
+	float	free = 0.0f;
+	float	threat = 0.0f;
+	float	vuln = 0.0f;
+	float	isolation = 0.0f;
+};
+
+static const float TARGET_GATE_FLOOR = 0.05f;
+static const float TARGET_MAX_WEIGHT = 8.0f;
+static const float TARGET_MAX_TUNING = 2.0f;
+
+inline strategy_t StrategyForType( int type, int boss ) {
+	if ( boss >= 0 ) {
+		return STRAT_BRUISER;
+	}
+	if ( type < 0 || type >= NUM_MONSTER_TYPES ) {
+		return STRAT_BALANCED;
+	}
+	const int flags = monsterTypes[ type ].flags;
+	if ( flags & MF_HEAVY ) {
+		return STRAT_BRUISER;
+	}
+	if ( flags & MF_SWARM ) {
+		return STRAT_SWARM;
+	}
+	if ( flags & MF_MELEE ) {
+		return STRAT_HUNTER;
+	}
+	if ( flags & MF_RANGED ) {
+		return STRAT_ARTILLERY;
+	}
+	return STRAT_BALANCED;
+}
+
+// Every strategy keeps max(weight)/total <= 0.35.
+inline strategyWeights_t StrategyWeights( strategy_t strategy ) {
+	switch ( strategy ) {
+		case STRAT_SWARM:		return { 1.8f, 1.8f, 0.5f, 0.8f, 0.3f,  640.0f, -0.10f, 0.75f };
+		case STRAT_HUNTER:		return { 1.5f, 1.0f, 0.5f, 1.5f, 1.3f,  768.0f, -0.10f, 0.85f };
+		case STRAT_ARTILLERY:	return { 1.0f, 1.3f, 1.7f, 0.7f, 0.4f, 1280.0f,  0.10f, 1.30f };
+		case STRAT_BRUISER:		return { 1.3f, 1.2f, 1.5f, 0.7f, 0.3f, 1152.0f,  0.35f, 1.60f };
+		case STRAT_BALANCED:
+		default:				return { 1.6f, 1.4f, 0.9f, 0.9f, 0.5f,  768.0f,  0.00f, 1.00f };
+	}
+}
+
+inline float ProximityUtility( float distanceUnits, float halfUnits ) {
+	const float half = ClampFiniteFloat( halfUnits, 768.0f, 1.0f, 1.0e6f );
+	const float dist = ClampFiniteFloat( distanceUnits, 0.0f, 0.0f, 1.0e9f );
+	return half / ( half + dist );
+}
+
+inline float LoadUtility( int monstersTargeting, float loadSpan = 3.0f ) {
+	const float span = ClampFiniteFloat( loadSpan, 3.0f, 1.0f, 1024.0f );
+	const float load = float( (std::max)( 0, monstersTargeting ) );
+	return 1.0f - Probability( load / span );
+}
+
+// Score challengers as they would read after this monster switches to them,
+// avoiding the free one-attacker advantage that would otherwise cause thrash.
+inline int ComparableTargetLoad( int cachedLoad, bool isIncumbent, bool hasIncumbent ) {
+	if ( !hasIncumbent || isIncumbent ) {
+		return (std::max)( 0, cachedLoad );
+	}
+	return (std::max)( 0, cachedLoad ) + 1;
+}
+
+inline float IsolationUtility( float nearestAllyUnits, int allyCount, float spanUnits = 1024.0f ) {
+	if ( allyCount <= 0 ) {
+		return 1.0f;
+	}
+	const float span = ClampFiniteFloat( spanUnits, 1024.0f, 1.0f, 1.0e6f );
+	const float nearest = ClampFiniteFloat( nearestAllyUnits, 0.0f, 0.0f, 1.0e9f );
+	return Probability( nearest / span );
+}
+
+// Per-moment danger signal (sub-weights sum to 1.0).
+inline float ThreatUtility( float powerup01, float weapon01, float streak01, float firing01, float hurtBy01 ) {
+	return Probability(
+		0.30f * Probability( powerup01 ) +
+		0.24f * Probability( weapon01 ) +
+		0.16f * Probability( streak01 ) +
+		0.10f * Probability( firing01 ) +
+		0.20f * Probability( hurtBy01 ) );
+}
+
+// Per-moment finishability signal (sub-weights sum to 1.0).
+inline float VulnerabilityUtility( float healthDeficit01, float armorDeficit01, float hurt01,
+	float dry01, float lastLife01, bool protectedNow ) {
+	float score =
+		0.36f * Probability( healthDeficit01 ) +
+		0.22f * Probability( armorDeficit01 ) +
+		0.18f * Probability( hurt01 ) +
+		0.12f * Probability( dry01 ) +
+		0.12f * Probability( lastLife01 );
+	if ( protectedNow ) {
+		score *= 0.25f;
+	}
+	return Probability( score );
+}
+
+inline float HullBulkForAas( int aasSize ) {
+	switch ( aasSize ) {
+		case AAS_SIZE_32:	return 0.00f;
+		case AAS_SIZE_48:	return 0.45f;
+		case AAS_SIZE_96:	return 0.95f;
+		default:			return 0.45f;
+	}
+}
+
+inline float GateSharpen( float gateBias, float bulk01, bool flying ) {
+	const float bias = ClampFiniteFloat( gateBias, 0.0f, -1.0f, 1.0f );
+	const float bulk = Probability( bulk01 );
+	const float agility = flying ? 1.0f : 0.2f;
+	return Probability( bias + bulk * ( 1.0f - agility ) );
+}
+
+inline float GateFromAccess( float access01, float sharpen, float gateFloor = TARGET_GATE_FLOOR ) {
+	const float access = Probability( access01, 1.0f );
+	const float sharp = Probability( sharpen );
+	const float floorVal = Probability( gateFloor, TARGET_GATE_FLOOR );
+	const float shaped = access * ( 1.0f - sharp + sharp * access );
+	return Probability( floorVal + ( 1.0f - floorVal ) * shaped );
+}
+
+inline bool UnreachMaskTest( uint32_t mask, int clientSlot ) {
+	return ( clientSlot >= 0 && clientSlot < 32 ) && ( ( mask & ( 1u << clientSlot ) ) != 0 );
+}
+
+inline void UnreachMaskSet( uint32_t &mask, int clientSlot ) {
+	if ( clientSlot >= 0 && clientSlot < 32 ) {
+		mask |= ( 1u << clientSlot );
+	}
+}
+
+inline void UnreachMaskClear( uint32_t &mask, int clientSlot ) {
+	if ( clientSlot >= 0 && clientSlot < 32 ) {
+		mask &= ~( 1u << clientSlot );
+	}
+}
+
+inline float UnreachFactor( bool marked, int ageMsec, int windowMsec, float floorFactor = 0.12f ) {
+	if ( !marked || windowMsec <= 0 || ageMsec < 0 || ageMsec >= windowMsec ) {
+		return 1.0f;
+	}
+	const float floorVal = Probability( floorFactor, 0.12f );
+	const float progress = float( ageMsec ) / float( windowMsec );
+	return Probability( floorVal + ( 1.0f - floorVal ) * progress );
+}
+
+inline float NormalizedSpreadWeight( float spreadCvar, float reference = 512.0f ) {
+	const float ref = ClampFiniteFloat( reference, 512.0f, 1.0f, 1.0e6f );
+	const float raw = ClampFiniteFloat( spreadCvar, 512.0f, 0.0f, 1.0e6f );
+	return ClampFiniteFloat( raw / ref, 1.0f, 0.0f, TARGET_MAX_WEIGHT );
+}
+
+inline strategyWeights_t ApplySizeToWeights( strategyWeights_t w, float bulk01 ) {
+	const float bulk = Probability( bulk01 );
+	w.isolation = (std::max)( 0.0f, w.isolation ) * ( 1.0f - 0.50f * bulk );
+	w.prox = (std::max)( 0.0f, w.prox ) * ( 1.0f - 0.25f * bulk );
+	w.proxHalf = ClampFiniteFloat( w.proxHalf, 768.0f, 1.0f, 8192.0f ) * ( 1.0f + 0.25f * bulk );
+	return w;
+}
+
+inline strategyWeights_t ApplyWeightTuning( strategyWeights_t w, float spreadNorm, float threatMult, float vulnMult ) {
+	const float spread = ClampFiniteFloat( spreadNorm, 1.0f, 0.0f, TARGET_MAX_WEIGHT );
+	const float threat = ClampFiniteFloat( threatMult, 1.0f, 0.0f, TARGET_MAX_TUNING );
+	const float vuln = ClampFiniteFloat( vulnMult, 1.0f, 0.0f, TARGET_MAX_TUNING );
+	w.free = ClampFiniteFloat( (std::max)( 0.0f, w.free ) * spread, 0.0f, 0.0f, TARGET_MAX_WEIGHT );
+	w.threat = ClampFiniteFloat( (std::max)( 0.0f, w.threat ) * threat, 0.0f, 0.0f, TARGET_MAX_WEIGHT );
+	w.vuln = ClampFiniteFloat( (std::max)( 0.0f, w.vuln ) * vuln, 0.0f, 0.0f, TARGET_MAX_WEIGHT );
+	w.prox = ClampFiniteFloat( (std::max)( 0.0f, w.prox ), 0.0f, 0.0f, TARGET_MAX_WEIGHT );
+	w.isolation = ClampFiniteFloat( (std::max)( 0.0f, w.isolation ), 0.0f, 0.0f, TARGET_MAX_WEIGHT );
+	return w;
+}
+
+inline float ComputeCoreUtility( const targetTerms_t &t, const strategyWeights_t &w ) {
+	const float wp = (std::max)( 0.0f, w.prox );
+	const float wf = (std::max)( 0.0f, w.free );
+	const float wt = (std::max)( 0.0f, w.threat );
+	const float wv = (std::max)( 0.0f, w.vuln );
+	const float wi = (std::max)( 0.0f, w.isolation );
+	const float total = wp + wf + wt + wv + wi;
+	if ( !( total > 0.0f ) ) {
+		return 0.0f;
+	}
+	const float sum =
+		wp * Probability( t.prox ) +
+		wf * Probability( t.free ) +
+		wt * Probability( t.threat ) +
+		wv * Probability( t.vuln ) +
+		wi * Probability( t.isolation );
+	return Probability( sum / total );
+}
+
+inline float ComputeGatedTargetScore( const targetTerms_t &t, const strategyWeights_t &w,
+	float access01, float sharpen, float gateFloor = TARGET_GATE_FLOOR ) {
+	return ComputeCoreUtility( t, w ) * GateFromAccess( access01, sharpen, gateFloor );
+}
+
+inline float TargetSwitchMargin( float baseMargin, float switchScale ) {
+	return Probability( ClampFiniteFloat( baseMargin, 0.05f, 0.0f, 1.0f ) * ClampFiniteFloat( switchScale, 1.0f, 0.0f, 8.0f ) );
+}
+
+inline bool ShouldSwitchTarget( float bestScore, float currentScore, float margin,
+	float currentAccess, float bestAccess, float abandonThreshold = 0.25f, float rescueThreshold = 0.55f ) {
+	if ( !std::isfinite( bestScore ) || !std::isfinite( currentScore ) ) {
+		return false;
+	}
+	const float curAcc = Probability( currentAccess, 1.0f );
+	const float bstAcc = Probability( bestAccess, 1.0f );
+	const float effective = ( curAcc < Probability( abandonThreshold, 0.25f ) && bstAcc >= Probability( rescueThreshold, 0.55f ) )
+		? 0.0f
+		: Probability( margin, 0.05f );
+	return bestScore > currentScore + effective;
+}
+
+/*
+================
+Kill-streak momentum and profiled loot (after MMREX's mm_horde_tables.cpp)
+================
+*/
+inline int PerformanceTier( int killStreak, int killsPerTier, int maxTier ) {
+	if ( killStreak <= 0 || maxTier <= 0 ) {
+		return 0;
+	}
+	return (std::min)( maxTier, killStreak / (std::max)( 1, killsPerTier ) );
+}
+
+inline float EffectiveDropChance( float baseChance, float bonusPerTier, int tier ) {
+	return Probability( Probability( baseChance ) + float( (std::max)( 0, tier ) ) * Probability( bonusPerTier ) );
+}
+
+inline int MomentumScoreBonus( int tier, int bonusPerTier ) {
+	return (std::max)( 0, tier ) * (std::max)( 0, bonusPerTier );
+}
+
+enum dropItem_t {
+	DROP_NONE = 0,
+	DROP_HEALTH_SHARD,
+	DROP_HEALTH_SMALL,
+	DROP_HEALTH_LARGE,
+	DROP_HEALTH_MEGA,
+	DROP_ARMOR_SHARD,
+	DROP_ARMOR_SMALL,
+	DROP_ARMOR_LARGE,
+	DROP_AMMO_MACHINEGUN,
+	DROP_AMMO_SHOTGUN,
+	DROP_AMMO_NAILGUN,
+	DROP_AMMO_HYPERBLASTER,
+	DROP_AMMO_GRENADE,
+	DROP_AMMO_ROCKET,
+	DROP_AMMO_RAILGUN,
+	DROP_AMMO_LIGHTNING,
+	DROP_AMMO_DMG,
+	DROP_POWERUP_QUAD,
+	DROP_POWERUP_HASTE,
+	DROP_POWERUP_REGEN,
+	DROP_POWERUP_INVIS,
+	DROP_COUNT
+};
+
+inline const char *DropClassname( dropItem_t item ) {
+	switch ( item ) {
+		case DROP_HEALTH_SHARD:		return "item_health_shard_mp";
+		case DROP_HEALTH_SMALL:		return "item_health_small_mp";
+		case DROP_HEALTH_LARGE:		return "item_health_large_mp";
+		case DROP_HEALTH_MEGA:		return "item_health_mega";
+		case DROP_ARMOR_SHARD:		return "item_armor_shard_mp";
+		case DROP_ARMOR_SMALL:		return "item_armor_small_mp";
+		case DROP_ARMOR_LARGE:		return "item_armor_large_mp";
+		case DROP_AMMO_MACHINEGUN:	return "ammo_machinegun_mp";
+		case DROP_AMMO_SHOTGUN:		return "ammo_shotgun_mp";
+		case DROP_AMMO_NAILGUN:		return "ammo_nailgun_mp";
+		case DROP_AMMO_HYPERBLASTER:return "ammo_hyperblaster_mp";
+		case DROP_AMMO_GRENADE:		return "ammo_grenadelauncher_mp";
+		case DROP_AMMO_ROCKET:		return "ammo_rocketlauncher_mp";
+		case DROP_AMMO_RAILGUN:		return "ammo_railgun_mp";
+		case DROP_AMMO_LIGHTNING:	return "ammo_lightninggun_mp";
+		case DROP_AMMO_DMG:			return "ammo_dmg_mp";
+		case DROP_POWERUP_QUAD:		return "powerup_quad_damage";
+		case DROP_POWERUP_HASTE:	return "powerup_haste";
+		case DROP_POWERUP_REGEN:	return "powerup_regeneration";
+		case DROP_POWERUP_INVIS:	return "powerup_invisibility";
+		default:					return nullptr;
+	}
+}
+
+// Momentum tier upgrades a dropped item one step up its value ladder.
+inline dropItem_t UpgradeDrop( dropItem_t item ) {
+	switch ( item ) {
+		case DROP_HEALTH_SHARD:		return DROP_HEALTH_SMALL;
+		case DROP_HEALTH_SMALL:		return DROP_HEALTH_LARGE;
+		case DROP_HEALTH_LARGE:		return DROP_HEALTH_MEGA;
+		case DROP_ARMOR_SHARD:		return DROP_ARMOR_SMALL;
+		case DROP_ARMOR_SMALL:		return DROP_ARMOR_LARGE;
+		case DROP_AMMO_MACHINEGUN:	return DROP_AMMO_HYPERBLASTER;
+		case DROP_AMMO_SHOTGUN:		return DROP_AMMO_NAILGUN;
+		case DROP_AMMO_NAILGUN:		return DROP_AMMO_ROCKET;
+		case DROP_AMMO_GRENADE:		return DROP_AMMO_ROCKET;
+		case DROP_AMMO_HYPERBLASTER:return DROP_AMMO_LIGHTNING;
+		case DROP_AMMO_ROCKET:		return DROP_AMMO_DMG;
+		case DROP_AMMO_RAILGUN:		return DROP_AMMO_DMG;
+		default:					return item;
+	}
+}
+
+struct monsterDropProfile_t {
+	dropItem_t	items[ 6 ];
+};
+
+// One drop profile per monsterTypes[] row (same order).
+static const monsterDropProfile_t monsterDropProfiles[ NUM_MONSTER_TYPES ] = {
+	// monster_strogg_marine
+	{ { DROP_AMMO_HYPERBLASTER, DROP_AMMO_MACHINEGUN, DROP_AMMO_MACHINEGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SHARD, DROP_NONE } },
+	// monster_failed_transfer
+	{ { DROP_HEALTH_SMALL, DROP_HEALTH_SMALL, DROP_HEALTH_SHARD, DROP_ARMOR_SHARD, DROP_ARMOR_SHARD, DROP_NONE } },
+	// monster_strogg_marine_sgun
+	{ { DROP_AMMO_SHOTGUN, DROP_AMMO_SHOTGUN, DROP_AMMO_SHOTGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SHARD, DROP_NONE } },
+	// monster_slimy_transfer
+	{ { DROP_HEALTH_SMALL, DROP_HEALTH_SMALL, DROP_ARMOR_SHARD, DROP_ARMOR_SHARD, DROP_AMMO_GRENADE, DROP_NONE } },
+	// monster_tactical
+	{ { DROP_AMMO_HYPERBLASTER, DROP_AMMO_HYPERBLASTER, DROP_AMMO_MACHINEGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SMALL, DROP_NONE } },
+	// monster_strogg_marine_mgun
+	{ { DROP_AMMO_MACHINEGUN, DROP_AMMO_MACHINEGUN, DROP_AMMO_MACHINEGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SHARD, DROP_NONE } },
+	// monster_grunt
+	{ { DROP_HEALTH_SMALL, DROP_HEALTH_SMALL, DROP_ARMOR_SHARD, DROP_ARMOR_SMALL, DROP_AMMO_SHOTGUN, DROP_NONE } },
+	// monster_tactical_railgun
+	{ { DROP_AMMO_RAILGUN, DROP_AMMO_RAILGUN, DROP_AMMO_RAILGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SMALL, DROP_NONE } },
+	// monster_berserker
+	{ { DROP_HEALTH_SMALL, DROP_HEALTH_LARGE, DROP_ARMOR_SMALL, DROP_ARMOR_SHARD, DROP_AMMO_LIGHTNING, DROP_NONE } },
+	// monster_gunner
+	{ { DROP_AMMO_GRENADE, DROP_AMMO_GRENADE, DROP_AMMO_NAILGUN, DROP_AMMO_NAILGUN, DROP_HEALTH_SMALL, DROP_ARMOR_SMALL } },
+	// monster_iron_maiden
+	{ { DROP_AMMO_ROCKET, DROP_AMMO_ROCKET, DROP_AMMO_LIGHTNING, DROP_HEALTH_LARGE, DROP_ARMOR_SMALL, DROP_NONE } },
+	// monster_gladiator
+	{ { DROP_AMMO_RAILGUN, DROP_AMMO_RAILGUN, DROP_AMMO_NAILGUN, DROP_ARMOR_SMALL, DROP_HEALTH_LARGE, DROP_NONE } },
+	// monster_lt_tank
+	{ { DROP_AMMO_ROCKET, DROP_AMMO_ROCKET, DROP_AMMO_HYPERBLASTER, DROP_ARMOR_SMALL, DROP_HEALTH_LARGE, DROP_NONE } },
+	// monster_hh_tank
+	{ { DROP_AMMO_ROCKET, DROP_AMMO_ROCKET, DROP_AMMO_LIGHTNING, DROP_ARMOR_LARGE, DROP_HEALTH_LARGE, DROP_NONE } },
+	// Awakening: monster_q4x_grunt_elite
+	{ { DROP_HEALTH_LARGE, DROP_HEALTH_SMALL, DROP_ARMOR_SMALL, DROP_AMMO_SHOTGUN, DROP_AMMO_NAILGUN, DROP_NONE } },
+	// Awakening: monster_q4x_retch
+	{ { DROP_AMMO_LIGHTNING, DROP_AMMO_HYPERBLASTER, DROP_HEALTH_LARGE, DROP_ARMOR_SMALL, DROP_NONE, DROP_NONE } },
+	// Awakening: monster_q4x_gunner_elite
+	{ { DROP_AMMO_GRENADE, DROP_AMMO_ROCKET, DROP_AMMO_NAILGUN, DROP_ARMOR_SMALL, DROP_HEALTH_LARGE, DROP_NONE } },
+	// Awakening: monster_q4x_walker
+	{ { DROP_AMMO_ROCKET, DROP_AMMO_RAILGUN, DROP_ARMOR_LARGE, DROP_HEALTH_LARGE, DROP_AMMO_DMG, DROP_NONE } },
+	// Awakening: monster_q4x_tank
+	{ { DROP_AMMO_ROCKET, DROP_AMMO_DMG, DROP_ARMOR_LARGE, DROP_HEALTH_LARGE, DROP_AMMO_LIGHTNING, DROP_NONE } },
+};
+
+struct waveLootEntry_t {
+	dropItem_t	item;
+	int			unlockWave;
+	int			lastWave;
+	float		weight;
+};
+
+static const waveLootEntry_t waveLootTable[] = {
+	{ DROP_HEALTH_SMALL,		1,  0, 1.15f },
+	{ DROP_HEALTH_LARGE,		3,  0, 0.75f },
+	{ DROP_ARMOR_SHARD,			1,  6, 0.90f },
+	{ DROP_ARMOR_SMALL,			2,  0, 0.75f },
+	{ DROP_ARMOR_LARGE,			6,  0, 0.40f },
+	{ DROP_AMMO_MACHINEGUN,		1,  0, 1.00f },
+	{ DROP_AMMO_SHOTGUN,		1,  0, 1.00f },
+	{ DROP_AMMO_NAILGUN,		2,  0, 0.95f },
+	{ DROP_AMMO_HYPERBLASTER,	3,  0, 0.90f },
+	{ DROP_AMMO_GRENADE,		3,  0, 0.85f },
+	{ DROP_AMMO_ROCKET,			5,  0, 0.80f },
+	{ DROP_AMMO_LIGHTNING,		5,  0, 0.75f },
+	{ DROP_AMMO_RAILGUN,		6,  0, 0.70f },
+	{ DROP_AMMO_DMG,			9,  0, 0.35f },
+};
+static const int NUM_WAVE_LOOT = sizeof( waveLootTable ) / sizeof( waveLootTable[ 0 ] );
+
+static const dropItem_t championDropPool[] = {
+	DROP_HEALTH_LARGE, DROP_HEALTH_LARGE, DROP_ARMOR_SMALL, DROP_ARMOR_LARGE,
+	DROP_ARMOR_LARGE, DROP_AMMO_ROCKET, DROP_AMMO_RAILGUN, DROP_AMMO_LIGHTNING, DROP_AMMO_DMG,
+};
+
+static const dropItem_t bossPowerupPool[] = {
+	DROP_POWERUP_QUAD, DROP_POWERUP_HASTE, DROP_POWERUP_REGEN, DROP_POWERUP_INVIS,
+};
+
+inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &rng ) {
+	const int lootWave = (std::min)( (std::max)( 1, wave ), (std::max)( 1, s.contentPeakWave ) );
+	float total = 0.0f;
+	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
+		const waveLootEntry_t &e = waveLootTable[ i ];
+		if ( lootWave >= e.unlockWave && ( e.lastWave <= 0 || lootWave <= e.lastWave ) && e.weight > 0.0f ) {
+			total += e.weight;
+		}
+	}
+	if ( !( total > 0.0f ) ) {
+		return DROP_HEALTH_SMALL;
+	}
+	float r = rng.Float() * total;
+	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
+		const waveLootEntry_t &e = waveLootTable[ i ];
+		if ( lootWave < e.unlockWave || ( e.lastWave > 0 && lootWave > e.lastWave ) || e.weight <= 0.0f ) {
+			continue;
+		}
+		r -= e.weight;
+		if ( r <= 0.0f ) {
+			return e.item;
+		}
+	}
+	return DROP_HEALTH_SMALL;
+}
+
+inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wave, int momentumTier,
+	random_t &rng, float baseChance, float profileBias, float streakDropBonus, float streakUpgradeChance ) {
+	const float chance = EffectiveDropChance( baseChance, streakDropBonus, momentumTier );
+	if ( rng.Float() >= chance ) {
+		return DROP_NONE;
+	}
+	dropItem_t item = DROP_NONE;
+	if ( monsterType >= 0 && monsterType < NUM_MONSTER_TYPES && rng.Float() < Probability( profileBias, 0.85f ) ) {
+		dropItem_t choices[ 6 ];
+		int count = 0;
+		for ( int i = 0; i < 6; i++ ) {
+			if ( monsterDropProfiles[ monsterType ].items[ i ] != DROP_NONE ) {
+				choices[ count++ ] = monsterDropProfiles[ monsterType ].items[ i ];
+			}
+		}
+		if ( count > 0 ) {
+			item = choices[ rng.Int( count ) ];
+		}
+	}
+	if ( item == DROP_NONE ) {
+		item = PickWaveGenericDrop( s, wave, rng );
+	}
+	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
+	if ( item != DROP_NONE && upChance > 0.0f && rng.Float() < upChance ) {
+		item = UpgradeDrop( item );
+	}
+	return item;
+}
+
+inline dropItem_t PickChampionDrop( int momentumTier, random_t &rng, float championDropChance,
+	float streakDropBonus, float streakUpgradeChance ) {
+	const float chance = EffectiveDropChance( championDropChance, streakDropBonus, momentumTier );
+	if ( rng.Float() >= chance ) {
+		return DROP_NONE;
+	}
+	const int poolSize = int( sizeof( championDropPool ) / sizeof( championDropPool[ 0 ] ) );
+	dropItem_t item = championDropPool[ rng.Int( poolSize ) ];
+	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
+	if ( upChance > 0.0f && rng.Float() < upChance ) {
+		item = UpgradeDrop( item );
+	}
+	return item;
+}
+
+inline dropItem_t PickBossDrop( random_t &rng, float powerupChance ) {
+	if ( rng.Float() < Probability( powerupChance, 0.35f ) ) {
+		const int pSize = int( sizeof( bossPowerupPool ) / sizeof( bossPowerupPool[ 0 ] ) );
+		return bossPowerupPool[ rng.Int( pSize ) ];
+	}
+	const int poolSize = int( sizeof( championDropPool ) / sizeof( championDropPool[ 0 ] ) );
+	return championDropPool[ rng.Int( poolSize ) ];
 }
 
 } // namespace horde

@@ -11585,8 +11585,8 @@ void idMultiplayerGame::UpdateScoreboard( idUserInterface *scoreBoard ) {
 	}
 
 	// The shipped scoreboard/summary scripts select DM rows only for GAME_DM.
-	// Keep the actual Duel label in servergametype, with the compatible layout.
-	scoreBoard->SetStateInt( "gametype", gameLocal.gameType == GAME_DUEL ? GAME_DM : gameLocal.gameType );
+	// Keep the actual Duel/Horde label in servergametype, with the compatible layout.
+	scoreBoard->SetStateInt( "gametype", ( gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_HORDE ) ? GAME_DM : gameLocal.gameType );
 	ProjectClientManagedMatchContext( scoreBoard );
 
 	//statManager->UpdateInGameHud( scoreBoard, true );
@@ -11632,6 +11632,7 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
 	static const int panelRows[ 3 ] = { 20, 20, 16 };
 	const bool team = gameLocal.IsTeamGame();
 	const bool tourney = gameLocal.gameType == GAME_TOURNEY;
+	rvHordeGameState *horde = GetHordeState();
 	const bool roundMode = MPGameTypeHasAny( gameLocal.gameType, GTF_ROUND );
 	const bool useReady = gameLocal.serverInfo.GetBool( "si_useReady" ) && !IsArenaCampaignMatch() &&
 		gameState->GetMPGameState() == WARMUP;
@@ -11653,7 +11654,9 @@ void idMultiplayerGame::PublishRemasteredScoreboard( idUserInterface *scoreBoard
 			if ( row == NULL ) {
 				continue;
 			}
-			const bool eliminated = tourney && row->GetTourneyStatus() == PTS_ELIMINATED;
+			const bool eliminated = ( tourney && row->GetTourneyStatus() == PTS_ELIMINATED ) ||
+				( horde != NULL && horde->GetMPGameState() == GAMEON && row->spectating && !row->wantSpectate &&
+					horde->GetLives( row->entityNumber ) <= 0 );
 			if ( tourney && eliminated != ( pass == 1 ) ) {
 				continue;
 			}
@@ -11823,7 +11826,7 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 	scoreBoard->SetStateString( "spectator_scores_sel_0", "-1" );
 	bool useReady = ( gameLocal.serverInfo.GetBool( "si_useReady" ) &&
 		!IsArenaCampaignMatch() && gameLocal.mpGame.GetGameState()->GetMPGameState() == WARMUP );
-	if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL ) {
+	if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_HORDE ) {
 		for ( i = 0; i < MAX_CLIENTS; i++ ) {
 			if( i < rankedPlayers.Num() ) {
 				// ranked player
@@ -13289,7 +13292,7 @@ idMultiplayerGame::HordeTestTargetActive
 ================
 */
 bool idMultiplayerGame::HordeTestTargetActive( void ) const {
-	const rvHordeGameState *horde = GetHordeState();
+	rvHordeGameState *horde = GetHordeState();
 	return horde != NULL && horde->TestTargetActive();
 }
 
@@ -13299,7 +13302,7 @@ idMultiplayerGame::HordeSwarmCoordActive
 ================
 */
 bool idMultiplayerGame::HordeSwarmCoordActive( void ) const {
-	const rvHordeGameState *horde = GetHordeState();
+	rvHordeGameState *horde = GetHordeState();
 	return horde != NULL && horde->SwarmCoordActive();
 }
 
@@ -13349,7 +13352,7 @@ idMultiplayerGame::HordeIsMeleeOverflow
 ================
 */
 bool idMultiplayerGame::HordeIsMeleeOverflow( const idAI *monster ) const {
-	const rvHordeGameState *horde = GetHordeState();
+	rvHordeGameState *horde = GetHordeState();
 	return horde != NULL && horde->IsMeleeOverflow( monster );
 }
 
@@ -13359,7 +13362,7 @@ idMultiplayerGame::HordeFlankSign
 ================
 */
 int idMultiplayerGame::HordeFlankSign( const idAI *monster ) const {
-	const rvHordeGameState *horde = GetHordeState();
+	rvHordeGameState *horde = GetHordeState();
 	return horde != NULL ? horde->FlankSign( monster ) : 1;
 }
 
@@ -13385,6 +13388,90 @@ void idMultiplayerGame::MonsterDamaged( idAI *monster, idEntity *attacker, int d
 	if ( horde != NULL ) {
 		horde->MonsterDamaged( monster, attacker, damage, damageDefName );
 	}
+}
+
+/*
+================
+idMultiplayerGame::HordePowerupsPaused
+================
+*/
+bool idMultiplayerGame::HordePowerupsPaused( void ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->PowerupsPaused();
+}
+
+/*
+================
+idMultiplayerGame::HordeItemRespawnScale
+================
+*/
+float idMultiplayerGame::HordeItemRespawnScale( void ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL ? horde->ItemRespawnScale() : 1.0f;
+}
+
+/*
+================
+idMultiplayerGame::HordePlayerGravityScale
+================
+*/
+float idMultiplayerGame::HordePlayerGravityScale( void ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL ? horde->PlayerGravityScale() : 1.0f;
+}
+
+/*
+================
+idMultiplayerGame::HordeModifyPlayerDamage
+================
+*/
+void idMultiplayerGame::HordeModifyPlayerDamage( idPlayer *victim, idEntity *attacker, int &damage, int &armorSave ) const {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->ModifyPlayerDamage( victim, attacker, damage, armorSave );
+	}
+}
+
+/*
+================
+idMultiplayerGame::HordeKnockbackScale
+================
+*/
+float idMultiplayerGame::HordeKnockbackScale( idPlayer *victim, idEntity *attacker ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL ? horde->KnockbackScale( victim, attacker ) : 1.0f;
+}
+
+/*
+================
+idMultiplayerGame::HordeOnMonsterDamagedPlayer
+================
+*/
+void idMultiplayerGame::HordeOnMonsterDamagedPlayer( idPlayer *victim, idAI *attacker, int damage ) const {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->OnMonsterDamagedPlayer( victim, attacker, damage );
+	}
+}
+
+/*
+================
+idMultiplayerGame::HordeModifyMonsterDamage
+================
+*/
+int idMultiplayerGame::HordeModifyMonsterDamage( idAI *monster, idEntity *inflictor, idEntity *attacker, int damage, const char *damageDefName ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL ? horde->ModifyMonsterDamage( monster, inflictor, attacker, damage, damageDefName ) : damage;
+}
+
+/*
+================
+idMultiplayerGame::HordePlayerProtected
+================
+*/
+bool idMultiplayerGame::HordePlayerProtected( int clientNum ) const {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->PlayerProtected( clientNum );
 }
 
 /*
@@ -21706,7 +21793,7 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 			if ( gameLocal.gameType == GAME_HORDE ) {
 				// openQ4: Horde is won or lost together.  The rank branch below
 				// told the top scorer they won a run everyone had lost.
-				const rvHordeGameState *horde = GetHordeState();
+				rvHordeGameState *horde = GetHordeState();
 				ScheduleAnnouncerSound( ( horde != NULL && horde->GetRoundWinner() == TEAM_MARINE ) ?
 					AS_HORDE_VICTORY : AS_HORDE_DEFEAT, gameLocal.time );
 			} else if ( gameLocal.IsTeamGame() ) {
@@ -23187,7 +23274,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 	}
 	_mphud->SetStateBool( "infinity", ( !timeLimit && !inCountdownState ) || inNonTimedState );
 
-	if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL ) {
+	if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_HORDE ) {
 		if( rankedPlayers.Num() ) {
 			_mphud->SetStateString( "player1_name", rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ) );
 			_mphud->SetStateString( "player1_score", va( "%d", GetScore( rankedPlayers[ 0 ].First() ) ) );
@@ -29960,7 +30047,8 @@ counted when review began.
 void idMultiplayerGame::RunIntermissionAwards( void ) {
 	static const int INTERMISSION_AWARD_FIRST_MS = 2500;
 	static const int INTERMISSION_AWARD_GAP_MS = 2000;
-	if ( !IntermissionAnnounces() || gameState == NULL || gameState->GetMPGameState() != GAMEREVIEW ) {
+	if ( !IntermissionAnnounces() || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ||
+		gameState == NULL || gameState->GetMPGameState() != GAMEREVIEW ) {
 		return;
 	}
 	if ( intermissionAwardsMatch != identityMatchStamp ) {
@@ -30297,7 +30385,7 @@ mega health does, so the cap is twice the limit; the Classic ruleset drains
 only its own mega health, so there the limit is the cap.
 ================
 */
-void idMultiplayerGame::ApplyVampiricDamage( idPlayer *attacker, idPlayer *victim, int damage, int healthBefore ) {
+void idMultiplayerGame::ApplyVampiricDamage( idPlayer *attacker, idActor *victim, int damage, int healthBefore ) {
 	if ( gameLocal.isClient || !HasModifier( MPMOD_VAMPIRIC ) ) {
 		return;
 	}
@@ -30307,7 +30395,7 @@ void idMultiplayerGame::ApplyVampiricDamage( idPlayer *attacker, idPlayer *victi
 	if ( attacker->health <= 0 || attacker->spectating ) {
 		return;
 	}
-	if ( gameLocal.IsTeamGame() && attacker->team == victim->team ) {
+	if ( victim->IsType( idPlayer::GetClassType() ) && gameLocal.IsTeamGame() && attacker->team == victim->team ) {
 		return;
 	}
 	const int taken = Min( damage, healthBefore );

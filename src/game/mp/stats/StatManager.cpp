@@ -951,6 +951,10 @@ void rvStatManager::ClearStats( void ) {
 }
 
 void rvStatManager::CalculateEndGameStats( void ) {
+	// openQ4 MP-26: Horde is co-operative and unranked (no PvP end-game awards).
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		return;
+	}
 	int maxKills = idMath::INT_MIN;
 	int maxKillPlayer = -1;
 

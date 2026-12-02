@@ -463,7 +463,7 @@ and idGameLocal::SendUnreliableMessage already forwards to whoever is
 spectating the attacker, which is what a caster wants.
 ================
 */
-void rvDamageNumbers::ServerSend( idPlayer *victim, idEntity *attacker, int weapon, int damage, int hitFlags ) {
+void rvDamageNumbers::ServerSend( idActor *victim, idEntity *attacker, int weapon, int damage, int hitFlags ) {
 	idBitMsg	msg;
 	byte		msgBuf[ MAX_GAME_MESSAGE_SIZE ];
 	idPlayer *	attackingPlayer;
@@ -485,7 +485,9 @@ void rvDamageNumbers::ServerSend( idPlayer *victim, idEntity *attacker, int weap
 	flags = hitFlags & ( HITFLAG_ARMOR | HITFLAG_KILL );
 	if ( attackingPlayer == victim ) {
 		flags |= HITFLAG_SELF;
-	} else if ( gameLocal.IsTeamGame() && attackingPlayer->team == victim->team ) {
+	} else if ( victim->IsType( idPlayer::GetClassType() ) &&
+		( gameLocal.IsTeamGame() || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) &&
+		attackingPlayer->team == victim->team ) {
 		flags |= HITFLAG_TEAM;
 	}
 

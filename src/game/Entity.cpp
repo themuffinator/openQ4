@@ -2746,6 +2746,13 @@ bool idEntity::StartSoundShader( const idSoundShader *shader, const s_channelTyp
 		return true;
 	}
 
+	// openQ4 MP-26: broadcast non-frame-command monster weapon/pain/death/shield/voice
+	// sounds to remote Horde clients (rate-limited per channel bucket on idAI).
+	if ( gameLocal.isServer && !broadcast && gameLocal.isMultiplayer &&
+		!gameLocal.inFrameCommandPresentation && IsType( idAI::GetClassType() ) ) {
+		broadcast = static_cast< idAI * >( this )->HordeShouldBroadcastSound( channel );
+	}
+
 	if ( gameLocal.isServer && broadcast ) {
 		idBitMsg	msg;
 		byte		msgBuf[MAX_EVENT_PARAM_SIZE];
@@ -2806,6 +2813,11 @@ idEntity::StopSound
 void idEntity::StopSound( const s_channelType channel, bool broadcast ) {
 	if ( !gameLocal.isNewFrame ) {
 		return;
+	}
+
+	if ( gameLocal.isServer && !broadcast && gameLocal.isMultiplayer &&
+		!gameLocal.inFrameCommandPresentation && IsType( idAI::GetClassType() ) ) {
+		broadcast = static_cast< idAI * >( this )->HordeShouldBroadcastStopSound( channel );
 	}
 
 	if ( gameLocal.isServer && broadcast ) {

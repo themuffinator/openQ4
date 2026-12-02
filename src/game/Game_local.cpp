@@ -788,6 +788,7 @@ void idGameLocal::Clear( void ) {
 	realClientTime = 0;
 	clientSnapshotTime = 0;
 	isNewFrame = true;
+	inFrameCommandPresentation = false;
 	clientReplayTics = 0;
 	lastChainReplayTics = 0;
 	entityDefBits = 0;
@@ -8676,7 +8677,7 @@ void idGameLocal::RadiusDamage( const idVec3 &origin, idEntity *inflictor, idEnt
 			} else {
 				damageScale = dmgPower * ( 1.0f - dist / radius );
 			}
-			
+
 			if ( ent == attacker ) {
 				damageScale *= attackerDamageScale;
 			}
@@ -11281,6 +11282,15 @@ void idGameLocal::ResetMPLagCompensationHistory( void ) {
 			mpLagCompHistory[ clientNum ][ i ].valid = false;
 		}
 	}
+	for ( int s = 0; s < MP_LAGCOMP_MAX_MONSTERS; s++ ) {
+		mpLagCompMonsters[ s ].entity = NULL;
+		for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
+			mpLagCompMonsters[ s ].frames[ i ].time = 0;
+			mpLagCompMonsters[ s ].frames[ i ].origin = vec3_origin;
+			mpLagCompMonsters[ s ].frames[ i ].axis = mat3_identity;
+			mpLagCompMonsters[ s ].frames[ i ].valid = false;
+		}
+	}
 }
 
 /*
@@ -11317,6 +11327,68 @@ void idGameLocal::CaptureMPLagCompensationFrame( void ) {
 		frame.axis = player->GetPhysics()->GetAxis();
 		frame.valid = true;
 	}
+
+	if ( !MPGameTypeHasAny( gameType, GTF_HORDE ) ) {
+		return;
+	}
+
+	// Update tracked Horde monsters and release slots whose monster died or vanished.
+	for ( int s = 0; s < MP_LAGCOMP_MAX_MONSTERS; s++ ) {
+		mpLagCompMonsterSlot_t &slot = mpLagCompMonsters[ s ];
+		idEntity *ent = slot.entity.GetEntity();
+		if ( ent != NULL && ent->IsType( idAI::GetClassType() ) ) {
+			idAI *ai = static_cast< idAI * >( ent );
+			if ( ai->health > 0 && !ai->aifl.dead && !ai->IsHidden() && ai->GetPhysics() != NULL ) {
+				mpLagCompFrame_t &frame = slot.frames[ mpLagCompHistoryHead ];
+				frame.time = time;
+				frame.origin = ai->GetPhysics()->GetOrigin();
+				frame.axis = ai->GetPhysics()->GetAxis();
+				frame.valid = true;
+				continue;
+			}
+		}
+		if ( slot.entity.GetSpawnId() != 0 ) {
+			slot.entity = NULL;
+			for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
+				slot.frames[ i ].valid = false;
+			}
+		}
+	}
+
+	// Register newly spawned active Horde monsters into free slots.
+	for ( idEntity *ent = activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() ) {
+		if ( !ent->IsType( idAI::GetClassType() ) ) {
+			continue;
+		}
+		idAI *ai = static_cast< idAI * >( ent );
+		if ( ai->health <= 0 || ai->aifl.dead || ai->IsHidden() || ai->GetPhysics() == NULL ) {
+			continue;
+		}
+		int freeSlot = -1;
+		bool tracked = false;
+		for ( int s = 0; s < MP_LAGCOMP_MAX_MONSTERS; s++ ) {
+			if ( mpLagCompMonsters[ s ].entity.GetEntity() == ent ) {
+				tracked = true;
+				break;
+			}
+			if ( freeSlot < 0 && mpLagCompMonsters[ s ].entity.GetSpawnId() == 0 ) {
+				freeSlot = s;
+			}
+		}
+		if ( tracked || freeSlot < 0 ) {
+			continue;
+		}
+		mpLagCompMonsterSlot_t &slot = mpLagCompMonsters[ freeSlot ];
+		slot.entity = ent;
+		for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
+			slot.frames[ i ].valid = false;
+		}
+		mpLagCompFrame_t &frame = slot.frames[ mpLagCompHistoryHead ];
+		frame.time = time;
+		frame.origin = ai->GetPhysics()->GetOrigin();
+		frame.axis = ai->GetPhysics()->GetAxis();
+		frame.valid = true;
+	}
 }
 
 /*
@@ -11336,6 +11408,29 @@ void idGameLocal::InvalidateMPLagCompensationHistory( int clientNum ) {
 
 	for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
 		mpLagCompHistory[ clientNum ][ i ].valid = false;
+	}
+}
+
+/*
+================
+idGameLocal::InvalidateMPLagCompensationEntity
+
+openQ4: drop recorded rewind samples for a teleported Horde monster so shots
+never rewind back to where it stood before relocation.
+================
+*/
+void idGameLocal::InvalidateMPLagCompensationEntity( const idEntity *ent ) {
+	if ( ent == NULL ) {
+		return;
+	}
+	for ( int s = 0; s < MP_LAGCOMP_MAX_MONSTERS; s++ ) {
+		if ( mpLagCompMonsters[ s ].entity.GetEntity() == ent ) {
+			mpLagCompMonsters[ s ].entity = NULL;
+			for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
+				mpLagCompMonsters[ s ].frames[ i ].valid = false;
+			}
+			return;
+		}
 	}
 }
 
@@ -11366,6 +11461,45 @@ bool idGameLocal::SelectMPLagCompensationFrame( int clientNum, int targetTime, m
 			continue;
 		}
 		// a stamp ahead of us is stale state from before a map load reset the clock
+		if ( frame.time > time || frame.time < oldestAcceptableTime ) {
+			continue;
+		}
+
+		oldestFrame = &frame;
+		if ( frame.time <= targetTime ) {
+			outFrame = frame;
+			return true;
+		}
+	}
+
+	if ( oldestFrame ) {
+		outFrame = *oldestFrame;
+		return true;
+	}
+
+	return false;
+}
+
+/*
+================
+idGameLocal::SelectMPLagCompensationMonsterFrame
+================
+*/
+bool idGameLocal::SelectMPLagCompensationMonsterFrame( int slot, int targetTime, mpLagCompFrame_t &outFrame ) const {
+	if ( mpLagCompHistoryHead < 0 || slot < 0 || slot >= MP_LAGCOMP_MAX_MONSTERS ) {
+		return false;
+	}
+
+	const int maxRewindMS = idMath::ClampInt( 0, 1000, net_mpLagCompMaxMS.GetInteger() );
+	const int oldestAcceptableTime = time - maxRewindMS;
+	const mpLagCompFrame_t *oldestFrame = NULL;
+
+	for ( int i = 0; i < MP_LAGCOMP_HISTORY; i++ ) {
+		const int index = ( mpLagCompHistoryHead - i + MP_LAGCOMP_HISTORY ) % MP_LAGCOMP_HISTORY;
+		const mpLagCompFrame_t &frame = mpLagCompMonsters[ slot ].frames[ index ];
+		if ( !frame.valid ) {
+			continue;
+		}
 		if ( frame.time > time || frame.time < oldestAcceptableTime ) {
 			continue;
 		}
@@ -11539,60 +11673,172 @@ void idGameLocal::UpdateAdvertisedRemoteExtrapolation( void ) {
 }
 
 
+static void ShiftActorCombatModel( idActor *actor, const idVec3 &newBodyOrigin, const idVec3 *newHeadOrigin ) {
+	if ( actor == NULL || actor->GetCombatModel() == NULL ) {
+		return;
+	}
+	renderEntity_t *re = actor->GetRenderEntity();
+	re->origin = newBodyOrigin;
+	const int handle = actor->GetModelDefHandle();
+	if ( handle != -1 ) {
+		gameRenderWorld->UpdateEntityDef( handle, re );
+	}
+	if ( newHeadOrigin != NULL && actor->GetHead() != NULL ) {
+		idEntity *headEnt = actor->GetHead();
+		renderEntity_t *hre = headEnt->GetRenderEntity();
+		hre->origin = *newHeadOrigin;
+		const int hhandle = headEnt->GetModelDefHandle();
+		if ( hhandle != -1 ) {
+			gameRenderWorld->UpdateEntityDef( hhandle, hre );
+		}
+	}
+	actor->LinkCombat();
+}
+
+static const idEntity *ResolveLagCompTargetEntity( const idEntity *hit ) {
+	if ( hit == NULL ) {
+		return NULL;
+	}
+	idEntity *master = hit->GetBindMaster();
+	if ( master != NULL && master->IsType( idActor::GetClassType() ) ) {
+		return master;
+	}
+	return hit;
+}
+
 /*
 ================
 idGameLocal::BeginMPLagCompensation
 ================
 */
-bool idGameLocal::BeginMPLagCompensation( const idPlayer *shooter, mpLagCompRestore_t restoreState[MAX_CLIENTS], int &restoreCount ) {
+bool idGameLocal::BeginMPLagCompensation( const idPlayer *shooter, mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int &restoreCount ) {
 	restoreCount = 0;
 
-	int rewindMS = 0;
-	mpLagCompEstimate_t estimate;
-	if ( !ComputeMPLagCompensationRewind( shooter, rewindMS, &estimate ) ) {
+	if ( !isServer || !isMultiplayer || !shooter || !net_mpLagCompensation.GetBool() ) {
+		return false;
+	}
+	const int maxRewindMS = idMath::ClampInt( 0, 1000, net_mpLagCompMaxMS.GetInteger() );
+	if ( maxRewindMS <= 0 || shooter->entityNumber < 0 || shooter->entityNumber >= MAX_CLIENTS ) {
 		return false;
 	}
 
-	const int targetTime = time - rewindMS;
+	mpLagCompEstimate_t estimate;
+	EstimateMPLagCompensation( shooter->entityNumber, estimate );
+	if ( estimate.leadMS <= 0 || estimate.measuredMS <= 0 ) {
+		return false;
+	}
 
-	for ( int clientNum = 0; clientNum < MAX_CLIENTS; clientNum++ ) {
-		if ( clientNum == shooter->entityNumber ) {
-			continue;
+	const int bias = net_mpLagCompBiasMS.GetInteger();
+	const int playerRewindMS = idMath::ClampInt( 0, maxRewindMS, estimate.poseAgeMS + bias );
+
+	// Horde monster replicas ease toward the snapshot without client-side remote
+	// extrapolation, so their displayed pose age does not subtract player extrapolation.
+	const int monsterClaim = estimate.leadMS + GetMSec();
+	const int monsterCeiling = estimate.measuredMS + net_mpLagCompSlackMS.GetInteger();
+	const int monsterRewindMS = MPGameTypeHasAny( gameType, GTF_HORDE )
+		? idMath::ClampInt( 0, maxRewindMS, Min( monsterClaim, monsterCeiling ) + bias )
+		: 0;
+
+	if ( playerRewindMS <= 0 && monsterRewindMS <= 0 ) {
+		return false;
+	}
+
+	if ( playerRewindMS > 0 ) {
+		const int targetTime = time - playerRewindMS;
+
+		for ( int clientNum = 0; clientNum < MAX_CLIENTS && restoreCount < MP_LAGCOMP_MAX_RESTORE; clientNum++ ) {
+			if ( clientNum == shooter->entityNumber ) {
+				continue;
+			}
+
+			idEntity *ent = entities[ clientNum ];
+			if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+				continue;
+			}
+
+			idPlayer *player = static_cast< idPlayer * >( ent );
+			// openQ4: dead players are not valid hitscan targets, and their physics may already
+			// have been handed over to a ragdoll, so leave them alone entirely.
+			if ( player->spectating || player->health <= 0 || player->GetInstance() != shooter->GetInstance() ) {
+				continue;
+			}
+
+			mpLagCompFrame_t rewoundFrame;
+			if ( !SelectMPLagCompensationFrame( clientNum, targetTime, rewoundFrame ) ) {
+				continue;
+			}
+
+			mpLagCompRestore_t &restore = restoreState[ restoreCount ];
+			restore.entity = player;
+			restore.physics = player->GetPhysics();
+			restore.originalOrigin = restore.physics->GetOrigin();
+			restore.originalAxis = restore.physics->GetAxis();
+			restore.rewoundOrigin = rewoundFrame.origin;
+			restore.movedCombatModel = false;
+			restore.originalRenderOrigin.Zero();
+			restore.movedHeadCombatModel = false;
+			restore.originalHeadRenderOrigin.Zero();
+			restoreCount++;
+
+			restore.physics->SetOrigin( rewoundFrame.origin );
+			restore.physics->SetAxis( rewoundFrame.axis );
 		}
+	}
 
-		idEntity *ent = entities[ clientNum ];
-		if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
-			continue;
+	if ( monsterRewindMS > 0 ) {
+		const int monsterTargetTime = time - monsterRewindMS;
+
+		for ( int s = 0; s < MP_LAGCOMP_MAX_MONSTERS && restoreCount < MP_LAGCOMP_MAX_RESTORE; s++ ) {
+			idEntity *ent = mpLagCompMonsters[ s ].entity.GetEntity();
+			if ( !ent || !ent->IsType( idAI::GetClassType() ) ) {
+				continue;
+			}
+			idAI *ai = static_cast< idAI * >( ent );
+			if ( ai->health <= 0 || ai->aifl.dead || ai->IsHidden() || ai->GetInstance() != shooter->GetInstance() || ai->GetPhysics() == NULL ) {
+				continue;
+			}
+
+			mpLagCompFrame_t rewoundFrame;
+			if ( !SelectMPLagCompensationMonsterFrame( s, monsterTargetTime, rewoundFrame ) ) {
+				continue;
+			}
+
+			mpLagCompRestore_t &restore = restoreState[ restoreCount ];
+			restore.entity = ai;
+			restore.physics = ai->GetPhysics();
+			restore.originalOrigin = restore.physics->GetOrigin();
+			restore.originalAxis = restore.physics->GetAxis();
+			restore.rewoundOrigin = rewoundFrame.origin;
+			restore.movedCombatModel = false;
+			restore.originalRenderOrigin.Zero();
+			restore.movedHeadCombatModel = false;
+			restore.originalHeadRenderOrigin.Zero();
+			restoreCount++;
+
+			const idVec3 shift = rewoundFrame.origin - restore.originalOrigin;
+			restore.physics->SetOrigin( rewoundFrame.origin );
+			restore.physics->SetAxis( rewoundFrame.axis );
+
+			if ( ai->GetCombatModel() != NULL ) {
+				restore.movedCombatModel = true;
+				restore.originalRenderOrigin = ai->GetRenderEntity()->origin;
+				idVec3 rewoundHead;
+				idVec3 *rewoundHeadPtr = NULL;
+				if ( ai->GetHead() != NULL ) {
+					restore.movedHeadCombatModel = true;
+					restore.originalHeadRenderOrigin = ai->GetHead()->GetRenderEntity()->origin;
+					rewoundHead = restore.originalHeadRenderOrigin + shift;
+					rewoundHeadPtr = &rewoundHead;
+				}
+				ShiftActorCombatModel( ai, restore.originalRenderOrigin + shift, rewoundHeadPtr );
+			}
 		}
-
-		idPlayer *player = static_cast< idPlayer * >( ent );
-		// openQ4: dead players are not valid hitscan targets, and their physics may already
-		// have been handed over to a ragdoll, so leave them alone entirely.
-		if ( player->spectating || player->health <= 0 || player->GetInstance() != shooter->GetInstance() ) {
-			continue;
-		}
-
-		mpLagCompFrame_t rewoundFrame;
-		if ( !SelectMPLagCompensationFrame( clientNum, targetTime, rewoundFrame ) ) {
-			continue;
-		}
-
-		mpLagCompRestore_t &restore = restoreState[ restoreCount ];
-		restore.player = player;
-		restore.physics = player->GetPhysics();
-		restore.originalOrigin = restore.physics->GetOrigin();
-		restore.originalAxis = restore.physics->GetAxis();
-		restore.rewoundOrigin = rewoundFrame.origin;
-		restoreCount++;
-
-		restore.physics->SetOrigin( rewoundFrame.origin );
-		restore.physics->SetAxis( rewoundFrame.axis );
 	}
 
 	if ( net_mpLagCompDebug.GetInteger() > 0 ) {
-		common->DPrintf( "MPLagComp: shooter=%d lead=%dms rtt=%dms extrap=%dms (tics %d) age=%dms rewind=%dms targetTime=%d rewound=%d\n",
+		common->DPrintf( "MPLagComp: shooter=%d lead=%dms rtt=%dms extrap=%dms (tics %d) age=%dms rewind=%dms monsterRewind=%dms rewound=%d\n",
 			shooter->entityNumber, estimate.leadMS, estimate.measuredMS, estimate.extrapolationMS, estimate.advertisedTics,
-			estimate.poseAgeMS, rewindMS, targetTime, restoreCount );
+			estimate.poseAgeMS, playerRewindMS, monsterRewindMS, restoreCount );
 	}
 
 	return restoreCount > 0;
@@ -11603,23 +11849,20 @@ bool idGameLocal::BeginMPLagCompensation( const idPlayer *shooter, mpLagCompRest
 idGameLocal::EndMPLagCompensation
 ================
 */
-void idGameLocal::EndMPLagCompensation( mpLagCompRestore_t restoreState[MAX_CLIENTS], int restoreCount ) {
+void idGameLocal::EndMPLagCompensation( mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int restoreCount ) {
 	for ( int i = restoreCount - 1; i >= 0; i-- ) {
 		mpLagCompRestore_t &restore = restoreState[ i ];
-		if ( !restore.player ) {
+		if ( !restore.entity ) {
 			continue;
 		}
 
-		// openQ4: a shot that kills inside the bracket runs idPlayer::Killed ->
-		// StartRagdoll, which calls SetPhysics( &af.physicsObj ) - so the player
+		// openQ4: a shot that kills inside the bracket runs Killed ->
+		// StartRagdoll, which calls SetPhysics( &af.physicsObj ) - so the actor
 		// is no longer on the physics object we rewound.  Writing the stored
-		// player-physics origin/axis into idPhysics_AF would rotate the whole
-		// fresh corpse about body 0.  The corpse has already been placed
+		// physics origin/axis into idPhysics_AF would rotate the whole fresh
+		// corpse about body 0.  The corpse has already been placed
 		// authoritatively; there is nothing of ours left to undo.
-		// (This covers a physics-object swap only.  A teleport keeps the same
-		// idPhysics_Player, and is instead handled by the translation term below
-		// plus InvalidateMPLagCompensationHistory on the spawn path.)
-		if ( restore.player->GetPhysics() != restore.physics ) {
+		if ( restore.entity->GetPhysics() != restore.physics ) {
 			continue;
 		}
 
@@ -11627,14 +11870,21 @@ void idGameLocal::EndMPLagCompensation( mpLagCompRestore_t restoreState[MAX_CLIE
 		idVec3 translated = restore.physics->GetOrigin() - restore.rewoundOrigin;
 		restore.physics->SetOrigin( restore.originalOrigin + translated );
 		restore.physics->SetAxis( restore.originalAxis );
+
+		if ( restore.movedCombatModel && restore.entity->IsType( idActor::GetClassType() ) ) {
+			idActor *actor = static_cast< idActor * >( restore.entity );
+			idVec3 restoredHead = restore.originalHeadRenderOrigin + translated;
+			ShiftActorCombatModel( actor, restore.originalRenderOrigin + translated, restore.movedHeadCombatModel ? &restoredHead : NULL );
+		}
 	}
 }
 
 // Read the translation without consuming the entry: lightning must translate
 // all of its selected endpoints before any target is restored.
-idVec3 idGameLocal::MPLagCompensationOffset( const idEntity *hit, const mpLagCompRestore_t restoreState[MAX_CLIENTS], int restoreCount ) const {
-	for ( int i = 0; hit && i < restoreCount; i++ ) {
-		if ( restoreState[ i ].player == hit ) {
+idVec3 idGameLocal::MPLagCompensationOffset( const idEntity *hit, const mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int restoreCount ) const {
+	const idEntity *target = ResolveLagCompTargetEntity( hit );
+	for ( int i = 0; target && i < restoreCount; i++ ) {
+		if ( restoreState[ i ].entity == target ) {
 			return restoreState[ i ].originalOrigin - restoreState[ i ].rewoundOrigin;
 		}
 	}
@@ -11660,14 +11910,15 @@ idPhysics_Player never rotates it, so the rewound and original axes are the same
 no rotation to carry.
 ================
 */
-bool idGameLocal::ResolveMPLagCompensationHit( const idEntity *hit, mpLagCompRestore_t restoreState[MAX_CLIENTS], int &restoreCount, trace_t &tr, idVec3 *extraPoint ) {
-	if ( !hit ) {
+bool idGameLocal::ResolveMPLagCompensationHit( const idEntity *hit, mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int &restoreCount, trace_t &tr, idVec3 *extraPoint ) {
+	const idEntity *target = ResolveLagCompTargetEntity( hit );
+	if ( !target ) {
 		return false;
 	}
 
 	for ( int i = 0; i < restoreCount; i++ ) {
 		mpLagCompRestore_t &restore = restoreState[ i ];
-		if ( restore.player != hit ) {
+		if ( restore.entity != target ) {
 			continue;
 		}
 
@@ -11807,7 +12058,7 @@ idEntity* idGameLocal::HitScan(
 	idEntity*	ignore;
 	float		penetrate;
 	idEntity *	hitResult = NULL;
-	mpLagCompRestore_t lagCompRestore[ MAX_CLIENTS ];
+	mpLagCompRestore_t lagCompRestore[ MP_LAGCOMP_MAX_RESTORE ];
 	int			lagCompRestoreCount = 0;
 	bool		lagCompApplied = false;
 

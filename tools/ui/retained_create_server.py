@@ -139,7 +139,7 @@ SETTINGS = (
     ("knockback", "createKnockback", "#str_231973", "number", 0, 999, "#str_231123"),
     ("falldamage", "createFallDamage", "#str_231974", "number", 0, 999, "#str_231123"),
     ("weaponrespawn", "createWeaponRespawn", "#str_231975", "number", 0, 999, "#str_231123"),
-    ("preset", "createPreset", "#str_231976", "choice", 0, 11, None),
+    ("preset", "createPreset", "#str_231976", "choice", 0, 13, None),
     # The host settings later rounds added, which only the console set before
     # (the multiplayer menu tree audit, 20 November 2026): what follows a
     # finished match and whether players may queue maps (the map database's
@@ -266,7 +266,7 @@ CHOICES = {
                      "#str_200111", "#str_200112", "#str_200113", "#str_222001"), tuple(range(11))),
     # Custom, then the built-in presets in the game's order (RETAINED_CREATE_PRESETS).
     "preset": (("#str_231977", "#str_231980", "#str_231960", "#str_231962", "#str_231964", "#str_231966", "#str_231981",
-                "#str_231982", "#str_231983", "#str_231988", "#str_231984", "#str_231985"), tuple(range(12))),
+                "#str_231982", "#str_231983", "#str_231988", "#str_231984", "#str_231985", "#str_41308", "#str_41467"), tuple(range(14))),
     "maprotation": ("#str_232601", (0, 1, 2, 3)),
     "itemtimers": ("#str_232604", (0, 1, 2)),
     "spectatorlock": ("#str_232606", (0, 1, 2)),

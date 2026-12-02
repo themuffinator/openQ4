@@ -8403,7 +8403,7 @@ idEntity *rvBot::NearestHordeMonster( idPlayer *self ) const {
 	}
 	const idVec3 origin = self->GetPhysics()->GetOrigin();
 	idEntity *best = NULL;
-	float bestDistSqr = idMath::INFINITY;
+	float bestScore = idMath::INFINITY;
 	const idList<idEntity *> &monsters = botManager.GetHordeMonsters();
 	for ( int i = 0; i < monsters.Num(); i++ ) {
 		idEntity *ent = monsters[i];
@@ -8411,10 +8411,28 @@ idEntity *rvBot::NearestHordeMonster( idPlayer *self ) const {
 			 ent->GetInstance() != self->GetInstance() || IsAvoided( ent ) ) {
 			continue;
 		}
-		const float distSqr = ( ent->GetPhysics()->GetOrigin() - origin ).LengthSqr();
-		if ( distSqr < bestDistSqr ) {
+		float score = ( ent->GetPhysics()->GetOrigin() - origin ).Length();
+		bool isBoss = false;
+		if ( ent->IsType( idAI::GetClassType() ) ) {
+			const idAI *ai = static_cast< const idAI * >( ent );
+			const int marker = ai->GetHordeMarker();
+			if ( marker == idAI::HORDE_MARKER_BOSS ) {
+				score *= 0.78f;
+				isBoss = true;
+			} else if ( marker == idAI::HORDE_MARKER_CHAMPION ) {
+				score *= 0.85f;
+			}
+			if ( const_cast< idAI * >( ai )->GetEnemy() == self ) {
+				score *= 0.75f;
+			}
+		}
+		// Spread hunt assignments across teammate bots so the squad fans out
+		// across packs while still coordinating focus on an active boss.
+		const int peerHunters = botManager.CountBotsTargetingHordeMonster( ent, clientNum );
+		score += ( isBoss ? 60.0f : 220.0f ) * float( peerHunters );
+		if ( score < bestScore ) {
 			best = ent;
-			bestDistSqr = distSqr;
+			bestScore = score;
 		}
 	}
 	return best;
@@ -8490,9 +8508,10 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 
 	if ( gameLocal.time >= hordeTargetCheckTime ) {
 		hordeTargetCheckTime = gameLocal.time + 250;
-		const float sightSqr = traits.sightRange * traits.sightRange;
+		const float sightRange = traits.sightRange;
+		const float sightSqr = sightRange * sightRange;
 		idEntity *best = NULL;
-		float bestDistSqr = sightSqr;
+		float bestScore = idMath::INFINITY;
 		idVec3 bestPoint;
 		const idList<idEntity *> &monsters = botManager.GetHordeMonsters();
 		for ( int i = 0; i < monsters.Num(); i++ ) {
@@ -8503,13 +8522,34 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 			}
 			const idVec3 point = aimAt( ent );
 			const float distSqr = ( point - eye ).LengthSqr();
-			// the current target keeps a quarter of its distance as a margin
-			const float scored = ( ent == current ) ? distSqr * 0.75f : distSqr;
-			if ( scored >= bestDistSqr || !visible( ent, point ) ) {
+			if ( distSqr >= sightSqr ) {
+				continue;
+			}
+			float score = idMath::Sqrt( distSqr );
+			if ( ent == current ) {
+				score *= 0.80f;
+			}
+			bool isBoss = false;
+			if ( ent->IsType( idAI::GetClassType() ) ) {
+				const idAI *ai = static_cast< const idAI * >( ent );
+				const int marker = ai->GetHordeMarker();
+				if ( marker == idAI::HORDE_MARKER_BOSS ) {
+					score *= 0.80f;
+					isBoss = true;
+				} else if ( marker == idAI::HORDE_MARKER_CHAMPION ) {
+					score *= 0.85f;
+				}
+				if ( const_cast< idAI * >( ai )->GetEnemy() == self && score < 480.0f ) {
+					score *= 0.75f;
+				}
+			}
+			const int peerHunters = botManager.CountBotsTargetingHordeMonster( ent, clientNum );
+			score += ( isBoss ? 40.0f : 180.0f ) * float( peerHunters );
+			if ( score >= bestScore || !visible( ent, point ) ) {
 				continue;
 			}
 			best = ent;
-			bestDistSqr = scored;
+			bestScore = score;
 			bestPoint = point;
 		}
 		if ( best != NULL ) {
@@ -11571,6 +11611,27 @@ int rvBotManager::PickBotToRemove( void ) const {
 rvBotManager::RefreshWorldCache
 ================
 */
+/*
+================
+rvBotManager::CountBotsTargetingHordeMonster
+================
+*/
+int rvBotManager::CountBotsTargetingHordeMonster( const idEntity *monster, int excludeClient ) const {
+	if ( monster == NULL ) {
+		return 0;
+	}
+	int count = 0;
+	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+		if ( i == excludeClient || !bots[ i ].IsActive() ) {
+			continue;
+		}
+		if ( bots[ i ].GetHordeTarget() == monster ) {
+			count++;
+		}
+	}
+	return count;
+}
+
 void rvBotManager::RefreshWorldCache( void ) {
 	items.SetNum( 0, false );
 	hordeMonsters.SetNum( 0, false );

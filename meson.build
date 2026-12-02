@@ -305,6 +305,10 @@ if get_option('build_native_tests')
     files('tools/tests/native/HordeSwarmTest.cpp'),
     include_directories: root_include_dir, install: false)
   test('openq4-horde-swarm', horde_swarm_test, timeout: 60)
+  horde_snapshot_test = executable('openq4-horde-snapshot-test',
+    files('tools/tests/native/HordeSnapshotTest.cpp'),
+    include_directories: root_include_dir, install: false)
+  test('openq4-horde-snapshot', horde_snapshot_test, timeout: 60)
   screen_touch_core_test = executable('openq4-screen-touch-core-test',
     files('tools/tests/native/ScreenTouchCoreTest.cpp'),
     include_directories: root_include_dir, install: false)

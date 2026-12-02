@@ -1927,7 +1927,7 @@ void idAI::SetFreezeFactor ( float factor ) {
 
 	// the animation slows with the square of the chill, to a quarter, and stops when frozen solid
 	const float warmth = 1.0f - freezeFactor;
-	const float rate = IsFrozenSolid() ? AI_FROZEN_ANIM_RATE : warmth * warmth * 0.75f + 0.25f;
+	const float rate = IsFrozenSolid() ? AI_FROZEN_ANIM_RATE : ( warmth * warmth * 0.75f + 0.25f ) * hordeSpeedScale;
 	animator.SetPlaybackRateScale( rate );
 }
 

@@ -93,6 +93,12 @@ def main() -> int:
                         help="server console command run every five seconds of each wave, e.g. hordeGiveAll quad (repeatable)")
     parser.add_argument("--client-cmd", action="append", default=[], metavar="COMMAND",
                         help="client console command run before its status loop, e.g. screenshots (repeatable)")
+    parser.add_argument("--natural", action="store_true",
+                        help="do not call hordeKillAll; let bots naturally clear or lose the run")
+    parser.add_argument("--natural-seconds", type=int, default=120,
+                        help="max seconds to run under --natural before quitting")
+    parser.add_argument("--expect-outcome", choices=("win", "loss"),
+                        help="under --natural: assert that the run logged 'Horde: run won' or 'Horde: run lost'")
     parser.add_argument("--timeout", type=int, default=420)
     args = parser.parse_args()
 
@@ -114,10 +120,14 @@ def main() -> int:
     # game cvars given with --server-set are applied again once the game module has registered them
     script = [f'set {pair.partition("=")[0]} "{pair.partition("=")[2]}"' for pair in args.server_set]
     script += [f"addbot {name} 3 exact" for name in BOT_NAMES[:args.bots]] + [f"waitMsec {lead}", "echo HORDE_SMOKE_BEGIN"]
-    for _ in range(args.waves):
-        for _ in range(max(1, args.wave_seconds // 5)):
+    if args.natural:
+        for _ in range(max(1, args.natural_seconds // 5)):
             script += ["waitMsec 5000", *args.wave_cmd, "hordeStatus monsters"]
-        script += ["hordeKillAll", "waitMsec 9000", "hordeStatus"]
+    else:
+        for _ in range(args.waves):
+            for _ in range(max(1, args.wave_seconds // 5)):
+                script += ["waitMsec 5000", *args.wave_cmd, "hordeStatus monsters"]
+            script += ["hordeKillAll", "waitMsec 9000", "hordeStatus"]
     script += ["waitMsec 3000", "hordeStatus", "echo HORDE_SMOKE_END", "quit"]
     (server_save / game_dir / "horde_smoke.cfg").write_text("\n".join(script) + "\n", encoding="utf-8")
 
@@ -195,8 +205,13 @@ def main() -> int:
     if not args.client_without_awakening:
         if not any(s["entities"] > 0 for s in server_status):
             failures.append("the server never fielded a monster")
-        if len(waves) < 2:
+        if len(waves) < 2 and args.expect_outcome != "loss":
             failures.append(f"the run did not advance past one wave (waves seen: {waves})")
+    outcome = "won" if "Horde: run won at wave" in server_log else ("lost" if "Horde: run lost at wave" in server_log else "none")
+    if args.expect_outcome == "win" and outcome != "won":
+        failures.append(f"expected natural win outcome, observed {outcome!r}")
+    elif args.expect_outcome == "loss" and outcome != "lost":
+        failures.append(f"expected natural loss outcome, observed {outcome!r}")
     # monsters that are in the fight: shown, running their AI, animating
     monster_lines = re.findall(r"HORDE_MONSTER (.*)", server_log)
     active = [line for line in monster_lines if " hidden=0 " in line and not line.rstrip().endswith("legs=")
@@ -226,7 +241,9 @@ def main() -> int:
         attack_tally[kind] = {k: int(v) for k, v in (pair.split("=") for pair in fields.split())}
     navigation = re.findall(r"aasEnsure: .*", server_log)
     fielded = re.findall(r"Horde: (\d+) of (\d+) monster types can be fielded", server_log)
+    sounds_matches = [int(v) for v in re.findall(r"HORDE_STATUS .*? client=0 .*? sounds=(\d+)", server_log)]
     report = {"map": args.map_name, "awakening": bool(args.awakening_path), "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
+              "outcome": outcome, "broadcast_sounds": max(sounds_matches, default=0),
               "waves_seen": waves, "navigation": navigation, "fielded": fielded,
               "wave_plans": re.findall(r"Horde: wave \d+, .*", server_log),
               "max_server_monsters": max((s["entities"] for s in server_status), default=0),

@@ -535,6 +535,15 @@ public:
 	void			HordeRecordLofReposition( idAI *monster );
 	// openQ4 MP-26: something hit a server monster (Horde's g_hordeDebugDamage log)
 	void			MonsterDamaged( idAI *monster, idEntity *attacker, int damage, const char *damageDefName );
+	// openQ4 MP-26: Horde gameplay modifiers, economy, protection, and powerup pause
+	bool			HordePowerupsPaused( void ) const;
+	float			HordeItemRespawnScale( void ) const;
+	float			HordePlayerGravityScale( void ) const;
+	void			HordeModifyPlayerDamage( idPlayer *victim, idEntity *attacker, int &damage, int &armorSave ) const;
+	float			HordeKnockbackScale( idPlayer *victim, idEntity *attacker ) const;
+	void			HordeOnMonsterDamagedPlayer( idPlayer *victim, idAI *attacker, int damage ) const;
+	int				HordeModifyMonsterDamage( idAI *monster, idEntity *inflictor, idEntity *attacker, int damage, const char *damageDefName ) const;
+	bool			HordePlayerProtected( int clientNum ) const;
 	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL
 	rvHordeGameState *	GetHordeState( void ) const;
 
@@ -1119,7 +1128,7 @@ public:
 	int				QuadHogClient( void ) const { return quadHogClient; }
 	bool			QuadHogFragScores( idPlayer *killer, idPlayer *dead ) const;
 	// Vampiric Damage: an attacker drains the health a hit took.
-	void			ApplyVampiricDamage( idPlayer *attacker, idPlayer *victim, int damage, int healthBefore );
+	void			ApplyVampiricDamage( idPlayer *attacker, idActor *victim, int damage, int healthBefore );
 	bool			ArenaCampaignLocksPlayers( void ) const;
 	bool			ArenaCampaignAllowsFreeLook( void ) const;
 	// The local view is an Arena presentation shot rather than gameplay: the

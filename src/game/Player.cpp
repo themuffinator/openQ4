@@ -6683,6 +6683,25 @@ void idPlayer::UpdatePowerUps( void ) {
 		playWearoffSound = ( hud != NULL );
 	}
 
+	// openQ4 MP-26: pause active timed powerups between Horde waves so inter-wave
+	// celebration and countdown neither drain nor exploit them (after MMREX)
+	const bool hordePaused = gameLocal.isMultiplayer && gameLocal.mpGame.HordePowerupsPaused();
+	if ( hordePaused && gameLocal.isServer && gameLocal.msec > 0 ) {
+		const int maxTime = 0x7fffffff;
+		for ( i = 0; i < POWERUP_MAX; i++ ) {
+			if ( !( inventory.powerups & ( 1 << i ) ) ) {
+				continue;
+			}
+			if ( inventory.powerupEndTime[ i ] > gameLocal.time ) {
+				inventory.powerupEndTime[ i ] = inventory.powerupEndTime[ i ] > maxTime - gameLocal.msec
+					? maxTime : inventory.powerupEndTime[ i ] + gameLocal.msec;
+			}
+		}
+		if ( nextHealthPulse > 0 && nextHealthPulse < maxTime - gameLocal.msec ) {
+			nextHealthPulse += gameLocal.msec;
+		}
+	}
+
 	for ( i = 0; i < POWERUP_MAX; i++ ) {
 		// Do we have this powerup?
 		if ( !(inventory.powerups & ( 1 << i ) ) ) {
@@ -6730,7 +6749,7 @@ void idPlayer::UpdatePowerUps( void ) {
 	}
 
 	// Reneration regnerates faster when less than maxHealth and can regenerate up to maxHealth * 2
-	if ( gameLocal.time > nextHealthPulse ) {
+	if ( !hordePaused && gameLocal.time > nextHealthPulse ) {
 // RITUAL BEGIN
 // squirrel: health regen only applies if you have positive health
 		if( health > 0 ) {
@@ -10816,7 +10835,11 @@ idPlayer::UpdateGravity
 ==============
 */
 void idPlayer::UpdateGravity( void ) {
-	GetPhysics()->SetGravity( gameLocal.GetCurrentGravity(this) );
+	idVec3 grav = gameLocal.GetCurrentGravity( this );
+	if ( gameLocal.isMultiplayer ) {
+		grav *= gameLocal.mpGame.HordePlayerGravityScale();
+	}
+	GetPhysics()->SetGravity( grav );
 }
 // RAVEN END
 
@@ -14027,6 +14050,11 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 		}
 	}
 
+	// openQ4 MP-26: Horde rally spawn protection and Wildcard wave damage rules
+	if ( gameLocal.isMultiplayer && !gameLocal.isClient && ( damage > 0 || armorSave > 0 ) ) {
+		gameLocal.mpGame.HordeModifyPlayerDamage( this, attacker, damage, armorSave );
+	}
+
 	//
 	// determine knockback
 	//
@@ -14055,6 +14083,9 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
  			kick *= g_knockback.GetFloat() * knockback * attackerPushScale / 200.0f;
 			// openQ4: si_knockback, the server's scale over every push a player takes
 			kick *= rvMPModifiers::KnockbackScale();
+			if ( gameLocal.isMultiplayer ) {
+				kick *= gameLocal.mpGame.HordeKnockbackScale( this, attacker );
+			}
 			
 			physicsObj.SetLinearVelocity( physicsObj.GetLinearVelocity() + kick );
 			if ( gameLocal.isMultiplayer && botManager.IsBot( entityNumber ) ) {
@@ -14096,9 +14127,14 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 			entityNumber, health, damage, armorSave );
 	}
 
-	// openQ4 MP-26: Horde counts the hits its monsters land
+	// openQ4 MP-26: Horde counts the hits its monsters land and applies Wildcard pull effects
 	if ( gameLocal.isMultiplayer && !gameLocal.isClient && attacker != NULL && attacker->IsType( idAI::GetClassType() ) ) {
-		gameLocal.mpGame.MonsterHurtPlayer( static_cast< idAI * >( attacker ), this, damage + armorSave );
+		idAI *aiAttacker = static_cast< idAI * >( attacker );
+		const int totalHit = damage + armorSave;
+		if ( totalHit > 0 ) {
+			gameLocal.mpGame.MonsterHurtPlayer( aiAttacker, this, totalHit );
+			gameLocal.mpGame.HordeOnMonsterDamagedPlayer( this, aiAttacker, totalHit );
+		}
 		// a benchmark's test target counts the hit and takes none of it
 		if ( gameLocal.mpGame.HordeTestTargetActive() ) {
 			inventory.armor += armorSave;
@@ -17739,7 +17775,7 @@ is pending at a time - a different victim or a different weapon is a different
 number on the screen, so the pending one is published first.
 =============
 */
-void idPlayer::AccumulateHitFeedback( idPlayer *victim, int weapon, int damage, int hitFlags ) {
+void idPlayer::AccumulateHitFeedback( idActor *victim, int weapon, int damage, int hitFlags ) {
 	if ( gameLocal.isClient || !gameLocal.isMultiplayer || victim == NULL || damage <= 0 ) {
 		return;
 	}
@@ -17764,7 +17800,7 @@ in: the whole burst is applied from inside UpdateWeapon above this point.
 =============
 */
 void idPlayer::FlushHitFeedback( void ) {
-	idPlayer *victim = hitFeedbackVictim.GetEntity();
+	idActor *victim = hitFeedbackVictim.GetEntity();
 
 	if ( victim != NULL && hitFeedbackDamage > 0 ) {
 		rvDamageNumbers::ServerSend( victim, this, hitFeedbackWeapon, hitFeedbackDamage, hitFeedbackFlags );
