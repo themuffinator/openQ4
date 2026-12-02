@@ -3633,6 +3633,7 @@ void idPlayer::RevokeWarmupArsenal( void ) {
 	inventory.weapons = warmupArsenalRestoreWeapons;
 	warmupArsenalRestoreWeapons = 0;
 	warmupArsenalGranted = false;
+	memset( inventory.clip, -1, sizeof( inventory.clip ) );
 	CacheWeapons();
 	// The warmup weapon may no longer be held, so make sure something valid is
 	// in hand rather than leaving the view model on a revoked slot.
@@ -3961,9 +3962,18 @@ void idPlayer::SpawnToPoint( const idVec3 &spawn_origin, const idAngles &spawn_a
 				warmupArsenalRestoreWeapons = inventory.weapons;
 				warmupArsenalGranted = true;
 			}
+			// Refill magazines too so warmup spawns never inherit part-empty clips
+			// from a prior life, and give practice armor during WARMUP (not COUNTDOWN).
+			memset( inventory.clip, -1, sizeof( inventory.clip ) );
 			inventory.weapons |= gameLocal.mpGame.GetMapWeaponMask();
 			CacheWeapons();
 			GiveStuffToPlayer( this, "ammo", "" );
+			if ( mpState == WARMUP && !instagib && !MPGameTypeHasAny( gameLocal.gameType, GTF_FULLARSENAL ) ) {
+				const int warmupArmor = Min( 100, inventory.maxarmor );
+				if ( inventory.armor < warmupArmor ) {
+					inventory.armor = warmupArmor;
+				}
+			}
 		}
 	}
 
@@ -14143,6 +14153,13 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	}
 
 	if ( damageDef->dict.GetBool( "ignore_player" ) ) {
+		return;
+	}
+	// openQ4: MMREX-style non-combative countdown/review: block combat and
+	// splash damage while still allowing spawn telefrags to clear overlaps.
+	if ( gameLocal.isMultiplayer && gameLocal.mpGame.GetGameState() != NULL &&
+		gameLocal.mpGame.GetGameState()->CombatDisabled() &&
+		!damageDef->dict.GetBool( "telefrag" ) ) {
 		return;
 	}
 	// Killed() runs synchronously below, so publish the current cause before lethal damage can

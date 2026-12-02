@@ -314,6 +314,11 @@
 	"#str_41477"	"CEHENNEMİ YAŞATIN!"
 	"#str_41478"	"Oyuncuların hazır olması bekleniyor"
 	"#str_41479"	"Hazırlığı iptal etmek için %s tuşuna bas"
+	"#str_41480"	"Takımlar dengesiz"
+	"#str_41481"	"Geri sayım iptal edildi: takımlar dengesiz"
+	"#str_41482"	"Geri sayım iptal edildi: yeterli oyuncu yok"
+	"#str_41483"	"Geri sayım iptal edildi: oyuncular artık hazır değil"
+	"#str_41484"	"Oyuncuların hazır olması bekleniyor (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"RAUNT"

@@ -626,6 +626,7 @@ extern idCVar	si_warmupReadyPercentage;
 extern idCVar	si_teamSizeMin;
 extern idCVar	si_teamForcePresent;
 extern idCVar	si_warmupWeapons;
+extern idCVar	si_allowNoHumans;
 extern idCVar	si_instagib;
 extern idCVar	si_quadHog;
 extern idCVar	si_vampiric;

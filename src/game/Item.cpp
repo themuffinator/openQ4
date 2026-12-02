@@ -922,6 +922,11 @@ idItem::Pickup
 ================
 */
 bool idItem::Pickup( idPlayer *player ) {
+	if ( gameLocal.isMultiplayer && spawnArgs.GetInt( "givenToPlayer", "-1" ) == -1 &&
+		gameLocal.mpGame.GetGameState() != NULL && gameLocal.mpGame.GetGameState()->PickupsDisabled() ) {
+		return false;
+	}
+
 	//dropped weapon?
 	bool dropped = spawnArgs.GetBool( "dropped" );
 
@@ -2456,6 +2461,10 @@ rvItemCTFFlag::Pickup
 ================
 */
 bool rvItemCTFFlag::Pickup( idPlayer *player ) {
+	if ( gameLocal.isMultiplayer && gameLocal.mpGame.GetGameState() != NULL &&
+		gameLocal.mpGame.GetGameState()->PickupsDisabled() ) {
+		return false;
+	}
 	if( gameLocal.isClient ) {
 		// no client-side CTF flag prediction
 		return false;

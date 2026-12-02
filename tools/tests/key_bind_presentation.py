@@ -706,6 +706,9 @@ def validate_bind_menu_and_spectator_consumers() -> None:
         require(update_hud, 'KeysFromBindingForPrompt( "_impulse14" )', f"{tree} emphasized previous-player binding")
         require(update_hud, 'KeysFromBindingForPrompt( "_impulse15" )', f"{tree} emphasized next-player binding")
         require(update_hud, 'SetStateString( "spectatetext1"', f"{tree} spectator HUD publication")
+        require(update_hud, 'SetStateString( "oq4_key_ready_hold"', f"{tree} retained HUD ready chord hold key")
+        require(update_hud, 'SetStateString( "oq4_key_ready"', f"{tree} retained HUD ready primary key")
+        require(update_hud, 'MPSplitReadyBindingPrompt(', f"{tree} retained HUD ready chord splitting")
         reject(update_hud, 'KeysFromBinding( "_attack" )', f"{tree} non-emphasized spectator attack binding")
 
         all_ready = body_of(multiplayer_source, "bool idMultiplayerGame::AllPlayersReady(", str(multiplayer))

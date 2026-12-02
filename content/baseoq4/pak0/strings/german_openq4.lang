@@ -314,6 +314,11 @@
 	"#str_41477"	"MACHT IHNEN DIE HÖLLE HEISS!"
 	"#str_41478"	"Warte auf Bereitschaft der Spieler"
 	"#str_41479"	"Drücke %s, um nicht bereit zu sein"
+	"#str_41480"	"Teams sind unausgeglichen"
+	"#str_41481"	"Countdown abgebrochen: Teams sind unausgeglichen"
+	"#str_41482"	"Countdown abgebrochen: nicht genug Spieler"
+	"#str_41483"	"Countdown abgebrochen: Spieler sind nicht mehr bereit"
+	"#str_41484"	"Warten auf bereite Spieler (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"RUNDE"

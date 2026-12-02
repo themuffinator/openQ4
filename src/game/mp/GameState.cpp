@@ -8,6 +8,7 @@
 #pragma hdrstop
 
 #include "GameState.h"
+#include "../Projectile.h"
 
 static const int ARENA_CAMPAIGN_ENTRANCE_MIN_MSEC = 3000;
 
@@ -313,6 +314,7 @@ void rvGameState::GameStateChanged( void ) {
 				player->GUIMainNotice( "" );
 			} else if( gameLocal.gameType != GAME_TOURNEY ) {
 				player->GUIMainNotice( gameLocal.mpGame.BuildCountdownBanner().c_str(), true );
+				player->GUIFragNotice( "" );
 			}
 			soundSystem->SetActiveSoundWorld(true);
 			if( gameLocal.gameType != GAME_TOURNEY && previousGameState->currentState != INACTIVE ) {
@@ -625,12 +627,15 @@ void rvGameState::Run( void ) {
 
 				NewState( WARMUP );
 
-				// put everyone back in from endgame spectate
+				// put everyone back in from endgame spectate and clear stale ready
+				// flags for the fresh warmup (MMREX UnReadyAll).
 				for ( int i = 0; i < gameLocal.numClients; i++ ) {
 					idEntity *ent = gameLocal.entities[ i ];
 					if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
-						if ( !static_cast< idPlayer * >( ent )->wantSpectate ) {
-							gameLocal.mpGame.CheckRespawns( static_cast<idPlayer *>( ent ) );
+						idPlayer *p = static_cast< idPlayer * >( ent );
+						p->SetReady( false );
+						if ( !p->wantSpectate ) {
+							gameLocal.mpGame.CheckRespawns( p );
 						}
 					}
 				}
@@ -682,6 +687,7 @@ void rvGameState::Run( void ) {
 			break;
 		}
 		case COUNTDOWN: {
+			gameLocal.mpGame.UpdateMatchCountdownQualification();
 			break;
 		}
 		case GAMEON: {
@@ -722,6 +728,7 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 			nextState = INACTIVE;
 			nextStateTime = 0;
 			fragLimitTimeout = 0;
+			gameLocal.mpGame.ResetCountdownCancelGrace();
 			//	asalmon: start the stat manager as soon as the game starts
 			statManager->Init();
 			statManager->BeginGame();
@@ -766,11 +773,37 @@ bool rvGameState::NewState( mpGameState_t newState ) {
 			// caller and cannot be the sole place that schedules live play.
 			nextState = GAMEON;
 			nextStateTime = gameLocal.time + 1000 * gameLocal.serverInfo.GetInt( "si_countDown" );
+			// openQ4: MMREX-style non-combative countdown. Clear stray warmup
+			// projectiles so nothing detonates after weapons lock, revive any
+			// dead players cleanly, and restore living fighters to full health.
+			if ( nextStateTime > gameLocal.time ) {
+				for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+					if ( ent->IsType( idProjectile::GetClassType() ) ) {
+						ent->PostEventMS( &EV_Remove, 0 );
+					}
+				}
+				for ( i = 0; i < gameLocal.numClients; i++ ) {
+					idEntity *ent = gameLocal.entities[ i ];
+					if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+						continue;
+					}
+					idPlayer *p = static_cast<idPlayer *>( ent );
+					if ( p->wantSpectate ) {
+						continue;
+					}
+					if ( p->health <= 0 ) {
+						p->forceRespawn = true;
+					} else if ( p->health < p->inventory.maxHealth ) {
+						p->health = p->inventory.maxHealth;
+					}
+				}
+			}
 			break;
 		}
 		case GAMEON: {
 			// allow damage in warmup
 			fragLimitTimeout = 0;
+			gameLocal.mpGame.ResetCountdownCancelGrace();
 			//gameLocal.mpGame.EnableDamage( true );
 			gameLocal.LocalMapRestart();
 // RITUAL BEGIN
@@ -1105,7 +1138,31 @@ rvGameState::WeaponsLocked
 ================
 */
 bool rvGameState::WeaponsLocked( void ) const {
+	if ( currentState == COUNTDOWN || currentState == GAMEREVIEW || currentState == NEXTGAME ) {
+		return true;
+	}
 	return gameLocal.mpGame.ArenaCampaignLocksPlayers();
+}
+
+/*
+================
+rvGameState::CombatDisabled
+================
+*/
+bool rvGameState::CombatDisabled( void ) const {
+	return WeaponsLocked();
+}
+
+/*
+================
+rvGameState::PickupsDisabled
+================
+*/
+bool rvGameState::PickupsDisabled( void ) const {
+	if ( gameLocal.mpGame.ArenaCampaignLocksPlayers() ) {
+		return true;
+	}
+	return currentState == COUNTDOWN || currentState == GAMEREVIEW || currentState == NEXTGAME;
 }
 // openQ4 END
 

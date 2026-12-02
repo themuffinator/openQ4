@@ -31,6 +31,13 @@ NEW_STRING_IDS = (
     "#str_41341",
     "#str_41342",
     "#str_41343",
+    "#str_41478",
+    "#str_41479",
+    "#str_41480",
+    "#str_41481",
+    "#str_41482",
+    "#str_41483",
+    "#str_41484",
 )
 FORMAT_SPEC_RE = re.compile(r"%(?:[-+0 #]*\d*(?:\.\d+)?[hlL]*)([diuoxXfFeEgGaAcspn%])")
 ENTRY_RE = re.compile(r'^\s*"(?P<id>#str_\d+)"\s+"(?P<value>.*)"\s*$')
@@ -269,6 +276,23 @@ def check_overtime_deadzone_rounds_and_audio() -> None:
     require("rvStatManager::ResetKillStreak( playerClientNum );" in death_reg, "rvStatDeath resets Rampage streak on death")
     recv_iga = function_body(stat_mgr, "void rvStatManager::ReceiveInGameAward(")
     require("award == IGA_RAMPAGE" in recv_iga, "ReceiveInGameAward broadcasts Rampage announcer cue in the arena")
+
+    # MMREX-inspired non-combative countdowns and match qualifying gates.
+    weapons_locked = function_body(state, "bool rvGameState::WeaponsLocked(")
+    require("currentState == COUNTDOWN" in weapons_locked, "pre-match COUNTDOWN locks weapons")
+    pickups_disabled = function_body(state, "bool rvGameState::PickupsDisabled(")
+    require("currentState == COUNTDOWN" in pickups_disabled, "pre-match COUNTDOWN disables world pickups")
+    player = read("src/game/Player.cpp")
+    dmg = function_body(player, "void idPlayer::Damage(")
+    require("CombatDisabled()" in dmg, "non-combative countdown blocks player damage")
+    item = read("src/game/Item.cpp")
+    pickup = function_body(item, "bool idItem::Pickup(")
+    require("PickupsDisabled()" in pickup, "non-combative countdown blocks item pickups")
+    qual = function_body(mp, "void idMultiplayerGame::UpdateMatchCountdownQualification(")
+    require(
+        "TeamsImbalancedForMatchStart( team )" in qual and '"#str_41481"' in qual and '"#str_41482"' in qual and '"#str_41483"' in qual,
+        "countdown qualification cancels on team imbalance, roster shortfall, or lost readiness",
+    )
 
 
 def main() -> None:

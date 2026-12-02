@@ -920,7 +920,8 @@ def center_column(doc: HudDocument) -> dict:
     follow card instead of the stock lines, and the countdown is the timer's."""
     declare(doc, {"frag_notice_text": "", "frag_notice_persist": False, "main_notice_text": "", "main_notice_persist": False,
                   "oq4_rank_notice_text": "", "oq4_rank_notice_pre": "", "oq4_rank_notice_lead": "", "oq4_rank_notice_post": "",
-                  "spectatetext1": "", "oq4_warmup_status": "", "oq4_warmup_ready": "", "oq4_warmup_is_ready": False,
+                  "spectatetext1": "", "oq4_warmup_status": "", "oq4_warmup_ready": "", "oq4_warmup_ready_pre": "",
+                  "oq4_warmup_ready_post": "", "oq4_key_ready_hold": "", "oq4_key_ready": "", "oq4_warmup_is_ready": False,
                   "oq4_spectating": False, "oq4.frag": False, "oq4.main": False, "oq4.award": False,
                   "ig_awards": 0, "ig_award": "", "ig_award_num": "", "arena_hudHidden": False, "oq4_begins_text": ""})
 
@@ -950,25 +951,52 @@ def center_column(doc: HudDocument) -> dict:
     doc.bind("begins.display", "begins", "display", sel(AND(op("!=", S("oq4_begins_text"), ""), NOT(shot)), "flex", "none"))
     # Warm-up (Quake Live style): top status line in neutral light text, and
     # ready action prompt directly underneath in red (not ready) or green (ready),
-    # showing the active readyup/_impulse17 keybind cleanly without clipping.
+    # rendering the active ready binding with graphical keycap / mouse / controller
+    # glyphs (including two-button controller chords such as View + A).
     warm_status_expr = sel(op("!=", S("oq4_warmup_status"), ""), S("oq4_warmup_status"), S("spectatetext1"))
     warm = notice("warm", 12.5, [bound_label(doc, "warm-text", warm_status_expr, 12.5, WHITE, line=12.5 * 1.35,
                                              **{"opacity": num(1)})])
     doc.bind("warm.display", "warm", "display", sel(AND(op("==", S("oq4_state"), 1), NOT(S("oq4_spectating")),
                                                        op("!=", warm_status_expr, ""), op("!=", S("gametype"), 2), NOT(shot)),
                                                    "flex", "none"))
+    ready_colour = colour_of([(S("oq4_warmup_is_ready"), rgb("#54E064"))], rgb("#FF5242"))
+    warm_ready_hold = glyph_chip(doc, "warm-ready-hold", S("oq4_key_ready_hold"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
+    warm_ready_key = glyph_chip(doc, "warm-ready-key", S("oq4_key_ready"), h=13, size=7.6, cut=3, pad=(4, 3), gap=0)
+    # Icon-only controller/mouse glyphs (View, Cross/Circle/Square/Triangle, LMB/RMB,
+    # D-pad, etc.) have an empty label string and a non-zero .glyph kind. Check both
+    # so every input device stays visible.
+    has_ready_key = OR(op("!=", S("oq4_key_ready"), ""), op("!=", S("oq4_key_ready.glyph"), 0))
+    has_ready_hold = AND(has_ready_key, OR(op("!=", S("oq4_key_ready_hold"), ""), op("!=", S("oq4_key_ready_hold.glyph"), 0)))
+    warm_ready_pre = bound_label(doc, "warm-ready-pre", S("oq4_warmup_ready_pre"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
+                                 **{"display": ui.keyword("none"), "margin-right": ui.length(u(4))})
+    doc.bind("warm-ready-pre.color", "warm-ready-pre", "color", ready_colour)
+    doc.show("warm-ready-pre", AND(has_ready_key, op("!=", S("oq4_warmup_ready_pre"), "")))
+    warm_ready_hold["properties"]["display"] = ui.keyword("none")
+    doc.bind("warm-ready-hold.display", warm_ready_hold["id"], "display", sel(has_ready_hold, "flex", "none"))
+    warm_ready_plus = label("warm-ready-plus", PLUS, 10.5, rgb("#FF5242"), line=11.5 * 1.35,
+                            **{"display": ui.keyword("none"), "margin-left": ui.length(u(3)), "margin-right": ui.length(u(3))})
+    doc.bind("warm-ready-plus.color", "warm-ready-plus", "color", ready_colour)
+    doc.show("warm-ready-plus", has_ready_hold)
+    warm_ready_key["properties"]["display"] = ui.keyword("none")
+    doc.bind("warm-ready-key.display", warm_ready_key["id"], "display", sel(has_ready_key, "flex", "none"))
+    warm_ready_post = bound_label(doc, "warm-ready-post", S("oq4_warmup_ready_post"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
+                                  **{"display": ui.keyword("none"), "margin-left": ui.length(u(4))})
+    doc.bind("warm-ready-post.color", "warm-ready-post", "color", ready_colour)
+    doc.show("warm-ready-post", AND(has_ready_key, op("!=", S("oq4_warmup_ready_post"), "")))
     warm_ready_label = bound_label(doc, "warm-ready-text", S("oq4_warmup_ready"), 11.5, rgb("#FF5242"), line=11.5 * 1.35,
-                                   **{"opacity": num(1)})
-    doc.bind("warm-ready-text.color", "warm-ready-text", "color",
-             colour_of([(S("oq4_warmup_is_ready"), rgb("#54E064"))], rgb("#FF5242")))
-    warm_ready = notice("warm-ready", 11.5, [warm_ready_label])
+                                   **{"display": ui.keyword("none")})
+    doc.bind("warm-ready-text.color", "warm-ready-text", "color", ready_colour)
+    doc.show("warm-ready-text", AND(NOT(has_ready_key), op("!=", S("oq4_warmup_ready"), "")))
+    warm_ready_row = flex_row("warm-ready-row", [warm_ready_pre, warm_ready_hold, warm_ready_plus, warm_ready_key,
+                                                 warm_ready_post, warm_ready_label], **{"opacity": num(1)})
+    warm_ready = notice("warm-ready", 12.2, [warm_ready_row])
     doc.bind("warm-ready.display", "warm-ready", "display",
              sel(AND(op("==", S("oq4_state"), 1), NOT(S("oq4_spectating")),
-                     op("!=", S("oq4_warmup_ready"), ""), op("!=", S("gametype"), 2), NOT(shot)),
+                     OR(has_ready_key, op("!=", S("oq4_warmup_ready"), "")), NOT(shot)),
                  "flex", "none"))
     doc.timeline("warm-breathe", 900, [
         tr("warm-text", "opacity", [(0, num(1)), (495, num(0.69)), (504, num(0.5)), (603, num(1)), (900, num(1))]),
-        tr("warm-ready-text", "opacity", [(0, num(1)), (495, num(0.76)), (504, num(0.62)), (603, num(1)), (900, num(1))]),
+        tr("warm-ready-row", "opacity", [(0, num(1)), (495, num(0.76)), (504, num(0.62)), (603, num(1)), (900, num(1))]),
     ], iterations=0)
     # Awards: the earned medal once per time earned (up to nine), else one and a count.
     medals = []

@@ -133,6 +133,10 @@ public:
 	void			RecordLofReposition( idAI *monster );
 	// waves start here (si_hordeStartWave) instead of at 1
 	virtual int		FirstRoundNumber( void ) const;
+	// openQ4: Horde keeps pre-match COUNTDOWN non-combative, while allowing
+	// fighters to move, pick up supplies, and ready their weapons between waves.
+	virtual bool	WeaponsLocked( void ) const { return rvGameState::WeaponsLocked(); }
+	virtual bool	PickupsDisabled( void ) const { return rvGameState::PickupsDisabled(); }
 	// this wave: times monsters hurt a fighter, the damage, and how many
 	// monster kinds (each boss counted as one) landed a hit
 	int				GetFighterHits( void ) const		{ return fighterHits; }

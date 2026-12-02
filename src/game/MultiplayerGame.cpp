@@ -6712,6 +6712,8 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 		( request.opcode == MP_MATCH_OP_FORCE_READY ||
 			request.opcode == MP_MATCH_OP_FORFEIT || request.opcode == MP_MATCH_OP_ABORT ||
 			request.opcode == MP_MATCH_OP_READY_SET ) ) {
+		const bool cancelledCountdown = ( gameState->GetMPGameState() == COUNTDOWN &&
+			matchSession.GetPhase() == WARMUP );
 		const mpMatchTransitionView &transition = matchSession.GetLastTransition();
 		int forfeitingSide = MP_MATCH_SIDE_NONE;
 		if ( request.opcode == MP_MATCH_OP_FORFEIT && request.hasTeamTarget &&
@@ -6732,6 +6734,12 @@ void idMultiplayerGame::ApplyMatchOperationLegacyMirror( int clientNum,
 		if ( matchSession.GetPhase() == WARMUP ) {
 			gameState->SetNextMPGameState( INACTIVE );
 			gameState->SetNextMPGameStateTime( 0 );
+			if ( cancelledCountdown && request.opcode == MP_MATCH_OP_READY_SET ) {
+				gameLocal.ServerSendChatMessage( -1, "server", "#str_41483" );
+				if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+					localPlayer->GUIFragNotice( common->GetLocalizedString( "#str_41483" ) );
+				}
+			}
 		}
 		// openQ4 MP-12 (match commands): a casual forfeit by command says who
 		// won; one by a side emptying is announced where it is decided
@@ -8140,6 +8148,13 @@ bool idMultiplayerGame::ConfigureMatchSessionForRules( mpMatchSession &session,
 		policy.botPolicy = rules.GetBool( MP_RULE_BOTS_CAN_READY ) ?
 			MP_MATCH_BOTS_COUNT_AS_READY : MP_MATCH_BOTS_EXCLUDED;
 		policy.minimumActiveHumans = rules.GetInteger( MP_RULE_MIN_ACTIVE_HUMANS );
+		if ( !rules.GetBool( MP_RULE_MANAGED_MATCH ) && !IsArenaCampaignMatch() &&
+			gameLocal.serverInfo.GetBool( "si_allowNoHumans" ) ) {
+			// openQ4: MMREX g_dm_allow_no_humans parity — permit bot-only matches
+			// to qualify when si_allowNoHumans is enabled while keeping humans in
+			// charge of ready-up whenever any human is playing.
+			policy.minimumActiveHumans = 0;
+		}
 		policy.minimumActiveParticipants = rules.GetInteger( MP_RULE_MIN_ACTIVE_PLAYERS );
 		if ( !rules.GetBool( MP_RULE_MANAGED_MATCH ) && !rules.GetBool( MP_RULE_WARMUP_ENABLED ) ) {
 			// si_minPlayers is a warmup requirement; warmup-free practice keeps
@@ -8588,9 +8603,27 @@ void idMultiplayerGame::ReconcileGameplayPhaseAfterMatchMutation( void ) {
 		matchSession.GetPhase() != WARMUP ) {
 		return;
 	}
+	const mpMatchTransitionView &transition = matchSession.GetLastTransition();
+	const char *reasonToken = "#str_41483";
+	int team[ TEAM_MAX ] = { 0, 0 };
+	NumActualClients( false, team );
+	if ( TeamsImbalancedForMatchStart( team ) ) {
+		reasonToken = "#str_41481";
+	} else if ( transition.reason == MP_MATCH_TRANSITION_REQUIRED_PLAYER_LOST ||
+		( matchSession.EvaluateReadiness().blockers &
+			( MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_HUMANS ) |
+			  MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_PARTICIPANTS ) |
+			  MPMatchReadinessBlockerBit( MP_MATCH_BLOCKER_INSUFFICIENT_ACTIVE_CONTESTANTS_PER_SIDE ) ) ) != 0 ) {
+		reasonToken = "#str_41482";
+	}
+	countdownCancelGraceTime = 0;
 	gameState->NewState( WARMUP );
 	gameState->SetNextMPGameState( INACTIVE );
 	gameState->SetNextMPGameStateTime( 0 );
+	gameLocal.ServerSendChatMessage( -1, "server", reasonToken );
+	if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+		localPlayer->GUIFragNotice( common->GetLocalizedString( reasonToken ) );
+	}
 }
 
 /*
@@ -10388,9 +10421,41 @@ bool idMultiplayerGame::CanCommitMatchPhaseTransition( mpGameState_t newState ) 
 	return true;
 }
 
+bool idMultiplayerGame::TeamsImbalancedForMatchStart( const int teamCounts[ TEAM_MAX ] ) const {
+	if ( !gameLocal.IsTeamGame() || MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) ||
+		IsArenaCampaignMatch() ) {
+		return false;
+	}
+	if ( !gameLocal.serverInfo.GetBool( "si_autobalance" ) ) {
+		return false;
+	}
+	return idMath::Abs( teamCounts[ TEAM_MARINE ] - teamCounts[ TEAM_STROGG ] ) > 1;
+}
+
 bool idMultiplayerGame::CanEnterMatchCountdown( void ) const {
 	if ( !matchSessionOperational ) {
 		return false;
+	}
+
+	if ( !IsManagedMatch() && !IsArenaCampaignMatch() &&
+		gameLocal.serverInfo.GetBool( "si_warmup" ) &&
+		gameLocal.IsTeamGame() && !MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) &&
+		gameLocal.serverInfo.GetBool( "si_autobalance" ) ) {
+		int teamCounts[ TEAM_MAX ] = { 0, 0 };
+		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+			const idEntity *ent = gameLocal.entities[ i ];
+			if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+				continue;
+			}
+			const idPlayer *p = static_cast<const idPlayer *>( ent );
+			if ( p->wantSpectate || p->team < 0 || p->team >= TEAM_MAX ) {
+				continue;
+			}
+			teamCounts[ p->team ]++;
+		}
+		if ( TeamsImbalancedForMatchStart( teamCounts ) ) {
+			return false;
+		}
 	}
 
 	const mpSeriesState_t seriesState = matchSeries.GetState();
@@ -10398,6 +10463,115 @@ bool idMultiplayerGame::CanEnterMatchCountdown( void ) const {
 		seriesState != MP_SERIES_COMPLETE && seriesState != MP_SERIES_CANCELLED;
 	return gameLocal.gameType != GAME_DUEL || !liveSeries ||
 		!matchSeriesNeedsBindingRecovery;
+}
+
+void idMultiplayerGame::CancelMatchCountdown( const char *localizedReason ) {
+	if ( gameLocal.isClient || gameState == NULL || gameState->GetMPGameState() != COUNTDOWN ) {
+		return;
+	}
+	countdownCancelGraceTime = 0;
+	SynchronizeAllMatchParticipants();
+	if ( gameState->NewState( WARMUP ) ) {
+		gameState->SetNextMPGameState( INACTIVE );
+		gameState->SetNextMPGameStateTime( 0 );
+		if ( localizedReason != NULL && localizedReason[ 0 ] != '\0' ) {
+			gameLocal.ServerSendChatMessage( -1, "server", localizedReason );
+			if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+				localPlayer->GUIFragNotice( common->GetLocalizedString( localizedReason ) );
+			}
+		}
+	}
+}
+
+void idMultiplayerGame::UpdateMatchCountdownQualification( void ) {
+	if ( gameLocal.isClient || IsArenaCampaignMatch() || IsManagedMatch() ||
+		gameState == NULL || gameState->GetMPGameState() != COUNTDOWN ) {
+		countdownCancelGraceTime = 0;
+		return;
+	}
+	// Do not cancel a zero-length si_warmup 0 pass-through countdown.
+	if ( !gameLocal.serverInfo.GetBool( "si_warmup" ) ||
+		gameState->GetNextMPGameStateTime() <= gameLocal.time ) {
+		countdownCancelGraceTime = 0;
+		return;
+	}
+
+	int team[ TEAM_MAX ] = { 0, 0 };
+	int numClients = NumActualClients( false, team );
+	if ( gameLocal.gameType == GAME_DUEL ) {
+		numClients = 0;
+		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+			idEntity *ent = gameLocal.entities[ i ];
+			if ( ent && ent->IsType( idPlayer::GetClassType() ) ) {
+				idPlayer *p = static_cast<idPlayer *>( ent );
+				if ( IsRankedParticipant( p ) ) {
+					++numClients;
+				}
+			}
+		}
+	}
+
+	// MMREX: team imbalance aborts the countdown immediately.
+	if ( TeamsImbalancedForMatchStart( team ) ) {
+		CancelMatchCountdown( "#str_41481" );
+		return;
+	}
+
+	const int minClients = gameLocal.gameType == GAME_DUEL ? 2 :
+		Max( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ? 1 : 2,
+			gameLocal.serverInfo.GetInt( "si_minPlayers" ) );
+	bool rosterShort = ( numClients < minClients );
+	if ( !rosterShort && gameLocal.IsTeamGame() && !MPGameTypeHasAny( gameLocal.gameType, GTF_TEAMSWAP ) ) {
+		const int teamSizeMin = Max( 1, gameLocal.serverInfo.GetInt( "si_teamSizeMin" ) );
+		const bool forcePresent = gameLocal.serverInfo.GetBool( "si_teamForcePresent" );
+		if ( !team[ TEAM_MARINE ] || !team[ TEAM_STROGG ] ||
+			( team[ TEAM_MARINE ] < teamSizeMin && ( forcePresent || team[ TEAM_STROGG ] < teamSizeMin ) ) ||
+			( team[ TEAM_STROGG ] < teamSizeMin && ( forcePresent || team[ TEAM_MARINE ] < teamSizeMin ) ) ) {
+			rosterShort = true;
+		}
+	}
+	if ( !rosterShort && !gameLocal.serverInfo.GetBool( "si_allowNoHumans" ) ) {
+		int activeHumans = 0;
+		for ( int i = 0; i < gameLocal.numClients; ++i ) {
+			idEntity *ent = gameLocal.entities[ i ];
+			if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
+				continue;
+			}
+			idPlayer *p = static_cast<idPlayer *>( ent );
+			if ( gameLocal.gameType == GAME_DUEL && !IsRankedParticipant( p ) ) {
+				continue;
+			}
+			if ( MPIsHumanMatchParticipant( p ) && CanPlay( p ) ) {
+				++activeHumans;
+			}
+		}
+		if ( activeHumans == 0 ) {
+			rosterShort = true;
+		}
+	}
+
+	// MMREX: 300ms grace delay on population shortfalls so momentary bot fills
+	// or rapid re-joins do not flap the countdown.
+	if ( rosterShort ) {
+		if ( countdownCancelGraceTime == 0 ) {
+			countdownCancelGraceTime = gameLocal.time + 300;
+			return;
+		}
+		if ( gameLocal.time >= countdownCancelGraceTime ) {
+			CancelMatchCountdown( "#str_41482" );
+		}
+		return;
+	}
+	countdownCancelGraceTime = 0;
+
+	// If ready-up is enabled and the countdown was not referee-forced, cancel
+	// immediately if readiness falls below the threshold (for example a new
+	// human joins or someone unreadies).
+	if ( gameLocal.serverInfo.GetBool( "si_useReady" ) &&
+		matchSession.GetLastTransition().reason != MP_MATCH_TRANSITION_REFEREE_FORCE_READY &&
+		!AllPlayersReady() ) {
+		CancelMatchCountdown( "#str_41483" );
+	}
 }
 
 bool idMultiplayerGame::CommitMatchPhaseTransition( mpGameState_t newState ) {
@@ -10881,6 +11055,7 @@ void idMultiplayerGame::Reset() {
 	lastReadyToggleTime = -1;
 	readyPlayerCount = 0;
 	eligiblePlayerCount = 0;
+	countdownCancelGraceTime = 0;
 
 	cvarSystem->SetCVarBool( "s_voiceChatTest", false );
 }
@@ -10961,6 +11136,7 @@ idMultiplayerGame::Clear
 void idMultiplayerGame::Clear() {
 	ResetVoiceState();
 	ResetReviewAdvance();
+	countdownCancelGraceTime = 0;
 
 	int		i;
 	UpdateArenaSoundPause( false );
@@ -12855,6 +13031,63 @@ static const char *MPReadyBindingKeys( bool isReady, bool forPrompt ) {
 
 /*
 ================
+MPSplitReadyBindingPrompt
+
+openQ4: separate a compact binding prompt into optional held-context button and
+primary button so the retained HUD can draw two graphical chips joined by "+"
+for controller chords (for example View + A) while keeping single keyboard,
+mouse, controller, and unbound prompts on the primary chip.
+================
+*/
+static void MPSplitReadyBindingPrompt( const char *keys, idStr &holdKey, idStr &actionKey ) {
+	holdKey.Clear();
+	actionKey.Clear();
+	if ( keys == NULL || keys[ 0 ] == '\0' ) {
+		return;
+	}
+	idStr text( keys );
+	const int plusPos = text.Find( " + " );
+	if ( plusPos > 0 && plusPos + 3 < text.Length() ) {
+		holdKey = text.Left( plusPos );
+		actionKey = text.Mid( plusPos + 3, text.Length() - plusPos - 3 );
+		holdKey.StripLeading( ' ' );
+		holdKey.StripTrailing( ' ' );
+		actionKey.StripLeading( ' ' );
+		actionKey.StripTrailing( ' ' );
+		return;
+	}
+	actionKey = text;
+}
+
+/*
+================
+MPSplitFormatAroundStringToken
+
+Split a localized format string containing a single %s placeholder into trimmed
+prefix and suffix fragments so a graphical keybind chip can sit in the exact
+localized word-order slot.
+================
+*/
+static void MPSplitFormatAroundStringToken( const char *fmt, idStr &pre, idStr &post ) {
+	pre.Clear();
+	post.Clear();
+	if ( fmt == NULL || fmt[ 0 ] == '\0' ) {
+		return;
+	}
+	idStr text( fmt );
+	const int slot = text.Find( "%s" );
+	if ( slot < 0 ) {
+		pre = text;
+		return;
+	}
+	pre = text.Left( slot );
+	post = text.Mid( slot + 2, text.Length() - slot - 2 );
+	pre.StripTrailing( ' ' );
+	post.StripLeading( ' ' );
+}
+
+/*
+================
 idMultiplayerGame::AllPlayersReady
 ================
 */
@@ -12937,6 +13170,15 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 
 			return false;
 		}
+
+		// openQ4: MMREX team-balance qualifying gate — when si_autobalance is
+		// active, do not leave warmup while teams differ by more than one player.
+		if ( TeamsImbalancedForMatchStart( team ) ) {
+			if ( reason ) {
+				*reason = common->GetLocalizedString( "#str_41480" );
+			}
+			return false;
+		}
 	}
 
 	// Arena Campaign owns a populated local server and never asks the human or
@@ -12985,17 +13227,26 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 	readyPlayerCount = readyCount;
 	eligiblePlayerCount = eligibleCount;
 
+	int requiredReadyCount = eligibleCount;
 	if ( eligibleCount > 0 ) {
 		float required = gameLocal.serverInfo.GetFloat( "si_warmupReadyPercentage" );
 
 		// a duel needs both players; there is no majority to fall back on
 		if ( MPGameTypeHasAny( gameLocal.gameType, GTF_DUEL ) || required >= 1.0f ) {
+			requiredReadyCount = eligibleCount;
 			notReady = ( readyCount < eligibleCount );
 		} else if ( required <= 0.0f ) {
+			requiredReadyCount = 0;
 			notReady = false;
 		} else {
+			requiredReadyCount = Max( 1, idMath::Ftoi( ceilf( (float)eligibleCount * required - 0.0001f ) ) );
 			notReady = ( (float)readyCount / (float)eligibleCount < required );
 		}
+	} else if ( gameLocal.serverInfo.GetBool( "si_allowNoHumans" ) && numClients >= minClients ) {
+		// openQ4: MMREX g_dm_allow_no_humans parity — bot-only rosters qualify
+		// automatically when no humans are playing.
+		requiredReadyCount = 0;
+		notReady = false;
 	} else {
 		notReady = true;
 	}
@@ -13020,17 +13271,19 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 					}
 				} else {
 					const bool readyNow = local->IsReady();
-					const char *statusLine = common->GetLocalizedString( "#str_41478" );
+					const idStr statusLine = ( eligibleCount > 1 && requiredReadyCount > 0 ) ?
+						idStr( va( common->GetLocalizedString( "#str_41484" ), va( "%d", readyCount ), va( "%d", requiredReadyCount ) ) ) :
+						idStr( common->GetLocalizedString( "#str_41478" ) );
 					const char *actionFmt = common->GetLocalizedString( readyNow ? "#str_41479" : "#str_41323" );
 					// openQ4: Quake Live style warmup reminder: neutral status line
 					// paired with a color-coded ready/unready action line (green when
 					// ready, red when not ready).  Tourney uses a single-line slot.
 					if ( gameLocal.gameType == GAME_TOURNEY ) {
 						const char *readyKey = MPReadyBindingKeys( readyNow, true );
-						*reason = va( "%s - %s%s", statusLine, readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
+						*reason = va( "%s - %s%s", statusLine.c_str(), readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
 					} else {
 						const char *readyKey = MPReadyBindingKeys( readyNow, false );
-						*reason = va( "%s\n%s%s", statusLine, readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
+						*reason = va( "%s\n%s%s", statusLine.c_str(), readyNow ? "^2" : "^1", va( actionFmt, readyKey ) );
 					}
 				}
 			}
@@ -18202,6 +18455,11 @@ void idMultiplayerGame::Run( void ) {
 		}
 		if ( adminPassword != NULL && adminPassword->GetString()[ 0 ] != '\0' ) {
 			InitializeAdminAuthentication();
+		}
+		if ( !IsManagedMatch() && gameState->GetMPGameState() == WARMUP && si_allowNoHumans.IsModified() ) {
+			si_allowNoHumans.ClearModified();
+			gameLocal.serverInfo.SetBool( "si_allowNoHumans", si_allowNoHumans.GetBool() );
+			ConfigureMatchSessionFromCompetitiveRules();
 		}
 	}
 	CommonRun();
@@ -23657,23 +23915,49 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 
 	idStr warmupStatus;
 	idStr warmupReady;
+	idStr warmupReadyPre;
+	idStr warmupReadyPost;
+	idStr warmupKeyHold;
+	idStr warmupKeyReady;
 	bool warmupIsReady = false;
+	idStr tourneyLabel = spectateText0;
 	if ( !IsArenaCampaignMatch() && gameState->GetMPGameState() == WARMUP &&
-		!( localPlayer->spectating && localPlayer->wantSpectate ) &&
-		gameLocal.gameType != GAME_TOURNEY && spectateText1.Length() > 0 ) {
-		const int nl = spectateText1.Find( '\n' );
-		if ( nl >= 0 ) {
-			warmupStatus = spectateText1.Left( nl );
-			warmupReady = spectateText1.Mid( nl + 1, spectateText1.Length() - nl - 1 );
-			// Strip leading stock color escape (^1 / ^2) because the retained HUD
-			// colors warm-ready-text directly from oq4_warmup_is_ready.
-			if ( warmupReady.Length() >= 2 && warmupReady[ 0 ] == '^' &&
-				( warmupReady[ 1 ] == '1' || warmupReady[ 1 ] == '2' ) ) {
-				warmupReady = warmupReady.Right( warmupReady.Length() - 2 );
+		!( localPlayer->spectating && localPlayer->wantSpectate ) ) {
+		if ( gameLocal.gameType != GAME_TOURNEY && spectateText1.Length() > 0 ) {
+			const int nl = spectateText1.Find( '\n' );
+			if ( nl >= 0 ) {
+				warmupStatus = spectateText1.Left( nl );
+				warmupReady = spectateText1.Mid( nl + 1, spectateText1.Length() - nl - 1 );
+				// Strip leading stock color escape (^1 / ^2) because the retained HUD
+				// colors warm-ready directly from oq4_warmup_is_ready.
+				if ( warmupReady.Length() >= 2 && warmupReady[ 0 ] == '^' &&
+					( warmupReady[ 1 ] == '1' || warmupReady[ 1 ] == '2' ) ) {
+					warmupReady = warmupReady.Right( warmupReady.Length() - 2 );
+				}
+				warmupIsReady = localPlayer->IsReady();
+				MPSplitReadyBindingPrompt( MPReadyBindingKeys( warmupIsReady, false ), warmupKeyHold, warmupKeyReady );
+				MPSplitFormatAroundStringToken(
+					common->GetLocalizedString( warmupIsReady ? "#str_41479" : "#str_41323" ),
+					warmupReadyPre, warmupReadyPost );
+			} else {
+				warmupStatus = spectateText1;
 			}
-			warmupIsReady = localPlayer->IsReady();
-		} else {
-			warmupStatus = spectateText1;
+		} else if ( gameLocal.gameType == GAME_TOURNEY && !localPlayer->wantSpectate &&
+			gameLocal.serverInfo.GetBool( "si_useReady" ) ) {
+			const int sep = spectateText0.Find( " - " );
+			if ( sep > 0 ) {
+				tourneyLabel = spectateText0.Left( sep );
+				warmupReady = spectateText0.Mid( sep + 3, spectateText0.Length() - sep - 3 );
+				if ( warmupReady.Length() >= 2 && warmupReady[ 0 ] == '^' &&
+					( warmupReady[ 1 ] == '1' || warmupReady[ 1 ] == '2' ) ) {
+					warmupReady = warmupReady.Right( warmupReady.Length() - 2 );
+				}
+				warmupIsReady = localPlayer->IsReady();
+				MPSplitReadyBindingPrompt( MPReadyBindingKeys( warmupIsReady, false ), warmupKeyHold, warmupKeyReady );
+				MPSplitFormatAroundStringToken(
+					common->GetLocalizedString( warmupIsReady ? "#str_41479" : "#str_41323" ),
+					warmupReadyPre, warmupReadyPost );
+			}
 		}
 	}
 
@@ -23682,9 +23966,13 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 	_mphud->SetStateString( "spectatetext2", spectateText2 );
 	_mphud->SetStateString( "oq4_warmup_status", warmupStatus );
 	_mphud->SetStateString( "oq4_warmup_ready", warmupReady );
+	_mphud->SetStateString( "oq4_warmup_ready_pre", warmupReadyPre );
+	_mphud->SetStateString( "oq4_warmup_ready_post", warmupReadyPost );
+	_mphud->SetStateString( "oq4_key_ready_hold", warmupKeyHold );
+	_mphud->SetStateString( "oq4_key_ready", warmupKeyReady );
 	_mphud->SetStateBool( "oq4_warmup_is_ready", warmupIsReady );
 	_mphud->SetStateString( "oq4_tourney_label", state == COUNTDOWN ? "" :
-		tourneyRoundName != NULL ? tourneyRoundName : spectateText0.c_str() );
+		tourneyRoundName != NULL ? tourneyRoundName : tourneyLabel.c_str() );
 
 	if( gameLocal.gameType == GAME_TOURNEY ) {
 		gameLocal.mpGame.tourneyGUI.UpdateScores();
@@ -26422,9 +26710,7 @@ void idMultiplayerGame::ServerSetPlayerReady( int clientNum, bool isReady ) {
 	player->SetReady( isReady );
 	SynchronizeMatchParticipant( clientNum );
 	if ( gameState->GetMPGameState() == COUNTDOWN && matchSession.GetPhase() == WARMUP ) {
-		gameState->NewState( WARMUP );
-		gameState->SetNextMPGameState( INACTIVE );
-		gameState->SetNextMPGameStateTime( 0 );
+		CancelMatchCountdown( "#str_41483" );
 	}
 
 	if ( !player->wantSpectate ) {

@@ -314,6 +314,11 @@
 	"#str_41477"	"SCATENATE L'INFERNO!"
 	"#str_41478"	"In attesa che i giocatori siano pronti"
 	"#str_41479"	"Premi %s per non essere pronto"
+	"#str_41480"	"Le squadre non sono equilibrate"
+	"#str_41481"	"Conto alla rovescia annullato: squadre squilibrate"
+	"#str_41482"	"Conto alla rovescia annullato: giocatori insufficienti"
+	"#str_41483"	"Conto alla rovescia annullato: i giocatori non sono più pronti"
+	"#str_41484"	"In attesa che i giocatori siano pronti (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"ROUND"

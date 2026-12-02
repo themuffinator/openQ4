@@ -314,6 +314,11 @@
 	"#str_41477"	"ADJATOK NEKIK!"
 	"#str_41478"	"Várakozás a játékosok készenlétére"
 	"#str_41479"	"Készenlét visszavonása: %s"
+	"#str_41480"	"A csapatok kiegyensúlyozatlanok"
+	"#str_41481"	"Visszaszámlálás törölve: kiegyensúlyozatlan csapatok"
+	"#str_41482"	"Visszaszámlálás törölve: nincs elég játékos"
+	"#str_41483"	"Visszaszámlálás törölve: a játékosok már nincsenek készen"
+	"#str_41484"	"Várakozás a játékosok készenlétére (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"KÖR"

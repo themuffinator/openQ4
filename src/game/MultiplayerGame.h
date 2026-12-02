@@ -2197,6 +2197,12 @@ private:
 	// openQ4: last ready tally computed by AllPlayersReady, for the warmup HUD
 	int				readyPlayerCount;
 	int				eligiblePlayerCount;
+	int				countdownCancelGraceTime;
+
+	bool			TeamsImbalancedForMatchStart( const int teamCounts[ TEAM_MAX ] ) const;
+	void			CancelMatchCountdown( const char *localizedReason );
+	void			UpdateMatchCountdownQualification( void );
+	void			ResetCountdownCancelGrace( void ) { countdownCancelGraceTime = 0; }
 
 	void			UpdateLeader( idPlayer* oldLeader );
 

@@ -840,6 +840,23 @@ bool rvRoundGameState::WeaponsLocked( void ) const {
 
 /*
 ================
+rvRoundGameState::PickupsDisabled
+================
+*/
+bool rvRoundGameState::PickupsDisabled( void ) const {
+	if ( rvGameState::PickupsDisabled() ) {
+		return true;
+	}
+
+	if ( currentState != GAMEON ) {
+		return false;
+	}
+
+	return ( roundState == RS_COUNTDOWN || roundState == RS_COMPLETE );
+}
+
+/*
+================
 rvRoundGameState::ClientDisconnect
 ================
 */

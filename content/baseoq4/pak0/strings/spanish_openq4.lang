@@ -314,6 +314,11 @@
 	"#str_41477"	"¡DADLES CAÑA!"
 	"#str_41478"	"Esperando a que los jugadores estén listos"
 	"#str_41479"	"Pulsa %s para dejar de estar listo"
+	"#str_41480"	"Los equipos están desequilibrados"
+	"#str_41481"	"Cuenta atrás cancelada: equipos desequilibrados"
+	"#str_41482"	"Cuenta atrás cancelada: faltan jugadores"
+	"#str_41483"	"Cuenta atrás cancelada: los jugadores ya no están listos"
+	"#str_41484"	"Esperando a que los jugadores estén listos (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"ROUND"

@@ -1230,8 +1230,10 @@ static bool Key_AppendContextPrompt( idStr &keyName, const char *bind, bool emph
 	if ( holdKey >= 0 ) {
 		Key_AppendBindingPresentation( keyName, holdKey, emphasized );
 		keyName += " + ";
+		Key_AppendBindingPresentation( keyName, contextKey, emphasized, "" );
+	} else {
+		Key_AppendBindingPresentation( keyName, contextKey, emphasized );
 	}
-	Key_AppendBindingPresentation( keyName, contextKey, emphasized );
 	return true;
 }
 

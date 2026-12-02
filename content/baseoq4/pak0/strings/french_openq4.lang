@@ -314,6 +314,11 @@
 	"#str_41477"	"FAITES-LEUR VIVRE L'ENFER !"
 	"#str_41478"	"En attente des joueurs"
 	"#str_41479"	"Appuyez sur %s pour annuler"
+	"#str_41480"	"Les équipes sont déséquilibrées"
+	"#str_41481"	"Compte à rebours annulé : équipes déséquilibrées"
+	"#str_41482"	"Compte à rebours annulé : pas assez de joueurs"
+	"#str_41483"	"Compte à rebours annulé : les joueurs ne sont plus prêts"
+	"#str_41484"	"En attente des joueurs prêts (%s/%s)"
 
 // HUD labels
 	"#str_41400"	"ROUND"

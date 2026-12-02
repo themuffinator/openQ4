@@ -93,6 +93,10 @@ public:
 	virtual void	PlayerDamage( idPlayer* attacker, idPlayer* victim, int damage, int armorSave );
 	// true while player input should not be able to fire a weapon
 	virtual bool	WeaponsLocked( void ) const;
+	// true while combat damage and firing are disabled (non-combative countdown / review)
+	virtual bool	CombatDisabled( void ) const;
+	// true while world item and objective pickups are disabled (pre-match countdown / review)
+	virtual bool	PickupsDisabled( void ) const;
 	// what happens to a player AllowRespawn keeps out of the game
 	virtual bool	EliminatedBecomesSpectator( void ) const { return true; }
 // openQ4 END

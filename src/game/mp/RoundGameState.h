@@ -47,6 +47,7 @@ public:
 	virtual void	PlayerDeath( idPlayer* dead, idPlayer* killer );
 	virtual void	PlayerWithdrew( idPlayer* player );
 	virtual bool	WeaponsLocked( void ) const;
+	virtual bool	PickupsDisabled( void ) const;
 
 	// Clan Arena style modes put an eliminated player into follow-spectator;
 	// Freeze Tag leaves them on their own body until a team mate thaws it.
