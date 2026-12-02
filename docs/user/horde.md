@@ -55,15 +55,24 @@ when needed.
   top-left, `2` top-right, `3` bottom-left), size (`hud_hordeRadarScale`), and
   detection range (`hud_hordeRadarRange`) to taste.
 - **Lives & Rallies.** Each wave gives every fighter `si_hordeLives` lives (one
-  by default). Dying with lives left respawns you as usual. Losing your last
-  life puts you out as a spectator until a rally or the next wave (with
-  periodic status reminders and a live HUD rally bar showing how many kills
-  remain). Every 10 monster kills earned while someone is eliminated bring back
-  the longest-waiting eliminated fighter in fair round-robin order (up to
-  `g_hordeRalliesPerWave` per wave) with brief spawn protection
-  (`g_hordeRallyProtection`) and, in later waves, a modest backup weapon kit
-  (`g_hordeRallyLoadout`, skipped under fixed-loadout modifiers). Killing a
-  boss brings one eliminated fighter back at once.
+  by default; fighters joining during countdown still receive the full
+  allotment). Dying with lives left respawns you beside a safe living squadmate
+  (`g_hordeSquadRespawn`, falling back to the spawn farthest from living
+  Strogg). Losing your last life puts you out as a spectator until a rally or
+  the next wave (with periodic status reminders and a live HUD rally bar
+  showing how many kills remain). Earning a rally starts at 12 kills
+  (`g_hordeRallyKills`, scaling up with larger squads, later wave tiers, and
+  repeated rallies in the same wave; Champions count for 2 kills, and defeating
+  a boss completes an active rally at once). Rallies bring back the
+  longest-waiting eliminated fighter first (preferring anyone not yet rallied
+  this wave, up to `g_hordeRalliesPerWave` per wave) beside a safe living
+  squadmate with brief post-spawn protection (`g_hordeRallyProtection`).
+  Rallied fighters return battle-scarred at 75% max health
+  (`g_hordeRallyHealthFraction`) and 0 armour with at most one modest wave-tier
+  backup weapon (`g_hordeRallyLoadout`, skipped under fixed-loadout modifiers),
+  so dying stays costly and never becomes a free weapon or ammo farm. If human
+  fighters play a run and every human leaves or moves to spectate, the deserted
+  bot-only match ends cleanly.
 - **Score, Momentum & Drops.** A kill is worth 1, a champion 3 and a boss 10.
   Fighters who score kills and do not die in a wave earn a flawless bonus
   (`g_hordeWaveSurvivalBonus`, 2 by default), shown together with the wave
@@ -75,9 +84,15 @@ when needed.
   to `g_hordeStreakMaxTier`), awarding extra points per kill, higher drop
   rates, and a chance for drops to upgrade to a better tier of health, armour,
   or ammo. Regular drops reflect the killed Strogg's role (ammo, armour, or
-  health), champions drop richer supplies, and defeated bosses can drop timed
-  powerups (`g_hordeBossPowerupChance`). Horde is unranked co-op play (no
-  player rating updates and no PvP end-of-match awards reel).
+  health), ammo drops only spawn for weapons present on the map or carried by
+  living fighters (plus machinegun ammo, including after Momentum upgrades),
+  Gauntlet melee kills scatter 2–6 armour shards scaled by monster point cost
+  (`g_hordeGauntletShards`), champions drop richer supplies, and defeated
+  bosses can drop timed powerups (`g_hordeBossPowerupChance`). Newly dropped
+  supplies gently glide toward the nearest living fighter with a clear line of
+  sight (`g_hordeRewardMagnet`) so rewards are easy to collect mid-fight. Horde
+  is unranked co-op play (no player rating updates and no PvP end-of-match
+  awards reel).
 - **Combat, Audio & Modifiers.** Hitmarkers, damage numbers, hit tones, and
   server-side hitscan lag compensation work on Horde monsters just like on
   players, and remote clients hear full monster gunfire, shield loops, pain,
@@ -144,9 +159,15 @@ when needed.
   shell, displays a top-screen health bar and HUD threat marker, and is
   announced as it arrives. Bosses are a shielded Gladiator, the Heavy Hover
   Tank, the Network Guardian and the Makron. Boss selection avoids immediate
-  repeats across recent boss waves and checks upfront which boss hulls fit the
-  map's navigation. Bosses gain +3% health per wave after first appearance (up
-  to +50%) and scale damage smoothly past wave 12 (up to 1.4x).
+  repeats across recent boss waves, checks upfront which boss hulls fit the
+  map's navigation, and interleaves regular escorts if a tight arena delays
+  boss placement past 6 seconds. Bosses gain +3% health per wave after first
+  appearance (up to +50%), scale damage smoothly past wave 12 (up to 1.4x), and
+  slowly regenerate health after a 3-second combat damage lull
+  (`g_hordeBossRegen`) so passive kiting cannot wear them down for free. A
+  fighter who deals more than half of a boss's total damage and lands the
+  killing blow earns an extra life for the wave (reviving immediately if downed
+  on the killing shot).
 - **Themed & Wildcard waves.** Themed waves sometimes send a swarm of light
   Strogg, a melee rush, or a smaller heavy assault. Hosts can also opt into
   bounded **Wildcard Waves** (`g_hordeWildcardChance`, off by default): Clone
@@ -212,10 +233,15 @@ deathmatch spawns: `info_horde_spawn` (ground), `info_horde_flying_spawn`
 | `g_hordeWildcardChance` | `0.0` | Opt-in chance (`0`–`1`) of a bounded Wildcard modifier wave (`0` = off). |
 | `g_hordeWildcardBossWaves` | `0` | Allow Wildcard modifiers to coincide with boss waves. |
 | `g_hordeWarmupCap` | `4` | Max reward-free practice monsters alive during warmup (`0` disables). |
-| `g_hordeRallyKills` | `10` | Kills while someone is eliminated that bring a fighter back. `0` turns rallies off. |
+| `g_hordeRallyKills` | `12` | Base kills while someone is eliminated to rally a fighter back (scales with squad size, wave tier, and repeated rallies; champions count as 2). `0` turns rallies off. |
 | `g_hordeRalliesPerWave` | `1` | Maximum eliminated fighters rallied back in one wave. |
-| `g_hordeRallyProtection` | `2.0` | Seconds of damage immunity granted to a rallied fighter. |
-| `g_hordeRallyLoadout` | `1` | Grant rallied fighters wave-appropriate backup weapons in later waves (skipped under fixed loadouts). |
+| `g_hordeRallyProtection` | `2.0` | Seconds of damage immunity granted after a rallied fighter spawns in. |
+| `g_hordeRallyHealthFraction` | `0.75` | Fraction of max health (`0.25`–`1.0`) a rallied fighter returns with (and 0 armour). |
+| `g_hordeRallyLoadout` | `1` | Grant rallied fighters at most one modest, capped wave-tier backup weapon in later waves (skipped under fixed loadouts). |
+| `g_hordeSquadRespawn` | `1` | Respawn returning and rallied Horde fighters beside a safe living squadmate when clear space exists (falls back to the safest spawn farthest from Strogg). |
+| `g_hordeBossRegen` | `1` | Allow active bosses to slowly regenerate health after a 3-second combat damage lull. |
+| `g_hordeRewardMagnet` | `1` | Gently pull newly dropped unobstructed Horde rewards toward the closest living fighter within 360 units. |
+| `g_hordeGauntletShards` | `1` | Gauntlet melee kills scatter 2–6 armour shards scaled by monster point cost. |
 | `g_hordeInterWaveHeal` | `25` | Health restored to battered surviving fighters between waves, capped at max health (`0` disables, skipped under Vampiric Damage). |
 | `g_hordeWaveSurvivalBonus` | `2` | Flawless-wave bonus points (kills with zero deaths). |
 | `g_hordeDropChance` | `0.3` | Base chance a regular kill drops an item. |

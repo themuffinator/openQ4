@@ -303,6 +303,7 @@
 	"#str_41466"	"Wave top slayer"
 	"#str_41467"	"Horde Endless"
 	"#str_41468"	"RADAR"
+	"#str_41469"	"%s defeated the boss and earned an extra life!"
 
 // HUD labels
 	"#str_41400"	"ROUND"

@@ -110,7 +110,7 @@ struct bossProfile_t {
 // Quake 4's large Strogg that fit a multiplayer arena; Harvester and the
 // Stream Protector need hulls (aas250, aas128) no stock arena has.
 static const bossProfile_t bossProfiles[] = {
-	{ "gladiator",	"monster_gladiator_shield",	"#str_41440",  6, 12, 4.0f, 0,				AAS_SIZE_48 },
+	{ "gladiator",	"monster_gladiator",		"#str_41440",  6, 12, 4.0f, 0,				AAS_SIZE_48 },
 	{ "hovertank",	"monster_big_hh_tank",		"#str_41441",  6, 12, 2.0f, 0,				AAS_SIZE_96 },
 	{ "guardian",	"monster_network_guardian",	"#str_41442", 12, 18, 0.5f, 0,				AAS_SIZE_48 },
 	{ "makron",		"monster_makron_jr",		"#str_41443", 18, 20, 1.0f, 0,				AAS_SIZE_96 },
@@ -1368,23 +1368,41 @@ inline const char *DropClassname( dropItem_t item ) {
 	}
 }
 
-// Momentum tier upgrades a dropped item one step up its value ladder.
-inline dropItem_t UpgradeDrop( dropItem_t item ) {
-	switch ( item ) {
-		case DROP_HEALTH_SHARD:		return DROP_HEALTH_SMALL;
-		case DROP_HEALTH_SMALL:		return DROP_HEALTH_LARGE;
-		case DROP_HEALTH_LARGE:		return DROP_HEALTH_MEGA;
-		case DROP_ARMOR_SHARD:		return DROP_ARMOR_SMALL;
-		case DROP_ARMOR_SMALL:		return DROP_ARMOR_LARGE;
-		case DROP_AMMO_MACHINEGUN:	return DROP_AMMO_HYPERBLASTER;
-		case DROP_AMMO_SHOTGUN:		return DROP_AMMO_NAILGUN;
-		case DROP_AMMO_NAILGUN:		return DROP_AMMO_ROCKET;
-		case DROP_AMMO_GRENADE:		return DROP_AMMO_ROCKET;
-		case DROP_AMMO_HYPERBLASTER:return DROP_AMMO_LIGHTNING;
-		case DROP_AMMO_ROCKET:		return DROP_AMMO_DMG;
-		case DROP_AMMO_RAILGUN:		return DROP_AMMO_DMG;
-		default:					return item;
+// Momentum tier upgrades a dropped item one step up its value ladder,
+// keeping ammo upgrades inside allowedAmmoMask so a map never gets useless ammo.
+inline uint32_t DropAmmoBit( dropItem_t item ) {
+	if ( item >= DROP_AMMO_MACHINEGUN && item <= DROP_AMMO_DMG ) {
+		return 1u << ( int( item ) - int( DROP_AMMO_MACHINEGUN ) );
 	}
+	return 0u;
+}
+
+inline bool DropAllowedForAmmoMask( dropItem_t item, uint32_t allowedAmmoMask ) {
+	const uint32_t bit = DropAmmoBit( item );
+	if ( bit == 0u || item == DROP_AMMO_MACHINEGUN ) {
+		return true;
+	}
+	return ( allowedAmmoMask & bit ) != 0u;
+}
+
+inline dropItem_t UpgradeDrop( dropItem_t item, uint32_t allowedAmmoMask = ~0u ) {
+	dropItem_t upgraded = item;
+	switch ( item ) {
+		case DROP_HEALTH_SHARD:		upgraded = DROP_HEALTH_SMALL; break;
+		case DROP_HEALTH_SMALL:		upgraded = DROP_HEALTH_LARGE; break;
+		case DROP_HEALTH_LARGE:		upgraded = DROP_HEALTH_MEGA; break;
+		case DROP_ARMOR_SHARD:		upgraded = DROP_ARMOR_SMALL; break;
+		case DROP_ARMOR_SMALL:		upgraded = DROP_ARMOR_LARGE; break;
+		case DROP_AMMO_MACHINEGUN:	upgraded = DROP_AMMO_HYPERBLASTER; break;
+		case DROP_AMMO_SHOTGUN:		upgraded = DROP_AMMO_NAILGUN; break;
+		case DROP_AMMO_NAILGUN:		upgraded = DROP_AMMO_ROCKET; break;
+		case DROP_AMMO_GRENADE:		upgraded = DROP_AMMO_ROCKET; break;
+		case DROP_AMMO_HYPERBLASTER:upgraded = DROP_AMMO_LIGHTNING; break;
+		case DROP_AMMO_ROCKET:		upgraded = DROP_AMMO_DMG; break;
+		case DROP_AMMO_RAILGUN:		upgraded = DROP_AMMO_DMG; break;
+		default:					upgraded = item; break;
+	}
+	return DropAllowedForAmmoMask( upgraded, allowedAmmoMask ) ? upgraded : item;
 }
 
 struct monsterDropProfile_t {
@@ -1467,12 +1485,13 @@ static const dropItem_t bossPowerupPool[] = {
 	DROP_POWERUP_QUAD, DROP_POWERUP_HASTE, DROP_POWERUP_REGEN, DROP_POWERUP_INVIS,
 };
 
-inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &rng ) {
+inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &rng, uint32_t allowedAmmoMask = ~0u ) {
 	const int lootWave = (std::min)( (std::max)( 1, wave ), (std::max)( 1, s.contentPeakWave ) );
 	float total = 0.0f;
 	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
 		const waveLootEntry_t &e = waveLootTable[ i ];
-		if ( lootWave >= e.unlockWave && ( e.lastWave <= 0 || lootWave <= e.lastWave ) && e.weight > 0.0f ) {
+		if ( lootWave >= e.unlockWave && ( e.lastWave <= 0 || lootWave <= e.lastWave ) &&
+			e.weight > 0.0f && DropAllowedForAmmoMask( e.item, allowedAmmoMask ) ) {
 			total += e.weight;
 		}
 	}
@@ -1482,7 +1501,8 @@ inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &
 	float r = rng.Float() * total;
 	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
 		const waveLootEntry_t &e = waveLootTable[ i ];
-		if ( lootWave < e.unlockWave || ( e.lastWave > 0 && lootWave > e.lastWave ) || e.weight <= 0.0f ) {
+		if ( lootWave < e.unlockWave || ( e.lastWave > 0 && lootWave > e.lastWave ) ||
+			e.weight <= 0.0f || !DropAllowedForAmmoMask( e.item, allowedAmmoMask ) ) {
 			continue;
 		}
 		r -= e.weight;
@@ -1494,7 +1514,8 @@ inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &
 }
 
 inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wave, int momentumTier,
-	random_t &rng, float baseChance, float profileBias, float streakDropBonus, float streakUpgradeChance ) {
+	random_t &rng, float baseChance, float profileBias, float streakDropBonus, float streakUpgradeChance,
+	uint32_t allowedAmmoMask = ~0u ) {
 	const float chance = EffectiveDropChance( baseChance, streakDropBonus, momentumTier );
 	if ( rng.Float() >= chance ) {
 		return DROP_NONE;
@@ -1504,8 +1525,9 @@ inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wav
 		dropItem_t choices[ 6 ];
 		int count = 0;
 		for ( int i = 0; i < 6; i++ ) {
-			if ( monsterDropProfiles[ monsterType ].items[ i ] != DROP_NONE ) {
-				choices[ count++ ] = monsterDropProfiles[ monsterType ].items[ i ];
+			const dropItem_t cand = monsterDropProfiles[ monsterType ].items[ i ];
+			if ( cand != DROP_NONE && DropAllowedForAmmoMask( cand, allowedAmmoMask ) ) {
+				choices[ count++ ] = cand;
 			}
 		}
 		if ( count > 0 ) {
@@ -1513,37 +1535,131 @@ inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wav
 		}
 	}
 	if ( item == DROP_NONE ) {
-		item = PickWaveGenericDrop( s, wave, rng );
+		item = PickWaveGenericDrop( s, wave, rng, allowedAmmoMask );
 	}
 	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
 	if ( item != DROP_NONE && upChance > 0.0f && rng.Float() < upChance ) {
-		item = UpgradeDrop( item );
+		item = UpgradeDrop( item, allowedAmmoMask );
 	}
 	return item;
 }
 
 inline dropItem_t PickChampionDrop( int momentumTier, random_t &rng, float championDropChance,
-	float streakDropBonus, float streakUpgradeChance ) {
+	float streakDropBonus, float streakUpgradeChance, uint32_t allowedAmmoMask = ~0u ) {
 	const float chance = EffectiveDropChance( championDropChance, streakDropBonus, momentumTier );
 	if ( rng.Float() >= chance ) {
 		return DROP_NONE;
 	}
 	const int poolSize = int( sizeof( championDropPool ) / sizeof( championDropPool[ 0 ] ) );
-	dropItem_t item = championDropPool[ rng.Int( poolSize ) ];
+	dropItem_t eligible[ 16 ];
+	int count = 0;
+	for ( int i = 0; i < poolSize && count < 16; i++ ) {
+		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask ) ) {
+			eligible[ count++ ] = championDropPool[ i ];
+		}
+	}
+	dropItem_t item = count > 0 ? eligible[ rng.Int( count ) ] : DROP_HEALTH_LARGE;
 	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
 	if ( upChance > 0.0f && rng.Float() < upChance ) {
-		item = UpgradeDrop( item );
+		item = UpgradeDrop( item, allowedAmmoMask );
 	}
 	return item;
 }
 
-inline dropItem_t PickBossDrop( random_t &rng, float powerupChance ) {
+inline dropItem_t PickBossDrop( random_t &rng, float powerupChance, uint32_t allowedAmmoMask = ~0u ) {
 	if ( rng.Float() < Probability( powerupChance, 0.35f ) ) {
 		const int pSize = int( sizeof( bossPowerupPool ) / sizeof( bossPowerupPool[ 0 ] ) );
 		return bossPowerupPool[ rng.Int( pSize ) ];
 	}
 	const int poolSize = int( sizeof( championDropPool ) / sizeof( championDropPool[ 0 ] ) );
-	return championDropPool[ rng.Int( poolSize ) ];
+	dropItem_t eligible[ 16 ];
+	int count = 0;
+	for ( int i = 0; i < poolSize && count < 16; i++ ) {
+		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask ) ) {
+			eligible[ count++ ] = championDropPool[ i ];
+		}
+	}
+	return count > 0 ? eligible[ rng.Int( count ) ] : DROP_HEALTH_LARGE;
+}
+
+/*
+================
+Rallying, Boss Carry/Regen, Gauntlet Shards, and Placement Relief (after MMREX)
+================
+*/
+inline int EffectiveRallyKills( int baseKills, int wave, int fighters, int ralliesUsedThisWave ) {
+	if ( baseKills <= 0 ) {
+		return 0;
+	}
+	const int safeWave = (std::max)( 1, wave );
+	const int extraFighters = (std::min)( 6, (std::max)( 0, fighters - 2 ) );
+	const int waveBonus = ( safeWave - 1 ) / 4;
+	const int raw = baseKills + extraFighters * 2 + waveBonus;
+	const float repeatMult = 1.0f + 0.5f * float( (std::max)( 0, ralliesUsedThisWave ) );
+	return (std::min)( 255, (std::max)( 1, int( float( raw ) * repeatMult + 0.5f ) ) );
+}
+
+inline bool RallyReady( int kills, int killsRequired, int used, int maxPerWave ) {
+	return maxPerWave > 0 && used < maxPerWave && killsRequired > 0 && kills >= killsRequired;
+}
+
+inline int RallyKillCredit( bool isChampion ) {
+	return isChampion ? 2 : 1;
+}
+
+// Dealing strictly more than half of a boss's total taken damage and landing
+// the killing blow awards an extra life for the remainder of the wave (MMREX).
+inline bool BossDamageEarnsLife( uint64_t totalBossDamage, uint64_t playerBossDamage ) {
+	return totalBossDamage > 0 && playerBossDamage > totalBossDamage / 2;
+}
+
+inline float BossRegenRate( float baseRate, float perWave, float perDifficulty, float maxRate,
+	int wave, int bossUnlockWave, int difficulty ) {
+	baseRate = ClampFiniteFloat( baseRate, 0.0020f, 0.0f, 0.05f );
+	perWave = ClampFiniteFloat( perWave, 0.00025f, 0.0f, 0.01f );
+	perDifficulty = ClampFiniteFloat( perDifficulty, 0.0008f, 0.0f, 0.02f );
+	maxRate = ClampFiniteFloat( maxRate, 0.0065f, 0.0f, 0.05f );
+	if ( baseRate <= 0.0f || maxRate <= 0.0f ) {
+		return 0.0f;
+	}
+	const int wavesPast = (std::max)( 0, wave - (std::max)( 1, bossUnlockWave ) );
+	const int safeDiff = (std::max)( 0, (std::min)( 3, difficulty ) );
+	const float rate = baseRate + float( wavesPast ) * perWave + float( safeDiff ) * perDifficulty;
+	return (std::min)( maxRate, (std::max)( 0.0f, rate ) );
+}
+
+// Gauntlet melee finishers shed 2-6 armor shards scaled by monster point cost (MMREX Chainfist shards).
+inline int GauntletShardCount( int monsterCost ) {
+	const int safeCost = (std::max)( 1, monsterCost );
+	return (std::min)( 6, (std::max)( 2, ( safeCost + 1 ) / 2 ) );
+}
+
+static const int HORDE_BOSS_EXCLUSIVE_MSEC = 6000;
+static const int HORDE_BOSS_ABANDON_MSEC = 30000;
+static const int HORDE_BOSS_ABANDON_FAILURES = 8;
+
+inline bool BossHoldsSpawnSlot( int elapsedMs ) {
+	return elapsedMs < HORDE_BOSS_EXCLUSIVE_MSEC;
+}
+
+inline bool BossPlacementAbandoned( int elapsedMs, int failures ) {
+	return elapsedMs >= HORDE_BOSS_ABANDON_MSEC && failures >= HORDE_BOSS_ABANDON_FAILURES;
+}
+
+enum spawnRelief_t {
+	SPAWN_RELIEF_NONE = 0,
+	SPAWN_RELIEF_RELAXED,
+	SPAWN_RELIEF_EXHAUSTED
+};
+
+inline spawnRelief_t SpawnReliefForStall( int failingMs, int failureStreak ) {
+	if ( failureStreak < 8 || failingMs < 12000 ) {
+		return SPAWN_RELIEF_NONE;
+	}
+	if ( failureStreak < 30 || failingMs < 60000 ) {
+		return SPAWN_RELIEF_RELAXED;
+	}
+	return SPAWN_RELIEF_EXHAUSTED;
 }
 
 } // namespace horde

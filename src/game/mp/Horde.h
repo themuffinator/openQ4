@@ -81,6 +81,7 @@ public:
 	void			OnMonsterDamagedPlayer( idPlayer *victim, idAI *attacker, int damage ) const;
 	int				ModifyMonsterDamage( idAI *monster, idEntity *inflictor, idEntity *attacker, int damage, const char *damageDefName ) const;
 	bool			PlayerProtected( int clientNum ) const;
+	bool			SelectRespawnPoint( idPlayer *player, idVec3 &origin, idAngles &angles );
 
 	// replicated for the HUD and scoreboard
 	int				GetWave( void ) const				{ return roundNumber; }
@@ -208,6 +209,7 @@ private:
 		int					lastTrackTime;
 		int					lastRecoveryAttemptTime;
 		int					crowdBlockedMsec;
+		bool				lastDamageWasGauntlet;
 	};
 
 	struct hordeFighterCrowd_t {
@@ -259,22 +261,27 @@ private:
 	void			ComputeAvailability( void );
 	void			BuildSpawnAnchors( void );
 	void			BuildBossPlacementCatalog( void );
+	void			BuildMapWeaponAmmoMask( void );
+	uint32_t		LiveAmmoMask( void ) const;
 	float			MapScale( void );
 	int				CountFighters( void ) const;
 	int				CountLiveFighters( void ) const;
+	int				CountHumanFighters( void ) const;
 	bool			HasEliminatedFighter( void ) const;
+	int				EffectiveRallyTarget( void ) const;
 	float			ComputeLiveAdaptiveSpawnMult( void ) const;
 	void			RunDirector( void );
 	void			RunWarmup( void );
-	bool			SpawnNext( void );
-	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion, bool warmup = false );
+	bool			SpawnNext( bool relaxed = false );
+	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion, bool warmup = false, bool insist = false, bool relaxed = false );
 	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
+	bool			FindSquadRespawnSpot( idPlayer *player, idVec3 &origin, idAngles &angles ) const;
 	void			PlayArrivalEffect( const idVec3 &origin );
 	void			PinTestTarget( void );
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
 	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist,
 						int *spotOut = NULL, const char *monsterClass = NULL, const char *bossId = NULL,
-						float *anchorBossHealthMult = NULL, float *anchorBossDamageMult = NULL );
+						float *anchorBossHealthMult = NULL, float *anchorBossDamageMult = NULL, bool relaxed = false );
 	float			SpotHeat( int spot );
 	float			SpotTraffic( int spot );
 	void			RefreshFighterCrowd( void );
@@ -313,15 +320,27 @@ private:
 	void			UpdateReplicatedCombatState( void );
 	void			UpdateEliminatedReminders( void );
 	void			ApplyPendingRallyLoadouts( void );
+	void			RegenerateBoss( void );
+	void			RegisterMagnetDrop( idEntity *ent );
+	void			UpdateRewardMagnets( void );
 	void			RecoverStalls( void );
 	void			RemoveMonsters( bool everything );
 	void			GrantLives( void );
 	void			Rally( void );
 	void			DropReward( idAI *monster, const hordeMonster_t &record, int momentumTier );
+	void			DropGauntletShards( idAI *monster, const hordeMonster_t &record );
 	void			AnnounceWave( void );
 	static announcerSound_t	BossCue( int boss );
 	hordeMonster_t *FindRecord( idAI *monster );
 	const hordeMonster_t *FindRecord( const idAI *monster ) const;
+
+	enum {
+		HORDE_MAX_MAGNET_DROPS = 48
+	};
+	struct hordeDropMagnet_t {
+		int					spawnId;
+		int					expireTime;
+	};
 
 	// director state (server)
 	horde::settings_t		settings;
@@ -332,9 +351,20 @@ private:
 	horde::wavePlan_t		plan;
 	bool					availabilityReady;
 	bool					anchorsBuilt;
+	bool					mapWeaponsScanned;
+	uint32_t				mapWeaponAmmoMask;
+	bool					hadHumanFighterThisRun;
 	bool					runStarted;
 	bool					bossPending;
+	int						bossPendingSince;
 	int						bossFailures;
+	bool					bossInterleaveDefer;
+	int						bossLastDamagedTime;
+	int						lastBossRegenTime;
+	uint64_t				bossDamageTotal;
+	uint64_t				bossDamageByClient[ MAX_CLIENTS ];
+	int						spawnFailureStreak;
+	int						spawnFailureStartTime;
 	int						lastTheme;
 	int						lastBoss;
 	int						bossHistory[ HORDE_BOSS_HISTORY_MAX ];
@@ -383,10 +413,14 @@ private:
 	int						killStreak[ MAX_CLIENTS ];
 	int						rallyProtectEndTime[ MAX_CLIENTS ];
 	int						lastElimRemindTime[ MAX_CLIENTS ];
+	int						eliminatedAtTime[ MAX_CLIENTS ];
+	int						ralliedCountThisWave[ MAX_CLIENTS ];
 	bool					pendingRallyLoadout[ MAX_CLIENTS ];
 	int						killsTowardRally;
 	int						ralliesThisWave;
 	int						rallyCursor;
+	hordeDropMagnet_t		magnetDrops[ HORDE_MAX_MAGNET_DROPS ];
+	int						magnetDropCount;
 
 	// replicated
 	int						monstersAlive;

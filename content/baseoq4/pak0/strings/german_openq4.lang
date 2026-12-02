@@ -303,6 +303,7 @@
 	"#str_41466"	"Bester Jaeger der Welle"
 	"#str_41467"	"Horde Endlos"
 	"#str_41468"	"RADAR"
+	"#str_41469"	"%s hat den Boss besiegt und ein Extraleben verdient!"
 
 // HUD labels
 	"#str_41400"	"RUNDE"

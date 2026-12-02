@@ -303,6 +303,7 @@
 	"#str_41466"	"Maior abatedor da onda"
 	"#str_41467"	"Horda Infinita"
 	"#str_41468"	"RADAR"
+	"#str_41469"	"%s derrotou o chefe e ganhou uma vida extra!"
 
 // HUD labels
 	"#str_41400"	"RODADA"

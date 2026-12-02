@@ -13519,6 +13519,16 @@ bool idMultiplayerGame::HordePlayerProtected( int clientNum ) const {
 
 /*
 ================
+idMultiplayerGame::HordeSelectRespawnPoint
+================
+*/
+bool idMultiplayerGame::HordeSelectRespawnPoint( idPlayer *player, idVec3 &origin, idAngles &angles ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->SelectRespawnPoint( player, origin, angles );
+}
+
+/*
+================
 idMultiplayerGame::PlayerDeath
 ================
 */

@@ -303,6 +303,7 @@
 	"#str_41466"	"Meilleur tueur de la vague"
 	"#str_41467"	"Horde infinie"
 	"#str_41468"	"RADAR"
+	"#str_41469"	"%s a vaincu le boss et gagne une vie supplementaire !"
 
 // HUD labels
 	"#str_41400"	"ROUND"

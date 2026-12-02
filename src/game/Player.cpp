@@ -3591,6 +3591,15 @@ bool idPlayer::SelectSpawnPoint( idVec3 &origin, idAngles &angles ) {
 	idEntity *spot;
 	idStr skin;
 
+	// openQ4 MP-26: mid-wave Horde respawns (rallies and multi-life spawns)
+	// place the fighter beside a safe squadmate or at the safest spawn farthest
+	// from living Strogg, after MMREX's MM_Horde_RespawnBesideSquad.
+	if ( gameLocal.isMultiplayer && gameLocal.isServer && !spectating && !wantSpectate &&
+		 MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) &&
+		 gameLocal.mpGame.HordeSelectRespawnPoint( this, origin, angles ) ) {
+		return true;
+	}
+
 	spot = gameLocal.SelectSpawnPoint( this );
 
 	// no spot, try again next frame

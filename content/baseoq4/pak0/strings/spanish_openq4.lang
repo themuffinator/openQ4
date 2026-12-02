@@ -303,6 +303,7 @@
 	"#str_41466"	"Mejor cazador de la oleada"
 	"#str_41467"	"Horda infinita"
 	"#str_41468"	"RADAR"
+	"#str_41469"	"%s derroto al jefe y gano una vida extra!"
 
 // HUD labels
 	"#str_41400"	"ROUND"

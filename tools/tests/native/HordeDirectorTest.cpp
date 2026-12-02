@@ -404,9 +404,47 @@ int main() {
 		CHECK(powerups > 30 && powerups < 120);
 		const dropItem_t cd = PickChampionDrop(3, rng, 1.0f, 0.08f, 0.20f);
 		CHECK(cd != DROP_NONE && DropClassname(cd) != nullptr);
+		// Map-weapon ammo filtering: with only shotgun on map (+ default MG), never drop railgun or DMG ammo
+		const uint32_t sgOnly = DropAmmoBit(DROP_AMMO_SHOTGUN);
+		CHECK(DropAllowedForAmmoMask(DROP_AMMO_MACHINEGUN, sgOnly));
+		CHECK(DropAllowedForAmmoMask(DROP_AMMO_SHOTGUN, sgOnly));
+		CHECK(DropAllowedForAmmoMask(DROP_HEALTH_LARGE, sgOnly));
+		CHECK(!DropAllowedForAmmoMask(DROP_AMMO_DMG, sgOnly));
+		CHECK(!DropAllowedForAmmoMask(DROP_AMMO_RAILGUN, sgOnly));
+		// Upgrade never turns a valid ammo drop into an unavailable map ammo type
+		CHECK(UpgradeDrop(DROP_AMMO_SHOTGUN, sgOnly) == DROP_AMMO_SHOTGUN);
+		for (int i = 0; i < 200; i++) {
+			const dropItem_t rd = PickRegularDrop(s, 7, 10, 3, rng, 1.0f, 0.85f, 0.0f, 1.0f, sgOnly);
+			CHECK(rd != DROP_NONE && DropAllowedForAmmoMask(rd, sgOnly));
+			const dropItem_t chd = PickChampionDrop(3, rng, 1.0f, 0.0f, 1.0f, sgOnly);
+			CHECK(chd != DROP_NONE && DropAllowedForAmmoMask(chd, sgOnly));
+		}
 	}
-	{
-	}
+
+	// ---- rallying challenge curve, boss extra life, boss regen, gauntlet shards, placement relief ----
+	CHECK(EffectiveRallyKills(0, 5, 4, 0) == 0);
+	CHECK(EffectiveRallyKills(12, 1, 2, 0) == 12);
+	CHECK(EffectiveRallyKills(12, 1, 4, 0) == 16);		// +2 per extra fighter past 2
+	CHECK(EffectiveRallyKills(12, 9, 4, 0) == 18);		// +2 wave tier bonus by wave 9
+	CHECK(EffectiveRallyKills(12, 9, 4, 1) == 27);		// +50% escalation on 2nd rally in same wave
+	CHECK(EffectiveRallyKills(12, 9, 4, 2) == 36);		// +100% escalation on 3rd rally in same wave
+	CHECK(RallyKillCredit(false) == 1 && RallyKillCredit(true) == 2);
+	CHECK(!RallyReady(11, 12, 0, 1) && RallyReady(12, 12, 0, 1) && !RallyReady(12, 12, 1, 1));
+	CHECK(!BossDamageEarnsLife(0, 0));
+	CHECK(!BossDamageEarnsLife(1000, 500));				// strictly greater than 50% required
+	CHECK(BossDamageEarnsLife(1000, 501));
+	CHECK(BossRegenRate(0.0f, 0.00025f, 0.0008f, 0.0065f, 12, 6, 1) == 0.0f);
+	CHECK(BossRegenRate(0.0020f, 0.00025f, 0.0008f, 0.0065f, 12, 6, 1) >
+		  BossRegenRate(0.0020f, 0.00025f, 0.0008f, 0.0065f, 6, 6, 1));
+	CHECK(BossRegenRate(0.0020f, 0.00025f, 0.0008f, 0.0065f, 50, 6, 3) <= 0.0065f + 1e-6f);
+	CHECK(GauntletShardCount(1) == 2 && GauntletShardCount(4) == 2);
+	CHECK(GauntletShardCount(6) == 3 && GauntletShardCount(8) == 4 && GauntletShardCount(20) == 6);
+	CHECK(BossHoldsSpawnSlot(0) && BossHoldsSpawnSlot(5999) && !BossHoldsSpawnSlot(6000));
+	CHECK(!BossPlacementAbandoned(30000, 0) && !BossPlacementAbandoned(10000, 10) && BossPlacementAbandoned(30000, 8));
+	CHECK(SpawnReliefForStall(5000, 20) == SPAWN_RELIEF_NONE);
+	CHECK(SpawnReliefForStall(15000, 4) == SPAWN_RELIEF_NONE);
+	CHECK(SpawnReliefForStall(15000, 8) == SPAWN_RELIEF_RELAXED);
+	CHECK(SpawnReliefForStall(60000, 30) == SPAWN_RELIEF_EXHAUSTED);
 
 	std::printf("horde director contract: ok\n");
 	return 0;
