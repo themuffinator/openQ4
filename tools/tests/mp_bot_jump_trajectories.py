@@ -37,6 +37,10 @@ def main() -> None:
         "bool rvNavMesh::GapJumpClear(",
         "bool rvNavMesh::JumpTakeoffClear(",
         "bool rvNavMesh::DodgeJumpClear(",
+        "bool rvNavMesh::WaterSurfaceAt(",
+        "bool rvNavMesh::RampJumpClear(",
+        "bool rvNavMesh::DoubleJumpClear(",
+        "bool rvNavMesh::StrafeJumpClear(",
         "bool rvNavMesh::PadLanding(",
         "bool rvNavMesh::LandingSurvivable(",
         "bool rvNavMesh::AirInputLandingSafe(",
@@ -51,7 +55,13 @@ def main() -> None:
     for name, value in (("PM_ACCELERATE_MP", 15.0), ("PM_FRICTION", 6.0), ("PM_STOPSPEED", 100.0)):
         assert float(re.search(rf"const float {name}\s*=\s*([\d.]+)f", physics)[1]) == value, name
     header = (ROOT / "src/game/bots/NavMesh.h").read_text(encoding="utf-8")
-    bodies = function(header, "ID_INLINE bool NavAirSteer(").replace("ID_INLINE ", "") + "\n" + bodies
+    bodies = (
+        function(header, "ID_INLINE bool NavAirSteer(").replace("ID_INLINE ", "")
+        + "\n"
+        + function(header, "ID_INLINE idVec3 NavStrafeJumpWish(").replace("ID_INLINE ", "")
+        + "\n"
+        + bodies
+    )
     bot = (ROOT / "src/game/bots/Bot.cpp").read_text(encoding="utf-8")
     bodies += "\n" + function(bot, "static bool BotRidesPadArc(")
     item = (ROOT / "src/game/Item.cpp").read_text(encoding="utf-8")

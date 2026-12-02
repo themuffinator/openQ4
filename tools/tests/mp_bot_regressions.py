@@ -47,6 +47,7 @@ def main() -> None:
         "static float BotGroundBrakeStrength(",
         "bool rvBot::HoldForPad(",
         "void rvBot::ResetDodgeJump(",
+        "void rvBot::ResetStrafeJump(",
         "void rvBot::AdoptPadLaunch(",
         "static float BotMaxSafeFallDelta(",
         "bool rvBot::GuardLandingHealth(",

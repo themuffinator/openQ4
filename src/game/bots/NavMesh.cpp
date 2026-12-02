@@ -9,6 +9,7 @@
 #pragma hdrstop
 
 #include "../Game_local.h"
+#include "../mp/ClassicRules.h"
 #include "NavMesh.h"
 
 rvNavMesh					navMesh;
@@ -86,6 +87,13 @@ static const float	NAV_GAP_TAKEOFF_SLACK	= 16.0f;
 static const float	NAV_GAP_MAX_FALL		= 128.0f;	// landing at most this far below the takeoff
 static const float	NAV_GAP_PENALTY			= 128.0f;	// a gap jump can be missed; prefer walking round
 static const float	NAV_GAP_RUNUP			= 56.0f;	// straight approach a bot takes before a gap jump
+static const float	NAV_RAMP_JUMP_PENALTY	= 96.0f;	// slope-boosted ramp jump cost overhead
+static const float	NAV_RAMP_RUNUP			= 88.0f;	// uphill run-up behind a ramp takeoff
+static const float	NAV_DOUBLE_JUMP_PENALTY	= 112.0f;	// Classic two-hop double jump cost overhead
+static const float	NAV_WATER_COST_SCALE	= 1.6f;		// MP swim speed (200) vs run speed (320)
+static const float	NAV_WATER_EXIT_PENALTY	= 48.0f;	// swim-to-surface exit overhead
+static const float	NAV_STRAFE_CORRIDOR_WIDTH = 96.0f;	// max lateral drift for a proven strafe-jump hop (natural 0.7s hop curves ~63u)
+static const float	NAV_STRAFE_RUNOUT_SECONDS = 0.20f;	// grounded braking reserve after a strafe hop
 static const float	NAV_LANDING_SUPPORT		= 8.0f;		// support probes around an airborne landing's centre
 static const float	NAV_TRANSPORT_GOAL_REACH = 64.0f;	// a goal touching a pad ends its route this close
 static const float	NAV_SWEEP_SLACK			= 2.0f;		// a sweep stopped this short of its end arrived
@@ -681,6 +689,9 @@ rvNavMesh::rvNavMesh( void ) : nodeHash( NAV_HASH_BUCKETS, NAV_HASH_BUCKETS ) {
 	buildMsec		= 0;
 	gapJumpLinks	= 0;
 	trenchRimLinks	= 0;
+	rampJumpLinks	= 0;
+	doubleJumpLinks	= 0;
+	waterExitLinks	= 0;
 	heuristicScale = 1.0f;
 	searchSerial	= 0;
 	fieldSerial		= 0;
@@ -744,6 +755,9 @@ void rvNavMesh::Clear( void ) {
 	buildMsec		= 0;
 	gapJumpLinks	= 0;
 	trenchRimLinks	= 0;
+	rampJumpLinks	= 0;
+	doubleJumpLinks	= 0;
+	waterExitLinks	= 0;
 	heuristicScale = 1.0f;
 	searchSerial	= 0;
 	fieldSerial		= 0;
@@ -816,6 +830,10 @@ int rvNavMesh::AddNode( int gx, int gy, const idVec3 &origin ) {
 	node.flags		= ( HazardAtFloor( origin ) >= 0 ) ? NAVNODE_HAZARD : 0;
 	if ( NavRimNode( origin ) ) {
 		node.flags |= NAVNODE_RIM;
+	}
+	const int floorLiquid = gameLocal.LiquidContentsAtPoint( origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET ), NULL );
+	if ( ( floorLiquid & CONTENTS_WATER ) && !( floorLiquid & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) ) {
+		node.flags |= NAVNODE_WATER;
 	}
 
 	const int index = nodes.Append( node );
@@ -961,6 +979,12 @@ bool rvNavMesh::TryStep( const idVec3 &fromFloor, const idVec3 &toCentre, idVec3
 		}
 
 		if ( attempt == 2 ) {
+			// Waist-deep or deeper water runs WaterMove rather than WalkMove, so
+			// CheckJump cannot fire here; AddWaterExitLinks handles swimming out.
+			const idVec3 waistProbe = fromFloor + idVec3( 0.0f, 0.0f, GetAgentBounds()[1].z * 0.5f );
+			if ( gameLocal.LiquidContentsAtPoint( waistProbe, NULL ) & MASK_WATER ) {
+				continue;
+			}
 			// Only the jump-height lift got through, so the bot has to jump
 			// whatever the destination floor turns out to be.  A railing it has
 			// to hop over lands it back at the same height, and calling that a
@@ -1817,10 +1841,12 @@ void rvNavMesh::FloodFill( const idList<idVec3> &seeds ) {
 		idVec3 floor;
 
 		// Seeds sit a little above the floor, and items hover.  Look up a touch
-		// first so a seed embedded in the surface still resolves.
+		// first so a seed embedded in the surface still resolves.  Underwater
+		// items in deep pools can hover more than 256 units above the floor.
 		probe.z += pm_stepsize.GetFloat();
+		const bool waterSeed = ( gameLocal.LiquidContentsAtPoint( probe, NULL ) & CONTENTS_WATER ) != 0;
 
-		if ( !SampleFloor( probe, 256.0f, floor ) ) {
+		if ( !SampleFloor( probe, waterSeed ? NAV_MAX_DROP : 256.0f, floor ) ) {
 			continue;
 		}
 
@@ -1940,7 +1966,9 @@ void rvNavMesh::FloodFill( const idList<idVec3> &seeds ) {
 			}
 
 			const float distance = ( toFloor - fromFloor ).Length();
-			float cost = distance;
+			const bool wetWalk = ( travelType == NAVTRAVEL_WALK ) &&
+				( ( nodes[current].flags | nodes[neighbour].flags ) & NAVNODE_WATER ) != 0;
+			float cost = wetWalk ? distance * NAV_WATER_COST_SCALE : distance;
 			if ( travelType == NAVTRAVEL_DROP ) {
 				cost += NAV_DROP_PENALTY;
 				const float fall = fromFloor.z - toFloor.z;
@@ -1971,7 +1999,7 @@ void rvNavMesh::FloodFill( const idList<idVec3> &seeds ) {
 			expanded.AssureSize( nodes.Num(), false );
 			if ( travelType == NAVTRAVEL_WALK && !expanded[neighbour] &&
 				 idMath::Fabs( toFloor.z - fromFloor.z ) <= stepSize ) {
-				const float reverseCost = distance +
+				const float reverseCost = ( wetWalk ? distance * NAV_WATER_COST_SCALE : distance ) +
 					( ( nodes[current].flags & NAVNODE_HAZARD ) ? NAV_HAZARD_PENALTY : 0.0f ) +
 					( ( nodes[current].flags & NAVNODE_RIM ) ? NAV_RIM_PENALTY : 0.0f );
 				LinkNodes( neighbour, current, reverseCost, NAVTRAVEL_WALK );
@@ -2158,22 +2186,31 @@ bool rvNavMesh::GapJumpClear( const idVec3 &start, const idVec3 &end, float runS
 
 bool rvNavMesh::JumpTakeoffClear( const idVec3 &origin, const idVec3 &velocity,
 								const idVec3 &landing, float gravity, float wishSpeed,
-								const idVec3 *firstWish, float firstWishSpeed ) const {
+								const idVec3 *firstWish, float firstWishSpeed,
+								float extraJumpSpeed ) const {
 	if ( gravity <= 1.0f || pm_jumpheight.GetFloat() <= 0.0f ) {
 		return false;
 	}
 	trace_t ground;
 	const idVec3 lifted = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
 	if ( NavAgentTranslation( ground, lifted, lifted - idVec3( 0.0f, 0.0f, 2.0f * NAV_GROUND_OFFSET ) ) ||
-		 ground.fraction <= 0.0f || ground.c.normal.z < NAV_WALKABLE_NORMAL_Z ||
-		 velocity * ground.c.normal < -1.0f ) {
-		// CheckJump projects inward velocity onto the ground before adding the
-		// impulse. Wait for a settled approach instead of guessing that slide.
+		 ground.fraction <= 0.0f || ground.c.normal.z < NAV_WALKABLE_NORMAL_Z ) {
 		return false;
 	}
-	const float jumpSpeed = velocity.z + idMath::Sqrt( 2.0f * gravity * pm_jumpheight.GetFloat() );
+	idVec3 launchVel = velocity;
+	const float intoGround = velocity * ground.c.normal;
+	if ( intoGround < 0.0f ) {
+		if ( ground.c.normal.z >= 0.999f && intoGround < -1.0f ) {
+			// Flat landing impact still moving downward: wait for a settled approach.
+			return false;
+		}
+		// Match idPhysics_Player::CheckJump: project inward velocity onto a
+		// walkable ramp plane before adding the jump impulse.
+		launchVel = idPhysics_Player::AdjustVertically( ground.c.normal, velocity, 0 );
+	}
+	const float jumpSpeed = launchVel.z + idMath::Sqrt( 2.0f * gravity * pm_jumpheight.GetFloat() ) + extraJumpSpeed;
 	return jumpSpeed > 0.0f && GapJumpClear( origin, landing, wishSpeed, jumpSpeed,
-		gravity, true, &velocity, wishSpeed, firstWish, firstWishSpeed );
+		gravity, true, &launchVel, wishSpeed, firstWish, firstWishSpeed );
 }
 
 /*
@@ -2187,7 +2224,8 @@ floor or use a transport, so stop at the normal flight time and fail closed.
 ================
 */
 bool rvNavMesh::DodgeJumpClear( const idVec3 &origin, const idVec3 &velocity,
-							  const idVec3 &direction, float gravity, float effectiveWishSpeed ) const {
+							  const idVec3 &direction, float gravity, float effectiveWishSpeed,
+							  float extraJumpSpeed ) const {
 	if ( gravity <= 1.0f || pm_jumpheight.GetFloat() <= 0.0f ) {
 		return false;
 	}
@@ -2195,7 +2233,7 @@ bool rvNavMesh::DodgeJumpClear( const idVec3 &origin, const idVec3 &velocity,
 	wish.z = 0.0f;
 	wish.Normalize();
 	const float wishSpeed = Max( 1.0f, effectiveWishSpeed > 0.0f ? effectiveWishSpeed : pm_speed.GetFloat() );
-	const float jumpSpeed = idMath::Sqrt( 2.0f * gravity * pm_jumpheight.GetFloat() );
+	const float jumpSpeed = idMath::Sqrt( 2.0f * gravity * pm_jumpheight.GetFloat() ) + extraJumpSpeed;
 	const float verticalSpeed = Max( 0.0f, velocity.z ) + jumpSpeed;
 	const float flightSeconds = 2.0f * verticalSpeed / gravity + 0.1f;
 	const int steps = Min( 96, (int)idMath::Ceil( flightSeconds / NAV_PAD_STEP_SECONDS ) );
@@ -2259,6 +2297,477 @@ bool rvNavMesh::DodgeJumpClear( const idVec3 &origin, const idVec3 &velocity,
 		}
 	}
 	return true;
+}
+
+/*
+================
+rvNavMesh::WaterSurfaceAt
+
+Finds the open-air surface Z above a point inside crossable water.  Returns
+false if the point is dry, in lava/slime, or under a solid underwater roof
+before reaching air within maxSearch.
+================
+*/
+bool rvNavMesh::WaterSurfaceAt( const idVec3 &point, float &surfaceZ, float maxSearch ) const {
+	const idVec3 start( point.x, point.y, point.z + NAV_GROUND_OFFSET );
+	const int startLiquid = gameLocal.LiquidContentsAtPoint( start, NULL );
+	if ( !( startLiquid & CONTENTS_WATER ) || ( startLiquid & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) ) {
+		return false;
+	}
+	if ( maxSearch <= 0.0f ) {
+		return false;
+	}
+
+	// One hull sweep caps the search at any solid ceiling overhead so a sealed
+	// underwater tunnel never reports a fake surface above the roof.
+	trace_t ceiling;
+	NavAgentTranslation( ceiling, start, idVec3( point.x, point.y, start.z + maxSearch ) );
+	const float headHeight = GetAgentBounds()[1].z;
+	const float topLimit = Min( start.z + maxSearch, ceiling.endpos.z + headHeight );
+
+	float lo = start.z;
+	float hi = lo;
+	bool foundAir = false;
+	for ( float z = lo + 16.0f; z <= topLimit + 16.0f; z += 16.0f ) {
+		const float sampleZ = Min( z, topLimit );
+		const int contents = gameLocal.LiquidContentsAtPoint( idVec3( point.x, point.y, sampleZ ), NULL );
+		if ( contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) {
+			return false;
+		}
+		if ( !( contents & CONTENTS_WATER ) ) {
+			hi = sampleZ;
+			foundAir = true;
+			break;
+		}
+		lo = sampleZ;
+		if ( sampleZ >= topLimit ) {
+			break;
+		}
+	}
+	if ( !foundAir ) {
+		return false;
+	}
+
+	for ( int i = 0; i < 4; i++ ) {
+		const float mid = 0.5f * ( lo + hi );
+		if ( gameLocal.LiquidContentsAtPoint( idVec3( point.x, point.y, mid ), NULL ) & CONTENTS_WATER ) {
+			lo = mid;
+		} else {
+			hi = mid;
+		}
+	}
+	surfaceZ = 0.5f * ( lo + hi );
+	return surfaceZ < topLimit - 1.0f;
+}
+
+/*
+================
+rvNavMesh::RampJumpClear
+
+Proves a slope-boosted running jump off a walkable ramp plane.  Matches
+idPhysics_Player::WalkMove's uphill velocity projection (AdjustVertically with
+forceLength = 1) plus CheckJump's additive vertical impulse.
+================
+*/
+bool rvNavMesh::RampJumpClear( const idVec3 &start, const idVec3 &end, const idVec3 &groundNormal,
+							   float runSpeed, float jumpSpeed, float gravity ) const {
+	if ( gravity <= 1.0f || jumpSpeed <= 0.0f ||
+		 groundNormal.z < NAV_WALKABLE_NORMAL_Z || groundNormal.z >= 0.99f ) {
+		return false;
+	}
+	idVec3 direction = end - start;
+	direction.z = 0.0f;
+	const float distance = direction.Normalize();
+	if ( distance <= 0.0f ) {
+		return false;
+	}
+
+	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() );
+	const float stepSize = pm_stepsize.GetFloat();
+	const idVec3 stepLift( 0.0f, 0.0f, stepSize );
+
+	for ( int approach = 0; approach < 2; approach++ ) {
+		const float speed = approach ? wishSpeed : Max( 1.0f, runSpeed );
+		idVec3 velocity = idPhysics_Player::AdjustVertically( groundNormal, direction * speed, 1 );
+		if ( velocity.z <= 12.0f ) {
+			return false;		// not moving uphill on the ramp
+		}
+		velocity.z += jumpSpeed;
+
+		const float rise = end.z - start.z;
+		const float disc = velocity.z * velocity.z - 2.0f * gravity * rise;
+		if ( disc < 0.0f ) {
+			return false;
+		}
+		const float landTime = ( velocity.z + idMath::Sqrt( disc + 2.0f * gravity * stepSize ) ) / gravity;
+		const int steps = Min( NAV_PAD_MAX_STEPS,
+			(int)idMath::Ceil( ( landTime + 0.12f ) / NAV_PAD_STEP_SECONDS ) );
+
+		idVec3 position = start + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+		bool landed = false;
+		for ( int step = 0; step < steps; step++ ) {
+			idVec3 wish = end - position;
+			wish.z = 0.0f;
+			if ( wish.Normalize() > 0.0f ) {
+				const float add = wishSpeed - velocity * wish;
+				if ( add > 0.0f ) {
+					velocity += wish * Min( add, NAV_PAD_AIR_ACCELERATE * NAV_PAD_STEP_SECONDS * wishSpeed );
+				}
+			}
+			idVec3 next = position + velocity * NAV_PAD_STEP_SECONDS -
+				idVec3( 0.0f, 0.0f, 0.5f * gravity * NAV_PAD_STEP_SECONDS * NAV_PAD_STEP_SECONDS );
+			trace_t trace;
+			bool clear = false;
+			for ( int bump = 0; bump < 3; bump++ ) {
+				if ( NavAgentTranslation( trace, position, next ) ) {
+					clear = true;
+					break;
+				}
+				if ( velocity.z > 0.0f && trace.fraction > 0.0f && idMath::Fabs( trace.c.normal.z ) < 0.01f ) {
+					const idVec3 remainder = next - trace.endpos;
+					trace_t down, up, across;
+					if ( !NavAgentTranslation( down, trace.endpos, trace.endpos - stepLift ) &&
+						 down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+						NavAgentTranslation( up, trace.endpos, trace.endpos + stepLift );
+						NavAgentTranslation( across, up.endpos, up.endpos + remainder );
+						NavAgentTranslation( down, across.endpos, across.endpos - stepLift );
+						if ( down.fraction >= 1.0f || down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+							if ( across.fraction >= 1.0f ) {
+								next = down.endpos;
+								clear = true;
+								break;
+							}
+							if ( across.fraction > trace.fraction ) {
+								return false;
+							}
+						}
+					}
+					position = trace.endpos + trace.c.normal * NAV_GROUND_OFFSET;
+					next = position + remainder - trace.c.normal * Min( 0.0f, remainder * trace.c.normal );
+					velocity -= trace.c.normal * Min( 0.0f, velocity * trace.c.normal );
+					continue;
+				}
+				break;
+			}
+			if ( !clear ) {
+				landed = velocity.z < 0.0f && trace.fraction > 0.0f &&
+					trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z &&
+					idMath::Fabs( trace.endpos.z - end.z ) <= stepSize &&
+					NavLandingSupported( trace.endpos ) && !IsLethalFloor( trace.endpos ) &&
+					WalkableLine( trace.endpos, end );
+				break;
+			}
+			position = next;
+			velocity.z -= gravity * NAV_PAD_STEP_SECONDS;
+		}
+		if ( !landed ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/*
+================
+rvNavMesh::DoubleJumpClear
+
+Proves a Classic ruleset two-hop boosted jump (CLASSIC_DOUBLE_JUMP_WINDOW =
+400 ms, CLASSIC_DOUBLE_JUMP_BOOST = +100 u/s).  Hop 1 lands on a raised
+intermediate surface (or drops back after a low-ceiling clip) within 384 ms,
+and Hop 2 fires immediately with the additive boost to land safely on end.
+================
+*/
+bool rvNavMesh::DoubleJumpClear( const idVec3 &start, const idVec3 &end, float runSpeed,
+								 float jumpSpeed, float doubleBoost, float gravity,
+								 idVec3 *midTouchdown ) const {
+	if ( gravity <= 1.0f || jumpSpeed <= 0.0f || doubleBoost <= 0.0f ) {
+		return false;
+	}
+	idVec3 direction = end - start;
+	direction.z = 0.0f;
+	if ( direction.Normalize() <= 0.0f ) {
+		return false;
+	}
+
+	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() );
+	const float stepSize = pm_stepsize.GetFloat();
+	const idVec3 stepLift( 0.0f, 0.0f, stepSize );
+	const int maxFirstHopSteps = Max( 1, ( CLASSIC_DOUBLE_JUMP_WINDOW - 16 ) / 16 );
+	idVec3 firstMid = start;
+
+	for ( int approach = 0; approach < 2; approach++ ) {
+		const float speed = approach ? wishSpeed : Max( 1.0f, runSpeed );
+		// Use clip epsilon (0.25u) rather than NAV_GROUND_OFFSET (1.0u): a
+		// 1u artificial lift delays landing on a 48u ledge by ~32 ms, pushing
+		// valid Classic double jumps past the 400 ms window.
+		idVec3 position = start + idVec3( 0.0f, 0.0f, CM_CLIP_EPSILON );
+		idVec3 velocity = direction * speed;
+		velocity.z = jumpSpeed;
+
+		bool hitMid = false;
+		idVec3 midPos = start;
+		idVec3 midVel = velocity;
+
+		// Hop 1: must touch walkable ground while classicJumpTime is still > 0.
+		for ( int step = 0; step < maxFirstHopSteps; step++ ) {
+			idVec3 wish = end - position;
+			wish.z = 0.0f;
+			if ( wish.Normalize() > 0.0f ) {
+				const float add = wishSpeed - velocity * wish;
+				if ( add > 0.0f ) {
+					velocity += wish * Min( add, NAV_PAD_AIR_ACCELERATE * NAV_PAD_STEP_SECONDS * wishSpeed );
+				}
+			}
+			idVec3 next = position + velocity * NAV_PAD_STEP_SECONDS -
+				idVec3( 0.0f, 0.0f, 0.5f * gravity * NAV_PAD_STEP_SECONDS * NAV_PAD_STEP_SECONDS );
+			trace_t trace;
+			bool clear = false;
+			bool landedFirst = false;
+			for ( int bump = 0; bump < 3; bump++ ) {
+				if ( NavAgentTranslation( trace, position, next ) ) {
+					clear = true;
+					break;
+				}
+				if ( trace.fraction > 0.0f && trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z &&
+					 velocity * trace.c.normal <= 1.0f ) {
+					landedFirst = true;
+					break;
+				}
+				// Ceiling clip or vertical riser step/slide during hop 1 ascent.
+				if ( trace.fraction > 0.0f && trace.c.normal.z < NAV_WALKABLE_NORMAL_Z ) {
+					const idVec3 remainder = next - trace.endpos;
+					if ( velocity.z > 0.0f && idMath::Fabs( trace.c.normal.z ) < 0.01f ) {
+						trace_t down, up, across;
+						if ( !NavAgentTranslation( down, trace.endpos, trace.endpos - stepLift ) &&
+							 down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+							NavAgentTranslation( up, trace.endpos, trace.endpos + stepLift );
+							NavAgentTranslation( across, up.endpos, up.endpos + remainder );
+							NavAgentTranslation( down, across.endpos, across.endpos - stepLift );
+							if ( down.fraction >= 1.0f || down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+								if ( across.fraction >= 1.0f ) {
+									next = down.endpos;
+									clear = true;
+									break;
+								}
+								return false;
+							}
+						}
+					}
+					position = trace.endpos + trace.c.normal * NAV_GROUND_OFFSET;
+					next = position + remainder - trace.c.normal * Min( 0.0f, remainder * trace.c.normal );
+					velocity -= trace.c.normal * Min( 0.0f, velocity * trace.c.normal );
+					continue;
+				}
+				break;
+			}
+			if ( landedFirst ) {
+				// Intermediate stair treads and crate lips only provide a single
+				// grounded tick to launch hop 2; final landing still requires full
+				// NavLandingSupported and WalkableLine.
+				if ( IsLethalFloor( trace.endpos ) ) {
+					return false;
+				}
+				// If hop 1 already reached end on its own, a normal jump suffices.
+				if ( idMath::Fabs( trace.endpos.z - end.z ) <= stepSize && WalkableLine( trace.endpos, end ) ) {
+					return false;
+				}
+				midPos = trace.endpos;
+				midVel = ( velocity * trace.c.normal < 0.0f ) ?
+					idPhysics_Player::AdjustVertically( trace.c.normal, velocity, 0 ) : velocity;
+				hitMid = true;
+				break;
+			}
+			if ( !clear ) {
+				return false;
+			}
+			position = next;
+			velocity.z -= gravity * NAV_PAD_STEP_SECONDS;
+		}
+
+		if ( !hitMid ) {
+			return false;
+		}
+		if ( approach == 0 ) {
+			firstMid = midPos;
+		}
+
+		// Hop 2: immediate boosted re-jump (+doubleBoost u/s) from midPos onto end.
+		velocity = midVel;
+		velocity.z = Max( 0.0f, midVel.z ) + jumpSpeed + doubleBoost;
+		const float rise2 = end.z - midPos.z;
+		const float disc2 = velocity.z * velocity.z - 2.0f * gravity * rise2;
+		if ( disc2 < 0.0f ) {
+			return false;
+		}
+		const float landTime2 = ( velocity.z + idMath::Sqrt( disc2 + 2.0f * gravity * stepSize ) ) / gravity;
+		const int steps2 = Min( NAV_PAD_MAX_STEPS,
+			(int)idMath::Ceil( ( landTime2 + 0.12f ) / NAV_PAD_STEP_SECONDS ) );
+
+		position = midPos + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+		bool landedFinal = false;
+		for ( int step = 0; step < steps2; step++ ) {
+			idVec3 wish = end - position;
+			wish.z = 0.0f;
+			if ( wish.Normalize() > 0.0f ) {
+				const float add = wishSpeed - velocity * wish;
+				if ( add > 0.0f ) {
+					velocity += wish * Min( add, NAV_PAD_AIR_ACCELERATE * NAV_PAD_STEP_SECONDS * wishSpeed );
+				}
+			}
+			idVec3 next = position + velocity * NAV_PAD_STEP_SECONDS -
+				idVec3( 0.0f, 0.0f, 0.5f * gravity * NAV_PAD_STEP_SECONDS * NAV_PAD_STEP_SECONDS );
+			trace_t trace;
+			bool clear = false;
+			for ( int bump = 0; bump < 3; bump++ ) {
+				if ( NavAgentTranslation( trace, position, next ) ) {
+					clear = true;
+					break;
+				}
+				if ( velocity.z > 0.0f && trace.fraction > 0.0f && idMath::Fabs( trace.c.normal.z ) < 0.01f ) {
+					const idVec3 remainder = next - trace.endpos;
+					trace_t down, up, across;
+					if ( !NavAgentTranslation( down, trace.endpos, trace.endpos - stepLift ) &&
+						 down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+						NavAgentTranslation( up, trace.endpos, trace.endpos + stepLift );
+						NavAgentTranslation( across, up.endpos, up.endpos + remainder );
+						NavAgentTranslation( down, across.endpos, across.endpos - stepLift );
+						if ( down.fraction >= 1.0f || down.c.normal.z > NAV_WALKABLE_NORMAL_Z ) {
+							if ( across.fraction >= 1.0f ) {
+								next = down.endpos;
+								clear = true;
+								break;
+							}
+							return false;
+						}
+					}
+					position = trace.endpos + trace.c.normal * NAV_GROUND_OFFSET;
+					next = position + remainder - trace.c.normal * Min( 0.0f, remainder * trace.c.normal );
+					velocity -= trace.c.normal * Min( 0.0f, velocity * trace.c.normal );
+					continue;
+				}
+				break;
+			}
+			if ( !clear ) {
+				landedFinal = velocity.z < 0.0f && trace.fraction > 0.0f &&
+					trace.c.normal.z >= NAV_WALKABLE_NORMAL_Z &&
+					idMath::Fabs( trace.endpos.z - end.z ) <= stepSize &&
+					NavLandingSupported( trace.endpos ) && !IsLethalFloor( trace.endpos ) &&
+					WalkableLine( trace.endpos, end );
+				break;
+			}
+			position = next;
+			velocity.z -= gravity * NAV_PAD_STEP_SECONDS;
+		}
+		if ( !landedFinal ) {
+			return false;
+		}
+	}
+
+	if ( midTouchdown ) {
+		*midTouchdown = firstMid;
+	}
+	return true;
+}
+
+/*
+================
+rvNavMesh::StrafeJumpClear
+
+Proves a high-speed discretionary strafe-jump hop along a straight walking
+corridor.  Integrates NavStrafeJumpWish frame-by-frame and rejects any hop that
+clips a wall/ceiling, enters liquid or an unplanned transport, drifts off the
+corridor, drops off a cliff, or leaves insufficient grounded braking room.
+================
+*/
+bool rvNavMesh::StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
+								 float strafeSide, float wishSpeed, float gravity,
+								 float maxImpactDelta, float maxAheadDist,
+								 float extraJumpSpeed ) const {
+	if ( gravity <= 1.0f || pm_jumpheight.GetFloat() <= 0.0f || maxAheadDist <= 48.0f ) {
+		return false;
+	}
+	idVec3 dir( routeDir.x, routeDir.y, 0.0f );
+	if ( dir.Normalize() <= 0.0f ) {
+		return false;
+	}
+
+	trace_t ground;
+	const idVec3 lifted = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	if ( NavAgentTranslation( ground, lifted, lifted - idVec3( 0.0f, 0.0f, 2.0f * NAV_GROUND_OFFSET ) ) ||
+		 ground.fraction <= 0.0f || ground.c.normal.z < NAV_WALKABLE_NORMAL_Z ) {
+		return false;
+	}
+
+	const float effectiveWish = Max( 1.0f, wishSpeed > 0.0f ? wishSpeed : pm_speed.GetFloat() );
+	const float jumpImpulse = idMath::Sqrt( 2.0f * gravity * pm_jumpheight.GetFloat() ) + extraJumpSpeed;
+	idVec3 speed = ( velocity * ground.c.normal < 0.0f ) ?
+		idPhysics_Player::AdjustVertically( ground.c.normal, velocity, 0 ) : velocity;
+	speed.z = Max( 0.0f, speed.z ) + jumpImpulse;
+
+	const float flightSeconds = 2.0f * speed.z / gravity + 0.12f;
+	const int steps = Min( 96, (int)idMath::Ceil( flightSeconds / NAV_PAD_STEP_SECONDS ) );
+	const float horizSpeed = Max( effectiveWish, idVec3( speed.x, speed.y, 0.0f ).Length() );
+	const float reach = ( horizSpeed + 128.0f ) * flightSeconds + 32.0f;
+
+	idBounds flight;
+	flight.Clear();
+	flight.AddPoint( origin - idVec3( reach, reach, pm_stepsize.GetFloat() * 2.0f + NAV_SMOOTH_MAX_DIP ) );
+	flight.AddPoint( origin + idVec3( reach, reach,
+		speed.z * speed.z / ( 2.0f * gravity ) + GetAgentBounds()[1].z + NAV_SMOOTH_MAX_DIP ) );
+	const bool nearTransport = TransportAt( flight ) >= 0;
+	const idVec3 gravityVec( 0.0f, 0.0f, -gravity );
+
+	idVec3 position = origin + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	for ( int step = 0; step < steps; step++ ) {
+		// Frame 0 carries upmove = 127 in CmdScale, reducing horizontal wishspeed.
+		const float frameWishSpeed = ( step == 0 ) ? effectiveWish * 0.75f : effectiveWish;
+		const idVec3 wish = NavStrafeJumpWish( speed, dir, strafeSide, frameWishSpeed, NAV_PAD_STEP_SECONDS );
+		const float add = frameWishSpeed - speed * wish;
+		if ( add > 0.0f ) {
+			speed += wish * Min( add, NAV_PAD_AIR_ACCELERATE * NAV_PAD_STEP_SECONDS * frameWishSpeed );
+		}
+		const idVec3 next = position + speed * NAV_PAD_STEP_SECONDS -
+			idVec3( 0.0f, 0.0f, 0.5f * gravity * NAV_PAD_STEP_SECONDS * NAV_PAD_STEP_SECONDS );
+		if ( nearTransport && LineEntersTransport( position, next ) ) {
+			return false;
+		}
+		if ( gameLocal.LiquidContentsAtPoint( next + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET ), NULL ) & MASK_WATER ) {
+			return false;
+		}
+		trace_t trace;
+		if ( !NavAgentTranslation( trace, position, next ) ) {
+			if ( speed.z >= 0.0f || trace.fraction <= 0.0f || trace.c.normal.z < NAV_WALKABLE_NORMAL_Z ) {
+				return false;	// wall or ceiling hit spoils strafe momentum
+			}
+			if ( trace.endpos.z < origin.z - pm_stepsize.GetFloat() * 2.0f ) {
+				return false;	// never strafe-jump off a drop ledge
+			}
+			if ( maxImpactDelta < NAV_UNREACHED &&
+				 NavLandingImpactDelta( trace, speed, gravityVec ) > maxImpactDelta ) {
+				return false;
+			}
+			idBounds standing = GetAgentBounds();
+			standing.TranslateSelf( trace.endpos );
+			if ( !NavLandingSupported( trace.endpos ) || IsLethalFloor( trace.endpos ) ||
+				 TransportAt( standing ) >= 0 ) {
+				return false;
+			}
+			idVec3 delta = trace.endpos - origin;
+			delta.z = 0.0f;
+			const float ahead = delta * dir;
+			if ( ahead <= 48.0f || ahead > maxAheadDist ||
+				 ( delta - dir * ahead ).LengthSqr() > Square( NAV_STRAFE_CORRIDOR_WIDTH ) ) {
+				return false;
+			}
+			const idVec3 flatEnd( speed.x, speed.y, 0.0f );
+			const idVec3 runout = trace.endpos + flatEnd * NAV_STRAFE_RUNOUT_SECONDS;
+			return LandingContinuationClear( trace.endpos, runout ) &&
+				   TransportOnMove( trace.endpos, runout, -1 ) < 0;
+		}
+		position = next;
+		speed.z -= gravity * NAV_PAD_STEP_SECONDS;
+	}
+	return false;
 }
 
 /*
@@ -2376,6 +2885,362 @@ void rvNavMesh::AddGapJumpLinks( void ) {
 	}
 	gapJumpLinks = added;
 	trenchRimLinks = rimAdded;
+}
+
+/*
+================
+rvNavMesh::AddRampJumpLinks
+
+Discovers slope-boosted running jumps off walkable ramps (10..45 deg).
+idPhysics_Player::CheckJump adds the vertical jump impulse onto existing uphill
+slope velocity, reaching high platforms and wide gaps a flat jump cannot make.
+================
+*/
+void rvNavMesh::AddRampJumpLinks( void ) {
+	const idVec3 &gravityVector = gameLocal.GetGravity();
+	const float gravity = ( gravityVector.LengthSqr() > 1.0f ) ? gravityVector.Length() : 800.0f;
+	const float stepSize = pm_stepsize.GetFloat();
+	const float jumpHeight = pm_jumpheight.GetFloat();
+	const float fullSpeed = Max( 1.0f, pm_speed.GetFloat() );
+	const float runSpeed = fullSpeed * NAV_GAP_SPEED_FRACTION;
+	const float jumpSpeed = idMath::Sqrt( 2.0f * gravity * jumpHeight );
+	const float flatReach = runSpeed * ( 2.0f * jumpSpeed / gravity );
+	const idVec3 lift( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	const int numBuilt = nodes.Num();
+	int added = 0;
+
+	for ( int takeoff = 0; takeoff < numBuilt; takeoff++ ) {
+		if ( nodes[takeoff].flags & ( NAVNODE_WATER | NAVNODE_TRANSPORT ) ) {
+			continue;
+		}
+		const idVec3 origin = nodes[takeoff].origin;
+		trace_t ground;
+		if ( NavAgentTranslation( ground, origin + lift, origin - lift * 2.0f ) ||
+			 ground.fraction <= 0.0f || ground.c.normal.z < NAV_WALKABLE_NORMAL_Z ||
+			 ground.c.normal.z >= 0.985f ) {
+			continue;		// flat floor or unwalkable surface
+		}
+
+		idVec3 uphill( -ground.c.normal.x, -ground.c.normal.y, 0.0f );
+		if ( uphill.Normalize() <= 0.0f ) {
+			continue;
+		}
+
+		// Require a linked lower walk node behind takeoff on the ramp so small
+		// decorative bevels do not generate spurious ramp jumps.
+		const int gx = nodes[takeoff].gx;
+		const int gy = nodes[takeoff].gy;
+		bool hasRampRunup = false;
+		for ( int d = 0; d < 8; d++ ) {
+			idVec3 backDir( (float)navNeighbourX[d], (float)navNeighbourY[d], 0.0f );
+			backDir.Normalize();
+			if ( backDir * uphill > -0.65f ) {
+				continue;
+			}
+			const int backNode = LevelNodeInCell( gx + navNeighbourX[d], gy + navNeighbourY[d], origin.z, stepSize + 12.0f );
+			if ( backNode >= 0 && nodes[backNode].origin.z < origin.z - 2.0f &&
+				 FindLink( backNode, takeoff ) >= 0 ) {
+				hasRampRunup = true;
+				break;
+			}
+		}
+		if ( !hasRampRunup ) {
+			continue;
+		}
+
+		int addedForNode = 0;
+		for ( int dir = 0; dir < 8 && addedForNode < 2; dir++ ) {
+			const int dx = navNeighbourX[dir];
+			const int dy = navNeighbourY[dir];
+			idVec3 dirVec( (float)dx, (float)dy, 0.0f );
+			dirVec.Normalize();
+			if ( dirVec * uphill < 0.65f ) {
+				continue;
+			}
+
+			const idVec3 rampVel = idPhysics_Player::AdjustVertically( ground.c.normal, dirVec * runSpeed, 1 );
+			if ( rampVel.z <= 12.0f ) {
+				continue;
+			}
+			const float totalZ = rampVel.z + jumpSpeed;
+			const float maxRise = ( totalZ * totalZ ) / ( 2.0f * gravity ) - 4.0f;
+			const float longestAir = ( totalZ + idMath::Sqrt( totalZ * totalZ + 2.0f * gravity * NAV_GAP_MAX_FALL ) ) / gravity;
+			const float horizSpeed = idVec3( rampVel.x, rampVel.y, 0.0f ).Length();
+			const float maxReach = horizSpeed * longestAir;
+			const float cellStep = cellSize * ( ( dx != 0 && dy != 0 ) ? idMath::SQRT_TWO : 1.0f );
+			const int maxCells = Min( 24, (int)( maxReach / cellStep ) );
+
+			for ( int k = 2; k <= maxCells; k++ ) {
+				const int cx = gx + dx * k;
+				const int cy = gy + dy * k;
+				const int key = CellKey( cx, cy );
+				int bestLanding = -1;
+				for ( int n = nodeHash.First( key ); n != -1; n = nodeHash.Next( n ) ) {
+					if ( nodes[n].gx != cx || nodes[n].gy != cy ) {
+						continue;
+					}
+					const float rise = nodes[n].origin.z - origin.z;
+					if ( rise > maxRise || rise < -NAV_GAP_MAX_FALL ) {
+						continue;
+					}
+					const float horizDist = cellStep * (float)k;
+					// Only add where the ramp boost unlocks higher or farther ground
+					// than an ordinary flat jump.
+					if ( rise <= jumpHeight - 4.0f && horizDist <= flatReach * 0.9f ) {
+						continue;
+					}
+					if ( bestLanding < 0 || nodes[n].origin.z > nodes[bestLanding].origin.z ) {
+						bestLanding = n;
+					}
+				}
+				if ( bestLanding < 0 || FindLink( takeoff, bestLanding ) >= 0 ||
+					 !NavLandingSupported( nodes[bestLanding].origin ) ) {
+					continue;
+				}
+				if ( RampJumpClear( origin, nodes[bestLanding].origin, ground.c.normal, runSpeed, jumpSpeed, gravity ) ) {
+					const float cost = ( nodes[bestLanding].origin - origin ).Length() + NAV_JUMP_PENALTY +
+						NAV_RAMP_JUMP_PENALTY +
+						( ( nodes[bestLanding].flags & NAVNODE_HAZARD ) ? NAV_HAZARD_PENALTY : 0.0f );
+					LinkNodes( takeoff, bestLanding, cost, NAVTRAVEL_RAMPJUMP );
+					added++;
+					addedForNode++;
+					break;		// one proven ramp landing per direction
+				}
+			}
+		}
+	}
+
+	if ( bot_debug.GetBool() && added > 0 ) {
+		gameLocal.Printf( "rvNavMesh: %d ramp jump links\n", added );
+	}
+	rampJumpLinks = added;
+}
+
+/*
+================
+rvNavMesh::AddDoubleJumpLinks
+
+Discovers Classic ruleset (si_ruleset 1) two-hop boosted jumps: hop 1 lands on
+an elevated stair/step/ledge or clips a low ceiling inside the 400 ms window,
+and hop 2 fires immediately with +100 u/s vertical boost onto high/far ground.
+================
+*/
+void rvNavMesh::AddDoubleJumpLinks( void ) {
+	doubleJumpLinks = 0;
+	if ( !gameLocal.IsClassicRuleset() ) {
+		return;
+	}
+	const idVec3 &gravityVector = gameLocal.GetGravity();
+	const float gravity = ( gravityVector.LengthSqr() > 1.0f ) ? gravityVector.Length() : 800.0f;
+	const float stepSize = pm_stepsize.GetFloat();
+	const float jumpHeight = pm_jumpheight.GetFloat();
+	const float fullSpeed = Max( 1.0f, pm_speed.GetFloat() );
+	const float runSpeed = fullSpeed * NAV_GAP_SPEED_FRACTION;
+	const float jumpSpeed = idMath::Sqrt( 2.0f * gravity * jumpHeight );
+	const float boostedSpeed = jumpSpeed + CLASSIC_DOUBLE_JUMP_BOOST;
+	const float maxDoubleRise = jumpHeight + ( boostedSpeed * boostedSpeed ) / ( 2.0f * gravity ) - 4.0f;
+	const float flatReach = runSpeed * ( 2.0f * jumpSpeed / gravity );
+	const float maxReach = runSpeed * ( ( 0.384f ) + ( 2.0f * boostedSpeed / gravity ) );
+	const idVec3 lift( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	const int numBuilt = nodes.Num();
+	int added = 0;
+
+	for ( int takeoff = 0; takeoff < numBuilt; takeoff++ ) {
+		if ( nodes[takeoff].flags & ( NAVNODE_WATER | NAVNODE_TRANSPORT ) ) {
+			continue;
+		}
+		const idVec3 origin = nodes[takeoff].origin;
+		const int gx = nodes[takeoff].gx;
+		const int gy = nodes[takeoff].gy;
+
+		// Check whether a low ceiling directly above takeoff can bounce hop 1
+		// back down inside the 400 ms double-jump window.
+		trace_t headCheck;
+		const bool lowCeiling = !NavAgentTranslation( headCheck, origin + lift,
+			origin + idVec3( 0.0f, 0.0f, jumpHeight + NAV_GROUND_OFFSET ) );
+
+		int addedForNode = 0;
+		for ( int dir = 0; dir < 8 && addedForNode < 2; dir++ ) {
+			const int dx = navNeighbourX[dir];
+			const int dy = navNeighbourY[dir];
+
+			// Require either a low ceiling or an intermediate raised step/ledge
+			// 1..3 cells ahead that hop 1 can touch within 384 ms.
+			bool hasStepTrigger = lowCeiling;
+			for ( int s = 1; s <= 3 && !hasStepTrigger; s++ ) {
+				const int sx = gx + dx * s;
+				const int sy = gy + dy * s;
+				const int skey = CellKey( sx, sy );
+				for ( int n = nodeHash.First( skey ); n != -1; n = nodeHash.Next( n ) ) {
+					if ( nodes[n].gx != sx || nodes[n].gy != sy ) {
+						continue;
+					}
+					const float stepRise = nodes[n].origin.z - origin.z;
+					if ( stepRise >= stepSize - 2.0f && stepRise <= jumpHeight + stepSize ) {
+						hasStepTrigger = true;
+						break;
+					}
+				}
+			}
+			if ( !hasStepTrigger ) {
+				continue;
+			}
+
+			const float cellStep = cellSize * ( ( dx != 0 && dy != 0 ) ? idMath::SQRT_TWO : 1.0f );
+			const int maxCells = Min( 20, (int)( maxReach / cellStep ) );
+			for ( int k = 2; k <= maxCells; k++ ) {
+				const int cx = gx + dx * k;
+				const int cy = gy + dy * k;
+				const int key = CellKey( cx, cy );
+				int bestLanding = -1;
+				for ( int n = nodeHash.First( key ); n != -1; n = nodeHash.Next( n ) ) {
+					if ( nodes[n].gx != cx || nodes[n].gy != cy ) {
+						continue;
+					}
+					const float rise = nodes[n].origin.z - origin.z;
+					if ( rise > maxDoubleRise || rise < -NAV_GAP_MAX_FALL ) {
+						continue;
+					}
+					const float horizDist = cellStep * (float)k;
+					// Only add when double-jump reaches higher or farther than a
+					// normal single jump.
+					if ( rise <= jumpHeight - 4.0f && horizDist <= flatReach * 0.9f ) {
+						continue;
+					}
+					if ( bestLanding < 0 || nodes[n].origin.z > nodes[bestLanding].origin.z ) {
+						bestLanding = n;
+					}
+				}
+				if ( bestLanding < 0 || FindLink( takeoff, bestLanding ) >= 0 ||
+					 !NavLandingSupported( nodes[bestLanding].origin ) ) {
+					continue;
+				}
+				if ( DoubleJumpClear( origin, nodes[bestLanding].origin, runSpeed, jumpSpeed,
+					 CLASSIC_DOUBLE_JUMP_BOOST, gravity ) ) {
+					const float cost = ( nodes[bestLanding].origin - origin ).Length() + NAV_JUMP_PENALTY +
+						NAV_DOUBLE_JUMP_PENALTY +
+						( ( nodes[bestLanding].flags & NAVNODE_HAZARD ) ? NAV_HAZARD_PENALTY : 0.0f );
+					LinkNodes( takeoff, bestLanding, cost, NAVTRAVEL_DOUBLEJUMP );
+					added++;
+					addedForNode++;
+					break;
+				}
+			}
+		}
+	}
+
+	if ( bot_debug.GetBool() && added > 0 ) {
+		gameLocal.Printf( "rvNavMesh: %d Classic double jump links\n", added );
+	}
+	doubleJumpLinks = added;
+}
+
+/*
+================
+rvNavMesh::AddWaterExitLinks
+
+Connects waist-deep and deep water pool rims back out onto surrounding dry
+walkways via NAVTRAVEL_WATEREXIT.  Matches idPhysics_Player::CheckWaterJump's
+waist-depth climb height (height + maxStepHeight) so pools deeper than a single
+jump height never become one-way traps in the navigation graph.
+================
+*/
+void rvNavMesh::AddWaterExitLinks( void ) {
+	const float standHeight = GetAgentBounds()[1].z;
+	const float stepSize = pm_stepsize.GetFloat();
+	const idVec3 lift( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	const int numBuilt = nodes.Num();
+	int added = 0;
+
+	for ( int from = 0; from < numBuilt; from++ ) {
+		if ( !( nodes[from].flags & NAVNODE_WATER ) || ( nodes[from].flags & NAVNODE_TRANSPORT ) ) {
+			continue;
+		}
+		const idVec3 origin = nodes[from].origin;
+		float surfaceZ = 0.0f;
+		if ( !WaterSurfaceAt( origin, surfaceZ, NAV_MAX_DROP ) ) {
+			continue;		// sealed underwater ceiling; cannot surface here
+		}
+		const float depth = surfaceZ - origin.z;
+		if ( depth < standHeight * 0.45f ) {
+			continue;		// wading water already steps or jumps out via TryStep
+		}
+
+		const float waistZ = Max( origin.z, surfaceZ - standHeight * 0.5f );
+		// CheckWaterJump probes head clearance at origin.z + standHeight + 1.0f,
+		// so the dry lip must stay below waistZ + standHeight.
+		const float maxExitZ = waistZ + standHeight - 1.0f;
+		const int gx = nodes[from].gx;
+		const int gy = nodes[from].gy;
+
+		// Prefer cardinal (perpendicular) exits into pool walls so swimming bots
+		// climb straight up and trigger CheckWaterJump cleanly instead of sliding
+		// diagonally along a wall; fall back to diagonals only at angled corners.
+		static const int exitOrder[8] = { 0, 2, 4, 6, 1, 3, 5, 7 };
+		bool addedCardinal = false;
+		for ( int d = 0; d < 8; d++ ) {
+			if ( d == 4 && addedCardinal ) {
+				break;
+			}
+			const int dir = exitOrder[d];
+			const int dx = navNeighbourX[dir];
+			const int dy = navNeighbourY[dir];
+
+			for ( int k = 1; k <= 3; k++ ) {
+				const int cx = gx + dx * k;
+				const int cy = gy + dy * k;
+				const int key = CellKey( cx, cy );
+				int bestExit = -1;
+				for ( int n = nodeHash.First( key ); n != -1; n = nodeHash.Next( n ) ) {
+					if ( nodes[n].gx != cx || nodes[n].gy != cy ) {
+						continue;
+					}
+					if ( nodes[n].flags & NAVNODE_WATER ) {
+						continue;
+					}
+					const float ez = nodes[n].origin.z;
+					if ( ez <= origin.z + stepSize * 0.5f || ez > maxExitZ ) {
+						continue;
+					}
+					if ( bestExit < 0 || ez < nodes[bestExit].origin.z ) {
+						bestExit = n;
+					}
+				}
+				if ( bestExit < 0 || FindLink( from, bestExit ) >= 0 ||
+					 !NavLandingSupported( nodes[bestExit].origin ) ||
+					 IsLethalFloor( nodes[bestExit].origin ) ) {
+					continue;
+				}
+
+				// Verify unobstructed vertical climb to the lip height and clean
+				// horizontal entry onto the dry walkway.
+				const idVec3 exitOrigin = nodes[bestExit].origin;
+				const float climbZ = Max( waistZ, exitOrigin.z + NAV_GROUND_OFFSET );
+				trace_t trace;
+				const idVec3 topAtFrom( origin.x, origin.y, climbZ );
+				const idVec3 topAtExit( exitOrigin.x, exitOrigin.y, climbZ );
+				if ( !NavAgentTranslation( trace, origin + lift, topAtFrom ) ||
+					 !NavAgentTranslation( trace, topAtFrom, topAtExit ) ) {
+					continue;
+				}
+
+				const float cost = ( exitOrigin - origin ).Length() * NAV_WATER_COST_SCALE +
+					NAV_WATER_EXIT_PENALTY +
+					( ( nodes[bestExit].flags & NAVNODE_HAZARD ) ? NAV_HAZARD_PENALTY : 0.0f );
+				LinkNodes( from, bestExit, cost, NAVTRAVEL_WATEREXIT );
+				added++;
+				if ( d < 4 ) {
+					addedCardinal = true;
+				}
+				break;		// nearest dry rim cell in this direction
+			}
+		}
+	}
+
+	if ( bot_debug.GetBool() && added > 0 ) {
+		gameLocal.Printf( "rvNavMesh: %d water exit links\n", added );
+	}
+	waterExitLinks = added;
 }
 
 /*
@@ -3289,7 +4154,8 @@ that bot's current health, including safe materials and water at touchdown.
 */
 bool rvNavMesh::LandingSurvivable( const idVec3 &from, const navCorner_t &corner, float maxImpactDelta ) const {
 	if ( maxImpactDelta >= NAV_UNREACHED || ( corner.travelType != NAVTRAVEL_DROP &&
-		 corner.travelType != NAVTRAVEL_JUMP && corner.travelType != NAVTRAVEL_JUMPPAD ) ) {
+		 corner.travelType != NAVTRAVEL_JUMP && corner.travelType != NAVTRAVEL_RAMPJUMP &&
+		 corner.travelType != NAVTRAVEL_DOUBLEJUMP && corner.travelType != NAVTRAVEL_JUMPPAD ) ) {
 		return true;
 	}
 	if ( corner.travelType == NAVTRAVEL_JUMPPAD ) {
@@ -3308,8 +4174,15 @@ bool rvNavMesh::LandingSurvivable( const idVec3 &from, const navCorner_t &corner
 	if ( g <= 1.0f ) {
 		return true;
 	}
-	const float fall = Max( 0.0f, from.z - corner.origin.z +
-		( corner.travelType == NAVTRAVEL_JUMP ? pm_jumpheight.GetFloat() : 0.0f ) );
+	float apexLift = 0.0f;
+	if ( corner.travelType == NAVTRAVEL_JUMP ) {
+		apexLift = pm_jumpheight.GetFloat();
+	} else if ( corner.travelType == NAVTRAVEL_RAMPJUMP ) {
+		apexLift = pm_jumpheight.GetFloat() * 2.5f;
+	} else if ( corner.travelType == NAVTRAVEL_DOUBLEJUMP ) {
+		apexLift = pm_jumpheight.GetFloat() * 2.0f;
+	}
+	const float fall = Max( 0.0f, from.z - corner.origin.z + apexLift );
 	if ( 2.0f * g * fall * 0.0001f <= maxImpactDelta ) {
 		return true;		// water/materials only reduce an already safe impact
 	}
@@ -3441,6 +4314,9 @@ bool rvNavMesh::Build( void ) {
 	}
 
 	AddGapJumpLinks();
+	AddRampJumpLinks();
+	AddDoubleJumpLinks();
+	AddWaterExitLinks();
 	AddOffMeshLinks();
 	SealTransportVolumes();
 	CompactLinks();
@@ -3520,11 +4396,13 @@ bool rvNavMesh::Build( void ) {
 	}
 
 	gameLocal.Printf( "rvNavMesh: %d nodes, %d links, %d areas, %d components (largest %.1f%%, %d dead ends), "
-					  "%d landmarks, %d gap jumps (%d over trenches), %d hazard volumes (%d priced nodes), %d transports (%d sealed nodes), "
+					  "%d landmarks, %d gap jumps (%d over trenches), %d ramp jumps, %d double jumps, %d water exits, "
+					  "%d hazard volumes (%d priced nodes), %d transports (%d sealed nodes), "
 					  "%d seeds in %d ms (cell %g)\n",
 					  nodes.Num(), links.Num(), numAreas, numComponents,
 					  100.0f * (float)largestComponent / (float)Max( nodes.Num(), 1 ), deadEnds, numLandmarks,
-					  gapJumpLinks, trenchRimLinks, hazards.Num(), hazardNodes, transports.Num(), transportNodes, seeds.Num(),
+					  gapJumpLinks, trenchRimLinks, rampJumpLinks, doubleJumpLinks, waterExitLinks,
+					  hazards.Num(), hazardNodes, transports.Num(), transportNodes, seeds.Num(),
 					  buildMsec, cellSize );
 
 	return true;
@@ -5044,7 +5922,13 @@ bool rvNavMesh::LinkTraversable( int fromNode, int linkIndex ) const {
 	switch ( link.travelType ) {
 		case NAVTRAVEL_WALK:
 		case NAVTRAVEL_DROP:
-		case NAVTRAVEL_JUMP: {
+		case NAVTRAVEL_JUMP:
+		case NAVTRAVEL_RAMPJUMP:
+		case NAVTRAVEL_DOUBLEJUMP:
+		case NAVTRAVEL_WATEREXIT: {
+			if ( link.travelType == NAVTRAVEL_DOUBLEJUMP && !gameLocal.IsClassicRuleset() ) {
+				return false;
+			}
 			// The static world and traversal type were proven when this graph edge
 			// was generated.  Only dynamic solid entities can make that proof stale.
 			//
@@ -5068,6 +5952,10 @@ bool rvNavMesh::LinkTraversable( int fromNode, int linkIndex ) const {
 			if ( dynamicSolids.Num() == 0 ) {
 				return true;
 			}
+			const float sweepLift = ( link.travelType == NAVTRAVEL_WATEREXIT ||
+									  link.travelType == NAVTRAVEL_RAMPJUMP ||
+									  link.travelType == NAVTRAVEL_DOUBLEJUMP ) ?
+				Max( rise, pm_jumpheight.GetFloat() ) : pm_jumpheight.GetFloat();
 			idBounds swept;
 			swept.Clear();
 			swept.AddPoint( fromFloor );
@@ -5075,7 +5963,7 @@ bool rvNavMesh::LinkTraversable( int fromNode, int linkIndex ) const {
 			const idBounds &agent = GetAgentBounds();
 			swept[0] += agent[0];
 			swept[1] += agent[1];
-			swept[1].z += pm_jumpheight.GetFloat() + NAV_GROUND_OFFSET;
+			swept[1].z += sweepLift + NAV_GROUND_OFFSET;
 			if ( !DynamicSolidNear( swept ) ) {
 				return true;
 			}
@@ -5086,8 +5974,12 @@ bool rvNavMesh::LinkTraversable( int fromNode, int linkIndex ) const {
 			// A jump commits to the full height whatever the rise; a step only
 			// lifts as far as it has to, so a flat walk is not failed by a low
 			// ceiling it passes under perfectly well.
-			const float lift = ( link.travelType == NAVTRAVEL_JUMP ) ?
-				pm_jumpheight.GetFloat() : Min( rise, pm_stepsize.GetFloat() );
+			const float lift = ( link.travelType == NAVTRAVEL_WATEREXIT ||
+								 link.travelType == NAVTRAVEL_RAMPJUMP ||
+								 link.travelType == NAVTRAVEL_DOUBLEJUMP ) ?
+				Max( rise, pm_jumpheight.GetFloat() ) :
+				( ( link.travelType == NAVTRAVEL_JUMP ) ?
+					pm_jumpheight.GetFloat() : Min( rise, pm_stepsize.GetFloat() ) );
 
 			if ( lift > 0.0f ) {
 				idVec3 lifted = start;
@@ -5221,17 +6113,23 @@ void rvNavMesh::StringPull( const idList<int> &nodePath, const idVec3 &goal, rvN
 			// 47-unit crate is within reach of a 48-unit jump only from a run.
 			// Put a run-up corner behind the takeoff when both legs to it are
 			// plain floor.
-			if ( immediateTravel == NAVTRAVEL_JUMP ) {
+			if ( immediateTravel == NAVTRAVEL_JUMP || immediateTravel == NAVTRAVEL_RAMPJUMP ||
+				 immediateTravel == NAVTRAVEL_DOUBLEJUMP ) {
 				idVec3 across = nodes[nodePath[i + 1]].origin - source;
 				across.z = 0.0f;
 				const float rise = nodes[nodePath[i + 1]].origin.z - source.z;
-				if ( across.Normalize() > cellSize * 1.6f || rise > pm_stepsize.GetFloat() * 2.0f ) {
+				const bool rampRunup = ( immediateTravel == NAVTRAVEL_RAMPJUMP );
+				const bool needsRunup = rampRunup || immediateTravel == NAVTRAVEL_DOUBLEJUMP ||
+					across.Length() > cellSize * 1.6f || rise > pm_stepsize.GetFloat() * 2.0f;
+				if ( across.Normalize() > 0.0f && needsRunup ) {
 					const float stepSize = pm_stepsize.GetFloat();
-					const idVec3 rawRunup = source - across * NAV_GAP_RUNUP;
+					const float runupDist = rampRunup ? NAV_RAMP_RUNUP : NAV_GAP_RUNUP;
+					const float maxRunupSlope = rampRunup ? runupDist * 0.85f : stepSize;
+					const idVec3 rawRunup = source - across * runupDist;
 					idVec3 runup = rawRunup;
 					const bool haveRunupFloor = SampleFloor( rawRunup + idVec3( 0.0f, 0.0f, stepSize ),
-						stepSize * 2.0f + NAV_GROUND_OFFSET, runup ) &&
-						idMath::Fabs( runup.z - source.z ) <= stepSize;
+						stepSize + maxRunupSlope + NAV_GROUND_OFFSET, runup ) &&
+						idMath::Fabs( runup.z - source.z ) <= maxRunupSlope;
 					const bool lastIsWalkSource = path.Num() > 0 &&
 						path.corners[path.Num() - 1].travelType == NAVTRAVEL_WALK &&
 						( path.corners[path.Num() - 1].origin - source ).LengthSqr() <= 1.0f;
@@ -5243,7 +6141,7 @@ void rvNavMesh::StringPull( const idList<int> &nodePath, const idVec3 &goal, rvN
 							path.corners[path.Num() - 2].origin : nodes[nodePath[0]].origin;
 						idVec3 approach = source - before;
 						approach.z = 0.0f;
-						const bool alreadyAligned = approach.Normalize() >= NAV_GAP_RUNUP * 0.75f &&
+						const bool alreadyAligned = approach.Normalize() >= runupDist * 0.75f &&
 							approach * across >= 0.90f;
 						if ( !alreadyAligned && ( before - runup ).LengthSqr() > 1.0f &&
 							 WalkableLine( before, runup ) && WalkableLine( runup, source ) ) {
@@ -5806,7 +6704,7 @@ stand on.
 ================
 */
 void rvNavMesh::Probe( const idVec3 &point, float radius ) const {
-	static const char *travelNames[NAVTRAVEL_NUM] = { "walk", "drop", "jump", "pad", "tele" };
+	static const char *travelNames[NAVTRAVEL_NUM] = { "walk", "drop", "jump", "ramp", "djump", "wexit", "pad", "tele" };
 	const float step = pm_stepsize.GetFloat();
 	const float support = navSupportBounds[1].x;
 
@@ -5925,6 +6823,9 @@ void rvNavMesh::DebugDraw( const idVec3 &viewOrigin, float radius ) const {
 		&colorGreen,		// walk
 		&colorYellow,		// drop
 		&colorOrange,		// jump
+		&colorPink,			// ramp jump
+		&colorPurple,		// double jump
+		&colorBlue,			// water exit
 		&colorMagenta,		// jump pad
 		&colorCyan			// teleport
 	};

@@ -79,6 +79,12 @@ public:
 	// Isolated diagnostic replay: replace inherited movement timers exactly.
 	void					RestoreKnockBack( const int knockBackTime );
 	int						GetKnockBack( void ) const;
+	// openQ4: live player movement timers/flags for bot navigation (double jump, crouch slide, waterjump).
+	int						GetClassicJumpTime( void ) const { return current.classicJumpTime; }
+	int						GetCrouchSlideTime( void ) const { return current.crouchSlideTime; }
+	int						GetMovementTime( void ) const { return current.movementTime; }
+	bool					IsJumpHeld( void ) const;
+	bool					IsWaterJumping( void ) const;
 	float					GetMoveSpeed( void ) const;
 	// Shared with the bot trajectory proof; uses the same slide cvars.
 	// forceLength: 0 uses cvars, 1 maintains speed, 2 maintains horizontal speed.

@@ -19,7 +19,7 @@ template<class T> T Max(T a, T b) { return std::max(a,b); }
 float Square(float x) { return x*x; }
 struct idMath {
     static constexpr float INFINITY=std::numeric_limits<float>::infinity();
-    static constexpr float PI=3.14159265358979323846f,TWO_PI=2*PI;
+    static constexpr float PI=3.14159265358979323846f,TWO_PI=2*PI,HALF_PI=0.5f*PI;
     static int Abs(int x) { return std::abs(x); }
     static float Sin(float x) { return std::sin(x); }
     static float Cos(float x) { return std::cos(x); }
@@ -27,6 +27,7 @@ struct idMath {
     static float Sqrt(float x) { return std::sqrt(x); }
     static float Ceil(float x) { return std::ceil(x); }
     static float ACos(float x) { return std::acos(x); }
+    static float ClampFloat(float lo,float hi,float x) { return std::clamp(x,lo,hi); }
     static double Pow64(double x,double y) { return std::pow(x,y); }
     static constexpr float FLOAT_EPSILON=1.192092896e-07f;
 };
@@ -81,7 +82,10 @@ bool NavAgentHasGroundContacts(const idVec3& origin,const idVec3&) {
     return true;
 }
 CVar bot_debug{0};
-constexpr int MAX_GENTITIES=64, SURF_NODAMAGE=1, MASK_WATER=2, SURF_SLICK=4;
+constexpr int MAX_GENTITIES=64, SURF_NODAMAGE=1, CONTENTS_WATER=2, SURF_SLICK=4, CONTENTS_LAVA=8, CONTENTS_SLIME=16;
+constexpr int MASK_WATER=CONTENTS_WATER|CONTENTS_LAVA|CONTENTS_SLIME;
+constexpr int CLASSIC_DOUBLE_JUMP_WINDOW=400;
+constexpr float CLASSIC_DOUBLE_JUMP_BOOST=100.0f;
 constexpr int TH_THINK=1;
 struct rvJumpPad { static int GetClassType() { return 1; } };
 struct idEntity {
@@ -123,13 +127,15 @@ struct GameLocal {
 	template<class... Args> void Printf(const char* format,Args... args) { std::printf(format,args...); }
     idEntity* entities[MAX_GENTITIES]={};
     float waterTop=-1e30f;
+    int liquidType=CONTENTS_WATER;
     idVec3 GetGravity() const { return {0,0,-800}; }
     idVec3 GetCurrentGravity(idEntity*) const { return GetGravity(); }
-    int LiquidContentsAtPoint(const idVec3& p,void*) const { return p.z<=waterTop ? MASK_WATER : 0; }
+    int LiquidContentsAtPoint(const idVec3& p,void*) const { return p.z<=waterTop ? liquidType : 0; }
 } gameLocal;
 struct Material { int flags=0; int GetSurfaceFlags() const { return flags; } } floorMaterial;
 struct trace_t { float fraction=1; idVec3 endpos; struct { idVec3 normal; const Material* material=nullptr; } c; };
-enum { NAVTRAVEL_WALK, NAVTRAVEL_DROP, NAVTRAVEL_JUMP, NAVTRAVEL_JUMPPAD, NAVTRAVEL_TELEPORT };
+enum { NAVTRAVEL_WALK, NAVTRAVEL_DROP, NAVTRAVEL_JUMP, NAVTRAVEL_JUMPPAD, NAVTRAVEL_TELEPORT,
+       NAVTRAVEL_RAMPJUMP, NAVTRAVEL_DOUBLEJUMP, NAVTRAVEL_WATEREXIT };
 struct navCorner_t { idVec3 origin; int travelType=NAVTRAVEL_WALK,actionEntityNum=-1; };
 // PRODUCTION_CONSTANTS
 
@@ -243,8 +249,12 @@ public:
     bool LandingContinuationClear(const idVec3&,const idVec3&) const;
     bool RecoveryStepClear(const idVec3&,const idVec3&, idVec3 *supportedOrigin = NULL) const;
     bool GapJumpClear(const idVec3&,const idVec3&,float,float,float,bool=false,const idVec3* = nullptr,float=0,const idVec3* = nullptr,float=0) const;
-    bool JumpTakeoffClear(const idVec3&,const idVec3&,const idVec3&,float,float,const idVec3* = nullptr,float=0) const;
-    bool DodgeJumpClear(const idVec3&,const idVec3&,const idVec3&,float,float=0) const;
+    bool JumpTakeoffClear(const idVec3&,const idVec3&,const idVec3&,float,float,const idVec3* = nullptr,float=0,float=0) const;
+    bool DodgeJumpClear(const idVec3&,const idVec3&,const idVec3&,float,float=0,float=0) const;
+    bool WaterSurfaceAt(const idVec3&,float&,float=512.0f) const;
+    bool RampJumpClear(const idVec3&,const idVec3&,const idVec3&,float,float,float) const;
+    bool DoubleJumpClear(const idVec3&,const idVec3&,float,float,float,float,idVec3* = nullptr) const;
+    bool StrafeJumpClear(const idVec3&,const idVec3&,const idVec3&,float,float,float,float,float,float=0) const;
     bool PadLanding(idEntity*,const idVec3&,const idVec3*,idVec3&,float* = nullptr,float* = nullptr) const;
     bool LandingSurvivable(const idVec3&,const navCorner_t&,float) const;
     bool AirInputLandingSafe(const idVec3&,const idVec3&,const idVec3&,float,idVec3* = nullptr,bool* = nullptr,bool* = nullptr,bool* = nullptr,int = 0,const idPlayer* = nullptr,bool* = nullptr) const;
@@ -968,6 +978,128 @@ int main() {
         CHECK(BotRecoveryHealthAt(&falling,healthLanding)==0);
         botManager.items.clear(); fallBudget=inf;
         std::puts("Knocked falls: fixed air input lands only on supported, affordable floor with room to stop; void, walls and input choice: PASS");
+    }
+    // Swimming surface search, waist-deep water jump guard, ramp jumps, Classic
+    // double jumps, and strafe-jump air acceleration + corridor proofs.
+    {
+        const float inf=idMath::INFINITY;
+        const float g=800.0f;
+        const float jumpSpeed=idMath::Sqrt(2.0f*g*48.0f);
+
+        // 1. WaterSurfaceAt: open pool, dry air, sealed ceiling, and lava/slime.
+        solids.clear();
+        Platform(-256,256,-320);
+        gameLocal.waterTop=-16.0f; gameLocal.liquidType=CONTENTS_WATER;
+        float surfaceZ=0.0f;
+        CHECK(nav.WaterSurfaceAt({0,0,-320},surfaceZ) && std::fabs(surfaceZ-(-16.0f))<1.5f);
+        CHECK(!nav.WaterSurfaceAt({0,0,0},surfaceZ));
+        solids.push_back({{-256,-256,-160},{256,256,-140}}); // sealed underwater roof
+        CHECK(!nav.WaterSurfaceAt({0,0,-320},surfaceZ));
+        solids.pop_back();
+        gameLocal.liquidType=CONTENTS_LAVA;
+        CHECK(!nav.WaterSurfaceAt({0,0,-320},surfaceZ));
+        gameLocal.liquidType=CONTENTS_SLIME;
+        CHECK(!nav.WaterSurfaceAt({0,0,-320},surfaceZ));
+        gameLocal.liquidType=CONTENTS_WATER; gameLocal.waterTop=-1e30f;
+
+        // 2. TryStep refuses dry NAVTRAVEL_JUMP out of waist-deep water, while
+        //    shallow wading pools retain ordinary jump exits.
+        solids.clear();
+        Platform(-128,0,-40);
+        Platform(0,128,0);
+        idVec3 steppedFloor; int travel=NAVTRAVEL_WALK;
+        gameLocal.waterTop=-16.0f; // 24u wading depth (< 38.5u waist)
+        CHECK(nav.TryStep({-16,0,-40},{16,0,-40},steppedFloor,travel) && travel==NAVTRAVEL_JUMP);
+        gameLocal.waterTop=2.0f;   // 42u waist-deep (> 38.5u waist)
+        CHECK(!nav.TryStep({-16,0,-40},{16,0,-40},steppedFloor,travel));
+        gameLocal.waterTop=-1e30f;
+
+        // 3. JumpTakeoffClear: Classic +100 u/s double-jump boost & slope lift.
+        solids.clear();
+        Platform(-128,40,0);
+        Platform(40,256,76);
+        CHECK(!nav.JumpTakeoffClear({0,0,0},{280,0,0},{80,0,76},g,320,nullptr,0,0.0f));
+        CHECK(nav.JumpTakeoffClear({0,0,0},{280,0,0},{80,0,76},g,320,nullptr,0,CLASSIC_DOUBLE_JUMP_BOOST));
+
+        // 4. RampJumpClear: 30-degree ramp unlocks high ledge unreachable by flat jump.
+        solids.clear();
+        Platform(130,360,96);
+        idVec3 rampNormal(-0.5f,0.0f,0.8660254f); rampNormal.Normalize();
+        CHECK(!nav.GapJumpClear({0,0,0},{180,0,96},288,jumpSpeed,g));
+        CHECK(nav.RampJumpClear({0,0,0},{180,0,96},rampNormal,288,jumpSpeed,g));
+        CHECK(!nav.RampJumpClear({0,0,0},{-180,0,96},rampNormal,288,jumpSpeed,g)); // downhill refused
+        CHECK(!nav.RampJumpClear({0,0,0},{180,0,96},{0,0,1},288,jumpSpeed,g));     // flat refused
+
+        // 5. DoubleJumpClear: Classic 2-hop onto a 48u step (landing within
+        //    384 ms) reaches a 128u balcony, and a low-ceiling bonk reaches an
+        //    80u deck from flat floor; a bare 36u step lands at ~519 ms
+        //    (> 400 ms window) and must be rejected.
+        solids.clear();
+        Platform(-128,72,0);
+        Platform(72,120,32);
+        Platform(120,260,48);
+        Platform(260,480,128);
+        idVec3 midTouch;
+        CHECK(!nav.GapJumpClear({0,0,0},{300,0,128},288,jumpSpeed,g));
+        CHECK(nav.DoubleJumpClear({0,0,0},{300,0,128},288,jumpSpeed,CLASSIC_DOUBLE_JUMP_BOOST,g,&midTouch));
+        CHECK(std::fabs(midTouch.z-48.0f)<2.0f);
+        // Low-ceiling bonk (96u soffit ending at x=64 over 77u hull = 19u
+        // headroom): bounces back to z=0 past the soffit inside ~300 ms and
+        // double-jumps in open air onto an 80u ledge beyond.
+        solids.clear();
+        Platform(-128,220,0);
+        solids.push_back({{-128,-256,96},{64,256,120}});
+        Platform(220,440,80);
+        CHECK(!nav.GapJumpClear({0,0,0},{260,0,80},288,jumpSpeed,g));
+        CHECK(nav.DoubleJumpClear({0,0,0},{260,0,80},288,jumpSpeed,CLASSIC_DOUBLE_JUMP_BOOST,g,&midTouch));
+        CHECK(std::fabs(midTouch.z)<2.0f);
+        // A 36u step without a low ceiling takes ~519 ms to land on (> 400 ms).
+        solids.clear();
+        Platform(-128,48,0);
+        Platform(48,144,36);
+        Platform(144,360,112);
+        CHECK(!nav.DoubleJumpClear({0,0,0},{190,0,112},288,jumpSpeed,CLASSIC_DOUBLE_JUMP_BOOST,g));
+        // If hop 1 alone already lands on the destination, defer to normal jump.
+        solids.clear();
+        Platform(-128,72,0);
+        Platform(72,116,32);
+        Platform(116,360,48);
+        CHECK(!nav.DoubleJumpClear({0,0,0},{160,0,48},288,jumpSpeed,CLASSIC_DOUBLE_JUMP_BOOST,g));
+
+        // 6. NavStrafeJumpWish accelerates > 320 u/s, and StrafeJumpClear enforces
+        //    corridor walls, ceilings, runway length, drops, water, and transports.
+        idVec3 vel(320,0,0);
+        for (int tick=0; tick<35; tick++) {
+            const idVec3 wish=NavStrafeJumpWish(vel,{1,0,0},1.0f,320.0f,0.016f);
+            const float add=320.0f-vel*wish;
+            CHECK(add>0.0f);
+            vel+=wish*Min(add,1.18f*0.016f*320.0f);
+        }
+        CHECK(vel.Length()>390.0f);
+
+        solids.clear();
+        Platform(-128,1024,0);
+        CHECK(nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        CHECK(nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},-1.0f,320,g,inf,512));
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,120)); // runway too short
+        solids.push_back({{-128,-256,92},{1024,256,120}}); // low ceiling blocks jump arc
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        solids.pop_back();
+        solids.push_back({{120,-256,0},{140,256,256}});   // blocking wall
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        solids.clear();
+        Platform(-128,140,0); // cliff / drop ahead
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        solids.clear();
+        Platform(-128,1024,0);
+        transported=true;
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        transported=false;
+        gameLocal.waterTop=4.0f;
+        CHECK(!nav.StrafeJumpClear({0,0,0},{320,0,0},{1,0,0},1.0f,320,g,inf,512));
+        gameLocal.waterTop=-1e30f;
+
+        std::puts("Swim surfaces, waist water guard, ramp jumps, Classic double jumps, and strafe jumping: PASS");
     }
     std::puts("Player hulls and jump/drop trajectories: unsupported corners/rims rejected, broad landings/gaps retained: PASS");
     return 0;

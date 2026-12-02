@@ -32,7 +32,10 @@ class idPlayer;
 typedef enum {
 	NAVTRAVEL_WALK,				// flat ground, stairs, ramps
 	NAVTRAVEL_DROP,				// step off a ledge, one way
-	NAVTRAVEL_JUMP,				// hop up onto a ledge a step cannot reach
+	NAVTRAVEL_JUMP,				// hop up onto a ledge or across a gap
+	NAVTRAVEL_RAMPJUMP,			// slope-boosted running jump off a ramp
+	NAVTRAVEL_DOUBLEJUMP,		// Classic ruleset two-hop boosted jump
+	NAVTRAVEL_WATEREXIT,		// swim to surface and climb/waterjump onto dry ground
 	NAVTRAVEL_JUMPPAD,			// walk into an rvJumpPad, one way
 	NAVTRAVEL_TELEPORT,			// walk into a teleporter trigger, one way
 	NAVTRAVEL_NUM
@@ -65,6 +68,9 @@ static const int NAVNODE_TRANSPORT		= BIT( 1 );
 // there, so it stays a node, but routing pays to walk through it so a chain a
 // cell inland is preferred wherever one exists.
 static const int NAVNODE_RIM			= BIT( 2 );
+// A standing point whose floor lies in crossable water (CONTENTS_WATER, never
+// lava or slime).  Routing pays swim speed cost and discovers surface water exits.
+static const int NAVNODE_WATER			= BIT( 3 );
 
 // Places one jump pad can put a player down: its natural landing and the
 // floors beside its arc that air control reaches.
@@ -103,6 +109,39 @@ ID_INLINE bool NavAirSteer( const idVec3 &origin, const idVec3 &velocity, const 
 	error.Normalize();
 	wishDir = error;
 	return true;
+}
+
+//----------------------------------------------------------------
+// Optimal horizontal air-acceleration wish direction for Quake 4 MP strafe
+// jumping (idPhysics_Player::Accelerate with PM_AIRACCELERATE_MP = 1.18).
+// Shared between rvNavMesh::StrafeJumpClear and rvBot's live air steering so
+// every proven strafe-jump trajectory matches the executed commands.
+//----------------------------------------------------------------
+ID_INLINE idVec3 NavStrafeJumpWish( const idVec3 &velocity, const idVec3 &routeDir,
+									float strafeSide, float wishSpeed, float dt,
+									float airAccel = 1.18f ) {
+	idVec3 fallback( routeDir.x, routeDir.y, 0.0f );
+	if ( fallback.Normalize() <= 0.0f ) {
+		fallback.Set( 1.0f, 0.0f, 0.0f );
+	}
+	idVec3 flat( velocity.x, velocity.y, 0.0f );
+	const float speed = flat.Normalize();
+	if ( speed < wishSpeed * 0.5f ) {
+		return fallback;
+	}
+	const float k = airAccel * wishSpeed * dt;
+	if ( speed <= wishSpeed - k ) {
+		return fallback;
+	}
+	// Exact optimum is acos((w - k) / v); add 1.5 degrees so command-byte
+	// quantization (<= 0.4 deg) never falls inside the zero-accel deadzone.
+	const float cosOpt = idMath::ClampFloat( -1.0f, 1.0f, ( wishSpeed - k ) / speed );
+	const float alpha = Min( idMath::HALF_PI - 0.05f, idMath::ACos( cosOpt ) + 0.026f );
+	const idVec3 left( -flat.y, flat.x, 0.0f );
+	const float side = ( strafeSide >= 0.0f ) ? 1.0f : -1.0f;
+	idVec3 wish = flat * idMath::Cos( alpha ) + left * ( side * idMath::Sin( alpha ) );
+	wish.Normalize();
+	return wish;
 }
 
 //----------------------------------------------------------------
@@ -355,11 +394,31 @@ public:
 	// and the corner acceptance offset that the graph's central proof omits.
 	bool					JumpTakeoffClear( const idVec3 &origin, const idVec3 &velocity,
 										 const idVec3 &landing, float gravity, float wishSpeed,
-										 const idVec3 *firstWish = NULL, float firstWishSpeed = 0.0f ) const;
+										 const idVec3 *firstWish = NULL, float firstWishSpeed = 0.0f,
+										 float extraJumpSpeed = 0.0f ) const;
 	// A discretionary combat/recovery hop must prove touchdown as well as the
 	// short walking lookahead. Deliberate route jumps keep their own proof.
 	bool					DodgeJumpClear( const idVec3 &origin, const idVec3 &velocity,
-										const idVec3 &direction, float gravity, float effectiveWishSpeed = 0.0f ) const;
+										const idVec3 &direction, float gravity, float effectiveWishSpeed = 0.0f,
+										float extraJumpSpeed = 0.0f ) const;
+	// Finds the exact water surface Z above a submerged point (false if not in
+	// crossable water or sealed below a solid ceiling within maxSearch).
+	bool					WaterSurfaceAt( const idVec3 &point, float &surfaceZ, float maxSearch = 512.0f ) const;
+	// Proves a slope-boosted running jump off a walkable ramp plane using
+	// idPhysics_Player::AdjustVertically + CheckJump's additive vertical boost.
+	bool					RampJumpClear( const idVec3 &start, const idVec3 &end, const idVec3 &groundNormal,
+										   float runSpeed, float jumpSpeed, float gravity ) const;
+	// Proves a Classic ruleset two-hop double jump (hop 1 lands within the
+	// 400 ms double-jump window, hop 2 adds +100 u/s to reach high/far ground).
+	bool					DoubleJumpClear( const idVec3 &start, const idVec3 &end, float runSpeed,
+											 float jumpSpeed, float doubleBoost, float gravity,
+											 idVec3 *midTouchdown = NULL ) const;
+	// Proves a high-speed strafe-jump hop along a straight walking corridor
+	// stays clear of walls, transports, liquids, and edges with braking room.
+	bool					StrafeJumpClear( const idVec3 &origin, const idVec3 &velocity, const idVec3 &routeDir,
+											 float strafeSide, float wishSpeed, float gravity,
+											 float maxImpactDelta, float maxAheadDist,
+											 float extraJumpSpeed = 0.0f ) const;
 
 	const navStats_t &		GetStats( void ) const { return stats; }
 	void					ResetStats( void ) const;
@@ -405,6 +464,9 @@ private:
 	int						HazardAtFloor( const idVec3 &floor ) const;
 	void					FloodFill( const idList<idVec3> &seeds );
 	void					AddGapJumpLinks( void );
+	void					AddRampJumpLinks( void );
+	void					AddDoubleJumpLinks( void );
+	void					AddWaterExitLinks( void );
 	bool					GapJumpClear( const idVec3 &start, const idVec3 &end, float runSpeed,
 										  float jumpSpeed, float gravity, bool stepHop = false,
 										  const idVec3 *actualVelocity = NULL, float actualWishSpeed = 0.0f,
@@ -534,6 +596,9 @@ private:
 	int						buildMsec;
 	int						gapJumpLinks;
 	int						trenchRimLinks;	// gap jumps over a trench to its far rim
+	int						rampJumpLinks;	// slope-boosted running jumps off walkable ramps
+	int						doubleJumpLinks;// Classic ruleset two-hop boosted jumps
+	int						waterExitLinks;	// swim-to-surface waterjump / climb-out edges
 	// Smallest stored edge-cost/geometric-distance ratio.  Scaling Euclidean
 	// distance by this keeps A* admissible even with cheap long-range
 	// transports; the landmarks supply the real guidance on top of it.

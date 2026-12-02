@@ -112,12 +112,24 @@ struct Args {
     float GetFloat(const char* k,const char* def) const { return std::atof(GetString(k,def)); }
 };
 using idDict=Args;
+enum waterLevel_t { WATERLEVEL_NONE, WATERLEVEL_FEET, WATERLEVEL_WAIST, WATERLEVEL_HEAD };
+constexpr float CLASSIC_DOUBLE_JUMP_BOOST = 100.0f;
 struct Physics {
     idVec3 origin,velocity,gravity;
     idClipModel clip;
     float radius=1;
     int knockback=0;
+    waterLevel_t waterLevel=WATERLEVEL_NONE;
+    int classicJumpTime=0;
+    int crouchSlideTime=0;
+    bool jumpHeld=false;
+    bool waterJumping=false;
     int GetKnockBack() const { return knockback; }
+    waterLevel_t GetWaterLevel() const { return waterLevel; }
+    int GetClassicJumpTime() const { return classicJumpTime; }
+    int GetCrouchSlideTime() const { return crouchSlideTime; }
+    bool IsJumpHeld() const { return jumpHeld; }
+    bool IsWaterJumping() const { return waterJumping; }
     const idVec3& GetOrigin() const { return origin; }
     const idVec3& GetLinearVelocity() const { return velocity; }
     const idVec3& GetGravity() const { return gravity; }
@@ -146,7 +158,7 @@ struct idEntity {
     bool IsHidden() const { return hidden; }
     int GetInstance() const { return instance; }
 };
-enum { NAVTRAVEL_WALK,NAVTRAVEL_JUMP,NAVTRAVEL_JUMPPAD,NAVTRAVEL_DROP,POWERUP_INVISIBILITY,POWERUP_QUADDAMAGE,POWERUP_DOUBLER,BUTTON_ATTACK,BOTCHAT_ITEM_DENIED,BUTTON_RUN,PMOD_SPEED,NAVTRAVEL_TELEPORT,BOTHOOK_NONE,BOTHOOK_REEL };
+enum { NAVTRAVEL_WALK,NAVTRAVEL_JUMP,NAVTRAVEL_JUMPPAD,NAVTRAVEL_DROP,NAVTRAVEL_RAMPJUMP,NAVTRAVEL_DOUBLEJUMP,NAVTRAVEL_WATEREXIT,POWERUP_INVISIBILITY,POWERUP_QUADDAMAGE,POWERUP_DOUBLER,BUTTON_ATTACK,BOTCHAT_ITEM_DENIED,BUTTON_RUN,PMOD_SPEED,NAVTRAVEL_TELEPORT,BOTHOOK_NONE,BOTHOOK_REEL };
 struct rvMPModifiers {
     static float knockbackScale;
     static float fallDamageScale;
@@ -278,9 +290,9 @@ struct Nav {
     }
     int dodgeChecks=0;
     idVec3 lastDodgeDirection;
-    float lastDodgeSpeed=0;
-    bool DodgeJumpClear(const idVec3&,const idVec3&,const idVec3& direction,float,float speed) {
-        ++dodgeChecks; lastDodgeDirection=direction; lastDodgeSpeed=speed; return dodgeClear;
+    float lastDodgeSpeed=0,lastDodgeExtraJump=0;
+    bool DodgeJumpClear(const idVec3&,const idVec3&,const idVec3& direction,float,float speed,float extraJump=0) {
+        ++dodgeChecks; lastDodgeDirection=direction; lastDodgeSpeed=speed; lastDodgeExtraJump=extraJump; return dodgeClear;
     }
     int landingChecks=0;
     float landingImpact=0,lastImpactLimit=idMath::INFINITY;
@@ -292,14 +304,17 @@ struct Nav {
         return (it==impactAtX.end() ? landingImpact : it->second)<=limit;
     }
     bool continuationClear=true,directionalContinuation=false;
-    bool jumpTakeoffClear=false;
-    int jumpTakeoffChecks=0;
+    bool jumpTakeoffClear=false,doubleJumpClear=false;
+    int jumpTakeoffChecks=0,doubleJumpChecks=0;
     idVec3 lastJumpOrigin,lastJumpVelocity,lastJumpLanding,lastJumpFirstWish;
-    float lastJumpSpeed=0,lastJumpFirstSpeed=0;
-    bool JumpTakeoffClear(const idVec3& origin,const idVec3& velocity,const idVec3& landing,float,float speed,const idVec3* firstWish,float firstSpeed) {
+    float lastJumpSpeed=0,lastJumpFirstSpeed=0,lastJumpExtra=0;
+    bool JumpTakeoffClear(const idVec3& origin,const idVec3& velocity,const idVec3& landing,float,float speed,const idVec3* firstWish,float firstSpeed,float extraJump=0) {
         ++jumpTakeoffChecks; lastJumpOrigin=origin; lastJumpVelocity=velocity;
         lastJumpLanding=landing; lastJumpSpeed=speed; lastJumpFirstWish=*firstWish;
-        lastJumpFirstSpeed=firstSpeed; return jumpTakeoffClear;
+        lastJumpFirstSpeed=firstSpeed; lastJumpExtra=extraJump; return jumpTakeoffClear;
+    }
+    bool DoubleJumpClear(const idVec3&,const idVec3&,float,float,float,float,idVec3* =nullptr) {
+        ++doubleJumpChecks; return doubleJumpClear;
     }
     bool recoveryStepClear=false;
     int recoveryStepChecks=0;
@@ -362,7 +377,7 @@ struct Nav {
     }
 } navMesh;
 struct Command { int buttons=0; };
-struct SpeedCVar { float GetFloat() const { return 320; } } pm_speed;
+struct SpeedCVar { float val=320; float GetFloat() const { return val; } } pm_speed{320}, pm_jumpheight{48};
 struct usercmd_t { int upmove=0,forwardmove=0,rightmove=0,buttons=0; int angles[3]={}; };
 struct rvGameState { bool IsType(int) const { return false; } };
 struct rvFreezeTagGameState : rvGameState {
@@ -374,6 +389,8 @@ const int MASK_PLAYERSOLID=1;
 idVec3 lastEdgeProbe;
 struct idGameLocal {
     int time=1000,numClients=0,framenum=0;
+    bool classicRuleset=false;
+    bool IsClassicRuleset() const { return classicRuleset; }
     int GetMSec() const { return 16; }
     Args serverInfo;
     struct {
@@ -474,7 +491,8 @@ struct rvBot {
     idVec3 knockbackFrameKick;
     bool airborneVoluntary=false;
     idVec3 airRecoverWish;
-    int LiquidAtFeet() const { return 0; }
+    int liquidAtFeet=0;
+    int LiquidAtFeet() const { return liquidAtFeet; }
     idVec3 padApproachLaunch,padApproachLanding;
     float goalUtility=0,goalBestDistance=idMath::INFINITY,stuckCornerDistance=idMath::INFINITY;
     bool objectiveHoldPosition=false,traversalEntered=false,goalItemPending=false;
@@ -485,6 +503,12 @@ struct rvBot {
     int dodgeHopStartTime=0,dodgeHopCheckTime=0;
     idVec3 dodgeHopDirection;
     float dodgeHopWishSpeed=0;
+    bool strafeJumpActive=false,strafeJumpAirborne=false;
+    float strafeJumpSide=1.0f;
+    int strafeJumpStartTime=0,strafeJumpCheckTime=0;
+    idVec3 strafeJumpRouteDir;
+    bool crouchSlideActive=false;
+    int crouchSlideEndTime=0;
     int recoverSearchTime=0,recoverWanderUntil=0;
     bool recoverValid=false;
     idVec3 recoverTarget;
@@ -514,6 +538,7 @@ struct rvBot {
     void TryDodgeJump(idPlayer*,const idVec3&,usercmd_t&);
     bool HoldDodgeJump(idPlayer*,usercmd_t&);
     void ResetDodgeJump();
+    void ResetStrafeJump();
     bool RecoverToNavMesh(idPlayer*,usercmd_t&);
     idVec3 AvoidLiquidHazard(const idVec3& direction) const { return direction; }
     bool AtObjectiveHoldPosition(idPlayer*) const;
@@ -1878,7 +1903,55 @@ void TestBotAuditFixes() {
         bot.UpdateEnemy(&self);
         CHECK(bot.enemy.GetEntity()==&b);
     }
-    std::puts("Bot audit fixes: fall modifiers, lava escape, pad Z-corridor, invis reveal, hearing fix, odd-frame takeoff, crossfire stability: PASS");
+    // 8. HoldDodgeJump and RecoverInAir grounded runout yield immediately in liquid so
+    //    UpdateLiquidMovement can swim or escape lava/slime.
+    {
+        Reset(); idPlayer self; gameLocal.entities[0]=&self; self.pfl.onGround=false;
+        rvBot bot; bot.dodgeHopActive=true; bot.dodgeHopStartTime=gameLocal.time-50;
+        bot.dodgeHopDirection={1,0,0}; bot.liquidAtFeet=1;
+        usercmd_t cmd{};
+        CHECK(!bot.HoldDodgeJump(&self,cmd) && !bot.dodgeHopActive);
+        self.pfl.onGround=true; self.physics.velocity={250,0,0};
+        bot.airRecovering=true; bot.airRecoverSliding=true;
+        CHECK(!bot.RecoverInAir(&self,cmd) && !bot.airRecovering && !bot.airRecoverSliding);
+    }
+    // 9. ApplyMove cancels 3D view-pitch vertical drift while swimming level,
+    //    leaving dry ground and explicit climb/dive upmove untouched.
+    {
+        Reset(); idPlayer self; gameLocal.entities[0]=&self;
+        rvBot bot; bot.aimAngles={30.0f,0.0f,0.0f}; // looking 30 deg down: sin(30)=+0.5
+        usercmd_t cmd{};
+        self.physics.waterLevel=WATERLEVEL_NONE;
+        bot.ApplyMove({1,0,0},cmd);
+        CHECK(cmd.forwardmove==127 && cmd.upmove==0);
+        cmd={}; self.physics.waterLevel=WATERLEVEL_WAIST;
+        bot.ApplyMove({1,0,0},cmd);
+        CHECK(cmd.forwardmove==127 && cmd.upmove==64); // cancels -sin(30)*127 = -63.5
+        cmd={}; cmd.upmove=-127; // explicit dive must not be overwritten
+        bot.ApplyMove({1,0,0},cmd);
+        CHECK(cmd.upmove==-127);
+    }
+    // 10. HandleJumpTakeoff fires Classic double jump hop #2 on the very first
+    //     grounded frame (even on an odd framenum) with +100 u/s boost, and
+    //     preserves uphill acceleration on ramp jumps.
+    {
+        Reset(); idPlayer self; gameLocal.entities[0]=&self; self.pfl.onGround=true;
+        gameLocal.classicRuleset=true; gameLocal.framenum=1; // odd frame!
+        self.physics.classicJumpTime=250; self.physics.jumpHeld=false;
+        self.physics.velocity={280,0,0};
+        navMesh.jumpTakeoffClear=true;
+        rvBot bot; bot.path.Append({0,0,0}); bot.path.Append({160,0,100},NAVTRAVEL_DOUBLEJUMP);
+        bot.pathCorner=1; bot.traversalStarted=true; bot.traversalStartTime=gameLocal.time-150;
+        usercmd_t cmd{};
+        CHECK(bot.HandleJumpTakeoff(&self,cmd) && cmd.upmove==127 && navMesh.lastJumpExtra==CLASSIC_DOUBLE_JUMP_BOOST);
+        // Ramp jump with low speed accelerates uphill while supported floor exists.
+        navMesh.jumpTakeoffClear=false; gameLocal.framenum=0;
+        self.physics.classicJumpTime=0; self.physics.velocity={60,0,0};
+        bot.path.Clear(); bot.path.Append({0,0,0}); bot.path.Append({180,0,96},NAVTRAVEL_RAMPJUMP);
+        bot.pathCorner=1; bot.traversalStarted=false; cmd={};
+        CHECK(bot.HandleJumpTakeoff(&self,cmd) && cmd.upmove==0 && cmd.forwardmove>0);
+    }
+    std::puts("Bot audit fixes: fall modifiers, lava escape, pad Z-corridor, invis reveal, hearing fix, odd-frame takeoff, crossfire stability, swim/double/ramp navigation: PASS");
 }
 int main(int argc,char** argv) {
     if(argc==1) TestBotAuditFixes();

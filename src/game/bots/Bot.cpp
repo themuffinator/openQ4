@@ -104,6 +104,13 @@ static const int	BOT_AIR_RECOVER_SLIDE_MSEC = 400;	// a walk-off this soon after
 static const int	BOT_AIR_RECOVER_PRESS_MSEC = 100;	// a jump press this recent makes a takeoff the bot's own
 static const int	BOT_DODGE_LAUNCH_MSEC	= 128;		// a rejected jump input must not hold walking forever
 static const int	BOT_DODGE_FLIGHT_MSEC	= 1600;		// DodgeJumpClear proves at most 96 sixteen-ms flight steps
+static const float	BOT_STRAFE_JUMP_MIN_SKILL = 2.5f;	// skill threshold to strafe jump on clear straightaways
+static const int	BOT_STRAFE_FLIGHT_MSEC	= 1200;		// max duration of one strafe-jump hop
+static const int	BOT_STRAFE_LAUNCH_MSEC	= 128;		// a rejected strafe hop must not hold walking forever
+static const float	BOT_STRAFE_MIN_RUNWAY	= 260.0f;	// straight clear walk corridor needed to begin strafe jumping
+static const float	BOT_STRAFE_CHAIN_RUNWAY	= 220.0f;	// straight clear walk corridor needed to chain another hop
+static const float	BOT_CROUCH_SLIDE_MIN_SKILL = 3.5f;	// skill threshold to crouch-slide around corners after landing
+static const int	BOT_CROUCH_SLIDE_MAX_MSEC = 320;	// cap on one corner crouch slide before resuming run or hop
 static const int	BOT_ENEMY_MEMORY_MSEC	= 3000;		// base for how long a lost enemy is chased, scaled by pursuit
 static const float	BOT_ITEM_SEARCH_RANGE	= 2500.0f;	// base, scaled by itemFocus
 static const int	BOT_STUCK_CHECK_MSEC	= 700;
@@ -727,6 +734,15 @@ rvBot::rvBot( void ) {
 	dodgeJump			= false;
 	dodgeFromProjectile	= false;
 	dodgeDirection.Zero();
+	surfacingForAir		= false;
+	strafeJumpActive	= false;
+	strafeJumpAirborne	= false;
+	strafeJumpSide		= 1.0f;
+	strafeJumpStartTime	= 0;
+	strafeJumpCheckTime	= 0;
+	strafeJumpRouteDir.Zero();
+	crouchSlideActive	= false;
+	crouchSlideEndTime	= 0;
 
 	chatTeamOnly		= false;
 	chatPendingTeam		= TEAM_NONE;
@@ -900,6 +916,10 @@ void rvBot::Shutdown( void ) {
 	path.Clear();
 	ResetTraversal();
 	ResetDodgeJump();
+	ResetStrafeJump();
+	surfacingForAir	= false;
+	crouchSlideActive = false;
+	crouchSlideEndTime = 0;
 	goalEntity		= NULL;
 	enemy			= NULL;
 	hordeTarget		= NULL;
@@ -961,6 +981,11 @@ void rvBot::OnSpawn( void ) {
 	noRouteSince			= gameLocal.time;
 	ResetTraversal();
 	ResetDodgeJump();
+	ResetStrafeJump();
+	surfacingForAir		= false;
+	strafeJumpSide		= ( clientNum & 1 ) ? -1.0f : 1.0f;
+	crouchSlideActive	= false;
+	crouchSlideEndTime	= 0;
 	recoverValid		= false;
 	recoverSearchTime	= 0;
 	recoverWanderUntil	= 0;
@@ -2479,6 +2504,7 @@ bool rvBot::GuardLandingHealth( idPlayer *self, usercmd_t &cmd ) {
 	}
 	const navCorner_t corner = path[action];
 	if ( corner.travelType != NAVTRAVEL_DROP && corner.travelType != NAVTRAVEL_JUMP &&
+		 corner.travelType != NAVTRAVEL_RAMPJUMP && corner.travelType != NAVTRAVEL_DOUBLEJUMP &&
 		 corner.travelType != NAVTRAVEL_JUMPPAD ) {
 		return false;
 	}
@@ -4055,6 +4081,9 @@ static const char *BotTravelName( int travelType ) {
 		case NAVTRAVEL_DROP:		return "drop";
 		case NAVTRAVEL_JUMPPAD:	return "jump pad";
 		case NAVTRAVEL_TELEPORT:	return "teleport";
+		case NAVTRAVEL_RAMPJUMP:	return "ramp jump";
+		case NAVTRAVEL_DOUBLEJUMP:	return "double jump";
+		case NAVTRAVEL_WATEREXIT:	return "water exit";
 		default:					return "travel";
 	}
 }
@@ -4193,7 +4222,43 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 				return true;
 			}
 
-			const float reach = actionEntry ? BOT_TRAVEL_ENTRY_REACH : BOT_CORNER_REACH;
+			float reach = actionEntry ? BOT_TRAVEL_ENTRY_REACH : BOT_CORNER_REACH;
+			if ( nextTravel == NAVTRAVEL_WATEREXIT ) {
+				reach = BOT_CORNER_REACH;
+			}
+
+			// A swimming bot crossing open deep water above floor-sampled walk
+			// nodes should not have to dive hundreds of units to touch a transit
+			// node (or a water-exit entry node) before swimming back up.
+			const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+			if ( physics->GetWaterLevel() > WATERLEVEL_FEET && ( LiquidAtFeet() & CONTENTS_WATER ) &&
+				 pathCorner + 1 < path.Num() &&
+				 ( nextTravel == NAVTRAVEL_WALK || nextTravel == NAVTRAVEL_WATEREXIT ) &&
+				 origin.z > corner.origin.z &&
+				 delta.LengthSqr() <= reach * reach &&
+				 ( gameLocal.LiquidContentsAtPoint( corner.origin + idVec3( 0.0f, 0.0f, 2.0f ), self ) & CONTENTS_WATER ) ) {
+				trace_t colTrace;
+				gameLocal.TracePoint( self, colTrace,
+					idVec3( corner.origin.x, corner.origin.y, origin.z + 8.0f ),
+					idVec3( corner.origin.x, corner.origin.y, corner.origin.z + 8.0f ),
+					MASK_SOLID, self );
+				if ( colTrace.fraction >= 1.0f ) {
+					bool swimClear = ( nextTravel == NAVTRAVEL_WATEREXIT );
+					if ( !swimClear ) {
+						const idVec3 &nextOrigin = path[pathCorner + 1].origin;
+						trace_t swimTrace;
+						gameLocal.TracePoint( self, swimTrace,
+							idVec3( origin.x, origin.y, origin.z + 16.0f ),
+							idVec3( nextOrigin.x, nextOrigin.y, origin.z + 16.0f ),
+							MASK_SOLID, self );
+						swimClear = ( swimTrace.fraction >= 1.0f );
+					}
+					if ( swimClear ) {
+						pathCorner++;
+						continue;
+					}
+				}
+			}
 
 			if ( delta.LengthSqr() > reach * reach ||
 				 idMath::Fabs( height ) > BOT_CORNER_REACH_Z ) {
@@ -4228,6 +4293,13 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 			traversalStarted = true;
 		}
 
+		if ( corner.travelType == NAVTRAVEL_WATEREXIT ) {
+			const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+			if ( physics->IsWaterJumping() || physics->GetWaterLevel() <= WATERLEVEL_FEET ) {
+				traversalStarted = true;
+			}
+		}
+
 		// A teleporter may be vertical, may move less than one horizontal cell,
 		// and may hold the player in a private camera before the exit.  Observe
 		// its real state or its destination rather than guessing from XY
@@ -4243,6 +4315,8 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 		bool completed = false;
 		switch ( corner.travelType ) {
 			case NAVTRAVEL_JUMP:
+			case NAVTRAVEL_RAMPJUMP:
+			case NAVTRAVEL_DOUBLEJUMP:
 			case NAVTRAVEL_DROP: {
 				// Same-height barriers make a Z-only test insufficient.  The
 				// bot must first leave the ground, then land at or beyond the
@@ -4269,6 +4343,18 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 						( past - direction * ahead ).LengthSqr() <= Square( BOT_CORNER_REACH * 2.0f );
 				}
 
+				// Dropping into a deep water pool arrests the fall in mid-water:
+				// once swimming inside the water column over the submerged drop
+				// node, complete the drop without sinking to the pool floor.
+				if ( !completed && corner.travelType == NAVTRAVEL_DROP && traversalStarted &&
+					 ( LiquidAtFeet() & CONTENTS_WATER ) &&
+					 static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetWaterLevel() > WATERLEVEL_FEET &&
+					 origin.z >= corner.origin.z - BOT_CORNER_REACH_Z &&
+					 delta.LengthSqr() <= Square( BOT_CORNER_REACH * 2.0f ) &&
+					 ( gameLocal.LiquidContentsAtPoint( corner.origin + idVec3( 0.0f, 0.0f, 2.0f ), self ) & CONTENTS_WATER ) ) {
+					completed = true;
+				}
+
 				// A jump that came back down on its own takeoff floor, short of
 				// the middle of its link, fell short - usually from a standstill
 				// at the lip.  Where the corner before the takeoff is close behind
@@ -4279,7 +4365,11 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 				// back across its gap.
 				idVec3 travelled = origin - traversalStartOrigin;
 				travelled.z = 0.0f;
-				if ( !completed && corner.travelType == NAVTRAVEL_JUMP && traversalStarted &&
+				const bool retryableJump = corner.travelType == NAVTRAVEL_JUMP ||
+					corner.travelType == NAVTRAVEL_RAMPJUMP ||
+					( corner.travelType == NAVTRAVEL_DOUBLEJUMP &&
+					  static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetClassicJumpTime() <= 0 );
+				if ( !completed && retryableJump && traversalStarted &&
 					 self->pfl.onGround && gameLocal.time - traversalStartTime > BOT_JUMP_RETRY_MSEC &&
 					 idMath::Fabs( origin.z - traversalStartOrigin.z ) <= BOT_CORNER_REACH_Z &&
 					 travelled * direction < linkLength * 0.5f ) {
@@ -4307,6 +4397,15 @@ bool rvBot::AdvancePath( idPlayer *self ) {
 						return true;
 					}
 				}
+				break;
+			}
+
+			case NAVTRAVEL_WATEREXIT: {
+				const bool dryGrounded = self->pfl.onGround && !( LiquidAtFeet() & CONTENTS_WATER );
+				completed = dryGrounded &&
+					( BotReachedTravelEnd( origin, traversalStartOrigin, corner.origin, BOT_CORNER_REACH_Z ) ||
+					  ( delta.LengthSqr() <= Square( BOT_CORNER_REACH * 1.5f ) &&
+						idMath::Fabs( origin.z - corner.origin.z ) <= BOT_CORNER_REACH_Z ) );
 				break;
 			}
 
@@ -4408,7 +4507,16 @@ bool rvBot::OffRoute( idPlayer *self, float &offHeight ) {
 	if ( corner.travelType == NAVTRAVEL_JUMPPAD || corner.travelType == NAVTRAVEL_TELEPORT ) {
 		return false;		// carried, and AdvancePath watches the carrier itself
 	}
-	if ( ( corner.travelType == NAVTRAVEL_DROP || corner.travelType == NAVTRAVEL_JUMP ) &&
+	if ( corner.travelType == NAVTRAVEL_WATEREXIT &&
+		 ( ( LiquidAtFeet() & CONTENTS_WATER ) ||
+		   static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->IsWaterJumping() ) ) {
+		return false;		// climbing out of the pool
+	}
+	const bool offRouteAction = corner.travelType == NAVTRAVEL_DROP || corner.travelType == NAVTRAVEL_JUMP ||
+		corner.travelType == NAVTRAVEL_RAMPJUMP ||
+		( corner.travelType == NAVTRAVEL_DOUBLEJUMP &&
+		  static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetClassicJumpTime() <= 0 );
+	if ( offRouteAction &&
 		 traversalCorner == pathCorner && traversalStarted &&
 		 self->GetPhysics()->GetOrigin().z < traversalStartOrigin.z - pm_stepsize.GetFloat() ) {
 		offHeight = self->GetPhysics()->GetOrigin().z - corner.origin.z;
@@ -4445,6 +4553,9 @@ bool rvBot::OffRoute( idPlayer *self, float &offHeight ) {
 	}
 	if ( corner.travelType != NAVTRAVEL_WALK ) {
 		return false;
+	}
+	if ( ( LiquidAtFeet() & CONTENTS_WATER ) && offHeight > BOT_OFF_ROUTE_ABOVE ) {
+		return false;		// swimming or standing higher in a water column above floor-sampled nodes
 	}
 	if ( corner.travelType == NAVTRAVEL_WALK && offHeight > BOT_OFF_ROUTE_ABOVE ) {
 		return true;
@@ -4494,7 +4605,7 @@ bool rvBot::HoldDodgeJump( idPlayer *self, usercmd_t &cmd ) {
 		return false;
 	}
 	const int elapsed = gameLocal.time - dodgeHopStartTime;
-	if ( self->health <= 0 || self->spectating || elapsed >= BOT_DODGE_FLIGHT_MSEC ||
+	if ( self->health <= 0 || self->spectating || LiquidAtFeet() != 0 || elapsed >= BOT_DODGE_FLIGHT_MSEC ||
 		 ( self->pfl.onGround && ( dodgeHopAirborne || elapsed >= BOT_DODGE_LAUNCH_MSEC ) ) ) {
 		if ( bot_debug.GetInteger() >= 2 ) {
 			gameLocal.Printf( "bot %s: released dodge jump at %s after %d ms (%s)\n", name.c_str(),
@@ -4553,8 +4664,11 @@ void rvBot::TryDodgeJump( idPlayer *self, const idVec3 &direction, usercmd_t &cm
 		return;
 	}
 	const float wishSpeed = pm_speed.GetFloat() * self->PowerUpModifier( PMOD_SPEED );
+	const float classicBoost = ( gameLocal.IsClassicRuleset() &&
+		static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetClassicJumpTime() > 0 ) ?
+		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
 	if ( navMesh.DodgeJumpClear( self->GetPhysics()->GetOrigin(), self->GetPhysics()->GetLinearVelocity(),
-		 wish, gameLocal.GetCurrentGravity( self ).Length(), wishSpeed ) ) {
+		 wish, gameLocal.GetCurrentGravity( self ).Length(), wishSpeed, classicBoost ) ) {
 		PressJump( cmd );
 		if ( cmd.upmove <= 0 ) {
 			return;
@@ -4571,6 +4685,250 @@ void rvBot::TryDodgeJump( idPlayer *self, const idVec3 &direction, usercmd_t &cm
 				self->GetPhysics()->GetLinearVelocity().ToString( 3 ), wishSpeed, gameLocal.time );
 		}
 	}
+}
+
+void rvBot::ResetStrafeJump( void ) {
+	strafeJumpActive = false;
+	strafeJumpAirborne = false;
+	strafeJumpStartTime = 0;
+	strafeJumpCheckTime = 0;
+	strafeJumpRouteDir.Zero();
+}
+
+bool rvBot::HoldStrafeJump( idPlayer *self, usercmd_t &cmd ) {
+	if ( !strafeJumpActive ) {
+		return false;
+	}
+	const int elapsed = gameLocal.time - strafeJumpStartTime;
+	if ( self->health <= 0 || self->spectating || LiquidAtFeet() != 0 || probeWatch || probeAirActive ||
+		 hookPhase != BOTHOOK_NONE || elapsed >= BOT_STRAFE_FLIGHT_MSEC ) {
+		ResetStrafeJump();
+		return false;
+	}
+	if ( knockbackTime >= strafeJumpStartTime ) {
+		ResetStrafeJump();
+		return false;
+	}
+	if ( self->pfl.onGround && ( strafeJumpAirborne || elapsed >= BOT_STRAFE_LAUNCH_MSEC ) ) {
+		// Release immediately on the first grounded frame with zero retry
+		// delay so TryStrafeJump can chain the next hop before WalkMove applies
+		// ground friction, or TryCrouchSlide can take a corner cleanly.
+		strafeJumpActive = false;
+		strafeJumpAirborne = false;
+		strafeJumpCheckTime = 0;
+		return false;
+	}
+	strafeJumpAirborne |= !self->pfl.onGround;
+
+	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+	const float dt = idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
+	idVec3 wish = NavStrafeJumpWish( velocity, strafeJumpRouteDir, strafeJumpSide, wishSpeed, dt );
+
+	if ( strafeJumpAirborne && gameLocal.time >= strafeJumpCheckTime ) {
+		strafeJumpCheckTime = gameLocal.time + 96;
+		// Revalidate against unexpected mid-air collisions or deflections.
+		// Check coasting and straight route steering rather than a frozen 65-deg
+		// sideways wish vector, which over-curves compared to dynamic
+		// NavStrafeJumpWish and would otherwise abort valid corridor hops.
+		const idVec3 origin = self->GetPhysics()->GetOrigin();
+		const float maxFall = BotMaxSafeFallDelta( self );
+		if ( !navMesh.AirInputLandingSafe( origin, velocity, vec3_origin, maxFall ) &&
+			 !navMesh.AirInputLandingSafe( origin, velocity, strafeJumpRouteDir, maxFall ) ) {
+			if ( bot_debug.GetInteger() >= 2 ) {
+				gameLocal.Printf( "BOT_STRAFE_RECOVER client=%d time=%d origin=%s velocity=%s\n",
+					clientNum, gameLocal.time, origin.ToString( 3 ),
+					velocity.ToString( 3 ) );
+			}
+			ResetStrafeJump();
+			airRecovering = true;
+			airRecoverLanded = 0;
+			airRecoverPlanTime = gameLocal.time - BOT_AIR_RECOVER_REPLAN_MSEC;
+			airRecoverWish.Zero();
+			path.Clear();
+			pathCorner = 0;
+			pathTime = 0;
+			ResetTraversal();
+			nextGoalSelectTime = Min( nextGoalSelectTime, gameLocal.time );
+			return false;
+		}
+	}
+
+	ApplyMove( wish, cmd );
+	cmd.upmove = 0;		// clear jump input in air so landing hop has a fresh edge and full CmdScale
+	stuckTime = gameLocal.time;
+	return true;
+}
+
+bool rvBot::TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cmd ) {
+	if ( effectiveSkill < BOT_STRAFE_JUMP_MIN_SKILL || strafeJumpActive || dodgeHopActive ||
+		 airRecovering || probeWatch || probeAirActive || hookPhase != BOTHOOK_NONE ||
+		 gameLocal.time < strafeJumpCheckTime ||
+		 !self->pfl.onGround || LiquidAtFeet() != 0 || !navMesh.IsValid() ||
+		 pathCorner < 0 || pathCorner >= path.Num() || path[pathCorner].travelType != NAVTRAVEL_WALK ) {
+		return false;
+	}
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+	if ( physics->IsJumpHeld() || physics->GetKnockBack() > 0 || physics->IsCrouching() ) {
+		return false;
+	}
+
+	const idVec3 origin = self->GetPhysics()->GetOrigin();
+	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
+	idVec3 flatVel( velocity.x, velocity.y, 0.0f );
+	const float flatSpeed = flatVel.Normalize();
+	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+
+	// Require running speed (or an already-chained hop) before launching, and
+	// cap speed smoothly by bot skill so lower-skill bots move naturally.
+	const float speedCap = runSpeed * ( 1.0f + 0.35f * ( effectiveSkill - 2.0f ) );
+	const bool chaining = ( flatSpeed > runSpeed * 1.03f );
+	if ( flatSpeed < runSpeed * 0.85f || flatSpeed >= speedCap || flatVel * routeDir < 0.88f ) {
+		return false;
+	}
+
+	// Measure how much collinear walk runway lies ahead before any turn,
+	// steep elevation change, or special travel link.
+	idVec3 runwayFrom = origin;
+	float clearRunway = 0.0f;
+	for ( int i = pathCorner; i < path.Num(); i++ ) {
+		if ( path[i].travelType != NAVTRAVEL_WALK ) {
+			break;
+		}
+		idVec3 seg = path[i].origin - runwayFrom;
+		const float dz = seg.z;
+		seg.z = 0.0f;
+		const float segLen = seg.Length();
+		if ( segLen < 1.0f ) {
+			runwayFrom = path[i].origin;
+			continue;
+		}
+		if ( ( seg / segLen ) * routeDir < 0.90f || dz > 32.0f || dz < -64.0f ) {
+			break;
+		}
+		clearRunway += segLen;
+		runwayFrom = path[i].origin;
+		if ( clearRunway >= 768.0f ) {
+			break;
+		}
+	}
+	const float requiredRunway = chaining ? BOT_STRAFE_CHAIN_RUNWAY : BOT_STRAFE_MIN_RUNWAY;
+	if ( clearRunway < requiredRunway ) {
+		return false;
+	}
+
+	// Alternate sides symmetrically, or steer back toward the corridor centre
+	// whenever velocity has drifted past ~3.5 degrees to either side.
+	const idVec3 routeLeft( -routeDir.y, routeDir.x, 0.0f );
+	const float lateralDrift = flatVel * routeLeft;
+	float primarySide = ( strafeJumpSide >= 0.0f ) ? -1.0f : 1.0f;
+	if ( lateralDrift > 0.06f ) {
+		primarySide = -1.0f;
+	} else if ( lateralDrift < -0.06f ) {
+		primarySide = 1.0f;
+	}
+
+	const float gravity = gameLocal.GetCurrentGravity( self ).Length();
+	const float maxFall = BotMaxSafeFallDelta( self );
+	const float dt = idMath::ClampFloat( 0.008f, 0.032f, MS2SEC( gameLocal.GetMSec() ) );
+	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
+		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
+	float chosenSide = 0.0f;
+	for ( int attempt = 0; attempt < 2; attempt++ ) {
+		const float side = ( attempt == 0 ) ? primarySide : -primarySide;
+		if ( navMesh.StrafeJumpClear( origin, velocity, routeDir, side, runSpeed, gravity,
+			 maxFall, clearRunway, classicBoost ) ) {
+			chosenSide = side;
+			break;
+		}
+	}
+	if ( chosenSide == 0.0f ) {
+		// Narrow corridor, low ceiling, or obstacle ahead: back off before
+		// paying for another two-sided hull sweep simulation.
+		strafeJumpCheckTime = gameLocal.time + 160;
+		return false;
+	}
+
+	// Frame-perfect fresh jump (IsJumpHeld is already verified false): fires
+	// inside WalkMove::CheckJump BEFORE Friction(), preserving 100% of speed.
+	strafeJumpActive = true;
+	strafeJumpAirborne = false;
+	strafeJumpSide = chosenSide;
+	strafeJumpStartTime = gameLocal.time;
+	strafeJumpCheckTime = gameLocal.time + 96;
+	strafeJumpRouteDir = routeDir;
+	crouchSlideActive = false;
+
+	const idVec3 wish = NavStrafeJumpWish( velocity, routeDir, chosenSide, runSpeed, dt );
+	ApplyMove( wish, cmd );
+	cmd.upmove = 127;
+	if ( bot_debug.GetInteger() >= 2 ) {
+		gameLocal.Printf( "bot %s: strafe jump at %s speed %.0f side %+.0f runway %.0f (time %d)\n",
+			name.c_str(), origin.ToString( 0 ), flatSpeed, chosenSide, clearRunway, gameLocal.time );
+	}
+	return true;
+}
+
+bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cmd ) {
+	if ( effectiveSkill < BOT_CROUCH_SLIDE_MIN_SKILL || !self->pfl.onGround || LiquidAtFeet() != 0 ||
+		 strafeJumpActive || dodgeHopActive || airRecovering || probeWatch || probeAirActive ||
+		 hookPhase != BOTHOOK_NONE || !navMesh.IsValid() ||
+		 pathCorner < 0 || pathCorner >= path.Num() || path[pathCorner].travelType != NAVTRAVEL_WALK ) {
+		crouchSlideActive = false;
+		return false;
+	}
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+	if ( physics->GetKnockBack() > 0 || physics->GetCrouchSlideTime() <= 0 ) {
+		crouchSlideActive = false;
+		return false;
+	}
+
+	const idVec3 origin = self->GetPhysics()->GetOrigin();
+	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
+	idVec3 flatVel( velocity.x, velocity.y, 0.0f );
+	const float flatSpeed = flatVel.Normalize();
+	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
+	const float align = flatVel * moveDir;
+
+	if ( crouchSlideActive ) {
+		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
+			 align >= 0.94f || align < -0.15f ) {
+			crouchSlideActive = false;
+			return false;
+		}
+		const idVec3 runout = origin + flatVel * Min( 64.0f, flatSpeed * 0.12f );
+		if ( !navMesh.LandingContinuationClear( origin, runout ) ||
+			 navMesh.TransportAtFloor( runout ) >= 0 || navMesh.IsHazardous( runout, true ) ) {
+			crouchSlideActive = false;
+			return false;
+		}
+		ApplyMove( moveDir, cmd );
+		cmd.upmove = -127;
+		return true;
+	}
+
+	if ( physics->GetCrouchSlideTime() < 150 || flatSpeed <= runSpeed * 1.12f ||
+		 align < 0.0f || align > 0.85f ) {
+		return false;
+	}
+
+	const idVec3 runout = origin + flatVel * Min( 80.0f, flatSpeed * 0.15f );
+	const idVec3 nearAhead = origin + flatVel * 48.0f;
+	if ( !navMesh.LandingContinuationClear( origin, runout ) ||
+		 navMesh.TransportAtFloor( nearAhead ) >= 0 || navMesh.TransportAtFloor( runout ) >= 0 ||
+		 navMesh.IsHazardous( nearAhead, true ) || navMesh.IsHazardous( runout, true ) ) {
+		return false;
+	}
+
+	crouchSlideActive = true;
+	crouchSlideEndTime = gameLocal.time + BOT_CROUCH_SLIDE_MAX_MSEC;
+	ApplyMove( moveDir, cmd );
+	cmd.upmove = -127;
+	if ( bot_debug.GetInteger() >= 2 ) {
+		gameLocal.Printf( "bot %s: crouch slide at %s speed %.0f align %.2f slideTime %d\n",
+			name.c_str(), origin.ToString( 0 ), flatSpeed, align, physics->GetCrouchSlideTime() );
+	}
+	return true;
 }
 
 // openQ4 BEGIN
@@ -4625,14 +4983,19 @@ is standing in. Ankle-deep lava is precisely the case this code exists for, so i
 void rvBot::UpdateLiquidMovement( idPlayer *self, usercmd_t &cmd ) {
 	const int feetLiquid = LiquidAtFeet();
 	if ( !feetLiquid ) {
+		surfacingForAir = false;
 		return;
 	}
 
 	// GetPlayerPhysics rather than GetPhysics: this has to be the same object
 	// idPhysics_Player::MovePlayer branches on, not whatever the player is
 	// riding.
-	const bool swimming = static_cast<idPhysics_Player *>( self->GetPlayerPhysics() )->GetWaterLevel() >
-		WATERLEVEL_FEET;
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+	const waterLevel_t waterLevel = physics->GetWaterLevel();
+	const bool swimming = waterLevel > WATERLEVEL_FEET;
+	if ( !swimming ) {
+		surfacingForAir = false;
+	}
 
 	// Lava and slime are killing the bot right now, so climbing is the whole plan.
 	if ( feetLiquid & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) {
@@ -4645,17 +5008,84 @@ void rvBot::UpdateLiquidMovement( idPlayer *self, usercmd_t &cmd ) {
 		return;
 	}
 
+	// Hysteresis on breath management: commit to surfacing once half the
+	// reservoir is spent, and keep surfacing until air recovers past 85% so the
+	// bot does not yo-yo at the 50% threshold.
+	const int fullAir = Max( 1, pm_airTics.GetInteger() );
+	const int airTics = self->GetAirTics();
+	if ( airTics <= fullAir / 2 ) {
+		surfacingForAir = true;
+	} else if ( !LiquidAtEye() && airTics >= ( fullAir * 85 ) / 100 ) {
+		surfacingForAir = false;
+	}
+
+	// If low on air beneath a sealed underwater ceiling, pushing straight up
+	// into the roof will drown the bot: drop any deeper underwater route so goal
+	// selection immediately steers horizontally toward open water or dry ground.
+	if ( surfacingForAir && swimming && navMesh.IsValid() ) {
+		float surfaceZ = 0.0f;
+		if ( !navMesh.WaterSurfaceAt( self->GetPhysics()->GetOrigin(), surfaceZ ) &&
+			 pathCorner >= 0 && pathCorner < path.Num() &&
+			 ( gameLocal.LiquidContentsAtPoint( path[ pathCorner ].origin + idVec3( 0.0f, 0.0f, BOT_LIQUID_PROBE_LIFT ), self ) & CONTENTS_WATER ) ) {
+			float goalSurfaceZ = 0.0f;
+			if ( !navMesh.WaterSurfaceAt( path[ path.Num() - 1 ].origin, goalSurfaceZ ) ) {
+				path.Clear();
+				pathCorner = 0;
+				pathTime = 0;
+				ResetTraversal();
+				nextGoalSelectTime = Min( nextGoalSelectTime, gameLocal.time );
+			}
+		}
+	}
+
 	// Water: follow a route that leads under the surface while there is air to spare. The navmesh
 	// keeps a pool's floor (water is crossable), so a route can drop onto it; surfacing
 	// unconditionally left the bot treading water above that corner until the stuck check gave up
 	// (the liquid lab's pools gave 20 stuck reports in 82 seconds). Half the reservoir is six
 	// seconds of stock air, far more than any swim back up takes.
 	if ( swimming && pathCorner >= 0 && pathCorner < path.Num() ) {
-		const idVec3 &corner = path[ pathCorner ].origin;
-		if ( corner.z < self->GetPhysics()->GetOrigin().z - BOT_LIQUID_DIVE_DEPTH &&
+		const navCorner_t &activeCorner = path[ pathCorner ];
+		const idVec3 &corner = activeCorner.origin;
+		const bool nextIsWaterExit = ( activeCorner.travelType == NAVTRAVEL_WATEREXIT ) ||
+			( pathCorner + 1 < path.Num() && path[ pathCorner + 1 ].travelType == NAVTRAVEL_WATEREXIT );
+		bool openSwimTransit = nextIsWaterExit;
+		if ( !openSwimTransit && activeCorner.travelType == NAVTRAVEL_WALK &&
+			 pathCorner + 1 < path.Num() && path[ pathCorner + 1 ].travelType == NAVTRAVEL_WALK ) {
+			const idVec3 origin = self->GetPhysics()->GetOrigin();
+			const idVec3 &nextOrigin = path[ pathCorner + 1 ].origin;
+			trace_t swimTrace;
+			gameLocal.TracePoint( self, swimTrace,
+				idVec3( origin.x, origin.y, origin.z + 16.0f ),
+				idVec3( nextOrigin.x, nextOrigin.y, origin.z + 16.0f ),
+				MASK_SOLID, self );
+			openSwimTransit = ( swimTrace.fraction >= 1.0f );
+		}
+		if ( !surfacingForAir && !openSwimTransit &&
+			 corner.z < self->GetPhysics()->GetOrigin().z - BOT_LIQUID_DIVE_DEPTH &&
 			 ( gameLocal.LiquidContentsAtPoint( corner + idVec3( 0.0f, 0.0f, BOT_LIQUID_PROBE_LIFT ), self ) & CONTENTS_WATER ) &&
 			 self->GetAirTics() > pm_airTics.GetInteger() / 2 ) {
 			cmd.upmove = -127;
+			return;
+		}
+	}
+
+	// Climb to waist depth when approaching or executing a water exit so
+	// idPhysics_Player::CheckWaterJump clears the dry lip on contact.
+	if ( swimming && pathCorner >= 0 && pathCorner < path.Num() ) {
+		const navCorner_t &activeCorner = path[ pathCorner ];
+		const bool climbingExit = ( activeCorner.travelType == NAVTRAVEL_WATEREXIT ) ||
+			( pathCorner + 1 < path.Num() && path[ pathCorner + 1 ].travelType == NAVTRAVEL_WATEREXIT );
+		if ( climbingExit ) {
+			const idVec3 &exitOrigin = ( activeCorner.travelType == NAVTRAVEL_WATEREXIT ) ?
+				activeCorner.origin : path[ pathCorner + 1 ].origin;
+			const idVec3 origin = self->GetPhysics()->GetOrigin();
+			if ( waterLevel == WATERLEVEL_HEAD ||
+				 origin.z + pm_normalheight.GetFloat() + 2.0f <= exitOrigin.z ) {
+				cmd.upmove = 127;
+				return;
+			}
+		} else if ( activeCorner.origin.z > self->GetPhysics()->GetOrigin().z + BOT_LIQUID_DIVE_DEPTH ) {
+			cmd.upmove = 127;
 			return;
 		}
 	}
@@ -4699,12 +5129,33 @@ idVec3 rvBot::AvoidLiquidHazard( const idVec3 &moveDir ) const {
 	const idVec3 origin = self->GetPhysics()->GetOrigin();
 
 	// Stock lava is a nonsolid surface over clip with a trigger_hurt on it, not
-	// lava contents, so the navmesh's hazard volumes are asked as well.
+	// lava contents, so the navmesh's hazard volumes are asked as well.  Pools
+	// whose liquid surface is recessed below the walkway lip (like mp/liquid_lab
+	// at -16u) are detected by probing down to the floor/pit beneath the step
+	// without piercing solid floors into rooms below.
 	const bool hazardVolumes = navMesh.IsValid() && navMesh.NumHazards() > 0;
 	const bool alreadyBurning = hazardVolumes && navMesh.IsHazardous( origin, true );
+	auto pointIsHazard = [&]( const idVec3 &sample ) -> bool {
+		if ( gameLocal.LiquidContentsAtPoint( sample + lift, self ) & hazardMask ) {
+			return true;
+		}
+		if ( hazardVolumes && !alreadyBurning && navMesh.IsHazardous( sample, true ) ) {
+			return true;
+		}
+		trace_t dropTrace;
+		gameLocal.TracePoint( self, dropTrace,
+			sample + idVec3( 0.0f, 0.0f, 8.0f ),
+			sample - idVec3( 0.0f, 0.0f, 24.0f ),
+			MASK_SOLID, self );
+		if ( dropTrace.endpos.z < sample.z - 1.0f &&
+			 ( gameLocal.LiquidContentsAtPoint( dropTrace.endpos + lift, self ) & hazardMask ) ) {
+			return true;
+		}
+		return false;
+	};
+
 	const idVec3 ahead = origin + flat * BOT_LIQUID_LOOKAHEAD;
-	if ( !( gameLocal.LiquidContentsAtPoint( ahead + lift, self ) & hazardMask ) &&
-		 ( !hazardVolumes || alreadyBurning || !navMesh.IsHazardous( ahead, true ) ) ) {
+	if ( !pointIsHazard( ahead ) ) {
 		return moveDir;
 	}
 
@@ -4714,8 +5165,7 @@ idVec3 rvBot::AvoidLiquidHazard( const idVec3 &moveDir ) const {
 	for ( int i = 0; i < 2; i++ ) {
 		const idVec3 candidate = i ? -side : side;
 		const idVec3 probe = origin + candidate * BOT_LIQUID_LOOKAHEAD;
-		if ( !( gameLocal.LiquidContentsAtPoint( probe + lift, self ) & hazardMask ) &&
-			 ( !hazardVolumes || !navMesh.IsHazardous( probe, true ) ) ) {
+		if ( !pointIsHazard( probe ) ) {
 			return candidate * clampedMag;
 		}
 	}
@@ -4746,7 +5196,7 @@ void rvBot::ApplyMove( const idVec3 &moveDir, usercmd_t &cmd ) const {
 // openQ4 BEGIN
 	// Never deflect or zero proven airborne/recovery/probe/action trajectories
 	// with a ground-level liquid sidestep.
-	const bool skipLiquidAvoid = dodgeHopActive || action || airRecovering || probeAirActive ||
+	const bool skipLiquidAvoid = dodgeHopActive || strafeJumpActive || action || airRecovering || probeAirActive ||
 		( self && !self->pfl.onGround );
 	const idVec3 steerDir = skipLiquidAvoid ? moveDir : AvoidLiquidHazard( moveDir );
 // openQ4 END
@@ -4771,6 +5221,15 @@ void rvBot::ApplyMove( const idVec3 &moveDir, usercmd_t &cmd ) const {
 	// Preserve deliberately partial input, with only command-byte rounding.
 	cmd.forwardmove	= idMath::ClampChar( (int)( f * scale + ( f < 0.0f ? -0.5f : 0.5f ) ) );
 	cmd.rightmove	= idMath::ClampChar( (int)( r * scale + ( r < 0.0f ? -0.5f : 0.5f ) ) );
+
+	// idPhysics_Player::WaterMove resolves forwardmove along the full 3D view
+	// vector (viewForward.z = -sin(pitch)). When swimming level without an
+	// explicit climb/dive command, cancel view-pitch vertical drift.
+	if ( self && cmd.upmove == 0 && cmd.forwardmove != 0 &&
+		 static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetWaterLevel() > WATERLEVEL_FEET ) {
+		const float pitchCounter = cmd.forwardmove * idMath::Sin( DEG2RAD( aimAngles.pitch ) );
+		cmd.upmove = idMath::ClampChar( (int)( pitchCounter + ( pitchCounter < 0.0f ? -0.5f : 0.5f ) ) );
+	}
 
 	// Full speed needs the run button held; without it idPlayer::AdjustSpeed
 	// drops the bot to pm_walkspeed.
@@ -5395,6 +5854,11 @@ bool rvBot::RecoverInAir( idPlayer *self, usercmd_t &cmd ) {
 	}
 
 	if ( airRecovering && self->pfl.onGround ) {
+		if ( LiquidAtFeet() ) {
+			airRecovering = false;
+			airRecoverSliding = false;
+			return false;
+		}
 		if ( !airRecoverLanded ) {
 			airRecoverLanded = gameLocal.time;
 		}
@@ -5451,7 +5915,8 @@ bool rvBot::RecoverInAir( idPlayer *self, usercmd_t &cmd ) {
 	// that continuing toward the old landing is still safe. Pad flights retain
 	// their controller while their coast remains safe.
 	const bool ballistic = pathCorner >= 0 && pathCorner < path.Num() &&
-		( path[pathCorner].travelType == NAVTRAVEL_JUMP || path[pathCorner].travelType == NAVTRAVEL_DROP );
+		( path[pathCorner].travelType == NAVTRAVEL_JUMP || path[pathCorner].travelType == NAVTRAVEL_DROP ||
+		  path[pathCorner].travelType == NAVTRAVEL_RAMPJUMP || path[pathCorner].travelType == NAVTRAVEL_DOUBLEJUMP );
 	const bool protectCoast = knocked && ( ballistic || ( !traversalStarted && ( path.IsEmpty() || walking ) ) );
 	idVec3 touchdown = self->GetPhysics()->GetOrigin();
 	if ( !airRecovering && ( ( !knocked && !walkingFall ) ||
@@ -5504,11 +5969,17 @@ bool rvBot::AlignJumpDropApproach( idPlayer *self, usercmd_t &cmd ) {
 		return false;
 	}
 	int entry = pathCorner;
-	if ( path[entry].travelType == NAVTRAVEL_DROP || path[entry].travelType == NAVTRAVEL_JUMP ) {
+	const int curTravel = path[entry].travelType;
+	if ( curTravel == NAVTRAVEL_DROP || curTravel == NAVTRAVEL_JUMP ||
+		 curTravel == NAVTRAVEL_RAMPJUMP || curTravel == NAVTRAVEL_DOUBLEJUMP ) {
 		entry--;
 	}
-	if ( entry < 0 || entry + 1 >= path.Num() || path[entry].travelType != NAVTRAVEL_WALK ||
-		( path[entry + 1].travelType != NAVTRAVEL_DROP && path[entry + 1].travelType != NAVTRAVEL_JUMP ) ) {
+	if ( entry < 0 || entry + 1 >= path.Num() || path[entry].travelType != NAVTRAVEL_WALK ) {
+		return false;
+	}
+	const int nextTravel = path[entry + 1].travelType;
+	if ( nextTravel != NAVTRAVEL_DROP && nextTravel != NAVTRAVEL_JUMP &&
+		 nextTravel != NAVTRAVEL_RAMPJUMP && nextTravel != NAVTRAVEL_DOUBLEJUMP ) {
 		return false;
 	}
 	idVec3 offset = path[entry].origin - self->GetPhysics()->GetOrigin();
@@ -5525,8 +5996,11 @@ bool rvBot::AlignJumpDropApproach( idPlayer *self, usercmd_t &cmd ) {
 	const idVec3 flat( velocity.x, velocity.y, 0.0f );
 	const float forward = flat * along;
 	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() );
+	// Ramp jumps rely on uphill momentum to gain vertical lift; preserve
+	// fast forward speed along the ramp while still braking transverse drift.
+	const float maxForwardSpeed = ( nextTravel == NAVTRAVEL_RAMPJUMP ) ? runSpeed * 1.35f : runSpeed;
 	const float lateralLimit = Min( 64.0f, runSpeed * 0.2f );
-	if ( flat.LengthSqr() <= Square( runSpeed ) &&
+	if ( flat.LengthSqr() <= Square( maxForwardSpeed ) &&
 		( flat - along * forward ).LengthSqr() <= Square( lateralLimit ) && forward >= -lateralLimit ) {
 		return false;
 	}
@@ -5542,10 +6016,14 @@ bool rvBot::AlignJumpDropApproach( idPlayer *self, usercmd_t &cmd ) {
 // and an approaching bot can carry lateral momentum: prove this exact state
 // before issuing a fresh jump, then use the proof's target-directed air input.
 bool rvBot::HandleJumpTakeoff( idPlayer *self, usercmd_t &cmd ) {
-	if ( !self->pfl.onGround || pathCorner < 0 || pathCorner >= path.Num() ||
-		path[pathCorner].travelType != NAVTRAVEL_JUMP ) {
+	if ( !self->pfl.onGround || pathCorner < 0 || pathCorner >= path.Num() ) {
 		return false;
 	}
+	const int travel = path[pathCorner].travelType;
+	if ( travel != NAVTRAVEL_JUMP && travel != NAVTRAVEL_RAMPJUMP && travel != NAVTRAVEL_DOUBLEJUMP ) {
+		return false;
+	}
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
 	const idVec3 origin = self->GetPhysics()->GetOrigin();
 	const idVec3 velocity = self->GetPhysics()->GetLinearVelocity();
 	const idVec3 landing = path[pathCorner].origin;
@@ -5555,8 +6033,19 @@ bool rvBot::HandleJumpTakeoff( idPlayer *self, usercmd_t &cmd ) {
 	const float modifier = Max( 1.0f, self->PowerUpModifier( PMOD_SPEED ) );
 	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() ) * modifier *
 		(float)(int)( 127.0f / modifier ) / 127.0f;
-	PressJump( cmd );
+	const float gravity = gameLocal.GetCurrentGravity( self ).Length();
+	const float classicBoost = ( gameLocal.IsClassicRuleset() && physics->GetClassicJumpTime() > 0 ) ?
+		CLASSIC_DOUBLE_JUMP_BOOST : 0.0f;
+
+	// Stage 2 of a Classic double jump fires on the very first grounded frame
+	// inside the 400 ms window so PressJump's odd-frame pulse cannot miss it.
+	if ( travel == NAVTRAVEL_DOUBLEJUMP && classicBoost > 0.0f && !physics->IsJumpHeld() ) {
+		cmd.upmove = 127;
+	} else {
+		PressJump( cmd );
+	}
 	const bool canPressJump = ( cmd.upmove > 0 );
+	const float forwardSpeed = idVec3( velocity.x, velocity.y, 0.0f ) * wish;
 	if ( canPressJump ) {
 		ApplyMove( wish, cmd );
 		// CheckJump clears walking before AirMove, so the first CmdScale
@@ -5571,11 +6060,25 @@ bool rvBot::HandleJumpTakeoff( idPlayer *self, usercmd_t &cmd ) {
 		const float total = idMath::Sqrt( horizontal * horizontal + Square( (float)cmd.upmove ) );
 		const float firstSpeed = pm_speed.GetFloat() * modifier * maxAxis * horizontal / ( 127.0f * total );
 		if ( navMesh.JumpTakeoffClear( origin, velocity, landing,
-			 gameLocal.GetCurrentGravity( self ).Length(), wishSpeed, &firstWish, firstSpeed ) ) {
+			 gravity, wishSpeed, &firstWish, firstSpeed, classicBoost ) ) {
 			if ( bot_debug.GetInteger() >= 3 ) {
-				gameLocal.Printf( "BOT_JUMP_TAKEOFF client=%d time=%d origin=%s velocity=%s landing=%s firstWish=%s firstSpeed=%.3f wishSpeed=%.3f\n",
+				gameLocal.Printf( "BOT_JUMP_TAKEOFF client=%d time=%d origin=%s velocity=%s landing=%s firstWish=%s firstSpeed=%.3f wishSpeed=%.3f boost=%.0f\n",
 					self->entityNumber, gameLocal.time, origin.ToString( 3 ), velocity.ToString( 3 ),
-					landing.ToString( 3 ), firstWish.ToString( 3 ), firstSpeed, wishSpeed );
+					landing.ToString( 3 ), firstWish.ToString( 3 ), firstSpeed, wishSpeed, classicBoost );
+			}
+			return true;
+		}
+		// Stage 1 of a Classic double jump: prove the two-hop arc across the
+		// intermediate step or low ceiling and launch hop 1 at running speed.
+		if ( travel == NAVTRAVEL_DOUBLEJUMP && !traversalStarted && classicBoost <= 0.0f &&
+			 ( forwardSpeed >= wishSpeed * 0.55f ||
+			   !navMesh.LandingContinuationClear( origin, origin + wish * 16.0f ) ) &&
+			 navMesh.DoubleJumpClear( origin, landing, Max( wishSpeed * 0.7f, forwardSpeed ),
+				 idMath::Sqrt( 2.0f * Max( 1.0f, gravity ) * pm_jumpheight.GetFloat() ),
+				 CLASSIC_DOUBLE_JUMP_BOOST, gravity ) ) {
+			if ( bot_debug.GetInteger() >= 2 ) {
+				gameLocal.Printf( "bot %s: Classic double jump hop 1 at %s toward %s\n",
+					name.c_str(), origin.ToString( 0 ), landing.ToString( 0 ) );
 			}
 			return true;
 		}
@@ -5593,10 +6096,18 @@ bool rvBot::HandleJumpTakeoff( idPlayer *self, usercmd_t &cmd ) {
 			return true;
 		}
 	}
+	// Ramp jumps and Classic double jumps need uphill / approach speed before
+	// launching: keep accelerating while supported floor extends ahead.
+	if ( ( travel == NAVTRAVEL_RAMPJUMP || ( travel == NAVTRAVEL_DOUBLEJUMP && !traversalStarted ) ) &&
+		 forwardSpeed < wishSpeed * 0.85f && navMesh.IsValid() &&
+		 navMesh.LandingContinuationClear( origin, origin + wish * 20.0f ) ) {
+		ApplyMove( wish, cmd );
+		return true;
+	}
 	idVec3 brake( -velocity.x, -velocity.y, 0.0f );
 	const float speed = brake.Normalize();
 	if ( speed > 1.0f ) {
-		const bool settledGround = static_cast<idPhysics_Player *>( self->GetPlayerPhysics() )->GetKnockBack() <= 0;
+		const bool settledGround = physics->GetKnockBack() <= 0;
 		if ( settledGround ) {
 			brake *= BotGroundBrakeStrength( speed );
 		}
@@ -5631,8 +6142,14 @@ bool rvBot::GuardLandingContinuation( idPlayer *self, usercmd_t &cmd ) {
 		return false;
 	}
 	const int travel = path[pathCorner].travelType;
-	if ( travel != NAVTRAVEL_DROP && travel != NAVTRAVEL_JUMP && travel != NAVTRAVEL_JUMPPAD ) {
+	if ( travel != NAVTRAVEL_DROP && travel != NAVTRAVEL_JUMP &&
+		 travel != NAVTRAVEL_RAMPJUMP && travel != NAVTRAVEL_DOUBLEJUMP &&
+		 travel != NAVTRAVEL_JUMPPAD ) {
 		return false;
+	}
+	if ( travel == NAVTRAVEL_DOUBLEJUMP &&
+		 static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetClassicJumpTime() > 0 ) {
+		return false;	// intermediate landing between hop 1 and hop 2
 	}
 	const idVec3 &velocity = self->GetPhysics()->GetLinearVelocity();
 	if ( travel == NAVTRAVEL_JUMPPAD && velocity.z > BOT_PAD_LAUNCH_SPEED ) {
@@ -5969,11 +6486,23 @@ bool rvBot::UpdateHook( idPlayer *self, usercmd_t &cmd ) {
 
 	switch ( hookPhase ) {
 		case BOTHOOK_NONE: {
-			// A fall that will not come down anywhere safe.  The proof is a
-			// simulation, so it is sampled rather than run every frame.
-			if ( !self->pfl.onGround && gameLocal.time >= nextHookRescueTime &&
+			// A fall that will not come down anywhere safe, or a bot trapped in
+			// lava/slime or low on air in deep water.  The proof is a simulation,
+			// so it is sampled rather than run every frame.
+			const int feetLiquid = LiquidAtFeet();
+			const bool liquidRescue = ( ( feetLiquid & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) != 0 ||
+				( surfacingForAir && ( feetLiquid & CONTENTS_WATER ) != 0 ) ) &&
+				gameLocal.time >= nextHookRescueTime &&
+				self->GetClassicHookState() == CLASSIC_HOOK_NONE;
+			if ( liquidRescue ) {
+				nextHookRescueTime = gameLocal.time + BOT_HOOK_RESCUE_SCAN_MSEC;
+				if ( FindHookRescue( self, hookBite, hookLanding ) ) {
+					StartHook( self, BOTHOOK_RESCUE );
+					return false;
+				}
+			} else if ( !self->pfl.onGround && gameLocal.time >= nextHookRescueTime &&
 				 physics->GetLinearVelocity().z < BOT_HOOK_RESCUE_FALL_SPEED && !traversalStarted &&
-				 self->GetClassicHookState() == CLASSIC_HOOK_NONE && !LiquidAtFeet() ) {
+				 self->GetClassicHookState() == CLASSIC_HOOK_NONE && !feetLiquid ) {
 				nextHookRescueTime = gameLocal.time + BOT_HOOK_RESCUE_SCAN_MSEC;
 				// Only a real fall: nothing to land on at all (the proof leaves the
 				// touchdown where the bot is), or a landing well below.  A short
@@ -6017,10 +6546,11 @@ bool rvBot::UpdateHook( idPlayer *self, usercmd_t &cmd ) {
 
 		case BOTHOOK_AIM: {
 			const bool rescue = ( hookReason == BOTHOOK_RESCUE );
+			const bool inLiquidEmergency = ( LiquidAtFeet() & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) != 0 || surfacingForAir;
 			const int aimMsec = rescue ? BOT_HOOK_RESCUE_AIM_MSEC : BOT_HOOK_AIM_MSEC;
 			if ( gameLocal.time - hookPhaseTime > aimMsec ||
 				 ( foeInView && !urgent && hookReason == BOTHOOK_SHORTCUT ) ||
-				 ( rescue ? self->pfl.onGround : !self->pfl.onGround ) ) {
+				 ( rescue ? ( self->pfl.onGround && !inLiquidEmergency ) : !self->pfl.onGround ) ) {
 				EndHook( BOT_HOOK_RETRY_MSEC );
 				return false;
 			}
@@ -6123,13 +6653,22 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	TrackDamage( self );
 	// openQ4: thrown and pulling, the Classic grappling hook owns the bot's movement
 	if ( UpdateHook( self, cmd ) ) {
+		ResetStrafeJump();
+		crouchSlideActive = false;
 		return;
 	}
 	if ( HoldDodgeJump( self, cmd ) ) {
+		ResetStrafeJump();
+		crouchSlideActive = false;
 		return;
 	}
 	if ( GuardLandingHealth( self, cmd ) || AlignJumpDropApproach( self, cmd ) ||
 		 GuardLandingContinuation( self, cmd ) || RecoverInAir( self, cmd ) ) {
+		ResetStrafeJump();
+		crouchSlideActive = false;
+		return;
+	}
+	if ( HoldStrafeJump( self, cmd ) ) {
 		return;
 	}
 
@@ -6261,7 +6800,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		if ( ( BotBrakeAtEdge( self, brakeDir ) && brakeDir.LengthSqr() > 0.0f ) ||
 			 ( BotBrakeForTransport( self, brakeDir, -1 ) && brakeDir.LengthSqr() > 0.0f ) ) {
 			ApplyMove( brakeDir, cmd );
-			cmd.upmove = 0;
+			if ( !LiquidAtFeet() ) {
+				cmd.upmove = 0;
+			}
 			stuckTime = gameLocal.time;
 			return;
 		}
@@ -6536,12 +7077,22 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	// stuck detector threw the route away.  Within a corner of the landing,
 	// keep walking the link's own direction until the bot is actually off the
 	// ground.  A jump up onto a lip has the same geometry.
-	if ( ( corner.travelType == NAVTRAVEL_DROP || corner.travelType == NAVTRAVEL_JUMP ) &&
-		 pathCorner > 0 && self->pfl.onGround ) {
+	if ( ( corner.travelType == NAVTRAVEL_DROP || corner.travelType == NAVTRAVEL_JUMP ||
+		   corner.travelType == NAVTRAVEL_RAMPJUMP || corner.travelType == NAVTRAVEL_DOUBLEJUMP ||
+		   corner.travelType == NAVTRAVEL_WATEREXIT ) &&
+		 pathCorner > 0 && ( self->pfl.onGround || corner.travelType == NAVTRAVEL_WATEREXIT ) ) {
 		idVec3 across = corner.origin - path[pathCorner - 1].origin;
 		across.z = 0.0f;
 		if ( across.Normalize() > 1.0f && moveDir * across < BOT_CORNER_REACH ) {
 			moveDir = across;
+		}
+		// While still deeply submerged before reaching waist depth at a water
+		// exit, climb straight up instead of grinding horizontally along the
+		// pool wall; press squarely into the lip once at waist depth.
+		if ( corner.travelType == NAVTRAVEL_WATEREXIT &&
+			 static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() )->GetWaterLevel() == WATERLEVEL_HEAD &&
+			 moveDir.LengthSqr() <= Square( 64.0f ) ) {
+			moveDir.Zero();
 		}
 	}
 
@@ -6744,12 +7295,18 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	// against the velocity instead.  A jump takeoff and a pad or teleporter
 	// entry leave the edge on purpose.
 	const bool leavesOnPurpose = corner.travelType == NAVTRAVEL_JUMP ||
+		corner.travelType == NAVTRAVEL_RAMPJUMP ||
+		corner.travelType == NAVTRAVEL_DOUBLEJUMP ||
+		corner.travelType == NAVTRAVEL_WATEREXIT ||
 		( pathCorner + 1 < path.Num() && path[pathCorner + 1].travelType != NAVTRAVEL_WALK &&
 		  path[pathCorner + 1].travelType != NAVTRAVEL_DROP );
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+	const bool waterJumping = physics->IsWaterJumping();
 	// A strong knock's slide is not the planned departure: on q4dm8 a rocket
 	// slid a bot approaching its pad off the platform's far edge unbraked.
 	const bool knockSliding = knockbackTime && gameLocal.time - knockbackTime <= BOT_AIR_RECOVER_SLIDE_MSEC;
-	if ( hasMoveDir && self->pfl.onGround && ( !leavesOnPurpose || knockSliding ) ) {
+	bool edgeBraked = false;
+	if ( hasMoveDir && self->pfl.onGround && !waterJumping && ( !leavesOnPurpose || knockSliding ) ) {
 		// A deliberate drop crosses a partly supported lip. Do not let the
 		// walking guard cancel it when the live drop trajectory is still safe;
 		// the graph's old takeoff is insufficient after a sideways displacement.
@@ -6757,14 +7314,20 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		if ( BotBrakeAtEdge( self, edgeMove ) ) {
 			if ( corner.travelType != NAVTRAVEL_DROP || knockSliding ) {
 				moveDir = edgeMove;
+				edgeBraked = true;
 			} else if ( !navMesh.DropTakeoffClear( origin, self->GetPhysics()->GetLinearVelocity(),
 				corner.origin, moveDir, BotMaxSafeFallDelta( self ) ) ) {
 				// A full-speed walk-off may overshoot onto a neighbouring pad.
 				// Prove a slower departure instead of alternating run and brake
 				// forever. Air steering still uses its normal full input.
 				const idVec3 careful = moveDir * 0.25f;
-				moveDir = navMesh.DropTakeoffClear( origin, self->GetPhysics()->GetLinearVelocity(),
-					corner.origin, careful, BotMaxSafeFallDelta( self ) ) ? careful : edgeMove;
+				if ( navMesh.DropTakeoffClear( origin, self->GetPhysics()->GetLinearVelocity(),
+					corner.origin, careful, BotMaxSafeFallDelta( self ) ) ) {
+					moveDir = careful;
+				} else {
+					moveDir = edgeMove;
+					edgeBraked = true;
+				}
 			}
 		}
 	}
@@ -6781,10 +7344,10 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	}
 	// Nor into a pad or teleporter the route did not choose; a held approach
 	// is already braking and only its own pad is ahead of it.
-	const bool transportBrake = self->pfl.onGround && !holdForPad &&
+	const bool transportBrake = self->pfl.onGround && !holdForPad && !waterJumping &&
 		BotBrakeForTransport( self, moveDir, BotPlannedTransport( path, pathCorner ) );
 
-	const bool swimming = static_cast<idPhysics_Player *>( self->GetPlayerPhysics() )->GetWaterLevel() > WATERLEVEL_FEET;
+	const bool swimming = physics->GetWaterLevel() > WATERLEVEL_FEET;
 	if ( !swimming && HandleJumpTakeoff( self, cmd ) ) {
 		return;
 	}
@@ -6825,6 +7388,12 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	// use the generic obstruction and combat-dodge jumps, but those must not
 	// perturb drops, jump pads, or teleport entries.
 	if ( corner.travelType == NAVTRAVEL_JUMP || ( climbHop && steeringIntoVolume ) ) {
+		crouchSlideActive = false;
+		if ( !swimming ) {
+			PressJump( cmd );
+		}
+	} else if ( corner.travelType == NAVTRAVEL_RAMPJUMP || corner.travelType == NAVTRAVEL_DOUBLEJUMP ) {
+		crouchSlideActive = false;
 		if ( !swimming ) {
 			PressJump( cmd );
 		}
@@ -6833,9 +7402,19 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		// touchdown. Its old target says nothing about the current momentum:
 		// CTF5 hopped west while sliding east off the walkway. Use the same
 		// exact-velocity proof and held input as other discretionary hops.
+		crouchSlideActive = false;
 		if ( !holdForPad && !swimming ) {
 			TryDodgeJump( self, moveDir, cmd );
 		}
+	} else if ( hasMoveDir && !holdForPad && !committedTravel && !swimming && !edgeBraked &&
+				!transportBrake && !heldEdgeBrake && !knockSliding &&
+				gameLocal.time - combatSteeringTime > 300 &&
+				( moveDir - routeDir ).LengthSqr() <= 0.02f ) {
+		if ( !TryCrouchSlide( self, moveDir, cmd ) ) {
+			TryStrafeJump( self, routeDir, cmd );
+		}
+	} else {
+		crouchSlideActive = false;
 	}
 
 	// Stuck detection is horizontal: jumping in place must not count as route
@@ -6847,7 +7426,10 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		const int traversalMsec = gameLocal.time - traversalStartTime;
 		const bool transportInProgress = actionCurrent &&
 			( ( corner.travelType == NAVTRAVEL_JUMPPAD && !self->pfl.onGround ) ||
-			  ( corner.travelType == NAVTRAVEL_TELEPORT && self->IsInTeleport() ) );
+			  ( corner.travelType == NAVTRAVEL_TELEPORT && self->IsInTeleport() ) ||
+			  ( corner.travelType == NAVTRAVEL_WATEREXIT &&
+				( waterJumping || ( physics->GetWaterLevel() == WATERLEVEL_HEAD &&
+					self->GetPhysics()->GetLinearVelocity().z > 40.0f ) ) ) );
 		const bool traversalTimedOut = actionCurrent &&
 			traversalMsec > ( ( corner.travelType == NAVTRAVEL_JUMPPAD ) ? BOT_PAD_TIMEOUT_MSEC : BOT_TRAVEL_TIMEOUT_MSEC );
 		const bool traversalGrace = committedTravel &&
@@ -6888,7 +7470,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 			// Two failures in a row means the route itself is bad.
 			if ( stuckChecks >= 2 && path.Num() > 0 ) {
 				if ( bot_debug.GetBool() ) {
-					static const char *travelNames[] = { "walk", "drop", "jump", "jumppad", "teleport" };
+					static const char *travelNames[] = { "walk", "drop", "jump", "rampjump", "doublejump", "waterexit", "jumppad", "teleport" };
 					// The leg the bot could not finish, and whether the navmesh
 					// would still accept it as a walk: a leg it still accepts
 					// is a shortcut proof at fault, one it refuses came from
@@ -7095,6 +7677,15 @@ view yaw is.
 idVec3 rvBot::IdleAimPoint( idPlayer *self, const idVec3 &eye ) {
 	const idVec3 origin = self->GetPhysics()->GetOrigin();
 	const float eyeHeight = eye.z - origin.z;
+	const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+	const bool atWaterSurface = ( physics->GetWaterLevel() == WATERLEVEL_WAIST );
+
+	if ( strafeJumpActive && strafeJumpRouteDir.LengthSqr() > 0.5f ) {
+		scanStartTime = 0;
+		const float routeYaw = strafeJumpRouteDir.ToYaw();
+		const idAngles look( 0.0f, routeYaw + strafeJumpSide * 12.0f, 0.0f );
+		return eye + look.ToForward() * BOT_LOOK_AHEAD;
+	}
 
 	if ( pathCorner >= 0 && pathCorner < path.Num() ) {
 		scanStartTime = 0;
@@ -7108,7 +7699,7 @@ idVec3 rvBot::IdleAimPoint( idPlayer *self, const idVec3 &eye ) {
 			const float length = leg.Length();
 			if ( length > 0.0f && length >= remaining ) {
 				idVec3 point = from + ( to - from ) * ( remaining / length );
-				point.z += eyeHeight;
+				point.z = atWaterSurface ? eye.z : ( point.z + eyeHeight );
 				return point;
 			}
 			remaining -= length;
@@ -7117,7 +7708,7 @@ idVec3 rvBot::IdleAimPoint( idPlayer *self, const idVec3 &eye ) {
 
 		// A short route: watch where it ends.
 		idVec3 point = path[path.Num() - 1].origin;
-		point.z += eyeHeight;
+		point.z = atWaterSurface ? eye.z : ( point.z + eyeHeight );
 		return point;
 	}
 
@@ -7161,12 +7752,43 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 	const float	dt	= idMath::ClampFloat( 0.001f, 0.1f, MS2SEC( gameLocal.GetMSec() ) );
 	// openQ4: turning to throw the Classic grappling hook looks at the bite, not at a fight
 	const bool	hookAim	= ( hookPhase == BOTHOOK_AIM );
-	idPlayer *	foe	= hookAim ? NULL : enemy.GetEntity();
+
+	// idPhysics_Player::CheckWaterJump traces along viewForward at waist depth,
+	// and WaterMove projects forwardmove along 3D viewForward. Face the exit
+	// ledge horizontally throughout a water exit so upward swimming stays full
+	// speed and CheckWaterJump triggers immediately on reaching waist depth.
+	bool waterExitAim = false;
+	idVec3 waterExitPoint = vec3_zero;
+	if ( !hookAim && pathCorner >= 0 && pathCorner < path.Num() ) {
+		const idPhysics_Player *physics = static_cast<const idPhysics_Player *>( self->GetPlayerPhysics() );
+		if ( physics->GetWaterLevel() > WATERLEVEL_FEET && !physics->IsWaterJumping() ) {
+			const idVec3 origin = self->GetPhysics()->GetOrigin();
+			if ( path[pathCorner].travelType == NAVTRAVEL_WATEREXIT ) {
+				waterExitAim = true;
+				waterExitPoint = path[pathCorner].origin;
+			} else if ( pathCorner + 1 < path.Num() &&
+						path[pathCorner + 1].travelType == NAVTRAVEL_WATEREXIT ) {
+				idVec3 toExit = path[pathCorner + 1].origin - origin;
+				toExit.z = 0.0f;
+				if ( toExit.LengthSqr() <= Square( 96.0f ) ) {
+					waterExitAim = true;
+					waterExitPoint = path[pathCorner + 1].origin;
+				}
+			}
+			if ( waterExitAim ) {
+				waterExitPoint.z = eye.z;
+			}
+		}
+	}
+
+	idPlayer *	foe	= ( hookAim || waterExitAim ) ? NULL : enemy.GetEntity();
 
 	aimPointValid = false;
 
 	if ( hookAim ) {
 		aimPoint = hookBite;
+	} else if ( waterExitAim ) {
+		aimPoint = waterExitPoint;
 	} else if ( foe ) {
 		const idBounds &bounds = foe->GetPhysics()->GetAbsBounds();
 
@@ -8677,6 +9299,9 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
 	SHIFT_BOT_TIME( landingCheckPathTime );
 	SHIFT_BOT_TIME( dodgeHopStartTime );
 	SHIFT_BOT_TIME( dodgeHopCheckTime );
+	SHIFT_BOT_TIME( strafeJumpStartTime );
+	SHIFT_BOT_TIME( strafeJumpCheckTime );
+	SHIFT_BOT_TIME( crouchSlideEndTime );
 	SHIFT_BOT_TIME( recoverSearchTime );
 	SHIFT_BOT_TIME( recoverWanderUntil );
 
@@ -8780,6 +9405,9 @@ void rvBot::Think( usercmd_t &cmd ) {
 
 	if ( self->health <= 0 || self->spectating ) {
 		ResetDodgeJump();
+		ResetStrafeJump();
+		crouchSlideActive = false;
+		surfacingForAir = false;
 		if ( self->health <= 0 ) {
 			// idPlayer::EvaluateControls takes the attack button as a level, not
 			// an edge, so holding it is enough to claim the respawn.
@@ -10706,6 +11334,10 @@ void rvBot::RefreshKnockbackMove( usercmd_t &cmd ) {
 	if ( dodgeHopActive && knockbackTime >= dodgeHopStartTime ) {
 		ResetDodgeJump();
 	}
+	if ( strafeJumpActive && knockbackTime >= strafeJumpStartTime ) {
+		ResetStrafeJump();
+	}
+	crouchSlideActive = false;
 	if ( !self->pfl.onGround && !airborneSince ) {
 		airborneSince = gameLocal.time;
 		airborneVoluntary = false;

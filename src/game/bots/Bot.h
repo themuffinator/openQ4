@@ -279,6 +279,10 @@ private:
 
 	void					ApplyMove( const idVec3 &moveDir, usercmd_t &cmd ) const;
 	void					PressJump( usercmd_t &cmd ) const;
+	void					ResetStrafeJump( void );
+	bool					HoldStrafeJump( idPlayer *self, usercmd_t &cmd );
+	bool					TryStrafeJump( idPlayer *self, const idVec3 &routeDir, usercmd_t &cmd );
+	bool					TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cmd );
 
 // openQ4 BEGIN
 	// Liquid handling. The navmesh is generated against solids only, so liquid volumes are
@@ -506,6 +510,17 @@ private:
 	bool					dodgeJump;
 	bool					dodgeFromProjectile;
 	idVec3					dodgeDirection;		// world-space step chosen for the pending dodge, zero for "strafe"
+
+	// -- swimming, strafe jumping & crouch sliding --
+	bool					surfacingForAir;	// breath hysteresis: stay surfacing until air refills
+	bool					strafeJumpActive;	// airborne inside a proven straightaway strafe jump
+	bool					strafeJumpAirborne;	// left ground after pressing the strafe jump
+	float					strafeJumpSide;		// +1 left / -1 right air-strafe side, alternated per hop
+	int						strafeJumpStartTime;
+	int						strafeJumpCheckTime;
+	idVec3					strafeJumpRouteDir;	// corridor direction along which the strafe jump runs
+	bool					crouchSlideActive;	// active low-friction Q4 crouch slide around a sharp corner
+	int						crouchSlideEndTime;
 
 	// -- chat --
 	idStr					chatPending;
