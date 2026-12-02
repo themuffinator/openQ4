@@ -1618,8 +1618,52 @@ void idSoundSystemLocal::EndLevelLoad( const char* mapName )
 	insideLevelLoad = false;
 
 	// Retail loads the reverb presets and the map's area table here, once the
-	// game render world (and so its portal areas) exists.
-	reverb.LoadLevel( mapName, session != NULL ? session->rw : NULL );
+	// game render world (and so its portal areas) exists. When leaving a map
+	// back to the menu (mapName == NULL), drop the map's reverb state instead.
+	if( mapName != NULL && mapName[0] != '\0' )
+	{
+		reverb.LoadLevel( mapName, session != NULL ? session->rw : NULL );
+	}
+	else
+	{
+		reverb.Clear();
+	}
+
+	// Never free a sample currently playing on an active channel (e.g. menu
+	// music or UI click cues running while disconnecting from a match).
+	idList<const idSoundSample*> active;
+	for( int w = 0; w < soundWorlds.Num(); w++ )
+	{
+		const idSoundWorldLocal* world = soundWorlds[w];
+		if( world == NULL )
+		{
+			continue;
+		}
+		for( int e = 0; e < world->emitters.Num(); e++ )
+		{
+			const idSoundEmitterLocal* emitter = world->emitters[e];
+			if( emitter == NULL )
+			{
+				continue;
+			}
+			for( int c = 0; c < emitter->channels.Num(); c++ )
+			{
+				const idSoundChannel* channel = emitter->channels[c];
+				if( channel == NULL )
+				{
+					continue;
+				}
+				if( channel->leadinSample != NULL )
+				{
+					active.AddUnique( channel->leadinSample );
+				}
+				if( channel->loopingSample != NULL )
+				{
+					active.AddUnique( channel->loopingSample );
+				}
+			}
+		}
+	}
 
 	// Free the samples earlier levels loaded that this one did not reference.
 	int purged = 0;
@@ -1627,12 +1671,17 @@ void idSoundSystemLocal::EndLevelLoad( const char* mapName )
 	for( int i = 0; i < samples.Num(); i++ )
 	{
 		idSoundSample* sample = samples[i];
-		if( sample->GetNeverPurge() || sample->GetLevelLoadReferenced() || !sample->IsLoaded() )
+		if( sample->GetNeverPurge() || sample->GetLevelLoadReferenced() || active.FindIndex( sample ) >= 0 )
+		{
+			continue;
+		}
+		if( !sample->IsLoaded() && !sample->IsDecoding() )
 		{
 			continue;
 		}
 		purgedBytes += sample->BufferSize();
 		sample->FreeData();
+		decodingSamples.Remove( sample );
 		purged++;
 	}
 	if( purged > 0 )

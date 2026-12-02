@@ -275,6 +275,7 @@ public:
 	virtual void				EndLevelLoad();
 	virtual void				Reload( bool all );
 	void						ReloadForLevelLoad();
+	void						PurgeLevelGuis();
 	virtual void				ListGuis() const;
 	virtual bool				CheckGui( const char *qpath ) const;
 	virtual idUserInterface *	Alloc( void ) const;

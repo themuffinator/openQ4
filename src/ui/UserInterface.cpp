@@ -195,6 +195,10 @@ void UI_ReloadForLevelLoad() {
 	uiManagerLocal.ReloadForLevelLoad();
 }
 
+void UI_PurgeLevelGuis() {
+	uiManagerLocal.PurgeLevelGuis();
+}
+
 void idUserInterfaceManagerLocal::RunTimeEvents( idUserInterface *gui, int time ) {
 	for ( int i = 0; i < allocations.Num(); ++i ) {
 		if ( allocations[i] == gui ) { allocations[i]->RunTimeEvents( time ); return; }
@@ -969,26 +973,108 @@ void idUserInterfaceManagerLocal::BeginLevelLoad() {
 	}
 }
 
+static bool UI_IsGameplayScopedGuiPath( const char *path ) {
+	if ( path == NULL || path[ 0 ] == '\0' ) {
+		return false;
+	}
+	static const char *const exactPaths[] = {
+		"guis/mpmain.gui",
+		"guis/mphud.gui",
+		"guis/summary.gui",
+		"guis/buymenu.gui",
+		"guis/mpmsgmode.gui",
+		"guis/arena_pause.gui",
+		"guis/netmenu.gui",
+		"guis/wristcomm.gui",
+		"guis/wristcomm_strogg.gui",
+		"guis/spawn.gui"
+	};
+	for ( int i = 0; i < static_cast<int>( sizeof( exactPaths ) / sizeof( exactPaths[ 0 ] ) ); i++ ) {
+		if ( idStr::Icmp( path, exactPaths[ i ] ) == 0 ) {
+			return true;
+		}
+	}
+	static const char *const prefixes[] = {
+		"guis/loading/",
+		"guis/hud/",
+		"guis/weapons/",
+		"guis/vehicles/",
+		"guis/monitors/",
+		"guis/maps/",
+		"guis/savecompat/",
+		"guis/openq4/"
+	};
+	for ( int i = 0; i < static_cast<int>( sizeof( prefixes ) / sizeof( prefixes[ 0 ] ) ); i++ ) {
+		if ( idStr::Icmpn( path, prefixes[ i ], idStr::Length( prefixes[ i ] ) ) == 0 ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void idUserInterfaceManagerLocal::PurgeLevelGuis() {
+	ClearHudPrimitives();
+	for ( int i = 0; i < guis.Num(); i++ ) {
+		if ( !guis[ i ]->IsMenuGui() || UI_IsGameplayScopedGuiPath( guis[ i ]->GetSourceFile() ) ) {
+			guis[ i ]->ClearRefs();
+		}
+	}
+
+	const idList<idUserInterfaceManaged*> snapshot = guis;
+	idList<unsigned long long> identities;
+	for ( int i = 0; i < snapshot.Num(); i++ ) {
+		identities.Append( snapshot[ i ]->allocationId );
+	}
+	for ( int i = 0; i < snapshot.Num(); i++ ) {
+		idUserInterfaceManaged *gui = snapshot[ i ];
+		if ( guis.Find( gui ) == NULL || gui->allocationId != identities[ i ] ) {
+			continue;
+		}
+		if ( gui->GetRefs() == 0 ) {
+			bool remove = true;
+			if ( declManager != NULL ) {
+				for ( int j = 0; j < declManager->GetNumDecls( DECL_MATERIAL ); j++ ) {
+					const idMaterial *material = static_cast<const idMaterial *>( declManager->DeclByIndex( DECL_MATERIAL, j, false ) );
+					if ( material != NULL && material->GlobalGui() == gui ) {
+						remove = false;
+						break;
+					}
+				}
+			}
+			if ( remove ) {
+				delete gui;
+			}
+		}
+	}
+}
+
 void idUserInterfaceManagerLocal::EndLevelLoad() {
-	for ( int i = 0; i < guis.Num(); ) {
-		if ( guis[i]->GetRefs() == 0 ) {
-			//common->Printf( "purging %s.\n", guis[i]->GetSourceFile() );
+	const idList<idUserInterfaceManaged*> snapshot = guis;
+	idList<unsigned long long> identities;
+	for ( int i = 0; i < snapshot.Num(); i++ ) {
+		identities.Append( snapshot[ i ]->allocationId );
+	}
+	for ( int i = 0; i < snapshot.Num(); i++ ) {
+		idUserInterfaceManaged *gui = snapshot[ i ];
+		if ( guis.Find( gui ) == NULL || gui->allocationId != identities[ i ] ) {
+			continue;
+		}
+		if ( gui->GetRefs() == 0 ) {
+			//common->Printf( "purging %s.\n", gui->GetSourceFile() );
 
 			// use this to make sure no materials still reference this gui
 			bool remove = true;
 			for ( int j = 0; j < declManager->GetNumDecls( DECL_MATERIAL ); j++ ) {
 				const idMaterial *material = static_cast<const idMaterial *>(declManager->DeclByIndex( DECL_MATERIAL, j, false ));
-				if ( material->GlobalGui() == guis[i] ) {
+				if ( material->GlobalGui() == gui ) {
 					remove = false;
 					break;
 				}
 			}
 			if ( remove ) {
-				delete guis[ i ];
-				continue;
+				delete gui;
 			}
 		}
-		i++;
 	}
 
 	// icons registered before their image was resident can be sized now

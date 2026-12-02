@@ -139,6 +139,11 @@ void UI_RunTimeEvents( idUserInterface *gui, int time );
 // what it has loaded (KeepForLevelLoad): a retained document whose source is
 // unchanged keeps its view and resolves its pictures again.
 void UI_ReloadForLevelLoad();
+// Releases non-menu and gameplay-scoped GUIs on disconnect
+// (Session::ReleaseLevelResources) without running HUD precaching, deleting
+// every unreferenced GUI not pinned by a live material before surviving menus
+// re-reference their resources.
+void UI_PurgeLevelGuis();
 // Engine-scripted validation for classic GUIs: runs a window's onAction script,
 // or its onBackAction when back is set, as a click on the window would, and
 // returns the command it issued. No device input is read or synthesized.

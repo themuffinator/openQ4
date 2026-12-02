@@ -76,12 +76,7 @@ public:
 	virtual size_t				StatsSummary( void ) const = 0;
 // RAVEN END
 
-// RAVEN BEGIN
-// mwhitlock: Dynamic memory consolidation
-#if defined(_RV_MEM_SYS_SUPPORT)
 	virtual void				Shutdown( void ) = 0;
-#endif
-// RAVEN END
 								// Print AAS stats.
 	virtual void				Stats( void ) const = 0;
 								// Test from the given origin.

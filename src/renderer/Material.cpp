@@ -483,6 +483,14 @@ void idMaterial::FreeData() {
 	materialTypeArrayName.Clear();
 	MTAWidth = 0;
 	MTAHeight = 0;
+	numStages = 0;
+	numAmbientStages = 0;
+	numOps = 0;
+	numRegisters = 0;
+	gui = NULL;
+	editorImage = NULL;
+	lightFalloffImage = NULL;
+	portalImage = nullptr;
 	// Purged declarations remain queryable before their next parse. Do not
 	// leave stale PBR image pointers or register indices visible in that state.
 	memset( &pbrInfo, 0, sizeof( pbrInfo ) );

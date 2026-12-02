@@ -2412,8 +2412,8 @@ void idSessionLocal::StartMenu( bool playIntro ) {
 	}
 
 	if ( readDemo ) {
-		// if we're playing a demo, esc kills it
-		UnloadMap();
+		// if we're playing a demo, esc kills it and releases its level resources
+		Stop();
 	}
 
 	// pause the game sound world
@@ -5789,7 +5789,7 @@ void idSessionLocal::DispatchCommand( idUserInterface *gui, const char *menuComm
 		HandleMsgCommands( menuCommand );
 	} else if ( gui == guiTakeNotes ) {
 		HandleNoteCommands( menuCommand );
-	} else if ( gui == guiRestartMenu ) {
+	} else if ( gui == guiRestartMenu || gui == guiGameOver ) {
 		HandleRestartMenuCommands( menuCommand );
 	} else if ( game && guiActive && guiActive->State().GetBool( "gameDraw" ) ) {
 		HandleGameMenuReturn( game->HandleGuiCommands( menuCommand ) );
@@ -13057,6 +13057,124 @@ void idSessionLocal::PrepareRetainedLevel( const char *mapPath, bool multiplayer
 	GetSaveGameList( saves, times );
 	retainedNewestSave = times.Num() > 0 ? times[0].timeStamp : 0;
 	UI_RetainedPrecacheImage( RetainedPauseShot( mapPath ).c_str() );
+#endif
+}
+
+/*
+===============
+idSessionLocal::ReleaseRetainedLevelGuis
+
+Drops retained screens that exist only while a level is loaded (pause menus,
+save/restart dialogs, multiplayer/Arena cards, loading screen, and Awakening
+settings variants), leaving title-screen pages intact.
+===============
+*/
+void idSessionLocal::ReleaseRetainedLevelGuis() {
+	ClearRetainedLoadingHold();
+#ifndef ID_DEDICATED
+	const int now = common->GetPresentationTime();
+
+	if ( guiRetainedHome != NULL ) {
+		idUserInterface *home = guiRetainedHome;
+		guiRetainedHome = NULL;
+		home->Activate( false, now );
+		PumpApplicationActions( home );
+	}
+	retainedHandoffUntil = 0;
+	retainedHomeReturning = false;
+	retainedHomeUnderMessage = false;
+	guiRetainedReleasing = NULL;
+	retainedReleaseUntil = 0;
+	retainedPauseStrogg = -1;
+
+	EndRetainedSummaryChat( true );
+	RetireRetainedMultiplayer( false );
+	retainedMultiplayerTarget = NULL;
+	retainedMultiplayerUncovered = false;
+	retainedMultiplayerRevision = -1;
+	retainedMultiplayerHandoff = -1;
+	retainedMultiplayerHandoffUntil = 0;
+
+	retainedSubpageFrom = NULL;
+	retainedDetailTarget = 0;
+	retainedDetailCampaign.Clear();
+	retainedPageHome = NULL;
+	retainedPagePending = NULL;
+	retainedPageAt = 0;
+	retainedPageReturn = false;
+
+	retainedAudioParent = NULL;
+	retainedAudioParentHandle = NULL;
+	retainedGameParent = NULL;
+	retainedGameParentHandle = NULL;
+	retainedControlsParent = NULL;
+	retainedControlsParentHandle = NULL;
+	retainedControlsCapture = -1;
+	retainedControlsCaptured = -1;
+	retainedMpPreferencesParent = NULL;
+	retainedMpPreferencesParentHandle = NULL;
+
+	retainedWarmShown = NULL;
+	retainedWarmFocus.Clear();
+	retainedWarmFrom = 0;
+	retainedWarmDone = false;
+	menuPointerGui = NULL;
+
+	if ( oskOwner != NULL ) {
+		if ( guiOnScreenKeyboard != NULL ) {
+			guiOnScreenKeyboard->Activate( false, now );
+		}
+		oskOwner = NULL;
+		oskEnding = false;
+	}
+	if ( retainedNoticesGui != NULL && retainedNoticesGui != guiRetainedTitle ) {
+		retainedNoticesGui = NULL;
+		retainedNoticesDirty = true;
+	}
+
+	auto releaseGui = []( idUserInterface *&gui ) {
+		if ( gui != NULL && uiManager != NULL ) {
+			uiManager->DeAlloc( gui );
+		}
+		gui = NULL;
+	};
+
+	releaseGui( guiLoading );
+	releaseGui( guiRetainedEscape );
+	releaseGui( guiRetainedWelcome );
+	releaseGui( guiRetainedSummary );
+	releaseGui( guiRetainedBuy );
+	releaseGui( guiRetainedArenaPause );
+	releaseGui( guiRetainedPause );
+	releaseGui( guiRetainedPauseStrogg );
+	releaseGui( guiRetainedPauseAwakening );
+	releaseGui( guiRetainedSave );
+	releaseGui( guiRetainedRestart );
+	releaseGui( guiRetainedLoadStrogg );
+	releaseGui( guiRetainedSaveStrogg );
+	releaseGui( guiRetainedRestartStrogg );
+	releaseGui( guiRetainedLoadAwakening );
+	releaseGui( guiRetainedSaveAwakening );
+	releaseGui( guiRetainedRestartAwakening );
+	releaseGui( guiRetainedRestartMenu );
+
+	if ( retainedSettingsAwakening ) {
+		retainedSettingsAwakening = false;
+		guiRetainedSettingsPage = NULL;
+		guiRetainedAudio = NULL;
+		guiRetainedGame = NULL;
+		guiRetainedControls = NULL;
+	}
+	if ( uiManager != NULL ) {
+		for ( const auto &page : RETAINED_SETTINGS_AWAKENING ) {
+			idUserInterface *awakeningGui = uiManager->FindGui( page.awakening, false, false, true );
+			if ( awakeningGui != NULL ) {
+				uiManager->DeAlloc( awakeningGui );
+			}
+		}
+	}
+#else
+	guiLoading = NULL;
 #endif
 }
 

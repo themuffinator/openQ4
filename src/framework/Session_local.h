@@ -270,6 +270,10 @@ public:
 	// Arena's result handoff keeps the completed fade held while Stop tears
 	// down the live world and the result GUI is prepared.
 	void				StopPreservingWipe();
+	// Stops the active game and network session for process exit without
+	// re-priming main-menu resources that Shutdown() is about to destroy.
+	void				StopForShutdown();
+	bool				IsInStop() const { return stopDepth > 0; }
 
 	virtual void		UpdateScreen( bool outOfSequence = true );
 
@@ -739,6 +743,7 @@ public:
 	idStr				currentMapName;			// for checking reload on same level
 	idStr				currentFilterString;		// for checking reload on same filtered level
 	bool				mapSpawned;				// cleared on Stop()
+	bool				levelResourcesLoaded;	// true once a map or render demo began loading media; cleared on ReleaseLevelResources()
 
 	int					numClients;				// from serverInfo
 
@@ -1068,7 +1073,9 @@ public:
 
 	//=====================================
 	void				Clear();
-	void				StopInternal( bool preserveWipe );
+	void				StopInternal( bool preserveWipe, bool forShutdown = false );
+	void				ReleaseLevelResources( bool forShutdown );
+	void				ReleaseRetainedLevelGuis();
 
 	void				DrawCmdGraph();
 	void				Draw();

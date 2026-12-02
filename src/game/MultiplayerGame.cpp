@@ -10595,6 +10595,40 @@ void idMultiplayerGame::PrepareForMapShutdown( void ) {
 		gameLocal.Warning( "competitive finalization remains pending before map shutdown; "
 			"the durable active-map checkpoint was retained" );
 	}
+	if ( gameLocal.IsMultiplayerMode() ) {
+		matchLog.Close();
+		liveEvents.Close();
+	}
+}
+
+/*
+================
+idMultiplayerGame::ShutdownMapResources
+
+Releases map-bound render lights and GUI references during MapShutdown while
+gameRenderWorld is still valid, preventing stale light handles from freeing
+lights in the next map and preventing dangling GUI pointers across purges.
+================
+*/
+void idMultiplayerGame::ShutdownMapResources( void ) {
+	for ( int i = 0; i < MPLIGHT_MAX; i++ ) {
+		FreeLight( i );
+	}
+	if ( mapList != NULL ) {
+		uiManager->FreeListGUI( mapList );
+		mapList = NULL;
+	}
+	scoreBoard = NULL;
+	buyMenu = NULL;
+	statSummary = NULL;
+	mainGui = NULL;
+	msgmodeGui = NULL;
+	arenaPauseGui = NULL;
+	clientOptionsGui = NULL;
+	currentMenu = 0;
+	bCurrentMenuMsg = false;
+	nextMenu = 0;
+	retainedMenuCovered = false;
 }
 
 void idMultiplayerGame::Shutdown( void ) {
@@ -22310,6 +22344,10 @@ const char* idMultiplayerGame::HandleGuiCommands( const char *_menuCommand ) {
 		} else if (	!idStr::Icmp( cmd, "quit" )	) {
 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "quit\n"	);
 			return NULL;
+		} else if ( !idStr::Icmp( cmd, "exec" ) && args.Argc() - icmd >= 1 && !idStr::Icmp( args.Argv( icmd ), "disconnect" ) ) {
+			// Stock mpmain.gui emits "exec disconnect play main_menu_selection"; let the
+			// next token run the disconnect branch without logging "'exec' unknown".
+			continue;
 		} else if (	!idStr::Icmp( cmd, "disconnect"	) )	{
 			cmdSystem->BufferCommandText( CMD_EXEC_APPEND, "disconnect\n" );
 			return NULL;

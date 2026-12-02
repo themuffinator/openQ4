@@ -3720,6 +3720,11 @@ idGameLocal::MapShutdown
 ============
 */
 void idGameLocal::MapShutdown( void ) {
+	if ( ( gamestate == GAMESTATE_NOMAP || gamestate == GAMESTATE_UNINITIALIZED ) &&
+		mapFileName.IsEmpty() && gameRenderWorld == NULL ) {
+		return;
+	}
+
 	// openQ4 (PAD-03): no aim assistance outlives the map
 	cvarSystem->SetCVarFloat( "in_aimAssistSlow", 1.0f );
 	cvarSystem->SetCVarFloat( "in_aimAssistYaw", 0.0f );
@@ -3812,6 +3817,17 @@ void idGameLocal::MapShutdown( void ) {
 #endif
 // RAVEN END
 
+	// Release multiplayer map lights and GUI references while gameRenderWorld is
+	// still valid so stale handles cannot affect the next map or dangle across purges.
+	mpGame.ShutdownMapResources();
+	aiManager.UnMarkAllReachBlocked();
+	aiManager.Clear();
+	idAI::FreeObstacleAvoidanceNodes();
+	demo_hud = NULL;
+	demo_mphud = NULL;
+	spawnArgs.Clear();
+	sessionCommand.Clear();
+
 	ShutdownAsyncNetwork();
 
 	// Drop this map's collision-model reference before clearing the name.  Level
@@ -3821,6 +3837,7 @@ void idGameLocal::MapShutdown( void ) {
 	collisionModelManager->PurgeModels();
 
 	mapFileName.Clear();
+	mapFileNameStripped.Clear();
 
 	gameRenderWorld = NULL;
 	mpInteractionsGenerated = false;
@@ -6550,6 +6567,40 @@ idGameLocal::HandleMainMenuCommands
 void MPResolveMatchLimitFor( const idDict &serverInfo, int gameType, const char *&limitLabel, int &limitValue );
 
 void idGameLocal::HandleMainMenuCommands( const char *menuCommand, idUserInterface *gui ) {
+	if ( menuCommand != NULL && !idStr::Icmp( menuCommand, "releaseLevelMemory" ) ) {
+		if ( mapFile != NULL ) {
+			delete mapFile;
+			mapFile = NULL;
+		}
+		for ( int i = 0; i < aasList.Num(); i++ ) {
+			if ( aasList[ i ] != NULL ) {
+				aasList[ i ]->Shutdown();
+			}
+		}
+		mpGame.Clear();
+		demo_hud = NULL;
+		demo_mphud = NULL;
+		for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+			userInfo[ i ].Clear();
+			persistentPlayerInfo[ i ].Clear();
+		}
+		serverInfo.Clear();
+		repeaterInfo.Clear();
+		persistentLevelInfo.Clear();
+		newInfo.Clear();
+		spawnArgs.Clear();
+		shakeSounds.Clear();
+		sessionCommand.Clear();
+		mapFileName.Clear();
+		mapFileNameStripped.Clear();
+		aiManager.Clear();
+		idAI::FreeObstacleAvoidanceNodes();
+		idForce::ClearForceList();
+		if ( animationLib != NULL ) {
+			animationLib->FlushUnusedAnims();
+		}
+		return;
+	}
 	// openQ4: the retained multiplayer menu and loading cards belong to game_mp; the
 	// single player module (which also runs the main menu) never answered them.
 	if ( IsMultiplayerMode() && !idStr::Icmp( menuCommand, "retainedLoadingServer" ) ) {

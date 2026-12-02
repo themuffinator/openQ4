@@ -222,6 +222,10 @@ private:
 	int					currentDlSize;
 	int					totalDlSize;	// for partial progress stuff
 
+	idDict				savedSyncedCVars;
+	bool				hasSavedSyncedCVars;
+
+	void				RestoreSyncedCVars( void );
 	void				Clear( void );
 	void				ClearPendingPackets( void );
 	void				DuplicateUsercmds( int frame, int time );

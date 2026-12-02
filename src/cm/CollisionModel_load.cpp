@@ -734,6 +734,10 @@ void idCollisionModelManagerLocal::AddToMapModelReferenceCounts( const char *map
 		if ( idStr::IcmpnPath( model->name.c_str(), name.c_str(), name.Length() ) != 0 ) {
 			continue;
 		}
+		const char nextChar = model->name[name.Length()];
+		if ( nextChar != '\0' && nextChar != '/' && nextChar != '\\' ) {
+			continue;
+		}
 		model->refCount += add;
 	}
 }
@@ -786,8 +790,19 @@ int idCollisionModelManagerLocal::PurgeGeneratedCacheModels( void ) {
 idCollisionModelManagerLocal::FreeMap
 ================
 */
-void idCollisionModelManagerLocal::FreeMap(const char* mapName) {
-	AddToMapModelReferenceCounts( mapName, -1 );
+void idCollisionModelManagerLocal::FreeMap(const char* freeMapName) {
+	AddToMapModelReferenceCounts( freeMapName, -1 );
+	if ( freeMapName != NULL && freeMapName[0] != '\0' && loaded ) {
+		idStr normalizedFree = freeMapName;
+		idStr normalizedLoaded = mapName;
+		normalizedFree.StripFileExtension();
+		normalizedLoaded.StripFileExtension();
+		if ( normalizedLoaded.IcmpPath( normalizedFree ) == 0 ) {
+			FreeProcClipModels();
+			loaded = false;
+			mapName.Clear();
+		}
+	}
 }
 
 /*

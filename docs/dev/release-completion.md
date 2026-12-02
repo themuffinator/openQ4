@@ -12,6 +12,37 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Clean level memory release on disconnect and map changes, 2 December 2026
+
+- **Level assets now unload when returning to the menu.** Disconnecting from a
+  multiplayer match (as a client, listen server, or dedicated server) or
+  quitting a single-player map to the main menu now releases the map's render
+  world, BSP/area geometry, light-grid textures, models, world textures, OpenAL
+  sound samples and reverb, MD5 animations, gameplay and level GUIs, BSE effect
+  pools, collision models, and game-side map/AAS state while keeping the main
+  menu, console, and UI music responsive.
+- **Single-pass network teardown and synced CVar restoration.** Listen and
+  dedicated server shutdowns now execute one ordered map teardown without double
+  `MapShutdown`, notify connected remote clients cleanly without calling game
+  disconnect hooks on an already shut-down map, and release listen-server UDP
+  sockets while keeping dedicated-server ports open for remote administration.
+  Remote clients automatically restore local `CVAR_NETWORKSYNC` settings on
+  disconnect or quit (preventing remote server rules from leaking into local
+  sessions or `openQ4Config.cfg`) while keeping `reconnect` working.
+- **Hardened map changes, restarts, and error recovery.** Same-map restarts
+  retain fast in-place reloads without purging shared media; different-map
+  changes drop purged `guisurf` world monitors and level light grids cleanly;
+  escaping a render demo or recovering from a failed map load releases partial
+  load state without leaving the loading screen or audio muted; stock
+  `gameover.gui` and `mpmain.gui` `disconnect` actions now route cleanly.
+- Evidence: `session_disconnect_teardown_smoke.py`, `game_mode_switch_smoke.py`,
+  `mp_lan_reconnect_smoke.py`, `mp_map_rotation_smoke.py`,
+  `async_drop_client_contract.py`, `ui_manager_lifecycle.py`,
+  `ui_retained_resource_lifecycle.py`, `arena_restart_in_place.py`,
+  `arena_decided_result.py`, and `repository_path_portability.py` pass against
+  staged `.install/`, alongside live OpenGL, Vulkan, Stock UI, and dedicated
+  server memory/screenshot verification.
+
 ## Multiplayer Preferences menu, clean Player Setup, and MP audio volume controls, 2 December 2026
 
 - **Dedicated Multiplayer → Preferences menu.** Multiplayer-specific client

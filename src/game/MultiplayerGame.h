@@ -1030,6 +1030,7 @@ public:
 
 	void			ClearMap ( void );
 	void			PrepareForMapShutdown( void );
+	void			ShutdownMapResources( void );
 
 	void			EnableDamage( bool enable = true );
 

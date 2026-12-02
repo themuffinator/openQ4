@@ -1531,6 +1531,15 @@ void idRenderWorldLocal::FreeWorld() {
 		portal_t		*portal, *nextPortal;
 
 		area = &portalAreas[i];
+		if ( area->lightGrid.irradianceImage != NULL && area->lightGrid.irradianceImage->IsLoaded() ) {
+			area->lightGrid.irradianceImage->PurgeImage();
+		}
+		if ( area->lightGrid.visibilityImage != NULL && area->lightGrid.visibilityImage->IsLoaded() ) {
+			area->lightGrid.visibilityImage->PurgeImage();
+		}
+		if ( area->lightGrid.probeImage != NULL && area->lightGrid.probeImage->IsLoaded() ) {
+			area->lightGrid.probeImage->PurgeImage();
+		}
 		area->lightGrid.Clear();
 		for ( portal = area->portals ; portal ; portal = nextPortal ) {
 			nextPortal = portal->next;
@@ -1564,7 +1573,15 @@ void idRenderWorldLocal::FreeWorld() {
 	if ( areaNodes ) {
 		R_StaticFree( areaNodes );
 		areaNodes = NULL;
+		numAreaNodes = 0;
 	}
+
+	entityDefs.Clear();
+	lightDefs.Clear();
+	effectsDef.Clear();
+	throughWorldOutlineEntities.Clear();
+	interactionTableWidth = 0;
+	interactionTableHeight = 0;
 
 	// free all the inline idRenderModels 
 	for ( i = 0 ; i < localModels.Num() ; i++ ) {
@@ -1579,8 +1596,11 @@ void idRenderWorldLocal::FreeWorld() {
 	areaNumRefAllocator.Shutdown();
 
 	mapName = "<FREED>";
+	mapTimeStamp = FILE_NOT_FOUND_TIMESTAMP;
 	mapFileCRC = 0u;
 	worldFromGeneratedCache = false;
+	anyLightGridAvailable = false;
+	lightGridAvailabilityFrame = -1;
 }
 
 /*

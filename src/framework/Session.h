@@ -202,4 +202,8 @@ extern	idSession *	session;
 // screen covering GetActiveGUI(). Platform cursor code follows this one.
 idUserInterface *	Session_MenuInputGUI( void );
 
+// Engine-only: stops the active game and network session for process exit
+// without re-priming main-menu resources that Shutdown() is about to destroy.
+void				Session_StopForShutdown( void );
+
 #endif /* !__SESSION_H__ */

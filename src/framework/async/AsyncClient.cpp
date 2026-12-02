@@ -301,6 +301,7 @@ idAsyncClient::idAsyncClient
 idAsyncClient::idAsyncClient( void ) {
 	guiNetMenu = NULL;
 	resumeReconnectTime = 0;
+	hasSavedSyncedCVars = false;
 	Clear();
 }
 
@@ -445,10 +446,27 @@ void idAsyncClient::Clear( void ) {
 
 /*
 ==================
+idAsyncClient::RestoreSyncedCVars
+==================
+*/
+void idAsyncClient::RestoreSyncedCVars( void ) {
+	if ( !hasSavedSyncedCVars ) {
+		return;
+	}
+	if ( cvarSystem != NULL ) {
+		cvarSystem->SetCVarsFromDictByFlags( savedSyncedCVars, CVAR_NETWORKSYNC );
+	}
+	savedSyncedCVars.Clear();
+	hasSavedSyncedCVars = false;
+}
+
+/*
+==================
 idAsyncClient::Shutdown
 ==================
 */
 void idAsyncClient::Shutdown( void ) {
+	RestoreSyncedCVars();
 	guiNetMenu = NULL;
 	backgroundDownload.url.url.Clear();
 	dlList.Clear();
@@ -668,6 +686,10 @@ void idAsyncClient::DisconnectFromServer( void ) {
 		// if we were actually connected, clear the pure list
 		fileSystem->ClearPureChecksums();
 
+		if ( game != NULL ) {
+			game->ResetRconGuiStatus();
+		}
+
 		// send reliable disconnect to server
 		msg.Init( msgBuf, sizeof( msgBuf ) );
 		msg.WriteByte( CLIENT_RELIABLE_MESSAGE_DISCONNECT );
@@ -691,6 +713,43 @@ void idAsyncClient::DisconnectFromServer( void ) {
 	}
 
 	active = false;
+	RestoreSyncedCVars();
+
+	// Reset transient per-connection state while preserving serverAddress for reconnect.
+	clientPrediction = 0;
+	clientPredictTime = 0;
+	memset( connectCandidates, 0, sizeof( connectCandidates ) );
+	connectCandidateCount = 0;
+	connectCandidateIndex = 0;
+	connectChallengesSent = 0;
+	connectInfoRequests = 0;
+	connectProtocolKnown = false;
+	connectChallengeDeferred = false;
+	deferredServerInfo = false;
+	serverId = 0;
+	serverChallenge = 0;
+	serverMessageSequence = 0;
+	resumeProbeTime = -1;
+	snapshotGameFrame = 0;
+	snapshotGameTime = 0;
+	snapshotSequence = 0;
+	gameInitId = GAME_INIT_ID_INVALID;
+	gameFrame = 0;
+	gameTimeResidual = 0;
+	gameTime = 0;
+	predictionMargin.Clear();
+	usercmdsSentThisFrame = 0;
+	memset( userCmds, 0, sizeof( userCmds ) );
+	backgroundDownload.completed = true;
+	backgroundDownload.url.expectedSize = 0;
+	backgroundDownload.url.url.Clear();
+	dlList.Clear();
+	dlRequest = -1;
+	dlCount = -1;
+	memset( dlChecksums, 0, sizeof( int ) * MAX_PURE_PAKS );
+	currentDlSize = 0;
+	totalDlSize = 0;
+	guiNetMenu = NULL;
 }
 
 /*
@@ -1922,6 +1981,13 @@ void idAsyncClient::ProcessReliableServerMessages( void ) {
 					AsyncClient_StopAfterProtocolError();
 					return;
 				}
+				if ( !hasSavedSyncedCVars ) {
+					const idDict *localSynced = cvarSystem->MoveCVarsToDict( CVAR_NETWORKSYNC );
+					if ( localSynced != NULL ) {
+						savedSyncedCVars = *localSynced;
+						hasSavedSyncedCVars = true;
+					}
+				}
 				cvarSystem->SetCVarsFromDictByFlags( info, CVAR_NETWORKSYNC );
 				if ( !idAsyncNetwork::AreCheatsEnabled() ) {
 					cvarSystem->ResetFlaggedVariables( CVAR_CHEAT );
@@ -2387,7 +2453,9 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
 			return;
 		}
 	}
-	guiNetMenu->SetStateString( "status", string );
+	if ( guiNetMenu != NULL ) {
+		guiNetMenu->SetStateString( "status", string );
+	}
 	// openQ4: a server sends a denial or a bad-challenge notice only in answer to a
 	// connection request. An out-of-band packet needs nothing but the server's address
 	// on it, so past the handshake these are printed and not obeyed: one forged packet
@@ -2397,7 +2465,9 @@ void idAsyncClient::ProcessPrintMessage( const netadr_t from, const idBitMsg &ms
 		if ( game_opcode == ALLOW_BADPASS ) {
 			retpass = session->MessageBox( MSG_PROMPT, common->GetLanguageDict()->GetString ( "#str_04321" ), string, true, "passprompt_ok" );
 			ClearPendingPackets();
-			guiNetMenu->SetStateString( "status",  common->GetLanguageDict()->GetString ( "#str_04322" ));
+			if ( guiNetMenu != NULL ) {
+				guiNetMenu->SetStateString( "status",  common->GetLanguageDict()->GetString ( "#str_04322" ));
+			}
 			if ( retpass ) {
 				// #790
 				cvarSystem->SetCVarString( "password", "" );
