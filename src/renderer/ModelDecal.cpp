@@ -420,14 +420,14 @@ void idRenderModelDecal::CreateDecal( const idRenderModel *model, const decalPro
 		// Prefer the native sil-trace projector when the packed mesh state is
 		// usable; fall back to a transient classic view otherwise.
 		#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
+		srfTriangles_t tempTri;
+		OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, stri->primBatchMesh != NULL ? stri->numVerts : 0 );
+		OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes, stri->primBatchMesh != NULL ? stri->numIndexes : 0 );
 		if ( stri->primBatchMesh != NULL ) {
 			if ( R_MD5R_CreateDecalTriangles( this, *stri, localInfo ) ) {
 				continue;
 			}
 
-			srfTriangles_t tempTri;
-			idDrawVert *tempVerts = (idDrawVert *)_alloca16( stri->numVerts * sizeof( tempVerts[0] ) );
-			glIndex_t *tempIndexes = (glIndex_t *)_alloca16( stri->numIndexes * sizeof( tempIndexes[0] ) );
 			if ( !R_MaterializePrimBatchDecalTriangles( *stri, tempTri, tempVerts, tempIndexes ) ) {
 				continue;
 			}
@@ -437,7 +437,7 @@ void idRenderModelDecal::CreateDecal( const idRenderModel *model, const decalPro
 
 		// allocate memory for the cull bits
 		const int cullByteCount = ( stri->numVerts + 3 ) & ~3;
-		byte *cullBits = (byte *)_alloca16( cullByteCount );
+		OPENQ4_ALLOC16_SCRATCH( byte, cullBits, cullByteCount );
 
 		// catagorize all points by the planes
 		SIMDProcessor->DecalPointCull( cullBits, localInfo.boundingPlanes, stri->verts, stri->numVerts );

@@ -209,7 +209,10 @@ static uLong unzlocal_SearchCentralDir(FILE *fin)
 		return 0;
 
 
-	uSizeFile = ftell( fin );
+	long filePos = ftell( fin );
+	if ( filePos < 0 )
+		return 0;
+	uSizeFile = (uLong)filePos;
 	
 	if (uMaxBack>uSizeFile)
 		uMaxBack = uSizeFile;
@@ -432,8 +435,8 @@ extern unzFile unzOpen (const char* path)
 	if (unzlocal_getShort(fin,&us.gi.size_comment)!=UNZ_OK)
 		err=UNZ_ERRNO;
 
-	if ((central_pos<us.offset_central_dir+us.size_central_dir) && 
-		(err==UNZ_OK))
+	if ((err==UNZ_OK) &&
+		(us.offset_central_dir > central_pos || us.size_central_dir > central_pos - us.offset_central_dir))
 		err=UNZ_BADZIPFILE;
 
 	if (err!=UNZ_OK)
@@ -614,18 +617,24 @@ static int unzlocal_GetCurrentFileInfoInternal (unzFile file,
 	lSeek+=file_info.size_filename;
 	if ((err==UNZ_OK) && (szFileName!=NULL))
 	{
-		uLong uSizeRead ;
-		if (file_info.size_filename<fileNameBufferSize)
+		uLong uSizeRead = 0;
+		if (fileNameBufferSize > 0)
 		{
-			*(szFileName+file_info.size_filename)='\0';
-			uSizeRead = file_info.size_filename;
+			if (file_info.size_filename < fileNameBufferSize)
+			{
+				uSizeRead = file_info.size_filename;
+			}
+			else
+			{
+				uSizeRead = fileNameBufferSize - 1;
+			}
+			if (uSizeRead > 0)
+			{
+				if (fread(szFileName,(uInt)uSizeRead,1,s->file)!=1)
+					err=UNZ_ERRNO;
+			}
+			szFileName[uSizeRead] = '\0';
 		}
-		else
-			uSizeRead = fileNameBufferSize;
-
-		if ((file_info.size_filename>0) && (fileNameBufferSize>0))
-			if (fread(szFileName,(uInt)uSizeRead,1,s->file)!=1)
-				err=UNZ_ERRNO;
 		lSeek -= uSizeRead;
 	}
 
@@ -822,9 +831,12 @@ extern int unzLocateFile (unzFile file, const char *szFileName, int iCaseSensiti
 	while (err == UNZ_OK)
 	{
 		char szCurrentFileName[UNZ_MAXFILENAMEINZIP+1];
-		unzGetCurrentFileInfo(file,NULL,
-								szCurrentFileName,sizeof(szCurrentFileName)-1,
-								NULL,0,NULL,0);
+		szCurrentFileName[0] = '\0';
+		if (unzGetCurrentFileInfo(file,NULL,
+								szCurrentFileName,sizeof(szCurrentFileName),
+								NULL,0,NULL,0) != UNZ_OK) {
+			break;
+		}
 		if (unzStringFileNameCompare(szCurrentFileName,
 										szFileName,iCaseSensitivity)==0)
 			return UNZ_OK;

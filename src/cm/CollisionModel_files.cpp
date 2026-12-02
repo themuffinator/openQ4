@@ -455,6 +455,9 @@ cm_node_t *idCollisionModelManagerLocal::ParseNodes( Lexer *src, idCollisionMode
 	node->parent = parent;
 	src->ExpectTokenString( "(" );
 	node->planeType = src->ParseInt();
+	if ( node->planeType < -1 || node->planeType > 2 ) {
+		src->Error( "ParseNodes: bad plane type %d", node->planeType );
+	}
 	node->planeDist = src->ParseFloat();
 	src->ExpectTokenString( ")" );
 	if ( node->planeType != -1 ) {
@@ -487,6 +490,9 @@ void idCollisionModelManagerLocal::ParsePolygons( Lexer *src, idCollisionModelLo
 		}
 		if ( token == "{" ) {
 			// legacy block size preamble
+			if ( first < 0 || first > 64 * 1024 * 1024 ) {
+				src->Error( "ParsePolygons: bad block size preamble %d", first );
+			}
 			model->polygonBlock = (cm_polygonBlock_t *) Mem_Alloc( sizeof( cm_polygonBlock_t ) + first );
 			model->polygonBlock->bytesRemaining = first;
 			model->polygonBlock->next = ( (byte *) model->polygonBlock ) + sizeof( cm_polygonBlock_t );
@@ -504,7 +510,7 @@ void idCollisionModelManagerLocal::ParsePolygons( Lexer *src, idCollisionModelLo
 		common->LoadingCheckpoint();
 		// parse polygon
 		numEdges = src->ParseInt();
-		if ( numEdges < 1 || numEdges > 65536 ) {
+		if ( numEdges < 1 || numEdges > CM_MAX_POLYGON_EDGES ) {
 			src->Error( "ParsePolygons: bad edge count %d", numEdges );
 		}
 		p = AllocPolygon( model, numEdges );
@@ -512,7 +518,7 @@ void idCollisionModelManagerLocal::ParsePolygons( Lexer *src, idCollisionModelLo
 		src->ExpectTokenString( "(" );
 		for ( i = 0; i < p->numEdges; i++ ) {
 			p->edges[i] = src->ParseInt();
-			if ( p->edges[i] <= -model->numEdges || p->edges[i] >= model->numEdges ) {
+			if ( p->edges[i] == 0 || p->edges[i] <= -model->numEdges || p->edges[i] >= model->numEdges ) {
 				src->Error( "ParsePolygons: edge %d is outside the model's %d", p->edges[i], model->numEdges );
 			}
 		}
@@ -577,6 +583,9 @@ void idCollisionModelManagerLocal::ParseBrushes( Lexer *src, idCollisionModelLoc
 		}
 		if ( token == "{" ) {
 			// legacy block size preamble
+			if ( first < 0 || first > 64 * 1024 * 1024 ) {
+				src->Error( "ParseBrushes: bad block size preamble %d", first );
+			}
 			model->brushBlock = (cm_brushBlock_t *) Mem_Alloc( sizeof( cm_brushBlock_t ) + first );
 			model->brushBlock->bytesRemaining = first;
 			model->brushBlock->next = ( (byte *) model->brushBlock ) + sizeof( cm_brushBlock_t );
@@ -678,7 +687,9 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 	}
 	while ( !src->CheckTokenString( "}" ) ) {
 
-		src->ReadToken( &token );
+		if ( !src->ReadToken( &token ) ) {
+			src->Error( "ParseCollisionModel: unexpected end of file" );
+		}
 
 		if ( token == "vertices" ) {
 			ParseVertices( src, model );

@@ -275,8 +275,9 @@ bool idCollisionModelManagerLocal::TestTrmInPolygon( cm_traceWork_t *tw, cm_poly
 			edgeNum = p->edges[j];
 			edge = tw->model->edges + abs(edgeNum);
 #if 1
-			CM_SetTrmEdgeSidedness( edge, tw->edges[i].pl, tw->polygonEdgePlueckerCache[j], i );
-			if ( INTSIGNBITSET(edgeNum) ^ ((edge->side >> i) & 1) ^ flip ) {
+			bitNum = i - 1;
+			CM_SetTrmEdgeSidedness( edge, tw->edges[i].pl, tw->polygonEdgePlueckerCache[j], bitNum );
+			if ( INTSIGNBITSET(edgeNum) ^ ((edge->side >> bitNum) & 1) ^ flip ) {
 				break;
 			}
 #else
@@ -352,7 +353,7 @@ bool idCollisionModelManagerLocal::TestTrmInPolygon( cm_traceWork_t *tw, cm_poly
 				trmEdgeNum = tw->polys[j].edges[k];
 				trmEdge = tw->edges + abs(trmEdgeNum);
 #if 1
-				bitNum = abs(trmEdgeNum);
+				bitNum = abs(trmEdgeNum) - 1;
 				CM_SetTrmEdgeSidedness( edge, trmEdge->pl, tw->polygonEdgePlueckerCache[i], bitNum );
 				if ( INTSIGNBITSET(trmEdgeNum) ^ ((edge->side >> bitNum) & 1) ^ flip ) {
 					break;

@@ -166,8 +166,12 @@ void rvWeaponRocketLauncher::Think ( void ) {
 			
 			// If the rocket is still guiding then stop the guide and slow it down
 			if ( proj->GetGuideType ( ) != idGuidedProjectile::GUIDE_NONE ) {
-				proj->CancelGuide ( );				
-				proj->SetSpeed ( guideSpeedFast, (1.0f - (proj->GetSpeed ( ) - guideSpeedSlow) / (guideSpeedFast - guideSpeedSlow)) * guideAccelTime );
+				proj->CancelGuide ( );
+				const float speedDelta = guideSpeedFast - guideSpeedSlow;
+				const float accelDuration = ( idMath::Fabs( speedDelta ) > FLT_EPSILON )
+					? ( 1.0f - ( proj->GetSpeed() - guideSpeedSlow ) / speedDelta ) * guideAccelTime
+					: 0.0f;
+				proj->SetSpeed ( guideSpeedFast, Max( 0.0f, accelDuration ) );
 			}
 		}
 
@@ -192,7 +196,11 @@ void rvWeaponRocketLauncher::Think ( void ) {
 		
 		// If the rocket isnt guiding yet then adjust its speed back to normal
 		if ( proj->GetGuideType ( ) == idGuidedProjectile::GUIDE_NONE ) {
-			proj->SetSpeed ( guideSpeedSlow, (proj->GetSpeed ( ) - guideSpeedSlow) / (guideSpeedFast - guideSpeedSlow) * guideAccelTime );
+			const float speedDelta = guideSpeedFast - guideSpeedSlow;
+			const float decelDuration = ( idMath::Fabs( speedDelta ) > FLT_EPSILON )
+				? ( ( proj->GetSpeed() - guideSpeedSlow ) / speedDelta ) * guideAccelTime
+				: 0.0f;
+			proj->SetSpeed ( guideSpeedSlow, Max( 0.0f, decelDuration ) );
 		}
 		proj->GuideTo ( tr.endpos );				
 	}
@@ -213,8 +221,8 @@ rvWeaponRocketLauncher::OnLaunchProjectile
 void rvWeaponRocketLauncher::OnLaunchProjectile ( idProjectile* proj ) {
 	rvWeapon::OnLaunchProjectile(proj);
 
-	// Double check that its actually a guided projectile
-	if ( !proj || !proj->IsType ( idGuidedProjectile::GetClassType() ) ) {
+	// Only track guided rockets when the seeker mod is active
+	if ( !guideRange || !proj || !proj->IsType ( idGuidedProjectile::GetClassType() ) ) {
 		return;
 	}
 
@@ -242,7 +250,13 @@ void rvWeaponRocketLauncher::Save( idSaveGame *saveFile ) const {
 	saveFile->WriteObject( guideEffect );
 
 	idEntity* ent = NULL;
-	saveFile->WriteInt( guideEnts.Num() ); 
+	int validCount = 0;
+	for( int ix = 0; ix < guideEnts.Num(); ++ix ) {
+		if( guideEnts[ ix ].GetEntity() != NULL ) {
+			++validCount;
+		}
+	}
+	saveFile->WriteInt( validCount );
 	for( int ix = 0; ix < guideEnts.Num(); ++ix ) {
 		ent = guideEnts[ ix ].GetEntity();
 		if( ent ) {

@@ -1207,10 +1207,19 @@ bool rvVehicle::Collide( const trace_t &collision, const idVec3 &velocity ) {
 		idEntity* ent = gameLocal.entities[ collision.c.entityNum ];
 
 		if ( ent )  {
-			float   f	= vel > crashVelocityLarge ? 1.0f : idMath::Sqrt( vel - crashVelocityMedium ) * ( 1.0f / idMath::Sqrt( crashVelocityLarge - crashVelocityMedium ) );
+			float f = 1.0f;
+			if ( vel <= crashVelocityLarge ) {
+				const float denom = crashVelocityLarge - crashVelocityMedium;
+				if ( denom > FLT_EPSILON && vel > crashVelocityMedium ) {
+					f = idMath::Sqrt( vel - crashVelocityMedium ) / idMath::Sqrt( denom );
+				} else {
+					f = 0.0f;
+				}
+			}
 
 			// Now hurt him
-			if ( !( team != gameLocal.GetLocalPlayer()->team && ent->IsType( idPlayer::GetClassType() ) ) ) {
+			const idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+			if ( !( localPlayer != NULL && team != localPlayer->team && ent->IsType( idPlayer::GetClassType() ) ) ) {
 
 				const idDict* damageDef	= gameLocal.FindEntityDefDict ( crashDamage, false );
 				//MCG NOTE: This used to call vehicleController.GetDriver(), which was always NULL...

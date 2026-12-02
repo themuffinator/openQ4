@@ -128,6 +128,9 @@ protected:
 	idEntityPtr<idEntity>	passedThrough;		// the actor a passThroughActors projectile last hurt (not saved)
 	bool					applyRotation;		// "applyRotation": turn the model to its flight each frame (not saved)
 	bool					clinging;			// a burst glob riding what its parent struck, or falling from it (ClingTo; not saved)
+	idVec3					lastLiquidOrigin;	// cached origin for LiquidContentsAtPoint reuse (not saved)
+	int						lastLiquidContents;	// cached liquid contents at lastLiquidOrigin (not saved)
+	bool					hasLastLiquid;		// true once lastLiquidOrigin/Contents is valid (not saved)
 	
 	idStr					impactEntity;
 	int						numImpactEntities;

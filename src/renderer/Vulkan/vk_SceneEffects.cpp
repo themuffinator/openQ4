@@ -380,7 +380,10 @@ static bool VK_LightGrid_PortalBlend( const viewDef_t *viewDef, const drawSurf_t
 			continue;
 		}
 		portalArea_t &neighborArea = world->portalAreas[ portal->intoArea ];
-		if ( neighborArea.viewCount != tr.viewCount ) {
+		const bool neighborVisible = viewDef->visibleAreas != NULL
+			? viewDef->visibleAreas[ portal->intoArea ]
+			: ( neighborArea.viewCount == tr.viewCount );
+		if ( !neighborVisible ) {
 			continue;
 		}
 		if ( viewDef->connectedAreas != NULL && !viewDef->connectedAreas[ portal->intoArea ] ) {
@@ -422,12 +425,18 @@ static const viewDef_t *vkLightGridPreparedResidencyView;
 static int vkLightGridPreparedResidencyFrame = -1;
 
 static void VK_LightGrid_LoadImage( idImage *image ) {
+	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+		return;
+	}
 	if ( image != NULL && !image->IsLoaded() ) {
 		image->ActuallyLoadImage( true );
 	}
 }
 
 static void VK_LightGrid_PurgeImage( idImage *image ) {
+	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+		return;
+	}
 	if ( image != NULL && image->IsLoaded() ) {
 		image->PurgeImage();
 	}
@@ -472,6 +481,9 @@ static void VK_LightGrid_TouchAreaAndNeighbors( const viewDef_t *viewDef, idRend
 }
 
 static void VK_LightGrid_UpdateResidency( const viewDef_t *viewDef ) {
+	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+		return;
+	}
 	idRenderWorldLocal *world = viewDef->renderWorld;
 	if ( world == NULL || world->portalAreas == NULL ) {
 		return;
@@ -486,7 +498,10 @@ static void VK_LightGrid_UpdateResidency( const viewDef_t *viewDef ) {
 
 	const int frameIndex = ++vkLightGridResidencyFrame;
 	for ( int areaIndex = 0; areaIndex < world->numPortalAreas; areaIndex++ ) {
-		if ( world->portalAreas[ areaIndex ].viewCount == tr.viewCount ) {
+		const bool areaVisible = viewDef->visibleAreas != NULL
+			? viewDef->visibleAreas[ areaIndex ]
+			: ( world->portalAreas[ areaIndex ].viewCount == tr.viewCount );
+		if ( areaVisible ) {
 			VK_LightGrid_TouchAreaAndNeighbors( viewDef, world, areaIndex, frameIndex );
 		}
 	}

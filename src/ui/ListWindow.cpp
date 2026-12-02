@@ -504,8 +504,12 @@ void idListWindow::PostParse() {
 			idVec2 size;
 			size.x = atoi(tok);
 			
-			src.ReadToken(&tok);	//","
-			src.ReadToken(&tok);
+			if (!src.ReadToken(&tok)) {	//","
+				break;
+			}
+			if (!src.ReadToken(&tok)) {
+				break;
+			}
 
 			size.y = atoi(tok);
 			tabSizes.Append(size);
@@ -538,7 +542,7 @@ void idListWindow::PostParse() {
 		} else {
 			r.valign = 0;
 		}
-		if(tabTypes.Num() > 0) {
+		if(i < tabTypes.Num()) {
 			r.type = tabTypes[i];
 		} else {
 			r.type = TAB_TYPE_TEXT;
@@ -548,12 +552,12 @@ void idListWindow::PostParse() {
 		} else {
 			r.textScale = textScale;
 		}
-		if(tabSizes.Num() > 0) {
+		if(i < tabSizes.Num()) {
 			r.iconSize = tabSizes[i];
 		} else {
 			r.iconSize.Zero();
 		}
-		if(tabIconVOffsets.Num() > 0 ) {
+		if(i < tabIconVOffsets.Num()) {
 			r.iconVOffset = tabIconVOffsets[i];
 		} else {
 			r.iconVOffset = 0;

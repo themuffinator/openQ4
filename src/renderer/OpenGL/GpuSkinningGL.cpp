@@ -239,11 +239,6 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 		R_GpuSkinning_RecordFallback( surface.fallbackReason );
 		return false;
 	}
-	const gpuSkinningFallbackReason_t validation = R_GpuSkinning_ValidateSurface( surface );
-	if ( validation != GPU_SKINNING_FALLBACK_NONE ) {
-		R_GpuSkinning_RecordFallback( validation );
-		return false;
-	}
 	if ( surface.numVerts <= 0 || surface.numVerts > ( std::numeric_limits<int>::max )() / static_cast<int>( sizeof( idDrawVert ) )
 			|| surface.palette.matrixStrideFloats != GPU_SKINNING_JOINT_FLOATS ) {
 		R_GpuSkinning_RecordFallback( GPU_SKINNING_FALLBACK_VERTEX_COUNT );
@@ -278,10 +273,9 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 	// A dynamic model snapshot can survive many render frames when its pose
 	// stops changing (including pause, screenshots and animation LOD). Keeping
 	// a frame-ring allocation on that snapshot leaves a recycled header/buffer
-	// after EndFrame. Match the CPU skinning cache lifetime: the surface owns
-	// this result until its next pose update, purge, or model destruction.
-	vertexCache.Alloc( const_cast<idDrawVert *>( surface.bindPoseVerts ),
-		sourceBytes, &tri->ambientCache );
+	// after EndFrame. Match the CPU skinning cache lifetime: reserve VBO space
+	// without redundantly uploading bindPoseVerts since compute overwrites it.
+	vertexCache.Alloc( NULL, sourceBytes, &tri->ambientCache );
 	vertCache_t *outputCache = tri->ambientCache;
 	if ( outputCache == NULL || outputCache->vbo == 0 || outputCache->offset < 0
 			|| ( outputCache->offset & 3 ) != 0 ) {
@@ -292,6 +286,11 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 		R_GpuSkinning_RecordFallback( GPU_SKINNING_FALLBACK_PALETTE_ALLOCATION );
 		return false;
 	}
+
+	// Preserve whatever GLSL program the caller's draw/interaction/shadow loop
+	// had bound before invoking R_CreateAmbientCache.
+	GLint prevProgram = 0;
+	glGetIntegerv( GL_CURRENT_PROGRAM, &prevProgram );
 
 	R_GLStateCache().UseProgram( gpuSkinningGL.program );
 	R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, 0, sourceAllocation.vbo );
@@ -311,7 +310,7 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 	for ( GLuint binding = 0; binding < 4; ++binding ) {
 		R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, binding, 0 );
 	}
-	R_GLStateCache().UseProgram( 0 );
+	R_GLStateCache().UseProgram( static_cast<GLuint>( prevProgram ) );
 
 	tri->tempAmbientCache = false;
 	return true;

@@ -21,6 +21,8 @@ static bool allowed=true,mutationAllowed=true,uses=true,acceptObservation=true,f
 static int failUpload=-1;
 // This fixture has no renderer worker; worker retirement is tested separately.
 void R_RenderThread_Sync(const char*){}
+bool R_RenderThread_OnRenderThread(){return false;}
+bool R_RenderThread_FrontEndMayOverlap(){return false;}
 #define TEST(x) do{++checks;if(!(x))throw std::runtime_error(#x);}while(false)
 using textureType_t=int;using textureFormat_t=int;using textureColor_t=int;
 struct bimageFile_t{int textureType=1,format=7,colorFormat=0,width=8,height=8,numLevels=4;};

@@ -818,6 +818,23 @@ void Sys_LeaveCriticalSection(int index) {
 	LeaveCriticalSection(&win32.criticalSections[index]);
 }
 
+static HANDLE Sys_EnsureBackgroundDownloadEvent(void) {
+	HANDLE h = win32.backgroundDownloadSemaphore;
+	if (!h) {
+		HANDLE created = CreateEvent(NULL, FALSE, FALSE, NULL);
+		if (created) {
+			HANDLE prev = InterlockedCompareExchangePointer(&win32.backgroundDownloadSemaphore, created, NULL);
+			if (prev != NULL) {
+				CloseHandle(created);
+				h = prev;
+			} else {
+				h = created;
+			}
+		}
+	}
+	return h;
+}
+
 /*
 ==================
 Sys_WaitForEvent
@@ -825,11 +842,10 @@ Sys_WaitForEvent
 */
 void Sys_WaitForEvent(int index) {
 	assert(index == 0);
-	if (!win32.backgroundDownloadSemaphore) {
-		win32.backgroundDownloadSemaphore = CreateEvent(NULL, TRUE, FALSE, NULL);
+	HANDLE h = Sys_EnsureBackgroundDownloadEvent();
+	if (h) {
+		WaitForSingleObject(h, INFINITE);
 	}
-	WaitForSingleObject(win32.backgroundDownloadSemaphore, INFINITE);
-	ResetEvent(win32.backgroundDownloadSemaphore);
 }
 
 /*
@@ -839,7 +855,10 @@ Sys_TriggerEvent
 */
 void Sys_TriggerEvent(int index) {
 	assert(index == 0);
-	SetEvent(win32.backgroundDownloadSemaphore);
+	HANDLE h = Sys_EnsureBackgroundDownloadEvent();
+	if (h) {
+		SetEvent(h);
+	}
 }
 
 
@@ -2350,6 +2369,9 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
 
 	for (int i = 0; i < MAX_CRITICAL_SECTIONS; i++) {
 		InitializeCriticalSection(&win32.criticalSections[i]);
+	}
+	if (!win32.backgroundDownloadSemaphore) {
+		win32.backgroundDownloadSemaphore = CreateEvent(NULL, FALSE, FALSE, NULL);
 	}
 
 	// get the initial time base

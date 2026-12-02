@@ -274,7 +274,7 @@ void rvWeaponNailgun::UpdateGuideStatus ( float range ) {
 			if ( guideLocked ) {
 				lockStatus = 1.0f;
 			} else {
-				lockStatus = Min((float)(gameLocal.time - guideStartTime)/(float)guideTime, 1.0f);
+				lockStatus = Min( (float)( gameLocal.time - guideStartTime ) / (float)Max( 1, guideTime ), 1.0f );
 			}
 		} else {
 			lockStatus = 0.0f;
@@ -377,11 +377,15 @@ void rvWeaponNailgun::Think ( void ) {
 	}
 	
 	ent = gameLocal.entities[tr.c.entityNum];
-	
+	if ( !ent ) {
+		CancelGuide( );
+		return;
+	}
+
 	//if we're using a target nailable...
 	if( ent->IsType ( rvTarget_Nailable::GetClassType()	 )	)	{
 		const char* jointName = ent->spawnArgs.GetString("lock_joint");
-		ent = ent->targets[ 0 ].GetEntity();
+		ent = ( ent->targets.Num() > 0 ) ? ent->targets[ 0 ].GetEntity() : NULL;
 		if( !ent)	{
 			CancelGuide( );
 			return;
@@ -397,7 +401,7 @@ void rvWeaponNailgun::Think ( void ) {
 		CancelGuide( );
 		return;
 	}
-	if ( gameLocal.GetLocalPlayer() && static_cast<idActor *>(ent)->team == gameLocal.GetLocalPlayer()->team ) {
+	if ( owner && ( !gameLocal.isMultiplayer || gameLocal.PlayersShareSide() ) && static_cast<idActor *>(ent)->team == owner->team ) {
 		CancelGuide( );
 		return;
 	}

@@ -121,16 +121,15 @@ static modernShadowPlannerFairnessHistory_t *R_ModernShadowPlanner_FindFairnessH
 	// equivalent to a full scan over all MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS.
 	const int scanLimit = Min( rg_modernShadowPlannerFairnessHighWater, MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS );
 	modernShadowPlannerFairnessHistory_t *oldest = &rg_modernShadowPlannerFairnessHistory[0];
-	bool oldestFromFreeSlot = false;
+	modernShadowPlannerFairnessHistory_t *firstReusable = NULL;
 	for ( int historyIndex = 0; historyIndex < scanLimit; ++historyIndex ) {
 		modernShadowPlannerFairnessHistory_t &history = rg_modernShadowPlannerFairnessHistory[historyIndex];
 		if ( R_ModernShadowPlanner_FairnessHistoryMatches( history, descriptor ) ) {
 			return &history;
 		}
-		if ( allocate && ( !history.valid || rg_modernShadowPlannerFairnessEpoch - history.lastSeenEpoch > MODERN_SHADOW_FAIRNESS_STALE_EPOCHS ) ) {
-			oldest = &history;
-			oldestFromFreeSlot = true;
-			break;
+		if ( allocate && firstReusable == NULL
+				&& ( !history.valid || rg_modernShadowPlannerFairnessEpoch - history.lastSeenEpoch > MODERN_SHADOW_FAIRNESS_STALE_EPOCHS ) ) {
+			firstReusable = &history;
 		}
 		if ( history.lastSeenEpoch < oldest->lastSeenEpoch ) {
 			oldest = &history;
@@ -141,9 +140,9 @@ static modernShadowPlannerFairnessHistory_t *R_ModernShadowPlanner_FindFairnessH
 		return NULL;
 	}
 
-	if ( !oldestFromFreeSlot && scanLimit < MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS ) {
-		// the first invalid slot sits exactly at the prefix end; this is where the
-		// original full scan's first-free-slot break would have landed
+	if ( firstReusable != NULL ) {
+		oldest = firstReusable;
+	} else if ( scanLimit < MODERN_SHADOW_FAIRNESS_HISTORY_SLOTS ) {
 		oldest = &rg_modernShadowPlannerFairnessHistory[scanLimit];
 	}
 	memset( oldest, 0, sizeof( *oldest ) );

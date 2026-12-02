@@ -4702,11 +4702,16 @@ idEntity::CanPlayImpactEffect
 ================
 */
 bool idEntity::CanPlayImpactEffect ( idEntity* owner, idEntity* ent ) {
+	if ( !ent ) {
+		return false;
+	}
 	if( gameLocal.isMultiplayer ) {
-		if( gameLocal.IsTeamGame() && !cvarSystem->GetCVarBool("si_teamDamage") && owner->IsType( idPlayer::GetClassType() ) && ent->IsType( idPlayer::GetClassType() ) && ((idPlayer*)owner)->team == ((idPlayer*)ent)->team ) {
-			return false;		 
+		if ( owner && gameLocal.PlayersShareSide() && !gameLocal.serverInfo.GetBool( "si_teamDamage" ) &&
+			owner->IsType( idPlayer::GetClassType() ) && ent->IsType( idPlayer::GetClassType() ) &&
+			static_cast<idPlayer *>( owner )->team == static_cast<idPlayer *>( ent )->team ) {
+			return false;
 		}
- 
+
 		// default to blood
 		return true;
 	} else {

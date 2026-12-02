@@ -301,7 +301,7 @@ bool idBox::AddBox( const idBox &a ) {
 	center *= ax[besti];
 	axis = ax[besti];
 
-	return false;
+	return true;
 }
 
 /*

@@ -2147,7 +2147,13 @@ emitter (retail Quake4.exe 1.4.2, FindAmplitude at 0x10173eb0).
 */
 float idSoundEmitterLocal::ShakeAmplitudeForPosition( const int currentTime, const idVec3& listenerPosition )
 {
-	const float distance = ( listenerPosition - origin ).Length();
+	if( channels.Num() == 0 )
+	{
+		return 0.0f;
+	}
+
+	bool haveDistance = false;
+	float distance = 0.0f;
 	float high = 0.0f;
 	for( int i = 0; i < channels.Num(); ++i )
 	{
@@ -2160,6 +2166,11 @@ float idSoundEmitterLocal::ShakeAmplitudeForPosition( const int currentTime, con
 		float volume = chan->parms.volume * chan->parms.shakes;
 		if( ( chan->parms.soundShaderFlags & SSF_GLOBAL ) == 0 )
 		{
+			if( !haveDistance )
+			{
+				distance = ( listenerPosition - origin ).Length();
+				haveDistance = true;
+			}
 			SoundWorldApplyDistanceFalloff( volume, distance, chan->parms.minDistance, chan->parms.maxDistance );
 		}
 		if( FLOAT_IS_NAN( volume ) || volume <= 0.0f )
@@ -2184,6 +2195,10 @@ float idSoundEmitterLocal::ShakeAmplitudeForPosition( const int currentTime, con
 		{
 			high = Max( high, Max( 0, shakeData[index] - 'a' ) * SOUND_SHADER_SCREEN_SHAKE_SCALE * volume );
 		}
+	}
+	if( high <= 0.0f )
+	{
+		return 0.0f;
 	}
 	return idMath::ATan( high / 32767.0f, 1.0f ) / DEG2RAD( 45.0f );
 }

@@ -12310,7 +12310,7 @@ idEntity* idGameLocal::HitScan(
 
 				continue;
 			// Reflect off a bounce target?
-			} else if ( (tr.c.material->GetSurfaceFlags ( ) & SURF_BOUNCE) && !hitscanDict.GetBool ( "noBounce" ) ) {
+			} else if ( tr.c.material != NULL && ( tr.c.material->GetSurfaceFlags ( ) & SURF_BOUNCE ) && !hitscanDict.GetBool ( "noBounce" ) ) {
 				reflect++;
 			}
 
@@ -12359,7 +12359,7 @@ idEntity* idGameLocal::HitScan(
 					if ( damage && damage[0] ) {
 						// RAVEN BEGIN
 						// ddynerman: stats
-						if( owner->IsType( idPlayer::GetClassType() ) && ent->IsType( idActor::GetClassType() ) && ent != owner && !((idPlayer*)owner)->pfl.dead ) {
+						if( owner != NULL && owner->IsType( idPlayer::GetClassType() ) && ent->IsType( idActor::GetClassType() ) && ent != owner && !((idPlayer*)owner)->pfl.dead ) {
 							statManager->WeaponHit( (idActor*)owner, ent, ((idPlayer*)owner)->GetCurrentWeapon() );
 						}
 						// RAVEN END
@@ -12373,6 +12373,7 @@ idEntity* idGameLocal::HitScan(
 				} else { 
 					if ( actualHitEnt
 						 && actualHitEnt != ent
+						 && tr.c.material != NULL
 						 && (tr.c.material->GetSurfaceFlags ( ) & SURF_BOUNCE)
 						 && actualHitEnt->spawnArgs.GetBool( "takeBounceDamage" ) )
 						{//bleh...

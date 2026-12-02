@@ -2173,7 +2173,7 @@ its exit). 0 when neither reaches; link is the link used, -1 for a walk.
 ================
 */
 int rvHordeGameState::LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
-	int toArea, const idVec3 &to, int &link ) {
+	int toArea, const idVec3 &to, int &link, bool skipDirect ) {
 	link = -1;
 	if ( aas == NULL || !fromArea || !toArea ) {
 		return 0;
@@ -2181,9 +2181,11 @@ int rvHordeGameState::LinkedTravelTime( idAAS *aas, int travelFlags, bool flying
 	if ( fromArea == toArea ) {
 		return 1;
 	}
-	const int direct = aas->TravelTimeToGoalArea( fromArea, from, toArea, travelFlags );
-	if ( direct > 0 ) {
-		return direct;
+	if ( !skipDirect ) {
+		const int direct = aas->TravelTimeToGoalArea( fromArea, from, toArea, travelFlags );
+		if ( direct > 0 ) {
+			return direct;
+		}
 	}
 	if ( !linksBuilt ) {
 		BuildLinks();
@@ -2241,7 +2243,7 @@ int rvHordeGameState::RouteTime( idAI *monster, const idVec3 &goal, int cachedGo
 	}
 	int link;
 	return LinkedTravelTime( monster->aas, monster->move.travelFlags, monster->move.moveType == MOVETYPE_FLY,
-		fromArea, org, toArea, goal, link );
+		fromArea, org, toArea, goal, link, true );
 }
 
 /*
@@ -2295,13 +2297,29 @@ none, 1 when there is no fighter to reach. The probe matches
 idAI::PointReachableAreaNum, the travel flags those a Horde monster moves with.
 ================
 */
-int rvHordeGameState::SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying ) {
+int rvHordeGameState::SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying,
+	int precomputedFromArea, idPlayer *const *precomputedFighters, const int *precomputedFighterAreas, int precomputedNumFighters ) {
 	const idBounds probe = HordeProbeBounds( aas );
 	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
 	const int travelFlags = flying ? ( TFL_WALK | TFL_AIR | TFL_FLY ) : ( TFL_WALK | TFL_AIR | TFL_WALKOFFLEDGE );
-	const int fromArea = aas->PointReachableAreaNum( origin, probe, areaFlags );
+	const int fromArea = precomputedFromArea > 0 ? precomputedFromArea : aas->PointReachableAreaNum( origin, probe, areaFlags );
 	if ( !fromArea ) {
 		return 0;
+	}
+	if ( precomputedFighters != NULL && precomputedFighterAreas != NULL && precomputedNumFighters >= 0 ) {
+		if ( precomputedNumFighters == 0 ) {
+			return 1;
+		}
+		int soonest = 0;
+		for ( int f = 0; f < precomputedNumFighters; f++ ) {
+			const idVec3 &goal = precomputedFighters[ f ]->GetPhysics()->GetOrigin();
+			int link;
+			const int time = LinkedTravelTime( aas, travelFlags, flying, fromArea, origin, precomputedFighterAreas[ f ], goal, link );
+			if ( time > 0 && ( soonest == 0 || time < soonest ) ) {
+				soonest = time;
+			}
+		}
+		return soonest;
 	}
 	bool anyFighter = false;
 	int soonest = 0;
@@ -2442,6 +2460,11 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 	int fallbackAnchor = -1;
 	idVec3 fallbackAnchorOrigin( 0.0f, 0.0f, 0.0f );
 	const bool tryAnchors = anchors.Num() > 0 && ( boss || rng.Float() < g_hordeMapSpawnChance.GetFloat() );
+	int fighterAreas[ MAX_CLIENTS ];
+	for ( int f = 0; f < numFighters; f++ ) {
+		fighterAreas[ f ] = aas->PointReachableAreaNum( fighters[ f ]->GetPhysics()->GetOrigin(), probe, areaFlags );
+	}
+
 	if ( tryAnchors ) {
 		const hordeAnchorKind_t wantKind = boss ? ANCHOR_BOSS : ( flying ? ANCHOR_FLYING : ANCHOR_GROUND );
 		int bestAnchor = -1;
@@ -2475,7 +2498,8 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			if ( !flying && !HordeDropToFloor( hull, pt ) ) {
 				continue;
 			}
-			if ( !SpotIsClear( pt, hull ) || aas->PointReachableAreaNum( pt, probe, areaFlags ) == 0 ) {
+			const int ptArea = SpotIsClear( pt, hull ) ? aas->PointReachableAreaNum( pt, probe, areaFlags ) : 0;
+			if ( ptArea == 0 ) {
 				continue;
 			}
 			float nearest = idMath::INFINITY;
@@ -2506,7 +2530,7 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			if ( numFighters > 0 && nearest < hardMin ) {
 				continue;
 			}
-			const int route = SpotRouteToFighters( aas, pt, flying );
+			const int route = SpotRouteToFighters( aas, pt, flying, ptArea, fighters, fighterAreas, numFighters );
 			const bool reachable = route > 0;
 			if ( !reachable && insist ) {
 				continue;
@@ -2578,7 +2602,8 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			point = base + idVec3( idMath::Cos( angle ), idMath::Sin( angle ), 0.0f ) * HORDE_SPAWN_STEP;
 			clear = ( HordeDropToFloor( hull, point ) || flying ) && SpotIsClear( point, hull );
 		}
-		if ( !clear || aas->PointReachableAreaNum( point, probe, areaFlags ) == 0 ) {
+		const int spotArea = clear ? aas->PointReachableAreaNum( point, probe, areaFlags ) : 0;
+		if ( spotArea == 0 ) {
 			continue;
 		}
 		float nearest = idMath::INFINITY;
@@ -2613,7 +2638,7 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 		// Quake 2's PHS keeps MMREX's spawns to the rooms around the fighters;
 		// in an open arena a PVS covers nearly everything, so a spot is only
 		// heard when a fighter is also a short walk from it
-		const int route = SpotRouteToFighters( aas, point, flying );
+		const int route = SpotRouteToFighters( aas, point, flying, spotArea, fighters, fighterAreas, numFighters );
 		const bool reachable = route > 0;
 		heard = heard && reachable && route * 3.0f <= HORDE_SPAWN_HEAR_WALK;
 		candidate_t c;
@@ -2783,15 +2808,20 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 		memset( fc.ringSlotCount, 0, sizeof( fc.ringSlotCount ) );
 		memset( fc.rangedSectorCount, 0, sizeof( fc.rangedSectorCount ) );
 		memset( fc.meleeSectorCount, 0, sizeof( fc.meleeSectorCount ) );
-		for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
-			fc.aasArea[ sz ] = 0;
-		}
 
 		if ( c >= gameLocal.numClients ) {
+			fc.aasAreaValid = false;
+			for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
+				fc.aasArea[ sz ] = 0;
+			}
 			continue;
 		}
 		idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
 		if ( p == NULL ) {
+			fc.aasAreaValid = false;
+			for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
+				fc.aasArea[ sz ] = 0;
+			}
 			continue;
 		}
 		fc.active = true;
@@ -2816,10 +2846,14 @@ void rvHordeGameState::RefreshFighterCrowd( void ) {
 		fc.vuln01 = horde::VulnerabilityUtility( healthDeficit01, armorDeficit01, hurt01, dry01, lastLife01, PlayerProtected( c ) );
 		fc.isolation01 = 1.0f;
 
-		for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
-			if ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL ) {
-				fc.aasArea[ sz ] = hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK );
+		if ( !fc.aasAreaValid || ( fc.origin - fc.aasAreaOrigin ).LengthSqr() > Square( 8.0f ) ) {
+			for ( int sz = 0; sz < horde::AAS_SIZE_COUNT; sz++ ) {
+				fc.aasArea[ sz ] = ( hulls[ sz ] != NULL && hulls[ sz ]->GetSettings() != NULL )
+					? hulls[ sz ]->PointReachableAreaNum( fc.origin, probes[ sz ], AREA_REACHABLE_WALK )
+					: 0;
 			}
+			fc.aasAreaOrigin = fc.origin;
+			fc.aasAreaValid = true;
 		}
 		activePlayers[ numActive ] = p;
 		activeSlots[ numActive ] = c;

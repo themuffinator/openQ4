@@ -132,6 +132,51 @@ int main( int argc, char ** ) {
 	idBitMsgDelta reader;
 	reader.InitReading( &base, nullptr, &delta ); reader.ReadData( output, 4 );
 	Check( reader.IsReadOverflowed() && output[0] == 9 && output[1] == 8 && output[2] == 0 && output[3] == 0, "truncated base rejection and initialized output" );
+
+	// WriteDeltaMat3/ReadDeltaMat3 must iterate the 3 row vectors (not 9 scalars).
+	{
+		idMat3 matBase = {}, matNext = {}, matOut = {};
+		for ( int r = 0; r < 3; ++r ) {
+			for ( int c = 0; c < 3; ++c ) {
+				matBase[r][c] = static_cast<float>( r * 3 + c + 1 );
+				matNext[r][c] = static_cast<float>( ( r * 3 + c + 1 ) * 2 );
+			}
+		}
+		byte baseBuf[128] = {}, deltaBuf[128] = {}, rebuiltBuf[128] = {};
+		idBitMsg bMsg, dMsg, nMsg;
+		bMsg.Init( baseBuf, sizeof( baseBuf ) );
+		bMsg.BeginWriting();
+		for ( int r = 0; r < 3; ++r ) {
+			for ( int c = 0; c < 3; ++c ) {
+				bMsg.WriteFloat( matBase[r][c] );
+			}
+		}
+		bMsg.BeginReading();
+		dMsg.Init( deltaBuf, sizeof( deltaBuf ) );
+		dMsg.BeginWriting();
+		idBitMsgDelta matWriter;
+		matWriter.InitWriting( &bMsg, nullptr, &dMsg );
+		matWriter.WriteDeltaMat3( matBase, matNext );
+		Check( matWriter.HasChanged(), "delta mat3 detects change" );
+		bMsg.BeginReading();
+		dMsg.BeginReading();
+		nMsg.Init( rebuiltBuf, sizeof( rebuiltBuf ) );
+		nMsg.BeginWriting();
+		idBitMsgDelta matReader;
+		matReader.InitReading( &bMsg, &nMsg, &dMsg );
+		matOut = matReader.ReadDeltaMat3( matBase );
+		Check( !matReader.IsReadOverflowed(), "delta mat3 read did not overflow" );
+		bool matMatches = true;
+		for ( int r = 0; r < 3; ++r ) {
+			for ( int c = 0; c < 3; ++c ) {
+				if ( matOut[r][c] != matNext[r][c] ) {
+					matMatches = false;
+				}
+			}
+		}
+		Check( matMatches, "delta mat3 round trip reproduces all 3 row vectors" );
+		Check( nMsg.GetSize() == bMsg.GetSize(), "delta mat3 rebuilt base matches size" );
+	}
 	if ( !failures ) { std::puts( "bit-message bounds, cursor and large delta-block tests passed" ); }
 	return failures ? 1 : 0;
 }

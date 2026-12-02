@@ -537,10 +537,15 @@ const idKeyValue *idDict::MatchPrefix( const char *prefix, const idKeyValue *las
 
 	start = -1;
 	if ( lastMatch ) {
-		start = args.FindIndex( *lastMatch );
-		assert( start >= 0 );
-		if ( start < 1 ) {
-			start = 0;
+		const idKeyValue *base = args.Ptr();
+		if ( base != NULL && lastMatch >= base && lastMatch < base + args.Num() ) {
+			start = static_cast<int>( lastMatch - base );
+		} else {
+			start = args.FindIndex( *lastMatch );
+			assert( start >= 0 );
+			if ( start < 0 ) {
+				return NULL;
+			}
 		}
 	}
 

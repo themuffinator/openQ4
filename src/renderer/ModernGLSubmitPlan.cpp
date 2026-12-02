@@ -789,9 +789,13 @@ bool idModernGLSubmitPlan::AddCommand( const modernGLDrawPlanEntry_t &entry ) {
 		return false;
 	}
 	const materialResourceTableRecord_t *materialRecord = R_MaterialResourceTable_RecordForIndex( entry.materialTableIndex );
+	const bool shadowDepthEligible = materialRecord != NULL
+		&& entry.passCategory == RENDER_PASS_SHADOW_MAP
+		&& materialRecord->shadowCasterSupported;
 	if ( materialRecord != NULL
 		&& !R_MaterialResourceTable_ClassicModernPathEligible( *materialRecord )
-		&& !R_MaterialResourceTable_PBRModernPathEligible( *materialRecord ) ) {
+		&& !R_MaterialResourceTable_PBRModernPathEligible( *materialRecord )
+		&& !shadowDepthEligible ) {
 		stats.fallbackDraws++;
 		return false;
 	}

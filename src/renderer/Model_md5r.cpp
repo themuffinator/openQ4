@@ -1476,7 +1476,7 @@ bool R_MD5R_CreateDecalTriangles( idRenderModelDecal *decalModel, const srfTrian
 			batchFacePlanes = facePlanes + facePlaneBase;
 		}
 
-		rvSilTraceVertT *batchSilTraceVerts = (rvSilTraceVertT *)_alloca16( primBatchVertCount * sizeof( batchSilTraceVerts[0] ) );
+		OPENQ4_ALLOC16_SCRATCH( rvSilTraceVertT, batchSilTraceVerts, primBatchVertCount );
 		if ( usePackedSkinning ) {
 			if ( transformBase + primBatchTransformCount > sourceTri.numSkinToModelTransforms
 				|| primBatch.silTraceGeoSpec.vertexStart < 0
@@ -1517,7 +1517,7 @@ bool R_MD5R_CreateDecalTriangles( idRenderModelDecal *decalModel, const srfTrian
 		}
 
 		const int cullByteCount = ( primBatchVertCount + 3 ) & ~3;
-		byte *cullBits = (byte *)_alloca16( cullByteCount );
+		OPENQ4_ALLOC16_SCRATCH( byte, cullBits, cullByteCount );
 		SIMDProcessor->DecalPointCull( cullBits, localInfo.boundingPlanes, batchSilTraceVerts, primBatchVertCount );
 
 		for ( int indexBase = 0, triNum = 0; indexBase < primBatchIndexCount; indexBase += 3, ++triNum ) {
@@ -5272,7 +5272,7 @@ static bool R_MD5R_UpdatePackedDynamicSurface(
 	// in converted MD5 meshes. Otherwise leave it for R_DeriveTangents when a
 	// classic consumer needs one.
 	const bool skinnedDrawStream = ( drawVertexBuffer.blendIndices.Num() == drawVertexBuffer.numVertices );
-	bool skinBasis = skinnedDrawStream && mesh.silTraceVertexBuffer == mesh.drawVertexBuffer
+	bool skinBasis = !skipCpuTangents && skinnedDrawStream && mesh.silTraceVertexBuffer == mesh.drawVertexBuffer
 		&& R_MD5R_HasSkinnableBasis( drawVertexBuffer );
 	for ( int primBatchIndex = 0; skinBasis && primBatchIndex < mesh.primBatches.Num(); ++primBatchIndex ) {
 		const rvMD5RPrimBatch &primBatch = mesh.primBatches[ primBatchIndex ];
@@ -5333,13 +5333,8 @@ static bool R_MD5R_UpdatePackedDynamicSurface(
 
 	// Keep a raw per-prim-batch sil-trace working set so CopyPrimBatchTriangles can
 	// rematerialize draw verts even when the draw mesh has extra split vertices.
-	idList<rvSilTraceVertT> skinnedSilTraceVerts;
-	skinnedSilTraceVerts.SetNum( mesh.numSilTraceVertices );
-	rvSilTraceVertT *rawSilTraceVerts = skinnedSilTraceVerts.Ptr();
-	idList<idDrawVert> skinnedBasisVerts;
-	if ( skinBasis ) {
-		skinnedBasisVerts.SetNum( mesh.numSilTraceVertices );
-	}
+	OPENQ4_ALLOC16_SCRATCH( rvSilTraceVertT, rawSilTraceVerts, mesh.numSilTraceVertices );
+	OPENQ4_ALLOC16_SCRATCH( idDrawVert, skinnedBasisVerts, skinBasis ? mesh.numSilTraceVertices : 0 );
 
 	int silTraceVertexBase = 0;
 	int transformBase = 0;
@@ -5749,9 +5744,9 @@ bool rvRenderModelMD5R::UpdateDynamicSurface( const rvMD5RMesh &mesh, const idJo
 #endif
 
 	// Skin the authored basis with the position, as the MD5 source does, unless
-	// the skin-scale effect is on or the template split mirrored copies that need
-	// a basis of their own.
-	const bool skinBasis = skinScale == 0.0f && tri->numMirroredVerts == 0
+	// GPU skinning owns the drawn stream, the skin-scale effect is on, or the
+	// template split mirrored copies that need a basis of their own.
+	const bool skinBasis = !gpuContractAttached && skinScale == 0.0f && tri->numMirroredVerts == 0
 		&& R_MD5R_HasSkinnableBasis( drawVertexBuffer );
 
 	int destVertexBase = 0;

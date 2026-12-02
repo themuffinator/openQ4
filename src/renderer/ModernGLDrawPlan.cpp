@@ -72,9 +72,30 @@ static bool R_ModernGLDrawPlan_SameStableSurface(
 		&& a.materialRecordIndex == b.materialRecordIndex;
 }
 
+static ID_INLINE int R_ModernGLDrawPlan_AmbientSurfaceHashKey( const srfTriangles_t *source ) {
+	const uintptr_t bits = reinterpret_cast<uintptr_t>( source );
+	return static_cast<int>( ( bits >> 4 ) ^ ( bits >> 15 ) );
+}
+
 static const drawPacket_t *R_ModernGLDrawPlan_FindPBRAmbientSurfaceOwner(
-		const idScenePacketFrame &packetFrame, const drawPacket_t &interaction ) {
+		const idScenePacketFrame &packetFrame,
+		const idHashIndex *ambientOwnerHash,
+		const drawPacket_t &interaction ) {
 	if ( interaction.passCategory != RENDER_PASS_ARB2_INTERACTION ) {
+		return NULL;
+	}
+	if ( ambientOwnerHash != NULL ) {
+		const srfTriangles_t *source = R_ModernGLDrawPlan_SourceAmbientSurface( interaction );
+		if ( source == NULL ) {
+			return NULL;
+		}
+		const int key = R_ModernGLDrawPlan_AmbientSurfaceHashKey( source );
+		for ( int packetIndex = ambientOwnerHash->First( key ); packetIndex != -1; packetIndex = ambientOwnerHash->Next( packetIndex ) ) {
+			const drawPacket_t &candidate = packetFrame.DrawPacket( packetIndex );
+			if ( R_ModernGLDrawPlan_SameStableSurface( interaction, candidate ) ) {
+				return &candidate;
+			}
+		}
 		return NULL;
 	}
 	const int drawPacketCount = packetFrame.NumDrawPackets();
@@ -133,6 +154,7 @@ typedef struct modernGLDrawPlanBuildContext_s {
 	bool			gBufferRequested;
 	bool			forwardPlusRequested;
 	const modernGLShaderProgramInfo_t *programs[MODERN_GL_SHADER_PROGRAM_KIND_COUNT];
+	const idHashIndex *ambientOwnerHash;
 } modernGLDrawPlanBuildContext_t;
 
 static bool R_ModernGLDrawPlan_HasGraphPass( const modernGLDrawPlanBuildContext_t &context, renderPassCategory_t category ) {
@@ -306,7 +328,7 @@ static bool R_ModernGLDrawPlan_PBRInteractionHasReadyClusteredOwner(
 		const idScenePacketFrame &packetFrame,
 		const drawPacket_t &interaction,
 		const materialResourceTableRecord_t &materialRecord ) {
-	const drawPacket_t *owner = R_ModernGLDrawPlan_FindPBRAmbientSurfaceOwner( packetFrame, interaction );
+	const drawPacket_t *owner = R_ModernGLDrawPlan_FindPBRAmbientSurfaceOwner( packetFrame, context.ambientOwnerHash, interaction );
 	if ( owner == NULL || !R_ModernGLDrawPlan_HasGraphPass( context, RENDER_PASS_AMBIENT ) ) {
 		return false;
 	}
@@ -461,6 +483,17 @@ bool idModernGLDrawPlan::Build( const idScenePacketFrame &packetFrame, const idR
 
 	stats.available = true;
 	const int drawPacketCount = packetFrame.NumDrawPackets();
+	idHashIndex ambientOwnerHash( 512, Max( 64, drawPacketCount ) );
+	for ( int i = 0; i < drawPacketCount; ++i ) {
+		const drawPacket_t &candidate = packetFrame.DrawPacket( i );
+		if ( candidate.passCategory == RENDER_PASS_AMBIENT ) {
+			const srfTriangles_t *source = R_ModernGLDrawPlan_SourceAmbientSurface( candidate );
+			if ( source != NULL ) {
+				ambientOwnerHash.Add( R_ModernGLDrawPlan_AmbientSurfaceHashKey( source ), i );
+			}
+		}
+	}
+	context.ambientOwnerHash = &ambientOwnerHash;
 	for ( int i = 0; i < drawPacketCount; ++i ) {
 		const drawPacket_t &draw = packetFrame.DrawPacket( i );
 		modernGLDrawPlanPipeline_t pipeline;

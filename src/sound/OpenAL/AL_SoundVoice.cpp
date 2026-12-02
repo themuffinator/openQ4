@@ -249,6 +249,39 @@ idSoundVoice_OpenAL::idSoundVoice_OpenAL()
 	openalStreamingBufferQueued[2] = false;
 	reverbSendSlot[0] = 0;
 	reverbSendSlot[1] = 0;
+	InvalidateOpenALStateCache();
+}
+
+/*
+========================
+idSoundVoice_OpenAL::InvalidateOpenALStateCache
+========================
+*/
+void idSoundVoice_OpenAL::InvalidateOpenALStateCache()
+{
+	appliedSourceRadius = -1.0f;
+	appliedPositionValid = false;
+	appliedPosition.Zero();
+	appliedVelocityValid = false;
+	appliedVelocity.Zero();
+	appliedRefDistanceValid = false;
+	appliedRefDistance = 0.0f;
+	appliedPitchValid = false;
+	appliedPitch = 0.0f;
+	appliedMixValid = false;
+	appliedGain = -1.0f;
+	appliedDirectFilter = 0;
+	appliedDirectFilterGain = -1.0f;
+	appliedDirectFilterGainHF = -1.0f;
+	appliedSend0Slot = 0;
+	appliedSend0Filter = 0;
+	appliedSend0Gain = -1.0f;
+	appliedSend0GainHF = -1.0f;
+	appliedSend1Valid = false;
+	appliedSend1Slot = 0;
+	appliedSend1Filter = 0;
+	appliedSend1Gain = -1.0f;
+	appliedSend1GainHF = -1.0f;
 }
 
 /*
@@ -768,6 +801,7 @@ void idSoundVoice_OpenAL::DestroyInternal()
 	}
 	reverbSendSlot[0] = 0;
 	reverbSendSlot[1] = 0;
+	InvalidateOpenALStateCache();
 	DeleteStreamingBuffers();
 	ResetQueuedBufferState();
 	DestroyWetDryFilters();
@@ -1861,16 +1895,28 @@ void idSoundVoice_OpenAL::ResetSourceMixState()
 
 	if( !alIsSource( openalSource ) )
 	{
+		InvalidateOpenALStateCache();
 		return;
 	}
 
+	const float refDistance = Max( innerRadius, 0.001f );
 	alSourcei( openalSource, AL_SOURCE_RELATIVE, AL_TRUE );
 	alSource3f( openalSource, AL_POSITION, 0.0f, 0.0f, 0.0f );
 	alSource3f( openalSource, AL_VELOCITY, 0.0f, 0.0f, 0.0f );
 	alSourcef( openalSource, AL_GAIN, 0.0f );
 	alSourcef( openalSource, AL_PITCH, 1.0f );
-	alSourcef( openalSource, AL_REFERENCE_DISTANCE, Max( innerRadius, 0.001f ) );
+	alSourcef( openalSource, AL_REFERENCE_DISTANCE, refDistance );
 	alSourcei( openalSource, AL_LOOPING, AL_FALSE );
+	appliedPosition.Zero();
+	appliedPositionValid = true;
+	appliedVelocity.Zero();
+	appliedVelocityValid = true;
+	appliedRefDistance = refDistance;
+	appliedRefDistanceValid = true;
+	appliedPitch = 1.0f;
+	appliedPitchValid = true;
+	appliedMixValid = false;
+	appliedSend1Valid = false;
 	const idSoundHardware_OpenAL& hardware = soundSystemLocal.hardware;
 #if defined( AL_SOURCE_RADIUS )
 	if( hardware.HasSourceRadius() )
@@ -1960,6 +2006,8 @@ void idSoundVoice_OpenAL::DetachReverbSends()
 	}
 	reverbSendSlot[0] = 0;
 	reverbSendSlot[1] = 0;
+	appliedMixValid = false;
+	appliedSend1Valid = false;
 	CheckALErrors();
 #endif
 }
@@ -2100,6 +2148,8 @@ void idSoundVoice_OpenAL::DestroyWetDryFilters()
 		openalAreaAuxFilter = 0;
 	}
 	soundSettingsDeleteFilters = NULL;
+	appliedMixValid = false;
+	appliedSend1Valid = false;
 #endif
 }
 
@@ -2110,7 +2160,7 @@ idSoundVoice_OpenAL::ApplyWetDryRouting
 */
 void idSoundVoice_OpenAL::ApplyWetDryRouting()
 {
-	if( !alIsSource( openalSource ) )
+	if( openalSource == 0 )
 	{
 		return;
 	}
@@ -2134,15 +2184,17 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 
 	const float effectiveGain = OpenQ4_SanitizeSourceGain( gain );
 	const openQ4OcclusionFilter_t occlusionFilter = OpenQ4_BuildOcclusionFilter( occlusion, environmentMuffle );
+	const bool wantAirAbsorption = s_airAbsorption.GetBool();
+	const float distance = ( wantAirAbsorption || centerRouting ) ? position.Length() : 0.0f;
 	// Every stock reverb preset sets an air absorption of -5 mB per metre, a high-frequency
 	// loss over distance. OpenAL applies it from the distance it attenuates by, and openQ4
 	// attenuates itself (AL_ROLLOFF_FACTOR 0), so apply it here: -1.3 dB at 5 kHz across
 	// 1000 units, -3.8 dB across 3000. The position is the spatialized one, so a sound heard
 	// round a corner travels the portal path.
 	float airGainHF = 1.0f;
-	if( s_airAbsorption.GetBool() )
+	if( wantAirAbsorption )
 	{
-		const float meters = position.Length() * 0.0254f;
+		const float meters = distance * 0.0254f;
 		const float perMeter = soundSystemLocal.hardware.GetAirAbsorptionGainHF();
 		if( perMeter < 1.0f && meters > 0.0f && !FLOAT_IS_NAN( meters ) )
 		{
@@ -2158,8 +2210,8 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	{
 		const idSoundHardware_OpenAL& hardware = soundSystemLocal.hardware;
 		const float reference = Max( innerRadius, 0.001f );
-		primaryRolloffGain = SoundReverb_RoomRolloffGain( position.Length(), reference, hardware.GetReverbSlotRoomRolloff( hardware.GetPrimaryReverbSlot() ) );
-		areaRolloffGain = SoundReverb_RoomRolloffGain( position.Length(), reference, hardware.GetReverbSlotRoomRolloff( reverbAreaSlot ) );
+		primaryRolloffGain = SoundReverb_RoomRolloffGain( distance, reference, hardware.GetReverbSlotRoomRolloff( hardware.GetPrimaryReverbSlot() ) );
+		areaRolloffGain = SoundReverb_RoomRolloffGain( distance, reference, hardware.GetReverbSlotRoomRolloff( reverbAreaSlot ) );
 	}
 	// openQ4's liquid and suit muffling, then retail's EAX source occlusion and room level
 	const float directFilterGain = effectiveDry * occlusionFilter.directGain * eaxDirectGain;
@@ -2169,23 +2221,78 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	const float areaFilterGain = effectiveWet * occlusionFilter.wetGain * eaxAreaGain * areaRolloffGain;
 	const float areaFilterGainHF = occlusionFilter.wetGainHF * eaxAreaGainHF * airGainHF;
 
+	bool sourceVerified = false;
+	auto ensureSourceValid = [&]() -> bool {
+		if( !sourceVerified )
+		{
+			if( !alIsSource( openalSource ) )
+			{
+				return false;
+			}
+			sourceVerified = true;
+		}
+		return true;
+	};
+	bool anyAlCall = false;
+
 #if OPENQ4_OPENAL_EFX_SUPPORTED
 	const bool hasEfxFilters = soundSystemLocal.hardware.HasEFXFilters() && openQ4_LoadVoiceEfxProcs();
-	if( hasEfxFilters )
+	if( hasEfxFilters && ( openalDirectFilter == 0 || openalAuxFilter == 0 ||
+		( soundSystemLocal.hardware.GetMaxAuxiliarySends() >= 2 && openalAreaAuxFilter == 0 ) ) )
 	{
+		if( !ensureSourceValid() )
+		{
+			return;
+		}
 		CreateWetDryFilters();
+		anyAlCall = true;
 	}
 
 	if( hasEfxFilters && openalDirectFilter != 0 )
 	{
-		qalFilterf( openalDirectFilter, AL_LOWPASS_GAIN, directFilterGain );
-		qalFilterf( openalDirectFilter, AL_LOWPASS_GAINHF, directFilterGainHF );
-		alSourcei( openalSource, AL_DIRECT_FILTER, openalDirectFilter );
-		alSourcef( openalSource, AL_GAIN, effectiveGain );
+		const bool directFilterChanged = !appliedMixValid ||
+			appliedDirectFilter != openalDirectFilter ||
+			appliedDirectFilterGain != directFilterGain ||
+			appliedDirectFilterGainHF != directFilterGainHF;
+		if( directFilterChanged )
+		{
+			if( !ensureSourceValid() )
+			{
+				return;
+			}
+			qalFilterf( openalDirectFilter, AL_LOWPASS_GAIN, directFilterGain );
+			qalFilterf( openalDirectFilter, AL_LOWPASS_GAINHF, directFilterGainHF );
+			alSourcei( openalSource, AL_DIRECT_FILTER, openalDirectFilter );
+			appliedDirectFilter = openalDirectFilter;
+			appliedDirectFilterGain = directFilterGain;
+			appliedDirectFilterGainHF = directFilterGainHF;
+			anyAlCall = true;
+		}
+		if( !appliedMixValid || appliedGain != effectiveGain )
+		{
+			if( !ensureSourceValid() )
+			{
+				return;
+			}
+			alSourcef( openalSource, AL_GAIN, effectiveGain );
+			appliedGain = effectiveGain;
+			anyAlCall = true;
+		}
 	}
 	else
 	{
-		alSourcef( openalSource, AL_GAIN, effectiveGain * directFilterGain );
+		const float combinedGain = effectiveGain * directFilterGain;
+		if( !appliedMixValid || appliedDirectFilter != 0 || appliedGain != combinedGain )
+		{
+			if( !ensureSourceValid() )
+			{
+				return;
+			}
+			alSourcef( openalSource, AL_GAIN, combinedGain );
+			appliedDirectFilter = 0;
+			appliedGain = combinedGain;
+			anyAlCall = true;
+		}
 	}
 
 	// send 0 feeds the reverb slot holding the listener's area, send 1 the slot
@@ -2193,16 +2300,43 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	const ALuint primarySlot = soundSystemLocal.hardware.HasEFX() ? soundSystemLocal.hardware.GetPrimaryAuxEffectSlot() : 0;
 	if( hasEfxFilters && openalAuxFilter != 0 && primarySlot != 0 && wetFilterGain > 0.0f )
 	{
-		qalFilterf( openalAuxFilter, AL_LOWPASS_GAIN, wetFilterGain );
-		qalFilterf( openalAuxFilter, AL_LOWPASS_GAINHF, wetFilterGainHF );
 		// the slot takes its reverb back before this voice's input reaches it
 		soundSystemLocal.hardware.NoteReverbSend( primarySlot );
-		alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, primarySlot, 0, openalAuxFilter );
+		const bool send0Changed = !appliedMixValid ||
+			appliedSend0Slot != primarySlot ||
+			appliedSend0Filter != openalAuxFilter ||
+			appliedSend0Gain != wetFilterGain ||
+			appliedSend0GainHF != wetFilterGainHF;
+		if( send0Changed )
+		{
+			if( !ensureSourceValid() )
+			{
+				return;
+			}
+			qalFilterf( openalAuxFilter, AL_LOWPASS_GAIN, wetFilterGain );
+			qalFilterf( openalAuxFilter, AL_LOWPASS_GAINHF, wetFilterGainHF );
+			alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, primarySlot, 0, openalAuxFilter );
+			appliedSend0Slot = primarySlot;
+			appliedSend0Filter = openalAuxFilter;
+			appliedSend0Gain = wetFilterGain;
+			appliedSend0GainHF = wetFilterGainHF;
+			anyAlCall = true;
+		}
 		reverbSendSlot[0] = primarySlot;
 	}
 	else if( hasEfxFilters )
 	{
-		alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
+		if( !appliedMixValid || appliedSend0Slot != AL_EFFECTSLOT_NULL || appliedSend0Filter != AL_FILTER_NULL )
+		{
+			if( !ensureSourceValid() )
+			{
+				return;
+			}
+			alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 0, AL_FILTER_NULL );
+			appliedSend0Slot = AL_EFFECTSLOT_NULL;
+			appliedSend0Filter = AL_FILTER_NULL;
+			anyAlCall = true;
+		}
 		reverbSendSlot[0] = 0;
 	}
 
@@ -2215,22 +2349,64 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 		}
 		if( openalAreaAuxFilter != 0 && areaSlot != 0 && areaSlot != primarySlot && areaFilterGain > 0.0f )
 		{
-			qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAIN, areaFilterGain );
-			qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAINHF, areaFilterGainHF );
 			soundSystemLocal.hardware.NoteReverbSend( areaSlot );
-			alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, areaSlot, 1, openalAreaAuxFilter );
+			const bool send1Changed = !appliedSend1Valid ||
+				appliedSend1Slot != areaSlot ||
+				appliedSend1Filter != openalAreaAuxFilter ||
+				appliedSend1Gain != areaFilterGain ||
+				appliedSend1GainHF != areaFilterGainHF;
+			if( send1Changed )
+			{
+				if( !ensureSourceValid() )
+				{
+					return;
+				}
+				qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAIN, areaFilterGain );
+				qalFilterf( openalAreaAuxFilter, AL_LOWPASS_GAINHF, areaFilterGainHF );
+				alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, areaSlot, 1, openalAreaAuxFilter );
+				appliedSend1Slot = areaSlot;
+				appliedSend1Filter = openalAreaAuxFilter;
+				appliedSend1Gain = areaFilterGain;
+				appliedSend1GainHF = areaFilterGainHF;
+				anyAlCall = true;
+			}
 			reverbSendSlot[1] = areaSlot;
 		}
 		else
 		{
-			alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 1, AL_FILTER_NULL );
+			if( !appliedSend1Valid || appliedSend1Slot != AL_EFFECTSLOT_NULL || appliedSend1Filter != AL_FILTER_NULL )
+			{
+				if( !ensureSourceValid() )
+				{
+					return;
+				}
+				alSource3i( openalSource, AL_AUXILIARY_SEND_FILTER, AL_EFFECTSLOT_NULL, 1, AL_FILTER_NULL );
+				appliedSend1Slot = AL_EFFECTSLOT_NULL;
+				appliedSend1Filter = AL_FILTER_NULL;
+				anyAlCall = true;
+			}
 			reverbSendSlot[1] = 0;
 		}
+		appliedSend1Valid = true;
 	}
 #else
-	alSourcef( openalSource, AL_GAIN, effectiveGain * directFilterGain );
+	const float combinedGain = effectiveGain * directFilterGain;
+	if( !appliedMixValid || appliedGain != combinedGain )
+	{
+		if( !ensureSourceValid() )
+		{
+			return;
+		}
+		alSourcef( openalSource, AL_GAIN, combinedGain );
+		appliedGain = combinedGain;
+		anyAlCall = true;
+	}
 #endif
-	CheckALErrors();
+	appliedMixValid = true;
+	if( anyAlCall )
+	{
+		CheckALErrors();
+	}
 }
 
 /*
@@ -2242,6 +2418,8 @@ idSoundVoice_OpenAL::OnBufferStart
 // can turn a failed filter/source operation into a successful settings receipt.
 bool idSoundVoice_OpenAL::ApplyWetDryRoutingChecked(bool filters, bool wet, ALuint slot, SoundSettingsSourceReceipt& out)
 {
+	appliedMixValid = false;
+	appliedSend1Valid = false;
 	const ALuint source=openalSource;
 	const auto lifetime=soundSettingsSourceGeneration;
 	auto sameSource=[&] {return source==openalSource && lifetime==soundSettingsSourceGeneration;};

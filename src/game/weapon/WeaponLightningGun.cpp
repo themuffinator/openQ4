@@ -450,8 +450,8 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 	path   = &currentPath;
 	target = dynamic_cast<idActor*>(path->target.GetEntity());
 	const bool sameSide = target != NULL && target->team == owner->team &&
-		( !gameLocal.isMultiplayer || gameLocal.IsTeamGame() );
-	if ( !target || !target->health || sameSide ) {
+		( !gameLocal.isMultiplayer || gameLocal.PlayersShareSide() );
+	if ( !target || !target->health || !target->fl.takedamage || sameSide ) {
 		StopChainLightning ( );
 		return;
 	}
@@ -547,7 +547,7 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 	};
 	while ( chainLightning.Num ( ) + 1 < LIGHTNINGGUN_MAX_PATHS ) {
 		bool chained = false;
-		if ( gameLocal.isMultiplayer ) {
+		if ( gameLocal.isMultiplayer && !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
 			// openQ4: the single-player team lists hold an actor under the team it
 			// spawned with, until it first dies. In multiplayer that is team 0 for
 			// everyone and then nothing: a Marine's beam found nobody, and a Strogg's
@@ -561,13 +561,16 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 				}
 				idPlayer *other = static_cast<idPlayer *>( candidate );
 				if ( other == owner || other->spectating || other->GetInstance() != owner->GetInstance() ||
-					( gameLocal.IsTeamGame() && other->team == owner->team ) ) {
+					( gameLocal.PlayersShareSide() && other->team == owner->team ) ) {
 					continue;
 				}
 				chained = tryChain( other );
 			}
 		} else {
 			for ( target = aiManager.GetEnemyTeam ( (aiTeam_t)owner->team ); target && !chained; target = target->teamNode.Next() ) {
+				if ( target->GetInstance() != owner->GetInstance() ) {
+					continue;
+				}
 				chained = tryChain( target );
 			}
 		}

@@ -9009,6 +9009,10 @@ void idPlayer::UpdateFocus( void ) {
 	if ( !gameLocal.isLastPredictFrame ) {
 		return;
 	}
+	// Bots never use interactive world GUIs, crosshairs, or focus brackets.
+	if ( gameLocal.isMultiplayer && botManager.IsBot( entityNumber ) ) {
+		return;
+	}
 	
 	idClipModel*		clipModelList[ MAX_GENTITIES ];
 	idClipModel*		clip;
@@ -12439,6 +12443,13 @@ bool idPlayer::AimAssistTargets( idEntity *ent ) const {
 		}
 		return false;
 	}
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		if ( ent->IsType( idAI::GetClassType() ) ) {
+			const idAI *ai = static_cast<const idAI *>( ent );
+			return ai->team != team && !ai->aifl.dead && !ai->aifl.scripted && ai->GetInstance() == instance;
+		}
+		return false;
+	}
 	if ( !ent->IsType( idPlayer::GetClassType() ) ) {
 		return false;
 	}
@@ -12446,7 +12457,7 @@ bool idPlayer::AimAssistTargets( idEntity *ent ) const {
 	if ( other->spectating || other->instance != instance || other->PowerUpActive( POWERUP_INVISIBILITY ) ) {
 		return false;
 	}
-	return !gameLocal.IsTeamGame() || other->team != team;
+	return !gameLocal.PlayersShareSide() || other->team != team;
 }
 
 /*
@@ -12496,22 +12507,22 @@ void idPlayer::UpdateAimAssist( void ) {
 		idVec3 bestCenter = vec3_origin;
 		openq4::AimAssistTarget bestTarget;
 		float bestScore = idMath::INFINITY;
-		for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
-			if ( ent == this || ent->health <= 0 || ent->IsHidden() || !AimAssistTargets( ent ) ) {
-				continue;
+		auto considerEntity = [&]( idEntity *ent ) {
+			if ( ent == NULL || ent == this || ent->health <= 0 || ent->IsHidden() || !AimAssistTargets( ent ) ) {
+				return;
 			}
 			const idBounds &bounds = ent->GetPhysics()->GetAbsBounds();
 			const idVec3 center = bounds.GetCenter();
 			idVec3 toTarget = center - eye;
 			const float distance = toTarget.Normalize();
 			if ( distance < 8.0f || distance > level.range ) {
-				continue;
+				return;
 			}
 			++considered;
 			const float cosine = toTarget * forward;
 			if ( cosine < 0.9f ) {
 				// more than 25 degrees off the crosshair
-				continue;
+				return;
 			}
 			const idVec3 size = bounds[1] - bounds[0];
 			openq4::AimAssistTarget target;
@@ -12519,7 +12530,7 @@ void idPlayer::UpdateAimAssist( void ) {
 			target.radius = RAD2DEG( idMath::ATan( ( size.x + size.y + size.z ) / 6.0f, distance ) );
 			target.distance = distance;
 			if ( !openq4::AimAssistInReach( level, target ) ) {
-				continue;
+				return;
 			}
 			++inReach;
 			const float score = target.offset - target.radius;
@@ -12528,6 +12539,17 @@ void idPlayer::UpdateAimAssist( void ) {
 				best = ent;
 				bestCenter = center;
 				bestTarget = target;
+			}
+		};
+		if ( !gameLocal.isMultiplayer || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+			for ( idActor *enemy = aiManager.GetEnemyTeam( static_cast<aiTeam_t>( team ) ); enemy != NULL; enemy = enemy->teamNode.Next() ) {
+				considerEntity( enemy );
+			}
+		}
+		if ( !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+			const int maxPlayers = gameLocal.isMultiplayer ? gameLocal.numClients : MAX_CLIENTS;
+			for ( int c = 0; c < maxPlayers; ++c ) {
+				considerEntity( gameLocal.entities[ c ] );
 			}
 		}
 		if ( best != NULL ) {
@@ -12825,7 +12847,9 @@ void idPlayer::Think( void ) {
 		ClearCheatState();
 	}
 
-	aasSensor->Update();
+	if ( ai_showTacticalFeatures.GetInteger() > 0 || ai_debugTactical.GetInteger() > 0 ) {
+		aasSensor->Update();
+	}
 
 	if ( gameLocal.inCinematic && gameLocal.skipCinematic ) {
 		// Keep the cinematic camera timeline advancing during skip without building
@@ -14358,7 +14382,7 @@ idPlayer::CanPlayImpactEffect
 */
 bool idPlayer::CanPlayImpactEffect( idEntity* attacker, idEntity* target ) 
 {
-	if ( !gameLocal.isMultiplayer && attacker->IsType( idAI::GetClassType()) && target->IsType( idPlayer::GetClassType())) 
+	if ( !gameLocal.isMultiplayer && attacker != NULL && target != NULL && attacker->IsType( idAI::GetClassType()) && target->IsType( idPlayer::GetClassType())) 
 	{
 		// don't display impact effects when marines on our team shoot us...
 		idPlayer	*player = static_cast<idPlayer *>( target );
@@ -14379,8 +14403,8 @@ idPlayer::AddDamageEffect
 */
 void idPlayer::AddDamageEffect( const trace_t &collision, const idVec3 &velocity, const char *damageDefName, idEntity* inflictor ) {
 	if( gameLocal.isMultiplayer ) {
-		if( ! cvarSystem->GetCVarBool("si_teamDamage") && inflictor && inflictor->IsType( idPlayer::GetClassType() ) &&
-			( gameLocal.IsTeamGame() || MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) && ((idPlayer*)inflictor)->team == team ) {
+		if( !gameLocal.serverInfo.GetBool( "si_teamDamage" ) && inflictor && inflictor->IsType( idPlayer::GetClassType() ) &&
+			gameLocal.PlayersShareSide() && static_cast<idPlayer *>( inflictor )->team == team ) {
 			return;
 		}
 	}

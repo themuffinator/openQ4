@@ -1544,7 +1544,6 @@ void rvParticleTemplate::Duplicate(rvParticleTemplate const& copy) {
 
 void  rvParticleTemplate::Finish()
 {
-	double v2; // st7
 	rvParticleTemplate* v3; // esi
 	rvTrailInfo* v4; // eax
 	float* v5; // eax
@@ -1555,19 +1554,7 @@ void  rvParticleTemplate::Finish()
 	float v14; // ST10_4
 	rvTrailInfo* v15; // ecx
 	float v16; // ST10_4
-	rvTrailInfo* v17; // ecx
-	double v18; // st6
-	float* v19; // ecx
-	float v20; // ST10_4
-	float* v21; // eax
-	float v22; // ST14_4
-	float v23; // ST18_4
-	float v24; // ST1C_4
-	float v25; // ST20_4
-	float v26; // ST24_4
-	float v27; // ST28_4
 
-	v2 = 0.0;
 	v3 = this;
 	v3->mFlags |= 0x100u;
 	v4 = this->mTrailInfo;
@@ -1585,6 +1572,22 @@ void  rvParticleTemplate::Finish()
 		v5[1] = 0.0;
 		*v5 = 0.0;
 	}
+	v15 = v3->mTrailInfo;
+	if (!v15->mStatic)
+	{
+		if (v15->mTrailTime.y <= (double)v15->mTrailTime.x)
+		{
+			v16 = v15->mTrailTime.x;
+			v15->mTrailTime.x = v15->mTrailTime.y;
+			v15->mTrailTime.y = v16;
+		}
+		if (v15->mTrailCount.y <= v15->mTrailCount.x)
+		{
+			const float tmp = v15->mTrailCount.x;
+			v15->mTrailCount.x = v15->mTrailCount.y;
+			v15->mTrailCount.y = tmp;
+		}
+	}
 	switch (this->mType)
 	{
 	case 1:
@@ -1592,11 +1595,10 @@ void  rvParticleTemplate::Finish()
 		v11 = this->mTrailInfo;
 		v3->mVertexCount = 4;
 		v3->mIndexCount = 6;
-		if (0.0 != v11->mTrailCount.y && v11->mTrailType == 1)
+		if (v11->mTrailCount.y > 0.0f && v11->mTrailType == 1)
 		{
 			const int maxTrailCount = v3->GetMaxTrailCount();
 			v3->mVertexCount *= maxTrailCount;
-			v2 = 0.0;
 			v3->mIndexCount *= maxTrailCount;
 		}
 		break;
@@ -1641,37 +1643,14 @@ void  rvParticleTemplate::Finish()
 		v3->mGravity.x = v3->mGravity.y;
 		v3->mGravity.y = v14;
 	}
-	v15 = v3->mTrailInfo;
-	if (!v15->mStatic)
+	v3->mCentre.Zero();
+	if (!(((unsigned int)v3->mFlags >> 12) & 1) && v3->mpSpawnPosition != NULL)
 	{
-		if (v15->mTrailTime.y <= (double)v15->mTrailTime.x)
-		{
-			v16 = v15->mTrailTime.x;
-			v15->mTrailTime.x = v15->mTrailTime.y;
-			v15->mTrailTime.y = v16;
-		}
-		v17 = v3->mTrailInfo;
-		v18 = v17->mTrailCount.x;
-		v19 = &v17->mTrailCount.x;
-		if (v19[1] <= v18)
-		{
-			v20 = *v19;
-			*v19 = v19[1];
-			v19[1] = v20;
-		}
-	}
-	v3->mCentre.z = v2;
-	v3->mCentre.y = v2;
-	v3->mCentre.x = v2;
-	if (!(((unsigned int)v3->mFlags >> 12) & 1))
-	{
-		v21 = (float*)&v3->mpSpawnPosition->mSpawnType;
-		switch (*reinterpret_cast<unsigned char*>(v21))
+		const rvParticleParms* spawnPos = v3->mpSpawnPosition;
+		switch (spawnPos->mSpawnType)
 		{
 		case 0xBu:
-			v3->mCentre.x = v21[3];
-			v3->mCentre.y = v21[4];
-			v3->mCentre.z = v21[5];
+			v3->mCentre = spawnPos->mMins;
 			break;
 		case 0xFu:
 		case 0x13u:
@@ -1682,15 +1661,7 @@ void  rvParticleTemplate::Finish()
 		case 0x27u:
 		case 0x2Bu:
 		case 0x2Fu:
-			v22 = v21[6] + v21[3];
-			v23 = v21[7] + v21[4];
-			v24 = v21[8] + v21[5];
-			v25 = v22 * 0.5;
-			v26 = v23 * 0.5;
-			v27 = 0.5 * v24;
-			v3->mCentre.x = v25;
-			v3->mCentre.y = v26;
-			v3->mCentre.z = v27;
+			v3->mCentre = (spawnPos->mMins + spawnPos->mMaxs) * 0.5f;
 			break;
 		default:
 			return;
@@ -2112,9 +2083,9 @@ idTraceModel* rvParticleTemplate::GetTraceModel(void) const {
 
 int rvParticleTemplate::GetTrailCount(void) const {
 	// Truncated on every platform, so a range of a,b yields a to b-1 segments; the
-	// upper bound only protects the trail surface budget.
+	// upper bound keeps 1 + trailCount within GetMaxTrailCount() <= BSE_MAX_TRAIL_COUNT.
 	const int count = static_cast<int>(rvRandom::flrand(mTrailInfo->mTrailCount.x, mTrailInfo->mTrailCount.y));
-	return idMath::ClampInt(0, BSE_MAX_TRAIL_COUNT, count);
+	return idMath::ClampInt(0, BSE_MAX_TRAIL_COUNT - 1, count);
 }
 
 bool rvParticleTemplate::Compare(const rvParticleTemplate& a) const {

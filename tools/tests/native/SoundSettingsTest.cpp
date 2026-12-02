@@ -39,6 +39,7 @@ public:
 	float gain=1,wetLevel=1,dryLevel=1,occlusion=0,environmentMuffle=0;
 	float eaxDirectGain=1,eaxDirectGainHF=1,eaxPrimaryGain=1,eaxPrimaryGainHF=1;
 	ALuint reverbSendSlot[2]={0,0};
+	bool appliedMixValid=false,appliedSend1Valid=false;
 	bool ApplyWetDryRoutingChecked(bool,bool,ALuint,SoundSettingsSourceReceipt&);
 	void FlushSourceBuffers(){} bool IsPlaying(){return false;}
 };

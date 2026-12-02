@@ -1583,6 +1583,7 @@ public:
 			face->size = size;
 			face->metrics = {size, metrics.ascent, metrics.descent, metrics.lineSpacing, metrics.xHeight,
 				metrics.descent * .5f, std::max(1.f, size / 16.f), false};
+			liveFaces[reinterpret_cast<std::uintptr_t>(face.get())] = face.get();
 		}
 		return reinterpret_cast<Rml::FontFaceHandle>(face.get());
 	}
@@ -1598,9 +1599,9 @@ public:
 	// font submission. Unknown/released handles and non-editable strings fail
 	// without dereferencing a stale face or changing the legacy streaming path.
 	std::shared_ptr<const TextRun> QueryRun(std::uintptr_t handle, std::string_view string, float letterSpacing) {
-		const Face* face = nullptr;
-		for (const auto& item : faces) if (reinterpret_cast<std::uintptr_t>(item.second.get()) == handle) { face = item.second.get(); break; }
-		if (!face) return {};
+		const auto it = liveFaces.find(handle);
+		if (it == liveFaces.end()) return {};
+		const Face* face = it->second;
 		std::string error;
 		return runs.Get(handle, string, letterSpacing,
 			[&](std::uint32_t codepoint) { return Lookup(*face, codepoint); }, error);
@@ -1618,12 +1619,17 @@ public:
 		const Rml::TextShapingContext& shaping, Rml::TexturedMeshList& meshes) override {
 		const std::string_view text(string.begin(), string.size());
 		std::string lastMaterial;
-		const auto emit = [&](const TextRunGlyph& record) {
+		const auto emit = [&](const TextRunGlyph& record, std::size_t reserveGlyphs = 0) {
 			const auto& glyph = record.glyph;
 			if (!glyph.material.empty() && glyph.width > 0 && glyph.height > 0) {
 				if (meshes.empty() || lastMaterial != glyph.material) {
 					meshes.push_back({{}, manager.LoadTexture("material:" + glyph.material)});
 					lastMaterial = glyph.material;
+					if (reserveGlyphs > 0) {
+						auto& newMesh = meshes.back().mesh;
+						newMesh.vertices.reserve(reserveGlyphs * 4);
+						newMesh.indices.reserve(reserveGlyphs * 6);
+					}
 				}
 				auto& mesh = meshes.back().mesh;
 				const int base = static_cast<int>(mesh.vertices.size());
@@ -1635,21 +1641,37 @@ public:
 			}
 		};
 		if (const auto run = QueryRun(handle, text, shaping.letter_spacing)) {
-			for (const auto& record : run->glyphs) emit(record);
+			const auto& glyphs = run->glyphs;
+			for (std::size_t i = 0; i < glyphs.size(); ++i) {
+				const auto& g = glyphs[i].glyph;
+				std::size_t batchCount = 0;
+				if (!g.material.empty() && g.width > 0 && g.height > 0 && (meshes.empty() || lastMaterial != g.material)) {
+					batchCount = 1;
+					for (std::size_t j = i + 1; j < glyphs.size(); ++j) {
+						const auto& ng = glyphs[j].glyph;
+						if (ng.material.empty() || ng.width <= 0 || ng.height <= 0) continue;
+						if (ng.material != g.material) break;
+						++batchCount;
+					}
+				}
+				emit(glyphs[i], batchCount);
+			}
 			return run->roundedWidth;
 		}
 		const auto& face = *reinterpret_cast<Face*>(handle);
 		const float width = WalkTextRun(text, shaping.letter_spacing,
-			[&](std::uint32_t codepoint) { return Lookup(face, codepoint); }, emit);
+			[&](std::uint32_t codepoint) { return Lookup(face, codepoint); },
+			[&](const TextRunGlyph& record) { emit(record, 0); });
 		return static_cast<int>(std::lround(width));
 	}
-	void ReleaseFontResources() override { runs.Clear(); faces.clear(); }
-	void Shutdown() override { runs.Clear(); faces.clear(); }
+	void ReleaseFontResources() override { runs.Clear(); liveFaces.clear(); faces.clear(); }
+	void Shutdown() override { runs.Clear(); liveFaces.clear(); faces.clear(); }
 private:
 	Host& host;
 	System& system;
 	TextRunCache runs;
 	std::map<std::string, std::unique_ptr<Face>> faces;
+	std::unordered_map<std::uintptr_t, const Face*> liveFaces;
 };
 
 // openQ4: a canonical load builds its elements from the model with typed

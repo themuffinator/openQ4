@@ -659,7 +659,7 @@ ID_INLINE void idBitMsgDelta::WriteMat3( const idMat3& m ) {
 }
 
 ID_INLINE void idBitMsgDelta::WriteDeltaMat3( const idMat3& oldValue, const idMat3& newValue ) {
-	for( int ix = 0; ix < oldValue.GetDimension(); ++ix ) {
+	for( int ix = 0; ix < oldValue.GetVec3Dimension(); ++ix ) {
 		WriteDeltaVec3( oldValue[ix], newValue[ix] );
 	}
 }

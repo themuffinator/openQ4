@@ -226,22 +226,25 @@ void idCollisionModelManagerLocal::TraceThroughModel( cm_traceWork_t *tw ) {
 	else {
 		// approximate the rotation with a series of straight line movements
 		// total length covered along circle
-		d = tw->radius * DEG2RAD( tw->angle );
+		d = tw->radius * idMath::Fabs( DEG2RAD( tw->angle ) );
 		// if more than one step
 		if ( d > CIRCLE_APPROXIMATION_LENGTH ) {
-			// number of steps for the approximation
-			numSteps = (int) (CIRCLE_APPROXIMATION_LENGTH / d);
+			// number of steps for the approximation (>= 2)
+			numSteps = idMath::FtoiFast( ceilf( d / CIRCLE_APPROXIMATION_LENGTH ) );
+			if ( numSteps < 2 ) {
+				numSteps = 2;
+			}
 			// start of approximation
 			start = tw->start;
-			// trace circle approximation steps through the BSP tree
-			for ( i = 0; i < numSteps; i++ ) {
+			// trace intermediate circle approximation steps through the BSP tree
+			for ( i = 1; i < numSteps; i++ ) {
 				// calculate next point on approximated circle
-				rot.Set( tw->origin, tw->axis, tw->angle * ((float) (i+1) / numSteps) );
-				end = start * rot;
+				rot.Set( tw->origin, tw->axis, tw->angle * ( (float) i / numSteps ) );
+				end = tw->start * rot;
 				// trace through spatial subdivision and then through leafs
 				idCollisionModelManagerLocal::TraceThroughAxialBSPTree_r( tw, tw->model->node, 0, 1, start, end );
-				// no need to continue if something was hit already
-				if ( tw->trace.fraction < 1.0f ) {
+				// no need to continue if already blocked at rotation start
+				if ( tw->maxTan == 0.0f ) {
 					return;
 				}
 				start = end;

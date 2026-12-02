@@ -1856,6 +1856,7 @@ static vkShadowLightHistory_t *VK_ShadowMap_FindLightHistory(
 		return NULL;
 	}
 	vkShadowLightHistory_t *oldest = &vkShadow.lightHistory[ 0 ];
+	vkShadowLightHistory_t *firstFree = NULL;
 	for ( int i = 0 ; i < VK_SHADOW_LIGHT_HISTORY_SLOTS ; i++ ) {
 		vkShadowLightHistory_t &history = vkShadow.lightHistory[ i ];
 		if ( history.valid && history.renderWorld == renderWorld
@@ -1863,12 +1864,17 @@ static vkShadowLightHistory_t *VK_ShadowMap_FindLightHistory(
 			return &history;
 		}
 		if ( !history.valid ) {
-			oldest = &history;
-			break;
+			if ( firstFree == NULL ) {
+				firstFree = &history;
+			}
+			continue;
 		}
 		if ( history.lastTouchedFrame < oldest->lastTouchedFrame ) {
 			oldest = &history;
 		}
+	}
+	if ( firstFree != NULL ) {
+		oldest = firstFree;
 	}
 	memset( oldest, 0, sizeof( *oldest ) );
 	oldest->valid = true;

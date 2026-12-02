@@ -728,7 +728,6 @@ idParser::ExpandBuiltinDefine
 int idParser::ExpandBuiltinDefine( idToken *deftoken, define_t *define, idToken **firsttoken, idToken **lasttoken ) {
 	idToken *token;
 	time_t t;
-	char *curtime;
 	char buf[MAX_STRING_CHARS];
 
 	token = new idToken(deftoken);
@@ -760,14 +759,18 @@ int idParser::ExpandBuiltinDefine( idToken *deftoken, define_t *define, idToken 
 		}
 		case BUILTIN_DATE: {
 			t = time(NULL);
-			curtime = ctime(&t);
-			(*token) = "\"";
-			token->Append( curtime+4 );
-			(*token)[7] = '\0';
-			token->Append( curtime+20 );
-			(*token)[10] = '\0';
-			token->Append( "\"" );
-			free(curtime);
+			struct tm tmBuf;
+			char formattedDate[32];
+			bool haveLocalTime = false;
+#if defined(_WIN32)
+			haveLocalTime = ( localtime_s( &tmBuf, &t ) == 0 );
+#else
+			haveLocalTime = ( localtime_r( &t, &tmBuf ) != NULL );
+#endif
+			if ( !haveLocalTime || strftime( formattedDate, sizeof( formattedDate ), "\"%b %d %Y\"", &tmBuf ) == 0 ) {
+				idStr::Copynz( formattedDate, "\"Jan 01 1970\"", sizeof( formattedDate ) );
+			}
+			(*token) = formattedDate;
 			token->type = TT_STRING;
 			token->subtype = token->Length();
 			token->line = deftoken->line;
@@ -779,12 +782,18 @@ int idParser::ExpandBuiltinDefine( idToken *deftoken, define_t *define, idToken 
 		}
 		case BUILTIN_TIME: {
 			t = time(NULL);
-			curtime = ctime(&t);
-			(*token) = "\"";
-			token->Append( curtime+11 );
-			(*token)[8] = '\0';
-			token->Append( "\"" );
-			free(curtime);
+			struct tm tmBuf;
+			char formattedTime[32];
+			bool haveLocalTime = false;
+#if defined(_WIN32)
+			haveLocalTime = ( localtime_s( &tmBuf, &t ) == 0 );
+#else
+			haveLocalTime = ( localtime_r( &t, &tmBuf ) != NULL );
+#endif
+			if ( !haveLocalTime || strftime( formattedTime, sizeof( formattedTime ), "\"%H:%M:%S\"", &tmBuf ) == 0 ) {
+				idStr::Copynz( formattedTime, "\"00:00:00\"", sizeof( formattedTime ) );
+			}
+			(*token) = formattedTime;
 			token->type = TT_STRING;
 			token->subtype = token->Length();
 			token->line = deftoken->line;
@@ -796,11 +805,13 @@ int idParser::ExpandBuiltinDefine( idToken *deftoken, define_t *define, idToken 
 		}
 		case BUILTIN_STDC: {
 			idParser::Warning( "__STDC__ not supported\n" );
+			delete token;
 			*firsttoken = NULL;
 			*lasttoken = NULL;
 			break;
 		}
 		default: {
+			delete token;
 			*firsttoken = NULL;
 			*lasttoken = NULL;
 			break;
@@ -1559,7 +1570,7 @@ int idParser::EvaluateTokens( idToken *tokens, int32_t *intvalue, double *floatv
 					break;
 				}
 				t = t->next;
-				if ( (*t) == "(" ) {
+				if ( t && (*t) == "(" ) {
 					brace = true;
 					t = t->next;
 				}
@@ -1671,6 +1682,7 @@ int idParser::EvaluateTokens( idToken *tokens, int32_t *intvalue, double *floatv
 					case P_DEC:
 					{
 						idParser::Error( "++ or -- used in #if/#elif" );
+						error = 1;
 						break;
 					}
 					case P_SUB:
@@ -1810,14 +1822,14 @@ int idParser::EvaluateTokens( idToken *tokens, int32_t *intvalue, double *floatv
 									break;
 			case P_MUL:				v1->intvalue = idParser_Int32Multiply( v1->intvalue, v2->intvalue );
 									v1->floatvalue *= v2->floatvalue; break;
-			case P_DIV:				if (!v2->intvalue || !v2->floatvalue)
+			case P_DIV:				if ( ( integer && !v2->intvalue ) || ( !integer && !v2->floatvalue ) )
 									{
 										idParser::Error( "divide by zero in #if/#elif\n" );
 										error = 1;
 										break;
 									}
-									v1->intvalue = idParser_Int32Divide( v1->intvalue, v2->intvalue );
-									v1->floatvalue /= v2->floatvalue; break;
+									v1->intvalue = v2->intvalue ? idParser_Int32Divide( v1->intvalue, v2->intvalue ) : 0;
+									v1->floatvalue = v2->floatvalue ? ( v1->floatvalue / v2->floatvalue ) : 0.0; break;
 			case P_MOD:				if (!v2->intvalue)
 									{
 										idParser::Error( "divide by zero in #if/#elif\n" );

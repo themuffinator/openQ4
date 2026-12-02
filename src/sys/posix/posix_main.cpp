@@ -1401,7 +1401,7 @@ void tty_Show() {
 
 void tty_FlushIn() {
   char key;
-  while ( read(0, &key, 1) != -1 ) {
+  while ( read( STDIN_FILENO, &key, 1 ) > 0 ) {
 	  Sys_Printf( "'%d' ", key );
   }
   Sys_Printf( "\n" );

@@ -1198,6 +1198,7 @@ Cmd_AASExtractTactical_f
 void Cmd_AASExtractTactical_f( const idCmdArgs &args ) {
 	if (gameLocal.GetLocalPlayer())
 	{
+		gameLocal.GetLocalPlayer()->aasSensor->Update();
 		gameLocal.GetLocalPlayer()->aasSensor->SearchDebug();
 	}
 }

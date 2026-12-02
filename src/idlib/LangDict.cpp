@@ -814,9 +814,13 @@ const char *idLangDict::GetString( const char *str ) const {
 }
 
 const char *idLangDict::FindString( const char *key ) const {
-	if (key == NULL || key[0] == '\0') return NULL;
-	for (int i = hash.First(GetHashKey(key)); i != -1; i = hash.Next(i)) {
-		if (args[i].key.Cmp(key) == 0) return args[i].value.c_str();
+	if ( key == NULL || idStr::Cmpn( key, STRTABLE_ID, STRTABLE_ID_LENGTH ) != 0 ) {
+		return NULL;
+	}
+	for ( int i = hash.First( GetHashKey( key ) ); i != -1; i = hash.Next( i ) ) {
+		if ( args[i].key.Cmp( key ) == 0 ) {
+			return args[i].value.c_str();
+		}
 	}
 	return NULL;
 }
@@ -956,8 +960,14 @@ idLangDict::GetHashKey
 */
 int idLangDict::GetHashKey( const char *str ) const {
 	int hashKey = 0;
+	if ( str == NULL || idStr::Cmpn( str, STRTABLE_ID, STRTABLE_ID_LENGTH ) != 0 ) {
+		return 0;
+	}
 	for ( str += STRTABLE_ID_LENGTH; str[0] != '\0'; str++ ) {
-		assert( str[0] >= '0' && str[0] <= '9' );
+		if ( str[0] < '0' || str[0] > '9' ) {
+			assert( str[0] >= '0' && str[0] <= '9' );
+			continue;
+		}
 		hashKey = hashKey * 10 + str[0] - '0';
 	}
 	return hashKey;

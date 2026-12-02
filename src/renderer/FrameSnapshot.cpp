@@ -517,6 +517,26 @@ void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
 			for ( int j = 0; j < program->numFragmentProgramImages; ++j ) prepareImage( program->fragmentProgramImages[j] );
 			if ( program->glslProgram ) R_ValidateGLSLProgram( program );
 		}
+		if ( material->HasPBR() ) {
+			const pbrMaterialInfo_t &pbr = material->GetPBRInfo();
+			prepareImage( pbr.albedo.image );
+			prepareImage( pbr.normal.image );
+			prepareImage( pbr.orm.image );
+			prepareImage( pbr.metallic.image );
+			prepareImage( pbr.roughness.image );
+			prepareImage( pbr.ao.image );
+			prepareImage( pbr.emissive.image );
+			prepareImage( pbr.height.image );
+			if ( pbr.blendLayer.enabled ) {
+				prepareImage( pbr.blendLayer.albedo.image );
+				prepareImage( pbr.blendLayer.normal.image );
+				prepareImage( pbr.blendLayer.orm.image );
+				prepareImage( pbr.blendLayer.metallic.image );
+				prepareImage( pbr.blendLayer.roughness.image );
+				prepareImage( pbr.blendLayer.ao.image );
+				prepareImage( pbr.blendLayer.height.image );
+			}
+		}
 	};
 	auto prepareChain = [&]( const drawSurf_t *surf ) {
 		for ( ; surf != NULL; surf = surf->nextOnLight ) prepareMaterial( surf->material );
@@ -541,7 +561,12 @@ void R_PrepareRenderFrameResources( const emptyCommand_t *commands ) {
 		idRenderWorldLocal *world = view->renderWorld;
 		if ( !world->AnyLightGridAvailable() ) continue;
 		for ( int area = 0; area < world->numPortalAreas; ++area ) {
-			if ( world->portalAreas[area].lightGrid.IsUsable() ) world->EnsureLightGridAreaImages( area );
+			if ( world->portalAreas[area].lightGrid.IsUsable() && world->EnsureLightGridAreaImages( area ) ) {
+				LightGrid &grid = world->portalAreas[area].lightGrid;
+				prepareImage( grid.irradianceImage );
+				prepareImage( grid.visibilityImage );
+				prepareImage( grid.probeImage );
+			}
 		}
 	}
 }

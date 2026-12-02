@@ -1684,7 +1684,13 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 		}
 // ddynerman: stats
 		case GAME_RELIABLE_MESSAGE_STAT: {
-			int client = msg.ReadByte();	
+			if ( msg.GetRemainingReadBits() < 8 ) {
+				break;
+			}
+			const int client = msg.ReadByte();
+			if ( !CheckClientReliableFlood( clientNum, RELIABLE_FLOOD_STAT, RELIABLE_FLOOD_STAT_DELAY ) ) {
+				break;
+			}
 			statManager->SendStat( clientNum, client );
 			break;
 		}

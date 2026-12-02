@@ -1611,9 +1611,9 @@ idClip::Translation
 */
 // RAVEN BEGIN
 // nmckenzie: we have cases where both a guy and his target need to be ignored by a translation
-bool idClip::Translation( trace_t &results, const idVec3 &start, const idVec3 &end,
-						const idClipModel *mdl, const idMat3 &trmAxis, int contentMask, const idEntity *passEntity, const idEntity *passEntity2 ) {
-// RAVEN END
+bool idClip::TranslationTrm( trace_t &results, const idVec3 &start, const idVec3 &end,
+						const idTraceModel *trm, const idClipModel *mdlForDebug, const idMat3 &trmAxis,
+						int contentMask, const idEntity *passEntity, const idEntity *passEntity2 ) {
 	BeginClipProfile( CPT_TRANSLATION );
 
 	int i, num;
@@ -1621,7 +1621,6 @@ bool idClip::Translation( trace_t &results, const idVec3 &start, const idVec3 &e
 	idBounds traceBounds;
 	float radius;
 	trace_t trace;
-	const idTraceModel *trm;
 
 // RAVEN BEGIN
 // rjohnson: added debug line drawing for traces
@@ -1630,12 +1629,23 @@ bool idClip::Translation( trace_t &results, const idVec3 &start, const idVec3 &e
 	}
 // RAVEN END
 
-	if ( TestHugeTranslation( results, mdl, start, end, trmAxis ) ) {
+	if ( mdlForDebug != NULL ) {
+		if ( TestHugeTranslation( results, mdlForDebug, start, end, trmAxis ) ) {
+			EndClipProfile( CPT_TRANSLATION );
+			return true;
+		}
+	} else if ( trm != NULL && ( end - start ).LengthSqr() > Square( CM_MAX_TRACE_DIST ) ) {
+		assert( 0 );
+		results.fraction = 0.0f;
+		results.endpos = start;
+		results.endAxis = trmAxis;
+		memset( &results.c, 0, sizeof( results.c ) );
+		results.c.point = start;
+		results.c.entityNum = ENTITYNUM_WORLD;
+		gameLocal.Printf( "huge translation for bounds trace\n" );
 		EndClipProfile( CPT_TRANSLATION );
 		return true;
 	}
-
-	trm = TraceModelForClipModel( mdl );
 
 	if ( !passEntity || passEntity->entityNumber != ENTITYNUM_WORLD ) {
 		if ( world ) {
@@ -1713,6 +1723,12 @@ bool idClip::Translation( trace_t &results, const idVec3 &start, const idVec3 &e
 	EndClipProfile( CPT_TRANSLATION );
 
 	return ( results.fraction < 1.0f );
+}
+
+bool idClip::Translation( trace_t &results, const idVec3 &start, const idVec3 &end,
+						const idClipModel *mdl, const idMat3 &trmAxis, int contentMask, const idEntity *passEntity, const idEntity *passEntity2 ) {
+// RAVEN END
+	return TranslationTrm( results, start, end, TraceModelForClipModel( mdl ), mdl, trmAxis, contentMask, passEntity, passEntity2 );
 }
 
 /*
@@ -2086,15 +2102,13 @@ int idClip::Contents( const idVec3 &start, const idClipModel *mdl, const idMat3 
 		idClip::numContents++;
 		if ( collisionModelManager->Contents( start, trm, trmAxis, contentMask, touch->GetCollisionModel(), touch->origin, touch->axis ) ) {
 			contents |= ( touch->contents & contentMask );
-		}
-
 // RAVEN BEGIN
-		// Only sends back one entity for now. Ahh well, if this is a problem, have it send back a list...
-		if ( touchedEntity )
-		{
-			*touchedEntity = touch->GetEntity();
-		}
+			// Only sends back one entity for now. Ahh well, if this is a problem, have it send back a list...
+			if ( touchedEntity ) {
+				*touchedEntity = touch->GetEntity();
+			}
 // RAVEN END
+		}
 	}
 
 	EndClipProfile( CPT_CONTENTS );

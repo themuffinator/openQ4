@@ -282,12 +282,28 @@ static void TestLZWCorrupt( void ) {
 	Check( testCommon.warnings == 0, "the next free entry is not reported as corrupt" );
 }
 
+static void TestEmptyCompressionRatio( void ) {
+	MemoryFile file;
+	idCompressor_RunLength_ZeroBased zeroRun;
+	zeroRun.Init( &file, true, 3 );
+	Check( zeroRun.GetCompressionRatio() == 0.0f, "empty zero-run compressor ratio is zero" );
+	zeroRun.Init( &file, false, 3 );
+	Check( zeroRun.GetCompressionRatio() == 0.0f, "empty zero-run decompressor ratio is zero" );
+
+	idCompressor_LZW lzw;
+	lzw.Init( &file, true, 8 );
+	Check( lzw.GetCompressionRatio() == 0.0f, "empty LZW compressor ratio is zero" );
+	lzw.Init( &file, false, 8 );
+	Check( lzw.GetCompressionRatio() == 0.0f, "empty LZW decompressor ratio is zero" );
+}
+
 int main( void ) {
 	try {
 		TestZeroRun();
 		TestZeroRunDrySource();
 		TestLZW();
 		TestLZWCorrupt();
+		TestEmptyCompressionRatio();
 	} catch ( const std::exception &error ) {
 		std::fprintf( stderr, "FAILED: unexpected %s\n", error.what() );
 		return 1;

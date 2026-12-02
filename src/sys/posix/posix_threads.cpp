@@ -192,17 +192,16 @@ void Sys_WaitForEvent( int index ) {
 		return;
 	}
 	assert( !waiting[ index ] );	// WaitForEvent from multiple threads? that wouldn't be good
-	if ( signaled[ index ] ) {
-		// emulate windows behaviour: signal has been raised already. clear and keep going
-		signaled[ index ] = false;
-	} else {
-		waiting[ index ] = true;
+	waiting[ index ] = true;
+	while ( !signaled[ index ] ) {
 		const int result = pthread_cond_wait( &event_cond[ index ], &global_lock[ MAX_LOCAL_CRITICAL_SECTIONS - 1 ] );
 		if ( result != 0 ) {
 			Sys_Printf( "Sys_WaitForEvent: pthread_cond_wait failed for event %d: %s\n", index, strerror( result ) );
+			break;
 		}
-		waiting[ index ] = false;
 	}
+	signaled[ index ] = false;
+	waiting[ index ] = false;
 	(void)Sys_UnlockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_WaitForEvent" );
 }
 
@@ -219,14 +218,12 @@ void Sys_TriggerEvent( int index ) {
 	if ( !Sys_LockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_TriggerEvent" ) ) {
 		return;
 	}
-	if ( waiting[ index ] ) {		
+	signaled[ index ] = true;
+	if ( waiting[ index ] ) {
 		const int result = pthread_cond_signal( &event_cond[ index ] );
 		if ( result != 0 ) {
 			Sys_Printf( "Sys_TriggerEvent: pthread_cond_signal failed for event %d: %s\n", index, strerror( result ) );
 		}
-	} else {
-		// emulate windows behaviour: if no thread is waiting, leave the signal on so next wait keeps going
-		signaled[ index ] = true;
 	}
 	(void)Sys_UnlockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_TriggerEvent" );
 }
@@ -406,10 +403,10 @@ void Sys_DestroyThread( xthreadInfo& info ) {
 	if ( pthread_join( thread, NULL ) != 0 ) {
 		common->Error( "ERROR: pthread_join %s failed\n", info.name );
 	}
+	Sys_RemoveThreadInfo( info );
 	info.threadHandle = 0;
 	info.threadId = 0;
 	info.stopRequested = false;
-	Sys_RemoveThreadInfo( info );
 }
 
 /*
@@ -419,22 +416,22 @@ find the name of the calling thread
 ==================
 */
 const char* Sys_GetThreadName( int *index ) {
+	const char *name = "main";
+	int foundIndex = -1;
 	Sys_EnterCriticalSection( );
 	pthread_t thread = pthread_self();
 	for( int i = 0 ; i < g_thread_count ; i++ ) {
 		if ( g_threads[ i ] != NULL && pthread_equal( thread, Sys_HandleToPThread( g_threads[ i ]->threadHandle ) ) ) {
-			if ( index ) {
-				*index = i;
-			}
-			Sys_LeaveCriticalSection( );
-			return g_threads[ i ]->name;
+			foundIndex = i;
+			name = g_threads[ i ]->name;
+			break;
 		}
 	}
-	if ( index ) {
-		*index = -1;
-	}
 	Sys_LeaveCriticalSection( );
-	return "main";
+	if ( index ) {
+		*index = foundIndex;
+	}
+	return name;
 }
 
 /*

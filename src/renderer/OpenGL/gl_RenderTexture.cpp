@@ -503,21 +503,24 @@ bool idRenderTexture::InitRenderTexture(void) {
 	}
 	else
 	{
-		if (colorImages.Num() > 0)
-		{
-			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X, colorImages[0]->GetDeviceHandle(), 0);
-			glDrawBuffer( GL_COLOR_ATTACHMENT0 );
-			glReadBuffer( GL_COLOR_ATTACHMENT0 );
-		}
-		else
-		{
-			glDrawBuffer( GL_NONE );
-			glReadBuffer( GL_NONE );
+		for ( int i = 0; i < colorImages.Num(); i++ ) {
+			glFramebufferTexture2D( GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0 + i, GL_TEXTURE_CUBE_MAP_POSITIVE_X, colorImages[i]->GetDeviceHandle(), 0 );
 		}
 
-		if (depthImage != nullptr) {
-			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, depthImage->GetDeviceHandle(), 0);
+		if ( depthImage != nullptr ) {
+			if ( depthImage->GetOpts().format == FMT_DEPTH_STENCIL ) {
+				if ( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES || glConfig.backendCaps.glVersion >= 3.0f ) {
+					glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, depthImage->GetDeviceHandle(), 0 );
+				} else {
+					glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, depthImage->GetDeviceHandle(), 0 );
+					glFramebufferTexture2D( GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, depthImage->GetDeviceHandle(), 0 );
+				}
+			} else {
+				glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_CUBE_MAP_POSITIVE_X, depthImage->GetDeviceHandle(), 0 );
+			}
 		}
+
+		R_SetRenderTextureDrawBuffers( colorImages.Num() );
 	}
 
 

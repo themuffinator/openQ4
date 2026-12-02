@@ -300,8 +300,8 @@ typedef struct cm_traceWork_s {
 	idPlane heartPlane2;
 	float maxDistFromHeartPlane2;
 	idPluecker polygonEdgePlueckerCache[CM_MAX_POLYGON_EDGES];
-	idPluecker polygonVertexPlueckerCache[CM_MAX_POLYGON_EDGES];
-	idVec3 polygonRotationOriginCache[CM_MAX_POLYGON_EDGES];
+	idPluecker polygonVertexPlueckerCache[CM_MAX_POLYGON_EDGES + 1];
+	idVec3 polygonRotationOriginCache[CM_MAX_POLYGON_EDGES + 1];
 } cm_traceWork_t;
 
 ID_INLINE void CM_GetCollisionPointTexCoords( idVec2 &tc, const cm_traceWork_t *tw, const cm_polygon_t *poly ) {

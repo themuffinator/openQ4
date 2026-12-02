@@ -711,10 +711,11 @@ bool idMsgChannel::Process( const netadr_t from, int time, idBitMsg &msg, int &s
 	}
 
 	//
-	// dropped packets don't keep this message from being used
+	// dropped packets don't keep this message from being used; count a gap
+	// only once when receiving multiple fragments of the same sequence
 	//
 	dropped = sequence - (incomingSequence+1);
-	if ( dropped > 0 ) {
+	if ( dropped > 0 && ( !fragmented || sequence != fragmentSequence ) ) {
 		if ( net_channelShowDrop.GetBool() || net_channelShowPackets.GetBool() ) {
 			common->Printf( "%s: dropped %i packets at %i\n", Sys_NetAdrToString( remoteAddress ), dropped, sequence );
 		}

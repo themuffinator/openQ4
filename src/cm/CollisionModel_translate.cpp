@@ -1040,8 +1040,8 @@ void idCollisionModelManagerLocal::Translation( trace_t *results, const idVec3 &
 		edge->cross[0] = dir[0] * tw.dir[1] - dir[1] * tw.dir[0];
 		edge->cross[1] = dir[0] * tw.dir[2] - dir[2] * tw.dir[0];
 		edge->cross[2] = dir[1] * tw.dir[2] - dir[2] * tw.dir[1];
-		// bit for vertex sidedness bit cache
-		edge->bitNum = i;
+		// bit for vertex sidedness bit cache (0-based for 32-bit bitmask)
+		edge->bitNum = i - 1;
 	}
 
 	// set trm plane distances

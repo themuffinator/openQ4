@@ -1362,7 +1362,7 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 	float bestTime = idMath::INFINITY;
 	float bestDistance = idMath::INFINITY;
 
-	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
+	for ( idEntity *ent = gameLocal.activeEntities.Next(); ent != NULL; ent = ent->activeNode.Next() ) {
 		if ( !ent->IsType( idProjectile::GetClassType() ) ) {
 			continue;
 		}
@@ -1534,12 +1534,13 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 		// event system does not expose remaining fuse time, so use a short
 		// warning deadline for nearly-resting ordnance that still hurts.
 		const bool armedFuse = splashRadius > 0.0f && BotCombatProjectileLingers( projectile );
-		if ( armedFuse && ( projectileVelocity.LengthSqr() <= Square( 8.0f ) ||
-			 projectileVelocity.LengthSqr() <= Square( 128.0f ) ) ) {
+		const float speedSqr = projectileVelocity.LengthSqr();
+		if ( armedFuse && speedSqr <= Square( 128.0f ) ) {
 			const float fuseWarningTime = Min( lookAheadSeconds, 0.25f );
+			const idVec3 fuseGravity = projectile->GetPhysics()->HasGroundContacts() ? vec3_origin : projectileGravity;
 			const idVec3 fusePoint = BotCombatTrajectoryPoint( projectileOrigin,
-				projectileVelocity, projectileGravity,
-				projectileVelocity.LengthSqr() <= Square( 8.0f ) ? 0.0f : fuseWarningTime );
+				projectileVelocity, fuseGravity,
+				speedSqr <= Square( 8.0f ) ? 0.0f : fuseWarningTime );
 			if ( BotCombatSplashThreatensPlayer( self, projectile, fusePoint,
 					splashRadius, fuseWarningTime ) && fuseWarningTime < candidateTime ) {
 				projectileThreat = true;

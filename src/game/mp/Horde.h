@@ -233,6 +233,8 @@ private:
 		int					meleeSectorCount[ horde::RANGED_SECTORS ];
 		int					packThreatTime;
 		int					aasArea[ horde::AAS_SIZE_COUNT ];
+		idVec3				aasAreaOrigin;
+		bool				aasAreaValid;
 	};
 
 	// Optional map-authored spawn anchors (info_horde_spawn, info_horde_flying_spawn,
@@ -287,7 +289,9 @@ private:
 	void			RefreshFighterCrowd( void );
 	void			RefreshFighterRing( int clientNum, idPlayer *fighter );
 	void			AssignRingSlots( void );
-	int				SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying );
+	int				SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying,
+						int precomputedFromArea = 0, idPlayer *const *precomputedFighters = NULL,
+						const int *precomputedFighterAreas = NULL, int precomputedNumFighters = -1 );
 	// jump pads and teleporters, as links monster navigation cannot see
 	enum {
 		HORDE_LINK_JUMPPAD,
@@ -311,7 +315,7 @@ private:
 	void			BuildLinks( void );
 	bool			LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea );
 	int				LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
-						int toArea, const idVec3 &to, int &link );
+						int toArea, const idVec3 &to, int &link, bool skipDirect = false );
 	int				RouteTime( idAI *monster, const idVec3 &goal, int cachedGoalArea = 0 );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
 	idPlayer *		ChooseTarget( idAI *monster, hordeMonster_t &record, const int *hunters, bool &reachable, int &queriesUsed );

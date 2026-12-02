@@ -45,7 +45,8 @@ struct Sampler {
 	std::atomic<double> lastPresent{ 0 };
 	HANDLE thread = nullptr;
 	DWORD threadId = 0;
-	DWORD64 stackLow = 0, stackHigh = 0;
+	const NT_TIB *tib = nullptr;
+	DWORD64 stackHigh = 0;
 	double threshold = 50, begin = 0;
 	std::vector<Stall> stalls;
 	Stall current;
@@ -86,7 +87,8 @@ bool Capture( Sampler &s, Sample &out ) {
 	const bool haveContext = GetThreadContext( s.thread, &ctx ) != FALSE;
 	size_t size = 0;
 	const DWORD64 rsp = ctx.Rsp;
-	if ( haveContext && rsp >= s.stackLow && rsp < s.stackHigh ) {
+	const DWORD64 stackLow = ( s.tib != nullptr ) ? reinterpret_cast<DWORD64>( s.tib->StackLimit ) : 0;
+	if ( haveContext && stackLow != 0 && rsp >= stackLow && rsp < s.stackHigh ) {
 		size = static_cast<size_t>( ( std::min<DWORD64> )( s.stackHigh - rsp, s.copy.size() ) );
 		std::memcpy( s.copy.data(), reinterpret_cast<const void *>( rsp ), size );
 	}
@@ -279,9 +281,8 @@ void Sys_StallSampler_Begin( double thresholdMsec ) {
 	s.begin = NowMsec();
 	s.lastPresent.store( s.begin );
 	s.copy.resize( StackCopyBytes );
-	const NT_TIB *tib = reinterpret_cast<const NT_TIB *>( NtCurrentTeb() );
-	s.stackLow = reinterpret_cast<DWORD64>( tib->StackLimit );
-	s.stackHigh = reinterpret_cast<DWORD64>( tib->StackBase );
+	s.tib = reinterpret_cast<const NT_TIB *>( NtCurrentTeb() );
+	s.stackHigh = reinterpret_cast<DWORD64>( s.tib->StackBase );
 	s.threadId = GetCurrentThreadId();
 	if ( !DuplicateHandle( GetCurrentProcess(), GetCurrentThread(), GetCurrentProcess(), &s.thread,
 			THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, 0 ) ) {
@@ -368,6 +369,7 @@ void Sys_StallSampler_Report( int maxStalls, const char *focus, void ( *emit )( 
 		line += "\n";
 		emit( line.c_str(), context );
 	}
+	maxStalls = ( std::max )( 0, maxStalls );
 	if ( static_cast<int>( stalls.size() ) > maxStalls ) {
 		stalls.resize( maxStalls );
 	}

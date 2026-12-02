@@ -335,8 +335,11 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 		}
 
 		if ( dc->GetOverStrike() ) {
-			if ( maxChars && cursorPos >= maxChars ) {
+			if ( cursorPos >= MAX_EDITFIELD - 1 || ( maxChars && cursorPos >= maxChars ) ) {
 	       		return "";
+			}
+			if ( cursorPos == len ) {
+				buffer[ cursorPos + 1 ] = '\0';
 			}
 		} else {
 			if ( ( len == MAX_EDITFIELD - 1 ) || ( maxChars && len >= maxChars ) ) {

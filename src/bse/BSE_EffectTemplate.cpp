@@ -119,6 +119,8 @@ void rvDeclEffect::DeleteSegment(int index) {
 		return;
 	}
 
+	mSegmentTemplates[index].GetParticleTemplate()->Purge();
+	mSegmentTemplates[index].GetParticleTemplate()->PurgeTraceModel();
 	mSegmentTemplates.RemoveIndex(index);
 }
 
@@ -371,6 +373,9 @@ bool rvDeclEffect::Parse(const char* text, const int textLength, bool noCaching)
 			segment.Parse(this, segmentType, &src);
 			if (segment.Finish(this)) {
 				mSegmentTemplates.Append(segment);
+			} else {
+				segment.GetParticleTemplate()->Purge();
+				segment.GetParticleTemplate()->PurgeTraceModel();
 			}
 		}
 		else if (!token.Icmp("cutOffDistance")) {

@@ -131,7 +131,7 @@ def source():
     generated=generated.replace('static unsigned checks=0;',includes+'static unsigned checks=0;')
     helpers=cpp[cpp.index('namespace {'):cpp.index('\nvoid RetainedUI_ExportLegacy')]
     core=cpp[cpp.index('// LEGACY_OBSERVATION_CORE_BEGIN'):]
-    return generated+'\n'+legacy.function(window,'float idWindow::EvalRegs(')+'\n'+EXTRA+'\n'+helpers+'\n'+core+'\n'+TEST
+    return generated+'\nstatic idWindow *s_lastEval = nullptr;\n'+legacy.function(window,'float idWindow::EvalRegs(')+'\n'+EXTRA+'\n'+helpers+'\n'+core+'\n'+TEST
 
 def main():
     ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--compiler');ap.add_argument('--sanitizers',action='store_true');ap.add_argument('--mutations',action='store_true');args=ap.parse_args()

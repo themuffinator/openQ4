@@ -138,15 +138,20 @@ bool idRenderWorldLocal::PortalIsFoggedOut( const portal_t *p ) {
 	if ( lightShader == NULL || lightShader->GetNumStages() < 1 ) {
 		return false;
 	}
-	int		size = sizeof( float ) *lightShader->GetNumRegisters();
-	float	*regs =(float *)_alloca( size );
-	idSoundEmitter *soundEmitter = R_GetPortalShaderSoundEmitter( ldef->parms.referenceSoundHandle );
-
-	lightShader->EvaluateRegisters( regs, ldef->parms.shaderParms, tr.viewDef, soundEmitter );
-
 	const shaderStage_t	*stage = lightShader->GetStage(0);
+	float alpha = 0.0f;
+	if ( const float *constRegs = lightShader->ConstantRegisters() ) {
+		alpha = constRegs[ stage->color.registers[3] ];
+	} else {
+		const int numRegs = lightShader->GetNumRegisters();
+		float stackRegs[ 64 ];
+		idTempArray<float> heapRegs( numRegs > 64 ? numRegs : 0 );
+		float *regs = ( numRegs > 64 ) ? heapRegs.Ptr() : stackRegs;
+		idSoundEmitter *soundEmitter = R_GetPortalShaderSoundEmitter( ldef->parms.referenceSoundHandle );
 
-	float alpha = regs[ stage->color.registers[3] ];
+		lightShader->EvaluateRegisters( regs, ldef->parms.shaderParms, tr.viewDef, soundEmitter );
+		alpha = regs[ stage->color.registers[3] ];
+	}
 
 
 	// if they left the default value on, set a fog distance of 500
@@ -1155,21 +1160,24 @@ void idRenderWorldLocal::FindViewLightsAndEntities( void ) {
 		}
 	}
 
-	// snapshot the flooded areas for RenderPortalFades, which runs in the
-	// backend after later subview floods and entity updates have advanced
-	// tr.viewCount past the stamps made above
+	// snapshot the flooded areas for RenderPortalFades and backend light-grid
+	// queries, which run after later subview floods and entity updates have
+	// advanced tr.viewCount past the stamps made above
 	if ( portalFadeViewFrameCount != tr.frameCount ) {
 		portalFadeViewFrameCount = tr.frameCount;
 		numPortalFadeViews = 0;
 	}
-	if ( numPortalFadeViews < MAX_PORTAL_FADE_VIEWS && numPortalAreas > 0 ) {
+	if ( numPortalAreas > 0 ) {
 		bool *areaVisible = (bool *)R_FrameAlloc( numPortalAreas * sizeof( areaVisible[0] ) );
 		for ( int i = 0; i < numPortalAreas; i++ ) {
 			areaVisible[i] = ( portalAreas[i].viewCount == tr.viewCount );
 		}
-		portalFadeViews[numPortalFadeViews].viewDef = tr.viewDef;
-		portalFadeViews[numPortalFadeViews].areaVisible = areaVisible;
-		numPortalFadeViews++;
+		tr.viewDef->visibleAreas = areaVisible;
+		if ( numPortalFadeViews < MAX_PORTAL_FADE_VIEWS ) {
+			portalFadeViews[numPortalFadeViews].viewDef = tr.viewDef;
+			portalFadeViews[numPortalFadeViews].areaVisible = areaVisible;
+			numPortalFadeViews++;
+		}
 	}
 }
 

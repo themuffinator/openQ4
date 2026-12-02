@@ -531,9 +531,9 @@ void idVertexCache::Alloc( void *data, int size, vertCache_t **buffer, bool inde
 
 	block->indexBuffer = indexBuffer;
 
-	// copy the data
+	// copy the data (NULL reserves storage without an upload, e.g. compute-written GPU skinning outputs)
 	if ( !virtualMemory ) {
-		if ( !R_RendererUpload_AllocStaticBuffer( data, size, indexBuffer, allocatingTempBuffer, block->vbo ) ) {
+		if ( data == NULL || !R_RendererUpload_AllocStaticBuffer( data, size, indexBuffer, allocatingTempBuffer, block->vbo ) ) {
 			if ( block->vbo == 0 ) {
 				glGenBuffersARB( 1, &block->vbo );
 			}
@@ -548,13 +548,17 @@ void idVertexCache::Alloc( void *data, int size, vertCache_t **buffer, bool inde
 					glBufferDataARB( GL_ARRAY_BUFFER_ARB, (GLsizeiptrARB)size, data, GL_STATIC_DRAW_ARB );
 				}
 			}
-			R_RendererUpload_RecordLegacyUpload( size );
+			if ( data != NULL ) {
+				R_RendererUpload_RecordLegacyUpload( size );
+			}
 		}
 		block->virtMem = NULL;
 	} else {
 		block->virtMem = Mem_Alloc( size );
-		SIMDProcessor->Memcpy( block->virtMem, data, size );
-		R_RendererUpload_RecordLegacyUpload( size );
+		if ( data != NULL ) {
+			SIMDProcessor->Memcpy( block->virtMem, data, size );
+			R_RendererUpload_RecordLegacyUpload( size );
+		}
 	}
 }
 

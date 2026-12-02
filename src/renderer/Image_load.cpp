@@ -1058,6 +1058,11 @@ bool idImage::PublishDecodeJob( const std::shared_ptr<imageDecodeJob_t> &job ) {
 
 void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 	if ( !R_ImagePolicyOperationAllowed() ) return;
+	if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+		// Image decoding and VFS access are single-threaded on the main thread;
+		// never mutate global parse/timing state while front-end overlap is active.
+		return;
+	}
 	R_RenderThread_Sync( "image content" );
 	if ( !R_ImagePolicyContentMutation() ) return;
 

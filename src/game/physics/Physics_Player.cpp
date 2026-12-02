@@ -1563,30 +1563,24 @@ void idPhysics_Player::SetWaterLevel( void ) {
 
 	bounds = clipModel->GetBounds();
 
-// AReis: Get back the water entity (if there is one), so we can grab his density
-// then apply some force to the fluid since we're moving through it.
-	idEntity *other = NULL;
-
 	// check at feet level
 	point = current.origin - ( bounds[0][2] + 1.0f ) * gravityNormal;
-	contents = gameLocal.Contents( self, point, NULL, mat3_identity, -1, self, &other );	
+	contents = gameLocal.Contents( self, point, NULL, mat3_identity, MASK_WATER, self, NULL );
 	if ( contents & MASK_WATER ) {
 
-		// openQ4: the probe asks for every content flag, so raw contents also carries trigger and
-		// AAS bits from whatever else overlaps the point. Only the liquid bits mean anything here.
 		waterType = contents & MASK_WATER;
 		waterLevel = WATERLEVEL_FEET;
 
 		// check at waist level
 		point = current.origin - ( bounds[1][2] - bounds[0][2] ) * 0.5f * gravityNormal;
-		contents = gameLocal.Contents( self, point, NULL, mat3_identity, -1, self );
+		contents = gameLocal.Contents( self, point, NULL, mat3_identity, MASK_WATER, self );
 		if ( contents & MASK_WATER ) {
 
 			waterLevel = WATERLEVEL_WAIST;
 
 			// check at head level
 			point = current.origin - ( bounds[1][2] - 1.0f ) * gravityNormal;
-			contents = gameLocal.Contents( self, point, NULL, mat3_identity, -1, self );
+			contents = gameLocal.Contents( self, point, NULL, mat3_identity, MASK_WATER, self );
 			if ( contents & MASK_WATER ) {
 				waterLevel = WATERLEVEL_HEAD;
 			}

@@ -37,6 +37,8 @@ Contains the Image implementation for OpenGL.
 #include "../tr_local.h"
 #include "../RendererResourceSettings.h"
 
+extern idCVar image_anisotropy;
+
 /*
 ================================================================================================
 ALPHA8, LUMINANCE8, LUMINANCE8_ALPHA8 and INTENSITY8 are compatibility-profile
@@ -493,14 +495,14 @@ void idImage::SetTexParameters() {
 			common->FatalError( "%s: bad texture filter %d", GetName(), filter );
 	}
 
-	{
+	if ( glConfig.anisotropicAvailable ) {
 		// only do aniso filtering on mip mapped images
 		if ( filter == TF_DEFAULT && hasMipChain && defaultFilter.usesMipmaps && defaultFilter.minLinear ) {
-			const float requestedAniso = static_cast<float>( Max( 1, cvarSystem->GetCVarInteger( "image_anisotropy" ) ) );
+			const float requestedAniso = static_cast<float>( Max( 1, image_anisotropy.GetInteger() ) );
 			const float aniso = Min( requestedAniso, Max( 1.0f, glConfig.maxTextureAnisotropy ) );
-			glTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso );
-		} else if ( glConfig.anisotropicAvailable ) {
-			glTexParameterf(target, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1 );
+			glTexParameterf( target, GL_TEXTURE_MAX_ANISOTROPY_EXT, aniso );
+		} else {
+			glTexParameterf( target, GL_TEXTURE_MAX_ANISOTROPY_EXT, 1 );
 		}
 	}
 	// A temporally upscaled scene selects its mips for the smaller scene

@@ -5879,24 +5879,34 @@ static int R_ModernGLExecutor_HiZMipSize( int size, int level ) {
 	return size;
 }
 
-static bool R_ModernGLExecutor_AttachHiZReductionMip( const renderGraphResourceHandle_t &sceneHiZ, int mipLevel ) {
+static unsigned int rg_modernGLExecutorHiZValidatedRevision = 0;
+static GLuint rg_modernGLExecutorHiZValidatedTexture = 0;
+static int rg_modernGLExecutorHiZValidatedLevels = 0;
+
+static bool R_ModernGLExecutor_AttachHiZReductionMip( const renderGraphResourceHandle_t &sceneHiZ, int mipLevel, bool validateCompleteness = true ) {
 	if ( rg_modernGLExecutorHiZFBO == 0 || sceneHiZ.texture == 0 || sceneHiZ.target != GL_TEXTURE_2D ) {
 		return false;
 	}
 	if ( rg_modernGLExecutorLowOverheadReady && glNamedFramebufferTexture != NULL && glNamedFramebufferDrawBuffer != NULL && glNamedFramebufferReadBuffer != NULL && glCheckNamedFramebufferStatus != NULL ) {
 		glNamedFramebufferTexture( rg_modernGLExecutorHiZFBO, GL_DEPTH_ATTACHMENT, sceneHiZ.texture, mipLevel );
-		glNamedFramebufferDrawBuffer( rg_modernGLExecutorHiZFBO, GL_NONE );
-		glNamedFramebufferReadBuffer( rg_modernGLExecutorHiZFBO, GL_NONE );
-		return glCheckNamedFramebufferStatus( rg_modernGLExecutorHiZFBO, GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE;
+		if ( validateCompleteness ) {
+			glNamedFramebufferDrawBuffer( rg_modernGLExecutorHiZFBO, GL_NONE );
+			glNamedFramebufferReadBuffer( rg_modernGLExecutorHiZFBO, GL_NONE );
+			return glCheckNamedFramebufferStatus( rg_modernGLExecutorHiZFBO, GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE;
+		}
+		return true;
 	}
 	if ( glFramebufferTexture2D == NULL || glCheckFramebufferStatus == NULL ) {
 		return false;
 	}
 	R_GLStateCache().BindFramebuffer( GL_FRAMEBUFFER, rg_modernGLExecutorHiZFBO );
 	glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneHiZ.texture, mipLevel );
-	glDrawBuffer( GL_NONE );
-	glReadBuffer( GL_NONE );
-	return glCheckFramebufferStatus( GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE;
+	if ( validateCompleteness ) {
+		glDrawBuffer( GL_NONE );
+		glReadBuffer( GL_NONE );
+		return glCheckFramebufferStatus( GL_FRAMEBUFFER ) == GL_FRAMEBUFFER_COMPLETE;
+	}
+	return true;
 }
 
 static void R_ModernGLExecutor_DetachHiZReductionMip( void ) {
@@ -6050,20 +6060,38 @@ static void R_ModernGLExecutor_BuildHiZPyramid( modernGLExecutorStats_t &stats )
 	if ( rg_modernGLExecutorHiZReduceTextureLocation >= 0 ) {
 		glUniform1i( rg_modernGLExecutorHiZReduceTextureLocation, 0 );
 	}
+	if ( rg_modernGLExecutorHiZReduceSourceMipLocation >= 0 ) {
+		// Sampling is pinned to BASE_LEVEL == MAX_LEVEL == (level - 1) below to avoid
+		// a GL rendering feedback loop against the attached mip `level`; texelFetch
+		// lod 0 therefore addresses `level - 1`.
+		glUniform1i( rg_modernGLExecutorHiZReduceSourceMipLocation, 0 );
+	}
+	const unsigned int allocRev = R_RenderGraphResources_AllocationRevision();
+	const bool needValidate = ( rg_modernGLExecutorHiZValidatedRevision != allocRev )
+		|| ( rg_modernGLExecutorHiZValidatedTexture != sceneHiZ->texture )
+		|| ( rg_modernGLExecutorHiZValidatedLevels != sceneHiZ->mipLevels );
 	for ( int level = 1; level < sceneHiZ->mipLevels; ++level ) {
 		const int mipWidth = R_ModernGLExecutor_HiZMipSize( sceneHiZ->width, level );
 		const int mipHeight = R_ModernGLExecutor_HiZMipSize( sceneHiZ->height, level );
-		if ( !R_ModernGLExecutor_AttachHiZReductionMip( *sceneHiZ, level ) ) {
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, level - 1 );
+		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, level - 1 );
+		if ( !R_ModernGLExecutor_AttachHiZReductionMip( *sceneHiZ, level, needValidate ) ) {
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0 );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, Max( 0, sceneHiZ->mipLevels - 1 ) );
 			R_ModernGLExecutor_DetachHiZReductionMip();
 			R_ModernGLExecutor_RestoreAfterHiZBuild( stats, "modern visibility hiz build failed" );
 			return;
 		}
 		R_GLStateCache().BindFramebuffer( GL_FRAMEBUFFER, rg_modernGLExecutorHiZFBO );
 		R_GLStateCache().SetViewport( 0, 0, mipWidth, mipHeight );
-		if ( rg_modernGLExecutorHiZReduceSourceMipLocation >= 0 ) {
-			glUniform1i( rg_modernGLExecutorHiZReduceSourceMipLocation, level - 1 );
-		}
 		glDrawArrays( GL_TRIANGLE_STRIP, 0, 4 );
+	}
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_BASE_LEVEL, 0 );
+	glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, Max( 0, sceneHiZ->mipLevels - 1 ) );
+	if ( needValidate ) {
+		rg_modernGLExecutorHiZValidatedRevision = allocRev;
+		rg_modernGLExecutorHiZValidatedTexture = sceneHiZ->texture;
+		rg_modernGLExecutorHiZValidatedLevels = sceneHiZ->mipLevels;
 	}
 	R_ModernGLExecutor_DetachHiZReductionMip();
 	R_ModernGLExecutor_RestoreAfterHiZBuild( stats, "modern visibility hiz build" );

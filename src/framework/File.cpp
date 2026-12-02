@@ -329,6 +329,10 @@ int idFile::VPrintf( const char *fmt, va_list args ) {
 	int length;
 
 	length = idStr::vsnPrintf( buf, MAX_PRINT_MSG-1, fmt, args );
+	if ( length < 0 ) {
+		buf[MAX_PRINT_MSG - 1] = '\0';
+		length = idStr::Length( buf );
+	}
 	return Write( buf, length );
 }
 

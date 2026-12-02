@@ -180,6 +180,23 @@ int idGLStateCache::TextureTargetSlot( GLenum target ) const {
 }
 
 static bool R_GLStateCache_TextureTargetSupported( GLenum target ) {
+	if ( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES ) {
+		switch ( target ) {
+		case GL_TEXTURE_1D:
+		case GL_TEXTURE_1D_ARRAY:
+		case GL_TEXTURE_RECTANGLE:
+			return false;
+		case GL_TEXTURE_2D_MULTISAMPLE:
+			return glConfig.backendCaps.glVersion >= 3.1f;
+		case GL_TEXTURE_BUFFER:
+		case GL_TEXTURE_2D_MULTISAMPLE_ARRAY:
+			return glConfig.backendCaps.glVersion >= 3.2f;
+		case GL_TEXTURE_CUBE_MAP_ARRAY:
+			return glConfig.backendCaps.glVersion >= 3.2f || GLEW_ARB_texture_cube_map_array;
+		default:
+			return true;
+		}
+	}
 	if ( target == GL_TEXTURE_CUBE_MAP_ARRAY ) {
 		return glConfig.backendCaps.glVersion >= 4.0f || GLEW_ARB_texture_cube_map_array;
 	}

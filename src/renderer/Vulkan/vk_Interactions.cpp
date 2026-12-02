@@ -353,6 +353,10 @@ typedef struct vkInterPass_s {
 	bool				shadowActive;		// a shadow pipeline is bound
 	const vkShadowLightState_t *shadowState;	// current light's shadow state (shadowActive only)
 	const vkShadowPassState_t *shadowPassState;	// active LOCAL/GLOBAL resource state
+	vkPointShadowBlock_t cachedPointShadowBlock;	// light-constant point shadow params cached per light pass
+	vkShadowBlock_t		cachedProjectedShadowBlock;	// light-constant projected shadow params cached per light pass
+	int					cachedProjectedCascadeCount;
+	bool				cachedShadowBlockValid;
 	int					shadowSliceOffset;	// ring offset of the current space's shadow block, -1 = unset
 	int					shadowLightCount;
 	int					shadowDrawCount;
@@ -3973,22 +3977,17 @@ static void VK_Inter_MomentParams( float params[ 4 ], const float opaqueFilterRa
 	params[ 3 ] = radius >= 0.0f ? radius : opaqueFilterRadius;
 }
 
-static int VK_Inter_WriteShadowSlice( const viewEntity_t *space ) {
+static void VK_Inter_PrepareShadowBlockTemplate( void ) {
+	interPass.cachedShadowBlockValid = false;
 	const vkShadowLightState_t *state = interPass.shadowState;
 	const vkShadowPassState_t *passState = interPass.shadowPassState;
-	if ( state == NULL || passState == NULL || space == NULL ) {
-		return -1;
+	if ( state == NULL || passState == NULL ) {
+		return;
 	}
 
 	if ( state->pointLight ) {
-		vkPointShadowBlock_t pointBlock;
+		vkPointShadowBlock_t &pointBlock = interPass.cachedPointShadowBlock;
 		memset( &pointBlock, 0, sizeof( pointBlock ) );
-		const float *m = space->modelMatrix;
-		for ( int i = 0 ; i < 4 ; i++ ) {
-			pointBlock.modelRow0[ i ] = m[ i * 4 + 0 ];
-			pointBlock.modelRow1[ i ] = m[ i * 4 + 1 ];
-			pointBlock.modelRow2[ i ] = m[ i * 4 + 2 ];
-		}
 		pointBlock.lightOriginFar[ 0 ] = state->pointLightOrigin[ 0 ];
 		pointBlock.lightOriginFar[ 1 ] = state->pointLightOrigin[ 1 ];
 		pointBlock.lightOriginFar[ 2 ] = state->pointLightOrigin[ 2 ];
@@ -4012,36 +4011,16 @@ static int VK_Inter_WriteShadowSlice( const viewEntity_t *space ) {
 			memcpy( pointBlock.momentRect, passState->momentAtlas, sizeof( pointBlock.momentRect ) );
 			VK_Inter_MomentParams( pointBlock.momentParams, pointBlock.filterParams[ 0 ] );
 		}
-		return VK_Exec_ShadowUniformAlloc( &pointBlock,
-				sizeof( pointBlock ) );
+		interPass.cachedShadowBlockValid = true;
+		return;
 	}
 
-	vkShadowBlock_t block;
+	vkShadowBlock_t &block = interPass.cachedProjectedShadowBlock;
 	memset( &block, 0, sizeof( block ) );
-	const shadowMapProjectedLightState_t &projected =
-			state->projectedState;
+	const shadowMapProjectedLightState_t &projected = state->projectedState;
 	const int cascadeCount = idMath::ClampInt( 1,
 			SHADOWMAP_PROJECTED_MAX_CASCADES, projected.cascadeCount );
-	for ( int cascadeIndex = 0 ; cascadeIndex < cascadeCount ;
-			cascadeIndex++ ) {
-		idPlane localPlane;
-		R_GlobalPlaneToLocal( space->modelMatrix,
-				projected.clipPlanes[ cascadeIndex ][ 0 ], localPlane );
-		memcpy( block.shadowRow0[ cascadeIndex ],
-				localPlane.ToFloatPtr(), sizeof( block.shadowRow0[ 0 ] ) );
-		R_GlobalPlaneToLocal( space->modelMatrix,
-				projected.clipPlanes[ cascadeIndex ][ 1 ], localPlane );
-		memcpy( block.shadowRow1[ cascadeIndex ],
-				localPlane.ToFloatPtr(), sizeof( block.shadowRow1[ 0 ] ) );
-		R_GlobalPlaneToLocal( space->modelMatrix,
-				projected.clipPlanes[ cascadeIndex ][ 2 ], localPlane );
-		memcpy( block.shadowRow2[ cascadeIndex ],
-				localPlane.ToFloatPtr(), sizeof( block.shadowRow2[ 0 ] ) );
-		R_GlobalPlaneToLocal( space->modelMatrix,
-				projected.clipPlanes[ cascadeIndex ][ 3 ], localPlane );
-		memcpy( block.shadowRow3[ cascadeIndex ],
-				localPlane.ToFloatPtr(), sizeof( block.shadowRow3[ 0 ] ) );
-	}
+	interPass.cachedProjectedCascadeCount = cascadeCount;
 
 	memcpy( block.atlasRects, passState->atlasRects,
 			sizeof( block.atlasRects ) );
@@ -4052,22 +4031,16 @@ static int VK_Inter_WriteShadowSlice( const viewEntity_t *space ) {
 	R_ShadowMapProjectedTexelDepthSteps( projected, block.texelDepthStep );
 	const float normalOffsetScale =
 			Max( 0.0f, r_shadowMapNormalOffsetScale.GetFloat() );
+	const bool distantNormalOffsetDepth = r_shadowMapDistantNormalOffsetDepth.GetBool();
 	for ( int cascadeIndex = 0 ;
 			cascadeIndex < SHADOWMAP_PROJECTED_MAX_CASCADES ;
 			cascadeIndex++ ) {
 		// < 0: per unit of the receiver's light depth (interaction_shadow.vert)
 		block.normalOffsetWorld[ cascadeIndex ] =
 				R_ShadowMapProjectedNormalOffsetWorld( projected, cascadeIndex,
-				normalOffsetScale, r_shadowMapDistantNormalOffsetDepth.GetBool() );
+				normalOffsetScale, distantNormalOffsetDepth );
 	}
 
-	// Column-major matrix row 2 negated, so dot(localPosition,row) is the
-	// positive eye-space depth used by the shared cascade selection policy.
-	const float *modelView = space->modelViewMatrix;
-	block.viewDepthRow[ 0 ] = -modelView[ 2 ];
-	block.viewDepthRow[ 1 ] = -modelView[ 6 ];
-	block.viewDepthRow[ 2 ] = -modelView[ 10 ];
-	block.viewDepthRow[ 3 ] = -modelView[ 14 ];
 	block.biasParams[ 0 ] = r_shadowMapBias.GetFloat();
 	block.biasParams[ 1 ] = r_shadowMapNormalBias.GetFloat();
 	block.biasParams[ 2 ] = idMath::ClampFloat( 0.0f, 0.5f,
@@ -4108,6 +4081,62 @@ static int VK_Inter_WriteShadowSlice( const viewEntity_t *space ) {
 		memcpy( block.momentAtlas, passState->momentAtlas, sizeof( block.momentAtlas ) );
 		VK_Inter_MomentParams( block.momentParams, filterSettings.filterRadius );
 	}
+	interPass.cachedShadowBlockValid = true;
+}
+
+static int VK_Inter_WriteShadowSlice( const viewEntity_t *space ) {
+	const vkShadowLightState_t *state = interPass.shadowState;
+	const vkShadowPassState_t *passState = interPass.shadowPassState;
+	if ( state == NULL || passState == NULL || space == NULL ) {
+		return -1;
+	}
+	if ( !interPass.cachedShadowBlockValid ) {
+		VK_Inter_PrepareShadowBlockTemplate();
+	}
+
+	if ( state->pointLight ) {
+		vkPointShadowBlock_t pointBlock = interPass.cachedPointShadowBlock;
+		const float *m = space->modelMatrix;
+		for ( int i = 0 ; i < 4 ; i++ ) {
+			pointBlock.modelRow0[ i ] = m[ i * 4 + 0 ];
+			pointBlock.modelRow1[ i ] = m[ i * 4 + 1 ];
+			pointBlock.modelRow2[ i ] = m[ i * 4 + 2 ];
+		}
+		return VK_Exec_ShadowUniformAlloc( &pointBlock,
+				sizeof( pointBlock ) );
+	}
+
+	vkShadowBlock_t block = interPass.cachedProjectedShadowBlock;
+	const shadowMapProjectedLightState_t &projected = state->projectedState;
+	const int cascadeCount = interPass.cachedProjectedCascadeCount;
+	for ( int cascadeIndex = 0 ; cascadeIndex < cascadeCount ;
+			cascadeIndex++ ) {
+		idPlane localPlane;
+		R_GlobalPlaneToLocal( space->modelMatrix,
+				projected.clipPlanes[ cascadeIndex ][ 0 ], localPlane );
+		memcpy( block.shadowRow0[ cascadeIndex ],
+				localPlane.ToFloatPtr(), sizeof( block.shadowRow0[ 0 ] ) );
+		R_GlobalPlaneToLocal( space->modelMatrix,
+				projected.clipPlanes[ cascadeIndex ][ 1 ], localPlane );
+		memcpy( block.shadowRow1[ cascadeIndex ],
+				localPlane.ToFloatPtr(), sizeof( block.shadowRow1[ 0 ] ) );
+		R_GlobalPlaneToLocal( space->modelMatrix,
+				projected.clipPlanes[ cascadeIndex ][ 2 ], localPlane );
+		memcpy( block.shadowRow2[ cascadeIndex ],
+				localPlane.ToFloatPtr(), sizeof( block.shadowRow2[ 0 ] ) );
+		R_GlobalPlaneToLocal( space->modelMatrix,
+				projected.clipPlanes[ cascadeIndex ][ 3 ], localPlane );
+		memcpy( block.shadowRow3[ cascadeIndex ],
+				localPlane.ToFloatPtr(), sizeof( block.shadowRow3[ 0 ] ) );
+	}
+
+	// Column-major matrix row 2 negated, so dot(localPosition,row) is the
+	// positive eye-space depth used by the shared cascade selection policy.
+	const float *modelView = space->modelViewMatrix;
+	block.viewDepthRow[ 0 ] = -modelView[ 2 ];
+	block.viewDepthRow[ 1 ] = -modelView[ 6 ];
+	block.viewDepthRow[ 2 ] = -modelView[ 10 ];
+	block.viewDepthRow[ 3 ] = -modelView[ 14 ];
 
 	return VK_Exec_ShadowUniformAlloc( &block, sizeof( block ) );
 }
@@ -4159,6 +4188,7 @@ static void VK_Inter_SelectShadowMode( const vkShadowLightState_t *state,
 	interPass.shadowActive = wantMode != 0;
 	interPass.shadowState = state;
 	interPass.shadowPassState = passState;
+	interPass.cachedShadowBlockValid = false;
 	// A projected pass binds the view's atlas, or its own resident tile when
 	// the shadow pass left it to be read where it lives.
 	interPass.shadowSet = ( wantMode == 2 ) ? passState->pointSet
@@ -4167,6 +4197,7 @@ static void VK_Inter_SelectShadowMode( const vkShadowLightState_t *state,
 	if ( interPass.shadowActive ) {
 		interPass.currentSpace = NULL;
 		interPass.shadowSliceOffset = -1;
+		VK_Inter_PrepareShadowBlockTemplate();
 	}
 }
 

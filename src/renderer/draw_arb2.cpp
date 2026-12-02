@@ -3699,6 +3699,7 @@ static shadowMapLightHistory_t *RB_ShadowMapFindLightHistory( const int lightInd
 		return NULL;
 	}
 	shadowMapLightHistory_t *oldest = &g_shadowMapLightHistory[0];
+	shadowMapLightHistory_t *firstFree = NULL;
 	for ( int i = 0; i < SHADOWMAP_LIGHT_HISTORY_SLOTS; i++ ) {
 		shadowMapLightHistory_t *history = &g_shadowMapLightHistory[i];
 		if ( history->valid && history->renderWorld == g_shadowMapCacheRenderWorld
@@ -3706,12 +3707,17 @@ static shadowMapLightHistory_t *RB_ShadowMapFindLightHistory( const int lightInd
 			return history;
 		}
 		if ( !history->valid ) {
-			oldest = history;
-			break;
+			if ( firstFree == NULL ) {
+				firstFree = history;
+			}
+			continue;
 		}
 		if ( history->lastTouchedFrame < oldest->lastTouchedFrame ) {
 			oldest = history;
 		}
+	}
+	if ( firstFree != NULL ) {
+		oldest = firstFree;
 	}
 	memset( oldest, 0, sizeof( *oldest ) );
 	oldest->valid = true;
@@ -18110,17 +18116,57 @@ static void RB_SetARBProgramFailure( progDef_t &prog, const char *reason, int er
 	idStr::Copynz( prog.failureReason, reason ? reason : "unknown failure", sizeof( prog.failureReason ) );
 }
 
+static const int ARB_PROG_LOOKUP_SIZE = 512;
+static const int ARB_PROG_LOOKUP_MASK = ARB_PROG_LOOKUP_SIZE - 1;
+static int16_t g_arbProgLookupSlot[ARB_PROG_LOOKUP_SIZE];
+static bool g_arbProgLookupBuilt = false;
+
+static ID_INLINE unsigned int RB_ARBProgramLookupHash( GLenum target, GLuint ident ) {
+	return ( ( static_cast<unsigned int>( ident ) * 2654435761u ) ^ ( static_cast<unsigned int>( target ) * 40503u ) ) & ARB_PROG_LOOKUP_MASK;
+}
+
+static void RB_InvalidateARBProgramLookup( void ) {
+	g_arbProgLookupBuilt = false;
+}
+
+static void RB_RebuildARBProgramLookup( void ) {
+	for ( int s = 0; s < ARB_PROG_LOOKUP_SIZE; ++s ) {
+		g_arbProgLookupSlot[s] = -1;
+	}
+	for ( int i = 0; i < MAX_GLPROGS && progs[i].name[0]; ++i ) {
+		if ( progs[i].ident == 0 ) {
+			continue;
+		}
+		unsigned int slot = RB_ARBProgramLookupHash( progs[i].target, progs[i].ident );
+		for ( int probe = 0; probe < ARB_PROG_LOOKUP_SIZE; ++probe ) {
+			if ( g_arbProgLookupSlot[slot] < 0 ) {
+				g_arbProgLookupSlot[slot] = static_cast<int16_t>( i );
+				break;
+			}
+			slot = ( slot + 1u ) & ARB_PROG_LOOKUP_MASK;
+		}
+	}
+	g_arbProgLookupBuilt = true;
+}
+
 static progDef_t *RB_FindARBProgramRecord( GLenum target, GLuint ident ) {
 	if ( ident == 0 ) {
 		return NULL;
 	}
-
-	for ( int i = 0; i < MAX_GLPROGS && progs[i].name[0]; i++ ) {
-		if ( progs[i].target == target && progs[i].ident == ident ) {
-			return &progs[i];
-		}
+	if ( !g_arbProgLookupBuilt ) {
+		RB_RebuildARBProgramLookup();
 	}
-
+	unsigned int slot = RB_ARBProgramLookupHash( target, ident );
+	for ( int probe = 0; probe < ARB_PROG_LOOKUP_SIZE; ++probe ) {
+		const int idx = g_arbProgLookupSlot[slot];
+		if ( idx < 0 ) {
+			return NULL;
+		}
+		if ( progs[idx].target == target && progs[idx].ident == ident ) {
+			return &progs[idx];
+		}
+		slot = ( slot + 1u ) & ARB_PROG_LOOKUP_MASK;
+	}
 	return NULL;
 }
 
@@ -18681,8 +18727,10 @@ int R_FindARBProgram( GLenum target, const char *program ) {
 	progs[i].target = target;
 	idStr::Copynz( progs[i].name, program, sizeof( progs[i].name ) );
 	RB_ResetARBProgramStatus( progs[i] );
+	RB_InvalidateARBProgramLookup();
 
 	R_LoadARBProgram( i );
+	RB_InvalidateARBProgramLookup();
 
 	return progs[i].ident;
 }
@@ -18712,6 +18760,7 @@ void R_ReloadARBPrograms_f( const idCmdArgs &args ) {
 	for ( i = 0 ; progs[i].name[0] ; i++ ) {
 		R_LoadARBProgram( i );
 	}
+	RB_InvalidateARBProgramLookup();
 	RB_RecordCurrentInteractionSelectionBreadcrumb();
 	RB_ErrorIfDriverRequiredSimpleInteractionFailed();
 	R_ReloadGLSLPrograms_f( args );

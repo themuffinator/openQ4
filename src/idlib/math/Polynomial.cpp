@@ -137,8 +137,7 @@ int idPolynomial::GetRoots( float *roots ) const {
 
 	for ( num = i = 0; i < degree; i++ ) {
 		if ( complexRoots[i].i == 0.0f ) {
-			roots[i] = complexRoots[i].r;
-			num++;
+			roots[num++] = complexRoots[i].r;
 		}
 	}
 	return num;

@@ -853,12 +853,17 @@ idWindow::idWindow(idDeviceContext *d, idUserInterfaceLocal *ui) {
 	CommonInit();
 }
 
+static idWindow *s_lastEval = NULL;
+
 /*
 ================
 idWindow::CleanUp
 ================
 */
 void idWindow::CleanUp() {
+	if ( s_lastEval == this ) {
+		s_lastEval = NULL;
+	}
 	if ( gui != NULL ) {
 		idWindow *desktop = gui->GetDesktop();
 		if ( desktop != NULL && desktop != this ) {
@@ -896,6 +901,9 @@ idWindow::~idWindow
 ================
 */
 idWindow::~idWindow() {
+	if ( s_lastEval == this ) {
+		s_lastEval = NULL;
+	}
 	UI_LegacyObservationDestroyed(this);
 	CleanUp();
 }
@@ -1912,14 +1920,13 @@ idWindow::EvalRegs
 */
 float idWindow::EvalRegs(int test, bool force) {
 	static float regs[MAX_EXPRESSION_REGISTERS];
-	static idWindow *lastEval = NULL;
-	UI_LegacyObservationCache(this,&lastEval);
+	UI_LegacyObservationCache(this,&s_lastEval);
 
-	if (!force && test >= 0 && test < MAX_EXPRESSION_REGISTERS && lastEval == this) {
+	if (!force && test >= 0 && test < MAX_EXPRESSION_REGISTERS && s_lastEval == this) {
 		return regs[test];
 	}
 
-	lastEval = this;
+	s_lastEval = this;
 
 	if (expressionRegisters.Num()) {
 		regList.SetToRegs(regs);

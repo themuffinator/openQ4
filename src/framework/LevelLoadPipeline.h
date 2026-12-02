@@ -24,6 +24,7 @@ version.
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 class idFile;
@@ -225,6 +226,7 @@ private:
 	idLevelLoadPipelineConfig currentConfig;
 	std::uint64_t generation;
 	std::vector<std::unique_ptr<Item> > items;
+	std::unordered_map<std::string, std::vector<std::size_t> > itemIndicesByPath;
 	std::vector<idFile *> rejectedOpenFiles;
 	std::unique_ptr<idJobList> jobList;
 	idLevelLoadReadFunction readFunction;

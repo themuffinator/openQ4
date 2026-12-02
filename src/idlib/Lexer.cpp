@@ -717,9 +717,9 @@ int idLexer::ReadWhiteSpace( void ) {
 			}
 			// comments /* */
 			else if (*(idLexer::script_p+1) == '*') {
-				idLexer::script_p++;
+				const char *commentBody = idLexer::script_p + 2;
+				idLexer::script_p = commentBody;
 				while( 1 ) {
-					idLexer::script_p++;
 					if ( !*idLexer::script_p ) {
 						return 0;
 					}
@@ -727,17 +727,14 @@ int idLexer::ReadWhiteSpace( void ) {
 						idLexer::line++;
 					}
 					else if ( *idLexer::script_p == '/' ) {
-						if ( *(idLexer::script_p-1) == '*' ) {
+						if ( idLexer::script_p > commentBody && *(idLexer::script_p-1) == '*' ) {
 							break;
 						}
 						if ( *(idLexer::script_p+1) == '*' ) {
 							idLexer::Warning( "nested comment" );
 						}
 					}
-				}
-				idLexer::script_p++;
-				if ( !*idLexer::script_p ) {
-					return 0;
+					idLexer::script_p++;
 				}
 				idLexer::script_p++;
 				if ( !*idLexer::script_p ) {
@@ -1066,20 +1063,20 @@ int idLexer::ReadNumber( idToken *token ) {
 			// check for floating point exception infinite 1.#INF or indefinite 1.#IND or NaN
 			else if ( c == '#' ) {
 				c2 = 4;
-				if ( CheckString( "INF" ) ) {
+				if ( CheckString( "#INF" ) ) {
 					token->subtype |= TT_INFINITE;
 				}
-				else if ( CheckString( "IND" ) ) {
+				else if ( CheckString( "#IND" ) ) {
 					token->subtype |= TT_INDEFINITE;
 				}
-				else if ( CheckString( "NAN" ) ) {
+				else if ( CheckString( "#NAN" ) ) {
 					token->subtype |= TT_NAN;
 				}
-				else if ( CheckString( "QNAN" ) ) {
+				else if ( CheckString( "#QNAN" ) ) {
 					token->subtype |= TT_NAN;
 					c2++;
 				}
-				else if ( CheckString( "SNAN" ) ) {
+				else if ( CheckString( "#SNAN" ) ) {
 					token->subtype |= TT_NAN;
 					c2++;
 				}

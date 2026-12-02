@@ -22,12 +22,13 @@ rvIconManager*	iconManager = &iconManagerLocal;
 */
 
 void rvIconManager::AddIcon( int clientNum, const char* iconName ) {
-	assert( gameLocal.GetLocalPlayer() );
-
 	idPlayer* player = gameLocal.GetLocalPlayer();
-  
-  	icons[ clientNum ].Append( rvPair<rvIcon*, int>(new rvIcon(), gameLocal.time + ICON_STAY_TIME) );
-  	icons[ clientNum ][ icons[ clientNum ].Num() - 1 ].First()->CreateIcon( player->spawnArgs.GetString( iconName ), (clientNum == gameLocal.localClientNum ? gameLocal.localClientNum + 1 : 0) );
+	if ( player == NULL || clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return;
+	}
+
+	icons[ clientNum ].Append( rvPair<rvIcon*, int>(new rvIcon(), gameLocal.time + ICON_STAY_TIME) );
+	icons[ clientNum ][ icons[ clientNum ].Num() - 1 ].First()->CreateIcon( player->spawnArgs.GetString( iconName ), (clientNum == gameLocal.localClientNum ? gameLocal.localClientNum + 1 : 0) );
 }
 
 void rvIconManager::UpdateIcons( void ) {
@@ -110,8 +111,10 @@ void rvIconManager::UpdateTeamIcons( void ) {
 	bool spectating = localPlayer->spectating;
 
 	if( localPlayer->spectating ) { 
-		idPlayer* spec = (idPlayer*)gameLocal.entities[ localPlayer->spectator ];
-		if( spec ) {
+		idEntity* specEnt = ( localPlayer->spectator >= 0 && localPlayer->spectator < MAX_CLIENTS )
+			? gameLocal.entities[ localPlayer->spectator ] : NULL;
+		if( specEnt && specEnt->IsType( idPlayer::GetClassType() ) ) {
+			idPlayer* spec = static_cast<idPlayer*>( specEnt );
 			localTeam = spec->team;
 			localPlayer = spec;
 		} else {
@@ -147,8 +150,12 @@ void rvIconManager::UpdateTeamIcons( void ) {
 }
 
 void rvIconManager::UpdateChatIcons( void ) {
+	idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+	if ( localPlayer == NULL || localPlayer->GetRenderView() == NULL ) {
+		return;
+	}
 
-	int localInst = gameLocal.GetLocalPlayer()->GetInstance();
+	int localInst = localPlayer->GetInstance();
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		if ( gameLocal.localClientNum == i ) {
 			continue;
@@ -200,7 +207,11 @@ void rvIconManager::Shutdown( void ) {
 
 	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 		for ( j = 0; j < icons[ i ].Num(); j++ ) {
-			icons[ i ][ j ].First()->FreeIcon();
+			rvIcon *icon = icons[ i ][ j ].First();
+			if ( icon != NULL ) {
+				icon->FreeIcon();
+				delete icon;
+			}
 		}
 		icons[ i ].Clear();
 		teamIcons[ i ].FreeIcon();

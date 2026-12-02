@@ -5094,9 +5094,39 @@ void idPhysics_AF::AuxiliaryForces( float timeStep ) {
 		return;
 	}
 
+	// Stack-or-heap aligned-16 scratch helper so wedged ragdolls with high contact
+	// counts cannot overflow the thread stack.
+	struct ScopedAFAligned16 {
+		void *heapPtr;
+		void *ptr;
+		ScopedAFAligned16( void *stackBuf, size_t stackBytes, size_t neededBytes ) : heapPtr( NULL ), ptr( stackBuf ) {
+			if ( neededBytes > stackBytes ) {
+				heapPtr = Mem_Alloc16( neededBytes );
+				ptr = heapPtr;
+			}
+		}
+		~ScopedAFAligned16() {
+			if ( heapPtr != NULL ) {
+				Mem_Free16( heapPtr );
+			}
+		}
+	};
+
+	const size_t forceBytes = static_cast<size_t>( bodies.Num() ) * static_cast<size_t>( numAuxConstraints ) * 8 * sizeof( float );
+	const size_t indexBytes = static_cast<size_t>( bodies.Num() ) * static_cast<size_t>( numAuxConstraints ) * sizeof( int );
+	const int jmkCols = ( numAuxConstraints + 3 ) & ~3;
+	const size_t jmkBytes = static_cast<size_t>( numAuxConstraints ) * static_cast<size_t>( jmkCols ) * sizeof( float );
+
+	alignas( 16 ) byte stackForceBuf[ 16384 ];
+	alignas( 16 ) byte stackIndexBuf[ 4096 ];
+	alignas( 16 ) byte stackJmkBuf[ 16384 ];
+	ScopedAFAligned16 forceScratch( stackForceBuf, sizeof( stackForceBuf ), forceBytes );
+	ScopedAFAligned16 indexScratch( stackIndexBuf, sizeof( stackIndexBuf ), indexBytes );
+	ScopedAFAligned16 jmkScratch( stackJmkBuf, sizeof( stackJmkBuf ), jmkBytes );
+
 	// allocate memory to store the body response to auxiliary constraint forces
-	forcePtr = (float *) _alloca16( bodies.Num() * numAuxConstraints * 8 * sizeof( float ) );
-	index = (int *) _alloca16( bodies.Num() * numAuxConstraints * sizeof( int ) );
+	forcePtr = static_cast<float *>( forceScratch.ptr );
+	index = static_cast<int *>( indexScratch.ptr );
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		body = bodies[i];
 		body->response = forcePtr;
@@ -5142,7 +5172,7 @@ void idPhysics_AF::AuxiliaryForces( float timeStep ) {
 	}
 
 	// NOTE: the rows are 16 byte padded
-	jmk.SetData( numAuxConstraints, ((numAuxConstraints+3)&~3), MATX_ALLOCA( numAuxConstraints * ((numAuxConstraints+3)&~3) ) );
+	jmk.SetData( numAuxConstraints, jmkCols, static_cast<float *>( jmkScratch.ptr ) );
 	tmp.SetData( 6, VECX_ALLOCA( 6 ) );
 
 	// create constraint matrix for auxiliary constraints using a mass matrix adjusted for the primary constraints

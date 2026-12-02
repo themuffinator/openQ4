@@ -1709,6 +1709,7 @@ private:
 	int						AddUnique( const char *name, idStrList &list, idHashIndex &hashIndex ) const;
 	void					GetExtensionList( const char *extension, idStrList &extensionList ) const;
 	int						GetFileList( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, bool fullRelativePath, const char* gamedir = NULL );
+	void					GetFileListLooseTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir );
 
 	int						GetFileListTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir = NULL );
 	pack_t *				LoadZipFile( const char *zipfile );
@@ -2014,16 +2015,20 @@ bool idFileSystemLocal::LooseDirectoryMissing( const directory_t *dir, const cha
 		return false;
 	}
 	// the search root, then each directory segment of the relative path
-	std::string osPath( dir->path.c_str() );
+	thread_local std::string osPath;
+	thread_local std::string key;
+	osPath.assign( dir->path.c_str(), static_cast<size_t>( dir->path.Length() ) );
 	while ( !osPath.empty() && ( osPath.back() == '/' || osPath.back() == '\\' ) ) {
 		osPath.pop_back();
 	}
 	if ( dir->gamedir.Length() > 0 ) {
 		osPath += PATHSEPERATOR_CHAR;
-		osPath += dir->gamedir.c_str();
+		osPath.append( dir->gamedir.c_str(), static_cast<size_t>( dir->gamedir.Length() ) );
 	}
-	std::string key;
-	key.reserve( osPath.size() + 64 );
+	key.clear();
+	if ( key.capacity() < osPath.size() + 64 ) {
+		key.reserve( osPath.size() + 64 );
+	}
 	FS_AppendLooseDirectoryKey( key, osPath.c_str(), osPath.size() );
 
 	std::lock_guard<std::mutex> lock( looseDirectoryLock );
@@ -3173,13 +3178,14 @@ int idFileSystemLocal::ReadFileStamped( const char *relativePath, void **buffer,
 	loadCount++;
 	loadStack++;
 
-	buf = (byte *)Mem_ClearedAlloc(len+1);
+	buf = (byte *)Mem_Alloc( len + 1 );
 	*buffer = buf;
 
-	f->Read( buf, len );
+	const int readLen = f->Read( buf, len );
+	const int zeroStart = ( readLen > 0 && readLen <= len ) ? readLen : 0;
 
-	// guarantee that it will have a trailing 0 for string operations
-	buf[len] = 0;
+	// guarantee zero-fill on short reads and trailing 0 for string operations
+	memset( buf + zeroStart, 0, static_cast<size_t>( len - zeroStart + 1 ) );
 	CloseFile( f );
 
 	// if we are journalling and it is a config file, write it to the journal file
@@ -3614,6 +3620,11 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 			zipIndexValid = false;
 			break;
 		}
+		if ( file_info.size_filename >= sizeof( filename_inzip ) ) {
+			common->Warning( "File %d in pk4 '%s' has an overlong filename (%lu bytes)", i, zipfile, file_info.size_filename );
+			zipIndexValid = false;
+			break;
+		}
 		if ( file_info.uncompressed_size > static_cast<unsigned long>( idMath::INT_MAX ) ) {
 			common->Warning( "File %d in pk4 '%s' is too large for the legacy file interface", i, zipfile );
 			zipIndexValid = false;
@@ -3835,6 +3846,9 @@ int idFileSystemLocal::GetFileList( const char *relativePath, const idStrList &e
 			}
 		} else if ( search->pack ) {
 			// look through all the pak file elements
+			if ( gamedir && gamedir[0] && !IsGameDirPack( search->pack, gamedir ) ) {
+				continue;
+			}
 
 			// exclude any extra packs if we have server paks to search
 			if ( serverPaks.Num() ) {
@@ -3935,29 +3949,161 @@ idFileList *idFileSystemLocal::ListFiles( const char *relativePath, const char *
 
 /*
 ===============
+idFileSystemLocal::GetFileListLooseTree
+===============
+*/
+void idFileSystemLocal::GetFileListLooseTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir ) {
+	idStrList folders( 32 );
+	idHashIndex folderHashIndex( 256, 32 );
+	idStr work;
+
+	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
+		if ( !search->dir ) {
+			continue;
+		}
+		if ( gamedir && gamedir[0] && search->dir->gamedir != gamedir ) {
+			continue;
+		}
+		idStrList sysFiles;
+		const idStr netpath = BuildOSPath( search->dir->path, search->dir->gamedir, relativePath );
+		ListOSFiles( netpath, "/", sysFiles );
+		sysFiles.Remove( "." );
+		sysFiles.Remove( ".." );
+		for ( int j = 0; j < sysFiles.Num(); j++ ) {
+			work = relativePath;
+			work += "/";
+			work += sysFiles[j];
+			AddUnique( work, folders, folderHashIndex );
+		}
+	}
+
+	for ( int i = 0; i < folders.Num(); i++ ) {
+		if ( folders[i][0] == '.' || folders[i].Icmp( relativePath ) == 0 ) {
+			continue;
+		}
+		GetFileListLooseTree( folders[i], extensions, list, hashIndex, gamedir );
+	}
+
+	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
+		if ( !search->dir ) {
+			continue;
+		}
+		if ( gamedir && gamedir[0] && search->dir->gamedir != gamedir ) {
+			continue;
+		}
+		idStrList sysFiles;
+		const idStr netpath = BuildOSPath( search->dir->path, search->dir->gamedir, relativePath );
+		for ( int i = 0; i < extensions.Num(); i++ ) {
+			ListOSFiles( netpath, extensions[i], sysFiles );
+			for ( int j = 0; j < sysFiles.Num(); j++ ) {
+				work = relativePath;
+				work += "/";
+				work += sysFiles[j];
+				AddUnique( work, list, hashIndex );
+			}
+		}
+	}
+}
+
+/*
+===============
 idFileSystemLocal::GetFileListTree
 ===============
 */
 int idFileSystemLocal::GetFileListTree( const char *relativePath, const idStrList &extensions, idStrList &list, idHashIndex &hashIndex, const char* gamedir ) {
-	int i;
-	idStrList slash, folders( 128 );
-	idHashIndex folderHashIndex( 1024, 128 );
-
-	// recurse through the subdirectories
-	slash.Append( "/" );
-	GetFileList( relativePath, slash, folders, folderHashIndex, true, gamedir );
-	for ( i = 0; i < folders.Num(); i++ ) {
-		if ( folders[i][0] == '.' ) {
-			continue;
-		}
-		if ( folders[i].Icmp( relativePath ) == 0 ){
-			continue;
-		}
-		GetFileListTree( folders[i], extensions, list, hashIndex, gamedir );
+	if ( !searchPaths ) {
+		common->FatalError( "Filesystem call made without initialization\n" );
+	}
+	if ( !extensions.Num() || !relativePath ) {
+		return 0;
 	}
 
-	// list files in the current directory
-	GetFileList( relativePath, extensions, list, hashIndex, true, gamedir );
+	bool listingDirs = false;
+	for ( int i = 0; i < extensions.Num(); i++ ) {
+		if ( extensions[i][0] == '/' && extensions[i][1] == '\0' ) {
+			listingDirs = true;
+			break;
+		}
+	}
+	if ( listingDirs ) {
+		int i;
+		idStrList slash, folders( 128 );
+		idHashIndex folderHashIndex( 1024, 128 );
+
+		// recurse through the subdirectories
+		slash.Append( "/" );
+		GetFileList( relativePath, slash, folders, folderHashIndex, true, gamedir );
+		for ( i = 0; i < folders.Num(); i++ ) {
+			if ( folders[i][0] == '.' ) {
+				continue;
+			}
+			if ( folders[i].Icmp( relativePath ) == 0 ) {
+				continue;
+			}
+			GetFileListTree( folders[i], extensions, list, hashIndex, gamedir );
+		}
+
+		// list files in the current directory
+		GetFileList( relativePath, extensions, list, hashIndex, true, gamedir );
+		return list.Num();
+	}
+
+	// Walk loose directories recursively without rescanning PK4 archives per subfolder.
+	GetFileListLooseTree( relativePath, extensions, list, hashIndex, gamedir );
+
+	// Scan each mounted PK4 pack once for all files under relativePath matching extensions.
+	const size_t relativePathLength = strlen( relativePath );
+	const int pathLength = relativePathLength == 0 ? 0 :
+		idLib::SizeToInt( relativePathLength + 1, "idFileSystemLocal::GetFileListTree" );
+	idStr work;
+	for ( searchpath_t *search = searchPaths; search != NULL; search = search->next ) {
+		if ( !search->pack ) {
+			continue;
+		}
+		if ( gamedir && gamedir[0] && !IsGameDirPack( search->pack, gamedir ) ) {
+			continue;
+		}
+		if ( serverPaks.Num() ) {
+			GetPackStatus( search->pack );
+			if ( search->pack->pureStatus != PURE_NEVER && !serverPaks.Find( search->pack ) ) {
+				continue;
+			}
+		}
+
+		pack_t *pak = search->pack;
+		fileInPack_t *buildBuffer = pak->buildBuffer;
+		for ( int i = 0; i < pak->numfiles; i++ ) {
+			const int length = buildBuffer[i].name.Length();
+			if ( length <= pathLength ) {
+				continue;
+			}
+			const char *name = buildBuffer[i].name.c_str();
+			if ( name[length - 1] == '/' ) {
+				continue;
+			}
+			if ( pathLength ) {
+				if ( idStr::Icmpn( name, relativePath, pathLength - 1 ) != 0 ||
+					name[pathLength - 1] != '/' || name[pathLength] == '\0' ) {
+					continue;
+				}
+			}
+
+			int j;
+			for ( j = 0; j < extensions.Num(); j++ ) {
+				if ( length >= extensions[j].Length() && extensions[j].Icmp( name + length - extensions[j].Length() ) == 0 ) {
+					break;
+				}
+			}
+			if ( j >= extensions.Num() ) {
+				continue;
+			}
+
+			work = relativePath;
+			work += "/";
+			work += name + pathLength;
+			AddUnique( work, list, hashIndex );
+		}
+	}
 
 	return list.Num();
 }

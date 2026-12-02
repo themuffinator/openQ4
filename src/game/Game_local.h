@@ -447,6 +447,8 @@ typedef enum {
 	RELIABLE_FLOOD_MODERATION,
 	// MP-17: a proof costs the server a signature check
 	RELIABLE_FLOOD_IDENTITY,
+	// stat queries trigger a full rvPlayerStat reliable reply from the server
+	RELIABLE_FLOOD_STAT,
 
 	RELIABLE_FLOOD_NUM
 } reliableFloodClass_t;
@@ -461,6 +463,7 @@ const int RELIABLE_FLOOD_EMOTE_DELAY	= 500;
 const int RELIABLE_FLOOD_MAPDB_DELAY	= 1000;
 const int RELIABLE_FLOOD_MODERATION_DELAY	= 500;
 const int RELIABLE_FLOOD_IDENTITY_DELAY	= 250;
+const int RELIABLE_FLOOD_STAT_DELAY		= 200;
 
 // "has never sent one of these".  It cannot be 0: gameLocal.time starts at 0 on
 // every map load, so a zero stamp reads as "sent just now" and swallows each

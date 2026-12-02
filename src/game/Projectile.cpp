@@ -73,6 +73,9 @@ idProjectile::idProjectile( void ) {
 	bounceCount			= 0;
 	applyRotation		= true;
 	clinging			= false;
+	lastLiquidOrigin.Zero();
+	lastLiquidContents	= 0;
+	hasLastLiquid		= false;
 	sticky				= false;
 	passThroughActors	= false;
 	maxPinDistance		= 0.0f;
@@ -194,6 +197,9 @@ idProjectile::Restore
 */
 void idProjectile::Restore( idRestoreGame *savefile ) {
 	ReadStickSettings();
+	hasLastLiquid = false;
+	lastLiquidContents = 0;
+	lastLiquidOrigin.Zero();
 	float	fset;
 	int		packedFlags;
 	idVec3	temp;
@@ -642,7 +648,14 @@ void idProjectile::Think( void ) {
 	// run physics
 	if ( thinkFlags & TH_PHYSICS ) {
 		const idVec3 previousOrigin = physicsObj.GetOrigin();
-		const int previousLiquid = gameLocal.LiquidContentsAtPoint( previousOrigin, this );
+		int previousLiquid = 0;
+		if ( !gameLocal.isClient ) {
+			if ( hasLastLiquid && previousOrigin == lastLiquidOrigin ) {
+				previousLiquid = lastLiquidContents;
+			} else {
+				previousLiquid = gameLocal.LiquidContentsAtPoint( previousOrigin, this );
+			}
+		}
 
 		// Update the velocity to match the changing speed
 		if ( updateVelocity ) {
@@ -672,13 +685,23 @@ void idProjectile::Think( void ) {
 		// The physics mask deliberately excludes liquids. Compare the endpoints of this frame's
 		// movement to find entry and exit crossings, place a splash on the actual boundary, and
 		// leave the projectile's velocity untouched.
-		const idVec3 currentOrigin = physicsObj.GetOrigin();
-		const int currentLiquid = gameLocal.LiquidContentsAtPoint( currentOrigin, this );
 		// Server only: a client reaches this through ClientPredictionThink on a straight,
 		// unclipped dead-reckoned line, so it would splash on boundaries the authoritative
 		// trajectory never crossed, and it would splash again when the server's broadcast
 		// arrived.  The broadcast is the copy that is right for everyone, including clients
 		// that are not simulating this projectile.
+		const idVec3 currentOrigin = physicsObj.GetOrigin();
+		int currentLiquid = 0;
+		if ( !gameLocal.isClient && currentOrigin == previousOrigin ) {
+			currentLiquid = previousLiquid;
+		} else if ( hasLastLiquid && currentOrigin == lastLiquidOrigin ) {
+			currentLiquid = lastLiquidContents;
+		} else {
+			currentLiquid = gameLocal.LiquidContentsAtPoint( currentOrigin, this );
+		}
+		lastLiquidOrigin = currentOrigin;
+		lastLiquidContents = currentLiquid;
+		hasLastLiquid = true;
 		if ( !gameLocal.isClient && previousLiquid != currentLiquid ) {
 			const int crossedLiquid = previousLiquid ? previousLiquid : currentLiquid;
 			const idVec3 insidePoint = currentLiquid ? currentOrigin : previousOrigin;

@@ -522,6 +522,10 @@ typedef struct viewDef_s {
 	// crossing a closed door.  This is used to avoid drawing interactions
 	// when the light is behind a closed door.
 
+	bool *				visibleAreas;
+	// Snapshot of which portal areas were flooded for this view, preserved across
+	// later subviews and safe to read on the render thread.
+
 } viewDef_t;
 
 

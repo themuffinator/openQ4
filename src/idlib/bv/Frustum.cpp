@@ -79,7 +79,7 @@ int idFrustum::PlaneSide( const idPlane &plane, const float epsilon ) const {
 	if ( min + plane[3] > epsilon ) {
 		return PLANESIDE_FRONT;
 	}
-	if ( max + plane[3] < epsilon ) {
+	if ( max + plane[3] < -epsilon ) {
 		return PLANESIDE_BACK;
 	}
 	return PLANESIDE_CROSS;
@@ -97,7 +97,7 @@ bool idFrustum::CullPoint( const idVec3 &point ) const {
 	// transform point to frustum space
 	p = ( point - origin ) * axis.Transpose();
 	// test whether or not the point is within the frustum
-	if ( p.x < dNear || p.y > dFar ) {
+	if ( p.x < dNear || p.x > dFar ) {
 		return true;
 	}
 	scale = p.x * invFar;
@@ -255,13 +255,13 @@ bool idFrustum::CullSphere( const idSphere &sphere ) const {
 
 	// test left/right planes
 	d = dFar * idMath::Fabs( center.y ) - dLeft * center.x;
-	if ( ( d * d ) > rs * ( sFar + dLeft * dLeft ) ) {
+	if ( d > 0.0f && ( d * d ) > rs * ( sFar + dLeft * dLeft ) ) {
 		return true;
 	}
 
 	// test up/down planes
 	d = dFar * idMath::Fabs( center.z ) - dUp * center.x;
-	if ( ( d * d ) > rs * ( sFar + dUp * dUp ) ) {
+	if ( d > 0.0f && ( d * d ) > rs * ( sFar + dUp * dUp ) ) {
 		return true;
 	}
 
@@ -987,7 +987,7 @@ bool idFrustum::IntersectsSphere( const idSphere &sphere ) const {
 		case VORONOI_INDEX( 1, 0, 0 ): return ( dNear - p.x < r );
 		case VORONOI_INDEX( 2, 0, 0 ): return ( p.x - dFar < r );
 		case VORONOI_INDEX( 0, 1, 0 ): d = dFar * p.y - dLeft * p.x; return ( d * d < r * r * ( dFar * dFar + dLeft * dLeft ) );
-		case VORONOI_INDEX( 0, 2, 0 ): d = -dFar * p.z - dLeft * p.x; return ( d * d < r * r * ( dFar * dFar + dLeft * dLeft ) );
+		case VORONOI_INDEX( 0, 2, 0 ): d = -dFar * p.y - dLeft * p.x; return ( d * d < r * r * ( dFar * dFar + dLeft * dLeft ) );
 		case VORONOI_INDEX( 0, 0, 1 ): d = dFar * p.z - dUp * p.x; return ( d * d < r * r * ( dFar * dFar + dUp * dUp ) );
 		case VORONOI_INDEX( 0, 0, 2 ): d = -dFar * p.z - dUp * p.x; return ( d * d < r * r * ( dFar * dFar + dUp * dUp ) );
 		default: {

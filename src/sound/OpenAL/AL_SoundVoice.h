@@ -48,9 +48,11 @@ public:
 	{
 		idSoundVoice_Base::SetPosition( p );
 
-		if( alIsSource( openalSource ) )
+		if( openalSource != 0 && ( !appliedPositionValid || appliedPosition != position ) && alIsSource( openalSource ) )
 		{
 			alSource3f( openalSource, AL_POSITION, -position.y, position.z, -position.x );
+			appliedPosition = position;
+			appliedPositionValid = true;
 		}
 	}
 
@@ -58,9 +60,11 @@ public:
 	{
 		idSoundVoice_Base::SetVelocity( v );
 
-		if( alIsSource( openalSource ) )
+		if( openalSource != 0 && ( !appliedVelocityValid || appliedVelocity != velocity ) && alIsSource( openalSource ) )
 		{
 			alSource3f( openalSource, AL_VELOCITY, -velocity.y, velocity.z, -velocity.x );
+			appliedVelocity = velocity;
+			appliedVelocityValid = true;
 		}
 	}
 
@@ -77,11 +81,14 @@ public:
 	void		SetInnerRadius( float r ) override
 	{
 		idSoundVoice_Base::SetInnerRadius( r );
-		if( alIsSource( openalSource ) )
+		const float refDistance = Max( innerRadius, 0.001f );
+		if( openalSource != 0 && ( !appliedRefDistanceValid || appliedRefDistance != refDistance ) && alIsSource( openalSource ) )
 		{
 			// Sources and authored minDistance share map units. EFX room rolloff
 			// uses this even though the engine applies dry attenuation itself.
-			alSourcef( openalSource, AL_REFERENCE_DISTANCE, Max( innerRadius, 0.001f ) );
+			alSourcef( openalSource, AL_REFERENCE_DISTANCE, refDistance );
+			appliedRefDistance = refDistance;
+			appliedRefDistanceValid = true;
 		}
 		ApplySourceRadius();
 	}
@@ -90,9 +97,11 @@ public:
 	{
 		idSoundVoice_Base::SetPitch( p );
 
-		if( alIsSource( openalSource ) )
+		if( openalSource != 0 && ( !appliedPitchValid || appliedPitch != pitch ) && alIsSource( openalSource ) )
 		{
 			alSourcef( openalSource, AL_PITCH, pitch );
+			appliedPitch = pitch;
+			appliedPitchValid = true;
 		}
 	}
 	void		SetWetLevel( float wet ) override
@@ -216,6 +225,7 @@ private:
 
 	// Adjust the voice frequency based on the new sample rate for the buffer
 	void					SetSampleRate( uint32 newSampleRate, uint32 operationSet );
+	void					InvalidateOpenALStateCache();
 	void					ResetSourceMixState();
 	void					ApplySourceRadius();
 	void					ApplyWetDryRouting();
@@ -258,6 +268,28 @@ private:
 	bool					deepRoutedQueue;		// holds one of SOUND_QUEUE_DEEP_ROUTED_VOICES until its buffers are deleted
 	float					appliedSourceRadius;	// last AL_SOURCE_RADIUS sent, -1 = none yet
 	ALuint					reverbSendSlot[2];		// effect slot each send was last attached to, 0 = none
+	bool					appliedPositionValid;
+	idVec3					appliedPosition;
+	bool					appliedVelocityValid;
+	idVec3					appliedVelocity;
+	bool					appliedRefDistanceValid;
+	float					appliedRefDistance;
+	bool					appliedPitchValid;
+	float					appliedPitch;
+	bool					appliedMixValid;
+	float					appliedGain;
+	ALuint					appliedDirectFilter;
+	float					appliedDirectFilterGain;
+	float					appliedDirectFilterGainHF;
+	ALuint					appliedSend0Slot;
+	ALuint					appliedSend0Filter;
+	float					appliedSend0Gain;
+	float					appliedSend0GainHF;
+	bool					appliedSend1Valid;
+	ALuint					appliedSend1Slot;
+	ALuint					appliedSend1Filter;
+	float					appliedSend1Gain;
+	float					appliedSend1GainHF;
 };
 
 /*

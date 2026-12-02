@@ -156,10 +156,8 @@ bool rvWeaponBlaster::UpdateAttack ( void ) {
 		// If the fire button was let go but was pressed at one point then 
 		// release the shot.
 		if ( !wsfl.attack ) {
-			idPlayer * player = gameLocal.GetLocalPlayer();
-			if( player )	{
-			
-				if( player->GuiActive())	{
+			if ( owner ) {
+				if ( owner->GuiActive() ) {
 					//make sure the player isn't looking at a gui first
 					SetState ( "Lower", 0 );
 				} else {
@@ -443,17 +441,13 @@ stateResult_t rvWeaponBlaster::State_Fire ( const stateParms_t& parms ) {
 			StopSound ( SND_CHANNEL_ITEM, false );
 			viewModel->SetShaderParm ( BLASTER_SPARM_CHARGEGLOW, 0 );
 			//don't fire if we're targeting a gui.
-			idPlayer* player;
-			player = gameLocal.GetLocalPlayer();
-
-			//make sure the player isn't looking at a gui first
-			if( player && player->GuiActive() )	{
+			if ( owner && owner->GuiActive() ) {
 				fireHeldTime = 0;
 				SetState ( "Lower", 0 );
 				return SRESULT_DONE;
 			}
 
-			if( player && !player->CanFire() )	{
+			if ( owner && !owner->CanFire() ) {
 				fireHeldTime = 0;
 				SetState ( "Idle", 4 );
 				return SRESULT_DONE;

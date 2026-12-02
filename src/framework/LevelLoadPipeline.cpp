@@ -534,6 +534,8 @@ bool idLevelLoadPipeline::Begin( const std::uint64_t newGeneration,
 		std::unique_ptr<Item> item( new Item() );
 		item->owner = this;
 		item->source = std::move( source );
+		const std::size_t itemIndex = items.size();
+		itemIndicesByPath[ item->source.normalizedPath ].push_back( itemIndex );
 		items.push_back( std::move( item ) );
 		admittedBytes += items.back()->source.sourceBytes;
 		decodedAdmissionBytes += items.back()->source.sourceBytes;
@@ -767,12 +769,16 @@ std::shared_ptr<const idLevelLoadDecodedSource> idLevelLoadPipeline::Acquire(
 		const std::uint64_t expectedBytes,
 		const std::uint64_t expectedTimestamp,
 		const std::uint32_t expectedContainerChecksum ) {
-	if ( path == nullptr || path[ 0 ] == '\0' ) {
+	if ( path == nullptr || path[ 0 ] == '\0' || expectedGeneration != generation ) {
 		return std::shared_ptr<const idLevelLoadDecodedSource>();
 	}
-	for ( const std::unique_ptr<Item> &item : items ) {
-		if ( expectedGeneration != generation || item->source.normalizedPath != path ||
-			item->source.type != expectedType ||
+	const auto it = itemIndicesByPath.find( path );
+	if ( it == itemIndicesByPath.end() ) {
+		return std::shared_ptr<const idLevelLoadDecodedSource>();
+	}
+	for ( const std::size_t itemIndex : it->second ) {
+		const std::unique_ptr<Item> &item = items[ itemIndex ];
+		if ( item->source.type != expectedType ||
 			item->source.sourceBytes != expectedBytes ||
 			item->source.sourceTimestamp != expectedTimestamp ||
 			item->source.containerChecksum != expectedContainerChecksum ) {
@@ -826,6 +832,7 @@ void idLevelLoadPipeline::DrainOpenFiles( std::vector<idFile *> &files ) {
 void idLevelLoadPipeline::Reset() {
 	CancelAndWait();
 	items.clear();
+	itemIndicesByPath.clear();
 	rejectedOpenFiles.clear();
 	generation = 0;
 	readFunction = nullptr;

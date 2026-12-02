@@ -1669,17 +1669,41 @@ bool idMultiViewDemo::WriteMetadataRecord() {
 	metadata.Set( "gameType", sessLocal.mapSpawnData.serverInfo.GetString( "si_gameType" ) );
 	metadata.Set( "serverName", sessLocal.mapSpawnData.serverInfo.GetString( "si_name" ) );
 	metadata.Set( "recordedAt", Sys_TimeStampToStr( static_cast<ID_TIME_T>( time( NULL ) ) ) );
-	// openQ4 MP-22: the packs the game data came from, so a refusal can name the one that differs
+	// openQ4 MP-22: the packs the game data came from, so a refusal can name the one that differs.
+	// idDict::WriteToFileHandle enforces len < MAX_STRING_CHARS - 1 per value, so split long pack
+	// lists across "packs", "packs_1", ... at entry boundaries instead of throwing a dict error.
 	idStrList packs;
 	FS_ListLoadedPacks( packs );
-	idStr packList;
-	for ( int i = 0; i < packs.Num() && packList.Length() < 8000; i++ ) {
-		if ( i > 0 ) {
-			packList += ";";
+	const int maxChunkLen = MAX_STRING_CHARS - 2;
+	idStr chunk;
+	int chunkIndex = 0;
+	int totalLen = 0;
+	for ( int i = 0; i < packs.Num(); i++ ) {
+		idStr entry = packs[i];
+		if ( entry.IsEmpty() ) {
+			continue;
 		}
-		packList += packs[i];
+		if ( entry.Length() > maxChunkLen ) {
+			entry = entry.Left( maxChunkLen );
+		}
+		const int addTotal = ( totalLen > 0 ? 1 : 0 ) + entry.Length();
+		if ( totalLen + addTotal > 8000 ) {
+			break;
+		}
+		if ( !chunk.IsEmpty() && chunk.Length() + 1 + entry.Length() > maxChunkLen ) {
+			metadata.Set( chunkIndex == 0 ? "packs" : va( "packs_%d", chunkIndex ), chunk );
+			chunk.Clear();
+			chunkIndex++;
+		}
+		if ( !chunk.IsEmpty() ) {
+			chunk += ";";
+		}
+		chunk += entry;
+		totalLen += addTotal;
 	}
-	metadata.Set( "packs", packList );
+	if ( chunkIndex == 0 || !chunk.IsEmpty() ) {
+		metadata.Set( chunkIndex == 0 ? "packs" : va( "packs_%d", chunkIndex ), chunk );
+	}
 	if ( clientView ) {
 		metadata.Set( "view", "client" );
 		metadata.SetInt( "viewClient", viewClient );
@@ -4884,6 +4908,16 @@ bool idMultiViewDemo::ReadMetadataRecord( const record_t &record, mvdFileInfo_t 
 	info.recordedAt = metadata.GetString( "recordedAt" );
 	info.viewName = metadata.GetString( "viewName" );
 	info.packs = metadata.GetString( "packs" );
+	for ( int chunkIndex = 1; chunkIndex < 16; chunkIndex++ ) {
+		const char *more = metadata.GetString( va( "packs_%d", chunkIndex ), "" );
+		if ( more[0] == '\0' ) {
+			break;
+		}
+		if ( !info.packs.IsEmpty() ) {
+			info.packs += ";";
+		}
+		info.packs += more;
+	}
 	return true;
 }
 

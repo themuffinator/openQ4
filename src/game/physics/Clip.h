@@ -355,6 +355,9 @@ private:
 	int						numContacts;
 
 private:
+	bool					TranslationTrm( trace_t &results, const idVec3 &start, const idVec3 &end,
+								const idTraceModel *trm, const idClipModel *mdlForDebug, const idMat3 &trmAxis,
+								int contentMask, const idEntity *passEntity, const idEntity *passEntity2 = 0 );
 	struct clipSector_s *	CreateClipSectors_r( const int depth, const idBounds &bounds, idVec3 &maxSector );
 	void					ClipModelsTouchingBounds_r( const struct clipSector_s *node, struct listParms_s &parms ) const;
 	const idTraceModel *	TraceModelForClipModel( const idClipModel *mdl ) const;
@@ -376,8 +379,8 @@ ID_INLINE bool idClip::TracePoint( trace_t &results, const idVec3 &start, const 
 }
 
 ID_INLINE bool idClip::TraceBounds( trace_t &results, const idVec3 &start, const idVec3 &end, const idBounds &bounds, int contentMask, const idEntity *passEntity ) {
-	temporaryClipModel.LoadModel( idTraceModel( bounds ), NULL, true );
-	Translation( results, start, end, &temporaryClipModel, mat3_identity, contentMask, passEntity );
+	idTraceModel trm( bounds );
+	TranslationTrm( results, start, end, &trm, NULL, mat3_identity, contentMask, passEntity );
 	return ( results.fraction < 1.0f );
 }
 

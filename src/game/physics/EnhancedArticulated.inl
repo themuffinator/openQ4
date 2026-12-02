@@ -473,8 +473,36 @@ void idPhysics_AF::AuxiliaryForcesEnhanced( float timeStep ) {
 		return;
 	}
 
-	forcePtr = (float *) _alloca16( bodies.Num() * numAuxConstraints * 8 * sizeof( float ) );
-	index = (int *) _alloca16( bodies.Num() * numAuxConstraints * sizeof( int ) );
+	struct ScopedEnhancedAFAligned16 {
+		void *heapPtr;
+		void *ptr;
+		ScopedEnhancedAFAligned16( void *stackBuf, size_t stackBytes, size_t neededBytes ) : heapPtr( NULL ), ptr( stackBuf ) {
+			if ( neededBytes > stackBytes ) {
+				heapPtr = Mem_Alloc16( neededBytes );
+				ptr = heapPtr;
+			}
+		}
+		~ScopedEnhancedAFAligned16() {
+			if ( heapPtr != NULL ) {
+				Mem_Free16( heapPtr );
+			}
+		}
+	};
+
+	const size_t forceBytes = static_cast<size_t>( bodies.Num() ) * static_cast<size_t>( numAuxConstraints ) * 8 * sizeof( float );
+	const size_t indexBytes = static_cast<size_t>( bodies.Num() ) * static_cast<size_t>( numAuxConstraints ) * sizeof( int );
+	const int jmkCols = ( numAuxConstraints + 3 ) & ~3;
+	const size_t jmkBytes = static_cast<size_t>( numAuxConstraints ) * static_cast<size_t>( jmkCols ) * sizeof( float );
+
+	alignas( 16 ) byte stackForceBuf[ 16384 ];
+	alignas( 16 ) byte stackIndexBuf[ 4096 ];
+	alignas( 16 ) byte stackJmkBuf[ 16384 ];
+	ScopedEnhancedAFAligned16 forceScratch( stackForceBuf, sizeof( stackForceBuf ), forceBytes );
+	ScopedEnhancedAFAligned16 indexScratch( stackIndexBuf, sizeof( stackIndexBuf ), indexBytes );
+	ScopedEnhancedAFAligned16 jmkScratch( stackJmkBuf, sizeof( stackJmkBuf ), jmkBytes );
+
+	forcePtr = static_cast<float *>( forceScratch.ptr );
+	index = static_cast<int *>( indexScratch.ptr );
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		body = bodies[i];
 		body->response = forcePtr;
@@ -499,7 +527,7 @@ void idPhysics_AF::AuxiliaryForcesEnhanced( float timeStep ) {
 	}
 	afEnhancedFullResponses = false;
 
-	jmk.SetData( numAuxConstraints, ( ( numAuxConstraints + 3 ) & ~3 ), MATX_ALLOCA( numAuxConstraints * ( ( numAuxConstraints + 3 ) & ~3 ) ) );
+	jmk.SetData( numAuxConstraints, jmkCols, static_cast<float *>( jmkScratch.ptr ) );
 	tmp.SetData( 6, VECX_ALLOCA( 6 ) );
 
 	// lower triangle of the constraint matrix, then mirrored (it is symmetric)

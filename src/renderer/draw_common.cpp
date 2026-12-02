@@ -15471,7 +15471,10 @@ static bool RB_SurfaceHasLightGridPortalBlend( const drawSurf_t *surf, rbLightGr
 			continue;
 		}
 		portalArea_t &neighborArea = world->portalAreas[ portal->intoArea ];
-		if ( neighborArea.viewCount != tr.viewCount ) {
+		const bool neighborVisible = backEnd.viewDef->visibleAreas != NULL
+			? backEnd.viewDef->visibleAreas[ portal->intoArea ]
+			: ( neighborArea.viewCount == tr.viewCount );
+		if ( !neighborVisible ) {
 			continue;
 		}
 		if ( backEnd.viewDef->connectedAreas != NULL && !backEnd.viewDef->connectedAreas[ portal->intoArea ] ) {
@@ -15770,8 +15773,12 @@ static void RB_UpdateLightGridImageResidency( idRenderWorldLocal *world ) {
 	RB_EnsureLightGridResidencyState( world );
 
 	const int frameIndex = ++rbLightGridResidencyFrame;
+	const bool *visibleAreas = backEnd.viewDef != NULL ? backEnd.viewDef->visibleAreas : NULL;
 	for ( int areaIndex = 0; areaIndex < world->numPortalAreas; areaIndex++ ) {
-		if ( world->portalAreas[areaIndex].viewCount != tr.viewCount ) {
+		const bool areaVisible = visibleAreas != NULL
+			? visibleAreas[areaIndex]
+			: ( world->portalAreas[areaIndex].viewCount == tr.viewCount );
+		if ( !areaVisible ) {
 			continue;
 		}
 		RB_TouchLightGridResidencyAreaAndNeighbors( world, areaIndex, frameIndex );

@@ -1167,11 +1167,13 @@ static bool RB_GLPBR_LoadEmissionProgram( void ) {
 	RB_GLPBR_FreeProgram( program );
 	program.attempted = true;
 	program.generation = tr.videoRestartCount;
+	program.parallax = RB_GLPBR_ParallaxCompiled();
 	if ( !RB_GLPBR_LinkProgram( program, glPBREmissionVertex, RB_GLPBR_EmissionFragment(), NULL, NULL,
 			NULL, NULL, "builtin/pbr_emission" ) ) {
 		RB_GLPBR_FreeProgram( program );
 		program.attempted = true;
 		program.generation = tr.videoRestartCount;
+		program.parallax = RB_GLPBR_ParallaxCompiled();
 		return false;
 	}
 	RB_GLPBR_LookupInteractionUniforms( program );
@@ -1437,12 +1439,14 @@ static bool RB_GLPBR_Admit( const drawSurf_t *surf, pbrNativeMaterial_t *materia
 		reason = "material-contract";
 	} else if ( material.blend.enabled && glConfig.maxTextureImageUnits < GL_PBR_BLEND_REQUIRED_IMAGE_UNITS ) {
 		reason = "resources";
-	} else if ( ( material.parallax || ( material.blend.enabled && material.blend.parallax ) ) && !RB_GLPBR_ParallaxCompiled() ) {
+	}
+	if ( reason == NULL && ( material.parallax || ( material.blend.enabled && material.blend.parallax ) ) && !RB_GLPBR_ParallaxCompiled() ) {
 		// No explicit-gradient sampling: every pass draws the surface flat.
 		material.parallax = false;
 		material.blend.parallax = false;
 		g_glPBRStats.lastParallaxDecline = "texture-lod";
-	} else if ( RB_GLPBR_Translucent( surf ) && !RB_GLPBR_LoadEnvironmentProgram() ) {
+	}
+	if ( reason == NULL && RB_GLPBR_Translucent( surf ) && !RB_GLPBR_LoadEnvironmentProgram() ) {
 		// Its coverage composite draws with the environment program.
 		reason = "resources";
 	}

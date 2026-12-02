@@ -703,6 +703,10 @@ R_AllocStaticTriSurfSilTraceVerts
 */
 void R_AllocStaticTriSurfSilTraceVerts( srfTriangles_t *tri, int numVerts ) {
 	if ( tri->silTraceVertsAlloc != NULL ) {
+		if ( tri->numAllocedVerts >= numVerts ) {
+			tri->silTraceVerts = tri->silTraceVertsAlloc;
+			return;
+		}
 		silTraceVertexAllocator.Free( reinterpret_cast<rvSilTraceVertT *>( tri->silTraceVertsAlloc ) );
 	}
 
