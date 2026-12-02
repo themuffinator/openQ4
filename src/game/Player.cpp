@@ -6429,14 +6429,15 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 	bool playClientEffects = ( ( gameLocal.IsServerDemoPlaying() && instance == 0 ) ||
 							   ( gameLocal.GetLocalPlayer() && gameLocal.GetLocalPlayer()->GetInstance() == instance ) );
 
+	const mpGameState_t powerupMatchState = gameLocal.isMultiplayer && gameLocal.mpGame.GetGameState() != NULL
+		? gameLocal.mpGame.GetGameState()->GetMPGameState() : INACTIVE;
+	const bool allowFlagNotice = ( powerupMatchState == GAMEON || powerupMatchState == SUDDENDEATH );
+
 	switch( powerup ) {
 		case POWERUP_CTF_MARINEFLAG: {
 			// shouchard:  added notice for picking up the flag
-			if ( playClientEffects && this == gameLocal.GetLocalPlayer() ) {
-				if ( mphud ) {
-					mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_104419" ) );
-					mphud->HandleNamedEvent( "main_notice" );
-				}
+			if ( playClientEffects && allowFlagNotice && this == gameLocal.GetLocalPlayer() ) {
+				GUIMainNotice( common->GetLocalizedString( "#str_104419" ) );
 			}
 			UpdateTeamPowerups();
 			break;
@@ -6444,11 +6445,8 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 
 		case POWERUP_CTF_STROGGFLAG: {
 			// shouchard:  added notice for picking up the flag
-			if ( playClientEffects && this == gameLocal.GetLocalPlayer() ) {
-				if ( mphud ) {
-					mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_104419" ) );
-					mphud->HandleNamedEvent( "main_notice" );
-				}
+			if ( playClientEffects && allowFlagNotice && this == gameLocal.GetLocalPlayer() ) {
+				GUIMainNotice( common->GetLocalizedString( "#str_104419" ) );
 			}
 			UpdateTeamPowerups();
 			break;
@@ -6456,11 +6454,8 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 
 		case POWERUP_CTF_ONEFLAG: {
 			// shouchard:  added notice for picking up the flag
-			if ( playClientEffects && this == gameLocal.GetLocalPlayer() ) {
-				if ( mphud ) {
-					mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_104419" ) );
-					mphud->HandleNamedEvent( "main_notice" );
-				}
+			if ( playClientEffects && allowFlagNotice && this == gameLocal.GetLocalPlayer() ) {
+				GUIMainNotice( common->GetLocalizedString( "#str_104419" ) );
 			}
 			UpdateTeamPowerups();
 			break;
@@ -6552,9 +6547,8 @@ bool idPlayer::GivePowerUp( int powerup, int time, bool team ) {
 //RITUAL BEGIN
 		case POWERUP_DEADZONE: {
 			if ( playClientEffects && this == gameLocal.GetLocalPlayer() ) {
-				if ( mphud ) {
-					mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_122000" ) ); // Squirrel@Ritual - Localized for 1.2 Patch
-					mphud->HandleNamedEvent( "main_notice" );
+				if ( allowFlagNotice ) {
+					GUIMainNotice( common->GetLocalizedString( "#str_122000" ) ); // Squirrel@Ritual - Localized for 1.2 Patch
 				}
 				gameLocal.mpGame.ScheduleAnnouncerSound( AS_DZ_GET_TO_ZONE, gameLocal.time, gameLocal.gameType == GAME_TOURNEY ? GetInstance() : -1 );
 			}

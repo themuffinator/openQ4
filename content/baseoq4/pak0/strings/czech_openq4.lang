@@ -199,6 +199,11 @@
 	"#str_41322"	"Týmy budou promíchány za %s"
 	"#str_41323"	"Stiskni %s, až budeš připraven"
 	"#str_41324"	"Čeká se na připravenost ostatních hráčů"
+	"#str_41325"	"MEČBOL"
+	"#str_41326"	"FINÁLOVÉ KOLO"
+	"#str_41327"	"Nerozhodný stav – přidáno %s s prodloužení"
+	"#str_41328"	"Prodleva oživení zvýšena na %s s"
+	"#str_41329"	"Čekání ve frontě na Duel (pozice %s)"
 
 // round based modes
 	"#str_41330"	"KOLO %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"Zbývající zdraví: %s"
 	"#str_41338"	"%s vyhrává kolo, zbývající zdraví: %s"
 	"#str_41339"	"Kolo %s z %s"
+	"#str_41341"	"Čas kola vypršel"
+	"#str_41342"	"%s vs. %s"
+	"#str_41343"	"Čekání na zápas Duelu"
 
 // Freeze Tag
 	"#str_41350"	"Byl jsi zmrazen"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"Mince ukazuje orla."
 	"#str_42770"	"%s si vzal oddechový čas"
 	"#str_42771"	"Zápas pozastaven"
-	"#str_42772"	"Hra pokračuje za %d s"
+	"#str_42772"	"Hra pokračuje za %s s"
 	"#str_42773"	"Hra pokračuje!"
 	"#str_42774"	"timeout: musíš hrát v týmu, nebo v Duelu"
 	"#str_42775"	"Žádost byla odmítnuta; na běžném serveru nastav si_timeouts nad 0"
 	"#str_42776"	"Do hry se můžeš připojit, až zápas skončí."
-	"#str_42777"	"Neaktivní: za %d s budeš přesunut mezi diváky"
+	"#str_42777"	"Neaktivní: za %s s budeš přesunut mezi diváky"
 	"#str_42778"	"%s byl pro neaktivitu přesunut mezi diváky"
 	"#str_42779"	"Odpojen pro neaktivitu"
 	"#str_42780"	"Hráč týmu %s odešel; hra je pozastavena, dokud se nevrátí"

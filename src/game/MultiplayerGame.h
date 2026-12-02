@@ -712,6 +712,7 @@ public:
 	// left standing, whose round it was - never reached the player it was about.
 	// to == -1 broadcasts.
 	void			AnnounceTo( int to, announcerSound_t sound );
+	void			AnnounceMercyRule( int winningTeam );
 	void			AnnounceToTeam( int team, announcerSound_t sound );
 	void			ReceiveAnnouncer( const idBitMsg &msg );
 	// openQ4: the cue's sound in the chosen announcer (g_announcer), or NULL when
@@ -906,6 +907,7 @@ public:
 	void			ServerStartPackedVote( int clientNum, const voteStruct_t &voteData );
 	void			ExecutePackedVote( void );
 	const char *	LocalizeGametype( void );
+	idStr			BuildCountdownBanner( void );
 // RAVEN END
 
 	void			WantKilled( int clientNum );
@@ -928,6 +930,8 @@ public:
 // shouchard:  fixing a bug in multiplayer where round timer sounds (5 minute
 //             warning, etc.) don't go away at the end of the round.
 	void			ClearAnnouncerSounds( void );
+	void			FlushMatchPhaseAnnouncerSounds( mpGameState_t newState );
+	void			UpdateDuelQueueAnnouncements( void );
 // shouchard:  server admin stuff
 	typedef struct 
 	{
@@ -1943,6 +1947,10 @@ private:
 	int				nextVoteRejectNoticeTime[ MAX_CLIENTS ];
 	int				votesCalledThisMap[ MAX_CLIENTS ];	// g_voteLimit: votes a connection started on this map
 	mpMatchPauseState_t	announcedPauseState;		// the pause state the casual centre print last described
+	int				announcedResumeSecond;		// last resume-countdown second announced (0 when none)
+	int				announcedDuelContenders[ 2 ];	// server-side contender tracker for AS_NEW_CHALLENGER
+	int				announcedDuelNextUp;		// server-side queue front tracker for AS_UP_NEXT
+	bool			announcedDuelSeeded;		// suppress challenger noise on initial warmup fill
 	bool			casualTeamLocked[ TEAM_MAX ];	// openQ4 MP-12: lock/unlock on a casual server; cleared with the map
 	int				disconnectPauseSide;		// g_pauseOnDisconnect: the side that lost a player
 	int				disconnectPauseHumans;		// playing humans left on that side when its pause began

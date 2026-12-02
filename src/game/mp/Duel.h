@@ -40,6 +40,10 @@ public:
 	// player numbers of everyone waiting for a turn, in arrival order
 	int				GetQueuePosition( int clientNum ) const;
 	int				GetQueueLength( void ) const { return queue.Num(); }
+	int				GetQueueFront( void ) const { return queue.Num() > 0 ? queue[ 0 ] : -1; }
+	int				GetContender( int seat ) const {
+						return ( seat >= 0 && seat < 2 ) ? contenders[ seat ] : -1;
+					}
 	void			SetForfeitingContender( int clientNum ) {
 						forfeitingContender = IsContender( clientNum ) ? clientNum : -2;
 					}

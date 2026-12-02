@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Contract checks for Quake Live-grade multiplayer match progression and polish."""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+LANGUAGES = (
+    "brazilian",
+    "czech",
+    "english",
+    "french",
+    "german",
+    "hungarian",
+    "italian",
+    "polish",
+    "russian",
+    "spanish",
+    "turkish",
+    "ukrainian",
+)
+NEW_STRING_IDS = (
+    "#str_41325",
+    "#str_41326",
+    "#str_41327",
+    "#str_41328",
+    "#str_41329",
+    "#str_41341",
+    "#str_41342",
+    "#str_41343",
+)
+FORMAT_SPEC_RE = re.compile(r"%(?:[-+0 #]*\d*(?:\.\d+)?[hlL]*)([diuoxXfFeEgGaAcspn%])")
+ENTRY_RE = re.compile(r'^\s*"(?P<id>#str_\d+)"\s+"(?P<value>.*)"\s*$')
+CENTERPRINT_RE = re.compile(r"CenterPrint\s*\(([^;]+)\);", re.S)
+
+
+def read(relative: str) -> str:
+    path = ROOT / relative
+    if not path.is_file():
+        raise AssertionError(f"Required file not found: {path}")
+    return path.read_text(encoding="utf-8", errors="strict")
+
+
+def function_body(source: str, signature: str) -> str:
+    start = source.find(signature)
+    if start < 0:
+        raise AssertionError(f"Missing function signature: {signature}")
+    opening = source.find("{", start)
+    if opening < 0:
+        raise AssertionError(f"Missing body for: {signature}")
+    depth = 0
+    for idx in range(opening, len(source)):
+        if source[idx] == "{":
+            depth += 1
+        elif source[idx] == "}":
+            depth -= 1
+            if depth == 0:
+                return source[opening + 1 : idx]
+    raise AssertionError(f"Unterminated function body: {signature}")
+
+
+def require(cond: bool, message: str) -> None:
+    if not cond:
+        raise AssertionError(message)
+
+
+def check_centerprint_localization_formats() -> None:
+    tables: dict[str, dict[str, str]] = {}
+    for lang in LANGUAGES:
+        values: dict[str, str] = {}
+        for line in read(f"content/baseoq4/pak0/strings/{lang}_openq4.lang").splitlines():
+            match = ENTRY_RE.match(line)
+            if match:
+                values[match.group("id")] = match.group("value")
+        tables[lang] = values
+
+    english = tables["english"]
+
+    # Every CenterPrint string ID defined in *_openq4.lang receives pre-formatted
+    # const char * arguments from MPFormatCenterPrintParm, so only %s is safe.
+    used_ids: set[str] = set()
+    for path in sorted((ROOT / "src/game").rglob("*.cpp")):
+        text = path.read_text(encoding="utf-8", errors="ignore")
+        for match in CENTERPRINT_RE.finditer(text):
+            sid_match = re.search(r'"(#str_\d+)"', match.group(1))
+            if sid_match:
+                used_ids.add(sid_match.group(1))
+
+    for sid in sorted(used_ids):
+        for lang, values in tables.items():
+            if sid not in values:
+                continue
+            specs = [s for s in FORMAT_SPEC_RE.findall(values[sid]) if s != "%"]
+            bad = [s for s in specs if s != "s"]
+            require(
+                not bad,
+                f"{lang}_openq4.lang {sid} uses non-%s specifier(s) {bad} in CenterPrint string: {values[sid]!r}",
+            )
+
+    for sid in NEW_STRING_IDS:
+        require(sid in english and bool(english[sid].strip()), f"english_openq4.lang missing {sid}")
+        eng_specs = [s for s in FORMAT_SPEC_RE.findall(english[sid]) if s != "%"]
+        for lang, values in tables.items():
+            require(sid in values and bool(values[sid].strip()), f"{lang}_openq4.lang missing {sid}")
+            lang_specs = [s for s in FORMAT_SPEC_RE.findall(values[sid]) if s != "%"]
+            require(
+                lang_specs == eng_specs,
+                f"{lang}_openq4.lang {sid} format specs {lang_specs} != English {eng_specs}",
+            )
+
+
+def check_match_state_and_center_text() -> None:
+    mp = read("src/game/MultiplayerGame.cpp")
+    state = read("src/game/mp/GameState.cpp")
+    player = read("src/game/Player.cpp")
+
+    banner = function_body(mp, "idStr idMultiplayerGame::BuildCountdownBanner(")
+    require('"#str_41342"' in banner and "LocalizeGametype()" in banner, "countdown banner formats Duel vs. or localized gametype")
+
+    changed = function_body(state, "void rvGameState::GameStateChanged(")
+    require("BuildCountdownBanner().c_str(), true" in changed, "COUNTDOWN uses match title banner instead of Warmup")
+    require("if ( nextStateTime > gameLocal.time )" in changed, "zero-length countdown does not queue Prepare to Fight")
+    require("FlushMatchPhaseAnnouncerSounds( WARMUP );" in changed, "WARMUP flushes aborted countdown announcer cues")
+    require("FlushMatchPhaseAnnouncerSounds( GAMEON );" in changed, "GAMEON flushes stale countdown cues before Fight!")
+    require('"#str_41332"' in changed, "GAMEON flashes FIGHT! center text for standard modes")
+    require("player->GUIMainNotice( common->GetLocalizedString( \"#str_104287\" ) );" in changed, "SUDDENDEATH uses validated player pointer")
+    require(
+        "overtimeCount != previousGameState->overtimeCount" in changed
+        and "overtimeAccumulatedMsec != previousGameState->overtimeAccumulatedMsec" in changed,
+        "remote clients reschedule time announcements on overtime extensions",
+    )
+
+    game_time = function_body(mp, "const char *idMultiplayerGame::GameTime(")
+    require("s = ( ms + 999 ) / 1000;" in game_time, "countdown HUD clock uses ceiling seconds (no 6s flash on 5s countdown)")
+
+    common_run = function_body(mp, "void idMultiplayerGame::CommonRun(")
+    require("AS_ONE_CAPTURE_LEFT" in common_run, "CTF modes announce one capture left")
+    require("!ScoringSuppressed()" in common_run, "rank notices do not clobber warmup/countdown banners")
+
+    death = function_body(mp, "void idMultiplayerGame::PlayerDeath(")
+    require("dead->GUIMainNotice( common->GetLocalizedString( \"#str_104420\" ) );" in death, "listen-server CTF drop uses GUIMainNotice")
+
+    give_powerup = function_body(player, "bool idPlayer::GivePowerUp(")
+    require("GUIMainNotice( common->GetLocalizedString( \"#str_104419\" ) );" in give_powerup, "CTF pickup routes through GUIMainNotice")
+    require("allowFlagNotice" in give_powerup, "CTF/DeadZone pickup notices stay suppressed outside live play")
+
+    update_hud = function_body(mp, "void idMultiplayerGame::UpdateHud(")
+    require(
+        "if ( !( localPlayer->spectating && localPlayer->wantSpectate ) ) {\n\t\t\t\tAllPlayersReady( &spectateText1 );" in update_hud,
+        "spectator follow prompts are not clobbered by warmup ready text",
+    )
+
+    all_ready = function_body(mp, "bool idMultiplayerGame::AllPlayersReady(")
+    require("const int missing = minClients - numClients;" in all_ready, "accurate player shortfall pluralization")
+    require('"#str_41329"' in all_ready and '"#str_41343"' in all_ready, "Duel queue players see queue status instead of ready prompt")
+    require('"#str_41324"' in all_ready and '"#str_41318"' in all_ready, "non-readying viewers see neutral waiting status")
+
+    pause = function_body(mp, "void idMultiplayerGame::AnnounceCasualPauseTransitions(")
+    require("announcedResumeSecond" in pause and "pause.resumeDeadline" in pause, "resume countdown tracks live remaining seconds from resumeDeadline")
+    require("AS_GENERAL_THREE" in pause and "AS_GENERAL_TWO" in pause and "AS_GENERAL_ONE" in pause, "resume countdown voices 3-2-1")
+    require('CenterPrint( -1, "#str_42771", true );' in pause, "pause banner persists while frozen")
+    require('CenterPrint( -1, "#str_42772", CPARM_INT, resumeSeconds, true );' in pause, "resume countdown updates persistent notice")
+    require('CenterPrint( -1, "#str_42773", false );' in pause, "Time in! clears persistence and fades cleanly")
+
+    rebase = function_body(mp, "void idMultiplayerGame::RebaseCompetitivePauseFrame(")
+    require("const bool matchClockCue =" in rebase and "AS_GENERAL_ONE_MINUTE" in rebase, "MP pause only shifts match-clock warnings so pause/timeout/3-2-1 audio plays immediately")
+
+
+def check_overtime_deadzone_rounds_and_audio() -> None:
+    mp = read("src/game/MultiplayerGame.cpp")
+    state = read("src/game/mp/GameState.cpp")
+    rounds = read("src/game/mp/RoundGameState.cpp")
+    modes = read("src/game/mp/RoundModes.cpp")
+    horde = read("src/game/mp/Horde.cpp")
+    mapdb = read("src/game/mp/MapDatabaseHost.cpp")
+
+    start_ot = function_body(state, "bool rvGameState::StartOvertime(")
+    require('"#str_41327"' in start_ot, "overtime announces added seconds in chat")
+
+    base_run = function_body(state, "void rvGameState::Run(")
+    require("GetOvertimeRespawnDelay()" in base_run and '"#str_41328"' in base_run, "overtime announces escalating respawn delay")
+
+    dz_run = function_body(state, "void riDZGameState::Run(")
+    require("MercyLimitHit()" in dz_run and "AnnounceMercyRule(" in dz_run, "DeadZone supports mercy rule")
+    require("if ( StartOvertime() )" in dz_run, "DeadZone supports overtime before sudden death")
+
+    tourney_changed = function_body(state, "void rvTourneyGameState::GameStateChanged(")
+    require("AS_TOURNEY_BYE" in tourney_changed, "Tourney announces bye rounds")
+    require('localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );' in tourney_changed, "Tourney arena start replaces vs banner with FIGHT!")
+    require("thisArena.GetNextStateTime()" in tourney_changed, "Tourney warmup audio uses authoritative arena deadline")
+
+    round_changed = function_body(rounds, "void rvRoundGameState::GameStateChanged(")
+    require('"#str_41325"' in round_changed and '"#str_41326"' in round_changed, "Round countdown center text reflects Match Point and Final Round")
+    require("RemoveAnnouncerSound( AS_MATCH_POINT );" in round_changed and "RemoveAnnouncerSound( AS_ROUND_FINAL );" in round_changed, "Round countdown flushes prior round cues")
+
+    round_run = function_body(rounds, "void rvRoundGameState::Run(")
+    require("AS_ROUND_TIMES_UP" in round_run and '"#str_41341"' in round_run, "Round timeout announces time's up")
+
+    ca_end = function_body(modes, "void rvClanArenaGameState::RoundEnd(")
+    require("CountTeamHealth( winningTeam )" in ca_end and '"#str_41338"' in ca_end, "Clan Arena reports remaining winning team health")
+
+    horde_changed = function_body(horde, "void rvHordeGameState::GameStateChanged(")
+    require("RemoveAnnouncerSound( AS_HORDE_WAVE_CLEARED );" in horde_changed, "Horde flushes prior wave cues on next wave countdown")
+
+    schedule_time = function_body(mp, "void idMultiplayerGame::ScheduleTimeAnnouncements(")
+    require("effectiveLength > 60000" in schedule_time, "time warnings follow effective match length including overtime")
+
+    duel_announce = function_body(mp, "void idMultiplayerGame::UpdateDuelQueueAnnouncements(")
+    require("AS_NEW_CHALLENGER" in duel_announce and "AS_UP_NEXT" in duel_announce, "Duel queue voices challenger and up-next cues")
+
+    offer_pick = function_body(mapdb, "bool mpMapDatabaseHost::ServerOfferPick(")
+    require("AS_VOTE_NEXT_MAP" in offer_pick, "End-of-match map pick announces AS_VOTE_NEXT_MAP")
+
+    # Casual DM/Duel summary audio must not tell spectators "You lose" or tied players "You win".
+    summary_start = mp.index("} else if ( currentMenu == 3 ) {")
+    summary_end = mp.index("} else if ( currentMenu == 4 ) {", summary_start)
+    summary_block = mp[summary_start:summary_end]
+    require(
+        "if ( ScoreIsTied() ) {\n\t\t\t\t\tScheduleAnnouncerSound( AS_MATCH_DRAWN, gameLocal.time );" in summary_block
+        and "!( player->spectating && player->wantSpectate ) && IsRankedParticipant( player )" in summary_block,
+        "DM/Duel end-of-match audio handles ties as draws and avoids telling spectators You Lose",
+    )
+
+
+def main() -> None:
+    check_centerprint_localization_formats()
+    check_match_state_and_center_text()
+    check_overtime_deadzone_rounds_and_audio()
+    print("mp_match_polish_contract: PASS")
+
+
+if __name__ == "__main__":
+    main()

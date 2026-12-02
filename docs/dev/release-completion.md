@@ -12,6 +12,49 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Quake Live-style multiplayer match progression, center text, and pause polish, 2 December 2026
+
+- **Cleaner match-start, round, and timeout center text.** Match countdowns now
+  display the localized gametype/modifier title — or `<Player 1> vs. <Player 2>`
+  in Duel — above `Begins in N` instead of keeping the generic `Warmup` label,
+  and all modes flash `FIGHT!` when live play or a Tourney arena begins.
+  Countdown clocks use ceiling seconds so a 5-second countdown starts at 5
+  rather than flashing 6, duplicate stock countdown lines are removed, and
+  warmup kills and flag pickups no longer clobber persistent match banners or
+  leave flag notices stuck.
+- **Persistent timeout banners and live resume countdowns.** Casual timeouts
+  and pauses now keep their center banner visible for the entire freeze, tick
+  `Play resumes in N seconds` each second with `Prepare to fight` and `3, 2, 1`
+  voice callouts, and flash `Time in!` on resumption. Fixed a `%d` format
+  specifier bug in `#str_42772` and `#str_42777` across all 12 language tables
+  that printed garbage integers on `CenterPrint`, and fixed paused-frame
+  announcer rebasing so timeout, pause, and resume-countdown voices play in real
+  time instead of queueing silently until after resume.
+- **Overtime, DeadZone, round-mode, and announcer refinements.** Tied matches
+  entering overtime no longer emit a misleading `Time limit hit` message,
+  announce the added overtime seconds and escalating overtime respawn-delay
+  increases in chat, and reschedule `1m`/`30s`/`10s` warnings on remote clients.
+  DeadZone now supports both overtime and mercy rule; mercy rule no longer
+  fires a false frag/capture-limit event over `Mercy rule`. Round modes display
+  `MATCH POINT` and `FINAL ROUND` in center text, voice `Time's up` on round
+  timeout, and print Clan Arena's surviving team health summary in chat. Stale
+  announcer cues are flushed cleanly on cancelled countdowns and phase edges,
+  DM/Duel end-of-match audio handles draws and neutral spectators properly, and
+  shipped openQ4 cues (`AS_ONE_CAPTURE_LEFT`, `AS_ROUND_TIMES_UP`,
+  `AS_TOURNEY_BYE`, `AS_VOTE_NEXT_MAP`, `AS_NEW_CHALLENGER`, `AS_UP_NEXT`) are
+  wired.
+- Evidence: `mp_match_polish_contract.py`, `mp_match_flow_contract.py`,
+  `mp_casual_match_flow_contract.py`, `mp_match_summary_contract.py`,
+  `mp_match_pause_contract.py`, `mp_match_commands_contract.py`,
+  `mp_match_termination_policy_contract.py`, `mp_vote_security_contract.py`,
+  `mp_map_database_contract.py`, `arena_campaign_presentation_contract.py`,
+  `arena_campaign.py`, `competitive_match_localization.py`,
+  `key_bind_presentation.py`, and `openq4-arena-sound-test.exe` all pass,
+  alongside live in-game verification across DM (countdown cancel + audio flush),
+  TDM timeout/resume countdown, Duel (`Player vs. Cortez` + `FIGHT!`), and Clan
+  Arena (`ROUND 1`, surviving-health chat summary, and `MATCH POINT`) against
+  staged `.install/`.
+
 ## Horde monsters coordinate as a pack, 2 December 2026
 
 - **Smarter crowd movement and firing lines in Horde.** Strogg packs in Horde

@@ -199,6 +199,11 @@
 	"#str_41322"	"Takımlar karıştırılacak: %s"
 	"#str_41323"	"Hazır olmak için %s tuşuna bas"
 	"#str_41324"	"Diğer oyuncuların hazır olması bekleniyor"
+	"#str_41325"	"MAÇ PUANI"
+	"#str_41326"	"SON RAUNT"
+	"#str_41327"	"Beraberlik - %s saniye uzatma eklendi"
+	"#str_41328"	"Yeniden doğma gecikmesi %s saniyeye çıkarıldı"
+	"#str_41329"	"Düello sırasında bekleniyor (sıra %s)"
 
 // round based modes
 	"#str_41330"	"RAUNT %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"Kalan sağlık: %s"
 	"#str_41338"	"%s raundu kazandı, kalan sağlık: %s"
 	"#str_41339"	"Raunt %s / %s"
+	"#str_41341"	"Raunt süresi doldu"
+	"#str_41342"	"%s - %s"
+	"#str_41343"	"Düello maçı bekleniyor"
 
 // Freeze Tag
 	"#str_41350"	"Donduruldun"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"Para yazı geldi."
 	"#str_42770"	"%s mola istedi"
 	"#str_42771"	"Maç duraklatıldı"
-	"#str_42772"	"Oyun %d saniye içinde devam edecek"
+	"#str_42772"	"Oyun %s saniye içinde devam edecek"
 	"#str_42773"	"Oyun devam ediyor!"
 	"#str_42774"	"timeout: bir takımda ya da Düelloda oynuyor olmalısın"
 	"#str_42775"	"İstek reddedildi; sıradan bir sunucuda si_timeouts değerini 0'ın üzerine ayarla"
 	"#str_42776"	"Maç bitince oyuna katılabilirsin."
-	"#str_42777"	"Hareketsiz: %d saniye içinde izleyicilere alınacaksın"
+	"#str_42777"	"Hareketsiz: %s saniye içinde izleyicilere alınacaksın"
 	"#str_42778"	"%s hareketsizlik nedeniyle izleyicilere alındı"
 	"#str_42779"	"Hareketsizlik nedeniyle bağlantı kesildi"
 	"#str_42780"	"Bir %s oyuncusu ayrıldı; o geri dönerken oyun duraklatılıyor"

@@ -70,7 +70,8 @@ struct mpSessionView {
 struct idMultiplayerGame {
     enum { CPARM_TEAM };
     struct Score { int fragCount = 0; } playerState[32];
-    int teamScores[2] = {}, winner = -1, messages = 0;
+    int teamScores[2] = {}, winner = -1, messages = 0, timeLimitMessages = 0;
+    int mercyTeam = -1, mercyAnnouncements = 0, mercyAnnouncedTeam = -1;
     bool clockExpired = false;
     bool matchSessionOperational = true, competitiveRulesValidForSession = true;
     Rules matchRules;
@@ -84,11 +85,16 @@ struct idMultiplayerGame {
     int GetScore(idPlayer *p) { return GetScore(p->entityNumber); }
     int GetScore(int slot) { return playerState[slot].fragCount; }
     int GetScoreForTeam(int team) { return teamScores[team]; }
-    int MercyLimitHit() { return -1; }
+    int MercyLimitHit() { return mercyTeam; }
     bool TimeLimitHit() { return clockExpired; }
     void PrintMessageEvent(int, int kind, int value = -1) {
         ++messages;
+        if (kind == MSG_TIMELIMIT) ++timeLimitMessages;
         if (kind == MSG_FRAGLIMIT || kind == MSG_CAPTURELIMIT) winner = value;
+    }
+    void AnnounceMercyRule(int team) {
+        ++mercyAnnouncements;
+        mercyAnnouncedTeam = team;
     }
     void CenterPrint(int, const char *, int, int) {}
     idPlayer *FragLeader();
@@ -285,15 +291,30 @@ template<class State> static void TeamEndings(const char *limitKey) {
     State clock;
     mp.teamScores[0] = mp.teamScores[1] = 1;
     mp.clockExpired = true;
+    mp.timeLimitMessages = 0;
     clock.allowOvertime = true;
     clock.Run();
-    CHECK(clock.currentState == GAMEON && clock.overtimeCalls == 1);
+    // Entering overtime must NOT emit a misleading MSG_TIMELIMIT.
+    CHECK(clock.currentState == GAMEON && clock.overtimeCalls == 1 && mp.timeLimitMessages == 0);
     clock.Run();
-    CHECK(clock.overtimeCalls == 1);
+    CHECK(clock.overtimeCalls == 1 && mp.timeLimitMessages == 0);
     mp.clockExpired = true;
     clock.allowOvertime = false;
     clock.Run();
-    CHECK(clock.currentState == SUDDENDEATH);
+    CHECK(clock.currentState == SUDDENDEATH && mp.timeLimitMessages == 1);
+
+    // Mercy rule ends cleanly with AnnounceMercyRule and no false frag/capture limit event.
+    State mercy;
+    mp.clockExpired = false;
+    mp.teamScores[0] = 5; mp.teamScores[1] = 0;
+    mp.mercyTeam = 0;
+    mp.mercyAnnouncements = 0;
+    mp.mercyAnnouncedTeam = -1;
+    mp.winner = -1;
+    mercy.Run();
+    CHECK(mercy.currentState == GAMEREVIEW && mp.mercyAnnouncements == 1 &&
+          mp.mercyAnnouncedTeam == 0 && mp.winner == -1);
+    mp.mercyTeam = -1;
 }
 
 static void IndividualEndings() {

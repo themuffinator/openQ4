@@ -39,6 +39,7 @@ public:
 
 protected:
 	virtual void	RoundBegin( void );
+	virtual void	RoundEnd( int winningTeam );
 
 private:
 	// damage left over between score awards, so partial hits are not lost

@@ -199,6 +199,11 @@
 	"#str_41322"	"As equipes serão embaralhadas em %s"
 	"#str_41323"	"Pressione %s para ficar pronto"
 	"#str_41324"	"Aguardando os outros jogadores ficarem prontos"
+	"#str_41325"	"MATCH POINT"
+	"#str_41326"	"RODADA FINAL"
+	"#str_41327"	"Empate - %s segundos de prorrogação adicionados"
+	"#str_41328"	"Tempo de renascimento aumentado para %s segundos"
+	"#str_41329"	"Aguardando na fila de Duelo (posição %s)"
 
 // round based modes
 	"#str_41330"	"RODADA %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s de vida restante"
 	"#str_41338"	"%s vence a rodada com %s de vida restante"
 	"#str_41339"	"Rodada %s de %s"
+	"#str_41341"	"Tempo da rodada esgotado"
+	"#str_41342"	"%s vs. %s"
+	"#str_41343"	"Aguardando partida de Duelo"
 
 // Freeze Tag
 	"#str_41350"	"Você foi congelado"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"A moeda mostra coroa."
 	"#str_42770"	"%s pediu um tempo"
 	"#str_42771"	"Partida pausada"
-	"#str_42772"	"O jogo recomeça em %d segundos"
+	"#str_42772"	"O jogo recomeça em %s segundos"
 	"#str_42773"	"Tempo encerrado!"
 	"#str_42774"	"timeout: você precisa estar jogando em um time, ou no Duelo"
 	"#str_42775"	"O pedido foi recusado; em um servidor casual defina si_timeouts acima de 0"
 	"#str_42776"	"Você pode entrar no jogo quando a partida terminar."
-	"#str_42777"	"Inativo: você será movido para os espectadores em %d segundos"
+	"#str_42777"	"Inativo: você será movido para os espectadores em %s segundos"
 	"#str_42778"	"%s foi movido para os espectadores por inatividade"
 	"#str_42779"	"Desconectado por inatividade"
 	"#str_42780"	"Um jogador %s saiu; a partida fica pausada enquanto ele reconecta"

@@ -199,6 +199,11 @@
 	"#str_41322"	"Teams will be shuffled in %s"
 	"#str_41323"	"Press %s to ready up"
 	"#str_41324"	"Waiting for other players to ready up"
+	"#str_41325"	"MATCH POINT"
+	"#str_41326"	"FINAL ROUND"
+	"#str_41327"	"Match tied - %s seconds of overtime added"
+	"#str_41328"	"Respawn delay increased to %s seconds"
+	"#str_41329"	"Waiting in Duel queue (position %s)"
 
 // round based modes
 	"#str_41330"	"ROUND %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s health remaining"
 	"#str_41338"	"%s wins the round with %s health remaining"
 	"#str_41339"	"Round %s of %s"
+	"#str_41341"	"Round time expired"
+	"#str_41342"	"%s vs. %s"
+	"#str_41343"	"Waiting for Duel match"
 
 // Freeze Tag
 	"#str_41350"	"You have been frozen"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"The coin shows tails."
 	"#str_42770"	"%s called a timeout"
 	"#str_42771"	"Match paused"
-	"#str_42772"	"Play resumes in %d seconds"
+	"#str_42772"	"Play resumes in %s seconds"
 	"#str_42773"	"Time in!"
 	"#str_42774"	"timeout: you must be playing on a team, or seated in the Duel"
 	"#str_42775"	"the request was refused; on a casual server set si_timeouts above 0"
 	"#str_42776"	"You can join the game when the match is over."
-	"#str_42777"	"Inactive: you will be moved to spectators in %d seconds"
+	"#str_42777"	"Inactive: you will be moved to spectators in %s seconds"
 	"#str_42778"	"%s was moved to spectators for inactivity"
 	"#str_42779"	"Dropped for inactivity"
 	"#str_42780"	"A %s player left; play pauses while they reconnect"

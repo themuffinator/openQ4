@@ -160,6 +160,8 @@ protected:
 	int				overtimeCount;
 	int				overtimeAccumulatedMsec;
 	int				overtimeStartTime;
+	// server-only tracker for Quake Live's escalating overtime respawn delay
+	int				overtimeAnnouncedRespawnSec;
 };
 
 /*

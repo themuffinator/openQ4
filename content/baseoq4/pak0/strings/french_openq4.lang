@@ -199,6 +199,11 @@
 	"#str_41322"	"Teams will be shuffled in %s"
 	"#str_41323"	"Press %s to ready up"
 	"#str_41324"	"Waiting for other players to ready up"
+	"#str_41325"	"BALLE DE MATCH"
+	"#str_41326"	"MANCHE FINALE"
+	"#str_41327"	"Égalité - %s secondes de prolongation ajoutées"
+	"#str_41328"	"Délai de réapparition augmenté à %s secondes"
+	"#str_41329"	"En attente dans la file Duel (position %s)"
 
 // round based modes
 	"#str_41330"	"ROUND %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s health remaining"
 	"#str_41338"	"%s wins the round with %s health remaining"
 	"#str_41339"	"Round %s of %s"
+	"#str_41341"	"Temps de la manche écoulé"
+	"#str_41342"	"%s contre %s"
+	"#str_41343"	"En attente de la partie Duel"
 
 // Freeze Tag
 	"#str_41350"	"You have been frozen"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"La pièce montre pile."
 	"#str_42770"	"%s a demandé un temps mort"
 	"#str_42771"	"Partie en pause"
-	"#str_42772"	"Le jeu reprend dans %d secondes"
+	"#str_42772"	"Le jeu reprend dans %s secondes"
 	"#str_42773"	"Reprise du jeu !"
 	"#str_42774"	"timeout : vous devez jouer dans une équipe, ou occuper une place en Duel"
 	"#str_42775"	"La demande a été refusée ; sur un serveur ouvert, réglez si_timeouts au-dessus de 0"
 	"#str_42776"	"Vous pourrez rejoindre la partie une fois le match terminé."
-	"#str_42777"	"Inactif : vous serez placé chez les spectateurs dans %d secondes"
+	"#str_42777"	"Inactif : vous serez placé chez les spectateurs dans %s secondes"
 	"#str_42778"	"%s a été placé chez les spectateurs pour inactivité"
 	"#str_42779"	"Déconnecté pour inactivité"
 	"#str_42780"	"Un joueur %s est parti ; la partie est en pause pendant sa reconnexion"

@@ -199,6 +199,11 @@
 	"#str_41322"	"Teams werden in %s neu gemischt"
 	"#str_41323"	"Drücke %s, um dich bereit zu melden"
 	"#str_41324"	"Warte, bis die anderen Spieler bereit sind"
+	"#str_41325"	"MATCHBALL"
+	"#str_41326"	"LETZTE RUNDE"
+	"#str_41327"	"Gleichstand - %s Sekunden Verlängerung hinzugefügt"
+	"#str_41328"	"Wiedereinstiegsverzögerung auf %s Sekunden erhöht"
+	"#str_41329"	"Warten in der Duell-Warteschlange (Position %s)"
 
 // round based modes
 	"#str_41330"	"RUNDE %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s Gesundheit übrig"
 	"#str_41338"	"%s gewinnt die Runde mit %s Gesundheit"
 	"#str_41339"	"Runde %s von %s"
+	"#str_41341"	"Rundenzeit abgelaufen"
+	"#str_41342"	"%s gegen %s"
+	"#str_41343"	"Warten auf Duell-Partie"
 
 // Freeze Tag
 	"#str_41350"	"Du wurdest eingefroren"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"Die Münze zeigt Zahl."
 	"#str_42770"	"%s hat eine Auszeit genommen"
 	"#str_42771"	"Spiel pausiert"
-	"#str_42772"	"Das Spiel geht in %d Sekunden weiter"
+	"#str_42772"	"Das Spiel geht in %s Sekunden weiter"
 	"#str_42773"	"Weiter geht's!"
 	"#str_42774"	"timeout: Du musst in einem Team oder im Duell spielen"
 	"#str_42775"	"Die Anfrage wurde abgelehnt; auf einem offenen Server si_timeouts über 0 setzen"
 	"#str_42776"	"Du kannst mitspielen, sobald das Spiel vorbei ist."
-	"#str_42777"	"Inaktiv: Du wirst in %d Sekunden zu den Zuschauern verschoben"
+	"#str_42777"	"Inaktiv: Du wirst in %s Sekunden zu den Zuschauern verschoben"
 	"#str_42778"	"%s wurde wegen Inaktivität zu den Zuschauern verschoben"
 	"#str_42779"	"Wegen Inaktivität getrennt"
 	"#str_42780"	"Ein Spieler der %s hat verlassen; das Spiel pausiert, bis er zurück ist"

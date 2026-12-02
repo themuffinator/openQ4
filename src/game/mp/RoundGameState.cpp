@@ -381,6 +381,8 @@ bool rvRoundGameState::CheckMatchEnd( int &winningTeam ) {
 	if ( gameLocal.mpGame.ForfeitTeam() >= 0 ) {
 		winningTeam = gameLocal.mpGame.ForfeitTeam();
 		gameLocal.mpGame.CenterPrint( -1, "#str_41316", idMultiplayerGame::CPARM_TEAM, winningTeam );
+		gameLocal.ServerSendChatMessage( -1, "server",
+			va( common->GetLocalizedString( "#str_41316" ), MPLocalizedTeamName( winningTeam ) ) );
 		gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_FORFEIT );
 		return true;
 	}
@@ -388,8 +390,7 @@ bool rvRoundGameState::CheckMatchEnd( int &winningTeam ) {
 	mercyTeam = gameLocal.mpGame.MercyLimitHit();
 	if ( mercyTeam >= 0 ) {
 		winningTeam = mercyTeam;
-		gameLocal.mpGame.CenterPrint( -1, "#str_41317", idMultiplayerGame::CPARM_TEAM, winningTeam );
-		gameLocal.mpGame.AnnounceTo( -1, AS_MATCH_MERCY_RULE );
+		gameLocal.mpGame.AnnounceMercyRule( winningTeam );
 		return true;
 	}
 
@@ -627,8 +628,10 @@ void rvRoundGameState::Run( void ) {
 		case RS_INACTIVE: {
 			// between rounds: see whether the match is already decided
 			if ( CheckMatchEnd( winningTeam ) ) {
-				if ( winningTeam != TEAM_NONE ) {
+				if ( winningTeam != TEAM_NONE && gameLocal.mpGame.ForfeitTeam() < 0 && gameLocal.mpGame.MercyLimitHit() < 0 ) {
 					gameLocal.mpGame.CenterPrint( -1, "#str_41314", idMultiplayerGame::CPARM_TEAM, winningTeam );
+					gameLocal.ServerSendChatMessage( -1, "server",
+						va( common->GetLocalizedString( "#str_41314" ), MPLocalizedTeamName( winningTeam ) ) );
 				}
 				NewState( GAMEREVIEW );
 				break;
@@ -673,6 +676,8 @@ void rvRoundGameState::Run( void ) {
 			if ( roundTimeLimit > 0 && gameLocal.time >= roundStartTime + roundTimeLimit * 1000 ) {
 				winningTeam = ResolveRoundTimeout();
 				if ( SetRoundState( RS_COMPLETE ) ) {
+					gameLocal.mpGame.AnnounceTo( -1, AS_ROUND_TIMES_UP );
+					gameLocal.ServerSendChatMessage( -1, "server", "#str_41341" );
 					AwardRound( winningTeam );
 					RoundEnd( winningTeam );
 					roundStateTime = gameLocal.time + Max( 1, gameLocal.serverInfo.GetInt( "si_roundEndDelay" ) ) * 1000;
@@ -684,9 +689,11 @@ void rvRoundGameState::Run( void ) {
 		case RS_COMPLETE: {
 			if ( gameLocal.time >= roundStateTime ) {
 				if ( CheckMatchEnd( winningTeam ) ) {
-					if ( winningTeam != TEAM_NONE ) {
+					if ( winningTeam != TEAM_NONE && gameLocal.mpGame.ForfeitTeam() < 0 && gameLocal.mpGame.MercyLimitHit() < 0 ) {
 						gameLocal.mpGame.CenterPrint( -1, "#str_41314",
 							idMultiplayerGame::CPARM_TEAM, winningTeam );
+						gameLocal.ServerSendChatMessage( -1, "server",
+							va( common->GetLocalizedString( "#str_41314" ), MPLocalizedTeamName( winningTeam ) ) );
 					}
 					NewState( GAMEREVIEW );
 				} else {
@@ -923,13 +930,28 @@ void rvRoundGameState::GameStateChanged( void ) {
 
 	switch ( roundState ) {
 		case RS_COUNTDOWN: {
-			localPlayer->GUIMainNotice( va( common->GetLocalizedString( "#str_41330" ), va( "%d", roundNumber ) ), true );
-
 			// openQ4: the openQ4 announcer calls the round (or match point, or the
-			// final round); Quake 4's says "Prepare to fight" as it always did
+			// final round); reflect the same label in the centre notice so visual
+			// and audio presentation match Quake Live's crisp round framing.
 			const announcerSound_t roundCue = gameLocal.mpGame.RoundCountdownCue( roundNumber );
+			const char *roundBanner = ( roundCue == AS_ROUND_FINAL )
+				? common->GetLocalizedString( "#str_41326" )
+				: ( roundCue == AS_MATCH_POINT )
+					? common->GetLocalizedString( "#str_41325" )
+					: va( common->GetLocalizedString( "#str_41330" ), va( "%d", roundNumber ) );
+			localPlayer->GUIMainNotice( roundBanner, true );
+
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
-			gameLocal.mpGame.RemoveAnnouncerSound( roundCue );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_WORD );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_MATCH_POINT );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_FINAL );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_YOU_WIN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_YOU_LOSE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_DRAW );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_MARINES_WIN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_STROGG_WIN );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_TIMES_UP );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
@@ -947,6 +969,11 @@ void rvRoundGameState::GameStateChanged( void ) {
 		}
 
 		case RS_ACTIVE: {
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
 			localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_FIGHT, gameLocal.time );
 			break;

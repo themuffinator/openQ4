@@ -819,6 +819,7 @@ bool mpMapDatabaseHost::ServerOfferPick( void ) {
 	}
 	gameLocal.Printf( "map database: pick offered:%s\n", offered.c_str() );
 	gameLocal.ServerSendChatMessage( -1, "server", MAPDB_STR_PICK_OFFER, offer.c_str() );
+	gameLocal.mpGame.AnnounceTo( -1, AS_VOTE_NEXT_MAP );
 	PublishServerInfo( true );
 	return true;
 }

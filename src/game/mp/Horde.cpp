@@ -4187,8 +4187,11 @@ void rvHordeGameState::GameStateChanged( void ) {
 			const announcerSound_t number = idMultiplayerGame::AnnouncerNumber( roundNumber );
 			const announcerSound_t waveCue = ( waves > 0 && roundNumber >= waves ) ? AS_HORDE_FINAL_WAVE :
 				( number != AS_NUM_SOUNDS ? AS_HORDE_WAVE_WORD : AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
-			gameLocal.mpGame.RemoveAnnouncerSound( waveCue );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_WAVE_WORD );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_FINAL_WAVE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_HORDE_WAVE_CLEARED );
 			gameLocal.mpGame.RemoveAnnouncerSoundRange( AS_NUMBER_1, AS_NUMBER_20 );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
 			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
@@ -4203,6 +4206,11 @@ void rvHordeGameState::GameStateChanged( void ) {
 			break;
 		}
 		case RS_ACTIVE: {
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_ROUND_PREPARE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_THREE );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_TWO );
+			gameLocal.mpGame.RemoveAnnouncerSound( AS_GENERAL_ONE );
 			localPlayer->GUIMainNotice( common->GetLocalizedString( "#str_41332" ) );
 			gameLocal.mpGame.ScheduleAnnouncerSound( AS_ROUND_FIGHT, gameLocal.time );
 			break;

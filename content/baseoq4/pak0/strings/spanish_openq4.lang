@@ -199,6 +199,11 @@
 	"#str_41322"	"Teams will be shuffled in %s"
 	"#str_41323"	"Press %s to ready up"
 	"#str_41324"	"Waiting for other players to ready up"
+	"#str_41325"	"PUNTO DE PARTIDA"
+	"#str_41326"	"RONDA FINAL"
+	"#str_41327"	"Empate - se añadieron %s segundos de prórroga"
+	"#str_41328"	"Tiempo de reaparición aumentado a %s segundos"
+	"#str_41329"	"Esperando en la cola de Duelo (posición %s)"
 
 // round based modes
 	"#str_41330"	"ROUND %s"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s health remaining"
 	"#str_41338"	"%s wins the round with %s health remaining"
 	"#str_41339"	"Round %s of %s"
+	"#str_41341"	"Tiempo de ronda agotado"
+	"#str_41342"	"%s contra %s"
+	"#str_41343"	"Esperando partida de Duelo"
 
 // Freeze Tag
 	"#str_41350"	"You have been frozen"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"La moneda muestra cruz."
 	"#str_42770"	"%s ha pedido un tiempo muerto"
 	"#str_42771"	"Partida en pausa"
-	"#str_42772"	"El juego se reanuda en %d segundos"
+	"#str_42772"	"El juego se reanuda en %s segundos"
 	"#str_42773"	"¡Se reanuda el juego!"
 	"#str_42774"	"timeout: debes estar jugando en un equipo, o en el Duelo"
 	"#str_42775"	"La solicitud fue rechazada; en un servidor abierto pon si_timeouts por encima de 0"
 	"#str_42776"	"Podrás entrar en la partida cuando termine."
-	"#str_42777"	"Inactivo: pasarás a espectador en %d segundos"
+	"#str_42777"	"Inactivo: pasarás a espectador en %s segundos"
 	"#str_42778"	"%s pasó a espectador por inactividad"
 	"#str_42779"	"Desconectado por inactividad"
 	"#str_42780"	"Un jugador %s se ha ido; la partida se pausa mientras vuelve"

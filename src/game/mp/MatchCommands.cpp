@@ -192,12 +192,17 @@ void idMultiplayerGame::AnnounceCasualForfeit( int forfeitingSide ) {
 	gameLocal.ServerSendChatMessage( -1, "server", "#str_41315" );
 	if ( gameLocal.IsTeamGame() ) {
 		CenterPrint( -1, "#str_41316", CPARM_TEAM, 1 - forfeitingSide );
+		gameLocal.ServerSendChatMessage( -1, "server",
+			va( common->GetLocalizedString( "#str_41316" ), MPLocalizedTeamName( 1 - forfeitingSide ) ) );
 		AnnounceTo( -1, AS_MATCH_FORFEIT );
 	} else if ( gameLocal.gameType == GAME_DUEL ) {
 		const int winningSlot = CompetitionSideSlot( 1 - forfeitingSide );
 		if ( winningSlot >= 0 ) {
 			CenterPrint( -1, "#str_41313", CPARM_CLIENT, winningSlot );
+			gameLocal.ServerSendChatMessage( -1, "server",
+				va( common->GetLocalizedString( "#str_41313" ), gameLocal.userInfo[ winningSlot ].GetString( "ui_name" ) ) );
 		}
+		AnnounceTo( -1, AS_MATCH_FORFEIT );
 	}
 }
 

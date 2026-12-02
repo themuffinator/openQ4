@@ -211,6 +211,11 @@
 	"#str_41322"	"Drużyny zostaną przetasowane za %s"
 	"#str_41323"	"Naciśnij %s, aby zgłosić gotowość"
 	"#str_41324"	"Oczekiwanie na gotowość pozostałych graczy"
+	"#str_41325"	"PIŁKA MECZOWA"
+	"#str_41326"	"OSTATNIA RUNDA"
+	"#str_41327"	"Remis - dodano %s s dogrywki"
+	"#str_41328"	"Opóźnienie odrodzenia zwiększone do %s s"
+	"#str_41329"	"Oczekiwanie w kolejce Pojedynku (pozycja %s)"
 
 // round based modes
 	"#str_41330"	"RUNDA %s"
@@ -223,6 +228,9 @@
 	"#str_41337"	"Pozostało zdrowia: %s"
 	"#str_41338"	"%s wygrywa rundę z %s zdrowia"
 	"#str_41339"	"Runda %s z %s"
+	"#str_41341"	"Czas rundy minął"
+	"#str_41342"	"%s kontra %s"
+	"#str_41343"	"Oczekiwanie na mecz Pojedynku"
 
 // Freeze Tag
 	"#str_41350"	"Zostałeś zamrożony"
@@ -1061,12 +1069,12 @@
 	"#str_42769"	"Moneta pokazuje reszkę."
 	"#str_42770"	"%s poprosił o przerwę"
 	"#str_42771"	"Mecz wstrzymany"
-	"#str_42772"	"Gra wznowi się za %d s"
+	"#str_42772"	"Gra wznowi się za %s s"
 	"#str_42773"	"Gra wznowiona!"
 	"#str_42774"	"timeout: musisz grać w drużynie lub w pojedynku"
 	"#str_42775"	"Prośba odrzucona; na zwykłym serwerze ustaw si_timeouts powyżej 0"
 	"#str_42776"	"Będziesz mógł dołączyć do gry po zakończeniu meczu."
-	"#str_42777"	"Brak aktywności: za %d s zostaniesz przeniesiony do widzów"
+	"#str_42777"	"Brak aktywności: za %s s zostaniesz przeniesiony do widzów"
 	"#str_42778"	"%s został przeniesiony do widzów za brak aktywności"
 	"#str_42779"	"Rozłączono za brak aktywności"
 	"#str_42780"	"Gracz drużyny %s wyszedł; gra jest wstrzymana, dopóki nie wróci"

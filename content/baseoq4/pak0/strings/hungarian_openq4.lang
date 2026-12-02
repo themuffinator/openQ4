@@ -199,6 +199,11 @@
 	"#str_41322"	"A csapatok keveréséig: %s"
 	"#str_41323"	"Készenlét jelzése: %s"
 	"#str_41324"	"Várakozás a többi játékos készenlétére"
+	"#str_41325"	"MECCSLABDA"
+	"#str_41326"	"DÖNTŐ KÖR"
+	"#str_41327"	"Döntetlen - %s másodperc hosszabbítás hozzáadva"
+	"#str_41328"	"Újraéledési késleltetés %s másodpercre növelve"
+	"#str_41329"	"Várakozás a Párbaj sorban (%s. hely)"
 
 // round based modes
 	"#str_41330"	"%s. KÖR"
@@ -211,6 +216,9 @@
 	"#str_41337"	"%s életerő maradt"
 	"#str_41338"	"%s nyerte a kört %s életerővel"
 	"#str_41339"	"Kör: %s/%s"
+	"#str_41341"	"A kör ideje lejárt"
+	"#str_41342"	"%s vs. %s"
+	"#str_41343"	"Várakozás a Párbaj meccsre"
 
 // Freeze Tag
 	"#str_41350"	"Lefagyasztottak"
@@ -1049,12 +1057,12 @@
 	"#str_42769"	"Az érme írást mutat."
 	"#str_42770"	"%s időt kért"
 	"#str_42771"	"A meccs megállt"
-	"#str_42772"	"A játék %d másodperc múlva folytatódik"
+	"#str_42772"	"A játék %s másodperc múlva folytatódik"
 	"#str_42773"	"Folytatódik a játék!"
 	"#str_42774"	"timeout: csapatban vagy párbajban kell játszanod"
 	"#str_42775"	"A kérés elutasítva; nyílt szerveren állítsd a si_timeouts értékét 0 fölé"
 	"#str_42776"	"Akkor csatlakozhatsz a játékhoz, amikor a meccs véget ér."
-	"#str_42777"	"Inaktív: %d másodperc múlva a nézők közé kerülsz"
+	"#str_42777"	"Inaktív: %s másodperc múlva a nézők közé kerülsz"
 	"#str_42778"	"%s inaktivitás miatt a nézők közé került"
 	"#str_42779"	"Inaktivitás miatt lekapcsolva"
 	"#str_42780"	"Egy %s játékos kilépett; a játék szünetel, amíg visszatér"

@@ -2088,10 +2088,23 @@ void idMultiplayerGame::RebaseCompetitivePauseFrame( int deltaMsec ) {
 	// host time and are therefore not shifted here.
 	ShiftCompetitiveDeadline( matchStartedTime, deltaMsec );
 	ShiftCompetitiveDeadline( arenaResultReportTime, deltaMsec );
-	ShiftCompetitiveDeadline( announcerPlayTime, deltaMsec );
+	// openQ4: match-clock warnings follow the frozen match clock, while pause,
+	// timeout, resume-countdown and vote cues must play in real time during a
+	// multiplayer pause (single-player Arena menu pause still freezes ceremony audio).
+	const bool freezeAllAnnouncer = IsArenaCampaignMatch();
+	if ( freezeAllAnnouncer ) {
+		ShiftCompetitiveDeadline( announcerPlayTime, deltaMsec );
+	}
 	for ( announcerSoundNode_t *sound = announcerSoundQueue.Next(); sound != NULL;
 			sound = sound->announcerSoundNode.Next() ) {
-		ShiftCompetitiveDeadline( sound->time, deltaMsec );
+		const bool matchClockCue =
+			sound->soundShader == AS_GENERAL_FIVE_MINUTE ||
+			sound->soundShader == AS_GENERAL_ONE_MINUTE ||
+			sound->soundShader == AS_THIRTY_SECONDS ||
+			sound->soundShader == AS_TEN_SECONDS;
+		if ( freezeAllAnnouncer || matchClockCue ) {
+			ShiftCompetitiveDeadline( sound->time, deltaMsec );
+		}
 	}
 	for ( int side = 0; side < TEAM_MAX; ++side ) {
 		for ( int index = 0; index < MAX_TEAM_POWERUPS; ++index ) {
@@ -10961,6 +10974,11 @@ void idMultiplayerGame::Clear() {
 	memset( votesCalledThisMap, 0, sizeof( votesCalledThisMap ) );
 	memset( casualTeamLocked, 0, sizeof( casualTeamLocked ) );
 	announcedPauseState = MP_MATCH_PAUSE_RUNNING;
+	announcedResumeSecond = 0;
+	announcedDuelContenders[ 0 ] = -1;
+	announcedDuelContenders[ 1 ] = -1;
+	announcedDuelNextUp = -1;
+	announcedDuelSeeded = false;
 	disconnectPauseSide = MP_MATCH_SIDE_NONE;
 	abortCheckAfterPause = false;
 	clientMatchView.Clear();
@@ -11548,7 +11566,9 @@ void idMultiplayerGame::ReceiveDeathMessage( idPlayer *attacker, int attackerSco
 // RAVEN END
 		}
 
-		if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL ) {
+		if( ( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL ) &&
+			!ScoringSuppressed() && gameState != NULL &&
+			( gameState->GetMPGameState() == GAMEON || gameState->GetMPGameState() == SUDDENDEATH ) ) {
 			// print rank text next time after we update scores
 
 			// stash the scores on the client so we can print accurate rank info
@@ -12608,7 +12628,7 @@ const char *idMultiplayerGame::GameTime( void ) {
 		ms = ((rvTourneyGameState*)gameState)->GetArena( gameLocal.GetLocalPlayer()->GetArena() ).GetNextStateTime() - gameLocal.realClientTime;
 	}
 	if ( inCountdown ) {
-		s = ms / 1000 + 1;
+		s = ( ms + 999 ) / 1000;
 		const char *countdownLabel;
 		if ( gameState->GetMPGameState() == COUNTDOWN && IsArenaCampaignMatch() ) {
 			countdownLabel = common->GetLocalizedString( "#str_42079" );
@@ -12780,11 +12800,11 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 	}
 	if ( numClients < minClients ) { 
 		if( reason ) {
-			// stupid english plurals
-			if( minClients == 2 ) {
+			const int missing = minClients - numClients;
+			if( missing == 1 ) {
 				*reason = common->GetLocalizedString( "#str_107674" );
 			} else {
-				*reason = va( common->GetLocalizedString( "#str_107732" ), minClients - numClients );
+				*reason = va( common->GetLocalizedString( "#str_107732" ), missing );
 			}
 			
 		}
@@ -12799,7 +12819,7 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 		bool forcePresent = gameLocal.serverInfo.GetBool( "si_teamForcePresent" );
 		int shortTeam = -1;
 
-		if ( !team[ TEAM_MARINE ] || !team[ TEAM_STROGG ] ) {
+		if ( !team[ TEAM_MARINE ] && !team[ TEAM_STROGG ] && teamSizeMin <= 1 ) {
 			if( reason ) {
 				*reason = common->GetLocalizedString( "#str_107675" );
 			}
@@ -12807,7 +12827,11 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 			return false;
 		}
 
-		if ( team[ TEAM_MARINE ] < teamSizeMin && ( forcePresent || team[ TEAM_STROGG ] < teamSizeMin ) ) {
+		if ( !team[ TEAM_MARINE ] ) {
+			shortTeam = TEAM_MARINE;
+		} else if ( !team[ TEAM_STROGG ] ) {
+			shortTeam = TEAM_STROGG;
+		} else if ( team[ TEAM_MARINE ] < teamSizeMin && ( forcePresent || team[ TEAM_STROGG ] < teamSizeMin ) ) {
 			shortTeam = TEAM_MARINE;
 		} else if ( team[ TEAM_STROGG ] < teamSizeMin && ( forcePresent || team[ TEAM_MARINE ] < teamSizeMin ) ) {
 			shortTeam = TEAM_STROGG;
@@ -12887,21 +12911,38 @@ bool idMultiplayerGame::AllPlayersReady( idStr* reason ) {
 
 	if( notReady ) {
 		if( reason ) {
-			if( gameLocal.GetLocalPlayer() && gameLocal.GetLocalPlayer()->IsReady() ) {
-				// Tourney has a different hud layout, so needs a different "you are (not)ready" string
-				if( gameLocal.gameType == GAME_TOURNEY ) {
-					*reason = va( common->GetLocalizedString( "#str_110018" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
+			idPlayer *local = gameLocal.GetLocalPlayer();
+			if( local != NULL ) {
+				if ( !gameLocal.serverInfo.GetBool( "si_useReady" ) ) {
+					*reason = common->GetLocalizedString( "#str_41318" );
+				} else if ( local->wantSpectate ) {
+					*reason = common->GetLocalizedString( "#str_41324" );
+				} else if ( gameLocal.gameType == GAME_DUEL && !IsRankedParticipant( local ) ) {
+					int queuePos = 0;
+					if ( gameState != NULL && gameState->IsType( rvDuelGameState::GetClassType() ) ) {
+						queuePos = static_cast< rvDuelGameState * >( gameState )->GetQueuePosition( local->entityNumber );
+					}
+					if ( queuePos > 0 ) {
+						*reason = va( common->GetLocalizedString( "#str_41329" ), va( "%d", queuePos ) );
+					} else {
+						*reason = common->GetLocalizedString( "#str_41343" );
+					}
+				} else if( local->IsReady() ) {
+					// Tourney has a different hud layout, so needs a different "you are (not)ready" string
+					if( gameLocal.gameType == GAME_TOURNEY ) {
+						*reason = va( common->GetLocalizedString( "#str_110018" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
+					} else {
+						// The stock non-tourney HUD fits two normal-height lines in a
+						// 40-pixel window.  A large prompt keycap raises both line skips
+						// and clips the second line completely.
+						*reason = va( common->GetLocalizedString( "#str_107711" ), common->KeysFromBinding( "_impulse17" ) );
+					}
 				} else {
-					// The stock non-tourney HUD fits two normal-height lines in a
-					// 40-pixel window.  A large prompt keycap raises both line skips
-					// and clips the second line completely.
-					*reason = va( common->GetLocalizedString( "#str_107711" ), common->KeysFromBinding( "_impulse17" ) );
-				}
-			} else if( gameLocal.GetLocalPlayer() ) {
-				if( gameLocal.gameType == GAME_TOURNEY ) {
-					*reason = va( common->GetLocalizedString( "#str_110017" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
-				} else {
-					*reason = va( common->GetLocalizedString( "#str_107710" ), common->KeysFromBinding( "_impulse17" ) );
+					if( gameLocal.gameType == GAME_TOURNEY ) {
+						*reason = va( common->GetLocalizedString( "#str_110017" ), common->KeysFromBindingForPrompt( "_impulse17" ) );
+					} else {
+						*reason = va( common->GetLocalizedString( "#str_107710" ), common->KeysFromBinding( "_impulse17" ) );
+					}
 				}
 			}
 		}
@@ -13670,12 +13711,11 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 
 // RAVEN BEGIN
 // shouchard:  hack for CTF drop messages for listen servers
-	if ( dead == gameLocal.GetLocalPlayer() && 
+	if ( dead == gameLocal.GetLocalPlayer() &&
+		gameState != NULL &&
+		( gameState->GetMPGameState() == GAMEON || gameState->GetMPGameState() == SUDDENDEATH ) &&
 		dead->PowerUpActive( dead->team ? POWERUP_CTF_MARINEFLAG : POWERUP_CTF_STROGGFLAG ) ) {
-		if ( dead->mphud ) {
-			dead->mphud->SetStateString( "main_notice_text", common->GetLocalizedString( "#str_104420" ) );
-			dead->mphud->HandleNamedEvent( "main_notice" );
-		}
+		dead->GUIMainNotice( common->GetLocalizedString( "#str_104420" ) );
 	}
 // RAVEN END
 }
@@ -15511,6 +15551,14 @@ void idMultiplayerGame::CommonRun( void ) {
 					ScheduleAnnouncerSound( AS_GENERAL_ONE_FRAG, gameLocal.time );	
 				}
 			}
+
+			// openQ4: match point capture warning in CTF modes (openQ4 announcer only)
+			if ( gameLocal.IsFlagGameType() && oldHighScore != teamScore[ rankedTeams[ 0 ].First() ] ) {
+				const int captureLimit = gameLocal.serverInfo.GetInt( "si_captureLimit" );
+				if ( captureLimit > 1 && teamScore[ rankedTeams[ 0 ].First() ] == captureLimit - 1 ) {
+					ScheduleAnnouncerSound( AS_ONE_CAPTURE_LEFT, gameLocal.time );
+				}
+			}
 		}
 
 		if( ( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL ) && rankedPlayers[ 0 ].Second() != oldHighScore && gameLocal.serverInfo.GetInt( "si_fragLimit" ) > 0 ) {
@@ -15527,14 +15575,18 @@ void idMultiplayerGame::CommonRun( void ) {
 	}
 
 	if ( rankTextPlayer ) {
-		bool tied = false;
-		int rank = GetPlayerRank( rankTextPlayer, tied );
-		const int score = playerState[ rankTextPlayer->entityNumber ].fragCount;
-		const idStr rankText = GetPlayerRankText( rank, tied, score );
+		const bool liveMatch = !ScoringSuppressed() && gameState != NULL &&
+			( gameState->GetMPGameState() == GAMEON || gameState->GetMPGameState() == SUDDENDEATH );
 		idPlayer *local = gameLocal.GetLocalPlayer();
-		local->GUIMainNotice( rankText.c_str() );
-		if ( local->mphud ) {
-			OQ4_PublishRankNotice( local->mphud, rankText.c_str(), rank, tied, score );
+		if ( liveMatch && local != NULL ) {
+			bool tied = false;
+			int rank = GetPlayerRank( rankTextPlayer, tied );
+			const int score = playerState[ rankTextPlayer->entityNumber ].fragCount;
+			const idStr rankText = GetPlayerRankText( rank, tied, score );
+			local->GUIMainNotice( rankText.c_str() );
+			if ( local->mphud ) {
+				OQ4_PublishRankNotice( local->mphud, rankText.c_str(), rank, tied, score );
+			}
 		}
 		rankTextPlayer = NULL;
 	}
@@ -18122,6 +18174,7 @@ void idMultiplayerGame::Run( void ) {
 	UpdateTeamPowerups();
 //RITUAL END
 	gameState->Run();
+	UpdateDuelQueueAnnouncements();
 
 	gameState->SendState( serverReliableSender.To( -1 ) );
 
@@ -21827,10 +21880,16 @@ idUserInterface* idMultiplayerGame::StartMenu( void ) {
 					ScheduleAnnouncerSound( AS_GENERAL_YOU_LOSE, gameLocal.time );
 				}
 			} else if ( gameLocal.gameType != GAME_TOURNEY ) {
-				if( player->GetRank() == 0 ) {
-					ScheduleAnnouncerSound( AS_GENERAL_YOU_WIN, gameLocal.time );
-				} else {
-					ScheduleAnnouncerSound( AS_GENERAL_YOU_LOSE, gameLocal.time );
+				// openQ4: a tie is a draw for everyone, and neutral spectators or
+				// queued Duel observers should never be told "You lose"
+				if ( ScoreIsTied() ) {
+					ScheduleAnnouncerSound( AS_MATCH_DRAWN, gameLocal.time );
+				} else if ( player != NULL && !( player->spectating && player->wantSpectate ) && IsRankedParticipant( player ) ) {
+					if( player->GetRank() == 0 ) {
+						ScheduleAnnouncerSound( AS_GENERAL_YOU_WIN, gameLocal.time );
+					} else {
+						ScheduleAnnouncerSound( AS_GENERAL_YOU_LOSE, gameLocal.time );
+					}
 				}
 			}
 			lastVOAnnounce = gameLocal.time;
@@ -23408,7 +23467,7 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 				// grab the reason we aren't playing yet
 				AllPlayersReady( &spectateText0 );
 			} else if( gameState->GetMPGameState() == COUNTDOWN ) {
-				spectateText0 = va( common->GetLocalizedString( "#str_107671" ), Max( ((gameState->GetNextMPGameStateTime() - gameLocal.time) / 1000) + 1, 0 ) );
+				spectateText0 = va( common->GetLocalizedString( "#str_107671" ), Max( ( gameState->GetNextMPGameStateTime() - gameLocal.time + 999 ) / 1000, 0 ) );
 			} else if( gameState->GetMPGameState() != GAMEREVIEW && localPlayer->GetTourneyStatus() == PTS_ELIMINATED ) { 
 				spectateText0 = common->GetLocalizedString( "#str_107687" );
 			} else if( gameState->GetMPGameState() != GAMEREVIEW && localPlayer->GetTourneyStatus() == PTS_ADVANCED ) {
@@ -23467,9 +23526,9 @@ void idMultiplayerGame::UpdateHud( idUserInterface* _mphud ) {
 		}
 
 		if( gameState->GetMPGameState() == WARMUP ) {
-			AllPlayersReady( &spectateText1 );
-		} else if( gameState->GetMPGameState() == COUNTDOWN ) {
-			spectateText1 = va( common->GetLocalizedString( "#str_107671" ), Max( ((gameState->GetNextMPGameStateTime() - gameLocal.time) / 1000) + 1, 0 ) );
+			if ( !( localPlayer->spectating && localPlayer->wantSpectate ) ) {
+				AllPlayersReady( &spectateText1 );
+			}
 		}
 	}
 
@@ -24939,6 +24998,25 @@ void idMultiplayerGame::AnnounceTo( int to, announcerSound_t sound ) {
 
 /*
 ================
+idMultiplayerGame::AnnounceMercyRule
+
+openQ4: single truthful mercy-rule announcement across TDM, CTF, DeadZone and
+round modes - centre banner, persistent chat line (surviving GAMEREVIEW) and
+AS_MATCH_MERCY_RULE without a misleading frag/capture limit line over it.
+================
+*/
+void idMultiplayerGame::AnnounceMercyRule( int winningTeam ) {
+	if ( gameLocal.isClient || winningTeam < 0 || winningTeam >= TEAM_MAX ) {
+		return;
+	}
+	CenterPrint( -1, "#str_41317", CPARM_TEAM, winningTeam );
+	gameLocal.ServerSendChatMessage( -1, "server",
+		va( common->GetLocalizedString( "#str_41317" ), MPLocalizedTeamName( winningTeam ) ) );
+	AnnounceTo( -1, AS_MATCH_MERCY_RULE );
+}
+
+/*
+================
 idMultiplayerGame::IsAnnouncerLeadIn
 
 openQ4: "Round" and "Wave" lead into a number sent straight after them.  A sent
@@ -25533,20 +25611,41 @@ the timeout, that play resumes, and when it has.
 */
 void idMultiplayerGame::AnnounceCasualPauseTransitions( void ) {
 	const mpMatchPauseView &pause = matchSession.GetPause();
-	if ( pause.state == announcedPauseState ) {
-		return;
-	}
+	const bool stateChanged = ( pause.state != announcedPauseState );
 	const mpMatchPauseState_t previous = announcedPauseState;
-	announcedPauseState = pause.state;
-	if ( pause.state == MP_MATCH_PAUSE_RUNNING && abortCheckAfterPause ) {
+	if ( stateChanged ) {
+		announcedPauseState = pause.state;
+		announcedResumeSecond = 0;
+	}
+	if ( stateChanged && pause.state == MP_MATCH_PAUSE_RUNNING && abortCheckAfterPause ) {
 		// the disconnect pause is over: did anyone come back?
 		abortCheckAfterPause = false;
 		disconnectPauseSide = MP_MATCH_SIDE_NONE;
 		CheckAbortGame();
 	}
-	// openQ4: the announcer calls the pause and the resumption, in managed
-	// matches too (only the openQ4 announcer has lines for them)
-	if ( pause.state == MP_MATCH_PAUSED ) {
+
+	int resumeSeconds = 0;
+	bool resumeSecondChanged = false;
+	if ( pause.state == MP_MATCH_RESUME_COUNTDOWN ) {
+		const int64_t remainingMs = ( pause.resumeDeadline.IsValid() && matchSession.GetEngineTime().IsValid() )
+			? ( pause.resumeDeadline.Milliseconds() - matchSession.GetEngineTime().Milliseconds() )
+			: matchSession.GetResumeCountdownMsec();
+		resumeSeconds = remainingMs > 0 ? static_cast<int>( ( remainingMs + 999 ) / 1000 ) : 0;
+		if ( resumeSeconds > 0 && resumeSeconds != announcedResumeSecond ) {
+			announcedResumeSecond = resumeSeconds;
+			resumeSecondChanged = true;
+		}
+	}
+	if ( !stateChanged && !resumeSecondChanged ) {
+		return;
+	}
+
+	const mpGameState_t livePhase = gameState != NULL ? gameState->GetMPGameState() : INACTIVE;
+	const bool liveMatch = ( livePhase == GAMEON || livePhase == SUDDENDEATH );
+
+	// openQ4: the announcer calls the pause, the resume countdown and the
+	// resumption, in managed matches too (only the openQ4 announcer has lines for them)
+	if ( stateChanged && pause.state == MP_MATCH_PAUSED ) {
 		const int side = (int)pause.ownerSide;
 		if ( pause.kind == MP_MATCH_PAUSE_KIND_TEAM_TIMEOUT ) {
 			AnnounceTo( -1, ( gameLocal.IsTeamGame() && side == TEAM_MARINE ) ? AS_TIMEOUT_MARINES :
@@ -25557,7 +25656,18 @@ void idMultiplayerGame::AnnounceCasualPauseTransitions( void ) {
 		} else {
 			AnnounceTo( -1, AS_MATCH_PAUSED );
 		}
-	} else if ( pause.state == MP_MATCH_PAUSE_RUNNING && previous != MP_MATCH_PAUSE_PENDING ) {
+	} else if ( resumeSecondChanged ) {
+		if ( stateChanged && resumeSeconds >= 5 ) {
+			AnnounceTo( -1, AS_GENERAL_PREPARE_TO_FIGHT );
+		}
+		if ( resumeSeconds == 3 ) {
+			AnnounceTo( -1, AS_GENERAL_THREE );
+		} else if ( resumeSeconds == 2 ) {
+			AnnounceTo( -1, AS_GENERAL_TWO );
+		} else if ( resumeSeconds == 1 ) {
+			AnnounceTo( -1, AS_GENERAL_ONE );
+		}
+	} else if ( stateChanged && pause.state == MP_MATCH_PAUSE_RUNNING && previous != MP_MATCH_PAUSE_PENDING && liveMatch ) {
 		AnnounceTo( -1, AS_MATCH_RESUMED );
 	}
 	if ( IsManagedMatch() ) {
@@ -25568,25 +25678,28 @@ void idMultiplayerGame::AnnounceCasualPauseTransitions( void ) {
 			if ( pause.kind == MP_MATCH_PAUSE_KIND_TEAM_TIMEOUT &&
 				gameLocal.gameType == GAME_DUEL && CompetitionSideSlot( pause.ownerSide ) >= 0 ) {
 				// a Duel seat's timeout names its player
-				CenterPrint( -1, "#str_42770", CPARM_CLIENT, CompetitionSideSlot( pause.ownerSide ) );
+				CenterPrint( -1, "#str_42770", CPARM_CLIENT, CompetitionSideSlot( pause.ownerSide ), true );
 			} else if ( pause.kind == MP_MATCH_PAUSE_KIND_TEAM_TIMEOUT &&
 				pause.ownerSide >= 0 && pause.ownerSide < TEAM_MAX ) {
-				CenterPrint( -1, "#str_42770", CPARM_TEAM, pause.ownerSide );
+				CenterPrint( -1, "#str_42770", CPARM_TEAM, pause.ownerSide, true );
 			} else if ( pause.kind == MP_MATCH_PAUSE_KIND_TECHNICAL &&
 				pause.reason == MP_MATCH_PAUSE_REASON_PLAYER_DISCONNECT &&
 				disconnectPauseSide >= 0 && disconnectPauseSide < TEAM_MAX ) {
-				CenterPrint( -1, "#str_42780", CPARM_TEAM, disconnectPauseSide );
+				CenterPrint( -1, "#str_42780", CPARM_TEAM, disconnectPauseSide, true );
 			} else {
-				CenterPrint( -1, "#str_42771" );
+				CenterPrint( -1, "#str_42771", true );
 			}
 			break;
 		case MP_MATCH_RESUME_COUNTDOWN:
-			CenterPrint( -1, "#str_42772", CPARM_INT, ( matchSession.GetResumeCountdownMsec() + 999 ) / 1000 );
+			if ( resumeSecondChanged ) {
+				CenterPrint( -1, "#str_42772", CPARM_INT, resumeSeconds, true );
+			}
 			break;
 		case MP_MATCH_PAUSE_RUNNING:
-			// a request that never took hold is not a resumption
-			if ( previous != MP_MATCH_PAUSE_PENDING ) {
-				CenterPrint( -1, "#str_42773" );
+			// a request that never took hold is not a resumption; also do not flash
+			// "Time in!" when a pause clears because the match aborted or ended
+			if ( previous != MP_MATCH_PAUSE_PENDING && liveMatch ) {
+				CenterPrint( -1, "#str_42773", false );
 			}
 			break;
 		default:
@@ -27527,6 +27640,8 @@ void idMultiplayerGame::CheckAbortGame( mpParticipantId departedParticipant,
 	} else if ( decision.kind == MP_MATCH_TERMINATION_FORFEIT ) {
 		if ( gameLocal.IsTeamGame() && forfeitWinner >= 0 ) {
 			CenterPrint( -1, "#str_41316", CPARM_TEAM, forfeitWinner );
+			gameLocal.ServerSendChatMessage( -1, "server",
+				va( common->GetLocalizedString( "#str_41316" ), MPLocalizedTeamName( forfeitWinner ) ) );
 			AnnounceTo( -1, AS_MATCH_FORFEIT );
 		}
 		if ( !IsManagedMatch() || gameLocal.gameType != GAME_DUEL ) {
@@ -28513,6 +28628,93 @@ void idMultiplayerGame::ClearAnnouncerSounds( void ) {
 	}
 
 	announcerPlayTime = 0;
+	currentSoundOverride = false;
+	lastAnnouncerSound = AS_NUM_SOUNDS;
+}
+
+/*
+================
+idMultiplayerGame::FlushMatchPhaseAnnouncerSounds
+
+openQ4: drop stale countdown ticks, time warnings and lower-priority chatter
+when a major match phase changes (such as a cancelled countdown returning to
+warmup, live play starting, or review opening) without cutting authoritative
+end-of-match or forfeit/mercy lines already queued for the new phase.
+================
+*/
+void idMultiplayerGame::FlushMatchPhaseAnnouncerSounds( mpGameState_t newState ) {
+	RemoveAnnouncerSound( AS_GENERAL_PREPARE_TO_FIGHT );
+	RemoveAnnouncerSound( AS_GENERAL_THREE );
+	RemoveAnnouncerSound( AS_GENERAL_TWO );
+	RemoveAnnouncerSound( AS_GENERAL_ONE );
+
+	if ( newState == WARMUP || newState == SUDDENDEATH || newState == GAMEREVIEW ) {
+		RemoveAnnouncerSound( AS_GENERAL_FIVE_MINUTE );
+		RemoveAnnouncerSound( AS_GENERAL_ONE_MINUTE );
+		RemoveAnnouncerSound( AS_THIRTY_SECONDS );
+		RemoveAnnouncerSound( AS_TEN_SECONDS );
+	}
+	if ( newState == WARMUP || newState == GAMEON || newState == GAMEREVIEW ) {
+		RemoveAnnouncerSound( AS_DM_YOU_HAVE_TAKEN_LEAD );
+		RemoveAnnouncerSound( AS_DM_YOU_LOST_LEAD );
+		RemoveAnnouncerSound( AS_DM_YOU_TIED_LEAD );
+		RemoveAnnouncerSound( AS_TEAM_MARINES_LEAD );
+		RemoveAnnouncerSound( AS_TEAM_STROGG_LEAD );
+		RemoveAnnouncerSound( AS_TEAM_TEAMS_TIED );
+		RemoveAnnouncerSound( AS_GENERAL_ONE_FRAG );
+		RemoveAnnouncerSound( AS_GENERAL_TWO_FRAGS );
+		RemoveAnnouncerSound( AS_GENERAL_THREE_FRAGS );
+		RemoveAnnouncerSound( AS_ONE_CAPTURE_LEFT );
+	}
+}
+
+/*
+================
+idMultiplayerGame::UpdateDuelQueueAnnouncements
+
+openQ4: voice the shipped AS_NEW_CHALLENGER / AS_UP_NEXT cues when Duel seats
+or the front of the waiting queue turn over after initial seeding.
+================
+*/
+void idMultiplayerGame::UpdateDuelQueueAnnouncements( void ) {
+	if ( gameLocal.isClient || gameLocal.gameType != GAME_DUEL ||
+		gameState == NULL || !gameState->IsType( rvDuelGameState::GetClassType() ) ) {
+		return;
+	}
+
+	const rvDuelGameState *duel = static_cast< const rvDuelGameState * >( gameState );
+	const int seat0 = duel->GetContender( 0 );
+	const int seat1 = duel->GetContender( 1 );
+	const int nextUp = duel->GetQueueFront();
+
+	if ( !announcedDuelSeeded ) {
+		announcedDuelContenders[ 0 ] = seat0;
+		announcedDuelContenders[ 1 ] = seat1;
+		announcedDuelNextUp = nextUp;
+		if ( seat0 >= 0 && seat1 >= 0 ) {
+			announcedDuelSeeded = true;
+		}
+		return;
+	}
+
+	const bool challengerEntered =
+		( seat0 >= 0 && seat1 >= 0 ) &&
+		( ( seat0 != announcedDuelContenders[ 0 ] && seat0 != announcedDuelContenders[ 1 ] ) ||
+		  ( seat1 != announcedDuelContenders[ 0 ] && seat1 != announcedDuelContenders[ 1 ] ) );
+
+	if ( challengerEntered && gameState->GetMPGameState() == WARMUP ) {
+		AnnounceTo( -1, AS_NEW_CHALLENGER );
+	}
+
+	if ( nextUp >= 0 && nextUp != announcedDuelNextUp &&
+		!botManager.IsBot( nextUp ) &&
+		nextUp != seat0 && nextUp != seat1 ) {
+		AnnounceTo( nextUp, AS_UP_NEXT );
+	}
+
+	announcedDuelContenders[ 0 ] = seat0;
+	announcedDuelContenders[ 1 ] = seat1;
+	announcedDuelNextUp = nextUp;
 }
 
 /*
@@ -29411,14 +29613,15 @@ void idMultiplayerGame::ScheduleTimeAnnouncements( void ) {
 			endGameTime = matchStartedTime + matchLength;
 		}
 
-		if( timeLimit > 5 ) {
+		const int effectiveLength = ( gameLocal.gameType == GAME_TOURNEY ) ? ( timeLimit * 60000 ) : matchLength;
+		if( effectiveLength > 5 * 60000 ) {
 			ScheduleAnnouncerSound( AS_GENERAL_FIVE_MINUTE, endGameTime - (5 * 60000) );
 		}
-		if( timeLimit > 1 ) {
+		if( effectiveLength > 60000 ) {
 			ScheduleAnnouncerSound( AS_GENERAL_ONE_MINUTE, endGameTime - (60000) );
 		}
 		// openQ4: the last seconds (the openQ4 announcer only)
-		if( timeLimit > 0 ) {
+		if( effectiveLength > 0 ) {
 			ScheduleAnnouncerSound( AS_THIRTY_SECONDS, endGameTime - 30000 );
 			ScheduleAnnouncerSound( AS_TEN_SECONDS, endGameTime - 10000 );
 		}
@@ -30800,6 +31003,35 @@ const char *idMultiplayerGame::LocalizeGametype( void ) {
 	}
 
 	return( localisedGametype.c_str() );
+}
+
+/*
+================
+idMultiplayerGame::BuildCountdownBanner
+
+openQ4: Quake Live replaces the generic "Warmup" label with the match title
+during countdown - the two contenders in Duel, or the localized gametype and
+modifier title in every other mode.
+================
+*/
+idStr idMultiplayerGame::BuildCountdownBanner( void ) {
+	if ( gameLocal.gameType == GAME_DUEL && gameState != NULL &&
+		gameState->IsType( rvDuelGameState::GetClassType() ) ) {
+		const rvDuelGameState *duel = static_cast< const rvDuelGameState * >( gameState );
+		const int seat0 = duel->GetContender( 0 );
+		const int seat1 = duel->GetContender( 1 );
+		if ( seat0 >= 0 && seat0 < gameLocal.numClients &&
+			seat1 >= 0 && seat1 < gameLocal.numClients ) {
+			const char *raw0 = gameLocal.userInfo[ seat0 ].GetString( "ui_name" );
+			const char *raw1 = gameLocal.userInfo[ seat1 ].GetString( "ui_name" );
+			if ( raw0[ 0 ] != '\0' && raw1[ 0 ] != '\0' ) {
+				const idStr name0( va( "%s^0", raw0 ) );
+				const idStr name1( va( "%s^0", raw1 ) );
+				return idStr( va( common->GetLocalizedString( "#str_41342" ), name0.c_str(), name1.c_str() ) );
+			}
+		}
+	}
+	return idStr( LocalizeGametype() );
 }
 
 int idMultiplayerGame::VerifyTeamSwitch( int wantTeam, idPlayer *player ) {

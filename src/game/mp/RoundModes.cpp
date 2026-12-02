@@ -105,6 +105,30 @@ void rvClanArenaGameState::RoundBegin( void ) {
 
 /*
 ================
+rvClanArenaGameState::RoundEnd
+
+openQ4: report the winning side's remaining health pool in chat, matching Quake
+Live's post-round summary so spectators and eliminated players see how close the
+round finished.
+================
+*/
+void rvClanArenaGameState::RoundEnd( int winningTeam ) {
+	rvRoundGameState::RoundEnd( winningTeam );
+
+	if ( gameLocal.isClient || winningTeam < 0 || winningTeam >= TEAM_MAX ) {
+		return;
+	}
+
+	const int remainingHealth = CountTeamHealth( winningTeam );
+	if ( remainingHealth > 0 ) {
+		gameLocal.ServerSendChatMessage( -1, "server",
+			va( common->GetLocalizedString( "#str_41338" ),
+				MPLocalizedTeamName( winningTeam ), va( "%d", remainingHealth ) ) );
+	}
+}
+
+/*
+================
 rvClanArenaGameState::PlayerDamage
 ================
 */
