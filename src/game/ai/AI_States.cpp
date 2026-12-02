@@ -346,7 +346,7 @@ stateResult_t idAI::State_CombatCover ( const stateParms_t& parms ) {
 				return SRESULT_DONE_WAIT;
 			}
 			// If we have moved off our cover point, move back
-			if ( DistanceTo ( aasSensor->ReservedOrigin ( ) ) > 8.0f ) {
+			if ( DistanceTo2d ( aasSensor->ReservedOrigin ( ) ) > 8.0f ) {
 				if ( UpdateTactical ( 0 ) ) {
 					return SRESULT_DONE_WAIT;
 				}			
@@ -403,7 +403,7 @@ stateResult_t idAI::State_CombatMelee ( const stateParms_t& parms ) {
 	
 		case STAGE_ATTACK:
 			// If we are out of melee range or lost sight of our enemy then start moving again			
-			if ( !IsEnemyVisible ( ) ) {
+			if ( !IsEnemyVisible ( ) || !ReachedPos ( enemy.lastKnownPosition, MOVE_TO_ENEMY, combat.meleeRange ) ) {
 				ForceTacticalUpdate ( );
 				UpdateTactical ( 0 );
 				return SRESULT_DONE_WAIT;
@@ -642,6 +642,7 @@ stateResult_t idAI::State_MoveTether ( const stateParms_t& parms ) {
 			if ( UpdateAction ( ) ) {
 				return SRESULT_WAIT;
 			}
+			return SRESULT_WAIT;
 
 		case STAGE_DONE:
 			if ( UpdateTactical ( ) ) {
@@ -1174,7 +1175,7 @@ stateResult_t idAI::State_Torso_PassiveIdle ( const stateParms_t& parms ) {
 			
 			// Do we have a custom idle animation?
 			passive.idleAnim		   = spawnArgs.RandomPrefix ( passive.animIdlePrefix, gameLocal.random );			
-			passive.idleAnimChangeTime = passive.fl.multipleIdles ? SEC2MS ( spawnArgs.GetFloat ( "idle_change_rate", "10" ) ) : 0;
+			passive.idleAnimChangeTime = passive.fl.multipleIdles ? ( gameLocal.time + SEC2MS ( spawnArgs.GetFloat ( "idle_change_rate", "10" ) ) ) : 0;
 			
 			// Is there a start animation for the idle?
 			animName = va("%s_start", passive.idleAnim.c_str() );
@@ -1655,7 +1656,7 @@ stateResult_t idAI::State_Legs_Move ( const stateParms_t& parms ) {
 	
 	// Run or walk?
 	animName = "run";
-	if ( !move.fl.idealRunning && HasAnim ( ANIMCHANNEL_TORSO, "walk" ) ) { 
+	if ( !move.fl.idealRunning && HasAnim ( ANIMCHANNEL_LEGS, "walk" ) ) { 
 		animName = "walk";
 	}
 	
@@ -1798,11 +1799,18 @@ bool idAI::UpdateTactical ( int delay ) {
 
 	// Keep the enemy status up to date
 	if ( !combat.fl.ignoreEnemies ) {
-		// If we dont have an enemy or havent seen our enemy for a while just find a new one entirely
-		if ( gameLocal.time - enemy.checkTime > 250 ) {
-			CheckForEnemy ( true, true );
+		// Reacquire promptly when without an enemy or when line of sight is lost,
+		// and re-evaluate threat less aggressively while actively engaging a visible enemy.
+		if ( !enemy.ent ) {
+			if ( gameLocal.time - enemy.checkTime > 250 ) {
+				CheckForEnemy ( true, false );
+			}
 		} else if ( !IsEnemyRecentlyVisible ( ) ) {
-			CheckForEnemy ( true );
+			if ( gameLocal.time - enemy.checkTime > 250 ) {
+				CheckForEnemy ( true, true );
+			}
+		} else if ( gameLocal.time - enemy.checkTime > 1000 ) {
+			CheckForEnemy ( true, true );
 		}
 	}
 
@@ -1995,6 +2003,8 @@ bool idAI::UpdateTactical_r ( void ) {
 	} else if ( newTactical == combat.tacticalCurrent ) {
 		// We are staying here, so update the time so the AI doesnt constantly keep checking
 		combat.tacticalUpdateTime = gameLocal.time;
+		combat.tacticalPainTaken  = 0;
+		combat.tacticalFlinches   = 0;
 		combat.tacticalMaskUpdate = 0;
 		return false;
 	} else {
@@ -2015,7 +2025,7 @@ bool idAI::UpdateTactical_r ( void ) {
 	
 	// Allow handling of tactical changes
 	if ( newTactical != oldTactical ) {
-		OnTacticalChange ( newTactical );
+		OnTacticalChange ( oldTactical );
 	}
 
 	// Reset tactical counters since we are probably going somewhere else
@@ -2131,12 +2141,17 @@ int idAI::FilterTactical ( int availableTactical ) {
 		}			
 	} else { 
 		// Dont advance or flank our enemy if we have seen them recently
-		if ( IsEnemyRecentlyVisible ( 0.5f ) ) {
+		if ( IsEnemyRecentlyVisible ( 1.0f ) ) {
 			availableTactical &= ~(AITACTICAL_COVER_ADVANCE_BIT|AITACTICAL_COVER_FLANK_BIT);
 		}
 		
-		// FIXME: need conditions for these cover states
-		availableTactical &= ~(AITACTICAL_COVER_AMBUSH_BIT|AITACTICAL_COVER_RETREAT_BIT);
+		// Allow retreat cover when taking heavy pain or pressed inside minimum attack range.
+		availableTactical &= ~(AITACTICAL_COVER_AMBUSH_BIT);
+		const bool shouldRetreatCover = ( combat.tacticalPainThreshold && combat.tacticalPainTaken >= combat.tacticalPainThreshold ) ||
+			( combat.attackRange[0] > 0.0f && enemy.range > 0.0f && enemy.range < combat.attackRange[0] );
+		if ( !shouldRetreatCover ) {
+			availableTactical &= ~(AITACTICAL_COVER_RETREAT_BIT);
+		}
 	}
 					
 	// Filter out all cover states if cover is disabled

@@ -55,6 +55,7 @@ private:
 	jointHandle_t				jointRightRearCannon;
 
 	bool						leapDidAttack;
+	bool						inLeapAction; // transient, not saved
 
 	bool						CheckAction_DropSpawners	( rvAIAction* action, int animNum );
 	// Torso states
@@ -75,6 +76,7 @@ rvMonsterTeleportDropper::rvMonsterTeleportDropper ( void ) {
 	spawner = NULL;
 	leftSideBlocked = rightSideBlocked = false;
 	leapDidAttack = false;
+	inLeapAction = false;
 //	dropAtGoalOnly = false;
 }
 
@@ -92,15 +94,13 @@ rvMonsterTeleportDropper::Spawn
 ================
 */
 void rvMonsterTeleportDropper::Spawn ( void ) {
-	idEntity*	ent;
+	idEntity*	ent = NULL;
 	idDict		args;
 	
 	// Create the spawner entity
 	args.Clear ( );
 	args.Set ( "classname", spawnArgs.GetString ( "def_spawner" ) );
-	gameLocal.SpawnEntityDef ( args, &ent );
-
-	if ( ent ) {	
+	if ( gameLocal.SpawnEntityDef ( args, &ent ) && ent && ent->IsType( rvSpawner::GetClassType() ) ) {
 		spawner = static_cast<rvSpawner*>(ent);
 		spawner->ProcessEvent ( &EV_Activate, this );
 	}
@@ -137,6 +137,7 @@ void rvMonsterTeleportDropper::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadBool(leftSideBlocked);
 	savefile->ReadBool(rightSideBlocked);
 	savefile->ReadBool(leapDidAttack);
+	inLeapAction = false;
 
 	InitSpawnArgsVariables();
 }
@@ -148,7 +149,10 @@ rvMonsterTeleportDropper::Think
 */
 void rvMonsterTeleportDropper::Think ( void ) {
 	idAI::Think ( );
-	if ( aifl.action && actionLeapAttack.status == rvAIAction::STATUS_OK && !leapDidAttack ) {
+	if ( !aifl.action ) {
+		inLeapAction = false;
+	}
+	if ( aifl.action && inLeapAction && !leapDidAttack ) {
 		//in leap attack action
 		if ( GetEnemy() && enemy.fl.inFov && enemy.range < 64.0f )
 		{
@@ -420,6 +424,7 @@ bool rvMonsterTeleportDropper::CheckActions ( void ) {
 		return true;
 	}
 	if ( PerformAction ( &actionLeapAttack,  (checkAction_t)&rvMonsterTeleportDropper::CheckAction_LeapAttack ) ) {
+		inLeapAction = true;
 		return true;
 	}
 
@@ -447,7 +452,7 @@ idProjectile* rvMonsterTeleportDropper::AttackRanged ( const char* attackName, c
 					return NULL;
 				}
 			}
-			else if ( rightSideBlocked )
+			if ( rightSideBlocked )
 			{
 				if ( joint == jointRightFrontCannon
 					|| joint == jointRightRearCannon )

@@ -50,22 +50,36 @@ void idWinding2D::ExpandForAxialBox( const idVec2 bounds[2] ) {
 	idVec2 v;
 	idVec3 planes[MAX_POINTS_ON_WINDING_2D], plane, bevel;
 
+	if ( numPoints < 2 ) {
+		numPoints = 0;
+		return;
+	}
+
 	// get planes for the edges and add bevels
+	int firstValidPoint = -1;
 	for ( numPlanes = i = 0; i < numPoints; i++ ) {
 		j = (i+1) % numPoints;
 		if ( ( p[j] - p[i] ).LengthSqr() < 0.01f ) {
 			continue;
 		}
 		plane = Plane2DFromPoints( p[i], p[j], true );
-		if ( i ) {
-			if ( GetAxialBevel( planes[numPlanes-1], plane, p[i], bevel ) ) {
+		if ( numPlanes > 0 ) {
+			if ( numPlanes < MAX_POINTS_ON_WINDING_2D && GetAxialBevel( planes[numPlanes-1], plane, p[i], bevel ) ) {
 				planes[numPlanes++] = bevel;
 			}
+		} else {
+			firstValidPoint = i;
 		}
-		assert( numPlanes < MAX_POINTS_ON_WINDING_2D );
+		if ( numPlanes >= MAX_POINTS_ON_WINDING_2D ) {
+			break;
+		}
 		planes[numPlanes++] = plane;
 	}
-	if ( GetAxialBevel( planes[numPlanes-1], planes[0], p[0], bevel ) ) {
+	if ( numPlanes < 2 ) {
+		numPoints = 0;
+		return;
+	}
+	if ( numPlanes < MAX_POINTS_ON_WINDING_2D && GetAxialBevel( planes[numPlanes-1], planes[0], p[firstValidPoint], bevel ) ) {
 		planes[numPlanes++] = bevel;
 	}
 
@@ -77,7 +91,7 @@ void idWinding2D::ExpandForAxialBox( const idVec2 bounds[2] ) {
 	}
 
 	// get intersection points of the planes
-	for ( numPoints = i = 0; i < numPlanes; i++ ) {
+	for ( numPoints = i = 0; i < numPlanes && numPoints < MAX_POINTS_ON_WINDING_2D; i++ ) {
 		if ( Plane2DIntersection( planes[(i+numPlanes-1) % numPlanes], planes[i], p[numPoints] ) ) {
 			numPoints++;
 		}

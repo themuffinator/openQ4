@@ -73,7 +73,7 @@ rvVehicleAI::SetVehicle
 void rvVehicleAI::SetVehicle ( rvVehicleMonster * vehicle ) {
 	const idKeyValue * val = spawnArgs.MatchPrefix( "target", 0 );
 
-	if ( !driver ) {
+	if ( !driver || !vehicle ) {
 		return;
 	}
 
@@ -83,10 +83,12 @@ void rvVehicleAI::SetVehicle ( rvVehicleMonster * vehicle ) {
 	vehicle->team = team;
 	driver->team = team;
 
-	if ( val ) {
-		driver->ProcessEvent ( &AI_ScriptedMove, gameLocal.FindEntity( val->GetValue() ), 0.0f, 0 );
-	} else {
-		driver->ProcessEvent ( &AI_ScriptedMove, FindClosestNode(), 0.0f, 0 );
+	idEntity *targetNode = val ? gameLocal.FindEntity( val->GetValue() ) : NULL;
+	if ( !targetNode ) {
+		targetNode = const_cast<idEntity *>( FindClosestNode() );
+	}
+	if ( targetNode ) {
+		driver->ProcessEvent ( &AI_ScriptedMove, targetNode, 0.0f, 0 );
 	}
 }
 
@@ -101,7 +103,15 @@ void rvVehicleAI::Event_ChoosePathTarget ( idEntity * current ) {
 	}
 
 	if ( ( flags & VAIF_Freeze ) == 0 ) {
-		const idVec3 & playerOrigin = gameLocal.GetLocalPlayer()->GetPhysics()->GetOrigin();
+		idEntity *targetEnt = enemy.ent.GetEntity();
+		if ( !targetEnt ) {
+			targetEnt = gameLocal.GetLocalPlayer();
+		}
+		if ( !targetEnt ) {
+			idThread::ReturnEntity( NULL );
+			return;
+		}
+		const idVec3 & playerOrigin = targetEnt->GetPhysics()->GetOrigin();
 		switch ( flags & 0x03 ) {
 		case 1 :
 			idThread::ReturnEntity(	MoveCloserTo( playerOrigin, current ) );
@@ -134,8 +144,11 @@ rvVehicleAI::CustomMove
 ================
 */
 void rvVehicleAI::CustomMove ( void ) {	
-	if ( !driver->pathTargetInfo.node && !(flags & VAIF_Freeze) ) {
-		driver->ProcessEvent( &AI_ScriptedMove, FindClosestNode(), 0.0f, 0 );
+	if ( driver && !driver->pathTargetInfo.node && !(flags & VAIF_Freeze) ) {
+		const idEntity *node = FindClosestNode();
+		if ( node ) {
+			driver->ProcessEvent( &AI_ScriptedMove, node, 0.0f, 0 );
+		}
 	}
 }
 
@@ -151,12 +164,16 @@ const idEntity * rvVehicleAI::MoveCloserTo ( const idVec3 & point, idEntity * cu
 		const idEntity & target	= *current;
 		float shortestDistance	= FLT_MAX;
 
-		for ( int i = target.targets.Num() - 1; i; i -- ) {
-			float distance = ( target.targets[ i ]->GetPhysics()->GetOrigin() - point ).LengthSqr();
+		for ( int i = target.targets.Num() - 1; i >= 0; i-- ) {
+			idEntity *cand = target.targets[ i ].GetEntity();
+			if ( !cand ) {
+				continue;
+			}
+			float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
 
 			if ( shortestDistance > distance ) {
 				shortestDistance = distance;
-				best = target.targets[ i ];
+				best = cand;
 			}
 		}
 	}
@@ -174,14 +191,18 @@ const idEntity * rvVehicleAI::MoveAwayFrom ( const idVec3 & point, idEntity * cu
 
 	if ( current && current->targets.Num() ) {
 		const idEntity & target	= *current;
-		float longestDistance	= FLT_MIN;
+		float longestDistance	= -1.0f;
 
-		for ( int i = target.targets.Num() - 1; i; i -- ) {
-			float distance = ( target.targets[ i ]->GetPhysics()->GetOrigin() - point ).LengthSqr();
+		for ( int i = target.targets.Num() - 1; i >= 0; i-- ) {
+			idEntity *cand = target.targets[ i ].GetEntity();
+			if ( !cand ) {
+				continue;
+			}
+			float distance = ( cand->GetPhysics()->GetOrigin() - point ).LengthSqr();
 
 			if ( longestDistance < distance ) {
 				longestDistance = distance;
-				best = target.targets[ i ];
+				best = cand;
 			}
 		}
 	}
@@ -234,8 +255,12 @@ void rvVehicleAI::Think ( void ) {
 	//HACK: always choose player as the enemy... something is broken somewhere, 
 	// and this is a quick way to get some gameplay out of this for now.  Deadlines pwn.
 	if ( driver && driver->IsDriving() ) {
-		enemy.ent	= gameLocal.GetLocalPlayer();
-		enemy.range	= ( enemy.ent->GetPhysics()->GetOrigin() - driver->vehicleController.GetVehicle()->GetPhysics()->GetOrigin() ).Length();
+		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+		idEntity *vehicleEnt = driver->vehicleController.GetVehicle();
+		if ( localPlayer && vehicleEnt ) {
+			enemy.ent	= localPlayer;
+			enemy.range	= ( enemy.ent->GetPhysics()->GetOrigin() - vehicleEnt->GetPhysics()->GetOrigin() ).Length();
+		}
 	}
 }
 

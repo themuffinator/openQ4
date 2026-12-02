@@ -24,7 +24,7 @@ public:
 
 	CLASS_PROTOTYPE( rvMonsterFatty );
 
-	rvMonsterFatty ( void ) {}
+	rvMonsterFatty ( void );
 	~rvMonsterFatty ( void );
 	
 	void				InitSpawnArgsVariables			( void );
@@ -51,6 +51,7 @@ protected:
 	float				missHeight;		
 
 	virtual bool		CheckActions			( void );
+	virtual void		OnDeath					( void );
 
 	void				PlayAttackAnim			( const idVec3& target, int blendFrames );
 	
@@ -71,7 +72,8 @@ private:
 	stateResult_t		Frame_RightChainIn		( const stateParms_t& parms );
 
 	// Torso States
-	stateResult_t		State_Torso_WhipAttack	( const stateParms_t& parms );
+	stateResult_t		State_Torso_WhipAttack		( const stateParms_t& parms );
+	stateResult_t		State_Torso_WhipAttackStop	( const stateParms_t& parms );
 
 	CLASS_STATES_PROTOTYPE ( rvMonsterFatty );
 };
@@ -81,11 +83,36 @@ END_CLASS
 
 /*
 ================
+rvMonsterFatty::rvMonsterFatty
+================
+*/
+rvMonsterFatty::rvMonsterFatty ( void ) {
+	missHeight = 72.0f;
+	for ( int i = 0; i < CHAIN_MAX; i++ ) {
+		chains[i].orientationJoint = INVALID_JOINT;
+		chains[i].attackJoint = INVALID_JOINT;
+		chains[i].out = false;
+		chains[i].projectile = NULL;
+	}
+}
+
+/*
+================
 rvMonsterFatty::~rvMonsterFatty
 ================
 */
 rvMonsterFatty::~rvMonsterFatty ( void ) {
 	ResetAllChains ( );
+}
+
+/*
+================
+rvMonsterFatty::OnDeath
+================
+*/
+void rvMonsterFatty::OnDeath ( void ) {
+	ResetAllChains ( );
+	idAI::OnDeath ( );
 }
 
 void rvMonsterFatty::InitSpawnArgsVariables ( void )
@@ -216,7 +243,7 @@ rvMonsterFatty::CheckAction_WhipAttack
 ================
 */
 bool rvMonsterFatty::CheckAction_WhipAttack ( rvAIAction* action, int animNum ) {
-	if ( !enemy.ent ) {
+	if ( !enemy.ent || !enemy.fl.inFov || !IsEnemyRecentlyVisible() || HordeRangedFireBlocked() ) {
 		return false;
 	}
 	return true;
@@ -278,10 +305,13 @@ rvMonsterFatty::ChainOut
 ================
 */
 void rvMonsterFatty::ChainOut ( int chain ) {
-	idEntity*		ent;
+	idEntity*		ent = NULL;
 	idProjectile*	proj;
 	
-	gameLocal.SpawnEntityDef( *gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_hook" ) ), &ent, false );
+	const idDict *hookDef = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_hook" ), false );
+	if ( !hookDef || !gameLocal.SpawnEntityDef( *hookDef, &ent, false ) || !ent ) {
+		return;
+	}
 	proj = dynamic_cast<idProjectile*>(ent);
 	if ( !proj ) {
 		delete ent;
@@ -336,7 +366,8 @@ void rvMonsterFatty::ResetAllChains ( void ) {
 */
 
 CLASS_STATES_DECLARATION ( rvMonsterFatty )
-	STATE ( "Torso_WhipAttack",		rvMonsterFatty::State_Torso_WhipAttack )
+	STATE ( "Torso_WhipAttack",			rvMonsterFatty::State_Torso_WhipAttack )
+	STATE ( "Torso_WhipAttackStop",		rvMonsterFatty::State_Torso_WhipAttackStop )
 
 	STATE ( "Frame_LeftChainOut",		rvMonsterFatty::Frame_LeftChainOut )
 	STATE ( "Frame_LeftChainIn",		rvMonsterFatty::Frame_LeftChainIn )
@@ -364,6 +395,7 @@ stateResult_t rvMonsterFatty::State_Torso_WhipAttack ( const stateParms_t& parms
 		
 			// Predict a bit				
 			PlayAttackAnim ( enemy.ent->GetEyePosition(), parms.blendFrames );
+			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_WhipAttackStop", 0, 0, SFLAG_ONCLEAR );
 
 			return SRESULT_STAGE ( STAGE_ATTACK_WAIT );
 		}
@@ -376,6 +408,16 @@ stateResult_t rvMonsterFatty::State_Torso_WhipAttack ( const stateParms_t& parms
 			return SRESULT_WAIT;
 	}
 	return SRESULT_ERROR;
+}
+
+/*
+================
+rvMonsterFatty::State_Torso_WhipAttackStop
+================
+*/
+stateResult_t rvMonsterFatty::State_Torso_WhipAttackStop ( const stateParms_t& parms ) {
+	ResetAllChains ( );
+	return SRESULT_DONE;
 }
 
 /*

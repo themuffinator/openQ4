@@ -298,6 +298,7 @@ void rvHordeGameState::Clear( void ) {
 	routeDeferred = 0;
 	fighterHits = 0;
 	spawnedThisWave = 0;
+	spawnSerial = 0;
 	engagedThisWave = 0;
 	engageMsecSum = 0;
 	fighterDamage = 0;
@@ -625,6 +626,7 @@ void rvHordeGameState::BuildBossPlacementCatalog( void ) {
 			continue;
 		}
 		const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
+		const idBounds probe = HordeProbeBounds( aas );
 		const bool flying = dict != NULL && dict->GetBool( "flying" );
 		const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
 		bool fits = false;
@@ -638,7 +640,7 @@ void rvHordeGameState::BuildBossPlacementCatalog( void ) {
 			}
 			idVec3 pt = anchors[ a ].origin;
 			if ( ( flying || HordeDropToFloor( hull, pt ) ) && SpotIsClear( pt, hull ) &&
-				aas->PointReachableAreaNum( pt, hull, areaFlags ) != 0 ) {
+				aas->PointReachableAreaNum( pt, probe, areaFlags ) != 0 ) {
 				fits = true;
 			}
 		}
@@ -647,8 +649,8 @@ void rvHordeGameState::BuildBossPlacementCatalog( void ) {
 				continue;
 			}
 			idVec3 pt = spots[ s ]->GetPhysics()->GetOrigin();
-			if ( HordeDropToFloor( hull, pt ) && SpotIsClear( pt, hull ) &&
-				aas->PointReachableAreaNum( pt, hull, areaFlags ) != 0 ) {
+			if ( ( HordeDropToFloor( hull, pt ) || flying ) && SpotIsClear( pt, hull ) &&
+				aas->PointReachableAreaNum( pt, probe, areaFlags ) != 0 ) {
 				fits = true;
 			}
 		}
@@ -1030,6 +1032,7 @@ void rvHordeGameState::RoundBegin( void ) {
 	retargetCursor = 0;
 	fighterHits = 0;
 	spawnedThisWave = 0;
+	spawnSerial = 0;
 	engagedThisWave = 0;
 	engageMsecSum = 0;
 	fighterDamage = 0;
@@ -1714,6 +1717,9 @@ void rvHordeGameState::BuildLinks( void ) {
 			links.Append( link );
 			pads++;
 		} else if ( ent->IsType( idTrigger_Multi::GetClassType() ) ) {
+			if ( ent->spawnArgs.GetBool( "onlyVehicle" ) || ent->spawnArgs.GetBool( "noTouch" ) || ent->spawnArgs.GetBool( "triggerFirst" ) ) {
+				continue;
+			}
 			for ( int t = 0; t < ent->targets.Num(); t++ ) {
 				idEntity *dest = ent->targets[ t ].GetEntity();
 				if ( dest == NULL || !dest->IsType( idPlayerStart::GetClassType() ) ||
@@ -1751,7 +1757,7 @@ stands in no area of it.
 */
 bool rvHordeGameState::LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea ) {
 	for ( int i = 0; i < link.numAas; i++ ) {
-		if ( link.aas[ i ] == aas ) {
+		if ( link.aas[ i ] == aas && link.flying[ i ] == flying ) {
 			entryArea = link.entryArea[ i ];
 			exitArea = link.exitArea[ i ];
 			return entryArea != 0 && exitArea != 0;
@@ -1763,6 +1769,7 @@ bool rvHordeGameState::LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, in
 	exitArea = aas->PointReachableAreaNum( link.exit, probe, areaFlags );
 	if ( link.numAas < HORDE_LINK_MAX_AAS ) {
 		link.aas[ link.numAas ] = aas;
+		link.flying[ link.numAas ] = flying;
 		link.entryArea[ link.numAas ] = entryArea;
 		link.exitArea[ link.numAas ] = exitArea;
 		link.numAas++;
@@ -2003,6 +2010,7 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 		return false;
 	}
 	const idBounds &hull = aas->GetSettings()->boundingBoxes[ 0 ];
+	const idBounds probe = HordeProbeBounds( aas );
 	const int areaFlags = flying ? ( AREA_REACHABLE_WALK | AREA_REACHABLE_FLY ) : AREA_REACHABLE_WALK;
 
 	// the fighters, what they hear and where they look
@@ -2045,6 +2053,8 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 	}
 
 	// Optional map-authored spawn anchors (info_horde_spawn / flying / boss)
+	int fallbackAnchor = -1;
+	idVec3 fallbackAnchorOrigin( 0.0f, 0.0f, 0.0f );
 	const bool tryAnchors = anchors.Num() > 0 && ( boss || rng.Float() < g_hordeMapSpawnChance.GetFloat() );
 	if ( tryAnchors ) {
 		const hordeAnchorKind_t wantKind = boss ? ANCHOR_BOSS : ( flying ? ANCHOR_FLYING : ANCHOR_GROUND );
@@ -2079,7 +2089,7 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			if ( !flying && !HordeDropToFloor( hull, pt ) ) {
 				continue;
 			}
-			if ( !SpotIsClear( pt, hull ) || aas->PointReachableAreaNum( pt, hull, areaFlags ) == 0 ) {
+			if ( !SpotIsClear( pt, hull ) || aas->PointReachableAreaNum( pt, probe, areaFlags ) == 0 ) {
 				continue;
 			}
 			float nearest = idMath::INFINITY;
@@ -2131,7 +2141,10 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			}
 		}
 
-		if ( bestAnchor >= 0 ) {
+		// Return immediately only when an anchor has a reachable route; if only
+		// unreachable (tier 3) anchors exist, try player spawns first so we never
+		// pick an isolated anchor over a reachable map spawn.
+		if ( bestAnchor >= 0 && bestTier < 3 ) {
 			for ( int f = 0; f < numFighters; f++ ) {
 				gameLocal.pvs.FreeCurrentPVS( hearing[ f ] );
 			}
@@ -2149,6 +2162,10 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			}
 			return true;
 		}
+		if ( bestAnchor >= 0 && !insist ) {
+			fallbackAnchor = bestAnchor;
+			fallbackAnchorOrigin = bestOrigin;
+		}
 	}
 
 	struct candidate_t {
@@ -2164,7 +2181,7 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 			continue;
 		}
 		idVec3 base = spots[ i ]->GetPhysics()->GetOrigin();
-		if ( !HordeDropToFloor( hull, base ) ) {
+		if ( !HordeDropToFloor( hull, base ) && !flying ) {
 			continue;
 		}
 		// a spot taken by the last arrival: a step to the side (never for a boss)
@@ -2173,9 +2190,9 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 		for ( int side = 0; side < 4 && !clear && !boss; side++ ) {
 			const float angle = ( side + rng.Float() ) * ( idMath::TWO_PI / 4.0f );
 			point = base + idVec3( idMath::Cos( angle ), idMath::Sin( angle ), 0.0f ) * HORDE_SPAWN_STEP;
-			clear = HordeDropToFloor( hull, point ) && SpotIsClear( point, hull );
+			clear = ( HordeDropToFloor( hull, point ) || flying ) && SpotIsClear( point, hull );
 		}
-		if ( !clear || aas->PointReachableAreaNum( point, hull, areaFlags ) == 0 ) {
+		if ( !clear || aas->PointReachableAreaNum( point, probe, areaFlags ) == 0 ) {
 			continue;
 		}
 		float nearest = idMath::INFINITY;
@@ -2238,6 +2255,21 @@ bool rvHordeGameState::FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &
 		tier = Min( tier, candidates[ i ].tier );
 	}
 	if ( tier > 3 || ( tier == 3 && insist ) ) {
+		if ( !insist && fallbackAnchor >= 0 ) {
+			anchors[ fallbackAnchor ].lastUsedTime = gameLocal.time;
+			origin = fallbackAnchorOrigin;
+			angles = anchors[ fallbackAnchor ].angles;
+			if ( spotOut != NULL ) {
+				*spotOut = -1;
+			}
+			if ( anchorBossHealthMult != NULL ) {
+				*anchorBossHealthMult = anchors[ fallbackAnchor ].bossHealthMult;
+			}
+			if ( anchorBossDamageMult != NULL ) {
+				*anchorBossDamageMult = anchors[ fallbackAnchor ].bossDamageMult;
+			}
+			return true;
+		}
 		return false;
 	}
 	float best = -idMath::INFINITY;
@@ -2284,6 +2316,9 @@ void rvHordeGameState::RefreshFighterRing( int clientNum, idPlayer *fighter ) {
 	idAAS *aas = gameLocal.GetAAS( "aas48" );
 	if ( aas == NULL || aas->GetSettings() == NULL ) {
 		aas = gameLocal.GetAAS( "aas32" );
+	}
+	if ( aas == NULL || aas->GetSettings() == NULL ) {
+		aas = gameLocal.GetAAS( "aas96" );
 	}
 	if ( aas == NULL || aas->GetSettings() == NULL ) {
 		return;
@@ -2984,7 +3019,7 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	args.Set( "classname", classname );
 	args.SetVector( "origin", origin );
 	args.SetFloat( "angle", angles.yaw );
-	args.Set( "name", va( "horde_w%d_%d", roundNumber, gameLocal.time ) );
+	args.Set( "name", va( "horde_w%d_%d_%d", roundNumber, gameLocal.time, ++spawnSerial ) );
 	args.SetInt( "team", HORDE_MONSTER_TEAM );
 	args.SetInt( "health", health );
 	// a Horde monster is awake and hunting from the moment it arrives
@@ -3032,9 +3067,26 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	// side while it ran, where it would not open fire. A ranged monster reaches
 	// half as far again (up to HORDE_MAX_RANGE) and stands off a quarter
 	// further, and every monster sees and opens fire across HORDE_FOV degrees.
-	const float rangedMax = dict->GetFloat( "action_rangedAttack_maxRange", "0" );
-	if ( rangedMax > 0.0f ) {
-		args.SetFloat( "action_rangedAttack_maxRange", Min( rangedMax * 1.5f, HORDE_MAX_RANGE ) );
+	static const char * const hordeRangedMaxKeys[] = {
+		"action_rangedAttack_maxRange",
+		"action_nailgunAttack_maxRange",
+		"action_railgunAttack_maxRange",
+		"action_blasterAttack_maxRange",
+		"action_heavyBlasterAttack_maxRange",
+		"action_rocketAttack_maxRange",
+		"action_plasmaAttack_maxRange",
+		"action_lightningAttack_maxRange",
+		"action_machinegunAttack_maxRange",
+		"action_grenadeAttack_maxRange",
+		"action_cannonAttack_maxRange",
+		"action_DMGAttack_maxRange",
+		"action_whipAttack_maxRange",
+	};
+	for ( int k = 0; k < int( sizeof( hordeRangedMaxKeys ) / sizeof( hordeRangedMaxKeys[ 0 ] ) ); k++ ) {
+		const float rangedMax = dict->GetFloat( hordeRangedMaxKeys[ k ], "0" );
+		if ( rangedMax > 0.0f ) {
+			args.SetFloat( hordeRangedMaxKeys[ k ], Min( rangedMax * 1.5f, HORDE_MAX_RANGE ) );
+		}
 	}
 	if ( dict->GetBool( "tactical_ranged" ) ) {
 		idVec2 attackRange = dict->GetVec2( "attackRange", "0 1000" );
@@ -3117,6 +3169,7 @@ idAI *rvHordeGameState::SpawnMonster( const char *classname, int type, int boss,
 	nextFlankSign = -nextFlankSign;
 	record.lastRetargetTime = 0;
 	record.lastTrackTime = 0;
+	record.lastRecoveryAttemptTime = 0;
 	record.crowdBlockedMsec = 0;
 	monsters.Append( record );
 	if ( record.counted ) {
@@ -3161,7 +3214,7 @@ fighter within the per-frame reachability query budget.
 void rvHordeGameState::UpdateMonsters( void ) {
 	PinTestTarget();
 	const int corpseMsec = SEC2MS( g_hordeCorpseTime.GetInteger() );
-	const int retargetMsec = SEC2MS( g_hordeRetargetTime.GetInteger() );
+	const int retargetMsec = Max( 500, SEC2MS( g_hordeRetargetTime.GetInteger() ) );
 	const bool swarmCoord = SwarmCoordActive();
 	const int nudgeDelay = swarmCoord ? HORDE_NUDGE_SWARM_MSEC : HORDE_NUDGE_MSEC;
 
@@ -3258,7 +3311,9 @@ void rvHordeGameState::UpdateMonsters( void ) {
 					budget.Spend( queriesUsed );
 				}
 				record.lastRetargetTime = gameLocal.time;
-				nextCursor = ( i + 1 ) % count;
+				if ( !urgent ) {
+					nextCursor = ( i + 1 ) % count;
+				}
 
 				const float weight = horde::RoleLoadWeight( record.swarmRole );
 				// its fighter turned invisible and nobody else is in view: it loses
@@ -3569,7 +3624,7 @@ keep pacing back and forth without making contact.
 ================
 */
 void rvHordeGameState::RecoverStalls( void ) {
-	const int stallMsec = SEC2MS( g_hordeStallTime.GetInteger() );
+	const int stallMsec = Max( 1000, SEC2MS( g_hordeStallTime.GetInteger() ) );
 	for ( int i = 0; i < monsters.Num(); i++ ) {
 		hordeMonster_t &record = monsters[ i ];
 		idAI *monster = record.Monster();
@@ -3581,12 +3636,13 @@ void rvHordeGameState::RecoverStalls( void ) {
 		if ( !stalled && !stranded ) {
 			continue;
 		}
-		if ( stalled ) {
-			record.lastProgressTime = gameLocal.time;
-		}
 		if ( gameLocal.InPlayerPVS( monster ) && record.strandedTicks < HORDE_STRANDED_ANYWHERE ) {
 			continue;
 		}
+		if ( record.lastRecoveryAttemptTime != 0 && gameLocal.time - record.lastRecoveryAttemptTime < 2000 ) {
+			continue;
+		}
+		record.lastRecoveryAttemptTime = gameLocal.time;
 		idVec3 origin;
 		idAngles angles;
 		if ( FindReachingSpawnPoint( monster->aas, monster->move.moveType == MOVETYPE_FLY, origin, angles, record.boss >= 0, stranded ) ) {

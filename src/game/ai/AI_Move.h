@@ -231,6 +231,11 @@ public:
 	// never saved, so a loaded game simply starts the count again.
 	idVec3					coverProgressOrigin;
 	int						coverStallTime;			// ms of thinking without progress
+	// openQ4: general non-cover stall recovery watchdog and pre-playback moveType (transient, unsaved)
+	idVec3					stallProgressOrigin;
+	int						stallTime;
+	int						stallStage;
+	moveType_t				prePlaybackMoveType;
 	int						anim;
 
 	int						travelFlags;

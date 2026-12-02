@@ -79,19 +79,21 @@ void idAI::AnnounceNewEnemy( void ) {
 				idPlayer* teamPlayer = static_cast<idPlayer*>(teammate);
 				idVec3 dir = newEnemyAct->GetPhysics()->GetOrigin()-teamPlayer->GetPhysics()->GetOrigin();
 				dir.z = 0;
-				dir.NormalizeFast();
 				idVec3 fwd = teamPlayer->viewAxis[0];
 				fwd.z = 0.0f;
-				fwd.NormalizeFast();
 				idVec3 lt = teamPlayer->viewAxis[1];
 				lt.z = 0.0f;
-				lt.NormalizeFast();
-				if ( fabs( dir * fwd ) < 0.4f )	{
-					// more to the side than the front
-					if ( dir * lt > 0 ) {
-						result = Speak ( "lipsync_enemy_left", true );
-					} else {
-						result = Speak ( "lipsync_enemy_right", true );
+				if ( dir.LengthSqr() > 1e-4f && fwd.LengthSqr() > 1e-4f && lt.LengthSqr() > 1e-4f ) {
+					dir.NormalizeFast();
+					fwd.NormalizeFast();
+					lt.NormalizeFast();
+					if ( fabs( dir * fwd ) < 0.4f )	{
+						// more to the side than the front
+						if ( dir * lt > 0 ) {
+							result = Speak ( "lipsync_enemy_left", true );
+						} else {
+							result = Speak ( "lipsync_enemy_right", true );
+						}
 					}
 				}
 			}
@@ -327,7 +329,7 @@ void idAI::AnnounceFlinch( idEntity *attacker ) {
 		}
 		//TEMP: static debounce timer
 		static int lastPlayed = 0;
-		if ( gameLocal.time - lastPlayed < 5000 ) {
+		if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 5000 ) {
 			return;
 		}
 		lastPlayed = gameLocal.time;
@@ -404,7 +406,7 @@ void idAI::AnnounceGrenade( void ) {
 	}
 
 	static int lastPlayed = 0;
-	if ( gameLocal.time - lastPlayed < 5000 ) {
+	if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 5000 ) {
 		return;
 	}
 	lastPlayed = gameLocal.time;
@@ -425,7 +427,7 @@ void idAI::AnnounceGrenadeThrow( void ) {
 	}
 
 	static int lastPlayed = 0;
-	if ( gameLocal.time - lastPlayed < 1000 ) {
+	if ( lastPlayed > 0 && gameLocal.time >= lastPlayed && gameLocal.time - lastPlayed < 1000 ) {
 		return;
 	}
 	lastPlayed = gameLocal.time;
@@ -447,7 +449,7 @@ void rvAIManager::AnnounceDeath( idAI* victim, idEntity* attacker ) {
 
 	// Friendly fire kill?
 	//MCG NOTE: This isn't even possible anymore...
-	if ( attacker->IsType ( idPlayer::GetClassType() ) && static_cast<idPlayer*>(attacker)->team == victim->team ) {
+	if ( attacker && attacker->IsType ( idPlayer::GetClassType() ) && static_cast<idPlayer*>(attacker)->team == victim->team ) {
 		teammate   = NearestTeammateToPoint( static_cast<idActor*>(attacker), attacker->GetPhysics()->GetOrigin(), true, 500.0f );
 		teammateAI = dynamic_cast<idAI*>(teammate);
 		

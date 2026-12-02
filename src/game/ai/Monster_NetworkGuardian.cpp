@@ -198,8 +198,15 @@ rvMonsterNetworkGuardian::CheckActions
 ================
 */
 bool rvMonsterNetworkGuardian::CheckActions ( void ) {
-	// If not moving, try turning in place
-	if ( !move.fl.moving && gameLocal.time > combat.investigateTime ) 
+	// In Horde mode, enable full autonomous stage-2 combat without campaign scripts.
+	if ( hordeTargeting && !flagAutopilot ) {
+		flagAutopilot = true;
+		battleStage = 2;
+		landTime = gameLocal.time + DelayTime ( 8000, 12000 );
+	}
+
+	// If not moving on the ground, try turning in place
+	if ( flagFlying == FLY_NONE && !move.fl.moving && gameLocal.time > combat.investigateTime ) 
 	{
 		float turnYaw = idMath::AngleNormalize180 ( move.ideal_yaw - move.current_yaw ) ;
 		if ( turnYaw > lookMax[YAW] * 0.75f ) 
@@ -241,7 +248,7 @@ bool rvMonsterNetworkGuardian::CheckActions ( void ) {
 			flagFlying = FLY_TRANSITION;
 
 			SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );
-			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, SFLAG_ONCLEAR );
+			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
 			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
 			
 			return true;
@@ -342,7 +349,7 @@ void rvMonsterNetworkGuardian::Event_ForceLanding( void )	{
 	flagFlying = FLY_TRANSITION;
 
 	SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Fall", 4 );
-	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, SFLAG_ONCLEAR );
+	PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
 	//PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 4 );
 
 }
@@ -783,12 +790,12 @@ stateResult_t rvMonsterNetworkGuardian::State_Torso_BlasterAttack ( const stateP
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
-			//if flying, do not override legs
-			if( (flagFlying != FLY_NONE ) &&  move.fl.moving )	{
+			//if flying and moving, do not override legs
+			if( flagFlying == FLY_NONE || !move.fl.moving )	{
 				DisableAnimState ( ANIMCHANNEL_LEGS );
 			}
 			PlayAnim ( ANIMCHANNEL_TORSO, "attack_blaster_start", parms.blendFrames );
-			shots = (gameLocal.random.RandomInt ( 12 ) + 8) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( gameLocal.random.RandomInt ( 12 ) + 8 ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_WAITSTART );
 			
 		case STAGE_WAITSTART:
@@ -803,7 +810,7 @@ stateResult_t rvMonsterNetworkGuardian::State_Torso_BlasterAttack ( const stateP
 		
 		case STAGE_WAITLOOP:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 || (IsEnemyVisible() && !enemy.fl.inFov)  ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					PlayAnim ( ANIMCHANNEL_TORSO, "attack_blaster_end", 0 );
 					return SRESULT_STAGE ( STAGE_WAITEND );
 				}

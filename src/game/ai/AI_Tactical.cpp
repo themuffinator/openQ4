@@ -285,6 +285,10 @@ void rvAITactical::Think ( void ) {
 
 	idAI::Think ( );
 
+	if ( IsHidden() || fl.isDormant || IsFrozenSolid() || ai_freeze.GetBool() ) {
+		return;
+	}
+
 	// If not simple thinking and not in an action, update the posture 
 	if ( !(aifl.scripted&&move.moveCommand==MOVE_NONE) && aifl.awake && !aifl.simpleThink && !aifl.action && !aifl.dead ) {
 		if ( UpdatePosture ( ) ) {
@@ -488,7 +492,7 @@ bool rvAITactical::CheckActions ( void ) {
 	// If we are pressed, fight-- do not break melee combat until you or the enemy is dead.
 	if ( IsMeleeNeeded ( ))	{
 		if ( PerformAction ( &actionMeleeAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )							 || 
-			 PerformAction ( &actionElbowAttack, (checkAction_t)&idAI::CheckAction_LeapAttack )									) {
+			 PerformAction ( &actionElbowAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )								) {
 			return true;
 		}
 		//take no actions other than fighting
@@ -509,7 +513,7 @@ bool rvAITactical::CheckActions ( void ) {
 
 	if ( IsBehindCover ( ) ) {
 		// If we have no enemy try peeking	
-		if ( !IsEnemyRecentlyVisible ( ) ) {
+		if ( postureInfo[postureCurrent].fl.canPeek && !IsEnemyRecentlyVisible ( ) ) {
 			if ( aiManager.CheckTeamTimer ( team, AITEAMTIMER_ACTION_PEEK ) ) {
 				if ( actionTimerPeek.IsDone ( actionTime ) ) {
 					actionTimerPeek.Reset ( actionTime, 0.5f );
@@ -539,7 +543,7 @@ bool rvAITactical::CheckActions ( void ) {
 
 	// Standard attacks
 	if ( PerformAction ( &actionMeleeAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )							 || 
-		 PerformAction ( &actionElbowAttack, (checkAction_t)&idAI::CheckAction_LeapAttack )									) {
+		 PerformAction ( &actionElbowAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )								) {
 		return true;
 	}
 
@@ -764,15 +768,16 @@ rvAITactical::CalculateShots
 */
 void rvAITactical::CalculateShots ( const char* fireAnim ) {
 	// Random number of shots ( scale by aggression range)
-	shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
-	if ( shots > ammo ) {
+	const int range = Max( 0, maxShots - minShots );
+	shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( range + 1 ) ) * combat.aggressiveScale ) );
+	if ( ammo >= 0 && shots > ammo ) {
 		shots = ammo;
 	}
 	
 	// Update the firing animation playback rate
 	int	animNum;	
 	animNum = GetAnim( ANIMCHANNEL_TORSO, fireAnim );
-	if ( animNum != 0 ) {
+	if ( animNum != 0 && fireRate > 0.0f ) {
 		const idAnim* anim = GetAnimator()->GetAnim ( animNum );
 		if ( anim ) {			
 			GetAnimator()->SetPlaybackRate ( animNum, ((float)anim->Length() * combat.aggressiveScale) / fireRate );
@@ -786,11 +791,13 @@ rvAITactical::UseAmmo
 ================
 */
 void rvAITactical::UseAmmo ( int amount ) {
+	if ( shots > 0 ) {
+		shots--;
+	}
 	if ( ammo <= 0 ) {
 		return;
 	}
 	
-	shots--;
 	ammo-=amount;
 	if ( ammo < 0 ) {
 		ammo = 0;
@@ -1213,7 +1220,10 @@ rvAITactical::State_Frame_Peek
 ================
 */
 stateResult_t rvAITactical::State_Frame_Peek ( const stateParms_t& parms ) {
-	CheckForEnemy ( true, true );
+	if ( enemy.ent ) {
+		UpdateEnemyVisibility ( );
+	}
+	CheckForEnemy ( true, !IsEnemyVisible ( ) );
 	return SRESULT_OK;
 }
 
@@ -1223,6 +1233,9 @@ rvAITactical::Event_ForcePosture
 ================
 */
 void rvAITactical::Event_ForcePosture ( int posture ) {
+	if ( posture < AIPOSTURE_DEFAULT || posture >= AIPOSTURE_MAX ) {
+		return;
+	}
 	postureForce = (aiPosture_t)posture;
 }
 
@@ -1256,11 +1269,13 @@ void rvAITactical::Event_PostSpawn( void ) {
 			{//on impossible
 				health *= 1.5f;
 				healthRegen *= 1.5f;
+				maxHealth = health;
 			}
 			else if ( g_skill.GetInteger() > 1 )
 			{//on hard
 				health *= 1.2f;
 				healthRegen *= 1.25f;
+				maxHealth = health;
 			}
 		}
 	}

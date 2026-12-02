@@ -85,12 +85,16 @@ void rvMonsterFailedTransfer::OnDeath ( void ) {
 		PlayEffect ( "fx_bloodyburst", animator.GetJointHandle ( "chest" ) );	
 		SetSkin ( declManager->FindSkin	 ( spawnArgs.GetString ( "skin_legs" ) ) );
 
-		args.Copy ( *gameLocal.FindEntityDefDict ( "monster_failed_transfer_torso" ) );
-		args.SetVector ( "origin", GetPhysics()->GetOrigin() + GetPhysics()->GetGravityNormal() * -50.0f );
-		args.SetInt ( "angle", move.current_yaw );
-		gameLocal.SpawnEntityDef ( args, &torso );
-		torso->fl.takedamage = false;
-		PostEventMS( &AI_TakeDamage, 100, 1.0f );
+		const idDict *torsoDef = gameLocal.FindEntityDefDict ( "monster_failed_transfer_torso", false );
+		if ( torsoDef ) {
+			args.Copy ( *torsoDef );
+			args.SetVector ( "origin", GetPhysics()->GetOrigin() + GetPhysics()->GetGravityNormal() * -50.0f );
+			args.SetInt ( "angle", move.current_yaw );
+			if ( gameLocal.SpawnEntityDef ( args, &torso ) && torso ) {
+				torso->fl.takedamage = false;
+				torso->PostEventMS( &AI_TakeDamage, 100, 1.0f );
+			}
+		}
 	}
 }
 

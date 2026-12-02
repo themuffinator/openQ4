@@ -123,6 +123,7 @@ private:
 	int						nextTurnTime;
 	int						quietActionTime;	// actionTime when she last had something to do; not saved
 	int						shockwaveTime;		// next stage of a shockwave in progress; not saved
+	idList<int>				shockwaveHitEnts;	// entities already struck by the active shockwave ring; not saved
 	int						vantageEndTime;		// when a long-range position search lapses; not saved
 	int						nextWaveTime;		// earliest next blast wave, -1 until first checked; not saved
 
@@ -220,6 +221,7 @@ riMonsterValkaryne::riMonsterValkaryne( void ) {
 	nextTurnTime = 0;
 	quietActionTime = -1;
 	shockwaveTime = 0;
+	shockwaveHitEnts.Clear();
 	vantageEndTime = 0;
 	nextWaveTime = -1;
 }
@@ -283,6 +285,7 @@ void riMonsterValkaryne::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( nextTurnTime );
 	quietActionTime = -1;
 	shockwaveTime = 0;
+	shockwaveHitEnts.Clear();
 	vantageEndTime = 0;
 	nextWaveTime = -1;
 	NoticeShotsAtBody();
@@ -468,12 +471,16 @@ riMonsterValkaryne::CheckActions
 ================
 */
 bool riMonsterValkaryne::CheckActions( void ) {
+	if ( hordeTargeting && !docked && actionRangedAttack.fl.disabled ) {
+		SetDocked( false );
+	}
+
 	if ( undockRequested ) {
 		PerformAction( "Undock", 4, true );
 		return true;
 	}
 
-	if ( !docked && enemy.ent && RequestDocking() ) {
+	if ( !hordeTargeting && !docked && enemy.ent && RequestDocking() ) {
 		return true;
 	}
 
@@ -774,6 +781,7 @@ stateResult_t riMonsterValkaryne::State_Torso_PluginShockwave( const stateParms_
 				gameLocal.Printf( "%d %s: shockwave\n", gameLocal.time, name.c_str() );
 			}
 			gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_stomp_wave" ), origin, idVec3( 0.0f, 0.0f, 1.0f ).ToMat3(), false, origin );
+			shockwaveHitEnts.Clear();
 			PostEventMS( &EV_Valkaryne_Shockwave, 0, origin, VALKARYNE_SHOCKWAVE_START );
 			shockwaveTime = gameLocal.time + VALKARYNE_SHOCKWAVE_RECOVER;
 			return SRESULT_STAGE( STAGE_RECOVER );
@@ -955,7 +963,9 @@ void riMonsterValkaryne::FireBlastWave( void ) {
 		idVec3 dir = middle * idMath::Cos( angle ) + right * idMath::Sin( angle );
 		dir.Normalize();
 		idProjectile *shot = CreateProjectile( &bolt, start.endpos, dir );
-		shot->Launch( start.endpos, dir, vec3_origin, 0.0f, power );
+		if ( shot ) {
+			shot->Launch( start.endpos, dir, vec3_origin, 0.0f, power );
+		}
 		projectile = NULL;
 	}
 	lastAttackTime = gameLocal.time;
@@ -983,6 +993,9 @@ void riMonsterValkaryne::Event_Shockwave( const idVec3 &origin, float radius ) {
 			 static_cast<idActor *>( ent )->team == team ) {
 			continue;
 		}
+		if ( shockwaveHitEnts.FindIndex( ent->entityNumber ) >= 0 ) {
+			continue;
+		}
 		const idVec3 &target = ent->GetPhysics()->GetOrigin();
 		const float height = target.z - origin.z;
 		if ( height < -VALKARYNE_SHOCKWAVE_BELOW || height > VALKARYNE_SHOCKWAVE_ABOVE ) {
@@ -994,14 +1007,27 @@ void riMonsterValkaryne::Event_Shockwave( const idVec3 &origin, float radius ) {
 		}
 		// in sight of her body: her feet sit inside her platform
 		modelTrace_t result;
-		if ( gameRenderWorld->FastWorldTrace( result, origin + idVec3( 0.0f, 0.0f, VALKARYNE_SHOCKWAVE_EYE ), ent->GetPhysics()->GetCenterMass() ) ) {
-			continue;
+		if ( gameRenderWorld ) {
+			if ( gameRenderWorld->FastWorldTrace( result, origin + idVec3( 0.0f, 0.0f, VALKARYNE_SHOCKWAVE_EYE ), ent->GetPhysics()->GetCenterMass() ) ) {
+				continue;
+			}
+		} else {
+			trace_t tr;
+			gameLocal.TracePoint( this, tr, origin + idVec3( 0.0f, 0.0f, VALKARYNE_SHOCKWAVE_EYE ), ent->GetPhysics()->GetCenterMass(), MASK_OPAQUE, this );
+			if ( tr.fraction < 1.0f && gameLocal.GetTraceEntity( tr ) != ent ) {
+				continue;
+			}
 		}
 		idVec3 dir = target - origin;
-		dir.NormalizeFast();
+		if ( dir.LengthSqr() > 1e-4f ) {
+			dir.NormalizeFast();
+		} else {
+			dir = viewAxis[ 0 ];
+		}
 		if ( DebugActions() ) {
 			gameLocal.Printf( "%d %s: shockwave hits %s at %d\n", gameLocal.time, name.c_str(), ent->GetName(), (int)dist );
 		}
+		shockwaveHitEnts.Append( ent->entityNumber );
 		ent->Damage( this, this, dir, damageDef, 1.0f, 0 );
 	}
 

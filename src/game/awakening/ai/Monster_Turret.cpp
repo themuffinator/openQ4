@@ -91,7 +91,7 @@ riMonsterTurret::ReadSpawnArgs
 */
 void riMonsterTurret::ReadSpawnArgs( void ) {
 	dynamicAccuracy = spawnArgs.GetBool( "dynamicAccuracy" );
-	accuracyLerpTime = spawnArgs.GetInt( "accuracyLerpTime", "4" );
+	accuracyLerpTime = spawnArgs.GetInt( "accuracyLerpTime", "4000" );
 	accuracyMin = spawnArgs.GetFloat( "dynamicAccuracyMin", "0.25" );
 	accuracyMax = spawnArgs.GetFloat( "dynamicAccuracyMax", "5.0" );
 }
@@ -136,9 +136,10 @@ Delayed tracking: true once the turret faces its target and may fire.
 ================
 */
 bool riMonsterTurret::UpdateTracking( void ) {
-	const bool facing = move.ideal_yaw == move.current_yaw;
+	const float yawDelta = idMath::Fabs( idMath::AngleNormalize180( move.ideal_yaw - move.current_yaw ) );
+	const bool facing = yawDelta < 0.5f;
 
-	if ( !turning && idMath::Fabs( move.ideal_yaw - move.current_yaw ) > TURRET_TRACKING_SLACK ) {
+	if ( !turning && yawDelta > TURRET_TRACKING_SLACK ) {
 		StartSound( "snd_turn", SND_CHANNEL_WEAPON, 0, false, NULL );
 		turning = true;
 	} else if ( turning && facing ) {
@@ -212,7 +213,7 @@ stateResult_t riMonsterTurret::State_Torso_BlasterAttack( const stateParms_t &pa
 	switch ( parms.stage ) {
 		case STAGE_INIT:
 			DisableAnimState( ANIMCHANNEL_LEGS );
-			shots = ( minShots + gameLocal.random.RandomInt( maxShots - minShots + 1 ) ) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			burstStartTime = gameLocal.time;
 			return SRESULT_STAGE( STAGE_FIRE );
 
@@ -222,7 +223,7 @@ stateResult_t riMonsterTurret::State_Torso_BlasterAttack( const stateParms_t &pa
 
 		case STAGE_WAIT:
 			if ( AnimDone( ANIMCHANNEL_TORSO, 2 ) ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE( STAGE_FIRE );

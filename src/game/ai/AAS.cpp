@@ -233,6 +233,10 @@ idAASLocal::AreaBounds
 ============
 */
 const idBounds & idAASLocal::AreaBounds( int areaNum ) const {
+	if ( !file ) {
+		static const idBounds emptyBounds( vec3_origin, vec3_origin );
+		return emptyBounds;
+	}
 	return file->GetArea( areaNum ).bounds;
 }
 /*
@@ -241,6 +245,9 @@ idAASLocal::AreaCeiling
 ============
 */
 float idAASLocal::AreaCeiling( int areaNum ) const {
+	if ( !file ) {
+		return 0.0f;
+	}
 	return file->GetArea( areaNum ).ceiling;
 }
 // RAVEN END
@@ -374,7 +381,7 @@ idAASCallback::testResult_t idAASCallback::Test ( class idAAS *aas, int areaNum,
 	}
 	
 	// Test the original origin first
-	if ( point && TestPointDistance ( origin, *point, minDistance, maxDistance) && TestPoint ( aas, *point ) ) {
+	if ( point && TestPointDistance ( origin, *point, minDistance, maxDistance) && TestPoint ( aas, *point, area.ceiling ) ) {
 		goal.areaNum = areaNum;
 		goal.origin  = *point;
 		return TEST_OK;

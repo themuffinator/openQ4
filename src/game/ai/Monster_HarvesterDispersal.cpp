@@ -64,6 +64,11 @@ rvMonsterHarvesterDispersal::rvMonsterHarvesterDispersal
 ================
 */
 rvMonsterHarvesterDispersal::rvMonsterHarvesterDispersal ( void ) {
+	maxShots = 1;
+	minShots = 1;
+	shots = 0;
+	nextTurnTime = 0;
+	sweepCount = 0;
 }
 
 void rvMonsterHarvesterDispersal::InitSpawnArgsVariables( void )
@@ -230,7 +235,7 @@ stateResult_t rvMonsterHarvesterDispersal::State_Torso_RangedAttack ( const stat
 			if ( !enemy.ent ) {
 				return SRESULT_DONE;	
 			}
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_ATTACK );
 		
 		case STAGE_ATTACK: 
@@ -248,16 +253,10 @@ stateResult_t rvMonsterHarvesterDispersal::State_Torso_RangedAttack ( const stat
 		case STAGE_ATTACK_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
 				shots--;
-				if ( GetEnemy() && !enemy.fl.inFov )
-				{//just stop
-				}
-				else if ( shots > 0 || !GetEnemy() )
+				if ( shots > 0 && GetEnemy() && enemy.fl.visible && enemy.fl.inFov )
 				{
 					return SRESULT_STAGE ( STAGE_ATTACK );
 				}
-//				animator.ClearAllJoints ( );
-//				leftChainOut = false;
-//				rightChainOut = false;
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;
@@ -338,7 +337,6 @@ stateResult_t rvMonsterHarvesterDispersal::State_SprayScream ( const stateParms_
 		STAGE_FINISH_SCREAM
 	};
 	if ( parms.stage < STAGE_SCREAM && IsEnemyRecentlyVisible() ) {
-		SetAnimState( ANIMCHANNEL_TORSO, "Torso_Idle" );
 		return SRESULT_DONE;
 	}
 	switch ( parms.stage ) {

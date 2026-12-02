@@ -141,6 +141,10 @@ rvAASFindGoalForAttack::Init
 */
 void rvAASFindGoalForAttack::Init ( void ) {
 	// setup PVS
+	if ( !owner || !owner->enemy.ent ) {
+		targetPVS.i = -1;
+		return;
+	}
 	int	numPVSAreas;
 	numPVSAreas = gameLocal.pvs.GetPVSAreas( owner->enemy.ent->GetPhysics()->GetAbsBounds(), PVSAreas, idEntity::MAX_PVS_AREAS );
 	targetPVS	= gameLocal.pvs.SetupCurrentPVS( PVSAreas, numPVSAreas );
@@ -154,7 +158,10 @@ rvAASFindGoalForAttack::Finish
 ============
 */
 void rvAASFindGoalForAttack::Finish ( void ) {
-	gameLocal.pvs.FreeCurrentPVS( targetPVS );
+	if ( targetPVS.i >= 0 ) {
+		gameLocal.pvs.FreeCurrentPVS( targetPVS );
+		targetPVS.i = -1;
+	}
 }
 
 /*
@@ -166,11 +173,19 @@ bool rvAASFindGoalForAttack::TestArea( class idAAS *aas, int areaNum, const aasA
 	int	numPVSAreas;
 	int	PVSAreas[ idEntity::MAX_PVS_AREAS ];
 
+	if ( !owner || !owner->enemy.ent || targetPVS.i < 0 ) {
+		return false;
+	}
+
 	cachedAreaNum = areaNum;
 
 	// If the whole area is out of range then skip it
 	float range;
-	range = area.bounds.ShortestDistance ( owner->enemy.lastKnownPosition );
+	if ( area.bounds.IsCleared() ) {
+		range = ( area.center - owner->enemy.lastKnownPosition ).LengthFast();
+	} else {
+		range = area.bounds.ShortestDistance ( owner->enemy.lastKnownPosition );
+	}
 	if ( range > owner->combat.attackRange[1] ) {
 		return false;
 	}
@@ -187,14 +202,17 @@ rvAASFindGoalForAttack::TestPoint
 */
 bool rvAASFindGoalForAttack::TestPoint ( class idAAS *aas, const idVec3& point, const float zAllow ) {
 	float dist;
-	
+
+	if ( !owner || !owner->enemy.ent ) {
+		return false;
+	}
+
+	const bool canFly = ( owner->move.moveType == MOVETYPE_FLY );
 	idVec3 localPoint = point;
-	float bestZ = owner->enemy.ent->GetPhysics()->GetOrigin().z;
-	if ( bestZ > localPoint.z ) {
-		if ( bestZ > zAllow ) {
-			localPoint.z = zAllow;
-		} else {
-			localPoint.z = bestZ;
+	if ( canFly && zAllow > localPoint.z ) {
+		float bestZ = owner->enemy.ent->GetPhysics()->GetOrigin().z;
+		if ( bestZ > localPoint.z ) {
+			localPoint.z = Min( bestZ, zAllow );
 		}
 	}
 
@@ -206,16 +224,14 @@ bool rvAASFindGoalForAttack::TestPoint ( class idAAS *aas, const idVec3& point, 
 
 	// If tethered make sure the point is within the tether range
 	if ( owner->tether ) {
-		idVec3 localPoint = point;
-		float bestZ = owner->tether.GetEntity()->GetPhysics()->GetOrigin().z;
-		if ( bestZ > localPoint.z ) {
-			if ( bestZ > zAllow ) {
-				localPoint.z = zAllow;
-			} else {
-				localPoint.z = bestZ;
+		idVec3 tetherPoint = localPoint;
+		if ( canFly && zAllow > tetherPoint.z ) {
+			float bestZ = owner->tether.GetEntity()->GetPhysics()->GetOrigin().z;
+			if ( bestZ > tetherPoint.z ) {
+				tetherPoint.z = Min( bestZ, zAllow );
 			}
 		}
-		if ( !owner->tether->ValidateDestination ( owner, localPoint ) ) {
+		if ( !owner->tether->ValidateDestination ( owner, tetherPoint ) ) {
 			return false;
 		}
 	}
@@ -233,6 +249,9 @@ rvAASFindGoalForAttack::TestCachedGoal
 ============
 */
 bool rvAASFindGoalForAttack::TestCachedGoal ( int index ) {
+	if ( !owner || !owner->enemy.ent ) {
+		return false;
+	}
 	const aasGoal_t& goal = cachedGoals[index];
 	
 	// Out of attack range?
@@ -263,6 +282,9 @@ bool rvAASFindGoalForAttack::TestCachedGoals ( int count, aasGoal_t& goal ) {
 	int i;
 	
 	goal.areaNum = 0;
+	if ( !owner || !owner->enemy.ent ) {
+		return false;
+	}
 
 	// openQ4 MP-26: in Horde, first sample a coprime spread across the local
 	// BFS prefix (near-to-mid combat zone) so ranged shooters step into diverse
@@ -378,8 +400,10 @@ bool rvAASFindGoalForTether::TestArea( class idAAS *aas, int areaNum, const aasA
 	}
 
 	// Make sure the area bounds is remotely valid for the tether
-	idBounds tempBounds = area.bounds;
-	tempBounds[1].z = area.ceiling;
+	idBounds tempBounds = area.bounds.IsCleared() ? idBounds( area.center ) : area.bounds;
+	if ( area.ceiling > tempBounds[1].z ) {
+		tempBounds[1].z = area.ceiling;
+	}
 	if ( !tether->ValidateBounds ( tempBounds ) ) {
 		return false;
 	}
@@ -392,17 +416,15 @@ rvAASFindGoalForTether::TestPoint
 ============
 */
 bool rvAASFindGoalForTether::TestPoint ( class idAAS* aas, const idVec3& point, const float zAllow ) {
-	if ( !tether ) {
+	if ( !tether || !owner ) {
 		return false;
 	}	
 	
 	idVec3 localPoint = point;
-	float bestZ = tether->GetPhysics()->GetOrigin().z;
-	if ( bestZ > localPoint.z )	{
-		if ( bestZ > zAllow ) {
-			localPoint.z = zAllow;
-		} else {
-			localPoint.z = bestZ;
+	if ( owner->move.moveType == MOVETYPE_FLY && zAllow > localPoint.z ) {
+		float bestZ = tether->GetPhysics()->GetOrigin().z;
+		if ( bestZ > localPoint.z ) {
+			localPoint.z = Min( bestZ, zAllow );
 		}
 	}
 	if ( !tether->ValidateDestination ( owner, localPoint ) ) {

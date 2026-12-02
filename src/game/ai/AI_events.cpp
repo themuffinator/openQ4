@@ -623,7 +623,8 @@ idAI::Event_SetAngles
 ================
 */
 void idAI::Event_SetAngles( idAngles const &ang ) {
-	move.current_yaw = ang.yaw;
+	move.current_yaw = idMath::AngleNormalize180( ang.yaw );
+	move.ideal_yaw = move.current_yaw;
 	viewAxis = idAngles( 0, move.current_yaw, 0 ).ToMat3();
 }
 
@@ -723,6 +724,10 @@ void idAI::Event_ClosestReachableEnemyOfEntity( idEntity *team_mate ) {
 	int		enemyAreaNum;
 	aasPath_t path;
 	
+	if ( !team_mate ) {
+		idThread::ReturnEntity( NULL );
+		return;
+	}
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
 	if ( !team_mate->IsType( idActor::GetClassType() ) ) {
@@ -913,16 +918,21 @@ void idAI::Event_GetReachableEntityPosition( idEntity *ent ) {
 	int		toAreaNum;
 	idVec3	pos;
 
+	if ( !ent ) {
+		idThread::ReturnVector( vec3_origin );
+		return;
+	}
+
 	if ( move.moveType != MOVETYPE_FLY ) {
 		if ( !ent->GetFloorPos( 64.0f, pos ) ) {
-			idThread::ReturnInt( false );
+			idThread::ReturnVector( vec3_origin );
 			return;
 		}
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
 		if ( ent->IsType( idActor::GetClassType() ) && static_cast<idActor *>( ent )->OnLadder() ) {
 // RAVEN END
-			idThread::ReturnInt( false );
+			idThread::ReturnVector( vec3_origin );
 			return;
 		}
 	} else {

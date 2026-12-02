@@ -52,7 +52,10 @@ rvMonsterTurretFlying::rvMonsterTurretFlying
 ================
 */
 rvMonsterTurretFlying::rvMonsterTurretFlying ( ) {
-	shieldHealth = spawnArgs.GetInt ( "shieldHealth" );
+	shieldHealth = 0;
+	maxShots = 1;
+	minShots = 1;
+	shots = 0;
 }
 
 void rvMonsterTurretFlying::InitSpawnArgsVariables( void )
@@ -83,6 +86,9 @@ rvMonsterTurretFlying::CheckActions
 ================
 */
 bool rvMonsterTurretFlying::CheckActions ( void ) {
+	if ( CheckPainActions ( ) ) {
+		return true;
+	}
 	// Attacks
 	if ( PerformAction ( &actionBlasterAttack, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 		return true;
@@ -164,6 +170,12 @@ stateResult_t rvMonsterTurretFlying::State_Combat ( const stateParms_t& parms ) 
 		PostState ( "State_Fall", 0 );
 		return SRESULT_DONE;
 	}
+
+	// Ground-spawned drop turrets still need to open and become damageable
+	if ( !fl.takedamage ) {
+		fl.takedamage = true;
+		health += shieldHealth;
+	}
 	
 	// Keep the enemy status up to date
 	if ( !enemy.ent || enemy.fl.dead ) {
@@ -218,10 +230,12 @@ stateResult_t rvMonsterTurretFlying::State_Fall ( const stateParms_t& parms ) {
 			return SRESULT_WAIT;
 		
 		case STAGE_OPENED:		 
-			// Activate shield
-			fl.takedamage = true;
-			health += shieldHealth;
-			PlayEffect ( "fx_shieldOpen", GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3() );
+			// Activate shield once on first open
+			if ( !fl.takedamage ) {
+				fl.takedamage = true;
+				health += shieldHealth;
+				PlayEffect ( "fx_shieldOpen", GetPhysics()->GetOrigin(), (-GetPhysics()->GetGravityNormal()).ToMat3() );
+			}
 			SetAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 2 );
 			PostState ( "State_Combat" );
 			return SRESULT_DONE;
@@ -277,7 +291,7 @@ stateResult_t rvMonsterTurretFlying::State_Torso_BlasterAttack ( const stateParm
 	switch ( parms.stage ) {
 		case STAGE_INIT:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_FIRE );
 			
 		case STAGE_FIRE:
@@ -286,7 +300,7 @@ stateResult_t rvMonsterTurretFlying::State_Torso_BlasterAttack ( const stateParm
 
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 2 ) ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE ( STAGE_FIRE );

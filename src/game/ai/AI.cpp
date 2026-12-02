@@ -1807,6 +1807,7 @@ void idAI::RestoreFlag ( aiFlagOverride_t flag ) {
 	}
 	
 	value = !!(flagOverrides & flagOverrideValue);
+	flagOverrides &= ~( flagOverride | flagOverrideValue );
 
 	switch ( flag ) {
 		case AIFLAGOVERRIDE_DISABLEPAIN:	disablePain = value;			break;
@@ -1829,8 +1830,8 @@ idAI::ReactionTo
 */
 int idAI::ReactionTo( const idEntity *ent ) {
 
-	if ( ent->fl.hidden ) {
-		// ignore hidden entities
+	if ( !ent || ent->fl.hidden ) {
+		// ignore null or hidden entities
 		return ATTACK_IGNORE;
 	}
 
@@ -2194,7 +2195,6 @@ bool idAI::Pain( idEntity *inflictor, idEntity *attacker, int damage, const idVe
 				combat.tacticalMaskAvailable |=  AITACTICAL_RANGED_BITS;
 			}
 			ForceTacticalUpdate ( );
-			return true;
 		}
 
 		// If looping pain and a new paintype comes in we can stop the loop
@@ -2414,7 +2414,7 @@ void idAI::Activate( idEntity *activator ) {
 		player = static_cast<idPlayer *>( activator );
 	}
 
-	if ( ReactionTo( player ) & ATTACK_ON_ACTIVATE ) {
+	if ( player && ( ReactionTo( player ) & ATTACK_ON_ACTIVATE ) ) {
 		SetEnemy( player );
 	}
 	
@@ -2949,7 +2949,11 @@ void idAI::GetPredictedAimDirOffset ( const idVec3& source, const idVec3& target
 	d = b*b - 4*a*c; 
 	t = 0.0f;
 	
-	if ( d >= 0.0f ) {
+	if ( idMath::Fabs( a ) < 1e-4f ) {
+		if ( b < -1e-4f ) {
+			t = -c / b;
+		}
+	} else if ( d >= 0.0f ) {
 		float  t1;
 		float  t2;
 		float  denom;
@@ -2968,6 +2972,7 @@ void idAI::GetPredictedAimDirOffset ( const idVec3& source, const idVec3& target
 		}
 	}
 
+	t = idMath::ClampFloat( 0.0f, 2.5f, t );
 	offset = targetVelocity * t;
 }
 
@@ -3025,6 +3030,9 @@ bool idAI::GetAimDir(
 		targetLinearVel.Zero ( );
 	}
 	
+	const idVec3 rawTargetPos1 = targetPos1;
+	const idVec3 rawTargetPos2 = targetPos2;
+
 	// Target prediction
 	if ( projectileSpeed == 0.0f ) {
 		// Hitscan prediction actually causes the hitscan to miss unless it is predicted.
@@ -3033,6 +3041,7 @@ bool idAI::GetAimDir(
 		// Projectile prediction must figure out how far to lead the shot to hit the target
 		GetPredictedAimDirOffset ( firePos, targetPos1, projectileSpeed, (targetLinearVel*predict)+targetPushedVel, delta );
 	}
+	const bool hadLead = ( delta.LengthSqr() > 1.0f );
 	targetPos1 += delta;
 	targetPos2 += delta;
 
@@ -3043,16 +3052,40 @@ bool idAI::GetAimDir(
 	max_height = (delta.NormalizeFast ( ) + aimOffset) * projectile_height_to_distance_ratio;	
 	if ( max_height > 0.0f ) {
 		result = PredictTrajectory( firePos, targetPos1 + delta * aimOffset, projectileSpeed, projectileGravity, projectileClipModel, MASK_SHOT_RENDERMODEL, max_height, ignore, targetEnt, ai_debugTrajectory.GetBool() ? 1000 : 0, aimDir );
-		if ( result || !targetEnt->IsType( idActor::GetClassType() ) ) {
+		if ( result || ( !hadLead && !targetEnt->IsType( idActor::GetClassType() ) ) ) {
 			return result;
 		}
 	}
 
 	// try aiming for head
-	delta = targetPos2 - firePos;
-	max_height = (delta.NormalizeFast ( ) + aimOffset) * projectile_height_to_distance_ratio;
-	if ( max_height > 0.0f ) {
-		result = PredictTrajectory( firePos, targetPos2 + delta * aimOffset, projectileSpeed, projectileGravity, projectileClipModel, MASK_SHOT_RENDERMODEL, max_height, ignore, targetEnt, ai_debugTrajectory.GetBool() ? 1000 : 0, aimDir );
+	if ( targetEnt->IsType( idActor::GetClassType() ) ) {
+		delta = targetPos2 - firePos;
+		max_height = (delta.NormalizeFast ( ) + aimOffset) * projectile_height_to_distance_ratio;
+		if ( max_height > 0.0f ) {
+			result = PredictTrajectory( firePos, targetPos2 + delta * aimOffset, projectileSpeed, projectileGravity, projectileClipModel, MASK_SHOT_RENDERMODEL, max_height, ignore, targetEnt, ai_debugTrajectory.GetBool() ? 1000 : 0, aimDir );
+			if ( result ) {
+				return true;
+			}
+		}
+	}
+
+	// If leading the target aimed into a wall/pillar, fall back to direct unled aim
+	if ( hadLead ) {
+		delta = rawTargetPos1 - firePos;
+		max_height = ( delta.NormalizeFast() + aimOffset ) * projectile_height_to_distance_ratio;
+		if ( max_height > 0.0f ) {
+			result = PredictTrajectory( firePos, rawTargetPos1 + delta * aimOffset, projectileSpeed, projectileGravity, projectileClipModel, MASK_SHOT_RENDERMODEL, max_height, ignore, targetEnt, ai_debugTrajectory.GetBool() ? 1000 : 0, aimDir );
+			if ( result ) {
+				return true;
+			}
+		}
+		if ( targetEnt->IsType( idActor::GetClassType() ) ) {
+			delta = rawTargetPos2 - firePos;
+			max_height = ( delta.NormalizeFast() + aimOffset ) * projectile_height_to_distance_ratio;
+			if ( max_height > 0.0f ) {
+				result = PredictTrajectory( firePos, rawTargetPos2 + delta * aimOffset, projectileSpeed, projectileGravity, projectileClipModel, MASK_SHOT_RENDERMODEL, max_height, ignore, targetEnt, ai_debugTrajectory.GetBool() ? 1000 : 0, aimDir );
+			}
+		}
 	}
 
 	return result;
@@ -3164,6 +3197,8 @@ idProjectile* idAI::AttackRanged (
 	attack_predict		= spawnArgs.GetFloat ( va("attack_%s_predict", attackName ), "0" );
 	attack_pullback		= spawnArgs.GetFloat ( va("attack_%s_pullback", attackName ), "0" );
 
+	muzzleAxis = viewAxis;
+	dir = viewAxis[0];
 	// Get the muzzle origin and axis from the given launch joint
 	GetMuzzle( joint, muzzleOrigin, muzzleAxis );
 	if ( attack_pullback )
@@ -3212,9 +3247,14 @@ idProjectile* idAI::AttackRanged (
 	}
 	if ( calcAim ) {
 		if ( target && !spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" ) ) {
-			GetAimDir( muzzleOrigin, target, attackDict, this, dir, 
+			if ( !GetAimDir( muzzleOrigin, target, attackDict, this, dir, 
 					spawnArgs.GetFloat ( va("attack_%s_aimoffset", attackName )),
-					attack_predict );
+					attack_predict ) && dir.LengthSqr() < 1e-4f ) {
+				dir = target->GetPhysics()->GetAbsBounds().GetCenter() - muzzleOrigin;
+				if ( dir.Normalize() < 1e-4f ) {
+					dir = muzzleAxis[0];
+				}
+			}
 		} else {
 			dir = muzzleAxis[0];
 			if ( spawnArgs.GetBool ( va("attack_%s_lockToJoint",attackName), "0" ) )
@@ -3574,6 +3614,7 @@ void idAI::GetMuzzle( jointHandle_t joint, idVec3 &muzzle, idMat3 &axis ) {
 	if ( joint == INVALID_JOINT ) {
 		muzzle = physicsObj.GetOrigin() + viewAxis[ 0 ] * physicsObj.GetGravityAxis() * 14;
 		muzzle -= physicsObj.GetGravityNormal() * physicsObj.GetBounds()[ 1 ].z * 0.5f;
+		axis = viewAxis;
 	} else {
 		GetJointWorldTransform( joint, gameLocal.time, muzzle, axis );
 		//MCG
@@ -4249,9 +4290,7 @@ void idAI::ExecScriptFunction ( rvScriptFuncUtility& func, idEntity* parm ) {
 
 	func.CallFunc( &spawnArgs );
 
-	if( parm ) {
-		func.RemoveIndex( 0 );
-	}
+	func.RemoveIndex( 0 );
 }
 
 /*
@@ -4440,9 +4479,8 @@ void idAI::OnEnemyChange ( idEntity* oldEnemy ) {
 		enemy.changeTime = 0;
 		enemy.smoothedLinearVelocity.Zero ( );
 		enemy.smoothedPushedVelocity.Zero ( );
+		enemy.fl.visible = false;
 	}	
-	
-	enemy.fl.visible = false;
 }
 
 /*
@@ -4658,17 +4696,9 @@ bool idAI::CanHitEnemyFromJoint( const char *jointname ){
 		return false;
 	}
 
-	// don't check twice per frame
-	if ( gameLocal.time == lastHitCheckTime ) {
-		return lastHitCheckResult;
-	}
-
 	if ( g_perfTest_aiNoVisTrace.GetBool() ) {
-		lastHitCheckResult = true;
 		return true;
 	}
-
-	lastHitCheckTime = gameLocal.time;
 
 	idVec3 toPos = enemyEnt->GetEyePosition();
 	jointHandle_t joint = animator.GetJointHandle( jointname );
@@ -4682,12 +4712,9 @@ bool idAI::CanHitEnemyFromJoint( const char *jointname ){
 	gameLocal.TracePoint( this, tr, muzzle, toPos, MASK_SHOT_BOUNDINGBOX, this );
 // RAVEN END
 	if ( tr.fraction >= 1.0f || ( gameLocal.GetTraceEntity( tr ) == enemyEnt ) ) {
-		lastHitCheckResult = true;
-	} else {
-		lastHitCheckResult = false;
+		return true;
 	}
-
-	return lastHitCheckResult;
+	return false;
 }
 
 /*
@@ -4856,10 +4883,15 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 	enemyRangeSqr	 = enemy.ent ? Square ( enemy.range ) : Square ( combat.attackRange[1] );
 	origin			 = GetEyePosition ( );
 
+	const float visRangeSqr = ( combat.visRange > 0.0f ) ? Square( combat.visRange ) : 0.0f;
+
 	// Iterate through the enemy team
 	for( actor = aiManager.GetEnemyTeam ( (aiTeam_t)team ); actor; actor = actor->teamNode.Next() ) {
-		// Skip hidden enemies and enemies that cant be targeted
-		if( actor->fl.notarget || actor->fl.isDormant || ( actor->IsHidden ( ) && !actor->IsInVehicle() ) ) {
+		// Skip dead, hidden, dormant, noclip, and untargetable actors
+		if( actor->health <= 0 || actor->fl.notarget || actor->fl.isDormant || ( actor->IsHidden ( ) && !actor->IsInVehicle() ) ) {
+			continue;
+		}
+		if ( actor->IsType( idPlayer::GetClassType() ) && static_cast<idPlayer *>( actor )->noclip ) {
 			continue;
 		}
 
@@ -4872,6 +4904,9 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 		// Calculate the distance between ourselves and our potential enemy
 		delta   = physicsObj.GetOrigin() - actor->GetPhysics()->GetOrigin();
 		distSqr = delta.LengthSqr();
+		if ( maxDistSqr > 0.0f && distSqr > maxDistSqr ) {
+			continue;
+		}
 
 		// Calculate the adjusted threat for this actor		
 		float threat = CalculateEnemyThreat ( actor );
@@ -4887,21 +4922,25 @@ idEntity *idAI::FindEnemy ( bool inFov, bool forceNearest, float maxDistSqr ){
 			continue;
 		}
 		
+		if ( visRangeSqr > 0.0f && distSqr > visRangeSqr ) {
+			continue;
+		}
+
 		// If this enemy isnt in the same pvps then use them as a backup
 		if ( !gameLocal.pvs.InCurrentPVS( pvs, actor->GetPVSAreas(), actor->GetNumPVSAreas() ) ) {
 			continue;
 		}
 
-		// this is pretty specific to Quake 4, but we don't want the player to be around an enemy too long who can't see him. We need to randomly spike the
-		// awareRange on creatures to simulate them looking behind them, or noticing someone standing around for too long.
-		// Modders take note, this will prevent most "sneaking up on bad guys" action because they will likely spike their aware ranges out
-		// during the sneaking.
-		if( gameLocal.random.RandomFloat() < 0.005f )	{
-			awareRangeSqr *= 15;
+		// Periodically expand peripheral awareness so sneaking enemies within LOS behind us
+		// are eventually noticed, without mutating awareRangeSqr across iterations or seeing through walls.
+		float localAwareRangeSqr = awareRangeSqr;
+		if( gameLocal.random.RandomFloat() < 0.005f ) {
+			localAwareRangeSqr = awareRangeSqr * 15.0f;
 		}
 
-		// fov doesn't matter if they're within awareRange, we "sense" them if we're alert... (or should LOS not even matter at this point?)
-		if ( distSqr < awareRangeSqr || CanSeeFrom ( origin, actor, (inFov && !(combat.fl.aware&&distSqr<awareRangeSqr)) ) ) {
+		const bool withinAware = ( distSqr < localAwareRangeSqr );
+		const bool testFov = inFov && !withinAware;
+		if ( CanSeeFrom ( origin, actor, testFov ) ) {
 			bestThreat = threat;
 			bestEnemy  = actor;
 		}
@@ -4947,7 +4986,7 @@ bool idAI::CheckForEnemy ( bool useFov, bool force ) {
 	enemy.checkTime = gameLocal.time;
 
 	// Dont use fov check when behind cover because you are up against a wall
-	newEnemy = FindEnemy ( !IsBehindCover ( ), 0, 0.0f );
+	newEnemy = FindEnemy ( useFov && !IsBehindCover ( ), 0, 0.0f );
  	
  	// Havent found an enemy yet, see if we heard something that can be our enemy
 	if ( !newEnemy ) {
@@ -4960,7 +4999,7 @@ bool idAI::CheckForEnemy ( bool useFov, bool force ) {
 	}
 
 	SetEnemy( newEnemy );
-	return true;
+	return ( enemy.ent != NULL );
 }
 
 /*
@@ -5161,7 +5200,8 @@ float idAI::CalculateEnemyThreat ( idEntity* enemyEnt ) {
 	float enemyRangeSqr;
 	float distSqr;	
 	
-	enemyRangeSqr = (enemy.ent) ? Square ( enemy.range ) : Square ( combat.attackRange[1] );
+	const float refRange = ( enemy.ent && enemy.range > 0.0f ) ? enemy.range : ( combat.attackRange[1] > 0.0f ? combat.attackRange[1] : 512.0f );
+	enemyRangeSqr = Square ( refRange );
 	distSqr		  = (physicsObj.GetOrigin ( ) - enemyEnt->GetPhysics()->GetOrigin ( )).LengthSqr ( );
 	
 	if ( distSqr > 0 ) {
@@ -5270,14 +5310,21 @@ bool idAI::CanHitEnemyFromAnim( int animNum, idVec3 offset ) {
 		return CanHitEnemy();
 	}
 
+	if ( animNum < 0 || animNum >= attackAnimInfo.Num() ) {
+		return CanHitEnemy();
+	}
+
 	// calculate the world transform of the launch position
   	idVec3 org = physicsObj.GetOrigin()+offset;
 	idVec3 from;
   	dir = enemy.lastVisibleChestPosition - org;
   	physicsObj.GetGravityAxis().ProjectVector( dir, local_dir );
   	local_dir.z = 0.0f;
-  	local_dir.ToVec2().Normalize();
-  	axis = local_dir.ToMat3();
+	if ( local_dir.ToVec2().Normalize() < 1e-4f ) {
+		axis = viewAxis;
+	} else {
+  		axis = local_dir.ToMat3();
+	}
   	from = org + attackAnimInfo[ animNum ].attackOffset * axis;
 
 /*
@@ -5292,7 +5339,10 @@ bool idAI::CanHitEnemyFromAnim( int animNum, idVec3 offset ) {
 	if ( !ownerBounds.ContainsPoint ( from ) ) {
 		trace_t tr;
 		if ( !g_perfTest_aiNoVisTrace.GetBool() ) {
-			gameLocal.TracePoint( this, tr, org + attackAnimInfo[ animNum ].eyeOffset * axis, from, MASK_SHOT_BOUNDINGBOX, this );
+			const idVec3 eyeStart = ( attackAnimInfo[ animNum ].eyeOffset != vec3_zero )
+				? ( org + attackAnimInfo[ animNum ].eyeOffset * axis )
+				: GetEyePosition();
+			gameLocal.TracePoint( this, tr, eyeStart, from, MASK_SHOT_BOUNDINGBOX, this );
 			if ( tr.fraction < 1.0f ) {
 				return false;
 			}
@@ -5598,16 +5648,24 @@ void idAI::ReactToShotAt ( idEntity* attacker, const idVec3 &origOrigin, const i
 		return;
 	}
 
-	idVec3 foo;
 	idVec3 diff;
-	diff = GetPhysics()->GetOrigin() - origOrigin;
-	diff = origOrigin + diff.ProjectOntoVector ( origDir ) * origDir;
-	diff = diff - GetPhysics()->GetOrigin();
-	diff.NormalizeFast ( );
-	diff.z = 0;
-			
-	idAngles angles = diff.ToAngles ( );
-	float angleDelta = idMath::AngleDelta ( angles[YAW], move.current_yaw );
+	const float dirLenSqr = origDir.LengthSqr();
+	idVec3 closestPt = origOrigin;
+	if ( dirLenSqr > VECTOR_EPSILON ) {
+		const float proj = ( ( GetPhysics()->GetOrigin() - origOrigin ) * origDir ) / dirLenSqr;
+		closestPt = origOrigin + origDir * proj;
+	}
+	diff = closestPt - GetPhysics()->GetOrigin();
+	diff.z = 0.0f;
+	float angleDelta;
+	if ( diff.LengthSqr() > 0.01f ) {
+		diff.NormalizeFast();
+		idAngles angles = diff.ToAngles();
+		angleDelta = idMath::AngleDelta( angles[YAW], move.current_yaw );
+	} else {
+		// Dead-center shot: avoid NaN and pick a left or right evade direction
+		angleDelta = ( gameLocal.random.RandomInt( 2 ) == 0 ) ? -90.0f : 90.0f;
+	}
 
 	combat.shotAtTime	= gameLocal.time;
 	combat.shotAtAngle  = angleDelta;

@@ -50,6 +50,7 @@ protected:
 
 	//for the cannon fire
 	int					shots;
+	bool				cannonNoLegs; // transient, not saved
 
 	//determines if the Makron will enter idles between attacks
 	bool				noIdle;
@@ -168,6 +169,7 @@ protected:
 	stateResult_t		State_Torso_CannonSweepAttack	( const stateParms_t& parms );
 	stateResult_t		State_Torso_Lightning1Attack	( const stateParms_t& parms );
 	stateResult_t		State_Torso_Lightning2Attack	( const stateParms_t& parms );
+	stateResult_t		State_Torso_LightningCleanup	( const stateParms_t& parms );
 	stateResult_t		State_Torso_StompAttack			( const stateParms_t& parms );
 	stateResult_t		State_Torso_Recharge			( const stateParms_t& parms );
 	stateResult_t		State_Torso_Charge				( const stateParms_t& parms );
@@ -239,11 +241,40 @@ rvMonsterBossMakron::rvMonsterBossMakron
 ================
 */
 rvMonsterBossMakron::rvMonsterBossMakron ( void ) {
-
-	//set up this action array
-
+	shots = 0;
+	cannonNoLegs = true;
+	noIdle = false;
+	patternedMode = false;
+	facingIdealYaw = 0.0f;
+	facingTime = 0.0f;
+	turnRate = 180.0f;
+	flagCornerState = false;
+	cornerCount = 0;
+	flagTeleporting = false;
+	flagFlyingMode = false;
+	flagFakeDeath = false;
+	flagUndying = 0;
+	jointHoverEffect = INVALID_JOINT;
+	stompMaxRadius = 1600.0f;
+	stompWidth = 32.0f;
+	stompSpeed = 32.0f;
+	stompRadius = 0.0f;
+	leftBoltVector.Zero();
+	rightBoltVector.Zero();
+	boltVectorMin.Zero();
+	boltVectorMax.Zero();
+	boltAimMatrix.Identity();
 	flagSweepDone = false;
-
+	boltSweepTime = 3.0f;
+	boltWaitTime = 1.0f;
+	boltSweepStartTime = 0.0f;
+	boltTime = 0.0f;
+	boltNextStateTime = 0.0f;
+	stateBoltSweep = 0;
+	jointLightningBolt = INVALID_JOINT;
+	flagAllowSpawns = false;
+	actionPatterned = -1;
+	memset( actionArray, 0, sizeof( actionArray ) );
 }
 
 /*
@@ -455,6 +486,7 @@ void rvMonsterBossMakron::Restore ( idRestoreGame *savefile )  {
 	scriptRecharge.Restore( savefile );
 	scriptTeleport.Restore( savefile );
 	//reload the action array, this is done in the init section but if we don't do it here our array is bunk.
+	cannonNoLegs = !flagFlyingMode;
 	BuildActionArray();
 	InitSpawnArgsVariables();
 
@@ -523,7 +555,7 @@ void rvMonsterBossMakron::InitSpawnArgsVariables ( void ) {
 	stompWidth = spawnArgs.GetFloat( "stomp_width", "32");
 	stompSpeed = spawnArgs.GetFloat( "stomp_speed", "32");
 
-	boltWaitTime = spawnArgs.GetFloat( "lightingsweep_wait_time", "1");
+	boltWaitTime = spawnArgs.GetFloat( "lightningsweep_wait_time", spawnArgs.GetString( "lightingsweep_wait_time", "1" ) );
 
 	turnRate = spawnArgs.GetFloat( "fly_turnRate", "180");
 }
@@ -727,7 +759,7 @@ void rvMonsterBossMakron::PerformPatternedAction( )	{
 		SetState( "Torso_Teleport" );
 		PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
 		PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 0, 0 );
-		PostAnimState ( ANIMCHANNEL_LEGS, "Torso_Idle", 0, 0 );
+		PostAnimState ( ANIMCHANNEL_LEGS, "Legs_Idle", 0, 0 );
 		PostState( "State_Combat" );
 		return;
 	
@@ -875,8 +907,12 @@ void rvMonsterBossMakron::MaintainBoltSweep	( void )	{
 		case STATE_SWEEP1:
 			//lerp the lightning bolt vectors
 			boltTime = gameLocal.time - boltSweepStartTime;
-			leftBoltVector.Lerp( boltVectorMin, boltVectorMax, boltTime / SEC2MS(boltSweepTime));
-			rightBoltVector.Lerp( boltVectorMax, boltVectorMin, boltTime / SEC2MS(boltSweepTime));
+			{
+				const float sweepMs = Max( 1.0f, (float)SEC2MS( boltSweepTime ) );
+				const float frac = idMath::ClampFloat( 0.0f, 1.0f, boltTime / sweepMs );
+				leftBoltVector.Lerp( boltVectorMin, boltVectorMax, frac );
+				rightBoltVector.Lerp( boltVectorMax, boltVectorMin, frac );
+			}
 
 			//sweep			
 			LightningSweep( leftBoltVector, leftBoltEffect, leftBoltImpact);
@@ -905,8 +941,12 @@ void rvMonsterBossMakron::MaintainBoltSweep	( void )	{
 			//lerp the lightning bolt vectors
 			boltTime = gameLocal.time - boltSweepStartTime;
 			//min and max are reversed here.
-			leftBoltVector.Lerp( boltVectorMax, boltVectorMin, boltTime / SEC2MS(boltSweepTime));
-			rightBoltVector.Lerp( boltVectorMin, boltVectorMax, boltTime / SEC2MS(boltSweepTime));
+			{
+				const float sweepMs = Max( 1.0f, (float)SEC2MS( boltSweepTime ) );
+				const float frac = idMath::ClampFloat( 0.0f, 1.0f, boltTime / sweepMs );
+				leftBoltVector.Lerp( boltVectorMax, boltVectorMin, frac );
+				rightBoltVector.Lerp( boltVectorMin, boltVectorMax, frac );
+			}
 
 			//sweep			
 			LightningSweep( leftBoltVector, leftBoltEffect, leftBoltImpact);
@@ -1044,6 +1084,16 @@ rvMonsterBossMakron::Killed
 */
 void rvMonsterBossMakron::Killed( idEntity *inflictor, idEntity *attacker, int damage, const idVec3 &dir, int location )	{
 
+	// In Horde mode there is no campaign boss script to handle junior/fake-death transitions;
+	// let the Makron die cleanly like a normal boss.
+	if ( hordeTargeting ) {
+		StopAllEffects();
+		StopAnimState ( ANIMCHANNEL_TORSO );
+		StopAnimState ( ANIMCHANNEL_LEGS );
+		idAI::Killed( inflictor, attacker, damage, dir, location );
+		return;
+	}
+
 	//if this is the undying Makron Jr, don't worry about death. Stop what we're doing,
 	//Call the script function and let it ride.
 	if( flagUndying	 == 1)	{
@@ -1114,20 +1164,22 @@ void rvMonsterBossMakron::BeginSeparation( void )	{
 
 	//spawn in a new Makron leg,			
 	idDict	  args;
-	idEntity*  newLegs;
+	idEntity*  newLegs = NULL;
 
 	//We may need to do this at a later point
 	//SetSkin ( declManager->FindSkin	 ( spawnArgs.GetString ( "skin_legs" ) ) );
 
-	args.Copy ( *gameLocal.FindEntityDefDict ( "monster_makron_legs" ) );
+	const idDict *legsDef = gameLocal.FindEntityDefDict ( "monster_makron_legs", false );
+	if ( !legsDef ) {
+		return;
+	}
+	args.Copy ( *legsDef );
 	args.SetVector ( "origin", GetPhysics()->GetOrigin() );
 	args.SetInt ( "angle", move.current_yaw );
-	gameLocal.SpawnEntityDef ( args, &newLegs );
-
-	//store the name of the entity in the Makron's keys so we can burn it out as well.
-	spawnArgs.Set( "legs_name", newLegs->GetName() );
-
-
+	if ( gameLocal.SpawnEntityDef ( args, &newLegs ) && newLegs ) {
+		//store the name of the entity in the Makron's keys so we can burn it out as well.
+		spawnArgs.Set( "legs_name", newLegs->GetName() );
+	}
 }
 
 /*
@@ -1164,7 +1216,7 @@ void rvMonsterBossMakron::CompleteSeparation( void )	{
 //		These four lines work!
 		PostAnimState ( ANIMCHANNEL_TORSO, "Torso_FinishAction", 0, 0, SFLAG_ONCLEAR );
 		PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 0, 0 );
-		PostAnimState ( ANIMCHANNEL_LEGS, "Torso_Idle", 0, 0 );
+		PostAnimState ( ANIMCHANNEL_LEGS, "Legs_Idle", 0, 0 );
 		PostState( "State_Combat" );
 
 
@@ -1351,6 +1403,7 @@ CLASS_STATES_DECLARATION ( rvMonsterBossMakron )
 	STATE ( "Torso_CannonSweepAttack",	rvMonsterBossMakron::State_Torso_CannonSweepAttack )
 	STATE ( "Torso_Lightning1Attack",	rvMonsterBossMakron::State_Torso_Lightning1Attack )
 	STATE ( "Torso_Lightning2Attack",	rvMonsterBossMakron::State_Torso_Lightning2Attack )
+	STATE ( "Torso_LightningCleanup",	rvMonsterBossMakron::State_Torso_LightningCleanup )
 	STATE ( "Torso_StompAttack",		rvMonsterBossMakron::State_Torso_StompAttack )
 	STATE ( "Torso_Recharge",			rvMonsterBossMakron::State_Torso_Recharge )
 	STATE ( "Torso_Charge",				rvMonsterBossMakron::State_Torso_Charge )
@@ -1567,7 +1620,9 @@ stateResult_t rvMonsterBossMakron::State_Torso_Resurrection ( const stateParms_t
 			//hide the leg surface
 			const idKeyValue* kv;
 			kv = spawnArgs.MatchPrefix ( "surface_legs" );
-			HideSurface ( kv->GetValue() );
+			if ( kv ) {
+				HideSurface ( kv->GetValue() );
+			}
 			
 			//start the effect
 			jointHoverEffect = animator.GetJointHandle ( spawnArgs.GetString("joint_hover","thruster") );
@@ -1596,7 +1651,9 @@ stateResult_t rvMonsterBossMakron::State_Torso_Resurrection ( const stateParms_t
 			//hide the leg surface
 			const idKeyValue* kv;
 			kv = spawnArgs.MatchPrefix ( "surface_legs" );
-			HideSurface ( kv->GetValue() );
+			if ( kv ) {
+				HideSurface ( kv->GetValue() );
+			}
 			
 			//start the effect
 			jointHoverEffect = animator.GetJointHandle ( spawnArgs.GetString("joint_hover","thruster") );
@@ -1651,16 +1708,19 @@ stateResult_t rvMonsterBossMakron::State_Torso_Lightning2Attack ( const statePar
 			//play the anim
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "claw_sweep", parms.blendFrames );
+			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_LightningCleanup", 0, 0, SFLAG_ONCLEAR );
 			return SRESULT_STAGE ( STAGE_WAIT);
 		
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 4 ) ) {
+				StopAllBoltEffects();
 				return SRESULT_DONE;
 			}
 			if( stateBoltSweep == 1)	{
 				//fire the bolt out from the claw based on where the claw is pointing, sort of.
 				boltTime = gameLocal.time - boltSweepStartTime;
-				leftBoltVector.Lerp( boltVectorMax, boltVectorMin, boltTime / SEC2MS(boltSweepTime));
+				const float sweepMs = Max( 1.0f, (float)SEC2MS( boltSweepTime ) );
+				leftBoltVector.Lerp( boltVectorMax, boltVectorMin, idMath::ClampFloat( 0.0f, 1.0f, boltTime / sweepMs ) );
 
 				LightningSweep( leftBoltVector, leftBoltEffect, leftBoltImpact );	
 			}
@@ -1675,6 +1735,17 @@ stateResult_t rvMonsterBossMakron::State_Torso_Lightning2Attack ( const statePar
 
 	return SRESULT_ERROR;
 
+}
+
+/*
+================
+rvMonsterBossMakron::State_Torso_LightningCleanup
+================
+*/
+stateResult_t rvMonsterBossMakron::State_Torso_LightningCleanup ( const stateParms_t& parms ) {
+	StopAllBoltEffects();
+	stateBoltSweep = 0;
+	return SRESULT_DONE;
 }
 
 
@@ -1978,21 +2049,20 @@ stateResult_t rvMonsterBossMakron::State_Torso_CannonAttack ( const stateParms_t
 		STAGE_WAITEND
 	};
 	//once an anim starts with the legs disabled, the rest of the anims should match that.
-	static bool	noLegs;
 	switch ( parms.stage ) {
 		case STAGE_INIT:
 			//if flying, do not override legs
 			if( !flagFlyingMode || ( flagFlyingMode && !move.fl.moving ))	{
-				noLegs = true;
+				cannonNoLegs = true;
 				DisableAnimState ( ANIMCHANNEL_LEGS );
 				PlayAnim ( ANIMCHANNEL_TORSO, "range_cannon_start", parms.blendFrames );
 			} else {
-				noLegs = false;
+				cannonNoLegs = false;
 				PlayAnim ( ANIMCHANNEL_TORSO, "range_cannon_start", parms.blendFrames );
 				PlayAnim ( ANIMCHANNEL_LEGS, "range_cannon_start", parms.blendFrames );
 	
 			}
-			shots = (gameLocal.random.RandomInt ( 8 ) + 4) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( gameLocal.random.RandomInt ( 8 ) + 4 ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_WAITSTART );
 			
 		case STAGE_WAITSTART:
@@ -2004,7 +2074,7 @@ stateResult_t rvMonsterBossMakron::State_Torso_CannonAttack ( const stateParms_t
 		case STAGE_LOOP:
 			//if we're flying, and moving, fire fast!
 			//if( flagFlyingMode &&  move.fl.moving )	{
-			if( !noLegs )	{
+			if( !cannonNoLegs )	{
 				PlayAnim ( ANIMCHANNEL_TORSO, "range_cannon_fire_fast", 0 );
 				PlayAnim ( ANIMCHANNEL_LEGS, "range_cannon_fire_fast", 0 );
 			} else {
@@ -2015,9 +2085,9 @@ stateResult_t rvMonsterBossMakron::State_Torso_CannonAttack ( const stateParms_t
 		
 		case STAGE_WAITLOOP:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 || (IsEnemyVisible() && !enemy.fl.inFov)  ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					//if( flagFlyingMode &&  move.fl.moving )	{
-					if( !noLegs )	{
+					if( !cannonNoLegs )	{
 						PlayAnim ( ANIMCHANNEL_TORSO, "range_cannon_end", 0 );
 						PlayAnim ( ANIMCHANNEL_LEGS, "range_cannon_end", 0 );
 					} else {
@@ -2066,7 +2136,8 @@ stateResult_t rvMonsterBossMakron::State_Torso_Lightning1Attack ( const statePar
 			//gameLocal.Warning( "Lightningbolt!");
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "range_blast_start", parms.blendFrames );
-			shots = (gameLocal.random.RandomInt ( 3 ) + 2) * combat.aggressiveScale;
+			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_LightningCleanup", 0, 0, SFLAG_ONCLEAR );
+			shots = Max( 1, (int)( ( gameLocal.random.RandomInt ( 3 ) + 2 ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_WAITSTART );
 			
 		case STAGE_WAITSTART:
@@ -2087,18 +2158,21 @@ stateResult_t rvMonsterBossMakron::State_Torso_Lightning1Attack ( const statePar
 			return SRESULT_STAGE ( STAGE_WAITLOOP );
 		
 		case STAGE_WAITLOOP:
+			if ( flagFakeDeath || aifl.dead ) {
+				StopAllBoltEffects();
+				return SRESULT_DONE;
+			}
 			//sweep the blasts back and forth
 			MaintainBoltSweep();
 
 			//keep playing the anim until the sweeping is done.
-			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) || flagFakeDeath ) {
-				if ( flagSweepDone ) {
-					PlayAnim ( ANIMCHANNEL_TORSO, "range_blast_end", 0 );
-					return SRESULT_STAGE ( STAGE_WAITEND );
-				}
-				else	{
-					PlayAnim ( ANIMCHANNEL_TORSO, "range_blast_loop", 0 );
-				}	
+			if ( flagSweepDone ) {
+				StopAllBoltEffects();
+				PlayAnim ( ANIMCHANNEL_TORSO, "range_blast_end", 0 );
+				return SRESULT_STAGE ( STAGE_WAITEND );
+			}
+			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
+				PlayAnim ( ANIMCHANNEL_TORSO, "range_blast_loop", 0 );
 			}
 			return SRESULT_WAIT;
 		
@@ -2379,8 +2453,8 @@ void rvMonsterBossMakron::Event_StompAttack (idVec3& origin) 	{
 	worldUp.y = 0;
 	worldUp.z = 1;
 	
-	//if the radius is too big, stop.
-	if ( stompRadius > stompMaxRadius )	{
+	//if the radius is too big, or we died, stop.
+	if ( aifl.dead || flagFakeDeath || stompRadius > stompMaxRadius || stompMaxRadius <= 0.0f || stompSpeed <= 0.0f )	{
 		return;
 	}
 
@@ -2402,8 +2476,11 @@ void rvMonsterBossMakron::Event_StompAttack (idVec3& origin) 	{
 			continue;
 		}
 
-		// Must be an actor that takes damage to be affected		
+		// Must be an enemy actor that takes damage to be affected
 		if ( !ent->fl.takedamage || !ent->IsType ( idActor::GetClassType() ) ) {
+			continue;
+		}
+		if ( static_cast<idActor *>( ent )->team == team ) {
 			continue;
 		}
 				
@@ -2414,18 +2491,30 @@ void rvMonsterBossMakron::Event_StompAttack (idVec3& origin) 	{
 		}
 
 		// are they within the stomp width?
-		if( targetOrigin.Dist( origin) < ( stompRadius - stompWidth)  || 
-			targetOrigin.Dist( origin) > stompRadius )	{
+		const float dist = targetOrigin.Dist( origin );
+		if( dist < ( stompRadius - stompWidth) || dist > stompRadius )	{
 			continue;
 		}
 		
-		if( gameRenderWorld->FastWorldTrace(result, origin, ent->GetPhysics()->GetCenterMass()) ) {
-			continue;
+		if( gameRenderWorld ) {
+			if( gameRenderWorld->FastWorldTrace(result, origin, ent->GetPhysics()->GetCenterMass()) ) {
+				continue;
+			}
+		} else {
+			trace_t tr;
+			gameLocal.TracePoint( this, tr, origin + idVec3( 0.0f, 0.0f, 16.0f ), ent->GetPhysics()->GetCenterMass(), MASK_OPAQUE, this );
+			if ( tr.fraction < 1.0f && gameLocal.GetTraceEntity( tr ) != ent ) {
+				continue;
+			}
 		}
 
 		//ok, damage them
 		dir = targetOrigin - origin;
-		dir.NormalizeFast ( );
+		if ( dir.LengthSqr() > 1e-4f ) {
+			dir.NormalizeFast ( );
+		} else {
+			dir = viewAxis[0];
+		}
 		ent->Damage ( this, this, dir, spawnArgs.GetString ( "def_makron_stomp_damage" ), 1.0f, 0 );
 		//gameRenderWorld->DebugArrow( colorYellow, origin, targetOrigin, 5, 1000);
 	

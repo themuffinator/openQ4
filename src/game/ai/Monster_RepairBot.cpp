@@ -327,7 +327,7 @@ stateResult_t rvMonsterRepairBot::State_TorsoAction_Repair ( const stateParms_t&
 		case STAGE_INIT:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayCycle ( ANIMCHANNEL_TORSO, "repair", 4 );
-			repairEndTime = gameLocal.time + SEC2MS(scriptedActionEnt->spawnArgs.GetInt ( "duration", "5" ) );
+			repairEndTime = gameLocal.time + SEC2MS( scriptedActionEnt ? scriptedActionEnt->spawnArgs.GetInt ( "duration", "5" ) : 5 );
 			PostAnimState ( ANIMCHANNEL_TORSO, "TorsoAction_RepairDone", 0, 0, SFLAG_ONCLEAR );
 			return SRESULT_STAGE(STAGE_REPAIR);
 			

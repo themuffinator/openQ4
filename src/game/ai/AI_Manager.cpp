@@ -224,6 +224,10 @@ rvAIManager::ReactToPlayerAttack
 void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, const idVec3 &dir ){
 	idActor* actor;
 	float expandSize;
+
+	if ( !player || player->fl.notarget ) {
+		return;
+	}
 	
 	// Check all enemies and see if they need to react
 	for ( actor = GetEnemyTeam ( (aiTeam_t)player->team ); actor; actor = actor->teamNode.Next() ) {
@@ -233,11 +237,24 @@ void rvAIManager::ReactToPlayerAttack ( idPlayer* player, const idVec3 &origin, 
 		}			
 
 		idAI *curAI = static_cast<idAI*>(actor);
+		if ( curAI->IsHidden() || curAI->aifl.dead || curAI->fl.isDormant || curAI->combat.fl.ignoreEnemies ) {
+			continue;
+		}
 
 		// See if it will pass through an expanded bounding box
 		expandSize = curAI->spawnArgs.GetFloat( "shotAtReactionRange", "16" );
 		if ( !curAI->GetPhysics()->GetAbsBounds ( ).Expand(expandSize).LineIntersection ( origin, origin + dir * curAI->combat.visRange ) ) {
 			 continue;
+		}
+
+		// Ignore shots blocked by solid geometry before reaching the AI
+		const float shotDist = ( curAI->GetPhysics()->GetAbsBounds().GetCenter() - origin ) * dir;
+		if ( shotDist > 0.0f ) {
+			trace_t tr;
+			gameLocal.TracePoint( player, tr, origin, origin + dir * shotDist, MASK_OPAQUE, player );
+			if ( tr.fraction < 1.0f && gameLocal.GetTraceEntity( tr ) != curAI ) {
+				continue;
+			}
 		}
 		 
 		curAI->ReactToShotAt ( player, origin, dir );
@@ -535,7 +552,7 @@ idActor* rvAIManager::NearestTeammateToPoint ( idActor* from, idVec3 point, bool
 			continue;
 		}
 		//actor has clear LOS to point?
-		if ( checkLOS && !actor->CanSeeFrom ( from->GetEyePosition ( ), point, false ) ) {
+		if ( checkLOS && !actor->CanSeeFrom ( actor->GetEyePosition ( ), point, false ) ) {
 			continue;
 		}
 		// New best actor
@@ -658,35 +675,36 @@ bool rvAIManager::LocalTeamHasEnemies ( idAI* self, float maxBuddyRange, float m
 		if ( actor->health <= 0 ) {
 			continue;
 		}
-		if ( actor->IsType( idAI::GetClassType() ) ) {
-			//Has an enemy?
-			if ( !((idAI*)actor)->GetEnemy() ) {
-				continue;
-			}
-			//Has an enemy
-			if ( checkPVS ) {
-				// Setup our local variables used in the search
-				pvs	 = gameLocal.pvs.SetupCurrentPVS( actor->GetPVSAreas(), actor->GetNumPVSAreas() );
-				// If this enemy isnt in the same pvps then use them as a backup
-				if ( pvs.i > 0 
-					&& pvs.i < MAX_CURRENT_PVS
-					&& !gameLocal.pvs.InCurrentPVS( pvs, ((idAI*)actor)->GetEnemy()->GetPVSAreas(), ((idAI*)actor)->GetEnemy()->GetNumPVSAreas() ) ) {
-					gameLocal.pvs.FreeCurrentPVS( pvs );
-					continue;
-				}
-				gameLocal.pvs.FreeCurrentPVS( pvs );
-			}
-
-		}
 		//close enough?
 		if ( actor != self && self->DistanceTo( actor->GetPhysics()->GetOrigin() ) > maxBuddyRange ) {
 			continue;
 		}
-		//Anyone mad at him?
-		if ( !actor->ClosestEnemyToPoint( actor->GetPhysics()->GetOrigin(), maxEnemyRange, true, checkPVS ) ) {
-			continue;
+		if ( actor->IsType( idAI::GetClassType() ) ) {
+			idAI *allyAI = static_cast<idAI *>( actor );
+			idEntity *allyEnemy = allyAI->GetEnemy();
+			if ( allyEnemy && allyEnemy->health > 0 && !allyEnemy->IsHidden()
+				&& actor->DistanceTo( allyEnemy->GetPhysics()->GetOrigin() ) <= maxEnemyRange ) {
+				if ( !checkPVS ) {
+					return true;
+				}
+				pvs = gameLocal.pvs.SetupCurrentPVS( actor->GetPVSAreas(), actor->GetNumPVSAreas() );
+				const bool inPVS = ( pvs.i >= 0 && pvs.i < MAX_CURRENT_PVS
+					&& gameLocal.pvs.InCurrentPVS( pvs, allyEnemy->GetPVSAreas(), allyEnemy->GetNumPVSAreas() ) );
+				gameLocal.pvs.FreeCurrentPVS( pvs );
+				if ( inPVS ) {
+					return true;
+				}
+			}
+			// Skip checking self's own ClosestEnemyToPoint here so callers like
+			// rvAIMedic::SituationAllowsPatient can distinguish squad combat from self.
+			if ( actor == self ) {
+				continue;
+			}
 		}
-		return true;
+		//Anyone mad at him?
+		if ( actor->ClosestEnemyToPoint( actor->GetPhysics()->GetOrigin(), maxEnemyRange, true, checkPVS ) ) {
+			return true;
+		}
 	}
 	return false;
 }

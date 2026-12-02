@@ -184,6 +184,7 @@ idAASSettings::idAASSettings( void ) {
 // jmarshall - aas 1.08
 	generateAllFaces = false;
 	generateTacticalFeatures = false;
+	iAASOnly = 0;
 // jmarshall end
 	writeBrushMap = false;
 	playerFlood = false;
@@ -206,6 +207,8 @@ idAASSettings::idAASSettings( void ) {
 	tt_startCrouching = 100;
 	tt_waterJump = 100;
 	tt_startWalkOffLedge = 100;
+	debugColor.Set( 1.0f, 0.0f, 0.0f, 1.0f );
+	debugDraw = true;
 }
 
 /*
@@ -590,6 +593,7 @@ bool idAASSettings::ValidEntity( const char *classname, bool* needFlyReachabilit
 	idStr			use_aas;
 	idVec3			size;
 	idBounds		bounds;
+	bounds.Zero();
 
 	if ( playerFlood ) {
 		if ( !strcmp( classname, "info_player_start" ) || !strcmp( classname , "info_player_deathmatch" ) || !strcmp( classname, "func_teleporter" ) ) {
@@ -637,6 +641,7 @@ idAASFileLocal::idAASFileLocal
 ================
 */
 idAASFileLocal::idAASFileLocal( void ) {
+	crc = 0;
 	version = AAS_FILEVERSION;
 	planeList.SetGranularity( AAS_PLANE_GRANULARITY );
 	vertices.SetGranularity( AAS_VERTEX_GRANULARITY );
@@ -675,6 +680,7 @@ idAASFileLocal::Clear
 ================
 */
 void idAASFileLocal::Clear( void ) {
+	DeleteReachabilities();
 	planeList.Clear();
 	vertices.Clear();
 	edges.Clear();
@@ -1339,7 +1345,13 @@ void idAASFileLocal::FinishAreas( void ) {
 		return;
 	}
 
-	for ( i = 0; i < areas.Num(); i++ ) {
+	if ( areas.Num() > 0 ) {
+		areas[0].center.Zero();
+		areas[0].bounds.Clear();
+		areas[0].ceiling = 0.0f;
+	}
+
+	for ( i = 1; i < areas.Num(); i++ ) {
 		areas[i].center = AreaReachableGoal( i );
 		areas[i].bounds = AreaBounds( i );
 	}
@@ -1348,21 +1360,25 @@ void idAASFileLocal::FinishAreas( void ) {
 	// through idAASLocal::AreaCeiling(), which clamps flying-AI movement and
 	// bounds tether goal searches. It is not stored in the file, so failing to
 	// derive it here left every area reporting a ceiling of 0 and broke both.
-	for ( i = 0; i < areas.Num(); i++ ) {
+	for ( i = 1; i < areas.Num(); i++ ) {
 		if ( areas[i].flags & AREA_FLOOR ) {
 			aasTrace_t	trace;
 			int			traceAreas[AAS_CEILING_TRACE_MAX_AREAS];
 			idVec3		tracePoints[AAS_CEILING_TRACE_MAX_AREAS];
+			idVec3		start;
 			idVec3		end;
 
 			trace.areas = traceAreas;
 			trace.points = tracePoints;
 			trace.maxAreas = AAS_CEILING_TRACE_MAX_AREAS;
+			trace.getOutOfSolid = true;
 
+			start = areas[i].center;
+			start.z += 1.0f;
 			end = areas[i].center;
 			end.z += AAS_FLOOR_CEILING_TRACE_HEIGHT;
 
-			Trace( trace, areas[i].center, end );
+			Trace( trace, start, end );
 			areas[i].ceiling = trace.endpos.z;
 
 			// stop at the first point where the probe left this area
@@ -1373,7 +1389,7 @@ void idAASFileLocal::FinishAreas( void ) {
 				}
 			}
 		} else {
-			idVec3 point( 0.0f, 0.0f, AAS_NONFLOOR_CEILING_PROBE_Z );
+			idVec3 point( areas[i].center.x, areas[i].center.y, AAS_NONFLOOR_CEILING_PROBE_Z );
 			PushPointIntoAreaNum( i, point );
 			areas[i].ceiling = point.z;
 		}

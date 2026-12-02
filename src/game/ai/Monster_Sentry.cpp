@@ -46,6 +46,7 @@ protected:
 private:
 
 	int					nextChatterTime;
+	bool				exploded; // transient, not saved
 
 	bool				CheckAction_CircleStrafe		( rvAIAction* action, int animNum );
 
@@ -69,8 +70,14 @@ rvMonsterSentry::rvMonsterSentry
 ================
 */
 rvMonsterSentry::rvMonsterSentry ( void ) {
+	shots		= 0;
+	minShots	= 1;
+	maxShots	= 1;
+	kamakaziHealth = 0;
 	strafeTime	= 0;
 	strafeRight = false;
+	nextChatterTime = 0;
+	exploded	= false;
 }
 
 void rvMonsterSentry::InitSpawnArgsVariables( void )
@@ -128,6 +135,8 @@ void rvMonsterSentry::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadBool ( strafeRight );
 	savefile->ReadInt ( nextChatterTime );
 
+	exploded = aifl.dead;
+
 	InitSpawnArgsVariables();
 }
 
@@ -155,7 +164,7 @@ rvMonsterSentry::Think
 */
 void rvMonsterSentry::Think ( void ) {
 	// Explode whenever we hit something 
-	if ( kamakaziHealth == 0 && physicsObj.GetSlideMoveEntity () ) {
+	if ( !aifl.dead && !exploded && kamakaziHealth == 0 && physicsObj.GetSlideMoveEntity () ) {
 		Explode ( );
 	} else {
 		/*
@@ -255,11 +264,17 @@ rvMonsterSentry::Explode
 ================
 */
 void rvMonsterSentry::Explode ( bool force ) {
+	if ( exploded ) {
+		return;
+	}
 	if ( health > 0 || force ) {
+		exploded = true;
 		gameLocal.RadiusDamage ( GetPhysics()->GetOrigin(), this, this, this, this, spawnArgs.GetString ( "def_kamakazi_damage" ), 1.0f );
 		
 		// Kill ourselves
-		Damage ( this, this, viewAxis[0], "damage_gib", 1.0f, 0 );
+		if ( health > 0 ) {
+			Damage ( this, this, viewAxis[0], "damage_gib", 1.0f, 0 );
+		}
 	}
 }
 
@@ -310,17 +325,16 @@ stateResult_t rvMonsterSentry::State_Torso_BlasterAttack ( const stateParms_t& p
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
-			shots = (gameLocal.random.RandomInt ( maxShots - minShots ) + minShots) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) + minShots ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_ATTACK );
 
 		case STAGE_ATTACK:			
 			PlayAnim ( ANIMCHANNEL_TORSO, "range_attack", parms.blendFrames );
-			shots--;
 			return SRESULT_STAGE ( STAGE_WAIT );
 			
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 || (IsEnemyVisible() && !enemy.fl.inFov)  ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE ( STAGE_ATTACK );

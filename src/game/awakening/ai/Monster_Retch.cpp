@@ -61,6 +61,7 @@ private:
 	rvClientEntityPtr<rvClientEffect>	buffBeam;
 
 	stateResult_t			State_Buff( const stateParms_t &parms );
+	stateResult_t			State_BuffStop( const stateParms_t &parms );
 
 	CLASS_STATES_PROTOTYPE( riMonsterRetch );
 };
@@ -73,6 +74,7 @@ END_CLASS
 
 CLASS_STATES_DECLARATION( riMonsterRetch )
 	STATE( "Buff",	riMonsterRetch::State_Buff )
+	STATE( "BuffStop",	riMonsterRetch::State_BuffStop )
 END_CLASS_STATES
 
 static const char * const RETCH_DEFENSE_OVERLAY = "common/defense_boost_overlay";
@@ -166,7 +168,7 @@ void riMonsterRetch::Event_RestoreBuff( void ) {
 
 void riMonsterRetch::Think( void ) {
 	idAI *ally = buffTarget.GetEntity();
-	if ( GetRetchBuffOwner() == this && ( ally == NULL || ally->aifl.dead ) ) {
+	if ( GetRetchBuffOwner() == this && ( ally == NULL || ally->aifl.dead || ally->IsHidden() ) ) {
 		ClearBuff();
 	}
 	idAI::Think();
@@ -226,24 +228,36 @@ riMonsterRetch::FindBuffTarget
 ================
 */
 bool riMonsterRetch::FindBuffTarget( void ) {
+	const float maxRange = Min( RETCH_BEAM_RANGE, Max( combat.visRange, 1024.0f ) );
+	const float maxRangeSqr = Square( maxRange );
+	const idVec3 &myOrigin = physicsObj.GetOrigin();
+	idAI *bestAlly = NULL;
+	float bestDistSqr = maxRangeSqr;
 	for ( idActor *actor = aiManager.GetAllyTeam( (aiTeam_t)team ); actor != NULL; actor = actor->teamNode.Next() ) {
 		if ( actor == this || !actor->IsType( idAI::GetClassType() ) || actor->IsType( riMonsterRetch::GetClassType() ) ) {
 			continue;
 		}
 		idAI *ally = static_cast<idAI *>( actor );
-		if ( ally->aifl.dead || ally->IsFrozenSolid() || ally->GetRetchBuffOwner() != NULL ) {
+		if ( ally->aifl.dead || ally->IsHidden() || ally->fl.isDormant || ally->IsFrozenSolid() || ally->GetRetchBuffOwner() != NULL ) {
 			continue;
 		}
-
-		defenseBuff = ( gameLocal.random.RandomInt( 2 ) == 0 );
-		if ( !ApplyBuff( ally ) ) {
+		const float distSqr = ( ally->GetPhysics()->GetOrigin() - myOrigin ).LengthSqr();
+		if ( distSqr > bestDistSqr || !CanSee( ally, false ) ) {
 			continue;
 		}
-		buffTarget = ally;
-		TurnToward( ally->GetPhysics()->GetOrigin() );
-		return true;
+		bestDistSqr = distSqr;
+		bestAlly = ally;
 	}
-	return false;
+	if ( bestAlly == NULL ) {
+		return false;
+	}
+	defenseBuff = ( gameLocal.random.RandomInt( 2 ) == 0 );
+	if ( !ApplyBuff( bestAlly ) ) {
+		return false;
+	}
+	buffTarget = bestAlly;
+	TurnToward( bestAlly->GetPhysics()->GetOrigin() );
+	return true;
 }
 
 /*
@@ -265,7 +279,9 @@ void riMonsterRetch::UpdateBuffBeam( void ) {
 	GetJointWorldTransform( animator.GetJointHandle( "DM_muzzle1" ), gameLocal.time, start, axis );
 
 	idVec3 dir = ally->GetPhysics()->GetAbsBounds().GetCenter() - start;
-	dir.Normalize();
+	if ( dir.Normalize() < VECTOR_EPSILON ) {
+		dir = viewAxis[0];
+	}
 	trace_t tr;
 	gameLocal.TracePoint( this, tr, start, start + dir * RETCH_BEAM_RANGE, MASK_SHOT_RENDERMODEL, this );
 
@@ -310,16 +326,21 @@ riMonsterRetch::CheckActions
 ================
 */
 bool riMonsterRetch::CheckActions( void ) {
+	if ( CheckPainActions() ) {
+		return true;
+	}
+
 	idAI *ally = buffTarget.GetEntity();
+
+	// the buff ends when the ally dies or hides
+	if ( ally != NULL && ( ally->aifl.dead || ally->IsHidden() ) ) {
+		ClearBuff();
+		ally = NULL;
+	}
 
 	if ( ally == NULL && FindBuffTarget() ) {
 		PerformAction( "Buff", 2, true );
 		return true;
-	}
-
-	// the buff ends when the ally dies
-	if ( ally != NULL && ally->aifl.dead ) {
-		ClearBuff();
 	}
 
 	if ( PerformAction( &actionStrafe, (checkAction_t)&riMonsterRetch::CheckAction_Strafe ) ) {
@@ -359,6 +380,7 @@ stateResult_t riMonsterRetch::State_Buff( const stateParms_t &parms ) {
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
+			PostAnimState( ANIMCHANNEL_TORSO, "BuffStop", 0, 0, SFLAG_ONCLEAR );
 			OverrideAnim( ANIMCHANNEL_LEGS );
 			PlayAnim( ANIMCHANNEL_TORSO, "buff", parms.blendFrames );
 			return SRESULT_STAGE( STAGE_WAIT );
@@ -372,4 +394,15 @@ stateResult_t riMonsterRetch::State_Buff( const stateParms_t &parms ) {
 			return SRESULT_WAIT;
 	}
 	return SRESULT_ERROR;
+}
+
+
+/*
+================
+riMonsterRetch::State_BuffStop
+================
+*/
+stateResult_t riMonsterRetch::State_BuffStop( const stateParms_t &parms ) {
+	StopBuffBeam();
+	return SRESULT_DONE;
 }

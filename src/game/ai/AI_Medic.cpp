@@ -45,6 +45,8 @@ rvAIMedic::rvAIMedic ( void ) {
 	approachDistance = 0.0f;
 	approachProgressTime = 0;
 	patientRetryTime = 0;
+	curHealValue = 0;
+	maxPatientValue = 0;
 }
 
 void rvAIMedic::InitSpawnArgsVariables( void )
@@ -262,7 +264,7 @@ rvAIMedic::TalkTo
 =====================
 */
 void rvAIMedic::TalkTo( idActor *actor )  {
-	if ( actor->IsType( idPlayer::GetClassType() ) )
+	if ( actor && actor->IsType( idPlayer::GetClassType() ) )
 	{
 		idPlayer* player = dynamic_cast<idPlayer*>(actor);
 		if ( player )
@@ -338,6 +340,9 @@ bool rvAIMedic::IsTethered ( void ) const {
 
 void rvAIMedic::TakePatient( idPlayer* pPatient )
 {
+	if ( !pPatient ) {
+		return;
+	}
 	patient = pPatient;
 	if ( emergencyOverride )
 	{
@@ -416,7 +421,7 @@ void rvAIMedic::DropPatient( void )
 	}
 
 	ForceTacticalUpdate();
-	if ( !aifl.scripted ) {
+	if ( !aifl.scripted && !aifl.action ) {
 		UpdateTactical ( 0 );
 	}
 	//FIXME: what if they stay in this state?
@@ -589,7 +594,7 @@ void rvAIMedic::Think ( void ) {
 
 //	while( entMedic.getKey("alive") == "true" && entMedic.getKey("healer") == "1")	
 //???
-	if ( !noAutoHeal )
+	if ( !noAutoHeal && !fl.isDormant && !aifl.dead && !IsFrozenSolid() && !ai_freeze.GetBool() )
 	{
 		if ( gameLocal.GetTime() - lastPatientCheckTime > 1000 )
 		{
@@ -931,12 +936,16 @@ stateResult_t rvAIMedic::State_Medic ( const stateParms_t& parms ) {
 				//jshepard: tech/medic dependent speech
 				if ( AnimDone( ANIMCHANNEL_TORSO, 4 ) || idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "medic_treating_player" ) ) {
 					if ( !isTech ) {
-						patient->health = patient->health+healAmt>maxPatientValue?maxPatientValue:patient->health+healAmt;
+						if ( patient->health < maxPatientValue ) {
+							patient->health = Min( maxPatientValue, patient->health + healAmt );
+						}
 						if( !silent) {
 							Speak( "lipsync_heal_end_", true );
 						}
 					} else {
-						patient->inventory.armor = patient->inventory.armor+healAmt>maxPatientValue?maxPatientValue:patient->inventory.armor+healAmt;;
+						if ( patient->inventory.armor < maxPatientValue ) {
+							patient->inventory.armor = Min( maxPatientValue, patient->inventory.armor + healAmt );
+						}
 						if( !silent) {
 							Speak( "lipsync_heal_end_tech_", true );
 						}

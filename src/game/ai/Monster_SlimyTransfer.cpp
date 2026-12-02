@@ -50,6 +50,9 @@ rvMonsterSlimyTransfer::rvMonsterSlimyTransfer
 ================
 */
 rvMonsterSlimyTransfer::rvMonsterSlimyTransfer ( void ) {
+	jointVomitMuzzle = INVALID_JOINT;
+	vomitNextAttackTime = 0;
+	vomitAttackRate = 150;
 }
 
 void rvMonsterSlimyTransfer::InitSpawnArgsVariables ( void ) {
@@ -99,6 +102,9 @@ rvMonsterSlimyTransfer::CheckActions
 ================
 */
 bool rvMonsterSlimyTransfer::CheckActions ( void ) {
+	if ( CheckPainActions ( ) ) {
+		return true;
+	}
 	if ( PerformAction ( &actionVomitAttack, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 		return true;
 	}
@@ -162,7 +168,9 @@ stateResult_t rvMonsterSlimyTransfer::State_Torso_VomitAttack ( const stateParms
 			}
 			
 			if ( vomitNextAttackTime && gameLocal.time >= vomitNextAttackTime ) {
-				Attack ( "vomit", jointVomitMuzzle, enemy.ent );
+				if ( enemy.ent && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() ) {
+					Attack ( "vomit", jointVomitMuzzle, enemy.ent );
+				}
 				vomitNextAttackTime = gameLocal.time + vomitAttackRate;
 			}
 			

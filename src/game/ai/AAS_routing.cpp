@@ -12,6 +12,10 @@
 
 #define LEDGE_TRAVELTIME_PANALTY	250
 
+static ID_INLINE unsigned short SaturatingTravelTime( unsigned int travelTime ) {
+	return ( travelTime > 0xFFFFu ) ? 0xFFFFu : (unsigned short)travelTime;
+}
+
 /*
 ============
 idRoutingCache::idRoutingCache
@@ -61,15 +65,19 @@ unsigned short idAASLocal::AreaTravelTime( int areaNum, const idVec3 &start, con
 
 	dist = ( end - start ).Length();
 
-	if ( file->GetArea( areaNum ).travelFlags & TFL_CROUCH ) {
+	const aasArea_t &area = file->GetArea( areaNum );
+	if ( ( area.flags & AREA_CROUCH ) || ( area.travelFlags & TFL_CROUCH ) ) {
 		dist *= 100.0f / 100.0f;
-	} else if ( file->GetArea( areaNum ).travelFlags & TFL_WATER ) {
+	} else if ( area.travelFlags & TFL_WATER ) {
 		dist *= 100.0f / 150.0f;
 	} else {
 		dist *= 100.0f / 300.0f;
 	}
 	if ( dist < 1.0f ) {
 		return 1;
+	}
+	if ( dist >= 65535.0f ) {
+		return 0xFFFFu;
 	}
 	return (unsigned short) idMath::FtoiFast( dist );
 }
@@ -503,6 +511,10 @@ void idAASLocal::SetObstacleState( const idRoutingObstacle *obstacle, bool enabl
 	idReachability *reach, *rev_reach;
 	bool inside;
 
+	if ( !obstacle ) {
+		return;
+	}
+
 	for ( i = 0; i < obstacle->areas.Num(); i++ ) {
 
 		RemoveRoutingCacheUsingArea( obstacle->areas[i] );
@@ -510,10 +522,6 @@ void idAASLocal::SetObstacleState( const idRoutingObstacle *obstacle, bool enabl
 		area = &file->GetArea( obstacle->areas[i] );
 
 		for ( rev_reach = area->rev_reach; rev_reach; rev_reach = rev_reach->rev_next ) {
-
-			if ( rev_reach->travelType & TFL_INVALID ) {
-				continue;
-			}
 
 			inside = false;
 
@@ -531,16 +539,22 @@ void idAASLocal::SetObstacleState( const idRoutingObstacle *obstacle, bool enabl
 
 			if ( inside ) {
 				if ( enable ) {
-					rev_reach->disableCount--;
-					if ( rev_reach->disableCount <= 0 ) {
+					if ( rev_reach->disableCount > 0 ) {
+						rev_reach->disableCount--;
+						if ( rev_reach->disableCount == 0 ) {
+							rev_reach->travelType &= ~TFL_INVALID;
+						}
+					} else if ( rev_reach->travelType & TFL_INVALID ) {
 						rev_reach->travelType &= ~TFL_INVALID;
-						rev_reach->disableCount = 0;
 					}
 				}
 				else {
 					rev_reach->travelType |= TFL_INVALID;
-					rev_reach->disableCount++;
+					if ( rev_reach->disableCount < 255 ) {
+						rev_reach->disableCount++;
+					}
 				}
+				RemoveRoutingCacheUsingArea( rev_reach->fromAreaNum );
 			}
 		}
 	}
@@ -555,18 +569,30 @@ idAASLocal::SetReachabilityState
 ============
 */
 void idAASLocal::SetReachabilityState( idReachability* reach, bool enable ) {
- 	if ( enable &&  reach->travelType&TFL_INVALID) {
- 		reach->disableCount--;
- 		if ( reach->disableCount <= 0 ) {
- 			reach->travelType &= ~TFL_INVALID;
- 			reach->disableCount = 0;
- 			RemoveRoutingCacheUsingArea( reach->fromAreaNum );
- 		}
- 	} else if (!enable && !(reach->travelType&TFL_INVALID)) {
- 		reach->travelType |= TFL_INVALID;
- 		reach->disableCount++;
- 		RemoveRoutingCacheUsingArea( reach->fromAreaNum );
- 	}
+	if ( !reach ) {
+		return;
+	}
+	if ( enable ) {
+		if ( reach->disableCount > 0 ) {
+			reach->disableCount--;
+			if ( reach->disableCount == 0 ) {
+				reach->travelType &= ~TFL_INVALID;
+				RemoveRoutingCacheUsingArea( reach->fromAreaNum );
+			}
+		} else if ( reach->travelType & TFL_INVALID ) {
+			reach->travelType &= ~TFL_INVALID;
+			RemoveRoutingCacheUsingArea( reach->fromAreaNum );
+		}
+	} else {
+		const bool wasValid = ( ( reach->travelType & TFL_INVALID ) == 0 );
+		reach->travelType |= TFL_INVALID;
+		if ( reach->disableCount < 255 ) {
+			reach->disableCount++;
+		}
+		if ( wasValid ) {
+			RemoveRoutingCacheUsingArea( reach->fromAreaNum );
+		}
+	}
 }
 // RAVEN END
 
@@ -587,8 +613,14 @@ aasHandle_t idAASLocal::AddObstacle( const idBounds &bounds ) {
 	obstacle->bounds[0] = bounds[0] - file->GetSettings().boundingBoxes[0][1];
 	obstacle->bounds[1] = bounds[1] - file->GetSettings().boundingBoxes[0][0];
 	GetBoundsAreas_r( 1, obstacle->bounds, obstacle->areas );
-	SetObstacleState( obstacle, true );
+	SetObstacleState( obstacle, false );
 
+	for ( int i = 0; i < obstacleList.Num(); i++ ) {
+		if ( obstacleList[i] == NULL ) {
+			obstacleList[i] = obstacle;
+			return i;
+		}
+	}
 	obstacleList.Append( obstacle );
 	return obstacleList.Num() - 1;
 }
@@ -602,11 +634,11 @@ void idAASLocal::RemoveObstacle( const aasHandle_t handle ) {
 	if ( !file ) {
 		return;
 	}
-	if ( ( handle >= 0 ) && ( handle < obstacleList.Num() ) ) {
-		SetObstacleState( obstacleList[handle], false );
+	if ( ( handle >= 0 ) && ( handle < obstacleList.Num() ) && obstacleList[handle] != NULL ) {
+		SetObstacleState( obstacleList[handle], true );
 
 		delete obstacleList[handle];
-		obstacleList.RemoveIndex( handle );
+		obstacleList[handle] = NULL;
 	}
 }
 
@@ -623,8 +655,10 @@ void idAASLocal::RemoveAllObstacles( void ) {
 	}
 
 	for ( i = 0; i < obstacleList.Num(); i++ ) {
-		SetObstacleState( obstacleList[i], false );
-		delete obstacleList[i];
+		if ( obstacleList[i] != NULL ) {
+			SetObstacleState( obstacleList[i], true );
+			delete obstacleList[i];
+		}
 	}
 	obstacleList.Clear();
 }
@@ -752,7 +786,7 @@ idAASLocal::UpdateAreaRoutingCache
 */
 void idAASLocal::UpdateAreaRoutingCache( idRoutingCache *areaCache ) const {
 	int i, nextAreaNum, cluster, badTravelFlags, clusterAreaNum, numReachableAreas;
-	unsigned short t, startAreaTravelTimes[MAX_REACH_PER_AREA];
+	unsigned short t;
 	idRoutingUpdate *updateListStart, *updateListEnd, *curUpdate, *nextUpdate;
 	idReachability *reach;
 	const aasArea_t *nextArea;
@@ -762,18 +796,17 @@ void idAASLocal::UpdateAreaRoutingCache( idRoutingCache *areaCache ) const {
 
 	// number of the start area within the cluster
 	clusterAreaNum = ClusterAreaNum( areaCache->cluster, areaCache->areaNum );
-	if ( clusterAreaNum >= numReachableAreas ) {
+	if ( clusterAreaNum < 0 || clusterAreaNum >= numReachableAreas ) {
 		return;
 	}
 
 	areaCache->travelTimes[clusterAreaNum] = areaCache->startTravelTime;
 	badTravelFlags = ~areaCache->travelFlags;
-	memset( startAreaTravelTimes, 0, sizeof( startAreaTravelTimes ) );
 
 	// initialize first update
 	curUpdate = &areaUpdate[clusterAreaNum];
 	curUpdate->areaNum = areaCache->areaNum;
-	curUpdate->areaTravelTimes = startAreaTravelTimes;
+	curUpdate->areaTravelTimes = NULL;
 	curUpdate->tmpTravelTime = areaCache->startTravelTime;
 	curUpdate->next = NULL;
 	curUpdate->prev = NULL;
@@ -819,7 +852,7 @@ void idAASLocal::UpdateAreaRoutingCache( idRoutingCache *areaCache ) const {
 
 			// get the number of the area in the cluster
 			clusterAreaNum = ClusterAreaNum( areaCache->cluster, nextAreaNum );
-			if ( clusterAreaNum >= numReachableAreas ) {
+			if ( clusterAreaNum < 0 || clusterAreaNum >= numReachableAreas ) {
 				continue;	// should never happen
 			}
 
@@ -827,7 +860,8 @@ void idAASLocal::UpdateAreaRoutingCache( idRoutingCache *areaCache ) const {
 
 			// time already travelled plus the traveltime through the current area
 			// plus the travel time of the reachability towards the next area
-			t = curUpdate->tmpTravelTime + curUpdate->areaTravelTimes[i] + reach->travelTime;
+			const unsigned short areaTime = curUpdate->areaTravelTimes ? curUpdate->areaTravelTimes[i] : 0;
+			t = SaturatingTravelTime( (unsigned int)curUpdate->tmpTravelTime + (unsigned int)areaTime + (unsigned int)reach->travelTime );
 
 			if ( !areaCache->travelTimes[clusterAreaNum] || t < areaCache->travelTimes[clusterAreaNum] ) {
 
@@ -842,7 +876,7 @@ void idAASLocal::UpdateAreaRoutingCache( idRoutingCache *areaCache ) const {
 				if ( badTravelFlags & TFL_FLY ) {
 					// avoid areas near ledges
 					if ( file->GetArea( nextAreaNum ).flags & AREA_LEDGE ) {
-						nextUpdate->tmpTravelTime += LEDGE_TRAVELTIME_PANALTY;
+						nextUpdate->tmpTravelTime = SaturatingTravelTime( (unsigned int)nextUpdate->tmpTravelTime + LEDGE_TRAVELTIME_PANALTY );
 					}
 				}
 
@@ -872,8 +906,15 @@ idRoutingCache *idAASLocal::GetAreaRoutingCache( int clusterNum, int areaNum, in
 	int clusterAreaNum;
 	idRoutingCache *cache, *clusterCache;
 
+	if ( clusterNum <= 0 || clusterNum >= file->GetNumClusters() ) {
+		return NULL;
+	}
+
 	// number of the area in the cluster
 	clusterAreaNum = ClusterAreaNum( clusterNum, areaNum );
+	if ( clusterAreaNum < 0 || clusterAreaNum >= file->GetCluster( clusterNum ).numReachableAreas ) {
+		return NULL;
+	}
 	// pointer to the cache for the area in the cluster
 	clusterCache = areaCacheIndex[clusterNum][clusterAreaNum];
 	// check if cache without undesired travel flags already exists
@@ -941,8 +982,15 @@ void idAASLocal::UpdatePortalRoutingCache( idRoutingCache *portalCache ) const {
 		// current update is removed from the list
 		curUpdate->isInList = false;
 
+		if ( curUpdate->cluster <= 0 || curUpdate->cluster >= file->GetNumClusters() ) {
+			continue;
+		}
+
 		cluster = &file->GetCluster( curUpdate->cluster );
 		cache = GetAreaRoutingCache( curUpdate->cluster, curUpdate->areaNum, portalCache->travelFlags );
+		if ( !cache ) {
+			continue;
+		}
 
 		// take all portals of the cluster
 		for ( i = 0; i < cluster->numPortals; i++ ) {
@@ -951,7 +999,7 @@ void idAASLocal::UpdatePortalRoutingCache( idRoutingCache *portalCache ) const {
 			portal = &file->GetPortal( portalNum );
 
 			clusterAreaNum = ClusterAreaNum( curUpdate->cluster, portal->areaNum );
-			if ( clusterAreaNum >= cluster->numReachableAreas ) {
+			if ( clusterAreaNum < 0 || clusterAreaNum >= cluster->numReachableAreas ) {
 				continue;
 			}
 
@@ -959,7 +1007,7 @@ void idAASLocal::UpdatePortalRoutingCache( idRoutingCache *portalCache ) const {
 			if ( t == 0 ) {
 				continue;
 			}
-			t += curUpdate->tmpTravelTime;
+			t = SaturatingTravelTime( (unsigned int)t + (unsigned int)curUpdate->tmpTravelTime );
 
 			if ( !portalCache->travelTimes[portalNum] || t < portalCache->travelTimes[portalNum] ) {
 
@@ -974,7 +1022,7 @@ void idAASLocal::UpdatePortalRoutingCache( idRoutingCache *portalCache ) const {
 				}
 				nextUpdate->areaNum = portal->areaNum;
 				// add travel time through the actual portal area for the next update
-				nextUpdate->tmpTravelTime = t + portal->maxAreaTravelTime;
+				nextUpdate->tmpTravelTime = SaturatingTravelTime( (unsigned int)t + (unsigned int)portal->maxAreaTravelTime );
 
 				if ( !nextUpdate->isInList ) {
 
@@ -1080,13 +1128,26 @@ bool idAASLocal::RouteToGoalArea( int areaNum, const idVec3 origin, int goalArea
 		if ( goalClusterNum < 0 ) {
 			// just assume the goal area is part of the front cluster
 			portal = &file->GetPortal( -goalClusterNum );
-			goalClusterNum = portal->clusters[0];
+			goalClusterNum = portal->clusters[0] > 0 ? portal->clusters[0] : portal->clusters[1];
+		}
+		if ( goalClusterNum <= 0 ) {
+			return false;
 		}
 		// get the portal routing cache
 		portalCache = GetPortalRoutingCache( goalClusterNum, goalAreaNum, travelFlags );
+		if ( !portalCache->travelTimes[-clusterNum] ) {
+			return false;
+		}
 		*reach = GetAreaReachability( areaNum, portalCache->reachabilities[-clusterNum] );
+		if ( !*reach ) {
+			return false;
+		}
 		travelTime = portalCache->travelTimes[-clusterNum] + AreaTravelTime( areaNum, origin, (*reach)->start );
 		return true;
+	}
+
+	if ( clusterNum <= 0 ) {
+		return false;
 	}
 
 	bestTime = 0;
@@ -1104,9 +1165,13 @@ bool idAASLocal::RouteToGoalArea( int areaNum, const idVec3 origin, int goalArea
 	if ( clusterNum > 0 && goalClusterNum > 0 && clusterNum == goalClusterNum ) {
 		clusterCache = GetAreaRoutingCache( clusterNum, goalAreaNum, travelFlags );
 		clusterAreaNum = ClusterAreaNum( clusterNum, areaNum );
-		if ( clusterCache->travelTimes[clusterAreaNum] ) {
+		if ( clusterCache && clusterAreaNum >= 0 && clusterAreaNum < clusterCache->size && clusterCache->travelTimes[clusterAreaNum] ) {
 			bestReach = GetAreaReachability( areaNum, clusterCache->reachabilities[clusterAreaNum] );
-			bestTime = clusterCache->travelTimes[clusterAreaNum] + AreaTravelTime( areaNum, origin, bestReach->start );
+			if ( bestReach ) {
+				bestTime = SaturatingTravelTime( (unsigned int)clusterCache->travelTimes[clusterAreaNum] + (unsigned int)AreaTravelTime( areaNum, origin, bestReach->start ) );
+			} else {
+				clusterCache = NULL;
+			}
 		}
 		else {
 			clusterCache = NULL;
@@ -1123,19 +1188,28 @@ bool idAASLocal::RouteToGoalArea( int areaNum, const idVec3 origin, int goalArea
 	if ( goalClusterNum < 0 ) {
 		// just assume the goal area is part of the front cluster
 		portal = &file->GetPortal( -goalClusterNum );
-		goalClusterNum = portal->clusters[0];
+		goalClusterNum = portal->clusters[0] > 0 ? portal->clusters[0] : portal->clusters[1];
 	}
-	// get the portal routing cache
-	portalCache = GetPortalRoutingCache( goalClusterNum, goalAreaNum, travelFlags );
+	if ( goalClusterNum <= 0 ) {
+		if ( bestReach ) {
+			*reach = bestReach;
+			travelTime = bestTime;
+			return true;
+		}
+		return false;
+	}
 
 	// the cluster the area is in
 	cluster = &file->GetCluster( clusterNum );
 	// current area inside the current cluster
 	clusterAreaNum = ClusterAreaNum( clusterNum, areaNum );
 	// if the area is not a reachable area
-	if ( clusterAreaNum >= cluster->numReachableAreas) {
+	if ( clusterAreaNum < 0 || clusterAreaNum >= cluster->numReachableAreas ) {
 		return false;
 	}
+
+	// get the portal routing cache
+	portalCache = GetPortalRoutingCache( goalClusterNum, goalAreaNum, travelFlags );
 
 	// find the portal of the source area cluster leading towards the goal area
 	for ( i = 0; i < cluster->numPortals; i++ ) {
@@ -1150,28 +1224,33 @@ bool idAASLocal::RouteToGoalArea( int areaNum, const idVec3 origin, int goalArea
 		// get the cache of the portal area
 		areaCache = GetAreaRoutingCache( clusterNum, portal->areaNum, travelFlags );
 		// if the portal is not reachable from this area
-		if ( !areaCache->travelTimes[clusterAreaNum] ) {
+		if ( !areaCache || !areaCache->travelTimes[clusterAreaNum] ) {
 			continue;
 		}
 
 		r = GetAreaReachability( areaNum, areaCache->reachabilities[clusterAreaNum] );
+		if ( !r ) {
+			continue;
+		}
 
 		if ( clusterCache ) {
 			// if the next reachability from the portal leads back into the cluster
 			nextr = GetAreaReachability( portal->areaNum, portalCache->reachabilities[portalNum] );
-			if ( file->GetArea( nextr->toAreaNum ).cluster < 0 || file->GetArea( nextr->toAreaNum ).cluster == clusterNum ) {
+			if ( !nextr || file->GetArea( nextr->toAreaNum ).cluster < 0 || file->GetArea( nextr->toAreaNum ).cluster == clusterNum ) {
 				continue;
 			}
 		}
 
 		// the total travel time is the travel time from the portal area to the goal area
 		// plus the travel time from the source area towards the portal area
-		t = portalCache->travelTimes[portalNum] + areaCache->travelTimes[clusterAreaNum];
+		unsigned int t32 = (unsigned int)portalCache->travelTimes[portalNum] + (unsigned int)areaCache->travelTimes[clusterAreaNum];
 		// NOTE:	Should add the exact travel time through the portal area.
 		//			However we add the largest travel time through the portal area.
 		//			We cannot directly calculate the exact travel time through the portal area
 		//			because the reachability used to travel into the portal area is not known.
-		t += portal->maxAreaTravelTime;
+		t32 += (unsigned int)portal->maxAreaTravelTime;
+		t32 += (unsigned int)AreaTravelTime( areaNum, origin, r->start );
+		t = SaturatingTravelTime( t32 );
 
 		// if the time is better than the one already found
 		if ( !bestTime || t < bestTime ) {
@@ -1224,7 +1303,7 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 	idVec3 v1, v2, p;
 	float targetDist, dist;	
 
-	if ( file == NULL || areaNum <= 0 ) {
+	if ( file == NULL || areaNum <= 0 || areaNum >= file->GetNumAreas() ) {
 		goal.areaNum = areaNum;
 		goal.origin = origin;
 		return false;
@@ -1242,9 +1321,10 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 	targetDist = (target - origin).Length();
 
 	// initialize first update
+	goalAreaTravelTimes[areaNum] = 1;
 	curUpdate = &areaUpdate[areaNum];
 	curUpdate->areaNum = areaNum;
-	curUpdate->tmpTravelTime = 0;
+	curUpdate->tmpTravelTime = 1;
 	curUpdate->start = origin;
 	curUpdate->next = NULL;
 	curUpdate->prev = NULL;
@@ -1299,9 +1379,9 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 				continue;
 			}
 
-			t = curUpdate->tmpTravelTime +
-					AreaTravelTime( curUpdate->areaNum, curUpdate->start, reach->start ) +
-						reach->travelTime;
+			unsigned int t32 = (unsigned int)curUpdate->tmpTravelTime +
+					(unsigned int)AreaTravelTime( curUpdate->areaNum, curUpdate->start, reach->start ) +
+					(unsigned int)reach->travelTime;
 
 			// project target origin onto movement vector through the area
 			v1 = reach->end - curUpdate->start;
@@ -1324,8 +1404,10 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 
 			// avoid moving closer to the target
 			if ( dist < targetDist ) {
-				t += ( targetDist - dist ) * 10;
+				const float penalty = Min( ( targetDist - dist ) * 10.0f, 30000.0f );
+				t32 += (unsigned int)idMath::FtoiFast( penalty );
 			}
+			t = SaturatingTravelTime( t32 );
 
 			// if we already found a closer location
 			if ( bestTravelTime && t >= bestTravelTime ) {
@@ -1354,8 +1436,43 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 				continue;
 			}
 
-			goalAreaTravelTimes[nextAreaNum] = t;
+			// If outside of max distance skip this area without tainting parent state
+			idVec3 point = origin;
+			float  areaDist;
+			file->PushPointIntoAreaNum ( nextAreaNum, point );
+			areaDist = (origin-point).LengthFast();
+			if ( maxDistance > 0.0f && areaDist > maxDistance ) {
+				continue;
+			}
+
 			nextUpdate = &areaUpdate[nextAreaNum];
+			nextUpdate->cluster = idAASCallback::TEST_BADPOINT;
+
+			// don't put goal near a ledge
+			if ( !( nextArea->flags & AREA_LEDGE ) ) {
+
+				// add travel time through the area
+				unsigned short goalTime = SaturatingTravelTime( (unsigned int)t + (unsigned int)AreaTravelTime( reach->toAreaNum, reach->end, nextArea->center ) );
+
+				if ( !bestTravelTime || goalTime < bestTravelTime ) {
+					aasGoal_t candidateGoal;
+					// if the area is not visible to the target
+					nextUpdate->cluster = (int)callback.Test ( (idAASLocal*)this, reach->toAreaNum, origin, minDistance, maxDistance, NULL, candidateGoal );
+					switch ( nextUpdate->cluster ) {
+						case idAASCallback::TEST_OK:
+							bestGoal = candidateGoal;
+							bestTravelTime = goalTime;
+							break;
+						case idAASCallback::TEST_BADAREA:
+							if ( curUpdate->cluster != idAASCallback::TEST_BADAREA ) {
+								continue;
+							}
+							break;
+					}
+				}
+			}
+
+			goalAreaTravelTimes[nextAreaNum] = t;
 			nextUpdate->areaNum = nextAreaNum;
 			nextUpdate->tmpTravelTime = t;
 			nextUpdate->start = reach->end;
@@ -1364,39 +1481,7 @@ bool idAASLocal::FindNearestGoal( aasGoal_t &goal, int areaNum, const idVec3 ori
 			if ( badTravelFlags & TFL_FLY ) {
 				// avoid areas near ledges
 				if ( file->GetArea( nextAreaNum ).flags & AREA_LEDGE ) {
-					nextUpdate->tmpTravelTime += LEDGE_TRAVELTIME_PANALTY;
-				}
-			}
-
-			// If outside of max distance skip this area
-			idVec3 point = origin;
-			float  areaDist;
-			file->PushPointIntoAreaNum ( nextAreaNum, point );
-			areaDist = (origin-point).LengthFast();
-			if ( maxDistance > 0.0f && areaDist > maxDistance ) {
-				curUpdate->cluster = idAASCallback::TEST_BADAREA;
-				continue;
-			}				
-
-			// don't put goal near a ledge
-			if ( !( nextArea->flags & AREA_LEDGE ) ) {
-
-				// add travel time through the area
-				t += AreaTravelTime( reach->toAreaNum, reach->end, nextArea->center );
-	
-				if ( !bestTravelTime || t < bestTravelTime ) {
-					// if the area is not visible to the target
-					nextUpdate->cluster = (int)callback.Test ( (idAASLocal*)this, reach->toAreaNum, origin, minDistance, maxDistance, NULL, bestGoal );
-					switch ( nextUpdate->cluster ) {
-						case idAASCallback::TEST_OK:
-							bestTravelTime = t;
-							break;
-						case idAASCallback::TEST_BADAREA:
-							if ( curUpdate->cluster != idAASCallback::TEST_BADAREA ) {
-								continue;
-							}
-							break;
-					}
+					nextUpdate->tmpTravelTime = SaturatingTravelTime( (unsigned int)nextUpdate->tmpTravelTime + LEDGE_TRAVELTIME_PANALTY );
 				}
 			}
 

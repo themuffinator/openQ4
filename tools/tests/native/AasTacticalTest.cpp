@@ -13,7 +13,7 @@ using byte = unsigned char;
 #include "src/idlib/containers/Queue.h"
 
 constexpr int MAX_FEATURE_LIST = 20, MAX_AREAS_TOUCHED = 450;
-constexpr int TFL_WALK = 1, AREA_REACHABLE_WALK = 1;
+constexpr int TFL_INVALID = 1, TFL_WALK = 2, TFL_AIR = 4, AREA_REACHABLE_WALK = 1;
 constexpr float MAX_DISTANCE = 650.0f;
 struct idVec3 {
 	float x = 0;
@@ -22,7 +22,7 @@ struct idVec3 {
 struct idReachability { int toAreaNum = 0, travelType = TFL_WALK; idVec3 end; idReachability *next = nullptr; };
 struct aasFeature_t { int id = 0; byte weight = 0; idVec3 origin; idVec3 Origin() const { return origin; } };
 using TFeaturePtr = aasFeature_t *;
-struct aasArea_t { int firstFeature = 0, numFeatures = 0; idReachability *reach = nullptr; };
+struct aasArea_t { int firstFeature = 0, numFeatures = 0, travelFlags = TFL_AIR; idReachability *reach = nullptr; };
 struct idAASFile {
 	std::vector<aasArea_t> areas;
 	std::vector<aasFeature_t> features;
@@ -35,9 +35,13 @@ struct idAASFile {
 struct idAAS {
 	idAASFile file;
 	int ownerArea = 1;
+	mutable int lastWalkTravelFlags = 0;
 	idAASFile *GetFile() { return &file; }
 	int PointReachableAreaNum( const idVec3 &, int, int ) const { return ownerArea; }
-	bool WalkPathValid( int, const idVec3 &, int, const idVec3 &, int, idVec3 &, int & ) const { return true; }
+	bool WalkPathValid( int, const idVec3 &, int, const idVec3 &, int travelFlags, idVec3 &, int & ) const {
+		lastWalkTravelFlags = travelFlags;
+		return ( travelFlags & TFL_AIR ) != 0;
+	}
 };
 struct Physics { int GetBounds() const { return 0; } };
 struct Entity { Physics physics; Physics *GetPhysics() { return &physics; } const char *GetName() const { return "fixture"; } };
@@ -45,7 +49,7 @@ struct AI : Entity { idAAS *aas = nullptr; int PointReachableAreaNum( const idVe
 struct { idAAS *aas = nullptr; idAAS *GetAAS( int ) { return aas; } int GetTime() const { return 0; } } gameLocal;
 struct { int GetInteger() const { return 0; } } ai_showTacticalFeatures;
 struct Common { void Printf( const char *, ... ) {} } commonValue, *common = &commonValue;
-struct TestSet { idVec3 mOrigin; struct { float mMin = 0; } mDistance; };
+struct TestSet { idVec3 mOrigin; struct { float mMin = 0, mMax = 1.0f; } mDistance; };
 class rvAASTacticalSensorLocal {
 public:
 	Entity *mOwner = nullptr;
@@ -57,8 +61,10 @@ public:
 	int mFeaturesSearchMax = 32;
 	std::string mSearchName;
 	std::vector<int> seen;
-	float SearchComputeWeightRange( float & ) { return 0; }
-	float SearchComputeWeight() { return 0; }
+	float weightRange = 0.0f;
+	float weightValue = 0.0f;
+	float SearchComputeWeightRange( float & ) { return weightRange; }
+	float SearchComputeWeight() { return weightValue; }
 	bool TestValid( aasFeature_t *feature, float ) { seen.push_back( feature->id ); return true; }
 	bool IsRejected( const aasFeature_t * ) const { return false; }
 	void Search();
@@ -120,6 +126,33 @@ int main( int argc, char ** ) {
 	aas.file.areas[1].reach = nullptr; aas.file.areas[1].numFeatures = 1;
 	sensor.seen.clear(); sensor.Search();
 	Check( sensor.seen == std::vector<int>({2}), "map shrink retained old search bounds" );
+
+	// Verify WalkPathValid receives TFL_AIR, TFL_INVALID reaches/areas are skipped,
+	// weights clamp cleanly to unsigned [0,255], mMax > 1.0 expands search radius,
+	// and disabled tethered mMin (< 0) is preserved.
+	Check( ( aas.lastWalkTravelFlags & ( TFL_WALK | TFL_AIR ) ) == ( TFL_WALK | TFL_AIR ), "tactical search must include TFL_AIR in WalkPathValid" );
+	aas.file.areas.clear(); aas.file.areas.resize( 5 );
+	aas.file.features.clear(); aas.file.features.resize( 3 );
+	idReachability filterReaches[3];
+	filterReaches[0].toAreaNum = 2; filterReaches[0].travelType = TFL_WALK | TFL_INVALID; filterReaches[0].end.x = 10.0f; filterReaches[0].next = &filterReaches[1];
+	filterReaches[1].toAreaNum = 3; filterReaches[1].travelType = TFL_WALK; filterReaches[1].end.x = 20.0f; filterReaches[1].next = &filterReaches[2];
+	filterReaches[2].toAreaNum = 4; filterReaches[2].travelType = TFL_WALK; filterReaches[2].end.x = 900.0f; filterReaches[2].next = nullptr;
+	aas.file.areas[1].reach = filterReaches;
+	aas.file.areas[2].firstFeature = 0; aas.file.areas[2].numFeatures = 1;
+	aas.file.areas[3].firstFeature = 1; aas.file.areas[3].numFeatures = 1; aas.file.areas[3].travelFlags = TFL_AIR | TFL_INVALID;
+	aas.file.areas[4].firstFeature = 2; aas.file.areas[4].numFeatures = 1;
+	aas.file.features[0].id = 10; aas.file.features[0].origin.x = 10.0f;
+	aas.file.features[1].id = 20; aas.file.features[1].origin.x = 20.0f;
+	aas.file.features[2].id = 30; aas.file.features[2].origin.x = 900.0f;
+	sensor.mFromOwner.mDistance.mMin = -1.0f;
+	sensor.mFromOwner.mDistance.mMax = 2.0f;
+	sensor.weightRange = 1.0f;
+	sensor.weightValue = 0.9f;
+	sensor.seen.clear(); sensor.Search();
+	Check( sensor.seen == std::vector<int>({30}), "tactical search must skip TFL_INVALID reaches/areas and honor mMax > 1.0" );
+	Check( aas.file.features[2].weight >= 220, "feature weight must stay unsigned in [0, 255] without signed char overflow" );
+	Check( sensor.mFromOwner.mDistance.mMin == -1.0f, "tactical search must not overwrite disabled negative mMin" );
+
 	if ( !failures ) { std::puts( "tactical search ordering, reuse and large-map bounds passed" ); }
 	return failures ? 1 : 0;
 }

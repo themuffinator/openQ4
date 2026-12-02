@@ -106,12 +106,7 @@ void idAASFileLocal::Optimize( void ) {
 						edge = &edges[ abs(edgeNum) ];
 
 						if ( !edgeRemap[ abs(edgeNum) ] ) {
-							if ( edgeNum < 0 ) {
-								edgeRemap[ abs(edgeNum) ] = -newEdges.Num();
-							}
-							else {
-								edgeRemap[ abs(edgeNum) ] = newEdges.Num();
-							}
+							edgeRemap[ abs(edgeNum) ] = newEdges.Num();
 
 							// remap vertices if not yet remapped
 							if ( vertexRemap[ edge->vertexNum[0] ] == -1 ) {
@@ -128,7 +123,11 @@ void idAASFileLocal::Optimize( void ) {
 							newEdges[ newEdges.Num()-1 ].vertexNum[1] = vertexRemap[ edge->vertexNum[1] ];
 						}
 
-						newEdgeIndex.Append( edgeRemap[ abs(edgeNum) ] );
+						if ( edgeNum < 0 ) {
+							newEdgeIndex.Append( -edgeRemap[ abs(edgeNum) ] );
+						} else {
+							newEdgeIndex.Append( edgeRemap[ abs(edgeNum) ] );
+						}
 					}
 
 					newFaces[ newFaces.Num()-1 ].firstEdge = faceFirstEdge;
@@ -148,7 +147,7 @@ void idAASFileLocal::Optimize( void ) {
 
 		// remap the reachability edges
 		for ( reach = area->reach; reach; reach = reach->next ) {
-			reach->edgeNum = abs( edgeRemap[reach->edgeNum] );
+			reach->edgeNum = abs( edgeRemap[ abs( reach->edgeNum ) ] );
 		}
 	}
 

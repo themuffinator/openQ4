@@ -250,6 +250,17 @@ riMonsterPainLord::Think
 ================
 */
 void riMonsterPainLord::Think( void ) {
+	if ( hordeTargeting && maxHealth > 0 && health > maxHealth ) {
+		const float scale = (float)health / (float)maxHealth;
+		maxHealth = health;
+		if ( dudeMaxHealth > 0 ) {
+			const int scaledDudeMax = Max( 1, (int)( dudeMaxHealth * scale ) );
+			if ( dudeHealth == dudeMaxHealth ) {
+				dudeHealth = scaledDudeMax;
+			}
+			dudeMaxHealth = scaledDudeMax;
+		}
+	}
 	UpdateShieldBar();
 	idAI::Think();
 }
@@ -326,7 +337,7 @@ riMonsterPainLord::DamageDude
 ================
 */
 void riMonsterPainLord::DamageDude( int damage, const char *side ) {
-	if ( damage <= 0 || dudeHealth <= 0 || !DudeAttached( side[0] ) ) {
+	if ( damage <= 0 || dudeHealth <= 0 || dudeMaxHealth <= 0 || !DudeAttached( side[0] ) ) {
 		return;
 	}
 	const int before = dudeHealth;
@@ -366,6 +377,9 @@ riMonsterPainLord::GetDamageForLocation
 ================
 */
 int riMonsterPainLord::GetDamageForLocation( int damage, int location ) {
+	if ( aifl.dead ) {
+		return idAI::GetDamageForLocation( damage, location );
+	}
 	const char *group = GetDamageGroup( location );
 	if ( !idStr::Icmp( group, "dl" ) ) {
 		if ( !DudeAttached( 'l' ) ) {

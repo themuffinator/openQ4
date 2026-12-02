@@ -224,6 +224,7 @@ void rvMonsterConvoyGround::OnDeath	( void ) {
 		fxOrg = renderEntity.origin + (fxOrg*renderEntity.axis);
 	}
 
+	StopSound( SND_CHANNEL_BODY3, false );
 	gameLocal.PlayEffect ( spawnArgs, "fx_death", fxOrg, fxAxis );
 	idAI::OnDeath ( );
 }
@@ -258,13 +259,7 @@ rvMonsterConvoyGround::Spawn
 */
 bool rvMonsterConvoyGround::CheckActions ( void ) {
 	if ( isOpen ) {
-		if ( move.fl.moving ) {
-/*		
-			|| !CheckAction_RangedAttack( &actionBlasterAttack, -1 ) 
-			|| enemy.range > actionBlasterAttack.maxRange
-			|| enemy.range < actionBlasterAttack.minRange 
-			|| (!move.fl.moving && (gameLocal.GetTime()-move.startTime) > 3000 ) ) {
-*/
+		if ( move.fl.moving || !enemy.ent || !enemy.fl.inFov || !IsEnemyRecentlyVisible() ) {
 			StartSound( "snd_prepare", SND_CHANNEL_ANY, 0, 0, 0  );
 			PerformAction ( "Torso_Close", 4, true );
 			return true;
@@ -423,17 +418,16 @@ stateResult_t rvMonsterConvoyGround::State_Torso_BlasterAttack ( const stateParm
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
-			shots = (gameLocal.random.RandomInt ( maxShots - minShots ) + minShots) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) + minShots ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_ATTACK );
 
 		case STAGE_ATTACK:			
 			PlayAnim ( ANIMCHANNEL_TORSO, "range_attack", parms.blendFrames );
-			shots--;
 			return SRESULT_STAGE ( STAGE_WAIT );
 			
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 || (IsEnemyVisible() && !enemy.fl.inFov)  ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE ( STAGE_ATTACK );

@@ -93,6 +93,27 @@ rvMonsterConvoyHover::rvMonsterConvoyHover
 ================
 */
 rvMonsterConvoyHover::rvMonsterConvoyHover ( void ) {
+	angleYaw = 0.0f;
+	minYaw = 0.0f;
+	maxYaw = 360.0f;
+	desiredHeight = 40.0f;
+	minHeight = 10.0f;
+	maxHeight = 70.0f;
+	distance = 0.0f;
+	minDistance = 0.0f;
+	maxDistance = 0.0f;
+	jointGunRight = INVALID_JOINT;
+	jointGunLeft = INVALID_JOINT;
+	lastAttackTime = 0;
+	attackStartTime = 0;
+	blasterAttackDuration = 1000;
+	blasterAttackRate = 250;
+	bombAttackDuration = 1000;
+	bombAttackRate = 250;
+	shotCount = 0;
+	myfl.pathing = false;
+	myfl.faceEnemy = true;
+	myfl.dead = false;
 }
 
 /*
@@ -259,20 +280,21 @@ void rvMonsterConvoyHover::Think ( void ) {
 
 	trace_t trace;
 	idVec3 dir = GetPhysics()->GetLinearVelocity();
-	dir.Normalize();
-	if ( gameLocal.TracePoint( this, trace, GetOrigin(), GetPhysics()->GetOrigin() + dir * 100.0f, MASK_SOLID|CONTENTS_FLYCLIP, 0 ) ) {
-		if ( trace.c.contents == CONTENTS_FLYCLIP ) {
-			float maxHeight = this->maxHeight * 2.0f;
-			GetPhysics()->ApplyImpulse( 0, GetOrigin(), GetPhysics()->GetLinearVelocity() * 2.0f );
-			angleYaw		= rvRandom::flrand( minYaw, maxYaw );
-			desiredHeight	= idMath::ClampFloat( minHeight, maxHeight, desiredHeight + 5.0f );
-			distance		= idMath::ClampFloat( minDistance, maxDistance, distance + 5.0f );
+	if ( dir.Normalize() > 0.0f ) {
+		if ( gameLocal.TracePoint( this, trace, GetOrigin(), GetPhysics()->GetOrigin() + dir * 100.0f, MASK_SOLID|CONTENTS_FLYCLIP, 0 ) ) {
+			if ( ( trace.c.contents & CONTENTS_FLYCLIP ) != 0 ) {
+				float maxHeight = this->maxHeight * 2.0f;
+				GetPhysics()->ApplyImpulse( 0, GetOrigin(), -GetPhysics()->GetLinearVelocity() * 2.0f );
+				angleYaw		= rvRandom::flrand( minYaw, maxYaw );
+				desiredHeight	= idMath::ClampFloat( minHeight, maxHeight, desiredHeight + 5.0f );
+				distance		= idMath::ClampFloat( minDistance, maxDistance, distance + 5000.0f );
+			}
 		}
 	}
 
-	if ( !driver->CanSee( driver->enemy.ent, false ) ) {
+	if ( driver->enemy.ent && !driver->CanSee( driver->enemy.ent, false ) ) {
 		desiredHeight	= idMath::ClampFloat( minHeight, maxHeight, desiredHeight + 5.0f );
-		distance		= idMath::ClampFloat( minDistance, maxDistance, distance - 5.0f );
+		distance		= idMath::ClampFloat( minDistance, maxDistance, distance - 5000.0f );
 	}
 
 	if ( myfl.pathing ) {
@@ -296,7 +318,10 @@ void rvMonsterConvoyHover::Think ( void ) {
 	CalcDampening( hover, hover );
 
 	if ( myfl.faceEnemy ) {
-		LookAtEntity( gameLocal.GetLocalPlayer(), 0 );
+		idEntity *lookEnt = driver->enemy.ent ? driver->enemy.ent.GetEntity() : static_cast<idEntity *>( gameLocal.GetLocalPlayer() );
+		if ( lookEnt ) {
+			LookAtEntity( lookEnt, 0 );
+		}
 		idAngles angles = GetPhysics()->GetAxis( ).ToAngles( );
 		angles.pitch *= 0.35f;
 		GetPhysics()->SetAxis( angles.ToMat3( ) * hover.ToMat3() );
@@ -322,6 +347,9 @@ void rvMonsterConvoyHover::Think_Random ( void ) {
 	if ( !ent ) {
 		ent = gameLocal.GetLocalPlayer();
 	}
+	if ( !ent ) {
+		return;
+	}
 
 	idVec3 toEnemyYaw	= ent->GetPhysics()->GetOrigin() - GetOrigin();
 	toEnemyYaw.z		= 0.0f;
@@ -331,10 +359,11 @@ void rvMonsterConvoyHover::Think_Random ( void ) {
 	float dist			= GetOrigin().Dist2XY( ent->GetPhysics()->GetOrigin() );
 
 	// yaw
-	if ( idMath::Fabs( yaw - angleYaw ) < 10.0f ) {
+	const float yawDiff = idMath::AngleNormalize180( angleYaw - yaw );
+	if ( idMath::Fabs( yawDiff ) < 10.0f ) {
 		angleYaw = rvRandom::flrand( minYaw, maxYaw );
 	} else {
-		idVec3 impulse = yAxis * ( ( angleYaw < yaw ) ? ySpeed : -ySpeed );
+		idVec3 impulse = yAxis * ( ( yawDiff < 0.0f ) ? ySpeed : -ySpeed );
 		impulse *= GetPhysics()->GetAxis();
 		GetPhysics()->ApplyImpulse( 0, GetOrigin(), impulse );
 
@@ -353,14 +382,14 @@ void rvMonsterConvoyHover::Think_Random ( void ) {
 		GetPhysics()->ApplyImpulse( 0, GetOrigin(), zAxis * -zSpeed );
 	}
 
-	// distance
-	if ( idMath::Fabs( dist - distance ) > 20.0f ) {
-		idVec3 impulse	= xAxis * ( ( dist < distance ) ? -xSpeed : xSpeed );
-		idMat3 axis		= GetPhysics()->GetAxis();
-		axis[ 1 ]		= idVec3( 0.0f, 0.0f, 1.0f );
-		axis[ 2 ]		= axis[ 1 ].Cross( axis[ 0 ] );
-		impulse			*= axis;
-		GetPhysics()->ApplyImpulse( 0, GetOrigin(), impulse );
+	// distance (squared)
+	if ( idMath::Fabs( dist - distance ) > 400.0f ) {
+		idVec3 fwd = GetPhysics()->GetAxis()[ 0 ];
+		fwd.z = 0.0f;
+		if ( fwd.Normalize() > 0.0f ) {
+			idVec3 impulse = fwd * ( ( dist < distance ) ? -xSpeed : xSpeed );
+			GetPhysics()->ApplyImpulse( 0, GetOrigin(), impulse );
+		}
 	} else {
 		// just choose a random distance for now
 		distance = rvRandom::flrand( minDistance, maxDistance );

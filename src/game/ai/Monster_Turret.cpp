@@ -15,6 +15,9 @@ rvMonsterTurret::rvMonsterTurret
 */
 rvMonsterTurret::rvMonsterTurret ( ) {
 	shieldHealth = 0;
+	maxShots = 1;
+	minShots = 1;
+	shots = 0;
 }
 
 void rvMonsterTurret::InitSpawnArgsVariables ( void ) {
@@ -66,6 +69,9 @@ rvMonsterTurret::CheckActions
 ================
 */
 bool rvMonsterTurret::CheckActions ( void ) {
+	if ( CheckPainActions ( ) ) {
+		return true;
+	}
 	// Attacks
 	if ( PerformAction ( &actionBlasterAttack, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 		return true;
@@ -150,7 +156,7 @@ stateResult_t rvMonsterTurret::State_Torso_BlasterAttack ( const stateParms_t& p
 	switch ( parms.stage ) {
 		case STAGE_INIT:
 			DisableAnimState ( ANIMCHANNEL_LEGS );
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_FIRE );
 			
 		case STAGE_FIRE:
@@ -159,7 +165,7 @@ stateResult_t rvMonsterTurret::State_Torso_BlasterAttack ( const stateParms_t& p
 
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 2 ) ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !IsEnemyVisible() || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE ( STAGE_FIRE );

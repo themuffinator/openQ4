@@ -999,6 +999,28 @@ if get_option('build_native_tests')
   )
   test('openq4-aas-tactical-' + game_source, tactical_test, timeout: 30)
 
+  monster_nav_under_test = custom_target(
+    'openq4-monster-nav-under-test',
+    input: files(
+      'src/idlib/geometry/Winding2D.cpp',
+      'src/game/ai/AI_pathing.cpp',
+      'src/game/ai/AAS_routing.cpp',
+      'src/aas/AASFile_sample.cpp',
+      'src/game/Actor.cpp',
+      'src/game/ai/AI.cpp',
+    ),
+    output: 'MonsterNavUnderTest.inc',
+    command: [py, files('tools/tests/generate_monster_nav_test.py'), '@OUTPUT@', '@INPUT@'],
+    depend_files: files('tools/tests/async_drop_client_contract.py'),
+  )
+  monster_nav_test = executable(
+    'openq4-monster-navigation-core-test',
+    [files('tools/tests/native/MonsterNavigationCoreTest.cpp'), monster_nav_under_test],
+    include_directories: root_include_dir,
+    install: false,
+  )
+  test('openq4-monster-navigation-core', monster_nav_test, timeout: 30)
+
   openq4_core_safety_test = executable(
     'openq4-core-safety-test',
     files(

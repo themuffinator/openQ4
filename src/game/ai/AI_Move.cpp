@@ -27,6 +27,14 @@ further changes to the system possible.
 static const float	AI_COVER_STALL_RADIUS	= 8.0f;
 static const int	AI_COVER_REJECT_TIME	= 60000;
 
+static float ClampFlyZToAreaTop( idAAS *aas, int areaNum, float floorZ, float desiredZ, float boundsMaxZ ) {
+	if ( !aas || !aas->GetFile() || areaNum <= 0 ) {
+		return desiredZ;
+	}
+	const float areaTop = Max( floorZ, aas->AreaCeiling( areaNum ) - boundsMaxZ );
+	return Min( desiredZ, areaTop );
+}
+
 /*
 ===============================================================================
 
@@ -63,6 +71,10 @@ idMoveState::idMoveState() {
 	lastMoveTime		= 0;
 	coverProgressOrigin	= vec3_origin;
 	coverStallTime		= 0;
+	stallProgressOrigin	= vec3_origin;
+	stallTime			= 0;
+	stallStage			= 0;
+	prePlaybackMoveType	= MOVETYPE_ANIM;
 	anim				= 0;
 	travelFlags			= TFL_WALK|TFL_AIR;
 	kickForce			= 2048.0f;
@@ -150,8 +162,8 @@ void idMoveState::Spawn( idDict &spawnArgs ) {
 	spawnArgs.GetInt(	"fly_offset",			"100",		fly_offset );
 	spawnArgs.GetFloat( "fly_speed",			"100",		fly_speed );
 	spawnArgs.GetFloat( "fly_bob_strength",		"50",		fly_bob_strength );
-	spawnArgs.GetFloat( "fly_bob_vert",			"2",		fly_bob_horz );
-	spawnArgs.GetFloat( "fly_bob_horz",			"2.7",		fly_bob_vert );
+	spawnArgs.GetFloat( "fly_bob_vert",			"2",		fly_bob_vert );
+	spawnArgs.GetFloat( "fly_bob_horz",			"2.7",		fly_bob_horz );
 	spawnArgs.GetFloat( "fly_seek_scale",		"4",		fly_seek_scale );
 	spawnArgs.GetFloat( "fly_roll_scale",		"90",		fly_roll_scale );
 	spawnArgs.GetFloat( "fly_roll_max",			"60",		fly_roll_max );
@@ -393,17 +405,30 @@ void idMoveState::Restore( idRestoreGame *savefile ) {
 	}
 	for (i=0; i< num; ++i) {
 		// TOSAVE: idReachability*		reach;
+		path[i].reach = NULL;
 		savefile->ReadVec3( path[i].seekPos );
+	}
+	for ( ; i < MAX_PATH_LEN; ++i ) {
+		path[i].reach = NULL;
+		path[i].seekPos.Zero();
 	}
 
 	savefile->ReadInt( pathLen );		// cnicholson: Added unrestored var
 	if ( pathLen < 0 || pathLen > MAX_PATH_LEN ) {
 		savefile->Error( "idMoveState::Restore: invalid path length %d", pathLen );
 	}
+	if ( pathLen > num ) {
+		pathLen = num;
+	}
 	savefile->ReadInt( pathArea );		// cnicholson: Added unrestored var
 	savefile->ReadInt( pathTime );		// cnicholson: Added unrestored var
 
 	savefile->ReadVec3( addVelocity );
+
+	stallProgressOrigin.Zero();
+	stallTime = 0;
+	stallStage = 0;
+	prePlaybackMoveType = ( moveType == MOVETYPE_PLAYBACK ) ? MOVETYPE_ANIM : moveType;
 }
 
 
@@ -480,7 +505,7 @@ void idAI::Event_RestoreMove( void ) {
 		break;
 
 	case MOVE_OUT_OF_RANGE :
-		MoveOutOfRange( savedMove.goalEntity.GetEntity(), savedMove.range );
+		MoveOutOfRange( savedMove.goalEntity.GetEntity(), Max( savedMove.range, 64.0f ) );
 		break;
 
  	case MOVE_TO_ATTACK:
@@ -491,12 +516,24 @@ void idAI::Event_RestoreMove( void ) {
 		MoveToCover ( combat.attackRange[0], combat.attackRange[1], AITACTICAL_COVER );
 		break;
 
+	case MOVE_TO_HIDE :
+		MoveToHide();
+		break;
+
+	case MOVE_TO_TETHER :
+		MoveToTether( tether.GetEntity() );
+		break;
+
 	case MOVE_TO_POSITION :
 		MoveTo ( savedMove.moveDest, savedMove.range );
 		break;
 
+	case MOVE_TO_POSITION_DIRECT :
+		StartMove( MOVE_TO_POSITION_DIRECT, savedMove.moveDest, 0, NULL, NULL, savedMove.range > 0.0f ? savedMove.range : 8.0f );
+		break;
+
 	case MOVE_SLIDE_TO_POSITION :
-		SlideToPosition( savedMove.moveDest, savedMove.duration );
+		SlideToPosition( savedMove.moveDest, MS2SEC( savedMove.duration ) );
 		break;
 
 	case MOVE_WANDER :
@@ -506,6 +543,7 @@ void idAI::Event_RestoreMove( void ) {
 
 	if ( GetMovePos( move.seekPos ) ) {
 		CheckObstacleAvoidance( move.seekPos, dest );
+		move.seekPos = dest;
 	}
 }
 
@@ -656,7 +694,17 @@ idAI::ReachedPos
 bool idAI::ReachedPos( const idVec3 &pos, const aiMoveCommand_t moveCommand, float range ) const {
 	// When moving towards the enemy just see if our bounding box touches the desination
 	if ( moveCommand == MOVE_TO_ENEMY ) {
-		if ( !enemy.ent || physicsObj.GetAbsBounds().IntersectsBounds( enemy.ent->GetPhysics()->GetAbsBounds().Expand( range ) ) ) {
+		if ( !enemy.ent ) {
+			return true;
+		}
+		if ( hordeTargeting && enemy.ent->IsType( idPlayer::GetClassType() ) &&
+			static_cast< idPlayer * >( enemy.ent.GetEntity() )->HiddenFromMonsters( GetEyePosition() ) ) {
+			const float checkRange = Max( range, 16.0f );
+			idBounds bnds( idVec3( -checkRange, -checkRange, -32.0f ), idVec3( checkRange, checkRange, 64.0f ) );
+			bnds.TranslateSelf( physicsObj.GetOrigin() );
+			return bnds.ContainsPoint( pos );
+		}
+		if ( physicsObj.GetAbsBounds().IntersectsBounds( enemy.ent->GetPhysics()->GetAbsBounds().Expand( range ) ) ) {
 			return true;
 		}
 		return false;
@@ -668,16 +716,16 @@ bool idAI::ReachedPos( const idVec3 &pos, const aiMoveCommand_t moveCommand, flo
 		if ( moveCommand == MOVE_TO_ENTITY ) {
 			offset = 0.0f;
 		} else {
-			offset = move.fly_offset;
+			offset = Max( 0, move.fly_offset );
 		}
 		
 		idBounds bnds;
-		bnds = idBounds ( idVec3(-range,-range,-range), idVec3(range,range,range+offset) );
+		bnds = idBounds ( idVec3(-range,-range,-range-offset), idVec3(range,range,range+offset) );
 		bnds.TranslateSelf( physicsObj.GetOrigin() );	
 		return bnds.ContainsPoint( pos );
 	}
 
-	if ( moveCommand == MOVE_TO_TETHER )
+	if ( moveCommand == MOVE_TO_TETHER && IsTethered() )
 	{//if you're not actually in the tether, we don't want to stop early (for compliance with ai_trigger condition_tether)
 		if ( !IsWithinTether() )
 		{
@@ -742,28 +790,20 @@ bool idAI::PathToGoal( aasPath_t &path, int areaNum, const idVec3 &origin, int g
 		return false;
 	}
 
-	org = origin;
-	aas->PushPointIntoAreaNum( areaNum, org );
-	if ( !areaNum ) {
+	if ( !areaNum || !goalAreaNum ) {
 		return false;
 	}
 
+	org = origin;
+	aas->PushPointIntoAreaNum( areaNum, org );
+
 	goal = goalOrigin;
 	aas->PushPointIntoAreaNum( goalAreaNum, goal );
-	if ( !goalAreaNum ) {
-		return false;
-	}
 	//push goal back up if flying to a point way above an area
 	if ( move.moveType == MOVETYPE_FLY ) {
 		if ( areaNum == goalAreaNum ) {
 			if ( goalOrigin.z > goal.z ) {
-				float areaTop = aas->AreaCeiling( goalAreaNum ) - GetPhysics()->GetBounds()[1].z;
-				if ( goalOrigin.z > areaTop ) {
-					//crap, cap it...
-					goal.z = areaTop;
-				} else {
-					goal.z = goalOrigin.z;
-				}
+				goal.z = ClampFlyZToAreaTop( aas, goalAreaNum, goal.z, goalOrigin.z, GetPhysics()->GetBounds()[1].z );
 			}
 		}
 	}
@@ -800,7 +840,9 @@ float idAI::TravelDistance( const idVec3 &start, const idVec3 &end ) const {
 
 		if ( DebugFilter(ai_debugMove) ) {	// Blue = Travel Distance
 			gameRenderWorld->DebugLine( colorBlue, start, end, gameLocal.msec, false );
-			gameRenderWorld->DrawText( va( "%d", ( int )dist ), ( start + end ) * 0.5f, 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3() );
+			if ( gameLocal.GetLocalPlayer() ) {
+				gameRenderWorld->DrawText( va( "%d", ( int )dist ), ( start + end ) * 0.5f, 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3() );
+			}
 		}
 
 		return dist;
@@ -821,7 +863,9 @@ float idAI::TravelDistance( const idVec3 &start, const idVec3 &end ) const {
 
 		if ( DebugFilter(ai_debugMove) ) { // Blue = Travel Distance
 			gameRenderWorld->DebugLine( colorBlue, start, end, gameLocal.msec, false );
-			gameRenderWorld->DrawText( va( "%d", ( int )dist ), ( start + end ) * 0.5f, 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3() );
+			if ( gameLocal.GetLocalPlayer() ) {
+				gameRenderWorld->DrawText( va( "%d", ( int )dist ), ( start + end ) * 0.5f, 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3() );
+			}
 		}
 
 		return dist;
@@ -845,12 +889,18 @@ float idAI::TravelDistance( const idVec3 &start, const idVec3 &end ) const {
 }
 
 float idAI::TravelDistance ( idEntity *ent ) const {
+	if ( !ent ) {
+		return -1;
+	}
 	return TravelDistance ( physicsObj.GetOrigin(), ent->GetPhysics()->GetOrigin() );
 }
 
 float idAI::TravelDistance( idEntity* start, idEntity* end ) const {
 	assert( start );
 	assert( end );
+	if ( !start || !end ) {
+		return -1;
+	}
 	return TravelDistance( start->GetPhysics()->GetOrigin(), end->GetPhysics()->GetOrigin() );
 }
 
@@ -875,6 +925,9 @@ void idAI::ScriptedPlaybackMove ( const char* playback, int flags, int numFrames
 		return;
 	}
 	
+	if ( move.moveType != MOVETYPE_PLAYBACK ) {
+		move.prePlaybackMoveType = move.moveType;
+	}
 	move.goalEntity		= NULL;
 	move.moveCommand	= MOVE_RV_PLAYBACK;
 	move.moveType		= MOVETYPE_PLAYBACK;
@@ -953,8 +1006,13 @@ Initialize a new movement by setting up the movement structure
 =====================
 */
 bool idAI::StartMove ( aiMoveCommand_t command, const idVec3& goalOrigin, int goalArea, idEntity* goalEntity, aasFeature_t* feature, float range ) {
+	move.toAreaNum			= goalArea;
+
 	// If we are already there then we are done
-	if ( ReachedPos( goalOrigin, command ) ) {
+	if ( ReachedPos( goalOrigin, command, range > 0.0f ? range : 8.0f ) ) {
+		if ( feature ) {
+			aasSensor->Reserve ( feature );
+		}
 		StopMove( MOVE_STATUS_DONE );
 		return true;
 	}
@@ -962,20 +1020,25 @@ bool idAI::StartMove ( aiMoveCommand_t command, const idVec3& goalOrigin, int go
 	move.lastMoveOrigin		= physicsObj.GetOrigin ( );
 
 	move.seekPos = move.goalPos = move.moveDest	= goalOrigin;
-	move.toAreaNum			= goalArea;
 	move.goalEntity			= goalEntity;
 	move.moveCommand		= command;
 	move.moveStatus			= MOVE_STATUS_MOVING;
 	move.speed				= move.fly_speed;
 	move.startTime			= gameLocal.time;
 	move.range				= range;
+	move.blockTime			= 0;
 	
 	move.fl.done			= false;
 	move.fl.goalUnreachable	= false;
+	move.fl.blocked			= false;
+	move.fl.obstacleInPath	= false;
 	move.fl.moving			= true;
 
 	move.coverProgressOrigin	= physicsObj.GetOrigin ( );
 	move.coverStallTime			= 0;
+	move.stallProgressOrigin	= physicsObj.GetOrigin ( );
+	move.stallTime				= 0;
+	move.stallStage				= 0;
 
 	aasSensor->Reserve ( feature );
 
@@ -1105,19 +1168,14 @@ bool idAI::MoveToAttack ( idEntity *ent, int attack_anim ) {
 	if ( move.moveType == MOVETYPE_FLY ) {
 		//float up above the ground?
 		if ( aas && aas->GetFile() ) {
-			//we have AAS
-			float areaTop = aas->AreaCeiling(goal.areaNum)-GetPhysics()->GetBounds()[1][2];
-			if ( pos.z > areaTop ) {
-				goal.origin.z = areaTop;
-			} else if ( pos.z > goal.origin.z+1.0f ) {
-				goal.origin.z = pos.z;
+			const float floorZ = goal.origin.z;
+			float desiredZ = floorZ;
+			if ( pos.z > floorZ + 1.0f ) {
+				desiredZ = pos.z;
 			} else if ( move.fly_offset > 0 ) {
-				if ( (goal.origin.z+move.fly_offset) > areaTop ) {
-					goal.origin.z = areaTop;
-				} else {
-					goal.origin.z += move.fly_offset;
-				}
+				desiredZ = floorZ + move.fly_offset;
 			}
+			goal.origin.z = ClampFlyZToAreaTop( aas, goal.areaNum, floorZ, desiredZ, GetPhysics()->GetBounds()[1][2] );
 		}
 	}
 
@@ -1170,6 +1228,7 @@ bool idAI::MoveToEnemy( void ) {
 		}
 	}
 
+	const idVec3 rawTargetPos = pos;
 	idVec3 moveTarget = pos;
 	bool usedFlankGoal = false;
 
@@ -1191,7 +1250,9 @@ bool idAI::MoveToEnemy( void ) {
 
 		if ( !usedFlankGoal ) {
 			areaNum = PointReachableAreaNum( pos );
-			aas->PushPointIntoAreaNum( areaNum, pos );
+			if ( areaNum > 0 ) {
+				aas->PushPointIntoAreaNum( areaNum, pos );
+			}
 			moveTarget = pos;
 
 			if ( !PathToGoal( path, myArea, physicsObj.GetOrigin(), areaNum, pos ) ) {
@@ -1211,25 +1272,14 @@ bool idAI::MoveToEnemy( void ) {
 		}
 	}
 
-	move.goalEntityOrigin = pos;
+	move.goalEntityOrigin = rawTargetPos;
 	if ( hordeSwarm ) {
 		hordeLastMoveGoalTime = gameLocal.time;
 	}
 
 	if ( move.moveType == MOVETYPE_FLY ) {
-	//float up above the ground?
-		if ( aas && aas->GetFile() ) {
-		//we have AAS
-			float areaTop = aas->AreaCeiling(areaNum)-GetPhysics()->GetBounds()[1][2];
-			if ( move.fly_offset > 0 ) {
-				if ( (moveTarget.z+move.fly_offset) > areaTop ) {
-					moveTarget.z = areaTop;
-					move.goalEntityOrigin.z = areaTop;
-				} else {
-					moveTarget.z += move.fly_offset;
-					move.goalEntityOrigin.z += move.fly_offset;
-				}
-			}
+		if ( aas && aas->GetFile() && move.fly_offset > 0 ) {
+			moveTarget.z = ClampFlyZToAreaTop( aas, areaNum, moveTarget.z, moveTarget.z + move.fly_offset, GetPhysics()->GetBounds()[1][2] );
 		}
 	}
 
@@ -1328,9 +1378,15 @@ bool idAI::MoveOutOfRange( idEntity *ent, float range, float minRange ) {
 
 	pos = LastKnownPosition ( ent );
 
+	// When minRange > 0, callers pass [minRange, range] as [min separation, max search radius]
+	// (e.g., IronMaiden phase-out and hide fallback). When minRange <= 0, range is the target
+	// separation from ent, so the search radius must extend past range.
+	const float minAvoidDist = ( minRange > 0.0f ) ? minRange : range;
+	const float maxSearchDist = ( minRange > 0.0f ) ? Max( range, minRange + 64.0f ) : Max( range * 2.0f, range + 128.0f );
+
 	// Find a goal out of range of where we are
-	rvAASFindGoalOutOfRange findGoal( this, pos, range );
-	if ( !aas->FindNearestGoal( goal, PointReachableAreaNum( org ), org, pos, move.travelFlags, minRange, range, &obstacle, obstacles, findGoal ) ) {
+	rvAASFindGoalOutOfRange findGoal( this, pos, minAvoidDist );
+	if ( !aas->FindNearestGoal( goal, PointReachableAreaNum( org ), org, pos, move.travelFlags, minRange, maxSearchDist, &obstacle, obstacles, findGoal ) ) {
 		return false;
 	}
 
@@ -1359,12 +1415,13 @@ bool idAI::MoveTo ( const idVec3 &pos, float range ) {
 
 	// Can we get to where we want to go?
 	aas->PushPointIntoAreaNum( areaNum, org );
-	if ( !PathToGoal( path, areaNum, physicsObj.GetOrigin(), PointReachableAreaNum( physicsObj.GetOrigin() ), org ) ) {
+	const int myAreaNum = PointReachableAreaNum( physicsObj.GetOrigin() );
+	if ( !PathToGoal( path, myAreaNum, physicsObj.GetOrigin(), areaNum, org ) ) {
 		return false;
 	}
 	
 	// Start moving
-	return StartMove ( MOVE_TO_POSITION, org, areaNum, NULL, NULL, range );
+	return StartMove ( MOVE_TO_POSITION, org, areaNum, NULL, NULL, range <= 0.0f ? 8.0f : range );
 }
 
 /*
@@ -1426,9 +1483,6 @@ bool idAI::MoveToCover( float minRange, float maxRange, aiTactical_t coverType )
 		// Find the aas area our cover point is in
 		areaNum = PointReachableAreaNum( org );
 		if ( !areaNum ) {
-			if ( i == 0 ) {
-				return false;
-			}
 			continue;
 		}
 
@@ -1489,7 +1543,7 @@ bool idAI::MoveToHide ( void ) {
 	}
 
 	// Start the movement
-	return StartMove ( MOVE_TO_HIDE, goal.origin, goal.areaNum, enemy.ent, NULL, 0.0f );
+	return StartMove ( MOVE_TO_HIDE, goal.origin, goal.areaNum, enemy.ent, NULL, 8.0f );
 }
 
 /*
@@ -1646,7 +1700,7 @@ bool idAI::NewWanderDir( const idVec3 &dest ) {
 		if ( d[ 1 ] == 0 ) {
 			tdir = d[ 2 ] == 90 ? 45 : 315;
 		} else {
-			tdir = d[ 2 ] == 90 ? 135 : 215;
+			tdir = d[ 2 ] == 90 ? 135 : 225;
 		}
 
 		if ( tdir != turnaround && StepDirection( tdir ) ) {
@@ -1655,7 +1709,7 @@ bool idAI::NewWanderDir( const idVec3 &dest ) {
 	}
 
 	// try other directions
-	if ( ( gameLocal.random.RandomInt() & 1 ) || abs( deltay ) > abs( deltax ) ) {
+	if ( ( gameLocal.random.RandomInt() & 1 ) || idMath::Fabs( deltay ) > idMath::Fabs( deltax ) ) {
 		tdir = d[ 1 ];
 		d[ 1 ] = d[ 2 ];
 		d[ 2 ] = tdir;
@@ -1731,7 +1785,7 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 
 		case MOVE_TO_POSITION_DIRECT :
 			seekPos = move.moveDest;
-			if ( ReachedPos( move.moveDest, move.moveCommand ) ) {
+			if ( ReachedPos( move.moveDest, move.moveCommand, move.range > 0.0f ? move.range : 8.0f ) ) {
 				StopMove( MOVE_STATUS_DONE );
 			}
 			return false;
@@ -1742,6 +1796,9 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 			
 		case MOVE_TO_ENTITY:
 			MoveToEntity( move.goalEntity.GetEntity(), move.range );
+			if ( move.moveCommand == MOVE_NONE ) {
+				return false;
+			}
 			break;
 			
 		case MOVE_TO_ENEMY:
@@ -1749,10 +1806,13 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 				StopMove( MOVE_STATUS_DEST_UNREACHABLE );
 				return false;
 			}
+			if ( move.moveCommand == MOVE_NONE ) {
+				return false;
+			}
 			break;
 	}
 
-	if ( move.moveType == MOVETYPE_FLY && move.moveCommand >= NUM_NONMOVING_COMMANDS ) {
+	if ( move.moveType == MOVETYPE_FLY && move.moveCommand >= NUM_NONMOVING_COMMANDS && move.moveCommand != MOVE_WANDER ) {
 		//flying
 		if ( DistanceTo( move.moveDest ) < 1024.0f ) {
 			//less than huge translation dist, which is actually 4096, but, just to be safe...
@@ -1789,18 +1849,10 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 			if ( path.type == PATHTYPE_WALKOFFLEDGE && ( path.moveGoal - org ).ToVec2().LengthSqr() < Square( 32.0f ) ) {
 				seekPos = path.secondaryGoal;
 			}
-			if ( aas->GetFile() ) {
-				//we have AAS
-				if ( move.fly_offset > 0 ) {
-					if ( (seekPos-move.moveDest).LengthSqr() > 10.0f ) {
-						//not heading to final dest, that already has offset in it
-						float areaTop = aas->AreaCeiling(path.moveAreaNum)-GetPhysics()->GetBounds()[1][2];
-						if ( (seekPos.z+move.fly_offset) > areaTop ) {
-							seekPos.z = areaTop;
-						} else {
-							seekPos.z += move.fly_offset;
-						}
-					}
+			if ( move.moveType == MOVETYPE_FLY && aas->GetFile() && move.fly_offset > 0 ) {
+				if ( (seekPos-move.moveDest).LengthSqr() > 10.0f ) {
+					//not heading to final dest, that already has offset in it
+					seekPos.z = ClampFlyZToAreaTop( aas, path.moveAreaNum, seekPos.z, seekPos.z + move.fly_offset, GetPhysics()->GetBounds()[1][2] );
 				}
 			}
 
@@ -1855,22 +1907,94 @@ idAI::BlockedFailSafe
 =====================
 */
 void idAI::BlockedFailSafe( void ) {
-/*	move.fl.blocked = false;
-
-	if ( !ai_blockedFailSafe.GetBool() || move.blockedRadius < 0.0f ) {
+	if ( !move.fl.moving || aifl.scripted || move.fl.disabled || move.moveCommand < NUM_NONMOVING_COMMANDS ||
+			move.moveCommand == MOVE_TO_COVER || move.moveCommand == MOVE_SLIDE_TO_POSITION || move.moveCommand == MOVE_RV_PLAYBACK ) {
+		move.stallTime = 0;
+		move.stallStage = 0;
+		move.stallProgressOrigin = physicsObj.GetOrigin();
 		return;
 	}
-	if ( !physicsObj.OnGround() || enemy.GetEntity() == NULL ||
-			( physicsObj.GetOrigin() - move.lastMoveOrigin ).LengthSqr() > Square( move.blockedRadius ) ) {
-		move.lastMoveOrigin = physicsObj.GetOrigin();
-		move.lastMoveTime = gameLocal.time;
+
+	const idVec3 &now = physicsObj.GetOrigin();
+	const idVec3 delta = now - move.stallProgressOrigin;
+	const float distSqr = ( move.moveType == MOVETYPE_FLY ) ? delta.LengthSqr() : delta.ToVec2().LengthSqr();
+	if ( aifl.action || distSqr > Square( 10.0f ) ) {
+		move.stallProgressOrigin = now;
+		move.stallTime = 0;
+		move.stallStage = 0;
+		return;
 	}
-	if ( move.lastMoveTime < gameLocal.time - move.blockedMoveTime ) {
-		if ( lastAttackTime < gameLocal.time - move.blockedAttackTime ) {
-			move.fl.blocked = true;
-			move.lastMoveTime = gameLocal.time;
+
+	move.stallTime += gameLocal.msec;
+
+	// Stage 1 (~600ms): kick pushable obstructions and clear stale ally freeze timers
+	if ( move.stallStage == 0 && move.stallTime >= 600 ) {
+		move.stallStage = 1;
+		idEntity *blockEnt = physicsObj.GetSlideMoveEntity();
+		if ( blockEnt && blockEnt->GetPhysics() && blockEnt->GetPhysics()->IsPushable() ) {
+			KickObstacles( viewAxis[0], move.kickForce, blockEnt );
+		} else {
+			KickObstacles( viewAxis[0], move.kickForce, NULL );
 		}
-	}*/
+		if ( move.blockTime > gameLocal.time && move.fl.blocked ) {
+			move.blockTime = 0;
+			move.fl.blocked = false;
+		}
+		if ( hordeTargeting && blockEnt && blockEnt->IsType( idAI::GetClassType() ) &&
+				static_cast<idAI *>( blockEnt )->team == team ) {
+			idVec3 desiredDir = move.moveDest - now;
+			desiredDir.z = 0.0f;
+			gameLocal.mpGame.HordeRequestYield( static_cast<idAI *>( blockEnt ), this, desiredDir );
+		}
+		return;
+	}
+
+	// Stage 2 (~1200ms): probe a lateral sidestep clear of walls and ledges, and invalidate target cache
+	if ( move.stallStage == 1 && move.stallTime >= 1200 ) {
+		move.stallStage = 2;
+		move.goalEntityOrigin.Zero();
+		idVec3 fwd = move.moveDest - now;
+		if ( move.moveType != MOVETYPE_FLY ) {
+			fwd.z = 0.0f;
+		}
+		if ( fwd.Normalize() < 0.01f ) {
+			fwd = viewAxis[0];
+		}
+		idVec3 right( fwd.y, -fwd.x, 0.0f );
+		const float sideSign = ( ( entityNumber + ( gameLocal.time / 2000 ) ) & 1 ) ? 1.0f : -1.0f;
+		const float lift = ( move.moveType == MOVETYPE_FLY ) ? 0.0f : ( physicsObj.GetMaxStepHeight() + 2.0f );
+		for ( int s = 0; s < 2; s++ ) {
+			const float sign = ( s == 0 ) ? sideSign : -sideSign;
+			idVec3 candidate = now + right * ( sign * 64.0f ) + fwd * 32.0f;
+			trace_t tr;
+			gameLocal.Translation( this, tr, now + idVec3( 0.0f, 0.0f, lift ), candidate + idVec3( 0.0f, 0.0f, lift ),
+				physicsObj.GetClipModel(), mat3_identity, MASK_MONSTERSOLID, this );
+			if ( tr.fraction >= 0.5f ) {
+				idVec3 safePos = now + ( candidate - now ) * tr.fraction;
+				const int area = PointReachableAreaNum( safePos );
+				if ( aas == NULL || ( area > 0 && ( move.moveType == MOVETYPE_FLY || !( aas->AreaFlags( area ) & AREA_LEDGE ) ) ) ) {
+					move.seekPos = safePos;
+					move.fl.blocked = false;
+					move.blockTime = 0;
+					break;
+				}
+			}
+		}
+		return;
+	}
+
+	// Stage 3 (~2400ms): cleanly abort stalled non-Horde moves so tactics can repick;
+	// Horde monsters defer relocation/retargeting to Horde's own RecoverStalls supervisor.
+	if ( move.stallStage == 2 && move.stallTime >= 2400 ) {
+		move.stallTime = 0;
+		move.stallStage = 0;
+		move.stallProgressOrigin = now;
+		move.goalEntityOrigin.Zero();
+		if ( !hordeTargeting ) {
+			StopMove( MOVE_STATUS_DEST_UNREACHABLE );
+			ForceTacticalUpdate();
+		}
+	}
 }
 
 /***********************************************************************
@@ -1946,7 +2070,7 @@ bool idAI::TurnTowardLeader( bool faceLeaderByDefault ) {
 		&& (tr.fraction<0.5f||!traceEnt||!traceEnt->IsType(idDoor::GetClassType())) ) {
 		//wall there - NOTE: okay to look at doors
 		if ( faceLeaderByDefault//want to face leader by default
-			|| leader->viewAxis[0].ToYaw() == move.ideal_yaw ) {//a wall must have moved in front of us?
+			|| idMath::Fabs( idMath::AngleDelta( leader->viewAxis[0].ToYaw(), move.ideal_yaw ) ) < 1.0f ) {//a wall must have moved in front of us?
 			//face the leader
 			return TurnToward( leader->GetPhysics()->GetOrigin() );
 		}
@@ -2063,16 +2187,25 @@ void idAI::Turn( void ) {
 		animator.GetDeltaRotation( 0, gameLocal.time, rotateAxis );
 		move.current_yaw = idMath::AngleNormalize180( move.anim_turn_yaw + rotateAxis[ 0 ].ToYaw() );
 	} else {
+		if ( gameLocal.msec <= 0 ) {
+			return;
+		}
+		const float dt = MS2SEC( gameLocal.msec );
 		diff = idMath::AngleNormalize180( move.ideal_yaw - move.current_yaw );
 
+		// Damp opposite residual angular velocity so direction reversals respond crisply
+		if ( move.turnVel * diff < 0.0f ) {
+			move.turnVel *= 0.5f;
+		}
+
 		if ( move.currentDirection != move.idealDirection ) {
-			move.turnVel += (AI_TURN_SCALE * 2.0f)* diff * MS2SEC( gameLocal.msec );
+			move.turnVel += (AI_TURN_SCALE * 2.0f) * diff * dt;
  		} else if ( move.fl.running ) {
- 			move.turnVel += (AI_TURN_SCALE * 3.0f)* diff * MS2SEC( gameLocal.msec );
+ 			move.turnVel += (AI_TURN_SCALE * 3.0f) * diff * dt;
  		} else if ( move.fl.moving ) {
- 			move.turnVel += (AI_TURN_SCALE * 1.5f)* diff * MS2SEC( gameLocal.msec );
+ 			move.turnVel += (AI_TURN_SCALE * 1.5f) * diff * dt;
 		} else {
-			move.turnVel += AI_TURN_SCALE * diff * MS2SEC( gameLocal.msec );
+			move.turnVel += AI_TURN_SCALE * diff * dt;
 		}
 		
 		if ( move.turnVel > move.turnRate ) {
@@ -2080,12 +2213,12 @@ void idAI::Turn( void ) {
 		} else if ( move.turnVel < -move.turnRate ) {
 			move.turnVel = -move.turnRate;
 		}
-		turnAmount = move.turnVel * MS2SEC( gameLocal.msec );
+		turnAmount = move.turnVel * dt;
 		if ( ( diff >= 0.0f ) && ( turnAmount >= diff ) ) {
-			move.turnVel = diff / MS2SEC( gameLocal.msec );
+			move.turnVel = 0.0f;
 			turnAmount = diff;
 		} else if ( ( diff <= 0.0f ) && ( turnAmount <= diff ) ) {
-			move.turnVel = diff / MS2SEC( gameLocal.msec );
+			move.turnVel = 0.0f;
 			turnAmount = diff;
 		}
 		move.current_yaw = idMath::AngleNormalize180( move.current_yaw + turnAmount );
@@ -2093,6 +2226,7 @@ void idAI::Turn( void ) {
 
 		if ( idMath::Fabs( diff2 ) < 0.1f ) {
 			move.current_yaw = move.ideal_yaw;
+			move.turnVel = 0.0f;
 		}
 	}
 
@@ -2292,9 +2426,9 @@ void TestTeammateCollisions(idAI* owner) {
 
 				}
 
-				// Stop moving if my leader or a guy with a higher entity number is headed straight for me
+				// Stop moving if my leader or a guy with a lower entity number is headed straight for me
 				//-----------------------------------------------------------------------------------------
-				else if (teammate->entityNumber<owner->entityNumber && teammateDirection*teammateVelocity<0.5f) {
+				else if (teammate->entityNumber<owner->entityNumber && teammateDirection*teammateVelocity<-0.5f) {
 					owner->move.blockTime = gameLocal.time + 1500;	// Set Blocktime Timer
 					owner->move.fl.blocked = true;
 
@@ -2334,7 +2468,13 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &seekPos, idRea
 	// Test For Path Around Obstacles
 	//--------------------------------
 	obstaclePath_t	path;
-	move.fl.blocked				= !FindPathAroundObstacles( &physicsObj, aas, move.moveCommand == MOVE_TO_ENEMY ? enemy.ent : NULL, physicsObj.GetOrigin(), goalPos, path );
+	const idEntity *ignoreEnt = NULL;
+	if ( move.moveCommand == MOVE_TO_ENEMY ) {
+		ignoreEnt = enemy.ent.GetEntity();
+	} else if ( move.moveCommand == MOVE_TO_ENTITY ) {
+		ignoreEnt = move.goalEntity.GetEntity();
+	}
+	move.fl.blocked				= !FindPathAroundObstacles( &physicsObj, aas, ignoreEnt, physicsObj.GetOrigin(), goalPos, path );
 	move.fl.obstacleInPath		= (path.firstObstacle || path.seekPosObstacle || path.startPosObstacle);
 	move.obstacle				= (path.firstObstacle)?(path.firstObstacle):(path.seekPosObstacle);
 	seekPos						= path.seekPos;
@@ -2439,13 +2579,17 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &seekPos, idRea
 				baseSeek = myOrg + toBase * ( 96.0f / baseLen );
 			}
 			idVec3 candidate = baseSeek + idVec3( steer.offsetX, steer.offsetY, 0.0f );
-			// Validate candidate stays clear of world walls and ledges.
+			// Validate candidate stays clear of world walls, stairs, and drop-offs.
+			const float stepLift = ( move.moveType == MOVETYPE_FLY ) ? 0.0f : ( physicsObj.GetMaxStepHeight() + 2.0f );
 			trace_t tr;
-			gameLocal.Translation( this, tr, myOrg + idVec3( 0.0f, 0.0f, 8.0f ), candidate + idVec3( 0.0f, 0.0f, 8.0f ),
+			gameLocal.Translation( this, tr, myOrg + idVec3( 0.0f, 0.0f, stepLift ), candidate + idVec3( 0.0f, 0.0f, stepLift ),
 				physicsObj.GetClipModel(), mat3_identity, MASK_SOLID, this );
 			if ( tr.fraction >= 0.45f ) {
 				idVec3 safePos = myOrg + ( candidate - myOrg ) * tr.fraction;
-				if ( aas == NULL || PointReachableAreaNum( safePos ) > 0 ) {
+				const int safeArea = PointReachableAreaNum( safePos );
+				const bool floorSafe = ( move.moveType == MOVETYPE_FLY ) ||
+					( aas == NULL || ( safeArea > 0 && !( aas->AreaFlags( safeArea ) & AREA_LEDGE ) ) );
+				if ( floorSafe && ( aas == NULL || safeArea > 0 ) ) {
 					seekPos = safePos;
 					appliedSteer = true;
 				}
@@ -2482,11 +2626,14 @@ bool idAI::TestAnimMove ( int animNum, idEntity *ignore, idVec3 *pMoveVec ) {
 	idVec3			moveVec;
 	
 	anim = GetAnimator()->GetAnim ( animNum );
-	assert ( anim );
+	if ( !anim || anim->Length() <= 0 ) {
+		return false;
+	}
 
 //	moveVec = anim->TotalMovementDelta() * idAngles( 0.0f, move.ideal_yaw, 0.0f ).ToMat3() * physicsObj.GetGravityAxis();
 	moveVec = anim->TotalMovementDelta() * idAngles( 0.0f, move.current_yaw, 0.0f ).ToMat3() * physicsObj.GetGravityAxis();
-	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), moveVec / MS2SEC( anim->Length() ), anim->Length(), 200, SE_BLOCKED | SE_ENTER_LEDGE_AREA, path, ignore );
+	const int stopFlags = ( move.moveType == MOVETYPE_FLY ) ? SE_BLOCKED : ( SE_BLOCKED | SE_ENTER_LEDGE_AREA );
+	idAI::PredictPath( this, aas, physicsObj.GetOrigin(), moveVec / MS2SEC( anim->Length() ), anim->Length(), 200, stopFlags, path, ignore );
 
 	if ( DebugFilter(ai_debugMove) ) { // TestAnimMove
 		gameRenderWorld->DebugLine( colorGreen, physicsObj.GetOrigin(), physicsObj.GetOrigin() + moveVec, anim->Length() );
@@ -2560,7 +2707,7 @@ void idAI::AdjustFlyingAngles( void ) {
 	vel = physicsObj.GetLinearVelocity();
 
 	speed = vel.Length();
-	if ( speed < 5.0f ) {
+	if ( speed < 5.0f || move.fly_speed <= 0.01f ) {
 		roll = 0.0f;
 		pitch = 0.0f;
 	} else {
@@ -2630,20 +2777,16 @@ void idAI::AdjustFlyHeight( idVec3 &vel, const idVec3 &goalPos ) {
 	if ( origin.z > goalPos.z ) {
 		dest = goalPos;
 		dest.z = origin.z + 128.0f;
-		idAI::PredictPath( this, aas, goalPos, dest - origin, 1000, 1000, SE_BLOCKED, path, move.goalEntity.GetEntity() );
+		idAI::PredictPath( this, aas, goalPos, dest - goalPos, 1000, 1000, SE_BLOCKED, path, move.goalEntity.GetEntity() );
 		if ( path.endPos.z < origin.z ) {
-
+			const float lintelCapZ = path.endPos.z;
 			//Hmm, should we make sure the path.endPos is high enough off the ground?
-			if ( move.fly_offset && (move.moveCommand == MOVE_TO_ENEMY || move.moveCommand == MOVE_TO_ATTACK) ) {
+			if ( move.fly_offset > 0 && (move.moveCommand == MOVE_TO_ENEMY || move.moveCommand == MOVE_TO_ATTACK) ) {
 				int pathArea = PointReachableAreaNum( path.endPos );
-				if ( aas && (aas->AreaFlags( pathArea )&AREA_FLOOR) ) {
-					path.endPos.z = aas->AreaBounds( pathArea )[0][2];
-					float areaTop = aas->AreaCeiling( pathArea ) - GetPhysics()->GetBounds()[1].z;
-					if ( path.endPos.z + move.fly_offset > areaTop ) {
-						path.endPos.z = areaTop;
-					} else {
-						path.endPos.z += move.fly_offset;
-					}
+				if ( aas && pathArea > 0 && (aas->AreaFlags( pathArea )&AREA_FLOOR) ) {
+					const float floorZ = aas->AreaBounds( pathArea )[0][2];
+					const float desiredZ = ClampFlyZToAreaTop( aas, pathArea, floorZ, floorZ + move.fly_offset, GetPhysics()->GetBounds()[1].z );
+					path.endPos.z = Min( desiredZ, lintelCapZ );
 				}
 			}
 
@@ -2662,6 +2805,12 @@ void idAI::AdjustFlyHeight( idVec3 &vel, const idVec3 &goalPos ) {
 		end = origin;
 		if ( move.moveCommand == MOVE_TO_ENEMY ) {
 			end.z = enemy.lastKnownPosition.z + move.fly_offset;
+			if ( aas && aas->GetFile() ) {
+				const int curArea = PointReachableAreaNum( origin );
+				if ( curArea > 0 ) {
+					end.z = ClampFlyZToAreaTop( aas, curArea, origin.z, end.z, GetPhysics()->GetBounds()[1].z );
+				}
+			}
 		} else if ( move.moveCommand == MOVE_TO_ENTITY ) {
 			end.z = goalPos.z;
 		} else {
@@ -2679,7 +2828,7 @@ void idAI::AdjustFlyHeight( idVec3 &vel, const idVec3 &goalPos ) {
 		cappedEnd += origin;
 		gameLocal.Translation( this, trace, origin, cappedEnd, physicsObj.GetClipModel(), mat3_identity, MASK_MONSTERSOLID, this );
 // RAVEN END
-		vel += Seek( vel, origin, trace.endpos, AI_SEEK_PREDICTION );
+		vel.z += Seek( vel, origin, trace.endpos, AI_SEEK_PREDICTION ).z;
 	}
 }
 
@@ -2792,6 +2941,7 @@ void idAI::FlyMove( void ) {
 			idVec3 delta;
 			GetAnimMoveDelta( oldaxis, viewAxis, delta );
 			physicsObj.UseFlyMove( false );
+			physicsObj.UseVelocityMove( false );
 			if ( spawnArgs.GetBool( "alwaysBob" ) ) {
 				AddFlyBob( delta );
 			}
@@ -2801,6 +2951,7 @@ void idAI::FlyMove( void ) {
 			RunPhysics();
 		} else if ( spawnArgs.GetBool( "alwaysBob" ) ) {
 			idVec3 vel = physicsObj.GetLinearVelocity();
+			vel -= vel * AI_FLY_DAMPENING * MS2SEC( gameLocal.msec );
 			AddFlyBob( vel );
 			physicsObj.SetLinearVelocity( vel );
 
@@ -2817,7 +2968,34 @@ void idAI::FlyMove( void ) {
 		return;
 	}
 
-	if ( move.moveCommand != MOVE_TO_POSITION_DIRECT ) {
+	if ( move.moveCommand == MOVE_SLIDE_TO_POSITION ) {
+		idVec3 vel = vec3_zero;
+		if ( gameLocal.time < move.startTime + move.duration ) {
+			idVec3 targetPos = move.moveDest - move.moveDir * MS2SEC( move.startTime + move.duration - gameLocal.time );
+			if ( gameLocal.msec > 0 ) {
+				vel = ( targetPos - physicsObj.GetOrigin() ) / MS2SEC( gameLocal.msec );
+			}
+		} else {
+			if ( gameLocal.msec > 0 ) {
+				vel = ( move.moveDest - physicsObj.GetOrigin() ) / MS2SEC( gameLocal.msec );
+			}
+			move.fl.allowAnimMove = true;
+			move.fl.allowPrevAnimMove = false;
+			StopMove( MOVE_STATUS_DONE );
+		}
+		physicsObj.SetLinearVelocity( vel );
+	} else if ( move.moveCommand == MOVE_TO_POSITION_DIRECT ) {
+		idVec3 vel = physicsObj.GetLinearVelocity();
+		move.seekPos = move.moveDest;
+		if ( move.speed ) {
+			FlySeekGoal( vel, move.seekPos );
+		}
+		AddFlyBob( vel );
+		AdjustFlySpeed( vel );
+		vel += move.addVelocity;
+		move.addVelocity.Zero();
+		physicsObj.SetLinearVelocity( vel );
+	} else {
 		idVec3 vel = physicsObj.GetLinearVelocity();
 
 		if ( GetMovePos( move.seekPos ) ) {
@@ -2861,9 +3039,10 @@ void idAI::FlyMove( void ) {
 	if ( blockEnt && blockEnt->IsType( idMoveable::GetClassType() ) && blockEnt->GetPhysics()->IsPushable() ) {
 		KickObstacles( viewAxis[ 0 ], move.kickForce, blockEnt );
 	} else if ( moveResult == MM_BLOCKED ) {
-		move.blockTime = gameLocal.time + 500;
 		move.fl.blocked = true;
 	}
+
+	BlockedFailSafe();
 
 	idVec3 org = physicsObj.GetOrigin();
 	if ( oldorigin != org ) {
@@ -2952,8 +3131,15 @@ void idAI::PlaybackMove( void ){
 	if ( blockEnt && blockEnt->IsType( idMoveable::GetClassType() ) && blockEnt->GetPhysics()->IsPushable() ) {
 // RAVEN END
 		KickObstacles( viewAxis[ 0 ], move.kickForce, blockEnt );
-	} else {
+	} else if ( moveResult == MM_BLOCKED ) {
 		move.fl.blocked = true;
+	}
+
+	if ( !mPlayback.IsActive() ) {
+		const moveType_t restoreType = ( move.prePlaybackMoveType == MOVETYPE_PLAYBACK ) ? MOVETYPE_ANIM : move.prePlaybackMoveType;
+		physicsObj.ForceDeltaMove( move.fl.noGravity );
+		physicsObj.UseFlyMove( restoreType == MOVETYPE_FLY );
+		SetMoveType( restoreType );
 	}
 
 	BlockedFailSafe();
@@ -3015,7 +3201,6 @@ idAI::SlideMove
 void idAI::SlideMove( void ) {
 	idVec3				delta;
 	idVec3				goalDelta;
-	float				goalDist;
 	monsterMoveResult_t	moveResult;
 	idVec3				newDest;
 
@@ -3030,16 +3215,22 @@ void idAI::SlideMove( void ) {
 	}
 
 	move.obstacle = NULL;
-	if ( ( move.moveCommand == MOVE_FACE_ENEMY || ForceFaceEnemy() ) && enemy.ent ) {
+	if ( move.moveCommand == MOVE_FACE_ENEMY && enemy.ent ) {
 		TurnToward( enemy.lastKnownPosition );
 		move.seekPos = move.moveDest;
 	} else if ( ( move.moveCommand == MOVE_FACE_ENTITY ) && move.goalEntity.GetEntity() ) {
 		TurnToward( move.goalEntity.GetEntity()->GetPhysics()->GetOrigin() );
 		move.seekPos = move.moveDest;
-	} else if ( GetMovePos( move.seekPos ) ) {
-		CheckObstacleAvoidance( move.seekPos, newDest );
-		TurnToward( newDest );
-		move.seekPos = newDest;
+	} else {
+		if ( GetMovePos( move.seekPos ) ) {
+			CheckObstacleAvoidance( move.seekPos, newDest );
+			move.seekPos = newDest;
+		}
+		if ( ForceFaceEnemy() && enemy.ent ) {
+			TurnToward( enemy.lastKnownPosition );
+		} else {
+			TurnToward( move.seekPos );
+		}
 	}
 
 	// FIXME: this stuff should really move to GetMovePos (Steering)
@@ -3051,14 +3242,6 @@ void idAI::SlideMove( void ) {
 			move.fl.allowAnimMove = true;
 			move.fl.allowPrevAnimMove = false;
 			StopMove( MOVE_STATUS_DONE );
-		}
-	}
-
-	if ( move.moveCommand == MOVE_TO_POSITION ) {
-		goalDelta = move.moveDest - oldorigin;
-		goalDist = goalDelta.LengthFast();
-		if ( goalDist < delta.LengthFast() ) {
-			delta = goalDelta;
 		}
 	}
 
@@ -3174,6 +3357,8 @@ void idAI::AnimMove( void ) {
 					move.seekPos = move.goalPos;
 				}
 				DirectionalTurnToward ( move.seekPos );
+			} else if ( aifl.simpleThink ) {
+				DirectionalTurnToward ( move.seekPos );
 			}
 		}
 	}
@@ -3181,6 +3366,7 @@ void idAI::AnimMove( void ) {
 	Turn();
 
 	goalDelta = move.seekPos - oldorigin;
+	goalDelta.z = 0.0f;
 	goalDist = goalDelta.LengthFast();
 
 	// FIXME: this stuff should really move to GetMovePos (Steering)
@@ -3200,21 +3386,27 @@ void idAI::AnimMove( void ) {
 		GetAnimMoveDelta( oldaxis, viewAxis, delta );
 	} else if ( move.fl.allowPrevAnimMove ) {
 		GetAnimMoveDelta( oldaxis, viewAxis, delta );
-		float speed = delta.LengthFast();
+		float speed = delta.ToVec2().LengthFast();
 		delta = goalDelta;
-		delta.Normalize();
-		delta *= speed;
+		if ( delta.Normalize() > 0.001f ) {
+			delta *= speed;
+		} else {
+			delta.Zero();
+		}
 	} else {
 		delta.Zero();
 	}
 
-	if ( move.moveCommand > NUM_NONMOVING_COMMANDS ) { 
+	if ( move.moveCommand >= NUM_NONMOVING_COMMANDS && move.moveCommand != MOVE_SLIDE_TO_POSITION && move.moveCommand != MOVE_WANDER ) { 
 		//actually *trying* to move to a goal
-		if ( goalDist < delta.LengthFast() ) {
-			delta = goalDelta;
+		if ( goalDist < delta.ToVec2().LengthFast() ) {
+			delta.x = goalDelta.x;
+			delta.y = goalDelta.y;
 		}
 	}
 
+	physicsObj.UseFlyMove( false );
+	physicsObj.UseVelocityMove( false );
 	physicsObj.SetDelta( delta );
 	physicsObj.ForceDeltaMove( move.fl.noGravity );
 
@@ -4279,7 +4471,6 @@ public:
 		//-------------------------------------
 		count = myMove->pathLen-1;
 		for (at=count; at>0; at--) {
-			pathSeek_t& pathPrev	= myMove->path[at+1];
 			pathSeek_t& pathAt		= myMove->path[at];
 			pathSeek_t& pathNext	= myMove->path[at-1];
 			
@@ -4288,7 +4479,7 @@ public:
 			// Smooth The Path One Pass
 			//--------------------------
 			if (pathAt.reach->travelType==TFL_WALK) {
-				const idVec3& walkA = (at==count) ?		(myMove->myPos)		:(pathPrev.seekPos);
+				const idVec3& walkA = (at==count) ?		(myMove->myPos)		:(myMove->path[at+1].seekPos);
 				const idVec3& walkB = (at==0) ?			(myMove->goalPos)	:(pathNext.seekPos);
 
 				isCorner = !XYLineIntersection(edgeA, edgeB, walkA, walkB, smoothedPos);
@@ -4472,6 +4663,8 @@ public:
 		const idVec3&		stop	= GetSeekPosition(reach, vertexNum);
 
 
+		float obstaclePenalty = 0.0f;
+
 		// Test For Any Obstacles In The Way
 		//-----------------------------------
 		const aasArea_t*	area	= &myAAS->GetFile()->GetArea((from)?(from->reach->toAreaNum):(myMove->myArea));
@@ -4488,13 +4681,13 @@ public:
 			if (obstacleFinder.contact.obstacle->windings[0/*CDR_TODO: Get myAASNum*/].PointInside(stop)) {
 				return 0.0f;
 			}
-			distance += 128.0f;
+			obstaclePenalty = 128.0f;
 		}
 
 
 		// Compute Standard Distance
 		//---------------------------
-		distance = start.Dist(stop); 
+		distance = start.Dist(stop) + obstaclePenalty; 
 		if (from) {
 			distance += from->travelCost + from->reach->travelTime;
 		}
@@ -4537,6 +4730,8 @@ public:
 		// Reopen Any Nodes That Were Closed
 		//-----------------------------------
 		if (visit && visit->closed) {
+			visit->from			= from;
+			visit->travelCost	= travelCost;
 			Open(visit);
 
 		// Otherwise, If The Node Is Already In The Open List, Just Change The Cost And Mark The List For Resorting
@@ -4850,12 +5045,19 @@ void idAI::RVMasterMove( void ) {
 
 
 
+	if ( !aas || !aas->GetFile() ) {
+		return;
+	}
+
 	// Update My Position And Area
 	//-----------------------------
-	if (move.myArea==0 || move.myPos.Dist2XY(myPos)>20.0f) {
+	if (move.myArea==0 || move.myPos.Dist2XY(myPos)>9.0f) {
 		move.myPos			= myPos;
 		move.myArea			= PointReachableAreaNum(move.myPos);
 		myPosMoved			= true;
+	}
+	if ( move.myArea <= 0 ) {
+		return;
 	}
 	aasArea_t*					myArea		= &aas->GetFile()->GetArea(move.myArea);
 
@@ -4995,7 +5197,7 @@ void idAI::RVMasterMove( void ) {
 					//-----------------------------------------
 					if (!tr.v2Valid || bounds.areas[tr.v2]!=myArea) {
 						vertex	= tr.v1;
-					} else if (!tr.v1Valid || bounds.areas[tr.v2]!=myArea) {
+					} else if (!tr.v1Valid || bounds.areas[tr.v1]!=myArea) {
 						vertex	= tr.v2;
 					} else {
 						// CDRTODO: Record clockwise / counter clockwise and only test this once.

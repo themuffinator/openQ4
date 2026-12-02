@@ -204,7 +204,7 @@ bool rvMonsterStroggMarine::CheckAction_JumpBack ( rvAIAction* action, int animN
 	}
 
 	// Can we actually move backwards?
-	if ( !TestAnimMove ( animNum ) ) {
+	if ( animNum != -1 && !TestAnimMove ( animNum ) ) {
 		return false;
 	}
 	return true;
@@ -220,9 +220,12 @@ bool rvMonsterStroggMarine::CheckAction_EvadeLeft ( rvAIAction* action, int anim
 		if( combat.shotAtAngle >= 0 || gameLocal.time - combat.shotAtTime > 100 ) {
 			return false;
 		}
+	} else if ( gameLocal.random.RandomInt( 2 ) == 0 ) {
+		// Split pain-triggered evades evenly between left and right
+		return false;
 	}
 	// TODO: dont evade unless it was coming from directly in front of us
-	if ( !TestAnimMove ( animNum ) ) {
+	if ( animNum != -1 && !TestAnimMove ( animNum ) ) {
 		return false;
 	}
 	return true;
@@ -240,7 +243,7 @@ bool rvMonsterStroggMarine::CheckAction_EvadeRight ( rvAIAction* action, int ani
 		}
 	}
 	// TODO: Dont eveade unless it was coming from directly in front of us
-	if ( !TestAnimMove ( animNum ) ) {
+	if ( animNum != -1 && !TestAnimMove ( animNum ) ) {
 		return false;
 	}
 	return true;
@@ -336,10 +339,10 @@ rvMonsterStroggMarine::CheckAction_RollAttack
 */
 bool rvMonsterStroggMarine::CheckAction_RollAttack ( rvAIAction* action, int animNum )
 {
-	if ( !enemy.ent || !enemy.fl.inFov || !enemy.fl.visible ) {
+	if ( !enemy.ent || !enemy.fl.inFov || !enemy.fl.visible || HordeRangedFireBlocked() ) {
 		return false;
 	}
-	if ( !TestAnimMove ( animNum ) ) {
+	if ( animNum != -1 && !TestAnimMove ( animNum ) ) {
 		return false;
 	}
 	return true;
@@ -459,15 +462,15 @@ stateResult_t rvMonsterStroggMarine::State_Torso_RollAttack ( const stateParms_t
 			
 		// Wait for roll animation to finish
 		case TORSO_ROLLATTACK_FACE:
-			if ( AnimDone ( ANIMCHANNEL_LEGS, 6 ) ) {
+			if ( AnimDone ( ANIMCHANNEL_TORSO, 6 ) ) {
 				return SRESULT_STAGE ( TORSO_ROLLATTACK_FIRE );
 			}
 			return SRESULT_WAIT;
 	
 		// Play fire animation
 		case TORSO_ROLLATTACK_FIRE:
-			if ( !enemy.ent || !enemy.fl.visible )
-			{//whoops! rolled out of LOS
+			if ( !enemy.ent || !enemy.fl.visible || HordeRangedFireBlocked() )
+			{//whoops! rolled out of LOS or behind an ally
 				return SRESULT_DONE;			
 			}
 			if ( enemy.fl.inFov )
@@ -495,7 +498,7 @@ rvMonsterStroggMarine::CalculateShots
 */
 void rvMonsterStroggMarine::CalculateShots ( void ) {
 	// Random number of shots ( scale by aggression range)
-	shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+	shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 	
 	// Update the firing animation playback rate
 	/*
@@ -565,7 +568,7 @@ stateResult_t rvMonsterStroggMarine::State_Torso_RangedAttack ( const stateParms
 			// When the shoot animation is done either play another shot animation
 			// or finish up with post_shooting
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( shots <= 0 ) {
+				if ( shots <= 0 || !enemy.ent || !enemy.fl.visible || HordeRangedFireBlocked() ) {
 					return SRESULT_STAGE ( STAGE_END );
 				}
 				// If our enemy is no longer in our fov we can stop shooting
@@ -611,6 +614,9 @@ stateResult_t rvMonsterStroggMarine::State_Torso_MovingRangedAttack ( const stat
 			return SRESULT_STAGE ( STAGE_SHOOT );
 			
 		case STAGE_SHOOT:
+			if ( !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+				return SRESULT_DONE;
+			}
 			shots--;
 			shotsFired++;
 			nextShootTime = gameLocal.GetTime() + attackRate;
@@ -642,7 +648,7 @@ stateResult_t rvMonsterStroggMarine::State_Torso_MovingRangedAttack ( const stat
 			// When the shoot animation is done either play another shot animation
 			// or finish up with post_shooting
 			if ( gameLocal.GetTime() >= nextShootTime ) {
-				if ( shots <= 0 || (!enemy.fl.inFov && shotsFired >= minShots) || !move.fl.running || !move.fl.moving ) {
+				if ( shots <= 0 || !enemy.ent || !enemy.fl.visible || HordeRangedFireBlocked() || (!enemy.fl.inFov && shotsFired >= minShots) || !move.fl.running || !move.fl.moving ) {
 					return SRESULT_DONE;
 				}
 				return SRESULT_STAGE ( STAGE_SHOOT);
@@ -729,7 +735,8 @@ stateResult_t rvMonsterStroggMarine::State_Torso_SprayAttack ( const stateParms_
 		case STAGE_END:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
 				bool curEnemyMovingRight = EnemyMovingToRight();
-				if ( sweepCount < 3 
+				if ( sweepCount < 3
+					&& enemy.ent && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked()
 					&& (!gameLocal.random.RandomInt(2) 
 						|| (spraySideRight && !curEnemyMovingRight) 
 						|| (!spraySideRight && curEnemyMovingRight)) )

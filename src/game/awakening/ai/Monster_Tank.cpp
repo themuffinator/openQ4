@@ -124,6 +124,10 @@ void riMonsterTank::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( launcherHealth );
 	savefile->ReadInt( chestHealth );
 	savefile->ReadBool( launcherSmoking );
+
+	if ( launcherSmoking && launcherHealth > 0 ) {
+		PlayEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ), animator.GetJointHandle( "launcher_break" ), true );
+	}
 }
 
 /*
@@ -155,26 +159,22 @@ The launcher and chest take hits in the tank's place.
 int riMonsterTank::GetDamageForLocation( int damage, int location ) {
 	const char *group = GetDamageGroup( location );
 
-	if ( idStr::Icmp( group, "launcher" ) == 0 ) {
-		if ( launcherHealth > 0 ) {
-			launcherHealth -= damage;
-			if ( launcherHealth <= 0 ) {
-				DestroyLauncher();
-			} else if ( launcherHealth < TANK_LAUNCHER_SMOKE_HEALTH && !launcherSmoking ) {
-				PlayEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ), animator.GetJointHandle( "launcher_break" ), true );
-				spawnArgs.SetFloat( "attack_rocket_accuracy", TANK_DAMAGED_ROCKET_ACCURACY );
-				launcherSmoking = true;
-			}
+	if ( launcherHealth > 0 && idStr::Icmp( group, "launcher" ) == 0 ) {
+		launcherHealth -= damage;
+		if ( launcherHealth <= 0 ) {
+			DestroyLauncher();
+		} else if ( launcherHealth < TANK_LAUNCHER_SMOKE_HEALTH && !launcherSmoking ) {
+			PlayEffect( EffectKey( "fx_launchersmoke", "fx_railgun_burn" ), animator.GetJointHandle( "launcher_break" ), true );
+			spawnArgs.SetFloat( "attack_rocket_accuracy", TANK_DAMAGED_ROCKET_ACCURACY );
+			launcherSmoking = true;
 		}
 		return 0;
 	}
 
-	if ( idStr::Icmp( group, "chest" ) == 0 ) {
-		if ( chestHealth > 0 ) {
-			chestHealth -= damage;
-			if ( chestHealth <= 0 ) {
-				DestroyChest();
-			}
+	if ( chestHealth > 0 && idStr::Icmp( group, "chest" ) == 0 ) {
+		chestHealth -= damage;
+		if ( chestHealth <= 0 ) {
+			DestroyChest();
 		}
 		return 0;
 	}

@@ -197,9 +197,13 @@ rvMonsterStroggHover::~rvMonsterStroggHover
 ================
 */
 rvMonsterStroggHover::~rvMonsterStroggHover ( ) {
-	if ( lightHandle != -1 ) {
+	if ( lightHandle != -1 && gameRenderWorld ) {
 		gameRenderWorld->FreeLightDef( lightHandle );
 		lightHandle = -1;
+	}
+	if ( marker.GetEntity() ) {
+		marker.GetEntity()->PostEventMS( &EV_Remove, 0 );
+		marker = NULL;
 	}
 }
 
@@ -257,8 +261,8 @@ void rvMonsterStroggHover::StartHeadlight( void )
 {
 	if ( jointHeadlight != INVALID_JOINT )
 	{
-		lightHandle = -1;
-		if ( cvarSystem->GetCVarInteger( "com_machineSpec"	) > 1 && spawnArgs.GetString("mtr_light") ) {
+		StopHeadlight();
+		if ( gameRenderWorld && cvarSystem->GetCVarInteger( "com_machineSpec"	) > 1 && spawnArgs.GetString("mtr_light") ) {
 			idVec3		color;
 			//const char* temp;
 
@@ -314,7 +318,9 @@ void rvMonsterStroggHover::StartHeadlight( void )
 void rvMonsterStroggHover::StopHeadlight( void )
 {
 	if ( lightHandle != -1 ) {
-		gameRenderWorld->FreeLightDef ( lightHandle );
+		if ( gameRenderWorld ) {
+			gameRenderWorld->FreeLightDef ( lightHandle );
+		}
 		lightHandle = -1;
 	}
 	memset ( &renderLight, 0, sizeof(renderLight) );
@@ -454,7 +460,7 @@ void rvMonsterStroggHover::Think ( void ) {
 	if ( !aifl.dead )
 	{
 		// If thinking we should play an effect on the ground under us
-		if ( !fl.hidden && !fl.isDormant && (thinkFlags & TH_THINK ) && !aifl.dead ) {
+		if ( jointDust != INVALID_JOINT && !fl.hidden && !fl.isDormant && (thinkFlags & TH_THINK ) && !aifl.dead ) {
 			trace_t tr;
 			idVec3	origin;
 			idMat3	axis;
@@ -501,8 +507,10 @@ void rvMonsterStroggHover::Think ( void ) {
 			{
 				if ( GetEnemy() )
 				{
-					if ( DistanceTo( GetEnemy() ) > 2000.0f 
-						|| (GetEnemy()->GetPhysics()->GetLinearVelocity()*(GetEnemy()->GetPhysics()->GetOrigin()-GetPhysics()->GetOrigin())) > 1000.0f )
+					idVec3 toEnemy = GetEnemy()->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin();
+					const float enemyDist = toEnemy.Normalize();
+					if ( enemyDist > 2000.0f 
+						|| ( GetEnemy()->GetPhysics()->GetLinearVelocity() * toEnemy ) > 150.0f )
 					{//enemy is far away or moving away from us at a pretty decent speed
 						TryStartPursuit();
 					}
@@ -755,6 +763,12 @@ void rvMonsterStroggHover::OnDeath ( void ) {
 		}
 	}
 
+	// Remove pursuit marker so it doesn't leak
+	if ( marker.GetEntity() ) {
+		marker.GetEntity()->PostEventMS( &EV_Remove, 0 );
+		marker = NULL;
+	}
+
 	idAI::OnDeath ( );
 }
 
@@ -853,7 +867,9 @@ bool rvMonsterStroggHover::CheckAction_BombAttack ( rvAIAction* action, int anim
 		return false;
 	}
 	*/
-	if ( GetEnemy()->GetPhysics()->GetLinearVelocity()*(GetPhysics()->GetOrigin()-GetEnemy()->GetPhysics()->GetOrigin()) >= 250.0f ) {
+	idVec3 toMe = GetPhysics()->GetOrigin() - GetEnemy()->GetPhysics()->GetOrigin();
+	toMe.Normalize();
+	if ( ( GetEnemy()->GetPhysics()->GetLinearVelocity() * toMe ) >= 100.0f ) {
 		//enemy is moving toward me, drop 'em!
 		return true;
 	}
@@ -996,17 +1012,21 @@ stateResult_t rvMonsterStroggHover::State_Torso_MGunAttack ( const stateParms_t&
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
-			shots = gameLocal.random.RandomInt ( mGunMaxShots-mGunMinShots ) + mGunMinShots;
+			shots = Max( 1, gameLocal.random.RandomInt( Max( 0, mGunMaxShots - mGunMinShots ) + 1 ) + mGunMinShots );
 			return SRESULT_STAGE ( STAGE_LOOP );
 			
 		case STAGE_LOOP:
+			if ( !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+				ForceTacticalUpdate();
+				return SRESULT_DONE;
+			}
 			DoNamedAttack( "mgun", jointMGun );
 			nextMGunFireTime = gameLocal.GetTime() + mGunFireRate;
 			return SRESULT_STAGE ( STAGE_WAITLOOP );
 		
 		case STAGE_WAITLOOP:
 			if ( nextMGunFireTime <= gameLocal.GetTime() ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					ForceTacticalUpdate();
 					return SRESULT_DONE;
 				}
@@ -1030,17 +1050,21 @@ stateResult_t rvMonsterStroggHover::State_Torso_MissileAttack ( const stateParms
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT:
-			shots = gameLocal.random.RandomInt ( missileMaxShots-missileMinShots ) + missileMinShots;
+			shots = Max( 1, gameLocal.random.RandomInt( Max( 0, missileMaxShots - missileMinShots ) + 1 ) + missileMinShots );
 			return SRESULT_STAGE ( STAGE_LOOP );
 			
 		case STAGE_LOOP:
+			if ( numMissileJoints <= 0 || !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+				ForceTacticalUpdate();
+				return SRESULT_DONE;
+			}
 			DoNamedAttack( "missile", jointMissile[gameLocal.random.RandomInt(numMissileJoints)] );
 			nextMissileFireTime = gameLocal.GetTime() + missileFireRate;
 			return SRESULT_STAGE ( STAGE_WAITLOOP );
 		
 		case STAGE_WAITLOOP:
 			if ( nextMissileFireTime <= gameLocal.GetTime() ) {
-				if ( --shots <= 0 || enemy.range < (actionMissileAttack.minRange*0.75f) ) {
+				if ( --shots <= 0 || !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() || enemy.range < (actionMissileAttack.minRange*0.75f) ) {
 					//out of shots or enemy too close to safely keep launching rockets at
 					ForceTacticalUpdate();
 					return SRESULT_DONE;
@@ -1072,7 +1096,7 @@ stateResult_t rvMonsterStroggHover::State_Torso_BombAttack ( const stateParms_t&
 	switch ( parms.stage ) {
 		case STAGE_INIT:
 			move.fly_offset = 800;//go up!
-			shots = gameLocal.random.RandomInt ( bombMaxShots-bombMinShots ) + bombMinShots;
+			shots = Max( 1, gameLocal.random.RandomInt( Max( 0, bombMaxShots - bombMinShots ) + 1 ) + bombMinShots );
 			if ( GetEnemy() ) {
 				//if I'm not above him, give me a quick boost first
 				float zDiff = GetPhysics()->GetOrigin().z-GetEnemy()->GetPhysics()->GetOrigin().z;
@@ -1100,13 +1124,18 @@ stateResult_t rvMonsterStroggHover::State_Torso_BombAttack ( const stateParms_t&
 			return SRESULT_STAGE ( STAGE_LOOP );
 			
 		case STAGE_LOOP:
+			if ( !enemy.ent || !enemy.fl.visible ) {
+				move.fly_offset = spawnArgs.GetFloat("fly_offset","250");
+				ForceTacticalUpdate();
+				return SRESULT_DONE;
+			}
 			DoNamedAttack( "bomb", jointBomb );
 			nextBombFireTime = gameLocal.GetTime() + bombFireRate;
 			return SRESULT_STAGE ( STAGE_WAITLOOP );
 		
 		case STAGE_WAITLOOP:
 			if ( nextBombFireTime <= gameLocal.GetTime() ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !enemy.fl.visible ) {
 					move.fly_offset = spawnArgs.GetFloat("fly_offset","250");
 					ForceTacticalUpdate();
 					return SRESULT_DONE;
@@ -1219,6 +1248,19 @@ stateResult_t rvMonsterStroggHover::State_Torso_Strafe ( const stateParms_t& par
 
 stateResult_t rvMonsterStroggHover::State_Torso_CircleStrafe ( const stateParms_t& parms ) {
 	circleStrafing = true;
+	strafeTime = gameLocal.GetTime() + 8000;
+	const idVec3 start = GetPhysics()->GetOrigin();
+	trace_t trLeft, trRight;
+	gameLocal.TracePoint( this, trLeft, start, start + viewAxis[1] * 192.0f, MASK_MONSTERSOLID, this );
+	gameLocal.TracePoint( this, trRight, start, start - viewAxis[1] * 192.0f, MASK_MONSTERSOLID, this );
+	if ( trRight.fraction > trLeft.fraction + 0.1f ) {
+		strafeRight = true;
+	} else if ( trLeft.fraction > trRight.fraction + 0.1f ) {
+		strafeRight = false;
+	} else {
+		strafeRight = ( gameLocal.random.RandomFloat() > 0.5f );
+	}
+	SetState( "State_CircleStrafe" );
 	return SRESULT_DONE;
 }
 
@@ -1304,7 +1346,7 @@ void rvMonsterStroggHover::Pursue ( void )
 			bool breakOff = false;
 			if ( move.fl.done )
 			{//even once get there, hold that position for a while...
-				if ( holdPosTime && holdPosTime > gameLocal.GetTime() )
+				if ( holdPosTime && holdPosTime <= gameLocal.GetTime() )
 				{//held this position long enough
 					breakOff = true;
 				}
@@ -1347,6 +1389,11 @@ stateResult_t rvMonsterStroggHover::State_Pursue ( const stateParms_t& parms ) {
 
 void rvMonsterStroggHover::CircleStrafe ( void )
 {
+	if ( !strafeTime )
+	{
+		strafeTime = gameLocal.GetTime() + 8000;
+		strafeRight = (gameLocal.random.RandomFloat()>0.5f);
+	}
 	if ( !GetEnemy() || strafeTime < gameLocal.GetTime() || !enemy.fl.visible || !enemy.fl.inFov )
 	{
 		//FIXME: also stop if I bump into something
@@ -1354,12 +1401,6 @@ void rvMonsterStroggHover::CircleStrafe ( void )
 		strafeTime = 0;
 		SetState( "State_Combat" );
 		return;
-	}
-	if ( !strafeTime )
-	{
-		strafeTime = gameLocal.GetTime() + 8000;
-		//FIXME: try to see which side it clear?
-		strafeRight = (gameLocal.random.RandomFloat()>0.5f);
 	}
 
 	idVec3 vel = GetPhysics()->GetLinearVelocity();

@@ -113,9 +113,11 @@ bool rvMonsterBerserker::CheckAction_ChargeAttack ( rvAIAction* action, int anim
 	if ( !enemy.ent || !enemy.fl.inFov ) {
 		return false;
 	}
-	if ( GetEnemy() && GetEnemy()->GetPhysics()->GetOrigin().z > GetPhysics()->GetOrigin().z + 24.0f )
-	{//this is a ground attack and enemy is above me, so don't even try it, stupid!
-		return false;
+	if ( GetEnemy() ) {
+		const float dz = GetEnemy()->GetPhysics()->GetOrigin().z - GetPhysics()->GetOrigin().z;
+		if ( dz > 24.0f || dz < -48.0f ) {//this is a ground attack and enemy is too far above/below me
+			return false;
+		}
 	}
 	if ( !IsEnemyRecentlyVisible ( ) || enemy.ent->DistanceTo ( enemy.lastKnownPosition ) > 128.0f ) {
 		return false;
@@ -140,7 +142,7 @@ bool rvMonsterBerserker::Berz_CanHitEnemyFromAnim( int animNum ) {
 	idEntity*	enemyEnt;
 
 	// Need an enemy.
-	if ( !enemy.ent ) {
+	if ( !enemy.ent || animNum < 0 || animNum >= attackAnimInfo.Num() ) {
 		return false;
 	}
 
@@ -158,9 +160,13 @@ bool rvMonsterBerserker::Berz_CanHitEnemyFromAnim( int animNum ) {
   	dir = enemy.lastVisibleChestPosition - org;
   	physicsObj.GetGravityAxis().ProjectVector( dir, local_dir );
   	local_dir.z = 0.0f;
-  	local_dir.ToVec2().Normalize();
-  	axis = local_dir.ToMat3();
-  	from = org + attackAnimInfo[ animNum ].attackOffset * axis;
+	if ( local_dir.LengthSqr() > 1e-4f ) {
+		local_dir.ToVec2().Normalize();
+		axis = local_dir.ToMat3();
+		from = org + attackAnimInfo[ animNum ].attackOffset * axis;
+	} else {
+		from = GetEyePosition();
+	}
 
 	return CanSeeFrom ( from, enemy.lastVisibleEyePosition, true );
 }
@@ -215,6 +221,7 @@ bool rvMonsterBerserker::CheckActions ( void ) {
 		standingMeleeNoAttackTime = 0;
 		return true;
 	} else {
+		bool allowRangedFallback = ( combat.tacticalCurrent != AITACTICAL_MELEE );
 		if ( actionMeleeAttack.status != rvAIAction::STATUS_FAIL_TIMER
 			&& actionMeleeAttack.status != rvAIAction::STATUS_FAIL_EXTERNALTIMER
 			&& actionMeleeAttack.status != rvAIAction::STATUS_FAIL_CHANCE )
@@ -228,15 +235,16 @@ bool rvMonsterBerserker::CheckActions ( void ) {
 				}
 				else if ( standingMeleeNoAttackTime + 2500 < gameLocal.GetTime() )
 				{//we've been standing still and not attacking for at least 2.5 seconds, fall back to ranged attack
-					actionRangedAttack.fl.disabled = false;
+					allowRangedFallback = true;
 				}
 			}
 		}
 		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
 		// teammates, fire ranged attacks while flanking around the front rank.
 		if ( HordeCanUseRangedFallback() ) {
-			actionRangedAttack.fl.disabled = false;
+			allowRangedFallback = true;
 		}
+		actionRangedAttack.fl.disabled = !allowRangedFallback;
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&rvMonsterBerserker::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;
 		}
@@ -377,7 +385,7 @@ stateResult_t rvMonsterBerserker::State_Torso_ChargeAttack ( const stateParms_t&
 			
 		// Wait for charge attack animation to finish
 		case TORSO_CHARGEATTACK_WAIT:
-			if ( AnimDone ( ANIMCHANNEL_LEGS, 0 ) ) {
+			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
 				return SRESULT_STAGE ( TORSO_CHARGEATTACK_RECOVER );
 			}
 			return SRESULT_WAIT;

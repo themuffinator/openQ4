@@ -755,6 +755,12 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		}
 	} else if ( IsHidden() && !dead ) {
 		idEntity::Show();
+		physicsObj.SetContents( spawnArgs.GetBool( "big_monster" )
+			? 0
+			: ( use_combat_bbox ? ( CONTENTS_BODY | CONTENTS_SOLID ) : CONTENTS_BODY ) );
+		if ( physicsObj.GetClipModel() ) {
+			physicsObj.GetClipModel()->Link( this, 0, physicsObj.GetOrigin(), physicsObj.GetAxis() );
+		}
 		if ( !netAmbientActive && spawnArgs.GetString( "snd_ambient", "" )[ 0 ] != '\0' ) {
 			StartSound( "snd_ambient", SND_CHANNEL_AMBIENT, 0, false, NULL );
 			netAmbientActive = true;

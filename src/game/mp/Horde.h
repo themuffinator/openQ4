@@ -203,6 +203,7 @@ private:
 		int					flankSign;		// +1 or -1; flipped on stall/nudge
 		int					lastRetargetTime;
 		int					lastTrackTime;
+		int					lastRecoveryAttemptTime;
 		int					crowdBlockedMsec;
 	};
 
@@ -281,7 +282,7 @@ private:
 	enum {
 		HORDE_LINK_JUMPPAD,
 		HORDE_LINK_TELEPORTER,
-		HORDE_LINK_MAX_AAS = 4,
+		HORDE_LINK_MAX_AAS = 8,
 		HORDE_MAX_SPOTS = 128,
 		HORDE_BOSS_HISTORY_MAX = 4
 	};
@@ -292,6 +293,7 @@ private:
 		idVec3				exit;			// where it comes down or out
 		float				cost;			// AAS travel time for the trip itself
 		idAAS *				aas[ HORDE_LINK_MAX_AAS ];
+		bool				flying[ HORDE_LINK_MAX_AAS ];
 		int					entryArea[ HORDE_LINK_MAX_AAS ];
 		int					exitArea[ HORDE_LINK_MAX_AAS ];
 		int					numAas;
@@ -346,6 +348,7 @@ private:
 	int						lofRepositions;		// ranged monsters that shifted out of an ally-blocked lane
 	int						routeDeferred;		// periodic retargets deferred to next frame by query budget
 	int						spawnedThisWave;
+	int						spawnSerial;		// monotonic suffix for unique spawned entity names
 	int						engagedThisWave;
 	int						engageMsecSum;
 	bool					testSpotChosen;

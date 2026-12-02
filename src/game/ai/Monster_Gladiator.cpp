@@ -86,6 +86,16 @@ private:
 CLASS_DECLARATION( idAI, rvMonsterGladiator )
 END_CLASS
 
+static bool GladiatorAnimMatches( const char *curName, const char *baseName ) {
+	if ( !curName || !baseName ) {
+		return false;
+	}
+	if ( !idStr::Icmp( curName, baseName ) ) {
+		return true;
+	}
+	return !idStr::Icmpn( curName, "shield_", 7 ) && !idStr::Icmp( curName + 7, baseName );
+}
+
 /*
 ================
 rvMonsterGladiator::rvMonsterGladiator
@@ -93,6 +103,7 @@ rvMonsterGladiator::rvMonsterGladiator
 */
 rvMonsterGladiator::rvMonsterGladiator ( ) {
 	usingShield = false;
+	nextTurnTime = 0;
 }
 
 void rvMonsterGladiator::InitSpawnArgsVariables ( void )
@@ -161,11 +172,9 @@ bool rvMonsterGladiator::CheckActions ( void ) {
 
 	// Limited actions with shield out
 	if ( usingShield ) {
-		if ( railgunHealth > 0 && PerformAction ( &actionRailgunAttack, (checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerSpecialAttack ) ) {
-			return true;
-		}
 		if ( move.moveCommand == MOVE_TO_ENEMY
-			&& move.fl.moving )
+			&& move.fl.moving
+			&& enemy.ent && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() )
 		{//advancing on enemy with shield up
 			if ( gameLocal.GetTime() - lastShotTime > 1500 )
 			{//been at least a second since the last time we fired while moving
@@ -329,7 +338,11 @@ void rvMonsterGladiator::DestroyRailgun ( void ) {
 	gameLocal.PlayEffect ( spawnArgs, "fx_railgun_explode", origin, axis );	
 	PlayEffect ( "fx_railgun_burn", joint, true );
 	
-	GetAFPhysics()->GetBody ( "b_railgun" )->SetClipMask ( 0 );
+	if ( idPhysics_AF *afPhys = GetAFPhysics() ) {
+		if ( idAFBody *railgunBody = afPhys->GetBody( "b_railgun" ) ) {
+			railgunBody->SetClipMask( 0 );
+		}
+	}
 	
 	pain.takenThisFrame = pain.threshold;
 	pain.lastTakenTime = gameLocal.time;
@@ -450,14 +463,12 @@ rvMonsterGladiator::GetDamageForLocation
 =====================
 */
 int rvMonsterGladiator::GetDamageForLocation( int damage, int location ) {
-	// If the gun was hit only do damage to it
-	if ( idStr::Icmp ( GetDamageGroup ( location ), "gun" ) == 0 ) {
+	// If the gun was hit only do damage to it while it is still intact
+	if ( railgunHealth > 0 && idStr::Icmp ( GetDamageGroup ( location ), "gun" ) == 0 ) {
 //		pain.takenThisFrame = damage;
-		if ( railgunHealth > 0 ){
-			railgunHealth -= damage;
-			if ( railgunHealth <= 0 ) {
-				DestroyRailgun ( );
-			}
+		railgunHealth -= damage;
+		if ( railgunHealth <= 0 ) {
+			DestroyRailgun ( );
 		}
 		return 0;
 	}
@@ -660,7 +671,7 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldStart ( const stateParms_t& 
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 )
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "shield_end" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "start" ) ) {//anim changed
 				SetShaderParm ( 6, 0 );
 				PostAnimState ( ANIMCHANNEL_TORSO, "Torso_Idle", 0 );
 				PostAnimState ( ANIMCHANNEL_LEGS, "Legs_Idle", 0 );
@@ -690,7 +701,7 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldEnd ( const stateParms_t& pa
 		case STAGE_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 2 ) //anim done
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "shield_end" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "end" ) ) {//anim changed
 				HideShield ( 2000 );
 				actionRailgunAttack.timer.Reset( actionTime );
 				actionMeleeAttack.timer.Reset( actionTime );
@@ -722,13 +733,13 @@ stateResult_t rvMonsterGladiator::State_Torso_BlasterAttack ( const stateParms_t
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "blaster_start", parms.blendFrames );
 			//shots = 4;
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_WAITSTART );
 			
 		case STAGE_WAITSTART:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 )
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_start" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_start" ) ) {//anim changed
 				return SRESULT_STAGE ( STAGE_LOOP );
 			}
 			return SRESULT_WAIT;
@@ -740,8 +751,8 @@ stateResult_t rvMonsterGladiator::State_Torso_BlasterAttack ( const stateParms_t
 		case STAGE_WAITLOOP:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 )
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_loop" ) ) {//anim changed
-				if ( --shots <= 0 || !enemy.fl.inFov || aifl.damage ) {
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_loop" ) ) {//anim changed
+				if ( --shots <= 0 || !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() || aifl.damage ) {
 					PlayAnim ( ANIMCHANNEL_TORSO, "blaster_end", 0 );
 					return SRESULT_STAGE ( STAGE_WAITEND );
 				}
@@ -752,7 +763,7 @@ stateResult_t rvMonsterGladiator::State_Torso_BlasterAttack ( const stateParms_t
 		case STAGE_WAITEND:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 4 )
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_loop" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "blaster_end" ) ) {//anim changed
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;				
@@ -815,7 +826,7 @@ stateResult_t rvMonsterGladiator::State_Torso_TurnRight90 ( const stateParms_t& 
 			if ( move.fl.moving 
 				|| AnimDone ( ANIMCHANNEL_TORSO, 0 ) 
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "turn_right" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "turn_right" ) ) {//anim changed
 				AnimTurn ( 0, true );
 				nextTurnTime = gameLocal.time + 250;
 				return SRESULT_DONE;
@@ -846,7 +857,7 @@ stateResult_t rvMonsterGladiator::State_Torso_TurnLeft90 ( const stateParms_t& p
 			if ( move.fl.moving 
 				|| AnimDone ( ANIMCHANNEL_TORSO, 0 ) 
 				|| animator.CurrentAnim( ANIMCHANNEL_TORSO )->GetEndTime() < 0//anim somehow cycled?!!!
-				|| idStr::Icmp( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "turn_left" ) ) {//anim changed
+				|| !GladiatorAnimMatches( animator.CurrentAnim( ANIMCHANNEL_TORSO )->AnimName(), "turn_left" ) ) {//anim changed
 				AnimTurn ( 0, true );
 				nextTurnTime = gameLocal.time + 250;
 				return SRESULT_DONE;
@@ -869,14 +880,18 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldFire ( const stateParms_t& p
 	};
 	switch ( parms.stage ) {
 		case STAGE_INIT: 
-			if ( !enemy.ent ) {
+			if ( !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 				return SRESULT_DONE;	
 			}
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			PlayCycle( ANIMCHANNEL_TORSO, "walk_aim", 1 );
 			return SRESULT_STAGE ( STAGE_ATTACK );
 		
 		case STAGE_ATTACK: 
+			if ( !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
+				PlayCycle( ANIMCHANNEL_TORSO, "walk", 1 );
+				return SRESULT_DONE;
+			}
 			Attack( "blaster", animator.GetJointHandle( "lft_wrist_jt"), GetEnemy() );
 			PlayEffect( "fx_blaster_flash", animator.GetJointHandle("lft_wrist_jt") );
 			lastShotTime = gameLocal.GetTime();
@@ -889,7 +904,7 @@ stateResult_t rvMonsterGladiator::State_Torso_ShieldFire ( const stateParms_t& p
 			}
 			if ( (gameLocal.GetTime()-lastShotTime) >= 250 ) {
 				shots--;
-				if ( GetEnemy() && shots > 0 )
+				if ( GetEnemy() && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() && shots > 0 )
 				{
 					return SRESULT_STAGE ( STAGE_ATTACK );
 				}

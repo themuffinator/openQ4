@@ -422,7 +422,11 @@ void rvAITrigger::Think ( void ) {
 	}
 	
 	// If result is true then we should fire our trigger now
-	if ( count >= (int) ((float)testAI.Num()*percent) ) {
+	if ( testAI.Num() == 0 && !conditionDead ) {
+		return;
+	}
+	const int needed = ( percent > 0.0f ) ? Max( 1, (int)idMath::Ceil( (float)testAI.Num() * percent ) ) : 0;
+	if ( count >= needed ) {
 		ActivateTargets ( this );
 		
 		// If only triggering once just remove ourselves now
@@ -537,11 +541,11 @@ void rvAITether::InitNonPersistentSpawnArgs ( void ) {
 
 	// Check for both being set
 	if ( tfl.forceRun && tfl.forceWalk ) {
-		gameLocal.Warning ( "both forceRun and forceWalk were specified for tether '%s', forceRun will take precedence" );
+		gameLocal.Warning ( "both forceRun and forceWalk were specified for tether '%s', forceRun will take precedence", GetName() );
 		tfl.forceWalk = false;
 	}
 	if ( tfl.becomeAggressive && tfl.becomePassive ) {
-		gameLocal.Warning ( "both becomePassive and becomeAggressive were specified for tether '%s', becomeAggressive will take precedence" );
+		gameLocal.Warning ( "both becomePassive and becomeAggressive were specified for tether '%s', becomeAggressive will take precedence", GetName() );
 		tfl.becomePassive = false;
 	}
 }
@@ -656,11 +660,15 @@ rvAITether::FindGoal
 ================
 */
 bool rvAITether::FindGoal ( idAI* ai, aasGoal_t& goal ) {
+	if ( !ai || !ai->aas ) {
+		return false;
+	}
 	rvAASFindGoalForTether findGoal ( ai, this );
+	const idVec3 &aiOrigin = ai->GetPhysics()->GetOrigin();
 	if ( !ai->aas->FindNearestGoal( goal, 
-								ai->PointReachableAreaNum( ai->GetPhysics()->GetOrigin() ), 
-								ai->GetPhysics()->GetOrigin(), 
-								GetPhysics()->GetOrigin(), 
+								ai->PointReachableAreaNum( aiOrigin ), 
+								aiOrigin, 
+								aiOrigin, 
 								ai->move.travelFlags, 
 								0.0f, 0.0f,
 								NULL, 0, findGoal ) ) {
@@ -714,8 +722,10 @@ void rvAITether::DebugDraw ( void ) {
 	const idBounds& bounds = GetPhysics()->GetAbsBounds();
 	gameRenderWorld->DebugBounds ( colorYellow, bounds.Expand ( 8.0f ) );
 	gameRenderWorld->DebugArrow ( colorWhite, bounds.GetCenter(), bounds.GetCenter() + GetPhysics()->GetAxis()[0] * 16.0f, 8.0f );
-	gameRenderWorld->DrawText( name.c_str(), bounds.GetCenter(), 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );
-	gameRenderWorld->DrawText( va( "#%d", entityNumber ), bounds.GetCenter() - GetPhysics()->GetGravityNormal() * 5.0f, 0.1f, colorWhite, gameLocal.GetLocalPlayer()->viewAngles.ToMat3(), 1 );	
+	if ( idPlayer *localPlayer = gameLocal.GetLocalPlayer() ) {
+		gameRenderWorld->DrawText( name.c_str(), bounds.GetCenter(), 0.1f, colorWhite, localPlayer->viewAngles.ToMat3(), 1 );
+		gameRenderWorld->DrawText( va( "#%d", entityNumber ), bounds.GetCenter() - GetPhysics()->GetGravityNormal() * 5.0f, 0.1f, colorWhite, localPlayer->viewAngles.ToMat3(), 1 );
+	}
 }
 
 /*
@@ -878,7 +888,8 @@ bool rvAITetherRadius::ValidateDestination ( idAI* ai, const idVec3& dest ) {
 		return false;
 	}
 	// Are we within tether radius?
-	return ((dest - GetPhysics()->GetOrigin()).LengthSqr ( ) < radiusSqr - Square ( ai->move.range ) );
+	const float allowedRadius = Max( 0.0f, idMath::Sqrt( Max( 0.0f, radiusSqr ) ) - ai->move.range );
+	return ( (dest - GetPhysics()->GetOrigin()).LengthSqr() < Square( allowedRadius ) );
 }
 
 

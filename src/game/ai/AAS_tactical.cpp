@@ -250,7 +250,14 @@ struct rvTest
 			{
 				mValue /= MaxScale;
 			}
-			mValue = (mValue-mMin) / (mMax-mMin);	// Now Scale It [0.0, 1.0] Of Min And Max
+			const float span = mMax - mMin;
+			if ( span <= 0.0f )
+			{
+				const bool ok = ( mValue >= mMin && mValue <= mMax );
+				mValue = ok ? 0.5f : 0.0f;
+				return ok;
+			}
+			mValue = (mValue-mMin) / span;			// Now Scale It [0.0, 1.0] Of Min And Max
 			return (mValue>=0.0f && mValue<=1.0f);	// If Not In [0.0, 1.0], Test Fails
 		}
 		return true;	// Test Is Not Active
@@ -364,15 +371,16 @@ struct rvTestSet
 	{
 		// First Compute The Direction
 		//-----------------------------
-		mDirection		= f->Origin() - mOrigin;
+		idVec3 origin	= mOrigin;
+		mDirection		= f->Origin() - origin;
 
 		// If Project Origin Is True, Then Move Origin Along Facing Vector
 		//-----------------------------------------------------------------
-		if (mProjectOrigin)
+		if (mProjectOrigin && mFacing.LengthSqr() > VECTOR_EPSILON)
 		{
 			mDirection.ProjectOntoVector(mFacing);
-			mOrigin	   += mDirection;
-			mDirection	= f->Origin() - mOrigin;
+			origin	   += mDirection;
+			mDirection	= f->Origin() - origin;
 		}
 
 		// If No Override On Distance, Compute It By Normalizing The Direction
@@ -805,7 +813,7 @@ void	rvAASTacticalSensorLocal::Update()
 					continue;
 				}
 
-				teammateDirection	= featureOrigin - teammate->GetPhysics()->GetOrigin();
+				teammateDirection	= teammate->GetPhysics()->GetOrigin() - featureOrigin;
 				teammateDistance	= teammateDirection.NormalizeFast();
 				if (teammateDistance<TEST_TEAMMATE_DIST && teammateDirection*featureNormal>0.85f)
 				{
@@ -857,7 +865,7 @@ void	rvAASTacticalSensorLocal::Update()
 									continue;
 								}
 
-								teammateDirection	= featureOrigin - teammate->GetPhysics()->GetOrigin();
+								teammateDirection	= teammate->GetPhysics()->GetOrigin() - featureOrigin;
 								teammateDistance	= teammateDirection.NormalizeFast();
 								if (teammateDistance<TEST_TEAMMATE_DIST && teammateDirection*featureNormal>0.85f)
 								{
@@ -995,6 +1003,11 @@ void rvAASTacticalSensorLocal::TestSetupCurrentValues()
 	else if (mOwnerAI && mOwnerAI->GetEnemy())
 	{
 		mFromEnemy.SetupOriginAndFacing(mOwnerAI->GetEnemy(), &mOwnerAI->LastKnownPosition(mOwnerAI->GetEnemy()), 0);
+	}
+	else
+	{
+		mFromEnemy.mOrigin.Zero();
+		mFromEnemy.mFacing.Zero();
 	}
 
 	// Tether Test Set
@@ -1185,13 +1198,13 @@ void rvAASTacticalSensorLocal::SearchReset(idEntity* enemyOverride, float ownerR
 	//			use this info ASSUMING you have an enemy, your test will be totally
 	//			wrong!!!
 	mFromEnemy.Reset();
-	if ( mOwnerAI && mOwnerAI->enemy.ent )
+	if ( mOwnerAI && ( mOwnerAI->enemy.ent || mEnemyOverride ) )
 	{
 		mFromEnemy.mDistance.mMin				= mOwnerAI->combat.awareRange / MAX_DISTANCE;		// must be at least 100 units from enemy
 		mFromEnemy.mDistance.mMax				= 2.0f;		// don't care how far the distance is to the enemy, let it go over max (up to 1600)
    		mFromEnemy.mDirectionDot.mMax			=-0.7f;		// Must Face Within 45 Degrees Of enemy
    		mFromEnemy.mDirectionDot.mWeight		=-0.3f;		// Prefer To Face Toward Enemy
-		if (mOwnerAI && mOwnerAI->enemy.ent )
+		if (mOwnerAI && ( mOwnerAI->enemy.ent || mEnemyOverride ) )
 		{
 			// Cap Min And Max Distances To Attack Range, and Aware Range
 			//------------------------------------------------------------
@@ -1258,6 +1271,7 @@ void rvAASTacticalSensorLocal::SearchRadius(const idVec3& origin, float rangeMin
 	SearchReset(0, rangeMin, rangeMax);
 	mSearchName							= "Radius";
 	mFromEnemy.Reset();								// Don't Care About Enemy At All
+	mLeanNormal.Reset();
 	if ( origin != vec3_origin ) 
 	{
 		mFromOwner.mOrigin = origin;				// Override the owner origin
@@ -1483,9 +1497,12 @@ void rvAASTacticalSensorLocal::Search()
 	}
 
 	if ( areaNumOwner <= 0 || areaNumOwner >= numAreas ) {
-		mFromOwner.mDistance.mMin = 0.0f;
+		if ( mFromOwner.mDistance.mMin > 0.0f ) {
+			mFromOwner.mDistance.mMin = 0.0f;
+		}
 		return;
 	}
+	const float maxSearchDistance = ( mFromOwner.mDistance.mMax > 1.0f ) ? ( mFromOwner.mDistance.mMax * MAX_DISTANCE ) : MAX_DISTANCE;
 	sortReach.mAreaNum	= areaNumOwner;
 	sortReach.mDistance = 0.0f;
 	sortReach.mReach	= 0;
@@ -1529,7 +1546,7 @@ void rvAASTacticalSensorLocal::Search()
 
 				// If Walk Path Is Valid, Allow From Owner Test To Use Computed Straight Line Distance
 				//-------------------------------------------------------------------------------------
-				if (aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK, endPos, endAreaNum))
+				if (aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin, TFL_WALK|TFL_AIR, endPos, endAreaNum))
 				{
 					walkDistanceToFeature = 0.0f;	// Allows Test to use straight line distance computed
 				}
@@ -1555,9 +1572,15 @@ void rvAASTacticalSensorLocal::Search()
 					weight		= SearchComputeWeight();			// Compute Weight Sum
 					weight		-= weightRangeNegative;				// Bring it into a positive range
 					weight		/= weightRangeTotal;				// Scale down to 0.0 - 1.0
-	
-					assert(weight>0.0f && weight<255.0f);
-					featurePtr->weight = (char)(weight*255);
+					if (weight < 0.0f)
+					{
+						weight = 0.0f;
+					}
+					else if (weight > 1.0f)
+					{
+						weight = 1.0f;
+					}
+					featurePtr->weight = (unsigned char)(weight * 255.0f);
 				}
 				else
 				{
@@ -1576,12 +1599,14 @@ void rvAASTacticalSensorLocal::Search()
 		//---------------------------------
 		for (reach=area.reach; reach; reach=reach->next)
 		{
-			if ( ( reach->travelType & TFL_WALK ) && reach->toAreaNum > 0 &&
-				reach->toAreaNum < numAreas && areaVisit[reach->toAreaNum] != visitGeneration )
+			if ( ( reach->travelType & TFL_WALK ) && !( reach->travelType & TFL_INVALID ) &&
+				reach->toAreaNum > 0 && reach->toAreaNum < numAreas &&
+				!( file->GetArea( reach->toAreaNum ).travelFlags & TFL_INVALID ) &&
+				areaVisit[reach->toAreaNum] != visitGeneration )
 			{
 				walkDistanceToFeature = sr.mDistance + ((sr.mReach)?(sr.mReach->end.Dist(reach->end)):(mFromOwner.mOrigin.Dist(reach->end)));
 
-				if (walkDistanceToFeature<MAX_DISTANCE)
+				if (walkDistanceToFeature<maxSearchDistance)
 				{
 					sortReach.mDistance		= walkDistanceToFeature;
 					sortReach.mAreaNum		= reach->toAreaNum;
@@ -1609,7 +1634,9 @@ void rvAASTacticalSensorLocal::Search()
 
 	// Now Reset Any Parameters Which Were Only "Temporary" During The Search, and Do Not Invalidate The Point Later
 	//----------------------------------------------------------------------------------------------------------------
-	mFromOwner.mDistance.mMin = 0.0f;	// Allow Getting Close Again
+	if ( mFromOwner.mDistance.mMin > 0.0f ) {
+		mFromOwner.mDistance.mMin = 0.0f;	// Allow Getting Close Again
+	}
 
 
 	// Print Search Results

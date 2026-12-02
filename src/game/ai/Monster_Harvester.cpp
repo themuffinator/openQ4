@@ -71,6 +71,8 @@ protected:
 
 	virtual bool		CheckActions			( void );
 	virtual int			FilterTactical			( int availableTactical );
+	virtual void		OnDeath					( void );
+	void				ClearWhipProjectiles	( void );
 
 	const char*			GetMeleeAttackAnim		( const idVec3& target );
 	bool				PlayMeleeAttackAnim		( const idVec3& target, int blendFrames );
@@ -100,6 +102,7 @@ private:
 
 	// Torso States
 	stateResult_t		State_Torso_WhipAttack	( const stateParms_t& parms );
+	stateResult_t		State_Torso_WhipAttackStop( const stateParms_t& parms );
 	stateResult_t		State_Torso_ClawAttack	( const stateParms_t& parms );
 	stateResult_t		State_Torso_RangedAttack( const stateParms_t& parms );
 	stateResult_t		State_Torso_TurnRight90	( const stateParms_t& parms );
@@ -119,8 +122,34 @@ rvMonsterHarvester::rvMonsterHarvester
 ================
 */
 rvMonsterHarvester::rvMonsterHarvester ( void ) {
+	maxShots = 1;
+	minShots = 1;
+	shots = 0;
 	nextTurnTime = 0;
 	sweepCount = 0;
+	jointLeftMuzzle = INVALID_JOINT;
+	jointRightMuzzle = INVALID_JOINT;
+	for ( int i = 0; i < WHIP_MAX; i++ ) {
+		whipJoints[i] = INVALID_JOINT;
+		whipProjectiles[i] = NULL;
+	}
+	for ( int i = 0; i < PARTS_MAX; i++ ) {
+		partHealth[i] = 0;
+	}
+}
+
+void rvMonsterHarvester::ClearWhipProjectiles( void ) {
+	for ( int i = 0; i < WHIP_MAX; i++ ) {
+		if ( whipProjectiles[i] ) {
+			delete whipProjectiles[i];
+			whipProjectiles[i] = NULL;
+		}
+	}
+}
+
+void rvMonsterHarvester::OnDeath( void ) {
+	ClearWhipProjectiles();
+	idAI::OnDeath();
 }
 
 void rvMonsterHarvester::InitSpawnArgsVariables( void )
@@ -570,7 +599,7 @@ rvMonsterHarvester::CheckAction_WhipAttack
 ================::
 */
 bool rvMonsterHarvester::CheckAction_WhipAttack ( rvAIAction* action, int animNum ) {
-	if ( !enemy.ent ) {
+	if ( !enemy.ent || !enemy.fl.inFov || !IsEnemyRecentlyVisible() || HordeRangedFireBlocked() ) {
 		return false;
 	}
 	return true;
@@ -675,6 +704,7 @@ CLASS_STATES_DECLARATION ( rvMonsterHarvester )
 	STATE ( "State_Dead",			rvMonsterHarvester::State_Dead )
 
 	STATE ( "Torso_WhipAttack",		rvMonsterHarvester::State_Torso_WhipAttack )
+	STATE ( "Torso_WhipAttackStop",	rvMonsterHarvester::State_Torso_WhipAttackStop )
 	STATE ( "Torso_ClawAttack",		rvMonsterHarvester::State_Torso_ClawAttack )
 	STATE ( "Torso_RangedAttack",	rvMonsterHarvester::State_Torso_RangedAttack )
 	STATE ( "Torso_TurnRight90",	rvMonsterHarvester::State_Torso_TurnRight90 )
@@ -714,13 +744,12 @@ rvMonsterHarvester::State_Dead
 */
 stateResult_t rvMonsterHarvester::State_Dead ( const stateParms_t& parms ) {
 	if ( !AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-		// Make sure all animation stops
-		StopAnimState ( ANIMCHANNEL_TORSO );
-		StopAnimState ( ANIMCHANNEL_LEGS );
-		if ( head ) {
-			StopAnimState ( ANIMCHANNEL_HEAD );
-		}
 		return SRESULT_WAIT;
+	}
+	StopAnimState ( ANIMCHANNEL_TORSO );
+	StopAnimState ( ANIMCHANNEL_LEGS );
+	if ( head ) {
+		StopAnimState ( ANIMCHANNEL_HEAD );
 	}
 	return idAI::State_Dead ( parms );
 }
@@ -741,44 +770,50 @@ stateResult_t rvMonsterHarvester::State_Torso_WhipAttack ( const stateParms_t& p
 				return SRESULT_DONE;	
 			}
 
-			idEntity* ent;
-			int		  i;
-			
-			for ( i = 0; i < WHIP_MAX; i ++ ) {				
-				gameLocal.SpawnEntityDef( *gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_whip" ) ), &ent, false );
-				idProjectile* proj = dynamic_cast<idProjectile*>(ent);
-				if ( !proj ) {
-					delete ent;
-					continue;
+			ClearWhipProjectiles();
+			const idDict *whipDef = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_attack_whip" ), false );
+			if ( whipDef ) {
+				for ( int i = 0; i < WHIP_MAX; i ++ ) {
+					idEntity* ent = NULL;
+					if ( !gameLocal.SpawnEntityDef( *whipDef, &ent, false ) || !ent ) {
+						continue;
+					}
+					idProjectile* proj = dynamic_cast<idProjectile*>(ent);
+					if ( !proj ) {
+						delete ent;
+						continue;
+					}
+					
+					proj->Create ( this, vec3_origin, idVec3(0,0,1) );
+					proj->Launch ( vec3_origin, idVec3(0,0,1), vec3_origin );
+					
+					whipProjectiles[i] = proj;
+					ent->BindToJoint ( this, whipJoints[i], false );
+					ent->SetOrigin ( vec3_origin );
+					ent->SetAxis ( mat3_identity );
 				}
-				
-				proj->Create ( this, vec3_origin, idVec3(0,0,1) );
-				proj->Launch ( vec3_origin, idVec3(0,0,1), vec3_origin );
-				
-				whipProjectiles[i] = proj;
-				ent->BindToJoint ( this, whipJoints[i], false );
-				ent->SetOrigin ( vec3_origin );
-				ent->SetAxis ( mat3_identity );
 			}
 
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			PlayAnim ( ANIMCHANNEL_TORSO, "range_attack", parms.blendFrames );
+			PostAnimState ( ANIMCHANNEL_TORSO, "Torso_WhipAttackStop", 0, 0, SFLAG_ONCLEAR );
 
 			return SRESULT_STAGE ( STAGE_ATTACK_WAIT );
 		}
 			
 		case STAGE_ATTACK_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, parms.blendFrames ) ) {
-				int i;
-				for ( i = 0; i < WHIP_MAX; i ++ ) {	
-					delete whipProjectiles[i];
-					whipProjectiles[i] = NULL;
-				}
+				ClearWhipProjectiles();
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;
 	}
 	return SRESULT_ERROR;
+}
+
+stateResult_t rvMonsterHarvester::State_Torso_WhipAttackStop ( const stateParms_t& parms ) {
+	ClearWhipProjectiles();
+	return SRESULT_DONE;
 }
 
 /*
@@ -975,7 +1010,7 @@ stateResult_t rvMonsterHarvester::State_Torso_RangedAttack ( const stateParms_t&
 			if ( !enemy.ent ) {
 				return SRESULT_DONE;	
 			}
-			shots = (minShots + gameLocal.random.RandomInt(maxShots-minShots+1)) * combat.aggressiveScale;
+			shots = Max( 1, (int)( ( minShots + gameLocal.random.RandomInt( Max( 0, maxShots - minShots ) + 1 ) ) * combat.aggressiveScale ) );
 			return SRESULT_STAGE ( STAGE_ATTACK );
 		
 		case STAGE_ATTACK: 
@@ -988,16 +1023,10 @@ stateResult_t rvMonsterHarvester::State_Torso_RangedAttack ( const stateParms_t&
 		case STAGE_ATTACK_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
 				shots--;
-				if ( GetEnemy() && !enemy.fl.inFov )
-				{//just stop
-				}
-				else if ( shots > 0 || !GetEnemy() )
+				if ( shots > 0 && GetEnemy() && enemy.fl.visible && enemy.fl.inFov && !HordeRangedFireBlocked() )
 				{
 					return SRESULT_STAGE ( STAGE_ATTACK );
 				}
-//				animator.ClearAllJoints ( );
-//				leftChainOut = false;
-//				rightChainOut = false;
 				return SRESULT_DONE;
 			}
 			return SRESULT_WAIT;
@@ -1030,7 +1059,7 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnRight90 ( const stateParms_t& 
 			}
 			if ( GetEnemy() && !CheckFOV( GetEnemy()->GetEyePosition(), 270.0f ) )
 			{//enemy behind me
-				if ( actionGrenadeAttack.timer.IsDone(gameLocal.GetTime()) )
+				if ( actionGrenadeAttack.timer.IsDone( actionTime ) )
 				{//timer okay
 					//toss some nades at him
 					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("r_side_can_tip") );
@@ -1039,7 +1068,8 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnRight90 ( const stateParms_t& 
 					Attack( "grenade", animator.GetJointHandle("l_side_can_base"), enemy.ent );
 					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("back_can_tip") );
 					Attack( "grenade", animator.GetJointHandle("back_can_base"), enemy.ent );
-					actionGrenadeAttack.timer.Clear( gameLocal.GetTime() + gameLocal.random.RandomInt(1000)+500 );
+					actionGrenadeAttack.timer.Clear( actionTime );
+					actionGrenadeAttack.timer.Add( gameLocal.random.RandomInt(1000) + 500 );
 				}
 			}
 
@@ -1073,7 +1103,7 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnLeft90 ( const stateParms_t& p
 			}
 			if ( GetEnemy() && !CheckFOV( GetEnemy()->GetEyePosition(), 270.0f ) )
 			{//enemy behind me
-				if ( actionGrenadeAttack.timer.IsDone(gameLocal.GetTime()) )
+				if ( actionGrenadeAttack.timer.IsDone( actionTime ) )
 				{//timer okay
 					//toss some nades at him
 					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("r_side_can_tip") );
@@ -1082,7 +1112,8 @@ stateResult_t rvMonsterHarvester::State_Torso_TurnLeft90 ( const stateParms_t& p
 					Attack( "grenade", animator.GetJointHandle("l_side_can_base"), enemy.ent );
 					PlayEffect( "fx_grenade_muzzleflash", animator.GetJointHandle("back_can_tip") );
 					Attack( "grenade", animator.GetJointHandle("back_can_base"), enemy.ent );
-					actionGrenadeAttack.timer.Clear( gameLocal.GetTime() + gameLocal.random.RandomInt(1000)+500 );
+					actionGrenadeAttack.timer.Clear( actionTime );
+					actionGrenadeAttack.timer.Add( gameLocal.random.RandomInt(1000) + 500 );
 				}
 			}
 

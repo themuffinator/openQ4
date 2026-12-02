@@ -119,9 +119,12 @@ private:
 	monsterMoveResult_t		moveResult;
 	idEntity *				blockingEntity;
 
+	// transient (unsaved) horizontal knockback velocity retained across grounded anim moves
+	idVec3					knockbackVelocity;
+
 private:
 	void					CheckGround( monsterPState_t &state );
-	monsterMoveResult_t		SlideMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta );
+	monsterMoveResult_t		SlideMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta, trace_t *firstImpact = NULL );
 	monsterMoveResult_t		StepMove( idVec3 &start, idVec3 &velocity, const idVec3 &delta );
 	void					Rest( void );
 };

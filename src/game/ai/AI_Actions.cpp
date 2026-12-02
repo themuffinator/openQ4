@@ -123,7 +123,7 @@ bool rvAIAction::Init ( const idDict& args, const char* name, const char* defaul
 	fl.noSimpleThink	= args.GetBool ( va("%s_nosimplethink",name), "0" );
 	
 	blendFrames = args.GetInt ( va("%s_blendFrames",name), "4" );
-	failRate = SEC2MS ( args.GetInt ( va("%s_failRate",name), ".1" ) );
+	failRate = SEC2MS ( args.GetFloat ( va("%s_failRate",name), ".1" ) );
 
 	minRange = args.GetInt ( va("%s_minRange",name), "0" );
 	maxRange = args.GetInt ( va("%s_maxRange",name), (_flags & AIACTIONF_ATTACK ) ? "-1" : "0" );
@@ -216,8 +216,8 @@ void rvAIAction::Restore ( idRestoreGame *savefile ) {
 	}
 	anims.Clear ( );
 	anims.SetNum ( num );
-	for ( num--; num >= 0; num -- ) {
-		savefile->ReadString ( anims[num] );
+	for ( int i = 0; i < num; i ++ ) {
+		savefile->ReadString ( anims[i] );
 	}	
 	savefile->ReadString ( state );
 
@@ -290,7 +290,7 @@ bool idAI::CheckAction_JumpBack ( rvAIAction* action, int animNum ) {
 	// TODO: enemy must be in front to jump backwards
 	
 	// Can we actually move backwards?
-	if ( !TestAnimMove ( animNum ) ) {
+	if ( animNum != -1 && !TestAnimMove ( animNum ) ) {
 		return false;
 	}
 	return true;
@@ -329,7 +329,7 @@ bool idAI::CheckAction_MeleeAttack ( rvAIAction* action, int animNum ) {
 	if ( !enemy.ent || !enemy.fl.inFov ) {
 		return false;
 	}
-	if ( !CheckFOV ( enemy.ent->GetPhysics()->GetOrigin(), 10 ) ) {
+	if ( !CheckFOV ( enemy.ent->GetPhysics()->GetOrigin(), 60.0f ) ) {
 		return false;
 	}
 	return true;
@@ -344,11 +344,11 @@ bool idAI::CheckAction_LeapAttack ( rvAIAction* action, int animNum ) {
 	if ( !enemy.ent || !enemy.fl.inFov ) {
 		return false;
 	}
-	if ( enemy.range > 64.0f && !TestAnimMove ( animNum, enemy.ent ) ) {
+	if ( animNum != -1 && enemy.range > 64.0f && !TestAnimMove ( animNum, enemy.ent ) ) {
 		return false;
 	}
 	// Must be looking right at the enemy to leap
-	if ( !CheckFOV ( enemy.ent->GetPhysics()->GetOrigin(), 4 ) ) {
+	if ( !CheckFOV ( enemy.ent->GetPhysics()->GetOrigin(), 30.0f ) ) {
 		return false;
 	}
 	return true;
@@ -415,8 +415,8 @@ bool idAI::CheckActions ( void ) {
 			 PerformAction ( &actionJumpBack,	 (checkAction_t)&idAI::CheckAction_JumpBack, &actionTimerEvade )			 ||
 			 PerformAction ( &actionLeapAttack,  (checkAction_t)&idAI::CheckAction_LeapAttack )	) {
 			return true;
-		} else if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) || 
-					PerformAction ( &actionMeleeAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )							    ) {
+		} else if ( PerformAction ( &actionMeleeAttack, (checkAction_t)&idAI::CheckAction_MeleeAttack )							    ||
+					PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;
 		}
 	}
@@ -575,13 +575,13 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 
 	// Min Range check	
 	if ( action->minRange ) {
-		if ( !enemy.ent || !enemy.range || enemy.range < action->minRange ) {
+		if ( !enemy.ent || enemy.range < action->minRange ) {
 			action->status = rvAIAction::STATUS_FAIL_MINRANGE;
 			return false;
 		}
 	}
 	if ( action->minRange2d ) {
-		if ( !enemy.ent || !enemy.range2d || enemy.range2d < action->minRange2d ) {
+		if ( !enemy.ent || enemy.range2d < action->minRange2d ) {
 			action->status = rvAIAction::STATUS_FAIL_MINRANGE;
 			return false;
 		}
@@ -590,7 +590,7 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 	// Max Range check	
 	if ( action->maxRange != 0 ) {
 		float maxrange = action->maxRange == -1 ? combat.attackRange[1] : action->maxRange;
-		if ( !enemy.ent || !enemy.range || enemy.range > maxrange ) {
+		if ( !enemy.ent || enemy.range > maxrange ) {
 			if ( action->fl.isMelee && GetEnemy() ) {
 				//FIXME: make work with gravity vector
 				idVec3 org = physicsObj.GetOrigin();
@@ -621,7 +621,7 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 		}
 	}
 	if ( action->maxRange2d ) {
-		if ( !enemy.ent || !enemy.range2d || enemy.range2d > action->maxRange2d ) {
+		if ( !enemy.ent || enemy.range2d > action->maxRange2d ) {
 			action->status = rvAIAction::STATUS_FAIL_MAXRANGE;
 			return false;
 		}
@@ -671,7 +671,7 @@ bool idAI::PerformAction ( rvAIAction* action, bool (idAI::*condition)(rvAIActio
 	// When attacking scale the time by the aggression scale
 	float scale;
 	if ( action->fl.isAttack ) {
-		scale = 2.0f - combat.aggressiveScale;
+		scale = Max ( 0.25f, 2.0f - combat.aggressiveScale );
 	} else {
 		scale = 1.0f;
 	}

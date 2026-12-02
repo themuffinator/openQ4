@@ -377,7 +377,7 @@ stateResult_t rvMonsterHeavyHoverTank::State_Torso_BlasterAttack ( const statePa
 		
 		case STAGE_WAITLOOP:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, 0 ) ) {
-				if ( --shots <= 0 ) {
+				if ( --shots <= 0 || !enemy.ent || !enemy.fl.visible || !enemy.fl.inFov || HordeRangedFireBlocked() ) {
 					PlayAnim ( ANIMCHANNEL_TORSO, va("blaster_%d_postshoot", blasterAnimIndex + 1 ), 0 );
 					return SRESULT_STAGE ( STAGE_WAITEND );
 				}
@@ -524,11 +524,23 @@ stateResult_t rvMonsterHeavyHoverTank::State_Torso_EvadeRight ( const stateParms
 }
 
 stateResult_t rvMonsterHeavyHoverTank::State_Torso_Strafe ( const stateParms_t& parms ) {
-	//fixme: trace first for visibility & obstruction?
-	if ( gameLocal.random.RandomFloat() > 0.5f ) {
-		SetAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeRight", parms.blendFrames );
-	} else {
-		SetAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeLeft", parms.blendFrames );
+	const idVec3 start = GetPhysics()->GetOrigin();
+	trace_t trLeft, trRight;
+	gameLocal.TracePoint( this, trLeft, start, start + viewAxis[1] * 128.0f, MASK_MONSTERSOLID, this );
+	gameLocal.TracePoint( this, trRight, start, start - viewAxis[1] * 128.0f, MASK_MONSTERSOLID, this );
+	const bool leftClear = trLeft.fraction >= 0.75f;
+	const bool rightClear = trRight.fraction >= 0.75f;
+
+	if ( leftClear && !rightClear ) {
+		PostAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeLeft", parms.blendFrames );
+	} else if ( rightClear && !leftClear ) {
+		PostAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeRight", parms.blendFrames );
+	} else if ( leftClear && rightClear ) {
+		if ( gameLocal.random.RandomFloat() > 0.5f ) {
+			PostAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeRight", parms.blendFrames );
+		} else {
+			PostAnimState( ANIMCHANNEL_TORSO, "Torso_EvadeLeft", parms.blendFrames );
+		}
 	}
 	return SRESULT_DONE;
 }

@@ -212,6 +212,7 @@ bool rvMonsterGrunt::CheckActions ( void ) {
 		standingMeleeNoAttackTime = 0;
 		return true;
 	} else {
+		bool allowRangedFallback = ( combat.tacticalCurrent != AITACTICAL_MELEE );
 		if ( actionMeleeAttack.status != rvAIAction::STATUS_FAIL_TIMER
 			&& actionMeleeAttack.status != rvAIAction::STATUS_FAIL_EXTERNALTIMER
 			&& actionMeleeAttack.status != rvAIAction::STATUS_FAIL_CHANCE )
@@ -224,16 +225,16 @@ bool rvMonsterGrunt::CheckActions ( void ) {
 				}
 				else if ( standingMeleeNoAttackTime + 2500 < gameLocal.GetTime() )
 				{//we've been standing still and not attacking for at least 2.5 seconds, fall back to ranged attack
-					//allow ranged attack
-					actionRangedAttack.fl.disabled = false;
+					allowRangedFallback = true;
 				}
 			}
 		}
 		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
 		// teammates, open fire with the chaingun while flanking instead of idling.
 		if ( HordeCanUseRangedFallback() ) {
-			actionRangedAttack.fl.disabled = false;
+			allowRangedFallback = true;
 		}
+		actionRangedAttack.fl.disabled = !allowRangedFallback;
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;
 		}
@@ -278,7 +279,7 @@ rvMonsterGrunt::AdjustHealthByDamage
 void rvMonsterGrunt::AdjustHealthByDamage ( int damage ) {
 	// Take less damage during enrage process 
 	if ( rageThreshold && health < rageThreshold ) { 
-		health -= (damage * 0.25f);
+		idAI::AdjustHealthByDamage ( damage > 0 ? Max( 1, (int)( damage * 0.25f ) ) : damage );
 		return;
 	}
 	return idAI::AdjustHealthByDamage ( damage );

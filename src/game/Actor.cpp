@@ -2033,7 +2033,7 @@ bool idActor::CheckFOV( const idVec3 &pos, float ang ) const {
 	//for me to feel comfortable fixing this.  It SHOULD be:
 	//if ( ang == -1.0f )
 	// - MCG
-	if ( ang != -1.0f )
+	if ( ang == -1.0f )
 	{//not overriding dot test value
 		if (dist<fovCloseRange) {
 			testAng = fovCloseDot;	// allow a wider FOV if close enough
@@ -2543,7 +2543,7 @@ idActor *idActor::ClosestEnemyToPoint( const idVec3 &pos, float maxRange, bool r
 		if ( distSquared < bestDistSquared ) {
 			if ( checkPVS ) {
 				// If this enemy isnt in the same pvps then use them as a backup
-				if ( pvs.i > 0 
+				if ( pvs.i >= 0 
 					&& pvs.i < MAX_CURRENT_PVS
 					&& !gameLocal.pvs.InCurrentPVS( pvs, ent->GetPVSAreas(), ent->GetNumPVSAreas() ) ) {
 					continue;
@@ -2666,7 +2666,7 @@ void idActor::SetAnimState( int channel, const char *statename, int blendFrames,
 
 	OnStateChange( channel );
 	
-	PostAnimState( channel, statename, blendFrames, flags );
+	PostAnimState( channel, statename, blendFrames, 0, flags );
 }
 
 /*
