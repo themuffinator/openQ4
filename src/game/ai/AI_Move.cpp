@@ -14,6 +14,7 @@ further changes to the system possible.
 #pragma hdrstop
 
 #include "../Game_local.h"
+#include "../mp/HordeSwarm.h"
 #include "AI.h"
 #include "AI_Manager.h"
 #include "AI_Util.h"
@@ -1140,14 +1141,11 @@ bool idAI::MoveToEnemy( void ) {
 //	pos = LastKnownPosition ( enemy.ent );
 	pos = enemy.ent->GetPhysics()->GetOrigin ( );
 	// openQ4 MP-26: an invisible fighter is chased to where it was last seen
+	bool enemyHidden = false;
 	if ( hordeTargeting && enemy.ent->IsType( idPlayer::GetClassType() ) &&
 		static_cast< idPlayer * >( enemy.ent.GetEntity() )->HiddenFromMonsters( GetEyePosition() ) ) {
 		pos = enemy.lastKnownPosition;
-	}
-	
-	// If we are already moving to the entity and its position hasnt changed then we are done
-	if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {
-		return true;
+		enemyHidden = true;
 	}
 
 	// Early out if we are already there.
@@ -1156,29 +1154,67 @@ bool idAI::MoveToEnemy( void ) {
 		return true;
 	}
 
+	// openQ4 MP-26: melee surround-ring and flanking arc coordination. Refresh
+	// the assigned slot/arc when the enemy moved, the monster approached its
+	// intermediate waypoint, or the slot refresh timer elapsed.
+	const bool hordeSwarm = hordeTargeting && !enemyHidden && gameLocal.mpGame.HordeSwarmCoordActive();
+	if ( !hordeSwarm ) {
+		// If we are already moving to the entity and its position hasnt changed then we are done
+		if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {
+			return true;
+		}
+	} else if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent && move.goalEntityOrigin == pos ) {
+		const bool nearDest = ( move.moveDest - physicsObj.GetOrigin() ).ToVec2().LengthSqr() < Square( 56.0f );
+		if ( !nearDest && ( gameLocal.time - hordeLastMoveGoalTime ) < 350 ) {
+			return true;
+		}
+	}
+
+	idVec3 moveTarget = pos;
+	bool usedFlankGoal = false;
+
 	// See if its posible to get where we want to go
 	areaNum = 0;
 	if ( aas ) {
-		areaNum = PointReachableAreaNum( pos );
-		aas->PushPointIntoAreaNum( areaNum, pos );
-
-		if ( !PathToGoal( path, PointReachableAreaNum( physicsObj.GetOrigin() ), physicsObj.GetOrigin(), areaNum, pos ) ) {
-			// openQ4 MP-26: no walk reaches the enemy, but a jump pad or a
-			// teleporter may: Horde names the one to head for, and walking
-			// into it carries the monster the rest of the way
-			idVec3 via;
-			int viaArea = 0;
-			if ( hordeTargeting && gameLocal.mpGame.HordeRouteVia( this, pos, via, viaArea ) ) {
-				if ( move.moveCommand == MOVE_TO_POSITION && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
-					return true;
-				}
-				return StartMove( MOVE_TO_POSITION, via, viaArea, NULL, NULL, 8.0f );
+		const int myArea = PointReachableAreaNum( physicsObj.GetOrigin() );
+		if ( hordeSwarm ) {
+			idVec3 flankPos;
+			int flankArea = 0;
+			bool isFlank = false;
+			if ( gameLocal.mpGame.HordeMoveGoal( this, flankPos, flankArea, isFlank ) && isFlank && flankArea > 0 &&
+				PathToGoal( path, myArea, physicsObj.GetOrigin(), flankArea, flankPos ) ) {
+				moveTarget = flankPos;
+				areaNum = flankArea;
+				usedFlankGoal = true;
 			}
-			return false;
+		}
+
+		if ( !usedFlankGoal ) {
+			areaNum = PointReachableAreaNum( pos );
+			aas->PushPointIntoAreaNum( areaNum, pos );
+			moveTarget = pos;
+
+			if ( !PathToGoal( path, myArea, physicsObj.GetOrigin(), areaNum, pos ) ) {
+				// openQ4 MP-26: no walk reaches the enemy, but a jump pad or a
+				// teleporter may: Horde names the one to head for, and walking
+				// into it carries the monster the rest of the way
+				idVec3 via;
+				int viaArea = 0;
+				if ( hordeTargeting && gameLocal.mpGame.HordeRouteVia( this, pos, via, viaArea ) ) {
+					if ( move.moveCommand == MOVE_TO_POSITION && move.moveDest.Compare( via, 1.0f ) && move.fl.moving ) {
+						return true;
+					}
+					return StartMove( MOVE_TO_POSITION, via, viaArea, NULL, NULL, 8.0f );
+				}
+				return false;
+			}
 		}
 	}
 
 	move.goalEntityOrigin = pos;
+	if ( hordeSwarm ) {
+		hordeLastMoveGoalTime = gameLocal.time;
+	}
 
 	if ( move.moveType == MOVETYPE_FLY ) {
 	//float up above the ground?
@@ -1186,11 +1222,11 @@ bool idAI::MoveToEnemy( void ) {
 		//we have AAS
 			float areaTop = aas->AreaCeiling(areaNum)-GetPhysics()->GetBounds()[1][2];
 			if ( move.fly_offset > 0 ) {
-				if ( (pos.z+move.fly_offset) > areaTop ) {
-					pos.z = areaTop;
+				if ( (moveTarget.z+move.fly_offset) > areaTop ) {
+					moveTarget.z = areaTop;
 					move.goalEntityOrigin.z = areaTop;
 				} else {
-					pos.z += move.fly_offset;
+					moveTarget.z += move.fly_offset;
 					move.goalEntityOrigin.z += move.fly_offset;
 				}
 			}
@@ -1199,12 +1235,12 @@ bool idAI::MoveToEnemy( void ) {
 
 	// If we are already moving towards the given enemy then we have updated enough
 	if ( move.moveCommand == MOVE_TO_ENEMY && move.goalEntity == enemy.ent ) {
-		move.moveDest	= pos;
+		move.moveDest	= moveTarget;
 		move.toAreaNum	= areaNum;
 		return true;
 	}
 
-	return StartMove ( MOVE_TO_ENEMY, pos, areaNum, enemy.ent, NULL, 8.0f );
+	return StartMove ( MOVE_TO_ENEMY, moveTarget, areaNum, enemy.ent, NULL, 8.0f );
 }
 
 /*
@@ -2187,6 +2223,13 @@ void TestTeammateCollisions(idAI* owner) {
 	idVec3			myVelocity	= owner->GetPhysics()->GetLinearVelocity();
 	float			mySpeed		= myVelocity.NormalizeFast();
 
+	// openQ4 MP-26: Horde crowds use continuous lateral separation steering and
+	// cooperative yielding in CheckObstacleAvoidance instead of the campaign's
+	// 1.0-1.5 s full-stop freeze, which caused cascading traffic jams.
+	if ( owner->HordeTargeting() && gameLocal.mpGame.HordeSwarmCoordActive() ) {
+		return;
+	}
+
 	// Don't Bother, We're Blocked Or Not Moving
 	//---------------------------------------------
 	if (owner->move.blockTime>gameLocal.GetTime() || !owner->move.fl.moving || mySpeed<1.0f) {
@@ -2324,6 +2367,101 @@ void idAI::CheckObstacleAvoidance( const idVec3 &goalPos, idVec3 &seekPos, idRea
  	}
 
 	TestTeammateCollisions(this);
+
+	// openQ4 MP-26: local crowd separation, shoulder-to-shoulder passing and
+	// cooperative yielding for Horde monsters so packs fan out and flow around
+	// teammates instead of freezing in Legs_Idle behind one another.
+	if ( hordeTargeting && gameLocal.mpGame.HordeSwarmCoordActive() ) {
+		const idVec3 &myOrg = physicsObj.GetOrigin();
+		const idBounds &myBounds = physicsObj.GetBounds();
+		const float myRadius = myBounds.Size().x * 0.5f;
+		const float myHeight = myBounds.Size().z;
+
+		horde::crowdNeighbor_t neighbors[ 16 ];
+		idAI *neighborEnts[ 16 ];
+		int numNeighbors = 0;
+
+		for ( idActor *ally = aiManager.GetAllyTeam( (aiTeam_t)team ); ally != NULL && numNeighbors < 16; ally = ally->teamNode.Next() ) {
+			if ( ally == this || ally->fl.hidden || ally->health <= 0 || !ally->IsType( idAI::GetClassType() ) ) {
+				continue;
+			}
+			const idVec3 &allyOrg = ally->GetPhysics()->GetOrigin();
+			if ( idMath::Fabs( allyOrg.z - myOrg.z ) > myHeight ) {
+				continue;
+			}
+			if ( ( allyOrg - myOrg ).ToVec2().LengthSqr() > Square( 156.0f ) ) {
+				continue;
+			}
+			idAI *allyAI = static_cast< idAI * >( ally );
+			const idVec3 &allyVel = ally->GetPhysics()->GetLinearVelocity();
+			horde::crowdNeighbor_t &n = neighbors[ numNeighbors ];
+			n.x = allyOrg.x;
+			n.y = allyOrg.y;
+			n.radius = ally->GetPhysics()->GetBounds().Size().x * 0.5f;
+			n.vx = allyVel.x;
+			n.vy = allyVel.y;
+			n.moving = allyAI->move.fl.moving && !allyAI->move.fl.blocked && !allyAI->aifl.action;
+			n.entityNum = ally->entityNumber;
+			neighborEnts[ numNeighbors ] = allyAI;
+			numNeighbors++;
+		}
+
+		const horde::swarmSettings_t swarmCfg;
+		const int flankSign = gameLocal.mpGame.HordeFlankSign( this );
+		const horde::crowdSteerResult_t steer = horde::ComputeCrowdSteer2D( swarmCfg,
+			myOrg.x, myOrg.y, myRadius,
+			goalPos.x, goalPos.y,
+			entityNumber, flankSign,
+			neighbors, numNeighbors );
+
+		// Ask a stationary teammate plugging our lane to sidestep out of the way.
+		if ( steer.laneBlocked && steer.blockingNeighborIdx >= 0 && steer.blockingNeighborIdx < numNeighbors ) {
+			idVec3 moveDir = goalPos - myOrg;
+			moveDir.z = 0.0f;
+			gameLocal.mpGame.HordeRequestYield( neighborEnts[ steer.blockingNeighborIdx ], this, moveDir );
+		}
+
+		// Determine if FindPathAroundObstacles failed because of a friendly monster.
+		const bool allyBlocker = ( move.obstacle.GetEntity() != NULL &&
+			move.obstacle->IsType( idAI::GetClassType() ) &&
+			static_cast< idAI * >( move.obstacle.GetEntity() )->team == team ) ||
+			( path.startPosObstacle != NULL && path.startPosObstacle->IsType( idAI::GetClassType() ) &&
+			static_cast< idAI * >( path.startPosObstacle )->team == team ) ||
+			steer.laneBlocked;
+
+		bool appliedSteer = false;
+		if ( steer.hasSteer ) {
+			idVec3 baseSeek = move.fl.blocked ? goalPos : seekPos;
+			idVec3 toBase = baseSeek - myOrg;
+			const float baseLen = toBase.ToVec2().Length();
+			if ( baseLen > 96.0f ) {
+				// Anchor steering at a near lookahead point so lateral offset has real angular effect.
+				baseSeek = myOrg + toBase * ( 96.0f / baseLen );
+			}
+			idVec3 candidate = baseSeek + idVec3( steer.offsetX, steer.offsetY, 0.0f );
+			// Validate candidate stays clear of world walls and ledges.
+			trace_t tr;
+			gameLocal.Translation( this, tr, myOrg + idVec3( 0.0f, 0.0f, 8.0f ), candidate + idVec3( 0.0f, 0.0f, 8.0f ),
+				physicsObj.GetClipModel(), mat3_identity, MASK_SOLID, this );
+			if ( tr.fraction >= 0.45f ) {
+				idVec3 safePos = myOrg + ( candidate - myOrg ) * tr.fraction;
+				if ( aas == NULL || PointReachableAreaNum( safePos ) > 0 ) {
+					seekPos = safePos;
+					appliedSteer = true;
+				}
+			}
+		}
+
+		if ( move.fl.blocked && allyBlocker && appliedSteer ) {
+			// Flow around the blocking ally instead of freezing in Legs_Idle.
+			move.fl.blocked = false;
+			if ( move.blockTime > gameLocal.time ) {
+				move.blockTime = 0;
+			}
+		}
+
+		HordeMarkCrowdBlocked( ( move.fl.blocked || steer.laneBlocked ) && numNeighbors > 0 );
+	}
 
 
 
@@ -3011,7 +3149,9 @@ void idAI::AnimMove( void ) {
 		//move.lastMoveTime = gameLocal.time;
 	}
 
-	move.obstacle = NULL;
+	if ( !hordeTargeting || !aifl.simpleThink ) {
+		move.obstacle = NULL;
+	}
 	if ( move.moveCommand == MOVE_FACE_ENEMY && enemy.ent ) {
 		TurnToward( enemy.lastKnownPosition );
 		move.goalPos = oldorigin;

@@ -87,6 +87,13 @@ private:
 	idList<aasGoal_t>	cachedGoals;
 	int					cachedIndex;
 	int					cachedAreaNum;
+	// openQ4 MP-26: Horde crossfire attack-spot selection across cached candidates
+	aasGoal_t			bestGoal;
+	float				bestGoalScore;
+	int					testedCount;
+	int					validTested;
+	int					sampleCursor;
+	int					sampleStride;
 };
 
 /*

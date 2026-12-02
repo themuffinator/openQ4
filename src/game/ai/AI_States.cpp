@@ -453,14 +453,17 @@ stateResult_t idAI::State_CombatRanged ( const stateParms_t& parms ) {
 				return SRESULT_STAGE ( STAGE_ATTACK );
 			}			
 			// Stop early because we have a shot on our enemy?
+			// openQ4 MP-26: never interrupt a yield sidestep or stop behind an ally blocking our firing lane.
 			if ( !move.fl.noRangedInterrupt &&
+				 move.moveCommand != MOVE_TO_POSITION &&
 				 !aifl.simpleThink && enemy.fl.visible
 				 && gameLocal.time - enemy.lastVisibleChangeTime > 500
 				 && enemy.range >= combat.attackRange[0]
 				 && enemy.range <= combat.attackRange[1]
 				 && ( DistanceTo ( move.moveDest ) < DistanceTo ( move.lastMoveOrigin ) )
 				 && (!tether || tether->ValidateDestination ( this, physicsObj.GetOrigin( ) ) )
-				 && aiManager.ValidateDestination ( this, physicsObj.GetOrigin ( ) ) ) {
+				 && aiManager.ValidateDestination ( this, physicsObj.GetOrigin ( ) )
+				 && !( hordeTargeting && gameLocal.mpGame.HordeSwarmCoordActive() && HordeLineOfFireBlockedByAlly( GetEyePosition(), enemy.ent ) ) ) {
 				StopMove ( MOVE_STATUS_DONE );
 				return SRESULT_STAGE ( STAGE_ATTACK );
 			}			
@@ -479,9 +482,13 @@ stateResult_t idAI::State_CombatRanged ( const stateParms_t& parms ) {
 			if ( !enemy.fl.inFov && enemy.ent ) {
 				TurnToward ( enemy.lastKnownPosition );
 			}			
-			// Update tactical state occasionally
-			if ( UpdateTactical ( TACTICALUPDATE_RANGEDDELAY ) ) {
-				return SRESULT_DONE_WAIT;
+			// Update tactical state occasionally (faster when a teammate blocks our firing lane)
+			{
+				const int rangedDelay = ( hordeTargeting && gameLocal.mpGame.HordeSwarmCoordActive() && enemy.ent &&
+					HordeLineOfFireBlockedByAlly( GetEyePosition(), enemy.ent ) ) ? 550 : TACTICALUPDATE_RANGEDDELAY;
+				if ( UpdateTactical ( rangedDelay ) ) {
+					return SRESULT_DONE_WAIT;
+				}
 			}
 			// Perform actions
 			if ( UpdateAction ( ) ) {
@@ -2235,6 +2242,13 @@ aiCTResult_t idAI::CheckTactical ( aiTactical_t tactical ) {
 
 				// If we havent seen our enemy for a while and arent moving, then get moving!
 				if ( enemy.lastVisibleTime && gameLocal.time - enemy.lastVisibleTime > RANGED_ENEMYDELAY ) {
+					return AICTRESULT_OK;
+				}
+
+				// openQ4 MP-26: reposition to an unobstructed crossfire angle if an
+				// ally stands directly on our firing line.
+				if ( hordeTargeting && gameLocal.mpGame.HordeSwarmCoordActive() && enemy.ent &&
+					HordeLineOfFireBlockedByAlly( GetEyePosition(), enemy.ent ) ) {
 					return AICTRESULT_OK;
 				}
 			} else {

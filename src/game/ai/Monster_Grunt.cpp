@@ -229,6 +229,11 @@ bool rvMonsterGrunt::CheckActions ( void ) {
 				}
 			}
 		}
+		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
+		// teammates, open fire with the chaingun while flanking instead of idling.
+		if ( HordeCanUseRangedFallback() ) {
+			actionRangedAttack.fl.disabled = false;
+		}
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;
 		}

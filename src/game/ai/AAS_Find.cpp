@@ -115,8 +115,15 @@ rvAASFindGoalForAttack::rvAASFindGoalForAttack
 ============
 */
 rvAASFindGoalForAttack::rvAASFindGoalForAttack( idAI* _owner ) {
-	owner		= _owner;
-	cachedIndex = 0;
+	owner			= _owner;
+	cachedIndex		= 0;
+	bestGoal.areaNum = 0;
+	bestGoal.origin.Zero();
+	bestGoalScore	= -idMath::INFINITY;
+	testedCount		= 0;
+	validTested		= 0;
+	sampleCursor	= 0;
+	sampleStride	= 1;
 }
 
 /*
@@ -256,6 +263,68 @@ bool rvAASFindGoalForAttack::TestCachedGoals ( int count, aasGoal_t& goal ) {
 	int i;
 	
 	goal.areaNum = 0;
+
+	// openQ4 MP-26: in Horde, first sample a coprime spread across the local
+	// BFS prefix (near-to-mid combat zone) so ranged shooters step into diverse
+	// unobstructed crossfire angles nearby instead of trekking across the map;
+	// only fall back to the distant tail if no local spot is valid.
+	if ( owner->HordeTargeting() && gameLocal.mpGame.HordeSwarmCoordActive() ) {
+		const int total = cachedGoals.Num();
+		if ( total <= 0 ) {
+			return false;
+		}
+		const int nearCap = Min( total, 96 );
+		if ( testedCount == 0 ) {
+			int stride = ( nearCap > 16 ) ? Max( 1, nearCap / 16 ) : 1;
+			while ( stride < nearCap ) {
+				int a = stride;
+				int b = nearCap;
+				while ( b != 0 ) {
+					const int t = a % b;
+					a = b;
+					b = t;
+				}
+				if ( a == 1 ) {
+					break;
+				}
+				stride++;
+			}
+			sampleStride = ( stride < nearCap ) ? stride : 1;
+			sampleCursor = ( owner->entityNumber * 5 ) % nearCap;
+		}
+		const int perCall = Max( count * 4, 4 );
+		for ( i = 0; i < perCall && testedCount < total; i++, testedCount++ ) {
+			const int idx = ( testedCount < nearCap )
+				? ( ( sampleCursor + testedCount * sampleStride ) % nearCap )
+				: testedCount;
+			if ( !TestCachedGoal( idx ) ) {
+				continue;
+			}
+			validTested++;
+			float score = 0.0f;
+			if ( !gameLocal.mpGame.HordeScoreAttackPos( owner, cachedGoals[ idx ].origin, score ) ) {
+				goal = cachedGoals[ idx ];
+				return true;
+			}
+			if ( bestGoal.areaNum == 0 || score > bestGoalScore ) {
+				bestGoal = cachedGoals[ idx ];
+				bestGoalScore = score;
+			}
+			// Clear firing lane in an uncrowded crossfire sector, or enough valid
+			// candidates inspected: pick the best spot without stalling further.
+			if ( ( bestGoalScore >= 210.0f && validTested >= 3 ) || validTested >= 8 ) {
+				goal = bestGoal;
+				return true;
+			}
+		}
+		// Finish as soon as the near prefix yielded at least one valid spot,
+		// or once the full cache has been exhausted.
+		if ( bestGoal.areaNum != 0 && ( testedCount >= nearCap || testedCount >= 48 || testedCount >= total ) ) {
+			goal = bestGoal;
+			return true;
+		}
+		return testedCount < total;
+	}
 	
 	// Test as many points as we are allowed to test
 	for ( i = 0; i < count && cachedIndex < cachedGoals.Num(); cachedIndex ++, i ++ ) {

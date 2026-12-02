@@ -311,6 +311,12 @@ bool idAI::CheckAction_RangedAttack ( rvAIAction* action, int animNum ) {
 	if ( animNum != -1 && !CanHitEnemyFromAnim( animNum ) ) {
 		return false;
 	}
+	// openQ4 MP-26: do not waste direct-fire shots into a teammate's back;
+	// trigger a crossfire reposition instead (grenades still arc over allies).
+	const bool isLobbed = action != NULL && idStr::FindText( action->state, "Grenade", false ) >= 0;
+	if ( !isLobbed && HordeRangedFireBlocked() ) {
+		return false;
+	}
 	return true;
 }
 

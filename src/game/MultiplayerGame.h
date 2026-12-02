@@ -516,9 +516,23 @@ public:
 	void			MonsterHurtPlayer( idAI *monster, idPlayer *victim, int damage );
 	// openQ4 MP-26: Horde's benchmark target is on (g_hordeTestTarget)
 	bool			HordeTestTargetActive( void ) const;
+	// openQ4 MP-26: Horde's swarm/crowd coordination is active (g_hordeSwarmCoord)
+	bool			HordeSwarmCoordActive( void ) const;
 	// openQ4 MP-26: the jump pad or teleporter entry a monster should walk to
 	// for a goal it cannot walk to; false when Horde knows none
 	bool			HordeRouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea );
+	// openQ4 MP-26: radial surround-ring or flank approach goal around enemy
+	bool			HordeMoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, bool &isFlank );
+	// openQ4 MP-26: score a candidate ranged firing position for crossfire & clear LOF
+	bool			HordeScoreAttackPos( idAI *monster, const idVec3 &candidate, float &scoreOut );
+	// openQ4 MP-26: ask a stationary ally blocking a lane to sidestep
+	bool			HordeRequestYield( idAI *blocker, idAI *mover, const idVec3 &moveDir );
+	// openQ4 MP-26: true when a melee monster is overflowed / crowd-blocked
+	bool			HordeIsMeleeOverflow( const idAI *monster ) const;
+	// openQ4 MP-26: deterministic per-monster flank sign (+1 or -1)
+	int				HordeFlankSign( const idAI *monster ) const;
+	// openQ4 MP-26: record ranged line-of-fire reposition telemetry
+	void			HordeRecordLofReposition( idAI *monster );
 	// openQ4 MP-26: something hit a server monster (Horde's g_hordeDebugDamage log)
 	void			MonsterDamaged( idAI *monster, idEntity *attacker, int damage, const char *damageDefName );
 	// openQ4 MP-26: the Horde state while Horde is the gametype, else NULL

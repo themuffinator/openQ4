@@ -31,7 +31,7 @@ ROOT = Path(__file__).resolve().parents[2]
 EXE = ".exe" if os.name == "nt" else ""
 BOT_NAMES = ("Cortez", "Rhodes", "Sledge", "Voss", "Strauss", "Kane", "Morris", "Tetzlaff")
 STATUS = re.compile(r"HORDE_STATUS time=(\d+) client=(\d) wave=(\d+) round_state=(\d) alive=(\d+) spawning=(\d) "
-                    r"boss=(-?\d+) theme=(\d+) entities=(\d+) living=(\d+) champions=(\d+) bosses=(\d+)")
+                    r"boss=(-?\d+) theme=(\d+)(?: .*?)? entities=(\d+) living=(\d+) champions=(\d+) bosses=(\d+)")
 
 
 def launch(command, cwd, console_path):

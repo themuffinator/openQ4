@@ -673,6 +673,23 @@ public:
 	idEntity *				HordeLastAttacker				( int withinMsec ) const;
 	// can it shoot ent from where it stands: a ranged fighter, ent in range and in sight
 	bool					HordeCanShoot					( idEntity *ent, float distance ) const;
+	// Horde swarm coordination: checks whether a same-team living AI directly
+	// obstructs the firing ray from fromPos to target
+	bool					HordeLineOfFireBlockedByAlly	( const idVec3 &fromPos, const idEntity *target ) const;
+	// Horde swarm coordination: checks if this monster's ranged shot is blocked
+	// by an ally (triggers repositioning and caps holdout duration)
+	bool					HordeRangedFireBlocked			( void );
+	// Horde swarm coordination: asks this stationary monster to sidestep out of
+	// a teammate's lane while keeping its combat lock
+	bool					HordeYieldStep					( const idVec3 &blockerDir );
+	// Horde swarm coordination: tracks continuous time blocked by teammates
+	int						HordeCrowdBlockTime				( void ) const { return hordeCrowdBlockedSince; }
+	void					HordeMarkCrowdBlocked			( bool blocked );
+	// Horde swarm coordination: true when an overflowed/blocked melee monster
+	// should use its ranged attack while flanking around the front rank
+	bool					HordeCanUseRangedFallback		( void ) const;
+	// Horde swarm coordination: true when this monster possesses a ranged attack
+	bool					HordeHasRangedAttack			( void ) const { return actionRangedAttack.anims.Num() > 0 || ( combat.tacticalMaskAvailable & AITACTICAL_RANGED_BIT ) != 0; }
 	// Horde: how the attack actions of Horde monsters with their target in
 	// sight fared, by rvAIAction status: [0] melee, [1] everything else
 	static int				hordeAttackTally[ 2 ][ 16 ];
@@ -705,6 +722,10 @@ protected:
 	bool					hordeTargeting;
 	idEntityPtr<idEntity>	hordeLastAttacker;
 	int						hordeLastAttackTime;
+	int						hordeCrowdBlockedSince;
+	int						hordeFireBlockedSince;
+	int						hordeNextYieldTime;
+	int						hordeLastMoveGoalTime;
 	bool					networkReplica;
 	bool					netSnapPose;			// next pose read places the replica outright
 	idVec3					netOrigin;

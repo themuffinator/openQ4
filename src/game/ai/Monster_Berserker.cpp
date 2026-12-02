@@ -180,6 +180,9 @@ bool rvMonsterBerserker::CheckAction_RangedAttack ( rvAIAction* action, int anim
 	if ( animNum != -1 && !Berz_CanHitEnemyFromAnim( animNum ) ) {
 		return false;
 	}
+	if ( HordeRangedFireBlocked() ) {
+		return false;
+	}
 	return true;
 }
 
@@ -228,6 +231,11 @@ bool rvMonsterBerserker::CheckActions ( void ) {
 					actionRangedAttack.fl.disabled = false;
 				}
 			}
+		}
+		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
+		// teammates, fire ranged attacks while flanking around the front rank.
+		if ( HordeCanUseRangedFallback() ) {
+			actionRangedAttack.fl.disabled = false;
 		}
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&rvMonsterBerserker::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;

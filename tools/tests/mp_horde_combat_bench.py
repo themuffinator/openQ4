@@ -50,6 +50,8 @@ def run_one(args, name: str, cvars: list[str], seed: int, port: int) -> dict:
                "--map", args.map_name, "--bots", "0", "--waves", str(args.waves),
                "--wave-seconds", str(args.wave_seconds), "--seed", str(seed), "--port", str(port), "--client",
                "--server-set", "net_allowCheats=1", "--server-set", "g_hordeTestTarget=1"]
+    if args.runtime_dir:
+        command += ["--runtime-dir", str(args.runtime_dir)]
     if args.awakening_path:
         command += ["--awakening-path", str(args.awakening_path)]
     for pair in cvars:
@@ -101,6 +103,7 @@ def main() -> int:
                         help="a named set of server cvars; repeatable (default: one variant, 'current')")
     parser.add_argument("--parallel", type=int, default=2, help="runs at once, each on its own port")
     parser.add_argument("--port", type=int, default=28990)
+    parser.add_argument("--runtime-dir", type=Path, help="optional runtime directory passed through to mp_horde_smoke.py")
     parser.add_argument("--output-dir", type=Path, default=ROOT / ".tmp/mp-horde-combat-bench")
     args = parser.parse_args()
     args.output_dir = args.output_dir.resolve()

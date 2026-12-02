@@ -12,6 +12,33 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Horde monsters coordinate as a pack, 2 December 2026
+
+- **Smarter crowd movement and firing lines in Horde.** Strogg packs in Horde
+  no longer jam single-file in corridors or waste shots into teammates' backs.
+  With swarm coordination (`g_hordeSwarmCoord`, on by default), melee Strogg
+  fan out along flanking arcs into 8-slot surround rings around their targets,
+  ranged Strogg pick nearby unobstructed crossfire angles and sidestep when a
+  teammate crosses their line of fire, stationary allies yield doorways to
+  rushing teammates, and hybrid melee-ranged Strogg (Grunts, Berserkers, and
+  Light Hover Tanks) fire while wrapping around a crowded melee scrum. Spawn
+  bursts also spread across under-represented pincer angles with per-frame
+  reachability query budgeting (`g_hordeRouteBudget`, default `24`). Single-player
+  campaign AI and savegame formats are unchanged.
+- Evidence: asset-free native contract `openq4-horde-swarm` passes alongside
+  `openq4-horde-director` (`2/2 OK`). Three-seed A/B combat benchmarks
+  (`mp_horde_combat_bench.py`, `g_hordeSwarmCoord=1` vs `0`, 4 waves) improved
+  every headline metric on two maps: on `mp/q4dm4`, DPS `68.0 ± 0.2` →
+  `87.6 ± 9.6` (+28.8%), hits/s `11.11` → `14.92` (+34.3%), engaged `0.82` →
+  `0.87`, engage time `9.0 s` → `7.3 s`, and stuck-moving events cut 95.5%
+  (`44.7` → `2.0` per run); on `mp/q4dm1`, DPS `58.9 ± 6.5` → `80.5 ± 19.6`
+  (+36.7%), hits/s `10.97` → `16.18` (+47.5%), engaged `0.69` → `0.82`, engage
+  time `8.8 s` → `7.6 s`, and blocked samples cut 90.5% (`42/801` → `4/805`).
+  Four-fighter (`3 bots + --client`) smokes pass with 0 failures on `mp/q4dm1`
+  (4 waves, 3 total nudges, 19 client replicas, balanced spread across all four
+  fighters) and `mp/q4dm4` → `mp/q4dm5` starting at wave 5 (Gladiator and Heavy
+  Hover Tank bosses, 0 nudges, 15 client replicas).
+
 ## Bio-Processing no longer crashes after the storage room's second wave (#266), 1 December 2026
 
 - **Crash fixed.** In The Awakening's Bio-Processing level the game could

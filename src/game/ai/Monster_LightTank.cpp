@@ -440,6 +440,12 @@ bool rvMonsterLightTank::CheckActions ( void ) {
 				}
 			}
 		}
+		// openQ4 MP-26: when queued in the outer melee ring or crowd-blocked behind
+		// teammates, fire ranged attacks while flanking around the front rank.
+		if ( HordeCanUseRangedFallback() ) {
+			actionFlameThrower.fl.disabled = false;
+			actionRangedAttack.fl.disabled = false;
+		}
 		if ( PerformAction ( &actionRangedAttack,(checkAction_t)&idAI::CheckAction_RangedAttack, &actionTimerRangedAttack ) ) {
 			return true;
 		}

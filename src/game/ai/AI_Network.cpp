@@ -31,6 +31,7 @@
 
 #include "../Game_local.h"
 #include "AI.h"
+#include "AI_Manager.h"
 
 // snapshot layout (protocol 2.42 entity block for idAI)
 static const int AI_NET_FLAG_DEAD		= BIT( 0 );
@@ -70,6 +71,10 @@ void idAI::InitNetworkState( void ) {
 	hordeTargeting = false;
 	hordeLastAttacker = NULL;
 	hordeLastAttackTime = 0;
+	hordeCrowdBlockedSince = 0;
+	hordeFireBlockedSince = 0;
+	hordeNextYieldTime = 0;
+	hordeLastMoveGoalTime = 0;
 	networkReplica = false;
 	netSnapPose = true;
 	netOrigin.Zero();
@@ -252,6 +257,217 @@ bool idAI::HordeCanShoot( idEntity *ent, float distance ) const {
 
 /*
 ================
+idAI::HordeLineOfFireBlockedByAlly
+
+Traces the real shot ray (MASK_SHOT_BOUNDINGBOX) from fromPos toward target's
+chest/aim point and returns true when a living same-team AI stands directly in
+the line of fire.
+================
+*/
+bool idAI::HordeLineOfFireBlockedByAlly( const idVec3 &fromPos, const idEntity *target ) const {
+	if ( target == NULL || networkReplica ) {
+		return false;
+	}
+	idVec3 toPos;
+	if ( target->IsType( idActor::GetClassType() ) ) {
+		const idActor *act = static_cast< const idActor * >( target );
+		// Aim at upper chest (midway between origin and eye), matching real shots.
+		toPos = ( act->GetPhysics()->GetOrigin() + act->GetEyePosition() ) * 0.5f;
+		toPos.z += 12.0f;
+	} else {
+		toPos = target->GetPhysics()->GetAbsBounds().GetCenter();
+	}
+
+	trace_t tr;
+	gameLocal.TracePoint( this, tr, fromPos, toPos, MASK_SHOT_BOUNDINGBOX, this );
+	if ( tr.fraction >= 1.0f ) {
+		return false;
+	}
+	idEntity *hit = gameLocal.GetTraceEntity( tr );
+	if ( hit == NULL || hit == target ) {
+		return false;
+	}
+	if ( hit->GetTeamMaster() != NULL && hit->GetTeamMaster()->IsType( idActor::GetClassType() ) ) {
+		hit = hit->GetTeamMaster();
+	}
+	if ( hit == this || hit == target ) {
+		return false;
+	}
+	if ( hit->IsType( idAI::GetClassType() ) ) {
+		const idAI *ally = static_cast< const idAI * >( hit );
+		return ally->team == team && ally->health > 0 && !ally->aifl.dead;
+	}
+	return false;
+}
+
+/*
+================
+idAI::HordeRangedFireBlocked
+
+Returns true when this Horde monster's ranged shot would hit a friendly monster
+instead of its target. Triggers immediate repositioning when standing still, and
+caps holdout duration so a genuinely boxed-in monster never stops firing forever.
+================
+*/
+bool idAI::HordeRangedFireBlocked( void ) {
+	if ( !hordeTargeting || !gameLocal.mpGame.HordeSwarmCoordActive() || !enemy.ent ) {
+		hordeFireBlockedSince = 0;
+		return false;
+	}
+	if ( !HordeLineOfFireBlockedByAlly( GetEyePosition(), enemy.ent ) ) {
+		hordeFireBlockedSince = 0;
+		return false;
+	}
+	if ( hordeFireBlockedSince == 0 ) {
+		hordeFireBlockedSince = gameLocal.time;
+		if ( !move.fl.moving && !aifl.scripted && combat.tacticalCurrent == AITACTICAL_RANGED ) {
+			// Prefer an immediate lateral sidestep perpendicular to the target ray
+			// into a clear lane; fall back to a full crossfire attack-spot search.
+			const idVec3 toEnemy = enemy.ent->GetPhysics()->GetOrigin() - physicsObj.GetOrigin();
+			if ( !HordeYieldStep( toEnemy ) ) {
+				ForceTacticalUpdate();
+			}
+			gameLocal.mpGame.HordeRecordLofReposition( this );
+		}
+	}
+	// Hold fire briefly while moving past an ally (450 ms) or slightly longer
+	// while stationary and stepping clear (1100 ms), so boxed-in shooters never
+	// go silent for seconds at a time.
+	const int holdoutMsec = move.fl.moving ? 450 : 1100;
+	if ( gameLocal.time - hordeFireBlockedSince >= holdoutMsec ) {
+		// Allow this shot and re-evaluate cleanly on the next blocked check.
+		hordeFireBlockedSince = 0;
+		return false;
+	}
+	return true;
+}
+
+/*
+================
+idAI::HordeYieldStep
+
+Cooperative lane yielding: when a stationary Horde monster plugs a corridor or
+doorway for a rushing ally, sidestep laterally into a clear walkable AAS spot
+(preferring a side that keeps sight of our own enemy).
+================
+*/
+bool idAI::HordeYieldStep( const idVec3 &blockerDir ) {
+	if ( networkReplica || aifl.dead || aifl.action || aifl.scripted || move.fl.moving ||
+		combat.tacticalCurrent == AITACTICAL_NONE || move.moveType != MOVETYPE_ANIM || aas == NULL ) {
+		return false;
+	}
+	if ( combat.tacticalCurrent == AITACTICAL_MELEE && enemy.ent != NULL && enemy.range <= combat.meleeRange * 1.25f ) {
+		return false;
+	}
+	if ( gameLocal.time < hordeNextYieldTime ) {
+		return false;
+	}
+	idVec3 fwd = blockerDir;
+	fwd.z = 0.0f;
+	if ( fwd.Normalize() < 0.01f ) {
+		fwd = viewAxis[ 0 ];
+		fwd.z = 0.0f;
+		if ( fwd.Normalize() < 0.01f ) {
+			return false;
+		}
+	}
+	const idVec3 left( -fwd.y, fwd.x, 0.0f );
+	const idVec3 &org = physicsObj.GetOrigin();
+	const idBounds &hull = aas->GetSettings() != NULL ? aas->GetSettings()->boundingBoxes[ 0 ] : physicsObj.GetBounds();
+	const int myArea = PointReachableAreaNum( org );
+	if ( !myArea ) {
+		return false;
+	}
+
+	const int preferredSign = gameLocal.mpGame.HordeFlankSign( this );
+	const float dists[ 2 ] = { 76.0f, 108.0f };
+	idVec3 bestPos;
+	int bestArea = 0;
+	bool bestHasLos = false;
+
+	for ( int sideIdx = 0; sideIdx < 2; sideIdx++ ) {
+		const float sign = ( sideIdx == 0 ) ? float( preferredSign ) : float( -preferredSign );
+		for ( int dIdx = 0; dIdx < 2; dIdx++ ) {
+			idVec3 candidate = org + left * ( sign * dists[ dIdx ] );
+			trace_t floorTr;
+			gameLocal.TraceBounds( this, floorTr, candidate + idVec3( 0.0f, 0.0f, 24.0f ),
+				candidate - idVec3( 0.0f, 0.0f, 48.0f ), hull, MASK_MONSTERSOLID, this );
+			if ( floorTr.fraction <= 0.0f || floorTr.fraction >= 1.0f ) {
+				continue;
+			}
+			candidate = floorTr.endpos + idVec3( 0.0f, 0.0f, 1.0f );
+			if ( idMath::Fabs( candidate.z - org.z ) > 42.0f ) {
+				continue;
+			}
+			const int area = PointReachableAreaNum( candidate );
+			if ( !area ) {
+				continue;
+			}
+			aas->PushPointIntoAreaNum( area, candidate );
+			if ( !aiManager.ValidateDestination( this, candidate, true ) ) {
+				continue;
+			}
+			aasPath_t path;
+			if ( !PathToGoal( path, myArea, org, area, candidate ) ) {
+				continue;
+			}
+			const bool hasLos = enemy.ent != NULL &&
+				CanSeeFrom( candidate - physicsObj.GetGravityNormal() * combat.visStandHeight, enemy.ent, false ) &&
+				!HordeLineOfFireBlockedByAlly( candidate - physicsObj.GetGravityNormal() * combat.visStandHeight, enemy.ent );
+			if ( bestArea == 0 || ( hasLos && !bestHasLos ) ) {
+				bestPos = candidate;
+				bestArea = area;
+				bestHasLos = hasLos;
+				if ( hasLos ) {
+					break;
+				}
+			}
+		}
+		if ( bestArea != 0 && bestHasLos ) {
+			break;
+		}
+	}
+
+	if ( bestArea == 0 ) {
+		hordeNextYieldTime = gameLocal.time + 800;
+		return false;
+	}
+	hordeNextYieldTime = gameLocal.time + 1800;
+	return StartMove( MOVE_TO_POSITION, bestPos, bestArea, NULL, NULL, 16.0f );
+}
+
+/*
+================
+idAI::HordeMarkCrowdBlocked
+================
+*/
+void idAI::HordeMarkCrowdBlocked( bool blocked ) {
+	if ( blocked ) {
+		if ( hordeCrowdBlockedSince == 0 ) {
+			hordeCrowdBlockedSince = gameLocal.time;
+		}
+	} else {
+		hordeCrowdBlockedSince = 0;
+	}
+}
+
+/*
+================
+idAI::HordeCanUseRangedFallback
+================
+*/
+bool idAI::HordeCanUseRangedFallback( void ) const {
+	if ( !hordeTargeting || !gameLocal.mpGame.HordeSwarmCoordActive() ) {
+		return false;
+	}
+	if ( !enemy.ent || !enemy.fl.visible || enemy.range <= combat.meleeRange * 1.35f ) {
+		return false;
+	}
+	return gameLocal.mpGame.HordeIsMeleeOverflow( this );
+}
+
+/*
+================
 idAI::HordeTrackEnemy
 ================
 */
@@ -286,6 +502,8 @@ bool idAI::HordeNudge( void ) {
 		(int)org.x, (int)org.y, (int)org.z, (int)move.moveDest.x, (int)move.moveDest.y, (int)move.moveDest.z,
 		blocker != NULL ? blocker->GetClassname() : "-" );
 	StopMove( MOVE_STATUS_DEST_UNREACHABLE );
+	hordeCrowdBlockedSince = 0;
+	hordeFireBlockedSince = 0;
 	ForceTacticalUpdate();
 	return true;
 }

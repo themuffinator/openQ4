@@ -42,7 +42,15 @@ and breaks off to fetch health or a better weapon when it needs one.
 - **Monsters come for you.** Every couple of seconds each monster picks the
   fighter it can shoot from where it stands or reach soonest. Monsters spread
   out over the fighters rather than all chasing one, and turn on whoever has
-  just hurt them. They close in until they can attack, and drop off ledges to
+  just hurt them. With swarm coordination (`g_hordeSwarmCoord`, on by
+  default), crowds also coordinate their movement and firing lines: melee
+  Strogg fan out along flanking arcs into surround-ring slots instead of
+  queuing in single file, ranged Strogg spread into crossfire angles and
+  sidestep when a teammate steps into their line of fire, stationary Strogg
+  yield doorways to rushing allies, hybrid melee-ranged Strogg (Grunts,
+  Berserkers, Light Hover Tanks) open fire while wrapping around a crowded
+  front rank, and spawn bursts prefer under-represented pincer bearings. They
+  close in until they can attack, and drop off ledges to
   get to you. Monsters with guns shoot from further than in the campaign and open fire on
   you from the side as they run. They run rather than walk, and they shoot
   faster and harder the closer they are, starting from across the arena. They
@@ -123,6 +131,8 @@ aasEnsure mp/q4dm1 aas32 aas48 aas96
 | `g_hordeCorpseTime` | `6` | Seconds a corpse stays. |
 | `g_hordeStallTime` | `30` | Seconds a monster nobody can see may stand still before it is moved. |
 | `g_hordeRetargetTime` | `6` | Longest a monster goes without choosing its target again (it normally chooses every two seconds). A monster with no fighter it can shoot or reach for six seconds out of sight, or twenty in sight, is moved to where it can. |
+| `g_hordeSwarmCoord` | `1` | Swarm crowd coordination (surround rings, ranged crossfire, crowd steering, yielding, and role-weighted targeting). |
+| `g_hordeRouteBudget` | `24` | Max AAS reachability queries per server frame during periodic retargeting. |
 | `g_hordeBuildNav` | `1` | Build missing monster navigation while a map loads. |
 | `g_hordeSeed` | `0` | Fixes the run's random choices; `0` picks new ones each run. |
 | `g_hordeForceRun` | `1` | Monsters run everywhere they have a run animation, instead of walking near their goal or past obstacles. |

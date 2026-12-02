@@ -13295,12 +13295,84 @@ bool idMultiplayerGame::HordeTestTargetActive( void ) const {
 
 /*
 ================
+idMultiplayerGame::HordeSwarmCoordActive
+================
+*/
+bool idMultiplayerGame::HordeSwarmCoordActive( void ) const {
+	const rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->SwarmCoordActive();
+}
+
+/*
+================
 idMultiplayerGame::HordeRouteVia
 ================
 */
 bool idMultiplayerGame::HordeRouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea ) {
 	rvHordeGameState *horde = GetHordeState();
 	return horde != NULL && horde->RouteVia( monster, goal, via, viaArea );
+}
+
+/*
+================
+idMultiplayerGame::HordeMoveGoal
+================
+*/
+bool idMultiplayerGame::HordeMoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, bool &isFlank ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->MoveGoal( monster, goalPos, goalArea, isFlank );
+}
+
+/*
+================
+idMultiplayerGame::HordeScoreAttackPos
+================
+*/
+bool idMultiplayerGame::HordeScoreAttackPos( idAI *monster, const idVec3 &candidate, float &scoreOut ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->ScoreAttackPos( monster, candidate, scoreOut );
+}
+
+/*
+================
+idMultiplayerGame::HordeRequestYield
+================
+*/
+bool idMultiplayerGame::HordeRequestYield( idAI *blocker, idAI *mover, const idVec3 &moveDir ) {
+	rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->RequestYield( blocker, mover, moveDir );
+}
+
+/*
+================
+idMultiplayerGame::HordeIsMeleeOverflow
+================
+*/
+bool idMultiplayerGame::HordeIsMeleeOverflow( const idAI *monster ) const {
+	const rvHordeGameState *horde = GetHordeState();
+	return horde != NULL && horde->IsMeleeOverflow( monster );
+}
+
+/*
+================
+idMultiplayerGame::HordeFlankSign
+================
+*/
+int idMultiplayerGame::HordeFlankSign( const idAI *monster ) const {
+	const rvHordeGameState *horde = GetHordeState();
+	return horde != NULL ? horde->FlankSign( monster ) : 1;
+}
+
+/*
+================
+idMultiplayerGame::HordeRecordLofReposition
+================
+*/
+void idMultiplayerGame::HordeRecordLofReposition( idAI *monster ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->RecordLofReposition( monster );
+	}
 }
 
 /*

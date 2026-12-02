@@ -244,7 +244,11 @@ void GetPointOutsideObstacles( const obstacle_t *obstacles, const int numObstacl
 			return;
 		}
 	}
-	gameLocal.Warning( "GetPointOutsideObstacles: no valid point found" ); 
+	if ( gameLocal.isMultiplayer ) {
+		gameLocal.DPrintf( "GetPointOutsideObstacles: no valid point found\n" );
+	} else {
+		gameLocal.Warning( "GetPointOutsideObstacles: no valid point found" );
+	}
 }
 
 /*
@@ -351,6 +355,12 @@ int GetObstacles( const idActor* owner, const idPhysics *physics, const idAAS *a
 	numListedClipModels = gameLocal.ClipModelsTouchingBounds( owner, clipBounds, clipMask, clipModelList, MAX_GENTITIES );
 // RAVEN END
 
+	const bool hordeSwarm = owner != NULL && owner->IsType( idAI::GetClassType() ) &&
+		static_cast< const idAI * >( owner )->HordeTargeting() && gameLocal.mpGame.HordeSwarmCoordActive();
+	idVec2 allyExpBounds[2];
+	allyExpBounds[0] = physics->GetBounds()[0].ToVec2() - idVec2( 2.0f, 2.0f );
+	allyExpBounds[1] = physics->GetBounds()[1].ToVec2() + idVec2( 2.0f, 2.0f );
+
 	for ( i = 0; i < numListedClipModels && numObstacles < MAX_OBSTACLES; i++ ) {
 		clipModel = clipModelList[i];
 		obEnt = clipModel->GetEntity();
@@ -359,6 +369,7 @@ int GetObstacles( const idActor* owner, const idPhysics *physics, const idAAS *a
 			continue;
 		}
 
+		bool sameTeamAI = false;
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
 		if ( obEnt->IsType( idActor::GetClassType() ) ) {
@@ -368,18 +379,22 @@ int GetObstacles( const idActor* owner, const idPhysics *physics, const idAAS *a
 			if ( ( obPhys == physics ) || ( obEnt == ignore ) || ( obEnt->health <= 0 ) ) {
 				continue;
 			}
-			// if the actor is moving
-		// cdr: Alternate Routes Bug
-		//	idVec3 v1 = obPhys->GetLinearVelocity();
-		//	if ( v1.LengthSqr() > Square( 10.0f ) ) {
-		//		idVec3 v2 = physics->GetLinearVelocity();
-		//		if ( v2.LengthSqr() > Square( 10.0f ) ) {
-		//			// if moving in about the same direction
-		//			if ( v1 * v2 > 0.0f ) {
-		//				continue;
-		//			}
-		//		}
-		//	}
+			// openQ4 MP-26: in a Horde crowd, same-team monsters moving briskly in
+			// roughly the same direction flow together via local separation steering
+			// rather than deadlocking the static 2D obstacle tree.
+			if ( hordeSwarm && obEnt->IsType( idAI::GetClassType() ) &&
+				static_cast< const idActor * >( obEnt )->team == owner->team ) {
+				sameTeamAI = true;
+				idVec3 v1 = obPhys->GetLinearVelocity();
+				v1.z = 0.0f;
+				idVec3 v2 = physics->GetLinearVelocity();
+				v2.z = 0.0f;
+				const float s1 = v1.NormalizeFast();
+				const float s2 = v2.NormalizeFast();
+				if ( s1 > 45.0f && s2 > 30.0f && ( v1 * v2 ) > 0.35f ) {
+					continue;
+				}
+			}
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
 // cdr: Ignore Pushable objects
@@ -426,8 +441,9 @@ int GetObstacles( const idActor* owner, const idPhysics *physics, const idAAS *a
 				}
 			}
 
-			// expand the 2D winding for collision with a 2D box
-			obstacle.winding.ExpandForAxialBox( expBounds );
+			// expand the 2D winding for collision with a 2D box (tighter clearance
+			// for same-team Horde allies so packs pass 2-abreast through doorways)
+			obstacle.winding.ExpandForAxialBox( sameTeamAI ? allyExpBounds : expBounds );
 			obstacle.winding.GetBounds( obstacle.bounds );
 			obstacle.entity = obEnt;
 			if ( extrudePlayer && obEnt == player && extrude > 0 ) {

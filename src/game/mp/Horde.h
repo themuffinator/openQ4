@@ -26,6 +26,7 @@
 
 #include "RoundGameState.h"
 #include "HordeDirector.h"
+#include "HordeSwarm.h"
 
 class idAI;
 
@@ -65,6 +66,9 @@ public:
 	int				GetWaveTheme( void ) const			{ return waveTheme; }
 	int				GetNudges( void ) const				{ return nudges; }
 	int				GetRecoveries( void ) const			{ return stallRecoveries; }
+	int				GetSwarmYields( void ) const		{ return swarmYields; }
+	int				GetLofRepositions( void ) const		{ return lofRepositions; }
+	int				GetRouteDeferred( void ) const		{ return routeDeferred; }
 	// this wave: monsters spawned, how many of them have hurt a fighter, and
 	// their mean time from arrival to that first hit (ms)
 	int				GetSpawnedThisWave( void ) const	{ return spawnedThisWave; }
@@ -72,9 +76,23 @@ public:
 	int				GetMeanEngageMsec( void ) const		{ return engagedThisWave ? engageMsecSum / engagedThisWave : 0; }
 	// g_hordeTestTarget: fighters are pinned at one spot and cannot be hurt (benchmarks)
 	bool			TestTargetActive( void ) const;
+	// g_hordeSwarmCoord: tactical swarm/crowd coordination enabled
+	bool			SwarmCoordActive( void ) const;
 	// server: the jump pad or teleporter entry a monster should walk into for a
 	// goal it cannot walk to (idAI::MoveToEnemy asks)
 	bool			RouteVia( idAI *monster, const idVec3 &goal, idVec3 &via, int &viaArea );
+	// server: radial surround-ring or flank arc waypoint for a melee monster
+	bool			MoveGoal( idAI *monster, idVec3 &goalPos, int &goalArea, bool &isFlank );
+	// server: score a candidate ranged attack position for crossfire & clear LOF
+	bool			ScoreAttackPos( idAI *monster, const idVec3 &candidate, float &scoreOut );
+	// server: ask a stationary ally blocking a lane to sidestep
+	bool			RequestYield( idAI *blocker, idAI *mover, const idVec3 &moveDir );
+	// server: true when a melee monster is overflowed / crowd-blocked behind teammates
+	bool			IsMeleeOverflow( const idAI *monster ) const;
+	// server: deterministic per-monster flank sign (+1 or -1)
+	int				FlankSign( const idAI *monster ) const;
+	// server: record ranged line-of-fire reposition telemetry
+	void			RecordLofReposition( idAI *monster );
 	// waves start here (si_hordeStartWave) instead of at 1
 	virtual int		FirstRoundNumber( void ) const;
 	// this wave: times monsters hurt a fighter, the damage, and how many
@@ -137,6 +155,34 @@ private:
 		idVec3				linkEntry;
 		bool				linkEntrySet;
 		int					strandedTicks;	// retarget checks in a row that found no fighter it can see or reach
+		horde::swarmRole_t	swarmRole;
+		bool				usesMeleeRing;
+		int					ringSlot;		// assigned MELEE_RING_SLOTS index, or -1
+		bool				ringOverflow;	// inner melee ring full; flank wide / use ranged fallback
+		int					flankSign;		// +1 or -1 preferred orbit/yield side
+		int					lastRetargetTime;
+		int					lastTrackTime;
+		int					crowdBlockedMsec;
+	};
+
+	// per-fighter tactical crowd snapshot refreshed each server frame
+	struct hordeFighterCrowd_t {
+		bool				active;
+		bool				isolated;
+		idVec3				origin;
+		float				viewYawRad;
+		float				healthFrac;
+		float				meleeLoad;
+		float				rangedLoad;
+		int					aasArea[ horde::AAS_SIZE_COUNT ];
+		unsigned int		ringValidMask;
+		idVec3				ringPos[ horde::MELEE_RING_SLOTS ];
+		int					ringSlotCount[ horde::MELEE_RING_SLOTS ];
+		int					rangedSectorCount[ horde::RANGED_SECTORS ];
+		int					meleeSectorCount[ horde::RANGED_SECTORS ];
+		idVec3				ringCacheOrigin;
+		int					ringCacheTime;
+		int					packThreatTime;
 	};
 
 	void			ReadSettings( void );
@@ -152,6 +198,10 @@ private:
 	// a spawn point from which a monster of this hull can walk (or fly) to a fighter
 	bool			FindReachingSpawnPoint( idAAS *aas, bool flying, idVec3 &origin, idAngles &angles, bool boss, bool insist, int *spotOut = NULL );
 	float			SpotHeat( int spot );
+	float			SpotTraffic( int spot );
+	void			RefreshFighterCrowd( void );
+	void			RefreshFighterRing( int clientNum, idPlayer *fighter );
+	void			AssignRingSlots( void );
 	int				SpotRouteToFighters( idAAS *aas, const idVec3 &origin, bool flying );
 	// jump pads and teleporters, as links monster navigation cannot see
 	enum {
@@ -175,9 +225,9 @@ private:
 	bool			LinkAreas( hordeLink_t &link, idAAS *aas, bool flying, int &entryArea, int &exitArea );
 	int				LinkedTravelTime( idAAS *aas, int travelFlags, bool flying, int fromArea, const idVec3 &from,
 						int toArea, const idVec3 &to, int &link );
-	int				RouteTime( idAI *monster, const idVec3 &goal );
+	int				RouteTime( idAI *monster, const idVec3 &goal, int cachedGoalArea = 0 );
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
-	idPlayer *		ChooseTarget( idAI *monster, const int *hunters, bool &reachable );
+	idPlayer *		ChooseTarget( idAI *monster, const hordeMonster_t &record, const int *hunters, bool &reachable, int &queriesUsed );
 	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
 	void			UpdateMonsters( void );
 	void			RecoverStalls( void );
@@ -188,9 +238,11 @@ private:
 	void			AnnounceWave( void );
 	static announcerSound_t	BossCue( int boss );
 	hordeMonster_t *FindRecord( idAI *monster );
+	const hordeMonster_t *FindRecord( const idAI *monster ) const;
 
 	// director state (server)
 	horde::settings_t		settings;
+	horde::swarmSettings_t	swarm;
 	horde::availability_t	avail;
 	horde::random_t			rng;
 	horde::championState_t	champions;
@@ -205,6 +257,9 @@ private:
 	int						lastDamageTime;		// last time any monster was hurt, for stall recovery
 	int						stallRecoveries;
 	int						nudges;				// stuck moves dropped this wave
+	int						swarmYields;		// stationary allies that sidestepped for a teammate
+	int						lofRepositions;		// ranged monsters that shifted out of an ally-blocked lane
+	int						routeDeferred;		// periodic retargets deferred to next frame by query budget
 	int						spawnedThisWave;
 	int						engagedThisWave;
 	int						engageMsecSum;
@@ -215,6 +270,11 @@ private:
 	idList<hordeLink_t>		links;
 	float					spotHeat[ HORDE_MAX_SPOTS ];
 	int						spotHeatTime[ HORDE_MAX_SPOTS ];
+	float					spotTraffic[ HORDE_MAX_SPOTS ];
+	int						spotTrafficTime[ HORDE_MAX_SPOTS ];
+	int						retargetCursor;		// round-robin start index for budgeted retargets
+	int						nextFlankSign;		// alternates +1/-1 across spawned monsters
+	hordeFighterCrowd_t		fighterCrowd[ MAX_CLIENTS ];
 	int						fighterHits;
 	int						fighterDamage;
 	unsigned int			attackerKinds;		// bit per monsterTypes index, the top bit for bosses

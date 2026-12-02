@@ -323,6 +323,9 @@ bool rvMonsterStroggMarine::CheckAction_CrouchRangedAttack ( rvAIAction* action,
 	if ( animNum != -1 && !CanHitEnemyFromAnim( animNum ) ) {
 		return false;
 	}
+	if ( HordeRangedFireBlocked() ) {
+		return false;
+	}
 	return true;
 }
 
@@ -357,6 +360,9 @@ bool rvMonsterStroggMarine::CheckAction_SprayAttack ( rvAIAction* action, int an
 	}
 	if ( GetEnemy()->GetPhysics()->GetLinearVelocity().Compare( vec3_origin ) )
 	{//not moving
+		return false;
+	}
+	if ( HordeRangedFireBlocked() ) {
 		return false;
 	}
 	return true;
