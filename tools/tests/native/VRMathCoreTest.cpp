@@ -583,6 +583,49 @@ static void TestFingertipTouch( void ) {
 	const vrQuat_t turned = VR_FacingQuat( centre, VR_Add( centre, VR_Vec3( 1.0f, 0.0f, 0.0f ) ) );
 	const vrQuadTouch_t side = VR_QuadTouch( VR_Add( centre, VR_Vec3( 0.02f, 0.0f, 0.0f ) ), centre, turned, 0.4f, 0.2f );
 	Check( side.inReach && Near( side.distance, 0.02f, 1.0e-4f ) && Near( side.u, 0.5f, 1.0e-4f ), "a turned panel measures along its own normal" );
+
+	// touch immediately at low timestamps (e.g. t=10ms) and after a clock reset
+	VR_TouchReset( touch );
+	VR_TouchStep( touch, true, 0.04f, 10 );
+	Check( VR_TouchStep( touch, true, 0.0f, 20 ) == VR_TOUCH_DOWN, "contact works right after reset at low timestamps" );
+	Check( VR_TouchStep( touch, true, 0.03f, 500 ) == VR_TOUCH_UP, "release records timestamp" );
+	Check( VR_TouchStep( touch, true, 0.0f, 50 ) == VR_TOUCH_DOWN, "clock reset recovers instead of blocking touch" );
+}
+
+static void TestRobustnessEdgeCases( void ) {
+	const float nanVal = std::nanf( "" );
+	const float infVal = std::numeric_limits<float>::infinity();
+	// degenerate FOV in VR_TangentToImage returns centre instead of NaN/Inf
+	vrFovTangents_t badFov = { 0.5f, 0.5f, 0.5f, 0.5f };
+	float u = -1.0f, v = -1.0f;
+	VR_TangentToImage( badFov, 0.1f, 0.1f, u, v );
+	Check( Near( u, 0.5f ) && Near( v, 0.5f ), "degenerate FOV tangent projection stays finite" );
+	// infinite/NaN room-scale input
+	bool walking = true;
+	float f = 1.0f, r = 1.0f;
+	Check( !VR_RoomScaleWalkInput( infVal, 0.0f, 0.0f, walking, f, r ) && !walking && f == 0.0f && r == 0.0f,
+		"infinite head position stops room-scale walk cleanly" );
+	Check( !VR_RoomScaleWalkInput( 10.0f, 0.0f, nanVal, walking, f, r ) && !walking,
+		"NaN yaw stops room-scale walk cleanly" );
+	// negative centreRadius does not create a false centre deadzone
+	Check( VR_TrackpadRegion( 0.1f, 0.2f, -0.5f ) == VR_PAD_UP, "negative centreRadius acts as no centre" );
+	// non-finite standing reference & foregrip check
+	bool learned = true;
+	Check( std::isfinite( VR_StandingReference( true, nanVal, 0.0f, learned ) ) && !learned,
+		"NaN head height does not poison standing reference" );
+	Check( !VR_OffHandOnForegrip( VR_Vec3( 0, 0, 0 ), VR_Vec3( 1, 0, 0 ), VR_Vec3( 10, 0, 0 ), nanVal ),
+		"NaN scale rejects foregrip hold" );
+	// non-finite two-bone IK inputs stay finite
+	const vrTwoBone_t badIk = VR_SolveTwoBone( VR_Vec3( 0, 0, 0 ), VR_Vec3( 10, 0, 0 ), VR_Vec3( nanVal, 0, 0 ), 10.0f, 10.0f );
+	Check( VR_IsFinite( badIk.joint ), "NaN pole still solves finite two-bone joint" );
+	const vrTwoBone_t badLen = VR_SolveTwoBone( VR_Vec3( 0, 0, 0 ), VR_Vec3( 10, 0, 0 ), VR_Vec3( 0, 0, -1 ), 0.0f, 10.0f );
+	Check( !badLen.reached && VR_IsFinite( badLen.joint ), "zero bone length fails safely" );
+	// hand panel resists NaN hand/head/seconds
+	vrHandPanel_t panel = {};
+	Check( !VR_HandPanelStep( panel, VR_Vec3( nanVal, 0, 0 ), VR_Vec3( 0, 1.6f, 0 ), 0.3f, 0.016f ) && !panel.valid,
+		"NaN hand pose does not open hand panel" );
+	Check( Near( VR_QuatAngle( VR_QuatIdentity(), vrQuat_t{ nanVal, 0, 0, 1 } ), 0.0f ),
+		"NaN quaternion angle returns 0" );
 }
 
 int main() {
@@ -605,6 +648,7 @@ int main() {
 	TestAuditLeads();
 	TestHandPanel();
 	TestFingertipTouch();
+	TestRobustnessEdgeCases();
 	std::printf( "VR math core: all checks passed\n" );
 	return 0;
 }

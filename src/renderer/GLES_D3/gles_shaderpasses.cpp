@@ -824,6 +824,8 @@ void RB_GLESD3_FillDepthBuffer( drawSurf_t **drawSurfs, int numDrawSurfs ) {
 		}
 		RB_GLESD3_T_FillDepthBuffer( drawSurfs[i], program, alphaTestProgram );
 	}
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( NULL );
 }
 
 /*

@@ -239,6 +239,7 @@ public:
 
 private:
 	void Precache();
+	void ResetState();
 	void LayoutWeapon( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel );
 	void LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel );
 	void Rect( wristPanel_t &panel, float x, float y, float w, float h, const idVec4 &color );
@@ -278,6 +279,18 @@ private:
 
 idVRWristDisplay wristDisplay;
 
+void idVRWristDisplay::ResetState() {
+	for ( int i = 0; i < 2; i++ ) {
+		notices[i].text.Clear();
+		notices[i].label.Clear();
+		notices[i].icon = NULL;
+		notices[i].start = 0;
+		notices[i].life = 0;
+	}
+	lastWeapon = -1;
+	weaponChanged = 0;
+}
+
 void idVRWristDisplay::Precache() {
 	// a level load purges declarations; a material pointer from before it
 	// may name another one now
@@ -294,6 +307,7 @@ void idVRWristDisplay::Precache() {
 			}
 		}
 		text.Reset();
+		ResetState();
 	}
 	if ( hudMode == NULL ) {
 		hudMode = cvarSystem->Find( "vr_hudMode" );
@@ -378,11 +392,16 @@ void idVRWristDisplay::Icon( wristPanel_t &panel, const idMaterial *material, fl
 	panel.items.Append( item );
 }
 
+const int PLATE_PRIMS = 6;
+
 // The backing that keeps the figures readable over a bright scene: a dark
 // plate with the family's 45-degree cut at its upper leading corner, and a
-// thin rim. Drawn first, so it goes to the front of the list.
+// thin rim. Written into the reserved leading slots so it draws first with no
+// extra allocation.
 void idVRWristDisplay::Plate( wristPanel_t &panel, const idVec4 &color, const idVec4 &rim ) {
-	idList<uiHudPrimitive_t> plate;
+	if ( panel.items.Num() < PLATE_PRIMS ) {
+		return;
+	}
 	const float w = PANEL_WIDTH, h = panel.height, c = CHAMFER;
 	uiHudPrimitive_t item;
 	item.uv.Set( 0.0f, 0.0f, 1.0f, 1.0f );
@@ -394,17 +413,17 @@ void idVRWristDisplay::Plate( wristPanel_t &panel, const idVec4 &color, const id
 	item.points[1].Set( w, c );
 	item.points[2].Set( w, h );
 	item.points[3].Set( 0.0f, h );
-	plate.Append( item );
+	panel.items[0] = item;
 	item.points[0].Set( c, 0.0f );
 	item.points[1].Set( w, 0.0f );
 	item.points[2].Set( w, c );
 	item.points[3].Set( c, c );
-	plate.Append( item );
+	panel.items[1] = item;
 	item.points[0].Set( c, 0.0f );
 	item.points[1].Set( c, 0.0f );
 	item.points[2].Set( c, c );
 	item.points[3].Set( 0.0f, c );
-	plate.Append( item );
+	panel.items[2] = item;
 	// the rim along the top and the leading edge
 	const float t = 1.5f;
 	item.color = rim;
@@ -412,19 +431,17 @@ void idVRWristDisplay::Plate( wristPanel_t &panel, const idVec4 &color, const id
 	item.points[1].Set( w, 0.0f );
 	item.points[2].Set( w, t );
 	item.points[3].Set( c, t );
-	plate.Append( item );
+	panel.items[3] = item;
 	item.points[0].Set( 0.0f, c );
 	item.points[1].Set( t, c );
 	item.points[2].Set( t, h );
 	item.points[3].Set( 0.0f, h );
-	plate.Append( item );
+	panel.items[4] = item;
 	item.points[0].Set( c, 0.0f );
 	item.points[1].Set( c, t * 1.414f );
 	item.points[2].Set( t * 1.414f, c );
 	item.points[3].Set( 0.0f, c );
-	plate.Append( item );
-	plate.Append( panel.items );
-	panel.items = plate;
+	panel.items[5] = item;
 }
 
 void idVRWristDisplay::Bar( wristPanel_t &panel, float x, float y, float w, float h, float fraction, const palette_t &palette,
@@ -435,9 +452,10 @@ void idVRWristDisplay::Bar( wristPanel_t &panel, float x, float y, float w, floa
 }
 
 void idVRWristDisplay::LayoutWeapon( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel ) {
-	panel.items.SetNum( 0, false );
+	panel.items.SetNum( PLATE_PRIMS, false );
 	float y = PAD;
 	const int now = gameLocal.time;
+	const bool calm = reducedFlashing != NULL && reducedFlashing->GetBool();
 	// the weapon's name for a moment after a change
 	if ( weaponChanged && now - weaponChanged < WEAPON_NAME_MSEC && status.weaponName.Length() ) {
 		const float fade = idMath::ClampFloat( 0.0f, 1.0f, ( WEAPON_NAME_MSEC - ( now - weaponChanged ) ) / static_cast<float>( NOTICE_FADE_MSEC ) );
@@ -466,8 +484,8 @@ void idVRWristDisplay::LayoutWeapon( const vrWristStatus_t &status, const palett
 		ammo.tone == VR_WRIST_TONE_NORMAL ? palette.fill : WithAlpha( figure, 0.85f ) );
 	y += 6.0f;
 	if ( ammo.label != VR_WRIST_LABEL_NONE ) {
-		// RELOAD or NO AMMO, pulsing at 2 Hz
-		const float pulse = 0.65f + 0.35f * idMath::Cos( MS2SEC( now ) * idMath::TWO_PI * 2.0f );
+		// RELOAD or NO AMMO, pulsing at 2 Hz (steady under reduced flashing)
+		const float pulse = calm ? 0.9f : ( 0.65f + 0.35f * idMath::Cos( MS2SEC( now ) * idMath::TWO_PI * 2.0f ) );
 		const bool none = ammo.label == VR_WRIST_LABEL_NO_AMMO;
 		text.Draw( panel.items, common->GetLocalizedString( none ? "#str_233566" : "#str_233565" ), PANEL_WIDTH * 0.5f, y + 19.0f, 14.0f, 1,
 			WithAlpha( none ? palette.low : palette.warn, pulse ), PANEL_WIDTH - 2.0f * PAD );
@@ -491,13 +509,14 @@ void idVRWristDisplay::Notice( wristPanel_t &panel, const notice_t &notice, floa
 }
 
 void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palette_t &palette, wristPanel_t &panel ) {
-	panel.items.SetNum( 0, false );
+	panel.items.SetNum( PLATE_PRIMS, false );
 	const int now = gameLocal.time;
+	const bool calm = reducedFlashing != NULL && reducedFlashing->GetBool();
 	const float half = ( PANEL_WIDTH - 3.0f * PAD ) * 0.5f;
 	const float top = PAD;
-	// health, low under a quarter of its maximum: red, pulsing at 2 Hz
+	// health, low under a quarter of its maximum: red, pulsing at 2 Hz (steady under reduced flashing)
 	const bool low = VRWrist_LowHealth( status.health, status.maxHealth );
-	const float pulse = 0.5f + 0.5f * idMath::Cos( MS2SEC( now ) * idMath::TWO_PI * 2.0f );
+	const float pulse = calm ? 0.6f : ( 0.5f + 0.5f * idMath::Cos( MS2SEC( now ) * idMath::TWO_PI * 2.0f ) );
 	const idVec4 healthColor = low ? palette.low : palette.readout;
 	const idVec4 healthIcon_ = low ? palette.low : palette.icon;
 	Icon( panel, healthIcon, PAD, top + 3.0f, 30.0f, 30.0f, healthIcon_ );
@@ -536,12 +555,18 @@ void idVRWristDisplay::LayoutVitals( const vrWristStatus_t &status, const palett
 			x += 28.0f;
 		}
 		for ( int i = 0; i < status.powerups && i < VR_WRIST_MAX_POWERUPS; i++ ) {
+			const char *seconds = status.powerupSeconds[i] >= 0 ? va( "%d", status.powerupSeconds[i] ) : NULL;
+			const float secondsWidth = seconds != NULL ? text.Width( seconds, 12.0f ) + 6.0f : 0.0f;
+			const float itemWidth = 22.0f + secondsWidth;
+			if ( x > PAD && x + itemWidth > PANEL_WIDTH - PAD ) {
+				x = PAD;
+				y += 22.0f;
+			}
 			Icon( panel, status.powerupIcon[i], x, y, 20.0f, 20.0f, colorWhite );
 			x += 22.0f;
-			if ( status.powerupSeconds[i] >= 0 ) {
-				const char *seconds = va( "%d", status.powerupSeconds[i] );
+			if ( seconds != NULL ) {
 				text.Draw( panel.items, seconds, x, y + 15.0f, 12.0f, 0, palette.readout );
-				x += text.Width( seconds, 12.0f ) + 6.0f;
+				x += secondsWidth;
 			}
 			x += 4.0f;
 		}
@@ -578,10 +603,17 @@ void idVRWristDisplay::Place( wristPanel_t &panel, const idVec3 &grip, const idM
 	panel.centre = grip - axis[0] * ( WRIST_BACK * unitsPerMetre ) + idVec3( 0.0f, 0.0f, lift * unitsPerMetre );
 	idVec3 forward = panel.centre - head;
 	const float distance = forward.Normalize();
+	if ( !( distance >= 1.0e-4f ) ) {
+		panel.alpha = 0.0f;
+		return;
+	}
 	idVec3 up = headUp - forward * ( headUp * forward );
 	if ( up.Normalize() < 1.0e-3f ) {
 		up = idVec3( 0.0f, 0.0f, 1.0f ) - forward * forward.z;
-		up.Normalize();
+		if ( up.Normalize() < 1.0e-3f ) {
+			up = idVec3( 1.0f, 0.0f, 0.0f ) - forward * forward.x;
+			up.Normalize();
+		}
 	}
 	idVec3 right = forward.Cross( up );
 	right.Normalize();
@@ -601,10 +633,7 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 	const int now = gameLocal.time;
 	// a new level, or a load, starts its clock again
 	if ( now < lastTime ) {
-		notices[0].text.Clear();
-		notices[1].text.Clear();
-		weaponChanged = 0;
-		lastWeapon = -1;
+		ResetState();
 	}
 	lastTime = now;
 
@@ -636,7 +665,12 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 		}
 	}
 
-	if ( !show || !status.valid ) {
+	if ( !status.valid ) {
+		lastWeapon = -1;
+		weaponChanged = 0;
+		return;
+	}
+	if ( !show ) {
 		return;
 	}
 	if ( status.hasWeapon && status.weaponIndex != lastWeapon ) {
@@ -654,6 +688,9 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 		if ( !tracked.valid || !frame.aim[hand].valid ) {
 			continue;
 		}
+		if ( side == 0 && !status.hasWeapon ) {
+			continue;
+		}
 		vrPose_t aim = frame.aim[hand];
 		aim.origin += correction;
 		vrPose_t grip = tracked;
@@ -663,20 +700,20 @@ void idVRWristDisplay::Prepare( const vrWristStatus_t &status, const vrFrameStat
 		VR_PoseToWorld( aim, eyeOrigin, trackingYaw, aimOrigin, aimAxis );
 		VR_PoseToWorld( grip, eyeOrigin, trackingYaw, gripOrigin, gripAxis );
 		wristPanel_t &panel = panels[side];
-		if ( side == 0 ) {
-			if ( !status.hasWeapon ) {
-				continue;
-			}
-			LayoutWeapon( status, palette, panel );
-		} else {
-			LayoutVitals( status, palette, panel );
-		}
 		Place( panel, gripOrigin, aimAxis, side == 0 ? WEAPON_WRIST_LIFT : OFF_WRIST_LIFT, headOrigin, headAxis[2], unitsPerMetre );
 		// the off hand on the foregrip puts its wrist under the line of fire
 		if ( side == 1 && frame.twoHanded ) {
 			panel.alpha *= HOLDING_DIM;
 		}
-		panel.visible = panel.alpha > 0.01f && panel.items.Num() > 0;
+		if ( panel.alpha <= 0.01f ) {
+			continue;
+		}
+		if ( side == 0 ) {
+			LayoutWeapon( status, palette, panel );
+		} else {
+			LayoutVitals( status, palette, panel );
+		}
+		panel.visible = panel.items.Num() > 0;
 	}
 }
 
@@ -702,7 +739,49 @@ bool EyePoint( const renderView_t &lens, const idVec3 &point, idVec2 &canvas ) {
 }
 
 void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &panel ) {
+	const float spanX = lens.fovTanRight - lens.fovTanLeft;
+	const float spanY = lens.fovTanUp - lens.fovTanDown;
+	if ( !( spanX > 1.0e-5f ) || !( spanY > 1.0e-5f ) ) {
+		return;
+	}
+	const float invSpanX = SCREEN_WIDTH / spanX;
+	const float invSpanY = SCREEN_HEIGHT / spanY;
+	auto project = [&]( const idVec3 &point, idVec2 &canvas ) -> bool {
+		const idVec3 delta = point - lens.vieworg;
+		const float depth = delta * lens.viewaxis[0];
+		if ( depth <= 1.0e-3f ) {
+			return false;
+		}
+		const float invDepth = 1.0f / depth;
+		const float tx = -( delta * lens.viewaxis[1] ) * invDepth;
+		const float ty = ( delta * lens.viewaxis[2] ) * invDepth;
+		canvas.x = ( tx - lens.fovTanLeft ) * invSpanX;
+		canvas.y = ( lens.fovTanUp - ty ) * invSpanY;
+		return true;
+	};
 	const idVec3 origin = panel.centre - panel.right * ( PANEL_WIDTH * 0.5f ) + panel.up * ( panel.height * 0.5f );
+	const idVec3 corners[4] = {
+		origin,
+		origin + panel.right * PANEL_WIDTH,
+		origin + panel.right * PANEL_WIDTH - panel.up * panel.height,
+		origin - panel.up * panel.height
+	};
+	int inFrontCount = 0;
+	float minX = idMath::INFINITY, maxX = -idMath::INFINITY;
+	float minY = idMath::INFINITY, maxY = -idMath::INFINITY;
+	for ( int c = 0; c < 4; c++ ) {
+		idVec2 pt;
+		if ( project( corners[c], pt ) ) {
+			inFrontCount++;
+			minX = Min( minX, pt.x );
+			maxX = Max( maxX, pt.x );
+			minY = Min( minY, pt.y );
+			maxY = Max( maxY, pt.y );
+		}
+	}
+	if ( inFrontCount == 0 || ( inFrontCount == 4 && ( maxX < 0.0f || minX > SCREEN_WIDTH || maxY < 0.0f || minY > SCREEN_HEIGHT ) ) ) {
+		return;
+	}
 	for ( int i = 0; i < panel.items.Num(); i++ ) {
 		const uiHudPrimitive_t &item = panel.items[i];
 		if ( item.material == NULL || item.color.w * panel.alpha <= 0.0f ) {
@@ -711,7 +790,7 @@ void idVRWristDisplay::DrawPanel( const renderView_t &lens, const wristPanel_t &
 		idVec2 canvas[4];
 		bool inFront = true;
 		for ( int n = 0; n < 4 && inFront; n++ ) {
-			inFront = EyePoint( lens, origin + panel.right * item.points[n].x - panel.up * item.points[n].y, canvas[n] );
+			inFront = project( origin + panel.right * item.points[n].x - panel.up * item.points[n].y, canvas[n] );
 		}
 		if ( !inFront ) {
 			continue;

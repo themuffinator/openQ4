@@ -136,6 +136,7 @@ static temporalPresentationFrameState_t &R_TemporalPresentation_CurrentFrame() {
 static temporalScaleHistoryEntry_t rg_temporalScaleHistory[TEMPORAL_SCALE_HISTORY_COUNT];
 static int rg_temporalScaleHistoryCursor = 0;
 static unsigned int rg_temporalHistoryGeneration = 1;
+static int rg_temporalRootCutFrame = -1;
 static idStr rg_temporalHistoryResetReason = "renderer initialization";
 
 static const int TEMPORAL_STATS_REASON_SLOTS = 12;
@@ -658,9 +659,15 @@ void R_TemporalPresentation_PrepareView( viewDef_t *viewDef ) {
 			|| viewDef->temporalHistoryResetReason
 				== TEMPORAL_HISTORY_RESET_EXPLICIT_CUT );
 	if ( rootCut ) {
-		const char *reason = R_TemporalPresentation_HistoryResetReasonName(
-			viewDef->temporalHistoryResetReason );
-		R_TemporalPresentation_InvalidateHistory( reason );
+		// In a stereo VR frame both eyes experience the same root cut; bump the
+		// shared generation and wipe prior-frame history once so the second eye
+		// does not wipe the first eye's freshly recorded slot for this frame.
+		if ( rg_temporalRootCutFrame != tr.frameCount ) {
+			const char *reason = R_TemporalPresentation_HistoryResetReasonName(
+				viewDef->temporalHistoryResetReason );
+			R_TemporalPresentation_InvalidateHistory( reason );
+			rg_temporalRootCutFrame = tr.frameCount;
+		}
 		viewDef->temporalHistoryGeneration = rg_temporalHistoryGeneration;
 		current.historyGeneration = rg_temporalHistoryGeneration;
 		viewDef->temporalHistoryValid = false;

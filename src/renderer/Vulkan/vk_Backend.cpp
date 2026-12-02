@@ -58,6 +58,7 @@ backEndState_t	backEnd;
 
 // defined in RenderSystem_init.cpp (shared front-end)
 bool R_GetInitialWindowSize( bool fullScreen, int *width, int *height );
+bool VK_VR_FrameMayOpenWithoutWindow( bool *forced = NULL );
 
 static const renderWindowServices_t *vkBackendServices = NULL;
 static float vkClearColor[ 4 ] = { 0.0f, 0.0f, 0.0f, 1.0f };
@@ -679,7 +680,7 @@ void GLimp_SwapBuffers( void ) {
 
 	// present whatever the frame holds; a frame with no draws still clears
 	VK_GuiExecutor_SetClearColor( vkClearColor );
-	if ( vkCtx.surfaceExtentZero && !VK_GuiExecutor_FrameIsOpen() && !VK_Device_RecreateSwapchain() ) {
+	if ( vkCtx.surfaceExtentZero && !VK_GuiExecutor_FrameIsOpen() && !VK_VR_FrameMayOpenWithoutWindow() && !VK_Device_RecreateSwapchain() ) {
 		// Minimized: there is nothing to present into. Pace the loop the way a
 		// blocking vsync present would instead of spinning at com_maxfps.
 		std::this_thread::sleep_for( std::chrono::milliseconds( 16 ) );

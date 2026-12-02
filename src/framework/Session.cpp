@@ -11203,6 +11203,19 @@ void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	}
 
 	insideUpdateScreen = true;
+	struct updateScreenGuard_t {
+		bool &inside;
+		bool vrBegan;
+		bool active;
+		~updateScreenGuard_t( void ) {
+			if ( active ) {
+				if ( vrBegan && vrSystem != NULL ) {
+					vrSystem->EndFrame();
+				}
+				inside = false;
+			}
+		}
+	} updateGuard = { insideUpdateScreen, false, true };
 
 	// if this is a long-operation update and we are in windowed mode,
 	// release the mouse capture back to the desktop
@@ -11221,6 +11234,7 @@ void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	const double presentStart = LoadingPresentation_Now();
 	// a running VR session paces this update on the headset and hands the
 	// renderer this frame's swapchain images
+	updateGuard.vrBegan = true;
 	vrSystem->BeginFrame();
 	renderSystem->BeginFrame( renderSystem->GetScreenWidth(), renderSystem->GetScreenHeight() );
 
@@ -11240,6 +11254,7 @@ void idSessionLocal::UpdateScreen( bool outOfSequence ) {
 	vrSystem->EndFrame();
 
 	insideUpdateScreen = false;
+	updateGuard.active = false;
 
 	// the frames video capture asked for, once the GPU has read them back
 	if ( !outOfSequence ) {

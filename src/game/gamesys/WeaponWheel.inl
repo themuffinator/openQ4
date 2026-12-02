@@ -518,9 +518,9 @@ void idPlayer::UpdateWeaponWheelEffects( void ) {
 
 	common->SetGameTimeScale( WeaponWheelLerp( 1.0f, WEAPON_WHEEL_TIMESCALE_SCALE, blend ) );
 
-	if ( cvarSystem->GetCVarBool( "ui_retained" ) ) {
+	if ( cvarSystem->GetCVarBool( "ui_retained" ) || ( vrSystem != NULL && vrSystem->IsActive() ) ) {
 		gameLocal.SetSpecialEffect( SPECIAL_EFFECT_BLUR, false );
-		return; // the native pre-HUD pass supplies Gaussian scene soft focus
+		return; // the native pre-HUD pass supplies Gaussian scene soft focus, and VR avoids full-screen blur
 	}
 	gameLocal.SetSpecialEffect( SPECIAL_EFFECT_BLUR, true );
 	gameLocal.SetSpecialEffectParm( SPECIAL_EFFECT_BLUR, 0, WeaponWheelLerp( 0.694f, 0.820f, blend ) );

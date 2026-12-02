@@ -18,6 +18,9 @@ static void Awakening_M01CameraFeedback( renderView_t *view ) {
 	// Even a VR configuration without an active headset retains its comfort choice.
 	const float amount = cvarSystem->GetCVarBool( "vr_enable" ) ? 0.0f :
 		idMath::ClampFloat( 0.0f, 1.0f, cvarSystem->GetCVarFloat( "ui_cinematicShake" ) );
+	if ( amount <= 0.0f && !g_debugM01Feedback.GetBool() ) {
+		return;
+	}
 	const float now = MS2SEC( gameLocal.GetPresentationTimeMsec() );
 	const float age = Max( 0.0f, now - cue->spawnArgs.GetFloat( "feedback_started" ) );
 	const float flight = idMath::ClampFloat( 0.0f, 0.3f, cue->spawnArgs.GetFloat( "feedback_flight" ) );

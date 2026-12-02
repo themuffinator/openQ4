@@ -3136,7 +3136,10 @@ bool R_ReadTiledPixels( int width, int height, byte *buffer, renderView_t *ref =
 			tr.viewportOffset[1] = -yo;
 
 			if ( ref ) {
+				const bool prevSuppressStereo = tr.suppressDesktopStereo;
+				tr.suppressDesktopStereo = true;
 				tr.BeginFrame( oldWidth, oldHeight );
+				tr.suppressDesktopStereo = prevSuppressStereo;
 				if ( tr.portalSkyCaptureViewCallback != NULL && tr.primaryWorld != NULL ) {
 					renderView_t portalSkyView = *ref;
 					if ( tr.portalSkyCaptureViewCallback( ref, &portalSkyView ) ) {
@@ -6802,6 +6805,7 @@ void idRenderSystemLocal::Clear( void ) {
 	tiledWindow[1] = 0;
 	tiledUIViewport[0] = tiledUIViewport[1] = tiledUIViewport[2] = tiledUIViewport[3] = 0;
 	tiledUIViewportSaved = false;
+	suppressDesktopStereo = false;
 	backEndRenderer = BE_BAD;
 	backEndRendererHasVertexPrograms = false;
 	backEndRendererMaxLight = 1.0f;

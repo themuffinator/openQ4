@@ -6334,6 +6334,13 @@ bool VK_Exec_SetDefaultOutput( const vkExecDefaultOutput_t *output ) {
 		vkExecVROutputActive = true;
 	} else {
 		vkExecVROutputActive = false;
+		if ( vkExec.windowless ) {
+			VK_Exec_EndMainRendering();
+			VK_Exec_TransitionActiveTargetToSampled();
+			vkExec.activeRenderTexture = NULL;
+			vkExec.activeCubeFace = 0;
+			return false;
+		}
 	}
 	return VK_Exec_SetRenderTarget( NULL );
 }
@@ -9148,7 +9155,7 @@ static struct {
 
 bool RB_RequestSavePreview() {
 	if ( vkSavePreview.state != 0 || !vkCtx.initialized || vkCtx.presentationBlocked ||
-		( !vkCtx.offscreenFrames && !vkCtx.swapchainTransferSrc ) ) return false;
+		( !vkCtx.offscreenFrames && !vkCtx.swapchainTransferSrc && !tr.vrFrame.active ) ) return false;
 	vkSavePreview.state = 1;
 	return true;
 }
@@ -9606,6 +9613,7 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		// The captured composition was submitted and retired above. The clear
 		// starts a new composition on this acquired image, with fresh draw state.
 		vkExec.displayColorMapped = false;
+		vkExec.displayColorVRMapped = 0;
 		// What is recorded next comes from a new front-end frame: the next tile
 		// of a larger-than-window capture (R_ReadTiledPixels), or the real
 		// frame after a save-preview crop. Its frame-temp vertex cache
@@ -9619,7 +9627,12 @@ bool VK_GuiExecutor_ReadPixels( int x, int y, int width, int height, void *pixel
 		// The screenshot path explicitly retired this same slot; start a fresh
 		// timing epoch for the real frame recorded after the crop.
 		VK_GpuFrameTiming_BeginFrame( vkExec.cmd, submittedSlot, backEnd.frameCount );
+		const float savedClearAlpha = vkExec.clearColor[ 3 ];
+		if ( vkExecVROutputActive && vkExecVROutput.vrTarget == 0 ) {
+			vkExec.clearColor[ 3 ] = 0.0f;
+		}
 		VK_Exec_BeginMainRendering( true );
+		vkExec.clearColor[ 3 ] = savedClearAlpha;
 	}
 	return true;
 }
@@ -13164,10 +13177,14 @@ static void VK_Exec_FlipPushTextureY( vkGuiPushConstants_t &push ) {
 }
 
 static void VK_Exec_RestoreSurfaceState( VkCommandBuffer cmd, const viewDef_t *viewDef,
-		const idMaterial *shader, bool worldDepthState ) {
+		const drawSurf_t *drawSurf, const idMaterial *shader, bool worldDepthState ) {
 	vkCmdSetDepthTestEnable( cmd, worldDepthState ? VK_TRUE : VK_FALSE );
 	if ( !worldDepthState || viewDef == NULL || shader == NULL ) {
 		return;
+	}
+	if ( VK_Exec_SurfaceMirrored( drawSurf ) ) {
+		vkCmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() == VK_FRONT_FACE_CLOCKWISE
+			? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE );
 	}
 	switch ( shader->GetCullType() ) {
 		case CT_TWO_SIDED:
@@ -15126,7 +15143,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			captureInterruptedScope = true;
 		}
 		if ( captureInterruptedScope ) {
-			VK_Exec_RestoreSurfaceState( cmd, viewDef, shader, worldDepthState );
+			VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState );
 		}
 		if ( feedbackCaptureFailed ) {
 			continue;
@@ -15232,7 +15249,7 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				&& VK_SoftParticleStageSupported( drawSurf, pStage );
 		if ( softParticle && !backEnd.currentDepthCopied ) {
 			if ( VK_Exec_CaptureCurrentDepth( viewDef ) ) {
-				VK_Exec_RestoreSurfaceState( cmd, viewDef, shader, worldDepthState );
+				VK_Exec_RestoreSurfaceState( cmd, viewDef, drawSurf, shader, worldDepthState );
 			} else {
 				softParticle = false;
 			}

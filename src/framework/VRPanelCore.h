@@ -41,9 +41,12 @@ struct vrHandPanel_t {
 // An orientation whose +Z points from `from` to `to`, by yaw about +Y and
 // pitch about +X only: no roll. Facing straight up or down keeps a yaw of 0.
 inline vrQuat_t VR_FacingQuat( const vrVec3_t &from, const vrVec3_t &to ) {
+	if ( !VR_IsFinite( from ) || !VR_IsFinite( to ) ) {
+		return VR_QuatIdentity();
+	}
 	const vrVec3_t d = VR_Sub( to, from );
 	const float flat = std::sqrt( d.x * d.x + d.z * d.z );
-	if ( flat < 1.0e-6f && std::fabs( d.y ) < 1.0e-6f ) {
+	if ( !std::isfinite( flat ) || ( flat < 1.0e-6f && std::fabs( d.y ) < 1.0e-6f ) ) {
 		return VR_QuatIdentity();
 	}
 	const float yaw = flat < 1.0e-6f ? 0.0f : std::atan2( d.x, d.z );
@@ -55,7 +58,13 @@ inline vrQuat_t VR_FacingQuat( const vrVec3_t &from, const vrVec3_t &to ) {
 
 // The angle between two orientations, degrees.
 inline float VR_QuatAngle( const vrQuat_t &a, const vrQuat_t &b ) {
+	if ( !VR_IsFinite( a ) || !VR_IsFinite( b ) ) {
+		return 0.0f;
+	}
 	float dot = std::fabs( a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w );
+	if ( !std::isfinite( dot ) ) {
+		return 0.0f;
+	}
 	dot = dot > 1.0f ? 1.0f : dot;
 	return 2.0f * std::acos( dot ) / VR_DEG2RAD;
 }
@@ -76,9 +85,15 @@ inline vrVec3_t VR_HandPanelRest( const vrVec3_t &hand, float height ) {
 // One frame of the panel over a hand at `hand`, the head at `head`.
 // Returns true on the frame it opens.
 inline bool VR_HandPanelStep( vrHandPanel_t &panel, const vrVec3_t &hand, const vrVec3_t &head, float height, float seconds ) {
+	if ( !VR_IsFinite( hand ) || !VR_IsFinite( head ) || !std::isfinite( height ) ) {
+		return false;
+	}
+	if ( !std::isfinite( seconds ) ) {
+		seconds = 0.0f;
+	}
 	const vrVec3_t rest = VR_HandPanelRest( hand, height );
 	const vrQuat_t facing = VR_FacingQuat( rest, head );
-	if ( !panel.valid ) {
+	if ( !panel.valid || !VR_IsFinite( panel.position ) || !VR_IsFinite( panel.orientation ) || !std::isfinite( panel.open ) ) {
 		panel.position = rest;
 		panel.orientation = facing;
 		panel.open = 0.0f;

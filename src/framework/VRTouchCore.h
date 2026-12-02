@@ -53,7 +53,7 @@ struct vrTouch_t {
 inline void VR_TouchReset( vrTouch_t &touch ) {
 	touch.armed = false;
 	touch.pressed = false;
-	touch.releasedMsec = 0;
+	touch.releasedMsec = -VR_TOUCH_REPEAT_MSEC;
 }
 
 // The fingertip hovers a screen: in front of it within reach, or a little
@@ -74,6 +74,9 @@ inline vrTouchEvent_t VR_TouchStep( vrTouch_t &touch, bool onScreen, float dista
 			return VR_TOUCH_UP;
 		}
 		return VR_TOUCH_NONE;
+	}
+	if ( nowMsec < touch.releasedMsec ) {
+		touch.releasedMsec = nowMsec - VR_TOUCH_REPEAT_MSEC;
 	}
 	if ( touch.pressed ) {
 		if ( distance > VR_TOUCH_RELEASE ) {

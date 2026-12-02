@@ -364,6 +364,8 @@ bool VK_PostProcess_HDRSceneRequested( void ) {
 		&& ( r_hdrToneMap.GetBool() || r_hdrDebugView.GetInteger() > 0 );
 }
 
+static int vkHDRSyncedFrame = -1;
+
 static void VK_Post_ResetHDRExposure( void ) {
 	++vkHDR.generation;
 	if ( vkHDR.generation == 0 ) {
@@ -371,6 +373,7 @@ static void VK_Post_ResetHDRExposure( void ) {
 	}
 	vkHDR.haveSample = false;
 	vkHDR.queuedFrame = vkHDR.completedFrame = -1;
+	vkHDRSyncedFrame = -1;
 	HDRExposure_Reset( vkHDR.adaptation );
 }
 
@@ -1005,6 +1008,12 @@ static void VK_Post_SynchronizeHDRExposure( const viewDef_t *viewDef, bool scene
 	if ( !VK_Post_IsMainSceneView( viewDef ) || R_SubmittedTakingScreenshot() || viewDef->temporalCaptureFrame ) {
 		return;
 	}
+	// In a stereo VR frame both eyes share one adapted exposure; running the
+	// camera-cut check again on the second eye would compare its canted view
+	// axis/origin against the first eye's and reset exposure every frame.
+	if ( tr.vrFrame.active && tr.vrFrame.stereo && vkHDRSyncedFrame == backEnd.frameCount ) {
+		return;
+	}
 	const bool requested = !r_skipPostProcess.GetBool() && r_hdrToneMap.GetBool() && r_hdrAutoExposure.GetBool();
 	const idRenderTexture *target = VK_Exec_ActiveRenderTexture();
 	const idImage *scene = target != NULL && target->GetNumColorImages() > 0 ? target->GetColorImage( 0 ) : NULL;
@@ -1062,6 +1071,7 @@ static void VK_Post_SynchronizeHDRExposure( const viewDef_t *viewDef, bool scene
 	vkHDR.fovY = viewDef->renderView.fov_y;
 	vkHDR.viewTime = viewDef->floatTime;
 	vkHDR.cameraValid = true;
+	vkHDRSyncedFrame = backEnd.frameCount;
 }
 
 // RB_SSAORequestedForCurrentView
@@ -1604,7 +1614,13 @@ void VK_PostProcess_PlanPortalSkyMask( const emptyCommand_t *cmds ) {
 	vkPortalSkyPairCount = 0;
 	vkPortalSkyMaskPlanned = r_vkPortalSkyMask.GetInteger() != 0 && !r_skipPostProcess.GetBool();
 	const idRenderTexture *target = NULL;
+	int vrTarget = -2;
 	for ( const emptyCommand_t *cmd = cmds; cmd != NULL; cmd = (const emptyCommand_t *)cmd->next ) {
+		if ( cmd->commandId == RC_VR_TARGET ) {
+			vrTarget = ( (const vrTargetCommand_t *)cmd )->target;
+			target = NULL;
+			continue;
+		}
 		if ( cmd->commandId == RC_SET_RENDERTEXTURE ) {
 			target = ( (const setRenderTargetCommand_t *)cmd )->renderTexture;
 			continue;
@@ -1617,11 +1633,17 @@ void VK_PostProcess_PlanPortalSkyMask( const emptyCommand_t *cmds ) {
 				|| vkPortalSkyPairCount >= VK_PORTAL_SKY_MASK_MAX ) {
 			continue;
 		}
-		// The owner is the next main view; another target in between, or a
-		// main view that does not match, leaves this backdrop whole.
+		// The owner is the next main view on the same target and VR eye; another
+		// target in between, or a main view that does not match, leaves this backdrop whole.
 		const idRenderTexture *laterTarget = target;
+		int laterVRTarget = vrTarget;
 		for ( const emptyCommand_t *next = (const emptyCommand_t *)cmd->next; next != NULL;
 				next = (const emptyCommand_t *)next->next ) {
+			if ( next->commandId == RC_VR_TARGET ) {
+				laterVRTarget = ( (const vrTargetCommand_t *)next )->target;
+				laterTarget = NULL;
+				continue;
+			}
 			if ( next->commandId == RC_SET_RENDERTEXTURE ) {
 				laterTarget = ( (const setRenderTargetCommand_t *)next )->renderTexture;
 				continue;
@@ -1633,7 +1655,8 @@ void VK_PostProcess_PlanPortalSkyMask( const emptyCommand_t *cmds ) {
 			if ( mainView == NULL || !VK_Post_IsMainSceneView( mainView ) ) {
 				continue;
 			}
-			if ( laterTarget == target && mainView->renderWorld == portal->renderWorld
+			if ( laterVRTarget == vrTarget && laterTarget == target
+					&& mainView->renderWorld == portal->renderWorld
 					&& mainView->viewport.Equals( portal->viewport ) ) {
 				vkPortalSkyPairs[ vkPortalSkyPairCount ].portal = portal;
 				vkPortalSkyPairs[ vkPortalSkyPairCount ].mainView = mainView;
@@ -2498,6 +2521,7 @@ static bool VK_Post_RenderMotionVectors( const viewDef_t *viewDef, const vkPostM
 				scissor.extent.height = (uint32_t)( y2 - y1 );
 			}
 			vkCmdSetScissorClamped( cmd, 0, 1, &scissor );
+			vkSurfaceWinding_t winding( cmd, surf );
 
 			switch ( surf->material->GetCullType() ) {
 				case CT_TWO_SIDED:

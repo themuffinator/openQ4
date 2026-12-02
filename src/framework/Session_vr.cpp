@@ -244,6 +244,7 @@ void Session_VROffer_f( const idCmdArgs &args ) {
 	if ( !idStr::Icmp( verb, "reset" ) ) {
 		vr_offerAnswered.SetBool( false );
 		vrState.offerAsked = false;
+		cvarSystem->SetModifiedFlags( CVAR_ARCHIVE );
 		common->Printf( "vr_offer: the question will be asked at the title again\n" );
 		return;
 	}

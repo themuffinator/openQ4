@@ -315,8 +315,15 @@ inline vrEyeTangent_t VR_EyeTangentOf( const vrVec3_t &eyeLocal ) {
 }
 
 inline void VR_TangentToImage( const vrFovTangents_t &fov, float tangentX, float tangentY, float &u, float &v ) {
-	u = ( tangentX - fov.left ) / ( fov.right - fov.left );
-	v = ( fov.up - tangentY ) / ( fov.up - fov.down );
+	const float spanX = fov.right - fov.left;
+	const float spanY = fov.up - fov.down;
+	if ( !( spanX > 1e-6f ) || !( spanY > 1e-6f ) || !std::isfinite( spanX ) || !std::isfinite( spanY )
+			|| !std::isfinite( tangentX ) || !std::isfinite( tangentY ) ) {
+		u = v = 0.5f;
+		return;
+	}
+	u = ( tangentX - fov.left ) / spanX;
+	v = ( fov.up - tangentY ) / spanY;
 }
 
 /*
@@ -423,8 +430,12 @@ inline bool VR_RoomScaleWalkInput( float headX, float headY, float aimYawDegrees
 	const float stopRadius = 2.0f;
 	const float ramp = 12.0f;
 	const float strongest = 0.5f;
+	if ( !std::isfinite( headX ) || !std::isfinite( headY ) || !std::isfinite( aimYawDegrees ) ) {
+		walking = false;
+		return false;
+	}
 	const float distance = std::sqrt( headX * headX + headY * headY );
-	if ( !( distance == distance ) ) {
+	if ( !std::isfinite( distance ) ) {
 		walking = false;
 		return false;
 	}
@@ -503,7 +514,9 @@ enum vrPadRegion_t {
 };
 
 inline int VR_TrackpadRegion( float x, float y, float centreRadius ) {
-	if ( !( x == x ) || !( y == y ) || x * x + y * y <= centreRadius * centreRadius ) {
+	if ( !std::isfinite( x ) || !std::isfinite( y ) || !std::isfinite( centreRadius )
+			|| ( x == 0.0f && y == 0.0f )
+			|| ( centreRadius > 0.0f && x * x + y * y <= centreRadius * centreRadius ) ) {
 		return VR_PAD_CENTRE;
 	}
 	if ( std::fabs( y ) >= std::fabs( x ) ) {
@@ -600,11 +613,15 @@ seated play does, and leaves the height to be learned by a later one.
 */
 inline float VR_StandingReference( bool standing, float headHeight, float calibrated, bool &learned ) {
 	learned = false;
+	const bool headFinite = std::isfinite( headHeight );
 	if ( !standing ) {
-		return headHeight;
+		return headFinite ? headHeight : 0.0f;
 	}
-	if ( calibrated >= VR_STANDING_HEIGHT_MIN && calibrated <= VR_STANDING_HEIGHT_MAX ) {
+	if ( std::isfinite( calibrated ) && calibrated >= VR_STANDING_HEIGHT_MIN && calibrated <= VR_STANDING_HEIGHT_MAX ) {
 		return calibrated;
+	}
+	if ( !headFinite ) {
+		return 0.0f;
 	}
 	if ( !( headHeight >= VR_STANDING_LEARN_MIN ) ) {
 		return headHeight;
@@ -624,6 +641,10 @@ hand, close to the line the gun points along: a foregrip's reach, up to
 */
 inline bool VR_OffHandOnForegrip( const vrVec3_t &weaponPalm, const vrVec3_t &aimForward,
 		const vrVec3_t &offPalm, float unitsPerMetre ) {
+	if ( !VR_IsFinite( weaponPalm ) || !VR_IsFinite( aimForward ) || !VR_IsFinite( offPalm )
+			|| !std::isfinite( unitsPerMetre ) || !( unitsPerMetre > 0.0f ) ) {
+		return false;
+	}
 	const vrVec3_t reach = VR_Sub( offPalm, weaponPalm );
 	const float along = VR_Dot( reach, aimForward );
 	if ( along < 0.05f * unitsPerMetre || along > 0.65f * unitsPerMetre ) {
@@ -867,12 +888,19 @@ struct vrTwoBone_t {
 inline vrTwoBone_t VR_SolveTwoBone( const vrVec3_t &start, const vrVec3_t &end, const vrVec3_t &pole, float length0, float length1 ) {
 	vrTwoBone_t result;
 	result.reached = true;
+	if ( !VR_IsFinite( start ) || !VR_IsFinite( end ) || !std::isfinite( length0 ) || !std::isfinite( length1 )
+			|| !( length0 > 0.0f ) || !( length1 > 0.0f ) ) {
+		result.joint = VR_IsFinite( end ) ? end : VR_Vec3( 0.0f, 0.0f, 0.0f );
+		result.reached = false;
+		return result;
+	}
+	const vrVec3_t safePole = VR_IsFinite( pole ) ? pole : VR_Vec3( 0.0f, 0.0f, -1.0f );
 	vrVec3_t along = VR_Sub( end, start );
 	float distance = VR_Length( along );
 	if ( !( distance > 1e-4f ) || !std::isfinite( distance ) ) {
 		// start and end coincide: fold along the pole
-		const float poleLength = VR_Length( pole );
-		const vrVec3_t direction = poleLength > 1e-6f ? VR_Scale( pole, 1.0f / poleLength ) : VR_Vec3( 0.0f, 0.0f, -1.0f );
+		const float poleLength = VR_Length( safePole );
+		const vrVec3_t direction = poleLength > 1e-6f ? VR_Scale( safePole, 1.0f / poleLength ) : VR_Vec3( 0.0f, 0.0f, -1.0f );
 		result.joint = VR_Add( end, VR_Scale( direction, length1 ) );
 		result.reached = false;
 		return result;
@@ -893,13 +921,13 @@ inline vrTwoBone_t VR_SolveTwoBone( const vrVec3_t &start, const vrVec3_t &end, 
 	const float a = ( length0 * length0 - length1 * length1 + reach * reach ) / ( 2.0f * reach );
 	const float heightSquared = length0 * length0 - a * a;
 	const float height = heightSquared > 0.0f ? std::sqrt( heightSquared ) : 0.0f;
-	vrVec3_t bend = VR_Sub( pole, VR_Scale( along, VR_Dot( pole, along ) ) );
+	vrVec3_t bend = VR_Sub( safePole, VR_Scale( along, VR_Dot( safePole, along ) ) );
 	float bendLength = VR_Length( bend );
-	if ( bendLength < 1e-4f ) {
+	if ( !( bendLength >= 1e-4f ) ) {
 		// the pole runs along the limb: any side will do, so take the one nearest straight down
 		bend = VR_Sub( VR_Vec3( 0.0f, 0.0f, -1.0f ), VR_Scale( along, -along.z ) );
 		bendLength = VR_Length( bend );
-		if ( bendLength < 1e-4f ) {
+		if ( !( bendLength >= 1e-4f ) ) {
 			bend = VR_Vec3( 1.0f, 0.0f, 0.0f );
 			bendLength = 1.0f;
 		}

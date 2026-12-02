@@ -2325,7 +2325,7 @@ idVec3 idPhysics_Player::VRWalk( const idVec3 &delta ) {
 		trace_t ground;
 		gameLocal.Translation( self, ground, current.origin, current.origin + gravityNormal * ( maxStepHeight + 1.0f ),
 			clipModel, clipModel->GetAxis(), clipMask, self );
-		if ( ground.fraction >= 1.0f ) {
+		if ( ground.fraction >= 1.0f || -( ground.c.normal * gravityNormal ) < MIN_WALK_NORMAL ) {
 			current.origin = start;
 		}
 	}

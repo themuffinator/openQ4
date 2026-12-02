@@ -257,7 +257,9 @@ rvViewWeapon::FreeVRArmsDef
 */
 void rvViewWeapon::FreeVRArmsDef( void ) {
 	if ( vrArmsDefHandle != -1 ) {
-		gameRenderWorld->FreeEntityDef( vrArmsDefHandle );
+		if ( gameRenderWorld != NULL ) {
+			gameRenderWorld->FreeEntityDef( vrArmsDefHandle );
+		}
 		vrArmsDefHandle = -1;
 	}
 }
@@ -412,12 +414,14 @@ rvViewWeapon::PresentWeapon
 void rvViewWeapon::PresentWeapon( bool showViewModel ) {
 	// Dont do anything with the weapon while its stale
 	if ( fl.networkStale ) {
+		FreeVRArmsDef();
 		return;
 	}
 
 // RAVEN BEGIN
 // rjohnson: cinematics should never be done from the player's perspective, so don't think the weapon ( and their sounds! )
 	if ( gameLocal.inCinematic ) {
+		FreeVRArmsDef();
 		return;
 	}
 // RAVEN END
@@ -465,11 +469,13 @@ weapon scripts, animation state, physics, or networking a second time.
 */
 void rvViewWeapon::UpdatePresentationWeapon( bool showViewModel ) {
 	if ( fl.networkStale || gameLocal.inCinematic || weapon == NULL || GetPhysics() == NULL ) {
+		FreeVRArmsDef();
 		return;
 	}
 
 	idPlayer *owner = weapon->GetOwner();
 	if ( owner == NULL ) {
+		FreeVRArmsDef();
 		return;
 	}
 
@@ -791,6 +797,11 @@ rvWeapon::~rvWeapon
 ================
 */
 rvWeapon::~rvWeapon( void ) {
+	// Detach render entities that may reference vrArmJoints before freeing the joint buffer
+	if ( viewModel ) {
+		viewModel->FreeVRArmsDef();
+		viewModel->FreeModelDef();
+	}
 	if ( vrArmJoints != NULL ) {
 		Mem_Free16( vrArmJoints );
 		vrArmJoints = NULL;
@@ -1849,7 +1860,11 @@ const idJointMat *rvWeapon::PoseVRArms( const idJointMat *joints, int numJoints,
 	const float scale = Max( axis[ 0 ].Length(), 1e-3f );
 	const idMat3 toModel = axis.Transpose() * ( 1.0f / ( scale * scale ) );
 	const idMat3 toModelAxis = axis.Transpose() * ( 1.0f / scale );
-	const int *parents = viewAnimator->ModelDef()->JointParents();
+	const idDeclModelDef *modelDef = viewAnimator->ModelDef();
+	const int *parents = modelDef != NULL ? modelDef->JointParents() : NULL;
+	if ( parents == NULL ) {
+		return NULL;
+	}
 
 	// the weapon hand
 	{
@@ -1867,6 +1882,7 @@ const idJointMat *rvWeapon::PoseVRArms( const idJointMat *joints, int numJoints,
 		idVec3 palm;
 		idMat3 aimAxis;
 		const bool tracked = owner->GetVRHandPose( offHand, palm, aimAxis );
+		const idMat3 controllerAxis = aimAxis;
 		if ( mirrored ) {
 			// Mirrored, the model's left hand supports with the right
 			// controller: its mirror image, a left controller in the arms' own
@@ -1920,15 +1936,12 @@ const idJointMat *rvWeapon::PoseVRArms( const idJointMat *joints, int numJoints,
 		// along the finger. The placement carries any mirroring, the controller
 		// axes are the real ones.
 		vrFingertipTime = 0;
-		idVec3 controllerPalm;
-		idMat3 controllerAxis;
 		if ( tracked && blend >= 0.999f && vrFingerJoints[ 0 ] != INVALID_JOINT && vrFingerJoints[ 1 ] != INVALID_JOINT
-				&& vrFingerJoints[ 0 ] < numJoints && vrFingerJoints[ 1 ] < numJoints
-				&& owner->GetVRHandPose( offHand, controllerPalm, controllerAxis ) ) {
+				&& vrFingerJoints[ 0 ] < numJoints && vrFingerJoints[ 1 ] < numJoints ) {
 			const idVec3 middle = origin + vrArmJoints[ vrFingerJoints[ 0 ] ].ToVec3() * axis;
 			const idVec3 last = origin + vrArmJoints[ vrFingerJoints[ 1 ] ].ToVec3() * axis;
 			const idVec3 tip = last + ( last - middle ) * 0.8f;
-			vrFingertipLocal = ( tip - controllerPalm ) * controllerAxis.Transpose();
+			vrFingertipLocal = ( tip - palm ) * controllerAxis.Transpose();
 			vrFingertipTime = Sys_Milliseconds();
 		}
 	}
@@ -2037,17 +2050,18 @@ void rvWeapon::UpdatePresentationEffects( void ) {
 	// Re-place only lights that are already live: Think creates, re-times and
 	// frees them, and these handles are never touched otherwise. A VR hand keeps
 	// its tracked placement.
-	idVec3 vrOrigin;
-	idMat3 vrAxis;
-	const bool vrHeld = owner->GetVRWeaponTransform( vrOrigin, vrAxis, true );
-	if ( !vrHeld && lightHandles[ WPLIGHT_MUZZLEFLASH ] != -1 ) {
-		idVec3 eyeOrigin;
-		idMat3 eyeAxis;
-		GetPresentationEye( eyeOrigin, eyeAxis );
-		renderLight_t &light = lights[ WPLIGHT_MUZZLEFLASH ];
-		light.origin = eyeOrigin + ( eyeAxis * muzzleFlashViewOffset );
-		light.axis = eyeAxis;
-		UpdateLight( WPLIGHT_MUZZLEFLASH );
+	if ( lightHandles[ WPLIGHT_MUZZLEFLASH ] != -1 ) {
+		idVec3 vrOrigin;
+		idMat3 vrAxis;
+		if ( !owner->GetVRWeaponTransform( vrOrigin, vrAxis, true ) ) {
+			idVec3 eyeOrigin;
+			idMat3 eyeAxis;
+			GetPresentationEye( eyeOrigin, eyeAxis );
+			renderLight_t &light = lights[ WPLIGHT_MUZZLEFLASH ];
+			light.origin = eyeOrigin + ( eyeAxis * muzzleFlashViewOffset );
+			light.axis = eyeAxis;
+			UpdateLight( WPLIGHT_MUZZLEFLASH );
+		}
 	}
 	if ( lightHandles[ WPLIGHT_FLASHLIGHT ] != -1 && flashlightJointView != INVALID_JOINT ) {
 		// Think backs the flashlight off nearby walls with a trace; a draw frame
@@ -2821,6 +2835,7 @@ void rvWeapon::Hide( void ) {
  	muzzleFlashEnd = 0;
 
 	if ( viewModel ) {
+		viewModel->FreeVRArmsDef();
 		viewModel->Hide();
 	}
 	if ( worldModel ) {
@@ -3141,6 +3156,7 @@ void rvWeapon::OwnerDied( void ) {
 	if ( viewModel ) {
 		viewModel->StopSound( SCHANNEL_ANY, false );
 		viewModel->StopAllEffects( );
+		viewModel->FreeVRArmsDef();
 		viewModel->Hide();
 	}
 	if ( worldModel ) {

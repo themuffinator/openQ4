@@ -189,8 +189,9 @@ void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 	presentationFx->SetStateFloat( "recovery_amount", recovery );
 	// Separate submissions share a document but never blur the HUD or apply
 	// recovery/death twice when InfluenceVision has already drawn its GUI.
+	const bool vrActive = vrSystem != NULL && vrSystem->IsActive();
 	presentationFx->SetStateFloat( "wheel_amount", wheel );
-	presentationFx->SetStateFloat( "wheel_blur", wheelSceneFocus ? 0 : wheel );
+	presentationFx->SetStateFloat( "wheel_blur", ( wheelSceneFocus || vrActive ) ? 0 : wheel );
 	presentationFx->StateChanged( gameLocal.time );
 	presentationFx->Redraw( gameLocal.time );
 }

@@ -577,7 +577,12 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			// beam crosses their bearing and fade out over the revolution (phosphor decay).
 			const idVec3 viewerPos=viewer->GetPhysics() ? viewer->GetPhysics()->GetOrigin() : view->vieworg;
 			const idVec2 fwd2(view->viewaxis[0].x,view->viewaxis[0].y);
-			const float viewerYaw=(fwd2.LengthSqr()>1e-4f) ? RAD2DEG(atan2f(fwd2.y,fwd2.x)) : viewer->viewAngles.yaw;
+			float viewerYaw=(fwd2.LengthSqr()>1e-4f) ? RAD2DEG(atan2f(fwd2.y,fwd2.x)) : viewer->viewAngles.yaw;
+			vrFrameState_t vrFrame;
+			float vrTrackingYaw=0.0f;
+			if (viewer->GetVRView(vrFrame,vrTrackingYaw) && vrFrame.head.valid) {
+				viewerYaw=idMath::AngleNormalize360(vrTrackingYaw+VR_PoseHeading(vrFrame.head));
+			}
 			const float radarRange=idMath::ClampFloat(600.f,3000.f,hud_hordeRadarRange.GetFloat());
 
 			const int waveNow=horde->GetWave();

@@ -731,6 +731,7 @@ static bool VK_LightGrid_Draw( const vkLightGridPassState_t &pass, const drawSur
 	memcpy( push.diffuseMatrixT, diffuseMatrix[ 1 ].ToFloatPtr(), sizeof( push.diffuseMatrixT ) );
 
 	const VkPipelineLayout layout = VK_Exec_InteractionPipelineLayout();
+	vkSurfaceWinding_t winding( pass.cmd, surf );
 	vkCmdBindDescriptorSets( pass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 6, sets, 0, NULL );
 	VK_Scene_BindUniform( pass.cmd, uniformOffset );
 	vkCmdPushConstants( pass.cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
@@ -1272,6 +1273,7 @@ static void VK_Scene_MaskSurface( const vkSceneOverlayPass_t &pass, const drawSu
 	VK_Exec_SetViewScissor( pass.cmd, pass.viewDef, pass.fbHeight );
 	VK_Scene_SetDepth( pass.cmd, true, seeThrough ? VK_COMPARE_OP_ALWAYS : VK_COMPARE_OP_EQUAL );
 	VK_Scene_SetCull( pass.cmd, pass.viewDef, surf->material->GetCullType() );
+	vkSurfaceWinding_t winding( pass.cmd, surf );
 	const float noColor[ 4 ] = { 0.0f, 0.0f, 0.0f, 0.0f };
 	VK_Scene_DrawOutlinePush( pass, surf, mvp, noColor, 0.0f );
 }
@@ -1300,6 +1302,7 @@ static bool VK_Scene_DrawShell( const vkSceneOverlayPass_t &pass, const drawSurf
 	VK_Exec_SetViewScissor( pass.cmd, pass.viewDef, pass.fbHeight );
 	VK_Scene_SetDepth( pass.cmd, true, ignoreDepth ? VK_COMPARE_OP_ALWAYS : VK_COMPARE_OP_LESS_OR_EQUAL );
 	VK_Scene_SetCull( pass.cmd, pass.viewDef, CT_BACK_SIDED );
+	vkSurfaceWinding_t winding( pass.cmd, surf );
 	VK_Scene_DrawOutlinePush( pass, surf, mvp, color, width );
 	return true;
 }
@@ -1438,6 +1441,7 @@ static bool VK_SceneEffects_DrawPlayerVisibility( const viewDef_t *viewDef, draw
 				const float color[ 4 ] = { c[ 0 ] * c[ 3 ], c[ 1 ] * c[ 3 ], c[ 2 ] * c[ 3 ], c[ 3 ] };
 				VK_Exec_SetSurfScissor( pass.cmd, viewDef, surf, pass.fbHeight );
 				VK_Scene_SetCull( pass.cmd, viewDef, surf->material->GetCullType() );
+				vkSurfaceWinding_t winding( pass.cmd, surf );
 				VK_Scene_DrawOutlinePush( pass, surf, mvp, color, 0.0f );
 				submitted = true;
 			}
@@ -1482,6 +1486,7 @@ static bool VK_SceneEffects_DrawPlayerVisibility( const viewDef_t *viewDef, draw
 				VK_Scene_BindUniform( pass.cmd, uniformOffset );
 				VK_Exec_SetSurfScissor( pass.cmd, viewDef, surf, pass.fbHeight );
 				VK_Scene_SetCull( pass.cmd, viewDef, surf->material->GetCullType() );
+				vkSurfaceWinding_t winding( pass.cmd, surf );
 				vkCmdPushConstants( pass.cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 						0, sizeof( float ) * 16, mvp );
 				vkCmdDrawIndexed( pass.cmd, VK_Device_DrawIndexCount( surf->geo->numIndexes ), 1, 0, 0, 0 );

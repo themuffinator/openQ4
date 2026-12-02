@@ -1120,14 +1120,16 @@ const void	RB_SwapBuffers( const void *data ) {
 
 	RB_LogComment( "***************** RB_SwapBuffers *****************\n\n\n" );
 
-	if ( !r_frontBuffer.GetBool() ) {
+	if ( !r_frontBuffer.GetBool() || tr.vrFrame.active ) {
 		const unsigned long long begin = R_RendererMetrics_CpuClock();
 		// a VR frame finishes its own targets, copies them into the headset's
 		// swapchain images and leaves only the mirror in the window
 		if ( !RB_VR_PresentFrame() ) {
-			RB_ApplyResolutionScaleToBackBuffer();
-			RB_ApplyCRTToBackBuffer();
-			RB_ApplyColorMappingsToBackBuffer();
+			if ( !r_frontBuffer.GetBool() ) {
+				RB_ApplyResolutionScaleToBackBuffer();
+				RB_ApplyCRTToBackBuffer();
+				RB_ApplyColorMappingsToBackBuffer();
+			}
 		}
 #if defined( OPENQ4_RENDERER_GL_MODULE )
 		else {

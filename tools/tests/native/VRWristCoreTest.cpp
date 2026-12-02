@@ -3,6 +3,7 @@
 #include "../../../src/game/VRWristCore.h"
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 
 static void Check( bool condition, const char *message ) {
 	if ( !condition ) {
@@ -57,6 +58,9 @@ static void TestNearFade( void ) {
 	Check( Near( VRWrist_NearFade( 0.30f ), 1.0f ), "the fade starts at 30 cm" );
 	Check( Near( VRWrist_NearFade( 0.18f ), 0.0f ) && Near( VRWrist_NearFade( 0.05f ), 0.0f ), "it is gone by 18 cm" );
 	Check( Near( VRWrist_NearFade( 0.24f ), 0.5f ), "half way between" );
+	Check( Near( VRWrist_NearFade( std::numeric_limits<float>::quiet_NaN() ), 0.0f )
+		&& Near( VRWrist_NearFade( std::numeric_limits<float>::infinity() ), 0.0f )
+		&& Near( VRWrist_NearFade( -std::numeric_limits<float>::infinity() ), 0.0f ), "non-finite distances fade out safely" );
 }
 
 static void TestHitRing( void ) {

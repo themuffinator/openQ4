@@ -76,6 +76,9 @@ const float VR_WRIST_NEAR_FADE_START = 0.30f;
 const float VR_WRIST_NEAR_FADE_END = 0.18f;
 
 inline float VRWrist_NearFade( float metres ) {
+	if ( !std::isfinite( metres ) ) {
+		return 0.0f;
+	}
 	const float t = ( metres - VR_WRIST_NEAR_FADE_END ) / ( VR_WRIST_NEAR_FADE_START - VR_WRIST_NEAR_FADE_END );
 	return t < 0.0f ? 0.0f : ( t > 1.0f ? 1.0f : t );
 }

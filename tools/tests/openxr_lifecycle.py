@@ -159,6 +159,9 @@ public:
     PFN_xrGetOpenGLGraphicsRequirementsKHR getGLRequirements=nullptr;
     void *getVulkanRequirements=nullptr,*createVulkanInstance=nullptr,*getVulkanDevice=nullptr,*createVulkanDevice=nullptr;
     XrInstance vulkanCreator=XR_NULL_HANDLE,vulkanRestartFor=XR_NULL_HANDLE;
+    XrSystemId vulkanSystemId=3;
+    idStr systemName;
+    bool systemUnavailableLogged=true;
     // optional runtime services (refresh rate, performance levels, Android thread hints)
     void *enumerateRefreshRates=handle<void*>(4),*getRefreshRate=handle<void*>(5),*requestRefreshRate=handle<void*>(6);
     void *setPerformanceLevel=handle<void*>(7),*setAndroidThread=handle<void*>(8);
@@ -179,7 +182,10 @@ public:
     struct Touch { bool armed=false,pressed=false; int releasedMsec=0; };
     bool fingerOnPanel=false; Touch panelTouch;
     static void VR_TouchReset(Touch& touch) { touch=Touch(); }
-    bool aimLocalValid[2]={};
+    bool aimLocalValid[2]={},gripLocalValid[2]={},headLocalValid=true;
+    struct HandPanel { bool valid=true; } handPanel;
+    bool panelActive=true,lastFrameHud=true;
+    int panelMsec=100;
     int hands[2]={};
     float moveForward=0,moveRight=0;
     int heldKeys[16]={},screenResizeFailedWidth=0,screenResizeFailedHeight=0,nextSessionRetryTime=0;
@@ -234,6 +240,8 @@ void run(const std::string& test) {
         app.pointerOnScreen=app.physicalCrouch=app.roomScaleWalking=true;
         app.fingerOnPanel=app.panelTouch.pressed=app.panelTouch.armed=true;
         app.moveForward=1; app.moveRight=-1; app.hands[0]=1; app.aimLocalValid[0]=true;
+        app.gripLocalValid[0]=app.headLocalValid=app.handPanel.valid=app.panelActive=app.lastFrameHud=true;
+        app.panelMsec=42;
         app.heldKeys[0]=4;app.heldKeys[5]=7;
         app.DestroySession(); app.DestroySession();
         assert(!app.pointerOnScreen && !app.physicalCrouch && !app.roomScaleWalking);
@@ -243,7 +251,15 @@ void run(const std::string& test) {
         assert(!app.inputValid && !app.twoHanded && !app.recenterHeld && app.recenterHoldMsec==0);
         assert(!app.bodyYawValid && app.bodyYawFromHead && !app.bodyYawResetPending);
         assert(app.moveForward==0 && app.moveRight==0 && app.hands[0]==0 && !app.aimLocalValid[0]);
+        assert(!app.gripLocalValid[0] && !app.headLocalValid && !app.handPanel.valid && !app.panelActive && app.panelMsec==0 && !app.lastFrameHud);
         assert(pointerLeaves==1 && keyReleases==2);
+    } else if(test=="no_views_acquire") {
+        // when views are not valid, only the virtual screen swapchain is acquired and released
+        app.viewsValid=false;
+        assert(app.AcquireImages());
+        assert(rt.acquireCalls==1 && rt.waitCalls==1 && app.screenSwapchain.acquired && !app.eyeSwapchains[0].acquired && !app.eyeSwapchains[1].acquired);
+        app.ReleaseImages();
+        assert(rt.releaseCalls==1);
     } else if(test=="wait_timeout") {
         // a compositor hitch: the image is waited for again, and the frame goes on
         rt.failWaitAt=2; rt.failure=XR_TIMEOUT_EXPIRED;
@@ -313,7 +329,8 @@ void run(const std::string& test) {
         // the session had the controllers: single player pauses on their loss,
         // and a space move the lost session announced is forgotten with it
         assert(app.focusLost && !app.spaceChangePending && app.frameDisplayPeriod==0);
-        // the lost session's refresh rate and thermal reports belong to it
+        // the lost session's refresh rate, system identity and thermal reports belong to it
+        assert(app.systemId==XR_NULL_SYSTEM_ID && app.systemName.empty() && !app.systemUnavailableLogged);
         assert(app.refreshRate==0.0f && !app.refreshRateRequested
             && app.thermalLevel[0]==XR_PERF_SETTINGS_NOTIF_LEVEL_NORMAL_EXT && app.thermalLevel[1]==XR_PERF_SETTINGS_NOTIF_LEVEL_NORMAL_EXT);
         assert(!app.RecoverIfNeeded());
@@ -332,7 +349,7 @@ int main(int argc,char** argv) {
     } catch(const std::exception& e) { std::fprintf(stderr,"XR lifecycle: %s\n",e.what()); return 1; }
 }
 '''
-CASES = ("normal", "teardown", "input_teardown", "partial_acquire", "wait_loss", "wait_timeout", "wait_timeout_persistent", "wait_error",
+CASES = ("normal", "teardown", "input_teardown", "no_views_acquire", "partial_acquire", "wait_loss", "wait_timeout", "wait_timeout_persistent", "wait_error",
          "release_loss", "release_error", "index_large", "index_end", "resize_loss", "resize_failure",
          "count_large", "count_zero", "count_changed", "image_zero", "instance_loss", "session_pending",
          "vulkan_images")

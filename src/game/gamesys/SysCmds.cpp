@@ -2439,9 +2439,9 @@ void Cmd_TestVRHaptics_f( const idCmdArgs &args ) {
 	vrFrameState_t frame;
 	float trackingYaw = player->viewAngles.yaw;
 	float facing = trackingYaw;
+	const bool room = kind.Icmp( "hit" ) == 0 && args.Argc() > 4 && idStr::Icmp( args.Argv( 4 ), "room" ) == 0;
 	if ( player->GetVRView( frame, trackingYaw ) ) {
 		facing = trackingYaw;
-		const bool room = kind.Icmp( "hit" ) == 0 && args.Argc() > 4 && idStr::Icmp( args.Argv( 4 ), "room" ) == 0;
 		if ( frame.head.valid && !room ) {
 			idVec3 headOrigin;
 			idMat3 headAxis;
@@ -2455,7 +2455,7 @@ void Cmd_TestVRHaptics_f( const idCmdArgs &args ) {
 		const idVec3 toward = idAngles( 0.0f, yaw, 0.0f ).ToForward();
 		const float damage = args.Argc() > 3 ? static_cast<float>( atof( args.Argv( 3 ) ) ) : 10.0f;
 		gameLocal.Printf( "testVRHaptics: a hit from %s degrees right of %s\n", args.Argv( 2 ),
-			args.Argc() > 4 ? "the room's forward" : "the head" );
+			room ? "the room's forward" : "the head" );
 		// the damage travels from the source to the player: against toward
 		player->Damage( gameLocal.world, gameLocal.world, -toward, "damage_moverCrush", Max( 1.0f, damage ), INVALID_JOINT );
 		return;

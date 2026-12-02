@@ -62,39 +62,134 @@ inline const char *RuntimeSourceName( RuntimeSource source ) {
 	}
 }
 
-// The value of the first string member `key` after `from` in a JSON text,
-// with its escapes undone; false when there is none.
-inline bool JsonStringMember( const std::string &text, const char *key, size_t from, size_t to, std::string &value ) {
-	const std::string quoted = std::string( "\"" ) + key + "\"";
-	for ( size_t at = text.find( quoted, from ); at != std::string::npos && at < to; at = text.find( quoted, at + 1 ) ) {
-		size_t cursor = at + quoted.size();
-		while ( cursor < text.size() && ( text[cursor] == ' ' || text[cursor] == '\t' || text[cursor] == '\r' || text[cursor] == '\n' ) ) {
-			++cursor;
-		}
-		if ( cursor >= text.size() || text[cursor] != ':' ) {
-			continue;
-		}
+// Internal JSON scanning helpers for runtime manifests.
+namespace detail {
+
+inline void JsonSkipWhitespace( const std::string &text, size_t &cursor, size_t end ) {
+	while ( cursor < end && ( text[cursor] == ' ' || text[cursor] == '\t' || text[cursor] == '\r' || text[cursor] == '\n' ) ) {
 		++cursor;
-		while ( cursor < text.size() && ( text[cursor] == ' ' || text[cursor] == '\t' || text[cursor] == '\r' || text[cursor] == '\n' ) ) {
+	}
+}
+
+inline bool JsonReadString( const std::string &text, size_t &cursor, size_t end, std::string *value ) {
+	if ( cursor >= end || text[cursor] != '"' ) {
+		return false;
+	}
+	if ( value != nullptr ) {
+		value->clear();
+	}
+	for ( ++cursor; cursor < end; ++cursor ) {
+		const char c = text[cursor];
+		if ( c == '"' ) {
 			++cursor;
+			return true;
 		}
-		if ( cursor >= text.size() || text[cursor] != '"' ) {
-			continue;
+		if ( c == '\\' ) {
+			if ( cursor + 1 >= end ) {
+				return false;
+			}
+			const char escaped = text[++cursor];
+			if ( value != nullptr ) {
+				switch ( escaped ) {
+					case 'b':	*value += '\b'; break;
+					case 'f':	*value += '\f'; break;
+					case 'n':	*value += '\n'; break;
+					case 'r':	*value += '\r'; break;
+					case 't':	*value += '\t'; break;
+					default:	*value += escaped; break;
+				}
+			}
+		} else if ( value != nullptr ) {
+			*value += c;
 		}
-		value.clear();
-		for ( ++cursor; cursor < text.size(); ++cursor ) {
-			const char c = text[cursor];
-			if ( c == '"' ) {
+	}
+	return false;
+}
+
+inline bool JsonSkipValue( const std::string &text, size_t &cursor, size_t end ) {
+	JsonSkipWhitespace( text, cursor, end );
+	if ( cursor >= end ) {
+		return false;
+	}
+	const char c = text[cursor];
+	if ( c == '"' ) {
+		return JsonReadString( text, cursor, end, nullptr );
+	}
+	if ( c == '{' || c == '[' ) {
+		const char openChar = c;
+		const char closeChar = c == '{' ? '}' : ']';
+		int depth = 0;
+		while ( cursor < end ) {
+			const char ch = text[cursor];
+			if ( ch == '"' ) {
+				if ( !JsonReadString( text, cursor, end, nullptr ) ) {
+					return false;
+				}
+				continue;
+			}
+			if ( ch == openChar ) {
+				++depth;
+			} else if ( ch == closeChar && --depth == 0 ) {
+				++cursor;
 				return true;
 			}
-			if ( c == '\\' && cursor + 1 < text.size() ) {
-				const char escaped = text[++cursor];
-				value += escaped == 'n' ? '\n' : escaped == 't' ? '\t' : escaped;
-			} else {
-				value += c;
-			}
+			++cursor;
 		}
 		return false;
+	}
+	const size_t start = cursor;
+	while ( cursor < end ) {
+		const char ch = text[cursor];
+		if ( ch == ',' || ch == '}' || ch == ']' || ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n' ) {
+			break;
+		}
+		++cursor;
+	}
+	return cursor > start;
+}
+
+} // namespace detail
+
+// The value of the direct string member `key` in the JSON object spanning
+// [from, to), with its escapes undone; false when there is none.
+inline bool JsonStringMember( const std::string &text, const char *key, size_t from, size_t to, std::string &value ) {
+	if ( key == nullptr ) {
+		return false;
+	}
+	const size_t end = to < text.size() ? to : text.size();
+	size_t cursor = from;
+	detail::JsonSkipWhitespace( text, cursor, end );
+	if ( cursor < end && text[cursor] == '{' ) {
+		++cursor;
+	}
+	std::string memberKey;
+	while ( cursor < end ) {
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end || text[cursor] == '}' ) {
+			break;
+		}
+		if ( !detail::JsonReadString( text, cursor, end, &memberKey ) ) {
+			return false;
+		}
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end || text[cursor] != ':' ) {
+			return false;
+		}
+		++cursor;
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end ) {
+			return false;
+		}
+		if ( memberKey == key && text[cursor] == '"' ) {
+			return detail::JsonReadString( text, cursor, end, &value );
+		}
+		if ( !detail::JsonSkipValue( text, cursor, end ) ) {
+			return false;
+		}
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor < end && text[cursor] == ',' ) {
+			++cursor;
+		}
 	}
 	return false;
 }
@@ -105,41 +200,58 @@ inline std::string PathFileName( const std::string &path ) {
 	return slash == std::string::npos ? path : path.substr( slash + 1 );
 }
 
-// A runtime manifest's name and library: the members of its "runtime"
-// object. A manifest without a name is named after its library's file.
+// A runtime manifest's name and library: the direct members of its top-level
+// "runtime" object. A manifest without a name is named after its library's file.
 inline bool ParseRuntimeManifest( const std::string &text, std::string &name, std::string &library ) {
 	name.clear();
 	library.clear();
-	const size_t runtime = text.find( "\"runtime\"" );
-	if ( runtime == std::string::npos ) {
+	const size_t end = text.size();
+	size_t cursor = 0;
+	// skip optional UTF-8 BOM
+	if ( end >= 3 && static_cast<unsigned char>( text[0] ) == 0xEF
+		&& static_cast<unsigned char>( text[1] ) == 0xBB && static_cast<unsigned char>( text[2] ) == 0xBF ) {
+		cursor = 3;
+	}
+	detail::JsonSkipWhitespace( text, cursor, end );
+	if ( cursor >= end || text[cursor] != '{' ) {
 		return false;
 	}
-	const size_t open = text.find( '{', runtime );
-	if ( open == std::string::npos ) {
-		return false;
-	}
-	// the end of the runtime object: its own braces, outside strings
+	++cursor;
+	size_t open = std::string::npos;
 	size_t close = std::string::npos;
-	int depth = 0;
-	bool inString = false;
-	for ( size_t i = open; i < text.size(); ++i ) {
-		const char c = text[i];
-		if ( inString ) {
-			if ( c == '\\' ) {
-				++i;
-			} else if ( c == '"' ) {
-				inString = false;
-			}
-		} else if ( c == '"' ) {
-			inString = true;
-		} else if ( c == '{' ) {
-			++depth;
-		} else if ( c == '}' && --depth == 0 ) {
-			close = i;
+	std::string memberKey;
+	while ( cursor < end ) {
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end || text[cursor] == '}' ) {
 			break;
 		}
+		if ( !detail::JsonReadString( text, cursor, end, &memberKey ) ) {
+			return false;
+		}
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end || text[cursor] != ':' ) {
+			return false;
+		}
+		++cursor;
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor >= end ) {
+			return false;
+		}
+		const size_t valueStart = cursor;
+		if ( !detail::JsonSkipValue( text, cursor, end ) ) {
+			return false;
+		}
+		if ( memberKey == "runtime" && text[valueStart] == '{' ) {
+			open = valueStart;
+			close = cursor;
+			break;
+		}
+		detail::JsonSkipWhitespace( text, cursor, end );
+		if ( cursor < end && text[cursor] == ',' ) {
+			++cursor;
+		}
 	}
-	if ( close == std::string::npos ) {
+	if ( open == std::string::npos || close == std::string::npos ) {
 		return false;
 	}
 	JsonStringMember( text, "library_path", open, close, library );
@@ -150,9 +262,9 @@ inline bool ParseRuntimeManifest( const std::string &text, std::string &name, st
 }
 
 // The files the Linux loader reads for the active runtime, in its order:
-// the architecture's own name and then the generic one, each through
-// $XDG_CONFIG_HOME (or ~/.config), every $XDG_CONFIG_DIRS entry (or
-// /etc/xdg) and /etc. Unset or empty variables take their defaults.
+// each directory in $XDG_CONFIG_HOME (or ~/.config), $XDG_CONFIG_DIRS (or
+// /etc/xdg) and /etc, checking the architecture's own name before the generic
+// one in each directory. Unset or empty variables take their defaults.
 inline std::vector<std::string> ActiveRuntimeCandidates( const char *xdgConfigHome, const char *home, const char *xdgConfigDirs,
 	const char *arch ) {
 	std::vector<std::string> directories;
@@ -180,11 +292,11 @@ inline std::vector<std::string> ActiveRuntimeCandidates( const char *xdgConfigHo
 	}
 	names.push_back( "active_runtime.json" );
 	std::vector<std::string> candidates;
-	for ( const std::string &fileName : names ) {
-		for ( std::string directory : directories ) {
-			while ( directory.size() > 1 && directory.back() == '/' ) {
-				directory.pop_back();
-			}
+	for ( std::string directory : directories ) {
+		while ( directory.size() > 1 && directory.back() == '/' ) {
+			directory.pop_back();
+		}
+		for ( const std::string &fileName : names ) {
 			candidates.push_back( directory + "/openxr/1/" + fileName );
 		}
 	}

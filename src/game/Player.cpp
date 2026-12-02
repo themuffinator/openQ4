@@ -5550,7 +5550,13 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
 		// foot) by the view's yaw, which its game code wrote here; retail's HUD
 		// does not read it
 		if ( !gameLocal.isMultiplayer ) {
-			_hud->SetStateFloat( "playerYaw", ( renderView != NULL ? renderView->viewaxis : firstPersonViewAxis ).ToAngles().yaw );
+			float playerYaw = ( renderView != NULL ? renderView->viewaxis : firstPersonViewAxis ).ToAngles().yaw;
+			vrFrameState_t vrFrame;
+			float vrTrackingYaw = 0.0f;
+			if ( GetVRView( vrFrame, vrTrackingYaw ) && vrFrame.head.valid ) {
+				playerYaw = idMath::AngleNormalize360( vrTrackingYaw + VR_PoseHeading( vrFrame.head ) );
+			}
+			_hud->SetStateFloat( "playerYaw", playerYaw );
 		}
 		// Project against the actual presentation camera, after the scene and
 		// below HUD panels and wheels. DrawHUD owns cinematic/GUI/vehicle gates.
@@ -15447,12 +15453,18 @@ bool idPlayer::GetVRAimMarker( vrAimMarker_t &marker ) const {
 			const int shotMask = armed ? weapon->GetVRShotClipMask( zoomed ) : MASK_SHOT_RENDERMODEL;
 			idVec3 start = handOrigin;
 			ClearVRShot( bodyEye, handOrigin, start, MASK_SHOT_RENDERMODEL );
-			ClearVRShot( bodyEye, start, start, shotMask );
+			if ( shotMask != MASK_SHOT_RENDERMODEL ) {
+				ClearVRShot( bodyEye, start, start, shotMask );
+			}
 			gameLocal.TracePoint( this, trace, start, start + handAxis[0] * VR_AIM_RANGE,
 				shotMask & ~( MASK_WATER | CONTENTS_PROJECTILE | CONTENTS_TRIGGER ), this );
 			// a beam leaves the drawn weapon's muzzle, or the hand without one
 			if ( !armed || !weapon->GetVRMuzzle( marker.muzzle ) ) {
 				marker.muzzle = handOrigin;
+			}
+			// if the muzzle pokes past the impact surface, collapse the beam to the hit point
+			if ( ( trace.endpos - marker.muzzle ) * handAxis[0] <= 0.0f ) {
+				marker.muzzle = trace.endpos;
 			}
 		}
 		marker.target = trace.endpos;
@@ -15642,7 +15654,7 @@ void idPlayer::FaceVRVehicleSeat( const rvVehicle *vehicle, const rvVehiclePosit
 	idVec3 eyeOrigin;
 	idMat3 eyeAxis;
 	seat->GetEyePosition( eyeOrigin, eyeAxis );
-	const float headYaw = frame.head.valid ? frame.head.axis[ 0 ].ToYaw() : 0.0f;
+	const float headYaw = frame.head.valid ? VR_PoseHeading( frame.head ) : 0.0f;
 	vrVehicleDeltaYaw = idMath::AngleNormalize180( eyeAxis[ 0 ].ToYaw() - frame.bodyYaw - headYaw );
 	vrVehicleYawValid = false;
 	// the seat follows the vehicle's turns from here, not from the first
@@ -15702,12 +15714,17 @@ void idPlayer::UpdateVRVehicleFrame( void ) {
 	}
 
 	// the head turns a vehicle's guns, and with them its facing, and the stick
-	// drives it the way it faces: the engine turned the stick into the weapon
-	// hand's aim, which a vehicle never sees, so turn it back to the head
-	const vrPose_t &aim = frame.aim[ frame.weaponHand == VR_HAND_LEFT ? VR_HAND_LEFT : VR_HAND_RIGHT ];
-	if ( frame.aimMode == VR_AIM_HAND && aim.valid && frame.head.valid ) {
+	// drives it the way it faces: the engine turned the stick from the move
+	// reference into the aim frame, which a vehicle never sees, so undo it
+	const int weaponHand = frame.weaponHand == VR_HAND_LEFT ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	const int offHand = weaponHand == VR_HAND_LEFT ? VR_HAND_RIGHT : VR_HAND_LEFT;
+	const vrPose_t &aim = ( frame.aimMode == VR_AIM_HAND && frame.aim[ weaponHand ].valid ) ? frame.aim[ weaponHand ] : frame.head;
+	const vrPose_t &reference = ( cvarSystem->GetCVarInteger( "vr_moveDirection" ) == 1 && frame.aim[ offHand ].valid ) ? frame.aim[ offHand ] : frame.head;
+	if ( aim.valid && reference.valid && &aim != &reference ) {
+		const float aimYaw = VR_YawDegrees( VR_Vec3( aim.axis[ 0 ].x, aim.axis[ 0 ].y, aim.axis[ 0 ].z ) );
+		const float refYaw = VR_PoseHeading( reference );
 		float s, c;
-		idMath::SinCos( DEG2RAD( aim.axis[ 0 ].ToYaw() - frame.head.axis[ 0 ].ToYaw() ), s, c );
+		idMath::SinCos( DEG2RAD( aimYaw - refYaw ), s, c );
 		const float forward = usercmd.forwardmove;
 		const float left = -static_cast<float>( usercmd.rightmove );
 		usercmd.forwardmove = idMath::ClampChar( idMath::FtoiFast( c * forward - s * left ) );
@@ -15933,7 +15950,7 @@ multiplayer feels each blast once. A hit felt just now keeps its side.
 ===============
 */
 void idPlayer::VRBlastPulse( float scale ) const {
-	if ( vrSystem == NULL || !vrSystem->IsActive() || gameLocal.GetLocalPlayer() != this || health <= 0 ) {
+	if ( vrSystem == NULL || !vrSystem->IsActive() || gameLocal.GetLocalPlayer() != this || health <= 0 || spectating ) {
 		return;
 	}
 	if ( scale < 0.05f || ( vrHitPulseTime > 0 && gameLocal.time - vrHitPulseTime >= 0 && gameLocal.time - vrHitPulseTime < 250 ) ) {
@@ -15967,15 +15984,11 @@ float idPlayer::VRHitSide( const idVec3 &dir, float bodySide ) const {
 	if ( !GetVRView( frame, trackingYaw ) || !frame.head.valid ) {
 		return bodySide;
 	}
-	idVec3 headOrigin;
-	idMat3 headAxis;
-	VR_PoseToWorld( frame.head, firstPersonViewOrigin, trackingYaw, headOrigin, headAxis );
-	idVec3 forward = headAxis[ 0 ];
-	forward.z = 0.0f;
-	if ( forward.Normalize() < 0.001f ) {
-		return bodySide;
-	}
-	const idVec3 left( -forward.y, forward.x, 0.0f );
+	const float headYaw = trackingYaw + VR_PoseHeading( frame.head );
+	float s, c;
+	idMath::SinCos( DEG2RAD( headYaw ), s, c );
+	const idVec3 forward( c, s, 0.0f );
+	const idVec3 left( -s, c, 0.0f );
 	const float ahead = dir * forward;
 	const float across = dir * left;
 	const float sideways = idMath::Sqrt( ahead * ahead + across * across );
@@ -16169,14 +16182,24 @@ bool idPlayer::FindVRTouch( idVec3 &start, idVec3 &end, float &distance, int &ha
 				idVec3 up;
 				dir.OrthogonalBasis( across, up );
 				const float spread = 0.5f;
-				const guiPoint_t side = gameRenderWorld->GuiTrace( handle, tip + across * spread - dir * reach, tip + across * spread + dir * reach );
-				const guiPoint_t above = gameRenderWorld->GuiTrace( handle, tip + up * spread - dir * reach, tip + up * spread + dir * reach );
-				if ( side.x == -1 || above.x == -1 ) {
+				guiPoint_t side = gameRenderWorld->GuiTrace( handle, tip + across * spread - dir * reach, tip + across * spread + dir * reach );
+				float sideSign = 1.0f;
+				if ( side.x == -1 || side.guiId != centre.guiId ) {
+					side = gameRenderWorld->GuiTrace( handle, tip - across * spread - dir * reach, tip - across * spread + dir * reach );
+					sideSign = -1.0f;
+				}
+				guiPoint_t above = gameRenderWorld->GuiTrace( handle, tip + up * spread - dir * reach, tip + up * spread + dir * reach );
+				float upSign = 1.0f;
+				if ( above.x == -1 || above.guiId != centre.guiId ) {
+					above = gameRenderWorld->GuiTrace( handle, tip - up * spread - dir * reach, tip - up * spread + dir * reach );
+					upSign = -1.0f;
+				}
+				if ( side.x == -1 || side.guiId != centre.guiId || above.x == -1 || above.guiId != centre.guiId ) {
 					continue;
 				}
 				const idVec3 hit = tip + dir * ( reach * ( 2.0f * centre.fraction - 1.0f ) );
-				const idVec3 hitSide = tip + across * spread + dir * ( reach * ( 2.0f * side.fraction - 1.0f ) );
-				const idVec3 hitAbove = tip + up * spread + dir * ( reach * ( 2.0f * above.fraction - 1.0f ) );
+				const idVec3 hitSide = tip + across * ( spread * sideSign ) + dir * ( reach * ( 2.0f * side.fraction - 1.0f ) );
+				const idVec3 hitAbove = tip + up * ( spread * upSign ) + dir * ( reach * ( 2.0f * above.fraction - 1.0f ) );
 				idVec3 normal = ( hitSide - hit ).Cross( hitAbove - hit );
 				if ( normal.Normalize() <= 0.0f ) {
 					continue;
@@ -16193,11 +16216,18 @@ bool idPlayer::FindVRTouch( idVec3 &start, idVec3 &end, float &distance, int &ha
 				if ( !VR_TouchInRange( metres ) ) {
 					continue;
 				}
+				// do not reach through a solid wall to press a screen on the far side
+				trace_t occlusion;
+				const idVec3 eyeStart = headKnown ? head : firstPersonViewOrigin;
+				gameLocal.TracePoint( this, occlusion, eyeStart, hit + normal * 1.0f, MASK_SOLID, this );
+				if ( occlusion.fraction < 1.0f && occlusion.c.entityNum != ent->entityNumber ) {
+					continue;
+				}
 				// the cursor goes under the fingertip, where the normal through it meets the face
 				const idVec3 rayStart = tip + normal * reach;
 				const idVec3 rayEnd = tip - normal * reach;
 				const guiPoint_t under = gameRenderWorld->GuiTrace( handle, rayStart, rayEnd );
-				if ( under.x == -1 ) {
+				if ( under.x == -1 || under.guiId != centre.guiId ) {
 					continue;
 				}
 				if ( idMath::Fabs( metres ) < nearest ) {
@@ -16414,6 +16444,9 @@ void idPlayer::GetVRWristStatus( vrWristStatus_t &status ) {
 		&& influenceActive == INFLUENCE_NONE && !disableHud && g_showHud.GetBool() && !arenaPresentation
 		&& !gameDebug.IsHudActive( DBGHUD_ANY );
 	status.strogg = hud != NULL && idStr::FindText( hud->Name(), "strogg", false ) >= 0;
+	if ( gameLocal.isMultiplayer && gameLocal.IsTeamGame() && team == TEAM_STROGG ) {
+		status.strogg = true;
+	}
 	status.health = Max( 0, health );
 	status.maxHealth = Max( 1, inventory.maxHealth );
 	status.armor = Max( 0, inventory.armor );
@@ -16427,7 +16460,7 @@ void idPlayer::GetVRWristStatus( vrWristStatus_t &status ) {
 		}
 	}
 
-	status.hasWeapon = weapon != NULL;
+	status.hasWeapon = weapon != NULL && !IsBodyUnarmed();
 	status.weaponIndex = currentWeapon;
 	status.weaponIcon = NULL;
 	status.weaponName.Clear();
@@ -16718,6 +16751,7 @@ void idPlayer::BeginVRBody( void ) {
 		return;
 	}
 	if ( model != vrBodyRigModel ) {
+		FreeVRBody();
 		vrBodyRigModel = model;
 		if ( vrBodyRest != NULL ) {
 			Mem_Free16( vrBodyRest );
@@ -16793,9 +16827,7 @@ void idPlayer::BeginVRBody( void ) {
 		vrBodyScale = 1.0f;
 		vrBodyAxis = renderEntity.axis;
 		memcpy( vrBodyJoints, animated, numJoints * sizeof( vrBodyJoints[0] ) );
-		idVec3 back = headAxis[0];
-		back.z = 0.0f;
-		back.Normalize();
+		const idVec3 back = VR_TrackingAxis( trackingYaw + VR_PoseHeading( frame.head ) )[ 0 ];
 		const float setback = VR_BodySetback( VR_Vec3( headAxis[0].x, headAxis[0].y, headAxis[0].z ) ) * frame.unitsPerMetre;
 		vrBodyOrigin = idVec3( neckPoint.x, neckPoint.y, neckPoint.z ) - animated[ vrBodyRig.neck ].ToVec3() * vrBodyAxis - back * setback;
 		vrBodyPosed = true;
@@ -16867,7 +16899,12 @@ void idPlayer::FinishVRBody( void ) {
 	if ( !vrBodyPosed ) {
 		return;
 	}
-	const int *parents = animator.ModelDef()->JointParents();
+	const idDeclModelDef *modelDef = animator.ModelDef();
+	const int *parents = modelDef != NULL ? modelDef->JointParents() : NULL;
+	if ( parents == NULL || vrBodyRest == NULL || vrBodyJoints == NULL ) {
+		FreeVRBody();
+		return;
+	}
 	const idMat3 toBody = vrBodyAxis.Transpose();
 	// a seated body keeps its hands on the seat's controls
 	for ( int hand = 0; hand < VR_NUM_HANDS && !vrBodySeated; hand++ ) {
@@ -16899,7 +16936,12 @@ void idPlayer::FinishVRBody( void ) {
 		const idVec3 elbow = VRBody_Elbow( vrBodyRig, vrBodyRest, vrBodyJoints, vrBodyScale, hand, wrist, forearmLength );
 		// a hand out of reach stays on its arm
 		idVec3 along = wrist - elbow;
-		along.Normalize();
+		if ( along.Normalize() < 1.0e-4f ) {
+			along = fingers;
+			if ( along.Normalize() < 1.0e-4f ) {
+				along.Set( 1.0f, 0.0f, 0.0f );
+			}
+		}
 		wrist = elbow + along * forearmLength;
 		VRBody_PoseUpperArm( vrBodyRig, parents, vrBodyRest, vrBodyScale, hand, elbow, wrist, false, vrBodyJoints );
 		VRBody_PoseHand( vrBodyRig, parents, vrBodyRest, vrBodyScale, hand, wrist, fingers, thumbSide, vrBodyJoints );
@@ -19993,6 +20035,7 @@ idPlayer::Hide
 */
 void idPlayer::Hide( void ) {
 	idActor::Hide();
+	FreeVRBody();
 	
 	if ( weapon ) {
 		weapon->HideWorldModel( );

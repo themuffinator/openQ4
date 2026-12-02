@@ -289,7 +289,7 @@ static bool R_DesktopStereo_BeginFrame( int windowWidth, int windowHeight ) {
 	// reads the composite back; a tiled one needs its frames flat.
 	const bool singleTileScreenshot = tr.tiledViewport[0] == tr.tiledWindow[0] && tr.tiledViewport[1] == tr.tiledWindow[1]
 		&& tr.viewportOffset[0] == 0 && tr.viewportOffset[1] == 0;
-	if ( !glConfig.isInitialized || ( tr.tiledViewport[0] && !singleTileScreenshot ) ) {
+	if ( !glConfig.isInitialized || tr.suppressDesktopStereo || ( tr.tiledViewport[0] && !singleTileScreenshot ) ) {
 		return false;
 	}
 	if ( !R_VR_BackendCanPresent() || !R_VR_BackendCanPresentDesktopStereo() ) {
@@ -576,6 +576,10 @@ void idRenderSystemLocal::FinishVRFrame( void ) {
 	renderCrops[0].y = 0;
 	renderCrops[0].width = vrWindowWidth;
 	renderCrops[0].height = vrWindowHeight;
+	if ( vrWindowWidth > 0 && vrWindowHeight > 0 ) {
+		postProcessTexelSize.Set( 1.0f / static_cast<float>( vrWindowWidth ), 1.0f / static_cast<float>( vrWindowHeight ),
+			static_cast<float>( vrWindowWidth ), static_cast<float>( vrWindowHeight ) );
+	}
 	memset( &vrFrame, 0, sizeof( vrFrame ) );
 	desktopStereoLayout = STEREO3D_OFF;
 	vrFrontEndTarget = -1;

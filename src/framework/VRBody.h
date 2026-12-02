@@ -62,12 +62,19 @@ typedef struct vrBodyRig_s {
 } vrBodyRig_t;
 
 ID_INLINE bool VRBody_RigValid( const vrBodyRig_t &rig ) {
-	if ( rig.numJoints <= 0 || rig.pelvis < 0 || rig.neck < 0 ) {
+	if ( rig.numJoints <= 0 || rig.pelvis < 0 || rig.pelvis >= rig.numJoints || rig.neck < 0 || rig.neck >= rig.numJoints ) {
 		return false;
 	}
 	for ( int side = 0; side < 2; side++ ) {
-		if ( rig.upperArm[side] < 0 || rig.elbow[side] < 0 || rig.wrist[side] < 0 || rig.index[side] < 0 || rig.ring[side] < 0
-				|| rig.upperLeg[side] < 0 || rig.lowerLeg[side] < 0 || rig.ankle[side] < 0 ) {
+		if ( rig.upperArm[side] < 0 || rig.upperArm[side] >= rig.numJoints
+				|| rig.elbow[side] < 0 || rig.elbow[side] >= rig.numJoints
+				|| rig.forearm[side] >= rig.numJoints
+				|| rig.wrist[side] < 0 || rig.wrist[side] >= rig.numJoints
+				|| rig.index[side] < 0 || rig.index[side] >= rig.numJoints
+				|| rig.ring[side] < 0 || rig.ring[side] >= rig.numJoints
+				|| rig.upperLeg[side] < 0 || rig.upperLeg[side] >= rig.numJoints
+				|| rig.lowerLeg[side] < 0 || rig.lowerLeg[side] >= rig.numJoints
+				|| rig.ankle[side] < 0 || rig.ankle[side] >= rig.numJoints ) {
 			return false;
 		}
 	}
@@ -75,8 +82,11 @@ ID_INLINE bool VRBody_RigValid( const vrBodyRig_t &rig ) {
 }
 
 ID_INLINE bool VRBody_IsDescendant( const int *parents, int joint, int ancestor ) {
-	for ( joint = parents[joint]; joint >= 0; joint = parents[joint] ) {
-		if ( joint == ancestor ) {
+	if ( parents == NULL || joint < 0 ) {
+		return false;
+	}
+	for ( int steps = 0, current = parents[joint]; current >= 0 && steps < 512; current = parents[current], steps++ ) {
+		if ( current == ancestor ) {
 			return true;
 		}
 	}
@@ -88,12 +98,12 @@ ID_INLINE bool VRBody_IsDescendant( const int *parents, int joint, int ancestor 
 ID_INLINE idMat3 VRBody_Swing( const idVec3 &from, const idVec3 &to ) {
 	idVec3 a = from;
 	idVec3 b = to;
-	if ( a.Normalize() < 1e-5f || b.Normalize() < 1e-5f ) {
+	if ( !( a.Normalize() >= 1e-5f ) || !( b.Normalize() >= 1e-5f ) ) {
 		return mat3_identity;
 	}
 	if ( a * b < -0.9999f ) {
 		idVec3 axis = a.Cross( idVec3( 0.0f, 0.0f, 1.0f ) );
-		if ( axis.Normalize() < 1e-3f ) {
+		if ( !( axis.Normalize() >= 1e-3f ) ) {
 			axis = a.Cross( idVec3( 1.0f, 0.0f, 0.0f ) );
 			axis.Normalize();
 		}
@@ -111,12 +121,12 @@ ID_INLINE idMat3 VRBody_Swing( const idVec3 &from, const idVec3 &to ) {
 // pair exactly, the second as nearly as the angle between them allows.
 ID_INLINE idMat3 VRBody_Align( const idVec3 &fromForward, const idVec3 &fromUp, const idVec3 &toForward, const idVec3 &toUp ) {
 	idVec3 f0 = fromForward, f1 = toForward;
-	if ( f0.Normalize() < 1e-5f || f1.Normalize() < 1e-5f ) {
+	if ( !( f0.Normalize() >= 1e-5f ) || !( f1.Normalize() >= 1e-5f ) ) {
 		return mat3_identity;
 	}
 	idVec3 u0 = fromUp - f0 * ( fromUp * f0 );
 	idVec3 u1 = toUp - f1 * ( toUp * f1 );
-	if ( u0.Normalize() < 1e-5f || u1.Normalize() < 1e-5f ) {
+	if ( !( u0.Normalize() >= 1e-5f ) || !( u1.Normalize() >= 1e-5f ) ) {
 		return VRBody_Swing( f0, f1 );
 	}
 	// forward, left, up as rows of each frame: from^T * to takes one onto the other
@@ -161,7 +171,7 @@ ID_INLINE float VRBody_PoseTrunk( const vrBodyRig_t &rig, const int *parents, co
 		float scale, float neckHeight, idJointMat *out ) {
 	const float standing = rest[rig.neck].ToVec3().z * scale;
 	// a squat that leaves the hips a hand above the ankles
-	const float lowest = ( rest[rig.neck].ToVec3().z - rest[rig.upperLeg[0]].ToVec3().z + rest[rig.ankle[0]].ToVec3().z + 4.0f ) * scale;
+	const float lowest = Min( standing, ( rest[rig.neck].ToVec3().z - rest[rig.upperLeg[0]].ToVec3().z + rest[rig.ankle[0]].ToVec3().z + 4.0f ) * scale );
 	const float drop = standing - idMath::ClampFloat( lowest, standing, neckHeight );
 	const idVec3 lowered( 0.0f, 0.0f, -drop );
 
@@ -322,9 +332,9 @@ ID_INLINE void VRBody_PoseHand( const vrBodyRig_t &rig, const int *parents, cons
 	if ( thumbSide.Normalize() > 1e-4f ) {
 		// the palm faces the body's middle: a right hand's palm is to its left
 		const idVec3 palm = hand == VR_HAND_RIGHT ? thumbSide.Cross( fingers ) : fingers.Cross( thumbSide );
-		float s, c;
-		idMath::SinCos( DEG2RAD( 55.0f ), s, c );
-		const idMat3 curl = VRBody_Swing( fingers, fingers * c + palm * s );
+		static const float curlSin = std::sin( DEG2RAD( 55.0f ) );
+		static const float curlCos = std::cos( DEG2RAD( 55.0f ) );
+		const idMat3 curl = VRBody_Swing( fingers, fingers * curlCos + palm * curlSin );
 		const int knuckles[2] = { rig.index[hand], rig.ring[hand] };
 		for ( int finger = 0; finger < 2; finger++ ) {
 			// each joint of the finger turns again about itself, carrying the joints beyond it
@@ -347,7 +357,7 @@ ID_INLINE void VRBody_PoseHand( const vrBodyRig_t &rig, const int *parents, cons
 
 	// the forearm twists halfway from the elbow's lie to the hand's
 	const int twist = rig.forearm[hand];
-	if ( twist >= 0 && twist != joint && !VRBody_IsDescendant( parents, twist, joint ) ) {
+	if ( twist >= 0 && twist < rig.numJoints && twist != joint && !VRBody_IsDescendant( parents, twist, joint ) && scale > 1e-4f ) {
 		const idMat3 restAxis = rest[twist].ToMat3();
 		idMat3 elbowAxis = out[twist].ToMat3() * ( 1.0f / scale );
 		const idMat3 handAxis = restAxis * turn;

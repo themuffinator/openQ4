@@ -42,22 +42,34 @@ void Manifests( void ) {
 	// braces inside strings do not end the object
 	Expect( ParseRuntimeManifest( "{\"runtime\":{\"name\":\"odd } name\",\"library_path\":\"r.so\"}}", name, library ), "braces in strings" );
 	Expect( name == "odd } name", "a brace in a string stays in the name" );
+	// nested objects/arrays inside runtime (such as instance_extensions) do not hijack runtime.name
+	Expect( ParseRuntimeManifest( "{\"runtime\":{\"instance_extensions\":[{\"name\":\"XR_EXT_foo\"}],\"library_path\":\"x/monado.so\"}}", name, library ),
+		"nested instance_extensions parse" );
+	Expect( name == "monado.so", "nested extension name is not mistaken for runtime name" );
+	Expect( ParseRuntimeManifest( "{\"runtime\":{\"instance_extensions\":[{\"name\":\"XR_EXT_foo\"}],\"name\":\"Monado\",\"library_path\":\"x/monado.so\"}}", name, library ),
+		"runtime name after nested array parses" );
+	Expect( name == "Monado", "direct runtime name wins over nested extension name" );
+	// string containing "runtime" before the actual top-level runtime object and UTF-8 BOM
+	Expect( ParseRuntimeManifest( "\xEF\xBB\xBF{\"comment\":\"\\\"runtime\\\":{\\\"library_path\\\":\\\"bad.dll\\\"}\",\"runtime\":{\"library_path\":\"good.dll\"}}", name, library ),
+		"UTF-8 BOM and quoted runtime in earlier string parse" );
+	Expect( library == "good.dll" && name == "good.dll", "only top-level runtime object is matched" );
 	// not a runtime manifest
 	Expect( !ParseRuntimeManifest( "{\"api_layer\":{\"name\":\"x\"}}", name, library ), "an API layer manifest is not a runtime" );
 	Expect( !ParseRuntimeManifest( "{\"runtime\":{\"name\":\"x\"", name, library ), "a truncated manifest is refused" );
+	Expect( !ParseRuntimeManifest( "not json at all", name, library ), "non-JSON text is refused" );
 	Expect( openq4::xr::PathFileName( "C:\\a\\b.json" ) == "b.json" && openq4::xr::PathFileName( "/a/b.json" ) == "b.json",
 		"file names follow either separator" );
 }
 
 void SearchOrder( void ) {
 	using openq4::xr::ActiveRuntimeCandidates;
-	// defaults: ~/.config, /etc/xdg, /etc; the architecture's name first
+	// defaults: ~/.config, /etc/xdg, /etc; within each directory, arch name before generic name
 	const std::vector<std::string> plain = ActiveRuntimeCandidates( nullptr, "/home/p", nullptr, "x86_64" );
 	const std::vector<std::string> expected = {
-		"/home/p/.config/openxr/1/active_runtime.x86_64.json", "/etc/xdg/openxr/1/active_runtime.x86_64.json",
-		"/etc/openxr/1/active_runtime.x86_64.json", "/home/p/.config/openxr/1/active_runtime.json",
-		"/etc/xdg/openxr/1/active_runtime.json", "/etc/openxr/1/active_runtime.json" };
-	Expect( plain == expected, "the loader's default directories, the architecture's name first" );
+		"/home/p/.config/openxr/1/active_runtime.x86_64.json", "/home/p/.config/openxr/1/active_runtime.json",
+		"/etc/xdg/openxr/1/active_runtime.x86_64.json", "/etc/xdg/openxr/1/active_runtime.json",
+		"/etc/openxr/1/active_runtime.x86_64.json", "/etc/openxr/1/active_runtime.json" };
+	Expect( plain == expected, "the loader's directory-first precedence, arch name before generic in each directory" );
 	// XDG_CONFIG_HOME replaces ~/.config; every XDG_CONFIG_DIRS entry is read, empty ones skipped
 	const std::vector<std::string> set = ActiveRuntimeCandidates( "/x/conf/", "/home/p", "/a::/b/", "" );
 	const std::vector<std::string> expectedSet = { "/x/conf/openxr/1/active_runtime.json", "/a/openxr/1/active_runtime.json",

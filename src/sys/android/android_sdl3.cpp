@@ -61,23 +61,29 @@ context it was initialized with for the life of the process.
 bool Sys_AndroidJavaHandles( void **javaVM, void **activity ) {
 	static JavaVM *vm = NULL;
 	static jobject activityRef = NULL;
-	if ( vm == NULL || activityRef == NULL ) {
-		JNIEnv *env = static_cast<JNIEnv *>( SDL_GetAndroidJNIEnv() );
-		jobject local = static_cast<jobject>( SDL_GetAndroidActivity() );
-		if ( env == NULL || local == NULL ) {
-			return false;
-		}
+	if ( javaVM == NULL || activity == NULL ) {
+		return false;
+	}
+	JNIEnv *env = static_cast<JNIEnv *>( SDL_GetAndroidJNIEnv() );
+	jobject local = static_cast<jobject>( SDL_GetAndroidActivity() );
+	if ( env != NULL && local != NULL ) {
 		JavaVM *found = NULL;
-		if ( env->GetJavaVM( &found ) != JNI_OK || found == NULL ) {
-			env->DeleteLocalRef( local );
-			return false;
+		if ( vm == NULL && env->GetJavaVM( &found ) == JNI_OK && found != NULL ) {
+			vm = found;
 		}
-		activityRef = env->NewGlobalRef( local );
-		env->DeleteLocalRef( local );
 		if ( activityRef == NULL ) {
-			return false;
+			activityRef = env->NewGlobalRef( local );
+		} else if ( !env->IsSameObject( activityRef, local ) ) {
+			jobject nextRef = env->NewGlobalRef( local );
+			if ( nextRef != NULL ) {
+				env->DeleteGlobalRef( activityRef );
+				activityRef = nextRef;
+			}
 		}
-		vm = found;
+		env->DeleteLocalRef( local );
+	}
+	if ( vm == NULL || activityRef == NULL ) {
+		return false;
 	}
 	*javaVM = vm;
 	*activity = activityRef;

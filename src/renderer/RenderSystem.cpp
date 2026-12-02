@@ -2529,7 +2529,7 @@ void idRenderSystemLocal::CaptureRenderToFile( const char *fileName, bool fixAlp
 	R_TemporalPresentation_MarkCurrentFrameCapture( "synchronous readback" );
 	R_IssueRenderCommands();
 
-	glReadBuffer( GL_BACK );
+	glReadBuffer( R_DefaultColorBuffer() );
 
 	// RGBA is naturally pack-aligned and is also the native Vulkan/ES readback
 	// format. Avoid a full-frame RGB intermediate and a second expansion copy.

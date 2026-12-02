@@ -271,7 +271,7 @@ ID_INLINE void Stereo_BuildEyeView( int eye, float separation, float convergence
 	const float half = 0.5f * separation;
 	const float side = eye == 0 ? 1.0f : -1.0f;
 	// never so far that the frustum stops enclosing its own axis
-	const float shift = side * Min( half / convergence, 0.9f * Min( -left, right ) );
+	const float shift = side * Min( half / convergence, 0.9f * Max( 0.0f, Min( -left, right ) ) );
 	view.vieworg += view.viewaxis[1] * ( side * half );
 	view.asymmetricFov = true;
 	view.fovTanLeft = left + shift;
@@ -364,13 +364,31 @@ ID_INLINE idVec2 VR_EyeCanvasPoint( const renderView_t &view, float tangentX, fl
 // A disc of a fixed angular radius (as a tangent), so it looks the same size
 // at any range, round in the eye however the canvas stretches.
 ID_INLINE void VR_DrawEyeDisc( const renderView_t &view, float tangentX, float tangentY, float radius, const idMaterial *material ) {
+	const float spanX = view.fovTanRight - view.fovTanLeft;
+	const float spanY = view.fovTanUp - view.fovTanDown;
+	if ( !( spanX > 1e-6f ) || !( spanY > 1e-6f ) ) {
+		return;
+	}
 	const int segments = 16;
-	const idVec2 centre = VR_EyeCanvasPoint( view, tangentX, tangentY );
-	idVec2 previous = VR_EyeCanvasPoint( view, tangentX + radius, tangentY );
+	static bool discReady = false;
+	static float discCos[segments + 1];
+	static float discSin[segments + 1];
+	if ( !discReady ) {
+		for ( int i = 0; i <= segments; i++ ) {
+			idMath::SinCos( idMath::TWO_PI * static_cast<float>( i ) / static_cast<float>( segments ), discSin[i], discCos[i] );
+		}
+		discReady = true;
+	}
+	const float scaleX = static_cast<float>( SCREEN_WIDTH ) / spanX;
+	const float scaleY = static_cast<float>( SCREEN_HEIGHT ) / spanY;
+	const float cx = ( tangentX - view.fovTanLeft ) * scaleX;
+	const float cy = ( view.fovTanUp - tangentY ) * scaleY;
+	const float rx = radius * scaleX;
+	const float ry = radius * scaleY;
+	const idVec2 centre( cx, cy );
+	idVec2 previous( cx + rx, cy );
 	for ( int i = 1; i <= segments; i++ ) {
-		float s, c;
-		idMath::SinCos( idMath::TWO_PI * static_cast<float>( i ) / static_cast<float>( segments ), s, c );
-		const idVec2 next = VR_EyeCanvasPoint( view, tangentX + radius * c, tangentY + radius * s );
+		const idVec2 next( cx + rx * discCos[i], cy - ry * discSin[i] );
 		renderSystem->DrawStretchTri( centre, previous, next, vec2_origin, vec2_origin, vec2_origin, material );
 		previous = next;
 	}
@@ -523,7 +541,12 @@ ID_INLINE void VR_DrawAimMarker( const renderView_t &view, const vrAimMarker_t &
 ===============================================================================
 */
 ID_INLINE void VR_DrawComfortVignette( const renderView_t &view, const idVec3 &forward, float strength, const idMaterial *material ) {
-	if ( material == NULL || strength <= 0.01f ) {
+	if ( material == NULL || !view.asymmetricFov || !( strength > 0.01f ) ) {
+		return;
+	}
+	const float spanX = view.fovTanRight - view.fovTanLeft;
+	const float spanY = view.fovTanUp - view.fovTanDown;
+	if ( !( spanX > 1e-6f ) || !( spanY > 1e-6f ) ) {
 		return;
 	}
 	strength = Min( strength, 1.0f );
@@ -539,29 +562,51 @@ ID_INLINE void VR_DrawComfortVignette( const renderView_t &view, const idVec3 &f
 	const float outside = 6.0f;
 	const int rings = 24;
 	const int segments = 32;
+	static bool unitReady = false;
+	static float unitCos[segments + 1];
+	static float unitSin[segments + 1];
+	if ( !unitReady ) {
+		for ( int i = 0; i <= segments; i++ ) {
+			idMath::SinCos( idMath::TWO_PI * static_cast<float>( i ) / static_cast<float>( segments ), unitSin[i], unitCos[i] );
+		}
+		unitReady = true;
+	}
+	const float scaleX = static_cast<float>( SCREEN_WIDTH ) / spanX;
+	const float scaleY = static_cast<float>( SCREEN_HEIGHT ) / spanY;
+	const float baseX = ( cx - view.fovTanLeft ) * scaleX;
+	const float baseY = ( view.fovTanUp - cy ) * scaleY;
+	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
+	renderSystem->SetUseUIViewportFor2D( false );
+	idVec2 ringVerts[2][segments + 1];
+	int cur = 0;
+	for ( int i = 0; i <= segments; i++ ) {
+		ringVerts[cur][i].Set( baseX + clear * scaleX * unitCos[i], baseY - clear * scaleY * unitSin[i] );
+	}
 	for ( int ring = 0; ring <= rings; ring++ ) {
-		const float inner = clear + ramp * static_cast<float>( ring ) / static_cast<float>( rings );
 		const float outer = ring < rings ? clear + ramp * static_cast<float>( ring + 1 ) / static_cast<float>( rings ) : outside;
+		const int nxt = 1 - cur;
+		const float ox = outer * scaleX;
+		const float oy = outer * scaleY;
+		for ( int i = 0; i <= segments; i++ ) {
+			ringVerts[nxt][i].Set( baseX + ox * unitCos[i], baseY - oy * unitSin[i] );
+		}
 		// a smoothstep ramp in fine rings, so bright skies show no bands
 		const float t = ( static_cast<float>( ring ) + 0.5f ) / static_cast<float>( rings );
 		const float alpha = ring < rings ? strength * t * t * ( 3.0f - 2.0f * t ) : strength;
 		renderSystem->SetColor4( 0.0f, 0.0f, 0.0f, alpha );
-		float s0 = 0.0f, c0 = 1.0f;
-		for ( int i = 1; i <= segments; i++ ) {
-			float s1, c1;
-			idMath::SinCos( idMath::TWO_PI * static_cast<float>( i ) / static_cast<float>( segments ), s1, c1 );
+		for ( int i = 0; i < segments; i++ ) {
 			// counter-clockwise in tangent space, which the 2D pass keeps
-			const idVec2 a = VR_EyeCanvasPoint( view, cx + inner * c0, cy + inner * s0 );
-			const idVec2 b = VR_EyeCanvasPoint( view, cx + outer * c0, cy + outer * s0 );
-			const idVec2 c = VR_EyeCanvasPoint( view, cx + outer * c1, cy + outer * s1 );
-			const idVec2 d = VR_EyeCanvasPoint( view, cx + inner * c1, cy + inner * s1 );
+			const idVec2 &a = ringVerts[cur][i];
+			const idVec2 &b = ringVerts[nxt][i];
+			const idVec2 &c = ringVerts[nxt][i + 1];
+			const idVec2 &d = ringVerts[cur][i + 1];
 			renderSystem->DrawStretchTri( a, b, c, vec2_origin, vec2_origin, vec2_origin, material );
 			renderSystem->DrawStretchTri( a, c, d, vec2_origin, vec2_origin, vec2_origin, material );
-			s0 = s1;
-			c0 = c1;
 		}
+		cur = nxt;
 	}
 	renderSystem->SetColor4( 1.0f, 1.0f, 1.0f, 1.0f );
+	renderSystem->SetUseUIViewportFor2D( previousUIViewportMode );
 }
 
 #include "VRBody.h"

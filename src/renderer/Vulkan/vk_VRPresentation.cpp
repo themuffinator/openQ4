@@ -189,6 +189,17 @@ static bool VK_VR_CreateImage( VkFormat format, VkImageUsageFlags usage, VkImage
 static const char *const vkVRTargetLabels[3] = { "virtual screen", "left eye", "right eye" };
 
 // Created once and recreated when the runtime's sizes or format change.
+static VkImageAspectFlags VK_VR_DepthAspect( VkFormat format ) {
+	switch ( format ) {
+		case VK_FORMAT_D16_UNORM_S8_UINT:
+		case VK_FORMAT_D24_UNORM_S8_UINT:
+		case VK_FORMAT_D32_SFLOAT_S8_UINT:
+			return VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+		default:
+			return VK_IMAGE_ASPECT_DEPTH_BIT;
+	}
+}
+
 static bool VK_VR_EnsureTarget( int index, int width, int height, VkFormat format ) {
 	vkVRTarget_t &target = vkVRTargets[index];
 	if ( target.color != VK_NULL_HANDLE && target.width == width && target.height == height && target.format == format ) {
@@ -200,7 +211,7 @@ static bool VK_VR_EnsureTarget( int index, int width, int height, VkFormat forma
 				| VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT,
 			width, height, target.color, target.colorView, target.colorAllocation )
 		&& VK_VR_CreateImage( vkCtx.depthFormat, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
-			VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
+			VK_VR_DepthAspect( vkCtx.depthFormat ),
 			width, height, target.depth, target.depthView, target.depthAllocation );
 	if ( !created ) {
 		VK_VR_DestroyTarget( target );
@@ -364,16 +375,40 @@ static void VK_VR_ImageBarrier( VkCommandBuffer cmd, VkImage image, VkImageAspec
 // A target's first use in a frame discards what the last frame left (it is
 // cleared next), and orders its writes after that frame's copies out of it.
 static void VK_VR_StartTarget( VkCommandBuffer cmd, const vkVRTarget_t &target ) {
-	VK_VR_ImageBarrier( cmd, target.color, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
-		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-		VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT );
-	VK_VR_ImageBarrier( cmd, target.depth, VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,
-		VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-		VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, 0,
-		VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
-		VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT );
+	VkImageMemoryBarrier2 barriers[2];
+	memset( barriers, 0, sizeof( barriers ) );
+	barriers[0].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	barriers[0].srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+	barriers[0].srcAccessMask = 0;
+	barriers[0].dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+	barriers[0].dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+	barriers[0].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	barriers[0].newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+	barriers[0].srcQueueFamilyIndex = barriers[0].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barriers[0].image = target.color;
+	barriers[0].subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	barriers[0].subresourceRange.levelCount = 1;
+	barriers[0].subresourceRange.layerCount = 1;
+
+	barriers[1].sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+	barriers[1].srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+	barriers[1].srcAccessMask = 0;
+	barriers[1].dstStageMask = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+	barriers[1].dstAccessMask = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+	barriers[1].oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+	barriers[1].newLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+	barriers[1].srcQueueFamilyIndex = barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	barriers[1].image = target.depth;
+	barriers[1].subresourceRange.aspectMask = VK_VR_DepthAspect( vkCtx.depthFormat );
+	barriers[1].subresourceRange.levelCount = 1;
+	barriers[1].subresourceRange.layerCount = 1;
+
+	VkDependencyInfo dependency;
+	memset( &dependency, 0, sizeof( dependency ) );
+	dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+	dependency.imageMemoryBarrierCount = 2;
+	dependency.pImageMemoryBarriers = barriers;
+	vkCmdPipelineBarrier2( cmd, &dependency );
 }
 
 /*
@@ -514,26 +549,53 @@ static void VK_VR_DrawMirror( VkCommandBuffer cmd, const vkVRTarget_t *source ) 
 	if ( window == VK_NULL_HANDLE || extent.width == 0 || extent.height == 0 ) {
 		return;
 	}
+	if ( !vkCtx.offscreenFrames && !vkCtx.hdrOutput && !vkCtx.swapchainTransferDst ) {
+		return;
+	}
 	VK_VR_ImageBarrier( cmd, window, VK_IMAGE_ASPECT_COLOR_BIT,
 		VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
 		VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT );
-	VkClearColorValue black;
-	memset( &black, 0, sizeof( black ) );
-	black.float32[3] = 1.0f;
-	VkImageSubresourceRange range;
-	memset( &range, 0, sizeof( range ) );
-	range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-	range.levelCount = 1;
-	range.layerCount = 1;
-	vkCmdClearColorImage( cmd, window, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range );
 
-	VkFormatProperties properties;
-	memset( &properties, 0, sizeof( properties ) );
-	vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, vkCtx.swapchainFormat, &properties );
-	if ( source != NULL && source->color != VK_NULL_HANDLE
-			&& ( properties.optimalTilingFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT ) != 0 ) {
-		// crop the source to the window aspect around its centre
+	// Cache format feature queries per physical device and format so mirroring
+	// avoids a driver query every frame.
+	static VkPhysicalDevice cachedDevice = VK_NULL_HANDLE;
+	static VkFormat cachedDstFormat = VK_FORMAT_UNDEFINED;
+	static VkFormatFeatureFlags cachedDstFeatures = 0;
+	static VkFormat cachedSrcFormat = VK_FORMAT_UNDEFINED;
+	static VkFormatFeatureFlags cachedSrcFeatures = 0;
+	if ( cachedDevice != vkCtx.physicalDevice || cachedDstFormat != vkCtx.swapchainFormat ) {
+		VkFormatProperties props;
+		memset( &props, 0, sizeof( props ) );
+		vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, vkCtx.swapchainFormat, &props );
+		cachedDevice = vkCtx.physicalDevice;
+		cachedDstFormat = vkCtx.swapchainFormat;
+		cachedDstFeatures = props.optimalTilingFeatures;
+		cachedSrcFormat = VK_FORMAT_UNDEFINED;
+		cachedSrcFeatures = 0;
+	}
+	bool canBlit = false;
+	VkFilter filter = VK_FILTER_NEAREST;
+	if ( source != NULL && source->color != VK_NULL_HANDLE && source->width > 0 && source->height > 0
+			&& ( cachedDstFeatures & VK_FORMAT_FEATURE_BLIT_DST_BIT ) != 0 ) {
+		if ( cachedSrcFormat != source->format ) {
+			VkFormatProperties srcProps;
+			memset( &srcProps, 0, sizeof( srcProps ) );
+			vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, source->format, &srcProps );
+			cachedSrcFormat = source->format;
+			cachedSrcFeatures = srcProps.optimalTilingFeatures;
+		}
+		if ( ( cachedSrcFeatures & VK_FORMAT_FEATURE_BLIT_SRC_BIT ) != 0 ) {
+			canBlit = true;
+			if ( ( cachedSrcFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT ) != 0 ) {
+				filter = VK_FILTER_LINEAR;
+			}
+		}
+	}
+
+	if ( canBlit ) {
+		// Blit covers the full window extent: skip a preceding clear to avoid
+		// both a transfer-write/transfer-write hazard and redundant bandwidth.
 		float s0 = 0.0f, t0 = 0.0f, s1 = 1.0f, t1 = 1.0f;
 		const float windowAspect = (float)extent.width / (float)extent.height;
 		const float sourceAspect = (float)source->width / (float)source->height;
@@ -561,7 +623,17 @@ static void VK_VR_DrawMirror( VkCommandBuffer cmd, const vkVRTarget_t *source ) 
 		blit.dstOffsets[1].y = (int32_t)extent.height;
 		blit.dstOffsets[1].z = 1;
 		vkCmdBlitImage( cmd, source->color, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			window, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_LINEAR );
+			window, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, filter );
+	} else {
+		VkClearColorValue black;
+		memset( &black, 0, sizeof( black ) );
+		black.float32[3] = 1.0f;
+		VkImageSubresourceRange range;
+		memset( &range, 0, sizeof( range ) );
+		range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		range.levelCount = 1;
+		range.layerCount = 1;
+		vkCmdClearColorImage( cmd, window, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range );
 	}
 	VK_VR_ImageBarrier( cmd, window, VK_IMAGE_ASPECT_COLOR_BIT,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
@@ -583,12 +655,19 @@ view) is black under the layer.
 */
 static bool VK_VR_PresentDesktopStereo( void ) {
 	if ( rb_vrTarget != -1 ) {
-		VK_VR_FinishTarget();
-		const vkExecDefaultOutput_t screen = VK_VR_Output( 0 );
-		VK_Exec_SetDefaultOutput( &screen );
-		rb_vrTarget = -1;
+		if ( rb_vrTarget >= 0 && rb_vrCleared[rb_vrTarget + 1] ) {
+			VK_VR_FinishTarget();
+		}
+		if ( rb_vrCleared[0] ) {
+			const vkExecDefaultOutput_t screen = VK_VR_Output( 0 );
+			if ( VK_Exec_SetDefaultOutput( &screen ) ) {
+				rb_vrTarget = -1;
+			}
+		}
 	}
-	VK_VR_FinishTarget();
+	if ( rb_vrTarget == -1 && rb_vrCleared[0] ) {
+		VK_VR_FinishTarget();
+	}
 	rb_vrTarget = -2;
 
 	const bool eyesDrawn = tr.vrFrameResult.eyeRendered[0] && tr.vrFrameResult.eyeRendered[1]
@@ -668,12 +747,19 @@ bool RB_VR_PresentFrame( void ) {
 
 	// EndFrame returned the frame to the virtual screen; finish it like a back buffer
 	if ( rb_vrTarget != -1 ) {
-		VK_VR_FinishTarget();
-		const vkExecDefaultOutput_t screen = VK_VR_Output( 0 );
-		VK_Exec_SetDefaultOutput( &screen );
-		rb_vrTarget = -1;
+		if ( rb_vrTarget >= 0 && rb_vrCleared[rb_vrTarget + 1] ) {
+			VK_VR_FinishTarget();
+		}
+		if ( rb_vrCleared[0] ) {
+			const vkExecDefaultOutput_t screen = VK_VR_Output( 0 );
+			if ( VK_Exec_SetDefaultOutput( &screen ) ) {
+				rb_vrTarget = -1;
+			}
+		}
 	}
-	VK_VR_FinishTarget();
+	if ( rb_vrTarget == -1 && rb_vrCleared[0] ) {
+		VK_VR_FinishTarget();
+	}
 	VK_Exec_SetDefaultOutput( NULL );
 	// the mirror below shows finished targets: no second mapping at present
 	VK_Exec_MarkWindowColorMapped();
@@ -690,19 +776,39 @@ bool RB_VR_PresentFrame( void ) {
 		return true;
 	}
 
-	// every target the frame drew becomes a transfer source
+	// every target the frame drew becomes a transfer source in one batched barrier
 	bool used[3];
 	used[0] = rb_vrCleared[0];
 	for ( int eye = 0; eye < 2; eye++ ) {
 		used[eye + 1] = tr.vrFrameResult.eyeRendered[eye] && rb_vrCleared[eye + 1];
 	}
+	VkImageMemoryBarrier2 targetBarriers[3];
+	uint32_t targetBarrierCount = 0;
 	for ( int i = 0; i < 3; i++ ) {
 		if ( used[i] ) {
-			VK_VR_ImageBarrier( cmd, vkVRTargets[i].color, VK_IMAGE_ASPECT_COLOR_BIT,
-				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-				VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT );
+			VkImageMemoryBarrier2 &b = targetBarriers[targetBarrierCount++];
+			memset( &b, 0, sizeof( b ) );
+			b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+			b.srcStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+			b.srcAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+			b.dstStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			b.dstAccessMask = VK_ACCESS_2_TRANSFER_READ_BIT;
+			b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+			b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+			b.image = vkVRTargets[i].color;
+			b.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+			b.subresourceRange.levelCount = 1;
+			b.subresourceRange.layerCount = 1;
 		}
+	}
+	if ( targetBarrierCount > 0 ) {
+		VkDependencyInfo dependency;
+		memset( &dependency, 0, sizeof( dependency ) );
+		dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dependency.imageMemoryBarrierCount = targetBarrierCount;
+		dependency.pImageMemoryBarriers = targetBarriers;
+		vkCmdPipelineBarrier2( cmd, &dependency );
 	}
 
 	if ( used[0] ) {
@@ -733,15 +839,23 @@ bool RB_VR_PresentFrame( void ) {
 	}
 	VK_VR_DrawMirror( cmd, mirror );
 
-	// back to the layout every later use of the targets starts from
-	for ( int i = 0; i < 3; i++ ) {
-		if ( used[i] ) {
-			VK_VR_ImageBarrier( cmd, vkVRTargets[i].color, VK_IMAGE_ASPECT_COLOR_BIT,
-				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
-				VK_PIPELINE_STAGE_2_TRANSFER_BIT, 0,
-				VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-				VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT );
+	// back to the layout every later use of the targets starts from, in one batched barrier
+	if ( targetBarrierCount > 0 ) {
+		for ( uint32_t i = 0; i < targetBarrierCount; i++ ) {
+			VkImageMemoryBarrier2 &b = targetBarriers[i];
+			b.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+			b.srcAccessMask = 0;
+			b.dstStageMask = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+			b.dstAccessMask = VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+			b.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+			b.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 		}
+		VkDependencyInfo dependency;
+		memset( &dependency, 0, sizeof( dependency ) );
+		dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dependency.imageMemoryBarrierCount = targetBarrierCount;
+		dependency.pImageMemoryBarriers = targetBarriers;
+		vkCmdPipelineBarrier2( cmd, &dependency );
 	}
 	return true;
 }

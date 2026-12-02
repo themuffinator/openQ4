@@ -1100,11 +1100,12 @@ void idPlayerView::ScreenFade() {
 	}
 
 	if ( fadeColor[ 3 ] != 0.0f ) {
-		if ( !gameLocal.isMultiplayer ) {
+		const bool vrActive = vrSystem != NULL && vrSystem->IsActive();
+		if ( !gameLocal.isMultiplayer || vrActive ) {
 			renderSystem->SetUseUIViewportFor2D( false );
 		}
 		renderSystem->SetColor4( fadeColor[ 0 ], fadeColor[ 1 ], fadeColor[ 2 ], fadeColor[ 3 ] );
-		if ( gameLocal.isMultiplayer ) {
+		if ( gameLocal.isMultiplayer && !vrActive ) {
 			DrawAspectCorrectFullscreenMaterial( declManager->FindMaterial( "_white" ) );
 		} else {
 			renderSystem->DrawStretchPic( 0, 0, 640, 480, 0, 0, 1, 1, declManager->FindMaterial( "_white" ) );
@@ -1195,15 +1196,18 @@ void idPlayerView::VRView( idUserInterface *hud, const renderView_t *view, const
 	// with a menu up the weapon hand is its pointer: its beam runs to the menu
 	// instead of the gun's laser (VR-09)
 	const bool drawAimMarker = !vrFrame.menuPointer && vrFrame.aimLaser != VR_AIM_LASER_OFF && player->GetVRAimMarker( aimMarker );
-	const idMaterial *aimMaterial = ( drawAimMarker || vrFrame.menuPointer ) ? declManager->FindMaterial( "_white" ) : NULL;
-	idVec3 pointerHand, pointerForward, pointerEnd;
-	if ( vrFrame.menuPointer ) {
-		const int pointing = vrFrame.weaponHand == VR_HAND_LEFT ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	const int pointing = vrFrame.weaponHand == VR_HAND_LEFT ? VR_HAND_LEFT : VR_HAND_RIGHT;
+	const bool pointerValid = vrFrame.menuPointer && vrFrame.aim[pointing].valid;
+	idVec3 pointerHand( vec3_origin ), pointerForward( vec3_origin ), pointerEnd( vec3_origin );
+	if ( pointerValid ) {
+		const idVec3 headCorrection = VR_HeadOffsetCorrection( vrFrame );
+		vrPose_t handPose = vrFrame.aim[pointing];
+		handPose.origin += headCorrection;
 		idMat3 handAxis, endAxis;
-		VR_PoseToWorld( vrFrame.aim[pointing], eyeOrigin, trackingYaw, pointerHand, handAxis );
+		VR_PoseToWorld( handPose, eyeOrigin, trackingYaw, pointerHand, handAxis );
 		pointerForward = handAxis[0];
-		vrPose_t end = vrFrame.aim[pointing];
-		end.origin = vrFrame.menuPointerEnd;
+		vrPose_t end = handPose;
+		end.origin = vrFrame.menuPointerEnd + headCorrection;
 		VR_PoseToWorld( end, eyeOrigin, trackingYaw, pointerEnd, endAxis );
 	}
 	// a weapon's zoom magnifies each eye by its own ratio, eased like the flat
@@ -1225,7 +1229,9 @@ void idPlayerView::VRView( idUserInterface *hud, const renderView_t *view, const
 		player->GetVRWristStatus( wristStatus );
 	}
 	VRWrist_Prepare( wristStatus, vrFrame, eyeOrigin, trackingYaw, wrists && !vrFrame.menuUp, wrists && !vrFrame.menuUp );
-	const idMaterial *vignetteMaterial = vignette > 0.01f ? declManager->FindMaterial( "_white" ) : NULL;
+	const idMaterial *whiteMaterial = ( drawAimMarker || pointerValid || vignette > 0.01f ) ? declManager->FindMaterial( "_white" ) : NULL;
+	const idMaterial *aimMaterial = ( drawAimMarker || pointerValid ) ? whiteMaterial : NULL;
+	const idMaterial *vignetteMaterial = vignette > 0.01f ? whiteMaterial : NULL;
 	// vr_debug 2 logs every frame: where the drawn head stands in the world,
 	// which a room-scale walk must not move, and the vignette over it
 	if ( vrFrame.head.valid && cvarSystem->GetCVarInteger( "vr_debug" ) >= 2 ) {
@@ -1464,14 +1470,15 @@ void idPlayerView::RenderPlayerView( idUserInterface *hud, bool menuPaused ) {
 	}
 	bool guiRendered = false;
 
-	// place the sound origin for the player
-	soundSystem->PlaceListener( view->vieworg, view->viewaxis, player->entityNumber + 1, gameLocal.time, "Undefined" );
-
 // openQ4 BEGIN
-	// a headset presents first-person gameplay in stereo
+	// a headset presents first-person gameplay in stereo (and places the listener at the tracked head)
 	vrFrameState_t vrFrame;
 	float vrTrackingYaw = 0.0f;
 	const bool vrStereo = player->GetVRView( vrFrame, vrTrackingYaw ) && vrFrame.stereo;
+	if ( !vrStereo || !vrFrame.head.valid ) {
+		// place the sound origin for the player
+		soundSystem->PlaceListener( view->vieworg, view->viewaxis, player->entityNumber + 1, gameLocal.time, "Undefined" );
+	}
 	// the eye that is under water is the tracked head, wherever the body's own eye is
 	renderView_t liquidView = *view;
 	if ( vrStereo ) {

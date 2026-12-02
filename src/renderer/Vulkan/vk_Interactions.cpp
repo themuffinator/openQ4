@@ -4790,6 +4790,10 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 			vkCmdSetDepthBounds( cmd, minDepth, maxDepth );
 		}
 
+		const bool surfaceMirrored = VK_Exec_SurfaceMirrored( surf );
+		const VkStencilFaceFlags surfFrontFace = surfaceMirrored ? backSidedFace : frontSidedFace;
+		const VkStencilFaceFlags surfBackFace = surfaceMirrored ? frontSidedFace : backSidedFace;
+
 		if ( debugPipeline != VK_NULL_HANDLE ) {
 			// RB_T_Shadow's colors: mode 3 separates external (green) from
 			// internal (red) volumes; otherwise infinite turbo volumes are red
@@ -4816,7 +4820,7 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 			if ( packedPrimBatches ) {
 				if ( !VK_Inter_DrawPackedShadowSurface( surf, packedCapInclusive, external,
-						frontSidedFace, backSidedFace, true ) ) {
+						surfFrontFace, surfBackFace, true ) ) {
 					interPass.volumeSkipCount++;
 				}
 				continue;
@@ -4833,7 +4837,7 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 		if ( packedPrimBatches ) {
 			if ( !VK_Inter_DrawPackedShadowSurface( surf, packedCapInclusive, external,
-					frontSidedFace, backSidedFace, false ) ) {
+					surfFrontFace, surfBackFace, false ) ) {
 				interPass.volumeSkipCount++;
 				complete = false;
 			}
@@ -4848,9 +4852,9 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		// two-pass sequence (draw_common.cpp:7313-7340). GL op order is
 		// (fail, zfail, zpass); Vulkan takes (fail, pass, depthFail)
 		if ( !external ) {
-			vkCmdSetStencilOp( cmd, frontSidedFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_DECREMENT_AND_WRAP,
+			vkCmdSetStencilOp( cmd, surfFrontFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_DECREMENT_AND_WRAP,
 					VK_STENCIL_OP_DECREMENT_AND_WRAP, VK_COMPARE_OP_ALWAYS );
-			vkCmdSetStencilOp( cmd, backSidedFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_WRAP,
+			vkCmdSetStencilOp( cmd, surfBackFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_WRAP,
 					VK_STENCIL_OP_INCREMENT_AND_WRAP, VK_COMPARE_OP_ALWAYS );
 			vkCmdDrawIndexed( cmd, VK_Device_DrawIndexCount( numIndexes ), 1, 0, 0, 0 );
 			interPass.volumeDrawCount++;
@@ -4861,9 +4865,9 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		}
 
 		// traditional depth-pass stencil shadows
-		vkCmdSetStencilOp( cmd, frontSidedFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_WRAP,
+		vkCmdSetStencilOp( cmd, surfFrontFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_INCREMENT_AND_WRAP,
 				VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS );
-		vkCmdSetStencilOp( cmd, backSidedFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_DECREMENT_AND_WRAP,
+		vkCmdSetStencilOp( cmd, surfBackFace, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_DECREMENT_AND_WRAP,
 				VK_STENCIL_OP_KEEP, VK_COMPARE_OP_ALWAYS );
 		vkCmdDrawIndexed( cmd, VK_Device_DrawIndexCount( numIndexes ), 1, 0, 0, 0 );
 		interPass.volumeDrawCount++;
