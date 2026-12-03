@@ -99,6 +99,8 @@ private:
 	int refs;
 	unsigned long long allocationId;
 	bool managed;
+	bool registeredGui = false;
+	bool registeredAlwaysThink = false;
 	bool nativeInputClosing = false, nativeInputChanging = false;
 };
 

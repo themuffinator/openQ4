@@ -205,7 +205,7 @@ static bool VK_HDR_EnsureImage( idImage *&image, const char *name, const idImage
 	if ( image == NULL ) { return false; }
 	const idImageOpts &old = image->GetOpts();
 	if ( old.width != opts.width || old.height != opts.height || old.format != opts.format
-			|| old.numMSAASamples != opts.numMSAASamples || image->GetDeviceHandle() == 0 ) {
+			|| old.numMSAASamples != opts.numMSAASamples || !image->IsLoaded() ) {
 		image->AllocImage( opts, TF_NEAREST, TR_CLAMP );
 	}
 	vkImageEntry_t *entry = VK_Image_GetEntry( image->GetDeviceHandle() );

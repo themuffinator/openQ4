@@ -2237,7 +2237,8 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 
 #if OPENQ4_OPENAL_EFX_SUPPORTED
 	const bool hasEfxFilters = soundSystemLocal.hardware.HasEFXFilters() && openQ4_LoadVoiceEfxProcs();
-	if( hasEfxFilters && ( openalDirectFilter == 0 || openalAuxFilter == 0 ||
+	if( hasEfxFilters && !soundSystemLocal.hardware.EFXFilterCreationFailed() &&
+		( openalDirectFilter == 0 || openalAuxFilter == 0 ||
 		( soundSystemLocal.hardware.GetMaxAuxiliarySends() >= 2 && openalAreaAuxFilter == 0 ) ) )
 	{
 		if( !ensureSourceValid() )

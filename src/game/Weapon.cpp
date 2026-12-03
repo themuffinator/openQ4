@@ -4419,11 +4419,13 @@ void rvWeapon::AlertMonsters( void ) {
 
 	if ( tr.fraction < 1.0f ) {
  		ent = gameLocal.GetTraceEntity( tr );
-		if ( ent->IsType( idAI::GetClassType() ) ) {
-			static_cast<idAI *>( ent )->TouchedByFlashlight( owner );
-		} else if ( ent->IsType( idTrigger::GetClassType() ) ) {
-			ent->Signal( SIG_TOUCH );
-			ent->ProcessEvent( &EV_Touch, owner, &tr );
+		if ( ent != NULL ) {
+			if ( ent->IsType( idAI::GetClassType() ) ) {
+				static_cast<idAI *>( ent )->TouchedByFlashlight( owner );
+			} else if ( ent->IsType( idTrigger::GetClassType() ) ) {
+				ent->Signal( SIG_TOUCH );
+				ent->ProcessEvent( &EV_Touch, owner, &tr );
+			}
 		}
 	}
 
@@ -4438,11 +4440,13 @@ void rvWeapon::AlertMonsters( void ) {
 
 	if ( tr.fraction < 1.0f ) {
  		ent = gameLocal.GetTraceEntity( tr );
-		if ( ent->IsType( idAI::GetClassType() ) ) {
-			static_cast<idAI *>( ent )->TouchedByFlashlight( owner );
-		} else if ( ent->IsType( idTrigger::GetClassType() ) ) {
-			ent->Signal( SIG_TOUCH );
-			ent->ProcessEvent( &EV_Touch, owner, &tr );
+		if ( ent != NULL ) {
+			if ( ent->IsType( idAI::GetClassType() ) ) {
+				static_cast<idAI *>( ent )->TouchedByFlashlight( owner );
+			} else if ( ent->IsType( idTrigger::GetClassType() ) ) {
+				ent->Signal( SIG_TOUCH );
+				ent->ProcessEvent( &EV_Touch, owner, &tr );
+			}
 		}
 	}
 }

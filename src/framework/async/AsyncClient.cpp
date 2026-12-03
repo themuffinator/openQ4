@@ -273,6 +273,12 @@ static bool AsyncClient_IsSafeDownloadPath( const char *path ) {
 }
 
 static void AsyncClient_CloseBackgroundDownloadFile( backgroundDownload_t &download ) {
+	if ( !download.completed.load() ) {
+		download.url.status.store( DL_ABORTING );
+		while ( !download.completed.load() ) {
+			Sys_Sleep( 10 );
+		}
+	}
 	idFile *file = download.f;
 	download.f = NULL;
 	if ( file != NULL ) {
@@ -3452,8 +3458,8 @@ void idAsyncClient::HandleDownloads( void ) {
 					common->Printf( "saved as %s\n", finalPath.c_str() );
 					Mem_Free( buf );
 					
-					// add that file to our paks list
-					checksum = fileSystem->AddZipFile( dlList[ 0 ].filename );
+					// verify the checksum before mounting the pk4 on searchPaths
+					checksum = FS_AddVerifiedZipFile( dlList[ 0 ].filename, dlList[ 0 ].checksum );
 
 					// verify the checksum to be what the server says
 					if ( !checksum || checksum != dlList[ 0 ].checksum ) {
@@ -3573,16 +3579,31 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 		do {
 			pakIndex++;
 			pakDl = msg.ReadByte();
+			if ( msg.IsReadOverflowed() ) {
+				common->Warning( "truncated download info message from server; download list ignored" );
+				dlList.Clear();
+				return;
+			}
 			if ( pakDl != SERVER_PAK_END && pakIndex >= requestedDlCount ) {
 				common->Warning( "server sent more download entries than requested" );
 				dlList.Clear();
 				return;
 			}
 			if ( pakDl == SERVER_PAK_YES ) {
+				if ( requestedChecksums[ pakIndex ] == 0 ) {
+					common->Warning( "server offered an unsolicited download entry at index %d; download list ignored", pakIndex );
+					dlList.Clear();
+					return;
+				}
 				if ( pakIndex == 0 ) {
 					gotGame = true;
 				}
 				msg.ReadString( buf, MAX_STRING_CHARS );
+				if ( msg.IsReadOverflowed() ) {
+					common->Warning( "truncated download filename from server; download list ignored" );
+					dlList.Clear();
+					return;
+				}
 				if ( !AsyncClient_IsSafeDownloadPath( buf ) ) {
 					common->Warning( "server sent unsafe download path '%s'; download list ignored", buf );
 					dlList.Clear();
@@ -3590,6 +3611,11 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 				}
 				entry.filename = buf;
 				msg.ReadString( buf, MAX_STRING_CHARS );
+				if ( msg.IsReadOverflowed() ) {
+					common->Warning( "truncated download URL from server; download list ignored" );
+					dlList.Clear();
+					return;
+				}
 				if ( !idURLPolicy::IsAllowedHTTPURL( buf ) ) {
 					common->Warning( "server supplied a package URL outside the bounded HTTP/HTTPS policy; download list ignored" );
 					dlList.Clear();
@@ -3597,6 +3623,11 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 				}
 				entry.url = buf;
 				entry.size = msg.ReadLong();
+				if ( msg.IsReadOverflowed() ) {
+					common->Warning( "truncated download size from server; download list ignored" );
+					dlList.Clear();
+					return;
+				}
 				if ( entry.size <= 0 || totalDlSize > idMath::INT_MAX - entry.size ) {
 					common->Warning( "server sent invalid download size %d for '%s'; download list ignored", entry.size, entry.filename.c_str() );
 					dlList.Clear();
@@ -3609,6 +3640,11 @@ void idAsyncClient::ProcessDownloadInfoMessage( const netadr_t from, const idBit
 				common->Printf( "download %s from %s ( 0x%x )\n", entry.filename.c_str(), entry.url.c_str(), entry.checksum );
 			} else if ( pakDl == SERVER_PAK_NO ) {
 				msg.ReadString( buf, MAX_STRING_CHARS );
+				if ( msg.IsReadOverflowed() ) {
+					common->Warning( "truncated download info entry from server; download list ignored" );
+					dlList.Clear();
+					return;
+				}
 				entry.filename = buf;
 				entry.url = "";
 				entry.size = 0;

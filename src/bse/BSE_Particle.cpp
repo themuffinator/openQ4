@@ -714,7 +714,7 @@ void rvParticle::EvaluatePosition(const rvBSE* effect, rvParticleTemplate* pt, i
 }
 
 bool rvParticle::RunPhysics(rvBSE* effect, rvSegmentTemplate* st, float time) {
-	if (!effect || !st || !bse_physics.GetBool() || session->readDemo) {
+	if (!effect || !st || !game || !bse_physics.GetBool() || session->readDemo) {
 		return false;
 	}
 
@@ -979,6 +979,14 @@ void rvParticle::RenderMotion(rvBSE* effect, rvParticleTemplate* pt, srfTriangle
 	if (!effect || !pt || !tri || !owner) {
 		return;
 	}
+	const idVec3 localView = owner->axis.Transpose() * (effect->GetViewOrg() - owner->origin);
+	RenderMotionLocal(effect, pt, tri, localView, time);
+}
+
+void rvParticle::RenderMotionLocal(rvBSE* effect, rvParticleTemplate* pt, srfTriangles_t* tri, const idVec3& localView, float time) {
+	if (!effect || !pt || !tri) {
+		return;
+	}
 	if (mTrailCount <= 0) {
 		return;
 	}
@@ -999,9 +1007,8 @@ void rvParticle::RenderMotion(rvBSE* effect, rvParticleTemplate* pt, srfTriangle
 
 	idVec3 position;
 	EvaluatePosition(effect, pt, position, time);
+	const idVec3 headPosition = mPosition;
 
-	const idMat3 ownerAxisTranspose = owner->axis.Transpose();
-	const idVec3 localView = ownerAxisTranspose * (effect->GetViewOrg() - owner->origin);
 	const idVec3 toView = localView - mInitPos;
 	idVec3 motionDir = mVelocity.Cross(toView);
 	if (motionDir.LengthSqr() <= 1e-6f) {
@@ -1027,6 +1034,7 @@ void rvParticle::RenderMotion(rvBSE* effect, rvParticleTemplate* pt, srfTriangle
 	idVec4 endColor = color;
 	endColor.w = 0.0f;
 	RenderQuadTrail(effect, tri, halfWidth, 1.0f, endColor, position, false);
+	mPosition = headPosition;
 }
 
 void rvParticle::DoRenderBurnTrail(rvBSE* effect, rvParticleTemplate* pt, const idMat3& view, srfTriangles_t* tri, float time) {
@@ -1034,6 +1042,7 @@ void rvParticle::DoRenderBurnTrail(rvBSE* effect, rvParticleTemplate* pt, const 
 		return;
 	}
 
+	const idVec3 savedPosition = mPosition;
 	const float delta = mTrailTime / Max(1, mTrailCount);
 	for (int i = 1; i <= mTrailCount; ++i) {
 		const float trailTime = time - static_cast<float>(i) * delta;
@@ -1043,6 +1052,7 @@ void rvParticle::DoRenderBurnTrail(rvBSE* effect, rvParticleTemplate* pt, const 
 		const float fade = static_cast<float>(mTrailCount - i) / Max(1, mTrailCount);
 		Render(effect, pt, view, tri, trailTime, fade);
 	}
+	mPosition = savedPosition;
 }
 
 // ---------------------------------------------------------------------------

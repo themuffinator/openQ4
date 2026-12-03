@@ -906,6 +906,9 @@ void idWinding::AddToConvexHull( const idVec3 &point, const idVec3 &normal, cons
 
 	switch( numPoints ) {
 		case 0: {
+			if ( !EnsureAlloced( 1, false ) ) {
+				return;
+			}
 			p[0] = point;
 			numPoints++;
 			return;
@@ -915,7 +918,10 @@ void idWinding::AddToConvexHull( const idVec3 &point, const idVec3 &normal, cons
 			if ( p[0].ToVec3().Compare( point, epsilon ) ) {
 				return;
 			}
-			p[1].ToVec3() = point;
+			if ( !EnsureAlloced( 2, true ) ) {
+				return;
+			}
+			p[1] = point;
 			numPoints++;
 			return;
 		}
@@ -931,20 +937,41 @@ void idWinding::AddToConvexHull( const idVec3 &point, const idVec3 &normal, cons
 				// points don't make a plane
 				return;
 			}
+			if ( !EnsureAlloced( 3, true ) ) {
+				return;
+			}
 			if ( dir * normal > 0.0f ) {
-				p[2].ToVec3() = point;
+				p[2] = point;
 			}
 			else {
 				p[2] = p[1];
-				p[1].ToVec3() = point;
+				p[1] = point;
 			}
 			numPoints++;
 			return;
 		}
 	}
 
-	hullDirs = (idVec3 *) _alloca( numPoints * sizeof( idVec3 ) );
-	hullSide = (bool *) _alloca( numPoints * sizeof( bool ) );
+	const int STACK_HULL_POINTS = 256;
+	idVec3 stackHullDirs[STACK_HULL_POINTS];
+	bool stackHullSide[STACK_HULL_POINTS];
+	idVec5 stackHullPoints[STACK_HULL_POINTS + 1];
+	idList<idVec3> heapHullDirs;
+	idList<bool> heapHullSide;
+	idList<idVec5> heapHullPoints;
+
+	if ( numPoints <= STACK_HULL_POINTS ) {
+		hullDirs = stackHullDirs;
+		hullSide = stackHullSide;
+		hullPoints = stackHullPoints;
+	} else {
+		heapHullDirs.SetNum( numPoints );
+		heapHullSide.SetNum( numPoints );
+		heapHullPoints.SetNum( numPoints + 1 );
+		hullDirs = heapHullDirs.Ptr();
+		hullSide = heapHullSide.Ptr();
+		hullPoints = heapHullPoints.Ptr();
+	}
 
 	// calculate hull edge vectors
 	for ( j = 0; j < numPoints; j++ ) {
@@ -981,8 +1008,6 @@ void idWinding::AddToConvexHull( const idVec3 &point, const idVec3 &normal, cons
 	if ( j >= numPoints ) {
 		return;
 	}
-
-	hullPoints = (idVec5 *) _alloca( (numPoints+1) * sizeof( idVec5 ) );
 
 	// insert the point here
 	hullPoints[0] = point;

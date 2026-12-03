@@ -20,9 +20,20 @@ public:
 
 	idGLPixelTransferScope() {
 		glGetIntegerv( GL_ACTIVE_TEXTURE, &activeTexture );
+		R_GLStateCache().SyncActiveTextureUnit( activeTexture - GL_TEXTURE0 );
 		R_GLStateCache().ActiveTextureUnit( 0 );
 		glGetIntegerv( GL_TEXTURE_BINDING_2D, &texture2D );
 		glGetIntegerv( GL_TEXTURE_BINDING_CUBE_MAP, &textureCube );
+		hasTexture3D = glConfig.texture3DAvailable;
+		hasTexture2DArray = ( glConfig.backendCaps.glVersion >= 3.0f );
+		texture3D = 0;
+		texture2DArray = 0;
+		if ( hasTexture3D ) {
+			glGetIntegerv( GL_TEXTURE_BINDING_3D, &texture3D );
+		}
+		if ( hasTexture2DArray ) {
+			glGetIntegerv( GL_TEXTURE_BINDING_2D_ARRAY, &texture2DArray );
+		}
 		glGetIntegerv( GL_PIXEL_PACK_BUFFER_BINDING, &packBuffer );
 		glGetIntegerv( GL_PIXEL_UNPACK_BUFFER_BINDING, &unpackBuffer );
 		R_GLStateCache().BindBuffer( GL_PIXEL_PACK_BUFFER, 0 );
@@ -40,6 +51,12 @@ public:
 		R_GLStateCache().BindBuffer( GL_PIXEL_UNPACK_BUFFER, unpackBuffer );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, texture2D );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_CUBE_MAP, textureCube );
+		if ( hasTexture3D ) {
+			R_GLStateCache().BindTexture( 0, GL_TEXTURE_3D, texture3D );
+		}
+		if ( hasTexture2DArray ) {
+			R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D_ARRAY, texture2DArray );
+		}
 		R_GLStateCache().ActiveTextureUnit( activeTexture - GL_TEXTURE0 );
 	}
 	static GLenum StoreName( int i ) {
@@ -65,7 +82,8 @@ public:
 private:
 	idGLPixelTransferScope( const idGLPixelTransferScope & ) = delete;
 	idGLPixelTransferScope &operator=( const idGLPixelTransferScope & ) = delete;
-	GLint activeTexture, texture2D, textureCube, packBuffer, unpackBuffer;
+	GLint activeTexture, texture2D, textureCube, texture3D, texture2DArray, packBuffer, unpackBuffer;
+	bool hasTexture3D, hasTexture2DArray;
 	GLint stores[NUM_STORES];
 };
 

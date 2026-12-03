@@ -1661,6 +1661,7 @@ public:
 
 	struct mpLagCompMonsterSlot_t {
 		idEntityPtr<idEntity> entity;
+		int16_t				entityNum;
 		mpLagCompFrame_t	frames[MP_LAGCOMP_HISTORY];
 	};
 
@@ -1692,6 +1693,7 @@ public:
 
 	mpLagCompFrame_t		mpLagCompHistory[MAX_CLIENTS][MP_LAGCOMP_HISTORY];
 	mpLagCompMonsterSlot_t	mpLagCompMonsters[MP_LAGCOMP_MAX_MONSTERS];
+	int16_t					mpLagCompMonsterSlot[MAX_GENTITIES];
 	int						mpLagCompHistoryHead;
 
 	void					ResetMPLagCompensationHistory( void );

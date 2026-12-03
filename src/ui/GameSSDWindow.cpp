@@ -497,6 +497,7 @@ void SSDEntity::WriteToSaveGame( idFile *savefile ) {
 
 void SSDEntity::ReadFromSaveGame( idFile *savefile,  idGameSSDWindow* _game ) {
 
+	game = _game;
 	type = GameSSD_ReadSaveInt( savefile, "entity type" );
 	GameSSD_ValidateEntityType( "entity", type );
 	game->ReadSaveGameString(materialName, savefile);
@@ -513,7 +514,6 @@ void SSDEntity::ReadFromSaveGame( idFile *savefile,  idGameSSDWindow* _game ) {
 	GameSSD_ReadSaveField( savefile, textScale, "entity text scale" );
 	GameSSD_ReadSaveField( savefile, foreColor, "entity foreground color" );
 
-	game = _game;
 	currentTime = GameSSD_ReadSaveInt( savefile, "entity current time" );
 	lastUpdate = GameSSD_ReadSaveInt( savefile, "entity last update" );
 	elapsed = GameSSD_ReadSaveInt( savefile, "entity elapsed time" );
@@ -528,6 +528,7 @@ void SSDEntity::ReadFromSaveGame( idFile *savefile,  idGameSSDWindow* _game ) {
 void SSDEntity::EntityInit() {
 
 	inUse = false;
+	game = NULL;
 
 
 	type = SSD_ENTITY_BASE;
@@ -1175,6 +1176,7 @@ void SSDPoints::ReadFromSaveGame( idFile *savefile,  idGameSSDWindow* _game  ) {
 void SSDPoints::Init(idGameSSDWindow* _game, SSDEntity* _ent, int _points, int _length, int _distance, const idVec4& color) {
 
 	EntityInit();
+	type = SSD_ENTITY_POINTS;
 	
 	SetGame(_game);
 
@@ -1324,6 +1326,7 @@ void SSDProjectile::ReadFromSaveGame( idFile *savefile,  idGameSSDWindow* _game 
 void SSDProjectile::Init(idGameSSDWindow* _game, const idVec3& _beginPosition, const idVec3& _endPosition, float _speed, float _size) {
 	
 	EntityInit();
+	type = SSD_ENTITY_PROJECTILE;
 
 	SetGame(_game);
 
@@ -1456,7 +1459,9 @@ void SSDPowerup::OnHit(int key) {
 
 		//Small explosion to indicate it is opened
 		SSDExplosion* explosion = SSDExplosion::GetNewExplosion(game, position, size*2.0f, 300, SSDExplosion::EXPLOSION_NORMAL, this, false, true);
-		game->entities.Append(explosion);
+		if ( explosion != NULL ) {
+			game->entities.Append(explosion);
+		}
 		
 
 		powerupState = POWERUP_STATE_OPEN;
@@ -1464,7 +1469,9 @@ void SSDPowerup::OnHit(int key) {
 	} else {
 		//Destory the powerup with a big explosion
 		SSDExplosion* explosion = SSDExplosion::GetNewExplosion(game, position, size*2, 300, SSDExplosion::EXPLOSION_NORMAL, this);
-		game->entities.Append(explosion);
+		if ( explosion != NULL ) {
+			game->entities.Append(explosion);
+		}
 		game->PlaySound("arcade_explode");
 
 		noHit = true;
@@ -2092,9 +2099,30 @@ void idGameSSDWindow::ResetLevelStats() {
 void idGameSSDWindow::ResetEntities() {
 	//Destroy all of the entities
 	for(int i = 0; i < entities.Num(); i++) {
-		entities[i]->DestroyEntity();
+		if ( entities[i] != NULL ) {
+			entities[i]->DestroyEntity();
+		}
 	}
 	entities.Clear();
+
+	for ( int i = 0; i < MAX_ASTEROIDS; i++ ) {
+		SSDAsteroid::GetSpecificAsteroid( i )->DestroyEntity();
+	}
+	for ( int i = 0; i < MAX_ASTRONAUT; i++ ) {
+		SSDAstronaut::GetSpecificAstronaut( i )->DestroyEntity();
+	}
+	for ( int i = 0; i < MAX_EXPLOSIONS; i++ ) {
+		SSDExplosion::GetSpecificExplosion( i )->DestroyEntity();
+	}
+	for ( int i = 0; i < MAX_POINTS; i++ ) {
+		SSDPoints::GetSpecificPoints( i )->DestroyEntity();
+	}
+	for ( int i = 0; i < MAX_PROJECTILES; i++ ) {
+		SSDProjectile::GetSpecificProjectile( i )->DestroyEntity();
+	}
+	for ( int i = 0; i < MAX_POWERUPS; i++ ) {
+		SSDPowerup::GetSpecificPowerup( i )->DestroyEntity();
+	}
 }
 
 void idGameSSDWindow::StartGame() {
@@ -2330,7 +2358,9 @@ void idGameSSDWindow::SpawnAsteroid() {
 	float rotate = (random.RandomFloat() * (asteroidData[gameStats.currentLevel].rotateMax - asteroidData[gameStats.currentLevel].rotateMin)) + asteroidData[gameStats.currentLevel].rotateMin;
 	
 	SSDAsteroid* asteroid = SSDAsteroid::GetNewAsteroid(this, startPosition, idVec2(size, size), speed, rotate, asteroidData[gameStats.currentLevel].asteroidHealth);
-	entities.Append(asteroid);
+	if ( asteroid != NULL ) {
+		entities.Append(asteroid);
+	}
 	
 	gameStats.levelStats.nextAsteroidSpawnTime = currentTime + random.RandomInt(asteroidData[gameStats.currentLevel].spawnMax - asteroidData[gameStats.currentLevel].spawnMin) + asteroidData[gameStats.currentLevel].spawnMin;
 }
@@ -2351,7 +2381,9 @@ void idGameSSDWindow::FireWeapon(int key) {
 			//Aim the projectile from the bottom of the screen directly at the ent
 			//SSDProjectile* newProj = new SSDProjectile(this, idVec3(320,0,0), gameStats.levelStats.targetEnt->position, weaponData[gameStats.currentWeapon].speed, weaponData[gameStats.currentWeapon].size);
 			SSDProjectile* newProj = SSDProjectile::GetNewProjectile(this, idVec3(0,-180,0), gameStats.levelStats.targetEnt->position, weaponData[gameStats.currentWeapon].speed, weaponData[gameStats.currentWeapon].size);
-			entities.Append(newProj);
+			if ( newProj != NULL ) {
+				entities.Append(newProj);
+			}
 			//newProj = SSDProjectile::GetNewProjectile(this, idVec3(-320,-0,0), gameStats.levelStats.targetEnt->position, weaponData[gameStats.currentWeapon].speed, weaponData[gameStats.currentWeapon].size);
 			//entities.Append(newProj);
 
@@ -2375,7 +2407,9 @@ void idGameSSDWindow::FireWeapon(int key) {
 			idVec3 vec = idVec3(cursorWorld.x, cursorWorld.y, (Z_FAR-Z_NEAR)/8.0f);
 			vec *= 8;
 			SSDProjectile* newProj = SSDProjectile::GetNewProjectile(this, idVec3(0,-180,0), vec, weaponData[gameStats.currentWeapon].speed, weaponData[gameStats.currentWeapon].size);
-			entities.Append(newProj);	
+			if ( newProj != NULL ) {
+				entities.Append(newProj);
+			}
 			
 		}
 
@@ -2414,7 +2448,9 @@ void idGameSSDWindow::HitAsteroid(SSDAsteroid* asteroid, int key) {
 		
 		//The asteroid has been destroyed
 		SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, asteroid->position, asteroid->size*2, 300, SSDExplosion::EXPLOSION_NORMAL, asteroid);
-		entities.Append(explosion);
+		if ( explosion != NULL ) {
+			entities.Append(explosion);
+		}
 		PlaySound("arcade_explode");
 
 		AddScore(asteroid, asteroidData[gameStats.currentLevel].asteroidPoints);
@@ -2430,7 +2466,9 @@ void idGameSSDWindow::HitAsteroid(SSDAsteroid* asteroid, int key) {
 	} else {
 		//This was a damage hit so create a real small quick explosion
 		SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, asteroid->position, asteroid->size/2.0f, 200, SSDExplosion::EXPLOSION_NORMAL, asteroid, false, false);
-		entities.Append(explosion);
+		if ( explosion != NULL ) {
+			entities.Append(explosion);
+		}
 	}
 }
 
@@ -2442,7 +2480,9 @@ void idGameSSDWindow::AsteroidStruckPlayer(SSDAsteroid* asteroid) {
 	AddDamage(asteroidData[gameStats.currentLevel].asteroidDamage);
 
 	SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, asteroid->position, asteroid->size*2, 300, SSDExplosion::EXPLOSION_NORMAL, asteroid);
-	entities.Append(explosion);
+	if ( explosion != NULL ) {
+		entities.Append(explosion);
+	}
 	PlaySound("arcade_explode");
 }
 
@@ -2455,7 +2495,9 @@ void idGameSSDWindow::AddScore(SSDEntity* ent, int points) {
 	} else {
 		pointsEnt = SSDPoints::GetNewPoints(this, ent, points, 1000, 50, idVec4(1,0,0,1));
 	}
-	entities.Append(pointsEnt);
+	if ( pointsEnt != NULL ) {
+		entities.Append(pointsEnt);
+	}
 
 	gameStats.score += points;
 	gui->SetStateString( "player_score", va("%i", gameStats.score ) );
@@ -2490,7 +2532,9 @@ void idGameSSDWindow::OnNuke() {
 			
 			//The asteroid has been destroyed
 			SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, entities[i]->position, entities[i]->size*2, 300, SSDExplosion::EXPLOSION_NORMAL, entities[i]);
-			entities.Append(explosion);
+			if ( explosion != NULL ) {
+				entities.Append(explosion);
+			}
 
 			AddScore(entities[i], asteroidData[gameStats.currentLevel].asteroidPoints);
 
@@ -2608,7 +2652,9 @@ void idGameSSDWindow::SpawnAstronaut() {
 	float rotate = (random.RandomFloat() * (astronautData[gameStats.currentLevel].rotateMax - astronautData[gameStats.currentLevel].rotateMin)) + astronautData[gameStats.currentLevel].rotateMin;
 
 	SSDAstronaut* astronaut = SSDAstronaut::GetNewAstronaut(this, startPosition, speed, rotate, astronautData[gameStats.currentLevel].health);
-	entities.Append(astronaut);
+	if ( astronaut != NULL ) {
+		entities.Append(astronaut);
+	}
 
 	gameStats.levelStats.nextAstronautSpawnTime = currentTime + random.RandomInt(astronautData[gameStats.currentLevel].spawnMax - astronautData[gameStats.currentLevel].spawnMin) + astronautData[gameStats.currentLevel].spawnMin;
 }
@@ -2625,7 +2671,9 @@ void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
 
 			//The astronaut has been destroyed
 			SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, astronaut->position, astronaut->size*2, 300, SSDExplosion::EXPLOSION_NORMAL, astronaut);
-			entities.Append(explosion);
+			if ( explosion != NULL ) {
+				entities.Append(explosion);
+			}
 			PlaySound("arcade_explode");
 
 			//Add the penalty for killing the astronaut
@@ -2636,7 +2684,9 @@ void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
 		} else {
 			//This was a damage hit so create a real small quick explosion
 			SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, astronaut->position, astronaut->size/2.0f, 200, SSDExplosion::EXPLOSION_NORMAL, astronaut, false, false);
-			entities.Append(explosion);
+			if ( explosion != NULL ) {
+				entities.Append(explosion);
+			}
 		}
 	}
 }
@@ -2650,7 +2700,9 @@ void idGameSSDWindow::AstronautStruckPlayer(SSDAstronaut* astronaut) {
 
 	//We are saving an astronaut
 	SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, astronaut->position, astronaut->size*2, 300, SSDExplosion::EXPLOSION_TELEPORT, astronaut);
-	entities.Append(explosion);
+	if ( explosion != NULL ) {
+		entities.Append(explosion);
+	}
 	PlaySound("arcade_capture");
 
 	//Give the player points for saving the astronaut
@@ -2675,7 +2727,9 @@ void idGameSSDWindow::SpawnPowerup() {
 	float rotate = (random.RandomFloat() * (powerupData[gameStats.currentLevel].rotateMax - powerupData[gameStats.currentLevel].rotateMin)) + powerupData[gameStats.currentLevel].rotateMin;
 
 	SSDPowerup* powerup = SSDPowerup::GetNewPowerup(this, speed, rotate);
-	entities.Append(powerup);
+	if ( powerup != NULL ) {
+		entities.Append(powerup);
+	}
 
 	gameStats.levelStats.nextPowerupSpawnTime = currentTime + random.RandomInt(powerupData[gameStats.currentLevel].spawnMax - powerupData[gameStats.currentLevel].spawnMin) + powerupData[gameStats.currentLevel].spawnMin;
 

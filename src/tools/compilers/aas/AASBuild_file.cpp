@@ -215,7 +215,7 @@ idAASBuild::GetFaceForPortal
 */
 bool idAASBuild::GetFaceForPortal( idBrushBSPPortal *portal, int side, int *faceNum ) {
 	int i, j, v1num;
-	int numFaceEdges, faceEdges[MAX_POINTS_ON_WINDING];
+	int numFaceEdges;
 	idWinding *w;
 	aasFace_t face;
 
@@ -230,12 +230,20 @@ bool idAASBuild::GetFaceForPortal( idBrushBSPPortal *portal, int side, int *face
 	}
 
 	w = portal->GetWinding();
+	const int numWindingPoints = w->GetNumPoints();
+	int stackFaceEdges[MAX_POINTS_ON_WINDING];
+	idList<int> heapFaceEdges;
+	int *faceEdges = stackFaceEdges;
+	if ( numWindingPoints > MAX_POINTS_ON_WINDING ) {
+		heapFaceEdges.SetNum( numWindingPoints );
+		faceEdges = heapFaceEdges.Ptr();
+	}
 	// turn the winding into a sequence of edges
 	numFaceEdges = 0;
 	v1num = -1;		// first vertex unknown
-	for ( i = 0; i < w->GetNumPoints(); i++ ) {
+	for ( i = 0; i < numWindingPoints; i++ ) {
 
-		GetEdge( (*w)[i].ToVec3(), (*w)[(i+1)%w->GetNumPoints()].ToVec3(), &faceEdges[numFaceEdges], v1num );
+		GetEdge( (*w)[i].ToVec3(), (*w)[(i+1)%numWindingPoints].ToVec3(), &faceEdges[numFaceEdges], v1num );
 
 		if ( faceEdges[numFaceEdges] ) {
 			// last vertex of this edge is the first vertex of the next edge

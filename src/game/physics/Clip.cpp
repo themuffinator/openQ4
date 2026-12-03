@@ -2000,6 +2000,13 @@ int idClip::Contacts( contactInfo_t *contacts, const int maxContacts, const idVe
 					 const idClipModel *mdl, const idMat3 &trmAxis, int contentMask, const idEntity *passEntity ) {
 	BeginClipProfile( CPT_CONTACTS );
 
+	const idVec3 &linearDir = dir.SubVec3( 0 );
+	const bool pureTranslation = ( dir.SubVec3( 1 ) == vec3_origin );
+	if ( pureTranslation && ( linearDir == vec3_origin || depth == 0.0f ) ) {
+		EndClipProfile( CPT_CONTACTS );
+		return 0;
+	}
+
 	int i, j, num, n, numContacts;
 	idClipModel *touch, *clipModelList[MAX_GENTITIES];
 	idBounds traceBounds;
@@ -2025,7 +2032,16 @@ int idClip::Contacts( contactInfo_t *contacts, const int maxContacts, const idVe
 		return numContacts;
 	}
 
-	if ( !trm ) {
+	if ( pureTranslation ) {
+		const idVec3 translation = linearDir * depth;
+		if ( !trm ) {
+			traceBounds.FromPointTranslation( start, translation );
+		} else {
+			traceBounds.FromBoundsTranslation( trm->bounds, start, trmAxis, translation );
+		}
+		traceBounds[0] -= vec3_boxEpsilon;
+		traceBounds[1] += vec3_boxEpsilon;
+	} else if ( !trm ) {
 		traceBounds = idBounds( start ).Expand( depth );
 	} else {
 		traceBounds.FromTransformedBounds( trm->bounds, start, trmAxis );

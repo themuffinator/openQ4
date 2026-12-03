@@ -741,6 +741,8 @@ void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
 	// be able to reorganize the index list
 	srfTriangles_t *newTri = (srfTriangles_t *)R_FrameAlloc( sizeof( *newTri ) );
 	*newTri = tri;
+	newTri->indexes = (glIndex_t *)R_FrameAlloc( tri.numIndexes * sizeof( newTri->indexes[0] ) );
+	SIMDProcessor->Memcpy( newTri->indexes, tri.indexes, tri.numIndexes * sizeof( newTri->indexes[0] ) );
 	newTri->gpuSkinningJointPaletteAlloc = NULL;
 	newTri->numGpuSkinningJointPaletteAllocJoints = 0;
 	newTri->previousPositions = NULL;
@@ -751,15 +753,21 @@ void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
 	// Snapshot the vertices plus any per-stage color blocks into one transient
 	// upload so the draw surf matches Quake 4's frame-temp decal submission.
 	newTri->ambientCache = vertexCache.AllocFrameTemp( vertexAndColorData, totalAmbientBytes );
+	if ( newTri->ambientCache == NULL ) {
+		return;
+	}
+	newTri->indexCache = vertexCache.AllocFrameTemp( newTri->indexes, newTri->numIndexes * sizeof( newTri->indexes[0] ), true );
 
 	// create the drawsurf
+	const int surfIndex = tr.viewDef->numDrawSurfs;
 	R_AddDrawSurf( newTri, space, &space->entityDef->parms, material, space->scissorRect );
-
-	drawSurf_t *drawSurf = tr.viewDef->drawSurfs[tr.viewDef->numDrawSurfs - 1];
-	drawSurf->decalColorCache = ( totalColorBytes > 0 ) ? newTri->ambientCache : NULL;
-	drawSurf->decalColorOffset = ( totalColorBytes > 0 ) ? vertexBytes : 0;
-	drawSurf->decalColorStride = decalColorStride;
-	drawSurf->decalColorStageCount = numStages;
+	if ( surfIndex < tr.viewDef->numDrawSurfs && tr.viewDef->drawSurfs[surfIndex]->geo == newTri ) {
+		drawSurf_t *drawSurf = tr.viewDef->drawSurfs[surfIndex];
+		drawSurf->decalColorCache = ( totalColorBytes > 0 ) ? newTri->ambientCache : NULL;
+		drawSurf->decalColorOffset = ( totalColorBytes > 0 ) ? vertexBytes : 0;
+		drawSurf->decalColorStride = decalColorStride;
+		drawSurf->decalColorStageCount = numStages;
+	}
 }
 
 /*

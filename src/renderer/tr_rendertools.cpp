@@ -542,10 +542,22 @@ static GLuint RB_ResolveForReadback( GLuint source, GLenum format, int width, in
 		memset( &copy, 0, sizeof( copy ) );
 		copy.contextGeneration = tr.glContextGeneration;
 	}
-	if ( copy.framebuffer == 0 ) {
-		glGenFramebuffers( 1, &copy.framebuffer );
-		glGenRenderbuffers( 1, &copy.renderbuffer );
+	if ( copy.framebuffer == 0 || copy.renderbuffer == 0 ) {
+		if ( copy.framebuffer == 0 ) {
+			glGenFramebuffers( 1, &copy.framebuffer );
+		}
+		if ( copy.renderbuffer == 0 ) {
+			glGenRenderbuffers( 1, &copy.renderbuffer );
+		}
 		if ( copy.framebuffer == 0 || copy.renderbuffer == 0 ) {
+			if ( copy.framebuffer != 0 ) {
+				glDeleteFramebuffers( 1, &copy.framebuffer );
+				copy.framebuffer = 0;
+			}
+			if ( copy.renderbuffer != 0 ) {
+				glDeleteRenderbuffers( 1, &copy.renderbuffer );
+				copy.renderbuffer = 0;
+			}
 			RB_WarnReadbackResolve( format, "no framebuffer object for the copy" );
 			return 0;
 		}

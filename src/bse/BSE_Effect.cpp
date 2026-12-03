@@ -270,7 +270,7 @@ idSoundEmitter* rvBSE::GetReferenceSound(void) const
 
 void rvBSE::UpdateAttenuation()
 {
-	if ((this->mDeclEffect->mFlags & ETFLAG_ATTENUATES) == 0) {
+	if (!game || (this->mDeclEffect->mFlags & ETFLAG_ATTENUATES) == 0) {
 		return;
 	}
 

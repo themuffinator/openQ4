@@ -858,6 +858,8 @@ bool idAASBuild::BuildReachability( const idStr &fileName, const idAASSettings *
 
 	startTime = Sys_Milliseconds();
 
+	Shutdown();
+
 	aasSettings = settings;
 
 	name = fileName;
@@ -877,6 +879,7 @@ bool idAASBuild::BuildReachability( const idStr &fileName, const idAASSettings *
 	name.SetFileExtension( aasSettings->fileExtension );
 	if ( !file->Load( name, 0 ) ) {
 		delete mapFile;
+		Shutdown();
 		common->Error( "Couldn't load AAS file: '%s'", name.c_str() );
 		return false;
 	}
@@ -894,6 +897,8 @@ bool idAASBuild::BuildReachability( const idStr &fileName, const idAASSettings *
 
 	// delete the map file
 	delete mapFile;
+
+	Shutdown();
 
 	common->Printf( "%6d seconds to calculate reachability\n", (Sys_Milliseconds() - startTime) / 1000 );
 

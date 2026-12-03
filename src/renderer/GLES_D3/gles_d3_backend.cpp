@@ -286,6 +286,23 @@ static bool		rb_glesD3ResourcesReady = false;
 static bool		rb_glesD3ResourcesFailed = false;
 static int		rb_glesD3ContextGeneration = -1;
 
+void RB_GLESD3_Shutdown( void ) {
+	const bool canDelete = glConfig.isInitialized && rb_glesD3ContextGeneration == tr.glContextGeneration;
+	if ( rb_glesD3TestVbo != 0 && canDelete && glDeleteBuffers != NULL ) {
+		glDeleteBuffers( 1, &rb_glesD3TestVbo );
+	}
+	if ( rb_glesD3TestIbo != 0 && canDelete && glDeleteBuffers != NULL ) {
+		glDeleteBuffers( 1, &rb_glesD3TestIbo );
+	}
+	rb_glesD3TestVbo = 0;
+	rb_glesD3TestIbo = 0;
+	rb_glesD3ResourcesReady = false;
+	rb_glesD3ResourcesFailed = false;
+	rb_glesD3ContextGeneration = -1;
+	R_GLESD3_Draw_Shutdown();
+	R_GLESD3_Programs_Shutdown();
+}
+
 /*
 ====================
 RB_GLESD3_EnsureResources

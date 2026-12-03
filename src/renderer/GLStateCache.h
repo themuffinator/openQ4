@@ -49,6 +49,8 @@ public:
 	void BeginFrame( void );
 	void InvalidateAll( const char *reason );
 	void InvalidateBufferBinding( GLenum target, const char *reason );
+	void NotifyTextureDeleted( GLuint texture );
+	void SyncActiveTextureUnit( int unit );
 	void LegacyHandoffReset( const char *reason );
 
 	bool UseProgram( GLuint program );

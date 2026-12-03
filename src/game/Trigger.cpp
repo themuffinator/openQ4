@@ -330,7 +330,8 @@ bool idTrigger_Multi::IsTeleporter( void ) const {
 		return false;
 	}
 
-	return targets[ 0 ].GetEntity()->IsType( idPlayerStart::GetClassType() );
+	idEntity *target = targets[ 0 ].GetEntity();
+	return ( target != NULL ) && target->IsType( idPlayerStart::GetClassType() );
 }
 
 /*

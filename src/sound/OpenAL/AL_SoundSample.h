@@ -345,9 +345,9 @@ protected:
 
 	struct sampleBuffer_t
 	{
-		void* buffer;
-		int bufferSize;
-		int numSamples;
+		void* buffer = NULL;
+		int bufferSize = 0;
+		int numSamples = 0;
 	};
 
 	idStr			name;

@@ -148,6 +148,7 @@ struct vkRTStaticBlasEntry_t {
 	bool                       compactPending;
 	uint32_t                   compactQuerySlot;
 	int                        compactFrameSlot;
+	int                        pendingBuildIndex;
 	uint64_t                   lastUsedFrame;
 };
 
@@ -425,6 +426,8 @@ int VK_RayTracing_ActiveMode( void ) {
 	return idMath::ClampInt( 0, 2, req );
 }
 
+static void VK_RT_DestroyGpuResources( void );
+
 static bool VK_RT_EnsureGpuInitialized( void ) {
 	if ( vkRT.gpuInitialized ) {
 		return true;
@@ -432,6 +435,12 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	if ( !VK_RayTracing_IsAvailable() ) {
 		return false;
 	}
+
+	auto failInit = []( const char *reason ) -> bool {
+		VK_RT_DestroyGpuResources();
+		VK_RT_LatchFault( reason );
+		return false;
+	};
 
 	vkRT.bindlessCapacity = Min( (uint32_t)VK_MAX_IMAGES, Max( 512u, vkCtx.rtMaxBindlessImages ) );
 	memset( vkRT.bindlessGenerations, 0, sizeof( vkRT.bindlessGenerations ) );
@@ -447,8 +456,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_REPEAT;
 	sci.maxLod = 12.0f;
 	if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkRT.fallbackSampler ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to create RT fallback sampler" );
-		return false;
+		return failInit( "failed to create RT fallback sampler" );
 	}
 
 	// Descriptor set layout for unified RT Scene Set (Set 0 in compute, Set 7 in hybrid shadow)
@@ -507,8 +515,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	dslci.bindingCount = 13;
 	dslci.pBindings = bindings;
 	if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRT.sceneSetLayout ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to create RT scene descriptor set layout" );
-		return false;
+		return failInit( "failed to create RT scene descriptor set layout" );
 	}
 
 	VkDescriptorPoolSize poolSizes[ 5 ] = {};
@@ -524,8 +531,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	dpci.poolSizeCount = 5;
 	dpci.pPoolSizes = poolSizes;
 	if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkRT.descriptorPool ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to create RT descriptor pool" );
-		return false;
+		return failInit( "failed to create RT descriptor pool" );
 	}
 
 	VkDescriptorSetLayout layouts[ VK_FRAMES_IN_FLIGHT ];
@@ -538,8 +544,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 	dsai.descriptorSetCount = (uint32_t)VK_FRAMES_IN_FLIGHT;
 	dsai.pSetLayouts = layouts;
 	if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRT.sceneSets ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to allocate RT scene descriptor sets" );
-		return false;
+		return failInit( "failed to allocate RT scene descriptor sets" );
 	}
 
 	// Persistent static vertex & index pools (device-local + BDA + AS input + SSBO)
@@ -549,27 +554,23 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		| VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR;
 	if ( !VK_RT_CreateBuffer( vkRT.staticVertPool, RT_STATIC_VERT_POOL_BYTES, staticGeoUsage, false, true )
 			|| !VK_RT_CreateBuffer( vkRT.staticIndexPool, RT_STATIC_INDEX_POOL_BYTES, staticGeoUsage, false, true ) ) {
-		VK_RT_LatchFault( "failed to allocate RT persistent static geometry pools" );
-		return false;
+		return failInit( "failed to allocate RT persistent static geometry pools" );
 	}
 
 	VmaVirtualBlockCreateInfo vbci = {};
 	vbci.size = RT_STATIC_VERT_POOL_BYTES;
 	if ( vmaCreateVirtualBlock( &vbci, &vkRT.staticVertBlock ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to create static vertex virtual block" );
-		return false;
+		return failInit( "failed to create static vertex virtual block" );
 	}
 	vbci.size = RT_STATIC_INDEX_POOL_BYTES;
 	if ( vmaCreateVirtualBlock( &vbci, &vkRT.staticIndexBlock ) != VK_SUCCESS ) {
-		VK_RT_LatchFault( "failed to create static index virtual block" );
-		return false;
+		return failInit( "failed to create static index virtual block" );
 	}
 
 	// Reusable AS build scratch buffer
 	if ( !VK_RT_CreateBuffer( vkRT.scratchBuf, RT_SCRATCH_BUFFER_BYTES,
 			VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, false, true ) ) {
-		VK_RT_LatchFault( "failed to allocate RT scratch buffer" );
-		return false;
+		return failInit( "failed to allocate RT scratch buffer" );
 	}
 
 	vkRT.shadowDrawAlign = static_cast<uint32_t>( AlignUp( sizeof( vkRTShadowDrawBlock_t ),
@@ -591,8 +592,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 				|| !VK_RT_CreateBuffer( vkRT.tlasInstanceBufs[ slot ], RT_MAX_INSTANCES * sizeof( VkAccelerationStructureInstanceKHR ),
 					VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR, true, true )
 				|| !VK_RT_CreateBuffer( vkRT.shadowDrawUboBufs[ slot ], RT_SHADOW_DRAW_RING_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, true, false ) ) {
-			VK_RT_LatchFault( "failed to allocate per-frame RT buffers" );
-			return false;
+			return failInit( "failed to allocate per-frame RT buffers" );
 		}
 
 		VkQueryPoolCreateInfo qpci = {};
@@ -600,8 +600,7 @@ static bool VK_RT_EnsureGpuInitialized( void ) {
 		qpci.queryType = VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR;
 		qpci.queryCount = RT_MAX_COMPACT_QUERIES;
 		if ( vkCreateQueryPool( vkCtx.device, &qpci, NULL, &vkRT.compactQueryPools[ slot ] ) != VK_SUCCESS ) {
-			VK_RT_LatchFault( "failed to create RT compaction query pool" );
-			return false;
+			return failInit( "failed to create RT compaction query pool" );
 		}
 
 		// Write static buffer bindings once per slot (bindings 1..9 & 12)
@@ -690,10 +689,7 @@ static void VK_RT_ClearStaticBlasCache( bool immediate ) {
 	}
 }
 
-void VK_RayTracing_Shutdown( void ) {
-	if ( vkCtx.device != VK_NULL_HANDLE && vkRT.gpuInitialized ) {
-		vkDeviceWaitIdle( vkCtx.device );
-	}
+static void VK_RT_DestroyGpuResources( void ) {
 	VK_RT_ShutdownPasses();
 	VK_RT_ClearStaticBlasCache( true );
 
@@ -726,6 +722,7 @@ void VK_RayTracing_Shutdown( void ) {
 		VK_RT_DestroyBuffer( vkRT.frameUboBufs[ s ] );
 		VK_RT_DestroyBuffer( vkRT.tlasInstanceBufs[ s ] );
 		VK_RT_DestroyBuffer( vkRT.shadowDrawUboBufs[ s ] );
+		vkRT.sceneSets[ s ] = VK_NULL_HANDLE;
 	}
 
 	VK_RT_DestroyBuffer( vkRT.scratchBuf );
@@ -762,11 +759,18 @@ void VK_RayTracing_Shutdown( void ) {
 	vkRT.accumFrame = 0;
 	vkRT.tlasBytes = 0;
 	vkRT.dynamicBlasBytes = 0;
+	memset( vkRT.lastBoundTlas, 0, sizeof( vkRT.lastBoundTlas ) );
+}
+
+void VK_RayTracing_Shutdown( void ) {
+	if ( vkCtx.device != VK_NULL_HANDLE && vkRT.gpuInitialized ) {
+		vkDeviceWaitIdle( vkCtx.device );
+	}
+	VK_RT_DestroyGpuResources();
 	vkRT.runtimeFaultLatched = false;
 	vkRT.fallbackWarned = false;
 	vkRT.materialClassCache.clear();
 	vkRT.scratchMatDedup.clear();
-	memset( vkRT.lastBoundTlas, 0, sizeof( vkRT.lastBoundTlas ) );
 	VK_RayTracing_PublishAvailabilityCVars();
 }
 
@@ -980,7 +984,7 @@ static uint32_t VK_RT_RegisterBindlessImage( idImage *img, bool elideWhite = fal
 		return RT_TEX_INVALID;
 	}
 	const unsigned int texnum = img->GetDeviceHandle();
-	if ( texnum == 0 || texnum >= vkRT.bindlessCapacity ) {
+	if ( !img->IsLoaded() || texnum >= vkRT.bindlessCapacity ) {
 		return RT_TEX_INVALID;
 	}
 	vkImageEntry_t *entry = VK_Image_GetEntry( texnum );
@@ -1028,7 +1032,7 @@ static void VK_RT_FlushBindlessUpdates( int slot ) {
 static void VK_RT_UpdateSkyCubeDescriptor( idImage *skyImg ) {
 	const int slot = ( vkRT.activeSlot >= 0 && vkRT.activeSlot < VK_FRAMES_IN_FLIGHT ) ? vkRT.activeSlot : 0;
 	vkImageEntry_t *entry = NULL;
-	if ( skyImg != NULL && skyImg->GetDeviceHandle() > 0 ) {
+	if ( skyImg != NULL && skyImg->IsLoaded() ) {
 		vkImageEntry_t *e = VK_Image_GetEntry( skyImg->GetDeviceHandle() );
 		if ( e != NULL && e->inUse && e->isCube && e->view != VK_NULL_HANDLE ) {
 			entry = e;
@@ -1441,6 +1445,7 @@ static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *
 	entry->numVerts = static_cast<uint32_t>( tri->numVerts );
 	entry->numIndexes = static_cast<uint32_t>( tri->numIndexes );
 	entry->alphaTest = alphaTest;
+	entry->pendingBuildIndex = static_cast<int>( newBuilds.size() );
 	entry->lastUsedFrame = vkRT.frameCounter;
 
 	vkRT.staticBlasMap[ key ] = entry;
@@ -1819,6 +1824,24 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	matDedup.clear();
 
 	VkDeviceSize scratchCursor = 0;
+	bool scratchSynced = false;
+	auto ensureScratchSynced = [&]() {
+		if ( scratchSynced ) {
+			return;
+		}
+		VkMemoryBarrier2 mb = {};
+		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		mb.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+		mb.srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+		mb.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
+		VkDependencyInfo dep = {};
+		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dep.memoryBarrierCount = 1;
+		dep.pMemoryBarriers = &mb;
+		vkCmdPipelineBarrier2( cmd, &dep );
+		scratchSynced = true;
+	};
 	uint32_t dynBlasCount = 0;
 	const int curViewId = viewDef->renderView.viewID;
 
@@ -1912,8 +1935,11 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 				// store a temporary tag in blasAddr (resolved before TLAS build!)
 				blasAddr = entry->blasAddress;
 				if ( blasAddr == 0 ) {
-					// Encode index into newStaticBuilds with high bit
-					blasAddr = ( 1ull << 63 ) | static_cast<uint64_t>( newStaticBuilds.size() - 1 );
+					if ( entry->pendingBuildIndex >= 0 ) {
+						blasAddr = ( 1ull << 63 ) | static_cast<uint64_t>( entry->pendingBuildIndex );
+					} else {
+						useDynPool = true;
+					}
 				}
 			} else {
 				useDynPool = true;
@@ -1921,6 +1947,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		}
 
 		if ( useDynPool ) {
+			ensureScratchSynced();
 			instFlags |= RT_INST_DYNAMIC;
 			const uint64_t dynKey = ( static_cast<uint64_t>( entityId & 0xFFFF ) << 32 ) ^ reinterpret_cast<uintptr_t>( tri );
 			if ( !VK_RT_BuildDynamicBlas( cmd, slot, dynBlasCount, tri, alphaTest, dynKey,
@@ -2096,6 +2123,19 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 		for ( size_t bi = 0; bi < newStaticBuilds.size(); ++bi ) {
 			vkRTStaticBlasEntry_t *entry = newStaticBuilds[ bi ];
+			entry->pendingBuildIndex = -1;
+			ensureScratchSynced();
+			auto retireFailedEntry = [&]() {
+				vkRT.staticBlasMap.erase( entry->key );
+				if ( entry->vertAlloc != VK_NULL_HANDLE && vkRT.staticVertBlock != VK_NULL_HANDLE ) {
+					vmaVirtualFree( vkRT.staticVertBlock, entry->vertAlloc );
+				}
+				if ( entry->indexAlloc != VK_NULL_HANDLE && vkRT.staticIndexBlock != VK_NULL_HANDLE ) {
+					vmaVirtualFree( vkRT.staticIndexBlock, entry->indexAlloc );
+				}
+				delete entry;
+				newStaticBuilds[ bi ] = NULL;
+			};
 			const uint32_t primCount = entry->numIndexes / 3;
 			VkAccelerationStructureGeometryKHR geom = {};
 			geom.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
@@ -2145,6 +2185,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			if ( sizes.buildScratchSize > vkRT.scratchBuf.size
 					|| !VK_RT_CreateBuffer( entry->blasBuf, sizes.accelerationStructureSize,
 						VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
+				retireFailedEntry();
 				continue;
 			}
 			VkAccelerationStructureCreateInfoKHR asci = {};
@@ -2154,6 +2195,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			asci.type = VK_ACCELERATION_STRUCTURE_TYPE_BOTTOM_LEVEL_KHR;
 			if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &entry->blas ) != VK_SUCCESS ) {
 				VK_RT_DestroyBuffer( entry->blasBuf );
+				retireFailedEntry();
 				continue;
 			}
 			entry->uncompactedBytes = sizes.accelerationStructureSize;
@@ -2197,7 +2239,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VkAccelerationStructureKHR compactHandles[ RT_MAX_COMPACT_QUERIES ];
 		uint32_t compactBatch = 0;
 		for ( vkRTStaticBlasEntry_t *entry : newStaticBuilds ) {
-			if ( entry->blas != VK_NULL_HANDLE && vkRT.compactPendingCount[ slot ] < compactCap ) {
+			if ( entry != NULL && entry->blas != VK_NULL_HANDLE && vkRT.compactPendingCount[ slot ] < compactCap ) {
 				const uint32_t qSlot = vkRT.compactPendingCount[ slot ]++;
 				compactHandles[ compactBatch++ ] = entry->blas;
 				entry->compactPending = true;
@@ -2220,7 +2262,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VkAccelerationStructureInstanceKHR &inst = tlasInstances[ i ];
 		if ( ( inst.accelerationStructureReference & ( 1ull << 63 ) ) != 0 ) {
 			const size_t newIdx = static_cast<size_t>( inst.accelerationStructureReference & ~( 1ull << 63 ) );
-			inst.accelerationStructureReference = ( newIdx < newStaticBuilds.size() )
+			inst.accelerationStructureReference = ( newIdx < newStaticBuilds.size() && newStaticBuilds[ newIdx ] != NULL )
 				? newStaticBuilds[ newIdx ]->blasAddress : 0;
 		}
 		if ( inst.accelerationStructureReference != 0 ) {
@@ -2276,19 +2318,22 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	memcpy( vkRT.tlasInstanceBufs[ slot ].mapped, tlasInstances.data(), tlasInstBytes );
 	VK_RT_FlushBuffer( vkRT.tlasInstanceBufs[ slot ], 0, tlasInstBytes );
 
-	// Barrier: all BLAS builds + host writes visible before TLAS build
+	// Barrier: all BLAS builds + host writes + prior-frame TLAS scratch writes visible before TLAS build
 	{
 		VkMemoryBarrier2 mb = {};
 		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_HOST_BIT;
 		mb.srcAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_HOST_WRITE_BIT;
 		mb.dstStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
-		mb.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_SHADER_READ_BIT;
+		mb.dstAccessMask = VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
+			| VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
+			| VK_ACCESS_2_SHADER_READ_BIT;
 		VkDependencyInfo dep = {};
 		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
 		dep.memoryBarrierCount = 1;
 		dep.pMemoryBarriers = &mb;
 		vkCmdPipelineBarrier2( cmd, &dep );
+		scratchSynced = true;
 	}
 
 	// 5. Build per-view TLAS

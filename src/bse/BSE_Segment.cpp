@@ -957,9 +957,14 @@ bool rvSegment::HandleLight(rvBSE* effect, rvSegmentTemplate* st, float time) {
 	if (!infinite && mUsedHead && mUsedHead->GetEndTime() - BSE_TIME_EPSILON <= time) {
 		rvParticle* expired = mUsedHead;
 		expired->Destroy();
-		expired->SetNext(mFreeHead);
+		if (mFreeHead == expired) {
+			expired->SetNext(NULL);
+		}
+		else {
+			expired->SetNext(mFreeHead);
+			mFreeHead = expired;
+		}
 		expired->SetPrev(NULL);
-		mFreeHead = expired;
 		mUsedHead = NULL;
 		mUsedTail = NULL;
 		mUsedCount = 0;

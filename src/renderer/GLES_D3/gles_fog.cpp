@@ -307,6 +307,7 @@ static void GLESD3_FogPass( const drawSurf_t *drawSurfs, const drawSurf_t *drawS
 	GL_Cull( CT_BACK_SIDED );
 	gles_fogSpace = NULL;
 	if ( !GLESD3_FogBlendSurfaceScissor( &ds ) ) {
+		GL_Cull( CT_FRONT_SIDED );
 		return;
 	}
 	GLESD3_T_BasicFog( &ds );

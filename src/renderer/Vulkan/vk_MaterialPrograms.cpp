@@ -673,6 +673,11 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
     // texture slot needs a fallback binding.
     const unsigned allSlotsMask = ( oq4material::MaxTextures >= 32 ) ? ~0u : ( ( 1u << oq4material::MaxTextures ) - 1u );
     const bool hasUnusedSlots = ( program->compiled.textureMask & allSlotsMask ) != allSlotsMask;
+    auto IsSampleableLayout = []( VkImageLayout layout ) -> bool {
+        return layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL
+            || layout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+            || layout == VK_IMAGE_LAYOUT_GENERAL;
+    };
     VkDescriptorImageInfo whiteDescriptor = {};
     if ( hasUnusedSlots ) {
         idImage *whiteImg = globalImages->whiteImage;
@@ -681,7 +686,8 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
             return Fail( *program, "shader texture is not resident" );
         }
         const vkImageEntry_t *whiteEntry = VK_Image_GetEntry( whiteImg->GetDeviceHandle() );
-        if ( whiteEntry == NULL || whiteEntry->view == VK_NULL_HANDLE || whiteEntry->isCube
+        if ( whiteEntry == NULL || whiteEntry->view == VK_NULL_HANDLE || whiteEntry->sampler == VK_NULL_HANDLE
+            || !IsSampleableLayout( whiteEntry->layout ) || whiteEntry->isCube
             || whiteEntry->viewType == VK_IMAGE_VIEW_TYPE_3D || whiteEntry->viewType == VK_IMAGE_VIEW_TYPE_2D_ARRAY
             || whiteEntry->samples != VK_SAMPLE_COUNT_1_BIT ) {
             return Fail( *program, "shader texture type/sample mismatch" );
@@ -716,7 +722,10 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
             : array ? VK_IMAGE_VIEW_TYPE_2D_ARRAY : VK_IMAGE_VIEW_TYPE_2D;
         const bool typeMatches = entry != NULL && ( ( volume || array ) ? entry->viewType == wanted : entry->isCube == cube
             && entry->viewType != VK_IMAGE_VIEW_TYPE_3D && entry->viewType != VK_IMAGE_VIEW_TYPE_2D_ARRAY );
-        if ( entry == NULL || entry->view == VK_NULL_HANDLE || !typeMatches || entry->samples != VK_SAMPLE_COUNT_1_BIT ) { return Fail( *program, "shader texture type/sample mismatch" ); }
+        if ( entry == NULL || entry->view == VK_NULL_HANDLE || entry->sampler == VK_NULL_HANDLE
+            || !IsSampleableLayout( entry->layout ) || !typeMatches || entry->samples != VK_SAMPLE_COUNT_1_BIT ) {
+            return Fail( *program, "shader texture type/sample mismatch" );
+        }
         if ( used && !cube && entry->materialSampleFlipY ) { flipMask |= 1u << i; }
         descriptors[i].sampler = entry->sampler; descriptors[i].imageView = entry->view; descriptors[i].imageLayout = entry->layout;
     }

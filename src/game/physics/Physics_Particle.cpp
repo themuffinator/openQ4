@@ -317,6 +317,9 @@ rvPhysics_Particle::EvaluateContacts
 */
 bool rvPhysics_Particle::EvaluateContacts( void ) {
 	ClearContacts();
+	if ( gravityNormal == vec3_origin ) {
+		return false;
+	}
 	AddGroundContacts( clipModel );
 
 	AddContactEntitiesForContacts();

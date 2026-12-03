@@ -129,6 +129,29 @@ void idGLStateCache::LegacyHandoffReset( const char *reason ) {
 	stats.legacyHandoffResets++;
 }
 
+void idGLStateCache::NotifyTextureDeleted( GLuint texture ) {
+	if ( texture == 0 ) {
+		return;
+	}
+	for ( int unit = 0; unit < GL_STATE_CACHE_MAX_TEXTURE_UNITS; ++unit ) {
+		for ( int slot = 0; slot < GL_STATE_CACHE_TEXTURE_TARGET_SLOTS; ++slot ) {
+			if ( textures[unit][slot].valid && textures[unit][slot].value == texture ) {
+				textures[unit][slot].valid = false;
+				textures[unit][slot].value = 0;
+			}
+		}
+	}
+}
+
+void idGLStateCache::SyncActiveTextureUnit( int unit ) {
+	if ( unit >= 0 && unit < GL_STATE_CACHE_MAX_TEXTURE_UNITS ) {
+		activeTextureValid = true;
+		activeTextureUnit = unit;
+	} else {
+		activeTextureValid = false;
+	}
+}
+
 void idGLStateCache::RecordHit( void ) {
 	stats.hits++;
 }

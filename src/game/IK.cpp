@@ -170,6 +170,10 @@ bool idIK::SolveTwoBones( const idVec3 &startPos, const idVec3 &endPos, const id
 
 	vec0 = endPos - startPos;
 	lengthSqr = vec0.LengthSqr();
+	if ( lengthSqr <= 1e-8f ) {
+		jointPos = startPos;
+		return false;
+	}
 	lengthInv = idMath::InvSqrt( lengthSqr );
 	length = lengthInv * lengthSqr;
 
@@ -184,7 +188,8 @@ bool idIK::SolveTwoBones( const idVec3 &startPos, const idVec3 &endPos, const id
 	vec1.Normalize();
 
 	x = ( length * length + len0 * len0 - len1 * len1 ) * ( 0.5f * lengthInv );
-	y = idMath::Sqrt( len0 * len0 - x * x );
+	const float disc = len0 * len0 - x * x;
+	y = ( disc > 0.0f ) ? idMath::Sqrt( disc ) : 0.0f;
 
 	jointPos = startPos + x * vec0 + y * vec1;
 
@@ -601,34 +606,36 @@ void idIK_Walk::Evaluate( void ) {
 		jointOrigins[pivotFoot] = pivotPos;
 	}
 
-	// get the floor heights for the feet
-	for ( i = 0; i < numLegs; i++ ) {
-
-		if ( !( enabledLegs & ( 1 << i ) ) ) {
-			continue;
-		}
-
-		start = jointOrigins[i] + normal * footUpTrace;
-		end = jointOrigins[i] - normal * footDownTrace;
-// RAVEN BEGIN
-// ddynerman: multiple clip worlds
-		gameLocal.Translation( self, results, start, end, footModel, mat3_identity, CONTENTS_SOLID|CONTENTS_IKCLIP, self );
-// RAVEN END
-		floorHeights[i] = results.endpos * normal;
-
-		if ( ik_debug.GetBool() && footModel ) {
-			idFixedWinding w;
-			for ( int j = 0; j < footModel->GetTraceModel()->numVerts; j++ ) {
-				w += footModel->GetTraceModel()->verts[j];
-			}
-			gameRenderWorld->DebugWinding( colorRed, w, results.endpos, results.endAxis );
-		}
-	}
-
 	const idPhysics *phys = self->GetPhysics();
 
 	// test whether or not the character standing on the ground
 	bool onGround = phys->HasGroundContacts();
+
+	// get the floor heights for the feet only when on the ground or debugging IK
+	if ( onGround || ik_debug.GetBool() ) {
+		for ( i = 0; i < numLegs; i++ ) {
+
+			if ( !( enabledLegs & ( 1 << i ) ) ) {
+				continue;
+			}
+
+			start = jointOrigins[i] + normal * footUpTrace;
+			end = jointOrigins[i] - normal * footDownTrace;
+// RAVEN BEGIN
+// ddynerman: multiple clip worlds
+			gameLocal.Translation( self, results, start, end, footModel, mat3_identity, CONTENTS_SOLID|CONTENTS_IKCLIP, self );
+// RAVEN END
+			floorHeights[i] = results.endpos * normal;
+
+			if ( ik_debug.GetBool() && footModel ) {
+				idFixedWinding w;
+				for ( int j = 0; j < footModel->GetTraceModel()->numVerts; j++ ) {
+					w += footModel->GetTraceModel()->verts[j];
+				}
+				gameRenderWorld->DebugWinding( colorRed, w, results.endpos, results.endAxis );
+			}
+		}
+	}
 
 	// test whether or not the character is standing on a plat
 	bool onPlat = false;

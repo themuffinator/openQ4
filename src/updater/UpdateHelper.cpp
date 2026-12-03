@@ -355,10 +355,15 @@ int Run( const std::vector<std::string> &arguments ) {
 	result.fromVersion = plan.fromVersion;
 
 	const fs::path install = updateDir.parent_path();
-	const fs::path planInstall = fs::weakly_canonical( FromUtf8( plan.installDir ), ec );
-	const fs::path relaunch = fs::weakly_canonical( FromUtf8( plan.relaunch ), ec );
-	if ( planInstall != install || relaunch.parent_path() != install ) {
+	std::error_code installEc;
+	std::error_code relaunchEc;
+	const fs::path planInstall = fs::weakly_canonical( FromUtf8( plan.installDir ), installEc );
+	const fs::path relaunch = fs::weakly_canonical( FromUtf8( plan.relaunch ), relaunchEc );
+	bool pathRejected = false;
+	if ( installEc || relaunchEc || planInstall.empty() || relaunch.empty() ||
+		 planInstall != install || relaunch.parent_path() != install ) {
 		error = "the plan names a different install folder";
+		pathRejected = true;
 	} else if ( !WaitForProcess( pid ) ) {
 		error = "openQ4 did not close within " + std::to_string( WAIT_FOR_GAME_SECONDS ) + " seconds";
 	} else {
@@ -373,6 +378,9 @@ int Run( const std::vector<std::string> &arguments ) {
 	// The plan is spent either way; a later start must not apply it again.
 	fs::remove( updateDir / PLAN_FILE, ec );
 
+	if ( pathRejected ) {
+		return 1;	// never launch an executable path that failed install-folder validation
+	}
 	if ( error.rfind( "openQ4 did not close", 0 ) == 0 ) {
 		return 1;	// the game is still running; starting another copy would only confuse
 	}

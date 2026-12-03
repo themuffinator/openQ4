@@ -21,6 +21,7 @@
 #include "gles_program.h"
 
 static GLuint	gles_vao = 0;
+static int		gles_vaoContextGeneration = -1;
 static int		gles_enabledAttributes = 0;
 
 /*
@@ -34,6 +35,10 @@ and image code also touches, so neither can leave the other's state armed.
 ====================
 */
 void R_GLESD3_Draw_Init( void ) {
+	if ( gles_vaoContextGeneration != tr.glContextGeneration ) {
+		gles_vao = 0;
+		gles_vaoContextGeneration = tr.glContextGeneration;
+	}
 	if ( gles_vao == 0 && glGenVertexArrays != NULL ) {
 		glGenVertexArrays( 1, &gles_vao );
 	}
@@ -46,10 +51,12 @@ R_GLESD3_Draw_Shutdown
 ====================
 */
 void R_GLESD3_Draw_Shutdown( void ) {
-	if ( gles_vao != 0 && glDeleteVertexArrays != NULL ) {
+	if ( gles_vao != 0 && glDeleteVertexArrays != NULL
+			&& glConfig.isInitialized && gles_vaoContextGeneration == tr.glContextGeneration ) {
 		glDeleteVertexArrays( 1, &gles_vao );
-		gles_vao = 0;
 	}
+	gles_vao = 0;
+	gles_vaoContextGeneration = -1;
 	gles_enabledAttributes = 0;
 }
 

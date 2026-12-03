@@ -320,6 +320,19 @@ rvParticle* rvSegment::GetFreeParticle(rvBSE* effect) {
 	if (st->GetTemporary()) {
 		particle = mParticles;
 		if (particle) {
+			if (mUsedHead == particle) {
+				particle->Destroy();
+				mUsedHead = NULL;
+				mUsedTail = NULL;
+				mUsedCount = 0;
+				mActiveCount = 0;
+			}
+			if (mFreeHead == particle) {
+				mFreeHead = particle->GetNext();
+				if (mFreeHead == particle) {
+					mFreeHead = NULL;
+				}
+			}
 			particle->SetNext(NULL);
 			particle->SetPrev(NULL);
 		}
@@ -674,8 +687,9 @@ void rvSegment::RenderMotion(rvBSE* effect, const renderEffect_s* owner, idRende
 		return;
 	}
 
+	const idVec3 localView = owner->axis.Transpose() * (effect->GetViewOrg() - owner->origin);
 	for (rvParticle* p = mUsedHead; p; p = p->GetNext()) {
-		p->RenderMotion(effect, pt, tri, owner, time);
+		p->RenderMotionLocal(effect, pt, tri, localView, time);
 	}
 
 	BSE_BoundTriSurf(tri);

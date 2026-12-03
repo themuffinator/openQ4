@@ -128,6 +128,15 @@ struct vkRTPassState_t {
 	VkDescriptorPool      passPools[ VK_FRAMES_IN_FLIGHT ];
 	VkDescriptorSet       passSets[ VK_FRAMES_IN_FLIGHT ][ RT_MAX_PASS_SETS_PER_SLOT ];
 	int                   passSetCursor[ VK_FRAMES_IN_FLIGHT ];
+	struct passSetCacheEntry_t {
+		VkImageView sampled[ 8 ];
+		VkImageView storage[ 4 ];
+		VkBuffer    resBuf[ 2 ];
+		bool        valid;
+	}                     passSetCache[ VK_FRAMES_IN_FLIGHT ][ RT_MAX_PASS_SETS_PER_SLOT ];
+	VkCommandBuffer       activeCompCmd;
+	VkPipeline            lastCompPipe;
+	VkDescriptorSet       lastCompSceneSet;
 	// Single-image descriptor set per slot for presenting final RT output via VK_Exec_DrawFullViewTexture
 	VkDescriptorPool      presentPool;
 	VkDescriptorSet       presentSets[ VK_FRAMES_IN_FLIGHT ];
@@ -383,6 +392,10 @@ static void VK_RT_DestroyTargets( void ) {
 	vkRTPass.reservoirBytes = 0;
 	vkRTPass.historyValid = false;
 	memset( vkRTPass.lastPresentView, 0, sizeof( vkRTPass.lastPresentView ) );
+	memset( vkRTPass.passSetCache, 0, sizeof( vkRTPass.passSetCache ) );
+	vkRTPass.activeCompCmd = VK_NULL_HANDLE;
+	vkRTPass.lastCompPipe = VK_NULL_HANDLE;
+	vkRTPass.lastCompSceneSet = VK_NULL_HANDLE;
 }
 
 static bool VK_RT_EnsureReservoirs( void ) {
@@ -646,6 +659,11 @@ void VK_RT_InitPasses( void ) {
 	}
 	memset( &vkRTPass, 0, sizeof( vkRTPass ) );
 
+	auto failPasses = []( const char *reason ) {
+		common->Warning( "Vulkan RT: %s", reason );
+		VK_RT_ShutdownPasses();
+	};
+
 	VkSamplerCreateInfo sci = {};
 	sci.sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
 	sci.magFilter = VK_FILTER_NEAREST;
@@ -654,12 +672,18 @@ void VK_RT_InitPasses( void ) {
 	sci.addressModeU = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	sci.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
 	sci.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-	vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.pointSampler );
+	if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.pointSampler ) != VK_SUCCESS ) {
+		failPasses( "failed to create RT pass point sampler" );
+		return;
+	}
 
 	sci.magFilter = VK_FILTER_LINEAR;
 	sci.minFilter = VK_FILTER_LINEAR;
 	sci.mipmapMode = VK_SAMPLER_MIPMAP_MODE_LINEAR;
-	vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.linearSampler );
+	if ( vkCreateSampler( vkCtx.device, &sci, NULL, &vkRTPass.linearSampler ) != VK_SUCCESS ) {
+		failPasses( "failed to create RT pass linear sampler" );
+		return;
+	}
 
 	// Load all 12 compiled SPIR-V RT shader modules
 	vkRTPass.gbufVertMod      = VK_RT_CreateShaderModule( vk_rt_gbuffer_vert_spv, vk_rt_gbuffer_vert_spv_size );
@@ -694,7 +718,10 @@ void VK_RT_InitPasses( void ) {
 			plci.pSetLayouts = sets;
 			plci.pushConstantRangeCount = 1;
 			plci.pPushConstantRanges = &push;
-			vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout );
+			if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.shadowInterLayout ) != VK_SUCCESS ) {
+				failPasses( "failed to create RT hybrid shadow pipeline layout" );
+				return;
+			}
 		}
 	}
 
@@ -724,7 +751,10 @@ void VK_RT_InitPasses( void ) {
 		dslci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
 		dslci.bindingCount = 14;
 		dslci.pBindings = bindings;
-		vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRTPass.passSetLayout );
+		if ( vkCreateDescriptorSetLayout( vkCtx.device, &dslci, NULL, &vkRTPass.passSetLayout ) != VK_SUCCESS ) {
+			failPasses( "failed to create RT pass descriptor set layout" );
+			return;
+		}
 
 		VkDescriptorSetLayout compSets[ 2 ] = { VK_RT_GetSceneSetLayout(), vkRTPass.passSetLayout };
 		VkPushConstantRange push = {};
@@ -736,7 +766,10 @@ void VK_RT_InitPasses( void ) {
 		plci.pSetLayouts = compSets;
 		plci.pushConstantRangeCount = 1;
 		plci.pPushConstantRanges = &push;
-		vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.compPipelineLayout );
+		if ( vkCreatePipelineLayout( vkCtx.device, &plci, NULL, &vkRTPass.compPipelineLayout ) != VK_SUCCESS ) {
+			failPasses( "failed to create RT compute pipeline layout" );
+			return;
+		}
 
 		VkDescriptorPoolSize sizes[ 3 ] = {
 			{ VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, (uint32_t)RT_MAX_PASS_SETS_PER_SLOT * 8u },
@@ -749,15 +782,20 @@ void VK_RT_InitPasses( void ) {
 			dpci.maxSets = RT_MAX_PASS_SETS_PER_SLOT;
 			dpci.poolSizeCount = 3;
 			dpci.pPoolSizes = sizes;
-			if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkRTPass.passPools[ s ] ) == VK_SUCCESS ) {
-				VkDescriptorSetLayout layouts[ RT_MAX_PASS_SETS_PER_SLOT ];
-				for ( int i = 0; i < RT_MAX_PASS_SETS_PER_SLOT; ++i ) layouts[ i ] = vkRTPass.passSetLayout;
-				VkDescriptorSetAllocateInfo dsai = {};
-				dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-				dsai.descriptorPool = vkRTPass.passPools[ s ];
-				dsai.descriptorSetCount = RT_MAX_PASS_SETS_PER_SLOT;
-				dsai.pSetLayouts = layouts;
-				vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.passSets[ s ] );
+			if ( vkCreateDescriptorPool( vkCtx.device, &dpci, NULL, &vkRTPass.passPools[ s ] ) != VK_SUCCESS ) {
+				failPasses( "failed to create RT pass descriptor pool" );
+				return;
+			}
+			VkDescriptorSetLayout layouts[ RT_MAX_PASS_SETS_PER_SLOT ];
+			for ( int i = 0; i < RT_MAX_PASS_SETS_PER_SLOT; ++i ) layouts[ i ] = vkRTPass.passSetLayout;
+			VkDescriptorSetAllocateInfo dsai = {};
+			dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+			dsai.descriptorPool = vkRTPass.passPools[ s ];
+			dsai.descriptorSetCount = RT_MAX_PASS_SETS_PER_SLOT;
+			dsai.pSetLayouts = layouts;
+			if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.passSets[ s ] ) != VK_SUCCESS ) {
+				failPasses( "failed to allocate RT pass descriptor sets" );
+				return;
 			}
 		}
 
@@ -768,16 +806,25 @@ void VK_RT_InitPasses( void ) {
 		ppci.maxSets = (uint32_t)VK_FRAMES_IN_FLIGHT;
 		ppci.poolSizeCount = 1;
 		ppci.pPoolSizes = &pSize;
-		if ( vkCreateDescriptorPool( vkCtx.device, &ppci, NULL, &vkRTPass.presentPool ) == VK_SUCCESS ) {
-			VkDescriptorSetLayout imgLayout = VK_Exec_SingleImageSetLayout();
-			VkDescriptorSetLayout pLayouts[ VK_FRAMES_IN_FLIGHT ];
-			for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) pLayouts[ s ] = imgLayout;
-			VkDescriptorSetAllocateInfo dsai = {};
-			dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
-			dsai.descriptorPool = vkRTPass.presentPool;
-			dsai.descriptorSetCount = (uint32_t)VK_FRAMES_IN_FLIGHT;
-			dsai.pSetLayouts = pLayouts;
-			vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.presentSets );
+		if ( vkCreateDescriptorPool( vkCtx.device, &ppci, NULL, &vkRTPass.presentPool ) != VK_SUCCESS ) {
+			failPasses( "failed to create RT present descriptor pool" );
+			return;
+		}
+		VkDescriptorSetLayout imgLayout = VK_Exec_SingleImageSetLayout();
+		if ( imgLayout == VK_NULL_HANDLE ) {
+			failPasses( "missing single-image descriptor set layout for RT present" );
+			return;
+		}
+		VkDescriptorSetLayout pLayouts[ VK_FRAMES_IN_FLIGHT ];
+		for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) pLayouts[ s ] = imgLayout;
+		VkDescriptorSetAllocateInfo dsai = {};
+		dsai.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		dsai.descriptorPool = vkRTPass.presentPool;
+		dsai.descriptorSetCount = (uint32_t)VK_FRAMES_IN_FLIGHT;
+		dsai.pSetLayouts = pLayouts;
+		if ( vkAllocateDescriptorSets( vkCtx.device, &dsai, vkRTPass.presentSets ) != VK_SUCCESS ) {
+			failPasses( "failed to allocate RT present descriptor sets" );
+			return;
 		}
 	}
 
@@ -1253,15 +1300,39 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 		const VkImageView sampledViews[ 8 ],
 		const VkImageView storageViews[ 4 ],
 		VkBuffer resBuf0, VkBuffer resBuf1 ) {
-	if ( vkRTPass.passSetCursor[ slot ] >= RT_MAX_PASS_SETS_PER_SLOT ) {
+	const int setIdx = vkRTPass.passSetCursor[ slot ];
+	if ( setIdx >= RT_MAX_PASS_SETS_PER_SLOT ) {
 		return VK_NULL_HANDLE;
 	}
-	VkDescriptorSet set = vkRTPass.passSets[ slot ][ vkRTPass.passSetCursor[ slot ]++ ];
+	vkRTPass.passSetCursor[ slot ] = setIdx + 1;
+	VkDescriptorSet set = vkRTPass.passSets[ slot ][ setIdx ];
 
 	const VkImageView fallbackColor = vkRTPass.dummyRead.view;
 	const VkImageView fallbackStorage = vkRTPass.dummyStorage.view;
 	const VkImageView fallbackAccum = vkRTPass.dummyAccum.view;
 	const VkBuffer fallbackBuf = vkRTPass.dummyReservoirBuf;
+
+	VkImageView resolvedSamp[ 8 ];
+	VkImageView resolvedStor[ 4 ];
+	VkBuffer resolvedBuf[ 2 ];
+	for ( int i = 0; i < 8; ++i ) {
+		resolvedSamp[ i ] = sampledViews[ i ] != VK_NULL_HANDLE ? sampledViews[ i ] : fallbackColor;
+	}
+	for ( int i = 0; i < 4; ++i ) {
+		const VkImageView defView = ( i == 3 ) ? fallbackAccum : fallbackStorage;
+		resolvedStor[ i ] = storageViews[ i ] != VK_NULL_HANDLE ? storageViews[ i ] : defView;
+	}
+	resolvedBuf[ 0 ] = resBuf0 != VK_NULL_HANDLE ? resBuf0 : fallbackBuf;
+	resolvedBuf[ 1 ] = resBuf1 != VK_NULL_HANDLE ? resBuf1 : fallbackBuf;
+
+	auto &cache = vkRTPass.passSetCache[ slot ][ setIdx ];
+	if ( cache.valid
+			&& memcmp( cache.sampled, resolvedSamp, sizeof( resolvedSamp ) ) == 0
+			&& memcmp( cache.storage, resolvedStor, sizeof( resolvedStor ) ) == 0
+			&& cache.resBuf[ 0 ] == resolvedBuf[ 0 ]
+			&& cache.resBuf[ 1 ] == resolvedBuf[ 1 ] ) {
+		return set;
+	}
 
 	VkDescriptorImageInfo sampInfos[ 8 ] = {};
 	VkDescriptorImageInfo storInfos[ 4 ] = {};
@@ -1271,7 +1342,7 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 
 	for ( int i = 0; i < 8; ++i ) {
 		sampInfos[ i ].sampler = vkRTPass.pointSampler;
-		sampInfos[ i ].imageView = sampledViews[ i ] != VK_NULL_HANDLE ? sampledViews[ i ] : fallbackColor;
+		sampInfos[ i ].imageView = resolvedSamp[ i ];
 		sampInfos[ i ].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		writes[ i ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[ i ].dstSet = set;
@@ -1281,8 +1352,7 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 		writes[ i ].pImageInfo = &sampInfos[ i ];
 	}
 	for ( int i = 0; i < 4; ++i ) {
-		const VkImageView defView = ( i == 3 ) ? fallbackAccum : fallbackStorage;
-		storInfos[ i ].imageView = storageViews[ i ] != VK_NULL_HANDLE ? storageViews[ i ] : defView;
+		storInfos[ i ].imageView = resolvedStor[ i ];
 		storInfos[ i ].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
 		writes[ 8 + i ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[ 8 + i ].dstSet = set;
@@ -1291,8 +1361,8 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 		writes[ 8 + i ].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_IMAGE;
 		writes[ 8 + i ].pImageInfo = &storInfos[ i ];
 	}
-	bufInfos[ 0 ] = { resBuf0 != VK_NULL_HANDLE ? resBuf0 : fallbackBuf, 0, VK_WHOLE_SIZE };
-	bufInfos[ 1 ] = { resBuf1 != VK_NULL_HANDLE ? resBuf1 : fallbackBuf, 0, VK_WHOLE_SIZE };
+	bufInfos[ 0 ] = { resolvedBuf[ 0 ], 0, VK_WHOLE_SIZE };
+	bufInfos[ 1 ] = { resolvedBuf[ 1 ], 0, VK_WHOLE_SIZE };
 	for ( int i = 0; i < 2; ++i ) {
 		writes[ 12 + i ].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 		writes[ 12 + i ].dstSet = set;
@@ -1302,7 +1372,19 @@ static VkDescriptorSet VK_RT_BindPassSet( int slot,
 		writes[ 12 + i ].pBufferInfo = &bufInfos[ i ];
 	}
 	vkUpdateDescriptorSets( vkCtx.device, 14, writes, 0, NULL );
+	memcpy( cache.sampled, resolvedSamp, sizeof( resolvedSamp ) );
+	memcpy( cache.storage, resolvedStor, sizeof( resolvedStor ) );
+	cache.resBuf[ 0 ] = resolvedBuf[ 0 ];
+	cache.resBuf[ 1 ] = resolvedBuf[ 1 ];
+	cache.valid = true;
 	return set;
+}
+
+static void VK_RT_BeginComputeChain( VkCommandBuffer cmd, int slot ) {
+	vkRTPass.passSetCursor[ slot ] = 0;
+	vkRTPass.activeCompCmd = cmd;
+	vkRTPass.lastCompPipe = VK_NULL_HANDLE;
+	vkRTPass.lastCompSceneSet = VK_NULL_HANDLE;
 }
 
 static void VK_RT_Dispatch( VkCommandBuffer cmd, int slot, VkPipeline pipe, VkDescriptorSet passSet,
@@ -1310,11 +1392,22 @@ static void VK_RT_Dispatch( VkCommandBuffer cmd, int slot, VkPipeline pipe, VkDe
 	if ( pipe == VK_NULL_HANDLE || passSet == VK_NULL_HANDLE ) {
 		return;
 	}
+	if ( vkRTPass.activeCompCmd != cmd ) {
+		vkRTPass.activeCompCmd = cmd;
+		vkRTPass.lastCompPipe = VK_NULL_HANDLE;
+		vkRTPass.lastCompSceneSet = VK_NULL_HANDLE;
+	}
+	if ( vkRTPass.lastCompPipe != pipe ) {
+		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe );
+		vkRTPass.lastCompPipe = pipe;
+	}
 	VkDescriptorSet sceneSet = VK_RayTracing_SceneDescriptorSet( slot );
-	const uint32_t zeroDynOff = 0u;
-	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_COMPUTE, pipe );
-	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_COMPUTE, vkRTPass.compPipelineLayout,
-			0, 1, &sceneSet, 1, &zeroDynOff );
+	if ( vkRTPass.lastCompSceneSet != sceneSet ) {
+		const uint32_t zeroDynOff = 0u;
+		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_COMPUTE, vkRTPass.compPipelineLayout,
+				0, 1, &sceneSet, 1, &zeroDynOff );
+		vkRTPass.lastCompSceneSet = sceneSet;
+	}
 	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_COMPUTE, vkRTPass.compPipelineLayout,
 			1, 1, &passSet, 0, NULL );
 	vkCmdPushConstants( cmd, vkRTPass.compPipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof( push ), &push );
@@ -1472,7 +1565,7 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	VK_Exec_TransitionImageForSampling( globalImages->currentRenderImage );
 
 	const int slot = VK_Exec_ActiveFrameSlot();
-	vkRTPass.passSetCursor[ slot ] = 0;
+	VK_RT_BeginComputeChain( cmd, slot );
 	if ( vkRTPass.lastMode != 1 ) {
 		vkRTPass.historyValid = false;
 		vkRTPass.lastMode = 1;
@@ -1622,7 +1715,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	}
 
 	const int slot = VK_Exec_ActiveFrameSlot();
-	vkRTPass.passSetCursor[ slot ] = 0;
+	VK_RT_BeginComputeChain( cmd, slot );
 	const int curH = vkRTPass.historyIdx;
 	const int prevH = curH ^ 1;
 	const bool refAccum = r_rtReferenceAccumulate.GetBool()

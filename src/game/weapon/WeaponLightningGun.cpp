@@ -14,6 +14,8 @@ const idEventDef EV_Lightninggun_RestoreHum( "<lightninggunRestoreHum>", "" );
 
 class rvLightningPath {
 public:
+							rvLightningPath	( void ) : origin( vec3_origin ), normal( vec3_origin ) {}
+
 	idEntityPtr<idEntity>	target;
 	idVec3					origin;
 	idVec3					normal;
@@ -469,6 +471,7 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 		if ( !target || target->health <= 0 || !target->fl.takedamage ) {
 			path->StopEffects ( );
 			chainLightning.RemoveIndex ( i-- );
+			path = parent;
 			continue;
 		}
 
@@ -482,6 +485,7 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 		if ( (path->origin - parent->origin).LengthSqr ( ) > Square ( chainLightningRange[1] ) ) {
 			path->StopEffects ( );
 			chainLightning.RemoveIndex ( i-- );
+			path = parent;
 			continue;
 		}		
 						
@@ -494,6 +498,7 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 		if ( tr.c.entityNum != target->entityNumber ) {
 			path->StopEffects ( );
 			chainLightning.RemoveIndex ( i-- );
+			path = parent;
 			continue;
 		}
 		
@@ -535,11 +540,12 @@ void rvWeaponLightningGun::UpdateChainLightning ( void ) {
 			return false;
 		}
 
+		const idVec3 prevOrigin = path->origin;
 		path = &chainLightning.Alloc ( );
 		path->target = candidate;
-		path->normal = tr.endpos - path->origin;
-		path->normal.Normalize();
 		path->origin = tr.endpos;
+		path->normal = tr.endpos - prevOrigin;
+		path->normal.Normalize();
 
 		// Flag this entity to ensure it is skipped
 		candidate->fl.takedamage = false;

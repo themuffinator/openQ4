@@ -211,7 +211,24 @@ static GLuint rb_glesResolutionScaleFbo = 0;
 static GLuint rb_glesResolutionScaleColor = 0;
 static int rb_glesResolutionScaleWidth = 0;
 static int rb_glesResolutionScaleHeight = 0;
+static int rb_glesResolutionScaleContextGeneration = -1;
 static bool rb_glesResolutionScaleUnavailable = false;
+
+static void RB_GLES_DestroyResolutionScaleTarget( void ) {
+	const bool canDelete = glConfig.isInitialized
+			&& rb_glesResolutionScaleContextGeneration == tr.glContextGeneration;
+	if ( rb_glesResolutionScaleFbo != 0 && canDelete ) {
+		glDeleteFramebuffers( 1, &rb_glesResolutionScaleFbo );
+	}
+	if ( rb_glesResolutionScaleColor != 0 && canDelete ) {
+		glDeleteRenderbuffers( 1, &rb_glesResolutionScaleColor );
+	}
+	rb_glesResolutionScaleFbo = 0;
+	rb_glesResolutionScaleColor = 0;
+	rb_glesResolutionScaleWidth = 0;
+	rb_glesResolutionScaleHeight = 0;
+	rb_glesResolutionScaleContextGeneration = -1;
+}
 
 /*
 ====================
@@ -234,22 +251,21 @@ static void RB_GLES_AbandonSceneResolutionScale( void ) {
 }
 
 static bool RB_GLES_EnsureResolutionScaleTarget( int width, int height ) {
+	if ( rb_glesResolutionScaleContextGeneration != tr.glContextGeneration ) {
+		rb_glesResolutionScaleFbo = 0;
+		rb_glesResolutionScaleColor = 0;
+		rb_glesResolutionScaleWidth = 0;
+		rb_glesResolutionScaleHeight = 0;
+		rb_glesResolutionScaleContextGeneration = tr.glContextGeneration;
+	}
 	if ( rb_glesResolutionScaleFbo != 0
 			&& rb_glesResolutionScaleWidth == width
 			&& rb_glesResolutionScaleHeight == height ) {
 		return true;
 	}
 
-	if ( rb_glesResolutionScaleFbo != 0 ) {
-		glDeleteFramebuffers( 1, &rb_glesResolutionScaleFbo );
-		rb_glesResolutionScaleFbo = 0;
-	}
-	if ( rb_glesResolutionScaleColor != 0 ) {
-		glDeleteRenderbuffers( 1, &rb_glesResolutionScaleColor );
-		rb_glesResolutionScaleColor = 0;
-	}
-	rb_glesResolutionScaleWidth = 0;
-	rb_glesResolutionScaleHeight = 0;
+	RB_GLES_DestroyResolutionScaleTarget();
+	rb_glesResolutionScaleContextGeneration = tr.glContextGeneration;
 
 	glGenRenderbuffers( 1, &rb_glesResolutionScaleColor );
 	glBindRenderbuffer( GL_RENDERBUFFER, rb_glesResolutionScaleColor );
@@ -265,10 +281,7 @@ static bool RB_GLES_EnsureResolutionScaleTarget( int width, int height ) {
 	if ( status != GL_FRAMEBUFFER_COMPLETE ) {
 		common->Warning( "r_screenFraction: %ix%i upscale target incomplete (0x%04x); scaling disabled.",
 				width, height, status );
-		glDeleteFramebuffers( 1, &rb_glesResolutionScaleFbo );
-		glDeleteRenderbuffers( 1, &rb_glesResolutionScaleColor );
-		rb_glesResolutionScaleFbo = 0;
-		rb_glesResolutionScaleColor = 0;
+		RB_GLES_DestroyResolutionScaleTarget();
 		return false;
 	}
 
@@ -607,7 +620,11 @@ bool RB_ShadowMapTextureBindings( rendererShadowTextureBindings_t &bindings ) {
 	return false;
 }
 
-void RB_ShutdownScenePostProcess( void ) { }
+void RB_ShutdownScenePostProcess( void ) {
+	RB_GLES_DestroyResolutionScaleTarget();
+	rb_glesResolutionScaleUnavailable = false;
+	RB_GLESD3_Shutdown();
+}
 void RB_ShutdownShadowMapResources( void ) { }
 
 void RB_ResetARB2InteractionHandoffBreadcrumb( void ) { }

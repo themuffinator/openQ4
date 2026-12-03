@@ -423,8 +423,11 @@ static bool GLESD3_BuildProgram( glesD3ProgramId_t id, glesD3ProgramVariant_t va
 R_GLESD3_Programs_Init
 ====================
 */
+static int gles_programsContextGeneration = -1;
+
 bool R_GLESD3_Programs_Init( void ) {
 	R_GLESD3_Programs_Shutdown();
+	gles_programsContextGeneration = tr.glContextGeneration;
 
 	int built = 0;
 	int failed = 0;
@@ -459,18 +462,22 @@ R_GLESD3_Programs_Shutdown
 ====================
 */
 void R_GLESD3_Programs_Shutdown( void ) {
+	const bool canDelete = glConfig.isInitialized && gles_programsContextGeneration == tr.glContextGeneration;
 	for ( int i = 0; i < GLESD3_PROGRAM_COUNT; i++ ) {
 		for ( int slot = 0; slot < 2; slot++ ) {
-			if ( gles_programs[ i ][ slot ].program != 0 ) {
+			if ( gles_programs[ i ][ slot ].program != 0 && canDelete ) {
 				glDeleteProgram( gles_programs[ i ][ slot ].program );
 			}
 			memset( &gles_programs[ i ][ slot ], 0, sizeof( gles_programs[ i ][ slot ] ) );
 		}
 	}
 	if ( gles_currentProgram != 0 ) {
-		glUseProgram( 0 );
+		if ( canDelete ) {
+			glUseProgram( 0 );
+		}
 		gles_currentProgram = 0;
 	}
+	gles_programsContextGeneration = -1;
 }
 
 /*

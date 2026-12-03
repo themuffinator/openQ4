@@ -507,6 +507,11 @@ idGameBustOutWindow::idGameBustOutWindow(idUserInterfaceLocal *g) : idWindow(g) 
 }
 
 idGameBustOutWindow::~idGameBustOutWindow() {
+	delete paddle;
+	paddle = NULL;
+	for ( int i = 0; i < BOARD_ROWS; i++ ) {
+		board[i].DeleteContents( true );
+	}
 	entities.DeleteContents(true);
 
 	Mem_Free( levelBoardData );

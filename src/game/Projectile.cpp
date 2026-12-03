@@ -2351,7 +2351,7 @@ void idProjectile::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 				break;
 			case EXPLODED:
 			case IMPACTED:
-				Explode( NULL, state == EXPLODED );
+				Explode( NULL, newState == EXPLODED );
 				break;
 			}
 		}

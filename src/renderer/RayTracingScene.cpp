@@ -395,9 +395,14 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 				if ( lshader == NULL || lshader->IsFogLight() || lshader->IsBlendLight() ) {
 					continue;
 				}
-				const float dist = ( ldef->globalLightOrigin - camOrigin ).Length();
-				const float reach = Max( ldef->parms.lightRadius.x, Max( ldef->parms.lightRadius.y, ldef->parms.lightRadius.z ) );
-				if ( dist - reach > maxRadius ) {
+				float dist = 0.0f;
+				if ( ldef->frustumTris != NULL && !ldef->frustumTris->bounds.IsCleared() ) {
+					dist = ldef->frustumTris->bounds.ShortestDistance( camOrigin );
+				} else if ( !ldef->parms.parallel ) {
+					const float reach = Max( ldef->parms.lightRadius.x, Max( ldef->parms.lightRadius.y, ldef->parms.lightRadius.z ) );
+					dist = ( ldef->globalLightOrigin - camOrigin ).Length() - reach;
+				}
+				if ( dist > maxRadius ) {
 					continue;
 				}
 

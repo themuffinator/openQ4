@@ -337,6 +337,8 @@ private:
 	void			RegenerateBoss( void );
 	void			RegisterMagnetDrop( idEntity *ent );
 	void			UpdateRewardMagnets( void );
+	struct hordeDropMagnet_t;
+	static bool		PlayerCanUseDrop( idPlayer *p, const hordeDropMagnet_t &drop );
 	void			RecoverStalls( void );
 	void			RemoveMonsters( bool everything );
 	void			GrantLives( void );
@@ -351,9 +353,19 @@ private:
 	enum {
 		HORDE_MAX_MAGNET_DROPS = 48
 	};
+	enum hordeDropKind_t {
+		DROP_GENERIC = 0,
+		DROP_HEALTH_MEGA,
+		DROP_HEALTH,
+		DROP_ARMOR,
+		DROP_AMMO
+	};
 	struct hordeDropMagnet_t {
 		int					spawnId;
 		int					expireTime;
+		hordeDropKind_t		kind;
+		int					ammoIdx;
+		char				ammoName[ 64 ];
 	};
 
 	// director state (server)

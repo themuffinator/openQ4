@@ -158,7 +158,7 @@ struct Playback {
 } playback[PlaybackChannels];
 
 void Flush( Playback& channel ) {
-	if ( channel.source ) {
+	if ( channel.source && alcGetCurrentContext() != NULL ) {
 		alSourceStop( channel.source );
 		alSourcei( channel.source, AL_BUFFER, 0 );
 	}
@@ -182,7 +182,7 @@ float ReceiveGain() {
 }
 
 void Play( int client, unsigned int generation, const int16_t* pcm ) {
-	if ( !soundSystemLocal.hardware.GetOpenALContext() ) return;
+	if ( !soundSystemLocal.hardware.GetOpenALContext() || alcGetCurrentContext() == NULL ) return;
 	// A lost endpoint plays nothing: drop the frame rather than queue speech that
 	// would be late when it returns. A stopped source restarts with the next frame.
 	if ( !soundSystemLocal.hardware.IsOutputConnected() ) { ++playbackDrops; return; }
@@ -220,6 +220,7 @@ void Play( int client, unsigned int generation, const int16_t* pcm ) {
 		freeBuffer = 0;
 		++playbackDrops;
 	}
+	alGetError();
 	alBufferData( target->buffers[freeBuffer], AL_FORMAT_MONO16, pcm, oq4voice::Samples * 2, oq4voice::Rate );
 	alSourceQueueBuffers( target->source, 1, &target->buffers[freeBuffer] );
 	target->used[freeBuffer] = true;
@@ -243,17 +244,22 @@ void ListVoice( const idCmdArgs& ) {
 	// a receiver's latency baseline, their difference contains no network jitter.
 	common->Printf( "VOICE_CLOCK source_ms=%u stamp_ms=%u\n", stampSource, uint32_t( int64_t( stampClock ) ) );
 #if defined(USE_SDL3) && !defined(ID_DEDICATED)
-	if ( ownsAudioSubsystem ) common->Printf( "VOICE_CAPTURE_DRIVER %s\n", SDL_GetCurrentAudioDriver() );
+	if ( ownsAudioSubsystem ) {
+		const char* driver = SDL_GetCurrentAudioDriver();
+		common->Printf( "VOICE_CAPTURE_DRIVER %s\n", driver ? driver : "none" );
+	}
 #endif
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
-	for ( const Playback& channel : playback ) if ( channel.source && channel.client >= 0 ) {
-		ALint state = 0, queued = 0;
-		ALfloat gain = 0, pitch = 0;
-		alGetSourcei( channel.source, AL_SOURCE_STATE, &state );
-		alGetSourcei( channel.source, AL_BUFFERS_QUEUED, &queued );
-		alGetSourcef( channel.source, AL_GAIN, &gain );
-		alGetSourcef( channel.source, AL_PITCH, &pitch );
-		common->Printf( "VOICE_PLAYBACK client=%d generation=%u playing=%d queued=%d gain=%.4f pitch=%.4f\n", channel.client, channel.generation, state == AL_PLAYING, queued, gain, pitch );
+	if ( alcGetCurrentContext() != NULL ) {
+		for ( const Playback& channel : playback ) if ( channel.source && channel.client >= 0 ) {
+			ALint state = 0, queued = 0;
+			ALfloat gain = 0, pitch = 0;
+			alGetSourcei( channel.source, AL_SOURCE_STATE, &state );
+			alGetSourcei( channel.source, AL_BUFFERS_QUEUED, &queued );
+			alGetSourcef( channel.source, AL_GAIN, &gain );
+			alGetSourcef( channel.source, AL_PITCH, &pitch );
+			common->Printf( "VOICE_PLAYBACK client=%d generation=%u playing=%d queued=%d gain=%.4f pitch=%.4f\n", channel.client, channel.generation, state == AL_PLAYING, queued, gain, pitch );
+		}
 	}
 #endif
 	// Per-sender admission for the current connection generation. The
@@ -424,6 +430,7 @@ void idSoundSystemLocal::StopVoiceData( int client ) {
 
 int idSoundSystemLocal::GetVoiceTalker() const {
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
+	if ( alcGetCurrentContext() == NULL ) return -1;
 	for ( const Playback& channel : playback ) {
 		if ( channel.source && channel.client >= 0 && channel.client < VoiceClients ) {
 			ALint state = 0;

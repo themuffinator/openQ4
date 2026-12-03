@@ -234,6 +234,8 @@ typedef struct vkLightGridPassState_s {
 	int					depthHeight;
 	VkPipeline			pipeline;
 	bool				weaponRange;
+	VkDescriptorSet		lastSets[ 6 ];
+	bool				setsBound;
 } vkLightGridPassState_t;
 
 static void VK_LightGrid_ModelRows( const float modelMatrix[ 16 ], float row0[ 4 ], float row1[ 4 ], float row2[ 4 ] ) {
@@ -704,19 +706,23 @@ static void VK_LightGrid_FindRepresentativeAlbedo( const drawSurf_t *surf, vkLig
 	}
 }
 
-static bool VK_LightGrid_Draw( const vkLightGridPassState_t &pass, const drawSurf_t *surf, const float mvp[ 16 ],
+static bool VK_LightGrid_Draw( vkLightGridPassState_t &pass, const drawSurf_t *surf, const float mvp[ 16 ],
 		idImage *bumpImage, const idVec4 bumpMatrix[ 2 ], idImage *diffuseImage, const idVec4 diffuseMatrix[ 2 ],
 		vkLightGridBlock_t &block, const VkDescriptorSet gridSets[ 4 ] ) {
-	VkDescriptorSet sets[ 6 ];
-	sets[ 0 ] = VK_Scene_ImageSet( bumpImage );
-	sets[ 1 ] = VK_Scene_ImageSet( diffuseImage );
+	VkDescriptorSet allSets[ 7 ];
+	allSets[ 0 ] = VK_Scene_ImageSet( bumpImage );
+	allSets[ 1 ] = VK_Scene_ImageSet( diffuseImage );
 	for ( int i = 0; i < 4; i++ ) {
-		sets[ 2 + i ] = gridSets[ i ];
+		allSets[ 2 + i ] = gridSets[ i ];
 	}
 	for ( int i = 0; i < 6; i++ ) {
-		if ( sets[ i ] == VK_NULL_HANDLE ) {
+		if ( allSets[ i ] == VK_NULL_HANDLE ) {
 			return false;
 		}
+	}
+	allSets[ 6 ] = VK_Exec_InteractionUniformSet();
+	if ( allSets[ 6 ] == VK_NULL_HANDLE ) {
+		return false;
 	}
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 	if ( uniformOffset < 0 ) {
@@ -732,8 +738,19 @@ static bool VK_LightGrid_Draw( const vkLightGridPassState_t &pass, const drawSur
 
 	const VkPipelineLayout layout = VK_Exec_InteractionPipelineLayout();
 	vkSurfaceWinding_t winding( pass.cmd, surf );
-	vkCmdBindDescriptorSets( pass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 6, sets, 0, NULL );
-	VK_Scene_BindUniform( pass.cmd, uniformOffset );
+	uint32_t firstSet = 0;
+	if ( pass.setsBound ) {
+		while ( firstSet < 6 && pass.lastSets[ firstSet ] == allSets[ firstSet ] ) {
+			++firstSet;
+		}
+	}
+	const uint32_t dynamicOffset = (uint32_t)uniformOffset;
+	vkCmdBindDescriptorSets( pass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout,
+			firstSet, 7u - firstSet, &allSets[ firstSet ], 1, &dynamicOffset );
+	for ( uint32_t i = firstSet; i < 6; ++i ) {
+		pass.lastSets[ i ] = allSets[ i ];
+	}
+	pass.setsBound = true;
 	vkCmdPushConstants( pass.cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 			0, sizeof( push ), &push );
 	vkCmdDrawIndexed( pass.cmd, VK_Device_DrawIndexCount( surf->geo->numIndexes ), 1, 0, 0, 0 );

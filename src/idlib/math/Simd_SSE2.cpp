@@ -556,8 +556,8 @@ void VPCALL idSIMD_SSE2::TransformVertsNew( idDrawVert * RESTRICT verts, const i
 
 		SSE2_StoreVec3( verts[i].xyz.ToFloatPtr(), v );
 
-		minAcc = _mm_min_ps( minAcc, v );
-		maxAcc = _mm_max_ps( maxAcc, v );
+		minAcc = _mm_min_ps( v, minAcc );
+		maxAcc = _mm_max_ps( v, maxAcc );
 	}
 
 	SSE2_StoreVec3( bounds[0].ToFloatPtr(), minAcc );
@@ -609,8 +609,8 @@ void VPCALL idSIMD_SSE2::TransformVertsAndTangents( idDrawVert * RESTRICT verts,
 			SSE2_StoreVec3( verts[i].tangents[0].ToFloatPtr(), tan0 );
 			SSE2_StoreVec3( verts[i].tangents[1].ToFloatPtr(), tan1 );
 
-			minAcc = _mm_min_ps( minAcc, pos );
-			maxAcc = _mm_max_ps( maxAcc, pos );
+			minAcc = _mm_min_ps( pos, minAcc );
+			maxAcc = _mm_max_ps( pos, maxAcc );
 		}
 	}
 
@@ -654,8 +654,8 @@ void VPCALL idSIMD_SSE2::TransformVertsAndTangentsFast( idDrawVert * RESTRICT ve
 		SSE2_StoreVec3( verts[i].tangents[0].ToFloatPtr(), tan0 );
 		SSE2_StoreVec3( verts[i].tangents[1].ToFloatPtr(), tan1 );
 
-		minAcc = _mm_min_ps( minAcc, pos );
-		maxAcc = _mm_max_ps( maxAcc, pos );
+		minAcc = _mm_min_ps( pos, minAcc );
+		maxAcc = _mm_max_ps( pos, maxAcc );
 	}
 
 	SSE2_StoreVec3( bounds[0].ToFloatPtr(), minAcc );

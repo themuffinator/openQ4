@@ -185,8 +185,6 @@ static const int	BOT_ITEM_TIMER_STALE_MSEC = 6000;
 // A useful pickup within this route cost is taken on the way, mid-chase.
 static const float	BOT_ITEM_NEARBY_ROUTE	= 320.0f;
 
-static float BotWeaponSplashRadius( idPlayer *self );
-
 // The measured angular rate of the target is low passed over roughly four
 // frames.  Unfiltered it would chatter with every step the target takes and
 // the tracking error would read as noise rather than as lag.
@@ -758,6 +756,13 @@ rvBot::rvBot( void ) {
 	nextRejoinTime		= 0;
 	nextStatusTime		= 0;
 	nextAimDebugTime	= 0;
+	weaponProjCache.weapon = NULL;
+	weaponProjCache.currentWeapon = -1;
+	weaponProjCache.weaponMods = 0;
+	weaponProjCache.projectileSpeed = 0.0f;
+	weaponProjCache.projectileGravity.Zero();
+	weaponProjCache.splashRadius = 0.0f;
+	weaponProjCache.detonateOnWorld = true;
 }
 
 /*
@@ -766,6 +771,9 @@ rvBot::Init
 ================
 */
 void rvBot::Init( int clientNum, const char *name, int skillOverride, bool requireExactCharacter ) {
+	weaponProjCache.weapon = NULL;
+	weaponProjCache.currentWeapon = -1;
+	weaponProjCache.weaponMods = 0;
 	// A bot re-begun after a map change comes back through here on the same
 	// slot, because bots hold their client slots across one.  It keeps the
 	// personality it already had: characters describe opponents, and an
@@ -7518,16 +7526,37 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 
 /*
 ================
-rvBot::ProjectileSpeed
+rvBot::WeaponProjData
 
-Forward launch speed of whatever is in the bot's hands, including arcing
-projectiles; UpdateAim applies their gravity separately.
+Caches the live MP-resolved projectile speed, gravity, splash radius, and
+detonate_on_world flag for the bot's currently equipped weapon + mods so
+UpdateAim/UpdateFire do not re-query entityDef dictionaries multiple times
+per bot per tic.
 ================
 */
-float rvBot::ProjectileSpeed( idPlayer *self ) const {
-	if ( !self->weapon ) {
-		return 0.0f;
+const rvBot::botWeaponProjCache_t &rvBot::WeaponProjData( idPlayer *self ) const {
+	static const botWeaponProjCache_t emptyData = {
+		NULL, -1, 0, 0.0f, vec3_zero, 0.0f, true
+	};
+	if ( !self || !self->weapon ) {
+		return emptyData;
 	}
+
+	const int curWeapon = self->GetCurrentWeapon();
+	const int mods = ( curWeapon >= 0 && curWeapon < MAX_WEAPONS ) ? self->inventory.weaponMods[ curWeapon ] : 0;
+	if ( weaponProjCache.weapon == self->weapon &&
+		 weaponProjCache.currentWeapon == curWeapon &&
+		 weaponProjCache.weaponMods == mods ) {
+		return weaponProjCache;
+	}
+
+	weaponProjCache.weapon = self->weapon;
+	weaponProjCache.currentWeapon = curWeapon;
+	weaponProjCache.weaponMods = mods;
+	weaponProjCache.projectileSpeed = 0.0f;
+	weaponProjCache.projectileGravity.Zero();
+	weaponProjCache.splashRadius = 0.0f;
+	weaponProjCache.detonateOnWorld = true;
 
 	// The test is the presence of def_projectile, NOT rvWeapon::wfl.
 	// attackHitscan.  The gauntlet and the lightning gun set neither
@@ -7538,7 +7567,7 @@ float rvBot::ProjectileSpeed( idPlayer *self ) const {
 	// with the weapon mods applied.
 	const char *projName = self->weapon->spawnArgs.GetString( "def_projectile", "" );
 	if ( !projName[0] ) {
-		return 0.0f;
+		return weaponProjCache;
 	}
 
 	// Resolved through gameLocal so the multiplayer retune applies:
@@ -7548,13 +7577,33 @@ float rvBot::ProjectileSpeed( idPlayer *self ) const {
 	// every shot.
 	const idDict *dict = gameLocal.FindEntityDefDict( projName, false );
 	if ( !dict ) {
-		return 0.0f;
+		return weaponProjCache;
 	}
 
 	// Multiplayer forbids speed ramps outright - idProjectile::Launch asserts
 	// !gameLocal.isServer when speed_end is present - so this single constant
 	// is the whole flight model.
-	return idProjectile::GetVelocity( dict ).x;
+	weaponProjCache.projectileSpeed = idProjectile::GetVelocity( dict ).x;
+	weaponProjCache.projectileGravity = idProjectile::GetGravity( dict );
+	weaponProjCache.detonateOnWorld = dict->GetBool( "detonate_on_world", "1" );
+
+	const char *splashName = dict->GetString( "def_splash_damage", "" );
+	const idDict *splash = splashName[0] ? gameLocal.FindEntityDefDict( splashName, false ) : NULL;
+	weaponProjCache.splashRadius = splash ? Max( 0.0f, splash->GetFloat( "radius", "0" ) ) : 0.0f;
+
+	return weaponProjCache;
+}
+
+/*
+================
+rvBot::ProjectileSpeed
+
+Forward launch speed of whatever is in the bot's hands, including arcing
+projectiles; UpdateAim applies their gravity separately.
+================
+*/
+float rvBot::ProjectileSpeed( idPlayer *self ) const {
+	return WeaponProjData( self ).projectileSpeed;
 }
 
 /*
@@ -7563,21 +7612,21 @@ rvBot::ProjectileGravity
 ================
 */
 idVec3 rvBot::ProjectileGravity( idPlayer *self ) const {
-	if ( !self->weapon ) {
-		return vec3_zero;
-	}
-
-	const char *projName = self->weapon->spawnArgs.GetString( "def_projectile", "" );
-	if ( !projName[0] ) {
-		return vec3_zero;
-	}
-	const idDict *dict = gameLocal.FindEntityDefDict( projName, false );
-	return dict ? idProjectile::GetGravity( dict ) : vec3_zero;
+	return WeaponProjData( self ).projectileGravity;
 }
 
 /*
 ================
-BotFeetAimPoint
+rvBot::WeaponSplashRadius
+================
+*/
+float rvBot::WeaponSplashRadius( idPlayer *self ) const {
+	return WeaponProjData( self ).splashRadius;
+}
+
+/*
+================
+rvBot::FeetAimPoint
 
 Where a splash weapon should be pointed at a grounded opponent: the floor at
 their feet.  Refused when the opponent is airborne (the blast would miss under
@@ -7585,17 +7634,13 @@ them), when there is no floor close beneath them, when the point is hidden
 from the shooter, or when it is close enough for the blast to come back.
 ================
 */
-static bool BotFeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet ) {
+bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet ) const {
 	// Only true impact-detonating heavy splash weapons (rockets, DMG) benefit
 	// from floor-aiming; bouncing grenades, fast nails (75u) and hyperblaster
 	// bolts (35u) lose damage when aimed at the floor instead of the body.
-	const float radius = BotWeaponSplashRadius( self );
-	if ( radius < 100.0f || !foe->pfl.onGround || !self->weapon ) {
-		return false;
-	}
-	const char *projName = self->weapon->spawnArgs.GetString( "def_projectile", "" );
-	const idDict *projDict = projName[0] ? gameLocal.FindEntityDefDict( projName, false ) : NULL;
-	if ( projDict && !projDict->GetBool( "detonate_on_world", "1" ) ) {
+	const botWeaponProjCache_t &proj = WeaponProjData( self );
+	const float radius = proj.splashRadius;
+	if ( radius < 100.0f || !foe->pfl.onGround || !self->weapon || !proj.detonateOnWorld ) {
 		return false;
 	}
 
@@ -7831,7 +7876,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 			// when the impact point itself is in view and far enough away that
 			// the blast cannot reach the shooter.
 			idVec3 feet;
-			if ( aimAtFeet && BotFeetAimPoint( self, foe, eye, feet ) ) {
+			if ( aimAtFeet && FeetAimPoint( self, foe, eye, feet ) ) {
 				truePos = feet;
 			}
 		}
@@ -8379,31 +8424,6 @@ bool rvBot::BurstAllows( idPlayer *self ) {
 
 /*
 ================
-BotWeaponSplashRadius
-
-Reads the live, MP-resolved projectile and damage definitions.  Weapon mods and
-the shipped multiplayer retune therefore feed the same safety radius used by
-the actual explosion.
-================
-*/
-static float BotWeaponSplashRadius( idPlayer *self ) {
-	if ( !self || !self->weapon ) {
-		return 0.0f;
-	}
-
-	const char *projectileName = self->weapon->spawnArgs.GetString( "def_projectile", "" );
-	const idDict *projectile = projectileName[0] ? gameLocal.FindEntityDefDict( projectileName, false ) : NULL;
-	if ( !projectile ) {
-		return 0.0f;
-	}
-
-	const char *splashName = projectile->GetString( "def_splash_damage", "" );
-	const idDict *splash = splashName[0] ? gameLocal.FindEntityDefDict( splashName, false ) : NULL;
-	return splash ? Max( 0.0f, splash->GetFloat( "radius", "0" ) ) : 0.0f;
-}
-
-/*
-================
 rvBot::NearestHordeMonster
 
 openQ4 MP-26: the hunt goal's target. Straight-line distance is enough to
@@ -8658,7 +8678,7 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
 	}
 
 	const idVec3 firePoint = eye + aimAngles.ToForward() * shotRange;
-	const float splashRadius = BotWeaponSplashRadius( self );
+	const float splashRadius = WeaponSplashRadius( self );
 	if ( !BotCombatLineOfFireIsSafeForEntity( self, monster, eye, firePoint, splashRadius ) ) {
 		wasFiring = false;
 		return;
@@ -8823,7 +8843,7 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
 	// which is correct and is what makes the bot shoot where it is looking.
 	const idVec3 firePoint = eye + aimAngles.ToForward() * shotRange;
 
-	const float splashRadius = BotWeaponSplashRadius( self );
+	const float splashRadius = WeaponSplashRadius( self );
 	if ( !BotCombatLineOfFireIsSafe( self, foe, eye, firePoint, splashRadius,
 										 !suppressing ) ) {
 		wasFiring = false;

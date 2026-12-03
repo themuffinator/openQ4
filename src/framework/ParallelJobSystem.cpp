@@ -466,12 +466,13 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 		admissionLock.unlock();
 
 		for ( std::size_t jobIndex = 0; jobIndex < list->jobs.size(); ++jobIndex ) {
-			if ( list->cancellationFlag->load( std::memory_order_acquire ) ) {
-				break;
-			}
 			const idJobRecord &job = list->jobs[ jobIndex ];
 			{
 				std::lock_guard<std::mutex> lock( mutex );
+				if ( list->cancellationFlag->load( std::memory_order_acquire ) ||
+					 list->nextJob >= list->jobs.size() ) {
+					break;
+				}
 				// Mark the job acquired before invoking user work so a concurrent
 				// cancellation accounts only jobs that have not started.
 				list->nextJob = jobIndex + 1;
@@ -498,10 +499,12 @@ struct idJobSystemImpl : public std::enable_shared_from_this<idJobSystemImpl> {
 				list->cancellationFlag->store( true, std::memory_order_release );
 				list->failedJobs++;
 				metrics.failedJobs++;
-				const std::uint64_t cancelled = static_cast<std::uint64_t>( list->jobs.size() - list->nextJob );
-				list->cancelledJobs += cancelled;
-				metrics.cancelledJobs += cancelled;
-				list->nextJob = list->jobs.size();
+				if ( list->nextJob < list->jobs.size() ) {
+					const std::uint64_t cancelled = static_cast<std::uint64_t>( list->jobs.size() - list->nextJob );
+					list->cancelledJobs += cancelled;
+					metrics.cancelledJobs += cancelled;
+					list->nextJob = list->jobs.size();
+				}
 				break;
 			}
 		}

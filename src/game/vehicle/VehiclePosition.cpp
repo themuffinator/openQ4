@@ -486,7 +486,7 @@ void rvVehiclePosition::RunPrePhysics ( void ) {
 		mParts[i]->RunPrePhysics ( );
 	}
 
-	if ( mCurrentWeapon >= 0 ) {
+	if ( mCurrentWeapon >= 0 && mCurrentWeapon < mWeapons.Num() ) {
 		mWeapons[mCurrentWeapon]->RunPrePhysics ( );
 	}
 	
@@ -511,7 +511,7 @@ void rvVehiclePosition::RunPrePhysics ( void ) {
 		static_cast<rvVehicleSound*>(mParts[mSoundPart])->Attenuate ( f, f );
 	}
 	
-	if ( mCurrentWeapon >= 0 ) {
+	if ( mCurrentWeapon >= 0 && mCurrentWeapon < mWeapons.Num() ) {
 		mWeapons[mCurrentWeapon]->RunPhysics ( );
 	}
 }
@@ -534,7 +534,7 @@ void rvVehiclePosition::RunPostPhysics ( void ) {
 		}
 	}
 
-	if ( mCurrentWeapon >= 0 ) {
+	if ( mCurrentWeapon >= 0 && mCurrentWeapon < mWeapons.Num() ) {
 		mWeapons[mCurrentWeapon]->RunPostPhysics ( );
 	}
 
@@ -684,7 +684,7 @@ rvVehiclePosition::FireWeapon
 ================
 */
 void rvVehiclePosition::FireWeapon( void ) {
-	if ( mCurrentWeapon >= 0 ) {
+	if ( mCurrentWeapon >= 0 && mCurrentWeapon < mWeapons.Num() ) {
 		static_cast<rvVehicleWeapon*>( mWeapons[mCurrentWeapon] )->Fire();
 	}
 }
@@ -700,7 +700,7 @@ void rvVehiclePosition::SelectWeapon ( int weapon ) {
 	}
 
 // mekberg: clear effect
-	if ( mCurrentWeapon != -1 ) {
+	if ( mCurrentWeapon >= 0 && mCurrentWeapon < mWeapons.Num() ) {
 		static_cast<rvVehicleWeapon*> ( mWeapons[ mCurrentWeapon ] )->Select( false );
 	}
 	
@@ -723,7 +723,8 @@ rvVehiclePosition::ReadFromSnapshot
 ================
 */
 void rvVehiclePosition::ReadFromSnapshot ( const idBitMsgDelta &msg ) {
-	mCurrentWeapon = msg.ReadBits ( 3 );
+	const int weapon = msg.ReadBits ( 3 );
+	mCurrentWeapon = ( weapon >= 0 && weapon < mWeapons.Num() ) ? weapon : -1;
 }
 
 /*

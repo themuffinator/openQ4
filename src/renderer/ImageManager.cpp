@@ -1672,7 +1672,7 @@ void idImageManager::UnbindAll() {
 		GL_SelectTextureNoClient(i);
 		BindNull();
 	}
-	backEnd.glState.currenttmu = oldTMU;
+	GL_SelectTextureNoClient( oldTMU );
 }
 
 /*

@@ -255,11 +255,19 @@ public:
         }
         return true;
     }
-    bool Start(Cube source, int faceSize, int maxMip, int diffuseSize, unsigned maxWorkers,
+    bool Start(Cube &source, int faceSize, int maxMip, int diffuseSize, unsigned maxWorkers,
             bool packHalf = false) {
         auto owned = std::make_shared<Cube>(std::move(source));
-        return StartFrom([owned](Cube &out) { out = std::move(*owned); return true; },
-            faceSize, maxMip, diffuseSize, maxWorkers, packHalf);
+        if (!StartFrom([owned](Cube &out) { out = std::move(*owned); return true; },
+                faceSize, maxMip, diffuseSize, maxWorkers, packHalf)) {
+            source = std::move(*owned);
+            return false;
+        }
+        return true;
+    }
+    bool Start(Cube &&source, int faceSize, int maxMip, int diffuseSize, unsigned maxWorkers,
+            bool packHalf = false) {
+        return Start(source, faceSize, maxMip, diffuseSize, maxWorkers, packHalf);
     }
     bool Running() const { return worker.joinable(); }
     bool Ready() const { return worker.joinable() && done.load(std::memory_order_acquire); }

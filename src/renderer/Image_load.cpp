@@ -2909,11 +2909,18 @@ int64 idImage::StorageSize() const {
 	int levelWidth = Max( 1, opts.width );
 	int levelHeight = Max( 1, opts.height );
 	for ( int level = 0; level < levels; level++ ) {
+		int64 sliceSize;
 		if ( bytesPerBlock > 0 ) {
-			baseSize += ( ( (int64)levelWidth + 3 ) >> 2 ) * ( ( (int64)levelHeight + 3 ) >> 2 ) * bytesPerBlock;
+			sliceSize = ( ( (int64)levelWidth + 3 ) >> 2 ) * ( ( (int64)levelHeight + 3 ) >> 2 ) * bytesPerBlock;
 		} else {
-			baseSize += ( (int64)levelWidth * levelHeight * bitsPerTexel + 7 ) / 8;
+			sliceSize = ( (int64)levelWidth * levelHeight * bitsPerTexel + 7 ) / 8;
 		}
+		if ( opts.textureType == TT_3D ) {
+			sliceSize *= Max( 1, opts.depth >> level );
+		} else if ( opts.textureType == TT_2D_ARRAY ) {
+			sliceSize *= Max( 1, opts.depth );
+		}
+		baseSize += sliceSize;
 		levelWidth = Max( 1, levelWidth >> 1 );
 		levelHeight = Max( 1, levelHeight >> 1 );
 	}
@@ -3123,6 +3130,9 @@ void idImage::SetSamplerState( textureFilter_t tf, textureRepeat_t tr ) {
 	if ( !R_ImagePolicyContentMutation() ) return;
 	filter = tf;
 	repeat = tr;
+	if ( !IsLoaded() ) {
+		return;
+	}
 	// a texture name binds only to the target it was created with
 	const GLenum target = opts.textureType == TT_CUBIC ? GL_TEXTURE_CUBE_MAP_EXT
 		: opts.textureType == TT_3D ? GL_TEXTURE_3D

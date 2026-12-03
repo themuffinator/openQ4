@@ -540,6 +540,9 @@ void						FS_ListLoadedPacks( idStrList &entries );
 // openQ4 MP-22: the checksum and game directory of the pak relativePath resolves to;
 // false when no pak holds it
 bool						FS_FilePack( const char *relativePath, int &checksum, idStr &gameDir );
+// Verify a downloaded pk4's checksum before mounting it on searchPaths so a
+// mismatched download is closed and unmounted immediately and can be deleted.
+int							FS_AddVerifiedZipFile( const char *path, int expectedChecksum );
 
 /*
 ================================================

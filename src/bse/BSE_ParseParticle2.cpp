@@ -1619,7 +1619,7 @@ void  rvParticleTemplate::Finish()
 	case 5:
 		// Model particles draw the model's first surface. They collide as points:
 		// Quake 4 never gives them a trace model.
-		v6 = ( this->mModel != NULL ) ? this->mModel->Surface( 0 ) : NULL;
+		v6 = ( this->mModel != NULL && this->mModel->NumSurfaces() > 0 ) ? this->mModel->Surface( 0 ) : NULL;
 		if ( v6 != NULL && v6->geometry != NULL ) {
 			v3->mVertexCount = v6->geometry->numVerts;
 			v3->mIndexCount = v6->geometry->numIndexes;

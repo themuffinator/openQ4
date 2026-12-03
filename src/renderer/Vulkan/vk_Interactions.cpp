@@ -669,7 +669,7 @@ static bool VK_ClassicInteraction_ResolveDescriptor( std::uint64_t resourceId,
 	if ( texture == NULL || texture->textureResourceId != resourceId
 			|| texture->image == NULL || !texture->loaded
 			|| texture->defaulted || texture->mutableImage
-			|| texture->textureHandle == 0
+			|| texture->textureHandle == 0xFFFFFFFFu /* TEXTURE_NOT_LOADED */
 			|| !texture->image->IsLoaded()
 			|| texture->image->IsDefaulted()
 			|| texture->textureHandle
@@ -2397,8 +2397,7 @@ static bool VK_PBRTransparentStage( const drawSurf_t *surf, int *stageIndexOut,
 
 static bool VK_PBRImageReady( idImage *image, textureUsage_t expectedUsage ) {
 	return image != NULL && image->GetUsage() == expectedUsage
-		&& image->IsLoaded() && !image->IsDefaulted()
-		&& image->GetDeviceHandle() != 0;
+		&& image->IsLoaded() && !image->IsDefaulted();
 }
 
 /*
@@ -3946,7 +3945,8 @@ static void VK_DrawCustomLightingStage( const shaderStage_t *surfaceStage,
 		// its pipeline now and force all image sets to be rebound on its draw.
 		interPass.imageSetsValid = false;
 		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-			interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
+			interPass.shadowMode == 3 ? interPass.pipelineRTShadowed
+			: interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
 			: interPass.shadowMode == 1 ? interPass.pipelineShadowed : interPass.pipelineUnshadowed );
 		return;
 	}
@@ -6446,7 +6446,7 @@ static bool VK_ClassicFogBlend_ResolveDescriptor(
 	if ( texture == NULL || texture->textureResourceId != resourceId
 			|| texture->image == NULL || !texture->loaded
 			|| texture->defaulted || texture->mutableImage
-			|| texture->textureHandle == 0
+			|| texture->textureHandle == 0xFFFFFFFFu /* TEXTURE_NOT_LOADED */
 			|| !texture->image->IsLoaded()
 			|| texture->image->IsDefaulted()
 			|| texture->textureHandle

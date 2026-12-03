@@ -1099,6 +1099,7 @@ static void R_EyeballDeform( drawSurf_t *surf ) {
 	newTri->numIndexes = tri->numIndexes;
 	newTri->indexes = (glIndex_t *)R_FrameAlloc( tri->numIndexes * sizeof( newTri->indexes[0] ) );
 	OPENQ4_ALLOC16_SCRATCH( idDrawVert, ac, tri->numVerts );
+	SIMDProcessor->Memcpy( ac, tri->verts, tri->numVerts * sizeof( idDrawVert ) );
 
 	newTri->numIndexes = 0;
 

@@ -1127,7 +1127,7 @@ bool idAASFileLocal::ParseReachabilities( idLexer &src, int areaNum ) {
 	area->rev_reach = NULL;
 	area->travelFlags = AreaContentsTravelFlags( areaNum );
 	for ( j = 0; j < num; j++ ) {
-		memset( &reach, 0, sizeof( reach ) );
+		reach = idReachability();
 		Reachability_Read( src, &reach );
 		switch( reach.travelType ) {
 			case TFL_SPECIAL:
@@ -1236,6 +1236,7 @@ bool idAASFileLocal::ParseNodes( idLexer &src ) {
 	aasNode_t node;
 
 	numNodes = src.ParseInt();
+	nodes.Resize( numNodes );
 	if ( !src.ExpectTokenString( "{" ) ) {
 		return false;
 	}
@@ -1506,9 +1507,6 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 		}
 	}
 
-	FinishAreas();
-	ValidateTactical();
-
 	if ( !IsDummyFile( mapFileCRC ) ) {
 		if ( vertices.Num() == 0 || edges.Num() == 0 || faces.Num() == 0 ) {
 			// Retail 1.4.2 refuses these files the same way (Quake4.exe
@@ -1529,7 +1527,13 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 			src.Error( "idAASFileLocal::Load: tree depth = %d", depth );
 		}
 
+		FinishAreas();
+		ValidateTactical();
+
 		common->Printf( "done.\n" );
+	} else {
+		FinishAreas();
+		ValidateTactical();
 	}
 
 	return true;

@@ -694,6 +694,7 @@ void idImage::AllocImage() {
 			// the lightgrid chunk loader), so match them: an unexpected BC7 image
 			// on a driver without BPTC must cost one texture, not the session.
 			common->Warning( "%s holds BC7/BPTC data but this renderer does not expose BPTC; uploading as uncompressed RGBA8", GetName() );
+			opts.format = FMT_RGBA8;
 			internalFormat = GL_RGBA8;
 			dataFormat = GL_RGBA;
 			dataType = GL_UNSIGNED_BYTE;
@@ -712,6 +713,7 @@ void idImage::AllocImage() {
 			// here means a caller skipped them.
 			R_ImagePolicyObserveError( "Requested GL BC6H/BPTC image format is unsupported" );
 			common->Warning( "%s holds BC6H/BPTC data but this renderer does not expose BPTC; uploading as uncompressed RGBA16F", GetName() );
+			opts.format = FMT_RGBA16F;
 			internalFormat = GL_RGBA16F;
 			dataFormat = GL_RGBA;
 			dataType = GL_HALF_FLOAT;
@@ -732,6 +734,7 @@ void idImage::AllocImage() {
 			// it, which R_BinaryImageHeaderSupportedByRenderer should have
 			// caught first.
 			common->Warning( "%s holds ETC2/EAC data but this renderer does not expose ETC2; uploading as uncompressed RGBA8", GetName() );
+			opts.format = FMT_RGBA8;
 			internalFormat = GL_RGBA8;
 			dataFormat = GL_RGBA;
 			dataType = GL_UNSIGNED_BYTE;
@@ -870,6 +873,7 @@ void idImage::AllocImage() {
 			R_ImagePolicyObserveError( "Requested GL layered image has an invalid level count" );
 			common->Warning( "%s: %d levels for a %dx%dx%d image", GetName(), opts.numLevels, opts.width, opts.height, depth );
 			glDeleteTextures( 1, (GLuint *)&texnum );
+			R_GLStateCache().NotifyTextureDeleted( texnum );
 			texnum = TEXTURE_NOT_LOADED;
 			return;
 		}
@@ -896,6 +900,7 @@ void idImage::AllocImage() {
 			common->Warning( "%s: OpenGL refused %dx%dx%d %s storage (0x%x)", GetName(), opts.width, opts.height, depth,
 				opts.textureType == TT_3D ? "volume" : "array", storageError );
 			glDeleteTextures( 1, (GLuint *)&texnum );
+			R_GLStateCache().NotifyTextureDeleted( texnum );
 			texnum = TEXTURE_NOT_LOADED;
 			return;
 		}
@@ -982,6 +987,7 @@ void idImage::PurgeImage() {
 	InvalidateConsumedPolicy();
 	if ( texnum != TEXTURE_NOT_LOADED ) {
 		glDeleteTextures( 1, (GLuint *)&texnum );	// this should be the ONLY place it is ever called!
+		R_GLStateCache().NotifyTextureDeleted( texnum );
 		texnum = TEXTURE_NOT_LOADED;
 	}
 	// clear all the current binding caches, so the next bind will do a real one

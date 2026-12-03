@@ -457,6 +457,8 @@ public:
 private:
 	void						CopyDecl( const idDeclModelDef *decl );
 	bool						ParseAnim( idLexer &src, int numDefaultAnims );
+	void						RebuildJointHash( void );
+	void						RebuildAnimHashes( void );
 
 private:
 	idVec3						offset;
@@ -465,7 +467,10 @@ private:
 	idList<int>					channelJoints[ ANIM_NumAnimChannels ];
 	idRenderModel *				modelHandle;
 	idList<idAnim *>			anims;
-	const idDeclSkin *			skin;	
+	const idDeclSkin *			skin;
+	idHashIndex					jointNameHash;
+	idHashIndex					animFullNameHash;
+	idHashIndex					animNameHash;
 };
 
 ID_INLINE const idAnim *idDeclModelDef::GetAnim( int index ) const {

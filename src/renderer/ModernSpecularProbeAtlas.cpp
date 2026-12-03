@@ -747,7 +747,7 @@ void R_ModernSpecularProbeAtlas_FlushUploads( bool captureFrame ) {
 			continue;
 		}
 		if ( r_pbrProbeAsyncPrefilter.GetBool() && !captureFrame
-				&& job.Start( std::move( source ), MODERN_SPECULAR_PROBE_ATLAS_FACE_SIZE,
+				&& job.Start( source, MODERN_SPECULAR_PROBE_ATLAS_FACE_SIZE,
 					MODERN_SPECULAR_PROBE_ATLAS_MAX_MIP, MODERN_SPECULAR_PROBE_DIFFUSE_SIZE,
 					MODERN_SPECULAR_PROBE_PREFILTER_WORKERS, true ) ) {
 			entry.prefilterRunning = true;

@@ -173,8 +173,11 @@ static VkShaderModule VK_Debug_CreateModule( const unsigned char *code, unsigned
 	return module;
 }
 
+static void VK_Debug_DestroyModule( VkShaderModule &module );
+
 static bool VK_Debug_EnsureModules( void ) {
-	if ( vkDbg.vertModule != VK_NULL_HANDLE ) {
+	if ( vkDbg.vertModule != VK_NULL_HANDLE && vkDbg.fragModule != VK_NULL_HANDLE
+			&& vkDbg.texturedFragModule != VK_NULL_HANDLE ) {
 		return true;
 	}
 	if ( vkDbg.modulesFailed || vkCtx.device == VK_NULL_HANDLE ) {
@@ -186,6 +189,9 @@ static bool VK_Debug_EnsureModules( void ) {
 			vk_debug_draw_textured_frag_spv_size, "debug draw textured fragment" );
 	if ( vkDbg.vertModule == VK_NULL_HANDLE || vkDbg.fragModule == VK_NULL_HANDLE
 			|| vkDbg.texturedFragModule == VK_NULL_HANDLE ) {
+		VK_Debug_DestroyModule( vkDbg.vertModule );
+		VK_Debug_DestroyModule( vkDbg.fragModule );
+		VK_Debug_DestroyModule( vkDbg.texturedFragModule );
 		vkDbg.modulesFailed = true;
 		return false;
 	}
@@ -1133,7 +1139,7 @@ void VK_DebugGL_DrawPixels( int width, int height, GLenum format, GLenum type, c
 	opts.width = width;
 	opts.height = height;
 	opts.numLevels = 1;
-	if ( image->GetUploadWidth() != width || image->GetUploadHeight() != height ) {
+	if ( !image->IsLoaded() || image->GetUploadWidth() != width || image->GetUploadHeight() != height ) {
 		image->AllocImage( opts, TF_NEAREST, TR_CLAMP );
 	}
 	image->SubImageUpload( 0, 0, 0, 0, width, height, pixels );

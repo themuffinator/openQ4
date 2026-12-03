@@ -384,7 +384,7 @@ bool rvClientMoveable::Collide ( const trace_t &collision, const idVec3 &velocit
 		speed = velocity.LengthFast ( );
 		if ( speed > BOUNCE_SOUND_MIN_VELOCITY ) {
 			StartSoundShader ( bounceSoundShader, SND_CHANNEL_BODY, 0 );
-			bounceSoundTime = BOUNCE_SOUND_DELAY;
+			bounceSoundTime = gameLocal.time + BOUNCE_SOUND_DELAY;
 			mHasBounced = true;
 		}
 	}	

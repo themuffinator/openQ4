@@ -2647,20 +2647,29 @@ void rvTourneyGameState::UnpackState( const idBitMsg& inMsg ) {
 				break;
 			}
 			case MSG_TOURNEY_STARTINGROUND: {
-				startingRound = inMsg.ReadByte();
+				const int unpackedStartingRound = inMsg.ReadByte();
+				startingRound = ( unpackedStartingRound >= 0 && unpackedStartingRound <= MAX_ROUNDS ) ? unpackedStartingRound : 0;
 				break;
 			}
 			case MSG_TOURNEY_ROUND: {
-				round = inMsg.ReadByte();
+				const int unpackedRound = inMsg.ReadByte();
 				// not a great way of doing this, should clamp the values
-				if ( round == 255 ) {
+				if ( unpackedRound == 255 ) {
+					round = -1;
+				} else if ( unpackedRound >= 1 && unpackedRound <= MAX_ROUNDS ) {
+					round = unpackedRound;
+				} else {
 					round = -1;
 				}
 				break;
 			}
 			case MSG_TOURNEY_MAXROUND: {
-				maxRound = inMsg.ReadByte();
-				if ( maxRound == 255 ) {
+				const int unpackedMaxRound = inMsg.ReadByte();
+				if ( unpackedMaxRound == 255 ) {
+					maxRound = -1;
+				} else if ( unpackedMaxRound >= 1 && unpackedMaxRound <= MAX_ROUNDS ) {
+					maxRound = unpackedMaxRound;
+				} else {
 					maxRound = -1;
 				}
 				break;
@@ -2901,6 +2910,9 @@ void rvTourneyGameState::SetupInitialBrackets( void ) {
 	idList<idPlayer*> unseededPlayers;
 	int numRankedPlayers = gameLocal.mpGame.GetNumRankedPlayers();
 
+	const int maxBracketPlayers = MAX_ARENAS * 2;
+	const int seededPlayerCount = Min( numRankedPlayers, maxBracketPlayers );
+
 	// all this crazy math does is figure out: 
 	//	8 arenas to 4 rounds ( round 1: 8 arenas, round 2: 4 arenas, round 3: 2 arenas, round 4: 1 arena )
 	//	16 arenas to 5 rounds ( round 1: 16 arenas, round 2: 8 arenas, round 3: 4 arenas, round 4: 2 arenas, round 5: 1 arena )
@@ -2910,19 +2922,28 @@ void rvTourneyGameState::SetupInitialBrackets( void ) {
 	// we start at a round appropriate for our # of people
 	// If you have 1-2 players, start in maxRound,  if you have 3-4 players start in maxRound - 1, if you have 5-8 players
 	// start in maxRound - 2, if you have 9 - 16 players start in maxRound - 3, etc.
-	int newRound = newMaxRound - idMath::ILog2( Max( idMath::CeilPowerOfTwo( gameLocal.mpGame.GetNumRankedPlayers() ), 2 ) ) + 1;
+	int newRound = idMath::ClampInt( 1, newMaxRound, newMaxRound - idMath::ILog2( Max( idMath::CeilPowerOfTwo( seededPlayerCount ), 2 ) ) + 1 );
 
 	round = newRound;
 	maxRound = newMaxRound;
 	startingRound = round;
 
 	for( int i = 0; i < numRankedPlayers; i++ ) {
-		unseededPlayers.Append( gameLocal.mpGame.GetRankedPlayer( i ) );
+		idPlayer *rankedPlayer = gameLocal.mpGame.GetRankedPlayer( i );
+		if ( !rankedPlayer ) {
+			continue;
+		}
+		if ( unseededPlayers.Num() < maxBracketPlayers ) {
+			unseededPlayers.Append( rankedPlayer );
+		} else {
+			rankedPlayer->SetTourneyStatus( PTS_UNKNOWN );
+			rankedPlayer->ServerSpectate( true );
+		}
 	}
 
 	int numArenas = 0;
 
-	while ( unseededPlayers.Num() > 1 ) {
+	while ( unseededPlayers.Num() > 1 && numArenas < MAX_ARENAS ) {
 		idPlayer* playerOne = unseededPlayers[ gameLocal.random.RandomInt( unseededPlayers.Num() ) ];
 		unseededPlayers.Remove( playerOne );
 
@@ -2954,7 +2975,7 @@ void rvTourneyGameState::SetupInitialBrackets( void ) {
 
 	assert( unseededPlayers.Num() == 0 || unseededPlayers.Num() == 1 );
 
-	if( unseededPlayers.Num() ) {
+	if( unseededPlayers.Num() && numArenas < MAX_ARENAS ) {
 		assert( unseededPlayers[ 0 ] );
 		// the mid player gets a bye
 		unseededPlayers[ 0 ]->SetTourneyStatus( PTS_UNKNOWN );
@@ -2966,6 +2987,12 @@ void rvTourneyGameState::SetupInitialBrackets( void ) {
 		// mark the ancestor arena of the bye player
 		byeArena = numArenas * startingRound;
 	} else {
+		for( int i = 0; i < unseededPlayers.Num(); i++ ) {
+			if ( unseededPlayers[ i ] ) {
+				unseededPlayers[ i ]->SetTourneyStatus( PTS_UNKNOWN );
+				unseededPlayers[ i ]->ServerSpectate( true );
+			}
+		}
 		byeArena = -1;
 	}
 }
@@ -2983,7 +3010,7 @@ void rvTourneyGameState::ClientDisconnect( idPlayer* player ) {
 	}
 	
 	// go through the tourney history and copy over the disconnecting player's name
-	if( startingRound > 0 && round <= MAX_ROUNDS ) {
+	if( startingRound >= 1 && startingRound <= MAX_ROUNDS && round >= 1 && round <= MAX_ROUNDS ) {
 		for( int i = startingRound - 1; i < round - 1; i++ ) {
 			for( int j = 0; j < MAX_ARENAS / (i + 1); j++ ) {
 				if( tourneyHistory[ i ][ j ].playerOneNum == player->entityNumber ) {
@@ -3373,6 +3400,10 @@ int rvTourneyGameState::FirstAvailableArena( void ) {
 
 arenaOutcome_t* rvTourneyGameState::GetArenaOutcome( int arena ) {
 	assert( IsType( rvTourneyGameState::GetClassType() ) );
+
+	if( arena < 0 || arena >= MAX_ARENAS || round < 1 || round > MAX_ROUNDS ) {
+		return NULL;
+	}
 
 	if( arenas[ arena ].GetState() != AS_DONE || (arenas[ arena ].GetPlayers()[ 0 ] && arenas[ arena ].GetPlayers()[ 1 ]) ) {
 		return NULL;

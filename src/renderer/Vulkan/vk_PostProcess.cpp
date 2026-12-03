@@ -1276,6 +1276,34 @@ static void VK_Post_CaptureHDROutputReference( const viewDef_t *viewDef ) {
 	VK_HDROutput_SetSceneReference( image );
 }
 
+static idImage *VK_Post_PrepareLinearSceneImage( const viewDef_t *viewDef ) {
+	if ( viewDef == NULL ) { return NULL; }
+	int x = viewDef->viewport.x1;
+	int y = viewDef->viewport.y1;
+	int width = VK_Post_ViewWidth( viewDef );
+	int height = VK_Post_ViewHeight( viewDef );
+	const int sourceWidth = VK_Exec_ActiveFramebufferWidth();
+	const int sourceHeight = VK_Exec_ActiveFramebufferHeight();
+	if ( x < 0 ) { width += x; x = 0; }
+	if ( y < 0 ) { height += y; y = 0; }
+	if ( x + width > sourceWidth ) { width = sourceWidth - x; }
+	if ( y + height > sourceHeight ) { height = sourceHeight - y; }
+	if ( width <= 0 || height <= 0 ) { return NULL; }
+	idImage *image = VK_Post_EnsureImage( vkLinearCapture.image, "_vkLinearScene", VK_Post_FloatColorImage );
+	if ( image == NULL ) { return NULL; }
+	if ( image->NeedsColorCopyRespecification( width, height ) ) {
+		image->RespecifyColorCopyTarget( width, height );
+	} else if ( !image->IsLoaded() || image->GetUploadWidth() != width || image->GetUploadHeight() != height ) {
+		image->Resize( width, height );
+	}
+	const vkImageEntry_t *entry = VK_Image_GetEntry( image->GetDeviceHandle() );
+	if ( entry == NULL || entry->view == VK_NULL_HANDLE || entry->samples != VK_SAMPLE_COUNT_1_BIT
+			|| ( entry->usage & VK_IMAGE_USAGE_TRANSFER_DST_BIT ) == 0 || entry->isCube ) {
+		return NULL;
+	}
+	return image;
+}
+
 static idImage *VK_Post_CaptureLinearScene( const viewDef_t *viewDef ) {
 	idImage *image = VK_Post_EnsureImage( vkLinearCapture.image, "_vkLinearScene", VK_Post_FloatColorImage );
 	if ( image == NULL || !VK_Exec_CopyRender( image, viewDef->viewport.x1, viewDef->viewport.y1,
@@ -3075,11 +3103,30 @@ static bool VK_Post_ExecuteSteps( const vkPostPreparedSteps_t &plan ) {
 // The same builder serves ordinary immediate passes and complete-view HDR
 // preparation. Preparing allocates every target, pipeline, descriptor and
 // uniform slice without sampling or writing any scene/pyramid contents.
+static bool VK_Post_ActiveTargetMatchesFloat1x( void ) {
+	idRenderTexture *active = VK_Exec_ActiveRenderTexture();
+	if ( active == NULL || active->GetNumColorImages() != 1 || active->GetDepthImage() != NULL ) {
+		return false;
+	}
+	idImage *color = active->GetColorImage( 0 );
+	return color != NULL && color->GetOpts().format == FMT_RGBA16F && color->GetOpts().numMSAASamples <= 1;
+}
+
 static bool VK_Post_DrawBloomStep( idRenderTexture *target, int kind, int module, idImage *source,
 		const void *block, int blockBytes, vkPostPreparedSteps_t *plan = NULL ) {
 	const VkShaderModule fragModule = VK_Post_SceneModule( module );
-	if ( fragModule == VK_NULL_HANDLE || !VK_Exec_SetRenderTarget( target, 0, r_vkPostDepthTransitionReference.GetBool() ) ) {
+	if ( fragModule == VK_NULL_HANDLE || target == NULL ) {
 		return false;
+	}
+	if ( plan == NULL || !VK_Post_ActiveTargetMatchesFloat1x() ) {
+		if ( !VK_Exec_SetRenderTarget( target, 0, r_vkPostDepthTransitionReference.GetBool() ) ) {
+			return false;
+		}
+	} else {
+		idImage *color = target->GetNumColorImages() == 1 ? target->GetColorImage( 0 ) : NULL;
+		if ( color == NULL || !color->IsLoaded() ) {
+			return false;
+		}
 	}
 	const VkDescriptorSet sourceSet = VK_Post_Descriptor( source );
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( block, blockBytes );
@@ -3434,10 +3481,8 @@ const char *VK_PostProcess_PrepareLinearOutput( const viewDef_t *view ) {
 	if ( target == NULL || target->GetNumColorImages() != 1 || target->GetDepthImage() == NULL
 			|| target->GetColorImage( 0 )->GetOpts().format != FMT_RGBA16F ) { return "scene-target"; }
 	if ( vkPortalSkyOwner == view ) { return "portal-sky"; }
-	idImage *scene = VK_Post_CaptureLinearScene( view );
+	idImage *scene = VK_Post_PrepareLinearSceneImage( view );
 	if ( scene == NULL ) { return "output-capture"; }
-	// The capture above records real commands. Only the subsequently reserved,
-	// never-drawn post slices may be reclaimed if any preparation stage fails.
 	vkLinearOutputPlan.uniformCheckpoint = VK_Exec_InteractionUniformCheckpoint();
 	vkLinearOutputPlan.frame = backEnd.frameCount;
 	const bool bloom = VK_Post_BloomRequested();
@@ -4247,7 +4292,9 @@ bool RB_UnderwaterViewAvailable( void ) {
 	if ( r_skipPostProcess.GetBool() || !r_underwater.GetBool() ) {
 		return false;
 	}
-	return vkCtx.device != VK_NULL_HANDLE && VK_Post_SceneModule( VK_POST_MODULE_UNDERWATER ) != VK_NULL_HANDLE;
+	// The game queries this from the main thread while the render thread may be
+	// executing backend work, so never lazily create Vulkan shader modules here.
+	return vkCtx.device != VK_NULL_HANDLE && !vkPostScene.moduleFailed[ VK_POST_MODULE_UNDERWATER ];
 }
 
 // std140 layout of UnderwaterBlock in post_underwater.frag
@@ -4309,8 +4356,12 @@ bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef ) {
 		VK_Post_Descriptor( scene ), VK_Post_Descriptor( depthImage != NULL ? depthImage : scene )
 	};
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
+	const VkShaderModule underwaterModule = VK_Post_SceneModule( VK_POST_MODULE_UNDERWATER );
+	if ( underwaterModule == VK_NULL_HANDLE ) {
+		return false;
+	}
 	const VkPipeline pipeline = VK_Exec_PostPipeline( VK_POST_UNDERWATER, vkPost.fullscreenVert,
-			VK_Post_SceneModule( VK_POST_MODULE_UNDERWATER ), GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
+			underwaterModule, GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
 	if ( !VK_Post_DrawSceneRect( viewDef, pipeline, sets, 2, uniformOffset ) ) {
 		static bool warned = false;
 		VK_Post_WarnOnce( warned, "underwater view" );

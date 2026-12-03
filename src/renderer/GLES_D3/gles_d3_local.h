@@ -36,6 +36,7 @@ already filtered out.
 ====================
 */
 void RB_GLESD3_DrawView( void );
+void RB_GLESD3_Shutdown( void );
 
 // Defined in GLES/gles_Backend.cpp, next to the scratch target it owns. Resolves
 // the r_screenFraction crop inside whatever framebuffer is bound, so it has to

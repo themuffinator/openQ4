@@ -498,8 +498,8 @@ public:
 		return true;
 	}
 	std::uintptr_t MultiplyMaterial() override {
-		const idMaterial* material = declManager->FindMaterial("_retainedMultiply");
-		return material != NULL && material->GetState() != DS_DEFAULTED ? reinterpret_cast<std::uintptr_t>(material) : 0;
+		const idMaterial* material = MultiplyMaterialDecl();
+		return material != NULL ? reinterpret_cast<std::uintptr_t>(material) : 0;
 	}
 	void Draw(const std::vector<openq4::ui::Vertex>& vertices, const std::vector<int>& indices, std::uintptr_t handle) override {
 		const idMaterial* material = Material(handle);
@@ -526,7 +526,7 @@ public:
 		// together, and a page that is never shown takes no atlas space.
 		cached.warmed=warming;
 		cached.lastFrame=frame;
-		if (RetainedAtlasActive() && rasterNewMeshes && (!handle || idStr::Icmp(material->GetName(),"_retainedMultiply")==0) &&
+		if (RetainedAtlasActive() && rasterNewMeshes && (!handle || material == MultiplyMaterialDecl()) &&
 			!cached.rasterTried && cached.stableFrames>=2 && vertices.size()>=64) {
 			cached.rasterTried=true;
 			QueueRaster(mesh,cached,vertices,indices);
@@ -948,6 +948,7 @@ public:
 		if (renderSystem) renderSystem->ResetRetainedFontCache();
 		scalableFaces.clear(); fontFallbackReported = false;
 		fonts.clear();
+		solidMaterial = multiplyMaterial = nullptr;
 		ClearLayers();
 	}
 	void ClearLayers() {
@@ -1364,8 +1365,21 @@ private:
 	}
 	HostMesh scratchMesh;
 	std::unordered_map<std::uint64_t,HostMesh> meshes;
+	mutable const idMaterial* solidMaterial = nullptr;
+	mutable const idMaterial* multiplyMaterial = nullptr;
+	const idMaterial* SolidMaterialDecl() const {
+		if (!solidMaterial && declManager) solidMaterial = declManager->FindMaterial("_retainedSolid");
+		return solidMaterial;
+	}
+	const idMaterial* MultiplyMaterialDecl() const {
+		if (!multiplyMaterial && declManager) {
+			const idMaterial* material = declManager->FindMaterial("_retainedMultiply");
+			if (material != NULL && material->GetState() != DS_DEFAULTED) multiplyMaterial = material;
+		}
+		return multiplyMaterial;
+	}
 	const idMaterial* Material(std::uintptr_t handle) const {
-		return handle ? reinterpret_cast<const idMaterial*>(handle) : declManager->FindMaterial("_retainedSolid");
+		return handle ? reinterpret_cast<const idMaterial*>(handle) : SolidMaterialDecl();
 	}
 	void Convert(const std::vector<openq4::ui::Vertex>& vertices, const std::vector<int>& indices, const idMaterial* material,
 		std::uintptr_t handle, HostMesh& mesh) const {
@@ -1380,7 +1394,7 @@ private:
 		const bool additiveImage = handle && idStr::Icmpn(material->GetName(),"_retainedAdd/",13) == 0;
 		const bool straightImage = handle && idStr::Icmpn(material->GetName(),"_retainedLayer/",15) != 0 &&
 			idStr::Icmpn(material->GetName(),"_retainedGenerated/",19) != 0 &&
-			idStr::Icmp(material->GetName(),"_retainedMultiply") != 0 && !additiveImage;
+			material != MultiplyMaterialDecl() && !additiveImage;
 		const float sx = 640.f / viewportWidth, sy = 480.f / viewportHeight;
 		mesh.vertices.resize(vertices.size());
 		for (size_t i = 0; i < vertices.size(); ++i) {

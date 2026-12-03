@@ -721,7 +721,7 @@ void rvTourneyGUI::UpdateScores( void ) {
 
 	int round = ((rvTourneyGameState*)gameLocal.mpGame.GetGameState())->GetRound();
 
-	if( round < 0 ) {
+	if( round < 1 || round > MAX_ROUNDS ) {
 		// not now
 		return;
 	}
@@ -962,7 +962,11 @@ void rvTourneyGUI::SetupTourneyHistory( int startHistory, int endHistory, arenaO
 		return;
 	}
 
-	if( startHistory <= 0 ) {
+	if( startHistory <= 0 || startHistory > MAX_ROUNDS ) {
+		return;
+	}
+	endHistory = Min( endHistory, MAX_ROUNDS );
+	if ( endHistory < startHistory ) {
 		return;
 	}
 

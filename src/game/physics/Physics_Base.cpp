@@ -768,6 +768,10 @@ void idPhysics_Base::AddGroundContacts( const idClipModel *clipModel ) {
 	idVec6 dir;
 	int index, num;
 
+	if ( gravityNormal == vec3_origin ) {
+		return;
+	}
+
 	index = contacts.Num();
 	contacts.SetNum( index + 10, false );
 

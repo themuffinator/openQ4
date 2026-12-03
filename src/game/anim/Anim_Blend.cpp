@@ -2460,10 +2460,43 @@ size_t idDeclModelDef::Size( void ) const {
 
 		size += channelJoints[i].Allocated();
 	}
+	size += jointNameHash.Allocated();
+	size += animFullNameHash.Allocated();
+	size += animNameHash.Allocated();
 
 	return( size );
 }
 // RAVEN END
+
+/*
+=====================
+idDeclModelDef::RebuildJointHash
+=====================
+*/
+void idDeclModelDef::RebuildJointHash( void ) {
+	jointNameHash.Free();
+	if ( !modelHandle || joints.Num() <= 0 ) {
+		return;
+	}
+	const idMD5Joint *joint = modelHandle->GetJoints();
+	for ( int i = 0; i < joints.Num(); i++, joint++ ) {
+		jointNameHash.Add( jointNameHash.GenerateKey( joint->name.c_str(), false ), i );
+	}
+}
+
+/*
+=====================
+idDeclModelDef::RebuildAnimHashes
+=====================
+*/
+void idDeclModelDef::RebuildAnimHashes( void ) {
+	animFullNameHash.Free();
+	animNameHash.Free();
+	for ( int i = 0; i < anims.Num(); i++ ) {
+		animFullNameHash.Add( animFullNameHash.GenerateKey( anims[ i ]->FullName(), true ), i );
+		animNameHash.Add( animNameHash.GenerateKey( anims[ i ]->Name(), true ), i );
+	}
+}
 
 /*
 =====================
@@ -2497,6 +2530,9 @@ void idDeclModelDef::CopyDecl( const idDeclModelDef *decl ) {
 	for ( i = 0; i < ANIM_NumAnimChannels; i++ ) {
 		channelJoints[i] = decl->channelJoints[i];
 	}
+
+	RebuildJointHash();
+	RebuildAnimHashes();
 }
 
 /*
@@ -2508,6 +2544,9 @@ void idDeclModelDef::FreeData( void ) {
 	anims.DeleteContents( true );
 	joints.Clear();
 	jointParents.Clear();
+	jointNameHash.Free();
+	animFullNameHash.Free();
+	animNameHash.Free();
 	modelHandle	= NULL;
 	skin = NULL;
 	offset.Zero();
@@ -2531,16 +2570,14 @@ idDeclModelDef::FindJoint
 ====================
 */
 const jointInfo_t *idDeclModelDef::FindJoint( const char *name ) const {
-	int					i;
-	const idMD5Joint	*joint;
-
-	if ( !modelHandle ) {
+	if ( !modelHandle || !name ) {
 		return NULL;
 	}
 	
-	joint = modelHandle->GetJoints();
-	for( i = 0; i < joints.Num(); i++, joint++ ) {
-		if ( !joint->name.Icmp( name ) ) {
+	const idMD5Joint *md5joints = modelHandle->GetJoints();
+	const int key = jointNameHash.GenerateKey( name, false );
+	for ( int i = jointNameHash.First( key ); i != -1; i = jointNameHash.Next( i ) ) {
+		if ( !md5joints[ i ].name.Icmp( name ) ) {
 			return &joints[ i ];
 		}
 	}
@@ -2760,8 +2797,11 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 	}
 	alias = realname;
 
-	for( i = 0; i < anims.Num(); i++ ) {
-		if ( !idStr::Cmp( anims[ i ]->FullName(), realname ) ) {
+	const int fullKey = animFullNameHash.GenerateKey( realname.c_str(), true );
+	i = anims.Num();
+	for ( int idx = animFullNameHash.First( fullKey ); idx != -1; idx = animFullNameHash.Next( idx ) ) {
+		if ( !idStr::Cmp( anims[ idx ]->FullName(), realname ) ) {
+			i = idx;
 			break;
 		}
 	}
@@ -2772,12 +2812,14 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 		return false;
 	}
 
+	const bool appendedAnim = ( i >= numDefaultAnims );
+	int animIndex = i;
 	if ( i < numDefaultAnims ) {
 		anim = anims[ i ];
 	} else {
 		// create the alias associated with this animation
 		anim = new idAnim();
-		anims.Append( anim );
+		animIndex = anims.Append( anim );
 	}
 
 	// random anims end with a number.  find the numeric suffix of the animation.
@@ -2846,6 +2888,10 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 	}
 
 	anim->SetAnim( this, realname, alias, numAnims, md5anims );
+	if ( appendedAnim ) {
+		animFullNameHash.Add( animFullNameHash.GenerateKey( anim->FullName(), true ), animIndex );
+		animNameHash.Add( animNameHash.GenerateKey( anim->Name(), true ), animIndex );
+	}
 	memset( &flags, 0, sizeof( flags ) );
 
 	// parse any frame commands or animflags
@@ -3062,6 +3108,7 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 				jointParents[i] = joints[i].parentNum;
 				channelJoints[0][i] = i;
 			}
+			RebuildJointHash();
 		} else if ( token == "remove" ) {
 			// removes any anims whos name matches
 			if( !src.ReadToken( &token2 ) ) {
@@ -3090,6 +3137,7 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 				MakeDefault();
 				return false;
 			}
+			RebuildAnimHashes();
 		} else if ( token == "anim" ) {
 			if ( !modelHandle ) {
 				src.Warning( "Must specify mesh before defining anims" );
@@ -3215,6 +3263,7 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 			if ( joints.Num() == 0 ) {
 				joints = inheritedModelDef->Joints();
 			}
+			RebuildJointHash();
 
 			if ( jointParents.Num() == 0 && inheritedModelDef->JointParents() ) {
 				jointParents.SetNum( inheritedModelDef->NumJoints() );
@@ -3268,10 +3317,13 @@ idDeclModelDef::HasAnim
 =====================
 */
 bool idDeclModelDef::HasAnim( const char *name ) const {
-	int	i;
+	if ( !name ) {
+		return false;
+	}
 
 	// find any animations with same name
-	for( i = 0; i < anims.Num(); i++ ) {
+	const int key = animNameHash.GenerateKey( name, true );
+	for ( int i = animNameHash.First( key ); i != -1; i = animNameHash.Next( i ) ) {
 		if ( !idStr::Cmp( anims[ i ]->Name(), name ) ) {
 			return true;
 		}
@@ -3297,10 +3349,13 @@ Gets the exact anim for the name, without randomization.
 =====================
 */
 int idDeclModelDef::GetSpecificAnim( const char *name ) const {
-	int	i;
+	if ( !name ) {
+		return 0;
+	}
 
 	// find a specific animation
-	for( i = 0; i < anims.Num(); i++ ) {
+	const int key = animFullNameHash.GenerateKey( name, true );
+	for ( int i = animFullNameHash.First( key ); i != -1; i = animFullNameHash.Next( i ) ) {
 		if ( !idStr::Cmp( anims[ i ]->FullName(), name ) ) {
 			return i + 1;
 		}
@@ -3323,20 +3378,46 @@ int idDeclModelDef::GetAnim( const char *name ) const {
 	int				numAnims;
 	int				len;
 
+	if ( !name ) {
+		return 0;
+	}
+
 	len = idLib::SizeToInt( strlen( name ), "idDeclModelDef::GetAnim" );
 	if ( len && idStr::CharIsNumeric( name[ len - 1 ] ) ) {
 		// find a specific animation
 		return GetSpecificAnim( name );
 	}
 
-	// find all animations with same name
+	// find all animations with same name (preserving ascending index order for RNG parity)
 	numAnims = 0;
-	for( i = 0; i < anims.Num(); i++ ) {
+	bool overflowed = false;
+	const int key = animNameHash.GenerateKey( name, true );
+	for ( i = animNameHash.First( key ); i != -1; i = animNameHash.Next( i ) ) {
 		if ( !idStr::Cmp( anims[ i ]->Name(), name ) ) {
-			animList[ numAnims++ ] = i;
-			if ( numAnims >= MAX_ANIMS ) {
+			if ( numAnims < MAX_ANIMS ) {
+				animList[ numAnims++ ] = i;
+			} else {
+				overflowed = true;
 				break;
 			}
+		}
+	}
+
+	if ( overflowed ) {
+		numAnims = 0;
+		for ( i = 0; i < anims.Num(); i++ ) {
+			if ( !idStr::Cmp( anims[ i ]->Name(), name ) ) {
+				animList[ numAnims++ ] = i;
+				if ( numAnims >= MAX_ANIMS ) {
+					break;
+				}
+			}
+		}
+	} else if ( numAnims > 1 ) {
+		for ( int lo = 0, hi = numAnims - 1; lo < hi; lo++, hi-- ) {
+			const int tmp = animList[ lo ];
+			animList[ lo ] = animList[ hi ];
+			animList[ hi ] = tmp;
 		}
 	}
 

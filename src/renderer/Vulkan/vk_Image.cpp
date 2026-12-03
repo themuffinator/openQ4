@@ -1518,7 +1518,9 @@ static void VK_Image_RecordUpload( VkCommandBuffer cmd, void *user ) {
 	VkImageMemoryBarrier2 toShader = toTransfer;
 	toShader.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 	toShader.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-	toShader.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+	toShader.dstStageMask = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+		| VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
 	toShader.dstAccessMask = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 	toShader.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 	toShader.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;

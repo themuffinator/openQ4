@@ -112,7 +112,7 @@ int idCollisionModelManagerLocal::CountPolygonMemory( cm_node_t *node ) const {
 		}
 		p->checkcount = checkCount;
 
-		memory += sizeof( cm_polygon_t ) + ( p->numEdges - 1 ) * sizeof( p->edges[0] );
+		memory += CM_AlignedPolygonSize( p->numEdges );
 	}
 	if ( node->planeType != -1 ) {
 		memory += CountPolygonMemory( node->children[0] );
@@ -174,7 +174,7 @@ int idCollisionModelManagerLocal::CountBrushMemory( cm_node_t *node ) const {
 		}
 		b->checkcount = checkCount;
 
-		memory += sizeof( cm_brush_t ) + ( b->numPlanes - 1 ) * sizeof( b->planes[0] );
+		memory += CM_AlignedBrushSize( b->numPlanes );
 	}
 	if ( node->planeType != -1 ) {
 		memory += CountBrushMemory( node->children[0] );
@@ -501,12 +501,20 @@ void idCollisionModelManagerLocal::ParsePolygons( Lexer *src, idCollisionModelLo
 			if ( first < 0 || first > 64 * 1024 * 1024 ) {
 				src->Error( "ParsePolygons: bad block size preamble %d", first );
 			}
-			model->polygonBlock = (cm_polygonBlock_t *) Mem_Alloc( sizeof( cm_polygonBlock_t ) + first );
-			model->polygonBlock->bytesRemaining = first;
-			model->polygonBlock->next = ( (byte *) model->polygonBlock ) + sizeof( cm_polygonBlock_t );
+			AllocPolygonBlock( model, first );
 		} else if ( token.type == TT_NUMBER ) {
 			// Quake 4 .cm format: numPolygons numPolygonEdges
+			const int numPolygons = first;
+			const int numPolygonEdges = token.GetIntValue();
 			src->ExpectTokenString( "{" );
+			if ( numPolygons > 0 && numPolygonEdges >= numPolygons ) {
+				const int64_t worstCaseBytes =
+					static_cast<int64_t>( numPolygons ) * static_cast<int64_t>( sizeof( cm_polygon_t ) + alignof( cm_polygon_t ) ) +
+					static_cast<int64_t>( numPolygonEdges - numPolygons ) * static_cast<int64_t>( sizeof( int ) );
+				if ( worstCaseBytes > 0 && worstCaseBytes <= 64 * 1024 * 1024 ) {
+					AllocPolygonBlock( model, static_cast<int>( worstCaseBytes ) );
+				}
+			}
 		} else {
 			src->Error( "ParsePolygons: expected '{' but found '%s'", token.c_str() );
 		}
@@ -594,12 +602,20 @@ void idCollisionModelManagerLocal::ParseBrushes( Lexer *src, idCollisionModelLoc
 			if ( first < 0 || first > 64 * 1024 * 1024 ) {
 				src->Error( "ParseBrushes: bad block size preamble %d", first );
 			}
-			model->brushBlock = (cm_brushBlock_t *) Mem_Alloc( sizeof( cm_brushBlock_t ) + first );
-			model->brushBlock->bytesRemaining = first;
-			model->brushBlock->next = ( (byte *) model->brushBlock ) + sizeof( cm_brushBlock_t );
+			AllocBrushBlock( model, first );
 		} else if ( token.type == TT_NUMBER ) {
 			// Quake 4 .cm format: numBrushes numBrushPlanes
+			const int numBrushes = first;
+			const int numBrushPlanes = token.GetIntValue();
 			src->ExpectTokenString( "{" );
+			if ( numBrushes > 0 && numBrushPlanes >= numBrushes ) {
+				const int64_t worstCaseBytes =
+					static_cast<int64_t>( numBrushes ) * static_cast<int64_t>( sizeof( cm_brush_t ) + alignof( cm_brush_t ) ) +
+					static_cast<int64_t>( numBrushPlanes - numBrushes ) * static_cast<int64_t>( sizeof( idPlane ) );
+				if ( worstCaseBytes > 0 && worstCaseBytes <= 64 * 1024 * 1024 ) {
+					AllocBrushBlock( model, static_cast<int>( worstCaseBytes ) );
+				}
+			}
 		} else {
 			src->Error( "ParseBrushes: expected '{' but found '%s'", token.c_str() );
 		}
@@ -1924,6 +1940,14 @@ bool idCollisionModelManagerLocal::LoadGeneratedCollisionCache( const char *sour
 			}
 		}
 
+		int64_t polygonBlockBytes = 0;
+		for ( size_t i = 0; i < stage.polygons.size(); ++i ) {
+			polygonBlockBytes += CM_AlignedPolygonSize( static_cast<int>( stage.polygons[i].edges.size() ) );
+		}
+		if ( polygonBlockBytes > 0 && polygonBlockBytes <= 64 * 1024 * 1024 ) {
+			AllocPolygonBlock( model, static_cast<int>( polygonBlockBytes ) );
+		}
+
 		std::vector<cm_polygon_t *> polygons( stage.polygons.size(), NULL );
 		for ( size_t i = 0; i < stage.polygons.size(); ++i ) {
 			const cmCachePolygonStage_t &source = stage.polygons[i];
@@ -1942,6 +1966,14 @@ bool idCollisionModelManagerLocal::LoadGeneratedCollisionCache( const char *sour
 			for ( int texBound = 0; texBound < 3; ++texBound ) {
 				polygon->texBounds[texBound] = source.texBounds[texBound];
 			}
+		}
+
+		int64_t brushBlockBytes = 0;
+		for ( size_t i = 0; i < stage.brushes.size(); ++i ) {
+			brushBlockBytes += CM_AlignedBrushSize( static_cast<int>( stage.brushes[i].planes.size() ) );
+		}
+		if ( brushBlockBytes > 0 && brushBlockBytes <= 64 * 1024 * 1024 ) {
+			AllocBrushBlock( model, static_cast<int>( brushBlockBytes ) );
 		}
 
 		std::vector<cm_brush_t *> brushes( stage.brushes.size(), NULL );
@@ -2049,5 +2081,6 @@ bool idCollisionModelManagerLocal::LoadGeneratedCollisionCache( const char *sour
 	}
 	numModels = highestSlot + 1;
 	numInlinedProcClipModels = procClipCount;
+	RebuildModelHashes();
 	return true;
 }

@@ -1594,6 +1594,7 @@ public:
 	virtual int				ValidateDownloadPakForChecksum( int checksum, char path[ MAX_STRING_CHARS ], bool isBinary );
 	virtual idFile *		MakeTemporaryFile( void );
 	virtual int				AddZipFile( const char *path );
+	int						AddZipFileVerified( const char *path, int expectedChecksum );
 	virtual findFile_t		FindFile( const char *path, bool scheduleAddons );
 	virtual int				GetNumMaps();
 	virtual const idDict *	GetMapDecl( int i );
@@ -3717,6 +3718,10 @@ the isNew flag is set to true, indicating that we cannot add this pak to the sea
 ===============
 */
 int idFileSystemLocal::AddZipFile( const char *path ) {
+	return AddZipFileVerified( path, 0 );
+}
+
+int idFileSystemLocal::AddZipFileVerified( const char *path, int expectedChecksum ) {
 	idStr			fullpath = fs_savepath.GetString();
 	pack_t			*pak;
 	searchpath_t	*search, *last;
@@ -3727,19 +3732,32 @@ int idFileSystemLocal::AddZipFile( const char *path ) {
 		common->Warning( "AddZipFile %s failed\n", path );
 		return 0;
 	}
+	const int checksum = pak->checksum;
+	if ( expectedChecksum != 0 && ( !checksum || checksum != expectedChecksum ) ) {
+		FreePack( pak );
+		return checksum;
+	}
 	// insert the pak at the end of the search list - temporary until we restart
 	pak->isNew = true;
 	search = new searchpath_t;
 	search->dir = NULL;
 	search->pack = pak;
 	search->next = NULL;
-	last = searchPaths;
-	while ( last->next ) {
-		last = last->next;
+	if ( searchPaths == NULL ) {
+		searchPaths = search;
+	} else {
+		last = searchPaths;
+		while ( last->next ) {
+			last = last->next;
+		}
+		last->next = search;
 	}
-	last->next = search;
 	common->Printf( "Appended pk4 %s with checksum 0x%x\n", pak->pakFilename.c_str(), pak->checksum );
-	return pak->checksum;
+	return checksum;
+}
+
+int FS_AddVerifiedZipFile( const char *path, int expectedChecksum ) {
+	return fileSystemLocal.AddZipFileVerified( path, expectedChecksum );
 }
 
 /*

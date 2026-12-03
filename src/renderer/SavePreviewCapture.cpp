@@ -135,7 +135,8 @@ static int64 videoRequestTag = 0;
 static bool RB_VideoCaptureSupported() {
 	return glConfig.isInitialized && !r_frontBuffer.GetBool() &&
 		glFenceSync != NULL && glClientWaitSync != NULL && glDeleteSync != NULL &&
-		glMapBufferRange != NULL && glUnmapBufferARB != NULL;
+		glMapBufferRange != NULL && glUnmapBufferARB != NULL &&
+		glGetBufferParameterivARB != NULL;
 }
 
 bool RB_RequestVideoFrame( int64 tag ) {

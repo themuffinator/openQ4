@@ -17,11 +17,11 @@ This file is part of the Doom 3 GPL Source Code. See docs/legal for details.
 #include "posix_public.h"
 
 #include <pthread.h>
+#include <atomic>
 
 #if defined( USE_SDL3 )
 #include <SDL3/SDL.h>
 #include <cmath>
-#include <atomic>
 
 // sdl3_backend.cpp; applies platform SDL hint defaults (including the macOS
 // Metal bridge render-driver selection) before the first SDL video use.
@@ -96,8 +96,9 @@ struct posixConsoleBuffer_t {
 	char fatalText[ POSIX_CONSOLE_FATAL_SIZE + 1 ];
 	int length;
 	int fatalLength;
+	std::atomic<uint64_t> generation;
 
-	posixConsoleBuffer_t() : mutex( PTHREAD_MUTEX_INITIALIZER ), length( 0 ), fatalLength( 0 ) {
+	posixConsoleBuffer_t() : mutex( PTHREAD_MUTEX_INITIALIZER ), length( 0 ), fatalLength( 0 ), generation( 1 ) {
 		text[0] = '\0';
 		fatalText[0] = '\0';
 	}
@@ -184,6 +185,9 @@ struct posixConsoleWindow_t {
 	int nextHistoryLine;
 	int historyLine;
 	posixConsoleLayout_t layout;
+	bool dirty;
+	uint64_t renderedBufferGeneration;
+	bool renderedCaretVisible;
 
 	posixConsoleWindow_t()
 		: window( NULL )
@@ -203,7 +207,10 @@ struct posixConsoleWindow_t {
 		, hotButton( POSIX_CONSOLE_BUTTON_NONE )
 		, pressedButton( POSIX_CONSOLE_BUTTON_NONE )
 		, nextHistoryLine( 0 )
-		, historyLine( 0 ) {
+		, historyLine( 0 )
+		, dirty( true )
+		, renderedBufferGeneration( 0 )
+		, renderedCaretVisible( false ) {
 	}
 };
 
@@ -215,6 +222,7 @@ static void Posix_ConsoleCancelTouch( void ) {
 	if ( s_consoleWindow.touch.active ) {
 		s_consoleWindow.hotButton = POSIX_CONSOLE_BUTTON_NONE;
 		s_consoleWindow.pressedButton = POSIX_CONSOLE_BUTTON_NONE;
+		s_consoleWindow.dirty = true;
 	}
 	s_consoleWindow.touch = {};
 }
@@ -256,9 +264,11 @@ static void Posix_ConsoleClearBuffer( void ) {
 	Posix_ConsoleLockBuffer();
 	s_consoleBuffer.text[0] = '\0';
 	s_consoleBuffer.length = 0;
+	s_consoleBuffer.generation.fetch_add( 1, std::memory_order_release );
 	Posix_ConsoleUnlockBuffer();
 #if defined( USE_SDL3 )
 	s_consoleWindow.scrollLines = 0;
+	s_consoleWindow.dirty = true;
 #endif
 }
 
@@ -1400,27 +1410,52 @@ static void Posix_ConsoleDrawScrollbar( int totalLines, int visibleLines, int fi
 	Posix_ConsoleDrawRect( thumb, SYSCON_RGB( SCROLL_THUMB ), 0xff, true );
 }
 
+struct posixConsoleRenderCache_t {
+	idList<idStr> lines;
+	uint64_t generation = 0;
+	int maxColumns = 0;
+	idStr fatalSnapshot;
+};
+static posixConsoleRenderCache_t s_consoleRenderCache;
+
 static void Posix_ConsoleRender( void ) {
 	if ( s_consoleWindow.window == NULL || s_consoleWindow.renderer == NULL || !s_consoleWindow.visible ) {
+		return;
+	}
+	const uint64_t bufferGen = s_consoleBuffer.generation.load( std::memory_order_acquire );
+	const bool caretVisible = s_consoleWindow.inputFocused && ( ( SDL_GetTicks() / 530 ) & 1 ) == 0;
+	if ( !s_consoleWindow.dirty &&
+		 bufferGen == s_consoleWindow.renderedBufferGeneration &&
+		 caretVisible == s_consoleWindow.renderedCaretVisible ) {
 		return;
 	}
 	const Posix_SupportGLBindingScope glBinding;
 
 	Posix_ConsoleUpdateLayout();
 
-	idStr snapshot;
-	idStr fatalSnapshot;
-	Posix_ConsoleCopyBuffer( snapshot );
-	Posix_ConsoleCopyFatalError( fatalSnapshot );
+	const SDL_FRect &outputRect = s_consoleWindow.layout.outputRect;
+	const SDL_FRect &inputRect = s_consoleWindow.layout.inputRect;
+	const float textPad = static_cast<float>( POSIX_CONSOLE_TEXT_PAD );
+	// The scroll gutter is reserved whether or not a thumb is showing, so text
+	// does not reflow the moment the log starts to overflow.
+	const float logTextWidth = outputRect.w - textPad * 2.0f - static_cast<float>( POSIX_CONSOLE_SCROLLBAR_WIDTH );
+	const int maxColumns = Max( 1, static_cast<int>( logTextWidth ) / POSIX_CONSOLE_FONT_SIZE );
+	const int visibleLines = Max( 1, static_cast<int>( outputRect.h - textPad * 2.0f ) / POSIX_CONSOLE_LINE_HEIGHT );
+
+	if ( bufferGen != s_consoleRenderCache.generation || maxColumns != s_consoleRenderCache.maxColumns ) {
+		idStr snapshot;
+		Posix_ConsoleCopyBuffer( snapshot );
+		Posix_ConsoleCopyFatalError( s_consoleRenderCache.fatalSnapshot );
+		Posix_ConsoleBuildLines( snapshot.c_str(), maxColumns, s_consoleRenderCache.lines );
+		s_consoleRenderCache.generation = bufferGen;
+		s_consoleRenderCache.maxColumns = maxColumns;
+	}
+	const idList<idStr> &lines = s_consoleRenderCache.lines;
 
 	(void)SDL_SetRenderDrawColor( s_consoleWindow.renderer, SYSCON_RGB( WINDOW ), 0xff );
 	(void)SDL_RenderClear( s_consoleWindow.renderer );
 
-	Posix_ConsoleDrawStatus( fatalSnapshot.c_str() );
-
-	const SDL_FRect &outputRect = s_consoleWindow.layout.outputRect;
-	const SDL_FRect &inputRect = s_consoleWindow.layout.inputRect;
-	const float textPad = static_cast<float>( POSIX_CONSOLE_TEXT_PAD );
+	Posix_ConsoleDrawStatus( s_consoleRenderCache.fatalSnapshot.c_str() );
 
 	Posix_ConsoleDrawRect( outputRect, SYSCON_RGB( PANEL ), 0xff, true );
 	Posix_ConsoleDrawRect( outputRect, SYSCON_RGB( BORDER_LIT ), 0xff, false );
@@ -1431,14 +1466,6 @@ static void Posix_ConsoleRender( void ) {
 	} else {
 		Posix_ConsoleDrawRect( inputRect, SYSCON_RGB( BORDER ), 0xff, false );
 	}
-
-	// The scroll gutter is reserved whether or not a thumb is showing, so text
-	// does not reflow the moment the log starts to overflow.
-	const float logTextWidth = outputRect.w - textPad * 2.0f - static_cast<float>( POSIX_CONSOLE_SCROLLBAR_WIDTH );
-	const int maxColumns = Max( 1, static_cast<int>( logTextWidth ) / POSIX_CONSOLE_FONT_SIZE );
-	const int visibleLines = Max( 1, static_cast<int>( outputRect.h - textPad * 2.0f ) / POSIX_CONSOLE_LINE_HEIGHT );
-	idList<idStr> lines;
-	Posix_ConsoleBuildLines( snapshot.c_str(), maxColumns, lines );
 
 	const int maxScroll = Max( 0, lines.Num() - visibleLines );
 	s_consoleWindow.scrollLines = idMath::ClampInt( 0, maxScroll, s_consoleWindow.scrollLines );
@@ -1490,7 +1517,7 @@ static void Posix_ConsoleRender( void ) {
 	inputText.Append( inputBuffer + firstInputChar, visibleInputChars );
 	Posix_ConsoleDrawText( commandX, inputTextY, inputText.c_str(), SYSCON_RGB( TEXT ), 0xff );
 
-	if ( s_consoleWindow.inputFocused && ( ( SDL_GetTicks() / 530 ) & 1 ) == 0 ) {
+	if ( caretVisible ) {
 		const float cursorX = commandX + static_cast<float>( inputCursor - firstInputChar ) * POSIX_CONSOLE_FONT_SIZE;
 		const SDL_FRect cursorRect = {
 			cursorX,
@@ -1506,6 +1533,9 @@ static void Posix_ConsoleRender( void ) {
 	}
 
 	(void)SDL_RenderPresent( s_consoleWindow.renderer );
+	s_consoleWindow.dirty = false;
+	s_consoleWindow.renderedBufferGeneration = bufferGen;
+	s_consoleWindow.renderedCaretVisible = caretVisible;
 }
 
 static void Posix_ConsoleShow( int visLevel, bool quitOnClose ) {
@@ -1533,12 +1563,14 @@ static void Posix_ConsoleShow( int visLevel, bool quitOnClose ) {
 		s_consoleWindow.inputFocused = true;
 		s_consoleWindow.exitRequested = false;
 		s_consoleWindow.scrollLines = 0;
+		s_consoleWindow.dirty = true;
 		Posix_ConsoleStartTextInput();
 	} else if ( visLevel == 2 ) {
 		(void)SDL_ShowWindow( s_consoleWindow.window );
 		(void)SDL_MinimizeWindow( s_consoleWindow.window );
 		s_consoleWindow.visible = true;
 		s_consoleWindow.exitRequested = false;
+		s_consoleWindow.dirty = true;
 		Posix_ConsoleStopTextInput();
 	}
 }
@@ -1558,6 +1590,7 @@ void Posix_ConsoleSetFatalError( const char *message ) {
 		idStr::Copynz( s_consoleBuffer.fatalText, cleaned, sizeof( s_consoleBuffer.fatalText ) );
 		s_consoleBuffer.fatalLength = strlen( s_consoleBuffer.fatalText );
 	}
+	s_consoleBuffer.generation.fetch_add( 1, std::memory_order_release );
 	Posix_ConsoleUnlockBuffer();
 }
 
@@ -1573,6 +1606,7 @@ void Posix_ConsoleAppendText( const char *message ) {
 		memcpy( s_consoleBuffer.text, cleaned + write - POSIX_CONSOLE_BUFFER_SIZE, POSIX_CONSOLE_BUFFER_SIZE );
 		s_consoleBuffer.length = POSIX_CONSOLE_BUFFER_SIZE;
 		s_consoleBuffer.text[ s_consoleBuffer.length ] = '\0';
+		s_consoleBuffer.generation.fetch_add( 1, std::memory_order_release );
 		Posix_ConsoleUnlockBuffer();
 		return;
 	}
@@ -1585,6 +1619,7 @@ void Posix_ConsoleAppendText( const char *message ) {
 
 	memcpy( s_consoleBuffer.text + s_consoleBuffer.length, cleaned, write + 1 );
 	s_consoleBuffer.length += write;
+	s_consoleBuffer.generation.fetch_add( 1, std::memory_order_release );
 	Posix_ConsoleUnlockBuffer();
 }
 
@@ -1651,6 +1686,7 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 		case SDL_EVENT_WINDOW_FOCUS_GAINED:
 			if ( event.window.windowID == windowID ) {
 				s_consoleWindow.inputFocused = true;
+				s_consoleWindow.dirty = true;
 				Posix_ConsoleStartTextInput();
 				return true;
 			}
@@ -1665,13 +1701,17 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 				// drop the highlight instead of leaving a button stuck lit.
 				s_consoleWindow.hotButton = POSIX_CONSOLE_BUTTON_NONE;
 				s_consoleWindow.pressedButton = POSIX_CONSOLE_BUTTON_NONE;
+				s_consoleWindow.dirty = true;
 				Posix_ConsoleStopTextInput();
 				return true;
 			}
 			return false;
 		case SDL_EVENT_WINDOW_MOUSE_LEAVE:
 			if ( event.window.windowID == windowID ) {
-				s_consoleWindow.hotButton = POSIX_CONSOLE_BUTTON_NONE;
+				if ( s_consoleWindow.hotButton != POSIX_CONSOLE_BUTTON_NONE ) {
+					s_consoleWindow.hotButton = POSIX_CONSOLE_BUTTON_NONE;
+					s_consoleWindow.dirty = true;
+				}
 				return true;
 			}
 			return false;
@@ -1686,12 +1726,21 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 #endif
 				Posix_ConsoleUpdateLayout();
 				Posix_ConsoleStartTextInput();
+				s_consoleWindow.dirty = true;
 				return true;
 			}
 			return false;
 		default:
 			if ( event.type >= SDL_EVENT_WINDOW_FIRST && event.type <= SDL_EVENT_WINDOW_LAST ) {
-				return event.window.windowID == windowID;
+				if ( event.window.windowID == windowID ) {
+					if ( event.type == SDL_EVENT_WINDOW_EXPOSED ||
+						 event.type == SDL_EVENT_WINDOW_SHOWN ||
+						 event.type == SDL_EVENT_WINDOW_RESTORED ) {
+						s_consoleWindow.dirty = true;
+					}
+					return true;
+				}
+				return false;
 			}
 			break;
 	}
@@ -1700,12 +1749,17 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP:
 			if ( event.key.windowID == windowID ) {
-				return Posix_ConsoleHandleKey( event.key );
+				const bool handled = Posix_ConsoleHandleKey( event.key );
+				if ( handled ) {
+					s_consoleWindow.dirty = true;
+				}
+				return handled;
 			}
 			return false;
 		case SDL_EVENT_TEXT_INPUT:
 			if ( event.text.windowID == windowID ) {
 				Posix_ConsoleHandleText( event.text.text );
+				s_consoleWindow.dirty = true;
 				return true;
 			}
 			return false;
@@ -1716,7 +1770,11 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 #if defined( __ANDROID__ )
 				if ( event.motion.which == SDL_TOUCH_MOUSEID ) return true;
 #endif
+				const int prevHot = s_consoleWindow.hotButton;
 				Posix_ConsoleTrackPointer( event.motion.x, event.motion.y );
+				if ( s_consoleWindow.hotButton != prevHot ) {
+					s_consoleWindow.dirty = true;
+				}
 				return true;
 			}
 			return false;
@@ -1729,6 +1787,7 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 				Posix_ConsoleCancelTouch();
 #endif
 				Posix_ConsoleBeginPress( event.button.x, event.button.y );
+				s_consoleWindow.dirty = true;
 				return true;
 			}
 			return event.button.windowID == windowID;
@@ -1739,6 +1798,7 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 				Posix_ConsoleCancelTouch();
 #endif
 				Posix_ConsoleClickButton( event.button.x, event.button.y );
+				s_consoleWindow.dirty = true;
 				return true;
 			}
 			return event.button.windowID == windowID;
@@ -1750,6 +1810,7 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 			if ( event.tfinger.windowID != windowID ) return false;
 			if ( event.tfinger.touchID == SDL_MOUSE_TOUCHID ) return true;
 			Posix_ConsoleHandleTouch( event.tfinger );
+			s_consoleWindow.dirty = true;
 			return true;
 #endif
 		case SDL_EVENT_MOUSE_WHEEL:
@@ -1769,6 +1830,7 @@ bool Posix_ConsoleProcessEvent( const void *eventData ) {
 				} else {
 					s_consoleWindow.scrollLines += scrollDelta;
 				}
+				s_consoleWindow.dirty = true;
 				return true;
 			}
 			return false;

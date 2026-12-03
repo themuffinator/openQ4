@@ -491,6 +491,53 @@ void ExerciseSynchronousShutdownJoin() {
 		"synchronous shutdown leaves the shared quiescence contract clean" );
 }
 
+void ExerciseSynchronousCancellationAndFailureAccounting() {
+	idJobSystem system;
+	idJobSystemConfig config;
+	config.synchronous = true;
+	config.workerThreads = 0;
+	config.maxQueuedLists = 2;
+	Expect( system.Initialize( config ), "synchronous accounting system initializes" );
+
+	// 1. Mid-run Cancel() during SubmitSynchronous must stop before starting remaining
+	// jobs and account every job exactly once (executed + cancelled == total).
+	BlockingData blocker;
+	std::atomic<int> afterRuns( 0 );
+	std::unique_ptr<idJobList> cancelList = system.CreateJobList( "sync-mid-cancel", 4, 0 );
+	Expect( cancelList->AddJob( BlockingJob, &blocker ) &&
+		cancelList->AddJob( IncrementAtomicJob, &afterRuns ) &&
+		cancelList->AddJob( IncrementAtomicJob, &afterRuns ) &&
+		cancelList->AddJob( IncrementAtomicJob, &afterRuns ),
+		"synchronous mid-run cancel jobs added" );
+	std::thread submitter( [&cancelList]() {
+		(void)cancelList->Submit();
+	} );
+	Expect( WaitForStarted( blocker ), "synchronous mid-run cancel job starts" );
+	cancelList->Cancel();
+	submitter.join();
+	Expect( cancelList->GetStatus() == idJobListStatus::CANCELLED,
+		"synchronous mid-run cancel ends in CANCELLED" );
+	Expect( afterRuns.load( std::memory_order_acquire ) == 0,
+		"synchronous mid-run cancel skips remaining jobs" );
+	idJobSystemMetrics metrics = system.GetMetrics();
+	Expect( metrics.executedJobs == 1 && metrics.cancelledJobs == 3,
+		"synchronous mid-run cancel accounts executed + cancelled without double-counting" );
+
+	// 2. A failing job in SubmitSynchronous must cancel only unstarted jobs, never
+	// double-counting when the failing job is the last one.
+	std::unique_ptr<idJobList> failLast = system.CreateJobList( "sync-fail-last", 1, 0 );
+	Expect( failLast->AddJob( ThrowingJob, nullptr ), "synchronous fail-last job added" );
+	Expect( failLast->Submit() == idJobSubmitResult::EXECUTED_SYNCHRONOUSLY,
+		"synchronous fail-last submission runs inline" );
+	Expect( failLast->GetStatus() == idJobListStatus::FAILED,
+		"synchronous fail-last job transitions to FAILED" );
+	metrics = system.GetMetrics();
+	Expect( metrics.failedJobs == 1 && metrics.cancelledJobs == 3,
+		"synchronous fail-last job does not inflate cancelledJobs" );
+
+	system.Shutdown();
+}
+
 } // namespace
 
 int main() {
@@ -504,6 +551,7 @@ int main() {
 	ExercisePriorityStarvationClass();
 	ExerciseShutdownCancellation();
 	ExerciseSynchronousShutdownJoin();
+	ExerciseSynchronousCancellationAndFailureAccounting();
 
 	if ( failures != 0 ) {
 		std::fprintf( stderr, "ParallelJobSystemTest: %d failure(s)\n", failures );

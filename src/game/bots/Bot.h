@@ -202,8 +202,20 @@ private:
 
 	// Live MP-resolved projectile launch data.  Hitscan/melee return zero speed;
 	// arcing projectiles return both speed and gravity for ballistic aim.
+	struct botWeaponProjCache_t {
+		const rvWeapon *	weapon;
+		int					currentWeapon;
+		int					weaponMods;
+		float				projectileSpeed;
+		idVec3				projectileGravity;
+		float				splashRadius;
+		bool				detonateOnWorld;
+	};
+	const botWeaponProjCache_t & WeaponProjData( idPlayer *self ) const;
 	float					ProjectileSpeed( idPlayer *self ) const;
 	idVec3					ProjectileGravity( idPlayer *self ) const;
+	float					WeaponSplashRadius( idPlayer *self ) const;
+	bool					FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet ) const;
 	bool					BurstAllows( idPlayer *self );
 
 	float					TargetScore( idPlayer *other, float distSqr ) const;
@@ -539,6 +551,7 @@ private:
 	int						nextRejoinTime;		// throttles the leave-spectate request
 	int						nextStatusTime;		// bot_debug 2 throttle
 	int						nextAimDebugTime;	// bot_debugAim 2 throttle
+	mutable botWeaponProjCache_t weaponProjCache;
 };
 
 //----------------------------------------------------------------

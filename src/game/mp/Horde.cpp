@@ -4441,52 +4441,70 @@ void rvHordeGameState::RegisterMagnetDrop( idEntity *ent ) {
 	if ( ent == NULL || !g_hordeRewardMagnet.GetBool() ) {
 		return;
 	}
-	const int sid = gameLocal.GetSpawnId( ent );
-	const int expire = gameLocal.time + 5000;
+	hordeDropMagnet_t entry;
+	entry.spawnId = gameLocal.GetSpawnId( ent );
+	entry.expireTime = gameLocal.time + 5000;
+	entry.kind = DROP_GENERIC;
+	entry.ammoIdx = -1;
+	entry.ammoName[ 0 ] = '\0';
+
+	const char *cls = ent->spawnArgs.GetString( "classname", "" );
+	if ( idStr::FindText( cls, "item_health_mega", false ) == 0 || idStr::FindText( cls, "item_health_shard", false ) == 0 ) {
+		entry.kind = DROP_HEALTH_MEGA;
+	} else if ( idStr::FindText( cls, "item_health", false ) == 0 ) {
+		entry.kind = DROP_HEALTH;
+	} else if ( idStr::FindText( cls, "item_armor", false ) == 0 ) {
+		entry.kind = DROP_ARMOR;
+	} else if ( idStr::FindText( cls, "ammo_", false ) == 0 ) {
+		const idKeyValue *kv = ent->spawnArgs.MatchPrefix( "inv_ammo_", NULL );
+		if ( kv != NULL ) {
+			const char *ammoName = kv->GetKey().c_str() + 4;	// strip "inv_"
+			const int ammoIdx = rvWeapon::GetAmmoIndexForName( ammoName );
+			if ( ammoIdx >= 0 && ammoIdx < MAX_AMMOTYPES ) {
+				entry.kind = DROP_AMMO;
+				entry.ammoIdx = ammoIdx;
+				idStr::Copynz( entry.ammoName, ammoName, sizeof( entry.ammoName ) );
+			}
+		}
+	}
+
 	if ( magnetDropCount < HORDE_MAX_MAGNET_DROPS ) {
-		magnetDrops[ magnetDropCount ].spawnId = sid;
-		magnetDrops[ magnetDropCount ].expireTime = expire;
-		magnetDropCount++;
+		magnetDrops[ magnetDropCount++ ] = entry;
 	} else {
 		// Evict oldest entry (slot 0) to bound active tracking strictly
 		memmove( &magnetDrops[ 0 ], &magnetDrops[ 1 ], sizeof( hordeDropMagnet_t ) * ( HORDE_MAX_MAGNET_DROPS - 1 ) );
-		magnetDrops[ HORDE_MAX_MAGNET_DROPS - 1 ].spawnId = sid;
-		magnetDrops[ HORDE_MAX_MAGNET_DROPS - 1 ].expireTime = expire;
+		magnetDrops[ HORDE_MAX_MAGNET_DROPS - 1 ] = entry;
 	}
 }
 
-static bool HordePlayerCanUseDrop( idPlayer *p, const idEntity *item ) {
-	if ( p == NULL || item == NULL ) {
+bool rvHordeGameState::PlayerCanUseDrop( idPlayer *p, const hordeDropMagnet_t &drop ) {
+	if ( p == NULL ) {
 		return false;
 	}
-	const char *cls = item->spawnArgs.GetString( "classname", "" );
-	if ( idStr::FindText( cls, "item_health_mega", false ) == 0 || idStr::FindText( cls, "item_health_shard", false ) == 0 ) {
+	switch ( drop.kind ) {
+	case DROP_HEALTH_MEGA:
 		return p->health < p->inventory.maxHealth * 2;
-	}
-	if ( idStr::FindText( cls, "item_health", false ) == 0 ) {
+	case DROP_HEALTH:
 		return p->health < p->inventory.maxHealth;
-	}
-	if ( idStr::FindText( cls, "item_armor", false ) == 0 ) {
+	case DROP_ARMOR: {
 		if ( p->PowerUpActive( POWERUP_SCOUT ) ) {
 			return false;
 		}
 		const int cap = p->PowerUpActive( POWERUP_GUARD ) ? p->inventory.maxarmor : ( p->inventory.maxarmor * 2 );
 		return p->inventory.armor < cap;
 	}
-	if ( idStr::FindText( cls, "ammo_", false ) == 0 ) {
-		const idKeyValue *kv = item->spawnArgs.MatchPrefix( "inv_ammo_", NULL );
-		if ( kv != NULL ) {
-			const char *ammoName = kv->GetKey().c_str() + 4;	// strip "inv_"
-			const int ammoIdx = rvWeapon::GetAmmoIndexForName( ammoName );
-			if ( ammoIdx >= 0 && ammoIdx < MAX_AMMOTYPES ) {
-				const int maxAmmo = p->inventory.MaxAmmoForAmmoClass( p, ammoName );
-				if ( maxAmmo > 0 ) {
-					return p->inventory.ammo[ ammoIdx ] < maxAmmo;
-				}
+	case DROP_AMMO: {
+		if ( drop.ammoIdx >= 0 && drop.ammoIdx < MAX_AMMOTYPES ) {
+			const int maxAmmo = p->inventory.MaxAmmoForAmmoClass( p, drop.ammoName );
+			if ( maxAmmo > 0 ) {
+				return p->inventory.ammo[ drop.ammoIdx ] < maxAmmo;
 			}
 		}
+		return true;
 	}
-	return true;
+	default:
+		return true;
+	}
 }
 
 void rvHordeGameState::UpdateRewardMagnets( void ) {
@@ -4516,18 +4534,22 @@ void rvHordeGameState::UpdateRewardMagnets( void ) {
 			magnetDrops[ i ] = magnetDrops[ --magnetDropCount ];
 			continue;
 		}
+		const hordeDropMagnet_t &drop = magnetDrops[ i ];
 		const idVec3 itemPos = item->GetPhysics()->GetOrigin();
 		idPlayer *best = NULL;
-		float bestDist = 360.0f;
+		float bestDistSqr = Square( 360.0f );
 		idVec3 bestTarget = vec3_origin;
 		for ( int c = 0; c < gameLocal.numClients; c++ ) {
 			idPlayer *p = HordeFighter( gameLocal.entities[ c ] );
-			if ( p == NULL || p->GetPhysics() == NULL || !HordePlayerCanUseDrop( p, item ) ) {
+			if ( p == NULL || p->GetPhysics() == NULL ) {
 				continue;
 			}
 			const idVec3 target = p->GetPhysics()->GetOrigin() + idVec3( 0.0f, 0.0f, 32.0f );
-			const float dist = ( target - itemPos ).Length();
-			if ( dist >= bestDist ) {
+			const float distSqr = ( target - itemPos ).LengthSqr();
+			if ( distSqr >= bestDistSqr ) {
+				continue;
+			}
+			if ( !PlayerCanUseDrop( p, drop ) ) {
 				continue;
 			}
 			trace_t tr;
@@ -4535,11 +4557,11 @@ void rvHordeGameState::UpdateRewardMagnets( void ) {
 			if ( tr.fraction < 1.0f ) {
 				continue;
 			}
-			bestDist = dist;
+			bestDistSqr = distSqr;
 			best = p;
 			bestTarget = target;
 		}
-		if ( best == NULL || bestDist <= 48.0f ) {
+		if ( best == NULL || bestDistSqr <= Square( 48.0f ) ) {
 			continue;
 		}
 		idVec3 dir = bestTarget - itemPos;
@@ -4549,7 +4571,7 @@ void rvHordeGameState::UpdateRewardMagnets( void ) {
 		idPhysics *phys = item->GetPhysics();
 		idVec3 vel = phys->GetLinearVelocity();
 		vel += dir * ( 680.0f * dt );
-		if ( phys->HasGroundContacts() && bestDist > 56.0f && vel.z < 95.0f ) {
+		if ( phys->HasGroundContacts() && bestDistSqr > Square( 56.0f ) && vel.z < 95.0f ) {
 			vel.z = 95.0f;
 		}
 		const float speed = vel.Length();

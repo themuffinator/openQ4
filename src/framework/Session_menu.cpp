@@ -6713,6 +6713,12 @@ void idSessionLocal::DownloadProgressBox( backgroundDownload_t *bgl, const char 
 	idStr sNow, sTotal, sBW, sETA, sMsg;
 
 	if ( !BoxDialogSanityCheck() ) {
+		if ( bgl != NULL && !bgl->completed.load() ) {
+			bgl->url.status.store( DL_ABORTING );
+			while ( !bgl->completed.load() ) {
+				Sys_Sleep( 10 );
+			}
+		}
 		return;
 	}
 	SelectMessageBox( false );	// the progress bar is the stock box's

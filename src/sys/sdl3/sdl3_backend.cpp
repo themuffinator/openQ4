@@ -5613,6 +5613,13 @@ static void SDL3_UpdateWindowAspectSnap(bool sawResizeEvent) {
 }
 
 static SDL_DisplayID SDL3_ResolveViewportDisplay(void) {
+	if (r_screen.GetInteger() < 0) {
+		const SDL_DisplayID primaryDisplay = SDL_GetPrimaryDisplay();
+		if (primaryDisplay != 0) {
+			return primaryDisplay;
+		}
+	}
+
 	const sdl3DisplaySelection_t selectedDisplay = SDL3_ResolveTargetDisplay(false);
 	if (r_screen.GetInteger() >= 0 && selectedDisplay.id != 0) {
 		return selectedDisplay.id;
@@ -5638,10 +5645,10 @@ static int SDL3_ClampViewportPixel(double value, int minValue, int maxValue) {
 
 // HDR state of the window's display, for HDR display output (VK-08). SDL
 // publishes it as window properties and announces every change. The renderer
-// polls this snapshot from its own thread, so SDL is only asked here, on the
-// main thread, and the generation is written last: a reader that saw a change
-// half-applied reads again when the generation moves.
-static std::atomic<unsigned int> s_displayHDRGeneration{ 1 };
+// polls this snapshot from its own thread using an even/odd seqlock (even =
+// stable, odd = update in progress), so SDL is only asked on the main thread
+// and readers always observe a consistent triple.
+static std::atomic<unsigned int> s_displayHDRGeneration{ 2 };
 static std::atomic<bool> s_displayHDREnabled{ false };
 static std::atomic<float> s_displayHDRWhiteLevel{ 1.0f };
 static std::atomic<float> s_displayHDRHeadroom{ 1.0f };
@@ -5659,14 +5666,18 @@ static void SDL3_RefreshDisplayHDRState( void ) {
 	}
 	if (!std::isfinite(whiteLevel) || whiteLevel <= 0.0f) whiteLevel = 1.0f;
 	if (!std::isfinite(headroom) || headroom < 1.0f) headroom = 1.0f;
-	if (enabled == s_displayHDREnabled.load() && whiteLevel == s_displayHDRWhiteLevel.load()
-			&& headroom == s_displayHDRHeadroom.load()) {
+	if (enabled == s_displayHDREnabled.load(std::memory_order_relaxed) &&
+			whiteLevel == s_displayHDRWhiteLevel.load(std::memory_order_relaxed) &&
+			headroom == s_displayHDRHeadroom.load(std::memory_order_relaxed)) {
 		return;
 	}
-	s_displayHDREnabled.store(enabled);
-	s_displayHDRWhiteLevel.store(whiteLevel);
-	s_displayHDRHeadroom.store(headroom);
-	s_displayHDRGeneration.fetch_add(1);
+	const unsigned int gen = s_displayHDRGeneration.load(std::memory_order_relaxed);
+	const unsigned int nextEven = (gen + 2u == 0u) ? 2u : (gen + 2u);
+	s_displayHDRGeneration.store(gen + 1u, std::memory_order_release);
+	s_displayHDREnabled.store(enabled, std::memory_order_relaxed);
+	s_displayHDRWhiteLevel.store(whiteLevel, std::memory_order_relaxed);
+	s_displayHDRHeadroom.store(headroom, std::memory_order_relaxed);
+	s_displayHDRGeneration.store(nextEven, std::memory_order_release);
 	common->Printf("SDL3: display HDR %s, SDR white %.0f nits, headroom %.2f\n",
 		enabled ? "on" : "off", whiteLevel * 80.0f, headroom);
 }
@@ -5674,12 +5685,19 @@ static void SDL3_RefreshDisplayHDRState( void ) {
 static bool SDL3_WindowServices_QueryDisplayHDRState(renderDisplayHDRState_t *outState) {
 	if (!outState) return false;
 	unsigned int generation;
-	do {
-		generation = s_displayHDRGeneration.load();
-		outState->hdrEnabled = s_displayHDREnabled.load();
-		outState->sdrWhiteLevel = s_displayHDRWhiteLevel.load();
-		outState->hdrHeadroom = s_displayHDRHeadroom.load();
-	} while (generation != s_displayHDRGeneration.load());
+	for (;;) {
+		generation = s_displayHDRGeneration.load(std::memory_order_acquire);
+		if ((generation & 1u) != 0u) {
+			continue;
+		}
+		outState->hdrEnabled = s_displayHDREnabled.load(std::memory_order_relaxed);
+		outState->sdrWhiteLevel = s_displayHDRWhiteLevel.load(std::memory_order_relaxed);
+		outState->hdrHeadroom = s_displayHDRHeadroom.load(std::memory_order_relaxed);
+		std::atomic_thread_fence(std::memory_order_acquire);
+		if (generation == s_displayHDRGeneration.load(std::memory_order_relaxed)) {
+			break;
+		}
+	}
 	outState->generation = generation;
 	return true;
 }
@@ -5736,63 +5754,59 @@ static void SDL3_SetFullscreenState( bool fullscreen ) {
 }
 
 static void SDL3_UpdateDisplayViewport(SDL_DisplayID display, int windowX, int windowY, int windowWidth, int windowHeight, int pixelWidth, int pixelHeight) {
-	SDL3_SetUIViewport( 0, 0, pixelWidth, pixelHeight );
+	int uiX = 0;
+	int uiY = 0;
+	int uiWidth = pixelWidth;
+	int uiHeight = pixelHeight;
 
-	if (windowWidth <= 0 || windowHeight <= 0 || pixelWidth <= 0 || pixelHeight <= 0) {
-		return;
+	if (windowWidth > 0 && windowHeight > 0 && pixelWidth > 0 && pixelHeight > 0 && display != 0) {
+		SDL_Rect displayBounds;
+		if (SDL_GetDisplayBounds(display, &displayBounds)) {
+			const int64_t windowLeft = static_cast<int64_t>(windowX);
+			const int64_t windowTop = static_cast<int64_t>(windowY);
+			const int64_t windowRight = windowLeft + static_cast<int64_t>(windowWidth);
+			const int64_t windowBottom = windowTop + static_cast<int64_t>(windowHeight);
+			const int64_t displayLeft = static_cast<int64_t>(displayBounds.x);
+			const int64_t displayTop = static_cast<int64_t>(displayBounds.y);
+			const int64_t displayRight = displayLeft + static_cast<int64_t>(displayBounds.w);
+			const int64_t displayBottom = displayTop + static_cast<int64_t>(displayBounds.h);
+
+			const int64_t overlapLeft = (windowLeft > displayLeft) ? windowLeft : displayLeft;
+			const int64_t overlapTop = (windowTop > displayTop) ? windowTop : displayTop;
+			const int64_t overlapRight = (windowRight < displayRight) ? windowRight : displayRight;
+			const int64_t overlapBottom = (windowBottom < displayBottom) ? windowBottom : displayBottom;
+
+			if (overlapRight > overlapLeft && overlapBottom > overlapTop) {
+				const double pixelScaleX = static_cast<double>(pixelWidth) / static_cast<double>(windowWidth);
+				const double pixelScaleY = static_cast<double>(pixelHeight) / static_cast<double>(windowHeight);
+				const double localLeft = static_cast<double>(overlapLeft - windowLeft);
+				const double localTop = static_cast<double>(overlapTop - windowTop);
+				const double localRight = static_cast<double>(overlapRight - windowLeft);
+				const double localBottom = static_cast<double>(overlapBottom - windowTop);
+
+				int pixelLeft = SDL3_ClampViewportPixel(std::floor(localLeft * pixelScaleX), 0, pixelWidth);
+				int pixelTop = SDL3_ClampViewportPixel(std::floor(localTop * pixelScaleY), 0, pixelHeight);
+				int pixelRight = SDL3_ClampViewportPixel(std::ceil(localRight * pixelScaleX), pixelLeft, pixelWidth);
+				int pixelBottom = SDL3_ClampViewportPixel(std::ceil(localBottom * pixelScaleY), pixelTop, pixelHeight);
+
+				pixelLeft = idMath::ClampInt(0, pixelWidth, pixelLeft);
+				pixelTop = idMath::ClampInt(0, pixelHeight, pixelTop);
+				pixelRight = idMath::ClampInt(pixelLeft, pixelWidth, pixelRight);
+				pixelBottom = idMath::ClampInt(pixelTop, pixelHeight, pixelBottom);
+
+				const int viewportWidth = pixelRight - pixelLeft;
+				const int viewportHeight = pixelBottom - pixelTop;
+				if (viewportWidth > 0 && viewportHeight > 0) {
+					uiX = pixelLeft;
+					uiY = pixelTop;
+					uiWidth = viewportWidth;
+					uiHeight = viewportHeight;
+				}
+			}
+		}
 	}
 
-	if (display == 0) {
-		return;
-	}
-
-	SDL_Rect displayBounds;
-	if (!SDL_GetDisplayBounds(display, &displayBounds)) {
-		return;
-	}
-
-	const int64_t windowLeft = static_cast<int64_t>(windowX);
-	const int64_t windowTop = static_cast<int64_t>(windowY);
-	const int64_t windowRight = windowLeft + static_cast<int64_t>(windowWidth);
-	const int64_t windowBottom = windowTop + static_cast<int64_t>(windowHeight);
-	const int64_t displayLeft = static_cast<int64_t>(displayBounds.x);
-	const int64_t displayTop = static_cast<int64_t>(displayBounds.y);
-	const int64_t displayRight = displayLeft + static_cast<int64_t>(displayBounds.w);
-	const int64_t displayBottom = displayTop + static_cast<int64_t>(displayBounds.h);
-
-	const int64_t overlapLeft = (windowLeft > displayLeft) ? windowLeft : displayLeft;
-	const int64_t overlapTop = (windowTop > displayTop) ? windowTop : displayTop;
-	const int64_t overlapRight = (windowRight < displayRight) ? windowRight : displayRight;
-	const int64_t overlapBottom = (windowBottom < displayBottom) ? windowBottom : displayBottom;
-
-	if (overlapRight <= overlapLeft || overlapBottom <= overlapTop) {
-		return;
-	}
-
-	const double pixelScaleX = static_cast<double>(pixelWidth) / static_cast<double>(windowWidth);
-	const double pixelScaleY = static_cast<double>(pixelHeight) / static_cast<double>(windowHeight);
-	const double localLeft = static_cast<double>(overlapLeft - windowLeft);
-	const double localTop = static_cast<double>(overlapTop - windowTop);
-	const double localRight = static_cast<double>(overlapRight - windowLeft);
-	const double localBottom = static_cast<double>(overlapBottom - windowTop);
-
-	int pixelLeft = SDL3_ClampViewportPixel(std::floor(localLeft * pixelScaleX), 0, pixelWidth);
-	int pixelTop = SDL3_ClampViewportPixel(std::floor(localTop * pixelScaleY), 0, pixelHeight);
-	int pixelRight = SDL3_ClampViewportPixel(std::ceil(localRight * pixelScaleX), pixelLeft, pixelWidth);
-	int pixelBottom = SDL3_ClampViewportPixel(std::ceil(localBottom * pixelScaleY), pixelTop, pixelHeight);
-
-	pixelLeft = idMath::ClampInt(0, pixelWidth, pixelLeft);
-	pixelTop = idMath::ClampInt(0, pixelHeight, pixelTop);
-	pixelRight = idMath::ClampInt(pixelLeft, pixelWidth, pixelRight);
-	pixelBottom = idMath::ClampInt(pixelTop, pixelHeight, pixelBottom);
-
-	const int viewportWidth = pixelRight - pixelLeft;
-	const int viewportHeight = pixelBottom - pixelTop;
-	if (viewportWidth <= 0 || viewportHeight <= 0) {
-		return;
-	}
-
-	SDL3_SetUIViewport( pixelLeft, pixelTop, viewportWidth, viewportHeight );
+	SDL3_SetUIViewport( uiX, uiY, uiWidth, uiHeight );
 }
 
 static void SDL3_UpdateFullWindowViewport(int pixelWidth, int pixelHeight) {
@@ -5834,8 +5848,28 @@ static void SDL3_SnapshotCurrentWindowedPlacement(void) {
 	}
 }
 
+struct sdl3AppliedWindowPlacement_t {
+	SDL_Window *window = NULL;
+	SDL_WindowFlags windowFlags = 0;
+	int x = 0;
+	int y = 0;
+	int width = 0;
+	int height = 0;
+	int pixelWidth = 0;
+	int pixelHeight = 0;
+	int screen = -1;
+	float displayScale = 0.0f;
+	unsigned long long displayTopologyGeneration = 0;
+	bool canPersist = false;
+	bool useAbsolute = false;
+	bool valid = false;
+};
+static sdl3AppliedWindowPlacement_t s_appliedWindowPlacement;
+
 static void SDL3_RefreshWindowPlacement(void) {
 	if (!s_sdlWindow) {
+		s_appliedWindowPlacement.valid = false;
+		s_appliedWindowPlacement.window = NULL;
 		return;
 	}
 
@@ -5854,52 +5888,96 @@ static void SDL3_RefreshWindowPlacement(void) {
 	const bool windowIsFullscreen = (windowFlags & SDL_WINDOW_FULLSCREEN) != 0;
 	const bool canPersistWindowedPlacement = !windowIsHidden && !windowIsFullscreen && !win32.cdsFullscreen && !s_screenParmTransitionActive && !Sys_WindowPlacementLeaseActive();
 	const bool isWindowedResizable = (windowFlags & SDL_WINDOW_BORDERLESS) == 0;
+	const bool useAbsolutePlacement = SDL3_UseAbsoluteWindowPlacement();
 
 	const bool haveWindowPosition = SDL_GetWindowPosition(s_sdlWindow, &x, &y);
+	const bool haveWindowSize = SDL_GetWindowSize(s_sdlWindow, &width, &height);
+	if (!SDL_GetWindowSizeInPixels(s_sdlWindow, &pixelWidth, &pixelHeight)) {
+		pixelWidth = width;
+		pixelHeight = height;
+	}
+	const float rawDisplayScale = SDL_GetWindowDisplayScale(s_sdlWindow);
+	const float uiDisplayScale = std::isfinite(rawDisplayScale) && rawDisplayScale > 0.0f ? rawDisplayScale : 1.0f;
+	const int screenValue = r_screen.GetInteger();
+	const unsigned long long displayTopologyGen = Sys_DisplayTopologyGeneration();
+
+	if (s_appliedWindowPlacement.valid &&
+		s_appliedWindowPlacement.window == s_sdlWindow &&
+		s_appliedWindowPlacement.windowFlags == windowFlags &&
+		s_appliedWindowPlacement.x == x &&
+		s_appliedWindowPlacement.y == y &&
+		s_appliedWindowPlacement.width == width &&
+		s_appliedWindowPlacement.height == height &&
+		s_appliedWindowPlacement.pixelWidth == pixelWidth &&
+		s_appliedWindowPlacement.pixelHeight == pixelHeight &&
+		s_appliedWindowPlacement.screen == screenValue &&
+		s_appliedWindowPlacement.displayScale == uiDisplayScale &&
+		s_appliedWindowPlacement.displayTopologyGeneration == displayTopologyGen &&
+		s_appliedWindowPlacement.canPersist == canPersistWindowedPlacement &&
+		s_appliedWindowPlacement.useAbsolute == useAbsolutePlacement) {
+		return;
+	}
+
 	int frameX = x;
 	int frameY = y;
-	if (haveWindowPosition && SDL3_UseAbsoluteWindowPlacement()) {
+	if (haveWindowPosition && useAbsolutePlacement) {
 		SDL3_ClientOriginToFrameOrigin(x, y, frameX, frameY);
 	}
-	if (haveWindowPosition && canPersistWindowedPlacement && SDL3_UseAbsoluteWindowPlacement()) {
-		win32.win_xpos.SetInteger(frameX);
-		win32.win_ypos.SetInteger(frameY);
+	if (haveWindowPosition && canPersistWindowedPlacement && useAbsolutePlacement) {
+		if (win32.win_xpos.GetInteger() != frameX) {
+			win32.win_xpos.SetInteger(frameX);
+		}
+		if (win32.win_ypos.GetInteger() != frameY) {
+			win32.win_ypos.SetInteger(frameY);
+		}
 		win32.win_xpos.ClearModified();
 		win32.win_ypos.ClearModified();
 	}
 
-	const bool haveWindowSize = SDL_GetWindowSize(s_sdlWindow, &width, &height);
 	if (haveWindowSize && canPersistWindowedPlacement) {
 		if (isWindowedResizable && width > 0 && height > 0) {
-			r_windowWidth.SetInteger(width);
-			r_windowHeight.SetInteger(height);
+			if (r_windowWidth.GetInteger() != width) {
+				r_windowWidth.SetInteger(width);
+			}
+			if (r_windowHeight.GetInteger() != height) {
+				r_windowHeight.SetInteger(height);
+			}
 			r_windowWidth.ClearModified();
 			r_windowHeight.ClearModified();
 		}
 	}
 
-	if (canPersistWindowedPlacement && isWindowedResizable && haveWindowPosition && haveWindowSize && SDL3_UseAbsoluteWindowPlacement()) {
+	if (canPersistWindowedPlacement && isWindowedResizable && haveWindowPosition && haveWindowSize && useAbsolutePlacement) {
 		SDL3_RecordWindowedPlacement(frameX, frameY, width, height);
-	}
-
-	if (!SDL_GetWindowSizeInPixels(s_sdlWindow, &pixelWidth, &pixelHeight)) {
-		pixelWidth = width;
-		pixelHeight = height;
 	}
 
 	if (pixelWidth > 0 && pixelHeight > 0) {
 		SDL3_SetVidSize( pixelWidth, pixelHeight );
 	}
-	const float uiDisplayScale = SDL_GetWindowDisplayScale(s_sdlWindow);
-	engineWindowState.displayScale = std::isfinite(uiDisplayScale) && uiDisplayScale > 0 ? uiDisplayScale : 1.0f;
+	engineWindowState.displayScale = uiDisplayScale;
 	engineWindowState.pixelDensityX = width > 0 && pixelWidth > 0 ? static_cast<float>(pixelWidth) / width : 1.0f;
 	engineWindowState.pixelDensityY = height > 0 && pixelHeight > 0 ? static_cast<float>(pixelHeight) / height : 1.0f;
 
-	if (SDL3_UseAbsoluteWindowPlacement()) {
+	if (useAbsolutePlacement) {
 		SDL3_UpdateDisplayViewport(SDL3_ResolveViewportDisplay(), x, y, width, height, pixelWidth, pixelHeight);
 	} else {
 		SDL3_UpdateFullWindowViewport(pixelWidth, pixelHeight);
 	}
+
+	s_appliedWindowPlacement.window = s_sdlWindow;
+	s_appliedWindowPlacement.windowFlags = windowFlags;
+	s_appliedWindowPlacement.x = x;
+	s_appliedWindowPlacement.y = y;
+	s_appliedWindowPlacement.width = width;
+	s_appliedWindowPlacement.height = height;
+	s_appliedWindowPlacement.pixelWidth = pixelWidth;
+	s_appliedWindowPlacement.pixelHeight = pixelHeight;
+	s_appliedWindowPlacement.screen = screenValue;
+	s_appliedWindowPlacement.displayScale = uiDisplayScale;
+	s_appliedWindowPlacement.displayTopologyGeneration = displayTopologyGen;
+	s_appliedWindowPlacement.canPersist = canPersistWindowedPlacement;
+	s_appliedWindowPlacement.useAbsolute = useAbsolutePlacement;
+	s_appliedWindowPlacement.valid = true;
 }
 
 static void SDL3_PrintWaylandWindowState(const char *description) {

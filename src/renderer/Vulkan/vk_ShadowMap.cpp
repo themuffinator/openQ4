@@ -1032,6 +1032,8 @@ static void VK_ShadowMap_UpdateMomentAtlas( void ) {
 	if ( wantedSize == vkShadow.momentAtlasSize || vkShadow.momentAtlasFailedSize != 0 ) {
 		return;
 	}
+	VK_Device_FlushUploadBatch();
+	VK_Device_WaitUploadBatch();
 	vkDeviceWaitIdle( vkCtx.device );
 	if ( vkShadow.momentAtlasSize > 0 ) {
 		// Point every set back at the placeholder before the views go away.
@@ -1041,13 +1043,25 @@ static void VK_ShadowMap_UpdateMomentAtlas( void ) {
 	}
 	if ( wantedSize > 0 ) {
 		if ( VK_ShadowMap_CreateMomentAtlas( wantedSize ) ) {
-			common->Printf( "Vulkan: translucent shadow moment atlas %dx%d (3 x RGBA16F)\n", wantedSize, wantedSize );
+			if ( VK_ShadowMap_PublishMomentViews() ) {
+				common->Printf( "Vulkan: translucent shadow moment atlas %dx%d (3 x RGBA16F)\n", wantedSize, wantedSize );
+			} else {
+				VK_Device_FlushUploadBatch();
+				VK_Device_WaitUploadBatch();
+				vkDeviceWaitIdle( vkCtx.device );
+				vkShadow.momentAtlasSize = 0;
+				VK_ShadowMap_DestroyMomentAtlas();
+				VK_ShadowMap_PublishMomentViews();
+				vkShadow.momentAtlasFailedSize = wantedSize;
+				common->Warning( "Vulkan: translucent shadow moment atlas descriptor update failed (%dx%d); "
+					"translucent casters keep binary shadows", wantedSize, wantedSize );
+			}
 		} else {
 			vkShadow.momentAtlasFailedSize = wantedSize;
 			common->Warning( "Vulkan: translucent shadow moment atlas creation failed (%dx%d); "
 				"translucent casters keep binary shadows", wantedSize, wantedSize );
+			VK_ShadowMap_PublishMomentViews();
 		}
-		VK_ShadowMap_PublishMomentViews();
 	}
 }
 
@@ -4936,7 +4950,7 @@ static bool VK_ClassicShadow_ResolveDescriptor(
 	if ( texture == NULL || texture->textureResourceId != resourceId
 			|| texture->image == NULL || !texture->loaded
 			|| texture->defaulted || texture->mutableImage
-			|| texture->textureHandle == 0
+			|| texture->textureHandle == 0xFFFFFFFFu /* TEXTURE_NOT_LOADED */
 			|| !texture->image->IsLoaded()
 			|| texture->image->IsDefaulted()
 			|| texture->textureHandle
@@ -7081,20 +7095,6 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			vkCmdEndRendering( cmd );
 			VK_ShadowGpuTiming_EndPhase( cmd,
 					VK_SHADOW_TIMING_MAP_RENDER );
-		} else {
-			VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
-					atlasLayout,
-					VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-					atlasLayout
-						== VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-							? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
-							: VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
-					atlasLayout
-						== VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-							? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
-					VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-					VK_ACCESS_2_TRANSFER_WRITE_BIT );
-			atlasLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 		}
 
 		bool haveCacheUpdates = false;
@@ -7213,8 +7213,17 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 							cache.image, 0, 0,
 							VK_ShadowMap_ProjectedBlockSize(
 									light ) );
+					const int otherIndex = 1 - passIndex;
+					const vkShadowPassState_t &otherPass = light.passes[ otherIndex ];
+					const bool copiedThisView = otherPass.valid
+							&& otherPass.sharesStatic
+							&& otherPass.residentSet == VK_NULL_HANDLE
+							&& otherPass.resourcePass == (vkShadowReceiverPass_t)otherIndex
+							&& otherPass.cacheEntry == pass.cacheEntry;
 					VK_ShadowMap_TransitionProjectedEntry( cmd, cache,
-							VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+							copiedThisView
+								? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
+								: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 				}
 			}
 		}
@@ -7222,20 +7231,24 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 		if ( haveCacheHits ) {
 			if ( haveCacheCopies && atlasLayout
 					!= VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ) {
-				const bool fromAttachment =
-						atlasLayout
-							== VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+				VkPipelineStageFlags2 srcStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+				VkAccessFlags2 srcAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
+				if ( atlasLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL ) {
+					srcStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+							| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+					srcAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+				} else if ( atlasLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL ) {
+					srcStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+					srcAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+				} else if ( atlasLayout == VK_IMAGE_LAYOUT_UNDEFINED ) {
+					srcStage = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+					srcAccess = 0;
+				}
 				VK_ShadowMap_ImageBarrier( cmd,
 						vkShadow.atlasImage, 1,
 						atlasLayout,
 						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-						fromAttachment
-							? ( VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-								| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT )
-							: VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-						fromAttachment
-							? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
-							: VK_ACCESS_2_TRANSFER_READ_BIT,
+						srcStage, srcAccess,
 						VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 						VK_ACCESS_2_TRANSFER_WRITE_BIT );
 				atlasLayout =
@@ -7480,19 +7493,21 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 		// transfer writes, and cache-publication transfer reads. The whole
 		// image has one current layout, but that layout alone cannot describe
 		// every tile's producer, so close the scope with their union.
-		VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
-				atlasLayout,
-				VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
-				VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
-					| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
-					| VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-				VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
-					| VK_ACCESS_2_TRANSFER_READ_BIT
-					| VK_ACCESS_2_TRANSFER_WRITE_BIT,
-				VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-				VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
-		vkShadow.atlasLayout =
-				VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		if ( atlasLayout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL ) {
+			VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
+					atlasLayout,
+					VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+					VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
+						| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT
+						| VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+					VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
+						| VK_ACCESS_2_TRANSFER_READ_BIT
+						| VK_ACCESS_2_TRANSFER_WRITE_BIT,
+					VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+					VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
+			vkShadow.atlasLayout =
+					VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		}
 	}
 
 	if ( pointFreshCount > 0 || pointComposeCount > 0 ) {

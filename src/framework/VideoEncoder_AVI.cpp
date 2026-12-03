@@ -142,16 +142,18 @@ public:
 		jpeg_set_defaults( &cinfo );
 		jpeg_set_quality( &cinfo, jpegQuality, TRUE );
 		jpeg_start_compress( &cinfo, TRUE );
-		std::vector<unsigned char> row( (size_t)settings.width * JPEG_RGB_SAMPLES );
+		static_assert( JPEG_RGB_SAMPLES == 4, "jpeg-6 RGBA build expects 4 bytes per pixel" );
+		const size_t rowStride = static_cast<size_t>( settings.width ) * JPEG_RGB_SAMPLES;
 		while ( cinfo.next_scanline < cinfo.image_height ) {
-			const unsigned char *src = rgba.data() + (size_t)cinfo.next_scanline * settings.width * 4;
-			for ( int x = 0; x < settings.width; ++x ) {
-				for ( int c = 0; c < JPEG_RGB_SAMPLES; ++c ) {
-					row[x * JPEG_RGB_SAMPLES + c] = src[x * 4 + ( c < 4 ? c : 3 )];
-				}
+			JSAMPROW rows[16];
+			JDIMENSION batch = cinfo.image_height - cinfo.next_scanline;
+			if ( batch > 16 ) {
+				batch = 16;
 			}
-			JSAMPROW rows[1] = { row.data() };
-			jpeg_write_scanlines( &cinfo, rows, 1 );
+			for ( JDIMENSION r = 0; r < batch; ++r ) {
+				rows[r] = const_cast<JSAMPROW>( rgba.data() + static_cast<size_t>( cinfo.next_scanline + r ) * rowStride );
+			}
+			jpeg_write_scanlines( &cinfo, rows, batch );
 		}
 		jpeg_finish_compress( &cinfo );
 		jpeg_destroy_compress( &cinfo );

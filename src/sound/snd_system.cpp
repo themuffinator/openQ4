@@ -34,6 +34,7 @@ If you have questions concerning this license or the applicable additional terms
 #include "SoundMemoryTrim.h"
 #include "SoundCapture.h"
 #include "VoiceChat.h"
+#include <algorithm>
 
 // NOCHEAT as in retail Quake4.exe 1.4.2: a multiplayer spawn or join without
 // cheats resets every other unarchived CVar, which switched a dedicated server's
@@ -1493,13 +1494,9 @@ this level's samples no sound has started for that long. Nothing a channel
 references is touched, and a freed sample reloads when a sound starts it again.
 ========================
 */
-void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int osLevel )
+template< typename WorldList >
+static void CollectSortedActiveSamples( const WorldList& soundWorlds, idList<const idSoundSample*>& active )
 {
-	// Decide what to keep before joining work. Finishing every pending decode here
-	// used to upload more PCM under memory pressure, even for samples about to be
-	// freed. FreeData cancels and joins its own worker; retained jobs keep ownership
-	// of their buffers and HasCpuCopy excludes unfinished decodes.
-	idList<const idSoundSample*> active;
 	for( int w = 0; w < soundWorlds.Num(); w++ )
 	{
 		const idSoundWorldLocal* world = soundWorlds[w];
@@ -1523,19 +1520,55 @@ void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int os
 				}
 				if( channel->leadinSample != NULL )
 				{
-					active.AddUnique( channel->leadinSample );
+					active.Append( channel->leadinSample );
 				}
 				if( channel->loopingSample != NULL )
 				{
-					active.AddUnique( channel->loopingSample );
+					active.Append( channel->loopingSample );
 				}
 			}
 		}
 	}
+	if( active.Num() > 1 )
+	{
+		std::sort( active.Ptr(), active.Ptr() + active.Num() );
+		const idSoundSample** end = std::unique( active.Ptr(), active.Ptr() + active.Num() );
+		active.SetNum( static_cast<int>( end - active.Ptr() ) );
+	}
+}
+
+template< typename SampleList >
+static void CompactFreedDecodingSamples( SampleList& decodingSamples, idList<const idSoundSample*>& freedSamples )
+{
+	if( freedSamples.Num() == 0 || decodingSamples.Num() == 0 )
+	{
+		return;
+	}
+	std::sort( freedSamples.Ptr(), freedSamples.Ptr() + freedSamples.Num() );
+	int writeIdx = 0;
+	for( int i = 0; i < decodingSamples.Num(); i++ )
+	{
+		if( !std::binary_search( freedSamples.Ptr(), freedSamples.Ptr() + freedSamples.Num(), decodingSamples[i] ) )
+		{
+			decodingSamples[writeIdx++] = decodingSamples[i];
+		}
+	}
+	decodingSamples.SetNum( writeIdx );
+}
+
+void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int osLevel )
+{
+	// Decide what to keep before joining work. Finishing every pending decode here
+	// used to upload more PCM under memory pressure, even for samples about to be
+	// freed. FreeData cancels and joins its own worker; retained jobs keep ownership
+	// of their buffers and HasCpuCopy excludes unfinished decodes.
+	idList<const idSoundSample*> active;
+	CollectSortedActiveSamples( soundWorlds, active );
 	const int now = Sys_Milliseconds();
 	const int idleLimitMsec = idleSeconds < 0 ? -1 : Min( idleSeconds, 24 * 60 * 60 ) * 1000;
 	int freed = 0, copies = 0, kept = 0;
 	int64 freedBytes = 0, copyBytes = 0;
+	idList<const idSoundSample*> freedSamples;
 	for( int i = 0; i < samples.Num(); i++ )
 	{
 		idSoundSample* sample = samples[i];
@@ -1544,7 +1577,7 @@ void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int os
 			continue;
 		}
 		SoundTrimSample state;
-		state.active = active.FindIndex( sample ) >= 0;
+		state.active = active.Num() > 0 && std::binary_search( active.Ptr(), active.Ptr() + active.Num(), static_cast<const idSoundSample*>( sample ) );
 		state.neverPurge = sample->GetNeverPurge();
 		state.levelReferenced = sample->GetLevelLoadReferenced();
 		state.streamed = sample->IsStreamed();
@@ -1556,7 +1589,10 @@ void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int os
 			case SoundTrimAction::Free:
 				freedBytes += sample->BufferSize();
 				sample->FreeData();
-				decodingSamples.Remove( sample );
+				if( decodingSamples.Num() > 0 )
+				{
+					freedSamples.Append( sample );
+				}
 				freed++;
 				break;
 			case SoundTrimAction::ReleaseCopy:
@@ -1568,6 +1604,7 @@ void idSoundSystemLocal::TrimMemory( const char* reason, int idleSeconds, int os
 				break;
 		}
 	}
+	CompactFreedDecodingSamples( decodingSamples, freedSamples );
 	common->Printf( "Audio memory trim (%s): freed %d samples (%.1f MB) and %d CPU copies (%.1f MB); %d samples in use kept\n",
 		reason, freed, freedBytes / ( 1024.0 * 1024.0 ), copies, copyBytes / ( 1024.0 * 1024.0 ), kept );
 	common->Printf( "AUDIO_TRIM reason=%s idle=%d freed=%d freedKiB=%lld copies=%d copyKiB=%lld active=%d level=%d loading=%d\n", reason, idleSeconds,
@@ -1632,46 +1669,17 @@ void idSoundSystemLocal::EndLevelLoad( const char* mapName )
 	// Never free a sample currently playing on an active channel (e.g. menu
 	// music or UI click cues running while disconnecting from a match).
 	idList<const idSoundSample*> active;
-	for( int w = 0; w < soundWorlds.Num(); w++ )
-	{
-		const idSoundWorldLocal* world = soundWorlds[w];
-		if( world == NULL )
-		{
-			continue;
-		}
-		for( int e = 0; e < world->emitters.Num(); e++ )
-		{
-			const idSoundEmitterLocal* emitter = world->emitters[e];
-			if( emitter == NULL )
-			{
-				continue;
-			}
-			for( int c = 0; c < emitter->channels.Num(); c++ )
-			{
-				const idSoundChannel* channel = emitter->channels[c];
-				if( channel == NULL )
-				{
-					continue;
-				}
-				if( channel->leadinSample != NULL )
-				{
-					active.AddUnique( channel->leadinSample );
-				}
-				if( channel->loopingSample != NULL )
-				{
-					active.AddUnique( channel->loopingSample );
-				}
-			}
-		}
-	}
+	CollectSortedActiveSamples( soundWorlds, active );
 
 	// Free the samples earlier levels loaded that this one did not reference.
 	int purged = 0;
 	int64 purgedBytes = 0;
+	idList<const idSoundSample*> freedSamples;
 	for( int i = 0; i < samples.Num(); i++ )
 	{
 		idSoundSample* sample = samples[i];
-		if( sample->GetNeverPurge() || sample->GetLevelLoadReferenced() || active.FindIndex( sample ) >= 0 )
+		if( sample->GetNeverPurge() || sample->GetLevelLoadReferenced() ||
+			( active.Num() > 0 && std::binary_search( active.Ptr(), active.Ptr() + active.Num(), static_cast<const idSoundSample*>( sample ) ) ) )
 		{
 			continue;
 		}
@@ -1681,9 +1689,13 @@ void idSoundSystemLocal::EndLevelLoad( const char* mapName )
 		}
 		purgedBytes += sample->BufferSize();
 		sample->FreeData();
-		decodingSamples.Remove( sample );
+		if( decodingSamples.Num() > 0 )
+		{
+			freedSamples.Append( sample );
+		}
 		purged++;
 	}
+	CompactFreedDecodingSamples( decodingSamples, freedSamples );
 	if( purged > 0 )
 	{
 		common->Printf( "%d sound samples from earlier levels freed (%.1f MB)\n", purged, purgedBytes / ( 1024.0 * 1024.0 ) );

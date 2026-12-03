@@ -9592,7 +9592,11 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 	}
 	if ( complete ) {
 		R_GLStateCache_InvalidateAll( "current shadow copy" );
-		idGLPixelTransferScope transfer;
+		const bool checkCopyErrors = r_shadowMapReport.GetInteger() >= 2;
+		if ( checkCopyErrors ) {
+			while ( glGetError() != GL_NO_ERROR ) {}
+		}
+		R_GLStateCache().ActiveTextureUnit( 0 );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, atlas.image->GetDeviceHandle() );
 		for ( int face = 0; complete && face < tiles; ++face ) {
 			int srcX = 0, srcY = 0;
@@ -9607,13 +9611,13 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 			}
 			const int x = ( ( firstTile + face ) % columns ) * atlas.tileSize;
 			const int y = ( ( firstTile + face ) / columns ) * atlas.tileSize;
-			R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, atlas.image->GetDeviceHandle() );
-			R_GLStateCache().ActiveTextureUnit( 0 );
 			glCopyTexSubImage2D( GL_TEXTURE_2D, 0, x, y, srcX, srcY, atlas.tileSize, atlas.tileSize );
-			const GLenum error = glGetError();
-			if ( error != GL_NO_ERROR ) {
-				common->Warning( "Current shadow map copy failed (light=%d face=%d GL=0x%x)", descriptor.lightDefIndex, face, error );
-				complete = false;
+			if ( checkCopyErrors ) {
+				const GLenum error = glGetError();
+				if ( error != GL_NO_ERROR ) {
+					common->Warning( "Current shadow map copy failed (light=%d face=%d GL=0x%x)", descriptor.lightDefIndex, face, error );
+					complete = false;
+				}
 			}
 			if ( !descriptor.pointLight ) {
 				float *rect = descriptor.arb2AtlasCascadeRect[face];

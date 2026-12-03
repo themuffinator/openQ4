@@ -204,10 +204,11 @@ public:
 		const size_t frameBytes = (size_t)settings.width * settings.height * 4;
 		maxVideoInFlight = (int)( ( 384u * 1024u * 1024u ) / ( frameBytes > 0 ? frameBytes : 1 ) );
 		maxVideoInFlight = maxVideoInFlight < 3 ? 3 : ( maxVideoInFlight > 12 ? 12 : maxVideoInFlight );
-		writer = std::thread( &idVideoPipeline::WriterMain, this );
+		workers.reserve( workerCount > 0 ? static_cast<size_t>( workerCount ) : 0 );
 		for ( int i = 0; i < workerCount; ++i ) {
 			workers.emplace_back( &idVideoPipeline::WorkerMain, this );
 		}
+		writer = std::thread( &idVideoPipeline::WriterMain, this );
 	}
 
 	// Blocks while the encoder is too far behind (the back pressure that

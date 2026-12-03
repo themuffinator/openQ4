@@ -771,6 +771,24 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			FreeData();
 			return false;
 		}
+		const bool validFormatTag =
+			format.basic.formatTag == idWaveFile::FORMAT_PCM ||
+			format.basic.formatTag == idWaveFile::FORMAT_ADPCM ||
+			format.basic.formatTag == idWaveFile::FORMAT_XMA2 ||
+			format.basic.formatTag == idWaveFile::FORMAT_EXTENSIBLE;
+		const bool validPcmBits = format.basic.formatTag != idWaveFile::FORMAT_PCM ||
+			( ( format.basic.bitsPerSample == 8 || format.basic.bitsPerSample == 16 ) &&
+			  format.basic.blockSize == format.basic.numChannels * ( format.basic.bitsPerSample / 8 ) );
+		if( !validFormatTag ||
+			format.basic.samplesPerSec == 0 ||
+			format.basic.samplesPerSec > 384000 ||
+			format.basic.numChannels < 1 ||
+			format.basic.numChannels > 2 ||
+			!validPcmBits )
+		{
+			FreeData();
+			return false;
+		}
 		int num;
 		if( !openQ4_ReadBigExact( fileIn, num ) || num < 0 || num > fileLength )
 		{
@@ -794,6 +812,12 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			return false;
 		}
 		buffers.SetNum( num );
+		for( int i = 0; i < num; i++ )
+		{
+			buffers[ i ].buffer = NULL;
+			buffers[ i ].bufferSize = 0;
+			buffers[ i ].numSamples = 0;
+		}
 		int remainingBufferBytes = totalBufferSize;
 		for( int i = 0; i < num; i++ )
 		{

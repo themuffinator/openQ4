@@ -3017,6 +3017,7 @@ static bool R_ModernClusteredLighting_EnsureDebugTexture( int width, int height 
 		glGenTextures( 1, &rg_clusteredLightingDebugTexture );
 		R_GLDebug_LabelTexture( rg_clusteredLightingDebugTexture, "Modern clustered lighting debug texture" );
 	}
+	R_GLStateCache().ActiveTextureUnit( 0 );
 	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_clusteredLightingDebugTexture );
 	if ( rg_clusteredLightingDebugTextureWidth != width || rg_clusteredLightingDebugTextureHeight != height ) {
 		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL );
@@ -3402,6 +3403,7 @@ static bool R_ModernClusteredLighting_UpdateDebugTexture( rendererClusteredLight
 			}
 		}
 	}
+	R_GLStateCache().ActiveTextureUnit( 0 );
 	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_clusteredLightingDebugTexture );
 	glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.Ptr() );
 	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, 0 );
@@ -3769,6 +3771,7 @@ void R_ModernClusteredLighting_DrawDebugOverlay( void ) {
 	R_GLStateCache().SetCullFaceEnabled( false );
 	R_GLStateCache().SetColorMask( GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE );
 	R_GLStateCache().UseProgram( rg_clusteredLightingDebugProgram );
+	R_GLStateCache().ActiveTextureUnit( 0 );
 	R_GLStateCache().ActiveTextureUnit( 0 );
 	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_clusteredLightingDebugTexture );
 	if ( rg_clusteredLightingDebugTextureLocation >= 0 ) {

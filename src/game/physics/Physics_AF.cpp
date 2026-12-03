@@ -5186,7 +5186,11 @@ void idPhysics_AF::AuxiliaryForces( float timeStep ) {
 			index = constraint->body1->responseIndex;
 			dstPtr = jmk[k];
 			s = af_useSymmetry.GetBool() ? k + 1 : numAuxConstraints;
-			for ( l = n = 0, m = index[n]; n < constraint->body1->numResponses && m < s; n++, m = index[n] ) {
+			for ( l = 0, n = 0; n < constraint->body1->numResponses; n++ ) {
+				m = index[n];
+				if ( m >= s ) {
+					break;
+				}
 				while( l < m ) {
 					dstPtr[l++] = 0.0f;
 				}
@@ -5204,7 +5208,11 @@ void idPhysics_AF::AuxiliaryForces( float timeStep ) {
 				j2 = tmp.ToFloatPtr();
 				ptr = constraint->body2->response;
 				index = constraint->body2->responseIndex;
-				for ( n = 0, m = index[n]; n < constraint->body2->numResponses && m < s; n++, m = index[n] ) {
+				for ( n = 0; n < constraint->body2->numResponses; n++ ) {
+					m = index[n];
+					if ( m >= s ) {
+						break;
+					}
 					dstPtr[m] += j2[0] * ptr[0] + j2[1] * ptr[1] + j2[2] * ptr[2] +
 										j2[3] * ptr[3] + j2[4] * ptr[4] + j2[5] * ptr[5];
 					ptr += 8;
@@ -7482,10 +7490,16 @@ idPhysics_AF::DeleteBody
 void idPhysics_AF::DeleteBody( const int id ) {
 	int j;
 
-	if ( id < 0 || id > bodies.Num() ) {
+	if ( id < 0 || id >= bodies.Num() ) {
 		gameLocal.Error( "DeleteBody: no body with id %d.", id );
 		return;
 	}
+
+	// Clear active contacts before destroying the body so contactConstraints
+	// cannot retain dangling idAFBody pointers until the next EvaluateContacts.
+	ClearContacts();
+	contactBodies.SetNum( 0, false );
+	contactConstraints.SetNum( 0, false );
 
 	// remove any constraints attached to this body
 	for ( j = 0; j < constraints.Num(); j++ ) {
