@@ -18364,6 +18364,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	// scaling rescales views in place, so the mask applies only while the
 	// backdrop's viewport still equals its main view's (an identity scale).
 	if ( ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+		VK_RayTracing_MarkPortalSkyDrawn();
 		(void)VK_PostProcess_PortalSkyMask( viewDef );
 		vkCmdSetViewport( cmd, 0, 1, &viewport );
 	}
@@ -18443,13 +18444,20 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	bool rtPathTracedOwned = false;
 	if ( rtMode > 0 && !viewDef->isSubview && !viewDef->isXraySubview && ( viewDef->renderFlags & RF_PORTAL_SKY ) == 0 ) {
 		rtViewReady = VK_RayTracing_PrepareView( viewDef );
-		if ( !vkExec.mainScopeOpen ) {
-			(void)VK_Exec_BeginMainRendering( false );
+		// In Mode 2 (Path Traced), RunPathTracedView runs compute passes directly before
+		// presenting into the main target, so avoid opening an empty render pass here unless
+		// Mode 1 / HDR / fallback needs it.
+		const bool skipImmediateResume = rtMode == 2 && rtViewReady
+			&& !VK_HDRScene_Requested() && !VK_HDRScene_PreviewRequested( viewDef );
+		if ( !skipImmediateResume ) {
+			if ( !vkExec.mainScopeOpen ) {
+				(void)VK_Exec_BeginMainRendering( false );
+			}
+			currentSpace = NULL;
+			weaponDepthRange = false;
+			viewport.maxDepth = 1.0f;
+			vkCmdSetViewport( cmd, 0, 1, &viewport );
 		}
-		currentSpace = NULL;
-		weaponDepthRange = false;
-		viewport.maxDepth = 1.0f;
-		vkCmdSetViewport( cmd, 0, 1, &viewport );
 	}
 
 	// ---- interactions: per-light bump/diffuse/specular (Phase F1) ----
@@ -18474,6 +18482,9 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 		rtPathTracedOwned = VK_RayTracing_RunPathTracedView( viewDef );
 		if ( !rtPathTracedOwned ) {
 			// Seamless runtime fallback to classic Vulkan lights if PT pass declined
+			if ( !vkExec.mainScopeOpen ) {
+				(void)VK_Exec_BeginMainRendering( false );
+			}
 			VK_PBR_PrepareTransparentView( viewDef );
 			VK_Interactions_DrawLights( viewDef );
 		} else {

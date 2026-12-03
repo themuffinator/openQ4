@@ -32,33 +32,33 @@ void main() {
 
     float depth = texelFetch(depthTex, ivec2(pix), 0).r;
     if (depth >= 0.99995) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, 1e4, 0.0, 0.0));
+        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
         return;
     }
 
     vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
     vec4 worldPosFlags = texelFetch(gGeoNormalFlags, ivec2(pix), 0);
     if (dot(normRough.xyz, normRough.xyz) < 0.01) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, 1e4, 0.0, 0.0));
+        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 0.0));
         return;
     }
 
     vec3 N = RT_SafeNormalize(normRough.xyz);
     vec3 geoN = N;
     vec3 worldPos = worldPosFlags.xyz;
-    float linearDist = length(worldPos - rtParams.cameraOrigin.xyz);
+    vec3 V = RT_SafeNormalize(rtParams.cameraOrigin.xyz - worldPos);
 
     float entityVal = texelFetch(gEmissiveFlags, ivec2(pix), 0).a;
     // Skip view weapon only (encoded as -2.0 in G-buffer; world/normal is -1.0)
     if (entityVal < -1.5) {
-        imageStore(outAO, ivec2(pix), vec4(1.0, linearDist, 0.0, 1.0));
+        imageStore(outAO, ivec2(pix), vec4(1.0, 1.0, 1.0, 1.0));
         return;
     }
 
     uint samples = max(1u, min(passPc.pc0.x, 4u));
     float radius = max(passPc.pc1.x, 16.0);
     float normalBias = max(passPc.pc1.w, 0.25);
-    vec3 origin = worldPos + geoN * normalBias;
+    vec3 origin = worldPos + geoN * normalBias + V * 0.15;
 
     uint rng = RT_InitRng(pix, rtParams.viewportInfo.z, 313u);
     float occlusion = 0.0;

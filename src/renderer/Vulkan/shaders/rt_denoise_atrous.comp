@@ -23,11 +23,11 @@ layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outDiffuse;
 layout(set = 1, binding = 9, rgba16f) uniform writeonly image2D outSpecular;
 
 layout(push_constant) uniform RTPassPush {
-    uvec4 pc0; // x = stepSize (1, 2, 4), y = width, z = height, w = flags
+    uvec4 pc0; // x = stepSize (1, 2, 4), y = width, z = height, w = flags (bit0=hybrid, bit1=doDiff, bit2=doSpec)
     vec4  pc1; // x = phiColor (4.0), y = phiNormal (64.0), z = phiDepth (120.0), w = specPhiScale (2.5)
 } passPc;
 
-const float kKernel[3] = float[3](1.0, 2.0 / 3.0, 1.0 / 6.0);
+const float kKernel3[2] = float[2](1.0, 0.5);
 
 void main() {
     uvec2 pix = gl_GlobalInvocationID.xy;
@@ -49,30 +49,49 @@ void main() {
         return;
     }
 
+    uint flags = passPc.pc0.w;
+    bool isHybrid = (flags & 1u) != 0u;
+    bool doDiff = (flags == 0u) || ((flags & 2u) != 0u);
+    bool doSpec = (flags == 0u) || ((flags & 4u) != 0u);
+    if (isHybrid && doSpec && centerS.a <= 1e-3 && dot(centerS.rgb, centerS.rgb) <= 1e-6) {
+        doSpec = false;
+    }
+    if (!doDiff && !doSpec) {
+        imageStore(outDiffuse, ivec2(pix), centerD);
+        imageStore(outSpecular, ivec2(pix), centerS);
+        return;
+    }
+
     vec3 centerN = RT_SafeNormalize(centerNR.xyz);
     float centerRough = clamp(centerNR.w, 0.045, 1.0);
     float centerLumaD = RT_Luma(centerD.rgb);
-    float centerLumaS = RT_Luma(centerS.rgb);
+    float centerLumaS = doSpec ? RT_Luma(centerS.rgb) : 0.0;
 
-    // 3x3 Gaussian variance estimate around center
-    float varEst = centerD.a * 0.25;
-    float varW = 0.25;
-    for (int dy = -1; dy <= 1; ++dy) {
-        for (int dx = -1; dx <= 1; ++dx) {
-            if (dx == 0 && dy == 0) continue;
-            ivec2 vp = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
-            float w = (dx == 0 || dy == 0) ? 0.125 : 0.0625;
-            varEst += texelFetch(inDiffuseTex, vp, 0).a * w;
-            varW += w;
+    int stepSize = max(1, int(passPc.pc0.x));
+
+    // Only run the 3x3 spatial variance pre-filter on pass 0 (stepSize == 1);
+    // subsequent passes already consume spatially filtered variance in centerD.a.
+    float varEst = max(centerD.a, 0.0);
+    if (stepSize == 1) {
+        float vSum = varEst * 0.25;
+        float vW = 0.25;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
+                ivec2 vp = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
+                float w = (dx == 0 || dy == 0) ? 0.125 : 0.0625;
+                vSum += max(texelFetch(inDiffuseTex, vp, 0).a, 0.0) * w;
+                vW += w;
+            }
         }
+        varEst = vSum / max(vW, 1e-4);
     }
-    float stdDev = sqrt(max(varEst / max(varW, 1e-4), 0.0));
+    float stdDev = sqrt(max(varEst, 0.0));
     float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, 0.04);
     float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, 0.06);
     float phiNormal = max(passPc.pc1.y, 32.0);
     float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
 
-    int stepSize = max(1, int(passPc.pc0.x));
     vec3 sumD = centerD.rgb;
     float sumVar = centerD.a;
     float sumWD = 1.0;
@@ -80,14 +99,15 @@ void main() {
     vec3 sumS = centerS.rgb;
     float sumWS = 1.0;
 
-    for (int dy = -2; dy <= 2; ++dy) {
-        for (int dx = -2; dx <= 2; ++dx) {
+    // 3x3 edge-stopping a-trous wavelet tap layout (3x fewer fetches than 5x5)
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
             if (dx == 0 && dy == 0) continue;
             ivec2 sp = ivec2(pix) + ivec2(dx, dy) * stepSize;
             if (sp.x < 0 || sp.y < 0 || sp.x >= int(W) || sp.y >= int(H)) {
                 continue;
             }
-            float kw = kKernel[abs(dx)] * kKernel[abs(dy)];
+            float kw = kKernel3[abs(dx)] * kKernel3[abs(dy)];
             vec4 sNR = texelFetch(gNormalRough, sp, 0);
             if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
             float sDist = texelFetch(momentsTex, sp, 0).w;
@@ -97,25 +117,29 @@ void main() {
             float wGeom = kw * wDepth * wNorm;
             if (wGeom < 1e-5) continue;
 
-            vec4 sD = texelFetch(inDiffuseTex, sp, 0);
-            float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
-            float wD = wGeom * wLumaD;
-            sumD += sD.rgb * wD;
-            sumVar += sD.a * wD * wD;
-            sumWD += wD;
+            if (doDiff) {
+                vec4 sD = texelFetch(inDiffuseTex, sp, 0);
+                float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
+                float wD = wGeom * wLumaD;
+                sumD += sD.rgb * wD;
+                sumVar += sD.a * wD * wD;
+                sumWD += wD;
+            }
 
-            vec4 sS = texelFetch(inSpecularTex, sp, 0);
-            float wRough = exp(-abs(centerRough - sNR.w) * 12.0);
-            float wLumaS = exp(-abs(centerLumaS - RT_Luma(sS.rgb)) / phiLumaS);
-            float wS = wGeom * wRough * wLumaS;
-            sumS += sS.rgb * wS;
-            sumWS += wS;
+            if (doSpec) {
+                vec4 sS = texelFetch(inSpecularTex, sp, 0);
+                float wRough = exp(-abs(centerRough - sNR.w) * 12.0);
+                float wLumaS = exp(-abs(centerLumaS - RT_Luma(sS.rgb)) / phiLumaS);
+                float wS = wGeom * wRough * wLumaS;
+                sumS += sS.rgb * wS;
+                sumWS += wS;
+            }
         }
     }
 
-    vec3 finalD = sumD / max(sumWD, 1e-5);
-    float finalVar = sumVar / max(sumWD * sumWD, 1e-5);
-    vec3 finalS = sumS / max(sumWS, 1e-5);
+    vec3 finalD = doDiff ? (sumD / max(sumWD, 1e-5)) : centerD.rgb;
+    float finalVar = doDiff ? (sumVar / max(sumWD * sumWD, 1e-5)) : centerD.a;
+    vec3 finalS = doSpec ? (sumS / max(sumWS, 1e-5)) : centerS.rgb;
 
     imageStore(outDiffuse, ivec2(pix), vec4(finalD, finalVar));
     imageStore(outSpecular, ivec2(pix), vec4(finalS, centerS.a));

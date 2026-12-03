@@ -65,22 +65,29 @@ void main() {
     if (dot(geoN, gb.cameraOrigin.xyz - vWorldPos) < 0.0) {
         geoN = -geoN;
     }
-    vec3 T = SafeNorm(vWorldTangent0);
-    vec3 B = SafeNorm(vWorldTangent1);
 
-    vec4 bumpSample = texture(bumpMap, vBumpUV);
-    vec3 localN;
-    if (gb.specularColor.w > 1.5) {
-        vec2 xy = bumpSample.rg * 2.0 - 1.0;
-        localN = SafeNorm(vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))));
-    } else if (gb.specularColor.w > 0.5) {
-        localN = SafeNorm(bumpSample.rgb * 2.0 - 1.0);
-    } else {
-        localN = SafeNorm(vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0);
-    }
-    vec3 shadingN = SafeNorm(T * localN.x + B * localN.y + geoN * localN.z);
-    if (dot(shadingN, geoN) < 0.05) {
-        shadingN = SafeNorm(mix(geoN, shadingN, 0.5));
+    vec3 shadingN = geoN;
+    if (dot(vWorldTangent0, vWorldTangent0) > 1e-8 && dot(vWorldTangent1, vWorldTangent1) > 1e-8) {
+        vec3 orthT = vWorldTangent0 - geoN * dot(vWorldTangent0, geoN);
+        vec3 orthB = vWorldTangent1 - geoN * dot(vWorldTangent1, geoN);
+        if (dot(orthT, orthT) > 1e-8 && dot(orthB, orthB) > 1e-8) {
+            vec3 T = orthT * inversesqrt(dot(orthT, orthT));
+            vec3 B = orthB * inversesqrt(dot(orthB, orthB));
+            vec4 bumpSample = texture(bumpMap, vBumpUV);
+            vec3 localN;
+            if (gb.specularColor.w > 1.5) {
+                vec2 xy = bumpSample.rg * 2.0 - 1.0;
+                localN = SafeNorm(vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy)))));
+            } else if (gb.specularColor.w > 0.5) {
+                localN = SafeNorm(bumpSample.rgb * 2.0 - 1.0);
+            } else {
+                localN = SafeNorm(vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0);
+            }
+            shadingN = SafeNorm(T * localN.x + B * localN.y + geoN * localN.z);
+            if (dot(shadingN, geoN) < 0.05) {
+                shadingN = SafeNorm(mix(geoN, shadingN, 0.5));
+            }
+        }
     }
 
     float roughness = clamp(pc.a.w, 0.045, 1.0);

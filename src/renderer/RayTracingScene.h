@@ -70,6 +70,7 @@ typedef struct rtSceneSet_s {
 	idImage *					skyCubeImage;
 	float						skyColor[ 3 ];
 	bool						hasSky;
+	bool						hasPortalSky;
 
 	// Automatic Rule 6 calibration statistics derived solely from this map's
 	// active/nearby authored lights (no per-map hand-tuned tables).

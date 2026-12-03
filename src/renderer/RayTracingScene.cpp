@@ -143,22 +143,34 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	const float maxRadiusSq = maxRadius * maxRadius;
 	const int maxPortalDepth = idMath::ClampInt( 0, 8, r_rtMaxPortalDepth.GetInteger() );
 
-	// Scan visible view drawSurfs first for skybox cubemap discovery.
-	for ( int i = 0; i < viewDef->numDrawSurfs && !set->hasSky; ++i ) {
+	// Scan visible view drawSurfs first for skybox cubemap & portal-sky discovery.
+	for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
 		const drawSurf_t *ds = viewDef->drawSurfs[ i ];
-		if ( ds != NULL && ds->material != NULL ) {
-			if ( R_RT_ExtractSkyImage( ds->material, set->skyCubeImage, set->skyColor ) ) {
-				set->hasSky = true;
-			}
+		if ( ds == NULL || ds->material == NULL ) {
+			continue;
+		}
+		if ( !set->hasPortalSky && ds->material->IsPortalSky() ) {
+			set->hasPortalSky = true;
+		}
+		if ( !set->hasSky && R_RT_ExtractSkyImage( ds->material, set->skyCubeImage, set->skyColor ) ) {
+			set->hasSky = true;
+		}
+		if ( set->hasSky && set->hasPortalSky ) {
+			break;
 		}
 	}
 
 	// Collect entity indices already instantiated in this view so off-screen
 	// expansion does not duplicate visible entities or touch their viewEntities.
+	// Use reusable scratch vectors to avoid per-frame heap allocations.
 	const int maxEntities = world->entityDefs.Num();
 	const int maxLights = world->lightDefs.Num();
-	std::vector<byte> entitySeen( static_cast<size_t>( Max( 1, maxEntities ) ), 0 );
-	std::vector<byte> lightSeen( static_cast<size_t>( Max( 1, maxLights ) ), 0 );
+	static std::vector<byte> entitySeen;
+	static std::vector<byte> lightSeen;
+	static std::vector<byte> areaVisited;
+	static std::vector<float> directEnergies;
+	entitySeen.assign( static_cast<size_t>( Max( 1, maxEntities ) ), 0 );
+	lightSeen.assign( static_cast<size_t>( Max( 1, maxLights ) ), 0 );
 
 	for ( const viewEntity_t *ve = viewDef->viewEntitys; ve != NULL; ve = ve->next ) {
 		if ( ve->entityDef != NULL && ve->entityDef->index >= 0 && ve->entityDef->index < maxEntities ) {
@@ -167,8 +179,10 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	}
 
 	// Accumulate Rule 6 light calibration stats from active view lights.
-	std::vector<float> directEnergies;
-	directEnergies.reserve( 64 );
+	directEnergies.clear();
+	if ( directEnergies.capacity() < 64 ) {
+		directEnergies.reserve( 64 );
+	}
 	float directEnergySum = 0.0f;
 	float ambientEnergySum = 0.0f;
 	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
@@ -195,7 +209,7 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	// bounded by r_rtMaxPortalDepth and r_rtSceneRadius.
 	const int numAreas = world->numPortalAreas;
 	if ( numAreas > 0 && world->portalAreas != NULL ) {
-		std::vector<byte> areaVisited( static_cast<size_t>( numAreas ), 0 );
+		areaVisited.assign( static_cast<size_t>( numAreas ), 0 );
 		int queueArea[ RT_SCENE_MAX_AREAS ];
 		int queueDepth[ RT_SCENE_MAX_AREAS ];
 		int qHead = 0, qTail = 0;
@@ -402,6 +416,15 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 				rtSceneLight_t lrec;
 				memset( &lrec, 0, sizeof( lrec ) );
 				lrec.globalLightOrigin = ldef->globalLightOrigin;
+				if ( ldef->parms.parallel ) {
+					idVec3 dir = ldef->globalLightOrigin - ldef->parms.origin;
+					if ( dir.LengthSqr() > 1e-6f ) {
+						dir.Normalize();
+					} else {
+						dir.Set( 0.0f, 0.0f, 1.0f );
+					}
+					lrec.globalLightOrigin = dir;
+				}
 				lrec.lightRadius = ldef->parms.lightRadius;
 				for ( int p = 0; p < 4; ++p ) {
 					lrec.lightProject[ p ] = ldef->lightProject[ p ];

@@ -145,6 +145,11 @@ float EvaluateRTShadow() {
         }
         baseToLight = delta / baseDist;
     }
+    // Geometric backface early-reject: avoids tracing shadow rays when the surface
+    // faces strongly away from the light (generous threshold preserves grazing normal maps).
+    if (dot(geoN, baseToLight) <= -0.25) {
+        return 0.0;
+    }
 
     if (softRadius <= 0.01 || taps <= 1u) {
         float tMax = parallel ? baseDist : max(rtDraw.shadowBias.y, baseDist - 0.5);
@@ -204,6 +209,10 @@ void main() {
         specularTexCoord += offset;
     }
 
+    if (vLightProjectionTexCoord.w <= 0.0) {
+        outColor = vec4(0.0, 0.0, 0.0, PBRTransparentAlpha(diffuseTexCoord));
+        return;
+    }
     vec3 falloffProj = textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb
                      * textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
     if (max(falloffProj.r, max(falloffProj.g, falloffProj.b)) <= 1e-4) {

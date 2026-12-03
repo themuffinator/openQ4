@@ -63,16 +63,17 @@ static const uint32_t RT_STATIC_VERT_POOL_BYTES   = 24u * 1024u * 1024u; // ~393
 static const uint32_t RT_STATIC_INDEX_POOL_BYTES  =  6u * 1024u * 1024u; // ~1.57M static indices
 static const uint32_t RT_DYNAMIC_VERT_POOL_BYTES  = 12u * 1024u * 1024u; // ~196K dynamic verts/frame
 static const uint32_t RT_DYNAMIC_INDEX_POOL_BYTES =  3u * 1024u * 1024u; // ~786K dynamic indices/frame
-static const uint32_t RT_STAGING_RING_BYTES       = 24u * 1024u * 1024u; // per-slot static staging
+static const uint32_t RT_STAGING_RING_BYTES       = 12u * 1024u * 1024u; // per-slot static staging
 static const uint32_t RT_SCRATCH_BUFFER_BYTES     = 16u * 1024u * 1024u; // reusable AS scratch
 static const uint32_t RT_MAX_INSTANCES            = 4096u;
 static const uint32_t RT_MAX_MATERIALS            = 4096u;
 static const uint32_t RT_MAX_LIGHTS               = 512u;
 static const uint32_t RT_MAX_EMISSIVE_TRIS        = 16384u;
 static const uint32_t RT_SHADOW_DRAW_RING_BYTES   = 2u * 1024u * 1024u;
-static const uint32_t RT_MAX_COMPACT_QUERIES      = 128u;
-static const uint32_t RT_MAX_NEW_STATIC_PER_FRAME = 128u;
+static const uint32_t RT_MAX_COMPACT_QUERIES      = 256u;
+static const uint32_t RT_MAX_NEW_STATIC_PER_FRAME = 256u;
 static const uint32_t RT_MAX_DYNAMIC_BLAS_PER_SLOT = 512u;
+static const uint64_t RT_DYNAMIC_BLAS_IDLE_FRAMES = 120ull;
 
 struct vkRTBuffer_t {
 	VkBuffer        buffer;
@@ -80,6 +81,33 @@ struct vkRTBuffer_t {
 	void *          mapped;
 	VkDeviceAddress address;
 	VkDeviceSize    size;
+	bool            hostCoherent;
+};
+
+struct vkRTMatDedupKey_t {
+	const idMaterial *material;
+	const float *     regs;
+	bool              isSurfaceGui;
+
+	bool operator==( const vkRTMatDedupKey_t &o ) const {
+		return material == o.material && regs == o.regs && isSurfaceGui == o.isSurfaceGui;
+	}
+};
+
+struct vkRTMatDedupHash_t {
+	size_t operator()( const vkRTMatDedupKey_t &k ) const {
+		uint64_t h = reinterpret_cast<uintptr_t>( k.material ) * 11400714819323198485ull;
+		h ^= reinterpret_cast<uintptr_t>( k.regs ) * 14029467366897019727ull;
+		h ^= k.isSurfaceGui ? 0x9E3779B97F4A7C15ull : 0ull;
+		return static_cast<size_t>( h ^ ( h >> 33 ) );
+	}
+};
+
+struct vkRTMatDedupVal_t {
+	uint32_t matIdx;
+	bool     alphaTest;
+	bool     translucent;
+	bool     emissive;
 };
 
 struct vkRTStaticGeoKey_t {
@@ -131,6 +159,7 @@ struct vkRTDynamicBlasSlot_t {
 	uint32_t                   maxVerts;
 	bool                       alphaTest;
 	bool                       valid;
+	uint64_t                   lastUsedFrame;
 };
 
 struct vkRTDeferredAS_t {
@@ -195,6 +224,7 @@ struct vkRTState_t {
 	// Per-slot TLAS
 	VkAccelerationStructureKHR tlas[ VK_FRAMES_IN_FLIGHT ];
 	vkRTBuffer_t               tlasBufs[ VK_FRAMES_IN_FLIGHT ];
+	VkAccelerationStructureKHR lastBoundTlas[ VK_FRAMES_IN_FLIGHT ];
 
 	// Static BLAS cache & async compaction queries
 	std::unordered_map<vkRTStaticGeoKey_t, vkRTStaticBlasEntry_t *, vkRTStaticGeoKeyHash_t> staticBlasMap;
@@ -206,14 +236,31 @@ struct vkRTState_t {
 	vkRTDynamicBlasSlot_t      dynamicBlas[ VK_FRAMES_IN_FLIGHT ][ RT_MAX_DYNAMIC_BLAS_PER_SLOT ];
 	uint32_t                   dynamicBlasUsed[ VK_FRAMES_IN_FLIGHT ];
 
-	// Previous-frame dynamic vertex positions (keyed by entityIndex << 16 | surfaceHash)
-	std::unordered_map<uint64_t, std::vector<idVec3>> prevDynPositions;
+	// Cached material surface classification (glass/water/metal) & reusable per-frame scratch buffers
+	std::unordered_map<const idMaterial *, uint8_t> materialClassCache;
+	std::unordered_map<vkRTMatDedupKey_t, vkRTMatDedupVal_t, vkRTMatDedupHash_t> scratchMatDedup;
+	std::vector<vkRTLight_t>                        scratchLights;
+	std::vector<vkRTLight_t>                        scratchAmbientLights;
+	std::vector<idVec3>                             scratchDirectLightOrigins;
+	std::vector<VkBufferCopy>                       scratchVertCopies;
+	std::vector<VkBufferCopy>                       scratchIndexCopies;
+	std::vector<vkRTStaticBlasEntry_t *>            scratchNewStaticBuilds;
+	std::vector<vkRTInstanceDesc_t>                 scratchInstances;
+	std::vector<vkRTMaterial_t>                     scratchMaterials;
+	std::vector<VkAccelerationStructureInstanceKHR> scratchTlasInstances;
+	std::vector<vkRTEmissiveTri_t>                  scratchEmissiveTris;
+	std::vector<uint32_t>                           scratchEmissivePrimIds;
+	std::vector<uint32_t>                           scratchBindlessSlots;
+	std::vector<VkDescriptorImageInfo>              scratchBindlessInfos;
+	std::vector<VkWriteDescriptorSet>               scratchBindlessWrites;
 
 	// Deferred AS destruction queues
 	std::vector<vkRTDeferredAS_t> deferredAS[ VK_FRAMES_IN_FLIGHT ];
 
 	// Cached last-view frame params & telemetry
 	vkRTFrameParams_t          lastFrameParams;
+	bool                       viewHasPortalSky;
+	bool                       portalSkyDrawnThisFrame;
 	float                      lastPrepareMsec;
 	float                      lastFrontEndMsec;
 	uint32_t                   lastInstanceCount;
@@ -278,6 +325,12 @@ static bool VK_RT_CreateBuffer( vkRTBuffer_t &out, VkDeviceSize size, VkBufferUs
 	}
 	out.size = size;
 	out.mapped = hostVisible ? allocInfo.pMappedData : NULL;
+	out.hostCoherent = false;
+	if ( hostVisible ) {
+		VkMemoryPropertyFlags memFlags = 0;
+		vmaGetAllocationMemoryProperties( vkCtx.allocator, out.allocation, &memFlags );
+		out.hostCoherent = ( memFlags & VK_MEMORY_PROPERTY_HOST_COHERENT_BIT ) != 0;
+	}
 	if ( needBDA ) {
 		VkBufferDeviceAddressInfo bdai = {};
 		bdai.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
@@ -285,6 +338,12 @@ static bool VK_RT_CreateBuffer( vkRTBuffer_t &out, VkDeviceSize size, VkBufferUs
 		out.address = vkGetBufferDeviceAddress( vkCtx.device, &bdai );
 	}
 	return true;
+}
+
+static inline void VK_RT_FlushBuffer( const vkRTBuffer_t &buf, VkDeviceSize offset, VkDeviceSize size ) {
+	if ( !buf.hostCoherent && buf.allocation != VK_NULL_HANDLE && size > 0 ) {
+		vmaFlushAllocation( vkCtx.allocator, buf.allocation, offset, size );
+	}
 }
 
 static void VK_RT_DestroyBuffer( vkRTBuffer_t &buf ) {
@@ -629,7 +688,6 @@ static void VK_RT_ClearStaticBlasCache( bool immediate ) {
 	for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
 		vkRT.compactPendingCount[ s ] = 0;
 	}
-	vkRT.prevDynPositions.clear();
 }
 
 void VK_RayTracing_Shutdown( void ) {
@@ -706,6 +764,9 @@ void VK_RayTracing_Shutdown( void ) {
 	vkRT.dynamicBlasBytes = 0;
 	vkRT.runtimeFaultLatched = false;
 	vkRT.fallbackWarned = false;
+	vkRT.materialClassCache.clear();
+	vkRT.scratchMatDedup.clear();
+	memset( vkRT.lastBoundTlas, 0, sizeof( vkRT.lastBoundTlas ) );
 	VK_RayTracing_PublishAvailabilityCVars();
 }
 
@@ -717,6 +778,21 @@ void VK_RayTracing_OnWorldChanged( void ) {
 		vkDeviceWaitIdle( vkCtx.device );
 	}
 	VK_RT_ClearStaticBlasCache( true );
+	for ( int s = 0; s < VK_FRAMES_IN_FLIGHT; ++s ) {
+		VK_RT_FlushDeferredAS( s );
+		for ( uint32_t d = 0; d < RT_MAX_DYNAMIC_BLAS_PER_SLOT; ++d ) {
+			auto &db = vkRT.dynamicBlas[ s ][ d ];
+			if ( db.blas != VK_NULL_HANDLE && vkDestroyAccelerationStructureKHR != NULL && vkCtx.device != VK_NULL_HANDLE ) {
+				vkDestroyAccelerationStructureKHR( vkCtx.device, db.blas, NULL );
+			}
+			VK_RT_DestroyBuffer( db.blasBuf );
+			memset( &db, 0, sizeof( db ) );
+		}
+		vkRT.dynamicBlasUsed[ s ] = 0;
+	}
+	vkRT.dynamicBlasBytes = 0;
+	vkRT.lastDynamicBlasCount = 0;
+	vkRT.materialClassCache.clear();
 	memset( vkRT.bindlessGenerations, 0, sizeof( vkRT.bindlessGenerations ) );
 	memset( vkRT.lastSkyView, 0, sizeof( vkRT.lastSkyView ) );
 	memset( vkRT.lastSkySampler, 0, sizeof( vkRT.lastSkySampler ) );
@@ -829,6 +905,7 @@ void VK_RayTracing_BeginFrame( int slot ) {
 	vkRT.activeSlot = slot;
 	vkRT.preparedView = NULL;
 	vkRT.viewReady = false;
+	vkRT.portalSkyDrawnThisFrame = false;
 	VK_RayTracing_PublishAvailabilityCVars();
 
 	// Keep r_rayTracing 0 completely zero-cost
@@ -840,6 +917,20 @@ void VK_RayTracing_BeginFrame( int slot ) {
 		return;
 	}
 	VK_RT_FlushDeferredAS( slot );
+	// Reclaim idle dynamic BLAS slots (e.g. after map-load bursts or combat spikes)
+	for ( uint32_t d = vkRT.dynamicBlasUsed[ slot ]; d < RT_MAX_DYNAMIC_BLAS_PER_SLOT; ++d ) {
+		auto &db = vkRT.dynamicBlas[ slot ][ d ];
+		if ( db.blas != VK_NULL_HANDLE && vkRT.frameCounter > db.lastUsedFrame + RT_DYNAMIC_BLAS_IDLE_FRAMES ) {
+			if ( vkRT.dynamicBlasBytes >= db.blasBuf.size ) {
+				vkRT.dynamicBlasBytes -= db.blasBuf.size;
+			}
+			if ( vkDestroyAccelerationStructureKHR != NULL && vkCtx.device != VK_NULL_HANDLE ) {
+				vkDestroyAccelerationStructureKHR( vkCtx.device, db.blas, NULL );
+			}
+			VK_RT_DestroyBuffer( db.blasBuf );
+			memset( &db, 0, sizeof( db ) );
+		}
+	}
 	vkRT.stagingCursor[ slot ] = 0;
 	vkRT.dynVertCursor[ slot ] = 0;
 	vkRT.dynIndexCursor[ slot ] = 0;
@@ -884,8 +975,8 @@ static void VK_RT_EnforceMemoryBudget( int slot ) {
 	}
 }
 
-static uint32_t VK_RT_RegisterBindlessImage( idImage *img ) {
-	if ( img == NULL ) {
+static uint32_t VK_RT_RegisterBindlessImage( idImage *img, bool elideWhite = false ) {
+	if ( img == NULL || ( elideWhite && img == globalImages->whiteImage ) ) {
 		return RT_TEX_INVALID;
 	}
 	const unsigned int texnum = img->GetDeviceHandle();
@@ -905,19 +996,33 @@ static uint32_t VK_RT_RegisterBindlessImage( idImage *img ) {
 		imgInfo.sampler = entry->sampler != VK_NULL_HANDLE ? entry->sampler : vkRT.fallbackSampler;
 		imgInfo.imageView = entry->view;
 		imgInfo.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-		VkWriteDescriptorSet write = {};
-		write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-		write.dstSet = vkRT.sceneSets[ slot ];
-		write.dstBinding = 10;
-		write.dstArrayElement = texnum;
-		write.descriptorCount = 1;
-		write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-		write.pImageInfo = &imgInfo;
-		vkUpdateDescriptorSets( vkCtx.device, 1, &write, 0, NULL );
+		vkRT.scratchBindlessSlots.push_back( texnum );
+		vkRT.scratchBindlessInfos.push_back( imgInfo );
 		vkRT.bindlessGenerations[ slot ][ texnum ] = entry->generation;
 	}
 	return texnum;
+}
+
+static void VK_RT_FlushBindlessUpdates( int slot ) {
+	const size_t count = vkRT.scratchBindlessInfos.size();
+	if ( count == 0 ) {
+		return;
+	}
+	vkRT.scratchBindlessWrites.resize( count );
+	for ( size_t i = 0; i < count; ++i ) {
+		VkWriteDescriptorSet &w = vkRT.scratchBindlessWrites[ i ];
+		memset( &w, 0, sizeof( w ) );
+		w.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		w.dstSet = vkRT.sceneSets[ slot ];
+		w.dstBinding = 10;
+		w.dstArrayElement = vkRT.scratchBindlessSlots[ i ];
+		w.descriptorCount = 1;
+		w.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+		w.pImageInfo = &vkRT.scratchBindlessInfos[ i ];
+	}
+	vkUpdateDescriptorSets( vkCtx.device, static_cast<uint32_t>( count ), vkRT.scratchBindlessWrites.data(), 0, NULL );
+	vkRT.scratchBindlessSlots.clear();
+	vkRT.scratchBindlessInfos.clear();
 }
 
 static void VK_RT_UpdateSkyCubeDescriptor( idImage *skyImg ) {
@@ -1002,7 +1107,8 @@ static const idDrawVert *VK_RT_GetTriVerts( const srfTriangles_t *tri ) {
 	if ( tri == NULL || tri->numVerts <= 0 ) {
 		return NULL;
 	}
-	if ( tri->ambientCache != NULL && tri->ambientCache->virtMem != NULL && tri->ambientCache->tag == TAG_USED ) {
+	if ( tri->ambientCache != NULL && tri->ambientCache->virtMem != NULL
+			&& ( tri->ambientCache->tag == TAG_USED || tri->ambientCache->tag == TAG_TEMP || tri->ambientCache->tag == TAG_FIXED ) ) {
 		return reinterpret_cast<const idDrawVert *>(
 			static_cast<const byte *>( tri->ambientCache->virtMem ) + tri->ambientCache->offset );
 	}
@@ -1016,7 +1122,8 @@ static const glIndex_t *VK_RT_GetTriIndexes( const srfTriangles_t *tri ) {
 	if ( tri->indexes != NULL ) {
 		return tri->indexes;
 	}
-	if ( tri->indexCache != NULL && tri->indexCache->virtMem != NULL && tri->indexCache->tag == TAG_USED ) {
+	if ( tri->indexCache != NULL && tri->indexCache->virtMem != NULL
+			&& ( tri->indexCache->tag == TAG_USED || tri->indexCache->tag == TAG_TEMP || tri->indexCache->tag == TAG_FIXED ) ) {
 		return reinterpret_cast<const glIndex_t *>(
 			static_cast<const byte *>( tri->indexCache->virtMem ) + tri->indexCache->offset );
 	}
@@ -1034,6 +1141,38 @@ static void VK_RT_EvalTexMatrix( const shaderStage_t *stage, const float *regs, 
 	RB_GetShaderTextureMatrix( regs, &stage->texture, m );
 	outS[ 0 ] = m[ 0 ]; outS[ 1 ] = m[ 4 ]; outS[ 2 ] = m[ 12 ];
 	outT[ 0 ] = m[ 1 ]; outT[ 1 ] = m[ 5 ]; outT[ 2 ] = m[ 13 ];
+}
+
+uint8_t VK_RT_ClassifyMaterial( const idMaterial *material ) {
+	if ( material == NULL ) {
+		return 0u;
+	}
+	auto it = vkRT.materialClassCache.find( material );
+	if ( it != vkRT.materialClassCache.end() ) {
+		return it->second;
+	}
+	uint8_t cls = 0u;
+	const char *name = material->GetName();
+	if ( name != NULL && name[ 0 ] != '\0' ) {
+		if ( idStr::FindText( name, "glass", false ) >= 0 || idStr::FindText( name, "window", false ) >= 0 ) {
+			cls |= RT_CLASS_GLASS;
+		}
+		if ( idStr::FindText( name, "water", false ) >= 0 || idStr::FindText( name, "liquid", false ) >= 0 || idStr::FindText( name, "slime", false ) >= 0 ) {
+			cls |= RT_CLASS_WATER;
+		}
+		if ( material->GetSurfaceType() == SURFTYPE_METAL
+				|| idStr::FindText( name, "metal", false ) >= 0
+				|| idStr::FindText( name, "steel", false ) >= 0
+				|| idStr::FindText( name, "chrome", false ) >= 0 ) {
+			cls |= RT_CLASS_METAL;
+		}
+	} else if ( material->GetSurfaceType() == SURFTYPE_METAL ) {
+		cls |= RT_CLASS_METAL;
+	}
+	if ( vkRT.materialClassCache.size() < 8192 ) {
+		vkRT.materialClassCache[ material ] = cls;
+	}
+	return cls;
 }
 
 static void VK_RT_TranslateMaterial( const idMaterial *material, const float *regs, bool isSurfaceGui,
@@ -1064,11 +1203,10 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 	}
 
 	uint32_t matFlags = 0u;
-	const idStr matName( material->GetName() );
-	const bool nameGlass = matName.Find( "glass", false ) >= 0 || matName.Find( "window", false ) >= 0;
-	const bool nameWater = matName.Find( "water", false ) >= 0 || matName.Find( "liquid", false ) >= 0 || matName.Find( "slime", false ) >= 0;
-	const bool nameMetal = material->GetSurfaceType() == SURFTYPE_METAL
-		|| matName.Find( "metal", false ) >= 0 || matName.Find( "steel", false ) >= 0 || matName.Find( "chrome", false ) >= 0;
+	const uint8_t matCls = VK_RT_ClassifyMaterial( material );
+	const bool nameGlass = ( matCls & RT_CLASS_GLASS ) != 0u;
+	const bool nameWater = ( matCls & RT_CLASS_WATER ) != 0u;
+	const bool nameMetal = ( matCls & RT_CLASS_METAL ) != 0u;
 
 	if ( material->Coverage() == MC_TRANSLUCENT || nameGlass || nameWater ) {
 		outTranslucent = true;
@@ -1154,7 +1292,7 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 		}
 
 		if ( st->lighting == SL_DIFFUSE && !hasDiffuseStage ) {
-			outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg );
+			outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
 			outMat.diffuseColor[ 0 ] = col[ 0 ];
 			outMat.diffuseColor[ 1 ] = col[ 1 ];
 			outMat.diffuseColor[ 2 ] = col[ 2 ];
@@ -1198,14 +1336,14 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 				outAlphaTest = true;
 				matFlags |= RT_MAT_ALPHA_TEST;
 				if ( !hasDiffuseStage && stageImg != NULL ) {
-					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg );
+					outMat.texIndices[ 0 ] = VK_RT_RegisterBindlessImage( stageImg, true );
 					VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
 				}
 			}
 			if ( isAdditive || isSurfaceGui || ( isOpaqueUnlit && !hasDiffuseStage ) || st->texture.cinematic != NULL ) {
 				const float eLum = 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ];
 				if ( eLum > 0.02f || isSurfaceGui ) {
-					outMat.texIndices[ 3 ] = VK_RT_RegisterBindlessImage( stageImg );
+					outMat.texIndices[ 3 ] = VK_RT_RegisterBindlessImage( stageImg, true );
 					// Convert sRGB stage color to linear radiance
 					outMat.emissiveColor[ 0 ] = powf( Max( col[ 0 ], 0.0f ), 2.2f );
 					outMat.emissiveColor[ 1 ] = powf( Max( col[ 1 ], 0.0f ), 2.2f );
@@ -1330,21 +1468,9 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 		return false;
 	}
 
-	// Track previous-frame local positions for moving/skinned meshes (RT-02)
-	const idVec3 *prevPosPtr = NULL;
-	auto prevIt = vkRT.prevDynPositions.find( entitySurfKey );
-	if ( prevIt != vkRT.prevDynPositions.end() && static_cast<int>( prevIt->second.size() ) == tri->numVerts ) {
-		prevPosPtr = prevIt->second.data();
-	}
+	(void)entitySurfKey;
 	VK_RT_PackVertices( reinterpret_cast<vkRTVertex_t *>( static_cast<byte *>( vkRT.dynVertBufs[ slot ].mapped ) + vOff ),
-			srcVerts, tri->numVerts, prevPosPtr );
-	if ( vkRT.prevDynPositions.size() < 2048 || prevIt != vkRT.prevDynPositions.end() ) {
-		auto &stored = vkRT.prevDynPositions[ entitySurfKey ];
-		stored.resize( static_cast<size_t>( tri->numVerts ) );
-		for ( int i = 0; i < tri->numVerts; ++i ) {
-			stored[ i ] = srcVerts[ i ].xyz;
-		}
-	}
+			srcVerts, tri->numVerts, NULL );
 
 	uint32_t *dstIdx = reinterpret_cast<uint32_t *>( static_cast<byte *>( vkRT.dynIndexBufs[ slot ].mapped ) + iOff );
 	for ( int i = 0; i < tri->numIndexes; ++i ) {
@@ -1447,6 +1573,7 @@ static bool VK_RT_BuildDynamicBlas( VkCommandBuffer cmd, int slot, uint32_t dynI
 	const VkAccelerationStructureBuildRangeInfoKHR *pRange = &range;
 	vkCmdBuildAccelerationStructuresKHR( cmd, 1, &bgi, &pRange );
 
+	db.lastUsedFrame = vkRT.frameCounter;
 	outVertOffsetElem = vOff / sizeof( vkRTVertex_t );
 	outIndexOffsetElem = iOff / sizeof( uint32_t );
 	outBlasAddress = db.blasAddress;
@@ -1544,8 +1671,8 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 		lr.colorFlags[ 2 ] = col[ 2 ];
 		lr.colorFlags[ 3 ] = BitsToFloat( lflags );
 
-		const uint32_t fallTex = VK_RT_RegisterBindlessImage( falloffImage != NULL ? falloffImage : globalImages->whiteImage );
-		const uint32_t projTex = VK_RT_RegisterBindlessImage( st->texture.image != NULL ? st->texture.image : globalImages->whiteImage );
+		const uint32_t fallTex = VK_RT_RegisterBindlessImage( falloffImage != NULL ? falloffImage : globalImages->whiteImage, true );
+		const uint32_t projTex = VK_RT_RegisterBindlessImage( st->texture.image != NULL ? st->texture.image : globalImages->whiteImage, true );
 
 		lr.boxRadius[ 0 ] = radius.x;
 		lr.boxRadius[ 1 ] = radius.y;
@@ -1608,11 +1735,20 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	VK_RT_ProcessPendingCompactions( cmd, slot );
 	VK_RT_EnforceMemoryBudget( slot );
 
-	// 1. Gather all lights (active viewLights + beyond-view rtSceneSet lights)
-	std::vector<vkRTLight_t> lights;
-	lights.reserve( 128 );
+	// 1. Gather all lights, partitioned into [0..numDirect-1] direct and [numDirect..total-1] ambient
+	// so ReSTIR-DI never wastes RIS candidates on ambient lights and ambient loops run in O(numAmbient).
+	auto &lights = vkRT.scratchLights;
+	auto &ambientLights = vkRT.scratchAmbientLights;
+	auto &directLightOrigins = vkRT.scratchDirectLightOrigins;
+	lights.clear();
+	ambientLights.clear();
+	directLightOrigins.clear();
+	vkRT.scratchBindlessSlots.clear();
+	vkRT.scratchBindlessInfos.clear();
+
 	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
 		if ( vl->lightShader == NULL ) continue;
+		const bool isAmbient = vl->lightShader->IsAmbientLight();
 		const bool noShad = !vl->lightShader->LightCastsShadows()
 			|| ( vl->lightDef != NULL && vl->lightDef->parms.noShadows );
 		idVec3 lightOriginOrDir = vl->globalLightOrigin;
@@ -1627,10 +1763,11 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		VK_RT_BuildLightRecord(
 			lightOriginOrDir, vl->lightRadius, vl->lightProject,
 			vl->lightShader, vl->shaderRegisters, vl->falloffImage,
-			vl->pointLight, vl->parallel, noShad, vl->lightShader->IsAmbientLight(),
-			lights );
+			vl->pointLight, vl->parallel, noShad, isAmbient,
+			isAmbient ? ambientLights : lights );
 	}
 	const rtSceneSet_t *sceneSet = viewDef->rtSceneSet;
+	vkRT.viewHasPortalSky = ( sceneSet != NULL && sceneSet->hasPortalSky );
 	if ( sceneSet != NULL ) {
 		vkRT.lastFrontEndMsec = sceneSet->cpuBuildMsec;
 		for ( int i = 0; i < sceneSet->numExtraLights; ++i ) {
@@ -1639,23 +1776,47 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 				el.globalLightOrigin, el.lightRadius, el.lightProject,
 				el.lightShader, el.shaderRegisters, el.falloffImage,
 				el.pointLight, el.parallel, el.noShadows, el.ambient,
-				lights );
+				el.ambient ? ambientLights : lights );
 		}
 	} else {
 		vkRT.lastFrontEndMsec = 0.0f;
 	}
 
+	const uint32_t numDirectLights = static_cast<uint32_t>( lights.size() );
+	// Compact flat array of non-parallel direct light origins for fast emissive double-count checks
+	for ( size_t li = 0; li < lights.size(); ++li ) {
+		const uint32_t lf = FloatToBits( lights[ li ].colorFlags[ 3 ] );
+		if ( ( lf & RT_LIGHT_PARALLEL ) == 0u ) {
+			directLightOrigins.push_back( idVec3(
+				lights[ li ].originRadius[ 0 ],
+				lights[ li ].originRadius[ 1 ],
+				lights[ li ].originRadius[ 2 ] ) );
+		}
+	}
+	for ( size_t ai = 0; ai < ambientLights.size() && lights.size() < RT_MAX_LIGHTS; ++ai ) {
+		lights.push_back( ambientLights[ ai ] );
+	}
+	const uint32_t numTotalLights = static_cast<uint32_t>( lights.size() );
+
 	// 2. Collect scene surfaces (visible view drawSurfs + beyond-view extraSurfs)
-	std::vector<VkBufferCopy> vertCopies;
-	std::vector<VkBufferCopy> indexCopies;
-	std::vector<vkRTStaticBlasEntry_t *> newStaticBuilds;
-	std::vector<vkRTInstanceDesc_t> instances;
-	std::vector<vkRTMaterial_t> materials;
-	std::vector<VkAccelerationStructureInstanceKHR> tlasInstances;
-	std::vector<vkRTEmissiveTri_t> emissiveTris;
-	instances.reserve( 512 );
-	materials.reserve( 512 );
-	tlasInstances.reserve( 512 );
+	auto &vertCopies = vkRT.scratchVertCopies;
+	auto &indexCopies = vkRT.scratchIndexCopies;
+	auto &newStaticBuilds = vkRT.scratchNewStaticBuilds;
+	auto &instances = vkRT.scratchInstances;
+	auto &materials = vkRT.scratchMaterials;
+	auto &tlasInstances = vkRT.scratchTlasInstances;
+	auto &emissiveTris = vkRT.scratchEmissiveTris;
+	auto &emissivePrimIds = vkRT.scratchEmissivePrimIds;
+	auto &matDedup = vkRT.scratchMatDedup;
+	vertCopies.clear();
+	indexCopies.clear();
+	newStaticBuilds.clear();
+	instances.clear();
+	materials.clear();
+	tlasInstances.clear();
+	emissiveTris.clear();
+	emissivePrimIds.clear();
+	matDedup.clear();
 
 	VkDeviceSize scratchCursor = 0;
 	uint32_t dynBlasCount = 0;
@@ -1667,7 +1828,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		if ( tri == NULL || shader == NULL || tri->numVerts <= 0 || tri->numIndexes < 3 ) {
 			return;
 		}
-		if ( instances.size() >= RT_MAX_INSTANCES || materials.size() >= RT_MAX_MATERIALS ) {
+		if ( instances.size() >= RT_MAX_INSTANCES ) {
 			return;
 		}
 		if ( shader->IsPortalSky() || shader->TestMaterialFlag( MF_SKY ) || shader->GetSort() >= SS_POST_PROCESS ) {
@@ -1678,9 +1839,25 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			return;
 		}
 
-		vkRTMaterial_t mat;
+		uint32_t matIdx = 0u;
 		bool alphaTest = false, translucent = false, emissive = false;
-		VK_RT_TranslateMaterial( shader, regs, isSurfaceGui, mat, alphaTest, translucent, emissive );
+		const vkRTMatDedupKey_t mKey = { shader, regs, isSurfaceGui };
+		auto mIt = matDedup.find( mKey );
+		if ( mIt != matDedup.end() ) {
+			matIdx = mIt->second.matIdx;
+			alphaTest = mIt->second.alphaTest;
+			translucent = mIt->second.translucent;
+			emissive = mIt->second.emissive;
+		} else {
+			if ( materials.size() >= RT_MAX_MATERIALS ) {
+				return;
+			}
+			vkRTMaterial_t mat;
+			VK_RT_TranslateMaterial( shader, regs, isSurfaceGui, mat, alphaTest, translucent, emissive );
+			matIdx = static_cast<uint32_t>( materials.size() );
+			materials.push_back( mat );
+			matDedup.emplace( mKey, vkRTMatDedupVal_t{ matIdx, alphaTest, translucent, emissive } );
+		}
 
 		// Determine instance mask honoring exact id Tech 4 shadow & per-view suppression rules
 		uint32_t mask = 0u;
@@ -1717,7 +1894,14 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 		uint32_t vertOffsetElem = 0, indexOffsetElem = 0;
 		VkDeviceAddress blasAddr = 0;
-		bool useDynPool = isDynamic || tri->ambientCache == NULL || tri->ambientCache->tag != TAG_USED || tri->deformedSurface;
+		// Keep persistent static world/model surfaces (including beyond-view BSP areas whose
+		// ambientCache is NULL) in the compacted static BLAS cache; reserve the dynamic pool
+		// for animated, deformed, packed-frame, or temp-cached geometry.
+		const bool isTempCache = ( tri->ambientCache != NULL
+			&& ( tri->ambientCache->tag == TAG_TEMP || tri->ambientCache->tag == TAG_FIXED ) );
+		const bool hasStaticGeo = ( tri->ambientCache != NULL && tri->ambientCache->tag == TAG_USED )
+			|| ( tri->verts != NULL && tri->indexes != NULL && !R_TriHasPrimBatchMesh( tri ) );
+		bool useDynPool = isDynamic || tri->deformedSurface || isTempCache || !hasStaticGeo;
 
 		if ( !useDynPool ) {
 			vkRTStaticBlasEntry_t *entry = VK_RT_GetOrQueueStaticBlas( tri, alphaTest, vertCopies, indexCopies, newStaticBuilds, slot );
@@ -1746,9 +1930,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			dynBlasCount++;
 		}
 
-		const uint32_t matIdx = static_cast<uint32_t>( materials.size() );
 		const uint32_t instIdx = static_cast<uint32_t>( instances.size() );
-		materials.push_back( mat );
 
 		vkRTInstanceDesc_t desc;
 		memset( &desc, 0, sizeof( desc ) );
@@ -1782,10 +1964,11 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 		// Extract emissive triangles for ReSTIR-DI / path-traced emissive area lighting (RT-04/RT-05)
 		if ( emissive && !isViewWeapon && emissiveTris.size() < RT_MAX_EMISSIVE_TRIS ) {
+			const vkRTMaterial_t &matRef = materials[ matIdx ];
 			const idDrawVert *ev = VK_RT_GetTriVerts( tri );
 			const glIndex_t *ei = VK_RT_GetTriIndexes( tri );
 			if ( ev != NULL && ei != NULL ) {
-				const float eLum = 0.2126f * mat.emissiveColor[ 0 ] + 0.7152f * mat.emissiveColor[ 1 ] + 0.0722f * mat.emissiveColor[ 2 ];
+				const float eLum = 0.2126f * matRef.emissiveColor[ 0 ] + 0.7152f * matRef.emissiveColor[ 1 ] + 0.0722f * matRef.emissiveColor[ 2 ];
 				if ( eLum > 0.02f ) {
 					auto xform = [&]( const idVec3 &p ) -> idVec3 {
 						return idVec3(
@@ -1807,11 +1990,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 						// Rule 6 double-counting guard: attenuate indirect emission when
 						// an authored point/projected light already sits right next to this fixture.
 						float doubleCountAtten = 1.0f;
-						for ( size_t li = 0; li < lights.size(); ++li ) {
-							const uint32_t lf = FloatToBits( lights[ li ].colorFlags[ 3 ] );
-							if ( ( lf & ( RT_LIGHT_AMBIENT | RT_LIGHT_PARALLEL ) ) != 0u ) continue;
-							const idVec3 lOrg( lights[ li ].originRadius[ 0 ], lights[ li ].originRadius[ 1 ], lights[ li ].originRadius[ 2 ] );
-							if ( ( centroid - lOrg ).LengthSqr() < 48.0f * 48.0f ) {
+						for ( size_t li = 0; li < directLightOrigins.size(); ++li ) {
+							if ( ( centroid - directLightOrigins[ li ] ).LengthSqr() < 48.0f * 48.0f ) {
 								doubleCountAtten = 0.25f;
 								break;
 							}
@@ -1821,11 +2001,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 						et.v0Area[ 0 ] = w0.x; et.v0Area[ 1 ] = w0.y; et.v0Area[ 2 ] = w0.z; et.v0Area[ 3 ] = area;
 						et.v1Weight[ 0 ] = w1.x; et.v1Weight[ 1 ] = w1.y; et.v1Weight[ 2 ] = w1.z; et.v1Weight[ 3 ] = area * eLum * doubleCountAtten;
 						et.v2Cdf[ 0 ] = w2.x; et.v2Cdf[ 1 ] = w2.y; et.v2Cdf[ 2 ] = w2.z; et.v2Cdf[ 3 ] = 0.0f;
-						et.radiance[ 0 ] = mat.emissiveColor[ 0 ] * doubleCountAtten;
-						et.radiance[ 1 ] = mat.emissiveColor[ 1 ] * doubleCountAtten;
-						et.radiance[ 2 ] = mat.emissiveColor[ 2 ] * doubleCountAtten;
+						et.radiance[ 0 ] = matRef.emissiveColor[ 0 ] * doubleCountAtten;
+						et.radiance[ 1 ] = matRef.emissiveColor[ 1 ] * doubleCountAtten;
+						et.radiance[ 2 ] = matRef.emissiveColor[ 2 ] * doubleCountAtten;
 						et.radiance[ 3 ] = BitsToFloat( instIdx );
 						emissiveTris.push_back( et );
+						emissivePrimIds.push_back( static_cast<uint32_t>( t / 3 ) );
 					}
 				}
 			}
@@ -1862,13 +2043,16 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		}
 	}
 
+	vkRT.dynamicBlasUsed[ slot ] = dynBlasCount;
+
 	if ( tlasInstances.empty() ) {
+		VK_RT_FlushBindlessUpdates( slot );
 		return false;
 	}
 
 	// 3. Copy newly staged static vertices & indices to device-local static pools and build their BLASes
 	if ( !vertCopies.empty() || !indexCopies.empty() ) {
-		vmaFlushAllocation( vkCtx.allocator, vkRT.stagingRings[ slot ].allocation, 0, vkRT.stagingCursor[ slot ] );
+		VK_RT_FlushBuffer( vkRT.stagingRings[ slot ], 0, vkRT.stagingCursor[ slot ] );
 		if ( !vertCopies.empty() ) {
 			vkCmdCopyBuffer( cmd, vkRT.stagingRings[ slot ].buffer, vkRT.staticVertPool.buffer,
 					static_cast<uint32_t>( vertCopies.size() ), vertCopies.data() );
@@ -1894,6 +2078,21 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		const uint32_t compactCap = RT_MAX_COMPACT_QUERIES;
 		vkCmdResetQueryPool( cmd, vkRT.compactQueryPools[ slot ], 0, compactCap );
 		vkRT.compactPendingCount[ slot ] = 0;
+
+		// Batch static BLAS builds into minimal vkCmdBuildAccelerationStructuresKHR calls
+		VkAccelerationStructureGeometryKHR batchGeoms[ RT_MAX_NEW_STATIC_PER_FRAME ];
+		VkAccelerationStructureBuildGeometryInfoKHR batchBgis[ RT_MAX_NEW_STATIC_PER_FRAME ];
+		VkAccelerationStructureBuildRangeInfoKHR batchRanges[ RT_MAX_NEW_STATIC_PER_FRAME ];
+		const VkAccelerationStructureBuildRangeInfoKHR *batchRangePtrs[ RT_MAX_NEW_STATIC_PER_FRAME ];
+		uint32_t batchCount = 0;
+
+		auto flushStaticBatch = [&]() {
+			if ( batchCount == 0 ) {
+				return;
+			}
+			vkCmdBuildAccelerationStructuresKHR( cmd, batchCount, batchBgis, batchRangePtrs );
+			batchCount = 0;
+		};
 
 		for ( size_t bi = 0; bi < newStaticBuilds.size(); ++bi ) {
 			vkRTStaticBlasEntry_t *entry = newStaticBuilds[ bi ];
@@ -1928,6 +2127,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 			scratchCursor = AlignUp( scratchCursor, vkCtx.rtMinScratchAlignment );
 			if ( scratchCursor + sizes.buildScratchSize > vkRT.scratchBuf.size ) {
+				flushStaticBatch();
 				VkMemoryBarrier2 mb = {};
 				mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 				mb.srcStageMask = VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
@@ -1966,15 +2166,20 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			dai.accelerationStructure = entry->blas;
 			entry->blasAddress = vkGetAccelerationStructureDeviceAddressKHR( vkCtx.device, &dai );
 
+			const uint32_t k = batchCount++;
+			batchGeoms[ k ] = geom;
+			bgi.pGeometries = &batchGeoms[ k ];
 			bgi.dstAccelerationStructure = entry->blas;
 			bgi.scratchData.deviceAddress = vkRT.scratchBuf.address + scratchCursor;
+			batchBgis[ k ] = bgi;
 			scratchCursor += sizes.buildScratchSize;
 
 			VkAccelerationStructureBuildRangeInfoKHR range = {};
 			range.primitiveCount = primCount;
-			const VkAccelerationStructureBuildRangeInfoKHR *pRange = &range;
-			vkCmdBuildAccelerationStructuresKHR( cmd, 1, &bgi, &pRange );
+			batchRanges[ k ] = range;
+			batchRangePtrs[ k ] = &batchRanges[ k ];
 		}
+		flushStaticBatch();
 
 		// Barrier before writing compacted sizes
 		VkMemoryBarrier2 postBuild = {};
@@ -1989,18 +2194,23 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		dep.pMemoryBarriers = &postBuild;
 		vkCmdPipelineBarrier2( cmd, &dep );
 
+		VkAccelerationStructureKHR compactHandles[ RT_MAX_COMPACT_QUERIES ];
+		uint32_t compactBatch = 0;
 		for ( vkRTStaticBlasEntry_t *entry : newStaticBuilds ) {
 			if ( entry->blas != VK_NULL_HANDLE && vkRT.compactPendingCount[ slot ] < compactCap ) {
 				const uint32_t qSlot = vkRT.compactPendingCount[ slot ]++;
-				vkCmdWriteAccelerationStructuresPropertiesKHR(
-					cmd, 1, &entry->blas,
-					VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
-					vkRT.compactQueryPools[ slot ], qSlot );
+				compactHandles[ compactBatch++ ] = entry->blas;
 				entry->compactPending = true;
 				entry->compactQuerySlot = qSlot;
 				entry->compactFrameSlot = slot;
 				vkRT.compactPendingEntries[ slot ][ qSlot ] = entry;
 			}
+		}
+		if ( compactBatch > 0 ) {
+			vkCmdWriteAccelerationStructuresPropertiesKHR(
+				cmd, compactBatch, compactHandles,
+				VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR,
+				vkRT.compactQueryPools[ slot ], 0 );
 		}
 	}
 
@@ -2022,10 +2232,11 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	}
 	tlasInstances.resize( validCount );
 	if ( tlasInstances.empty() ) {
+		VK_RT_FlushBindlessUpdates( slot );
 		return false;
 	}
 
-	// Normalize emissive triangle prefix CDF
+	// Normalize emissive triangle prefix CDF, then pack primId into v1Weight[3] for GPU textured emission sampling
 	if ( !emissiveTris.empty() ) {
 		double totalW = 0.0;
 		for ( const auto &et : emissiveTris ) {
@@ -2035,34 +2246,35 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		for ( size_t i = 0; i < emissiveTris.size(); ++i ) {
 			running += static_cast<double>( Max( emissiveTris[ i ].v1Weight[ 3 ], 1e-6f ) );
 			emissiveTris[ i ].v2Cdf[ 3 ] = ( i + 1 == emissiveTris.size() ) ? 1.0f : static_cast<float>( running / totalW );
+			emissiveTris[ i ].v1Weight[ 3 ] = BitsToFloat( emissivePrimIds[ i ] );
 		}
 	}
 
 	// 4. Upload per-frame tables & TLAS instance buffer
 	memcpy( vkRT.instanceBufs[ slot ].mapped, instances.data(), instances.size() * sizeof( vkRTInstanceDesc_t ) );
-	vmaFlushAllocation( vkCtx.allocator, vkRT.instanceBufs[ slot ].allocation, 0, instances.size() * sizeof( vkRTInstanceDesc_t ) );
+	VK_RT_FlushBuffer( vkRT.instanceBufs[ slot ], 0, instances.size() * sizeof( vkRTInstanceDesc_t ) );
 
 	memcpy( vkRT.materialBufs[ slot ].mapped, materials.data(), materials.size() * sizeof( vkRTMaterial_t ) );
-	vmaFlushAllocation( vkCtx.allocator, vkRT.materialBufs[ slot ].allocation, 0, materials.size() * sizeof( vkRTMaterial_t ) );
+	VK_RT_FlushBuffer( vkRT.materialBufs[ slot ], 0, materials.size() * sizeof( vkRTMaterial_t ) );
 
 	if ( !lights.empty() ) {
 		memcpy( vkRT.lightBufs[ slot ].mapped, lights.data(), lights.size() * sizeof( vkRTLight_t ) );
-		vmaFlushAllocation( vkCtx.allocator, vkRT.lightBufs[ slot ].allocation, 0, lights.size() * sizeof( vkRTLight_t ) );
+		VK_RT_FlushBuffer( vkRT.lightBufs[ slot ], 0, lights.size() * sizeof( vkRTLight_t ) );
 	}
 	if ( !emissiveTris.empty() ) {
 		memcpy( vkRT.emissiveBufs[ slot ].mapped, emissiveTris.data(), emissiveTris.size() * sizeof( vkRTEmissiveTri_t ) );
-		vmaFlushAllocation( vkCtx.allocator, vkRT.emissiveBufs[ slot ].allocation, 0, emissiveTris.size() * sizeof( vkRTEmissiveTri_t ) );
+		VK_RT_FlushBuffer( vkRT.emissiveBufs[ slot ], 0, emissiveTris.size() * sizeof( vkRTEmissiveTri_t ) );
 	}
 	if ( vkRT.dynVertCursor[ slot ] > 0 ) {
-		vmaFlushAllocation( vkCtx.allocator, vkRT.dynVertBufs[ slot ].allocation, 0, vkRT.dynVertCursor[ slot ] );
+		VK_RT_FlushBuffer( vkRT.dynVertBufs[ slot ], 0, vkRT.dynVertCursor[ slot ] );
 	}
 	if ( vkRT.dynIndexCursor[ slot ] > 0 ) {
-		vmaFlushAllocation( vkCtx.allocator, vkRT.dynIndexBufs[ slot ].allocation, 0, vkRT.dynIndexCursor[ slot ] );
+		VK_RT_FlushBuffer( vkRT.dynIndexBufs[ slot ], 0, vkRT.dynIndexCursor[ slot ] );
 	}
 
 	const VkDeviceSize tlasInstBytes = tlasInstances.size() * sizeof( VkAccelerationStructureInstanceKHR );
 	memcpy( vkRT.tlasInstanceBufs[ slot ].mapped, tlasInstances.data(), tlasInstBytes );
-	vmaFlushAllocation( vkCtx.allocator, vkRT.tlasInstanceBufs[ slot ].allocation, 0, tlasInstBytes );
+	VK_RT_FlushBuffer( vkRT.tlasInstanceBufs[ slot ], 0, tlasInstBytes );
 
 	// Barrier: all BLAS builds + host writes visible before TLAS build
 	{
@@ -2102,6 +2314,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			&tlasBgi, &instCount, &tlasSizes );
 
 	if ( tlasSizes.buildScratchSize > vkRT.scratchBuf.size ) {
+		VK_RT_FlushBindlessUpdates( slot );
 		VK_RT_LatchFault( "TLAS scratch requirement exceeds scratch buffer" );
 		return false;
 	}
@@ -2110,10 +2323,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 			vkRT.tlasBytes -= vkRT.tlasBufs[ slot ].size;
 			VK_RT_DeferDestroyAS( slot, vkRT.tlas[ slot ], vkRT.tlasBufs[ slot ] );
 			vkRT.tlas[ slot ] = VK_NULL_HANDLE;
+			vkRT.lastBoundTlas[ slot ] = VK_NULL_HANDLE;
 		}
 		const VkDeviceSize allocSize = AlignUp( tlasSizes.accelerationStructureSize * 2, 4096 );
 		if ( !VK_RT_CreateBuffer( vkRT.tlasBufs[ slot ], allocSize,
 				VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR, false, true ) ) {
+			VK_RT_FlushBindlessUpdates( slot );
 			VK_RT_LatchFault( "failed to allocate TLAS storage buffer" );
 			return false;
 		}
@@ -2124,6 +2339,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		asci.type = VK_ACCELERATION_STRUCTURE_TYPE_TOP_LEVEL_KHR;
 		if ( vkCreateAccelerationStructureKHR( vkCtx.device, &asci, NULL, &vkRT.tlas[ slot ] ) != VK_SUCCESS ) {
 			VK_RT_DestroyBuffer( vkRT.tlasBufs[ slot ] );
+			VK_RT_FlushBindlessUpdates( slot );
 			VK_RT_LatchFault( "failed to create TLAS" );
 			return false;
 		}
@@ -2137,20 +2353,24 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const VkAccelerationStructureBuildRangeInfoKHR *pTlasRange = &tlasRange;
 	vkCmdBuildAccelerationStructuresKHR( cmd, 1, &tlasBgi, &pTlasRange );
 
-	// Update TLAS descriptor binding 0 for this slot
-	VkWriteDescriptorSetAccelerationStructureKHR asWrite = {};
-	asWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR;
-	asWrite.accelerationStructureCount = 1;
-	asWrite.pAccelerationStructures = &vkRT.tlas[ slot ];
+	// Flush all batched bindless texture writes in one call and update TLAS descriptor only on handle change
+	VK_RT_FlushBindlessUpdates( slot );
+	if ( vkRT.lastBoundTlas[ slot ] != vkRT.tlas[ slot ] ) {
+		VkWriteDescriptorSetAccelerationStructureKHR asWrite = {};
+		asWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR;
+		asWrite.accelerationStructureCount = 1;
+		asWrite.pAccelerationStructures = &vkRT.tlas[ slot ];
 
-	VkWriteDescriptorSet tlasDescWrite = {};
-	tlasDescWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-	tlasDescWrite.pNext = &asWrite;
-	tlasDescWrite.dstSet = vkRT.sceneSets[ slot ];
-	tlasDescWrite.dstBinding = 0;
-	tlasDescWrite.descriptorCount = 1;
-	tlasDescWrite.descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
-	vkUpdateDescriptorSets( vkCtx.device, 1, &tlasDescWrite, 0, NULL );
+		VkWriteDescriptorSet tlasDescWrite = {};
+		tlasDescWrite.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+		tlasDescWrite.pNext = &asWrite;
+		tlasDescWrite.dstSet = vkRT.sceneSets[ slot ];
+		tlasDescWrite.dstBinding = 0;
+		tlasDescWrite.descriptorCount = 1;
+		tlasDescWrite.descriptorType = VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR;
+		vkUpdateDescriptorSets( vkCtx.device, 1, &tlasDescWrite, 0, NULL );
+		vkRT.lastBoundTlas[ slot ] = vkRT.tlas[ slot ];
+	}
 
 	VK_RT_UpdateSkyCubeDescriptor( sceneSet != NULL ? sceneSet->skyCubeImage : NULL );
 
@@ -2214,9 +2434,7 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	fp.viewportInfo[ 1 ] = vpH;
 	// Always advance per-frame RNG deterministically via frameCounter (starts at 0 and
 	// increments by 1 per frame) so SVGF & ReSTIR-DI converge cleanly even in deterministic mode.
-	fp.viewportInfo[ 2 ] = r_rtDeterministic.GetBool()
-		? static_cast<uint32_t>( vkRT.frameCounter )
-		: static_cast<uint32_t>( vkRT.frameCounter );
+	fp.viewportInfo[ 2 ] = static_cast<uint32_t>( vkRT.frameCounter );
 	fp.viewportInfo[ 3 ] = vkRT.accumFrame;
 
 	uint32_t frameFlags = 0u;
@@ -2231,7 +2449,8 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( r_rtAO.GetBool() ) frameFlags |= RT_FLAG_AO;
 	if ( r_rtReflections.GetBool() ) frameFlags |= RT_FLAG_REFLECTIONS;
 
-	fp.counts[ 0 ] = static_cast<uint32_t>( lights.size() );
+	// Pack direct light count in low 16 bits, total light count (direct + ambient) in high 16 bits.
+	fp.counts[ 0 ] = ( numDirectLights & 0xFFFFu ) | ( ( numTotalLights & 0xFFFFu ) << 16u );
 	fp.counts[ 1 ] = static_cast<uint32_t>( emissiveTris.size() );
 	fp.counts[ 2 ] = static_cast<uint32_t>( instances.size() );
 	fp.counts[ 3 ] = frameFlags;
@@ -2270,12 +2489,12 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	fp.vpRect[ 3 ] = static_cast<float>( vpH );
 
 	memcpy( vkRT.frameUboBufs[ slot ].mapped, &fp, sizeof( fp ) );
-	vmaFlushAllocation( vkCtx.allocator, vkRT.frameUboBufs[ slot ].allocation, 0, sizeof( fp ) );
+	VK_RT_FlushBuffer( vkRT.frameUboBufs[ slot ], 0, sizeof( fp ) );
 	vkRT.lastFrameParams = fp;
 
 	vkRT.lastInstanceCount = instCount;
 	vkRT.lastMaterialCount = static_cast<uint32_t>( materials.size() );
-	vkRT.lastLightCount = static_cast<uint32_t>( lights.size() );
+	vkRT.lastLightCount = numTotalLights;
 	vkRT.lastEmissiveTriCount = static_cast<uint32_t>( emissiveTris.size() );
 	vkRT.lastStaticBlasCount = static_cast<uint32_t>( vkRT.staticBlasMap.size() );
 	vkRT.lastDynamicBlasCount = dynBlasCount;
@@ -2319,6 +2538,14 @@ const vkRTFrameParams_t &VK_RT_GetLastFrameParams( void ) {
 
 bool VK_RT_GetViewCameraChanged( void ) {
 	return vkRT.cameraChanged;
+}
+
+void VK_RayTracing_MarkPortalSkyDrawn( void ) {
+	vkRT.portalSkyDrawnThisFrame = true;
+}
+
+bool VK_RT_ViewHasPortalSky( void ) {
+	return vkRT.portalSkyDrawnThisFrame || vkRT.viewHasPortalSky;
 }
 
 int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLight_t *vLight,
@@ -2375,7 +2602,7 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	blk.shadowBias[ 3 ] = static_cast<float>( r_rtDebug.GetInteger() );
 
 	memcpy( static_cast<byte *>( vkRT.shadowDrawUboBufs[ slot ].mapped ) + offset, &blk, sizeof( blk ) );
-	vmaFlushAllocation( vkCtx.allocator, vkRT.shadowDrawUboBufs[ slot ].allocation, offset, sizeof( blk ) );
+	VK_RT_FlushBuffer( vkRT.shadowDrawUboBufs[ slot ], offset, sizeof( blk ) );
 	return static_cast<int>( offset );
 }
 

@@ -30,30 +30,35 @@ vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
     vec3 V = -rayDir;
     vec3 direct = hit.emissive;
 
-    uint numLights = rtParams.counts.x;
-    uint maxEval = min(numLights, max(passPc.pc0.x, 12u));
-    // Evaluate nearby/strongest lights (stride through if scene has many lights)
-    uint stepSize = (numLights > maxEval && maxEval > 0u) ? ((numLights + maxEval - 1u) / maxEval) : 1u;
+    uint numDirect = RT_NumDirectLights();
+    uint numTotal = RT_NumTotalLights();
+
+    // Ambient lights live at [numDirect..numTotal-1]
+    for (uint li = numDirect; li < numTotal; ++li) {
+        RTLight L = rtLights.lights[li];
+        vec3 ld;
+        float dist;
+        vec3 radiance = RT_EvalIdTech4Light(L, hit.worldPos, ld, dist);
+        if (RT_Luma(radiance) > 1e-4) {
+            direct += hit.albedo * radiance;
+        }
+    }
+
+    // Direct lights live at [0..numDirect-1]
+    uint maxEval = min(numDirect, max(passPc.pc0.x, 12u));
+    uint stepSize = (numDirect > maxEval && maxEval > 0u) ? ((numDirect + maxEval - 1u) / maxEval) : 1u;
     uint offset = (stepSize > 1u) ? (RT_PCGHash(rng) % stepSize) : 0u;
     float weightScale = float(stepSize);
 
-    for (uint li = offset; li < numLights; li += stepSize) {
+    for (uint li = offset; li < numDirect; li += stepSize) {
         RTLight L = rtLights.lights[li];
         vec3 lightDir;
         float lightDist;
-        vec3 radiance = RT_EvalIdTech4Light(L, hit.worldPos, lightDir, lightDist);
+        vec3 radiance = RT_EvalIdTech4LightDirect(L, hit.worldPos, hit.shadingNormal, lightDir, lightDist);
         if (RT_Luma(radiance) <= 1e-4) {
             continue;
         }
         uint lFlags = floatBitsToUint(L.colorFlags.w);
-        if ((lFlags & RT_LIGHT_AMBIENT) != 0u) {
-            direct += hit.albedo * radiance * weightScale;
-            continue;
-        }
-        float ndotl = max(dot(hit.shadingNormal, lightDir), 0.0);
-        if (ndotl <= 1e-4) {
-            continue;
-        }
         float vis = 1.0;
         if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
             uint exEnt = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? hit.entityId : 0xFFFFu;
@@ -124,7 +129,7 @@ void main() {
     roughFade *= roughFade;
     float reflWeight = (glassOrWater ? 1.0 : roughFade * (0.35 + 0.65 * metallic)) * passPc.pc1.z;
 
-    vec3 origin = worldPos + geoN * max(passPc.pc1.w, 0.35);
+    vec3 origin = worldPos + geoN * max(passPc.pc1.w, 0.35) + V * 0.15;
     float maxDist = max(passPc.pc1.y, 2048.0);
     uint hitInst, hitPrim;
     vec2 hitBary;

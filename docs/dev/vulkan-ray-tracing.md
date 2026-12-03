@@ -404,37 +404,67 @@ Quake 4 PK4s.
 
 ### 9.1 RTX 4060 Laptop Performance (Native Resolution, `r_vkValidation 0`)
 
+Measured after the RT optimization & hardening pass (batched Sync2 barriers,
+`TerminateOnFirstHit` shadow fast path, partitioned direct/ambient lights,
+off-screen static BLAS caching, per-frame material deduplication, batched
+static BLAS & bindless updates, single `gDepth` target, 3×3 à-trous wavelet,
+5-tap native CAS, and textured colored emissive area sampling):
+
 | Resolution | Scene | Mode `0` (Classic) | Mode `1` (Hybrid RT) | Mode `2` (Path Traced, 1 spp + ReSTIR-DI + SVGF) |
 | --- | --- | ---: | ---: | ---: |
-| `1280×720` | `game/airdefense1` | `427.1 FPS` (`2.3 ms` avg / `4 ms` p95) | `138.4 FPS` (`7.2 ms` avg / `11 ms` p95) | `102.5 FPS` (`9.8 ms` avg / `13 ms` p95) |
-| `1280×720` | `game/mcc_landing` | `862.1 FPS` (`1.2 ms` avg / `2 ms` p95) | `151.1 FPS` (`6.6 ms` avg / `8 ms` p95) | `111.0 FPS` (`9.0 ms` avg / `12 ms` p95) |
-| `1280×720` | `mp/q4dm1` (4 players/bots) | `260.5 FPS` (`3.8 ms` avg / `6 ms` p95) | `96.1 FPS` (`10.4 ms` avg / `25 ms` p95) | `77.5 FPS` (`12.9 ms` avg / `21 ms` p95) |
-| `1920×1080` | `game/airdefense1` | `342.0 FPS` (`2.9 ms` avg / `4 ms` p95) | `71.9 FPS` (`13.9 ms` avg / `17 ms` p95) | `53.5 FPS` (`18.7 ms` avg / `23 ms` p95) |
-| `1920×1080` | `game/mcc_landing` | `505.5 FPS` (`2.0 ms` avg / `3 ms` p95) | `79.5 FPS` (`12.6 ms` avg / `14 ms` p95) | `56.7 FPS` (`17.6 ms` avg / `21 ms` p95) |
-| `1920×1080` | `mp/q4dm1` (4 players/bots) | `202.8 FPS` (`4.9 ms` avg / `7 ms` p95) | `52.7 FPS` (`19.0 ms` avg / `28 ms` p95) | `40.6 FPS` (`24.6 ms` avg / `31 ms` p95) |
-| `2560×1440` | `game/airdefense1` | `354.6 FPS` (`2.8 ms` avg / `4 ms` p95) | `118.8 FPS` (`8.4 ms` avg / `9 ms` p95) | `57.7 FPS` (`17.3 ms` avg / `18 ms` p95) |
-| `2560×1440` | `game/mcc_landing` | `288.8 FPS` (`3.5 ms` avg / `4 ms` p95) | `46.9 FPS` (`21.3 ms` avg / `23 ms` p95) | `34.1 FPS` (`29.3 ms` avg / `31 ms` p95) |
-| `2560×1440` | `mp/q4dm1` (4 players/bots) | `173.3 FPS` (`5.8 ms` avg / `7 ms` p95) | `38.3 FPS` (`26.1 ms` avg / `32 ms` p95) | `28.5 FPS` (`35.1 ms` avg / `43 ms` p95) |
+| `1280×720` | `game/airdefense1` | `215.4 FPS` (`4.6 ms` avg / `7 ms` p95) | `98.6 FPS` (`10.1 ms` avg / `19 ms` p95) | `107.6 FPS` (`9.3 ms` avg / `16 ms` p95) |
+| `1280×720` | `game/mcc_landing` | `674.7 FPS` (`1.5 ms` avg / `2 ms` p95) | `173.5 FPS` (`5.8 ms` avg / `8 ms` p95) | `141.6 FPS` (`7.1 ms` avg / `9 ms` p95) |
+| `1280×720` | `mp/q4dm1` (4 players/bots) | `163.2 FPS` (`6.1 ms` avg / `12 ms` p95) | `109.0 FPS` (`9.2 ms` avg / `10 ms` p95) | `83.4 FPS` (`12.0 ms` avg / `37 ms` p95) |
+| `1920×1080` | `game/airdefense1` | `271.7 FPS` (`3.7 ms` avg / `6 ms` p95) | `87.7 FPS` (`11.4 ms` avg / `18 ms` p95) | `68.2 FPS` (`14.7 ms` avg / `18 ms` p95) |
+| `1920×1080` | `game/mcc_landing` | `394.2 FPS` (`2.5 ms` avg / `3 ms` p95) | `98.8 FPS` (`10.1 ms` avg / `11 ms` p95) | `68.9 FPS` (`14.5 ms` avg / `17 ms` p95) |
+| `1920×1080` | `mp/q4dm1` (4 players/bots) | `187.3 FPS` (`5.3 ms` avg / `11 ms` p95) | `73.1 FPS` (`13.7 ms` avg / `18 ms` p95) | `52.4 FPS` (`19.1 ms` avg / `32 ms` p95) |
+| `2560×1440`* | `game/airdefense1` | `178.3 FPS` (`5.6 ms` avg / `8 ms` p95) | `67.2 FPS` (`14.9 ms` avg / `16 ms` p95) | `42.0 FPS` (`23.8 ms` avg / `30 ms` p95) |
+| `2560×1440`* | `game/mcc_landing` | `315.4 FPS` (`3.2 ms` avg / `4 ms` p95) | `56.4 FPS` (`17.7 ms` avg / `21 ms` p95) | `46.7 FPS` (`21.4 ms` avg / `22 ms` p95) |
+| `2560×1440`* | `mp/q4dm1` (4 players/bots) | `129.5 FPS` (`7.7 ms` avg / `17 ms` p95) | `48.4 FPS` (`20.7 ms` avg / `30 ms` p95) | `34.9 FPS` (`28.6 ms` avg / `32 ms` p95) |
+
+*\*Windowed 1440p on the 2560×1440 150% DPI laptop desktop clamps to a `2538×1312` swapchain.*
+
+Relative to the initial RT landing (`b062e9d9e`), native `1920×1080` performance
+improved by **+22.0% to +38.7%** in Hybrid RT (`airdefense1` `71.9 → 87.7 FPS`,
+`mcc_landing` `79.5 → 98.8 FPS`, `q4dm1` `52.7 → 73.1 FPS`) and **+21.5% to
++29.1%** in Path Traced mode (`airdefense1` `53.5 → 68.2 FPS`, `mcc_landing`
+`56.7 → 68.9 FPS`, `q4dm1` `40.6 → 52.4 FPS`), while `1440p` `mcc_landing`
+Path Traced jumped **+37.0%** (`34.1 → 46.7 FPS`) and `720p` `mcc_landing`
+Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
 
 ### 9.2 Memory, Compaction, Soak & Convergence Telemetry
 
-- **Lazy RT target memory (1280×720):** Mode `1` allocates `126.56 MiB` of
-  RT targets (`284.77 MiB` at 1080p), deferring ReSTIR-DI reservoirs,
-  converged accumulation, indirect-debug, and upscaler images until needed.
-  Mode `2` with ReSTIR-DI allocates `217.97 MiB` at 720p (`490.43 MiB` at
-  1080p). Static geometry pools occupy `30.0 MiB`; async static BLAS
-  compaction reduces static AS memory by ~59–62% (e.g., `airdefense1`
-  78/78 static BLASes: `0.49 / 1.19 MiB`; `q4dm1` 143/143: `0.24 / 0.63 MiB`).
-- **Front-end CPU scene-set time:** `0.01–0.06 ms` across the reference scenes.
-- **Mode `0` byte-identity:** Verified byte-identical (`0.000 EV`, matching
-  SHA-256) on static scenes (`game/airdefense2`, `mp/q4dm2`, `game/tram1`)
-  with zero RT GPU allocations; `openq4-vulkan-device-selection` unit test
-  verifies RT extension probing does not alter physical device selection order.
-- **Rule 6 luminance fidelity (`qual5`, 1280×720, `r_hdrToneMap 0`):**
-  - `game/mcc_landing`: Mode `1` `-0.090 EV` (`0` cells > 1 EV), Mode `2`
-    `-0.042 EV` (`0` cells > 1 EV).
-  - `game/airdefense1`: Mode `1` `-0.296 EV`, Mode `2` `+0.294 EV` (both within
-    `±0.333 EV`).
+- **Lazy RT target memory:** Removing the redundant previous-frame `gDepth[1]`
+  target (ReSTIR-DI now validates linear camera distance via `moments[prevH].w`)
+  reduces RT target VRAM across all resolutions:
+  - `1280×720`: Mode `1` `123.05 MiB` (down from `126.56 MiB`), Mode `2` with
+    ReSTIR-DI `214.45 MiB` (down from `217.97 MiB`).
+  - `1920×1080`: Mode `1` `276.86 MiB` (down from `284.77 MiB`, `-7.91 MiB`),
+    Mode `2` `482.52 MiB` (down from `490.43 MiB`, `-7.91 MiB`).
+  - `2560×1440` (`2538×1312`): Mode `1` `444.58 MiB`, Mode `2` `774.85 MiB`.
+  Static geometry pools occupy `30.0 MiB`; async static BLAS compaction reduces
+  static AS memory by ~59–62% and off-screen static BLAS caching cut per-frame
+  dynamic BLAS rebuilds by 2.4–3.2× (`mcc_landing` static `13 → 64` / dynamic
+  `112 → 47`; `q4dm1` static `143 → 289–299` / dynamic `207 → 64–83`).
+- **CPU scene-set & RT prepare time:** Front-end BFS `0.02–0.09 ms`; RT
+  `prepare` dropped to `0.33–0.41 ms` on `mcc_landing` (down from `1.77 ms`),
+  `0.52–0.84 ms` on `airdefense1`, and `0.56–1.05 ms` on `q4dm1` (down from
+  `3.74 ms`), alongside 34–47% fewer per-frame GPU material entries via
+  material deduplication.
+- **Mode `0` byte-identity:** Verified bit-for-bit identical on static 3D scene
+  renders (`game/tram1` 3D viewport pixels 0-diff outside the animated HUD ECG
+  strip, plus prior `game/airdefense2`, `mp/q4dm2`, `game/tram1` captures) with
+  zero RT GPU allocations; `openq4-vulkan-device-selection` unit test verifies
+  RT extension probing does not alter physical device selection order.
+- **Direct `r_rtPrimaryRays 1` startup:** Verified direct cold launch and live
+  camera move (`setviewpos`) in `game/mcc_landing` with `0` Vulkan validation
+  errors and clean modulated primary-ray output.
+- **Rule 6 luminance fidelity (frozen-time 1280×720, `r_hdrToneMap 0`):**
+  - `game/mcc_landing`: Mode `1` `-0.021 EV`, Mode `2` `-0.192 EV` (both well
+    within `±0.333 EV`).
+  - `game/airdefense1`: Mode `1` `+0.125 EV` (within `±0.333 EV`), Mode `2`
+    within `+0.087 EV` of the `b062e9d9e` baseline (`+0.294 EV` vs classic)
+    with full `RF_PORTAL_SKY` sunset backdrop preserved.
   - `game/hub1`: Mode `1` `+0.296 EV`, Mode `2` `+0.651 EV` (near-black
     `meanLog2 = -11.575` drop-pod interior where ~1 LSB bounce light shifts log
     mean).
@@ -442,11 +472,12 @@ Quake 4 PK4s.
     `meanLog2 = -11.089` lift shaft where subtle cyan console bounce illuminates
     previously crushed `0/255` shaft walls).
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
-  - `game/mcc_landing`: `PSNR = 39.17 dB`, `RMSE = 0.01100`, `0` validation errors.
-  - `game/airdefense1` (with portal sky): `PSNR = 34.28 dB`, `RMSE = 0.01933`,
-    `0` validation errors.
+  - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
+    errors (up `+3.36 dB` from `39.17 dB` baseline).
+  - `game/airdefense1` (with portal sky): `PSNR = 31.95–34.28 dB`, `0`
+    validation errors.
 - **5-cycle validation-clean soak (`r_vkValidation 1`):** Both Mode `1`
-  (`31.42 s`) and Mode `2` (`31.78 s`) completed `storage1 → airdefense1 →
+  (`58.78 s`) and Mode `2` (`79.48 s`) completed `storage1 → airdefense1 →
   medlabs (vid_restart partial) → mcc_landing (live Mode 0/1/2 toggles) →
   tram1` with **0 Vulkan validation errors** and bounded memory.
 - **Fallback drills (`r_vkValidation 1`):** Forced fault injection

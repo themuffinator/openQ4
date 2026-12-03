@@ -110,10 +110,8 @@ void main() {
         } else if (refAccum) {
             finalLinear = imageLoad(accumBuffer, ivec2(pix)).rgb;
         } else if (primaryRays) {
-            // Primary rays mode: denDiff/denSpec already contain traced primary scene
-            finalLinear = hasSurface
-                ? (albedoMetal.rgb * denDiff.rgb + denSpec.rgb + emissiveFlags.rgb)
-                : denSpec.rgb;
+            // Primary rays mode: denDiff carries modulated primary diffuse+emissive, denSpec carries specular+sky
+            finalLinear = denDiff.rgb + denSpec.rgb;
         } else {
             // Demodulated path-traced remodulation
             finalLinear = albedoMetal.rgb * denDiff.rgb + denSpec.rgb + emissiveFlags.rgb;

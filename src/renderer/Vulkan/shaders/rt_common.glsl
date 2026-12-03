@@ -92,7 +92,7 @@ struct RTLight {
 
 struct RTEmissiveTri {
     vec4 v0Area;     // xyz = world v0, w = area
-    vec4 v1Weight;   // xyz = world v1, w = sampling weight
+    vec4 v1Weight;   // xyz = world v1, w = uintBitsToFloat(primId)
     vec4 v2Cdf;      // xyz = world v2, w = prefix CDF (0..1)
     vec4 radiance;   // rgb = calibrated indirect radiance, w = uintBitsToFloat(instIdx)
 };
@@ -146,6 +146,16 @@ const uint RT_FLAG_HAS_MOTION     = 1u << 8u;
 const uint RT_FLAG_SHADOWS        = 1u << 9u;
 const uint RT_FLAG_AO             = 1u << 10u;
 const uint RT_FLAG_REFLECTIONS    = 1u << 11u;
+
+// Light count helpers: low 16 bits = direct lights [0..numDirect-1],
+// high 16 bits = total lights (direct + ambient [numDirect..numTotal-1]).
+uint RT_NumDirectLights() {
+    return rtParams.counts.x & 0xFFFFu;
+}
+
+uint RT_NumTotalLights() {
+    return rtParams.counts.x >> 16u;
+}
 
 // ---------------------------------------------------------------------------
 // Fast deterministic RNG & color/space conversions
@@ -342,9 +352,19 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
     if (dot(worldN, geoN) < 0.0) {
         worldN = -worldN;
     }
-    vec3 worldT = RT_SafeNormalize(RT_TransformDir(inst, localTan));
-    worldT = RT_SafeNormalize(worldT - worldN * dot(worldT, worldN));
-    vec3 worldB = cross(worldN, worldT) * tanSign;
+    vec3 rawTan = RT_TransformDir(inst, localTan);
+    bool validTangent = dot(rawTan, rawTan) > 1e-8;
+    vec3 worldT = vec3(1.0, 0.0, 0.0);
+    vec3 worldB = vec3(0.0, 1.0, 0.0);
+    if (validTangent) {
+        vec3 orthT = rawTan - worldN * dot(rawTan, worldN);
+        if (dot(orthT, orthT) > 1e-8) {
+            worldT = orthT * inversesqrt(dot(orthT, orthT));
+            worldB = cross(worldN, worldT) * tanSign;
+        } else {
+            validTangent = false;
+        }
+    }
 
     vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
                    v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
@@ -353,7 +373,7 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
 
     uint matFlags = floatBitsToUint(mat.uvMatrixS.w);
     vec3 shadingN = worldN;
-    if (mat.texIndices.y != RT_TEX_INVALID) {
+    if (validTangent && mat.texIndices.y != RT_TEX_INVALID) {
         vec4 bs = RT_SampleBindless(mat.texIndices.y, bumpUV, mipLod);
         vec3 tn = RT_DecodeNormalSample(bs, matFlags);
         shadingN = RT_SafeNormalize(worldT * tn.x + worldB * tn.y + worldN * tn.z);
@@ -362,8 +382,10 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
         }
     }
 
-    vec4 diffSample = RT_SampleBindless(mat.texIndices.x, diffUV, mipLod);
-    vec3 albedo = RT_SRGBToLinear(diffSample.rgb * mat.diffuseColor.rgb);
+    vec3 diffRgb = (mat.texIndices.x != RT_TEX_INVALID)
+        ? RT_SampleBindless(mat.texIndices.x, diffUV, mipLod).rgb
+        : vec3(1.0);
+    vec3 albedo = RT_SRGBToLinear(diffRgb * mat.diffuseColor.rgb);
 
     float roughness = clamp(mat.specularColor.a, 0.045, 1.0);
     float metallic = clamp(mat.emissiveColor.a, 0.0, 1.0);
@@ -402,10 +424,94 @@ RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, floa
 }
 
 // ---------------------------------------------------------------------------
+// Textured Emissive Triangle Radiance Sampling
+// ---------------------------------------------------------------------------
+
+vec3 RT_BarycentricsFromPoint(vec3 p, vec3 a, vec3 b, vec3 c) {
+    vec3 v0 = b - a;
+    vec3 v1 = c - a;
+    vec3 v2 = p - a;
+    float d00 = dot(v0, v0);
+    float d01 = dot(v0, v1);
+    float d11 = dot(v1, v1);
+    float d20 = dot(v2, v0);
+    float d21 = dot(v2, v1);
+    float denom = d00 * d11 - d01 * d01;
+    if (abs(denom) < 1e-8) {
+        return vec3(1.0 / 3.0);
+    }
+    float invDen = 1.0 / denom;
+    float v = clamp((d11 * d20 - d01 * d21) * invDen, 0.0, 1.0);
+    float w = clamp((d00 * d21 - d01 * d20) * invDen, 0.0, 1.0);
+    float u = max(0.0, 1.0 - v - w);
+    float sum = u + v + w;
+    return sum > 1e-5 ? vec3(u, v, w) / sum : vec3(1.0 / 3.0);
+}
+
+vec3 RT_SampleEmissiveTriRadianceBary(RTEmissiveTri tri, vec3 bary) {
+    vec3 rad = tri.radiance.rgb;
+    uint instIdx = floatBitsToUint(tri.radiance.w);
+    if (instIdx >= rtParams.counts.z) {
+        return rad;
+    }
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    if (mat.texIndices.w == RT_TEX_INVALID) {
+        return rad;
+    }
+    uint primId = floatBitsToUint(tri.v1Weight.w);
+    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
+    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
+    uint baseI = inst.geo.y + primId * 3u;
+    uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
+    uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
+    uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
+    uint baseV = inst.geo.x;
+    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
+    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
+    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    vec2 st = vec2(v0.posU.w * bary.x + v1.posU.w * bary.y + v2.posU.w * bary.z,
+                   v0.normV.w * bary.x + v1.normV.w * bary.y + v2.normV.w * bary.z);
+    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    // Sample filtered mip LOD 3.0 to capture true emissive fixture color smoothly
+    // (orange sconces, cyan consoles, red grids) without texel-level point-sample fireflies.
+    vec3 texCol = RT_SRGBToLinear(RT_SampleBindless(mat.texIndices.w, uv, 3.0).rgb);
+    return rad * texCol;
+}
+
+vec3 RT_SampleEmissiveTriRadianceAtPoint(RTEmissiveTri tri, vec3 sampleWorldPos) {
+    vec3 bary = RT_BarycentricsFromPoint(sampleWorldPos, tri.v0Area.xyz, tri.v1Weight.xyz, tri.v2Cdf.xyz);
+    return RT_SampleEmissiveTriRadianceBary(tri, bary);
+}
+
+// ---------------------------------------------------------------------------
 // Hardware ray queries (VK_KHR_ray_query) with alpha-test & self-shadow rules
 // ---------------------------------------------------------------------------
 
 float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, uint excludeEntityId, uint rayMask) {
+    if (tMax <= tMin) {
+        return 1.0;
+    }
+    // Fast path (~98% of shadow rays): no per-entity exclusion -> terminate on first opaque hit!
+    if (excludeEntityId == 0xFFFFu) {
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, rtTLAS,
+            gl_RayFlagsTerminateOnFirstHitEXT | gl_RayFlagsSkipClosestHitShaderEXT,
+            rayMask, origin, tMin, dir, tMax);
+        while (rayQueryProceedEXT(rq)) {
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+                uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+                vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+                if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                    rayQueryConfirmIntersectionEXT(rq);
+                    return 0.0;
+                }
+            }
+        }
+        return (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) ? 1.0 : 0.0;
+    }
+
     vec3 curOrigin = origin;
     float curTMin = tMin;
     float curTMax = tMax;
@@ -417,7 +523,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
         rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
         while (rayQueryProceedEXT(rq)) {
             uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
-            if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+            if (instIdx < rtParams.counts.z) {
                 uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
                 if (hitEnt == excludeEntityId) {
                     continue;
@@ -437,7 +543,7 @@ float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, ui
             return 1.0;
         }
         uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
-        if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+        if (instIdx < rtParams.counts.z) {
             uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
             if (hitEnt == excludeEntityId) {
                 float hitT = rayQueryGetIntersectionTEXT(rq, true);
@@ -500,9 +606,14 @@ vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float 
         if (s < 0.0 || s > 1.0 || t < 0.0 || t > 1.0 || f < 0.0 || f > 1.0) return vec3(0.0);
         uint projTex = floatBitsToUint(L.projTex.x);
         uint fallTex = floatBitsToUint(L.boxRadius.w);
-        vec3 cookie = RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
-        vec3 falloff = RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
-        return L.colorFlags.rgb * cookie * falloff * rtParams.calibration.z;
+        vec3 res = L.colorFlags.rgb * rtParams.calibration.z;
+        if (projTex != RT_TEX_INVALID) {
+            res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+        }
+        if (fallTex != RT_TEX_INVALID) {
+            res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
+        }
+        return res;
     }
 
     vec4 p4 = vec4(worldPos, 1.0);
@@ -532,9 +643,58 @@ vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float 
 
     uint projTex = floatBitsToUint(L.projTex.x);
     uint fallTex = floatBitsToUint(L.boxRadius.w);
-    vec3 cookie = RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
-    vec3 falloff = RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
-    return L.colorFlags.rgb * cookie * falloff;
+    vec3 res = L.colorFlags.rgb;
+    if (projTex != RT_TEX_INVALID) {
+        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+    }
+    if (fallTex != RT_TEX_INVALID) {
+        res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
+    }
+    return res;
+}
+
+// Fast direct-light evaluation: rejects lights behind surface normal N BEFORE
+// fetching bindless projection/falloff textures (~50% fewer light texture reads).
+vec3 RT_EvalIdTech4LightDirect(RTLight L, vec3 worldPos, vec3 N, out vec3 lightDir, out float lightDist) {
+    uint flags = floatBitsToUint(L.colorFlags.w);
+    vec4 p4 = vec4(worldPos, 1.0);
+    float q = dot(p4, L.lightProj2);
+    if (q <= 1e-4) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 0.0;
+        return vec3(0.0);
+    }
+    float s = dot(p4, L.lightProj0) / q;
+    float t = dot(p4, L.lightProj1) / q;
+    float f = dot(p4, L.lightProj3);
+    if (s < 0.0 || s > 1.0 || t < 0.0 || t > 1.0 || f < 0.0 || f > 1.0) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 0.0;
+        return vec3(0.0);
+    }
+
+    if ((flags & RT_LIGHT_PARALLEL) != 0u) {
+        lightDir = RT_SafeNormalize(L.originRadius.xyz);
+        lightDist = max(L.projTex.y, 4096.0);
+    } else {
+        vec3 toLight = L.originRadius.xyz - worldPos;
+        lightDist = length(toLight);
+        lightDir = lightDist > 1e-4 ? (toLight / lightDist) : vec3(0.0, 0.0, 1.0);
+    }
+    if (dot(N, lightDir) <= 1e-4) {
+        return vec3(0.0);
+    }
+
+    uint projTex = floatBitsToUint(L.projTex.x);
+    uint fallTex = floatBitsToUint(L.boxRadius.w);
+    vec3 res = L.colorFlags.rgb;
+    if (projTex != RT_TEX_INVALID) {
+        res *= RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+    }
+    if (fallTex != RT_TEX_INVALID) {
+        res *= RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
+    }
+    return res;
 }
 
 vec3 RT_SampleSky(vec3 dir) {

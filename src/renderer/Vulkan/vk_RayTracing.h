@@ -168,6 +168,7 @@ int		VK_RayTracing_ActiveMode( void );
 void	VK_RayTracing_PublishAvailabilityCVars( void );
 
 // Per-view scene, BLAS/TLAS, G-buffer, and passes
+void	VK_RayTracing_MarkPortalSkyDrawn( void );
 bool	VK_RayTracing_PrepareView( const struct viewDef_s *viewDef );
 bool	VK_RayTracing_ViewReady( const struct viewDef_s *viewDef );
 
@@ -186,10 +187,17 @@ bool	VK_RayTracing_RunPathTracedView( const struct viewDef_s *viewDef );
 // Diagnostics & memory telemetry (VK-06 / RT-02 / gfxInfo)
 void	VK_RayTracing_PrintInfo( void );
 
+// Material surface classification cache bits (shared between core & G-buffer pass)
+static const uint8_t RT_CLASS_GLASS          = 1u << 0u;
+static const uint8_t RT_CLASS_WATER          = 1u << 1u;
+static const uint8_t RT_CLASS_METAL          = 1u << 2u;
+
 // Internal pass-layer hooks shared between vk_RayTracing.cpp and vk_RayTracingPasses.cpp
 VkDescriptorSetLayout	VK_RT_GetSceneSetLayout( void );
 const vkRTFrameParams_t &VK_RT_GetLastFrameParams( void );
 bool					VK_RT_GetViewCameraChanged( void );
+bool					VK_RT_ViewHasPortalSky( void );
+uint8_t					VK_RT_ClassifyMaterial( const class idMaterial *material );
 void					VK_RT_InitPasses( void );
 void					VK_RT_ShutdownPasses( void );
 bool					VK_RT_RenderGBuffer( const struct viewDef_s *viewDef );

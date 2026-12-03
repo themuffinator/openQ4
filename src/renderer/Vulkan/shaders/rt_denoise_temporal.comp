@@ -84,7 +84,7 @@ void main() {
         float hSum = 0.0;
 
         float nThresh = max(passPc.pc1.z, 0.85);
-        float distThresh = max(linearDist * 0.12, 8.0);
+        float distThresh = max(linearDist * 0.08, 4.0);
 
         for (int dy = 0; dy <= 1; ++dy) {
             for (int dx = 0; dx <= 1; ++dx) {
@@ -124,12 +124,13 @@ void main() {
         histLen = 1.0;
     }
 
-    // Neighborhood color clamping on specular to prevent moving-actor ghosting
-    if (histLen > 1.5) {
+    // Neighborhood color clamping on specular (skipped on zero-specular matte pixels)
+    if (histLen > 1.5 && (dot(curSpec.rgb, curSpec.rgb) > 1e-6 || dot(histSpec, histSpec) > 1e-6)) {
         vec3 sMin = curSpec.rgb;
         vec3 sMax = curSpec.rgb;
         for (int dy = -1; dy <= 1; ++dy) {
             for (int dx = -1; dx <= 1; ++dx) {
+                if (dx == 0 && dy == 0) continue;
                 ivec2 np = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
                 vec3 ns = texelFetch(curSpecularTex, np, 0).rgb;
                 sMin = min(sMin, ns);
@@ -141,6 +142,24 @@ void main() {
     }
 
     float alphaD = max(1.0 / histLen, max(passPc.pc1.x, 0.05));
+    // Responsive temporal alpha in Path Traced mode: detect real lighting/actor motion
+    // via a cheap 4-tap spatial mean check when pixel luminance jumps far past history sigma.
+    bool isHybrid = (passPc.pc0.w & 1u) != 0u;
+    if (!isHybrid && histLen > 3.5) {
+        float histSigma = sqrt(max(histMoments.y - histMoments.x * histMoments.x, 0.0));
+        if (abs(lumaD - histMoments.x) > max(3.5 * histSigma, 0.18)) {
+            ivec2 ip = ivec2(pix);
+            ivec2 maxP = ivec2(W - 1u, H - 1u);
+            float nbMean = (lumaD
+                + RT_Luma(texelFetch(curDiffuseTex, clamp(ip + ivec2(-1, 0), ivec2(0), maxP), 0).rgb)
+                + RT_Luma(texelFetch(curDiffuseTex, clamp(ip + ivec2( 1, 0), ivec2(0), maxP), 0).rgb)
+                + RT_Luma(texelFetch(curDiffuseTex, clamp(ip + ivec2( 0,-1), ivec2(0), maxP), 0).rgb)
+                + RT_Luma(texelFetch(curDiffuseTex, clamp(ip + ivec2( 0, 1), ivec2(0), maxP), 0).rgb)) * 0.2;
+            float meanDelta = abs(nbMean - histMoments.x);
+            float boost = clamp((meanDelta - max(2.0 * histSigma, 0.12)) / max(histMoments.x + 0.25, 0.25), 0.0, 1.0);
+            alphaD = max(alphaD, mix(alphaD, 0.35, boost));
+        }
+    }
     float alphaS = max(1.0 / histLen, max(passPc.pc1.y, 0.08));
     float alphaM = max(1.0 / histLen, 0.15);
 

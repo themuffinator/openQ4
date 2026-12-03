@@ -43,6 +43,32 @@ void main() {
 
     ivec2 srcSize = ivec2(passPc.pc0.xy);
     ivec2 maxCoord = srcSize - ivec2(1);
+    float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
+
+    // Native 1:1 fast path: crisp symmetric 5-tap cross CAS with zero sub-pixel shift
+    // (3x fewer texture fetches than the 12-tap Lanczos-2 sub-native reconstruction).
+    if (passPc.pc0.x == dstW && passPc.pc0.y == dstH) {
+        ivec2 p = ivec2(dstPix);
+        vec3 c = FetchSrc(p, maxCoord);
+        if (sharp <= 0.001) {
+            imageStore(dstColorImg, p, vec4(max(c, vec3(0.0)), 1.0));
+            return;
+        }
+        vec3 n = FetchSrc(p + ivec2( 0, -1), maxCoord);
+        vec3 s = FetchSrc(p + ivec2( 0,  1), maxCoord);
+        vec3 w = FetchSrc(p + ivec2(-1,  0), maxCoord);
+        vec3 e = FetchSrc(p + ivec2( 1,  0), maxCoord);
+        vec3 nbMin = min(c, min(min(n, s), min(w, e)));
+        vec3 nbMax = max(c, max(max(n, s), max(w, e)));
+        vec3 blur = (n + s + w + e) * 0.25;
+        vec3 highFreq = c - blur;
+        vec3 span = max(nbMax - nbMin, vec3(1e-4));
+        vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
+        vec3 recon = clamp(c + highFreq * (sharp * 0.85) * adaptive, max(nbMin * 0.92, vec3(0.0)), nbMax * 1.08 + 0.015);
+        imageStore(dstColorImg, p, vec4(max(recon, vec3(0.0)), 1.0));
+        return;
+    }
+
     vec2 srcPos = ((vec2(dstPix) + 0.5) / vec2(dstW, dstH)) * vec2(srcSize) - 0.5;
     ivec2 base = ivec2(floor(srcPos));
     vec2 frac = srcPos - vec2(base);
@@ -89,7 +115,6 @@ void main() {
     recon = clamp(recon, nbMin, nbMax);
 
     // Contrast-adaptive sharpening
-    float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
     if (sharp > 0.001) {
         vec3 blur = (c00 + c10 + c01 + c11) * 0.25;
         vec3 highFreq = recon - blur;
