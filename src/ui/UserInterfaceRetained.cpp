@@ -461,11 +461,11 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		// SYSTEM's EXPERIMENTAL tab: the renderer's opt-in previews, which it
 		// follows from the next frame (volumetric lighting, screen-space
 		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
-		// GPU skinning).
+		// GPU skinning, character mesh refinement).
 		{"r_rendererFroxelVolumetrics",{1}},{"r_volumetricResolution",{0,1,2,true,{},{2,1}}},{"r_rendererSSR",{1}},
 		{"r_rendererSSGI",{1}},{"r_rayTracing",{0,0,2,true,{},{0,1,2}}},{"r_rendererDynamicResolution",{1}},
 		{"r_dynamicResolutionMinScale",{0,50,85,true,{},{50,60,70,75,85}}},
-		{"r_gpuSkinning",{1}},
+		{"r_gpuSkinning",{1}},{"r_md5Subdivision",{0,0,2,true,{},{0,1,2}}},
 		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
 		{"g_crosshairSize",{0,16,48,true,{},{16,24,32,40,48}}},
 		{"g_crosshairColor",{2,0,0,false,{"1 1 1 1","1 0 0 1","1 0.5 0 1","1 1 0 1","0 1 0 1","0 1 1 1","0 0 1 1","1 0 0.5 1"}}},

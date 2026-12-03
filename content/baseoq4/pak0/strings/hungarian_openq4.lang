@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Házigazda aut. belépése"
 	"#str_234126"	"A csatlakozó játékosokat automatikusan belépteti a meccsbe az üdvözlőképernyő helyett."
 	"#str_234127"	"A helyi szerver házigazdáját is automatikusan belépteti, amikor a szerveres vagy kényszerített belépés aktív."
+	"#str_234128"	"Karakterháló részletesség"
+	"#str_234129"	"Ki;Közepes;Magas"
+	"#str_234130"	"Kisimítja az animált karakterek sziluettjét az éles élek és sík lapok megőrzésével. Azonnal érvénybe lép."
 }

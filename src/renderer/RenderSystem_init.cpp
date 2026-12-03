@@ -724,6 +724,10 @@ idCVar r_useCachedDynamicModels( "r_useCachedDynamicModels", "1", CVAR_RENDERER 
 idCVar r_useRepeatedStateReuse( "r_useRepeatedStateReuse", "1", CVAR_RENDERER | CVAR_BOOL, "keep model-space dynamic snapshots across transform-only entity updates so repeated-state presentation frames skip CPU re-skinning" );
 idCVar r_useNewSkinning( "r_useNewSkinning", "1", CVAR_RENDERER | CVAR_BOOL, "use retail-style SIMD MD5 skinning data" );
 idCVar r_gpuSkinning( "r_gpuSkinning", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "use exact four-weight GPU deformation for eligible animated surfaces" );
+idCVar r_md5Subdivision( "r_md5Subdivision", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "shape-preserving Phong subdivision for animated MD5 characters: 0 = off, 1 = medium (4x tris), 2 = high (16x tris)", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_md5SubdivisionCreaseAngle( "r_md5SubdivisionCreaseAngle", "45", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "face dihedral angle threshold in degrees above which edges refine linearly as creases during MD5 mesh refinement", 5.0f, 180.0f );
+idCVar r_md5SubdivisionStrength( "r_md5SubdivisionStrength", "0.55", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "Phong curvature strength for MD5 mesh refinement (values below 1 avoid bulging)", 0.0f, 1.0f );
+idCVar r_md5SubdivisionScope( "r_md5SubdivisionScope", "0", CVAR_RENDERER | CVAR_INTEGER, "MD5 mesh refinement scope: 0 = animated characters, 1 = all eligible MD5 models", 0, 1, idCmdSystem::ArgCompletion_Integer<0,1> );
 idCVar r_useFastSkinning( "r_useFastSkinning", "0", CVAR_RENDERER | CVAR_BOOL, "approximate MD5 tangent skinning with the dominant joint only" );
 idCVar r_deriveBiTangents( "r_deriveBiTangents", "0", CVAR_RENDERER | CVAR_BOOL, "derive bitangents from skinned normals and tangents" );
 idCVar r_forceConvertMD5R( "r_forceConvertMD5R", "0", CVAR_RENDERER | CVAR_BOOL, "prefer source md5/proc assets over any future prebuilt MD5R companions" );
@@ -5313,6 +5317,7 @@ void GfxInfo_f( const idCmdArgs &args ) {
 	}
 	RendererModule_PrintGfxInfo();
 	R_GpuSkinning_PrintGfxInfo();
+	R_Md5Refinement_PrintGfxInfo();
 	RendererCompatibilityGates_PrintGfxInfo();
 	RendererTierContract_PrintGfxInfo();
 	RendererBootstrap_PrintGfxInfo();
@@ -6715,6 +6720,7 @@ void R_InitCommands( void ) {
 	cmdSystem->AddCommand( "rendererBenchmarkCapture", R_RendererBenchmarkCapture_f, CMD_FL_RENDERER, "print renderer benchmark summary; optional relative CSV path writes retained frame timings" );
 	cmdSystem->AddCommand( "rendererUploadSelfTest", R_RendererUploadSelfTest_f, CMD_FL_RENDERER, "run renderer upload stream self tests" );
 	cmdSystem->AddCommand( "rendererGpuSkinningSelfTest", R_RendererGpuSkinningSelfTest_f, CMD_FL_RENDERER, "run renderer GPU skinning contract self tests" );
+	cmdSystem->AddCommand( "rendererMd5RefinementStatus", R_Md5Refinement_Status_f, CMD_FL_RENDERER, "report shape-preserving MD5 character mesh refinement status and loaded model counts" );
 	cmdSystem->AddCommand( "rendererContractsSelfTest", R_RendererContractsSelfTest_f, CMD_FL_RENDERER, "run renderer layout and buffer contract self tests" );
 #ifdef OPENQ4_RENDERER_VK_MODULE
 	extern void R_RendererVulkanRenderTargetsSelfTest_f( const idCmdArgs &args );

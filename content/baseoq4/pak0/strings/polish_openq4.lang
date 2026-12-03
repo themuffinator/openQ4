@@ -2690,4 +2690,7 @@
 	"#str_234125"	"Autodołączanie hosta"
 	"#str_234126"	"Automatycznie włącza łączących się graczy do gry zamiast zatrzymywać ich na ekranie powitalnym."
 	"#str_234127"	"Automatycznie włącza hosta serwera lokalnego do gry, gdy aktywne jest autodołączanie lub wymuszone dołączanie."
+	"#str_234128"	"Detale siatek postaci"
+	"#str_234129"	"Wyłączone;Średnie;Wysokie"
+	"#str_234130"	"Wygładza sylwetki animowanych postaci z zachowaniem ostrych krawędzi i płaskich paneli. Działa natychmiast."
 }

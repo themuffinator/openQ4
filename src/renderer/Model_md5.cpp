@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "tr_local.h"
 #include "Model_local.h"
+#include "Md5MeshRefinementCore.h"
 
 static const char *MD5_SnapshotName = "_MD5_Snapshot_";
 static const int MD5_BackSideSurfaceIdOffset = 1000;
@@ -44,8 +45,8 @@ static idCVar r_posedBoundsReferenceLimit( "r_posedBoundsReferenceLimit", "16", 
 
 namespace {
 	static const unsigned int MD5_MODEL_CACHE_MAGIC = 0x4d34514fU; // "OQ4M"
-	static const int MD5_MODEL_CACHE_VERSION = 1;
-	static const unsigned int MD5_MODEL_GENERATED_CACHE_PARSER_VERSION = 0x00020002U;	// bump when R_BuildDeformInfo's derivation changes: cache hits no longer cross-check against a fresh rebuild
+	static const int MD5_MODEL_CACHE_VERSION = 2;
+	static const unsigned int MD5_MODEL_GENERATED_CACHE_PARSER_VERSION = 0x00020003U;	// bump when R_BuildDeformInfo or MD5 refinement derivation changes: cache hits no longer cross-check against a fresh rebuild
 	static const int MD5_CACHE_MAX_JOINTS = 65536;
 	static const int MD5_CACHE_MAX_MESHES = 65536;
 	static const int MD5_CACHE_MAX_VERTS = 1 << 20;
@@ -89,9 +90,25 @@ namespace {
 		idList<int> weightIndex;
 		int numTris;
 		int surfaceNum;
+		int baseNumVerts;
+		int baseNumWeights;
+		int baseNumTris;
+		int refinedLevel;
+		bool refinedAsPatch;
+		float refinedMaxDisplacement;
+		idList<glIndex_t> baseIndexes;
 		md5CacheDeformStage_t deform;
 
-		md5CacheMeshStage_t() : numWeights( 0 ), numTris( 0 ), surfaceNum( 0 ) {}
+		md5CacheMeshStage_t()
+			: numWeights( 0 )
+			, numTris( 0 )
+			, surfaceNum( 0 )
+			, baseNumVerts( 0 )
+			, baseNumWeights( 0 )
+			, baseNumTris( 0 )
+			, refinedLevel( 0 )
+			, refinedAsPatch( false )
+			, refinedMaxDisplacement( 0.0f ) {}
 	};
 
 	static bool R_MD5CacheWriteJointQuat( idRenderModelCacheWriter &writer, const idJointQuat &pose ) {
@@ -198,6 +215,206 @@ typedef struct vertexWeight_s {
 	float						jointWeight;
 } vertexWeight_t;
 
+struct md5ParsedMesh_s {
+	const idMaterial *			shader;
+	idList<idVec2>				texCoords;
+	idList<int>					tris;
+	idList<int>					firstWeightForVertex;
+	idList<int>					numWeightsForVertex;
+	idList<vertexWeight_t>		tempWeights;
+	int							numWeights;
+	int							numTris;
+
+	md5ParsedMesh_s()
+		: shader( NULL )
+		, numWeights( 0 )
+		, numTris( 0 ) {}
+};
+
+static void R_ParseMD5MeshData( idLexer &parser, int numJoints, md5ParsedMesh_s &parsed ) {
+	idToken		token;
+	idToken		name;
+	int			count;
+	int			jointnum;
+	idStr		shaderName;
+	int			i, j;
+	int			maxweight;
+
+	parser.ExpectTokenString( "{" );
+
+	if ( parser.CheckTokenString( "name" ) ) {
+		parser.ReadToken( &name );
+	}
+
+	parser.ExpectTokenString( "shader" );
+	parser.ReadToken( &token );
+	shaderName = token;
+	parsed.shader = declManager->FindMaterial( shaderName );
+
+	parser.ExpectTokenString( "numverts" );
+	count = parser.ParseInt();
+	if ( count < 0 ) {
+		parser.Error( "Invalid size: %s", token.c_str() );
+	}
+
+	parsed.texCoords.SetNum( count );
+	parsed.firstWeightForVertex.SetNum( count );
+	parsed.numWeightsForVertex.SetNum( count );
+
+	parsed.numWeights = 0;
+	maxweight = 0;
+	for ( i = 0; i < parsed.texCoords.Num(); i++ ) {
+		parser.ExpectTokenString( "vert" );
+		parser.ParseInt();
+
+		parser.Parse1DMatrix( 2, parsed.texCoords[i].ToFloatPtr() );
+
+		parsed.firstWeightForVertex[i] = parser.ParseInt();
+		parsed.numWeightsForVertex[i] = parser.ParseInt();
+		if ( parsed.numWeightsForVertex[i] <= 0 ) {
+			parser.Error( "Vertex without any joint weights." );
+		}
+		if ( parsed.firstWeightForVertex[i] < 0 ) {
+			parser.Error( "Vertex with negative first weight index." );
+		}
+
+		if ( parsed.numWeightsForVertex[i] > 0x7fffffff / 32 - parsed.numWeights ||
+				parsed.firstWeightForVertex[i] > 0x7fffffff - parsed.numWeightsForVertex[i] ) {
+			parser.Error( "Too many joint weights." );
+		}
+		parsed.numWeights += parsed.numWeightsForVertex[i];
+		if ( parsed.numWeightsForVertex[i] + parsed.firstWeightForVertex[i] > maxweight ) {
+			maxweight = parsed.numWeightsForVertex[i] + parsed.firstWeightForVertex[i];
+		}
+	}
+
+	parser.ExpectTokenString( "numtris" );
+	count = parser.ParseInt();
+	if ( count < 0 ) {
+		parser.Error( "Invalid size: %d", count );
+	}
+
+	parsed.tris.SetNum( count * 3 );
+	parsed.numTris = count;
+	const int vertCount = parsed.texCoords.Num();
+	for ( i = 0; i < count; i++ ) {
+		parser.ExpectTokenString( "tri" );
+		parser.ParseInt();
+		const int v0 = parser.ParseInt();
+		const int v1 = parser.ParseInt();
+		const int v2 = parser.ParseInt();
+		if ( v0 < 0 || v0 >= vertCount || v1 < 0 || v1 >= vertCount || v2 < 0 || v2 >= vertCount ) {
+			parser.Error( "Triangle vertex index out of range (%d, %d, %d of %d verts).", v0, v1, v2, vertCount );
+		}
+		parsed.tris[i * 3 + 0] = v0;
+		parsed.tris[i * 3 + 1] = v1;
+		parsed.tris[i * 3 + 2] = v2;
+	}
+
+	parser.ExpectTokenString( "numweights" );
+	count = parser.ParseInt();
+	if ( count < 0 ) {
+		parser.Error( "Invalid size: %d", count );
+	}
+	if ( maxweight > count ) {
+		parser.Error( "Vertices reference out of range weights in model (%d of %d weights).", maxweight, count );
+	}
+
+	parsed.tempWeights.SetNum( count );
+	for ( i = 0; i < count; i++ ) {
+		parser.ExpectTokenString( "weight" );
+		parser.ParseInt();
+
+		jointnum = parser.ParseInt();
+		if ( jointnum < 0 || jointnum >= numJoints ) {
+			parser.Error( "Joint Index out of range(%d): %d", numJoints, jointnum );
+		}
+
+		parsed.tempWeights[i].joint = jointnum;
+		parsed.tempWeights[i].jointWeight = parser.ParseFloat();
+		parser.Parse1DMatrix( 3, parsed.tempWeights[i].offset.ToFloatPtr() );
+	}
+
+	for ( i = 0; i < parsed.texCoords.Num(); ++i ) {
+		const int firstWeight = parsed.firstWeightForVertex[i];
+		const int vertexWeightCount = parsed.numWeightsForVertex[i];
+
+		for ( j = 1; j < vertexWeightCount; ++j ) {
+			vertexWeight_t sortedWeight = parsed.tempWeights[firstWeight + j];
+			int insertIndex = j - 1;
+
+			while ( insertIndex >= 0
+				&& parsed.tempWeights[firstWeight + insertIndex].jointWeight < sortedWeight.jointWeight ) {
+				parsed.tempWeights[firstWeight + insertIndex + 1] = parsed.tempWeights[firstWeight + insertIndex];
+				--insertIndex;
+			}
+			parsed.tempWeights[firstWeight + insertIndex + 1] = sortedWeight;
+		}
+	}
+
+	parser.ExpectTokenString( "}" );
+}
+
+static void R_DeriveUnrefinedBindPoseNormals(
+	const md5ParsedMesh_s &parsed,
+	const std::vector<md5RefinementVec3_t> &bindPositions,
+	std::vector<md5RefinementVec3_t> &outNormals ) {
+	const int vertCount = parsed.texCoords.Num();
+	outNormals.assign( static_cast<size_t>( vertCount ), Md5RefinementCoreDetail::MakeVec3( 0.0f, 0.0f, 1.0f ) );
+	if ( vertCount <= 0 || parsed.tris.Num() < 3 || parsed.shader == NULL ) {
+		return;
+	}
+
+	idTempArray16<idDrawVert> baseVerts( vertCount );
+	for ( int i = 0; i < vertCount; ++i ) {
+		baseVerts[i].Clear();
+		baseVerts[i].xyz.Set( bindPositions[i].x, bindPositions[i].y, bindPositions[i].z );
+		baseVerts[i].st = parsed.texCoords[i];
+	}
+
+	deformInfo_t *tempDeform = R_BuildDeformInfo( vertCount, baseVerts.Ptr(),
+		parsed.tris.Num(), parsed.tris.Ptr(), parsed.shader->UseUnsmoothedTangents() );
+	if ( tempDeform == NULL ) {
+		return;
+	}
+
+	srfTriangles_t *tempTri = R_AllocStaticTriSurf();
+	tempTri->deformedSurface = true;
+	tempTri->tangentsCalculated = false;
+	tempTri->facePlanesCalculated = false;
+	tempTri->numVerts = tempDeform->numOutputVerts;
+	tempTri->numIndexes = tempDeform->numIndexes;
+	tempTri->indexes = tempDeform->indexes;
+	tempTri->silIndexes = tempDeform->silIndexes;
+	tempTri->numMirroredVerts = tempDeform->numMirroredVerts;
+	tempTri->mirroredVerts = tempDeform->mirroredVerts;
+	tempTri->numDupVerts = tempDeform->numDupVerts;
+	tempTri->dupVerts = tempDeform->dupVerts;
+	tempTri->numSilEdges = tempDeform->numSilEdges;
+	tempTri->silEdges = tempDeform->silEdges;
+	tempTri->dominantTris = tempDeform->dominantTris;
+
+	R_AllocStaticTriSurfVerts( tempTri, tempTri->numVerts );
+	for ( int i = 0; i < vertCount; ++i ) {
+		tempTri->verts[i] = baseVerts[i];
+	}
+	const int mirrorBase = tempDeform->numOutputVerts - tempDeform->numMirroredVerts;
+	for ( int i = 0; i < tempDeform->numMirroredVerts; ++i ) {
+		tempTri->verts[mirrorBase + i] = baseVerts[tempDeform->mirroredVerts[i]];
+	}
+
+	R_DeriveTangents( tempTri, false );
+	for ( int i = 0; i < vertCount; ++i ) {
+		const idVec3 &n = tempTri->verts[i].normal;
+		if ( n.LengthSqr() > 1.0e-8f ) {
+			outNormals[i] = Md5RefinementCoreDetail::MakeVec3( n.x, n.y, n.z );
+		}
+	}
+
+	R_FreeStaticTriSurf( tempTri );
+	R_FreeDeformInfo( tempDeform );
+}
+
 /*
 ====================
 idRenderModelMD5::idRenderModelMD5
@@ -205,6 +422,10 @@ idRenderModelMD5::idRenderModelMD5
 */
 idRenderModelMD5::idRenderModelMD5() {
 	viewEnt = NULL;
+	loadedSubdivLevel = 0;
+	loadedSubdivScope = 0;
+	loadedSubdivCreaseAngle = 45.0f;
+	loadedSubdivStrength = 0.55f;
 	posedBoundsWeightSum = 1.0f;
 	posedBoundsBuilt = false;
 }
@@ -434,6 +655,34 @@ bool idRenderModelMD5::WriteLevelLoadCachePayload( idFile &file ) const {
 			return false;
 		}
 		if ( !writer.WriteFloatArray( reinterpret_cast<const float *>( mesh.baseVectors ), deform.numOutputVerts * 16 ) ) {
+			return false;
+		}
+		const int writeBaseNumVerts = mesh.BaseNumVerts();
+		const int writeBaseNumWeights = ( mesh.baseNumWeights > 0 && mesh.baseNumWeights <= mesh.numWeights )
+			? mesh.baseNumWeights : mesh.numWeights;
+		const int writeBaseNumTris = mesh.BaseNumTris();
+		if ( writeBaseNumVerts <= 0 || writeBaseNumVerts > mesh.texCoords.Num()
+			|| writeBaseNumWeights <= 0 || writeBaseNumWeights > mesh.numWeights
+			|| writeBaseNumTris < 0 || writeBaseNumTris > mesh.numTris
+			|| mesh.refinedLevel < 0 || mesh.refinedLevel > 2
+			|| !R_RenderModelCacheFloatIsFinite( mesh.refinedMaxDisplacement )
+			|| mesh.baseIndexes.Num() < 0 || mesh.baseIndexes.Num() > MD5_CACHE_MAX_MATERIALIZED_INDEXES
+			|| ( mesh.refinedLevel > 0 && mesh.baseIndexes.Num() != writeBaseNumTris * 3 )
+			|| !writer.WriteInt( writeBaseNumVerts )
+			|| !writer.WriteInt( writeBaseNumWeights )
+			|| !writer.WriteInt( writeBaseNumTris )
+			|| !writer.WriteInt( mesh.refinedLevel )
+			|| !writer.WriteBool( mesh.refinedAsPatch )
+			|| !writer.WriteFloat( mesh.refinedMaxDisplacement )
+			|| !writer.WriteInt( mesh.baseIndexes.Num() ) ) {
+			return false;
+		}
+		for ( int i = 0; i < mesh.baseIndexes.Num(); ++i ) {
+			if ( mesh.baseIndexes[i] < 0 || mesh.baseIndexes[i] >= writeBaseNumVerts ) {
+				return false;
+			}
+		}
+		if ( mesh.baseIndexes.Num() > 0 && !writer.WriteIntArray( mesh.baseIndexes.Ptr(), mesh.baseIndexes.Num() ) ) {
 			return false;
 		}
 	}
@@ -725,6 +974,42 @@ bool idRenderModelMD5::ReadLevelLoadCachePayload( idFile &file ) {
 		if ( completedWeightVertices != texCoordCount || mesh.weightIndex[mesh.numWeights * 2 - 1] != 1 ) {
 			return false;
 		}
+
+		int baseIndexCount = 0;
+		if ( !reader.ReadInt( mesh.baseNumVerts )
+			|| mesh.baseNumVerts <= 0 || mesh.baseNumVerts > texCoordCount
+			|| !reader.ReadInt( mesh.baseNumWeights )
+			|| mesh.baseNumWeights <= 0 || mesh.baseNumWeights > mesh.numWeights
+			|| !reader.ReadInt( mesh.baseNumTris )
+			|| mesh.baseNumTris < 0 || mesh.baseNumTris > mesh.numTris
+			|| !reader.ReadInt( mesh.refinedLevel )
+			|| mesh.refinedLevel < 0 || mesh.refinedLevel > 2
+			|| !reader.ReadBool( mesh.refinedAsPatch )
+			|| !reader.ReadFloat( mesh.refinedMaxDisplacement )
+			|| !R_RenderModelCacheFloatIsFinite( mesh.refinedMaxDisplacement )
+			|| !reader.ReadCount( baseIndexCount, MD5_CACHE_MAX_MATERIALIZED_INDEXES, sizeof( glIndex_t ) )
+			|| ( mesh.refinedLevel > 0 && baseIndexCount != mesh.baseNumTris * 3 ) ) {
+			return false;
+		}
+		if ( baseIndexCount > 0 ) {
+			mesh.baseIndexes.SetNum( baseIndexCount );
+			if ( !reader.ReadIntArray( mesh.baseIndexes.Ptr(), baseIndexCount ) ) {
+				return false;
+			}
+			for ( int i = 0; i < baseIndexCount; ++i ) {
+				if ( mesh.baseIndexes[i] < 0 || mesh.baseIndexes[i] >= mesh.baseNumVerts ) {
+					return false;
+				}
+			}
+		}
+		// Verify that baseNumVerts matches baseNumWeights at the start of the weight table.
+		int baseWeightCheck = 0;
+		for ( int i = 0; i < mesh.baseNumVerts; ++i ) {
+			baseWeightCheck += weightsPerVert[i];
+		}
+		if ( baseWeightCheck != mesh.baseNumWeights ) {
+			return false;
+		}
 	}
 	if ( !reader.IsValid() ) {
 		return false;
@@ -787,6 +1072,13 @@ bool idRenderModelMD5::ReadLevelLoadCachePayload( idFile &file ) {
 		mesh.numTris = source.numTris;
 		mesh.surfaceNum = source.surfaceNum;
 		mesh.currentTime = 0.0f;
+		mesh.baseNumVerts = source.baseNumVerts;
+		mesh.baseNumWeights = source.baseNumWeights;
+		mesh.baseNumTris = source.baseNumTris;
+		mesh.refinedLevel = source.refinedLevel;
+		mesh.refinedAsPatch = source.refinedAsPatch;
+		mesh.refinedMaxDisplacement = source.refinedMaxDisplacement;
+		mesh.baseIndexes = source.baseIndexes;
 		mesh.deformInfo = deform;
 		mesh.BuildGpuSkinningSidecar( jointCount );
 	}
@@ -818,6 +1110,12 @@ idMD5Mesh::idMD5Mesh() {
 	deformInfo		= NULL;
 	surfaceNum		= 0;
 	currentTime		= 0.0f;
+	baseNumVerts	= 0;
+	baseNumWeights	= 0;
+	baseNumTris		= 0;
+	refinedLevel	= 0;
+	refinedAsPatch	= false;
+	refinedMaxDisplacement = 0.0f;
 	gpuSkinningNumJoints = 0;
 	gpuSkinningJointBound = 0;
 	gpuSkinningFallback = GPU_SKINNING_FALLBACK_MISSING_SKIN_VERTICES;
@@ -842,145 +1140,38 @@ idMD5Mesh::~idMD5Mesh() {
 
 /*
 ====================
-idMD5Mesh::ParseMesh
+idMD5Mesh::BuildFromParsedMesh
 ====================
 */
-void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints ) {
-	idToken		token;
-	idToken		name;
-	int			num;
-	int			count;
-	int			jointnum;
-	idStr		shaderName;
-	int			i, j;
-	idList<int>	tris;
-	idList<int>	firstWeightForVertex;
-	idList<int>	numWeightsForVertex;
-	int			maxweight;
-	idList<vertexWeight_t> tempWeights;
+void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoints, const idJointMat *joints, const idList<idVec3> *preservedShadingNormals ) {
+	int i, j, num, count;
 
-	parser.ExpectTokenString( "{" );
-
-	if ( parser.CheckTokenString( "name" ) ) {
-		parser.ReadToken( &name );
+	Mem_Free16( weights );
+	Mem_Free16( scaledBaseVectors );
+	Mem_Free16( baseVectors );
+	Mem_Free16( scaledWeights );
+	Mem_Free16( weightIndex );
+	weights = NULL;
+	scaledBaseVectors = NULL;
+	baseVectors = NULL;
+	scaledWeights = NULL;
+	weightIndex = NULL;
+	if ( deformInfo != NULL ) {
+		R_FreeDeformInfo( deformInfo );
+		deformInfo = NULL;
 	}
 
-	parser.ExpectTokenString( "shader" );
-	parser.ReadToken( &token );
-	shaderName = token;
-	shader = declManager->FindMaterial( shaderName );
-
-	parser.ExpectTokenString( "numverts" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %s", token.c_str() );
-	}
-
-	texCoords.SetNum( count );
-	firstWeightForVertex.SetNum( count );
-	numWeightsForVertex.SetNum( count );
-
-	numWeights = 0;
-	maxweight = 0;
-	for ( i = 0; i < texCoords.Num(); i++ ) {
-		parser.ExpectTokenString( "vert" );
-		parser.ParseInt();
-
-		parser.Parse1DMatrix( 2, texCoords[i].ToFloatPtr() );
-
-		firstWeightForVertex[i] = parser.ParseInt();
-		numWeightsForVertex[i] = parser.ParseInt();
-		if ( numWeightsForVertex[i] <= 0 ) {
-			// A negative count would skip the fill loop below, leaving count at
-			// 0 and driving the weightIndex[count*2-1] write out of bounds.
-			parser.Error( "Vertex without any joint weights." );
-		}
-		if ( firstWeightForVertex[i] < 0 ) {
-			// A negative base index reads tempWeights below its buffer and can
-			// also mask the maxweight range check.
-			parser.Error( "Vertex with negative first weight index." );
-		}
-
-		// openQ4: vertices can share weights, so the total is the file's to
-		// choose and wrapped in int: 65536 vertices of 65537 weights each sized
-		// the tables below for 65536 entries and then filled four billion.
-		if ( numWeightsForVertex[i] > 0x7fffffff / 32 - numWeights ||
-				firstWeightForVertex[i] > 0x7fffffff - numWeightsForVertex[i] ) {
-			parser.Error( "Too many joint weights." );
-		}
-		numWeights += numWeightsForVertex[i];
-		if ( numWeightsForVertex[i] + firstWeightForVertex[i] > maxweight ) {
-			maxweight = numWeightsForVertex[i] + firstWeightForVertex[i];
-		}
-	}
-
-	parser.ExpectTokenString( "numtris" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %d", count );
-	}
-
-	tris.SetNum( count * 3 );
-	numTris = count;
-	const int vertCount = texCoords.Num();
-	for ( i = 0; i < count; i++ ) {
-		parser.ExpectTokenString( "tri" );
-		parser.ParseInt();
-		const int v0 = parser.ParseInt();
-		const int v1 = parser.ParseInt();
-		const int v2 = parser.ParseInt();
-		if ( v0 < 0 || v0 >= vertCount || v1 < 0 || v1 >= vertCount || v2 < 0 || v2 >= vertCount ) {
-			parser.Error( "Triangle vertex index out of range (%d, %d, %d of %d verts).", v0, v1, v2, vertCount );
-		}
-		tris[i * 3 + 0] = v0;
-		tris[i * 3 + 1] = v1;
-		tris[i * 3 + 2] = v2;
-	}
-
-	parser.ExpectTokenString( "numweights" );
-	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %d", count );
-	}
-	if ( maxweight > count ) {
-		// This was a warning, but the insertion-sort and fill loops below index
-		// tempWeights[firstWeight + j] directly (idList::operator[] is unchecked
-		// in release), so an out-of-range reference is an OOB read/write, not a
-		// cosmetic issue. Stock models never trip this.
-		parser.Error( "Vertices reference out of range weights in model (%d of %d weights).", maxweight, count );
-	}
-
-	tempWeights.SetNum( count );
-	for ( i = 0; i < count; i++ ) {
-		parser.ExpectTokenString( "weight" );
-		parser.ParseInt();
-
-		jointnum = parser.ParseInt();
-		if ( jointnum < 0 || jointnum >= numJoints ) {
-			parser.Error( "Joint Index out of range(%d): %d", numJoints, jointnum );
-		}
-
-		tempWeights[i].joint = jointnum;
-		tempWeights[i].jointWeight = parser.ParseFloat();
-		parser.Parse1DMatrix( 3, tempWeights[i].offset.ToFloatPtr() );
-	}
-
-	for ( i = 0; i < texCoords.Num(); ++i ) {
-		const int firstWeight = firstWeightForVertex[i];
-		const int vertexWeightCount = numWeightsForVertex[i];
-
-		for ( j = 1; j < vertexWeightCount; ++j ) {
-			vertexWeight_t sortedWeight = tempWeights[firstWeight + j];
-			int insertIndex = j - 1;
-
-			while ( insertIndex >= 0
-				&& tempWeights[firstWeight + insertIndex].jointWeight < sortedWeight.jointWeight ) {
-				tempWeights[firstWeight + insertIndex + 1] = tempWeights[firstWeight + insertIndex];
-				--insertIndex;
-			}
-			tempWeights[firstWeight + insertIndex + 1] = sortedWeight;
-		}
-	}
+	shader = parsed.shader;
+	texCoords = parsed.texCoords;
+	numWeights = parsed.numWeights;
+	numTris = parsed.numTris;
+	baseNumVerts = texCoords.Num();
+	baseNumWeights = numWeights;
+	baseNumTris = numTris;
+	refinedLevel = 0;
+	refinedAsPatch = false;
+	refinedMaxDisplacement = 0.0f;
+	baseIndexes.Clear();
 
 	scaledWeights = (idVec4 *)Mem_Alloc16( numWeights * sizeof( scaledWeights[0] ) );
 	weightIndex = (int *)Mem_Alloc16( numWeights * 2 * sizeof( weightIndex[0] ) );
@@ -988,16 +1179,14 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	count = 0;
 	for ( i = 0; i < texCoords.Num(); i++ ) {
-		num = firstWeightForVertex[i];
-		for ( j = 0; j < numWeightsForVertex[i]; j++, num++, count++ ) {
-			scaledWeights[count].ToVec3() = tempWeights[num].offset * tempWeights[num].jointWeight;
-			scaledWeights[count].w = tempWeights[num].jointWeight;
-			weightIndex[count * 2 + 0] = tempWeights[num].joint * sizeof( idJointMat );
+		num = parsed.firstWeightForVertex[i];
+		for ( j = 0; j < parsed.numWeightsForVertex[i]; j++, num++, count++ ) {
+			scaledWeights[count].ToVec3() = parsed.tempWeights[num].offset * parsed.tempWeights[num].jointWeight;
+			scaledWeights[count].w = parsed.tempWeights[num].jointWeight;
+			weightIndex[count * 2 + 0] = parsed.tempWeights[num].joint * sizeof( idJointMat );
 		}
 		weightIndex[count * 2 - 1] = 1;
 	}
-
-	parser.ExpectTokenString( "}" );
 
 	c_numVerts += texCoords.Num();
 	c_numWeights += numWeights;
@@ -1017,7 +1206,7 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 		verts[i].st = texCoords[i];
 	}
 	TransformVerts( verts, joints );
-	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, tris.Num(), tris.Ptr(), shader->UseUnsmoothedTangents() );
+	deformInfo = R_BuildDeformInfo( texCoords.Num(), verts, parsed.tris.Num(), parsed.tris.Ptr(), shader->UseUnsmoothedTangents() );
 
 	currentTime = 0.0f;
 
@@ -1026,11 +1215,11 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	count = 0;
 	for ( i = 0; i < texCoords.Num(); ++i ) {
-		const int vertexWeightCount = numWeightsForVertex[i];
-		const int firstWeight = firstWeightForVertex[i];
+		const int vertexWeightCount = parsed.numWeightsForVertex[i];
+		const int firstWeight = parsed.firstWeightForVertex[i];
 
 		for ( j = 0; j < vertexWeightCount; ++j, ++count ) {
-			const vertexWeight_t &tempWeight = tempWeights[firstWeight + j];
+			const vertexWeight_t &tempWeight = parsed.tempWeights[firstWeight + j];
 
 			weights[count].weight = tempWeight.jointWeight;
 			weights[count].jointMatOffset = tempWeight.joint * sizeof( idJointMat );
@@ -1043,7 +1232,7 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 
 	int mirroredWeightCount = 0;
 	for ( i = 0; i < deformInfo->numMirroredVerts; ++i ) {
-		mirroredWeightCount += numWeightsForVertex[deformInfo->mirroredVerts[i]];
+		mirroredWeightCount += parsed.numWeightsForVertex[deformInfo->mirroredVerts[i]];
 	}
 
 	if ( mirroredWeightCount > 0 ) {
@@ -1060,11 +1249,11 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 		int appendWeight = numWeights;
 		for ( i = 0; i < deformInfo->numMirroredVerts; ++i ) {
 			const int mirroredVert = deformInfo->mirroredVerts[i];
-			const int vertexWeightCount = numWeightsForVertex[mirroredVert];
-			const int firstWeight = firstWeightForVertex[mirroredVert];
+			const int vertexWeightCount = parsed.numWeightsForVertex[mirroredVert];
+			const int firstWeight = parsed.firstWeightForVertex[mirroredVert];
 
 			for ( j = 0; j < vertexWeightCount; ++j, ++appendWeight ) {
-				const vertexWeight_t &tempWeight = tempWeights[firstWeight + j];
+				const vertexWeight_t &tempWeight = parsed.tempWeights[firstWeight + j];
 
 				weights[appendWeight].weight = tempWeight.jointWeight;
 				weights[appendWeight].jointMatOffset = tempWeight.joint * sizeof( idJointMat );
@@ -1082,16 +1271,58 @@ void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joi
 	UpdateSurface( NULL, joints, &tempSurf, false, false );
 	R_DeriveTangents( tempSurf.geometry, true );
 
+	const bool usePreservedNormals = ( preservedShadingNormals != NULL && preservedShadingNormals->Num() == texCoords.Num() );
 	for ( i = 0; i < deformInfo->numOutputVerts; ++i ) {
 		const idDrawVert &tempVert = tempSurf.geometry->verts[i];
+		idVec3 normal = tempVert.normal;
+		idVec3 tangent0 = tempVert.tangents[0];
+		idVec3 tangent1 = tempVert.tangents[1];
+
+		if ( usePreservedNormals ) {
+			int srcVert = i;
+			if ( srcVert >= deformInfo->numSourceVerts ) {
+				const int mirrorIdx = srcVert - deformInfo->numSourceVerts;
+				srcVert = ( mirrorIdx >= 0 && mirrorIdx < deformInfo->numMirroredVerts )
+					? deformInfo->mirroredVerts[mirrorIdx] : -1;
+			}
+			if ( srcVert >= 0 && srcVert < preservedShadingNormals->Num() ) {
+				idVec3 pn = ( *preservedShadingNormals )[srcVert];
+				if ( pn.LengthSqr() > 1.0e-8f ) {
+					pn.Normalize();
+					normal = pn;
+					idVec3 proj0 = tangent0 - ( tangent0 * normal ) * normal;
+					if ( proj0.LengthSqr() > 1.0e-8f ) {
+						proj0.Normalize();
+						tangent0 = proj0;
+					}
+					idVec3 proj1 = tangent1 - ( tangent1 * normal ) * normal;
+					if ( proj1.LengthSqr() > 1.0e-8f ) {
+						proj1.Normalize();
+						tangent1 = proj1;
+					}
+				}
+			}
+		}
+
 		baseVectors[i * 4 + 0].Set( tempVert.xyz.x, tempVert.xyz.y, tempVert.xyz.z, 1.0f );
-		baseVectors[i * 4 + 1].Set( tempVert.normal.x, tempVert.normal.y, tempVert.normal.z, 0.0f );
-		baseVectors[i * 4 + 2].Set( tempVert.tangents[0].x, tempVert.tangents[0].y, tempVert.tangents[0].z, 0.0f );
-		baseVectors[i * 4 + 3].Set( tempVert.tangents[1].x, tempVert.tangents[1].y, tempVert.tangents[1].z, 0.0f );
+		baseVectors[i * 4 + 1].Set( normal.x, normal.y, normal.z, 0.0f );
+		baseVectors[i * 4 + 2].Set( tangent0.x, tangent0.y, tangent0.z, 0.0f );
+		baseVectors[i * 4 + 3].Set( tangent1.x, tangent1.y, tangent1.z, 0.0f );
 	}
 
 	R_FreeStaticTriSurf( tempSurf.geometry );
 	BuildGpuSkinningSidecar( numJoints );
+}
+
+/*
+====================
+idMD5Mesh::ParseMesh
+====================
+*/
+void idMD5Mesh::ParseMesh( idLexer &parser, int numJoints, const idJointMat *joints ) {
+	md5ParsedMesh_s parsed;
+	R_ParseMD5MeshData( parser, numJoints, parsed );
+	BuildFromParsedMesh( parsed, numJoints, joints, NULL );
 }
 
 /*
@@ -1367,22 +1598,120 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 
 /*
 ====================
+idMD5Mesh::UpdateBaseTraceSurface
+
+Skin only the original unrefined vertices [0 .. baseNumVerts - 1] and wire
+the original unrefined triangle indices for ModelTrace fallback on models
+that lack an explicit SURF_COLLISION mesh. Keeps traces and hit detection
+bit-identical to r_md5Subdivision 0.
+====================
+*/
+void idMD5Mesh::UpdateBaseTraceSurface( const struct renderEntity_s *ent, const idJointMat *entJoints, modelSurface_t *surf ) {
+	const bool hasRefinedBase = ( refinedLevel > 0 && baseNumVerts > 0 && baseNumVerts <= texCoords.Num() && baseIndexes.Num() > 0 );
+	const int vertCount = hasRefinedBase ? baseNumVerts : deformInfo->numOutputVerts;
+	const int weightCount = ( hasRefinedBase && baseNumWeights > 0 && baseNumWeights <= numWeights ) ? baseNumWeights : numWeights;
+	const int indexCount = hasRefinedBase ? baseIndexes.Num() : deformInfo->numIndexes;
+	glIndex_t *indexPtr = hasRefinedBase ? baseIndexes.Ptr() : deformInfo->indexes;
+
+	surf->shader = shader;
+
+	if ( surf->geometry != NULL ) {
+		if ( surf->geometry->numVerts == vertCount && surf->geometry->numIndexes == indexCount ) {
+			R_FreeStaticTriSurfVertexCaches( surf->geometry );
+		} else {
+			R_FreeStaticTriSurf( surf->geometry );
+			surf->geometry = R_AllocStaticTriSurf();
+		}
+	} else {
+		surf->geometry = R_AllocStaticTriSurf();
+	}
+
+	srfTriangles_t *tri = surf->geometry;
+	R_GpuSkinning_ClearSurfaceContract( tri, GPU_SKINNING_FALLBACK_UNSUPPORTED_PASS );
+
+	tri->deformedSurface = true;
+	tri->tangentsCalculated = false;
+	tri->facePlanesCalculated = false;
+	tri->numVerts = vertCount;
+	tri->numIndexes = indexCount;
+	tri->indexes = indexPtr;
+	tri->silIndexes = NULL;
+	tri->numMirroredVerts = 0;
+	tri->mirroredVerts = NULL;
+	tri->numDupVerts = 0;
+	tri->dupVerts = NULL;
+	tri->numSilEdges = 0;
+	tri->silEdges = NULL;
+	tri->dominantTris = NULL;
+
+	if ( tri->verts == NULL ) {
+		R_AllocStaticTriSurfVerts( tri, tri->numVerts );
+		const int srcCount = Min( vertCount, texCoords.Num() );
+		for ( int i = 0; i < srcCount; ++i ) {
+			tri->verts[i].Clear();
+			tri->verts[i].st = texCoords[i];
+		}
+		if ( !hasRefinedBase && deformInfo->numMirroredVerts > 0 ) {
+			const int base = deformInfo->numOutputVerts - deformInfo->numMirroredVerts;
+			for ( int i = 0; i < deformInfo->numMirroredVerts; ++i ) {
+				tri->verts[base + i] = tri->verts[deformInfo->mirroredVerts[i]];
+			}
+		}
+	}
+
+	const bool useLegacySkinScale = ( ent != NULL && ent->shaderParms[ SHADERPARM_MD5_SKINSCALE ] != 0.0f );
+	if ( useLegacySkinScale ) {
+		// Legacy scale skinning transforms the whole texCoords stream; slice to vertCount if refined.
+		OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, texCoords.Num() );
+		TransformScaledVerts( tempVerts, entJoints, ent->shaderParms[ SHADERPARM_MD5_SKINSCALE ] );
+		const int copyCount = Min( vertCount, texCoords.Num() );
+		for ( int i = 0; i < copyCount; ++i ) {
+			tri->verts[i].xyz = tempVerts[i].xyz;
+		}
+		if ( !hasRefinedBase && deformInfo->numMirroredVerts > 0 ) {
+			const int base = deformInfo->numOutputVerts - deformInfo->numMirroredVerts;
+			for ( int i = 0; i < deformInfo->numMirroredVerts; ++i ) {
+				tri->verts[base + i] = tri->verts[deformInfo->mirroredVerts[i]];
+			}
+		}
+		R_BoundTriSurf( tri );
+	} else if ( scaledBaseVectors != NULL && weights != NULL ) {
+		SIMDProcessor->TransformVertsNew( tri->verts, vertCount, tri->bounds, entJoints, scaledBaseVectors, weights, weightCount );
+	} else {
+		OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts, texCoords.Num() );
+		TransformVerts( tempVerts, entJoints );
+		const int copyCount = Min( vertCount, texCoords.Num() );
+		for ( int i = 0; i < copyCount; ++i ) {
+			tri->verts[i].xyz = tempVerts[i].xyz;
+		}
+		R_BoundTriSurf( tri );
+	}
+}
+
+/*
+====================
 idMD5Mesh::CalcBounds
 ====================
 */
 idBounds idMD5Mesh::CalcBounds( const idJointMat *entJoints ) {
 	idBounds	bounds;
+	// Keep game-side bounds identical to the unrefined mesh (REN-14): original
+	// vertices and their weights always sit untouched at [0 .. baseNumVerts - 1].
+	const bool useBaseSlice = ( refinedLevel > 0 && baseNumVerts > 0 && baseNumVerts <= texCoords.Num()
+		&& baseNumWeights > 0 && baseNumWeights <= numWeights );
 	// Both scratch buffers are sized by the mesh's vertex count, the same count
 	// that overflowed the stack in ParseMesh. This runs per frame for animated
 	// models, so the small case stays on the stack.
 	if ( scaledBaseVectors != NULL && weights != NULL ) {
-		OPENQ4_ALLOC16_SCRATCH( idDrawVert, verts, deformInfo->numOutputVerts );
-		SIMDProcessor->TransformVertsNew( verts, deformInfo->numOutputVerts, bounds, entJoints, scaledBaseVectors, weights, numWeights );
+		const int vertCount = useBaseSlice ? baseNumVerts : deformInfo->numOutputVerts;
+		const int weightCount = useBaseSlice ? baseNumWeights : numWeights;
+		OPENQ4_ALLOC16_SCRATCH( idDrawVert, verts, vertCount );
+		SIMDProcessor->TransformVertsNew( verts, vertCount, bounds, entJoints, scaledBaseVectors, weights, weightCount );
 	} else {
 		OPENQ4_ALLOC16_SCRATCH( idDrawVert, verts, texCoords.Num() );
 
 		TransformVerts( verts, entJoints );
-		SIMDProcessor->MinMax( bounds[0], bounds[1], verts, texCoords.Num() );
+		SIMDProcessor->MinMax( bounds[0], bounds[1], verts, useBaseSlice ? baseNumVerts : texCoords.Num() );
 	}
 
 	return bounds;
@@ -1403,7 +1732,10 @@ bool idMD5Mesh::AddPosedBoundsOffsets( posedBoundsJointBox_t *boxes, int numJoin
 	if ( scaledBaseVectors == NULL || weights == NULL || deformInfo == NULL ) {
 		return false;
 	}
-	for ( int j = 0, i = 0; i < deformInfo->numOutputVerts; i++, j++ ) {
+	const bool useBaseSlice = ( refinedLevel > 0 && baseNumVerts > 0 && baseNumVerts <= texCoords.Num()
+		&& baseNumWeights > 0 && baseNumWeights <= numWeights );
+	const int vertCount = useBaseSlice ? baseNumVerts : deformInfo->numOutputVerts;
+	for ( int j = 0, i = 0; i < vertCount; i++, j++ ) {
 		float sum = 0.0f;
 		for ( ; ; j++ ) {
 			const idVec4 &base = scaledBaseVectors[j];
@@ -1576,17 +1908,30 @@ void idRenderModelMD5::LoadModel() {
 		PurgeModel();
 	}
 	purged = false;
+	const bool isDedicatedServer = ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) != 0 );
+	const int requestedSubdivLevel = isDedicatedServer ? 0 : idMath::ClampInt( 0, 2, r_md5Subdivision.GetInteger() );
+	const md5RefinementScope_t requestedSubdivScope = ( r_md5SubdivisionScope.GetInteger() != 0 )
+		? MD5_REFINE_SCOPE_ALL_MD5 : MD5_REFINE_SCOPE_CHARACTERS;
+	const float requestedCreaseAngle = idMath::ClampFloat( 5.0f, 180.0f, r_md5SubdivisionCreaseAngle.GetFloat() );
+	const float requestedStrength = idMath::ClampFloat( 0.0f, 1.0f, r_md5SubdivisionStrength.GetFloat() );
+
 	char cacheSettingsBuffer[1024];
 	idStr::snPrintf( cacheSettingsBuffer, sizeof( cacheSettingsBuffer ),
-		"md5-payload=2;merge=%s;slopv=%s;slopt=%s;slopn=%s;silremap=%s;binary=%s;force-md5r=%s;convert-md5=%s",
+		"md5-payload=3;merge=%s;slopv=%s;slopt=%s;slopn=%s;silremap=%s;binary=%s;force-md5r=%s;convert-md5=%s;subdiv=%d;subdivscope=%d;subdivangle=%.3f;subdivstrength=%.3f",
 		r_mergeModelSurfaces.GetString(), r_slopVertex.GetString(), r_slopTexCoord.GetString(),
 		r_slopNormal.GetString(), cvarSystem->GetCVarString( "r_useSilRemap" ),
 		cvarSystem->GetCVarString( "com_binaryRead" ), cvarSystem->GetCVarString( "r_forceConvertMD5R" ),
-		cvarSystem->GetCVarString( "r_convertMD5toMD5R" ) );
+		cvarSystem->GetCVarString( "r_convertMD5toMD5R" ),
+		requestedSubdivLevel, static_cast<int>( requestedSubdivScope ),
+		requestedCreaseAngle, requestedStrength );
 	const idStr cacheSettings = cacheSettingsBuffer;
 	if ( R_TryReadGeneratedRenderModelCache( *this, sourceName.c_str(),
 			MD5_MODEL_GENERATED_CACHE_PARSER_VERSION, cacheSettings.c_str() ) ) {
 		if ( name.Icmp( sourceName ) == 0 ) {
+			loadedSubdivLevel = requestedSubdivLevel;
+			loadedSubdivScope = static_cast<int>( requestedSubdivScope );
+			loadedSubdivCreaseAngle = requestedCreaseAngle;
+			loadedSubdivStrength = requestedStrength;
 			return;
 		}
 		fileSystem->DiscardGeneratedCache( GENERATED_CACHE_RENDER_MODEL, sourceName.c_str(),
@@ -1662,9 +2007,179 @@ void idRenderModelMD5::LoadModel() {
 		skinSpaceToLocalMats[i].Invert();
 	}
 
-	for( i = 0; i < meshes.Num(); i++ ) {
-		parser.ExpectTokenString( "mesh" );
-		meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
+	if ( requestedSubdivLevel <= 0 || requestedStrength <= 0.0f ) {
+		for( i = 0; i < meshes.Num(); i++ ) {
+			parser.ExpectTokenString( "mesh" );
+			meshes[ i ].ParseMesh( parser, defaultPose.Num(), poseMat3 );
+		}
+	} else {
+		idList<md5ParsedMesh_s> parsedMeshes;
+		parsedMeshes.SetGranularity( 1 );
+		parsedMeshes.SetNum( meshes.Num() );
+		bool anyEligible = false;
+
+		std::vector<md5RefinementMeshInput_t> refineInputs( static_cast<size_t>( meshes.Num() ) );
+		for ( i = 0; i < meshes.Num(); ++i ) {
+			parser.ExpectTokenString( "mesh" );
+			R_ParseMD5MeshData( parser, defaultPose.Num(), parsedMeshes[i] );
+
+			const md5ParsedMesh_s &parsed = parsedMeshes[i];
+			const idMaterial *mat = parsed.shader;
+			const bool nonCollision = ( mat != NULL
+				&& !mat->IsDedicatedCollisionSurface()
+				&& ( mat->GetSurfaceFlags() & SURF_COLLISION ) == 0
+				&& !mat->HasGui()
+				&& ( mat->IsDrawn() || mat->SurfaceCastsShadow() ) );
+
+			md5RefinementMode_t mode = MD5_REFINE_MODE_DEFAULT;
+			const bool eligible = nonCollision
+				&& parsed.texCoords.Num() > 0
+				&& parsed.numTris > 0
+				&& Md5RefinementCore_ResolveSubMeshPolicy( sourceName.c_str(), mat->GetName(), requestedSubdivScope, mode );
+
+			if ( !eligible ) {
+				continue;
+			}
+
+			anyEligible = true;
+			md5RefinementMeshInput_t &in = refineInputs[i];
+			in.eligible = true;
+			in.mode = mode;
+
+			const int vertCount = parsed.texCoords.Num();
+			in.positions.resize( static_cast<size_t>( vertCount ) );
+			in.texCoords.resize( static_cast<size_t>( vertCount ) );
+			in.firstWeight.resize( static_cast<size_t>( vertCount ) );
+			in.numWeights.resize( static_cast<size_t>( vertCount ) );
+			in.weights.reserve( static_cast<size_t>( parsed.numWeights ) );
+
+			for ( int v = 0; v < vertCount; ++v ) {
+				in.texCoords[v].s = parsed.texCoords[v].x;
+				in.texCoords[v].t = parsed.texCoords[v].y;
+				const int fw = parsed.firstWeightForVertex[v];
+				const int nw = parsed.numWeightsForVertex[v];
+				in.firstWeight[v] = static_cast<int>( in.weights.size() );
+				in.numWeights[v] = nw;
+
+				idVec3 pos = vec3_origin;
+				for ( int k = 0; k < nw; ++k ) {
+					const vertexWeight_t &w = parsed.tempWeights[fw + k];
+					pos += poseMat3[w.joint] * idVec4( w.offset.x * w.jointWeight, w.offset.y * w.jointWeight, w.offset.z * w.jointWeight, w.jointWeight );
+					md5RefinementWeight_t rw;
+					rw.jointIndex = w.joint;
+					rw.weight = w.jointWeight;
+					in.weights.push_back( rw );
+				}
+				in.positions[v] = Md5RefinementCoreDetail::MakeVec3( pos.x, pos.y, pos.z );
+			}
+
+			in.indexes.resize( static_cast<size_t>( parsed.tris.Num() ) );
+			for ( int idx = 0; idx < parsed.tris.Num(); ++idx ) {
+				in.indexes[idx] = parsed.tris[idx];
+			}
+
+			R_DeriveUnrefinedBindPoseNormals( parsed, in.positions, in.shadingNormals );
+		}
+
+		if ( !anyEligible ) {
+			for ( i = 0; i < meshes.Num(); ++i ) {
+				meshes[i].BuildFromParsedMesh( parsedMeshes[i], defaultPose.Num(), poseMat3, NULL );
+			}
+		} else {
+			md5RefinementParams_t refineParams;
+			refineParams.level = requestedSubdivLevel;
+			refineParams.creaseAngleDeg = requestedCreaseAngle;
+			refineParams.strength = requestedStrength;
+			refineParams.maxSubMeshVerts = 196608;
+			refineParams.maxSubMeshTris = 262144;
+			refineParams.maxWeightsPerNewVert = GPU_SKINNING_INFLUENCES;
+
+			std::vector<md5RefinementMeshOutput_t> refineOutputs;
+			Md5RefinementCore_RefineModel( refineInputs, refineParams, refineOutputs );
+
+			for ( i = 0; i < meshes.Num(); ++i ) {
+				const md5ParsedMesh_s &origParsed = parsedMeshes[i];
+				const md5RefinementMeshOutput_t &refined = refineOutputs[i];
+				if ( !refined.refined ) {
+					meshes[i].BuildFromParsedMesh( origParsed, defaultPose.Num(), poseMat3, NULL );
+					continue;
+				}
+
+				md5ParsedMesh_s refinedParsed;
+				refinedParsed.shader = origParsed.shader;
+				const int outVertCount = static_cast<int>( refined.positions.size() );
+				const int outIndexCount = static_cast<int>( refined.indexes.size() );
+				refinedParsed.texCoords.SetNum( outVertCount );
+				refinedParsed.firstWeightForVertex.SetNum( outVertCount );
+				refinedParsed.numWeightsForVertex.SetNum( outVertCount );
+				refinedParsed.tris.SetNum( outIndexCount );
+				refinedParsed.numTris = outIndexCount / 3;
+				for ( int idx = 0; idx < outIndexCount; ++idx ) {
+					refinedParsed.tris[idx] = refined.indexes[idx];
+				}
+
+				int totalOutWeights = 0;
+				for ( int v = 0; v < outVertCount; ++v ) {
+					refinedParsed.texCoords[v].Set( refined.texCoords[v].s, refined.texCoords[v].t );
+					const int nw = ( v < refined.baseNumVerts )
+						? origParsed.numWeightsForVertex[v]
+						: refined.numWeights[v];
+					refinedParsed.firstWeightForVertex[v] = totalOutWeights;
+					refinedParsed.numWeightsForVertex[v] = nw;
+					totalOutWeights += nw;
+				}
+				refinedParsed.numWeights = totalOutWeights;
+				refinedParsed.tempWeights.SetNum( totalOutWeights );
+
+				for ( int v = 0; v < outVertCount; ++v ) {
+					const int dstBase = refinedParsed.firstWeightForVertex[v];
+					const int nw = refinedParsed.numWeightsForVertex[v];
+					if ( v < refined.baseNumVerts ) {
+						// Copy exact original weights and joint-local offsets verbatim so
+						// original vertices stay bit-identical to the unrefined mesh.
+						const int srcBase = origParsed.firstWeightForVertex[v];
+						for ( int k = 0; k < nw; ++k ) {
+							refinedParsed.tempWeights[dstBase + k] = origParsed.tempWeights[srcBase + k];
+						}
+					} else {
+						const int srcBase = refined.firstWeight[v];
+						const idVec4 bindPos4( refined.positions[v].x, refined.positions[v].y, refined.positions[v].z, 1.0f );
+						for ( int k = 0; k < nw; ++k ) {
+							const md5RefinementWeight_t &rw = refined.weights[srcBase + k];
+							vertexWeight_t &dst = refinedParsed.tempWeights[dstBase + k];
+							dst.vert = v;
+							dst.joint = rw.jointIndex;
+							dst.jointWeight = rw.weight;
+							dst.offset = skinSpaceToLocalMats[rw.jointIndex] * bindPos4;
+						}
+					}
+				}
+
+				idList<idVec3> preservedNormals;
+				if ( static_cast<int>( refined.shadingNormals.size() ) == outVertCount ) {
+					preservedNormals.SetNum( outVertCount );
+					for ( int v = 0; v < outVertCount; ++v ) {
+						preservedNormals[v].Set(
+							refined.shadingNormals[v].x,
+							refined.shadingNormals[v].y,
+							refined.shadingNormals[v].z );
+					}
+				}
+
+				meshes[i].BuildFromParsedMesh( refinedParsed, defaultPose.Num(), poseMat3,
+					preservedNormals.Num() == outVertCount ? &preservedNormals : NULL );
+				meshes[i].baseNumVerts = refined.baseNumVerts;
+				meshes[i].baseNumWeights = origParsed.numWeights;
+				meshes[i].baseNumTris = refined.baseNumTris;
+				meshes[i].refinedLevel = refined.effectiveLevel;
+				meshes[i].refinedAsPatch = refined.matchedAsPatch;
+				meshes[i].refinedMaxDisplacement = refined.maxDisplacement;
+				meshes[i].baseIndexes.SetNum( origParsed.tris.Num() );
+				for ( int idx = 0; idx < origParsed.tris.Num(); ++idx ) {
+					meshes[i].baseIndexes[idx] = origParsed.tris[idx];
+				}
+			}
+		}
 	}
 
 	//
@@ -1673,6 +2188,10 @@ void idRenderModelMD5::LoadModel() {
 	CalculateBounds( poseMat3 );
 	posedBoundsBoxes.Clear();
 	posedBoundsBuilt = false;
+	loadedSubdivLevel = requestedSubdivLevel;
+	loadedSubdivScope = static_cast<int>( requestedSubdivScope );
+	loadedSubdivCreaseAngle = requestedCreaseAngle;
+	loadedSubdivStrength = requestedStrength;
 
 	// set the timestamp for reloadmodels
 	fileSystem->ReadFile( sourceName, NULL, &timeStamp );
@@ -2119,6 +2638,166 @@ bool idRenderModelMD5::HasCollisionSurface( const renderEntity_t *ent ) const {
 
 /*
 ====================
+idRenderModelMD5::HasRefinedVisualSurfaces
+====================
+*/
+bool idRenderModelMD5::HasRefinedVisualSurfaces( void ) const {
+	for ( int i = 0; i < meshes.Num(); ++i ) {
+		if ( meshes[i].IsRefined() ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/*
+====================
+idRenderModelMD5::NeedsRefinementReload
+====================
+*/
+bool idRenderModelMD5::NeedsRefinementReload( int level, int scope, float creaseAngleDeg, float strength ) const {
+	const bool currentlyRefined = HasRefinedVisualSurfaces();
+	if ( !currentlyRefined ) {
+		if ( level <= 0 ) {
+			return false;
+		}
+		const md5RefinementScope_t targetScope = ( scope != 0 )
+			? MD5_REFINE_SCOPE_ALL_MD5
+			: MD5_REFINE_SCOPE_CHARACTERS;
+		bool anyEligible = false;
+		for ( int i = 0; i < meshes.Num(); ++i ) {
+			const idMaterial *mat = meshes[i].shader;
+			if ( mat != NULL && ( ( mat->GetSurfaceFlags() & SURF_COLLISION ) != 0 || mat->GetEntityGui() != 0 ) ) {
+				continue;
+			}
+			md5RefinementMode_t mode = MD5_REFINE_MODE_DEFAULT;
+			if ( Md5RefinementCore_ResolveSubMeshPolicy( Name(), mat != NULL ? mat->GetName() : "", targetScope, mode ) ) {
+				anyEligible = true;
+				break;
+			}
+		}
+		if ( !anyEligible ) {
+			return false;
+		}
+	}
+	if ( loadedSubdivLevel != level ) {
+		return true;
+	}
+	if ( level <= 0 ) {
+		return false;
+	}
+	return loadedSubdivScope != scope
+		|| idMath::Fabs( loadedSubdivCreaseAngle - creaseAngleDeg ) > 1.0e-3f
+		|| idMath::Fabs( loadedSubdivStrength - strength ) > 1.0e-3f;
+}
+
+/*
+====================
+idRenderModelMD5::InstantiateBaseTraceModel
+
+Builds a posed snapshot using only the unrefined base vertices and base
+triangle indices so ModelTrace hit detection stays bit-identical to
+r_md5Subdivision 0 even on models without explicit SURF_COLLISION meshes.
+====================
+*/
+idRenderModel *idRenderModelMD5::InstantiateBaseTraceModel( const struct renderEntity_s *ent, idRenderModel *cachedModel ) {
+	if ( cachedModel && !r_useCachedDynamicModels.GetBool() ) {
+		delete cachedModel;
+		cachedModel = NULL;
+	}
+
+	if ( purged ) {
+		common->DWarning( "model %s instantiated while purged", Name() );
+		LoadModel();
+	}
+
+	if ( !ent->joints || ent->numJoints != joints.Num() ) {
+		delete cachedModel;
+		return NULL;
+	}
+
+	idRenderModelStatic *staticModel = NULL;
+	if ( cachedModel ) {
+		assert( dynamic_cast<idRenderModelStatic *>( cachedModel ) != NULL );
+		assert( idStr::Icmp( cachedModel->Name(), MD5_SnapshotName ) == 0 );
+		staticModel = static_cast<idRenderModelStatic *>( cachedModel );
+	} else {
+		staticModel = new idRenderModelStatic;
+		staticModel->InitEmpty( MD5_SnapshotName );
+	}
+
+	staticModel->bounds.Clear();
+
+	for ( int i = 0; i < meshes.Num(); ++i ) {
+		idMD5Mesh *mesh = &meshes[i];
+		if ( ent != NULL && i < static_cast<int>( sizeof( unsigned int ) * 8 )
+			&& ( static_cast<unsigned int>( ent->suppressSurfaceMask ) & ( 1u << i ) ) != 0 ) {
+			staticModel->DeleteSurfaceWithId( i );
+			continue;
+		}
+
+		const idMaterial *shader = R_RemapShaderBySkin( mesh->shader, ent->customSkin, ent->customShader );
+		if ( !shader || ( !shader->IsDrawn() && !shader->SurfaceCastsShadow() ) ) {
+			staticModel->DeleteSurfaceWithId( i );
+			continue;
+		}
+
+		int surfaceNum = 0;
+		modelSurface_t *surf = NULL;
+		if ( staticModel->FindSurfaceWithId( i, surfaceNum ) ) {
+			surf = &staticModel->surfaces[surfaceNum];
+		} else {
+			surf = &staticModel->surfaces.Alloc();
+			surf->geometry = NULL;
+			surf->shader = NULL;
+			surf->id = i;
+			surf->mOriginalSurfaceName = NULL;
+		}
+
+		mesh->UpdateBaseTraceSurface( ent, ent->joints, surf );
+		if ( surf->geometry != NULL ) {
+			staticModel->bounds.AddPoint( surf->geometry->bounds[0] );
+			staticModel->bounds.AddPoint( surf->geometry->bounds[1] );
+		}
+	}
+
+	return staticModel;
+}
+
+/*
+====================
+idRenderModelMD5::AccumulateRefinementStats
+====================
+*/
+void idRenderModelMD5::AccumulateRefinementStats(
+	int &refinedMeshes,
+	int &patchMeshes,
+	int &baseVerts,
+	int &refinedVerts,
+	int &baseTris,
+	int &refinedTris,
+	float &maxDisp ) const {
+	for ( int i = 0; i < meshes.Num(); ++i ) {
+		const idMD5Mesh &mesh = meshes[i];
+		if ( !mesh.IsRefined() ) {
+			continue;
+		}
+		++refinedMeshes;
+		if ( mesh.IsRefinedPatch() ) {
+			++patchMeshes;
+		}
+		baseVerts += mesh.BaseNumVerts();
+		refinedVerts += mesh.NumVerts();
+		baseTris += mesh.BaseNumTris();
+		refinedTris += mesh.NumTris();
+		if ( mesh.RefinedMaxDisplacement() > maxDisp ) {
+			maxDisp = mesh.RefinedMaxDisplacement();
+		}
+	}
+}
+
+/*
+====================
 idRenderModelMD5::SetViewEntity
 ====================
 */
@@ -2284,6 +2963,7 @@ int	idRenderModelMD5::Memory() const {
 		const idMD5Mesh *mesh = &meshes[i];
 
 		total += mesh->texCoords.MemoryUsed();
+		total += mesh->baseIndexes.MemoryUsed();
 		total += mesh->numWeights * ( sizeof( mesh->scaledWeights[0] ) + sizeof( mesh->weightIndex[0] ) * 2 );
 		total += mesh->numWeights * ( sizeof( mesh->weights[0] ) + sizeof( mesh->scaledBaseVectors[0] ) );
 		total += mesh->deformInfo->numOutputVerts * 4 * sizeof( mesh->baseVectors[0] );

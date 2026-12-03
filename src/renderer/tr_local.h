@@ -1734,6 +1734,15 @@ extern idCVar r_rtDebug;					// RT debug view (0 off, 1..10 intermediate signals
 extern idCVar r_rtForceFallback;			// Fault-injection drill: force RT unavailable and test fallback
 extern idCVar r_rayTracingAvailable;		// Read-only runtime flag: 1 when active Vulkan device supports RT
 extern idCVar r_rayTracingStatus;			// Read-only status code: ready, requires_vulkan, no_rt_extensions, fallback_active
+
+// Shape-preserving MD5 mesh refinement for animated characters (REN-14)
+extern idCVar r_md5Subdivision;				// 0 = off, 1 = medium (4x triangles), 2 = high (16x triangles)
+extern idCVar r_md5SubdivisionCreaseAngle;	// dihedral crease threshold in degrees
+extern idCVar r_md5SubdivisionStrength;		// Phong curvature strength (< 1 avoids bulging)
+extern idCVar r_md5SubdivisionScope;		// 0 = animated characters, 1 = all eligible MD5 models
+void R_ReloadMD5ModelsForRefinement( void );
+void R_Md5Refinement_PrintGfxInfo( void );
+void R_Md5Refinement_Status_f( const idCmdArgs &args );
 extern idCVar r_shadowMapFilterMode;	// projected-light filter mode
 extern idCVar r_shadowMapPointFilterMode;	// point-light filter mode
 extern idCVar r_shadowMapDistantFilterScale;	// filter-radius scale for parallel/global projected sources

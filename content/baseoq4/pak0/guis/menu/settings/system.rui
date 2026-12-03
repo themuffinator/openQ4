@@ -355,6 +355,7 @@
   "cvar.r_volumetricResolution": {"type": "number", "initial": 0, "cvar": "r_volumetricResolution"},
   "cvar.r_rayTracing": {"type": "number", "initial": 0, "cvar": "r_rayTracing"},
   "cvar.r_dynamicResolutionMinScale": {"type": "number", "initial": 0, "cvar": "r_dynamicResolutionMinScale"},
+  "cvar.r_md5Subdivision": {"type": "number", "initial": 0, "cvar": "r_md5Subdivision"},
   "view.text": {"type": "number", "initial": 1, "view": "text"},
   "page.tab": {"type": "number", "initial": 0},
   "page.leaving": {"type": "number", "initial": -1},
@@ -3581,6 +3582,11 @@
    "operation": "settings.player.set",
    "input": "number",
    "arguments": {"cvar": "r_dynamicResolutionMinScale", "value": {"input": "value"}}
+  },
+  "set.r_md5Subdivision": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "r_md5Subdivision", "value": {"input": "value"}}
   }
  },
  "events": {
@@ -10230,6 +10236,67 @@
   {
    "id": "settings_gpu_skinning.opacity",
    "node": "settings_gpu_skinning",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     },
+     1,
+     0.4
+    ]
+   }
+  },
+  {
+   "id": "settings_md5_subdivision.enabled",
+   "node": "settings_md5_subdivision",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {"op": "==", "args": [{"state": "page.tab"}, 4]},
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+           {"op": "!", "args": [{"state": "settings.busy"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+        ]
+       },
+       {"op": "!", "args": [{"state": "page.discardVisible"}]}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "settings_md5_subdivision.opacity",
+   "node": "settings_md5_subdivision",
    "property": "opacity",
    "value": {
     "op": "select",
@@ -74509,6 +74576,916 @@
    }
   },
   {
+   "id": "tall.settings_md5_subdivision.width",
+   "node": "settings_md5_subdivision",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision.height",
+   "node": "settings_md5_subdivision",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-focus.width",
+   "node": "settings_md5_subdivision-focus",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-focus.height",
+   "node": "settings_md5_subdivision-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-head.left",
+   "node": "settings_md5_subdivision-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-head.width",
+   "node": "settings_md5_subdivision-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     358.8084,
+     {
+      "op": "*",
+      "args": [
+       175.431,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-head.height",
+   "node": "settings_md5_subdivision-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-label.font-size",
+   "node": "settings_md5_subdivision-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-label.line-height",
+   "node": "settings_md5_subdivision-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [26.5889, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         13.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-value.left",
+   "node": "settings_md5_subdivision-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     418.1219,
+     {
+      "op": "*",
+      "args": [
+       204.431,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-value.width",
+   "node": "settings_md5_subdivision-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     405.1098,
+     {
+      "op": "*",
+      "args": [
+       198.069,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-value.height",
+   "node": "settings_md5_subdivision-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-value.font-size",
+   "node": "settings_md5_subdivision-value",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-value.line-height",
+   "node": "settings_md5_subdivision-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [73.6307, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         36.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-chevron.left",
+   "node": "settings_md5_subdivision-chevron",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     831.4129,
+     {
+      "op": "*",
+      "args": [
+       406.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-chevron.top",
+   "node": "settings_md5_subdivision-chevron",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     30.6794,
+     {
+      "op": "*",
+      "args": [
+       15.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-chevron.width",
+   "node": "settings_md5_subdivision-chevron",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     24.5436,
+     {
+      "op": "*",
+      "args": [
+       12,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-chevron.height",
+   "node": "settings_md5_subdivision-chevron",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     12.2718,
+     {
+      "op": "*",
+      "args": [
+       6,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-viewport.margin-left",
+   "node": "settings_md5_subdivision-viewport",
+   "property": "margin-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     4.0906,
+     {
+      "op": "*",
+      "args": [
+       2,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-viewport.margin-top",
+   "node": "settings_md5_subdivision-viewport",
+   "property": "margin-top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     4.0906,
+     {
+      "op": "*",
+      "args": [
+       2,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-0.height",
+   "node": "settings_md5_subdivision-option-0",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-0-label.padding-left",
+   "node": "settings_md5_subdivision-option-0-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-0-label.font-size",
+   "node": "settings_md5_subdivision-option-0-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-0-label.line-height",
+   "node": "settings_md5_subdivision-option-0-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-1.height",
+   "node": "settings_md5_subdivision-option-1",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-1-label.padding-left",
+   "node": "settings_md5_subdivision-option-1-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-1-label.font-size",
+   "node": "settings_md5_subdivision-option-1-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-1-label.line-height",
+   "node": "settings_md5_subdivision-option-1-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-2.height",
+   "node": "settings_md5_subdivision-option-2",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-2-label.padding-left",
+   "node": "settings_md5_subdivision-option-2-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-2-label.font-size",
+   "node": "settings_md5_subdivision-option-2-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-option-2-label.line-height",
+   "node": "settings_md5_subdivision-option-2-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-scroll-track.width",
+   "node": "settings_md5_subdivision-scroll-track",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_md5_subdivision-scroll-thumb.width",
+   "node": "settings_md5_subdivision-scroll-thumb",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "id": "settings-page-experimental.display",
    "node": "settings-page-experimental",
    "property": "display",
@@ -79417,6 +80394,150 @@
     },
     {
      "node": "settings_gpu_skinning-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_md5_subdivision.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_md5_subdivision-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_md5_subdivision-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_md5_subdivision-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_md5_subdivision.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_md5_subdivision-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_md5_subdivision.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_md5_subdivision-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_md5_subdivision.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_md5_subdivision-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_md5_subdivision.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_md5_subdivision-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_md5_subdivision-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -128730,7 +129851,7 @@
                    "navigation": {
                     "down": "settings_ray_tracing",
                     "up": "settings_ssr",
-                    "right": "settings_gpu_skinning",
+                    "right": "settings_md5_subdivision",
                     "left": "settings_ssgi"
                    },
                    "tooltip": "#str_233600"
@@ -129383,7 +130504,7 @@
                    "navigation": {
                     "down": "settings_dynamic_resolution",
                     "up": "settings_ssgi",
-                    "right": "settings_gpu_skinning",
+                    "right": "settings_md5_subdivision",
                     "left": "settings_ray_tracing"
                    },
                    "tooltip": "#str_234119"
@@ -130744,12 +131865,665 @@
                    },
                    "parts": {"checked": "settings_gpu_skinning-checked"},
                    "navigation": {
-                    "down": "settings_volumetrics",
+                    "down": "settings_md5_subdivision",
                     "up": "settings_dynamic_minimum",
                     "left": "settings_ssr",
                     "right": "settings_gpu_skinning"
                    },
                    "tooltip": "#str_233603"
+                  }
+                 },
+                 {
+                  "id": "settings_md5_subdivision",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 430.5, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 1},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_md5_subdivision-plate",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "plate",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_md5_subdivision-wash",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "opacity": {"type": "number", "value": 0}
+                    },
+                    "paths": [
+                     {
+                      "id": "wash",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {
+                       "type": "linear",
+                       "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                       "to": [{"fraction": 1}, {"fraction": 0.0}],
+                       "stops": [
+                        {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                        {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                       ]
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_md5_subdivision-focus",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 4, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "opacity": {"type": "number", "value": 0}
+                    },
+                    "paths": [
+                     {
+                      "id": "rail",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_md5_subdivision-head",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 21, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 175.431, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "display": {"type": "keyword", "value": "flex"},
+                     "flex-direction": {"type": "keyword", "value": "row"},
+                     "align-items": {"type": "keyword", "value": "center"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_md5_subdivision-label",
+                      "type": "text",
+                      "properties": {
+                       "text": {"type": "text", "value": "#str_234128"},
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "flex-shrink": {"type": "number", "value": 1},
+                       "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                       "font-family": {"type": "font", "value": "lowpixel"},
+                       "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                       "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                       "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                       "white-space": {"type": "keyword", "value": "normal"},
+                       "overflow": {"type": "keyword", "value": "hidden"}
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_md5_subdivision-value",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_230030"},
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 204.431, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 198.069, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"},
+                     "text-overflow": {"type": "keyword", "value": "ellipsis"}
+                    }
+                   },
+                   {
+                    "id": "settings_md5_subdivision-chevron",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 406.5, "unit": "dp"},
+                     "top": {"type": "length", "value": 15.0, "unit": "dp"},
+                     "width": {"type": "length", "value": 12, "unit": "dp"},
+                     "height": {"type": "length", "value": 6, "unit": "dp"}
+                    },
+                    "paths": [
+                     {
+                      "id": "chevron",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 1.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                       "widthDp": 1.5,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_md5_subdivision-popup",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 196.431, "unit": "dp"},
+                     "top": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "width": {"type": "length", "value": 222.069, "unit": "dp"},
+                     "height": {"type": "length", "value": 70.0, "unit": "dp"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_md5_subdivision-popup-frame",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "rim",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "stroke": {
+                         "paint": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 1]}},
+                         "widthDp": 4,
+                         "minimumPixels": 1,
+                         "join": "miter",
+                         "cap": "butt"
+                        }
+                       },
+                       {
+                        "id": "body",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.96]}},
+                        "stroke": {
+                         "paint": {"type": "solid", "color": {"type": "color", "value": [0.698, 0.8039, 0.2627, 0.2]}},
+                         "widthDp": 1,
+                         "minimumPixels": 1,
+                         "join": "miter",
+                         "cap": "butt"
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_md5_subdivision-viewport",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 204.069, "unit": "dp"},
+                       "height": {"type": "length", "value": 66.0, "unit": "dp"},
+                       "margin-left": {"type": "length", "value": 2, "unit": "dp"},
+                       "margin-top": {"type": "length", "value": 2, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_md5_subdivision-content",
+                        "type": "group",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"}
+                        },
+                        "children": [
+                         {
+                          "id": "settings_md5_subdivision-option-0",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_md5_subdivision-option-0-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-0-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-0-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234129"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         },
+                         {
+                          "id": "settings_md5_subdivision-option-1",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_md5_subdivision-option-1-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-1-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-1-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234129"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         },
+                         {
+                          "id": "settings_md5_subdivision-option-2",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_md5_subdivision-option-2-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-2-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_md5_subdivision-option-2-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234129"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_md5_subdivision-scroll-track",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 210.069, "unit": "dp"},
+                       "top": {"type": "length", "value": 2, "unit": "dp"},
+                       "width": {"type": "length", "value": 8, "unit": "dp"},
+                       "height": {"type": "length", "value": 66.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_md5_subdivision-scroll-trough",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"}
+                        },
+                        "paths": [
+                         {
+                          "id": "trough",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[{"fraction": 0.375}, {"fraction": 0.0}]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 0.0}]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[{"fraction": 0.375}, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.12]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_md5_subdivision-scroll-thumb",
+                        "type": "group",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 8, "unit": "dp"},
+                         "height": {"type": "length", "value": 24, "unit": "dp"}
+                        },
+                        "children": [
+                         {
+                          "id": "settings_md5_subdivision-scroll-ink",
+                          "type": "vector",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "absolute"},
+                           "left": {"type": "length", "value": 0, "unit": "dp"},
+                           "top": {"type": "length", "value": 0, "unit": "dp"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 100, "unit": "%"}
+                          },
+                          "paths": [
+                           {
+                            "id": "thumb",
+                            "commands": [
+                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.125}, {"fraction": 0.0}]]},
+                             {"id": "p1", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 0.0}]]},
+                             {"id": "p2", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 1}]]},
+                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.125}, {"fraction": 1}]]},
+                             {"id": "close", "op": "close"}
+                            ],
+                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.9]}}
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ],
+                  "control": {
+                   "role": "choice",
+                   "label": "#str_234128",
+                   "action": "set.r_md5Subdivision",
+                   "value": {"state": "cvar.r_md5Subdivision"},
+                   "states": {
+                    "default": "settings_md5_subdivision.default",
+                    "hover": "settings_md5_subdivision.hover",
+                    "focus": "settings_md5_subdivision.focus",
+                    "pressed": "settings_md5_subdivision.pressed",
+                    "disabled": "settings_md5_subdivision.disabled"
+                   },
+                   "parts": {
+                    "popup": "settings_md5_subdivision-popup",
+                    "viewport": "settings_md5_subdivision-viewport",
+                    "content": "settings_md5_subdivision-content",
+                    "value": "settings_md5_subdivision-value"
+                   },
+                   "visibleRows": 3,
+                   "options": [
+                    {
+                     "id": "settings_md5_subdivision-option-0",
+                     "node": "settings_md5_subdivision-option-0",
+                     "label": "#str_234129",
+                     "value": 0,
+                     "parts": {
+                      "label": "settings_md5_subdivision-option-0-label",
+                      "selected": "settings_md5_subdivision-option-0-selected",
+                      "highlight": "settings_md5_subdivision-option-0-highlight"
+                     },
+                     "labelIndex": 0
+                    },
+                    {
+                     "id": "settings_md5_subdivision-option-1",
+                     "node": "settings_md5_subdivision-option-1",
+                     "label": "#str_234129",
+                     "value": 1,
+                     "parts": {
+                      "label": "settings_md5_subdivision-option-1-label",
+                      "selected": "settings_md5_subdivision-option-1-selected",
+                      "highlight": "settings_md5_subdivision-option-1-highlight"
+                     },
+                     "labelIndex": 1
+                    },
+                    {
+                     "id": "settings_md5_subdivision-option-2",
+                     "node": "settings_md5_subdivision-option-2",
+                     "label": "#str_234129",
+                     "value": 2,
+                     "parts": {
+                      "label": "settings_md5_subdivision-option-2-label",
+                      "selected": "settings_md5_subdivision-option-2-selected",
+                      "highlight": "settings_md5_subdivision-option-2-highlight"
+                     },
+                     "labelIndex": 2
+                    }
+                   ],
+                   "placementBounds": "settings-body",
+                   "scrollbar": {
+                    "track": "settings_md5_subdivision-scroll-track",
+                    "thumb": "settings_md5_subdivision-scroll-thumb",
+                    "lineStep": 22.0,
+                    "minimumThumb": 24
+                   },
+                   "navigation": {
+                    "down": "settings_volumetrics",
+                    "up": "settings_gpu_skinning",
+                    "left": "settings_ssgi",
+                    "right": "settings_md5_subdivision"
+                   },
+                   "tooltip": "#str_234130"
                   }
                  }
                 ]
@@ -135733,7 +137507,7 @@
     "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the list token (display.mode, display.refresh)."
    },
    "experimental": {
-    "scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+    "scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, Dynamic Resolution, Lowest Resolution, GPU Skinning and Character Mesh Detail set their CVars at once through settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
     "settings": [
      "r_rendererFroxelVolumetrics",
      "r_rendererSSR",
@@ -135742,7 +137516,8 @@
      "r_gpuSkinning",
      "r_volumetricResolution",
      "r_rayTracing",
-     "r_dynamicResolutionMinScale"
+     "r_dynamicResolutionMinScale",
+     "r_md5Subdivision"
     ],
     "localization": [
      "#str_233584",
@@ -135771,7 +137546,10 @@
      "#str_234120",
      "#str_234121",
      "#str_234122",
-     "#str_234123"
+     "#str_234123",
+     "#str_234128",
+     "#str_234129",
+     "#str_234130"
     ]
    },
    "renderOptions": {

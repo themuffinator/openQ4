@@ -117,6 +117,7 @@ EXPERIMENTAL_SWITCHES = ("r_rendererFroxelVolumetrics", "r_rendererSSR", "r_rend
                          "r_gpuSkinning")
 VOLUMETRIC_RESOLUTIONS = (2, 1)           # half resolution, upsampled; full
 RAY_TRACING_MODES = (0, 1, 2)             # off, hybrid, path traced
+MD5_SUBDIVISION_LEVELS = (0, 1, 2)        # off, medium (4x tris), high (16x tris)
 DYNAMIC_MINIMUM_SCALES = (50, 60, 70, 75, 85)
 
 
@@ -935,7 +936,7 @@ def system_document(touch: bool = False) -> dict:
     for cvar in EXPERIMENTAL_SWITCHES:
         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
-    for cvar in ("r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale"):
+    for cvar in ("r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale", "r_md5Subdivision"):
         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "number",
                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
     switches = {cvar: live_setting(cvar, "boolean") for cvar in EXPERIMENTAL_SWITCHES}
@@ -963,6 +964,8 @@ def system_document(touch: bool = False) -> dict:
     dynamic_minimum = choice(doc, "settings_dynamic_minimum", "#str_233593", x, "set.r_dynamicResolutionMinScale",
                              live_setting("r_dynamicResolutionMinScale", "number"), listed("#str_233594", DYNAMIC_MINIMUM_SCALES))
     skinning = row(doc, "settings_gpu_skinning", "#str_233595", "toggle", x, value=switches["r_gpuSkinning"], action="set.r_gpuSkinning")
+    md5_subdivision = choice(doc, "settings_md5_subdivision", "#str_234128", x, "set.r_md5Subdivision",
+                             live_setting("r_md5Subdivision", "number"), listed("#str_234129", MD5_SUBDIVISION_LEVELS))
     screen_lighting = op("!=", st("settings.render.backend"), "gles")
     for ident in ("settings_volumetrics", "settings_ssr", "settings_ssgi"):
         gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
@@ -973,6 +976,7 @@ def system_document(touch: bool = False) -> dict:
     gate(doc, "settings_dynamic_minimum", both(LIVE, switches["r_rendererDynamicResolution"]),
          opacity=dim(switches["r_rendererDynamicResolution"], 0.45))
     gate(doc, "settings_gpu_skinning", LIVE)
+    gate(doc, "settings_md5_subdivision", LIVE)
     # A sized window (#265): Borderless Window covers the display, so only a
     # bordered window takes the window size.
     windowed = both(no(draft("r_fullscreen")), no(draft("r_borderless")))
@@ -1087,7 +1091,7 @@ def system_document(touch: bool = False) -> dict:
              toggles["settings_motionblur"], toggles["settings_depthoffield"], crt]]),
         ("experimental", "#str_233584", [
             [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, ray_tracing, ray_tracing_status, experimental_note],
-            [heading("#str_233586"), dynamic, dynamic_minimum, skinning]]),
+            [heading("#str_233586"), dynamic, dynamic_minimum, skinning, md5_subdivision]]),
     ]
 
     # APPLY CHANGES under the columns' trailing end, the service's message
@@ -1234,10 +1238,12 @@ EXTENSIONS = {
                           "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the "
                                    "list token (display.mode, display.refresh)."},
     "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, "
-                              "Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set "
-                              "(FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
-                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale"],
-                     "localization": [f"#str_{233584 + index}" for index in range(20)] + [f"#str_{234117 + index}" for index in range(7)]},
+                              "Dynamic Resolution, Lowest Resolution, GPU Skinning and Character Mesh Detail set their CVars at once through "
+                              "settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale",
+                                                                "r_md5Subdivision"],
+                     "localization": [f"#str_{233584 + index}" for index in range(20)] + [f"#str_{234117 + index}" for index in range(7)]
+                                     + [f"#str_{234128 + index}" for index in range(3)]},
     "renderOptions": {"scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load "
                                "uses it. The status line names what the loaded map does with its light grids.",
                       "confirmationTitle": {"recoveryPhase": 3, "recovery": "#str_230077", "otherwise": "#str_229993"},

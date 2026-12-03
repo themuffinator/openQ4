@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Autoentrar do host"
 	"#str_234126"	"Coloca jogadores conectados direto na partida em vez de parar na tela de boas-vindas."
 	"#str_234127"	"Coloca o host do servidor local direto na partida quando a entrada automática ou forçada estiver ativa."
+	"#str_234128"	"Detalhe de malhas"
+	"#str_234129"	"Desligado;Médio;Alto"
+	"#str_234130"	"Suaviza silhuetas de personagens animados preservando vincos e painéis planos. Tem efeito imediato."
 }

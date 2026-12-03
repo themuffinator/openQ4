@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Host Auto-Join"
 	"#str_234126"	"Automatically join connecting players into active play instead of stopping at the welcome screen."
 	"#str_234127"	"Automatically join the listen server host into active play when server auto-join or forced join is active."
+	"#str_234128"	"Character Mesh Detail"
+	"#str_234129"	"Off;Medium;High"
+	"#str_234130"	"Rounds animated character silhouettes with crease-preserving subdivision while keeping hard edges and flat panels sharp. Takes effect at once."
 }

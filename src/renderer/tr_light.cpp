@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "tr_local.h"
+#include "Model_local.h"
 #include "ShadowMapClassification.h"
 #include "../sound/sound.h"
 #ifdef OPENQ4_RENDERER_VK_MODULE
@@ -3070,13 +3071,25 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 		R_ClearEntityDefDynamicModel( def );
 	}
 
-	if ( collisionOnly && model->HasCollisionSurface( &def->parms ) ) {
-		if ( !def->dynamicCollisionModel ) {
-			def->cachedDynamicCollisionModel = model->InstantiateDynamicModel( &def->parms, tr.viewDef,
-				def->cachedDynamicCollisionModel, SURF_COLLISION );
-			def->dynamicCollisionModel = def->cachedDynamicCollisionModel;
+	if ( collisionOnly ) {
+		if ( model->HasCollisionSurface( &def->parms ) ) {
+			if ( !def->dynamicCollisionModel ) {
+				def->cachedDynamicCollisionModel = model->InstantiateDynamicModel( &def->parms, tr.viewDef,
+					def->cachedDynamicCollisionModel, SURF_COLLISION );
+				def->dynamicCollisionModel = def->cachedDynamicCollisionModel;
+			}
+			return def->dynamicCollisionModel;
 		}
-		return def->dynamicCollisionModel;
+		if ( idRenderModelMD5 *md5Model = dynamic_cast<idRenderModelMD5 *>( model ) ) {
+			if ( md5Model->HasRefinedVisualSurfaces() ) {
+				if ( !def->dynamicCollisionModel ) {
+					def->cachedDynamicCollisionModel = md5Model->InstantiateBaseTraceModel( &def->parms,
+						def->cachedDynamicCollisionModel );
+					def->dynamicCollisionModel = def->cachedDynamicCollisionModel;
+				}
+				return def->dynamicCollisionModel;
+			}
+		}
 	}
 
 	// if we don't have a snapshot of the dynamic model, generate it now

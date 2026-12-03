@@ -57,6 +57,9 @@ public:
 
 	virtual	void			PrintMemInfo( MemInfo_t *mi );
 
+	void					ReloadMD5ModelsForRefinement();
+	void					PrintMd5RefinementStatus( bool verbose ) const;
+
 private:
 	idList<idRenderModel*>	models;
 	idHashIndex				hash;
@@ -888,4 +891,126 @@ void idRenderModelManagerLocal::PrintMemInfo( MemInfo_t *mi ) {
 
 	f->Printf( "\nTotal model bytes allocated: %s\n", idStr::FormatNumber( totalMem ).c_str() );
 	fileSystem->CloseFile( f );
+}
+
+/*
+=================
+idRenderModelManagerLocal::ReloadMD5ModelsForRefinement
+=================
+*/
+void idRenderModelManagerLocal::ReloadMD5ModelsForRefinement() {
+	const bool isDedicatedServer = ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) != 0 );
+	const int targetLevel = isDedicatedServer ? 0 : idMath::ClampInt( 0, 2, r_md5Subdivision.GetInteger() );
+	const int targetScope = ( r_md5SubdivisionScope.GetInteger() != 0 ) ? 1 : 0;
+	const float targetCreaseAngle = idMath::ClampFloat( 5.0f, 180.0f, r_md5SubdivisionCreaseAngle.GetFloat() );
+	const float targetStrength = idMath::ClampFloat( 0.0f, 1.0f, r_md5SubdivisionStrength.GetFloat() );
+
+	int reloadedCount = 0;
+	for ( int i = 1; i < models.Num(); ++i ) {
+		idRenderModel *model = models[i];
+		if ( model == NULL || !model->IsLoaded() || !model->IsReloadable() ) {
+			continue;
+		}
+		idRenderModelMD5 *md5Model = dynamic_cast<idRenderModelMD5 *>( model );
+		if ( md5Model == NULL || !md5Model->NeedsRefinementReload( targetLevel, targetScope, targetCreaseAngle, targetStrength ) ) {
+			continue;
+		}
+		if ( reloadedCount == 0 ) {
+			R_RenderThread_Sync( "md5 refinement reload" );
+		}
+		R_CheckForEntityDefsUsingModel( md5Model );
+		md5Model->LoadModel();
+		++reloadedCount;
+	}
+
+	if ( reloadedCount > 0 ) {
+		R_ReCreateWorldReferences();
+	}
+}
+
+/*
+=================
+idRenderModelManagerLocal::PrintMd5RefinementStatus
+=================
+*/
+void idRenderModelManagerLocal::PrintMd5RefinementStatus( bool verbose ) const {
+	int loadedMd5Models = 0;
+	int refinedMd5Models = 0;
+	int totalRefinedMeshes = 0;
+	int totalPatchMeshes = 0;
+	int totalBaseVerts = 0;
+	int totalRefinedVerts = 0;
+	int totalBaseTris = 0;
+	int totalRefinedTris = 0;
+	float overallMaxDisp = 0.0f;
+
+	for ( int i = 1; i < models.Num(); ++i ) {
+		idRenderModel *model = models[i];
+		if ( model == NULL || !model->IsLoaded() ) {
+			continue;
+		}
+		const idRenderModelMD5 *md5Model = dynamic_cast<const idRenderModelMD5 *>( model );
+		if ( md5Model == NULL ) {
+			continue;
+		}
+		++loadedMd5Models;
+		int refinedMeshes = 0, patchMeshes = 0;
+		int baseVerts = 0, refinedVerts = 0;
+		int baseTris = 0, refinedTris = 0;
+		float maxDisp = 0.0f;
+		md5Model->AccumulateRefinementStats(
+			refinedMeshes, patchMeshes,
+			baseVerts, refinedVerts,
+			baseTris, refinedTris,
+			maxDisp );
+		if ( refinedMeshes > 0 ) {
+			++refinedMd5Models;
+			totalRefinedMeshes += refinedMeshes;
+			totalPatchMeshes += patchMeshes;
+			totalBaseVerts += baseVerts;
+			totalRefinedVerts += refinedVerts;
+			totalBaseTris += baseTris;
+			totalRefinedTris += refinedTris;
+			if ( maxDisp > overallMaxDisp ) {
+				overallMaxDisp = maxDisp;
+			}
+			if ( verbose ) {
+				common->Printf( "  %s: meshes=%d patches=%d verts=%d->%d tris=%d->%d maxDisp=%.3f\n",
+					md5Model->Name(), refinedMeshes, patchMeshes,
+					baseVerts, refinedVerts, baseTris, refinedTris, maxDisp );
+			}
+		}
+	}
+
+	const int level = r_md5Subdivision.GetInteger();
+	const char *modeName = level == 0 ? "off" : ( level == 1 ? "medium" : "high" );
+	common->Printf(
+		"MD5 character mesh refinement: level=%d (%s) scope=%s creaseAngle=%.1f strength=%.2f loadedMd5=%d refinedModels=%d refinedMeshes=%d patches=%d verts=%d->%d tris=%d->%d maxDisp=%.3f\n",
+		level,
+		modeName,
+		r_md5SubdivisionScope.GetInteger() == 0 ? "characters" : "all",
+		r_md5SubdivisionCreaseAngle.GetFloat(),
+		r_md5SubdivisionStrength.GetFloat(),
+		loadedMd5Models,
+		refinedMd5Models,
+		totalRefinedMeshes,
+		totalPatchMeshes,
+		totalBaseVerts,
+		totalRefinedVerts,
+		totalBaseTris,
+		totalRefinedTris,
+		overallMaxDisp );
+}
+
+void R_ReloadMD5ModelsForRefinement( void ) {
+	localModelManager.ReloadMD5ModelsForRefinement();
+}
+
+void R_Md5Refinement_PrintGfxInfo( void ) {
+	localModelManager.PrintMd5RefinementStatus( false );
+}
+
+void R_Md5Refinement_Status_f( const idCmdArgs &args ) {
+	const bool verbose = args.Argc() > 1 && idStr::Icmp( args.Argv( 1 ), "verbose" ) == 0;
+	localModelManager.PrintMd5RefinementStatus( verbose );
 }

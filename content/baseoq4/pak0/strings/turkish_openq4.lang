@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Sunucu sahibi oto katılımı"
 	"#str_234126"	"Bağlanan oyuncuları karşılama ekranında bekletmeden otomatik olarak maça sokar."
 	"#str_234127"	"Sunucu otomatik katılımı veya zorunlu katılım etkinken yerel sunucu sahibini de otomatik olarak maça sokar."
+	"#str_234128"	"Karakter Örgü Detayı"
+	"#str_234129"	"Kapalı;Orta;Yüksek"
+	"#str_234130"	"Animasyonlu karakter siluetlerini keskin kenarları ve düz yüzeyleri koruyarak yumuşatır. Anında uygulanır."
 }

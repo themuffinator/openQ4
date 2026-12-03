@@ -1557,6 +1557,20 @@ void idRenderSystemLocal::BeginFrame( int windowWidth, int windowHeight ) {
 	// here, where no draw surface of this frame references a stage yet
 	R_CheckMaterialQualityInputs();
 
+	// Shape-preserving MD5 mesh refinement (REN-14): live-reload loaded MD5
+	// character models when the setting or its geometry parameters change so
+	// Experimental-tab toggles take effect on the next frame.
+	if ( r_md5Subdivision.IsModified()
+		|| r_md5SubdivisionCreaseAngle.IsModified()
+		|| r_md5SubdivisionStrength.IsModified()
+		|| r_md5SubdivisionScope.IsModified() ) {
+		r_md5Subdivision.ClearModified();
+		r_md5SubdivisionCreaseAngle.ClearModified();
+		r_md5SubdivisionStrength.ClearModified();
+		r_md5SubdivisionScope.ClearModified();
+		R_ReloadMD5ModelsForRefinement();
+	}
+
 	guiModel->Clear();
 	if ( demoFrameGuiModel != NULL ) {
 		// a frame's recorded 2D starts empty, whatever the last frame drew

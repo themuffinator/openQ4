@@ -194,6 +194,7 @@ TOOLTIPS = {
     "settings_dynamic_resolution": "#str_233601",
     "settings_dynamic_minimum": "#str_233602",
     "settings_gpu_skinning": "#str_233603",
+    "settings_md5_subdivision": "#str_234130",
     "settings_apply": "#str_233109",
     "audio_volume": "#str_233110",
     "audio_music": "#str_233111",

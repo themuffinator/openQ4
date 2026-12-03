@@ -2643,4 +2643,7 @@
 	"#str_234125"	"Connexion auto hôte"
 	"#str_234126"	"Fait entrer automatiquement les joueurs connectés en partie sans s'arrêter sur l'écran d'accueil."
 	"#str_234127"	"Fait entrer automatiquement l'hôte du serveur local en partie lorsque la connexion auto ou forcée est active."
+	"#str_234128"	"Détail des maillages"
+	"#str_234129"	"Désactivé;Moyen;Élevé"
+	"#str_234130"	"Arrondit les silhouettes des personnages animés tout en gardant les arêtes et panneaux plats nets. Effet immédiat."
 }

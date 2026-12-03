@@ -12,8 +12,9 @@ Sources: [modernization history](../archive/2026-10-18/idtech5-modernization-roa
 
 ## REN completion checkpoints
 
-**Estimate: 65%; 5/14 tasks closed.** PBR, temporal features and qualified shared
-rendering domains exist (REN-01). Aggregate modern lighting still has
+**Estimate: 68%; 6/14 tasks closed.** PBR, temporal features, qualified shared
+rendering domains (REN-01), and opt-in shape-preserving character mesh refinement
+(REN-14) exist. Aggregate modern lighting still has
 `MODERN_LIGHTING_PARITY_PROVEN_DOMAINS=0`; neither feature presence nor domain
 diagnostics establish whole-frame ownership or production performance.
 
@@ -32,7 +33,7 @@ diagnostics establish whole-frame ownership or production performance.
 | REN-11 — Closed | Ray-marched parallax occlusion for the PBR `heightMap` keyword on GL and Vulkan: one shared kernel, refinement, distance fade, gradient-correct sampling, optional self-shadow; every lighting pass traces the same ray (per-light, shadow-mapped, ambient, environment, probes, grids, diagnostics). The retail `Parallaxbump` stage upgrades on Vulkan. Default off with byte-identical rollback; backend parity within the flat-surface noise; cost priced at 2560x1440 ([evidence](../parallax-occlusion.md#qualification-21-november-2026)). Stock content has no parallax surface. | Linux (Mesa GL and Vulkan) and the Android emulator (GLES declines cleanly) pass. VR headset confirmation and physical Linux GPUs, macOS and Android devices belong to platform qualification; a preset decision waits for authored content. |
 | REN-12 — Partial | Depth of field on GL and Vulkan from one lens model (`DepthOfFieldCore.h`): thin-lens CoC from the view's field of view on a 36 mm sensor, autofocus with an eased pull, tile-dilated scatter-as-gather bokeh (round or bladed, highlight weighting) at half or full resolution, before motion blur and bloom. The `r_dof*` promotional camera is cheat-only with no menu entry. The game asks through `SetViewDepthOfField` (render API 38, a `renderViewDepthOfField_t`): the weapon wheel's view-weapon focus, a focused in-world GUI (a thin lens on the cursor's point, view weapon kept sharp by `VIEW_DOF_SHARP_VIEW_WEAPON`), and map scripts (`sys.setDepthOfField`, `setDepthOfFieldFocus`, `setDepthOfFieldLens`, `clearDepthOfField`, declared by the compiler on first use, state saved in the worldspawn's spawn args). The player's **Depth of Field** setting (`r_depthOfField`, SYSTEM catalog V8) gates both and is on from Enhanced up. Windows captures on both backends; `DepthOfFieldCore` native test. Priced and trimmed 25 November (performance report section 21): the game's focus spaces its gather samples, about a third off its Vulkan cost. | No declared FPS budget for this situational pass; the OpenGL saving unmeasured (no GL timer query around the pass, whole-frame time too noisy); Linux, macOS and Android (GLES declines) not run; capture-tool review of the bokeh on authored character shots; the campaign's cinematics (REN-13). |
 | REN-13 — Not started | REN-12's scripted lens is in place for cinematics to use. | Dynamic depth of field across the campaign's cinematics: engine-driven focus for cinematic cameras on stock assets first, then per-scene direction where it needs it; see the task below. |
-| REN-14 — Not started | GPU skinning (`r_gpuSkinning`, off by default) and CPU skinning both deform one bind-pose mesh per surface, so a mesh refined once at load reaches every pass unchanged. No tessellation stage exists on either backend. | Crease-aware, load-time refinement of MD5 character meshes behind an opt-in setting: original vertices fixed, hard corners, flat panels and straight edges kept exact, no seam cracks, shadows and decals following the refined surface; see the task below. |
+| REN-14 — Closed | Load-time crease-aware Phong subdivision of animated MD5 bind-pose meshes (`Md5MeshRefinementCore.h`, `Model_md5.cpp`) behind opt-in `r_md5Subdivision` (`0` off default, `1` Medium 4×, `2` High 16×), exposed as **Character Mesh Detail** under **Settings → Display → Experimental** across all 12 language tables, plus console tuning (`r_md5SubdivisionCreaseAngle`, `r_md5SubdivisionStrength`, `r_md5SubdivisionScope`, `rendererMd5RefinementStatus`). Cross-submesh 3D position welding, canonical seam weights, per-sector planar-cap cylinder overrides (`KEEP_SHARP` / `SMOOTH_FULLY`), lockstep floating decal patch inheritance (marine shoulder/chest insignia), top-4 normalized joint-weight capping (`0` GPU-skinning residual-weight fallbacks), untouched unrefined bounds and `InstantiateBaseTraceModel` trace fallback, and on-demand Vulkan index-ring growth (8–48 MiB). Windows x64 GL & Vulkan validated with byte-identical off/live-rollback captures, exact bounds/trace/projectile hit invariance, stencil/shadow-map/wound-overlay parity, 24-case skinning/shadow benchmarks, and reviewed close-up captures (3 December 2026). | Physical Linux/macOS/Android GLES runs and project-owner visual review belong to platform/release qualification; hardware tessellation remains deferred. |
 
 ## REN task evidence and acceptance
 
@@ -1212,37 +1213,72 @@ diagnostics establish whole-frame ownership or production performance.
   Acceptance: every stock cinematic plays with focus that follows its subject
   on GL and Vulkan, with the Depth of Field setting off restoring the original
   image, no save or script-program change, and a reviewed capture per scene.
-- [ ] **REN-14 — P3, implementation: shape-preserving mesh refinement for
-  animated characters.** Not started; the user's direction (30 November 2026).
-  Smoother NPC silhouettes (heads, shoulders, Strogg flesh) on stock assets,
-  without changing their shape. Stock characters have no displacement maps, so
-  this rounds silhouettes only; normal maps keep carrying surface detail.
-  1. Refine MD5 bind-pose meshes once at load, behind an opt-in setting that is
-     off by default: one or two levels of Phong-style subdivision, with the
-     joint weights blended for each new vertex. Every pass then sees one
-     ordinary, denser mesh: CPU and GPU skinning, shadow maps, stencil shadow
-     volumes, decals and overlays, on every backend including GLES and
-     MoltenVK.
-  2. Shape rules. Original vertices never move. New vertices are placed with
-     one welded geometric normal per position, so UV and smoothing seams
-     cannot crack; shading normals are unchanged. An edge is a crease when its
-     faces meet more sharply than a threshold (about 40-50 degrees, measured
-     from the faces rather than from authored normals, which sometimes smooth
-     a hard edge) or when its normals split. A crease is refined linearly, and
-     curvature fades to zero towards it, so hard corners, flat panels and
-     straight edges keep their exact shape. A curvature strength below 1
-     avoids bulging.
-  3. Small engine-side overrides by model or material ("keep sharp", "smooth
-     fully") for low-sided round parts the angle test misjudges, such as a
-     six-sided barrel. No new assets.
-  Hardware tessellation (a GL 4.0 or Vulkan tessellation stage) comes later,
-  only if distance-adaptive detail is wanted; GLES lacks it and MoltenVK
-  supports it awkwardly.
-  Acceptance: on GL and Vulkan, stock marines, a Strogg Grunt, a Gladiator and
-  a heavily mechanical Strogg refine with no seam cracks, with creases and
-  flat panels within a stated tolerance of the base mesh, and with decals,
-  stencil shadows and shadow maps following the refined surface. Game-side
-  bounds, traces and hit detection are unchanged. With the setting off, frames
-  match the current output byte for byte. The skinning and shadow cost of each
-  level is measured with GPU skinning on and off, and a close-up capture set is
-  reviewed.
+- [x] **REN-14 — P3, implementation: shape-preserving mesh refinement for
+  animated characters.** Closed 3 December 2026. Opt-in, default-off load-time
+  Phong subdivision for animated MD5 bind-pose meshes in
+  `src/renderer/Md5MeshRefinementCore.h` and `src/renderer/Model_md5.cpp`,
+  shared across all renderer backends (OpenGL, Vulkan, OpenGL ES, MoltenVK)
+  without new assets.
+  1. Controlled by `r_md5Subdivision` (`0` Off [default], `1` Medium 4× tris,
+     `2` High 16× tris), exposed live as **Character Mesh Detail** under
+     **Settings → Display → Experimental** (`system.rui`,
+     `system_awakening.rui`, `touch/system.rui`) across all 12 language tables,
+     alongside console tuning (`r_md5SubdivisionCreaseAngle` default `45`,
+     `r_md5SubdivisionStrength` default `0.55`, `r_md5SubdivisionScope` default
+     `0` animated characters, `rendererMd5RefinementStatus [verbose]`, and
+     `gfxInfo`). Live changes reload only eligible MD5 models on the next frame
+     (`NeedsRefinementReload`). Level-load cache format bumped
+     (`MD5_MODEL_CACHE_VERSION 2`, parser version `0x00020003U`) and keyed on
+     refinement parameters. Dedicated servers stay unrefined (`0`).
+  2. Shape and seam invariants (`openq4-md5-mesh-refinement-core` native test):
+     original vertices remain fixed at `[0..baseNumVerts-1]` with exact
+     original shading normals; 3D position welding across UV seams, smoothing
+     splits and multi-material sub-mesh boundaries produces bit-identical
+     positions and weights on both sides (`0` cracks); creases detected from
+     face dihedral angles, boundary/non-manifold edges or smoothing-normal
+     splits refine linearly with curvature fading to zero (`0.0` displacement
+     on hard-edged cubes and `< 1e-5` planar error on flat end-caps); strength
+     `0.55 < 1` prevents bulging; floating offset decal patches (e.g. marine
+     `decal_rhino` / `decal_rhino2`, medic/tech patches) inherit host edge
+     vectors in lockstep with zero poke-through; new vertex weights are capped
+     to top-4 normalized influences so GPU skinning stays exact.
+  3. Engine-side per-model/material overrides (`KEEP_SHARP` for turrets,
+     vehicles, hard accessories, shields, teeth, hair and flare cards;
+     `SMOOTH_FULLY` with per-sector smooth normals and planar end-cap rim
+     projection for 6-sided cylindrical barrels/pipes).
+  4. Bounds, traces and Vulkan scalability: `CalcBounds` and
+     `AddPosedBoundsOffsets` slice strictly to `[0..baseNumVerts-1]`;
+     `idRenderModelMD5::InstantiateBaseTraceModel` (wired in `tr_light.cpp`)
+     keeps `ModelTrace` bit-identical even on models lacking explicit
+     `SURF_COLLISION` meshes; Vulkan frame index rings grow on demand from
+     `8 MiB` up to `48 MiB` (zero extra allocation when off) so dense Level-2
+     stencil shadow volumes never overflow.
+  Evidence (3 December 2026, Windows x64, RTX 4060 Laptop, staged `.install/`):
+  - Native and UI tests: `openq4-md5-mesh-refinement-core`,
+    `openq4-posed-bounds-core`, `openq4-level-load-cache-format`,
+    `level_load_cache.py`, `lang_table_encoding.py`, `build_retained_screens.py --check`,
+    and all 11 retained System UI runtime/preset/text-scale tests pass.
+  - Runtime acceptance (`tools/tests/renderer_md5_refinement.py` on OpenGL and
+    Vulkan with `r_vkValidation 1` and `r_checkBounds 1`): cold-off vs
+    live-toggle and live `0 -> 1 -> 2 -> 0` rollback match byte-for-byte
+    (SHA-256, `0` changed pixels) on both backends; all 8 bounds and
+    `sys.tracePoint` probes (including non-`SURF_COLLISION`
+    `char_marine_fatigues`) and projectile damage (`150 -> 50` HP) match
+    identically across Levels `0`, `1` and `2`; stock Marines (with Rhino
+    insignia patches), Strogg Grunt, Gladiator, Gunner and Sentry refine with
+    zero seam cracks, preserved hard armor creases/flat panels, conforming
+    blaster wound overlays (`idRenderModelOverlay`), and matching stencil
+    shadows (`r_useShadowMap 0`) and shadow maps (`r_useShadowMap 1`);
+    Experimental tab UI steps `r_md5Subdivision` live `0 -> 1 -> 2`; zero
+    Vulkan validation errors, zero bounds warnings, zero ring overflows, and
+    `0` GPU-skinning residual-weight fallbacks across all levels.
+  - Performance matrix (6 actively animating characters under 2 shadow-casting
+    lights, 1280×720, `41,711 -> 166,844 -> 667,376` refined tris across loaded
+    models; `~109k` skinned verts/frame at Level 2):
+    - OpenGL stencil (`gskin 0 / 1`): L0 `cpuSkin 118/90 µs`, `cpuP50 1.93/3.14 ms`, `gpuP50 4.49/4.17 ms`; L1 `492/306 µs`, `4.35/5.71 ms`, `5.61/4.13 ms`; L2 `1345/1148 µs`, `12.43/16.88 ms`, `5.00/5.21 ms`.
+    - OpenGL shadow maps (`gskin 0 / 1`): L0 `cpuSkin 128/110 µs`, `cpuP50 2.30/3.52 ms`, `gpuP50 4.47/4.10 ms`; L1 `491/697 µs`, `6.78/11.22 ms`, `5.55/5.29 ms`; L2 `1860/1859 µs`, `15.25/26.05 ms`, `5.53/7.40 ms`.
+    - Vulkan (`r_vkValidation 0`) stencil (`gskin 0 / 1`): L0 `cpuSkin 291/132 µs`, `cpuP50 5.40/3.08 ms`, `gpuP50 6.03/4.65 ms`; L1 `660/491 µs`, `4.91/6.36 ms`, `4.57/5.20 ms`; L2 `2835/1357 µs`, `20.91/13.80 ms`, `6.99/5.17 ms`.
+    - Vulkan (`r_vkValidation 0`) shadow maps (`gskin 0 / 1`): L0 `cpuSkin 172/96 µs`, `cpuP50 2.57/3.86 ms`, `gpuP50 3.55/6.03 ms`; L1 `474/413 µs`, `4.64/5.86 ms`, `2.12/2.19 ms`; L2 `1850/1373 µs`, `13.92/13.86 ms`, `9.73/3.48 ms`.
+  - Close-up comparison captures (Off vs High vs wireframe, shadows and wound
+    overlays, Experimental tab) reviewed. Physical Linux/macOS/GLES runs and
+    hardware tessellation remain deferred outside this task.

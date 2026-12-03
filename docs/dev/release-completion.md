@@ -12,6 +12,37 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Experimental shape-preserving character mesh refinement (REN-14), 3 December 2026
+
+- **Smoother character silhouettes without replacement assets.** Added an opt-in
+  **Character Mesh Detail** setting (`r_md5Subdivision`: **Off** [default],
+  **Medium** [4× triangles], **High** [16× triangles]) under
+  **Settings → Display → Experimental**, localized across all 12 language
+  tables. Presets and Auto-Detect leave it off by default, and switching levels
+  applies live on the next frame with zero effect on gameplay, saves, bounds,
+  traces, or hit detection.
+- **Crease-preserving and seam-safe across all renderers.** MD5 character bind
+  poses refine once at load time with welded cross-submesh geometric normals so
+  UV and material seams never crack, linear crease preservation so hard armor
+  plates and flat panels keep their exact shape, lockstep curvature for
+  floating shoulder/chest insignia patches, and top-4 normalized joint weight
+  blending so CPU skinning, GPU skinning, stencil shadows, shadow maps, decals,
+  and wound overlays all consume one denser mesh on OpenGL, Vulkan, OpenGL ES,
+  and MoltenVK. Vulkan frame index rings now grow on demand up to 48 MiB when
+  dense refined characters cast stencil shadows, while using zero extra memory
+  when the feature is off.
+- Evidence: `openq4-md5-mesh-refinement-core`, `openq4-posed-bounds-core`,
+  `openq4-level-load-cache-format`, `level_load_cache.py`,
+  `lang_table_encoding.py`, `build_retained_screens.py --check`, all 11
+  retained System UI tests, `roadmap_index_contract.py`,
+  `repository_path_portability.py`, and `renderer_md5_refinement.py` on Windows
+  x64 (RTX 4060 Laptop, staged `.install/`) across OpenGL and Vulkan: byte-exact
+  off/live-rollback (`0 -> 1 -> 2 -> 0`, 0 changed pixels), identical bounds,
+  ray traces (including non-`SURF_COLLISION` character models), and projectile
+  hit damage (`150 -> 50` HP), clean stencil/shadow-map/wound-overlay renders,
+  zero Vulkan validation errors, `0` GPU-skinning residual-weight fallbacks,
+  and full 24-case skinning/shadow benchmarks.
+
 ## Experimental Vulkan hardware ray tracing (`Hybrid` and `Path Traced`), 3 December 2026
 
 - **Optional hardware ray tracing on Vulkan GPUs.** Added an opt-in

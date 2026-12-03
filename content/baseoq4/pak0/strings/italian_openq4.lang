@@ -2643,4 +2643,7 @@
 	"#str_234125"	"Ingresso auto host"
 	"#str_234126"	"Fa entrare automaticamente in partita i giocatori connessi invece di fermarli alla schermata iniziale."
 	"#str_234127"	"Fa entrare automaticamente l'host del server locale in partita quando l'ingresso automatico o forzato è attivo."
+	"#str_234128"	"Dettaglio mesh"
+	"#str_234129"	"Disattivato;Medio;Alto"
+	"#str_234130"	"Arrotonda le sagome dei personaggi animati mantenendo nitidi spigoli e pannelli piatti. Ha effetto subito."
 }

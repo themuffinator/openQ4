@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Autoingreso del anfitrión"
 	"#str_234126"	"Introduce automáticamente en la partida a los jugadores que se conecten en lugar de detenerlos en la pantalla de bienvenida."
 	"#str_234127"	"Introduce automáticamente al anfitrión del servidor local en la partida cuando el autoingreso o el ingreso forzado estén activos."
+	"#str_234128"	"Detalle de mallas"
+	"#str_234129"	"Desactivado;Medio;Alto"
+	"#str_234130"	"Suaviza las siluetas de personajes animados conservando aristas y paneles planos. Se aplica al instante."
 }

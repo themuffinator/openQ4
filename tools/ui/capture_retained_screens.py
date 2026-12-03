@@ -56,7 +56,8 @@ def prompt_style(style: int) -> list[str]:
 
 # The CVars the DISPLAY page's EXPERIMENTAL rows set, read back.
 EXPERIMENTAL_SETTINGS = ['r_rendererFroxelVolumetrics', 'r_volumetricResolution', 'r_rendererSSR', 'r_rendererSSGI',
-                         'r_rayTracing', 'r_rendererDynamicResolution', 'r_dynamicResolutionMinScale', 'r_gpuSkinning']
+                         'r_rayTracing', 'r_rendererDynamicResolution', 'r_dynamicResolutionMinScale', 'r_gpuSkinning',
+                         'r_md5Subdivision']
 # The video capture CVars the GAME OPTIONS page's VIDEO CAPTURE rows set, read back.
 VIDEO_SETTINGS = ['com_videoFormat', 'com_videoQuality', 'com_videoFPS', 'com_videoHeight', 'com_videoAudio', 'com_videoTiming']
 

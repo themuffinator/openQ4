@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Host automatisch beitreten"
 	"#str_234126"	"Lässt verbindende Spieler automatisch ins Match einsteigen, statt im Willkommensbildschirm zu warten."
 	"#str_234127"	"Lässt den Listen-Server-Host automatisch ins Match einsteigen, wenn Server-Autobeitritt oder Zwangsbeitritt aktiv ist."
+	"#str_234128"	"Charakter-Mesh-Detail"
+	"#str_234129"	"Aus;Mittel;Hoch"
+	"#str_234130"	"Glättet die Silhouetten animierter Charaktere bei scharfen Kanten und flachen Flächen. Wirkt sofort."
 }

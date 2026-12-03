@@ -2634,4 +2634,7 @@
 	"#str_234125"	"Autopřipojení hostitele"
 	"#str_234126"	"Automaticky zapojí připojující se hráče do zápasu místo zastavení na úvodní obrazovce."
 	"#str_234127"	"Automaticky zapojí hostitele lokálního serveru do zápasu, pokud je aktivní automatické nebo vynucené připojení."
+	"#str_234128"	"Detail sítí postav"
+	"#str_234129"	"Vypnuto;Střední;Vysoký"
+	"#str_234130"	"Zaobluje siluety animovaných postav při zachování ostrých hran a plochých panelů. Projeví se okamžitě."
 }

@@ -1209,6 +1209,18 @@ if get_option('build_native_tests')
     timeout: 30,
   )
 
+  openq4_md5_mesh_refinement_core_test = executable(
+    'openq4-md5-mesh-refinement-core-test',
+    files('tools/tests/native/Md5MeshRefinementCoreTest.cpp'),
+    include_directories: root_include_dir,
+    install: false,
+  )
+  test(
+    'openq4-md5-mesh-refinement-core',
+    openq4_md5_mesh_refinement_core_test,
+    timeout: 30,
+  )
+
   openq4_renderer_contracts_test = executable(
     'openq4-renderer-contracts-test',
     files(

@@ -180,7 +180,8 @@ Executor state
 static const int VK_VERTEX_RING_INITIAL_BYTES = 16 * 1024 * 1024;
 static const int VK_VERTEX_RING_4K_INITIAL_BYTES = 48 * 1024 * 1024;
 static const int VK_VERTEX_RING_BYTES = 96 * 1024 * 1024;
-static const int VK_INDEX_RING_BYTES = 8 * 1024 * 1024;
+static const int VK_INDEX_RING_INITIAL_BYTES = 8 * 1024 * 1024;
+static const int VK_INDEX_RING_BYTES = 48 * 1024 * 1024;
 static const int VK_GPU_SKINNING_WORKGROUP_SIZE = 64;
 static const int VK_GPU_SKINNING_MEMO_SIZE = 2048; // power of two
 static const int VK_MAX_GUI_PIPELINES = 256;
@@ -4690,13 +4691,44 @@ static void VK_Ring_MaybeGrowVertexRing( int slot ) {
 		return;
 	}
 	const int prevOverflowFrames = ring.overflowFrames;
+	const char *prevLabel = ring.label;
 	if ( ring.buffer != VK_NULL_HANDLE ) {
 		vmaDestroyBuffer( vkCtx.allocator, ring.buffer, ring.allocation );
 	}
 	ring = grown;
 	ring.overflowFrames = prevOverflowFrames;
+	ring.label = prevLabel;
 	VK_GpuSkinning_BindVertexRingDescriptor( slot );
 	common->Printf( "Vulkan: grew frame slot %d vertex ring to %d MiB\n", slot, nextCapacity / ( 1024 * 1024 ) );
+}
+
+static void VK_Ring_MaybeGrowIndexRing( int slot ) {
+	vkRing_t &ring = vkExec.indexRings[ slot ];
+	if ( !ring.growRequested || ring.capacity >= VK_INDEX_RING_BYTES ) {
+		ring.growRequested = false;
+		return;
+	}
+	ring.growRequested = false;
+	const int nextCapacity = static_cast<int>( Min(
+			static_cast<uint64_t>( VK_INDEX_RING_BYTES ),
+			static_cast<uint64_t>( ring.capacity ) * 2ull ) );
+	if ( nextCapacity <= ring.capacity ) {
+		return;
+	}
+	vkRing_t grown;
+	memset( &grown, 0, sizeof( grown ) );
+	if ( !VK_Ring_Create( grown, nextCapacity, VK_BUFFER_USAGE_INDEX_BUFFER_BIT ) ) {
+		return;
+	}
+	const int prevOverflowFrames = ring.overflowFrames;
+	const char *prevLabel = ring.label;
+	if ( ring.buffer != VK_NULL_HANDLE ) {
+		vmaDestroyBuffer( vkCtx.allocator, ring.buffer, ring.allocation );
+	}
+	ring = grown;
+	ring.overflowFrames = prevOverflowFrames;
+	ring.label = prevLabel;
+	common->Printf( "Vulkan: grew frame slot %d index ring to %d MiB\n", slot, nextCapacity / ( 1024 * 1024 ) );
 }
 
 /*
@@ -5360,7 +5392,7 @@ static bool VK_GuiExecutor_Init( void ) {
 	for ( int i = 0; i < VK_FRAMES_IN_FLIGHT; i++ ) {
 		if ( !VK_Ring_Create( vkExec.vertexRings[ i ], initialVertexRingBytes,
 				VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT )
-				|| !VK_Ring_Create( vkExec.indexRings[ i ], VK_INDEX_RING_BYTES, VK_BUFFER_USAGE_INDEX_BUFFER_BIT )
+				|| !VK_Ring_Create( vkExec.indexRings[ i ], VK_INDEX_RING_INITIAL_BYTES, VK_BUFFER_USAGE_INDEX_BUFFER_BIT )
 				|| !VK_Ring_Create( vkExec.uniformRings[ i ], VK_UNIFORM_RING_BYTES, VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT ) ) {
 			return false;
 		}
@@ -6027,6 +6059,7 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 	VK_ShadowMap_BeginFrame();
 	VK_RayTracing_BeginFrame( slot );
 	VK_Ring_MaybeGrowVertexRing( slot );
+	VK_Ring_MaybeGrowIndexRing( slot );
 	if ( vkExec.numRetiredSets[ slot ] > 0 ) {
 		vkFreeDescriptorSets( vkCtx.device, vkExec.descriptorPool,
 				(uint32_t)vkExec.numRetiredSets[ slot ], vkExec.retiredSets[ slot ] );
@@ -10640,6 +10673,10 @@ static bool VK_GuiExecutor_SubmitFrame( bool present ) {
 		if ( vkExec.vertexRings[ slot ].capacity < VK_VERTEX_RING_BYTES
 				&& vkExec.vertexRings[ slot ].cursor > ( vkExec.vertexRings[ slot ].capacity / 4 ) * 3 ) {
 			vkExec.vertexRings[ slot ].growRequested = true;
+		}
+		if ( vkExec.indexRings[ slot ].capacity < VK_INDEX_RING_BYTES
+				&& vkExec.indexRings[ slot ].cursor > ( vkExec.indexRings[ slot ].capacity / 4 ) * 3 ) {
+			vkExec.indexRings[ slot ].growRequested = true;
 		}
 		vkRing_t *frameRings[ 3 ] = {
 			&vkExec.vertexRings[ slot ], &vkExec.indexRings[ slot ], &vkExec.uniformRings[ slot ] };
