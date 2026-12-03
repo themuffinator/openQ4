@@ -14,8 +14,8 @@ Status reconciled on 29 November 2026 against the task checkboxes, the UI regist
 
 | Measure | Result |
 | --- | --- |
-| Roadmap tasks closed | **49 / 172** (123 open) |
-| Categories | 21: 2 complete, 17 partial, 2 not started; the nine OPT decisions are not scored |
+| Roadmap tasks closed | **55 / 172** (117 open) |
+| Categories | 21: 2 complete, 18 partial, 1 not started; the nine OPT decisions are not scored |
 | UI requirements | 0 / 317 verified (120 partial, 197 pending); 0 / 358 migration variants and 0 / 7 final gates accepted |
 | Quality frame-time gate | Failing: p99 of 7.30-8.40 ms on Vulkan and 9.25-10.90 ms on OpenGL against 6.67 ms (28 November) |
 | Preset frame rates | Every tier meets its refresh class at 2560x1440 on GL and Vulkan; Ultra runs at 136-193 fps on GL and 123-198 fps on Vulkan on the reference laptop (29 November; [performance report](performance-report.md)) |
@@ -29,7 +29,7 @@ Completion estimates are engineering judgments, accurate to about ±10 points, n
 | [Governance (GOV)](#governance-and-baseline-evidence) | 100% | 3 / 3 | None; maintenance only |
 | [High refresh (HF)](#high-refresh-presentation-and-input) | 82% | 6 / 9 | Quality p99 floor, physical latency and motion review |
 | [Vulkan (VK)](#vulkan-rendering) | 60% | 1 / 8 | Driver breadth, pacing, soaks, HDR display check |
-| [Ray tracing (RT)](#vulkan-ray-tracing) | 0% | 0 / 7 | Scope, budget and licence decisions first |
+| [Ray tracing (RT)](#vulkan-ray-tracing) | 86% | 6 / 7 | Linux x64, second-vendor RT GPU, Awakening & full-map Rule 6 sweep |
 | [Modern rendering (REN)](#modern-rendering-engine) | 65% | 5 / 14 | Lighting ownership, combined-effect performance |
 | [Frame rate (FPS)](#frame-rate-recovery-and-performance-budgets) | 80% | 7 / 10 | 0.13.2 regressions, one stall, CPU cost |
 | [Virtual reality (VR)](#virtual-reality) | 74% | 4 / 9 | Real-headset gameplay, comfort and budgets |
@@ -103,15 +103,11 @@ Checkpoints, acceptance and evidence: [roadmap/vulkan.md](roadmap/vulkan.md).
 
 ## Vulkan ray tracing
 
-Not started. RT-01's hardware, budget, licence and translation decisions come first; `r_rayTracing 0` always keeps the unchanged Vulkan path.
+Implemented opt-in as **Experimental** (`r_rayTracing 0` default keeps the unchanged Vulkan path); RT-01 through RT-06 are closed and qualified on Windows x64 (RTX 4060 + Intel Iris Xe fallback). Open: Linux x64, second-vendor RT hardware, Awakening `q4xbase` maps and full-map Rule 6 sweep under RT-07.
 
-- **RT-01** Scope, budgets and translation contract. *P2, decision pending.*
-- **RT-02** Device admission, ray-tracing scene and acceleration structures. *P2, not started.*
-- **RT-03** Hybrid ray-traced effects. *P2, not started.*
-- **RT-04** Path-traced mode. *P3, not started.*
-- **RT-05** Sampling, denoising and reconstruction. *P2, not started.*
-- **RT-06** The rest of the renderer and the product. *P2, not started.*
-- **RT-07** Availability. *P2, not started.*
+- **RT-07** Availability. *P2, partial.*
+
+Closed: RT-01, RT-02, RT-03, RT-04, RT-05, RT-06.
 
 Checkpoints, acceptance and evidence: [roadmap/ray-tracing.md](roadmap/ray-tracing.md).
 

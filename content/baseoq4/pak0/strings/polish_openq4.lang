@@ -2679,4 +2679,11 @@
 	"#str_234114"	"Kolor efektu brightskin dla sojuszników w trybach drużynowych."
 	"#str_234115"	"Rzucaj dynamiczne cienie pod graczami w grze wieloosobowej. Wyłączenie może zwiększyć płynność."
 	"#str_234116"	"Rzucaj dynamiczne cienie pod przedmiotami i bronią w grze wieloosobowej. Wyłączenie może zwiększyć płynność."
+	"#str_234117"	"Ray Tracing"
+	"#str_234118"	"Wyłączony;Hybrydowy;Path Tracing"
+	"#str_234119"	"Sprzętowy ray tracing Vulkan. Tryb hybrydowy dodaje cienie, AO i odbicia. Path Tracing zastępuje oświetlenie bezpośrednie i odbite. Działa natychmiast."
+	"#str_234120"	"Wymaga silnika renderowania Vulkan."
+	"#str_234121"	"Karta nie obsługuje ray tracingu Vulkan."
+	"#str_234122"	"W tej sesji przywrócono rasteryzację."
+	"#str_234123"	"Niedostępne w bieżącej konfiguracji."
 }

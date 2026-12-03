@@ -526,6 +526,8 @@ typedef struct viewDef_s {
 	// Snapshot of which portal areas were flooded for this view, preserved across
 	// later subviews and safe to read on the render thread.
 
+	// Vulkan ray-tracing beyond-view scene set snapshot (RT-02), NULL when r_rayTracing 0.
+	struct rtSceneSet_s *rtSceneSet;
 } viewDef_t;
 
 
@@ -1708,6 +1710,30 @@ extern idCVar r_shadowMapTexelBiasScale;	// texel-aware receiver bias scale
 extern idCVar r_shadowMapReceiverPlaneBias;	// 1 = add derivative receiver-plane depth bias for wider filters
 extern idCVar r_shadowMapFilterTaps;		// projected-light PCF tap budget
 extern idCVar r_shadowMapPointFilterTaps;	// point-light PCF tap budget
+
+// Vulkan ray tracing (RT-01..RT-07, docs/dev/vulkan-ray-tracing.md)
+extern idCVar r_rayTracing;					// 0 = off, 1 = hybrid, 2 = path traced
+extern idCVar r_rtShadows;					// Hybrid: ray-traced shadows (0 = raster fallback)
+extern idCVar r_rtAO;						// Hybrid: ray-traced ambient occlusion (0 = SSAO fallback)
+extern idCVar r_rtReflections;				// Hybrid: ray-traced reflections (0 = classic env/probe fallback)
+extern idCVar r_rtBounces;					// Path traced: maximum indirect bounces (1..6)
+extern idCVar r_rtSamplesPerPixel;			// Path traced: samples per pixel per frame (1..16)
+extern idCVar r_rtReSTIR;					// Path traced: ReSTIR-DI light importance sampling
+extern idCVar r_rtDenoise;					// SVGF spatiotemporal variance-guided denoiser
+extern idCVar r_rtUpscale;					// GPLv3 edge-directed spatial reconstruction + sharpening
+extern idCVar r_rtPrimaryRays;				// 0 = raster G-buffer primary visibility, 1 = traced primary rays
+extern idCVar r_rtReferenceAccumulate;		// Progressive converged multi-frame accumulation reference mode
+extern idCVar r_rtLightRadius;				// Soft-shadow emitter radius scale (0 = crisp point shadows)
+extern idCVar r_rtIndirectScale;			// Multiplier on calibrated indirect GI bounce energy
+extern idCVar r_rtEmissiveScale;			// Multiplier on calibrated emissive surface lighting
+extern idCVar r_rtSceneRadius;				// Beyond-view RT scene radius around camera
+extern idCVar r_rtMaxPortalDepth;			// Portal hops walked beyond camera area for RT scene set
+extern idCVar r_rtMemoryBudgetMB;			// Device memory budget in MiB for RT AS and buffers
+extern idCVar r_rtDeterministic;			// Deterministic per-frame RNG seeding for captures/demos
+extern idCVar r_rtDebug;					// RT debug view (0 off, 1..10 intermediate signals)
+extern idCVar r_rtForceFallback;			// Fault-injection drill: force RT unavailable and test fallback
+extern idCVar r_rayTracingAvailable;		// Read-only runtime flag: 1 when active Vulkan device supports RT
+extern idCVar r_rayTracingStatus;			// Read-only status code: ready, requires_vulkan, no_rt_extensions, fallback_active
 extern idCVar r_shadowMapFilterMode;	// projected-light filter mode
 extern idCVar r_shadowMapPointFilterMode;	// point-light filter mode
 extern idCVar r_shadowMapDistantFilterScale;	// filter-radius scale for parallel/global projected sources

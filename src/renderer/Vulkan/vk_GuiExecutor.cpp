@@ -71,6 +71,7 @@
 #include "vk_ExecutorHooks.h"
 #include "vk_HDRScene.h"
 #include "vk_MaterialPrograms.h"
+#include "vk_RayTracing.h"
 #include "shaders/gui_shaders_spv.h"
 #include "shaders/pbr_blend_spv.h"
 #include "shaders/pbr_blend_hdr_spv.h"
@@ -312,7 +313,10 @@ enum vkSpecialPipelineKind_t {
 	VK_SPECIAL_SHADOW_OVERLAY_TEXT,
 	// REN-09 volumetric march through a projected or point shadow map
 	VK_SPECIAL_VOLUMETRIC_PROJECTED,
-	VK_SPECIAL_VOLUMETRIC_POINT
+	VK_SPECIAL_VOLUMETRIC_POINT,
+	// RT-03 hybrid ray-traced shadow interactions (set 7 = RT scene set)
+	VK_SPECIAL_RT_SHADOW_INTERACTION,
+	VK_SPECIAL_RT_SHADOW_INTERACTION_TRANS
 };
 
 typedef struct vkSpecialPipeline_s {
@@ -3337,6 +3341,106 @@ VkPipelineLayout VK_Exec_ShadowInteractionPipelineLayout( void ) {
 	return vkExec.shadowInteractionPipelineLayout;
 }
 
+VkDescriptorSetLayout VK_Exec_SingleImageSetLayout( void ) {
+	return vkExec.setLayout;
+}
+
+VkDescriptorSetLayout VK_Exec_InteractionUniformSetLayout( void ) {
+	return vkExec.uboSetLayout;
+}
+
+VkPipeline VK_Exec_CreateRTShadowInteractionPipeline( VkShaderModule vertModule,
+		VkShaderModule fragModule, VkPipelineLayout layout, bool transparent ) {
+	const vkPipelineTarget_t target = VK_Exec_CurrentPipelineTarget();
+	const vkSpecialPipelineKind_t kind = transparent
+			? VK_SPECIAL_RT_SHADOW_INTERACTION_TRANS : VK_SPECIAL_RT_SHADOW_INTERACTION;
+	VkPipeline cached = VK_Exec_FindSpecialPipeline( kind, target );
+	if ( cached == VK_NULL_HANDLE && VK_Exec_SpecialPipelineSetFull() ) { return VK_NULL_HANDLE; }
+	if ( cached != VK_NULL_HANDLE ) {
+		return cached;
+	}
+	if ( vertModule == VK_NULL_HANDLE || fragModule == VK_NULL_HANDLE || layout == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+
+	VkVertexInputBindingDescription binding;
+	VkVertexInputAttributeDescription attrs[ 6 ];
+	VkPipelineVertexInputStateCreateInfo vertexInput;
+	VK_Exec_InteractionVertexInput( binding, attrs, vertexInput );
+
+	const int blendBits = transparent
+			? ( GLS_SRCBLEND_SRC_ALPHA | GLS_DSTBLEND_ONE )
+			: ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE );
+	return VK_Exec_StoreSpecialPipeline( kind, target,
+			VK_Exec_CreatePipeline( vertModule, fragModule, &vertexInput, blendBits,
+				layout, false, false, target ) );
+}
+
+static bool VK_Exec_CaptureCurrentRender( const viewDef_t *viewDef );
+
+bool VK_Exec_CaptureViewColor( const viewDef_t *viewDef ) {
+	return VK_Exec_CaptureCurrentRender( viewDef );
+}
+
+bool VK_Exec_DrawFullViewTexture( const viewDef_t *viewDef, VkDescriptorSet imageSet ) {
+	if ( viewDef == NULL || imageSet == VK_NULL_HANDLE || vkExec.cmd == VK_NULL_HANDLE ) {
+		return false;
+	}
+	if ( !vkExec.mainScopeOpen && !VK_Exec_BeginMainRendering( false ) ) {
+		return false;
+	}
+	const VkPipeline pipeline = VK_GuiExecutor_GetPipeline( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO );
+	if ( pipeline == VK_NULL_HANDLE ) {
+		return false;
+	}
+
+	// Single fullscreen triangle mapping top-down RT image (st.y=0 top, st.y=1 bottom)
+	// cleanly onto the active viewport under both swapchain and lower-origin targets.
+	idDrawVert verts[ 3 ];
+	memset( verts, 0, sizeof( verts ) );
+	verts[ 0 ].xyz.Set( -1.0f, -1.0f, 0.5f ); verts[ 0 ].st.Set( 0.0f,  1.0f );
+	verts[ 1 ].xyz.Set(  3.0f, -1.0f, 0.5f ); verts[ 1 ].st.Set( 2.0f,  1.0f );
+	verts[ 2 ].xyz.Set( -1.0f,  3.0f, 0.5f ); verts[ 2 ].st.Set( 0.0f, -1.0f );
+	for ( int i = 0; i < 3; ++i ) {
+		verts[ i ].color[ 0 ] = verts[ i ].color[ 1 ] = verts[ i ].color[ 2 ] = verts[ i ].color[ 3 ] = 255;
+	}
+	if ( !VK_Exec_BindTransientVertices( vkExec.cmd, verts, sizeof( verts ) ) ) {
+		return false;
+	}
+
+	const int fbHeight = VK_Exec_ActiveFramebufferHeight();
+	const int vpX = viewDef->viewport.x1;
+	const int vpYGL = viewDef->viewport.y1;
+	const int vpW = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
+	const int vpH = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
+	VkViewport vp;
+	vp.x = (float)vpX;
+	vp.y = (float)( VK_Exec_ActiveLowerOrigin() ? vpYGL : fbHeight - vpYGL );
+	vp.width = (float)vpW;
+	vp.height = VK_Exec_ActiveLowerOrigin() ? (float)vpH : -(float)vpH;
+	vp.minDepth = 0.0f;
+	vp.maxDepth = 1.0f;
+	vkCmdSetViewport( vkExec.cmd, 0, 1, &vp );
+	VK_Exec_SetViewScissor( vkExec.cmd, viewDef, fbHeight );
+	vkCmdSetDepthTestEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetDepthWriteEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetDepthBiasEnable( vkExec.cmd, VK_FALSE );
+	vkCmdSetCullMode( vkExec.cmd, VK_CULL_MODE_NONE );
+	vkCmdSetStencilTestEnable( vkExec.cmd, VK_FALSE );
+	vkCmdBindPipeline( vkExec.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
+
+	vkGuiPushConstants_t push;
+	memset( &push, 0, sizeof( push ) );
+	push.mvp[ 0 ] = push.mvp[ 5 ] = push.mvp[ 10 ] = push.mvp[ 15 ] = 1.0f;
+	push.stageColor[ 0 ] = push.stageColor[ 1 ] = push.stageColor[ 2 ] = push.stageColor[ 3 ] = 1.0f;
+	vkCmdPushConstants( vkExec.cmd, vkExec.pipelineLayout,
+			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
+	vkCmdBindDescriptorSets( vkExec.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			vkExec.pipelineLayout, 0, 1, &imageSet, 0, NULL );
+	vkCmdDraw( vkExec.cmd, 3, 1, 0, 0 );
+	return true;
+}
+
 /*
 ====================
 VK_Exec_TransparentInteractionPipeline
@@ -5392,6 +5496,7 @@ void VK_GuiExecutor_Shutdown( void ) {
 		memset( &vkExec, 0, sizeof( vkExec ) );
 		return;
 	}
+	VK_RayTracing_Shutdown();
 	VK_ShadowMap_Shutdown();
 	VK_GpuSkinning_DestroyResources();
 	if ( vkExec.colorResolvePipeline != VK_NULL_HANDLE ) {
@@ -5920,6 +6025,7 @@ bool VK_GuiExecutor_BeginFrame( void ) {
 	// A shadow resize seen under the previous recording is applied here,
 	// before this frame records anything that could bind the old resources.
 	VK_ShadowMap_BeginFrame();
+	VK_RayTracing_BeginFrame( slot );
 	VK_Ring_MaybeGrowVertexRing( slot );
 	if ( vkExec.numRetiredSets[ slot ] > 0 ) {
 		vkFreeDescriptorSets( vkCtx.device, vkExec.descriptorPool,
@@ -18329,6 +18435,23 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	}
 
 	depthTiming.End();
+
+	// ---- hardware ray tracing view preparation (RT-02 .. RT-05) ----
+	// Zero-cost when r_rayTracing == 0 (ActiveMode returns 0 immediately).
+	const int rtMode = VK_RayTracing_ActiveMode();
+	bool rtViewReady = false;
+	bool rtPathTracedOwned = false;
+	if ( rtMode > 0 && !viewDef->isSubview && !viewDef->isXraySubview && ( viewDef->renderFlags & RF_PORTAL_SKY ) == 0 ) {
+		rtViewReady = VK_RayTracing_PrepareView( viewDef );
+		if ( !vkExec.mainScopeOpen ) {
+			(void)VK_Exec_BeginMainRendering( false );
+		}
+		currentSpace = NULL;
+		weaponDepthRange = false;
+		viewport.maxDepth = 1.0f;
+		vkCmdSetViewport( cmd, 0, 1, &viewport );
+	}
+
 	// ---- interactions: per-light bump/diffuse/specular (Phase F1) ----
 	// RB_STD_DrawView order: depth fill, then RB_ARB2_DrawInteractions,
 	// then the ambient walks. The pass tracks its own space/depth-range
@@ -18340,9 +18463,23 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	// walker untouched.
 	vkGpuPhaseScope lightTiming( cmd, VK_GPU_PHASE_WORLD_LIGHTS, profileMainView );
 	const bool sharedWorldInteractionOwned =
-		VK_SharedDomainSceneAllowed( sceneScaleState ) && r_rendererSharedWorldInteraction.GetBool()
+		!rtViewReady
+		&& VK_SharedDomainSceneAllowed( sceneScaleState ) && r_rendererSharedWorldInteraction.GetBool()
 		&& VK_ClassicInteraction_Preflight( viewDef );
-	if ( sharedWorldInteractionOwned ) {
+	if ( rtMode == 2 && rtViewReady ) {
+		if ( VK_HDRScene_Requested() || VK_HDRScene_PreviewRequested( viewDef ) ) {
+			VK_PBR_PrepareBakedView( viewDef );
+			(void)VK_HDRScene_BeginView( viewDef, VK_Exec_HDRSceneRejection( viewDef ) );
+		}
+		rtPathTracedOwned = VK_RayTracing_RunPathTracedView( viewDef );
+		if ( !rtPathTracedOwned ) {
+			// Seamless runtime fallback to classic Vulkan lights if PT pass declined
+			VK_PBR_PrepareTransparentView( viewDef );
+			VK_Interactions_DrawLights( viewDef );
+		} else {
+			backEnd.currentRenderCopied = false;
+		}
+	} else if ( sharedWorldInteractionOwned ) {
 		VK_ClassicInteraction_DrawOwnedView( viewDef );
 	} else {
 		VK_PBR_PrepareTransparentView( viewDef );
@@ -18420,8 +18557,9 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			vkGpuPhaseScope compositionTiming( cmd, VK_GPU_PHASE_WORLD_COMPOSITION, profileMainView );
 			// ---- light grid, player visibility effects, cel shells ----
 			// RB_STD_DrawView draws them between the pre-fog material
-			// passes and the fog (vk_SceneEffects.cpp)
-			if ( VK_SceneEffects_DrawPreFog( viewDef, processed ) ) {
+			// passes and the fog (vk_SceneEffects.cpp). In Path Traced mode,
+			// multi-bounce GI supersedes light-grid indirect lighting.
+			if ( !rtPathTracedOwned && VK_SceneEffects_DrawPreFog( viewDef, processed ) ) {
 				backEnd.currentRenderCopied = false;
 			}
 			if ( !VK_HDRScene_EndOpaque( viewDef ) ) {
@@ -18433,6 +18571,15 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				}
 				VK_TemporalPresentation_EndView( viewDef, sceneScaleState, false );
 				return;
+			}
+			// RT-03 Hybrid RTAO + RTR: composite onto the finished opaque scene
+			// right before volumetrics, fog, and translucent particle passes.
+			if ( rtMode == 1 && rtViewReady && VK_RayTracing_RunHybridEffects( viewDef ) ) {
+				backEnd.currentRenderCopied = false;
+				currentSpace = NULL;
+				weaponDepthRange = false;
+				viewport.maxDepth = 1.0f;
+				vkCmdSetViewport( cmd, 0, 1, &viewport );
 			}
 			// REN-09: the scattered light and the medium over the opaque
 			// scene, before fog, blend lights and translucent surfaces.
@@ -18496,7 +18643,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			: pass == 1 ? VK_GPU_PHASE_WORLD_AMBIENT_POST : VK_GPU_PHASE_WORLD_MATERIAL_POST;
 		vkGpuPhaseScope ambientTiming( cmd, ambientPhase, profileMainView );
 		if ( !r_skipAmbient.GetBool() ) {
-			if ( sharedWorldAmbientOwned && pass < 2 ) {
+			if ( sharedWorldAmbientOwned && !( rtPathTracedOwned && pass == 0 ) && pass < 2 ) {
 				VK_ClassicWorldAmbient_DrawPhase(
 					pass == 0
 						? CLASSIC_WORLD_AMBIENT_PHASE_PRE_FOG
@@ -18587,6 +18734,15 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 							: ( !isDecal && shader->GetSort() >= SS_MEDIUM
 								&& shader->GetSort() < SS_POST_PROCESS );
 					if ( !inPass ) {
+						continue;
+					}
+					// In Path Traced mode, opaque emissive/ambient surfaces were already
+					// composited by the path tracer. Retain only decals, in-world GUIs,
+					// and skybox brushes during pre-fog pass 0 to prevent double-counting.
+					if ( rtPathTracedOwned && pass == 0
+							&& !isDecal
+							&& ( drawSurf->space == NULL || !drawSurf->space->surfaceGuiSpace )
+							&& !shader->TestMaterialFlag( MF_SKY ) ) {
 						continue;
 					}
 					if ( shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER )

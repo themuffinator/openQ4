@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Color usado para el brightskin de compañeros en modos por equipos."
 	"#str_234115"	"Proyecta sombras dinámicas bajo los jugadores en multijugador. Desactivarlo puede mejorar el rendimiento."
 	"#str_234116"	"Proyecta sombras dinámicas bajo objetos y armas en multijugador. Desactivarlo puede mejorar el rendimiento."
+	"#str_234117"	"Trazado de rayos"
+	"#str_234118"	"No;Híbrido;Trazado de rutas"
+	"#str_234119"	"Trazado de rayos Vulkan por hardware. Híbrido añade sombras, oclusión ambiental y reflejos. Trazado de rutas reemplaza la luz directa e indirecta. Se aplica al instante."
+	"#str_234120"	"Requiere el motor de renderizado Vulkan."
+	"#str_234121"	"La GPU no admite trazado de rayos Vulkan."
+	"#str_234122"	"Se volvió a rasterización en esta sesión."
+	"#str_234123"	"No disponible en la configuración actual."
 }

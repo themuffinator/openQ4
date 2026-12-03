@@ -52,6 +52,17 @@ struct vkDeviceSelection_t {
 	// not to take exclusive control of a window that covers the display
 	bool hasFullScreenExclusive;
 	bool hasHdrMetadata;
+	// Vulkan ray tracing (RT-01/RT-02): strictly optional at device admission,
+	// never changes physical device selection for r_rayTracing 0.
+	bool hasBufferDeviceAddress;
+	bool hasDescriptorIndexing;
+	bool hasScalarBlockLayout;
+	bool hasAccelerationStructure;
+	bool hasDeferredHostOperations;
+	bool hasRayQuery;
+	bool hasRayTracingPipeline;
+	bool hasRayTracingMaintenance1;
+	bool hasRayTracingPositionFetch;
 };
 
 typedef void (*vkDeviceRejection_t)( uint32_t index, const VkPhysicalDeviceProperties &properties,

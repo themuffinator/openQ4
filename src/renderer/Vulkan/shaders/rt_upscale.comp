@@ -1,0 +1,102 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Clean-Room GPLv3 Edge-Directed Spatial Upscaler & Adaptive Sharpener (RT-05).
+// Reconstructs a sub-native RT output to target resolution using a 12-tap
+// directional Lanczos-2 filter weighted by local gradient anisotropy, followed
+// by local-neighborhood contrast-adaptive sharpening with anti-ringing clamp.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D srcColorTex;
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D dstColorImg;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = srcWidth, y = srcHeight, z = dstWidth, w = dstHeight
+    vec4  pc1; // x = sharpness (0.0..1.0), y = unused, z = unused, w = unused
+} passPc;
+
+float Lanczos2(float x) {
+    float ax = abs(x);
+    if (ax < 1e-4) return 1.0;
+    if (ax >= 2.0) return 0.0;
+    float px = RT_PI * ax;
+    return (sin(px) * sin(px * 0.5)) / (px * px * 0.5);
+}
+
+vec3 FetchSrc(ivec2 p, ivec2 maxCoord) {
+    return texelFetch(srcColorTex, clamp(p, ivec2(0), maxCoord), 0).rgb;
+}
+
+void main() {
+    uvec2 dstPix = gl_GlobalInvocationID.xy;
+    uint dstW = passPc.pc0.z;
+    uint dstH = passPc.pc0.w;
+    if (dstPix.x >= dstW || dstPix.y >= dstH) {
+        return;
+    }
+
+    ivec2 srcSize = ivec2(passPc.pc0.xy);
+    ivec2 maxCoord = srcSize - ivec2(1);
+    vec2 srcPos = ((vec2(dstPix) + 0.5) / vec2(dstW, dstH)) * vec2(srcSize) - 0.5;
+    ivec2 base = ivec2(floor(srcPos));
+    vec2 frac = srcPos - vec2(base);
+
+    // Compute local luminance gradients for directional edge weighting
+    vec3 c00 = FetchSrc(base + ivec2(0, 0), maxCoord);
+    vec3 c10 = FetchSrc(base + ivec2(1, 0), maxCoord);
+    vec3 c01 = FetchSrc(base + ivec2(0, 1), maxCoord);
+    vec3 c11 = FetchSrc(base + ivec2(1, 1), maxCoord);
+
+    float l00 = RT_Luma(c00), l10 = RT_Luma(c10), l01 = RT_Luma(c01), l11 = RT_Luma(c11);
+    vec2 grad = vec2((l10 - l00) + (l11 - l01), (l01 - l00) + (l11 - l10));
+    float gradLen = length(grad);
+    vec2 edgeDir = gradLen > 1e-3 ? vec2(-grad.y, grad.x) / gradLen : vec2(1.0, 0.0);
+    float aniso = clamp(gradLen * 4.0, 0.0, 1.0);
+
+    vec3 accum = vec3(0.0);
+    float wSum = 0.0;
+    vec3 nbMin = min(min(c00, c10), min(c01, c11));
+    vec3 nbMax = max(max(c00, c10), max(c01, c11));
+
+    // 12-tap cross + inner 2x2 Lanczos-2 directional reconstruction
+    for (int dy = -1; dy <= 2; ++dy) {
+        for (int dx = -1; dx <= 2; ++dx) {
+            if ((dx == -1 || dx == 2) && (dy == -1 || dy == 2)) {
+                continue; // skip outer corners (12-tap footprint)
+            }
+            vec2 d = vec2(float(dx), float(dy)) - frac;
+            // Stretch kernel slightly along detected edge, tighten across edge
+            float along = dot(d, edgeDir);
+            float across = dot(d, vec2(-edgeDir.y, edgeDir.x));
+            float dist = sqrt(along * along * mix(1.0, 0.72, aniso) + across * across * mix(1.0, 1.35, aniso));
+            float w = Lanczos2(dist);
+            if (w != 0.0) {
+                vec3 s = FetchSrc(base + ivec2(dx, dy), maxCoord);
+                accum += s * w;
+                wSum += w;
+            }
+        }
+    }
+
+    vec3 recon = accum / max(wSum, 1e-5);
+    // Anti-ringing clamp to inner 2x2 convex hull
+    recon = clamp(recon, nbMin, nbMax);
+
+    // Contrast-adaptive sharpening
+    float sharp = clamp(passPc.pc1.x, 0.0, 1.0);
+    if (sharp > 0.001) {
+        vec3 blur = (c00 + c10 + c01 + c11) * 0.25;
+        vec3 highFreq = recon - blur;
+        vec3 span = max(nbMax - nbMin, vec3(1e-4));
+        vec3 adaptive = clamp(1.0 - span * 0.5, vec3(0.25), vec3(1.0));
+        recon = clamp(recon + highFreq * sharp * adaptive, max(nbMin * 0.9, vec3(0.0)), nbMax * 1.1 + 0.02);
+    }
+
+    imageStore(dstColorImg, ivec2(dstPix), vec4(max(recon, vec3(0.0)), 1.0));
+}

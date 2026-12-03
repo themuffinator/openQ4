@@ -104,6 +104,13 @@ VkResult CheckCandidate( const vkDeviceSelectionApi_t &api, VkSurfaceKHR surface
 	features.pNext = &features12;
 	api.getFeatures2( device, &features );
 	candidate.hasShaderOutputLayer = features12.shaderOutputLayer == VK_TRUE;
+	candidate.hasBufferDeviceAddress = features12.bufferDeviceAddress == VK_TRUE;
+	candidate.hasDescriptorIndexing = features12.descriptorIndexing == VK_TRUE
+			&& features12.runtimeDescriptorArray == VK_TRUE
+			&& features12.descriptorBindingPartiallyBound == VK_TRUE
+			&& features12.descriptorBindingSampledImageUpdateAfterBind == VK_TRUE
+			&& features12.shaderSampledImageArrayNonUniformIndexing == VK_TRUE;
+	candidate.hasScalarBlockLayout = features12.scalarBlockLayout == VK_TRUE;
 	reason = "dynamic rendering unsupported";
 	if ( !features13.dynamicRendering ) { return VK_ERROR_FEATURE_NOT_PRESENT; }
 	reason = "synchronization2 unsupported";
@@ -128,6 +135,12 @@ VkResult CheckCandidate( const vkDeviceSelectionApi_t &api, VkSurfaceKHR surface
 		// Spelled out: the name is declared only by the Win32 platform header.
 		if ( std::strcmp( extension.extensionName, "VK_EXT_full_screen_exclusive" ) == 0 ) { candidate.hasFullScreenExclusive = true; }
 		if ( std::strcmp( extension.extensionName, VK_EXT_HDR_METADATA_EXTENSION_NAME ) == 0 ) { candidate.hasHdrMetadata = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME ) == 0 ) { candidate.hasAccelerationStructure = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME ) == 0 ) { candidate.hasDeferredHostOperations = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_RAY_QUERY_EXTENSION_NAME ) == 0 ) { candidate.hasRayQuery = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_RAY_TRACING_PIPELINE_EXTENSION_NAME ) == 0 ) { candidate.hasRayTracingPipeline = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_RAY_TRACING_MAINTENANCE_1_EXTENSION_NAME ) == 0 ) { candidate.hasRayTracingMaintenance1 = true; }
+		if ( std::strcmp( extension.extensionName, VK_KHR_RAY_TRACING_POSITION_FETCH_EXTENSION_NAME ) == 0 ) { candidate.hasRayTracingPositionFetch = true; }
 	}
 	reason = "VK_KHR_swapchain unsupported";
 	if ( !swapchain ) { return VK_ERROR_EXTENSION_NOT_PRESENT; }

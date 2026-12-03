@@ -623,6 +623,30 @@ idCVar r_shadowMapStaticCutouts( "r_shadowMapStaticCutouts", "1", CVAR_RENDERER 
 idCVar r_shadowMapPointCompose( "r_shadowMapPointCompose", "1", CVAR_RENDERER | CVAR_BOOL, "draw a point light's moving and cutout casters over a copy of its cached static cube instead of re-rendering all six faces every view; 0 restores the full re-render for comparison" );
 idCVar r_shadowMapPointLayered( "r_shadowMapPointLayered", "1", CVAR_RENDERER | CVAR_BOOL, "draw the six faces of a point-light shadow cube into one layered target, the vertex shader choosing each face (OpenGL: ARB_shader_viewport_layer_array or AMD_vertex_shader_layer; Vulkan: VK_EXT_shader_viewport_index_layer), so a cube costs one render-target switch or rendering scope instead of six; 0 attaches each face in turn for comparison" );
 idCVar r_shadowMapCacheCSM( "r_shadowMapCacheCSM", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "allow static-cache reuse for view-fitted CSM/global shadow-map passes" );
+
+// Vulkan ray tracing (RT-01..RT-07, docs/dev/vulkan-ray-tracing.md)
+idCVar r_rayTracing( "r_rayTracing", "0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "Vulkan ray tracing mode: 0 = off (classic Vulkan), 1 = hybrid (RT shadows, AO, reflections), 2 = path traced", 0, 2, idCmdSystem::ArgCompletion_Integer<0,2> );
+idCVar r_rtShadows( "r_rtShadows", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "enable ray-traced shadows in Hybrid RT mode (0 falls back to shadow maps/stencil)" );
+idCVar r_rtAO( "r_rtAO", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "enable ray-traced ambient occlusion in Hybrid RT mode (0 falls back to SSAO)" );
+idCVar r_rtReflections( "r_rtReflections", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_BOOL, "enable ray-traced reflections in Hybrid RT mode (0 falls back to classic env/probes)" );
+idCVar r_rtBounces( "r_rtBounces", "2", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "maximum indirect light bounces in Path Traced mode (1..6)", 1, 6, idCmdSystem::ArgCompletion_Integer<1,6> );
+idCVar r_rtSamplesPerPixel( "r_rtSamplesPerPixel", "1", CVAR_RENDERER | CVAR_INTEGER, "path-traced samples per pixel per frame (1..16)", 1, 16, idCmdSystem::ArgCompletion_Integer<1,16> );
+idCVar r_rtReSTIR( "r_rtReSTIR", "1", CVAR_RENDERER | CVAR_BOOL, "enable ReSTIR-DI spatiotemporal light importance sampling in Path Traced mode" );
+idCVar r_rtDenoise( "r_rtDenoise", "1", CVAR_RENDERER | CVAR_BOOL, "enable SVGF spatiotemporal variance-guided denoising for RT lighting and reflections" );
+idCVar r_rtUpscale( "r_rtUpscale", "1", CVAR_RENDERER | CVAR_BOOL, "enable edge-directed spatial reconstruction and contrast-adaptive sharpening when scaling RT views" );
+idCVar r_rtPrimaryRays( "r_rtPrimaryRays", "0", CVAR_RENDERER | CVAR_BOOL, "Path Traced primary visibility: 0 = rasterized G-buffer (exact decals/deforms/weapon hack), 1 = traced primary rays" );
+idCVar r_rtReferenceAccumulate( "r_rtReferenceAccumulate", "0", CVAR_RENDERER | CVAR_BOOL, "converged multi-frame path-traced accumulation reference mode (disables spatial blur while camera is still)" );
+idCVar r_rtLightRadius( "r_rtLightRadius", "1.0", CVAR_RENDERER | CVAR_FLOAT, "virtual emitter radius multiplier for soft RT shadows (0 = crisp point shadows)", 0.0f, 4.0f );
+idCVar r_rtIndirectScale( "r_rtIndirectScale", "1.0", CVAR_RENDERER | CVAR_FLOAT, "multiplier on calibrated indirect bounce lighting in Path Traced mode", 0.0f, 3.0f );
+idCVar r_rtEmissiveScale( "r_rtEmissiveScale", "1.0", CVAR_RENDERER | CVAR_FLOAT, "multiplier on calibrated emissive surface lighting in Path Traced mode", 0.0f, 3.0f );
+idCVar r_rtSceneRadius( "r_rtSceneRadius", "2048.0", CVAR_RENDERER | CVAR_FLOAT, "beyond-view ray-tracing scene radius around the camera in world units", 256.0f, 8192.0f );
+idCVar r_rtMaxPortalDepth( "r_rtMaxPortalDepth", "3", CVAR_RENDERER | CVAR_INTEGER, "maximum portal hops walked beyond the camera area for off-screen RT geometry", 0, 8, idCmdSystem::ArgCompletion_Integer<0,8> );
+idCVar r_rtMemoryBudgetMB( "r_rtMemoryBudgetMB", "256", CVAR_RENDERER | CVAR_INTEGER, "device memory budget in MiB for RT acceleration structures and buffers", 32, 2048 );
+idCVar r_rtDeterministic( "r_rtDeterministic", "0", CVAR_RENDERER | CVAR_BOOL, "use deterministic per-frame RNG seeds for reproducible RT captures and render demos" );
+idCVar r_rtDebug( "r_rtDebug", "0", CVAR_RENDERER | CVAR_INTEGER, "RT debug visualization: 0=off, 1=RT shadows, 2=RTAO, 3=RTR, 4=albedo, 5=normal, 6=roughness/metallic, 7=emissive, 8=direct, 9=indirect, 10=variance/history", 0, 10, idCmdSystem::ArgCompletion_Integer<0,10> );
+idCVar r_rtForceFallback( "r_rtForceFallback", "0", CVAR_RENDERER | CVAR_BOOL, "fault-injection drill: force Vulkan ray tracing unavailable to verify clean raster fallback" );
+idCVar r_rayTracingAvailable( "r_rayTracingAvailable", "0", CVAR_RENDERER | CVAR_ROM | CVAR_BOOL, "1 when the active Vulkan renderer supports hardware ray tracing" );
+idCVar r_rayTracingStatus( "r_rayTracingStatus", "requires_vulkan", CVAR_RENDERER | CVAR_ROM, "ray-tracing availability status token (ready, requires_vulkan, no_rt_extensions, fallback_active)" );
 idCVar r_shadowMapTranslucentFilterRadius( "r_shadowMapTranslucentFilterRadius", "-1.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "translucent shadow moment filter radius in texels, -1 = inherit opaque shadow radius", -1.0f, 8.0f );
 idCVar r_shadowMapTranslucentMinVariance( "r_shadowMapTranslucentMinVariance", "0.00001", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "minimum variance used when resolving translucent shadow moments", 0.000001f, 0.01f );
 idCVar r_shadowMapTranslucentBleedReduction( "r_shadowMapTranslucentBleedReduction", "0.0", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_FLOAT, "light-bleed reduction applied to translucent shadow moment resolve", 0.0f, 0.95f );
@@ -2546,6 +2570,8 @@ static bool R_InitOpenGLInternal( bool legacyPolicy, bool forceWindow, char *err
 
 	// Reset our gamma
 	R_SetColorMappings();
+	r_rayTracingAvailable.SetBool( false );
+	r_rayTracingStatus.SetString( "requires_vulkan" );
 	R_RecordRendererStartupPhase( RENDERER_STARTUP_PHASE_READY );
 
 #ifdef _WIN32
@@ -6698,12 +6724,18 @@ void R_InitCommands( void ) {
 	extern void R_RendererVulkanTemporalMotionSelfTest_f( const idCmdArgs &args );
 	extern void R_RendererVulkanMemoryInfo_f( const idCmdArgs &args );
 	extern void R_RendererVulkanPresentTiming_f( const idCmdArgs &args );
+	extern void R_RendererVulkanRTInfo_f( const idCmdArgs &args );
+	extern void R_RTResetAccumulation_f( const idCmdArgs &args );
 	cmdSystem->AddCommand( "rendererPresentTiming", R_RendererVulkanPresentTiming_f,
 			CMD_FL_RENDERER, "when frames reached the display since the last 'rendererPresentTiming reset' (r_vkPresentTiming 1, VK_KHR_present_wait)" );
 	cmdSystem->AddCommand( "rendererVulkanTemporalMotionSelfTest", R_RendererVulkanTemporalMotionSelfTest_f,
 			CMD_FL_RENDERER, "test Vulkan rigid temporal motion and history rejection on the active GPU" );
 	cmdSystem->AddCommand( "rendererVulkanMemoryInfo", R_RendererVulkanMemoryInfo_f,
 			CMD_FL_RENDERER, "report Vulkan memory heap usage, budget and live allocations" );
+	cmdSystem->AddCommand( "rendererVulkanRTInfo", R_RendererVulkanRTInfo_f,
+			CMD_FL_RENDERER, "report Vulkan hardware ray tracing availability, mode, BLAS/TLAS counts, memory, and calibration" );
+	cmdSystem->AddCommand( "rtResetAccumulation", R_RTResetAccumulation_f,
+			CMD_FL_RENDERER, "reset Vulkan ray tracing temporal history and converged reference accumulation" );
 	cmdSystem->AddCommand( "rendererVulkanHDRSelfTest", R_RendererVulkanHDRSelfTest_f,
 			CMD_FL_RENDERER, "test Vulkan floating-point scenes and exposure on the active GPU" );
 	cmdSystem->AddCommand( "rendererVulkanHDRInfo", R_RendererVulkanHDRInfo_f,
@@ -7024,7 +7056,9 @@ void idRenderSystemLocal::BeginLevelLoad( void ) {
 #ifdef OPENQ4_RENDERER_VK_MODULE
 	// keep what the last map compiled even if this session never exits cleanly
 	extern void VK_Device_PersistPipelineCache( const char *reason );
+	extern void VK_RayTracing_OnWorldChanged( void );
 	VK_Device_PersistPipelineCache( "since the last save" );
+	VK_RayTracing_OnWorldChanged();
 #endif
 	// SetUnderwaterView is the only writer of this state, and it is driven by the game
 	// each frame. A map change started while the player was submerged would otherwise

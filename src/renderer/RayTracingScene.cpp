@@ -1,0 +1,439 @@
+// Copyright (C) 2026 DarkMatter Productions
+//
+
+#include "../idlib/precompiled.h"
+#pragma hdrstop
+
+#include "tr_local.h"
+#include "RenderWorld_local.h"
+#include "RayTracingScene.h"
+
+#include <algorithm>
+#include <chrono>
+#include <vector>
+
+static const int RT_SCENE_MAX_EXTRA_SURFS = 4096;
+static const int RT_SCENE_MAX_EXTRA_LIGHTS = 256;
+static const int RT_SCENE_MAX_AREAS = 256;
+
+static bool R_RT_ExtractSkyImage( const idMaterial *material, idImage *&outCube, float outColor[ 3 ] ) {
+	if ( material == NULL ) {
+		return false;
+	}
+	const int numStages = material->GetNumStages();
+	for ( int s = 0; s < numStages; ++s ) {
+		const shaderStage_t *stage = material->GetStage( s );
+		if ( stage == NULL ) {
+			continue;
+		}
+		if ( stage->texture.image != NULL && stage->texture.texgen == TG_SKYBOX_CUBE ) {
+			outCube = stage->texture.image;
+			outColor[ 0 ] = outColor[ 1 ] = outColor[ 2 ] = 1.0f;
+			return true;
+		}
+	}
+	return false;
+}
+
+static void R_RT_AppendExtraSurf( rtSceneSet_t *set, const rtSceneSurf_t &surf ) {
+	if ( set->numExtraSurfs >= RT_SCENE_MAX_EXTRA_SURFS ) {
+		return;
+	}
+	if ( set->numExtraSurfs >= set->maxExtraSurfs ) {
+		const int newMax = set->maxExtraSurfs == 0 ? 256 : Min( RT_SCENE_MAX_EXTRA_SURFS, set->maxExtraSurfs * 2 );
+		rtSceneSurf_t *next = (rtSceneSurf_t *)R_FrameAlloc( newMax * sizeof( rtSceneSurf_t ) );
+		if ( set->numExtraSurfs > 0 ) {
+			memcpy( next, set->extraSurfs, set->numExtraSurfs * sizeof( rtSceneSurf_t ) );
+		}
+		set->extraSurfs = next;
+		set->maxExtraSurfs = newMax;
+	}
+	set->extraSurfs[ set->numExtraSurfs++ ] = surf;
+}
+
+static void R_RT_AppendExtraLight( rtSceneSet_t *set, const rtSceneLight_t &light ) {
+	if ( set->numExtraLights >= RT_SCENE_MAX_EXTRA_LIGHTS ) {
+		return;
+	}
+	if ( set->numExtraLights >= set->maxExtraLights ) {
+		const int newMax = set->maxExtraLights == 0 ? 64 : Min( RT_SCENE_MAX_EXTRA_LIGHTS, set->maxExtraLights * 2 );
+		rtSceneLight_t *next = (rtSceneLight_t *)R_FrameAlloc( newMax * sizeof( rtSceneLight_t ) );
+		if ( set->numExtraLights > 0 ) {
+			memcpy( next, set->extraLights, set->numExtraLights * sizeof( rtSceneLight_t ) );
+		}
+		set->extraLights = next;
+		set->maxExtraLights = newMax;
+	}
+	set->extraLights[ set->numExtraLights++ ] = light;
+}
+
+static const float *R_RT_EvalMaterialRegs( const viewDef_t *viewDef, const idMaterial *material,
+		const float shaderParms[ MAX_ENTITY_SHADER_PARMS ], const idSoundEmitter *soundEmitter ) {
+	if ( material == NULL ) {
+		return NULL;
+	}
+	if ( material->ConstantRegisters() != NULL ) {
+		return material->ConstantRegisters();
+	}
+	const int numRegs = material->GetNumRegisters();
+	if ( numRegs <= 0 ) {
+		return NULL;
+	}
+	float *regs = (float *)R_FrameAlloc( numRegs * sizeof( float ) );
+	float localParms[ MAX_ENTITY_SHADER_PARMS ];
+	for ( int i = 0; i < MAX_ENTITY_SHADER_PARMS; ++i ) {
+		localParms[ i ] = shaderParms != NULL ? shaderParms[ i ] : 1.0f;
+	}
+	material->EvaluateRegisters( regs, localParms, viewDef, const_cast<idSoundEmitter *>( soundEmitter ) );
+	return regs;
+}
+
+static float R_RT_EstimateLightEnergy( const idMaterial *lightShader, const float *regs ) {
+	if ( lightShader == NULL || regs == NULL ) {
+		return 1.0f;
+	}
+	float peak = 0.0f;
+	const int numStages = lightShader->GetNumStages();
+	for ( int s = 0; s < numStages; ++s ) {
+		const shaderStage_t *stage = lightShader->GetStage( s );
+		if ( stage == NULL ) {
+			continue;
+		}
+		if ( regs[ stage->conditionRegister ] == 0.0f ) {
+			continue;
+		}
+		const float r = Max( 0.0f, regs[ stage->color.registers[ 0 ] ] );
+		const float g = Max( 0.0f, regs[ stage->color.registers[ 1 ] ] );
+		const float b = Max( 0.0f, regs[ stage->color.registers[ 2 ] ] );
+		const float lum = 0.2126f * r + 0.7152f * g + 0.0722f * b;
+		if ( lum > peak ) {
+			peak = lum;
+		}
+	}
+	return peak;
+}
+
+void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
+	if ( viewDef == NULL ) {
+		return;
+	}
+	viewDef->rtSceneSet = NULL;
+
+	if ( r_rayTracing.GetInteger() <= 0 || r_rtForceFallback.GetBool() || !r_rayTracingAvailable.GetBool() ) {
+		return;
+	}
+	if ( viewDef->viewEntitys == NULL || viewDef->renderWorld == NULL ) {
+		return;
+	}
+	// Portal-sky backdrop views do not need a separate beyond-view scene set.
+	if ( ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+		return;
+	}
+
+	const auto buildStart = std::chrono::steady_clock::now();
+
+	rtSceneSet_t *set = (rtSceneSet_t *)R_ClearedFrameAlloc( sizeof( rtSceneSet_t ) );
+	set->skyColor[ 0 ] = 0.08f;
+	set->skyColor[ 1 ] = 0.10f;
+	set->skyColor[ 2 ] = 0.14f;
+
+	idRenderWorldLocal *world = static_cast<idRenderWorldLocal *>( viewDef->renderWorld );
+	const idVec3 camOrigin = viewDef->renderView.vieworg;
+	const float maxRadius = idMath::ClampFloat( 256.0f, 8192.0f, r_rtSceneRadius.GetFloat() );
+	const float maxRadiusSq = maxRadius * maxRadius;
+	const int maxPortalDepth = idMath::ClampInt( 0, 8, r_rtMaxPortalDepth.GetInteger() );
+
+	// Scan visible view drawSurfs first for skybox cubemap discovery.
+	for ( int i = 0; i < viewDef->numDrawSurfs && !set->hasSky; ++i ) {
+		const drawSurf_t *ds = viewDef->drawSurfs[ i ];
+		if ( ds != NULL && ds->material != NULL ) {
+			if ( R_RT_ExtractSkyImage( ds->material, set->skyCubeImage, set->skyColor ) ) {
+				set->hasSky = true;
+			}
+		}
+	}
+
+	// Collect entity indices already instantiated in this view so off-screen
+	// expansion does not duplicate visible entities or touch their viewEntities.
+	const int maxEntities = world->entityDefs.Num();
+	const int maxLights = world->lightDefs.Num();
+	std::vector<byte> entitySeen( static_cast<size_t>( Max( 1, maxEntities ) ), 0 );
+	std::vector<byte> lightSeen( static_cast<size_t>( Max( 1, maxLights ) ), 0 );
+
+	for ( const viewEntity_t *ve = viewDef->viewEntitys; ve != NULL; ve = ve->next ) {
+		if ( ve->entityDef != NULL && ve->entityDef->index >= 0 && ve->entityDef->index < maxEntities ) {
+			entitySeen[ ve->entityDef->index ] = 1;
+		}
+	}
+
+	// Accumulate Rule 6 light calibration stats from active view lights.
+	std::vector<float> directEnergies;
+	directEnergies.reserve( 64 );
+	float directEnergySum = 0.0f;
+	float ambientEnergySum = 0.0f;
+	for ( const viewLight_t *vl = viewDef->viewLights; vl != NULL; vl = vl->next ) {
+		if ( vl->lightDef != NULL && vl->lightDef->index >= 0 && vl->lightDef->index < maxLights ) {
+			lightSeen[ vl->lightDef->index ] = 1;
+		}
+		if ( vl->lightShader == NULL || vl->lightShader->IsFogLight() || vl->lightShader->IsBlendLight() ) {
+			continue;
+		}
+		const float e = R_RT_EstimateLightEnergy( vl->lightShader, vl->shaderRegisters );
+		if ( e <= 1e-4f ) {
+			continue;
+		}
+		set->totalSampledLights++;
+		if ( vl->lightShader->IsAmbientLight() ) {
+			ambientEnergySum += e;
+		} else {
+			directEnergySum += e;
+			directEnergies.push_back( e );
+		}
+	}
+
+	// BFS across portal areas from camera area (and any already-visible areas)
+	// bounded by r_rtMaxPortalDepth and r_rtSceneRadius.
+	const int numAreas = world->numPortalAreas;
+	if ( numAreas > 0 && world->portalAreas != NULL ) {
+		std::vector<byte> areaVisited( static_cast<size_t>( numAreas ), 0 );
+		int queueArea[ RT_SCENE_MAX_AREAS ];
+		int queueDepth[ RT_SCENE_MAX_AREAS ];
+		int qHead = 0, qTail = 0;
+
+		auto enqueueArea = [&]( int area, int depth ) {
+			if ( area < 0 || area >= numAreas || areaVisited[ area ] != 0 || qTail >= RT_SCENE_MAX_AREAS ) {
+				return;
+			}
+			areaVisited[ area ] = 1;
+			queueArea[ qTail ] = area;
+			queueDepth[ qTail ] = depth;
+			++qTail;
+		};
+
+		int startArea = viewDef->areaNum;
+		if ( startArea < 0 || startArea >= numAreas ) {
+			startArea = world->PointInArea( camOrigin );
+		}
+		if ( startArea >= 0 && startArea < numAreas ) {
+			enqueueArea( startArea, 0 );
+		}
+		if ( viewDef->visibleAreas != NULL ) {
+			for ( int a = 0; a < numAreas; ++a ) {
+				if ( viewDef->visibleAreas[ a ] ) {
+					enqueueArea( a, 0 );
+				}
+			}
+		}
+
+		while ( qHead < qTail ) {
+			const int areaIdx = queueArea[ qHead ];
+			const int depth = queueDepth[ qHead ];
+			++qHead;
+
+			const portalArea_t &area = world->portalAreas[ areaIdx ];
+
+			// Walk portals into connected areas if within portal depth and distance.
+			if ( depth < maxPortalDepth ) {
+				for ( const portal_t *p = area.portals; p != NULL; p = p->next ) {
+					if ( p->doublePortal != NULL && ( p->doublePortal->blockingBits & PS_BLOCK_VIEW ) != 0 ) {
+						continue;
+					}
+					const int nextArea = p->intoArea;
+					if ( nextArea < 0 || nextArea >= numAreas || areaVisited[ nextArea ] != 0 ) {
+						continue;
+					}
+					if ( p->w != NULL && p->w->GetNumPoints() > 0 ) {
+						const idVec3 center = p->w->GetCenter();
+						if ( ( center - camOrigin ).LengthSqr() > maxRadiusSq ) {
+							continue;
+						}
+					}
+					enqueueArea( nextArea, depth + 1 );
+				}
+			}
+
+			// Collect off-screen entities in this area.
+			for ( const areaReference_t *ref = area.entityRefs.areaNext; ref != &area.entityRefs; ref = ref->areaNext ) {
+				idRenderEntityLocal *def = ref->entity;
+				if ( def == NULL || def->index < 0 || def->index >= maxEntities ) {
+					continue;
+				}
+				if ( entitySeen[ def->index ] != 0 ) {
+					continue;
+				}
+				entitySeen[ def->index ] = 1;
+
+				// Distance cull against entity world bounds.
+				if ( !def->referenceBounds.IsCleared() ) {
+					const idVec3 center = def->parms.origin + def->referenceBounds.GetCenter() * def->parms.axis;
+					const float radius = def->referenceBounds.GetRadius();
+					if ( ( center - camOrigin ).Length() - radius > maxRadius ) {
+						continue;
+					}
+				}
+
+				idRenderModel *model = def->parms.hModel;
+				if ( model == NULL ) {
+					continue;
+				}
+
+				bool isDynamic = false;
+				const dynamicModel_t dmType = model->IsDynamicModel();
+				if ( dmType != DM_STATIC ) {
+					// Reuse already-cached dynamic model snapshot or safely instantiate
+					// without running game entity callbacks that could mutate game state.
+					if ( def->cachedDynamicModel != NULL ) {
+						model = def->cachedDynamicModel;
+						isDynamic = true;
+					} else if ( def->parms.callback == NULL && dmType == DM_CACHED ) {
+						idRenderModel *inst = R_EntityDefDynamicModel( def );
+						if ( inst == NULL ) {
+							continue;
+						}
+						model = inst;
+						isDynamic = true;
+					} else {
+						continue;
+					}
+				}
+
+				const bool isWorldStatic = !isDynamic && def->parms.hModel != NULL
+					&& idStr::Icmpn( def->parms.hModel->Name(), "_area", 5 ) == 0;
+				set->offscreenEntityCount++;
+
+				const int numSurfs = model->NumSurfaces();
+				for ( int s = 0; s < numSurfs; ++s ) {
+					const modelSurface_t *ms = model->Surface( s );
+					if ( ms == NULL || ms->geometry == NULL ) {
+						continue;
+					}
+					if ( ms->id >= 0 && ms->id < 32
+							&& ( static_cast<unsigned int>( def->parms.suppressSurfaceMask ) & ( 1u << ms->id ) ) != 0 ) {
+						continue;
+					}
+					srfTriangles_t *tri = ms->geometry;
+					if ( tri->numIndexes <= 0 || tri->numVerts <= 0 ) {
+						continue;
+					}
+
+					const idMaterial *shader = R_RemapShaderBySkin( ms->shader, def->parms.customSkin, def->parms.customShader );
+					R_GlobalShaderOverride( &shader );
+					if ( shader == NULL || !shader->IsDrawn() ) {
+						continue;
+					}
+					if ( !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
+						set->hasSky = true;
+					}
+					if ( shader->IsPortalSky() || shader->GetSort() >= SS_POST_PROCESS ) {
+						continue;
+					}
+
+					// Ensure packed MD5R or static vertex data is readable by the backend.
+					if ( R_TriHasPrimBatchMesh( tri ) ) {
+						if ( !R_CreatePackedSurfaceFrameCaches( tri, false, true ) ) {
+							continue;
+						}
+					} else if ( tri->verts == NULL || tri->indexes == NULL ) {
+						continue;
+					}
+
+					if ( tri->ambientCache != NULL ) {
+						R_TouchVertexCache( tri->ambientCache );
+					}
+					if ( tri->indexCache != NULL ) {
+						R_TouchVertexCache( tri->indexCache );
+					}
+
+					rtSceneSurf_t rec;
+					memset( &rec, 0, sizeof( rec ) );
+					rec.tri = tri;
+					rec.material = shader;
+					rec.shaderRegisters = R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
+					memcpy( rec.modelMatrix, def->modelMatrix, sizeof( rec.modelMatrix ) );
+					rec.entityIndex = def->index;
+					rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
+					rec.allowSurfaceInViewID = def->parms.allowSurfaceInViewID;
+					rec.noShadows = def->parms.noShadow || !shader->SurfaceCastsShadow();
+					rec.noSelfShadow = def->parms.noSelfShadow || shader->TestMaterialFlag( MF_NOSELFSHADOW );
+					rec.weaponDepthHack = def->parms.weaponDepthHackInViewID != 0
+							&& def->parms.weaponDepthHackInViewID == viewDef->renderView.viewID;
+					rec.isDynamic = isDynamic;
+					rec.isWorldStatic = isWorldStatic;
+					rec.isSurfaceGui = false;
+					rec.geoKey = reinterpret_cast<uintptr_t>( tri );
+					R_RT_AppendExtraSurf( set, rec );
+				}
+			}
+
+			// Collect off-screen lights in nearby areas so reflections and indirect
+			// bounces behind the camera stay lit.
+			for ( const areaReference_t *ref = area.lightRefs.areaNext; ref != &area.lightRefs; ref = ref->areaNext ) {
+				idRenderLightLocal *ldef = ref->light;
+				if ( ldef == NULL || ldef->index < 0 || ldef->index >= maxLights ) {
+					continue;
+				}
+				if ( lightSeen[ ldef->index ] != 0 ) {
+					continue;
+				}
+				lightSeen[ ldef->index ] = 1;
+
+				const idMaterial *lshader = ldef->lightShader;
+				if ( lshader == NULL || lshader->IsFogLight() || lshader->IsBlendLight() ) {
+					continue;
+				}
+				const float dist = ( ldef->globalLightOrigin - camOrigin ).Length();
+				const float reach = Max( ldef->parms.lightRadius.x, Max( ldef->parms.lightRadius.y, ldef->parms.lightRadius.z ) );
+				if ( dist - reach > maxRadius ) {
+					continue;
+				}
+
+				const float *lregs = R_RT_EvalMaterialRegs( viewDef, lshader, ldef->parms.shaderParms, NULL );
+				const float e = R_RT_EstimateLightEnergy( lshader, lregs );
+				if ( e > 1e-4f ) {
+					set->totalSampledLights++;
+					if ( lshader->IsAmbientLight() ) {
+						ambientEnergySum += e;
+					} else {
+						directEnergySum += e;
+						directEnergies.push_back( e );
+					}
+				}
+
+				rtSceneLight_t lrec;
+				memset( &lrec, 0, sizeof( lrec ) );
+				lrec.globalLightOrigin = ldef->globalLightOrigin;
+				lrec.lightRadius = ldef->parms.lightRadius;
+				for ( int p = 0; p < 4; ++p ) {
+					lrec.lightProject[ p ] = ldef->lightProject[ p ];
+				}
+				lrec.lightShader = lshader;
+				lrec.shaderRegisters = lregs;
+				lrec.falloffImage = ldef->falloffImage;
+				lrec.pointLight = ldef->parms.pointLight;
+				lrec.parallel = ldef->parms.parallel;
+				lrec.noShadows = ldef->parms.noShadows || !lshader->LightCastsShadows();
+				lrec.ambient = lshader->IsAmbientLight();
+				lrec.areaNum = areaIdx;
+				lrec.lightDefIndex = ldef->index;
+				R_RT_AppendExtraLight( set, lrec );
+			}
+		}
+		set->visitedAreaCount = qTail;
+	}
+
+	// Derive Rule 6 automatic map light statistics.
+	if ( !directEnergies.empty() ) {
+		std::sort( directEnergies.begin(), directEnergies.end() );
+		set->medianLightEnergy = directEnergies[ directEnergies.size() / 2 ];
+	} else {
+		set->medianLightEnergy = 1.0f;
+	}
+	const float totalEnergy = directEnergySum + ambientEnergySum;
+	set->ambientEnergyRatio = totalEnergy > 1e-4f ? ( ambientEnergySum / totalEnergy ) : 0.0f;
+
+	const auto buildEnd = std::chrono::steady_clock::now();
+	set->cpuBuildMsec = static_cast<float>(
+		std::chrono::duration_cast<std::chrono::microseconds>( buildEnd - buildStart ).count() ) * 0.001f;
+
+	viewDef->rtSceneSet = set;
+}

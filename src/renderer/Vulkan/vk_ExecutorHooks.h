@@ -106,6 +106,12 @@ bool				VK_Exec_ResolveRenderTargets( idRenderTexture *sourceRenderTexture,
 bool				VK_Exec_CaptureViewDepth( const viewDef_t *viewDef );
 
 VkPipelineLayout	VK_Exec_InteractionPipelineLayout( void );
+VkDescriptorSetLayout VK_Exec_SingleImageSetLayout( void );
+VkDescriptorSetLayout VK_Exec_InteractionUniformSetLayout( void );
+VkPipeline			VK_Exec_CreateRTShadowInteractionPipeline( VkShaderModule vertModule,
+							VkShaderModule fragModule, VkPipelineLayout layout, bool transparent );
+bool				VK_Exec_CaptureViewColor( const viewDef_t *viewDef );
+bool				VK_Exec_DrawFullViewTexture( const viewDef_t *viewDef, VkDescriptorSet imageSet );
 VkPipeline VK_Exec_ProbeEnvironmentPipeline( bool transparent );
 VkPipelineLayout VK_Exec_ProbeEnvironmentPipelineLayout();
 // Source-alpha variants of the interaction pipelines; shadowMode is

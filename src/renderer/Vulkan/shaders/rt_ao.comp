@@ -1,0 +1,82 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Vulkan Ray-Traced Ambient Occlusion (RT-03 Hybrid).
+// Traces cosine-weighted hemisphere rays against the TLAS from the G-buffer
+// world position & shading normal, writing (ao, linearDepth, 0, valid) to imgOutput0.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
+layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
+layout(set = 1, binding = 2) uniform sampler2D gEmissiveFlags;
+layout(set = 1, binding = 3) uniform sampler2D gGeoNormalFlags;
+layout(set = 1, binding = 4) uniform sampler2D depthTex;
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outAO;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = samples (1..4), y = width, z = height, w = flags
+    vec4  pc1; // x = aoRadius, y = aoPower, z = aoIntensity, w = normalBias
+} passPc;
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    if (pix.x >= passPc.pc0.y || pix.y >= passPc.pc0.z) {
+        return;
+    }
+
+    float depth = texelFetch(depthTex, ivec2(pix), 0).r;
+    if (depth >= 0.99995) {
+        imageStore(outAO, ivec2(pix), vec4(1.0, 1e4, 0.0, 0.0));
+        return;
+    }
+
+    vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
+    vec4 worldPosFlags = texelFetch(gGeoNormalFlags, ivec2(pix), 0);
+    if (dot(normRough.xyz, normRough.xyz) < 0.01) {
+        imageStore(outAO, ivec2(pix), vec4(1.0, 1e4, 0.0, 0.0));
+        return;
+    }
+
+    vec3 N = RT_SafeNormalize(normRough.xyz);
+    vec3 geoN = N;
+    vec3 worldPos = worldPosFlags.xyz;
+    float linearDist = length(worldPos - rtParams.cameraOrigin.xyz);
+
+    float entityVal = texelFetch(gEmissiveFlags, ivec2(pix), 0).a;
+    // Skip view weapon only (encoded as -2.0 in G-buffer; world/normal is -1.0)
+    if (entityVal < -1.5) {
+        imageStore(outAO, ivec2(pix), vec4(1.0, linearDist, 0.0, 1.0));
+        return;
+    }
+
+    uint samples = max(1u, min(passPc.pc0.x, 4u));
+    float radius = max(passPc.pc1.x, 16.0);
+    float normalBias = max(passPc.pc1.w, 0.25);
+    vec3 origin = worldPos + geoN * normalBias;
+
+    uint rng = RT_InitRng(pix, rtParams.viewportInfo.z, 313u);
+    float occlusion = 0.0;
+    for (uint s = 0u; s < samples; ++s) {
+        vec2 u = vec2(RT_Rand(rng), RT_Rand(rng));
+        vec3 dir = RT_SampleCosineHemisphere(N, u);
+        if (dot(dir, geoN) <= 0.02) {
+            dir = RT_SampleCosineHemisphere(geoN, u);
+        }
+        uint hitInst, hitPrim;
+        vec2 hitBary;
+        float hitT;
+        if (RT_TraceClosestHit(origin, dir, 0.2, radius, RT_AO_MASK, hitInst, hitPrim, hitBary, hitT)) {
+            float falloff = 1.0 - clamp(hitT / radius, 0.0, 1.0);
+            occlusion += falloff * falloff;
+        }
+    }
+    float rawAO = 1.0 - clamp((occlusion / float(samples)) * passPc.pc1.z, 0.0, 0.92);
+    float ao = pow(rawAO, max(passPc.pc1.y, 0.25));
+    imageStore(outAO, ivec2(pix), vec4(ao, ao, ao, 1.0));
+}

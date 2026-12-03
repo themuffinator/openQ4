@@ -1,0 +1,122 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Vulkan SVGF Edge-Stopping À-Trous Wavelet Filter (RT-05).
+// Clean-room GPLv3 implementation: filters demodulated diffuse (imgOutput0)
+// and specular (imgOutput1) separately across increasing strides (1, 2, 4)
+// using world-normal, depth, roughness, and variance-guided luminance edge
+// stopping functions so edges and textures remain razor sharp.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D inDiffuseTex;   // rgb = irrad, a = variance
+layout(set = 1, binding = 1) uniform sampler2D inSpecularTex;  // rgb = spec,  a = weight
+layout(set = 1, binding = 2) uniform sampler2D gNormalRough;
+layout(set = 1, binding = 3) uniform sampler2D momentsTex;     // xy = moments, z = historyLen, w = depth
+
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outDiffuse;
+layout(set = 1, binding = 9, rgba16f) uniform writeonly image2D outSpecular;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = stepSize (1, 2, 4), y = width, z = height, w = flags
+    vec4  pc1; // x = phiColor (4.0), y = phiNormal (64.0), z = phiDepth (120.0), w = specPhiScale (2.5)
+} passPc;
+
+const float kKernel[3] = float[3](1.0, 2.0 / 3.0, 1.0 / 6.0);
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    uint W = passPc.pc0.y;
+    uint H = passPc.pc0.z;
+    if (pix.x >= W || pix.y >= H) {
+        return;
+    }
+
+    vec4 centerD = texelFetch(inDiffuseTex, ivec2(pix), 0);
+    vec4 centerS = texelFetch(inSpecularTex, ivec2(pix), 0);
+    vec4 centerNR = texelFetch(gNormalRough, ivec2(pix), 0);
+    vec4 centerMom = texelFetch(momentsTex, ivec2(pix), 0);
+
+    float centerDist = centerMom.w;
+    if (centerDist >= 9999.0 || dot(centerNR.xyz, centerNR.xyz) < 0.01) {
+        imageStore(outDiffuse, ivec2(pix), centerD);
+        imageStore(outSpecular, ivec2(pix), centerS);
+        return;
+    }
+
+    vec3 centerN = RT_SafeNormalize(centerNR.xyz);
+    float centerRough = clamp(centerNR.w, 0.045, 1.0);
+    float centerLumaD = RT_Luma(centerD.rgb);
+    float centerLumaS = RT_Luma(centerS.rgb);
+
+    // 3x3 Gaussian variance estimate around center
+    float varEst = centerD.a * 0.25;
+    float varW = 0.25;
+    for (int dy = -1; dy <= 1; ++dy) {
+        for (int dx = -1; dx <= 1; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 vp = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
+            float w = (dx == 0 || dy == 0) ? 0.125 : 0.0625;
+            varEst += texelFetch(inDiffuseTex, vp, 0).a * w;
+            varW += w;
+        }
+    }
+    float stdDev = sqrt(max(varEst / max(varW, 1e-4), 0.0));
+    float phiLumaD = max(passPc.pc1.x, 2.5) * max(stdDev, 0.04);
+    float phiLumaS = max(passPc.pc1.w, 2.0) * max(stdDev, 0.06);
+    float phiNormal = max(passPc.pc1.y, 32.0);
+    float invDistSigma = 1.0 / max(centerDist * 0.08, 4.0);
+
+    int stepSize = max(1, int(passPc.pc0.x));
+    vec3 sumD = centerD.rgb;
+    float sumVar = centerD.a;
+    float sumWD = 1.0;
+
+    vec3 sumS = centerS.rgb;
+    float sumWS = 1.0;
+
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            if (dx == 0 && dy == 0) continue;
+            ivec2 sp = ivec2(pix) + ivec2(dx, dy) * stepSize;
+            if (sp.x < 0 || sp.y < 0 || sp.x >= int(W) || sp.y >= int(H)) {
+                continue;
+            }
+            float kw = kKernel[abs(dx)] * kKernel[abs(dy)];
+            vec4 sNR = texelFetch(gNormalRough, sp, 0);
+            if (dot(sNR.xyz, sNR.xyz) < 0.01) continue;
+            float sDist = texelFetch(momentsTex, sp, 0).w;
+
+            float wDepth = exp(-abs(centerDist - sDist) * invDistSigma);
+            float wNorm = pow(max(dot(centerN, RT_SafeNormalize(sNR.xyz)), 0.0), phiNormal);
+            float wGeom = kw * wDepth * wNorm;
+            if (wGeom < 1e-5) continue;
+
+            vec4 sD = texelFetch(inDiffuseTex, sp, 0);
+            float wLumaD = exp(-abs(centerLumaD - RT_Luma(sD.rgb)) / phiLumaD);
+            float wD = wGeom * wLumaD;
+            sumD += sD.rgb * wD;
+            sumVar += sD.a * wD * wD;
+            sumWD += wD;
+
+            vec4 sS = texelFetch(inSpecularTex, sp, 0);
+            float wRough = exp(-abs(centerRough - sNR.w) * 12.0);
+            float wLumaS = exp(-abs(centerLumaS - RT_Luma(sS.rgb)) / phiLumaS);
+            float wS = wGeom * wRough * wLumaS;
+            sumS += sS.rgb * wS;
+            sumWS += wS;
+        }
+    }
+
+    vec3 finalD = sumD / max(sumWD, 1e-5);
+    float finalVar = sumVar / max(sumWD * sumWD, 1e-5);
+    vec3 finalS = sumS / max(sumWS, 1e-5);
+
+    imageStore(outDiffuse, ivec2(pix), vec4(finalD, finalVar));
+    imageStore(outSpecular, ivec2(pix), vec4(finalS, centerS.a));
+}

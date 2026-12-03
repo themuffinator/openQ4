@@ -2632,4 +2632,11 @@
 	"#str_234114"	"Couleur utilisée pour le brightskin des coéquipiers en mode équipe."
 	"#str_234115"	"Projette des ombres dynamiques sous les joueurs en multijoueur. Désactiver peut améliorer la fluidité."
 	"#str_234116"	"Projette des ombres dynamiques sous les objets et armes en multijoueur. Désactiver peut améliorer la fluidité."
+	"#str_234117"	"Ray Tracing"
+	"#str_234118"	"Désactivé;Hybride;Path Tracing"
+	"#str_234119"	"Ray tracing matériel Vulkan. Hybride ajoute ombres, occlusion ambiante et reflets. Path Tracing remplace l'éclairage direct et indirect par du lancer de chemins. Prend effet aussitôt."
+	"#str_234120"	"Nécessite le moteur de rendu Vulkan."
+	"#str_234121"	"GPU sans ray tracing matériel Vulkan."
+	"#str_234122"	"Repli sur la rastérisation pour la session."
+	"#str_234123"	"Indisponible avec cette configuration."
 }

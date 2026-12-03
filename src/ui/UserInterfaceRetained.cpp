@@ -460,9 +460,11 @@ const PlayerSetting* FindPlayerSetting(const std::string& cvar) {
 		{"r_hdrOutputPaperWhite",{0,0,400,true,{},{0,80,120,160,200,250,300,400}}},{"r_hdrOutputCalibration",{1}},
 		// SYSTEM's EXPERIMENTAL tab: the renderer's opt-in previews, which it
 		// follows from the next frame (volumetric lighting, screen-space
-		// reflections and bounce light, dynamic resolution, GPU skinning).
+		// reflections and bounce light, Vulkan ray tracing, dynamic resolution,
+		// GPU skinning).
 		{"r_rendererFroxelVolumetrics",{1}},{"r_volumetricResolution",{0,1,2,true,{},{2,1}}},{"r_rendererSSR",{1}},
-		{"r_rendererSSGI",{1}},{"r_rendererDynamicResolution",{1}},{"r_dynamicResolutionMinScale",{0,50,85,true,{},{50,60,70,75,85}}},
+		{"r_rendererSSGI",{1}},{"r_rayTracing",{0,0,2,true,{},{0,1,2}}},{"r_rendererDynamicResolution",{1}},
+		{"r_dynamicResolutionMinScale",{0,50,85,true,{},{50,60,70,75,85}}},
 		{"r_gpuSkinning",{1}},
 		{"g_crosshairCustom",{2,0,0,false,{"0","1"}}},
 		{"g_crosshairSize",{0,16,48,true,{},{16,24,32,40,48}}},

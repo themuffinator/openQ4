@@ -350,7 +350,10 @@
   "cvar.r_rendererSSGI": {"type": "boolean", "initial": false, "cvar": "r_rendererSSGI"},
   "cvar.r_rendererDynamicResolution": {"type": "boolean", "initial": false, "cvar": "r_rendererDynamicResolution"},
   "cvar.r_gpuSkinning": {"type": "boolean", "initial": false, "cvar": "r_gpuSkinning"},
+  "cvar.r_rayTracingAvailable": {"type": "boolean", "initial": false, "cvar": "r_rayTracingAvailable"},
+  "cvar.r_rayTracingStatus": {"type": "string", "initial": "", "cvar": "r_rayTracingStatus"},
   "cvar.r_volumetricResolution": {"type": "number", "initial": 0, "cvar": "r_volumetricResolution"},
+  "cvar.r_rayTracing": {"type": "number", "initial": 0, "cvar": "r_rayTracing"},
   "cvar.r_dynamicResolutionMinScale": {"type": "number", "initial": 0, "cvar": "r_dynamicResolutionMinScale"},
   "view.text": {"type": "number", "initial": 1, "view": "text"},
   "page.tab": {"type": "number", "initial": 0},
@@ -3568,6 +3571,11 @@
    "operation": "settings.player.set",
    "input": "number",
    "arguments": {"cvar": "r_volumetricResolution", "value": {"input": "value"}}
+  },
+  "set.r_rayTracing": {
+   "operation": "settings.player.set",
+   "input": "number",
+   "arguments": {"cvar": "r_rayTracing", "value": {"input": "value"}}
   },
   "set.r_dynamicResolutionMinScale": {
    "operation": "settings.player.set",
@@ -9825,6 +9833,39 @@
    }
   },
   {
+   "id": "settings_ray_tracing-status.display",
+   "node": "settings_ray_tracing-status",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "cvar.r_rayTracingAvailable"}, "none", "block"]}
+  },
+  {
+   "id": "settings_ray_tracing-status.text",
+   "node": "settings_ray_tracing-status",
+   "property": "text",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "==", "args": [{"state": "cvar.r_rayTracingStatus"}, "requires_vulkan"]},
+     "#str_234120",
+     {
+      "op": "select",
+      "args": [
+       {"op": "==", "args": [{"state": "cvar.r_rayTracingStatus"}, "no_rt_extensions"]},
+       "#str_234121",
+       {
+        "op": "select",
+        "args": [
+         {"op": "==", "args": [{"state": "cvar.r_rayTracingStatus"}, "fallback_active"]},
+         "#str_234122",
+         "#str_234123"
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
    "id": "settings_volumetrics.enabled",
    "node": "settings_volumetrics",
    "property": "enabled",
@@ -10010,6 +10051,48 @@
      0.45
     ]
    }
+  },
+  {
+   "id": "settings_ray_tracing.enabled",
+   "node": "settings_ray_tracing",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {"op": "==", "args": [{"state": "page.tab"}, 4]},
+     {
+      "op": "&&",
+      "args": [
+       {
+        "op": "&&",
+        "args": [
+         {
+          "op": "&&",
+          "args": [
+           {
+            "op": "&&",
+            "args": [
+             {"op": "&&", "args": [{"state": "settings.open"}, {"op": "==", "args": [{"state": "settings.phase"}, 1]}]},
+             {"op": "!", "args": [{"state": "settings.busy"}]}
+            ]
+           },
+           {"op": "!", "args": [{"state": "settings.confirmationVisible"}]}
+          ]
+         },
+         {"op": "!", "args": [{"state": "page.discardVisible"}]}
+        ]
+       },
+       {"state": "cvar.r_rayTracingAvailable"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "settings_ray_tracing.opacity",
+   "node": "settings_ray_tracing",
+   "property": "opacity",
+   "value": {"op": "select", "args": [{"state": "cvar.r_rayTracingAvailable"}, 1, 0.45]}
   },
   {
    "id": "settings_dynamic_resolution.enabled",
@@ -71078,6 +71161,1078 @@
    }
   },
   {
+   "id": "tall.settings_ray_tracing.width",
+   "node": "settings_ray_tracing",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     880.5,
+     {
+      "op": "*",
+      "args": [
+       430.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing.height",
+   "node": "settings_ray_tracing",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-focus.width",
+   "node": "settings_ray_tracing-focus",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     8.1812,
+     {
+      "op": "*",
+      "args": [
+       4,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-focus.height",
+   "node": "settings_ray_tracing-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-head.left",
+   "node": "settings_ray_tracing-head",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-head.width",
+   "node": "settings_ray_tracing-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     358.8084,
+     {
+      "op": "*",
+      "args": [
+       175.431,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-head.height",
+   "node": "settings_ray_tracing-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-label.font-size",
+   "node": "settings_ray_tracing-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-label.line-height",
+   "node": "settings_ray_tracing-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [26.5889, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         13.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-value.left",
+   "node": "settings_ray_tracing-value",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     418.1219,
+     {
+      "op": "*",
+      "args": [
+       204.431,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-value.width",
+   "node": "settings_ray_tracing-value",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     405.1098,
+     {
+      "op": "*",
+      "args": [
+       198.069,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-value.height",
+   "node": "settings_ray_tracing-value",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-value.font-size",
+   "node": "settings_ray_tracing-value",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-value.line-height",
+   "node": "settings_ray_tracing-value",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [73.6307, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         36.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-chevron.left",
+   "node": "settings_ray_tracing-chevron",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     831.4129,
+     {
+      "op": "*",
+      "args": [
+       406.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-chevron.top",
+   "node": "settings_ray_tracing-chevron",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     30.6794,
+     {
+      "op": "*",
+      "args": [
+       15.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-chevron.width",
+   "node": "settings_ray_tracing-chevron",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     24.5436,
+     {
+      "op": "*",
+      "args": [
+       12,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-chevron.height",
+   "node": "settings_ray_tracing-chevron",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     12.2718,
+     {
+      "op": "*",
+      "args": [
+       6,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-viewport.margin-left",
+   "node": "settings_ray_tracing-viewport",
+   "property": "margin-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     4.0906,
+     {
+      "op": "*",
+      "args": [
+       2,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-viewport.margin-top",
+   "node": "settings_ray_tracing-viewport",
+   "property": "margin-top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     4.0906,
+     {
+      "op": "*",
+      "args": [
+       2,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-0.height",
+   "node": "settings_ray_tracing-option-0",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-0-label.padding-left",
+   "node": "settings_ray_tracing-option-0-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-0-label.font-size",
+   "node": "settings_ray_tracing-option-0-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-0-label.line-height",
+   "node": "settings_ray_tracing-option-0-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-1.height",
+   "node": "settings_ray_tracing-option-1",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-1-label.padding-left",
+   "node": "settings_ray_tracing-option-1-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-1-label.font-size",
+   "node": "settings_ray_tracing-option-1-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-1-label.line-height",
+   "node": "settings_ray_tracing-option-1-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-2.height",
+   "node": "settings_ray_tracing-option-2",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     44.9965,
+     {
+      "op": "*",
+      "args": [
+       22.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-2-label.padding-left",
+   "node": "settings_ray_tracing-option-2-label",
+   "property": "padding-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-2-label.font-size",
+   "node": "settings_ray_tracing-option-2-label",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [30.6794, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         15,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-option-2-label.line-height",
+   "node": "settings_ray_tracing-option-2-label",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [44.9965, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         22.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-scroll-track.width",
+   "node": "settings_ray_tracing-scroll-track",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-scroll-thumb.width",
+   "node": "settings_ray_tracing-scroll-thumb",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     16.3624,
+     {
+      "op": "*",
+      "args": [
+       8,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.width",
+   "node": "settings_ray_tracing-status",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     821.1864,
+     {
+      "op": "*",
+      "args": [
+       401.5,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.height",
+   "node": "settings_ray_tracing-status",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     73.6307,
+     {
+      "op": "*",
+      "args": [
+       36.0,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.margin-left",
+   "node": "settings_ray_tracing-status",
+   "property": "margin-left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     42.9512,
+     {
+      "op": "*",
+      "args": [
+       21,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.padding-top",
+   "node": "settings_ray_tracing-status",
+   "property": "padding-top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     4.0906,
+     {
+      "op": "*",
+      "args": [
+       2,
+       {
+        "op": "max",
+        "args": [
+         {"state": "view.text"},
+         {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.font-size",
+   "node": "settings_ray_tracing-status",
+   "property": "font-size",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [28.6341, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         14,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "tall.settings_ray_tracing-status.line-height",
+   "node": "settings_ray_tracing-status",
+   "property": "line-height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {"op": "/", "args": [36.8153, {"state": "view.text"}]},
+     {
+      "op": "/",
+      "args": [
+       {
+        "op": "*",
+        "args": [
+         18.0,
+         {
+          "op": "max",
+          "args": [
+           {"state": "view.text"},
+           {"op": "min", "args": [2, {"op": "max", "args": [1, {"op": "/", "args": [{"state": "view.target"}, 36.0]}]}]}
+          ]
+         }
+        ]
+       },
+       {"state": "view.text"}
+      ]
+     }
+    ]
+   }
+  },
+  {
    "id": "tall.experimental-note.width",
    "node": "experimental-note",
    "property": "width",
@@ -77686,6 +78841,150 @@
     },
     {
      "node": "settings_ssgi-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ray_tracing.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "settings_ray_tracing-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ray_tracing-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "settings_ray_tracing-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ray_tracing.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "settings_ray_tracing-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ray_tracing.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "settings_ray_tracing-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ray_tracing.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "settings_ray_tracing-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "settings_ray_tracing.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "settings_ray_tracing-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "settings_ray_tracing-label",
      "property": "color",
      "keys": [
       {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
@@ -127429,12 +128728,686 @@
                    },
                    "parts": {"checked": "settings_ssgi-checked"},
                    "navigation": {
-                    "down": "settings_dynamic_resolution",
+                    "down": "settings_ray_tracing",
                     "up": "settings_ssr",
                     "right": "settings_gpu_skinning",
                     "left": "settings_ssgi"
                    },
                    "tooltip": "#str_233600"
+                  }
+                 },
+                 {
+                  "id": "settings_ray_tracing",
+                  "type": "group",
+                  "properties": {
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "block"},
+                   "width": {"type": "length", "value": 430.5, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "opacity": {"type": "number", "value": 1},
+                   "flex-shrink": {"type": "number", "value": 0}
+                  },
+                  "children": [
+                   {
+                    "id": "settings_ray_tracing-plate",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"}
+                    },
+                    "paths": [
+                     {
+                      "id": "plate",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                       "widthDp": 1,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_ray_tracing-wash",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 100, "unit": "%"},
+                     "height": {"type": "length", "value": 100, "unit": "%"},
+                     "opacity": {"type": "number", "value": 0}
+                    },
+                    "paths": [
+                     {
+                      "id": "wash",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.013937}, {"fraction": 0.027778}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {
+                       "type": "linear",
+                       "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                       "to": [{"fraction": 1}, {"fraction": 0.0}],
+                       "stops": [
+                        {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                        {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                       ]
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_ray_tracing-focus",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 0, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 4, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "opacity": {"type": "number", "value": 0}
+                    },
+                    "paths": [
+                     {
+                      "id": "rail",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027778}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.972222}]]},
+                       {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                       {"id": "close", "op": "close"}
+                      ],
+                      "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_ray_tracing-head",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 21, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 175.431, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "display": {"type": "keyword", "value": "flex"},
+                     "flex-direction": {"type": "keyword", "value": "row"},
+                     "align-items": {"type": "keyword", "value": "center"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_ray_tracing-label",
+                      "type": "text",
+                      "properties": {
+                       "text": {"type": "text", "value": "#str_234117"},
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "flex-shrink": {"type": "number", "value": 1},
+                       "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                       "font-family": {"type": "font", "value": "lowpixel"},
+                       "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                       "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                       "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                       "white-space": {"type": "keyword", "value": "normal"},
+                       "overflow": {"type": "keyword", "value": "hidden"}
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_ray_tracing-value",
+                    "type": "text",
+                    "properties": {
+                     "text": {"type": "text", "value": "#str_230030"},
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 204.431, "unit": "dp"},
+                     "top": {"type": "length", "value": 0, "unit": "dp"},
+                     "width": {"type": "length", "value": 198.069, "unit": "dp"},
+                     "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "font-family": {"type": "font", "value": "lowpixel"},
+                     "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                     "line-height": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]},
+                     "white-space": {"type": "keyword", "value": "nowrap"},
+                     "overflow": {"type": "keyword", "value": "hidden"},
+                     "text-overflow": {"type": "keyword", "value": "ellipsis"}
+                    }
+                   },
+                   {
+                    "id": "settings_ray_tracing-chevron",
+                    "type": "vector",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 406.5, "unit": "dp"},
+                     "top": {"type": "length", "value": 15.0, "unit": "dp"},
+                     "width": {"type": "length", "value": 12, "unit": "dp"},
+                     "height": {"type": "length", "value": 6, "unit": "dp"}
+                    },
+                    "paths": [
+                     {
+                      "id": "chevron",
+                      "commands": [
+                       {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                       {"id": "p1", "op": "line", "points": [[{"fraction": 0.5}, {"fraction": 1.0}]]},
+                       {"id": "p2", "op": "line", "points": [[{"fraction": 1.0}, {"fraction": 0.0}]]}
+                      ],
+                      "stroke": {
+                       "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                       "widthDp": 1.5,
+                       "minimumPixels": 1,
+                       "join": "miter",
+                       "cap": "butt"
+                      }
+                     }
+                    ]
+                   },
+                   {
+                    "id": "settings_ray_tracing-popup",
+                    "type": "group",
+                    "properties": {
+                     "position": {"type": "keyword", "value": "absolute"},
+                     "left": {"type": "length", "value": 196.431, "unit": "dp"},
+                     "top": {"type": "length", "value": 36.0, "unit": "dp"},
+                     "width": {"type": "length", "value": 222.069, "unit": "dp"},
+                     "height": {"type": "length", "value": 70.0, "unit": "dp"},
+                     "display": {"type": "keyword", "value": "none"}
+                    },
+                    "children": [
+                     {
+                      "id": "settings_ray_tracing-popup-frame",
+                      "type": "vector",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 0, "unit": "dp"},
+                       "top": {"type": "length", "value": 0, "unit": "dp"},
+                       "width": {"type": "length", "value": 100, "unit": "%"},
+                       "height": {"type": "length", "value": 100, "unit": "%"}
+                      },
+                      "paths": [
+                       {
+                        "id": "rim",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "stroke": {
+                         "paint": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 1]}},
+                         "widthDp": 4,
+                         "minimumPixels": 1,
+                         "join": "miter",
+                         "cap": "butt"
+                        }
+                       },
+                       {
+                        "id": "body",
+                        "commands": [
+                         {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                         {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                         {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                         {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                         {"id": "close", "op": "close"}
+                        ],
+                        "fill": {"type": "solid", "color": {"type": "color", "value": [0, 0, 0, 0.96]}},
+                        "stroke": {
+                         "paint": {"type": "solid", "color": {"type": "color", "value": [0.698, 0.8039, 0.2627, 0.2]}},
+                         "widthDp": 1,
+                         "minimumPixels": 1,
+                         "join": "miter",
+                         "cap": "butt"
+                        }
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_ray_tracing-viewport",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "relative"},
+                       "display": {"type": "keyword", "value": "block"},
+                       "width": {"type": "length", "value": 204.069, "unit": "dp"},
+                       "height": {"type": "length", "value": 66.0, "unit": "dp"},
+                       "margin-left": {"type": "length", "value": 2, "unit": "dp"},
+                       "margin-top": {"type": "length", "value": 2, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_ray_tracing-content",
+                        "type": "group",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"}
+                        },
+                        "children": [
+                         {
+                          "id": "settings_ray_tracing-option-0",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_ray_tracing-option-0-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-0-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-0-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234118"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         },
+                         {
+                          "id": "settings_ray_tracing-option-1",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_ray_tracing-option-1-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-1-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-1-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234118"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         },
+                         {
+                          "id": "settings_ray_tracing-option-2",
+                          "type": "group",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "relative"},
+                           "display": {"type": "keyword", "value": "block"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 22.0, "unit": "dp"}
+                          },
+                          "children": [
+                           {
+                            "id": "settings_ray_tracing-option-2-selected",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.35]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-2-highlight",
+                            "type": "vector",
+                            "properties": {
+                             "position": {"type": "keyword", "value": "absolute"},
+                             "left": {"type": "length", "value": 0, "unit": "dp"},
+                             "top": {"type": "length", "value": 0, "unit": "dp"},
+                             "width": {"type": "length", "value": 100, "unit": "%"},
+                             "height": {"type": "length", "value": 100, "unit": "%"},
+                             "display": {"type": "keyword", "value": "none"}
+                            },
+                            "paths": [
+                             {
+                              "id": "band",
+                              "commands": [
+                               {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                               {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                               {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                               {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                               {"id": "close", "op": "close"}
+                              ],
+                              "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.3]}}
+                             }
+                            ]
+                           },
+                           {
+                            "id": "settings_ray_tracing-option-2-label",
+                            "type": "text",
+                            "properties": {
+                             "text": {"type": "text", "value": "#str_234118"},
+                             "position": {"type": "keyword", "value": "relative"},
+                             "display": {"type": "keyword", "value": "block"},
+                             "padding-left": {"type": "length", "value": 8, "unit": "dp"},
+                             "font-family": {"type": "font", "value": "lowpixel"},
+                             "font-size": {"type": "length", "value": 15, "unit": "dp"},
+                             "line-height": {"type": "length", "value": 22.0, "unit": "dp"},
+                             "color": {"type": "color", "value": [1, 1, 1, 0.9]},
+                             "white-space": {"type": "keyword", "value": "nowrap"},
+                             "overflow": {"type": "keyword", "value": "hidden"}
+                            }
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     },
+                     {
+                      "id": "settings_ray_tracing-scroll-track",
+                      "type": "group",
+                      "properties": {
+                       "position": {"type": "keyword", "value": "absolute"},
+                       "left": {"type": "length", "value": 210.069, "unit": "dp"},
+                       "top": {"type": "length", "value": 2, "unit": "dp"},
+                       "width": {"type": "length", "value": 8, "unit": "dp"},
+                       "height": {"type": "length", "value": 66.0, "unit": "dp"}
+                      },
+                      "children": [
+                       {
+                        "id": "settings_ray_tracing-scroll-trough",
+                        "type": "vector",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 100, "unit": "%"},
+                         "height": {"type": "length", "value": 100, "unit": "%"}
+                        },
+                        "paths": [
+                         {
+                          "id": "trough",
+                          "commands": [
+                           {"id": "p0", "op": "move", "points": [[{"fraction": 0.375}, {"fraction": 0.0}]]},
+                           {"id": "p1", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 0.0}]]},
+                           {"id": "p2", "op": "line", "points": [[{"fraction": 0.625}, {"fraction": 1}]]},
+                           {"id": "p3", "op": "line", "points": [[{"fraction": 0.375}, {"fraction": 1}]]},
+                           {"id": "close", "op": "close"}
+                          ],
+                          "fill": {"type": "solid", "color": {"type": "color", "value": [1, 1, 1, 0.12]}}
+                         }
+                        ]
+                       },
+                       {
+                        "id": "settings_ray_tracing-scroll-thumb",
+                        "type": "group",
+                        "properties": {
+                         "position": {"type": "keyword", "value": "absolute"},
+                         "left": {"type": "length", "value": 0, "unit": "dp"},
+                         "top": {"type": "length", "value": 0, "unit": "dp"},
+                         "width": {"type": "length", "value": 8, "unit": "dp"},
+                         "height": {"type": "length", "value": 24, "unit": "dp"}
+                        },
+                        "children": [
+                         {
+                          "id": "settings_ray_tracing-scroll-ink",
+                          "type": "vector",
+                          "properties": {
+                           "position": {"type": "keyword", "value": "absolute"},
+                           "left": {"type": "length", "value": 0, "unit": "dp"},
+                           "top": {"type": "length", "value": 0, "unit": "dp"},
+                           "width": {"type": "length", "value": 100, "unit": "%"},
+                           "height": {"type": "length", "value": 100, "unit": "%"}
+                          },
+                          "paths": [
+                           {
+                            "id": "thumb",
+                            "commands": [
+                             {"id": "p0", "op": "move", "points": [[{"fraction": 0.125}, {"fraction": 0.0}]]},
+                             {"id": "p1", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 0.0}]]},
+                             {"id": "p2", "op": "line", "points": [[{"fraction": 0.875}, {"fraction": 1}]]},
+                             {"id": "p3", "op": "line", "points": [[{"fraction": 0.125}, {"fraction": 1}]]},
+                             {"id": "close", "op": "close"}
+                            ],
+                            "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.9]}}
+                           }
+                          ]
+                         }
+                        ]
+                       }
+                      ]
+                     }
+                    ]
+                   }
+                  ],
+                  "control": {
+                   "role": "choice",
+                   "label": "#str_234117",
+                   "action": "set.r_rayTracing",
+                   "value": {"state": "cvar.r_rayTracing"},
+                   "states": {
+                    "default": "settings_ray_tracing.default",
+                    "hover": "settings_ray_tracing.hover",
+                    "focus": "settings_ray_tracing.focus",
+                    "pressed": "settings_ray_tracing.pressed",
+                    "disabled": "settings_ray_tracing.disabled"
+                   },
+                   "parts": {
+                    "popup": "settings_ray_tracing-popup",
+                    "viewport": "settings_ray_tracing-viewport",
+                    "content": "settings_ray_tracing-content",
+                    "value": "settings_ray_tracing-value"
+                   },
+                   "visibleRows": 3,
+                   "options": [
+                    {
+                     "id": "settings_ray_tracing-option-0",
+                     "node": "settings_ray_tracing-option-0",
+                     "label": "#str_234118",
+                     "value": 0,
+                     "parts": {
+                      "label": "settings_ray_tracing-option-0-label",
+                      "selected": "settings_ray_tracing-option-0-selected",
+                      "highlight": "settings_ray_tracing-option-0-highlight"
+                     },
+                     "labelIndex": 0
+                    },
+                    {
+                     "id": "settings_ray_tracing-option-1",
+                     "node": "settings_ray_tracing-option-1",
+                     "label": "#str_234118",
+                     "value": 1,
+                     "parts": {
+                      "label": "settings_ray_tracing-option-1-label",
+                      "selected": "settings_ray_tracing-option-1-selected",
+                      "highlight": "settings_ray_tracing-option-1-highlight"
+                     },
+                     "labelIndex": 1
+                    },
+                    {
+                     "id": "settings_ray_tracing-option-2",
+                     "node": "settings_ray_tracing-option-2",
+                     "label": "#str_234118",
+                     "value": 2,
+                     "parts": {
+                      "label": "settings_ray_tracing-option-2-label",
+                      "selected": "settings_ray_tracing-option-2-selected",
+                      "highlight": "settings_ray_tracing-option-2-highlight"
+                     },
+                     "labelIndex": 2
+                    }
+                   ],
+                   "placementBounds": "settings-body",
+                   "scrollbar": {
+                    "track": "settings_ray_tracing-scroll-track",
+                    "thumb": "settings_ray_tracing-scroll-thumb",
+                    "lineStep": 22.0,
+                    "minimumThumb": 24
+                   },
+                   "navigation": {
+                    "down": "settings_dynamic_resolution",
+                    "up": "settings_ssgi",
+                    "right": "settings_gpu_skinning",
+                    "left": "settings_ray_tracing"
+                   },
+                   "tooltip": "#str_234119"
+                  }
+                 },
+                 {
+                  "id": "settings_ray_tracing-status",
+                  "type": "text",
+                  "properties": {
+                   "text": {"type": "text", "value": "#str_234123"},
+                   "position": {"type": "keyword", "value": "relative"},
+                   "display": {"type": "keyword", "value": "none"},
+                   "width": {"type": "length", "value": 401.5, "unit": "dp"},
+                   "height": {"type": "length", "value": 36.0, "unit": "dp"},
+                   "margin-left": {"type": "length", "value": 21, "unit": "dp"},
+                   "padding-top": {"type": "length", "value": 2, "unit": "dp"},
+                   "flex-shrink": {"type": "number", "value": 0},
+                   "font-family": {"type": "font", "value": "lowpixel"},
+                   "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                   "line-height": {"type": "length", "value": 18.0, "unit": "dp"},
+                   "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 0.85]},
+                   "white-space": {"type": "keyword", "value": "normal"},
+                   "overflow": {"type": "keyword", "value": "hidden"},
+                   "pointer-events": {"type": "keyword", "value": "none"}
                   }
                  },
                  {
@@ -127712,7 +129685,7 @@
                    "parts": {"checked": "settings_dynamic_resolution-checked"},
                    "navigation": {
                     "down": "settings_dynamic_minimum",
-                    "up": "settings_ssgi",
+                    "up": "settings_ray_tracing",
                     "left": "settings_volumetrics",
                     "right": "settings_dynamic_resolution"
                    },
@@ -133760,7 +135733,7 @@
     "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the list token (display.mode, display.refresh)."
    },
    "experimental": {
-    "scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
+    "scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set (FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
     "settings": [
      "r_rendererFroxelVolumetrics",
      "r_rendererSSR",
@@ -133768,6 +135741,7 @@
      "r_rendererDynamicResolution",
      "r_gpuSkinning",
      "r_volumetricResolution",
+     "r_rayTracing",
      "r_dynamicResolutionMinScale"
     ],
     "localization": [
@@ -133790,7 +135764,14 @@
      "#str_233600",
      "#str_233601",
      "#str_233602",
-     "#str_233603"
+     "#str_233603",
+     "#str_234117",
+     "#str_234118",
+     "#str_234119",
+     "#str_234120",
+     "#str_234121",
+     "#str_234122",
+     "#str_234123"
     ]
    },
    "renderOptions": {

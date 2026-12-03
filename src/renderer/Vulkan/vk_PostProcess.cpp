@@ -68,6 +68,7 @@
 #include "vk_ExecutorHooks.h"
 #include "vk_HDRScene.h"
 #include "vk_Image.h"
+#include "vk_RayTracing.h"
 #include "shaders/post_shaders_spv.h"
 #include "shaders/hdr_luminance_spv.h"
 #include "shaders/volumetric_shaders_spv.h"
@@ -1076,6 +1077,11 @@ static void VK_Post_SynchronizeHDRExposure( const viewDef_t *viewDef, bool scene
 
 // RB_SSAORequestedForCurrentView
 static bool VK_Post_SSAORequested( const viewDef_t *viewDef ) {
+	const int rtMode = VK_RayTracing_ActiveMode();
+	if ( rtMode == 2 || ( rtMode == 1 && r_rtAO.GetBool() ) ) {
+		// Path tracing computes GI occlusion directly; Hybrid RTAO replaces SSAO cleanly.
+		return false;
+	}
 	return !r_skipPostProcess.GetBool() && r_ssao.GetBool()
 		&& VK_Post_IsMainSceneView( viewDef )
 		&& r_ssaoRadius.GetFloat() > 0.0f && r_ssaoIntensity.GetFloat() > 0.0f;

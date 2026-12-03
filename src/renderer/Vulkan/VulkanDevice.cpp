@@ -2424,7 +2424,7 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	// enabled when they advertise it, and their optional subset features read
 	// back through the chained feature struct. Native drivers advertise neither,
 	// and every portability capability then stays at its permissive default.
-	const char *deviceExtensions[ 12 ];
+	const char *deviceExtensions[ 24 ];
 	uint32_t deviceExtensionCount = 0;
 	deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
 #if defined( VK_USE_PLATFORM_WIN32_KHR )
@@ -2535,13 +2535,99 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	features12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
 	features12.shaderOutputLayer = enableCoreShaderOutputLayer ? VK_TRUE : VK_FALSE;
 
+	// Vulkan ray tracing (RT-01 / RT-02): strictly optional at logical device
+	// creation; devices without these extensions stay unaffected.
+	VkPhysicalDeviceAccelerationStructureFeaturesKHR accelFeatures;
+	memset( &accelFeatures, 0, sizeof( accelFeatures ) );
+	accelFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR;
+	VkPhysicalDeviceRayQueryFeaturesKHR rayQueryFeatures;
+	memset( &rayQueryFeatures, 0, sizeof( rayQueryFeatures ) );
+	rayQueryFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR;
+	bool enableRayTracing = false;
+	idStr::Copynz( vkCtx.rayTracingUnavailableReason, "not probed", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	if ( !selected.hasBufferDeviceAddress ) {
+		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 bufferDeviceAddress", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	} else if ( !selected.hasDescriptorIndexing ) {
+		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 descriptorIndexing update-after-bind", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	} else if ( !selected.hasScalarBlockLayout ) {
+		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks Vulkan 1.2 scalarBlockLayout", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	} else if ( !selected.hasAccelerationStructure || !selected.hasDeferredHostOperations || !selected.hasRayQuery ) {
+		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU lacks VK_KHR_acceleration_structure / VK_KHR_ray_query", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	} else {
+		accelFeatures.pNext = &rayQueryFeatures;
+		VkPhysicalDeviceFeatures2 rtQuery;
+		memset( &rtQuery, 0, sizeof( rtQuery ) );
+		rtQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		rtQuery.pNext = &accelFeatures;
+		vkGetPhysicalDeviceFeatures2( vkCtx.physicalDevice, &rtQuery );
+		accelFeatures.pNext = NULL;
+		rayQueryFeatures.pNext = NULL;
+		if ( accelFeatures.accelerationStructure == VK_TRUE && rayQueryFeatures.rayQuery == VK_TRUE ) {
+			VkPhysicalDeviceAccelerationStructurePropertiesKHR asProps;
+			memset( &asProps, 0, sizeof( asProps ) );
+			asProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR;
+			VkPhysicalDeviceDescriptorIndexingProperties diProps;
+			memset( &diProps, 0, sizeof( diProps ) );
+			diProps.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DESCRIPTOR_INDEXING_PROPERTIES;
+			asProps.pNext = &diProps;
+			VkPhysicalDeviceProperties2 rtPropsQuery;
+			memset( &rtPropsQuery, 0, sizeof( rtPropsQuery ) );
+			rtPropsQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2;
+			rtPropsQuery.pNext = &asProps;
+			vkGetPhysicalDeviceProperties2( vkCtx.physicalDevice, &rtPropsQuery );
+			vkCtx.rtMinScratchAlignment = Max( 16u, asProps.minAccelerationStructureScratchOffsetAlignment );
+			vkCtx.rtMaxInstanceCount = asProps.maxInstanceCount;
+			vkCtx.rtMaxPrimitiveCount = asProps.maxPrimitiveCount;
+			vkCtx.rtMaxBindlessImages = Min( (uint32_t)4096u, diProps.maxDescriptorSetUpdateAfterBindSampledImages );
+			if ( vkCtx.rtMaxBindlessImages >= 512u ) {
+				enableRayTracing = true;
+				accelFeatures.accelerationStructureCaptureReplay = VK_FALSE;
+				accelFeatures.accelerationStructureIndirectBuild = VK_FALSE;
+				accelFeatures.accelerationStructureHostCommands = VK_FALSE;
+				accelFeatures.descriptorBindingAccelerationStructureUpdateAfterBind = VK_FALSE;
+				features12.bufferDeviceAddress = VK_TRUE;
+				features12.descriptorIndexing = VK_TRUE;
+				features12.runtimeDescriptorArray = VK_TRUE;
+				features12.descriptorBindingPartiallyBound = VK_TRUE;
+				features12.descriptorBindingSampledImageUpdateAfterBind = VK_TRUE;
+				features12.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+				features12.scalarBlockLayout = VK_TRUE;
+				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME;
+				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME;
+				deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_RAY_QUERY_EXTENSION_NAME;
+				vkCtx.rayTracingPipelineSupported = selected.hasRayTracingPipeline;
+				vkCtx.rayTracingMaintenance1Supported = selected.hasRayTracingMaintenance1;
+				vkCtx.rayTracingPositionFetchSupported = selected.hasRayTracingPositionFetch;
+				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "available", sizeof( vkCtx.rayTracingUnavailableReason ) );
+			} else {
+				idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU bindless sampled-image limit is below 512", sizeof( vkCtx.rayTracingUnavailableReason ) );
+			}
+		} else {
+			idStr::Copynz( vkCtx.rayTracingUnavailableReason, "GPU reported accelerationStructure/rayQuery feature disabled", sizeof( vkCtx.rayTracingUnavailableReason ) );
+		}
+	}
+	const bool enableFeatures12 = enableCoreShaderOutputLayer || enableRayTracing;
+	if ( enableFeatures12 && selected.hasShaderViewportIndexLayer ) {
+		// VUID-VkDeviceCreateInfo-ppEnabledExtensionNames-02835: when
+		// VK_EXT_shader_viewport_index_layer is enabled alongside Vulkan12Features,
+		// both Vulkan 1.2 feature bits must also be VK_TRUE.
+		features12.shaderOutputViewportIndex = VK_TRUE;
+		features12.shaderOutputLayer = VK_TRUE;
+	}
+
 	VkPhysicalDeviceVulkan13Features features13;
 	memset( &features13, 0, sizeof( features13 ) );
 	features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
 	features13.dynamicRendering = VK_TRUE;
 	features13.synchronization2 = VK_TRUE;
-	if ( enableCoreShaderOutputLayer ) {
+	if ( enableFeatures12 ) {
 		features12.pNext = &features13;
+	}
+	void *tailPNext = NULL;
+	if ( enableRayTracing ) {
+		accelFeatures.pNext = &rayQueryFeatures;
+		rayQueryFeatures.pNext = NULL;
+		tailPNext = &accelFeatures;
 	}
 
 	// r_vkPresentTiming: present ids and waits, chained after the 1.3 features
@@ -2565,11 +2651,13 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		if ( presentTiming ) {
 			deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_PRESENT_ID_EXTENSION_NAME;
 			deviceExtensions[ deviceExtensionCount++ ] = VK_KHR_PRESENT_WAIT_EXTENSION_NAME;
-			features13.pNext = &presentIdFeatures;
+			presentWaitFeatures.pNext = tailPNext;
+			tailPNext = &presentIdFeatures;
 		}
 		common->Printf( "Vulkan: presented-frame timing %s\n", presentTiming ? "enabled (VK_KHR_present_wait)" : "unavailable on this device" );
 	}
-	void *coreFeaturesChain = enableCoreShaderOutputLayer ? (void *)&features12 : (void *)&features13;
+	features13.pNext = tailPNext;
+	void *coreFeaturesChain = enableFeatures12 ? (void *)&features12 : (void *)&features13;
 	if ( vkCtx.portabilitySubset ) {
 		// the subset feature struct must stay chained on device creation so the
 		// implementation sees which optional behaviors the app relies on
@@ -2658,6 +2746,29 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	}
 	volkLoadDevice( vkCtx.device );
 	vkCtx.depthClipNegativeOneToOne = depthClipControl;
+	vkCtx.bufferDeviceAddressEnabled = enableRayTracing;
+	vkCtx.descriptorIndexingEnabled = enableRayTracing;
+	vkCtx.scalarBlockLayoutEnabled = enableRayTracing;
+	vkCtx.rayTracingSupported = enableRayTracing
+			&& vkCreateAccelerationStructureKHR != NULL
+			&& vkDestroyAccelerationStructureKHR != NULL
+			&& vkGetAccelerationStructureBuildSizesKHR != NULL
+			&& vkGetAccelerationStructureDeviceAddressKHR != NULL
+			&& vkCmdBuildAccelerationStructuresKHR != NULL
+			&& vkCmdCopyAccelerationStructureKHR != NULL
+			&& vkCmdWriteAccelerationStructuresPropertiesKHR != NULL;
+	if ( enableRayTracing && !vkCtx.rayTracingSupported ) {
+		idStr::Copynz( vkCtx.rayTracingUnavailableReason, "Vulkan loader did not resolve acceleration-structure entry points", sizeof( vkCtx.rayTracingUnavailableReason ) );
+	}
+	if ( vkCtx.rayTracingSupported ) {
+		common->Printf( "Vulkan: ray tracing ready (VK_KHR_acceleration_structure, VK_KHR_ray_query, scratchAlign=%u, maxInstances=%llu, bindless=%u, rtPipeline=%d)\n",
+				vkCtx.rtMinScratchAlignment,
+				static_cast<unsigned long long>( vkCtx.rtMaxInstanceCount ),
+				vkCtx.rtMaxBindlessImages,
+				vkCtx.rayTracingPipelineSupported ? 1 : 0 );
+	} else {
+		common->Printf( "Vulkan: ray tracing unavailable (%s)\n", vkCtx.rayTracingUnavailableReason );
+	}
 	if ( presentTiming && vkWaitForPresentKHR != NULL ) {
 		VK_PresentTiming_Start( vkCtx.device );
 	}
@@ -2703,6 +2814,9 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 		aci.vulkanApiVersion = VK_API_VERSION_1_3;
 		if ( vkCtx.memoryBudgetEnabled ) {
 			aci.flags |= VMA_ALLOCATOR_CREATE_EXT_MEMORY_BUDGET_BIT;
+		}
+		if ( vkCtx.bufferDeviceAddressEnabled ) {
+			aci.flags |= VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT;
 		}
 		if ( vmaCreateAllocator( &aci, &vkCtx.allocator ) != VK_SUCCESS ) {
 			common->Warning( "Vulkan: VMA allocator creation failed" );

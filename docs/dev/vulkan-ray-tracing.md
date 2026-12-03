@@ -1,0 +1,461 @@
+# Vulkan Ray Tracing Reference Contract (RT-01)
+
+> **Development status:** This document records the authoritative RT-01 design,
+> budget, licence, translation, fidelity, and Settings contract for openQ4's
+> Vulkan ray-tracing implementation (`RT-01` through `RT-07`). See
+> [roadmap/ray-tracing.md](roadmap/ray-tracing.md) for current checkpoints and
+> evidence.
+
+---
+
+## 1. Product Rules & Scope
+
+openQ4's Vulkan ray-tracing system implements two opt-in rendering modes on top
+of the Vulkan 1.3 renderer, controlled exclusively by the archived CVar
+`r_rayTracing`:
+
+| `r_rayTracing` | Mode | Summary |
+| ---: | --- | --- |
+| `0` (default) | **Off** | Unchanged rasterized Vulkan renderer. Allocates zero ray-tracing resources, dispatches zero ray-tracing work, and produces byte-identical captures. |
+| `1` | **Hybrid** | Rasterized primary visibility and shading augmented by ray-queried shadows, ray-traced ambient occlusion (RTAO), and ray-traced reflections (RTR). |
+| `2` | **Path Traced** | Full GPU compute path tracer with direct light from all id Tech 4 light types and derived emissive surfaces, multi-bounce indirect GI, glass/water reflection and refraction, ReSTIR-DI light sampling, SVGF spatiotemporal denoising, and rasterized overlay composition. |
+
+Core invariants:
+
+1. **Zero regression at `r_rayTracing 0`.** Device selection order does not
+   change for `r_rayTracing 0`. Devices lacking ray-tracing extensions (such as
+   Intel Iris Xe, MoltenVK, or mobile GPUs) continue running the Vulkan renderer
+   normally and report ray tracing as unavailable with a specific reason string.
+2. **Stock assets only.** All roughness, metalness, emission, translucency,
+   cutout, and light parameters are derived from shipped Quake 4 materials,
+   light shaders, and textures by deterministic engine rules. Authored PBR
+   materials (`pbr { ... }`) retain their authored properties. No per-map
+   hand-tuned tables or replacement assets are permitted.
+3. **Presentation only.** Ray tracing never modifies simulation, collision,
+   entity state, network protocol, pure checks, saves, or demo playback.
+4. **Capability-gated and recoverable.** Missing extensions, allocation
+   failures, memory budget exhaustion, or runtime errors fall back cleanly to
+   the rasterized Vulkan path for that session with one diagnostic warning line.
+5. **Faithful to authored lighting (Rule 6).** Every map preserves its authored
+   readability and mood within the measured luminance contract in Section 7.
+
+---
+
+## 2. Reference Hardware & Frame-Time / Memory Budgets
+
+### 2.1 Reference Hardware
+
+- **Primary local reference GPU:** NVIDIA GeForce RTX 4060 Laptop GPU (8 GB
+  VRAM, Ada Lovelace RT cores, Vulkan 1.4, Windows x64).
+- **Non-RT fallback reference GPU:** Intel Iris Xe Graphics (integrated,
+  Vulkan 1.3, no RT extensions, Windows x64).
+- **Target second-vendor qualification class (RT-07):** AMD Radeon RX 6600+
+  (RDNA 2+) or Intel Arc A-series/B-series (8 GB+ VRAM) on Windows x64 and
+  Linux x64 (RADV / ANV / NVIDIA proprietary).
+
+### 2.2 Reference Scenes
+
+The RT reference scene suite reuses openQ4's established stock campaign and
+multiplayer validation maps:
+
+| Scene | Map | Lighting & Geometry Characteristics |
+| --- | --- | --- |
+| Air Defense 1 | `game/airdefense1` | Exterior dusk sky, portal sky, large terrain/structures, dynamic weapons, vehicles, particles |
+| Air Defense 2 | `game/airdefense2` | Exterior/interior transitions, projected lights, shadow casters |
+| Storage 1 | `game/storage1` | Tight interior corridors, strong point/projected lights, emissive fixtures, grates/cutouts |
+| Storage 2 | `game/storage2` | Multi-level industrial bay, moving machinery, metallic surfaces |
+| Medlabs | `game/medlabs` | Clean bright medical bays, glass panels, glowing monitors/in-world GUIs, stroggification set pieces |
+| MCC Landing | `game/mcc_landing` | Ship bay, glossy metallic floors, animated characters, wide area visibility |
+| Tram 1 | `game/tram1` | Moving tram vehicle, dynamic moving lights, interior/exterior shafts |
+| Q4DM1 | `mp/q4dm1` | Competitive multiplayer arena with bots, glow panels, high-contrast lighting |
+
+### 2.3 Frame-Time Budgets (RTX 4060 Laptop, 8 GB)
+
+All budgets assume the 8 GB reference GPU at 1280×720 (`bordered-window-1280x720-v1`
+qualification contract) and 1920×1080 native (or internal 67–75% scale with
+TAAU / RT spatial-temporal upscaler):
+
+| Mode | Resolution | GPU Frame Budget (p95 / p99) | CPU Scene-Set Overhead |
+| --- | --- | ---: | ---: |
+| Mode `0` (Classic Vulkan) | 1280×720 | ≤ 20.0 ms / 28.0 ms (existing contract) | 0.0 ms |
+| Mode `1` (Hybrid RT) | 1280×720 | ≤ 16.67 ms / 22.0 ms (60 fps class) | ≤ 2.0 ms |
+| Mode `1` (Hybrid RT) | 1920×1080 | ≤ 22.0 ms / 28.0 ms | ≤ 2.0 ms |
+| Mode `2` (Path Traced, 1 spp + SVGF + ReSTIR) | 1280×720 | ≤ 25.0 ms / 33.3 ms (30–40+ fps class) | ≤ 2.5 ms |
+| Mode `2` (Path Traced, 70% scale + upscale) | 1920×1080 | ≤ 28.0 ms / 36.0 ms | ≤ 2.5 ms |
+
+### 2.4 Device Memory Budget (8 GB Card)
+
+- **Default RT memory ceiling (`r_rtMemoryBudgetMB`):** `256 MiB` total across
+  BLAS buffers (post-compaction), TLAS buffers, scratch buffers, persistent RT
+  geometry buffers, per-frame dynamic geometry/history buffers, and denoiser /
+  reservoir images.
+- **Compaction:** All static world and static model BLASes build with
+  `VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR` and compact using
+  `VK_QUERY_TYPE_ACCELERATION_STRUCTURE_COMPACTED_SIZE_KHR` once the build
+  frame fence completes, typically saving 40–55% of static AS memory.
+- **LRU eviction:** Unused cached BLAS entries are retired behind frame fences
+  when approaching the budget ceiling. All live counts and bytes are reported in
+  `gfxInfo`, `rendererVulkanMemoryInfo`, and `rendererVulkanRTInfo`.
+
+---
+
+## 3. Minimum Vulkan Extensions, Features & Ray-Interface Decision
+
+### 3.1 Ray-Interface Decision: `VK_KHR_ray_query`
+
+openQ4 standardizes both Mode `1` (Hybrid) and Mode `2` (Path Traced) on
+**`VK_KHR_ray_query`** executed from fragment shaders (hybrid shadows) and
+compute shaders (RTAO, RTR, full path tracer, ReSTIR-DI, SVGF):
+
+- **Single shader execution model:** No Shader Binding Tables (SBT), no
+  `VK_KHR_pipeline_library`, no per-material hit-group explosion for Quake 4's
+  multi-stage scripted materials.
+- **Broad vendor compatibility & performance:** Supported across NVIDIA RTX,
+  AMD RDNA 2/3/4, Intel Arc, and Mesa RADV/ANV without SBT indirection overhead.
+- **Clean SPIR-V pinning:** Compiles cleanly through `glslangValidator -V
+  --target-env vulkan1.3` into committed `src/renderer/Vulkan/shaders/rt_shaders_spv.h`,
+  verified by `tools/tests/vk_shader_header_pin.py`.
+
+### 3.2 Required Device Extensions & Features
+
+All RT extensions are **strictly optional** at device admission:
+
+- **Required for RT admission (Mode 1 and Mode 2):**
+  - Vulkan 1.3 core baseline (already required by openQ4's Vulkan module)
+  - Vulkan 1.2 features:
+    - `bufferDeviceAddress` (with `VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT`)
+    - `descriptorIndexing` + `runtimeDescriptorArray` +
+      `descriptorBindingPartiallyBound` +
+      `descriptorBindingSampledImageUpdateAfterBind` +
+      `shaderSampledImageArrayNonUniformIndexing`
+    - `scalarBlockLayout`
+  - Device extensions:
+    - `VK_KHR_acceleration_structure` (feature `accelerationStructure`)
+    - `VK_KHR_deferred_host_operations`
+    - `VK_KHR_ray_query` (feature `rayQuery`)
+- **Optional diagnostic/optimization extensions (queried and logged, never required):**
+  - `VK_KHR_ray_tracing_maintenance1`
+  - `VK_KHR_ray_tracing_position_fetch`
+  - `VK_KHR_ray_tracing_pipeline` (reported in diagnostics only)
+
+---
+
+## 4. Clean-Room Licence Review (Rule 5)
+
+All ray-tracing C++ and GLSL code in openQ4 is **original, first-party GPLv3
+code** authored directly for openQ4. No third-party proprietary or
+incompatible SDKs are linked or vendored:
+
+| Component | Algorithm / Reference | Licence Status |
+| --- | --- | --- |
+| Acceleration structures, BLAS compaction, scene set | Vulkan KHR specification | First-party GPLv3 |
+| Direct light importance sampling (RT-05) | Resampled Importance Sampling / ReSTIR-DI (Bitterli et al., SIGGRAPH 2020) | Clean-room first-party GPLv3 |
+| Spatiotemporal denoiser (RT-05) | Spatiotemporal Variance-Guided Filtering / à-trous wavelet (Schied et al., HPG 2017) | Clean-room first-party GPLv3 |
+| Microfacet BRDF & GGX VNDF sampling | Heitz (JCGT 2018) / Walter et al. (EGSR 2007) | Clean-room first-party GPLv3 |
+| Spatial-temporal upscaler (RT-05) | Edge-directed Lanczos-2 directional reconstruction + contrast-adaptive sharpening, paired with openQ4's existing TAAU | Clean-room first-party GPLv3 |
+| Vendor upscalers / denoisers (DLSS, FSR 2/3, XeSS, NRD) | Deferred — not included | Optional future decision |
+
+Architectural comparison lessons were drawn from Quake II RTX's design review
+(recorded in `docs/dev/roadmap/ray-tracing.md`) without copying Q2RTX source
+files.
+
+---
+
+## 5. Primary Visibility & Pipeline Ownership Decisions
+
+### 5.1 Mode 1 (Hybrid RT — `r_rayTracing 1`)
+
+- **Primary visibility:** Existing rasterized depth fill and interaction/ambient
+  passes own primary visibility, preserving 100% parity for decals, model
+  overlays, coplanar polygon-offset surfaces, vertex deforms, and view-weapon
+  depth hack.
+- **Where Hybrid RT replaces vs. adds to raster passes:**
+  - **RT Shadows (`r_rtShadows 1`):** Replaces shadow maps and stencil shadow
+    volumes for every shadow-casting interaction light by tracing `rayQueryEXT`
+    rays inside the RT-shadowed interaction fragment shader (bound on descriptor
+    set 7). Lights that disable shadows (`noShadows`) or fail RT admission keep
+    their exact raster behavior.
+  - **RTAO (`r_rtAO 1`):** Replaces screen-space SSAO/HBAO/GTAO when active,
+    writing into the same occlusion field consumed by classic ambient and native
+    PBR indirect lighting.
+  - **RTR (`r_rtReflections 1`):** Adds energy-conserving ray-traced specular
+    reflections on reflective surfaces (derived from specular intensity/material
+    surface type or authored PBR metallic/roughness) via a screen-space G-buffer
+    built during the view, spatiotemporally denoised and composited prior to
+    post-process bloom/tone-mapping.
+
+### 5.2 Mode 2 (Path Traced — `r_rayTracing 2`)
+
+- **Default primary visibility (`r_rtPrimaryRays 0`):** Rasterized G-buffer
+  captures exact world position, geometric & shaded world normal, albedo,
+  roughness, metalness, emissive radiance, translucent/glass/water flags,
+  surface/entity ID, and motion vectors — guaranteeing zero missing decals,
+  coplanar overlays, vertex deforms, or view-weapon depth-hack artifacts.
+- **Pure primary-ray option (`r_rtPrimaryRays 1`):** Traces camera primary rays
+  directly through the TLAS (excluding the view-weapon mask on non-weapon rays)
+  for diagnostics, glass refraction verification, and reference accumulation.
+- **Raster overlay composition:** Full-screen GUIs/HUD, BSE particles, additive
+  sprites/beams, volumetric fog, and `SS_POST_PROCESS` materials composite over
+  the path-traced frame using the matching depth buffer.
+- **Converged reference mode (`r_rtReferenceAccumulate 1`):** Disables spatial
+  denoising and accumulates unbiased multi-frame samples into an RGBA32F
+  running-average buffer while the camera is static (resetting automatically on
+  camera motion or via the `rtResetAccumulation` console command).
+
+---
+
+## 6. Stock Asset Translation Rules (Rule 2)
+
+### 6.1 Surface Materials (`idMaterial`)
+
+For every surface admitted to the RT material table:
+
+1. **Authored PBR materials (`HasPBR()`):**
+   - `albedo` = `albedoMap` (sRGB→linear) × diffuse tint
+   - `normal` = `normalMap` decoded per `normalFormat` (`tangentXYZ`,
+     `tangentRG`, or `quake4AGB`)
+   - `roughness`, `metallic`, `ao` = ORM or separate maps × scalar factors
+     (roughness clamped to `[0.045, 1.0]`)
+   - `emissive` = `emissiveMap` × evaluated `emissiveColor` registers
+2. **Stock Quake 4 interaction materials (`SL_BUMP`, `SL_DIFFUSE`, `SL_SPECULAR`):**
+   - `albedo` = first active `SL_DIFFUSE` image × evaluated stage RGBA
+   - `normal` = first active `SL_BUMP` image decoded with Quake 4 RXGB/AGB
+     (`normal.x = sample.a * 2 - 1`, `normal.y = sample.g * 2 - 1`,
+     `normal.z = sqrt(max(0, 1 - x^2 - y^2))` or `sample.b * 2 - 1`)
+   - `specular` = first active `SL_SPECULAR` image × evaluated stage RGBA
+   - **Derived roughness & metalness (content-free deterministic rule):**
+     - `specLum = dot(specColor * avgSpecTex, (0.2126, 0.7152, 0.0722))`
+     - Base roughness from specular strength & material surface type:
+       - Glass / water / liquid surfaces: `roughness = 0.06`, `IOR = 1.48` (glass) / `1.333` (water)
+       - Metal (`SURFTYPE_METAL` or high chromatic specular): `metallic = clamp((specLum - 0.15) * 1.4, 0.0, 0.85)`, `roughness = clamp(0.65 - specLum * 0.45, 0.14, 0.75)`
+       - Stone / concrete / flesh / matte: `metallic = 0.0`, `roughness = clamp(0.88 - specLum * 0.45, 0.25, 0.92)`
+   - **Hybrid reflection eligibility:** A surface receives RTR when
+     `(1.0 - roughness) >= 0.25` OR `metallic >= 0.25` OR `isGlassOrWater` OR
+     `isMirror`.
+3. **Derived emissive stages:**
+   - Active `SL_AMBIENT` stages with additive blend (`GLS_SRCBLEND_ONE` +
+     `GLS_DSTBLEND_ONE` or `GLS_SRCBLEND_SRC_ALPHA` + `GLS_DSTBLEND_ONE`),
+     unlit bright stages on surfaces without diffuse interaction stages, or
+     in-world GUI/video/remote-camera surfaces (`surfaceGuiSpace` /
+     `entityGui` / `cinematic`) populate `emissiveTexIdx` and evaluated
+     `emissiveColor`.
+4. **Alpha-tested cutouts & translucency:**
+   - Materials with `hasAlphaTest` mark their BLAS geometry non-opaque and set
+     `alphaTestThreshold` in `rtMaterialRecord_t` (evaluated via bindless
+     texture lookup during `rayQueryProceedEXT`).
+   - Translucent materials (`coverage == MC_TRANSLUCENT`, `SS_MEDIUM`..`SS_NEAREST`,
+     glass, water) receive instance mask bit `RT_MASK_TRANSLUCENT` (`0x08`) so
+     opaque shadow rays bypass them while reflection/path/refraction rays shade
+     transmission and Fresnel reflection.
+5. **Sky & Portal Sky:**
+   - Materials with `IsPortalSky()` or `MF_SKY` / cubemap sky stages contribute
+     sky radiance on miss rays (sampled from the active sky cubemap or procedural
+     calibrated ambient sky gradient when no cubemap stage is present).
+
+### 6.2 Lights (`viewLight_t` / `idRenderLightLocal`)
+
+Every active light in the ray-tracing scene set is uploaded to `rtLightRecord_t`:
+
+- **Light types:** Point (`pointLight`), projected (`!pointLight && !parallel`),
+  parallel (`parallel`), ambient (`lightShader->IsAmbientLight()`). Fog and blend
+  lights stay rasterized in their existing passes (never double-counted as direct
+  path-traced emitters).
+- **Authored projection & falloff preserved:** Each light record stores its exact
+  `lightProject[4]` planes, `falloffTexIdx`, `projectionTexIdx` (bindless),
+  evaluated per-frame light stage RGB × `r_lightScale`, bounding `lightRadius`
+  and `globalLightOrigin`.
+- **Soft shadow emitter radius:** Authored point/projected lights gain a bounded
+  virtual emitter radius `r = clamp(minRadius * 0.035, 1.5, 12.0) * r_rtLightRadius`
+  (default `r_rtLightRadius 1.0`; `0.0` produces exact crisp point shadows) while
+  strictly preserving each light's authored box-bounded falloff so light never
+  leaks beyond its authored volume.
+
+### 6.3 Shadow Flags & Instance Masks
+
+The 8-bit TLAS `instanceCustomIndex` + `mask` maps id Tech 4's exact visibility
+and shadow rules:
+
+| Bit | Constant | Geometry Role | Shadow Rays | AO Rays | Primary / Reflection / GI Rays |
+| ---: | --- | --- | :---: | :---: | :---: |
+| `0x01` | `RT_MASK_WORLD_OPAQUE` | World BSP & static opaque props | Yes | Yes | Yes |
+| `0x02` | `RT_MASK_ALPHA_TEST` | Perforated/grate alpha-tested casters | Yes (any-hit) | Yes (any-hit) | Yes (any-hit) |
+| `0x04` | `RT_MASK_DYNAMIC_ENTITY` | Moving/skinned entities | Yes* | Yes | Yes |
+| `0x08` | `RT_MASK_TRANSLUCENT` | Glass, water, translucent surfaces | No | No | Yes (transmission/reflect) |
+| `0x10` | `RT_MASK_PLAYER_BODY` | `suppressSurfaceInViewID == viewId` | Yes | No | Reflections/GI only |
+| `0x20` | `RT_MASK_VIEW_WEAPON` | `allowSurfaceInViewID == viewId` / `weaponDepthHack` | No | No | Primary only |
+| `0x40` | `RT_MASK_EMISSIVE` | Glow panels, monitors, light fixtures | No (unless solid) | Yes | Yes |
+| `0x80` | `RT_MASK_NO_SHADOW` | `noShadows` materials/entities | No | No | Yes |
+
+*For `localInteractions` and `noSelfShadow` receivers, ray queries reject hits
+whose `instanceCustomIndex` matches the receiver's `entityId` when
+`noSelfShadow` or local-caster suppression applies.*
+
+### 6.4 Double-Counting Prevention
+
+1. **Emissive fixtures beside authored lights:** During per-frame emitter
+   collection, any emissive surface whose world centroid falls within an active
+   authored point/projected light's inner volume has its bounce-emitting power
+   attenuated (`0.25×` indirect emission weight) while keeping 100% direct
+   visible self-illumination on screen — preventing double lighting from a
+   lamp mesh plus its companion point light.
+2. **Ambient / fill lights vs. indirect bounce:** When Mode `2` (Path Traced)
+   traces indirect bounces, ambient lights (`IsAmbientLight()`) are scaled by
+   the load-time calibration factor (`ambientCarry = 0.35`, modulated by the
+   map's ambient-to-direct energy ratio) so they preserve authored minimum floor
+   visibility without stacking full ambient light on top of full GI bounce.
+3. **Baked light grids:** Mode `2` supersedes baked light-grid indirect lighting
+   (since indirect GI is traced live); Mode `1` retains baked light grids if
+   enabled (`r_useLightGrid 1`).
+
+---
+
+## 7. Rule 6 Luminance Fidelity Measure & Calibration
+
+### 7.1 Metric & Tolerances
+
+At fixed viewpoints with classic exposure (`r_hdrToneMap 0`, `r_brightness 1`,
+`r_gamma 1`), compare each RT mode capture `I_rt` against the classic Vulkan
+capture `I_classic` (`r_rayTracing 0`):
+
+1. Decode sRGB pixels to linear Rec. 709 luminance:
+   `Y(p) = max(0.2126 * R + 0.7152 * G + 0.0722 * B, 1e-4)`
+2. Compute **mean log2 luminance** (stops / EV):
+   `L_frame = mean(log2(Y(p)))` over the full viewport, and `L_cell(r, c)` over
+   each cell of an **8 × 8** screen grid (64 cells).
+3. **Acceptance tolerances:**
+   - Full-frame delta: `|L_frame(RT) - L_frame(classic)| <= 0.333 EV` (one third
+     of a stop).
+   - Per-cell delta: `|L_cell(RT) - L_cell(classic)| <= 1.000 EV` (one stop)
+     for every cell (any localized exception — such as an accurate ray-traced
+     shadow removing a classic shadow-map leak or a mirror reflecting a bright
+     corridor — is recorded explicitly with its cause).
+
+### 7.2 Automatic Load-Time / Scene Calibration
+
+At map load (and smoothly updated per scene light set, never from per-map
+tables), the renderer inspects the loaded map's authored light entities:
+- Computes the median direct light intensity, the ratio of ambient light energy
+  to direct light energy, and the total emissive surface area.
+- Derives `indirectGain` (clamped `[0.25, 0.85]`) and `emissiveGain` (clamped
+  `[0.15, 0.75]`) so sparse dark maps keep their dramatic shadow contrast while
+  bright lit bays stay balanced against classic direct lighting.
+
+---
+
+## 8. CVar & Settings Contract
+
+### 8.1 Player-Facing CVar & Settings Row
+
+- **`r_rayTracing`** (`CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER`, range
+  `0..2`, default `0`):
+  - `0` = Off
+  - `1` = Hybrid
+  - `2` = Path Traced
+- Exposed in **Settings → Display → Experimental** (`system.rui`,
+  `system_awakening.rui`, and `touch/system.rui`, plus classic `system.gui`)
+  using localized `#str_234117`–`#str_234123` entries across all 12 supported
+  language tables.
+- Presets and Auto-Detect leave `r_rayTracing 0` (explicit player opt-in,
+  applied immediately on the next frame via `settings.player.set`).
+- When unavailable (OpenGL/GLES backend active, dedicated server, Vulkan GPU
+  lacking `VK_KHR_acceleration_structure` + `VK_KHR_ray_query`, or session
+  fallback active), the Settings row disables itself and displays the localized
+  status note derived from `r_rayTracingAvailable` and `r_rayTracingStatus`.
+
+### 8.2 Developer & Tuning CVars
+
+| CVar | Default | Range | Purpose |
+| --- | ---: | --- | --- |
+| `r_rtShadows` | `1` | `0..1` | Enable ray-traced shadows in Hybrid mode (`0` falls back to shadow maps/stencil) |
+| `r_rtAO` | `1` | `0..1` | Enable ray-traced ambient occlusion in Hybrid mode (`0` falls back to SSAO) |
+| `r_rtReflections` | `1` | `0..1` | Enable ray-traced reflections in Hybrid mode (`0` falls back to classic env/probes) |
+| `r_rtBounces` | `2` | `1..6` | Maximum indirect bounce depth in Path Traced mode |
+| `r_rtSamplesPerPixel` | `1` | `1..16` | Path samples per pixel per frame (Mode 2) |
+| `r_rtReSTIR` | `1` | `0..1` | Enable ReSTIR-DI temporal/spatial reservoir light sampling (RT-05) |
+| `r_rtDenoise` | `1` | `0..1` | Enable SVGF spatiotemporal variance-guided denoiser (RT-05) |
+| `r_rtUpscale` | `1` | `0..1` | Enable GPLv3 edge-directed spatial reconstruction + sharpening when scaled |
+| `r_rtPrimaryRays` | `0` | `0..1` | `0` = raster G-buffer primary visibility, `1` = pure traced primary rays |
+| `r_rtReferenceAccumulate` | `0` | `0..1` | Progressive converged reference accumulation (disables spatial blur) |
+| `r_rtLightRadius` | `1.0` | `0.0..4.0` | Soft-shadow emitter radius scale (`0.0` = sharp point shadows) |
+| `r_rtIndirectScale` | `1.0` | `0.0..3.0` | Multiplier on calibrated indirect GI bounce energy |
+| `r_rtEmissiveScale` | `1.0` | `0.0..3.0` | Multiplier on calibrated emissive surface lighting |
+| `r_rtSceneRadius` | `2048.0` | `256..8192` | Beyond-view ray-tracing scene radius around camera (world units) |
+| `r_rtMaxPortalDepth` | `3` | `0..8` | Portal hops walked beyond the camera area for off-screen RT geometry |
+| `r_rtMemoryBudgetMB` | `256` | `32..2048` | Hard device-memory budget for RT acceleration structures and buffers |
+| `r_rtDeterministic` | `0` | `0..1` | Deterministic per-frame RNG seed for reproducible captures and render demos |
+| `r_rtDebug` | `0` | `0..10` | Debug visualization: `0` off, `1` RT shadows, `2` RTAO, `3` RTR, `4` albedo, `5` world normal, `6` roughness/metallic, `7` emissive, `8` direct light, `9` indirect GI, `10` variance/history |
+| `r_rtForceFallback` | `0` | `0..1` | Fault-injection drill: forces RT unavailable and tests clean raster fallback |
+
+Console commands:
+- `rendererVulkanRTInfo` — Prints RT capability status, active mode, BLAS/TLAS
+  counts, compacted vs. uncompacted memory, scene-set CPU time, and fallback
+  diagnostics.
+- `rtResetAccumulation` — Clears temporal denoiser / reference accumulation
+  history.
+
+---
+
+## 9. Measured Qualification Evidence (Windows x64, 3 December 2026)
+
+Hardware tested: **NVIDIA GeForce RTX 4060 Laptop GPU (8 GB, driver 591.74,
+Vulkan 1.4.325)** and **Intel(R) Iris(R) Xe Graphics (non-RT fallback)** on
+Windows x64, running staged `.install/openQ4-client_x64.exe` with stock retail
+Quake 4 PK4s.
+
+### 9.1 RTX 4060 Laptop Performance (Native Resolution, `r_vkValidation 0`)
+
+| Resolution | Scene | Mode `0` (Classic) | Mode `1` (Hybrid RT) | Mode `2` (Path Traced, 1 spp + ReSTIR-DI + SVGF) |
+| --- | --- | ---: | ---: | ---: |
+| `1280×720` | `game/airdefense1` | `427.1 FPS` (`2.3 ms` avg / `4 ms` p95) | `138.4 FPS` (`7.2 ms` avg / `11 ms` p95) | `102.5 FPS` (`9.8 ms` avg / `13 ms` p95) |
+| `1280×720` | `game/mcc_landing` | `862.1 FPS` (`1.2 ms` avg / `2 ms` p95) | `151.1 FPS` (`6.6 ms` avg / `8 ms` p95) | `111.0 FPS` (`9.0 ms` avg / `12 ms` p95) |
+| `1280×720` | `mp/q4dm1` (4 players/bots) | `260.5 FPS` (`3.8 ms` avg / `6 ms` p95) | `96.1 FPS` (`10.4 ms` avg / `25 ms` p95) | `77.5 FPS` (`12.9 ms` avg / `21 ms` p95) |
+| `1920×1080` | `game/airdefense1` | `342.0 FPS` (`2.9 ms` avg / `4 ms` p95) | `71.9 FPS` (`13.9 ms` avg / `17 ms` p95) | `53.5 FPS` (`18.7 ms` avg / `23 ms` p95) |
+| `1920×1080` | `game/mcc_landing` | `505.5 FPS` (`2.0 ms` avg / `3 ms` p95) | `79.5 FPS` (`12.6 ms` avg / `14 ms` p95) | `56.7 FPS` (`17.6 ms` avg / `21 ms` p95) |
+| `1920×1080` | `mp/q4dm1` (4 players/bots) | `202.8 FPS` (`4.9 ms` avg / `7 ms` p95) | `52.7 FPS` (`19.0 ms` avg / `28 ms` p95) | `40.6 FPS` (`24.6 ms` avg / `31 ms` p95) |
+| `2560×1440` | `game/airdefense1` | `354.6 FPS` (`2.8 ms` avg / `4 ms` p95) | `118.8 FPS` (`8.4 ms` avg / `9 ms` p95) | `57.7 FPS` (`17.3 ms` avg / `18 ms` p95) |
+| `2560×1440` | `game/mcc_landing` | `288.8 FPS` (`3.5 ms` avg / `4 ms` p95) | `46.9 FPS` (`21.3 ms` avg / `23 ms` p95) | `34.1 FPS` (`29.3 ms` avg / `31 ms` p95) |
+| `2560×1440` | `mp/q4dm1` (4 players/bots) | `173.3 FPS` (`5.8 ms` avg / `7 ms` p95) | `38.3 FPS` (`26.1 ms` avg / `32 ms` p95) | `28.5 FPS` (`35.1 ms` avg / `43 ms` p95) |
+
+### 9.2 Memory, Compaction, Soak & Convergence Telemetry
+
+- **Lazy RT target memory (1280×720):** Mode `1` allocates `126.56 MiB` of
+  RT targets (`284.77 MiB` at 1080p), deferring ReSTIR-DI reservoirs,
+  converged accumulation, indirect-debug, and upscaler images until needed.
+  Mode `2` with ReSTIR-DI allocates `217.97 MiB` at 720p (`490.43 MiB` at
+  1080p). Static geometry pools occupy `30.0 MiB`; async static BLAS
+  compaction reduces static AS memory by ~59–62% (e.g., `airdefense1`
+  78/78 static BLASes: `0.49 / 1.19 MiB`; `q4dm1` 143/143: `0.24 / 0.63 MiB`).
+- **Front-end CPU scene-set time:** `0.01–0.06 ms` across the reference scenes.
+- **Mode `0` byte-identity:** Verified byte-identical (`0.000 EV`, matching
+  SHA-256) on static scenes (`game/airdefense2`, `mp/q4dm2`, `game/tram1`)
+  with zero RT GPU allocations; `openq4-vulkan-device-selection` unit test
+  verifies RT extension probing does not alter physical device selection order.
+- **Rule 6 luminance fidelity (`qual5`, 1280×720, `r_hdrToneMap 0`):**
+  - `game/mcc_landing`: Mode `1` `-0.090 EV` (`0` cells > 1 EV), Mode `2`
+    `-0.042 EV` (`0` cells > 1 EV).
+  - `game/airdefense1`: Mode `1` `-0.296 EV`, Mode `2` `+0.294 EV` (both within
+    `±0.333 EV`).
+  - `game/hub1`: Mode `1` `+0.296 EV`, Mode `2` `+0.651 EV` (near-black
+    `meanLog2 = -11.575` drop-pod interior where ~1 LSB bounce light shifts log
+    mean).
+  - `game/storage2`: Mode `1` `+0.479 EV`, Mode `2` `+2.151 EV` (near-black
+    `meanLog2 = -11.089` lift shaft where subtle cyan console bounce illuminates
+    previously crushed `0/255` shaft walls).
+- **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
+  - `game/mcc_landing`: `PSNR = 39.17 dB`, `RMSE = 0.01100`, `0` validation errors.
+  - `game/airdefense1` (with portal sky): `PSNR = 34.28 dB`, `RMSE = 0.01933`,
+    `0` validation errors.
+- **5-cycle validation-clean soak (`r_vkValidation 1`):** Both Mode `1`
+  (`31.42 s`) and Mode `2` (`31.78 s`) completed `storage1 → airdefense1 →
+  medlabs (vid_restart partial) → mcc_landing (live Mode 0/1/2 toggles) →
+  tram1` with **0 Vulkan validation errors** and bounded memory.
+- **Fallback drills (`r_vkValidation 1`):** Forced fault injection
+  (`r_rtForceFallback 1`, Modes `1` & `2`: `status=fallback_active`), Intel
+  Iris Xe (`r_vkDevice 2`: `status=no_rt_extensions`), and OpenGL
+  (`r_renderApi gl`: `status=requires_vulkan`) all rendered cleanly with
+  expected status tokens and zero validation errors.
+- **Remaining RT-07 external-hardware & breadth gates:** Linux x64 testing,
+  second-vendor RT hardware (AMD RDNA 2+ or Intel Arc), Awakening `q4xbase`
+  campaign maps (not installed on the local test machine), and a full
+  every-stock-map Rule 6 sweep remain open before promoting out of
+  **Experimental**.

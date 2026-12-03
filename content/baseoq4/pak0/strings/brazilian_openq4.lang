@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Cor usada no brightskin de aliados nos modos de equipe."
 	"#str_234115"	"Projeta sombras dinâmicas sob jogadores no multijogador. Desativar pode melhorar a taxa de quadros."
 	"#str_234116"	"Projeta sombras dinâmicas sob itens e armas no multijogador. Desativar pode melhorar a taxa de quadros."
+	"#str_234117"	"Ray Tracing"
+	"#str_234118"	"Desligado;Híbrido;Path Tracing"
+	"#str_234119"	"Ray tracing Vulkan por hardware. Híbrido adiciona sombras, oclusão ambiente e reflexos. Path Tracing substitui a iluminação direta e indireta por traçado de caminhos. Entra em vigor na hora."
+	"#str_234120"	"Requer o renderizador Vulkan."
+	"#str_234121"	"Placa de vídeo sem ray tracing Vulkan."
+	"#str_234122"	"Retornou à rasterização nesta sessão."
+	"#str_234123"	"Indisponível na configuração atual."
 }

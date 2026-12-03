@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Barva jasného skinu spoluhráčů v týmových režimech."
 	"#str_234115"	"Vrhá dynamické stíny pod hráči v síťové hře. Vypnutí může zvýšit snímkovou frekvenci."
 	"#str_234116"	"Vrhá dynamické stíny pod předměty a zbraněmi v síťové hře. Vypnutí může zvýšit snímkovou frekvenci."
+	"#str_234117"	"Ray Tracing"
+	"#str_234118"	"Vypnuto;Hybridní;Path Tracing"
+	"#str_234119"	"Hardwarový ray tracing ve Vulkanu. Hybridní režim přidává stíny, ambientní okluzi a odrazy. Path Tracing nahrazuje přímé i odražené světlo. Projeví se ihned."
+	"#str_234120"	"Vyžaduje vykreslovací jádro Vulkan."
+	"#str_234121"	"Grafická karta nepodporuje Vulkan RT."
+	"#str_234122"	"Přepnuto na rasterizaci pro tuto relaci."
+	"#str_234123"	"Nedostupné v aktuální konfiguraci."
 }

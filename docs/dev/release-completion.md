@@ -12,6 +12,39 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Experimental Vulkan hardware ray tracing (`Hybrid` and `Path Traced`), 3 December 2026
+
+- **Optional hardware ray tracing on Vulkan GPUs.** Added an opt-in
+  **Ray Tracing** setting (`r_rayTracing`: **Off** [default], **Hybrid**,
+  **Path Traced**) under **Settings → Display → Experimental** (and the stock
+  System menu), localized across all 12 language tables. Presets and Auto-Detect
+  leave ray tracing off by default; `r_rayTracing 0` preserves the unchanged
+  rasterized Vulkan path with zero RT allocations and identical device
+  selection.
+- **Hybrid and full Path Traced modes using stock Quake 4 assets.** **Hybrid**
+  (`r_rayTracing 1`) replaces interaction shadows and ambient occlusion with
+  hardware ray-queried shadows and RTAO while adding ray-traced specular
+  reflections on glossy/metallic and PBR surfaces. **Path Traced**
+  (`r_rayTracing 2`) replaces direct and bounce lighting with a clean-room GPLv3
+  multi-bounce GPU path tracer driven by ReSTIR-DI light importance sampling,
+  SVGF spatiotemporal denoising, and automatic per-map lighting calibration so
+  levels keep Quake 4's authored mood and brightness without replacement packs.
+- **Clean capability gating and session fallback.** On OpenGL, OpenGL ES, or
+  Vulkan GPUs lacking `VK_KHR_acceleration_structure` and `VK_KHR_ray_query`,
+  the **Ray Tracing** setting automatically disables itself and displays the
+  reason; runtime allocation or driver faults fall back cleanly to rasterized
+  Vulkan for that session.
+- Evidence: `openq4-vulkan-device-selection`, `openq4-ui-system-presets`
+  (plus all 7 sibling UI runtime/screen/text-scale tests),
+  `vk_shader_header_pin.py`, `lang_table_encoding.py`,
+  `renderer_vulkan_ray_tracing.py`, 5-cycle validation-clean soaks (`vkErr=0`),
+  converged 64-frame reference PSNR (`39.17 dB` on `mcc_landing`, `34.28 dB` on
+  `airdefense1`), RTX 4060 Laptop 720p/1080p/1440p benchmarks, Intel Iris Xe
+  non-RT fallback, OpenGL fallback, HDR + 4× MSAA, primary rays, `envshot`,
+  render demos, and live MP with bots verified against staged `.install/`.
+  Linux x64 and second-vendor RT GPUs (AMD RDNA 2+ / Intel Arc) remain open
+  under RT-07.
+
 ## Clean level memory release on disconnect and map changes, 2 December 2026
 
 - **Level assets now unload when returning to the menu.** Disconnecting from a

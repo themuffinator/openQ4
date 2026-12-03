@@ -219,6 +219,16 @@ PBR_BLEND_HDR_OPTIONS = [
     "--symbol-prefix", "vk_pbr_blend_hdr_",
 ]
 
+RT_COMMITTED = REPO_ROOT / "src/renderer/Vulkan/shaders/rt_shaders_spv.h"
+RT_SHADERS = [REPO_ROOT / "src/renderer/Vulkan/shaders" / name for name in
+    ("rt_gbuffer.vert", "rt_gbuffer.frag",
+     "interaction_rt_shadow.vert", "interaction_rt_shadow.frag",
+     "rt_ao.comp", "rt_reflections.comp",
+     "rt_restir_di.comp", "rt_pathtrace.comp",
+     "rt_denoise_temporal.comp", "rt_denoise_atrous.comp",
+     "rt_composite.comp", "rt_upscale.comp")]
+RT_OPTIONS = ["--target-env", "vulkan1.3"]
+
 
 def check_header(committed: pathlib.Path, shaders: list[pathlib.Path], guard: str | None = None,
                  options: list[str] | None = None) -> bool:
@@ -276,6 +286,8 @@ def main() -> int:
                       "__VK_PBR_BLEND_SPV_H__", PBR_BLEND_OPTIONS) and ok
     ok = check_header(PBR_BLEND_HDR_COMMITTED, PBR_BLEND_SHADERS,
                       "__VK_PBR_BLEND_HDR_SPV_H__", PBR_BLEND_HDR_OPTIONS) and ok
+    ok = check_header(RT_COMMITTED, RT_SHADERS,
+                      "__VK_RT_SHADERS_SPV_H__", RT_OPTIONS) and ok
     if not ok:
         return 1
 

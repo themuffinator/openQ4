@@ -1,0 +1,155 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Vulkan SVGF Temporal Reprojection & Variance Accumulation (RT-05).
+// Clean-room GPLv3 implementation (Schied et al., HPG 2017):
+// Reprojects previous-frame demodulated diffuse & specular (or RTAO/RTR in
+// Hybrid mode) via openQ4's motion vectors / previous view-projection, rejects
+// disoccluded pixels via world-normal, depth, and entity-ID checks, and
+// accumulates temporal luminance moments (M1, M2) & history length.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D curDiffuseTex;    // or curAO in Hybrid
+layout(set = 1, binding = 1) uniform sampler2D curSpecularTex;   // or curRTR in Hybrid
+layout(set = 1, binding = 2) uniform sampler2D prevDiffuseTex;
+layout(set = 1, binding = 3) uniform sampler2D prevSpecularTex;
+layout(set = 1, binding = 4) uniform sampler2D curNormalRough;
+layout(set = 1, binding = 5) uniform sampler2D prevNormalRough;
+layout(set = 1, binding = 6) uniform sampler2D depthAndMotion;   // depthTex (current)
+layout(set = 1, binding = 7) uniform sampler2D prevMomentsTex;   // (M1_d, M2_d, historyLen, prevDepth)
+
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outDiffuse;
+layout(set = 1, binding = 9, rgba16f) uniform writeonly image2D outSpecular;
+layout(set = 1, binding = 10, rgba16f) uniform writeonly image2D outMoments;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = resetHistory (0/1), y = width, z = height, w = flags
+    vec4  pc1; // x = alphaMin (0.05), y = alphaSpecMin (0.08), z = normalThresh (0.88), w = depthThresh (0.015)
+} passPc;
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    uint W = passPc.pc0.y;
+    uint H = passPc.pc0.z;
+    if (pix.x >= W || pix.y >= H) {
+        return;
+    }
+
+    vec4 curDiff = texelFetch(curDiffuseTex, ivec2(pix), 0);
+    vec4 curSpec = texelFetch(curSpecularTex, ivec2(pix), 0);
+    vec4 curNR = texelFetch(curNormalRough, ivec2(pix), 0);
+    vec4 curWP = texelFetch(depthAndMotion, ivec2(pix), 0);
+
+    float lumaD = RT_Luma(curDiff.rgb);
+    vec2 curMoments = vec2(lumaD, lumaD * lumaD);
+
+    if (passPc.pc0.x != 0u || dot(curNR.xyz, curNR.xyz) < 0.01) {
+        float resetDist = (dot(curNR.xyz, curNR.xyz) >= 0.01) ? length(curWP.xyz - rtParams.cameraOrigin.xyz) : 1e4;
+        imageStore(outDiffuse, ivec2(pix), vec4(curDiff.rgb, 1.0));
+        imageStore(outSpecular, ivec2(pix), vec4(curSpec.rgb, curSpec.a));
+        imageStore(outMoments, ivec2(pix), vec4(curMoments, 1.0, resetDist));
+        return;
+    }
+
+    vec3 worldPos = curWP.xyz;
+    float linearDist = length(worldPos - rtParams.cameraOrigin.xyz);
+    vec4 prevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
+    vec2 prevNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
+    // OpenGL NDC y=+1 is top (row 0 in top-down G-buffer!)
+    vec2 prevUV = vec2(prevNdc.x * 0.5 + 0.5, 0.5 - prevNdc.y * 0.5);
+    vec3 N = RT_SafeNormalize(curNR.xyz);
+
+    bool valid = (prevClip.w > 0.0) && all(greaterThanEqual(prevUV, vec2(0.0))) && all(lessThan(prevUV, vec2(1.0)));
+
+    vec3 histDiff = curDiff.rgb;
+    vec3 histSpec = curSpec.rgb;
+    vec2 histMoments = curMoments;
+    float histLen = 0.0;
+
+    if (valid) {
+        vec2 prevPixF = prevUV * vec2(W, H) - 0.5;
+        ivec2 p0 = ivec2(floor(prevPixF));
+        vec2 f = clamp(prevPixF - vec2(p0), vec2(0.0), vec2(1.0));
+
+        float wSum = 0.0;
+        vec3 dSum = vec3(0.0);
+        vec3 sSum = vec3(0.0);
+        vec2 mSum = vec2(0.0);
+        float hSum = 0.0;
+
+        float nThresh = max(passPc.pc1.z, 0.85);
+        float distThresh = max(linearDist * 0.12, 8.0);
+
+        for (int dy = 0; dy <= 1; ++dy) {
+            for (int dx = 0; dx <= 1; ++dx) {
+                ivec2 sp = p0 + ivec2(dx, dy);
+                if (sp.x < 0 || sp.y < 0 || sp.x >= int(W) || sp.y >= int(H)) {
+                    continue;
+                }
+                vec4 pNR = texelFetch(prevNormalRough, sp, 0);
+                vec4 pMom = texelFetch(prevMomentsTex, sp, 0);
+                float pDist = pMom.w;
+                if (dot(pNR.xyz, pNR.xyz) < 0.01) {
+                    continue;
+                }
+                float ndot = dot(RT_SafeNormalize(pNR.xyz), N);
+                if (ndot < nThresh || abs(pDist - linearDist) > distThresh) {
+                    continue;
+                }
+                float bw = ((dx == 0) ? (1.0 - f.x) : f.x) * ((dy == 0) ? (1.0 - f.y) : f.y);
+                dSum += texelFetch(prevDiffuseTex, sp, 0).rgb * bw;
+                sSum += texelFetch(prevSpecularTex, sp, 0).rgb * bw;
+                mSum += pMom.xy * bw;
+                hSum += pMom.z * bw;
+                wSum += bw;
+            }
+        }
+
+        if (wSum > 0.05) {
+            float invW = 1.0 / wSum;
+            histDiff = dSum * invW;
+            histSpec = sSum * invW;
+            histMoments = mSum * invW;
+            histLen = min(hSum * invW + 1.0, 32.0);
+        } else {
+            histLen = 1.0;
+        }
+    } else {
+        histLen = 1.0;
+    }
+
+    // Neighborhood color clamping on specular to prevent moving-actor ghosting
+    if (histLen > 1.5) {
+        vec3 sMin = curSpec.rgb;
+        vec3 sMax = curSpec.rgb;
+        for (int dy = -1; dy <= 1; ++dy) {
+            for (int dx = -1; dx <= 1; ++dx) {
+                ivec2 np = clamp(ivec2(pix) + ivec2(dx, dy), ivec2(0), ivec2(W - 1u, H - 1u));
+                vec3 ns = texelFetch(curSpecularTex, np, 0).rgb;
+                sMin = min(sMin, ns);
+                sMax = max(sMax, ns);
+            }
+        }
+        vec3 sPad = max((sMax - sMin) * 0.5, vec3(0.05));
+        histSpec = clamp(histSpec, max(sMin - sPad, vec3(0.0)), sMax + sPad);
+    }
+
+    float alphaD = max(1.0 / histLen, max(passPc.pc1.x, 0.05));
+    float alphaS = max(1.0 / histLen, max(passPc.pc1.y, 0.08));
+    float alphaM = max(1.0 / histLen, 0.15);
+
+    vec3 outD = mix(histDiff, curDiff.rgb, alphaD);
+    vec3 outS = mix(histSpec, curSpec.rgb, alphaS);
+    vec2 outM = mix(histMoments, curMoments, alphaM);
+    float variance = max(0.0, outM.y - outM.x * outM.x);
+
+    imageStore(outDiffuse, ivec2(pix), vec4(outD, variance));
+    imageStore(outSpecular, ivec2(pix), vec4(outS, curSpec.a));
+    imageStore(outMoments, ivec2(pix), vec4(outM, histLen, linearDist));
+}

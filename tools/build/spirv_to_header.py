@@ -36,10 +36,12 @@ def find_glslang(explicit: str | None) -> str | None:
 
 
 def compile_spirv(glslang: str, source: pathlib.Path, out_dir: pathlib.Path,
-                  defines: list[str] | None = None) -> bytes:
+                  defines: list[str] | None = None,
+                  target_env: str | None = None) -> bytes:
     spv_path = out_dir / (source.name + ".spv")
     result = subprocess.run(
-        [glslang, "-V", *(f"-D{define}" for define in defines or []),
+        [glslang, "-V", *(["--target-env", target_env] if target_env else []),
+         *(f"-D{define}" for define in defines or []),
          str(source), "-o", str(spv_path)],
         capture_output=True,
         text=True,
@@ -71,6 +73,8 @@ def main(argv: list[str]) -> int:
                         help="Compile a shader variant with NAME or NAME=value (repeatable).")
     parser.add_argument("--symbol-prefix", default="vk_",
                         help="Prefix for generated C array names.")
+    parser.add_argument("--target-env", default=None,
+                        help="Optional glslangValidator --target-env (e.g. vulkan1.3).")
     parser.add_argument(
         "--guard",
         default="__VK_GUI_SHADERS_SPV_H__",
@@ -110,7 +114,7 @@ def main(argv: list[str]) -> int:
         tmp_dir = pathlib.Path(tmp)
         for shader in args.shaders:
             source = pathlib.Path(shader)
-            data = compile_spirv(glslang, source, tmp_dir, args.define)
+            data = compile_spirv(glslang, source, tmp_dir, args.define, args.target_env)
             array_name = args.symbol_prefix + source.name.replace(".", "_") + "_spv"
             blocks.append(emit_array(array_name, data))
             blocks.append("")

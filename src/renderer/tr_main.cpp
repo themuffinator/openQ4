@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "tr_local.h"
+#include "RayTracingScene.h"
 #include "LevelShotDepth.h"
 #include "RendererMetrics.h"
 #include "ScenePackets.h"
@@ -1689,6 +1690,7 @@ void R_RenderView( viewDef_t *parms ) {
 	// that view. Keep the command adjacent so both renderer backends consume
 	// the same viewDef lifetime and ordering contract.
 	R_AddSpecialEffects( parms );
+	R_RayTracing_BuildSceneSet( parms );
 	R_AddDrawViewCmd( parms );
 	if ( reportViewBuildTimes ) {
 		const int now = Sys_Milliseconds();

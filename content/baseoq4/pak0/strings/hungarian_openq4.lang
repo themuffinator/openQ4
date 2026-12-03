@@ -2623,4 +2623,11 @@
 	"#str_234114"	"A csapattársak brightskin árnyalásához használt szín csapatmódokban."
 	"#str_234115"	"Dinamikus árnyékot vet a játékosok alá többjátékos módban. Kikapcsolása javíthatja az FPS-t."
 	"#str_234116"	"Dinamikus árnyékot vet a tárgyak és fegyverek alá többjátékos módban. Kikapcsolása javíthatja az FPS-t."
+	"#str_234117"	"Sugárkövetés"
+	"#str_234118"	"Ki;Hibrid;Útvonalkövetés"
+	"#str_234119"	"Hardveres Vulkan sugárkövetés. A Hibrid mód árnyékokat, AO-t és tükröződéseket ad. Az Útvonalkövetés kiváltja a közvetlen és visszavert fényt. Azonnal érvényesül."
+	"#str_234120"	"A Vulkan megjelenítő szükséges hozzá."
+	"#str_234121"	"A GPU nem támogatja a Vulkan RT-t."
+	"#str_234122"	"Ebben a munkamenetben raszterizálásra váltott."
+	"#str_234123"	"Nem érhető el a jelenlegi beállítással."
 }

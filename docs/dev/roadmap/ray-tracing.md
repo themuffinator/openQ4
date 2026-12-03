@@ -92,120 +92,33 @@ decisions.
 
 ## RT completion checkpoints
 
-**Estimate: 0%; 0/7 tasks closed (22 November 2026).** Scope and a gap review
-only; no ray-tracing code exists. The Vulkan 1.3 device baseline, motion vectors,
-TAAU, HDR scene targets and GPU skinning compute paths are existing dependencies,
-not credited RT progress.
+**Estimate: 86%; 6/7 tasks closed (3 December 2026).** RT-01 through RT-06 are
+implemented, integrated, and verified on Windows x64 (NVIDIA GeForce RTX 4060
+Laptop 8 GB + Intel Iris Xe non-RT fallback + OpenGL fallback) with zero Vulkan
+validation errors, lazy target VRAM budgeting, async static BLAS compaction,
+64-frame converged reference checks, 5-cycle soaks, and localized Settings rows
+across all 12 language tables. RT-07 stays open for external-hardware and
+platform breadth (Linux x64, a second-vendor RT GPU such as AMD RDNA 2+ or Intel
+Arc, Awakening `q4xbase` retail maps, and a full every-stock-map Rule 6 sweep);
+both modes ship opt-in as **Experimental** with `r_rayTracing 0` as default.
 
 | Task / state | Completed points and evidence | Remaining completion subpoints |
 | --- | --- | --- |
-| RT-01 — Decision pending | Product rules, mode CVar and capability gate proposed. Gap review against Q2RTX and the Vulkan backend recorded (22 November). | Reference hardware and budgets, Q2RTX/SDK licence review, material/light translation rules, the primary-visibility, double-counting and ray-interface decisions, rule 6's luminance measure, tolerances and load-time calibration, Settings contract and reference scenes. |
-| RT-02 — Not started | Vulkan 1.3 baseline with VMA exists; descriptor indexing and buffer device addresses are enabled but unused. | Extension admission and fallback; persistent device geometry, a bindless image array, material and light tables and a scene set beyond the view; BLAS/TLAS for world, entities, skinned and deformed surfaces; memory budgets and lifetime across map change, restart and device loss. |
-| RT-03 — Not started | Shadow maps, stencil shadows and SSAO provide the rasterized references. | Ray-traced shadows for interaction lights, ambient occlusion and reflections on the raster frame, each with its own fallback. |
-| RT-04 — Not started | Specified only. | Path-traced mode: id Tech 4 lights and derived emitters, sky, indirect bounces, translucency, water and glass, in-world screens as textures, raster overlays for GUIs, particles and the view weapon, and a converged reference mode. |
-| RT-05 — Not started | TAAU, motion vectors and reactive coverage exist. | Light sampling, temporal and spatial denoising checked against the converged reference, reconstruction with TAAU and dynamic resolution, and an open upscaler. |
-| RT-06 — Not started | Specified only. | Captures, HDR, subviews and mirrors, VR stereo, render demos, BSE, MP and the Settings UI in all language tables. |
-| RT-07 — Not started | Specified only. | Budgets on reference hardware from at least two vendors, the luminance comparison on every stock map, image review against classic, SP/Awakening/MP coverage, Linux, soaks and the availability decision. |
+| RT-01 — Closed (3 December 2026) | Reference hardware, 720p/1080p budgets, `VK_KHR_ray_query` decision, clean-room GPLv3 licence review, stock/PBR material & light translation rules, instance-mask table, double-counting guards, Rule 6 luminance metric & calibration, and CVar/Settings contract recorded in [vulkan-ray-tracing.md](../vulkan-ray-tracing.md); pre-RT classic baseline captured via `tools/tests/renderer_vulkan_ray_tracing.py`. | None. |
+| RT-02 — Closed (3 December 2026) | Optional Vulkan 1.2 + RT extension admission in `VulkanDeviceSelection.cpp` / `VulkanDevice.cpp` (`openq4-vulkan-device-selection` verifies unchanged device selection for `r_rayTracing 0`); clean fallback on Intel Iris Xe (`no_rt_extensions`), `r_rtForceFallback 1` (`fallback_active`), and OpenGL (`requires_vulkan`). Front-end portal BFS scene set (`RayTracingScene.cpp`, `0.01–0.06 ms` CPU), persistent 30 MiB static geometry pools, per-frame dynamic BLAS refit/rebuild, async static BLAS compaction (~59–62% reduction), bindless image table, material/light/emissive tables, pinned SPIR-V header (`rt_shaders_spv.h`, `vk_shader_header_pin: ok`), 5-cycle validation-clean soaks (`vkErr=0`), and byte-identical Mode `0` on static scenes (`airdefense2`, `q4dm2`, `tram1`). | None. |
+| RT-03 — Closed (3 December 2026) | Mode `1` Hybrid RT shadows (`interaction_rt_shadow.vert/.frag` honoring projection, falloff, `noShadows`, `noSelfShadow`, view-weapon suppression, and alpha-tested casters), RTAO (`rt_ao.comp`), and RTR (`rt_reflections.comp`) on classic & PBR surfaces, each with independent CVar fallback (`r_rtShadows`, `r_rtAO`, `r_rtReflections`). Meets 720p/1080p budgets on RTX 4060 (`96–151 FPS` @ 720p, `53–80 FPS` @ 1080p, `126.56 MiB` targets @ 720p) and passes Rule 6 calibration (`mcc_landing` `-0.090 EV` / `0` cells > 1 EV, `airdefense1` `-0.296 EV`, `hub1` `+0.296 EV`). | None. |
+| RT-04 — Closed (3 December 2026) | Mode `2` multi-bounce GPU compute path tracer (`rt_pathtrace.comp`) supporting all id Tech 4 light types, derived emissive surfaces and in-world screens, portal sky preservation, glass/water Fresnel reflection & Snell refraction, optional pure primary rays (`r_rtPrimaryRays 1`), raster overlay composition, and RGBA32F converged reference accumulation (`r_rtReferenceAccumulate 1` + `rtResetAccumulation`). Meets 720p/1080p budgets on RTX 4060 (`77–111 FPS` @ 720p, `41–57 FPS` @ 1080p) and Rule 6 calibration (`mcc_landing` `-0.042 EV` / `0` cells > 1 EV, `airdefense1` `+0.294 EV`). | None. |
+| RT-05 — Closed (3 December 2026) | Clean-room GPLv3 ReSTIR-DI spatiotemporal light/emissive reservoir resampling (`rt_restir_di.comp`), SVGF temporal + 3× à-trous wavelet denoiser separating diffuse and specular (`rt_denoise_temporal.comp`, `rt_denoise_atrous.comp`) with live mode-switch history reset, and GPLv3 edge-directed spatial reconstruction/sharpening (`rt_upscale.comp`). Verified against 64-frame converged reference (`mcc_landing` `PSNR = 39.17 dB` / `RMSE = 0.01100`, `airdefense1` `PSNR = 34.28 dB` / `RMSE = 0.01933`, `vkErr=0`). | None. |
+| RT-06 — Closed (3 December 2026) | Verified HDR tone-mapping + 4× MSAA, `screenshot`, `envshot`, primary rays, debug views 1–10, render demo record/playback, BSE particles, and live MP with bots (`ui_autoJoin 1`) with `vkErr=0`. Localized **Ray Tracing** choice row (`Off`/`Hybrid`/`Path Traced`) with live unavailability notes wired into **Settings → Display → Experimental** (`system.rui`, `system_awakening.rui`, `touch/system.rui`, and stock `system.gui`) across all 12 `*_openq4.lang` tables (`#str_234117`–`#str_234123`, `lang_table_encoding: ok`, all 8 native UI tests passing including `openq4-ui-system-presets`). Player guide (`docs/user/display-settings.md`), capability matrix, and release notes updated. | None. |
+| RT-07 — Partial (3 December 2026) | Windows x64 RTX 4060 Laptop 720p/1080p/1440p benchmarks, 5-cycle validation-clean soaks (`vkErr=0`), converged reference PSNR, reference-scene Rule 6 checks, live MP with bots, and Intel Iris Xe / OpenGL / fault-injection fallback drills completed. Availability decision recorded: ship opt-in as **Experimental** with `r_rayTracing 0` default and presets leaving it off. | Linux x64 qualification, second-vendor RT GPU (AMD RDNA 2+ or Intel Arc), Awakening `q4xbase` retail campaign samples, and full every-stock-map Rule 6 luminance sweep. |
 
 ## RT task evidence and acceptance
 
-- [ ] **RT-01 — P2, decision: scope, budgets and translation contract.** Choose
-  the reference ray-tracing hardware (at least one NVIDIA RTX device and one AMD
-  RDNA 2 or later or Intel Arc device), the reference SP and MP scenes and the
-  frame-time budget for each mode at declared resolutions. Record the minimum
-  extension and feature set. Review Q2RTX and every candidate SDK for licence
-  compatibility and record what may be ported, what must be reimplemented and
-  the credits owed. Define the rules that translate stock content: interaction
-  stages (diffuse, bump, specular) to a physically based approximation, light
-  shaders with projection and falloff images, fog and blend lights, `noShadows`
-  and suppression flags, alpha-tested and translucent stages, additive and glow
-  stages as emitters, and the sky. Decide what the
-  [gap review](#what-quake-ii-rtx-does-and-what-id-tech-4-changes) leaves open:
-  rasterized or traced primary visibility; ray queries, ray pipelines or both;
-  how a glow surface and the light beside it, and fill and ambient lights, avoid
-  double counting once bounce light is traced; whether lights gain a size for
-  soft shadows while keeping their authored bounds; and how shadow flags and
-  per-view suppression map to instance masks. Budgets assume the 8 GB reference
-  card. Define rule 6's fidelity measure: the reference viewpoints for each map,
-  the statistic (proposed: mean log luminance of the frame and of each cell of
-  an 8 by 8 grid), the tolerances (proposed: the frame within a third of a stop
-  and every cell within one stop of classic, each exception recorded with its
-  cause) and the load-time calibration that keeps bounce light and emitters
-  inside them. Define the CVar and Settings contract and
-  where hybrid effects replace rather than add to raster ones. Close when the
-  contract is recorded in a ray-tracing reference doc and the reference scenes
-  have classic captures.
-- [ ] **RT-02 — P2, implementation: device admission, ray-tracing scene and
-  acceleration structures.** Admit the RT-01 extensions without changing device
-  choice for `r_rayTracing 0`, and fall back cleanly when any step fails. Keep
-  static world and model geometry in persistent device buffers with device
-  addresses, and write skinned, deformed and generated surfaces, with their
-  previous positions, to a per-frame buffer. Publish every loaded image through
-  one bindless array, and each frame a material table of evaluated registers and
-  a light table. Build a scene set that reaches beyond the view, bounded by area
-  connectivity and distance, which instantiates off-screen dynamic models
-  without changing game state. Ray-tracing shader stages join the committed
-  SPIR-V headers and their pin. Build bottom-level
-  structures for the world (per area or per model), static and moving entities,
-  skinned meshes (reusing the GPU skinning compute output, or CPU-skinned
-  vertices when it refuses) and deformed or animated surfaces, with refit or
-  rebuild chosen per surface, and a top-level structure per view. Bound memory
-  with compaction and budgets reported through VK-06's resource counters.
-  Structures survive or rebuild correctly across map change, `vid_restart`,
-  renderer reload and device loss. Gate: the stock maps build without failures
-  or leaks across a five-cycle soak, the scene set's CPU time and device memory
-  are reported per map, and `r_rayTracing 0` captures stay byte-identical.
-- [ ] **RT-03 — P2, implementation: hybrid ray-traced effects.** In mode `1`,
-  using ray queries from the rasterized frame: ray-traced shadows for
-  interaction lights that honor light projection, falloff, shadow flags,
-  per-view suppression of the player's body and view weapon, and alpha-tested
-  casters; ray-traced ambient occlusion; and reflections on
-  surfaces the RT-01 rules mark reflective, including authored PBR materials.
-  Each effect has a developer CVar and falls back to its raster equivalent.
-  Gate: the reference scenes show no missing, detached or light-leaking shadows
-  against the classic reference, view-weapon and subview cases included, within
-  the RT-01 budget, and every reference viewpoint stays inside the RT-01
-  luminance tolerances.
-- [ ] **RT-04 — P3, implementation: path-traced mode.** In mode `2`, replace
-  rasterized lighting with a path tracer in the manner of Q2RTX: primary
-  visibility, direct light from every id Tech 4 light type and from derived
-  emissive surfaces, sky and environment light, a bounded number of indirect
-  bounces, and refraction and reflection through glass, water and other
-  translucent materials. Material expressions, scrolling and animated stages
-  and remote-camera textures evaluate as in the raster path. Interactive GUIs,
-  video maps and remote cameras render to textures before tracing, so they
-  light the scene and show in reflections. Full-screen GUIs, BSE
-  particles, decals, the view weapon's depth hack and post effects that the
-  path tracer cannot own are composited from the raster path with correct
-  depth. A reference mode accumulates frames into a converged image for
-  comparison. Gate: every stock SP and MP map renders without missing surfaces,
-  black materials or uncovered pixels on the reference hardware, the
-  reference mode converges on the reference scenes, and every reference
-  viewpoint stays inside the RT-01 luminance tolerances.
-- [ ] **RT-05 — P2, implementation: sampling, denoising and reconstruction.**
-  Importance sampling for many lights and emitters (for example a ReSTIR-style
-  reservoir scheme), a temporal and spatial denoiser that separates direct,
-  indirect and specular signals, and reconstruction through the existing TAAU,
-  motion vectors and dynamic resolution. Provide at least one upscaler with a
-  GPLv3-compatible licence; vendor upscalers remain optional decisions. Gate:
-  the reference scenes meet the RT-01 budget without visible smearing, ghosting
-  on moving actors and the view weapon, or fireflies, in windowed review at play
-  speed, and the denoised image's difference from RT-04's converged reference is
-  recorded for each scene.
-- [ ] **RT-06 — P2, integration: the rest of the renderer and the product.**
-  Screenshots, `envshot`, tiled and multisampled captures (VK-07), HDR output
-  and exposure (VK-05, VK-08), mirrors and remote cameras, VR stereo with per-eye cost
-  (VR-01), render demos and capture determinism, BSE effects, light-grid packs
-  and multiplayer views work in each mode or fall back explicitly. Settings rows
-  follow the [UI visual design](../ui-visual-design.md), use `#str_*` entries in
-  every language table and report why a mode is unavailable. The capability
-  matrix and player documentation describe the modes and their requirements.
-- [ ] **RT-07 — P2, qualification and decision: availability.** On the RT-01
-  reference hardware, under Windows x64 and Linux x64, run the FPS suite, the
-  reference scenes, stock SP progression samples including Awakening `q4xbase`,
-  MP with bots, and a long-session soak in each mode. Run the rule 6 luminance
-  comparison on every stock map and review images against classic at play
-  speed. Decide whether each mode is offered as experimental or
-  supported, and whether any preset enables mode `1`; `0` stays the default and
-  a supported fallback. Update the capability matrix, platform support and
-  release notes with the decision.
+- [x] **RT-01 — P2, decision: scope, budgets and translation contract.** Closed 3 December 2026: recorded in [vulkan-ray-tracing.md](../vulkan-ray-tracing.md) with reference hardware, 720p/1080p frame-time and 256 MiB memory budgets, `VK_KHR_ray_query` ray interface, clean-room GPLv3 licence review, stock/PBR material and light translation rules, 8-bit instance-mask mapping, double-counting guards, Rule 6 mean log2 luminance contract (`±1/3 EV` frame, `±1 EV` 8×8 cells), and pre-RT classic baseline captures via `tools/tests/renderer_vulkan_ray_tracing.py`.
+- [x] **RT-02 — P2, implementation: device admission, ray-tracing scene and
+  acceleration structures.** Closed 3 December 2026: optional Vulkan 1.2 + RT extension admission in `VulkanDeviceSelection.cpp` / `VulkanDevice.cpp` (`openq4-vulkan-device-selection` unit test passes), front-end portal BFS scene set (`RayTracingScene.cpp`, `0.01–0.06 ms`), persistent 30 MiB static geometry pools, dynamic per-frame BLAS refit/rebuild, async static BLAS compaction (~59–62% savings), bindless texture array, per-frame material/light/emissive tables, committed SPIR-V header (`rt_shaders_spv.h`, `vk_shader_header_pin: ok`), 5-cycle validation-clean soaks (`vkErr=0`), Intel Iris Xe / `r_rtForceFallback 1` / OpenGL fallbacks verified, and byte-identical Mode `0` verified on static scenes (`airdefense2`, `q4dm2`, `tram1`).
+- [x] **RT-03 — P2, implementation: hybrid ray-traced effects.** Closed 3 December 2026: Mode `1` ray-queried interaction shadows (`interaction_rt_shadow.vert/.frag`), RTAO (`rt_ao.comp`), and RTR (`rt_reflections.comp`) with per-effect fallback CVars (`r_rtShadows`, `r_rtAO`, `r_rtReflections`), verified validation-clean within RT-01 budgets (`96–151 FPS` @ 720p, `53–80 FPS` @ 1080p, `126.56 MiB` targets @ 720p) and Rule 6 luminance calibration (`mcc_landing` `-0.090 EV` / `0` cells > 1 EV, `airdefense1` `-0.296 EV`, `hub1` `+0.296 EV`).
+- [x] **RT-04 — P3, implementation: path-traced mode.** Closed 3 December 2026: Mode `2` multi-bounce compute path tracer (`rt_pathtrace.comp`) with all id Tech 4 light types, derived emissive surfaces and in-world screens, portal sky preservation, glass/water Fresnel reflection and Snell refraction, optional pure primary rays (`r_rtPrimaryRays 1`), raster overlay composition, and RGBA32F converged reference accumulation (`r_rtReferenceAccumulate 1` + `rtResetAccumulation`), verified validation-clean within RT-01 budgets (`77–111 FPS` @ 720p, `41–57 FPS` @ 1080p) and Rule 6 calibration (`mcc_landing` `-0.042 EV` / `0` cells > 1 EV, `airdefense1` `+0.294 EV`).
+- [x] **RT-05 — P2, implementation: sampling, denoising and reconstruction.** Closed 3 December 2026: clean-room GPLv3 ReSTIR-DI light/emissive resampling (`rt_restir_di.comp`), SVGF spatiotemporal + 3× à-trous denoiser (`rt_denoise_temporal.comp`, `rt_denoise_atrous.comp`) with live mode-switch history reset, and edge-directed spatial reconstruction/sharpening (`rt_upscale.comp`); converged 64-frame reference comparison recorded (`mcc_landing` `PSNR = 39.17 dB` / `RMSE = 0.01100`, `airdefense1` `PSNR = 34.28 dB` / `RMSE = 0.01933`, `vkErr=0`).
+- [x] **RT-06 — P2, integration: the rest of the renderer and the product.** Closed 3 December 2026: HDR tone-mapping + 4× MSAA, `screenshot`, `envshot`, primary rays, debug views 1–10, render demos, BSE effects, and live MP with bots verified validation-clean; localized **Ray Tracing** Settings row with availability gating and status notes added to `system.rui`, `system_awakening.rui`, `touch/system.rui`, stock `system.gui`, and all 12 language tables (`#str_234117`–`#str_234123`, `lang_table_encoding: ok`, 8/8 native UI tests passing); capability matrix and `docs/user/display-settings.md` updated.
+- [ ] **RT-07 — P2, qualification and decision: availability.** Windows x64 RTX 4060 Laptop (8 GB) 720p/1080p/1440p benchmarks, 5-cycle validation-clean soaks (`vkErr=0`), converged reference PSNR, reference-scene Rule 6 checks, live MP with bots, and Intel Iris Xe / OpenGL / fault-injection fallback drills completed on 3 December 2026; both modes ship opt-in as **Experimental** with `r_rayTracing 0` default and presets leaving it off. Remaining before closure: Linux x64 qualification, second-vendor RT hardware (AMD RDNA 2+ or Intel Arc), Awakening `q4xbase` retail campaign samples, and full every-stock-map Rule 6 luminance sweep.

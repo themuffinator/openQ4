@@ -22,11 +22,12 @@ static std::string Read(const std::string& p){std::ifstream f(p,std::ios::binary
 struct TestHost final:Host,SettingsHost {
  StateValues live;std::map<std::string,std::string> strings;unsigned writes=0,observations=0,errors=0,draws=0;std::uint64_t frame=0;float expansion=1;bool writable=false;
  bool ReadFile(const std::string&,std::string&)override{return false;}bool softFocus=false;std::string language="english";
+ bool rtAvailable=true;std::string rtStatus="ready";
  bool ReadCVar(const std::string& name,size_t type,StateValue& value)override{if(name=="sys_lang"&&type==2){value=language;return true;}
   // SYSTEM reads its HDR Output rows from their CVars: off, with automatic levels.
   if((name=="r_hdrOutput"||name=="r_hdrOutputPeak"||name=="r_hdrOutputPaperWhite")&&type==0){value=0.;return true;}if(name=="r_hdrOutputCalibration"&&type==1){value=false;return true;}
   // and its EXPERIMENTAL tab from theirs: every preview off, at its default levels.
-  if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}
+  if((name=="r_rendererFroxelVolumetrics"||name=="r_rendererSSR"||name=="r_rendererSSGI"||name=="r_rendererDynamicResolution"||name=="r_gpuSkinning")&&type==1){value=false;return true;}if(name=="r_volumetricResolution"&&type==0){value=2.;return true;}if(name=="r_dynamicResolutionMinScale"&&type==0){value=50.;return true;}if(name=="r_rayTracing"&&type==0){value=0.;return true;}if(name=="r_rayTracingAvailable"&&type==1){value=rtAvailable;return true;}if(name=="r_rayTracingStatus"&&type==2){value=rtStatus;return true;}
  
   // Tooltips (ui_tooltips) stay off: this suite measures the page's rows.
   if(name=="ui_tooltips"&&type==1){value=false;return true;}if(name!="ui_retainedSoftFocus"||type!=1)return false;value=softFocus;return true;}
@@ -108,7 +109,7 @@ static const PageTab PageTabs[]={
   "settings_depthoffield","settings_crt"}},
  // EXPERIMENTAL reads its previews from their CVars, all off: Volumetric
  // Detail waits for Volumetric Lighting and Lowest Resolution for Dynamic Resolution.
- {"experimental",{"settings_volumetrics","settings_ssr","settings_ssgi","settings_dynamic_resolution","settings_gpu_skinning"}}};
+ {"experimental",{"settings_volumetrics","settings_ssr","settings_ssgi","settings_ray_tracing","settings_dynamic_resolution","settings_gpu_skinning"}}};
 static std::string PageDisplay(View& v,const PageTab& tab){auto shown=v.runtime.PresentedValue(("settings-page-"+std::string(tab.id)).c_str(),"display");Check(shown.has_value(),tab.id);return shown->text;}
 // The tabs: each tab_<id> event makes its tab current at once and focuses its
 // first row; Next and Down keep within the tab; a hidden tab's rows cannot act;
@@ -142,6 +143,15 @@ static void Tabs(View& v){
  Check(v.Event("onTabPrevious").actions.empty()&&v.Tab()==4,"onTabPrevious wraps from GRAPHICS to EXPERIMENTAL");v.Settle();
  Check(v.Event("onTabNext").actions.empty()&&v.Tab()==0,"onTabNext wraps from EXPERIMENTAL to GRAPHICS");v.Settle();
  Check(v.Event("tab_graphics").actions.empty()&&v.Tab()==0,"the current tab's event changes nothing");
+ // Ray Tracing hides its unavailability note when ready, and disables + explains why when unavailable.
+ v.Event("tab_experimental");v.Settle();
+ Check(v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="none","ray tracing active when available");
+ v.host.rtAvailable=false;v.host.rtStatus="no_rt_extensions";v.Frame();
+ Check(!v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="block","ray tracing disabled with status note when GPU lacks RT extensions");
+ v.host.rtStatus="requires_vulkan";v.Frame();
+ Check(!v.runtime.CanActivateControl("settings_ray_tracing",v.time)&&v.runtime.PresentedValue("settings_ray_tracing-status","display")->text=="block","ray tracing disabled with status note on non-Vulkan backend");
+ v.host.rtAvailable=true;v.host.rtStatus="ready";v.Frame();
+ v.Event("tab_graphics");v.Settle();
  // Restart Renderer joins GRAPHICS while a renderer change waits for it.
  Check(v.runtime.SetState({{"settings.render.pending",true},{"settings.render.canRestart",true}},v.error,v.time),v.error.c_str());v.Frame();
  Check(v.runtime.FocusControl("settings_renderer",v.time),"the renderer row focuses");

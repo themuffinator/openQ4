@@ -116,6 +116,7 @@ HDR_PAPER_LEVELS = (0, 80, 120, 160, 200, 250, 300, 400)
 EXPERIMENTAL_SWITCHES = ("r_rendererFroxelVolumetrics", "r_rendererSSR", "r_rendererSSGI", "r_rendererDynamicResolution",
                          "r_gpuSkinning")
 VOLUMETRIC_RESOLUTIONS = (2, 1)           # half resolution, upsampled; full
+RAY_TRACING_MODES = (0, 1, 2)             # off, hybrid, path traced
 DYNAMIC_MINIMUM_SCALES = (50, 60, 70, 75, 85)
 
 
@@ -893,7 +894,7 @@ def system_document(touch: bool = False) -> dict:
     # it is made, and the adapter puts the pattern away when the page closes.
     # OpenGL and OpenGL ES present SDR, where the rows wait.
     def live_setting(cvar: str, kind: str) -> dict:
-        doc.state[f"cvar.{cvar}"] = {"type": kind, "initial": {"number": 0, "boolean": False}[kind], "cvar": cvar}
+        doc.state[f"cvar.{cvar}"] = {"type": kind, "initial": {"number": 0, "boolean": False, "string": ""}[kind], "cvar": cvar}
         return st(f"cvar.{cvar}")
     hdr_request, hdr_pattern = live_setting("r_hdrOutput", "number"), live_setting("r_hdrOutputCalibration", "boolean")
     doc.actions.update({
@@ -934,10 +935,12 @@ def system_document(touch: bool = False) -> dict:
     for cvar in EXPERIMENTAL_SWITCHES:
         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "boolean",
                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
-    for cvar in ("r_volumetricResolution", "r_dynamicResolutionMinScale"):
+    for cvar in ("r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale"):
         doc.actions[f"set.{cvar}"] = {"operation": "settings.player.set", "input": "number",
                                       "arguments": {"cvar": cvar, "value": {"input": "value"}}}
     switches = {cvar: live_setting(cvar, "boolean") for cvar in EXPERIMENTAL_SWITCHES}
+    rt_available = live_setting("r_rayTracingAvailable", "boolean")
+    rt_status_cvar = live_setting("r_rayTracingStatus", "string")
     experimental_note = note("experimental-note", "#str_233596", 4)
     volumetrics = row(doc, "settings_volumetrics", "#str_233587", "toggle", x, value=switches["r_rendererFroxelVolumetrics"],
                       action="set.r_rendererFroxelVolumetrics")
@@ -945,6 +948,16 @@ def system_document(touch: bool = False) -> dict:
                                live_setting("r_volumetricResolution", "number"), listed("#str_233589", VOLUMETRIC_RESOLUTIONS))
     ssr = row(doc, "settings_ssr", "#str_233590", "toggle", x, value=switches["r_rendererSSR"], action="set.r_rendererSSR")
     ssgi = row(doc, "settings_ssgi", "#str_233591", "toggle", x, value=switches["r_rendererSSGI"], action="set.r_rendererSSGI")
+    ray_tracing = choice(doc, "settings_ray_tracing", "#str_234117", x, "set.r_rayTracing",
+                         live_setting("r_rayTracing", "number"), listed("#str_234118", RAY_TRACING_MODES))
+    ray_tracing_status = note("settings_ray_tracing-status", "#str_234123", 2, tint=rgb(VALUE, 0.85))
+    ray_tracing_status["properties"]["display"] = keyword("none")
+    doc.bind("settings_ray_tracing-status.display", "settings_ray_tracing-status", "display",
+             op("select", rt_available, "none", "block"))
+    doc.bind("settings_ray_tracing-status.text", "settings_ray_tracing-status", "text",
+             op("select", op("==", rt_status_cvar, "requires_vulkan"), "#str_234120",
+                op("select", op("==", rt_status_cvar, "no_rt_extensions"), "#str_234121",
+                   op("select", op("==", rt_status_cvar, "fallback_active"), "#str_234122", "#str_234123"))))
     dynamic = row(doc, "settings_dynamic_resolution", "#str_233592", "toggle", x, value=switches["r_rendererDynamicResolution"],
                   action="set.r_rendererDynamicResolution")
     dynamic_minimum = choice(doc, "settings_dynamic_minimum", "#str_233593", x, "set.r_dynamicResolutionMinScale",
@@ -955,6 +968,7 @@ def system_document(touch: bool = False) -> dict:
         gate(doc, ident, both(LIVE, screen_lighting), opacity=dim(screen_lighting, 0.45))
     volumetrics_on = both(screen_lighting, switches["r_rendererFroxelVolumetrics"])
     gate(doc, "settings_volumetric_detail", both(LIVE, volumetrics_on), opacity=dim(volumetrics_on, 0.45))
+    gate(doc, "settings_ray_tracing", both(LIVE, rt_available), opacity=dim(rt_available, 0.45))
     gate(doc, "settings_dynamic_resolution", LIVE)
     gate(doc, "settings_dynamic_minimum", both(LIVE, switches["r_rendererDynamicResolution"]),
          opacity=dim(switches["r_rendererDynamicResolution"], 0.45))
@@ -1072,7 +1086,7 @@ def system_document(touch: bool = False) -> dict:
             [heading("#str_232547"), toggles["settings_bloom"], toggles["settings_ssao"], toggles["settings_tonemap"],
              toggles["settings_motionblur"], toggles["settings_depthoffield"], crt]]),
         ("experimental", "#str_233584", [
-            [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, experimental_note],
+            [heading("#str_233585"), volumetrics, volumetric_detail, ssr, ssgi, ray_tracing, ray_tracing_status, experimental_note],
             [heading("#str_233586"), dynamic, dynamic_minimum, skinning]]),
     ]
 
@@ -1111,7 +1125,8 @@ def system_document(touch: bool = False) -> dict:
         check_system_text([("#str_230019", 2), ("#str_230024", 3), ("#str_230088", 2), ("#str_230089", 2), ("#str_42821", 3),
                            ("#str_230078", 2), ("#str_230079", 2), ("#str_230080", 2), ("#str_230081", 2), ("#str_230082", 2),
                            ("#str_230145", 3), ("#str_231768", 3), ("#str_231769", 2), ("#str_231770", 2), ("#str_231771", 2),
-                           ("#str_231772", 2), ("#str_233596", 4)], U * apply_w, message_w)
+                           ("#str_231772", 2), ("#str_233596", 4), ("#str_234120", 2), ("#str_234121", 2),
+                           ("#str_234122", 2), ("#str_234123", 2)], U * apply_w, message_w)
     doc.bind("settings-message.text", "settings-message", "text", message_text)
 
     # The pages' bounds hold every list the rows unfold.
@@ -1218,11 +1233,11 @@ EXTENSIONS = {
                                           "and Refresh Rate are editable with Exclusive policy.",
                           "lists": "Display Resolution and Refresh Rate pick a slot of the published mode and refresh lists with the "
                                    "list token (display.mode, display.refresh)."},
-    "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Dynamic "
-                              "Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set "
+    "experimental": {"scope": "Volumetric Lighting, Volumetric Detail, Screen-Space Reflections, Screen-Space Bounce Light, Ray Tracing, "
+                              "Dynamic Resolution, Lowest Resolution and GPU Skinning set their CVars at once through settings.player.set "
                               "(FindPlayerSetting) and read them back; no preset, Apply, Auto-Detect or reset mark touches them.",
-                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_dynamicResolutionMinScale"],
-                     "localization": [f"#str_{233584 + index}" for index in range(20)]},
+                     "settings": list(EXPERIMENTAL_SWITCHES) + ["r_volumetricResolution", "r_rayTracing", "r_dynamicResolutionMinScale"],
+                     "localization": [f"#str_{233584 + index}" for index in range(20)] + [f"#str_{234117 + index}" for index in range(7)]},
     "renderOptions": {"scope": "Preload Light Grids edits the draft; Apply completes it without Keep/Revert and the next map load "
                                "uses it. The status line names what the loaded map does with its light grids.",
                       "confirmationTitle": {"recoveryPhase": 3, "recovery": "#str_230077", "otherwise": "#str_229993"},

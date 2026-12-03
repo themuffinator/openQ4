@@ -158,6 +158,19 @@ typedef struct vkDeviceContext_s {
 	// Metal only exposes the packed 16-bit formats on Apple GPUs, so this is
 	// probed and the image path widens to RGBA8 when it is missing.
 	bool				packed565Supported;
+	// --- Vulkan ray tracing (RT-01 / RT-02) ---
+	bool				bufferDeviceAddressEnabled;
+	bool				descriptorIndexingEnabled;
+	bool				scalarBlockLayoutEnabled;
+	bool				rayTracingSupported;
+	bool				rayTracingPipelineSupported;
+	bool				rayTracingMaintenance1Supported;
+	bool				rayTracingPositionFetchSupported;
+	uint32_t			rtMinScratchAlignment;
+	uint64_t			rtMaxInstanceCount;
+	uint64_t			rtMaxPrimitiveCount;
+	uint32_t			rtMaxBindlessImages;
+	char				rayTracingUnavailableReason[ 128 ];
 	VkDevice			device;
 	uint32_t			graphicsQueueFamily;	// also the present family (required)
 	uint32_t			graphicsTimestampValidBits;

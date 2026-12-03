@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Takım modlarında takım arkadaşı parlak kaplaması için kullanılan renk."
 	"#str_234115"	"Çok oyunculu oyunda oyuncuların altında dinamik gölgeler oluşturur. Kapatmak kare hızını artırabilir."
 	"#str_234116"	"Çok oyunculu oyunda eşya ve silahların altında dinamik gölgeler oluşturur. Kapatmak kare hızını artırabilir."
+	"#str_234117"	"Işın İzleme"
+	"#str_234118"	"Kapalı;Hibrit;Yol İzleme"
+	"#str_234119"	"Donanım hızlandırmalı Vulkan ışın izleme. Hibrit, gölgeler, AO ve yansımalar ekler. Yol İzleme doğrudan ve yansıyan ışığı yeniler. Anında uygulanır."
+	"#str_234120"	"Vulkan görüntüleme motoru gerekir."
+	"#str_234121"	"GPU, Vulkan ışın izlemeyi desteklemiyor."
+	"#str_234122"	"Bu oturumda rasterleştirmeye dönüldü."
+	"#str_234123"	"Mevcut grafik yapılandırmasında kullanılamaz."
 }

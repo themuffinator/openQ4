@@ -1,0 +1,601 @@
+// Copyright (C) 2026 DarkMatter Productions
+// Shared Vulkan Ray Tracing (RT-02..RT-05) structures, descriptors, BRDF,
+// exact id Tech 4 light evaluation, and alpha-tested ray-query helpers.
+
+#ifndef RT_SCENE_SET
+#define RT_SCENE_SET 0
+#endif
+
+// Instance visibility masks (must match vk_RayTracing.h)
+const uint RT_MASK_WORLD_OPAQUE   = 0x01u;
+const uint RT_MASK_ALPHA_TEST     = 0x02u;
+const uint RT_MASK_DYNAMIC_ENTITY = 0x04u;
+const uint RT_MASK_TRANSLUCENT    = 0x08u;
+const uint RT_MASK_PLAYER_BODY    = 0x10u;
+const uint RT_MASK_VIEW_WEAPON    = 0x20u;
+const uint RT_MASK_EMISSIVE       = 0x40u;
+const uint RT_MASK_NO_SHADOW      = 0x80u;
+
+const uint RT_SHADOW_MASK    = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_PLAYER_BODY;
+const uint RT_AO_MASK        = RT_MASK_WORLD_OPAQUE | RT_MASK_ALPHA_TEST | RT_MASK_DYNAMIC_ENTITY | RT_MASK_EMISSIVE;
+const uint RT_SECONDARY_MASK = 0xFFu & ~RT_MASK_VIEW_WEAPON;
+const uint RT_PRIMARY_MASK   = 0xFFu & ~RT_MASK_PLAYER_BODY;
+
+// Instance flags packed into RTInstanceDesc.geo.w bits 16..23
+const uint RT_INST_DYNAMIC        = 1u << 0u;
+const uint RT_INST_NO_SELF_SHADOW = 1u << 1u;
+const uint RT_INST_TWO_SIDED      = 1u << 2u;
+const uint RT_INST_TRANSLUCENT    = 1u << 3u;
+const uint RT_INST_EMISSIVE       = 1u << 4u;
+const uint RT_INST_WEAPON         = 1u << 5u;
+const uint RT_INST_PLAYER_BODY    = 1u << 6u;
+const uint RT_INST_ALPHA_TEST     = 1u << 7u;
+
+// Material flags packed into uintBitsToFloat(RTMaterial.uvMatrixS.w)
+const uint RT_MAT_PBR             = 1u << 0u;
+const uint RT_MAT_NORMAL_XYZ      = 1u << 1u;
+const uint RT_MAT_NORMAL_RG       = 1u << 2u;
+const uint RT_MAT_GLASS           = 1u << 3u;
+const uint RT_MAT_WATER           = 1u << 4u;
+const uint RT_MAT_SKY             = 1u << 5u;
+const uint RT_MAT_ALPHA_TEST      = 1u << 6u;
+const uint RT_MAT_EMISSIVE        = 1u << 7u;
+const uint RT_MAT_REFLECTIVE      = 1u << 8u;
+const uint RT_MAT_TRANSLUCENT     = 1u << 9u;
+const uint RT_MAT_ORM_PACKED      = 1u << 10u;
+
+// Light flags packed into uintBitsToFloat(RTLight.colorFlags.w)
+const uint RT_LIGHT_POINT         = 1u << 0u;
+const uint RT_LIGHT_PARALLEL      = 1u << 1u;
+const uint RT_LIGHT_AMBIENT       = 1u << 2u;
+const uint RT_LIGHT_NO_SHADOWS    = 1u << 3u;
+
+const uint RT_TEX_INVALID         = 0xFFFFFFFFu;
+const float RT_PI                 = 3.14159265359;
+const float RT_INV_PI             = 0.31830988618;
+
+struct RTVertex {
+    vec4 posU;       // xyz = local position, w = st.x
+    vec4 normV;      // xyz = local normal,   w = st.y
+    vec4 tangentS;   // xyz = local tangent0, w = bitangent sign (+1/-1)
+    vec4 prevPosCol; // xyz = prev local pos, w = packed RGBA8 color
+};
+
+struct RTInstanceDesc {
+    uvec4 geo;       // x=vertOffset, y=indexOffset, z=materialIdx, w=(entityId&0xFFFF)|(flags<<16)
+    vec4  modelRow0;
+    vec4  modelRow1;
+    vec4  modelRow2;
+};
+
+struct RTMaterial {
+    uvec4 texIndices;    // x=diffuse/albedo, y=bump/normal, z=specular/ORM, w=emissive
+    vec4  diffuseColor;  // rgb = diffuse tint, a = alphaTest threshold (<0 = opaque)
+    vec4  specularColor; // rgb = specular tint, a = roughness (0.045..1.0)
+    vec4  emissiveColor; // rgb = linear emissive radiance, a = metallic (0..1)
+    vec4  uvMatrixS;     // xy = diffuseS.xy, z = diffuseS.w, w = uintBitsToFloat(matFlags)
+    vec4  uvMatrixT;     // xy = diffuseT.xy, z = diffuseT.w, w = IOR
+    vec4  bumpUvS;       // xy = bumpS.xy, z = bumpS.w, w = opacity
+    vec4  bumpUvT;       // xy = bumpT.xy, z = bumpT.w, w = indirectEmissiveWeight
+};
+
+struct RTLight {
+    vec4 originRadius; // xyz = globalLightOrigin, w = soft-shadow virtual radius
+    vec4 colorFlags;   // rgb = evaluated light RGB * lightScale, w = uintBitsToFloat(lightFlags)
+    vec4 boxRadius;    // xyz = authored lightRadius, w = uintBitsToFloat(falloffTexIdx)
+    vec4 projTex;      // x = uintBitsToFloat(projTexIdx), y = maxRange, z = powerWeight, w = shadowBias
+    vec4 lightProj0;   // S plane
+    vec4 lightProj1;   // T plane
+    vec4 lightProj2;   // Falloff S plane
+    vec4 lightProj3;   // Q plane
+};
+
+struct RTEmissiveTri {
+    vec4 v0Area;     // xyz = world v0, w = area
+    vec4 v1Weight;   // xyz = world v1, w = sampling weight
+    vec4 v2Cdf;      // xyz = world v2, w = prefix CDF (0..1)
+    vec4 radiance;   // rgb = calibrated indirect radiance, w = uintBitsToFloat(instIdx)
+};
+
+// ReSTIR-DI reservoir (32 bytes = 2x vec4)
+struct RTReservoir {
+    vec4 sampleData; // x=uintBitsToFloat(lightOrTriIdx | (isEmissive<<31)), y=weightSum, z=M, w=W
+    vec4 targetPos;  // xyz=sampled world light point, w=targetPdf
+};
+
+layout(set = RT_SCENE_SET, binding = 0) uniform accelerationStructureEXT rtTLAS;
+layout(set = RT_SCENE_SET, binding = 1, std430) readonly buffer RTStaticVertsBuf { RTVertex verts[]; } rtStaticVerts;
+layout(set = RT_SCENE_SET, binding = 2, std430) readonly buffer RTStaticIndicesBuf { uint indices[]; } rtStaticIndices;
+layout(set = RT_SCENE_SET, binding = 3, std430) readonly buffer RTDynamicVertsBuf { RTVertex verts[]; } rtDynamicVerts;
+layout(set = RT_SCENE_SET, binding = 4, std430) readonly buffer RTDynamicIndicesBuf { uint indices[]; } rtDynamicIndices;
+layout(set = RT_SCENE_SET, binding = 5, std430) readonly buffer RTInstancesBuf { RTInstanceDesc instances[]; } rtInstances;
+layout(set = RT_SCENE_SET, binding = 6, std430) readonly buffer RTMaterialsBuf { RTMaterial materials[]; } rtMaterials;
+layout(set = RT_SCENE_SET, binding = 7, std430) readonly buffer RTLightsBuf { RTLight lights[]; } rtLights;
+layout(set = RT_SCENE_SET, binding = 8, std430) readonly buffer RTEmissivesBuf { RTEmissiveTri tris[]; } rtEmissives;
+
+layout(set = RT_SCENE_SET, binding = 9, std140) uniform RTFrameParams {
+    mat4  viewProj;
+    mat4  invViewProj;
+    mat4  prevViewProj;
+    mat4  viewMatrix;
+    vec4  cameraOrigin;    // xyz = camera world origin, w = zNear
+    vec4  cameraForward;   // xyz = forward, w = zFar
+    vec4  cameraRight;     // xyz = right, w = tanHalfFovX
+    vec4  cameraUp;        // xyz = up, w = tanHalfFovY
+    uvec4 viewportInfo;    // x = width, y = height, z = frameIndex, w = accumFrame
+    uvec4 counts;          // x = numLights, y = numEmissiveTris, z = numInstances, w = flags
+    vec4  calibration;     // x = indirectGain, y = emissiveGain, z = ambientCarry, w = lightRadiusScale
+    vec4  skyInfo;         // rgb = fallback sky color, w = hasSkyCube (>0.5)
+    vec4  tuning;          // x = bounces, y = spp, z = debugMode, w = rngSeed
+    vec4  vpRect;          // xy = viewport origin (px), zw = viewport size (px)
+} rtParams;
+
+layout(set = RT_SCENE_SET, binding = 10) uniform sampler2D rtBindlessTex[];
+layout(set = RT_SCENE_SET, binding = 11) uniform samplerCube rtSkyCube;
+
+// Frame flags packed in rtParams.counts.w
+const uint RT_FLAG_HYBRID         = 1u << 0u;
+const uint RT_FLAG_PATHTRACE      = 1u << 1u;
+const uint RT_FLAG_RESTIR         = 1u << 2u;
+const uint RT_FLAG_DENOISE        = 1u << 3u;
+const uint RT_FLAG_PRIMARY_RAYS   = 1u << 4u;
+const uint RT_FLAG_REFERENCE_ACC  = 1u << 5u;
+const uint RT_FLAG_LINEAR_TARGET  = 1u << 6u;
+const uint RT_FLAG_LOWER_ORIGIN   = 1u << 7u;
+const uint RT_FLAG_HAS_MOTION     = 1u << 8u;
+const uint RT_FLAG_SHADOWS        = 1u << 9u;
+const uint RT_FLAG_AO             = 1u << 10u;
+const uint RT_FLAG_REFLECTIONS    = 1u << 11u;
+
+// ---------------------------------------------------------------------------
+// Fast deterministic RNG & color/space conversions
+// ---------------------------------------------------------------------------
+
+uint RT_PCGHash(inout uint state) {
+    state = state * 747796405u + 2891336453u;
+    uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float RT_Rand(inout uint state) {
+    return float(RT_PCGHash(state)) * (1.0 / 4294967296.0);
+}
+
+uint RT_InitRng(uvec2 pixel, uint frame, uint salt) {
+    uint s = pixel.x * 1973u ^ pixel.y * 9277u ^ (frame * 26699u) ^ (salt * 104729u) ^ uint(rtParams.tuning.w);
+    RT_PCGHash(s);
+    return s;
+}
+
+float RT_Luma(vec3 c) {
+    return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+vec3 RT_SRGBToLinear(vec3 srgb) {
+    vec3 c = max(srgb, vec3(0.0));
+    return pow(c, vec3(2.2));
+}
+
+vec3 RT_LinearToSRGB(vec3 lin) {
+    vec3 c = max(lin, vec3(0.0));
+    return pow(c, vec3(1.0 / 2.2));
+}
+
+vec3 RT_SafeNormalize(vec3 v) {
+    float l2 = dot(v, v);
+    return l2 > 1e-12 ? v * inversesqrt(l2) : vec3(0.0, 0.0, 1.0);
+}
+
+void RT_BuildOrthonormalBasis(vec3 n, out vec3 t, out vec3 b) {
+    float s = (n.z >= 0.0) ? 1.0 : -1.0;
+    float a = -1.0 / (s + n.z);
+    float bx = n.x * n.y * a;
+    t = vec3(1.0 + s * n.x * n.x * a, s * bx, -s * n.x);
+    b = vec3(bx, s + n.y * n.y * a, -n.y);
+}
+
+vec3 RT_SampleCosineHemisphere(vec3 n, vec2 u) {
+    float r = sqrt(clamp(u.x, 0.0, 1.0));
+    float phi = 2.0 * RT_PI * u.y;
+    float x = r * cos(phi);
+    float y = r * sin(phi);
+    float z = sqrt(max(0.0, 1.0 - u.x));
+    vec3 t, b;
+    RT_BuildOrthonormalBasis(n, t, b);
+    return RT_SafeNormalize(t * x + b * y + n * z);
+}
+
+// GGX VNDF importance sampling (Heitz 2018)
+vec3 RT_SampleGGXVNDF(vec3 N, vec3 V, float roughness, vec2 u) {
+    float alpha = clamp(roughness * roughness, 0.002, 1.0);
+    vec3 T, B;
+    RT_BuildOrthonormalBasis(N, T, B);
+    vec3 Ve = vec3(dot(V, T), dot(V, B), max(dot(V, N), 0.001));
+    vec3 Vh = RT_SafeNormalize(vec3(alpha * Ve.x, alpha * Ve.y, Ve.z));
+    float lensq = Vh.x * Vh.x + Vh.y * Vh.y;
+    vec3 T1 = lensq > 1e-7 ? vec3(-Vh.y, Vh.x, 0.0) * inversesqrt(lensq) : vec3(1.0, 0.0, 0.0);
+    vec3 T2 = cross(Vh, T1);
+    float r = sqrt(clamp(u.x, 0.0, 0.9999));
+    float phi = 2.0 * RT_PI * u.y;
+    float t1 = r * cos(phi);
+    float t2 = r * sin(phi);
+    float s = 0.5 * (1.0 + Vh.z);
+    t2 = (1.0 - s) * sqrt(max(0.0, 1.0 - t1 * t1)) + s * t2;
+    vec3 Nh = t1 * T1 + t2 * T2 + sqrt(max(0.0, 1.0 - t1 * t1 - t2 * t2)) * Vh;
+    vec3 Ne = RT_SafeNormalize(vec3(alpha * Nh.x, alpha * Nh.y, max(0.0, Nh.z)));
+    return RT_SafeNormalize(T * Ne.x + B * Ne.y + N * Ne.z);
+}
+
+// ---------------------------------------------------------------------------
+// Bindless texture sampling & vertex/material fetch
+// ---------------------------------------------------------------------------
+
+vec4 RT_SampleBindless(uint texIdx, vec2 uv, float lod) {
+    if (texIdx == RT_TEX_INVALID || texIdx >= 4096u) {
+        return vec4(1.0);
+    }
+    return textureLod(rtBindlessTex[nonuniformEXT(texIdx)], uv, lod);
+}
+
+vec2 RT_ApplyUvMatrix(vec2 st, vec4 matS, vec4 matT) {
+    return vec2(st.x * matS.x + st.y * matS.y + matS.z,
+                st.x * matT.x + st.y * matT.y + matT.z);
+}
+
+vec3 RT_DecodeNormalSample(vec4 s, uint matFlags) {
+    vec3 n;
+    if ((matFlags & RT_MAT_NORMAL_XYZ) != 0u) {
+        n = s.rgb * 2.0 - 1.0;
+    } else if ((matFlags & RT_MAT_NORMAL_RG) != 0u) {
+        vec2 xy = s.rg * 2.0 - 1.0;
+        n = vec3(xy, sqrt(max(0.0, 1.0 - dot(xy, xy))));
+    } else {
+        // Quake 4 RXGB / AGB swizzle
+        n = vec3(s.a, s.g, s.b) * 2.0 - 1.0;
+    }
+    return RT_SafeNormalize(n);
+}
+
+vec3 RT_TransformPoint(RTInstanceDesc inst, vec3 p) {
+    vec4 p4 = vec4(p, 1.0);
+    return vec3(dot(inst.modelRow0, p4), dot(inst.modelRow1, p4), dot(inst.modelRow2, p4));
+}
+
+vec3 RT_TransformDir(RTInstanceDesc inst, vec3 d) {
+    return vec3(dot(inst.modelRow0.xyz, d), dot(inst.modelRow1.xyz, d), dot(inst.modelRow2.xyz, d));
+}
+
+struct RTHitInfo {
+    vec3  worldPos;
+    vec3  geoNormal;
+    vec3  shadingNormal;
+    vec3  albedo;
+    vec3  emissive;
+    float roughness;
+    float metallic;
+    float ior;
+    float opacity;
+    uint  matFlags;
+    uint  entityId;
+    uint  instFlags;
+};
+
+bool RT_AlphaTestPasses(uint instIdx, uint primId, vec2 bary) {
+    if (instIdx >= rtParams.counts.z) {
+        return true;
+    }
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    float threshold = mat.diffuseColor.a;
+    if (threshold < 0.0 || mat.texIndices.x == RT_TEX_INVALID) {
+        return true;
+    }
+    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
+    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
+    uint baseI = inst.geo.y + primId * 3u;
+    uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
+    uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
+    uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
+    uint baseV = inst.geo.x;
+    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
+    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
+    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+    float b0 = 1.0 - bary.x - bary.y;
+    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
+                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
+    vec2 uv = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    float alpha = RT_SampleBindless(mat.texIndices.x, uv, 0.0).a;
+    return alpha >= threshold;
+}
+
+RTHitInfo RT_EvaluateHit(uint instIdx, uint primId, vec2 bary, vec3 rayDir, float hitT, float mipLod) {
+    RTHitInfo hit;
+    RTInstanceDesc inst = rtInstances.instances[instIdx];
+    RTMaterial mat = rtMaterials.materials[inst.geo.z];
+    uint instFlags = (inst.geo.w >> 16u) & 0xFFu;
+    bool isDyn = (instFlags & RT_INST_DYNAMIC) != 0u;
+
+    uint baseI = inst.geo.y + primId * 3u;
+    uint i0 = isDyn ? rtDynamicIndices.indices[baseI + 0u] : rtStaticIndices.indices[baseI + 0u];
+    uint i1 = isDyn ? rtDynamicIndices.indices[baseI + 1u] : rtStaticIndices.indices[baseI + 1u];
+    uint i2 = isDyn ? rtDynamicIndices.indices[baseI + 2u] : rtStaticIndices.indices[baseI + 2u];
+    uint baseV = inst.geo.x;
+    RTVertex v0 = isDyn ? rtDynamicVerts.verts[baseV + i0] : rtStaticVerts.verts[baseV + i0];
+    RTVertex v1 = isDyn ? rtDynamicVerts.verts[baseV + i1] : rtStaticVerts.verts[baseV + i1];
+    RTVertex v2 = isDyn ? rtDynamicVerts.verts[baseV + i2] : rtStaticVerts.verts[baseV + i2];
+
+    float b0 = 1.0 - bary.x - bary.y;
+    vec3 localPos = v0.posU.xyz * b0 + v1.posU.xyz * bary.x + v2.posU.xyz * bary.y;
+    vec3 localNorm = RT_SafeNormalize(v0.normV.xyz * b0 + v1.normV.xyz * bary.x + v2.normV.xyz * bary.y);
+    vec3 localTan = RT_SafeNormalize(v0.tangentS.xyz * b0 + v1.tangentS.xyz * bary.x + v2.tangentS.xyz * bary.y);
+    float tanSign = (v0.tangentS.w >= 0.0) ? 1.0 : -1.0;
+
+    vec3 wP0 = RT_TransformPoint(inst, v0.posU.xyz);
+    vec3 wP1 = RT_TransformPoint(inst, v1.posU.xyz);
+    vec3 wP2 = RT_TransformPoint(inst, v2.posU.xyz);
+    vec3 geoN = RT_SafeNormalize(cross(wP1 - wP0, wP2 - wP0));
+    if (dot(geoN, rayDir) > 0.0) {
+        geoN = -geoN;
+    }
+
+    vec3 worldN = RT_SafeNormalize(RT_TransformDir(inst, localNorm));
+    if (dot(worldN, geoN) < 0.0) {
+        worldN = -worldN;
+    }
+    vec3 worldT = RT_SafeNormalize(RT_TransformDir(inst, localTan));
+    worldT = RT_SafeNormalize(worldT - worldN * dot(worldT, worldN));
+    vec3 worldB = cross(worldN, worldT) * tanSign;
+
+    vec2 st = vec2(v0.posU.w * b0 + v1.posU.w * bary.x + v2.posU.w * bary.y,
+                   v0.normV.w * b0 + v1.normV.w * bary.x + v2.normV.w * bary.y);
+    vec2 diffUV = RT_ApplyUvMatrix(st, mat.uvMatrixS, mat.uvMatrixT);
+    vec2 bumpUV = RT_ApplyUvMatrix(st, mat.bumpUvS, mat.bumpUvT);
+
+    uint matFlags = floatBitsToUint(mat.uvMatrixS.w);
+    vec3 shadingN = worldN;
+    if (mat.texIndices.y != RT_TEX_INVALID) {
+        vec4 bs = RT_SampleBindless(mat.texIndices.y, bumpUV, mipLod);
+        vec3 tn = RT_DecodeNormalSample(bs, matFlags);
+        shadingN = RT_SafeNormalize(worldT * tn.x + worldB * tn.y + worldN * tn.z);
+        if (dot(shadingN, geoN) < 0.05) {
+            shadingN = RT_SafeNormalize(mix(geoN, shadingN, 0.5));
+        }
+    }
+
+    vec4 diffSample = RT_SampleBindless(mat.texIndices.x, diffUV, mipLod);
+    vec3 albedo = RT_SRGBToLinear(diffSample.rgb * mat.diffuseColor.rgb);
+
+    float roughness = clamp(mat.specularColor.a, 0.045, 1.0);
+    float metallic = clamp(mat.emissiveColor.a, 0.0, 1.0);
+    if (mat.texIndices.z != RT_TEX_INVALID) {
+        vec4 specSample = RT_SampleBindless(mat.texIndices.z, diffUV, mipLod);
+        if ((matFlags & RT_MAT_ORM_PACKED) != 0u) {
+            roughness = clamp(specSample.g * roughness, 0.045, 1.0);
+            metallic = clamp(specSample.b * metallic, 0.0, 1.0);
+        } else if ((matFlags & RT_MAT_PBR) == 0u) {
+            float specLum = RT_Luma(specSample.rgb * mat.specularColor.rgb);
+            roughness = clamp(roughness - specLum * 0.25, 0.12, 0.95);
+        }
+    }
+
+    vec3 emissive = vec3(0.0);
+    if ((matFlags & RT_MAT_EMISSIVE) != 0u) {
+        vec3 eTex = (mat.texIndices.w != RT_TEX_INVALID)
+            ? RT_SRGBToLinear(RT_SampleBindless(mat.texIndices.w, diffUV, mipLod).rgb)
+            : vec3(1.0);
+        emissive = eTex * mat.emissiveColor.rgb;
+    }
+
+    hit.worldPos = RT_TransformPoint(inst, localPos);
+    hit.geoNormal = geoN;
+    hit.shadingNormal = shadingN;
+    hit.albedo = albedo;
+    hit.emissive = emissive;
+    hit.roughness = roughness;
+    hit.metallic = metallic;
+    hit.ior = mat.uvMatrixT.w > 0.5 ? mat.uvMatrixT.w : 1.0;
+    hit.opacity = mat.bumpUvS.w;
+    hit.matFlags = matFlags;
+    hit.entityId = inst.geo.w & 0xFFFFu;
+    hit.instFlags = instFlags;
+    return hit;
+}
+
+// ---------------------------------------------------------------------------
+// Hardware ray queries (VK_KHR_ray_query) with alpha-test & self-shadow rules
+// ---------------------------------------------------------------------------
+
+float RT_TraceShadowVisibility(vec3 origin, vec3 dir, float tMin, float tMax, uint excludeEntityId, uint rayMask) {
+    vec3 curOrigin = origin;
+    float curTMin = tMin;
+    float curTMax = tMax;
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        if (curTMax <= curTMin) {
+            return 1.0;
+        }
+        rayQueryEXT rq;
+        rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, curOrigin, curTMin, dir, curTMax);
+        while (rayQueryProceedEXT(rq)) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+            if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+                uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
+                if (hitEnt == excludeEntityId) {
+                    continue;
+                }
+            }
+            if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+                uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+                vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+                if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                    rayQueryConfirmIntersectionEXT(rq);
+                    rayQueryTerminateEXT(rq);
+                    return 0.0;
+                }
+            }
+        }
+        if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionNoneEXT) {
+            return 1.0;
+        }
+        uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
+        if (excludeEntityId != 0xFFFFu && instIdx < rtParams.counts.z) {
+            uint hitEnt = rtInstances.instances[instIdx].geo.w & 0xFFFFu;
+            if (hitEnt == excludeEntityId) {
+                float hitT = rayQueryGetIntersectionTEXT(rq, true);
+                curOrigin = curOrigin + dir * (hitT + 0.25);
+                curTMin = 0.01;
+                curTMax = curTMax - hitT - 0.25;
+                continue;
+            }
+        }
+        return 0.0;
+    }
+    return 1.0;
+}
+
+bool RT_TraceClosestHit(vec3 origin, vec3 dir, float tMin, float tMax, uint rayMask,
+                        out uint outInstIdx, out uint outPrimId, out vec2 outBary, out float outT) {
+    rayQueryEXT rq;
+    rayQueryInitializeEXT(rq, rtTLAS, gl_RayFlagsNoneEXT, rayMask, origin, tMin, dir, tMax);
+    while (rayQueryProceedEXT(rq)) {
+        if (rayQueryGetIntersectionTypeEXT(rq, false) == gl_RayQueryCandidateIntersectionTriangleEXT) {
+            uint instIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, false);
+            uint primId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, false);
+            vec2 bary = rayQueryGetIntersectionBarycentricsEXT(rq, false);
+            if (RT_AlphaTestPasses(instIdx, primId, bary)) {
+                rayQueryConfirmIntersectionEXT(rq);
+            }
+        }
+    }
+    if (rayQueryGetIntersectionTypeEXT(rq, true) == gl_RayQueryCommittedIntersectionTriangleEXT) {
+        outInstIdx = rayQueryGetIntersectionInstanceCustomIndexEXT(rq, true);
+        outPrimId = rayQueryGetIntersectionPrimitiveIndexEXT(rq, true);
+        outBary = rayQueryGetIntersectionBarycentricsEXT(rq, true);
+        outT = rayQueryGetIntersectionTEXT(rq, true);
+        return outInstIdx < rtParams.counts.z;
+    }
+    outInstIdx = 0u;
+    outPrimId = 0u;
+    outBary = vec2(0.0);
+    outT = tMax;
+    return false;
+}
+
+// ---------------------------------------------------------------------------
+// Exact id Tech 4 light evaluation & sky sampling
+// ---------------------------------------------------------------------------
+
+vec3 RT_EvalIdTech4Light(RTLight L, vec3 worldPos, out vec3 lightDir, out float lightDist) {
+    uint flags = floatBitsToUint(L.colorFlags.w);
+    if ((flags & RT_LIGHT_AMBIENT) != 0u) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 1.0;
+        // Ambient light still obeys its authored bounding volume!
+        // id Tech 4 lightProject[4]: [0]=S, [1]=T, [2]=Q, [3]=falloff S
+        vec4 p4 = vec4(worldPos, 1.0);
+        float q = dot(p4, L.lightProj2);
+        if (q <= 1e-4) return vec3(0.0);
+        float s = dot(p4, L.lightProj0) / q;
+        float t = dot(p4, L.lightProj1) / q;
+        float f = dot(p4, L.lightProj3);
+        if (s < 0.0 || s > 1.0 || t < 0.0 || t > 1.0 || f < 0.0 || f > 1.0) return vec3(0.0);
+        uint projTex = floatBitsToUint(L.projTex.x);
+        uint fallTex = floatBitsToUint(L.boxRadius.w);
+        vec3 cookie = RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+        vec3 falloff = RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
+        return L.colorFlags.rgb * cookie * falloff * rtParams.calibration.z;
+    }
+
+    vec4 p4 = vec4(worldPos, 1.0);
+    float q = dot(p4, L.lightProj2);
+    if (q <= 1e-4) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 0.0;
+        return vec3(0.0);
+    }
+    float s = dot(p4, L.lightProj0) / q;
+    float t = dot(p4, L.lightProj1) / q;
+    float f = dot(p4, L.lightProj3);
+    if (s < 0.0 || s > 1.0 || t < 0.0 || t > 1.0 || f < 0.0 || f > 1.0) {
+        lightDir = vec3(0.0, 0.0, 1.0);
+        lightDist = 0.0;
+        return vec3(0.0);
+    }
+
+    vec3 toLight = L.originRadius.xyz - worldPos;
+    lightDist = length(toLight);
+    if ((flags & RT_LIGHT_PARALLEL) != 0u) {
+        lightDir = RT_SafeNormalize(L.originRadius.xyz);
+        lightDist = max(L.projTex.y, 4096.0);
+    } else {
+        lightDir = lightDist > 1e-4 ? (toLight / lightDist) : vec3(0.0, 0.0, 1.0);
+    }
+
+    uint projTex = floatBitsToUint(L.projTex.x);
+    uint fallTex = floatBitsToUint(L.boxRadius.w);
+    vec3 cookie = RT_SRGBToLinear(RT_SampleBindless(projTex, vec2(s, t), 0.0).rgb);
+    vec3 falloff = RT_SRGBToLinear(RT_SampleBindless(fallTex, vec2(f, 0.5), 0.0).rgb);
+    return L.colorFlags.rgb * cookie * falloff;
+}
+
+vec3 RT_SampleSky(vec3 dir) {
+    if (rtParams.skyInfo.w > 0.5) {
+        // Quake 4 skybox cubemap convention (Z-up -> cube lookup)
+        return RT_SRGBToLinear(textureLod(rtSkyCube, dir, 0.0).rgb) * rtParams.skyInfo.rgb;
+    }
+    // Enclosed indoor / portal-sky maps without a sky cubemap: return zero so
+    // dark rooms never leak artificial ambient sky light.
+    return vec3(0.0);
+}
+
+// ---------------------------------------------------------------------------
+// Calibrated PBR / GGX BRDF matching Quake 4 classic brightness
+// ---------------------------------------------------------------------------
+
+vec3 RT_FresnelSchlick(float cosTheta, vec3 F0) {
+    float f = pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+    return F0 + (1.0 - F0) * f;
+}
+
+void RT_EvalBRDFSplit(vec3 N, vec3 V, vec3 L, vec3 albedo, float roughness, float metallic,
+                      out vec3 outDiffFactor, out vec3 outSpec) {
+    float NdotL = max(dot(N, L), 0.0);
+    float NdotV = max(dot(N, V), 1e-4);
+    if (NdotL <= 0.0) {
+        outDiffFactor = vec3(0.0);
+        outSpec = vec3(0.0);
+        return;
+    }
+    vec3 H = RT_SafeNormalize(V + L);
+    float NdotH = max(dot(N, H), 0.0);
+    float VdotH = max(dot(V, H), 0.0);
+
+    vec3 F0 = mix(vec3(0.04), albedo, metallic);
+    vec3 F = RT_FresnelSchlick(VdotH, F0);
+    float a = clamp(roughness * roughness, 0.002, 1.0);
+    float a2 = a * a;
+    float denom = NdotH * NdotH * (a2 - 1.0) + 1.0;
+    float D = a2 / max(RT_PI * denom * denom, 1e-6);
+
+    float k = (roughness + 1.0);
+    k = (k * k) * 0.125;
+    float G1V = NdotV / max(NdotV * (1.0 - k) + k, 1e-5);
+    float G1L = NdotL / max(NdotL * (1.0 - k) + k, 1e-5);
+    float G = G1V * G1L;
+
+    vec3 spec = (D * G * F) / max(4.0 * NdotV * NdotL, 1e-4);
+    vec3 kD = (vec3(1.0) - F) * (1.0 - metallic);
+    // Exact linear equivalent of Quake 4's sRGB-space NdotL shading: pow(NdotL, 2.2)
+    // paired with pow(r_lightScale * lightColor, 2.2) in VK_RT_BuildLightRecord.
+    float ndotlClassic = pow(NdotL, 2.2);
+    outDiffFactor = kD * ndotlClassic;
+    outSpec = spec * ndotlClassic * 0.85;
+}
+
+vec3 RT_WorldPosFromDepth(vec2 uv, float depth) {
+    // Top-down image uv (uv.y=0 at top -> OpenGL NDC y=+1, uv.y=1 at bottom -> NDC y=-1)
+    vec2 ndcXY = vec2(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+    float ndcZ = depth * 2.0 - 1.0;
+    vec4 clip = vec4(ndcXY, ndcZ, 1.0);
+    vec4 world = rtParams.invViewProj * clip;
+    return world.xyz / max(abs(world.w), 1e-6) * (world.w < 0.0 ? -1.0 : 1.0);
+}

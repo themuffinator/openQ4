@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Farbe für die Brightskin-Färbung von Teammitgliedern in Team-Modi."
 	"#str_234115"	"Wirft dynamische Schatten unter Spielern im Multiplayer. Abschalten kann die Bildrate erhöhen."
 	"#str_234116"	"Wirft dynamische Schatten unter Items und Waffen im Multiplayer. Abschalten kann die Bildrate erhöhen."
+	"#str_234117"	"Raytracing"
+	"#str_234118"	"Aus;Hybrid;Pathtracing"
+	"#str_234119"	"Hardwarebeschleunigtes Vulkan-Raytracing. Hybrid ergänzt Schatten, Umgebungsverdeckung und Reflexionen. Pathtracing ersetzt direkte und indirekte Beleuchtung. Wirkt sofort."
+	"#str_234120"	"Erfordert das Vulkan-Rendering-Backend."
+	"#str_234121"	"GPU ohne Vulkan-Raytracing-Unterstützung."
+	"#str_234122"	"Für diese Sitzung auf Rasterung zurück."
+	"#str_234123"	"In dieser Grafikkonfiguration nicht verfügbar."
 }

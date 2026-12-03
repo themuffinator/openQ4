@@ -49,6 +49,7 @@
 #include "vk_HDRScene.h"
 #include "vk_PBRProbes.h"
 #include "vk_MaterialPrograms.h"
+#include "vk_RayTracing.h"
 #include "VulkanWindowReconcile.h"
 #include <chrono>
 #include <thread>
@@ -447,6 +448,9 @@ static bool VK_PrepareRenderDevice( void ) {
 			}
 			vkStartupDeviceStage = "renderer resources";
 			ready = VK_GuiExecutor_PrepareStartup();
+			if ( ready ) {
+				VK_RayTracing_Init();
+			}
 		}
 		if ( ready ) {
 			if ( adapterAttempt > 1 ) {
@@ -1962,6 +1966,7 @@ void R_RenderGraphResources_PrintGfxInfo( void ) {
 	VK_Device_PrintMemoryInfo();
 	common->Printf( "Vulkan images: resident=%d capacity=%d\n", VK_Image_GetResidentCount(), VK_MAX_IMAGES );
 	VK_Device_PrintPipelineInfo();
+	VK_RayTracing_PrintInfo();
 }
 
 void R_RendererVulkanMemoryInfo_f( const idCmdArgs &args ) {
@@ -1969,7 +1974,21 @@ void R_RendererVulkanMemoryInfo_f( const idCmdArgs &args ) {
 	VK_Device_PrintMemoryInfo();
 	common->Printf( "Vulkan images: resident=%d capacity=%d\n", VK_Image_GetResidentCount(), VK_MAX_IMAGES );
 	VK_Device_PrintPipelineInfo();
+	VK_RayTracing_PrintInfo();
 	VK_Exec_PrintResourceInfo( args.Argc() > 1 && idStr::Icmp( args.Argv( 1 ), "reset" ) == 0 );
+}
+
+void R_RendererVulkanRTInfo_f( const idCmdArgs &args ) {
+	(void)args;
+	R_RenderThread_Sync( "ray tracing info" );
+	VK_RayTracing_PrintInfo();
+}
+
+void R_RTResetAccumulation_f( const idCmdArgs &args ) {
+	(void)args;
+	R_RenderThread_Sync( "ray tracing reset" );
+	VK_RayTracing_ResetAccumulation();
+	common->Printf( "Vulkan RT: temporal/reference accumulation reset\n" );
 }
 
 void R_RenderGraphResources_DumpLatest( void ) {

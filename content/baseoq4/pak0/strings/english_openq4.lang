@@ -2623,4 +2623,11 @@
 	"#str_234114"	"Color used for teammate brightskin shading in team modes."
 	"#str_234115"	"Cast dynamic shadows under players in multiplayer. Turning this off can improve frame rate."
 	"#str_234116"	"Cast dynamic shadows under pickups and weapons in multiplayer. Turning this off can improve frame rate."
+	"#str_234117"	"Ray Tracing"
+	"#str_234118"	"Off;Hybrid;Path Traced"
+	"#str_234119"	"Hardware-accelerated Vulkan ray tracing. Hybrid adds ray-traced shadows, ambient occlusion and reflections. Path Traced replaces direct and bounce lighting with multi-bounce path tracing. Takes effect at once."
+	"#str_234120"	"Requires the Vulkan rendering backend."
+	"#str_234121"	"Graphics device lacks Vulkan ray tracing."
+	"#str_234122"	"Fell back to rasterization for this session."
+	"#str_234123"	"Unavailable on the current graphics setup."
 }

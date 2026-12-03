@@ -190,6 +190,7 @@ TOOLTIPS = {
     "settings_volumetric_detail": "#str_233598",
     "settings_ssr": "#str_233599",
     "settings_ssgi": "#str_233600",
+    "settings_ray_tracing": "#str_234119",
     "settings_dynamic_resolution": "#str_233601",
     "settings_dynamic_minimum": "#str_233602",
     "settings_gpu_skinning": "#str_233603",

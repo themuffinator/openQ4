@@ -136,6 +136,7 @@ void VK_LightGrid_PrepareModernView( const viewDef_t *view );
 
 
 #include "vk_ShadowMap.h"
+#include "vk_RayTracing.h"
 
 // vk_GuiExecutor.cpp narrow accessors (vkExec stays file-static there)
 bool VK_Exec_ActiveLowerOrigin();
@@ -385,6 +386,13 @@ typedef struct vkInterPass_s {
 	int					blendDrawCount;
 	int					fogSkipCount;		// prim-batch / cache-less fog+blend surfs skipped
 	bool				enhancedChain;		// r_enhancedMaterials owns the current light chain
+
+	// RT-03 hybrid ray-traced shadows (set 7 = RT scene set, shadowMode = 3)
+	bool				rtShadowsActive;
+	bool				rtLocalReceiver;
+	VkPipeline			pipelineRTShadowed;
+	VkPipelineLayout	layoutRTShadowed;
+	VkDescriptorSet		rtSceneSet;
 } vkInterPass_t;
 
 static vkInterPass_t interPass;
@@ -3540,8 +3548,9 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	VkPipeline blendPipeline = VK_NULL_HANDLE;
 	VkPipelineLayout activeLayout = layout;
 	if ( blendPBR ) {
-		blendPipeline = VK_Exec_PBRBlendInteractionPipeline( shadowDraw ? interPass.shadowMode : 0 );
-		activeLayout = VK_Exec_PBRBlendInteractionPipelineLayout( shadowDraw );
+		const bool blendShadow = shadowDraw && interPass.shadowMode != 3;
+		blendPipeline = VK_Exec_PBRBlendInteractionPipeline( blendShadow ? interPass.shadowMode : 0 );
+		activeLayout = VK_Exec_PBRBlendInteractionPipelineLayout( blendShadow );
 		if ( blendPipeline == VK_NULL_HANDLE || activeLayout == VK_NULL_HANDLE ) {
 			return;
 		}
@@ -3727,16 +3736,18 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 	if ( blendPBR ) {
 		// Two-layer PBR blends widen set 0 to four samplers, so bind the blend
 		// pipeline + full set range, draw, and restore the chain's stock pipeline.
+		const bool blendShadow = shadowDraw && interPass.shadowMode != 3;
 		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, blendPipeline );
 		vkCmdBindDescriptorSets( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, activeLayout,
-				0, (uint32_t)setCount, sets, shadowDraw ? 2 : 1, dynamicOffsets );
+				0, (uint32_t)( blendShadow ? 8 : 7 ), sets, blendShadow ? 2 : 1, dynamicOffsets );
 		vkCmdPushConstants( interPass.cmd, activeLayout,
 				VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), &push );
 		VK_Device_CountDrawIndexed( geo->numIndexes, geo->numVerts );
 		vkCmdDrawIndexed( interPass.cmd, VK_Device_DrawIndexCount( geo->numIndexes ), 1, 0, 0, 0 );
 		interPass.imageSetsValid = false;
 		vkCmdBindPipeline( interPass.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-				interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
+				interPass.shadowMode == 3 ? interPass.pipelineRTShadowed
+				: interPass.shadowMode == 2 ? interPass.pipelinePointShadowed
 				: interPass.shadowMode == 1 ? interPass.pipelineShadowed : interPass.pipelineUnshadowed );
 	} else {
 		// Sets 0-5 are pass/material-constant image sets. The interaction and
@@ -4953,9 +4964,13 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 			interPass.viewport.maxDepth = wantWeaponRange ? 0.5f : 1.0f;
 			vkCmdSetViewport( interPass.cmd, 0, 1, &interPass.viewport );
 		}
-		if ( !preparing && interPass.shadowActive ) {
+		if ( !preparing && interPass.shadowActive && interPass.shadowMode != 3 ) {
 			interPass.shadowSliceOffset = VK_Inter_WriteShadowSlice( surf->space );
 		}
+	}
+	if ( !preparing && interPass.shadowActive && interPass.shadowMode == 3 ) {
+		interPass.shadowSliceOffset = VK_RayTracing_AllocShadowDrawBlock(
+				interPass.viewDef, vLight, surf, interPass.rtLocalReceiver );
 	}
 
 	// material cull with the mirror swap (GL_Cull contract)
@@ -5452,6 +5467,17 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		? VK_Exec_StencilShadowPipeline() : VK_NULL_HANDLE;
 	interPass.layoutStencilShadow = VK_Exec_BasePipelineLayout();
 
+	// RT-03 Hybrid Ray-Traced Shadows: when active in Mode 1, replace both
+	// shadow maps and stencil volumes with inline ray queries on set 7.
+	if ( VK_RayTracing_HybridShadowsActive( viewDef ) ) {
+		interPass.layoutRTShadowed = VK_RayTracing_ShadowInteractionPipelineLayout();
+		interPass.pipelineRTShadowed = VK_RayTracing_ShadowInteractionPipeline( false );
+		interPass.rtSceneSet = VK_RayTracing_SceneDescriptorSet( interPass.slot );
+		interPass.rtShadowsActive = interPass.layoutRTShadowed != VK_NULL_HANDLE
+				&& interPass.pipelineRTShadowed != VK_NULL_HANDLE
+				&& interPass.rtSceneSet != VK_NULL_HANDLE;
+	}
+
 	// Phase F2a/F2b: classify + tile the view's shadow-map lights (CPU),
 	// then render the atlas + point cubes in a frame-scope interruption
 	// BEFORE any batch state is set (the resume path re-establishes the
@@ -5460,7 +5486,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 	const bool stencilFallbackAvailable =
 			activeTargetHasStencil &&
 			interPass.pipelineStencilShadow != VK_NULL_HANDLE;
-	if ( VK_ShadowMap_PrepareViewLights(
+	if ( !interPass.rtShadowsActive && VK_ShadowMap_PrepareViewLights(
 			viewDef, stencilFallbackAvailable ) > 0 ) {
 		interPass.pipelineShadowed = VK_Exec_ShadowInteractionPipeline();
 		interPass.pipelinePointShadowed = VK_Exec_PointShadowInteractionPipeline();
@@ -5540,6 +5566,55 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		}
 
 		interPass.lightCount++;
+
+		// RT-03 Hybrid Ray-Traced Shadows fast path: per-pixel inline ray query
+		// against the view TLAS handles opaque, alpha-tested cutouts, noSelfShadow,
+		// view-weapon exclusion, and soft penumbra without shadow maps or stencil volumes.
+		if ( interPass.rtShadowsActive ) {
+			const bool rtLightShadowed = r_shadows.GetBool()
+					&& vLight->lightShader->LightCastsShadows()
+					&& !vLight->lightShader->IsAmbientLight()
+					&& ( vLight->lightDef == NULL || !vLight->lightDef->parms.noShadows );
+			if ( rtLightShadowed ) {
+				if ( interPass.shadowMode != 3 ) {
+					interPass.shadowMode = 3;
+					vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, interPass.pipelineRTShadowed );
+				}
+				interPass.shadowActive = true;
+				interPass.shadowState = NULL;
+				interPass.shadowPassState = NULL;
+				interPass.shadowSet = interPass.rtSceneSet;
+				interPass.layoutShadowed = interPass.layoutRTShadowed;
+				interPass.currentSpace = NULL;
+				interPass.shadowSliceOffset = -1;
+				interPass.shadowLightCount++;
+			} else {
+				VK_Inter_SelectShadowMode( NULL, NULL );
+			}
+			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
+			vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_EQUAL );
+			interPass.rtLocalReceiver = true;
+			VK_DrawInteractionChain( vLight->localInteractions );
+			interPass.rtLocalReceiver = false;
+			VK_DrawInteractionChain( vLight->globalInteractions );
+			if ( !r_skipTranslucent.GetBool() && vLight->translucentInteractions != NULL ) {
+				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
+				VK_DrawInteractionChain( vLight->translucentInteractions );
+			}
+			if ( interPass.authoredStencilChains != 0 ) {
+				const bool rtStencilReady = activeTargetHasStencil && interPass.pipelineStencilShadow != VK_NULL_HANDLE;
+				if ( ( interPass.authoredStencilChains & 1 ) != 0 ) {
+					VK_DrawAuthoredStencilReceivers( vLight, vLight->localInteractions, false, false, rtStencilReady );
+				}
+				if ( ( interPass.authoredStencilChains & 2 ) != 0 ) {
+					VK_DrawAuthoredStencilReceivers( vLight, vLight->globalInteractions, true, false, rtStencilReady );
+				}
+				if ( ( interPass.authoredStencilChains & 4 ) != 0 ) {
+					VK_DrawAuthoredStencilReceivers( vLight, vLight->translucentInteractions, true, true, rtStencilReady );
+				}
+			}
+			continue;
+		}
 
 		// Phase F2a/F2b ownership parity: localInteractions select the LOCAL
 		// map (global casters only), while globalInteractions select the

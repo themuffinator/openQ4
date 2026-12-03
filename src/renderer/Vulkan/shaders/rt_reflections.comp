@@ -1,0 +1,142 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Vulkan Ray-Traced Reflections (RT-03 Hybrid).
+// Traces GGX importance-sampled specular reflection rays from reflective
+// classic & PBR surfaces, shades hit points against the GPU light table,
+// emissive stages, and sky cubemap, and outputs linear reflection radiance
+// to imgOutput0 for SVGF spatiotemporal denoising.
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
+layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
+layout(set = 1, binding = 2) uniform sampler2D gEmissiveFlags;
+layout(set = 1, binding = 3) uniform sampler2D gGeoNormalFlags;
+layout(set = 1, binding = 4) uniform sampler2D depthTex;
+layout(set = 1, binding = 8, rgba16f) uniform writeonly image2D outRefl;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = maxLightsPerHit, y = width, z = height, w = flags
+    vec4  pc1; // x = maxRoughness, y = maxRayDist, z = strength, w = normalBias
+} passPc;
+
+vec3 ShadeReflectionHit(RTHitInfo hit, vec3 rayDir, inout uint rng) {
+    vec3 V = -rayDir;
+    vec3 direct = hit.emissive;
+
+    uint numLights = rtParams.counts.x;
+    uint maxEval = min(numLights, max(passPc.pc0.x, 12u));
+    // Evaluate nearby/strongest lights (stride through if scene has many lights)
+    uint stepSize = (numLights > maxEval && maxEval > 0u) ? ((numLights + maxEval - 1u) / maxEval) : 1u;
+    uint offset = (stepSize > 1u) ? (RT_PCGHash(rng) % stepSize) : 0u;
+    float weightScale = float(stepSize);
+
+    for (uint li = offset; li < numLights; li += stepSize) {
+        RTLight L = rtLights.lights[li];
+        vec3 lightDir;
+        float lightDist;
+        vec3 radiance = RT_EvalIdTech4Light(L, hit.worldPos, lightDir, lightDist);
+        if (RT_Luma(radiance) <= 1e-4) {
+            continue;
+        }
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if ((lFlags & RT_LIGHT_AMBIENT) != 0u) {
+            direct += hit.albedo * radiance * weightScale;
+            continue;
+        }
+        float ndotl = max(dot(hit.shadingNormal, lightDir), 0.0);
+        if (ndotl <= 1e-4) {
+            continue;
+        }
+        float vis = 1.0;
+        if ((lFlags & RT_LIGHT_NO_SHADOWS) == 0u) {
+            uint exEnt = ((hit.instFlags & RT_INST_NO_SELF_SHADOW) != 0u) ? hit.entityId : 0xFFFFu;
+            vis = RT_TraceShadowVisibility(hit.worldPos + hit.geoNormal * 0.35, lightDir, 0.25,
+                max(0.3, lightDist - 0.5), exEnt, RT_SHADOW_MASK);
+        }
+        if (vis > 0.0) {
+            vec3 diffF, specF;
+            RT_EvalBRDFSplit(hit.shadingNormal, V, lightDir, hit.albedo, hit.roughness, hit.metallic, diffF, specF);
+            direct += (hit.albedo * diffF + specF) * radiance * vis * weightScale;
+        }
+    }
+
+    // Subtle ambient fill from sky so dark reflected corners stay readable
+    direct += hit.albedo * RT_SampleSky(hit.shadingNormal) * 0.12;
+    return min(direct, vec3(8.0));
+}
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    if (pix.x >= passPc.pc0.y || pix.y >= passPc.pc0.z) {
+        return;
+    }
+
+    float depth = texelFetch(depthTex, ivec2(pix), 0).r;
+    if (depth >= 0.99995) {
+        imageStore(outRefl, ivec2(pix), vec4(0.0));
+        return;
+    }
+
+    vec4 albedoMetal = texelFetch(gAlbedoMetal, ivec2(pix), 0);
+    vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
+    vec4 worldPosFlags = texelFetch(gGeoNormalFlags, ivec2(pix), 0);
+    if (dot(normRough.xyz, normRough.xyz) < 0.01) {
+        imageStore(outRefl, ivec2(pix), vec4(0.0));
+        return;
+    }
+
+    float roughness = clamp(normRough.w, 0.045, 1.0);
+    float metallic = clamp(albedoMetal.w, 0.0, 1.0);
+    uint matFlags = uint(max(worldPosFlags.w, 0.0));
+    bool glassOrWater = (matFlags & (RT_MAT_GLASS | RT_MAT_WATER)) != 0u;
+    float maxRough = passPc.pc1.x > 0.0 ? passPc.pc1.x : 0.55;
+    if (!glassOrWater && roughness > maxRough) {
+        imageStore(outRefl, ivec2(pix), vec4(0.0));
+        return;
+    }
+
+    vec3 N = RT_SafeNormalize(normRough.xyz);
+    vec3 geoN = N;
+    vec3 worldPos = worldPosFlags.xyz;
+    vec3 V = RT_SafeNormalize(rtParams.cameraOrigin.xyz - worldPos);
+    if (dot(N, V) < 0.0) {
+        N = -N;
+    }
+
+    uint rng = RT_InitRng(pix, rtParams.viewportInfo.z, 719u);
+    vec3 H = (roughness < 0.08) ? N : RT_SampleGGXVNDF(N, V, roughness, vec2(RT_Rand(rng), RT_Rand(rng)));
+    vec3 R = reflect(-V, H);
+    if (dot(R, geoN) <= 0.01) {
+        R = reflect(-V, geoN);
+    }
+
+    vec3 F0 = mix(vec3(0.04), albedoMetal.rgb, metallic);
+    float NdotV = max(dot(N, V), 0.05);
+    vec3 F = RT_FresnelSchlick(NdotV, F0);
+    float roughFade = glassOrWater ? 1.0 : smoothstep(maxRough, 0.08, roughness);
+    roughFade *= roughFade;
+    float reflWeight = (glassOrWater ? 1.0 : roughFade * (0.35 + 0.65 * metallic)) * passPc.pc1.z;
+
+    vec3 origin = worldPos + geoN * max(passPc.pc1.w, 0.35);
+    float maxDist = max(passPc.pc1.y, 2048.0);
+    uint hitInst, hitPrim;
+    vec2 hitBary;
+    float hitT;
+    vec3 radiance;
+    if (RT_TraceClosestHit(origin, R, 0.25, maxDist, RT_SECONDARY_MASK, hitInst, hitPrim, hitBary, hitT)) {
+        RTHitInfo hit = RT_EvaluateHit(hitInst, hitPrim, hitBary, R, hitT, clamp(roughness * 4.0, 0.0, 4.0));
+        radiance = ShadeReflectionHit(hit, R, rng);
+    } else {
+        radiance = RT_SampleSky(R);
+    }
+
+    vec3 reflColor = radiance * F * reflWeight;
+    imageStore(outRefl, ivec2(pix), vec4(reflColor, clamp(reflWeight, 0.0, 1.0)));
+}

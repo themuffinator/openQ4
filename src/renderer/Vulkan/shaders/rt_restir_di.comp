@@ -1,0 +1,304 @@
+#version 460
+#extension GL_GOOGLE_include_directive : require
+#extension GL_EXT_ray_query : require
+#extension GL_EXT_nonuniform_qualifier : require
+
+#define RT_SCENE_SET 0
+#include "rt_common.glsl"
+
+// openQ4 Vulkan ReSTIR-DI Spatiotemporal Reservoir Resampling (RT-05).
+// Clean-room GPLv3 implementation of Resampled Importance Sampling (Bitterli
+// et al., SIGGRAPH 2020) over all id Tech 4 authored lights AND derived
+// emissive triangles:
+//   passStage == 0: Initial RIS candidates + temporal reuse + visibility check
+//   passStage == 1: Spatial neighbor reuse (3 taps) with geometric validation
+
+layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
+
+layout(set = 1, binding = 0) uniform sampler2D gAlbedoMetal;
+layout(set = 1, binding = 1) uniform sampler2D gNormalRough;
+layout(set = 1, binding = 2) uniform sampler2D gEmissiveFlags;
+layout(set = 1, binding = 3) uniform sampler2D gGeoNormalFlags;
+layout(set = 1, binding = 4) uniform sampler2D depthTex;
+layout(set = 1, binding = 5) uniform sampler2D motionTex;
+layout(set = 1, binding = 6) uniform sampler2D prevNormalRough;
+layout(set = 1, binding = 7) uniform sampler2D prevDepthTex;
+
+layout(set = 1, binding = 12, std430) buffer RTReservoirOutBuf { RTReservoir items[]; } resOut;
+layout(set = 1, binding = 13, std430) readonly buffer RTReservoirInBuf { RTReservoir items[]; } resIn;
+
+layout(push_constant) uniform RTPassPush {
+    uvec4 pc0; // x = passStage (0=init+temporal, 1=spatial), y = width, z = height, w = candidates
+    vec4  pc1; // x = temporalCapM, y = spatialRadius, z = emissiveProb, w = normalBias
+} passPc;
+
+void UpdateReservoir(inout RTReservoir r, uint sampleId, vec3 samplePos, float targetPdf, float weight, float rnd) {
+    r.sampleData.y += weight;
+    r.sampleData.z += 1.0;
+    if (r.sampleData.y > 0.0 && rnd * r.sampleData.y < weight) {
+        r.sampleData.x = uintBitsToFloat(sampleId);
+        r.targetPos = vec4(samplePos, targetPdf);
+    }
+}
+
+void CombineReservoir(inout RTReservoir dst, RTReservoir src, float targetPdf, float rnd) {
+    float M = src.sampleData.z;
+    float w = targetPdf * src.sampleData.w * M;
+    dst.sampleData.y += w;
+    dst.sampleData.z += M;
+    if (dst.sampleData.y > 0.0 && rnd * dst.sampleData.y < w) {
+        dst.sampleData.x = src.sampleData.x;
+        dst.targetPos = vec4(src.targetPos.xyz, targetPdf);
+    }
+}
+
+float EvalCandidateTarget(uint sampleId, vec3 worldPos, vec3 N, vec3 V, vec3 albedo, float roughness, float metallic,
+                          inout uint rng, out vec3 outLightPos) {
+    bool isEmissive = (sampleId & 0x80000000u) != 0u;
+    uint idx = sampleId & 0x7FFFFFFFu;
+    if (!isEmissive) {
+        if (idx >= rtParams.counts.x) {
+            outLightPos = worldPos;
+            return 0.0;
+        }
+        RTLight L = rtLights.lights[idx];
+        vec3 lightDir;
+        float lightDist;
+        vec3 rad = RT_EvalIdTech4Light(L, worldPos, lightDir, lightDist);
+        if (RT_Luma(rad) <= 1e-4) {
+            outLightPos = L.originRadius.xyz;
+            return 0.0;
+        }
+        uint lFlags = floatBitsToUint(L.colorFlags.w);
+        if ((lFlags & RT_LIGHT_AMBIENT) != 0u) {
+            // Ambient lights are accumulated deterministically in rt_pathtrace.comp;
+            // exclude them from ReSTIR-DI so direct light candidates are never dropped.
+            outLightPos = worldPos;
+            return 0.0;
+        }
+        float softR = L.originRadius.w * rtParams.calibration.w;
+        vec3 samplePt = L.originRadius.xyz;
+        if ((lFlags & RT_LIGHT_PARALLEL) == 0u && softR > 0.01) {
+            vec3 lt, lb;
+            RT_BuildOrthonormalBasis(lightDir, lt, lb);
+            float r = sqrt(RT_Rand(rng)) * softR;
+            float a = RT_Rand(rng) * 2.0 * RT_PI;
+            samplePt += (lt * cos(a) + lb * sin(a)) * r;
+        }
+        outLightPos = samplePt;
+        vec3 diffF, specF;
+        RT_EvalBRDFSplit(N, V, lightDir, albedo, roughness, metallic, diffF, specF);
+        return RT_Luma((albedo * diffF + specF) * rad);
+    } else {
+        if (idx >= rtParams.counts.y) {
+            outLightPos = worldPos;
+            return 0.0;
+        }
+        RTEmissiveTri tri = rtEmissives.tris[idx];
+        float u1 = sqrt(RT_Rand(rng));
+        float u2 = RT_Rand(rng);
+        float b0 = 1.0 - u1;
+        float b1 = u1 * (1.0 - u2);
+        float b2 = u1 * u2;
+        vec3 pt = tri.v0Area.xyz * b0 + tri.v1Weight.xyz * b1 + tri.v2Cdf.xyz * b2;
+        outLightPos = pt;
+        vec3 toE = pt - worldPos;
+        float dist2 = max(dot(toE, toE), 16.0);
+        vec3 Ldir = toE * inversesqrt(dist2);
+        vec3 eNorm = RT_SafeNormalize(cross(tri.v1Weight.xyz - tri.v0Area.xyz, tri.v2Cdf.xyz - tri.v0Area.xyz));
+        float cosE = abs(dot(eNorm, -Ldir));
+        float geom = (tri.v0Area.w * cosE) / (dist2 * RT_PI);
+        vec3 rad = tri.radiance.rgb * rtParams.calibration.y * geom;
+        vec3 diffF, specF;
+        RT_EvalBRDFSplit(N, V, Ldir, albedo, roughness, metallic, diffF, specF);
+        return RT_Luma((albedo * diffF + specF) * rad);
+    }
+}
+
+uint SampleEmissiveTriBinarySearch(float u, out float outPdf) {
+    uint count = rtParams.counts.y;
+    if (count == 0u) {
+        outPdf = 1.0;
+        return 0u;
+    }
+    uint lo = 0u;
+    uint hi = count - 1u;
+    while (lo < hi) {
+        uint mid = (lo + hi) >> 1u;
+        if (rtEmissives.tris[mid].v2Cdf.w < u) {
+            lo = mid + 1u;
+        } else {
+            hi = mid;
+        }
+    }
+    float prevCdf = (lo > 0u) ? rtEmissives.tris[lo - 1u].v2Cdf.w : 0.0;
+    outPdf = max(rtEmissives.tris[lo].v2Cdf.w - prevCdf, 1e-6);
+    return lo;
+}
+
+void main() {
+    uvec2 pix = gl_GlobalInvocationID.xy;
+    uint W = passPc.pc0.y;
+    uint H = passPc.pc0.z;
+    if (pix.x >= W || pix.y >= H) {
+        return;
+    }
+    uint idx = pix.y * W + pix.x;
+
+    RTReservoir emptyR;
+    emptyR.sampleData = vec4(uintBitsToFloat(RT_TEX_INVALID), 0.0, 0.0, 0.0);
+    emptyR.targetPos = vec4(0.0);
+
+    vec2 uv = (vec2(pix) + 0.5) / vec2(W, H);
+    float depth = texelFetch(depthTex, ivec2(pix), 0).r;
+    if (depth >= 0.99995) {
+        resOut.items[idx] = emptyR;
+        return;
+    }
+
+    vec4 albedoMetal = texelFetch(gAlbedoMetal, ivec2(pix), 0);
+    vec4 normRough = texelFetch(gNormalRough, ivec2(pix), 0);
+    vec4 worldPosFlags = texelFetch(gGeoNormalFlags, ivec2(pix), 0);
+    if (dot(normRough.xyz, normRough.xyz) < 0.01) {
+        resOut.items[idx] = emptyR;
+        return;
+    }
+
+    vec3 N = RT_SafeNormalize(normRough.xyz);
+    vec3 geoN = N;
+    float roughness = clamp(normRough.w, 0.045, 1.0);
+    float metallic = clamp(albedoMetal.w, 0.0, 1.0);
+    vec3 worldPos = worldPosFlags.xyz;
+    vec3 V = RT_SafeNormalize(rtParams.cameraOrigin.xyz - worldPos);
+    uint numLights = rtParams.counts.x;
+    uint numEmissives = rtParams.counts.y;
+    if (numLights == 0u && numEmissives == 0u) {
+        resOut.items[idx] = emptyR;
+        return;
+    }
+
+    uint rng = RT_InitRng(pix, rtParams.viewportInfo.z, 991u + passPc.pc0.x * 137u);
+
+    if (passPc.pc0.x == 0u) {
+        // Stage 0: Initial RIS candidates + temporal reuse
+        RTReservoir r = emptyR;
+        uint numCands = max(4u, min(passPc.pc0.w, 16u));
+        float emissiveProb = (numEmissives > 0u) ? ((numLights > 0u) ? passPc.pc1.z : 1.0) : 0.0;
+
+        for (uint c = 0u; c < numCands; ++c) {
+            uint candId;
+            float srcPdf;
+            if (RT_Rand(rng) < emissiveProb) {
+                uint eIdx = SampleEmissiveTriBinarySearch(RT_Rand(rng), srcPdf);
+                candId = eIdx | 0x80000000u;
+                srcPdf *= emissiveProb;
+            } else {
+                uint lIdx = RT_PCGHash(rng) % numLights;
+                candId = lIdx;
+                srcPdf = (1.0 - emissiveProb) / float(numLights);
+            }
+            vec3 pt;
+            float targetPdf = EvalCandidateTarget(candId, worldPos, N, V, albedoMetal.rgb, roughness, metallic, rng, pt);
+            float w = (srcPdf > 1e-7) ? (targetPdf / srcPdf) : 0.0;
+            UpdateReservoir(r, candId, pt, targetPdf, w, RT_Rand(rng));
+        }
+
+        float finalPdf = r.targetPos.w;
+        r.sampleData.w = (finalPdf > 1e-6 && r.sampleData.z > 0.0) ? (r.sampleData.y / (r.sampleData.z * finalPdf)) : 0.0;
+
+        // Visibility check on winning initial candidate before temporal merge
+        uint winId = floatBitsToUint(r.sampleData.x);
+        if (winId != RT_TEX_INVALID && r.sampleData.w > 0.0) {
+            bool isE = (winId & 0x80000000u) != 0u;
+            uint lid = winId & 0x7FFFFFFFu;
+            bool skipShadow = !isE && ((floatBitsToUint(rtLights.lights[lid].colorFlags.w) & (RT_LIGHT_NO_SHADOWS | RT_LIGHT_AMBIENT)) != 0u);
+            if (!skipShadow) {
+                vec3 toP = r.targetPos.xyz - worldPos;
+                float dist = length(toP);
+                vec3 dir = (!isE && (floatBitsToUint(rtLights.lights[lid].colorFlags.w) & RT_LIGHT_PARALLEL) != 0u)
+                    ? RT_SafeNormalize(rtLights.lights[lid].originRadius.xyz)
+                    : (toP / max(dist, 1e-4));
+                float tMax = (!isE && (floatBitsToUint(rtLights.lights[lid].colorFlags.w) & RT_LIGHT_PARALLEL) != 0u)
+                    ? 4096.0 : max(0.3, dist - 0.6);
+                float vis = RT_TraceShadowVisibility(worldPos + geoN * 0.35, dir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
+                if (vis < 0.5) {
+                    r.sampleData.w = 0.0;
+                    r.sampleData.y = 0.0;
+                }
+            }
+        }
+
+        // Temporal reservoir reuse via motion vectors / previous camera projection
+        if (rtParams.viewportInfo.z > 0u) {
+            vec2 prevUV;
+            if ((rtParams.counts.w & RT_FLAG_HAS_MOTION) != 0u) {
+                vec2 mv = textureLod(motionTex, uv, 0.0).xy;
+                prevUV = uv - mv;
+            } else {
+                vec4 prevClip = rtParams.prevViewProj * vec4(worldPos, 1.0);
+                vec2 pNdc = prevClip.xy / max(abs(prevClip.w), 1e-5);
+                prevUV = vec2(pNdc.x * 0.5 + 0.5, 0.5 - pNdc.y * 0.5);
+            }
+            if (all(greaterThanEqual(prevUV, vec2(0.0))) && all(lessThan(prevUV, vec2(1.0)))) {
+                ivec2 prevPix = clamp(ivec2(prevUV * vec2(W, H)), ivec2(0), ivec2(W - 1u, H - 1u));
+                vec4 pNorm = texelFetch(prevNormalRough, prevPix, 0);
+                float pDepth = texelFetch(prevDepthTex, prevPix, 0).r;
+                if (dot(RT_SafeNormalize(pNorm.xyz), N) > 0.85 && abs(pDepth - depth) < 0.02) {
+                    RTReservoir prevR = resIn.items[uint(prevPix.y) * W + uint(prevPix.x)];
+                    uint pId = floatBitsToUint(prevR.sampleData.x);
+                    if (pId != RT_TEX_INVALID && prevR.sampleData.z > 0.0 && prevR.sampleData.w > 0.0) {
+                        prevR.sampleData.z = min(prevR.sampleData.z, max(passPc.pc1.x, 20.0));
+                        vec3 dummyPt;
+                        float pTarget = EvalCandidateTarget(pId, worldPos, N, V, albedoMetal.rgb, roughness, metallic, rng, dummyPt);
+                        if (pTarget > 1e-6) {
+                            CombineReservoir(r, prevR, pTarget, RT_Rand(rng));
+                            float mergedPdf = r.targetPos.w;
+                            r.sampleData.w = (mergedPdf > 1e-6 && r.sampleData.z > 0.0)
+                                ? (r.sampleData.y / (r.sampleData.z * mergedPdf)) : 0.0;
+                        }
+                    }
+                }
+            }
+        }
+        resOut.items[idx] = r;
+    } else {
+        // Stage 1: Spatial reservoir reuse (3 neighbor taps)
+        RTReservoir cur = resIn.items[idx];
+        RTReservoir combined = emptyR;
+        if (floatBitsToUint(cur.sampleData.x) != RT_TEX_INVALID && cur.sampleData.z > 0.0) {
+            CombineReservoir(combined, cur, cur.targetPos.w, 0.0);
+        }
+        float radius = max(passPc.pc1.y, 12.0);
+        for (int t = 0; t < 3; ++t) {
+            float ang = RT_Rand(rng) * 2.0 * RT_PI;
+            float rad = sqrt(RT_Rand(rng)) * radius;
+            ivec2 np = ivec2(pix) + ivec2(round(vec2(cos(ang), sin(ang)) * rad));
+            if (np.x < 0 || np.y < 0 || np.x >= int(W) || np.y >= int(H)) {
+                continue;
+            }
+            vec4 nNorm = texelFetch(gNormalRough, np, 0);
+            if (dot(RT_SafeNormalize(nNorm.xyz), N) < 0.85 || abs(nNorm.w - roughness) > 0.25) {
+                continue;
+            }
+            float nDepth = texelFetch(depthTex, np, 0).r;
+            if (abs(nDepth - depth) > 0.015) {
+                continue;
+            }
+            RTReservoir nr = resIn.items[uint(np.y) * W + uint(np.x)];
+            uint nId = floatBitsToUint(nr.sampleData.x);
+            if (nId == RT_TEX_INVALID || nr.sampleData.z <= 0.0 || nr.sampleData.w <= 0.0) {
+                continue;
+            }
+            nr.sampleData.z = min(nr.sampleData.z, 16.0);
+            vec3 dummyPt;
+            float nTarget = EvalCandidateTarget(nId, worldPos, N, V, albedoMetal.rgb, roughness, metallic, rng, dummyPt);
+            if (nTarget > 1e-6) {
+                CombineReservoir(combined, nr, nTarget, RT_Rand(rng));
+            }
+        }
+        float finalPdf = combined.targetPos.w;
+        combined.sampleData.w = (finalPdf > 1e-6 && combined.sampleData.z > 0.0)
+            ? (combined.sampleData.y / (combined.sampleData.z * finalPdf)) : 0.0;
+        resOut.items[idx] = combined;
+    }
+}
