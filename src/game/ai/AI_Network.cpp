@@ -347,6 +347,18 @@ idEntity *idAI::HordeLastAttacker( int withinMsec ) const {
 
 /*
 ================
+idAI::SetHordeLastAttacker
+================
+*/
+void idAI::SetHordeLastAttacker( idEntity *attacker ) {
+	if ( attacker != NULL && attacker != this && attacker->IsType( idPlayer::GetClassType() ) ) {
+		hordeLastAttacker = attacker;
+		hordeLastAttackTime = gameLocal.time;
+	}
+}
+
+/*
+================
 idAI::HordeCanShoot
 ================
 */
@@ -722,8 +734,12 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		return;
 	}
 
-	netOrigin = origin;
-	netYaw = yaw;
+	if ( std::isfinite( origin.x ) && std::isfinite( origin.y ) && std::isfinite( origin.z ) ) {
+		netOrigin = origin;
+	}
+	if ( std::isfinite( yaw ) ) {
+		netYaw = yaw;
+	}
 
 	// pain and death are server decisions with sounds of their own; a replica
 	// usually receives them via broadcast EVENT_STARTSOUNDSHADER, with this
@@ -767,26 +783,13 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		}
 	}
 
-	// a corpse no longer blocks, hums, or takes hits on the client either
-	if ( dead && !wasDead ) {
-		if ( netAmbientActive ) {
-			StopSound( SND_CHANNEL_AMBIENT, false );
-			netAmbientActive = false;
-		}
-		StopSound( SND_CHANNEL_ITEM, false );
-		physicsObj.SetContents( 0 );
-		if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 ) {
-			StartRagdoll();
-		}
-	} else if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 && !af.IsActive() ) {
-		StartRagdoll();
-	}
-	netFlags = flags;
-
 	if ( marker != hordeMarker ) {
 		SetHordeMarker( marker );
 	}
 
+	// Snap newly-seen or unstale replicas to their authoritative pose BEFORE
+	// starting any ragdoll so dead monsters entering PVS ragdoll at their real
+	// world position rather than the origin.
 	if ( netSnapPose ) {
 		physicsObj.SetOrigin( netOrigin );
 		move.current_yaw = netYaw;
@@ -795,6 +798,23 @@ void idAI::ReadFromSnapshot( const idBitMsgDelta &msg ) {
 		UpdateVisuals();
 		netSnapPose = false;
 	}
+
+	// a corpse no longer blocks, hums, or takes hits on the client either
+	if ( dead && !wasDead ) {
+		if ( netAmbientActive ) {
+			StopSound( SND_CHANNEL_AMBIENT, false );
+			netAmbientActive = false;
+		}
+		StopSound( SND_CHANNEL_ITEM, false );
+		StopSound( SND_CHANNEL_HEART, false );
+		physicsObj.SetContents( 0 );
+		if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 ) {
+			StartRagdoll();
+		}
+	} else if ( ( flags & AI_NET_FLAG_RAGDOLL ) != 0 && !af.IsActive() ) {
+		StartRagdoll();
+	}
+	netFlags = flags;
 }
 
 /*

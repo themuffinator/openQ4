@@ -159,8 +159,22 @@ inline float RadarWrapAngle( float rad ) {
 	return a;
 }
 
+inline float RadarWrapSignedAngle( float rad ) {
+	const float pi = RADAR_TWO_PI * 0.5f;
+	float a = RadarWrapAngle( rad + pi ) - pi;
+	if ( a <= -pi ) {
+		a += RADAR_TWO_PI;
+	}
+	return a;
+}
+
 inline float RadarSweepAngle( int timeMs ) {
-	return RadarWrapAngle( static_cast<float>( timeMs ) * RADAR_SWEEP_RAD_PER_MS );
+	const double twoPi = 6.28318530717958647692;
+	double a = std::fmod( static_cast<double>( timeMs ) * static_cast<double>( RADAR_SWEEP_RAD_PER_MS ), twoPi );
+	if ( a < 0.0 ) {
+		a += twoPi;
+	}
+	return static_cast<float>( a );
 }
 
 // Clockwise bearing [0, 2*pi) in radar screen space: 0 = top (-ny), pi/2 = right (+nx).
@@ -180,6 +194,22 @@ inline bool RadarAngleInSweep( float prevSweep, float curSweep, float blipAngle 
 		return b > a0 && b <= a1;
 	}
 	return b > a0 || b <= a1;
+}
+
+// True when the radar sweep line crosses a target's screen-space bearing
+// between frames, accounting for viewer mouse rotation so fast turns never
+// skip contacts across the beam while ignoring large snaps (>135 deg).
+inline bool RadarBeamCrossed( float prevSweep, float curSweep, float prevBlipAngle, float curBlipAngle ) {
+	constexpr float MAX_STEP_RAD = 2.35619449f;	// 135 degrees
+	const float rel0 = RadarWrapSignedAngle( prevBlipAngle - prevSweep );
+	const float rel1 = RadarWrapSignedAngle( curBlipAngle - curSweep );
+	if ( rel0 > 0.0f && rel1 <= 0.0f ) {
+		return ( rel0 - rel1 ) <= MAX_STEP_RAD;
+	}
+	if ( rel0 < 0.0f && rel1 >= 0.0f ) {
+		return ( rel1 - rel0 ) <= MAX_STEP_RAD;
+	}
+	return false;
 }
 
 // Smooth phosphor decay from 1.0 right at scan time down to 0.0 at fadeMsec.

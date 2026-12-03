@@ -337,6 +337,23 @@ int main() {
 			CHECK((seenMask & (1 << i)) != 0);
 			CHECK(std::strncmp(wildcardInfo[i].banner, "#str_", 5) == 0);
 		}
+		// Single source of truth: WildcardInfo() bounds safety and exact modifiers.
+		CHECK(std::strcmp(WildcardInfo(-1).id, "none") == 0);
+		CHECK(std::strcmp(WildcardInfo(WILDCARD_NONE).id, "none") == 0);
+		CHECK(std::strcmp(WildcardInfo(WILDCARD_COUNT).id, "none") == 0);
+		CHECK(std::strcmp(WildcardInfo(999).id, "none") == 0);
+		CHECK(std::abs(WildcardInfo(WILDCARD_NONE).nonGauntletMult - 1.0f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_GLASS_CANNON).healthMult - 0.45f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_GLASS_CANNON).damageMult - 1.75f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_LOW_GRAVITY).gravityScale - 0.55f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_PINBALL_NIGHT).gravityScale - 0.65f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_PINBALL_NIGHT).knockbackMult - 3.00f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_PINBALL_NIGHT).damageMult - 0.85f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_GAUNTLET_STORM).gauntletMult - 4.00f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_GAUNTLET_STORM).nonGauntletMult - 0.65f) < 1e-5f);
+		CHECK(std::abs(WildcardInfo(WILDCARD_GET_OVER_HERE).damageMult - 0.85f) < 1e-5f);
+		CHECK(WildcardInfo(WILDCARD_GET_OVER_HERE).pullOnHit);
+		CHECK(!WildcardInfo(WILDCARD_PINBALL_NIGHT).pullOnHit);
 	}
 
 	// ---- strategy targeting model: dominance invariant, reachability gate, hysteresis & unreach memory ----
@@ -418,6 +435,42 @@ int main() {
 			CHECK(rd != DROP_NONE && DropAllowedForAmmoMask(rd, sgOnly));
 			const dropItem_t chd = PickChampionDrop(3, rng, 1.0f, 0.0f, 1.0f, sgOnly);
 			CHECK(chd != DROP_NONE && DropAllowedForAmmoMask(chd, sgOnly));
+		}
+		// Fixed-loadout (allowedAmmoMask == 0u) excludes all ammo including machinegun;
+		// Vampiric (allowHealth == false) excludes all health drops and falls back to armor.
+		CHECK(DropIsHealth(DROP_HEALTH_SHARD) && DropIsHealth(DROP_HEALTH_MEGA));
+		CHECK(!DropIsHealth(DROP_ARMOR_SMALL) && !DropIsHealth(DROP_AMMO_MACHINEGUN));
+		CHECK(!DropAllowedForAmmoMask(DROP_AMMO_MACHINEGUN, 0u, true));
+		CHECK(!DropAllowedForAmmoMask(DROP_AMMO_SHOTGUN, 0u, true));
+		CHECK(DropAllowedForAmmoMask(DROP_HEALTH_SMALL, 0u, true));
+		CHECK(DropAllowedForAmmoMask(DROP_ARMOR_SMALL, 0u, true));
+		CHECK(!DropAllowedForAmmoMask(DROP_HEALTH_SMALL, ~0u, false));
+		CHECK(!DropAllowedForAmmoMask(DROP_HEALTH_MEGA, ~0u, false));
+		CHECK(DropAllowedForAmmoMask(DROP_ARMOR_LARGE, 0u, false));
+		CHECK(UpgradeDrop(DROP_HEALTH_SMALL, ~0u, false) == DROP_HEALTH_SMALL);
+		CHECK(UpgradeDrop(DROP_ARMOR_SHARD, 0u, false) == DROP_ARMOR_SMALL);
+		for (int i = 0; i < 200; i++) {
+			// Fixed loadout only: no ammo drops anywhere.
+			const dropItem_t genFixed = PickWaveGenericDrop(s, 10, rng, 0u, true);
+			CHECK(genFixed != DROP_NONE && DropAmmoBit(genFixed) == 0u);
+			const dropItem_t regFixed = PickRegularDrop(s, 1, 10, 3, rng, 1.0f, 0.85f, 0.0f, 1.0f, 0u, true);
+			CHECK(regFixed != DROP_NONE && DropAmmoBit(regFixed) == 0u);
+			// Vampiric only: no health drops anywhere.
+			const dropItem_t genVamp = PickWaveGenericDrop(s, 10, rng, ~0u, false);
+			CHECK(genVamp != DROP_NONE && !DropIsHealth(genVamp));
+			const dropItem_t regVamp = PickRegularDrop(s, 1, 10, 3, rng, 1.0f, 0.85f, 0.0f, 1.0f, ~0u, false);
+			CHECK(regVamp != DROP_NONE && !DropIsHealth(regVamp));
+			const dropItem_t champVamp = PickChampionDrop(3, rng, 1.0f, 0.0f, 1.0f, ~0u, false);
+			CHECK(champVamp != DROP_NONE && !DropIsHealth(champVamp));
+			const dropItem_t bossVamp = PickBossDrop(rng, 0.0f, ~0u, false);
+			CHECK(bossVamp != DROP_NONE && !DropIsHealth(bossVamp));
+			// Fixed loadout + Vampiric: neither ammo nor health drops.
+			const dropItem_t regBoth = PickRegularDrop(s, 0, 10, 3, rng, 1.0f, 0.85f, 0.0f, 1.0f, 0u, false);
+			CHECK(regBoth != DROP_NONE && DropAmmoBit(regBoth) == 0u && !DropIsHealth(regBoth));
+			const dropItem_t champBoth = PickChampionDrop(3, rng, 1.0f, 0.0f, 1.0f, 0u, false);
+			CHECK(champBoth != DROP_NONE && DropAmmoBit(champBoth) == 0u && !DropIsHealth(champBoth));
+			const dropItem_t bossBoth = PickBossDrop(rng, 0.0f, 0u, false);
+			CHECK(bossBoth != DROP_NONE && DropAmmoBit(bossBoth) == 0u && !DropIsHealth(bossBoth));
 		}
 	}
 

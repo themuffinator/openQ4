@@ -93,6 +93,9 @@ void rvMonsterFailedTransfer::OnDeath ( void ) {
 			if ( gameLocal.SpawnEntityDef ( args, &torso ) && torso ) {
 				torso->fl.takedamage = false;
 				torso->PostEventMS( &AI_TakeDamage, 100, 1.0f );
+				if ( gameLocal.isMultiplayer && !gameLocal.isClient && hordeTargeting && torso->IsType( idAI::GetClassType() ) ) {
+					gameLocal.mpGame.HordeRegisterAuxiliaryMonster( this, static_cast< idAI * >( torso ) );
+				}
 			}
 		}
 	}

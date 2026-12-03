@@ -96,6 +96,26 @@ int main() {
 		Check( !horde::RadarAngleInSweep( 1.8f, 2.5f, right ), "sweep past right does not re-trigger it" );
 		Check( horde::RadarAngleInSweep( horde::RADAR_TWO_PI - 0.2f, 0.2f, top ), "wraparound sweep crosses bearing 0" );
 		Check( !horde::RadarAngleInSweep( horde::RADAR_TWO_PI - 0.2f, 0.2f, bottom ), "wraparound sweep skips opposite bearing" );
+
+		// Relative sweep crossing: catches fast viewer mouse rotation without firing on snaps (>135 deg).
+		Check( horde::RadarBeamCrossed( 1.0f, 1.8f, right, right ), "stationary crossing detects sweep over right" );
+		Check( !horde::RadarBeamCrossed( 1.8f, 2.2f, right, right ), "stationary beam past target does not re-trigger" );
+		Check( horde::RadarBeamCrossed( horde::RADAR_TWO_PI - 0.15f, 0.15f, top, top ), "wraparound relative crossing detects top" );
+		Check( !horde::RadarBeamCrossed( horde::RADAR_TWO_PI - 0.15f, 0.15f, bottom, bottom ), "wraparound relative crossing ignores opposite bearing" );
+		// Fast mouse turn right: target bearing swings CCW across a slowly advancing CW beam.
+		Check( horde::RadarBeamCrossed( 1.0f, 1.05f, 1.35f, 0.70f ), "fast viewer turn right still triggers radar ping" );
+		// Fast mouse turn left: target bearing swings CW across the beam in the opposite relative direction.
+		Check( horde::RadarBeamCrossed( 1.0f, 1.05f, 0.70f, 1.35f ), "fast viewer turn left still triggers radar ping" );
+		// Instant large snap (>135 deg / 2.356 rad) should be rejected rather than firing spurious pings.
+		Check( !horde::RadarBeamCrossed( 1.0f, 1.05f, 2.50f, 5.50f ), "large angle snap (>135 deg) does not false-trigger" );
+
+		// High-uptime sweep angle precision: stays in [0, 2*pi) and advances cleanly at multi-hour uptime.
+		const int highUptimeMs = 100000000;	// ~27.8 hours
+		const float aHigh0 = horde::RadarSweepAngle( highUptimeMs );
+		const float aHigh1 = horde::RadarSweepAngle( highUptimeMs + 100 );
+		Check( aHigh0 >= 0.0f && aHigh0 < horde::RADAR_TWO_PI, "high-uptime sweep angle stays in [0, 2*pi)" );
+		Check( std::fabs( horde::RadarWrapSignedAngle( aHigh1 - aHigh0 ) - 100.0f * horde::RADAR_SWEEP_RAD_PER_MS ) < 1e-4f,
+			"high-uptime sweep angle advances smoothly without float precision jitter" );
 	}
 
 	// 6. Phosphor echo decay monotonically fades from 1.0 at scan time to 0.0 at fade duration.

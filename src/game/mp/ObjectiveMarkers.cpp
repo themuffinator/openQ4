@@ -282,13 +282,19 @@ struct HordeRadarScanState {
 	int count=0;
 	int lastTime=-1;
 	int lastWave=-1;
+	int lastPhase=-1;
 	float prevSweep=0.f;
+	float prevViewerYaw=0.f;
+	bool hasPrevYaw=false;
 
 	void Reset() {
 		count=0;
 		lastTime=-1;
 		lastWave=-1;
+		lastPhase=-1;
 		prevSweep=0.f;
+		prevViewerYaw=0.f;
+		hasPrevYaw=false;
 	}
 
 	void RecordEcho(float x,float y,float z,int kind,int now) {
@@ -323,12 +329,30 @@ struct HordeRadarScanState {
 	}
 };
 
+struct HordeBossTrailState {
+	int wave=-1;
+	float lastFrac=1.f;
+	float trailFrac=1.f;
+	int holdUntil=0;
+	int lastTime=0;
+
+	void Reset() {
+		wave=-1;
+		lastFrac=1.f;
+		trailFrac=1.f;
+		holdUntil=0;
+		lastTime=0;
+	}
+};
+
 HordeRadarScanState gHordeRadarScan;
+HordeBossTrailState gHordeBossTrail;
 }
 
 void rvObjectiveMarkers::Clear() {
 	objectives.Clear(); nextScan=0;
 	gHordeRadarScan.Reset();
+	gHordeBossTrail.Reset();
 }
 
 void rvObjectiveMarkers::Discover() {
@@ -389,24 +413,24 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			const int maxHp=Max(1,horde->GetBossMaxHealth());
 			const float frac=idMath::ClampFloat(0.f,1.f,float(hp)/float(maxHp));
 			// Smooth trailing damage-drain segment so heavy bursts read immediately
-			static int sTrailWave=-1;
-			static float sTrailFrac=1.f;
-			static int sTrailHoldUntil=0;
-			static int sTrailLastTime=0;
-			if (sTrailWave!=horde->GetWave() || frac>sTrailFrac || gameLocal.time<sTrailLastTime) {
-				sTrailWave=horde->GetWave();
-				sTrailFrac=frac;
-				sTrailHoldUntil=gameLocal.time;
-			} else if (frac<sTrailFrac) {
-				if (sTrailHoldUntil<gameLocal.time-250) {
-					sTrailHoldUntil=gameLocal.time+140;
+			// without stuttering during sustained beam/automatic fire.
+			if (gHordeBossTrail.wave!=horde->GetWave() || frac>gHordeBossTrail.trailFrac ||
+				gameLocal.time<gHordeBossTrail.lastTime || gameLocal.time-gHordeBossTrail.lastTime>1000) {
+				gHordeBossTrail.wave=horde->GetWave();
+				gHordeBossTrail.lastFrac=frac;
+				gHordeBossTrail.trailFrac=frac;
+				gHordeBossTrail.holdUntil=gameLocal.time;
+			} else {
+				if (frac<gHordeBossTrail.lastFrac && gHordeBossTrail.trailFrac<=gHordeBossTrail.lastFrac+.002f) {
+					gHordeBossTrail.holdUntil=gameLocal.time+140;
 				}
-				if (gameLocal.time>=sTrailHoldUntil) {
-					const float dt=idMath::ClampFloat(0.f,.1f,(gameLocal.time-sTrailLastTime)*.001f);
-					sTrailFrac=Max(frac,sTrailFrac-dt*.45f);
+				if (frac<gHordeBossTrail.trailFrac && gameLocal.time>=gHordeBossTrail.holdUntil) {
+					const float dt=idMath::ClampFloat(0.f,.1f,(gameLocal.time-gHordeBossTrail.lastTime)*.001f);
+					gHordeBossTrail.trailFrac=Max(frac,gHordeBossTrail.trailFrac-dt*.45f);
 				}
+				gHordeBossTrail.lastFrac=frac;
 			}
-			sTrailLastTime=gameLocal.time;
+			gHordeBossTrail.lastTime=gameLocal.time;
 
 			const float barW=210.f*scale;
 			const float barH=10.f*scale;
@@ -425,7 +449,7 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			const idVec4 frameBorder(1.f,.34f*lowPulse,.14f*lowPulse,.94f*hudOpacity);
 			paint.ChamferBox(barX0-2.f*scale,barY0-2.f*scale,barX0+barW+2.f*scale,barY0+barH+2.f*scale,cut,frameFill,frameBorder,1.15f*scale);
 
-			const float trailW=barW*sTrailFrac;
+			const float trailW=barW*gHordeBossTrail.trailFrac;
 			const float fillW=barW*frac;
 			if (trailW>fillW+.8f) {
 				paint.Rect(barX0+fillW,barY0,barX0+trailW,barY0+barH,idVec4(1.f,.78f,.36f,.72f*hudOpacity));
@@ -504,6 +528,7 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			const float innerCut=innerHalf*horde::RADAR_CHAMFER_RATIO;
 			const float blipR=innerHalf-2.2f*rUnit;
 
+			const float footH=12.5f*rUnit;
 			float rx=0.f,ry=0.f;
 			if (radarMode==2) {
 				rx=width-Max(14.f*scale,width*safe+6.f*scale)-half;
@@ -511,7 +536,7 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 				ry=topPad+half;
 			} else if (radarMode==3) {
 				rx=Max(12.f*scale,width*safe+6.f*scale)+half;
-				ry=480.f-Max(66.f*scale,480.f*safe+58.f*scale)-half;
+				ry=480.f-Max(66.f*scale,480.f*safe+58.f*scale)-footH-4.f*rUnit-half;
 			} else {
 				// Top-left below the MP timer + WAVE status bars (which occupy y ~ 82..126 in 480p coords)
 				rx=Max(12.f*scale,width*safe+6.f*scale)+half;
@@ -586,17 +611,25 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			const float radarRange=idMath::ClampFloat(600.f,3000.f,hud_hordeRadarRange.GetFloat());
 
 			const int waveNow=horde->GetWave();
+			const int phaseNow=static_cast<int>(phase);
 			const bool radarReset=(gHordeRadarScan.lastTime<0 || gameLocal.time<gHordeRadarScan.lastTime ||
-				gameLocal.time-gHordeRadarScan.lastTime>1000 || waveNow!=gHordeRadarScan.lastWave);
+				gameLocal.time-gHordeRadarScan.lastTime>1000 || waveNow!=gHordeRadarScan.lastWave ||
+				phaseNow!=gHordeRadarScan.lastPhase);
 			if (radarReset) {
 				gHordeRadarScan.Reset();
 				gHordeRadarScan.lastWave=waveNow;
+				gHordeRadarScan.lastPhase=phaseNow;
 				gHordeRadarScan.lastTime=gameLocal.time;
 				gHordeRadarScan.prevSweep=sweepRad;
+				gHordeRadarScan.prevViewerYaw=viewerYaw;
+				gHordeRadarScan.hasPrevYaw=true;
 			}
 			const float prevSweep=gHordeRadarScan.prevSweep;
+			const float prevYaw=gHordeRadarScan.hasPrevYaw ? gHordeRadarScan.prevViewerYaw : viewerYaw;
 			const bool beamMoved=(!radarReset && gameLocal.time>gHordeRadarScan.lastTime);
 			gHordeRadarScan.prevSweep=sweepRad;
+			gHordeRadarScan.prevViewerYaw=viewerYaw;
+			gHordeRadarScan.hasPrevYaw=true;
 			gHordeRadarScan.lastTime=gameLocal.time;
 			gHordeRadarScan.Prune(gameLocal.time);
 
@@ -627,9 +660,12 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 				} else if (beamMoved) {
 					const horde::radarBlipProjection_t liveProj=horde::ProjectRadarBlip(
 						viewerPos.x,viewerPos.y,viewerPos.z,viewerYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
+					const horde::radarBlipProjection_t prevProj=horde::ProjectRadarBlip(
+						viewerPos.x,viewerPos.y,viewerPos.z,prevYaw,bx,by,bz,radarRange,horde::RADAR_CHAMFER_RATIO);
 					const bool atCenter=(liveProj.nx*liveProj.nx+liveProj.ny*liveProj.ny)<1e-4f;
-					const float blipAngle=horde::RadarBlipAngle(liveProj.nx,liveProj.ny);
-					if (atCenter || horde::RadarAngleInSweep(prevSweep,sweepRad,blipAngle)) {
+					const float curAngle=horde::RadarBlipAngle(liveProj.nx,liveProj.ny);
+					const float prevAngle=horde::RadarBlipAngle(prevProj.nx,prevProj.ny);
+					if (atCenter || horde::RadarBeamCrossed(prevSweep,sweepRad,prevAngle,curAngle)) {
 						gHordeRadarScan.RecordEcho(bx,by,bz,kind,gameLocal.time);
 					}
 				}
@@ -738,7 +774,6 @@ void rvObjectiveMarkers::Draw(idPlayer* viewer,idUserInterface* hud,const render
 			const idStr rangeStr=va(common->GetLocalizedString("#str_231325"),rangeMetres);
 			const idStr footerStr=va("%s  %s",common->GetLocalizedString("#str_41468"),rangeStr.c_str());
 			const float footW=half*1.58f;
-			const float footH=12.5f*rUnit;
 			const float fy0=ry+half+2.5f*rUnit;
 			paint.ChamferBox(rx-footW*.5f,fy0,rx+footW*.5f,fy0+footH,3.f*rUnit,
 				idVec4(.022f,.038f,.026f,.72f*hudOpacity),idVec4(.54f,.64f,.34f,.68f*hudOpacity),.75f*rUnit);

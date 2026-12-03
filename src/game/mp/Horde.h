@@ -36,6 +36,7 @@ public:
 					rvHordeGameState( bool allocPrevious = true );
 
 	virtual void	Clear( void );
+	virtual void	ShiftMatchTime( int deltaMsec );
 	virtual void	Run( void );
 	virtual bool	NewState( mpGameState_t newState );
 	virtual void	GameStateChanged( void );
@@ -56,6 +57,8 @@ public:
 	void			MonsterHurtFighter( idAI* monster, idPlayer* victim, int damage );
 	// server: something hit a monster this mode owns (logged with g_hordeDebugDamage)
 	void			MonsterDamaged( idAI* monster, idEntity* attacker, int damage, const char* damageDefName );
+	// server: track auxiliary split monsters (e.g. Failed Transfer torso) under Horde rules
+	void			RegisterAuxiliaryMonster( idAI *parent, idAI *child );
 	// server: console helpers for testing and hosting (hordeKillAll, hordeSkipWave)
 	void			KillAllMonsters( void );
 
@@ -85,6 +88,8 @@ public:
 
 	// replicated for the HUD and scoreboard
 	int				GetWave( void ) const				{ return roundNumber; }
+	int				GetRunOutcome( void ) const			{ return runOutcome; }
+	int				GetRunOutcomeWave( void ) const		{ return runOutcomeWave; }
 	int				GetMonstersAlive( void ) const		{ return monstersAlive; }
 	bool			IsWaveSpawning( void ) const		{ return waveSpawning; }
 	int				GetWaveBoss( void ) const			{ return waveBoss; }
@@ -185,6 +190,7 @@ private:
 		int					boss;			// bossProfiles index, -1 otherwise
 		bool				champion;
 		bool				counted;		// counts toward the wave
+		bool				auxiliary;		// split/child monster (not wave-counted, cleaned on wave end)
 		bool				warmup;			// reward-free warmup practice monster
 		int					maxHealth;		// initial spawned health (for boss bar)
 		int					deathTime;		// 0 while alive
@@ -280,7 +286,6 @@ private:
 	void			RunWarmup( void );
 	bool			SpawnNext( bool relaxed = false );
 	idAI *			SpawnMonster( const char *classname, int type, int boss, bool champion, bool warmup = false, bool insist = false, bool relaxed = false );
-	bool			FindSpawnPoint( const idBounds &bounds, idVec3 &origin, idAngles &angles, bool boss );
 	bool			FindSquadRespawnSpot( idPlayer *player, idVec3 &origin, idAngles &angles ) const;
 	void			PlayArrivalEffect( const idVec3 &origin );
 	void			PinTestTarget( void );
@@ -324,6 +329,7 @@ private:
 	// the fighter a monster should hunt (see Horde.cpp); failing that, the nearest one
 	idPlayer *		ChooseTarget( idAI *monster, hordeMonster_t &record, const int *hunters, bool &reachable, int &queriesUsed );
 	bool			SpotIsClear( const idVec3 &origin, const idBounds &bounds ) const;
+	bool			SpotFitsStaticGeometry( const idVec3 &origin, const idBounds &bounds ) const;
 	void			UpdateMonsters( void );
 	void			UpdateReplicatedCombatState( void );
 	void			UpdateEliminatedReminders( void );
@@ -436,6 +442,8 @@ private:
 	int						waveBoss;			// bossProfiles index on a boss wave, else -1
 	int						waveTheme;
 	int						waveWildcard;
+	int						runOutcome;			// 0 = active/none, 1 = won, 2 = lost
+	int						runOutcomeWave;		// final wave reached at run end
 	int						bossHealth;
 	int						bossMaxHealth;
 	int						rallyProgress;

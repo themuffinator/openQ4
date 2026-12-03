@@ -171,18 +171,26 @@ struct wildcardInfo_t {
 	float			gravityScale;
 	float			knockbackMult;
 	float			gauntletMult;
+	float			nonGauntletMult;
 	bool			pullOnHit;
 };
 
 static const wildcardInfo_t wildcardInfo[ WILDCARD_COUNT ] = {
-	{ "none",			"",				0, 0, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
-	{ "clone_army",		"#str_41450",	3, 7, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
-	{ "glass_cannon",	"#str_41451",	4, 8, 0.45f, 1.75f, 1.00f, 1.00f, 1.00f, false },
-	{ "low_gravity",	"#str_41452",	3, 4, 1.00f, 1.00f, 0.55f, 1.00f, 1.00f, false },
-	{ "pinball_night",	"#str_41453",	4, 4, 1.00f, 0.85f, 0.65f, 3.00f, 1.00f, false },
-	{ "gauntlet_storm",	"#str_41454",	3, 5, 1.00f, 1.00f, 1.00f, 1.00f, 4.00f, false },
-	{ "get_over_here",	"#str_41455",	4, 4, 1.00f, 0.85f, 1.00f, 1.00f, 1.00f, true  },
+	{ "none",			"",				0, 0, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "clone_army",		"#str_41450",	3, 7, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "glass_cannon",	"#str_41451",	4, 8, 0.45f, 1.75f, 1.00f, 1.00f, 1.00f, 1.00f, false },
+	{ "low_gravity",	"#str_41452",	3, 4, 1.00f, 1.00f, 0.55f, 1.00f, 1.00f, 1.00f, false },
+	{ "pinball_night",	"#str_41453",	4, 4, 1.00f, 0.85f, 0.65f, 3.00f, 1.00f, 1.00f, false },
+	{ "gauntlet_storm",	"#str_41454",	3, 5, 1.00f, 1.00f, 1.00f, 1.00f, 4.00f, 0.65f, false },
+	{ "get_over_here",	"#str_41455",	4, 4, 1.00f, 0.85f, 1.00f, 1.00f, 1.00f, 1.00f, true  },
 };
+
+inline const wildcardInfo_t &WildcardInfo( int wildcard ) {
+	if ( wildcard <= WILDCARD_NONE || wildcard >= WILDCARD_COUNT ) {
+		return wildcardInfo[ WILDCARD_NONE ];
+	}
+	return wildcardInfo[ wildcard ];
+}
 
 /*
 ================
@@ -1369,7 +1377,8 @@ inline const char *DropClassname( dropItem_t item ) {
 }
 
 // Momentum tier upgrades a dropped item one step up its value ladder,
-// keeping ammo upgrades inside allowedAmmoMask so a map never gets useless ammo.
+// keeping ammo upgrades inside allowedAmmoMask so a map never gets useless ammo
+// (0u disables all ammo drops, e.g. under fixed-loadout modifiers).
 inline uint32_t DropAmmoBit( dropItem_t item ) {
 	if ( item >= DROP_AMMO_MACHINEGUN && item <= DROP_AMMO_DMG ) {
 		return 1u << ( int( item ) - int( DROP_AMMO_MACHINEGUN ) );
@@ -1377,15 +1386,28 @@ inline uint32_t DropAmmoBit( dropItem_t item ) {
 	return 0u;
 }
 
-inline bool DropAllowedForAmmoMask( dropItem_t item, uint32_t allowedAmmoMask ) {
+inline bool DropIsHealth( dropItem_t item ) {
+	return item >= DROP_HEALTH_SHARD && item <= DROP_HEALTH_MEGA;
+}
+
+inline bool DropAllowedForAmmoMask( dropItem_t item, uint32_t allowedAmmoMask, bool allowHealth = true ) {
+	if ( !allowHealth && DropIsHealth( item ) ) {
+		return false;
+	}
 	const uint32_t bit = DropAmmoBit( item );
-	if ( bit == 0u || item == DROP_AMMO_MACHINEGUN ) {
+	if ( bit == 0u ) {
+		return true;
+	}
+	if ( allowedAmmoMask == 0u ) {
+		return false;
+	}
+	if ( item == DROP_AMMO_MACHINEGUN ) {
 		return true;
 	}
 	return ( allowedAmmoMask & bit ) != 0u;
 }
 
-inline dropItem_t UpgradeDrop( dropItem_t item, uint32_t allowedAmmoMask = ~0u ) {
+inline dropItem_t UpgradeDrop( dropItem_t item, uint32_t allowedAmmoMask = ~0u, bool allowHealth = true ) {
 	dropItem_t upgraded = item;
 	switch ( item ) {
 		case DROP_HEALTH_SHARD:		upgraded = DROP_HEALTH_SMALL; break;
@@ -1402,7 +1424,7 @@ inline dropItem_t UpgradeDrop( dropItem_t item, uint32_t allowedAmmoMask = ~0u )
 		case DROP_AMMO_RAILGUN:		upgraded = DROP_AMMO_DMG; break;
 		default:					upgraded = item; break;
 	}
-	return DropAllowedForAmmoMask( upgraded, allowedAmmoMask ) ? upgraded : item;
+	return DropAllowedForAmmoMask( upgraded, allowedAmmoMask, allowHealth ) ? upgraded : item;
 }
 
 struct monsterDropProfile_t {
@@ -1485,24 +1507,25 @@ static const dropItem_t bossPowerupPool[] = {
 	DROP_POWERUP_QUAD, DROP_POWERUP_HASTE, DROP_POWERUP_REGEN, DROP_POWERUP_INVIS,
 };
 
-inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &rng, uint32_t allowedAmmoMask = ~0u ) {
+inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &rng,
+	uint32_t allowedAmmoMask = ~0u, bool allowHealth = true ) {
 	const int lootWave = (std::min)( (std::max)( 1, wave ), (std::max)( 1, s.contentPeakWave ) );
 	float total = 0.0f;
 	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
 		const waveLootEntry_t &e = waveLootTable[ i ];
 		if ( lootWave >= e.unlockWave && ( e.lastWave <= 0 || lootWave <= e.lastWave ) &&
-			e.weight > 0.0f && DropAllowedForAmmoMask( e.item, allowedAmmoMask ) ) {
+			e.weight > 0.0f && DropAllowedForAmmoMask( e.item, allowedAmmoMask, allowHealth ) ) {
 			total += e.weight;
 		}
 	}
 	if ( !( total > 0.0f ) ) {
-		return DROP_HEALTH_SMALL;
+		return allowHealth ? DROP_HEALTH_SMALL : DROP_ARMOR_SMALL;
 	}
 	float r = rng.Float() * total;
 	for ( int i = 0; i < NUM_WAVE_LOOT; i++ ) {
 		const waveLootEntry_t &e = waveLootTable[ i ];
 		if ( lootWave < e.unlockWave || ( e.lastWave > 0 && lootWave > e.lastWave ) ||
-			e.weight <= 0.0f || !DropAllowedForAmmoMask( e.item, allowedAmmoMask ) ) {
+			e.weight <= 0.0f || !DropAllowedForAmmoMask( e.item, allowedAmmoMask, allowHealth ) ) {
 			continue;
 		}
 		r -= e.weight;
@@ -1510,12 +1533,12 @@ inline dropItem_t PickWaveGenericDrop( const settings_t &s, int wave, random_t &
 			return e.item;
 		}
 	}
-	return DROP_HEALTH_SMALL;
+	return allowHealth ? DROP_HEALTH_SMALL : DROP_ARMOR_SMALL;
 }
 
 inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wave, int momentumTier,
 	random_t &rng, float baseChance, float profileBias, float streakDropBonus, float streakUpgradeChance,
-	uint32_t allowedAmmoMask = ~0u ) {
+	uint32_t allowedAmmoMask = ~0u, bool allowHealth = true ) {
 	const float chance = EffectiveDropChance( baseChance, streakDropBonus, momentumTier );
 	if ( rng.Float() >= chance ) {
 		return DROP_NONE;
@@ -1526,7 +1549,7 @@ inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wav
 		int count = 0;
 		for ( int i = 0; i < 6; i++ ) {
 			const dropItem_t cand = monsterDropProfiles[ monsterType ].items[ i ];
-			if ( cand != DROP_NONE && DropAllowedForAmmoMask( cand, allowedAmmoMask ) ) {
+			if ( cand != DROP_NONE && DropAllowedForAmmoMask( cand, allowedAmmoMask, allowHealth ) ) {
 				choices[ count++ ] = cand;
 			}
 		}
@@ -1535,17 +1558,17 @@ inline dropItem_t PickRegularDrop( const settings_t &s, int monsterType, int wav
 		}
 	}
 	if ( item == DROP_NONE ) {
-		item = PickWaveGenericDrop( s, wave, rng, allowedAmmoMask );
+		item = PickWaveGenericDrop( s, wave, rng, allowedAmmoMask, allowHealth );
 	}
 	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
 	if ( item != DROP_NONE && upChance > 0.0f && rng.Float() < upChance ) {
-		item = UpgradeDrop( item, allowedAmmoMask );
+		item = UpgradeDrop( item, allowedAmmoMask, allowHealth );
 	}
 	return item;
 }
 
 inline dropItem_t PickChampionDrop( int momentumTier, random_t &rng, float championDropChance,
-	float streakDropBonus, float streakUpgradeChance, uint32_t allowedAmmoMask = ~0u ) {
+	float streakDropBonus, float streakUpgradeChance, uint32_t allowedAmmoMask = ~0u, bool allowHealth = true ) {
 	const float chance = EffectiveDropChance( championDropChance, streakDropBonus, momentumTier );
 	if ( rng.Float() >= chance ) {
 		return DROP_NONE;
@@ -1554,19 +1577,19 @@ inline dropItem_t PickChampionDrop( int momentumTier, random_t &rng, float champ
 	dropItem_t eligible[ 16 ];
 	int count = 0;
 	for ( int i = 0; i < poolSize && count < 16; i++ ) {
-		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask ) ) {
+		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask, allowHealth ) ) {
 			eligible[ count++ ] = championDropPool[ i ];
 		}
 	}
-	dropItem_t item = count > 0 ? eligible[ rng.Int( count ) ] : DROP_HEALTH_LARGE;
+	dropItem_t item = count > 0 ? eligible[ rng.Int( count ) ] : ( allowHealth ? DROP_HEALTH_LARGE : DROP_ARMOR_LARGE );
 	const float upChance = EffectiveDropChance( 0.0f, streakUpgradeChance, momentumTier );
 	if ( upChance > 0.0f && rng.Float() < upChance ) {
-		item = UpgradeDrop( item, allowedAmmoMask );
+		item = UpgradeDrop( item, allowedAmmoMask, allowHealth );
 	}
 	return item;
 }
 
-inline dropItem_t PickBossDrop( random_t &rng, float powerupChance, uint32_t allowedAmmoMask = ~0u ) {
+inline dropItem_t PickBossDrop( random_t &rng, float powerupChance, uint32_t allowedAmmoMask = ~0u, bool allowHealth = true ) {
 	if ( rng.Float() < Probability( powerupChance, 0.35f ) ) {
 		const int pSize = int( sizeof( bossPowerupPool ) / sizeof( bossPowerupPool[ 0 ] ) );
 		return bossPowerupPool[ rng.Int( pSize ) ];
@@ -1575,11 +1598,11 @@ inline dropItem_t PickBossDrop( random_t &rng, float powerupChance, uint32_t all
 	dropItem_t eligible[ 16 ];
 	int count = 0;
 	for ( int i = 0; i < poolSize && count < 16; i++ ) {
-		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask ) ) {
+		if ( DropAllowedForAmmoMask( championDropPool[ i ], allowedAmmoMask, allowHealth ) ) {
 			eligible[ count++ ] = championDropPool[ i ];
 		}
 	}
-	return count > 0 ? eligible[ rng.Int( count ) ] : DROP_HEALTH_LARGE;
+	return count > 0 ? eligible[ rng.Int( count ) ] : ( allowHealth ? DROP_HEALTH_LARGE : DROP_ARMOR_LARGE );
 }
 
 /*

@@ -76,6 +76,44 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   Linux x64 and second-vendor RT GPUs (AMD RDNA 2+ / Intel Arc) remain open
   under RT-07.
 
+## Horde robustness, co-op scoring, and HUD polish (MP-26), 3 December 2026
+
+- **Accurate co-op scoring and end-of-match summary.** Getting killed by a
+  Strogg monster in Horde no longer subtracts `-1` from your score as a
+  suicide, friendly-fire kills under `si_teamDamage 1` penalize the teamkiller
+  instead of awarding a frag, and Horde's end-of-match summary banner now shows
+  the team's actual co-op outcome (`VICTORY - N waves survived` or
+  `DEFEATED - every fighter has fallen`) instead of a free-for-all winner line.
+  Eliminated Horde fighters now also grey out properly on the stock scoreboard.
+- **Unified Wildcards, client-predicted low gravity, and cross-wave Momentum.**
+  All six Wildcard modifiers now read from one authoritative table—giving
+  Pinball Night its full 0.65× gravity, 3× knockback, and 0.85× damage while
+  keeping bosses exempt from Gauntlet Storm—and remote clients now predict
+  Low Gravity and Pinball Night smoothly without rubber-banding. Kill-streak
+  Momentum tiers now carry over across cleared waves, and pausing a match
+  preserves all active wave, boss, stall, and reward timers cleanly.
+- **Smarter drops, split-monster adoption, and spawn/AI hardening.** Drops and
+  the reward magnet now respect fixed loadouts, Vampiric Damage, `si_powerups 0`,
+  and which nearby fighter can actually pick up each item. Crawling torsos
+  split from Failed Transfers now inherit Horde targeting, hit feedback, radar
+  tracking, and end-of-wave cleanup. Boss catalog and jump-pad/teleporter link
+  checks ignore players standing on spots, spawns reject lava/slime hazards,
+  deserter waves end immediately, and dead monster replicas entering PVS snap
+  to their world pose before ragdolling.
+- **Smoother Boss Bar and Tactical Radar.** The Boss Health Bar damage trail
+  drains continuously instead of stepping between hits, the Tactical Radar sweep
+  tracks fast mouse turns cleanly and keeps precision over multi-hour sessions,
+  and bottom-left radar placement (`hud_hordeRadar 3`) leaves clean clearance
+  for its `RADAR XX m` range pill.
+- Evidence: 5/5 native contracts pass (`openq4-horde-director`,
+  `openq4-horde-swarm`, `openq4-horde-snapshot`, `openq4-horde-radar`,
+  `openq4-objective-marker-layout`), `mp_match_polish_contract.py` and
+  `mp_create_server_contract.py` pass, and live Vulkan client smokes on
+  `mp/q4dm1` pass with zero failures across 3-wave client, Wave 6 Gladiator &
+  Heavy Hover Tank Boss + Wildcard, and natural 2-wave client+bot victory runs
+  (with clean rotation to `mp/q4dm2`), with 1280×720 HUD and co-op summary
+  screenshots visually verified.
+
 ## Clean level memory release on disconnect and map changes, 2 December 2026
 
 - **Level assets now unload when returning to the menu.** Disconnecting from a

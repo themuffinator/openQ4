@@ -12078,6 +12078,7 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 	bool useReady = ( gameLocal.serverInfo.GetBool( "si_useReady" ) &&
 		!IsArenaCampaignMatch() && gameLocal.mpGame.GetGameState()->GetMPGameState() == WARMUP );
 	if( gameLocal.gameType == GAME_DM || gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_HORDE ) {
+		rvHordeGameState *horde = GetHordeState();
 		for ( i = 0; i < MAX_CLIENTS; i++ ) {
 			if( i < rankedPlayers.Num() ) {
 				// ranked player
@@ -12089,6 +12090,9 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 					scoreBoard->SetStateInt( "scores_sel_0", i );
 				}
 
+				const bool hordeEliminated = ( horde != NULL && horde->GetMPGameState() == GAMEON &&
+					rankedPlayer->spectating && !rankedPlayer->wantSpectate &&
+					horde->GetLives( rankedPlayer->entityNumber ) <= 0 );
 				scoreBoard->SetStateString ( 
 					va("scores_item_%i", i), 
 					va("%s\t%s\t%s\t%s\t%s\t%i\t%i\t%i\t",
@@ -12100,6 +12104,7 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 					rankedScore,															 			// score
 					GetPlayerTime( rankedPlayer ),														// time
 					playerState[ rankedPlayer->entityNumber ].ping ) );									// ping
+				scoreBoard->SetStateBool( va( "scores_item_%i_greyed", i ), hordeEliminated );
 			} else {
 				scoreBoard->SetStateString ( va("scores_item_%i", i), "" );
 				scoreBoard->SetStateBool( va( "scores_item_%i_greyed", i ), false );
@@ -12123,7 +12128,6 @@ void idMultiplayerGame::UpdateDMScoreboard( idUserInterface *scoreBoard ) {
 					playerState[ unrankedPlayers[ i ]->entityNumber ].ping ) );								// ping
 			} else {
 				scoreBoard->SetStateString ( va("spectator_scores_item_%i", i), "" );
-				scoreBoard->SetStateBool( va( "scores_item_%i_greyed", i ), false );
 			}
 		}
 	} else if( gameLocal.gameType == GAME_TOURNEY ) {
@@ -13871,6 +13875,18 @@ bool idMultiplayerGame::HordeSelectRespawnPoint( idPlayer *player, idVec3 &origi
 
 /*
 ================
+idMultiplayerGame::HordeRegisterAuxiliaryMonster
+================
+*/
+void idMultiplayerGame::HordeRegisterAuxiliaryMonster( idAI *parent, idAI *child ) {
+	rvHordeGameState *horde = GetHordeState();
+	if ( horde != NULL ) {
+		horde->RegisterAuxiliaryMonster( parent, child );
+	}
+}
+
+/*
+================
 idMultiplayerGame::PlayerDeath
 ================
 */
@@ -14005,6 +14021,14 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 					AddTeamScore( killer->team, 1 );
 				}			
 			}
+		} else if ( gameLocal.gameType == GAME_HORDE ) {
+			// Co-op Horde scores come from Strogg kills and wave bonuses;
+			// friendly-fire kills (si_teamDamage 1) penalize the teamkiller
+			// instead of awarding a PvP frag.
+			if ( killer != dead ) {
+				AddPlayerScore( killer, -1 );
+				rvScorePlums::ServerSend( killer, plumOrigin, -1 );
+			}
 		} else {
 			// in tourney mode, we don't award points while in the waiting arena
 			if( gameLocal.gameType != GAME_TOURNEY || ((rvTourneyGameState*)gameState)->GetArena( killer->GetArena() ).GetState() != AS_WARMUP ) {
@@ -14026,8 +14050,9 @@ void idMultiplayerGame::PlayerDeath( idPlayer *dead, idPlayer *killer, int metho
 				AddPlayerTeamScore( killer, ( killer == dead ) ? -1 : 1 );
 			}
 		}
-	} else {
-		// e.g. an environmental death
+	} else if ( gameLocal.gameType != GAME_HORDE ) {
+		// e.g. an environmental death (in Horde, Strogg monster kills also
+		// arrive with killer == NULL and must not subtract a suicide point).
 
 		// flag gametypes subtract points from teamscore, not playerscore
 		if( gameLocal.IsFlagGameType() ) {
@@ -19518,6 +19543,20 @@ void idMultiplayerGame::PublishRetainedSummary( idUserInterface *card, bool &cha
 			if ( result->outcome == MP_MATCH_VIEW_RESULT_FORFEIT ) {
 				detail = common->GetLocalizedString( "#str_41315" );
 			}
+		}
+	} else if ( gameLocal.gameType == GAME_HORDE ) {
+		const rvHordeGameState *horde = GetHordeState();
+		const int outcome = horde != NULL ? horde->GetRunOutcome() : 0;
+		const int outcomeWave = horde != NULL ? horde->GetRunOutcomeWave() : 0;
+		if ( outcome == 1 ) {
+			title = va( common->GetLocalizedString( "#str_41420" ), va( "%d", Max( 1, outcomeWave ) ) );
+			color = TEAM_MARINE;
+		} else if ( outcome == 2 ) {
+			title = common->GetLocalizedString( "#str_41419" );
+			color = TEAM_STROGG;
+		} else if ( rankedPlayers.Num() > 0 && rankedPlayers[ 0 ].First() != NULL ) {
+			title = va( common->GetLocalizedString( "#str_41313" ),
+				MPRetainedPlainText( rankedPlayers[ 0 ].First()->GetUserInfo()->GetString( "ui_name" ), 64, 1 ).c_str() );
 		}
 	} else if ( team ) {
 		if ( GetScoreForTeam( TEAM_MARINE ) == GetScoreForTeam( TEAM_STROGG ) ) {

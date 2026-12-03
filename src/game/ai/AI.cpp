@@ -5687,12 +5687,11 @@ idAI::ReactToPain
 void idAI::ReactToPain ( idEntity* attacker, int damage ) {
 	// openQ4 MP-26: a Horde monster notes who hit it; Horde weighs that when it
 	// next chooses the monster's target
-	if ( hordeTargeting && enemy.ent ) {
-		if ( attacker != NULL && attacker != this && attacker->IsType( idPlayer::GetClassType() ) ) {
-			hordeLastAttacker = attacker;
-			hordeLastAttackTime = gameLocal.time;
+	if ( hordeTargeting ) {
+		SetHordeLastAttacker( attacker );
+		if ( enemy.ent ) {
+			return;
 		}
-		return;
 	}
 	CheckForReplaceEnemy ( attacker );
 }

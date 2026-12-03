@@ -81,18 +81,21 @@ when needed.
   (`g_hordeInterWaveHeal`, capped at max health, skipped under Vampiric Damage)
   and dry machinegun reserves top back up to 40. Consecutive monster kills
   without dying build kill-streak **Momentum** tiers (`g_hordeStreakStep`, up
-  to `g_hordeStreakMaxTier`), awarding extra points per kill, higher drop
-  rates, and a chance for drops to upgrade to a better tier of health, armour,
-  or ammo. Regular drops reflect the killed Strogg's role (ammo, armour, or
-  health), ammo drops only spawn for weapons present on the map or carried by
-  living fighters (plus machinegun ammo, including after Momentum upgrades),
-  Gauntlet melee kills scatter 2–6 armour shards scaled by monster point cost
-  (`g_hordeGauntletShards`), champions drop richer supplies, and defeated
-  bosses can drop timed powerups (`g_hordeBossPowerupChance`). Newly dropped
-  supplies gently glide toward the nearest living fighter with a clear line of
-  sight (`g_hordeRewardMagnet`) so rewards are easy to collect mid-fight. Horde
-  is unranked co-op play (no player rating updates and no PvP end-of-match
-  awards reel).
+  to `g_hordeStreakMaxTier`) that carry over across cleared waves (resetting
+  only on death or when a run ends), awarding extra points per kill, higher
+  drop rates, and a chance for drops to upgrade to a better tier of health,
+  armour, or ammo. Regular drops reflect the killed Strogg's role (ammo,
+  armour, or health), respect active match rules (skipping ammo under
+  fixed-loadout modifiers, health under Vampiric Damage, and boss powerups when
+  `si_powerups 0`), and limit ammo drops to weapons present on the map or
+  carried by living fighters (plus machinegun ammo, including after Momentum
+  upgrades). Gauntlet melee kills scatter 2–6 armour shards scaled by monster
+  point cost (`g_hordeGauntletShards`), champions drop richer supplies, and
+  defeated bosses can drop timed powerups (`g_hordeBossPowerupChance`). Newly
+  dropped supplies gently glide toward the nearest living fighter who can
+  collect them with a clear line of sight (`g_hordeRewardMagnet`) so rewards
+  are easy to grab mid-fight. Horde is unranked co-op play (no player rating
+  updates and no PvP end-of-match awards reel).
 - **Combat, Audio & Modifiers.** Hitmarkers, damage numbers, hit tones, and
   server-side hitscan lag compensation work on Horde monsters just like on
   players, and remote clients hear full monster gunfire, shield loops, pain,
@@ -100,10 +103,13 @@ when needed.
   (`si_vampiricDamage`) and Instagib (`si_instagib`, one-shot regular Strogg
   and heavy hits on champions and bosses) also apply to monsters. Non-weapon
   map pickups respawn more slowly so monster drops matter
-  (`g_hordeItemRespawnScale`), and timed powerups pause their countdown during
-  inter-wave breaks so you do not waste them while waiting for the next wave.
-  The Horde scoreboard tracks every fighter's score and marks eliminated
-  fighters clearly.
+  (`g_hordeItemRespawnScale`), timed powerups pause their countdown during
+  inter-wave breaks so you do not waste them while waiting for the next wave,
+  and pausing a match preserves all active Horde wave, boss, stall, and reward
+  timers cleanly. Dynamically split Strogg (such as a Failed Transfer's crawling
+  torso) inherit Horde targeting, hit feedback, radar tracking, and end-of-wave
+  cleanup. The Horde scoreboard tracks every fighter's score and marks
+  eliminated fighters clearly in both the retained and stock HUDs.
   Built-in **Horde** (`preset horde`) and **Horde Endless** (`preset
   hordeendless`) presets are available from Create Server and the server
   console, and custom `presets/*.cfg` files can set `si_horde*` options.
@@ -171,10 +177,13 @@ when needed.
 - **Themed & Wildcard waves.** Themed waves sometimes send a swarm of light
   Strogg, a melee rush, or a smaller heavy assault. Hosts can also opt into
   bounded **Wildcard Waves** (`g_hordeWildcardChance`, off by default): Clone
-  Army (one Strogg class floods the wave), Glass Cannon (regular Strogg have
-  half health but deal double damage), Low Gravity (0.55x player gravity),
-  Pinball Night (2.25x knockback), Gauntlet Storm (3x Gauntlet damage), and
-  Get Over Here! (monster hits pull fighters toward the attacker).
+  Army (one eligible regular Strogg class floods the wave), Glass Cannon
+  (regular Strogg have 0.45× health but deal 1.75× damage), Low Gravity (0.55×
+  player gravity, client-predicted), Pinball Night (0.65× player gravity, 3×
+  knockback on fighters, and 0.85× regular monster damage), Gauntlet Storm (4×
+  Gauntlet damage and 0.65× non-Gauntlet damage against non-boss Strogg; bosses
+  remain unaffected), and Get Over Here! (0.85× regular monster damage plus a
+  capped pull toward the attacking Strogg on hit).
 - A run lasts `si_hordeWaves` waves (12 by default). `si_hordeWaves 0` is an
   endless run that keeps getting harder until the fighters fall.
 

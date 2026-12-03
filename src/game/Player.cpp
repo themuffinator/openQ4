@@ -18597,14 +18597,11 @@ void idPlayer::LocalClientPredictionThink( void ) {
 
 	UpdateViewAngles();
 
-/*
-// RAVEN BEGIN
-// abahr
-	if( !noclip && !spectating ) {
+	// openQ4 MP-26: keep client prediction gravity in sync with Horde Wildcard
+	// waves (Low Gravity / Pinball Night) so jumps never rubber-band on clients.
+	if ( gameLocal.isMultiplayer && !noclip && !spectating ) {
 		UpdateGravity();
 	}
-// RAVEN END
-*/
 
  	if ( !isLagged ) {
  		// don't allow client to move when lagged
