@@ -2639,4 +2639,8 @@
 	"#str_234121"	"La GPU non supporta il ray tracing Vulkan."
 	"#str_234122"	"Ripristinata la rasterizzazione per la sessione."
 	"#str_234123"	"Non disponibile nella configurazione attuale."
+	"#str_234124"	"Ingresso auto giocatori"
+	"#str_234125"	"Ingresso auto host"
+	"#str_234126"	"Fa entrare automaticamente in partita i giocatori connessi invece di fermarli alla schermata iniziale."
+	"#str_234127"	"Fa entrare automaticamente l'host del server locale in partita quando l'ingresso automatico o forzato è attivo."
 }

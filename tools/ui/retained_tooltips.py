@@ -292,6 +292,8 @@ TOOLTIPS = {
     "create-minplayers": "#str_233910",
     "create-bots": "#str_233911",
     "create-botskill": "#str_233912",
+    "create-autojoin": "#str_234126",
+    "create-ownerautojoin": "#str_234127",
     "create-warmup": "#str_233913",
     "create-ready": "#str_233914",
     "create-readyshare": "#str_233915",

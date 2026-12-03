@@ -176,7 +176,7 @@ def main() -> int:
         if role == server_role:
             cvars.update(net_port=str(args.port), net_serverDedicated='2' if args.dedicated else '0', net_LANServer='1', net_ip='127.0.0.1', si_pure='0',
                          si_maxPlayers='4', si_gameType='DM', si_minPlayers='1', si_warmup='0', si_useReady='0',
-                         si_timeLimit='0', bot_minPlayers='0', g_matchProfile='casual')
+                         si_timeLimit='0', si_autoJoin='0', bot_minPlayers='0', g_matchProfile='casual')
         elif role == 'spectator':
             cvars.update(ui_autoJoin='0', ui_spectate='Spectate')
         command = [str(server_exe if role == server_role else exe)]

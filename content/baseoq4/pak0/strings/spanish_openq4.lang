@@ -2630,4 +2630,8 @@
 	"#str_234121"	"La GPU no admite trazado de rayos Vulkan."
 	"#str_234122"	"Se volvió a rasterización en esta sesión."
 	"#str_234123"	"No disponible en la configuración actual."
+	"#str_234124"	"Autoingreso de jugadores"
+	"#str_234125"	"Autoingreso del anfitrión"
+	"#str_234126"	"Introduce automáticamente en la partida a los jugadores que se conecten en lugar de detenerlos en la pantalla de bienvenida."
+	"#str_234127"	"Introduce automáticamente al anfitrión del servidor local en la partida cuando el autoingreso o el ingreso forzado estén activos."
 }

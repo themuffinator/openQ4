@@ -2630,4 +2630,8 @@
 	"#str_234121"	"Grafická karta nepodporuje Vulkan RT."
 	"#str_234122"	"Přepnuto na rasterizaci pro tuto relaci."
 	"#str_234123"	"Nedostupné v aktuální konfiguraci."
+	"#str_234124"	"Automatické připojení hráčů"
+	"#str_234125"	"Autopřipojení hostitele"
+	"#str_234126"	"Automaticky zapojí připojující se hráče do zápasu místo zastavení na úvodní obrazovce."
+	"#str_234127"	"Automaticky zapojí hostitele lokálního serveru do zápasu, pokud je aktivní automatické nebo vynucené připojení."
 }

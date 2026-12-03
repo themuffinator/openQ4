@@ -130,6 +130,10 @@
   "create.bots.modified": {"type": "boolean", "initial": false},
   "create.botskill": {"type": "number", "initial": 1},
   "create.botskill.modified": {"type": "boolean", "initial": false},
+  "create.autojoin": {"type": "boolean", "initial": false},
+  "create.autojoin.modified": {"type": "boolean", "initial": false},
+  "create.ownerautojoin": {"type": "boolean", "initial": false},
+  "create.ownerautojoin.modified": {"type": "boolean", "initial": false},
   "create.shuffle": {"type": "boolean", "initial": false},
   "create.shuffle.modified": {"type": "boolean", "initial": false},
   "create.overtime": {"type": "number", "initial": 0},
@@ -482,6 +486,16 @@
    "operation": "session.menuValue",
    "input": "number",
    "arguments": {"command": "createBotSkill", "value": {"input": "value"}}
+  },
+  "createAutoJoin": {
+   "operation": "session.menuValue",
+   "input": "boolean",
+   "arguments": {"command": "createAutoJoin", "value": {"input": "value"}}
+  },
+  "createOwnerAutoJoin": {
+   "operation": "session.menuValue",
+   "input": "boolean",
+   "arguments": {"command": "createOwnerAutoJoin", "value": {"input": "value"}}
   },
   "createShuffle": {
    "operation": "session.menuValue",
@@ -1911,6 +1925,40 @@
      {"op": "setState", "values": {"create.revert": "botskill"}},
      {"op": "action", "action": "createRevert"},
      {"op": "focus", "control": "create-botskill"}
+    ]
+   }
+  ],
+  "revert.create-autojoin": [
+   {
+    "op": "if",
+    "condition": {"state": "create.autojoin.modified"},
+    "then": [
+     {"op": "setState", "values": {"create.revert": "autojoin"}},
+     {"op": "action", "action": "createRevert"},
+     {"op": "focus", "control": "create-autojoin"}
+    ]
+   }
+  ],
+  "revert.create-ownerautojoin": [
+   {
+    "op": "if",
+    "condition": {
+     "op": "&&",
+     "args": [
+      {
+       "op": "&&",
+       "args": [
+        {"op": "!", "args": [{"state": "create.dedicated"}]},
+        {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]}
+       ]
+      },
+      {"state": "create.ownerautojoin.modified"}
+     ]
+    },
+    "then": [
+     {"op": "setState", "values": {"create.revert": "ownerautojoin"}},
+     {"op": "action", "action": "createRevert"},
+     {"op": "focus", "control": "create-ownerautojoin"}
     ]
    }
   ],
@@ -15021,6 +15069,42 @@
    "value": {"state": "create.botskill.modified"}
   },
   {
+   "id": "create-autojoin_reset.display",
+   "node": "create-autojoin_reset",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "create.autojoin.modified"}, "block", "none"]}
+  },
+  {
+   "id": "create-autojoin_reset.enabled",
+   "node": "create-autojoin_reset",
+   "property": "enabled",
+   "value": {"state": "create.autojoin.modified"}
+  },
+  {
+   "id": "create-ownerautojoin_reset.display",
+   "node": "create-ownerautojoin_reset",
+   "property": "display",
+   "value": {"op": "select", "args": [{"state": "create.ownerautojoin.modified"}, "block", "none"]}
+  },
+  {
+   "id": "create-ownerautojoin_reset.enabled",
+   "node": "create-ownerautojoin_reset",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!", "args": [{"state": "create.dedicated"}]},
+       {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]}
+      ]
+     },
+     {"state": "create.ownerautojoin.modified"}
+    ]
+   }
+  },
+  {
    "id": "create-shuffle_reset.display",
    "node": "create-shuffle_reset",
    "property": "display",
@@ -17912,6 +17996,56 @@
    }
   },
   {
+   "id": "create-ownerautojoin.enabled",
+   "node": "create-ownerautojoin",
+   "property": "enabled",
+   "value": {
+    "op": "&&",
+    "args": [
+     {"op": "!", "args": [{"state": "create.dedicated"}]},
+     {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]}
+    ]
+   }
+  },
+  {
+   "id": "create-ownerautojoin.opacity",
+   "node": "create-ownerautojoin",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!", "args": [{"state": "create.dedicated"}]},
+       {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]}
+      ]
+     },
+     1,
+     0.38
+    ]
+   }
+  },
+  {
+   "id": "create-ownerautojoin_reset.opacity",
+   "node": "create-ownerautojoin_reset",
+   "property": "opacity",
+   "value": {
+    "op": "select",
+    "args": [
+     {
+      "op": "&&",
+      "args": [
+       {"op": "!", "args": [{"state": "create.dedicated"}]},
+       {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]}
+      ]
+     },
+     1,
+     0.38
+    ]
+   }
+  },
+  {
    "id": "create-spectatorchat.enabled",
    "node": "create-spectatorchat",
    "property": "enabled",
@@ -18357,6 +18491,18 @@
   {
    "id": "create-botskill_marked.tab",
    "node": "create-botskill_marked",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "create.tab"}, 0]}, "block", "none"]}
+  },
+  {
+   "id": "create-autojoin_marked.tab",
+   "node": "create-autojoin_marked",
+   "property": "display",
+   "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "create.tab"}, 0]}, "block", "none"]}
+  },
+  {
+   "id": "create-ownerautojoin_marked.tab",
+   "node": "create-ownerautojoin_marked",
    "property": "display",
    "value": {"op": "select", "args": [{"op": "==", "args": [{"state": "create.tab"}, 0]}, "block", "none"]}
   },
@@ -34634,6 +34780,916 @@
   {
    "id": "text.create-botskill_reset-focus.top",
    "node": "create-botskill_reset-focus",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 16]}, 2]},
+           10.0
+          ]
+         }
+        ]
+       },
+       14.5
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 16]}, 2]},
+       10.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-head.width",
+   "node": "create-autojoin-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-head.height",
+   "node": "create-autojoin-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin.height",
+   "node": "create-autojoin",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-focus.height",
+   "node": "create-autojoin-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-box.left",
+   "node": "create-autojoin-box",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-box.top",
+   "node": "create-autojoin-box",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-checked.left",
+   "node": "create-autojoin-checked",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin-checked.top",
+   "node": "create-autojoin-checked",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin_marked.height",
+   "node": "create-autojoin_marked",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin_reset.height",
+   "node": "create-autojoin_reset",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin_reset-arrow.top",
+   "node": "create-autojoin_reset-arrow",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 12]}, 2]},
+           12.0
+          ]
+         }
+        ]
+       },
+       17.4
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 12]}, 2]},
+       12.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-autojoin_reset-focus.top",
+   "node": "create-autojoin_reset-focus",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 16]}, 2]},
+           10.0
+          ]
+         }
+        ]
+       },
+       14.5
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 16]}, 2]},
+       10.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-head.width",
+   "node": "create-ownerautojoin-head",
+   "property": "width",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}]
+       },
+       349.45
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 532.5, 241.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-head.height",
+   "node": "create-ownerautojoin-head",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin.height",
+   "node": "create-ownerautojoin",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-focus.height",
+   "node": "create-ownerautojoin-focus",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-box.left",
+   "node": "create-ownerautojoin-box",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-box.top",
+   "node": "create-ownerautojoin-box",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-checked.left",
+   "node": "create-ownerautojoin-checked",
+   "property": "left",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [1.45, {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}]
+       },
+       391.5
+      ]
+     },
+     {"op": "select", "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, 21, 270.0]}
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin-checked.top",
+   "node": "create-ownerautojoin-checked",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [
+             {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+             {"op": "*", "args": [9.0, {"state": "view.text"}]}
+            ]
+           },
+           11.0
+          ]
+         }
+        ]
+       },
+       15.95
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [
+         {"op": "+", "args": [-7.0, {"op": "*", "args": [18.0, {"state": "view.text"}]}]},
+         {"op": "*", "args": [9.0, {"state": "view.text"}]}
+        ]
+       },
+       11.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin_marked.height",
+   "node": "create-ownerautojoin_marked",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {
+            "op": "+",
+            "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+           },
+           36.0
+          ]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "+",
+        "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}]
+       },
+       36.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin_reset.height",
+   "node": "create-ownerautojoin_reset",
+   "property": "height",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+         }
+        ]
+       },
+       52.2
+      ]
+     },
+     {
+      "op": "select",
+      "args": [{"op": ">", "args": [{"state": "view.text"}, 1]}, {"op": "*", "args": [18.0, {"state": "view.text"}]}, 36.0]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin_reset-arrow.top",
+   "node": "create-ownerautojoin_reset-arrow",
+   "property": "top",
+   "value": {
+    "op": "select",
+    "args": [
+     {"op": "<", "args": [{"state": "view.aspect"}, 0.76]},
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {
+        "op": "*",
+        "args": [
+         1.45,
+         {
+          "op": "select",
+          "args": [
+           {"op": ">", "args": [{"state": "view.text"}, 1]},
+           {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 12]}, 2]},
+           12.0
+          ]
+         }
+        ]
+       },
+       17.4
+      ]
+     },
+     {
+      "op": "select",
+      "args": [
+       {"op": ">", "args": [{"state": "view.text"}, 1]},
+       {"op": "/", "args": [{"op": "-", "args": [{"op": "*", "args": [18.0, {"state": "view.text"}]}, 12]}, 2]},
+       12.0
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "text.create-ownerautojoin_reset-focus.top",
+   "node": "create-ownerautojoin_reset-focus",
    "property": "top",
    "value": {
     "op": "select",
@@ -83391,6 +84447,210 @@
    "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
   },
   {
+   "id": "tall.create-autojoin_marked.width",
+   "node": "create-autojoin_marked",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-autojoin.width",
+   "node": "create-autojoin",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-autojoin-focus.width",
+   "node": "create-autojoin-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-autojoin-head.left",
+   "node": "create-autojoin-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-autojoin-label.font-size",
+   "node": "create-autojoin-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-autojoin-label.line-height",
+   "node": "create-autojoin-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-autojoin-box.width",
+   "node": "create-autojoin-box",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-autojoin-box.height",
+   "node": "create-autojoin-box",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-autojoin-checked.width",
+   "node": "create-autojoin-checked",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-autojoin-checked.height",
+   "node": "create-autojoin-checked",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-autojoin_reset.left",
+   "node": "create-autojoin_reset",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-autojoin_reset.width",
+   "node": "create-autojoin_reset",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-autojoin_reset-focus.width",
+   "node": "create-autojoin_reset-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-autojoin_reset-focus.height",
+   "node": "create-autojoin_reset-focus",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-autojoin_reset-arrow.left",
+   "node": "create-autojoin_reset-arrow",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 1.45, 1]}
+  },
+  {
+   "id": "tall.create-autojoin_reset-arrow.width",
+   "node": "create-autojoin_reset-arrow",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
+  },
+  {
+   "id": "tall.create-autojoin_reset-arrow.height",
+   "node": "create-autojoin_reset-arrow",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_marked.width",
+   "node": "create-ownerautojoin_marked",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-ownerautojoin.width",
+   "node": "create-ownerautojoin",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 819.975, 565.5]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-focus.width",
+   "node": "create-ownerautojoin-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-head.left",
+   "node": "create-ownerautojoin-head",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 30.45, 21]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-label.font-size",
+   "node": "create-ownerautojoin-label",
+   "property": "font-size",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-label.line-height",
+   "node": "create-ownerautojoin-label",
+   "property": "line-height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 18.85, 13.0]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-box.width",
+   "node": "create-ownerautojoin-box",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-box.height",
+   "node": "create-ownerautojoin-box",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-checked.width",
+   "node": "create-ownerautojoin-checked",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-ownerautojoin-checked.height",
+   "node": "create-ownerautojoin-checked",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 20.3, 14]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset.left",
+   "node": "create-ownerautojoin_reset",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 5.8, 4]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset.width",
+   "node": "create-ownerautojoin_reset",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset-focus.width",
+   "node": "create-ownerautojoin_reset-focus",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset-focus.height",
+   "node": "create-ownerautojoin_reset-focus",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 23.2, 16]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset-arrow.left",
+   "node": "create-ownerautojoin_reset-arrow",
+   "property": "left",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 1.45, 1]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset-arrow.width",
+   "node": "create-ownerautojoin_reset-arrow",
+   "property": "width",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
+  },
+  {
+   "id": "tall.create-ownerautojoin_reset-arrow.height",
+   "node": "create-ownerautojoin_reset-arrow",
+   "property": "height",
+   "value": {"op": "select", "args": [{"op": "<", "args": [{"state": "view.aspect"}, 0.76]}, 17.4, 12]}
+  },
+  {
    "id": "tall.head-start.width",
    "node": "head-start",
    "property": "width",
@@ -111160,6 +112420,508 @@
     },
     {
      "node": "create-botskill_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-autojoin-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-autojoin-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-autojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-autojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-autojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-autojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-autojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-autojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-autojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-autojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-autojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin_reset.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-autojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.85}},
+      {"atMs": 300, "value": {"type": "number", "value": 0.85}}
+     ]
+    },
+    {
+     "node": "create-autojoin_reset-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin_reset.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-autojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.55}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.55}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin_reset.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-autojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin_reset.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-autojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-autojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-autojoin_reset.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-autojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.4}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0.4}}
+     ]
+    },
+    {
+     "node": "create-autojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-ownerautojoin-wash",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    },
+    {
+     "node": "create-ownerautojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}},
+      {"atMs": 300, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.6}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.6}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 1]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "color", "value": [1, 1, 1, 1]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-wash",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin-label",
+     "property": "color",
+     "keys": [
+      {"atMs": 0, "value": {"type": "color", "value": [1, 1, 1, 0.85]}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "color", "value": [1, 1, 1, 0.85]}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin_reset.default",
+   "durationMs": 300,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.85}},
+      {"atMs": 300, "value": {"type": "number", "value": 0.85}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin_reset-focus",
+     "property": "opacity",
+     "keys": [{"atMs": 0, "value": {"type": "number", "value": 0}}, {"atMs": 300, "value": {"type": "number", "value": 0}}]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin_reset.hover",
+   "durationMs": 1,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.55}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 1, "value": {"type": "number", "value": 0.55}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin_reset.focus",
+   "durationMs": 80,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 80, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin_reset.pressed",
+   "durationMs": 60,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin_reset-focus",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 1}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 60, "value": {"type": "number", "value": 1}}
+     ]
+    }
+   ]
+  },
+  {
+   "id": "create-ownerautojoin_reset.disabled",
+   "durationMs": 150,
+   "tracks": [
+    {
+     "node": "create-ownerautojoin_reset-arrow",
+     "property": "opacity",
+     "keys": [
+      {"atMs": 0, "value": {"type": "number", "value": 0.4}, "easing": [0.16, 1, 0.3, 1]},
+      {"atMs": 150, "value": {"type": "number", "value": 0.4}}
+     ]
+    },
+    {
+     "node": "create-ownerautojoin_reset-focus",
      "property": "opacity",
      "keys": [
       {"atMs": 0, "value": {"type": "number", "value": 0}, "easing": [0.16, 1, 0.3, 1]},
@@ -171425,6 +173187,684 @@
               "disabled": "create-botskill_reset.disabled"
              },
              "navigation": {"left": "create-botskill_reset", "right": "create-botskill"},
+             "tooltip": "#str_233996"
+            }
+           }
+          ]
+         },
+         {
+          "id": "create-autojoin_marked",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "block"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-autojoin",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "block"},
+             "width": {"type": "length", "value": 565.5, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 1},
+             "flex-shrink": {"type": "number", "value": 0}
+            },
+            "children": [
+             {
+              "id": "create-autojoin-plate",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "plate",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin-wash",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"},
+               "opacity": {"type": "number", "value": 0}
+              },
+              "paths": [
+               {
+                "id": "wash",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {
+                 "type": "linear",
+                 "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                 "to": [{"fraction": 1}, {"fraction": 0.0}],
+                 "stops": [
+                  {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                  {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                 ]
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin-focus",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 4, "unit": "dp"},
+               "height": {"type": "length", "value": 36.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0}
+              },
+              "paths": [
+               {
+                "id": "rail",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin-head",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 21, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 241.0, "unit": "dp"},
+               "height": {"type": "length", "value": 36.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "flex"},
+               "flex-direction": {"type": "keyword", "value": "row"},
+               "align-items": {"type": "keyword", "value": "center"}
+              },
+              "children": [
+               {
+                "id": "create-autojoin-label",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_234124"},
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "flex-shrink": {"type": "number", "value": 1},
+                 "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                 "font-family": {"type": "font", "value": "lowpixel"},
+                 "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                 "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                 "white-space": {"type": "keyword", "value": "normal"},
+                 "overflow": {"type": "keyword", "value": "hidden"}
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin-box",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 270.0, "unit": "dp"},
+               "top": {"type": "length", "value": 11.0, "unit": "dp"},
+               "width": {"type": "length", "value": 14, "unit": "dp"},
+               "height": {"type": "length", "value": 14, "unit": "dp"}
+              },
+              "paths": [
+               {
+                "id": "box",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.053571}, {"fraction": 0.053571}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.053571}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.946429}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.053571}, {"fraction": 0.946429}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                 "widthDp": 1.5,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin-checked",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 270.0, "unit": "dp"},
+               "top": {"type": "length", "value": 11.0, "unit": "dp"},
+               "width": {"type": "length", "value": 14, "unit": "dp"},
+               "height": {"type": "length", "value": 14, "unit": "dp"},
+               "display": {"type": "keyword", "value": "none"}
+              },
+              "children": [
+               {
+                "id": "create-autojoin-mark",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "mark",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[{"fraction": 0.25}, {"fraction": 0.25}]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.25}]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.75}]]},
+                   {"id": "p3", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.75}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                 }
+                ]
+               }
+              ]
+             }
+            ],
+            "control": {
+             "role": "toggle",
+             "label": "#str_234124",
+             "action": "createAutoJoin",
+             "value": {"state": "create.autojoin"},
+             "states": {
+              "default": "create-autojoin.default",
+              "hover": "create-autojoin.hover",
+              "focus": "create-autojoin.focus",
+              "pressed": "create-autojoin.pressed",
+              "disabled": "create-autojoin.disabled"
+             },
+             "parts": {"checked": "create-autojoin-checked"},
+             "tooltip": "#str_234126"
+            }
+           },
+           {
+            "id": "create-autojoin_reset",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 4, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 16, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "none"},
+             "opacity": {"type": "number", "value": 1}
+            },
+            "children": [
+             {
+              "id": "create-autojoin_reset-focus",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 10.0, "unit": "dp"},
+               "width": {"type": "length", "value": 16, "unit": "dp"},
+               "height": {"type": "length", "value": 16, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "focus",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.18]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-autojoin_reset-arrow",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 1, "unit": "dp"},
+               "top": {"type": "length", "value": 12.0, "unit": "dp"},
+               "width": {"type": "length", "value": 12, "unit": "dp"},
+               "height": {"type": "length", "value": 12, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0.85},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "head",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.333333}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.333333}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.333333}, {"fraction": 0.666667}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               },
+               {
+                "id": "tail",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.333333}, {"fraction": 0.333333}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.333333}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.916667}, {"fraction": 0.5}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.916667}, {"fraction": 0.75}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.916667}]]},
+                 {"id": "p5", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.916667}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+                 "widthDp": 1.5,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             }
+            ],
+            "control": {
+             "role": "button",
+             "label": "#str_233995",
+             "event": "revert.create-autojoin",
+             "states": {
+              "default": "create-autojoin_reset.default",
+              "hover": "create-autojoin_reset.hover",
+              "focus": "create-autojoin_reset.focus",
+              "pressed": "create-autojoin_reset.pressed",
+              "disabled": "create-autojoin_reset.disabled"
+             },
+             "navigation": {"left": "create-autojoin_reset", "right": "create-autojoin"},
+             "tooltip": "#str_233996"
+            }
+           }
+          ]
+         },
+         {
+          "id": "create-ownerautojoin_marked",
+          "type": "group",
+          "properties": {
+           "position": {"type": "keyword", "value": "relative"},
+           "display": {"type": "keyword", "value": "block"},
+           "width": {"type": "length", "value": 565.5, "unit": "dp"},
+           "height": {"type": "length", "value": 36.0, "unit": "dp"},
+           "flex-shrink": {"type": "number", "value": 0}
+          },
+          "children": [
+           {
+            "id": "create-ownerautojoin",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "relative"},
+             "display": {"type": "keyword", "value": "block"},
+             "width": {"type": "length", "value": 565.5, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "opacity": {"type": "number", "value": 1},
+             "flex-shrink": {"type": "number", "value": 0}
+            },
+            "children": [
+             {
+              "id": "create-ownerautojoin-plate",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"}
+              },
+              "paths": [
+               {
+                "id": "plate",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.12]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.32]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin-wash",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 100, "unit": "%"},
+               "height": {"type": "length", "value": 100, "unit": "%"},
+               "opacity": {"type": "number", "value": 0}
+              },
+              "paths": [
+               {
+                "id": "wash",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.01061}, {"fraction": 0.027778}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.027778}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.972222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.972222}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.194444}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {
+                 "type": "linear",
+                 "from": [{"fraction": 0.0}, {"fraction": 0.0}],
+                 "to": [{"fraction": 1}, {"fraction": 0.0}],
+                 "stops": [
+                  {"at": 0, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.45]}},
+                  {"at": 1, "color": {"type": "color", "value": [0.5451, 0.5882, 0.2941, 0.1]}}
+                 ]
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin-focus",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 4, "unit": "dp"},
+               "height": {"type": "length", "value": 36.0, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0}
+              },
+              "paths": [
+               {
+                "id": "rail",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.19444444444444445}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.027777777777777776}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1.5}, {"fraction": 0.9722222222222222}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 0.9722222222222222}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin-head",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 21, "unit": "dp"},
+               "top": {"type": "length", "value": 0, "unit": "dp"},
+               "width": {"type": "length", "value": 241.0, "unit": "dp"},
+               "height": {"type": "length", "value": 36.0, "unit": "dp"},
+               "display": {"type": "keyword", "value": "flex"},
+               "flex-direction": {"type": "keyword", "value": "row"},
+               "align-items": {"type": "keyword", "value": "center"}
+              },
+              "children": [
+               {
+                "id": "create-ownerautojoin-label",
+                "type": "text",
+                "properties": {
+                 "text": {"type": "text", "value": "#str_234125"},
+                 "position": {"type": "keyword", "value": "relative"},
+                 "display": {"type": "keyword", "value": "block"},
+                 "flex-shrink": {"type": "number", "value": 1},
+                 "min-width": {"type": "length", "value": 0, "unit": "dp"},
+                 "font-family": {"type": "font", "value": "lowpixel"},
+                 "font-size": {"type": "length", "value": 14, "unit": "dp"},
+                 "line-height": {"type": "length", "value": 13.0, "unit": "dp"},
+                 "color": {"type": "color", "value": [1, 1, 1, 0.85]},
+                 "white-space": {"type": "keyword", "value": "normal"},
+                 "overflow": {"type": "keyword", "value": "hidden"}
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin-box",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 270.0, "unit": "dp"},
+               "top": {"type": "length", "value": 11.0, "unit": "dp"},
+               "width": {"type": "length", "value": 14, "unit": "dp"},
+               "height": {"type": "length", "value": 14, "unit": "dp"}
+              },
+              "paths": [
+               {
+                "id": "box",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.053571}, {"fraction": 0.053571}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.053571}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.946429}, {"fraction": 0.946429}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.053571}, {"fraction": 0.946429}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}},
+                 "widthDp": 1.5,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin-checked",
+              "type": "group",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 270.0, "unit": "dp"},
+               "top": {"type": "length", "value": 11.0, "unit": "dp"},
+               "width": {"type": "length", "value": 14, "unit": "dp"},
+               "height": {"type": "length", "value": 14, "unit": "dp"},
+               "display": {"type": "keyword", "value": "none"}
+              },
+              "children": [
+               {
+                "id": "create-ownerautojoin-mark",
+                "type": "vector",
+                "properties": {
+                 "position": {"type": "keyword", "value": "absolute"},
+                 "left": {"type": "length", "value": 0, "unit": "dp"},
+                 "top": {"type": "length", "value": 0, "unit": "dp"},
+                 "width": {"type": "length", "value": 100, "unit": "%"},
+                 "height": {"type": "length", "value": 100, "unit": "%"}
+                },
+                "paths": [
+                 {
+                  "id": "mark",
+                  "commands": [
+                   {"id": "p0", "op": "move", "points": [[{"fraction": 0.25}, {"fraction": 0.25}]]},
+                   {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.25}]]},
+                   {"id": "p2", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.75}]]},
+                   {"id": "p3", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.75}]]},
+                   {"id": "close", "op": "close"}
+                  ],
+                  "fill": {"type": "solid", "color": {"type": "color", "value": [1.0, 0.7451, 0.1373, 1.0]}}
+                 }
+                ]
+               }
+              ]
+             }
+            ],
+            "control": {
+             "role": "toggle",
+             "label": "#str_234125",
+             "action": "createOwnerAutoJoin",
+             "value": {"state": "create.ownerautojoin"},
+             "states": {
+              "default": "create-ownerautojoin.default",
+              "hover": "create-ownerautojoin.hover",
+              "focus": "create-ownerautojoin.focus",
+              "pressed": "create-ownerautojoin.pressed",
+              "disabled": "create-ownerautojoin.disabled"
+             },
+             "parts": {"checked": "create-ownerautojoin-checked"},
+             "tooltip": "#str_234127"
+            }
+           },
+           {
+            "id": "create-ownerautojoin_reset",
+            "type": "group",
+            "properties": {
+             "position": {"type": "keyword", "value": "absolute"},
+             "left": {"type": "length", "value": 4, "unit": "dp"},
+             "top": {"type": "length", "value": 0, "unit": "dp"},
+             "width": {"type": "length", "value": 16, "unit": "dp"},
+             "height": {"type": "length", "value": 36.0, "unit": "dp"},
+             "display": {"type": "keyword", "value": "none"},
+             "opacity": {"type": "number", "value": 1}
+            },
+            "children": [
+             {
+              "id": "create-ownerautojoin_reset-focus",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 0, "unit": "dp"},
+               "top": {"type": "length", "value": 10.0, "unit": "dp"},
+               "width": {"type": "length", "value": 16, "unit": "dp"},
+               "height": {"type": "length", "value": 16, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "focus",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.0}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 1}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 1}, {"fraction": 1}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.0}, {"fraction": 1}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 0.18]}},
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+                 "widthDp": 1,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             },
+             {
+              "id": "create-ownerautojoin_reset-arrow",
+              "type": "vector",
+              "properties": {
+               "position": {"type": "keyword", "value": "absolute"},
+               "left": {"type": "length", "value": 1, "unit": "dp"},
+               "top": {"type": "length", "value": 12.0, "unit": "dp"},
+               "width": {"type": "length", "value": 12, "unit": "dp"},
+               "height": {"type": "length", "value": 12, "unit": "dp"},
+               "opacity": {"type": "number", "value": 0.85},
+               "pointer-events": {"type": "keyword", "value": "none"}
+              },
+              "paths": [
+               {
+                "id": "head",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.0}, {"fraction": 0.333333}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.333333}, {"fraction": 0.0}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.333333}, {"fraction": 0.666667}]]},
+                 {"id": "close", "op": "close"}
+                ],
+                "fill": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}}
+               },
+               {
+                "id": "tail",
+                "commands": [
+                 {"id": "p0", "op": "move", "points": [[{"fraction": 0.333333}, {"fraction": 0.333333}]]},
+                 {"id": "p1", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.333333}]]},
+                 {"id": "p2", "op": "line", "points": [[{"fraction": 0.916667}, {"fraction": 0.5}]]},
+                 {"id": "p3", "op": "line", "points": [[{"fraction": 0.916667}, {"fraction": 0.75}]]},
+                 {"id": "p4", "op": "line", "points": [[{"fraction": 0.75}, {"fraction": 0.916667}]]},
+                 {"id": "p5", "op": "line", "points": [[{"fraction": 0.25}, {"fraction": 0.916667}]]}
+                ],
+                "stroke": {
+                 "paint": {"type": "solid", "color": {"type": "color", "value": [0.8902, 0.5373, 0.0, 1.0]}},
+                 "widthDp": 1.5,
+                 "minimumPixels": 1,
+                 "join": "miter",
+                 "cap": "butt"
+                }
+               }
+              ]
+             }
+            ],
+            "control": {
+             "role": "button",
+             "label": "#str_233995",
+             "event": "revert.create-ownerautojoin",
+             "states": {
+              "default": "create-ownerautojoin_reset.default",
+              "hover": "create-ownerautojoin_reset.hover",
+              "focus": "create-ownerautojoin_reset.focus",
+              "pressed": "create-ownerautojoin_reset.pressed",
+              "disabled": "create-ownerautojoin_reset.disabled"
+             },
+             "navigation": {"left": "create-ownerautojoin_reset", "right": "create-ownerautojoin"},
              "tooltip": "#str_233996"
             }
            }

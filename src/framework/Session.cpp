@@ -11694,7 +11694,7 @@ void Session_DeclareMultiplayerMenuGameCVars( void ) {
 		{ "si_itemTimers",			"1",	CVAR_INTEGER | CVAR_SERVERINFO },
 		{ "si_timeouts",			"0",	CVAR_INTEGER | CVAR_SERVERINFO },
 		{ "si_spectatorLock",		"0",	CVAR_INTEGER | CVAR_SERVERINFO },
-		{ "si_autoJoin",			"0",	CVAR_BOOL | CVAR_SERVERINFO },
+		{ "si_autoJoin",			"1",	CVAR_BOOL | CVAR_SERVERINFO },
 		{ "si_ownerAutoJoin",		"1",	CVAR_BOOL | CVAR_SERVERINFO },
 		{ "si_overtime",			"120",	CVAR_INTEGER | CVAR_SERVERINFO },
 		{ "si_mercyLimit",			"0",	CVAR_INTEGER | CVAR_SERVERINFO },

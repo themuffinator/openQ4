@@ -7119,6 +7119,8 @@ static const retainedCreateSetting_t RETAINED_CREATE_SETTINGS[] = {
 	{ "createBuying",		"buying",		"si_isBuyingEnabled",		0, 2,	false },	// Session_RetainedCreateValue
 	{ "createBots",			"bots",			"bot_minPlayers",			0, 16,	false },
 	{ "createBotSkill",		"botskill",		"bot_skill",				1, 5,	false },
+	{ "createAutoJoin",		"autojoin",		"si_autoJoin",				0, 1,	true },
+	{ "createOwnerAutoJoin",	"ownerautojoin",	"si_ownerAutoJoin",			0, 1,	true },
 	// openQ4's match rules, on the advanced dialog's MATCH and RULES tabs.
 	{ "createShuffle",		"shuffle",		"si_shuffle",				0, 1,	true },
 	{ "createOvertime",		"overtime",		"si_overtime",				0, 999,	false },
@@ -10616,6 +10618,8 @@ static int Session_RetainedCreateDefaultValue( const retainedCreateSetting_t &se
 		{ "warmup",			1 },
 		{ "voice",			1 },
 		{ "botskill",		3 },
+		{ "autojoin",		1 },
+		{ "ownerautojoin",	1 },
 		{ "overtime",		120 },
 		{ "roundlimit",		8 },
 		{ "grapple",		1 },
@@ -13377,9 +13381,13 @@ bool idSessionLocal::BeginRetainedLoadingHold() {
 #else
 	ClearRetainedLoadingHold();
 	// ExecuteMapChange asks just before it marks the map spawned.
+	const bool serverAutoJoin = mapSpawnData.serverInfo.GetBool( "si_autoJoin", "0" ) ||
+		!mapSpawnData.serverInfo.GetBool( "si_spectators", "1" );
+	const bool localAutoJoin = cvarSystem->GetCVarBool( "ui_autoJoin" ) ||
+		( serverAutoJoin && ( !idAsyncNetwork::server.IsActive() || mapSpawnData.serverInfo.GetBool( "si_ownerAutoJoin", "1" ) ) );
 	if ( !retainedLoadingActive || guiLoading == NULL || !IsMultiplayer() || readDemo != NULL ||
-			idAsyncNetwork::multiViewDemo.IsPlaying() || cvarSystem->GetCVarBool( "ui_autoJoin" ) ||
-			cvarSystem->GetCVarBool( "ui_joined" ) || cvarSystem->GetCVarBool( "si_autoJoin" ) ||
+			idAsyncNetwork::multiViewDemo.IsPlaying() || localAutoJoin ||
+			cvarSystem->GetCVarBool( "ui_joined" ) ||
 			!Session_RetainedMultiplayerEnabled( true ) || retainedStock.FindIndex( RETAINED_MP_WELCOME_GUI ) >= 0 ||
 			Session_ModSuppliesFile( "guis/mpmain.gui" ) ) {
 		return false;

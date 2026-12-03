@@ -2630,4 +2630,8 @@
 	"#str_234121"	"GPU, Vulkan ışın izlemeyi desteklemiyor."
 	"#str_234122"	"Bu oturumda rasterleştirmeye dönüldü."
 	"#str_234123"	"Mevcut grafik yapılandırmasında kullanılamaz."
+	"#str_234124"	"Oyuncu otomatik katılımı"
+	"#str_234125"	"Sunucu sahibi oto katılımı"
+	"#str_234126"	"Bağlanan oyuncuları karşılama ekranında bekletmeden otomatik olarak maça sokar."
+	"#str_234127"	"Sunucu otomatik katılımı veya zorunlu katılım etkinken yerel sunucu sahibini de otomatik olarak maça sokar."
 }

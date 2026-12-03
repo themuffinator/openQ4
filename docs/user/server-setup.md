@@ -370,6 +370,7 @@ it, for example `connect [2001:db8::1]:28004`. Every address form is under
 | `si_ruleset` | `1` plays the [Classic ruleset](classic-ruleset.md), inspired by Quake 2; `0` is Quake 4's (**Ruleset**). It takes effect when the map next loads or restarts (`serverMapRestart`). **New in 0.15.0** |
 | `si_classicGrapple` | Under the Classic ruleset, where the grappling hook works: `0` nowhere, `1` flag modes (default), `2` every mode (**Grappling Hook**). **New in 0.15.0** |
 | `si_warmup` | Whether matches start with a warmup |
+| `si_autoJoin`, `si_ownerAutoJoin` | `si_autoJoin 1` (default) automatically joins connecting players into active play instead of stopping at the welcome screen (**Auto-Join Players** on **Start Server → Match**). `si_ownerAutoJoin 1` (default) applies the same behavior to the listen server host (**Host Auto-Join**). **After 0.15.0** |
 | `si_isBuyingEnabled`, `si_buyingRules` | Buying on (`1`) and its rules: `0` Quake 4, `1` The Awakening (**New in 0.15.0**; see [Buying](buying.md)) |
 | `si_instagib` | `1` plays any game type as [Instagib](#instagib): railguns only, and one hit kills (**New in 0.15.0**) |
 | `si_quadHog`, `si_vampiric`, `si_weaponsFrenzy`, `si_weaponArena`, `si_powerups` | The other [modifiers](#modifiers-and-presets) (**New in 0.15.0**) |

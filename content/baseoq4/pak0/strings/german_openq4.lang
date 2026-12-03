@@ -2630,4 +2630,8 @@
 	"#str_234121"	"GPU ohne Vulkan-Raytracing-Unterstützung."
 	"#str_234122"	"Für diese Sitzung auf Rasterung zurück."
 	"#str_234123"	"In dieser Grafikkonfiguration nicht verfügbar."
+	"#str_234124"	"Spieler automatisch beitreten"
+	"#str_234125"	"Host automatisch beitreten"
+	"#str_234126"	"Lässt verbindende Spieler automatisch ins Match einsteigen, statt im Willkommensbildschirm zu warten."
+	"#str_234127"	"Lässt den Listen-Server-Host automatisch ins Match einsteigen, wenn Server-Autobeitritt oder Zwangsbeitritt aktiv ist."
 }

@@ -2630,4 +2630,8 @@
 	"#str_234121"	"Placa de vídeo sem ray tracing Vulkan."
 	"#str_234122"	"Retornou à rasterização nesta sessão."
 	"#str_234123"	"Indisponível na configuração atual."
+	"#str_234124"	"Entrada automática"
+	"#str_234125"	"Autoentrar do host"
+	"#str_234126"	"Coloca jogadores conectados direto na partida em vez de parar na tela de boas-vindas."
+	"#str_234127"	"Coloca o host do servidor local direto na partida quando a entrada automática ou forçada estiver ativa."
 }

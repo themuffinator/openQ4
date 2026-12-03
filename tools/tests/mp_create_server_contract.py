@@ -32,6 +32,8 @@ REQUIRED_SETTINGS = (
     # and what the page already had, which must stay
     "si_timeouts", "si_spectatorLock", "g_inactivity", "si_itemTimers", "g_mapRotation", "g_mapQueue", "si_warmup",
     "si_useReady", "si_allowVoting", "bot_minPlayers",
+    # Server auto-join settings (enabled by default)
+    "si_autoJoin", "si_ownerAutoJoin",
 )
 REQUIRED_TEXTS = ("si_name", "si_motd", "g_password", "net_serverRemoteConsolePassword", "net_serverAdminPassword", "g_refPassword")
 
@@ -86,11 +88,20 @@ def main() -> int:
         async_net = read("src/framework/async/AsyncNetwork.cpp")
         require(re.search(r'\bidCVar si_countDown\([^\n]*PC_CVAR_ARCHIVE', sys_cvar), "si_countDown is archived")
         require(re.search(r'\bidCVar si_weaponStay\([^\n]*PC_CVAR_ARCHIVE', sys_cvar), "si_weaponStay is archived")
+        require(re.search(r'\bidCVar si_autoJoin\(\s*"si_autoJoin",\s*"1",\s*[^\n]*PC_CVAR_ARCHIVE', sys_cvar),
+                "si_autoJoin defaults to 1 and is archived")
+        require(re.search(r'\bidCVar si_ownerAutoJoin\(\s*"si_ownerAutoJoin",\s*"1",\s*[^\n]*PC_CVAR_ARCHIVE', sys_cvar),
+                "si_ownerAutoJoin defaults to 1 and is archived")
+        session_cpp = read("src/framework/Session.cpp")
+        require(re.search(r'\{\s*"si_autoJoin",\s*"1",\s*CVAR_BOOL \| CVAR_SERVERINFO\s*\}', session_cpp),
+                "Session_DeclareMultiplayerMenuGameCVars defaults si_autoJoin to 1")
+        require(re.search(r'\{\s*"si_ownerAutoJoin",\s*"1",\s*CVAR_BOOL \| CVAR_SERVERINFO\s*\}', session_cpp),
+                "Session_DeclareMultiplayerMenuGameCVars defaults si_ownerAutoJoin to 1")
         require(re.search(r'serverAllowServerMod\([^\n]*CVAR_ARCHIVE', async_net), "net_serverAllowServerMod is archived")
         # the strings the page names, in every language
         keys = set(re.findall(r"#str_(23380\d|23381\d|23382\d|23383\d|23384\d|23385\d|23386\d|23387\d)", read("tools/ui/retained_create_server.py")))
         keys |= {key[5:] for key in tooltips.TOOLTIPS.values() if key.startswith("#str_2339")}
-        keys |= {"233993", "233994", "233995", "233996", "233997"}
+        keys |= {"233993", "233994", "233995", "233996", "233997", "234124", "234125", "234126", "234127"}
         require(len(keys) > 100, f"the page names its new strings ({len(keys)})")
         for language in LANGUAGES:
             lang = read(f"content/baseoq4/pak0/strings/{language}_openq4.lang")
@@ -99,6 +110,7 @@ def main() -> int:
         # the generated page is current with the generator's rows
         document = read("content/baseoq4/pak0/guis/menu/createserver.rui")
         for verb in ("createMatchType", "createReadyShare", "createMotd", "createAdminPassword", "createRefPassword",
+                     "createAutoJoin", "createOwnerAutoJoin",
                      "createRevert", "createResetDefaults", "create_reset", "resetModal", "options_scroll"):
             require(f'"{verb}"' in document, f"createserver.rui carries {verb} (regenerate with build_retained_screens.py)")
     except (AssertionError, AttributeError, ValueError) as error:

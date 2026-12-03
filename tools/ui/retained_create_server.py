@@ -117,6 +117,8 @@ SETTINGS = (
     ("buying", "createBuying", "#str_231901", "choice", 0, 2, None),
     ("bots", "createBots", "#str_42210", "choice", 0, 16, None),
     ("botskill", "createBotSkill", "#str_42212", "choice", 1, 5, None),
+    ("autojoin", "createAutoJoin", "#str_234124", "toggle", 0, 1, None),
+    ("ownerautojoin", "createOwnerAutoJoin", "#str_234125", "toggle", 0, 1, None),
     # openQ4's match rules a host sets most (si_shuffle, si_overtime,
     # si_mercyLimit, si_roundLimit), under the Match Control page's labels.
     ("shuffle", "createShuffle", "#str_201044", "toggle", 0, 1, None),
@@ -230,7 +232,8 @@ CREATE_TABS = (
                               "create-roundtime", "create-hordewaves", "create-hordestartwave", "create-hordedifficulty",
                               "create-hordelives", "create-hordeawakening",
                               "head-players", "create-maxplayers", "create-minplayers", "create-bots",
-                              "create-botskill", "head-start", "create-warmup", "create-ready", "create-readyshare",
+                              "create-botskill", "create-autojoin", "create-ownerautojoin",
+                              "head-start", "create-warmup", "create-ready", "create-readyshare",
                               "create-countdown", "head-after", "create-reviewtime", "create-maprotation", "create-mapcycle",
                               "create-mapqueue", "create-mappick", "create-announce")),
     ("rules", "#str_233847", ("head-gameplay", "create-ruleset", "create-grapple", "create-weaponstay", "create-buying",
@@ -895,6 +898,12 @@ def settings_tabs(doc: Document, width: float, value_x: float, row_h: float) -> 
     lock_unless(doc, controls["timeoutlength"], {"op": "&&", "args": [sides, {"op": ">", "args": [{"state": "create.timeouts"}, 0]}]})
     # The ready share counts only while players ready up in a warmup.
     lock_unless(doc, controls["readyshare"], {"op": "&&", "args": [{"state": "create.warmup"}, {"state": "create.ready"}]})
+    # Host auto-join applies only on a listen server when server auto-join or
+    # forced join (Spectators off) is active.
+    lock_unless(doc, controls["ownerautojoin"], {"op": "&&", "args": [
+        {"op": "!", "args": [{"state": "create.dedicated"}]},
+        {"op": "||", "args": [{"state": "create.autojoin"}, {"op": "!", "args": [{"state": "create.spectators"}]}]},
+    ]})
     for state in ("spectatorchat", "casteraccess"):
         lock_unless(doc, controls[state], {"state": "create.spectators"})
     for state in ("votepercent", "votelimit", "spectatorvote"):

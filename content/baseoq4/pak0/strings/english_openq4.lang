@@ -2630,4 +2630,8 @@
 	"#str_234121"	"Graphics device lacks Vulkan ray tracing."
 	"#str_234122"	"Fell back to rasterization for this session."
 	"#str_234123"	"Unavailable on the current graphics setup."
+	"#str_234124"	"Auto-Join Players"
+	"#str_234125"	"Host Auto-Join"
+	"#str_234126"	"Automatically join connecting players into active play instead of stopping at the welcome screen."
+	"#str_234127"	"Automatically join the listen server host into active play when server auto-join or forced join is active."
 }

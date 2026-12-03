@@ -2630,4 +2630,8 @@
 	"#str_234121"	"A GPU nem támogatja a Vulkan RT-t."
 	"#str_234122"	"Ebben a munkamenetben raszterizálásra váltott."
 	"#str_234123"	"Nem érhető el a jelenlegi beállítással."
+	"#str_234124"	"Játékosok aut. belépése"
+	"#str_234125"	"Házigazda aut. belépése"
+	"#str_234126"	"A csatlakozó játékosokat automatikusan belépteti a meccsbe az üdvözlőképernyő helyett."
+	"#str_234127"	"A helyi szerver házigazdáját is automatikusan belépteti, amikor a szerveres vagy kényszerített belépés aktív."
 }

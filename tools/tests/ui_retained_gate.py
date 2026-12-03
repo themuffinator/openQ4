@@ -4519,12 +4519,28 @@ struct Common {
     void Printf(const char* fmt, ...) { char text[512]; va_list args; va_start(args, fmt); std::vsnprintf(text, sizeof(text), fmt, args); va_end(args); output += text; }
 } commonObject, *common = &commonObject;
 struct CVarSystem {
-    bool autoJoin = false;
-    bool GetCVarBool(const char* name) const { return !std::strcmp(name, "ui_autoJoin") ? autoJoin : !std::strcmp(name, "ui_retainedTrace"); }
+    bool autoJoin = false, joined = false;
+    bool GetCVarBool(const char* name) const {
+        if (!std::strcmp(name, "ui_autoJoin")) return autoJoin;
+        if (!std::strcmp(name, "ui_joined")) return joined;
+        return !std::strcmp(name, "ui_retainedTrace");
+    }
 } cvarObject, *cvarSystem = &cvarObject;
 struct MultiViewDemo { bool playing = false; bool IsPlaying() const { return playing; } };
-struct idAsyncNetwork { static MultiViewDemo multiViewDemo; };
+struct AsyncServer { bool active = false; bool IsActive() const { return active; } };
+struct idAsyncNetwork { static MultiViewDemo multiViewDemo; static AsyncServer server; };
 MultiViewDemo idAsyncNetwork::multiViewDemo;
+AsyncServer idAsyncNetwork::server;
+struct ServerInfoDict {
+    bool serverAutoJoin = false, spectators = true, ownerAutoJoin = true;
+    bool GetBool(const char* key, const char* def = "0") const {
+        if (!std::strcmp(key, "si_autoJoin")) return serverAutoJoin;
+        if (!std::strcmp(key, "si_spectators")) return spectators;
+        if (!std::strcmp(key, "si_ownerAutoJoin")) return ownerAutoJoin;
+        return std::atoi(def) != 0;
+    }
+};
+struct MapSpawnData { ServerInfoDict serverInfo; };
 class idSessionLocal {
 public:
     bool multiplayer = true; void* readDemo = nullptr;
@@ -4534,6 +4550,7 @@ public:
     int retainedLoadingHoldBegan = 0, retainedLoadingHoldLive = 0, retainedLoadingHoldUntil = 0;
     bool retainedLoadingHoldFading = false;
     idStrList retainedStock;
+    MapSpawnData mapSpawnData;
     bool BeginRetainedLoadingHold(); void FadeRetainedLoadingHold(const char* reason);
     void UpdateRetainedLoadingHold(); void ClearRetainedLoadingHold();
 };
@@ -4564,6 +4581,9 @@ int main() {
         {"demo", [](idSessionLocal& s, bool on) { static int demo; s.readDemo = on ? &demo : nullptr; }},
         {"multiview demo", [](idSessionLocal&, bool on) { idAsyncNetwork::multiViewDemo.playing = on; }},
         {"auto join", [](idSessionLocal&, bool on) { cvarSystem->autoJoin = on; }},
+        {"server auto join", [](idSessionLocal& s, bool on) { s.mapSpawnData.serverInfo.serverAutoJoin = on; }},
+        {"forced join", [](idSessionLocal& s, bool on) { s.mapSpawnData.serverInfo.spectators = !on; }},
+        {"already joined", [](idSessionLocal&, bool on) { cvarSystem->joined = on; }},
         {"card off", [](idSessionLocal&, bool on) { welcomeEnabled = !on; }},
         {"card fell back", [](idSessionLocal& s, bool on) { s.retainedStock.items = on ? std::vector<std::string>{RETAINED_MP_WELCOME_GUI} : std::vector<std::string>{}; }},
         {"mod menu", [](idSessionLocal&, bool on) { modMenu = on; }},
@@ -4574,6 +4594,17 @@ int main() {
         CHECK(!session.BeginRetainedLoadingHold() && session.guiLoadingHold == nullptr);
         refusal.set(session, false);
         CHECK(session.BeginRetainedLoadingHold() && Held(session));
+    }
+    // Listen-server host with si_autoJoin 1 and si_ownerAutoJoin 0 still opens Welcome, so keeps the hold.
+    {
+        idSessionLocal session = Loaded();
+        idAsyncNetwork::server.active = true;
+        session.mapSpawnData.serverInfo.serverAutoJoin = true;
+        session.mapSpawnData.serverInfo.ownerAutoJoin = false;
+        CHECK(session.BeginRetainedLoadingHold() && Held(session));
+        session.mapSpawnData.serverInfo.ownerAutoJoin = true;
+        CHECK(!session.BeginRetainedLoadingHold() && session.guiLoadingHold == nullptr);
+        idAsyncNetwork::server.active = false;
     }
     // A listen server: the card presents in the frame the load ends, on the
     // clock the load left standing; the fade waits for the clock to move.

@@ -307,7 +307,7 @@ static const std::set<std::string> SessionValueCommands = {"mpVoteMap","mpVoteGa
 	"createGameType","createRuleset","createGrapple","createInstagib","createLan","createDedicated","createAutoBalance","createFragLimit","createCaptureLimit","createControlTime",
 	"createTimeLimit","createMaxPlayers","createMinPlayers","createVoting","createTeamDamage","createTourneyLimit","createUsePass",
 	"createServerMods","createWeaponStay","createPure","createRate","createReady","createSpectators","createWarmup","createVoice",
-	"createBuying","createBots","createBotSkill","createShuffle","createOvertime","createMercy","createRoundLimit",
+	"createBuying","createBots","createBotSkill","createAutoJoin","createOwnerAutoJoin","createShuffle","createOvertime","createMercy","createRoundLimit",
 	"createQuadHog","createVampiric","createFrenzy","createWeaponArena","createPowerups","createSelfDamage","createKnockback",
 	"createFallDamage","createWeaponRespawn","createPreset","createMapRotation","createMapQueue","createItemTimers",
 		"createTimeouts","createSpectatorLock","createInactivity","createMaxBrightskin","createForcedModels","weaponOrderEnable",
@@ -5766,7 +5766,7 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 	const char* const verbs[] = {"createLan","createDedicated","createGameType","createAutoBalance","createFragLimit","createCaptureLimit",
 		"createControlTime","createTimeLimit","createMaxPlayers","createMinPlayers","createVoting","createTeamDamage","createTourneyLimit",
 		"createUsePass","createServerMods","createWeaponStay","createPure","createRate","createReady","createSpectators","createWarmup",
-		"createVoice","createBuying","createBots","createBotSkill","createShuffle","createOvertime","createMercy","createRoundLimit",
+		"createVoice","createBuying","createBots","createBotSkill","createAutoJoin","createOwnerAutoJoin","createShuffle","createOvertime","createMercy","createRoundLimit",
 		"createMapRotation","createMapQueue","createItemTimers","createTimeouts","createSpectatorLock","createInactivity",
 		"createMaxBrightskin","createForcedModels",
 		// the Create Server audit (30 November 2026)
@@ -5872,7 +5872,20 @@ static void CheckCreateServerPage(ScreenHost& host, const char* path) {
 		Near(timeNum.y,time.y,1) && timeNum.x >= timeTrack.x+timeTrack.width+8 && timeNum.x+timeNum.width <= time.x+time.width,
 		"each setting takes the next 24 u row and limit rows place their paired numeric box inside the full-width plate beside the slider track");
 	Check(text("create-name_marked","display") == "none" && text("create-usepass_marked","display") == "none" && text("create-bots_marked","display") == "block" &&
+		text("create-autojoin_marked","display") == "block" && text("create-ownerautojoin_marked","display") == "block" &&
 		text("create-ruleset_marked","display") == "none" && text("create-maprotation_marked","display") == "block","MATCH shows the match's rows alone");
+	// Host Auto-Join applies on a listen server when Auto-Join Players is on or Spectators is off.
+	Check(runtime.SetState({{"create.dedicated",false},{"create.spectators",true},{"create.autojoin",false}},error,0.705),"disable server auto-join with spectators on");
+	runtime.Frame(viewport,0.71);
+	Check(runtime.GetControlState("create-ownerautojoin") == ControlState::Disabled,"Host Auto-Join locks when server auto-join is off and spectators are allowed");
+	Check(runtime.SetState({{"create.autojoin",true}},error,0.712),"enable server auto-join");
+	runtime.Frame(viewport,0.714);
+	Check(runtime.GetControlState("create-ownerautojoin") != ControlState::Disabled,"Host Auto-Join unlocks when server auto-join is on");
+	Check(runtime.SetState({{"create.dedicated",true}},error,0.716),"switch to dedicated server");
+	runtime.Frame(viewport,0.717);
+	Check(runtime.GetControlState("create-ownerautojoin") == ControlState::Disabled,"Host Auto-Join locks on a dedicated server");
+	Check(runtime.SetState({{"create.dedicated",false},{"create.spectators",false},{"create.autojoin",false}},error,0.718),"restore initial test flags");
+	runtime.Frame(viewport,0.719);
 	Check(text("map-1-name","text") == "SANDSTORM" && text("map-1-selected","display") == "block" && text("map-0-selected","display") == "none" &&
 		text("map-3","display") == "none","the published maps fill the list with the chosen one lit");
 	Check(text("crumb","text") == "#str_200002" && text("title","text") == "#str_200026" && Near(bounds("title").x,x0+136*u,1),
