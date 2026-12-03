@@ -3,17 +3,17 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Gunner - an arena adaptation of the retail Strogg assault unit.
-// Voice: readable translated combat traffic: targets, nails, grenades, outcomes.
+// Gunner - an arena adaptation of the retail Strogg Gunner assault unit.
+// Voice: terse translated Strogg combat traffic: acquire, suppress, advance.
 
 character "Gunner" {
 	inherit		"rusher"
-	description	"translated Strogg combat traffic: target, suppress, advance"
+	description	"translated Strogg assault comms: suppress, advance, kill"
 
 	skillBand	3 5
 
-	model		"model_player_marine_fatigues"
-	modelMarine	"model_player_marine_fatigues"
+	model		"model_player_tactical_transfer"
+	modelMarine	"model_player_marine_helmeted"
 	modelStrogg	"model_player_tactical_transfer_bright"
 
 	// An assault unit advances, but its integrated nailgun and grenade launcher
@@ -38,8 +38,8 @@ character "Gunner" {
 	set	strafeRhythmMsec	320
 	set	weaponSwitchMsec	260
 
-	// Talks a fair amount, always in compact combat reports.
-	set	chatiness		0.60
+	// Clipped tactical reports rather than human banter.
+	set	chatiness		0.45
 	scale	chatDelayScale		0.95
 
 	// Character entries replace the rusher's opinions.  Nails are the primary

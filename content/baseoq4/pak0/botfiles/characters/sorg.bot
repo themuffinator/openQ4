@@ -3,17 +3,17 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Sorg - a reconnaissance pathfinder who is always choosing the next route.
-// Voice: rapid, sensory, and mobile, with only an occasional interrupted thought.
+// Sorg - a twitchy, fast-moving scout who hates standing still.
+// Voice: snappy, impatient, restless, and always already thinking about the next fight.
 
 character "Sorg" {
 	inherit		"skirmisher"
-	description	"restless pathfinder always reading the next opening"
+	description	"twitchy, fast-moving scout who hates standing still"
 
 	skillBand	2 4
 
-	model		"model_player_slimy_transfer"
-	modelMarine	"model_player_marine_fatigues"
+	model		"model_player_marine_helmeted"
+	modelMarine	"model_player_marine_helmeted"
 	modelStrogg	"model_player_tactical_transfer_bright"
 
 	// Even less willing to stand and trade than the archetype.  Shorter
@@ -38,9 +38,9 @@ character "Sorg" {
 	set	weaponSwitchMsec	200
 	set	aimHeight		-0.03
 
-	// Types quickly and changes subject when fresh movement catches the eye.
-	set	chatiness		0.65
-	scale	chatDelayScale		0.80
+	// Types fast and keeps messages short while moving.
+	set	chatiness		0.55
+	scale	chatDelayScale		0.78
 
 	// Mobile automatic weapons suit the route; a railgun asks him to become
 	// the still target he is trained not to present.

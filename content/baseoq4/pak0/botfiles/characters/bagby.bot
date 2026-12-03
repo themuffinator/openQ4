@@ -3,18 +3,18 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Bagby - a junior logistics specialist pressed into combat-simulation duty.
-// Voice: fast, friendly, observant, and excessively honest when nerves take over.
+// Bagby - a junior logistics Marine tossed into the deep end with veterans.
+// Voice: chatty, nervous, candid, and genuinely surprised when things go right.
 
 character "Bagby" {
 	inherit		"roamer"
-	description	"chatty, honest novice who learns out loud"
+	description	"chatty, nervous rookie who thinks out loud"
 
 	skillBand	1 2
 
-	model		"model_player_failed_transfer"
-	modelMarine	"model_player_marine_helmeted_bright"
-	modelStrogg	"model_player_tactical_transfer_bright"
+	model		"model_player_marine_helmeted"
+	modelMarine	"model_player_marine_helmeted"
+	modelStrogg	"model_player_tactical_transfer"
 
 	// Logistics is the one part of the arena he understands.  He follows the
 	// item circuit, avoids a long chase, and leaves a bad trade earlier than a
@@ -40,9 +40,9 @@ character "Bagby" {
 	set	weaponSwitchMsec	850
 	set	aimHeight		-0.10
 
-	// The chattiest bot on the roster by a wide margin, and the fastest typer.
-	set	chatiness		0.95
-	scale	chatDelayScale		0.70
+	// The chattiest bot on the roster, and a fast typer when nerves kick in.
+	set	chatiness		0.85
+	scale	chatDelayScale		0.72
 
 	// Reaches for straightforward issue weapons and treats specialist hardware
 	// as a last resort.

@@ -3,13 +3,12 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Makron - the top of the roster, and aware of it.  Only ever appears at
-// bot_skill 5, which is the point: this is what the ceiling sounds like.
-// Voice: terse, imperious threats from a ruler who treats resistance as error.
+// Makron - the supreme Strogg warlord, appearing only at bot_skill 5.
+// Voice: stark, contemptuous, brutal taunts from a ruler who despises the weak.
 
 character "Makron" {
 	inherit		"hunter"
-	description	"Strogg ruler issuing threats, never conversation"
+	description	"brutal Strogg warlord who treats every fight as an execution"
 
 	skillBand	5 5
 
@@ -38,12 +37,14 @@ character "Makron" {
 	set	suppressionMsec	650
 	set	aimHeight		0.12
 
-	// Speaks rarely and slowly, and never twice about the same thing.
-	set	chatiness		0.25
-	scale	chatDelayScale		1.30
+	// Speaks sparingly, in blunt threats and scorn.
+	set	chatiness		0.35
+	scale	chatDelayScale		1.20
 
-	weapon	"weapon_railgun"	1.30
-	weapon	"weapon_lightninggun"	1.20
+	// Signature Dark Matter Gun plus high-output energy weapons from SP.
+	weapon	"weapon_dmg"		1.65
+	weapon	"weapon_lightninggun"	1.30
+	weapon	"weapon_railgun"	1.25
 	weapon	"weapon_blaster"	0.30
 
 	skill 5 {

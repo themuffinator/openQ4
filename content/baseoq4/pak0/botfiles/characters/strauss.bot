@@ -3,19 +3,19 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Strauss - a brilliant technician forced to prove his intellect in the field.
-// Voice: precise, vain, pedantic, and vividly human when control slips.
+// Strauss - Private Johann Strauss, Rhino Squad's insufferable tech genius.
+// Voice: pompous, dramatic, thin-skinned under fire, and gleeful when winning.
 
 character "Strauss" {
 	inherit		"ambusher"
-	description	"brilliant, vain technician with a very human temper"
+	description	"vain, theatrical German tech genius who panics under fire and gloats when winning"
 
 	skillBand	2 4
 
 	// The tech model carries no team, so it is only legal outside team games;
-	// team play falls back to the standard marine and strogg bodies.
+	// team play falls back to the helmeted marine and strogg bodies.
 	model		"model_player_marine_tech"
-	modelMarine	"model_player_marine"
+	modelMarine	"model_player_marine_helmeted"
 	modelStrogg	"model_player_tactical_transfer"
 
 	// Strauss would rather solve a prepared firing lane than improvise in the

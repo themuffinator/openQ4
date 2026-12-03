@@ -3,12 +3,13 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Voss - Rhino Squad's field leader: controlled, protective, and decisive.
-// Voice: calm tactical authority, plain-spoken orders, and earned praise.
+// Voss - Lieutenant Scott Voss, Rhino Squad's veteran commander: calm, tough,
+// protective, and wry when the bullets fly.
+// Voice: grounded tactical authority, dry soldier humor, and earned respect.
 
 character "Voss" {
 	inherit		"roamer"
-	description	"calm field leader who values discipline over heroics"
+	description	"steady Rhino Squad commander who values discipline over heroics"
 
 	skillBand	3 5
 
@@ -34,8 +35,8 @@ character "Voss" {
 	set	opportunism		0.80
 	set	vengefulness		0.15
 
-	// Talks rarely, but an order arrives while it can still matter.
-	set	chatiness		0.30
+	// Speaks sparingly, and says what actually matters.
+	set	chatiness		0.38
 	scale	chatDelayScale		0.90
 
 	weapon	"weapon_machinegun"	1.15

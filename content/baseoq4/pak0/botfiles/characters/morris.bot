@@ -3,12 +3,12 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Morris - runs his mouth through the firefight, then delivers when it matters.
-// Voice: quick, profane, cocky, and competent, with a commentator's instincts.
+// Morris - Rhino Squad's loud, cocky veteran who talks trash and backs it up.
+// Voice: fast, irreverent, competitive, and fiercely loyal when the fight gets real.
 
 character "Morris" {
 	inherit		"roamer"
-	description	"fast-talking comms Marine who delivers under fire"
+	description	"loud, cocky Marine who talks trash and backs it up"
 
 	skillBand	3 5
 
@@ -16,9 +16,8 @@ character "Morris" {
 	modelMarine	"model_player_marine_morris"
 	modelStrogg	"model_player_tactical_transfer"
 
-	// A comms specialist reads the whole map and keeps moving through it.  He
-	// takes fights eagerly, but does not abandon the rotation to tunnel after
-	// one player.
+	// Reads the whole map and keeps moving through it.  Takes fights eagerly,
+	// without abandoning the rotation to tunnel after one player.
 	set	combatRange		520
 	add	aggression		0.12
 	scale	itemFocus		0.90
@@ -37,9 +36,9 @@ character "Morris" {
 	set	strafeRhythmVarianceMsec	320
 	set	weaponSwitchMsec	250
 
-	// Morris supplies the running commentary in the middle of the action.
-	set	chatiness		0.80
-	scale	chatDelayScale		0.70
+	// Always has a comeback ready in the middle of the action.
+	set	chatiness		0.75
+	scale	chatDelayScale		0.72
 
 	// His martial-arts background makes the last-resort close options less
 	// alien, without turning a disciplined veteran into a gauntlet berserker.

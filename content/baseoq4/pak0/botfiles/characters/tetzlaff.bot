@@ -3,12 +3,13 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Tetzlaff - a former range competitor whose reputation always survives the score.
-// Voice: polished self-promotion backed by an endless supply of rationalizations.
+// Tetzlaff - a loudmouthed range-braggart in a Pro brightskin whose ego
+// comfortably outruns his scoreboard.
+// Voice: boastful, defensive, and armed with an excuse for every single miss.
 
 character "Tetzlaff" {
 	inherit		"sniper"
-	description	"self-declared marksman whose confidence outruns the score"
+	description	"cocky range-braggart with a Pro skin and an excuse for every miss"
 
 	skillBand	1 3
 
@@ -40,8 +41,8 @@ character "Tetzlaff" {
 	set	weaponSwitchMsec	1000
 	set	aimHeight		0.16
 
-	// Never shuts up, and is quick about it.
-	set	chatiness		0.80
+	// Always quick to brag or explain away a death.
+	set	chatiness		0.70
 	scale	chatDelayScale		0.85
 
 	weapon	"weapon_railgun"	2.40

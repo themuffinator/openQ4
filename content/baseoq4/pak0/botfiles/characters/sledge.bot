@@ -3,12 +3,13 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Sledge - a formidable heavy-weapons Marine with a quiet sense of duty.
-// Voice: reserved, thoughtful, formal, and dryly understated.
+// Sledge - Nikolai "Sledge" Slidjonovitch, Rhino Squad's giant Russian
+// heavy-weapons Marine who once killed a Strogg bare-handed.
+// Voice: blunt, earnest, Russian-inflected formal English with hearty combat humor.
 
 character "Sledge" {
 	inherit		"rusher"
-	description	"soft-spoken heavy Marine with dry, formal restraint"
+	description	"massive Russian heavy-weapons Marine: blunt, earnest, and hard to drop"
 
 	skillBand	4 5
 
@@ -17,7 +18,7 @@ character "Sledge" {
 	modelStrogg	"model_player_tactical_transfer_bright"
 
 	// Still a pressure fighter, but a deliberate heavy-weapons Marine rather
-	// than a knife-range brute.  Scaling range and aggression preserves the
+	// than a frantic sprayer.  Scaling range and aggression preserves the
 	// rusher style's safer low-skill adjustments instead of overwriting them.
 	scale	combatRange		1.55
 	scale	aggression		0.85
@@ -36,17 +37,16 @@ character "Sledge" {
 	set	suppressionMsec	500
 	set	strafeRhythmMsec	650
 
-	// Barely speaks, and chooses his words instead of blurting them out.
-	set	chatiness		0.30
+	// Speaks sparingly, bluntly, and without fuss.
+	set	chatiness		0.35
 	scale	chatDelayScale		1.05
 
-	// These replace the rusher's absolute weapon scores.  Rockets and sustained
-	// energy fire define the heavy specialist; fists remain an emergency
-	// fallback rather than his identity.
+	// Rockets and heavy sustained fire define him, and a man famous for
+	// killing a Strogg bare-handed does not shy away from close quarters.
 	weapon	"weapon_rocketlauncher"	1.40
 	weapon	"weapon_hyperblaster"	1.70
 	weapon	"weapon_nailgun"	1.55
 	weapon	"weapon_shotgun"	1.10
-	weapon	"weapon_gauntlet"	0.80
+	weapon	"weapon_gauntlet"	1.15
 
 }

@@ -3,12 +3,12 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Cortez - a composed sharpshooter who makes difficult angles look ordinary.
-// Voice: courteous, deliberate, and quietly warm, with restrained confidence.
+// Cortez - Alejandro Cortez, Rhino Squad's sharpshooter: suave, warm, and confident.
+// Voice: courteous, playful, occasionally Spanish-inflected, and fond of a good wager.
 
 character "Cortez" {
 	inherit		"sniper"
-	description	"courteous sharpshooter with calm, exact confidence"
+	description	"suave, warm sharpshooter who loves a clean shot and a wager"
 
 	skillBand	3 5
 

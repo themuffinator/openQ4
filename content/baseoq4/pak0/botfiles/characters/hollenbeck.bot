@@ -3,12 +3,13 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Hollenbeck - a Viper Squad lieutenant restoring order to a damaged operation.
-// Voice: practical field command: objective, reason, deadline.
+// Hollenbeck - Viper Squad's Storage Tower lieutenant who picked up the pieces
+// after Captain Marin was killed.
+// Voice: urgent, blunt, practical field officer with little patience for stalling.
 
 character "Hollenbeck" {
 	inherit		"roamer"
-	description	"field lieutenant who turns every setback into an order"
+	description	"blunt Viper Squad lieutenant keeping a messy fight moving"
 
 	skillBand	2 4
 

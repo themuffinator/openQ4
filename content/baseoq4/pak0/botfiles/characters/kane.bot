@@ -36,14 +36,14 @@ character "Kane" {
 	scale	pursuit			0.85
 	set	initiative		0.60
 	set	targetStickiness	0.75
-	set	vengefulness		0.80
+	set	vengefulness		0.45
 	set	suppressionMsec	150
 	set	weaponSwitchMsec	250
 	set	aimHeight		0.05
 
-	// Almost silent, and deliberate when he does speak.
+	// Almost silent, matching his stoic SP presence.
 	set	chatiness		0.18
-	scale	chatDelayScale		1.25
+	scale	chatDelayScale		1.20
 
 	weapon	"weapon_railgun"		1.15
 	weapon	"weapon_hyperblaster"	1.25

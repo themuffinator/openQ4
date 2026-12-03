@@ -3,12 +3,12 @@
 // openQ4 bot personality format, version 1.
 // Format and trait reference: docs/dev/archive/2026-10-18/plans/2026-07-29-bot-characters.md
 //
-// Bidwell - Rhino's senior enlisted Marine; hard training keeps Marines alive.
-// Voice: gruff, urgent, rank-conscious, and sparing with his approval.
+// Bidwell - Rhino Squad's gruff senior sergeant: loud, tough, and relentless.
+// Voice: salty, impatient old-school Marine NCO with earned praise when it counts.
 
 character "Bidwell" {
 	inherit		"rusher"
-	description	"hard-driving sergeant with no patience for sloppy work"
+	description	"gruff, loud sergeant with zero patience for slacking"
 
 	skillBand	3 5
 

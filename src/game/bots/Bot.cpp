@@ -516,21 +516,28 @@ static int BotChatSendTime( const idStr &line, float delayScale ) {
 ================
 BotReadableName
 
-Turns a class name into something that can be dropped into a chat line.
-Localised inv_name values are refused on purpose: idMultiplayerGame::
-ProcessChatMessage only resolves a string id when the WHOLE line starts with
-'#', so a '#str_' substituted into the middle of one would be printed raw.
-
-Every pickup prefix is tried rather than one the caller guesses: the thing a
-bot was denied is as often a weapon_ or an ammo_ as an item_, and a wrong guess
-leaves the prefix in the line - "weapon hyperblaster was mine" instead of
-"Hyperblaster was mine".
+Turns an item's display name or class name into something that can be dropped
+into a chat line.  ProcessChatMessage only resolves a '#str_' key when the
+WHOLE line begins with '#', so localised inv_name values are resolved here
+before substitution.  When an item has no localised name, every pickup prefix
+and any '_mp' suffix are stripped from the class name so a line reads
+"Large armor" instead of "Armor large mp".
 ================
 */
 static idStr BotReadableName( const idDict &spawnArgs ) {
 	static const char *pickupPrefixes[] = { "weapon_", "ammo_", "item_", "powerup_", NULL };
 
 	idStr result = spawnArgs.GetString( "inv_name", "" );
+
+	if ( !result.IsEmpty() && result[0] == '#' && common ) {
+		const char *localized = common->GetLocalizedString( result.c_str() );
+
+		if ( localized && localized[0] && localized[0] != '#' ) {
+			result = localized;
+		} else {
+			result.Clear();
+		}
+	}
 
 	if ( result.IsEmpty() || result[0] == '#' ) {
 		result = spawnArgs.GetString( "classname", "" );
@@ -541,6 +548,7 @@ static idStr BotReadableName( const idDict &spawnArgs ) {
 			}
 		}
 
+		result.StripTrailingOnce( "_mp" );
 		result.Replace( "_", " " );
 
 		// Mid-sentence it still reads as a proper noun, which is how a player

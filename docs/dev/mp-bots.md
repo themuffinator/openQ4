@@ -1957,22 +1957,22 @@ to anyone at all, because a full roster must never stop a bot being added.
 
 | Character | Style | Band | Combat identity | Voice |
 | --- | --- | --- | --- | --- |
-| Voss | roamer | 3-5 | controls useful ground, protects his health and chooses threats carefully | calm field authority; disciplined, protective orders |
-| Cortez | sniper | 3-5 | holds long angles, relocates deliberately and favors economical rail shots | courteous, composed sharpshooter with quiet confidence |
-| Bidwell | rusher | 3-5 | applies disciplined forward pressure without throwing away his life | gruff, profane sergeant with little patience |
-| Rhodes | ambusher | 3-5 | controls weak points with predictive rockets and grenades | warm Texas demolition swagger and craftsman's pride |
-| Sledge | rusher | 4-5 | advances under deliberate mid-close heavy-weapons pressure | thoughtful, formal and dryly understated |
-| Morris | roamer | 3-5 | moves aggressively through the rotation and decides quickly | fast, crude commentary backed by real competence |
-| Strauss | ambusher | 2-4 | solves prepared lanes, guards equipment and retreats early | precise, vain technician whose temper breaks through |
-| Tetzlaff | sniper | 1-3 | fixates on static rail shots but reads moving fights poorly | self-promoting range ego with an excuse for everything |
-| Marsh | roamer | 2-4 | flexible generalist who takes useful fights without tunnel vision | warm, observant competitor who respects good play |
-| Hollenbeck | roamer | 2-4 | controls resources, consolidates gains and abandons wasteful chases | practical field officer who turns setbacks into orders |
-| Sorg | skirmisher | 2-4 | reads peripheral movement and rotates through evasive routes | restless pathfinder always reading the next opening |
-| Anderson | skirmisher | 1-3 | mobile, item-aware support fighter who breaks off to survive | reassuring young medic, proactive under pressure |
-| Gunner | rusher | 3-5 | maintains nailgun and grenade suppression while pursuing targets | translated Strogg combat reports: suppress and advance |
-| Makron | hunter | 5-5 | identifies the strongest threat and pursues it relentlessly | imperious ruler who issues threats, not conversation |
-| Kane | skirmisher | 4-5 | controlled mid-range survivor with unusually steady movement | sparse, plain human tactical speech |
-| Bagby | roamer | 1-2 | nervous logistics runner who fires readily, aims low and is slow to correct a poor weapon choice | chatty, candid novice who learns out loud |
+| Voss | roamer | 3-5 | controls useful ground, protects his health and chooses threats carefully | steady Rhino Squad commander; grounded, wry and disciplined |
+| Cortez | sniper | 3-5 | holds long angles, relocates deliberately and favors economical rail shots | suave, warm sharpshooter who loves a clean shot and a wager |
+| Bidwell | rusher | 3-5 | applies disciplined forward pressure without throwing away his life | gruff, salty sergeant with zero patience for slacking |
+| Rhodes | ambusher | 3-5 | controls weak points with predictive rockets and grenades | rowdy Texas demolitions Marine who loves big blasts and bad odds |
+| Sledge | rusher | 4-5 | advances under deliberate heavy-weapons pressure and does not shy from close quarters | massive Russian heavy Marine; blunt, earnest and hearty |
+| Morris | roamer | 3-5 | moves aggressively through the rotation and decides quickly | loud, cocky Rhino veteran who talks trash and backs it up |
+| Strauss | ambusher | 2-4 | solves prepared lanes, guards equipment and retreats early | vain, theatrical German tech genius who panics under fire and gloats when winning |
+| Tetzlaff | sniper | 1-3 | fixates on static rail shots but reads moving fights poorly | cocky Pro-skin range braggart with an excuse for every miss |
+| Marsh | roamer | 2-4 | flexible generalist who takes useful fights without tunnel vision | easygoing regular who enjoys a close fight and respects good play |
+| Hollenbeck | roamer | 2-4 | controls resources, consolidates gains and abandons wasteful chases | blunt Viper Squad lieutenant keeping a messy fight moving |
+| Sorg | skirmisher | 2-4 | reads peripheral movement and rotates through evasive routes | twitchy, fast-moving scout who hates standing still |
+| Anderson | skirmisher | 1-3 | mobile, item-aware support fighter who breaks off to survive | upbeat young medic who stays positive and hyped in a firefight |
+| Gunner | rusher | 3-5 | maintains nailgun and grenade suppression while pursuing targets | terse translated Strogg assault comms: suppress, advance, kill |
+| Makron | hunter | 5-5 | identifies the strongest threat, favors heavy energy/DMG hardware and hunts relentlessly | brutal Strogg warlord who trades in blunt threats and scorn |
+| Kane | skirmisher | 4-5 | controlled mid-range survivor with unusually steady movement | ultra-sparse, deadpan tactical shorthand |
+| Bagby | roamer | 1-2 | nervous logistics runner who fires readily, aims low and is slow to correct a poor weapon choice | chatty, nervous rookie who thinks out loud |
 
 Band coverage is intentionally broad rather than even: levels 1 through 5 have
 3, 7, 12, 12 and 9 preferred characters respectively. Anderson keeps a canon
@@ -2097,7 +2097,7 @@ Character mechanics, abbreviated from `voss.bot`, contain no dialogue:
 ```
 character "Voss" {
 	inherit		"roamer"
-	description	"calm field leader who values discipline over heroics"
+	description	"steady Rhino Squad commander who values discipline over heroics"
 
 	skillBand	3 5
 
@@ -2116,8 +2116,8 @@ character "Voss" {
 	// His edge is judgment, not superhuman aim.
 	scale	targetSelection		1.06
 
-	// Talks rarely, but an order arrives while it can still matter.
-	set	chatiness		0.30
+	// Speaks sparingly, and says what actually matters.
+	set	chatiness		0.38
 	scale	chatDelayScale		0.90
 }
 ```
@@ -2127,11 +2127,11 @@ The corresponding voice bank is `botfiles/chats/voss.chat`:
 ```
 characterChat "Voss" {
 	chat kill {
-		"$other overcommitted. Don't do the same."
-		"I had the angle."
+		"I bet that hurt, $other."
+		"Overcommitted there, $other."
 	}
 	chat death {
-		"Good shot. I gave you the angle."
+		"That was pretty damn good, $other."
 	}
 }
 ```
@@ -2260,10 +2260,11 @@ restricts delivery by the team field.
    "this one shows up when the server is set to hard".
 3. If it names a model, the name must be a real `playerModel` decl, and in a
    team game its decl team has to match the side it spawns on — hence the
-   separate `modelMarine` and `modelStrogg` keys. `model_player_tactical_elite`,
-   `model_player_tactical_command` and `model_player_marine_tech` declare no
-   team and are legal on either side. An unknown model name makes the player
-   rewrite its own user info every update.
+   separate `modelMarine` and `modelStrogg` keys. Team-less decls such as
+   `model_player_tactical_elite`, `model_player_tactical_command` and
+   `model_player_marine_tech` are legal for non-team `model`, while team games
+   need Marine- and Strogg-tagged decls in `modelMarine` and `modelStrogg`. An
+   unknown model name makes the player rewrite its own user info every update.
 4. Bias only what makes the character distinct. The style already covers how it
    plays and the skill curve already covers how well; a `.bot` file that sets
    twenty traits is fighting both.
@@ -2273,7 +2274,7 @@ restricts delivery by the team field.
    easy to find but are not used for ownership.
 6. Add lines for as many events as the voice supports. Keep them short, in
    character and inoffensive. The shipped roster uses eight alternatives for
-   all fourteen events; add-ons may deliberately use fewer or stay silent. Add
+   all fifteen events; add-ons may deliberately use fewer or stay silent. Add
    `reply` rules when the voice should recognise typed phrases. Prefer
    whole-word phrases over single common words, use `addressed required` for a
    name-only fallback, and make every response sensible without knowing more
