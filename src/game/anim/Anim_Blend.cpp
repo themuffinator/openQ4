@@ -2478,8 +2478,16 @@ void idDeclModelDef::RebuildJointHash( void ) {
 	if ( !modelHandle || joints.Num() <= 0 ) {
 		return;
 	}
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
+	}
 	const idMD5Joint *joint = modelHandle->GetJoints();
-	for ( int i = 0; i < joints.Num(); i++, joint++ ) {
+	const int numModelJoints = modelHandle->NumJoints();
+	if ( !joint || numModelJoints <= 0 ) {
+		return;
+	}
+	const int numJoints = ( joints.Num() < numModelJoints ) ? joints.Num() : numModelJoints;
+	for ( int i = 0; i < numJoints; i++, joint++ ) {
 		jointNameHash.Add( jointNameHash.GenerateKey( joint->name.c_str(), false ), i );
 	}
 }
@@ -2531,8 +2539,17 @@ void idDeclModelDef::CopyDecl( const idDeclModelDef *decl ) {
 		channelJoints[i] = decl->channelJoints[i];
 	}
 
-	RebuildJointHash();
-	RebuildAnimHashes();
+	if ( decl->jointNameHash.Allocated() > 0 || joints.Num() <= 0 ) {
+		jointNameHash = decl->jointNameHash;
+	} else {
+		RebuildJointHash();
+	}
+	if ( decl->animFullNameHash.Allocated() > 0 || decl->animNameHash.Allocated() > 0 || anims.Num() <= 0 ) {
+		animFullNameHash = decl->animFullNameHash;
+		animNameHash = decl->animNameHash;
+	} else {
+		RebuildAnimHashes();
+	}
 }
 
 /*
@@ -2573,11 +2590,19 @@ const jointInfo_t *idDeclModelDef::FindJoint( const char *name ) const {
 	if ( !modelHandle || !name ) {
 		return NULL;
 	}
-	
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
+	}
+
 	const idMD5Joint *md5joints = modelHandle->GetJoints();
+	const int numModelJoints = modelHandle->NumJoints();
+	const int numJoints = ( joints.Num() < numModelJoints ) ? joints.Num() : numModelJoints;
+	if ( !md5joints || numJoints <= 0 ) {
+		return NULL;
+	}
 	const int key = jointNameHash.GenerateKey( name, false );
 	for ( int i = jointNameHash.First( key ); i != -1; i = jointNameHash.Next( i ) ) {
-		if ( !md5joints[ i ].name.Icmp( name ) ) {
+		if ( i >= 0 && i < numJoints && !md5joints[ i ].name.Icmp( name ) ) {
 			return &joints[ i ];
 		}
 	}
@@ -2611,6 +2636,9 @@ void idDeclModelDef::GetJointList( const char *jointnames, idList<jointHandle_t>
 
 	if ( !modelHandle ) {
 		return;
+	}
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
 	}
 
 	jointList.Clear();
@@ -2712,6 +2740,12 @@ idDeclModelDef::GetDefaultPose
 =====================
 */
 const idJointQuat *idDeclModelDef::GetDefaultPose( void ) const {
+	if ( !modelHandle ) {
+		return NULL;
+	}
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
+	}
 	return modelHandle->GetDefaultPose();
 }
 
@@ -2730,6 +2764,9 @@ void idDeclModelDef::SetupJoints( int *numJoints, idJointMat **jointList, idBoun
 		(*jointList) = NULL;
 		frameBounds.Clear();
 		return;
+	}
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
 	}
 
 	// get the number of joints
@@ -2859,6 +2896,9 @@ bool idDeclModelDef::ParseAnim( idLexer &src, int numDefaultAnims ) {
 			return false;
 		}
 
+		if ( modelHandle && !modelHandle->IsLoaded() ) {
+			Touch();
+		}
 		md5anim->CheckModelHierarchy( modelHandle );
 
 		if ( numAnims > 0 ) {
@@ -3086,8 +3126,10 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 
 			// get the number of joints
 			num = modelHandle->NumJoints();
-			if ( !num ) {
+			md5joints = modelHandle->GetJoints();
+			if ( !num || !md5joints ) {
 				src.Warning( "Model '%s' has no joints", filename.c_str() );
+				num = 0;
 			}
 
 			// set up the joint hierarchy
@@ -3095,7 +3137,6 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 			joints.SetNum( num );
 			jointParents.SetNum( num );
 			channelJoints[0].SetNum( num );
-			md5joints = modelHandle->GetJoints();
 			md5joint = md5joints;
 			for( i = 0; i < num; i++, md5joint++ ) {
 				joints[i].channel = ANIMCHANNEL_ALL;
@@ -3227,6 +3268,14 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 		}
 	}
 
+	// If this modelDef kept an inherited mesh without specifying its own "mesh"
+	// directive, ensure the inherited render model is loaded and marked referenced
+	// for the current level load (it may have been purged while the parent decl
+	// survived with parsedOutsideLevelLoad).
+	if ( modelHandle && inheritedModelDef && modelHandle == inheritedModelDef->ModelHandle() ) {
+		Touch();
+	}
+
 	// openQ4 (The Awakening): clips the content exports for this model and
 	// never declares. They go last, so no saved anim number moves.
 	if ( modelHandle ) {
@@ -3259,11 +3308,16 @@ bool idDeclModelDef::Parse( const char *text, const int textLength, bool noCachi
 	if ( !gameLocal.IsMultiplayerMode() ) {
 		if ( !modelHandle && inheritedModelDef && inheritedModelDef->ModelHandle() ) {
 			modelHandle = inheritedModelDef->ModelHandle();
+			Touch();
 
 			if ( joints.Num() == 0 ) {
 				joints = inheritedModelDef->Joints();
 			}
-			RebuildJointHash();
+			if ( inheritedModelDef->jointNameHash.Allocated() > 0 && joints.Num() == inheritedModelDef->Joints().Num() ) {
+				jointNameHash = inheritedModelDef->jointNameHash;
+			} else {
+				RebuildJointHash();
+			}
 
 			if ( jointParents.Num() == 0 && inheritedModelDef->JointParents() ) {
 				jointParents.SetNum( inheritedModelDef->NumJoints() );
@@ -3504,11 +3558,17 @@ const char *idDeclModelDef::GetJointName( int jointHandle ) const {
 		return NULL;
 	}
 	
-	if ( ( jointHandle < 0 ) || ( jointHandle > joints.Num() ) ) {
+	if ( ( jointHandle < 0 ) || ( jointHandle >= joints.Num() ) ) {
 		gameLocal.Error( "idDeclModelDef::GetJointName : joint handle out of range" );
 	}
 
+	if ( !modelHandle->IsLoaded() ) {
+		Touch();
+	}
 	joint = modelHandle->GetJoints();
+	if ( !joint || jointHandle >= modelHandle->NumJoints() ) {
+		return NULL;
+	}
 	return joint[ jointHandle ].name.c_str();
 }
 

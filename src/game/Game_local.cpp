@@ -4196,6 +4196,9 @@ void idGameLocal::CacheDictionaryMedia( const idDict *dict ) {
 			// precache model/animations
 			const double modelDefProfileStart = OpenQ4_BeginMapMediaPrecacheCall();
 			const idDecl *modelDef = declManager->FindType( DECL_MODELDEF, kv->GetValue(), false );
+			if ( modelDef != NULL ) {
+				static_cast<const idDeclModelDef *>( modelDef )->Touch();
+			}
 			if ( openQ4ProfileMapMediaPrecache ) {
 				openQ4MapMediaModelDefCount++;
 				openQ4MapMediaModelDefClockTicks += idLib::sys->GetClockTicks() - modelDefProfileStart;
