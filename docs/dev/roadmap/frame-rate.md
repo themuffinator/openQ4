@@ -865,6 +865,24 @@ equal work), FPS-07 (one unexplained event-pump stall, not the build's) and FPS-
   1.80% -> 0.07% VK), added bit-identical SSE2 `DecalPointCull` (137,446-vertex
   verification), and removed UI register `dynamic_cast`. Same-tick frozen
   screenshots on OpenGL and Vulkan show 0 differing world pixels (`max_delta=0`).
+  Air Defense 1 heavy combat follow-up, 4 December ([report section 37](../performance-report.md#37-air-defense-1-heavy-combat-optimization-fps-08-4-december-2026)):
+  extended the combat CPU optimizations to `combat_airdefense1` (2560x1440, RTX 4060
+  Laptop): Vulkan Ultra 7.74 -> 6.89 ms (+11.0%, p99 12.06 -> 9.42 ms / +21.9%),
+  Vulkan Quality 6.78 -> 5.43 ms (+19.9%, p99 12.58 -> 8.38 ms / +33.4%), Vulkan
+  Enhanced 5.41 -> 4.14 ms (+23.5%, p99 9.38 -> 7.32 ms / +22.0%), and OpenGL Quality
+  6.91 -> 5.93 ms (+14.2%; paired single-threaded OpenGL Ultra 9.96 -> 7.85 ms / +21.2%,
+  p99 24.86 -> 15.66 ms). Changes: off-screen shadow-caster-only MD5 skinning and
+  non-shadow overlay skipping (`r_shadowOnlyDynamicModel`, `R_EntityDefDynamicModel`
+  0.54 -> 0.22 ms), birth-frame temp ambient caching with cross-frame static promotion
+  (`r_deformedFrameTempCache`, `R_CreateAmbientCache` -50% to -83%), direct-register
+  SSE2 `SSE2_StoreVec3`, scoping Awakening-only `playerYaw` HUD updates to
+  `FS_AwakeningActive()` (eliminating 2.8-3.6% retail SP `idWindow::StateChanged`
+  churn), decal frustum culling + per-tic stage-color caching (`r_decalFrustumCull`,
+  `r_decalColorCache`) + 16-slot `shaderRegisterMemoMaterials`, BSE effect render-bounds
+  caching + inline cache check, and Vulkan upload-memo Fibonacci hashing + unused
+  decal/BSE `indexCache` skip. Frozen two-angle captures show `0 / 3,329,856` differing
+  pixels (`max_delta=0`) on both OpenGL and Vulkan; `effects_airdefense1` Vulkan Quality
+  p99 improved from 10.75 to 7.52 ms.
 - [x] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

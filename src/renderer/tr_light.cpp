@@ -155,6 +155,16 @@ idCVar bse_cullPortalSky(
 	"1",
 	CVAR_RENDERER | CVAR_BOOL,
 	"if 1, portal-sky views cull BSE effects by frustum and portal area like any other view; 0 builds every effect for them");
+static idCVar r_deformedFrameTempCache(
+	"r_deformedFrameTempCache",
+	"1",
+	CVAR_RENDERER | CVAR_BOOL,
+	"stream freshly deformed MD5/overlay ambient vertex caches through frame-temp memory on their birth frame and promote to static only if reused across frames; 0 always allocates static vertex cache blocks, for comparison");
+static idCVar r_shadowOnlyDynamicModel(
+	"r_shadowOnlyDynamicModel",
+	"1",
+	CVAR_RENDERER | CVAR_BOOL,
+	"instantiate off-screen shadow-caster-only MD5 models without tangent skinning or non-shadow overlays (upgrading to full if visible in any view); 0 always skins tangents and overlays, for comparison");
 
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 static void R_CreateVertexProgramShadowCacheFromSilTraceVerts( shadowCache_t *temp, const rvSilTraceVertT *silTraceVerts, int numVerts ) {
@@ -257,6 +267,11 @@ bool R_CreateAmbientCache( srfTriangles_t *tri, bool needsLighting ) {
 	if ( tri == NULL || tri->verts == NULL || tri->numVerts <= 0 ) {
 		return false;
 	}
+	if ( tri->tempAmbientCache && tri->tempAmbientCacheFrame != tr.frameCount ) {
+		tri->ambientCache = NULL;
+		tri->tempAmbientCache = false;
+		tri->tempAmbientCacheFrame = 0;
+	}
 	if ( tri->ambientCache ) {
 		return true;
 	}
@@ -272,11 +287,30 @@ bool R_CreateAmbientCache( srfTriangles_t *tri, bool needsLighting ) {
 		R_DeriveTangents( tri );
 	}
 
+	if ( r_deformedFrameTempCache.GetBool()
+		&& tri->deformedSurface
+		&& tri->deformedFrame == tr.frameCount
+		&& !tri->gpuSkinningDeferred
+		&& !R_RenderThread_FrontEndMayOverlap()
+		&& !R_RenderThread_OnRenderThread() ) {
+		tri->ambientCache = vertexCache.AllocFrameTemp( tri->verts, tri->numVerts * sizeof( tri->verts[0] ) );
+		if ( !tri->ambientCache ) {
+			tri->tempAmbientCache = false;
+			tri->tempAmbientCacheFrame = 0;
+			return false;
+		}
+		tri->tempAmbientCache = true;
+		tri->tempAmbientCacheFrame = tr.frameCount;
+		return true;
+	}
+
 	vertexCache.Alloc( tri->verts, tri->numVerts * sizeof( tri->verts[0] ), &tri->ambientCache );
 	if ( !tri->ambientCache ) {
 		tri->gpuSkinningDeferred = false;
 		return false;
 	}
+	tri->tempAmbientCache = false;
+	tri->tempAmbientCacheFrame = 0;
 	return true;
 }
 
@@ -347,6 +381,7 @@ bool R_CreatePackedSurfaceFrameCaches( srfTriangles_t *tri, bool needsLighting, 
 	}
 
 	tri->tempAmbientCache = true;
+	tri->tempAmbientCacheFrame = tr.frameCount;
 	return true;
 }
 
@@ -406,7 +441,17 @@ static srfTriangles_t *R_CreateFrameSubmitTri( srfTriangles_t *tri, bool needsLi
 		return NULL;
 	}
 	submitTri->tempAmbientCache = true;
+	submitTri->tempAmbientCacheFrame = tr.frameCount;
 
+#ifdef OPENQ4_RENDERER_VK_MODULE
+	// Vulkan streams submitTri->indexes directly into its per-frame index ring
+	// and never consumes indexCache when indexes != NULL; copy into frame memory
+	// so multi-view BSE rebuilds cannot overwrite queued indexes.
+	glIndex_t *submitIndexes = (glIndex_t *)R_FrameAlloc( tri->numIndexes * sizeof( sourceIndexes[0] ) );
+	memcpy( submitIndexes, sourceIndexes, tri->numIndexes * sizeof( sourceIndexes[0] ) );
+	submitTri->indexes = submitIndexes;
+	submitTri->indexCache = NULL;
+#else
 	if ( r_useIndexBuffers.GetBool() ) {
 		submitTri->indexCache = vertexCache.AllocFrameTemp( sourceIndexes, tri->numIndexes * sizeof( sourceIndexes[0] ), true );
 		if ( submitTri->indexCache == NULL ) {
@@ -418,6 +463,7 @@ static srfTriangles_t *R_CreateFrameSubmitTri( srfTriangles_t *tri, bool needsLi
 		submitTri->indexes = submitIndexes;
 		submitTri->indexCache = NULL;
 	}
+#endif
 
 	return submitTri;
 }
@@ -3086,6 +3132,18 @@ unsigned long long R_HashJointMatrices( const idJointMat *joints, int numJoints 
 	return hash;
 }
 
+static bool r_shadowOnlyDynamicModelRequest = false;
+
+bool R_PushShadowOnlyDynamicModel( bool shadowOnly ) {
+	const bool previous = r_shadowOnlyDynamicModelRequest;
+	r_shadowOnlyDynamicModelRequest = shadowOnly;
+	return previous;
+}
+
+void R_PopShadowOnlyDynamicModel( bool previous ) {
+	r_shadowOnlyDynamicModelRequest = previous;
+}
+
 /*
 ===================
 R_EntityDefDynamicModel
@@ -3122,20 +3180,58 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 	if ( model->IsDynamicModel() == DM_STATIC ) {
 		def->dynamicModel = NULL;
 		def->dynamicModelFrameCount = 0;
+		def->dynamicModelShadowOnly = false;
+		def->dynamicModelHasTempCache = false;
 		def->dynamicCollisionModel = NULL;
 		return model;
 	}
 
+	const bool wantShadowOnly = !collisionOnly && r_shadowOnlyDynamicModelRequest && r_shadowOnlyDynamicModel.GetBool();
+	const bool upgradeFromShadowOnly = !collisionOnly && def->dynamicModel != NULL && def->dynamicModelShadowOnly && !wantShadowOnly;
+	const bool promoteTempCache = !collisionOnly && def->dynamicModel != NULL && def->dynamicModelHasTempCache && def->dynamicModelFrameCount != tr.frameCount;
+
 	// A rebuild reuses the cached snapshot's surfaces in place, and a frame on
 	// the render thread may still draw them; a tic-time trace waits for it.
-	if ( callbackUpdate || def->dynamicModel == NULL
+	if ( callbackUpdate || def->dynamicModel == NULL || upgradeFromShadowOnly || promoteTempCache
 			|| ( model->IsDynamicModel() == DM_CONTINUOUS && def->dynamicModelFrameCount != tr.frameCount ) ) {
 		R_RenderThread_SyncFrontEnd( "dynamic model" );
 	}
 
 	// continously animating models (particle systems, etc) will have their snapshot updated every single view
-	if ( callbackUpdate || ( model->IsDynamicModel() == DM_CONTINUOUS && def->dynamicModelFrameCount != tr.frameCount ) ) {
+	if ( callbackUpdate || upgradeFromShadowOnly
+			|| ( model->IsDynamicModel() == DM_CONTINUOUS && def->dynamicModelFrameCount != tr.frameCount ) ) {
 		R_ClearEntityDefDynamicModel( def );
+		if ( upgradeFromShadowOnly ) {
+			def->stencilReceiverGeneration = -1;
+		}
+	} else if ( promoteTempCache ) {
+		// This dynamic model kept its pose across a frame boundary (e.g. ragdoll
+		// at rest or repeated-state reuse). Drop the expired birth-frame temp
+		// vertex cache handles so R_CreateAmbientCache promotes them to static
+		// resident buffers on this second frame.
+		const int numSurfaces = def->dynamicModel->NumSurfaces();
+		for ( int i = 0; i < numSurfaces; ++i ) {
+			const modelSurface_t *surf = def->dynamicModel->Surface( i );
+			if ( surf != NULL && surf->geometry != NULL && surf->geometry->tempAmbientCache ) {
+				surf->geometry->ambientCache = NULL;
+				surf->geometry->tempAmbientCache = false;
+				surf->geometry->tempAmbientCacheFrame = 0;
+			}
+		}
+		for ( idInteraction *inter = def->firstInteraction; inter != NULL && !inter->IsEmpty(); inter = inter->entityNext ) {
+			if ( inter->surfaces == NULL || inter->numSurfaces <= 0 ) {
+				continue;
+			}
+			for ( int s = 0; s < inter->numSurfaces; ++s ) {
+				srfTriangles_t *lightTris = inter->surfaces[s].lightTris;
+				if ( lightTris != NULL && lightTris != LIGHT_TRIS_DEFERRED && lightTris->tempAmbientCache ) {
+					lightTris->ambientCache = NULL;
+					lightTris->tempAmbientCache = false;
+					lightTris->tempAmbientCacheFrame = 0;
+				}
+			}
+		}
+		def->dynamicModelHasTempCache = false;
 	}
 
 	if ( collisionOnly ) {
@@ -3164,16 +3260,32 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 		// A snapshot that replaces an earlier one is a model changing. The
 		// first one is only the model being looked at for the first time.
 		const bool replacesSnapshot = def->cachedDynamicModel != NULL;
+		bool builtShadowOnly = false;
 
 		// instantiate the snapshot of the dynamic model, possibly reusing memory from the cached snapshot
-		def->cachedDynamicModel = model->InstantiateDynamicModel( &def->parms, tr.viewDef, def->cachedDynamicModel,
-			static_cast<dword>( ~SURF_COLLISION ) );
+		if ( wantShadowOnly ) {
+			if ( idRenderModelMD5 *md5Model = dynamic_cast<idRenderModelMD5 *>( model ) ) {
+				def->cachedDynamicModel = md5Model->InstantiateShadowDynamicModel( &def->parms, tr.viewDef, def->cachedDynamicModel );
+				builtShadowOnly = ( def->cachedDynamicModel != NULL );
+			} else {
+				def->cachedDynamicModel = model->InstantiateDynamicModel( &def->parms, tr.viewDef, def->cachedDynamicModel,
+					static_cast<dword>( ~SURF_COLLISION ) );
+			}
+		} else {
+			def->cachedDynamicModel = model->InstantiateDynamicModel( &def->parms, tr.viewDef, def->cachedDynamicModel,
+				static_cast<dword>( ~SURF_COLLISION ) );
+		}
 
 		if ( def->cachedDynamicModel ) {
 
 			// add any overlays to the snapshot of the dynamic model
 			if ( def->overlay && !r_skipOverlays.GetBool() ) {
-				def->overlay->AddOverlaySurfacesToModel( def->cachedDynamicModel );
+				if ( wantShadowOnly && !def->overlay->HasShadowCastingMaterial() ) {
+					idRenderModelOverlay::RemoveOverlaySurfacesFromModel( def->cachedDynamicModel );
+					builtShadowOnly = true;
+				} else {
+					def->overlay->AddOverlaySurfacesToModel( def->cachedDynamicModel );
+				}
 			} else {
 				idRenderModelOverlay::RemoveOverlaySurfacesFromModel( def->cachedDynamicModel );
 			}
@@ -3193,6 +3305,8 @@ idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collision
 
 		def->dynamicModel = def->cachedDynamicModel;
 		def->dynamicModelFrameCount = tr.frameCount;
+		def->dynamicModelShadowOnly = builtShadowOnly;
+		def->dynamicModelHasTempCache = ( def->dynamicModel != NULL && r_deformedFrameTempCache.GetBool() );
 		if ( replacesSnapshot ) {
 			def->dynamicModelRegenFrame = tr.frameCount;
 		}
@@ -3707,6 +3821,15 @@ static bool R_EffectCachedRenderBounds( const rvRenderEffectLocal *def, idBounds
 		return false;
 	}
 
+	if ( def->cachedRenderBoundsModel == def->dynamicModel
+		&& def->cachedRenderBoundsFrame == def->dynamicModelFrameCount ) {
+		if ( def->cachedRenderBoundsHasBounds ) {
+			bounds = def->cachedRenderBounds;
+			return true;
+		}
+		return false;
+	}
+
 	bool hasBounds = false;
 	bounds.Clear();
 	const int numSurfaces = def->dynamicModel->NumSurfaces();
@@ -3729,6 +3852,10 @@ static bool R_EffectCachedRenderBounds( const rvRenderEffectLocal *def, idBounds
 		}
 	}
 
+	def->cachedRenderBoundsModel = def->dynamicModel;
+	def->cachedRenderBoundsFrame = def->dynamicModelFrameCount;
+	def->cachedRenderBoundsHasBounds = hasBounds;
+	def->cachedRenderBounds = bounds;
 	return hasBounds;
 }
 
@@ -4067,6 +4194,8 @@ void R_AddEffectSurfaces(void) {
 		}
 
 		def->dynamicModel = bse->RenderEffect(def, tr.viewDef);
+		def->cachedRenderBoundsModel = NULL;
+		def->cachedRenderBoundsFrame = -1;
 		if (!def->dynamicModel) {
 			++dropNoModel;
 			def->dynamicModelFrameCount = 0;

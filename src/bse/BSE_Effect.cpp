@@ -483,14 +483,6 @@ idRenderModel* rvBSE::Render(idRenderModel* model, const struct renderEffect_s* 
 		renderModel->InitEmpty("_bse_runtime");
 		InitModel(renderModel);
 	}
-	else {
-		// Runtime particles mutate vertex/index data every frame.
-		// Invalidate vertex/index caches so new data is uploaded.
-		// FreeVertexCache releases ambient/shadow/index caches properly
-		// (a plain indexCache = NULL here would leak the block and leave
-		// block->user dangling into freed tri memory).
-		renderModel->FreeVertexCache();
-	}
 
 	mViewAxis = view->renderView.viewaxis;
 	mViewOrg = view->renderView.vieworg;

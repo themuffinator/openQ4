@@ -84,6 +84,9 @@ public:
 	bool						ReadFromDemoFile( class idDemoFile *f );
 	void						WriteToDemoFile( class idDemoFile *f ) const;
 
+	// Returns true if any overlay material can cast shadows.
+	bool						HasShadowCastingMaterial( void ) const;
+
 private:
 	idList<overlayMaterial_t *>	materials;
 

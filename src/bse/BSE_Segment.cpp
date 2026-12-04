@@ -982,6 +982,9 @@ void rvSegment::ClearSurface(rvBSE* effect, idRenderModel* model) {
 
 	srfTriangles_t* tri = model->Surface(mSurfaceIndex)->geometry;
 	if (tri) {
+		if (tri->ambientCache != NULL || tri->shadowCache != NULL || tri->indexCache != NULL) {
+			model->FreeVertexCache();
+		}
 		tri->numVerts = 0;
 		tri->numIndexes = 0;
 	}
@@ -989,6 +992,9 @@ void rvSegment::ClearSurface(rvBSE* effect, idRenderModel* model) {
 	if (GetHasMotionTrail() && mSurfaceIndex + 1 < model->NumSurfaces()) {
 		srfTriangles_t* trailTri = model->Surface(mSurfaceIndex + 1)->geometry;
 		if (trailTri) {
+			if (trailTri->ambientCache != NULL || trailTri->shadowCache != NULL || trailTri->indexCache != NULL) {
+				model->FreeVertexCache();
+			}
 			trailTri->numVerts = 0;
 			trailTri->numIndexes = 0;
 		}

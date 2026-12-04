@@ -49,6 +49,8 @@ idRenderEntityLocal::idRenderEntityLocal() {
 	cachedDynamicCollisionModel = NULL;
 	dynamicModelJointsHash	= 0;
 	dynamicModelJointsHashValid = false;
+	dynamicModelShadowOnly	= false;
+	dynamicModelHasTempCache = false;
 	referenceBounds			= bounds_zero;
 	viewCount				= 0;
 	viewEntity				= NULL;

@@ -397,6 +397,10 @@ typedef struct vkDescriptorCacheEntry_s {
 // triples ring traffic. Direct-mapped on the geometry pointers; a
 // collision just re-uploads.
 static const int VK_TRI_MEMO_SIZE = 4096;	// power of two
+static ID_INLINE unsigned int VK_TriMemo_Index( const void *key ) {
+	const uint64_t mixed = static_cast<uint64_t>( reinterpret_cast<uintptr_t>( key ) ) * 0x9E3779B97F4A7C15ull;
+	return static_cast<unsigned int>( ( mixed >> 52 ) & static_cast<uint64_t>( VK_TRI_MEMO_SIZE - 1 ) );
+}
 typedef struct vkVertUpload_s {
 	const void *	vertKey;
 	int				vertexOffset;
@@ -11278,9 +11282,7 @@ static void VK_GpuSkinning_RepairDeferredSurface( srfTriangles_t *tri ) {
 	}
 	VK_StaticGeo_Forget( tri->ambientCache );
 	memcpy( vertexCache.Position( tri->ambientCache ), tri->verts, vertexBytes );
-	const unsigned int memoIndex = static_cast<unsigned int>(
-			( reinterpret_cast<uintptr_t>( tri->ambientCache ) >> 4 )
-			& ( VK_TRI_MEMO_SIZE - 1 ) );
+	const unsigned int memoIndex = VK_TriMemo_Index( tri->ambientCache );
 	if ( vkExec.vertMemo[ memoIndex ].vertKey == tri->ambientCache ) {
 		vkExec.vertMemo[ memoIndex ].vertKey = NULL;
 	}
@@ -11415,7 +11417,7 @@ static bool VK_Exec_UploadTriGeometry( int slot, const srfTriangles_t *tri,
 				&& vkExec.gpuSkinningMemo[ gpuMemoIndex ].vertexOffset >= 0 ) {
 			vertexOffset = vkExec.gpuSkinningMemo[ gpuMemoIndex ].vertexOffset;
 		} else {
-			const unsigned int memoIndex = (unsigned int)( ( ( (uintptr_t)vertKey ) >> 4 ) & ( VK_TRI_MEMO_SIZE - 1 ) );
+			const unsigned int memoIndex = VK_TriMemo_Index( vertKey );
 			vkVertUpload_t &memo = vkExec.vertMemo[ memoIndex ];
 			if ( !freshGui && memo.vertKey == vertKey && vertKey != NULL ) {
 				vertexOffset = memo.vertexOffset;
@@ -11447,7 +11449,7 @@ static bool VK_Exec_UploadTriGeometry( int slot, const srfTriangles_t *tri,
 		}
 	}
 	{
-		const unsigned int memoIndex = (unsigned int)( ( ( (uintptr_t)idxKey ) >> 4 ) & ( VK_TRI_MEMO_SIZE - 1 ) );
+		const unsigned int memoIndex = VK_TriMemo_Index( idxKey );
 		vkIdxUpload_t &memo = vkExec.idxMemo[ memoIndex ];
 		if ( !freshGui && memo.idxKey == idxKey && idxKey != NULL ) {
 			indexOffset = memo.indexOffset;
@@ -11603,7 +11605,7 @@ bool VK_Exec_BindShadowGeometry( VkCommandBuffer cmd, int slot, const srfTriangl
 
 	int vertexOffset;
 	{
-		const unsigned int memoIndex = (unsigned int)( ( ( (uintptr_t)vertKey ) >> 4 ) & ( VK_TRI_MEMO_SIZE - 1 ) );
+		const unsigned int memoIndex = VK_TriMemo_Index( vertKey );
 		vkVertUpload_t &memo = vkExec.vertMemo[ memoIndex ];
 		if ( memo.vertKey == vertKey ) {
 			vertexOffset = memo.vertexOffset;
@@ -11628,7 +11630,7 @@ bool VK_Exec_BindShadowGeometry( VkCommandBuffer cmd, int slot, const srfTriangl
 	}
 	int indexOffset;
 	{
-		const unsigned int memoIndex = (unsigned int)( ( ( (uintptr_t)idxKey ) >> 4 ) & ( VK_TRI_MEMO_SIZE - 1 ) );
+		const unsigned int memoIndex = VK_TriMemo_Index( idxKey );
 		vkIdxUpload_t &memo = vkExec.idxMemo[ memoIndex ];
 		if ( memo.idxKey == idxKey ) {
 			indexOffset = memo.indexOffset;
@@ -11679,9 +11681,7 @@ bool VK_Exec_PrepareShadowGeometry( VkCommandBuffer cmd, int slot,
 
 	vertexOffset = vkExec.boundVertexOffset;
 	const void *indexKey = static_cast<const void *>( tri->indexes );
-	const unsigned int memoIndex = static_cast<unsigned int>(
-		( reinterpret_cast<uintptr_t>( indexKey ) >> 4 )
-		& ( VK_TRI_MEMO_SIZE - 1 ) );
+	const unsigned int memoIndex = VK_TriMemo_Index( indexKey );
 	const vkIdxUpload_t &memo = vkExec.idxMemo[ memoIndex ];
 	if ( memo.idxKey != indexKey || vertexOffset < 0 || memo.indexOffset < 0 ) {
 		vertexOffset = -1;

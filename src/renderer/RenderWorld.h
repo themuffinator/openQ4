@@ -532,6 +532,12 @@ public:
 	idBounds cullAreaBounds;
 	int cullAreaCount;
 	int cullAreas[MAX_CULL_AREAS];
+
+	// cached union of dynamicModel surface bounds keyed by (dynamicModel, dynamicModelFrameCount)
+	mutable const idRenderModel *cachedRenderBoundsModel;
+	mutable int cachedRenderBoundsFrame;
+	mutable bool cachedRenderBoundsHasBounds;
+	mutable idBounds cachedRenderBounds;
 };
 // RAVEN END
 

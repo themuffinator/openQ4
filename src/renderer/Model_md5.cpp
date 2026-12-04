@@ -1477,6 +1477,7 @@ void idMD5Mesh::UpdateSurface( const struct renderEntity_s *ent, const idJointMa
 
 	// note that some of the data is references, and should not be freed
 	tri->deformedSurface = true;
+	tri->deformedFrame = tr.frameCount;
 	tri->tangentsCalculated = false;
 	tri->facePlanesCalculated = false;
 
@@ -2467,6 +2468,24 @@ idRenderModelMD5::InstantiateDynamicModel
 ====================
 */
 idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel, dword surfMask ) {
+	return InstantiateDynamicModelInternal( ent, view, cachedModel, surfMask, false );
+}
+
+/*
+====================
+idRenderModelMD5::InstantiateShadowDynamicModel
+====================
+*/
+idRenderModel *idRenderModelMD5::InstantiateShadowDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel ) {
+	return InstantiateDynamicModelInternal( ent, view, cachedModel, static_cast<dword>( ~SURF_COLLISION ), true );
+}
+
+/*
+====================
+idRenderModelMD5::InstantiateDynamicModelInternal
+====================
+*/
+idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel, dword surfMask, bool shadowOnly ) {
 	int					i, surfaceNum;
 	idMD5Mesh			*mesh;
 	idRenderModelStatic	*staticModel;
@@ -2496,7 +2515,7 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 
 	tr.pc.c_generateMd5++;
 
-	const bool useNewSkinning = r_useNewSkinning.GetBool() && !collisionOnly && skinSpaceToLocalMats.Num() == joints.Num();
+	const bool useNewSkinning = !shadowOnly && r_useNewSkinning.GetBool() && !collisionOnly && skinSpaceToLocalMats.Num() == joints.Num();
 	OPENQ4_ALLOC16_SCRATCH( idJointMat, transformedJoints, useNewSkinning ? joints.Num() : 0 );
 	if ( useNewSkinning ) {
 		SIMDProcessor->MultiplyJoints( transformedJoints, ent->joints, skinSpaceToLocalMats.Ptr(), joints.Num() );
@@ -2576,13 +2595,24 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModel( const struct renderEnt
 			surf->mOriginalSurfaceName = NULL;
 		}
 
-		if ( collisionOnly || mesh->UpdateLod( ent, viewEnt, surf ) ) {
+		if ( collisionOnly || ( !shadowOnly && surf->geometry != NULL && !surf->geometry->tangentsCalculated ) || mesh->UpdateLod( ent, viewEnt, surf ) ) {
 			// GUI quads are positioned from CPU-skinned vertices. Keep their
 			// supporting surface on that same path so GPU rounding cannot place
 			// the mesh in front of its coplanar GUI (for example weapon displays).
-			mesh->UpdateSurface( ent, entJoints, surf, !collisionOnly,
-				!collisionOnly && gpuJointPaletteReady && !shader->HasGui() );
+			// Off-screen shadow-only casters only need positions + UVs, so skip
+			// tangent/normal skinning (TransformVertsNew instead of TransformVertsAndTangents).
+			if ( shadowOnly ) {
+				mesh->UpdateSurface( ent, entJoints, surf, false, false );
+			} else {
+				mesh->UpdateSurface( ent, entJoints, surf, !collisionOnly,
+					!collisionOnly && gpuJointPaletteReady && !shader->HasGui() );
+			}
 		} else if ( surf->geometry != NULL ) {
+			if ( surf->geometry->tempAmbientCache && surf->geometry->tempAmbientCacheFrame != tr.frameCount ) {
+				surf->geometry->ambientCache = NULL;
+				surf->geometry->tempAmbientCache = false;
+				surf->geometry->tempAmbientCacheFrame = 0;
+			}
 			// animation LOD redraws the previous pose unchanged; it is still the
 			// pose this frame shows, so the next capture stays continuous
 			R_TemporalPresentation_CapturePreviousPositions( surf->geometry );

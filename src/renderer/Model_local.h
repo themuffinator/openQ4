@@ -326,9 +326,11 @@ public:
 	bool						HasRefinedVisualSurfaces( void ) const;
 	bool						NeedsRefinementReload( int level, int scope, float creaseAngleDeg, float strength ) const;
 	idRenderModel *				InstantiateBaseTraceModel( const struct renderEntity_s *ent, idRenderModel *cachedModel );
+	idRenderModel *				InstantiateShadowDynamicModel( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel );
 	void						AccumulateRefinementStats( int &refinedMeshes, int &patchMeshes, int &baseVerts, int &refinedVerts, int &baseTris, int &refinedTris, float &maxDisp ) const;
 
 private:
+	idRenderModel *				InstantiateDynamicModelInternal( const struct renderEntity_s *ent, const struct viewDef_s *view, idRenderModel *cachedModel, dword surfMask, bool shadowOnly );
 	idList<idMD5Joint>			joints;
 	idList<idJointQuat>			defaultPose;
 	idList<idJointMat>			skinSpaceToLocalMats;

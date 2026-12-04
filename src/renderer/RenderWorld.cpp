@@ -360,6 +360,10 @@ bool idRenderWorldLocal::UpdateEffectDef(qhandle_t effectHandle, const renderEff
 		def->dynamicModelFrameCount = 0;
 		def->cullOriginValid = false;
 		def->cullAreasValid = false;
+		def->cachedRenderBoundsModel = NULL;
+		def->cachedRenderBoundsFrame = -1;
+		def->cachedRenderBoundsHasBounds = false;
+		def->cachedRenderBounds.Clear();
 		def->updateFramenum = -1;
 		def->newEffect = false;
 		def->expired = true;

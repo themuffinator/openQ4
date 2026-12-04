@@ -567,7 +567,8 @@ static bool R_EnsureShadowMapCasterCaches( srfTriangles_t *casterTris, const idR
 	}
 #endif
 
-	if ( !casterTris->ambientCache && !R_CreateAmbientCache( casterTris, false ) ) {
+	if ( ( !casterTris->ambientCache || ( casterTris->tempAmbientCache && casterTris->tempAmbientCacheFrame != tr.frameCount ) )
+		&& !R_CreateAmbientCache( casterTris, false ) ) {
 		return false;
 	}
 
@@ -2501,6 +2502,11 @@ void idInteraction::AddActiveInteraction( void ) {
 	// We will need the dynamic surface created to make interactions, even if the
 	// model itself wasn't visible.  This just returns a cached value after it
 	// has been generated once in the view.
+	struct shadowOnlyDynamicModelScope_t {
+		bool previous;
+		explicit shadowOnlyDynamicModelScope_t( bool enable ) : previous( R_PushShadowOnlyDynamicModel( enable ) ) {}
+		~shadowOnlyDynamicModelScope_t() { R_PopShadowOnlyDynamicModel( previous ); }
+	} shadowOnlyScope( vEntity->scissorRect.IsEmpty() && !entityDef->parms.forceUpdate && r_rayTracing.GetInteger() == 0 );
 	idRenderModel *model = R_EntityDefDynamicModel( entityDef );
 	if ( model == NULL || model->NumSurfaces() <= 0 ) {
 		return;
@@ -2644,7 +2650,7 @@ void idInteraction::AddActiveInteraction( void ) {
 							if ( !R_CreatePackedSurfaceFrameCaches( ambientTris, sint->shader->ReceivesLighting(), true ) ) {
 								canAddLightSurf = false;
 							}
-						} else if ( !ambientTris->ambientCache ) {
+						} else if ( !ambientTris->ambientCache || ( ambientTris->tempAmbientCache && ambientTris->tempAmbientCacheFrame != tr.frameCount ) ) {
 							if ( !R_CreateAmbientCache( ambientTris, sint->shader->ReceivesLighting() ) ) {
 								canAddLightSurf = false;
 							}

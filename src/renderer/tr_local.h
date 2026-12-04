@@ -366,8 +366,8 @@ typedef struct viewEntity_s {
 	// ambient pass and every per-light R_LinkLightSurf evaluate identical
 	// inputs for the same (entity, material) pair within one view. Lives in
 	// cleared frame memory, so it dies with the view by construction.
-	const idMaterial *	shaderRegisterMemoMaterials[4];
-	const float *		shaderRegisterMemoRegs[4];
+	const idMaterial *	shaderRegisterMemoMaterials[16];
+	const float *		shaderRegisterMemoRegs[16];
 	int					numShaderRegisterMemos;
 
 	// openQ4: a GUI drawn on a surface. Its model matrix maps the GUI's
@@ -2357,6 +2357,8 @@ void R_ListRenderLightDefs_f( const idCmdArgs &args );
 void R_ListRenderEntityDefs_f( const idCmdArgs &args );
 
 bool R_IssueEntityDefCallback( idRenderEntityLocal *def );
+bool R_PushShadowOnlyDynamicModel( bool shadowOnly );
+void R_PopShadowOnlyDynamicModel( bool previous );
 idRenderModel *R_EntityDefDynamicModel( idRenderEntityLocal *def, bool collisionOnly = false );
 
 viewEntity_t *R_SetEntityDefViewEntity( idRenderEntityLocal *def );

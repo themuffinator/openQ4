@@ -493,6 +493,8 @@ void R_ClearEntityDefDynamicModel( idRenderEntityLocal *def ) {
 	if ( def->dynamicModel ) {
 		def->dynamicModel = NULL;
 	}
+	def->dynamicModelShadowOnly = false;
+	def->dynamicModelHasTempCache = false;
 	if ( def->dynamicCollisionModel ) {
 		def->dynamicCollisionModel = NULL;
 	}

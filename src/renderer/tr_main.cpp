@@ -480,7 +480,15 @@ static void R_GeoFreeTriSurfVertCache( vertCache_t *&cache ) {
 static void R_GeoFreeVertexCaches( srfTriangles_t *tri ) {
 	if ( tri->ambientSurface == NULL ) {
 		// this is a real model surface
-		R_GeoFreeTriSurfVertCache( tri->ambientCache );
+		if ( tri->tempAmbientCache ) {
+			// frame-temp allocations (including overflow fallback blocks already
+			// queued on deferredFreeList by AllocFrameTemp) retire automatically
+			tri->ambientCache = NULL;
+			tri->tempAmbientCache = false;
+			tri->tempAmbientCacheFrame = 0;
+		} else {
+			R_GeoFreeTriSurfVertCache( tri->ambientCache );
+		}
 	} else {
 		// this is a light interaction surface that references
 		// a different ambient model surface

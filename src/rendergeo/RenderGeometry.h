@@ -253,6 +253,8 @@ public:
 	// presentation frames, movers) can keep the model-space skinned snapshot
 	unsigned long long		dynamicModelJointsHash;
 	bool					dynamicModelJointsHashValid;
+	bool					dynamicModelShadowOnly;		// dynamicModel was instantiated without tangents/non-shadow overlays for an off-screen caster
+	bool					dynamicModelHasTempCache;	// surfaces on dynamicModel may hold frame-temp ambientCache blocks from dynamicModelFrameCount
 
 	idBounds				referenceBounds;		// the local bounds used to place entityRefs, either from parms or a model
 

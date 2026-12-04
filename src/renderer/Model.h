@@ -189,6 +189,8 @@ typedef struct srfTriangles_s {
 	bool						noAmbientSurfaces;
 	bool						didSilPremultiply;
 	bool						tempAmbientCache;
+	int							tempAmbientCacheFrame;
+	int							deformedFrame;
 #ifdef _DEBUG
 	char						description[64];
 #endif

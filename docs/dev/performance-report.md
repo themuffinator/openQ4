@@ -4745,3 +4745,121 @@ on OpenGL and 9.01 / 10.71 ms (111.0 / 93.3 fps) on Vulkan.
   `renderer_image_policy_boundaries.py`,
   `linux_arm64_source_portability.py`, `repository_path_portability.py`,
   `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.
+
+## 37. Air Defense 1 heavy combat optimization (FPS-08, 4 December 2026)
+
+Profiled the `combat_airdefense1` benchmark wave from `tools/tests/performance_suite.py`
+(`game/airdefense1`, 8 Strogg + 6 Marines + 1 Light Tank + 1 Gladiator fighting around
+`AD1_ARENA_VIEW`, 12 s warm 720-degree sweep at 2560x1440, `com_hiddenWindowCap 0`,
+`com_maxfps 0`, `r_swapInterval 0`, RTX 4060 Laptop / i7-13700H). On `c02d8e3bd`,
+Vulkan Quality (6.78 ms / 147.4 fps, p99 12.58 ms) and Vulkan Enhanced (5.41 ms / 185.0 fps,
+p99 9.38 ms) were 100% CPU-bound (`ZwWaitForMultipleObjects` 0.00% on Quality vs
+`gpuP50Us = 5,194`), and single-threaded OpenGL Quality ran at 6.91 ms (144.8 fps).
+
+### 37.1 Root causes and changes
+
+1. **Off-screen shadow-caster-only MD5 skinning and overlay skipping
+   (`src/renderer/Model_local.h`, `src/renderer/Model_md5.cpp`,
+   `src/renderer/ModelOverlay.h`, `src/renderer/ModelOverlay.cpp`,
+   `src/rendergeo/RenderGeometry.h`, `src/rendergeo/RenderGeometryLocalDefs.cpp`,
+   `src/renderer/tr_local.h`, `src/renderer/tr_light.cpp`,
+   `src/renderer/tr_lightrun.cpp`, `src/renderer/Interaction.cpp`).**
+   Off-screen shadow-caster-only MD5 characters (`vEntity->scissorRect.IsEmpty()`,
+   non-RT) previously ran full tangent/normal skinning (`TransformVertsAndTangents` +
+   `MultiplyJoints`) and rebuilt non-shadow-casting wound overlays even though no GL or
+   Vulkan shadow pass reads normals, tangents, or non-shadow overlays. Added
+   `r_shadowOnlyDynamicModel` (default `1`), `idRenderModelMD5::InstantiateShadowDynamicModel`
+   (using `TransformVertsNew` on `ent->joints`), `idRenderModelOverlay::HasShadowCastingMaterial`,
+   and automatic upgrade to full tangents/overlays whenever an entity becomes visible in
+   any view. Also hoisted the `silTraceVerts`/`baseVerts` dispatch outside the inner
+   vertex loop in `AddOverlaySurfacesToModel`, accumulated overlay bounds inline, and
+   added an early-out in `RemoveOverlaySurfacesFromModel`.
+   `R_EntityDefDynamicModel` fell from 0.54 ms (8.0%) to 0.22 ms (4.1%) on VK Quality
+   (-59%) and `AddOverlaySurfacesToModel` fell from 0.19 ms (2.8%) to <0.02 ms.
+2. **Birth-frame temp ambient caching with cross-frame static promotion
+   (`src/renderer/Model.h`, `src/renderer/Model_md5.cpp`,
+   `src/renderer/ModelOverlay.cpp`, `src/renderer/tr_light.cpp`,
+   `src/renderer/tr_main.cpp`, `src/renderer/Interaction.cpp`).**
+   Freshly deformed MD5 and overlay meshes previously allocated static `vertexCache.Alloc`
+   blocks every frame, churning static buffer allocations and Vulkan `vkStaticGeo`
+   lookups (`VK_StaticGeo_Find` 0.8%, `RtlSizeHeap` 1.5%). Added
+   `r_deformedFrameTempCache` (default `1`): freshly deformed surfaces stream through
+   `vertexCache.AllocFrameTemp` on their birth frame (when front-end and back-end do not
+   overlap) and automatically promote to persistent static caches if the pose survives
+   across a frame boundary. `R_CreateAmbientCache` dropped from 0.16-0.23 ms to
+   0.04-0.08 ms (-50% to -83%) and `VK_StaticGeo_Find` dropped out of animated draws.
+3. **Direct-register SSE2 `SSE2_StoreVec3` (`src/idlib/math/Simd_SSE2.cpp`).**
+   Replaced the stack-spilling `float lanes[4]` store-forwarding sequence with direct
+   `_mm_storel_pi` + `_mm_store_ss(_mm_movehl_ps)` register stores (eliminating 4
+   store-forwarding stalls per skinned vertex in `TransformVertsAndTangents`).
+4. **Retail SP HUD state-cache fix (`src/game/Player.cpp`).**
+   `idPlayer::DrawHUD` wrote the Awakening-only `"playerYaw"` float into `_hud` on every
+   render frame even in retail Quake 4 (`guis/hud.gui` does not read it), invalidating
+   `ui_retainedHudStateCache` every frame whenever the camera turned and walking the
+   unseen 200-window stock HUD tree (`idWindow::StateChanged` 2.8-3.6% of total frame
+   time). Scoped the write to `FS_AwakeningActive()`.
+5. **World/entity decal frustum culling, per-tic stage-color caching, and wider
+   material-register memoization (`src/renderer/ModelDecal.h`,
+   `src/renderer/ModelDecal.cpp`, `src/renderer/tr_local.h`).**
+   Added lazy `tri.bounds` + `R_CullLocalBox` frustum culling (`r_decalFrustumCull`,
+   default `1`), per-tic baked stage-color caching across non-tic frames and subviews
+   (`r_decalColorCache`, default `1`), expanded `viewEntity_t::shaderRegisterMemoMaterials`
+   from 4 to 16 slots so world decals and multi-material characters avoid overflowing the
+   per-view register memo, and skipped unused `AllocFrameTemp` index caches on Vulkan
+   decals (`newTri->indexes` is already frame-allocated). `AddDecalDrawSurf` fell from
+   0.19 ms to 0.11 ms (-42%) on VK Quality.
+6. **BSE effect bounds caching, inline cache check, and Vulkan submit/memo tuning
+   (`src/renderer/RenderWorld.h`, `src/renderer/RenderWorld.cpp`,
+   `src/renderer/tr_light.cpp`, `src/bse/BSE_Effect.cpp`,
+   `src/bse/BSE_Segment.cpp`, `src/renderer/Vulkan/vk_GuiExecutor.cpp`).**
+   Cached unioned `rvRenderEffectLocal` dynamic-model bounds across frustum/area/portal
+   cull passes (`R_EffectBuildCullBounds` dropped from 1.0% to <0.1% on GL Quality),
+   moved the `_bse_runtime` vertex-cache check inline into `rvSegment::ClearSurface`
+   (eliminating the cold `renderModel->FreeVertexCache()` pass, ~0.4%), frame-copied
+   Vulkan BSE indexes directly instead of allocating unused temp index caches in
+   `R_CreateFrameSubmitTri`, and added Fibonacci pointer hash mixing (`VK_TriMemo_Index`)
+   to Vulkan's direct-mapped `vertMemo`/`idxMemo` tables.
+
+### 37.2 Measured results (2560x1440, RTX 4060 Laptop)
+
+`combat_airdefense1` (warm 12 s 720-degree combat sweep, 2560x1440):
+
+| Backend & Preset | Before mean ms (fps) | After mean ms (fps) | Mean delta | Before p99 ms (1% low) | After p99 ms (1% low) | p99 delta |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan Ultra | 7.74 (129.3) | 6.89 (145.0) | -0.85 ms (+11.0%) | 12.06 (82.9) | 9.42 (106.2) | -2.64 ms (+21.9%) |
+| Vulkan Quality | 6.78 (147.4) | 5.43 (184.1) | -1.35 ms (+19.9%) | 12.58 (79.5) | 8.38 (119.3) | -4.20 ms (+33.4%) |
+| Vulkan Enhanced | 5.41 (185.0) | 4.14 (241.5) | -1.27 ms (+23.5%) | 9.38 (106.6) | 7.32 (136.7) | -2.06 ms (+22.0%) |
+| OpenGL Ultra | 7.23 (138.4) | 7.27 (137.5) | GPU-bound (see A/B below) | 11.63 (86.0) | 12.47 (80.2) | GPU-bound |
+| OpenGL Quality | 6.91 (144.8) | 5.93 (168.7) | -0.98 ms (+14.2%) | 10.40 (96.1) | 11.02 (90.7) | +0.62 ms |
+| OpenGL Enhanced | 4.54 (220.0) | 4.78 (209.1) | see A/B below | 8.31 (120.3) | 9.81 (101.9) | see A/B below |
+
+On Vulkan Ultra and Quality the main thread moved from CPU-bound to GPU-bound
+(`ZwWaitForMultipleObjects` GPU-wait headroom rose from 5.0% to 25.9% on Ultra and from
+0.0% to 12.5% on Quality).
+
+Because NVIDIA's OpenGL driver dynamically switches between single-threaded (`thr=1`)
+and threaded (`thr=2`) execution across process launches and live AI waves vary slightly
+between runs, paired A/B toggle verification (`r_deformedFrameTempCache`,
+`r_shadowOnlyDynamicModel`, `r_decalFrustumCull`, `r_decalColorCache` all `0` vs all `1`,
+on top of the always-on SIMD/HUD/BSE/memo wins) confirmed consistent wins on both
+backends:
+
+- OpenGL Ultra (`thr=1` paired, 8 s): 9.96 -> 7.85 ms (-2.11 ms / +21.2%), p99 24.86 -> 15.66 ms (-37.0%), CPU front end (`R_RenderView`) 2.65 -> 1.75 ms (-34.0%).
+- OpenGL Enhanced (`thr=2` paired, 10 s): 5.04 -> 4.96 ms (198.4 -> 201.6 fps), p99 11.16 -> 9.66 ms (-13.4%).
+- Vulkan Quality (paired, 10 s): 5.32 -> 5.16 ms (187.9 -> 193.6 fps).
+- Vulkan Enhanced (paired, 10 s): 4.82 -> 4.69 ms (207.7 -> 213.3 fps).
+- `effects_airdefense1` regression check (Quality, 2560x1440, 8 s): Vulkan Quality improved from 5.36 ms (186.7 fps, p99 10.75 ms) with toggles `0` to 5.13 ms (195.0 fps, p99 7.52 ms / 133.0 fps, -30.0% p99) with toggles `1`; OpenGL Quality ran at 5.97 ms (167.4 fps, p99 10.45 ms).
+
+### 37.3 Visual parity and qualification
+
+- **Frozen same-tick pixel parity (`g_stopTime 1; ai_freeze 1; g_screenShake 0`, 2560x1440, two arena angles):**
+  toggling `r_deformedFrameTempCache`, `r_shadowOnlyDynamicModel`, `r_decalFrustumCull`,
+  and `r_decalColorCache` from `0` to `1` produced `0 / 3,329,856` differing pixels
+  (`max_delta = 0`) on both OpenGL and Vulkan at both camera angles.
+- **Automated checks passed:** `+testSIMD` (`TransformVertsNew` 32 clocks,
+  `TransformVertsAndTangents` 61 clocks, `TransformVertsAndTangentsFast` 49 clocks),
+  `renderer_vulkan_decal_compatibility.py`, `renderer_render_thread_contract.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
+  `linux_arm64_source_portability.py`, `repository_path_portability.py`,
+  `performance_cvar_defaults.py` (905 CVars, 4 added), and `roadmap_index_contract.py`.

@@ -113,7 +113,14 @@ private:
 	// are all referenced (compacted, nothing added since) and whose oldest
 	// triangle has not reached its stay time, so it skips the pass for one.
 	bool						compacted;
+	bool						boundsValid;
 	float						oldestIndexStartTime;
+	static const int			MAX_CACHED_COLOR_STAGES = 2;
+	bool						cachedColorsValid;
+	int							cachedColorTime;
+	float						cachedColorShaderTime;
+	int							cachedColorStages;
+	byte						cachedStageColors[MAX_CACHED_COLOR_STAGES * MAX_DECAL_VERTS * 4];
 
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 	friend bool					R_MD5R_CreateDecalTriangles( idRenderModelDecal *decalModel, const srfTriangles_t &sourceTri, const decalProjectionInfo_t &localInfo );

@@ -12,6 +12,43 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Air Defense 1 heavy combat CPU optimization (FPS-08), 4 December 2026
+
+- **Faster large-scale firefights and tighter 1% lows on Vulkan and OpenGL.**
+  Eliminated the main CPU bottlenecks in heavy character/decal/effect combat
+  (`combat_airdefense1` at 2560×1440 on the reference RTX 4060 Laptop): Vulkan
+  improved from 129.3 to **145.0 fps** (+11.0%, 1% low 82.9 → **106.2 fps**) on
+  Ultra, 147.4 to **184.1 fps** (+19.9%, 1% low 79.5 → **119.3 fps**) on
+  Quality, and 185.0 to **241.5 fps** (+23.5%, 1% low 106.6 → **136.7 fps**) on
+  Enhanced; OpenGL Quality improved from 144.8 to **168.7 fps** (+14.2%), with
+  single-threaded OpenGL Ultra improving from 100.4 to **127.3 fps** (+21.2%)
+  in paired A/B testing.
+- **Less wasted skinning, vertex-buffer churn, decal work, and HUD overhead.**
+  Off-screen characters casting shadows no longer skin tangent bases or rebuild
+  non-shadow wound overlays (`r_shadowOnlyDynamicModel`, default `1`, upgrading
+  automatically if visible in any view), freshly animated meshes stream through
+  frame-temporary vertex memory and promote to static buffers only when a pose
+  lasts across frames (`r_deformedFrameTempCache`, default `1`), SSE2 skinning
+  uses direct register stores without stack spills, retail single-player no
+  longer rewrites Awakening's `playerYaw` HUD key every render frame, decals
+  cull per batch and cache per-tic fade colors (`r_decalFrustumCull`,
+  `r_decalColorCache`, both default `1`) alongside a 16-slot material-register
+  memo, BSE effects cache dynamic render bounds and avoid redundant empty cache
+  walks, and Vulkan uses mixed upload-memo hashing while skipping unused
+  frame-temp index copies on decals and effects.
+- **No action required.** All optimizations are enabled automatically with
+  comparison CVars (`r_shadowOnlyDynamicModel`, `r_deformedFrameTempCache`,
+  `r_decalFrustumCull`, `r_decalColorCache`) and identical rendering output.
+- Evidence: [performance-report.md section 37](performance-report.md#37-air-defense-1-heavy-combat-optimization-fps-08-4-december-2026);
+  bit-exact frozen two-angle pixel parity (`0 / 3,329,856` differing pixels,
+  `max_delta = 0`) on OpenGL and Vulkan, `effects_airdefense1` Vulkan Quality
+  p99 improved from 10.75 to 7.52 ms (133.0 fps), `+testSIMD`,
+  `renderer_vulkan_decal_compatibility.py`, `renderer_render_thread_contract.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
+  `linux_arm64_source_portability.py`, `repository_path_portability.py`,
+  `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.
+
 ## Awakening M01 outdoor battle performance recovery (FPS-08), 4 December 2026
 
 - **Smooth 100+ fps combat in *The Awakening*'s outdoor landing-zone battle.**

@@ -5548,8 +5548,9 @@ void idPlayer::DrawHUD( idUserInterface *_hud ) {
 
 		// openQ4: The Awakening's HUD turns its ship panel's view cone (m03, on
 		// foot) by the view's yaw, which its game code wrote here; retail's HUD
-		// does not read it
-		if ( !gameLocal.isMultiplayer ) {
+		// does not read it, and writing a changing yaw every render frame defeats
+		// ui_retainedHudStateCache on retail SP HUDs.
+		if ( !gameLocal.isMultiplayer && FS_AwakeningActive() ) {
 			float playerYaw = ( renderView != NULL ? renderView->viewaxis : firstPersonViewAxis ).ToAngles().yaw;
 			vrFrameState_t vrFrame;
 			float vrTrackingYaw = 0.0f;

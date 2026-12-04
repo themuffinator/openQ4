@@ -29,11 +29,8 @@ SSE2_StoreVec3
 ============
 */
 ID_INLINE static void SSE2_StoreVec3( float *dst, __m128 v ) {
-	float lanes[4];
-	_mm_storeu_ps( lanes, v );
-	dst[0] = lanes[0];
-	dst[1] = lanes[1];
-	dst[2] = lanes[2];
+	_mm_storel_pi( reinterpret_cast<__m64 *>( dst ), v );
+	_mm_store_ss( dst + 2, _mm_movehl_ps( v, v ) );
 }
 
 /*
