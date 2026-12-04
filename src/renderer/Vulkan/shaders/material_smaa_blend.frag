@@ -20,12 +20,12 @@ void main() {
     vec2 texcoord = vTexCoord;
 
     vec4 a;
-    a.x = texture(BlendTex, MaterialImageCoord(texcoord + vec2(invTexSize.x, 0.0), 1u)).a;
-    a.y = texture(BlendTex, MaterialImageCoord(texcoord + vec2(0.0, invTexSize.y), 1u)).g;
-    a.wz = texture(BlendTex, MaterialImageCoord(texcoord, 1u)).xz;
+    a.x = textureLod(BlendTex, MaterialImageCoord(texcoord + vec2(invTexSize.x, 0.0), 1u), 0.0).a;
+    a.y = textureLod(BlendTex, MaterialImageCoord(texcoord + vec2(0.0, invTexSize.y), 1u), 0.0).g;
+    a.wz = textureLod(BlendTex, MaterialImageCoord(texcoord, 1u), 0.0).xz;
 
     if (dot(a, vec4(1.0)) < 0.00001) {
-        outColor = texture(ColorTex, MaterialImageCoord(texcoord, 0u));
+        outColor = textureLod(ColorTex, MaterialImageCoord(texcoord, 0u), 0.0);
         return;
     }
 
@@ -41,7 +41,7 @@ void main() {
     vec4 blendingCoord =
         blendingOffset * vec4(invTexSize, -invTexSize) + texcoord.xyxy;
     vec4 color =
-        blendingWeight.x * texture(ColorTex, MaterialImageCoord(blendingCoord.xy, 0u));
-    color += blendingWeight.y * texture(ColorTex, MaterialImageCoord(blendingCoord.zw, 0u));
+        blendingWeight.x * textureLod(ColorTex, MaterialImageCoord(blendingCoord.xy, 0u), 0.0);
+    color += blendingWeight.y * textureLod(ColorTex, MaterialImageCoord(blendingCoord.zw, 0u), 0.0);
     outColor = color;
 }

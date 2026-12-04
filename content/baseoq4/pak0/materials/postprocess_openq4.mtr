@@ -76,7 +76,7 @@ postprocess/smaa_weights
 		shaderParm invTexSize postProcessInvTexSize
 		shaderParm texSize postProcessTexSize
 		shaderParm quality postProcessSMAAQuality
-		shaderTexture EdgesTex linear clamp _postProcessAlbedo1
+		shaderTexture EdgesTex linear clamp _postProcessAlbedo0
 		shaderTexture AreaTex linear clamp _smaaArea
 		shaderTexture SearchTex linear clamp _smaaSearch
 	}
@@ -91,7 +91,7 @@ postprocess/smaa_blend
 		glslProgram smaa_blend.fs
 		shaderParm invTexSize postProcessInvTexSize
 		shaderTexture ColorTex linear clamp _postProcessAlbedo2
-		shaderTexture BlendTex linear clamp _postProcessAlbedo0
+		shaderTexture BlendTex linear clamp _postProcessAlbedo1
 	}
 }
 

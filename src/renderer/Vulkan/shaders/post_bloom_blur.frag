@@ -20,14 +20,14 @@ layout(location = 0) out vec4 outColor;
 void main() {
 	vec2 uv = fragUV;
 	vec2 stepSize = blurAxis * invTexSize * max( blurRadius, 0.1 );
-	vec3 color = texture( Scene, uv ).rgb * 0.19648255;
+	vec3 color = textureLod( Scene, uv, 0.0 ).rgb * 0.19648255;
 
-	color += texture( Scene, uv + stepSize * 1.4117647 ).rgb * 0.29690696;
-	color += texture( Scene, uv - stepSize * 1.4117647 ).rgb * 0.29690696;
-	color += texture( Scene, uv + stepSize * 3.2941176 ).rgb * 0.0944704;
-	color += texture( Scene, uv - stepSize * 3.2941176 ).rgb * 0.0944704;
-	color += texture( Scene, uv + stepSize * 5.1764706 ).rgb * 0.01038136;
-	color += texture( Scene, uv - stepSize * 5.1764706 ).rgb * 0.01038136;
+	color += textureLod( Scene, uv + stepSize * 1.4117647, 0.0 ).rgb * 0.29690696;
+	color += textureLod( Scene, uv - stepSize * 1.4117647, 0.0 ).rgb * 0.29690696;
+	color += textureLod( Scene, uv + stepSize * 3.2941176, 0.0 ).rgb * 0.0944704;
+	color += textureLod( Scene, uv - stepSize * 3.2941176, 0.0 ).rgb * 0.0944704;
+	color += textureLod( Scene, uv + stepSize * 5.1764706, 0.0 ).rgb * 0.01038136;
+	color += textureLod( Scene, uv - stepSize * 5.1764706, 0.0 ).rgb * 0.01038136;
 
 	outColor = vec4( max( color, vec3( 0.0 ) ), 1.0 );
 }

@@ -48,11 +48,11 @@ layout(location = 0) out vec4 outColor;
 
 vec3 SampleBloom( vec2 uv ) {
 	vec3 bloom = vec3( 0.0 );
-	bloom += max( texture( BloomTex0, uv ).rgb, vec3( 0.0 ) ) * bloomWeight0;
-	bloom += max( texture( BloomTex1, uv ).rgb, vec3( 0.0 ) ) * bloomWeight1;
-	bloom += max( texture( BloomTex2, uv ).rgb, vec3( 0.0 ) ) * bloomWeight2;
-	bloom += max( texture( BloomTex3, uv ).rgb, vec3( 0.0 ) ) * bloomWeight3;
-	bloom += max( texture( BloomTex4, uv ).rgb, vec3( 0.0 ) ) * bloomWeight4;
+	bloom += max( textureLod( BloomTex0, uv, 0.0 ).rgb, vec3( 0.0 ) ) * bloomWeight0;
+	bloom += max( textureLod( BloomTex1, uv, 0.0 ).rgb, vec3( 0.0 ) ) * bloomWeight1;
+	bloom += max( textureLod( BloomTex2, uv, 0.0 ).rgb, vec3( 0.0 ) ) * bloomWeight2;
+	bloom += max( textureLod( BloomTex3, uv, 0.0 ).rgb, vec3( 0.0 ) ) * bloomWeight3;
+	bloom += max( textureLod( BloomTex4, uv, 0.0 ).rgb, vec3( 0.0 ) ) * bloomWeight4;
 	return max( bloom, vec3( 0.0 ) );
 }
 
@@ -109,7 +109,9 @@ vec3 ToneMapHDR( vec3 color ) {
 
 vec3 ApplyLiftGammaGain( vec3 color ) {
 	color = max( color + vec3( hdrLift ), vec3( 0.0 ) );
-	color = pow( color, vec3( 1.0 / max( hdrPostGamma, 0.001 ) ) );
+	if ( abs( hdrPostGamma - 1.0 ) > 1.0e-4 ) {
+		color = pow( color, vec3( 1.0 / max( hdrPostGamma, 0.001 ) ) );
+	}
 	color *= hdrGain;
 	return color;
 }
@@ -156,7 +158,7 @@ vec3 DebugHeatmap( float scenePeak ) {
 
 void main() {
 	vec2 uv = fragUV;
-	vec4 sceneSample = texture( Scene, uv );
+	vec4 sceneSample = textureLod( Scene, uv, 0.0 );
 	vec3 sceneColor = SceneReferredHDRColor( sceneSample.rgb );
 	vec3 color = sceneColor;
 

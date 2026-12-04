@@ -104,7 +104,9 @@ vec3 ToneMapHDR( vec3 color ) {
 
 vec3 ApplyLiftGammaGain( vec3 color ) {
 	color = max( color + vec3( hdrLift ), vec3( 0.0 ) );
-	color = pow( color, vec3( 1.0 / max( hdrPostGamma, 0.001 ) ) );
+	if ( abs( hdrPostGamma - 1.0 ) > 1.0e-4 ) {
+		color = pow( color, vec3( 1.0 / max( hdrPostGamma, 0.001 ) ) );
+	}
 	color *= hdrGain;
 	return color;
 }

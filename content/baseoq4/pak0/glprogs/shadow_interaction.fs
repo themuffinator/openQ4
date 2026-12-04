@@ -1054,11 +1054,17 @@ void main() {
 	gl_FragColor = vec4( OpenQ4PBRDirect( vec3( 1.0 ) ), OpenQ4PBRAlpha() );
 #else
 	if ( uShadowReceiverPlaneBias > 0.5 ) {
-		gShadowDepthGradients = vec4(
-			abs( dFdx( vShadowCoord0.z ) ) + abs( dFdy( vShadowCoord0.z ) ),
-			abs( dFdx( vShadowCoord1.z ) ) + abs( dFdy( vShadowCoord1.z ) ),
-			abs( dFdx( vShadowCoord2.z ) ) + abs( dFdy( vShadowCoord2.z ) ),
-			abs( dFdx( vShadowCoord3.z ) ) + abs( dFdy( vShadowCoord3.z ) ) );
+		gShadowDepthGradients = vec4( 0.0 );
+		gShadowDepthGradients.x = abs( dFdx( vShadowCoord0.z ) ) + abs( dFdy( vShadowCoord0.z ) );
+		if ( uShadowCascadeCount > 1 ) {
+			gShadowDepthGradients.y = abs( dFdx( vShadowCoord1.z ) ) + abs( dFdy( vShadowCoord1.z ) );
+			if ( uShadowCascadeCount > 2 ) {
+				gShadowDepthGradients.z = abs( dFdx( vShadowCoord2.z ) ) + abs( dFdy( vShadowCoord2.z ) );
+				if ( uShadowCascadeCount > 3 ) {
+					gShadowDepthGradients.w = abs( dFdx( vShadowCoord3.z ) ) + abs( dFdy( vShadowCoord3.z ) );
+				}
+			}
+		}
 	}
 	// OpenQ4PBRDirect builds its radiance from these two samples, so where
 	// they are black the result is black whatever the shadow says: outside
@@ -1083,11 +1089,17 @@ void main() {
 #endif
 	gShadowDebugState = 0.0;
 	if ( uShadowReceiverPlaneBias > 0.5 ) {
-		gShadowDepthGradients = vec4(
-			abs( dFdx( vShadowCoord0.z ) ) + abs( dFdy( vShadowCoord0.z ) ),
-			abs( dFdx( vShadowCoord1.z ) ) + abs( dFdy( vShadowCoord1.z ) ),
-			abs( dFdx( vShadowCoord2.z ) ) + abs( dFdy( vShadowCoord2.z ) ),
-			abs( dFdx( vShadowCoord3.z ) ) + abs( dFdy( vShadowCoord3.z ) ) );
+		gShadowDepthGradients = vec4( 0.0 );
+		gShadowDepthGradients.x = abs( dFdx( vShadowCoord0.z ) ) + abs( dFdy( vShadowCoord0.z ) );
+		if ( uShadowCascadeCount > 1 ) {
+			gShadowDepthGradients.y = abs( dFdx( vShadowCoord1.z ) ) + abs( dFdy( vShadowCoord1.z ) );
+			if ( uShadowCascadeCount > 2 ) {
+				gShadowDepthGradients.z = abs( dFdx( vShadowCoord2.z ) ) + abs( dFdy( vShadowCoord2.z ) );
+				if ( uShadowCascadeCount > 3 ) {
+					gShadowDepthGradients.w = abs( dFdx( vShadowCoord3.z ) ) + abs( dFdy( vShadowCoord3.z ) );
+				}
+			}
+		}
 	}
 
 	bool debugView = ShadowVisualDebugMode();

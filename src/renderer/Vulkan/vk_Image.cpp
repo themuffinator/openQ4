@@ -1342,11 +1342,21 @@ bool VK_Image_MakeDepthCopyTarget( idImage *image, int width, int height,
 	if ( entry == NULL ) {
 		return false;
 	}
+	const bool hasStencil = depthFormat == VK_FORMAT_D16_UNORM_S8_UINT
+			|| depthFormat == VK_FORMAT_D24_UNORM_S8_UINT
+			|| depthFormat == VK_FORMAT_D32_SFLOAT_S8_UINT;
+	VkFormatProperties formatProperties;
+	memset( &formatProperties, 0, sizeof( formatProperties ) );
+	vkGetPhysicalDeviceFormatProperties( vkCtx.physicalDevice, depthFormat, &formatProperties );
+	const bool canResolveAttachment = !isCube
+			&& ( formatProperties.optimalTilingFeatures & VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT ) != 0;
 	const VkImageUsageFlags requiredUsage =
-			VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+			VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT
+			| ( canResolveAttachment ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : 0 );
 	if ( entry->format == depthFormat
 			&& entry->width == width && entry->height == height
 			&& entry->view != VK_NULL_HANDLE
+			&& ( !canResolveAttachment || entry->attachmentView != VK_NULL_HANDLE )
 			&& entry->samples == VK_SAMPLE_COUNT_1_BIT
 			&& entry->aspectMask == VK_IMAGE_ASPECT_DEPTH_BIT
 			&& entry->isCube == isCube && entry->numLayers == (int)numLayers
@@ -1401,6 +1411,18 @@ bool VK_Image_MakeDepthCopyTarget( idImage *image, int width, int height,
 		return false;
 	}
 
+	VkImageView newAttachmentView = newView;
+	if ( canResolveAttachment && hasStencil ) {
+		VkImageViewCreateInfo avci = ivci;
+		avci.subresourceRange.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+		if ( vkCreateImageView( vkCtx.device, &avci, NULL, &newAttachmentView ) != VK_SUCCESS ) {
+			common->Warning( "Vulkan: depth-copy attachment view creation failed" );
+			vkDestroyImageView( vkCtx.device, newView, NULL );
+			vmaDestroyImage( vkCtx.allocator, newImage, newAllocation );
+			return false;
+		}
+	}
+
 	VK_Image_ReleaseCubeAttachmentViews( *entry, true );
 	VK_Device_DeferDestroy( entry->image, entry->view, VK_NULL_HANDLE,
 			entry->allocation,
@@ -1409,7 +1431,7 @@ bool VK_Image_MakeDepthCopyTarget( idImage *image, int width, int height,
 	entry->image = newImage;
 	entry->allocation = newAllocation;
 	entry->view = newView;
-	entry->attachmentView = newView;
+	entry->attachmentView = newAttachmentView;
 	entry->sampler = VK_Image_GetSampler( TF_NEAREST, TR_CLAMP, false );
 	entry->format = depthFormat;
 	entry->usage = requiredUsage;

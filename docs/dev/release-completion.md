@@ -12,6 +12,43 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Air Defense 1 heavy combat GPU pass-elimination & point-shadow gather round (FPS-08), 4 December 2026
+
+- **Higher frame rates across Ultra, Quality, and Enhanced on Vulkan and OpenGL.**
+  Eliminated redundant full-screen depth/color copy passes and sped up point-light shadow
+  filtering, SSAO, and SMAA in heavy combat (`combat_airdefense1` at 2560×1440 on the
+  reference RTX 4060 Laptop): Vulkan Ultra improved from 149.6 to **166.5 fps** (+28.8%
+  over pre-FPS-08 combat baseline; GPU `worldView` -10.7%, `worldLights` -13.6%,
+  `ssaoDraw` -13.0%, `portalView` -25.0%, `smaaWeights` -52.6%, `feedbackDepthCopy`
+  eliminated), Vulkan Quality from 202.9 to **224.4 fps** (1% low **127.1 fps**, +52.2%
+  over baseline), Vulkan Enhanced from 245.8 to **250.9 fps**, OpenGL Ultra from 145.2 to
+  **150.4 fps** (1% low **86.9 fps**), OpenGL Quality **185.3 fps** (1% low **101.2 fps**,
+  +28.0% over baseline), and OpenGL Enhanced from 213.6 to **222.1 fps**.
+- **Fewer full-screen copies and faster point shadows & post-processing with identical visuals.**
+  Vulkan resolves MSAA depth straight into `_currentDepth` without a scratch blit, masks
+  color writes during the early world-depth prepass and reuses it directly for portal sky
+  masking and SSAO (`r_vkReuseEarlyWorldDepth`, default `1`), and evaluates interior 4×4
+  point-shadow blocks via 4× `textureGather` instead of 16 individual cube compares; both
+  backends render directly to the resolved forward target when MSAA is off, run SMAA in
+  three ping-pong passes without the 4th full-screen copy pass while discarding empty
+  pixels early in `smaa_weights`, gate projected-shadow depth gradients by active cascade
+  count, and use explicit LOD-0 fetches in Vulkan SSAO, SMAA, and Bloom passes.
+- **No action required.** All optimizations are enabled automatically with comparison
+  CVar `r_vkReuseEarlyWorldDepth` and bit-exact rendering parity.
+- Evidence: [performance-report.md section 39](performance-report.md#39-air-defense-1-heavy-combat-gpu-pass-elimination--point-shadow-gather-round-fps-08-4-december-2026);
+  bit-exact frozen pixel parity (`0 / 3,329,856` differing pixels, `max_delta = 0`) across
+  six OpenGL and Vulkan captures (including `r_vkReuseEarlyWorldDepth`,
+  `r_vkCopyResolveScratchReference`, and SMAA Ultra), `effects_airdefense1` Vulkan Quality
+  improved to 4.27 ms (233.9 fps, p99 7.04 ms) and OpenGL Quality 5.11 ms (195.8 fps),
+  `vk_shader_header_pin.py`, `vulkan_material_sources.py --check`,
+  `performance_cvar_defaults.py`, `renderer_msaa_cvar_safety.py`,
+  `renderer_vulkan_decal_compatibility.py`, `renderer_render_thread_contract.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `renderer_scaled_scene_presentation.py`,
+  `renderer_classic_cinematic_post_domain.py`, `vk_temporal_resolve_shader_pin.py`,
+  `ui_retained_hud_state.py`, `linux_arm64_source_portability.py`,
+  `repository_path_portability.py`, and `roadmap_index_contract.py`.
+
 ## Air Defense 1 heavy combat GPU & light-interaction optimization (FPS-08), 4 December 2026
 
 - **Lower GPU frame times across lighting, shadows, SSAO, and Bloom on Vulkan and OpenGL.**

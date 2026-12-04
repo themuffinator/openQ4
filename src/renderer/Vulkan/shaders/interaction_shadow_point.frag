@@ -284,6 +284,35 @@ float RawPointShadowDepth(vec3 direction) {
     return texture(shadowRawMap, direction).r;
 }
 
+// Vectorized evaluation of one 2x2 interior texel quad of SamplePointShadowGrid.
+// textureGather(samplerCube, dir, 0) returns the four texels in GLSL order:
+//   .x = (s0, t1), .y = (s1, t1), .z = (s1, t0), .w = (s0, t0)
+// matching PointShadowCubeAxes's cube-face (sc, tc) basis.
+float PointShadowGatherQuad(vec3 face, vec3 axisS, vec3 axisT,
+        float s0, float s1, float t0, float t1,
+        float denom0, float dS, float dT,
+        float depth, float bias,
+        float wS0, float wS1, float wT0, float wT1) {
+    vec3 midDir = face + axisS * (0.5 * (s0 + s1)) + axisT * (0.5 * (t0 + t1));
+    vec4 depths = textureGather(shadowRawMap, midDir, 0);
+    vec4 sVec = vec4(s0, s1, s1, s0);
+    vec4 tVec = vec4(t1, t1, t0, t0);
+    vec4 denom = vec4(denom0) + dS * sVec + dT * tVec;
+    vec4 len = sqrt(vec4(1.0) + sVec * sVec + tVec * tVec);
+    bvec4 denomOk = greaterThan(abs(denom), vec4(1.0e-5));
+    vec4 safeDenom = mix(vec4(1.0), denom, denomOk);
+    vec4 pDepth = gPointReceiverPlane.w * len / safeDenom;
+    bvec4 valid = bvec4(
+        denomOk.x && pDepth.x > 0.0 && pDepth.x < 1.0,
+        denomOk.y && pDepth.y > 0.0 && pDepth.y < 1.0,
+        denomOk.z && pDepth.z > 0.0 && pDepth.z < 1.0,
+        denomOk.w && pDepth.w > 0.0 && pDepth.w < 1.0);
+    vec4 cmpDepth = mix(vec4(depth), pDepth, valid) - vec4(bias);
+    vec4 lit4 = step(cmpDepth, depths);
+    vec4 weights = vec4(wS0 * wT1, wS1 * wT1, wS1 * wT0, wS0 * wT0);
+    return dot(lit4, weights);
+}
+
 // The default kernel: nine bilinear comparisons on a grid one texel apart.
 // Together they read a four-by-four block of texels, weighted
 // (1-f, 1, 1, f) along each axis. Where the bias covers the depth the
@@ -309,24 +338,76 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
         // the block reaches two texels from the receiver in each direction
         perTexel = 4.0 * depth * texelScale * (planeSlope + texelScale) >= bias * 0.5;
     }
+    vec2 grid = (st + 1.0) / texelScale - 0.5;
+    vec2 weight = fract(grid);
+    vec2 lower = (floor(grid) + 0.5) * texelScale - 1.0;
+    float s0 = lower.x - texelScale;
+    float s1 = lower.x;
+    float s2 = lower.x + texelScale;
+    float s3 = lower.x + 2.0 * texelScale;
+    float t0 = lower.y - texelScale;
+    float t1 = lower.y;
+    float t2 = lower.y + texelScale;
+    float t3 = lower.y + 2.0 * texelScale;
+    bool interior = max(max(abs(s0), abs(s3)), max(abs(t0), abs(t3))) < 1.0;
+    float wS0 = 1.0 - weight.x;
+    float wS3 = weight.x;
+    float wT0 = 1.0 - weight.y;
+    float wT3 = weight.y;
+
     if (!perTexel) {
+        float compareDepth = depth - bias;
+        if (interior) {
+            float sMid01 = lower.x - 0.5 * texelScale;
+            float sMid23 = lower.x + 1.5 * texelScale;
+            float tMid01 = lower.y - 0.5 * texelScale;
+            float tMid23 = lower.y + 1.5 * texelScale;
+            vec4 c = vec4(compareDepth);
+            vec4 g00 = step(c, textureGather(shadowRawMap, face + axisS * sMid01 + axisT * tMid01, 0));
+            vec4 g10 = step(c, textureGather(shadowRawMap, face + axisS * sMid23 + axisT * tMid01, 0));
+            vec4 g01 = step(c, textureGather(shadowRawMap, face + axisS * sMid01 + axisT * tMid23, 0));
+            vec4 g11 = step(c, textureGather(shadowRawMap, face + axisS * sMid23 + axisT * tMid23, 0));
+            float lit = dot(g00, vec4(wS0, 1.0, wT0, wS0 * wT0))
+                + dot(g10, vec4(1.0, wS3, wS3 * wT0, wT0))
+                + dot(g01, vec4(wS0 * wT3, wT3, 1.0, wS0))
+                + dot(g11, vec4(wT3, wS3 * wT3, wS3, 1.0));
+            return lit * (1.0 / 9.0);
+        }
         float lit = 0.0;
         for (int j = -1; j <= 1; j++) {
+            vec3 rowBase = face + axisT * (st.y + float(j) * texelScale);
             for (int i = -1; i <= 1; i++) {
-                vec2 tapSt = st + vec2(float(i), float(j)) * texelScale;
-                lit += PointShadowCompareDepth(face + axisS * tapSt.x + axisT * tapSt.y, depth - bias);
+                lit += texture(shadowCompareMap,
+                    vec4(rowBase + axisS * (st.x + float(i) * texelScale), compareDepth));
             }
         }
         return lit * (1.0 / 9.0);
     }
 
-    vec2 grid = (st + 1.0) / texelScale - 0.5;
-    vec2 weight = fract(grid);
-    vec2 lower = (floor(grid) + 0.5) * texelScale - 1.0;
+    float denom0 = dot(gPointReceiverPlane.xyz, face);
+    float dS = dot(gPointReceiverPlane.xyz, axisS);
+    float dT = dot(gPointReceiverPlane.xyz, axisT);
+
+    // 99% of receivers do not touch a cube-face seam: gather all 16 raw depths
+    // in four 2x2 textureGather calls instead of 16 individual cube compares.
+    if (interior) {
+        float lit = PointShadowGatherQuad(face, axisS, axisT, s0, s1, t0, t1,
+            denom0, dS, dT, depth, bias, wS0, 1.0, wT0, 1.0);
+        lit += PointShadowGatherQuad(face, axisS, axisT, s2, s3, t0, t1,
+            denom0, dS, dT, depth, bias, 1.0, wS3, wT0, 1.0);
+        lit += PointShadowGatherQuad(face, axisS, axisT, s0, s1, t2, t3,
+            denom0, dS, dT, depth, bias, wS0, 1.0, 1.0, wT3);
+        lit += PointShadowGatherQuad(face, axisS, axisT, s2, s3, t2, t3,
+            denom0, dS, dT, depth, bias, 1.0, wS3, 1.0, wT3);
+        return lit * (1.0 / 9.0);
+    }
+
     float lit = 0.0;
     for (int j = 0; j < 4; j++) {
         float t = lower.y + (float(j) - 1.0) * texelScale;
         float weightT = (j == 0) ? 1.0 - weight.y : ((j == 3) ? weight.y : 1.0);
+        float denomT = denom0 + dT * t;
+        float tSq = 1.0 + t * t;
         for (int i = 0; i < 4; i++) {
             float s = lower.x + (float(i) - 1.0) * texelScale;
             float weightS = (i == 0) ? 1.0 - weight.x : ((i == 3) ? weight.x : 1.0);
@@ -336,12 +417,12 @@ float SamplePointShadowGrid(vec3 direction, float depth) {
                 // past the edge of this face the neighbouring face has its own grid
                 texelLit = PointShadowPlaneCompare(texel, depth, bias, texelScale);
             } else {
-                float denominator = dot(gPointReceiverPlane.xyz, texel);
-                float planeDepth = gPointReceiverPlane.w * length(texel)
+                float denominator = denomT + dS * s;
+                float planeDepth = gPointReceiverPlane.w * sqrt(tSq + s * s)
                     / (abs(denominator) > 1.0e-5 ? denominator : 1.0);
                 float texelDepth = (abs(denominator) > 1.0e-5 && planeDepth > 0.0 && planeDepth < 1.0)
                     ? planeDepth : depth;
-                texelLit = PointShadowCompareDepth(texel, texelDepth - bias);
+                texelLit = texture(shadowCompareMap, vec4(texel, texelDepth - bias));
             }
             lit += texelLit * weightS * weightT;
         }

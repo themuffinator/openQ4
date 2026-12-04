@@ -67,11 +67,11 @@ const float kTwoPi = 6.28318531;
 const int kMaxSamples = 32;
 
 float SampleDepth( vec2 uv ) {
-	return texture( DepthBuffer, uv ).x;
+	return textureLod( DepthBuffer, uv, 0.0 ).x;
 }
 
 float SampleFinalDepth( vec2 uv ) {
-	return texture( FinalDepthBuffer, uv ).x;
+	return textureLod( FinalDepthBuffer, uv, 0.0 ).x;
 }
 
 float ViewSpaceZFromDepth( float depth ) {
@@ -392,6 +392,11 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 	float radialOffset = ( mod( patternIndex * 7.0, 16.0 ) + 0.5 ) / 16.0;
 	float invSampleCount = 1.0 / max( ssaoSampleCount, 1.0 );
 	float radiusSq = ssaoRadius * ssaoRadius;
+	float invRadius = 1.0 / max( ssaoRadius, 1.0e-5 );
+	float invRangeSpan = 1.0 / max( ssaoRadius * 0.65, 1.0e-5 );
+	float rangeStart = ssaoRadius * 0.35;
+	vec2 projScale = 2.0 * projectionInfo.xy;
+	vec2 projBias = ( projectionInfo.zw - vec2( 1.0 ) ) * projectionInfo.xy;
 	vec2 uvScale = radiusPixels * invTexSize;
 	float accumulatedOcclusion = 0.0;
 	float accumulatedWeight = 0.0;
@@ -417,10 +422,8 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 			continue;
 		}
 
-		vec2 sampleNdc = sampleUv * 2.0 - 1.0;
 		vec3 samplePos = vec3(
-			-sampleZ * ( sampleNdc.x + projectionInfo.z ) * projectionInfo.x,
-			-sampleZ * ( sampleNdc.y + projectionInfo.w ) * projectionInfo.y,
+			-sampleZ * ( sampleUv * projScale + projBias ),
 			sampleZ );
 		vec3 toSample = samplePos - centerPos;
 		float distanceSq = dot( toSample, toSample );
@@ -433,8 +436,10 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 		float distanceToSample = distanceSq * invDist;
 		float horizon = dot( centerNormal, toSample ) - ssaoBias;
 		float angularWeight = clamp( horizon * invDist, 0.0, 1.0 );
-		float rangeWeight = 1.0 - smoothstep( ssaoRadius * 0.35, ssaoRadius, distanceToSample );
-		float depthWeight = 1.0 - smoothstep( ssaoRadius * 0.5, ssaoRadius * 1.5, absDz );
+		float rt = clamp( ( distanceToSample - rangeStart ) * invRangeSpan, 0.0, 1.0 );
+		float rangeWeight = 1.0 - rt * rt * ( 3.0 - 2.0 * rt );
+		float dt = clamp( absDz * invRadius - 0.5, 0.0, 1.0 );
+		float depthWeight = 1.0 - dt * dt * ( 3.0 - 2.0 * dt );
 		float sampleWeight = rangeWeight * depthWeight;
 
 		accumulatedOcclusion += angularWeight * sampleWeight;

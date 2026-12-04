@@ -793,6 +793,7 @@
   "r_vkRenderThread": "0",
   "r_vkResourceProfile": "0",
   "r_vkReuseCurrentDepth": "1",
+  "r_vkReuseEarlyWorldDepth": "1",
   "r_vkSSAODeferredNormal": "1",
   "r_vkSSAOReferenceComposition": "0",
   "r_vkSampleLocations": "1",

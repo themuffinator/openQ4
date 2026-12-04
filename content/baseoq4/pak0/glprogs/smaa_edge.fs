@@ -38,7 +38,7 @@ vec3 ToSMAAPerceptualColor( vec3 color ) {
 }
 
 vec3 SamplePerceptualColor( vec2 uv ) {
-	return ToSMAAPerceptualColor( texture( ColorTex, uv ).rgb );
+	return ToSMAAPerceptualColor( textureLod( ColorTex, uv, 0.0 ).rgb );
 }
 
 float ColorDelta( vec3 a, vec3 b ) {
@@ -49,17 +49,15 @@ float ColorDelta( vec3 a, vec3 b ) {
 void main() {
 	vec2 texcoord = v_TexCoord;
 	vec4 offset0 = invTexSize.xyxy * vec4( -1.0, 0.0, 0.0, -1.0 ) + texcoord.xyxy;
-	vec4 offset1 = invTexSize.xyxy * vec4( 1.0, 0.0, 0.0, 1.0 ) + texcoord.xyxy;
-	vec4 offset2 = invTexSize.xyxy * vec4( -2.0, 0.0, 0.0, -2.0 ) + texcoord.xyxy;
 	float threshold = EdgeThreshold();
-	float localContrastAdaptationFactor = LocalContrastAdaptationFactor();
+	bool colorMode = abs( quality.x - kEdgeModeColor ) < 0.5;
 
 	vec3 color = SamplePerceptualColor( texcoord );
 	vec3 colorLeft = SamplePerceptualColor( offset0.xy );
 	vec3 colorTop = SamplePerceptualColor( offset0.zw );
 
 	vec4 delta;
-	if ( abs( quality.x - kEdgeModeColor ) < 0.5 ) {
+	if ( colorMode ) {
 		delta.xy = vec2(
 			ColorDelta( color, colorLeft ),
 			ColorDelta( color, colorTop ) );
@@ -75,9 +73,13 @@ void main() {
 		discard;
 	}
 
+	vec4 offset1 = invTexSize.xyxy * vec4( 1.0, 0.0, 0.0, 1.0 ) + texcoord.xyxy;
+	vec4 offset2 = invTexSize.xyxy * vec4( -2.0, 0.0, 0.0, -2.0 ) + texcoord.xyxy;
+	float localContrastAdaptationFactor = LocalContrastAdaptationFactor();
+
 	vec3 colorRight = SamplePerceptualColor( offset1.xy );
 	vec3 colorBottom = SamplePerceptualColor( offset1.zw );
-	if ( abs( quality.x - kEdgeModeColor ) < 0.5 ) {
+	if ( colorMode ) {
 		delta.zw = vec2(
 			ColorDelta( color, colorRight ),
 			ColorDelta( color, colorBottom ) );
@@ -92,7 +94,7 @@ void main() {
 
 	vec3 colorLeftLeft = SamplePerceptualColor( offset2.xy );
 	vec3 colorTopTop = SamplePerceptualColor( offset2.zw );
-	if ( abs( quality.x - kEdgeModeColor ) < 0.5 ) {
+	if ( colorMode ) {
 		delta.zw = vec2(
 			ColorDelta( colorLeft, colorLeftLeft ),
 			ColorDelta( colorTop, colorTopTop ) );

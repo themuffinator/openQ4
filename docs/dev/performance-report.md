@@ -4982,3 +4982,118 @@ p99 8.99 ms)**.
   `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
   `linux_arm64_source_portability.py`, `repository_path_portability.py`,
   `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.
+
+---
+
+## 39. Air Defense 1 heavy combat GPU pass-elimination & point-shadow gather round (FPS-08, 4 December 2026)
+
+Building on section 38 (`r3_final`), a fourth optimization round profiled Vulkan GPU
+sub-phases (`worldLights` point-cube filtering, `portalView`, `ssaoDraw`, `smaaWeights`,
+`feedbackDepthCopy`, `targetResolve`, and the 4th SMAA `normalize` copy pass) and removed
+redundant GPU passes and texture lookups on Vulkan and OpenGL while keeping identical
+visual output.
+
+### 39.1 Changes
+
+1. **Direct MSAA depth resolve into `_currentDepth` (Vulkan):**
+   - `src/renderer/Vulkan/vk_Image.cpp`, `src/renderer/Vulkan/vk_GuiExecutor.cpp`.
+   - Enabled `VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT` and full depth+stencil
+     attachment views on 2D single-layer depth copy targets (`VK_Image_MakeDepthCopyTarget`),
+     and resolved MSAA depth directly into the destination depth target in `VK_Exec_CopyRender`
+     (`directDepthResolve`, gated by `!r_vkCopyResolveScratchReference`), eliminating the
+     scratch depth resolve target and `vkCmdBlitImage` copy (`feedbackDepthCopy`
+     `41.0 -> 0.0 us`).
+2. **Zero-copy early world depth reuse & depth-only portal sky color masking (Vulkan):**
+   - `src/renderer/Vulkan/vk_GuiExecutor.cpp`, `src/renderer/Vulkan/vk_PostProcess.cpp`.
+   - Masked color writes (`colorWriteOff = true`, `GLS_COLORMASK | GLS_ALPHAMASK`) during
+     `VK_Exec_FillDepthSurface` and `VK_Exec_DrawWorldDepth` so the early world-depth
+     prepass skips unused RGBA16F color traffic, and added `r_vkReuseEarlyWorldDepth`
+     (default `1`) so full-framebuffer views sample `vkPostScene.earlyWorldDepth` directly
+     for both `VK_Post_DrawSkyMask` and SSAO instead of blitting into `_vkSSAOWorldDepth`
+     (`portalView` `489.6 -> 367.1 us` Ultra, `432.8 -> 301.0 us` Quality).
+3. **Direct single-sample forward render & 3-pass SMAA ping-pong (OpenGL & Vulkan):**
+   - `src/game/Game_render.cpp`, `content/baseoq4/pak0/materials/postprocess_openq4.mtr`,
+     `content/baseoq4/pak0/glprogs/smaa_{edge,weights,blend}.fs`,
+     `src/renderer/Vulkan/shaders/material_smaa_{edge,weights,blend}.frag`,
+     `src/renderer/Vulkan/material_program_sources.json`,
+     `src/renderer/Vulkan/vk_MaterialSourceSignatures.h`.
+   - When `forwardRenderSamples <= 0` and `forwardRenderPassResolvedRT != NULL`, render
+     directly into `forwardRenderPassResolvedRT` and skip the 1x -> 1x `ResolveMSAA` copy
+     (eliminating `targetResolve` on Enhanced).
+   - Swapped SMAA ping-pong targets to `edge -> _postProcessAlbedo0`,
+     `weights -> _postProcessAlbedo1`, `blend -> _postProcessAlbedo0`, removing the
+     4th full-screen `normalize` copy pass while keeping `_postProcessAlbedo2` as scene
+     source and `_postProcessAlbedo0` as the final SMAA output.
+   - Added an early `e.r == 0.0 && e.g == 0.0 -> discard;` in `smaa_weights` before offset
+     setup, explicit `textureLod(..., 0.0)` across SMAA passes, deferred `offset1`/`offset2`
+     after early discard in `smaa_edge`, and loop-hoisted `SearchX`/`SearchY` stepping while
+     keeping `MaterialImageCoord` uniform orientation checks (`smaaWeights` `213.6 -> 101.2 us`
+     Ultra, `126.3 -> 62.5 us` Quality; `smaaEdge` `44.1 -> 42.7 us` Ultra).
+4. **Vectorized 4x `textureGather` point-light shadow filtering & explicit-LOD shadow/post shaders:**
+   - `src/renderer/Vulkan/shaders/interaction_shadow_point.frag`,
+     `src/renderer/Vulkan/shaders/interaction_shadow.frag`,
+     `content/baseoq4/pak0/glprogs/shadow_interaction.fs`,
+     `src/renderer/Vulkan/shaders/post_ssao.frag`,
+     `src/renderer/Vulkan/shaders/post_bloom_{blur,composite}.frag`,
+     `content/baseoq4/pak0/glprogs/bloom.fs`.
+   - Replaced 16 per-texel cube compares (and 9 interior grid compares) in Vulkan
+     `SamplePointShadowGrid` with 4x `textureGather(shadowRawMap, ..., 0)` (`PointShadowGatherQuad`)
+     on interior 4x4 cube-face blocks (`worldLights` `2,330.4 -> 2,013.0 us` Ultra,
+     `2,170.5 -> 1,692.5 us` Quality), kept OpenGL `shadow_point_interaction.fs` at its
+     register-clean baseline, gated projected shadow `dFdx`/`dFdy` depth gradients by active
+     cascade count on both backends, and applied `textureLod(..., 0.0)` + hoisted loop
+     invariants in Vulkan `post_ssao.frag` (`ssaoDraw` `1,302.1 -> 1,132.7 us` Ultra,
+     `410.2 -> 339.5 us` Quality) and Bloom (`abs(hdrPostGamma - 1.0) > 1.0e-4` guard).
+
+### 39.2 Measured results (2560x1440, RTX 4060 Laptop)
+
+`combat_airdefense1` (warm 12 s 720-degree combat sweep, 2560x1440; OpenGL rows compare
+matched `nvoglv64` threaded-worker `thr=2` runs; comparing against section 38 `r3_final`
+and pre-FPS-08 airdefense1 `base`):
+
+| Backend & Preset | Base ms (fps) | Round 3 ms (fps) | Round 4 ms (fps) | Round 3 -> 4 | Base -> Round 4 | Round 4 p99 ms (1% low) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan Ultra | 7.74 (129.3) | 6.68 (149.6) | 6.01 (166.5) | -0.67 ms (+11.3%) | -1.73 ms (+28.8%) | 10.04 (99.6) |
+| Vulkan Quality | 6.78 (147.4) | 4.93 (202.9) | 4.46 (224.4) | -0.47 ms (+10.6%) | -2.32 ms (+52.2%) | 7.87 (127.1) |
+| Vulkan Enhanced | 5.41 (185.0) | 4.07 (245.8) | 3.99 (250.9) | -0.08 ms (+2.1%) | -1.42 ms (+35.6%) | 7.88 (126.9) |
+| OpenGL Ultra | 7.23 (138.4) | 6.89 (145.2) | 6.65 (150.4) | -0.24 ms (+3.6%) | -0.58 ms (+8.7%) | 11.51 (86.9) |
+| OpenGL Quality | 6.91 (144.8) | 5.33 (187.8) | 5.40 (185.3) | +0.07 ms (-1.3%) | -1.51 ms (+28.0%) | 9.88 (101.2) |
+| OpenGL Enhanced | 4.54 (220.0) | 4.68 (213.6) | 4.50 (222.1) | -0.18 ms (+4.0%) | -0.04 ms (+1.0%) | 8.56 (116.8) |
+
+Vulkan GPU phase breakdown (`r_vkGpuPhaseTimings`, Round 3 -> Round 4):
+
+| Vulkan GPU Phase | Ultra (us) | Ultra delta | Quality (us) | Quality delta |
+| --- | ---: | ---: | ---: | ---: |
+| `worldView` (total) | 5,361.7 -> 4,786.9 | -574.8 us (-10.7%) | 3,981.8 -> 3,356.7 | -625.1 us (-15.7%) |
+| `worldLights` | 2,330.4 -> 2,013.0 | -317.4 us (-13.6%) | 2,170.5 -> 1,692.5 | -478.0 us (-22.0%) |
+| `ssaoDraw` | 1,302.1 -> 1,132.7 | -169.3 us (-13.0%) | 410.2 -> 339.5 | -70.7 us (-17.2%) |
+| `portalView` | 489.6 -> 367.1 | -122.5 us (-25.0%) | 432.8 -> 301.0 | -131.8 us (-30.5%) |
+| `smaaWeights` | 213.6 -> 101.2 | -112.3 us (-52.6%) | 126.3 -> 62.5 | -63.7 us (-50.5%) |
+| `worldAmbientPost` | 302.4 -> 228.8 | -73.6 us (-24.3%) | 237.4 -> 164.2 | -73.2 us (-30.8%) |
+| `feedbackDepthCopy` | 41.0 -> 0.0 | -41.0 us (-100.0%) | 39.8 -> 0.0 | -39.8 us (-100.0%) |
+| `feedbackDepthResolve` | 78.8 -> 71.3 | -7.5 us (-9.5%) | 57.6 -> 39.1 | -18.5 us (-32.1%) |
+| `smaaEdge` | 44.1 -> 42.7 | -1.5 us (-3.4%) | 37.9 -> 37.6 | -0.2 us (-0.6%) |
+| `bloom` | 811.4 -> 807.3 | -4.0 us (-0.5%) | 730.7 -> 747.2 | +16.6 us (+2.3%) |
+
+`effects_airdefense1` non-regression check (Quality, 2560x1440, 8 s): Vulkan Quality
+improved further from 4.76 ms (210.0 fps) in Round 3 to **4.27 ms (233.9 fps, p99
+7.04 ms / 142.1 fps)** (+11.4% over Round 3); OpenGL Quality improved from 5.14 ms to
+**5.11 ms (195.8 fps, p99 9.43 ms / 106.1 fps)**.
+
+### 39.3 Visual parity and qualification
+
+- **Frozen same-tick pixel parity (`g_stopTime 1; ai_freeze 1; g_screenShake 0`, 2560x1440):**
+  toggling all Round 1-4 comparison CVars (`r_deformedFrameTempCache`,
+  `r_shadowOnlyDynamicModel`, `r_decalFrustumCull`, `r_decalColorCache`,
+  `r_interactionDepthBounds`, plus `r_vkSSAODeferredNormal`, `r_vkReuseCurrentDepth`,
+  `r_vkReuseEarlyWorldDepth`, and `r_vkCopyResolveScratchReference` with SSAO, Bloom,
+  and SMAA Ultra active) produced `0 / 3,329,856` differing pixels (`max_delta = 0`)
+  across all six captures on both OpenGL and Vulkan.
+- **Automated checks passed:** `vk_shader_header_pin.py`,
+  `vulkan_material_sources.py --check`, `performance_cvar_defaults.py`,
+  `renderer_msaa_cvar_safety.py`, `renderer_vulkan_decal_compatibility.py`,
+  `renderer_render_thread_contract.py`, `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `renderer_scaled_scene_presentation.py`,
+  `renderer_classic_cinematic_post_domain.py`, `vk_temporal_resolve_shader_pin.py`,
+  `ui_retained_hud_state.py`, `linux_arm64_source_portability.py`,
+  `repository_path_portability.py`, and `roadmap_index_contract.py`.

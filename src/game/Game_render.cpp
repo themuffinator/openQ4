@@ -67,11 +67,11 @@ struct openq4SMAAQualityPreset_t {
 
 struct openq4SMAAResources_t {
 	idRenderTexture* sceneSource;
-	idRenderTexture* edgeBlend;
-	idRenderTexture* weightsFinal;
+	idRenderTexture* weights;
+	idRenderTexture* edgeFinal;
 	const char* sceneSourceName;
-	const char* edgeBlendName;
-	const char* weightsFinalName;
+	const char* weightsName;
+	const char* edgeFinalName;
 };
 
 struct openq4SMAAPass_t {
@@ -84,6 +84,7 @@ struct openq4SMAAPass_t {
 	idRenderTexture* output;
 	const char* outputName;
 	bool clearBeforeDraw;
+	bool clearColorBeforeDraw;
 	bool bindPostProcessSourceSize;
 	bool bindPostProcessSourceColorSpace;
 	openq4PostAASourceColorSpace_t sourceColorSpace;
@@ -173,11 +174,11 @@ static idVec4 PostAASMAAQualityVector( const openq4PostAAMode_t mode ) {
 static openq4SMAAResources_t BuildSMAAResources( rvmGameRender_t& gameRender ) {
 	openq4SMAAResources_t resources;
 	resources.sceneSource = gameRender.postProcessRT[2];
-	resources.edgeBlend = gameRender.postProcessRT[1];
-	resources.weightsFinal = gameRender.postProcessRT[0];
+	resources.weights = gameRender.postProcessRT[1];
+	resources.edgeFinal = gameRender.postProcessRT[0];
 	resources.sceneSourceName = "_postProcessAlbedo2/source";
-	resources.edgeBlendName = "_postProcessAlbedo1/edge-blend";
-	resources.weightsFinalName = "_postProcessAlbedo0/weights-final";
+	resources.weightsName = "_postProcessAlbedo1/weights";
+	resources.edgeFinalName = "_postProcessAlbedo0/edge-final";
 	return resources;
 }
 
@@ -210,20 +211,20 @@ static bool ValidateSMAAResourceOwnership( const openq4SMAAResources_t& resource
 	return ValidateDistinctPostAAResource(
 			resources.sceneSource,
 			resources.sceneSourceName,
-			resources.edgeBlend,
-			resources.edgeBlendName,
+			resources.weights,
+			resources.weightsName,
 			"resource contract" ) &&
 		ValidateDistinctPostAAResource(
 			resources.sceneSource,
 			resources.sceneSourceName,
-			resources.weightsFinal,
-			resources.weightsFinalName,
+			resources.edgeFinal,
+			resources.edgeFinalName,
 			"resource contract" ) &&
 		ValidateDistinctPostAAResource(
-			resources.edgeBlend,
-			resources.edgeBlendName,
-			resources.weightsFinal,
-			resources.weightsFinalName,
+			resources.weights,
+			resources.weightsName,
+			resources.edgeFinal,
+			resources.edgeFinalName,
 			"resource contract" );
 }
 
@@ -386,7 +387,7 @@ static void LogSMAARenderTargetSizes( rvmGameRender_t& gameRender ) {
 	}
 
 	common->Printf(
-		"PostAA SMAA target sizes: _postProcessAlbedo2/source=%dx%d, _postProcessAlbedo1/edge=%dx%d, _postProcessAlbedo0/weights=%dx%d\n",
+		"PostAA SMAA target sizes: _postProcessAlbedo2/source=%dx%d, _postProcessAlbedo1/weights=%dx%d, _postProcessAlbedo0/edge-final=%dx%d\n",
 		width2,
 		height2,
 		width1,
@@ -404,13 +405,13 @@ static void LogSMAARenderTargetSizes( rvmGameRender_t& gameRender ) {
 
 static void LogSMAAResourceOwnership( const openq4SMAAResources_t& resources, const openq4PostAASourceColorSpace_t sourceColorSpace, const openq4PostAAMode_t mode ) {
 	static idRenderTexture* loggedSceneSource = NULL;
-	static idRenderTexture* loggedEdgeBlend = NULL;
-	static idRenderTexture* loggedWeightsFinal = NULL;
+	static idRenderTexture* loggedWeights = NULL;
+	static idRenderTexture* loggedEdgeFinal = NULL;
 	static int loggedSourceColorSpace = -1;
 	static int loggedMode = -1;
 	if ( loggedSceneSource == resources.sceneSource &&
-		loggedEdgeBlend == resources.edgeBlend &&
-		loggedWeightsFinal == resources.weightsFinal &&
+		loggedWeights == resources.weights &&
+		loggedEdgeFinal == resources.edgeFinal &&
 		loggedSourceColorSpace == sourceColorSpace &&
 		loggedMode == mode ) {
 		return;
@@ -418,10 +419,10 @@ static void LogSMAAResourceOwnership( const openq4SMAAResources_t& resources, co
 
 	const openq4SMAAQualityPreset_t qualityPreset = PostAASMAAQualityPreset( mode );
 	common->Printf(
-		"PostAA SMAA resource ownership: sceneSource=%s, edgeBlend=%s, weightsFinal=%s; sourceSpace=%s; quality=%s edgeMode=%s threshold=%.3f searchSteps=%.0f localContrast=%.2f; pass clears=edge,weights,blend,normalize\n",
+		"PostAA SMAA resource ownership: sceneSource=%s, weights=%s, edgeFinal=%s; sourceSpace=%s; quality=%s edgeMode=%s threshold=%.3f searchSteps=%.0f localContrast=%.2f; pass clears=edge,weights,blend\n",
 		resources.sceneSourceName,
-		resources.edgeBlendName,
-		resources.weightsFinalName,
+		resources.weightsName,
+		resources.edgeFinalName,
 		PostAASourceColorSpaceName( sourceColorSpace ),
 		qualityPreset.name,
 		qualityPreset.edgeModeName,
@@ -430,8 +431,8 @@ static void LogSMAAResourceOwnership( const openq4SMAAResources_t& resources, co
 		qualityPreset.shaderParams.w );
 
 	loggedSceneSource = resources.sceneSource;
-	loggedEdgeBlend = resources.edgeBlend;
-	loggedWeightsFinal = resources.weightsFinal;
+	loggedWeights = resources.weights;
+	loggedEdgeFinal = resources.edgeFinal;
 	loggedSourceColorSpace = sourceColorSpace;
 	loggedMode = mode;
 }
@@ -779,8 +780,8 @@ static void openQ4_LabelGameRenderTargets( rvmGameRender_t& gameRender ) {
 	renderSystem->SetRenderTextureDebugName( gameRender.forwardRenderPassRT, "openQ4 forward scene MSAA" );
 	renderSystem->SetRenderTextureDebugName( gameRender.forwardRenderPassResolvedRT, "openQ4 forward scene resolved" );
 	renderSystem->SetRenderTextureDebugName( gameRender.postProcessRT[2], "openQ4 PostAA SMAA scene source" );
-	renderSystem->SetRenderTextureDebugName( gameRender.postProcessRT[1], "openQ4 PostAA SMAA edge/blend" );
-	renderSystem->SetRenderTextureDebugName( gameRender.postProcessRT[0], "openQ4 PostAA SMAA weights/final" );
+	renderSystem->SetRenderTextureDebugName( gameRender.postProcessRT[1], "openQ4 PostAA SMAA weights" );
+	renderSystem->SetRenderTextureDebugName( gameRender.postProcessRT[0], "openQ4 PostAA SMAA edge/final" );
 	renderSystem->SetRenderTextureDebugName( gameRender.temporalHistoryRT[0], "openQ4 temporal history 0 (native)" );
 	renderSystem->SetRenderTextureDebugName( gameRender.temporalHistoryRT[1], "openQ4 temporal history 1 (native)" );
 }
@@ -808,7 +809,7 @@ static bool openQ4_ExecuteSMAAPass( const openq4SMAAPass_t& pass ) {
 	}
 
 	renderSystem->BindRenderTexture( pass.output, NULL );
-	renderSystem->ClearRenderTarget( true, true, 1.0f, 0.0f, 0.0f, 0.0f );
+	renderSystem->ClearRenderTarget( pass.clearColorBeforeDraw, true, 1.0f, 0.0f, 0.0f, 0.0f );
 	openQ4_DrawFullScreenMaterial( pass.material );
 	return true;
 }
@@ -823,50 +824,46 @@ static bool openQ4_ApplySMAA( rvmGameRender_t& gameRender, const openq4PostAASou
 	LogSMAAResourceOwnership( resources, sourceColorSpace, mode );
 	renderSystem->SetPostProcessSMAAQuality( PostAASMAAQualityPreset( mode ).shaderParams );
 
-	openq4SMAAPass_t passes[4];
+	// Ping-pong edge -> RT0, weights -> RT1, blend -> RT0 so the final SMAA
+	// output lands directly in _postProcessAlbedo0 without a 4th normalize copy.
+	openq4SMAAPass_t passes[3];
 	memset( passes, 0, sizeof( passes ) );
 
 	passes[0].passName = "edge";
 	passes[0].material = gameRender.smaaEdgePostProcessMaterial;
 	passes[0].primarySource = resources.sceneSource;
 	passes[0].primarySourceName = resources.sceneSourceName;
-	passes[0].output = resources.edgeBlend;
-	passes[0].outputName = resources.edgeBlendName;
+	passes[0].output = resources.edgeFinal;
+	passes[0].outputName = resources.edgeFinalName;
 	passes[0].clearBeforeDraw = true;
+	passes[0].clearColorBeforeDraw = true;
 	passes[0].bindPostProcessSourceSize = true;
 	passes[0].bindPostProcessSourceColorSpace = true;
 	passes[0].sourceColorSpace = sourceColorSpace;
 
 	passes[1].passName = "weights";
 	passes[1].material = gameRender.smaaWeightsPostProcessMaterial;
-	passes[1].primarySource = resources.edgeBlend;
-	passes[1].primarySourceName = resources.edgeBlendName;
-	passes[1].output = resources.weightsFinal;
-	passes[1].outputName = resources.weightsFinalName;
+	passes[1].primarySource = resources.edgeFinal;
+	passes[1].primarySourceName = resources.edgeFinalName;
+	passes[1].output = resources.weights;
+	passes[1].outputName = resources.weightsName;
 	passes[1].clearBeforeDraw = true;
+	passes[1].clearColorBeforeDraw = true;
 	passes[1].bindPostProcessSourceSize = true;
 
 	passes[2].passName = "blend";
 	passes[2].material = gameRender.smaaBlendPostProcessMaterial;
 	passes[2].primarySource = resources.sceneSource;
 	passes[2].primarySourceName = resources.sceneSourceName;
-	passes[2].secondarySource = resources.weightsFinal;
-	passes[2].secondarySourceName = resources.weightsFinalName;
-	passes[2].output = resources.edgeBlend;
-	passes[2].outputName = resources.edgeBlendName;
+	passes[2].secondarySource = resources.weights;
+	passes[2].secondarySourceName = resources.weightsName;
+	passes[2].output = resources.edgeFinal;
+	passes[2].outputName = resources.edgeFinalName;
 	passes[2].clearBeforeDraw = true;
+	passes[2].clearColorBeforeDraw = true;
 	passes[2].bindPostProcessSourceSize = true;
 
-	passes[3].passName = "normalize";
-	passes[3].material = gameRender.copyPostProcess1Material;
-	passes[3].primarySource = resources.edgeBlend;
-	passes[3].primarySourceName = resources.edgeBlendName;
-	passes[3].output = resources.weightsFinal;
-	passes[3].outputName = resources.weightsFinalName;
-	passes[3].clearBeforeDraw = true;
-	passes[3].bindPostProcessSourceSize = false;
-
-	for ( int i = 0; i < 4; i++ ) {
+	for ( int i = 0; i < 3; i++ ) {
 		if ( !openQ4_ExecuteSMAAPass( passes[i] ) ) {
 			renderSystem->BindRenderTexture( NULL, NULL );
 			return false;
@@ -1592,7 +1589,14 @@ void idGameLocal::RenderScene(const renderView_t *view, idRenderWorld *renderWor
 	}
 
 	// Render the scene to the forward render pass rendertexture.
-	openQ4_BindSceneRenderTexture( gameRender.forwardRenderPassRT );
+	// When MSAA is disabled, render directly into the single-sample resolved
+	// target so we avoid a redundant full-resolution RGBA16F copy in ResolveMSAA.
+	const bool directSingleSampleForward =
+		gameRender.forwardRenderSamples <= 0 &&
+		gameRender.forwardRenderPassResolvedRT != NULL;
+	openQ4_BindSceneRenderTexture( directSingleSampleForward
+		? gameRender.forwardRenderPassResolvedRT
+		: gameRender.forwardRenderPassRT );
 	{
 		// Clear the color/depth buffers
 		renderSystem->ClearRenderTarget(true, true, 1.0f, 0.0f, 0.0f, 0.0f);
@@ -1601,12 +1605,14 @@ void idGameLocal::RenderScene(const renderView_t *view, idRenderWorld *renderWor
 	}
 	renderSystem->BindRenderTexture(nullptr, nullptr);
 
-	// Resolve our MSAA buffer.
-	renderSystem->ResolveMSAA(
-		gameRender.forwardRenderPassRT,
-		gameRender.forwardRenderPassResolvedRT,
-		blurEnabled || presentation.temporalAARequested || screenSpaceRequested
-			|| cvarSystem->GetCVarBool( "r_msaaResolveDepth" ) );
+	if ( !directSingleSampleForward ) {
+		// Resolve our MSAA buffer.
+		renderSystem->ResolveMSAA(
+			gameRender.forwardRenderPassRT,
+			gameRender.forwardRenderPassResolvedRT,
+			blurEnabled || presentation.temporalAARequested || screenSpaceRequested
+				|| cvarSystem->GetCVarBool( "r_msaaResolveDepth" ) );
+	}
 
 	// Temporal AA consumes the pre-SMAA scene. Keep the mature SMAA schedule
 	// intact so it can run immediately if temporal enqueue rejects.

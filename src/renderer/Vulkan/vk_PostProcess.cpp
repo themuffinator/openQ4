@@ -120,6 +120,8 @@ static idCVar r_vkSSAODeferredNormal( "r_vkSSAODeferredNormal", "1", CVAR_RENDER
 	"defer SSAO normal reconstruction until after its distance fade rejects untouched pixels" );
 static idCVar r_vkReuseCurrentDepth( "r_vkReuseCurrentDepth", "1", CVAR_RENDERER | CVAR_BOOL,
 	"reuse the view's clean _currentDepth capture for post-process depth instead of resolving and blitting depth a second time" );
+static idCVar r_vkReuseEarlyWorldDepth( "r_vkReuseEarlyWorldDepth", "1", CVAR_RENDERER | CVAR_BOOL,
+	"sample the single-sample portal-sky early world depth attachment directly for the sky mask and SSAO instead of blitting it into _vkSSAOWorldDepth" );
 static idCVar r_vkHDRPrepareFailure( "r_vkHDRPrepareFailure", "0", CVAR_RENDERER | CVAR_INTEGER,
 	"diagnostic linear HDR preparation failure: 0=off, 1=exposure, 2=bloom, 3=output", 0, 3 );
 static idCVar r_vkPostDepthTransitionReference( "r_vkPostDepthTransitionReference", "0", CVAR_RENDERER | CVAR_BOOL,
@@ -276,6 +278,7 @@ typedef struct vkPostSceneState_s {
 	int					finalDepthView;
 
 	idImage *			ssaoWorldDepth;		// RB_CaptureSSAOWorldDepthImage
+	idImage *			ssaoWorldDepthActive;	// ssaoWorldDepth or directly sampled earlyWorldDepth
 	int					ssaoWorldDepthFrame;
 	int					ssaoWorldDepthWidth;
 	int					ssaoWorldDepthHeight;
@@ -1605,6 +1608,7 @@ void VK_PostProcess_CaptureWorldDepth( const viewDef_t *viewDef, int fillPhase, 
 		idImage *image = VK_Post_EnsureImage( vkPostScene.ssaoWorldDepth, "_vkSSAOWorldDepth", VK_Post_DepthImage );
 		vkGpuPhaseScope timing( VK_Exec_ActiveCmd(), VK_GPU_PHASE_SSAO_SNAPSHOT );
 		if ( VK_Post_CaptureDepth( image, viewDef ) ) {
+			vkPostScene.ssaoWorldDepthActive = image;
 			vkPostScene.ssaoWorldDepthFrame = backEnd.frameCount;
 			vkPostScene.ssaoWorldDepthWidth = width;
 			vkPostScene.ssaoWorldDepthHeight = height;
@@ -1816,20 +1820,30 @@ bool VK_PostProcess_PortalSkyMask( const viewDef_t *portal ) {
 	if ( sceneTarget == NULL || sceneFace != 0 || !VK_Post_EnsureEarlyWorldTarget( fbWidth, fbHeight ) ) {
 		return false;
 	}
-	idImage *capture = VK_Post_EnsureImage( vkPostScene.ssaoWorldDepth, "_vkSSAOWorldDepth", VK_Post_DepthImage );
+	const int mainWidth = VK_Post_ViewWidth( mainView );
+	const int mainHeight = VK_Post_ViewHeight( mainView );
+	const bool directEarlyDepth = r_vkReuseEarlyWorldDepth.GetBool()
+		&& vkPostScene.earlyWorldDepth != NULL
+		&& mainView->viewport.x1 == 0 && mainView->viewport.y1 == 0
+		&& mainWidth == fbWidth && mainHeight == fbHeight;
+	idImage *capture = directEarlyDepth ? vkPostScene.earlyWorldDepth
+		: VK_Post_EnsureImage( vkPostScene.ssaoWorldDepth, "_vkSSAOWorldDepth", VK_Post_DepthImage );
 	bool captured = false;
 	if ( capture != NULL && VK_Exec_SetRenderTarget( vkPostScene.earlyWorldTarget, 0,
 			r_vkPostDepthTransitionReference.GetBool() ) ) {
-		captured = VK_Exec_DrawWorldDepth( mainView, VK_Post_SSAOWorldDepthSurf )
-			&& VK_Post_CaptureDepth( capture, mainView );
+		captured = VK_Exec_DrawWorldDepth( mainView, VK_Post_SSAOWorldDepthSurf );
+		if ( captured && !directEarlyDepth ) {
+			captured = VK_Post_CaptureDepth( capture, mainView );
+		}
 	}
 	if ( !VK_Exec_SetRenderTarget( sceneTarget, sceneFace ) || !captured ) {
 		return false;
 	}
 	vkPostScene.earlyWorldView = mainView;
 	vkPostScene.earlyWorldFrame = backEnd.frameCount;
-	vkPostScene.ssaoWorldDepthWidth = VK_Post_ViewWidth( mainView );
-	vkPostScene.ssaoWorldDepthHeight = VK_Post_ViewHeight( mainView );
+	vkPostScene.ssaoWorldDepthActive = capture;
+	vkPostScene.ssaoWorldDepthWidth = mainWidth;
+	vkPostScene.ssaoWorldDepthHeight = mainHeight;
 	const bool masked = VK_Post_DrawSkyMask( portal, capture );
 	static bool logged = false;
 	if ( !logged ) {
@@ -2005,9 +2019,11 @@ static bool VK_Post_DrawSSAO( const viewDef_t *viewDef ) {
 	// the world-only snapshot when the prepass took one at this size,
 	// otherwise the finished depth, like OpenGL's _currentDepth fallback
 	idImage *worldDepth = finalDepth;
-	if ( vkPostScene.ssaoWorldDepthFrame == backEnd.frameCount && vkPostScene.ssaoWorldDepth != NULL
+	idImage *capturedWorldDepth = vkPostScene.ssaoWorldDepthActive != NULL
+		? vkPostScene.ssaoWorldDepthActive : vkPostScene.ssaoWorldDepth;
+	if ( vkPostScene.ssaoWorldDepthFrame == backEnd.frameCount && capturedWorldDepth != NULL
 			&& vkPostScene.ssaoWorldDepthWidth == width && vkPostScene.ssaoWorldDepthHeight == height ) {
-		worldDepth = vkPostScene.ssaoWorldDepth;
+		worldDepth = capturedWorldDepth;
 	}
 	idImage *scene = globalImages->whiteImage;
 	if ( !multiply && !debug )
@@ -2094,8 +2110,10 @@ bool VK_PostProcess_PrepareSSAOField( const viewDef_t *viewDef ) {
 		return false;
 	}
 	// The field filters the same occlusion target the classic resolve does.
+	idImage *worldDepth = vkPostScene.ssaoWorldDepthActive != NULL
+		? vkPostScene.ssaoWorldDepthActive : vkPostScene.ssaoWorldDepth;
 	vkPostSSAOBlock_t block;
-	if ( !VK_Post_DrawSSAOOcclusion( viewDef, fragModule, vkPostScene.ssaoWorldDepth, depth, width, height, block ) ) {
+	if ( !VK_Post_DrawSSAOOcclusion( viewDef, fragModule, worldDepth, depth, width, height, block ) ) {
 		return false;
 	}
 	bool drawn = false, fieldLowerOrigin = false;
@@ -2103,7 +2121,7 @@ bool VK_PostProcess_PrepareSSAOField( const viewDef_t *viewDef ) {
 		fieldLowerOrigin = VK_Exec_ActiveLowerOrigin();
 		block.modeInfo[ 0 ] = 1.0f;
 		const VkDescriptorSet sets[ 5 ] = {
-			VK_Post_Descriptor( globalImages->whiteImage ), VK_Post_Descriptor( vkPostScene.ssaoWorldDepth ),
+			VK_Post_Descriptor( globalImages->whiteImage ), VK_Post_Descriptor( worldDepth ),
 			VK_Post_Descriptor( depth ), VK_Post_Descriptor( vkPostScene.ssaoClassicDepth ),
 			VK_Post_Descriptor( vkPostScene.ssaoOcclusion )
 		};

@@ -8298,6 +8298,13 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 		return VK_Feedback_CopyFailed( VKFB_DEST_UNUSABLE );
 	}
 
+	const bool directDepthResolve = copyDepth && resolveDepthSource && lowerSource
+		&& !targetIsCube && x == 0 && y == 0 && width == sourceWidth && height == sourceHeight
+		&& destination->width == width && destination->height == height
+		&& ( destination->usage & VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT ) != 0
+		&& destination->attachmentView != VK_NULL_HANDLE
+		&& !r_vkCopyResolveScratchReference.GetBool();
+
 	VK_Exec_EndMainRendering();
 	vkGpuPhaseScope colorTiming( vkExec.cmd, VK_GPU_PHASE_FEEDBACK_COLOR, !copyDepth );
 	if ( resolveDepthSource ) {
@@ -8315,7 +8322,9 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 		VK_Exec_TransitionSwapchainDepth( VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
 				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 	}
-	VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+	if ( !directDepthResolve ) {
+		VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+	}
 
 	// With r_multiSamples on, the scene target is multisampled and
 	// vkCmdBlitImage refuses it outright, so the capture failed here and
@@ -8383,6 +8392,27 @@ bool VK_Exec_CopyRender( idImage *image, int x, int y, int width, int height,
 	}
 
 	if ( copyDepth ) {
+		if ( directDepthResolve ) {
+			// Full-extent multisampled depth captures already in GL row order can
+			// resolve straight into the destination depth image, skipping both the
+			// depth-resolve scratch target and the follow-up NEAREST blit.
+			vkGpuPhaseScope resolveTiming( vkExec.cmd, VK_GPU_PHASE_FEEDBACK_DEPTH_RESOLVE );
+			if ( !VK_Exec_ResolveDepthImage( sourceEntry, destination,
+					(uint32_t)sourceWidth, (uint32_t)sourceHeight,
+					!r_vkDepthCaptureLayoutReference.GetBool() ) ) {
+				VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+				VK_Exec_BeginMainRendering( false );
+				return VK_Feedback_CopyFailed( VKFB_DEPTH_RESOLVE );
+			}
+			resolveTiming.End();
+			destination->everUploaded = true;
+			destination->materialSampleFlipY = false;
+			VK_Exec_TransitionImage( destination, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+			VK_Exec_TransitionImage( sourceEntry, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+			VK_Exec_BeginMainRendering( false );
+			return true;
+		}
 		VkImage depthSource = sourceImage;
 		uint32_t depthSourceLayer = sourceLayer;
 		vkGpuPhaseScope resolveTiming( vkExec.cmd, VK_GPU_PHASE_FEEDBACK_DEPTH_RESOLVE, resolveDepthSource );
@@ -18072,7 +18102,7 @@ typedef struct vkDepthFillState_s {
 } vkDepthFillState_t;
 
 static bool VK_Exec_FillDepthSurface( VkCommandBuffer cmd, int slot, const viewDef_t *viewDef,
-		const drawSurf_t *drawSurf, int fbHeight, vkDepthFillState_t &fill ) {
+		const drawSurf_t *drawSurf, int fbHeight, vkDepthFillState_t &fill, bool colorWriteOff = false ) {
 	vkSurfaceWinding_t winding( cmd, drawSurf );
 	const idMaterial *shader = drawSurf->material;
 	const srfTriangles_t *tri = drawSurf->geo;
@@ -18145,7 +18175,9 @@ static bool VK_Exec_FillDepthSurface( VkCommandBuffer cmd, int slot, const viewD
 	push.params[ 2 ] = 0.0f;
 	push.params[ 3 ] = 0.0f;	// no texmatrix
 
-	const int fillBlendBits = isSubview ? ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) : 0;
+	const int fillBlendBits = colorWriteOff
+			? ( GLS_COLORMASK | GLS_ALPHAMASK )
+			: ( isSubview ? ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) : 0 );
 
 	bool drawSolid = shader->Coverage() == MC_OPAQUE;
 
@@ -18317,10 +18349,14 @@ bool VK_Exec_DrawWorldDepth( const viewDef_t *viewDef, bool ( *accept )( const d
 	vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 	vkCmdSetFrontFace( cmd, VK_Exec_CanonicalFrontFace() );
 	vkCmdSetCullMode( cmd, viewDef->isMirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT );
+	VK_Exec_MarkCanonicalWrites();
+	if ( vkExec.activeDepthEntry != NULL ) {
+		vkExec.activeDepthEntry->everUploaded = true;
+	}
 	for ( int i = 0; i < viewDef->numDrawSurfs; i++ ) {
 		const drawSurf_t *drawSurf = viewDef->drawSurfs[ i ];
 		if ( drawSurf != NULL && accept( drawSurf ) ) {
-			(void)VK_Exec_FillDepthSurface( cmd, slot, viewDef, drawSurf, fbHeight, fill );
+			(void)VK_Exec_FillDepthSurface( cmd, slot, viewDef, drawSurf, fbHeight, fill, true );
 		}
 	}
 	vkExec.alphaToCoverageSurface = false;

@@ -37,55 +37,71 @@ float SampleSearchLength(vec2 e, float offsetValue) {
     bias += vec2(0.5, -0.5);
     scale /= kSearchTexPackedSize;
     bias /= kSearchTexPackedSize;
-    return texture(SearchTex, MaterialImageCoord(scale * e + bias, 2u)).r;
+    return textureLod(SearchTex, MaterialImageCoord(scale * e + bias, 2u), 0.0).r;
 }
 
 float SearchXLeft(vec2 texcoord, float endValue) {
-    vec2 invTexSize = material.shaderParms[0].xy;
+    float invX = material.shaderParms[0].x;
+    float stepX = 2.0 * invX;
+    vec2 sampleCoord = MaterialImageCoord(texcoord, 0u);
     vec2 e = vec2(0.0, 1.0);
     while (texcoord.x > endValue && e.g > 0.8281 && e.r == 0.0) {
-        e = texture(EdgesTex, MaterialImageCoord(texcoord, 0u)).rg;
-        texcoord -= vec2(2.0 * invTexSize.x, 0.0);
+        e = textureLod(EdgesTex, sampleCoord, 0.0).rg;
+        texcoord.x -= stepX;
+        sampleCoord.x -= stepX;
     }
     float offsetValue =
         -(255.0 / 127.0) * SampleSearchLength(e, 0.0) + 3.25;
-    return invTexSize.x * offsetValue + texcoord.x;
+    return invX * offsetValue + texcoord.x;
 }
 
 float SearchXRight(vec2 texcoord, float endValue) {
-    vec2 invTexSize = material.shaderParms[0].xy;
+    float invX = material.shaderParms[0].x;
+    float stepX = 2.0 * invX;
+    vec2 sampleCoord = MaterialImageCoord(texcoord, 0u);
     vec2 e = vec2(0.0, 1.0);
     while (texcoord.x < endValue && e.g > 0.8281 && e.r == 0.0) {
-        e = texture(EdgesTex, MaterialImageCoord(texcoord, 0u)).rg;
-        texcoord += vec2(2.0 * invTexSize.x, 0.0);
+        e = textureLod(EdgesTex, sampleCoord, 0.0).rg;
+        texcoord.x += stepX;
+        sampleCoord.x += stepX;
     }
     float offsetValue =
         -(255.0 / 127.0) * SampleSearchLength(e, 0.5) + 3.25;
-    return -invTexSize.x * offsetValue + texcoord.x;
+    return -invX * offsetValue + texcoord.x;
 }
 
 float SearchYUp(vec2 texcoord, float endValue) {
-    vec2 invTexSize = material.shaderParms[0].xy;
+    float invY = material.shaderParms[0].y;
+    bool flipEdges = (uint(material.shaderParms[12].y) & 1u) != 0u;
+    float stepY = 2.0 * invY;
+    vec2 sampleCoord = flipEdges ? vec2(texcoord.x, 1.0 - texcoord.y) : texcoord;
+    float sampleStepY = flipEdges ? stepY : -stepY;
     vec2 e = vec2(1.0, 0.0);
     while (texcoord.y > endValue && e.r > 0.8281 && e.g == 0.0) {
-        e = texture(EdgesTex, MaterialImageCoord(texcoord, 0u)).rg;
-        texcoord -= vec2(0.0, 2.0 * invTexSize.y);
+        e = textureLod(EdgesTex, sampleCoord, 0.0).rg;
+        texcoord.y -= stepY;
+        sampleCoord.y += sampleStepY;
     }
     float offsetValue =
         -(255.0 / 127.0) * SampleSearchLength(e.gr, 0.0) + 3.25;
-    return invTexSize.y * offsetValue + texcoord.y;
+    return invY * offsetValue + texcoord.y;
 }
 
 float SearchYDown(vec2 texcoord, float endValue) {
-    vec2 invTexSize = material.shaderParms[0].xy;
+    float invY = material.shaderParms[0].y;
+    bool flipEdges = (uint(material.shaderParms[12].y) & 1u) != 0u;
+    float stepY = 2.0 * invY;
+    vec2 sampleCoord = flipEdges ? vec2(texcoord.x, 1.0 - texcoord.y) : texcoord;
+    float sampleStepY = flipEdges ? -stepY : stepY;
     vec2 e = vec2(1.0, 0.0);
     while (texcoord.y < endValue && e.r > 0.8281 && e.g == 0.0) {
-        e = texture(EdgesTex, MaterialImageCoord(texcoord, 0u)).rg;
-        texcoord += vec2(0.0, 2.0 * invTexSize.y);
+        e = textureLod(EdgesTex, sampleCoord, 0.0).rg;
+        texcoord.y += stepY;
+        sampleCoord.y += sampleStepY;
     }
     float offsetValue =
         -(255.0 / 127.0) * SampleSearchLength(e.gr, 0.5) + 3.25;
-    return -invTexSize.y * offsetValue + texcoord.y;
+    return -invY * offsetValue + texcoord.y;
 }
 
 vec2 SampleArea(vec2 dist, float e1, float e2, float offsetValue) {
@@ -93,13 +109,19 @@ vec2 SampleArea(vec2 dist, float e1, float e2, float offsetValue) {
         vec2(kAreaMaxDistance) * RoundVec2(4.0 * vec2(e1, e2)) + dist;
     texcoord = kAreaTexPixelSize * texcoord + 0.5 * kAreaTexPixelSize;
     texcoord.y = kAreaTexSubtexSize * offsetValue + texcoord.y;
-    return texture(AreaTex, MaterialImageCoord(texcoord, 1u)).rg;
+    return textureLod(AreaTex, MaterialImageCoord(texcoord, 1u), 0.0).rg;
 }
 
 void main() {
+    vec2 texcoord = vTexCoord;
+
+    vec2 e = textureLod(EdgesTex, MaterialImageCoord(texcoord, 0u), 0.0).rg;
+    if (e.r == 0.0 && e.g == 0.0) {
+        discard;
+    }
+
     vec2 invTexSize = material.shaderParms[0].xy;
     vec2 texSize = material.shaderParms[1].xy;
-    vec2 texcoord = vTexCoord;
     vec2 rtSize = max(texSize, vec2(1.0));
     vec2 pixcoord = texcoord * rtSize;
     float maxSearchSteps = MaxSearchSteps();
@@ -116,20 +138,19 @@ void main() {
         + vec4(offset0.x, offset0.z, offset1.y, offset1.w);
 
     vec4 weights = vec4(0.0);
-    vec2 e = texture(EdgesTex, MaterialImageCoord(texcoord, 0u)).rg;
 
     if (e.g > 0.0) {
         vec3 coords;
         coords.x = SearchXLeft(offset0.xy, offset2.x);
         coords.y = offset1.y;
-        float leftEdge = texture(EdgesTex, MaterialImageCoord(coords.xy, 0u)).r;
+        float leftEdge = textureLod(EdgesTex, MaterialImageCoord(coords.xy, 0u), 0.0).r;
 
         coords.z = SearchXRight(offset0.zw, offset2.y);
         vec2 d = abs(RoundVec2(
             rtSize.xx * vec2(coords.x, coords.z) - pixcoord.xx));
         vec2 sqrtD = sqrt(d);
         float rightEdge =
-            texture(EdgesTex, MaterialImageCoord(coords.zy + vec2(invTexSize.x, 0.0), 0u)).r;
+            textureLod(EdgesTex, MaterialImageCoord(coords.zy + vec2(invTexSize.x, 0.0), 0u), 0.0).r;
         weights.rg = SampleArea(sqrtD, leftEdge, rightEdge, 0.0);
     }
 
@@ -137,14 +158,14 @@ void main() {
         vec3 coords;
         coords.y = SearchYUp(offset1.xy, offset2.z);
         coords.x = offset0.x;
-        float topEdge = texture(EdgesTex, MaterialImageCoord(coords.xy, 0u)).g;
+        float topEdge = textureLod(EdgesTex, MaterialImageCoord(coords.xy, 0u), 0.0).g;
 
         coords.z = SearchYDown(offset1.zw, offset2.w);
         vec2 d = abs(RoundVec2(
             rtSize.yy * vec2(coords.y, coords.z) - pixcoord.yy));
         vec2 sqrtD = sqrt(d);
         float bottomEdge =
-            texture(EdgesTex, MaterialImageCoord(coords.xz + vec2(0.0, invTexSize.y), 0u)).g;
+            textureLod(EdgesTex, MaterialImageCoord(coords.xz + vec2(0.0, invTexSize.y), 0u), 0.0).g;
         weights.ba = SampleArea(sqrtD, topEdge, bottomEdge, 0.0);
     }
 

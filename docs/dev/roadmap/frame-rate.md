@@ -904,6 +904,29 @@ equal work), FPS-07 (one unexplained event-pump stall, not the build's) and FPS-
   Bloom active on both OpenGL and Vulkan) verified `0 / 3,329,856` differing pixels
   (`max_delta=0`); `effects_airdefense1` Vulkan Quality improved to 4.76 ms (210.0 fps,
   p99 7.00 ms).
+  Air Defense 1 heavy combat GPU pass-elimination & point-shadow gather round, 4 December
+  ([report section 39](../performance-report.md#39-air-defense-1-heavy-combat-gpu-pass-elimination--point-shadow-gather-round-fps-08-4-december-2026)):
+  extended GPU pass elimination and shader optimization across `combat_airdefense1`
+  (2560x1440, RTX 4060 Laptop): Vulkan Ultra 6.68 -> 6.01 ms (166.5 fps, +28.8% over
+  pre-FPS-08 base; GPU `worldView` 5,362 -> 4,787 us / -10.7%, `worldLights` -317 us,
+  `ssaoDraw` -169 us, `portalView` -123 us, `smaaWeights` 213.6 -> 101.2 us / -52.6%,
+  `feedbackDepthCopy` 41.0 -> 0.0 us), Vulkan Quality 4.93 -> 4.46 ms (224.4 fps, p99
+  7.87 ms, +52.2% over base; `worldView` -625 us, `worldLights` -478 us), Vulkan
+  Enhanced 4.07 -> 3.99 ms (250.9 fps, +35.6% over base), OpenGL Ultra 6.89 -> 6.65 ms
+  (150.4 fps, p99 11.51 ms), OpenGL Quality 5.40 ms (185.3 fps, p99 9.88 ms, +28.0% over
+  base), and OpenGL Enhanced 4.68 -> 4.50 ms (222.1 fps, p99 8.56 ms). Changes: direct
+  MSAA depth resolve into `_currentDepth` on Vulkan (`feedbackDepthCopy` eliminated),
+  depth-only color masking on Vulkan early world-depth prepass + direct reuse for portal
+  sky mask and SSAO (`r_vkReuseEarlyWorldDepth`, default `1`), direct single-sample
+  forward target rendering skipping 1x `ResolveMSAA`, 3-pass SMAA ping-pong removing the
+  4th `normalize` copy pass + early zero-edge `discard` & `textureLod` in SMAA shaders,
+  4x `textureGather` interior point-shadow grid filtering in Vulkan
+  `interaction_shadow_point.frag`, cascade-gated projected-shadow depth gradients, and
+  explicit-LOD SSAO & Bloom shader refinements. Frozen six-capture parity (including
+  `r_vkReuseEarlyWorldDepth`, `r_vkCopyResolveScratchReference`, and SMAA Ultra) verified
+  `0 / 3,329,856` differing pixels (`max_delta=0`) on both backends; `effects_airdefense1`
+  Vulkan Quality improved to 4.27 ms (233.9 fps, p99 7.04 ms) and OpenGL Quality 5.11 ms
+  (195.8 fps).
 - [x] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

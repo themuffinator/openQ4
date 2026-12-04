@@ -27,8 +27,8 @@ static const vkNativeMaterialSourceSignature_t vkNativeMaterialSources[] = {
     {"glsl/customlit.glsl", VK_GLSL_PROGRAM_FAMILY_CUSTOM_LIT, "", ""},
     {"glsl/water.glsl", VK_GLSL_PROGRAM_FAMILY_WATER, "", ""},
     {"blur.fs", VK_GLSL_PROGRAM_FAMILY_DEPTH_AWARE_BLUR, "77a308f377fc95c3e0a206c91706cc489d73a32e560aad1a9c40f5c2a11421f1", "189971e7aa42aef06f2e464abf254de8c62f15b969c19284c59faccd15344835"},
-    {"smaa_edge.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_EDGE, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "c89b2777b0aba93f00be233dc1844710bad75d2e87702d956112e58e63b428af"},
-    {"smaa_weights.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_WEIGHTS, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "d0df2a9847a623c872a23c852d78fb39fa88ca7f1515d7ebbe3888503d4d4180"},
-    {"smaa_blend.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_BLEND, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "7a164d7be8963869380dceb06d23c852c9a00689762a5c22fe4b13dd52a1bc41"},
+    {"smaa_edge.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_EDGE, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "72e4a2d0ffa91504b29a73e35715d51bb006b6e7b6bb44b42353343977dda245"},
+    {"smaa_weights.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_WEIGHTS, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "bcd36dbfa8b4a076cc3de240077f3e4ec092db2fc4b7d95690156ae5f108e70f"},
+    {"smaa_blend.fs", VK_GLSL_PROGRAM_FAMILY_SMAA_BLEND, "cbdbbbe08cfe40b4cac0ebdcbd97db2cae33ffdb9bc5245400eae80fa54ab3e1", "4a9a1ef5046152e8eb8d355e09fc04488c1b03ffe0d571241cb49a17c2fff887"},
 };
 #endif
