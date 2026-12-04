@@ -29,6 +29,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "tr_local.h"
+#include "GLDebugScope.h"
 #include "Model_local.h"
 #include "ModernGLExecutor.h"
 #include "RendererBootstrap.h"
@@ -1835,8 +1836,20 @@ void idRenderSystemLocal::EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	// check for dynamic changes that require some initialization
 	R_CheckCvars();
 
-    // check for errors
+	// check for errors. On the OpenGL module, glGetError() is a state query that
+	// forces a threaded driver (NVIDIA threaded optimisation, Mesa glthread) to
+	// drain the whole queued frame synchronously before answering. Skip it when
+	// errors are ignored, state-query avoidance is active, and no image-policy
+	// reload is observing errors; flush any registered GL debug callback either way.
+#if defined( OPENQ4_RENDERER_GL_MODULE )
+	if ( !r_ignoreGLErrors.GetBool() || !R_GLShadow_QueriesEnabled() || R_ImagePolicyActive() ) {
+		GL_CheckErrors();
+	} else {
+		R_GLDebugOutput_FlushMessages();
+	}
+#else
 	GL_CheckErrors();
+#endif
 
 	// add the swapbuffers command
 	cmd = (emptyCommand_t *)R_GetCommandBuffer( sizeof( *cmd ) );

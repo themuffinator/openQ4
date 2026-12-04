@@ -707,4 +707,106 @@ int VPCALL idSIMD_SSE2::CreateVertexProgramShadowCache( idVec4 * RESTRICT vertex
 	return numVerts * 2;
 }
 
+/*
+============
+SSE2_DecalPointCull_Eval4
+
+	Evaluates the 6 decal bounding planes against 4 transposed vertex positions
+	in the exact left-to-right float evaluation order of idPlane::Distance.
+============
+*/
+ID_INLINE static void SSE2_DecalPointCull_Eval4( byte * RESTRICT dst,
+		const __m128 pa[6], const __m128 pb[6], const __m128 pc[6], const __m128 pd[6],
+		const __m128 vx, const __m128 vy, const __m128 vz ) {
+	const int m0 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[0], vx ), _mm_mul_ps( pb[0], vy ) ), _mm_mul_ps( pc[0], vz ) ), pd[0] ) );
+	const int m1 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[1], vx ), _mm_mul_ps( pb[1], vy ) ), _mm_mul_ps( pc[1], vz ) ), pd[1] ) );
+	const int m2 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[2], vx ), _mm_mul_ps( pb[2], vy ) ), _mm_mul_ps( pc[2], vz ) ), pd[2] ) );
+	const int m3 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[3], vx ), _mm_mul_ps( pb[3], vy ) ), _mm_mul_ps( pc[3], vz ) ), pd[3] ) );
+	const int m4 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[4], vx ), _mm_mul_ps( pb[4], vy ) ), _mm_mul_ps( pc[4], vz ) ), pd[4] ) );
+	const int m5 = _mm_movemask_ps( _mm_add_ps( _mm_add_ps( _mm_add_ps( _mm_mul_ps( pa[5], vx ), _mm_mul_ps( pb[5], vy ) ), _mm_mul_ps( pc[5], vz ) ), pd[5] ) );
+
+	for ( int k = 0; k < 4; k++ ) {
+		const int bits = ( ( ( m0 >> k ) & 1 ) << 0 )
+					   | ( ( ( m1 >> k ) & 1 ) << 1 )
+					   | ( ( ( m2 >> k ) & 1 ) << 2 )
+					   | ( ( ( m3 >> k ) & 1 ) << 3 )
+					   | ( ( ( m4 >> k ) & 1 ) << 4 )
+					   | ( ( ( m5 >> k ) & 1 ) << 5 );
+		dst[k] = static_cast<byte>( bits ^ 0x3F );
+	}
+}
+
+/*
+============
+idSIMD_SSE2::DecalPointCull
+============
+*/
+void VPCALL idSIMD_SSE2::DecalPointCull( byte * RESTRICT cullBits, const idPlane * RESTRICT planes, const idDrawVert * RESTRICT verts, const int numVerts ) {
+	__m128 pa[6], pb[6], pc[6], pd[6];
+	for ( int p = 0; p < 6; p++ ) {
+		pa[p] = _mm_set1_ps( planes[p][0] );
+		pb[p] = _mm_set1_ps( planes[p][1] );
+		pc[p] = _mm_set1_ps( planes[p][2] );
+		pd[p] = _mm_set1_ps( planes[p][3] );
+	}
+
+	int i = 0;
+	for ( ; i + 4 <= numVerts; i += 4 ) {
+		// the 16 byte load stays inside the 64 byte idDrawVert
+		__m128 v0 = _mm_loadu_ps( verts[i + 0].xyz.ToFloatPtr() );
+		__m128 v1 = _mm_loadu_ps( verts[i + 1].xyz.ToFloatPtr() );
+		__m128 v2 = _mm_loadu_ps( verts[i + 2].xyz.ToFloatPtr() );
+		__m128 v3 = _mm_loadu_ps( verts[i + 3].xyz.ToFloatPtr() );
+		_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
+		SSE2_DecalPointCull_Eval4( cullBits + i, pa, pb, pc, pd, v0, v1, v2 );
+	}
+	for ( ; i < numVerts; i++ ) {
+		const idVec3 &v = verts[i].xyz;
+		byte bits = static_cast<byte>( FLOATSIGNBITSET( planes[0].Distance( v ) ) << 0 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[1].Distance( v ) ) << 1 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[2].Distance( v ) ) << 2 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[3].Distance( v ) ) << 3 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[4].Distance( v ) ) << 4 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[5].Distance( v ) ) << 5 );
+		cullBits[i] = bits ^ 0x3F;
+	}
+}
+
+#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
+/*
+============
+idSIMD_SSE2::DecalPointCull (rvSilTraceVertT)
+============
+*/
+void VPCALL idSIMD_SSE2::DecalPointCull( byte * RESTRICT cullBits, const idPlane * RESTRICT planes, const rvSilTraceVertT * RESTRICT verts, const int numVerts ) {
+	__m128 pa[6], pb[6], pc[6], pd[6];
+	for ( int p = 0; p < 6; p++ ) {
+		pa[p] = _mm_set1_ps( planes[p][0] );
+		pb[p] = _mm_set1_ps( planes[p][1] );
+		pc[p] = _mm_set1_ps( planes[p][2] );
+		pd[p] = _mm_set1_ps( planes[p][3] );
+	}
+
+	int i = 0;
+	for ( ; i + 4 <= numVerts; i += 4 ) {
+		__m128 v0 = _mm_loadu_ps( verts[i + 0].xyzw.ToFloatPtr() );
+		__m128 v1 = _mm_loadu_ps( verts[i + 1].xyzw.ToFloatPtr() );
+		__m128 v2 = _mm_loadu_ps( verts[i + 2].xyzw.ToFloatPtr() );
+		__m128 v3 = _mm_loadu_ps( verts[i + 3].xyzw.ToFloatPtr() );
+		_MM_TRANSPOSE4_PS( v0, v1, v2, v3 );
+		SSE2_DecalPointCull_Eval4( cullBits + i, pa, pb, pc, pd, v0, v1, v2 );
+	}
+	for ( ; i < numVerts; i++ ) {
+		const idVec3 &v = verts[i].xyzw.ToVec3();
+		byte bits = static_cast<byte>( FLOATSIGNBITSET( planes[0].Distance( v ) ) << 0 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[1].Distance( v ) ) << 1 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[2].Distance( v ) ) << 2 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[3].Distance( v ) ) << 3 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[4].Distance( v ) ) << 4 );
+		bits |= static_cast<byte>( FLOATSIGNBITSET( planes[5].Distance( v ) ) << 5 );
+		cullBits[i] = bits ^ 0x3F;
+	}
+}
+#endif
+
 #endif /* ID_SIMD_SSE2_AVAILABLE */

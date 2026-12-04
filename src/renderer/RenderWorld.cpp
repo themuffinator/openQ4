@@ -580,7 +580,6 @@ void idRenderWorldLocal::UpdateEntityDef( qhandle_t entityHandle, const renderEn
 			&& re->hModel == def->parms.hModel
 			&& re->hModel->IsDynamicModel() == DM_CACHED
 			&& re->callback == NULL
-			&& def->parms.callback == NULL
 			&& re->callbackData == def->parms.callbackData
 			&& re->customShader == def->parms.customShader
 			&& re->customSkin == def->parms.customSkin
@@ -588,10 +587,10 @@ void idRenderWorldLocal::UpdateEntityDef( qhandle_t entityHandle, const renderEn
 			&& re->suppressSurfaceMask == def->parms.suppressSurfaceMask
 			&& re->suppressLOD == def->parms.suppressLOD
 			&& re->numJoints == def->parms.numJoints
-			&& re->joints == def->parms.joints
+			&& ( ( re->joints == NULL ) == ( def->parms.joints == NULL ) )
 			&& memcmp( re->shaderParms, def->parms.shaderParms, sizeof( re->shaderParms ) ) == 0 ) {
 			if ( re->joints == NULL ) {
-				keepDynamicModel = true;
+				keepDynamicModel = ( def->parms.callback == NULL );
 			} else if ( def->dynamicModelJointsHashValid
 				&& R_HashJointMatrices( re->joints, re->numJoints ) == def->dynamicModelJointsHash ) {
 				keepDynamicModel = true;
@@ -611,6 +610,53 @@ void idRenderWorldLocal::UpdateEntityDef( qhandle_t entityHandle, const renderEn
 					&& !session->writeDemo
 					&& memcmp( re, &def->parms, sizeof( *re ) ) == 0 ) {
 					tr.pc.c_entityUpdatesElided++;
+					def->lastModifiedFrameNum = tr.frameCount;
+					return;
+				}
+			}
+		}
+
+		// Non-callback entities (including presentation-posed skeletons and static
+		// models whose shaderParms update) keep their area references and
+		// interaction links when placement, reference bounds, model, and
+		// interaction-routing flags are unchanged.
+		if ( r_useRepeatedStateReuse.GetBool()
+			&& !re->forceUpdate
+			&& !session->readDemo
+			&& !session->writeDemo
+			&& re->callback == NULL
+			&& re->hModel != NULL
+			&& re->hModel == def->parms.hModel
+			&& def->entityRefs != NULL
+			&& re->axis == def->parms.axis
+			&& re->origin == def->parms.origin
+			&& re->callbackData == def->parms.callbackData
+			&& re->customShader == def->parms.customShader
+			&& re->customSkin == def->parms.customSkin
+			&& re->referenceShader == def->parms.referenceShader
+			&& re->suppressSurfaceMask == def->parms.suppressSurfaceMask
+			&& re->suppressLOD == def->parms.suppressLOD
+			&& re->noShadow == def->parms.noShadow
+			&& re->noSelfShadow == def->parms.noSelfShadow
+			&& re->noDynamicInteractions == def->parms.noDynamicInteractions
+			&& re->suppressSurfaceInViewID == def->parms.suppressSurfaceInViewID
+			&& re->suppressShadowInViewID == def->parms.suppressShadowInViewID
+			&& re->suppressShadowInLightID == def->parms.suppressShadowInLightID
+			&& re->allowSurfaceInViewID == def->parms.allowSurfaceInViewID
+			&& re->weaponDepthHackInViewID == def->parms.weaponDepthHackInViewID
+			&& re->modelDepthHack == def->parms.modelDepthHack ) {
+			const dynamicModel_t dynType = re->hModel->IsDynamicModel();
+			if ( dynType == DM_STATIC || dynType == DM_CACHED ) {
+				const idBounds newBounds = re->hModel->Bounds( re );
+				if ( !newBounds.IsCleared() && newBounds == def->referenceBounds ) {
+					if ( dynType == DM_STATIC || keepDynamicModel ) {
+						tr.pc.c_entityUpdatesElided++;
+						def->parms = *re;
+						def->lastModifiedFrameNum = tr.frameCount;
+						return;
+					}
+					R_ClearEntityDefDynamicModel( def );
+					def->parms = *re;
 					def->lastModifiedFrameNum = tr.frameCount;
 					return;
 				}

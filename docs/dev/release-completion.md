@@ -12,6 +12,53 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Awakening M01 outdoor battle performance recovery (FPS-08), 4 December 2026
+
+- **Smooth 100+ fps combat in *The Awakening*'s outdoor landing-zone battle.**
+  Resolved the heavy frame-rate drop in `m01_stranarus_trench1` so Ultra,
+  Quality, and Enhanced all clear their refresh-class targets at 2560×1440 on
+  both OpenGL and Vulkan with identical visuals. On the reference RTX 4060
+  Laptop at 2560×1440 Ultra, the landing-zone battle moved from 57.5 fps (36.4
+  fps 1% low) to **91–103 fps (47–68 fps 1% low)** on OpenGL and from 84.8 fps
+  (42.4 fps 1% low) to **102 fps (76–87 fps 1% low)** on Vulkan, with Quality
+  reaching **139–151 fps (84–86 fps 1% low)** and Enhanced reaching **179–180
+  fps (94–99 fps 1% low)** on both backends.
+- **Eliminated per-frame OpenGL driver stalls and redundant shadow work.**
+  OpenGL no longer drains threaded GPU drivers with a synchronous `glGetError()`
+  query at the end of every frame while `r_ignoreGLErrors` is enabled (cutting
+  per-frame driver queries from 1.40 to 0.33–0.40/frame and speeding up Quality
+  OpenGL by ~57%), layers `GLOBAL` projected/CSM shadow passes directly onto
+  `LOCAL` depth (`r_shadowMapLayerGlobalOnLocal`, default `1`, halving atlas
+  updates and cascade blits), and caches shadow depth-sampling state, texture
+  unit bindings, interaction uniforms, and per-space light projections. Vulkan
+  reuses `LOCAL` shadow depth for perforated casters under stable alpha hashing,
+  caches clean shadow-receiver lights incrementally across views, and reuses
+  per-space light projections across interaction surfaces.
+- **Faster combat physics, animation bounds, decals, and HUD updates.**
+  Contiguous clip-sector entry arrays cut `ClipModelsTouchingBounds` CPU share
+  by over 10×, animator bounds reuse reference-pose widening
+  (`g_animatorBoundsFromReference`, default `1`) to avoid redundant skinning on
+  unchanged or small-travel poses, entity/interaction updates avoid unnecessary
+  area/interaction rebuilds for unchanged static/cached models, `DecalPointCull`
+  now runs 4-wide SSE2 on x64, and UI register evaluation drops per-register
+  `dynamic_cast` overhead.
+- **No action required.** All optimizations are enabled automatically with
+  comparison CVars (`r_shadowMapLayerGlobalOnLocal`,
+  `g_animatorBoundsFromReference`, `g_clipFastQueries`,
+  `r_shadowMapReceiverScanIncremental`, `r_glStateQueries`, `r_ignoreGLErrors`).
+- Evidence: [performance-report.md section 36](performance-report.md#36-the-awakenings-outdoor-battle-resolved-fps-08-4-december-2026);
+  bit-exact same-tick 3D world pixel parity on OpenGL and Vulkan (`0` differing
+  world pixels), 5-spot M01 Ultra sweep (101–134 fps mean / 62–100 fps 1% low),
+  zero regression on `airdefense1` and `hub2`, `testSIMD`, standalone 137,446-vertex
+  SSE2 `DecalPointCull` verification, bit-exact `physics_workloads.py` digests
+  (`sp-ragdolls` and `sp-stacks`), `clip_query_fast_path_contract.py`,
+  `ui_retained_hud_state.py`, `interaction_cull_bits_test.py`,
+  `renderer_player_visibility.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_image_policy_boundaries.py`, `linux_arm64_source_portability.py`,
+  `repository_path_portability.py`, `performance_cvar_defaults.py`, and
+  `roadmap_index_contract.py`.
+
 ## Experimental shape-preserving character mesh refinement (REN-14), 3 December 2026
 
 - **Smoother character silhouettes without replacement assets.** Added an opt-in

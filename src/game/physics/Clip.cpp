@@ -10,6 +10,14 @@ static const int MAX_SAVEGAME_TRACE_MODELS = MAX_GENTITIES + MAX_CENTITIES + 409
 
 // RAVEN BEGIN
 // ddynerman: SD's clip sector code
+typedef struct clipSectorEntry_s {
+	idClipModel *			clipModel;
+	struct clipLink_s *		link;
+	idBounds				absBounds;
+	int						effectiveContents;
+	int						rawContents;
+} clipSectorEntry_t;
+
 typedef struct clipSector_s {
 	int						contents;
 	// openQ4: a superset of the contents linked here. Unlinking only marks it
@@ -17,6 +25,9 @@ typedef struct clipSector_s {
 	int						dynamicContents;
 	bool					dynamicContentsStale;
 	struct clipLink_s *		clipLinks;
+	clipSectorEntry_t *		entries;
+	int						numEntries;
+	int						capEntries;
 } clipSector_t;
 // RAVEN END
 
@@ -26,7 +37,60 @@ typedef struct clipLink_s {
 	struct clipLink_s *		prevInSector;
 	struct clipLink_s *		nextInSector;
 	struct clipLink_s *		nextLink;
+	int						sectorIndex;
 } clipLink_t;
+
+static void ClipSectorAppendEntry( clipSector_t *sector, clipLink_t *link, idClipModel *model ) {
+	if ( sector->numEntries >= sector->capEntries ) {
+		const int newCap = sector->capEntries > 0 ? sector->capEntries * 2 : 8;
+		clipSectorEntry_t *newEntries = static_cast<clipSectorEntry_t *>( Mem_Alloc( newCap * sizeof( clipSectorEntry_t ), MA_PHYSICS ) );
+		if ( sector->entries != NULL ) {
+			if ( sector->numEntries > 0 ) {
+				memcpy( newEntries, sector->entries, sector->numEntries * sizeof( clipSectorEntry_t ) );
+			}
+			Mem_Free( sector->entries );
+		}
+		sector->entries = newEntries;
+		sector->capEntries = newCap;
+	}
+	const int idx = sector->numEntries++;
+	clipSectorEntry_t &entry = sector->entries[ idx ];
+	entry.clipModel = model;
+	entry.link = link;
+	entry.absBounds = model->GetAbsBounds();
+	entry.rawContents = model->GetContents();
+	entry.effectiveContents = model->IsEnabled() ? entry.rawContents : 0;
+	link->sectorIndex = idx;
+}
+
+static void ClipSectorRemoveEntry( clipSector_t *sector, int idx ) {
+	if ( idx < 0 || idx >= sector->numEntries ) {
+		return;
+	}
+	const int tailCount = sector->numEntries - 1 - idx;
+	if ( tailCount > 0 ) {
+		memmove( &sector->entries[ idx ], &sector->entries[ idx + 1 ], tailCount * sizeof( clipSectorEntry_t ) );
+		for ( int i = idx; i < sector->numEntries - 1; ++i ) {
+			sector->entries[ i ].link->sectorIndex = i;
+		}
+	}
+	sector->numEntries--;
+}
+
+static void FreeClipSectorEntries( clipSector_t *sectors ) {
+	if ( sectors == NULL ) {
+		return;
+	}
+	const int count = Square( CLIPSECTOR_WIDTH );
+	for ( int i = 0; i < count; ++i ) {
+		if ( sectors[ i ].entries != NULL ) {
+			Mem_Free( sectors[ i ].entries );
+			sectors[ i ].entries = NULL;
+			sectors[ i ].numEntries = 0;
+			sectors[ i ].capEntries = 0;
+		}
+	}
+}
 
 typedef struct trmCache_s {
 	idTraceModel			trm;
@@ -421,6 +485,18 @@ void idClipModel::UpdateDynamicContents( void ) {
 	idClip::UpdateDynamicContents( this );
 }
 
+void idClipModel::UpdateSectorEntries( void ) {
+	const int effective = enabled ? contents : 0;
+	for ( clipLink_t *link = clipLinks; link != NULL; link = link->nextLink ) {
+		clipSector_t *sector = link->sector;
+		if ( sector != NULL && link->sectorIndex >= 0 && link->sectorIndex < sector->numEntries ) {
+			clipSectorEntry_t &entry = sector->entries[ link->sectorIndex ];
+			entry.rawContents = contents;
+			entry.effectiveContents = effective;
+		}
+	}
+}
+
 /*
 ================
 idClipModel::LoadModel
@@ -432,6 +508,9 @@ bool idClipModel::LoadModel( const char *name ) {
 	if ( collisionModel != NULL ) {
 		collisionModel->GetBounds( bounds );
 		collisionModel->GetContents( contents );
+		if ( clipLinks != NULL ) {
+			UpdateSectorEntries();
+		}
 		return true;
 	} else {
 		bounds.Zero();
@@ -775,6 +854,7 @@ void idClipModel::Unlink( void ) {
 		if ( link->nextInSector ) {
 			link->nextInSector->prevInSector = link->prevInSector;
 		}
+		ClipSectorRemoveEntry( link->sector, link->sectorIndex );
 // RAVEN BEGIN
 // ddynerman: SD's clip sector code
 		// openQ4: rescanning the sector for every link a moving model leaves cost
@@ -858,6 +938,7 @@ void idClipModel::Link( void ) {
 			sector->clipLinks = link;
 			link->nextLink = clipLinks;
 			clipLinks = link;
+			ClipSectorAppendEntry( sector, link, this );
 		}
 	}
 // RAVEN END
@@ -942,6 +1023,7 @@ clipSector_t *idClip::CreateClipSectors_r( const int depth, const idBounds &boun
 // RAVEN BEGIN
 // ddynerman: SD's clip sector code
 	if( clipSectors ) {
+		FreeClipSectorEntries( clipSectors );
 		delete[] clipSectors;
 		clipSectors = NULL;
 	}
@@ -1024,6 +1106,7 @@ idClip::Shutdown
 ===============
 */
 void idClip::Shutdown( void ) {
+	FreeClipSectorEntries( clipSectors );
 	delete[] clipSectors;
 	clipSectors = NULL;
 	world = NULL;
@@ -1094,6 +1177,15 @@ int idClip::ClipModelsTouchingBounds( const idBounds &bounds, int contentMask, i
 	int coords[ 4 ];
 	CoordsForBounds( coords, parms.bounds );
 
+	const bool useFastQueries = g_clipFastQueries.GetBool();
+	const bool singleSector = useFastQueries && ( coords[ 0 ] + 1 == coords[ 2 ] ) && ( coords[ 1 ] + 1 == coords[ 3 ] );
+	const float minX = parms.bounds[ 0 ].x;
+	const float minY = parms.bounds[ 0 ].y;
+	const float minZ = parms.bounds[ 0 ].z;
+	const float maxX = parms.bounds[ 1 ].x;
+	const float maxY = parms.bounds[ 1 ].y;
+	const float maxZ = parms.bounds[ 1 ].z;
+
 	int x, y;
 	for( x = coords[ 0 ]; x < coords[ 2 ] && parms.count < parms.maxCount; x++ ) {
 		for( y = coords[ 1 ]; y < coords[ 3 ] && parms.count < parms.maxCount; y++ ) {
@@ -1107,6 +1199,55 @@ int idClip::ClipModelsTouchingBounds( const idBounds &bounds, int contentMask, i
 				if( !( sector->dynamicContents & contentMask ) ) {
 					continue;
 				}
+			}
+
+			if ( useFastQueries ) {
+				const clipSectorEntry_t *entries = sector->entries;
+				if ( singleSector ) {
+					for ( int i = sector->numEntries - 1; i >= 0; --i ) {
+						const clipSectorEntry_t &entry = entries[ i ];
+						if ( ( entry.effectiveContents & contentMask ) == 0 ) {
+							continue;
+						}
+						if ( entry.absBounds[ 0 ].x > maxX ||
+							 entry.absBounds[ 1 ].x < minX ||
+							 entry.absBounds[ 0 ].y > maxY ||
+							 entry.absBounds[ 1 ].y < minY ||
+							 entry.absBounds[ 0 ].z > maxZ ||
+							 entry.absBounds[ 1 ].z < minZ ) {
+							continue;
+						}
+						parms.list[ parms.count++ ] = entry.clipModel;
+						if ( parms.count >= parms.maxCount ) {
+							break;
+						}
+					}
+				} else {
+					for ( int i = sector->numEntries - 1; i >= 0; --i ) {
+						const clipSectorEntry_t &entry = entries[ i ];
+						if ( ( entry.effectiveContents & contentMask ) == 0 ) {
+							continue;
+						}
+						if ( entry.absBounds[ 0 ].x > maxX ||
+							 entry.absBounds[ 1 ].x < minX ||
+							 entry.absBounds[ 0 ].y > maxY ||
+							 entry.absBounds[ 1 ].y < minY ||
+							 entry.absBounds[ 0 ].z > maxZ ||
+							 entry.absBounds[ 1 ].z < minZ ) {
+							continue;
+						}
+						idClipModel *model = entry.clipModel;
+						if ( model->checked ) {
+							continue;
+						}
+						model->checked = true;
+						parms.list[ parms.count++ ] = model;
+						if ( parms.count >= parms.maxCount ) {
+							break;
+						}
+					}
+				}
+				continue;
 			}
 
 			for ( clipLink_t* link = sector->clipLinks; link; link = link->nextInSector ) {
@@ -1135,8 +1276,10 @@ int idClip::ClipModelsTouchingBounds( const idBounds &bounds, int contentMask, i
 		}
 	}
 
-	for( x = 0; x < parms.count; x++ ) {
-		parms.list[ x ]->checked = false;
+	if ( !singleSector ) {
+		for( x = 0; x < parms.count; x++ ) {
+			parms.list[ x ]->checked = false;
+		}
 	}
 // RAVEN END
 
@@ -2391,13 +2534,15 @@ idClip::UpdateDynamicContents
 ============
 */
 void idClip::UpdateDynamicContents( clipSector_t* sector ) {
-	sector->dynamicContents = 0;
+	int contents = 0;
 	sector->dynamicContentsStale = false;
 
-	clipLink_t* link;
-	for( link = sector->clipLinks; link; link = link->nextInSector ) {
-		sector->dynamicContents |= link->clipModel->GetContents();
+	const clipSectorEntry_t *entries = sector->entries;
+	const int count = sector->numEntries;
+	for ( int i = 0; i < count; ++i ) {
+		contents |= entries[ i ].rawContents;
 	}
+	sector->dynamicContents = contents;
 }
 
 /*
@@ -2406,6 +2551,7 @@ idClip::UpdateDynamicContents
 ============
 */
 void idClip::UpdateDynamicContents( idClipModel* clipModel ) {
+	clipModel->UpdateSectorEntries();
 	if ( clipModel->linkedClipWorld != NULL ) {
 		const bool isLiquid = ( clipModel->contents & MASK_WATER ) != 0;
 		if ( isLiquid != clipModel->countedAsLiquid ) {

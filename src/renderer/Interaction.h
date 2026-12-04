@@ -155,6 +155,9 @@ public:
 	// and fragmentation
 	static idInteraction *	AllocAndLink( idRenderEntityLocal *edef, idRenderLightLocal *ldef );
 
+	// allocate an interaction already known to be empty and link directly at the tail
+	static idInteraction *	AllocAndLinkEmpty( idRenderEntityLocal *edef, idRenderLightLocal *ldef );
+
 	// unlinks from the entity and light, frees all surfaceInteractions,
 	// and puts it back on the free list
 	void					UnlinkAndFree( void );

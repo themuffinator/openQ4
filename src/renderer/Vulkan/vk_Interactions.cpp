@@ -5001,8 +5001,31 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	inter.lightFalloffImage = vLight->falloffImage;
 	inter.vertexColor = SVC_IGNORE;
 
-	R_GlobalPointToLocal( surf->space->modelMatrix, vLight->globalLightOrigin, inter.localLightOrigin.ToVec3() );
-	R_GlobalPointToLocal( surf->space->modelMatrix, backEnd.viewDef->renderView.vieworg, inter.localViewOrigin.ToVec3() );
+	// Cache localized light/view origins and light projection planes across
+	// consecutive surfaces sharing the same (frame, view, light, entity space).
+	static int cachedLightLocalFrame = -1;
+	static const viewDef_t *cachedLightLocalViewDef = NULL;
+	static const viewLight_t *cachedLightLocalLight = NULL;
+	static const viewEntity_t *cachedLightLocalSpace = NULL;
+	static idVec3 cachedLocalLightOrigin;
+	static idVec3 cachedLocalViewOrigin;
+	static idPlane cachedLightProject[4];
+	if ( cachedLightLocalFrame != backEnd.frameCount
+			|| cachedLightLocalViewDef != backEnd.viewDef
+			|| cachedLightLocalLight != vLight
+			|| cachedLightLocalSpace != surf->space ) {
+		R_GlobalPointToLocal( surf->space->modelMatrix, vLight->globalLightOrigin, cachedLocalLightOrigin );
+		R_GlobalPointToLocal( surf->space->modelMatrix, backEnd.viewDef->renderView.vieworg, cachedLocalViewOrigin );
+		for ( int i = 0 ; i < 4 ; i++ ) {
+			R_GlobalPlaneToLocal( surf->space->modelMatrix, vLight->lightProject[i], cachedLightProject[i] );
+		}
+		cachedLightLocalFrame = backEnd.frameCount;
+		cachedLightLocalViewDef = backEnd.viewDef;
+		cachedLightLocalLight = vLight;
+		cachedLightLocalSpace = surf->space;
+	}
+	inter.localLightOrigin.ToVec3() = cachedLocalLightOrigin;
+	inter.localViewOrigin.ToVec3() = cachedLocalViewOrigin;
 	inter.localLightOrigin[3] = 0;
 	inter.localViewOrigin[3] = 1;
 	inter.ambientLight = lightShader->IsAmbientLight();
@@ -5010,7 +5033,7 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 	// the base projections may be modified by texture matrix on light stages
 	idPlane lightProject[4];
 	for ( int i = 0 ; i < 4 ; i++ ) {
-		R_GlobalPlaneToLocal( surf->space->modelMatrix, vLight->lightProject[i], lightProject[i] );
+		lightProject[i] = cachedLightProject[i];
 	}
 
 	const int lightStageCount = lightShader->GetNumStages();

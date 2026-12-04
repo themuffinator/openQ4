@@ -65,6 +65,8 @@ GLenum		R_GLShadow_GetError( const char *file, int line );
 void		R_GLShadow_Forget( void );
 // once a frame, for the report
 void		R_GLShadow_EndFrame( void );
+// true when r_glStateQueries != 0 (state-query avoidance active)
+bool		R_GLShadow_QueriesEnabled( void );
 
 // The function-like forms leave the bare names alone, so the wrappers reach
 // the real entry points as (glEnable)( cap ).

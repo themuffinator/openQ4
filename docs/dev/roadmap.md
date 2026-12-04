@@ -134,7 +134,7 @@ Presets are re-tiered to refresh classes and every tier meets its class at 2560x
 
 - **FPS-06** Equal-settings regressions. *P1, partial.*
 - **FPS-07** Hitch catalog. *P1, partial.*
-- **FPS-08** CPU-side renderer and game cost. *P2, not started.*
+- **FPS-08** CPU-side renderer and game cost. *P2, partial.*
 
 Closed: FPS-01, FPS-02, FPS-03, FPS-04, FPS-05, FPS-09, FPS-10.
 

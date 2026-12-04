@@ -3700,6 +3700,7 @@ idAnimator::idAnimator() {
 	frameBounds.Clear();
 	frameBoundsJoints		= NULL;
 	frameBoundsNumJoints	= 0;
+	frameBoundsTransformTime = -1;
 	frameBoundsJointsValid	= false;
 
 	AFPoseJoints.SetGranularity( 1 );
@@ -3900,6 +3901,7 @@ void idAnimator::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( forceUpdate );
 	savefile->ReadBounds( frameBounds );
 	// the pose these bounds were measured in is not saved
+	frameBoundsTransformTime = -1;
 	frameBoundsJointsValid = false;
 
 	savefile->ReadFloat( AFPoseBlendWeight );
@@ -3984,6 +3986,7 @@ void idAnimator::FreeData( void ) {
 	Mem_Free16( frameBoundsJoints );
 	frameBoundsJoints = NULL;
 	frameBoundsNumJoints = 0;
+	frameBoundsTransformTime = -1;
 	frameBoundsJointsValid = false;
 	numJoints = 0;
 
@@ -4871,7 +4874,17 @@ bool idAnimator::GetBounds( int currentTime, idBounds &bounds ) {
 	// but keep cinematic skip fast-forward on the cheaper retail-style bounds
 	// path because those intermediate poses are never rendered.
 	if ( !( gameLocal.inCinematic && gameLocal.skipCinematic ) ) {
-		CreateFrame( currentTime, false );
+		const bool poseChanged = CreateFrame( currentTime, false );
+		if ( g_animatorBoundsFromReference.GetBool()
+				&& frameBoundsJointsValid && frameBoundsNumJoints == numJoints ) {
+			if ( !poseChanged && frameBoundsTransformTime == lastTransformTime && lastTransformTime >= 0 ) {
+				bounds = frameBounds;
+				return true;
+			}
+			if ( modelDef->ModelHandle()->BoundsFromReferencePose( frameBoundsJoints, frameBounds, joints, bounds ) ) {
+				return true;
+			}
+		}
 		if ( modelDef->ModelHandle()->BoundsFromJoints( joints, bounds ) ) {
 			if ( g_debugBounds.GetBool() ) {
 				if ( bounds[1][0] - bounds[0][0] > 2048 || bounds[1][1] - bounds[0][1] > 2048 ) {
@@ -4892,12 +4905,14 @@ bool idAnimator::GetBounds( int currentTime, idBounds &bounds ) {
 				frameBoundsNumJoints = numJoints;
 			}
 			SIMDProcessor->Memcpy( frameBoundsJoints, joints, numJoints * sizeof( frameBoundsJoints[0] ) );
+			frameBoundsTransformTime = lastTransformTime;
 			frameBoundsJointsValid = true;
 			return true;
 		}
 	}
 
 	// the envelope bounds below are not the mesh's own
+	frameBoundsTransformTime = -1;
 	frameBoundsJointsValid = false;
 
 	if ( AFPoseJoints.Num() ) {
@@ -5370,6 +5385,7 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 	// lastTransformTime cannot date that pose: the AF calls ForceUpdate() every
 	// tic, which clears it, so the time of the pose in joints[] is kept apart.
 	if ( joints != presentationJoints ) {
+		frameBoundsTransformTime = -1;
 		if ( AFPoseJoints.Num() > 0 && joints != NULL && authoritativeFrameTime >= 0 && authoritativeFrameTime != currentTime ) {
 			if ( presentationPrevAFJoints == NULL ) {
 				presentationPrevAFJoints = ( idJointMat * )Mem_Alloc16( this->numJoints * sizeof( presentationPrevAFJoints[0] ), MA_ANIM );
@@ -5810,6 +5826,7 @@ idAnimator::ForceUpdate
 */
 void idAnimator::ForceUpdate( void ) {
 	lastTransformTime = -1;
+	frameBoundsTransformTime = -1;
 	presentationJointsValid = false;
 	forceUpdate = true;
 }

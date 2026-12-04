@@ -363,6 +363,7 @@ public:
 	virtual void ReadFromSaveGame( idFile *savefile ) = 0;
 
 	virtual float x( void ) const = 0;
+	virtual bool IsFloatPtr( void ) const { return false; }
 
 	void SetEval(bool b) {
 		eval = b;
@@ -1319,6 +1320,7 @@ public:
 	idWinVec4* GetOwnerVec4() const {
 		return ownerVec4;
 	}
+	virtual bool IsFloatPtr( void ) const { return true; }
 
 	virtual void Set(const char* val) {
 		if (!data) {

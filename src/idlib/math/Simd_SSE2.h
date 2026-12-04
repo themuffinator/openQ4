@@ -31,6 +31,7 @@ public:
 	using idSIMD_Generic::Dot;
 	using idSIMD_Generic::MinMax;
 	using idSIMD_Generic::DeriveTriPlanes;
+	using idSIMD_Generic::DecalPointCull;
 
 	virtual void VPCALL Dot( float * RESTRICT dst, const idVec3 &constant, const idPlane * RESTRICT src, const int count );
 	virtual void VPCALL Dot( float * RESTRICT dst, const idVec3 &constant, const idDrawVert * RESTRICT src, const int count );
@@ -62,6 +63,11 @@ public:
 
 	virtual int  VPCALL CreateShadowCache( idVec4 * RESTRICT vertexCache, int * RESTRICT vertRemap, const idVec3 &lightOrigin, const idDrawVert * RESTRICT verts, const int numVerts );
 	virtual int  VPCALL CreateVertexProgramShadowCache( idVec4 * RESTRICT vertexCache, const idDrawVert * RESTRICT verts, const int numVerts );
+
+	virtual void VPCALL DecalPointCull( byte * RESTRICT cullBits, const idPlane * RESTRICT planes, const idDrawVert * RESTRICT verts, const int numVerts );
+#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
+	virtual void VPCALL DecalPointCull( byte * RESTRICT cullBits, const idPlane * RESTRICT planes, const rvSilTraceVertT * RESTRICT verts, const int numVerts );
+#endif
 };
 
 #endif /* x86 / x64 */

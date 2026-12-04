@@ -788,6 +788,7 @@ private:
 	// bounds of the mesh in it (GetPresentationBounds). Never serialized.
 	idJointMat *				frameBoundsJoints;
 	int							frameBoundsNumJoints;
+	int							frameBoundsTransformTime;
 	bool						frameBoundsJointsValid;
 
 	float						AFPoseBlendWeight;

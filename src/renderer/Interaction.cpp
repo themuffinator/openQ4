@@ -1643,6 +1643,73 @@ idInteraction *idInteraction::AllocAndLink( idRenderEntityLocal *edef, idRenderL
 
 /*
 ===============
+idInteraction::AllocAndLinkEmpty
+
+Allocate an interaction already known not to intersect the light frustum and
+link it directly at the tail of the entity and light interaction lists, avoiding
+the head-link -> MakeEmpty() unlink/relink and receiver-scan churn.
+===============
+*/
+idInteraction *idInteraction::AllocAndLinkEmpty( idRenderEntityLocal *edef, idRenderLightLocal *ldef ) {
+	if ( !edef || !ldef ) {
+		common->Error( "idInteraction::AllocAndLinkEmpty: NULL parm" );
+	}
+
+	idRenderWorldLocal *renderWorld = edef->world;
+
+	idInteraction *interaction = renderWorld->interactionAllocator.Alloc();
+
+	interaction->dynamicModelFrameCount = 0;
+
+	interaction->lightDef = ldef;
+	interaction->entityDef = edef;
+
+	interaction->numSurfaces = 0;		// empty
+	interaction->surfaces = NULL;
+
+	interaction->frustumState = idInteraction::FRUSTUM_UNINITIALIZED;
+	interaction->frustumAreas = NULL;
+
+	interaction->stencilReceiverGeneration = -1;
+	interaction->stencilReceiverNeeded = false;
+	interaction->buildModel = NULL;
+	interaction->unbuiltVisitView = -1;
+	interaction->shadowVolumesSuppressed = false;
+
+	// link directly at the end of the light's list
+	interaction->lightNext = NULL;
+	interaction->lightPrev = ldef->lastInteraction;
+	ldef->lastInteraction = interaction;
+	if ( interaction->lightPrev != NULL ) {
+		interaction->lightPrev->lightNext = interaction;
+	} else {
+		ldef->firstInteraction = interaction;
+	}
+
+	// link directly at the end of the entity's list
+	interaction->entityNext = NULL;
+	interaction->entityPrev = edef->lastInteraction;
+	edef->lastInteraction = interaction;
+	if ( interaction->entityPrev != NULL ) {
+		interaction->entityPrev->entityNext = interaction;
+	} else {
+		edef->firstInteraction = interaction;
+	}
+
+	// update the interaction table
+	if ( renderWorld->interactionTable && !ldef->interactionTableDetached ) {
+		int index = ldef->index * renderWorld->interactionTableWidth + edef->index;
+		if ( renderWorld->interactionTable[index] != NULL ) {
+			common->Error( "idInteraction::AllocAndLinkEmpty: non NULL table entry" );
+		}
+		renderWorld->interactionTable[ index ] = interaction;
+	}
+
+	return interaction;
+}
+
+/*
+===============
 idInteraction::FreeSurfaces
 
 Frees the surfaces, but leaves the interaction linked in, so it

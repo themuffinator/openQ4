@@ -116,6 +116,7 @@ private:
 	void					Init( void );			// initialize
 	void					FreeModel( void );
 	void					Link_r( struct clipSector_s *node );
+	void					UpdateSectorEntries( void );
 
 	static void				CacheCollisionModels( void );
 	static int				AllocTraceModel( const idTraceModel &trm, const idMaterial *material, bool notHashed = false );
@@ -140,11 +141,21 @@ ID_INLINE void idClipModel::Rotate( const idRotation &rotation ) {
 }
 
 ID_INLINE void idClipModel::Enable( void ) {
-	enabled = true;
+	if ( !enabled ) {
+		enabled = true;
+		if ( clipLinks != NULL ) {
+			UpdateSectorEntries();
+		}
+	}
 }
 
 ID_INLINE void idClipModel::Disable( void ) {
-	enabled = false;
+	if ( enabled ) {
+		enabled = false;
+		if ( clipLinks != NULL ) {
+			UpdateSectorEntries();
+		}
+	}
 }
 
 ID_INLINE void idClipModel::SetContents( int newContents ) {

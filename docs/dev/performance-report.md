@@ -4583,3 +4583,165 @@ in `.tmp/perf-suite/campaign-20261129/gate/`. It is not a release's record:
 no version is assigned to this commit. The next release commits its own as
 `docs/dev/releases/vX.Y.Z.performance.json`, which the release workflow
 requires.
+
+
+## 36. The Awakening's outdoor battle resolved (FPS-08), 4 December 2026
+
+Section 14 documented the first Awakening mission's landing-zone outdoor battle
+(`game/m01_stranarus_trench1`, `g_autoSkipCinematics 1`, `setviewpos 160 160 0 270`,
+2560x1440) missing Ultra's 75/45 fps target on the reference RTX 4060 Laptop
+(i7-13700H). Re-baselining the current tree (hidden-window `profileFrameWork`
+traces, `.tmp/m01-perf/`, `com_maxfps 0`, `r_swapInterval 0`, `developer 0`)
+showed that even after the November renderer and effects rounds, the battle
+still missed Ultra on both backends:
+
+- **OpenGL Ultra baseline:** 17.39 ms mean (57.5 fps), p99 27.44 ms (36.4 fps),
+  `session` 2.90 ms, `draw` 14.44 ms (frozen AI: 13.72 ms / 72.9 fps).
+- **Vulkan Ultra baseline:** 11.80 ms mean (84.8 fps), p99 23.60 ms (42.4 fps),
+  `session` 2.31 ms, `draw` 9.44 ms (frozen AI: 9.95 ms / 100.5 fps).
+
+### 36.1 Changes landed
+
+Stack-sampler profiles (`tools/debug/cpu_sampler.py`) on both backends named
+eight concrete bottlenecks across the game module, SIMD math, UI runtime, and
+both renderers. Every change preserves exact visuals and stock-asset behavior:
+
+1. **OpenGL `EndFrame` error-query drain (`src/renderer/RenderSystem.cpp`,
+   `src/renderer/GLQueryShadow.h`, `src/renderer/tr_backend.cpp`).**
+   `idRenderSystemLocal::EndFrame` still called `GL_CheckErrors()` (`glGetError()`)
+   on every frame even when `r_ignoreGLErrors` was `1` (default), `r_glStateQueries`
+   was active, and no image-policy reload was observing errors. On NVIDIA's
+   threaded OpenGL driver that single query stalled the main thread for 14.29%
+   of Ultra samples (`NtWaitForSingleObject` draining the previous frame) and
+   kept the driver's worker thread off on Quality and Enhanced. Gating the
+   `EndFrame` call on `!r_ignoreGLErrors.GetBool() || !R_GLShadow_QueriesEnabled() || R_ImagePolicyActive()`
+   (while still flushing `R_GLDebugOutput_FlushMessages()`) drops OpenGL driver
+   queries from 1.40/frame to 0.33-0.40/frame (`RenderSystem_init.cpp:2624`
+   falls to 0.00/frame). In a paired Quality A/B on M01, `r_ignoreGLErrors 0`
+   ran at 10.91 ms (91.7 fps) / p99 20.39 ms (49.0 fps) against 6.94 ms
+   (144.1 fps) / p99 11.60 ms (86.2 fps) with the gate active (-3.97 ms mean,
+   -8.79 ms p99).
+2. **OpenGL shadow-map `GLOBAL`-over-`LOCAL` layering and interaction hot-path
+   caching (`src/renderer/draw_arb2.cpp`, `src/renderer/tr_render.cpp`).**
+   Added `r_shadowMapLayerGlobalOnLocal` (default `1`) and
+   `SHADOWMAP_RENDER_LAYER_ON_LOCAL`: when an uncached projected/CSM `GLOBAL`
+   pass follows `LOCAL` on the same light in the same frame on the scratch
+   render target, it skips rebuilding projected state, clearing depth, blitting
+   cascades, and redrawing `globalCasters`, layering only `secondaryCasters` +
+   `quaternaryCasters` (or skipping the pass when both are empty). In the M01
+   battle this halved OpenGL `atlasTiles` (56/56 to 28/28), `updates` (14 to 7),
+   and `farSlot` blits (14/0 to 7/0). Added a 64-entry depth-sampling state
+   cache (`RB_ShadowMapSetDepthSamplingState`), TMU-tracked
+   `RB_BindInteractionImage`, extended GLSL interaction uniform caches, point
+   shadow space-matrix dedup, verbose-counter gating, and per-space
+   `localLightOrigin`/`localViewOrigin`/`lightProject` caching in
+   `RB_CreateSingleDrawInteractionsFiltered`.
+3. **Vulkan perforated-caster local-depth reuse, cross-view clean-light
+   receiver cache, and per-space light-project cache
+   (`src/renderer/Vulkan/vk_ShadowMap.cpp`, `src/renderer/Vulkan/vk_Interactions.cpp`,
+   `src/rendergeo/RenderGeometry.h`, `src/rendergeo/RenderGeometryLocalDefs.cpp`,
+   `src/renderer/tr_light.cpp`).**
+   Allowed `MC_PERFORATED` global casters in `VK_ShadowMap_CanReuseLocalDepth`
+   when hashed alpha is off or stable (`r_shadowMapStableAlphaHash`). Added a
+   cross-view clean-light receiver verdict cache on `idRenderLightLocal`
+   maintained incrementally on interaction/entity changes (`r_shadowMapReceiverScanIncremental 2`:
+   `compared=502816 mismatches=0`, scans 10,404 to 1,565,
+   `R_ShadowMapReceiverScanBlocker` CPU self 2.60% to 0.00%). Mirrored the
+   per-space light-project localization cache into
+   `VK_CreateSingleDrawInteractions` (self CPU 2.22% to 1.27%).
+4. **Entity/interaction churn elimination (`src/renderer/Interaction.h`,
+   `src/renderer/Interaction.cpp`, `src/renderer/tr_light.cpp`,
+   `src/renderer/RenderWorld.cpp`).**
+   Added `idInteraction::AllocAndLinkEmpty` for pre-culled entity/light pairs,
+   hoisted per-light invariants and pre-culled with `R_CullLocalBox` in
+   `CreateLightDefInteractions`, allowed cross-pointer joint-content hash reuse
+   for `keepDynamicModel`, and extended the in-place `UpdateEntityDef` fast
+   path to non-callback `DM_STATIC` and `DM_CACHED` entities when placement,
+   bounds, model, and interaction-routing flags match (`entityRefs` 137-195 to
+   72-130/frame; `idBlockAlloc<idInteraction>::Alloc` 1.44% to 0.67% on VK).
+5. **Contiguous clip-sector entry arrays (`src/game/physics/Clip.h`,
+   `src/game/physics/Clip.cpp`).**
+   Maintained a flat `clipSectorEntry_t` array per sector in exact LIFO link
+   order (synced on link, unlink, enable, disable, contents, and model load),
+   used by `UpdateDynamicContents` and `ClipModelsTouchingBounds` under
+   `g_clipFastQueries` (skipping `model->checked` on single-sector queries;
+   `g_clipFastQueries 0` keeps the legacy linked-list walk).
+   `ClipModelsTouchingBounds` self CPU dropped from 4.38% to 0.35% (GL) and
+   from 4.11% to 0.27% (VK).
+6. **Game animator reference-pose bounds reuse (`src/game/anim/Anim.h`,
+   `src/game/anim/Anim_Blend.cpp`, `src/game/gamesys/SysCvar.h`,
+   `src/game/gamesys/SysCvar.cpp`).**
+   Added `g_animatorBoundsFromReference` (default `1`) and
+   `frameBoundsTransformTime` in `idAnimator::GetBounds`: reuses exact
+   `frameBounds` when the pose has not advanced and widens from reference-pose
+   bounds otherwise, falling back to `BoundsFromJoints` past
+   `r_posedBoundsReferenceLimit`. Under `r_posedBoundsFromReference 2`, over
+   58,000 consecutive answers widened ~99.4% of queries with `0` outside their
+   bounds; `TransformVertsNew` self CPU dropped from 2.26% to 0.35% (GL) and
+   from 1.80% to 0.07% (VK).
+7. **SSE2 `DecalPointCull` (`src/idlib/math/Simd_SSE2.h`,
+   `src/idlib/math/Simd_SSE2.cpp`).**
+   Implemented 4-wide SSE2 `DecalPointCull` for `idDrawVert` and
+   `rvSilTraceVertT` preserving scalar left-to-right float accumulation and
+   sign-bit semantics; verified bit-identical across 137,446 vertices (lengths
+   0-67 and 1024, including `-0.0`, `0.0`, and `NaN`). Self CPU dropped from
+   1.46% to 0.57% (GL) and from 1.08% to 0.47% (VK).
+8. **UI register `dynamic_cast` removal (`src/ui/Winvar.h`,
+   `src/ui/RegExp.cpp`, `src/ui/Window.cpp`).**
+   Added `idWinVar::IsFloatPtr()`, eliminated per-register `dynamic_cast` in
+   `idRegister::SetToRegs` and `GetFromRegs`, and replaced the scalar constant
+   register copy loop in `idWindow::EvaluateRegisters` with `memcpy`.
+   `idWindow::StateChanged` inclusive CPU dropped from 1.80% to 0.94% on VK.
+
+### 36.2 Measured results (2560x1440, RTX 4060 Laptop)
+
+Every refresh-class preset now passes both mean and 1% low (p99) targets in the
+Awakening M01 landing-zone battle on both OpenGL and Vulkan:
+
+| Preset | Class (avg / 1% low) | GL mean ms (fps) | GL p99 ms (1% low) | VK mean ms (fps) | VK p99 ms (1% low) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Ultra (before) | 75 / 45 | 17.39 (57.5) | 27.44 (36.4) | 11.80 (84.8) | 23.60 (42.4) |
+| Ultra (after, sampled) | 75 / 45 | 9.91 (100.9) | 15.88 (63.0) | 10.09 (99.1) | 17.21 (58.1) |
+| Ultra (after, unsampled) | 75 / 45 | 10.97 (91.1) | 21.19 (47.2) | 9.85 (101.5) | 13.07 (76.5) |
+| Quality (after) | 100 / 60 | 6.94 (144.1) | 11.60 (86.2) | 6.64 (150.6) | 11.90 (84.0) |
+| Enhanced (after) | 144 / 90 | 5.56 (179.8) | 10.07 (99.3) | 5.59 (178.9) | 10.60 (94.3) |
+
+Game-tic (`session`) mean fell from 2.90 ms to 0.96-1.23 ms on OpenGL and from
+2.31 ms to 0.89-1.02 ms on Vulkan. On Vulkan Ultra the main thread now spends
+25.3% of samples waiting on GPU completion (`gpuP50Us = 9,875`, `cpuP50Us = 6,761`).
+
+All five outdoor battle spots from `.tmp/m01-polish/perf2.cfg` pass Ultra's
+75/45 class at 2560x1440 on both backends:
+
+| M01 spot | Viewpos | GL Ultra mean / p99 ms (fps / 1% low) | VK Ultra mean / p99 ms (fps / 1% low) |
+| --- | --- | ---: | ---: |
+| `lz` | `160 160 0 270` | 9.74 / 14.70 (102.7 / 68.0) | 9.81 / 11.48 (102.0 / 87.1) |
+| `seq3` | `320 -800 0 270` | 9.09 / 14.41 (110.0 / 69.4) | 9.75 / 11.46 (102.6 / 87.3) |
+| `harvester` | `464 -1552 0 270` | 8.79 / 13.51 (113.7 / 74.0) | 9.41 / 14.05 (106.2 / 71.2) |
+| `bunkers` | `-160 -2144 0 270` | 7.75 / 13.97 (129.0 / 71.6) | 7.48 / 10.00 (133.7 / 100.0) |
+| `beach` | `352 -2416 0 270` | 9.42 / 16.09 (106.1 / 62.2) | 9.85 / 12.45 (101.5 / 80.3) |
+
+Stock-map regression check (Ultra, 2560x1440, hidden-window): `game/airdefense1`
+ran at 6.12 / 8.94 ms (163.5 / 111.8 fps) on OpenGL and 6.65 / 9.98 ms
+(150.5 / 100.2 fps) on Vulkan; `game/hub2` ran at 6.98 / 8.97 ms (143.3 / 111.5 fps)
+on OpenGL and 9.01 / 10.71 ms (111.0 / 93.3 fps) on Vulkan.
+
+### 36.3 Visual parity and qualification
+
+- **Frozen same-tick pixel parity (`ai_freeze 1; g_stopTime 1`, 2560x1440 Ultra):**
+  - OpenGL (`r_shadowMapLayerGlobalOnLocal 0; r_glStateQueries 0` vs `1; 1`) and
+    Vulkan (`r_vkShadowOwnershipUnion 0; r_vkShadowOwnershipCopy 0` vs `1; 1`)
+    each produced `0` differing pixels (`max_delta = 0`) across the entire 3D
+    world; the only 0.29% image delta lies strictly inside the animated HUD EKG
+    heartbeat box (`x=[1165, 1482]`, `y=[1188, 1268]`).
+- **Automated checks passed:** `testSIMD`, standalone SSE2 `DecalPointCull`
+  bit-exact check (137,446 vertices), `physics_workloads.py` bit-exact digest
+  parity (`g_clipFastQueries 0; g_animatorBoundsFromReference 0` vs `1; 1` on
+  `sp-ragdolls` `['ec96e256', 'ca05e591', 'ca05e591']` and `sp-stacks`
+  `['acc4167b', 'db201824', 'db201824']`), `clip_query_fast_path_contract.py`,
+  `ui_retained_hud_state.py`, `interaction_cull_bits_test.py`,
+  `renderer_player_visibility.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_image_policy_boundaries.py`,
+  `linux_arm64_source_portability.py`, `repository_path_portability.py`,
+  `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.

@@ -5903,11 +5903,17 @@ static bool VK_ShadowMap_CanReuseLocalDepth( const vkShadowLightState_t &light )
 				&& src.tileY < dst.tileY + size && dst.tileY < src.tileY + size ) ) {
 		return false;
 	}
+	const bool perforatedStable = !r_shadowMapHashedAlpha.GetBool()
+		|| r_shadowMapStableAlphaHash.GetBool();
 	const drawSurf_t *chains[] = { light.vLight->globalShadowMapCasters,
 		light.vLight->globalShadowMapDynamicCasters };
 	for ( const drawSurf_t *chain : chains ) {
 		for ( const drawSurf_t *surf = chain; surf != NULL; surf = surf->nextOnLight ) {
-			if ( surf->material == NULL || surf->material->Coverage() != MC_OPAQUE ) {
+			if ( surf->material == NULL ) {
+				return false;
+			}
+			const materialCoverage_t cov = surf->material->Coverage();
+			if ( cov != MC_OPAQUE && !( cov == MC_PERFORATED && perforatedStable ) ) {
 				return false;
 			}
 		}

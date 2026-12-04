@@ -171,11 +171,7 @@ void idRegister::SetToRegs( float *registers ) {
 			break;
 		}
 		case FLOAT: {
-			if ( idWinFloatPtr *fp = dynamic_cast<idWinFloatPtr*>( var ) ) {
-				v[0] = fp->x();
-			} else {
-				v[0] = *static_cast<idWinFloat*>( var );
-			}
+			v[0] = var->x();
 			break;
 		}
 		case INT: {
@@ -215,7 +211,7 @@ void idRegister::GetFromRegs( float *registers ) {
 	
 	switch( type ) {
 		case VEC4: {
-			*dynamic_cast<idWinVec4*>(var) = v;
+			*static_cast<idWinVec4*>(var) = v;
 			break;
 		}
 		case RECTANGLE: {
@@ -235,8 +231,8 @@ void idRegister::GetFromRegs( float *registers ) {
 			break;
 		}
 		case FLOAT: {
-			if ( idWinFloatPtr *fp = dynamic_cast<idWinFloatPtr*>( var ) ) {
-				*fp = v[0];
+			if ( var->IsFloatPtr() ) {
+				*static_cast<idWinFloatPtr*>( var ) = v[0];
 			} else {
 				*static_cast<idWinFloat*>( var ) = v[0];
 			}

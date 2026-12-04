@@ -106,6 +106,9 @@ idRenderLightLocal::idRenderLightLocal() {
 	shadowMapStencilFallbackSticky = false;
 	shadowMapStencilFallbackFrame = 0;
 	shadowMapStencilFallbackCleanViews = 0;
+	shadowMapReceiverCleanValid = false;
+	shadowMapReceiverCleanGeneration = -1;
+	shadowMapReceiverCleanEpoch = 0;
 	shadowMapPrelightCaster = NULL;
 	shadowMapPrelightCasterSource = NULL;
 	shadowMapPrelightCasterSourceIndexes = 0;

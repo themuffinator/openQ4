@@ -4805,8 +4805,8 @@ void idWindow::EvaluateRegisters(float *registers) {
 	int erc = expressionRegisters.Num();
 	int oc = numOps;
 	// copy the constants
-	for ( i = WEXP_REG_NUM_PREDEFINED ; i < erc ; i++ ) {
-		registers[i] = expressionRegisters[i];
+	if ( erc > WEXP_REG_NUM_PREDEFINED ) {
+		memcpy( registers + WEXP_REG_NUM_PREDEFINED, expressionRegisters.Ptr() + WEXP_REG_NUM_PREDEFINED, ( erc - WEXP_REG_NUM_PREDEFINED ) * sizeof( float ) );
 	}
 
 	// copy the local and global parameters

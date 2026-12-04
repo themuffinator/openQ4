@@ -437,6 +437,10 @@ void R_GLShadow_EndFrame( void ) {
 	}
 	glShadow.frames = glShadow.answered = glShadow.asked = glShadow.numSites = 0;
 }
+
+bool R_GLShadow_QueriesEnabled( void ) {
+	return r_glStateQueries.GetInteger() != 0;
+}
 #endif /* OPENQ4_RENDERER_GL_MODULE */
 
 /*
