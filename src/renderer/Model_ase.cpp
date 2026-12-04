@@ -753,7 +753,12 @@ static void ASE_KeyMESH( const char *token )
 	}
 	else if ( !strcmp( token, "*MESH_NORMALS" ) )
 	{
-		if ( !pMesh->faces ) {
+		// A mesh with no faces may still carry an empty normals block (The
+		// Awakening's air_assault_gunship/gunship_main.ase does). Only a mesh
+		// that declares faces but has no face list yet is malformed: its
+		// normals would index a NULL face array. Entries inside an empty
+		// mesh's block are still rejected by the per-entry range checks.
+		if ( !pMesh->faces && pMesh->numFaces > 0 ) {
 			common->Error( "*MESH_NORMALS before *MESH_FACE_LIST" );
 		}
 		ase.currentFace = 0;
