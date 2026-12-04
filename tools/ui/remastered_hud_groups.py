@@ -779,15 +779,16 @@ def missile_chevron(doc: HudDocument) -> dict:
 POWERUPS = {"item_quaddamage": "#00E3F1", "item_haste": "#B7E500", "item_regen": "#FF0000", "item_invis": "#8080FF",
             "item_guard": "#0074FF", "item_doubler": "#FF0000", "item_ammoregen": "#FFFF00", "item_scout": "#00FF00",
             "item_deadzone": "#FFFFFF"}
-RING_TICKS = 30
+RING_STEPS = 30
 
 
 def powerups(doc: HudDocument) -> dict:
     """Multiplayer powerups and the carried flag (14.9), bottom trailing: per
-    powerup a dark disc with its emblem and glow, its countdown as a ring of
-    ticks in the emblem's color, and the seconds left; the carried enemy flag
-    above them. Each powerup keeps its own place in the column (the game's
-    slots name them by icon), and the column hides while statistics are held."""
+    powerup a dark disc with its emblem and glow, its countdown as a smooth
+    antialiased vector arc in the emblem's color, and the seconds left; the
+    carried enemy flag above them. Each powerup keeps its own place in the
+    column (the game's slots name them by icon), and the column hides while
+    statistics are held."""
     doc.boolean("mp")
     doc.boolean("oq4.teamStrogg")
     doc.number("stat_visible")
@@ -797,6 +798,8 @@ def powerups(doc: HudDocument) -> dict:
         doc.string(f"powerup{index}_icon")
         doc.string(f"powerup{index}_time")
         doc.number(f"oq4_powerup{index}_left", 1)
+    cx, cy, r = 20, 13, 13
+    circle_d = f"M{cx} {cy - r}A{r} {r} 0 1 1 {cx} {cy + r}A{r} {r} 0 1 1 {cx} {cy - r}Z"
     slots = []
     for name, glow in POWERUPS.items():
         holds = [AND(op("!=", S(f"powerup{k}_visible"), 0), op("==", S(f"powerup{k}_icon"), name)) for k in range(5)]
@@ -805,27 +808,62 @@ def powerups(doc: HudDocument) -> dict:
             left = sel(holds[k], S(f"oq4_powerup{k}_left"), left)
             seconds_key = sel(holds[k], S(f"powerup{k}_time"), seconds_key)
         sid = "pu-" + name.replace("item_", "")
-        cx, cy = 20, 13
-        disc = vec(sid + "-disc", [pts_path("d", [(u(cx + 13 * math.cos(a * math.pi / 24)), u(cy + 13 * math.sin(a * math.pi / 24)))
-                                                  for a in range(48)], fill=ui.solid([0, 0, 0, 0.5]))])
-        ticks = []
-        for k in range(RING_TICKS):
-            angle = -90 + (k + 0.5) * 360 / RING_TICKS
-            tx = cx + 13 * math.cos(math.radians(angle)) - 0.8
-            ty = cy + 13 * math.sin(math.radians(angle)) - 1.3
-            tick = ui.group(f"{sid}-t{k}", {**ui.absolute(left=u(tx), top=u(ty), width=u(1.6), height=u(2.6)), "display": ui.keyword("none"),
-                                           "background-color": ui.colour(rgb(glow, 0.95)),
-                                           "transform": transform_value(0, 0, 1, 1, angle)})
-            doc.show(tick["id"], op("<", k, op("ceil", op("*", left, RING_TICKS))))
-            ticks.append(tick)
-        emblem = full(sid + "-emblem", hud_svg.icon_nodes(name, sid + "-g", u(cx), u(cy - 10), u(20), anchor="middle", glow=True))
+        disc = vec(sid + "-disc", [svg_path("d", circle_d, fill=ui.solid([0, 0, 0, 0.5]))])
+        # Vector arc steps (1..RING_STEPS) give analytic coverage antialiasing
+        # with one active vector node per powerup rather than rotated solid quads.
+        step_expr = op("ceil", op("-", op("*", op("clamp", left, 0, 1), RING_STEPS), 1e-4))
+        ring_stroke = stroke(rgb(glow, 0.95), u(2), join="round", cap="butt")
+        rings = []
+        for step in range(1, RING_STEPS + 1):
+            if step == RING_STEPS:
+                arc_d = circle_d
+            else:
+                rad = 2 * math.pi * step / RING_STEPS
+                ex = cx + r * math.sin(rad)
+                ey = cy - r * math.cos(rad)
+                large = 1 if step * 2 > RING_STEPS else 0
+                arc_d = f"M{cx} {cy - r}A{r} {r} 0 {large} 1 {ex:.4f} {ey:.4f}"
+            ring = vec(f"{sid}-r{step}", [svg_path("a", arc_d, stroke=ring_stroke)], {"display": ui.keyword("none")})
+            doc.show(ring["id"], op("==", step_expr, step))
+            rings.append(ring)
+        emblem_nodes = hud_svg.icon_nodes(name, sid + "-g", u(cx), u(cy - 10), u(20), anchor="middle", glow=True)
+        if name == "item_regen":
+            drawing = hud_svg.Drawing(name)
+            regen_x = u(cx) - u(20) * drawing.aspect / 2
+            pulse_paths = [
+                *(p for node in hud_svg.glow_nodes(drawing, sid + "-pg", regen_x, u(cy - 10), u(20), 1.0) for p in node["paths"]),
+                *(p for node in drawing.nodes(sid + "-pl", regen_x, u(cy - 10), u(20), tint=[1.0, 0.55, 0.55, 0.3], blend="additive")
+                  for p in node["paths"]),
+            ]
+            for idx, p in enumerate(pulse_paths):
+                p["id"] = f"rp{idx}"
+            pulse_layer = vec(sid + "-pulse", pulse_paths, {"opacity": num(0)})
+            emblem = box(sid + "-emblem", 0, 0, u(40), u(26), emblem_nodes + [pulse_layer], transform=ui.transform())
+        else:
+            emblem = full(sid + "-emblem", emblem_nodes)
         seconds = text_box(sid + "-sec", "", face="chain", size=u(11), colour=[1, 1, 1, 1], baseline=u(cy + 4), right=u(cx - 18),
                            width=u(40))
         doc.bind(sid + "-sec.text", seconds["id"], "text", seconds_key)
         slot = ui.group(sid, {"position": ui.keyword("relative"), "display": ui.keyword("none"), "width": ui.length(u(40)),
-                              "height": ui.length(u(34)), "flex-shrink": ui.number(0)}, [disc, *ticks, emblem, seconds])
+                              "height": ui.length(u(34)), "flex-shrink": ui.number(0)}, [disc, *rings, emblem, seconds])
         doc.show(sid, OR(*holds))
         slots.append(slot)
+    # Subtle pulse on the regeneration emblem whenever the powerup ticks health.
+    regen_ease_out = [0.22, 1, 0.36, 1]
+    regen_ease_settle = [0.4, 0, 0.2, 1]
+    doc.timeline("pu-regen-pulse", 420, [
+        tr("pu-regen-emblem", "transform", [
+            (0, transform_value(), regen_ease_out),
+            (110, transform_value(sx=1.14, sy=1.14), regen_ease_settle),
+            (420, transform_value()),
+        ]),
+        tr("pu-regen-pulse", "opacity", [
+            (0, num(0), regen_ease_out),
+            (110, num(0.75), regen_ease_settle),
+            (420, num(0)),
+        ]),
+    ])
+    doc.on("oq4_regenPulse", play("pu-regen-pulse"))
     # The carried flag: the enemy's color (a Marine carries the Strogg flag).
     flags = []
     for team, colour in (("m", "#FF7B04"), ("s", "#6AA42B")):
@@ -839,8 +877,7 @@ def powerups(doc: HudDocument) -> dict:
                                                         "join": "round", "cap": "butt"})], {"display": ui.keyword("none")})
         doc.show(node["id"], S("oq4.teamStrogg") if team == "s" else NOT(S("oq4.teamStrogg")))
         flags.append(node)
-    flag_disc = vec("pu-flag-disc", [pts_path("d", [(u(20 + 13 * math.cos(a * math.pi / 24)), u(13 + 13 * math.sin(a * math.pi / 24)))
-                                                    for a in range(48)], fill=ui.solid([0, 0, 0, 0.5]))])
+    flag_disc = vec("pu-flag-disc", [svg_path("d", circle_d, fill=ui.solid([0, 0, 0, 0.5]))])
     # The stock beat about the disc's center: 22 to 28 u over 150 ms and back
     # over 500 ms; reduced motion ends it at rest, so the wrapper holds 28 u.
     grow = 28 / 22

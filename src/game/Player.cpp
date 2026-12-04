@@ -6775,11 +6775,17 @@ void idPlayer::UpdatePowerUps( void ) {
 	bool playWearoffSound = false;
 	// single player draws its powerup slots here; multiplayer in UpdateHudPowerUps
 	idUserInterface *hud = NULL;
+	idUserInterface *pulseHud = NULL;
 	
 	idPlayer *p = gameLocal.GetLocalPlayer();
 	if ( gameLocal.isMultiplayer ) {
-		if ( p && ( p->spectating && p->spectator == entityNumber || !p->spectating && p->entityNumber == entityNumber ) ) {
+		if ( !p ) {
+			if ( gameLocal.GetDemoState() == DEMO_PLAYING && gameLocal.IsServerDemo() && gameLocal.GetDemoFollowClient() == entityNumber ) {
+				pulseHud = gameLocal.GetDemoHud();
+			}
+		} else if ( p->spectating && p->spectator == entityNumber || !p->spectating && p->entityNumber == entityNumber ) {
 			playWearoffSound = true;
+			pulseHud = p->hud;
 		}
 	} else {
 		hud = idPlayer::hud;
@@ -6793,6 +6799,7 @@ void idPlayer::UpdatePowerUps( void ) {
 			assert( p->hud && p->mphud );
 			hud = p->hud;
 		}
+		pulseHud = hud;
 
 		// openQ4: the stock script only hides the powerup slots. With nothing owned
 		// now and nothing shown on this hud since its last clear, it changes nothing,
@@ -6904,6 +6911,7 @@ void idPlayer::UpdatePowerUps( void ) {
 					}
 				}
 
+				bool regeneratedHealth = false;
 				if ( health < healthBoundary ) {
 					// only actually give health on the server
 					if( gameLocal.isServer ) {
@@ -6914,6 +6922,7 @@ void idPlayer::UpdatePowerUps( void ) {
 					}
 					StartSound ( "snd_powerup_regen", SND_CHANNEL_POWERUP, 0, false, NULL );
 					nextHealthPulse = gameLocal.time + HEALTH_PULSE;
+					regeneratedHealth = true;
 				} else if ( health < (healthBoundary * 2) ) {
 					if( gameLocal.isServer ) {
 						health += healthTic / 3;
@@ -6923,7 +6932,11 @@ void idPlayer::UpdatePowerUps( void ) {
 					}
 					StartSound ( "snd_powerup_regen", SND_CHANNEL_POWERUP, 0, false, NULL );
 					nextHealthPulse = gameLocal.time + HEALTH_PULSE;
-				}	
+					regeneratedHealth = true;
+				}
+				if ( regeneratedHealth && pulseHud && PowerUpActive( POWERUP_REGENERATION ) ) {
+					pulseHud->HandleNamedEvent( "oq4_regenPulse" );
+				}
 			// Health above max technically isnt a powerup but functions as one so handle it here
 			// openQ4: under the Classic ruleset only mega health drains (UpdateClassicMegaHealth)
 			} else if ( health > inventory.maxHealth && gameLocal.isServer && !gameLocal.IsClassicRuleset() ) { 

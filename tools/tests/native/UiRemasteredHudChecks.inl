@@ -813,6 +813,43 @@ static void CheckRemasteredHud(ScreenHost& host, const char* path, const std::st
 	missileLabel.y+=float(runtime.PresentedValue("missile","transform")->data[1]);
 	Check(exitLabel.y>89.2f*1.5f && savedLabel.y>=exitLabel.y+exitLabel.height && missileLabel.y>=savedLabel.y+savedLabel.height,
 		"boss, exit, save and missile notices occupy separate rows");
+	if (id.find(".awakening") == std::string::npos && !strogg) {
+		// Multiplayer powerup countdown arcs (antialiased vector rings) and subtle regeneration pulse.
+		Check(runtime.SetState({{"mp",true},{"powerup0_visible",1.0},{"powerup0_icon",std::string("item_regen")},
+			{"powerup0_time",std::string("27")},{"oq4_powerup0_left",54.0/60.0}},error,10.1),error.c_str());
+		runtime.Frame(RemasteredViewport(1280,720),10.11);
+		Check(Shown(runtime,"pu-regen") && Shown(runtime,"pu-regen-r27") &&
+			!Shown(runtime,"pu-regen-r26") && !Shown(runtime,"pu-regen-r28") && !Shown(runtime,"pu-regen-r30"),
+			"powerup countdown shows only the active antialiased arc step");
+		Check(runtime.SetState({{"oq4_powerup0_left",1.0}},error,10.12),error.c_str());
+		runtime.Frame(RemasteredViewport(1280,720),10.13);
+		Check(Shown(runtime,"pu-regen-r30") && !Shown(runtime,"pu-regen-r27"),
+			"full powerup duration shows the closed ring arc");
+		Check(runtime.RunEvent("oq4_regenPulse",10.15,effects,error),"regeneration pulse runs");
+		runtime.Frame(RemasteredViewport(1280,720),10.26);
+		const auto pulsedScale = runtime.PresentedValue("pu-regen-emblem","transform");
+		const auto pulsedGlow = runtime.PresentedValue("pu-regen-pulse","opacity");
+		Check(pulsedScale && Near(float(pulsedScale->data[2]),1.14f,.02f) && pulsedGlow && Near(float(pulsedGlow->data[0]),.75f,.05f),
+			"regeneration icon subtly pulses on health tick");
+		runtime.Frame(RemasteredViewport(1280,720),10.65);
+		const auto settledScale = runtime.PresentedValue("pu-regen-emblem","transform");
+		const auto settledGlow = runtime.PresentedValue("pu-regen-pulse","opacity");
+		Check(settledScale && Near(float(settledScale->data[2]),1.f,.001f) && settledGlow && Near(float(settledGlow->data[0]),0.f,.001f),
+			"regeneration icon settles back to rest");
+		host.reducedMotion = true;
+		runtime.SetReducedMotion(true,10.7);
+		Check(runtime.RunEvent("oq4_regenPulse",10.71,effects,error),"reduced-motion regeneration pulse runs");
+		runtime.Frame(RemasteredViewport(1280,720),10.82);
+		const auto reducedScale = runtime.PresentedValue("pu-regen-emblem","transform");
+		const auto reducedGlow = runtime.PresentedValue("pu-regen-pulse","opacity");
+		Check(reducedScale && Near(float(reducedScale->data[2]),1.f,.001f) && reducedGlow && Near(float(reducedGlow->data[0]),0.f,.001f),
+			"reduced motion keeps the regeneration icon still");
+		host.reducedMotion = false;
+		runtime.SetReducedMotion(false,10.85);
+		Check(runtime.SetState({{"mp",false},{"powerup0_visible",0.0}},error,10.86),error.c_str());
+		runtime.Frame(RemasteredViewport(1280,720),10.88);
+		Check(!Shown(runtime,"pu-regen"),"regeneration slot hides cleanly");
+	}
 	Check(host.errors == 0,"no runtime diagnostics across the HUD exercise");
 	runtime.Shutdown();
 	CheckWeaponStripMotion(host,source,strogg);
