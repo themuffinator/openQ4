@@ -1033,6 +1033,7 @@ idCVar r_useOptimizedShadows( "r_useOptimizedShadows", "1", CVAR_RENDERER | CVAR
 idCVar r_useScissor( "r_useScissor", "1", CVAR_RENDERER | CVAR_BOOL, "scissor clip as portals and lights are processed" );
 idCVar r_useCombinerDisplayLists( "r_useCombinerDisplayLists", "1", CVAR_RENDERER | CVAR_BOOL | CVAR_NOCHEAT, "put all nvidia register combiner programming in display lists" );
 idCVar r_useDepthBoundsTest( "r_useDepthBoundsTest", "1", CVAR_RENDERER | CVAR_BOOL, "use depth bounds test to reduce shadow fill" );
+idCVar r_interactionDepthBounds( "r_interactionDepthBounds", "1", CVAR_RENDERER | CVAR_BOOL, "use hardware depth bounds test on opaque light interactions (0 = off, for comparison)" );
 
 idCVar r_screenFraction( "r_screenFraction", "100", CVAR_ARCHIVE | CVAR_RENDERER | CVAR_INTEGER, "main-scene resolution scale percentage; values above 100 enable offscreen supersampling", 10, 200 );
 idCVar r_resolutionScaleMode( "r_resolutionScaleMode", "1", CVAR_RENDERER | CVAR_ARCHIVE | CVAR_INTEGER, "screen-fraction mode below native resolution: 0 = legacy cropped world viewport with no upscale (fill-rate testing), 1 = bilinear upscale, 2 = high-quality upscale, 3 = nearest-neighbour upscale (sharp, no blur). On OpenGL ES 1 and 2 crop the world render and blit it back out bilinear and 3 does the same with a point filter. Every mode leaves the HUD and menus at native resolution; supersampling uses the scene-target resolve path", 0, 3, idCmdSystem::ArgCompletion_Integer<0,3> );

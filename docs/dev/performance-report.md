@@ -4863,3 +4863,122 @@ backends:
   `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
   `linux_arm64_source_portability.py`, `repository_path_portability.py`,
   `performance_cvar_defaults.py` (905 CVars, 4 added), and `roadmap_index_contract.py`.
+
+## 38. Air Defense 1 heavy combat GPU & light-interaction round (FPS-08), 4 December 2026
+
+With CPU front-end time brought under GPU time on Ultra and Quality in section 37, a
+third optimization round targeted the remaining GPU phases (`worldLights`, `ssaoDraw`,
+`ssaoDepth`, and `bloom`) plus per-light CPU/command-recording overhead on both Vulkan
+and OpenGL.
+
+### 38.1 Changes
+
+1. **Shadow-map and interaction shader optimization (Vulkan & OpenGL):**
+   - `src/renderer/Vulkan/shaders/interaction_shadow.frag`,
+     `src/renderer/Vulkan/shaders/interaction_shadow_point.frag`,
+     `src/renderer/Vulkan/shaders/interaction.frag`,
+     `content/baseoq4/pak0/glprogs/shadow_interaction.fs`,
+     `content/baseoq4/pak0/glprogs/shadow_point_interaction.fs`,
+     `content/baseoq4/pak0/glprogs/material_interaction.fs`.
+   - Hoisted projected-shadow receiver and footprint bias calculations into a single
+     per-cascade `ShadowBiases` call (1 `sqrt`/divide instead of 15 across PCSS + 13-tap
+     PCF), hoisted `textureSize(shadowRawMap, 0)` out of the 13-tap bilinear compare loop
+     on Vulkan, replaced 20 per-fragment `length(rotation * offset)` `sqrt` calls with
+     exact compile-time lengths (orthonormal rotation invariant), and hoisted
+     `ShadowReceiverBias()` + scaled tangent axes out of the point-shadow PCF tap loop.
+   - Separated native PBR (`pc.d.x > 0.5`) before the classic `bumpMap` sample on Vulkan,
+     kept implicit-LOD `RetailTexture` in uniform control flow for full TMU throughput and
+     low register pressure across `SampleShadowFactor`, and discarded zero-light fragments
+     before translucent shadow fetches, specular ALU, and RGBA16F additive ROP blends
+     (plus early light-attenuation/shadow `discard` and guarded `uAmbientNormalMap` cube
+     sampling on OpenGL).
+2. **Conservative hardware depth bounds on opaque interactions (Vulkan & OpenGL):**
+   - `src/renderer/tr_local.h`, `src/renderer/RenderSystem_init.cpp`,
+     `src/renderer/tr_light.cpp`, `src/renderer/draw_arb2.cpp`,
+     `src/renderer/Vulkan/vk_Interactions.cpp`.
+   - Added `r_interactionDepthBounds` (default `1`), computing exact conservative
+     window-depth bounds directly from all corners of `light->frustumTris` with eye-space
+     padding (`Max(4.0, 2.5% * span)`) for zero-clamped non-ambient lights so hardware
+     depth-bounds testing rejects out-of-range pixels in Hi-Z without clipping light edges
+     across frustum planes. Hoisted OpenGL enable/disable to the per-light chain scope
+     (`rbInteractionDepthBoundsScope_t`), and cached `lastCullMode`, `lastLightFalloffSet`,
+     and `lastLightImageSet` in `vkInterPass_t`.
+3. **SSAO pass efficiency, deferred normal default, and clean `_currentDepth` reuse:**
+   - `src/renderer/Vulkan/shaders/post_ssao.frag`,
+     `content/baseoq4/pak0/glprogs/ssao.fs`,
+     `src/renderer/Vulkan/vk_PostProcess.cpp`,
+     `src/renderer/Vulkan/vk_GuiExecutor.cpp`,
+     `src/renderer/Vulkan/vk_ExecutorHooks.h`.
+   - Flipped `r_vkSSAODeferredNormal` default from `0` to `1` (matching OpenGL's deferred
+     normal reconstruction past the distance fade) and added `r_vkReuseCurrentDepth`
+     (default `1`) so Vulkan reuses the view's clean `_currentDepth` capture instead of
+     resolving and blitting depth a second time for SSAO (`ssaoDepth` 156.5 -> 0.6 us).
+   - Replaced per-tap `cos`/`sin` in the 32-tap spiral loop with a 2-register incremental
+     golden-angle rotation, added early view-Z rejection before XY reconstruction and
+     `inversesqrt`, added fast `finalDepth >= sourceDepth` foreground check and far-depth
+     `OcclusionMain`/`FilterMain` early-outs, bypassed redundant depth fetches in
+     full-resolution `ResolveMain`, and added exact `ao >= 1.0` `discard` on hardware
+     multiply-blend passes to avoid 4x MSAA RGBA16F RMW traffic on sky, foreground, far,
+     and unoccluded pixels.
+   - Combined `VK_GuiExecutor_GetImageDescriptor` 2D validation into a single image-entry
+     lookup and cached per-view soft-particle uniform ring offsets in
+     `VK_Exec_DrawAmbientStages`.
+4. **Exact 4-tap bilinear Bloom extract & downsample (Vulkan & OpenGL):**
+   - `src/renderer/Vulkan/shaders/post_bloom_extract.frag`,
+     `src/renderer/Vulkan/shaders/post_bloom_downsample.frag`,
+     `src/renderer/Vulkan/vk_PostProcess.cpp`,
+     `content/baseoq4/pak0/glprogs/bloom_extract.fs`,
+     `content/baseoq4/pak0/glprogs/bloom_downsample.fs`,
+     `src/renderer/draw_common.cpp`.
+   - Replaced the 9-tap 3x3 binomial filter with mathematically identical 4-tap bilinear
+     taps (`+/-0.5` texels on extract; `+/-0.75` texels on even-dimension downsamples).
+5. **Interaction triangle clipping CPU fast path (`src/renderer/Interaction.cpp`):**
+   - Added a fast `tri->bounds.PlaneDistance(localClipPlanes[i]) < 0.0f` early-out in
+     `R_CreateLightTris` and staged accepted indices in a 4096-entry stack buffer before
+     allocating `newTri` once (referencing `tri->indexes` directly when all triangles
+     survive and avoiding heap allocation when none survive).
+
+### 38.2 Measured results (2560x1440, RTX 4060 Laptop)
+
+`combat_airdefense1` (warm 12 s 720-degree combat sweep, 2560x1440; comparing against
+section 37 `r2` and pre-FPS-08 airdefense1 `base`):
+
+| Backend & Preset | Base ms (fps) | Round 2 ms (fps) | Round 3 ms (fps) | Round 2 -> 3 | Base -> Round 3 | Round 3 p99 ms (1% low) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Vulkan Ultra | 7.74 (129.3) | 6.89 (145.0) | 6.68 (149.6) | -0.21 ms (+3.1%) | -1.06 ms (+15.9%) | 10.48 (95.4) |
+| Vulkan Quality | 6.78 (147.4) | 5.43 (184.1) | 4.93 (202.9) | -0.50 ms (+10.1%) | -1.85 ms (+37.5%) | 8.75 (114.3) |
+| Vulkan Enhanced | 5.41 (185.0) | 4.14 (241.5) | 4.07 (245.8) | -0.07 ms (+1.7%) | -1.34 ms (+32.9%) | 7.21 (138.7) |
+| OpenGL Ultra | 7.23 (138.4) | 7.27 (137.5) | 6.89 (145.2) | -0.38 ms (+5.5%) | -0.34 ms (+4.9%) | 12.31 (81.2) |
+| OpenGL Quality | 6.91 (144.8) | 5.93 (168.7) | 5.33 (187.8) | -0.60 ms (+11.3%) | -1.58 ms (+29.6%) | 10.56 (94.7) |
+| OpenGL Enhanced | 4.54 (220.0) | 4.78 (209.1) | 4.68 (213.6) | -0.10 ms (+2.1%) | +0.14 ms (-3.0%) | 9.20 (108.7) |
+
+Vulkan GPU phase breakdown (`r_vkGpuPhaseTimings`, Round 2 -> Round 3):
+
+| Vulkan GPU Phase | Ultra (us) | Ultra delta | Quality (us) | Quality delta |
+| --- | ---: | ---: | ---: | ---: |
+| `worldView` (total) | 5,910.1 -> 5,361.7 | -548.4 us (-9.3%) | 4,221.7 -> 3,981.8 | -239.9 us (-5.7%) |
+| `worldLights` | 2,545.7 -> 2,330.4 | -215.3 us (-8.5%) | 2,159.8 -> 2,170.5 | +10.7 us (+0.5%) |
+| `ssaoDepth` | 156.5 -> 0.6 | -155.9 us (-99.6%) | 147.7 -> 0.6 | -147.1 us (-99.6%) |
+| `ssaoDraw` | 1,444.6 -> 1,302.1 | -142.5 us (-9.9%) | 438.9 -> 410.2 | -28.7 us (-6.5%) |
+| `bloom` | 864.0 -> 811.4 | -52.7 us (-6.1%) | 796.1 -> 730.7 | -65.4 us (-8.2%) |
+
+`effects_airdefense1` non-regression check (Quality, 2560x1440, 8 s): Vulkan Quality
+improved from 4.99 ms (200.3 fps, p99 7.49 ms) with toggles `0` to **4.76 ms (210.0 fps,
+p99 7.00 ms / 142.9 fps)** with defaults `1`; OpenGL Quality ran at **5.14 ms (194.5 fps,
+p99 8.99 ms)**.
+
+### 38.3 Visual parity and qualification
+
+- **Frozen same-tick pixel parity (`g_stopTime 1; ai_freeze 1; g_screenShake 0`, 2560x1440):**
+  toggling all Round 1-3 comparison CVars (`r_deformedFrameTempCache`,
+  `r_shadowOnlyDynamicModel`, `r_decalFrustumCull`, `r_decalColorCache`,
+  `r_interactionDepthBounds`, plus `r_vkSSAODeferredNormal` and `r_vkReuseCurrentDepth`
+  with SSAO and Bloom active) produced `0 / 3,329,856` differing pixels (`max_delta = 0`)
+  across all six captures (two camera angles + SSAO/Bloom active check on both OpenGL and
+  Vulkan).
+- **Automated checks passed:** `vk_shader_header_pin.py`,
+  `renderer_vulkan_decal_compatibility.py`, `renderer_render_thread_contract.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
+  `linux_arm64_source_portability.py`, `repository_path_portability.py`,
+  `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.

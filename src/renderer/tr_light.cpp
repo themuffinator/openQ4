@@ -3015,6 +3015,53 @@ void R_AddLightSurfaces( void ) {
 			}
 		}
 
+		// Compute exact conservative window-depth bounds from all corners of
+		// the light volume (both point and projected lights) so hardware depth
+		// bounds testing never clips visible light edges across frustum planes.
+		// Pad in eye space to cover half-texel bilinear bleed on zero-clamped
+		// falloff/projection maps and decal polygon offset; skip non-zero-clamp
+		// lights whose clamped edge texels may be non-zero outside frustumTris.
+		if ( r_useDepthBoundsTest.GetBool() && !tr.viewDef->obliqueNearPlane
+				&& light->falloffImage != NULL && light->falloffImage->GetRepeat() == TR_CLAMP_TO_ZERO
+				&& !light->lightShader->IsAmbientLight()
+				&& light->frustumTris != NULL && light->frustumTris->numVerts > 0 ) {
+			const float *mv = tr.viewDef->worldSpace.modelViewMatrix;
+			float minEyeZ = 1.0e30f;
+			float maxEyeZ = -1.0e30f;
+			for ( int i = 0; i < light->frustumTris->numVerts; i++ ) {
+				const idVec3 &v = light->frustumTris->verts[i].xyz;
+				const float eyeZ = v.x * mv[2] + v.y * mv[6] + v.z * mv[10] + mv[14];
+				if ( eyeZ < minEyeZ ) {
+					minEyeZ = eyeZ;
+				}
+				if ( eyeZ > maxEyeZ ) {
+					maxEyeZ = eyeZ;
+				}
+			}
+			// Eye-space Z is negative in front of the camera: maxEyeZ is nearest, minEyeZ is farthest.
+			const float eyePad = Max( 4.0f, ( maxEyeZ - minEyeZ ) * 0.025f );
+			maxEyeZ += eyePad;
+			minEyeZ -= eyePad;
+			float lightZMin = 0.0f;
+			float lightZMax = 1.0f;
+			if ( maxEyeZ < -1.0e-3f ) {
+				R_TransformEyeZToWin( maxEyeZ, tr.viewDef->projectionMatrix, lightZMin );
+			}
+			if ( minEyeZ < -1.0e-3f ) {
+				R_TransformEyeZToWin( minEyeZ, tr.viewDef->projectionMatrix, lightZMax );
+			} else {
+				lightZMax = 0.0f;
+			}
+			lightZMin = idMath::ClampFloat( 0.0f, 1.0f, lightZMin );
+			lightZMax = idMath::ClampFloat( lightZMin, 1.0f, lightZMax );
+			if ( lightZMin > vLight->scissorRect.zmin ) {
+				vLight->scissorRect.zmin = lightZMin;
+			}
+			if ( lightZMax < vLight->scissorRect.zmax ) {
+				vLight->scissorRect.zmax = lightZMax;
+			}
+		}
+
 #if 0
 		// this never happens, because CullLightByPortals() does a more precise job
 		if ( vLight->scissorRect.IsEmpty() ) {

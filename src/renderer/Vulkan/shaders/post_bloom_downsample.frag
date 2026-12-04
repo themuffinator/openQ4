@@ -16,6 +16,17 @@ layout(location = 0) out vec4 outColor;
 
 vec3 FilteredScene( vec2 uv ) {
 	vec2 texel = invTexSize;
+	if ( block.params.z > 0.5 ) {
+		// Exact 2x downsample of an even-sized source: uv sits on a half-texel
+		// boundary, so 4 bilinear taps at (+/-0.75, +/-0.75) source texels equal
+		// the 3x3 binomial weights [1/8, 3/8, 3/8, 1/8] per axis identically.
+		vec2 offset = texel * 0.75;
+		vec3 color = texture( Scene, uv + vec2( -offset.x, -offset.y ) ).rgb;
+		color += texture( Scene, uv + vec2(  offset.x, -offset.y ) ).rgb;
+		color += texture( Scene, uv + vec2( -offset.x,  offset.y ) ).rgb;
+		color += texture( Scene, uv + vec2(  offset.x,  offset.y ) ).rgb;
+		return color * 0.25;
+	}
 	vec3 color = texture( Scene, uv ).rgb * 0.25;
 
 	color += texture( Scene, uv + vec2( texel.x, 0.0 ) ).rgb * 0.125;

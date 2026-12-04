@@ -11755,6 +11755,60 @@ static void RB_ARB2_CreateCustomGLSLDrawInteractions( const drawSurf_t *surf ) {
 	GL_SelectTexture( 0 );
 }
 
+// Enables hardware depth bounds once per opaque light chain rather than
+// toggling GL state per surface (matches VK_DrawInteractionChain).
+struct rbInteractionDepthBoundsScope_t {
+	bool eligible;
+	bool active;
+	rbInteractionDepthBoundsScope_t() : eligible( false ), active( false ) {
+#if defined( GL_DEPTH_BOUNDS_TEST_EXT )
+		const viewLight_t *vLight = backEnd.vLight;
+		if ( vLight != NULL && glConfig.depthBoundsTestAvailable && glDepthBoundsEXT != NULL
+				&& r_useDepthBoundsTest.GetBool() && r_interactionDepthBounds.GetBool()
+				&& backEnd.depthFunc == GLS_DEPTHFUNC_EQUAL
+				&& backEnd.viewDef != NULL && !backEnd.viewDef->obliqueNearPlane
+				&& vLight->scissorRect.zmin < vLight->scissorRect.zmax ) {
+			const float minDepth = idMath::ClampFloat( 0.0f, 1.0f, vLight->scissorRect.zmin - 1.0e-4f );
+			const float maxDepth = idMath::ClampFloat( minDepth, 1.0f, vLight->scissorRect.zmax + 1.0e-4f );
+			if ( minDepth < maxDepth && ( minDepth > 0.0f || maxDepth < 1.0f ) ) {
+				glDepthBoundsEXT( minDepth, maxDepth );
+				glEnable( GL_DEPTH_BOUNDS_TEST_EXT );
+				eligible = true;
+				active = true;
+			}
+		}
+#endif
+	}
+	void SyncForSurf( const drawSurf_t *surf ) {
+#if defined( GL_DEPTH_BOUNDS_TEST_EXT )
+		if ( !eligible ) {
+			return;
+		}
+		const bool want = surf != NULL && surf->space != NULL
+			&& !surf->space->weaponDepthHack && surf->space->modelDepthHack == 0.0f;
+		if ( want != active ) {
+			if ( want ) {
+				glEnable( GL_DEPTH_BOUNDS_TEST_EXT );
+			} else {
+				glDisable( GL_DEPTH_BOUNDS_TEST_EXT );
+			}
+			active = want;
+		}
+#else
+		(void)surf;
+#endif
+	}
+	void End() {
+#if defined( GL_DEPTH_BOUNDS_TEST_EXT )
+		if ( active ) {
+			glDisable( GL_DEPTH_BOUNDS_TEST_EXT );
+			active = false;
+		}
+#endif
+	}
+	~rbInteractionDepthBoundsScope_t() { End(); }
+};
+
 static bool RB_GLSLMaterial_CreateDrawInteractions( const drawSurf_t *surf, const bool forceNeutralEnhancements ) {
 	if ( surf == NULL || !RB_MaterialInteractionLoadProgram() ) {
 		return false;
@@ -11802,11 +11856,13 @@ static bool RB_GLSLMaterial_CreateDrawInteractions( const drawSurf_t *surf, cons
 	glEnableVertexAttribArrayARB( 11 );
 	glEnableClientState( GL_COLOR_ARRAY );
 
+	rbInteractionDepthBoundsScope_t depthBounds;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
 		idDrawVert *ac = NULL;
 		if ( !RB_GLSLPrepareInteractionVertexCache( surf, ac ) ) {
 			continue;
 		}
+		depthBounds.SyncForSurf( surf );
 
 		glColorPointer( 4, GL_UNSIGNED_BYTE, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_COLOR_OFFSET ) );
 		glVertexAttribPointerARB( 11, 3, GL_FLOAT, false, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_NORMAL_OFFSET ) );
@@ -11819,6 +11875,7 @@ static bool RB_GLSLMaterial_CreateDrawInteractions( const drawSurf_t *surf, cons
 		RB_CreateSingleDrawInteractions( surf, RB_GLSLMaterial_DrawInteraction );
 		submittedInteractions = true;
 	}
+	depthBounds.End();
 
 	glDisableVertexAttribArrayARB( 8 );
 	glDisableVertexAttribArrayARB( 9 );
@@ -12238,6 +12295,7 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 	const char *debugFirstMaterial = NULL;
 	const bool receiverDebugMode = RB_ShadowMapReceiverDebugMode();
 	const bool verboseReport = RB_ShadowMapVerboseReport();
+	rbInteractionDepthBoundsScope_t depthBounds;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
 		const shadowMapReceiverFallbackReason_t fallbackReason = RB_SurfaceShadowMapReceiverFallbackReason( surf );
 		g_shadowMapReceiverDebugReason = receiverDebugMode ? RB_ShadowMapReceiverDebugReasonValue( surf, fallbackReason ) : 0.0f;
@@ -12268,6 +12326,7 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 			continue;
 		}
 		debugPreparedCount++;
+		depthBounds.SyncForSurf( surf );
 
 		glColorPointer( 4, GL_UNSIGNED_BYTE, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_COLOR_OFFSET ) );
 		glVertexAttribPointerARB( 11, 3, GL_FLOAT, false, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_NORMAL_OFFSET ) );
@@ -12280,6 +12339,7 @@ static bool RB_GLSLShadowMap_CreateDrawInteractions( const drawSurf_t *surf ) {
 		RB_SetCelInteractionUniform( g_shadowMapProgram.celParams, surf );
 		RB_CreateSingleDrawInteractionsFiltered( surf, RB_GLSLShadowMap_DrawInteraction, stageFilter );
 	}
+	depthBounds.End();
 
 	glDisableVertexAttribArrayARB( 8 );
 	glDisableVertexAttribArrayARB( 9 );
@@ -12500,6 +12560,7 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 	const char *pointDebugFirstMaterial = NULL;
 	const bool pointReceiverDebugMode = RB_ShadowMapReceiverDebugMode();
 	const bool pointVerboseReport = RB_ShadowMapVerboseReport();
+	rbInteractionDepthBoundsScope_t depthBounds;
 	for ( ; surf != NULL; surf = surf->nextOnLight ) {
 		const shadowMapReceiverFallbackReason_t fallbackReason = RB_SurfaceShadowMapReceiverFallbackReason( surf );
 		g_pointShadowMapReceiverDebugReason = pointReceiverDebugMode ? RB_ShadowMapReceiverDebugReasonValue( surf, fallbackReason ) : 0.0f;
@@ -12557,6 +12618,7 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 			continue;
 		}
 		pointDebugPreparedCount++;
+		depthBounds.SyncForSurf( surf );
 
 		glColorPointer( 4, GL_UNSIGNED_BYTE, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_COLOR_OFFSET ) );
 		glVertexAttribPointerARB( 11, 3, GL_FLOAT, false, sizeof( idDrawVert ), RB_DrawVertAttributePointer( ac, DRAWVERT_NORMAL_OFFSET ) );
@@ -12569,6 +12631,7 @@ static bool RB_GLSLPointShadowMap_CreateDrawInteractions( const drawSurf_t *surf
 		RB_SetCelInteractionUniform( g_pointShadowMapProgram.celParams, surf );
 		RB_CreateSingleDrawInteractionsFiltered( surf, RB_GLSLPointShadowMap_DrawInteraction, stageFilter );
 	}
+	depthBounds.End();
 
 	glDisableVertexAttribArrayARB( 8 );
 	glDisableVertexAttribArrayARB( 9 );
@@ -13787,6 +13850,7 @@ void RB_ARB2_CreateDrawInteractions( const drawSurf_t *surf ) {
 	// program only need to be re-issued on the first classic surface and
 	// after a packed MD5R surface changed them, not for every surface
 	bool classicInteractionStateValid = false;
+	rbInteractionDepthBoundsScope_t depthBounds;
 
 	for ( ; surf ; surf=surf->nextOnLight ) {
 		g_packedInteractionSurf = NULL;
@@ -13855,8 +13919,10 @@ void RB_ARB2_CreateDrawInteractions( const drawSurf_t *surf ) {
 
 		// this may cause RB_ARB2_DrawInteraction to be exacuted multiple
 		// times with different colors and images if the surface or light have multiple layers
+		depthBounds.SyncForSurf( surf );
 		RB_CreateSingleDrawInteractions( surf, RB_ARB2_DrawInteraction );
 	}
+	depthBounds.End();
 
 	RB_ARB2_CreateCustomGLSLDrawInteractions( firstSurf );
 

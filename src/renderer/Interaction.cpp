@@ -1241,18 +1241,44 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 	// it is debatable if non-shadowing lights should light back faces. we aren't at the moment
 	includeBackFaces = allFaces || R_LightIncludesBackFaces( ent, light, shader );
 
-	// allocate a new surface for the lit triangles
-	newTri = R_AllocStaticTriSurf();
+	// Fast bounds rejection before allocating surface/facing/cull arrays: if
+	// every corner of tri->bounds lies strictly behind any light frustum plane,
+	// no triangle of this surface can survive frustum culling.
+	if ( cullInfo.cullBits == NULL && !keepEmpty && tri->numIndexes > 0
+#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
+			&& tri->primBatchMesh == NULL
+#endif
+		) {
+		int frontBits = 0;
+		for ( i = 0; i < 6; i++ ) {
+			R_GlobalPlaneToLocal( ent->modelMatrix, -light->frustum[i], cullInfo.localClipPlanes[i] );
+			const float dist = tri->bounds.PlaneDistance( cullInfo.localClipPlanes[i] );
+			if ( dist < 0.0f ) {
+				return NULL;
+			}
+			if ( dist >= LIGHT_CLIP_EPSILON ) {
+				frontBits |= 1 << i;
+			}
+		}
+		if ( frontBits == ( ( 1 << 6 ) - 1 ) ) {
+			cullInfo.cullBits = LIGHT_CULL_ALL_FRONT;
+		}
+	}
 
-	// save a reference to the original surface
-	newTri->ambientSurface = const_cast<srfTriangles_t *>(tri);
-
-	// the light surface references the verts of the ambient surface
-	newTri->numVerts = tri->numVerts;
-	R_ReferenceStaticTriSurfVerts( newTri, tri );
+	// calculate cull information before allocating newTri so surfaces that
+	// cull down to zero triangles avoid all tri-surface and index heap churn
+	R_CalcInteractionCullBits( ent, tri, light, cullInfo );
+	if ( !includeBackFaces ) {
+		R_CalcInteractionFacing( ent, tri, light, cullInfo );
+	}
 
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 	if ( tri->primBatchMesh != NULL ) {
+		// allocate a new surface for the lit triangles
+		newTri = R_AllocStaticTriSurf();
+		newTri->ambientSurface = const_cast<srfTriangles_t *>(tri);
+		newTri->numVerts = tri->numVerts;
+		R_ReferenceStaticTriSurfVerts( newTri, tri );
 		// Keep packed interaction surfaces tied to the source MD5R mesh and
 		// sil-trace/transform state so the ARB2 interaction path can follow
 		// retail's per-prim-batch light-tri submission when available.
@@ -1263,17 +1289,7 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 		newTri->skinToModelTransforms = tri->skinToModelTransforms;
 		newTri->skinToModelTransformsAlloc = NULL;
 		newTri->numSkinToModelTransforms = tri->numSkinToModelTransforms;
-	}
-#endif
 
-	// calculate cull information
-	if ( !includeBackFaces ) {
-		R_CalcInteractionFacing( ent, tri, light, cullInfo );
-	}
-	R_CalcInteractionCullBits( ent, tri, light, cullInfo );
-
-#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-	if ( tri->primBatchMesh != NULL ) {
 		const byte *facing = includeBackFaces ? NULL : cullInfo.facing;
 		const byte *cullBits = ( cullInfo.cullBits == LIGHT_CULL_ALL_FRONT ) ? NULL : cullInfo.cullBits;
 		if ( R_MD5R_CreateLightTris( *tri, newTri, c_backfaced, c_distance, facing, cullBits, includeBackFaces ) ) {
@@ -1290,8 +1306,22 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 			R_ResizeStaticTriSurfIndexes( newTri, 0 );
 			newTri->numIndexes = 0;
 		}
-	}
+	} else
 #endif
+	{
+		newTri = NULL;
+	}
+
+	// Stage accepted indices into a stack/scratch buffer so we allocate
+	// newTri and its exact-size index array at most once (no over-alloc + resize),
+	// and return NULL with zero heap churn when every triangle is culled.
+	const int kStackLightIndexes = 4096;
+	glIndex_t stackIndexes[ kStackLightIndexes ];
+	const bool needsIndexScratch = !( cullInfo.cullBits == LIGHT_CULL_ALL_FRONT && includeBackFaces ) && tri->numIndexes > 0;
+	idTempArray<glIndex_t> heapScratchIndexes(
+		( needsIndexScratch && tri->numIndexes > kStackLightIndexes )
+			? static_cast<unsigned int>( tri->numIndexes ) : 0u );
+	bool referenceAmbientIndexes = false;
 
 	// if the surface is completely inside the light frustum
 	if ( cullInfo.cullBits == LIGHT_CULL_ALL_FRONT ) {
@@ -1301,18 +1331,15 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 		if ( includeBackFaces ) {
 
 			// the whole surface is lit so the light surface just references the indexes of the ambient surface
-			R_ReferenceStaticTriSurfIndexes( newTri, tri );
+			referenceAmbientIndexes = true;
 			numIndexes = tri->numIndexes;
 			bounds = tri->bounds;
 
 		} else {
 
-			// the light tris indexes are going to be a subset of the original indexes so we generally
-			// allocate too much memory here but we decrease the memory block when the number of indexes is known
-			R_AllocStaticTriSurfIndexes( newTri, tri->numIndexes );
+			indexes = ( tri->numIndexes <= kStackLightIndexes ) ? stackIndexes : heapScratchIndexes.Ptr();
 
 			// back face cull the individual triangles
-			indexes = newTri->indexes;
 			const byte *facing = cullInfo.facing;
 			for ( faceNum = i = 0; i < tri->numIndexes; i += 3, faceNum++ ) {
 				if ( !facing[ faceNum ] ) {
@@ -1325,23 +1352,22 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 				numIndexes += 3;
 			}
 
-			// get bounds for the surface
-			R_BoundInteractionSurface( tri, indexes, numIndexes, bounds );
-
-			// decrease the size of the memory block to the size of the number of used indexes
-			R_ResizeStaticTriSurfIndexes( newTri, numIndexes );
+			if ( numIndexes == tri->numIndexes ) {
+				referenceAmbientIndexes = true;
+				bounds = tri->bounds;
+			} else if ( numIndexes > 0 || keepEmpty ) {
+				R_BoundInteractionSurface( tri, indexes, numIndexes, bounds );
+			}
 		}
 
 	} else {
 
-		// the light tris indexes are going to be a subset of the original indexes so we generally
-		// allocate too much memory here but we decrease the memory block when the number of indexes is known
-		R_AllocStaticTriSurfIndexes( newTri, tri->numIndexes );
+		indexes = ( tri->numIndexes <= kStackLightIndexes ) ? stackIndexes : heapScratchIndexes.Ptr();
 
 		// cull individual triangles
-		indexes = newTri->indexes;
 		const byte *facing = cullInfo.facing;
 		const byte *cullBits = cullInfo.cullBits;
+		const bool precise = r_usePreciseTriangleInteractions.GetBool();
 		for ( faceNum = i = 0; i < tri->numIndexes; i += 3, faceNum++ ) {
 			int i1, i2, i3;
 
@@ -1366,7 +1392,7 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 				continue;
 			}
 
-			if ( r_usePreciseTriangleInteractions.GetBool() ) {
+			if ( precise ) {
 				// do a precise clipped cull if none of the points is completely inside the frustum
 				// note that we do not actually use the clipped triangle, which would have Z fighting issues.
 				if ( cullBits[i1] && cullBits[i2] && cullBits[i3] ) {
@@ -1384,16 +1410,33 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 			numIndexes += 3;
 		}
 
-		// get bounds for the surface
-		R_BoundInteractionSurface( tri, indexes, numIndexes, bounds );
-
-		// decrease the size of the memory block to the size of the number of used indexes
-		R_ResizeStaticTriSurfIndexes( newTri, numIndexes );
+		if ( numIndexes == tri->numIndexes ) {
+			referenceAmbientIndexes = true;
+			bounds = tri->bounds;
+		} else if ( numIndexes > 0 || keepEmpty ) {
+			R_BoundInteractionSurface( tri, indexes, numIndexes, bounds );
+		}
 	}
 
 	if ( !numIndexes && !keepEmpty ) {
-		R_ReallyFreeStaticTriSurf( newTri );
+		if ( newTri != NULL ) {
+			R_ReallyFreeStaticTriSurf( newTri );
+		}
 		return NULL;
+	}
+
+	if ( newTri == NULL ) {
+		newTri = R_AllocStaticTriSurf();
+		newTri->ambientSurface = const_cast<srfTriangles_t *>(tri);
+		newTri->numVerts = tri->numVerts;
+		R_ReferenceStaticTriSurfVerts( newTri, tri );
+	}
+
+	if ( referenceAmbientIndexes ) {
+		R_ReferenceStaticTriSurfIndexes( newTri, tri );
+	} else if ( numIndexes > 0 ) {
+		R_AllocStaticTriSurfIndexes( newTri, numIndexes );
+		memcpy( newTri->indexes, indexes, numIndexes * sizeof( glIndex_t ) );
 	}
 
 	newTri->numIndexes = numIndexes;

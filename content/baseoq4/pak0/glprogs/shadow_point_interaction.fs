@@ -511,9 +511,16 @@ float SamplePointShadow() {
 	vec3 tangent = SafeNormalize( cross( up, direction ) );
 	vec3 bitangent = cross( direction, tangent );
 	float tap = uPointShadowTexelScale * filterRadius;
+	vec3 tapTangent = tangent * tap;
+	vec3 tapBitangent = bitangent * tap;
+	float bias = ShadowReceiverBias();
+#ifdef OPENQ4_POINT_SHADOW_COMPARE
+	bool hardwareCompare = true;
+#else
+	bool hardwareCompare = false;
+#endif
 
-	float shadow = 0.0;
-	shadow += SamplePointShadowCompare( direction, depth );
+	float shadow = PointShadowFilteredCompare( direction, depth, bias, uPointShadowTexelScale, hardwareCompare );
 	if ( uShadowFilterTaps <= 1.0 ) {
 		return shadow;
 	}
@@ -521,31 +528,31 @@ float SamplePointShadow() {
 	// The first four taps of the nine- and thirteen-tap sets all lie to one
 	// side of the centre. Alone they pull the shadow 0.4 radius sideways and
 	// soften one side of its edge only, so the five-tap kernel uses a ring.
+	if ( uShadowFilterTaps <= 5.0 ) {
+		vec2 o1 = rotation * kShadowFiveTapRingA;
+		vec2 o2 = rotation * kShadowFiveTapRingB;
+		shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o1.x + tapBitangent * o1.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+		shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o2.x + tapBitangent * o2.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+		shadow += PointShadowFilteredCompare( SafeNormalize( direction - tapTangent * o1.x - tapBitangent * o1.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+		shadow += PointShadowFilteredCompare( SafeNormalize( direction - tapTangent * o2.x - tapBitangent * o2.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+		return shadow * ( 1.0 / 5.0 );
+	}
 	vec2 o1 = rotation * vec2( -0.326212, -0.405805 );
 	vec2 o2 = rotation * vec2( -0.840144, -0.073580 );
 	vec2 o3 = rotation * vec2( -0.695914, 0.457137 );
 	vec2 o4 = rotation * vec2( -0.203345, 0.620716 );
-	if ( uShadowFilterTaps <= 5.0 ) {
-		o1 = rotation * kShadowFiveTapRingA;
-		o2 = rotation * kShadowFiveTapRingB;
-		o3 = -o1;
-		o4 = -o2;
-	}
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o1.x + bitangent * o1.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o2.x + bitangent * o2.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o3.x + bitangent * o3.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o4.x + bitangent * o4.y ) * tap ), depth );
-	if ( uShadowFilterTaps <= 5.0 ) {
-		return shadow * ( 1.0 / 5.0 );
-	}
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o1.x + tapBitangent * o1.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o2.x + tapBitangent * o2.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o3.x + tapBitangent * o3.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o4.x + tapBitangent * o4.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
 	vec2 o5 = rotation * vec2( 0.962340, -0.194983 );
 	vec2 o6 = rotation * vec2( 0.473434, -0.480026 );
 	vec2 o7 = rotation * vec2( 0.519456, 0.767022 );
 	vec2 o8 = rotation * vec2( 0.185461, -0.893124 );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o5.x + bitangent * o5.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o6.x + bitangent * o6.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o7.x + bitangent * o7.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o8.x + bitangent * o8.y ) * tap ), depth );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o5.x + tapBitangent * o5.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o6.x + tapBitangent * o6.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o7.x + tapBitangent * o7.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o8.x + tapBitangent * o8.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
 	if ( uShadowFilterTaps <= 9.0 ) {
 		return shadow * ( 1.0 / 9.0 );
 	}
@@ -553,10 +560,10 @@ float SamplePointShadow() {
 	vec2 o10 = rotation * vec2( 0.896420, 0.412458 );
 	vec2 o11 = rotation * vec2( -0.321940, -0.932615 );
 	vec2 o12 = rotation * vec2( -0.791559, -0.597705 );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o9.x + bitangent * o9.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o10.x + bitangent * o10.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o11.x + bitangent * o11.y ) * tap ), depth );
-	shadow += SamplePointShadowCompare( SafeNormalize( direction + ( tangent * o12.x + bitangent * o12.y ) * tap ), depth );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o9.x + tapBitangent * o9.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o10.x + tapBitangent * o10.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o11.x + tapBitangent * o11.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
+	shadow += PointShadowFilteredCompare( SafeNormalize( direction + tapTangent * o12.x + tapBitangent * o12.y ), depth, bias, uPointShadowTexelScale, hardwareCompare );
 	return shadow * ( 1.0 / 13.0 );
 }
 
@@ -670,21 +677,38 @@ void main() {
 	gl_FragColor = vec4( OpenQ4PBRDirect( pbrShadow ), OpenQ4PBRAlpha() );
 	return;
 #endif
+	bool debugView = ShadowVisualDebugMode();
+	vec3 lightAtten = texture2DProj( uLightFalloffMap, vLightFalloffTexCoord ).rgb
+		* texture2DProj( uLightProjectionMap, vLightProjectionTexCoord ).rgb;
+	if ( !debugView && max( lightAtten.r, max( lightAtten.g, lightAtten.b ) ) <= 0.0 ) {
+		discard;
+	}
+
 	vec4 bumpSample = texture2D( uBumpMap, vBumpTexCoord );
 	vec3 localNormal = DecodeLocalNormal( bumpSample );
 
 	vec3 lightDir = SafeNormalize( vLightVector );
 	float ndotl = max( dot( lightDir, localNormal ), 0.0 );
 
-	vec3 light = vec3( ndotl );
-	light *= texture2DProj( uLightFalloffMap, vLightFalloffTexCoord ).rgb;
-	light *= texture2DProj( uLightProjectionMap, vLightProjectionTexCoord ).rgb;
+	vec3 light = lightAtten * ndotl;
 	// A light's box reaches well past its falloff, and a bumped surface turns
 	// away from it: a fragment the light does not reach has no shadow to
 	// resolve, and the filter is most of this shader's cost.
-	if ( max( light.r, max( light.g, light.b ) ) > 0.0 ) {
-		light *= SamplePointShadow();
-		light *= SamplePointTranslucentShadow();
+	bool lit = max( light.r, max( light.g, light.b ) ) > 0.0;
+	if ( !lit && !debugView ) {
+		discard;
+	}
+	if ( debugView ) {
+		gl_FragColor = PointShadowDebugOutput();
+		return;
+	}
+	light *= SamplePointShadow();
+	if ( max( light.r, max( light.g, light.b ) ) <= 0.0 ) {
+		discard;
+	}
+	light *= SamplePointTranslucentShadow();
+	if ( max( light.r, max( light.g, light.b ) ) <= 0.0 ) {
+		discard;
 	}
 
 	vec3 diffuse = texture2D( uDiffuseMap, vDiffuseTexCoord ).rgb * uDiffuseColor.rgb;
@@ -696,9 +720,5 @@ void main() {
 	vec3 specular = InteractionSpecular( halfAngle, viewDir, localNormal, specularSample );
 
 	vec3 color = ( diffuse + specular ) * CelQuantizeLight( light ) * vVertexColor;
-	if ( ShadowVisualDebugMode() ) {
-		gl_FragColor = PointShadowDebugOutput();
-		return;
-	}
 	gl_FragColor = vec4( color, 0.0 );
 }

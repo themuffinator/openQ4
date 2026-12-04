@@ -43,20 +43,14 @@ float BrightContribution( vec3 color ) {
 }
 
 vec3 FilteredScene( vec2 uv ) {
-	vec2 texel = invTexSize;
-	vec3 color = texture2D( Scene, uv ).rgb * 0.25;
-
-	color += texture2D( Scene, uv + vec2( texel.x, 0.0 ) ).rgb * 0.125;
-	color += texture2D( Scene, uv - vec2( texel.x, 0.0 ) ).rgb * 0.125;
-	color += texture2D( Scene, uv + vec2( 0.0, texel.y ) ).rgb * 0.125;
-	color += texture2D( Scene, uv - vec2( 0.0, texel.y ) ).rgb * 0.125;
-
-	color += texture2D( Scene, uv + vec2( texel.x, texel.y ) ).rgb * 0.0625;
-	color += texture2D( Scene, uv + vec2( -texel.x, texel.y ) ).rgb * 0.0625;
-	color += texture2D( Scene, uv + vec2( texel.x, -texel.y ) ).rgb * 0.0625;
-	color += texture2D( Scene, uv - vec2( texel.x, texel.y ) ).rgb * 0.0625;
-
-	return color;
+	// 4 bilinear taps at (+/-0.5, +/-0.5) texel offsets reproduce the exact
+	// 3x3 binomial tent weights (0.25 centre, 0.125 axial, 0.0625 corner).
+	vec2 halfTexel = invTexSize * 0.5;
+	vec3 color = texture2D( Scene, uv + vec2( -halfTexel.x, -halfTexel.y ) ).rgb;
+	color += texture2D( Scene, uv + vec2(  halfTexel.x, -halfTexel.y ) ).rgb;
+	color += texture2D( Scene, uv + vec2( -halfTexel.x,  halfTexel.y ) ).rgb;
+	color += texture2D( Scene, uv + vec2(  halfTexel.x,  halfTexel.y ) ).rgb;
+	return color * 0.25;
 }
 
 void main() {

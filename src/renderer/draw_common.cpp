@@ -5095,6 +5095,7 @@ enum rbBloomExtractUniformIndex_t {
 
 enum rbBloomDownsampleUniformIndex_t {
 	RB_BLOOM_DOWNSAMPLE_UNIFORM_INV_TEX_SIZE = 0,
+	RB_BLOOM_DOWNSAMPLE_UNIFORM_EXACT_EVEN,
 	RB_BLOOM_DOWNSAMPLE_UNIFORM_COUNT
 };
 
@@ -5175,7 +5176,8 @@ static void RB_InitBloomStages( void ) {
 	idStr::Copynz( rbBloomDownsampleStage.glslProgramName, "bloom_downsample.fs", sizeof( rbBloomDownsampleStage.glslProgramName ) );
 
 	static const rbBuiltinUniformDef_t downsampleUniforms[RB_BLOOM_DOWNSAMPLE_UNIFORM_COUNT] = {
-		{ "invTexSize", 2 }
+		{ "invTexSize", 2 },
+		{ "exactEvenDownsample", 1 }
 	};
 
 	rbBloomDownsampleStage.numShaderParms = RB_BLOOM_DOWNSAMPLE_UNIFORM_COUNT;
@@ -5681,6 +5683,10 @@ static void RB_STD_Bloom( void ) {
 					}
 					if ( rbBloomDownsampleStage.shaderParmLocations[RB_BLOOM_DOWNSAMPLE_UNIFORM_INV_TEX_SIZE] >= 0 ) {
 						glUniform2fvARB( rbBloomDownsampleStage.shaderParmLocations[RB_BLOOM_DOWNSAMPLE_UNIFORM_INV_TEX_SIZE], 1, sourceInvTexSize );
+					}
+					if ( rbBloomDownsampleStage.shaderParmLocations[RB_BLOOM_DOWNSAMPLE_UNIFORM_EXACT_EVEN] >= 0 ) {
+						const bool exactEven = ( ( sourceWidth & 1 ) == 0 ) && ( ( sourceHeight & 1 ) == 0 );
+						glUniform1fARB( rbBloomDownsampleStage.shaderParmLocations[RB_BLOOM_DOWNSAMPLE_UNIFORM_EXACT_EVEN], exactEven ? 1.0f : 0.0f );
 					}
 				}
 				RB_DrawFullscreenPostProcessQuadUnitUV();

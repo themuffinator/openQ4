@@ -61,6 +61,8 @@ layout(location = 0) in vec2 fragUV;
 layout(location = 0) out vec4 outColor;
 
 const float kGoldenAngle = 2.39996323;
+const float kCosGolden = -0.737368878;
+const float kSinGolden = 0.675490294;
 const float kTwoPi = 6.28318531;
 const int kMaxSamples = 32;
 
@@ -386,9 +388,11 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 		return vec3( mix( 1.0, visibility, fade ), slope );
 	}
 	float rotation = ( patternIndex + 0.5 ) * ( kTwoPi / 16.0 );
+	vec2 dir = vec2( cos( rotation ), sin( rotation ) );
 	float radialOffset = ( mod( patternIndex * 7.0, 16.0 ) + 0.5 ) / 16.0;
 	float invSampleCount = 1.0 / max( ssaoSampleCount, 1.0 );
 	float radiusSq = ssaoRadius * ssaoRadius;
+	vec2 uvScale = radiusPixels * invTexSize;
 	float accumulatedOcclusion = 0.0;
 	float accumulatedWeight = 0.0;
 
@@ -397,17 +401,27 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 			break;
 		}
 
-		float angle = float( i ) * kGoldenAngle + rotation;
 		float spiralRadius = sqrt( ( float( i ) + radialOffset ) * invSampleCount );
-		vec2 sampleOffset = vec2( cos( angle ), sin( angle ) ) * spiralRadius * radiusPixels;
-		vec2 sampleUv = uv + sampleOffset * invTexSize;
+		vec2 sampleUv = uv + dir * ( spiralRadius * uvScale );
+		dir = vec2( dir.x * kCosGolden - dir.y * kSinGolden,
+			dir.x * kSinGolden + dir.y * kCosGolden );
 		float sampleDepth = SampleDepth( sampleUv );
 
 		if ( sampleDepth >= 0.99999 ) {
 			continue;
 		}
 
-		vec3 samplePos = ReconstructViewPosition( sampleUv, sampleDepth );
+		float sampleZ = ViewSpaceZFromDepth( sampleDepth );
+		float absDz = abs( sampleZ - centerPos.z );
+		if ( absDz > ssaoRadius ) {
+			continue;
+		}
+
+		vec2 sampleNdc = sampleUv * 2.0 - 1.0;
+		vec3 samplePos = vec3(
+			-sampleZ * ( sampleNdc.x + projectionInfo.z ) * projectionInfo.x,
+			-sampleZ * ( sampleNdc.y + projectionInfo.w ) * projectionInfo.y,
+			sampleZ );
 		vec3 toSample = samplePos - centerPos;
 		float distanceSq = dot( toSample, toSample );
 
@@ -415,11 +429,12 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 			continue;
 		}
 
-		float distanceToSample = sqrt( distanceSq );
+		float invDist = inversesqrt( distanceSq );
+		float distanceToSample = distanceSq * invDist;
 		float horizon = dot( centerNormal, toSample ) - ssaoBias;
-		float angularWeight = clamp( horizon / distanceToSample, 0.0, 1.0 );
+		float angularWeight = clamp( horizon * invDist, 0.0, 1.0 );
 		float rangeWeight = 1.0 - smoothstep( ssaoRadius * 0.35, ssaoRadius, distanceToSample );
-		float depthWeight = 1.0 - smoothstep( ssaoRadius * 0.5, ssaoRadius * 1.5, abs( samplePos.z - centerPos.z ) );
+		float depthWeight = 1.0 - smoothstep( ssaoRadius * 0.5, ssaoRadius * 1.5, absDz );
 		float sampleWeight = rangeWeight * depthWeight;
 
 		accumulatedOcclusion += angularWeight * sampleWeight;
@@ -434,7 +449,7 @@ vec3 ComputeAmbientOcclusion( vec2 uv, vec3 centerPos, float patternIndex ) {
 
 bool PixelIsForeground( vec2 uv, float sourceDepth ) {
 	float finalDepth = SampleFinalDepth( uv );
-	if ( finalDepth >= 0.99999 || sourceDepth >= 0.99999 ) {
+	if ( finalDepth >= 0.99999 || sourceDepth >= 0.99999 || finalDepth >= sourceDepth ) {
 		return false;
 	}
 
@@ -460,13 +475,26 @@ void OcclusionMain( vec2 uv ) {
 	ivec2 fullPixel = OcclusionPixel( texel, OcclusionScale() );
 	vec2 fullUv = ( vec2( fullPixel ) + 0.5 ) * invTexSize;
 	float depth = SampleDepth( fullUv );
-	if ( depth >= 0.99999 || PixelIsForeground( fullUv, depth ) ) {
+	if ( depth >= 0.99999 ) {
 		outColor = vec4( 1.0, -1.0, 0.0, 0.0 );
 		return;
 	}
-	vec3 centerPos = ReconstructViewPosition( fullUv, depth );
+	float viewDepth = -ViewSpaceZFromDepth( depth );
+	if ( viewDepth >= ssaoMaxDistance * 1.04 + 2.0 ) {
+		outColor = vec4( 1.0, viewDepth, 0.0, 0.0 );
+		return;
+	}
+	if ( PixelIsForeground( fullUv, depth ) ) {
+		outColor = vec4( 1.0, -1.0, 0.0, 0.0 );
+		return;
+	}
+	vec2 ndc = fullUv * 2.0 - 1.0;
+	vec3 centerPos = vec3(
+		viewDepth * ( ndc.x + projectionInfo.z ) * projectionInfo.x,
+		viewDepth * ( ndc.y + projectionInfo.w ) * projectionInfo.y,
+		-viewDepth );
 	vec3 occlusion = ComputeAmbientOcclusion( fullUv, centerPos, PatternIndex( vec2( texel ) ) );
-	outColor = vec4( occlusion.x, -centerPos.z, occlusion.yz );
+	outColor = vec4( occlusion.x, viewDepth, occlusion.yz );
 }
 
 // Mode 5, drawn over a second target of the occlusion target's size: one axis
@@ -481,7 +509,10 @@ void OcclusionMain( vec2 uv ) {
 void FilterMain( vec2 uv ) {
 	ivec2 texel = min( ivec2( uv * block.halfInfo.xy ), ivec2( block.halfInfo.xy ) - 1 );
 	vec4 centreTap = texelFetch( AOField, texel, 0 );
-	if ( centreTap.g < 0.0 ) {
+	// Pixels with no AO (g < 0) or strictly beyond the fade + 3% plane tolerance
+	// pass through untouched: resolve ignores >= ssaoMaxDistance and no pixel
+	// below ssaoMaxDistance gives non-zero bilateral weight past 1.04*max+2.
+	if ( centreTap.g < 0.0 || centreTap.g >= ssaoMaxDistance * 1.04 + 2.0 ) {
 		outColor = centreTap;
 		return;
 	}
@@ -489,7 +520,7 @@ void FilterMain( vec2 uv ) {
 	ivec2 pixel = OcclusionPixel( texel, scale );
 	ivec2 last = ivec2( block.halfInfo.xy ) - 1;
 	ivec2 axis = ivec2( blurAxis );
-	float tolerance = max( centreTap.g * 0.03, 1.0 );
+	float invTolerance = 1.0 / max( centreTap.g * 0.03, 1.0 );
 	float weighted = centreTap.r;
 	float weight = 1.0;
 	for ( int i = -2; i <= 2; ++i ) {
@@ -503,7 +534,7 @@ void FilterMain( vec2 uv ) {
 		}
 		float predicted = tap.g + dot( tap.ba, vec2( pixel - OcclusionPixel( position, scale ) ) );
 		float w = ( abs( i ) > 1 ? 0.5 : 1.0 )
-			* max( 0.0, 1.0 - abs( predicted - centreTap.g ) / tolerance );
+			* max( 0.0, 1.0 - abs( predicted - centreTap.g ) * invTolerance );
 		weighted += tap.r * w;
 		weight += w;
 	}
@@ -519,10 +550,14 @@ void FilterMain( vec2 uv ) {
 float ResolvedOcclusion( vec2 uv, float viewDepth ) {
 	ivec2 pixel = ivec2( uv * block.halfInfo.zw );
 	int scale = OcclusionScale();
+	ivec2 last = ivec2( block.halfInfo.xy ) - 1;
+	if ( scale <= 1 ) {
+		vec4 tap = texelFetch( AOField, min( pixel, last ), 0 );
+		return tap.g < 0.0 ? 1.0 : tap.r;
+	}
 	ivec2 base = pixel / scale;
 	vec2 fraction = vec2( pixel - base * scale ) / float( scale );
-	ivec2 last = ivec2( block.halfInfo.xy ) - 1;
-	float tolerance = max( viewDepth * 0.03, 1.0 );
+	float invTolerance = 1.0 / max( viewDepth * 0.03, 1.0 );
 	float weighted = 0.0;
 	float weight = 0.0;
 	float closestAo = 1.0;
@@ -531,7 +566,8 @@ float ResolvedOcclusion( vec2 uv, float viewDepth ) {
 		for ( int x = 0; x < 2; ++x ) {
 			vec2 corner = vec2( float( x ), float( y ) );
 			vec2 bilinear = mix( 1.0 - fraction, fraction, corner );
-			if ( bilinear.x * bilinear.y <= 0.0 ) {
+			float bWeight = bilinear.x * bilinear.y;
+			if ( bWeight <= 0.0 ) {
 				continue;
 			}
 			ivec2 texel = min( base + ivec2( x, y ), last );
@@ -541,7 +577,7 @@ float ResolvedOcclusion( vec2 uv, float viewDepth ) {
 			}
 			float predicted = tap.g + dot( tap.ba, vec2( pixel - OcclusionPixel( texel, scale ) ) );
 			float delta = abs( predicted - viewDepth );
-			float w = bilinear.x * bilinear.y * max( 0.0, 1.0 - delta / tolerance );
+			float w = bWeight * max( 0.0, 1.0 - delta * invTolerance );
 			weighted += tap.r * w;
 			weight += w;
 			if ( delta < closestDelta ) {
@@ -597,7 +633,14 @@ void ApplyMain( vec2 uv ) {
 		outColor = vec4( vec3( field.b > 0.5 ? field.r : 1.0 ), 1.0 );
 		return;
 	}
-	vec4 scene = ssaoMultiply > 0.5 ? vec4( 1.0 ) : texture( Scene, uv );
+	if ( ssaoMultiply > 0.5 ) {
+		if ( field.g >= 1.0 ) {
+			discard;
+		}
+		outColor = vec4( field.g, field.g, field.g, 1.0 );
+		return;
+	}
+	vec4 scene = texture( Scene, uv );
 	outColor = vec4( scene.rgb * field.g, scene.a );
 }
 
@@ -605,10 +648,22 @@ void ApplyMain( vec2 uv ) {
 // the factor (white where no AO applies); the validation reference darkens a
 // copy of the scene instead.
 void ResolveMain( vec2 uv ) {
-	float depth = SampleDepth( uv );
 	float ao = 1.0;
-	if ( depth < 0.99999 && !PixelIsForeground( uv, depth ) ) {
-		ao = PixelOcclusion( uv, depth );
+	if ( OcclusionScale() <= 1 ) {
+		// At full resolution, OcclusionMain already evaluated the exact
+		// DepthBuffer/FinalDepthBuffer foreground and sky mask into tap.g (< 0)
+		// and stored viewDepth in tap.g, so skip redundant depth fetches here.
+		ivec2 pixel = ivec2( uv * block.halfInfo.zw );
+		ivec2 last = ivec2( block.halfInfo.xy ) - 1;
+		vec4 tap = texelFetch( AOField, min( pixel, last ), 0 );
+		if ( tap.g >= 0.0 && tap.g < ssaoMaxDistance ) {
+			ao = min( tap.r, 1.0 );
+		}
+	} else {
+		float depth = SampleDepth( uv );
+		if ( depth < 0.99999 && !PixelIsForeground( uv, depth ) ) {
+			ao = PixelOcclusion( uv, depth );
+		}
 	}
 	if ( ssaoDebugView > 0.5 ) {
 		outColor = vec4( ao, ao, ao, 1.0 );
@@ -616,6 +671,9 @@ void ResolveMain( vec2 uv ) {
 	}
 	ao = ClassicOcclusionFactor( ao );
 	if ( ssaoMultiply > 0.5 ) {
+		if ( ao >= 1.0 ) {
+			discard;
+		}
 		outColor = vec4( ao, ao, ao, 1.0 );
 		return;
 	}
@@ -645,16 +703,17 @@ void main() {
 		FieldMain( uv );
 		return;
 	}
-	vec4 scene = ssaoMultiply > 0.5 ? vec4( 1.0 ) : texture( Scene, uv );
 	float depth = SampleDepth( uv );
 
-	if ( depth >= 0.99999 ) {
-		outColor = ( ssaoDebugView > 0.5 ) ? vec4( 1.0 ) : scene;
-		return;
-	}
-
-	if ( PixelIsForeground( uv, depth ) ) {
-		outColor = ( ssaoDebugView > 0.5 ) ? vec4( 1.0 ) : scene;
+	if ( depth >= 0.99999 || PixelIsForeground( uv, depth ) ) {
+		if ( ssaoDebugView > 0.5 ) {
+			outColor = vec4( 1.0 );
+			return;
+		}
+		if ( ssaoMultiply > 0.5 ) {
+			discard;
+		}
+		outColor = texture( Scene, uv );
 		return;
 	}
 
@@ -665,6 +724,14 @@ void main() {
 		outColor = vec4( vec3( ao ), 1.0 );
 		return;
 	}
+	if ( ssaoMultiply > 0.5 ) {
+		if ( ao >= 1.0 ) {
+			discard;
+		}
+		outColor = vec4( ao, ao, ao, 1.0 );
+		return;
+	}
 
+	vec4 scene = texture( Scene, uv );
 	outColor = vec4( scene.rgb * ao, scene.a );
 }

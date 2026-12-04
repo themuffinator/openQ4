@@ -175,6 +175,17 @@ void main() {
         outColor = vec4(0.0, 1.0, 0.0, PBRTransparentAlpha(diffuseTexCoord));
         return;
     }
+    if (pc.d.x > 0.5) {
+        vec3 localNormal = PBRDirectNormal(bumpTexCoord);
+        outColor = vec4(EvaluatePBRDirect(localNormal,
+            diffuseTexCoord, specularTexCoord, 1.0),
+            PBRTransparentAlpha(diffuseTexCoord));
+        return;
+    }
+
+    // Classic additive interaction (ONE + ONE, zero alpha): keep implicit-LOD
+    // RetailTexture calls in uniform control flow for maximum TMU throughput,
+    // then discard unlit fragments before specular ALU and HDR framebuffer blends.
     if (pc.c.z > 0.5) {
         vec2 offset = RetailParallaxOffset();
         bumpTexCoord += offset;
@@ -183,28 +194,26 @@ void main() {
     }
 
     vec4 bumpSample = RetailTexture(bumpMap, bumpTexCoord, gPBRBumpDx, gPBRBumpDy);
-    if (pc.d.x > 0.5) {
-        vec3 localNormal = PBRDirectNormal(bumpTexCoord);
-        outColor = vec4(EvaluatePBRDirect(localNormal,
-            diffuseTexCoord, specularTexCoord, 1.0),
-            PBRTransparentAlpha(diffuseTexCoord));
-        return;
-    }
     vec3 localNormal = EnhancedMaterialActive() ? EnhancedLocalNormal(bumpSample)
         : vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0;
 
     vec3 lightDir = (pc.a.z > 0.5) ? pc.b.xyz : SafeNormalize(vLightVector);
     float ndotl = max(dot(lightDir, localNormal), 0.0);
 
-    vec3 light = vec3(ndotl);
-    light *= textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb;
-    light *= textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
+    vec3 light = vec3(ndotl)
+        * textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb
+        * textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
 
-    vec3 diffuse = RetailTexture(diffuseMap, diffuseTexCoord, gPBRAlbedoDx, gPBRAlbedoDy).rgb * inter.diffuseColor.rgb;
+    vec3 diffuseSample = RetailTexture(diffuseMap, diffuseTexCoord, gPBRAlbedoDx, gPBRAlbedoDy).rgb;
+    vec3 specularSample = RetailTexture(specularMap, specularTexCoord, gPBRDataDx, gPBRDataDy).rgb;
+    if (max(light.r, max(light.g, light.b)) <= 0.0) {
+        discard;
+    }
+
+    vec3 diffuse = diffuseSample * inter.diffuseColor.rgb;
     diffuse = ApplyFlatDiffuseSweep(diffuse, vLightFalloffTexCoord.z);
 
     vec3 halfAngle = SafeNormalize(vHalfAngleVector);
-    vec3 specularSample = RetailTexture(specularMap, specularTexCoord, gPBRDataDx, gPBRDataDy).rgb;
     float specularTerm;
     if (EnhancedMaterialActive()) {
         specularTerm = EnhancedSpecularTerm(halfAngle, SafeNormalize(vViewVector), localNormal, specularSample);

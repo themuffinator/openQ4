@@ -116,8 +116,10 @@ extern idCVar r_hdrMinExposure;
 extern idCVar r_hdrMaxExposure;
 extern idCVar r_hdrAdaptUpSpeed;
 extern idCVar r_hdrAdaptDownSpeed;
-static idCVar r_vkSSAODeferredNormal( "r_vkSSAODeferredNormal", "0", CVAR_RENDERER | CVAR_BOOL,
+static idCVar r_vkSSAODeferredNormal( "r_vkSSAODeferredNormal", "1", CVAR_RENDERER | CVAR_BOOL,
 	"defer SSAO normal reconstruction until after its distance fade rejects untouched pixels" );
+static idCVar r_vkReuseCurrentDepth( "r_vkReuseCurrentDepth", "1", CVAR_RENDERER | CVAR_BOOL,
+	"reuse the view's clean _currentDepth capture for post-process depth instead of resolving and blitting depth a second time" );
 static idCVar r_vkHDRPrepareFailure( "r_vkHDRPrepareFailure", "0", CVAR_RENDERER | CVAR_INTEGER,
 	"diagnostic linear HDR preparation failure: 0=off, 1=exposure, 2=bloom, 3=output", 0, 3 );
 static idCVar r_vkPostDepthTransitionReference( "r_vkPostDepthTransitionReference", "0", CVAR_RENDERER | CVAR_BOOL,
@@ -269,6 +271,7 @@ typedef struct vkPostSceneState_s {
 	idRenderTexture *	sceneResolveTarget;
 	idImage *			hdrOutputScene;		// the tone-mapped main view, for HDR display output
 	idImage *			finalDepth;			// depth after the post-fog passes
+	idImage *			finalDepthActive;	// finalDepth or reused clean _currentDepth for this view
 	int					finalDepthFrame;
 	int					finalDepthView;
 
@@ -1367,17 +1370,28 @@ static bool VK_Post_CaptureDepth( idImage *image, const viewDef_t *viewDef ) {
 
 // The finished depth of this view, captured once per VK_PostProcess_DrawSceneEffects call.
 static idImage *VK_Post_FinalDepth( const viewDef_t *viewDef ) {
+	if ( vkPostScene.finalDepthFrame == backEnd.frameCount
+			&& vkPostScene.finalDepthView == vkPostScene.viewSerial
+			&& vkPostScene.finalDepthActive != NULL ) {
+		return vkPostScene.finalDepthActive;
+	}
+	if ( r_vkReuseCurrentDepth.GetBool() ) {
+		idImage *reused = VK_Exec_CleanCurrentDepth( viewDef );
+		if ( reused != NULL ) {
+			vkPostScene.finalDepthActive = reused;
+			vkPostScene.finalDepthFrame = backEnd.frameCount;
+			vkPostScene.finalDepthView = vkPostScene.viewSerial;
+			return reused;
+		}
+	}
 	idImage *image = VK_Post_EnsureImage( vkPostScene.finalDepth, "_vkPostFinalDepth", VK_Post_DepthImage );
 	if ( image == NULL ) {
 		return NULL;
 	}
-	if ( vkPostScene.finalDepthFrame == backEnd.frameCount
-			&& vkPostScene.finalDepthView == vkPostScene.viewSerial ) {
-		return image;
-	}
 	if ( !VK_Post_CaptureDepth( image, viewDef ) ) {
 		return NULL;
 	}
+	vkPostScene.finalDepthActive = image;
 	vkPostScene.finalDepthFrame = backEnd.frameCount;
 	vkPostScene.finalDepthView = vkPostScene.viewSerial;
 	return image;
@@ -3386,7 +3400,11 @@ static bool VK_Post_BuildBloomPyramid( const viewDef_t *viewDef, idImage *scene,
 		} else {
 			int previousWidth, previousHeight;
 			VK_Post_BloomLevelSize( level - 1, viewWidth, viewHeight, previousWidth, previousHeight );
-			const float block[ 4 ] = { 1.0f / (float)previousWidth, 1.0f / (float)previousHeight, 0.0f, 0.0f };
+			const bool exactEvenDownsample = ( ( previousWidth & 1 ) == 0 ) && ( ( previousHeight & 1 ) == 0 );
+			const float block[ 4 ] = {
+				1.0f / (float)previousWidth, 1.0f / (float)previousHeight,
+				exactEvenDownsample ? 1.0f : 0.0f, 0.0f
+			};
 			if ( !VK_Post_DrawBloomStep( p0, VK_POST_BLOOM_DOWNSAMPLE, VK_POST_MODULE_BLOOM_DOWNSAMPLE,
 					vkPostScene.bloomImages[ level - 1 ][ 0 ], block, sizeof( block ), plan ) ) {
 				return false;

@@ -441,8 +441,13 @@ float SampleShadowFactor() {
     vec3 tangent = SafeNormalize(cross(up, direction));
     vec3 bitangent = cross(direction, tangent);
     float tap = shadow.filterParams.w * filterRadius;
+    vec3 tapTangent = tangent * tap;
+    vec3 tapBitangent = bitangent * tap;
+    float bias = ShadowReceiverBias();
+    float texelScale = shadow.filterParams.w;
+    bool hardwareCompare = shadow.samplingParams.x > 0.5;
 
-    float result = SamplePointShadowCompare(direction, depth);
+    float result = PointShadowFilteredCompare(direction, depth, bias, texelScale, hardwareCompare);
     if (shadow.filterParams.y <= 1.0) {
         return result;
     }
@@ -450,39 +455,31 @@ float SampleShadowFactor() {
     // The first four taps of the nine- and thirteen-tap sets all lie to one
     // side of the centre. Alone they pull the shadow 0.4 radius sideways and
     // soften one side of its edge only, so the five-tap kernel uses a ring.
+    if (shadow.filterParams.y <= 5.0) {
+        vec2 o1 = rotation * kShadowFiveTapRingA;
+        vec2 o2 = rotation * kShadowFiveTapRingB;
+        result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o1.x + tapBitangent * o1.y), depth, bias, texelScale, hardwareCompare);
+        result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o2.x + tapBitangent * o2.y), depth, bias, texelScale, hardwareCompare);
+        result += PointShadowFilteredCompare(SafeNormalize(direction - tapTangent * o1.x - tapBitangent * o1.y), depth, bias, texelScale, hardwareCompare);
+        result += PointShadowFilteredCompare(SafeNormalize(direction - tapTangent * o2.x - tapBitangent * o2.y), depth, bias, texelScale, hardwareCompare);
+        return result * (1.0 / 5.0);
+    }
     vec2 o1 = rotation * vec2(-0.326212, -0.405805);
     vec2 o2 = rotation * vec2(-0.840144, -0.073580);
     vec2 o3 = rotation * vec2(-0.695914, 0.457137);
     vec2 o4 = rotation * vec2(-0.203345, 0.620716);
-    if (shadow.filterParams.y <= 5.0) {
-        o1 = rotation * kShadowFiveTapRingA;
-        o2 = rotation * kShadowFiveTapRingB;
-        o3 = -o1;
-        o4 = -o2;
-    }
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o1.x + bitangent * o1.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o2.x + bitangent * o2.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o3.x + bitangent * o3.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o4.x + bitangent * o4.y) * tap), depth);
-    if (shadow.filterParams.y <= 5.0) {
-        return result * (1.0 / 5.0);
-    }
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o1.x + tapBitangent * o1.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o2.x + tapBitangent * o2.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o3.x + tapBitangent * o3.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o4.x + tapBitangent * o4.y), depth, bias, texelScale, hardwareCompare);
     vec2 o5 = rotation * vec2(0.962340, -0.194983);
     vec2 o6 = rotation * vec2(0.473434, -0.480026);
     vec2 o7 = rotation * vec2(0.519456, 0.767022);
     vec2 o8 = rotation * vec2(0.185461, -0.893124);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o5.x + bitangent * o5.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o6.x + bitangent * o6.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o7.x + bitangent * o7.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o8.x + bitangent * o8.y) * tap), depth);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o5.x + tapBitangent * o5.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o6.x + tapBitangent * o6.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o7.x + tapBitangent * o7.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o8.x + tapBitangent * o8.y), depth, bias, texelScale, hardwareCompare);
     if (shadow.filterParams.y <= 9.0) {
         return result * (1.0 / 9.0);
     }
@@ -490,14 +487,10 @@ float SampleShadowFactor() {
     vec2 o10 = rotation * vec2(0.896420, 0.412458);
     vec2 o11 = rotation * vec2(-0.321940, -0.932615);
     vec2 o12 = rotation * vec2(-0.791559, -0.597705);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o9.x + bitangent * o9.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o10.x + bitangent * o10.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o11.x + bitangent * o11.y) * tap), depth);
-    result += SamplePointShadowCompare(SafeNormalize(direction
-        + (tangent * o12.x + bitangent * o12.y) * tap), depth);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o9.x + tapBitangent * o9.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o10.x + tapBitangent * o10.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o11.x + tapBitangent * o11.y), depth, bias, texelScale, hardwareCompare);
+    result += PointShadowFilteredCompare(SafeNormalize(direction + tapTangent * o12.x + tapBitangent * o12.y), depth, bias, texelScale, hardwareCompare);
     return result * (1.0 / 13.0);
 }
 
@@ -646,14 +639,6 @@ void main() {
     vec2 bumpTexCoord = vBumpTexCoord;
     vec2 diffuseTexCoord = vDiffuseTexCoord;
     vec2 specularTexCoord = vSpecularTexCoord;
-    if (pc.c.z > 0.5) {
-        vec2 offset = RetailParallaxOffset();
-        bumpTexCoord += offset;
-        diffuseTexCoord += offset;
-        specularTexCoord += offset;
-    }
-
-    vec4 bumpSample = RetailTexture(bumpMap, bumpTexCoord, gPBRBumpDx, gPBRBumpDy);
     if (pc.d.x > 0.5) {
         vec3 localNormal = PBRDirectNormal(bumpTexCoord);
         // EvaluatePBRDirect builds its radiance from these two samples, so
@@ -681,35 +666,57 @@ void main() {
         outColor = vec4(packed, PBRTransparentAlpha(diffuseTexCoord));
         return;
     }
+
+    // Classic additive interaction (ONE + ONE, zero alpha): keep implicit-LOD
+    // RetailTexture calls in uniform control flow for maximum TMU throughput
+    // and low register pressure across SampleShadowFactor, then skip
+    // translucent shadow lookups, specular ALU, and HDR framebuffer blends
+    // whenever the fragment receives zero light.
+    bool debugView = ShadowVisualDebugMode();
+    if (pc.c.z > 0.5) {
+        vec2 offset = RetailParallaxOffset();
+        bumpTexCoord += offset;
+        diffuseTexCoord += offset;
+        specularTexCoord += offset;
+    }
+
+    vec4 bumpSample = RetailTexture(bumpMap, bumpTexCoord, gPBRBumpDx, gPBRBumpDy);
     vec3 localNormal = EnhancedMaterialActive() ? EnhancedLocalNormal(bumpSample)
         : vec3(bumpSample.a, bumpSample.g, bumpSample.b) * 2.0 - 1.0;
 
     vec3 lightDir = (pc.a.z > 0.5) ? pc.b.xyz : SafeNormalize(vLightVector);
     float ndotl = max(dot(lightDir, localNormal), 0.0);
 
-    vec3 light = vec3(ndotl);
-    light *= textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb;
-    light *= textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
+    vec3 light = vec3(ndotl)
+        * textureProj(lightFalloffMap, vLightFalloffTexCoord).rgb
+        * textureProj(lightProjectionMap, vLightProjectionTexCoord).rgb;
     // A light's box reaches well past its falloff, and a bumped surface turns
     // away from it: a fragment the light does not reach has no shadow to
     // resolve, and the filter is most of this shader's cost.
-    bool lit = max(light.r, max(light.g, light.b)) > 0.0 || ShadowVisualDebugMode();
-    if (lit) {
+    bool lit = max(light.r, max(light.g, light.b)) > 0.0;
+    if (lit || debugView) {
         light *= SampleShadowFactor();
     }
-    if (ShadowVisualDebugMode()) {
+    if (debugView) {
         outColor = PointShadowDebugOutput();
         return;
     }
+    lit = max(light.r, max(light.g, light.b)) > 0.0;
     if (lit) {
         light *= SamplePointTranslucentShadow();
+        lit = max(light.r, max(light.g, light.b)) > 0.0;
     }
 
-    vec3 diffuse = RetailTexture(diffuseMap, diffuseTexCoord, gPBRAlbedoDx, gPBRAlbedoDy).rgb * inter.diffuseColor.rgb;
+    vec3 diffuseSample = RetailTexture(diffuseMap, diffuseTexCoord, gPBRAlbedoDx, gPBRAlbedoDy).rgb;
+    vec3 specularSample = RetailTexture(specularMap, specularTexCoord, gPBRDataDx, gPBRDataDy).rgb;
+    if (!lit) {
+        discard;
+    }
+
+    vec3 diffuse = diffuseSample * inter.diffuseColor.rgb;
     diffuse = ApplyFlatDiffuseSweep(diffuse, vLightFalloffTexCoord.z);
 
     vec3 halfAngle = SafeNormalize(vHalfAngleVector);
-    vec3 specularSample = RetailTexture(specularMap, specularTexCoord, gPBRDataDx, gPBRDataDy).rgb;
     float specularTerm;
     if (EnhancedMaterialActive()) {
         // shadow_interaction.fs InteractionSpecular: no legacy doubling.

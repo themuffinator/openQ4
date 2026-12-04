@@ -281,6 +281,9 @@ void				VK_DebugTools_PrintStencilReadback( const byte *stencil, int width, int 
 
 ===============================================================================
 */
+// Depth feedback captured for this view when no depth writes occurred since.
+idImage *			VK_Exec_CleanCurrentDepth( const viewDef_t *viewDef );
+
 bool			VK_Exec_SurfaceMirrored( const drawSurf_t *drawSurf );
 VkFrontFace		VK_Exec_CanonicalFrontFace();
 

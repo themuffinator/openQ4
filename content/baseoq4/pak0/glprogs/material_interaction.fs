@@ -136,6 +136,12 @@ float StockSpecularTerm( vec3 halfAngle, vec3 localNormal ) {
 }
 
 void main() {
+	vec3 lightAtten = texture2DProj( uLightFalloffMap, vLightFalloffTexCoord ).rgb
+		* texture2DProj( uLightProjectionMap, vLightProjectionTexCoord ).rgb;
+	if ( max( lightAtten.r, max( lightAtten.g, lightAtten.b ) ) <= 0.0 ) {
+		discard;
+	}
+
 	vec4 bumpSample = texture2D( uBumpMap, vBumpTexCoord );
 	vec3 localNormal = ( uStockInteraction > 0.5 )
 		? DecodeStockLocalNormal( bumpSample )
@@ -145,13 +151,15 @@ void main() {
 	// ambient cube. Sampling the actual image preserves its historical channel
 	// packing and quantization instead of reconstructing a subtly different
 	// direction from the renderer-side float.
-	vec3 ambientLightDir = textureCube( uAmbientNormalMap, vec3( 0.0, 0.0, 1.0 ) ).rgb * 2.0 - 1.0;
-	vec3 lightDir = ( uAmbientLight > 0.5 ) ? ambientLightDir : SafeNormalize( vLightVector );
+	vec3 lightDir = ( uAmbientLight > 0.5 )
+		? ( textureCube( uAmbientNormalMap, vec3( 0.0, 0.0, 1.0 ) ).rgb * 2.0 - 1.0 )
+		: SafeNormalize( vLightVector );
 	float ndotl = max( dot( lightDir, localNormal ), 0.0 );
 
-	vec3 light = vec3( ndotl );
-	light *= texture2DProj( uLightFalloffMap, vLightFalloffTexCoord ).rgb;
-	light *= texture2DProj( uLightProjectionMap, vLightProjectionTexCoord ).rgb;
+	vec3 light = lightAtten * ndotl;
+	if ( max( light.r, max( light.g, light.b ) ) <= 0.0 ) {
+		discard;
+	}
 
 	vec3 diffuse = texture2D( uDiffuseMap, vDiffuseTexCoord ).rgb * uDiffuseColor.rgb;
 	diffuse = ApplyFlatDiffuseSweep( diffuse, vLightFalloffTexCoord.z );

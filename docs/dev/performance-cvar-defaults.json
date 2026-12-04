@@ -12,6 +12,11 @@
    "name": "r_vkPortalSkyMask",
    "old": "1",
    "new": "-1"
+  },
+  {
+   "name": "r_vkSSAODeferredNormal",
+   "old": "0",
+   "new": "1"
   }
  ],
  "cvars": {
@@ -311,6 +316,7 @@
   "r_ignoreGLErrors": "1",
   "r_inhibitFragmentProgram": "0",
   "r_interactionColorMode": "0",
+  "r_interactionDepthBounds": "1",
   "r_jitter": "0",
   "r_jointNameOffset": "0.5",
   "r_jointNameScale": "0.02",
@@ -786,7 +792,8 @@
   "r_vkPresentationRecoveries": "3",
   "r_vkRenderThread": "0",
   "r_vkResourceProfile": "0",
-  "r_vkSSAODeferredNormal": "0",
+  "r_vkReuseCurrentDepth": "1",
+  "r_vkSSAODeferredNormal": "1",
   "r_vkSSAOReferenceComposition": "0",
   "r_vkSampleLocations": "1",
   "r_vkShadowBilinearPCSS": "1",

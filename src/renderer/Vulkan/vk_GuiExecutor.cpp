@@ -717,6 +717,23 @@ typedef struct vkGuiExecutor_s {
 	uint64				gpuSkinningValidationFallbacks;
 	uint64				gpuSkinningDeferredSurfaces;
 	uint64				gpuSkinningDeferredRepairs;
+
+	// Clean _currentDepth capture tracking for zero-copy post-process reuse.
+	bool				currentDepthClean;
+	int					currentDepthFrame;
+	const viewDef_t *	currentDepthView;
+	idRenderTexture *	currentDepthTarget;
+	int					currentDepthCubeFace;
+	int					currentDepthWidth;
+	int					currentDepthHeight;
+	unsigned long long	currentDepthStorageGen;
+
+	// Per-view cached soft-particle uniform ring offsets (0 = alpha, 1 = additive).
+	int					softParticleUniformFrame;
+	const viewDef_t *	softParticleUniformView;
+	int					softParticleUniformFbHeight;
+	unsigned long long	softParticleUniformDepthGen;
+	int					softParticleUniformOffsets[ 2 ];
 } vkGuiExecutor_t;
 
 static vkGuiExecutor_t vkExec;
@@ -4374,9 +4391,16 @@ void VK_Exec_PBRDescriptorCommit() {
 	vkPBRDescriptorCheckpoint.active = false;
 }
 
-static VkDescriptorSet VK_GuiExecutor_GetImageDescriptor( unsigned int texnum ) {
+static VkDescriptorSet VK_GuiExecutor_GetImageDescriptor( unsigned int texnum, bool require2D = false ) {
+	if ( texnum >= sizeof( vkExec.descriptorCache )
+			/ sizeof( vkExec.descriptorCache[0] ) ) {
+		return VK_NULL_HANDLE;
+	}
 	vkImageEntry_t *entry = VK_Image_GetEntry( texnum );
 	if ( entry == NULL || entry->view == VK_NULL_HANDLE ) {
+		return VK_NULL_HANDLE;
+	}
+	if ( require2D && entry->isCube ) {
 		return VK_NULL_HANDLE;
 	}
 	// Every shader behind this cache samples 2D or cube
@@ -6673,6 +6697,9 @@ bool VK_Exec_SetRenderTarget( idRenderTexture *renderTexture, int cubeFace, bool
 	}
 
 	VK_Exec_EndMainRendering();
+	if ( attachments.depthView != vkExec.activeDepthAttachmentView && attachments.depthView != VK_NULL_HANDLE ) {
+		vkExec.currentDepthClean = false;
+	}
 	VK_Exec_TransitionActiveTargetToSampled( samplePreviousDepth );
 
 	if ( r_vkResourceProfile.GetBool() ) { ++vkResourceProfile.targetChanges; }
@@ -6849,6 +6876,7 @@ void VK_Exec_ClearRenderTarget( bool clearColor, bool clearDepth, float depthVal
 		memcpy( attachment.clearValue.color.float32, colorValue, 4 * sizeof( float ) );
 	}
 	if ( clearDepth && vkExec.activeDepthAttachmentView != VK_NULL_HANDLE ) {
+		vkExec.currentDepthClean = false;
 		VkClearAttachment &attachment = attachments[ attachmentCount++ ];
 		attachment.aspectMask = VK_IMAGE_ASPECT_DEPTH_BIT;
 		if ( vkExec.activePipelineTarget.stencilFormat != VK_FORMAT_UNDEFINED ) {
@@ -8661,6 +8689,14 @@ static bool VK_Exec_CaptureCurrentDepth( const viewDef_t *viewDef ) {
 		return VK_Feedback_CaptureFailed( (vkFeedbackReason_t)vkFeedback.copyReason );
 	}
 	backEnd.currentDepthCopied = true;
+	vkExec.currentDepthClean = true;
+	vkExec.currentDepthFrame = backEnd.frameCount;
+	vkExec.currentDepthView = viewDef;
+	vkExec.currentDepthTarget = vkExec.activeRenderTexture;
+	vkExec.currentDepthCubeFace = vkExec.activeCubeFace;
+	vkExec.currentDepthWidth = width;
+	vkExec.currentDepthHeight = height;
+	vkExec.currentDepthStorageGen = depthImage->GetStorageGeneration();
 	return true;
 }
 
@@ -11809,17 +11845,27 @@ int VK_Exec_ActiveFrameSlot( void ) {
 // (require2D) when its view is a cube — the interaction pipeline samples
 // every slot through sampler2D and a cube view would trip validation
 VkDescriptorSet VK_Exec_ImageDescriptor( unsigned int texnum, bool require2D ) {
-	if ( texnum >= sizeof( vkExec.descriptorCache )
-			/ sizeof( vkExec.descriptorCache[0] ) ) {
-		return VK_NULL_HANDLE;
+	return VK_GuiExecutor_GetImageDescriptor( texnum, require2D );
+}
+
+idImage *VK_Exec_CleanCurrentDepth( const viewDef_t *viewDef ) {
+	if ( !vkExec.currentDepthClean || !backEnd.currentDepthCopied || viewDef == NULL
+			|| globalImages == NULL || globalImages->currentDepthImage == NULL ) {
+		return NULL;
 	}
-	if ( require2D ) {
-		const vkImageEntry_t *entry = VK_Image_GetEntry( texnum );
-		if ( entry == NULL || entry->isCube ) {
-			return VK_NULL_HANDLE;
-		}
+	const int width = viewDef->viewport.x2 - viewDef->viewport.x1 + 1;
+	const int height = viewDef->viewport.y2 - viewDef->viewport.y1 + 1;
+	idImage *depthImage = globalImages->currentDepthImage;
+	if ( vkExec.currentDepthFrame != backEnd.frameCount
+			|| vkExec.currentDepthView != viewDef
+			|| vkExec.currentDepthTarget != vkExec.activeRenderTexture
+			|| vkExec.currentDepthCubeFace != vkExec.activeCubeFace
+			|| vkExec.currentDepthWidth != width
+			|| vkExec.currentDepthHeight != height
+			|| depthImage->GetStorageGeneration() != vkExec.currentDepthStorageGen ) {
+		return NULL;
 	}
-	return VK_GuiExecutor_GetImageDescriptor( texnum );
+	return depthImage;
 }
 
 VkDescriptorSet VK_Exec_InteractionUniformSet( void ) {
@@ -13619,7 +13665,11 @@ static void VK_Exec_SetProgramStageDepthState( VkCommandBuffer cmd,
 		compareOp = VK_COMPARE_OP_ALWAYS;
 	}
 	vkCmdSetDepthCompareOp( cmd, compareOp );
-	vkCmdSetDepthWriteEnable( cmd, ( bits & GLS_DEPTHMASK ) ? VK_FALSE : VK_TRUE );
+	const bool depthWrite = ( bits & GLS_DEPTHMASK ) == 0;
+	if ( depthWrite ) {
+		vkExec.currentDepthClean = false;
+	}
+	vkCmdSetDepthWriteEnable( cmd, depthWrite ? VK_TRUE : VK_FALSE );
 }
 
 static bool VK_Exec_DrawBumpyProgramStage( const viewDef_t *viewDef,
@@ -15660,18 +15710,36 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 			const int depthHeight = depthImage->GetOpts().height;
 			softDepthDescriptor = VK_Exec_ImageDescriptor( depthImage->GetDeviceHandle(), true );
 			if ( depthWidth > 0 && depthHeight > 0 && softDepthDescriptor != VK_NULL_HANDLE ) {
-				vkSoftParticleBlock_t block;
-				memset( &block, 0, sizeof( block ) );
-				block.depthInfo[ 0 ] = viewDef->projectionMatrix[ 10 ];
-				block.depthInfo[ 1 ] = viewDef->projectionMatrix[ 14 ];
-				block.depthInfo[ 2 ] = idMath::ClampFloat( 1.0f, 512.0f, r_softParticleFadeDistance.GetFloat() );
-				block.depthInfo[ 3 ] = blendBits == ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE ) ? 1.0f : 0.0f;
-				block.viewInfo[ 0 ] = (float)viewDef->viewport.x1;
-				block.viewInfo[ 1 ] = (float)viewDef->viewport.y1;
-				block.viewInfo[ 2 ] = 1.0f / (float)depthWidth;
-				block.viewInfo[ 3 ] = 1.0f / (float)depthHeight;
-				block.framebuffer[ 0 ] = (float)VK_Exec_ActiveFramebufferHeight();
-				softUniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
+				const int fbHeight = VK_Exec_ActiveFramebufferHeight();
+				const unsigned long long depthGen = depthImage->GetStorageGeneration();
+				const int additiveIndex = ( blendBits == ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE ) ) ? 1 : 0;
+				if ( vkExec.softParticleUniformFrame != backEnd.frameCount
+						|| vkExec.softParticleUniformView != viewDef
+						|| vkExec.softParticleUniformFbHeight != fbHeight
+						|| vkExec.softParticleUniformDepthGen != depthGen ) {
+					vkExec.softParticleUniformFrame = backEnd.frameCount;
+					vkExec.softParticleUniformView = viewDef;
+					vkExec.softParticleUniformFbHeight = fbHeight;
+					vkExec.softParticleUniformDepthGen = depthGen;
+					vkExec.softParticleUniformOffsets[ 0 ] = -1;
+					vkExec.softParticleUniformOffsets[ 1 ] = -1;
+				}
+				softUniformOffset = vkExec.softParticleUniformOffsets[ additiveIndex ];
+				if ( softUniformOffset < 0 ) {
+					vkSoftParticleBlock_t block;
+					memset( &block, 0, sizeof( block ) );
+					block.depthInfo[ 0 ] = viewDef->projectionMatrix[ 10 ];
+					block.depthInfo[ 1 ] = viewDef->projectionMatrix[ 14 ];
+					block.depthInfo[ 2 ] = idMath::ClampFloat( 1.0f, 512.0f, r_softParticleFadeDistance.GetFloat() );
+					block.depthInfo[ 3 ] = additiveIndex ? 1.0f : 0.0f;
+					block.viewInfo[ 0 ] = (float)viewDef->viewport.x1;
+					block.viewInfo[ 1 ] = (float)viewDef->viewport.y1;
+					block.viewInfo[ 2 ] = 1.0f / (float)depthWidth;
+					block.viewInfo[ 3 ] = 1.0f / (float)depthHeight;
+					block.framebuffer[ 0 ] = (float)fbHeight;
+					softUniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
+					vkExec.softParticleUniformOffsets[ additiveIndex ] = softUniformOffset;
+				}
 			}
 			if ( softUniformOffset < 0 ) {
 				softParticle = false;
@@ -15901,7 +15969,11 @@ static void VK_Exec_DrawAmbientStages( const viewDef_t *viewDef, const drawSurf_
 				compareOp = VK_COMPARE_OP_ALWAYS;
 			}
 			vkCmdSetDepthCompareOp( cmd, compareOp );
-			vkCmdSetDepthWriteEnable( cmd, ( bits & GLS_DEPTHMASK ) ? VK_FALSE : VK_TRUE );
+			const bool depthWrite = ( bits & GLS_DEPTHMASK ) == 0;
+			if ( depthWrite ) {
+				vkExec.currentDepthClean = false;
+			}
+			vkCmdSetDepthWriteEnable( cmd, depthWrite ? VK_TRUE : VK_FALSE );
 		}
 
 		// per-stage polygon offset (RB_PrepareStageTexturing contract)
@@ -17790,6 +17862,7 @@ void VK_GuiExecutor_Draw2DView( const viewDef_t *viewDef ) {
 		&& R_ClassicCinematicPostDomain_FindRootCinematicView( viewDef ) != NULL;
 	backEnd.currentRenderCopied = false;
 	backEnd.currentDepthCopied = false;
+	vkExec.currentDepthClean = false;
 	if ( viewDef->numDrawSurfs <= 0 ) {
 		if ( r_rendererSharedGui.GetBool() ) {
 			if ( !VK_GuiExecutor_BeginFrame() ) {
@@ -18275,6 +18348,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	}
 	backEnd.currentRenderCopied = false;
 	backEnd.currentDepthCopied = false;
+	vkExec.currentDepthClean = false;
 	if ( viewDef->numDrawSurfs <= 0 ) {
 		VK_RecordCinematicPostFallbackIfPending( viewDef,
 			CLASSIC_CINEMATIC_POST_SCOPE_AUTHORED_POST,
@@ -18634,6 +18708,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			if ( VK_PostProcess_CompositeVolumetrics( viewDef ) ) {
 				backEnd.currentRenderCopied = false;
 				backEnd.currentDepthCopied = false;
+				vkExec.currentDepthClean = false;
 				currentSpace = NULL;
 				weaponDepthRange = false;
 				viewport.maxDepth = 1.0f;

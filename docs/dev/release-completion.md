@@ -12,6 +12,44 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Air Defense 1 heavy combat GPU & light-interaction optimization (FPS-08), 4 December 2026
+
+- **Lower GPU frame times across lighting, shadows, SSAO, and Bloom on Vulkan and OpenGL.**
+  Built on the CPU combat round to speed up all six `combat_airdefense1` presets at
+  2560×1440 on the reference RTX 4060 Laptop: Vulkan Ultra improved from 145.0 to
+  **149.6 fps** (GPU `worldView` down 9.3%, `worldLights` -8.5%, `ssaoDraw` -9.9%,
+  `ssaoDepth` -99.6%, `bloom` -6.1%), Vulkan Quality from 184.1 to **202.9 fps**
+  (+37.5% over pre-FPS-08 combat baseline), Vulkan Enhanced from 241.5 to **245.8 fps**
+  (1% low **138.7 fps**), OpenGL Ultra from 137.5 to **145.2 fps**, OpenGL Quality from
+  168.7 to **187.8 fps** (+29.6% over baseline), and OpenGL Enhanced from 209.1 to
+  **213.6 fps**.
+- **Less redundant shadow, SSAO, Bloom, and light-culling work with identical visuals.**
+  Projected and point shadow receivers hoist per-cascade bias calculations, atlas sizes,
+  and Poisson tap lengths out of per-tap loops while discarding zero-light additive
+  fragments before translucent shadow fetches, specular math, and HDR framebuffer blends;
+  opaque zero-clamped light interactions use conservative eye-space-padded hardware depth
+  bounds (`r_interactionDepthBounds`, default `1`); Vulkan reuses the view's clean
+  `_currentDepth` capture for post-process depth (`r_vkReuseCurrentDepth`, default `1`)
+  and enables deferred SSAO normal reconstruction by default (`r_vkSSAODeferredNormal`,
+  default `1`) alongside incremental golden-angle spiral rotation, full-resolution resolve
+  depth-fetch bypass, and unoccluded multiply-blend `discard` on both backends; Bloom
+  extract and even-dimension downsamples use mathematically exact 4-tap bilinear filtering
+  on Vulkan and OpenGL; and `R_CreateLightTris` adds bounds early-out and stack index
+  staging.
+- **No action required.** All optimizations are enabled automatically with comparison
+  CVars (`r_interactionDepthBounds`, `r_vkReuseCurrentDepth`, `r_vkSSAODeferredNormal`)
+  and bit-exact rendering parity.
+- Evidence: [performance-report.md section 38](performance-report.md#38-air-defense-1-heavy-combat-gpu--light-interaction-round-fps-08-4-december-2026);
+  bit-exact frozen pixel parity (`0 / 3,329,856` differing pixels, `max_delta = 0`) across
+  two arena angles plus active SSAO/Bloom/depth-reuse/depth-bounds checks on both OpenGL
+  and Vulkan, `effects_airdefense1` Vulkan Quality improved to 4.76 ms (210.0 fps, p99
+  7.00 ms) and OpenGL Quality 5.14 ms (194.5 fps), `vk_shader_header_pin.py`,
+  `renderer_vulkan_decal_compatibility.py`, `renderer_render_thread_contract.py`,
+  `renderer_vulkan_world_interaction_compatibility.py`,
+  `renderer_player_visibility.py`, `ui_retained_hud_state.py`,
+  `linux_arm64_source_portability.py`, `repository_path_portability.py`,
+  `performance_cvar_defaults.py`, and `roadmap_index_contract.py`.
+
 ## Air Defense 1 heavy combat CPU optimization (FPS-08), 4 December 2026
 
 - **Faster large-scale firefights and tighter 1% lows on Vulkan and OpenGL.**

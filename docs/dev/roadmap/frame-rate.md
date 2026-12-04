@@ -883,6 +883,27 @@ equal work), FPS-07 (one unexplained event-pump stall, not the build's) and FPS-
   decal/BSE `indexCache` skip. Frozen two-angle captures show `0 / 3,329,856` differing
   pixels (`max_delta=0`) on both OpenGL and Vulkan; `effects_airdefense1` Vulkan Quality
   p99 improved from 10.75 to 7.52 ms.
+  Air Defense 1 heavy combat GPU & light-interaction round, 4 December ([report section 38](../performance-report.md#38-air-defense-1-heavy-combat-gpu--light-interaction-round-fps-08-4-december-2026)):
+  cut GPU frame time on top of the CPU round across all six `combat_airdefense1` profiles
+  (2560x1440, RTX 4060 Laptop): Vulkan Ultra 6.89 -> 6.68 ms (149.6 fps; GPU `worldView`
+  5,910 -> 5,362 us / -9.3%, `worldLights` -215 us, `ssaoDepth` 156.5 -> 0.6 us,
+  `ssaoDraw` -143 us, `bloom` -53 us), Vulkan Quality 5.43 -> 4.93 ms (202.9 fps,
+  +37.5% over pre-round base), Vulkan Enhanced 4.14 -> 4.07 ms (245.8 fps, p99 7.21 ms),
+  OpenGL Ultra 7.27 -> 6.89 ms (145.2 fps), OpenGL Quality 5.93 -> 5.33 ms (187.8 fps,
+  +29.6% over base), and OpenGL Enhanced 4.78 -> 4.68 ms (213.6 fps). Changes: hoisted
+  projected/point shadow receiver biases, `textureSize`, and constant Poisson tap lengths
+  in Vulkan & OpenGL shadow shaders plus zero-light fragment `discard`, conservative
+  eye-space-padded hardware depth bounds on opaque zero-clamp interactions
+  (`r_interactionDepthBounds`, default `1`), Vulkan clean `_currentDepth` reuse for SSAO
+  (`r_vkReuseCurrentDepth`, default `1`) and deferred SSAO normal default
+  (`r_vkSSAODeferredNormal`, default `1`), register-lean incremental-rotation SSAO +
+  full-res resolve depth-fetch bypass + multiply-blend `ao >= 1.0` `discard`, exact
+  4-tap bilinear Bloom extract & even downsample on Vulkan and OpenGL, Vulkan interaction
+  cull/light-descriptor caching + soft-particle uniform reuse, and `R_CreateLightTris`
+  bounds early-out + stack index staging. Frozen six-capture parity (two angles + SSAO &
+  Bloom active on both OpenGL and Vulkan) verified `0 / 3,329,856` differing pixels
+  (`max_delta=0`); `effects_airdefense1` Vulkan Quality improved to 4.76 ms (210.0 fps,
+  p99 7.00 ms).
 - [x] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

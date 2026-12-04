@@ -341,6 +341,17 @@ typedef struct vkInterPass_s {
 	int					nativePBRDrawCount;
 	VkDescriptorSet		lastImageSets[ 6 ];	// sets 0-5 as last bound by VK_DrawSingleInteractionMode
 	bool				imageSetsValid;		// lastImageSets mirror live bindings on cmd
+	VkCullModeFlags		lastCullMode;
+	bool				cullModeValid;
+	unsigned int		lastLightFalloffHandle;
+	VkDescriptorSet		lastLightFalloffSet;
+	unsigned int		lastLightImageHandle;
+	VkDescriptorSet		lastLightImageSet;
+	bool				interactionDepthBoundsAllowed;
+	bool				interactionDepthBoundsActive;
+	bool				interactionDepthBoundsSet;
+	float				lightDepthMin;
+	float				lightDepthMax;
 
 	// Phase F2a/F2b shadow-map receivers
 	bool				shadowPassPrepared;	// shadow maps rendered for this view
@@ -1857,6 +1868,9 @@ static void VK_ClassicInteraction_DrawShadowRange(
 		vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
 		vkCmdSetDepthBounds( cmd, 0.0f, 1.0f );
 	}
+	interPass.cullModeValid = false;
+	interPass.interactionDepthBoundsActive = false;
+	interPass.interactionDepthBoundsSet = false;
 	vkCmdSetStencilOp( cmd, VK_STENCIL_FACE_FRONT_AND_BACK,
 		VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
 		VK_COMPARE_OP_GREATER_OR_EQUAL );
@@ -3601,8 +3615,24 @@ static void VK_DrawSingleInteractionMode( const drawInteraction_t *din,
 		}
 	}
 	sets[ 1 ] = VK_Exec_ImageDescriptor( ( nativePBR ? pbr.normalImage : din->bumpImage )->GetDeviceHandle(), true );
-	sets[ 2 ] = VK_Exec_ImageDescriptor( din->lightFalloffImage->GetDeviceHandle(), true );
-	sets[ 3 ] = VK_Exec_ImageDescriptor( din->lightImage->GetDeviceHandle(), true );
+	const unsigned int falloffHandle = din->lightFalloffImage->GetDeviceHandle();
+	if ( falloffHandle != 0 && falloffHandle == interPass.lastLightFalloffHandle
+			&& interPass.lastLightFalloffSet != VK_NULL_HANDLE ) {
+		sets[ 2 ] = interPass.lastLightFalloffSet;
+	} else {
+		sets[ 2 ] = VK_Exec_ImageDescriptor( falloffHandle, true );
+		interPass.lastLightFalloffHandle = falloffHandle;
+		interPass.lastLightFalloffSet = sets[ 2 ];
+	}
+	const unsigned int lightHandle = din->lightImage->GetDeviceHandle();
+	if ( lightHandle != 0 && lightHandle == interPass.lastLightImageHandle
+			&& interPass.lastLightImageSet != VK_NULL_HANDLE ) {
+		sets[ 3 ] = interPass.lastLightImageSet;
+	} else {
+		sets[ 3 ] = VK_Exec_ImageDescriptor( lightHandle, true );
+		interPass.lastLightImageHandle = lightHandle;
+		interPass.lastLightImageSet = sets[ 3 ];
+	}
 	sets[ 4 ] = VK_Exec_ImageDescriptor( ( nativePBR ? pbr.albedoImage : din->diffuseImage )->GetDeviceHandle(), true );
 	sets[ 5 ] = VK_Exec_ImageDescriptor( ( nativePBR ? pbrDataImage : din->specularImage )->GetDeviceHandle(), true );
 	sets[ 6 ] = VK_Exec_InteractionUniformSet();
@@ -4898,6 +4928,9 @@ static bool VK_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
 		vkCmdSetDepthBounds( cmd, 0.0f, 1.0f );
 	}
+	interPass.cullModeValid = false;
+	interPass.interactionDepthBoundsActive = false;
+	interPass.interactionDepthBoundsSet = false;
 	vkCmdSetStencilOp( cmd, VK_STENCIL_FACE_FRONT_AND_BACK, VK_STENCIL_OP_KEEP, VK_STENCIL_OP_KEEP,
 			VK_STENCIL_OP_KEEP, VK_COMPARE_OP_GREATER_OR_EQUAL );
 	if ( debugPipeline != VK_NULL_HANDLE ) {
@@ -4973,18 +5006,39 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 				interPass.viewDef, vLight, surf, interPass.rtLocalReceiver );
 	}
 
+	// Hardware depth bounds test on opaque interactions: reject pixels outside
+	// the light's conservative NDC depth range in Hi-Z before shading.
+	if ( !preparing && vkCtx.depthBoundsSupported ) {
+		const bool wantDepthBounds = interPass.interactionDepthBoundsAllowed
+			&& !surf->space->weaponDepthHack && surf->space->modelDepthHack == 0.0f;
+		if ( wantDepthBounds != interPass.interactionDepthBoundsActive ) {
+			vkCmdSetDepthBoundsTestEnable( interPass.cmd, wantDepthBounds ? VK_TRUE : VK_FALSE );
+			interPass.interactionDepthBoundsActive = wantDepthBounds;
+		}
+		if ( wantDepthBounds && !interPass.interactionDepthBoundsSet ) {
+			vkCmdSetDepthBounds( interPass.cmd, interPass.lightDepthMin, interPass.lightDepthMax );
+			interPass.interactionDepthBoundsSet = true;
+		}
+	}
+
 	// material cull with the mirror swap (GL_Cull contract)
 	if ( !preparing ) {
+		VkCullModeFlags wantCull;
 		switch ( surfaceShader->GetCullType() ) {
 			case CT_TWO_SIDED:
-				vkCmdSetCullMode( interPass.cmd, VK_CULL_MODE_NONE );
+				wantCull = VK_CULL_MODE_NONE;
 				break;
 			case CT_BACK_SIDED:
-				vkCmdSetCullMode( interPass.cmd, interPass.viewDef->isMirror ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT );
+				wantCull = interPass.viewDef->isMirror ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT;
 				break;
 			default:
-				vkCmdSetCullMode( interPass.cmd, interPass.viewDef->isMirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT );
+				wantCull = interPass.viewDef->isMirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT;
 				break;
+		}
+		if ( !interPass.cullModeValid || wantCull != interPass.lastCullMode ) {
+			vkCmdSetCullMode( interPass.cmd, wantCull );
+			interPass.lastCullMode = wantCull;
+			interPass.cullModeValid = true;
 		}
 	}
 
@@ -5225,9 +5279,24 @@ static bool VK_EnhancedMaterialChainEligible( const drawSurf_t *chain ) {
 	return true;
 }
 
-static void VK_DrawInteractionChain( const drawSurf_t *surf, bool authoredOnly = false ) {
+static void VK_DrawInteractionChain( const drawSurf_t *surf, bool authoredOnly = false, bool opaqueChain = true ) {
 	const drawSurf_t *chain = surf;
 	interPass.enhancedChain = VK_EnhancedMaterialChainEligible( chain );
+	interPass.interactionDepthBoundsAllowed = false;
+	interPass.interactionDepthBoundsSet = false;
+	if ( opaqueChain && vkCtx.depthBoundsSupported
+			&& r_useDepthBoundsTest.GetBool() && r_interactionDepthBounds.GetBool()
+			&& interPass.viewDef != NULL && !interPass.viewDef->obliqueNearPlane
+			&& backEnd.vLight != NULL
+			&& backEnd.vLight->scissorRect.zmin < backEnd.vLight->scissorRect.zmax ) {
+		const float minDepth = idMath::ClampFloat( 0.0f, 1.0f, backEnd.vLight->scissorRect.zmin - 1.0e-4f );
+		const float maxDepth = idMath::ClampFloat( minDepth, 1.0f, backEnd.vLight->scissorRect.zmax + 1.0e-4f );
+		if ( minDepth < maxDepth && ( minDepth > 0.0f || maxDepth < 1.0f ) ) {
+			interPass.lightDepthMin = minDepth;
+			interPass.lightDepthMax = maxDepth;
+			interPass.interactionDepthBoundsAllowed = true;
+		}
+	}
 	for ( ; surf ; surf = surf->nextOnLight ) {
 		const bool authored = VK_MaterialPrograms_NeedsStencil( surf->material, surf->shaderRegisters );
 		if ( authoredOnly && !authored ) { continue; }
@@ -5241,6 +5310,11 @@ static void VK_DrawInteractionChain( const drawSurf_t *surf, bool authoredOnly =
 		}
 		VK_CreateSingleDrawInteractions( surf );
 	}
+	if ( interPass.interactionDepthBoundsActive && vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( interPass.cmd, VK_FALSE );
+		interPass.interactionDepthBoundsActive = false;
+	}
+	interPass.interactionDepthBoundsAllowed = false;
 }
 
 static void VK_DrawAuthoredStencilReceivers( const viewLight_t *light, const drawSurf_t *chain,
@@ -5276,7 +5350,7 @@ static void VK_DrawAuthoredStencilReceivers( const viewLight_t *light, const dra
 	vkCmdSetDepthCompareOp( cmd, translucent ? VK_COMPARE_OP_LESS_OR_EQUAL : VK_COMPARE_OP_EQUAL );
 	// A shadow volume may have changed the current space and vertex streams.
 	interPass.currentSpace = NULL;
-	VK_DrawInteractionChain( chain, true );
+	VK_DrawInteractionChain( chain, true, !translucent );
 	vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 	if ( r_shadowMapReport.GetInteger() >= 2 ) {
 		common->Printf( "Vulkan: authored lighting stencil receivers light=%d type=%s ownership=%s complete=%d\n",
@@ -5622,7 +5696,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			VK_DrawInteractionChain( vLight->globalInteractions );
 			if ( !r_skipTranslucent.GetBool() && vLight->translucentInteractions != NULL ) {
 				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
-				VK_DrawInteractionChain( vLight->translucentInteractions );
+				VK_DrawInteractionChain( vLight->translucentInteractions, false, false );
 			}
 			if ( interPass.authoredStencilChains != 0 ) {
 				const bool rtStencilReady = activeTargetHasStencil && interPass.pipelineStencilShadow != VK_NULL_HANDLE;
@@ -6094,7 +6168,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			// GLS_DEPTHFUNC_LESS maps to glDepthFunc(GL_LEQUAL)
 			vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_LESS_OR_EQUAL );
 			if ( drawTranslucentReceiver ) {
-				VK_DrawInteractionChain( vLight->translucentInteractions );
+				VK_DrawInteractionChain( vLight->translucentInteractions, false, false );
 			}
 		}
 
@@ -6123,6 +6197,11 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		if ( anyStencilFallback ) {
 			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 		}
+	}
+
+	if ( vkCtx.depthBoundsSupported ) {
+		vkCmdSetDepthBoundsTestEnable( cmd, VK_FALSE );
+		vkCmdSetDepthBounds( cmd, 0.0f, 1.0f );
 	}
 
 	// restore the depth-range baseline for the ambient walks
