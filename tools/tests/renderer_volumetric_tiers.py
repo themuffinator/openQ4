@@ -53,10 +53,11 @@ SCENES = {
 
 LEAF = {"r_rendererFroxelVolumetrics": "1"}
 DEFAULTS = {"r_rendererFroxelVolumetrics": "0", "r_volumetricResolution": "2", "r_froxelVolumetricSlices": "12",
-            "r_volumetricMaxLights": "32", "r_volumetricIntensity": "12", "r_volumetricSunIntensity": "0.08",
-            "r_froxelVolumetricDensity": "0.00012", "r_volumetricAnisotropy": "0.35",
-            "r_volumetricStencilLights": "0", "r_volumetricDebug": "0", "r_volumetricLightLimit": "0.35",
-            "r_volumetricFillLimit": "0.08", "r_volumetricFogVolumes": "1", "r_volumetricFogIntensity": "1"}
+            "r_volumetricMaxLights": "32", "r_volumetricIntensity": "24", "r_volumetricSunIntensity": "0.24",
+            "r_froxelVolumetricDensity": "0.00006", "r_volumetricAnisotropy": "0.52",
+            "r_volumetricStencilLights": "0", "r_volumetricDebug": "0", "r_volumetricLightLimit": "0.25",
+            "r_volumetricFillLimit": "0.02", "r_volumetricTotalLimit": "0.35",
+            "r_volumetricFogVolumes": "1", "r_volumetricFogIntensity": "1"}
 
 TIERS = (
     ("half-8", {"r_volumetricResolution": "2", "r_froxelVolumetricSlices": "8"}),
@@ -73,7 +74,7 @@ SAMPLES = 9
 CANDIDATES = (
     ("default", {}),
     # no bound on one light's haze: the look before the limit existed
-    ("no light limit", {"r_volumetricLightLimit": "0", "r_volumetricFillLimit": "0"}),
+    ("no light limit", {"r_volumetricLightLimit": "0", "r_volumetricFillLimit": "0", "r_volumetricTotalLimit": "0"}),
     ("light limit 0.2", {"r_volumetricLightLimit": "0.2"}),
     ("light limit 0.7", {"r_volumetricLightLimit": "0.7"}),
     ("fill limit 0.04", {"r_volumetricFillLimit": "0.04"}),

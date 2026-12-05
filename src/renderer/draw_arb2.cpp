@@ -2569,6 +2569,7 @@ typedef enum {
 	SHADOWMAP_GLOBAL_MAPPED_POINT
 } shadowMapGlobalMapped_t;
 static shadowMapGlobalMapped_t			g_shadowMapGlobalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
+static shadowMapGlobalMapped_t			g_shadowMapLocalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
 static bool						g_shadowMapGlobalPassHybrid = false;
 // The mapped receivers about to be drawn are tested against the stencil of
 // the light's supplement volumes (RB_ShadowMapPrepareMappedReceiverStencil).
@@ -3905,6 +3906,7 @@ bool RB_ShadowMapPrepareCacheView( const viewDef_t *viewDef ) {
 	g_projectedTranslucentShadowPassReady = false;
 	g_pointTranslucentShadowPassReady = false;
 	g_shadowMapGlobalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
+	g_shadowMapLocalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
 	g_shadowMapGlobalPassHybrid = false;
 	g_shadowMapDeferredGlobalReportPending = false;
 	g_shadowMapCacheRenderWorld = renderWorld;
@@ -7133,6 +7135,7 @@ static void RB_PointShadowMapSyncColorCubes( void ) {
 		g_pointShadowMapDepthImage = NULL;
 		g_pointShadowMapRenderTexture = NULL;
 		g_shadowMapGlobalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
+		g_shadowMapLocalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
 	}
 	g_pointShadowMapCubesHaveColor = wantColor;
 	g_pointShadowMapCubesColorGeneration = tr.videoRestartCount;
@@ -7637,6 +7640,12 @@ static void RB_ShadowMapPassReport( const viewLight_t *vLight, shadowMapPassKind
 			g_shadowMapGlobalPassMapped = pointLight ? SHADOWMAP_GLOBAL_MAPPED_POINT : SHADOWMAP_GLOBAL_MAPPED_PROJECTED;
 		} else {
 			g_shadowMapGlobalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
+		}
+	} else if ( passKind == SHADOWMAP_PASS_LOCAL ) {
+		if ( result == SHADOWMAP_PASS_RESULT_MAPPED || result == SHADOWMAP_PASS_RESULT_CACHE_REUSE ) {
+			g_shadowMapLocalPassMapped = pointLight ? SHADOWMAP_GLOBAL_MAPPED_POINT : SHADOWMAP_GLOBAL_MAPPED_PROJECTED;
+		} else {
+			g_shadowMapLocalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
 		}
 	}
 	if ( idMath::ClampInt( 0, 2, r_shadowMapReport.GetInteger() ) < 2 || !g_shadowMapReportThisFrame ) {
@@ -17747,9 +17756,12 @@ space, for the volumetric march. Valid right after that pass, while its
 state and textures are current; false when it mapped nothing.
 ==================
 */
-static bool RB_ShadowMapVolumetricParams( const viewLight_t *vLight, volumetricShadowParams_t &params ) {
+static bool RB_ShadowMapVolumetricParams( const viewLight_t *vLight, bool allowLocalFallback, volumetricShadowParams_t &params ) {
 	memset( &params, 0, sizeof( params ) );
-	if ( g_shadowMapGlobalPassMapped == SHADOWMAP_GLOBAL_MAPPED_POINT ) {
+	const shadowMapGlobalMapped_t mappedState = g_shadowMapGlobalPassMapped != SHADOWMAP_GLOBAL_MAPPED_NONE
+		? g_shadowMapGlobalPassMapped
+		: ( allowLocalFallback ? g_shadowMapLocalPassMapped : SHADOWMAP_GLOBAL_MAPPED_NONE );
+	if ( mappedState == SHADOWMAP_GLOBAL_MAPPED_POINT ) {
 		const bool depthCube = RB_PointShadowMapDepthCompareEnabled() && g_pointShadowMapDepthImage != NULL;
 		params.image = depthCube ? g_pointShadowMapDepthImage : g_pointShadowMapColorImage;
 		if ( params.image == NULL ) {
@@ -17769,7 +17781,7 @@ static bool RB_ShadowMapVolumetricParams( const viewLight_t *vLight, volumetricS
 		params.pointDepthMode = depthCube ? 1.0f : RB_PointShadowMapDepthModeValue();
 		return true;
 	}
-	if ( g_shadowMapGlobalPassMapped != SHADOWMAP_GLOBAL_MAPPED_PROJECTED
+	if ( mappedState != SHADOWMAP_GLOBAL_MAPPED_PROJECTED
 			|| !g_projectedShadowMapState.valid || g_shadowMapDepthImage == NULL || g_shadowMapRenderTexture == NULL ) {
 		return false;
 	}
@@ -17976,6 +17988,7 @@ void RB_ARB2_DrawInteractions( void ) {
 			glStencilFunc( GL_ALWAYS, 128, 255 );
 			g_shadowMapScratchLocalLight = NULL;
 			g_shadowMapGlobalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
+			g_shadowMapLocalPassMapped = SHADOWMAP_GLOBAL_MAPPED_NONE;
 			g_shadowMapGlobalPassHybrid = false;
 			g_shadowMapDeferredGlobalReportPending = false;
 			bool deferGlobalReceiverDraw = false;
@@ -18006,14 +18019,18 @@ void RB_ARB2_DrawInteractions( void ) {
 					vLight->localShadows, vLight->globalInteractions );
 			}
 
-			// REN-09: scatter through the map the GLOBAL receivers just used.
-			// A light with nothing that casts is unshadowed, not unmapped.
+			// REN-09: scatter through the map the GLOBAL receivers just used
+			// (or the LOCAL map when the light had no global receivers, matching
+			// Vulkan). Parity with Vulkan on stencil fallback too.
 			{
 				volumetricShadowParams_t volumetricShadow;
-				const bool mapped = RB_ShadowMapVolumetricParams( vLight, volumetricShadow );
-				const bool hasCasters = vLight->globalShadows != NULL || vLight->localShadows != NULL
-					|| vLight->shadowMapCasterCount > 0;
-				RB_Volumetric_GL_InjectLight( vLight, mapped ? &volumetricShadow : NULL, false, !mapped && hasCasters );
+				const bool allowLocalFallback = globalReceiverInteractions == NULL;
+				const bool mapped = RB_ShadowMapVolumetricParams( vLight, allowLocalFallback, volumetricShadow );
+				const bool stencilShadowed = !mapped && r_shadows.GetBool()
+					&& ( vLight->globalShadows != NULL || vLight->localShadows != NULL );
+				const bool mapExpected = !mapped && !stencilShadowed && r_shadows.GetBool()
+					&& vLight->lightShader->LightCastsShadows() && vLight->shadowMapCasterCount > 0;
+				RB_Volumetric_GL_InjectLight( vLight, mapped ? &volumetricShadow : NULL, stencilShadowed, mapExpected );
 			}
 
 			if ( !r_skipTranslucent.GetBool() ) {

@@ -4488,22 +4488,33 @@ int VK_Exec_ShadowUniformAlloc( const void *data, int bytes );
 VkPipeline VK_Exec_VolumetricShadowPipeline( bool pointLight, VkShaderModule vertModule,
 	VkShaderModule fragModule );
 
-// shaders/volumetric_inject.glsl VolumetricBlock (set 6). It fills the
-// 256-byte slice, so the fog volume of a fog pass rides in spare components.
+// Shared 128-byte push constant block of the interaction/shadow layouts.
+typedef struct vkVolumetricPush_s {
+	float	fogProjS[ 4 ];
+	float	fogProjT[ 4 ];
+	float	fogProjQ[ 4 ];
+	float	fogFalloffS[ 4 ];
+	float	fogPlane[ 4 ];
+	float	fogEdgeFade[ 4 ];
+	float	flags[ 4 ];			// x: fogExtinction, y: stageHasMatrix
+	float	pad0[ 4 ];
+} vkVolumetricPush_t;
+
+// shaders/volumetric_inject.glsl VolumetricBlock (set 6).
 typedef struct vkVolumetricBlock_s {
 	float	clipToWorld[ 16 ];
 	float	eye[ 4 ];			// w: light limit
 	float	forward[ 4 ];		// w: steps + march offset
-	float	targetInfo[ 4 ];	// xy: divisor / scene size, zw: fog min xy
-	float	params0[ 4 ];		// y: in a fog pass the fog's extinction
-	float	lightOrigin[ 4 ];	// w: fog min z
+	float	targetInfo[ 4 ];	// xy: 1 / scene size, z: divisor, w: 0
+	float	params0[ 4 ];		// extinction, scattering (or fog extinction), anisotropy, max distance
+	float	lightOrigin[ 4 ];	// xyz origin (or unit dir if parallel), w: 1 local / 0 parallel
 	float	projS[ 4 ];
 	float	projT[ 4 ];
 	float	projQ[ 4 ];
 	float	falloffS[ 4 ];
-	float	lightColor[ 4 ];	// w: fog max x
-	float	boundsMin[ 4 ];		// w: fog max y
-	float	boundsMax[ 4 ];		// w: fog max z
+	float	lightColor[ 4 ];
+	float	boundsMin[ 4 ];
+	float	boundsMax[ 4 ];
 } vkVolumetricBlock_t;
 
 // VolumetricShadowBlock (set 7, binding 1)
@@ -4522,15 +4533,17 @@ typedef struct vkVolumetricShadowBlock_s {
 
 // volumetric_composite.frag VolumetricCompositeBlock (set 6)
 typedef struct vkVolumetricCompositeBlock_s {
-	float	clipToWorld[ 16 ];
-	float	eye[ 4 ];
+	float	depthRow[ 4 ];
+	float	rayScale[ 4 ];
 	float	sceneInfo[ 4 ];
 	float	params0[ 4 ];
-	float	params1[ 4 ];
+	float	params1[ 4 ];		// x: hasScatter, y: totalLimit, z: debug/additive, w: divisor
 } vkVolumetricCompositeBlock_t;
 
+static_assert( sizeof( vkVolumetricPush_t ) == 128, "volumetric push block must match the 128-byte push range" );
 static_assert( sizeof( vkVolumetricBlock_t ) <= 256, "the volumetric block must fit the set-6 slice" );
 static_assert( sizeof( vkVolumetricShadowBlock_t ) <= 512, "the volumetric shadow block must fit the set-7 slice" );
+static_assert( sizeof( vkVolumetricCompositeBlock_t ) <= 256, "the volumetric composite block must fit the set-6 slice" );
 
 enum {
 	VK_VOLUMETRIC_MODULE_UNSHADOWED,
@@ -4578,6 +4591,8 @@ typedef struct vkVolumetricState_s {
 	float				clipToWorld[ 16 ];
 	float				eye[ 4 ];
 	float				forward[ 4 ];
+	float				depthRow[ 4 ];
+	float				rayScale[ 4 ];
 } vkVolumetricState_t;
 
 static vkVolumetricState_t vkVolumetric;
@@ -4660,9 +4675,9 @@ static void VK_Post_VolumetricClear( void ) {
 	VK_Exec_ClearRenderTarget( true, false, 1.0f, black );
 }
 
-static const char *VK_Post_VolumetricDecline( const viewDef_t *viewDef, bool classicLights ) {
-	if ( !classicLights ) {
-		return "shared-interaction-stream";
+static const char *VK_Post_VolumetricDecline( const viewDef_t *viewDef, const char *externalDecline ) {
+	if ( externalDecline != NULL && externalDecline[ 0 ] != '\0' ) {
+		return externalDecline;
 	}
 	if ( r_skipPostProcess.GetBool() ) {
 		return "post-process-skipped";
@@ -4749,11 +4764,29 @@ static bool VK_Post_VolumetricShadow( const viewLight_t *vLight, volumetricShado
 	return true;
 }
 
+typedef struct vkVolumetricCandidate_s {
+	const viewLight_t *			vLight;
+	volumetricLightRecord_t		record;
+	volumetricShadowKind_t		kind;
+	volumetricLightOutcome_t	outcome;
+	VkDescriptorSet				shadowSet;
+	vkVolumetricShadowBlock_t	shadowBlock;
+	int							shadowOffset;
+	float						priority;
+	bool						hazeDrawn;
+	bool						fogDrawn;
+} vkVolumetricCandidate_t;
+
+static const int VK_MAX_VOLUMETRIC_CANDIDATES = 256;
+static vkVolumetricCandidate_t vkVolumetricCandidates[ VK_MAX_VOLUMETRIC_CANDIDATES ];
+static int vkVolumetricOrder[ VK_MAX_VOLUMETRIC_CANDIDATES ];
+
 // fog NULL: the haze, into the scattering target. Otherwise the overlap of the
 // light and that fog volume, into the fog scattering target.
-static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volumetricLightRecord_t &record,
+static bool VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volumetricLightRecord_t &record,
 		volumetricShadowKind_t kind, VkDescriptorSet shadowSet, const vkVolumetricShadowBlock_t &shadowBlock,
-		const volumetricFogVolume_t *fog ) {
+		int &shadowOffset, const volumetricFogVolume_t *fog, VkDescriptorSet depthSet,
+		VkPipeline &boundPipeline, bool &stateInitialized ) {
 	vkVolumetricState_t &state = vkVolumetric;
 	int lightScissor[ 4 ] = { vLight->scissorRect.x1, vLight->scissorRect.y1,
 		vLight->scissorRect.x2, vLight->scissorRect.y2 };
@@ -4764,7 +4797,7 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 	if ( fog != NULL ) {
 		int scissor[ 4 ];
 		if ( !R_Volumetric_FogPass( state.settings, record, lightScissor, *fog, boundsMin, boundsMax, scissor, colorScale ) ) {
-			return;
+			return false;
 		}
 		memcpy( lightScissor, scissor, sizeof( lightScissor ) );
 	}
@@ -4777,26 +4810,31 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 			? VK_Exec_PostPipeline( VK_POST_VOLUMETRIC_INJECT, vkPost.fullscreenVert, fragModule,
 				GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE )
 			: VK_Exec_VolumetricShadowPipeline( kind == VOLUMETRIC_SHADOW_POINT, vkPost.fullscreenVert, fragModule ) );
-	const VkDescriptorSet depthSet = VK_Post_Descriptor( state.depth[ state.slot ] );
 	const VkDescriptorSet falloffSet = VK_Post_Descriptor( record.falloffImage );
 	if ( cmd == VK_NULL_HANDLE || pipeline == VK_NULL_HANDLE
 			|| depthSet == VK_NULL_HANDLE || falloffSet == VK_NULL_HANDLE ) {
-		return;
+		return false;
 	}
-	const int shadowOffset = kind != VOLUMETRIC_SHADOW_NONE
-		? VK_Exec_ShadowUniformAlloc( &shadowBlock, sizeof( shadowBlock ) ) : 0;
-	if ( shadowOffset < 0 ) {
-		return;
+	if ( kind != VOLUMETRIC_SHADOW_NONE && shadowOffset < 0 ) {
+		shadowOffset = VK_Exec_ShadowUniformAlloc( &shadowBlock, sizeof( shadowBlock ) );
+		if ( shadowOffset < 0 ) {
+			return false;
+		}
 	}
 
-	// The whole target with a positive viewport: rows run bottom-up like the
-	// depth capture, so the light's scissor keeps OpenGL's lower origin.
-	VkViewport viewport;
-	memset( &viewport, 0, sizeof( viewport ) );
-	viewport.width = (float)state.targetWidth;
-	viewport.height = (float)state.targetHeight;
-	viewport.maxDepth = 1.0f;
 	const int divisor = state.settings.resolutionDivisor;
+	if ( !stateInitialized ) {
+		// The whole target with a positive viewport: rows run bottom-up like the
+		// depth capture, so the light's scissor keeps OpenGL's lower origin.
+		VkViewport viewport;
+		memset( &viewport, 0, sizeof( viewport ) );
+		viewport.width = (float)state.targetWidth;
+		viewport.height = (float)state.targetHeight;
+		viewport.maxDepth = 1.0f;
+		vkCmdSetViewport( cmd, 0, 1, &viewport );
+		VK_Post_ResetDrawState( cmd );
+		stateInitialized = true;
+	}
 	const int x1 = idMath::ClampInt( 0, state.targetWidth - 1, lightScissor[ 0 ] / divisor );
 	const int y1 = idMath::ClampInt( 0, state.targetHeight - 1, lightScissor[ 1 ] / divisor );
 	const int x2 = idMath::ClampInt( 0, state.targetWidth - 1, ( lightScissor[ 2 ] + divisor - 1 ) / divisor );
@@ -4806,16 +4844,31 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 	scissor.offset.y = y1;
 	scissor.extent.width = (uint32_t)Max( 1, x2 - x1 + 1 );
 	scissor.extent.height = (uint32_t)Max( 1, y2 - y1 + 1 );
-	vkCmdSetViewport( cmd, 0, 1, &viewport );
 	vkCmdSetScissor( cmd, 0, 1, &scissor );
-	VK_Post_ResetDrawState( cmd );
-	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
+	if ( pipeline != boundPipeline ) {
+		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline );
+		boundPipeline = pipeline;
+	}
 	const VkPipelineLayout layout = kind == VOLUMETRIC_SHADOW_NONE
 		? VK_Exec_InteractionPipelineLayout() : VK_Exec_ShadowInteractionPipelineLayout();
 
 	float params0[ 4 ], params1[ 4 ], params2[ 4 ];
 	R_Volumetric_PackViewParams( state.settings, params0, params1 );
 	R_Volumetric_PackMediumParams( state.settings, record, fog, params0, params2 );
+
+	vkVolumetricPush_t push;
+	memset( &push, 0, sizeof( push ) );
+	if ( fog != NULL ) {
+		memcpy( push.fogProjS, fog->projectS, sizeof( push.fogProjS ) );
+		memcpy( push.fogProjT, fog->projectT, sizeof( push.fogProjT ) );
+		memcpy( push.fogProjQ, fog->projectQ, sizeof( push.fogProjQ ) );
+		memcpy( push.fogFalloffS, fog->falloff, sizeof( push.fogFalloffS ) );
+		memcpy( push.fogPlane, fog->fogPlane, sizeof( push.fogPlane ) );
+		memcpy( push.fogEdgeFade, fog->edgeFadeInv, sizeof( push.fogEdgeFade ) );
+		push.flags[ 0 ] = fog->extinction;
+	}
+
+	bool drewAny = false;
 	for ( int i = 0; i < record.stageCount; i++ ) {
 		const volumetricLightStage_t &stage = record.stages[ i ];
 		const VkDescriptorSet projectionSet = stage.image != NULL
@@ -4831,8 +4884,9 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 		memcpy( block.forward, state.forward, sizeof( block.forward ) );
 		// whole steps plus an offset below one
 		block.forward[ 3 ] = params1[ 0 ] + params1[ 1 ];
-		block.targetInfo[ 0 ] = (float)divisor / (float)state.sceneWidth;
-		block.targetInfo[ 1 ] = (float)divisor / (float)state.sceneHeight;
+		block.targetInfo[ 0 ] = 1.0f / (float)state.sceneWidth;
+		block.targetInfo[ 1 ] = 1.0f / (float)state.sceneHeight;
+		block.targetInfo[ 2 ] = (float)divisor;
 		memcpy( block.params0, params0, sizeof( block.params0 ) );
 		memcpy( block.lightOrigin, record.origin, sizeof( block.lightOrigin ) );
 		memcpy( block.projS, stage.projectS, sizeof( block.projS ) );
@@ -4844,21 +4898,13 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 			block.boundsMin[ c ] = boundsMin[ c ];
 			block.boundsMax[ c ] = boundsMax[ c ];
 		}
-		if ( fog != NULL ) {
-			block.targetInfo[ 2 ] = fog->boundsMin[ 0 ];
-			block.targetInfo[ 3 ] = fog->boundsMin[ 1 ];
-			block.lightOrigin[ 3 ] = fog->boundsMin[ 2 ];
-			block.lightColor[ 3 ] = fog->boundsMax[ 0 ];
-			block.boundsMin[ 3 ] = fog->boundsMax[ 1 ];
-			block.boundsMax[ 3 ] = fog->boundsMax[ 2 ];
-		} else {
-			// equal min and max x: a haze pass
-			block.lightOrigin[ 3 ] = 0.0f;
-		}
 		const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 		if ( uniformOffset < 0 ) {
 			continue;
 		}
+		push.flags[ 1 ] = stage.hasMatrix ? 1.0f : 0.0f;
+		vkCmdPushConstants( cmd, layout, VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
+			0, sizeof( push ), &push );
 		const VkDescriptorSet imageSets[ 3 ] = { depthSet, projectionSet, falloffSet };
 		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 3, imageSets, 0, NULL );
 		const VkDescriptorSet uniformSet = VK_Exec_InteractionUniformSet();
@@ -4872,17 +4918,20 @@ static void VK_Post_VolumetricDrawLight( const viewLight_t *vLight, const volume
 			vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 6, 2, sets, 2, dynamicOffsets );
 		}
 		vkCmdDraw( cmd, 3, 1, 0, 0 );
+		drewAny = true;
 		if ( fog != NULL ) {
 			state.stats.fogPasses++;
 		} else {
 			state.stats.passes++;
 		}
 	}
-	VK_Exec_MarkColorOrigin( false );
+	if ( drewAny ) {
+		VK_Exec_MarkColorOrigin( false );
+	}
+	return drewAny;
 }
 
-// The shadow state and policy of one light of the view, as both loops of
-// VK_PostProcess_DrawVolumetricLights need it.
+// The shadow state and policy of one light of the view.
 static volumetricLightOutcome_t VK_Post_VolumetricLightOutcome( const viewDef_t *viewDef, const viewLight_t *vLight,
 		const volumetricLightRecord_t &record, int budgetUsed, volumetricShadowKind_t &kind,
 		VkDescriptorSet &shadowSet, vkVolumetricShadowBlock_t &shadowBlock ) {
@@ -4909,11 +4958,11 @@ static volumetricLightOutcome_t VK_Post_VolumetricLightOutcome( const viewDef_t 
 VK_PostProcess_DrawVolumetricLights
 
 Right after the view's light pass, inside the open main rendering scope.
-classicLights is false when the shared interaction stream drew the lights.
-The active target is restored.
+externalDecline is non-NULL when another pass owns the view's lights
+(shared interaction stream or path-traced view). The active target is restored.
 ====================
 */
-void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classicLights ) {
+void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, const char *externalDecline ) {
 	vkVolumetricState_t &state = vkVolumetric;
 	state.view = viewDef;
 	state.began = true;
@@ -4924,13 +4973,14 @@ void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classic
 	state.fogCount = 0;
 	state.budgetUsed = 0;
 	R_Volumetric_BuildViewSettings( viewDef,
-		R_Volumetric_Requested() && viewDef != NULL ? VK_Post_VolumetricDecline( viewDef, classicLights ) : NULL,
+		R_Volumetric_Requested() && viewDef != NULL ? VK_Post_VolumetricDecline( viewDef, externalDecline ) : NULL,
 		state.settings );
 	R_Volumetric_BeginViewStats( state.stats, state.settings, viewDef );
 	if ( !state.settings.active ) {
 		return;
 	}
-	if ( !R_Volumetric_ViewTransforms( viewDef, state.clipToWorld, state.eye, state.forward ) ) {
+	if ( !R_Volumetric_ViewTransforms( viewDef, state.clipToWorld, state.eye, state.forward,
+			state.depthRow, state.rayScale ) ) {
 		state.settings.active = false;
 		state.settings.declineReason = "singular-projection";
 		state.stats.declineReason = state.settings.declineReason;
@@ -4945,14 +4995,10 @@ void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classic
 	state.fogCount = R_Volumetric_CollectFogVolumes( viewDef, state.settings, state.fog, state.stats.fogVolumesDark );
 	state.stats.fogVolumes = state.fogCount;
 
-	idRenderTexture *sceneTarget = VK_Exec_ActiveRenderTexture();
-	const int sceneFace = VK_Exec_ActiveCubeFace();
-	bool onTarget = false;
-	bool failed = false;
-	// the lights that scattered, for the fog volumes after them
-	static const int MAX_FOG_LIGHTS = 256;
-	static const viewLight_t *scattered[ MAX_FOG_LIGHTS ];
-	int scatteredCount = 0;
+	// First pass (CPU): build records and classify every eligible interaction light
+	// so r_volumetricMaxLights selects the highest-priority lights (shadow-mapped
+	// hero lights and sunlight ahead of distant fill lights).
+	int candidateCount = 0;
 	for ( const viewLight_t *vLight = viewDef->viewLights; vLight != NULL; vLight = vLight->next ) {
 		if ( vLight->lightShader == NULL || vLight->lightShader->IsFogLight() || vLight->lightShader->IsBlendLight() ) {
 			continue;
@@ -4964,91 +5010,148 @@ void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classic
 		if ( vLight->scissorRect.IsEmpty() ) {
 			continue;
 		}
-		volumetricLightRecord_t record;
+		if ( candidateCount >= VK_MAX_VOLUMETRIC_CANDIDATES ) {
+			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_BUDGET );
+			continue;
+		}
+		vkVolumetricCandidate_t &cand = vkVolumetricCandidates[ candidateCount ];
 		// The Vulkan scene applies no overbright scale after the interactions.
-		if ( !R_Volumetric_BuildLightRecord( vLight, backEnd.lightScale, 1.0f, record ) ) {
+		if ( !R_Volumetric_BuildLightRecord( vLight, backEnd.lightScale, 1.0f, cand.record ) ) {
 			if ( !vLight->lightShader->IsAmbientLight() ) {
 				R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_NO_STAGE );
 			}
 			continue;
 		}
-		volumetricShadowKind_t kind;
-		VkDescriptorSet shadowSet;
-		vkVolumetricShadowBlock_t shadowBlock;
-		const volumetricLightOutcome_t outcome = VK_Post_VolumetricLightOutcome( viewDef, vLight, record,
-			state.budgetUsed, kind, shadowSet, shadowBlock );
+		// Classify without budget cap first; budget admission sorts by priority below.
+		const volumetricLightOutcome_t outcome = VK_Post_VolumetricLightOutcome( viewDef, vLight, cand.record,
+			0, cand.kind, cand.shadowSet, cand.shadowBlock );
 		if ( !R_Volumetric_OutcomeScatters( outcome ) ) {
 			R_Volumetric_CountOutcome( state.stats, outcome );
 			continue;
 		}
-		if ( failed ) {
-			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
-			continue;
-		}
-		if ( !onTarget ) {
-			// The depth comes from the scene target, before switching away.
-			if ( !VK_Post_VolumetricDepth( viewDef ) || !VK_Post_VolumetricTarget()
-					|| !VK_Exec_SetRenderTarget( state.scatterTarget[ state.slot ], 0, false ) ) {
-				failed = true;
-				R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
-				continue;
+		cand.vLight = vLight;
+		cand.outcome = outcome;
+		cand.shadowOffset = -1;
+		cand.priority = R_Volumetric_LightPriority( viewDef, vLight, cand.record,
+			outcome == VOLUMETRIC_LIGHT_SHADOW_MAPPED ? VOLUMETRIC_SHADOW_PROJECTED : VOLUMETRIC_SHADOW_NONE );
+		cand.hazeDrawn = false;
+		cand.fogDrawn = false;
+		vkVolumetricOrder[ candidateCount ] = candidateCount;
+		candidateCount++;
+	}
+
+	int admittedCount = candidateCount;
+	if ( state.settings.maxLights > 0 && candidateCount > state.settings.maxLights ) {
+		// Insertion sort indices by descending priority (candidateCount <= 256).
+		for ( int i = 1; i < candidateCount; i++ ) {
+			const int key = vkVolumetricOrder[ i ];
+			const float keyPriority = vkVolumetricCandidates[ key ].priority;
+			int j = i - 1;
+			while ( j >= 0 && vkVolumetricCandidates[ vkVolumetricOrder[ j ] ].priority < keyPriority ) {
+				vkVolumetricOrder[ j + 1 ] = vkVolumetricOrder[ j ];
+				j--;
 			}
-			onTarget = true;
-			VK_Post_VolumetricClear();
-			state.targetCleared = true;
+			vkVolumetricOrder[ j + 1 ] = key;
 		}
-		const int passes = state.stats.passes;
-		VK_Post_VolumetricDrawLight( vLight, record, kind, shadowSet, shadowBlock, NULL );
-		if ( state.stats.passes > passes ) {
-			state.budgetUsed++;
-			R_Volumetric_CountScattered( state.stats, outcome, record );
-			if ( scatteredCount < MAX_FOG_LIGHTS ) {
-				scattered[ scatteredCount++ ] = vLight;
-			}
-		} else {
-			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
+		admittedCount = state.settings.maxLights;
+		for ( int i = admittedCount; i < candidateCount; i++ ) {
+			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_BUDGET );
 		}
 	}
-	// The same lights, stages and shadow maps through each fog volume they
-	// reach, into the fog scattering target.
-	if ( state.fogCount > 0 && !failed ) {
-		for ( int i = 0; i < scatteredCount; i++ ) {
-			const viewLight_t *vLight = scattered[ i ];
-			volumetricLightRecord_t record;
-			if ( !R_Volumetric_BuildLightRecord( vLight, backEnd.lightScale, 1.0f, record ) ) {
+
+	idRenderTexture *sceneTarget = VK_Exec_ActiveRenderTexture();
+	const int sceneFace = VK_Exec_ActiveCubeFace();
+	bool onTarget = false;
+	bool failed = false;
+	VkDescriptorSet depthSet = VK_NULL_HANDLE;
+
+	// Loop 1: ambient haze passes into the scattering target.
+	// Skipped completely when r_volumetricIntensity == 0 (settings.scattering <= 0).
+	if ( state.settings.scattering > 0.0f && admittedCount > 0 ) {
+		VkPipeline boundPipeline = VK_NULL_HANDLE;
+		bool stateInitialized = false;
+		for ( int idx = 0; idx < admittedCount; idx++ ) {
+			vkVolumetricCandidate_t &cand = vkVolumetricCandidates[ vkVolumetricOrder[ idx ] ];
+			if ( cand.record.hazeScale <= 0.0f ) {
 				continue;
 			}
-			volumetricShadowKind_t kind;
-			VkDescriptorSet shadowSet;
-			vkVolumetricShadowBlock_t shadowBlock;
-			// the budget is spent: classify as the first of the view
-			if ( !R_Volumetric_OutcomeScatters( VK_Post_VolumetricLightOutcome( viewDef, vLight, record, 0,
-					kind, shadowSet, shadowBlock ) ) ) {
-				continue;
+			if ( failed ) {
+				break;
 			}
-			const int lightScissor[ 4 ] = { vLight->scissorRect.x1, vLight->scissorRect.y1,
-				vLight->scissorRect.x2, vLight->scissorRect.y2 };
+			if ( !onTarget ) {
+				// The depth comes from the scene target, before switching away.
+				if ( !VK_Post_VolumetricDepth( viewDef ) || !VK_Post_VolumetricTarget()
+						|| !VK_Exec_SetRenderTarget( state.scatterTarget[ state.slot ], 0, false ) ) {
+					failed = true;
+					break;
+				}
+				depthSet = VK_Post_Descriptor( state.depth[ state.slot ] );
+				onTarget = true;
+				VK_Post_VolumetricClear();
+				state.targetCleared = true;
+			}
+			cand.hazeDrawn = VK_Post_VolumetricDrawLight( cand.vLight, cand.record, cand.kind,
+				cand.shadowSet, cand.shadowBlock, cand.shadowOffset, NULL, depthSet,
+				boundPipeline, stateInitialized );
+		}
+	}
+
+	// Loop 2: fog volume passes into the fog scattering target, reusing the
+	// already-built light records and shadow uniform allocations from Loop 1.
+	if ( state.fogCount > 0 && !failed && admittedCount > 0 ) {
+		VkPipeline boundPipeline = VK_NULL_HANDLE;
+		bool stateInitialized = false;
+		for ( int idx = 0; idx < admittedCount && !failed; idx++ ) {
+			vkVolumetricCandidate_t &cand = vkVolumetricCandidates[ vkVolumetricOrder[ idx ] ];
+			const int lightScissor[ 4 ] = { cand.vLight->scissorRect.x1, cand.vLight->scissorRect.y1,
+				cand.vLight->scissorRect.x2, cand.vLight->scissorRect.y2 };
 			for ( int f = 0; f < state.fogCount && !failed; f++ ) {
 				float boundsMin[ 4 ], boundsMax[ 4 ], colorScale[ 4 ];
 				int scissor[ 4 ];
-				if ( !R_Volumetric_FogPass( state.settings, record, lightScissor, state.fog[ f ], boundsMin, boundsMax,
-						scissor, colorScale ) ) {
+				if ( !R_Volumetric_FogPass( state.settings, cand.record, lightScissor, state.fog[ f ],
+						boundsMin, boundsMax, scissor, colorScale ) ) {
 					continue;
 				}
 				if ( !state.fogTargetCleared ) {
+					// Capture depth while still on the scene target if haze was skipped.
+					if ( !state.depthCopied && !VK_Post_VolumetricDepth( viewDef ) ) {
+						failed = true;
+						break;
+					}
 					if ( !VK_Post_VolumetricFogTarget()
 							|| !VK_Exec_SetRenderTarget( state.fogTarget[ state.slot ], 0, false ) ) {
 						failed = true;
 						break;
 					}
+					depthSet = VK_Post_Descriptor( state.depth[ state.slot ] );
 					onTarget = true;
 					VK_Post_VolumetricClear();
 					state.fogTargetCleared = true;
+					boundPipeline = VK_NULL_HANDLE;
+					stateInitialized = false;
 				}
-				VK_Post_VolumetricDrawLight( vLight, record, kind, shadowSet, shadowBlock, &state.fog[ f ] );
+				if ( VK_Post_VolumetricDrawLight( cand.vLight, cand.record, cand.kind,
+						cand.shadowSet, cand.shadowBlock, cand.shadowOffset, &state.fog[ f ],
+						depthSet, boundPipeline, stateInitialized ) ) {
+					cand.fogDrawn = true;
+				}
 			}
 		}
 	}
+
+	for ( int idx = 0; idx < admittedCount; idx++ ) {
+		const vkVolumetricCandidate_t &cand = vkVolumetricCandidates[ vkVolumetricOrder[ idx ] ];
+		if ( cand.hazeDrawn || cand.fogDrawn ) {
+			state.budgetUsed++;
+			R_Volumetric_CountScattered( state.stats, cand.outcome, cand.record );
+		} else if ( failed ) {
+			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_FAILED );
+		} else {
+			// Light had hazeScale == 0 or scattering == 0 and touched no fog volume.
+			R_Volumetric_CountOutcome( state.stats, VOLUMETRIC_LIGHT_SKIPPED_NO_STAGE );
+		}
+	}
+
 	if ( onTarget && !VK_Exec_SetRenderTarget( sceneTarget, sceneFace ) ) {
 		state.settings.active = false;
 		state.stats.declineReason = "target-restore-failed";
@@ -5059,25 +5162,31 @@ void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classic
 // target. additive lays it on as it is (the fog scattering); otherwise the
 // scene is attenuated by the medium first, or replaced under r_volumetricDebug.
 static bool VK_Post_VolumetricDrawComposite( const viewDef_t *viewDef, VkShaderModule fragModule,
-		idImage *scatter, bool additive ) {
+		idImage *scatter, bool hasScatter, bool additive ) {
 	vkVolumetricState_t &state = vkVolumetric;
 	vkVolumetricCompositeBlock_t block;
 	memset( &block, 0, sizeof( block ) );
-	memcpy( block.clipToWorld, state.clipToWorld, sizeof( block.clipToWorld ) );
-	memcpy( block.eye, state.eye, sizeof( block.eye ) );
+	memcpy( block.depthRow, state.depthRow, sizeof( block.depthRow ) );
+	memcpy( block.rayScale, state.rayScale, sizeof( block.rayScale ) );
 	block.sceneInfo[ 0 ] = (float)state.sceneWidth;
 	block.sceneInfo[ 1 ] = (float)state.sceneHeight;
 	block.sceneInfo[ 2 ] = (float)state.targetWidth;
 	block.sceneInfo[ 3 ] = (float)state.targetHeight;
-	R_Volumetric_PackViewParams( state.settings, block.params0, block.params1 );
+	float params1Unused[ 4 ];
+	R_Volumetric_PackViewParams( state.settings, block.params0, params1Unused );
+	const float compositeLimit = state.settings.totalLimit > 0.0f
+		? ( additive ? Max( state.settings.totalLimit, 1.0f ) : state.settings.totalLimit ) : 0.0f;
+	block.params1[ 0 ] = hasScatter ? 1.0f : 0.0f;
+	block.params1[ 1 ] = compositeLimit;
+	block.params1[ 2 ] = ( additive || state.settings.debug != 0 ) ? 1.0f : 0.0f;
+	block.params1[ 3 ] = (float)state.settings.resolutionDivisor;
 	int blend = state.settings.debug != 0 ? ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ZERO )
 		: ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_SRC_ALPHA );
 	if ( additive ) {
-		// alpha 0, as the debug view writes it: the sum leaves the scene's alone
-		block.params1[ 2 ] = 1.0f;
 		blend = GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE;
 	}
-	const VkDescriptorSet sets[ 2 ] = { VK_Post_Descriptor( state.depth[ state.slot ] ), VK_Post_Descriptor( scatter ) };
+	idImage *scatterBinding = hasScatter ? scatter : globalImages->blackImage;
+	const VkDescriptorSet sets[ 2 ] = { VK_Post_Descriptor( state.depth[ state.slot ] ), VK_Post_Descriptor( scatterBinding ) };
 	const int uniformOffset = VK_Exec_InteractionUniformAlloc( &block, sizeof( block ) );
 	const VkPipeline pipeline = VK_Exec_PostPipeline( VK_POST_VOLUMETRIC_COMPOSITE, vkPost.fullscreenVert,
 		fragModule, blend );
@@ -5107,19 +5216,11 @@ bool VK_PostProcess_CompositeVolumetrics( const viewDef_t *viewDef ) {
 		return false;
 	}
 	const VkShaderModule fragModule = VK_Post_VolumetricModule( VK_VOLUMETRIC_MODULE_COMPOSITE );
-	bool ready = fragModule != VK_NULL_HANDLE && VK_Post_VolumetricDepth( viewDef ) && VK_Post_VolumetricTarget();
-	if ( ready && !state.targetCleared ) {
-		// No light scattered: the medium still attenuates the scene.
-		idRenderTexture *sceneTarget = VK_Exec_ActiveRenderTexture();
-		const int sceneFace = VK_Exec_ActiveCubeFace();
-		ready = VK_Exec_SetRenderTarget( state.scatterTarget[ state.slot ], 0, false );
-		if ( ready ) {
-			VK_Post_VolumetricClear();
-			state.targetCleared = true;
-		}
-		ready = VK_Exec_SetRenderTarget( sceneTarget, sceneFace ) && ready;
-	}
-	const bool drawn = ready && VK_Post_VolumetricDrawComposite( viewDef, fragModule, state.scatter[ state.slot ], false );
+	const bool hasScatter = state.stats.passes > 0 && state.targetCleared && state.scatter[ state.slot ] != NULL;
+	const bool ready = fragModule != VK_NULL_HANDLE && VK_Post_VolumetricDepth( viewDef )
+		&& ( hasScatter || globalImages->blackImage != NULL );
+	const bool drawn = ready && VK_Post_VolumetricDrawComposite( viewDef, fragModule,
+		state.scatter[ state.slot ], hasScatter, false );
 	if ( !drawn ) {
 		static bool warned = false;
 		VK_Post_WarnOnce( warned, "volumetric lighting" );
@@ -5157,7 +5258,8 @@ bool VK_PostProcess_CompositeVolumetricFog( const viewDef_t *viewDef ) {
 	state.fogPending = false;
 	const VkShaderModule fragModule = VK_Post_VolumetricModule( VK_VOLUMETRIC_MODULE_COMPOSITE );
 	const bool drawn = fragModule != VK_NULL_HANDLE && state.fogScatter[ state.slot ] != NULL
-		&& VK_Post_VolumetricDrawComposite( viewDef, fragModule, state.fogScatter[ state.slot ], true );
+		&& state.stats.fogPasses > 0
+		&& VK_Post_VolumetricDrawComposite( viewDef, fragModule, state.fogScatter[ state.slot ], true, true );
 	state.stats.fogComposited = drawn;
 	R_Volumetric_PublishViewStats( "Vulkan", state.stats );
 	return drawn;

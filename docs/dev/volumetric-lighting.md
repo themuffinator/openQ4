@@ -40,6 +40,112 @@ stops growing before the script's first capture. On a machine shared with
 other renderer work a start-up can take minutes; a relaunch is never counted
 as a result.
 
+## Scrutiny, radiometry, optimization and exposure balance, 5 December 2026
+
+A full end-to-end audit of both backends, shaders and fog-volume paths resolved
+a pre-existing OpenGL state-corruption defect, closed the oriented fog-volume
+gap, cut full-resolution GPU cost by 42 to 70 percent on the shared machine,
+and rebalanced default exposure so overall scene lighting levels stay close to
+the leaf-off image while hero shafts and lit fog volumes stay crisp.
+
+### What changed
+
+- **OpenGL face-culling restore and state hygiene.** `RB_Volumetric_EndPass`
+  previously set `backEnd.glState.faceCulling = -1` before calling
+  `GL_Cull(saved.faceCulling)`. Because `GL_Cull` only re-enables
+  `GL_CULL_FACE` when transitioning out of `CT_TWO_SIDED`, face culling stayed
+  disabled for the rest of the frame, corrupting subsequent stencil shadows
+  (`tram1`) and classic fog frustum caps (`process1`). Restoring via
+  `CT_TWO_SIDED`, disabling `GL_DEPTH_BOUNDS_TEST_EXT` during volumetric passes
+  and invalidating `backEnd.currentRenderCopied` after composite brings OpenGL
+  and Vulkan to 0.00–0.01 levels of scattering agreement across every tested
+  scene.
+- **Oriented/projected fog frustums and multi-scattering light extinction.**
+  `R_Volumetric_CollectFogVolumes` now packs each fog volume's true frustum
+  planes (`lightProject[0..3]`), `fogPlane` and world-unit-calibrated edge
+  softness (12-unit side feathering, 4–16-unit top fade), delivered via a
+  dedicated 128-byte push-constant block on Vulkan and matching uniforms on
+  OpenGL. Both shaders clip rays analytically against the true oriented frustum
+  (closing the rotated-fog box approximation), compute analytical light-to-sample
+  exit distance through the fog volume (`FogExitDistance`) and apply two-octave
+  multi-scattering transmittance (`0.65 exp(-sigma d) + 0.35 exp(-0.25 sigma d)`).
+- **Completeness and backend parity.** OpenGL now falls back to a light's
+  `LOCAL` shadow map when it has no global receivers (`g_shadowMapLocalPassMapped`)
+  and matches Vulkan's stencil-fallback classification (`draw_arb2.cpp`). Both
+  backends honour rotating/scrolling light texture matrices (`stage.hasMatrix`
+  skips the `[0, 1]` S/T clip), use exact unit direction for parallel lights
+  (`origin.w = 0`), align half-resolution sample coordinates to scene texel
+  centers, rank lights and top-8 fog volumes by priority under budget limits,
+  and decline cleanly under `r_skipInteractions 1` (`interactions-skipped`) and
+  Vulkan path-traced views (`path-traced-view`).
+- **Exposure preservation (similar lighting levels as without volumetrics).**
+  Haze scattering uses the normalized `0.25 * HG` phase, a 48-unit near-camera
+  ramp (`smoothstep(0, 48, t)`) to eliminate close-up flashlight backscattered
+  veil, decoupled fill-light haze scaling (`0.20`), per-channel monotonic soft
+  saturation (`limit * (1 - exp(-x / limit))`), and a per-view haze ceiling
+  `r_volumetricTotalLimit` (`0.35`; additive fog composite uses
+  `max(totalLimit, 1.0)` when enabled so doorway fog shafts stay legible).
+  Composite preserves skybox brightness (`centerDepth >= 0.99999` keeps base
+  transmittance `1.0` while applying coupled `exp(-0.85 * scatterLuma)` over
+  foreground beams) and suppresses thin foreground halos in the 3x3 depth-aware
+  upsample. Retuned defaults: `r_froxelVolumetricDensity 0.00006`,
+  `r_volumetricIntensity 24`, `r_volumetricAnisotropy 0.52`,
+  `r_volumetricSunIntensity 0.24`, `r_volumetricLightLimit 0.25`,
+  `r_volumetricFillLimit 0.02`, `r_volumetricTotalLimit 0.35`.
+- **CPU and GPU optimization.** Inject shaders clip each ray analytically
+  against all six light frustum planes and march via linear increments.
+  Composite reconstructs eye-space depth in one `dot4` + `rcp` (replacing ten
+  `mat4 * vec4` + `sqrt` calls per pixel) and skips clearing/sampling the
+  scatter target on zero-pass frames. OpenGL defers and batches unshadowed (and
+  `debug 2`) lights into one scatter FBO bind and one fog FBO bind, replaces
+  the `ftransform()` quad and matrix-stack pushes with a covering NDC triangle,
+  and removes per-light `glGet*`/`glIsEnabled` stalls. Vulkan caches candidate
+  light records, allocates shadow UBO slices only for admitted lights, and
+  tracks pipeline/viewport/scissor state across draws.
+
+### Lighting-level preservation (5 December 2026)
+
+1280x720, Quality shadow configuration, `com_fixedTic 1`, hidden window,
+8-bit luma deltas over the leaf-off frame (old defaults from 28 November in
+parentheses where washout previously occurred):
+
+| Scene | Mean added (GL / VK) | Median (GL / VK) | 99th pct | Bright (>=120) delta | GL/VK scatter diff | Leak | Rollback |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Air Defense 1 outdoors | +2.50 / +2.34 | +0.75 / +1.00 | +21.50 | +0.87 / +1.17 | - (moving clouds) | 0.00% | exact |
+| Process 1 corridor | +0.29 / +0.29 | 0.00 / 0.00 | +10.25 | -0.97 / -0.97 | 0.00 | 0.00% | exact |
+| Air Defense 2 corridor, flashlight | +4.23 / +4.23 *(was +34.27)* | +3.00 / +3.00 *(was +28.25)* | +16.75 | - | 0.00 | 0.00% | exact |
+| Tram 1 opening view | +1.83 / +1.83 *(was +19.60)* | +2.00 / +2.00 *(was +20.50)* | +4.75 | -0.95 / -0.95 | 0.00 | 0.00% | exact |
+| Process 1 hangar fog | +1.74 / +1.74 | 0.00 / 0.00 | +22.00 | - | 0.00 | 0.00% | exact |
+
+### Qualification and shared-machine cost (5 December 2026)
+
+- **`renderer_volumetric_lighting.py`:** 6 of 6 pass on OpenGL and Vulkan
+  (`outdoor`, `corridor`, `process1`; exact rollback).
+- **`renderer_volumetric_fog.py`:** both `fixture` (closed/open door) and
+  `stock` (`process1`) pass on OpenGL and Vulkan; backend agreement improves to
+  0.07 levels closed and 0.06 levels open (0.00% leak, exact rollback).
+- **`renderer_volumetric_motion.py`:** `caster`, `scale`, `subview` and
+  `decline` pass on OpenGL and Vulkan (GL/VK `caster` scatter agrees within
+  0.001–0.007 levels, 0.00% leak). `smear` passes on OpenGL and Vulkan with
+  `r_multiSamples 4` (`settledMean` +4.5 levels vs leaf-off, clearing at 29–32%
+  vs 34–37% leaf-off; running with `r_multiSamples 0` hits an unrelated
+  single-sample `Game_render.cpp` depth-stamp omission).
+- **Completeness probes:** a 45-degree rotated fog volume clips cleanly to its
+  oriented frustum with 0.012 levels GL/VK scatter agreement and exact rollback;
+  `r_skipInteractions 1` declines cleanly (`decline=interactions-skipped`,
+  byte-identical frame); `r_hdrToneMap 1` outdoors adds +2.45 GL / +2.30 VK
+  mean (+0.75 median, +21.50 p99, +0.72..+1.24 bright sky) with exact rollback.
+- **Tier cost (`renderer_volumetric_tiers.py --mode cost`, 2538x1312, shared
+  machine):** full-resolution cost fell sharply from the analytical frustum
+  clipping and fast composite depth math — OpenGL `outdoor` full-12 fell from
+  +3.70 ms to +2.05 ms (-45%), OpenGL `corridor` full-12 from +2.29 ms to
+  +0.99 ms (-57%), Vulkan `outdoor` full-12 from +2.66 ms to +1.53 ms (-42%),
+  Vulkan `outdoor` full-16 from +3.47 ms to +1.73 ms (-50%), and Vulkan
+  `flashlight` full-12 from +3.89 ms to +1.15 ms (-70%). Half-12 default runs
+  at +1.05 to +1.32 ms on OpenGL and +0.76 to +1.64 ms on Vulkan (with
+  0.5–1.9 ms shared-machine baseline drift; quiet-machine FPS-01 budget gating
+  remains open).
+
 ## Fog volumes and light limits, 28 November 2026
 
 Two things the REN-09 entry asked for and the first two rounds left out: the
@@ -536,20 +642,18 @@ scenarios ([performance-budgets.json](performance-budgets.json)).
   suite with the leaf on, on the idle reference machine at 2560x1440
   fullscreen and price each tier against the FPS-01 budgets before any
   preset enables the leaf.
-- **Visual review of the defaults** by the owner, from the contact sheets or
-  in play: `r_volumetricIntensity 12`, `r_volumetricSunIntensity 0.08`,
-  `r_volumetricAnisotropy 0.35`, `r_froxelVolumetricDensity 0.00012`, and
-  since 28 November `r_volumetricLightLimit 0.35`, `r_volumetricFillLimit 0.08`
-  and `r_volumetricFogIntensity 1`. The Tram 1 opening view reads now; the
-  busy Air Defense 2 corridor is the case left, and only the intensity moves
-  it.
+- **Visual review of the defaults** by the owner, from the captures or in play:
+  `r_froxelVolumetricDensity 0.00006`, `r_volumetricIntensity 24`,
+  `r_volumetricSunIntensity 0.24`, `r_volumetricAnisotropy 0.52`,
+  `r_volumetricLightLimit 0.25`, `r_volumetricFillLimit 0.02`,
+  `r_volumetricTotalLimit 0.35`, and `r_volumetricFogIntensity 1`. Both the
+  Tram 1 opening view (+1.83 mean) and the busy Air Defense 2 corridor with
+  flashlight (+4.23 mean) now keep overall lighting levels close to leaf-off
+  while retaining distinct shafts and illuminated fog volumes.
 - **Fog passes in the cost ladder.** The tier ladder prices the haze; a view
   with fog volumes adds one march per light stage and fog volume it reaches
   (4 over 22 in the Process 1 hangar view, 12 over 15 in the fixture). Price
   those on the quiet machine with the rest.
-- **Fog shapes.** A fog light turned off the axes is taken as its bounding
-  box; the classic pass draws its true frustum. No stock view checked showed
-  the difference.
 - **Physical platforms** (platform qualification): Linux and macOS OpenGL and
   Vulkan, Apple GL 2.1 and GLES declines, a headset.
 

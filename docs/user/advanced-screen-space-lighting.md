@@ -41,18 +41,19 @@ Quake 4's own fog and blend lights keep their original look. The haze also dims 
 | Setting | Default | What it does |
 |---|---:|---|
 | `r_rendererFroxelVolumetrics` | `0` | `1` turns on volumetric lighting. |
-| `r_froxelVolumetricDensity` | `0.00012` | How thick the haze is (`0.00001` to `0.01`). |
+| `r_froxelVolumetricDensity` | `0.00006` | How thick the haze is (`0.00001` to `0.01`). |
 | `r_froxelVolumetricMaxDistance` | `2048` | How far into the scene the haze reaches, in game units (`64` to `8192`). |
 | `r_froxelVolumetricSlices` | `12` | Steps taken through the haze for each light (`4` to `16`). More is smoother and slower. |
-| `r_volumetricIntensity` | `12` | How brightly the haze glows for its thickness (`0` to `64`). **New in 0.15.0.** |
-| `r_volumetricSunIntensity` | `0.08` | Extra scale for sunlight and other far-away lights, whose beams cross the whole view rather than one room (`0` to `4`). **New in 0.15.0.** |
-| `r_volumetricAnisotropy` | `0.35` | How much the glow gathers around a light as you look towards it (`0` even, up to `0.9`). **New in 0.15.0.** |
+| `r_volumetricIntensity` | `24` | How brightly the haze glows for its thickness (`0` to `64`). **New in 0.15.0.** |
+| `r_volumetricSunIntensity` | `0.24` | Extra scale for sunlight and other far-away lights, whose beams cross the whole view rather than one room (`0` to `4`). **New in 0.15.0.** |
+| `r_volumetricAnisotropy` | `0.52` | How much the glow gathers around a light as you look towards it (`0` even, up to `0.9`). **New in 0.15.0.** |
 | `r_volumetricResolution` | `2` | `2` draws the haze at half resolution and smooths it up, `1` at full resolution (slower). **New in 0.15.0.** |
 | `r_volumetricStencilLights` | `0` | `1` lets lights with stencil shadows glow, unblocked. **New in 0.15.0.** |
 | `r_volumetricMaxLights` | `32` | Most lights that glow at once (`0` no limit). **New in 0.15.0.** |
 | `r_volumetricSubviews` | `1` | `0` leaves mirrors and security cameras without the haze. **New in 0.15.0.** |
-| `r_volumetricLightLimit` | `0.35` | The brightest one light's haze can get, as a share of the light's own colour (`0` to `8`; `0` removes the limit, as in 0.15.0). Not in 0.15.0. |
-| `r_volumetricFillLimit` | `0.08` | The same limit for lights that cast no shadows, which only lift the whole room (`0` to `8`; `0` removes it). Not in 0.15.0. |
+| `r_volumetricLightLimit` | `0.25` | The brightest one light's haze can get, as a share of the light's own colour (`0` to `8`; `0` removes the limit, as in 0.15.0). Not in 0.15.0. |
+| `r_volumetricFillLimit` | `0.02` | The same limit for lights that cast no shadows, which only lift the whole room (`0` to `8`; `0` removes it). Not in 0.15.0. |
+| `r_volumetricTotalLimit` | `0.35` | Soft ceiling on total combined haze per pixel across all lights (`0` to `8`; `0` removes it). Not in 0.15.0. |
 | `r_volumetricFogVolumes` | `1` | `0` stops the level's fog patches from catching the light. Not in 0.15.0. |
 | `r_volumetricFogIntensity` | `1` | How strongly fog patches glow in the light (`0` to `8`). Not in 0.15.0. |
 | `r_rendererSSR` | `0` | `1` turns on screen-space reflections. |
@@ -70,7 +71,7 @@ Values outside each range are clamped to it. Changing any of these settings rese
 
 These are approximations, not replacements for the level designers' lighting:
 
-- **Volumetric lighting** fills the air evenly apart from the level's own fog patches: smoke and steam effects don't catch the light, and a fog patch is treated as a box even where the level turned it at an angle. It doesn't run on Apple's OpenGL 2.1 driver, on OpenGL ES (Android and Quest) or with Quake 4's lab-only linear HDR scene; there the scene is drawn without it.
+- **Volumetric lighting** fills the air evenly apart from the level's own fog patches: smoke and steam effects don't catch the light. It doesn't run on Apple's OpenGL 2.1 driver, on OpenGL ES (Android and Quest) or with Quake 4's lab-only linear HDR scene; there the scene is drawn without it.
 - **Reflections** can only show what is on screen and not hidden behind something else. They don't know how glossy a surface is, and where a reflection finds nothing, the surface keeps its normal colour.
 - **Bounced light** samples eight nearby points, so it only lightens and tints close surroundings; it isn't a full light simulation.
 

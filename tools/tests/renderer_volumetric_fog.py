@@ -48,7 +48,8 @@ DEFAULT_OUTPUT = ROOT / ".tmp" / "volumetric-fog-qualification"
 LEAF = {"r_rendererFroxelVolumetrics": "1"}
 RESET = {"r_rendererFroxelVolumetrics": "0", "r_rendererModernQuality": "1", "r_volumetricDebug": "0",
          "r_volumetricStencilLights": "0", "r_volumetricFogVolumes": "1", "r_volumetricFogIntensity": "1",
-         "r_volumetricLightLimit": "0.35", "r_volumetricFillLimit": "0.08", "r_volumetricIntensity": "12"}
+         "r_volumetricLightLimit": "0.25", "r_volumetricFillLimit": "0.02", "r_volumetricTotalLimit": "0.35",
+         "r_volumetricIntensity": "24"}
 NO_FOG = {"r_volumetricFogVolumes": "0"}
 # The scattered light alone with the haze itself turned down to nothing: what
 # is left over the classic fog is the light scattered in the fog volumes.
@@ -60,7 +61,7 @@ CONFIGS = (
     ("vol", LEAF),
     ("nofog", {**LEAF, **NO_FOG}),
     ("zero", {**LEAF, "r_volumetricFogIntensity": "0"}),
-    ("nolimit", {**LEAF, "r_volumetricLightLimit": "0", "r_volumetricFillLimit": "0"}),
+    ("nolimit", {**LEAF, "r_volumetricLightLimit": "0", "r_volumetricFillLimit": "0", "r_volumetricTotalLimit": "0"}),
     ("scatter", {**FOG_ONLY, "r_volumetricDebug": "1"}),
     ("open", {**FOG_ONLY, "r_volumetricDebug": "2"}),
     ("scatter_nofog", {**FOG_ONLY, **NO_FOG, "r_volumetricDebug": "1"}),

@@ -133,7 +133,7 @@ void VK_PostProcess_CaptureWorldDepth( const viewDef_t *viewDef, int fillPhase, 
 bool VK_PostProcess_PrepareSSAOField( const viewDef_t *viewDef );
 bool VK_PostProcess_DrawSceneEffects( const viewDef_t *viewDef );
 bool VK_SceneEffects_DrawPreFog( const viewDef_t *viewDef, int processed );
-void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, bool classicLights );
+void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, const char *externalDecline );
 bool VK_PostProcess_CompositeVolumetrics( const viewDef_t *viewDef );
 bool VK_PostProcess_CompositeVolumetricFog( const viewDef_t *viewDef );
 bool VK_PostProcess_DrawUnderwater( const viewDef_t *viewDef );
@@ -18650,7 +18650,13 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 	lightTiming.End();
 	// REN-09: every light's shadow map is still resident; march them into
 	// the scattering target before anything else draws over the scene.
-	VK_PostProcess_DrawVolumetricLights( viewDef, !sharedWorldInteractionOwned );
+	const char *volumetricExternalDecline = NULL;
+	if ( sharedWorldInteractionOwned ) {
+		volumetricExternalDecline = "shared-interaction-stream";
+	} else if ( rtPathTracedOwned ) {
+		volumetricExternalDecline = "path-traced-view";
+	}
+	VK_PostProcess_DrawVolumetricLights( viewDef, volumetricExternalDecline );
 	// r_shadowMapDebugOverlay draws where RB_ARB2_DrawInteractions draws it:
 	// after the last receiver, while the shadow atlas and point cubes still
 	// hold this view's contents. One call site covers both walkers and the
