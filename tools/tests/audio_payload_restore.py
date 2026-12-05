@@ -44,6 +44,8 @@ public:
     bool original = false, streamed = false;
     bool IsStreamed() const { return streamed; }
     unsigned openalBuffer = 42;
+    // times each sample repeats in openalBuffer (s_retailUpsampling)
+    int openalRepeat = 1;
     int playBegin = 0, playLength = 16, totalBufferSize = 32;
     List<Buffer> buffers;
     const char *name = "sample";
@@ -73,9 +75,10 @@ public:
 template<class T> T Max(T a, T b) { return a > b ? a : b; }
 constexpr int OPENAL_RESTART_SAMPLE_ALIGNMENT = 128;
 enum { AL_BUFFER, AL_LOOPING, AL_SAMPLE_OFFSET, AL_FALSE, AL_TRUE, AL_NO_ERROR };
-static int staticBuffer = 0;
+static int staticBuffer = 0, sampleOffset = -1;
 void alSourcei(unsigned, int property, int value) {
     if (property == AL_BUFFER) staticBuffer = value;
+    if (property == AL_SAMPLE_OFFSET) sampleOffset = value;
 }
 int CheckALErrors() { return AL_NO_ERROR; }
 class idSoundVoice_OpenAL {
@@ -145,6 +148,13 @@ int main() {
     voice.leadinSample = &compressed;
     assert(voice.RestartAt(0) == 1 && voice.nextQueuedSample == &compressed);
     assert(loads == priorLoads && compressed.buffers[0].buffer == nullptr);
+    // A resident buffer uploaded with every sample repeated (s_retailUpsampling)
+    // restarts at a position in its own repeated sample units, without a reload.
+    idSoundSample_OpenAL upsampled;
+    upsampled.playLength = 1024; upsampled.totalBufferSize = 2048; upsampled.buffers[0] = {nullptr, 1024, 2048};
+    upsampled.openalRepeat = 2;
+    voice.leadinSample = &upsampled; voice.loopingSample = nullptr;
+    if (voice.RestartAt(256) != 2048 || staticBuffer != 42 || sampleOffset != 512 || loads != priorLoads) return 16;
 }
 '''
     (ROOT / ".tmp").mkdir(exist_ok=True)

@@ -88,9 +88,18 @@ def validate_animation_and_models() -> None:
 
     md5 = read("src/renderer/Model_md5.cpp")
     # Vertices share weights, so their total is not bounded by the weight count.
+    # The file is parsed once into an md5ParsedMesh_s that the plain and the
+    # refined (r_md5Subdivision) builds both take.
+    mesh_data = function_body(md5, "static void R_ParseMD5MeshData(", "md5mesh parser")
+    require_before(mesh_data, "parsed.numWeightsForVertex[i] > 0x7fffffff / 32 - parsed.numWeights",
+                   "parsed.numWeights += parsed.numWeightsForVertex[i];", "md5mesh weight total")
     mesh = function_body(md5, "void idMD5Mesh::ParseMesh(", "md5mesh parser")
-    require_before(mesh, "numWeightsForVertex[i] > 0x7fffffff / 32 - numWeights", "numWeights += numWeightsForVertex[i];",
-                   "md5mesh weight total")
+    require_before(mesh, "R_ParseMD5MeshData( parser, numJoints, parsed );",
+                   "BuildFromParsedMesh( parsed, numJoints, joints, NULL );", "md5mesh parsed before it is built")
+    model_load = function_body(md5, "void idRenderModelMD5::LoadModel(", "md5mesh model loader")
+    if model_load.count("ParseMesh( parser, defaultPose.Num(), poseMat3 );") + \
+            model_load.count("R_ParseMD5MeshData( parser, defaultPose.Num(), parsedMeshes[i] );") != 2:
+        raise AssertionError("both md5mesh load paths must read their meshes through the bounded parser")
     # numJoints sizes a stack allocation.
     require_before(md5, "if ( num < 0 || num > 4096 ) {", "poseMat3 = ( idJointMat * )_alloca16(", "md5mesh joint count")
 
@@ -135,11 +144,22 @@ def validate_images() -> None:
     # A failed inner image program leaves *pic NULL with a size still set.
     program = read("src/imagetools/Image_program.cpp")
     body = program[program.index('if (!token.Icmp("scale")) {') : program.index("// if we are just parsing instead of loading or checking,")]
-    assert body.count("if (pic && *pic) {") == 5 and "if (pic) {" not in body, "image operations skip a failed inner program"
+    # The five single-source operations that write through *pic also keep the
+    # inner program's result; every operation that keeps it passes a failure on
+    # instead of reporting success.
+    assert body.count("if (loaded && pic && *pic) {") == 5 and "if (pic) {" not in body \
+        and "if (pic && *pic) {" not in body, "image operations skip a failed inner program"
+    kept = body.count("const bool loaded = R_ParseImageProgram_r(src, pic, width, height, timestamps, usage);")
+    assert kept >= 5 and body.count("return loaded;") == kept, "image operations pass a failed inner program on"
 
     # A NaN index failed both range tests of a clamped table.
+    # TableLookup is TableLookupInline, which BSE envelopes call without the
+    # virtual call; both answer through the one guarded body.
     table = function_body(read("src/framework/DeclTable.cpp"), "float idDeclTable::TableLookup(", "table lookup")
-    require(table, "} else if ( !( index > 0 ) ) {", "clamped table lookup with a NaN index")
+    require(table, "return TableLookupInline( index );", "table lookup")
+    inline_table = function_body(read("src/framework/declTable.h"), "ID_INLINE float idDeclTable::TableLookupInline(",
+                                 "inline table lookup")
+    require(inline_table, "} else if ( !( index > 0 ) ) {", "clamped table lookup with a NaN index")
 
 
 def validate_maps() -> None:
@@ -147,7 +167,11 @@ def validate_maps() -> None:
     edges = function_body(cm, "void idCollisionModelManagerLocal::ParseEdges(", "collision edges")
     require(edges, "model->edges[i].vertexNum[1] >= model->numVertices", "collision edge vertex range")
     polygons = function_body(cm, "void idCollisionModelManagerLocal::ParsePolygons(", "collision polygons")
-    require_before(polygons, "if ( numEdges < 1 || numEdges > 65536 ) {", "p = AllocPolygon( model, numEdges );", "collision polygon edge count")
+    # Held to the per-polygon trace caches (CM_MAX_POLYGON_EDGES), not just
+    # to a size the allocator survives.
+    require_before(polygons, "if ( numEdges < 1 || numEdges > CM_MAX_POLYGON_EDGES ) {", "p = AllocPolygon( model, numEdges );",
+                   "collision polygon edge count")
+    require(read("src/cm/CollisionModel_local.h"), "#define CM_MAX_POLYGON_EDGES\t\t\t\t64", "collision polygon edge limit")
     require(polygons, "p->edges[i] <= -model->numEdges || p->edges[i] >= model->numEdges", "collision polygon edge range")
     brushes = function_body(cm, "void idCollisionModelManagerLocal::ParseBrushes(", "collision brushes")
     require_before(brushes, "if ( numPlanes < 1 || numPlanes > 65536 ) {", "b = AllocBrush( model, numPlanes );", "collision brush plane count")

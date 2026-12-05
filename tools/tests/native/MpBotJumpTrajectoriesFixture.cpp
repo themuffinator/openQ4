@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #ifndef CM_CLIP_EPSILON
 #define CM_CLIP_EPSILON 0.25f // CollisionModel.h

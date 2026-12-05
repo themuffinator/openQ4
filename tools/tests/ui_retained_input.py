@@ -18,14 +18,18 @@ SUPPORT = r'''
 #include "src/framework/NativeInputDispatch.h"
 #include "src/framework/ControllerLook.h"
 #include <cassert>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <cmath>
 #include <map>
+#include <string>
 #include <vector>
 #include <algorithm>
+#include <atomic>
 #include <memory>
 #include <limits>
+#include <thread>
 #include "src/ui/RetainedUI.h"
 #include "src/ui/retained/Input.h"
 bool retainedOpen = false;
@@ -46,11 +50,21 @@ int SDL3_MapGamepadButton(Uint8 button) { return K_JOY3+button; }
 int SDL3_JoyKeyFromOrdinal(int button) { return K_JOY3+button; }
 void SDL3_PostControllerKeyEvent(int key,bool down,int time);
 std::map<int,int> inputKeys;
-struct RadialCvars {
-    int owner=0; bool canceled=false;
-    int GetCVarInteger(const char* name) { assert(std::strcmp(name,"ui_radialOwner")==0);return owner; }
-    void SetCVarBool(const char* name,bool value) { assert(std::strcmp(name,"ui_radialCancel")==0);canceled=value; }
-} radialCvars,*cvarSystem=&radialCvars;
+// UsercmdGen.cpp's local radial selector cvars: the open selector, its Back
+// request (consumed by its owner) and whether a controller steers it.
+struct RadialCvars { int owner=0; bool canceled=false, stickActive=false; } radialCvars;
+struct { int GetInteger() const { return radialCvars.owner; } } ui_radialOwner;
+struct { void SetBool(bool value) { radialCvars.canceled=value; } } ui_radialCancel;
+struct { void SetBool(bool value) { radialCvars.stickActive=value; } } ui_radialStickActive;
+// FlushMainThreadEffects refreshes the cached look inversion and buffers a
+// deferred scoreboard scroll.
+struct Cvars { bool GetCVarBool(const char* name) { assert(std::strcmp(name,"in_joystickInvertLook")==0);return false; } } cvars,*cvarSystem=&cvars;
+constexpr int CMD_EXEC_APPEND=2;
+std::vector<std::string> bufferedCommands;
+struct Commands { void BufferCommandText(int when,const char* text) { assert(when==CMD_EXEC_APPEND);bufferedCommands.push_back(text); } } commands,*cmdSystem=&commands;
+const char* va(const char* format,...) {
+    static char buffer[256]; va_list args; va_start(args,format); std::vsnprintf(buffer,sizeof(buffer),format,args); va_end(args); return buffer;
+}
 struct idKeyInput {
     static inline bool swapped=false;
     static inline bool touch=false;
@@ -91,6 +105,14 @@ struct idUsercmdGenLocal {
     // The held scoreboard's scrolling (14.14): scrolled rows.
     bool scoreboardScrolls=false; int scoreboardStickDirection=0, scoreboardStickRepeat=0, scrolled=0;
     bool ScoreboardScrolls() { return scoreboardScrolls; } void ScrollScoreboard(int rows) { scrolled+=rows; }
+    // Off the main thread (asynchronous input) effects wait for the next
+    // main-thread usercmd build. Init records the main thread; before it every
+    // thread counts as main. IsMainThread is the production inline method.
+    std::thread::id mainThreadId;
+    std::atomic<int> pendingRadialStickActive{-1}; std::atomic<bool> pendingRadialCancel{false};
+    std::atomic<int> pendingScoreboardScrollRows{0}; std::atomic<bool> cachedJoystickInvertLook{false};
+    /*IS_MAIN_THREAD*/
+    void FlushMainThreadEffects();
     bool NativeKeyBlocked(int) const noexcept;
     bool Inhibited(); void Clear(); void Key(int,bool); void SetButtonAction(int,bool);
     void SetUsercmdButton(int,bool); void Joystick(); void RetainedInputChanged();
@@ -259,6 +281,20 @@ int main() {
         assert(usercmd.buttonState[action]==0);
     }
     radialCvars.canceled=false;usercmd.Clear();
+    // Off the main thread (asynchronous input) Back still quarantines the
+    // press, but its request waits for the main thread's next usercmd build,
+    // which publishes it exactly once.
+    usercmd.mainThreadId=std::this_thread::get_id();radialCvars.owner=1;
+    std::thread([&] { usercmd.Key(K_JOY4,true); }).join();
+    assert(!radialCvars.canceled && usercmd.pendingRadialCancel.load() && usercmd.retainedKeyBlocked[K_JOY4]);
+    assert(usercmd.buttonState[3]==0 && !usercmd.keyState[K_JOY4]);
+    std::thread([&] { usercmd.FlushMainThreadEffects(); }).join();
+    assert(!radialCvars.canceled && usercmd.pendingRadialCancel.load());
+    usercmd.FlushMainThreadEffects();
+    assert(radialCvars.canceled && !usercmd.pendingRadialCancel.load() && bufferedCommands.empty());
+    radialCvars.canceled=false;usercmd.FlushMainThreadEffects();assert(!radialCvars.canceled);
+    radialCvars.owner=0;usercmd.Key(K_JOY4,false);assert(usercmd.buttonState[3]==0);
+    usercmd.mainThreadId=std::thread::id();usercmd.Clear();
     // While the held scoreboard scrolls, the weapon-cycle impulses scroll it and
     // never reach the game as a weapon change; otherwise they are impulses.
     usercmd.scoreboardScrolls=true; usercmd.cmd.impulse=0; usercmd.cmd.flags=0;
@@ -452,9 +488,11 @@ def main():
             'bool idUsercmdGenLocal::NativeKeyBlocked(', 'bool idUsercmdGenLocal::Inhibited(', 'void idUsercmdGenLocal::Clear(',
             'void idUsercmdGenLocal::Key(', 'void idUsercmdGenLocal::SetButtonAction(',
             'void idUsercmdGenLocal::SetUsercmdButton(', 'void idUsercmdGenLocal::Joystick(',
-            'void idUsercmdGenLocal::RetainedInputChanged(',
+            'void idUsercmdGenLocal::RetainedInputChanged(', 'void idUsercmdGenLocal::FlushMainThreadEffects(',
         ]],
     ])
+    # The production inline thread test, declared inside idUsercmdGenLocal.
+    support=SUPPORT.replace('/*IS_MAIN_THREAD*/','bool '+function_body(usercmd,'IsMainThread( void ) const {'))
     compiler=next((found for name in ('clang++','g++','c++') if (found:=shutil.which(name))),None)
     if not compiler:
         raise RuntimeError('C++ compiler required')
@@ -462,7 +500,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix='ui-input-',dir=ROOT/'.tmp') as temp:
         source=Path(temp)/'input.cpp'; binary=Path(temp)/'input.exe'
         controller_stub='void SDL3_PostControllerKeyEvent(int key,bool down,int time) { assert(SDL3_QueueRetainedKey(key,down,false,2048+key,time)); }\n'
-        source.write_text(key_enum+event_enum+event_struct+SUPPORT+functions+controller_stub+MAIN,encoding='utf-8')
+        source.write_text(key_enum+event_enum+event_struct+support+functions+controller_stub+MAIN,encoding='utf-8')
         subprocess.run([compiler,'-std=c++20','-I',str(ROOT),str(source),str(ROOT/'src/ui/retained/Input.cpp'),str(ROOT/'src/framework/NativeInputDispatchDisabled.cpp'),'-o',str(binary)],check=True)
         subprocess.run([str(binary)],check=True)
 

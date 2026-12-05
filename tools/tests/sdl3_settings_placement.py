@@ -34,6 +34,11 @@ static bool SDL_GetWindowBordersSize(SDL_Window*,int* top,int* left,int* bottom,
     if(failure=="borders")return false;*top=30;*left=8;*bottom=8;*right=8;return true;
 }
 static void SDL3_UpdateFullWindowViewport(int width,int height) { SDL3_SetUIViewport(0,0,width,height); }
+// SDL3_RefreshWindowPlacement skips a refresh whose inputs all match the last
+// applied one; the screen choice and display topology are part of that key.
+struct ScreenCvar { int value=-1; int GetInteger() const{return value;} } r_screen;
+static unsigned long long displayTopologyGeneration=1;
+static unsigned long long Sys_DisplayTopologyGeneration() { return displayTopologyGeneration; }
 '''
 MAIN = r'''
 int main() {
@@ -87,7 +92,19 @@ int main() {
     final=baseline;final.normalValid=true;final.normalHeight=0;const int beforeInvalid=placementWrites;
     assert(!Sys_ApplyWindowPlacementLease(43,&baseline,&final,error,sizeof(error)) && placementWrites==beforeInvalid);
     assert(Sys_FinishWindowPlacementLease(43,&baseline,&baseline,error,sizeof(error)) && clearedFlags==0);
-    std::puts("SDL settings placement: whole-attempt CVar/cache suppression, durable-commit hold, conflict refusal, exact normal-cache recovery and partial refusal passed");
+    // The refresh cache keys on persistence eligibility: the first refresh after
+    // the lease persists the window that did not move, and a repeat writes nothing.
+    const int leaseWrites=placementWrites;SDL3_RefreshWindowPlacement();
+    assert(placementWrites>leaseWrites && win32.win_xpos.value==42 && win32.win_ypos.value==30);
+    assert(r_windowWidth.value==1111 && r_windowHeight.value==777 && s_windowedPlacement.width==1111);
+    const int persistedWrites=placementWrites,persistedClears=clearedFlags;SDL3_RefreshWindowPlacement();
+    assert(placementWrites==persistedWrites && clearedFlags==persistedClears);
+    // A display topology or r_screen change republishes the viewport without rewriting unchanged CVars.
+    engineWindowState.uiViewportWidth=0;++displayTopologyGeneration;SDL3_RefreshWindowPlacement();
+    assert(engineWindowState.uiViewportWidth==1111 && placementWrites==persistedWrites);
+    engineWindowState.uiViewportWidth=0;r_screen.value=1;SDL3_RefreshWindowPlacement();
+    assert(engineWindowState.uiViewportWidth==1111 && placementWrites==persistedWrites);
+    std::puts("SDL settings placement: whole-attempt CVar/cache suppression, durable-commit hold, conflict refusal, exact normal-cache recovery, partial refusal and post-lease refresh-cache persistence passed");
 }
 '''
 
@@ -113,7 +130,11 @@ def main():
     dependencies = '\n'.join(function_body(source, signature) for signature in (
         'static int SDL3_ClampViewportPixel(', 'static void SDL3_RefreshSafeArea(', 'static void SDL3_SetUIViewport(', 'static void SDL3_SetVidSize(',
         'static void SDL3_UpdateDisplayViewport(', 'static void SDL3_RecordWindowedPlacement('))
-    code = ('#define USE_SDL3\n#include "src/sys/WindowSettings.h"\n' + support + dependencies + EXTRA + lease +
+    # The refresh's applied-placement cache is file-scope state, not a function.
+    cache_start = source.index('struct sdl3AppliedWindowPlacement_t {')
+    cache_declaration = 'static sdl3AppliedWindowPlacement_t s_appliedWindowPlacement;'
+    applied_cache = source[cache_start:source.index(cache_declaration, cache_start) + len(cache_declaration)] + '\n'
+    code = ('#define USE_SDL3\n#include "src/sys/WindowSettings.h"\n' + support + dependencies + EXTRA + lease + applied_cache +
             function_body(source, 'static void SDL3_RefreshWindowPlacement(') + MAIN)
     compiler = next((p for name in ('clang++', 'g++', 'c++') if (p := shutil.which(name))), None)
     if not compiler:

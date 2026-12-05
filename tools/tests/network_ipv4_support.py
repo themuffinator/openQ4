@@ -238,6 +238,43 @@ def validate_posix_dual_stack_bind_contract(body: str) -> None:
         require(body, token, "POSIX dual-stack bind sentinels")
 
 
+def validate_blocking_receive_contract(body: str, source_name: str, wait_call: str, platform: str) -> None:
+    """idPort::GetPacketBlocking, the same policy on both platforms.
+
+    The outputs are initialized first; a datagram already queued is returned
+    without waiting; a non-positive timeout never waits; and the one wait is
+    cut short when a simulated (impaired) datagram falls due before it ends.
+    Every read goes through GetPacket, which owns family rotation and the
+    simulated-network queues.
+    """
+    context = f"{platform} blocking UDP receive"
+    read_call = f"GetPacket( {source_name}, data, size, maxSize )"
+    first_read = f"if ( {read_call} )"
+    for token in ("size = 0;", f"memset( &{source_name}, 0, sizeof( {source_name} ) );", f"{source_name}.type = NA_BAD;"):
+        require(body, token, f"{platform} blocking UDP output initialization")
+        require_before(body, token, first_read, f"{platform} nonblocking UDP output initialization")
+    drained = function_body(body, first_read, f"{platform} queued datagram before any wait")
+    require(drained, "return true;", f"{platform} queued datagram before any wait")
+    non_positive = function_body(body, "if ( timeout <= 0 )", f"{platform} nonblocking UDP poll")
+    require(non_positive, "return false;", f"{platform} nonblocking UDP poll result")
+    require_before(body, first_read, "if ( timeout <= 0 )", f"{platform} nonblocking UDP poll")
+    for token in (
+        "int waitMsec = timeout;",
+        "const int dueWait = impairment->NextDueWaitMsec( Sys_Milliseconds() );",
+        "if ( dueWait >= 0 && dueWait < waitMsec ) {",
+        "waitMsec = dueWait;",
+    ):
+        require(body, token, f"{platform} wait cut short by a due simulated datagram")
+    require_before(body, "if ( timeout <= 0 )", "int waitMsec = timeout;", context)
+    require_before(body, "waitMsec = dueWait;", "if ( waitMsec > 0 )", context)
+    waited = function_body(body, "if ( waitMsec > 0 )", f"{platform} bounded wait")
+    require(waited, wait_call, f"{platform} bounded wait")
+    if body.count(read_call) != 2:
+        raise AssertionError(f"{context} must read through GetPacket once before and once after its wait")
+    if body.rfind(read_call) < body.index(wait_call):
+        raise AssertionError(f"{context} must read again after its wait")
+
+
 def validate_windows_per_socket_lag_contract(source: str) -> None:
     """Keep simulated-network delay lines private to the idPort instance that owns them."""
     if re.search(r"\bidUDPLag\s*\*\s*udpPorts\b|\budpPorts\s*\[|\bnet_impairedPorts\s*\[\s*bound_to", source):
@@ -538,33 +575,11 @@ def validate_windows_networking() -> None:
         "bool idPort::GetPacketBlocking",
         "Windows blocking UDP receive",
     )
-    for token in (
-        "size = 0;",
-        "memset( &from, 0, sizeof( from ) );",
-        "from.type = NA_BAD;",
-    ):
-        require(blocking_receive, token, "Windows blocking UDP output initialization")
-        require_before(
-            blocking_receive,
-            token,
-            "if ( timeout < 0 )",
-            "Windows nonblocking UDP output initialization",
-        )
-    negative_timeout = function_body(
+    validate_blocking_receive_contract(
         blocking_receive,
-        "if ( timeout < 0 )",
-        "Windows nonblocking UDP poll",
-    )
-    require(
-        negative_timeout,
-        "return GetPacket( from, data, size, maxSize );",
-        "Windows nonblocking UDP poll result",
-    )
-    require_before(
-        blocking_receive,
-        "if ( timeout < 0 )",
-        "Net_WaitForUDPPacket( netSocket, netSocket6, timeout );",
-        "Windows nonblocking UDP poll",
+        "from",
+        "Net_WaitForUDPPacket( netSocket, netSocket6, waitMsec );",
+        "Windows",
     )
 
     tcp_init = function_body(source, "bool idTCP::Init( const char *host, int port )", "Windows TCP initialization")
@@ -893,33 +908,12 @@ def validate_posix_networking() -> None:
         "bool idPort::GetPacketBlocking(",
         "POSIX blocking UDP receive",
     )
-    negative_timeout = function_body(
+    validate_blocking_receive_contract(
         blocking_receive,
-        "if ( timeout < 0 )",
-        "POSIX nonblocking UDP poll",
+        "net_from",
+        "const int ret = poll( fds, nfds, waitMsec );",
+        "POSIX",
     )
-    require(
-        negative_timeout,
-        "return GetPacket( net_from, data, size, maxSize );",
-        "POSIX nonblocking UDP poll result",
-    )
-    require_before(
-        blocking_receive,
-        "if ( timeout < 0 )",
-        "FD_ZERO( &set );",
-        "POSIX nonblocking UDP poll",
-    )
-    for token in (
-        "size = 0;",
-        "memset( &net_from, 0, sizeof( net_from ) );",
-        "net_from.type = NA_BAD;",
-    ):
-        require_before(
-            blocking_receive,
-            token,
-            "if ( timeout < 0 )",
-            "POSIX nonblocking UDP output initialization",
-        )
 
     send_packet = function_body(source, "void idPort::SendPacket", "POSIX UDP send")
     send_buffer_guard = function_body(
@@ -1808,6 +1802,26 @@ def validate_critical_mutation_sensitivity() -> None:
             expect_contract_rejection(
                 validator,
                 bind_body.replace(original, replacement, 1),
+                f"{platform}: {context}",
+            )
+
+    # The blocking receive is one policy on both platforms as well.
+    for platform_source, source_name, wait_call, platform in (
+        (windows, "from", "Net_WaitForUDPPacket( netSocket, netSocket6, waitMsec );", "Windows"),
+        (posix, "net_from", "const int ret = poll( fds, nfds, waitMsec );", "POSIX"),
+    ):
+        blocking_body = function_body(platform_source, "bool idPort::GetPacketBlocking(", f"{platform} blocking UDP receive")
+        drain_first = f"if ( GetPacket( {source_name}, data, size, maxSize ) ) {{\n\t\treturn true;\n\t}}\n\tif ( timeout <= 0 ) {{"
+        for original, replacement, context in (
+            (drain_first, "if ( timeout <= 0 ) {", "a nonblocking poll returns without reading"),
+            ("waitMsec = dueWait;", "waitMsec = timeout;", "a due simulated datagram waits out the full timeout"),
+        ):
+            if blocking_body.count(original) != 1:
+                raise AssertionError(f"{platform} mutation anchor is not unique for {context}: {original!r}")
+            expect_contract_rejection(
+                lambda body, name=source_name, call=wait_call, label=platform:
+                    validate_blocking_receive_contract(body, name, call, label),
+                blocking_body.replace(original, replacement, 1),
                 f"{platform}: {context}",
             )
 

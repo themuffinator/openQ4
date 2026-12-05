@@ -13,8 +13,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def main():
-    source = (ROOT / 'src/renderer/Vulkan/vk_GuiExecutor.cpp').read_text(encoding='utf-8')
-    source = source[source.index('// Memoized ring upload:'):]
+    executor = (ROOT / 'src/renderer/Vulkan/vk_GuiExecutor.cpp').read_text(encoding='utf-8')
+    source = executor[executor.index('// Memoized ring upload:'):]
     fixture = r'''
 #include <array>
 #include <cassert>
@@ -63,7 +63,11 @@ int VK_Ring_Alloc(Ring& ring,const void* data,size_t bytes,int align){
 struct {bool GetBool()const{return true;}} r_vkResourceProfile;
 struct {unsigned long long vertexStreamBytes=0,indexBytes=0,residentSurfaceIndexBytes=0,ownedSurfaceIndexBytes=0,deformedVertexBytes=0;} vkResourceProfile;
 constexpr int VK_STATIC_GEO_FLAG=0x40000000;
+#define ID_INLINE inline
 '''
+    # The memos are direct-mapped through the production key hash (any
+    # power-of-two size); a collision only re-uploads.
+    fixture += function_body(executor, 'static ID_INLINE unsigned int VK_TriMemo_Index(') + '\n'
     for signature in ('static bool VK_Exec_CPUCacheValid(', 'static bool VK_Exec_UploadTriGeometry('):
         fixture += function_body(source, signature) + '\n'
     fixture += r'''

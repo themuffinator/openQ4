@@ -1821,17 +1821,9 @@ void Sys_QueEvent(int time, sysEventType_t type, int value, int value2, int ptrL
 		if (eventOverflowDropped++ == 0) {
 			common->Printf("Sys_QueEvent: overflow, dropping the oldest events\n");
 		}
-		const int tailSlot = eventTail & MASK_QUED_EVENTS;
-		if (!eventDispositionTags[tailSlot].Empty()) {
-			// Preserve tracked native-input heads for explicit retirement; drop the
-			// incoming legacy event cleanly instead of overwriting the tracked slot.
-			sysEvent_t dropped = {};
-			dropped.evType = type;
-			dropped.evPtrLength = ptrLength;
-			dropped.evPtr = ptr;
-			Sys_DiscardQueuedEvent(dropped);
-			return;
-		}
+		// The oldest event goes even when it is tracked, as in the pushed queue:
+		// the invalidation above makes the loss observable first, and a changed
+		// token requires the native owner to retire (EventQueueContinuity.h).
 		// we are discarding an event, but don't leak memory
 		Sys_DiscardQueuedEvent( *ev );
 		eventTail++;

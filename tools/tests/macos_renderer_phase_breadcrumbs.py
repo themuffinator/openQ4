@@ -147,9 +147,18 @@ def validate_posix_signal_bridge() -> None:
         '#include "../../framework/GameModuleDiagnostics.h"',
         "POSIX fatal signal game module phase bridge",
     )
-    require(
-        source,
-        'strcat( breadcrumb, "; last game module phase: " );',
+    # The fatal breadcrumb file line is built with the bounded async-signal-safe
+    # appender (fatal_error_startup_safety.py checks its bound); it still names
+    # the game module phase after the renderer phase, before the raw append.
+    require_ordered(
+        fatal_body,
+        (
+            'Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, "; last renderer startup phase: " );',
+            "Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, Posix_RendererStartupPhaseName() );",
+            'Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, "; last game module phase: " );',
+            "Posix_AppendBounded( breadcrumb, sizeof( breadcrumb ), breadcrumbLen, Com_GameModuleLoadPhaseSignalName() );",
+            "Posix_AppendFatalBreadcrumbRaw( breadcrumb );",
+        ),
         "fatal breadcrumb file game module phase",
     )
 

@@ -88,7 +88,7 @@ extern glconfig_t glConfig;
 
 idCVar	idSessionLocal::gui_configServerRate( "gui_configServerRate", "0", CVAR_GUI | CVAR_ARCHIVE | CVAR_ROM | CVAR_INTEGER, "" );
 idCVar	gui_createServerGameType( "gui_createServerGameType", "", CVAR_GUI | CVAR_ARCHIVE | CVAR_NOCHEAT, "remembered multiplayer game type for the Start Server menu" );
-idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 28 );
+idCVar gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 29 );
 // The stock Display page's Ambient Occlusion choice: 0 off, else r_ssaoMethod + 1
 // (SSAO, HBAO, GTAO). SyncMainMenuAmbientOcclusionChoice keeps it in step with
 // r_ssao and r_ssaoMethod, which the presets and the console also change.
@@ -5873,10 +5873,10 @@ static const mainMenuSettingsScrollPage_t MAINMENU_SETTINGS_SCROLL_PAGES[] = {
 		"sys_section_choice",
 		22,
 		0,
-		28,
+		29,
 		-24,
 		-88,
-		958,
+		980,
 		22.0f
 	},
 	{
@@ -5993,7 +5993,7 @@ static void MainMenuSettingsScrollGeometry( idUserInterface *gui, const mainMenu
 	contentHeight = page.contentHeight;
 	stepY = page.stepY;
 	if ( idStr::Icmp( page.name, "system" ) == 0 && gui->GetStateInt( "display_count", "0" ) <= 1 ) {
-		contentHeight = 902;
+		contentHeight = 924;
 		stepY = 19.5f;
 	}
 }

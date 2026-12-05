@@ -133,7 +133,16 @@ def validate_shared_backend_contract() -> None:
     # engine window state; the static renderer keeps its glConfig mirror and
     # module renderers poll the same state through the window services.
     set_ui_viewport = function_body(source, "static void SDL3_SetUIViewport( int x, int y, int width, int height ) {")
-    require(display_viewport, "SDL3_SetUIViewport( pixelLeft, pixelTop, viewportWidth, viewportHeight );", "selected-display viewport publication")
+    # The overlap rectangle is chosen first, with the full window as the
+    # fallback, and published once at the end.
+    require(display_viewport, "int uiWidth = pixelWidth;", "selected-display viewport full-window fallback width")
+    require(display_viewport, "int uiHeight = pixelHeight;", "selected-display viewport full-window fallback height")
+    for selection in ("uiX = pixelLeft;", "uiY = pixelTop;", "uiWidth = viewportWidth;", "uiHeight = viewportHeight;"):
+        require(display_viewport, selection, "selected-display viewport overlap selection")
+    publication = "SDL3_SetUIViewport( uiX, uiY, uiWidth, uiHeight );"
+    require_before(display_viewport, "uiHeight = viewportHeight;", publication, "selected-display viewport publication")
+    if display_viewport.rfind("SDL3_SetUIViewport(") != display_viewport.find(publication):
+        raise AssertionError("the selected-display viewport must be the last viewport SDL3_UpdateDisplayViewport publishes")
     require(set_ui_viewport, "engineWindowState.uiViewportX = x;", "selected-display viewport x")
     require(set_ui_viewport, "engineWindowState.uiViewportWidth = width;", "selected-display viewport width")
     require(set_ui_viewport, "glConfig.uiViewportX = x;", "selected-display viewport x mirror")

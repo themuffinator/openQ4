@@ -33,7 +33,10 @@ public:
     char operator[](int i)const{return value[i];}
     void CapLength(int length){value.resize(length);}
     idStr &operator+=(const char *suffix){value+=suffix;return *this;}
+    void Clear(){value.clear();}
     void Append(int c){value+=static_cast<char>(c);}
+    // Str.h: at most l bytes, ending early at an embedded NUL; l < 0 is an error.
+    void Append(const char *text,int l){assert(l>=0);for(int i=0;text&&i<l&&text[i];++i)value+=text[i];}
     static bool CharIsPrintable(int c){return c>=32&&c<127;}
     static int Icmpn(const char *a,const char *b,int n){
         for(int i=0;i<n;++i){int x=std::tolower(static_cast<unsigned char>(a[i]));int y=std::tolower(static_cast<unsigned char>(b[i]));if(x!=y||!x)return x-y;}return 0;

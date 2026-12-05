@@ -118,6 +118,14 @@ struct idCVarStub {
 };
 static idCVarStub fs_restrict, fs_debug, fs_copyfiles, fs_savepath, fs_cdpath, fs_basepath;
 static idCVarStub fs_caseSensitiveOS, fs_cacheLooseDirectories{ 1 };
+// production's case-recovery listing cache roots (OSListingCacheable)
+static idCVarStub fs_cacheDirectoryListings{ 1 }, fs_cachepath, fs_homepath;
+struct CVarSystemStub {
+	const char *devpath = "";
+	const char *GetCVarString( const char *name ) const { return strcmp( name, "fs_devpath" ) == 0 ? devpath : ""; }
+};
+static CVarSystemStub cvarSystemStub;
+static CVarSystemStub *cvarSystem = &cvarSystemStub;
 // production's idFileSystemLocal::fs_awakeningActive: the probes run with
 // baseoq4 as the game, so The Awakening's navigation guard stays off
 static idCVarStub fs_awakeningActive;
@@ -145,6 +153,13 @@ struct EventLoopStub {
 static EventLoopStub *eventLoop = nullptr;
 
 static void *Mem_ClearedAlloc( size_t bytes ) { return calloc( bytes, 1 ); }
+// Mem_Alloc leaves the block uninitialized: poison it so a read that relies
+// on zeroed memory instead of its own terminator fails.
+static void *Mem_Alloc( size_t bytes ) {
+	void *block = malloc( bytes );
+	if ( block != nullptr ) { memset( block, 0xcd, bytes ); }
+	return block;
+}
 
 class idFile {
 public:
@@ -200,6 +215,7 @@ static void Sys_Mkdir( const char *path ) { ++mkdirCalls; existingDirectories.in
 static std::mutex createdOSPathLock;
 static std::unordered_set<std::string> createdOSPaths;
 static bool FS_HasParentOSPathSegment( const char *path ) { return strstr( path, ".." ) != nullptr; }
+/*OS_LISTING_CACHE*/
 '''
 
 SUPPORT_TAIL = r'''
@@ -243,6 +259,8 @@ public:
 	std::atomic<bool> looseDirectoryCacheActive{ false };
 	int looseDirectoryChecks = 0;
 	int looseDirectorySkips = 0;
+	openq4::OSListingCache osListingCache;
+	bool OSListingCacheable( const char *directory ) const;
 
 	int ReadFile( const char *relativePath, void **buffer, ID_TIME_T *timestamp );
 	int ReadFileContentStamp( const char *relativePath, void **buffer, ID_TIME_T *contentStamp );
@@ -359,6 +377,9 @@ static void LengthProbes() {
 		assert( f.fs.ReadFile( "textures/base/wall.tga", &buffer, &timestamp ) == 70000 );
 		assert( buffer != nullptr && timestamp == 0 );
 		assert( f.fs.zipOpens == 1 && f.fs.recordedSources == 1 && idFile::live == 0 );
+		// the uninitialized block still ends in the terminator string users need
+		assert( static_cast<unsigned char *>( buffer )[69999] == 'x' );
+		assert( static_cast<unsigned char *>( buffer )[70000] == 0 );
 		free( buffer );
 		// a full open reports the content stamp the probe does
 		buffer = nullptr;
@@ -474,6 +495,35 @@ static void LooseDirectoryMemo() {
 		assert( mkdirsAfterFirst == 5 && mkdirCalls == mkdirsAfterFirst );	// C:, Game, baseoq4, generated, images
 	}
 	{
+		// a created directory makes the kept case-recovery listings stale, but
+		// the writable roots' listings are never kept, so making one there and
+		// writing into an existing directory leave them alone
+		Fixture f;
+		const auto lister = []( const char *, bool, std::vector<std::string> &names, void * ) {
+			names.push_back( "Textures" );
+			return true;
+		};
+		fs_savepath.text = "C:/Save";
+		assert( f.fs.OSListingCacheable( "C:/Game/baseoq4" ) );
+		assert( !f.fs.OSListingCacheable( "C:/Save/baseoq4" ) && !f.fs.OSListingCacheable( "c:\\save" ) );
+		std::string resolved;
+		assert( f.fs.osListingCache.Find( "C:/Game/baseoq4", "textures", true, f.fs.OSListingCacheable( "C:/Game/baseoq4" ),
+			lister, nullptr, resolved ) );
+		assert( resolved == "Textures" && f.fs.osListingCache.Size() == 1 );
+		f.fs.CreateOSPath( "C:/Save/baseoq4/savegames/a.sav" );
+		assert( mkdirCalls == 4 && f.fs.osListingCache.Size() == 1 );
+		f.fs.CreateOSPath( "C:/Game/baseoq4/generated/images/a.bimage" );
+		assert( f.fs.osListingCache.Size() == 0 );
+		assert( f.fs.osListingCache.Find( "C:/Game/baseoq4", "textures", true, true, lister, nullptr, resolved ) );
+		f.fs.CreateOSPath( "C:/Game/baseoq4/generated/images/b.bimage" );
+		assert( f.fs.osListingCache.Size() == 1 );
+		// opted out, nothing is cacheable
+		fs_cacheDirectoryListings.value = 0;
+		assert( !f.fs.OSListingCacheable( "C:/Game/baseoq4" ) );
+		fs_cacheDirectoryListings.value = 1;
+		fs_savepath.text = "";
+	}
+	{
 		// on a case-sensitive filesystem a directory missing under its exact
 		// name is found ignoring case, as the open would find it
 		Fixture f;
@@ -544,7 +594,10 @@ def main() -> None:
         "bool idFileSystemLocal::LooseDirectoryMissingLocked(",
         "bool idFileSystemLocal::LooseDirectoryMissing(",
         "void idFileSystemLocal::CreateOSPath(",
+        "bool idFileSystemLocal::OSListingCacheable(",
     ))
+    # CreateOSPath drops the real case-recovery listing cache, compiled as is
+    listing_cache = (ROOT / "src/framework/OSListingCache.h").read_text(encoding="utf-8")
     compiler = next((path for name in ("clang++", "g++", "c++") if (path := shutil.which(name))), None)
     if compiler is None:
         raise RuntimeError("a C++ compiler is required")
@@ -556,6 +609,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory(prefix="length-probe-", dir=ROOT / ".tmp") as directory:
         program, binary = Path(directory) / "probe.cpp", Path(directory) / "probe.exe"
         head = SUPPORT_HEAD.replace("/*CONTENT_STAMP_HELPERS*/", stamp_helpers)
+        head = head.replace("/*OS_LISTING_CACHE*/", listing_cache)
         program.write_text(head + types + SUPPORT_TAIL + zip_stamp + "\n" + helpers + "\n" + bodies + MAIN,
                            encoding="utf-8")
         subprocess.run([compiler, *flags, str(program), "-o", str(binary)], check=True)

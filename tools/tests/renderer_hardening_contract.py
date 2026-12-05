@@ -87,6 +87,16 @@ def flat(text: str) -> str:
     return re.sub(r"\s+", " ", text)
 
 
+def code_only(text: str) -> str:
+    # comments and literals blanked in place, so offsets, lines and braces stay the code's
+    pattern = r"//[^\n]*|/\*[\s\S]*?\*/|\"(?:\\.|[^\"\\\n])*\"|'(?:\\.|[^'\\\n])*'"
+    return re.sub(pattern, lambda match: re.sub(r"[^\n]", " ", match.group(0)), text)
+
+
+def brace_depth(code: str, index: int) -> int:
+    return code.count("{", 0, index) - code.count("}", 0, index)
+
+
 def vulkan() -> None:
     executor = read("src/renderer/Vulkan/vk_GuiExecutor.cpp")
 
@@ -265,11 +275,28 @@ def front_end() -> None:
     for relative, expected in scratch.items():
         found = read(relative).count("OPENQ4_ALLOC16_SCRATCH(")
         check(found >= expected, f"{relative}: {found} of {expected} geometry-sized scratch buffers use the stack-or-heap macro")
-    # The materialised packed-mesh copies are read after their block ends: they must stay function-lifetime allocations.
+    # The materialised packed-mesh copies are read after the block that fills them ends. The stack-or-heap
+    # macro frees its heap copy when its own block ends, so the buffers and the triangle view that points
+    # into them must be declared outside the materialising block, and the buffers at least as wide as the
+    # view (2 December 2026 hoisted them, with the decal's view, out of that block).
     for relative in ("src/renderer/tr_deform.cpp", "src/renderer/ModelOverlay.cpp", "src/renderer/ModelDecal.cpp"):
-        text = read(relative)
-        check("OPENQ4_ALLOC16_SCRATCH( idDrawVert, tempVerts" not in text and "OPENQ4_ALLOC16_SCRATCH( glIndex_t, tempIndexes" not in text,
-              f"{relative}: a buffer that outlives its block must not be scoped")
+        code = code_only(read(relative))
+        calls = list(re.finditer(r"\bR_Materialize\w*Triangles\(\s*[^,]+,\s*&?\s*(\w+)\s*,\s*tempVerts\s*,\s*tempIndexes\s*\)", code))
+        buffers = list(re.finditer(r"OPENQ4_ALLOC16_SCRATCH\(\s*(?:idDrawVert\s*,\s*tempVerts|glIndex_t\s*,\s*tempIndexes)\s*,", code))
+        check(len(calls) > 0 and len(buffers) == 2 * len(calls),
+              f"{relative}: every packed-mesh materialisation writes into its own scratch buffers ({len(calls)} calls, {len(buffers)} buffers)")
+        for call in calls:
+            owned = [b for b in buffers if b.start() < call.start() and (not [c for c in calls if b.start() < c.start() < call.start()])]
+            view = [m for m in re.finditer(r"\bsrfTriangles_t\s+" + call.group(1) + r"\s*;", code) if m.start() < call.start()]
+            line = code.count("\n", 0, call.start()) + 1
+            check(len(owned) == 2 and view, f"{relative}:{line}: the materialised buffers and view are declared before they are filled")
+            if len(owned) == 2 and view:
+                filled = brace_depth(code, call.start())
+                declared = brace_depth(code, view[-1].start())
+                check(all(brace_depth(code, b.start()) < filled for b in owned) and declared < filled,
+                      f"{relative}:{line}: a buffer that outlives its block must not be scoped inside it")
+                check(all(brace_depth(code, b.start()) <= declared for b in owned),
+                      f"{relative}:{line}: the materialised buffers must live as long as the view that points into them")
 
 
 def main() -> int:

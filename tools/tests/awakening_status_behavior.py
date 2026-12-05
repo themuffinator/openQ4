@@ -86,7 +86,9 @@ def main() -> None:
     constants = ['static const float PAINLORD_ENRAGED_ANIM_RATE = 1.75f;']
     for source in sources.values():
         constants += re.findall(r'static const [^;\n]*\b(?:AI_FR(?:EEZ|OZ)\w*|SPACEROCKET_\w*|COCKPIT_TARGET_CONE|LOCK_TONE_CHANNEL|RETCH_\w+)\s*=[^;]*;', source)
-    constants = [line for line in constants if 'RETCH_BEAM_RANGE' not in line and 'RETCH_FALLBACK_AAS' not in line]
+    # FindBuffTarget limits the beam with RETCH_BEAM_RANGE; only the AAS
+    # fallback name is unused by the extracted methods.
+    constants = [line for line in constants if 'RETCH_FALLBACK_AAS' not in line]
     code = fixture.read_text().replace('// @PRODUCTION_CONSTANTS@', '\n'.join(constants))
     code = code.replace('// @PRODUCTION_METHODS@', '\n\n'.join(methods))
     projection = output/'behavior.cpp'

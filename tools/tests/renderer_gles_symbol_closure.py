@@ -320,8 +320,11 @@ def test_gles_module_symbol_closure() -> None:
     if violations:
         raise AssertionError("OpenGL ES module symbol closure:\n  " + "\n  ".join(violations))
     # The helpers moved for this closure stay where the module builds them.
+    # R_GetDepthHackProjectionMatrix (5 December 2026): the modern submit plan
+    # and the OpenGL ES D3 passes share the depth-hack projection.
     for name, home in (("void R_SetDrawInteraction( const shaderStage_t *surfaceStage,", "src/renderer/tr_backend.cpp"),
-                       ("void RB_LightGridBakedParams( const LightGrid &grid,", "src/renderer/ModernGLExecutor.cpp")):
+                       ("void RB_LightGridBakedParams( const LightGrid &grid,", "src/renderer/ModernGLExecutor.cpp"),
+                       ("void R_GetDepthHackProjectionMatrix( const viewDef_t *viewDef,", "src/renderer/tr_backend.cpp")):
         owners = [path for path, text in module_sources.items() if name in text]
         if owners != [home]:
             raise AssertionError(f"{name.split('(')[0]} must be defined once in {home}, found {owners}")

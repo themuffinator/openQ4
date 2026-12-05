@@ -96,6 +96,8 @@ IMPL_SUPPORT=r'''
     struct Impl {
         std::uint64_t textBackend=UI_NextTextLifetime(),textDocument=UI_NextTextLifetime();
         bool initialized=true,active=true,interactive=true,suspended=false,unavailable=false,close=false;
+        // A view the pull-down console stands over keeps its input while it serves the console (PAD-05).
+        bool servesConsole=false;
         int prepares=0,quarantines=0;std::function<void()> callback;
         std::shared_ptr<Runtime> runtime=std::make_shared<Runtime>();
         Runtime* RuntimeView() const noexcept {return runtime.get();}

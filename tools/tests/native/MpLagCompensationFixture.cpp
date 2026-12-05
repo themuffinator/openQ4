@@ -8,10 +8,12 @@
 
 #include <cmath>
 #include <cstdarg>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 #include <string.h>
@@ -21,6 +23,7 @@
 #endif
 
 static const int MAX_CLIENTS = 32;
+static const int MAX_GENTITIES = 1 << 12;	// GENTITYNUM_BITS: the entity table, monsters included
 
 template<class T> static T Min( T a, T b ) { return a < b ? a : b; }
 template<class T> static T Max( T a, T b ) { return a > b ? a : b; }
@@ -42,6 +45,7 @@ struct idVec3 {
 	void Normalize() { const float length = std::sqrt( *this * *this ); if ( length > 0 ) { *this = *this * ( 1.0f / length ); } }
 	float operator*( const idVec3 &o ) const { return x * o.x + y * o.y + z * o.z; }
 	idVec3 &operator+=( const idVec3 &o ) { x += o.x; y += o.y; z += o.z; return *this; }
+	void Zero() { x = y = z = 0.0f; }
 	bool Near( const idVec3 &o, float epsilon = 0.001f ) const {
 		return std::fabs( x - o.x ) < epsilon && std::fabs( y - o.y ) < epsilon && std::fabs( z - o.z ) < epsilon;
 	}
@@ -80,30 +84,92 @@ public:
 
 struct idTypeInfo { int id; };
 
-struct idActor {
-	static const idTypeInfo &GetClassType() { static idTypeInfo type = { 2 }; return type; }
+// mp/GameTypes.h: Horde is the game type flagged GTF_HORDE.
+static const int GTF_HORDE = 1 << 22;
+enum { GAME_DM = 0, GAME_HORDE = 1 };
+static bool MPGameTypeHasAny( int type, int mask ) { return type == GAME_HORDE && ( mask & GTF_HORDE ) != 0; }
+
+struct renderEntity_t {
+	idVec3 origin;
 };
+
+struct idClipModel {};
+
+class idRenderWorldMock {
+public:
+	int updates = 0;
+	void UpdateEntityDef( int, const renderEntity_t * ) { updates++; }
+};
+static idRenderWorldMock renderWorldMock;
+static idRenderWorldMock *gameRenderWorld = &renderWorldMock;
 
 class idEntity {
 public:
 	virtual ~idEntity() {}
 	int entityNumber = 0;
+	int instance = 0;
+	bool hidden = false;
+	bool removed = false;				// deleted: an entity handle to it reads NULL
+	idEntity *bindMaster = nullptr;
+	struct ActiveNode {
+		idEntity *next = nullptr;
+		idEntity *Next() const { return next; }
+	} activeNode;
+	renderEntity_t renderEntity;
+	int modelDefHandle = 0;
 	virtual bool IsType( const idTypeInfo &type ) const { return false; }
 	virtual idPhysics *GetPhysics() const { return physics; }
+	int GetInstance() const { return instance; }
+	bool IsHidden() const { return hidden; }
+	idEntity *GetBindMaster() const { return bindMaster; }
+	renderEntity_t *GetRenderEntity() { return &renderEntity; }
+	int GetModelDefHandle() const { return modelDefHandle; }
 	idPhysics *physics = nullptr;
 };
 
-class idPlayer : public idEntity {
+template< class type >
+class idEntityPtr {
+public:
+	idEntityPtr &operator=( type *ent ) { entity = ent; spawnId = ent ? ent->entityNumber + 1 : 0; return *this; }
+	type *GetEntity() const { return entity != nullptr && !entity->removed ? entity : nullptr; }
+	int GetSpawnId() const { return spawnId; }
+private:
+	type *entity = nullptr;
+	int spawnId = 0;
+};
+
+class idActor : public idEntity {
+public:
+	static const idTypeInfo &GetClassType() { static idTypeInfo type = { 2 }; return type; }
+	bool IsType( const idTypeInfo &type ) const override { return type.id == GetClassType().id; }
+	int health = 100;
+	idClipModel *combatModel = nullptr;
+	idEntity *head = nullptr;
+	int combatLinks = 0;
+	idClipModel *GetCombatModel() const { return combatModel; }
+	idEntity *GetHead() const { return head; }
+	void LinkCombat() { combatLinks++; }
+};
+
+class idPlayer : public idActor {
 public:
 	static const idTypeInfo &GetClassType() { static idTypeInfo type = { 1 }; return type; }
-	bool IsType( const idTypeInfo &type ) const override { return type.id == GetClassType().id || type.id == idActor::GetClassType().id; }
-	int GetInstance() const { return instance; }
+	bool IsType( const idTypeInfo &type ) const override { return type.id == GetClassType().id || idActor::IsType( type ); }
 	bool spectating = false;
-	int health = 100;
-	int instance = 0;
 	idPhysics playerPhysics;
 	idPhysics ragdollPhysics;
 	idPlayer() { physics = &playerPhysics; }
+};
+
+class idAI : public idActor {
+public:
+	static const idTypeInfo &GetClassType() { static idTypeInfo type = { 3 }; return type; }
+	bool IsType( const idTypeInfo &type ) const override { return type.id == GetClassType().id || idActor::IsType( type ); }
+	struct {
+		bool dead = false;
+	} aifl;
+	idPhysics aiPhysics;
+	idAI() { physics = &aiPhysics; }
 };
 
 class idDict {
@@ -155,42 +221,62 @@ static idCommonMock *common = &commonMock;
 
 class idGameLocal {
 public:
-	enum { MP_LAGCOMP_HISTORY = 64 };
-
 // PRODUCTION_STRUCTS
 
 	bool isServer = true;
 	bool isMultiplayer = true;
+	int gameType = GAME_DM;
 	int time = 0;
 	int msec = 16;
-	idEntity *entities[MAX_CLIENTS] = {};
+	idEntity *entities[MAX_GENTITIES] = {};
+	struct {
+		idEntity *first = nullptr;
+		idEntity *Next() const { return first; }
+	} activeEntities;
 	idDict userInfo[MAX_CLIENTS];
 	mpLagCompFrame_t mpLagCompHistory[MAX_CLIENTS][MP_LAGCOMP_HISTORY];
+	mpLagCompMonsterSlot_t mpLagCompMonsters[MP_LAGCOMP_MAX_MONSTERS];
+	int16_t mpLagCompMonsterSlot[MAX_GENTITIES];
 	int mpLagCompHistoryHead = -1;
 
 	int GetMSec() const { return msec; }
 
 	void ResetMPLagCompensationHistory( void );
 	void InvalidateMPLagCompensationHistory( int clientNum );
+	void InvalidateMPLagCompensationEntity( const idEntity *ent );
 	void CaptureMPLagCompensationFrame( void );
 	bool SelectMPLagCompensationFrame( int clientNum, int targetTime, mpLagCompFrame_t &outFrame ) const;
+	bool SelectMPLagCompensationMonsterFrame( int slot, int targetTime, mpLagCompFrame_t &outFrame ) const;
 	void EstimateMPLagCompensation( int clientNum, mpLagCompEstimate_t &estimate ) const;
 	bool ComputeMPLagCompensationRewind( const idPlayer *shooter, int &rewindMS, mpLagCompEstimate_t *estimate = NULL ) const;
-	bool BeginMPLagCompensation( const idPlayer *shooter, mpLagCompRestore_t restoreState[MAX_CLIENTS], int &restoreCount );
-	void EndMPLagCompensation( mpLagCompRestore_t restoreState[MAX_CLIENTS], int restoreCount );
-	bool ResolveMPLagCompensationHit( const idEntity *hit, mpLagCompRestore_t restoreState[MAX_CLIENTS], int &restoreCount, trace_t &tr, idVec3 *extraPoint );
-	idVec3 MPLagCompensationOffset( const idEntity *hit, const mpLagCompRestore_t restoreState[MAX_CLIENTS], int restoreCount ) const;
-	void ResolvePenetratingShot( trace_t &tr, mpLagCompRestore_t *lagCompRestore, int &lagCompRestoreCount, idVec3 &start, idVec3 &collisionPoint ) {
+	bool BeginMPLagCompensation( const idPlayer *shooter, mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int &restoreCount );
+	void EndMPLagCompensation( mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int restoreCount );
+	bool ResolveMPLagCompensationHit( const idEntity *hit, mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int &restoreCount, trace_t &tr, idVec3 *extraPoint );
+	idVec3 MPLagCompensationOffset( const idEntity *hit, const mpLagCompRestore_t restoreState[MP_LAGCOMP_MAX_RESTORE], int restoreCount ) const;
+	// dir is the shot's direction: HitScan's traced ray runs along it.
+	void ResolvePenetratingShot( trace_t &tr, mpLagCompRestore_t *lagCompRestore, int &lagCompRestoreCount, const idVec3 &dir, idVec3 &start, idVec3 &collisionPoint ) {
 		const bool lagCompApplied = lagCompRestoreCount > 0;
-		idEntity *ent;
+		idEntity *ent = nullptr;
+		idEntity *actualHitEnt = nullptr;	// set only when the hit entity is bound to an actor
+		idEntity *hitResult = nullptr;
 		const float penetrate = 0.5f;
 		float damageScale = 1.0f;
 		idEntity *additionalIgnore = nullptr;
-		// PRODUCTION_HITSCAN_RESOLVE
-		for ( int once = 0; once < 1; once++ ) {
-			// PRODUCTION_HITSCAN_PENETRATE
+		const int maxPenetrations = 16;
+		int penetrations = 0;
+		{
+			// PRODUCTION_HITSCAN_RESOLVE
+			for ( int once = 0; once < 1; once++ ) {
+				// PRODUCTION_HITSCAN_PENETRATE
+			}
 		}
-		if ( damageScale != 0.5f || additionalIgnore != ent ) { std::abort(); }
+		// The shot passed through the actor it hit, once, at the penetration scale.
+		if ( damageScale != 0.5f || additionalIgnore != ent || penetrations != 1 ) { std::abort(); }
+		return;
+	hitScanDone:
+		// A hit on an entity in the table must never take HitScan's no-entity exit.
+		(void)hitResult;
+		std::abort();
 	}
 	int AdvertisedRemoteExtrapolationTics( int clientNum ) const;
 	int RemoteExtrapolationMS( int clientNum, int leadMS ) const;
@@ -216,7 +302,8 @@ static void ExpectInt( int actual, int expected, const char *label ) {
 }
 
 struct World {
-	idGameLocal game;
+	std::unique_ptr<idGameLocal> storage{ new idGameLocal() };	// the history rings are large: off the stack
+	idGameLocal &game = *storage;
 	idPlayer shooter;
 	idPlayer target;
 	idPlayer bystander;
@@ -381,7 +468,7 @@ static void TestBracket() {
 
 	const idVec3 present = world.target.playerPhysics.origin;
 	const idVec3 bystanderPresent = world.bystander.playerPhysics.origin;
-	idGameLocal::mpLagCompRestore_t restore[MAX_CLIENTS];
+	idGameLocal::mpLagCompRestore_t restore[idGameLocal::MP_LAGCOMP_MAX_RESTORE];
 	int count = 0;
 	Expect( world.game.BeginMPLagCompensation( &world.shooter, restore, count ), "a lagged shooter rewinds" );
 	ExpectInt( count, 2, "both other players are rewound" );
@@ -458,7 +545,7 @@ static void TestWeaponGeometry() {
 	world.Connection( 100, 90, nullptr );
 	const idVec3 present = world.target.playerPhysics.origin;
 	const idVec3 bystanderPresent = world.bystander.playerPhysics.origin;
-	idGameLocal::mpLagCompRestore_t restore[MAX_CLIENTS];
+	idGameLocal::mpLagCompRestore_t restore[idGameLocal::MP_LAGCOMP_MAX_RESTORE];
 	int count = 0;
 	const idVec3 contact( 0, 0, 32 );
 
@@ -492,10 +579,17 @@ static void TestWeaponGeometry() {
 	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
 	tr.c.point = tr.endpos = world.target.playerPhysics.origin + contact;
 	const idVec3 historicalHit = tr.c.point;
+	idVec3 shot = historicalHit - world.shooter.playerPhysics.origin;
+	shot.Normalize();
 	idVec3 continuation, effect;
-	world.game.ResolvePenetratingShot( tr, restore, count, continuation, effect );
+	world.game.ResolvePenetratingShot( tr, restore, count, shot, continuation, effect );
 	Expect( effect.Near( present + contact ), "rail damage/effect point follows the present target" );
-	Expect( continuation.Near( historicalHit ), "rail penetration stays on the historical ray" );
+	// The next trace starts on the shooter's ray through the historical hit, at most a
+	// small step past it, never from the impact moved to the present target.
+	const idVec3 step = continuation - historicalHit;
+	const float along = step * shot;
+	Expect( ( step - shot * along ).Near( vec3_origin, 0.01f ) && along >= 0.0f && along <= 1.0f,
+		"rail penetration stays on the historical ray" );
 	world.game.EndMPLagCompensation( restore, count );
 
 	// Misses must not interpret the trace's placeholder entity as a hit.
@@ -511,7 +605,7 @@ static void TestTargets() {
 	World world;
 	world.Frames( 40 );
 	world.Connection( 100, 90, nullptr );
-	idGameLocal::mpLagCompRestore_t restore[MAX_CLIENTS];
+	idGameLocal::mpLagCompRestore_t restore[idGameLocal::MP_LAGCOMP_MAX_RESTORE];
 	int count = 0;
 
 	world.target.health = 0;
@@ -599,6 +693,104 @@ static void TestHistory() {
 	}
 }
 
+// Horde monsters (MP-26): a Horde server records each living monster in a slot and rewinds it
+// by the shooter's whole displayed age - a replica eases toward the snapshot and never
+// extrapolates, so the advertised extrapolation is not taken off - together with its combat
+// model and head. A hit on the head resolves the monster; a teleport forgets its samples; a
+// dead monster, and any monster outside Horde, is never rewound.
+static void TestMonsters() {
+	World world;
+	world.game.gameType = GAME_HORDE;
+	idClipModel combat;
+	idAI monster;
+	idEntity head;
+	monster.entityNumber = 100;
+	monster.combatModel = &combat;
+	monster.head = &head;
+	head.entityNumber = 101;
+	head.bindMaster = &monster;
+	world.game.entities[100] = &monster;
+	world.game.entities[101] = &head;
+	world.game.activeEntities.first = &monster;
+	const idVec3 headOffset( 0.0f, 0.0f, 64.0f );
+	// One server frame: the monster walks +5 y, its render models with it.
+	auto walk = [&]( int frames ) {
+		for ( int i = 0; i < frames; i++ ) {
+			monster.aiPhysics.origin.y += 5.0f;
+			monster.renderEntity.origin = monster.aiPhysics.origin;
+			head.renderEntity.origin = monster.aiPhysics.origin + headOffset;
+			world.Frame();
+		}
+	};
+	auto inPresent = [&]( const idVec3 &origin ) {
+		return monster.aiPhysics.origin.Near( origin ) && monster.renderEntity.origin.Near( origin ) &&
+			head.renderEntity.origin.Near( origin + headOffset );
+	};
+	walk( 40 );
+	world.Connection( 100, 90, "4" );
+	const idVec3 monsterPresent = monster.aiPhysics.origin;
+	const idVec3 targetPresent = world.target.playerPhysics.origin;
+	idGameLocal::mpLagCompRestore_t restore[idGameLocal::MP_LAGCOMP_MAX_RESTORE];
+	int count = 0;
+	Expect( world.game.BeginMPLagCompensation( &world.shooter, restore, count ), "a lagged shooter rewinds a Horde match" );
+	ExpectInt( count, 3, "both other players and the monster are rewound" );
+	// A player: 116 ms less the 64 ms it extrapolates is 52 ms, 4 frames back.
+	Expect( world.target.playerPhysics.origin.Near( targetPresent - idVec3( 40.0f, 0.0f, 0.0f ) ), "a player's rewind takes its extrapolation off" );
+	// The monster: the whole 116 ms, 8 frames back.
+	Expect( monster.aiPhysics.origin.Near( monsterPresent - idVec3( 0.0f, 40.0f, 0.0f ) ), "a monster rewinds by the whole displayed age" );
+	Expect( monster.renderEntity.origin.Near( monster.aiPhysics.origin ) &&
+		head.renderEntity.origin.Near( monster.aiPhysics.origin + headOffset ), "the monster's combat model and head rewind with it" );
+	ExpectInt( monster.combatLinks, 1, "the rewound combat model is relinked" );
+
+	trace_t tr;
+	tr.c.point = tr.endpos = head.renderEntity.origin;
+	tr.c.normal = idVec3( 0.0f, 0.0f, 1.0f );
+	Expect( world.game.ResolveMPLagCompensationHit( &head, restore, count, tr, nullptr ), "a hit on the head resolves its monster" );
+	ExpectInt( count, 2, "the resolved monster leaves the bracket" );
+	Expect( inPresent( monsterPresent ), "the hit monster, its combat model and head are back in the present" );
+	Expect( tr.c.point.Near( monsterPresent + headOffset ), "the impact moves with the monster" );
+	world.game.EndMPLagCompensation( restore, count );
+	Expect( world.target.playerPhysics.origin.Near( targetPresent ), "the players are restored at the end" );
+
+	count = 0;
+	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
+	world.game.EndMPLagCompensation( restore, count );
+	Expect( inPresent( monsterPresent ), "an unhit monster is restored with its combat model at the end" );
+
+	// A teleport forgets the samples: nothing rewinds the monster until it is recorded again,
+	// and then only onto where it arrived.
+	world.game.InvalidateMPLagCompensationEntity( &monster );
+	count = 0;
+	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
+	ExpectInt( count, 2, "a teleported monster is not rewound onto where it stood" );
+	world.game.EndMPLagCompensation( restore, count );
+	monster.aiPhysics.origin = idVec3( 5000.0f, 0.0f, 0.0f );
+	walk( 1 );
+	const idVec3 arrived = monster.aiPhysics.origin;
+	count = 0;
+	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
+	ExpectInt( count, 3, "a teleported monster is recorded again" );
+	Expect( monster.aiPhysics.origin.Near( arrived ), "a monster's rewind never reaches back across a teleport" );
+	world.game.EndMPLagCompensation( restore, count );
+
+	monster.health = 0;
+	walk( 1 );
+	count = 0;
+	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
+	ExpectInt( count, 2, "a dead monster is not rewound" );
+	world.game.EndMPLagCompensation( restore, count );
+	ExpectInt( world.game.mpLagCompMonsterSlot[100], -1, "a dead monster gives up its slot" );
+
+	monster.health = 100;
+	world.game.gameType = GAME_DM;
+	walk( 10 );
+	ExpectInt( world.game.mpLagCompMonsterSlot[100], -1, "outside Horde no monster is recorded" );
+	count = 0;
+	world.game.BeginMPLagCompensation( &world.shooter, restore, count );
+	ExpectInt( count, 2, "outside Horde no monster is rewound" );
+	world.game.EndMPLagCompensation( restore, count );
+}
+
 int main() {
 	TestEstimate();
 	TestAdvertisement();
@@ -606,6 +798,7 @@ int main() {
 	TestWeaponGeometry();
 	TestTargets();
 	TestHistory();
+	TestMonsters();
 	if ( failures != 0 ) {
 		std::fprintf( stderr, "mp lag compensation fixture: %d failure(s)\n", failures );
 		return 1;

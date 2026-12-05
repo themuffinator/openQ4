@@ -289,8 +289,17 @@ def validate_ui_font_reload_contract(
     for token in (
         "if ( fonts.Num() == 0 )",
         "int activeFontIndex = 0;",
+        # the sized font in use is located in whichever font owns it, not only
+        # the active one, and restored to the same slot of that font (75863781b)
+        "int useFontIndex = -1;",
         "int useFontSlot = -1;",
-        "if ( activeFont != &fonts[i] )",
+        "if ( activeFont == &fonts[i] )",
+        "if ( useFont == &fonts[i].fontInfoSmall )",
+        "} else if ( useFont == &fonts[i].fontInfoMedium )",
+        "} else if ( useFont == &fonts[i].fontInfoLarge )",
+        # the ink-extent cache is keyed by font pointer, and the in-place
+        # replacement keeps every pointer while changing its glyphs
+        "openQ4_ClearFontInkCache();",
         "fontLang = cvarSystem->GetCVarString( \"sys_lang\" );",
         "openQ4_NormalizeFontLanguage( fontLang );",
         "for ( int i = 0; i < fonts.Num(); ++i )",
@@ -298,22 +307,26 @@ def validate_ui_font_reload_contract(
         # registration goes through the helper so a language without its own font
         # artwork falls back to English instead of failing every font
         "openQ4_RegisterFontForLanguage( logicalName, fontLang, replacement, fileName )",
-        "fontInfoEx_t replacement;",
+        "fontInfoEx_t replacement = {};",
         "idStr::Copynz( replacement.name, logicalName, sizeof( replacement.name ) );",
         "fonts[i] = replacement;",
         "SetFont( activeFontIndex );",
-        "useFont = &activeFont->fontInfoSmall;",
-        "useFont = &activeFont->fontInfoMedium;",
-        "useFont = &activeFont->fontInfoLarge;",
+        "if ( useFontIndex >= 0 && useFontIndex < fonts.Num() )",
+        "fontInfoEx_t &sized = fonts[useFontIndex];",
+        "useFont = ( useFontSlot == 0 ) ? &sized.fontInfoSmall",
+        "( useFontSlot == 1 ) ? &sized.fontInfoMedium",
+        ": &sized.fontInfoLarge;",
         "return allFontsReloaded;",
     ):
         require(reload_fonts, token, "UI font reload")
     reject(reload_fonts, "fonts.Append", "stable UI font indices across vid_restart")
     if not (
-        reload_fonts.index("idStr::Copynz( logicalName, fonts[i].name")
+        reload_fonts.index("if ( useFont == &fonts[i].fontInfoSmall )")
+        < reload_fonts.index("idStr::Copynz( logicalName, fonts[i].name")
         < reload_fonts.index("openQ4_RegisterFontForLanguage( logicalName, fontLang, replacement, fileName )")
         < reload_fonts.index("fonts[i] = replacement;")
         < reload_fonts.index("SetFont( activeFontIndex );")
+        < reload_fonts.index("fontInfoEx_t &sized = fonts[useFontIndex];")
     ):
         raise AssertionError("UI font reload must replace cached entries in place before restoring selection")
 

@@ -158,7 +158,12 @@ int main() {
     system = (ROOT / 'src/sound/snd_system.cpp').read_text()
     cpp = scratch / 'trim.cpp'
     cpp.write_text((ROOT / 'tools/tests/native/SoundMemoryTrimRuntimeTest.cpp').read_text().replace(
-        '// @PRODUCTION@', body(system, 'void idSoundSystemLocal::TrimMemory(') + '\n' +
+        '// @PRODUCTION@',
+        # TrimMemory and EndLevelLoad share the sorted active-sample collection
+        # and the single-pass decodingSamples compaction.
+        body(system, 'template< typename WorldList >\nstatic void CollectSortedActiveSamples(') + '\n' +
+        body(system, 'template< typename SampleList >\nstatic void CompactFreedDecodingSamples(') + '\n' +
+        body(system, 'void idSoundSystemLocal::TrimMemory(') + '\n' +
         body(system, 'void S_TrimMemory(') + '\n' +
         body(system, 'void idSoundSystemLocal::EndLevelLoad(') + '\n' +
         body(source, 'static void SoundMemoryReclaim() {')))

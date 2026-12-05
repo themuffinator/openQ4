@@ -552,10 +552,26 @@ def validate_shared_interaction_consumer() -> None:
         "prepared.projectedInteractionPipeline",
         "prepared.pointInteractionPipeline",
         "prepared.mappedInteractionLayout",
-        "setCount = plan.mappedShadowMode != 0 ? 8u : 7u",
+        "totalSets = plan.mappedShadowMode != 0 ? 8u : 7u",
         "plan.mappedShadowMode != 0 ? 2u : 1u",
     ):
         require(receiver_draw, token, "Vulkan sealed shared receiver draw")
+    # Sets 0-5 (image samplers) rebind only from the first one that changed,
+    # and all of them after a layout change; the dynamic uniform sets 6 and 7
+    # bind with their offsets on every draw.
+    require_order(
+        receiver_draw,
+        (
+            "if ( layout != lastLayout ) { lastLayout = layout; staticSetsValid = false; }",
+            "uint32_t firstSet = 6u; if ( !staticSetsValid ) { firstSet = 0u; }",
+            "if ( plan.sets[ s ] != lastStaticSets[ s ] ) { firstSet = s; break; }",
+            "const uint32_t totalSets = plan.mappedShadowMode != 0 ? 8u : 7u;",
+            "layout, firstSet, totalSets - firstSet, plan.sets + firstSet, dynamicOffsetCount, dynamicOffsets );",
+            "lastStaticSets[ s ] = plan.sets[ s ];",
+            "vkCmdDrawIndexed(",
+        ),
+        "Vulkan sealed shared receiver descriptor binding",
+    )
     for token in (
         "prepared.shadows[",
         "VK_Exec_BindPreparedTriGeometry(",

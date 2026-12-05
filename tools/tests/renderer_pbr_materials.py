@@ -1387,9 +1387,19 @@ def test_gl_classic_loop_native_pbr_contract() -> None:
         if fragment.count("gl_FragColor = vec4( OpenQ4PBRDirect(") != fragment.count("), OpenQ4PBRAlpha() );"):
             raise AssertionError(f"{name}: every PBR output carries the translucent coverage alpha")
 
-    # GLSL 1.30 programs: a context without it (Apple GL 2.1) stays classic.
-    require(owner, "return glConfig.GLSLProgramAvailable && glConfig.GLSL130Available;",
-            "a context without GLSL 1.30 keeps PBR materials classic")
+    # GLSL 1.30 programs: a context without it (Apple GL 2.1) stays classic. The
+    # gate may add further requirements (the owner also needs the compatibility
+    # profile), but only as extra conjuncts: GLSL 1.30 is never optional.
+    gate = " ".join(function_body(owner, "static bool RB_GLPBR_ContextSupported( void )").split())
+    if not gate.startswith("return glConfig.GLSLProgramAvailable && glConfig.GLSL130Available") \
+            or "||" in gate or gate.count("return") != 1:
+        raise AssertionError("a context without GLSL 1.30 keeps PBR materials classic: "
+                             f"RB_GLPBR_ContextSupported must require GLSL 1.30, got {gate!r}")
+    for signature in ("void RB_GLPBR_PrepareFrame( const idScenePacketFrame &frame )",
+                      "void RB_GLPBR_AdoptExecutorFrame( void )",
+                      "static bool RB_GLPBR_ResourcesAvailable( void )"):
+        require(function_body(owner, signature), "!RB_GLPBR_ContextSupported()",
+                f"{signature} honours the GLSL 1.30 context gate")
 
 def test_pbr_production_environment_contract() -> None:
     """Environment lighting in real maps follows the map on every backend.

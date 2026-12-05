@@ -99,10 +99,19 @@ def validate_level_load_heap_release() -> None:
     require(windows, "void Sys_ReleaseFreeHeapMemory(void) {", "Windows heap release")
     require(read("src/sys/sys_public.h"), "void			Sys_ReleaseFreeHeapMemory( void );", "heap release declaration")
     session = read("src/framework/Session.cpp")
+    # ExecuteMapChange: after the settle frames, before the first frame of play
     settle = session.find("settleMsec = Sys_Milliseconds() - phaseStart;")
-    release = session.find("Sys_ReleaseFreeHeapMemory();")
-    if settle == -1 or release == -1 or release < settle:
+    release = session.find("Sys_ReleaseFreeHeapMemory();", settle) if settle != -1 else -1
+    map_change_end = session.find("\n}\n", settle) if settle != -1 else -1
+    if settle == -1 or release == -1 or release > map_change_end:
         raise AssertionError("level load must release free heap memory after the settle frames")
+    # Leaving a level hands its memory back too, once the menu-only purge cycle
+    # has freed everything the level owned.
+    teardown = function_body(session, "void idSessionLocal::ReleaseLevelResources( bool forShutdown ) {")
+    purge_end = teardown.rfind("declManager->EndLevelLoad();")
+    teardown_release = teardown.find("Sys_ReleaseFreeHeapMemory();", purge_end) if purge_end != -1 else -1
+    if purge_end == -1 or teardown_release == -1:
+        raise AssertionError("level teardown must release free heap memory after its purge cycle")
 
 
 def validate_malloc_arena_cap() -> None:

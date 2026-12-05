@@ -75,9 +75,25 @@ def validate_portability_negotiation() -> None:
     require(source, "VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR", context)
 
     init_body = function_body(source, "bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firstCandidate,")
+    # One inventory reads every optional instance extension (HDR output, VK-08,
+    # added VK_EXT_swapchain_colorspace as the fourth). The count handed to it
+    # and the result slots must cover the whole list, and slot 0 is the
+    # portability extension the presence gate below reads.
+    optional = init_body.split("static const char *const optionalInstanceExtensions[] = {", 1)
+    if len(optional) != 2:
+        raise AssertionError("Missing optional instance-extension list in Vulkan portability negotiation")
+    optional_names = [name.strip() for name in optional[1].split("};", 1)[0].split(",") if name.strip()]
+    if not optional_names or optional_names[0] != "VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME":
+        raise AssertionError(f"portability enumeration must be optional instance extension 0: {optional_names!r}")
+    optional_count = len(optional_names)
     require(
         init_body,
-        "if ( !VK_Device_FindInstanceExtensions( NULL, optionalInstanceExtensions, 3, loaderExtensions ) ) {\n\t\treturn false;",
+        f"bool loaderExtensions[ {optional_count} ] = {{ {', '.join(['false'] * optional_count)} }};",
+        "one cleared inventory slot per optional instance extension",
+    )
+    require(
+        init_body,
+        f"if ( !VK_Device_FindInstanceExtensions( NULL, optionalInstanceExtensions, {optional_count}, loaderExtensions ) ) {{\n\t\treturn false;",
         "instance-extension inventory failure fails the start",
     )
     require(
@@ -111,12 +127,27 @@ def validate_portability_negotiation() -> None:
 
     # An enabled subset extension with no chained feature struct leaves every
     # optional portability behavior disabled, so the queried struct must be the
-    # one handed to vkCreateDevice.
-    require(
+    # one handed to vkCreateDevice, ahead of the core feature chain: the 1.2
+    # features when the core output layer or ray tracing needs them, which
+    # lead on to the 1.3 features, else the 1.3 features themselves.
+    chain = "portability subset features chained on device creation"
+    core_chain = "void *coreFeaturesChain = enableFeatures12 ? (void *)&features12 : (void *)&features13;"
+    head = "features2.pNext = vkCtx.portabilitySubset ? (void *)&portabilityFeatures : coreFeaturesChain;"
+    for needle in ("if ( enableFeatures12 ) {\n\t\tfeatures12.pNext = &features13;", core_chain, head):
+        require(init_body, needle, chain)
+    subset_link = re.search(
+        r"if \( vkCtx\.portabilitySubset \) \{(?:\s*//[^\n]*)*\s*portabilityFeatures\.pNext = coreFeaturesChain;",
         init_body,
-        "features2.pNext = vkCtx.portabilitySubset ? (void *)&portabilityFeatures : (void *)&features13;",
-        "portability subset features chained on device creation",
     )
+    if subset_link is None:
+        raise AssertionError(f"Missing subset struct linked to the core feature chain in {chain}")
+    if not (
+        init_body.index("features12.pNext = &features13;")
+        < init_body.index(core_chain)
+        < subset_link.start()
+        < init_body.index(head)
+    ):
+        raise AssertionError(f"Feature chain must be complete before device creation reads it in {chain}")
 
     # Hard 1.3 floor: ~135 core-1.3 entry points are called unconditionally, so a
     # device below the floor must fail closed with a readable message instead of

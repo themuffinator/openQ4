@@ -42,14 +42,20 @@ static void openQ4_UpdateInitialization() {}
 struct Game { bool isMultiplayer=true, multiplayerMode=true; void FindEntityDef(const char*,bool) {}
     bool IsMultiplayerMode() const { return multiplayerMode; } };
 static Game gameLocal;
-struct Decls { void FindSound(const char*,bool) {} void MediaPrint(const char*,...) {} };
+static int soundPrecaches = 0;
+struct Decls { void FindSound(const char* name,bool) { check(name!=nullptr,"announcer precache skips a cue Quake 4 never voiced"); ++soundPrecaches; }
+    void MediaPrint(const char*,...) {} };
 static Decls decls;
 static auto* declManager = &decls;
 static int spawnPrecaches = 0;
 struct idPlayer { static void PrecacheMultiplayerSpawn() { ++spawnPrecaches; } };
+// MultiplayerGame.h: each cue's Quake 4 sound (NULL where it never voiced one)
+// and the openQ4 announcer's line.
+typedef int announcerSound_t;
+struct announcerSoundInfo_t { const char* stock; const char* openq4; announcerSound_t stockFallback; };
 struct idMultiplayerGame {
     static constexpr int AS_NUM_SOUNDS=2;
-    static constexpr const char* announcerSoundDefs[2] = {"one","two"};
+    static constexpr announcerSoundInfo_t announcerSoundInfo[2] = {{"one_stock","one_openq4",AS_NUM_SOUNDS},{nullptr,"two_openq4",0}};
     static constexpr const char* MPGuis[4] = {"main.gui","net.gui","hud.gui",nullptr};
     void Precache();
 };
@@ -72,15 +78,16 @@ static void PrecacheDictionary(const KeyValue* kv) {
 int main() {
     idMultiplayerGame mp;
     gameLocal.multiplayerMode=false; gameLocal.isMultiplayer=false; mp.Precache();
-    check(live==0 && spawnPrecaches==0,"SP skips MP-only precache");
+    check(live==0 && spawnPrecaches==0 && soundPrecaches==0,"SP skips MP-only precache");
     gameLocal.multiplayerMode=true; mp.Precache();
-    check(live==0 && spawnPrecaches==0,"MP mode without a network map skips MP-only precache");
+    check(live==0 && spawnPrecaches==0 && soundPrecaches==0,"MP mode without a network map skips MP-only precache");
     gameLocal.isMultiplayer=true;
     for (int map=0;map<32;++map) {
         mp.Precache();
         check(live==3,"MP precache must reuse interactive templates across maps");
         check(manager.guis[0]->refs==map+1,"precache touches the surviving menu");
         check(spawnPrecaches==map+1,"MP precache caches the player spawn media with each map");
+        check(soundPrecaches==3*(map+1),"MP precache caches both announcers' cues with each map");
     }
     const KeyValue gui{"gui_surface","terminal.gui"};
     for (int map=0;map<32;++map) {

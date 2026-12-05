@@ -1153,11 +1153,7 @@ static void SDL3_QueueKeyboardInput(int key, bool down, int time) {
 	const int next = (s_keyboardHead + 1) & SDL3_INPUT_QUEUE_MASK;
 	if (next == s_keyboardTail) {
 		Sys_InvalidateEventQueue(); // Legacy eviction is observable before loss.
-		if (!s_keyboardDisposition[s_keyboardTail].Empty()) {
-			// Preserve tracked native-input head for explicit retirement.
-			Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
-			return;
-		}
+		// Tracked or not, the oldest input goes; the native owner retires on the changed token.
 		s_keyboardDisposition[s_keyboardTail] = {};
         s_keyboardRetirementSerials[s_keyboardTail] = 0;
 		s_keyboardTail = (s_keyboardTail + 1) & SDL3_INPUT_QUEUE_MASK;
@@ -1179,11 +1175,7 @@ static void SDL3_QueueMouseInput(int action, int value, int time) {
 	const int next = (s_mouseHead + 1) & SDL3_INPUT_QUEUE_MASK;
 	if (next == s_mouseTail) {
 		Sys_InvalidateEventQueue(); // Legacy eviction is observable before loss.
-		if (!s_mouseDisposition[s_mouseTail].Empty()) {
-			// Preserve tracked native-input head for explicit retirement.
-			Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
-			return;
-		}
+		// Tracked or not, the oldest input goes; the native owner retires on the changed token.
 		s_mouseDisposition[s_mouseTail] = {};
         s_mouseRetirementSerials[s_mouseTail] = 0;
 		s_mouseTail = (s_mouseTail + 1) & SDL3_INPUT_QUEUE_MASK;

@@ -1865,8 +1865,13 @@ if build_engine or get_option('build_native_tests')
     # an unchanged case count, so their bound is a hang guard for every host.
     # 'menus' grew to 48-58 s on the fast runners with November's menu work and
     # overran 120 s on macOS Intel, so it shares the page matrices' bound.
+    # 'pointer-reach' walks every control of every menu. The persisted Start
+    # Server page (0f7fdf523) roughly tripled it: 33 s to 93 s on Linux and
+    # 94 s to 161-240 s on Windows x64. Windows ARM64 and the macOS arm64
+    # lanes run it with no timeout multiplier and overran 120 s, so it has
+    # the longest bound.
     retained_screens_groups = {'menus': 300, 'pause': 120, 'strogg-pause': 120, 'loading-hud': 120, 'pages': 300, 'strogg-pages': 120, 'mp-pages': 300, 'mp-card': 120,
-      'mp-vote-match': 120, 'mp-admin': 120, 'mp-settings-welcome': 120, 'pointer-reach': 120, 'optics': 240}
+      'mp-vote-match': 120, 'mp-admin': 120, 'mp-settings-welcome': 120, 'pointer-reach': 420, 'optics': 240}
     foreach group, timeout : retained_screens_groups
       test('openq4-ui-retained-screens-' + group, openq4_ui_retained_screens_test,
         args: retained_screens_documents + [group], timeout: timeout)

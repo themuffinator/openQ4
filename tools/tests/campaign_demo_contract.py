@@ -130,11 +130,13 @@ def validate_recorder() -> None:
                   "SP recordings suspend before teardown; MP recordings keep one map")
     reject(unload, "if ( writeDemo ) {\n\t\tStopRecordingRenderDemo();", "historical stop at every unload")
 
-    stop = between(session, "void idSessionLocal::StopInternal( bool preserveWipe ) {", "idSessionLocal::Shutdown", "StopInternal")
+    stop = between(session, "void idSessionLocal::StopInternal( bool preserveWipe, bool forShutdown ) {", "idSessionLocal::Shutdown", "StopInternal")
     require_order(stop, ("UnloadMap();", "renderDemoRecordState == RENDER_DEMO_RECORD_SUSPENDED", "StopRecordingRenderDemo();"),
                   "leaving the game ends a campaign recording")
+    # Shutdown stops through the shutdown variant, which skips the menu re-prime
+    # but runs the same teardown that ends a suspended campaign recording.
     shutdown = between(session, "void idSessionLocal::Shutdown() {", "SetPlayingSoundWorld( NULL );", "Shutdown")
-    require_order(shutdown, ("Stop();", "IsRenderDemoRecording()", "StopRecordingRenderDemo();"),
+    require_order(shutdown, ("StopInternal( false, true );", "IsRenderDemoRecording()", "StopRecordingRenderDemo();"),
                   "quitting finalizes an armed recording")
 
     execute = between(session, "void idSessionLocal::ExecuteMapChange( bool noFadeWipe ) {", "LoadGame_f", "ExecuteMapChange")
@@ -344,7 +346,12 @@ def validate_joints() -> None:
                   "from v13 a joint that did not move keeps its last step")
 
     entity_writer = between(world_demo, "void\tidRenderWorldLocal::WriteRenderEntity", "bool\tidRenderWorldLocal::ReadRenderEntity", "entity writer")
-    require(entity_writer, "WriteDemoJoints( handle, ent->joints, ent->numJoints );", "entity joints go through the joint coder")
+    # The written count drops to zero for an entity with no joint array, so the
+    # count and the coder's payload always agree.
+    require_order(entity_writer, ("const int serializedJoints = ( ent->numJoints > 0 && ent->joints != NULL ) ? ent->numJoints : 0;",
+                                  "WriteInt( serializedJoints );",
+                                  "WriteDemoJoints( handle, ent->joints, serializedJoints );"),
+                  "entity joints go through the joint coder")
     reject(entity_writer, "WriteFloat( data[j] )", "raw joint floats in the entity writer")
     entity_reader = between(world_demo, "bool\tidRenderWorldLocal::ReadRenderEntity", "UpdateEntityDef( index, &ent );", "entity reader")
     require_order(entity_reader, ("Mem_Alloc16( ent.numJoints * sizeof( ent.joints[0] ) )",

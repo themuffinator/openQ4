@@ -65,9 +65,25 @@ def main() -> int:
     require(body(interaction, "idInteraction *idInteraction::AllocAndLink("),
             "if ( renderWorld->interactionTable && !ldef->interactionTableDetached ) {",
             "an interaction of a detached light never enters the table")
-    require(read("src/renderer/tr_light.cpp"),
-            "if ( r_useInteractionTable.GetBool() && this->interactionTable && !ldef->interactionTableDetached ) {",
+    # FPS-08 links frustum-culled pairs straight onto the empty tail; that
+    # second table writer must skip a detached light the same way.
+    require(body(interaction, "idInteraction *idInteraction::AllocAndLinkEmpty("),
+            "if ( renderWorld->interactionTable && !ldef->interactionTableDetached ) {",
+            "a pre-culled interaction of a detached light never enters the table")
+
+    # FPS-08 hoisted the table check out of the per-entity loop: the light's
+    # table row exists only for a light still in the table, and every lookup
+    # goes through that row.
+    create = body(read("src/renderer/tr_light.cpp"), "void idRenderWorldLocal::CreateLightDefInteractions(")
+    require(create,
+            "const bool useInteractionTable = r_useInteractionTable.GetBool() && this->interactionTable != NULL && !ldef->interactionTableDetached;",
             "a detached light never looks itself up in the table")
+    require(create,
+            "idInteraction **lightTableRow = useInteractionTable ? ( this->interactionTable + ldef->index * this->interactionTableWidth ) : NULL;",
+            "only a light still in the table gets a table row")
+    require(create, "if ( lightTableRow != NULL ) {", "the table lookup is taken only through the light's row")
+    if create.count("lightTableRow =") != 1 or "interactionTable[" in create or create.count("this->interactionTable +") != 1:
+        raise AssertionError("CreateLightDefInteractions must read the interaction table only through the guarded light row")
 
     print("renderer_deferred_light_interaction_table: ok")
     return 0

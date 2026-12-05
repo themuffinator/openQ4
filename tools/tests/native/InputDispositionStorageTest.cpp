@@ -224,6 +224,18 @@ static void CapacityThreadAndSaturation() {
         if(lane)SDL3_QueueMouseInput(M_DELTAX,999,999);else SDL3_QueueKeyboardInput('b',true,999);
         Check(Sys_EventQueueToken()!=beforeLegacyEviction && (lane?s_mouseQueue[s_mouseTail].time:s_keyboardQueue[s_keyboardTail].time)==1,"legacy overflow still evicts oldest with continuity loss");
     }
+    for(int lane=0;lane<2;++lane) {
+        // A tracked oldest input goes the same way, as in the platform and pushed
+        // queues: the changed token is what tells its native owner to retire.
+        Clear();auto key=Keyboard();auto mouse=Mouse();
+        Check(lane?Sys_QueMouseInputWithDisposition(mouse):Sys_QueKeyboardInputWithDisposition(key),"tracked oldest input admitted");
+        for(int i=1;i<511;++i) { if(lane)SDL3_QueueMouseInput(M_DELTAX,i+1,i);else SDL3_QueueKeyboardInput('a',true,i); }
+        const auto evicted=lane?s_mouseTail:s_keyboardTail;const auto beforeTrackedEviction=Sys_EventQueueToken();
+        if(lane)SDL3_QueueMouseInput(M_DELTAX,999,999);else SDL3_QueueKeyboardInput('b',true,999);
+        Check(Sys_EventQueueToken()!=beforeTrackedEviction && (lane?s_mouseDisposition[evicted].Empty():s_keyboardDisposition[evicted].Empty()) &&
+            (lane?s_mouseQueue[s_mouseTail].time:s_keyboardQueue[s_keyboardTail].time)==1,"legacy overflow evicts a tracked oldest input with continuity loss");
+        Check((lane?s_mouseQueue[(s_mouseHead-1)&SDL3_INPUT_QUEUE_MASK].time:s_keyboardQueue[(s_keyboardHead-1)&SDL3_INPUT_QUEUE_MASK].time)==999,"newest legacy input kept");
+    }
     Clear();for(int i=0;i<510;++i)SDL3_QueueKeyboardInput('p',true,i);
     auto firstSibling=Keyboard(K_CTRL,2),secondSibling=Keyboard('s');
     const auto firstIdentity=firstSibling,secondIdentity=secondSibling;

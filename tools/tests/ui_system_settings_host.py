@@ -5,6 +5,7 @@ Uses the real host implementation, presentation codec and UTF-8 validation with
 counted CVar/SDL doubles. No engine, display or input-device operation is run.
 """
 from pathlib import Path
+import json
 import os
 import re
 import shutil
@@ -401,6 +402,19 @@ def source_checks(host_source):
     # Session_menu.cpp keeps in step with r_ssao and r_ssaoMethod.
     page |= {'r_ssao', 'r_ssaoMethod'}
     catalog = set(re.findall(r'(?:Number|Boolean|String)\("(\w+)"', host_source))
+    # The classic page also carries the EXPERIMENTAL tab's Ray Tracing row. As on
+    # the retained tab, it sets its CVar at once (FindPlayerSetting, the retained
+    # settings.player.set) and stays out of the SYSTEM transaction, so no preset,
+    # Apply, Auto-Detect or Defaults touches it (docs/dev/vulkan-ray-tracing.md 8.1).
+    retained = json.loads(re.sub(r'^\s*//.*$', '', (ROOT / 'content/baseoq4/pak0/guis/menu/settings/system.rui').read_text(encoding='utf-8'), flags=re.M))
+    experimental = {key.lower() for key in retained['extensions']['openq4']['experimental']['settings']}
+    player = function_body((ROOT / 'src/ui/UserInterfaceRetained.cpp').read_text(encoding='utf-8'), 'const PlayerSetting* FindPlayerSetting(')
+    immediate = {key for key in page if key.lower() in experimental}
+    assert {key.lower() for key in immediate} == {'r_raytracing'}, f'classic EXPERIMENTAL rows changed: {sorted(immediate)}'
+    for key in immediate:
+        assert f'{{"{key}",{{' in player, f'{key} is set at once but FindPlayerSetting has no rule for it'
+        assert key.lower() not in {name.lower() for name in catalog | preset_keys}, f'{key} is set at once and also a SYSTEM setting'
+    page -= immediate
     assert {key.lower() for key in page | preset_keys} == {key.lower() for key in catalog}
     assert len(preset_keys) == 55 and len(catalog) == 79
     renderer = (ROOT / 'src/renderer/RenderSystem_init.cpp').read_text(encoding='utf-8')

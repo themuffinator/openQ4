@@ -17,6 +17,15 @@ def require(text: str, token: str, context: str) -> None:
         raise AssertionError(f"missing {token!r} in {context}")
 
 
+def function(source: str, signature: str) -> str:
+    start = source.index(signature)
+    depth, end = 1, source.index("{", start) + 1
+    while depth:
+        depth += (source[end] == "{") - (source[end] == "}")
+        end += 1
+    return source[start:end]
+
+
 def main() -> None:
     game_local = read("src/game/Game_local.cpp")
     player = read("src/game/Player.cpp")
@@ -29,11 +38,14 @@ def main() -> None:
 
     reconcile = "gameLocal.mpGame.ServerReconcileManagedUserInfo( entityNumber"
     userinfo_changed = "static_cast<idPlayer *>( entities[ clientNum ] )->UserInfoChanged()"
-    require(player, reconcile, "central player userinfo ingress")
+    ingress = function(player, "bool idPlayer::UserInfoChanged(")
+    require(ingress, reconcile, "central player userinfo ingress")
     require(game_local, userinfo_changed, "player userinfo application")
     if reconcile in game_local:
         raise AssertionError("managed userinfo reconciliation is split across ingress paths")
-    if player.index(reconcile) > player.index("spec = ( idStr::Icmp"):
+    # Spawn also reads ui_spectate to keep an established join across maps, from the stored
+    # userinfo this ingress reconciles in place; the ingress itself must reconcile first.
+    if ingress.index(reconcile) > ingress.index('spec = ( idStr::Icmp( userInfo->GetString( "ui_spectate" )'):
         raise AssertionError("managed userinfo must be reconciled before spectator intent")
 
     for token in (
@@ -58,8 +70,11 @@ def main() -> None:
     if "!player->wantSpectate &&\n\t\t!player->spectating" in multiplayer:
         raise AssertionError("transient death spectating still withdraws managed participants")
 
+    # Managed userinfo never admits a fake client or a server bot as a human participant.
+    require(function(multiplayer, "bool idMultiplayerGame::ServerReconcileManagedUserInfo("),
+            "if ( player->IsFakeClient() || botManager.IsBot( clientNum ) ) {\n\t\treturn false;",
+            "managed userinfo bot exclusion")
     for token in (
-        "if ( player->IsFakeClient() )",
         "matchTeams.FindQueuePosition( participant )",
         "invitation->target == participant",
         "ApplyMatchSpectatorTransition( participant, execution )",

@@ -904,6 +904,7 @@ def validate_validation_wiring() -> None:
         # Generated production excerpts are compiled by the Meson native tests.
         "generate_aas_tactical_test.py",
         "generate_bitmsg_test.py",
+        "generate_monster_nav_test.py",
         "generate_compressor_test.py",
         "mp_view_decoder.py",
         "linux_dedicated_server_smoke.py",
@@ -957,6 +958,14 @@ def validate_validation_wiring() -> None:
         "android_emulator_smoke.py",
         # Drives a USB-connected debug phone; the workflows py_compile it.
         "android_device_qualification.py",
+        # Horde, session-teardown, REN-14 mesh-refinement and Vulkan ray-tracing
+        # harnesses drive a staged client or dedicated server on retail assets;
+        # the workflows py_compile them.
+        "mp_horde_smoke.py",
+        "mp_horde_combat_bench.py",
+        "session_disconnect_teardown_smoke.py",
+        "renderer_md5_refinement.py",
+        "renderer_vulkan_ray_tracing.py",
         "renderer_milestone_d_acceptance.py",
         "renderer_milestone_d_fixture.py",
         # Requires a staged Vulkan client and installed retail assets.

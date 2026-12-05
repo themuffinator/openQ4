@@ -92,6 +92,10 @@ public:
     int Append(const T &t){data.push_back(t);return Num()-1;}
     int FindIndex(const T &t) const {auto i=std::find(data.begin(),data.end(),t);return i==data.end()?-1:static_cast<int>(i-data.begin());}
     int AddUnique(const T &t){int i=FindIndex(t);return i<0?Append(t):i;}
+    // List.h: the value goes before position index, clamped to 0..Num().
+    int Insert(const T &t,int index){index=std::clamp(index,0,Num());data.insert(data.begin()+index,t);return index;}
+    // List.h: the exact count; a shorter list keeps its storage unless resize.
+    void SetNum(int count,bool resize=true){assert(count>=0);data.resize(static_cast<size_t>(count));if(resize)data.shrink_to_fit();}
     void RemoveIndex(int i){data.erase(data.begin()+i);}
     T &operator[](int i){assert(i>=0 && i<Num());return data[i];}
     const T &operator[](int i) const {assert(i>=0 && i<Num());return data[i];}

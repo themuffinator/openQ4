@@ -411,7 +411,8 @@ def main() -> None:
     assert "BuildMatchTerminalEvidenceResult( reason, authorizer, forfeitingSide )" in evidence
     assert "frozen ? matchTerminalEvidenceResult" in evidence
     assert "IsRankedParticipant( player )" in function(mp, "void idMultiplayerGame::SynchronizeMatchParticipant(")
-    assert '"gametype", gameLocal.gameType == GAME_DUEL ? GAME_DM : gameLocal.gameType' in function(mp, "void idMultiplayerGame::UpdateScoreboard(")
+    # The stock scoreboard scripts lay out DM rows only for GAME_DM; Duel and Horde borrow them.
+    assert '"gametype", ( gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_HORDE ) ? GAME_DM : gameLocal.gameType' in function(mp, "void idMultiplayerGame::UpdateScoreboard(")
     bodies = [function(mp, signature) for signature in (
         "int ComparePlayersByScore(", "int CompareTeamsByScore(",
         "bool idMultiplayerGame::CanPlay(", "bool idMultiplayerGame::IsRankedParticipant(",

@@ -67,6 +67,9 @@ int com_editors=0;
 bool Sys_IsWindowVisible(){return true;}
 void Sys_GrabMouseCursor(bool){}
 void RetainedUI_FrameSubmitted(){}
+// No video recording runs: VideoCapture.cpp's present hooks return at once while idle.
+void VideoCapture_BeforePresent(){}
+void VideoCapture_AfterPresent(){}
 struct UI_SettingsRenderFrame {void Submitting(){} void Presented(){}};
 struct {void BeginFrame(){} void DrawMenuPointer(){} void EndFrame(){}} vrSystemValue,*vrSystem=&vrSystemValue;
 struct {bool GetBool()const{return false;}} com_speeds;

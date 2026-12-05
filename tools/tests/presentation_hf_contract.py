@@ -177,7 +177,10 @@ def check_frame_rate_policy(common: str | None = None) -> None:
     context = "HF-07 frame-rate policy"
     cap = function(common, "static int Common_GetRequestedPresentationCap( void )", context)
     require(cap, "vrSystem->IsPacing()", f"{context}: a headset paces itself")
-    require(cap, "openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() )", f"{context}: hidden and minimized windows capped at 60")
+    require(cap, "openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() || !com_hiddenWindowCap.GetBool() )", f"{context}: hidden and minimized windows capped at 60")
+    # FPS-10's headless-measurement opt-out: on by default and never archived, so
+    # a player's hidden or minimized client always keeps the 60 Hz cap.
+    require(common, 'com_hiddenWindowCap( "com_hiddenWindowCap", "1", CVAR_SYSTEM | CVAR_BOOL,', f"{context}: the hidden-window cap is on by default")
     pacing = read("src/framework/PresentationPacing.h")
     require(pacing, "constexpr int HIDDEN_WINDOW_PRESENTATION_CAP = 60;", f"{context}: the hidden-window cap is 60")
     require(common, 'com_presentationStallProbe( "com_presentationStallProbe", "0", CVAR_INTEGER | CVAR_SYSTEM | CVAR_CHEAT,', f"{context}: the hitch probe is cheat-gated")
@@ -277,7 +280,17 @@ def check_present_timing(device: str | None = None) -> None:
     device = read("src/renderer/Vulkan/VulkanDevice.cpp") if device is None else device
     context = "HF-07 presented-frame timing"
     require(device, 'r_vkPresentTiming( "r_vkPresentTiming", "0", CVAR_RENDERER | CVAR_BOOL,', f"{context}: off by default")
-    create = function(device, "static bool VK_Device_CreateSwapchain( void )", context)
+    # VK-08: VK_Device_CreateSwapchain retries SDR when the device refuses HDR, and every
+    # attempt goes through VK_Device_CreateSwapchainOnce, the only swapchain creator.
+    retry = function(device, "static bool VK_Device_CreateSwapchain( void )", context)
+    require(retry, "return VK_Device_CreateSwapchainOnce();", f"{context}: the SDR retry creates through the same path")
+    if device.count("vkCreateSwapchainKHR(") != 1:
+        raise AssertionError(f"{context}: swapchains must be created in one place, behind the waiter's quiesce")
+    once = "static bool VK_Device_CreateSwapchainOnce( void ) {"
+    if once not in device:
+        raise AssertionError(f"Missing function {once!r} in {context}")
+    # Slice past the forward declaration so the extractor reads the definition.
+    create = function(device[device.index(once):], "static bool VK_Device_CreateSwapchainOnce( void )", context)
     require_before(create, "VK_PresentTiming_Quiesce();", "vkCreateSwapchainKHR(", f"{context}: the waiter lets go before oldSwapchain retires")
     require_before(create, "vkCtx.swapchain = newSwapchain;", "VK_PresentTiming_Resume( newSwapchain );", f"{context}: it resumes on the new swapchain")
     destroy = function(device, "static void VK_Device_DestroySwapchainObjects( void )", context)
@@ -603,8 +616,10 @@ def mutations() -> None:
     common = read("src/framework/Common.cpp")
     for name, mutated in {
         "minimized windows present uncapped": common.replace(
-            "openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() )",
+            "openq4::PresentationCapForWindow( com_maxfps.GetInteger(), Common_IsGameWindowShown() || !com_hiddenWindowCap.GetBool() )",
             "openq4::PresentationCapForWindow( com_maxfps.GetInteger(), true )", 1),
+        "the hidden-window cap is off by default": common.replace(
+            'com_hiddenWindowCap( "com_hiddenWindowCap", "1",', 'com_hiddenWindowCap( "com_hiddenWindowCap", "0",', 1),
         "the limiter spins a fixed slice": common.replace(
             "? openq4::LimiterSpinMsec( commonLimiterOversleep )", "? openq4::LegacyLimiterSpinMsec( frameMsec )", 1),
     }.items():
@@ -626,7 +641,7 @@ def mutations() -> None:
         pass
     else:
         raise AssertionError("mutation survived: the waiter keeps a retiring swapchain")
-    print("presentation_hf_contract mutations: 12 rejected")
+    print("presentation_hf_contract mutations: 13 rejected")
 
 
 def main() -> None:

@@ -114,6 +114,18 @@ static void Gates() {
         windowFocused=false;NativeTextEditorView out;CHECK(!f.owner.Refresh(original,out,f.error));windowFocused=true;
         CHECK(f.gui->impl->quarantines==1);f.gui->impl->suspended=false;
     }
+    {
+        // The pull-down console pauses native text as a lost focus does...
+        Fixture f;f.Attach();NativeTextEditorView out;
+        consoleObject.open=true;CHECK(!f.owner.Refresh(f.barrier,out,f.error));consoleObject.open=false;
+        CHECK(f.gui->impl->quarantines==1 && f.gui->impl->suspended);f.gui->impl->suspended=false;
+    }
+    {
+        // ...unless the view serves the console: its on-screen keyboard types into it.
+        Fixture f;f.gui->impl->servesConsole=true;consoleObject.open=true;f.Attach();NativeTextEditorView out;
+        CHECK(f.owner.Refresh(f.barrier,out,f.error));consoleObject.open=false;
+        CHECK(f.gui->impl->quarantines==0 && !f.gui->impl->suspended);
+    }
 }
 static void Replacement() {
     for(bool deferred:{false,true}) for(bool host:{false,true}) for(int kind=0;kind<7;++kind) {

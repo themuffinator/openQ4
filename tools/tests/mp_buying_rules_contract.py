@@ -224,7 +224,8 @@ def check_card(items: list) -> None:
     assert 'buy ? "guis/buymenu.gui"' in menu
     assert 'gameCommand = va( "retained buy %d", atoi( indexText.c_str() ) );' in menu
     assert '{ "createBuying",		"buying",		"si_isBuyingEnabled",		0, 2,	false },' in menu
-    assert 'cvarSystem->SetCVarInteger( "si_buyingRules", value == 2 ? 1 : 0 );' in menu
+    # Start Server settings persist (CVAR_ARCHIVE) since 0f7fdf523.
+    assert 'cvarSystem->SetCVarInteger( "si_buyingRules", value == 2 ? 1 : 0, CVAR_ARCHIVE );' in menu
     adapter = read("src/ui/UserInterfaceRetained.cpp")
     assert '"mpBuy"' in adapter[adapter.index("bool SessionMenuCommand("):adapter.index("bool SessionMenuPlayerCommand(")]
     request = function_body(adapter, "std::optional<std::string> SessionMenuBuyRequest(const ActionInvocation& invocation)")

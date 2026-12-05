@@ -538,7 +538,6 @@ void Posix_InitPThreads( ) {
 			event_cond_initialized[i] = true;
 		}
 		signaled[i] = false;
-		waiting[i] = false;
 	}
 
 	// init threads table

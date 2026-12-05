@@ -117,6 +117,11 @@ const vkImageEntry_t *VK_Image_GetEntry(unsigned handle) {
 }
 bool VK_Exec_MainRenderingScopeOpen() { return scopeOpen; }
 VkCommandBuffer VK_Exec_ActiveCmd() { return reinterpret_cast<VkCommandBuffer>(uintptr_t(1)); }
+// The render thread (REN-07) as the binding sees it: whether this call runs
+// there, and whether the next frame's front end may run beside it.
+bool onRenderThread=false, frontEndMayOverlap=false;
+bool R_RenderThread_OnRenderThread() { return onRenderThread; }
+bool R_RenderThread_FrontEndMayOverlap() { return frontEndMayOverlap; }
 '''
 
 GLOBALS = r'''
@@ -171,7 +176,7 @@ oq4material::UniformBlock block={};
 idImage *images[oq4material::MaxTextures]={};
 Program program;
 void Reset(int capacity=VK_UNIFORM_RING_BYTES) {
-    failPool=failSets=failReset=failPipeline=failShader=false;resident=scopeOpen=true;
+    failPool=failSets=failReset=failPipeline=failShader=false;resident=scopeOpen=true;onRenderThread=frontEndMayOverlap=false;
     reclaimIdentity=-1;r_vkMaterialDescriptorPoolTest.value=0;
     creates=resets=allocations=updates=binds=pipelineRequests=destroyedPools=refusedByDriver=0;
     driverPools.clear();diagnostics.clear();commonStore={};imageEntry={};livePipelines.clear();destroyedPipelines=0;
@@ -277,6 +282,18 @@ int main() {
     imageEntry.viewType=VK_IMAGE_VIEW_TYPE_3D;sampled.loaded=false;
     assert(Bind() && sampled.loads==1 && allocations==1);
     assert(Bind() && sampled.loads==1);
+    // While the front end may run beside it, the render thread never loads
+    // one (the image manager is the front end's): the stage is skipped before
+    // a pipeline, uniform or descriptor is taken. Without the overlap it loads.
+    sampled.loaded=false;onRenderThread=frontEndMayOverlap=true;
+    {
+        const int allocated=allocations,requested=pipelineRequests,cursor=vkExec.uniformRings[0].cursor;
+        assert(!Bind() && program.lastSkip=="shader volume/array texture is not resident" && sampled.loads==1 && !sampled.loaded);
+        assert(allocations==allocated && pipelineRequests==requested && vkExec.uniformRings[0].cursor==cursor);
+    }
+    onRenderThread=false;assert(Bind() && sampled.loads==2);
+    sampled.loaded=false;onRenderThread=true;frontEndMayOverlap=false;assert(Bind() && sampled.loads==3);
+    onRenderThread=false;
     imageEntry.view=VK_NULL_HANDLE;assert(!Bind() && program.lastSkip=="shader texture type/sample mismatch");
     Reset();program.compiled.arrayTextureMask=1;imageEntry.viewType=VK_IMAGE_VIEW_TYPE_2D_ARRAY;
     resident=true;assert(Bind());

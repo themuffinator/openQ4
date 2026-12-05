@@ -14,6 +14,7 @@ struct Value {
 };
 struct idVec4 : Value { idVec4(float,float,float,float) {} };
 struct Rect {float x=0,y=0,w=0,h=0;};
+struct Str {std::string value="stale"; void Clear() {value.clear();}};
 static bool OpenQ4_IsFiniteSaveGameRectangle(const Rect& r) {
     return std::isfinite(r.x)&&std::isfinite(r.y)&&std::isfinite(r.w)&&std::isfinite(r.h);
 }
@@ -35,6 +36,17 @@ struct idWindow {
     Value foreColor_r,foreColor_g,foreColor_b,foreColor_w,hoverColor_r,hoverColor_g,hoverColor_b,hoverColor_w;
     Value borderColor_r,borderColor_g,borderColor_b,borderColor_w;
     void *background,*focusedChild,*captureChild,*overChild,*parent,*saveOps,*saveRegs;
+    // Window.h: the HUD anchors, the measured-text cache and the level-load
+    // background, which CommonInit also resets for a reparse.
+    enum { HUD_ANCHOR_NONE = 3, HUD_ANCHOR_UNSET = 255 };
+    unsigned char hudAnchorX,hudAnchorY;
+    Value textWidth,textLines;
+    bool measureTextWidth,textEllipsis,textKeyNames,textOneLine,measuredRemastered,measuredShortened;
+    Str measuredText,measuredDrawn;
+    float measuredScale,measuredSpacing,measuredRect,measuredWidth,measuredLines;
+    int measuredFont;
+    const void* levelLoadDirectBackground;
+    bool* saveTemps;
     static constexpr int SCRIPT_COUNT=3,SCREEN_ALIGN_X_MIDDLE=0,SCREEN_ALIGN_Y_MIDDLE=0;
     void* scripts[SCRIPT_COUNT];
     std::string backGroundName,name="Desktop";

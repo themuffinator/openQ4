@@ -3921,9 +3921,12 @@ APPLY_CLASS_STATEMENTS = ('if (item.effects==SystemSettingImmediate || item.effe
 # through it only while CombinedPolicy gives that effect a domain in the
 # record. A missing route or domain is a reason again, as Unsupported was.
 COMBINED_ROUTE = {'src/ui/SettingsService.cpp': (
+                      # Supported() names the transaction's snapshots once and admits by them.
+                      ('bool Supported(Service& service,std::uint64_t owner,bool* invalidDraft = nullptr) {',
+                       'const auto& baseline = service.transaction.Baseline();\n    const auto& draft = service.transaction.Draft();'),
                       ('bool Supported(Service& service,std::uint64_t owner,bool* invalidDraft = nullptr) {',
                        'case SystemApplyClass::Combined:\n        if (!service.confirmationOwners.contains(owner) ||\n'
-                       '            !service.device.SupportsCombined(service.transaction.Baseline(),service.transaction.Draft())) return false;\n        break;'),
+                       '            !service.device.SupportsCombined(baseline,draft)) return false;\n        break;'),
                       ('bool UI_SettingsDispatch(std::uint64_t owner, const ActionInvocation& action, std::string& error) {',
                        'else if (kind == SystemApplyClass::Combined)\n                result = service.display.Apply(owner,Now(),')),
                   'src/ui/SettingsDisplayService.cpp': (
@@ -4012,6 +4015,7 @@ def retained_system_incomplete(adapter: str) -> dict[str, str]:
     enabled = {binding['node']: binding['value'] for binding in document['bindings'] if binding.get('property') == 'enabled'}
     roles: dict[str, set[str]] = {}
     limited: dict[str, set[str]] = {}
+    operations: dict[str, set[str]] = {}
 
     def states(value) -> set[str]:
         found = set()
@@ -4032,6 +4036,8 @@ def retained_system_incomplete(adapter: str) -> dict[str, str]:
             for key in control_settings(control['value']):
                 key = key.lower()
                 roles.setdefault(key, set()).add(control['role'])
+                if control.get('action'):
+                    operations.setdefault(key, set()).add(document['actions'][control['action']]['operation'])
                 for state in states(enabled.get(node['id'])) & set(RENDERER_LIMITED_STATES):
                     limited.setdefault(key, set()).add(state)
         for child in node.get('children', []):
@@ -4056,8 +4062,18 @@ def retained_system_incomplete(adapter: str) -> dict[str, str]:
         return 'display' if effects[key] == 'DisplayRestart' else key if key in ('r_renderer', 'r_lightgridpreload') else 'combined'
 
     targets = [target.lower() for target in preset_targets()]
+    # A stock row both pages set at once, the EXPERIMENTAL tab's Ray Tracing: its
+    # retained control writes through settings.player.set (FindPlayerSetting) and
+    # it stays out of the SYSTEM transaction, so no preset, Apply, Auto-Detect or
+    # Defaults touches it (docs/dev/vulkan-ray-tracing.md 8.1). It needs the
+    # adapter's rule, and must be neither a catalog setting nor a preset target.
+    player = {name.lower() for name in player_setting_rules(adapter)}
     reasons = {}
     for key in sorted(stock & set(roles)):
+        if operations.get(key) == {'settings.player.set'}:
+            assert key in player, f'{key} is set at once but FindPlayerSetting has no rule for it'
+            assert key not in effects and key not in targets, f'{key} is set at once and also a SystemSettingsHost setting'
+            continue
         assert key in effects, f'{key} has a retained control but no SystemSettingsHost catalog entry'
         if key == 'com_performancepreset':
             # A preset writes its targets: Apply needs every one to apply, and

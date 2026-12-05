@@ -71,9 +71,6 @@ struct Service {
     struct ExitIdentity { std::uint64_t owner = 0, request = 0; };
     ExitIdentity exitIntent, exitReceipt;
     DisplayCatalogCache catalog;
-    bool validationCached = false;
-    bool validationResult = false;
-    StateValues validationBaseline, validationDraft;
     std::uint64_t lastWarnedDisplayRequest = 0;
     std::string lastWarnedDisplayDiagnostic;
 };
@@ -243,18 +240,13 @@ bool Supported(Service& service,std::uint64_t owner,bool* invalidDraft = nullptr
         if (invalidDraft) *invalidDraft = true;
         return false;
     }
+    // Validate on every call: the host's verdict also reads live state the
+    // snapshots do not carry (the displays and modes on offer, the window's
+    // display, CVar flags), so an unchanged draft can become unsupported.
+    std::string error;
     bool valid = false;
-    if (service.validationCached && SettingsValuesEqual(service.validationBaseline,baseline) && SettingsValuesEqual(service.validationDraft,draft)) {
-        valid = service.validationResult;
-    } else {
-        std::string error;
-        try { valid = service.host.Validate(baseline,draft,error); }
-        catch (...) { valid = false; }
-        service.validationCached = true;
-        service.validationResult = valid;
-        service.validationBaseline = baseline;
-        service.validationDraft = draft;
-    }
+    try { valid = service.host.Validate(baseline,draft,error); }
+    catch (...) { valid = false; }
     if (invalidDraft) *invalidDraft = !valid;
     return valid;
 }

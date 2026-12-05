@@ -354,6 +354,18 @@ def test_gl_interactions_share_the_diffuse_only_lightness_lift():
 
     backend = read(RENDERER / "draw_arb2.cpp")
     backend_compact = compact(backend)
+    # FPS-08 routes the interaction uniforms through a value record that skips
+    # an upload only when the bound program already holds that exact value; the
+    # record is forgotten whenever an interaction program is bound.
+    upload = compact(cxx_function_body(
+        backend, "ID_INLINE static void RB_GLSLInteractionUniform4fv( const GLint location, const int slot, const float *v )"
+    ))
+    require(
+        upload,
+        "&&cached[0]==v[0]&&cached[1]==v[1]&&cached[2]==v[2]&&cached[3]==v[3]){return;}",
+        "the interaction uniform record may skip only an unchanged value",
+    )
+    require(upload, "glUniform4fvARB(location,1,v);", "a changed interaction uniform must reach the program")
     for program in (
         "g_materialInteractionProgram",
         "g_shadowMapProgram",
@@ -366,8 +378,13 @@ def test_gl_interactions_share_the_diffuse_only_lightness_lift():
         )
         require(
             backend_compact,
-            f"glUniform4fvARB({program}.flatDiffuseParams,1,din->flatDiffuseParams.ToFloatPtr());",
+            f"RB_GLSLInteractionUniform4fv({program}.flatDiffuseParams,GLSL_INTERACTION_CACHE_FLAT_DIFFUSE_PARAMS,din->flatDiffuseParams.ToFloatPtr());",
             f"{program} must refresh the flat-diffuse uniform per interaction",
+        )
+        require(
+            backend_compact,
+            f"glUseProgramObjectARB({program}.programObject);RB_GLSLInteractionUniformCacheInvalidate();",
+            f"{program} must not inherit another program's recorded flat-diffuse value",
         )
 
     material_path = cxx_function_body(
@@ -471,13 +488,18 @@ def test_vulkan_interactions_match_and_generated_payloads_exist():
         reject(sweep, "specular", f"{fragment_name}'s sweep helper must be diffuse-only")
 
         # RetailTexture is texture() unless the retail Parallaxbump ray (REN-11) runs.
-        diffuse_at = fragment.find("vec3 diffuse = RetailTexture(diffuseMap,")
+        # FPS-08 samples the diffuse map ahead of the unlit-fragment discard, so the
+        # sweep follows the colour-scaled diffuse rather than the texture fetch itself.
+        sample_at = fragment.find("vec3 diffuseSample = RetailTexture(diffuseMap,")
+        diffuse_at = fragment.find("vec3 diffuse = diffuseSample * inter.diffuseColor.rgb;", sample_at)
         sweep_at = fragment.find("diffuse = ApplyFlatDiffuseSweep(", diffuse_at)
         specular_at = fragment.find("vec3 specular =", sweep_at)
         assert_true(
-            0 <= diffuse_at < sweep_at < specular_at,
+            0 <= sample_at < diffuse_at < sweep_at < specular_at,
             f"{fragment_name} must sweep diffuse before computing untouched specular",
         )
+        specular_line = fragment[specular_at:fragment.find(";", specular_at)]
+        reject(specular_line, "diffuse", f"{fragment_name} must keep specular independent of the swept diffuse")
 
     backend = read(RENDERER / "Vulkan" / "vk_Interactions.cpp")
     block = delimited_body(backend, "typedef struct vkInteractionBlock_s")

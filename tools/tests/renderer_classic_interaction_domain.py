@@ -1714,10 +1714,25 @@ def main() -> None:
         "prepared.projectedInteractionPipeline",
         "prepared.pointInteractionPipeline",
         "prepared.mappedInteractionLayout",
-        "setCount = plan.mappedShadowMode != 0 ? 8u : 7u",
+        "totalSets = plan.mappedShadowMode != 0 ? 8u : 7u",
         "plan.mappedShadowMode != 0 ? 2u : 1u",
+        "layout, firstSet, totalSets - firstSet, plan.sets + firstSet,",
     ):
         require(vk_receiver_draw, token, "Vulkan mapped receiver submission")
+    # Unchanged sampler sets 0-5 stay bound only while the layout holds; the
+    # dynamic uniform sets bind with their offsets on every draw.
+    require_before(
+        vk_receiver_draw,
+        "staticSetsValid = false;",
+        "firstSet = 0u;",
+        "Vulkan receiver layout change rebinds every set",
+    )
+    require_before(
+        vk_receiver_draw,
+        "uint32_t firstSet = 6u;",
+        "layout, firstSet, totalSets - firstSet, plan.sets + firstSet,",
+        "Vulkan receiver dynamic sets bind on every draw",
+    )
     require_before(
         vk_draw,
         "VK_ShadowMap_CommitClassicInteractionView( prepared.view )",

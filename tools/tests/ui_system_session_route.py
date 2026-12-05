@@ -159,6 +159,8 @@ struct idSessionLocal {
     bool OpenSystemSettings();bool ReturnSystemSettings();void CloseSystemSettings();void ReportSystemSettings();
     bool RetainedSystemAvailable() const;void OpenSystemSettingsRoute(bool fromMultiplayer);
     void SetGUI(idUserInterface*,HandleGuiCommand_t);void ExitMenu();void GuiFrameEvents();
+    // The start-up view a game start hands the screen to (Session.cpp); a GUI that opens over it ends it.
+    bool sessionStartView=false;void EndStartView(){sessionStartView=false;}
     // idSessionLocal::GuiFrameEvents consumes an Android app suspension first; no desktop harness has one.
     void HandleAppResume(bool) {}
     void SetPlayingSoundWorld();void SetPlayingSoundWorld(Sound* sound){requestedSoundWorld=sound;}

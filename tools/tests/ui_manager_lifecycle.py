@@ -67,6 +67,9 @@ template<class T> struct idList {
     int Num() const { return static_cast<int>(values.size()); }
     T& operator[](int i) { return values.at(i); }
     const T& operator[](int i) const { return values.at(i); }
+    // idList::Ptr: the contiguous storage the level purge sorts and searches.
+    T* Ptr() { return values.data(); }
+    const T* Ptr() const { return values.data(); }
     void Append(const T& value) { values.push_back(value); }
     T* Find(const T& value) {
         auto it=std::find(values.begin(),values.end(),value);
@@ -547,14 +550,20 @@ int main() {
     auto orphan=Load("orphan.gui"); orphan->ChangeThinking(true);
     auto referenced=Load("referenced.gui");
     auto material=Load("material.gui");
+    auto secondMaterial=Load("material-second.gui");
+    // Several holders and a material without a GUI: the purge's sorted
+    // snapshot must still find every holder, whatever the material order.
+    declarations.materials.push_back({secondMaterial});
+    declarations.materials.push_back({nullptr});
     declarations.materials.push_back({material});
     manager.BeginLevelLoad();
-    assert(menu->GetRefs()==1 && material->GetRefs()==0 && referenced->GetRefs()==0);
+    assert(menu->GetRefs()==1 && material->GetRefs()==0 && secondMaterial->GetRefs()==0 && referenced->GetRefs()==0);
     assert(manager.FindGui("referenced.gui")==referenced);
     const int beforePurge=destroyed;
     manager.EndLevelLoad();
     assert(destroyed==beforePurge+1 && manager.FindGui("orphan.gui")==nullptr);
-    assert(manager.alwaysThinkGUIs.Num()==0 && manager.guis.Num()==3);
+    assert(manager.alwaysThinkGUIs.Num()==0 && manager.guis.Num()==4);
+    assert(manager.guis.Find(material) && manager.guis.Find(secondMaterial));
     declarations.materials.clear(); manager.Shutdown(); Empty();
 
     // A thinker can delete a later view, including reusing its exact address.
@@ -677,6 +686,10 @@ def production_source():
         'void idUserInterfaceManagerLocal::Shutdown()',
         'void idUserInterfaceManagerLocal::Touch(',
         'void idUserInterfaceManagerLocal::BeginLevelLoad()',
+        # The level purge's material-retention scan: one sorted snapshot of
+        # every material's global GUI, searched per unreferenced GUI.
+        'static void CollectMaterialGlobalGuis(',
+        'static bool IsGuiReferencedByMaterials(',
         'void idUserInterfaceManagerLocal::EndLevelLoad()',
         'void idUserInterfaceManagerLocal::Reload(',
         'void UI_ReloadForLevelLoad(',

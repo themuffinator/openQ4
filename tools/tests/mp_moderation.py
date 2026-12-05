@@ -454,9 +454,19 @@ def check_match_log() -> None:
     header = read("src/game/MultiplayerGame.h")
     require("mpLiveEventStream matchLog { mpLiveEventStream::MATCH_LOG };" in header, "the game owns a match log beside the live stream")
     mp = read("src/game/MultiplayerGame.cpp")
-    require(mp.count("matchLog.Close();") == 2 and mp.count("matchLog.Update();") == 1
+    require(mp.count("matchLog.Close();") == 3 and mp.count("matchLog.Update();") == 1
             and mp.count("matchLog.Kill( attacker, victim, methodOfDeath, quadKill );") == 1,
             "the match log follows the live stream: every frame, every death the server scores, closed with the map")
+    # Closed beside the live stream at map shutdown (5c5de5caa: level teardown runs before the
+    # module's Reset or Shutdown), at the next map's Reset and at Shutdown; Close is idempotent.
+    for signature in ("void idMultiplayerGame::PrepareForMapShutdown( void )", "void idMultiplayerGame::Shutdown( void )",
+                      "void idMultiplayerGame::Reset()"):
+        closing = function_body(mp, signature)
+        require("matchLog.Close();" in closing and "liveEvents.Close();" in closing,
+                f"the match log closes with the live stream in {signature}")
+    shutdown = function_body(mp, "void idMultiplayerGame::PrepareForMapShutdown( void )")
+    require(shutdown.index("FinalizeMatchEvidence( true )") < shutdown.index("matchLog.Close();"),
+            "the outgoing map's evidence is sealed before its match log closes")
 
 
 def check_admins() -> None:

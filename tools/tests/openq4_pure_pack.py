@@ -925,8 +925,21 @@ def validate_filesystem_pure_pack_contract() -> None:
         "fileSystem->CloseFile( backgroundDownload.f );",
         "direct background download member close",
     )
+    # A disconnect during the modal progress box resets the client, which
+    # releases the file and clears dlList; the handler must then leave without
+    # touching dlList[ 0 ] or the released temporary file.
+    progress_reset = download_handler[
+        download_handler.find("session->DownloadProgressBox( &backgroundDownload, dltitle") :
+        download_handler.find("if ( backgroundDownload.url.status == DL_DONE ) {")
+    ]
+    require_order(progress_reset, "if ( dlList.Num() == 0 ) {", "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
+                  "download list cleared during the progress box")
+    require_order(progress_reset, "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );", "return;",
+                  "download list cleared during the progress box")
     cleanup_call = "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );"
-    if download_handler.count(cleanup_call) != 4:
+    # cleared during the progress box, existing destination, destination open
+    # failure, successful copy, and failed or cancelled transfer
+    if download_handler.count(cleanup_call) != 5:
         raise AssertionError("Every background download completion path must release its file exactly once")
 
     valid_download_paths = (

@@ -16,7 +16,8 @@ effects look or sound, with no warning anywhere:
   * Sound segments start with a random diversity, rvRandom::flrand(0, 1), for
     one-shot and looping sounds alike.  A fixed 0.0 made every multi-sample
     shader play its first sample, so bullet impacts, ricochets, blaster hits
-    and rocket and grenade explosions sounded the same every time.
+    and rocket and grenade explosions sounded the same every time.  Single
+    player passes retail's flags; only multiplayer adds openQ4's local flags.
   * Particle envelopes run at the rate fixed at spawn.  Infinite-duration
     segments push mEndTime forward every frame, so reading the live duration
     slowed their envelopes to a crawl.
@@ -106,7 +107,15 @@ def validate_sound_segment_diversity() -> None:
         raise AssertionError("Missing the SEG_SOUND case in rvSegment::Check")
     end = check.find("\n\tcase ", start + 1)
     sound = check[start:end if end != -1 else len(check)]
-    for kind, flags in (("one-shot", "0"), ("looping", "SSF_LOOPING")):
+    # openQ4 multiplayer (MP-26 d89bcd194, 808736d1a) adds SSF_LOCAL_ONLY, and
+    # SSF_MP_AMBIENT for ambient effects, through localFlag. Outside multiplayer
+    # localFlag is 0, so single player keeps retail's flags.
+    if not re.search(r"const int localFlag = \(game != NULL && game->IsMultiplayer\(\)\) \? [^\n]+ : 0;\n", sound):
+        raise AssertionError(
+            "rvSegment::Check must pass retail's sound flags outside multiplayer: localFlag must be "
+            "'(game != NULL && game->IsMultiplayer()) ? ... : 0'"
+        )
+    for kind, flags in (("one-shot", "localFlag"), ("looping", "SSF_LOOPING | localFlag")):
         needle = f"emitter->StartSound(st->mSoundShader, channel, rvRandom::flrand(0.0f, 1.0f), {flags}, false);"
         if needle not in sound:
             raise AssertionError(
@@ -114,6 +123,11 @@ def validate_sound_segment_diversity() -> None:
                 "rvRandom::flrand(0, 1) as the diversity, and a fixed value makes every multi-sample shader "
                 "(impacts, ricochets, explosions) repeat one sample"
             )
+    diversities = re.findall(r"StartSound\(st->mSoundShader, channel, ((?:[^,()]|\([^()]*\))+),", sound)
+    if any(diversity != "rvRandom::flrand(0.0f, 1.0f)" for diversity in diversities):
+        raise AssertionError(
+            f"every sound segment start must use the random diversity rvRandom::flrand(0.0f, 1.0f), found {diversities!r}"
+        )
 
 
 def validate_envelope_rate() -> None:

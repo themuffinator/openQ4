@@ -114,9 +114,21 @@ def validate_filesystem_case_resolution() -> None:
     require(resolver, "directoryOnly ? \"directory\" : \"file\"", "case-insensitive path resolver diagnostics")
     require(resolver, "ReplaceSeparators( resolvedPath );", "case-insensitive path resolver separator normalization")
 
-    require(open_os_file, "ResolveCaseInsensitiveOSPath( fileName, resolvedFileName, true )", "OpenOSFile file case recovery")
+    require(open_os_file, "ResolveCaseInsensitiveOSPath( fileName, resolvedFileName, true, &resolvedExists )", "OpenOSFile file case recovery")
     require(open_os_file, "fopen( resolvedFileName, mode )", "OpenOSFile resolved path open")
     require(open_os_file, "ResolveCaseInsensitiveOSPath( fpath.c_str(), resolvedPath, false )", "OpenOSFile directory case recovery")
+    # The directory fallback repeats the resolver's own lookups, so it only runs
+    # when the resolver found the path in some letter case but could not open it.
+    require_order(open_os_file, "ResolveCaseInsensitiveOSPath( fileName, resolvedFileName, true, &resolvedExists )",
+                  "if ( !resolvedExists ) {", "OpenOSFile skips the fallback for a path missing in every case")
+    require_order(open_os_file, "if ( !resolvedExists ) {", "ResolveCaseInsensitiveOSPath( fpath.c_str(), resolvedPath, false )",
+                  "OpenOSFile skips the fallback for a path missing in every case")
+    # The resolver reports existence only once every segment resolved.
+    require_order(resolver, "*outExists = false;", "while ( index < pathLength ) {", "case-insensitive path resolver existence report")
+    if resolver.rfind("*outExists = true;") < resolver.rfind("resolvedPath.AppendPath( resolvedSegment );"):
+        raise AssertionError("ResolveCaseInsensitiveOSPath must report existence only after every segment resolved")
+    if resolver.count("*outExists = true;") != 1:
+        raise AssertionError("ResolveCaseInsensitiveOSPath must report existence from one place only")
 
     require(build_os_path, "hasUpperDirectory", "BuildOSPath uppercase directory tracking")
     require(build_os_path, "ResolveCaseInsensitiveOSPath( directoryPath.c_str(), resolvedDirectory, false )", "BuildOSPath directory resolver")

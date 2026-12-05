@@ -32,6 +32,15 @@ def require_order(text: str, tokens: tuple[str, ...], context: str) -> None:
         cursor = position
 
 
+def require_none_before(text: str, anchor: str, token: str, context: str) -> None:
+    """require_order finds a later token; this also rejects one ahead of the anchor."""
+    position, first = text.find(anchor), text.find(token)
+    if position < 0:
+        raise AssertionError(f"missing {anchor!r} in {context}")
+    if 0 <= first < position:
+        raise AssertionError(f"{token!r} precedes {anchor!r} in {context}")
+
+
 def function(text: str, signature: str, context: str) -> str:
     begin = text.find(signature)
     if begin < 0:
@@ -88,6 +97,8 @@ def lifecycle_contracts(header: str, source: str) -> None:
         ),
         "reset finalization/recovery transaction",
     )
+    require_none_before(reset, "if ( !FinalizeMatchEvidence( true ) )", "Clear();",
+                        "reset finalization/recovery transaction")
     session = function(source, "void idMultiplayerGame::ResetMatchSession(", "match-session reset")
     require_order(
         session,
@@ -108,12 +119,15 @@ def lifecycle_contracts(header: str, source: str) -> None:
         ),
         "pending evidence retention",
     )
-    shutdown = function(source, "void idMultiplayerGame::Shutdown", "shutdown")
+    # "(" keeps ShutdownMapResources, defined just above, from matching.
+    shutdown = function(source, "void idMultiplayerGame::Shutdown(", "shutdown")
     require_order(
         shutdown,
         ("if ( !FinalizeMatchEvidence( true ) )", "Clear();"),
         "shutdown finalization retention",
     )
+    require_none_before(shutdown, "if ( !FinalizeMatchEvidence( true ) )", "Clear();",
+                        "shutdown finalization retention")
 
 
 def immutable_identity_contracts(source: str) -> None:
