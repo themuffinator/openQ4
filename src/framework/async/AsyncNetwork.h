@@ -41,8 +41,12 @@ DOOM III gold:	33
 // one fragment size for both address families, reports how early commands arrive, and in
 // the game's snapshots replaces the hit-confirm bit with a counter, sends other players'
 // velocity in 16 bits, a projectile's launch direction in 48 and an entity's check tag in 8.
-// The game reads multiview demos recorded with 41 (idGameLocal::IsDemoProtocolCompatible).
-const int ASYNC_PROTOCOL_MINOR		= 42;
+// openQ4: 43 (5 December 2026, 0.16.0 Horde Edition) adds Co-Op Horde Mode snapshots and
+// game state, reliable identity/moderation messages, unreliable Score Plums, extended vote
+// fields and the expanded multiplayer announcer cue table while keeping 42's core snapshot
+// layout. The game still reads multiview demos recorded with 42, 41 and retail 85
+// (idGameLocal::IsDemoProtocolCompatible).
+const int ASYNC_PROTOCOL_MINOR		= 43;
 const int ASYNC_PROTOCOL_VERSION	= ( ASYNC_PROTOCOL_MAJOR << 16 ) + ASYNC_PROTOCOL_MINOR;
 #define MAJOR_VERSION(v) ( v >> 16 )
 

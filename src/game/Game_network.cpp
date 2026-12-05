@@ -6782,12 +6782,16 @@ idGameLocal::IsDemoProtocolCompatible
 ===============
 */
 bool idGameLocal::IsDemoProtocolCompatible( int minor_ref, int minor ) const {
-	// openQ4: protocol 2.42 changed what a snapshot holds for players, projectiles and
+	// openQ4: protocol 2.43 (0.16.0) adds Horde Mode, identity/moderation, Score Plums,
+	// extended votes and expanded announcer cues on the live wire while keeping 2.42's
+	// core snapshot layout, so 2.42 (0.15.0) recordings play without translation.
+	// Protocol 2.42 changed what a snapshot holds for players, projectiles and
 	// entity tags; a demo recorded with 2.41 is read in its own layout
 	// (LegacySnapshotFormat), so recordings made before the change still play.
 	// openQ4 MP-22: and a retail Quake 4 1.4.2 network demo (2.85) reads in 1.4.2's layout
 	// (RetailSnapshotFormat), decoded and replayed by the engine's multi-view demo player.
 	return ( minor_ref == minor ||
+		( minor_ref == GAME_SNAPSHOT_PROTOCOL && minor == GAME_SNAPSHOT_PROTOCOL_242 ) ||
 		( minor_ref == GAME_SNAPSHOT_PROTOCOL && minor == GAME_SNAPSHOT_PROTOCOL_LEGACY ) ||
 		( minor_ref == GAME_SNAPSHOT_PROTOCOL && minor == GAME_SNAPSHOT_PROTOCOL_RETAIL ) );
 }

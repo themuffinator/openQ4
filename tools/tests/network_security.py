@@ -1255,13 +1255,14 @@ def validate_session_lifecycle_and_flood_bounds() -> None:
 
 
 def validate_protocol_2_42() -> None:
-    """Network protocol 2.42 (15 November 2026): keyed channel packets, one fragment size,
-    the command-slack report, and the game's snapshot layout with its 2.41 demo reader."""
+    """Network protocol 2.42+ (bumped to 2.43 for 0.16.0 Horde Edition): keyed channel
+    packets, one fragment size, the command-slack report, and the game's snapshot layout
+    with its 2.42 and 2.41 demo readers."""
     header = read("src/framework/async/AsyncNetwork.h")
     channel = read("src/framework/async/MsgChannel.cpp")
     server = read("src/framework/async/AsyncServer.cpp")
     client = read("src/framework/async/AsyncClient.cpp")
-    require(header, "const int ASYNC_PROTOCOL_MINOR\t\t= 42;", "protocol number")
+    require(header, "const int ASYNC_PROTOCOL_MINOR\t\t= 43;", "protocol number")
 
     process = function_body(channel, "bool idMsgChannel::Process(", "channel receive")
     tag_test = "if ( msg.ReadUShort() != Net_PacketTag( key, sequence ) ) {"
@@ -1304,9 +1305,12 @@ def validate_protocol_2_42() -> None:
     player = (GAME_LIBS_ROOT / "src/game/Player.cpp").read_text(encoding="utf-8", errors="replace")
     physics = (GAME_LIBS_ROOT / "src/game/physics/Physics_Player.cpp").read_text(encoding="utf-8", errors="replace")
     projectile = (GAME_LIBS_ROOT / "src/game/Projectile.cpp").read_text(encoding="utf-8", errors="replace")
-    require(game_header, "const int GAME_SNAPSHOT_PROTOCOL\t\t\t= 42;", "the game's snapshot layout number")
+    require(game_header, "const int GAME_SNAPSHOT_PROTOCOL\t\t\t= 43;", "the game's snapshot layout number")
+    require(game_header, "const int GAME_SNAPSHOT_PROTOCOL_242\t\t= 42;", "the 0.15.0 demo protocol number")
     require(game_header, "( serverDemo && demo_protocol == GAME_SNAPSHOT_PROTOCOL_LEGACY ) || demo_protocol == GAME_SNAPSHOT_PROTOCOL_RETAIL",
             "the older layout is read only from a demo recorded with it")
+    require(function_body(network, "bool idGameLocal::IsDemoProtocolCompatible(", "demo protocol"),
+            "( minor_ref == GAME_SNAPSHOT_PROTOCOL && minor == GAME_SNAPSHOT_PROTOCOL_242 )", "2.42 demos stay playable")
     require(function_body(network, "bool idGameLocal::IsDemoProtocolCompatible(", "demo protocol"),
             "( minor_ref == GAME_SNAPSHOT_PROTOCOL && minor == GAME_SNAPSHOT_PROTOCOL_LEGACY )", "2.41 demos stay playable")
     write = function_body(player, "void idPlayer::WritePlayerStateToSnapshot(", "player state write")

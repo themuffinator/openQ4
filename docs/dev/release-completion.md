@@ -12,6 +12,29 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Network protocol 2.43 for 0.16.0 Horde Edition, 5 December 2026
+
+- **Clean peer isolation between 0.16.0 and 0.15.0.** Bumped
+  `ASYNC_PROTOCOL_MINOR` and `GAME_SNAPSHOT_PROTOCOL` from `42` to `43` so
+  0.15.0 (`2.42`) peers are refused at the handshake (`server uses protocol
+  2.43`) and filtered out of the server browser instead of attempting to join
+  servers sending 0.16.0 Horde Mode state, `GAME_RELIABLE_MESSAGE_MODERATION`,
+  `GAME_RELIABLE_MESSAGE_IDENTITY`, `GAME_UNRELIABLE_MESSAGE_SCOREPLUM`,
+  extended vote payloads, and the expanded multiplayer announcer cue table.
+- **Backward-compatible demo playback preserved.** `idGameLocal::IsDemoProtocolCompatible`
+  retains explicit compatibility with `GAME_SNAPSHOT_PROTOCOL_242` (`42`,
+  0.15.0 MVDs using the shared 2.42/2.43 core snapshot layout),
+  `GAME_SNAPSHOT_PROTOCOL_LEGACY` (`41`, 0.14.1 MVDs via
+  `LegacySnapshotFormat()`), and `GAME_SNAPSHOT_PROTOCOL_RETAIL` (`85`, retail
+  Quake 4 1.4.2 `.ndmo85` demos via `RetailSnapshotFormat()`).
+- **Action required when upgrading:** match 0.16.0 on both multiplayer clients
+  and servers; existing 0.15.0 (`2.42`), 0.14.1 (`2.41`), and retail 1.4.2
+  (`2.85`) demos continue to play.
+- Evidence: `network_security.py`, `openq4_pure_pack.py`, `multiview_demo.py`,
+  `retail_netdemo_contract.py`, `master_protocol.py`, `mp_horde_smoke.py --client`,
+  and `mp_retail_protocol_smoke.py` against freshly staged `.install/` client
+  and dedicated server builds.
+
 ## Air Defense 1 heavy combat GPU pass-elimination & point-shadow gather round (FPS-08), 4 December 2026
 
 - **Higher frame rates across Ultra, Quality, and Enhanced on Vulkan and OpenGL.**

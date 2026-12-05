@@ -66,7 +66,9 @@ the [development roadmap](../roadmap.md) for current scope.
   Quake III-style floating **Score Plums** (`hud_scorePlums`), graphical
   ready-up chips, antialiased powerup rings, and Start Server Auto-Join by
   default; bots now strafe-jump, crouch-slide, swim and Classic double-jump
-  with refined character profiles and SP-faithful chat banks; and disconnecting
+  with refined character profiles and SP-faithful chat banks; multiplayer advances
+  to **network protocol 2.43** for clean 0.16.0 peer isolation while preserving
+  `2.42`, `2.41` and retail `2.85` demo playback; and disconnecting
   or changing maps cleanly unloads level assets from memory alongside four
   multi-subsystem hardening rounds and native two-layer vertex-color PBR
   blending.
