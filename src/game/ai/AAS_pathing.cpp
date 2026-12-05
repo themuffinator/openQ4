@@ -42,7 +42,11 @@ bool idAASLocal::EdgeSplitPoint( idVec3 &split, int edgeNum, const idPlane &plan
 	if ( FLOATSIGNBITSET( d1 ) == FLOATSIGNBITSET( d2 ) ) {
 		return false;
 	}
-	split = v1 + (d1 / (d1 - d2)) * (v2 - v1);
+	const float denom = d1 - d2;
+	if ( idMath::Fabs( denom ) < 1e-6f ) {
+		return false;
+	}
+	split = v1 + (d1 / denom) * (v2 - v1);
 	return true;
 }
 
@@ -91,8 +95,12 @@ bool idAASLocal::FloorEdgeSplitPoint( idVec3 &bestSplit, int areaNum, const idPl
 				if ( FLOATSIGNBITSET( d1 ) == FLOATSIGNBITSET( d2 ) ) {
 					continue;
 				}
+				const float denom = d1 - d2;
+				if ( idMath::Fabs( denom ) < 1e-6f ) {
+					continue;
+				}
 
-				split = v1 + (d1 / (d1 - d2)) * (v2 - v1);
+				split = v1 + (d1 / denom) * (v2 - v1);
 				dist = frontPlane.Distance( split );
 				if ( dist >= -0.1f && dist < bestDist ) {
 					bestDist = dist;
@@ -127,8 +135,12 @@ bool idAASLocal::FloorEdgeSplitPoint( idVec3 &bestSplit, int areaNum, const idPl
 				if ( FLOATSIGNBITSET( d1 ) == FLOATSIGNBITSET( d2 ) ) {
 					continue;
 				}
+				const float denom = d1 - d2;
+				if ( idMath::Fabs( denom ) < 1e-6f ) {
+					continue;
+				}
 
-				split = v1 + (d1 / (d1 - d2)) * (v2 - v1);
+				split = v1 + (d1 / denom) * (v2 - v1);
 				dist = frontPlane.Distance( split );
 				if ( dist > bestDist ) {
 					bestDist = dist;
@@ -683,30 +695,55 @@ int idAASLocal::GetWallEdges( int areaNum, const idBounds &bounds, int travelFla
 	const int badTravelFlags = ~travelFlags;
 	numEdges = 0;
 
-	const int STACK_AREA_LIMIT = 4096;
-	byte stackVisited[STACK_AREA_LIMIT];
-	int stackQueue[STACK_AREA_LIMIT];
-	idList<byte> heapVisited;
-	idList<int> heapQueue;
-	byte *areasVisited = stackVisited;
-	int *areaQueue = stackQueue;
-	if ( numAreas > STACK_AREA_LIMIT ) {
-		heapVisited.SetNum( numAreas );
-		heapQueue.SetNum( numAreas );
-		areasVisited = heapVisited.Ptr();
-		areaQueue = heapQueue.Ptr();
+	if ( wallEdgeVisitedStamp.Num() < numAreas ) {
+		wallEdgeVisitedStamp.SetNum( numAreas, false );
+		memset( wallEdgeVisitedStamp.Ptr(), 0, numAreas * sizeof( unsigned int ) );
+		wallEdgeVisitToken = 0;
 	}
-	memset( areasVisited, 0, numAreas * sizeof( byte ) );
+	if ( wallEdgeAreaQueue.Num() < numAreas ) {
+		wallEdgeAreaQueue.SetNum( numAreas, false );
+	}
+	wallEdgeVisitToken++;
+	if ( wallEdgeVisitToken == 0 ) {
+		memset( wallEdgeVisitedStamp.Ptr(), 0, wallEdgeVisitedStamp.Num() * sizeof( unsigned int ) );
+		wallEdgeVisitToken = 1;
+	}
+	unsigned int *areasVisited = wallEdgeVisitedStamp.Ptr();
+	int *areaQueue = wallEdgeAreaQueue.Ptr();
+	const unsigned int visitToken = wallEdgeVisitToken;
 
 	queueStart = 0;
 	queueEnd = 0;
 	areaQueue[queueEnd++] = areaNum;
-	areasVisited[areaNum] = true;
+	areasVisited[areaNum] = visitToken;
 
 	while ( queueStart < queueEnd ) {
 		curArea = areaQueue[queueStart++];
 
 		area = &file->GetArea( curArea );
+
+		// Hoist traversable reachability edge numbers once per area
+		const int MAX_CACHED_REACH_EDGES = 64;
+		int reachEdges[MAX_CACHED_REACH_EDGES];
+		int numReachEdges = 0;
+		bool reachEdgesOverflow = false;
+		for ( reach = area->reach; reach; reach = reach->next ) {
+			if ( ( reach->travelType & travelFlags ) && !( reach->travelType & TFL_INVALID ) ) {
+				const int toArea = reach->toAreaNum;
+				if ( toArea > 0 && toArea < numAreas && !( file->GetArea( toArea ).travelFlags & badTravelFlags ) ) {
+					if ( numReachEdges < MAX_CACHED_REACH_EDGES ) {
+						reachEdges[numReachEdges++] = reach->edgeNum;
+					} else {
+						reachEdgesOverflow = true;
+					}
+					if ( areasVisited[toArea] != visitToken &&
+							bounds.IntersectsBounds( file->GetArea( toArea ).bounds ) ) {
+						areaQueue[queueEnd++] = toArea;
+						areasVisited[toArea] = visitToken;
+					}
+				}
+			}
+		}
 
 		for ( i = 0; i < area->numFaces; i++ ) {
 			face1Num = file->GetFaceIndex( area->firstFace + i );
@@ -747,15 +784,27 @@ int idAASLocal::GetWallEdges( int areaNum, const idBounds &bounds, int travelFla
 				}
 
 				// test if the edge is used by a traversable reachability
-				for ( reach = area->reach; reach; reach = reach->next ) {
-					if ( ( reach->travelType & travelFlags ) && !( reach->travelType & TFL_INVALID ) &&
-							!( file->GetArea( reach->toAreaNum ).travelFlags & badTravelFlags ) ) {
-						if ( reach->edgeNum == absEdge1Num ) {
-							break;
+				bool usedByReach = false;
+				for ( k = 0; k < numReachEdges; k++ ) {
+					if ( reachEdges[k] == absEdge1Num ) {
+						usedByReach = true;
+						break;
+					}
+				}
+				if ( !usedByReach && reachEdgesOverflow ) {
+					for ( reach = area->reach; reach; reach = reach->next ) {
+						const int toArea = reach->toAreaNum;
+						if ( ( reach->travelType & travelFlags ) && !( reach->travelType & TFL_INVALID ) &&
+								toArea > 0 && toArea < numAreas &&
+								!( file->GetArea( toArea ).travelFlags & badTravelFlags ) ) {
+							if ( reach->edgeNum == absEdge1Num ) {
+								usedByReach = true;
+								break;
+							}
 						}
 					}
 				}
-				if ( reach ) {
+				if ( usedByReach ) {
 					continue;
 				}
 
@@ -773,19 +822,6 @@ int idAASLocal::GetWallEdges( int areaNum, const idBounds &bounds, int travelFla
 				edges[numEdges++] = edge1Num;
 				if ( numEdges >= maxEdges ) {
 					return numEdges;
-				}
-			}
-		}
-
-		// add new areas to the queue
-		for ( reach = area->reach; reach; reach = reach->next ) {
-			if ( ( reach->travelType & travelFlags ) && !( reach->travelType & TFL_INVALID ) ) {
-				const int toArea = reach->toAreaNum;
-				if ( toArea > 0 && toArea < numAreas && !areasVisited[toArea] &&
-						!( file->GetArea( toArea ).travelFlags & badTravelFlags ) &&
-						bounds.IntersectsBounds( file->GetArea( toArea ).bounds ) ) {
-					areaQueue[queueEnd++] = toArea;
-					areasVisited[toArea] = true;
 				}
 			}
 		}

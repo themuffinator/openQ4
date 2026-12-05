@@ -282,6 +282,12 @@ void rvDamageNumbers::ClientReceive( const idBitMsg &msg ) {
 	damage = msg.ReadShort();
 	weapon = msg.ReadByte();
 	flags = msg.ReadByte();
+	if ( msg.IsReadOverflowed() ||
+		 FLOAT_IS_NAN( origin.x ) || FLOAT_IS_INF( origin.x ) ||
+		 FLOAT_IS_NAN( origin.y ) || FLOAT_IS_INF( origin.y ) ||
+		 FLOAT_IS_NAN( origin.z ) || FLOAT_IS_INF( origin.z ) ) {
+		return;
+	}
 
 	// The marker wants every hit this message reports, amount or no amount: it
 	// is the cue that the shot landed, and it is the same message either way.

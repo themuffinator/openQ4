@@ -159,6 +159,9 @@ ID_INLINE void idClipModel::Disable( void ) {
 }
 
 ID_INLINE void idClipModel::SetContents( int newContents ) {
+	if ( contents == newContents ) {
+		return;
+	}
 	contents = newContents;
 // RAVEN BEGIN
 // ddynerman: SD's clip sector code

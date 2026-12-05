@@ -1649,14 +1649,29 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 			// idBitMsg::SetSize - but a rejected event stayed in the queue where
 			// it still counted against the per sender cap added below.
 			event->paramsSize = msg.ReadBits( idMath::BitsForInteger( MAX_EVENT_PARAM_SIZE ) );
+			if ( msg.IsReadOverflowed() ) {
+				NetworkEventWarning( event, "truncated event header" );
+				eventQueue.Free( event );
+				break;
+			}
 			if ( event->paramsSize ) {
-				if ( event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
+				if ( event->paramsSize < 0 || event->paramsSize > MAX_EVENT_PARAM_SIZE ) {
 					NetworkEventWarning( event, "invalid param size" );
 					eventQueue.Free( event );
 					break;
 				}
 				msg.ReadByteAlign();
+				if ( msg.GetRemainingData() < event->paramsSize ) {
+					NetworkEventWarning( event, "truncated event params" );
+					eventQueue.Free( event );
+					break;
+				}
 				msg.ReadData( event->paramsBuf, event->paramsSize );
+				if ( msg.IsReadOverflowed() ) {
+					NetworkEventWarning( event, "overflowed event params" );
+					eventQueue.Free( event );
+					break;
+				}
 			}
 
 			// openQ4: cap the queue share of a single sender.  Log the drop at the
@@ -2038,12 +2053,20 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 	// clear the snapshot entity list
 	snapshotEntities.Clear();
 
-	// allocate new snapshot
+	// allocate new snapshot (linked into clientSnapshots only once fully validated)
 	snapshot = snapshotAllocator.Alloc();
 	snapshot->sequence = snapshotSequence;
 	snapshot->firstEntityState = NULL;
-	snapshot->next = clientSnapshots[clientNum];
-	clientSnapshots[clientNum] = snapshot;
+	snapshot->next = NULL;
+
+	auto freePendingSnapshot = [&]() {
+		for ( entityState_t *st = snapshot->firstEntityState; st != NULL; ) {
+			entityState_t *nextSt = st->next;
+			entityStateAllocator.Free( st );
+			st = nextSt;
+		}
+		snapshotAllocator.Free( snapshot );
+	};
 
 #if ASYNC_WRITE_TAGS
 	idRandom tagRandom;
@@ -2053,20 +2076,23 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 	ClientReadUnreliableMessages( msg );
 	if ( msg.IsReadOverflowed() ) {
 		common->Warning( "ClientReadSnapshot: truncated unreliable-message queue" );
+		freePendingSnapshot();
 		return false;
 	}
 
 #if ASYNC_WRITE_TAGS
 	if ( msg.ReadLong() != tagRandom.RandomInt() ) {
 		common->Warning( "ClientReadSnapshot: unreliable-message tag mismatch" );
+		freePendingSnapshot();
 		return false;
 	}
 #endif
 
 	// read all entities from the snapshot
 	for ( i = msg.ReadBits( GENTITYNUM_BITS ); i != ENTITYNUM_NONE; i = msg.ReadBits( GENTITYNUM_BITS ) ) {
-		if ( i < 0 || i >= ENTITYNUM_NONE ) {
+		if ( i < 0 || i >= ENTITYNUM_WORLD ) {
 			common->Warning( "ClientReadSnapshot: invalid or truncated entity number %d", i );
+			freePendingSnapshot();
 			return false;
 		}
 		base = clientEntityStates[clientNum][i];
@@ -2092,6 +2118,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 			 entityDefNumber >= declManager->GetNumDecls( DECL_ENTITYDEF ) ||
 			 ( readEntityInstances && ( entityInstance < 0 || entityInstance >= MAX_INSTANCES ) ) ) {
 			common->Warning( "ClientReadSnapshot: invalid entity header %d/%d/%d", spawnId, entityDefNumber, entityInstance );
+			freePendingSnapshot();
 			return false;
 		}
 
@@ -2129,11 +2156,13 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 			decl = static_cast< const idDeclEntityDef * >( declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false ) );
 			if ( decl == NULL || decl->GetType() != DECL_ENTITYDEF ) {
 				common->Warning( "ClientReadSnapshot: invalid entityDef %d", entityDefNumber );
+				freePendingSnapshot();
 				return false;
 			}
 			args.Set( "classname", decl->GetName() );
 			if ( !SpawnEntityDef( args, &ent ) || !entities[i] ) {
 				common->Warning( "ClientReadSnapshot: failed to spawn entity '%s'", decl->GetName() );
+				freePendingSnapshot();
 				return false;
 			}
 
@@ -2162,6 +2191,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 		ent->ReadFromSnapshot( deltaMsg );
 		if ( deltaMsg.IsReadOverflowed() ) {
 			common->Warning( "ClientReadSnapshot: truncated entity state for %d (%s, %s)", i, ent->GetClassname(), ent->GetEntityDefName() );
+			freePendingSnapshot();
 			return false;
 		}
 
@@ -2170,11 +2200,13 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 			if ( deltaMsg.ReadBits( 1 ) == 1 ) {
 				if ( !ent->IsType( idPlayer::GetClassType() ) ) {
 					common->Warning( "ClientReadSnapshot: non-player entity %d has player state", ent->entityNumber );
+					freePendingSnapshot();
 					return false;
 				}
 				static_cast< idPlayer * >( ent )->ReadPlayerStateFromSnapshot( deltaMsg );
 				if ( deltaMsg.IsReadOverflowed() ) {
 					common->Warning( "ClientReadSnapshot: truncated player state for %d", ent->entityNumber );
+					freePendingSnapshot();
 					return false;
 				}
 			}
@@ -2196,6 +2228,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 			assert( entityDefNumber < declManager->GetNumDecls( DECL_ENTITYDEF ) );
 			const char * classname = declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false )->GetName();
 			common->Warning( "ClientReadSnapshot: write/read mismatch for classname '%s'", classname );
+			freePendingSnapshot();
 			return false;
 		}
 #endif
@@ -2210,6 +2243,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 	}
 	if ( player == NULL || !player->IsType( idPlayer::GetClassType() ) ) {
 		common->Warning( "ClientReadSnapshot: no valid local demo player" );
+		freePendingSnapshot();
 		return false;
 	}
 
@@ -2265,6 +2299,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 	if ( msg.IsReadOverflowed() ) {
 		common->Warning( "ClientReadSnapshot: truncated PVS state" );
 		pvs.FreeCurrentPVS( pvsHandle );
+		freePendingSnapshot();
 		return false;
 	}
 // RAVEN BEGIN
@@ -2373,12 +2408,19 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 
 		deltaMsg.InitReading( &base->state, NULL, (const idBitMsg *)NULL );
 		spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
-		entityDefNumber = deltaMsg.ReadBits( entityDefBits );
+		entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
+		if ( deltaMsg.IsReadOverflowed() || spawnId != spawnIds[ ent->entityNumber ] || entityDefNumber != ent->entityDefNumber ) {
+			common->Warning( "ClientReadSnapshot: mismatched baseline for %d", ent->entityNumber );
+			entityStateAllocator.Free( clientEntityStates[clientNum][ent->entityNumber] );
+			clientEntityStates[clientNum][ent->entityNumber] = NULL;
+			continue;
+		}
 		if ( readEntityInstances ) {
 			entityInstance = deltaMsg.ReadBits( ASYNC_PLAYER_INSTANCE_BITS );
-			if ( entityInstance < 0 || entityInstance >= MAX_INSTANCES ) {
+			if ( deltaMsg.IsReadOverflowed() || entityInstance < 0 || entityInstance >= MAX_INSTANCES ) {
 				common->Warning( "ClientReadSnapshot: invalid baseline instance %d", entityInstance );
 				pvs.FreeCurrentPVS( pvsHandle );
+				freePendingSnapshot();
 				return false;
 			}
 			if ( ent->GetInstance() != entityInstance ) {
@@ -2391,6 +2433,7 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 		if ( deltaMsg.IsReadOverflowed() ) {
 			common->Warning( "ClientReadSnapshot: truncated baseline state for %d", ent->entityNumber );
 			pvs.FreeCurrentPVS( pvsHandle );
+			freePendingSnapshot();
 			return false;
 		}
 
@@ -2429,8 +2472,13 @@ bool idGameLocal::ClientReadSnapshot( int clientNum, int snapshotSequence, const
 	ReadGameStateFromSnapshot( deltaMsg );
 	if ( deltaMsg.IsReadOverflowed() ) {
 		common->Warning( "ClientReadSnapshot: truncated game state" );
+		freePendingSnapshot();
 		return false;
 	}
+
+	// Publish the validated snapshot to the client history
+	snapshot->next = clientSnapshots[clientNum];
+	clientSnapshots[clientNum] = snapshot;
 
 	// visualize the snapshot
 	if ( clientNum < MAX_CLIENTS ) {
@@ -6194,11 +6242,16 @@ bool idGameLocal::IsDemoReplayInAreas( const int areas[2], int numAreas ) {
 		return true;
 	}
 
+	idEntity *viewEnt = NULL;
 	if ( followPlayer == -1 ) {
-		view = gameLocal.GetLocalPlayer()->GetPhysics()->GetOrigin();
-	} else {
-		view = entities[ followPlayer ]->GetPhysics()->GetOrigin();
+		viewEnt = gameLocal.GetLocalPlayer();
+	} else if ( followPlayer >= 0 && followPlayer < MAX_GENTITIES ) {
+		viewEnt = entities[ followPlayer ];
 	}
+	if ( viewEnt == NULL || viewEnt->GetPhysics() == NULL ) {
+		return true;
+	}
+	view = viewEnt->GetPhysics()->GetOrigin();
 
 	// could probably factorize this, at least for processing all unreliable messages, maybe at a higher level of the loop?
 	handle = pvs.SetupCurrentPVS( view );
@@ -6483,6 +6536,11 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 	snapshot_t		*snapshot, **lastSnap;
 	entityState_t	*entityState, **lastState;
 
+	if ( file == NULL || clientNum < 0 || clientNum > MAX_CLIENTS ) {
+		common->Warning( "idGameLocal::ReadNetworkInfo: invalid file or clientNum %d", clientNum );
+		return;
+	}
+
 	assert( clientNum == MAX_CLIENTS || !IsServerDemoPlaying() );
 	InitLocalClient( clientNum );
 
@@ -6499,18 +6557,34 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 	if ( !IsServerDemoPlaying() || IsRepeaterDemoPlaying() ) {
 
 		for ( i = 0; i < MAX_GENTITIES; i++ ) {
-			bool isValid;
+			bool isValid = false;
 		
-			file->ReadBool( isValid );
+			if ( file->ReadBool( isValid ) != sizeof( isValid ) ) {
+				common->Warning( "idGameLocal::ReadNetworkInfo: truncated entity state presence at %d", i );
+				return;
+			}
 			if ( isValid ) {
+				int entityNum = -1;
+				if ( file->ReadInt( entityNum ) != sizeof( entityNum ) ||
+					 file->ReadInt( stateSize ) != sizeof( stateSize ) ||
+					 entityNum < 0 || entityNum >= MAX_GENTITIES ||
+					 stateSize < 0 || stateSize > (int)sizeof( entityState->stateBuf ) ) {
+					common->Warning( "idGameLocal::ReadNetworkInfo: invalid entity state header %d/%d at slot %d", entityNum, stateSize, i );
+					clientEntityStates[clientNum][i] = NULL;
+					return;
+				}
 				clientEntityStates[clientNum][i] = entityStateAllocator.Alloc();
 				entityState = clientEntityStates[clientNum][i];
 				entityState->next = NULL;
-				file->ReadInt( entityState->entityNumber );
-				file->ReadInt( stateSize );
+				entityState->entityNumber = entityNum;
 				entityState->state.Init( entityState->stateBuf, sizeof( entityState->stateBuf ) );
 				entityState->state.SetSize( stateSize );
-				file->Read( entityState->state.GetData(), stateSize );
+				if ( stateSize > 0 && file->Read( entityState->state.GetData(), stateSize ) != stateSize ) {
+					common->Warning( "idGameLocal::ReadNetworkInfo: truncated entity state data at slot %d", i );
+					entityStateAllocator.Free( entityState );
+					clientEntityStates[clientNum][i] = NULL;
+					return;
+				}
 			} else {
 				clientEntityStates[clientNum][i] = NULL;
 			}
@@ -6518,7 +6592,10 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 
 		for ( i = 0; i < MAX_CLIENTS; i++ ) {
 			for ( j = 0; j < ENTITY_PVS_SIZE; j++ ) {
-				file->ReadInt( clientPVS[i][j] );
+				if ( file->ReadInt( clientPVS[i][j] ) != sizeof( clientPVS[i][j] ) ) {
+					common->Warning( "idGameLocal::ReadNetworkInfo: truncated clientPVS" );
+					return;
+				}
 			}
 		}
 
@@ -6546,30 +6623,62 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 
 	if ( !IsServerDemoPlaying() || IsRepeaterDemoPlaying() ) {
 
-		file->ReadInt( num );
+		if ( file->ReadInt( num ) != sizeof( num ) || num < 0 || num > 4096 ||
+			 localClientNum < 0 || localClientNum > MAX_CLIENTS ) {
+			common->Warning( "idGameLocal::ReadNetworkInfo: invalid snapshot count %d", num );
+			return;
+		}
 		lastSnap = &clientSnapshots[ localClientNum ];
 		for ( i = 0; i < num; i++ ) {
+			int snapSeq = 0;
+			if ( file->ReadInt( snapSeq ) != sizeof( snapSeq ) ||
+				 file->ReadInt( numStates ) != sizeof( numStates ) ||
+				 numStates < 0 || numStates > MAX_GENTITIES ) {
+				common->Warning( "idGameLocal::ReadNetworkInfo: invalid snapshot header (%d states)", numStates );
+				return;
+			}
 			snapshot = snapshotAllocator.Alloc();
 			snapshot->firstEntityState = NULL;
 			snapshot->next = NULL;
-			file->ReadInt( snapshot->sequence );
+			snapshot->sequence = snapSeq;
 
-			file->ReadInt( numStates );
 			lastState = &snapshot->firstEntityState;
+			bool snapshotOk = true;
 			for ( j = 0; j < numStates; j++ ) {			
+				int entityNum = -1;
+				if ( file->ReadInt( entityNum ) != sizeof( entityNum ) ||
+					 file->ReadInt( stateSize ) != sizeof( stateSize ) ||
+					 entityNum < 0 || entityNum >= MAX_GENTITIES ||
+					 stateSize < 0 || stateSize > (int)sizeof( entityState->stateBuf ) ) {
+					common->Warning( "idGameLocal::ReadNetworkInfo: invalid snapshot state %d/%d", entityNum, stateSize );
+					snapshotOk = false;
+					break;
+				}
 				entityState = entityStateAllocator.Alloc();
-				file->ReadInt( entityState->entityNumber );
-				file->ReadInt( stateSize );
+				entityState->entityNumber = entityNum;
 				entityState->state.Init( entityState->stateBuf, sizeof( entityState->stateBuf ) );
 				entityState->state.SetSize( stateSize );
-				file->Read( entityState->state.GetData(), stateSize );
+				if ( stateSize > 0 && file->Read( entityState->state.GetData(), stateSize ) != stateSize ) {
+					common->Warning( "idGameLocal::ReadNetworkInfo: truncated snapshot state data" );
+					entityStateAllocator.Free( entityState );
+					snapshotOk = false;
+					break;
+				}
 				entityState->next = NULL;
 				assert( !(*lastState ) );
 				*lastState = entityState;
 				lastState = &entityState->next;
 			}
 
-			file->Read( snapshot->pvs, sizeof( snapshot->pvs ) );
+			if ( !snapshotOk || file->Read( snapshot->pvs, sizeof( snapshot->pvs ) ) != sizeof( snapshot->pvs ) ) {
+				for ( entityState_t *st = snapshot->firstEntityState; st != NULL; ) {
+					entityState_t *nextSt = st->next;
+					entityStateAllocator.Free( st );
+					st = nextSt;
+				}
+				snapshotAllocator.Free( snapshot );
+				return;
+			}
 
 			assert( !(*lastSnap) );
 			*lastSnap = snapshot;
@@ -6577,7 +6686,7 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 		}
 
 		// spawn entities
-		for ( i = 0; i < ENTITYNUM_NONE; i++ ) {
+		for ( i = 0; i < ENTITYNUM_WORLD; i++ ) {
 			int						spawnId, entityDefNumber;
 			idBitMsgDelta			deltaMsg;
 			idDict					args;
@@ -6593,7 +6702,7 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 
 			spawnId = deltaMsg.ReadBits( 32 - GENTITYNUM_BITS );
 			entityDefNumber = NetworkDeclIndex( DECL_ENTITYDEF, deltaMsg.ReadBits( entityDefBits ) );
-			if ( entityDefNumber < 0 || entityDefNumber >= declManager->GetNumDecls( DECL_ENTITYDEF ) ) {
+			if ( deltaMsg.IsReadOverflowed() || entityDefNumber < 0 || entityDefNumber >= declManager->GetNumDecls( DECL_ENTITYDEF ) ) {
 				common->Warning( "ReadNetworkInfo: invalid entity definition for entity %d", i );
 				continue;
 			}
@@ -6613,12 +6722,11 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 					args.SetInt( "instance", gameLocal.GetLocalPlayer()->GetInstance() );
 				}
 
-				assert( entityDefNumber >= 0 );
-				if ( entityDefNumber >= declManager->GetNumDecls( DECL_ENTITYDEF ) ) {
-					Error( "server has %d entityDefs instead of %d", entityDefNumber, declManager->GetNumDecls( DECL_ENTITYDEF ) );
-				}
 				decl = static_cast< const idDeclEntityDef * >( declManager->DeclByIndex( DECL_ENTITYDEF, entityDefNumber, false ) );
-				assert( decl && decl->GetType() == DECL_ENTITYDEF );
+				if ( decl == NULL || decl->GetType() != DECL_ENTITYDEF ) {
+					common->Warning( "ReadNetworkInfo: invalid entityDef %d for entity %d", entityDefNumber, i );
+					continue;
+				}
 				args.Set( "classname", decl->GetName() );					
 				if ( !SpawnEntityDef( args, &ent ) || !entities[i] ) {
 					Error( "Failed to spawn entity with classname '%s' of type '%s'", decl->GetName(), decl->dict.GetString("spawnclass") );
@@ -6634,8 +6742,9 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 			// read the player state from player entities
 			if ( ent->entityNumber < MAX_CLIENTS ) {
 				if ( deltaMsg.ReadBits( 1 ) == 1 ) {
-					assert( ent->IsType( idPlayer::GetClassType() ) );
-					static_cast< idPlayer * >( ent )->ReadPlayerStateFromSnapshot( deltaMsg );
+					if ( ent->IsType( idPlayer::GetClassType() ) ) {
+						static_cast< idPlayer * >( ent )->ReadPlayerStateFromSnapshot( deltaMsg );
+					}
 				}
 			}
 
@@ -6657,7 +6766,7 @@ void idGameLocal::ReadNetworkInfo( int gameTime, idFile* file, int clientNum ) {
 		}
 
 		// set self spectating state according to userinfo settings
-		if ( !IsRepeaterDemoPlaying() ) {
+		if ( !IsRepeaterDemoPlaying() && clientNum < MAX_CLIENTS && GetLocalPlayer() != NULL ) {
 			GetLocalPlayer()->Spectate( idStr::Icmp( userInfo[ clientNum ].GetString( "ui_spectate" ), "Spectate" ) == 0 );
 		}
 

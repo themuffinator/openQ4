@@ -431,7 +431,7 @@ void rvVehicle::LinkCombat ( void ) {
 		collisionModelManager->DrawModel( shieldModel->GetCollisionModel(), renderEntity.origin, renderEntity.axis, vec3_origin, mat3_identity, 0.0f );
 	}
 
-	if ( shieldHealth.GetCurrentValue ( gameLocal.time ) > 0 && HasDrivers ( ) ) {
+	if ( shieldModel && shieldHealth.GetCurrentValue ( gameLocal.time ) > 0 && HasDrivers ( ) ) {
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
 		shieldModel->Link( this, 0, renderEntity.origin, renderEntity.axis );
@@ -443,7 +443,9 @@ void rvVehicle::LinkCombat ( void ) {
 	} else {
 // RAVEN BEGIN
 // ddynerman: multiple clip worlds
-		combatModel->Link( this, 0, renderEntity.origin, renderEntity.axis, modelDefHandle );	
+		if ( combatModel ) {
+			combatModel->Link( this, 0, renderEntity.origin, renderEntity.axis, modelDefHandle );	
+		}
 // RAVEN END
 		
 		if ( shieldModel ) {
@@ -1015,11 +1017,13 @@ void rvVehicle::Damage ( idEntity *inflictor, idEntity *attacker, const idVec3 &
 				endTime = gameLocal.GetTime() + SEC2MS(damageDef->GetFloat( "dot_duration" ));
 			}
 			int interval = SEC2MS(damageDef->GetFloat( "dot_interval", "0" ));
-			if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {//post it again
-				PostEventMS( &EV_DamageOverTime, interval, endTime, interval, inflictor, attacker, dir, damageDefName, damageScale, location );
-			}
-			if ( damageDef->GetString( "fx_dot", NULL ) ) {
-				ProcessEvent( &EV_DamageOverTimeEffect, endTime, interval, damageDefName );
+			if ( interval > 0 ) {
+				if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {//post it again
+					PostEventMS( &EV_DamageOverTime, interval, endTime, interval, inflictor, attacker, dir, damageDefName, damageScale, location );
+				}
+				if ( damageDef->GetString( "fx_dot", NULL ) ) {
+					ProcessEvent( &EV_DamageOverTimeEffect, endTime, interval, damageDefName );
+				}
 			}
 			if ( damageDef->GetString( "snd_dot_start", NULL ) ) {
 				StartSound ( "snd_dot_start", SND_CHANNEL_ANY, 0, false, NULL );
@@ -1172,7 +1176,8 @@ bool rvVehicle::Collide( const trace_t &collision, const idVec3 &velocity ) {
 		if ( crashEffect )	{
 			crashEffect->SetOrigin ( collision.c.point );
 			crashEffect->SetAxis ( collision.c.normal.ToMat3() );
-			crashEffect->Attenuate ( idMath::ClampFloat ( 0.01f, 1.0f, speed / (float)crashSpeedLarge ) );
+			const float crashFrac = ( crashSpeedLarge > 0.0f ) ? ( speed / (float)crashSpeedLarge ) : 1.0f;
+			crashEffect->Attenuate ( idMath::ClampFloat ( 0.01f, 1.0f, crashFrac ) );
 		}
 	}
 		
@@ -1204,7 +1209,7 @@ bool rvVehicle::Collide( const trace_t &collision, const idVec3 &velocity ) {
 	float	vel	= GetPhysics()->GetLinearVelocity().Length();
 
 	if ( vel > crashVelocitySmall && crashDamage.Length ( ) ) 	{
-		idEntity* ent = gameLocal.entities[ collision.c.entityNum ];
+		idEntity* ent = ( collision.c.entityNum >= 0 && collision.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[ collision.c.entityNum ] : NULL;
 
 		if ( ent )  {
 			float f = 1.0f;
@@ -1223,7 +1228,7 @@ bool rvVehicle::Collide( const trace_t &collision, const idVec3 &velocity ) {
 
 				const idDict* damageDef	= gameLocal.FindEntityDefDict ( crashDamage, false );
 				//MCG NOTE: This used to call vehicleController.GetDriver(), which was always NULL...
-				idActor* theDriver		= positions[0].GetDriver();
+				idActor* theDriver		= positions.Num() > 0 ? positions[0].GetDriver() : NULL;
 				
 				if ( ent->fl.takedamage 
 					&& ent->health >= 0 
@@ -1245,7 +1250,8 @@ bool rvVehicle::Collide( const trace_t &collision, const idVec3 &velocity ) {
 				//		rejected by idActors if it comes from an idActor and this code was 
 				//		never being called before.
 				if ( theDriver && damageDef && !ent->spawnArgs.GetBool("ignore_vehicle_push") && ent->IsType( idMoveable::GetClassType() ) ) {
-					float push		= damageDef->GetFloat( "push" ) * speed / idMath::ClampFloat ( 0.01f, 1.0f, speed / (float)crashSpeedLarge );
+					const float crashFrac = ( crashSpeedLarge > 0.0f ) ? ( speed / (float)crashSpeedLarge ) : 1.0f;
+					float push		= damageDef->GetFloat( "push" ) * speed / idMath::ClampFloat ( 0.01f, 1.0f, crashFrac );
 					idVec3 impulse	= -push * f * collision.c.normal;
 					impulse[2]		=  push * f * 0.75f;
 
@@ -1452,7 +1458,9 @@ void rvVehicle::Hide ( void ) {
 	idActor::Hide ( );
 
 	GetPhysics()->SetContents( 0 );
-	GetPhysics()->GetClipModel()->Unlink();
+	if ( GetPhysics()->GetClipModel() ) {
+		GetPhysics()->GetClipModel()->Unlink();
+	}
 }
 
 /*
@@ -1464,7 +1472,9 @@ void rvVehicle::Show ( void ) {
 	idActor::Show ( );
 	
 	GetPhysics()->SetContents ( CONTENTS_BODY );
-	GetPhysics()->GetClipModel()->Link();
+	if ( GetPhysics()->GetClipModel() ) {
+		GetPhysics()->GetClipModel()->Link();
+	}
 }
 
 /*
@@ -1524,7 +1534,7 @@ void rvVehicle::UpdateIncomingProjectiles( void ) {
 		}
 	}
 
-	if ( proj ) {
+	if ( proj && positions.Num() > 0 ) {
 		idVec3 localDir;
 		int length;
 
@@ -1659,10 +1669,14 @@ rvVehicle::Event_LaunchProjectiles
 void rvVehicle::Event_LaunchProjectiles( const idList<idStr>* parms ) {
 	int pos = -1;
 
-	assert( parms && parms->Num() );
+	if ( !parms || !parms->Num() ) {
+		return;
+	}
 
 	sscanf( (*parms)[0].c_str(), "%d", &pos );
-	GetPosition( pos )->FireWeapon();
+	if ( pos >= 0 && pos < positions.Num() ) {
+		GetPosition( pos )->FireWeapon();
+	}
 }
 
 /*

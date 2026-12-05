@@ -248,6 +248,12 @@ void rvScorePlums::ClientReceive( const idBitMsg &msg ) {
 	origin.y = msg.ReadFloat();
 	origin.z = msg.ReadFloat();
 	score = msg.ReadShort();
+	if ( msg.IsReadOverflowed() ||
+		 FLOAT_IS_NAN( origin.x ) || FLOAT_IS_INF( origin.x ) ||
+		 FLOAT_IS_NAN( origin.y ) || FLOAT_IS_INF( origin.y ) ||
+		 FLOAT_IS_NAN( origin.z ) || FLOAT_IS_INF( origin.z ) ) {
+		return;
+	}
 
 	Add( origin, score );
 }

@@ -326,15 +326,19 @@ int riBuyingManager::GetIntValueForKey( const char* keyName, int defaultValue ) 
 
 int riBuyingManager::GetOpponentKillCashAward( void ) {
 	int targetFragCount = gameLocal.serverInfo.GetInt( "si_fragLimit" );
-	const int rules = GetRules();
-	if ( opponentKillFragCount != targetFragCount || opponentKillRules != rules ) {
+	const bool isDeathmatch = !idStr::Icmp( gameLocal.serverInfo.GetString( "si_gameType" ), "DM" ) ||
+		!idStr::Icmp( gameLocal.serverInfo.GetString( "si_gameType" ), "Team DM" );
+	const int rulesKey = ( GetRules() << 1 ) | ( isDeathmatch ? 1 : 0 );
+	if ( opponentKillFragCount != targetFragCount || opponentKillRules != rulesKey ) {
 		opponentKillFragCount = targetFragCount;
-		opponentKillRules = rules;
-		if ( idStr::Icmp( gameLocal.serverInfo.GetString( "si_gameType" ), "DM" ) && idStr::Icmp( gameLocal.serverInfo.GetString( "si_gameType" ), "Team DM" ) ) {
+		opponentKillRules = rulesKey;
+		if ( !isDeathmatch ) {
 			// only do frag reward scaling in DM/TDM
 			opponentKillCashAward = GetIntValueForKey( "playerCashAward_killingOpponent", 600 );
 		} else {
-			targetFragCount = idMath::ClampInt( GetIntValueForKey( "killingOpponent_minFragAdjust", 10 ), GetIntValueForKey( "killingOpponent_maxFragAdjust",50 ), targetFragCount );
+			int minFragAdjust = Max( 1, GetIntValueForKey( "killingOpponent_minFragAdjust", 10 ) );
+			int maxFragAdjust = Max( minFragAdjust, GetIntValueForKey( "killingOpponent_maxFragAdjust", 50 ) );
+			targetFragCount = idMath::ClampInt( minFragAdjust, maxFragAdjust, targetFragCount );
 			int baseVal = GetIntValueForKey( "playerCashAward_killingOpponent", 600 );
 			int fragTarget = GetIntValueForKey( "killingOpponent_bestFragCount", 25 );
 			opponentKillCashAward = ( baseVal * fragTarget ) / targetFragCount;

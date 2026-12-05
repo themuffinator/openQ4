@@ -2839,7 +2839,7 @@ bool rvTourneyGameState::operator==( const rvTourneyGameState& rhs ) const {
 		return false;
 	}
 
-	if( round != rhs.round || startingRound != rhs.startingRound || maxRound != rhs.maxRound || tourneyState != rhs.tourneyState ) {
+	if( round != rhs.round || startingRound != rhs.startingRound || maxRound != rhs.maxRound || tourneyState != rhs.tourneyState || tourneyCount != rhs.tourneyCount ) {
 		return false;
 	}
 
@@ -2866,6 +2866,7 @@ rvTourneyGameState& rvTourneyGameState::operator=( const rvTourneyGameState& rhs
 	startingRound = rhs.startingRound;
 	maxRound = rhs.maxRound;
 	tourneyState = rhs.tourneyState;
+	tourneyCount = rhs.tourneyCount;
 
 	for( int i = 0; i < MAX_ARENAS; i++ ) {
 		arenas[ i ] = rhs.arenas[ i ];
@@ -3005,7 +3006,19 @@ A player has disconnected from the server
 */
 void rvTourneyGameState::ClientDisconnect( idPlayer* player ) {
 	assert( IsType( rvTourneyGameState::GetClassType() ) );
+	if ( player == NULL ) {
+		return;
+	}
 	if( gameLocal.isClient ) {
+		for ( int i = 0; i < MAX_ARENAS; i++ ) {
+			arenas[ i ].ClearPlayerReference( player );
+		}
+		if ( previousGameState != NULL && previousGameState->IsType( rvTourneyGameState::GetClassType() ) ) {
+			rvTourneyGameState *prevTourney = static_cast<rvTourneyGameState *>( previousGameState );
+			for ( int i = 0; i < MAX_ARENAS; i++ ) {
+				prevTourney->arenas[ i ].ClearPlayerReference( player );
+			}
+		}
 		return;
 	}
 	
@@ -3041,6 +3054,15 @@ void rvTourneyGameState::ClientDisconnect( idPlayer* player ) {
 	}
 
 	RemovePlayer( player );
+	for ( int i = 0; i < MAX_ARENAS; i++ ) {
+		arenas[ i ].ClearPlayerReference( player );
+	}
+	if ( previousGameState != NULL && previousGameState->IsType( rvTourneyGameState::GetClassType() ) ) {
+		rvTourneyGameState *prevTourney = static_cast<rvTourneyGameState *>( previousGameState );
+		for ( int i = 0; i < MAX_ARENAS; i++ ) {
+			prevTourney->arenas[ i ].ClearPlayerReference( player );
+		}
+	}
 	
 	// give RemovePlayer() a chance to update tourney history if needed
 	if( packTourneyHistory ) {
@@ -3541,6 +3563,7 @@ void riDZGameState::Clear( void ) {
 	}
 
 	dzTriggerEnt = -1;
+	dzShaderParm = 0;
 }
 
 /*
@@ -3833,6 +3856,10 @@ bool riDZGameState::operator==( const riDZGameState& rhs ) const {
 		}
 	}
 
+	if ( dzTriggerEnt != rhs.dzTriggerEnt || dzShaderParm != rhs.dzShaderParm ) {
+		return false;
+	}
+
 	return true;
 }
 
@@ -3847,6 +3874,9 @@ riDZGameState& riDZGameState::operator=( const riDZGameState& rhs ) {
 	for( int i = 0; i < TEAM_MAX; i++ ) {
 		dzStatus[ i ] = rhs.dzStatus[ i ];
 	}
+
+	dzTriggerEnt = rhs.dzTriggerEnt;
+	dzShaderParm = rhs.dzShaderParm;
 
  	return (*this);
 }

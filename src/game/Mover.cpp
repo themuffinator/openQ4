@@ -2085,26 +2085,24 @@ idSplinePath::SortTargets
 ================
 */
 int rvSortByActiveState( const void* a, const void* b ) {
-	idEntityPtr<idSplinePath>	splineA;
-	idEntityPtr<idSplinePath>	splineB;
+	const idEntity *entA = ( *( const idEntityPtr<idEntity> * )a ).GetEntity();
+	const idEntity *entB = ( *( const idEntityPtr<idEntity> * )b ).GetEntity();
+	const int activeA = ( entA && entA->IsType( idSplinePath::GetClassType() ) ) ? static_cast<const idSplinePath *>( entA )->IsActive() : 0;
+	const int activeB = ( entB && entB->IsType( idSplinePath::GetClassType() ) ) ? static_cast<const idSplinePath *>( entB )->IsActive() : 0;
 
-	splineA	= *(idEntityPtr<idSplinePath>*)a;
-	splineB = *(idEntityPtr<idSplinePath>*)b;
-
-	return splineB->IsActive() - splineA->IsActive();
+	return activeB - activeA;
 }
 int idSplinePath::SortTargets( idList< idEntityPtr<idEntity> >& list ) {
 	int numActive = 0;
-	idSplinePath* target = NULL;
 
-	RemoveNullTargets();
+	RemoveNullTargets( list );
 
 	if ( list.Num() > 1 ) {
 		qsort( list.Ptr(), list.Num(), list.TypeSize(), rvSortByActiveState );
 	}
 	for( int ix = list.Num() - 1; ix >= 0; --ix ) {
-		target = static_cast<idSplinePath*>( list[ix].GetEntity() );
-		if( target->IsActive() ) {
+		idEntity *ent = list[ix].GetEntity();
+		if ( ent && ent->IsType( idSplinePath::GetClassType() ) && static_cast<idSplinePath *>( ent )->IsActive() ) {
 			numActive++;
 		}
 	}
@@ -2199,6 +2197,7 @@ idSplinePath::Restore
 */
 void idSplinePath::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( active );
+	SampleSpline();
 }
 
 /*
@@ -2218,11 +2217,21 @@ idSplinePath::SampleSpline
 void idSplinePath::SampleSpline ( void ) {
 	int i;
 	float splineLength;
+	if ( sampledTimes ) {
+		delete [] sampledTimes;
+		sampledTimes = NULL;
+	}
+	numSamples = 0;
+
 	idCurve_Spline<idVec3>*	tempSpline = GetSpline ( );
+	if ( !tempSpline || tempSpline->GetNumValues() < 2 ) {
+		SAFE_DELETE_PTR( tempSpline );
+		return;
+	}
 	splineLength = tempSpline->GetLengthForTime( tempSpline->GetTime(tempSpline->GetNumValues() - 1) );
 
 	if ( splineLength > SPLINE_SAMPLE_RATE ) {
-		numSamples		= int( splineLength / SPLINE_SAMPLE_RATE );
+		numSamples		= Max( 2, int( splineLength / SPLINE_SAMPLE_RATE ) );
 		sampledTimes	= new float[ numSamples ];
 		float stepSize	= splineLength / ( numSamples - 1 );
 
@@ -2243,7 +2252,7 @@ idSplinePath::GetSampledTime
 ================
 */
 float idSplinePath::GetSampledTime ( float distance ) const {
-	if ( sampledTimes && distance  >= 0.0f ) {
+	if ( sampledTimes && numSamples >= 2 && distance >= 0.0f ) {
 		int lowIndex, highIndex;
 		float lerp = distance / SPLINE_SAMPLE_RATE;
 		int actualLowIndex = int( lerp );
@@ -2456,10 +2465,8 @@ idElevator::Think
 ================
 */
 void idElevator::Think( void ) {
-	idVec3 masterOrigin;
-	idMat3 masterAxis;
-	idDoor *doorent = GetDoor( spawnArgs.GetString( "innerdoor" ) );
 	if ( state == INIT ) {
+		idDoor *doorent = GetDoor( spawnArgs.GetString( "innerdoor" ) );
 		state = IDLE;
 		if ( doorent ) {
 			doorent->BindTeam( this );
@@ -2502,6 +2509,7 @@ void idElevator::Think( void ) {
 // RAVEN END
 
 	} else if ( state == WAITING_ON_DOORS ) {
+		idDoor *doorent = GetDoor( spawnArgs.GetString( "innerdoor" ) );
 		if ( doorent ) {
 			state = doorent->IsOpen() ? WAITING_ON_DOORS : IDLE;
 		} else {
@@ -4295,7 +4303,7 @@ void idDoor::Save( idSaveGame *savefile ) const {
 	savefile->WriteString( syncLock );
 	savefile->WriteInt( normalAxisIndex );
 
-	savefile->WriteObject( companionDoor );
+	savefile->WriteObject( companionDoor.GetEntity() );
 
 // RAVEN BEGIN
 // abahr:
@@ -4329,7 +4337,9 @@ void idDoor::Restore( idRestoreGame *savefile ) {
 	savefile->ReadString( syncLock );
 	savefile->ReadInt( normalAxisIndex );
 
-	savefile->ReadObject( companionDoor );
+	idDoor *companionEnt = NULL;
+	savefile->ReadObject( reinterpret_cast<idClass *&>( companionEnt ) );
+	companionDoor = companionEnt;
 
 // RAVEN BEGIN
 // abahr:
@@ -4549,7 +4559,7 @@ void idDoor::Hide( void ) {
 		for ( slave = this; slave != NULL; slave = slave->GetActivateChain() ) {
 			if ( slave->IsType( idDoor::Type ) ) {
 				slaveDoor = static_cast<idDoor *>( slave );
-				companion = slaveDoor->companionDoor;
+				companion = slaveDoor->companionDoor.GetEntity();
 				if ( companion && ( companion != master ) && ( companion->GetMoveMaster() != master ) ) {
 					companion->Hide();
 				}
@@ -4588,7 +4598,7 @@ void idDoor::Show( void ) {
 		for ( slave = this; slave != NULL; slave = slave->GetActivateChain() ) {
 			if ( slave->IsType( idDoor::Type ) ) {
 				slaveDoor = static_cast<idDoor *>( slave );
-				companion = slaveDoor->companionDoor;
+				companion = slaveDoor->companionDoor.GetEntity();
 				if ( companion && ( companion != master ) && ( companion->GetMoveMaster() != master ) ) {
 					companion->Show();
 				}
@@ -5006,8 +5016,9 @@ void idDoor::Event_TeamBlocked( idEntity *blockedEntity, idEntity *blockingEntit
 	// reverse direction
 	Use_BinaryMover( moveMaster->GetActivator() );
 
-	if ( companionDoor ) {
-		companionDoor->ProcessEvent( &EV_TeamBlocked, blockedEntity, blockingEntity );
+	idDoor *companionEnt = companionDoor.GetEntity();
+	if ( companionEnt ) {
+		companionEnt->ProcessEvent( &EV_TeamBlocked, blockedEntity, blockingEntity );
 	}
 }
 
@@ -5895,13 +5906,13 @@ void idPendulum::Spawn( void ) {
 			length = 8;
 		}
 
-		if( gameLocal.isMultiplayer ) {
-			freq = 1 / ( idMath::TWO_PI ) * idMath::Sqrt( g_mp_gravity.GetFloat() / ( 3 * length ) );
-		} else {
-			freq = 1 / ( idMath::TWO_PI ) * idMath::Sqrt( g_gravity.GetFloat() / ( 3 * length ) );
-		}
+		const float grav = Max( 1.0f, gameLocal.isMultiplayer ? g_mp_gravity.GetFloat() : g_gravity.GetFloat() );
+		freq = 1 / ( idMath::TWO_PI ) * idMath::Sqrt( grav / ( 3 * length ) );
 	}
 	freq = OpenQ4_TurboMoverSpeed( this, freq );
+	if ( freq <= 0.0f ) {
+		freq = 1.0f;
+	}
 	phase = OpenQ4_TurboMoverSeconds( this, phase );
 
 	physicsObj.SetSelf( this );
@@ -6132,7 +6143,10 @@ rvPusher::rvPusher
 ================
 */
 rvPusher::rvPusher( void ) {
-	parent = 0;
+	parent = NULL;
+	bindJointHandle = INVALID_JOINT;
+	pusherOrigin.Zero();
+	pusherAxis.Identity();
 }
 
 /*
@@ -6149,7 +6163,8 @@ rvPusher::Spawn
 ================
 */
 void rvPusher::Spawn( void ) {
-	parent = 0;
+	parent = NULL;
+	bindJointHandle = INVALID_JOINT;
 }
 
 /*
@@ -6162,26 +6177,27 @@ void rvPusher::Think( void ) {
 	// Total hack, but it gets the job done
 	BecomeActive( TH_ALL );
 	
-	if ( parent ) {
-		idAnimator *parentAnimator = parent->GetAnimator();
+	idEntity *parentEnt = parent.GetEntity();
+	if ( parentEnt ) {
+		idAnimator *parentAnimator = parentEnt->GetAnimator();
 		if ( parentAnimator ) {
-		
-			idStr jointName;
-			if ( spawnArgs.GetString( "attachedBone", "", jointName ) ) {	
-				bindJointHandle = parentAnimator->GetJointHandle( jointName );
-				
+			if ( bindJointHandle == INVALID_JOINT ) {
+				const char *jointName = NULL;
+				if ( spawnArgs.GetString( "attachedBone", "", &jointName ) && jointName[ 0 ] != '\0' ) {
+					bindJointHandle = parentAnimator->GetJointHandle( jointName );
+				}
+			}
+			if ( bindJointHandle != INVALID_JOINT ) {
 				trace_t pushResults;	
 				idVec3	oldOrigin;
-				idMat3	oldAxis;
 				
 				oldOrigin = GetPhysics()->GetOrigin();
-				oldAxis = GetPhysics()->GetAxis();
 
 				parentAnimator->CreateFrame( gameLocal.time, true );
 				parentAnimator->ServiceAnims( gameLocal.previousTime, gameLocal.time );
 				parentAnimator->GetJointTransform( bindJointHandle, gameLocal.time, pusherOrigin, pusherAxis );
-				pusherAxis *= parent->GetRenderEntity()->axis;
-				pusherOrigin = parent->GetRenderEntity()->origin + pusherOrigin * parent->GetRenderEntity()->axis;
+				pusherAxis *= parentEnt->GetRenderEntity()->axis;
+				pusherOrigin = parentEnt->GetRenderEntity()->origin + pusherOrigin * parentEnt->GetRenderEntity()->axis;
 				MoveToPos( pusherOrigin );
 				gameLocal.push.ClipTranslationalPush(pushResults, this, 0, pusherOrigin, pusherOrigin - oldOrigin );
 				GetPhysics()->SetOrigin ( pusherOrigin );
@@ -6189,9 +6205,9 @@ void rvPusher::Think( void ) {
 
 		}
 	} else {
-		idStr bindEntName;
-		parent = 0;
-		if ( spawnArgs.GetString( "attachedEntity", "", bindEntName ) ) {
+		bindJointHandle = INVALID_JOINT;
+		const char *bindEntName = NULL;
+		if ( spawnArgs.GetString( "attachedEntity", "", &bindEntName ) && bindEntName[ 0 ] != '\0' ) {
 			parent = gameLocal.FindEntity( bindEntName );
 		}
 	}

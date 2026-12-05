@@ -539,6 +539,9 @@ rvVehicleDriver::IsValidTarget
 ================
 */
 bool rvVehicleDriver::IsValidTarget( const idEntity* ent ) {
+	if ( !ent ) {
+		return false;
+	}
 	return IsValidPathNode( ent ) || ent->IsType( rvVehicle::GetClassType() ) || ent->IsType( idPlayer::GetClassType() );
 }
 
@@ -568,13 +571,16 @@ rvVehicleDriver::Event_PostSpawn
 void rvVehicleDriver::Event_PostSpawn ( void ) {
 	for ( int i = targets.Num() - 1; i >= 0; i-- ) {
 		idEntity * ent = targets[ i ].GetEntity();
-		if ( ent->IsType( rvVehicle::GetClassType() ) ) {
+		if ( ent && ent->IsType( rvVehicle::GetClassType() ) ) {
 			Event_EnterVehicle( ent );
 		}
 	}
 
 	for ( int i = targets.Num() - 1; i >= 0; i-- ) {
 		idEntity * ent = targets[ i ].GetEntity();
+		if ( !ent ) {
+			continue;
+		}
 		if ( ent->IsType( idTarget::GetClassType() ) ) {
 			Event_ScriptedMove( ent, 0, 0 );
 		}

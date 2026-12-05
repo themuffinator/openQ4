@@ -18,6 +18,8 @@ static bool OpenQ4_TurboVehicleSpeedsActive( void ) {
 }
 
 rvVehicleAnimated::rvVehicleAnimated ( void ) {
+	alignmentJointHandle = INVALID_JOINT;
+	hasAlignmentJoint = false;
 }
 
 rvVehicleAnimated::~rvVehicleAnimated ( void ) {
@@ -56,6 +58,15 @@ void rvVehicleAnimated::Spawn( void ) {
 	animator.RemoveOriginOffset( true );
 		
 	additionalDelta.Zero();
+
+	const char *alignmentJointName = NULL;
+	if ( spawnArgs.GetString( "alignment_joint", "", &alignmentJointName ) && alignmentJointName[ 0 ] != '\0' ) {
+		alignmentJointHandle = animator.GetJointHandle( alignmentJointName );
+		hasAlignmentJoint = true;
+	} else {
+		alignmentJointHandle = INVALID_JOINT;
+		hasAlignmentJoint = false;
+	}
 
 	BecomeActive( TH_THINK );		
 }
@@ -103,11 +114,10 @@ void rvVehicleAnimated::Think ( void ) {
 		delta *= OPENQ4_TURBO_VEHICLE_SPEED_SCALE;
 	}
 
-	idStr alignmentJoint;
-	if ( g_vehicleMode.GetInteger() != 0 && spawnArgs.GetString( "alignment_joint", 0, alignmentJoint ) ) {
+	if ( g_vehicleMode.GetInteger() != 0 && hasAlignmentJoint ) {
 		idVec3 offset;
 		idMat3 axis;
-		GetJointWorldTransform( animator.GetJointHandle( alignmentJoint ), gameLocal.time, offset, axis );
+		GetJointWorldTransform( alignmentJointHandle, gameLocal.time, offset, axis );
 		delta *= axis;
 	} else {
 		viewAxis = viewAngles.ToMat3() * physicsObj.GetGravityAxis();
@@ -116,6 +126,15 @@ void rvVehicleAnimated::Think ( void ) {
 			
 	physicsObj.SetDelta( delta );
 	additionalDelta.Zero();
+
+	const char *alignmentJointName = NULL;
+	if ( spawnArgs.GetString( "alignment_joint", "", &alignmentJointName ) && alignmentJointName[ 0 ] != '\0' ) {
+		alignmentJointHandle = animator.GetJointHandle( alignmentJointName );
+		hasAlignmentJoint = true;
+	} else {
+		alignmentJointHandle = INVALID_JOINT;
+		hasAlignmentJoint = false;
+	}
 }
 
 /*
@@ -201,6 +220,15 @@ void rvVehicleAnimated::Restore ( idRestoreGame *savefile ) {
 	// TEMP
 
 	additionalDelta.Zero();
+
+	const char *alignmentJointName = NULL;
+	if ( spawnArgs.GetString( "alignment_joint", "", &alignmentJointName ) && alignmentJointName[ 0 ] != '\0' ) {
+		alignmentJointHandle = animator.GetJointHandle( alignmentJointName );
+		hasAlignmentJoint = true;
+	} else {
+		alignmentJointHandle = INVALID_JOINT;
+		hasAlignmentJoint = false;
+	}
 }
 
 /*

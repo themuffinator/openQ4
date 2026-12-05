@@ -35,6 +35,7 @@ protected:
 	int						dispenseAnim;
 	int						soundStartTime;
 	int						soundLength;
+	int						lastDispensedVisual;		// transient; never saved
 
 private:
 

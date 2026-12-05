@@ -234,7 +234,7 @@ void rvWeaponGauntlet::Attack ( void ) {
 // RAVEN END
 
 	if ( lagCompApplied ) {
-		if ( tr.fraction < 1.0f ) {
+		if ( tr.fraction < 1.0f && tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) {
 			gameLocal.ResolveMPLagCompensationHit( gameLocal.entities[tr.c.entityNum], lagCompRestore, lagCompRestoreCount, tr, NULL );
 		}
 		gameLocal.EndMPLagCompensation( lagCompRestore, lagCompRestoreCount );
@@ -253,7 +253,16 @@ void rvWeaponGauntlet::Attack ( void ) {
 	}
 		
 	// Entity we hit?
-	ent = gameLocal.entities[tr.c.entityNum];
+	ent = ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[tr.c.entityNum] : NULL;
+	if ( !ent ) {
+		if ( impactEffect ) {
+			impactEffect->Stop ( );
+			impactEffect = NULL;
+		}
+		impactMaterial = -1;
+		PlayLoopSound( LOOP_NONE );
+		return;
+	}
 
 	// If the impact material changed then stop the impact effect 
 	if ( (tr.c.materialType && tr.c.materialType->Index ( ) != impactMaterial) ||
@@ -273,10 +282,14 @@ void rvWeaponGauntlet::Attack ( void ) {
 		if (ent->IsType( idActor::GetClassType()) )	{
 			actor_ent = static_cast<idActor*>(ent);
 		} else if (ent->IsType ( idAFAttachment::GetClassType()) )	{
-			actor_ent = static_cast<idActor*>(ent->GetBindMaster());
+			idEntity *bindMaster = ent->GetBindMaster();
+			if ( bindMaster && bindMaster->IsType( idActor::GetClassType() ) ) {
+				actor_ent = static_cast<idActor*>(bindMaster);
+			}
 		}
 			
-		if ( actor_ent && actor_ent->team == gameLocal.GetLocalPlayer()->team )	{
+		idPlayer *localPlayer = gameLocal.GetLocalPlayer();
+		if ( actor_ent && localPlayer && actor_ent->team == localPlayer->team )	{
 			PlayLoopSound( LOOP_NONE );
 			return;
 		}
@@ -288,6 +301,12 @@ void rvWeaponGauntlet::Attack ( void ) {
 		if ( ent->IsType( idPlayer::GetClassType() )) {
 			player = static_cast< idPlayer* >(ent);
 			if (player->health <= 0)	{
+				if ( impactEffect ) {
+					impactEffect->Stop ( );
+					impactEffect = NULL;
+				}
+				impactMaterial = -1;
+				PlayLoopSound( LOOP_NONE );
 				return;
 			}
 		}

@@ -117,6 +117,9 @@ rvAASFindGoalForAttack::rvAASFindGoalForAttack
 rvAASFindGoalForAttack::rvAASFindGoalForAttack( idAI* _owner ) {
 	owner			= _owner;
 	cachedIndex		= 0;
+	cachedAreaNum	= 0;
+	targetPVS.i		= -1;
+	targetPVS.h		= 0;
 	bestGoal.areaNum = 0;
 	bestGoal.origin.Zero();
 	bestGoalScore	= -idMath::INFINITY;
@@ -394,6 +397,9 @@ rvAASFindGoalForTether::TestArea
 ============
 */
 bool rvAASFindGoalForTether::TestArea( class idAAS *aas, int areaNum, const aasArea_t& area ) {
+	if ( !tether ) {
+		return false;
+	}
 	// Test super class first
 	if ( !idAASCallback::TestArea ( aas, areaNum, area ) ) {
 		return false;

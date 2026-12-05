@@ -112,7 +112,7 @@ rvEffect::Save
 void rvEffect::Save ( idSaveGame *savefile ) const {
 	savefile->WriteBool ( loop );
 	savefile->WriteBool ( lookAtTarget );
-	savefile->WriteString ( effect->GetName() );
+	savefile->WriteString ( effect ? effect->GetName() : "" );
 	savefile->WriteVec3 ( endOrigin );
 	clientEffect.Save ( savefile );
 }
@@ -128,9 +128,10 @@ void rvEffect::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadBool ( loop );
 	savefile->ReadBool ( lookAtTarget );
 	savefile->ReadString ( name );
-	effect = declManager->FindType( DECL_EFFECT, name );
+	effect = name.Length() ? declManager->FindType( DECL_EFFECT, name ) : NULL;
 	savefile->ReadVec3 ( endOrigin );
 	clientEffect.Restore ( savefile );
+	lookAtTargetEnt = NULL;
 }
 
 /*
@@ -232,6 +233,7 @@ void rvEffect::UpdateChangeableSpawnArgs( const idDict *source ) {
 	source->GetBool ( "loop", "0", newLoop );
 
 	spawnArgs.Copy( *source );
+	lookAtTargetEnt = NULL;
 	
 	// IF the effect handle has changed or the loop status has changed then restart the effect
 	if ( newEffect != effect || loop != newLoop ) {
@@ -371,27 +373,32 @@ Reorients the effect entity towards its target and sets the end origin as well
 ================
 */
 void rvEffect::Event_LookAtTarget ( void ) {
-	const idKeyValue	*kv;
 	idVec3				dir;		
 
 	if ( !effect || !clientEffect ) {
 		return;
 	}
 
-	kv = spawnArgs.MatchPrefix( "target", NULL );
-	while( kv ) {
-		idEntity *ent = gameLocal.FindEntity( kv->GetValue() );
-		if( ent ) {
-			if( !idStr::Icmp( ent->GetEntityDefName(), "target_null" ) ) {
-				dir = ent->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin();
-				dir.Normalize();
-				
-				clientEffect->SetEndOrigin ( ent->GetPhysics()->GetOrigin() );
-				clientEffect->SetAxis ( dir.ToMat3( ) );
-				return;						
+	idEntity *target = lookAtTargetEnt.GetEntity();
+	if ( !target ) {
+		const idKeyValue *kv = spawnArgs.MatchPrefix( "target", NULL );
+		while( kv ) {
+			idEntity *ent = gameLocal.FindEntity( kv->GetValue() );
+			if( ent && !idStr::Icmp( ent->GetEntityDefName(), "target_null" ) ) {
+				lookAtTargetEnt = ent;
+				target = ent;
+				break;
 			}
+			kv = spawnArgs.MatchPrefix( "target", kv );
 		}
-		kv = spawnArgs.MatchPrefix( "target", kv );
+	}
+
+	if ( target ) {
+		dir = target->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin();
+		dir.Normalize();
+		
+		clientEffect->SetEndOrigin ( target->GetPhysics()->GetOrigin() );
+		clientEffect->SetAxis ( dir.ToMat3( ) );
 	}
 }
 
@@ -416,6 +423,9 @@ void rvEffect::Event_EarthQuake ( float requiresLOS ) {
 		// if the player doesn't have line of sight to this fx, don't do anything
 		trace_t		trace;
 		idPlayer	*player = gameLocal.GetLocalPlayer();
+		if ( !player ) {
+			return;
+		}
 		idVec3		viewOrigin;
 		idMat3		viewAxis;
 

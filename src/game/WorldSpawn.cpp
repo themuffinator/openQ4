@@ -73,7 +73,7 @@ void idWorldspawn::Spawn( void ) {
 idWorldspawn::Save
 =================
 */
-void idWorldspawn::Save( idRestoreGame *savefile ) {
+void idWorldspawn::Save( idSaveGame *savefile ) const {
 }
 
 /*

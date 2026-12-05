@@ -351,7 +351,7 @@ void rvMonsterStroggHover::Spawn ( void ) {
 		}
 	}
 	
-	if ( !marker ) {
+	if ( !networkReplica && !gameLocal.isClient && !marker ) {
 		marker = gameLocal.SpawnEntityDef( "target_null" );
 	}
 
@@ -690,7 +690,7 @@ void rvMonsterStroggHover::Restore ( idRestoreGame *savefile ) {
 	// Saved handles only describe presence; cleanup must own current renderer IDs.
 	int savedLightHandle;
 	savefile->ReadInt( savedLightHandle );
-	if ( savedLightHandle != -1 ) {
+	if ( savedLightHandle != -1 && gameRenderWorld != NULL ) {
 		//get the handle again as it's out of date after a restore!
 		rvNormalizeProjectedRenderLight( renderLight, GetName(), "strogg-hover-headlight" );
 		lightHandle = gameRenderWorld->AddLightDef( &renderLight );

@@ -3027,11 +3027,13 @@ void idActor::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &dir
 				endTime = gameLocal.GetTime() + SEC2MS(damageDef->GetFloat( "dot_duration" ));
 			}
 			int interval = SEC2MS(damageDef->GetFloat( "dot_interval", "0" ));
-			if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {//post it again
-				PostEventMS( &EV_DamageOverTime, interval, endTime, interval, inflictor, attacker, dir, damageDefName, damageScale, location );
-			}
-			if ( damageDef->GetString( "fx_dot", NULL ) ) {
-				ProcessEvent( &EV_DamageOverTimeEffect, endTime, interval, damageDefName );
+			if ( interval > 0 ) {
+				if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {//post it again
+					PostEventMS( &EV_DamageOverTime, interval, endTime, interval, inflictor, attacker, dir, damageDefName, damageScale, location );
+				}
+				if ( damageDef->GetString( "fx_dot", NULL ) ) {
+					ProcessEvent( &EV_DamageOverTimeEffect, endTime, interval, damageDefName );
+				}
 			}
 			if ( damageDef->GetString( "snd_dot_start", NULL ) ) {
 				StartSound ( "snd_dot_start", SND_CHANNEL_ANY, 0, false, NULL );
@@ -3490,7 +3492,7 @@ idActor::EnterVehicle
 bool idActor::EnterVehicle ( idEntity* ent ) {
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
-	if ( IsInVehicle ( ) || !ent->IsType ( rvVehicle::GetClassType() ) ) {
+	if ( IsInVehicle ( ) || !ent || !ent->IsType ( rvVehicle::GetClassType() ) ) {
 // RAVEN END
 		return false ;
 	}	
@@ -4395,7 +4397,7 @@ void idActor::Event_DamageOverTime ( int endTime, int interval, idEntity *inflic
 		inDamageEvent = true;
 		Damage( inflictor, attacker, dir, damageDefName, damageScale, location );
 		inDamageEvent = false;
-		if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {
+		if ( interval > 0 && ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) ) {
 			//post it again
 			PostEventMS( &EV_DamageOverTime, interval, endTime, interval, inflictor, attacker, dir, damageDefName, damageScale, location );
 		}
@@ -4408,7 +4410,7 @@ void idActor::Event_DamageOverTimeEffect ( int endTime, int interval, const char
 		rvClientCrawlEffect* effect;
 		effect = new rvClientCrawlEffect ( gameLocal.GetEffect ( damageDef->dict, "fx_dot" ), this, interval );
 		effect->Play ( gameLocal.time, false );
-		if ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) {
+		if ( interval > 0 && ( endTime == -1 || gameLocal.GetTime() + interval <= endTime ) ) {
 			//post it again
 			PostEventMS( &EV_DamageOverTimeEffect, interval, endTime, interval, damageDefName );
 		}

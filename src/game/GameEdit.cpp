@@ -107,7 +107,7 @@ idDragEntity::~idDragEntity
 idDragEntity::~idDragEntity( void ) {
 	StopDrag();
 	selected = NULL;
-	delete cursor;
+	delete cursor.GetEntity();
 	cursor = NULL;
 }
 
@@ -124,6 +124,7 @@ void idDragEntity::Clear() {
 	localEntityPoint.Zero();
 	localPlayerPoint.Zero();
 	bodyName.Clear();
+	cursor			= NULL;
 	selected		= NULL;
 }
 
@@ -134,8 +135,9 @@ idDragEntity::StopDrag
 */
 void idDragEntity::StopDrag( void ) {
 	dragEnt = NULL;
-	if ( cursor ) {
-		cursor->BecomeInactive( TH_THINK );
+	idCursor3D *cursorEnt = cursor.GetEntity();
+	if ( cursorEnt ) {
+		cursorEnt->BecomeInactive( TH_THINK );
 	}
 }
 
@@ -215,11 +217,18 @@ void idDragEntity::Update( idPlayer *player ) {
 					id = trace.c.id;
 					bodyName = newBodyName;
 
-					if ( !cursor ) {
+					idCursor3D *cursorEnt = cursor.GetEntity();
+					if ( !cursorEnt ) {
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
-						cursor = ( idCursor3D * )gameLocal.SpawnEntityType( idCursor3D::GetClassType() );
+						cursorEnt = ( idCursor3D * )gameLocal.SpawnEntityType( idCursor3D::GetClassType() );
+						cursor = cursorEnt;
 // RAVEN END
+					}
+
+					if ( !cursorEnt ) {
+						StopDrag();
+						return;
 					}
 
 					idPhysics *phys = dragEnt.GetEntity()->GetPhysics();
@@ -228,9 +237,9 @@ void idDragEntity::Update( idPlayer *player ) {
 					axis = phys->GetAxis( id );
 					localEntityPoint = ( trace.c.point - origin ) * axis.Transpose();
 
-					cursor->drag.Init( g_dragDamping.GetFloat() );
-					cursor->drag.SetPhysics( phys, id, localEntityPoint );
-					cursor->Show();
+					cursorEnt->drag.Init( g_dragDamping.GetFloat() );
+					cursorEnt->drag.SetPhysics( phys, id, localEntityPoint );
+					cursorEnt->Show();
 
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
@@ -238,7 +247,7 @@ void idDragEntity::Update( idPlayer *player ) {
 							phys->IsType( idPhysics_RigidBody::GetClassType() ) ||
 								phys->IsType( idPhysics_Monster::GetClassType() ) ) {
 // RAVEN END
-						cursor->BecomeActive( TH_THINK );
+						cursorEnt->BecomeActive( TH_THINK );
 					}
 				}
 			}
@@ -248,27 +257,27 @@ void idDragEntity::Update( idPlayer *player ) {
 	// if there is an entity selected for dragging
 	idEntity *drag = dragEnt.GetEntity();
 	if ( drag ) {
-
-		if ( !( player->usercmd.buttons & BUTTON_ATTACK ) ) {
+		idCursor3D *cursorEnt = cursor.GetEntity();
+		if ( !cursorEnt || !( player->usercmd.buttons & BUTTON_ATTACK ) ) {
 			StopDrag();
 			return;
 		}
 
-		cursor->SetOrigin( viewPoint + localPlayerPoint * viewAxis );
-		cursor->SetAxis( viewAxis );
+		cursorEnt->SetOrigin( viewPoint + localPlayerPoint * viewAxis );
+		cursorEnt->SetAxis( viewAxis );
 
-		cursor->drag.SetDragPosition( cursor->GetPhysics()->GetOrigin() );
+		cursorEnt->drag.SetDragPosition( cursorEnt->GetPhysics()->GetOrigin() );
 
 		renderEntity_t *renderEntity = drag->GetRenderEntity();
 		idAnimator *dragAnimator = drag->GetAnimator();
 
 		if ( joint != INVALID_JOINT && renderEntity && dragAnimator ) {
-			dragAnimator->GetJointTransform( joint, gameLocal.time, cursor->draggedPosition, axis );
-			cursor->draggedPosition = renderEntity->origin + cursor->draggedPosition * renderEntity->axis;
-			gameRenderWorld->DrawText( va( "%s\n%s\n%s, %s", drag->GetName(), drag->GetType()->classname, dragAnimator->GetJointName( joint ), bodyName.c_str() ), cursor->GetPhysics()->GetOrigin(), 0.1f, colorWhite, viewAxis, 1 );
+			dragAnimator->GetJointTransform( joint, gameLocal.time, cursorEnt->draggedPosition, axis );
+			cursorEnt->draggedPosition = renderEntity->origin + cursorEnt->draggedPosition * renderEntity->axis;
+			gameRenderWorld->DrawText( va( "%s\n%s\n%s, %s", drag->GetName(), drag->GetType()->classname, dragAnimator->GetJointName( joint ), bodyName.c_str() ), cursorEnt->GetPhysics()->GetOrigin(), 0.1f, colorWhite, viewAxis, 1 );
 		} else {
-			cursor->draggedPosition = cursor->GetPhysics()->GetOrigin();
-			gameRenderWorld->DrawText( va( "%s\n%s\n%s", drag->GetName(), drag->GetType()->classname, bodyName.c_str() ), cursor->GetPhysics()->GetOrigin(), 0.1f, colorWhite, viewAxis, 1 );
+			cursorEnt->draggedPosition = cursorEnt->GetPhysics()->GetOrigin();
+			gameRenderWorld->DrawText( va( "%s\n%s\n%s", drag->GetName(), drag->GetType()->classname, bodyName.c_str() ), cursorEnt->GetPhysics()->GetOrigin(), 0.1f, colorWhite, viewAxis, 1 );
 		}
 	}
 

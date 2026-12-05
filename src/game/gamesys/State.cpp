@@ -176,37 +176,47 @@ rvStateThread::Clear
 =====================
 */
 void rvStateThread::Clear ( bool ignoreStateCalls ) {
+	decltype( states ) oldStates;
+	decltype( interrupted ) oldInterrupted;
 	stateCall_t* call;
-	
-	// Clear all states from the main state list
+
+	// Detach queued and interrupted calls before invoking any on-clear callbacks
+	// so callbacks cannot see a dangling insertAfter pointer or lose newly posted states.
 	while ( ( call = states.Next() ) != NULL ) {
-		const auto state = call->state;
-		const stateParms_t parms = call->parms;
-		const int flags = call->flags;
 		call->node.Remove();
-		delete call;
-		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
-			owner->ProcessState( state, parms );
-		}
-	}		
-	
-	// Clear all interrupted states
+		call->node.AddToEnd( oldStates );
+	}
 	while ( ( call = interrupted.Next() ) != NULL ) {
-		const auto state = call->state;
-		const stateParms_t parms = call->parms;
-		const int flags = call->flags;
 		call->node.Remove();
-		delete call;
-		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
-			owner->ProcessState( state, parms );
-		}
-	}		
+		call->node.AddToEnd( oldInterrupted );
+	}
 
 	insertAfter		= NULL;
 	fl.stateCleared	= true;
-	
-	states.Clear ( );
-	interrupted.Clear ( );	
+
+	// Clear all states from the main state list
+	while ( ( call = oldStates.Next() ) != NULL ) {
+		const auto state = call->state;
+		const stateParms_t parms = call->parms;
+		const int flags = call->flags;
+		call->node.Remove();
+		delete call;
+		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
+			owner->ProcessState( state, parms );
+		}
+	}
+
+	// Clear all interrupted states
+	while ( ( call = oldInterrupted.Next() ) != NULL ) {
+		const auto state = call->state;
+		const stateParms_t parms = call->parms;
+		const int flags = call->flags;
+		call->node.Remove();
+		delete call;
+		if ( !ignoreStateCalls && ( flags & ( SFLAG_ONCLEAR | SFLAG_ONCLEARONLY ) ) ) {
+			owner->ProcessState( state, parms );
+		}
+	}
 }
 
 /*

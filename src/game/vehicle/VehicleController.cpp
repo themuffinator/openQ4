@@ -67,9 +67,7 @@ bool rvVehicleController::Drive ( rvVehicle* vehicle, idActor* driver ) {
 	vehicle->OnEnter();
 	
 	if ( driver->IsType( idPlayer::GetClassType() ) ) {
-		idPlayer * player = static_cast< idPlayer *>( driver );
-
-		if ( player->GetHud() ) {
+		if ( GetHud() ) {
 			GetHud()->Activate( true, gameLocal.time );
 			GetHud()->HandleNamedEvent( "showExitmessage" );
 		}
@@ -94,9 +92,7 @@ bool rvVehicleController::Eject ( bool force ) {
 	}
 	
 	if ( GetDriver() && GetDriver()->IsType( idPlayer::GetClassType() ) ) {
-		idPlayer * player = static_cast< idPlayer *>( GetDriver() );
-
-		if ( player->GetHud() ) {
+		if ( GetHud() ) {
 			GetHud()->HandleNamedEvent( "hideExitmessage" );
 		}
 	}
@@ -174,8 +170,7 @@ rvVehicleController::StartRadioChatter
 =====================
 */
 void rvVehicleController::StartRadioChatter	( void ) {
-	assert ( mVehicle );
-	if ( mVehicle->GetHud () ) {
+	if ( mVehicle.IsValid() && mVehicle->GetHud () ) {
 		mVehicle->GetHud ()->HandleNamedEvent( "radioChatterUp" );
 	}
 }
@@ -186,8 +181,7 @@ rvVehicleController::StopRadioChatter
 =====================
 */
 void rvVehicleController::StopRadioChatter ( void ) {
-	assert ( mVehicle );
-	if ( mVehicle->GetHud () ) {
+	if ( mVehicle.IsValid() && mVehicle->GetHud () ) {
 		mVehicle->GetHud ()->HandleNamedEvent( "radioChatterDown" );
 	}
 }

@@ -427,7 +427,9 @@ public :
 protected:
 
 	int					nextDamageTime;
+	int					damageRateMS;
 	const idDict*		radiusDamageDef;
+	const char*			radiusDamageDefName;
 };
 
 CLASS_DECLARATION( idProjectile, rvDarkMatterProjectile )
@@ -439,7 +441,10 @@ rvDarkMatterProjectile::rvDarkMatterProjectile
 ================
 */
 rvDarkMatterProjectile::rvDarkMatterProjectile ( void ) {
+	nextDamageTime = 0;
+	damageRateMS = 50;
 	radiusDamageDef = NULL;
+	radiusDamageDefName = "";
 }
 
 /*
@@ -457,7 +462,9 @@ rvDarkMatterProjectile::Spawn
 */
 void rvDarkMatterProjectile::Spawn ( void ) {
 	nextDamageTime  = 0;
-	radiusDamageDef = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_radius_damage" ) );
+	damageRateMS    = Max( 1, SEC2MS ( spawnArgs.GetFloat ( "damageRate", ".05" ) ) );
+	radiusDamageDefName = spawnArgs.GetString ( "def_radius_damage" );
+	radiusDamageDef = gameLocal.FindEntityDefDict ( radiusDamageDefName );
 }
 
 /*
@@ -477,7 +484,9 @@ rvDarkMatterProjectile::Restore
 void rvDarkMatterProjectile::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt ( nextDamageTime );
 	
-	radiusDamageDef = gameLocal.FindEntityDefDict ( spawnArgs.GetString ( "def_radius_damage" ) );
+	damageRateMS    = Max( 1, SEC2MS ( spawnArgs.GetFloat ( "damageRate", ".05" ) ) );
+	radiusDamageDefName = spawnArgs.GetString ( "def_radius_damage" );
+	radiusDamageDef = gameLocal.FindEntityDefDict ( radiusDamageDefName );
 }
 
 /*
@@ -486,12 +495,14 @@ rvDarkMatterProjectile::Think
 ================
 */
 void rvDarkMatterProjectile::Think ( void ) {
-	physicsObj.SetClipMask( MASK_DMGSOLID );
+	if ( state == LAUNCHED ) {
+		physicsObj.SetClipMask( MASK_DMGSOLID );
+	}
 	idProjectile::Think ( );
 
-	if ( gameLocal.time > nextDamageTime ) {
-		gameLocal.RadiusDamage ( GetPhysics()->GetOrigin(), this, owner, owner, NULL, spawnArgs.GetString( "def_radius_damage" ), 1.0f, &hitCount );
-		nextDamageTime = gameLocal.time + SEC2MS ( spawnArgs.GetFloat ( "damageRate", ".05" ) );	
+	if ( !gameLocal.isClient && state == LAUNCHED && gameLocal.time > nextDamageTime ) {
+		gameLocal.RadiusDamage ( GetPhysics()->GetOrigin(), this, owner, owner, NULL, radiusDamageDefName, 1.0f, &hitCount );
+		nextDamageTime = gameLocal.time + damageRateMS;
 	}
 }
 

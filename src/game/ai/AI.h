@@ -737,6 +737,12 @@ protected:
 	int						hordeFireBlockedSince;
 	int						hordeNextYieldTime;
 	int						hordeLastMoveGoalTime;
+	// Transient per-frame PathToGoal cache (never saved)
+	int						cachedMovePathTime;
+	int						cachedMovePathToArea;
+	idVec3					cachedMovePathOrigin;
+	idVec3					cachedMovePathDest;
+	aasPath_t				cachedMovePath;
 	bool					networkReplica;
 	bool					netSnapPose;			// next pose read places the replica outright
 	idVec3					netOrigin;

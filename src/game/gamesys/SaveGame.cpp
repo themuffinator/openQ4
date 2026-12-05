@@ -1670,6 +1670,9 @@ void idRestoreGame::RestoreObjects( void ) {
 
 	// restore all the objects
 	for( i = 1; i < objects.Num(); i++ ) {
+		if ( objects[ i ] == NULL ) {
+			Error( "idRestoreGame::RestoreObjects: NULL object at index %d", i );
+		}
 		ReadSyncId( "Restore objects", objects[ i ]->GetClassname() );
 		CallRestore_r( objects[ i ]->GetType(), objects[ i ] );
 	}
@@ -1679,6 +1682,9 @@ void idRestoreGame::RestoreObjects( void ) {
 	// All forward references are now populated. Validate the complete binding
 	// teams before any visual refresh or gameplay can traverse them.
 	for ( i = 1; i < objects.Num(); i++ ) {
+		if ( objects[ i ] == NULL ) {
+			continue;
+		}
 		if ( objects[i]->IsType( idEntity::GetClassType() ) ) {
 			static_cast<idEntity *>( objects[i] )->ValidateRestoredBindings( this );
 		}
@@ -1702,6 +1708,9 @@ void idRestoreGame::RestoreObjects( void ) {
 
 	// regenerate render entities and render lights because are not saved
 	for( i = 1; i < objects.Num(); i++ ) {
+		if ( objects[ i ] == NULL ) {
+			continue;
+		}
 		if ( objects[ i ]->IsType( idEntity::GetClassType() ) ) {
 			idEntity *ent = static_cast<idEntity *>( objects[ i ] );
 			ent->UpdateVisuals();

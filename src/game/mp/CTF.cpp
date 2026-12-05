@@ -25,6 +25,7 @@ rvCTF_AssaultPoint::rvCTF_AssaultPoint() {
 	trigger = NULL;
 	linked = false;
 	owner = AS_NEUTRAL;
+	index = -1;
 }
 
 rvCTF_AssaultPoint::~rvCTF_AssaultPoint() {
@@ -115,7 +116,8 @@ rvCTF_AssaultPoint::Event_Activate
 ================
 */
 void rvCTF_AssaultPoint::Event_Touch( idEntity *activator, trace_t *trace ) {
-	if( !activator->IsType( idPlayer::GetClassType() ) || ((gameLocal.mpGame.GetGameState())->GetMPGameState() != GAMEON && !cvarSystem->GetCVarBool( "g_testCTF" )) ) {
+	rvGameState *gs = gameLocal.mpGame.GetGameState();
+	if( activator == NULL || !activator->IsType( idPlayer::GetClassType() ) || gs == NULL || ( gs->GetMPGameState() != GAMEON && !cvarSystem->GetCVarBool( "g_testCTF" ) ) ) {
 		return;
 	}
 
@@ -205,7 +207,9 @@ void rvCTF_AssaultPoint::Event_Touch( idEntity *activator, trace_t *trace ) {
 		gameLocal.mpGame.AddPlayerTeamScore( player, 2 );
 		rvScorePlums::ServerSend( player, GetPhysics()->GetAbsBounds().GetCenter(), 2 );
 
-		((rvCTFGameState*)gameLocal.mpGame.GetGameState())->SetAPOwner( index, owner );
+		if ( gs->IsType( rvCTFGameState::GetClassType() ) ) {
+			static_cast<rvCTFGameState *>( gs )->SetAPOwner( index, owner );
+		}
 
 		ActivateTargets( this );
 
@@ -299,7 +303,7 @@ void rvCTFAssaultPlayerStart::Spawn(void) {
 }
 
 void rvCTFAssaultPlayerStart::Event_Activate( idEntity *activator ) {
-	if ( !activator->IsType( rvCTF_AssaultPoint::GetClassType() ) ) {
+	if ( activator == NULL || !activator->IsType( rvCTF_AssaultPoint::GetClassType() ) ) {
 		gameLocal.Warning( "rvCTFAssaultPlayerStart::Event_Activate() - was activated by something other than an assault point\n" );
 		return;
 	}

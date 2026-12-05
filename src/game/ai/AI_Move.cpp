@@ -579,7 +579,7 @@ void idAI::KickObstacles( const idVec3 &dir, float force, idEntity *alwaysKick )
 	for ( i = 0; i < numListedClipModels; i++ ) {
 		clipModel = clipModelList[i];
 		obEnt = clipModel->GetEntity();
-		if ( obEnt == alwaysKick ) {
+		if ( !obEnt || obEnt == alwaysKick ) {
 			// we'll kick this one outside the loop
 			continue;
 		}
@@ -1234,17 +1234,20 @@ bool idAI::MoveToEnemy( void ) {
 
 	// See if its posible to get where we want to go
 	areaNum = 0;
+	bool computedPath = false;
 	if ( aas ) {
-		const int myArea = PointReachableAreaNum( physicsObj.GetOrigin() );
+		const idVec3 myOrigin = physicsObj.GetOrigin();
+		const int myArea = PointReachableAreaNum( myOrigin );
 		if ( hordeSwarm ) {
 			idVec3 flankPos;
 			int flankArea = 0;
 			bool isFlank = false;
 			if ( gameLocal.mpGame.HordeMoveGoal( this, flankPos, flankArea, isFlank ) && isFlank && flankArea > 0 &&
-				PathToGoal( path, myArea, physicsObj.GetOrigin(), flankArea, flankPos ) ) {
+				PathToGoal( path, myArea, myOrigin, flankArea, flankPos ) ) {
 				moveTarget = flankPos;
 				areaNum = flankArea;
 				usedFlankGoal = true;
+				computedPath = true;
 			}
 		}
 
@@ -1255,7 +1258,7 @@ bool idAI::MoveToEnemy( void ) {
 			}
 			moveTarget = pos;
 
-			if ( !PathToGoal( path, myArea, physicsObj.GetOrigin(), areaNum, pos ) ) {
+			if ( !PathToGoal( path, myArea, myOrigin, areaNum, pos ) ) {
 				// openQ4 MP-26: no walk reaches the enemy, but a jump pad or a
 				// teleporter may: Horde names the one to head for, and walking
 				// into it carries the monster the rest of the way
@@ -1269,6 +1272,15 @@ bool idAI::MoveToEnemy( void ) {
 				}
 				return false;
 			}
+			computedPath = true;
+		}
+
+		if ( computedPath ) {
+			cachedMovePathTime = gameLocal.time;
+			cachedMovePathToArea = areaNum;
+			cachedMovePathOrigin = myOrigin;
+			cachedMovePathDest = moveTarget;
+			cachedMovePath = path;
 		}
 	}
 
@@ -1329,12 +1341,18 @@ bool idAI::MoveToEntity( idEntity *ent, float range ) {
 	// See if its posible to get where we want to go
 	areaNum = 0;
 	if ( aas ) {
+		const idVec3 myOrigin = physicsObj.GetOrigin();
 		areaNum = PointReachableAreaNum( pos );
 		aas->PushPointIntoAreaNum( areaNum, pos );
 
-		if ( !PathToGoal( path, PointReachableAreaNum( physicsObj.GetOrigin() ), physicsObj.GetOrigin(), areaNum, pos ) ) {
+		if ( !PathToGoal( path, PointReachableAreaNum( myOrigin ), myOrigin, areaNum, pos ) ) {
 			return false;
 		}
+		cachedMovePathTime = gameLocal.time;
+		cachedMovePathToArea = areaNum;
+		cachedMovePathOrigin = myOrigin;
+		cachedMovePathDest = pos;
+		cachedMovePath = path;
 	}
 
 	move.goalEntityOrigin	= ent->GetPhysics()->GetOrigin();
@@ -1840,8 +1858,18 @@ bool idAI::GetMovePos( idVec3 &seekPos, idReachability** seekReach ) {
 	}
 
 	if ( aas && move.toAreaNum ) {
-		areaNum	= PointReachableAreaNum( org );
-		if ( PathToGoal( path, areaNum, org, move.toAreaNum, move.moveDest ) ) {
+		bool hasPath = false;
+		if ( cachedMovePathTime == gameLocal.time &&
+			 cachedMovePathToArea == move.toAreaNum &&
+			 cachedMovePathOrigin == org &&
+			 cachedMovePathDest == move.moveDest ) {
+			path = cachedMovePath;
+			hasPath = true;
+		} else {
+			areaNum	= PointReachableAreaNum( org );
+			hasPath = PathToGoal( path, areaNum, org, move.toAreaNum, move.moveDest );
+		}
+		if ( hasPath ) {
 			seekPos = path.moveGoal;
 			// openQ4 MP-26: a walk off a ledge starts at the ledge's edge; once
 			// there, head for the landing point so the monster steps off rather

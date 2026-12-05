@@ -295,12 +295,18 @@ private:
 };
 
 ID_INLINE void rvCTFGameState::SetAPOwner( int ap, int owner ) {
-	assert( (ap >= 0 && ap < MAX_AP) && (owner >= 0 && owner < TEAM_MAX) );
+	if ( ap < 0 || ap >= MAX_AP || owner < 0 || owner > AS_NEUTRAL ) {
+		return;
+	}
 
 	apState[ ap ] = (apState_t)owner;
 }
 
 ID_INLINE int rvCTFGameState::GetAPOwner( int ap ) {
+	if ( ap < 0 || ap >= MAX_AP ) {
+		return AS_NEUTRAL;
+	}
+
 	return apState[ ap ];
 }
 

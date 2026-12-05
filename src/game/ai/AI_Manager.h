@@ -210,14 +210,23 @@ protected:
 };
 
 ID_INLINE bool rvAIManager::CheckTeamTimer ( int team, aiTeamTimer_t timer ) {
+	if ( team < 0 || team >= AITEAM_NUM || timer < 0 || timer >= AITEAMTIMER_MAX ) {
+		return false;
+	}
 	return gameLocal.time >= teamTimers[team][timer];
 }
 
 ID_INLINE void rvAIManager::ClearTeamTimer ( int team, aiTeamTimer_t timer ) {
+	if ( team < 0 || team >= AITEAM_NUM || timer < 0 || timer >= AITEAMTIMER_MAX ) {
+		return;
+	}
 	teamTimers[team][timer] = 0;
 }
 
 ID_INLINE void rvAIManager::SetTeamTimer ( int team, aiTeamTimer_t timer, int delay ) {
+	if ( team < 0 || team >= AITEAM_NUM || timer < 0 || timer >= AITEAMTIMER_MAX ) {
+		return;
+	}
 	teamTimers[team][timer] = gameLocal.time + delay;
 }
 

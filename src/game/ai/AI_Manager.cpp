@@ -190,7 +190,9 @@ rvAIManager::ReMarkAllReachBlocked
 void rvAIManager::ReMarkAllReachBlocked( void )
 {
 	for ( int i=0; i<blockedReaches.Num(); i++ ) {
-		blockedReaches[i].aas->SetReachabilityState(blockedReaches[i].reach, false);
+		if ( blockedReaches[i].aas && blockedReaches[i].reach ) {
+			blockedReaches[i].aas->SetReachabilityState(blockedReaches[i].reach, false);
+		}
 	}
 }
 
@@ -200,6 +202,9 @@ rvAIManager::MarkReachBlocked
 ================
 */
 void rvAIManager::MarkReachBlocked(idAAS* aas, idReachability* reach, const idList<idEntity*>& blockers) {
+	if ( !aas || !reach ) {
+		return;
+	}
 
 	// only if not already blocked
 	if (!(reach->travelType&TFL_INVALID)) {
@@ -361,6 +366,9 @@ rvAIManager::AddTeammate
 =====================
 */
 void rvAIManager::AddTeammate ( idActor* actor ) {
+	if ( !actor || actor->team < 0 || actor->team >= AITEAM_NUM ) {
+		return;
+	}
 	// If its already in a team least then ignore the call.
 	// NOTE: You have to call removeteammate before addteammate to switch the
 	//       actor from one team to another

@@ -524,7 +524,8 @@ idClipModel::LoadModel
 ================
 */
 void idClipModel::LoadModel( const idTraceModel &trm, const idMaterial *material, bool notHashed ) {
-	if ( !notHashed || traceModelIndex == -1 ) {
+	if ( !notHashed || traceModelIndex < 0 || traceModelIndex >= traceModelCache.Num() ||
+		 traceModelCache[traceModelIndex]->hash != (int)0xffffffff || traceModelCache[traceModelIndex]->refCount != 1 ) {
 		FreeModel();
 		traceModelIndex = AllocTraceModel( trm, material, notHashed );
 	} else {
@@ -1069,11 +1070,12 @@ void idClip::Init( void ) {
 
 	// get world map bounds
 	world = collisionModelManager->LoadModel( gameLocal.GetMapName(), WORLD_MODEL_NAME );
-	world->GetBounds( worldBounds );
+	worldBounds.Zero();
 	worldContents = -1;
 	waterClipModelCount = 0;
 	worldHasLiquid = true;
 	if ( world != NULL ) {
+		world->GetBounds( worldBounds );
 		int cachedContents = 0;
 		if ( world->GetContents( cachedContents ) ) {
 			worldContents = cachedContents;
@@ -2052,6 +2054,9 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 			if ( !touch ) {
 				continue;
 			}
+			if ( touch->entity == NULL ) {
+				continue;
+			}
 
 			if ( touch->renderModelHandle != -1 ) {
 				idClip::numRenderModelTraces++;
@@ -2102,6 +2107,9 @@ bool idClip::Motion( trace_t &results, const idVec3 &start, const idVec3 &end, c
 			touch = clipModelList[i];
 
 			if ( !touch ) {
+				continue;
+			}
+			if ( touch->entity == NULL ) {
 				continue;
 			}
 
@@ -2200,6 +2208,9 @@ int idClip::Contacts( contactInfo_t *contacts, const int maxContacts, const idVe
 		touch = clipModelList[i];
 
 		if ( !touch ) {
+			continue;
+		}
+		if ( touch->entity == NULL ) {
 			continue;
 		}
 

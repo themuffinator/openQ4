@@ -18,7 +18,7 @@ public:
 
 	void			Spawn( void );
 
-	void			Save( idRestoreGame *savefile );
+	void			Save( idSaveGame *savefile ) const;
 	void			Restore( idRestoreGame *savefile );
 
 private:

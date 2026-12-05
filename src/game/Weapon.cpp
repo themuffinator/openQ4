@@ -891,7 +891,11 @@ void rvWeapon::FindViewModelPositionStyle( idVec3& viewOffset, idAngles& viewAng
 		styleDefName = spawnArgs.GetString( "def_viewStyle" );
 		styleDef = gameLocal.FindEntityDefDict( styleDefName, false );
 	}
-	assert( styleDef );
+	if ( !styleDef ) {
+		viewAngles.Zero();
+		viewOffset.Zero();
+		return;
+	}
 	
 	viewAngles = styleDef->GetAngles( "viewangles" );
 	viewOffset = styleDef->GetVector( "viewoffset" );
@@ -1057,7 +1061,7 @@ void rvWeapon::InitViewModel( void ) {
 		do {
 			viewModel->GetRenderEntity()->gui[g++] = uiManager->FindGui ( guiName, true, false, true );
 			guiName = spawnArgs.GetString ( va("gui%d", g + 1 ) );
-		} while ( *guiName && viewModel->GetRenderEntity()->gui[g-1] );
+		} while ( g < MAX_RENDERENTITY_GUI && *guiName && viewModel->GetRenderEntity()->gui[g-1] );
 	}
 
 	// Set the view models spawn args
@@ -2199,12 +2203,14 @@ void rvWeapon::Think ( void ) {
 	renderLight_t& light = lights[WPLIGHT_GUI];
 	if ( light.lightRadius[0] && guiLightJointView != INVALID_JOINT ) {
 		if ( viewModel ) {
-			idVec4 color = viewModel->GetRenderEntity()->gui[0]->GetLightColor ( );
-			light.shaderParms[ SHADERPARM_RED ]	  = color[0] * color[3];
-			light.shaderParms[ SHADERPARM_GREEN ] = color[1] * color[3];
-			light.shaderParms[ SHADERPARM_BLUE ]  = color[2] * color[3];
-			GetGlobalJointTransform( true, guiLightJointView, light.origin, light.axis, guiLightOffset );		
-			UpdateLight ( WPLIGHT_GUI );
+			if ( viewModel->GetRenderEntity()->gui[0] ) {
+				idVec4 color = viewModel->GetRenderEntity()->gui[0]->GetLightColor ( );
+				light.shaderParms[ SHADERPARM_RED ]	  = color[0] * color[3];
+				light.shaderParms[ SHADERPARM_GREEN ] = color[1] * color[3];
+				light.shaderParms[ SHADERPARM_BLUE ]  = color[2] * color[3];
+				GetGlobalJointTransform( true, guiLightJointView, light.origin, light.axis, guiLightOffset );		
+				UpdateLight ( WPLIGHT_GUI );
+			}
 		} else {
 			common->Warning( "NULL viewmodel %s\n", __FUNCTION__ );
 		}
@@ -2937,7 +2943,7 @@ void rvWeapon::RaiseWeapon( void ) {
 					gui->SetStateFloat ( "player_ammopct", (float)ammo / (float)ClipSize() );
 					gui->SetStateInt ( "player_clip_size", ClipSize() );
 				} else { 
-					gui->SetStateFloat ( "player_ammopct", (float)ammo / (float)maxAmmo );
+					gui->SetStateFloat ( "player_ammopct", maxAmmo > 0 ? (float)ammo / (float)maxAmmo : 0.0f );
 					gui->SetStateInt ( "player_clip_size", maxAmmo );
 				}
 				gui->SetStateInt ( "player_cachedammo", ammo );
@@ -3477,7 +3483,7 @@ for ( g = 0; g < MAX_RENDERENTITY_GUI && viewModel->GetRenderEntity()->gui[g]; g
 				gui->SetStateFloat ( "player_ammopct", (float)ammo / (float)ClipSize() );
 				gui->SetStateInt ( "player_clip_size", ClipSize() );
 			} else { 
-				gui->SetStateFloat ( "player_ammopct", (float)ammo / (float)maxAmmo );
+				gui->SetStateFloat ( "player_ammopct", maxAmmo > 0 ? (float)ammo / (float)maxAmmo : 0.0f );
 				gui->SetStateInt ( "player_clip_size", maxAmmo );
 			}
 			gui->SetStateInt ( "player_cachedammo", ammo );
@@ -4040,12 +4046,13 @@ void rvWeapon::LaunchProjectiles ( idDict& dict, const idVec3& muzzleOrigin, con
 	spawnArgs.GetVector( "dirOffset", "0 0 0", dirOffset );
 	spawnArgs.GetVector( "startOffset", "0 0 0", startOffset );
 
+	idVec3	 muzzle_pos( muzzleOrigin );
+
 	for( i = 0; i < num_projectiles; i++ ) {
 		float	 ang;
 		float	 spin;
 		idVec3	 dir;
 		idBounds projBounds;
-		idVec3	 muzzle_pos;
 		
 		// Calculate a random launch direction based on the spread
 		ang = idMath::Sin( spreadRad * gameLocal.random.RandomFloat() );
@@ -4677,9 +4684,9 @@ void rvWeapon::PlayAnim( int channel, const char *animname, int blendFrames ) {
 		
 		// Play the animation on the world model as well
 		if ( worldAnimator ) {
-			worldAnimator->GetAnim( animname );
-			if ( anim ) {
-				worldAnimator->PlayAnim( channel, anim, startTime, FRAME2MS( blendFrames ) );
+			int worldAnim = worldAnimator->GetAnim( animname );
+			if ( worldAnim ) {
+				worldAnimator->PlayAnim( channel, worldAnim, startTime, FRAME2MS( blendFrames ) );
 			}
 		}
 

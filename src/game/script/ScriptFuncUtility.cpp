@@ -87,7 +87,11 @@ rvScriptFuncUtility::Init
 ================
 */
 sfuReturnType rvScriptFuncUtility::Init() {
-	assert( parms.Num() );
+	if ( parms.Num() == 0 ) {
+		func = NULL;
+		returnKey.Clear();
+		return SFU_NOFUNC;
+	}
 
 	func = FindFunction( GetParm(0) );
 	if( func ) {
@@ -113,6 +117,7 @@ rvScriptFuncUtility::Clear
 void rvScriptFuncUtility::Clear() {
 	func = NULL;
 	parms.Clear();
+	returnKey.Clear();
 }
 
 /*

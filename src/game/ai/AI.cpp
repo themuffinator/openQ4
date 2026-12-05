@@ -171,6 +171,11 @@ idAI::idAI ( void ) {
 	nextLiquidDamageTime	= 0;
 	liquidCanBreathe		= false;
 	liquidImmune			= false;
+	cachedMovePathTime		= -1;
+	cachedMovePathToArea	= 0;
+	cachedMovePathOrigin.Zero();
+	cachedMovePathDest.Zero();
+	memset( &cachedMovePath, 0, sizeof( cachedMovePath ) );
 // openQ4 END
 }
 
@@ -2585,6 +2590,10 @@ void idAI::ClearEnemy( bool dead ) {
 	enemyNode.Remove();
 	enemy.ent			= NULL;
 	enemy.fl.dead		= dead;	
+	enemy.fl.visible	= false;
+	enemy.fl.inFov		= false;
+	enemy.range			= 0.0f;
+	enemy.range2d		= 0.0f;
 	combat.fl.seenEnemyDirectly = false;
 	
 	UpdateHelper ( );
@@ -2836,6 +2845,9 @@ bool idAI::SetEnemy( idEntity *newEnemy ) {
 	if ( !newEnemy ) {
 		ClearEnemy ( false );
 	} else {
+		// Unlink from any previous enemy's list before switching
+		enemyNode.Remove();
+
 		// Set our current enemy
 		enemy.ent = newEnemy;
 
@@ -3348,7 +3360,7 @@ callback function for when another entity recieved damage from this entity
 ================
 */
 void idAI::DamageFeedback( idEntity *victim, idEntity *inflictor, int &damage ) {
-	if ( ( victim == this ) && inflictor->IsType( idProjectile::GetClassType() ) ) {
+	if ( ( victim == this ) && inflictor && inflictor->IsType( idProjectile::GetClassType() ) ) {
 		// monsters only get half damage from their own projectiles
 		damage = ( damage + 1 ) / 2;  // round up so we don't do 0 damage
 	} else if ( victim == enemy.ent ) {
@@ -4220,7 +4232,7 @@ bool idAI::CanBecomeSolid ( void ) {
 		}
 
 		hit = cm->GetEntity();
-		if ( ( hit == this ) || !hit->fl.takedamage ) {
+		if ( !hit || ( hit == this ) || !hit->fl.takedamage ) {
 			continue;
 		}
 
@@ -4675,7 +4687,7 @@ bool idAI::CanHitEnemy ( void ) {
 // RAVEN END
 	if ( tr.fraction >= 1.0f || ( hit == enemyEnt ) ) {
 		lastHitCheckResult = true;
-	} else if ( ( tr.fraction < 1.0f ) && ( hit->IsType( idAI::Type ) ) && 
+	} else if ( ( tr.fraction < 1.0f ) && hit && ( hit->IsType( idAI::Type ) ) && 
 		( static_cast<idAI *>( hit )->team != team ) ) {
 		lastHitCheckResult = true;
 	} else {

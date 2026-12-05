@@ -465,6 +465,9 @@ void rvStatManager::FlagCaptured( const idPlayer* player, int flagTeam ) {
 }
 
 void rvStatManager::WeaponFired( const idPlayer* player, int weapon, int num ) {
+	if ( player == NULL || player->entityNumber < 0 || player->entityNumber >= MAX_CLIENTS || weapon < 0 || weapon >= MAX_WEAPONS ) {
+		return;
+	}
 	playerStats[ player->entityNumber ].weaponShots[ weapon ] += num;
 	lastRailShotHits[ player->entityNumber ] = 0;
 	
@@ -802,12 +805,17 @@ void rvStatManager::GivePlayerCashForAward( idPlayer* player, inGameAward_t awar
 
 
 void rvStatManager::GiveInGameAward( inGameAward_t award, int clientNum ) {
-	idPlayer* player = (idPlayer*)gameLocal.entities[ clientNum ];
+	if ( award <= IGA_INVALID || award >= IGA_NUM_AWARDS || clientNum < 0 || clientNum >= MAX_CLIENTS ) {
+		return;
+	}
+	idEntity *ent = gameLocal.entities[ clientNum ];
+	idPlayer* player = ( ent != NULL && ent->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( ent ) : NULL;
 
 	if( gameLocal.isMultiplayer ) {
 		// show in-game awards during warmup, but don't actually let players accumulate them
-		if( !player || (gameLocal.mpGame.GetGameState()->GetMPGameState() != WARMUP && 
-			(gameLocal.gameType != GAME_TOURNEY || ((rvTourneyGameState*)gameLocal.mpGame.GetGameState())->GetArena( player->GetArena() ).GetState() != AS_WARMUP )) ) {
+		rvGameState *gs = gameLocal.mpGame.GetGameState();
+		if( !player || ( gs != NULL && gs->GetMPGameState() != WARMUP && 
+			(gameLocal.gameType != GAME_TOURNEY || !gs->IsType( rvTourneyGameState::GetClassType() ) || player->GetArena() < 0 || player->GetArena() >= MAX_ARENAS || static_cast<rvTourneyGameState *>( gs )->GetArena( player->GetArena() ).GetState() != AS_WARMUP )) ) {
 			playerStats[ clientNum ].inGameAwards[ award ]++;
 			GivePlayerCashForAward( player, award );
 		}
@@ -836,11 +844,17 @@ void rvStatManager::RequestPlayerStat( int clientNum ) {
 }
 
 void rvStatManager::UpdateInGameHud( idUserInterface* statHud, bool visible ) {
-	idPlayer* player = NULL;
+	idPlayer* player = gameLocal.GetLocalPlayer();
 
-	if( gameLocal.GetLocalPlayer() ) {
-		player = gameLocal.GetLocalPlayer();
+	if( player != NULL && player->GetHud() != NULL ) {
 		player->GetHud()->SetStateInt( "stat_visible", visible? 1 : 0);
+	}
+
+	if ( statHud == NULL ) {
+		if ( !visible ) {
+			statWindowVisible = false;
+		}
+		return;
 	}
 
 	if( !visible ) {
@@ -928,7 +942,7 @@ void rvStatManager::SendAllStats( int clientNum, bool full ) {
 	for(int i=0; i < MAX_CLIENTS; i++)
 	{
 		if ( gameLocal.entities[ i ] ) {
-			sentClients |= 1 << i;
+			sentClients |= ( 1u << i );
 		}
 	}
 
@@ -936,7 +950,7 @@ void rvStatManager::SendAllStats( int clientNum, bool full ) {
 
 	for(int i=0; i < MAX_CLIENTS; i++)
 	{
-		if ( sentClients & ( 1 << i ) ) {
+		if ( sentClients & ( 1u << i ) ) {
 			playerStats[ i ].PackStats( outMsg );
 		}
 	}
@@ -954,18 +968,25 @@ void rvStatManager::ReceiveAllStats( const idBitMsg& msg ) {
 	assert( MAX_CLIENTS <= 32 );
 
 	unsigned	sentClients = msg.ReadBits( MAX_CLIENTS );
+	if ( msg.IsReadOverflowed() ) {
+		return;
+	}
 
 	for(int i=0; i < MAX_CLIENTS; i++)
 	{
-		if ( sentClients & ( 1 << i ) ) {
+		if ( sentClients & ( 1u << i ) ) {
 			playerStats[ i ].UnpackStats( msg );
+			if ( msg.IsReadOverflowed() ) {
+				playerStats[ i ].Clear();
+				return;
+			}
 		} else {
 			playerStats[ i ].Clear();
 		}
 
 		playerStats[ i ].lastUpdateTime = gameLocal.time;
 	}
-	if ( gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEREVIEW ) {
+	if ( gameLocal.mpGame.GetGameState() != NULL && gameLocal.mpGame.GetGameState()->GetMPGameState() == GAMEREVIEW ) {
 		gameLocal.mpGame.ShowStatSummary();
 	}
 }
@@ -1349,7 +1370,7 @@ void rvStatManager::SetupEndGameHud( idUserInterface* statHud ) {
 
 		if( p && gameLocal.mpGame.IsInGame( p->entityNumber ) ) {
 			statHud->SetStateString( va( "player%d_name", i + 1 ), va( "%d. %s", i + 1, gameLocal.userInfo[ p->entityNumber ].GetString( "ui_name" ) ) );
-			statHud->SetStateString( va( "player%d_score", i + 1 ), va( "%d", gameLocal.mpGame.GetScore( i ) ) );
+			statHud->SetStateString( va( "player%d_score", i + 1 ), va( "%d", gameLocal.mpGame.GetScore( p->entityNumber ) ) );
 			statHud->SetStateInt( va( "player%d_visible", i + 1 ), 1 );
 			statHud->SetStateInt( va( "player%d_team", i + 1 ), gameLocal.IsTeamGame() ? p->team : 0 );
 		} else {

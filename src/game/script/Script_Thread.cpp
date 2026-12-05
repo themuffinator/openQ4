@@ -469,6 +469,9 @@ void idThread::Restore( idRestoreGame *savefile ) {
 
 	savefile->ReadObject( waitingForThread );
 	savefile->ReadInt( waitingFor );
+	if ( waitingFor != ENTITYNUM_NONE && ( waitingFor < 0 || waitingFor >= MAX_GENTITIES ) ) {
+		savefile->Error( "idThread::Restore: invalid waitingFor entity %d", waitingFor );
+	}
 	savefile->ReadInt( waitingUntil );
 	interpreter.Restore( savefile );
 
@@ -556,7 +559,7 @@ void idThread::DisplayInfo( void ) {
 			"      Reason: ",  lastExecuteTime, gameLocal.time - lastExecuteTime );
 		if ( waitingForThread ) {
 			gameLocal.Printf( "Waiting for thread #%3i '%s'\n", waitingForThread->GetThreadNum(), waitingForThread->GetThreadName() );
-		} else if ( ( waitingFor != ENTITYNUM_NONE ) && ( gameLocal.entities[ waitingFor ] ) ) {
+		} else if ( ( waitingFor >= 0 ) && ( waitingFor < MAX_GENTITIES ) && ( gameLocal.entities[ waitingFor ] ) ) {
 			gameLocal.Printf( "Waiting for entity #%3i '%s'\n", waitingFor, gameLocal.entities[ waitingFor ]->name.c_str() );
 		} else if ( waitingUntil ) {
 			gameLocal.Printf( "Waiting until %d (%d ms total wait time)\n", waitingUntil, waitingUntil - lastExecuteTime );
@@ -838,9 +841,7 @@ idThread::PushEntity
 ================
 */
 void idThread::PushEntity( const idEntity* ent ) {
-	assert( ent );
-
-	PushInt( ent->entityNumber + 1 );
+	PushInt( ent ? ( ent->entityNumber + 1 ) : 0 );
 }
 
 /*
@@ -1356,6 +1357,9 @@ idThread::Event_CopySpawnArgs
 ================
 */
 void idThread::Event_CopySpawnArgs( idEntity *ent ) {
+	if ( !ent ) {
+		return;
+	}
 	spawnArgs.Copy( ent->spawnArgs );
 }
 

@@ -558,7 +558,7 @@ idAFConstraint_BallAndSocketJoint::GetAnchor
 */
 idVec3 idAFConstraint_BallAndSocketJoint::GetAnchor( void ) const {
 	if ( body2 ) {
-		return body2->GetWorldOrigin() + body2->GetWorldAxis() * anchor2;
+		return body2->GetWorldOrigin() + anchor2 * body2->GetWorldAxis();
 	}
 	return anchor2;
 }
@@ -1071,7 +1071,7 @@ idAFConstraint_UniversalJoint::GetAnchor
 */
 idVec3 idAFConstraint_UniversalJoint::GetAnchor( void ) const {
 	if ( body2 ) {
-		return body2->GetWorldOrigin() + body2->GetWorldAxis() * anchor2;
+		return body2->GetWorldOrigin() + anchor2 * body2->GetWorldAxis();
 	}
 	return anchor2;
 }
@@ -1778,7 +1778,7 @@ idAFConstraint_Hinge::GetAnchor
 */
 idVec3 idAFConstraint_Hinge::GetAnchor( void ) const {
 	if ( body2 ) {
-		return body2->GetWorldOrigin() + body2->GetWorldAxis() * anchor2;
+		return body2->GetWorldOrigin() + anchor2 * body2->GetWorldAxis();
 	}
 	return anchor2;
 }
@@ -1880,7 +1880,11 @@ float idAFConstraint_Hinge::GetAngle( void ) const {
 	idRotation rotation;
 	float angle;
 
-	axis = body1->GetWorldAxis() * body2->GetWorldAxis().Transpose() * initialAxis.Transpose();
+	if ( body2 ) {
+		axis = body1->GetWorldAxis() * body2->GetWorldAxis().Transpose() * initialAxis.Transpose();
+	} else {
+		axis = body1->GetWorldAxis() * initialAxis.Transpose();
+	}
 	rotation = axis.ToRotation();
 	angle = rotation.GetAngle();
 	if ( rotation.GetVec() * axis1 < 0.0f ) {
@@ -2450,7 +2454,7 @@ idAFConstraint_Slider::idAFConstraint_Slider( const idStr &name, idAFBody *body1
 	fl.noCollision = true;
 
 	if ( body2 ) {
-		offset = ( body1->GetWorldOrigin() - body2->GetWorldOrigin() ) * body1->GetWorldAxis().Transpose();
+		offset = ( body1->GetWorldOrigin() - body2->GetWorldOrigin() ) * body2->GetWorldAxis().Transpose();
 		relAxis = body1->GetWorldAxis() * body2->GetWorldAxis().Transpose();
 	}
 	else {
@@ -2492,7 +2496,7 @@ void idAFConstraint_Slider::Evaluate( float invTimeStep ) {
 
 	if ( master ) {
 		(axis * master->GetWorldAxis()).OrthogonalBasis( vecX, vecY );
-		ofs = master->GetWorldOrigin() + master->GetWorldAxis() * offset - body1->GetWorldOrigin();
+		ofs = master->GetWorldOrigin() + offset * master->GetWorldAxis() - body1->GetWorldOrigin();
 		r = ( body1->GetWorldAxis().Transpose() * (relAxis * master->GetWorldAxis()) ).ToRotation();
 	}
 	else {
@@ -2564,7 +2568,7 @@ void idAFConstraint_Slider::GetCenter( idVec3 &center ) {
 
 	master = body2 ? body2 : physics->GetMasterBody();
 	if ( master ) {
-		center = master->GetWorldOrigin() + master->GetWorldAxis() * offset - body1->GetWorldOrigin();
+		center = master->GetWorldOrigin() + offset * master->GetWorldAxis() - body1->GetWorldOrigin();
 	}
 	else {
 		center = offset - body1->GetWorldOrigin();
@@ -2582,7 +2586,7 @@ void idAFConstraint_Slider::DebugDraw( void ) {
 
 	master = body2 ? body2 : physics->GetMasterBody();
 	if ( master ) {
-		ofs = master->GetWorldOrigin() + master->GetWorldAxis() * offset - body1->GetWorldOrigin();
+		ofs = master->GetWorldOrigin() + offset * master->GetWorldAxis() - body1->GetWorldOrigin();
 	}
 	else {
 		ofs = offset - body1->GetWorldOrigin();
@@ -5802,7 +5806,7 @@ void idPhysics_AF::SetupContactConstraints( void ) {
 	for ( i = 0; i < contacts.Num(); i++ ) {
 		// add contact constraint
 		contactConstraints[i]->physics = this;
-		if ( contacts[i].entityNum == self->entityNumber ) {
+		if ( contacts[i].entityNum == self->entityNumber && contacts[i].id >= 0 && contacts[i].id < bodies.Num() ) {
 			contactConstraints[i]->Setup( bodies[contactBodies[i]], bodies[ contacts[i].id ], contacts[i] );
 		}
 		else {
@@ -7016,6 +7020,8 @@ void idPhysics_AF::Restore( idRestoreGame *saveFile ) {
 	for ( i = 0; i < bodies.Num(); i++ ) {
 		bodies[i]->Restore( saveFile );
 	}
+	delete masterBody;
+	masterBody = NULL;
 	saveFile->ReadBool( hasMaster );
 	if ( hasMaster ) {
 		masterBody = new idAFBody();
@@ -7127,7 +7133,7 @@ void idPhysics_AF::BuildTrees( void ) {
 		totalMass += b->mass;
 	}
 
-	if ( forceTotalMass > 0.0f ) {
+	if ( forceTotalMass > 0.0f && totalMass > 0.0f ) {
 		scale = forceTotalMass / totalMass;
 		for ( i = 0; i < bodies.Num(); i++ ) {
 			b = bodies[i];
@@ -7318,10 +7324,19 @@ void idPhysics_AF::ForceBodyId( idAFBody *body, int newId ) {
 	if ( id == -1 ) {
 		gameLocal.Error( "ForceBodyId: body '%s' is not part of the articulated figure.\n", body->name.c_str() );
 	}
+	if ( newId < 0 || newId >= bodies.Num() ) {
+		gameLocal.Error( "ForceBodyId: invalid body id %d (num bodies = %d).\n", newId, bodies.Num() );
+	}
 	if ( id != newId ) {
 		idAFBody *b = bodies[newId];
 		bodies[newId] = bodies[id];
 		bodies[id] = b;
+		if ( bodies[newId]->clipModel ) {
+			bodies[newId]->clipModel->SetId( newId );
+		}
+		if ( bodies[id]->clipModel ) {
+			bodies[id]->clipModel->SetId( id );
+		}
 		changedAF = true;
 	}
 }
@@ -7749,8 +7764,11 @@ idPhysics_AF::SetOrigin
 ================
 */
 void idPhysics_AF::SetOrigin( const idVec3 &newOrigin, int id ) {
+	if ( !bodies.Num() ) {
+		return;
+	}
 	if ( masterBody ) {
-		Translate( masterBody->current->worldOrigin + masterBody->current->worldAxis * newOrigin - bodies[0]->current->worldOrigin );
+		Translate( masterBody->current->worldOrigin + newOrigin * masterBody->current->worldAxis - bodies[0]->current->worldOrigin );
 	} else {
 		Translate( newOrigin - bodies[0]->current->worldOrigin );
 	}
@@ -7762,6 +7780,9 @@ idPhysics_AF::SetAxis
 ================
 */
 void idPhysics_AF::SetAxis( const idMat3 &newAxis, int id ) {
+	if ( !bodies.Num() ) {
+		return;
+	}
 	idMat3 axis;
 	idRotation rotation;
 
@@ -7946,6 +7967,12 @@ void idPhysics_AF::ClipTranslation( trace_t &results, const idVec3 &translation,
 		}
 	}
 
+	if ( !bodies.Num() ) {
+		results.endpos = translation;
+		results.endAxis = mat3_identity;
+		return;
+	}
+
 	results.endpos = bodies[0]->current->worldOrigin + results.fraction * translation;
 	results.endAxis = bodies[0]->current->worldAxis;
 }
@@ -7983,6 +8010,12 @@ void idPhysics_AF::ClipRotation( trace_t &results, const idRotation &rotation, c
 				results = bodyResults;
 			}
 		}
+	}
+
+	if ( !bodies.Num() ) {
+		results.endpos = vec3_origin;
+		results.endAxis = mat3_identity;
+		return;
 	}
 
 	partialRotation = rotation * results.fraction;
@@ -8079,6 +8112,10 @@ idPhysics_AF::SetPushed
 void idPhysics_AF::SetPushed( int deltaTime ) {
 	idAFBody *body;
 	idRotation rotation;
+
+	if ( deltaTime <= 0 ) {
+		return;
+	}
 
 	if ( bodies.Num() ) {
 		body = bodies[0];

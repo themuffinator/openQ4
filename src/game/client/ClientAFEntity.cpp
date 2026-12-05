@@ -367,7 +367,7 @@ rvClientAFEntity::FreeEntityDef
 */
 void rvClientAFEntity::FreeEntityDef( void ) {
 	UnlinkCombat();
-	rvClientEntity::FreeEntityDef();
+	rvClientModel::FreeEntityDef();
 }
 
 /*
@@ -586,7 +586,7 @@ void rvClientAFAttachment::GetImpactInfo( idEntity *ent, int id, const idVec3 &p
 	if ( body ) {
 		body->GetImpactInfo( ent, JOINT_HANDLE_TO_CLIPMODEL_ID( damageJoint ), point, info );
 	} else {
-		rvClientAFAttachment::GetImpactInfo( ent, id, point, info );
+		rvClientAFEntity::GetImpactInfo( ent, id, point, info );
 	}
 }
 

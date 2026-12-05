@@ -28,6 +28,11 @@ rvClientEntity::rvClientEntity( void ) {
 
 	bindMaster = NULL;
 	entityNumber = -1;
+	physics = NULL;
+
+	worldOrigin.Zero();
+	worldVelocity.Zero();
+	worldAxis.Identity();
 
 	bindOrigin.Zero();
 	bindAxis.Identity();
@@ -130,6 +135,10 @@ rvClientEntity::Bind
 */
 void rvClientEntity::Bind ( idEntity* master, jointHandle_t joint, bool isOrientated ) {
 	Unbind();
+
+	if ( !master ) {
+		return;
+	}
 
 	if ( joint != INVALID_JOINT && !dynamic_cast<idAnimatedEntity*>(master) ) {
 		gameLocal.Warning( "rvClientEntity::Bind: entity '%s' cannot support skeletal models.", master->GetName() );
@@ -396,6 +405,8 @@ void rvClientEntity::Restore( idRestoreGame *savefile ) {
 	savefile->ReadJoint( bindJoint );
 	
 	savefile->ReadRefSound( refSound );
+
+	InitDefaultPhysics( worldOrigin, worldAxis );
 }
 
 /*
@@ -662,6 +673,10 @@ rvClientPhysics::Spawn
 =====================
 */
 void rvClientPhysics::Spawn( void ) {
+	pushedBindMaster = NULL;
+	pushedBindJoint = INVALID_JOINT;
+	pushedOrigin.Zero();
+	pushedAxis.Identity();
 	pushedOrientated = false;
 }
 
@@ -688,8 +703,8 @@ rvClientPhysics::PushBindInfo
 =====================
 */
 void rvClientPhysics::PushBindInfo( idEntity* master, jointHandle_t joint, bool orientated ) {
-	pushedBindJoint = joint;
-	pushedBindMaster = master;
+	pushedBindJoint = bindJoint;
+	pushedBindMaster = bindMaster;
 	pushedOrientated = fl.bindOrientated;
 
 	bindMaster = master;

@@ -21,8 +21,9 @@ void rvHealingStation::Think ( void ) {
 	UpdateAnimation();
 
 	if ( thinkFlags & TH_UPDATEVISUALS ) {
-		if ( healthDispensed > 0 ) {
-			CreateFrame( float( healthDispensed ) / maxHealth );
+		if ( healthDispensed > 0 && healthDispensed != lastDispensedVisual ) {
+			lastDispensedVisual = healthDispensed;
+			CreateFrame( maxHealth > 0 ? float( healthDispensed ) / float( maxHealth ) : 1.0f );
 		}
 		Present();
 	}
@@ -40,6 +41,7 @@ void rvHealingStation::Spawn ( void ) {
 	healAmount		= spawnArgs.GetInt( "heal_amount", "1" );
 	
 	healthDispensed	= 0;
+	lastDispensedVisual = 0;
 	soundStartTime	= 0;
 	soundLength		= 0;
 	maxHealth		= spawnArgs.GetInt( "max_health", "100" );
@@ -87,6 +89,7 @@ void rvHealingStation::Restore ( idRestoreGame *savefile ) {
 	savefile->ReadInt( dispenseAnim );
 	savefile->ReadInt( soundStartTime );
 	savefile->ReadInt( soundLength );
+	lastDispensedVisual = -1;
 }
 
 /*
@@ -121,12 +124,15 @@ void rvHealingStation::CreateFrame ( float station_health ) {
 	}
 
 	// Update the Animation
-	int numFrames	= GetAnimator()->GetAnim( dispenseAnim )->NumFrames();
-	float lerp		= numFrames * station_health;
-	int frame		= lerp;
-	lerp			= lerp - frame;
-	frameBlend_t frameBlend	= { 0, frame, frame + 1, 1.0f - lerp, lerp };
-	GetAnimator()->SetFrame( ANIMCHANNEL_ALL, dispenseAnim, frameBlend );	
+	const idAnim *anim = GetAnimator()->GetAnim( dispenseAnim );
+	if ( anim ) {
+		int numFrames	= anim->NumFrames();
+		float lerp		= numFrames * station_health;
+		int frame		= lerp;
+		lerp			= lerp - frame;
+		frameBlend_t frameBlend	= { 0, frame, frame + 1, 1.0f - lerp, lerp };
+		GetAnimator()->SetFrame( ANIMCHANNEL_ALL, dispenseAnim, frameBlend );
+	}
 }
 
 /*
@@ -166,8 +172,9 @@ stateResult_t rvHealingStation::State_Healing ( const stateParms_t& parms ) {
 		STAGE_DISPENSE,
 	};
 
-	if ( entityToHeal.IsValid() ) {
-		idPlayer* player = static_cast<idPlayer*>( entityToHeal.GetEntity( ) );
+	idEntity *healEnt = entityToHeal.GetEntity();
+	if ( healEnt && healEnt->IsType( idPlayer::GetClassType() ) ) {
+		idPlayer* player = static_cast<idPlayer*>( healEnt );
 		const int entityMaxHealth = player->inventory.maxHealth;
 		
 		if ( healthDispensed		< maxHealth &&			// and we have health to dispense...

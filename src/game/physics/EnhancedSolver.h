@@ -112,12 +112,20 @@ inline float MinF( float a, float b ) { return a < b ? a : b; }
 inline void TangentBasis( const Vec3 &n, Vec3 &t1, Vec3 &t2 ) {
 	if ( std::fabs( n.z ) > 0.7071f ) {
 		const float a = n.y * n.y + n.z * n.z;
-		const float k = 1.0f / std::sqrt( a );
-		t1 = Vec3( 0.0f, -n.z * k, n.y * k );
+		if ( a > 1e-12f ) {
+			const float k = 1.0f / std::sqrt( a );
+			t1 = Vec3( 0.0f, -n.z * k, n.y * k );
+		} else {
+			t1 = Vec3( 1.0f, 0.0f, 0.0f );
+		}
 	} else {
 		const float a = n.x * n.x + n.y * n.y;
-		const float k = 1.0f / std::sqrt( a );
-		t1 = Vec3( -n.y * k, n.x * k, 0.0f );
+		if ( a > 1e-12f ) {
+			const float k = 1.0f / std::sqrt( a );
+			t1 = Vec3( -n.y * k, n.x * k, 0.0f );
+		} else {
+			t1 = Vec3( 1.0f, 0.0f, 0.0f );
+		}
 	}
 	t2 = n.Cross( t1 );
 }
@@ -140,9 +148,18 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 	if ( n <= 0 ) {
 		return 0;
 	}
-	// project the warm start onto the bounds first
+	// project the warm start onto the bounds first and precompute 1/diag
+	float invDiagStack[256];
+	float *invDiag = invDiagStack;
+	if ( n > 256 ) {
+		invDiag = new float[n];
+	}
 	for ( int i = 0; i < n; i++ ) {
-		if ( !( A[i * stride + i] > 0.0f ) ) {
+		const float diagonal = A[i * stride + i];
+		if ( diagonal > 0.0f ) {
+			invDiag[i] = 1.0f / diagonal;
+		} else {
+			invDiag[i] = 0.0f;
 			x[i] = 0.0f;
 		}
 	}
@@ -151,19 +168,19 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 		float change = 0.0f;
 		float scale = 0.0f;
 		for ( int i = 0; i < n; i++ ) {
-			const float *row = A + i * stride;
-			const float diagonal = row[i];
-			if ( !( diagonal > 0.0f ) ) {
+			const float invDiagonal = invDiag[i];
+			if ( invDiagonal == 0.0f ) {
 				continue;
 			}
+			const float *row = A + i * stride;
 			float sum = 0.0f;
 			for ( int j = 0; j < n; j++ ) {
 				sum += row[j] * x[j];
 			}
 			const float residual = b[i] - sum;		// want A x = b inside the bounds
-			float value = x[i] + residual / diagonal;
+			float value = x[i] + residual * invDiagonal;
 			float low = lo[i], high = hi[i];
-			if ( boxIndex && boxIndex[i] >= 0 ) {
+			if ( boxIndex && boxIndex[i] >= 0 && boxIndex[i] < n ) {
 				const float reference = std::fabs( x[boxIndex[i]] );
 				low = -std::fabs( low * reference );
 				high = std::fabs( high * reference );
@@ -179,6 +196,9 @@ inline int SolveBoxedPGS( const float *A, int stride, float *x, const float *b, 
 			iteration++;
 			break;
 		}
+	}
+	if ( invDiag != invDiagStack ) {
+		delete[] invDiag;
 	}
 	return iteration;
 }
@@ -199,7 +219,7 @@ inline float BoxedLCPError( const float *A, int stride, const float *x, const fl
 		}
 		const float t = sum - b[i];		// A x = b + t
 		float low = lo[i], high = hi[i];
-		if ( boxIndex && boxIndex[i] >= 0 ) {
+		if ( boxIndex && boxIndex[i] >= 0 && boxIndex[i] < n ) {
 			const float reference = std::fabs( x[boxIndex[i]] );
 			low = -std::fabs( low * reference );
 			high = std::fabs( high * reference );

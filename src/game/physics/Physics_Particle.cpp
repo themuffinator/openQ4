@@ -773,6 +773,9 @@ rvPhysics_Particle::SetPushed
 ================
 */
 void rvPhysics_Particle::SetPushed( int deltaTime ) {
+	if ( deltaTime <= 0 ) {
+		return;
+	}
 	// velocity with which the particle is pushed
 	current.pushVelocity = ( current.origin - saved.origin ) / ( deltaTime * idMath::M_MS2SEC );
 }
@@ -858,7 +861,7 @@ void rvPhysics_Particle::ApplyFriction( float timeStep ) {
 	float	newspeed;
 	
 	// ignore slope movement, remove all velocity in gravity direction
-	vel = current.velocity + (current.velocity * gravityNormal) * gravityNormal;
+	vel = current.velocity - (current.velocity * gravityNormal) * gravityNormal;
 
 	speed = vel.Length();
 	if ( speed < 1.0f ) {
@@ -917,12 +920,14 @@ bool rvPhysics_Particle::SlideMove( idVec3 &start, idVec3 &velocity, const idVec
 		collide = self->Collide( tr, current.velocity, hitTeleporter );
 		
 		idEntity* ent;
-		ent = gameLocal.entities[tr.c.entityNum];
-		assert ( ent );
+		ent = ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[tr.c.entityNum] : NULL;
+		if ( !ent ) {
+			return true;
+		}
 		
 		// If we hit a liquid just clip the move for now and keep on going
 // openQ4 BEGIN
-		const int liquidContents = gameLocal.LiquidContentsAtCollision( ent, tr );
+		const int liquidContents = ( ( moveClipMask & MASK_WATER ) != 0 ) ? gameLocal.LiquidContentsAtCollision( ent, tr ) : 0;
 		if ( liquidContents ) {
 			// Make sure we dont collide with the same surface again during this move
 			moveClipMask &= ~MASK_WATER;

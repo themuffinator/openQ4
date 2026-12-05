@@ -353,12 +353,17 @@ stateResult_t rvMonsterGrunt::State_Torso_LeapAttack ( const stateParms_t& parms
 		STAGE_ANIM_WAIT,
 	};
 	switch ( parms.stage ) {
-		case STAGE_ANIM:
+		case STAGE_ANIM: {
 			DisableAnimState ( ANIMCHANNEL_LEGS );
 			lastAttackTime = 0;
 			// Play the action animation
-			PlayAnim ( ANIMCHANNEL_TORSO, animator.GetAnim ( actionAnimNum )->FullName ( ), parms.blendFrames );
+			const idAnim *leapAnim = animator.GetAnim ( actionAnimNum );
+			if ( !leapAnim ) {
+				return SRESULT_DONE;
+			}
+			PlayAnim ( ANIMCHANNEL_TORSO, leapAnim->FullName ( ), parms.blendFrames );
 			return SRESULT_STAGE ( STAGE_ANIM_WAIT );
+		}
 		
 		case STAGE_ANIM_WAIT:
 			if ( AnimDone ( ANIMCHANNEL_TORSO, parms.blendFrames ) ) {

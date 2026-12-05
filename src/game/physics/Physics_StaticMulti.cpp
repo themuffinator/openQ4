@@ -523,7 +523,7 @@ void idPhysics_StaticMulti::SetOrigin( const idVec3 &newOrigin, int id ) {
 	} else if ( id == -1 && current.Num() > 0 ) {
 		if ( hasMaster ) {
 			self->GetMasterPosition( masterOrigin, masterAxis );
-			Translate( masterOrigin + masterAxis * newOrigin - current[0].origin );
+			Translate( masterOrigin + newOrigin * masterAxis - current[0].origin );
 		} else {
 			Translate( newOrigin - current[0].origin );
 		}
@@ -736,11 +736,8 @@ idPhysics_StaticMulti::GetGravity
 ================
 */
 const idVec3 &idPhysics_StaticMulti::GetGravity( void ) const {
-	static idVec3 gravity( 0, 0, -g_gravity.GetFloat() );
-	if( gameLocal.isMultiplayer ) {
-		gravity = idVec3( 0, 0, -g_mp_gravity.GetFloat() );	
-	} 
-
+	static idVec3 gravity;
+	gravity.Set( 0.0f, 0.0f, gameLocal.isMultiplayer ? -g_mp_gravity.GetFloat() : -g_gravity.GetFloat() );
 	return gravity;
 }
 

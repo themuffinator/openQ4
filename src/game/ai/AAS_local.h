@@ -134,6 +134,9 @@ private:	// routing data
 	mutable idRoutingCache *	cacheListEnd;			// end of list with cache sorted from oldest to newest
 	mutable int					totalCacheMemory;		// total cache memory used
 	mutable int					numPortalCaches;		// active entries in portalCacheIndex
+	mutable idList<unsigned int> wallEdgeVisitedStamp;	// reusable BFS visit stamps for GetWallEdges
+	mutable unsigned int		wallEdgeVisitToken;		// monotonic stamp token for wallEdgeVisitedStamp
+	mutable idList<int>			wallEdgeAreaQueue;		// reusable BFS queue for GetWallEdges
 	idList<idRoutingObstacle *>	obstacleList;			// list with obstacles
 
 private:	// routing

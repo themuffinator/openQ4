@@ -189,6 +189,7 @@ protected:
 	// openQ4: "traceRelativeDirection", in the vehicle's frame; from the def, never saved
 	idVec3					traceDirection;
 	bool					traceRelative;
+	jointHandle_t			gunPivotJoint;
 
 	// Dust effects
 	rvClientEntityPtr<rvClientEffect>	effectDust;
@@ -435,6 +436,9 @@ protected:
 
 	// openQ4: The Awakening's "allowDisableMovement" (from the def, not saved)
 	bool			allowDisableMovement;
+	int				alignmentAxis;
+	float			alignmentPower;
+	float			alignmentDelta;
 	void			ReadMovementLock	( void );
 
 	// openQ4: a def that sets "playMoveSound" loops its "snd_move" while the

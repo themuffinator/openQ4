@@ -858,7 +858,7 @@ void idDamagable::ExecuteStage ( void ) {
 							 true );
 			}
 		} else {
-			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, "fx_explode" ), 
+			gameLocal.PlayEffect ( gameLocal.GetEffect ( *stageDict, kv->GetKey() ), 
 								   GetPhysics()->GetOrigin() + GetStageVector ( va("offset_%s", kv->GetKey().c_str() ) ) * GetPhysics()->GetAxis(), 
 								   GetStageVector ( va("dir_%s", kv->GetKey().c_str() ), "1 0 0" ).ToMat3() );
 		}
@@ -951,7 +951,7 @@ float idDamagable::GetStageFloat	( const char* key, const char* defaultString ) 
 	if ( stageDict->GetFloat ( va("%s_min", key ), "", minValue ) ) {
 		float maxValue;
 		stageDict->GetFloat ( va("%s_max", key), va("%g",minValue), maxValue );
-		return minValue + (maxValue - minValue) * gameLocal.random.CRandomFloat ( );
+		return minValue + (maxValue - minValue) * gameLocal.random.RandomFloat ( );
 	}
 	
 	return stageDict->GetFloat ( key, defaultString );
@@ -967,7 +967,7 @@ int idDamagable::GetStageInt	( const char* key, const char* defaultString ) cons
 	if ( stageDict->GetInt ( va("%s_min", key ), "", minValue ) ) {
 		int maxValue;
 		stageDict->GetInt ( va("%s_max", key), va("%d",minValue), maxValue );
-		return minValue + (maxValue - minValue) * gameLocal.random.CRandomFloat ( );
+		return minValue + (maxValue - minValue) * gameLocal.random.RandomFloat ( );
 	}
 	
 	return stageDict->GetInt ( key, defaultString );
@@ -1462,8 +1462,13 @@ void rvJumpPad::Event_FindTargets( void ) {
 		vert = (diff * localGravityNormal) * localGravityNormal;
 		
 		// Determine how long it would take to cover the distance along the gravity vector
-		time = idMath::Sqrt( vert.Length() / (0.5f * localGravity.Length()) );
-		if ( !time ) {
+		const float gravLen = localGravity.Length();
+		if ( gravLen <= FLT_EPSILON ) {
+			PostEventMS( &EV_Remove, 0 );
+			return;
+		}
+		time = idMath::Sqrt( vert.Length() / ( 0.5f * gravLen ) );
+		if ( time <= FLT_EPSILON ) {
 			PostEventMS( &EV_Remove, 0 );
 			return;
 		}
@@ -2111,9 +2116,9 @@ void idAnimated::Event_LaunchMissiles( const char *projectilename, const char *s
 // RAVEN BEGIN
 // nmckenzie: Do this now.  No delays.  No event loops or updates.  Just a straightforward DO THIS.  Tacky.
 	if ( numshots == 1 && framedelay == 0 ){
-		Event_LaunchMissilesUpdate ( launch, target, 1, 0 );
+		Event_LaunchMissilesUpdate ( launch, target, 0, 0 );
 	}
-	else{
+	else if ( numshots > 0 ) {
 		ProcessEvent( &EV_LaunchMissilesUpdate, launch, target, numshots - 1, framedelay );
 	}
 // RAVEN END
@@ -2160,6 +2165,11 @@ idAnimated::Event_PlayAnim
 */
 void idAnimated::Event_PlayAnim( int channel, const char *animname ) {
 	int anim;
+
+	if ( channel < 0 || channel >= ANIM_NumAnimChannels ) {
+		idThread::ReturnFloat( false );
+		return;
+	}
 	
 	anim = animator.GetAnim( animname );
 	if ( !anim ) {
@@ -2183,6 +2193,10 @@ idAnimated::Event_PlayCycle
 void idAnimated::Event_PlayCycle( int channel, const char *animname ) {
 	int anim;
 
+	if ( channel < 0 || channel >= ANIM_NumAnimChannels ) {
+		return;
+	}
+
 	anim = animator.GetAnim( animname );
 	if ( !anim ) {
 		gameLocal.Warning( "missing '%s' animation on '%s' (%s)", animname, name.c_str(), GetEntityDefName() );
@@ -2201,6 +2215,10 @@ idAnimated::Event_AnimDone2
 ===============
 */
 void idAnimated::Event_AnimDone2( int channel, int blend ) {
+	if ( channel < 0 || channel >= ANIM_NumAnimChannels ) {
+		idThread::ReturnInt( true );
+		return;
+	}
 	if ( animDoneTime[channel] - FRAME2MS( blend ) <= gameLocal.time ) {
 		idThread::ReturnInt( true );
 	} else {
@@ -4268,7 +4286,9 @@ void idFuncRadioChatter::Event_Activate( idEntity *activator ) {
 
 // RAVEN BEGIN
 // bdube: replaced named event with method
-	player->StartRadioChatter();
+	if ( player ) {
+		player->StartRadioChatter();
+	}
 // twhitaker: for isActive() script event
 	isActive = true;
 // RAVEN END
@@ -4278,8 +4298,10 @@ void idFuncRadioChatter::Event_Activate( idEntity *activator ) {
 		if ( shader && shader->IsVO_ForPlayer()){
 			isDirectedAtPlayer = true;
 		}
-		player->StartSoundShader( shader, SND_CHANNEL_RADIO, SSF_GLOBAL, false, &length );
-		time = MS2SEC( length + 150 );
+		if ( player ) {
+			player->StartSoundShader( shader, SND_CHANNEL_RADIO, SSF_GLOBAL, false, &length );
+			time = MS2SEC( length + 150 );
+		}
 	}
 
 	if ( player && player->GetHud() ) {
@@ -4299,11 +4321,13 @@ idFuncRadioChatter::Event_ResetRadioHud
 void idFuncRadioChatter::Event_ResetRadioHud( idEntity *activator ) {
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
-	idPlayer *player = ( activator->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( activator ) : gameLocal.GetLocalPlayer();
+	idPlayer *player = ( activator && activator->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( activator ) : gameLocal.GetLocalPlayer();
 // RAVEN END
 // RAVEN BEGIN
 // bdube: replaced named event with method
-	player->StopRadioChatter();
+	if ( player ) {
+		player->StopRadioChatter();
+	}
 // twhitaker: for isActive() script event
 	isActive = false;
 // RAVEN END
@@ -4513,7 +4537,7 @@ void idPhantomObjects::Event_Activate( idEntity *activator ) {
 	}
 
 	// scale up the times to fit within throw_time
-	scale = throw_time / time;
+	scale = ( time > 0.0f ) ? ( throw_time / time ) : 0.0f;
 	for( i = 0; i < targetTime.Num(); i++ ) {
 		targetTime[ i ] = gameLocal.time + SEC2MS( shake_time )+ targetTime[ i ] * scale;
 	}
@@ -4601,7 +4625,8 @@ void idPhantomObjects::Think( void ) {
 			if ( !end_time ) {
 				targetTime[ i ] = 0;
 			} else {
-				targetTime[ i ] = gameLocal.time + gameLocal.random.RandomInt( max_wait - min_wait ) + min_wait;
+				const int waitSpan = max_wait - min_wait;
+				targetTime[ i ] = gameLocal.time + ( waitSpan > 0 ? gameLocal.random.RandomInt( waitSpan ) : 0 ) + min_wait;
 			}
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
@@ -4613,7 +4638,8 @@ void idPhantomObjects::Think( void ) {
 		} else {
 			// this is not the right way to set the angular velocity, but the effect is nice, so I'm keeping it. :)
 			ang.Set( gameLocal.random.CRandomFloat() * shake_ang.x, gameLocal.random.CRandomFloat() * shake_ang.y, gameLocal.random.CRandomFloat() * shake_ang.z );
-			ang *= ( 1.0f - time / shake_time );
+			const float shakeScale = ( shake_time > 0.0f ) ? ( 1.0f - time / shake_time ) : 1.0f;
+			ang *= shakeScale;
 			entPhys->SetAngularVelocity( ang );
 		}
 	}

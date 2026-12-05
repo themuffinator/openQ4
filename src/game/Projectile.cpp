@@ -1022,8 +1022,8 @@ bool idProjectile::Collide( const trace_t &collision, const idVec3 &velocity, bo
  	}
  
 	// get the entity the projectile collided with
-	ent = gameLocal.entities[ collision.c.entityNum ];
-	if ( ent == owner.GetEntity() ) {
+	ent = ( collision.c.entityNum >= 0 && collision.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[ collision.c.entityNum ] : NULL;
+	if ( !ent || ent == owner.GetEntity() ) {
 		return true;
 	}
 
@@ -1632,7 +1632,7 @@ void idProjectile::SpawnImpactEntities(const trace_t& collision, const idVec3 ve
 		return;
 
 	const idDict* impactEntityDict = gameLocal.FindEntityDefDict(impactEntity);
-	if(impactEntityDict == NULL)
+	if ( impactEntityDict == NULL || numImpactEntities <= 0 )
 		return;
 
 	idVec3 tempDirection;
@@ -1640,15 +1640,22 @@ void idProjectile::SpawnImpactEntities(const trace_t& collision, const idVec3 ve
 	direction.Zero();
 
 	idVec3 up = collision.c.normal;
+	if ( up.Normalize() == 0.0f ) {
+		up.Set( 0.0f, 0.0f, 1.0f );
+	}
 
 	//Calculate the axes for that are oriented to the impact point. 
 	idMat3 impactAxes;
 
 	idVec3 right = velocity.Cross(up);
-	idVec3 forward = up.Cross(right);
-
-	right.Normalize();
-	forward.Normalize();
+	idVec3 forward;
+	if ( right.LengthSqr() > VECTOR_EPSILON ) {
+		right.Normalize();
+		forward = up.Cross(right);
+		forward.Normalize();
+	} else {
+		up.NormalVectors( right, forward );
+	}
 	impactAxes[0] = forward;
 	impactAxes[1] = right;
 	impactAxes[2] = up;
@@ -1674,7 +1681,7 @@ void idProjectile::SpawnImpactEntities(const trace_t& collision, const idVec3 ve
 
 	// openQ4: in single player a glob that would burst on contact with what this projectile
 	// struck bursts there at once and clings to it (ClingTo)
-	idEntity *struck = gameLocal.entities[ collision.c.entityNum ];
+	idEntity *struck = ( collision.c.entityNum >= 0 && collision.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[ collision.c.entityNum ] : NULL;
 	const bool struckActor = struck != NULL && ( struck->IsType( idActor::GetClassType() ) || struck->IsType( idAFAttachment::GetClassType() ) );
 	const bool cling = !gameLocal.isMultiplayer && !gameLocal.isClient && struck != NULL &&
 		impactEntityDict->GetBool( struckActor ? "detonate_on_actor" : "detonate_on_world" );
@@ -1737,17 +1744,17 @@ idProjectile::DefaultDamageEffect
 void idProjectile::DefaultDamageEffect( const trace_t &tr, const idVec3 &velocity, const char *damageDefName ) {
 	idEntity* ent;
 	idMat3	  axis;
-	ent = gameLocal.entities[ tr.c.entityNum ];	
+	ent = ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[ tr.c.entityNum ] : NULL;
 
 	// Make sure we want to play effects
 	if  ( (!*spawnArgs.GetString( "def_splash_damage" ) || spawnArgs.GetBool( "bloodyImpactEffect" ))
-		&& owner.GetEntity( ) && !ent->CanPlayImpactEffect( owner, ent ) ) {
+		&& owner.GetEntity( ) && ent && !ent->CanPlayImpactEffect( owner, ent ) ) {
 		return;
 	}
 
 	// Effect axis when hitting actors is along the direction of impact because actor models are 
 	// very detailed.
-	if ( ent->IsType( idActor::GetClassType() ) || ent->IsType( idAFAttachment::GetClassType() ) ) {
+	if ( ent && ( ent->IsType( idActor::GetClassType() ) || ent->IsType( idAFAttachment::GetClassType() ) ) ) {
 		idVec3 dir;
 		dir = velocity;
 		dir.Normalize ( );
@@ -1764,7 +1771,7 @@ void idProjectile::DefaultDamageEffect( const trace_t &tr, const idVec3 &velocit
 	}
 	
 	// Play an impact effect on the entity that got hit
-	if ( ent->IsType( idMover::GetClassType ( ) ) ) {
+	if ( ent && ent->IsType( idMover::GetClassType ( ) ) ) {
 		ent->PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_impact", tr.c.materialType ), tr.c.point, axis, false, vec3_origin, spawnArgs.GetBool( "no_impact_prediction" ), true );
 	} else { 
 		gameLocal.PlayEffect( gameLocal.GetEffect( spawnArgs, "fx_impact", tr.c.materialType ), tr.c.point, axis, false, vec3_origin, spawnArgs.GetBool( "no_impact_prediction" ), true );
@@ -2169,6 +2176,7 @@ void idProjectile::Event_Touch( idEntity *other, trace_t *trace ) {
 		memset( &collision, 0, sizeof( collision ) );
 		collision.c.point = GetPhysics()->GetOrigin();
 		collision.c.normal.Set( 0, 0, 1 );
+		collision.c.entityNum = other ? other->entityNumber : ENTITYNUM_NONE;
 
 		bool playDefaultDamageEffect = predictedProjectiles ? !playedDamageEffect : true;
 		if ( playDefaultDamageEffect ) {
@@ -2574,7 +2582,7 @@ bool idGuidedProjectile::GetGuideDir ( idVec3 &outDir, float& outDist  ) {
 				return false;
 			}
 			// Use eye position for actors and center of bounds for everything else
-			if ( guideJoint != INVALID_JOINT ) {
+			if ( guideJoint != INVALID_JOINT && guideEnt->GetAnimator() != NULL ) {
 				idMat3 jointAxis;
 				guideEnt->GetAnimator()->GetJointTransform( guideJoint, gameLocal.GetTime(), outDir, jointAxis );
 				outDir = guideEnt->GetRenderEntity()->origin + (outDir*guideEnt->GetRenderEntity()->axis);
@@ -2622,7 +2630,7 @@ bool idGuidedProjectile::GetGuideDir ( idVec3 &outDir, float& outDist  ) {
 			driftTime	= gameLocal.time + driftRate;
 		} else {
 			driftAngle += driftAngleStep * MS2SEC ( gameLocal.msec );
-			idMath::AngleNormalize360 ( driftAngle );
+			driftAngle = idMath::AngleNormalize360 ( driftAngle );
 		}
 
 		float angle;
@@ -3101,7 +3109,7 @@ void rvMIRVProjectile::Event_LaunchWarheads( void ) {
 	warhead = spawnArgs.GetString("def_warhead","");
 	count = spawnArgs.GetFloat("warhead_count","0");
 
-	if( warhead && warhead[0] )	{
+	if( warhead && warhead[0] && count > 0 )	{
 		
 		//start launching!
 		float angle = (360.0f / count);
@@ -3121,7 +3129,16 @@ void rvMIRVProjectile::Event_LaunchWarheads( void ) {
 			//rotate axis around normal by angle degrees.
 			axisMat = axis.ToMat3();
 			axisMat.RotateArbitrary( normal, angle * t);
-			warheadEntity =  static_cast<idProjectile*>(gameLocal.SpawnEntityDef( warhead));
+			idEntity *spawnedEnt = gameLocal.SpawnEntityDef( warhead );
+			if ( !spawnedEnt ) {
+				continue;
+			}
+			if ( !spawnedEnt->IsType( idProjectile::GetClassType() ) ) {
+				gameLocal.Warning( "rvMIRVProjectile '%s': def_warhead '%s' is not a projectile", GetName(), warhead );
+				spawnedEnt->PostEventMS( &EV_Remove, 0 );
+				continue;
+			}
+			warheadEntity = static_cast<idProjectile*>( spawnedEnt );
 			warheadEntity->Create( this->GetOwner(), this->GetPhysics()->GetOrigin(), axisMat[0], this );
 			warheadEntity->Launch( this->GetPhysics()->GetOrigin(), axisMat[0], axisMat[0] );
 

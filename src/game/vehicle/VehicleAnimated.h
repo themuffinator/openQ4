@@ -44,6 +44,8 @@ protected:
 	idAngles				viewAngles;	
 	float					turnRate;
 	idVec3					additionalDelta;
+	jointHandle_t			alignmentJointHandle;	// transient cache from spawnArgs; never saved
+	bool					hasAlignmentJoint;		// transient cache from spawnArgs; never saved
 };
 
 #endif // __GAME_VEHICLEANIMATED_H__

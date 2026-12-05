@@ -402,7 +402,9 @@ void idTrigger_Multi::Spawn( void ) {
 		GetPhysics()->SetContents( CONTENTS_TRIGGER );
 	}
 
-	BecomeActive( TH_THINK );
+	if ( controlZoneTrigger > 0 ) {
+		BecomeActive( TH_THINK );
+	}
 }
 
 /*
@@ -422,7 +424,7 @@ idTrigger_Multi::CheckFacing
 */
 bool idTrigger_Multi::CheckFacing( idEntity *activator ) {
 	if ( spawnArgs.GetBool( "facing" ) ) {
-		if ( !activator->IsType( idPlayer::GetClassType() ) ) {
+		if ( !activator || !activator->IsType( idPlayer::GetClassType() ) ) {
 			return true;
 		}
 		idPlayer *player = static_cast< idPlayer* >( activator );
@@ -560,17 +562,18 @@ void idTrigger_Multi::HandleControlZoneTrigger()
 
 	for ( int i = 0; i<count; i++ )
 	{
+		idPlayer *player = playersInTrigger[ i ].GetEntity();
 		// Eligibility can change between touch collection and this update.
-		if ( !IsEligibleDeadZoneController( playersInTrigger[ i ], requiresToken ) )
+		if ( !IsEligibleDeadZoneController( player, requiresToken ) )
 			continue;
 
 		// Token-free custom zones still accrue one unit per eligible player.
 		pCount++;
 
-		int team = playersInTrigger[i]->team;
+		int team = player->team;
 
 		if ( !haveController ) {
-			controllingTeam = playersInTrigger[i]->team;
+			controllingTeam = player->team;
 			haveController = true;
 		}
 
@@ -626,7 +629,7 @@ void idTrigger_Multi::HandleControlZoneTrigger()
 	/// Report individual credits
 	for( int i = 0; i < count; i++ )
 	{
-		idPlayer* player = playersInTrigger[i];
+		idPlayer* player = playersInTrigger[i].GetEntity();
 
 		if ( !IsEligibleDeadZoneController( player, requiresToken ) )
 			continue;
@@ -669,7 +672,7 @@ idTrigger_Multi::Event_Touch
 ================
 */
 void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
-	if( triggerFirst ) {
+	if( !other || triggerFirst ) {
 		return;
 	}
 
@@ -706,8 +709,19 @@ void idTrigger_Multi::Event_Touch( idEntity *other, trace_t *trace ) {
 		    // Control zone handling
 		    if ( controlZoneTrigger > 0 ) {
 			    idPlayer *p = static_cast< idPlayer * >( other );
-				if ( IsEligibleDeadZoneController( p, spawnArgs.GetBool( "requiresDeadZonePowerup", "1" ) ) )
-					playersInTrigger.AddUnique( p );
+				if ( IsEligibleDeadZoneController( p, spawnArgs.GetBool( "requiresDeadZonePowerup", "1" ) ) ) {
+					bool alreadyIn = false;
+					for ( int idx = 0; idx < playersInTrigger.Num(); idx++ ) {
+						if ( playersInTrigger[ idx ].GetEntity() == p ) {
+							alreadyIn = true;
+							break;
+						}
+					}
+					if ( !alreadyIn ) {
+						idEntityPtr<idPlayer> playerPtr = p;
+						playersInTrigger.Append( playerPtr );
+					}
+				}
 		    }
 
 		} else if ( !touchOther ) {
@@ -779,7 +793,7 @@ void idTrigger_Multi::Event_SpectatorTouch( idEntity *other, trace_t *trace ) {
 		return;
 	}
 
-	if ( !other->IsType( idPlayer::GetClassType() ) ) {
+	if ( !other || !other->IsType( idPlayer::GetClassType() ) ) {
 		return;
 	}
 
@@ -1195,14 +1209,14 @@ idTrigger_Timer::Event_Use
 void idTrigger_Timer::Event_Use( idEntity *activator ) {
 	// if on, turn it off
 	if ( on ) {
-		if ( offName.Length() && offName.Icmp( activator->GetName() ) ) {
+		if ( offName.Length() && ( !activator || offName.Icmp( activator->GetName() ) ) ) {
 			return;
 		}
 		on = false;
 		CancelEvents( &EV_Timer );
 	} else {
 		// turn it on
-		if ( onName.Length() && onName.Icmp( activator->GetName() ) ) {
+		if ( onName.Length() && ( !activator || onName.Icmp( activator->GetName() ) ) ) {
 			return;
 		}
 		on = true;
@@ -1389,6 +1403,10 @@ idTrigger_Hurt::Event_Touch
 */
 void idTrigger_Hurt::Event_Touch( idEntity *other, trace_t *trace ) {
 	const char *damage;
+
+	if ( !other ) {
+		return;
+	}
 
 // RAVEN BEGIN
 // kfuller: playeronly flag

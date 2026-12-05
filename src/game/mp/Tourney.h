@@ -68,6 +68,7 @@ public:
 	void			UnpackState( const idBitMsg& inMsg );
 
 	void			RemovePlayer( idPlayer* player );
+	void			ClearPlayerReference( idPlayer* player );
 	bool			TimeLimitHit( void );
 	bool			IsPlaying( idPlayer* player ) { return ( arenaState != AS_INACTIVE && arenaState != AS_DONE && ( player == players[ 0 ] || player == players[ 1 ] ) ); }
 	bool			HasPlayer( idPlayer* player ) { return ( player == players[0] || player == players[1] ); }
@@ -110,16 +111,17 @@ ID_INLINE int rvTourneyArena::GetArenaID( void ) const {
 }
 
 ID_INLINE bool rvTourneyArena::operator==( const rvTourneyArena& rhs ) const {
-	return ( arenaState == rhs.arenaState && players[ 0 ] == rhs.players[ 0 ] && players[ 1 ] == rhs.players[ 1 ] && nextStateTime == rhs.nextStateTime && arenaID == rhs.arenaID && fragLimitTimeout == rhs.fragLimitTimeout && matchStartTime == rhs.matchStartTime );
+	return ( arenaState == rhs.arenaState && players[ 0 ] == rhs.players[ 0 ] && players[ 1 ] == rhs.players[ 1 ] && winner == rhs.winner && nextStateTime == rhs.nextStateTime && arenaID == rhs.arenaID && fragLimitTimeout == rhs.fragLimitTimeout && matchStartTime == rhs.matchStartTime );
 }
 
 ID_INLINE bool rvTourneyArena::operator!=( const rvTourneyArena& rhs ) const {
-	return ( arenaState != rhs.arenaState || players[ 0 ] != rhs.players[ 0 ] || players[ 1 ] != rhs.players[ 1 ] || nextStateTime != rhs.nextStateTime || arenaID != rhs.arenaID || fragLimitTimeout != rhs.fragLimitTimeout || matchStartTime != rhs.matchStartTime );
+	return ( arenaState != rhs.arenaState || players[ 0 ] != rhs.players[ 0 ] || players[ 1 ] != rhs.players[ 1 ] || winner != rhs.winner || nextStateTime != rhs.nextStateTime || arenaID != rhs.arenaID || fragLimitTimeout != rhs.fragLimitTimeout || matchStartTime != rhs.matchStartTime );
 }
 
 ID_INLINE rvTourneyArena& rvTourneyArena::operator=( const rvTourneyArena& rhs ) {
 	players[ 0 ] = rhs.players[ 0 ];
 	players[ 1 ] = rhs.players[ 1 ];
+	winner = rhs.winner;
 	arenaState = rhs.arenaState;
 	nextStateTime = rhs.nextStateTime;
 	arenaID = rhs.arenaID;

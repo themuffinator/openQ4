@@ -86,7 +86,7 @@ private:
 	int					controlZoneTrigger;
 	int					prevZoneController;
 
-	idList<idPlayer*>	playersInTrigger;
+	idList< idEntityPtr<idPlayer> >	playersInTrigger;
 
 	bool				IsTeleporter( void ) const;
 	bool				CheckFacing( idEntity *activator );

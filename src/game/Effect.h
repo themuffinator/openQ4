@@ -49,6 +49,7 @@ protected:
 	const idDecl						*effect;
 	idVec3								endOrigin;
 	rvClientEntityPtr<rvClientEffect>	clientEffect;
+	idEntityPtr<idEntity>				lookAtTargetEnt;		// transient cache; never saved
 			
 private:
 

@@ -779,6 +779,10 @@ void	rvAASTacticalSensorLocal::Update()
 	idVec3			velocityFwd			= mOwner->GetPhysics()->GetLinearVelocity();
 	const idVec3&	ownerOrigin			= mOwner->GetPhysics()->GetOrigin();
 	int				ownerAreaNum		= mOwnerAI ? mOwnerAI->PointReachableAreaNum ( ownerOrigin ) : aas->PointReachableAreaNum(ownerOrigin, mOwner->GetPhysics()->GetBounds(), (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) );
+	if ( ownerAreaNum <= 0 || ownerAreaNum >= file->GetNumAreas() )
+	{
+		return;
+	}
 	aasFeature_t*	feature				= 0;
 	const aasArea_t&		area				= file->GetArea(ownerAreaNum);
 	idActor*		teammate			= NULL;

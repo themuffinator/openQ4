@@ -325,6 +325,9 @@ void riVehicleCockpitWeapon::Restore( idRestoreGame *savefile ) {
 	savefile->ReadInt( reticuleInterpolationTime );
 	int value;
 	savefile->ReadInt( value );
+	if ( value < 0 || value >= NUM_CROSSHAIRS ) {
+		value = CROSSHAIR_DEFAULT;
+	}
 	crosshair = (crosshair_t)value;
 }
 
@@ -1227,6 +1230,9 @@ riVCWMissileTurret::Restore
 void riVCWMissileTurret::Restore( idRestoreGame *savefile ) {
 	int value;
 	savefile->ReadInt( value );
+	if ( value < LOCK_NONE || value > LOCK_LOCKED ) {
+		value = LOCK_NONE;
+	}
 	lockState = (lockState_t)value;
 	lockTarget.Restore( savefile );
 	savefile->ReadInt( lockStartTime );
@@ -1235,8 +1241,12 @@ void riVCWMissileTurret::Restore( idRestoreGame *savefile ) {
 	savefile->ReadMat3( launchAxis );
 	savefile->ReadInt( shotIndex );
 	savefile->ReadInt( rocketsLoaded );
+	rocketsLoaded = idMath::ClampInt( 0, MAGAZINE_SIZE, rocketsLoaded );
 	savefile->ReadInt( nextLoadTime );
 	savefile->ReadInt( loadDelay );
+	if ( loadDelay < 0 ) {
+		loadDelay = 0;
+	}
 	closestGuide.Restore( savefile );
 	outOfRangeGuide.Restore( savefile );
 	acquiringGuide.Restore( savefile );

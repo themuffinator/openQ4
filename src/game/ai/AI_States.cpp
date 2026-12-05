@@ -1438,8 +1438,13 @@ stateResult_t idAI::State_Torso_Action ( const stateParms_t& parms ) {
 		return SRESULT_DONE_WAIT;
 	}
 
+	const idAnim *actionAnim = animator.GetAnim ( actionAnimNum );
+	if ( !actionAnim ) {
+		return SRESULT_DONE_WAIT;
+	}
+
 	// Play the action animation
-	PlayAnim ( ANIMCHANNEL_TORSO, animator.GetAnim ( actionAnimNum )->FullName ( ), parms.blendFrames );
+	PlayAnim ( ANIMCHANNEL_TORSO, actionAnim->FullName ( ), parms.blendFrames );
 		
 	// Wait till animation is finished
 	PostAnimState ( ANIMCHANNEL_TORSO, "Wait_TorsoAnim", parms.blendFrames );

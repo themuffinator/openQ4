@@ -262,6 +262,7 @@ idLight::~idLight
 ================
 */
 idLight::~idLight() {
+	gameLocal.ambientLights.Remove( this );
 	if ( lightDefHandle != -1 ) {
 		gameRenderWorld->FreeLightDef( lightDefHandle );
 	}
@@ -291,7 +292,7 @@ void idLight::Save( idSaveGame *savefile ) const {
 	savefile->WriteBool( breakOnTrigger );
 	savefile->WriteInt( count );
 	savefile->WriteInt( triggercount );
-	savefile->WriteObject( lightParent );
+	savefile->WriteObject( lightParent.GetEntity() );
 
 	savefile->WriteVec4( fadeFrom );
 	savefile->WriteVec4( fadeTo );
@@ -345,7 +346,9 @@ void idLight::Restore( idRestoreGame *savefile ) {
 	savefile->ReadBool( breakOnTrigger );
 	savefile->ReadInt( count );
 	savefile->ReadInt( triggercount );
-	savefile->ReadObject( lightParent );
+	idEntity *lightParentEnt = NULL;
+	savefile->ReadObject( reinterpret_cast<idClass *&>( lightParentEnt ) );
+	lightParent = lightParentEnt;
 
 	savefile->ReadVec4( fadeFrom );
 	savefile->ReadVec4( fadeTo );
@@ -890,10 +893,11 @@ void idLight::Present( void ) {
 	renderLight.origin  = GetPhysics()->GetOrigin() + GetPhysics()->GetAxis() * localLightOrigin;
 
 	// reference the sound for shader synced effects
-	if ( lightParent ) {
+	idEntity *lightParentEnt = lightParent.GetEntity();
+	if ( lightParentEnt ) {
 // RAVEN BEGIN
-		renderLight.referenceSoundHandle = lightParent->GetSoundEmitter();
-		renderEntity.referenceSoundHandle = lightParent->GetSoundEmitter();
+		renderLight.referenceSoundHandle = lightParentEnt->GetSoundEmitter();
+		renderEntity.referenceSoundHandle = lightParentEnt->GetSoundEmitter();
 	}
 	else {
 		renderLight.referenceSoundHandle = refSound.referenceSoundHandle;

@@ -526,7 +526,7 @@ private:
 	int						removeItem;
 	idStr					syncLock;
 	int						normalAxisIndex;		// door faces X or Y for spectator teleports
-	idDoor *				companionDoor;
+	idEntityPtr<idDoor>		companionDoor;
 
 // RAVEN BEGIN
 // abahr: so we can route calls through a tramGate
@@ -710,7 +710,7 @@ public:
 
 private:
 	jointHandle_t bindJointHandle;
-	idEntity *parent;
+	idEntityPtr<idEntity> parent;
 	idVec3 pusherOrigin;
 	idMat3 pusherAxis;
 };

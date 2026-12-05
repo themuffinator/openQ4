@@ -787,7 +787,10 @@ void Cmd_APState_f( const idCmdArgs &args ) {
 	}
 	
 	for ( int i = 0; i < gameLocal.mpGame.assaultPoints.Num(); i++ ) {
-		gameLocal.Printf ( "Assault point #%d: owner: %d\n", gameLocal.mpGame.assaultPoints[i]->GetIndex(), gameLocal.mpGame.assaultPoints[i]->GetOwner() );
+		rvCTF_AssaultPoint *ap = gameLocal.mpGame.assaultPoints[ i ].GetEntity();
+		if ( ap != NULL ) {
+			gameLocal.Printf ( "Assault point #%d: owner: %d\n", ap->GetIndex(), ap->GetOwner() );
+		}
 	}
 }
 // RAVEN END
@@ -2355,9 +2358,11 @@ void Cmd_OpenQ4KillHostiles_f( const idCmdArgs &args ) {
 		if ( dir.Normalize() == 0.0f ) {
 			dir.Set( 0.0f, 0.0f, 1.0f );
 		}
+		const idStr aiName = ai->GetName();
+		const idStr aiClass = ai->spawnArgs.GetString( "classname" );
 		ai->Damage( player, player, dir, damageDefName, 1.0f, INVALID_JOINT );
 		const bool dead = targets[ i ].GetEntity() == NULL || ai->health <= 0 || ai->aifl.dead;
-		gameLocal.Printf( "KILL_HOSTILE name=%s class=%s result=%s\n", ai->GetName(), ai->spawnArgs.GetString( "classname" ),
+		gameLocal.Printf( "KILL_HOSTILE name=%s class=%s result=%s\n", aiName.c_str(), aiClass.c_str(),
 			dead ? "killed" : "survived" );
 		if ( dead ) {
 			killed++;
@@ -2910,7 +2915,7 @@ void Cmd_AI_DebugFilter_f( const idCmdArgs &args ) {
 	}
 	else
 	{	
-		idEntity *ent = gameLocal.FindEntity( args.Argv( 1 ) );
+		ent = gameLocal.FindEntity( args.Argv( 1 ) );
 		if ( !ent ) {
 			gameLocal.Printf( "entity not found\n" );
 			return;
@@ -4711,7 +4716,9 @@ bool FindEntityGUIs( idEntity *ent, const modelSurface_t ** surfaces,  int maxSu
 			continue;
 		}
 		if ( shader->GetEntityGui() > 0 ) {
-			surfaces[ guiSurfaces++ ] = surf;
+			if ( guiSurfaces < maxSurfs ) {
+				surfaces[ guiSurfaces++ ] = surf;
+			}
 		}
 	}
 
@@ -4877,12 +4884,16 @@ void Cmd_SetInstance_f( const idCmdArgs& args ) {
 	int client = atoi( args.Argv( 1 ) );
 	int instanceID = atoi( args.Argv( 2 ) );
 
-	if( client < 0 || client >= MAX_CLIENTS || !gameLocal.entities[ client ] ) {
+	if( client < 0 || client >= MAX_CLIENTS || !gameLocal.entities[ client ] || !gameLocal.entities[ client ]->IsType( idPlayer::GetClassType() ) ) {
 		gameLocal.Warning( "Cmd_SetInstance_f(): Invalid clientnum %d\n", client );
 		return;
 	}
+	if ( instanceID < 0 || instanceID >= gameLocal.GetNumInstances() ) {
+		gameLocal.Warning( "Cmd_SetInstance_f(): Invalid instanceID %d\n", instanceID );
+		return;
+	}
 
-	idPlayer* player = (idPlayer*)gameLocal.entities[ client ];
+	idPlayer* player = static_cast<idPlayer *>( gameLocal.entities[ client ] );
 
 	gameLocal.Printf( "Cmd_SetInstance_f(): Switching %d: %s to instance %d\n", client, gameLocal.userInfo[ client ].GetString( "ui_name", "unknown" ), instanceID );
 
@@ -4898,9 +4909,12 @@ void Cmd_ListInstances_f( const idCmdArgs& args ) {
 	for( int i = 0; i < gameLocal.GetNumInstances(); i++ ) {
 		gameLocal.Printf("Instance %d:\n", i );
 		for( int j = 0; j < MAX_CLIENTS; j++ ) {
-			idPlayer* player = (idPlayer*)gameLocal.entities[ j ];
-			if( player && player->GetInstance() == i ) {
-				gameLocal.Printf( "\t%d: %s\n", j, player->GetUserInfo()->GetString( "ui_name" ) );
+			idEntity *ent = gameLocal.entities[ j ];
+			if ( ent != NULL && ent->IsType( idPlayer::GetClassType() ) ) {
+				idPlayer* player = static_cast<idPlayer *>( ent );
+				if( player->GetInstance() == i ) {
+					gameLocal.Printf( "\t%d: %s\n", j, player->GetUserInfo()->GetString( "ui_name" ) );
+				}
 			}
 		}
 	}
@@ -5288,6 +5302,10 @@ void Cmd_FadeSound_f( const idCmdArgs &args )	{
 void Cmd_TestClientModel_f( const idCmdArgs& args ) {
 	rvClientEntity* face;
 	const idDict* dict = gameLocal.FindEntityDefDict( "player_marine_client", false );
+	if ( dict == NULL ) {
+		gameLocal.Warning( "Cmd_TestClientModel_f(): entityDef 'player_marine_client' not found\n" );
+		return;
+	}
 
 	gameLocal.SpawnClientEntityDef( *dict, &face, false );
 

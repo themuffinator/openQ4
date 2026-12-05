@@ -97,12 +97,14 @@ void rvMonsterTeleportDropper::Spawn ( void ) {
 	idEntity*	ent = NULL;
 	idDict		args;
 	
-	// Create the spawner entity
-	args.Clear ( );
-	args.Set ( "classname", spawnArgs.GetString ( "def_spawner" ) );
-	if ( gameLocal.SpawnEntityDef ( args, &ent ) && ent && ent->IsType( rvSpawner::GetClassType() ) ) {
-		spawner = static_cast<rvSpawner*>(ent);
-		spawner->ProcessEvent ( &EV_Activate, this );
+	// Create the spawner entity (authoritative server / SP only; clients receive replicated entities)
+	if ( !networkReplica && !gameLocal.isClient ) {
+		args.Clear ( );
+		args.Set ( "classname", spawnArgs.GetString ( "def_spawner" ) );
+		if ( gameLocal.SpawnEntityDef ( args, &ent ) && ent && ent->IsType( rvSpawner::GetClassType() ) ) {
+			spawner = static_cast<rvSpawner*>(ent);
+			spawner->ProcessEvent ( &EV_Activate, this );
+		}
 	}
 
 	// Define actions	

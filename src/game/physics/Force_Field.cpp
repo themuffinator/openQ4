@@ -139,7 +139,9 @@ void idForce_Field::Evaluate( int time ) {
 	idVec3 force, torque, angularVelocity;
 	idClipModel *cm, *clipModelList[ MAX_GENTITIES ];
 
-	assert( clipModel );
+	if ( !clipModel ) {
+		return;
+	}
 
 	bounds.FromTransformedBounds( clipModel->GetBounds(), clipModel->GetOrigin(), clipModel->GetAxis() );
 // RAVEN BEGIN
@@ -161,6 +163,9 @@ void idForce_Field::Evaluate( int time ) {
 		}
 		
 		idPhysics *physics = entity->GetPhysics();
+		if ( !physics ) {
+			continue;
+		}
 
 		if ( playerOnly ) {
 // RAVEN BEGIN

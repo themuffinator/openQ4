@@ -48,13 +48,13 @@ public:
 protected:
 	void					Event_Activate( idEntity *activator );
 	void					Event_SetAttachments();
-	void					SetAttachment( idEntity **e, const char *p );
+	void					SetAttachment( idEntityPtr<idEntity> &e, const char *p );
 // RAVEN BEGIN
 // bdube: changed fov to interpolated value
 	idInterpolate<float>	fov;
 // RAVEN END
-	idEntity				*attachedTo;
-	idEntity				*attachedView;
+	idEntityPtr<idEntity>	attachedTo;
+	idEntityPtr<idEntity>	attachedView;
 
 // RAVEN BEGIN
 // bdube: added setfov event

@@ -116,7 +116,11 @@ bool idPhysics_RigidBody::CollisionImpulse( const trace_t &collision, idVec3 &im
 	idEntity *ent;
 
 	// get info from other entity involved
-	ent = gameLocal.entities[collision.c.entityNum];
+	ent = ( collision.c.entityNum >= 0 && collision.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[collision.c.entityNum] : NULL;
+	if ( !ent ) {
+		impulse.Zero();
+		return false;
+	}
 	ent->GetImpactInfo( self, collision.c.id, collision.c.point, &info );
 
 	// collision point relative to the body center of mass
@@ -143,7 +147,11 @@ bool idPhysics_RigidBody::CollisionImpulse( const trace_t &collision, idVec3 &im
 	if ( info.invMass ) {
 		impulseDenominator += info.invMass + ( ( info.invInertiaTensor * info.position.Cross( collision.c.normal ) ).Cross( info.position ) * collision.c.normal );
 	}
-	impulse = (impulseNumerator / impulseDenominator) * collision.c.normal;
+	if ( impulseDenominator > 1e-6f ) {
+		impulse = (impulseNumerator / impulseDenominator) * collision.c.normal;
+	} else {
+		impulse.Zero();
+	}
 
 	// update linear and angular momentum with impulse
 	current.i.linearMomentum += impulse;
@@ -249,11 +257,13 @@ void idPhysics_RigidBody::ContactFriction( float deltaTime ) {
 		magnitude = normal.Normalize();
 		impulseNumerator = contactFriction * magnitude;
 		impulseDenominator = inverseMass + ( ( inverseWorldInertiaTensor * r.Cross( normal ) ).Cross( r ) * normal );
-		impulse = (impulseNumerator / impulseDenominator) * normal;
+		if ( impulseDenominator > 1e-6f ) {
+			impulse = (impulseNumerator / impulseDenominator) * normal;
 
-		// apply friction impulse
-		current.i.linearMomentum += impulse;
-		current.i.angularMomentum += r.Cross(impulse);
+			// apply friction impulse
+			current.i.linearMomentum += impulse;
+			current.i.angularMomentum += r.Cross(impulse);
+		}
 
 		// if moving towards the surface at the contact point
 		if ( normalVelocity * contacts[i].normal < 0.0f ) {
@@ -261,11 +271,13 @@ void idPhysics_RigidBody::ContactFriction( float deltaTime ) {
 			normal = -normalVelocity;
 			impulseNumerator = normal.Normalize();
 			impulseDenominator = inverseMass + ( ( inverseWorldInertiaTensor * r.Cross( normal ) ).Cross( r ) * normal );
-			impulse = (impulseNumerator / impulseDenominator) * normal;
+			if ( impulseDenominator > 1e-6f ) {
+				impulse = (impulseNumerator / impulseDenominator) * normal;
 
-			// apply impulse
-			current.i.linearMomentum += impulse;
-			current.i.angularMomentum += r.Cross( impulse );
+				// apply impulse
+				current.i.linearMomentum += impulse;
+				current.i.angularMomentum += r.Cross( impulse );
+			}
 		}
 	}
 }
@@ -976,9 +988,14 @@ bool idPhysics_RigidBody::EvaluateLegacy( int timeStepMSec, int endTimeMSec ) {
 				gameLocal.push.ClipPush( pushResults, self, 0, oldOrigin, oldAxis, pushedOrigin, pushedAxis );
 			}
 		}
-		current.i.linearMomentum = mass * ( ( current.i.position - oldOrigin ) / timeStep );
-		current.i.angularMomentum = RigidBodyWorldInertiaTensor( current.i.orientation, inertiaTensor ) *
-									( ( current.i.orientation * oldAxis.Transpose() ).ToAngularVelocity() / timeStep );
+		if ( timeStep > 0.0f ) {
+			current.i.linearMomentum = mass * ( ( current.i.position - oldOrigin ) / timeStep );
+			current.i.angularMomentum = RigidBodyWorldInertiaTensor( current.i.orientation, inertiaTensor ) *
+										( ( current.i.orientation * oldAxis.Transpose() ).ToAngularVelocity() / timeStep );
+		} else {
+			current.i.linearMomentum.Zero();
+			current.i.angularMomentum.Zero();
+		}
 		current.externalForce.Zero();
 		current.externalTorque.Zero();
 
@@ -1673,9 +1690,12 @@ idPhysics_RigidBody::SetPushed
 ================
 */
 void idPhysics_RigidBody::SetPushed( int deltaTime ) {
+	if ( deltaTime <= 0 ) {
+		return;
+	}
 	idRotation rotation;
 
-	rotation = ( saved.i.orientation * current.i.orientation ).ToRotation();
+	rotation = ( saved.i.orientation.Transpose() * current.i.orientation ).ToRotation();
 
 	// velocity with which the af is pushed
 	current.pushVelocity.SubVec3(0) += ( current.i.position - saved.i.position ) / ( deltaTime * idMath::M_MS2SEC );

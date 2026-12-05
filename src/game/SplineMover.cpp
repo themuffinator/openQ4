@@ -1490,6 +1490,7 @@ rvSplineMover::Event_SetCallBack
 void rvSplineMover::Event_SetCallBack() {
 	if( waitThreadId >= 0 ) {
 		idThread::ReturnInt( false );
+		return;
 	}
 
 	waitThreadId = idThread::CurrentThreadNum();
@@ -2275,12 +2276,6 @@ bool rvTramCar::LookRightForTrackChange( idList<rvSplineMover*>& list ) const {
 rvTramCar::Look
 ================
 */
-int rvSortByDist( const void* left, const void* right ) {
-	rvSplineMover* leftMover = *(rvSplineMover**)left;
-	rvSplineMover* rightMover = *(rvSplineMover**)right;
-
-	return rightMover->spawnArgs.GetFloat("distAway") - leftMover->spawnArgs.GetFloat("distAway");
-}
 bool rvTramCar::Look( const idFrustum& fov, idList<rvSplineMover*>& list ) const {
 	bool result = WhosVisible( fov, list );
 
@@ -2288,15 +2283,29 @@ bool rvTramCar::Look( const idFrustum& fov, idList<rvSplineMover*>& list ) const
 		gameRenderWorld->DebugFrustum( colorRed, fov );
 	}
 
-	for( int ix = list.Num() - 1; ix >= 0; --ix ) {
-		list[ix]->spawnArgs.SetFloat( "distAway", (list[ix]->GetPhysics()->GetOrigin() - GetPhysics()->GetOrigin()).Length() );
-	}
+	const int count = list.Num();
+	if ( count > 1 ) {
+		const idVec3 myOrigin = GetPhysics()->GetOrigin();
+		idList<float> distSqrs;
+		distSqrs.SetNum( count );
+		for ( int ix = 0; ix < count; ++ix ) {
+			distSqrs[ ix ] = ( list[ ix ]->GetPhysics()->GetOrigin() - myOrigin ).LengthSqr();
+		}
 
-	if ( list.Num() > 1 ) {
-		qsort( list.Ptr(), list.Num(), list.TypeSize(), rvSortByDist );
+		// Sort descending by squared distance (matching prior right - left order) without mutating spawnArgs.
+		for ( int i = 1; i < count; ++i ) {
+			rvSplineMover *keyMover = list[ i ];
+			const float keyDistSqr = distSqrs[ i ];
+			int j = i - 1;
+			while ( j >= 0 && distSqrs[ j ] < keyDistSqr ) {
+				list[ j + 1 ] = list[ j ];
+				distSqrs[ j + 1 ] = distSqrs[ j ];
+				--j;
+			}
+			list[ j + 1 ] = keyMover;
+			distSqrs[ j + 1 ] = keyDistSqr;
+		}
 	}
-
-	// Do we need to get rid of these keyvalues?
 
 	return result;
 }

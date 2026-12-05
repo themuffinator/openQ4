@@ -31,10 +31,10 @@ public:
 	// is already in flight
 	void						RequestStats( int clientNum );
 private:
-	idList<idPlayer*>			stroggPlayers;
-	idList<idPlayer*>			marinePlayers;
-	idList<idPlayer*>			players;
-	idList<idPlayer*>			spectators;
+	idList< idEntityPtr<idPlayer> >	stroggPlayers;
+	idList< idEntityPtr<idPlayer> >	marinePlayers;
+	idList< idEntityPtr<idPlayer> >	players;
+	idList< idEntityPtr<idPlayer> >	spectators;
 	
 	idUserInterface*			statHud;
 

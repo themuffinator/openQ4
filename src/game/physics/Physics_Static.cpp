@@ -543,11 +543,8 @@ idPhysics_Static::GetGravity
 ================
 */
 const idVec3 &idPhysics_Static::GetGravity( void ) const {
-	static idVec3 gravity( 0, 0, -g_gravity.GetFloat() );
-	if( gameLocal.isMultiplayer ) {
-		gravity = idVec3( 0, 0, -g_mp_gravity.GetFloat() );	
-	} 
-
+	static idVec3 gravity;
+	gravity.Set( 0.0f, 0.0f, gameLocal.isMultiplayer ? -g_mp_gravity.GetFloat() : -g_gravity.GetFloat() );
 	return gravity;
 }
 

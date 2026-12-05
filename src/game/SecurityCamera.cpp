@@ -385,7 +385,8 @@ void idSecurityCamera::Think( void ) {
 			if ( sweeping ) {
 				idAngles a = GetPhysics()->GetAxis().ToAngles();
 
-				pct = ( gameLocal.time - sweepStart ) / ( sweepEnd - sweepStart );
+				const float sweepDuration = sweepEnd - sweepStart;
+				pct = ( sweepDuration > 0.0f ) ? idMath::ClampFloat( 0.0f, 1.0f, ( gameLocal.time - sweepStart ) / sweepDuration ) : 1.0f;
 				travel = pct * sweepAngle;
 				if ( negativeSweep ) {
 					a.yaw = angle + travel;
@@ -440,12 +441,12 @@ idSecurityCamera::Event_ContinueSweep
 ================
 */
 void idSecurityCamera::Event_ContinueSweep( void ) {
-	float pct = (stopSweeping - sweepStart) / (sweepEnd - sweepStart);
-	float f = gameLocal.time - (sweepEnd - sweepStart) * pct;
-	int speed;
+	const float prevDuration = sweepEnd - sweepStart;
+	float pct = ( prevDuration > 0.0f ) ? idMath::ClampFloat( 0.0f, 1.0f, ( stopSweeping - sweepStart ) / prevDuration ) : 0.0f;
+	int speed = SEC2MS( SweepSpeed() );
+	float f = gameLocal.time - speed * pct;
 
 	sweepStart = f;
-	speed = MS2SEC( SweepSpeed() );
 	sweepEnd = sweepStart + speed;
    	PostEventMS( &EV_SecurityCam_Pause, speed * (1.0 - pct));
 	StartSound( "snd_moving", SND_CHANNEL_BODY, 0, false, NULL );

@@ -346,7 +346,9 @@ void rvWeaponNailgun::Think ( void ) {
 
 	// If the zoom button isnt down then dont update the lock
 	if ( !wsfl.zoom || IsReloading ( ) || IsHolstered ( ) ) {
-		CancelGuide ( );
+		if ( guideEnt || guideLocked || guideEffect || jointGuideEnt != INVALID_JOINT ) {
+			CancelGuide ( );
+		}
 		return;
 	}
 
@@ -376,7 +378,7 @@ void rvWeaponNailgun::Think ( void ) {
 		return;
 	}
 	
-	ent = gameLocal.entities[tr.c.entityNum];
+	ent = ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES ) ? gameLocal.entities[tr.c.entityNum] : NULL;
 	if ( !ent ) {
 		CancelGuide( );
 		return;
@@ -397,7 +399,7 @@ void rvWeaponNailgun::Think ( void ) {
 	}
 
 
-	if ( !ent->IsType ( idActor::GetClassType() ) ) {
+	if ( !ent->IsType ( idActor::GetClassType() ) || ent->health <= 0 || ent->IsHidden() ) {
 		CancelGuide( );
 		return;
 	}

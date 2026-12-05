@@ -329,7 +329,7 @@ private:
 	float				delay;
 	idStr				flashInSound;
 	idStr				flashOutSound;
-	idEntity *			switchToCamera;
+	idEntityPtr<idEntity>	switchToCamera;
 	idInterpolate<float>fovSetting;
 	bool				soundFaded;
 	bool				restoreOnTrigger;

@@ -137,7 +137,17 @@ void idPlayerView::RequestViewDepthOfField( bool allowed, const renderView_t &vi
 
 void idPlayerView::DrawRetainedViewEffects( bool wheelOnly ) {
 	if ( !player || player->spectating || !cvarSystem->GetCVarBool( "ui_retained" ) ) {
-		ResetRetainedViewEffects(); return;
+		deathFxStart = -1;
+		recoveryFxUntil = 0;
+		recoverySequence = false;
+		crashFxStart = -1;
+		crashFxDuration = 0;
+		crashFxClosing = false;
+		if ( presentationFx ) {
+			uiManager->DeAlloc( presentationFx );
+			presentationFx = NULL;
+		}
+		return;
 	}
 	const bool calm = cvarSystem->GetCVarBool( "ui_retainedReducedMotion" ) || cvarSystem->GetCVarBool( "ui_reducedFlashing" );
 	float death = 0, recovery = 0, shock = 0, wheel = 0;

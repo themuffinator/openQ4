@@ -185,8 +185,11 @@ rvClientMoveable::SetOwner
 ================
 */
 void rvClientMoveable::SetOwner( idEntity* owner ) {
-	physicsObj.GetClipModel()->SetOwner( owner );
-	physicsObj.GetClipModel()->SetEntity( owner );
+	idClipModel *clipModel = physicsObj.GetClipModel();
+	if ( clipModel != NULL ) {
+		clipModel->SetOwner( owner );
+		clipModel->SetEntity( owner );
+	}
 }
 
 /*
@@ -211,15 +214,18 @@ void rvClientMoveable::Think ( void ) {
 
 	// Keep the trail effect following
 	if ( trailEffect ) {
-		float speed;
-		speed = idMath::ClampFloat ( 0, trailAttenuateSpeed, worldVelocity.LengthFast ( ) );
 		if ( physicsObj.IsAtRest ( ) ) {
 			trailEffect->Stop ( );
 			trailEffect = NULL;
 		} else {
 			trailEffect->SetOrigin ( worldOrigin );
 			trailEffect->SetAxis ( worldAxis );
-			trailEffect->Attenuate ( speed / trailAttenuateSpeed );
+			if ( trailAttenuateSpeed > 0.0f ) {
+				float speed = idMath::ClampFloat ( 0, trailAttenuateSpeed, worldVelocity.LengthFast ( ) );
+				trailEffect->Attenuate ( speed / trailAttenuateSpeed );
+			} else {
+				trailEffect->Attenuate ( 1.0f );
+			}
 		}
 	}
 

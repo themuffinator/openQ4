@@ -650,6 +650,8 @@ far end deliberately stays where the simulation put it.
 ================
 */
 void rvWeaponLightningGun::UpdatePresentationEffects( void ) {
+	rvWeapon::UpdatePresentationEffects();
+
 	if ( !trailEffectView ) {
 		return;
 	}
@@ -819,17 +821,20 @@ void rvWeaponLightningGun::UpdateTubes( void ) {
 
 		// Attenuate the tube effect to how much ammo is left in the tube
 		if ( tubeEffects[i] ) {
-			tubeEffects[i]->Attenuate ( (ammo - tubeThreshold * (float)i) / tubeThreshold );
+			float atten = ( tubeThreshold > 0.0f ) ? ( ( ammo - tubeThreshold * (float)i ) / tubeThreshold ) : 1.0f;
+			tubeEffects[i]->Attenuate ( atten );
 		}
 
 		if ( offset > tubeOffsets[i].GetEndValue ( ) ) {
 			float current;
 			current  = tubeOffsets[i].GetCurrentValue(gameLocal.time);
-			tubeOffsets[i].Init ( gameLocal.time, (1.0f - (current/tubeMaxOffset)) * (float)tubeTime, current, offset );
+			float duration = ( tubeMaxOffset > 0.0f ) ? ( ( 1.0f - ( current / tubeMaxOffset ) ) * (float)tubeTime ) : 0.0f;
+			tubeOffsets[i].Init ( gameLocal.time, duration, current, offset );
 		} else if ( offset < tubeOffsets[i].GetEndValue ( ) ) {
 			float current;
 			current  = tubeOffsets[i].GetCurrentValue(gameLocal.time);
-			tubeOffsets[i].Init ( gameLocal.time, (current/tubeMaxOffset) * (float)tubeTime, current, offset );
+			float duration = ( tubeMaxOffset > 0.0f ) ? ( ( current / tubeMaxOffset ) * (float)tubeTime ) : 0.0f;
+			tubeOffsets[i].Init ( gameLocal.time, duration, current, offset );
 		}			
 
 		animator->SetJointPos ( tubeJoints[i], JOINTMOD_LOCAL, idVec3(tubeOffsets[i].GetCurrentValue(gameLocal.time),0,0) );

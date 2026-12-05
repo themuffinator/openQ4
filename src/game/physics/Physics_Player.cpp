@@ -2410,6 +2410,9 @@ idPhysics_Player::SetPushed
 ================
 */
 void idPhysics_Player::SetPushed( int deltaTime ) {
+	if ( deltaTime <= 0 ) {
+		return;
+	}
 	idVec3 velocity;
 	float d;
 

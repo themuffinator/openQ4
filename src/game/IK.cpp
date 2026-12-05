@@ -530,6 +530,8 @@ bool idIK_Walk::Init( idEntity *self, const char *anim, const idVec3 &modelOffse
 	usePivot = self->spawnArgs.GetBool( "ik_usePivot", "0" );
 
 	// setup a clip model for the feet
+	delete footModel;
+	footModel = NULL;
 	footSize = self->spawnArgs.GetFloat( "ik_footSize", "4" ) * 0.5f;
 	if ( footSize > 0.0f ) {
 		for ( i = 0; i < 4; i++ ) {
@@ -820,7 +822,9 @@ idIK_Walk::EnableLeg
 ================
 */
 void idIK_Walk::EnableLeg( int num ) {
-	enabledLegs |= 1 << num;
+	if ( num >= 0 && num < MAX_LEGS ) {
+		enabledLegs |= 1 << num;
+	}
 }
 
 /*
@@ -829,7 +833,9 @@ idIK_Walk::DisableLeg
 ================
 */
 void idIK_Walk::DisableLeg( int num ) {
-	enabledLegs &= ~( 1 << num );
+	if ( num >= 0 && num < MAX_LEGS ) {
+		enabledLegs &= ~( 1 << num );
+	}
 }
 
 
@@ -1049,6 +1055,10 @@ void idIK_Reach::Evaluate( void ) {
 	idMat3 modelAxis, axis;
 	idMat3 shoulderAxis[MAX_ARMS], elbowAxis[MAX_ARMS];
 	trace_t trace;
+
+	if ( !self || !animator || !gameLocal.isNewFrame ) {
+		return;
+	}
 
 	modelOrigin = self->GetRenderEntity()->origin;
 	modelAxis = self->GetRenderEntity()->axis;

@@ -810,7 +810,7 @@ idProgram::GetReturnedEntity
 idEntity* idProgram::GetReturnedEntity() {
 	//This is here because gameLocal isn't known about yet in the header
 	int entityNumber = *returnDef->value.entityNumberPtr;
-	if( !entityNumber ) {
+	if( entityNumber <= 0 || entityNumber > MAX_GENTITIES ) {
 		return NULL;
 	}
 

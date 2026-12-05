@@ -89,8 +89,8 @@ void idCameraView::Save( idSaveGame *savefile ) const {
 	savefile->WriteFloat( fov.GetStartValue() );
 	savefile->WriteFloat( fov.GetEndValue() );
 // RAVEN END
-	savefile->WriteObject( attachedTo );
-	savefile->WriteObject( attachedView );
+	savefile->WriteObject( attachedTo.GetEntity() );
+	savefile->WriteObject( attachedView.GetEntity() );
 }
 
 /*
@@ -112,8 +112,12 @@ void idCameraView::Restore( idRestoreGame *savefile ) {
 	savefile->ReadFloat( setf );
 	fov.SetEndValue( setf );
 // RAVEN END
-	savefile->ReadObject( attachedTo );
-	savefile->ReadObject( attachedView );
+	idEntity *attachedToEnt = NULL;
+	idEntity *attachedViewEnt = NULL;
+	savefile->ReadObject( reinterpret_cast<idClass *&>( attachedToEnt ) );
+	savefile->ReadObject( reinterpret_cast<idClass *&>( attachedViewEnt ) );
+	attachedTo = attachedToEnt;
+	attachedView = attachedViewEnt;
 }
 
 /*
@@ -122,8 +126,8 @@ idCameraView::Event_SetAttachments
 ================
 */
 void idCameraView::Event_SetAttachments(  ) {
-	SetAttachment( &attachedTo, "attachedTo" );
-	SetAttachment( &attachedView, "attachedView" );
+	SetAttachment( attachedTo, "attachedTo" );
+	SetAttachment( attachedView, "attachedView" );
 }
 
 /*
@@ -199,10 +203,10 @@ void idCameraView::Event_GetFOV()
 idCameraView::Spawn
 =====================
 */
-void idCameraView::SetAttachment( idEntity **e, const char *p  ) {
+void idCameraView::SetAttachment( idEntityPtr<idEntity> &e, const char *p  ) {
 	const char *cam = spawnArgs.GetString( p );
 	if ( strlen ( cam ) ) {
-		*e = gameLocal.FindEntity( cam );
+		e = gameLocal.FindEntity( cam );
 	}
 }
 
@@ -242,17 +246,15 @@ void idCameraView::GetViewParms( renderView_t *view ) {
 	}
 
 	idVec3 dir;
-	idEntity *ent;
-
-	if ( attachedTo ) {
-		ent = attachedTo;
-	} else {
+	idEntity *ent = attachedTo.GetEntity();
+	if ( !ent ) {
 		ent = this;
 	}
 
 	view->vieworg = ent->GetPhysics()->GetOrigin();
-	if ( attachedView ) {
-		dir = attachedView->GetPhysics()->GetOrigin() - view->vieworg;
+	idEntity *viewEnt = attachedView.GetEntity();
+	if ( viewEnt ) {
+		dir = viewEnt->GetPhysics()->GetOrigin() - view->vieworg;
 		dir.Normalize();
 		view->viewaxis = dir.ToMat3();
 	} else {
@@ -300,6 +302,20 @@ rvCameraAnimation::rvCameraAnimation( const idDeclCameraDef *cameraDef, const rv
 	camera = anim->camera;
 	frameLookup = anim->frameLookup;
 	frameCommands = anim->frameCommands;
+	for ( int i = 0; i < frameCommands.Num(); i++ ) {
+		if ( frameCommands[ i ].string ) {
+			frameCommands[ i ].string = new idStr( *frameCommands[ i ].string );
+		}
+		if ( frameCommands[ i ].joint ) {
+			frameCommands[ i ].joint = new idStr( *frameCommands[ i ].joint );
+		}
+		if ( frameCommands[ i ].joint2 ) {
+			frameCommands[ i ].joint2 = new idStr( *frameCommands[ i ].joint2 );
+		}
+		if ( frameCommands[ i ].parmList ) {
+			frameCommands[ i ].parmList = new idList<idStr>( *frameCommands[ i ].parmList );
+		}
+	}
 	frameRate = anim->frameRate;
 	name = anim->name;
 	realname = anim->realname;
@@ -311,6 +327,13 @@ rvCameraAnimation::~rvCameraAnimation
 =====================
 */
 rvCameraAnimation::~rvCameraAnimation( void ) {
+	for ( int i = 0; i < frameCommands.Num(); i++ ) {
+		delete frameCommands[ i ].string;
+		delete frameCommands[ i ].joint;
+		delete frameCommands[ i ].joint2;
+		delete frameCommands[ i ].parmList;
+	}
+	frameCommands.Clear();
 }
 
 /*
@@ -815,6 +838,8 @@ const char *rvCameraAnimation::AddFrameCommand( const idDeclCameraDef *cameraDef
 
 		// Joint to attack from
 		if( !src.ReadTokenOnLine( &token ) ) {
+			delete fc.string;
+			fc.string = NULL;
 			return "Unexpected end of line while looking for attack joint";
 		}
 		fc.joint = new idStr( token );		
@@ -948,10 +973,20 @@ void rvCameraAnimation::CallFrameCommands( idEntity *ent, int from, int to ) con
 		return;
 	}
 
-	numframes = NumFrames();
+	numframes = Min( NumFrames(), frameLookup.Num() );
+	if ( numframes <= 0 ) {
+		return;
+	}
+
+	to = idMath::ClampInt( 0, numframes - 1, to );
+	if ( from < -1 || from >= numframes ) {
+		from = -1;
+	}
 
 	frame = from;
-	while( frame != to ) {
+	int steps = 0;
+	while( frame != to && steps < numframes ) {
+		steps++;
 		frame++;
 		if ( frame >= numframes ) {
 			frame = 0;
@@ -1019,16 +1054,17 @@ void rvCameraAnimation::CallFrameCommands( idEntity *ent, int from, int to ) con
 				case FC_FX: {
 // RAVEN BEGIN
 // bdube: use raven effect system
-					rvClientEffect* cent;
+					rvClientEffect* cent = NULL;
+					idAnimator *entAnimator = ent->GetAnimator();
 					if ( command.string ) {
-						if ( command.joint ) {
-							cent = ent->PlayEffect ( command.string->c_str(), ent->GetAnimator()->GetJointHandle ( *command.joint ) );
+						if ( command.joint && entAnimator ) {
+							cent = ent->PlayEffect ( command.string->c_str(), entAnimator->GetJointHandle ( *command.joint ) );
 						} else {
 							cent = gameLocal.PlayEffect ( ent->spawnArgs, command.string->c_str(), ent->GetRenderEntity()->origin, ent->GetRenderEntity()->axis );
 						}
 					} else {
-						if ( command.joint ) {
-							cent = ent->PlayEffect ( command.effect, ent->GetAnimator()->GetJointHandle ( *command.joint ), vec3_origin, mat3_identity );
+						if ( command.joint && entAnimator ) {
+							cent = ent->PlayEffect ( command.effect, entAnimator->GetJointHandle ( *command.joint ), vec3_origin, mat3_identity );
 						} else {
 							cent = gameLocal.PlayEffect (  command.effect, ent->GetRenderEntity()->origin, ent->GetRenderEntity()->axis );
 						}
@@ -1036,9 +1072,9 @@ void rvCameraAnimation::CallFrameCommands( idEntity *ent, int from, int to ) con
 					// End origin bone specified?
 // RAVEN BEGIN
 // jnewquist: Use accessor for static class type 
-					if ( cent && command.joint2 && ent->IsType ( idAnimatedEntity::GetClassType() ) ) {
+					if ( cent && command.joint2 && entAnimator && ent->IsType ( idAnimatedEntity::GetClassType() ) ) {
 // RAVEN END
-						cent->SetEndOrigin ( ent->GetAnimator()->GetJointHandle ( *command.joint2 ) );
+						cent->SetEndOrigin ( entAnimator->GetJointHandle ( *command.joint2 ) );
 					}
 // RAVEN END
 					break;
@@ -1648,6 +1684,7 @@ idCameraAnim::idCameraAnim() {
 	starttime = 0;
 	activator = NULL;
 	lastFrame = -1;
+	cameraDef = NULL;
 }
 
 /*
@@ -1833,20 +1870,24 @@ void idCameraAnim::Think( void ) {
 			return;
 		}
 
-		if ( cameraDef->GetAnim(1)->NumFrames() < 2 ) {
-			// 1 frame anims never end
+		if ( !cameraDef ) {
+			return;
+		}
+		const rvCameraAnimation *anim = cameraDef->GetAnim(1);
+		if ( !anim || anim->NumFrames() < 2 || anim->GetFrameRate() <= 0 ) {
+			// 1 frame or invalid anims never end
 			return;
 		}
 
-		if ( cameraDef->GetAnim(1)->GetFrameRate() == gameLocal.GetMHz() ) {
+		if ( anim->GetFrameRate() == gameLocal.GetMHz() && gameLocal.msec > 0 ) {
 			frameTime	= gameLocal.time - starttime;
 			frame		= frameTime / gameLocal.msec;
 		} else {
-			frameTime	= ( gameLocal.time - starttime ) * cameraDef->GetAnim(1)->GetFrameRate();
+			frameTime	= ( gameLocal.time - starttime ) * anim->GetFrameRate();
 			frame		= frameTime / 1000;
 		}
 		
-		if ( frame > cameraDef->GetAnim(1)->NumFrames() + cameraDef->GetAnim(1)->NumCuts() - 2 ) {
+		if ( frame > anim->NumFrames() + anim->NumCuts() - 2 ) {
 			if ( cycle > 0 ) {
 				cycle--;
 			}
@@ -1854,7 +1895,7 @@ void idCameraAnim::Think( void ) {
 
 			if ( cycle != 0 ) {
 				// advance start time so that we loop
-				starttime += ( ( cameraDef->GetAnim(1)->NumFrames() - cameraDef->GetAnim(1)->NumCuts() ) * 1000 ) / cameraDef->GetAnim(1)->GetFrameRate();
+				starttime += ( ( anim->NumFrames() - anim->NumCuts() ) * 1000 ) / anim->GetFrameRate();
 			} else {
 				Stop();
 			}
@@ -1964,7 +2005,7 @@ void idCameraAnim::GetViewParms( renderView_t *view ) {
 			cycle--;
 		}
 
-		if ( cycle != 0 ) {
+		if ( cycle != 0 && cameraDef->GetAnim(1)->GetFrameRate() > 0 ) {
 			// advance start time so that we loop
 			starttime += ( ( cameraDef->GetAnim(1)->NumFrames() - cameraDef->GetAnim(1)->NumCuts() ) * 1000 ) / cameraDef->GetAnim(1)->GetFrameRate();
 			GetViewParms( view );

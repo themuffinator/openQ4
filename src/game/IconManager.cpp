@@ -21,6 +21,15 @@ rvIconManager*	iconManager = &iconManagerLocal;
 ===============================================================================
 */
 
+const idVec3 &rvIconManager::GetTeamIconHeight( const idPlayer *player ) {
+	if ( !teamIconHeightCached && player != NULL ) {
+		teamIconHeight[ 0 ] = player->spawnArgs.GetVector( "team_icon_height_marine" );
+		teamIconHeight[ 1 ] = player->spawnArgs.GetVector( "team_icon_height_strogg" );
+		teamIconHeightCached = true;
+	}
+	return teamIconHeight[ ( player != NULL && player->team != 0 ) ? 1 : 0 ];
+}
+
 void rvIconManager::AddIcon( int clientNum, const char* iconName ) {
 	idPlayer* player = gameLocal.GetLocalPlayer();
 	if ( player == NULL || clientNum < 0 || clientNum >= MAX_CLIENTS ) {
@@ -84,7 +93,7 @@ void rvIconManager::UpdateIcons( void ) {
 				totalWidth += icons[ i ][ j ].First()->GetWidth();
 			}
 			
-			idVec3 centerIconPosition = player->spawnArgs.GetVector( (player->team ? "team_icon_height_strogg" : "team_icon_height_marine") );
+			idVec3 centerIconPosition = GetTeamIconHeight( player );
 			
 
 			if( teamIcons[ player->entityNumber ].GetHandle() >= 0 ) {
@@ -104,9 +113,10 @@ void rvIconManager::UpdateIcons( void ) {
 
 void rvIconManager::UpdateTeamIcons( void ) {
 	idPlayer* localPlayer = gameLocal.GetLocalPlayer();
-	if ( !localPlayer ) {
+	if ( !localPlayer || !localPlayer->GetRenderView() ) {
 		return;
 	}
+	const idMat3 &viewAxis = localPlayer->GetRenderView()->viewaxis;
 	int localTeam = localPlayer->team;
 	bool spectating = localPlayer->spectating;
 
@@ -135,7 +145,7 @@ void rvIconManager::UpdateTeamIcons( void ) {
 				if( teamIcons[ i ].GetHandle() < 0 ) {
 					teamIcons[ i ].CreateIcon( player->spawnArgs.GetString( player->team ? "mtr_team_icon_strogg" : "mtr_team_icon_marine" ), (player == localPlayer ? localPlayer->entityNumber + 1 : 0) );
 				}
-				teamIcons[ i ].UpdateIcon( player->GetPhysics()->GetOrigin() + player->spawnArgs.GetVector( (player->team ? "team_icon_height_strogg" : "team_icon_height_marine") ), localPlayer->GetRenderView()->viewaxis );
+				teamIcons[ i ].UpdateIcon( player->GetPhysics()->GetOrigin() + GetTeamIconHeight( player ), viewAxis );
 			//else, the player is hidden, dead, or otherwise not needing an icon-- free it.
 			} else {
 				if( teamIcons[ i ].GetHandle() >= 0 ) {
@@ -185,9 +195,9 @@ void rvIconManager::UpdateChatIcons( void ) {
 				if ( teamIcons[ i ].GetHandle() >= 0 && teamIcons[ i ].GetHeight() > maxHeight ) {
 					maxHeight = teamIcons[ i ].GetHeight();
 				}
-				idVec3 centerIconPosition = player->spawnArgs.GetVector( ( player->team ? "team_icon_height_strogg" : "team_icon_height_marine") );
+				idVec3 centerIconPosition = GetTeamIconHeight( player );
 				centerIconPosition[ 2 ] += maxHeight;
-				chatIcons[ i ].UpdateIcon( player->GetPhysics()->GetOrigin() + centerIconPosition, gameLocal.GetLocalPlayer()->GetRenderView()->viewaxis );
+				chatIcons[ i ].UpdateIcon( player->GetPhysics()->GetOrigin() + centerIconPosition, localPlayer->GetRenderView()->viewaxis );
 			} else if ( chatIcons[ i ].GetHandle() >= 0 ) {
 				chatIcons[ i ].FreeIcon();
 			}
@@ -204,6 +214,10 @@ rvIconManager::Shutdown
 */
 void rvIconManager::Shutdown( void ) {
 	int i, j;
+
+	teamIconHeightCached = false;
+	teamIconHeight[ 0 ].Zero();
+	teamIconHeight[ 1 ].Zero();
 
 	for ( i = 0; i < MAX_CLIENTS; i++ ) {
 		for ( j = 0; j < icons[ i ].Num(); j++ ) {

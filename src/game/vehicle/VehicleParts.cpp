@@ -793,6 +793,11 @@ void rvVehicleWeapon::Activate ( bool activate ) {
 	nextFireTime = gameLocal.time + WEAPON_DELAY_FIRE;
 	burstShots = 0;
 
+	if ( !activate && muzzleFlashHandle != -1 ) {
+		gameRenderWorld->FreeLightDef( muzzleFlashHandle );
+		muzzleFlashHandle = -1;
+	}
+
 #ifdef _XENON
 	bestEnemy = 0;
 #endif
@@ -806,6 +811,10 @@ rvVehicleWeapon::Select
 void rvVehicleWeapon::Select ( bool select ) {
 	if ( !select ) {
 		StopTargetEffect( );
+		if ( muzzleFlashHandle != -1 ) {
+			gameRenderWorld->FreeLightDef( muzzleFlashHandle );
+			muzzleFlashHandle = -1;
+		}
 	}
 }
 
@@ -951,6 +960,11 @@ rvVehicleWeapon::RunPostPhysics
 =====================
 */
 void rvVehicleWeapon::RunPostPhysics ( void ) {
+	if ( muzzleFlashHandle != -1 && gameLocal.time >= muzzleFlashEnd ) {
+		gameRenderWorld->FreeLightDef( muzzleFlashHandle );
+		muzzleFlashHandle = -1;
+	}
+
 	if ( !IsActive() || !parent->IsShootingEnabled ( ) ) {
 		return;
 	}
@@ -1251,8 +1265,11 @@ void rvVehicleWeapon::Restore ( idRestoreGame* savefile ) {
 	savefile->ReadInterpolate( currentCharge );
 
 	savefile->ReadRenderLight ( muzzleFlash );
-	savefile->ReadInt ( muzzleFlashHandle );
-	if ( muzzleFlashHandle != -1 ) {
+	// Saved handles only describe presence; cleanup must own current renderer IDs.
+	int savedMuzzleFlashHandle;
+	savefile->ReadInt ( savedMuzzleFlashHandle );
+	muzzleFlashHandle = -1;
+	if ( savedMuzzleFlashHandle != -1 && gameRenderWorld != NULL ) {
 		//get the handle again as it's out of date after a restore!
 		rvNormalizeProjectedRenderLight( muzzleFlash, parent ? parent->GetName() : "<vehicle>", "vehicle-muzzle-flash" );
 		muzzleFlashHandle = gameRenderWorld->AddLightDef( &muzzleFlash );
@@ -1421,8 +1438,12 @@ void rvVehicleWeapon::LaunchProjectile( const idVec3& origin, const idVec3& _dir
 
 	idVec3 dir = _dir;
 	
+	if ( !projectileDef ) {
+		return;
+	}
+
 	gameLocal.SpawnEntityDef ( *projectileDef, &ent );
-	if ( !ent ) {
+	if ( !ent || !ent->IsType( idProjectile::GetClassType() ) ) {
 		return;
 	}
 										
@@ -1473,6 +1494,13 @@ rvVehicleWeapon::LaunchProjectiles
 =====================
 */
 void rvVehicleWeapon::LaunchProjectiles() {
+	if ( !joints.Num() ) {
+		return;
+	}
+	if ( jointIndex < 0 || jointIndex >= joints.Num() ) {
+		jointIndex = 0;
+	}
+
 	idVec3			jointOrigin;
 	idMat3			jointAxis;
 	idVec3			origin;
@@ -1838,6 +1866,9 @@ defaults to off and stock vehicles behave as they always have.
 void rvVehicleTurret::ReadMovementLock ( void ) {
 	const bool awakening = FS_AwakeningActive();
 	allowDisableMovement = spawnArgs.GetBool( "allowDisableMovement", awakening ? "1" : "0" );
+	alignmentAxis = idMath::ClampInt( 0, 2, spawnArgs.GetInt( "alignment_axis" ) );
+	alignmentPower = spawnArgs.GetFloat( "alignment_power", "5" );
+	alignmentDelta = spawnArgs.GetFloat( "alignment_delta", "2.4" );
 }
 
 /*
@@ -1983,8 +2014,8 @@ void rvVehicleTurret::RunPostPhysics ( void ) {
 		// Update the volume of the turret move sound using the current speed of the
 		// turret as well as how long it has been since it has last moved.  
 		if ( moveTime ) {
-			float f;
-			f = idMath::ClampFloat ( 0.0f, 1.0f, fabs(speed) / (turnRate * MS2SEC(gameLocal.GetMSec())) );
+			const float maxStep = turnRate * MS2SEC( gameLocal.GetMSec() );
+			float f = ( maxStep > 0.0f ) ? idMath::ClampFloat ( 0.0f, 1.0f, fabs(speed) / maxStep ) : 0.0f;
 			static_cast<rvVehicleSound*>(position->GetPart(soundPart))->Attenuate ( f, f );
 		}		
 	}
@@ -1997,7 +2028,6 @@ void rvVehicleTurret::RunPostPhysics ( void ) {
 		idVec3 temp;
 		parent->GetJointWorldTransform( joint, gameLocal.GetTime(), temp, turretAxis );
 		const idMat3 & vehicleAxis	= parent->GetPhysics()->GetAxis();
-		int alignmentAxis			= spawnArgs.GetInt( "alignment_axis" );
 		float dotRight				= vehicleAxis[1] * turretAxis[alignmentAxis];
 		float dotForward			= vehicleAxis[0] * turretAxis[alignmentAxis];
 		float acosForward			= idMath::ACos( dotForward );
@@ -2007,8 +2037,8 @@ void rvVehicleTurret::RunPostPhysics ( void ) {
 
 		if ( idMath::Fabs(1.0f - dotForward) > VECTOR_EPSILON ) {
 			float sinus = idMath::Cos( dotForward );
-			float power = idMath::Pow( sinus, spawnArgs.GetFloat( "alignment_power", "5" ) );
-			float deg = idMath::ClampFloat( 0.0f, spawnArgs.GetFloat( "alignment_delta", "2.4" ), RAD2DEG( acosForward ) ) * power;
+			float power = idMath::Pow( sinus, alignmentPower );
+			float deg = idMath::ClampFloat( 0.0f, alignmentDelta, RAD2DEG( acosForward ) ) * power;
 			idAngles delta( 0, deg * SignZero(dotRight), 0 );
 
 			//move the tank
@@ -2069,7 +2099,6 @@ void rvVehicleTurret::RunPrePhysics ( void ) {
 		idVec3 impulseForce( 0,0,0);
 		idMat3 turretAxis;
 		idVec3 temp;
-		int alignmentAxis = spawnArgs.GetInt( "alignment_axis" );
 		parent->GetJointWorldTransform( joint, gameLocal.GetTime(), temp, turretAxis );
 		impulseForce += ( turretAxis[alignmentAxis] * 50 * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass());
 		//impulseForce += ( position->mInputCmd.forwardmove / 127.0f ) * parent->GetPhysics()->GetAxis()[0] * 25 * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
@@ -2199,6 +2228,7 @@ rvVehicleHoverpad::rvVehicleHoverpad ( void ) {
 	effectDustMaterialType = NULL;
 	traceDirection.Zero ( );
 	traceRelative = false;
+	gunPivotJoint = INVALID_JOINT;
 }
 
 rvVehicleHoverpad::~rvVehicleHoverpad ( void ) {
@@ -2283,6 +2313,13 @@ The direction comes from the def, so saves carry nothing new.
 void rvVehicleHoverpad::SetTraceDirection ( void ) {
 	traceDirection = spawnArgs.GetVector ( "traceRelativeDirection", "0 0 0" );
 	traceRelative = ( traceDirection.Normalize ( ) > 0.0f );
+	if ( joint != INVALID_JOINT ) {
+		gunPivotJoint = joint;
+	} else if ( parent.GetEntity() && parent->GetAnimator() ) {
+		gunPivotJoint = parent->GetAnimator()->GetJointHandle( "gun_pivot" );
+	} else {
+		gunPivotJoint = INVALID_JOINT;
+	}
 }
 
 /*
@@ -2338,7 +2375,7 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 	}
 
 	// If the vehicle isnt activate then kill the effect on it and dont think
-	if ( atRest ) {						
+	if ( atRest || height <= FLT_EPSILON ) {						
 		return;
 	}
 
@@ -2365,7 +2402,12 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 
 	// Dampening
 	dampingForce = tr.c.point - worldOrigin;
-	dampingForce = ( dampen * ( (velocity * dampingForce) / (dampingForce * dampingForce) ) ) * dampingForce;		
+	const float dampLenSqr = dampingForce * dampingForce;
+	if ( dampLenSqr > VECTOR_EPSILON ) {
+		dampingForce = ( dampen * ( (velocity * dampingForce) / dampLenSqr ) ) * dampingForce;		
+	} else {
+		dampingForce.Zero();
+	}
 
 	// Random swap forces
 	float rnd = 0.0f;
@@ -2385,31 +2427,33 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 
 	// If the slope under the hoverpad is < 30 degress then use the gravity vector to allow the hovertank to
 	// stop on slopes, otherwise use the vehicles axis which will cause it to slide down steep slopes 
+	const float heightRatio = curlength / height;
+	const float springScale = forceTable ? forceTable->TableLookup ( heightRatio ) : heightRatio;
 	float f = (-parent->GetPhysics()->GetGravityNormal ( ) * tr.c.normal);
 	if ( traceRelative ) {
 		// openQ4: straight back from whatever the probe met
-		impulseForce = (forceTable->TableLookup ( curlength / height ) * hoverForce) * -probe - dampingForce;
+		impulseForce = (springScale * hoverForce) * -probe - dampingForce;
 	} else if ( f < maxRestAngle || (thrustForward && position->mInputCmd.forwardmove != 0 ) ) {
-		impulseForce = (forceTable->TableLookup ( curlength / height ) * hoverForce) * -axis[0] - dampingForce;	
+		impulseForce = (springScale * hoverForce) * -axis[0] - dampingForce;	
 	} else {
-		impulseForce = (forceTable->TableLookup ( curlength / height ) * hoverForce) * -parent->GetPhysics()->GetGravityNormal ( ) - dampingForce;	
+		impulseForce = (springScale * hoverForce) * -parent->GetPhysics()->GetGravityNormal ( ) - dampingForce;	
 	}
 
 	// No thrust if movement is disabled
 	if ( parent->IsMovementEnabled ( ) ) {
-		idMat3 axis;
-		idVec3 offset;
-		jointHandle_t axisJoint = joint;
-		if ( axisJoint == INVALID_JOINT ) {
-			axisJoint = parent->GetAnimator()->GetJointHandle( "gun_pivot" );
+		const int vehicleMode = g_vehicleMode.GetInteger();
+		const bool needPivotAxis = ( thrustForward && vehicleMode == 2 ) || ( thrustLeft && !parent->IsStrafing() && vehicleMode != 0 );
+		idMat3 pivotAxis = mat3_identity;
+		if ( needPivotAxis ) {
+			idVec3 offset;
+			parent->GetJointWorldTransform( gunPivotJoint, gameLocal.time, offset, pivotAxis );
 		}
-		parent->GetJointWorldTransform( axisJoint, gameLocal.time, offset, axis );
 
 		// Add forward/backward thrust
 		if ( thrustForward ) {
 			const float forwardThrust = OpenQ4_TurboVehicleTopSpeed( thrustForward );
-			if ( g_vehicleMode.GetInteger() == 2 ) {
-				impulseForce += ( position->mInputCmd.forwardmove / 127.0f ) * axis[0] * forwardThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
+			if ( vehicleMode == 2 ) {
+				impulseForce += ( position->mInputCmd.forwardmove / 127.0f ) * pivotAxis[0] * forwardThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
 			} else {
 				impulseForce += ( position->mInputCmd.forwardmove / 127.0f ) * parent->GetPhysics()->GetAxis()[0] * forwardThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
 			}
@@ -2418,8 +2462,8 @@ void rvVehicleHoverpad::RunPhysics ( void ) {
 		// Add right/left thrust.  The front pads will add force to the right if the right button is pressed and the rear will do the opposite.  If moving backward the directions are flipped again
 		if ( thrustLeft ) {
 			const float leftThrust = OpenQ4_TurboVehicleTopSpeed( thrustLeft );
-			if ( !parent->IsStrafing() && g_vehicleMode.GetInteger() != 0 ) {
-				impulseForce += ( position->mInputCmd.rightmove / 127.0f ) * -axis[2] * leftThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
+			if ( !parent->IsStrafing() && vehicleMode != 0 ) {
+				impulseForce += ( position->mInputCmd.rightmove / 127.0f ) * -pivotAxis[2] * leftThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass ();
 			} else {
 				impulseForce += ( position->mInputCmd.rightmove / 127.0f ) * (position->mInputCmd.forwardmove<0?-1:1) * parent->GetPhysics()->GetAxis()[1] * leftThrust * MS2SEC(gameLocal.msec) * parent->GetPhysics()->GetMass () * (fl.front ? 1 : -1);
 			}

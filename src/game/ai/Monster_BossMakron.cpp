@@ -1954,7 +1954,7 @@ stateResult_t rvMonsterBossMakron::State_Torso_RotateToAngle ( const stateParms_
 				if( turnRate <= 0.0f )	{
 					turnStep = turnYaw;
 				} else if( facingTimeDelta <= 0.0f )	{
-					return SRESULT_STAGE( STAGE_WAIT_LOOP);
+					return SRESULT_WAIT;
 				} else {
 					turnYawAbs = idMath::Abs( turnYaw );
 					turnStep = turnRate * facingTimeDelta;
@@ -1968,7 +1968,7 @@ stateResult_t rvMonsterBossMakron::State_Torso_RotateToAngle ( const stateParms_
 				ang.yaw = idMath::AngleNormalize180( ang.yaw + turnStep );
 				SetAngles( ang);
 				move.current_yaw = ang.yaw;
-				return SRESULT_STAGE( STAGE_WAIT_LOOP);	
+				return SRESULT_WAIT;	
 			}
 			idAngles ang = GetPhysics()->GetAxis().ToAngles();
 			ang.yaw = idMath::AngleNormalize180( facingIdealYaw );

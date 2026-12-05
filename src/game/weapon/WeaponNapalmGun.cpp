@@ -20,7 +20,16 @@ END_CLASS
 WeaponNapalmGun::WeaponNapalmGun
 ================
 */
-WeaponNapalmGun::WeaponNapalmGun( void ) { }
+WeaponNapalmGun::WeaponNapalmGun( void ) {
+	for ( int i = 0; i < NAPALM_GUN_NUM_CYLINDERS; ++i ) {
+		cylinderMaxOffsets[i] = 0.0f;
+		cylinderJoints[i] = INVALID_JOINT;
+	}
+	cylinderMoveTime = 0;
+	previousAmmo = 0;
+	cylinderState = CYLINDER_RESET_POSITION;
+	zoomed = false;
+}
 
 /*
 ================
@@ -111,6 +120,7 @@ void WeaponNapalmGun::UpdateCylinders(void)
 	if ( clipSize <= idMath::FLOAT_EPSILON ) {
 		clipSize = maxAmmo;
 	}
+	const float emptyFrac = ( clipSize > idMath::FLOAT_EPSILON ) ? ( 1.0f - ( ammoInClip / clipSize ) ) : 0.0f;
 
 	for(int i = 0; i < NAPALM_GUN_NUM_CYLINDERS; ++i)
 	{
@@ -122,7 +132,7 @@ void WeaponNapalmGun::UpdateCylinders(void)
 			case CYLINDER_MOVE_POSITION:
 				{
 					float cylinderMaxOffset = cylinderMaxOffsets[i];
-					float endValue = cylinderMaxOffset * (1.0f - (ammoInClip / clipSize));
+					float endValue = cylinderMaxOffset * emptyFrac;
 					cylinderOffsets[i].Init( gameLocal.time, cylinderMoveTime, currentOffset, endValue );
 				}
 			break;
@@ -130,7 +140,7 @@ void WeaponNapalmGun::UpdateCylinders(void)
 			case CYLINDER_RESET_POSITION:
 				{
 					float cylinderMaxOffset = cylinderMaxOffsets[i];
-					float endValue = cylinderMaxOffset * (1.0f - (ammoInClip / clipSize));
+					float endValue = cylinderMaxOffset * emptyFrac;
 					cylinderOffsets[i].Init( gameLocal.time, 0, endValue, endValue );
 				}
 			break;
@@ -178,6 +188,8 @@ void WeaponNapalmGun::Restore( idRestoreGame *saveFile ) {
 
 	saveFile->ReadInt(cylinderMoveTime);
 	saveFile->ReadInt(previousAmmo);
+	cylinderState = CYLINDER_UPDATE_POSITION;
+	zoomed = wsfl.zoom;
 }
 
 /*
@@ -363,9 +375,12 @@ stateResult_t WeaponNapalmGun::State_Fire( const stateParms_t& parms ) {
 
 				int animNum = viewModel->GetAnimator()->GetAnim ( "fire" );
 				if ( animNum ) {
-					idAnim* anim;
-					anim = (idAnim*)viewModel->GetAnimator()->GetAnim ( animNum );				
-					anim->SetPlaybackRate ( (float)anim->Length() / (fireRate * owner->PowerUpModifier ( PMOD_FIRERATE )) );
+					const float effectiveFireRate = fireRate * owner->PowerUpModifier ( PMOD_FIRERATE );
+					if ( effectiveFireRate > 0.0f ) {
+						idAnim* anim;
+						anim = (idAnim*)viewModel->GetAnimator()->GetAnim ( animNum );				
+						anim->SetPlaybackRate ( (float)anim->Length() / effectiveFireRate );
+					}
 				}
 
 				PlayAnim ( ANIMCHANNEL_ALL, "fire", parms.blendFrames );
