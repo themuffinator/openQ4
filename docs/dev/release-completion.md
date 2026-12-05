@@ -12,6 +12,23 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Path Traced lighting on multiplayer maps (RT-07), 5 December 2026
+
+- **Path Traced no longer darkens multiplayer maps.** The experimental Path
+  Traced mode rendered every stock multiplayer arena far darker than raster
+  (1.7–2.1 EV, a quarter to a third of the light): it scaled each map's
+  ambient fill light to about a ninth and dropped the shipped light grid,
+  expecting traced bounce light to replace both. Both now carry through, so
+  arenas land within about a third of a stop of raster on `q4dm1` and `q4dm4`
+  and half a stop on `q4dm2`. Hybrid is unchanged.
+- Evidence: locked-view Rule 6 checks (1280×720, `r_hdrToneMap 0`): `q4dm1`
+  `-1.844 → -0.332 EV`, `q4dm2` `-2.070 → -0.516 EV`, `q4dm4`
+  `-1.741 → -0.340 EV`, Hybrid `-0.045` to `-0.070 EV` before and after;
+  `q4dm1` under the Ultra preset `-0.253 EV`; single-player reference views
+  unchanged; no validation errors with `r_vkValidation 1`. Method, residuals
+  and a 28-view single-player sweep in
+  [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §6.4 and its evidence.
+
 ## Smarter, cheaper multiplayer bots, 5 December 2026
 
 - **Bots aim and dodge better.** Rockets and the Dark Matter Gun lead a moving

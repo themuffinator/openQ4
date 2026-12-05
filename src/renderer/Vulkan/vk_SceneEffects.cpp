@@ -1663,6 +1663,25 @@ bool VK_SceneEffects_DrawPreFog( const viewDef_t *viewDef, int processed ) {
 	return drew;
 }
 
+/*
+====================
+VK_SceneEffects_DrawPathTracedPreFog
+
+A Path Traced view keeps the shipped light grid of a display-referred frame:
+classic adds it as baked bounce light, and the path tracer's own bounce,
+calibrated for maps without a grid, cannot stand in for it (RT-07, Rule 6).
+The floor and the readability overlays keep their Path Traced exclusion. A
+linear HDR view composes the grid through its prepared baked receivers
+instead, so the grid pass declines there as it does for classic.
+====================
+*/
+bool VK_SceneEffects_DrawPathTracedPreFog( const viewDef_t *viewDef ) {
+	if ( viewDef == NULL || viewDef->viewEntitys == NULL || !VK_GuiExecutor_FrameIsOpen() ) {
+		return false;
+	}
+	return VK_SceneEffects_DrawLightGrid( viewDef );
+}
+
 void VK_SceneEffects_Shutdown( void ) {
 	for ( int i = 0; i < VK_SCENE_MODULE_COUNT; i++ ) {
 		if ( vkSceneModules[ i ] != VK_NULL_HANDLE && vkCtx.device != VK_NULL_HANDLE ) {

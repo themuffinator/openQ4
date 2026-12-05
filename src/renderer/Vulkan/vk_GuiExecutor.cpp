@@ -133,6 +133,7 @@ void VK_PostProcess_CaptureWorldDepth( const viewDef_t *viewDef, int fillPhase, 
 bool VK_PostProcess_PrepareSSAOField( const viewDef_t *viewDef );
 bool VK_PostProcess_DrawSceneEffects( const viewDef_t *viewDef );
 bool VK_SceneEffects_DrawPreFog( const viewDef_t *viewDef, int processed );
+bool VK_SceneEffects_DrawPathTracedPreFog( const viewDef_t *viewDef );
 void VK_PostProcess_DrawVolumetricLights( const viewDef_t *viewDef, const char *externalDecline );
 bool VK_PostProcess_CompositeVolumetrics( const viewDef_t *viewDef );
 bool VK_PostProcess_CompositeVolumetricFog( const viewDef_t *viewDef );
@@ -18721,9 +18722,11 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 			vkGpuPhaseScope compositionTiming( cmd, VK_GPU_PHASE_WORLD_COMPOSITION, profileMainView );
 			// ---- light grid, player visibility effects, cel shells ----
 			// RB_STD_DrawView draws them between the pre-fog material
-			// passes and the fog (vk_SceneEffects.cpp). In Path Traced mode,
-			// multi-bounce GI supersedes light-grid indirect lighting.
-			if ( !rtPathTracedOwned && VK_SceneEffects_DrawPreFog( viewDef, processed ) ) {
+			// passes and the fog (vk_SceneEffects.cpp). A Path Traced view
+			// keeps only the light grid, as baked bounce light its own
+			// calibrated bounce cannot replace (RT-07).
+			if ( rtPathTracedOwned ? VK_SceneEffects_DrawPathTracedPreFog( viewDef )
+					: VK_SceneEffects_DrawPreFog( viewDef, processed ) ) {
 				backEnd.currentRenderCopied = false;
 			}
 			if ( !VK_HDRScene_EndOpaque( viewDef ) ) {
@@ -18889,6 +18892,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					continue;
 				}
 
+				bool pathTracedBakedOnly = false;
 				if ( pass < 2 ) {
 					// pre-fog: decals + sort < SS_MEDIUM; post-fog:
 					// SS_MEDIUM..<SS_POST_PROCESS.
@@ -18904,13 +18908,22 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					// In Path Traced mode, opaque emissive/ambient surfaces were already
 					// composited by the path tracer. Retain only decals, in-world GUIs,
 					// and skybox brushes during pre-fog pass 0 to prevent double-counting.
+					// A classic receiver of a linear HDR view also draws its prepared
+					// baked light-grid diffuse, and nothing else: the display-referred
+					// frame adds the same grid in VK_SceneEffects_DrawPathTracedPreFog
+					// (RT-07). Native PBR receivers would add environment specular the
+					// path tracer already traces, so they keep the exclusion.
 					if ( rtPathTracedOwned && pass == 0
 							&& !isDecal
 							&& ( drawSurf->space == NULL || !drawSurf->space->surfaceGuiSpace )
 							&& !shader->TestMaterialFlag( MF_SKY ) ) {
-						continue;
+						if ( shader->HasPBR() || shader->Coverage() == MC_TRANSLUCENT
+								|| !VK_PBR_BakedSurfaceOwned( viewDef, drawSurf ) ) {
+							continue;
+						}
+						pathTracedBakedOnly = true;
 					}
-					if ( shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER )
+					if ( !pathTracedBakedOnly && shader->TestMaterialFlag( MF_NEED_CURRENT_RENDER )
 							&& shader->GetSort() < SS_POST_PROCESS
 							&& !backEnd.currentRenderCopied ) {
 						if ( VK_Exec_AutomaticCaptureAllowed() ) {
@@ -18967,7 +18980,11 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 				// RB_STD_T_RenderShaderPasses brackets every ambient stage
 				// of a perforated surface with alpha-to-coverage
 				vkExec.alphaToCoverageSurface = VK_Exec_UseAlphaToCoverage( shader );
-				VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true );
+				if ( pathTracedBakedOnly ) {
+					(void)VK_PBR_DrawEnvironment( cmd, viewDef, drawSurf, tri, mvp );
+				} else {
+					VK_Exec_DrawAmbientStages( viewDef, drawSurf, tri, mvp, true );
+				}
 				vkExec.alphaToCoverageSurface = false;
 
 				if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {

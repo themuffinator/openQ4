@@ -1640,6 +1640,10 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 	}
 
 	const float lightScale = Max( 0.0f, r_lightScale.GetFloat() );
+	// Classic shades an ambient light with the constant tangent-space ambient
+	// vector (tr.ambientLightVector, quantized like the interaction pass pushes
+	// it); on an unbumped surface its response is the vector's z, 0.780.
+	const float ambientResponse = ( (float)(byte)( 255 * tr.ambientLightVector[ 2 ] ) / 255.0f ) * 2.0f - 1.0f;
 	const int numStages = lightShader->GetNumStages();
 	for ( int s = 0; s < numStages && outLights.size() < RT_MAX_LIGHTS; ++s ) {
 		const shaderStage_t *st = lightShader->GetStage( s );
@@ -1653,8 +1657,13 @@ static void VK_RT_BuildLightRecord( const idVec3 &origin, const idVec3 &radius, 
 			col[ 2 ] = Max( 0.0f, regs[ st->color.registers[ 2 ] ] );
 		}
 		// Calibrate authored light color to linear space matching classic Quake 4's
-		// sRGB-clamped interaction brightness while leaving headroom for RT multi-bounce GI.
-		const float effScale = ambient ? ( lightScale * 0.42f ) : ( lightScale * 0.78f );
+		// sRGB-clamped interaction brightness. Direct lights leave headroom for
+		// traced bounce light. An ambient light is the linear equivalent of the
+		// classic ambient interaction: the bounce gain (0.08-0.20) is far too
+		// small to stand in for a fill light, so scaling the fill down left
+		// every stock multiplayer map, each lit by one map-wide ambient light,
+		// 1.5 EV darker than classic (RT-07, Rule 6).
+		const float effScale = ambient ? ( lightScale * ambientResponse ) : ( lightScale * 0.78f );
 		col[ 0 ] = powf( Max( col[ 0 ] * effScale, 0.0f ), 2.2f );
 		col[ 1 ] = powf( Max( col[ 1 ] * effScale, 0.0f ), 2.2f );
 		col[ 2 ] = powf( Max( col[ 2 ] * effScale, 0.0f ), 2.2f );
@@ -2518,7 +2527,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	const float ambRatio = sceneSet != NULL ? sceneSet->ambientEnergyRatio : 0.0f;
 	const float indirectGain = idMath::ClampFloat( 0.08f, 0.20f, 0.16f - ambRatio * 0.06f );
 	const float emissiveGain = 0.08f;
-	const float ambientCarry = ( mode == 2 ) ? 0.45f : 1.0f;
+	// Ambient lights carry in full in both modes: the traced bounce, scaled by
+	// indirectGain, adds too little to double-count a fill light (RT-07).
+	const float ambientCarry = 1.0f;
 	fp.calibration[ 0 ] = indirectGain;
 	fp.calibration[ 1 ] = emissiveGain;
 	fp.calibration[ 2 ] = ambientCarry;

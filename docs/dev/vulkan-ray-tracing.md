@@ -298,14 +298,31 @@ whose `instanceCustomIndex` matches the receiver's `entityId` when
    attenuated (`0.25×` indirect emission weight) while keeping 100% direct
    visible self-illumination on screen — preventing double lighting from a
    lamp mesh plus its companion point light.
-2. **Ambient / fill lights vs. indirect bounce:** When Mode `2` (Path Traced)
-   traces indirect bounces, ambient lights (`IsAmbientLight()`) are scaled by
-   the load-time calibration factor (`ambientCarry = 0.35`, modulated by the
-   map's ambient-to-direct energy ratio) so they preserve authored minimum floor
-   visibility without stacking full ambient light on top of full GI bounce.
-3. **Baked light grids:** Mode `2` supersedes baked light-grid indirect lighting
-   (since indirect GI is traced live); Mode `1` retains baked light grids if
-   enabled (`r_useLightGrid 1`).
+2. **Ambient / fill lights vs. indirect bounce:** Ambient lights
+   (`IsAmbientLight()`) carry the linear equivalent of the classic ambient
+   interaction in both modes: `pow(color * r_lightScale * 0.780, 2.2)`, where
+   `0.780` is the response of the quantized constant ambient vector
+   (`tr.ambientLightVector`) on an unbumped surface, with `ambientCarry = 1.0`.
+   Instead, the map's ambient-to-direct energy ratio lowers `indirectGain`
+   (`0.16 - 0.06 * ratio`, clamped `[0.08, 0.20]`), so the traced bounce is
+   what yields to the fill light. Until 5 December 2026 Mode `2` scaled ambient
+   lights to about a ninth of classic (`0.42` before the `2.2` power, then
+   `ambientCarry 0.45`), expecting traced bounce light to make up the rest; at
+   the calibrated gain it adds a few percent, so every stock multiplayer map,
+   each lit mostly by one map-wide `ambientLight_nofall`, rendered 1.5 EV
+   darker than classic (RT-07).
+3. **Baked light grids:** Both modes keep the shipped baked light grids
+   (`r_useLightGrid 1`), as classic does. Mode `1` draws them through the
+   normal raster passes. A Mode `2` view composes them after the path tracer: a
+   display-referred frame runs the light-grid pass alone of the pre-fog scene
+   effects (`VK_SceneEffects_DrawPathTracedPreFog`), and a linear HDR view
+   (`r_pbrLinearScene 1`) draws the prepared baked diffuse of its classic
+   receivers in the pre-fog walk. Native PBR receivers keep no grid in Mode
+   `2`, because their baked draw carries environment specular the path tracer
+   already traces. Mode `2` had treated the grid as superseded by traced
+   bounce light, which at the calibrated gain cannot replace it: openQ4 ships
+   grids for every stock multiplayer map, worth about 1 EV of classic's
+   brightness there.
 
 ---
 
@@ -336,9 +353,13 @@ At map load (and smoothly updated per scene light set, never from per-map
 tables), the renderer inspects the loaded map's authored light entities:
 - Computes the median direct light intensity, the ratio of ambient light energy
   to direct light energy, and the total emissive surface area.
-- Derives `indirectGain` (clamped `[0.25, 0.85]`) and `emissiveGain` (clamped
-  `[0.15, 0.75]`) so sparse dark maps keep their dramatic shadow contrast while
-  bright lit bays stay balanced against classic direct lighting.
+- Derives `indirectGain` (`0.16 - 0.06 * ambientRatio`, clamped
+  `[0.08, 0.20]`; `r_rtIndirectScale` multiplies it) with a fixed
+  `emissiveGain` of `0.08`, so sparse dark maps keep their dramatic shadow
+  contrast while bright lit bays stay balanced against classic direct
+  lighting. These gains are small: tripling `r_rtIndirectScale` moves a stock
+  multiplayer view by about `0.04 EV`, which is why traced bounce light does
+  not stand in for ambient lights or baked light grids (section 6.4).
 
 ---
 
@@ -471,6 +492,59 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   - `game/storage2`: Mode `1` `+0.479 EV`, Mode `2` `+2.151 EV` (near-black
     `meanLog2 = -11.089` lift shaft where subtle cyan console bounce illuminates
     previously crushed `0/255` shaft walls).
+- **Rule 6 on stock multiplayer maps (5 December 2026, RT-07):** Mode `2` was
+  1.7–2.1 EV darker than classic on every stock multiplayer map, which the
+  reference scenes missed because they are single-player maps without ambient
+  lights or grids, and the multiplayer scene ran random spawns. Locked views
+  (`setviewpos` after a 150-frame settle, 1280×720, `r_hdrToneMap 0`):
+
+  | View | Mode `1` before / after | Mode `2` before | Mode `2` after |
+  | --- | --- | --- | --- |
+  | `mp/q4dm1` `-3336 3760 260 90` | `-0.049` / `-0.048 EV` | `-1.844 EV` | `-0.332 EV` |
+  | `mp/q4dm2` `352 -32 68 225` | `-0.064` / `-0.070 EV` | `-2.070 EV` | `-0.516 EV` |
+  | `mp/q4dm4` `192 512 68 315` | `-0.045` / `-0.045 EV` | `-1.741 EV` | `-0.340 EV` |
+
+  At the `q4dm1` view classic loses `0.95 EV` without its light grid and a
+  further `1.50 EV` without the map-wide ambient light; Mode `2` lost only
+  `0.03 EV` to the same removal, and tripling `r_rtIndirectScale` gained
+  `0.04 EV`. The grid now adds `+1.04 EV` to Mode `2` there, against
+  `+0.95 EV` in classic. Under the Ultra preset (tone-mapped,
+  display-referred) Mode `2` reads `-0.253 EV`, and runs with
+  `r_vkValidation 1`, including `r_pbrLinearScene 1`, logged no validation
+  errors. The single-player reference views are unchanged by construction, as
+  none has an ambient light or a grid: `mcc_landing` `-0.222 EV`, `hangar1`
+  `-0.023 EV`, `hub1` `+0.302 EV`, and the grid map `airdefense2` `-0.012 EV`
+  at their start views; `airdefense1` (`+1.241 EV`) and `storage2`
+  (`+1.749 EV`) remain outliers for another cause. The residual on `q4dm2`
+  comes from adding light in linear space, while classic adds each light's
+  display-referred contribution, which matters most where a map-wide fill
+  overlaps direct light. The laboratory linear HDR scene declines every stock
+  grid map (baked lighting `reason='resources'` on the first classic
+  receiver, in classic too), so its Mode `2` baked-receiver path has not run
+  on stock content. Measurement notes: a fresh multiplayer spawn's teleport
+  flash brightens the first frames (`+0.76 EV` when spawning in view), a
+  multiplayer camera lock needs `net_allowCheats 1` and `developer 1`, and
+  repeated Mode `2` launches at one locked `q4dm1` view ranged from `-1.48`
+  to `-1.85 EV` before the fix as the scene set alternated between 46 and 48
+  lights and 353–365 instances.
+- **Single-player camera sweep (5 December 2026, RT-07):** 28 locked views
+  picked from a camera sweep for the 0.16.0 comparison plates (14 on
+  `airdefense1`, 10 on `mcc_landing`, 4 on `hangar1`), each shot in all
+  three modes with the protocol above. Mode `1` stays within ±1/3 EV at 26
+  views (the other two read `+0.39` and `+0.40 EV`). Mode `2` is within
+  tolerance at only 6 of the 23 views the sky fault below leaves clean:
+  `airdefense1` `-0.138`, `-0.034`, `+0.178`, `+0.186` and `+0.314 EV`, and
+  `mcc_landing` `+0.276 EV`. The other views range from `-0.447` to
+  `+1.628 EV`. Mode `2` lifts near-black regions with traced bounce light
+  and dims highlights, so dark interiors read brighter in log luminance
+  while their mean pixel value falls, and bright views read darker. The
+  start-view calibration points do not represent arbitrary views, which
+  the every-map sweep must cover. Five outdoor `mcc_landing` views read
+  `+0.57` to `+2.95 EV` because of a separate fault. Where a view shows sky
+  but no portal sky was drawn this frame (classic draws no sky at these
+  views either), the composite takes the sky backdrop from the uncleared
+  1×1 `dummyRead` image in `vk_RayTracingPasses.cpp`, which read as solid
+  green here. That fault is still open.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).
