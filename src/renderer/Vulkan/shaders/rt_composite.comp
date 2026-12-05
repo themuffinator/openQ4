@@ -29,7 +29,7 @@ layout(set = 1, binding = 11, rgba32f) uniform readonly image2D accumBuffer;
 
 layout(push_constant) uniform RTPassPush {
     uvec4 pc0; // x = mode (1=hybrid, 2=pathtrace), y = width, z = height, w = debugMode
-    vec4  pc1; // x = aoEnabled, y = reflEnabled, z = exposureScale, w = linearOut (>0.5)
+    vec4  pc1; // x = aoEnabled (Mode 1) / portal sky captured (Mode 2), y = reflEnabled, z = exposureScale, w = linearOut (>0.5)
 } passPc;
 
 void main() {
@@ -82,6 +82,9 @@ void main() {
     }
 
     bool linearTarget = passPc.pc1.w > 0.5;
+    // sceneColorTex holds a captured frame in Mode 1 and, in Mode 2, only when a
+    // portal sky was drawn behind the view; otherwise it is a 1x1 placeholder.
+    bool backdropCaptured = passPc.pc0.x == 1u || passPc.pc1.x > 0.5;
     vec3 finalLinear;
 
     if (passPc.pc0.x == 1u) {
@@ -105,8 +108,11 @@ void main() {
         bool refAccum = (rtParams.counts.w & RT_FLAG_REFERENCE_ACC) != 0u;
         bool primaryRays = (rtParams.counts.w & RT_FLAG_PRIMARY_RAYS) != 0u;
         if (!hasSurface && !primaryRays) {
-            // Preserve portal skybox / background rasterized scene if G-buffer had no surface
-            finalLinear = linearTarget ? sceneSrgb.rgb : RT_SRGBToLinear(sceneSrgb.rgb);
+            // No surface: show the portal sky drawn behind the view, else the classic
+            // clear (black). A cube-map sky is drawn over this by the raster.
+            finalLinear = backdropCaptured
+                ? (linearTarget ? sceneSrgb.rgb : RT_SRGBToLinear(sceneSrgb.rgb))
+                : vec3(0.0);
         } else if (refAccum) {
             finalLinear = imageLoad(accumBuffer, ivec2(pix)).rgb;
         } else if (primaryRays) {
@@ -120,5 +126,5 @@ void main() {
     }
 
     vec3 outRgb = linearTarget ? max(finalLinear, vec3(0.0)) : clamp(RT_LinearToSRGB(finalLinear), vec3(0.0), vec3(1.0));
-    imageStore(outColorImg, ivec2(pix), vec4(outRgb, sceneSrgb.a));
+    imageStore(outColorImg, ivec2(pix), vec4(outRgb, backdropCaptured ? sceneSrgb.a : 1.0));
 }

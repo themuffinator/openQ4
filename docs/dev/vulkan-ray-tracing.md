@@ -250,7 +250,18 @@ For every surface admitted to the RT material table:
 5. **Sky & Portal Sky:**
    - Materials with `IsPortalSky()` or `MF_SKY` / cubemap sky stages contribute
      sky radiance on miss rays (sampled from the active sky cubemap or procedural
-     calibrated ambient sky gradient when no cubemap stage is present).
+     calibrated ambient sky gradient when no cubemap stage is present). Sky
+     domes drawn with a `texgen skybox` stage stay in the BLAS, so a ray that
+     reaches one hits the dome instead of sampling the sky.
+   - Primary visibility (the G-buffer both modes share): a portal sky stays out
+     of the G-buffer, and the Mode `2` composite shows the portal-sky view
+     captured behind the main view. Sky materials (`VK_RayTracing_MaterialIsSky`:
+     the `sky` keyword, or the `texgen skybox` / `texgen wobblesky` cube stage
+     stock Quake 4 skies use without that keyword) enter the G-buffer with the
+     cleared "no surface" values and keep only their depth, so they still hide
+     what lies behind them. The raster draws them as classic does, over the
+     composite in Mode `2`. A Mode `2` pixel with no surface and no captured
+     portal sky composites the classic black clear.
 
 ### 6.2 Lights (`viewLight_t` / `idRenderLightLocal`)
 
@@ -544,7 +555,47 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   but no portal sky was drawn this frame (classic draws no sky at these
   views either), the composite takes the sky backdrop from the uncleared
   1×1 `dummyRead` image in `vk_RayTracingPasses.cpp`, which read as solid
-  green here. That fault is still open.
+  green here. That fault is fixed (next item).
+- **Path Traced sky backdrop (5 December 2026, RT-07):** the 1×1 fallback
+  images are now cleared to zero on first use, and the Mode `2` composite is
+  told whether a portal sky was captured. Without one, a pixel with no surface
+  takes the classic black clear. Fixing it exposed a second sky fault. Stock
+  cube-map skies (a `texgen skybox` stage without the `sky` keyword) entered
+  the G-buffer as a dim lit surface, and Mode `2` never drew them. They now
+  enter it with the cleared "no surface" values and their depth, and the
+  raster draws them as classic does (§6.1 item 5). Locked views at 1280×720
+  with the protocol above, Mode `2` against classic in the same launch:
+
+  | View | Before | After |
+  | --- | --- | --- |
+  | `game/recomp` `1800 100 600 -60 90 0` (cube sky) | `-2.647 EV` | `+0.205 EV` |
+  | `game/mcc_landing` `6656 2904 452 180` | `+0.257 EV` | `+0.257 EV` |
+  | `game/mcc_landing` `6936 2136 468 90` | `-0.603 EV` | `-0.603 EV` |
+  | `game/airdefense1` start (portal sky) | `+0.493 EV` | `+0.367 EV` |
+  | `game/airdefense1` `9645 -6827 68 0` (portal sky) | `-0.004 EV` | `-0.075 EV` |
+
+  At `recomp` the sky was a flat dark grey before. After the fix, 99.94% of
+  its pixels match classic exactly and the rest differ by one level. The
+  before shot also showed the placeholder directly: a solid green
+  (`6, 235, 4`) wedge where a rock edge leaves no surface, which now reads as
+  classic does (about `6, 6, 6`). The placeholder read as black in the other
+  before launches, so both `mcc_landing` views read the same before and
+  after. The frozen scene at `6936 2136` depends on how long the map takes
+  to load. A run under `r_vkValidation 1` loads as slowly as the first
+  before launch and reproduces its frame apart from HUD and crosshair
+  animation; a faster launch freezes another state, where Mode `2` reads
+  `-0.109 EV`.
+  Every `mcc_landing` sky pixel is now exactly black in all three modes, as
+  in classic. Both `airdefense1` views keep their portal sky, and the start view
+  varies by launch. Mode `1` sky pixels no longer receive ray-traced ambient
+  occlusion or reflections: `recomp` reads `+0.077` before and `+0.083 EV`
+  after, with fewer pixels differing from classic, and the other views
+  are unchanged within launch variance. Runs of all five views in all three
+  modes under `r_vkValidation 1` logged no validation errors (`recomp` read
+  `+0.173 EV` there). That slow launch froze a darker classic frame at the
+  `airdefense1` start view, where Mode `2` read `+0.957 EV`: across three
+  launches, classic's mean log2 luminance at that view spans 1.2 EV and
+  Mode `2`'s 0.6 EV.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).

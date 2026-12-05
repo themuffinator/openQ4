@@ -279,6 +279,10 @@ static void VK_RT_LayoutStageAccess( VkImageLayout layout, bool isSrc,
 			outStage = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 			outAccess = isSrc ? VK_ACCESS_2_NONE : VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 			break;
+		case VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL:
+			outStage = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;
+			outAccess = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+			break;
 		default:
 			outStage = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 			outAccess = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
@@ -338,6 +342,40 @@ static void VK_RT_TransitionImage( VkCommandBuffer cmd, vkRTImage_t &img, VkImag
 	vkRTBarrierBatch_t b;
 	b.Add( img, newLayout, aspect );
 	b.Flush( cmd, false );
+}
+
+// Moves the 1x1 fallback images out of UNDEFINED, clearing them to zero on the
+// way. Passes sample them in place of inputs they do not have, so they must
+// read as defined black: left uncleared, they held whatever memory the
+// allocator handed back, which the Path Traced sky showed as solid colour.
+// Must be recorded outside rendering.
+static void VK_RT_InitDummyImages( VkCommandBuffer cmd ) {
+	if ( vkRTPass.dummyRead.layout != VK_IMAGE_LAYOUT_UNDEFINED ) {
+		return;
+	}
+	vkRTBarrierBatch_t batch;
+	batch.Add( vkRTPass.dummyRead, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+	batch.Add( vkRTPass.dummyStorage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+	batch.Add( vkRTPass.dummyAccum, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+	batch.Flush( cmd, false );
+
+	VkClearColorValue zero;
+	memset( &zero, 0, sizeof( zero ) );
+	VkImageSubresourceRange range = {};
+	range.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	range.levelCount = 1;
+	range.layerCount = 1;
+	vkRTImage_t *const dummies[ 3 ] = { &vkRTPass.dummyRead, &vkRTPass.dummyStorage, &vkRTPass.dummyAccum };
+	for ( int i = 0; i < 3; i++ ) {
+		if ( dummies[ i ]->image != VK_NULL_HANDLE ) {
+			vkCmdClearColorImage( cmd, dummies[ i ]->image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &zero, 1, &range );
+		}
+	}
+
+	batch.Add( vkRTPass.dummyRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+	batch.Add( vkRTPass.dummyStorage, VK_IMAGE_LAYOUT_GENERAL );
+	batch.Add( vkRTPass.dummyAccum, VK_IMAGE_LAYOUT_GENERAL );
+	batch.Flush( cmd, false );
 }
 
 static void VK_RT_ComputeBarrier( VkCommandBuffer cmd ) {
@@ -476,9 +514,11 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	ok = ok && VK_RT_CreateImage( vkRTPass.atrousDiffPing, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.atrousSpecPing, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 	ok = ok && VK_RT_CreateImage( vkRTPass.compositeOut, w, h, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.dummyRead, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.dummyStorage, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
-	ok = ok && VK_RT_CreateImage( vkRTPass.dummyAccum, 1, 1, VK_FORMAT_R32G32B32A32_SFLOAT, rwUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	// The 1x1 fallbacks are cleared to zero before their first use (VK_RT_InitDummyImages).
+	const VkImageUsageFlags dummyUsage = rwUsage | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+	ok = ok && VK_RT_CreateImage( vkRTPass.dummyRead, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT, dummyUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( vkRTPass.dummyStorage, 1, 1, VK_FORMAT_R16G16B16A16_SFLOAT, dummyUsage, VK_IMAGE_ASPECT_COLOR_BIT );
+	ok = ok && VK_RT_CreateImage( vkRTPass.dummyAccum, 1, 1, VK_FORMAT_R32G32B32A32_SFLOAT, dummyUsage, VK_IMAGE_ASPECT_COLOR_BIT );
 
 	// 64-byte dummy reservoir SSBO used when ReSTIR-DI is inactive (saves 84-190 MiB in Hybrid mode)
 	if ( ok ) {
@@ -969,6 +1009,17 @@ VkPipeline VK_RayTracing_ShadowInteractionPipeline( bool transparent ) {
 // RT G-Buffer Rasterization Pass (used by Hybrid RTR/RTAO & Path Tracing)
 // ---------------------------------------------------------------------------
 
+bool VK_RayTracing_MaterialIsSky( const idMaterial *material ) {
+	if ( material == NULL ) {
+		return false;
+	}
+	if ( material->TestMaterialFlag( MF_SKY ) ) {
+		return true;
+	}
+	const texgen_t texgen = material->Texgen();
+	return texgen == TG_SKYBOX_CUBE || texgen == TG_WOBBLESKY_CUBE;
+}
+
 bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	if ( !vkRTPass.initialized || vkRTPass.gbufPipeline == VK_NULL_HANDLE || viewDef == NULL ) {
 		return false;
@@ -986,13 +1037,9 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 	const int slot = VK_Exec_ActiveFrameSlot();
 	const int curH = vkRTPass.historyIdx;
 
+	VK_RT_InitDummyImages( cmd );
 	{
 		vkRTBarrierBatch_t batch;
-		if ( vkRTPass.dummyRead.layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.dummyRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( vkRTPass.dummyStorage, VK_IMAGE_LAYOUT_GENERAL );
-			batch.Add( vkRTPass.dummyAccum, VK_IMAGE_LAYOUT_GENERAL );
-		}
 		batch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		batch.Add( vkRTPass.gNormalRough[ curH ], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		batch.Add( vkRTPass.gEmissiveFlags, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
@@ -1069,7 +1116,7 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
 			if ( ds == NULL || ds->geo == NULL || ds->space == NULL || ds->material == NULL ) continue;
 			const idMaterial *mat = ds->material;
-			if ( !mat->IsDrawn() || mat->IsPortalSky() || mat->TestMaterialFlag( MF_SKY ) || mat->GetSort() >= SS_MEDIUM ) continue;
+			if ( !mat->IsDrawn() || mat->IsPortalSky() || mat->GetSort() >= SS_MEDIUM ) continue;
 			if ( mat->GetSort() == SS_DECAL || mat->Coverage() == MC_TRANSLUCENT ) {
 				// Translucent decals/smoke/glass composite via raster pass 1 cleanly;
 				// keep G-buffer strictly for opaque & perforated geometry so translucent
@@ -1112,6 +1159,10 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 			if ( isGlass ) { matFlags |= RT_MAT_GLASS; roughness = 0.06f; }
 			else if ( isWater ) { matFlags |= RT_MAT_WATER; roughness = 0.05f; }
 			else if ( isMetal ) { roughness = 0.34f; metallic = 0.65f; }
+			// A sky is backdrop: rt_gbuffer.frag writes it as no surface (zero normal),
+			// while its depth still hides what lies behind it, as the raster depth fill
+			// does. The raster draws the sky itself.
+			if ( VK_RayTracing_MaterialIsSky( mat ) ) { matFlags |= RT_MAT_SKY; }
 
 			vkRTGBufUbo_t ubo;
 			memset( &ubo, 0, sizeof( ubo ) );
@@ -1752,13 +1803,9 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		&& VK_RT_EnsureLazyImage( vkRTPass.rawIndirect, VK_FORMAT_R16G16B16A16_SFLOAT );
 
 	// Ensure dummy, previous-frame, and primary-rays-skipped G-buffer images have valid layouts
+	VK_RT_InitDummyImages( cmd );
 	{
 		vkRTBarrierBatch_t batch;
-		if ( vkRTPass.dummyRead.layout == VK_IMAGE_LAYOUT_UNDEFINED ) {
-			batch.Add( vkRTPass.dummyRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-			batch.Add( vkRTPass.dummyStorage, VK_IMAGE_LAYOUT_GENERAL );
-			batch.Add( vkRTPass.dummyAccum, VK_IMAGE_LAYOUT_GENERAL );
-		}
 		if ( primaryRays ) {
 			batch.Add( vkRTPass.gAlbedoMetal, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 			batch.Add( vkRTPass.gNormalRough[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
@@ -1902,9 +1949,11 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		};
 		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
 		const bool linearOut = VK_HDRScene_LinearActive();
+		// pc1.x tells the composite whether sceneColorView holds a captured portal
+		// sky; without one, pixels with no surface take the classic black clear.
 		vkRTPassPush_t push = {
 			{ 2u, w, h, static_cast<uint32_t>( Max( 0, debugMode ) ) },
-			{ 0.0f, 0.0f, 1.0f, linearOut ? 1.0f : 0.0f }
+			{ capturePortalSky ? 1.0f : 0.0f, 0.0f, 1.0f, linearOut ? 1.0f : 0.0f }
 		};
 		VK_RT_Dispatch( cmd, slot, vkRTPass.compositePipe, ps, push, w, h );
 	}

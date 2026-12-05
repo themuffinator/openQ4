@@ -18908,6 +18908,8 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					// In Path Traced mode, opaque emissive/ambient surfaces were already
 					// composited by the path tracer. Retain only decals, in-world GUIs,
 					// and skybox brushes during pre-fog pass 0 to prevent double-counting.
+					// Skies include the cube-texgen skies stock maps use without the
+					// `sky` keyword; the G-buffer leaves them as background.
 					// A classic receiver of a linear HDR view also draws its prepared
 					// baked light-grid diffuse, and nothing else: the display-referred
 					// frame adds the same grid in VK_SceneEffects_DrawPathTracedPreFog
@@ -18916,7 +18918,7 @@ void VK_GuiExecutor_Draw3DView( const viewDef_t *viewDef ) {
 					if ( rtPathTracedOwned && pass == 0
 							&& !isDecal
 							&& ( drawSurf->space == NULL || !drawSurf->space->surfaceGuiSpace )
-							&& !shader->TestMaterialFlag( MF_SKY ) ) {
+							&& !VK_RayTracing_MaterialIsSky( shader ) ) {
 						if ( shader->HasPBR() || shader->Coverage() == MC_TRANSLUCENT
 								|| !VK_PBR_BakedSurfaceOwned( viewDef, drawSurf ) ) {
 							continue;

@@ -46,6 +46,9 @@ layout(location = 1) out vec4 outNormalRough;
 layout(location = 2) out vec4 outEmissiveFlags;
 layout(location = 3) out vec4 outGeoNormalPos;
 
+// rt_common.glsl RT_MAT_SKY: a sky the raster draws over the composite.
+const uint RT_GBUF_MAT_SKY = 1u << 5u;
+
 vec3 SafeNorm(vec3 v) {
     float l2 = dot(v, v);
     return l2 > 1e-10 ? v * inversesqrt(l2) : vec3(0.0, 0.0, 1.0);
@@ -55,6 +58,17 @@ void main() {
     vec4 diffTex = texture(diffuseMap, vDiffuseUV);
     if (pc.a.z >= 0.0 && diffTex.a < pc.a.z) {
         discard;
+    }
+
+    // A sky writes the cleared "no surface" values (every RT pass reads a zero
+    // normal as background) and keeps only its depth, which hides what lies
+    // behind it as the raster depth fill does.
+    if ((uint(max(pc.b.z, 0.0)) & RT_GBUF_MAT_SKY) != 0u) {
+        outAlbedoMetal = vec4(0.0);
+        outNormalRough = vec4(0.0);
+        outEmissiveFlags = vec4(0.0);
+        outGeoNormalPos = vec4(0.0);
+        return;
     }
 
     vec3 albedo = pow(max(diffTex.rgb * pc.c.rgb * vVertexColor, vec3(0.0)), vec3(2.2));

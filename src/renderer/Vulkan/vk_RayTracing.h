@@ -169,6 +169,9 @@ void	VK_RayTracing_PublishAvailabilityCVars( void );
 
 // Per-view scene, BLAS/TLAS, G-buffer, and passes
 void	VK_RayTracing_MarkPortalSkyDrawn( void );
+// A sky the raster draws over the RT composite: the `sky` keyword, or the
+// skybox and wobblesky cube texgens that stock Quake 4 skies use without it.
+bool	VK_RayTracing_MaterialIsSky( const class idMaterial *material );
 bool	VK_RayTracing_PrepareView( const struct viewDef_s *viewDef );
 bool	VK_RayTracing_ViewReady( const struct viewDef_s *viewDef );
 

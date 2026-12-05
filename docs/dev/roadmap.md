@@ -103,7 +103,7 @@ Checkpoints, acceptance and evidence: [roadmap/vulkan.md](roadmap/vulkan.md).
 
 ## Vulkan ray tracing
 
-Implemented opt-in as **Experimental** (`r_rayTracing 0` default keeps the unchanged Vulkan path); RT-01 through RT-06 are closed and qualified on Windows x64 (RTX 4060 + Intel Iris Xe fallback). Open: Linux x64, second-vendor RT hardware, Awakening `q4xbase` maps, full-map Rule 6 sweep and a Path Traced sky fault under RT-07.
+Implemented opt-in as **Experimental** (`r_rayTracing 0` default keeps the unchanged Vulkan path); RT-01 through RT-06 are closed and qualified on Windows x64 (RTX 4060 + Intel Iris Xe fallback). Open under RT-07: Linux x64, second-vendor RT hardware, Awakening `q4xbase` maps and the full-map Rule 6 sweep.
 
 - **RT-07** Availability. *P2, partial.*
 

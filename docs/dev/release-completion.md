@@ -48,6 +48,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   and a 28-view single-player sweep in
   [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §6.4 and its evidence.
 
+## Path Traced skies (RT-07), 5 December 2026
+
+- **Path Traced draws the sky.** On maps with a stock cube-map sky, the
+  experimental Path Traced mode showed a flat dark grey dome where raster
+  shows the sky. Where a view had no surface and no portal sky, it could
+  show stray colour, such as a solid green patch. Path Traced now draws
+  these skies as raster does and shows black wherever raster shows nothing.
+  Portal skies are unchanged, and Hybrid stays within launch variance.
+- Evidence: locked-view Rule 6 checks (1280×720, against classic in the same
+  launch): a `recomp` sky view `-2.647 → +0.205 EV`, with 99.94% of its sky
+  pixels matching classic exactly; `mcc_landing` and `airdefense1` views
+  unchanged within launch variance; no validation errors with
+  `r_vkValidation 1`. Details in
+  [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2; the sky rule is §6.1
+  item 5.
+
 ## Smarter, cheaper multiplayer bots, 5 December 2026
 
 - **Bots aim and dodge better.** Rockets and the Dark Matter Gun lead a moving
