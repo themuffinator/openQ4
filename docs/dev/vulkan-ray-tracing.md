@@ -525,8 +525,9 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   errors. The single-player reference views are unchanged by construction, as
   none has an ambient light or a grid: `mcc_landing` `-0.222 EV`, `hangar1`
   `-0.023 EV`, `hub1` `+0.302 EV`, and the grid map `airdefense2` `-0.012 EV`
-  at their start views; `airdefense1` (`+1.241 EV`) and `storage2`
-  (`+1.749 EV`) remain outliers for another cause. The residual on `q4dm2`
+  at their start views. The `airdefense1` (`+1.241 EV`) and `storage2`
+  (`+1.749 EV`) readings were not regressions since RT-04 (see "Start-view
+  drift" below). The residual on `q4dm2`
   comes from adding light in linear space, while classic adds each light's
   display-referred contribution, which matters most where a map-wide fill
   overlaps direct light. The laboratory linear HDR scene declines every stock
@@ -595,7 +596,61 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   `+0.173 EV` there). That slow launch froze a darker classic frame at the
   `airdefense1` start view, where Mode `2` read `+0.957 EV`: across three
   launches, classic's mean log2 luminance at that view spans 1.2 EV and
-  Mode `2`'s 0.6 EV.
+  Mode `2`'s 0.6 EV. The cause is the map's scripted big gun (next item).
+- **Start-view drift on `airdefense1` and `storage2` (5 December 2026,
+  RT-07):** Mode `2` at the `airdefense1` start view read `+0.294 EV` in
+  the RT-04 evidence and `+1.241 EV` on 5 December. `storage2` read
+  `+2.151 EV`, then `+1.749 EV`. Neither is a code change.
+
+  The `airdefense1` start view is lit by the map script's big gun.
+  `maintainBigGun` (`scripts/maps/airdefense1.script`) sets global shader
+  parm 1 to the current time every 7–9 s (`sys.wait(7 + sys.random(2))`) and
+  clears it 4 s later. Every `lights/airdefense_cannon_flash` light reads
+  `airdefense_global_cannon[(time - global1) * 0.25]` from it. The
+  harnesses freeze time 800 ms of wall-clock time after the first draw, so
+  each launch freezes a different game time, walker pose and gun state.
+  Classic's mean log2 luminance at the view ranges from `-8.0` (gun idle)
+  to `-6.2` (flash peak). Mode `2` lifts the near-black wall below the
+  walker with bounce light, so its lead over classic is largest when the
+  gun is idle.
+
+  Pinned protocol: `+set com_fixedTic 1` and
+  `+set g_autoExecAfterMapLoadDelayMs 0` on the command line, then
+  `wait 48; g_stopTime 1` (the same game time and walker pose every
+  launch). Then `script sys.setShaderParm(1, 0);` for the gun idle, or
+  `script sys.setShaderParm(1, sys.getTime() - 0.4);` for the flash peak,
+  with Mode `0` → `2` → `0` captured in one launch (the second Mode `0`
+  shot repeats the first exactly). Mode `2` against classic at 1280×720,
+  `r_hdrToneMap 0`, one value per launch:
+
+  | Build | Gun idle | Flash peak |
+  | --- | --- | --- |
+  | `bb84aecdd` (RT-04 evidence, 3 December) | `+1.270`, `+1.331`, `+1.394 EV` | `+0.391`, `+0.409 EV` |
+  | `8031c2d1c` (5 December, before the optimisation rounds) | `+1.168`, `+1.190`, `+1.320 EV` | — |
+  | `5957dbac4` (5 December) | `+1.213`, `+1.252`, `+1.355 EV` | `+0.374`, `+0.378 EV` |
+  | `32cc54021` (sky fix) | `+1.237`, `+1.285 EV` | `+0.375 EV` |
+
+  Classic repeats within `0.18 EV` in each state. RT-04's `+0.294 EV` caught
+  the gun firing, and the 5 December `+1.241 EV` caught it idle. With the
+  gun idle, the view is outside Rule 6 on every build since RT-04. That is
+  Mode `2`'s known lift of near-black regions, not a broken calibration. The
+  light-culling change in `25773cb0f` admits one more off-screen light (40
+  against 41–42) without moving the result.
+
+  `storage2` start view on `5957dbac4` and `32cc54021`: `+2.114 EV` twice
+  with the RT-04 harness protocol (separate launch per mode, 35 frames), and
+  `+2.07` to `+2.09 EV` in five pinned paired launches, including
+  Mode `0` → `1` → `2` and the Ultra preset. That matches RT-04's
+  `+2.151 EV`. The sweep's `+1.749 EV` did not reproduce under the Rule 6
+  protocol.
+
+  Measurement notes: unpinned, the `airdefense1` start view ranged from
+  `+0.47` to `+0.94 EV` in paired launches on one build, and from `-0.02`
+  to `+1.10 EV` with a separate launch per mode, which compares different
+  scenes. Freezing time from the command line freezes an empty scene, where
+  the then-uncleared placeholder read `+5.15 EV` in one launch. A client
+  started by another session holds the single-instance lock and makes a
+  launch exit without a log; `win_allowMultipleInstances 1` avoids it.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).
