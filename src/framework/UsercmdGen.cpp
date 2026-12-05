@@ -38,6 +38,8 @@ If you have questions concerning this license or the applicable additional terms
 #include "VRSystemLocal.h"
 #include "../idlib/NumericString.h"
 #include "../ui/RetainedUI.h"
+#include <atomic>
+#include <thread>
 #ifdef __ANDROID__
 #include "../sys/android/android_public.h"
 #include "TouchInput.h"
@@ -536,6 +538,16 @@ private:
 	int				scoreboardStickDirection;			// the right stick's scroll of the held scoreboard
 	int				scoreboardStickRepeat;				// when the held stick scrolls again
 	openq4::TurnBoostState	turnBoost;					// how long the look stick has been held hard over (PAD-02)
+	std::thread::id	mainThreadId;
+	std::atomic<int>	pendingRadialStickActive{ -1 };
+	std::atomic<bool>	pendingRadialCancel{ false };
+	std::atomic<int>	pendingScoreboardScrollRows{ 0 };
+	std::atomic<bool>	cachedJoystickInvertLook{ false };
+
+	bool			IsMainThread( void ) const {
+		return mainThreadId == std::thread::id() || std::this_thread::get_id() == mainThreadId;
+	}
+	void			FlushMainThreadEffects( void );
 
 	static idCVar	in_yawSpeed;
 	static idCVar	in_pitchSpeed;
@@ -1032,7 +1044,7 @@ void idUsercmdGenLocal::UpdateMouseAccelDebugLog( void ) {
 		return;
 	}
 
-	if ( fileSystem == NULL || !fileSystem->IsInitialized() ) {
+	if ( !IsMainThread() || fileSystem == NULL || !fileSystem->IsInitialized() ) {
 		return;
 	}
 
@@ -1048,7 +1060,7 @@ idUsercmdGenLocal::WriteMouseAccelDebugLog
 =================
 */
 void idUsercmdGenLocal::WriteMouseAccelDebugLog( float mx, float my, float rate, float power ) {
-	if ( mouseAccelDebugLog == NULL ) {
+	if ( !IsMainThread() || mouseAccelDebugLog == NULL ) {
 		return;
 	}
 
@@ -1313,7 +1325,12 @@ void idUsercmdGenLocal::JoystickMove( void ) {
 	const bool hasDedicatedLookAxis = joystickAxis[AXIS_ROLL] != 0;
 	const int moveAxisX = joystickAxis[AXIS_YAW];
 	const int moveAxisY = joystickAxis[AXIS_PITCH];
-	cvarSystem->SetCVarBool( "ui_radialStickActive", idKeyInput::LastInputWasController() );
+	const bool controllerActive = idKeyInput::LastInputWasController();
+	if ( IsMainThread() ) {
+		ui_radialStickActive.SetBool( controllerActive );
+	} else {
+		pendingRadialStickActive.store( controllerActive ? 1 : 0, std::memory_order_relaxed );
+	}
 
 	// openQ4: while the held scoreboard scrolls (ui-visual-design.md 14.14),
 	// the right stick scrolls it a row on each push past half its travel, then
@@ -1322,7 +1339,10 @@ void idUsercmdGenLocal::JoystickMove( void ) {
 	if ( hasDedicatedLookAxis && ScoreboardScrolls() ) {
 		// the platform layer already applied the inversion to a dedicated look axis
 		const float lookAxisY = joystickAxis[AXIS_FORWARD] * JOYSTICK_AXIS_LOOK_SCALE;
-		const float stickY = cvarSystem->GetCVarBool( "in_joystickInvertLook" ) ? -lookAxisY : lookAxisY;
+		const bool invertLook = IsMainThread()
+			? cvarSystem->GetCVarBool( "in_joystickInvertLook" )
+			: cachedJoystickInvertLook.load( std::memory_order_relaxed );
+		const float stickY = invertLook ? -lookAxisY : lookAxisY;
 		const int direction = stickY > 0.5f ? 1 : ( stickY < -0.5f ? -1 : 0 );
 		const int now = Sys_Milliseconds();
 		if ( direction == 0 ) {
@@ -1640,11 +1660,35 @@ idUsercmdGenLocal::Init
 static void Usercmd_TouchTap_f( const idCmdArgs &args );
 
 void idUsercmdGenLocal::Init( void ) {
+	mainThreadId = std::this_thread::get_id();
 	MigrateLegacyRunDefaults();
 	toggled_run.on = in_alwaysRun.GetBool();
+	if ( cvarSystem != NULL ) {
+		cachedJoystickInvertLook.store( cvarSystem->GetCVarBool( "in_joystickInvertLook" ), std::memory_order_relaxed );
+	}
 	cmdSystem->AddCommand( "touchTap", Usercmd_TouchTap_f, CMD_FL_SYSTEM,
 		"publishes a screen tap at -1..1 coordinates, as a finger on the free area does: touchTap <x> <y>" );
 	initialized = true;
+}
+
+void idUsercmdGenLocal::FlushMainThreadEffects( void ) {
+	if ( !IsMainThread() ) {
+		return;
+	}
+	if ( cvarSystem != NULL ) {
+		cachedJoystickInvertLook.store( cvarSystem->GetCVarBool( "in_joystickInvertLook" ), std::memory_order_relaxed );
+	}
+	const int stickActive = pendingRadialStickActive.exchange( -1, std::memory_order_relaxed );
+	if ( stickActive >= 0 ) {
+		ui_radialStickActive.SetBool( stickActive != 0 );
+	}
+	if ( pendingRadialCancel.exchange( false, std::memory_order_relaxed ) ) {
+		ui_radialCancel.SetBool( true );
+	}
+	const int scrollRows = pendingScoreboardScrollRows.exchange( 0, std::memory_order_relaxed );
+	if ( scrollRows != 0 && cmdSystem != NULL ) {
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "scoreboardScroll %d\n", scrollRows ) );
+	}
 }
 
 /*
@@ -1725,6 +1769,7 @@ Returns a buffered usercmd
 ================
 */
 usercmd_t idUsercmdGenLocal::TicCmd( int ticNumber ) {
+	FlushMainThreadEffects();
 
 	// the packetClient code can legally ask for com_ticNumber+1, because
 	// it is in the async code and com_ticNumber hasn't been updated yet,
@@ -1773,10 +1818,14 @@ void idUsercmdGenLocal::Key( int keyNum, bool down ) {
 	// matching release too, so an east-button crouch binding cannot leak out
 	// when the selector closes on this press. An already-held binding still
 	// receives its release; a duplicate press must not steal that release.
-	const int radialOwner = cvarSystem->GetCVarInteger( "ui_radialOwner" );
+	const int radialOwner = ui_radialOwner.GetInteger();
 	if ( down && keyNum == K_JOY4 && radialOwner != 0 ) {
 		retainedKeyBlocked[keyNum] = true;
-		cvarSystem->SetCVarBool( "ui_radialCancel", true );
+		if ( IsMainThread() ) {
+			ui_radialCancel.SetBool( true );
+		} else {
+			pendingRadialCancel.store( true, std::memory_order_relaxed );
+		}
 		return;
 	}
 	keyState[ keyNum ] = down;
@@ -1792,7 +1841,11 @@ void idUsercmdGenLocal::Key( int keyNum, bool down ) {
 	if ( down && ( ( radialOwner == 1 && action == UB_WEAPONWHEEL ) || ( radialOwner == 2 && action == UB_QUICKCHAT ) ) ) {
 		keyState[keyNum] = false;
 		retainedKeyBlocked[keyNum] = true;
-		cvarSystem->SetCVarBool( "ui_radialCancel", true );
+		if ( IsMainThread() ) {
+			ui_radialCancel.SetBool( true );
+		} else {
+			pendingRadialCancel.store( true, std::memory_order_relaxed );
+		}
 		return;
 	}
 
@@ -1857,7 +1910,11 @@ idUsercmdGenLocal::ScrollScoreboard
 ===================
 */
 void idUsercmdGenLocal::ScrollScoreboard( int rows ) {
-	cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "scoreboardScroll %d\n", rows ) );
+	if ( IsMainThread() ) {
+		cmdSystem->BufferCommandText( CMD_EXEC_APPEND, va( "scoreboardScroll %d\n", rows ) );
+	} else {
+		pendingScoreboardScrollRows.fetch_add( rows, std::memory_order_relaxed );
+	}
 }
 
 /*
@@ -2420,6 +2477,7 @@ idUsercmdGenLocal::GetDirectUsercmd
 ================
 */
 usercmd_t idUsercmdGenLocal::GetDirectUsercmd( void ) {
+	FlushMainThreadEffects();
 
 	// initialize current usercmd
 	InitCurrent();

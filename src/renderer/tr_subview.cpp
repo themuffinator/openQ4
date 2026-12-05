@@ -649,13 +649,20 @@ bool	R_GenerateSurfaceSubview( drawSurf_t *drawSurf ) {
 	}
 
 	// crop the scissor bounds based on the precise cull
+	if ( ndcBounds[0][0] > 1.0f || ndcBounds[1][0] < -1.0f || ndcBounds[0][1] > 1.0f || ndcBounds[1][1] < -1.0f ) {
+		return false;
+	}
 	idScreenRect	scissor;
 
 	idScreenRect	*v = &tr.viewDef->viewport;
-	scissor.x1 = v->x1 + (int)( (v->x2 - v->x1 + 1 ) * 0.5f * ( ndcBounds[0][0] + 1.0f ));
-	scissor.y1 = v->y1 + (int)( (v->y2 - v->y1 + 1 ) * 0.5f * ( ndcBounds[0][1] + 1.0f ));
-	scissor.x2 = v->x1 + (int)( (v->x2 - v->x1 + 1 ) * 0.5f * ( ndcBounds[1][0] + 1.0f ));
-	scissor.y2 = v->y1 + (int)( (v->y2 - v->y1 + 1 ) * 0.5f * ( ndcBounds[1][1] + 1.0f ));
+	const float ndcMinX = idMath::ClampFloat( -1.0f, 1.0f, ndcBounds[0][0] );
+	const float ndcMinY = idMath::ClampFloat( -1.0f, 1.0f, ndcBounds[0][1] );
+	const float ndcMaxX = idMath::ClampFloat( -1.0f, 1.0f, ndcBounds[1][0] );
+	const float ndcMaxY = idMath::ClampFloat( -1.0f, 1.0f, ndcBounds[1][1] );
+	scissor.x1 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, v->x1 + (int)( (v->x2 - v->x1 + 1 ) * 0.5f * ( ndcMinX + 1.0f ) ) ) );
+	scissor.y1 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, v->y1 + (int)( (v->y2 - v->y1 + 1 ) * 0.5f * ( ndcMinY + 1.0f ) ) ) );
+	scissor.x2 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, v->x1 + (int)( (v->x2 - v->x1 + 1 ) * 0.5f * ( ndcMaxX + 1.0f ) ) ) );
+	scissor.y2 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, v->y1 + (int)( (v->y2 - v->y1 + 1 ) * 0.5f * ( ndcMaxY + 1.0f ) ) ) );
 
 	// nudge a bit for safety
 	scissor.Expand();

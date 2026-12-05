@@ -1205,6 +1205,19 @@ void idSoundWorldLocal::ResolveOrigin( const int stackDepth, const soundPortalTr
 		return;
 	}
 
+	// Triangle-inequality branch-and-bound: when closed-door penalties are
+	// non-negative, any remaining path to the listener adds at least the
+	// straight-line distance from soundOrigin to listener.pos (scaled slightly
+	// below 1.0 to cover LengthFast's reciprocal-sqrt approximation error).
+	if( s_doorDistanceAdd.GetFloat() >= 0.0f )
+	{
+		const float minRemaining = ( soundOrigin - listener.pos ).LengthFast() * 0.999f;
+		if( dist + minRemaining >= def->spatializedDistance )
+		{
+			return;
+		}
+	}
+
 	soundPortalTrace_t newStack;
 	newStack.portalArea = soundArea;
 	newStack.prevStack = prevStack;

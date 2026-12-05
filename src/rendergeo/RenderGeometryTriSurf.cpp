@@ -1797,124 +1797,119 @@ R_BuildDominantTris
 Find the largest triangle that uses each vertex
 ===================
 */
-typedef struct {
-	int		vertexNum;
-	int		faceNum;
-} indexSort_t;
-
-static int IndexSort( const void *a, const void *b ) {
-	if ( ((indexSort_t *)a)->vertexNum < ((indexSort_t *)b)->vertexNum ) {
-		return -1;
-	}
-	if ( ((indexSort_t *)a)->vertexNum > ((indexSort_t *)b)->vertexNum ) {
-		return 1;
-	}
-	return 0;
-}
-
 void R_BuildDominantTris( srfTriangles_t *tri ) {
-	int i, j;
 	dominantTri_t *dt;
-	indexSort_t *ind = (indexSort_t *)R_StaticAlloc( tri->numIndexes * sizeof( *ind ) );
-
-	for ( i = 0; i < tri->numIndexes; i++ ) {
-		ind[i].vertexNum = tri->indexes[i];
-		ind[i].faceNum = i / 3;
-	}
-	if ( tri->numIndexes > 1 ) {
-		qsort( ind, tri->numIndexes, sizeof( *ind ), IndexSort );
-	}
 
 	tri->dominantTris = dt = triDominantTrisAllocator.Alloc( tri->numVerts );
-	if ( tri->numVerts > 0 ) {
-		memset( dt, 0, tri->numVerts * sizeof( dt[0] ) );
+	if ( tri->numVerts <= 0 ) {
+		return;
+	}
+	memset( dt, 0, tri->numVerts * sizeof( dt[0] ) );
+	if ( tri->numIndexes < 3 ) {
+		return;
 	}
 
-	for ( i = 0; i < tri->numIndexes; i += j ) {
-		float	maxArea = 0;
-		int		vertNum = ind[i].vertexNum;
-		for ( j = 0; i + j < tri->numIndexes && ind[i+j].vertexNum == vertNum; j++ ) {
-			float		d0[5], d1[5];
-			idDrawVert	*a, *b, *c;
-			idVec3		normal, tangent, bitangent;
+	// Track the maximum triangle area seen for each vertex in a single O(M + V) pass
+	// without heap-allocating or qsorting an indexSort_t array.
+	OPENQ4_ALLOC16_SCRATCH( float, maxArea, tri->numVerts );
+	for ( int i = 0; i < tri->numVerts; i++ ) {
+		maxArea[i] = -1.0f;
+	}
 
-			int	i1 = tri->indexes[ind[i+j].faceNum * 3 + 0];
-			int	i2 = tri->indexes[ind[i+j].faceNum * 3 + 1];
-			int	i3 = tri->indexes[ind[i+j].faceNum * 3 + 2];
-			
-			a = tri->verts + i1;
-			b = tri->verts + i2;
-			c = tri->verts + i3;
+	const int numIndexes = tri->numIndexes - ( tri->numIndexes % 3 );
+	for ( int idx = 0; idx < numIndexes; idx += 3 ) {
+		const int i1 = tri->indexes[idx + 0];
+		const int i2 = tri->indexes[idx + 1];
+		const int i3 = tri->indexes[idx + 2];
 
-			d0[0] = b->xyz[0] - a->xyz[0];
-			d0[1] = b->xyz[1] - a->xyz[1];
-			d0[2] = b->xyz[2] - a->xyz[2];
-			d0[3] = b->st[0] - a->st[0];
-			d0[4] = b->st[1] - a->st[1];
+		const idDrawVert *a = tri->verts + i1;
+		const idDrawVert *b = tri->verts + i2;
+		const idDrawVert *c = tri->verts + i3;
 
-			d1[0] = c->xyz[0] - a->xyz[0];
-			d1[1] = c->xyz[1] - a->xyz[1];
-			d1[2] = c->xyz[2] - a->xyz[2];
-			d1[3] = c->st[0] - a->st[0];
-			d1[4] = c->st[1] - a->st[1];
+		const float d0x = b->xyz[0] - a->xyz[0];
+		const float d0y = b->xyz[1] - a->xyz[1];
+		const float d0z = b->xyz[2] - a->xyz[2];
+		const float d1x = c->xyz[0] - a->xyz[0];
+		const float d1y = c->xyz[1] - a->xyz[1];
+		const float d1z = c->xyz[2] - a->xyz[2];
 
-			normal[0] = ( d1[1] * d0[2] - d1[2] * d0[1] );
-			normal[1] = ( d1[2] * d0[0] - d1[0] * d0[2] );
-			normal[2] = ( d1[0] * d0[1] - d1[1] * d0[0] );
+		idVec3 normal;
+		normal[0] = ( d1y * d0z - d1z * d0y );
+		normal[1] = ( d1z * d0x - d1x * d0z );
+		normal[2] = ( d1x * d0y - d1y * d0x );
 
-			float area = normal.Length();
+		const float area = normal.Length();
+		const bool beat1 = ( area >= maxArea[i1] );
+		const bool beat2 = ( area >= maxArea[i2] );
+		const bool beat3 = ( area >= maxArea[i3] );
+		if ( !beat1 && !beat2 && !beat3 ) {
+			continue;
+		}
 
-			// if this is smaller than what we already have, skip it
-			if ( area < maxArea ) {
-				continue;
-			}
-			maxArea = area;
+		// Compute the per-triangle normalization scales once and share across winning vertices.
+		const float d0s = b->st[0] - a->st[0];
+		const float d0t = b->st[1] - a->st[1];
+		const float d1s = c->st[0] - a->st[0];
+		const float d1t = c->st[1] - a->st[1];
 
-			if ( i1 == vertNum ) {
-				dt[vertNum].v2 = i2;
-				dt[vertNum].v3 = i3;
-			} else if ( i2 == vertNum ) {
-				dt[vertNum].v2 = i3;
-				dt[vertNum].v3 = i1;
-			} else {
-				dt[vertNum].v2 = i1;
-				dt[vertNum].v3 = i2;
-			}
+		float normLen = area;
+		if ( normLen < 0.001f ) {
+			normLen = 0.001f;
+		}
+		const float normScale = 1.0f / normLen;
 
-			float	len = area;
-			if ( len < 0.001f ) {
-				len = 0.001f;
-			}
-			dt[vertNum].normalizationScale[2] = 1.0f / len;		// normal
+		const float texArea = d0s * d1t - d0t * d1s;
+		const float texSign = ( texArea > 0.0f ) ? 1.0f : -1.0f;
 
-			// texture area
-			area = d0[3] * d1[4] - d0[4] * d1[3];
+		idVec3 tangent;
+		tangent[0] = ( d0x * d1t - d0t * d1x );
+		tangent[1] = ( d0y * d1t - d0t * d1y );
+		tangent[2] = ( d0z * d1t - d0t * d1z );
+		float tanLen = tangent.Length();
+		if ( tanLen < 0.001f ) {
+			tanLen = 0.001f;
+		}
+		const float tanScale = texSign / tanLen;
 
-			tangent[0] = ( d0[0] * d1[4] - d0[4] * d1[0] );
-			tangent[1] = ( d0[1] * d1[4] - d0[4] * d1[1] );
-			tangent[2] = ( d0[2] * d1[4] - d0[4] * d1[2] );
-			len = tangent.Length();
-			if ( len < 0.001f ) {
-				len = 0.001f;
-			}
-			dt[vertNum].normalizationScale[0] = ( area > 0 ? 1 : -1 ) / len;	// tangents[0]
-	        
-			bitangent[0] = ( d0[3] * d1[0] - d0[0] * d1[3] );
-			bitangent[1] = ( d0[3] * d1[1] - d0[1] * d1[3] );
-			bitangent[2] = ( d0[3] * d1[2] - d0[2] * d1[3] );
-			len = bitangent.Length();
-			if ( len < 0.001f ) {
-				len = 0.001f;
-			}
+		idVec3 bitangent;
+		bitangent[0] = ( d0s * d1x - d0x * d1s );
+		bitangent[1] = ( d0s * d1y - d0y * d1s );
+		bitangent[2] = ( d0s * d1z - d0z * d1s );
+		float bitanLen = bitangent.Length();
+		if ( bitanLen < 0.001f ) {
+			bitanLen = 0.001f;
+		}
 #ifdef DERIVE_UNSMOOTHED_BITANGENT
-			dt[vertNum].normalizationScale[1] = ( area > 0 ? 1 : -1 );
+		const float bitanScale = texSign;
 #else
-			dt[vertNum].normalizationScale[1] = ( area > 0 ? 1 : -1 ) / len;	// tangents[1]
+		const float bitanScale = texSign / bitanLen;
 #endif
+
+		if ( beat1 ) {
+			maxArea[i1] = area;
+			dt[i1].v2 = i2;
+			dt[i1].v3 = i3;
+			dt[i1].normalizationScale[0] = tanScale;
+			dt[i1].normalizationScale[1] = bitanScale;
+			dt[i1].normalizationScale[2] = normScale;
+		}
+		if ( beat2 ) {
+			maxArea[i2] = area;
+			dt[i2].v2 = i3;
+			dt[i2].v3 = i1;
+			dt[i2].normalizationScale[0] = tanScale;
+			dt[i2].normalizationScale[1] = bitanScale;
+			dt[i2].normalizationScale[2] = normScale;
+		}
+		if ( beat3 ) {
+			maxArea[i3] = area;
+			dt[i3].v2 = i1;
+			dt[i3].v3 = i2;
+			dt[i3].normalizationScale[0] = tanScale;
+			dt[i3].normalizationScale[1] = bitanScale;
+			dt[i3].normalizationScale[2] = normScale;
 		}
 	}
-
-	R_StaticFree( ind );
 }
 
 /*
@@ -2121,14 +2116,14 @@ void R_DeriveTangents( srfTriangles_t *tri, bool allocFacePlanes ) {
 	int *dupVerts = tri->dupVerts;
 	idDrawVert *verts = tri->verts;
 
-	// add the normal of a duplicated vertex to the normal of the first vertex with the same XYZ
+	// add the normal of a duplicated vertex (dupVerts[i*2+0]) to the canonical first vertex (dupVerts[i*2+1])
 	for ( i = 0; i < tri->numDupVerts; i++ ) {
-		verts[dupVerts[i*2+0]].normal += verts[dupVerts[i*2+1]].normal;
+		verts[dupVerts[i*2+1]].normal += verts[dupVerts[i*2+0]].normal;
 	}
 
-	// copy vertex normals to duplicated vertices
+	// copy summed canonical vertex normals back to duplicated vertices
 	for ( i = 0; i < tri->numDupVerts; i++ ) {
-		verts[dupVerts[i*2+1]].normal = verts[dupVerts[i*2+0]].normal;
+		verts[dupVerts[i*2+0]].normal = verts[dupVerts[i*2+1]].normal;
 	}
 
 #endif

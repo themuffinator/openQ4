@@ -752,6 +752,7 @@ void idAsyncClient::DisconnectFromServer( void ) {
 	predictionMargin.Clear();
 	usercmdsSentThisFrame = 0;
 	memset( userCmds, 0, sizeof( userCmds ) );
+	AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
 	backgroundDownload.completed = true;
 	backgroundDownload.url.expectedSize = 0;
 	backgroundDownload.url.url.Clear();
@@ -3406,6 +3407,10 @@ void idAsyncClient::HandleDownloads( void ) {
 					progress_end = 100;
 				}
 				session->DownloadProgressBox( &backgroundDownload, dltitle, progress_start, progress_end );
+				if ( dlList.Num() == 0 ) {
+					AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );
+					return;
+				}
 				if ( backgroundDownload.url.status == DL_DONE ) {				
 					idFile		*saveas;
 					const int	CHUNK_SIZE = 1024 * 1024;

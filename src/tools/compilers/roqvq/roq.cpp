@@ -38,6 +38,8 @@ roq::roq( void )
 	image = 0;
 	quietMode = false;
 	encoder = 0;
+	RoQFile = NULL;
+	paramFile = NULL;
 	previousSize = 0;
 	lastFrame = false;
 	dataStuff=false;
@@ -47,6 +49,7 @@ roq::~roq( void )
 {
 	if (image) delete image;
 	if (encoder) delete encoder;
+	if (paramFile) delete paramFile;
 	return;
 }
 
@@ -520,10 +523,8 @@ void roq::WriteLossless( void ) {
 void roq::InitRoQFile( const char *RoQFilename )
 {
 	word i;
-	static int finit = 0;
 
-	if (!finit) {
-		finit++;
+	if ( !RoQFile ) {
 		common->Printf("initRoQFile: %s\n", RoQFilename);
 		RoQFile = fileSystem->OpenFileWrite( RoQFilename );
 //		chmod(RoQFilename, S_IREAD|S_IWRITE|S_ISUID|S_ISGID|0070|0007 );
@@ -577,8 +578,11 @@ word direct;
 
 void roq::CloseRoQFile( void )
 {
-	common->Printf("closeRoQFile: closing RoQ file\n");
-	fileSystem->CloseFile( RoQFile );
+	if ( RoQFile ) {
+		common->Printf("closeRoQFile: closing RoQ file\n");
+		fileSystem->CloseFile( RoQFile );
+		RoQFile = NULL;
+	}
 }
 
 void roq::WriteHangFrame( void )
@@ -851,5 +855,7 @@ void RoQFileEncode_f( const idCmdArgs &args ) {
 	theRoQ->EncodeStream( args.Argv( 1 ) );
 	int		stopMsec = Sys_Milliseconds();
 	common->Printf( "total encoding time: %i second\n", ( stopMsec - startMsec ) / 1000 );
+	delete theRoQ;
+	theRoQ = NULL;
 
 }

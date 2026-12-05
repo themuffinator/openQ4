@@ -56,7 +56,8 @@ If you have questions concerning this license or the applicable additional terms
 
 #ifdef WIN32
 	#include <windows.h>
-	#include <io.h>	// for _read
+	#include <fcntl.h>
+	#include <io.h>	// for _read, _open_osfhandle
 	#include <direct.h> // for _getcwd
 #else
 	#if !defined( __MACH__ ) && defined( __MWERKS__ )
@@ -2703,7 +2704,7 @@ idFileSystemLocal::BuildOSPath
 ===================
 */
 const char *idFileSystemLocal::BuildOSPath( const char *base, const char *game, const char *relativePath ) {
-	static char OSPath[MAX_STRING_CHARS];
+	thread_local char OSPath[MAX_STRING_CHARS];
 	idStr newPath;
 	bool hasUpperDirectory = false;
 	idStr strBase = base;
@@ -8170,7 +8171,6 @@ idFileSystemLocal::ReadFileFromZip
 */
 idFile_InZip * idFileSystemLocal::ReadFileFromZip( pack_t *pak, fileInPack_t *pakFile, const char *relativePath ) {
 	unz_s *			zfi;
-	FILE *			fp;
 	idFile_InZip *file = new idFile_InZip();
 
 	// open a new file on the pakfile (or take an idle handle of the same pack)
@@ -8182,18 +8182,12 @@ idFile_InZip * idFileSystemLocal::ReadFileFromZip( pack_t *pak, fileInPack_t *pa
 	file->name = relativePath;
 	file->fullPath = pak->pakFilename + "/" + relativePath;
 	zfi = (unz_s *)file->z;
-	// in case the file was new
-	fp = zfi->file;
-	// set the file position in the zip file (also sets the current file info)
-	if ( unzSetCurrentFileInfoPosition( pak->handle, static_cast<unsigned long>( pakFile->pos ) ) != UNZ_OK ) {
+	// Seek directly on the per-reader handle so concurrent readers never mutate pak->handle.
+	if ( unzSetCurrentFileInfoPosition( file->z, static_cast<unsigned long>( pakFile->pos ) ) != UNZ_OK ) {
 		common->Warning( "Could not seek to '%s' in pk4 '%s'", relativePath, pak->pakFilename.c_str() );
 		delete file;
 		return NULL;
 	}
-	// copy the file info into the unzip structure
-	memcpy( zfi, pak->handle, sizeof(unz_s) );
-	// we copy this back into the structure
-	zfi->file = fp;
 	// open the file in the zip
 	if ( unzOpenCurrentFile( file->z ) != UNZ_OK ) {
 		common->Warning( "Could not open '%s' in pk4 '%s'", relativePath, pak->pakFilename.c_str() );
@@ -8960,7 +8954,11 @@ dword BackgroundDownloadThread( void *parms ) {
 
 		if ( bgl->opcode == DLTYPE_FILE ) {
 			// use the low level read function, because fread may allocate memory
-			fread(bgl->file.buffer, bgl->file.length, 1, static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr());
+			FILE *fp = static_cast<idFile_Permanent*>(bgl->f)->GetFilePtr();
+			if ( fp != NULL ) {
+				fseek( fp, bgl->file.position, SEEK_SET );
+				fread( bgl->file.buffer, bgl->file.length, 1, fp );
+			}
 			bgl->completed = true;
 		} else if ( bgl->opcode == DLTYPE_URL ) {
 #if ID_ENABLE_CURL
@@ -9194,7 +9192,7 @@ void idFileSystemLocal::BackgroundDownload( backgroundDownload_t *bgl ) {
 		return;
 	}
 	if ( bgl->opcode == DLTYPE_FILE ) {
-		if ( dynamic_cast<idFile_Permanent *>(bgl->f) ) {
+		if ( backgroundThread.threadHandle && dynamic_cast<idFile_Permanent *>(bgl->f) ) {
 			// add the bgl to the background download list
 			Sys_EnterCriticalSection();
 			bgl->next = backgroundDownloads;
@@ -9202,12 +9200,19 @@ void idFileSystemLocal::BackgroundDownload( backgroundDownload_t *bgl ) {
 			Sys_TriggerEvent();
 			Sys_LeaveCriticalSection();
 		} else {
-			// read zipped file directly
+			// read zipped file or fallback synchronously when background thread is unavailable
 			bgl->f->Seek( bgl->file.position, FS_SEEK_SET );
 			bgl->f->Read( bgl->file.buffer, bgl->file.length );
 			bgl->completed = true;
 		}
 	} else {
+		if ( !backgroundThread.threadHandle ) {
+			bgl->url.status = DL_FAILED;
+			bgl->url.dlstatus = -1;
+			idStr::Copynz( bgl->url.dlerror, "background download thread is not running", sizeof( bgl->url.dlerror ) );
+			bgl->completed = true;
+			return;
+		}
 		Sys_EnterCriticalSection();
 		bgl->next = backgroundDownloads;
 		backgroundDownloads = bgl;
@@ -9585,7 +9590,40 @@ idFileSystemLocal::MakeTemporaryFile
 ===============
 */
 idFile * idFileSystemLocal::MakeTemporaryFile( void ) {
-	FILE *f = tmpfile();
+	FILE *f = NULL;
+#ifdef WIN32
+	// UCRT tmpfile() attempts to create files in the root of the current drive (e.g. C:\),
+	// which fails with EACCES for standard non-elevated Windows users. Create an auto-deleting
+	// temporary file inside the user's temp directory instead.
+	wchar_t tempDir[MAX_PATH] = {};
+	wchar_t tempFile[MAX_PATH] = {};
+	const DWORD dirLen = GetTempPathW( MAX_PATH, tempDir );
+	if ( dirLen > 0 && dirLen < MAX_PATH && GetTempFileNameW( tempDir, L"oq4", 0, tempFile ) != 0 ) {
+		HANDLE hFile = CreateFileW(
+			tempFile,
+			GENERIC_READ | GENERIC_WRITE,
+			0,
+			NULL,
+			CREATE_ALWAYS,
+			FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+			NULL );
+		if ( hFile != INVALID_HANDLE_VALUE ) {
+			const int fd = _open_osfhandle( reinterpret_cast<intptr_t>( hFile ), _O_RDWR | _O_BINARY );
+			if ( fd != -1 ) {
+				f = _fdopen( fd, "w+b" );
+				if ( f == NULL ) {
+					_close( fd );
+				}
+			} else {
+				CloseHandle( hFile );
+			}
+		} else {
+			DeleteFileW( tempFile );
+		}
+	}
+#else
+	f = tmpfile();
+#endif
 	if ( !f ) {
 		common->Warning( "idFileSystem::MakeTemporaryFile failed: %s", strerror( errno ) );
 		return NULL;

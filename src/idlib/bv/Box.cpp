@@ -194,7 +194,7 @@ bool idBox::AddPoint( const idVec3 &v ) {
 
 	axis2[0] = v - center;
 	axis2[0].Normalize();
-	axis2[1] = axis[ Min3Index( axis2[0] * axis[0], axis2[0] * axis[1], axis2[0] * axis[2] ) ];
+	axis2[1] = axis[ Min3Index( idMath::Fabs( axis2[0] * axis[0] ), idMath::Fabs( axis2[0] * axis[1] ), idMath::Fabs( axis2[0] * axis[2] ) ) ];
 	axis2[1] = axis2[1] - ( axis2[1] * axis2[0] ) * axis2[0];
 	axis2[1].Normalize();
 	axis2[2].Cross( axis2[0], axis2[1] );
@@ -271,23 +271,26 @@ bool idBox::AddBox( const idBox &a ) {
 
 	// test axes aligned with the vector between the box centers and one of the box axis
 	dir = a.center - center;
-	dir.Normalize();
-	for ( i = 2; i < 4; i++ ) {
-		ax[i][0] = dir;
-		ax[i][1] = ax[i-2][ Min3Index( dir * ax[i-2][0], dir * ax[i-2][1], dir * ax[i-2][2] ) ];
-		ax[i][1] = ax[i][1] - ( ax[i][1] * dir ) * dir;
-		ax[i][1].Normalize();
-		ax[i][2].Cross( dir, ax[i][1] );
+	int numCandidates = 2;
+	if ( dir.Normalize() > 1e-6f ) {
+		numCandidates = 4;
+		for ( i = 2; i < 4; i++ ) {
+			ax[i][0] = dir;
+			ax[i][1] = ax[i-2][ Min3Index( idMath::Fabs( dir * ax[i-2][0] ), idMath::Fabs( dir * ax[i-2][1] ), idMath::Fabs( dir * ax[i-2][2] ) ) ];
+			ax[i][1] = ax[i][1] - ( ax[i][1] * dir ) * dir;
+			ax[i][1].Normalize();
+			ax[i][2].Cross( dir, ax[i][1] );
 
-		AxisProjection( ax[i], bounds[i] );
-		a.AxisProjection( ax[i], b );
-		bounds[i].AddBounds( b );
+			AxisProjection( ax[i], bounds[i] );
+			a.AxisProjection( ax[i], b );
+			bounds[i].AddBounds( b );
+		}
 	}
 
 	// get the bounds with the smallest volume
 	bestv = idMath::INFINITY;
 	besti = 0;
-	for ( i = 0; i < 4; i++ ) {
+	for ( i = 0; i < numCandidates; i++ ) {
 		v = bounds[i].GetVolume();
 		if ( v < bestv ) {
 			bestv = v;

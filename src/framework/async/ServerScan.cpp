@@ -348,6 +348,8 @@ idServerScan::idServerScan( ) {
 	hoverOverride = -1;
 	tooltipServer = -2;
 	tooltipRevision = -1;
+	m_visibleRevision = -1;
+	lastHoverRow = -2;
 	LocalClear();
 }
 
@@ -371,6 +373,9 @@ void idServerScan::LocalClear( ) {
 	}
 	incoming_useTimeout = false;
 	m_sortedServers.Clear();
+	m_visibleServers.Clear();
+	m_visibleRevision = -1;
+	lastHoverRow = -2;
 	lastResponder.Clear();
 	scanned = -1;
 	SetLoadProgress( "", 0.0f );
@@ -599,6 +604,9 @@ void idServerScan::NetScan( ) {
 
 	idList<networkServer_t>::Clear();
 	m_sortedServers.Clear();
+	m_visibleServers.Clear();
+	m_visibleRevision = -1;
+	lastHoverRow = -2;
 	cur_info = 0;
 	net_info.Clear();
 	if ( listGUI && listGUI->IsConfigured() ) {
@@ -928,8 +936,12 @@ void idServerScan::UpdateBrowserStatus() {
 		return;
 	}
 	int visible = 0;
-	for ( int i = 0; i < Num(); ++i ) {
-		visible += !IsFiltered( (*this)[i] );
+	if ( m_visibleRevision == revision ) {
+		visible = m_visibleServers.Num();
+	} else {
+		for ( int i = 0; i < Num(); ++i ) {
+			visible += !IsFiltered( (*this)[i] );
+		}
 	}
 	idStr status;
 	if ( scan_state == LAN_SCAN ) {
@@ -1069,9 +1081,15 @@ void idServerScan::GUIUpdateHover() {
 		return;
 	}
 	const int row = hoverOverride >= 0 ? hoverOverride : m_pGUI->State().GetInt( va( "%s_hover", listName.c_str() ), "-1" );
-	idList<int> visible;
-	VisibleServers( visible );
-	const int index = row >= 0 && row < visible.Num() ? visible[ row ] : -1;
+	if ( row == lastHoverRow && tooltipServer != -2 && ( tooltipServer < 0 || tooltipRevision == revision ) ) {
+		return;
+	}
+	if ( m_visibleRevision != revision ) {
+		VisibleServers( m_visibleServers );
+		m_visibleRevision = revision;
+	}
+	lastHoverRow = row;
+	const int index = row >= 0 && row < m_visibleServers.Num() ? m_visibleServers[ row ] : -1;
 	if ( index == tooltipServer && ( index < 0 || tooltipRevision == revision ) ) {
 		return;
 	}
@@ -1185,7 +1203,10 @@ idServerScan::ApplyFilter
 */
 void idServerScan::ApplyFilter( ) {
 	++revision;
+	lastHoverRow = -2;
+	m_visibleServers.SetNum( 0, false );
 	if ( !listGUI || !listGUI->IsConfigured() || !m_pGUI ) {
+		m_visibleRevision = -1;
 		return;
 	}
 	const int oldSelection = m_pGUI->State().GetInt( "serverList_sel_0", "-1" ) >= 0 ? listGUI->GetSelection( NULL, 0 ) : -1;
@@ -1196,15 +1217,18 @@ void idServerScan::ApplyFilter( ) {
 	for ( int i = m_sortAscending ? 0 : m_sortedServers.Num() - 1;
 			m_sortAscending ? i < m_sortedServers.Num() : i >= 0;
 			m_sortAscending ? i++ : i-- ) {
-		const networkServer_t &serv = (*this)[ m_sortedServers[ i ] ];
+		const int serverIdx = m_sortedServers[ i ];
+		const networkServer_t &serv = (*this)[ serverIdx ];
 		if ( !IsFiltered( serv ) ) {
-			GUIAdd( m_sortedServers[ i ], serv );
-			if ( m_sortedServers[i] == oldSelection ) {
+			m_visibleServers.Append( serverIdx );
+			GUIAdd( serverIdx, serv );
+			if ( serverIdx == oldSelection ) {
 				newSelection = row;
 			}
 			++row;
 		}
 	}
+	m_visibleRevision = revision;
 	listGUI->SetSelection( newSelection );
 	m_pGUI->SetStateInt( "serverList_selid_0", -1 );
 	listGUI->SetStateChanges( true );

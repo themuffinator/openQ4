@@ -1028,7 +1028,16 @@ void idAsyncNetwork::UpdateUI_f( const idCmdArgs &args ) {
 		common->Warning( "idAsyncNetwork::UpdateUI_f: server is not active\n" );
 		return;
 	}
-	int clientNum = atoi( args.Args( 1 ) );
+	const char *arg = args.Argv( 1 );
+	if ( !idStr::IsNumeric( arg ) ) {
+		common->Warning( "idAsyncNetwork::UpdateUI_f: invalid client number '%s'\n", arg );
+		return;
+	}
+	int clientNum = atoi( arg );
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		common->Warning( "idAsyncNetwork::UpdateUI_f: client number %d out of range\n", clientNum );
+		return;
+	}
 	server.UpdateUI( clientNum );
 }
 

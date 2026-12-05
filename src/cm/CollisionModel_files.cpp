@@ -43,6 +43,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <cstring>
 #include <limits>
 #include <unordered_map>
@@ -691,17 +692,31 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 	} else {
 		model = AllocModel();
 		model->name = fullModelName;
-		StoreModel( model );
 		newModel = true;
 	}
+	// Ensure a newly allocated model is cleaned up rather than leaked or stored half-parsed if src->Error throws,
+	// and an overwritten model still has a valid empty leaf node on failure.
+	struct ScopedParsedModelGuard {
+		idCollisionModelManagerLocal *mgr;
+		idCollisionModelLocal *model;
+		bool isNew;
+		bool committed;
+		~ScopedParsedModelGuard() {
+			if ( !committed && model != NULL ) {
+				if ( isNew ) {
+					mgr->FreeModel( model );
+				} else if ( model->node == NULL ) {
+					mgr->FreeModelMemory( model );
+					model->node = mgr->AllocNode( model, NODE_BLOCK_SIZE_SMALL );
+					model->node->planeType = -1;
+				}
+			}
+		}
+	} modelGuard = { this, model, newModel, false };
 	model->name = fullModelName;
 	model->fileTime = mapFileCRC;
 	model->refCount = 0;
 	
-	if ( newModel && model->name.Cmpn( PROC_CLIPMODEL_STRING_PRFX,
-		 static_cast<int>( sizeof( PROC_CLIPMODEL_STRING_PRFX ) - 1 ) ) == 0 ) {
-		numInlinedProcClipModels++;
-	}
 	model->numPrimitives = 0;
 	if ( !src->ReadToken( &token ) ) {
 		src->Error( "ParseCollisionModel: unexpected end of file after model name" );
@@ -793,6 +808,15 @@ bool idCollisionModelManagerLocal::ParseCollisionModel( Lexer *src, const char *
 						model->numPolygonRefs * sizeof(cm_polygonRef_t) +
 						model->numBrushRefs * sizeof(cm_brushRef_t);
 
+	if ( newModel ) {
+		StoreModel( model );
+		if ( model->name.Cmpn( PROC_CLIPMODEL_STRING_PRFX,
+			 static_cast<int>( sizeof( PROC_CLIPMODEL_STRING_PRFX ) - 1 ) ) == 0 ) {
+			numInlinedProcClipModels++;
+		}
+	}
+	modelGuard.committed = true;
+
 	return true;
 }
 
@@ -804,21 +828,18 @@ idCollisionModelManagerLocal::LoadCollisionModelFile
 bool idCollisionModelManagerLocal::LoadCollisionModelFile( const char *name, unsigned int mapFileCRC ) {
 	idStr fileName;
 	idToken token;
-	Lexer *src;
 	unsigned int crc;
 
 	// load it
 	fileName = name;
 	fileName.SetFileExtension( CM_FILE_EXT );
-	src = LexerFactory::MakeLexer( fileName.c_str(), LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE, false );
-	if ( !src->IsLoaded() ) {
-		delete src;
+	std::unique_ptr<Lexer> src( LexerFactory::MakeLexer( fileName.c_str(), LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE, false ) );
+	if ( !src || !src->IsLoaded() ) {
 		return false;
 	}
 
 	if ( !src->ExpectTokenString( CM_FILEID ) ) {
 		common->Warning( "%s is not an CM file.", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
@@ -827,7 +848,6 @@ bool idCollisionModelManagerLocal::LoadCollisionModelFile( const char *name, uns
 	if ( !src->ReadToken( &token ) || ( token != CM_FILEVERSION && token.Icmp( "3" ) != 0 && token.Icmp( "3.00" ) != 0 &&
 		 token.Icmp( "2" ) != 0 && token.Icmp( "2.00" ) != 0 ) ) {
 		common->Warning( "%s has version %s instead of %s", fileName.c_str(), token.c_str(), CM_FILEVERSION );
-		delete src;
 		return false;
 	}
 	// Quake 4's own versions name contents through its shifted table
@@ -835,14 +855,12 @@ bool idCollisionModelManagerLocal::LoadCollisionModelFile( const char *name, uns
 
 	if ( !src->ExpectTokenType( TT_NUMBER, TT_INTEGER, &token ) ) {
 		common->Warning( "%s has no map file CRC", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
 	crc = token.GetUnsignedLongValue();
 	if ( mapFileCRC && crc != mapFileCRC ) {
 		common->Printf( "%s is out of date\n", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
@@ -853,8 +871,7 @@ bool idCollisionModelManagerLocal::LoadCollisionModelFile( const char *name, uns
 		}
 
 		if ( token == "collisionModel" ) {
-			if ( !ParseCollisionModel( src, name, mapFileCRC, retailContentsNames ) ) {
-				delete src;
+			if ( !ParseCollisionModel( src.get(), name, mapFileCRC, retailContentsNames ) ) {
 				return false;
 			}
 			continue;
@@ -863,7 +880,6 @@ bool idCollisionModelManagerLocal::LoadCollisionModelFile( const char *name, uns
 		src->Error( "idCollisionModelManagerLocal::LoadCollisionModelFile: bad token \"%s\"", token.c_str() );
 	}
 
-	delete src;
 	return true;
 }
 

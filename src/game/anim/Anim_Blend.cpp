@@ -820,6 +820,13 @@ struct frameCommandInfo_t frameCommandInfo[FC_COUNT] = {
 	{ "ai_attack",				false	},
 	{ "ai_attack_melee",		false	},
 	{ "speak",					true	},
+	{ "speak_random",			true	},
+	{ "attachment_hide",		false	},
+	{ "attachment_show",		false	},
+	{ "enableBlinking",			false	},
+	{ "disableBlinking",		false	},
+	{ "enableAutoBlink",		false	},
+	{ "disableAutoBlink",		false	},
 };
 // RAVEN END
 
@@ -1537,7 +1544,7 @@ bool idAnimBlend::SetSyncedAnimWeight( int num, float weight ) {
 		return false;
 	}
 
-	if ( ( num < 0 ) || ( num > anim->NumAnims() ) ) {
+	if ( ( num < 0 ) || ( num >= anim->NumAnims() ) || ( num >= ANIM_MaxSyncedAnims ) ) {
 		return false;
 	}
 
@@ -2344,7 +2351,7 @@ void idAnimBlend::BlendDeltaRotation( int fromtime, int totime, idQuat &blendDel
 				q1.Slerp( q1, q3, lerp );
 
 				anim->GetOriginRotation( q3, i, time2, cycle );
-				q2.Slerp( q1, q3, lerp );
+				q2.Slerp( q2, q3, lerp );
 			}
 		}
 	}
@@ -3540,7 +3547,7 @@ idDeclModelDef::GetJoint
 =====================
 */
 const jointInfo_t *idDeclModelDef::GetJoint( int jointHandle ) const {
-	if ( ( jointHandle < 0 ) || ( jointHandle > joints.Num() ) ) {
+	if ( ( jointHandle < 0 ) || ( jointHandle >= joints.Num() ) ) {
 		gameLocal.Error( "idDeclModelDef::GetJoint : joint handle out of range" );
 	}
 	return &joints[ jointHandle ];
@@ -4008,7 +4015,7 @@ void idAnimator::Restore( idRestoreGame *savefile ) {
 	if ( savefile->GetOpenQ4SaveGameCompatibilityVersion() >= 4 ) {
 		savefile->ReadFloat( rateMultiplier );
 		savefile->ReadFloat( playbackRateScale );
-		if ( !( playbackRateScale >= 0.001f && playbackRateScale <= 1.0f ) ) {
+		if ( !( playbackRateScale >= 0.001f && playbackRateScale <= 4.0f ) ) {
 			savefile->Error( "idAnimator::Restore: invalid playback rate scale" );
 		}
 	}
@@ -4033,6 +4040,7 @@ void idAnimator::FreeData( void ) {
 	}
 
 	jointMods.DeleteContents( true );
+	jointModPrevs.Clear();
 
 	Mem_Free16( joints );
 	joints = NULL;
@@ -4460,10 +4468,12 @@ jointMod_t* idAnimator::FindJointMod ( jointHandle_t jointnum ) {
 		jointMod = new jointMod_t;
 		jointMod->jointnum = jointnum;		
 		jointMod->mat.Identity();
+		jointMod->pos.Zero();
 		jointMod->transform_axis = JOINTMOD_NONE;
 		jointMod->transform_pos  = JOINTMOD_NONE;
 		jointMod->angularVelocity.Init ( 0, 0, 0, 0, idAngles(0,0,0), idAngles(0,0,0) );
 		jointMod->lastTime = 0;
+		jointMod->collapseJoint = INVALID_JOINT;
 		jointMods.Insert( jointMod, i );
 	}
 	
@@ -4551,11 +4561,13 @@ void idAnimator::SetJointPos( jointHandle_t jointnum, jointModTransform_t transf
 */
 // RAVEN END
 
-	jointModPrev_t *prevPos = FindJointModPrev( jointnum, true );
-	if ( prevPos != NULL && prevPos->time != gameLocal.time ) {
-		prevPos->time = gameLocal.time;
-		prevPos->pos = jointMod->pos;
-		prevPos->hasPos = true;
+	if ( jointMod->transform_pos != JOINTMOD_NONE ) {
+		jointModPrev_t *prevPos = FindJointModPrev( jointnum, true );
+		if ( prevPos != NULL && prevPos->posTime != gameLocal.time ) {
+			prevPos->posTime = gameLocal.time;
+			prevPos->pos = jointMod->pos;
+			prevPos->hasPos = true;
+		}
 	}
 
 	jointMod->pos = pos;
@@ -4583,11 +4595,13 @@ void idAnimator::SetJointAxis( jointHandle_t jointnum, jointModTransform_t trans
 	// Latch what this modifier held on the previous tic so the presentation frame
 	// has something to interpolate from.  Only the first write in a tic shifts, so
 	// repeated sets inside one tic cannot collapse the interval.
-	jointModPrev_t *prevAxis = FindJointModPrev( jointnum, true );
-	if ( prevAxis != NULL && prevAxis->time != gameLocal.time ) {
-		prevAxis->time = gameLocal.time;
-		prevAxis->mat = jointMod->mat;
-		prevAxis->hasMat = true;
+	if ( jointMod->transform_axis != JOINTMOD_NONE ) {
+		jointModPrev_t *prevAxis = FindJointModPrev( jointnum, true );
+		if ( prevAxis != NULL && prevAxis->matTime != gameLocal.time ) {
+			prevAxis->matTime = gameLocal.time;
+			prevAxis->mat = jointMod->mat;
+			prevAxis->hasMat = true;
+		}
 	}
 
 	jointMod->mat = mat;
@@ -4624,7 +4638,8 @@ Add a joint modification for the given joint to collapse it to another joint
 */
 void idAnimator::CollapseJoint ( jointHandle_t jointnum, jointHandle_t collapseTo ) {
 	jointMod_t *jointMod;
-	if ( !modelDef || !modelDef->ModelHandle() || ( jointnum < 0 ) || ( jointnum >= numJoints ) ) {
+	if ( !modelDef || !modelDef->ModelHandle() || ( jointnum < 0 ) || ( jointnum >= numJoints ) ||
+		 ( collapseTo < 0 ) || ( collapseTo >= numJoints ) ) {
 		return;
 	}
 
@@ -4779,6 +4794,12 @@ void idAnimator::ClearJoint( jointHandle_t jointnum ) {
 			break;
 		}
 	}
+	for( i = 0; i < jointModPrevs.Num(); i++ ) {
+		if ( jointModPrevs[ i ].jointnum == jointnum ) {
+			jointModPrevs.RemoveIndex( i );
+			break;
+		}
+	}
 }
 
 /*
@@ -4791,6 +4812,7 @@ void idAnimator::ClearAllJoints( void ) {
 		ForceUpdate();
 	}
 	jointMods.DeleteContents( true );
+	jointModPrevs.Clear();
 }
 
 /*
@@ -5669,7 +5691,9 @@ bool idAnimator::CreateFrame( int currentTime, bool force ) {
 				break;
 
 			case JOINTMOD_COLLAPSE:
-				joints[i].SetTranslation( joints[jointMod->collapseJoint].ToVec3() );
+				if ( jointMod->collapseJoint >= 0 && jointMod->collapseJoint < numJoints ) {
+					joints[i].SetTranslation( joints[jointMod->collapseJoint].ToVec3() );
+				}
 				break;
 		}
 
@@ -5714,7 +5738,8 @@ idAnimator::jointModPrev_t *idAnimator::FindJointModPrev( int jointnum, bool cre
 	}
 	jointModPrev_t entry;
 	entry.jointnum = jointnum;
-	entry.time = -1;
+	entry.posTime = -1;
+	entry.matTime = -1;
 	entry.mat.Identity();
 	entry.pos.Zero();
 	entry.hasMat = false;

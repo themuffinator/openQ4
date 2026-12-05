@@ -143,12 +143,13 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 		vrefs[oldIndexes[i]] = &vrefTable[i];
 	}
 
-	// generate new indexes
+	// generate new indexes (advance a monotonic cursor so restart scans stay O(numTris) total)
 	numIndexes = 0;
 	c_starts = 0;
+	int nextUnusedTri = 0;
 	while ( numIndexes != numOldIndexes ) {
 		// find a triangle that hasn't been used
-		for ( tri = 0 ; tri < numTris ; tri++ ) {
+		for ( tri = nextUnusedTri ; tri < numTris ; tri++ ) {
 			if ( !triangleUsed[tri] ) {
 				break;
 			}
@@ -156,6 +157,7 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 		if ( tri == numTris ) {
 			common->Error( "R_OrderIndexes: ran out of unused tris" );
 		}
+		nextUnusedTri = tri + 1;
 
 		c_starts++;
 
@@ -198,9 +200,7 @@ void R_OrderIndexes( int numIndexes, glIndex_t *indexes ) {
 			}
 		} while ( 1 );
 	}
-
-	c_cost = R_MeshCost( numIndexes, indexes );
-
+	(void)c_cost;
 }
 
 

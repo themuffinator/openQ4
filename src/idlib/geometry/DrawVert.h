@@ -85,11 +85,11 @@ assert_offsetof( idDrawVert, st,			DRAWVERT_ST_OFFSET );
 
 ID_INLINE float idDrawVert::operator[]( const int index ) const {
 	assert( index >= 0 && index < 5 );
-	return ((float *)(&xyz))[index];
+	return ( index < 3 ) ? xyz[index] : st[index - 3];
 }
 ID_INLINE float	&idDrawVert::operator[]( const int index ) {
 	assert( index >= 0 && index < 5 );
-	return ((float *)(&xyz))[index];
+	return ( index < 3 ) ? xyz[index] : st[index - 3];
 }
 
 ID_INLINE void idDrawVert::Clear( void ) {
@@ -99,6 +99,7 @@ ID_INLINE void idDrawVert::Clear( void ) {
 	tangents[0].Zero();
 	tangents[1].Zero();
 	color[0] = color[1] = color[2] = color[3] = 0;
+	color2[0] = color2[1] = color2[2] = color2[3] = 0;
 }
 
 ID_INLINE const idVec3 &idDrawVert::GetNormal( void ) const {
@@ -156,6 +157,10 @@ ID_INLINE void idDrawVert::LerpAll( const idDrawVert &a, const idDrawVert &b, co
 	color[1] = (byte)( a.color[1] + f * ( b.color[1] - a.color[1] ) );
 	color[2] = (byte)( a.color[2] + f * ( b.color[2] - a.color[2] ) );
 	color[3] = (byte)( a.color[3] + f * ( b.color[3] - a.color[3] ) );
+	color2[0] = (byte)( a.color2[0] + f * ( b.color2[0] - a.color2[0] ) );
+	color2[1] = (byte)( a.color2[1] + f * ( b.color2[1] - a.color2[1] ) );
+	color2[2] = (byte)( a.color2[2] + f * ( b.color2[2] - a.color2[2] ) );
+	color2[3] = (byte)( a.color2[3] + f * ( b.color2[3] - a.color2[3] ) );
 }
 
 ID_INLINE void idDrawVert::SetColor( dword color ) {

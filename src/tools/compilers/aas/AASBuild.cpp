@@ -30,6 +30,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "AASBuild_local.h"
+#include <memory>
 
 #define BFL_PATCH		0x1000
 
@@ -96,23 +97,76 @@ void idAASBuild::ParseProcNodes( Lexer *src ) {
 
 	src->ExpectTokenString( "{" );
 
-	idAASBuild::numProcNodes = src->ParseInt();
-	if ( idAASBuild::numProcNodes < 0 ) {
-		src->Error( "idAASBuild::ParseProcNodes: bad numProcNodes" );
+	const int parsedNumProcNodes = src->ParseInt();
+	if ( parsedNumProcNodes < 0 || static_cast<size_t>( parsedNumProcNodes ) > static_cast<size_t>( idMath::INT_MAX ) / sizeof( aasProcNode_t ) ) {
+		src->Error( "idAASBuild::ParseProcNodes: bad numProcNodes (%d)", parsedNumProcNodes );
 	}
-	idAASBuild::procNodes = (aasProcNode_t *)Mem_ClearedAlloc( idAASBuild::numProcNodes * sizeof( aasProcNode_t ) );
+	DeleteProcBSP();
+	idAASBuild::numProcNodes = parsedNumProcNodes;
+	if ( idAASBuild::numProcNodes > 0 ) {
+		idAASBuild::procNodes = (aasProcNode_t *)Mem_ClearedAlloc( static_cast<size_t>( idAASBuild::numProcNodes ) * sizeof( aasProcNode_t ) );
+	}
 
 	for ( i = 0; i < idAASBuild::numProcNodes; i++ ) {
 		aasProcNode_t *node;
 
 		node = &(idAASBuild::procNodes[i]);
 
-		src->Parse1DMatrix( 4, node->plane.ToFloatPtr() );
+		if ( !src->Parse1DMatrix( 4, node->plane.ToFloatPtr() ) ) {
+			DeleteProcBSP();
+			src->Error( "idAASBuild::ParseProcNodes: failed to parse plane for node %d", i );
+		}
 		node->children[0] = src->ParseInt();
 		node->children[1] = src->ParseInt();
+		if ( node->children[0] >= idAASBuild::numProcNodes || node->children[1] >= idAASBuild::numProcNodes ) {
+			const int c0 = node->children[0];
+			const int c1 = node->children[1];
+			const int count = idAASBuild::numProcNodes;
+			DeleteProcBSP();
+			src->Error( "idAASBuild::ParseProcNodes: node %d child out of range (%d, %d; numProcNodes=%d)", i, c0, c1, count );
+		}
 	}
 
 	src->ExpectTokenString( "}" );
+
+	// Validate acyclicity so ChoppedAwayByProcBSP cannot infinite-loop or overflow the stack on malformed .proc files.
+	if ( idAASBuild::numProcNodes > 0 ) {
+		idList<byte> state;
+		state.SetNum( idAASBuild::numProcNodes );
+		memset( state.Ptr(), 0, static_cast<size_t>( idAASBuild::numProcNodes ) );
+		struct procVisitFrame_t {
+			int node;
+			int childSlot;
+		};
+		idList<procVisitFrame_t> stack;
+		stack.SetGranularity( 256 );
+		for ( int root = 0; root < idAASBuild::numProcNodes; root++ ) {
+			if ( state[root] != 0 ) {
+				continue;
+			}
+			state[root] = 1;
+			stack.Append( procVisitFrame_t{ root, 0 } );
+			while ( stack.Num() > 0 ) {
+				procVisitFrame_t &top = stack[stack.Num() - 1];
+				if ( top.childSlot >= 2 ) {
+					state[top.node] = 2;
+					stack.SetNum( stack.Num() - 1, false );
+					continue;
+				}
+				const int child = idAASBuild::procNodes[top.node].children[top.childSlot++];
+				if ( child > 0 ) {
+					if ( state[child] == 1 ) {
+						DeleteProcBSP();
+						src->Error( "idAASBuild::ParseProcNodes: cycle detected at node %d -> %d", top.node, child );
+					}
+					if ( state[child] == 0 ) {
+						state[child] = 1;
+						stack.Append( procVisitFrame_t{ child, 0 } );
+					}
+				}
+			}
+		}
+	}
 }
 
 /*
@@ -123,27 +177,23 @@ idAASBuild::LoadProcBSP
 bool idAASBuild::LoadProcBSP( const char *name, unsigned int minFileTime ) {
 	idStr fileName;
 	idToken token;
-	Lexer *src;
 
 	// load it
 	fileName = name;
 	fileName.SetFileExtension( PROC_FILE_EXT );
-	src = LexerFactory::MakeLexer( fileName.c_str(), LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE, false );
-	if ( !src->IsLoaded() ) {
+	std::unique_ptr<Lexer> src( LexerFactory::MakeLexer( fileName.c_str(), LEXFL_NOSTRINGCONCAT | LEXFL_NODOLLARPRECOMPILE, false ) );
+	if ( !src || !src->IsLoaded() ) {
 		common->Warning("idAASBuild::LoadProcBSP: couldn't load %s", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
 	// if the file is too old
 	if ( src->GetFileTime() < minFileTime ) {
-		delete src;
 		return false;
 	}
 
 	if ( !src->ReadToken( &token ) || token.Icmp( PROC_FILE_ID ) ) {
 		common->Warning( "idAASBuild::LoadProcBSP: bad id '%s' instead of '%s'", token.c_str(), PROC_FILE_ID );
-		delete src;
 		return false;
 	}
 
@@ -151,13 +201,11 @@ bool idAASBuild::LoadProcBSP( const char *name, unsigned int minFileTime ) {
 	// between the file id and the first section; consume both before scanning
 	if ( !src->ReadToken( &token ) ) {
 		common->Warning( "idAASBuild::LoadProcBSP: %s is missing version", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
 	if ( !src->ExpectTokenType( TT_NUMBER, TT_INTEGER, &token ) ) {
 		common->Warning( "idAASBuild::LoadProcBSP: %s has no map file CRC", fileName.c_str() );
-		delete src;
 		return false;
 	}
 
@@ -183,14 +231,12 @@ bool idAASBuild::LoadProcBSP( const char *name, unsigned int minFileTime ) {
 		}
 
 		if ( token == "nodes" ) {
-			idAASBuild::ParseProcNodes( src );
+			idAASBuild::ParseProcNodes( src.get() );
 			break;
 		}
 
 		src->Error( "idAASBuild::LoadProcBSP: bad token \"%s\"", token.c_str() );
 	}
-
-	delete src;
 
 	return true;
 }

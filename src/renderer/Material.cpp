@@ -2004,6 +2004,19 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 
 	ClearStage( ss );
 
+	// Ensure any cinematic allocated for this stage is cleaned up if parsing
+	// aborts early before numStages is incremented.
+	struct ScopedParseStageCinematic {
+		textureStage_t *ts;
+		bool committed;
+		~ScopedParseStageCinematic() {
+			if ( !committed && ts != NULL && ts->cinematic != NULL ) {
+				delete ts->cinematic;
+				ts->cinematic = NULL;
+			}
+		}
+	} cinematicGuard = { ts, false };
+
 	while ( 1 ) {
 		if ( TestMaterialFlag( MF_DEFAULTED ) ) {	// we have a parse error
 			return;
@@ -2114,6 +2127,10 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 					continue;
 				}
 			}
+			if ( ts->cinematic != NULL ) {
+				delete ts->cinematic;
+				ts->cinematic = NULL;
+			}
 			ts->cinematic = idCinematic::Alloc();
 			ts->cinematic->InitFromFile( token.c_str(), loop );
 			continue;
@@ -2123,6 +2140,10 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 			if ( !src.ReadToken( &token ) ) {
 				common->Warning( "missing parameter for 'soundmap' keyword in material '%s'", GetName() );
 				continue;
+			}
+			if ( ts->cinematic != NULL ) {
+				delete ts->cinematic;
+				ts->cinematic = NULL;
 			}
 			ts->cinematic = new idSndWindow();
 			ts->cinematic->InitFromFile( token.c_str(), true );
@@ -2556,6 +2577,7 @@ void idMaterial::ParseStage( idLexer &src, const textureRepeat_t trpDefault ) {
 		ss->drawStateBits |= GLS_ALPHA_COVERAGE;
 	}
 	numStages++;
+	cinematicGuard.committed = true;
 
 	// select a compressed depth based on what the stage is
 	if ( td == TD_DEFAULT ) {
@@ -4842,13 +4864,16 @@ void idMaterial::EvaluateRegisters( float *registers, const float shaderParms[MA
 			break;
 		case OP_TYPE_MOD:
 			b = (int)registers[op->b];
-			b = b != 0 ? b : 1;
-			registers[op->c] = (int)registers[op->a] % b;
+			if ( b == 0 || b == -1 ) {
+				registers[op->c] = 0.0f;
+			} else {
+				registers[op->c] = (int)registers[op->a] % b;
+			}
 			break;
 		case OP_TYPE_TABLE:
 			{
 				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
-				registers[op->c] = table->TableLookup( registers[op->b] );
+				registers[op->c] = ( table != NULL ) ? table->TableLookup( registers[op->b] ) : 0.0f;
 			}
 			break;
 		case OP_TYPE_SOUND:
@@ -4959,13 +4984,16 @@ void idMaterial::EvaluateStageRegisters( int stageIndex, float *registers,
 			break;
 		case OP_TYPE_MOD:
 			b = (int)registers[op->b];
-			b = b != 0 ? b : 1;
-			registers[op->c] = (int)registers[op->a] % b;
+			if ( b == 0 || b == -1 ) {
+				registers[op->c] = 0.0f;
+			} else {
+				registers[op->c] = (int)registers[op->a] % b;
+			}
 			break;
 		case OP_TYPE_TABLE:
 			{
 				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
-				registers[op->c] = table->TableLookup( registers[op->b] );
+				registers[op->c] = ( table != NULL ) ? table->TableLookup( registers[op->b] ) : 0.0f;
 			}
 			break;
 		case OP_TYPE_SOUND:

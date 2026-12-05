@@ -612,19 +612,18 @@ idScreenRect R_CalcIntersectionScissor( const idRenderLightLocal * lightDef,
 		outbounds.AddPoint( rv );
 	}
 
-	// limit the bounds to avoid an inside out scissor rectangle due to floating point to short conversion
-	if ( outbounds[0].x < -1.0f ) {
-		outbounds[0].x = -1.0f;
+	// If the projected intersection lies completely outside NDC [-1, 1], return an empty scissor.
+	if ( outbounds[0].x > 1.0f || outbounds[1].x < -1.0f || outbounds[0].y > 1.0f || outbounds[1].y < -1.0f ) {
+		idScreenRect emptyRect;
+		emptyRect.Clear();
+		return emptyRect;
 	}
-	if ( outbounds[1].x > 1.0f ) {
-		outbounds[1].x = 1.0f;
-	}
-	if ( outbounds[0].y < -1.0f ) {
-		outbounds[0].y = -1.0f;
-	}
-	if ( outbounds[1].y > 1.0f ) {
-		outbounds[1].y = 1.0f;
-	}
+
+	// Clamp both min and max NDC coordinates to [-1, 1] before converting to short pixel coordinates.
+	outbounds[0].x = idMath::ClampFloat( -1.0f, 1.0f, outbounds[0].x );
+	outbounds[1].x = idMath::ClampFloat( -1.0f, 1.0f, outbounds[1].x );
+	outbounds[0].y = idMath::ClampFloat( -1.0f, 1.0f, outbounds[0].y );
+	outbounds[1].y = idMath::ClampFloat( -1.0f, 1.0f, outbounds[1].y );
 
 	float w2 = ( viewDef->viewport.x2 - viewDef->viewport.x1 + 1 ) / 2.0f;
 	float x = viewDef->viewport.x1;
@@ -632,10 +631,10 @@ idScreenRect R_CalcIntersectionScissor( const idRenderLightLocal * lightDef,
 	float y = viewDef->viewport.y1;
 
 	idScreenRect rect;
-	rect.x1 = outbounds[0].x * w2 + w2 + x;
-	rect.x2 = outbounds[1].x * w2 + w2 + x;
-	rect.y1 = outbounds[0].y * h2 + h2 + y;
-	rect.y2 = outbounds[1].y * h2 + h2 + y;
+	rect.x1 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, idMath::FtoiFast( outbounds[0].x * w2 + w2 + x ) ) );
+	rect.x2 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, idMath::FtoiFast( outbounds[1].x * w2 + w2 + x ) ) );
+	rect.y1 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, idMath::FtoiFast( outbounds[0].y * h2 + h2 + y ) ) );
+	rect.y2 = static_cast<short>( idMath::ClampInt( SHRT_MIN, SHRT_MAX, idMath::FtoiFast( outbounds[1].y * h2 + h2 + y ) ) );
 	rect.Expand();
 
 	rect.Intersect( lightDef->viewLight->scissorRect );

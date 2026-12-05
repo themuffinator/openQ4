@@ -767,19 +767,18 @@ void rvBSE::UpdateFromOwner(renderEffect_s* parms, float time, bool init)
 		SetEndOriginChanged(false);
 	}
 
-	mCurrentLocalBounds.Clear();
-	for (int ix = 0; ix < 2; ++ix) {
-		for (int iy = 0; iy < 2; ++iy) {
-			for (int iz = 0; iz < 2; ++iz) {
-				const idVec3 corner(
-					mCurrentWorldBounds[ix].x,
-					mCurrentWorldBounds[iy].y,
-					mCurrentWorldBounds[iz].z);
-				const idVec3 local = mCurrentAxisTransposed * (corner - mCurrentOrigin);
-				mCurrentLocalBounds.AddPoint(local);
-			}
-		}
-	}
+	// Transform world AABB into local space via center + |M| * extents
+	// (column-major idMat3 * idVec3: out[k] = m[0][k]*v.x + m[1][k]*v.y + m[2][k]*v.z).
+	const idVec3 worldCenter = (mCurrentWorldBounds[0] + mCurrentWorldBounds[1]) * 0.5f;
+	const idVec3 worldExtents = (mCurrentWorldBounds[1] - mCurrentWorldBounds[0]) * 0.5f;
+	const idVec3 localCenter = mCurrentAxisTransposed * (worldCenter - mCurrentOrigin);
+	const idMat3 &m = mCurrentAxisTransposed;
+	const idVec3 localExtents(
+		idMath::Fabs(m[0][0]) * worldExtents.x + idMath::Fabs(m[1][0]) * worldExtents.y + idMath::Fabs(m[2][0]) * worldExtents.z,
+		idMath::Fabs(m[0][1]) * worldExtents.x + idMath::Fabs(m[1][1]) * worldExtents.y + idMath::Fabs(m[2][1]) * worldExtents.z,
+		idMath::Fabs(m[0][2]) * worldExtents.x + idMath::Fabs(m[1][2]) * worldExtents.y + idMath::Fabs(m[2][2]) * worldExtents.z);
+	mCurrentLocalBounds[0] = localCenter - localExtents;
+	mCurrentLocalBounds[1] = localCenter + localExtents;
 
 	mLightningAxis = mCurrentAxis;
 	if (GetHasEndOrigin()) {

@@ -1125,9 +1125,12 @@ idCurve_NaturalCubicSpline::GetCurrentValue
 */
 template< class type >
 ID_INLINE type idCurve_NaturalCubicSpline<type>::GetCurrentValue( const float time ) const {
+	if ( this->values.Num() == 1 ) {
+		return this->values[0];
+	}
 	float clampedTime = idCurve_Spline<type>::ClampedTime( time );
-	int i = idCurve<type>::IndexForTime( clampedTime );
-	float s = time - idCurve_Spline<type>::TimeForIndex( i );
+	int i = idMath::ClampInt( 0, this->values.Num() - 2, idCurve<type>::IndexForTime( clampedTime ) );
+	float s = clampedTime - idCurve_Spline<type>::TimeForIndex( i );
 	Setup();
 	return ( this->values[i] + s * ( b[i] + s * ( c[i] + s * d[i] ) ) );
 }
@@ -1141,9 +1144,12 @@ idCurve_NaturalCubicSpline::GetCurrentFirstDerivative
 */
 template< class type >
 ID_INLINE type idCurve_NaturalCubicSpline<type>::GetCurrentFirstDerivative( const float time ) const {
+	if ( this->values.Num() == 1 ) {
+		return ( this->values[0] - this->values[0] );
+	}
 	float clampedTime = idCurve_Spline<type>::ClampedTime( time );
-	int i = idCurve<type>::IndexForTime( clampedTime );
-	float s = time - idCurve_Spline<type>::TimeForIndex( i );
+	int i = idMath::ClampInt( 0, this->values.Num() - 2, idCurve<type>::IndexForTime( clampedTime ) );
+	float s = clampedTime - idCurve_Spline<type>::TimeForIndex( i );
 	Setup();
 	return ( b[i] + s * ( 2.0f * c[i] + 3.0f * s * d[i] ) );
 }
@@ -1157,9 +1163,12 @@ idCurve_NaturalCubicSpline::GetCurrentSecondDerivative
 */
 template< class type >
 ID_INLINE type idCurve_NaturalCubicSpline<type>::GetCurrentSecondDerivative( const float time ) const {
+	if ( this->values.Num() == 1 ) {
+		return ( this->values[0] - this->values[0] );
+	}
 	float clampedTime = idCurve_Spline<type>::ClampedTime( time );
-	int i = idCurve<type>::IndexForTime( clampedTime );
-	float s = time - idCurve_Spline<type>::TimeForIndex( i );
+	int i = idMath::ClampInt( 0, this->values.Num() - 2, idCurve<type>::IndexForTime( clampedTime ) );
+	float s = clampedTime - idCurve_Spline<type>::TimeForIndex( i );
 	Setup();
 	return ( 2.0f * c[i] + 6.0f * s * d[i] );
 }
@@ -1255,7 +1264,7 @@ ID_INLINE void idCurve_NaturalCubicSpline<type>::SetupClamped( void ) const {
 
 	d0 = (float *) _alloca16( ( this->values.Num() - 1 ) * sizeof( float ) );
 	d1 = (float *) _alloca16( ( this->values.Num() - 1 ) * sizeof( float ) );
-	alpha = (type *) _alloca16( ( this->values.Num() - 1 ) * sizeof( type ) );
+	alpha = (type *) _alloca16( this->values.Num() * sizeof( type ) );
 	beta = (float *) _alloca16( this->values.Num() * sizeof( float ) );
 	gamma = (float *) _alloca16( ( this->values.Num() - 1 ) * sizeof( float ) );
 	delta = (type *) _alloca16( this->values.Num() * sizeof( type ) );
@@ -1733,24 +1742,41 @@ ID_INLINE void idCurve_KochanekBartelsSpline<type>::TangentsForIndex( const int 
 	delta = idCurve_Spline<type>::ValueForIndex( index + 1 ) - idCurve_Spline<type>::ValueForIndex( index );
 	dt = idCurve_Spline<type>::TimeForIndex( index + 1 ) - idCurve_Spline<type>::TimeForIndex( index );
 
-	omt = 1.0f - tension[index];
-	omc = 1.0f - continuity[index];
-	opc = 1.0f + continuity[index];
-	omb = 1.0f - bias[index];
-	opb = 1.0f + bias[index];
-	adj = 2.0f * dt / ( idCurve_Spline<type>::TimeForIndex( index + 1 ) - idCurve_Spline<type>::TimeForIndex( index - 1 ) );
+	const int paramCount = tension.Num();
+	auto resolveParamIndex = [&]( int idx ) -> int {
+		if ( paramCount <= 1 ) {
+			return 0;
+		}
+		if ( this->boundaryType == idCurve_Spline<type>::BT_CLOSED ) {
+			int wrapped = idx % paramCount;
+			return ( wrapped < 0 ) ? ( wrapped + paramCount ) : wrapped;
+		}
+		return idMath::ClampInt( 0, paramCount - 1, idx );
+	};
+
+	const int i0 = resolveParamIndex( index );
+	const int i1 = resolveParamIndex( index + 1 );
+
+	omt = 1.0f - tension[i0];
+	omc = 1.0f - continuity[i0];
+	opc = 1.0f + continuity[i0];
+	omb = 1.0f - bias[i0];
+	opb = 1.0f + bias[i0];
+	const float span0 = idCurve_Spline<type>::TimeForIndex( index + 1 ) - idCurve_Spline<type>::TimeForIndex( index - 1 );
+	adj = ( idMath::Fabs( span0 ) > 1e-6f ) ? ( 2.0f * dt / span0 ) : 1.0f;
 	s0 = 0.5f * adj * omt * opc * opb;
 	s1 = 0.5f * adj * omt * omc * omb;
 
 	// outgoing tangent at first point
 	t0 = s1 * delta + s0 * ( idCurve_Spline<type>::ValueForIndex( index ) - idCurve_Spline<type>::ValueForIndex( index - 1 ) );
 
-	omt = 1.0f - tension[index + 1];
-	omc = 1.0f - continuity[index + 1];
-	opc = 1.0f + continuity[index + 1];
-	omb = 1.0f - bias[index + 1];
-	opb = 1.0f + bias[index + 1];
-	adj = 2.0f * dt / ( idCurve_Spline<type>::TimeForIndex( index + 2 ) - idCurve_Spline<type>::TimeForIndex( index ) );
+	omt = 1.0f - tension[i1];
+	omc = 1.0f - continuity[i1];
+	opc = 1.0f + continuity[i1];
+	omb = 1.0f - bias[i1];
+	opb = 1.0f + bias[i1];
+	const float span1 = idCurve_Spline<type>::TimeForIndex( index + 2 ) - idCurve_Spline<type>::TimeForIndex( index );
+	adj = ( idMath::Fabs( span1 ) > 1e-6f ) ? ( 2.0f * dt / span1 ) : 1.0f;
 	s0 = 0.5f * adj * omt * omc * opb;
 	s1 = 0.5f * adj * omt * opc * omb;
 

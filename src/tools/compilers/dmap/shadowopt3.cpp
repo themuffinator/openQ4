@@ -922,29 +922,62 @@ static void EmitUnoptimizedSilEdges( void ) {
 
 //==================================================================================
 
+static idHashIndex uniquedVertHash;
+
+static ID_INLINE int ShadowOpt_HashCell( int cx, int cy, int cz ) {
+	return ( cx * 73856093 ) ^ ( cy * 19349663 ) ^ ( cz * 83492791 );
+}
+
+static ID_INLINE void ShadowOpt_ResetUniquedHash( int expectedVerts ) {
+	uniquedVertHash.Clear( Max( 1024, idMath::CeilPowerOfTwo( Max( expectedVerts, 1 ) ) ), Max( expectedVerts, 64 ) );
+}
+
+static ID_INLINE void ShadowOpt_IndexUniquedVert( int idx, const idVec3 &v ) {
+	const int cx = idMath::FtoiFast( floorf( v[0] / UNIQUE_EPSILON ) );
+	const int cy = idMath::FtoiFast( floorf( v[1] / UNIQUE_EPSILON ) );
+	const int cz = idMath::FtoiFast( floorf( v[2] / UNIQUE_EPSILON ) );
+	uniquedVertHash.Add( ShadowOpt_HashCell( cx, cy, cz ), idx );
+}
+
 /*
 ================
 FindUniqueVert
 ================
 */
 static int FindUniqueVert( idVec3 &v ) {
-	int	k;
+	const int cx = idMath::FtoiFast( floorf( v[0] / UNIQUE_EPSILON ) );
+	const int cy = idMath::FtoiFast( floorf( v[1] / UNIQUE_EPSILON ) );
+	const int cz = idMath::FtoiFast( floorf( v[2] / UNIQUE_EPSILON ) );
 
-	for ( k = 0 ; k < numUniqued ; k++ ) {
-		idVec3 &check = uniqued[k];
-		if ( fabs( v[0] - check[0] ) < UNIQUE_EPSILON
-		&& fabs( v[1] - check[1] ) < UNIQUE_EPSILON
-		&& fabs( v[2] - check[2] ) < UNIQUE_EPSILON ) {
-			return k;
+	int bestMatch = -1;
+	for ( int dz = -1; dz <= 1; dz++ ) {
+		for ( int dy = -1; dy <= 1; dy++ ) {
+			for ( int dx = -1; dx <= 1; dx++ ) {
+				const int key = ShadowOpt_HashCell( cx + dx, cy + dy, cz + dz );
+				for ( int k = uniquedVertHash.First( key ); k != -1; k = uniquedVertHash.Next( k ) ) {
+					const idVec3 &check = uniqued[k];
+					if ( fabs( v[0] - check[0] ) < UNIQUE_EPSILON
+					&& fabs( v[1] - check[1] ) < UNIQUE_EPSILON
+					&& fabs( v[2] - check[2] ) < UNIQUE_EPSILON ) {
+						if ( bestMatch < 0 || k < bestMatch ) {
+							bestMatch = k;
+						}
+					}
+				}
+			}
 		}
+	}
+	if ( bestMatch >= 0 ) {
+		return bestMatch;
 	}
 	if ( numUniqued == maxUniqued ) {
 		common->Error( "FindUniqueVert: numUniqued == maxUniqued" );
 	}
-	uniqued[numUniqued] = v;
-	numUniqued++;
+	const int newIndex = numUniqued++;
+	uniqued[newIndex] = v;
+	uniquedVertHash.Add( ShadowOpt_HashCell( cx, cy, cz ), newIndex );
 
-	return k;
+	return newIndex;
 }
 
 /*
@@ -964,6 +997,7 @@ static void UniqueVerts( void ) {
 	maxUniqued = 100000; // numOutputTris * 10 + 1000;
 	uniqued = (idVec3 *)Mem_Alloc( sizeof( *uniqued ) * maxUniqued );
 	numUniqued = 0;
+	ShadowOpt_ResetUniquedHash( numOutputTris * 3 + 64 );
 
 	for ( i = 0 ; i < numOutputTris ; i++ ) {
 		for ( j = 0 ; j < 3 ; j++ ) {
@@ -1005,6 +1039,7 @@ static void ProjectUniqued( idVec3 projectionOrigin, idPlane projectionPlane ) {
 		out.z = ( in * mat[2].ToVec3() + mat[2][3] ) * oow;
 
 		uniqued[numUniqued+i] = out - projectionOrigin;
+		ShadowOpt_IndexUniquedVert( numUniqued + i, uniqued[numUniqued + i] );
 	}
 	numUniqued *= 2;
 }
@@ -1096,6 +1131,8 @@ optimizedShadow_t SuperOptimizeOccluders( idVec4 *verts, glIndex_t *indexes, int
 
 	// free out local data
 	Mem_Free( uniqued );
+	uniqued = NULL;
+	uniquedVertHash.Free();
 
 	return ret;
 }
@@ -1158,6 +1195,7 @@ void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 	OPENQ4_ALLOC16_SCRATCH( idVec3, uniquedScratch, maxUniqued );
 	uniqued = uniquedScratch;
 	numUniqued = 0;
+	ShadowOpt_ResetUniquedHash( tri->numVerts );
 
 	OPENQ4_ALLOC16_SCRATCH( glIndex_t, remap, tri->numVerts );
 
@@ -1165,6 +1203,7 @@ void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 		if ( tri->indexes[i] >= tri->numVerts || tri->indexes[i] < 0 ) {
 			uniqued = NULL;
 			maxUniqued = 0;
+			uniquedVertHash.Free();
 			common->Error( "CleanupOptimizedShadowTris: index out of range" );
 		}
 	}
@@ -1179,42 +1218,47 @@ void CleanupOptimizedShadowTris( srfTriangles_t *tri ) {
 	}
 	uniqued = NULL;
 	maxUniqued = 0;
+	uniquedVertHash.Free();
 
 	for ( i = 0 ; i < tri->numIndexes ; i++ ) {
 		tri->indexes[i] = remap[tri->indexes[i]];
 	}
 
-	// remove matched quads
+	// remove matched quads (only valid when silhouette indices come in 6-index quad pairs)
 	int	numSilIndexes = tri->numShadowIndexesNoCaps;
-	for ( int i = 0 ; i < numSilIndexes ; i+=6 ) {
-		int	j;
-		for ( j = i+6 ; j < numSilIndexes ; j+=6 ) {
-			// if there is a reversed quad match, we can throw both of them out
-			// this is not a robust check, it relies on the exact ordering of
-			// quad indexes
-			if ( tri->indexes[i+0] == tri->indexes[j+1]
-			&& tri->indexes[i+1] == tri->indexes[j+0]
-			&& tri->indexes[i+2] == tri->indexes[j+3]
-			&& tri->indexes[i+3] == tri->indexes[j+5]
-			&& tri->indexes[i+4] == tri->indexes[j+1]
-			&& tri->indexes[i+5] == tri->indexes[j+3] ) {
-				break;
+	int activeIndexes = tri->numIndexes;
+	if ( dmapGlobals.shadowOptLevel != SO_SIL_OPTIMIZE && ( numSilIndexes % 6 ) == 0 ) {
+		for ( int i = 0 ; i + 6 <= numSilIndexes ; i += 6 ) {
+			int	j;
+			for ( j = i + 6 ; j + 6 <= numSilIndexes ; j += 6 ) {
+				// if there is a reversed quad match, we can throw both of them out
+				// this is not a robust check, it relies on the exact ordering of
+				// quad indexes
+				if ( tri->indexes[i+0] == tri->indexes[j+1]
+				&& tri->indexes[i+1] == tri->indexes[j+0]
+				&& tri->indexes[i+2] == tri->indexes[j+3]
+				&& tri->indexes[i+3] == tri->indexes[j+5]
+				&& tri->indexes[i+4] == tri->indexes[j+1]
+				&& tri->indexes[i+5] == tri->indexes[j+3] ) {
+					break;
+				}
 			}
+			if ( j + 6 > numSilIndexes ) {
+				continue;
+			}
+			int	k;
+			// remove first quad
+			for ( k = i + 6 ; k < j ; k++ ) {
+				tri->indexes[k-6] = tri->indexes[k];
+			}
+			// remove second quad
+			for ( k = j + 6 ; k < activeIndexes ; k++ ) {
+				tri->indexes[k-12] = tri->indexes[k];
+			}
+			numSilIndexes -= 12;
+			activeIndexes -= 12;
+			i -= 6;
 		}
-		if ( j == numSilIndexes ) {
-			continue;
-		}
-		int	k;
-		// remove first quad
-		for ( k = i+6 ; k < j ; k++ ) {
-			tri->indexes[k-6] = tri->indexes[k];
-		}
-		// remove second quad
-		for ( k = j+6 ; k < tri->numIndexes ; k++ ) {
-			tri->indexes[k-12] = tri->indexes[k];
-		}
-		numSilIndexes -= 12;
-		i -= 6;
 	}
 
 	int	removed = tri->numShadowIndexesNoCaps - numSilIndexes;

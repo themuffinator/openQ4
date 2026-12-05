@@ -656,7 +656,8 @@ class idAnimator{
 	// because that struct is savegame-serialized as a raw sizeof() blob.
 	struct jointModPrev_t {
 		int					jointnum;
-		int					time;
+		int					posTime;
+		int					matTime;
 		idMat3				mat;
 		idVec3				pos;
 		bool				hasMat;

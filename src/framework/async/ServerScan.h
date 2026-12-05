@@ -233,6 +233,9 @@ private:
 	serverSort_t		m_sort;
 	bool				m_sortAscending;
 	idList<int>			m_sortedServers;	// use ascending for the walking order
+	idList<int>			m_visibleServers;	// cached filtered view in display order
+	int					m_visibleRevision;	// revision when m_visibleServers was built
+	int					lastHoverRow;		// cached hover row to avoid per-frame scans
 
 	idStr				screenshot;
 	idStr				playerSearch;		// see SetPlayerSearch

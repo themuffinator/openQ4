@@ -196,19 +196,29 @@ Normal maps and such should not be bilerped.
 */
 byte *R_Dropsample( const byte *in, int inwidth, int inheight,  
 							int outwidth, int outheight ) {
-	int		i, j, k;
+	int		i, j;
 	const byte	*inrow;
 	const byte	*pix1;
 	byte		*out, *out_p;
 
-	out = (byte *)R_StaticAlloc( outwidth * outheight * 4 );
+	if ( in == NULL || inwidth <= 0 || inheight <= 0 || outwidth <= 0 || outheight <= 0 ) {
+		return NULL;
+	}
+	const int64 outBytes = static_cast<int64>( outwidth ) * static_cast<int64>( outheight ) * 4;
+	if ( outBytes <= 0 || outBytes > idMath::INT_MAX ) {
+		return NULL;
+	}
+
+	out = (byte *)R_StaticAlloc( static_cast<int>( outBytes ) );
 	out_p = out;
 
-	for (i=0 ; i<outheight ; i++, out_p += outwidth*4 ) {
-		inrow = in + 4*inwidth*(int)((i+0.25)*inheight/outheight);
-		for (j=0 ; j<outwidth ; j++) {
-			k = j * inwidth / outwidth;
-			pix1 = inrow + k * 4;
+	for ( i = 0; i < outheight; i++, out_p += static_cast<size_t>( outwidth ) * 4 ) {
+		int srcY = static_cast<int>( ( ( static_cast<double>( i ) + 0.25 ) * static_cast<double>( inheight ) ) / static_cast<double>( outheight ) );
+		srcY = idMath::ClampInt( 0, inheight - 1, srcY );
+		inrow = in + static_cast<size_t>( srcY ) * static_cast<size_t>( inwidth ) * 4;
+		for ( j = 0; j < outwidth; j++ ) {
+			const int64 k = ( static_cast<int64>( j ) * static_cast<int64>( inwidth ) ) / static_cast<int64>( outwidth );
+			pix1 = inrow + static_cast<size_t>( k ) * 4;
 			out_p[j*4+0] = pix1[0];
 			out_p[j*4+1] = pix1[1];
 			out_p[j*4+2] = pix1[2];
@@ -441,23 +451,51 @@ byte * R_MipMapWithGamma( const byte *in, int width, int height ) {
 	width >>= 1;
 	height >>= 1;
 
+	static const int kGammaEncodeSteps = 1024;
+	static const auto &gammaEncodeLut = []() -> const float (&)[kGammaEncodeSteps + 1] {
+		static float lut[kGammaEncodeSteps + 1];
+		static bool built = false;
+		if ( !built ) {
+			for ( int k = 0; k <= kGammaEncodeSteps; ++k ) {
+				const float u = static_cast<float>( k ) / static_cast<float>( kGammaEncodeSteps );
+				lut[k] = 255.0f * idMath::Pow( u * u, 1.0f / 2.2f );
+			}
+			built = true;
+		}
+		return lut;
+	}();
+	auto encodeGamma = [&]( float lin ) -> byte {
+		if ( lin <= 0.0f ) {
+			return 0;
+		}
+		if ( lin >= 1.0f ) {
+			return 255;
+		}
+		const float u = sqrtf( lin ) * static_cast<float>( kGammaEncodeSteps );
+		const int idx = static_cast<int>( u );
+		const float val = ( idx >= kGammaEncodeSteps )
+			? gammaEncodeLut[kGammaEncodeSteps]
+			: gammaEncodeLut[idx] + ( u - static_cast<float>( idx ) ) * ( gammaEncodeLut[idx + 1] - gammaEncodeLut[idx] );
+		return idMath::Ftob( val );
+	};
+
 	if ( width == 0 || height == 0 ) {
 		width += height;	// get largest
 		for (i=0 ; i<width ; i++, out_p+=4, in_p+=8 ) {
-			out_p[0] = idMath::Ftob( 255.0f * idMath::Pow( 0.5f * ( mip_gammaTable[in_p[0]] + mip_gammaTable[in_p[4]] ), 1.0f / 2.2f ) );
-			out_p[1] = idMath::Ftob( 255.0f * idMath::Pow( 0.5f * ( mip_gammaTable[in_p[1]] + mip_gammaTable[in_p[5]] ), 1.0f / 2.2f ) );
-			out_p[2] = idMath::Ftob( 255.0f * idMath::Pow( 0.5f * ( mip_gammaTable[in_p[2]] + mip_gammaTable[in_p[6]] ), 1.0f / 2.2f ) );
-			out_p[3] = idMath::Ftob( 255.0f * idMath::Pow( 0.5f * ( mip_gammaTable[in_p[3]] + mip_gammaTable[in_p[7]] ), 1.0f / 2.2f ) );
+			out_p[0] = encodeGamma( 0.5f * ( mip_gammaTable[in_p[0]] + mip_gammaTable[in_p[4]] ) );
+			out_p[1] = encodeGamma( 0.5f * ( mip_gammaTable[in_p[1]] + mip_gammaTable[in_p[5]] ) );
+			out_p[2] = encodeGamma( 0.5f * ( mip_gammaTable[in_p[2]] + mip_gammaTable[in_p[6]] ) );
+			out_p[3] = encodeGamma( 0.5f * ( mip_gammaTable[in_p[3]] + mip_gammaTable[in_p[7]] ) );
 		}
 		return out;
 	}
 	for (i=0 ; i<height ; i++) {
 		in_p = in + ( i * 2 ) * row;
 		for (j=0 ; j<width ; j++, out_p+=4, in_p+=8) {
-			out_p[0] = idMath::Ftob( 255.0f * idMath::Pow( 0.25f * ( mip_gammaTable[in_p[0]] + mip_gammaTable[in_p[4]] + mip_gammaTable[in_p[row+0]] + mip_gammaTable[in_p[row+4]] ), 1.0f / 2.2f ) );
-			out_p[1] = idMath::Ftob( 255.0f * idMath::Pow( 0.25f * ( mip_gammaTable[in_p[1]] + mip_gammaTable[in_p[5]] + mip_gammaTable[in_p[row+1]] + mip_gammaTable[in_p[row+5]] ), 1.0f / 2.2f ) );
-			out_p[2] = idMath::Ftob( 255.0f * idMath::Pow( 0.25f * ( mip_gammaTable[in_p[2]] + mip_gammaTable[in_p[6]] + mip_gammaTable[in_p[row+2]] + mip_gammaTable[in_p[row+6]] ), 1.0f / 2.2f ) );
-			out_p[3] = idMath::Ftob( 255.0f * idMath::Pow( 0.25f * ( mip_gammaTable[in_p[3]] + mip_gammaTable[in_p[7]] + mip_gammaTable[in_p[row+3]] + mip_gammaTable[in_p[row+7]] ), 1.0f / 2.2f ) );
+			out_p[0] = encodeGamma( 0.25f * ( mip_gammaTable[in_p[0]] + mip_gammaTable[in_p[4]] + mip_gammaTable[in_p[row+0]] + mip_gammaTable[in_p[row+4]] ) );
+			out_p[1] = encodeGamma( 0.25f * ( mip_gammaTable[in_p[1]] + mip_gammaTable[in_p[5]] + mip_gammaTable[in_p[row+1]] + mip_gammaTable[in_p[row+5]] ) );
+			out_p[2] = encodeGamma( 0.25f * ( mip_gammaTable[in_p[2]] + mip_gammaTable[in_p[6]] + mip_gammaTable[in_p[row+2]] + mip_gammaTable[in_p[row+6]] ) );
+			out_p[3] = encodeGamma( 0.25f * ( mip_gammaTable[in_p[3]] + mip_gammaTable[in_p[7]] + mip_gammaTable[in_p[row+3]] + mip_gammaTable[in_p[row+7]] ) );
 		}
 	}
 

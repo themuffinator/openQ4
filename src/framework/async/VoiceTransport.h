@@ -29,11 +29,13 @@ struct Mailbox {
 		time[slot] = now;
 		return true;
 	}
-	int Take( uint8_t* output, uint32_t now ) {
+	int Take( uint8_t* output, uint32_t now, int maxBytes = MaxBatch ) {
+		const int budget = ( maxBytes < MaxBatch ) ? maxBytes : MaxBatch;
 		int length = 1;
 		output[0] = 0;
 		for ( int i = 0; i < count; ++i ) {
 			if ( now - time[i] > 100 ) continue;
+			if ( length + 2 + size[i] > budget ) continue;
 			output[length++] = uint8_t( size[i] );
 			output[length++] = uint8_t( size[i] >> 8 );
 			std::memcpy( output + length, data[i], size[i] );

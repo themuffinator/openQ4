@@ -927,9 +927,28 @@ bool idDemoFile::ReadTrailer( const char *fileName, idDict &summary ) {
 		 count < 0 || count > MAX_DEMO_DICT_ENTRIES ) {
 		return false;
 	}
+	auto readExactTrailerString = [&]( idStr &out, bool allowEmpty ) -> bool {
+		int strLen = 0;
+		if ( reader.ReadInt( strLen ) != static_cast<int>( sizeof( strLen ) ) || strLen < 0 ) {
+			return false;
+		}
+		if ( strLen == 0 ) {
+			out.Clear();
+			return allowEmpty;
+		}
+		if ( strLen > reader.Length() - reader.Tell() ) {
+			return false;
+		}
+		out.Fill( ' ', strLen );
+		if ( reader.Read( &out[0], strLen ) != strLen ) {
+			out.Clear();
+			return false;
+		}
+		return true;
+	};
 	for ( int i = 0; i < count; i++ ) {
 		idStr key, value;
-		if ( reader.ReadString( key ) <= 0 || reader.ReadString( value ) < 0 ) {
+		if ( !readExactTrailerString( key, false ) || !readExactTrailerString( value, true ) ) {
 			summary.Clear();
 			return false;
 		}

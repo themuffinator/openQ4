@@ -110,7 +110,7 @@ private:
 	unsigned short			yuv_to_rgb(int y, int u, int v);
 	unsigned int			yuv_to_rgb24(int y, int u, int v);
 
-	void					decodeCodeBook(byte* input, unsigned short roq_flags);
+	void					decodeCodeBook(byte* input, unsigned short roq_flags, unsigned int inputSize);
 	void					recurseQuad(int startX, int startY, int quadSize, int xOff, int yOff);
 	void					setupQuad(int xOff, int yOff);
 	bool					readQuadInfo(byte* qData);
@@ -353,13 +353,18 @@ bool idCinematicLocal::InitFromFile(const char* qpath, bool amilooping) {
 	startTime = 0;	//Sys_Milliseconds();
 	buf = NULL;
 
-	iFile->Read(file, 16);
+	if (ROQSize < 16 || iFile->Read(file, 16) != 16) {
+		RoQShutdown();
+		return false;
+	}
 
 	RoQID = (unsigned short)(file[0]) + (unsigned short)(file[1]) * 256;
 
 	frameRate = file[6];
 	if (frameRate == 32.0f) {
 		frameRate = 1000.0f / 32.0f;
+	} else if (frameRate <= 0.0f) {
+		frameRate = 30.0f;
 	}
 
 	if (RoQID == ROQ_FILE) {
@@ -1051,7 +1056,7 @@ unsigned int idCinematicLocal::yuv_to_rgb24(int y, int u, int v) {
 idCinematicLocal::decodeCodeBook
 ==============
 */
-void idCinematicLocal::decodeCodeBook(byte* input, unsigned short roq_flags) {
+void idCinematicLocal::decodeCodeBook(byte* input, unsigned short roq_flags, unsigned int inputSize) {
 	int	i, j, two, four;
 	unsigned short* aptr, * bptr, * cptr, * dptr;
 	int	y0, y1, y2, y3, cr, cb;
@@ -1067,6 +1072,11 @@ void idCinematicLocal::decodeCodeBook(byte* input, unsigned short roq_flags) {
 	}
 
 	four *= 2;
+
+	const unsigned int requiredBytes = static_cast<unsigned int>(two) * 6u + static_cast<unsigned int>(four) * 2u;
+	if (inputSize < requiredBytes) {
+		return;
+	}
 
 	bptr = (unsigned short*)vq2;
 
@@ -1317,7 +1327,9 @@ bool idCinematicLocal::readQuadInfo(byte* qData) {
 	const uint64 quadBlocksWide = ( static_cast<uint64>( xsize ) + 15 ) / 16;
 	const uint64 quadBlocksHigh = ( static_cast<uint64>( ysize ) + 15 ) / 16;
 	const uint64 quadStatusCount = quadBlocksWide * quadBlocksHigh * 20 + 64;
-	if ( xsize == 0 || ysize == 0 || imageBytes > static_cast<uint64>( idMath::INT_MAX ) ||
+	if ( xsize < 8 || ysize < 8 || ( xsize & 7 ) != 0 || ( ysize & 7 ) != 0 ||
+			xsize > 4096 || ysize > 4096 ||
+			imageBytes > static_cast<uint64>( idMath::INT_MAX ) ||
 			quadStatusCount > MAX_QUAD_STATUS ) {
 		common->Warning( "RoQ dimensions %ux%u exceed the cinematic decoder limits", xsize, ysize );
 		status = FMV_EOF;
@@ -1331,7 +1343,7 @@ bool idCinematicLocal::readQuadInfo(byte* qData) {
 	screenDelta = CIN_HEIGHT * samplesPerLine;
 
 	if ( imageBytes > imageCapacity ) {
-		byte *newImage = (byte *)Mem_Alloc( static_cast<int>( imageBytes ) );
+		byte *newImage = (byte *)Mem_ClearedAlloc( static_cast<int>( imageBytes ) );
 		if ( newImage == NULL ) {
 			status = FMV_EOF;
 			return false;
@@ -1392,7 +1404,10 @@ void idCinematicLocal::RoQReset() {
 	}
 
 	iFile->Seek(0, FS_SEEK_SET);
-	iFile->Read(file, 16);
+	if (iFile->Read(file, 16) != 16) {
+		status = FMV_EOF;
+		return;
+	}
 	RoQ_init();
 	status = FMV_LOOPED;
 }
@@ -1546,7 +1561,7 @@ void idCinematicLocal::RoQInterrupt(void) {
 		status = FMV_EOF;
 		return;
 	}
-	iFile->Read(file, RoQFrameSize + 8);
+	const int bytesRead = iFile->Read(file, RoQFrameSize + 8);
 	if (RoQPlayed >= ROQSize) {
 		if (looping) {
 			RoQReset();
@@ -1556,6 +1571,11 @@ void idCinematicLocal::RoQInterrupt(void) {
 		}
 		return;
 	}
+	if (bytesRead < static_cast<int>(RoQFrameSize)) {
+		status = FMV_EOF;
+		return;
+	}
+	const byte* const readEnd = file + bytesRead;
 
 	framedata = file;
 	//
@@ -1593,13 +1613,17 @@ redump:
 		lastDecodeSerial = ++cinematicFrameSerial;
 		break;
 	case	ROQ_CODEBOOK:
-		decodeCodeBook(framedata, (unsigned short)roq_flags);
+		decodeCodeBook(framedata, (unsigned short)roq_flags, RoQFrameSize);
 		break;
 	case	ZA_SOUND_MONO:
 		break;
 	case	ZA_SOUND_STEREO:
 		break;
 	case	ROQ_QUAD_INFO:
+		if (RoQFrameSize < 8) {
+			status = FMV_EOF;
+			return;
+		}
 		if (numQuads == -1) {
 			if ( !readQuadInfo(framedata) ) {
 				return;
@@ -1616,7 +1640,7 @@ redump:
 		RoQFrameSize = 0;
 		break;
 	case	ROQ_QUAD_JPEG:
-		if (!numQuads) {
+		if (numQuads == 0 && image != NULL) {
 			normalBuffer0 = t[0];
 			JPEGBlit(image, framedata, RoQFrameSize);
 			memcpy(image + screenDelta, image, samplesPerLine * ysize);
@@ -1632,6 +1656,16 @@ redump:
 	// read in next frame data
 	//
 	if (RoQPlayed >= ROQSize) {
+		if (looping) {
+			RoQReset();
+		}
+		else {
+			status = FMV_EOF;
+		}
+		return;
+	}
+
+	if (framedata + RoQFrameSize + 8 > readEnd) {
 		if (looping) {
 			RoQReset();
 		}
@@ -1657,7 +1691,13 @@ redump:
 		return;
 	}
 	if (inMemory && (status != FMV_EOF)) {
-		inMemory = false; framedata += 8; goto redump;
+		inMemory = false;
+		framedata += 8;
+		if (RoQFrameSize > static_cast<unsigned int>(readEnd - framedata)) {
+			status = FMV_EOF;
+			return;
+		}
+		goto redump;
 	}
 	//
 	// one more frame hits the dust

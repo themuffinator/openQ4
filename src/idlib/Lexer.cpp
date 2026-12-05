@@ -3332,6 +3332,7 @@ int Lexer::CheckTokenType(int type, int subtype, idToken *token)
 			*token = tok;
 			return 1;
 		}
+		UnreadToken( &tok );
 		return 0;
 	}
 }
@@ -3818,8 +3819,6 @@ int Lexer::ReadToken(idToken *token)
 							idStr::snPrintf( buffer, buffersize, "%f", token->floatvalue );
 							*token = buffer;
 							token->subtype = TT_FLOAT | TT_DECIMAL | TT_SINGLE_PRECISION | TT_VALUESVALID;
-
-							unreadSize = sizeof(float);
 							break;
 
 						case BTT_SUBTYPE_DOUBLE:

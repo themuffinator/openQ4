@@ -95,7 +95,12 @@ void idForce_Spring::Evaluate( int time ) {
 	}
 
 	force = pos2 - pos1;
-	dampingForce = ( damping * ( ((velocity2 - velocity1) * force) / (force * force) ) ) * force;
+	const float forceLenSqr = force * force;
+	if ( damping > 0.0f && forceLenSqr > 0.0f ) {
+		dampingForce = ( damping * ( ((velocity2 - velocity1) * force) / forceLenSqr ) ) * force;
+	} else {
+		dampingForce.Zero();
+	}
 	length = force.Normalize();
 
 	// if the spring is stretched

@@ -1188,11 +1188,26 @@ idCVarSystemLocal::Set_f
 ============
 */
 void idCVarSystemLocal::Set_f( const idCmdArgs &args ) {
-	const char *str;
+	if ( args.Argc() < 2 || !args.Argv( 1 )[ 0 ] ) {
+		common->Printf( "usage: set <variable> <value>\n" );
+		return;
+	}
 
-	str = args.Args( 2, args.Argc() - 1 );
-	localCVarSystem.SetCVarString( args.Argv(1), str );
-	idInternalCVar *cvar = localCVarSystem.FindInternal( args.Argv( 1 ) );
+	const char *name = args.Argv( 1 );
+	const char *str = args.Args( 2, args.Argc() - 1 );
+	idInternalCVar *cvar = localCVarSystem.FindInternal( name );
+	if ( cvar != NULL ) {
+		// Enforce CVAR_ROM / CVAR_INIT / CVAR_CHEAT / CVAR_NETWORKSYNC on console/script set,
+		// while allowing harmless no-op re-assignments (e.g., startup config or re-run +set).
+		const bool unchanged = ( cvar->GetFlags() & CVAR_CASE_SENSITIVE ) ?
+			idStr::Cmp( cvar->GetString(), str ) == 0 : idStr::Icmp( cvar->GetString(), str ) == 0;
+		if ( !unchanged ) {
+			cvar->Set( str, false, false );
+		}
+	} else {
+		localCVarSystem.SetCVarString( name, str );
+		cvar = localCVarSystem.FindInternal( name );
+	}
 	if ( cvar != NULL && ( cvar->GetFlags() & CVAR_PRIVATE ) ) {
 		idCmdArgs::ClearArgsScratch();
 	}
@@ -1207,11 +1222,16 @@ void idCVarSystemLocal::SetS_f( const idCmdArgs &args ) {
 	idInternalCVar *cvar;
 
 	Set_f( args );
+	if ( args.Argc() < 2 || !args.Argv( 1 )[ 0 ] ) {
+		return;
+	}
 	cvar = localCVarSystem.FindInternal( args.Argv( 1 ) );
 	if ( !cvar ) {
 		return;
 	}
-	cvar->flags |= CVAR_SERVERINFO | CVAR_ARCHIVE;
+	if ( !( cvar->GetFlags() & CVAR_STATIC ) ) {
+		cvar->flags |= CVAR_SERVERINFO | CVAR_ARCHIVE;
+	}
 }
 
 /*
@@ -1223,11 +1243,16 @@ void idCVarSystemLocal::SetU_f( const idCmdArgs &args ) {
 	idInternalCVar *cvar;
 
 	Set_f( args );
+	if ( args.Argc() < 2 || !args.Argv( 1 )[ 0 ] ) {
+		return;
+	}
 	cvar = localCVarSystem.FindInternal( args.Argv( 1 ) );
 	if ( !cvar ) {
 		return;
 	}
-	cvar->flags |= CVAR_USERINFO | CVAR_ARCHIVE;
+	if ( !( cvar->GetFlags() & CVAR_STATIC ) ) {
+		cvar->flags |= CVAR_USERINFO | CVAR_ARCHIVE;
+	}
 }
 
 /*
@@ -1239,11 +1264,16 @@ void idCVarSystemLocal::SetT_f( const idCmdArgs &args ) {
 	idInternalCVar *cvar;
 
 	Set_f( args );
+	if ( args.Argc() < 2 || !args.Argv( 1 )[ 0 ] ) {
+		return;
+	}
 	cvar = localCVarSystem.FindInternal( args.Argv( 1 ) );
 	if ( !cvar ) {
 		return;
 	}
-	cvar->flags |= CVAR_TOOL;
+	if ( !( cvar->GetFlags() & CVAR_STATIC ) ) {
+		cvar->flags |= CVAR_TOOL;
+	}
 }
 
 /*

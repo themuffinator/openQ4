@@ -509,7 +509,7 @@ bool idClipModel::LoadModel( const char *name ) {
 		collisionModel->GetBounds( bounds );
 		collisionModel->GetContents( contents );
 		if ( clipLinks != NULL ) {
-			UpdateSectorEntries();
+			UpdateDynamicContents();
 		}
 		return true;
 	} else {
@@ -1848,7 +1848,10 @@ bool idClip::TranslationTrm( trace_t &results, const idVec3 &start, const idVec3
 	for ( i = 0; i < num; i++ ) {
 		touch = clipModelList[i];
 
-		if ( !touch || touch->entity == NULL ) {
+		if ( !touch ) {
+			continue;
+		}
+		if ( touch->entity == NULL ) {
 			continue;
 		}
 		if ( boundsTightened && !touch->absBounds.IntersectsBounds( traceBounds ) ) {

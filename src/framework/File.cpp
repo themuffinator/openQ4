@@ -459,14 +459,37 @@ int idFile::ReadString( idStr &string ) {
 		return 0;
 	}
 
-	if ( len > 0 ) {
+	if ( len == 0 ) {
+		string.Clear();
+		return 0;
+	}
+
+	// Read large or unknown-length strings in bounded chunks so a crafted
+	// header length on a stream without a known Length() (e.g. demo/network
+	// streams) cannot force a gigabyte upfront allocation before EOF.
+	const int kChunkLimit = 65536;
+	if ( len <= kChunkLimit || ( fileLength > 0 && fileTell >= 0 ) ) {
 		string.Fill( ' ', len );
 		result = Read( &string[ 0 ], len );
 		if ( result != len ) {
 			string.Clear();
 		}
-	} else {
-		string.Clear();
+		return result;
+	}
+
+	string.Clear();
+	byte chunk[kChunkLimit];
+	int remaining = len;
+	while ( remaining > 0 ) {
+		const int toRead = Min( remaining, kChunkLimit );
+		const int got = Read( chunk, toRead );
+		if ( got != toRead ) {
+			string.Clear();
+			return result + Max( got, 0 );
+		}
+		string.Append( reinterpret_cast<const char *>( chunk ), got );
+		result += got;
+		remaining -= got;
 	}
 	return result;
 }
@@ -1317,18 +1340,33 @@ int idFile_Permanent::Write( const void *buffer, int len ) {
 			}
 			else {
 				common->Printf( "idFile_Permanent::Write: 0 bytes written to %s\n", name.c_str() );
-				return 0;
+				const long curPos = ftell( o );
+				if ( curPos > fileSize ) {
+					fileSize = static_cast<int>( curPos );
+				}
+				return len - remaining;
 			}
 		}
 
 		if ( written == -1 ) {
 			common->Printf( "idFile_Permanent::Write: -1 bytes written to %s\n", name.c_str() );
-			return 0;
+			const long curPos = ftell( o );
+			if ( curPos > fileSize ) {
+				fileSize = static_cast<int>( curPos );
+			}
+			return len - remaining;
 		}
 
 		remaining -= written;
 		buf += written;
-		fileSize += written;
+	}
+	const long endPos = ftell( o );
+	if ( endPos >= 0 ) {
+		if ( endPos > fileSize ) {
+			fileSize = static_cast<int>( endPos );
+		}
+	} else {
+		fileSize += len;
 	}
 	if ( handleSync ) {
 		fflush( o );

@@ -1251,7 +1251,7 @@ int sgetI1( unsigned char **bp )
    i = **bp;
    if ( i > 127 ) i -= 256;
    flen += 1;
-   *bp++;
+   (*bp)++;
    return i;
 }
 
@@ -1289,7 +1289,7 @@ unsigned char sgetU1( unsigned char **bp )
    if ( flen == FLEN_ERROR ) return 0;
    c = **bp;
    flen += 1;
-   *bp++;
+   (*bp)++;
    return c;
 }
 
@@ -1508,6 +1508,7 @@ lwObject *lwGetObject( const char *filename, unsigned int *failID, int *failpos 
    /* process chunks as they're encountered */
 
    while ( 1 ) {
+      if ( cksize < 0 || cksize > 0x7ffffffe ) goto Fail;
       cksize += cksize & 1;
 
       switch ( id )
@@ -1707,8 +1708,17 @@ static int add_clip( char *s, lwClip **clist, int *nclips )
    clip->saturation.val = 1.0f;
    clip->gamma.val = 1.0f;
 
-   if ( p = strstr( s, "(sequence)" )) {
-      p[ -1 ] = 0;
+   if ( !s ) {
+      Mem_Free( clip );
+      return 0;
+   }
+
+   if ( ( p = strstr( s, "(sequence)" ) ) != NULL ) {
+      if ( p > s ) {
+         p[ -1 ] = 0;
+      } else {
+         *p = 0;
+      }
       clip->type = ID_ISEQ;
       clip->source.seq.prefix = s;
       clip->source.seq.digits = 3;
@@ -1718,7 +1728,7 @@ static int add_clip( char *s, lwClip **clist, int *nclips )
       clip->source.still.name = s;
    }
 
-   *nclips++;
+   (*nclips)++;
    clip->index = *nclips;
 
    lwListAdd( (void**)clist, clip );
@@ -2170,21 +2180,29 @@ int lwGetPolygons5( idFile *fp, int cksize, lwPolygonList *plist, int ptoffset )
 
    set_flen( 0 );
    buf = (unsigned char*)getbytes( fp, cksize );
-   if ( !buf ) goto Fail;
+   if ( !buf || cksize != get_flen() ) goto Fail;
 
    /* count the polygons and vertices */
 
    nverts = 0;
    npols = 0;
    bp = buf;
-
-   while ( bp < buf + cksize ) {
-      nv = sgetU2( &bp );
-      nverts += nv;
-      npols++;
-      bp += 2 * nv;
-      i = sgetI2( &bp );
-      if ( i < 0 ) bp += 2;      /* detail polygons */
+   {
+      unsigned char *bufEnd = buf + cksize;
+      while ( bp < bufEnd ) {
+         if ( bp + 2 > bufEnd ) goto Fail;
+         nv = sgetU2( &bp );
+         if ( nv > ( bufEnd - bp ) / 2 ) goto Fail;
+         nverts += nv;
+         npols++;
+         bp += 2 * nv;
+         if ( bp + 2 > bufEnd ) goto Fail;
+         i = sgetI2( &bp );
+         if ( i < 0 ) {
+            if ( bp + 2 > bufEnd ) goto Fail;
+            bp += 2;      /* detail polygons */
+         }
+      }
    }
 
    if ( !lwAllocPolygons( plist, npols, nverts ))
@@ -2303,6 +2321,7 @@ lwObject *lwGetObject5( const char *filename, unsigned int *failID, int *failpos
    /* process chunks as they're encountered */
 
    while ( 1 ) {
+      if ( cksize < 0 || cksize > 0x7ffffffe ) goto Fail2;
       cksize += cksize & 1;
 
       switch ( id )
@@ -2436,11 +2455,17 @@ int lwGetPoints( idFile *fp, int cksize, lwPointList *point )
 	float *f;
 	int np, i, j;
 
-	if ( cksize == 1 ) return 1;
+	if ( cksize < 0 ) return 0;
+	if ( cksize == 0 ) return 1;
+	if ( cksize < 12 ) {
+		fp->Seek( cksize, FS_SEEK_CUR );
+		return 1;
+	}
 
 	/* extend the point array to hold the new points */
 
 	np = cksize / 12;
+	if ( np > 0x7fffffff - point->count ) return 0;
 	point->offset = point->count;
 	point->count += np;
 	lwPoint *oldpt = point->pt;
@@ -2461,9 +2486,9 @@ int lwGetPoints( idFile *fp, int cksize, lwPointList *point )
 	/* assign position values */
 
 	for ( i = 0, j = 0; i < np; i++, j += 3 ) {
-		point->pt[ i ].pos[ 0 ] = f[ j ];
-		point->pt[ i ].pos[ 1 ] = f[ j + 1 ];
-		point->pt[ i ].pos[ 2 ] = f[ j + 2 ];
+		point->pt[ point->offset + i ].pos[ 0 ] = f[ j ];
+		point->pt[ point->offset + i ].pos[ 1 ] = f[ j + 1 ];
+		point->pt[ point->offset + i ].pos[ 2 ] = f[ j + 2 ];
 	}
 
 	Mem_Free( f );
@@ -2770,15 +2795,16 @@ int lwResolvePolySurfaces( lwPolygonList *polygon, lwTagList *tlist,
    lwSurface **s, *st;
    int i, index;
 
-   if ( tlist->count == 0 ) return 1;
+   if ( tlist->count == 0 ) return ( polygon->count == 0 ) ? 1 : 0;
 
    s = (lwSurface**)Mem_ClearedAlloc( tlist->count * sizeof( lwSurface * ) );
    if ( !s ) return 0;
 
    for ( i = 0; i < tlist->count; i++ ) {
+      if ( !tlist->tag[ i ] ) continue;
       st = *surf;
       while ( st ) {
-         if ( !strcmp( st->name, tlist->tag[ i ] )) {
+         if ( st->name && !strcmp( st->name, tlist->tag[ i ] )) {
             s[ i ] = st;
             break;
          }
@@ -2788,13 +2814,18 @@ int lwResolvePolySurfaces( lwPolygonList *polygon, lwTagList *tlist,
 
    for ( i = 0; i < polygon->count; i++ ) {
       index = polygon->pol[ i ].surfIndex;
-      if ( index < 0 || index >= tlist->count ) return 0;
+      if ( index < 0 || index >= tlist->count ) goto Fail;
       if ( !s[ index ] ) {
          s[ index ] = lwDefaultSurface();
-         if ( !s[ index ] ) return 0;
-         s[ index ]->name = (char*)Mem_ClearedAlloc( strlen( tlist->tag[ index ] ) + 1 );
-         if ( !s[ index ]->name ) return 0;
-         strcpy( s[ index ]->name, tlist->tag[ index ] );
+         if ( !s[ index ] ) goto Fail;
+         const char *tagName = tlist->tag[ index ] ? tlist->tag[ index ] : "";
+         s[ index ]->name = (char*)Mem_ClearedAlloc( strlen( tagName ) + 1 );
+         if ( !s[ index ]->name ) {
+            lwFreeSurface( s[ index ] );
+            s[ index ] = NULL;
+            goto Fail;
+         }
+         strcpy( s[ index ]->name, tagName );
          lwListAdd( (void**)surf, s[ index ] );
          *nsurfs = *nsurfs + 1;
       }
@@ -2803,6 +2834,10 @@ int lwResolvePolySurfaces( lwPolygonList *polygon, lwTagList *tlist,
 
    Mem_Free( s );
    return 1;
+
+Fail:
+   Mem_Free( s );
+   return 0;
 }
 
 
@@ -2889,6 +2924,7 @@ added to the lwTagList array.
 int lwGetTags( idFile *fp, int cksize, lwTagList *tlist )
 {
 	char *buf, *bp;
+	char **oldtag = NULL;
 	int i, len, ntags;
 
 	if ( cksize == 0 ) return 1;
@@ -2897,24 +2933,34 @@ int lwGetTags( idFile *fp, int cksize, lwTagList *tlist )
 
 	set_flen( 0 );
 	buf = (char*)getbytes( fp, cksize );
-	if ( !buf ) return 0;
+	if ( !buf || cksize != get_flen() ) goto Fail;
 
 	/* count the strings */
 
 	ntags = 0;
 	bp = buf;
-	while ( bp < buf + cksize ) {
-		len = idLib::SizeToInt( strlen( bp ) + 1, "lwGetTags" );
-		len += len & 1;
-		bp += len;
-		++ntags;
+	{
+		char *bufEnd = buf + cksize;
+		while ( bp < bufEnd ) {
+			const char *nul = (const char *)memchr( bp, '\0', static_cast<size_t>( bufEnd - bp ) );
+			if ( !nul ) goto Fail;
+			len = idLib::SizeToInt( static_cast<size_t>( nul - bp ) + 1, "lwGetTags" );
+			len += len & 1;
+			if ( len > bufEnd - bp ) goto Fail;
+			bp += len;
+			++ntags;
+		}
+	}
+	if ( ntags == 0 ) {
+		Mem_Free( buf );
+		return 1;
 	}
 
 	/* expand the string array to hold the new tags */
 
 	tlist->offset = tlist->count;
 	tlist->count += ntags;
-	char **oldtag = tlist->tag;
+	oldtag = tlist->tag;
 	tlist->tag = (char**)Mem_Alloc( tlist->count * sizeof( char * ) );
 	if ( !tlist->tag ) goto Fail;
 	if ( oldtag ) {
@@ -3596,15 +3642,17 @@ lwPlugin *lwGetShader( idFile *fp, int bloksz )
 
    while ( hsz > 0 ) {
       sz += sz & 1;
-      hsz -= sz;
+      hsz -= ( sz > 0 ) ? sz : 6;
       if ( id == ID_ENAB ) {
          shdr->flags = getU2( fp );
+         if ( 0 > get_flen() ) goto Fail;
          break;
       }
       else {
          fp->Seek( sz, FS_SEEK_CUR );
          id = getU4( fp );
          sz = getU2( fp );
+         if ( 0 > get_flen() ) goto Fail;
       }
    }
 
@@ -4037,11 +4085,16 @@ lwVMap *lwGetVMap( idFile *fp, int cksize, int ptoffset, int poloffset,
    int i, j, npts, rlen;
 
 
+   if ( cksize < 6 ) return NULL;
+
    /* read the whole chunk */
 
    set_flen( 0 );
    buf = (unsigned char*)getbytes( fp, cksize );
-   if ( !buf ) return NULL;
+   if ( !buf || cksize != get_flen() ) {
+      if ( buf ) Mem_Free( buf );
+      return NULL;
+   }
 
    vmap = (lwVMap*)Mem_ClearedAlloc( sizeof( lwVMap ) );
    if ( !vmap ) {
@@ -4054,26 +4107,47 @@ lwVMap *lwGetVMap( idFile *fp, int cksize, int ptoffset, int poloffset,
    vmap->perpoly = perpoly;
 
    bp = buf;
-   set_flen( 0 );
-   vmap->type = sgetU4( &bp );
-   vmap->dim  = sgetU2( &bp );
-   vmap->name = sgetS0( &bp );
-   rlen = get_flen();
+   {
+      unsigned char *bufEnd = buf + cksize;
+      set_flen( 0 );
+      vmap->type = sgetU4( &bp );
+      vmap->dim  = sgetU2( &bp );
+      const unsigned char *nul = (const unsigned char *)memchr( bp, '\0', static_cast<size_t>( bufEnd - bp ) );
+      if ( !nul ) goto Fail;
+      int nameLen = idLib::SizeToInt( static_cast<size_t>( nul - bp ) + 1, "lwGetVMap" );
+      nameLen += nameLen & 1;
+      if ( nameLen > bufEnd - bp ) goto Fail;
+      vmap->name = sgetS0( &bp );
+      rlen = get_flen();
+      if ( rlen < 0 || rlen > cksize ) goto Fail;
 
-   /* count the vmap records */
+      /* count the vmap records */
 
-   npts = 0;
-   while ( bp < buf + cksize ) {
-      i = sgetVX( &bp );
-      if ( perpoly )
+      const size_t valBytes = static_cast<size_t>( vmap->dim ) * sizeof( float );
+      npts = 0;
+      while ( bp < bufEnd ) {
+         const int vxLen = ( *bp == 0xFF ) ? 4 : 2;
+         if ( bp + vxLen > bufEnd ) goto Fail;
          i = sgetVX( &bp );
-      bp += vmap->dim * sizeof( float );
-      ++npts;
+         if ( perpoly ) {
+            if ( bp >= bufEnd ) goto Fail;
+            const int pvxLen = ( *bp == 0xFF ) ? 4 : 2;
+            if ( bp + pvxLen > bufEnd ) goto Fail;
+            i = sgetVX( &bp );
+         }
+         if ( valBytes > static_cast<size_t>( bufEnd - bp ) ) goto Fail;
+         bp += valBytes;
+         ++npts;
+      }
    }
 
    /* allocate the vmap */
 
    vmap->nverts = npts;
+   if ( npts == 0 ) {
+      Mem_Free( buf );
+      return vmap;
+   }
    vmap->vindex = (int*)Mem_ClearedAlloc( npts * sizeof( int ) );
    if ( !vmap->vindex ) goto Fail;
    if ( perpoly ) {
@@ -4082,6 +4156,7 @@ lwVMap *lwGetVMap( idFile *fp, int cksize, int ptoffset, int poloffset,
    }
 
    if ( vmap->dim > 0 ) {
+      if ( npts > 0x7fffffff / vmap->dim ) goto Fail;
       vmap->val = (float**)Mem_ClearedAlloc( npts * sizeof( float * ) );
       if ( !vmap->val ) goto Fail;
       f = (float*)Mem_ClearedAlloc( npts * vmap->dim * sizeof( float ) );

@@ -264,6 +264,9 @@ static void ParseBrush( const idMapBrush *mapBrush, int primitiveNum ) {
 	int			i;
 	bool		fixedDegeneracies = false;
 
+	if ( mapBrush->GetNumSides() <= 0 ) {
+		return;
+	}
 	if ( mapBrush->GetNumSides() > MAX_BUILD_SIDES ) {
 		common->Error( "ParseBrush: brush %d on entity %d has %d sides (max %d)", entityPrimitive, dmapGlobals.num_entities - 1, mapBrush->GetNumSides(), MAX_BUILD_SIDES );
 	}
@@ -284,7 +287,7 @@ static void ParseBrush( const idMapBrush *mapBrush, int primitiveNum ) {
 	}
 
 	// if there are mirrored planes, the entire brush is invalid
-	if ( !RemoveDuplicateBrushPlanes( buildBrush ) ) {
+	if ( !RemoveDuplicateBrushPlanes( buildBrush ) || buildBrush->numsides <= 0 ) {
 		return;
 	}
 

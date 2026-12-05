@@ -602,7 +602,15 @@ idVarDef *idCompiler::OptimizeOpcode( const opcode_t *op, idVarDef *var_a, idVar
 		case OP_MUL_FV:		vec_c = *var_b->value.vectorPtr * *var_a->value.floatPtr; type = &type_vector; break;
 		case OP_MUL_VF:		vec_c = *var_a->value.vectorPtr * *var_b->value.floatPtr; type = &type_vector; break;
 		case OP_DIV_F:		c._float = Divide( *var_a->value.floatPtr, *var_b->value.floatPtr ); type = &type_float; break;
-		case OP_MOD_F:		c._float = (int)*var_a->value.floatPtr % (int)*var_b->value.floatPtr; type = &type_float; break;
+		case OP_MOD_F: {
+			const int modRhs = (int)*var_b->value.floatPtr;
+			if ( modRhs == 0 ) {
+				Error( "Divide by zero" );
+			}
+			c._float = ( modRhs == -1 ) ? 0.0f : (float)( (int)*var_a->value.floatPtr % modRhs );
+			type = &type_float;
+			break;
+		}
 		case OP_BITAND:		c._float = ( int )*var_a->value.floatPtr & ( int )*var_b->value.floatPtr; type = &type_float; break;
 		case OP_BITOR:		c._float = ( int )*var_a->value.floatPtr | ( int )*var_b->value.floatPtr; type = &type_float; break;
 		case OP_GE:			c._float = *var_a->value.floatPtr >= *var_b->value.floatPtr; type = &type_float; break;
@@ -627,7 +635,15 @@ idVarDef *idCompiler::OptimizeOpcode( const opcode_t *op, idVarDef *var_a, idVar
 		case OP_USUB_F:		c._float = *var_b->value.floatPtr - *var_a->value.floatPtr; type = &type_float; break;
 		case OP_UMUL_F:		c._float = *var_b->value.floatPtr * *var_a->value.floatPtr; type = &type_float; break;
 		case OP_UDIV_F:		c._float = Divide( *var_b->value.floatPtr, *var_a->value.floatPtr ); type = &type_float; break;
-		case OP_UMOD_F:		c._float = ( int ) *var_b->value.floatPtr % ( int )*var_a->value.floatPtr; type = &type_float; break;
+		case OP_UMOD_F: {
+			const int modRhs = (int)*var_a->value.floatPtr;
+			if ( modRhs == 0 ) {
+				Error( "Divide by zero" );
+			}
+			c._float = ( modRhs == -1 ) ? 0.0f : (float)( (int)*var_b->value.floatPtr % modRhs );
+			type = &type_float;
+			break;
+		}
 		case OP_UOR_F:		c._float = ( int )*var_b->value.floatPtr | ( int )*var_a->value.floatPtr; type = &type_float; break;
 		case OP_UAND_F: 	c._float = ( int )*var_b->value.floatPtr & ( int )*var_a->value.floatPtr; type = &type_float; break;
 		case OP_UINC_F:		c._float = *var_a->value.floatPtr + 1; type = &type_float; break;
@@ -1819,7 +1835,7 @@ void idCompiler::ParseReturnStatement( void ) {
 
 	assert( op->name );
 
-	while( !TypeMatches( type_a, op->type_a->Type() ) || !TypeMatches( type_b, op->type_b->Type() ) ) {
+	while( !TypeMatches( type_b, op->type_a->Type() ) || !TypeMatches( type_a, op->type_b->Type() ) ) {
 		op++;
 		if ( !op->name || idStr::Cmp( op->name, "=" ) ) {
 			Error( "type mismatch for return value" );

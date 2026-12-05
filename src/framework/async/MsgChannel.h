@@ -106,6 +106,7 @@ public:
 	// Real-time media is dropped under backpressure and never fragmented or
 	// retransmitted. Include the reliable backlog in this admission decision.
 	bool			CanSendUnfragmented( int time, int payloadBytes, int burstMsec = 0 ) const;
+	int				GetMaxUnfragmentedPayload( void ) const;
 
 					// Sends the next fragment if the last message was too large to send at once.
 	void			SendNextFragment( idPort &port, const int time );

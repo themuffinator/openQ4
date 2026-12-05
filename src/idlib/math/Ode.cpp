@@ -230,6 +230,8 @@ float idODE_RK4Adaptive::Evaluate( const float *state, float *newState, float t0
 	double error, max;
 	int i, n;
 
+	OPENQ4_ALLOC16_SCRATCH( float, halfState, Max( dimension, 1 ) );
+
 	delta = t1 - t0;
 
 	for ( n = 0; n < 4; n++ ) {
@@ -257,30 +259,30 @@ float idODE_RK4Adaptive::Evaluate( const float *state, float *newState, float t0
 
 		sixthDelta = halfDelta * (1.0/6.0);
 		for ( i = 0; i < dimension; i++ ) {
-			tmpState[i] = state[i] + sixthDelta * (d1[i] + 2.0 * (d2[i] + d3[i]) + d4[i]);
+			halfState[i] = state[i] + sixthDelta * (d1[i] + 2.0 * (d2[i] + d3[i]) + d4[i]);
 		}
 
 		// first step of second half delta
-		derive( t0 + halfDelta, userData, tmpState, d1half );
+		derive( t0 + halfDelta, userData, halfState, d1half );
 		for ( i = 0; i < dimension; i++ ) {
-			tmpState[i] = state[i] + fourthDelta * d1half[i];
+			tmpState[i] = halfState[i] + fourthDelta * d1half[i];
 		}
 		// second step of second half delta
 		derive( t0 + halfDelta + fourthDelta, userData, tmpState, d2 );
 		for ( i = 0; i < dimension; i++ ) {
-			tmpState[i] = state[i] + fourthDelta * d2[i];
+			tmpState[i] = halfState[i] + fourthDelta * d2[i];
 		}
 		// third step of second half delta
 		derive( t0 + halfDelta + fourthDelta, userData, tmpState, d3 );
 		for ( i = 0; i < dimension; i++ ) {
-			tmpState[i] = state[i] + halfDelta * d3[i];
+			tmpState[i] = halfState[i] + halfDelta * d3[i];
 		}
 		// fourth step of second half delta
 		derive( t0 + delta, userData, tmpState, d4 );
 
 		sixthDelta = halfDelta * (1.0/6.0);
 		for ( i = 0; i < dimension; i++ ) {
-			newState[i] = state[i] + sixthDelta * (d1[i] + 2.0 * (d2[i] + d3[i]) + d4[i]);
+			newState[i] = halfState[i] + sixthDelta * (d1half[i] + 2.0 * (d2[i] + d3[i]) + d4[i]);
 		}
 
 		// first step of full delta

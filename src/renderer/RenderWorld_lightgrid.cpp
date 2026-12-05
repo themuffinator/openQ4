@@ -2176,7 +2176,7 @@ static bool LightGrid_ReadPackHeader( idFile *file, int &packVersion, int &light
 		 numPortalAreas < 0 || chunkCount < 0 ) {
 		return false;
 	}
-	if ( chunkCount > numPortalAreas * 3 ) {
+	if ( static_cast<int64>( chunkCount ) > static_cast<int64>( numPortalAreas ) * 3 ) {
 		return false;
 	}
 
@@ -3393,7 +3393,7 @@ bool idRenderWorldLocal::ParseLightGridPoints( idLexer *src ) {
 	}
 
 	const int numLightGridPoints = src->ParseInt();
-	if ( numLightGridPoints < 0 ) {
+	if ( numLightGridPoints < 0 || numLightGridPoints > LIGHTGRID_DEFAULT_MAX_AREA_POINTS ) {
 		src->Error( "ParseLightGridPoints: bad numLightGridPoints %i", numLightGridPoints );
 		return false;
 	}

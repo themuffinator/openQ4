@@ -891,11 +891,15 @@ const char *idStr::Mid( int start, int len, idStr &result ) const {
 	result.Empty();
 
 	i = Length();
+	if ( start < 0 ) {
+		len += start;
+		start = 0;
+	}
 	if ( i == 0 || len <= 0 || start >= i ) {
 		return NULL;
 	}
 
-	if ( start + len >= i ) {
+	if ( len > i - start ) {
 		len = i - start;
 	}
 
@@ -913,11 +917,15 @@ idStr idStr::Mid( int start, int len ) const {
 	idStr result;
 
 	i = Length();
+	if ( start < 0 ) {
+		len += start;
+		start = 0;
+	}
 	if ( i == 0 || len <= 0 || start >= i ) {
 		return result;
 	}
 
-	if ( start + len >= i ) {
+	if ( len > i - start ) {
 		len = i - start;
 	}
 
@@ -1351,6 +1359,11 @@ idStr::ExtractFileBase
 void idStr::ExtractFileBase( idStr &dest ) const {
 	int pos;
 	int start;
+
+	if ( Length() <= 0 ) {
+		dest.Empty();
+		return;
+	}
 
 	//
 	// back up until a \ or the start

@@ -848,6 +848,9 @@ idBitMsgDelta::WriteString
 ================
 */
 void idBitMsgDelta::WriteString( const char *s, int maxLength ) {
+	if ( !s ) {
+		s = "";
+	}
 	if ( newBase ) {
 		newBase->WriteString( s, maxLength );
 	}
@@ -1548,8 +1551,21 @@ void idMsgQueue::Save( idFile *file ) const {
 	file->WriteInt( last );
 	file->WriteInt( startIndex );
 	file->WriteInt( endIndex );
-	if ( startIndex >= 0 && endIndex >= startIndex && endIndex <= MAX_MSG_QUEUE_SIZE ) {
-		file->Write( buffer + startIndex, endIndex - startIndex );
+	if ( startIndex < 0 || startIndex > MAX_MSG_QUEUE_SIZE || endIndex < 0 || endIndex > MAX_MSG_QUEUE_SIZE ) {
+		return;
+	}
+	if ( endIndex >= startIndex ) {
+		if ( endIndex > startIndex ) {
+			file->Write( buffer + startIndex, endIndex - startIndex );
+		}
+	} else {
+		const int tailBytes = MAX_MSG_QUEUE_SIZE - startIndex;
+		if ( tailBytes > 0 ) {
+			file->Write( buffer + startIndex, tailBytes );
+		}
+		if ( endIndex > 0 ) {
+			file->Write( buffer, endIndex );
+		}
 	}
 }
 /*
@@ -1562,11 +1578,25 @@ void idMsgQueue::Restore( idFile *file ) {
 	file->ReadInt( last );
 	file->ReadInt( startIndex );
 	file->ReadInt( endIndex );
-	if ( startIndex < 0 || endIndex < startIndex || endIndex > MAX_MSG_QUEUE_SIZE ) {
+	if ( startIndex < 0 || startIndex > MAX_MSG_QUEUE_SIZE || endIndex < 0 || endIndex > MAX_MSG_QUEUE_SIZE ) {
 		Init( 0 );
 		return;
 	}
-	file->Read( buffer + startIndex, endIndex - startIndex );
+	if ( endIndex >= startIndex ) {
+		const int byteCount = endIndex - startIndex;
+		if ( byteCount > 0 && file->Read( buffer + startIndex, byteCount ) != byteCount ) {
+			Init( 0 );
+		}
+	} else {
+		const int tailBytes = MAX_MSG_QUEUE_SIZE - startIndex;
+		if ( tailBytes > 0 && file->Read( buffer + startIndex, tailBytes ) != tailBytes ) {
+			Init( 0 );
+			return;
+		}
+		if ( endIndex > 0 && file->Read( buffer, endIndex ) != endIndex ) {
+			Init( 0 );
+		}
+	}
 }
 
 /*

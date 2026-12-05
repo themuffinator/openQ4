@@ -36,17 +36,40 @@ If you have questions concerning this license or the applicable additional terms
 
 /*
 ================
+idAASCluster::BuildAreaPortalMap
+================
+*/
+void idAASCluster::BuildAreaPortalMap( void ) {
+	areaToPortal.SetNum( file->areas.Num(), false );
+	for ( int i = 0; i < areaToPortal.Num(); i++ ) {
+		areaToPortal[i] = 0;
+	}
+	for ( int portalNum = 1; portalNum < file->portals.Num(); portalNum++ ) {
+		const int areaNum = file->portals[portalNum].areaNum;
+		if ( areaNum >= 0 && areaNum < areaToPortal.Num() ) {
+			areaToPortal[areaNum] = portalNum;
+		}
+	}
+}
+
+/*
+================
 idAASCluster::UpdatePortal
 ================
 */
 bool idAASCluster::UpdatePortal( int areaNum, int clusterNum ) {
-	int portalNum;
+	int portalNum = 0;
 	aasPortal_t *portal;
 
-	// find the portal for this area
-	for ( portalNum = 1; portalNum < file->portals.Num(); portalNum++ ) {
-		if ( file->portals[portalNum].areaNum == areaNum ) {
-			break;
+	if ( areaNum >= 0 && areaNum < areaToPortal.Num() ) {
+		portalNum = areaToPortal[areaNum];
+	}
+	if ( portalNum <= 0 || portalNum >= file->portals.Num() || file->portals[portalNum].areaNum != areaNum ) {
+		// Fallback linear scan if portal table changed outside CreatePortals
+		for ( portalNum = 1; portalNum < file->portals.Num(); portalNum++ ) {
+			if ( file->portals[portalNum].areaNum == areaNum ) {
+				break;
+			}
 		}
 	}
 
@@ -92,67 +115,72 @@ bool idAASCluster::UpdatePortal( int areaNum, int clusterNum ) {
 /*
 ================
 idAASCluster::FloodClusterAreas_r
+
+Iterative flood over connected areas so large AAS graphs cannot overflow the stack.
 ================
 */
-bool idAASCluster::FloodClusterAreas_r( int areaNum, int clusterNum ) {
-	aasArea_t *area;
-	aasFace_t *face;
-	int faceNum, i;
-	idReachability *reach;
+bool idAASCluster::FloodClusterAreas_r( int startAreaNum, int clusterNum, idList<int> &clusterAreas ) {
+	idList<int> queue;
+	queue.SetGranularity( 256 );
+	queue.Append( startAreaNum );
 
-	area = &file->areas[areaNum];
+	for ( int head = 0; head < queue.Num(); head++ ) {
+		const int areaNum = queue[head];
+		aasArea_t *area = &file->areas[areaNum];
 
-	// if the area is already part of a cluster
-	if ( area->cluster > 0 ) {
-		if ( area->cluster == clusterNum ) {
-			return true;
+		// if the area is already part of a cluster
+		if ( area->cluster > 0 ) {
+			if ( area->cluster == clusterNum ) {
+				continue;
+			}
+			// there's a reachability going from one cluster to another only in one direction
+			common->Error( "cluster %d touched cluster %d at area %d\r\n", clusterNum, area->cluster, areaNum );
+			return false;
 		}
-		// there's a reachability going from one cluster to another only in one direction
-		common->Error( "cluster %d touched cluster %d at area %d\r\n", clusterNum, file->areas[areaNum].cluster, areaNum );
-		return false;
-	}
 
-	// if this area is a cluster portal
-	if ( area->contents & AREACONTENTS_CLUSTERPORTAL ) {
-		return UpdatePortal( areaNum, clusterNum );
-	}
+		// if this area is a cluster portal
+		if ( area->contents & AREACONTENTS_CLUSTERPORTAL ) {
+			if ( !UpdatePortal( areaNum, clusterNum ) ) {
+				return false;
+			}
+			continue;
+		}
 
-	// set the area cluster number
-	area->cluster = clusterNum;
+		// set the area cluster number
+		area->cluster = clusterNum;
+		clusterAreas.Append( areaNum );
 
-	if ( !noFaceFlood ) {
-		// use area faces to flood into adjacent areas
-		for ( i = 0; i < area->numFaces; i++ ) {
-			faceNum = abs(file->faceIndex[area->firstFace + i]);
-			face = &file->faces[faceNum];
-			if ( face->areas[0] == areaNum ) {
-				if ( face->areas[1] ) {
-					if ( !FloodClusterAreas_r( face->areas[1], clusterNum ) ) {
-						return false;
+		if ( !noFaceFlood ) {
+			// use area faces to flood into adjacent areas
+			for ( int i = 0; i < area->numFaces; i++ ) {
+				const int faceNum = abs( file->faceIndex[area->firstFace + i] );
+				const aasFace_t *face = &file->faces[faceNum];
+				const int otherArea = ( face->areas[0] == areaNum ) ? face->areas[1] : face->areas[0];
+				if ( otherArea ) {
+					const aasArea_t &neighbor = file->areas[otherArea];
+					if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
+						queue.Append( otherArea );
 					}
 				}
 			}
-			else {
-				if ( face->areas[0] ) {
-					if ( !FloodClusterAreas_r( face->areas[0], clusterNum ) ) {
-						return false;
-					}
-				}
+		}
+
+		// use the reachabilities to flood into other areas
+		for ( idReachability *reach = area->reach; reach; reach = reach->next ) {
+			const int nextArea = reach->toAreaNum;
+			const aasArea_t &neighbor = file->areas[nextArea];
+			if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
+				queue.Append( nextArea );
 			}
 		}
-	}
 
-	// use the reachabilities to flood into other areas
-	for ( reach = file->areas[areaNum].reach; reach; reach = reach->next ) {
-		if ( !FloodClusterAreas_r( reach->toAreaNum, clusterNum) ) {
-			return false;
-		}
-	}
-
-	// use the reversed reachabilities to flood into other areas
-	for ( reach = file->areas[areaNum].rev_reach; reach; reach = reach->rev_next ) {
-		if ( !FloodClusterAreas_r( reach->fromAreaNum, clusterNum) ) {
-			return false;
+		// use the reversed reachabilities to flood into other areas
+		for ( idReachability *reach = area->rev_reach; reach; reach = reach->rev_next ) {
+			const int nextArea = reach->fromAreaNum;
+			const aasArea_t &neighbor = file->areas[nextArea];
+			if ( neighbor.cluster != clusterNum || ( neighbor.contents & AREACONTENTS_CLUSTERPORTAL ) ) {
+				queue.Append( nextArea );
+			}
 		}
 	}
 
@@ -177,7 +205,7 @@ void idAASCluster::RemoveAreaClusterNumbers( void ) {
 idAASCluster::NumberClusterAreas
 ================
 */
-void idAASCluster::NumberClusterAreas( int clusterNum ) {
+void idAASCluster::NumberClusterAreas( int clusterNum, const idList<int> &clusterAreas ) {
 	int i, portalNum;
 	aasCluster_t *cluster;
 	aasPortal_t *portal;
@@ -187,17 +215,17 @@ void idAASCluster::NumberClusterAreas( int clusterNum ) {
 	cluster->numReachableAreas = 0;
 
 	// number all areas in this cluster WITH reachabilities
-	for ( i = 1; i < file->areas.Num(); i++ ) {
-
-		if ( file->areas[i].cluster != clusterNum ) {
+	for ( i = 0; i < clusterAreas.Num(); i++ ) {
+		const int areaNum = clusterAreas[i];
+		if ( file->areas[areaNum].cluster != clusterNum ) {
 			continue;
 		}
 
-		if ( !(file->areas[i].flags & (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY)) ) {
+		if ( !(file->areas[areaNum].flags & (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY)) ) {
 			continue;
 		}
 
-		file->areas[i].clusterAreaNum = cluster->numAreas++;
+		file->areas[areaNum].clusterAreaNum = cluster->numAreas++;
 		cluster->numReachableAreas++;
 	}
 
@@ -220,17 +248,17 @@ void idAASCluster::NumberClusterAreas( int clusterNum ) {
 	}
 
 	// number all areas in this cluster WITHOUT reachabilities
-	for ( i = 1; i < file->areas.Num(); i++ ) {
-
-		if ( file->areas[i].cluster != clusterNum ) {
+	for ( i = 0; i < clusterAreas.Num(); i++ ) {
+		const int areaNum = clusterAreas[i];
+		if ( file->areas[areaNum].cluster != clusterNum ) {
 			continue;
 		}
 
-		if ( file->areas[i].flags & (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) ) {
+		if ( file->areas[areaNum].flags & (AREA_REACHABLE_WALK|AREA_REACHABLE_FLY) ) {
 			continue;
 		}
 
-		file->areas[i].clusterAreaNum = cluster->numAreas++;
+		file->areas[areaNum].clusterAreaNum = cluster->numAreas++;
 	}
 
 	// number all portals in this cluster WITHOUT reachabilities
@@ -259,6 +287,8 @@ idAASCluster::FindClusters
 bool idAASCluster::FindClusters( void ) {
 	int i, clusterNum;
 	aasCluster_t cluster;
+	idList<int> clusterAreas;
+	clusterAreas.SetGranularity( 256 );
 
 	RemoveAreaClusterNumbers();
 
@@ -288,12 +318,16 @@ bool idAASCluster::FindClusters( void ) {
 		file->clusters.Append( cluster );
 
 		// flood the areas in this cluster
-		if ( !FloodClusterAreas_r( i, clusterNum ) ) {
+		clusterAreas.SetNum( 0, false );
+		if ( !FloodClusterAreas_r( i, clusterNum, clusterAreas ) ) {
 			return false;
 		}
 
+		// preserve ascending area index ordering for deterministic clusterAreaNum assignment
+		clusterAreas.Sort();
+
 		// number the cluster areas
-		NumberClusterAreas( clusterNum );
+		NumberClusterAreas( clusterNum, clusterAreas );
 	}
 	return true;
 }
@@ -317,6 +351,7 @@ void idAASCluster::CreatePortals( void ) {
 			file->portals.Append( portal );
 		}
 	}
+	BuildAreaPortalMap();
 }
 
 /*

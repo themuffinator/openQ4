@@ -848,9 +848,28 @@ static void R_AccumulateEdge( float *accumulate, int width, int height, idVec2 f
 		}
 
 		// The sub-span crosses one or more column boundaries; split it by the
-		// fraction of vertical travel spent in each column.
+		// fraction of vertical travel spent in each column. Clamp column bounds
+		// to [0, width - 1] so out-of-range glyph coordinates cannot spin the loop.
 		const float inverseWidth = 1.0f / ( xEnd - xStart );
 		float previous = 0.0f;
+		if ( lastColumn < 0 ) {
+			line[0] += signedSpan;
+			continue;
+		}
+		if ( firstColumn >= width ) {
+			continue;
+		}
+		if ( firstColumn < 0 ) {
+			const float t0 = Max( 0.0f, Min( 1.0f, ( 0.0f - xStart ) * inverseWidth ) );
+			if ( t0 > 0.0f ) {
+				line[0] += signedSpan * t0;
+				previous = t0;
+			}
+			firstColumn = 0;
+		}
+		if ( lastColumn >= width ) {
+			lastColumn = width - 1;
+		}
 		for ( int column = firstColumn; column <= lastColumn; column++ ) {
 			float boundary = Min( (float)( column + 1 ), xEnd );
 			float t = ( boundary - xStart ) * inverseWidth;
@@ -864,13 +883,6 @@ static void R_AccumulateEdge( float *accumulate, int width, int height, idVec2 f
 			const float segEnd = Min( xEnd, (float)( column + 1 ) );
 			const float centre = 0.5f * ( segStart + segEnd );
 			const float contribution = signedSpan * slice;
-			if ( column < 0 ) {
-				line[0] += contribution;
-				continue;
-			}
-			if ( column >= width ) {
-				continue;
-			}
 			const float right = 1.0f - ( centre - (float)column );
 			line[column] += contribution * right;
 			line[column + 1] += contribution * ( 1.0f - right );

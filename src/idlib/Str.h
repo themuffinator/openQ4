@@ -875,11 +875,20 @@ ID_INLINE void idStr::Append( const char *text ) {
 	int i;
 
 	if ( text ) {
-		const size_t newLength = idStrAllocationDetail::SaturatingAdd( static_cast<size_t>( len ), strlen( text ) );
+		const size_t textLen = strlen( text );
+		const uintptr_t dataBegin = reinterpret_cast<uintptr_t>( data );
+		const uintptr_t dataEnd = dataBegin + static_cast<size_t>( len ) + 1;
+		const uintptr_t textAddr = reinterpret_cast<uintptr_t>( text );
+		const bool aliased = ( data != NULL && textAddr >= dataBegin && textAddr < dataEnd );
+		const size_t aliasOffset = aliased ? static_cast<size_t>( textAddr - dataBegin ) : 0;
+
+		const size_t newLength = idStrAllocationDetail::SaturatingAdd( static_cast<size_t>( len ), textLen );
 		EnsureAlloced( idStrAllocationDetail::SaturatingAdd( newLength, 1 ) );
 		newLen = idLib::SizeToInt( newLength, "idStr::Append" );
-		for ( i = 0; text[ i ]; i++ ) {
-			data[ len + i ] = text[ i ];
+		const char *src = aliased ? ( data + aliasOffset ) : text;
+		const int copyLen = newLen - len;
+		for ( i = 0; i < copyLen; i++ ) {
+			data[ len + i ] = src[ i ];
 		}
 		len = newLen;
 		data[ len ] = '\0';
@@ -896,16 +905,26 @@ ID_INLINE void idStr::Append( const char *text, int l ) {
 	}
 
 	if ( text && l > 0 ) {
+		const uintptr_t dataBegin = reinterpret_cast<uintptr_t>( data );
+		const uintptr_t dataEnd = dataBegin + static_cast<size_t>( len ) + 1;
+		const uintptr_t textAddr = reinterpret_cast<uintptr_t>( text );
+		const bool aliased = ( data != NULL && textAddr >= dataBegin && textAddr < dataEnd );
+		const size_t aliasOffset = aliased ? static_cast<size_t>( textAddr - dataBegin ) : 0;
+		const int oldLen = len;
+
 		const size_t newLength = idStrAllocationDetail::SaturatingAdd(
 			static_cast<size_t>( len ), static_cast<size_t>( l )
 		);
 		EnsureAlloced( idStrAllocationDetail::SaturatingAdd( newLength, 1 ) );
 		newLen = idLib::SizeToInt( newLength, "idStr::Append" );
+		const char *src = aliased ? ( data + aliasOffset ) : text;
+		const int maxReadable = aliased ? ( oldLen - static_cast<int>( aliasOffset ) ) : l;
+		const int copyLimit = ( l < maxReadable ) ? l : maxReadable;
 		// Test the bound before reading: callers pass exact-length buffers that
 		// are not NUL-terminated. An embedded NUL ends the copy, and the length
 		// then counts only the bytes copied, not the uninitialised tail.
-		for ( i = 0; i < l && text[ i ]; i++ ) {
-			data[ len + i ] = text[ i ];
+		for ( i = 0; i < copyLimit && src[ i ]; i++ ) {
+			data[ len + i ] = src[ i ];
 		}
 		len = ( i == l ) ? newLen : len + i;
 		data[ len ] = '\0';
@@ -933,10 +952,23 @@ ID_INLINE void idStr::Insert( const char a, int index ) {
 ID_INLINE void idStr::Insert( const char *text, int index ) {
 	int i, l, newLen;
 
+	if ( !text ) {
+		return;
+	}
+
 	if ( index < 0 ) {
 		index = 0;
 	} else if ( index > len ) {
 		index = len;
+	}
+
+	const uintptr_t dataBegin = reinterpret_cast<uintptr_t>( data );
+	const uintptr_t dataEnd = dataBegin + static_cast<size_t>( len ) + 1;
+	const uintptr_t textAddr = reinterpret_cast<uintptr_t>( text );
+	if ( data != NULL && textAddr >= dataBegin && textAddr < dataEnd ) {
+		idStr copy( text );
+		Insert( copy.c_str(), index );
+		return;
 	}
 
 	const size_t newLength = idStrAllocationDetail::SaturatingAdd( static_cast<size_t>( len ), strlen( text ) );

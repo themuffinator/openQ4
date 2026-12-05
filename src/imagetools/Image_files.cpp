@@ -111,9 +111,17 @@ R_WriteTGA
 ================
 */
 bool R_WriteTGA( const char *filename, const byte *data, int width, int height, bool flipVertical, const char * basePath ) {
+	if ( data == NULL || width <= 0 || height <= 0 || width > 65535 || height > 65535 ) {
+		return false;
+	}
+	const int64 pixelBytes64 = static_cast<int64>( width ) * static_cast<int64>( height ) * 4;
+	const int64 bufferSize64 = pixelBytes64 + 18;
+	if ( bufferSize64 <= 18 || bufferSize64 > idMath::INT_MAX ) {
+		return false;
+	}
 	byte	*buffer;
 	int		i;
-	int		bufferSize = width*height*4 + 18;
+	const int bufferSize = static_cast<int>( bufferSize64 );
 	int     imgStart = 18;
 
 	idTempArray<byte> buf( bufferSize );
@@ -2903,7 +2911,8 @@ static void LoadDDS( const char *name, byte **pic, int *width, int *height, ID_T
 	const uint32 pixelFormatFlags = R_ReadLittleUInt32( buffer + 80 );
 	const uint32 fourCC = R_ReadLittleUInt32( buffer + 84 );
 
-	if ( ddsWidth == 0 || ddsHeight == 0 || ( pixelFormatFlags & ( DDS_PIXELFORMAT_FOURCC | DDS_PIXELFORMAT_RGB ) ) == 0 ) {
+	if ( ddsWidth == 0 || ddsHeight == 0 || ddsWidth > 65536u || ddsHeight > 65536u ||
+		 ( pixelFormatFlags & ( DDS_PIXELFORMAT_FOURCC | DDS_PIXELFORMAT_RGB ) ) == 0 ) {
 		R_FreeImageSourceFile( buffer );
 		return;
 	}
@@ -2958,13 +2967,13 @@ static void LoadDDS( const char *name, byte **pic, int *width, int *height, ID_T
 		blockSize = 16;
 		compression = DDS_COMPRESSION_DXT3;
 		dataOffset = dxt3Offset;
-	} else if ( fourCC == R_MakeFourCC( 'D', 'X', 'T', '1' ) ) {
+	} else if ( ( pixelFormatFlags & DDS_PIXELFORMAT_FOURCC ) != 0 && fourCC == R_MakeFourCC( 'D', 'X', 'T', '1' ) ) {
 		blockSize = 8;
 		compression = DDS_COMPRESSION_DXT1;
-	} else if ( fourCC == R_MakeFourCC( 'D', 'X', 'T', '5' ) ) {
+	} else if ( ( pixelFormatFlags & DDS_PIXELFORMAT_FOURCC ) != 0 && fourCC == R_MakeFourCC( 'D', 'X', 'T', '5' ) ) {
 		blockSize = 16;
 		compression = DDS_COMPRESSION_DXT5;
-	} else if ( fourCC == R_MakeFourCC( 'R', 'X', 'G', 'B' ) ) {
+	} else if ( ( pixelFormatFlags & DDS_PIXELFORMAT_FOURCC ) != 0 && fourCC == R_MakeFourCC( 'R', 'X', 'G', 'B' ) ) {
 		blockSize = 16;
 		compression = DDS_COMPRESSION_DXT5;
 		storedRXGBNormalMap = true;
@@ -3013,7 +3022,24 @@ static void LoadDDS( const char *name, byte **pic, int *width, int *height, ID_T
 		decoder.DecompressImageDXT5( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
 		R_WriteDXT3Alpha( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
 	} else if ( storedRXGBNormalMap || decodeRXGBNormalMap ) {
-		decoder.DecompressNormalMapDXT5( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
+		// Quake 4 RXGB DXT5 normal maps store standard DXT5 color/alpha blocks with
+		// X in alpha, Y in green, and Z (or 0) in blue — not Doom 3 BFG's rotated-normal encoding.
+		decoder.DecompressImageDXT5( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
+		for ( int64 i = 0; i < (int64)paddedWidth * paddedHeight; i++ ) {
+			const byte nxByte = decodedRgba[i * 4 + 3];
+			const byte nyByte = decodedRgba[i * 4 + 1];
+			byte nzByte = decodedRgba[i * 4 + 2];
+			if ( nzByte == 0 ) {
+				const float nx = ( nxByte * ( 2.0f / 255.0f ) ) - 1.0f;
+				const float ny = ( nyByte * ( 2.0f / 255.0f ) ) - 1.0f;
+				const float nz2 = 1.0f - nx * nx - ny * ny;
+				const float nz = ( nz2 > 0.0f ) ? idMath::Sqrt( nz2 ) : 0.0f;
+				nzByte = idMath::Ftob( ( nz * 0.5f + 0.5f ) * 255.0f );
+			}
+			decodedRgba[i * 4 + 0] = nxByte;
+			decodedRgba[i * 4 + 2] = nzByte;
+			decodedRgba[i * 4 + 3] = 255;
+		}
 	} else {
 		decoder.DecompressImageDXT5( buffer + dataOffset, decodedRgba, paddedWidth, paddedHeight );
 	}

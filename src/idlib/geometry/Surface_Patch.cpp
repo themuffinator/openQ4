@@ -34,7 +34,7 @@ void idSurface_Patch::PutOnCurve( void ) {
 	assert( expanded == true );
 	// put all the approximating points on the curve
 	for ( i = 0; i < width; i++ ) {
-		for ( j = 1; j < height; j += 2 ) {
+		for ( j = 1; j < height - 1; j += 2 ) {
 			LerpVert( verts[j*maxWidth+i], verts[(j+1)*maxWidth+i], prev );
 			LerpVert( verts[j*maxWidth+i], verts[(j-1)*maxWidth+i], next );
 			LerpVert( prev, next, verts[j*maxWidth+i] );
@@ -42,7 +42,7 @@ void idSurface_Patch::PutOnCurve( void ) {
 	}
 
 	for ( j = 0; j < height; j++ ) {
-		for ( i = 1; i < width; i += 2 ) {
+		for ( i = 1; i < width - 1; i += 2 ) {
 			LerpVert( verts[j*maxWidth+i], verts[j*maxWidth+i+1], prev );
 			LerpVert( verts[j*maxWidth+i], verts[j*maxWidth+i-1], next );
 			LerpVert( prev, next, verts[j*maxWidth+i] );
@@ -470,9 +470,18 @@ idSurface_Patch::SubdivideExplicit
 void idSurface_Patch::SubdivideExplicit( int horzSubdivisions, int vertSubdivisions, bool genNormals, bool removeLinear ) {
 	int i, j, k, l;
 	idDrawVert sample[3][3];
-	int outWidth = ((width - 1) / 2 * horzSubdivisions) + 1;
-	int outHeight = ((height - 1) / 2 * vertSubdivisions) + 1;
-	idDrawVert *dv = new idDrawVert[ outWidth * outHeight ];
+	if ( width < 3 || height < 3 || horzSubdivisions < 1 || vertSubdivisions < 1 ) {
+		return;
+	}
+	const int64 outWidth64 = ( static_cast<int64>( ( width - 1 ) / 2 ) * static_cast<int64>( horzSubdivisions ) ) + 1;
+	const int64 outHeight64 = ( static_cast<int64>( ( height - 1 ) / 2 ) * static_cast<int64>( vertSubdivisions ) ) + 1;
+	if ( outWidth64 <= 0 || outHeight64 <= 0 || outWidth64 > ( 1 << 16 ) || outHeight64 > ( 1 << 16 ) ||
+		 outWidth64 * outHeight64 > ( 1 << 22 ) ) {
+		return;
+	}
+	const int outWidth = static_cast<int>( outWidth64 );
+	const int outHeight = static_cast<int>( outHeight64 );
+	idDrawVert *dv = new idDrawVert[ static_cast<size_t>( outWidth ) * static_cast<size_t>( outHeight ) ];
 
 	// generate normals for the control mesh
 	if ( genNormals ) {

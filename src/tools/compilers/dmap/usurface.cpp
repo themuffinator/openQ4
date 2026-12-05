@@ -1197,10 +1197,7 @@ void Prelight( uEntity_t *e ) {
 		return;
 	}
 	
-	if ( dmapGlobals.shadowOptLevel > 0 ) {
-		common->Printf( "----- BuildLightShadows -----\n" );
-		start = Sys_Milliseconds();
-
+	if ( dmapGlobals.shadowOptLevel > 0 || !dmapGlobals.noLightCarve ) {
 		// calc bounds for all the groups to speed things up
 		for ( i = 0 ; i < e->numAreas ; i++ ) {
 			uArea_t *area = &e->areas[i];
@@ -1209,6 +1206,11 @@ void Prelight( uEntity_t *e ) {
 				BoundOptimizeGroup( group );
 			}
 		}
+	}
+
+	if ( dmapGlobals.shadowOptLevel > 0 ) {
+		common->Printf( "----- BuildLightShadows -----\n" );
+		start = Sys_Milliseconds();
 
 		for ( i = 0 ; i < dmapGlobals.mapLights.Num() ; i++ ) {
 			light = dmapGlobals.mapLights[i];

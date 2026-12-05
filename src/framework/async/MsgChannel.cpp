@@ -298,7 +298,7 @@ idMsgChannel::WriteMessageData
 */
 bool idMsgChannel::WriteMessageData( idBitMsg &out, const idBitMsg &msg ) {
 	idBitMsg tmp;
-	byte tmpBuf[MAX_MESSAGE_SIZE];
+	thread_local byte tmpBuf[MAX_MESSAGE_SIZE];
 	idBitMsg packed;
 	// openQ4: the zero-run coder spends six bits on a lone three-bit zero word,
 	// so data chosen for it grows - 0x88 bytes by a quarter, and never by more
@@ -306,8 +306,8 @@ bool idMsgChannel::WriteMessageData( idBitMsg &out, const idBitMsg &msg ) {
 	// made a 13 KiB backlog of such bytes a fatal idBitMsg overflow, which a
 	// client could arrange in a server's queues. Pack here first and refuse
 	// what does not fit.
-	byte packedBuf[MAX_MESSAGE_SIZE * 2 + 64];
-	byte queued[MAX_MSG_QUEUE_SIZE];
+	thread_local byte packedBuf[MAX_MESSAGE_SIZE * 2 + 64];
+	thread_local byte queued[MAX_MSG_QUEUE_SIZE];
 
 	if ( msg.GetSize() > MAX_MESSAGE_SIZE - 8 ) {
 		return false;
@@ -520,6 +520,14 @@ bool idMsgChannel::CanSendUnfragmented( int time, int payloadBytes, int burstMse
 	return debt + bytes <= int64( maxRate ) * idMath::ClampInt( 0, 20, burstMsec ) / 1000;
 }
 
+int idMsgChannel::GetMaxUnfragmentedPayload( void ) const {
+	if ( unsentFragments ) {
+		return 0;
+	}
+	const int64 room = int64( Net_FragmentSize( remoteAddress ) ) - 1 - 8 - int64( reliableSend.GetTotalSize() );
+	return room > 0 ? static_cast<int>( room ) : 0;
+}
+
 /*
 ===============
 idMsgChannel::SendMessage
@@ -586,11 +594,18 @@ int idMsgChannel::SendMessage( idPort &port, const int time, const idBitMsg &msg
 	// a message (WriteMessageData). One that no longer fits a fragment would leave
 	// as a datagram larger than the family allows, over IPv6's 1232 bytes a size a
 	// 1280-byte path drops. Fragment it instead; receivers assemble either form.
-	if ( !WriteMessageData( unsentMsg, msg ) || unsentMsg.GetSize() - PACKET_HEADER_SIZE >= Net_FragmentSize( remoteAddress ) ) {
-		unsentMsg.BeginWriting();
-		if ( !WriteMessageData( unsentMsg, msg ) ) {
-			common->Printf( "idMsgChannel::SendMessage: message too large once packed, length = %i\n", totalLength );
-			return -1;
+	const bool wrotePacked = WriteMessageData( unsentMsg, msg );
+	if ( !wrotePacked || unsentMsg.GetSize() - PACKET_HEADER_SIZE >= Net_FragmentSize( remoteAddress ) ) {
+		if ( wrotePacked ) {
+			const int packedSize = unsentMsg.GetSize() - PACKET_HEADER_SIZE;
+			memmove( unsentBuffer, unsentBuffer + PACKET_HEADER_SIZE, static_cast<size_t>( packedSize ) );
+			unsentMsg.SetSize( packedSize );
+		} else {
+			unsentMsg.BeginWriting();
+			if ( !WriteMessageData( unsentMsg, msg ) ) {
+				common->Printf( "idMsgChannel::SendMessage: message too large once packed, length = %i\n", totalLength );
+				return -1;
+			}
 		}
 		unsentFragments = true;
 		unsentFragmentStart = 0;

@@ -449,6 +449,7 @@ void idParser::PushScript( idLexer *script ) {
 	for ( s = idParser::scriptstack; s; s = s->next ) {
 		if ( !idStr::Icmp(s->GetFileName(), script->GetFileName()) ) {
 			idParser::Warning( "'%s' recursively included", script->GetFileName() );
+			delete script;
 			return;
 		}
 	}
@@ -1131,7 +1132,7 @@ int idParser::Directive_include( void ) {
 		}
 	}
 	else if ( token.type == TT_PUNCTUATION && token == "<" ) {
-		path = idParser::includepath;
+		path.Clear();
 		while( idParser::ReadSourceToken( &token ) ) {
 			if ( token.linesCrossed > 0 ) {
 				idParser::UnreadSourceToken( &token );
@@ -3120,9 +3121,10 @@ idParser::SetIncludePath
 ================
 */
 void idParser::SetIncludePath( const char *path ) {
-	idParser::includepath = path;
+	idParser::includepath = path ? path : "";
 	// add trailing path seperator
-	if (idParser::includepath[idParser::includepath.Length()-1] != '\\' &&
+	if ( idParser::includepath.Length() > 0 &&
+		idParser::includepath[idParser::includepath.Length()-1] != '\\' &&
 		idParser::includepath[idParser::includepath.Length()-1] != '/') {
 // RAVEN BEGIN
 		idParser::includepath += "/";

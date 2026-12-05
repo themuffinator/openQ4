@@ -42,6 +42,16 @@ extern idBounds optBounds;
 #define MAX_OPT_VERTEXES 0x10000
 extern int numOptVerts;
 extern optVertex_t optVerts[MAX_OPT_VERTEXES];
+extern idHashIndex optVertHash;
+
+static ID_INLINE int OptVertexHashKeyGcc( float x, float y ) {
+	const float cx = ( x == 0.0f ) ? 0.0f : x;
+	const float cy = ( y == 0.0f ) ? 0.0f : y;
+	uint32 bx = 0, by = 0;
+	memcpy( &bx, &cx, sizeof( bx ) );
+	memcpy( &by, &cy, sizeof( by ) );
+	return static_cast<int>( ( bx * 2654435761u ) ^ ( by * 2246822519u ) );
+}
 
 /*
 ================
@@ -57,8 +67,8 @@ optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 	x = v->xyz * opt->axis[0];
 	y = v->xyz * opt->axis[1];
 
-	// should we match based on the t-junction fixing hash verts?
-	for ( i = 0 ; i < numOptVerts ; i++ ) {
+	const int key = OptVertexHashKeyGcc( x, y );
+	for ( i = optVertHash.First( key ) ; i != -1 ; i = optVertHash.Next( i ) ) {
 		if ( optVerts[i].pv[0] == x && optVerts[i].pv[1] == y ) {
 			return &optVerts[i];
 		}
@@ -68,9 +78,8 @@ optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 		common->Error( "MAX_OPT_VERTEXES" );
 		return NULL;
 	}
-	
-	numOptVerts++;
 
+	i = numOptVerts++;
 	vert = &optVerts[i];
 	memset( vert, 0, sizeof( *vert ) );
 	vert->v = *v;
@@ -78,6 +87,7 @@ optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 	vert->pv[1] = y;
 	vert->pv[2] = 0;
 
+	optVertHash.Add( key, i );
 	optBounds.AddPoint( vert->pv );
 
 	return vert;

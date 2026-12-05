@@ -509,8 +509,14 @@ void idAsyncServer::Kill( void ) {
 	nextHeartbeatTime = 0;
 	nextAsyncStatsTime = 0;
 
-	// reset any pureness
+	// reset any pureness and invalidate in-flight pre-map-change pure challenges
 	fileSystem->ClearPureChecksums();
+	for ( i = 0; i < MAX_CHALLENGES; i++ ) {
+		if ( challenges[i].valid && challenges[i].authState == CDK_PUREWAIT ) {
+			challenges[i].valid = false;
+			challenges[i].authState = CDK_WAIT;
+		}
+	}
 
 	active = false;
 	ClearRconSecurityState( true );
@@ -627,8 +633,14 @@ void idAsyncServer::ExecuteMapChange( void ) {
 	assert( active );
 	idAsyncNetwork::multiViewDemo.OnServerMapChange();
 
-	// reset any pureness
+	// reset any pureness and invalidate in-flight pre-map-change pure challenges
 	fileSystem->ClearPureChecksums();
+	for ( i = 0; i < MAX_CHALLENGES; i++ ) {
+		if ( challenges[i].valid && challenges[i].authState == CDK_PUREWAIT ) {
+			challenges[i].valid = false;
+			challenges[i].authState = CDK_WAIT;
+		}
+	}
 
 	// make sure the map/gametype combo is good
 	//game->GetBestGameType( cvarSystem->GetCVarString("si_map"), cvarSystem->GetCVarString("si_gametype"), bestGameType );
@@ -1611,6 +1623,11 @@ void idAsyncServer::SendUserInfoBroadcast( int userInfoNum, const idDict &info, 
 	const idDict	*gameInfo;
 	bool			gameModifiedInfo;
 
+	if ( userInfoNum < 0 || userInfoNum >= MAX_ASYNC_CLIENTS ) {
+		common->Warning( "idAsyncServer::SendUserInfoBroadcast: userInfoNum %d out of range\n", userInfoNum );
+		return;
+	}
+
 	gameInfo = game->SetUserInfo( userInfoNum, info, false );
 	if ( gameInfo ) {
 		gameModifiedInfo = true;
@@ -1670,6 +1687,10 @@ we then need to get the info from the game, and broadcast to clients
 ==================
 */
 void idAsyncServer::UpdateUI( int clientNum ) {
+	if ( clientNum < 0 || clientNum >= MAX_ASYNC_CLIENTS ) {
+		common->Warning( "idAsyncServer::UpdateUI: clientNum %d out of range\n", clientNum );
+		return;
+	}
 	const idDict	*info = game->GetUserInfo( clientNum );
 
 	if ( !info ) {
@@ -1873,8 +1894,10 @@ void idAsyncServer::FlushVoiceMessages() {
 	for ( int i = 0; i < MAX_ASYNC_CLIENTS; ++i ) {
 		serverClient_t& client = clients[i];
 		if ( client.clientState != SCS_INGAME ) { client.voiceMailbox.Clear(); continue; }
+		const int maxVoiceBytes = client.channel.GetMaxUnfragmentedPayload() - 5;
+		if ( maxVoiceBytes < 4 ) { client.voiceMailbox.Clear(); continue; }
 		byte frames[oq4voice::MaxBatch], buffer[oq4voice::MaxBatch + 5];
-		const int length = client.voiceMailbox.Take( frames, uint32_t( Sys_Milliseconds() ) );
+		const int length = client.voiceMailbox.Take( frames, uint32_t( Sys_Milliseconds() ), maxVoiceBytes );
 		// Snapshots have already had their turn. A maximum 20 ms rate burst
 		// permits media beside this frame's snapshot, never ahead of it.
 		if ( !length || !client.channel.CanSendUnfragmented( serverTime, length + 5, 20 ) ) continue;
@@ -2274,6 +2297,11 @@ void idAsyncServer::ProcessUnreliableClientMessage( int clientNum, const idBitMs
 			}
 
 			const int firstClientGameFrame = clientGameFrame - numUsercmds + 1;
+			if ( static_cast<int64>( firstClientGameFrame ) <= static_cast<int64>( gameFrame ) - MAX_USERCMD_BACKUP ) {
+				// Reject ancient usercmd packets older than the ring history so they
+				// cannot alias current/future slots or rewind client.gameFrame.
+				return;
+			}
 			last = NULL;
 			for ( int commandIndex = 0; commandIndex < numUsercmds; commandIndex++ ) {
 				i = firstClientGameFrame + commandIndex;
@@ -3308,9 +3336,15 @@ bool idAsyncServer::VerifyChecksumMessage( int clientNum, const netadr_t *from, 
 	int		serverGamePakChecksum;
 
 	// pak checksums, in a 0-terminated list
+	memset( checksums, 0, sizeof( checksums ) );
 	numChecksums = 0;
 	do {
 		i = msg.ReadLong( );
+		if ( msg.IsReadOverflowed() ) {
+			common->DPrintf( "client %s: truncated pure checksum message\n", from ? Sys_NetAdrToString( *from ) : va( "%d", clientNum ) );
+			reply = "#str_07144";
+			return false;
+		}
 		checksums[ numChecksums++ ] = i;
 		// just to make sure a broken client doesn't crash us
 		if ( numChecksums >= MAX_PURE_PAKS ) {
@@ -3323,6 +3357,11 @@ bool idAsyncServer::VerifyChecksumMessage( int clientNum, const netadr_t *from, 
 
 	// code pak checksum
 	gamePakChecksum = msg.ReadLong( );
+	if ( msg.IsReadOverflowed() ) {
+		common->DPrintf( "client %s: truncated game pak checksum in pure message\n", from ? Sys_NetAdrToString( *from ) : va( "%d", clientNum ) );
+		reply = "#str_07145";
+		return false;
+	}
 
 	fileSystem->GetPureServerChecksums( serverChecksums, OS, &serverGamePakChecksum );
 	assert( serverChecksums[ 0 ] );
@@ -3551,9 +3590,10 @@ idAsyncServer::ProcessRemoteConsole2ChallengeMessage
 */
 void idAsyncServer::ProcessRemoteConsole2ChallengeMessage( const netadr_t from, const idBitMsg &msg ) {
 	const int requestBytes = 1 + idRcon2::NONCE_BYTES + idRcon2::REQUEST_DIGEST_BYTES;
-	if ( !active || msg.GetRemainingData() != requestBytes || !RefreshRcon2Verifier() ) {
+	if ( msg.GetRemainingData() != requestBytes || !RefreshRcon2Verifier() ) {
 		return;
 	}
+	const int nowTime = active ? serverTime : Sys_Milliseconds();
 	if ( msg.ReadByte() != idRcon2::PROTOCOL_VERSION ) {
 		return;
 	}
@@ -3568,7 +3608,7 @@ void idAsyncServer::ProcessRemoteConsole2ChallengeMessage( const netadr_t from, 
 	for ( int index = 0; index < MAX_RCON2_CHALLENGES; ++index ) {
 		rcon2Challenge_t &candidate = rcon2Challenges[ index ];
 		if ( candidate.active &&
-			AsyncServer_Elapsed( serverTime, candidate.createdTime ) > RCON2_CHALLENGE_TIMEOUT_MSEC ) {
+			AsyncServer_Elapsed( nowTime, candidate.createdTime ) > RCON2_CHALLENGE_TIMEOUT_MSEC ) {
 			idCrypto::SecureZero( &candidate, sizeof( candidate ) );
 		}
 		if ( candidate.active && AsyncServer_SameEndpoint( from, candidate.address ) &&
@@ -3581,7 +3621,7 @@ void idAsyncServer::ProcessRemoteConsole2ChallengeMessage( const netadr_t from, 
 			oldest = index;
 			oldestAge = static_cast<std::uint32_t>( -1 );
 		} else {
-			const std::uint32_t age = AsyncServer_Elapsed( serverTime, candidate.createdTime );
+			const std::uint32_t age = AsyncServer_Elapsed( nowTime, candidate.createdTime );
 			if ( oldestAge != static_cast<std::uint32_t>( -1 ) && age > oldestAge ) {
 				oldest = index;
 				oldestAge = age;
@@ -3606,7 +3646,7 @@ void idAsyncServer::ProcessRemoteConsole2ChallengeMessage( const netadr_t from, 
 		}
 		issued.active = true;
 		issued.address = from;
-		issued.createdTime = serverTime;
+		issued.createdTime = nowTime;
 		memcpy( issued.clientNonce, clientNonce, sizeof( issued.clientNonce ) );
 		memcpy( issued.serverNonce, randomValues, sizeof( issued.serverNonce ) );
 		memcpy( issued.endpointBinding, randomValues + sizeof( issued.serverNonce ),
@@ -3616,7 +3656,7 @@ void idAsyncServer::ProcessRemoteConsole2ChallengeMessage( const netadr_t from, 
 	}
 
 	rcon2Challenge_t &issued = rcon2Challenges[ slot ];
-	issued.lastResponseTime = serverTime;
+	issued.lastResponseTime = nowTime;
 	byte msgBuf[192];
 	idBitMsg outMsg;
 	outMsg.Init( msgBuf, sizeof( msgBuf ) );
@@ -3641,10 +3681,11 @@ idAsyncServer::ProcessRemoteConsole2Message
 */
 void idAsyncServer::ProcessRemoteConsole2Message( const netadr_t from, const idBitMsg &msg ) {
 	const int fixedPrefixBytes = 1 + idRcon2::NONCE_BYTES + idRcon2::NONCE_BYTES;
-	if ( !active || msg.GetRemainingData() < fixedPrefixBytes + 1 + idRcon2::PROOF_BYTES ||
+	if ( msg.GetRemainingData() < fixedPrefixBytes + 1 + idRcon2::PROOF_BYTES ||
 		!RefreshRcon2Verifier() || !AllowRconProofAttempt( from ) ) {
 		return;
 	}
+	const int nowTime = active ? serverTime : Sys_Milliseconds();
 	if ( msg.ReadByte() != idRcon2::PROTOCOL_VERSION ) {
 		return;
 	}
@@ -3657,7 +3698,7 @@ void idAsyncServer::ProcessRemoteConsole2Message( const netadr_t from, const idB
 	for ( int index = 0; index < MAX_RCON2_CHALLENGES; ++index ) {
 		const rcon2Challenge_t &candidate = rcon2Challenges[ index ];
 		if ( candidate.active &&
-			AsyncServer_Elapsed( serverTime, candidate.createdTime ) <= RCON2_CHALLENGE_TIMEOUT_MSEC &&
+			AsyncServer_Elapsed( nowTime, candidate.createdTime ) <= RCON2_CHALLENGE_TIMEOUT_MSEC &&
 			AsyncServer_SameEndpoint( from, candidate.address ) &&
 			idCrypto::ConstantTimeEquals( clientNonce, candidate.clientNonce, sizeof( clientNonce ) ) &&
 			idCrypto::ConstantTimeEquals( serverNonce, candidate.serverNonce, sizeof( serverNonce ) ) ) {
@@ -3828,7 +3869,7 @@ void idAsyncServer::PrintLocalServerInfo( void ) {
 idAsyncServer::ConnectionlessMessage
 ==================
 */
-bool idAsyncServer::ConnectionlessMessage( const netadr_t from, const idBitMsg &msg ) {
+bool idAsyncServer::ConnectionlessMessage( const netadr_t from, const idBitMsg &msg, bool loadingOnly ) {
 	char		string[MAX_STRING_CHARS*2];  // M. Quinn - Even Balance - PB Packets need more than 1024
 
 	msg.ReadString( string, sizeof( string ) );
@@ -3836,6 +3877,13 @@ bool idAsyncServer::ConnectionlessMessage( const netadr_t from, const idBitMsg &
 	// info request
 	if ( idStr::Icmp( string, "getInfo" ) == 0 ) {
 		ProcessGetInfoMessage( from, msg );
+		return false;
+	}
+
+	// During ExecuteMapChange pacifier pumps, refuse state-mutating packets
+	// (rcon, connect, pureClient, downloadRequest, auth) to prevent re-entrancy
+	// into world teardown/init.
+	if ( loadingOnly ) {
 		return false;
 	}
 
@@ -4070,7 +4118,7 @@ void idAsyncServer::LocalClientSendReliableMessage( const idBitMsg &msg ) {
 idAsyncServer::ProcessConnectionLessMessages
 ==================
 */
-void idAsyncServer::ProcessConnectionLessMessages( void ) {
+void idAsyncServer::ProcessConnectionLessMessages( bool loadingOnly ) {
 	int			size, id;
 	idBitMsg	msg;
 	byte		msgBuf[MAX_MESSAGE_SIZE];
@@ -4086,7 +4134,7 @@ void idAsyncServer::ProcessConnectionLessMessages( void ) {
 		msg.BeginReading();
 		id = msg.ReadShort();
 		if ( id == CONNECTIONLESS_MESSAGE_ID ) {
-			ConnectionlessMessage( from, msg );
+			ConnectionlessMessage( from, msg, loadingOnly );
 		}
 	}
 }
@@ -4375,7 +4423,7 @@ void idAsyncServer::PacifierUpdate( void ) {
 		return;
 	}
 	realTime = Sys_Milliseconds();
-	ProcessConnectionLessMessages();
+	ProcessConnectionLessMessages( true );
 	for ( i = 0; i < MAX_ASYNC_CLIENTS; i++ ) {
 		if ( clients[i].clientState >= SCS_PUREWAIT ) {
 			if ( clients[i].channel.UnsentFragmentsLeft() ) {

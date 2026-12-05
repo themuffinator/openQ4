@@ -471,6 +471,23 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 		}
 	}
 
+	float rollLimitScale[RIGID_MAX_CONTACTS];
+	float spinLimitScale[RIGID_MAX_CONTACTS];
+	float frictionLimitScale[RIGID_MAX_CONTACTS];
+	for ( int i = 0; i < count; i++ ) {
+		const rigidContact_t &c = contacts[i];
+		if ( !c.velocityRows ) {
+			rollLimitScale[i] = 0.0f;
+			spinLimitScale[i] = 0.0f;
+			frictionLimitScale[i] = 0.0f;
+			continue;
+		}
+		const float lever = MaxF( c.r.Length(), 1.0f );
+		rollLimitScale[i] = c.grip * s.rollingFriction * lever;
+		spinLimitScale[i] = c.grip * s.spinningFriction * lever;
+		frictionLimitScale[i] = c.grip * s.friction;
+	}
+
 	for ( int iteration = 0; iteration < s.iterations; iteration++ ) {
 		for ( int i = 0; i < count; i++ ) {
 			rigidContact_t &c = contacts[i];
@@ -481,9 +498,8 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 
 			// rolling and spinning resistance, bounded by the normal impulse
 			{
-				const float lever = MaxF( c.r.Length(), 1.0f );
-				const float rollLimit = c.grip * s.rollingFriction * lever * c.impulse[0];
-				const float spinLimit = c.grip * s.spinningFriction * lever * c.impulse[0];
+				const float rollLimit = rollLimitScale[i] * c.impulse[0];
+				const float spinLimit = spinLimitScale[i] * c.impulse[0];
 				const Vec3 axes[3] = { c.tangent[0], c.tangent[1], c.normal };
 				for ( int k = 0; k < 3; k++ ) {
 					if ( c.angularMass[k] <= 0.0f ) {
@@ -499,7 +515,7 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 			}
 
 			// friction, bounded by the normal impulse
-			const float frictionLimit = c.grip * s.friction * c.impulse[0];
+			const float frictionLimit = frictionLimitScale[i] * c.impulse[0];
 			for ( int k = 0; k < 2; k++ ) {
 				if ( c.tangentMass[k] <= 0.0f ) {
 					continue;
@@ -540,18 +556,27 @@ inline void SolveRigidContacts( rigidBody_t &body, rigidContact_t *contacts, int
 		}
 	}
 	if ( penetrating ) {
+		float pseudoMassCache[RIGID_MAX_CONTACTS];
+		float pseudoTargetCache[RIGID_MAX_CONTACTS];
+		for ( int i = 0; i < count; i++ ) {
+			const rigidContact_t &c = contacts[i];
+			if ( c.separation >= 0.0f ) {
+				pseudoMassCache[i] = 0.0f;
+				pseudoTargetCache[i] = 0.0f;
+				continue;
+			}
+			// the body alone is moved out: the other is left where it is
+			pseudoMassCache[i] = EffectiveMass( body, c, c.normal, false );
+			pseudoTargetCache[i] = MinF( s.recoveryRate * ( s.restGap - c.separation ) * invDt, s.maxRecoverySpeed );
+		}
 		for ( int iteration = 0; iteration < s.iterations; iteration++ ) {
 			for ( int i = 0; i < count; i++ ) {
-				rigidContact_t &c = contacts[i];
-				if ( c.separation >= 0.0f ) {
-					continue;
-				}
-				// the body alone is moved out: the other is left where it is
-				const float pseudoMass = EffectiveMass( body, c, c.normal, false );
+				const float pseudoMass = pseudoMassCache[i];
 				if ( pseudoMass <= 0.0f ) {
 					continue;
 				}
-				const float target = MinF( s.recoveryRate * ( s.restGap - c.separation ) * invDt, s.maxRecoverySpeed );
+				rigidContact_t &c = contacts[i];
+				const float target = pseudoTargetCache[i];
 				const float speed = ( body.pseudoLinear + body.pseudoAngular.Cross( c.r ) ).Dot( c.normal );
 				const float previous = c.pseudoImpulse;
 				const float value = MaxF( previous + ( target - speed ) * pseudoMass, 0.0f );

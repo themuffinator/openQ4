@@ -1654,7 +1654,19 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 			time( &aclock );
 			newtime = localtime( &aclock );
 			if ( newtime && fileName.Find( '%' ) != -1 ) {
-				if ( strftime( resolvedFileName, sizeof( resolvedFileName ), fileName.c_str(), newtime ) > 0 ) {
+				// Validate strftime specifiers before calling UCRT strftime, which aborts on invalid % tokens.
+				bool formatValid = true;
+				for ( const char *p = fileName.c_str(); *p; ++p ) {
+					if ( *p != '%' ) {
+						continue;
+					}
+					const char spec = *( ++p );
+					if ( !spec || !strchr( "aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYzZ%", spec ) ) {
+						formatValid = false;
+						break;
+					}
+				}
+				if ( formatValid && strftime( resolvedFileName, sizeof( resolvedFileName ), fileName.c_str(), newtime ) > 0 ) {
 					fileNameToOpen = resolvedFileName;
 				}
 			}
@@ -1679,7 +1691,8 @@ void idCommonLocal::VPrintf( const char *fmt, va_list args ) {
 			}
 
 			Common_WriteLogIdentityBanner( logFile );
-			Printf( "log file '%s' opened on %s\n", fileNameToOpen, asctime( newtime ) );
+			const char *timeStr = newtime ? asctime( newtime ) : "<unknown time>\n";
+			Printf( "log file '%s' opened on %s\n", fileNameToOpen, timeStr ? timeStr : "<unknown time>\n" );
 		}
 		if ( logFile ) {
 			const int length = idLib::SizeToInt( strlen( msg ), "idCommonLocal::VPrintf log message" );

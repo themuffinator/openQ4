@@ -794,8 +794,8 @@ void	FixAreaGroupsTjunctions( optimizeGroup_t *groupList ) {
 	HashTriangles( groupList );
 
 	for ( group = groupList ; group ; group = group->nextGroup ) {
-		// don't touch discrete surfaces
-		if ( group->material != NULL && group->material->IsDiscrete() ) {
+		// don't touch discrete or noTFix surfaces (HashTriangles skips both)
+		if ( group->material != NULL && ( group->material->IsDiscrete() || group->material->NoTFix() ) ) {
 			continue;
 		}
 
@@ -887,8 +887,8 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 	// add all the points to the hash buckets
 	for ( areaNum = 0 ; areaNum < e->numAreas ; areaNum++ ) {
 		for ( group = e->areas[areaNum].groups ; group ; group = group->nextGroup ) {
-			// don't touch discrete surfaces
-			if ( group->material != NULL && group->material->IsDiscrete() ) {
+			// don't touch discrete or noTFix surfaces
+			if ( group->material != NULL && ( group->material->IsDiscrete() || group->material->NoTFix() ) ) {
 				continue;
 			}
 
@@ -964,8 +964,8 @@ void	FixGlobalTjunctions( uEntity_t *e ) {
 	// now fix each area
 	for ( areaNum = 0 ; areaNum < e->numAreas ; areaNum++ ) {
 		for ( group = e->areas[areaNum].groups ; group ; group = group->nextGroup ) {
-			// don't touch discrete surfaces
-			if ( group->material != NULL && group->material->IsDiscrete() ) {
+			// don't touch discrete or noTFix surfaces
+			if ( group->material != NULL && ( group->material->IsDiscrete() || group->material->NoTFix() ) ) {
 				continue;
 			}
 

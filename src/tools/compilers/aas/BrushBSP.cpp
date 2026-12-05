@@ -435,19 +435,25 @@ idBrushBSPNode::RemoveFlagFlood
 ============
 */
 void idBrushBSPNode::RemoveFlagFlood( int flag ) {
-	int s;
-	idBrushBSPPortal *p;
-
+	idList<idBrushBSPNode *> stack;
+	stack.SetGranularity( 256 );
 	RemoveFlag( flag );
+	stack.Append( this );
 
-	for ( p = GetPortals(); p; p = p->Next(s) ) {
-		s = (p->GetNode(1) == this);
+	while ( stack.Num() > 0 ) {
+		idBrushBSPNode *node = stack[stack.Num() - 1];
+		stack.SetNum( stack.Num() - 1, false );
 
-		if ( !(p->GetNode( !s )->GetFlags() & flag ) ) {
-			continue;
+		int s;
+		for ( idBrushBSPPortal *p = node->GetPortals(); p; p = p->Next( s ) ) {
+			s = ( p->GetNode( 1 ) == node );
+			idBrushBSPNode *other = p->GetNode( !s );
+			if ( !( other->GetFlags() & flag ) ) {
+				continue;
+			}
+			other->RemoveFlag( flag );
+			stack.Append( other );
 		}
-
-		p->GetNode( !s )->RemoveFlagFlood( flag );
 	}
 }
 

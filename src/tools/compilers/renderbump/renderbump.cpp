@@ -353,16 +353,14 @@ static triHash_t *CreateTriHash( const srfTriangles_t *highMesh ) {
 			triBounds.AddPoint( highMesh->verts[ highMesh->indexes[i+j] ].xyz );
 		}
 		for ( j = 0 ; j < 3 ; j++ ) {
-			iBounds[0][j] = ( triBounds[0][j] - hash->bounds[0][j] ) / hash->binSize[j];
-			iBounds[0][j] -= 0.001;	// epsilon
+			iBounds[0][j] = static_cast<int>( floorf( ( triBounds[0][j] - hash->bounds[0][j] ) / hash->binSize[j] - 0.001f ) );
 			if ( iBounds[0][j] < 0 ) {
 				iBounds[0][j] = 0;
 			} else if ( iBounds[0][j] >= HASH_AXIS_BINS ) {
 				iBounds[0][j] = HASH_AXIS_BINS-1;
 			}
 
-			iBounds[1][j] = ( triBounds[1][j] - hash->bounds[0][j] ) / hash->binSize[j];
-			iBounds[0][j] += 0.001;	// epsilon
+			iBounds[1][j] = static_cast<int>( floorf( ( triBounds[1][j] - hash->bounds[0][j] ) / hash->binSize[j] + 0.001f ) );
 			if ( iBounds[1][j] < 0 ) {
 				iBounds[1][j] = 0;
 			} else if ( iBounds[1][j] >= HASH_AXIS_BINS ) {
@@ -1312,7 +1310,7 @@ void RenderBump_f( const idCmdArgs &args ) {
 	// anti-alias and write out all renderbumps that we have completed
 	//
 	for ( i = 0 ; i < numRenderBumps ; i++ ) {
-		WriteRenderBump( &renderBumps[i], opt.outline << opt.antiAlias );
+		WriteRenderBump( &renderBumps[i], renderBumps[i].outline << renderBumps[i].antiAlias );
 	}
 
 	R_StaticFree( renderBumps );
@@ -1454,7 +1452,7 @@ void RenderBumpFlat_f( const idCmdArgs &args ) {
 	buffer = (byte *)Mem_Alloc( width * height * 4 );
 
 	colorSumBuffer = (int *)Mem_Alloc( width * height * 4 * 4 );
-	memset( sumBuffer, 0, width * height * 4 * 4 );
+	memset( colorSumBuffer, 0, width * height * 4 * 4 );
 
 	flat = false;
 //flat = true;

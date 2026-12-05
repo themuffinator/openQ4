@@ -1525,6 +1525,7 @@ bool idAASFileLocal::Load( const idStr &fileName, unsigned int mapFileCRC ) {
 		depth = MaxTreeDepth();
 		if ( depth > MAX_AAS_TREE_DEPTH ) {
 			src.Error( "idAASFileLocal::Load: tree depth = %d", depth );
+			return false;
 		}
 
 		FinishAreas();

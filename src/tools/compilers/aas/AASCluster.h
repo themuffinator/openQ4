@@ -46,12 +46,14 @@ public:
 private:
 	idAASFileLocal *		file;
 	bool					noFaceFlood;
+	idList<int>				areaToPortal;
 
 private:
+	void					BuildAreaPortalMap( void );
 	bool					UpdatePortal( int areaNum, int clusterNum );
-	bool					FloodClusterAreas_r( int areaNum, int clusterNum );
+	bool					FloodClusterAreas_r( int areaNum, int clusterNum, idList<int> &clusterAreas );
 	void					RemoveAreaClusterNumbers( void );
-	void					NumberClusterAreas( int clusterNum );
+	void					NumberClusterAreas( int clusterNum, const idList<int> &clusterAreas );
 	bool					FindClusters( void );
 	void					CreatePortals( void );
 	bool					TestPortals( void );

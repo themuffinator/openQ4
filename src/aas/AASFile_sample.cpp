@@ -465,7 +465,8 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 				} else {
 					v1 = end - start;
 					v2 = tstack_p->start - start;
-					trace.fraction = v2.Length() / v1.Length();
+					const float v1Len = v1.Length();
+					trace.fraction = ( v1Len > 0.0f ) ? ( v2.Length() / v1Len ) : 0.0f;
 				}
 				trace.endpos = tstack_p->start;
 				trace.blockingAreaNum = -nodeNum;
@@ -498,7 +499,8 @@ bool idAASFileLocal::Trace( aasTrace_t &trace, const idVec3 &start, const idVec3
 			} else {
 				v1 = end - start;
 				v2 = tstack_p->start - start;
-				trace.fraction = v2.Length() / v1.Length();
+				const float v1Len = v1.Length();
+				trace.fraction = ( v1Len > 0.0f ) ? ( v2.Length() / v1Len ) : 0.0f;
 			}
 			trace.endpos = tstack_p->start;
 			trace.blockingAreaNum = 0;	// hit solid leaf
@@ -626,6 +628,10 @@ void idAASFileLocal::MaxTreeDepth_r( int nodeNum, int &depth, int &maxDepth ) co
 	depth++;
 	if ( depth > maxDepth ) {
 		maxDepth = depth;
+	}
+	if ( depth > MAX_AAS_TREE_DEPTH ) {
+		depth--;
+		return;
 	}
 
 	node = &nodes[nodeNum];

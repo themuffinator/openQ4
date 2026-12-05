@@ -743,7 +743,7 @@ void idGuiModel::EmitSurface( guiModelSurface_t *surf, float modelMatrix[16], fl
 		const viewEntity_t *sharedSpace, bool surfaceGui, bool hostReflected ) {
 	srfTriangles_t	*tri;
 
-	if ( surf->numVerts == 0 ) {
+	if ( surf->numVerts == 0 || surf->numIndexes == 0 || surf->material == NULL ) {
 		return;		// nothing in the surface
 	}
 
@@ -831,7 +831,7 @@ Creates a view that covers the screen and emit the surfaces
 void idGuiModel::EmitFullScreen( void ) {
 	viewDef_t	*viewDef;
 
-	if ( surfaces[0].numVerts == 0 ) {
+	if ( surfaces.Num() == 0 || surfaces[0].numVerts == 0 ) {
 		return;
 	}
 

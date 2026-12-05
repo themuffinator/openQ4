@@ -474,7 +474,7 @@ static bool	R_ClipTriangleToLight( const idVec3 &a, const idVec3 &b, const idVec
 	for ( i = 0 ; i < 6 ; i++ ) {
 		if ( planeBits & ( 1 << i ) ) {
 			p = R_ChopWinding( pingPong, p, frustum[i] );
-			if ( pingPong[p].numVerts < 1 ) {
+			if ( pingPong[p].numVerts < 3 ) {
 				return false;
 			}
 		}
@@ -510,7 +510,8 @@ static bool	R_ClipTriangleToLight( const idVec3 &a, const idVec3 &b, const idVec
 	for ( i = 0 ; i < ct->numVerts ; i++ ) {
 		if ( ct->edgeFlags[i] ) {
 			if ( numClipSilEdges == MAX_CLIP_SIL_EDGES ) {
-				break;
+				overflowed = true;
+				return false;
 			}
 			clipSilEdges[ numClipSilEdges ][0] = base + i * 2;
 			if ( i == ct->numVerts - 1 ) {

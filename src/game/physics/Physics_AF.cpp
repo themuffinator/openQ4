@@ -521,6 +521,9 @@ idAFConstraint_BallAndSocketJoint::~idAFConstraint_BallAndSocketJoint( void ) {
 	if ( pyramidLimit ) {
 		delete pyramidLimit;
 	}
+	if ( fc ) {
+		delete fc;
+	}
 }
 
 /*
@@ -968,7 +971,7 @@ bool idAFConstraint_BallAndSocketJointFriction::Add( idPhysics_AF *phys, float i
 	if ( body2 ) {
 
 		J2.Zero( 3, 6 );
-		J2[0][3] = J2[1][4] = J2[2][5] = 1.0f;
+		J2[0][3] = J2[1][4] = J2[2][5] = -1.0f;
 	}
 
 	physics->AddFrameConstraint( this );
@@ -3376,7 +3379,7 @@ bool idAFConstraint_ContactFriction::Add( idPhysics_AF *phys, float invTimeStep 
 	// if the body only has friction in one direction
 	if ( body1->GetFrictionDirection( dir1 ) ) {
 		// project the friction direction into the contact plane
-		dir1 -= dir1 * cc->GetContact().normal * dir1;
+		dir1 -= ( dir1 * cc->GetContact().normal ) * cc->GetContact().normal;
 		dir1.Normalize();
 
 		r = cc->GetContact().point - body1->GetWorldOrigin();
@@ -3443,7 +3446,7 @@ bool idAFConstraint_ContactFriction::Add( idPhysics_AF *phys, float invTimeStep 
 
 	if ( body1->GetContactMotorDirection( dir1 ) && body1->GetContactMotorForce() > 0.0f ) {
 		// project the motor force direction into the contact plane
-		dir1 -= dir1 * cc->GetContact().normal * dir1;
+		dir1 -= ( dir1 * cc->GetContact().normal ) * cc->GetContact().normal;
 		dir1.Normalize();
 
 		r = cc->GetContact().point - body1->GetWorldOrigin();
@@ -3459,8 +3462,8 @@ bool idAFConstraint_ContactFriction::Add( idPhysics_AF *phys, float invTimeStep 
 			r = cc->GetContact().point - body2->GetWorldOrigin();
 
 			J2.ChangeSize( newRow+1, J2.GetNumColumns() );
-			J2.SubVec6(newRow).SubVec3(0) = -dir1;
-			J2.SubVec6(newRow).SubVec3(1) = r.Cross( -dir1 );
+			J2.SubVec6(newRow).SubVec3(0) = dir1;
+			J2.SubVec6(newRow).SubVec3(1) = r.Cross( dir1 );
 			c2.ChangeSize( newRow+1 );
 			c2[newRow] = 0.0f;
 		}
@@ -5297,15 +5300,22 @@ void idPhysics_AF::AuxiliaryForces( float timeStep ) {
 #endif
 
 	// calculate lagrange multipliers for auxiliary constraints
-	if ( !lcp->Solve( jmk, lm, rhs, lo, hi, boxIndex ) ) {
-		return;		// bad monkey!
-	}
+	const bool solved = lcp->Solve( jmk, lm, rhs, lo, hi, boxIndex );
 
 #ifdef AF_TIMINGS
 	if ( af_showTimings.GetInteger() != 0 ) {
 		timer_lcp.Stop();
 	}
 #endif
+
+	if ( !solved ) {
+		for ( i = 0; i < bodies.Num(); i++ ) {
+			body = bodies[i];
+			body->response = NULL;
+			body->responseIndex = NULL;
+		}
+		return;		// bad monkey!
+	}
 
 	// calculate auxiliary constraint forces
 	for ( k = 0, i = 0; i < auxiliaryConstraints.Num(); i++ ) {

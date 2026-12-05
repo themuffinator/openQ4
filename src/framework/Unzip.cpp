@@ -1108,7 +1108,7 @@ extern int unzReadCurrentFile  (unzFile file, void *buf, unsigned len)
 
 		if (pfile_in_zip_read_info->compression_method==0)
 		{
-			uInt uDoCopy,i ;
+			uInt uDoCopy;
 
 			// openQ4: a stored entry whose headers claim more uncompressed than
 			// compressed bytes runs out of input with output still wanted, and
@@ -1123,9 +1123,11 @@ extern int unzReadCurrentFile  (unzFile file, void *buf, unsigned len)
 			else
 				uDoCopy = pfile_in_zip_read_info->stream.avail_in ;
 				
-			for (i=0;i<uDoCopy;i++)
-				*(pfile_in_zip_read_info->stream.next_out+i) =
-                        *(pfile_in_zip_read_info->stream.next_in+i);
+			if ( uDoCopy > 0 ) {
+				memcpy( pfile_in_zip_read_info->stream.next_out,
+						pfile_in_zip_read_info->stream.next_in,
+						uDoCopy );
+			}
 					
 			pfile_in_zip_read_info->crc32 = zng_crc32_z(pfile_in_zip_read_info->crc32,
 								pfile_in_zip_read_info->stream.next_out,
@@ -1269,9 +1271,10 @@ extern int unzGetLocalExtrafield (unzFile file,void *buf,unsigned len)
 			  pfile_in_zip_read_info->pos_local_extrafield,SEEK_SET)!=0)
 		return UNZ_ERRNO;
 
-	if (fread(buf,(uInt)size_to_read,1,pfile_in_zip_read_info->file)!=1)
+	if (fread(buf,read_now,1,pfile_in_zip_read_info->file)!=1)
 		return UNZ_ERRNO;
 
+	pfile_in_zip_read_info->pos_local_extrafield += read_now;
 	return (int)read_now;
 }
 

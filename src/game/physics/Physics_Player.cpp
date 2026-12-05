@@ -200,8 +200,11 @@ idVec3 idPhysics_Player::AdjustVertically( const idVec3 &normal, const idVec3 &_
 		case 2: {
 			// scale the out vector so horizontal speed is maintained
 			idVec3 hout = out; hout.z = 0.0f;
-			float ratio = velocityPlane.Length() / hout.Length();
-			out *= ratio;
+			const float houtLen = hout.Length();
+			if ( houtLen > 1e-6f ) {
+				float ratio = velocityPlane.Length() / houtLen;
+				out *= ratio;
+			}
 			break;
 		}
 	}
@@ -2136,7 +2139,11 @@ bool idPhysics_Player::Evaluate( int timeStepMSec, int endTimeMSec ) {
 		self->GetMasterPosition( masterOrigin, masterAxis );
 		current.origin = masterOrigin + current.localOrigin * masterAxis;
 		clipModel->Link( self, 0, current.origin, clipModel->GetAxis() );
-		current.velocity = ( current.origin - oldOrigin ) / ( timeStepMSec * 0.001f );
+		if ( timeStepMSec > 0 ) {
+			current.velocity = ( current.origin - oldOrigin ) / ( timeStepMSec * 0.001f );
+		} else {
+			current.velocity.Zero();
+		}
 		masterDeltaYaw = masterYaw;
 		masterYaw = masterAxis[0].ToYaw();
 		masterDeltaYaw = masterYaw - masterDeltaYaw;
@@ -2160,7 +2167,7 @@ bool idPhysics_Player::Evaluate( int timeStepMSec, int endTimeMSec ) {
 
 		// IsOutsideWorld uses self, so it needs to be non null
 		if ( IsOutsideWorld() ) {
-			gameLocal.Warning( "clip model outside world bounds for entity '%s' at (%s)", self ? "NULL" : self->name.c_str(), current.origin.ToString(0) );
+			gameLocal.Warning( "clip model outside world bounds for entity '%s' at (%s)", self ? self->name.c_str() : "NULL", current.origin.ToString(0) );
 		}
 	}
 
@@ -2271,7 +2278,7 @@ void idPhysics_Player::SetOrigin( const idVec3 &newOrigin, int id ) {
 // ddynerman: multiple clip worlds
 // TTimo: only if tied to an ent
 	if ( self ) {
-		clipModel->Link( self, 0, newOrigin, clipModel->GetAxis() );
+		clipModel->Link( self, 0, current.origin, clipModel->GetAxis() );
 	}
 // RAVEN END
 }

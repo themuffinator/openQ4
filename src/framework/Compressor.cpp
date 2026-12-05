@@ -878,6 +878,9 @@ public:
 
 	int				Write( const void *inData, int inLength );
 	int				Read( void *outData, int outLength );
+	bool			InputExhausted( void ) {
+		return ( bloc >> 3 ) >= blocMax && idCompressor_None::InputExhausted();
+	}
 
 private:
 	byte			seq[65536];
@@ -1556,9 +1559,19 @@ idCompressor_Arithmetic::GetCurrentCount
 ================
 */
 int idCompressor_Arithmetic::GetCurrentCount( void ) {
-	const int64_t scaledCode = ( ( static_cast<int64_t>( code ) - low ) + 1 ) * scale - 1;
 	const int64_t range = ( static_cast<int64_t>( high ) - low ) + 1;
-	return static_cast<int>( scaledCode / range );
+	if ( range <= 0 || scale <= 0 ) {
+		return 0;
+	}
+	const int64_t scaledCode = ( ( static_cast<int64_t>( code ) - low ) + 1 ) * scale - 1;
+	if ( scaledCode <= 0 ) {
+		return 0;
+	}
+	const int64_t count = scaledCode / range;
+	if ( count >= scale ) {
+		return scale - 1;
+	}
+	return static_cast<int>( count );
 }
 
 /*
@@ -1589,7 +1602,8 @@ int idCompressor_Arithmetic::ProbabilityForCount( unsigned int count ) {
 			return offset+mid;
 		}
 	}
-	return offset+res;
+	const int result = offset + res;
+	return ( result < ( 1 << AC_WORD_LENGTH ) ) ? result : ( ( 1 << AC_WORD_LENGTH ) - 1 );
 
 #else
 
@@ -2506,7 +2520,12 @@ idCompressor_LZW::FinishCompress
 ================
 */
 void idCompressor_LZW::FinishCompress( void ) {
-	WriteBits( w, codeBits );
+	if ( !compress ) {
+		return;
+	}
+	if ( writeData != NULL ) {
+		WriteBits( w, codeBits );
+	}
 	idCompressor_BitStream::FinishCompress();
 }
 

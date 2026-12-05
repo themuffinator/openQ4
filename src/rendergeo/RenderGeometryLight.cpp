@@ -181,9 +181,9 @@ void R_SetLightProject( idPlane lightProject[4], const idVec3 origin, const idVe
 		normal = -normal;
 	}
 
-	scale = ( 0.5f * dist ) / rLen;
+	scale = ( rLen > 1e-6f ) ? ( ( 0.5f * dist ) / rLen ) : 0.0f;
 	right *= scale;
-	scale = -( 0.5f * dist ) / uLen;
+	scale = ( uLen > 1e-6f ) ? ( -( 0.5f * dist ) / uLen ) : 0.0f;
 	up *= scale;
 
 	lightProject[2] = normal;
@@ -198,10 +198,13 @@ void R_SetLightProject( idPlane lightProject[4], const idVec3 origin, const idVe
 	// now offset to center
 	targetGlobal.ToVec3() = target + origin;
 	targetGlobal[3] = 1;
-	ofs = 0.5f - ( targetGlobal * lightProject[0].ToVec4() ) / ( targetGlobal * lightProject[2].ToVec4() );
-	lightProject[0].ToVec4() += ofs * lightProject[2].ToVec4();
-	ofs = 0.5f - ( targetGlobal * lightProject[1].ToVec4() ) / ( targetGlobal * lightProject[2].ToVec4() );
-	lightProject[1].ToVec4() += ofs * lightProject[2].ToVec4();
+	const float targetDenom = targetGlobal * lightProject[2].ToVec4();
+	if ( idMath::Fabs( targetDenom ) > 1e-6f ) {
+		ofs = 0.5f - ( targetGlobal * lightProject[0].ToVec4() ) / targetDenom;
+		lightProject[0].ToVec4() += ofs * lightProject[2].ToVec4();
+		ofs = 0.5f - ( targetGlobal * lightProject[1].ToVec4() ) / targetDenom;
+		lightProject[1].ToVec4() += ofs * lightProject[2].ToVec4();
+	}
 
 	// set the falloff vector
 	normal = stop - start;
@@ -243,7 +246,11 @@ void R_SetLightFrustum( const idPlane lightProject[4], idPlane frustum[6] ) {
 
 		frustum[i] = -frustum[i];
 		l = frustum[i].Normalize();
-		frustum[i][3] /= l;
+		if ( l > 1e-6f ) {
+			frustum[i][3] /= l;
+		} else {
+			frustum[i][3] = 0.0f;
+		}
 	}
 }
 
@@ -316,9 +323,12 @@ void R_DeriveLightData( idRenderLightLocal *light ) {
 	} else {
 		// point light
 		memset( light->lightProject, 0, sizeof( light->lightProject ) );
-		light->lightProject[0][0] = 0.5f / light->parms.lightRadius[0];
-		light->lightProject[1][1] = 0.5f / light->parms.lightRadius[1];
-		light->lightProject[3][2] = 0.5f / light->parms.lightRadius[2];
+		const float rx = ( idMath::Fabs( light->parms.lightRadius[0] ) > 1e-4f ) ? light->parms.lightRadius[0] : 1.0f;
+		const float ry = ( idMath::Fabs( light->parms.lightRadius[1] ) > 1e-4f ) ? light->parms.lightRadius[1] : 1.0f;
+		const float rz = ( idMath::Fabs( light->parms.lightRadius[2] ) > 1e-4f ) ? light->parms.lightRadius[2] : 1.0f;
+		light->lightProject[0][0] = 0.5f / rx;
+		light->lightProject[1][1] = 0.5f / ry;
+		light->lightProject[3][2] = 0.5f / rz;
 		light->lightProject[0][3] = 0.5f;
 		light->lightProject[1][3] = 0.5f;
 		light->lightProject[2][3] = 1.0f;

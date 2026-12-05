@@ -941,6 +941,14 @@ bool idBinaryImage::LoadFromGeneratedFile( idFile * bFile, ID_TIME_T sourceFileT
 		Clear();
 		return false;
 	}
+	int maxLevelsForDims = 1;
+	for ( int dim = Max( fileData.width, fileData.height ); dim > 1; dim >>= 1 ) {
+		maxLevelsForDims++;
+	}
+	if ( fileData.numLevels > maxLevelsForDims ) {
+		Clear();
+		return false;
+	}
 	if ( fileData.textureType == TT_CUBIC && fileData.width != fileData.height ) {
 		Clear();
 		return false;

@@ -790,14 +790,12 @@ bool idSurface::RayIntersection( const idVec3 &start, const idVec3 &dir, float &
 
 		if ( s0 & s1 & s2 ) {
 			plane.FromPoints( verts[indexes[i+0]].xyz, verts[indexes[i+1]].xyz, verts[indexes[i+2]].xyz );
-			plane.RayIntersection( start, dir, s );
-			if ( idMath::Fabs( s ) < idMath::Fabs( scale ) ) {
+			if ( plane.RayIntersection( start, dir, s ) && idMath::Fabs( s ) < idMath::Fabs( scale ) ) {
 				scale = s;
 			}
 		} else if ( !backFaceCull && !(s0 | s1 | s2) ) {
 			plane.FromPoints( verts[indexes[i+0]].xyz, verts[indexes[i+1]].xyz, verts[indexes[i+2]].xyz );
-			plane.RayIntersection( start, dir, s );
-			if ( idMath::Fabs( s ) < idMath::Fabs( scale ) ) {
+			if ( plane.RayIntersection( start, dir, s ) && idMath::Fabs( s ) < idMath::Fabs( scale ) ) {
 				scale = s;
 			}
 		}
@@ -825,7 +823,9 @@ void idSurface::GenerateEdgeIndexes( void ) {
 	if ( verts.Num() > 0 ) {
 		memset( vertexEdges, -1, verts.Num() * sizeof( int ) );
 	}
-	OPENQ4_ALLOC16_SCRATCH( int, edgeChain, Max( indexes.Num(), 1 ) );
+	// edges[0] is a dummy entry and each of indexes.Num() half-edges can add a unique edge,
+	// so valid edgeNum values reach indexes.Num().
+	OPENQ4_ALLOC16_SCRATCH( int, edgeChain, indexes.Num() + 1 );
 
 	edgeIndexes.SetNum( indexes.Num(), true );
 

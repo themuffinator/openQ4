@@ -70,19 +70,24 @@ byte *MT_GetMaterialTypeArray( idStr image, int &width, int &height ) {
 			file->ReadInt( cachedHeight );
 			file->ReadInt( cachedWidth );
 
+			const int fileLength = file->Length();
 			if ( cachedWidth > 0 && cachedHeight > 0 && cachedWidth <= idMath::INT_MAX / cachedHeight ) {
 				const int pixelCount = cachedWidth * cachedHeight;
-				byte *array = static_cast<byte *>( Mem_Alloc( pixelCount ) );
-				const int bytesRead = file->Read( array, pixelCount );
-				fileSystem->CloseFile( file );
+				if ( fileLength >= 8 && pixelCount <= fileLength - 8 ) {
+					byte *array = static_cast<byte *>( Mem_Alloc( pixelCount ) );
+					const int bytesRead = file->Read( array, pixelCount );
+					fileSystem->CloseFile( file );
 
-				if ( bytesRead == pixelCount ) {
-					width = cachedWidth;
-					height = cachedHeight;
-					return array;
+					if ( bytesRead == pixelCount ) {
+						width = cachedWidth;
+						height = cachedHeight;
+						return array;
+					}
+
+					Mem_Free( array );
+				} else {
+					fileSystem->CloseFile( file );
 				}
-
-				Mem_Free( array );
 			} else {
 				fileSystem->CloseFile( file );
 			}

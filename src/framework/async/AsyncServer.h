@@ -237,7 +237,7 @@ public:
 	int					GetGameTime( void ) const { return gameTime; }
 
 	void				RunFrame( bool allowBlocking = true );
-	void				ProcessConnectionLessMessages( void );
+	void				ProcessConnectionLessMessages( bool loadingOnly = false );
 	void				RemoteConsoleOutput( const char *string );
 	void				SendReliableGameMessage( int clientNum, const idBitMsg &msg, bool captureDemo = true );
 	void				SendReliableGameMessageExcluding( int clientNum, const idBitMsg &msg, bool captureDemo = true );
@@ -345,7 +345,7 @@ private:
 	void				ProcessRemoteConsole2ChallengeMessage( const netadr_t from, const idBitMsg &msg );
 	void				ProcessRemoteConsole2Message( const netadr_t from, const idBitMsg &msg );
 	void				ProcessGetInfoMessage( const netadr_t from, const idBitMsg &msg );
-	bool				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg );
+	bool				ConnectionlessMessage( const netadr_t from, const idBitMsg &msg, bool loadingOnly = false );
 	bool				ProcessMessage( const netadr_t from, idBitMsg &msg );
 	void				ProcessAuthMessage( const idBitMsg &msg );
 	bool				SendPureServerMessage( const netadr_t to, int OS );										// returns false if no pure paks on the list

@@ -393,6 +393,10 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 		newTri = newSurf->geometry;
 		newTri->deformedSurface = true;
 		newTri->deformedFrame = tr.frameCount;
+		// Reused overlay surfaces get new animated vertex positions every frame,
+		// so tangents/normals and face planes must be re-derived rather than frozen on frame 1.
+		newTri->tangentsCalculated = false;
+		newTri->facePlanesCalculated = false;
 		R_GpuSkinning_ClearSurfaceContract( newTri, GPU_SKINNING_FALLBACK_NONE );
 		numVerts = numIndexes = 0;
 		idBounds overlayBounds;
@@ -402,7 +406,7 @@ void idRenderModelOverlay::AddOverlaySurfacesToModel( idRenderModel *baseModel )
 			surf = materials[k]->surfaces[i];
 
 			// get the model surface for this overlay surface
-			if ( surf->surfaceNum < staticModel->NumSurfaces() ) {
+			if ( surf->surfaceNum >= 0 && surf->surfaceNum < staticModel->NumSurfaces() ) {
 				baseSurf = staticModel->Surface( surf->surfaceNum );
 			} else {
 				baseSurf = NULL;
@@ -561,6 +565,10 @@ bool idRenderModelOverlay::ReadFromDemoFile( idDemoFile *f ) {
 			return false;
 		}
 		material->material = ( materialName[0] != '\0' ) ? declManager->FindMaterial( materialName ) : NULL;
+		if ( material->material == NULL ) {
+			R_FreeOverlayMaterial( material );
+			return R_RejectOverlayDemo( f, "missing overlay material" );
+		}
 
 		if ( f->ReadInt( numSurfaces ) != sizeof( numSurfaces ) ) {
 			R_FreeOverlayMaterial( material );
@@ -591,7 +599,7 @@ bool idRenderModelOverlay::ReadFromDemoFile( idDemoFile *f ) {
 				return R_RejectOverlayDemo( f, "truncated surface header" );
 			}
 
-			if ( numVerts < 0 || numVerts > 1 << 20 || numIndexes < 0 || numIndexes > 1 << 21 || ( numIndexes % 3 ) != 0 ) {
+			if ( surface->surfaceNum < 0 || numVerts < 0 || numVerts > 1 << 20 || numIndexes < 0 || numIndexes > 1 << 21 || ( numIndexes % 3 ) != 0 ) {
 				Mem_Free( surface );
 				R_FreeOverlayMaterial( material );
 				return R_RejectOverlayDemo(

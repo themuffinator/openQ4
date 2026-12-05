@@ -662,7 +662,31 @@ private:
 		if ( !idLevelLoadCache::EncodeEnvelope( job.envelope, encoded ) || encoded.empty() ) {
 			return false;
 		}
+#if defined( _WIN32 )
+		auto utf8ToWide = []( const std::string &utf8 ) -> std::wstring {
+			if ( utf8.empty() ) {
+				return std::wstring();
+			}
+			const int needed = MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), -1, nullptr, 0 );
+			if ( needed <= 1 ) {
+				return std::wstring();
+			}
+			std::wstring wide( static_cast<size_t>( needed ), L'\0' );
+			if ( MultiByteToWideChar( CP_UTF8, 0, utf8.c_str(), -1, wide.data(), needed ) <= 0 ) {
+				return std::wstring();
+			}
+			wide.resize( static_cast<size_t>( needed - 1 ) );
+			return wide;
+		};
+		const std::wstring stagedWide = utf8ToWide( job.stagedOSPath );
+		const std::wstring finalWide = utf8ToWide( job.finalOSPath );
+		if ( stagedWide.empty() || finalWide.empty() ) {
+			return false;
+		}
+		FILE *f = _wfopen( stagedWide.c_str(), L"wb" );
+#else
 		FILE *f = std::fopen( job.stagedOSPath.c_str(), "wb" );
+#endif
 		if ( f == nullptr ) {
 			return false;
 		}
@@ -681,14 +705,18 @@ private:
 #if defined( USE_SDL3 )
 			ok = SDL_RenamePath( job.stagedOSPath.c_str(), job.finalOSPath.c_str() );
 #elif defined( _WIN32 )
-			ok = MoveFileExA( job.stagedOSPath.c_str(), job.finalOSPath.c_str(),
+			ok = MoveFileExW( stagedWide.c_str(), finalWide.c_str(),
 				MOVEFILE_REPLACE_EXISTING | ( job.sync ? MOVEFILE_WRITE_THROUGH : 0 ) ) != FALSE;
 #else
 			ok = std::rename( job.stagedOSPath.c_str(), job.finalOSPath.c_str() ) == 0;
 #endif
 		}
 		if ( !ok ) {
+#if defined( _WIN32 )
+			_wremove( stagedWide.c_str() );
+#else
 			std::remove( job.stagedOSPath.c_str() );
+#endif
 		}
 		return ok;
 	}

@@ -48,6 +48,16 @@ idBounds	optBounds;
 #define	MAX_OPT_VERTEXES	0x10000
 int			numOptVerts;
 optVertex_t optVerts[MAX_OPT_VERTEXES];
+idHashIndex	optVertHash;
+
+static ID_INLINE int OptVertexHashKey( float x, float y ) {
+	const float cx = ( x == 0.0f ) ? 0.0f : x;
+	const float cy = ( y == 0.0f ) ? 0.0f : y;
+	uint32 bx = 0, by = 0;
+	memcpy( &bx, &cx, sizeof( bx ) );
+	memcpy( &by, &cy, sizeof( by ) );
+	return static_cast<int>( ( bx * 2654435761u ) ^ ( by * 2246822519u ) );
+}
 
 #define	MAX_OPT_EDGES		0x40000
 static	int		numOptEdges;
@@ -197,8 +207,8 @@ static optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 	x = v->xyz * opt->axis[0];
 	y = v->xyz * opt->axis[1];
 
-	// should we match based on the t-junction fixing hash verts?
-	for ( i = 0 ; i < numOptVerts ; i++ ) {
+	const int key = OptVertexHashKey( x, y );
+	for ( i = optVertHash.First( key ) ; i != -1 ; i = optVertHash.Next( i ) ) {
 		if ( optVerts[i].pv[0] == x && optVerts[i].pv[1] == y ) {
 			return &optVerts[i];
 		}
@@ -208,9 +218,8 @@ static optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 		common->Error( "MAX_OPT_VERTEXES" );
 		return NULL;
 	}
-	
-	numOptVerts++;
 
+	i = numOptVerts++;
 	vert = &optVerts[i];
 	memset( vert, 0, sizeof( *vert ) );
 	vert->v = *v;
@@ -218,6 +227,7 @@ static optVertex_t *FindOptVertex( idDrawVert *v, optimizeGroup_t *opt ) {
 	vert->pv[1] = y;
 	vert->pv[2] = 0;
 
+	optVertHash.Add( key, i );
 	optBounds.AddPoint( vert->pv );
 
 	return vert;
@@ -1242,6 +1252,16 @@ typedef struct edgeCrossing_s {
 
 static	originalEdges_t	*originalEdges;
 static	int				numOriginalEdges;
+static	idHashIndex		originalEdgeHash;
+
+static ID_INLINE int OriginalEdgeHashKey( const optVertex_t *v1, const optVertex_t *v2 ) {
+	int i1 = static_cast<int>( v1 - optVerts );
+	int i2 = static_cast<int>( v2 - optVerts );
+	if ( i1 > i2 ) {
+		idSwap( i1, i2 );
+	}
+	return ( i1 * 73856093 ) ^ ( i2 * 19349663 );
+}
 
 /*
 =================
@@ -1267,22 +1287,22 @@ static void AddOriginalTriangle( optVertex_t *v[3] ) {
 			// tri would be degenerate
 			continue;
 		}
-		int j;
-		// see if there is an existing one
-		for ( j = 0 ; j < numOriginalEdges ; j++ ) {
-			if ( originalEdges[j].v1 == v1 && originalEdges[j].v2 == v2 ) {
-				break;
-			}
-			if ( originalEdges[j].v2 == v1 && originalEdges[j].v1 == v2 ) {
+		const int key = OriginalEdgeHashKey( v1, v2 );
+		bool found = false;
+		for ( int j = originalEdgeHash.First( key ) ; j != -1 ; j = originalEdgeHash.Next( j ) ) {
+			if ( ( originalEdges[j].v1 == v1 && originalEdges[j].v2 == v2 )
+			|| ( originalEdges[j].v2 == v1 && originalEdges[j].v1 == v2 ) ) {
+				found = true;
 				break;
 			}
 		}
 
-		if ( j == numOriginalEdges ) {
+		if ( !found ) {
 			// add it
-			originalEdges[j].v1 = v1;
-			originalEdges[j].v2 = v2;
-			numOriginalEdges++;
+			const int edgeIndex = numOriginalEdges++;
+			originalEdges[edgeIndex].v1 = v1;
+			originalEdges[edgeIndex].v2 = v2;
+			originalEdgeHash.Add( key, edgeIndex );
 		}
 	}
 }
@@ -1312,6 +1332,9 @@ static	void AddOriginalEdges( optimizeGroup_t *opt ) {
 	// add all unique triangle edges
 	numOptVerts = 0;
 	numOptEdges = 0;
+	const int hashSize = Max( 256, idMath::CeilPowerOfTwo( Max( numTris * 3, 1 ) ) );
+	optVertHash.Clear( hashSize, Max( numTris * 3, 64 ) );
+	originalEdgeHash.Clear( hashSize, Max( numTris * 3, 64 ) );
 	for ( tri = opt->triList ; tri ; tri = tri->next ) {
 		v[0] = tri->optVert[0] = FindOptVertex( &tri->v[0], opt );
 		v[1] = tri->optVert[1] = FindOptVertex( &tri->v[1], opt );
@@ -1346,17 +1369,37 @@ void SplitOriginalEdgesAtCrossings( optimizeGroup_t *opt ) {
 	// generate crossing points between all the original edges
 	crossings = (edgeCrossing_t **)Mem_ClearedAlloc( numOriginalEdges * sizeof( *crossings ) );
 
+	// Precompute conservative 2D AABBs per edge to reject disjoint edge pairs cheaply.
+	struct edgeBounds2D_t {
+		float minX, maxX, minY, maxY;
+	};
+	OPENQ4_ALLOC16_SCRATCH( edgeBounds2D_t, edgeBounds, Max( numOriginalEdges, 1 ) );
+	const float aabbPad = 1.0f;
+	for ( i = 0 ; i < numOriginalEdges ; i++ ) {
+		const idVec3 &p1 = originalEdges[i].v1->pv;
+		const idVec3 &p2 = originalEdges[i].v2->pv;
+		edgeBounds[i].minX = Min( p1.x, p2.x ) - aabbPad;
+		edgeBounds[i].maxX = Max( p1.x, p2.x ) + aabbPad;
+		edgeBounds[i].minY = Min( p1.y, p2.y ) - aabbPad;
+		edgeBounds[i].maxY = Max( p1.y, p2.y ) + aabbPad;
+	}
+
 	for ( i = 0 ; i < numOriginalEdges ; i++ ) {
 		if ( dmapGlobals.drawflag ) {
 			DrawOriginalEdges( numOriginalEdges, originalEdges );
 		}
+		const edgeBounds2D_t &bi = edgeBounds[i];
+		optVertex_t *v1 = originalEdges[i].v1;
+		optVertex_t *v2 = originalEdges[i].v2;
 		for ( j = i+1 ; j < numOriginalEdges ; j++ ) {
-			optVertex_t	*v1, *v2, *v3, *v4;
+			const edgeBounds2D_t &bj = edgeBounds[j];
+			if ( bi.maxX < bj.minX || bj.maxX < bi.minX || bi.maxY < bj.minY || bj.maxY < bi.minY ) {
+				continue;
+			}
+			optVertex_t	*v3, *v4;
 			optVertex_t	*newVert;
 			edgeCrossing_t	*cross;
 
-			v1 = originalEdges[i].v1;
-			v2 = originalEdges[i].v2;
 			v3 = originalEdges[j].v1;
 			v4 = originalEdges[j].v2;
 

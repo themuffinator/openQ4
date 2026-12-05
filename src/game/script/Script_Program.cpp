@@ -838,6 +838,7 @@ idVarDef::idVarDef( idTypeDef *typeptr ) {
 	memset( &value, 0, sizeof( value ) );
 	name		= NULL;
 	next		= NULL;
+	compileStamp = 0;
 }
 
 /*
@@ -912,9 +913,10 @@ idVarDef::SetObject
 */
 void idVarDef::SetObject( idScriptObject *object ) {
 	assert( typeDef );
-	initialized = initialized;
+	initialized = initializedVariable;
 	assert( typeDef->Inherits( &type_object ) );
-	*value.objectPtrPtr = object;
+	assert( object == NULL );
+	*value.entityNumberPtr = 0;
 }
 
 /*
@@ -1645,6 +1647,7 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 			def_x->scope		= scope;
 			def_x->numUsers		= 1;
 			def_x->num			= varDefs.Append( def_x );
+			def_x->compileStamp	= compileStamp;
 			sprintf( element, "%s_x", def->Name() );
 			AddDefToNameList( def_x, element );
 
@@ -1652,6 +1655,7 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 			def_y->scope		= scope;
 			def_y->numUsers		= 1;
 			def_y->num			= varDefs.Append( def_y );
+			def_y->compileStamp	= compileStamp;
 			sprintf( element, "%s_y", def->Name() );
 			AddDefToNameList( def_y, element );
 
@@ -1659,6 +1663,7 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 			def_z->scope		= scope;
 			def_z->numUsers		= 1;
 			def_z->num			= varDefs.Append( def_z );
+			def_z->compileStamp	= compileStamp;
 			sprintf( element, "%s_z", def->Name() );
 			AddDefToNameList( def_z, element );
 
@@ -1703,13 +1708,14 @@ idVarDef *idProgram::AllocDef( idTypeDef *type, const char *name, idVarDef *scop
 		//
 		// global variable
 		//
+		const int globalSize = def->TypeDef()->Inherits( &type_object ) ? type_object.Size() : def->TypeDef()->Size();
 		def->value.bytePtr = &variables[ numVariables ];
-		numVariables += def->TypeDef()->Size();
+		numVariables += globalSize;
 		if ( numVariables > sizeof( variables ) ) {
 			throw idCompileError( va( "Exceeded global memory size (%zu bytes)", sizeof( variables ) ) );
 		}
 
-		memset( def->value.bytePtr, 0, def->TypeDef()->Size() );
+		memset( def->value.bytePtr, 0, globalSize );
 	}
 
 	return def;
@@ -2291,12 +2297,19 @@ bool idProgram::CompileText( const char *source, const char *text, bool console,
 	catch( idCompileError &err ) {
 		// attempt to recover by deleting anything new in the script (the
 		// multiplayer library did; the campaign library kept it)
-		for( i = 0; gameLocal.IsMultiplayerMode() && i < varDefs.Num(); i++ ) {
-			def = varDefs[ i ];
+		if ( gameLocal.IsMultiplayerMode() ) {
+			for( i = varDefs.Num() - 1; i >= 0; i-- ) {
+				if ( i >= varDefs.Num() ) {
+					i = varDefs.Num() - 1;
+					if ( i < 0 ) {
+						break;
+					}
+				}
+				def = varDefs[ i ];
 
-			if ( def->compileStamp == compileStamp ) {
-				FreeDef( def, def->scope );
-				i--;
+				if ( def->compileStamp == compileStamp ) {
+					FreeDef( def, def->scope );
+				}
 			}
 		}
 

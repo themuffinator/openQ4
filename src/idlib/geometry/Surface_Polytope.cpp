@@ -249,8 +249,12 @@ int idSurface_Polytope::SplitPolytope( const idPlane &plane, const float epsilon
 	idSurface_Polytope *polytopeSurfaces[2], *surf;
 	int *onPlaneEdges[2];
 
-	onPlaneEdges[0] = (int *) _alloca( indexes.Num() / 3 * sizeof( int ) );
-	onPlaneEdges[1] = (int *) _alloca( indexes.Num() / 3 * sizeof( int ) );
+	// idSurface::Split can emit up to 3 edges per triangle (coplanar/split) plus a -1 terminator.
+	const int maxOnPlaneEdges = Max( indexes.Num(), 0 ) + 1;
+	OPENQ4_ALLOC16_SCRATCH( int, onPlaneEdges0, maxOnPlaneEdges );
+	OPENQ4_ALLOC16_SCRATCH( int, onPlaneEdges1, maxOnPlaneEdges );
+	onPlaneEdges[0] = onPlaneEdges0;
+	onPlaneEdges[1] = onPlaneEdges1;
 
 	side = Split( plane, epsilon, &surface[0], &surface[1], onPlaneEdges[0], onPlaneEdges[1] );
 

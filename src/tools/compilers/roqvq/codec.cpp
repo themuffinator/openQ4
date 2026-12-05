@@ -164,7 +164,7 @@ void codec::Segment( int *alist, float *flist, int numElements, float rmse)
 
 		bpp = image->samplesPerPixel();
 		cbook = (byte *)Mem_ClearedAlloc( 3 * image->pixelsWide() * image->pixelsHigh());
-		float *snrBook = (float *)Mem_ClearedAlloc( image->pixelsWide() * image->pixelsHigh() );
+		float *snrBook = (float *)Mem_ClearedAlloc( static_cast<size_t>( Max( ( image->pixelsWide() * image->pixelsHigh() ) / 16, 1024 ) ) * sizeof( float ) );
 		dst = cbook;
 		int numEntries = 0;
 		for (i=0; i<numQuadCels; i++) {
@@ -238,7 +238,7 @@ void codec::Segment( int *alist, float *flist, int numElements, float rmse)
 				numc += 3;
 			}
 			fcr = (fcr/4)+128.5f; if (fcr<0) fcr = 0; if (fcr>255) fcr = 255;
-			fcb = (fcb/4)+128.5f; if (fcb<0) fcb = 0; if (fcb>255) fcr = 255;
+			fcb = (fcb/4)+128.5f; if (fcb<0) fcb = 0; if (fcb>255) fcb = 255;
 			//common->Printf(" fcr == %f, fcb == %f\n", fcr, fcb );
 			lineout[index++] = (byte)fcr;
 			lineout[index++] = (byte)fcb;

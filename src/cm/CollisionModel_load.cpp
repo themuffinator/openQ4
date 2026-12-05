@@ -84,23 +84,74 @@ void idCollisionModelManagerLocal::ParseProcNodes( Lexer *src ) {
 
 	src->ExpectTokenString( "{" );
 
-	numProcNodes = src->ParseInt();
-	if ( numProcNodes < 0 ) {
-		src->Error( "ParseProcNodes: bad numProcNodes" );
+	const int parsedNumProcNodes = src->ParseInt();
+	if ( parsedNumProcNodes < 0 || static_cast<size_t>( parsedNumProcNodes ) > static_cast<size_t>( idMath::INT_MAX ) / sizeof( cm_procNode_t ) ) {
+		src->Error( "ParseProcNodes: bad numProcNodes (%d)", parsedNumProcNodes );
 	}
-	procNodes = (cm_procNode_t *)Mem_ClearedAlloc( numProcNodes * sizeof( cm_procNode_t ) );
+	if ( procNodes != NULL ) {
+		Mem_Free( procNodes );
+		procNodes = NULL;
+		numProcNodes = 0;
+	}
+	numProcNodes = parsedNumProcNodes;
+	if ( numProcNodes > 0 ) {
+		procNodes = (cm_procNode_t *)Mem_ClearedAlloc( static_cast<size_t>( numProcNodes ) * sizeof( cm_procNode_t ) );
+	}
 
 	for ( i = 0; i < numProcNodes; i++ ) {
 		cm_procNode_t *node;
 
 		node = &procNodes[i];
 
-		src->Parse1DMatrix( 4, node->plane.ToFloatPtr() );
+		if ( !src->Parse1DMatrix( 4, node->plane.ToFloatPtr() ) ) {
+			src->Error( "ParseProcNodes: failed to parse plane for node %d", i );
+		}
 		node->children[0] = src->ParseInt();
 		node->children[1] = src->ParseInt();
+		if ( node->children[0] >= numProcNodes || node->children[1] >= numProcNodes ) {
+			src->Error( "ParseProcNodes: node %d child out of range (%d, %d; numProcNodes=%d)", i, node->children[0], node->children[1], numProcNodes );
+		}
 	}
 
 	src->ExpectTokenString( "}" );
+
+	// Validate acyclicity so R_ChoppedAwayByProcBSP cannot infinite-loop or overflow the stack on malformed .proc files.
+	if ( numProcNodes > 0 ) {
+		idList<byte> state;
+		state.SetNum( numProcNodes );
+		memset( state.Ptr(), 0, static_cast<size_t>( numProcNodes ) );
+		struct procVisitFrame_t {
+			int node;
+			int childSlot;
+		};
+		idList<procVisitFrame_t> stack;
+		stack.SetGranularity( 256 );
+		for ( int root = 0; root < numProcNodes; root++ ) {
+			if ( state[root] != 0 ) {
+				continue;
+			}
+			state[root] = 1;
+			stack.Append( procVisitFrame_t{ root, 0 } );
+			while ( stack.Num() > 0 ) {
+				procVisitFrame_t &top = stack[stack.Num() - 1];
+				if ( top.childSlot >= 2 ) {
+					state[top.node] = 2;
+					stack.SetNum( stack.Num() - 1, false );
+					continue;
+				}
+				const int child = procNodes[top.node].children[top.childSlot++];
+				if ( child > 0 ) {
+					if ( state[child] == 1 ) {
+						src->Error( "ParseProcNodes: cycle detected at node %d -> %d", top.node, child );
+					}
+					if ( state[child] == 0 ) {
+						state[child] = 1;
+						stack.Append( procVisitFrame_t{ child, 0 } );
+					}
+				}
+			}
+		}
+	}
 }
 
 struct basicSurf_t {
@@ -1252,8 +1303,8 @@ idCollisionModel *idCollisionModelManagerLocal::ModelFromTrm(const char* mapName
 		vertex->p = *trmVert;
 		vertex->sideSet = 0;
 	}
-	// edges
-	model->numEdges = trm.numEdges;
+	// edges (index 0 is the dummy edge slot; valid edges occupy 1..trm.numEdges)
+	model->numEdges = trm.numEdges + 1;
 	edge = model->edges + 1;
 	trmEdge = trm.edges + 1;
 	for ( i = 0; i < trm.numEdges; i++, edge++, trmEdge++ ) {
@@ -1301,8 +1352,12 @@ idCollisionModel *idCollisionModelManagerLocal::ModelFromTrm(const char* mapName
 	}
 	// model bounds
 	model->bounds = trm.bounds;
+	// contents
+	model->contents = -1;
 	// convex
 	model->isConvex = trm.isConvex;
+	// assign feature indices so GetPolygon/contact lookups resolve dynamic trace models
+	AssignPolygonFeatureIndices( model );
 
 	return model;
 }
@@ -3380,11 +3435,14 @@ void idCollisionModelManagerLocal::OptimizeArrays( idCollisionModelLocal *model 
 	cm_edge_t *oldEdges;
 	cm_vertex_t *oldVertices;
 
-	remap = (int *) Mem_ClearedAlloc( Max( model->numVertices, model->numEdges ) * sizeof( int ) );
-	// get all used vertices
-	for ( i = 0; i < model->numEdges; i++ ) {
-		remap[ model->edges[i].vertexNum[0] ] = true;
-		remap[ model->edges[i].vertexNum[1] ] = true;
+	const int remapCount = Max( model->numVertices, model->numEdges );
+	remap = ( remapCount > 0 ) ? (int *) Mem_ClearedAlloc( static_cast<size_t>( remapCount ) * sizeof( int ) ) : NULL;
+	// get all used vertices (skip dummy edge 0 and unused edges)
+	for ( i = 1; i < model->numEdges; i++ ) {
+		if ( model->edges[i].numUsers ) {
+			remap[ model->edges[i].vertexNum[0] ] = true;
+			remap[ model->edges[i].vertexNum[1] ] = true;
+		}
 	}
 	// create remap index and move vertices
 	newNumVertices = 0;
@@ -3396,15 +3454,17 @@ void idCollisionModelManagerLocal::OptimizeArrays( idCollisionModelLocal *model 
 		}
 	}
 	model->numVertices = newNumVertices;
-	// change edge vertex indexes
+	// change edge vertex indexes for live edges
 	for ( i = 1; i < model->numEdges; i++ ) {
-		v = model->edges[i].vertexNum;
-		v[0] = remap[ v[0] ];
-		v[1] = remap[ v[1] ];
+		if ( model->edges[i].numUsers ) {
+			v = model->edges[i].vertexNum;
+			v[0] = remap[ v[0] ];
+			v[1] = remap[ v[1] ];
+		}
 	}
 
 	// create remap index and move edges
-	newNumEdges = 1;
+	newNumEdges = ( model->edges != NULL && model->numEdges > 0 ) ? 1 : 0;
 	for ( i = 1; i < model->numEdges; i++ ) {
 		// if the edge is used
 		if ( model->edges[ i ].numUsers ) {
@@ -3414,27 +3474,38 @@ void idCollisionModelManagerLocal::OptimizeArrays( idCollisionModelLocal *model 
 		}
 	}
 	// change polygon edge indexes
-	checkCount++;
-	RemapEdges( model->node, remap );
+	if ( remap != NULL ) {
+		checkCount++;
+		RemapEdges( model->node, remap );
+		Mem_Free( remap );
+	}
 	model->numEdges = newNumEdges;
-
-	Mem_Free( remap );
 
 	// realloc vertices
 	oldVertices = model->vertices;
 	if ( oldVertices ) {
-		model->vertices = (cm_vertex_t *) Mem_ClearedAlloc( model->numVertices * sizeof(cm_vertex_t) );
-		memcpy( model->vertices, oldVertices, model->numVertices * sizeof(cm_vertex_t) );
+		if ( model->numVertices > 0 ) {
+			model->vertices = (cm_vertex_t *) Mem_ClearedAlloc( static_cast<size_t>( model->numVertices ) * sizeof(cm_vertex_t) );
+			memcpy( model->vertices, oldVertices, static_cast<size_t>( model->numVertices ) * sizeof(cm_vertex_t) );
+		} else {
+			model->vertices = NULL;
+		}
 		Mem_Free( oldVertices );
 	}
+	model->maxVertices = model->numVertices;
 
 	// realloc edges
 	oldEdges = model->edges;
 	if ( oldEdges ) {
-		model->edges = (cm_edge_t *) Mem_ClearedAlloc( model->numEdges * sizeof(cm_edge_t) );
-		memcpy( model->edges, oldEdges, model->numEdges * sizeof(cm_edge_t) );
-	Mem_Free( oldEdges );
+		if ( model->numEdges > 0 ) {
+			model->edges = (cm_edge_t *) Mem_ClearedAlloc( static_cast<size_t>( model->numEdges ) * sizeof(cm_edge_t) );
+			memcpy( model->edges, oldEdges, static_cast<size_t>( model->numEdges ) * sizeof(cm_edge_t) );
+		} else {
+			model->edges = NULL;
+		}
+		Mem_Free( oldEdges );
 	}
+	model->maxEdges = model->numEdges;
 }
 
 /*

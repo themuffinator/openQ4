@@ -408,6 +408,7 @@ void idDxtDecoder::DecompressNormalMapDXT1( const byte *inBuf, byte *outBuf, int
 				block[k*4+0] = idMath::Ftob( ( normals[k*4+0] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+1] = idMath::Ftob( ( normals[k*4+1] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+2] = idMath::Ftob( ( normals[k*4+2] + 1.0f ) / 2.0f * 255.0f );
+				block[k*4+3] = 255;
 			}
 #else
 			DeriveNormalZValues( block );
@@ -553,6 +554,7 @@ void idDxtDecoder::DecompressNormalMapDXT5( const byte *inBuf, byte *outBuf, int
 				block[k*4+0] = idMath::Ftob( ( normals[k*4+0] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+1] = idMath::Ftob( ( normals[k*4+1] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+2] = idMath::Ftob( ( normals[k*4+2] + 1.0f ) / 2.0f * 255.0f );
+				block[k*4+3] = 255;
 			}
 #else
 			BiasScaleNormalY( block, 1, c0, c1 );
@@ -597,6 +599,7 @@ void idDxtDecoder::DecompressNormalMapDXN2( const byte *inBuf, byte *outBuf, int
 				block[k*4+0] = idMath::Ftob( ( normals[k*4+0] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+1] = idMath::Ftob( ( normals[k*4+1] + 1.0f ) / 2.0f * 255.0f );
 				block[k*4+2] = idMath::Ftob( ( normals[k*4+2] + 1.0f ) / 2.0f * 255.0f );
+				block[k*4+3] = 255;
 			}
 #else
 			DeriveNormalZValues( block );

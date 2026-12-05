@@ -754,7 +754,7 @@ idProgram::GetReturnedString
 ================
 */
 ID_INLINE const char* idProgram::GetReturnedString() {
-	return returnDef->value.stringPtr;
+	return returnStringDef->value.stringPtr;
 }
 
 /*

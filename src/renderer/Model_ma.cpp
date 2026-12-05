@@ -67,7 +67,7 @@ static void *MA_AllocArray( idParser& parser, int count, int elementSize, const 
 	if ( count == 0 ) {
 		return NULL;
 	}
-	return Mem_Alloc( count * elementSize );
+	return Mem_ClearedAlloc( count * elementSize );
 }
 
 static void MA_ValidateHeaderRange( idParser& parser, int minIndex, int maxIndex, int count, const char *name )
@@ -404,6 +404,11 @@ bool MA_ParseFace(idParser& parser, maAttribHeader_t* header) {
 	if(!pMesh->faces) {
 		pMesh->numFaces = header->size;
 		pMesh->faces = (maFace_t *)MA_AllocArray( parser, pMesh->numFaces, sizeof( maFace_t ), "face array" );
+		for ( int i = 0; i < pMesh->numFaces; i++ ) {
+			pMesh->faces[i].vertexColors[0] = -1;
+			pMesh->faces[i].vertexColors[1] = -1;
+			pMesh->faces[i].vertexColors[2] = -1;
+		}
 	}
 
 	//Get the start and end index for this attribute
@@ -697,6 +702,17 @@ void MA_ParseMesh(idParser& parser) {
 
 	//Get the normals
 	if(pMesh->normalsParsed) {
+		// Track the most recent prior face and earliest vertex slot per vertex
+		// so shared-normal resolution runs in O(F) instead of O(F^2).
+		idList<int> lastFaceForVert;
+		idList<int> lastVertSlotForVert;
+		lastFaceForVert.SetNum( pMesh->numVertexes );
+		lastVertSlotForVert.SetNum( pMesh->numVertexes );
+		for ( int v = 0; v < pMesh->numVertexes; v++ ) {
+			lastFaceForVert[v] = -1;
+			lastVertSlotForVert[v] = -1;
+		}
+
 		for(int i = 0; i < pMesh->numFaces; i++) {
 			for(int j = 0; j < 3; j++) {
 
@@ -705,9 +721,11 @@ void MA_ParseMesh(idParser& parser) {
 				int sharedVert = -1;
 
 				if(MA_QuickIsVertShared(i, j)) {
-					MA_GetSharedFace(i, j, sharedFace, sharedVert);
+					const int vertNum = pMesh->faces[i].vertexNum[j];
+					sharedFace = lastFaceForVert[vertNum];
+					sharedVert = lastVertSlotForVert[vertNum];
 				}
-				
+
 				if(sharedFace != -1) {
 					//Get the normal from the share
 					pMesh->faces[i].vertexNormals[j] = pMesh->faces[sharedFace].vertexNormals[sharedVert];
@@ -721,6 +739,12 @@ void MA_ParseMesh(idParser& parser) {
 					pMesh->faces[i].vertexNormals[j] = pMesh->normals[pMesh->nextNormal];
 					pMesh->nextNormal++;
 				}
+			}
+
+			for ( int j = 2; j >= 0; j-- ) {
+				const int vertNum = pMesh->faces[i].vertexNum[j];
+				lastFaceForVert[vertNum] = i;
+				lastVertSlotForVert[vertNum] = j;
 			}
 		}
 	}
@@ -745,7 +769,8 @@ void MA_ParseMesh(idParser& parser) {
 	}
 
 	//Now apply the pt transformations
-	for(int i = 0; i < pMesh->numVertTransforms; i++) {
+	const int appliedVertTransforms = Min( pMesh->nextVertTransformIndex, pMesh->numVertTransforms );
+	for(int i = 0; i < appliedVertTransforms; i++) {
 		const int vertexIndex = (int)pMesh->vertTransforms[i].w;
 		if( vertexIndex < 0 || vertexIndex >= pMesh->numVertexes ) {
 			throw idException(va("Maya Loader '%s': Vertex transform index out of range.", parser.GetFileName()));
