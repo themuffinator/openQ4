@@ -84,16 +84,20 @@ body:
       label: What did you try?
       description: Tick everything you played, so we know what your report covers.
       options:
-        - label: Menus with the controller pointer
+        - label: Automatic VR headset detection and VR Setup screen
+        - label: Menus with the controller pointer or fingertip touch
+        - label: Off-hand diegetic pause menu during gameplay
+        - label: Wrist-mounted health, armor and ammo displays (Status Display)
         - label: Single-player campaign (say which level below)
-        - label: Multiplayer (joined or hosted a match)
+        - label: Multiplayer or Horde (joined or hosted a match)
         - label: Room-scale walking or physical crouching
         - label: Seated play
-        - label: Two-handed grip, reloads, the flashlight
+        - label: Two-handed grip, reloads, the flashlight and directional haptics
         - label: Your Body (arms, legs and torso)
         - label: Left-handed (Weapon Hand set to Left)
         - label: Vehicles or turrets
         - label: Cinematics and loading screens
+        - label: Headset 3D Audio (vr_hrtf)
   - type: textarea
     id: what_happened
     attributes:

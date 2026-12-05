@@ -1,0 +1,106 @@
+name: Vulkan ray tracing report
+description: Tell us how openQ4's experimental Vulkan ray tracing (Hybrid or Path Traced) runs on your GPU, especially AMD RDNA 2+, Intel Arc, or Linux x64.
+title: "[Ray Tracing]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing openQ4's experimental Vulkan hardware ray tracing (`r_rayTracing 1` **Hybrid** and `r_rayTracing 2` **Path Traced**). Both modes have been qualified on Windows x64 with an NVIDIA RTX 4060 Laptop GPU, and **we especially need reports from AMD RDNA 2/3/4, Intel Arc, and Linux x64 Vulkan drivers** — including clean runs ("it worked well").
+
+        Enable it under **Settings → Display → Experimental → Ray Tracing** (requires the **Vulkan** backend and a GPU/driver with `VK_KHR_acceleration_structure` and `VK_KHR_ray_query`). To give us the most useful report:
+
+        1. Open the console while in a map with ray tracing active and enter `rendererVulkanRTInfo`, then copy what it prints.
+        2. Note the map, resolution, mode (`Hybrid` or `Path Traced`), approximate frame rate, and whether the map's overall brightness and mood looked faithful to classic Quake 4.
+        3. Attach `openq4.log` from your save folder (`<save folder>/baseoq4/logs/openq4.log`). Screenshots are very welcome for lighting, reflection, shadow, or denoising issues.
+  - type: input
+    id: version
+    attributes:
+      label: openQ4 version
+      description: The version printed at the top of the log or console, or the release you downloaded.
+      placeholder: "0.16.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: report_kind
+    attributes:
+      label: What kind of report is this?
+      options:
+        - It works - a clean session or benchmark I want to report
+        - Visual artifact, lighting/brightness mismatch, or denoising issue
+        - Crash, device loss, or fallback to rasterized Vulkan
+        - Performance observation
+        - Ray tracing unexpectedly unavailable on a capable GPU
+    validations:
+      required: true
+  - type: dropdown
+    id: gpu_vendor
+    attributes:
+      label: GPU vendor
+      options:
+        - AMD (RDNA 2 / 3 / 4)
+        - Intel Arc
+        - NVIDIA RTX
+        - Other (name below)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Operating system, exact GPU model, VRAM, and driver
+      placeholder: "Ubuntu 24.04 Wayland, RX 7800 XT 16 GB, Mesa RADV 25.2 / Windows 11, Arc B580 12 GB, driver 32.0.101.xxxx"
+    validations:
+      required: true
+  - type: checkboxes
+    id: modes_tried
+    attributes:
+      label: Modes and areas tested
+      description: Tick everything you tried.
+      options:
+        - label: Hybrid (r_rayTracing 1)
+        - label: Path Traced (r_rayTracing 2)
+        - label: Single-player Quake 4 campaign (name maps below)
+        - label: The Awakening campaign (q4xbase)
+        - label: Multiplayer or Horde mode
+        - label: HDR Tonemap / MSAA / Resolution Scale
+        - label: Live toggle Off -> Hybrid -> Path Traced -> Off
+  - type: input
+    id: performance
+    attributes:
+      label: Resolution and approximate frame rate
+      description: Optional. Include resolution scale if below 100%.
+      placeholder: "1920x1080 native: ~95 fps Hybrid, ~62 fps Path Traced on game/mcc_landing"
+    validations:
+      required: false
+  - type: textarea
+    id: what_happened
+    attributes:
+      label: What did you see?
+      description: >-
+        For a clean run, say which maps you played and how lighting, shadows, reflections, glass/water, and
+        frame pacing felt. For a bug or brightness mismatch, name the map and spot (`getviewpos` in the console
+        helps) and describe what looked wrong compared to `r_rayTracing 0`.
+    validations:
+      required: true
+  - type: textarea
+    id: rt_info
+    attributes:
+      label: rendererVulkanRTInfo output
+      description: Enter `rendererVulkanRTInfo` in the console while in a map and paste what it prints.
+      render: text
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: openq4.log
+      description: Paste relevant lines or drag `openq4.log` here.
+      render: text
+    validations:
+      required: false
+  - type: checkboxes
+    id: evidence_consent
+    attributes:
+      label: Evidence record
+      options:
+        - label: I tested this on real hardware, and you may reference this report in openQ4's RT-07 qualification record.
+          required: false

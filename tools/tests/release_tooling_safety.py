@@ -307,10 +307,10 @@ def validate_withdrawn_release_selection() -> None:
     command = [sys.executable, str(BUILD_DIR / "openq4_release_version.py"), "--source-root", str(repo)]
     patch = run(command + ["--bump-mode", "patch"], repo)
     minor = run(command + ["--bump-mode", "minor"], repo)
-    if "latest_release_tag=v0.13.2\n" not in patch or "release_tag=v0.13.003\n" not in patch:
-        raise AssertionError("patch selection did not start at the available release")
-    if "release_tag=v0.14.001\n" not in minor or "Skipped withdrawn version" not in minor:
-        raise AssertionError("minor selection would reuse the withdrawn version")
+    if "latest_release_tag=v0.13.2\n" not in patch or "release_tag=v0.13.3\n" not in patch:
+        raise AssertionError("patch selection did not start at the available release or padded the patch")
+    if "release_tag=v0.14.1\n" not in minor or "Skipped withdrawn version" not in minor:
+        raise AssertionError("minor selection would reuse the withdrawn version or padded the patch")
     for text in ("0.14.0", "0.14.000"):
         expect_system_exit(
             lambda: RELEASE_VERSION.validate_version_override(

@@ -10,15 +10,78 @@ the [development roadmap](../roadmap.md) for current scope.
 
 ## Highlights
 
+- **Co-op Horde Mode (`MP-26`).** Quake 4's Strogg army enters multiplayer in a
+  12-wave or endless co-operative survival mode (solo with bots or co-op with
+  friends), featuring flanking swarm AI (`g_hordeSwarmCoord`), jump-pad and
+  teleporter pathing, auto-built arena AAS navigation, an octagonal heading-up
+  **Tactical Radar** (`hud_hordeRadar`), Quad-shelled **Champions**, 6 opt-in
+  **Wildcard Waves**, kill-streak **Momentum** & magnetic drops, **Gauntlet**
+  armour shards, earned **Squad Rallies**, 4 Strogg bosses (Gladiator, Heavy
+  Hover Tank, Network Guardian, Makron), and **Horde over The Awakening**
+  (`si_hordeAwakening 1`) adding the expansion's Strogg plus **Valkaryne** and
+  **Pain Lord** bosses. See the [Horde guide](../../user/horde.md).
+
+- **Experimental Vulkan hardware ray tracing (`Hybrid` and `Path Traced`).**
+  Opt-in **Ray Tracing** (`r_rayTracing`: Off, Hybrid, Path Traced) under
+  **Settings → Display → Experimental** adds hardware ray-queried shadows, RTAO
+  and specular reflections (**Hybrid**) or a clean-room GPLv3 multi-bounce GPU
+  path tracer with ReSTIR-DI light sampling, SVGF denoising, glass/water
+  refraction and automatic Rule 6 lighting calibration (**Path Traced**) using
+  stock Quake 4 assets only. Off by default with clean automatic fallback on
+  non-RT GPUs and OpenGL; qualified on Windows x64 NVIDIA RTX while welcoming
+  AMD RDNA 2+, Intel Arc and Linux x64 reports.
+
+- **Experimental Character Mesh Detail (`REN-14`).** Opt-in
+  **Character Mesh Detail** (`r_md5Subdivision`: Off, Medium [4×], High [16×])
+  under **Settings → Display → Experimental** refines MD5 character silhouettes
+  with seam-safe welded normals and crease preservation without replacement
+  assets or any effect on gameplay, saves or hit detection.
+
+- **Major heavy-combat and Awakening M01 performance gains (`FPS-08`).** Four
+  CPU and GPU optimization rounds eliminate redundant depth/color copy passes,
+  gather 4×4 point-shadow blocks, add hardware depth bounds for light
+  interactions, default Vulkan SSAO to deferred normal reconstruction
+  (`r_vkSSAODeferredNormal 1`), streamline SSE2 skinning/decal culling and
+  clip-sector queries, and remove per-frame OpenGL driver stalls — lifting
+  `airdefense1` heavy combat by +29% to +52% across Vulkan and OpenGL presets
+  and bringing *The Awakening*'s `m01` outdoor battle to 91–103 fps on OpenGL
+  and 102 fps on Vulkan with bit-exact rendering parity.
+
+- **Ten newly voiced Awakening characters, animated weapon crosshairs and sticky
+  Goob Gun globs.** Ten principal *The Awakening* roles (Valkaryne, Darnell,
+  Strauss, Tak, Markswell, Mitchell, Navajas, Dekard, Meakim and Lt. Rose) now
+  ship with newly designed English voices, retimed lip-sync and retail-matched
+  radio filtering in new `pak3.pk4` and `zpak_english_awakening.pk4` packs,
+  alongside bespoke animated crosshairs for the Freeze Gun, Napalm Launcher,
+  Core Cannon, Gauntlet and every vehicle (including Walker canopy-glass
+  projection), burning Goob Gun globs that stick to enemies, the Bio-Processing
+  wave-2 crash fix (`#266`), and Valkaryne's on-foot boss fight and blast wave.
+
+- **Multiplayer Preferences, Score Plums, match polish, acrobatic bots and clean
+  memory teardown.** Multiplayer client options move to a dedicated 4-tab
+  **Multiplayer → Preferences** menu with independent **Announcer Volume**
+  (`s_announcerVolume`) and **MP Ambient Volume** (`s_mpAmbientVolume`) sliders
+  and a focused 3D **Player Setup**; matches gain Quake Live-style countdowns
+  and `FIGHT!`, persistent timeout banners, `Next Game` early review ready-up,
+  Quake III-style floating **Score Plums** (`hud_scorePlums`), graphical
+  ready-up chips, antialiased powerup rings, and Start Server Auto-Join by
+  default; bots now strafe-jump, crouch-slide, swim and Classic double-jump
+  with refined character profiles and SP-faithful chat banks; and disconnecting
+  or changing maps cleanly unloads level assets from memory alongside four
+  multi-subsystem hardening rounds and native two-layer vertex-color PBR
+  blending.
+
 - **A new multiplayer announcer that calls the whole match.** openQ4 has its
   own announcer, a deep, commanding voice that says everything Quake 4's did
   and much that it left silent: the round number, match point and the final
   round, round wins and losses, overtime, forfeits, timeouts and pauses, who
   controls the DeadZone, One Flag CTF's flag, Freeze Tag freezes and thaws,
-  the Quad Hog, the last thirty and ten seconds, and every power-up. A tied
-  team match is now called a draw instead of telling one side it won, and
-  spectators hear which team scored or won. Prefer the original voice? Pick
-  **Quake 4** under **Announcer** on Player Setup's HUD tab.
+  the Quad Hog, the last thirty and ten seconds, countdown lead-ins, 8
+  randomized Horde wave-start lines, every Horde wildcard/boss/rally callout,
+  First Frag, the 10-frag Rampage medal, and every power-up. A tied team match
+  is now called a draw instead of telling one side it won, and spectators hear
+  which team scored or won. Prefer the original voice? Pick **Quake 4** under
+  **Announcer** on **Multiplayer → Preferences → Audio**.
 
 - **A modern console you can use with a controller.** The console now drops
   down as a clean, translucent panel in the style of the new menus, with sharp

@@ -50,8 +50,7 @@ class ReleaseVersion:
         rendered_major = self.major if major is None else major
         rendered_minor = self.minor if minor is None else minor
         rendered_patch = self.patch if patch is None else patch
-        rendered_width = max(self.patch_width, len(str(rendered_patch)))
-        return f"{rendered_major}.{rendered_minor}.{rendered_patch:0{rendered_width}d}"
+        return f"{rendered_major}.{rendered_minor}.{rendered_patch}"
 
 
 def parse_bump_mode(value: str) -> str:
@@ -131,7 +130,7 @@ def parse_version(version_text: str) -> ReleaseVersion:
         major=int(major_raw),
         minor=int(minor_raw),
         patch=int(patch_raw),
-        patch_width=max(3, len(patch_raw)),
+        patch_width=len(patch_raw),
         text=normalized,
     )
 
