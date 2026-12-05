@@ -180,6 +180,8 @@ public:
 	// The parts of idPlayer::Init the snapshot bookkeeping depends on.
 	void	Init( void ) { currentWeapon = -1; idealWeapon = -1; lastSnapshotSequence = 0; netWeaponRaiseTime = -1; }
 	void	StopFiring( void ) {}
+	// openQ4 VR: a raise pulses the weapon hand; haptics do not touch the raise timing.
+	void	VREventPulse( bool, bool, float, int, const char *, float = 0.0f ) const {}
 	void	UpdateHudWeapon( void ) {}
 	void	StopRagdoll( void ) {}
 	void	SetPhysics( void * ) {}

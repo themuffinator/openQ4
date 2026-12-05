@@ -61,8 +61,8 @@ def main() -> int:
 
     require(
         read(RENDERER / "RenderModuleAPI.h"),
-        "#define RENDER_API_VERSION\t\t\t39",
-        "renderer ABI v36",
+        "#define RENDER_API_VERSION\t\t\t40",
+        "renderer ABI v40",
     )
     require(
         read(GAME_ROOT / "src" / "game" / "Game.h"),

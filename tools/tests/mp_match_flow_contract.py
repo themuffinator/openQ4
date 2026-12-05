@@ -49,13 +49,36 @@ struct Rules {
     mpMatchRulesSnapshot snapshot;
     const mpMatchRulesSnapshot &Committed() const { return snapshot; }
 };
-struct idEntity { virtual ~idEntity() {} bool IsType(int) const { return true; } };
+// GameTypes.h: only Red Rover moves a victim to the killer's team.
+const int GTF_TEAMSWAP = 1 << 16;
+bool MPGameTypeHasAny(int type, int mask) { return (mask & GTF_TEAMSWAP) != 0 && type == GAME_REDROVER; }
+struct idMath { static int Abs(int value) { return value < 0 ? -value : value; } };
+struct idEventDef { const char *name; };
+const idEventDef EV_Remove = { "remove" };
+enum { CLASS_ENTITY, CLASS_PLAYER, CLASS_PROJECTILE };
+struct idEntity;
+struct SpawnNode { idEntity *next = nullptr; idEntity *Next() const { return next; } };
+struct idEntity {
+    virtual ~idEntity() {}
+    int classType = CLASS_ENTITY, health = 100, removalsPosted = 0;
+    SpawnNode spawnNode;
+    bool IsType(int type) const { return type == CLASS_ENTITY || type == classType; }
+    void PostEventMS(const idEventDef *event, int) { if (event == &EV_Remove) ++removalsPosted; }
+};
+struct idProjectile : idEntity {
+    static int GetClassType() { return CLASS_PROJECTILE; }
+    idProjectile() { classType = CLASS_PROJECTILE; }
+};
 struct idPlayer : idEntity {
-    static int GetClassType() { return 0; }
+    static int GetClassType() { return CLASS_PLAYER; }
+    idPlayer() { classType = CLASS_PLAYER; }
     int entityNumber = 0, team = 0;
-    bool spectating = false, active = true, leader = false;
+    bool spectating = false, active = true, leader = false, wantSpectate = false, forceRespawn = false;
+    struct Inventory { int maxHealth = 100; } inventory;
+    std::string fragNotice;
     bool IsFakeClient() const { return entityNumber == 999; }
     void SetLeader(bool value) { leader = value; }
+    void GUIFragNotice(const char *text) { fragNotice = text; }
 };
 struct Rank { idPlayer *player; idPlayer *First() const { return player; } };
 struct Ranks : std::vector<Rank> { int Num() const { return int(size()); } };
@@ -72,6 +95,7 @@ struct idMultiplayerGame {
     struct Score { int fragCount = 0; } playerState[32];
     int teamScores[2] = {}, winner = -1, messages = 0, timeLimitMessages = 0;
     int mercyTeam = -1, mercyAnnouncements = 0, mercyAnnouncedTeam = -1;
+    int countdownCancelGraceTime = 0;
     bool clockExpired = false;
     bool matchSessionOperational = true, competitiveRulesValidForSession = true;
     Rules matchRules;
@@ -82,6 +106,8 @@ struct idMultiplayerGame {
     const mpSessionView *GetClientMatchView() const { return clientView; }
     bool CanPlay(idPlayer *p) { return p->active; }
     bool IsRankedParticipant(idPlayer *p);
+    int NumActualClients(bool countSpectators, int *teamcount = nullptr);
+    bool TeamsImbalancedForMatchStart(const int teamCounts[TEAM_MAX]) const;
     int GetScore(idPlayer *p) { return GetScore(p->entityNumber); }
     int GetScore(int slot) { return playerState[slot].fragCount; }
     int GetScoreForTeam(int team) { return teamScores[team]; }
@@ -113,13 +139,19 @@ struct Dict {
     int GetInt(const char *key) { return values[key]; }
     bool GetBool(const char *key) { return GetInt(key) != 0; }
 };
+struct SpawnedEntities { idEntity *head = nullptr; idEntity *Next() const { return head; } };
 struct GameLocal {
     idMultiplayerGame mpGame;
     Dict serverInfo;
     int time = 100, numClients = 3, gameType = GAME_DM;
     bool isServer = true, isClient = false, teamGame = false;
     idEntity *entities[32] = {};
+    SpawnedEntities spawnedEntities;
+    idPlayer *localPlayer = nullptr;
+    std::string lastChat;
     bool IsTeamGame() { return teamGame; }
+    idPlayer *GetLocalPlayer() { return localPlayer; }
+    void ServerSendChatMessage(int, const char *, const char *text) { lastChat = text; }
 } gameLocal;
 bool idMultiplayerGame::IsRankedParticipant(idPlayer *p) {
     return CanPlay(p) && (gameLocal.gameType != GAME_DUEL || !p->spectating);
@@ -128,7 +160,11 @@ struct BotManager {
     bool bots[32] = {};
     bool IsBot(int slot) { return slot >= 0 && slot < 32 && bots[slot]; }
 } botManager;
-struct Common { template<class... T> void DPrintf(const char *, T...) {} } commonValue, *common = &commonValue;
+struct Common {
+    std::string localized;
+    template<class... T> void DPrintf(const char *, T...) {}
+    const char *GetLocalizedString(const char *token) { localized = std::string("localized ") + token; return localized.c_str(); }
+} commonValue, *common = &commonValue;
 class rvGameState {
 public:
     mpGameState_t currentState = GAMEON, nextState = INACTIVE;
@@ -139,6 +175,8 @@ public:
     void Run() {}
     void RunWarmup() { switch(currentState) { /* PRODUCTION_WARMUP_LOOP */ default: break; } }
     bool NewState(mpGameState_t value) {
+        int i = 0; // NewState's shared loop counter
+        (void)i;
         if (value == COUNTDOWN && validateCountdown) {
             ++countdownAttempts;
             auto &session = gameLocal.mpGame.matchSession;
@@ -210,13 +248,23 @@ static void Readiness() {
     state.nextStateTime = gameLocal.time; // Readiness changes on the last frame.
     CHECK(session.SetParticipantReady(human, false, session.GetSessionRevision()).WasApplied());
     CHECK(session.GetPhase() == WARMUP);
+    idPlayer host;
+    gameLocal.localPlayer = &host;
+    mp.countdownCancelGraceTime = gameLocal.time + 300;
     mp.ReconcileGameplayPhaseAfterMatchMutation();
     CHECK(state.currentState == WARMUP && state.nextState == INACTIVE && state.nextStateTime == 0);
+    // The cancellation drops any pending grace and names its reason to everyone and the host's HUD.
+    CHECK(mp.countdownCancelGraceTime == 0 && gameLocal.lastChat == "#str_41483");
+    CHECK(host.fragNotice == "localized #str_41483");
     CHECK(session.SetParticipantReady(human, true, session.GetSessionRevision()).WasApplied());
     CHECK(session.TransitionPhase(COUNTDOWN, MP_MATCH_TRANSITION_READY_GATE, mpParticipantId::Invalid(), session.GetSessionRevision()).WasApplied());
     CHECK(session.SetParticipantActive(bot, false, session.GetSessionRevision()).WasApplied());
     CHECK(session.GetPhase() == WARMUP);
     CHECK(session.ValidateInvariants());
+    state.currentState = COUNTDOWN; // A roster shortfall is reported as such, not as lost readiness.
+    mp.ReconcileGameplayPhaseAfterMatchMutation();
+    CHECK(state.currentState == WARMUP && gameLocal.lastChat == "#str_41482");
+    CHECK(host.fragNotice == "localized #str_41482");
 
     policy.teamMode = true;
     policy.minimumActiveParticipants = 2;
@@ -240,6 +288,31 @@ static void Readiness() {
     invalid = policy;
     invalid.maximumActivePerSide = 1;
     CHECK(session.ConfigureReadiness(invalid, session.GetSessionRevision()).WasRejected());
+
+    // With si_autobalance on, a countdown cancelled while the teams differ by two names the imbalance.
+    idPlayer marines[2];
+    marines[1].entityNumber = 1;
+    gameLocal.entities[0] = &marines[0];
+    gameLocal.entities[1] = &marines[1];
+    gameLocal.teamGame = true;
+    gameLocal.serverInfo.values["si_autobalance"] = 1;
+    state.currentState = COUNTDOWN;
+    mp.ReconcileGameplayPhaseAfterMatchMutation();
+    CHECK(state.currentState == WARMUP && gameLocal.lastChat == "#str_41481");
+    gameLocal.gameType = GAME_REDROVER; // Red Rover's kills rebalance the teams.
+    state.currentState = COUNTDOWN;
+    mp.ReconcileGameplayPhaseAfterMatchMutation();
+    CHECK(state.currentState == WARMUP && gameLocal.lastChat != "#str_41481");
+    gameLocal.gameType = GAME_DM;
+    gameLocal.serverInfo.values["si_autobalance"] = 0;
+    gameLocal.lastChat.clear();
+    state.currentState = COUNTDOWN;
+    mp.ReconcileGameplayPhaseAfterMatchMutation();
+    CHECK(state.currentState == WARMUP && !gameLocal.lastChat.empty() && gameLocal.lastChat != "#str_41481");
+    gameLocal.teamGame = false;
+    gameLocal.entities[0] = gameLocal.entities[1] = nullptr;
+    gameLocal.localPlayer = nullptr;
+    mp.gameState = nullptr;
 }
 
 template<class State> static void TeamEndings(const char *limitKey) {
@@ -385,6 +458,8 @@ static void IndividualEndings() {
     gameLocal.time = state.fragLimitTimeout + 1;
     state.Run();
     CHECK(state.currentState == GAMEREVIEW && mp.winner == 1);
+    // The players are locals: a later countdown entry walks gameLocal.entities.
+    for (int i = 0; i < 3; ++i) gameLocal.entities[i] = nullptr;
 }
 static void QuietEmptyPracticeServer() {
     auto &mp = gameLocal.mpGame;
@@ -430,12 +505,43 @@ int main() {
         CHECK(state.NewState(COUNTDOWN));
         CHECK(state.nextState==GAMEON && state.nextStateTime==9000+seconds*1000);
     }
+    // A timed countdown is non-combative: stray warmup projectiles are removed, the dead are
+    // revived and the wounded restored, while players leaving for spectate are left alone.
+    // The zero-length si_warmup 0 pass-through touches nobody.
+    for (int seconds: {0,5}) {
+        idProjectile rocket;
+        idEntity door;
+        idPlayer dead, hurt, leaving;
+        hurt.entityNumber = 1;
+        leaving.entityNumber = 2;
+        dead.health = 0;
+        hurt.health = 40;
+        leaving.health = 0;
+        leaving.wantSpectate = true;
+        rocket.spawnNode.next = &door;
+        gameLocal.spawnedEntities.head = &rocket;
+        gameLocal.entities[0] = &dead;
+        gameLocal.entities[1] = &hurt;
+        gameLocal.entities[2] = &leaving;
+        rvGameState state;
+        gameLocal.time = 2000;
+        gameLocal.serverInfo.values["si_countDown"] = seconds;
+        CHECK(state.NewState(COUNTDOWN));
+        const bool timed = seconds > 0;
+        CHECK(state.nextState == GAMEON && state.nextStateTime == 2000 + seconds * 1000);
+        CHECK(rocket.removalsPosted == (timed ? 1 : 0) && door.removalsPosted == 0);
+        CHECK(dead.forceRespawn == timed && dead.health == 0);
+        CHECK(hurt.health == (timed ? 100 : 40) && !hurt.forceRespawn);
+        CHECK(!leaving.forceRespawn && leaving.health == 0);
+        gameLocal.spawnedEntities.head = nullptr;
+        gameLocal.entities[0] = gameLocal.entities[1] = gameLocal.entities[2] = nullptr;
+    }
     Readiness();
     TeamEndings<rvTeamDMGameState>("si_fragLimit");
     TeamEndings<rvCTFGameState>("si_captureLimit");
     IndividualEndings();
     QuietEmptyPracticeServer();
-    std::puts("readiness, countdown cancellation, fresh leaders, score/time limits: PASS");
+    std::puts("readiness, non-combative countdown, countdown cancellation reasons, fresh leaders, score/time limits: PASS");
 }
 '''
 
@@ -457,6 +563,8 @@ def main() -> None:
     functions = [function(mp, signature) for signature in (
         "static bool MPIsHumanMatchParticipant(",
         "static bool MPHasActiveHumanMatchParticipant(",
+        "int idMultiplayerGame::NumActualClients(",
+        "bool idMultiplayerGame::TeamsImbalancedForMatchStart(",
         "idPlayer* idMultiplayerGame::FragLeader(",
         "idPlayer *idMultiplayerGame::FragLimitHit(",
         "bool idMultiplayerGame::ScoreIsTied(",

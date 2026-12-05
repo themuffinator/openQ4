@@ -448,14 +448,19 @@ def validate_vulkan_consumer() -> None:
         "void VK_GuiExecutor_Draw3DView(",
         "Vulkan classic 3D view phase handoff",
     )
+    # A view the hardware path tracer composited (r_rayTracing 2) leaves its
+    # pre-fog ambient to the classic walker, which keeps only the surfaces the
+    # tracer did not draw; without one the shared phases are unchanged.
     require_order(
         draw_view,
         (
             "VK_ClassicWorldAmbient_Preflight( viewDef )",
+            "bool rtPathTracedOwned = false;",
+            "rtPathTracedOwned = VK_RayTracing_RunPathTracedView( viewDef );",
             "for ( int pass = 0; pass < 3; pass++ )",
             "if ( pass == 1 )",
             "VK_Fog_DrawAllLights( viewDef );",
-            "if ( sharedWorldAmbientOwned && pass < 2 )",
+            "if ( sharedWorldAmbientOwned && !( rtPathTracedOwned && pass == 0 ) && pass < 2 )",
             "VK_ClassicWorldAmbient_DrawPhase(",
             "pass == 0",
             "CLASSIC_WORLD_AMBIENT_PHASE_PRE_FOG",

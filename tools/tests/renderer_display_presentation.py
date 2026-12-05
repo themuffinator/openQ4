@@ -115,6 +115,8 @@ struct Context {
     bool strictSwapInterval=false; int strictSwapIntervalValue=0,strictSwapIntervalCvar=0;
 } vkCtx;
 static constexpr size_t VK_VERTEX_RING_BYTES = 96u * 1024u * 1024u;
+// production ring ceilings: an index ring never grows past VK_INDEX_RING_BYTES
+static constexpr size_t VK_INDEX_RING_BYTES = 48u * 1024u * 1024u;
 struct vkRing_t { void* mapped=nullptr; int cursor=0; size_t capacity=VK_VERTEX_RING_BYTES; VmaAllocation allocation=nullptr; bool overflowWarned=false; bool growRequested=false; };
 struct Pipeline { VkPipeline pipeline{}; };
 struct Executor {
@@ -122,7 +124,7 @@ struct Executor {
     bool acquireTimedOut=false; int acquireTimeoutFrame=0;
     int frameSlot=0; uint32_t swapImageIndex=0; VkCommandBuffer cmd=handle<VkCommandBuffer>(4);
     VkImage frameImage{}; VkImageView frameImageView{}; bool framePresentable=false,windowless=false,frameHDROutput=false;
-    vkRing_t vertexRings[2],indexRings[2],uniformRings[2];
+    vkRing_t vertexRings[2],indexRings[2]{{.capacity=VK_INDEX_RING_BYTES},{.capacity=VK_INDEX_RING_BYTES}},uniformRings[2];
     int temporalNativeWidth=0,temporalNativeHeight=0,temporalHistoryGenerationSeen=0;
     VkFormat temporalSwapchainFormat=VK_FORMAT_UNDEFINED,pipelineTargetFormat=VK_FORMAT_R8G8B8A8_UNORM;
     VkPipeline casterPipeline[2]{},pointCasterPipeline[2]{},pointCasterLayeredPipeline[2]{},displayColorPipeline{},displayColorVRPipelines[2]{};
@@ -166,7 +168,10 @@ static void VK_HDROutput_FinishCapture(int){}
 // acquisition; the double records that and can report a failed release.
 static bool VK_Device_ServiceWithheldImages(){++withheldCalls;return withheldOkay;}
 static void VK_ShadowMap_BeginFrame(){}
+// ray-tracing slot retirement and ring growth are not this double's business
+static void VK_RayTracing_BeginFrame(int){}
 static void VK_Ring_MaybeGrowVertexRing(int){}
+static void VK_Ring_MaybeGrowIndexRing(int){}
 static VkResult vkGetPhysicalDeviceSurfaceCapabilitiesKHR(VkPhysicalDevice,VkSurfaceKHR,VkSurfaceCapabilitiesKHR* caps){
     std::memset(caps,0,sizeof(*caps));caps->currentExtent=surfaceExtent;return VK_SUCCESS;
 }
@@ -176,6 +181,7 @@ static void VK_Exec_ConsumeHDRReadback(int){}
 static void VK_Exec_DiscardHDRReadback(int){calls.emplace_back("discard-hdr");}
 static void VK_Exec_DiscardStencilReadbacks(int){calls.emplace_back("discard-stencil");}
 static void VK_Exec_BakedBeginFrame(int){}
+static void VK_Exec_PBRBlendBeginFrame(int){}
 static void VK_MaterialPrograms_BeginFrame(int){}
 struct { bool active=false; } vkSharedGeometryCheckpoint;
 static void R_TemporalPresentation_InvalidateHistory(const char*){}

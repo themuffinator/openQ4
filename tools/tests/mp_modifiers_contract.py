@@ -254,7 +254,11 @@ def validate_latch_and_rules() -> None:
     # Quad Hog
     death = body(game, "void idMultiplayerGame::PlayerDeath(")
     gate = require(death, "if ( QuadHogFragScores( killer, dead ) ) {", "idMultiplayerGame::PlayerDeath")
-    require(death[gate:gate + 160], "AddPlayerScore( killer, ( killer == dead ) ? -1 : 1 );", "Quad Hog scoring gate")
+    # score plums (66f9ab2a8) name the frag's delta so the plum shows what was scored
+    gated = death[gate:gate + 160]
+    delta = require(gated, "const int delta = ( killer == dead ) ? -1 : 1;", "Quad Hog scoring gate")
+    if require(gated, "AddPlayerScore( killer, delta );", "Quad Hog scoring gate") < delta:
+        raise AssertionError("the Quad Hog gate scores the delta it has just named")
     scores = body(game, "bool idMultiplayerGame::QuadHogFragScores(")
     require(scores, "killer->PowerUpActive( POWERUP_QUADDAMAGE ) || dead->PowerUpActive( POWERUP_QUADDAMAGE )", "QuadHogFragScores")
     require(scores, "killer == dead", "QuadHogFragScores (a suicide always costs)")

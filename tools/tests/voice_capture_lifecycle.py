@@ -39,14 +39,19 @@ struct idCVar {
     float value;
     idCVar(const char*,const char* initial,int,const char*):value(std::strtof(initial,nullptr)){}
     idCVar(const char* name,const char* initial,int flags,const char* help,float,float):idCVar(name,initial,flags,help){}
+    explicit idCVar(float initial=0):value(initial){} // a CVar registered elsewhere (Cvars::values)
+    idCVar& operator=(float v){value=v;return *this;}
     bool GetBool() const{return value!=0;} int GetInteger() const{return int(value);} float GetFloat() const{return value;}
     void SetBool(bool v){value=v;} void SetInteger(int v){value=float(v);} void SetFloat(float v){value=v;}
 };
 idCVar s_volume("", "1", 0, ""), s_noSound("", "0", 0, "");
 struct Cvars {
-    std::map<std::string,float> values{{"s_voiceChatSend",1},{"s_voiceChatReceive",1},{"s_micInputLevel",5}};
-    bool GetCVarBool(const char* name){return values[name]!=0;}
-    float GetCVarFloat(const char* name){return values[name];}
+    // Registered CVars. Map nodes keep the address Find returns, so a pointer the
+    // production code caches on first use sees every later change, as in the engine.
+    std::map<std::string,idCVar> values{{"s_voiceChatSend",idCVar(1)},{"s_voiceChatReceive",idCVar(1)},{"s_micInputLevel",idCVar(5)}};
+    idCVar* Find(const char* name){auto found=values.find(name);return found==values.end()?nullptr:&found->second;}
+    bool GetCVarBool(const char* name){idCVar* cvar=Find(name);return cvar!=nullptr && cvar->GetBool();}
+    float GetCVarFloat(const char* name){idCVar* cvar=Find(name);return cvar!=nullptr?cvar->GetFloat():0.0f;}
 } cvars, *cvarSystem=&cvars;
 struct idMath {
     static int ClampInt(int a,int b,int c){return std::clamp(c,a,b);}

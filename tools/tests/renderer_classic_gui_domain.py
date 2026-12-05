@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -248,16 +249,32 @@ def validate_gl_consumer() -> None:
 
     gui_surface = read("src/renderer/tr_guisurf.cpp")
     gui_add = read("src/renderer/tr_light.cpp")
+    render_gui_surf = braced_body(
+        gui_surface, "void R_RenderGuiSurf(", "in-world GUI surface emission"
+    )
+    # A scoped counter raises the provenance depth for the emission alone and
+    # restores it on every exit from that block.
     require_order(
-        gui_surface,
+        render_gui_surf,
         (
-            "tr.inWorldGuiEmissionDepth++;",
+            "ScopedCounterGuard( int &c ) : counter( c ) { ++counter; }",
+            "~ScopedCounterGuard() { --counter; }",
+            "ScopedCounterGuard emissionDepthGuard( tr.inWorldGuiEmissionDepth );",
             # the live GUI's geometry, or a render demo's recorded copy of it
             "emitted->EmitToCurrentView(",
-            "tr.inWorldGuiEmissionDepth--;",
+            "tr.guiModel->Clear();",
         ),
         "in-world GUI front-end provenance scope",
     )
+    if not re.search(
+        r"\{\s*ScopedCounterGuard emissionDepthGuard\( tr\.inWorldGuiEmissionDepth \);"
+        r"[^{}]*emitted->EmitToCurrentView\([^{}]*\}\s*tr\.guiModel->Clear\(\);",
+        render_gui_surf,
+    ):
+        raise AssertionError(
+            "in-world GUI provenance depth must cover only the emission: "
+            "its guard's block closes after EmitToCurrentView"
+        )
     require(
         gui_add,
         "drawSurf->dsFlags |= DSF_IN_WORLD_GUI;",

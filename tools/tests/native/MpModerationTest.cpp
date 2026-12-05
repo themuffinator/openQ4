@@ -2,7 +2,18 @@
 // Exercises the engine-free core of server moderation (MP-18): addresses and
 // ranges, the ban list and its file lines, text mutes, the chat flood window,
 // the name policy and the admin log's lines. Run by tools/tests/mp_moderation.py.
+// GCC's -Wformat-truncation (in -Wall) cannot bound MPModFormatUtc's computed month and day at
+// -O0 and reports that the 24-byte UTC text "may be truncated"; a year past 9999 would be, and
+// snprintf truncates safely. Apple clang and MSVC /W4 do not report it. Every other diagnostic
+// stays an error, and the checks below pin the text the formatter writes.
+#if defined( __GNUC__ ) && !defined( __clang__ )
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wformat-truncation"
+#endif
 #include "../../../src/game/mp/Moderation.h"
+#if defined( __GNUC__ ) && !defined( __clang__ )
+#pragma GCC diagnostic pop
+#endif
 #include "../../../src/idlib/PrivateCommand.h"
 
 #include <cstdio>

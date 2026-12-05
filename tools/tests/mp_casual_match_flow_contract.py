@@ -233,8 +233,11 @@ def check_policies() -> None:
     require('gameLocal.serverInfo.GetInt( "si_spectatorLock" )' in userinfo, "the userinfo path reads the spectator lock")
     require("( liveState == SUDDENDEATH || ( livePlay && spectatorLock >= 1 ) ) && joiningPlay && !heldOpen" in userinfo,
             "lock 1 keeps spectators out during live play and sudden death stays as it was")
-    # someone arriving with ui_autoJoin is held like a spectator coming back; bots fill by their own rules
-    require("const bool arriving = !gameLocal.isClient && initialJoinPending && !botManager.IsBot( entityNumber );" in userinfo
+    # someone arriving with ui_autoJoin is held like a spectator coming back; bots fill by their own rules.
+    # A player carrying ui_joined from the previous map (MMREX join persistence) is established, not
+    # arriving; a fresh connection reaches this call with the ui_joined 0 its client sends at ENTERGAME.
+    require('const bool alreadyJoined = userInfo->GetBool( "ui_joined", "0" );' in userinfo
+            and "const bool arriving = !gameLocal.isClient && initialJoinPending && !alreadyJoined && !botManager.IsBot( entityNumber );" in userinfo
             and "const bool joiningPlay = !spec && ( wantSpectate == true || arriving );" in userinfo,
             "the lock applies to a client that connects with ui_autoJoin")
     # the side a disconnect pause is held for may take its player back

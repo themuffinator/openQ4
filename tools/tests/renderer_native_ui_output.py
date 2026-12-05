@@ -57,6 +57,8 @@ enum { RENDERER_PRESENT_FINISH, RENDERER_PRESENT_FINAL_POST };
 static unsigned long long R_RendererMetrics_CpuClock(){return 0;}
 static void R_RendererMetrics_EndPresentPhase(int,unsigned long long){}
 static void RB_QueueSavePreview(){}
+// where the capture copies sit in the swap is video_capture_contract's business
+static void RB_QueueVideoFrame(){}
 static std::vector<std::string> calls;
 static std::array<int,16> backbuffer{};
 static std::array<int,4> viewport{},quadExtent{};
@@ -103,7 +105,7 @@ static idImage sceneImage,copyImage,depthImage;
 static idRenderTexture sceneTarget{&sceneImage};
 static struct Images {idImage* currentRenderImage=&copyImage;idImage* currentDepthImage=&depthImage;void BindNull(){}} images,*globalImages=&images;
 static struct {idRenderTexture* renderTexture=nullptr;viewDef_t* viewDef=nullptr;int frameCount=1;idScreenRect currentScissor;} backEnd;
-static struct {int viewportOffset[2]{};bool takingScreenshot=false;} tr;
+static struct {int viewportOffset[2]{};bool takingScreenshot=false;struct {bool active=false;} vrFrame;} tr;
 struct rbSceneScaleState_t {
  bool active=false;int effectivePercent=100,scaledWidth=0,scaledHeight=0;
  idScreenRect nativeViewport,nativeScissor;
@@ -113,6 +115,10 @@ static bool RB_ShouldPreserveSceneRenderTargetFarDepth(const viewDef_t*){return 
 static bool RB_EnsureSceneDepthAwarePresentProgram(){return false;}
 static int rbSceneRenderTargetPreserveDepthFrame=-1,rbSceneRenderTargetPreserveDepthWidth=0,rbSceneRenderTargetPreserveDepthHeight=0;
 static idImage* rbSceneRenderTargetPreserveDepthImage=nullptr;
+// no VR frame: the window is the default target (RenderTexture.h), and the
+// preserved scene depth records the target it was taken from
+static idRenderTexture* R_GetDefaultRenderTarget(){return nullptr;}
+static const idRenderTexture* rbSceneRenderTargetPreserveDepthTarget=nullptr;
 static unsigned rbSceneDepthAwarePresentProgram=2;
 static int rbSceneDepthAwarePresentSceneLocation=4,rbSceneDepthAwarePresentDepthLocation=5,rbSceneDepthAwarePresentUVOffsetLocation=6,rbSceneDepthAwarePresentParamsLocation=7;
 static void RB_CaptureCurrentRenderImage(int w,int h){copyImage.opts.width=w;copyImage.opts.height=h;copyImage.CopyFramebuffer(0,0,w,h);}
@@ -125,7 +131,10 @@ static int texMin=GL_LINEAR,texMag=GL_LINEAR,quadMin=0,quadMag=0,filterWrites=0;
 static void glDrawBuffer(int){} static void glReadBuffer(int){} static void glScissor(int,int,int,int){}
 // no VR frame: the window's back buffer is the default target (RenderTexture.h)
 static void R_SetDefaultDrawAndReadBuffers(){glDrawBuffer(GL_BACK);glReadBuffer(GL_BACK);}
-static bool RB_VR_PresentFrame(){return false;}
+// false when the frame is not a VR frame (gl_VRPresentation.cpp); a VR frame
+// that reached none of its targets also reports false and presents flat
+static bool vrPresented=false;
+static bool RB_VR_PresentFrame(){if(!tr.vrFrame.active)return false;calls.push_back("vr");return vrPresented;}
 static void glViewport(int x,int y,int w,int h){viewport={x,y,w,h};}
 static void GL_SelectTexture(int){} static void GL_TexEnv(int){}
 static void glTexParameteri(int,int pname,int value){
@@ -163,7 +172,7 @@ static void Reset(){
  frameCopies=quads=shaderBinds=0;sharpen=-1;validShader=true;preserveDepth=false;
  texMin=texMag=GL_LINEAR;quadMin=quadMag=0;filterWrites=0;
  requested=85;presentation={};r_resolutionScaleMode.value=1;r_resolutionScaleSharpness.value=.7;
- r_frontBuffer.value=r_finish.value=r_showImages.value=0;tr.takingScreenshot=false;
+ r_frontBuffer.value=r_finish.value=r_showImages.value=0;tr.takingScreenshot=false;tr.vrFrame.active=vrPresented=false;
  glConfig={};sceneImage={};copyImage={};images={};sceneTarget.color=&sceneImage;
  backEnd.renderTexture=nullptr;backEnd.viewDef=nullptr;
 }
@@ -182,6 +191,17 @@ static void UiOnly(){
  }
  Reset();r_frontBuffer.value=1;DrawUi();RB_SwapBuffers(nullptr);
  CHECK((calls==std::vector<std::string>{"ui","alpha"}));
+ // A VR frame presents its own targets in place of the window's back-buffer
+ // passes, front buffer or not; one that reached no target presents flat.
+ for(bool front:{false,true})for(bool presented:{false,true}){
+  Reset();tr.vrFrame.active=true;vrPresented=presented;r_frontBuffer.value=front;
+  DrawUi();const auto saved=backbuffer;RB_SwapBuffers(nullptr);
+  CHECK(backbuffer==saved);CHECK(frameCopies==0);CHECK(quads==0);
+  std::vector<std::string> expected{"ui","vr"};
+  if(!front&&!presented){expected.push_back("crt");expected.push_back("color");}
+  expected.push_back("alpha");if(!front)expected.push_back("present");
+  CHECK(calls==expected);
+ }
 }
 static void SceneScaling(){
  for(int mode=0;mode<=3;++mode)for(int fraction:{25,85,100,125,200}){

@@ -214,8 +214,12 @@ def validate_hit_is_resolved_in_the_present() -> None:
     require_before(hitscan, "const idVec3 traceCollisionPoint = collisionPoint;",
                    "ResolveMPLagCompensationHit(", "historical ray saved before impact translation")
     penetration = function_body(hitscan,
-        "if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f )", "rail penetration")
-    require(penetration, "start = traceCollisionPoint;", "rail penetration stays on the traced ray")
+        "if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f && penetrations < maxPenetrations )",
+        "rail penetration")
+    # The next trace steps just past the hit along the shot (dir), so it stays on the
+    # traced ray; starting from the impact moved to the present would bend the shot.
+    require(penetration, "start = traceCollisionPoint + dir * 0.5f;", "rail penetration stays on the traced ray")
+    reject(penetration, "start = collisionPoint", "rail penetration stays on the traced ray")
 
     gauntlet = function_body(read(GAME_LIBS_ROOT, "src/game/weapon/WeaponGauntlet.cpp"),
                             "void rvWeaponGauntlet::Attack", "gauntlet attack")

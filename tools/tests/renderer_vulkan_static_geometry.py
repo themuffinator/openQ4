@@ -940,8 +940,21 @@ def main():
     # rebuilds a kept surface in place frees its vertex caches first.
     if 'vertexCache.Alloc( tri->verts, tri->numVerts * sizeof( tri->verts[0] ), &tri->ambientCache );' not in light:
         raise AssertionError('an ambient cache is owned by its surface\'s ambientCache field')
-    if not ( free_hook.index('if ( tri->ambientSurface == NULL ) {') < free_hook.index('R_GeoFreeTriSurfVertCache( tri->ambientCache );')
-             < free_hook.index('} else {') ):
+    # A deformed surface's birth-frame stream (r_deformedFrameTempCache) is
+    # frame-temp memory the cache retires itself; tempAmbientCache marks it,
+    # and only a static allocation, which clears that mark, is the surface's.
+    create_ambient = light[light.index('bool R_CreateAmbientCache( srfTriangles_t *tri, bool needsLighting ) {'):]
+    create_ambient = create_ambient[:create_ambient.index('\n}\n')]
+    static_alloc = create_ambient.index('vertexCache.Alloc( tri->verts, tri->numVerts * sizeof( tri->verts[0] ), &tri->ambientCache );')
+    if create_ambient.find('tri->tempAmbientCache = false;', static_alloc) < 0 \
+            or create_ambient.index('tri->ambientCache = vertexCache.AllocFrameTemp(') > create_ambient.index('tri->tempAmbientCache = true;'):
+        raise AssertionError('a static ambient allocation clears the frame-temp mark; only a frame-temp stream sets it')
+    model_surface = free_hook[free_hook.index('if ( tri->ambientSurface == NULL ) {'):]
+    model_surface = model_surface[:model_surface.index('R_GeoFreeTriSurfVertCache( tri->lightingCache );')]
+    if not ( model_surface.index('if ( tri->tempAmbientCache ) {') < model_surface.index('tri->ambientCache = NULL;')
+             < model_surface.index('} else {') < model_surface.index('R_GeoFreeTriSurfVertCache( tri->ambientCache );')
+             < model_surface.rindex('} else {') ) \
+            or model_surface.count('R_GeoFreeTriSurfVertCache( tri->ambientCache );') != 1:
         raise AssertionError('a model surface frees the ambient cache it owns when it is freed')
     for name in ('ModelOverlay.cpp', 'Model_beam.cpp', 'Model_md5.cpp'):
         if 'R_FreeStaticTriSurfVertexCaches(' not in (ROOT / 'src/renderer' / name).read_text(encoding='utf-8'):

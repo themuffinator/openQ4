@@ -195,6 +195,7 @@ jobs:
             tools/tests/cmdargs_append_contract.py \
             tools/tests/console_completion_contract.py \
             tools/tests/console_input_contract.py \
+            tools/tests/console_presentation_contract.py \
             tools/tests/arb_color_zero_floor_contract.py \
             tools/tests/script_set_mat_sort_contract.py \
             tools/tests/renderer_show_shadows_color_contract.py \
@@ -202,6 +203,11 @@ jobs:
             tools/tests/competitive_match_layer.py \
             tools/tests/mp_control_smoke.py \
             tools/tests/mp_series_smoke.py \
+            tools/tests/mp_horde_smoke.py \
+            tools/tests/mp_horde_combat_bench.py \
+            tools/tests/session_disconnect_teardown_smoke.py \
+            tools/tests/renderer_md5_refinement.py \
+            tools/tests/renderer_vulkan_ray_tracing.py \
             tools/tests/mp_recording_ownership_smoke.py \
             tools/tests/mp_pause_world_smoke.py \
             tools/tests/mp_pause_lifecycle_smoke.py \
@@ -326,6 +332,9 @@ jobs:
             tools/tests/retail_netdemo_contract.py \
             tools/tests/mp_retail_netdemo_smoke.py \
             tools/tests/mp_autoaction.py \
+            tools/tests/mp_match_polish_contract.py \
+            tools/tests/mp_preferences_and_volumes_contract.py \
+            tools/tests/mp_score_plums_contract.py \
             tools/tests/mp_autoaction_smoke.py \
             tools/tests/awakening_turret_skin_contract.py \
             tools/tests/awakening_m01_dropship_contract.py \
@@ -866,6 +875,7 @@ jobs:
           python tools/tests/cmdargs_append_contract.py
           python tools/tests/console_completion_contract.py
           python tools/tests/console_input_contract.py
+          python tools/tests/console_presentation_contract.py
           python tools/tests/arb_color_zero_floor_contract.py
           python tools/tests/script_set_mat_sort_contract.py
           python tools/tests/renderer_show_shadows_color_contract.py
@@ -966,6 +976,9 @@ jobs:
           python tools/tests/mp_client_demo.py
           python tools/tests/retail_netdemo_contract.py
           python tools/tests/mp_autoaction.py
+          python tools/tests/mp_match_polish_contract.py
+          python tools/tests/mp_preferences_and_volumes_contract.py
+          python tools/tests/mp_score_plums_contract.py
           python tools/tests/awakening_turret_skin_contract.py
           python tools/tests/awakening_m01_dropship_contract.py
           python tools/tests/awakening_m01_retch_contract.py

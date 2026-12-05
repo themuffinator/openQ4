@@ -51,6 +51,10 @@ struct GameLocal {
     int localClientNum = 0, numClients = 3;
     idEntity *entities[MAX_CLIENTS] = {};
 } gameLocal;
+struct BotManager {
+    bool bots[MAX_CLIENTS] = {};
+    bool IsBot(int slot) const { return slot >= 0 && slot < MAX_CLIENTS && bots[slot]; }
+} botManager;
 struct Network {
     int sends[MAX_CLIENTS] = {};
     mpSessionView delivered[MAX_CLIENTS];
@@ -110,7 +114,7 @@ struct Fixture {
     idPlayer players[MAX_CLIENTS];
     idMultiplayerGame mp;
     Fixture() {
-        gameLocal = GameLocal(); network = Network();
+        gameLocal = GameLocal(); network = Network(); botManager = BotManager();
         for (int slot = 0; slot < gameLocal.numClients; ++slot) gameLocal.entities[slot] = &players[slot];
     }
 };
@@ -188,6 +192,13 @@ static void ServerAndEntityGuards() {
     f.mp.SendChangedMatchViews();
     assert(f.mp.clientMatchView.publicState.recipient.slot == 2);
     assert(network.sends[0] == 1 && network.sends[1] == 1 && network.sends[2] == 0);
+    // A server bot holds a client slot but is never sent a view, even on a forced send.
+    Fixture botted;
+    botManager.bots[1] = true;
+    botted.mp.SendChangedMatchViews(true);
+    assert(botted.mp.clientMatchViewValid && network.sends[0] == 0);
+    assert(network.sends[1] == 0 && botted.mp.builds[1] == 0 && botted.mp.matchViewSentRevision[1] == 0);
+    assert(network.sends[2] == 1);
 }
 static void SlowMapAdmission() {
     Fixture f;

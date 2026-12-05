@@ -27,6 +27,13 @@ def member_line(source: str, text: str) -> str:
     return lines[0] + '\n'
 
 
+def patch(support: str, before: str, after: str) -> str:
+    """Adapt the shared draw fixture at one anchor; a moved anchor fails instead of silently not applying."""
+    if support.count(before) != 1:
+        raise AssertionError(f'expected one draw-fixture anchor {before!r}, found {support.count(before)}')
+    return support.replace(before, after, 1)
+
+
 def main():
     source = (ROOT / 'src/ui/RetainedUI.cpp').read_text(encoding='utf-8')
     raster = (ROOT / 'src/ui/retained/CoverageRaster.h').read_text(encoding='utf-8')
@@ -41,7 +48,7 @@ def main():
         assert required in region, required
     api = (ROOT / 'src/renderer/RenderSystem.h').read_text(encoding='utf-8')
     assert api.rindex('virtual bool UploadImageRegion(') > api.rindex('virtual void BeginGuiRoot()'), 'appended slot'
-    assert '#define RENDER_API_VERSION\t\t\t39' in (ROOT / 'src/renderer/RenderModuleAPI.h').read_text(encoding='utf-8')
+    assert '#define RENDER_API_VERSION\t\t\t40' in (ROOT / 'src/renderer/RenderModuleAPI.h').read_text(encoding='utf-8')
     # Vulkan stages a pitched rectangle's own rows, packed: no read past its last pixel.
     vulkan = function_body((ROOT / 'src/renderer/Vulkan/vk_Image.cpp').read_text(encoding='utf-8'), 'void idImage::SubImageUpload(')
     assert 'dataBytes = (size_t)width * height * info.bytesPerBlock;' in vulkan
@@ -49,12 +56,19 @@ def main():
     assert 'const uint32_t rowLengthTexels = 0;' in vulkan
 
     support = '#include <cmath>\n' + DRAW_SUPPORT.split('// This fixture qualifies indexed mesh submission')[0]
-    support = support.replace('#include <vector>', '#include <vector>\n#include <functional>\n#include <memory>\n#include <set>')
-    support = support.replace('const char* GetName() const', 'int GetState()const{return 0;} const char* GetName() const')
-    support = support.replace('idMaterial solid{"_retainedSolid"}; const idMaterial* FindMaterial(const char*){return &solid;}',
-                              'std::unordered_map<std::string,idMaterial> materials; const idMaterial* FindMaterial(const char* name){if(reentry && !std::strncmp(name,"_retainedAtlas/",15))Reenter();return &materials.try_emplace(name,idMaterial{name}).first->second;}')
-    support = support.replace('struct Renderer {', r'''
-enum {FMT_RGBA8, TF_NEAREST, DS_DEFAULTED=9};
+    support = patch(support, '#include <vector>', '#include <vector>\n#include <functional>\n#include <memory>\n#include <set>')
+    # The draw fixture's materials carry their decl state (DS_DEFAULTED included):
+    # the host refuses a defaulted multiply decl. Its two-material manager becomes
+    # one that holds every atlas page's materials as well.
+    if 'GetState() const' not in support or 'DS_DEFAULTED' not in support:
+        raise AssertionError('draw fixture materials lost their decl state')
+    declarations = re.search(r'struct Declarations \{.*?\} declarations;', support, re.S)
+    if declarations is None:
+        raise AssertionError('draw fixture declaration manager moved')
+    support = patch(support, declarations.group(0),
+                    'struct Declarations {std::unordered_map<std::string,idMaterial> materials; const idMaterial* FindMaterial(const char* name){if(reentry && !std::strncmp(name,"_retainedAtlas/",15))Reenter();return &materials.try_emplace(name,idMaterial{name}).first->second;}} declarations;')
+    support = patch(support, 'struct Renderer {', r'''
+enum {FMT_RGBA8, TF_NEAREST};
 struct idImageOpts {int width=0,height=0,format=0,numLevels=0;bool isPersistant=false;};
 struct idImage {};
 const char* va(const char* format,unsigned index){static char text[128];std::snprintf(text,sizeof(text),format,index);return text;}
@@ -136,12 +150,15 @@ struct Host {
         support += function_body(source, declaration) + ';\n'
     for member in ('std::vector<std::unique_ptr<RasterJob>> queuedRasters, finishedRasters;',
                    'std::vector<std::unique_ptr<RasterBatch>> rasterBatches;',
-                   'std::uint64_t rasterTickets=0,lastAtlasUpload=0;', 'unsigned long long retiredMeshes=0;', 'bool atlasBusy=false;'):
+                   'std::uint64_t rasterTickets=0,lastAtlasUpload=0;', 'unsigned long long retiredMeshes=0;', 'bool atlasBusy=false;',
+                   # The host finds its solid and multiply decls once and compares by identity.
+                   'mutable const idMaterial* solidMaterial = nullptr;', 'mutable const idMaterial* multiplyMaterial = nullptr;'):
         support += member_line(source, member)
     support += 'bool PageHas(size_t page,byte value){for(int y=0;y<AtlasSize;++y)for(int x=0;x<AtlasSize;++x)if(PagePixel(page,x,y)[0]==value)return true;return false;}\n'
     for signature in ('void Draw(', 'void DrawMesh(', 'bool CanDrawMeshOpacity(', 'bool DrawMeshOpacity(', 'void DrawRaster(', 'void ReleaseMesh(', 'void DropRaster(',
                       'static bool Recyclable(', 'static bool RasterTiles(', 'static void RasterJobMain(', 'void QueueRaster(', 'void SubmitRasters(',
                       'void PlaceRasters(', 'bool RetireIdle(', 'Placement PlaceRaster(', 'void UploadAtlas(', 'static void Uploaded(', 'void EndRoot(',
+                      'const idMaterial* SolidMaterialDecl(', 'const idMaterial* MultiplyMaterialDecl(', 'std::uintptr_t MultiplyMaterial(',
                       'const idMaterial* Material(', 'void Convert(', 'void Submit(const HostMesh&'):
         support += function_body(source, signature).replace(' override', '') + '\n'
     support += r'''
@@ -227,7 +244,11 @@ int main(){
     for(const auto& tile:sparse.meshes.at(3).rasterTiles)assert(sparse.PageHas(tile.page,128));
     sparse.ReleaseMesh(3);assert(sparse.atlasPages[0].references==0);
 
-    Host multiply;idMaterial factor{"_retainedMultiply"};
+    // The runtime takes its multiply handle from the host, which recognizes
+    // that decl by identity: the one declaration the decl manager holds.
+    Host multiply;const std::uintptr_t factor=multiply.MultiplyMaterial();
+    assert(factor && factor==multiply.MultiplyMaterial() && multiply.Material(factor)->name=="_retainedMultiply");
+    assert(multiply.Material(factor)==declManager->FindMaterial("_retainedMultiply") && multiply.Material(0)->name=="_retainedSolid");
     vertices=wideVertices;indices=wideIndices;
     // Two separated bands leave a hole inside a tile. Multiplication must
     // preserve the destination throughout that hole and the tile padding.
@@ -235,7 +256,7 @@ int main(){
         auto& v=vertices[i];v.r=v.g=v.b=.5f;v.a=1;
         if(i>=vertices.size()/2)v.y+=4;
     }
-    for(int i=0;i<4;++i){++multiply.frame;multiply.DrawMesh(4,1,vertices,indices,reinterpret_cast<std::uintptr_t>(&factor));multiply.EndRoot();}
+    for(int i=0;i<4;++i){++multiply.frame;multiply.DrawMesh(4,1,vertices,indices,factor);multiply.EndRoot();}
     const auto& factors=multiply.meshes.at(4);
     assert(factors.rasterTiles.size()==3 && renderer.material==multiply.atlasPages[factors.rasterTiles.back().page].multiplyMaterial);
     assert(renderer.material->name.find("_retainedMultiplyAtlas/")==0);
@@ -252,10 +273,10 @@ int main(){
         for(int ch=0;ch<4;++ch)assert(multiply.PagePixel(factorTile.page,p[0],p[1])[ch]==255);
     assert(!multiply.DrawMeshOpacity(4,1,.5f)); // Group opacity is not a multiply factor.
     for(auto& v:vertices)v.r=v.g=v.b=v.a=1;
-    for(int i=0;i<3;++i){++multiply.frame;multiply.DrawMesh(4,2,vertices,indices,reinterpret_cast<std::uintptr_t>(&factor));multiply.EndRoot();}
+    for(int i=0;i<3;++i){++multiply.frame;multiply.DrawMesh(4,2,vertices,indices,factor);multiply.EndRoot();}
     assert(multiply.meshes.at(4).rasterTiles.empty()); // White RGBA is empty.
     for(auto& v:vertices)v.a=.5f;
-    for(int i=0;i<3;++i){++multiply.frame;multiply.DrawMesh(4,3,vertices,indices,reinterpret_cast<std::uintptr_t>(&factor));multiply.EndRoot();}
+    for(int i=0;i<3;++i){++multiply.frame;multiply.DrawMesh(4,3,vertices,indices,factor);multiply.EndRoot();}
     assert(multiply.meshes.at(4).rasterTiles.size()==3); // White RGB alone can still multiply destination alpha.
     multiply.ReleaseMesh(4);for(const auto& page:multiply.atlasPages)assert(page.references==0);
 

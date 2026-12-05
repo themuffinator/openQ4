@@ -101,6 +101,7 @@ struct idSoundChannel {
     idSoundEmitterLocal* emitter=nullptr;
     int startTime=100, endTime=5200, choice=0, lastFrequencyShiftTime=0;
     float elapsedFrequencyShiftTime=0, lastFrequencyShift=1;
+    bool allowSlow=true; // idSoundChannel::Reset and StartSound's default: slow motion applies
     bool IsLooping() const { return (parms.soundShaderFlags & SSF_LOOPING) != 0; }
 };
 struct idSoundSystemLocal {
@@ -198,6 +199,12 @@ int main() {
     near(query(0), 0.35801635f, "slow-motion envelope stays on first sample");
     world.now=168;
     near(query(0), 0, "slow-motion envelope advances to silence");
+    // A channel started without slow motion (StartSound's allowSlow false) keeps real time.
+    channel.allowSlow=false; channel.lastFrequencyShiftTime=0; channel.elapsedFrequencyShiftTime=0;
+    world.now=101;
+    near(query(0), 0.35801635f, "channel without slow motion starts on first sample");
+    world.now=150;
+    near(query(0), 0, "channel without slow motion ignores the slow-motion clock");
     std::puts("PASS: camera strength, range, aggregation, envelopes, playback clock and light isolation");
 }
 '''

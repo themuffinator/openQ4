@@ -17279,6 +17279,7 @@ windowDef Desktop
 			set "set_sys_window_height_val::noevents" "0" ;
 			set "set_sys_custom_width_val::noevents" "0" ;
 			set "set_sys_custom_height_val::noevents" "0" ;
+			set "set_sys_raytracing_val::noevents" "0" ;
 			set "gui::gui_set_sys_scroll" "0" ;
 			set "cmd" "applySettingsScroll system" ;
 			if ( "gui::r_forceAmbientOn" == 1 ) {
@@ -17382,6 +17383,7 @@ windowDef Desktop
 			set "set_sys_window_height_val::noevents" "1" ;
 			set "set_sys_custom_width_val::noevents" "1" ;
 			set "set_sys_custom_height_val::noevents" "1" ;
+			set "set_sys_raytracing_val::noevents" "1" ;
 			set "set_sys_scroll_thumb::visible" "0" ;
 			set "set_sys_scroll_thumb::noevents" "1" ;
 		}
@@ -17504,6 +17506,9 @@ windowDef Desktop
 			set "set_sys_b31::rect" "228,930,377,25" ;
 			set "set_sys_custom_height::rect" "259,932,172,18" ;
 			set "set_sys_custom_height_val::rect" "468,932,160,18" ;
+			set "set_sys_b32::rect" "228,952,377,25" ;
+			set "set_sys_raytracing::rect" "259,954,172,18" ;
+			set "set_sys_raytracing_val::rect" "468,954,160,15" ;
 			set "set_sys_preload_bg::rect" "228,666,377,25" ;
 			set "set_sys_preload::rect" "259,668,205,18" ;
 			set "set_sys_preload_val::rect" "468,668,137,15" ;
@@ -17583,6 +17588,9 @@ windowDef Desktop
 			set "set_sys_b31::rect" "228,866,377,25" ;
 			set "set_sys_custom_height::rect" "259,868,172,18" ;
 			set "set_sys_custom_height_val::rect" "468,868,160,18" ;
+			set "set_sys_b32::rect" "228,888,377,25" ;
+			set "set_sys_raytracing::rect" "259,890,172,18" ;
+			set "set_sys_raytracing_val::rect" "468,890,160,15" ;
 			set "set_sys_preload_bg::rect" "228,602,377,25" ;
 			set "set_sys_preload::rect" "259,604,205,18" ;
 			set "set_sys_preload_val::rect" "468,604,137,15" ;

@@ -17,6 +17,7 @@ def clock_fixture():
     declarations = r'''
 #include <cassert>
 #include <cstdio>
+#include <cstring>
 #include <cmath>
 #include "src/framework/PresentationClock.h"
 template<class T>T Min(T a,T b){return a<b?a:b;}
@@ -29,6 +30,10 @@ struct idMath {
 struct {int GetUserCmdHz()const{return 60;}} commonObject;
 auto* common=&commonObject;
 struct {bool value=false;bool GetBool()const{return value;}} g_stopTime;
+// A fixed-rate video capture's flag (com_videoFixedStep, VideoCapture.cpp),
+// which the game reads by name.
+struct {bool videoFixedStep=false;bool GetCVarBool(const char* name)const{assert(std::strcmp(name,"com_videoFixedStep")==0);return videoFixedStep;}} cvarObject;
+auto* cvarSystem=&cvarObject;
 double realTime=1000;
 struct Clock { double GetClockTicks()const{return realTime;} double ClockTicksPerSecond()const{return 1000;} } clockSource;
 struct idLib {static Clock* sys;}; Clock* idLib::sys=&clockSource;
@@ -81,7 +86,19 @@ int main(){
     realTime+=2.125;
     assert(game.GetPresentationTicFraction()==frozen && game.GetPresentationTimeMsec()==materialTime);
     game.EndPresentationSceneForRender();assert(game.presentationClockSample<0);
-    std::puts("retained pause: long menu pause holds the authoritative scene clock; resume, stop-time, multiplayer and demo contracts passed");
+    // A fixed-rate video capture shows each recorded frame at its tic's own
+    // pose, whatever the wall clock says; a frozen scene sample still wins.
+    g_stopTime.value=false;cvarObject.videoFixedStep=true;
+    idGameLocal capture;
+    assert(capture.GetPresentationTicFraction()==1 && capture.GetPresentationTimeMsec()==116);
+    realTime+=1000.0/120;assert(capture.GetPresentationTicFraction()==1 && capture.GetPresentationInterpolationFraction()==1);
+    realTime+=3;assert(capture.GetPresentationTimeMsec()==116);
+    capture.presentationClockSample=.25f;assert(capture.GetPresentationTicFraction()==.25f);
+    // The multiplayer view keeps its running clock during a capture.
+    idGameLocal online;online.isMultiplayer=true;
+    assert(online.GetPresentationTicFraction()==0);realTime+=1000.0/120;assert(online.GetPresentationTicFraction()==.5f);
+    cvarObject.videoFixedStep=false;
+    std::puts("retained pause: long menu pause holds the authoritative scene clock; resume, stop-time, multiplayer, demo and fixed-step capture contracts passed");
 }
 '''
 

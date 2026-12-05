@@ -151,7 +151,15 @@ def check_navigation_and_tools() -> None:
             "timeDemo and timeDemoQuit take a .mvd")
     require("idAsyncNetwork::multiViewDemo.IsTimeDemo()" in body(common, "static int Common_GetRequestedPresentationCap( void ) {"),
             "a timedemo is not frame-capped")
-    require('metadata.Set( "packs", packList );' in mvd and "MVD_PackDifference(" in body(mvd, "bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {"),
+    # A long pack list is split across "packs", "packs_1", ... (each idDict value stays under
+    # MAX_STRING_CHARS), and the metadata reader joins the chunks back before the refusal compares.
+    reader = body(mvd, "bool idMultiViewDemo::ReadMetadataRecord( const record_t &record, mvdFileInfo_t &info ) {")
+    start = body(mvd, "bool idMultiViewDemo::StartPlayback( const idCmdArgs &args ) {")
+    require('metadata.Set( chunkIndex == 0 ? "packs" : va( "packs_%d", chunkIndex ), chunk );' in mvd and
+            'info.packs = metadata.GetString( "packs" );' in reader and
+            'metadata.GetString( va( "packs_%d", chunkIndex ), "" );' in reader and "info.packs += more;" in reader and
+            "ReadMetadataRecord( metadataRecord, described );" in start and
+            "MVD_PackDifference( haveMetadata ? described.packs.c_str() : NULL );" in start,
             "a recording keeps its packs and a refusal for other game data names the pack that differs")
 
 

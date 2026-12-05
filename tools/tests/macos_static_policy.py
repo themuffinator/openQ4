@@ -118,7 +118,9 @@ def validate_process_launch_policy() -> None:
     require(start_process, "executable bit is not set and could not be applied", "macOS executable-bit diagnostic")
     require(start_process, "!OSX_IsAbsolutePath( argv[0] ) || !OSX_IsRegularFile( argv[0] )", "macOS absolute process path policy")
     require(start_process, "execve( argv[0], argv, environment )", "macOS no-PATH exec policy")
-    require(start_process, "posix_spawn( &childPid, argv[0], NULL, NULL, argv, environment )", "macOS no-PATH spawn policy")
+    # Spawn attributes give the child its own session; the executable is still
+    # the verified absolute argv[0], never a PATH lookup.
+    require(start_process, "posix_spawn( &childPid, argv[0], NULL, attrPtr, argv, environment )", "macOS no-PATH spawn policy")
     require(start_process, "char **environment = OSX_CreateFilteredProcessEnvironment();", "macOS filtered child environment")
     require(start_process, "free( environment );", "macOS filtered child environment cleanup")
     require(do_start_process, 'common->Printf( "Sys_DoStartProcess: invalid command line\\n" );', "macOS invalid process command diagnostic")

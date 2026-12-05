@@ -57,11 +57,15 @@ def main():
             name = material.lower()
             if name not in registry['materials'] and name not in registry['images']:
                 missing.append((str(path), name))
-    # HUDs openQ4 ships itself are audited from the repository, every run.
+    # HUDs openQ4 ships itself are audited from the repository, every run, in
+    # whichever of its runtime packs carries them (tools/build/content_packs.json):
+    # the Awakening's chaingun turret HUD ships in pak3 with the rest of its content.
+    packs = json.loads((ROOT/'tools/build/content_packs.json').read_text(encoding='utf-8'))['packs']
     for root in own:
-        path = ROOT/'content/baseoq4/pak0'/root
-        assert path.is_file(), path
-        audit(path)
+        shipped = [ROOT/pack['source']/root for pack in packs if (ROOT/pack['source']/root).is_file()]
+        assert shipped, f'{root} is in no openQ4 content pack'
+        for path in shipped:
+            audit(path)
     for assets, family in ((args.assets, registry['roots']), (args.awakening, registry['expansionRoots'])):
         if assets:
             for root in family:

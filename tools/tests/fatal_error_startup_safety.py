@@ -160,12 +160,42 @@ def validate_teardown_call_site() -> None:
     require(unload_map, "if ( game ) {", "UnloadMap game-module guard")
     require(unload_map, "if ( rw ) {", "UnloadMap render-world guard")
 
-    stop_internal = function_body(session, "void idSessionLocal::StopInternal( bool preserveWipe ) {")
+    stop_internal = function_body(session, "void idSessionLocal::StopInternal( bool preserveWipe, bool forShutdown ) {")
     require(stop_internal, "if ( sw ) {", "idSessionLocal::StopInternal sound-world guard")
+    require_ordered(
+        stop_internal,
+        (
+            "if ( outermostStop ) {",
+            "ReleaseLevelResources( forShutdown );",
+            "if ( !forShutdown && !IsDedicatedServer() && soundSystem != NULL ) {",
+            "if ( menuSoundWorld != NULL ) {",
+        ),
+        "idSessionLocal::StopInternal level release and menu sound-world guard",
+    )
+
+    # The stop's level release must be a no-op for an engine that never loaded
+    # a level, and must not walk a subsystem the failed startup never created.
+    release_level = function_body(session, "void idSessionLocal::ReleaseLevelResources( bool forShutdown ) {")
+    require_ordered(
+        release_level,
+        (
+            "const bool declInsideLoad = declManager != NULL && declManager->GetInsideLoad();",
+            "if ( !levelResourcesLoaded && currentMapName.IsEmpty() && !declInsideLoad ) {",
+            "return;",
+            "if ( game != NULL ) {",
+            "if ( rw != NULL ) {",
+            "if ( forShutdown ) {",
+            "if ( renderSystem != NULL ) {",
+            "if ( soundSystem != NULL ) {",
+            "return;",
+        ),
+        "idSessionLocal::ReleaseLevelResources half-built engine guards",
+    )
 
     shutdown = function_body(session, "void idSessionLocal::Shutdown() {")
     for token in ("if ( sw ) {", "if ( menuSoundWorld ) {", "if ( rw ) {"):
         require(shutdown, token, "idSessionLocal::Shutdown teardown guards")
+    require(shutdown, "StopInternal( false, true );", "idSessionLocal::Shutdown stops without re-priming menus")
 
     common = read("src/framework/Common.cpp")
     shutdown_game = function_body(common, "void idCommonLocal::ShutdownGame( bool reloading ) {")
@@ -227,7 +257,7 @@ def validate_posix_fatal_signal_report() -> None:
             'Posix_WriteSignalText( "openQ4: last game module phase: " );',
             "Com_GameModuleLoadPhaseSignalName()",
             "Posix_AppendFatalBreadcrumbRaw( breadcrumb );",
-            'strcpy( fatalBreadcrumb, "fatal error being reported: " );',
+            'Posix_AppendBounded( fatalBreadcrumb, sizeof( fatalBreadcrumb ), fatalBreadcrumbLen, "fatal error being reported: " );',
             "Posix_AppendFatalBreadcrumbRaw( fatalBreadcrumb );",
             "_exit( 128 + signum );",
         ),
@@ -238,10 +268,26 @@ def validate_posix_fatal_signal_report() -> None:
     require(handler, "char fatalBreadcrumb[ 512 ];", "bounded fatal breadcrumb buffer")
     require(
         handler,
-        "strncat( fatalBreadcrumb, fatalError,",
+        "Posix_AppendBounded( fatalBreadcrumb, sizeof( fatalBreadcrumb ), fatalBreadcrumbLen, fatalError );",
         "bounded fatal breadcrumb append",
     )
-    reject(handler, "strcat( fatalBreadcrumb, fatalError )", "unbounded fatal breadcrumb append")
+    for unbounded in ("strcat( fatalBreadcrumb, fatalError )", "strcpy( fatalBreadcrumb", "sprintf( fatalBreadcrumb"):
+        reject(handler, unbounded, "unbounded fatal breadcrumb append")
+    # the appender itself stops one byte short of the buffer and terminates it
+    append_bounded = function_body(
+        signal_source,
+        "static void Posix_AppendBounded( char *dst, size_t dstSize, size_t &used, const char *src ) {",
+    )
+    require_ordered(
+        append_bounded,
+        (
+            "if ( dst == NULL || dstSize == 0 || src == NULL ) {",
+            "while ( *src != '\\0' && used + 1 < dstSize ) {",
+            "dst[ used++ ] = *src++;",
+            "dst[ used ] = '\\0';",
+        ),
+        "bounded async-signal-safe breadcrumb appender",
+    )
 
 
 def validate_renderer_failure_entry_points() -> None:

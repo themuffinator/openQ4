@@ -1,4 +1,7 @@
 // Counted engine edges. The sink/effect bodies inserted below are production.
+#include <atomic>
+#include <cstdarg>
+#include <cstdio>
 static std::vector<std::string> effects;
 static bool RetainedUI_IsOpen(){return false;}
 struct idKeyInput {
@@ -9,11 +12,15 @@ struct idKeyInput {
     static bool IsDown(int key){return down[key];}
     static int GetUsercmdAction(int){return 1;}
     static void ExecKeyBinding(int){effects.push_back("binding");}
+    // The summary card's Next Game reads the fire binding; no card covers a menu here.
+    static bool KeyIsBoundTo(int,const char*){return false;}
 };
 bool idKeyInput::down[K_LAST_KEY]={};
 struct KeySlot{bool& down;};
 static constexpr int MAX_KEYS=K_LAST_KEY;
 static bool Key_IsControllerKey(int){return false;}
+// No headset: a pointer key is the desktop mouse's (VRSystem.cpp).
+static bool VR_HasInputFocus(){return false;}
 static int key_lastInputFamily=0;static constexpr int KEY_INPUT_FAMILY_CONTROLLER=1,KEY_INPUT_FAMILY_DESKTOP=2;
 struct KeySlots{bool operator!=(std::nullptr_t)const{return true;}KeySlot operator[](int key){return {idKeyInput::down[key]};}} keys;
 struct Commands {
@@ -57,6 +64,9 @@ public:
     // So is the multiplayer card, which never covers a menu here.
     idUserInterface* guiRetainedMultiplayer=nullptr;bool RetainedMultiplayerCovers() const{return false;}
     bool RetainedSummaryChatEvent(const sysEvent_t*){return false;}
+    bool RetainedSummaryCovers() const{return false;}void HandleRetainedMultiplayerRequest(idUserInterface*,const char*){}
+    // So is the on-screen keyboard over the console (PAD-05), which is not up here.
+    bool oskConsole=false;
     bool mapSpawned=true;GameEndpoint* game=nullptr;std::function<void()> callback;
     unsigned setGuiCalls=0,startMenuCalls=0;
     bool ProcessEvent(const sysEvent_t*);void MenuEvent(const sysEvent_t*);
@@ -73,6 +83,19 @@ static bool UI_DispatchApplicationActions(idUserInterface*,const char*,bool&){++
 static bool HandleMainMenuSettingsScrollInput(idUserInterface*,int){return false;}
 static void SyncMainMenuSettingsScrollPages(idUserInterface*){++scrollSyncs;}
 static constexpr int UB_WEAPONWHEEL=8,UB_QUICKCHAT=9,UB_MAX_BUTTONS=128;
+// UsercmdGen.cpp's local radial selector cvars: no selector opens here.
+static struct {int GetInteger()const{return 0;}} ui_radialOwner;
+static struct {void SetBool(bool){}} ui_radialCancel,ui_radialStickActive;
+// FlushMainThreadEffects formats a deferred scoreboard scroll.
+static const char* va(const char* format,...){
+    static char buffer[256];va_list args;va_start(args,format);std::vsnprintf(buffer,sizeof(buffer),format,args);va_end(args);return buffer;
+}
+// The fixture resets the generator by assignment, so its atomics copy their value.
+template<class T> struct CopyableAtomic : std::atomic<T> {
+    using std::atomic<T>::atomic;
+    CopyableAtomic(const CopyableAtomic& other):std::atomic<T>(other.load()){}
+    CopyableAtomic& operator=(const CopyableAtomic& other){this->store(other.load());return *this;}
+};
 struct usercmd_t {int duplicateCount=0;};
 class idUsercmdGenLocal {
 public:
@@ -87,6 +110,14 @@ public:
     void ResetMouseFilter(){++filters;}
     void MouseProbe(){} // in_presentationViewProbe adds no device events
     void SetButtonAction(int action,bool down){buttonState[action]+=down?1:-1;}
+    // Off the main thread effects wait for the next main-thread usercmd build;
+    // before Init every thread counts as main. IsMainThread and
+    // FlushMainThreadEffects are production.
+    std::thread::id mainThreadId;
+    CopyableAtomic<int> pendingRadialStickActive{-1},pendingScoreboardScrollRows{0};
+    CopyableAtomic<bool> pendingRadialCancel{false},cachedJoystickInvertLook{false};
+    /*IS_MAIN_THREAD*/
+    void FlushMainThreadEffects();
     unsigned initializations=0,joysticks=0,simulations=0,filters=0;
     bool keyState[K_LAST_KEY]={},directButtonState[UB_MAX_BUTTONS]={},retainedKeyBlocked[K_LAST_KEY]={};
     bool retainedDirectBlocked[UB_MAX_BUTTONS]={},nativeUnknownKeyBlocked[K_LAST_KEY]={};

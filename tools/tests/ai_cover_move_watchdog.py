@@ -146,9 +146,14 @@ def main() -> None:
     if "virtual void\t\t\tReject(aasFeature_t* f, int durationMs) = 0;" not in read(AI / "AAS_tactical.h"):
         raise AssertionError("rvAASTacticalSensor does not expose Reject")
     search = strip_comments(body(sensor, "void rvAASTacticalSensorLocal::Search()"))
+    # Search runs the cheap feature filters, then the AAS walk test, then the owner
+    # distance test; a rejected feature must be skipped ahead of all of them.
     rejected = search.find("if (IsRejected(featurePtr))")
-    if rejected < 0 or rejected > search.find("if (!TestValid(featurePtr, walkDistanceToFeature))"):
-        raise AssertionError("tactical searches must skip rejected features before testing them")
+    for test in ("if (!TestValidExceptOwnerDistance(featurePtr, straightDistanceToFeature))",
+                 "aas->WalkPathValid(areaNumOwner, mFromOwner.mOrigin, sr.mAreaNum, featureOrigin,"):
+        tested = search.find(test)
+        if rejected < 0 or tested < 0 or rejected > tested:
+            raise AssertionError("tactical searches must skip rejected features before testing them")
     reject = strip_comments(body(sensor, "void rvAASTacticalSensorLocal::Reject(aasFeature_t* f, int durationMs)"))
     require(reject, ("gameLocal.GetTime() + durationMs", "% MAX_REJECTED"), "rvAASTacticalSensorLocal::Reject")
     save = strip_comments(body(sensor, "void\trvAASTacticalSensorLocal::Save(idSaveGame *savefile)"))

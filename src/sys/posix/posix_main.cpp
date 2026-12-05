@@ -542,15 +542,9 @@ void Posix_QueEvent( sysEventType_t type, int value, int value2,
 		if ( eventOverflowDropped++ == 0 ) {
 			common->Printf( "Posix_QueEvent: overflow, dropping the oldest events\n" );
 		}
-		const int tailSlot = eventTail & MASK_QUED_EVENTS;
-		if ( !eventDispositionTags[tailSlot].Empty() ) {
-			sysEvent_t dropped = {};
-			dropped.evType = type;
-			dropped.evPtrLength = ptrLength;
-			dropped.evPtr = ptr;
-			Sys_DiscardQueuedEvent( dropped );
-			return;
-		}
+		// The oldest event goes even when it is tracked, as in the pushed queue:
+		// the invalidation above makes the loss observable first, and a changed
+		// token requires the native owner to retire (EventQueueContinuity.h).
 		// we are discarding an event, but don't leak memory
 		// TTimo: verbose dropped event types?
 		Sys_DiscardQueuedEvent( *ev );

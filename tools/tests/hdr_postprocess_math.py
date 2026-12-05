@@ -399,7 +399,10 @@ def test_display_color_mapping_matches_legacy_curve_and_present_path():
     assert_true("vec3 color = clamp( sampleColor.rgb * brightness, 0.0, 1.0 );" in draw_common, "final color mapping should apply r_brightness before gamma")
     assert_true("color = pow( color, vec3( 1.0 / safeGamma ) );" in draw_common, "final color mapping should apply r_gamma as the legacy display curve")
     assert_true("GLimp_UseNativeGammaRamps()" in draw_common, "final color mapping should skip platforms that still use native gamma ramps")
-    assert_true("if ( !RB_VR_PresentFrame() ) {\n\t\t\tRB_ApplyResolutionScaleToBackBuffer();\n\t\t\tRB_ApplyCRTToBackBuffer();\n\t\t\tRB_ApplyColorMappingsToBackBuffer();" in tr_backend, "display color mapping should run after other final backbuffer passes")
+    # A VR frame presents even with r_frontBuffer set, so the window's own
+    # final passes sit behind a front-buffer check inside the non-VR branch;
+    # the color mapping must still be the last of them.
+    assert_true("if ( !RB_VR_PresentFrame() ) {\n\t\t\tif ( !r_frontBuffer.GetBool() ) {\n\t\t\t\tRB_ApplyResolutionScaleToBackBuffer();\n\t\t\t\tRB_ApplyCRTToBackBuffer();\n\t\t\t\tRB_ApplyColorMappingsToBackBuffer();\n\t\t\t}" in tr_backend, "display color mapping should run after other final backbuffer passes")
     vr_presentation = (root / "src" / "renderer" / "OpenGL" / "gl_VRPresentation.cpp").read_text(encoding="utf-8")
     assert_true("static void RB_VR_FinishBoundTarget( void ) {\n\tRB_ApplyCRTToBackBuffer();\n\tRB_ApplyColorMappingsToBackBuffer();\n}" in vr_presentation, "VR eyes and the virtual screen should get the same final color mapping as the window")
     assert_true("bool GLimp_UseNativeGammaRamps(void) {\n\treturn false;\n}" in gl_module, "SDL3 renderer-gl module should use renderer-owned color mapping")

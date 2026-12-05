@@ -1654,7 +1654,7 @@ def validate_engine_hooks() -> None:
         )
 
     stop_internal = function_body(
-        session, "void idSessionLocal::StopInternal( bool preserveWipe )"
+        session, "void idSessionLocal::StopInternal( bool preserveWipe, bool forShutdown )"
     )
     for token in (
         "const bool outermostStop = stopDepth == 0;",
@@ -1671,6 +1671,17 @@ def validate_engine_hooks() -> None:
         "void\t\t\t\tStopPreservingWipe();",
         "Arena return wipe session interface",
     )
+    stop_preserving = function_body(session, "void idSessionLocal::StopPreservingWipe()")
+    require(stop_preserving, "StopInternal( true, false );", "Arena return wipe session interface")
+    # The outermost stop now runs a menu-only purge cycle; a held wipe's
+    # material must be re-referenced inside it or the purge frees it mid-fade.
+    release_level = function_body(session, "void idSessionLocal::ReleaseLevelResources( bool forShutdown )")
+    purge_begin = release_level.find("declManager->BeginLevelLoad();")
+    keep_wipe = release_level.find("if ( preserveWipeDuringStop && wipeMaterial != NULL ) {", purge_begin)
+    refind_wipe = release_level.find("wipeMaterial = declManager->FindMaterial( wipeMaterial->GetName() );", keep_wipe)
+    purge_end = release_level.find("declManager->EndLevelLoad();", refind_wipe)
+    if not 0 <= purge_begin < keep_wipe < refind_wipe < purge_end:
+        raise AssertionError("A preserved wipe must keep its material referenced through the teardown purge")
 
     dismiss_result = function_body(arena, "void idArenaCampaign::DismissResult()")
     update_before_progress = dismiss_result.find("UpdateGui();")
@@ -2018,13 +2029,17 @@ def validate_game_hooks() -> None:
 
     bot_match_end = function_body(bots, "void rvBotManager::OnMatchEnd( void )")
     require(bot_match_end, "topScoreCount > 1", "Arena bot draw detection")
+    # Duel's waiting queue, and Tourney's waiting/eliminated seats, are both
+    # "seated" spectators that did not contest the match.
     require(
         bot_match_end,
-        "gameLocal.gameType == GAME_DUEL && player->spectating",
+        "const bool seatedMode = gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_TOURNEY;",
         "Arena bot result excludes Duel waiting queue",
     )
+    if bot_match_end.count("( seatedMode && player->spectating )") < 2:
+        raise AssertionError("Duel waiting bots must be skipped by both the score scan and the result chat")
     duel_waiter_skip = bot_match_end.rfind(
-        "gameLocal.gameType == GAME_DUEL && player->spectating"
+        "( seatedMode && player->spectating )"
     )
     bot_result_chat = bot_match_end.find("bots[i].OnMatchEnd( won );")
     if not 0 <= duel_waiter_skip < bot_result_chat:

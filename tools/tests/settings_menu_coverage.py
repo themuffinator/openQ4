@@ -314,7 +314,9 @@ def validate_performance_preset_wiring(
         "image_downSizeBumpLimit",
     ):
         require(image_manager, f'"{cvar_name}"', f"registered performance preset cvar {cvar_name}")
-    require(gl_image, 'GetCVarInteger( "image_anisotropy" )', "effective anisotropic filtering control")
+    # The GL sampler reads the registered ImageManager.cpp CVar the preset writes.
+    require(gl_image, "extern idCVar image_anisotropy;", "effective anisotropic filtering control")
+    require(gl_image, "Max( 1, image_anisotropy.GetInteger() )", "effective anisotropic filtering control")
     for token in (
         "AppendMainMenuCommandArgsUntilSeparator",
         "RefreshMainMenuPerformancePresetGuiVars",
@@ -1328,8 +1330,26 @@ def main() -> None:
             require(game_hovers, f"windowDef {row}_hover", "Game Options hovers")
 
     system_surface = system_gui + "\n" + popups_gui + "\n" + mainmenu
-    for token in ("high\t28", "cvar\tgui_set_sys_scroll"):
+    # The slider's range is the C++ scroll range below (0..29): its last step
+    # brings the Ray Tracing row, the page's last, into view.
+    for token in ("high\t29", "cvar\tgui_set_sys_scroll"):
         require(system_surface, token, "System scroll coverage")
+    # Both layouts place the Ray Tracing row one row below Custom FS Height, inside
+    # the content height the C++ scroll gives each layout (980 and 924).
+    for layout, rows in (
+        ("layoutSetSystemFull", ('"set_sys_b31::rect" "228,930,377,25"', '"set_sys_b32::rect" "228,952,377,25"',
+                                 '"set_sys_raytracing::rect" "259,954,172,18"', '"set_sys_raytracing_val::rect" "468,954,160,15"')),
+        ("layoutSetSystemCompact", ('"set_sys_b31::rect" "228,866,377,25"', '"set_sys_b32::rect" "228,888,377,25"',
+                                    '"set_sys_raytracing::rect" "259,890,172,18"', '"set_sys_raytracing_val::rect" "468,890,160,15"')),
+    ):
+        start = mainmenu.find(f"onNamedEvent {layout} {{")
+        if start < 0:
+            raise AssertionError(f"Missing System layout event {layout}")
+        event = mainmenu[start:mainmenu.index("\n\t\t}", start)]
+        for row in rows:
+            require(event, row, f"System {layout} rows")
+    for token in ('set "set_sys_raytracing_val::noevents" "0"', 'set "set_sys_raytracing_val::noevents" "1"'):
+        require(mainmenu, token, "System Ray Tracing row input toggles")
     for token in (
         "windowDef set_sys_section",
         "choiceDef set_sys_section_choice",
@@ -1385,7 +1405,7 @@ def main() -> None:
     reject(mainmenu, 'set "gui_set_audio_scroll"', "Audio scroll GUI state assignment")
     reject(audio_gui + mainmenu, "set gui_set_audio_scroll", "Audio scroll cvar command")
     for token in (
-        'gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 28 )',
+        'gui_set_sys_scroll( "gui_set_sys_scroll", "0", CVAR_GUI | CVAR_INTEGER, "display menu scroll step", 0, 29 )',
         'gui_set_game_scroll( "gui_set_game_scroll", "0", CVAR_GUI | CVAR_INTEGER, "game menu scroll step", 0, 97 )',
         "HandleMainMenuSettingsScrollInput( guiActive, event->evValue )",
         'MainMenuWindowStateEqualsInt( gui, "desktop::curr", page.expectedPage )',
@@ -1398,8 +1418,8 @@ def main() -> None:
         '"set_game_content::rect"',
         '"set_sys_content::rect"',
         '"set_audio_content::rect"',
-        "958",
-        "902",
+        "\t\t29,\n\t\t-24,\n\t\t-88,\n\t\t980,\n\t\t22.0f",
+        "contentHeight = 924;",
         "24.0f",
     ):
         require(session_menu, token, "C++ settings scroll bounds")

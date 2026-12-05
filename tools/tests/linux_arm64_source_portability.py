@@ -785,11 +785,14 @@ def main() -> None:
         "fileInfoPosition > static_cast<unsigned long>( UINT32_MAX )",
         "checked classic-ZIP position narrowing",
     )
+    # ReadFileFromZip seeks the reader's own handle (unzReOpen copies the
+    # pack's unz_s), so concurrent readers never move the shared pak->handle.
     require(
         file_system,
-        "unzSetCurrentFileInfoPosition( pak->handle, static_cast<unsigned long>( pakFile->pos ) )",
+        "unzSetCurrentFileInfoPosition( file->z, static_cast<unsigned long>( pakFile->pos ) )",
         "explicit native minizip position conversion",
     )
+    reject(file_system, "memcpy( zfi, pak->handle, sizeof(unz_s) );", "shared pack handle seek copied into a reader")
     require(
         file_cpp,
         "unzSetCurrentFileInfoPosition( z, static_cast<unsigned long>( zipFilePos ) )",

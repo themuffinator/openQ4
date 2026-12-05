@@ -117,8 +117,16 @@ def check_network_play_script_runtime() -> None:
             "Script_Interpreter.cpp")
     program = function_body(read("src/game/script/Script_Program.cpp"), "bool idProgram::CompileText(",
                             "Script_Program.cpp")
-    require(program, "for( i = 0; gameLocal.IsMultiplayerMode() && i < varDefs.Num(); i++ ) {",
-            "idProgram::CompileText")
+    # Freeing a failed compile's partial definitions is network play's
+    # behaviour; the campaign library kept them. The walk runs backwards, so a
+    # freed vector's components cannot shift a definition it has not visited.
+    recovery = function_body(program, "catch( idCompileError &err ) {", "idProgram::CompileText")
+    freeing = function_body(recovery, "if ( gameLocal.IsMultiplayerMode() ) {", "idProgram::CompileText recovery")
+    for token in ("for( i = varDefs.Num() - 1; i >= 0; i-- ) {", "if ( def->compileStamp == compileStamp ) {",
+                  "FreeDef( def, def->scope );"):
+        require(freeing, token, "idProgram::CompileText network-play recovery")
+    if program.count("FreeDef(") != 1:
+        raise AssertionError("idProgram::CompileText must free a failed compile's definitions only in network play")
     if re.search(r"LOCALSTACK_SIZE\s*\(\s*6144\s*\*\s*2\s*\)", header) is None:
         raise AssertionError("the campaign keeps its 12288-byte locals stack")
 

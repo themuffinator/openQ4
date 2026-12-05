@@ -164,7 +164,8 @@ def check_rules() -> None:
     clear = function_body(player, "void idPlayer::ClearPowerup( int i )")
     require("i == POWERUP_REGENERATION" in clear and "classicMegaDecayTime" in clear,
             "Regeneration's overheal drains once the powerup ends")
-    frag = function_body(rules, "bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer )")
+    # score plums (66f9ab2a8) report the bonus through an optional out parameter
+    frag = function_body(rules, "bool rvClassicRules::AwardFragBonuses( idPlayer *victim, idPlayer *killer, int *awardedBonus )")
     require("BaseFlag( killer->team )" in frag and "GetFlagEntity" not in frag,
             "flag defence is scored around the base flag, not the dropped or carried one")
     require("IsDroppedFlag()" in function_body(rules, "static idEntity *BaseFlag( int team )") and "IsDroppedFlag" in item_h,

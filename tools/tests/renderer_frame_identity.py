@@ -89,8 +89,13 @@ int main(){
     vkShadowTimingSpans[3]={true,true,false,5,1};
     vkShadowTimingSpans[4]={true,true,false,2,1};
     VK_ShadowGpuTiming_BeginView(1);
-    assert(vkShadowTimingReport.pending==1 && vkShadowTimingReport.dropped==1);
-    assert(!resolved[0] && resolved[1] && !waited[1] && resolved[2] && waited[2]);
+    // This frame's span and a span still within the frames in flight are both
+    // carried unread: until its command buffer runs, a younger span's queries
+    // still hold the previous span's result. Only a span whose frame slot has
+    // come back around is read, with a wait when synchronized.
+    assert(vkShadowTimingReport.pending==2 && vkShadowTimingReport.dropped==1);
+    assert(!resolved[0] && !resolved[1] && resolved[2] && waited[2]);
+    assert(vkShadowTimingSpans[1].claimed && vkShadowTimingSpans[1].pending);
     assert(vkShadowTimingSpans[3].claimed && !vkShadowTimingSpans[4].claimed);
     enabled=false;VK_ShadowGpuTiming_BeginView(1);
     assert(vkShadowTimingSpans[0].claimed && vkShadowTimingSpans[1].claimed);

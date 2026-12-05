@@ -172,6 +172,26 @@ def validate_savegame_object_serialization(tree: str) -> None:
         reject_regex(source, pattern, f"{tree} savegame object serialization must not write raw pointer values")
 
 
+# A 16-byte aligned scratch buffer: _alloca16 itself, or OPENQ4_ALLOC16_SCRATCH,
+# which stays on _alloca16 while small and moves to Mem_Alloc16 when large.
+ALIGNED_SCRATCH = "_alloca16"
+ALIGNED_SCRATCH_TOKENS = ("_alloca16", "OPENQ4_ALLOC16_SCRATCH(")
+
+
+def validate_aligned_scratch_macro() -> None:
+    heap = read("src/idlib/Heap.h")
+    temp_array = heap[heap.index("class idTempArray16 {"):]
+    temp_array = temp_array[:temp_array.index("};")]
+    require(temp_array, "buffer = ( T * )Mem_Alloc16( num * sizeof( T ) );", "idTempArray16 16-byte heap storage")
+    require(temp_array, "Mem_Free16( buffer );", "idTempArray16 16-byte heap storage")
+    start = heap.index("#define OPENQ4_ALLOC16_SCRATCH(")
+    end = heap.index("\n\n", start)
+    macro = heap[start:end]
+    for token in ("idTempArray16< type >", "OPENQ4_STACK_SCRATCH_LIMIT", "( type * )_alloca16("):
+        require(macro, token, "OPENQ4_ALLOC16_SCRATCH keeps 16-byte alignment on both branches")
+    reject_regex(macro, r"\b_alloca\s*\(", "OPENQ4_ALLOC16_SCRATCH unaligned stack branch")
+
+
 def validate_alignment_sensitive_allocations(tree: str) -> None:
     required_sources = {
         f"src/{tree}/gamesys/Class.cpp": (
@@ -182,46 +202,54 @@ def validate_alignment_sensitive_allocations(tree: str) -> None:
         f"src/{tree}/anim/Anim_Blend.cpp": (
             "Mem_Alloc16",
             "Mem_Free16",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
         f"src/{tree}/AFEntity.cpp": (
             "idJointMat",
             "idMat3",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
         f"src/{tree}/BrittleFracture.cpp": (
             "srfTriangles_t",
             "idDrawVert",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
         f"src/{tree}/Entity.cpp": (
             "idJointMat",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
         f"src/{tree}/IK.cpp": (
             "idJointMat",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
         f"src/{tree}/ai/AAS_pathing.cpp": (
             "wallEdge_t",
-            "_alloca16",
+            ALIGNED_SCRATCH,
         ),
     }
 
     for relative_path, tokens in required_sources.items():
         source = read(relative_path)
         for token in tokens:
-            require(source, token, f"{tree} alignment-sensitive allocation contract in {relative_path}")
+            context = f"{tree} alignment-sensitive allocation contract in {relative_path}"
+            if token == ALIGNED_SCRATCH:
+                if not any(aligned in source for aligned in ALIGNED_SCRATCH_TOKENS):
+                    raise AssertionError(f"Missing a 16-byte aligned scratch allocation {ALIGNED_SCRATCH_TOKENS!r} in {context}")
+            else:
+                require(source, token, context)
+        reject_regex(source, r"\b_alloca\s*\(", f"{tree} unaligned scratch allocation in {relative_path}")
 
     physics_path = ROOT / "src" / tree / "physics" / "Physics_AF.cpp"
     if physics_path.is_file():
         physics_source = physics_path.read_text(encoding="utf-8")
-        require(physics_source, "_alloca16", f"{tree} articulated-figure physics scratch allocation")
+        if not any(aligned in physics_source for aligned in ALIGNED_SCRATCH_TOKENS):
+            raise AssertionError(f"Missing {tree} articulated-figure physics aligned scratch allocation")
 
 
 def main() -> None:
     for relative_path in CLASS_SOURCES:
         validate_class_allocator_source(relative_path)
+    validate_aligned_scratch_macro()
     for tree in GAME_TREES:
         validate_script_pointer_width_fields(tree)
         validate_savegame_object_serialization(tree)

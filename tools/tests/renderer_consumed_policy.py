@@ -347,9 +347,10 @@ def main():
     assert 'R_ApplyMaterialHighQualityUsage(' not in material and 'R_ApplyMaterialNoMipFlags(' not in material
     assert material.count('R_ResolveMaterialHighQualityUsage( pd->qualityInputs,') == 6
     # Four stage paths, the PBR normal map, the packed ORM image (packORM) and
-    # the packed ORM+height image (packORMH, REN-11 parallax occlusion).
-    assert material.count('R_ResolveMaterialNoMipFlags( pd->qualityInputs,') == 7
-    assert 'const unsigned int flags = reference.noMips ? R_ResolveMaterialNoMipFlags( pd->qualityInputs, 0 ) : 0;\n\t\t\tidImage *packed = R_LoadMaterialImage( program.c_str(),' in material, 'packORMH must honour the reference map noMips through the resolved flags'
+    # the packed ORM+height image (packORMH, REN-11 parallax occlusion), and
+    # the same three images again for a PBR blendLayer (two-layer blend).
+    assert material.count('R_ResolveMaterialNoMipFlags( pd->qualityInputs,') == 10
+    assert material.count('const unsigned int flags = reference.noMips ? R_ResolveMaterialNoMipFlags( pd->qualityInputs, 0 ) : 0;\n\t\t\tidImage *packed = R_LoadMaterialImage( program.c_str(),') == 2, 'packORMH, for the base and the blend layer, must honour the reference map noMips through the resolved flags'
     actual_load = method(load, 'void idImage::ActuallyLoadImage(')
     assert 'R_GetImageDownsizePolicy(' not in actual_load
     assert actual_load.count('flags, &consumedDownsize );') == 2

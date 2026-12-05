@@ -4708,7 +4708,7 @@ static void VK_Ring_MaybeGrowVertexRing( int slot ) {
 			? Min( static_cast<uint64_t>( VK_VERTEX_RING_BYTES ),
 					static_cast<uint64_t>( vkCtx.deviceProperties.limits.maxStorageBufferRange ) )
 			: static_cast<uint64_t>( VK_VERTEX_RING_BYTES );
-	const int nextCapacity = static_cast<int>( Min( maxAllowed, static_cast<uint64_t>( ring.capacity ) * 2ull ) );
+	const int nextCapacity = static_cast<int>( Min( maxAllowed, static_cast<uint64_t>( ring.capacity ) * 2 ) );
 	if ( nextCapacity <= ring.capacity ) {
 		return;
 	}
@@ -4739,7 +4739,7 @@ static void VK_Ring_MaybeGrowIndexRing( int slot ) {
 	ring.growRequested = false;
 	const int nextCapacity = static_cast<int>( Min(
 			static_cast<uint64_t>( VK_INDEX_RING_BYTES ),
-			static_cast<uint64_t>( ring.capacity ) * 2ull ) );
+			static_cast<uint64_t>( ring.capacity ) * 2 ) );
 	if ( nextCapacity <= ring.capacity ) {
 		return;
 	}

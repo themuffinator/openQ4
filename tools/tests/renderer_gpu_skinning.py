@@ -434,7 +434,10 @@ def validate_backend_execution_and_cpu_invariants() -> None:
             "layout(std430, binding = 2) readonly buffer JointWords",
             "layout(std430, binding = 3) writeonly buffer OutputWords",
             "for (uint word = 0u; word < 16u; ++word)",
-            "vertexCache.Alloc( const_cast<idDrawVert *>( surface.bindPoseVerts )",
+            # the output reserves cache-owned storage without uploading the
+            # bind pose: the compute copies every source word into it first
+            "vertexCache.Alloc( NULL, sourceBytes, &tri->ambientCache )",
+            "outputData.words[outputBase + word] = sourceData.words[sourceBase + word];",
             "sourceBytes, &tri->ambientCache",
             "tri->tempAmbientCache = false",
             "glDispatchCompute",
@@ -444,6 +447,18 @@ def validate_backend_execution_and_cpu_invariants() -> None:
         "OpenGL bounded compute corridor",
     )
     reject(gl, "vertexCache.AllocFrameTemp", "cached skinning output outliving its frame ring")
+    # An output reserved without data holds nothing until the compute writes
+    # it, so every vertex copies its whole source before any early exit.
+    require_order(
+        gl,
+        (
+            "if (vertex >= uVertexCount) { return; }",
+            "outputData.words[outputBase + word] = sourceData.words[sourceBase + word];",
+            "if (jointIndex >= uJointCount) { return; }",
+            "StoreVec3(outputBase, 0u,",
+        ),
+        "OpenGL compute output fully written from the bind pose before skinning",
+    )
     expected_store_offsets = ["0u", "4u", "8u", "11u"]
     gl_store_offsets = re.findall(
         r"StoreVec3\s*\(\s*outputBase\s*,\s*([0-9]+u)\s*,", gl

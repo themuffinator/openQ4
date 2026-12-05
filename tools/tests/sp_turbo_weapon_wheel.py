@@ -38,8 +38,10 @@ HARNESS = r'''
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <atomic>
 #include <map>
 #include <string>
+#include <thread>
 #include <vector>
 #include "@CONTROLLER_LOOK@"
 #include "@CONTROLLER_AIM_ASSIST@"
@@ -64,6 +66,7 @@ const char* va(const char* fmt,...) {
 }
 struct CVars {
     std::map<std::string,std::string> values;
+    bool IsInitialized()const{return true;}
     int GetCVarInteger(const char* n){return atoi(values[n].c_str());}
     bool GetCVarBool(const char* n){return GetCVarInteger(n)!=0;}
     float GetCVarFloat(const char* n){return std::strtof(values[n].c_str(),nullptr);}
@@ -181,10 +184,18 @@ template<class T> T Max(T a,T b){return std::max(a,b);}
 using Sint16=short;
 @RADIAL@
 @WHEEL@
+// UsercmdGen.cpp's registered ui_radialStickActive: the wheel reads it back
+// through the cvar system.
+struct {void SetBool(bool v){vars.SetCVarBool("ui_radialStickActive",v);}} ui_radialStickActive;
 struct idUsercmdGenLocal {
     int joystickAxis[6]{};Usercmd cmd;idAngles viewangles;bool run=false,strafe=false;float zoom=1;
     // The held scoreboard's stick scrolling (14.14): scrolled rows, never pitch.
     bool scoreboardScrolls=false;int scoreboardStickDirection=0,scoreboardStickRepeat=0,scrolled=0;
+    // Off the main thread (asynchronous input) the stick family waits for the
+    // main thread and look inversion is the main thread's cached copy. Init
+    // records the main thread; before it every thread counts as main.
+    std::thread::id mainThreadId;std::atomic<int> pendingRadialStickActive{-1};std::atomic<bool> cachedJoystickInvertLook{false};
+    @IS_MAIN_THREAD@
     bool IsRunButtonActive(){return run;}bool ButtonState(int){return strafe;}
     float GetZoomLookSensitivityScale(){return zoom;}void JoystickMove();
     openq4::TurnBoostState turnBoost;
@@ -348,6 +359,18 @@ int main() {
         gen.joystickAxis[AXIS_FORWARD]=0;gen.JoystickMove();gen.joystickAxis[AXIS_FORWARD]=-100;
         gen.JoystickMove();assert(gen.scrolled==0 && gen.viewangles[PITCH]==0);
     }
+    // Off the main thread (asynchronous input) the stick family waits for the
+    // main thread, and the scoreboard push reads the cached look inversion,
+    // never the cvar system.
+    {
+        idKeyInput::controller=true;vars.SetCVarBool("ui_radialStickActive",false);vars.SetCVarBool("in_joystickInvertLook",false);
+        idUsercmdGenLocal gen;gen.mainThreadId=std::this_thread::get_id();gen.cachedJoystickInvertLook=true;
+        gen.scoreboardScrolls=true;gen.joystickAxis[AXIS_ROLL]=1;gen.joystickAxis[AXIS_FORWARD]=100;
+        std::thread([&]{gen.JoystickMove();}).join();
+        assert(!vars.GetCVarBool("ui_radialStickActive") && gen.pendingRadialStickActive.load()==1 && gen.scrolled==-1);
+        gen.joystickAxis[AXIS_FORWARD]=0;gen.JoystickMove();assert(vars.GetCVarBool("ui_radialStickActive"));
+        idKeyInput::controller=false;vars.SetCVarBool("ui_radialStickActive",false);
+    }
     puts("turbo reload/ammo/shotgun, new-game Off/On handoff, wheel speed/direction/tic-rate: PASS");
 }
 '''
@@ -395,6 +418,8 @@ def main():
         "JOYSTICK": "\n".join(function(read(ROOT / "src/framework/UsercmdGen.cpp"), signature) for signature in (
             "static float Usercmd_ControllerSetting(", "bool idUsercmdGenLocal::StickLookRate(",
             "void idUsercmdGenLocal::JoystickMove(")),
+        # The production inline thread test, declared inside idUsercmdGenLocal.
+        "IS_MAIN_THREAD": "bool " + function(read(ROOT / "src/framework/UsercmdGen.cpp"), "IsMainThread( void ) const {"),
         "CONTROLLER_LOOK": (ROOT / "src/framework/ControllerLook.h").as_posix(),
         "CONTROLLER_AIM_ASSIST": (ROOT / "src/framework/ControllerAimAssist.h").as_posix(),
         "RADIAL": "\n".join(function(read(ROOT / "src/sys/sdl3/sdl3_backend.cpp"), signature) for signature in (

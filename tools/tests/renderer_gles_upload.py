@@ -100,7 +100,9 @@ extern "C" void GL_APIENTRY glTexSubImage3D(GLenum target, GLint, GLint, GLint, 
 }
 struct idImage {
     idImageOpts opts;
+    static const unsigned int TEXTURE_NOT_LOADED = 0xFFFFFFFF;
     GLuint texnum = 1;
+    bool IsLoaded() const { return texnum != TEXTURE_NOT_LOADED; }
     GLenum internalFormat = GL_COMPRESSED_RGB8_ETC2, dataFormat = GL_RGB, dataType = GL_UNSIGNED_SHORT_5_6_5;
     bool IsCompressed() const { return opts.format != FMT_RGB565; }
     void SubImageUpload(int, int, int, int, int, int, const void *, int = 0) const;
@@ -156,7 +158,14 @@ int main() {
     calls = uploadCalls;
     image.SubImageUpload(2, 0, 0, 1, 4, 4, block); // level 2 of a 4-deep volume holds one slice
     assert(uploadCalls == calls);
-    puts("GLES image upload regression: passed (compressed mip/edge bounds, pitched/tight RGB565 bytes, layered slices)");
+    // An image without storage (AllocImage refuses a format the context lacks) uploads nothing.
+    image.texnum = idImage::TEXTURE_NOT_LOADED;
+    image.SubImageUpload(2, 0, 0, 0, 4, 4, block);
+    assert(uploadCalls == calls);
+    image.texnum = 1;
+    image.SubImageUpload(2, 0, 0, 0, 4, 4, block);
+    assert(uploadCalls == calls + 1);
+    puts("GLES image upload regression: passed (compressed mip/edge bounds, pitched/tight RGB565 bytes, layered slices, unloaded images)");
 }
 '''
     temporary_root = ROOT / ".tmp"

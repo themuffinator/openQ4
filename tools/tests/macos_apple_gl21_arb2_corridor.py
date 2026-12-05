@@ -229,11 +229,18 @@ def validate_simple_interaction_fail_closed() -> None:
     ):
         require(material_draw_body, token, "Apple GL 2.1 neutral stock GLSL interaction path")
 
+    # FPS-08 routes interaction texture binds through RB_BindInteractionImage,
+    # which skips a bind only when the unit already holds that texture.
     for token in (
         "din->ambientLight ? 1.0f : 0.0f",
-        "globalImages->ambientNormalMap->Bind()",
+        "RB_BindInteractionImage( 5, globalImages->ambientNormalMap );",
     ):
         require(material_interaction_body, token, "Apple GL 2.1 ambient interaction uniforms")
+    bind_body = function_body(source, "ID_INLINE static void RB_BindInteractionImage( const int unit, idImage *image ) {")
+    require(bind_body, "GL_SelectTextureNoClient( unit );\n\timage->Bind();",
+            "Apple GL 2.1 ambient normal map binds to its own unit")
+    require(source, "glUniform1iARB( g_materialInteractionProgram.ambientNormalMap, 5 );",
+            "Apple GL 2.1 ambient normal map sampler reads unit 5")
 
     for token in (
         "uniform float uStockInteraction;",

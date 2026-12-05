@@ -111,11 +111,24 @@ def validate_skinned_positions(source: str) -> None:
     )
 
     classic = function_body(source, "bool rvRenderModelMD5R::UpdateDynamicSurface(")
+    # A surface whose drawn stream GPU skinning owns (2 December 2026) leaves
+    # the basis to the GPU and skins only the CPU positions.
     require(
         compact(classic),
-        "const bool skinBasis = skinScale == 0.0f && tri->numMirroredVerts == 0 "
+        "const bool skinBasis = !gpuContractAttached && skinScale == 0.0f && tri->numMirroredVerts == 0 "
         "&& R_MD5R_HasSkinnableBasis( drawVertexBuffer );",
         "the classic MD5R update skins the authored basis like idMD5Mesh",
+    )
+    require_ordered(
+        classic,
+        (
+            "gpuContractAttached = R_MD5R_AttachGpuSkinningContract(",
+            "const bool skinBasis = !gpuContractAttached",
+            "if ( skinBasis ) {",
+            "R_MD5R_SkinVertexPosition( drawVertexBuffer, sourceVertexIndex, primBatch, entJoints, joints.Num(), skinScale, skinnedPosition )",
+            "tri->tangentsCalculated = skinBasis;",
+        ),
+        "the classic MD5R update decides the GPU contract before the basis and skins positions otherwise",
     )
     require(classic, "if ( !gpuContractAttached && !skinBasis ) {", "classic update skips re-deriving a skinned basis")
 

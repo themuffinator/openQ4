@@ -74,7 +74,24 @@ def validate_posix_resolver() -> None:
     require(source, "recvmsg( socketFd", "shared UDP receive helper")
     require(source, "MSG_TRUNC", "oversize UDP datagram detection")
     require(source, "sendto( socketFd", "family-selected UDP send")
-    require(source, "select( maxSocket + 1", "dual-socket blocking receive")
+    # The blocking receive waits on both families' sockets with poll (no
+    # FD_SETSIZE ceiling), then reads through GetPacket, so the read keeps its
+    # alternating family order and the simulated network conditions.
+    blocking = function_body(source, "bool idPort::GetPacketBlocking(", "dual-socket blocking receive")
+    for token in (
+        "struct pollfd fds[2];",
+        "fds[nfds].fd = netSocket;",
+        "fds[nfds].fd = netSocket6;",
+        "const int ret = poll( fds, nfds, waitMsec );",
+    ):
+        require(blocking, token, "dual-socket blocking receive")
+    require_before(blocking, "if ( GetPacket( net_from, data, size, maxSize ) ) {", "if ( timeout <= 0 ) {",
+                   "dual-socket blocking receive drains a queued datagram first")
+    require_before(blocking, "const int ret = poll( fds, nfds, waitMsec );", "return GetPacket( net_from, data, size, maxSize );",
+                   "dual-socket blocking receive reads through GetPacket")
+    reject(blocking, "Net_GetPacketFromSocket(", "blocking receive bypassing GetPacket's family rotation")
+    get_packet = function_body(source, "bool idPort::GetPacket(", "UDP receive family rotation")
+    require(get_packet, "bool ipv6First = ( packetsRead & 1 ) != 0;", "UDP receive family rotation")
     reject(source, "struct sockaddr_in sadr", "TCP resolver")
     reject(source, "struct sockaddr_in from", "UDP receive path")
     reject(source, "struct sockaddr_in addr", "UDP send path")

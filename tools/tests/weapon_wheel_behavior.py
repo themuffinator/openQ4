@@ -75,6 +75,10 @@ struct Common {
     void SetGameTimeScale(float value){scale=value;}
     const char* GetLocalizedString(const char* key){return key;}
 } commonObject,*common=&commonObject;
+// Game_local.cpp: the engine's VR system, NULL until the engine import hands
+// it over; IsActive() is true while a headset session presents.
+struct idVRSystem {bool active=false;bool IsActive()const{return active;}} vrHeadset;
+idVRSystem* vrSystem=nullptr;
 struct idStr : std::string {
     using std::string::string;
     void Replace(const char* from,const char* to){size_t p=0;while((p=find(from,p))!=npos){replace(p,std::string(from).size(),to);p+=std::string(to).size();}}
@@ -108,6 +112,7 @@ static int checks=0;
 #define CHECK(value) do {++checks;if(!(value)){std::fprintf(stderr,"line %d: %s\n",__LINE__,#value);std::abort();}}while(0)
 static void Reset(bool mp=false) {
     gameLocal=Game{};gameLocal.isMultiplayer=mp;commonObject.scale=1;now=1000;commands.sent.clear();vars.values.clear();
+    vrHeadset=idVRSystem{};vrSystem=nullptr;
     vars.SetCVarBool("ui_retained",true);vars.SetCVarBool("ui_radialStickActive",true);
 }
 static void Stick(float x,float y){vars.SetCVarFloat("ui_radialStickX",x);vars.SetCVarFloat("ui_radialStickY",y);}
@@ -244,6 +249,16 @@ int main() {
         vars.SetCVarFloat("vr_wheelStickX",.2f);now+=16;p.UpdateWeaponWheel();CHECK(p.weaponWheelHoveredSlot==5);
         p.usercmd.buttons=BUTTON_VRAIM;p.UpdateWeaponWheel();CHECK(p.impulses==std::vector<int>{5});
     }
+    // The classic wheel slows and blurs the scene itself, except while a VR
+    // session presents: a headset avoids full-screen blur. No VR system, or
+    // one without a session, keeps the blur.
+    for(int vr:{0,1,2}) {
+        Reset();vars.SetCVarBool("ui_retained",false);if(vr){vrSystem=&vrHeadset;vrHeadset.active=vr==2;}
+        idPlayer p;Open(p);now+=200;p.UpdateWeaponWheel();
+        CHECK(p.weaponWheelBlend>0 && common->scale<1 && gameLocal.blur==(vr!=2));
+    }
+    // The retained wheel's soft focus comes from the native pre-HUD pass.
+    Reset();{idPlayer p;Open(p);now+=200;p.UpdateWeaponWheel();CHECK(p.weaponWheelBlend>0 && !gameLocal.blur);}
     std::printf("weapon/quick-chat lifecycle: %d checks passed\n",checks);
 }
 '''

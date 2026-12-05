@@ -32,7 +32,11 @@ struct Cvar {
     int GetInteger()const{return value;}bool IsModified()const{return modified;}
     void ClearModified(){modified=false;}void SetInteger(int v){value=v;modified=true;++writes;}
 } r_swapInterval,r_multiSamples,r_glCopyTargetState;
-using uint64=unsigned long long;
+using uint64=unsigned long long;using int64=long long;
+// idlib's idMath::INT_MAX: Math.h undefines the C macro to make room for it.
+#include <climits>
+#undef INT_MAX
+struct idMath {static constexpr int INT_MAX=2147483647;};
 static bool bypass=false,contextOkay=true,swapOkay=true,setOkay=true,readOkay=true,ignoreSet=false;
 static int interval=0,sampleBuffers=0,samples=0,setCalls=0,swaps=0;
 static int R_GetEffectiveSwapInterval(){return bypass?0:r_swapInterval.GetInteger();}
@@ -130,6 +134,11 @@ static idImage sceneColor,sceneDepth,*rbSceneColorImage=nullptr,*rbSceneDepthSte
 static RenderTexture sceneTexture,*rbSceneRenderTexture=nullptr;
 static int rbSceneRenderTextureSamples=0,rbBackendTemporalHistoryFrame=0,rbSceneRenderTargetClearedFrame=0;
 static bool rbBackendTemporalHistoryValid=true;
+// A VR frame keeps the other eye's temporal history in a stored slot (draw_common.cpp's
+// rbTemporalStoredSlot), and the cleared-target record names the default target (an eye) too.
+static bool rbTemporalStoredBackendValid=true;static int rbTemporalStoredBackendFrame=0;
+static void RB_InvalidateStoredTemporalHistory(){rbTemporalStoredBackendValid=false;rbTemporalStoredBackendFrame=-1;}
+static const RenderTexture* rbSceneRenderTargetClearedTarget=nullptr;
 struct Images {
     idImage* ScratchImage(const char* name,const idImageOpts* opts,int,int,int){
         idImage* image=std::strcmp(name,"_hdrSceneColor")==0?&sceneColor:&sceneDepth;image->opts=*opts;return image;
@@ -170,7 +179,10 @@ int main(){
     idImage depthCopy;viewDef_t view;
     sampleBuffers=1;samples=4;r_multiSamples.value=0;SDL3_RecordDisplayParameters();
     blits=copies=readPixels=0;assert(depthCopy.CopyDepthbuffer(0,0,32,32));assert(blits==1 && copies==0 && readPixels==0);
+    // A new scene target invalidates both temporal history slots and forgets which default target it cleared.
+    rbTemporalStoredBackendValid=true;rbTemporalStoredBackendFrame=3;rbSceneRenderTargetClearedTarget=&sceneTexture;
     assert(RB_EnsureSceneRenderTexture(&view));assert(sceneColor.opts.numMSAASamples==4 && sceneDepth.opts.numMSAASamples==4);
+    assert(!rbBackendTemporalHistoryValid && !rbTemporalStoredBackendValid && rbTemporalStoredBackendFrame==-1 && !rbSceneRenderTargetClearedTarget);
     // A context without multisample textures (macOS's GL 2.1 legacy context,
     // whose window carries MSAA) keeps the target single-sample, so the images
     // equal the request and are not reallocated every frame (#257).
@@ -183,6 +195,9 @@ int main(){
     idImage sourceDepth;sourceDepth.opts.numMSAASamples=4;RenderTexture source;source.depth=&sourceDepth;backEnd.renderTexture=&source;
     GLEW_EXT_framebuffer_blit=false;blits=copies=readPixels=0;
     assert(depthCopy.CopyDepthbuffer(0,0,32,32));assert(readPixels==1 && copies==0);
+    // A readback larger than an int can count is refused before anything is read, and the image keeps its size.
+    {const int w=depthCopy.opts.width,h=depthCopy.opts.height;readPixels=0;
+     assert(!depthCopy.CopyDepthbuffer(0,0,65536,65536));assert(readPixels==0 && depthCopy.opts.width==w && depthCopy.opts.height==h);}
     sourceDepth.opts.numMSAASamples=0;sampleBuffers=1;samples=4;SDL3_RecordDisplayParameters();
     // r_debugRenderToTexture 1 reports the depth copies a frame made: each successful copy counts once.
     const int countedDepthCopies=backEnd.c_copyDepthBuffer;

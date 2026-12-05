@@ -13,6 +13,7 @@ normal restore rectangle, so complete restore-rectangle fidelity is unqualified.
 """
 from pathlib import Path
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -454,7 +455,16 @@ def main():
     assert '.SetInteger(' not in strict and 'SDL3_ApplyScreenParms(' not in apply
     assert 'SDL3_SetUIViewport(' not in query and 'SDL3_SetVidSize(' not in query
     table = source.split('static const renderWindowServices_t s_sdl3WindowServices = {', 1)[1].split('};', 1)[0]
-    assert table.rstrip().endswith('SDL3_WindowServices_QueryWindowState,\n\tSDL3_WindowServices_ApplyScreenParmsStrict,\n\tSDL3_WindowServices_RetainVideoSystem,\n\tSDL3_WindowServices_ReleaseVideoSystem,')
+    # The strict services keep their version-14 slots; render API 40 appended
+    # the display HDR query after them, at the struct's end.
+    assert table.rstrip().endswith('SDL3_WindowServices_QueryWindowState,\n\tSDL3_WindowServices_ApplyScreenParmsStrict,\n\tSDL3_WindowServices_RetainVideoSystem,\n\tSDL3_WindowServices_ReleaseVideoSystem,\n\tSDL3_WindowServices_QueryDisplayHDRState,')
+    # The table is initialized by position: every slot must hold the backend
+    # function for the renderWindowServices_t member at that position, or a
+    # renderer module calls the wrong service.
+    api = (ROOT / 'src/renderer/RenderModuleAPI.h').read_text(encoding='utf-8')
+    members = re.findall(r'\(\s*\*\s*(\w+)\s*\)', api.split('typedef struct renderWindowServices_s {', 1)[1].split('} renderWindowServices_t;', 1)[0])
+    entries = [entry.strip() for entry in table.split(',') if entry.strip()]
+    assert members and entries == ['SDL3_WindowServices_' + member for member in members], (entries, members)
     dependencies = '\n'.join(function_body(source, signature) for signature in (
         'static void SDL3_WindowFocusTest_f(',
         'static int SDL3_ClampViewportPixel(', 'static void SDL3_RefreshSafeArea(', 'static void SDL3_SetUIViewport(',

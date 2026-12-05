@@ -88,13 +88,17 @@ struct RenderSystem {
  bool SetViewDepthOfField(const renderViewDepthOfField_t& d){last=d;amount=d.amount;flags=d.flags;focus=d.focusDistance;return d.amount<=.001f||available;}
 } renderer;
 auto* renderSystem=&renderer;
+// VRSystem.h: whether a headset is presenting the view.
+struct idVRSystem {bool active=false;bool IsActive()const{return active;}} vr;
+idVRSystem* vrSystem=&vr;
 struct idPlayerView {
  Player* player=nullptr;idUserInterface* presentationFx=nullptr;
  int deathFxStart=-1,recoveryFxUntil=0,crashFxStart=-1,crashFxDuration=0;
  bool recoverySequence=false,crashFxClosing=false,wheelSceneFocus=false;
  float guiFocusBlend=0,guiFocusDistance=0;int guiFocusTime=-1;
  ~idPlayerView();void ResetRetainedViewEffects();void RetainedRecoveryFade(const idVec4&,int);
- void ResetSubtitles(){} // subtitle state is covered by audio_subtitles.py
+ // Subtitle state is covered by audio_subtitles.py; here only who clears it counts.
+ int subtitleResets=0;void ResetSubtitles(){++subtitleResets;}
  void DrawRetainedViewEffects(bool wheelOnly=false);
  void RequestViewDepthOfField(bool allowed,const renderView_t& view,const renderViewDepthOfField_t& scene);
  float value(const char*k){return presentationFx?presentationFx->state[k]:0;}
@@ -112,6 +116,9 @@ int main(){
  p.wheel=1;v.DrawRetainedViewEffects(true);
  assert(v.value("wheel_amount")==1 && v.value("death_amount")==0 && v.value("death_tunnel")==0);
  assert(v.value("wheel_blur")==1);
+ // A headset never blurs the world behind the wheel.
+ vr.active=true;v.DrawRetainedViewEffects(true);assert(v.value("wheel_amount")==1 && v.value("wheel_blur")==0);
+ vr.active=false;v.DrawRetainedViewEffects(true);assert(v.value("wheel_blur")==1);
  // The renderer's depth of field focuses the view weapon in place of the blur.
  const renderViewDepthOfField_t none{};renderViewDepthOfField_t lens{};lens.amount=.5f;lens.focusDistance=200;
  renderView_t flat{},headset{};headset.asymmetricFov=true;
@@ -204,9 +211,14 @@ int main(){
   if(i<2){v.RetainedRecoveryFade(black,100);gameLocal.time+=50;v.DrawRetainedViewEffects();assert(v.value("crash_lids")>0 && v.value("crash_lids")<1);gameLocal.time+=2100;}
  }
  v.RetainedRecoveryFade(wake,2300);gameLocal.camera=nullptr;v.DrawRetainedViewEffects();assert(v.crashFxStart==-1);
+ const int subtitleResets=v.subtitleResets;
  gameLocal.camera=&camera;v.RetainedRecoveryFade(wake,2300);v.ResetRetainedViewEffects();assert(v.crashFxStart==-1 && !v.presentationFx);
- v.RetainedRecoveryFade(wake,2300);cv.values["ui_retained"]=false;v.DrawRetainedViewEffects();assert(v.crashFxStart==-1);
+ assert(v.subtitleResets==subtitleResets+1);
+ // Switched off or spectating, each frame drops the effects but leaves the
+ // subtitles' document and paging alone: subtitles draw whatever the interface.
+ v.RetainedRecoveryFade(wake,2300);cv.values["ui_retained"]=false;v.DrawRetainedViewEffects();v.DrawRetainedViewEffects();assert(v.crashFxStart==-1);
  cv.values["ui_retained"]=true;v.RetainedRecoveryFade(wake,2300);p.spectating=true;v.DrawRetainedViewEffects();assert(v.crashFxStart==-1);p.spectating=false;
+ assert(v.subtitleResets==subtitleResets+1);
  // Existing treatment recovery remains isolated and consumes the final bed exit.
  gameLocal.camera=nullptr;gameLocal.map="game/mcc_2";p.inBed=true;v.RetainedRecoveryFade(white,2000);
  v.DrawRetainedViewEffects();assert(v.value("recovery_amount")==1 && v.value("crash_focus")==0);

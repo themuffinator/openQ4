@@ -99,8 +99,20 @@ def test_vulkan_capture_resumes_the_acquired_back_buffer() -> None:
 
 def test_vulkan_swapchain_preserves_legacy_sdr_code_values() -> None:
     device_cpp = read("src/renderer/Vulkan/VulkanDevice.cpp")
+    # HDR output (VK-08) moved the body into VK_Device_CreateSwapchainOnce; the
+    # wrapper runs it again for SDR when the device refuses an HDR swapchain.
     create_swapchain = function_body(
-        device_cpp, "static bool VK_Device_CreateSwapchain( void )"
+        device_cpp, "static bool VK_Device_CreateSwapchainOnce( void ) {"
+    )
+    require_order(
+        function_body(device_cpp, "static bool VK_Device_CreateSwapchain( void ) {"),
+        (
+            "vkHDRRetrySDR = false;",
+            "if ( VK_Device_CreateSwapchainOnce() ) {",
+            "if ( !vkHDRRetrySDR ) {",
+            "return VK_Device_CreateSwapchainOnce();",
+        ),
+        "Vulkan SDR retry after a refused HDR swapchain",
     )
     selection = function_body(
         read("src/renderer/Vulkan/VulkanDeviceSelection.cpp"),
@@ -145,6 +157,18 @@ def test_vulkan_swapchain_preserves_legacy_sdr_code_values() -> None:
             "return false;",
         ),
         "Vulkan fail-closed surface-format guard",
+    )
+    # An HDR output pass encodes into the presented format; the frames
+    # themselves keep composing in the legacy SDR selection.
+    require_order(
+        create_swapchain,
+        (
+            "VkSurfaceFormatKHR present = chosen;",
+            "VK_Device_SelectHDROutput( present, offscreenFrames );",
+            "vkCreateSwapchainKHR",
+            "vkCtx.swapchainFormat = chosen.format;",
+        ),
+        "Vulkan SDR composition format under HDR output",
     )
 
 
