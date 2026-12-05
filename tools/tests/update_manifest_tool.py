@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Exercise tools/build/update_manifest.py against a fake release.
 
-Builds a manifest from fake update archives and packs, generates a throwaway
-key into a copy of UpdateSigningKey.h, signs, verifies, and checks the
-refusals: a missing required platform, a published pack that does not match
-content-packs.json, a key that does not match the compiled public key, and a
-tampered manifest. Skips (exit 0) when `cryptography` is not installed.
+Builds a manifest from fake update archives and packs and checks that 0.15.0's
+updater would accept it: 0.15.0 refuses the whole manifest over any name in
+"packs" but pak0-pak9, so a language pack must go under "language_packs".
+Then generates a throwaway key into a copy of UpdateSigningKey.h, signs,
+verifies, and checks the refusals: a missing required platform, a published
+pack that does not match content-packs.json, a bulk language pack, a key that
+does not match the compiled public key, and a tampered manifest. The signing
+checks are skipped when `cryptography` is not installed.
 """
 
 from __future__ import annotations
@@ -13,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -28,12 +32,45 @@ def run(*args: str, env: dict | None = None) -> subprocess.CompletedProcess:
     return subprocess.run([sys.executable, str(TOOL), *args], capture_output=True, text=True, env=env)
 
 
+HEX32 = re.compile(r"^[0-9a-fA-F]{32}$")
+HEX64 = re.compile(r"^[0-9a-fA-F]{64}$")
+MAX_DOWNLOAD_BYTES = 4 * 1024 * 1024 * 1024
+
+
+def accepted_by_0150(document: dict) -> str:
+    """The pack checks of ParseManifest in v0.15.0's src/updater/UpdateCore.cpp.
+
+    Returns "" when 0.15.0 would accept the manifest's pack list, else why not.
+    0.15.0 ignores members it does not know, such as "language_packs".
+    """
+    packs = document.get("packs")
+    if not isinstance(packs, list):
+        return "manifest has no pack list"
+    seen = set()
+    for entry in packs:
+        name = entry.get("name") if isinstance(entry, dict) else None
+        # IsPackName: exactly "pak" + one digit + ".pk4"
+        if not (isinstance(name, str) and len(name) == 8 and name[:3] == "pak" and name[3].isdigit()
+                and name[3].isascii() and name[4:] == ".pk4"):
+            return f"pack name {name!r} is not pak0-pak9"
+        size = entry.get("size")
+        if not (isinstance(entry.get("md5"), str) and HEX32.fullmatch(entry["md5"])
+                and isinstance(entry.get("sha256"), str) and HEX64.fullmatch(entry["sha256"])
+                and isinstance(size, int) and not isinstance(size, bool) and 0 <= size <= MAX_DOWNLOAD_BYTES
+                and isinstance(entry.get("bulk"), bool)):
+            return f"pack entry {name} is invalid"
+        if name in seen:
+            return f"pack {name} is listed twice"
+        seen.add(name)
+    return ""
+
+
 def main() -> int:
     try:
         import cryptography  # noqa: F401
+        have_cryptography = True
     except ImportError:
-        print("update manifest tool: skipped (cryptography is not installed)")
-        return 0
+        have_cryptography = False
 
     failures: list[str] = []
 
@@ -63,6 +100,8 @@ def main() -> int:
                 {"name": "pak0.pk4", "md5": "0" * 32, "sha256": "1" * 64, "size": 5, "bulk": False},
                 {"name": "pak1.pk4", "md5": hashlib.md5(pak1).hexdigest(), "sha256": hashlib.sha256(pak1).hexdigest(),
                  "size": len(pak1), "bulk": True},
+                {"name": "pak3.pk4", "md5": "2" * 32, "sha256": "3" * 64, "size": 7, "bulk": False},
+                {"name": "zpak_english_awakening.pk4", "md5": "4" * 32, "sha256": "5" * 64, "size": 9, "bulk": False},
             ],
         }
         content_packs = artifacts / f"openq4-{version}-content-packs.json"
@@ -83,6 +122,22 @@ def main() -> int:
         check(document["packages"]["windows-x64"]["sha256"] == hashlib.sha256(win.read_bytes()).hexdigest(),
               "archive digest")
         check(document["tag"] == "v" + version and document["schema"] == 1 and document["product"] == "openQ4", "header fields")
+        reason = accepted_by_0150(document)
+        check(not reason, f"0.15.0's updater accepts the manifest ({reason})")
+        check([pack["name"] for pack in document["packs"]] == ["pak0.pk4", "pak1.pk4", "pak3.pk4"],
+              f"packs keeps every numbered pack ({[pack['name'] for pack in document['packs']]})")
+        check([pack["name"] for pack in document.get("language_packs", [])] == ["zpak_english_awakening.pk4"],
+              "the language pack is listed under language_packs")
+        check(accepted_by_0150({"packs": document["packs"] + document["language_packs"]}) != "",
+              "the 0.15.0 check refuses a language pack under packs")
+
+        bulk_language = dict(packs, packs=packs["packs"] + [
+            {"name": "zpak_french_awakening.pk4", "md5": "6" * 32, "sha256": "7" * 64, "size": 9, "bulk": True}])
+        bulk_packs = scratch / "bulk-language.json"
+        bulk_packs.write_text(json.dumps(bulk_language), encoding="utf-8")
+        bad = run("build", "--version", version, "--tag", "v" + version, "--artifact-dir", str(artifacts),
+                  "--content-packs", str(bulk_packs), "--out", str(scratch / "x.json"))
+        check(bad.returncode != 0 and "cannot be a bulk pack" in bad.stderr, "a bulk language pack is refused")
 
         bad = run("build", "--version", version, "--tag", "v" + version, "--artifact-dir", str(artifacts),
                   "--content-packs", str(content_packs), "--out", str(scratch / "x.json"), "--require", "windows-x64",
@@ -98,6 +153,10 @@ def main() -> int:
         bad = run("build", "--version", version, "--tag", "v0.15.1", "--artifact-dir", str(artifacts),
                   "--content-packs", str(content_packs), "--out", str(scratch / "x.json"))
         check(bad.returncode != 0, "a tag that is not v + version is refused")
+
+        if not have_cryptography:
+            print("update manifest tool: signing checks skipped (cryptography is not installed)")
+            return report(failures)
 
         header = scratch / "UpdateSigningKey.h"
         shutil.copy2(HEADER, header)
@@ -131,7 +190,10 @@ def main() -> int:
               "an empty compiled key verifies nothing")
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+    return report(failures)
 
+
+def report(failures: list[str]) -> int:
     if failures:
         print(f"{len(failures)} update manifest tool checks failed")
         return 1

@@ -24,6 +24,10 @@ OUTPUT = ROOT / "tools" / "tests" / "native" / "UpdateCoreFixtures.inc"
 TEST_SEED = hashlib.sha256(b"openQ4 update core test key - not a release key").digest()
 
 
+PAK0 = {"name": "pak0.pk4", "md5": "f9" * 16, "sha256": "fd" * 32, "size": 14283410, "bulk": False}
+LANGUAGE_PACK = {"name": "zpak_english_awakening.pk4", "md5": "1a" * 16, "sha256": "2b" * 32, "size": 52428800, "bulk": False}
+
+
 def manifest_bytes(version: str = "0.15.0", **overrides) -> bytes:
     document = {
         "schema": 1,
@@ -120,6 +124,12 @@ def main() -> int:
             "windows-x64": {"archive": "../openq4.zip", "size": 1, "sha256": "ab" * 32}})),
         c_bytes("FIXTURE_MANIFEST_BAD_PRODUCT", manifest_bytes(product="Quake4")),
         c_bytes("FIXTURE_MANIFEST_BAD_VERSION", manifest_bytes(version="0.15.0-rc.1")),
+        c_bytes("FIXTURE_MANIFEST_LANGUAGE", manifest_bytes(language_packs=[LANGUAGE_PACK])),
+        c_bytes("FIXTURE_MANIFEST_ZPAK_IN_PACKS", manifest_bytes(packs=[PAK0, LANGUAGE_PACK])),
+        c_bytes("FIXTURE_MANIFEST_BAD_LANGUAGE_NAME", manifest_bytes(language_packs=[dict(PAK0, name="pak5.pk4")])),
+        c_bytes("FIXTURE_MANIFEST_BAD_LANGUAGE_SHAPE", manifest_bytes(language_packs={"name": "zpak_english_x.pk4"})),
+        c_bytes("FIXTURE_MANIFEST_BAD_LANGUAGE_PATH", manifest_bytes(language_packs=[dict(LANGUAGE_PACK, name="zpak_english_../x.pk4")])),
+        c_bytes("FIXTURE_MANIFEST_LANGUAGE_TWICE", manifest_bytes(packs=[PAK0, LANGUAGE_PACK], language_packs=[LANGUAGE_PACK])),
         c_bytes("FIXTURE_ZIP_GOOD", good_zip),
         c_bytes("FIXTURE_ZIP_TRAVERSAL", traversal_zip),
         c_bytes("FIXTURE_ZIP_ABSOLUTE", absolute_zip),

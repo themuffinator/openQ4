@@ -12,6 +12,25 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## 0.15.0 can update itself to 0.16.0 (PKG-06), 5 December 2026
+
+- **The in-game update from 0.15.0 works again.** 0.15.0's updater refuses
+  the whole `openq4-update.json` over any pack name in `packs` but
+  `pak0`-`pak9`, and 0.16.0's manifest would have listed
+  `zpak_english_awakening.pk4` there, so **Updates** would have failed for
+  every 0.15.0 player. `tools/build/update_manifest.py` now lists language
+  packs under `language_packs`, which 0.15.0 ignores, and refuses a bulk
+  language pack, which 0.15.0 would never fetch. The language pack is not
+  bulk, so it reaches 0.15.0 players inside the update archive, as
+  `verify-update` proves in the release job. The updater reads
+  `language_packs` from 0.16.0 on, and accepts a `zpak_*` name under `packs`.
+- Evidence: `tools/tests/update_manifest_tool.py` builds a manifest with
+  pak0, pak1, pak3 and the language pack and checks it against 0.15.0's pack
+  rule (now also without `cryptography`); `openq4-update-core` parses
+  language packs, rejects a numbered pack, a path or a duplicate among them,
+  and never selects a language pack for download. The live update from a
+  signed 0.15.0 install remains the release-day check.
+
 ## Path Traced lighting on multiplayer maps (RT-07), 5 December 2026
 
 - **Path Traced no longer darkens multiplayer maps.** The experimental Path

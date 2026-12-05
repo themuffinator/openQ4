@@ -103,6 +103,30 @@ bool IsPackName( std::string_view name ) {
 	return name.size() == 8 && name.substr( 0, 3 ) == "pak" && name[ 3 ] >= '0' && name[ 3 ] <= '9' && name.substr( 4 ) == ".pk4";
 }
 
+// zpak_<language>_<name>.pk4, the language packs tools/build/openq4_pak.py builds.
+bool IsLanguagePackName( std::string_view name ) {
+	constexpr std::string_view prefix = "zpak_";
+	constexpr std::string_view suffix = ".pk4";
+	if ( name.size() > 64 || name.size() <= prefix.size() + suffix.size() ||
+			name.substr( 0, prefix.size() ) != prefix || name.substr( name.size() - suffix.size() ) != suffix ) {
+		return false;
+	}
+	const std::string_view middle = name.substr( prefix.size(), name.size() - prefix.size() - suffix.size() );
+	const std::size_t separator = middle.find( '_' );
+	if ( separator == std::string_view::npos || separator == 0 || separator + 1 == middle.size() ) {
+		return false;
+	}
+	for ( std::size_t i = 0; i < middle.size(); ++i ) {
+		const char c = middle[ i ];
+		const bool lower = c >= 'a' && c <= 'z';
+		const bool digit = c >= '0' && c <= '9';
+		if ( i < separator ? !lower : ( i > separator && !lower && !digit ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
 std::uint32_t Crc32( std::uint32_t crc, const std::uint8_t *data, std::size_t bytes ) {
 	static const std::array<std::uint32_t, 256> table = [] {
 		std::array<std::uint32_t, 256> built {};
@@ -318,31 +342,52 @@ bool ParseManifest( std::string_view json, Manifest &manifest, std::string &erro
 		manifest.packages[ key ] = package;
 	}
 
+	// "packs" keeps to pak0-pak9: 0.15.0 refuses the whole manifest over any
+	// other name there, and every release's manifest is the one 0.15.0 reads.
+	// Language packs (zpak_*) are listed under "language_packs", which 0.15.0
+	// ignores; they are never bulk, so they travel inside the update archive.
+	// A zpak name under "packs" is accepted here all the same.
+	const auto readPacks = [&manifest, &error]( const Json::Value &list, bool languageOnly ) {
+		for ( const Json::Value &entry : list ) {
+			PackEntry pack;
+			if ( !entry.isObject() || !ReadString( entry, "name", pack.name ) ||
+					!( IsLanguagePackName( pack.name ) || ( !languageOnly && IsPackName( pack.name ) ) ) ||
+					!ReadString( entry, "md5", pack.md5 ) || !IsHexDigest( pack.md5, 16 ) ||
+					!ReadString( entry, "sha256", pack.sha256 ) || !IsHexDigest( pack.sha256, 32 ) ||
+					!ReadSize( entry, "size", pack.size ) || !entry[ "bulk" ].isBool() ) {
+				error = "manifest pack entry is invalid";
+				return false;
+			}
+			pack.bulk = entry[ "bulk" ].asBool();
+			pack.md5 = Lowercase( pack.md5 );
+			pack.sha256 = Lowercase( pack.sha256 );
+			for ( const PackEntry &existing : manifest.packs ) {
+				if ( existing.name == pack.name ) {
+					error = "manifest lists a pack twice";
+					return false;
+				}
+			}
+			manifest.packs.push_back( pack );
+		}
+		return true;
+	};
 	const Json::Value &packs = root[ "packs" ];
 	if ( !packs.isArray() ) {
 		error = "manifest has no pack list";
 		return false;
 	}
-	for ( const Json::Value &entry : packs ) {
-		PackEntry pack;
-		if ( !entry.isObject() ||
-				!ReadString( entry, "name", pack.name ) || !IsPackName( pack.name ) ||
-				!ReadString( entry, "md5", pack.md5 ) || !IsHexDigest( pack.md5, 16 ) ||
-				!ReadString( entry, "sha256", pack.sha256 ) || !IsHexDigest( pack.sha256, 32 ) ||
-				!ReadSize( entry, "size", pack.size ) || !entry[ "bulk" ].isBool() ) {
-			error = "manifest pack entry is invalid";
+	if ( !readPacks( packs, false ) ) {
+		return false;
+	}
+	const Json::Value &languagePacks = root[ "language_packs" ];
+	if ( !languagePacks.isNull() ) {
+		if ( !languagePacks.isArray() ) {
+			error = "manifest language pack list is invalid";
 			return false;
 		}
-		pack.bulk = entry[ "bulk" ].asBool();
-		pack.md5 = Lowercase( pack.md5 );
-		pack.sha256 = Lowercase( pack.sha256 );
-		for ( const PackEntry &existing : manifest.packs ) {
-			if ( existing.name == pack.name ) {
-				error = "manifest lists a pack twice";
-				return false;
-			}
+		if ( !readPacks( languagePacks, true ) ) {
+			return false;
 		}
-		manifest.packs.push_back( pack );
 	}
 	return true;
 }

@@ -6,6 +6,7 @@ https://github.com/<repo>/releases/latest/download/:
 
   openq4-update.json      which version is current, each platform's update
                           archive (name, size, SHA-256) and the content packs
+                          ("packs" for pak0-pak9, "language_packs" for zpak_*)
   openq4-update.json.sig  an Ed25519 signature of those exact bytes, as hex
 
 The game trusts a manifest only when the signature verifies against the public
@@ -46,6 +47,11 @@ VERSION_RE = re.compile(r"^\d{1,5}\.\d{1,5}\.\d{1,5}$")
 SAFE_ASSET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$")
 # the runtime pack names tools/build/openq4_pak.py accepts: pak0-pak9 and zpak_<language>_<name>
 PACK_NAME_RE = re.compile(r"^(?:pak[0-9]|zpak_[a-z]+_[a-z0-9]+)\.pk4$")
+# Every release's manifest is also the one 0.15.0 reads to update itself, and
+# 0.15.0 refuses the whole manifest over any name in "packs" but pak0-pak9
+# (IsPackName in its src/updater/UpdateCore.cpp). Language packs go under
+# "language_packs", which 0.15.0 ignores and 0.16.0 onward reads.
+LEGACY_PACK_NAME_RE = re.compile(r"^pak[0-9]\.pk4$")
 
 
 class ManifestError(RuntimeError):
@@ -94,10 +100,16 @@ def build_manifest(version: str, tag: str, artifact_dir: Path, content_packs: Pa
         }
 
     packs = []
+    language_packs = []
     for entry in packs_document.get("packs", []):
         name = entry["name"]
         if not PACK_NAME_RE.fullmatch(name):
             raise ManifestError(f"unexpected pack name {name!r}")
+        legacy = LEGACY_PACK_NAME_RE.fullmatch(name) is not None
+        if not legacy and entry["bulk"]:
+            # 0.15.0 never sees "language_packs", so it would not fetch this
+            # pack, and update archives leave bulk packs out.
+            raise ManifestError(f"{name} cannot be a bulk pack: only pak0-pak9 can be fetched separately")
         pack = {
             "name": name,
             "md5": entry["md5"],
@@ -113,7 +125,7 @@ def build_manifest(version: str, tag: str, artifact_dir: Path, content_packs: Pa
                 raise ManifestError(f"bulk pack {name} is not among the release assets")
             if published.stat().st_size != pack["size"] or sha256_file(published) != pack["sha256"]:
                 raise ManifestError(f"published {name} does not match {content_packs.name}")
-        packs.append(pack)
+        (packs if legacy else language_packs).append(pack)
 
     document = {
         "schema": 1,
@@ -122,6 +134,7 @@ def build_manifest(version: str, tag: str, artifact_dir: Path, content_packs: Pa
         "tag": tag,
         "packages": packages,
         "packs": packs,
+        "language_packs": language_packs,
     }
     return (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
 
