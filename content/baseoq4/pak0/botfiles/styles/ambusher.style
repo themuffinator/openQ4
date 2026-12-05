@@ -48,7 +48,9 @@ style "ambusher" {
 
 	weapon	"weapon_rocketlauncher"		1.50
 	weapon	"weapon_grenadelauncher"	1.40
+	weapon	"weapon_dmg"			1.35
 	weapon	"weapon_railgun"		1.25
+	weapon	"weapon_napalmgun"		1.25
 	weapon	"weapon_shotgun"		1.20
 	weapon	"weapon_nailgun"		1.10
 	weapon	"weapon_lightninggun"		1.00

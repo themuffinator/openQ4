@@ -124,12 +124,14 @@ struct Physics {
     int crouchSlideTime=0;
     bool jumpHeld=false;
     bool waterJumping=false;
+    bool hasGroundContacts=false;
     int GetKnockBack() const { return knockback; }
     waterLevel_t GetWaterLevel() const { return waterLevel; }
     int GetClassicJumpTime() const { return classicJumpTime; }
     int GetCrouchSlideTime() const { return crouchSlideTime; }
     bool IsJumpHeld() const { return jumpHeld; }
     bool IsWaterJumping() const { return waterJumping; }
+    bool HasGroundContacts() const { return hasGroundContacts; }
     const idVec3& GetOrigin() const { return origin; }
     const idVec3& GetLinearVelocity() const { return velocity; }
     const idVec3& GetGravity() const { return gravity; }
@@ -149,7 +151,7 @@ struct Link { idEntity* next=nullptr; idEntity* Next() const { return next; } };
 struct idEntity {
     idPhysics_Player physics;
     Args spawnArgs;
-    Link spawnNode;
+    Link spawnNode, activeNode;
     int kind=0,instance=0,entityNumber=0;
     bool hidden=false;
     Physics* GetPhysics() { return &physics; }
@@ -159,6 +161,7 @@ struct idEntity {
     int GetInstance() const { return instance; }
 };
 enum { NAVTRAVEL_WALK,NAVTRAVEL_JUMP,NAVTRAVEL_JUMPPAD,NAVTRAVEL_DROP,NAVTRAVEL_RAMPJUMP,NAVTRAVEL_DOUBLEJUMP,NAVTRAVEL_WATEREXIT,POWERUP_INVISIBILITY,POWERUP_QUADDAMAGE,POWERUP_DOUBLER,BUTTON_ATTACK,BOTCHAT_ITEM_DENIED,BUTTON_RUN,PMOD_SPEED,NAVTRAVEL_TELEPORT,BOTHOOK_NONE,BOTHOOK_REEL };
+const int MPMOD_QUADHOG = 1;
 struct rvMPModifiers {
     static float knockbackScale;
     static float fallDamageScale;
@@ -277,6 +280,7 @@ struct Nav {
         return slideCoastSafe || (slideInputSafe && wish.x>0.70f && wish.x<0.71f && wish.y>0.70f);
     }
     bool IsValid() const { return valid; }
+    int NumTransports() const { return ( transport >= 0 || !volumesAhead.empty() ) ? 1 : 0; }
     int probes=0,searches=0,fields=0,snaps=0,lastTargets=-1;
     bool roam=false,fieldLive=false;
     int transport=-1;
@@ -395,8 +399,10 @@ struct idGameLocal {
     Args serverInfo;
     struct {
         bool instagib=false;
+        int modifiers=0;
         rvGameState* GetGameState() { return nullptr; }
         bool IsInstagib() const { return instagib; }
+        bool HasModifier(int mod) const { return (modifiers & mod) != 0; }
     } mpGame;
     idVec3 GetCurrentGravity(const idPlayer*) const { return {0,0,-800}; }
     float edgeFloor=0;
@@ -414,7 +420,7 @@ struct idGameLocal {
     idPlayer* GetClientByNum(int i) { return entities[i] && entities[i]->IsType(idPlayer::GetClassType()) ? static_cast<idPlayer*>(entities[i]) : nullptr; }
     Command commands[64];
     Command* usercmds=commands;
-    Link spawnedEntities;
+    Link spawnedEntities, activeEntities;
     bool padContact=true;
     int contactTests=0;
     bool ContentsModel(const idEntity*,const idVec3&,const idClipModel*,const idMat3&,int,
@@ -469,7 +475,7 @@ struct rvBotManager {
     bool PadApproachOf(int i,int& pad,int& since,idVec3& launch,idVec3& landing) const;
 } botManager;
 struct botItemCandidate_t { idItem* item; float utility,score; };
-struct botItemOption_t { idItem* item; float utility; int pendingMsec; int node; };
+struct botItemOption_t { idItem* item; float utility; int pendingMsec; int node; float itemLeg; };
 struct rvBot {
     bool probeAirActive=false;
     idVec3 probeAirDirection;
@@ -481,7 +487,7 @@ struct rvBot {
     int clientNum=0,pathCorner=0,pathTime=0,goalType=BOTGOAL_ROAM,goalGiveUpTime=0;
     int goalCommitUntil=0,goalProgressTime=1000,objectiveKind=BOTOBJ_NONE,repathFailures=0,combatSteeringTime=0;
     int enemyPathTime=0,nextGoalSelectTime=0,holdUntil=0,noRouteSince=0;
-    int traversalCorner=-1,stuckPathCorner=0,goalSelectedTime=0;
+    int traversalCorner=-1,stuckPathCorner=0,goalSelectedTime=0,goalItemWaitStart=0;
     int padHoldSince=0,stuckTime=0,stuckChecks=0,unstickUntil=0,traversalStartTime=0;
     int padApproachEntity=-1,padApproachSince=0,padApproachTime=0,airRecoverReported=0,airRecoverLanded=0,jumpPressTime=0;
     int hookPhase=BOTHOOK_NONE;
@@ -548,6 +554,7 @@ struct rvBot {
     float BestWeaponPower(idPlayer*) const { return weaponPower; }
     bool IsAvoided(const idEntity* e) const { return std::find(avoided.begin(),avoided.end(),e)!=avoided.end(); }
     void Avoid(idEntity* e,int) { if(e) { avoided.push_back(e); ++abandoned; } }
+    void RememberRoamPoint(const idVec3&) {}
     void QueueChat(int,const char*,const char*,const char*) { ++denied; }
     idVec3 EnemyPursuitOrigin() const { return enemyLastSeenOrigin; }
     // Horde (MP-26): the monster on offer and whether the bot is in reach of it
@@ -769,6 +776,16 @@ void TestGoals() {
     weak.enemyLastSeenTime=gameLocal.time; weak.advantage=0.2f;
     weak.UpdateGoal(&self);
     CHECK(weak.outmatched && weak.goalType==BOTGOAL_ITEM && weak.goalEntity.GetEntity()==&armor);
+    // Quad Hog: a bot outnumbered in health/power against the Quad Hog still
+    // presses the hog instead of retreating.
+    Reset(); botManager.items.push_back(&armor);
+    gameLocal.mpGame.modifiers=MPMOD_QUADHOG;
+    foe.powerups=(1<<POWERUP_QUADDAMAGE);
+    rvBot hogHunter; hogHunter.enemy=&foe; hogHunter.enemyLastSeenOrigin=foe.physics.origin;
+    hogHunter.enemyLastSeenTime=gameLocal.time; hogHunter.advantage=0.2f;
+    hogHunter.UpdateGoal(&self);
+    CHECK(!hogHunter.outmatched && hogHunter.goalType==BOTGOAL_ENEMY);
+    foe.powerups=0;
     Reset(); botManager.items.push_back(&armor);
     rvBot strong; strong.enemy=&foe; strong.enemyLastSeenOrigin=foe.physics.origin;
     strong.enemyLastSeenTime=gameLocal.time; strong.advantage=1.5f;
@@ -904,9 +921,17 @@ void TestThreats() {
     Reset(); idPlayer self; idProjectile grenade;
     grenade.physics.origin={150,0,0}; grenade.splash=200; grenade.spawnArgs.Set("detonate_on_fuse","1");
     gameLocal.spawnedEntities.next=&grenade;
+    gameLocal.activeEntities.next=&grenade;
     idProjectile* threat=nullptr; float when=0; idVec3 where;
     CHECK(BotCombatFindIncomingProjectileThreat(&self,0.85f,52,threat,when,where));
     CHECK(threat==&grenade && when==0.25f);
+    // A hidden lingering residual cloud (e.g., detonated Napalm/DMG emit cloud)
+    // stays active and must still register as an incoming splash threat.
+    grenade.hidden=true; grenade.spawnArgs.Set("detonate_on_fuse","0");
+    grenade.spawnArgs.Set("def_residual_damage","damage_napalm");
+    CHECK(BotCombatFindIncomingProjectileThreat(&self,0.85f,52,threat,when,where));
+    CHECK(threat==&grenade && when==0.25f);
+    grenade.hidden=false; grenade.spawnArgs.Set("def_residual_damage","");
     // Explosion reach extends beyond the projectile's maximum travel.
     grenade.spawnArgs.Set("detonate_on_fuse","0"); grenade.physics.origin={1000,0,0}; grenade.physics.velocity={-1000,0,0};
     fixtureImpact.collided=true; fixtureImpact.terminating=true; fixtureImpact.time=0.85f; fixtureImpact.point={150,0,0};
@@ -922,7 +947,7 @@ void TestThreats() {
     grenade.spawnArgs.Set("detonate_on_fuse","0"); fixtureImpact={};
     CHECK(!BotCombatFindIncomingProjectileThreat(&self,0.85f,52,threat,when,where));
     CHECK(impactSweeps==0 && threat==nullptr && when==0);
-    std::puts("Threat broad phase: stationary fuse, distant rocket splash, grenade bounce, cheap remote rejection: PASS");
+    std::puts("Threat broad phase: stationary fuse, hidden residual cloud, distant rocket splash, grenade bounce, cheap remote rejection: PASS");
 }
 void TestNetwork() {
     Reset(); idPlayer bot,observer,other; observer.spectating=true; observer.spectator=1;

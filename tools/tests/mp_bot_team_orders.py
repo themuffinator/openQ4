@@ -75,8 +75,8 @@ def validate_wiring(bot: str, objective: str) -> None:
             "rvBotManager::OnChatMessage order before small talk")
 
     handle = function(bot, "bool rvBotManager::HandleTeamOrder(")
-    # Only a human, only in team chat, only in a team game, only own team.
-    require(handle, "!teamOnly || !gameLocal.IsTeamGame() || IsBot( sourceClientNum )",
+    # Only a human, only in team chat, only in a team/co-op game, only own side.
+    require(handle, "!teamOnly || !gameLocal.PlayersShareSide() || IsBot( sourceClientNum )",
             "rvBotManager::HandleTeamOrder who may order")
     require(handle, "bot->team != speaker->team", "rvBotManager::HandleTeamOrder own team only")
     require(handle, "gameLocal.spawnIds[sourceClientNum]", "rvBotManager::HandleTeamOrder commander identity")

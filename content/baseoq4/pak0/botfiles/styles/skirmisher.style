@@ -46,7 +46,9 @@ style "skirmisher" {
 	weapon	"weapon_nailgun"		1.30
 	weapon	"weapon_rocketlauncher"		1.25
 	weapon	"weapon_hyperblaster"		1.20
+	weapon	"weapon_dmg"			1.10
 	weapon	"weapon_railgun"		1.05
+	weapon	"weapon_napalmgun"		1.00
 	weapon	"weapon_machinegun"		1.00
 	weapon	"weapon_shotgun"		0.80
 	weapon	"weapon_grenadelauncher"	0.75

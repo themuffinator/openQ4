@@ -1162,6 +1162,7 @@ public:
 	// Quad Hog: the client carrying the quad (-1 for none), and whether a
 	// frag scores under its rule.
 	int				QuadHogClient( void ) const { return quadHogClient; }
+	idEntity *		QuadHogItem( void ) const { return quadHogItem.GetEntity(); }
 	bool			QuadHogFragScores( idPlayer *killer, idPlayer *dead ) const;
 	// Vampiric Damage: an attacker drains the health a hit took.
 	void			ApplyVampiricDamage( idPlayer *attacker, idActor *victim, int damage, int healthBefore );

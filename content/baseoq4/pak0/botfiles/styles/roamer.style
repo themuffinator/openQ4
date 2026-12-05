@@ -38,10 +38,12 @@ style "roamer" {
 	add	rangeDiscipline		0.05
 
 	weapon	"weapon_rocketlauncher"		1.25
+	weapon	"weapon_dmg"			1.15
 	weapon	"weapon_lightninggun"		1.15
 	weapon	"weapon_railgun"		1.05
 	weapon	"weapon_hyperblaster"		1.05
 	weapon	"weapon_nailgun"		1.00
+	weapon	"weapon_napalmgun"		1.00
 	weapon	"weapon_machinegun"		1.00
 	weapon	"weapon_shotgun"		0.95
 	weapon	"weapon_grenadelauncher"	0.85

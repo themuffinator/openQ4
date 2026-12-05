@@ -194,6 +194,20 @@ public:
 	bool				IsHolstered					( void ) const;
 	// openQ4: server-side cooldown deadline so bots align single-shot fire with the weapon's real attack gate
 	int					GetNextAttackTime			( void ) const { return nextAttackTime; }
+	// openQ4: true when the weapon will actually accept an attack input this tic
+	// (guards RL clip-thread reloads and NapalmGun post-fire State_Reload where status stays WP_READY)
+	bool				CanFireNow					( void ) const {
+		if ( !IsReady() ) {
+			return false;
+		}
+		if ( ClipSize() > 0 && AmmoInClip() <= 0 ) {
+			return false;
+		}
+		if ( stateThread.CurrentStateIs( "Reload" ) || stateThread.CurrentStateIs( "EmptyReload" ) ) {
+			return false;
+		}
+		return true;
+	}
 	bool				ShowCrosshair				( void ) const;
 	bool				CanDrop						( void ) const;
 	bool				CanZoom						( void ) const;

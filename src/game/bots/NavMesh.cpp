@@ -390,7 +390,7 @@ static bool NavRecoveryTranslation( trace_t &trace, const idVec3 &start, const i
 			continue;
 		}
 		const idPlayer *other = static_cast<const idPlayer *>( entity );
-		const idClipModel *clip = other->GetPhysics()->GetClipModel();
+		const idClipModel *clip = other->GetPhysics() ? other->GetPhysics()->GetClipModel() : NULL;
 		if ( other->spectating || other->health <= 0 || !clip || !clip->GetCollisionModel() ||
 			 !( clip->GetContents() & MASK_PLAYERSOLID ) || !swept.IntersectsBounds( clip->GetAbsBounds() ) ) {
 			continue;
@@ -680,8 +680,16 @@ rvNavMesh::rvNavMesh
 rvNavMesh::rvNavMesh( void ) : nodeHash( NAV_HASH_BUCKETS, NAV_HASH_BUCKETS ) {
 	gridOrigin.Zero();
 	cellSize		= 24.0f;
+	minGX			= 0;
+	maxGX			= -1;
+	minGY			= 0;
+	maxGY			= -1;
 	numAreas		= 0;
+	allHazardsBounds.Clear();
+	lethalHazardsBounds.Clear();
 	lethalLiquidSeen = false;
+	allTransportsBounds.Clear();
+	allTransportsDipBounds.Clear();
 	transportNodes	= 0;
 	numComponents	= 0;
 	componentWords	= 0;
@@ -701,8 +709,8 @@ rvNavMesh::rvNavMesh( void ) : nodeHash( NAV_HASH_BUCKETS, NAV_HASH_BUCKETS ) {
 	nextSnapReportTime = 0;
 	memset( &stats, 0, sizeof( stats ) );
 
-	nodes.SetGranularity( 1024 );
-	links.SetGranularity( 4096 );
+	nodes.SetGranularity( 4096 );
+	links.SetGranularity( 16384 );
 }
 
 /*
@@ -724,7 +732,12 @@ void rvNavMesh::Clear( void ) {
 	links.Clear();
 	nodeHash.Clear();
 	hazards.Clear();
+	allHazardsBounds.Clear();
+	lethalHazardsBounds.Clear();
 	transports.Clear();
+	allTransportsBounds.Clear();
+	allTransportsDipBounds.Clear();
+	buildLandingSupported.Clear();
 
 	componentReach.Clear();
 	landmarkNodes.Clear();
@@ -738,6 +751,12 @@ void rvNavMesh::Clear( void ) {
 	fieldTargetTag.Clear();
 	fieldPricedTag.Clear();
 	fieldPricedCost.Clear();
+	fieldOrder.Clear();
+	fieldBound.Clear();
+	fieldPricedNode.Clear();
+	fieldPricedCostScratch.Clear();
+	fieldRest.Clear();
+	fieldDone.Clear();
 
 	gScore.Clear();
 	fScore.Clear();
@@ -746,6 +765,10 @@ void rvNavMesh::Clear( void ) {
 	closedTag.Clear();
 	heap.Clear();
 
+	minGX			= 0;
+	maxGX			= -1;
+	minGY			= 0;
+	maxGY			= -1;
 	numAreas		= 0;
 	lethalLiquidSeen = false;
 	transportNodes	= 0;
@@ -838,8 +861,48 @@ int rvNavMesh::AddNode( int gx, int gy, const idVec3 &origin ) {
 
 	const int index = nodes.Append( node );
 	nodeHash.Add( CellKey( gx, gy ), index );
+	if ( index == 0 ) {
+		minGX = maxGX = gx;
+		minGY = maxGY = gy;
+	} else {
+		if ( gx < minGX ) {
+			minGX = gx;
+		} else if ( gx > maxGX ) {
+			maxGX = gx;
+		}
+		if ( gy < minGY ) {
+			minGY = gy;
+		} else if ( gy > maxGY ) {
+			maxGY = gy;
+		}
+	}
 
 	return index;
+}
+
+/*
+================
+rvNavMesh::CachedLandingSupported
+
+Build-time memoized NavLandingSupported for mesh nodes: avoids repeating the
+five support sweeps on the same landing candidate across gap, ramp, double-jump,
+water-exit and jump-pad discovery passes.
+================
+*/
+bool rvNavMesh::CachedLandingSupported( int nodeIndex ) const {
+	if ( nodeIndex < 0 || nodeIndex >= nodes.Num() ) {
+		return false;
+	}
+	if ( nodeIndex < buildLandingSupported.Num() ) {
+		const unsigned char cached = buildLandingSupported[nodeIndex];
+		if ( cached != 0 ) {
+			return cached == 2;
+		}
+		const bool supported = NavLandingSupported( nodes[nodeIndex].origin );
+		buildLandingSupported[nodeIndex] = supported ? 2 : 1;
+		return supported;
+	}
+	return NavLandingSupported( nodes[nodeIndex].origin );
 }
 
 /*
@@ -962,8 +1025,21 @@ bool rvNavMesh::TryStep( const idVec3 &fromFloor, const idVec3 &toCentre, idVec3
 			continue;
 		}
 
-		// Land on whatever is under the cell centre.
-		if ( !SampleFloor( trace.endpos, lifts[attempt] + NAV_MAX_DROP, toFloor ) ) {
+		// Land on whatever is under the cell centre.  Use the actual achieved
+		// lift rather than the requested lift so a low-ceiling partial lift does
+		// not probe deeper than NAV_MAX_DROP below fromFloor.
+		if ( !SampleFloor( trace.endpos, ( start.z - fromFloor.z ) + NAV_MAX_DROP, toFloor ) ) {
+			if ( attempt < 2 ) {
+				// The standing hull cleared horizontally into an open column;
+				// lifting higher only drops through the same empty space.
+				return false;
+			}
+			continue;
+		}
+		if ( IsLethalFloor( toFloor ) ) {
+			if ( attempt < 2 ) {
+				return false;
+			}
 			continue;
 		}
 
@@ -975,6 +1051,9 @@ bool rvNavMesh::TryStep( const idVec3 &fromFloor, const idVec3 &toCentre, idVec3
 		// A falling bot needs support near its centre, just like a jump.
 		// A hull grazing the outer edge is not a reliable landing target.
 		if ( rise < -stepSize && !NavLandingSupported( toFloor ) ) {
+			if ( attempt < 2 ) {
+				return false;
+			}
 			continue;
 		}
 
@@ -1008,6 +1087,9 @@ bool rvNavMesh::TryStep( const idVec3 &fromFloor, const idVec3 &toCentre, idVec3
 		} else {
 			travelType = ( fromFloor.z - toFloor.z > stepSize ) ? NAVTRAVEL_DROP : NAVTRAVEL_WALK;
 			if ( travelType == NAVTRAVEL_DROP && !RunningDropClear( fromFloor, toFloor ) ) {
+				if ( attempt == 0 ) {
+					attempt = 1;	// step-up lands on the same drop; skip straight to jump hop
+				}
 				continue;
 			}
 		}
@@ -1587,6 +1669,7 @@ bool rvNavMesh::RecoveryBrakeClear( const trace_t &impact, const idVec3 &velocit
 				return reject( "blocked runout" );
 			}
 			velocity -= across.c.normal * ( ( velocity * across.c.normal ) * 1.001f ); // player OVERCLIP
+			velocity.z = 0.0f;
 			next = across.endpos + velocity * ( seconds * ( 1.0f - across.fraction ) );
 			position = across.endpos;
 			trace_t remainder;
@@ -1664,7 +1747,9 @@ void rvNavMesh::GatherSeeds( idList<idVec3> &seeds ) const {
 			continue;
 		}
 		if ( ent->IsType( idPlayerStart::GetClassType() ) || ent->IsType( idItem::GetClassType() ) ) {
-			seeds.Append( ent->GetPhysics()->GetOrigin() );
+			if ( ent->GetPhysics() ) {
+				seeds.Append( ent->GetPhysics()->GetOrigin() );
+			}
 			continue;
 		}
 
@@ -1675,9 +1760,22 @@ void rvNavMesh::GatherSeeds( idList<idVec3> &seeds ) const {
 				seeds.Append( padBounds.GetCenter() );
 			}
 			for ( int i = 0; i < ent->targets.Num(); i++ ) {
-				if ( ent->targets[i].GetEntity() ) {
-					seeds.Append( ent->targets[i].GetEntity()->GetPhysics()->GetOrigin() );
+				idEntity *target = ent->targets[i].GetEntity();
+				if ( target && target->GetPhysics() ) {
+					seeds.Append( target->GetPhysics()->GetOrigin() );
 				}
+			}
+			continue;
+		}
+
+		// Seed teleporter entries too so a teleporter on an alcove without a
+		// spawn or item still receives mesh coverage.
+		if ( ent->IsType( idTrigger_Multi::GetClassType() ) &&
+			 ent->targets.Num() == 1 && ent->targets[0].GetEntity() &&
+			 ent->targets[0].GetEntity()->IsType( idPlayerStart::GetClassType() ) ) {
+			idBounds teleBounds;
+			if ( NavTravelVolumeBounds( ent, teleBounds ) ) {
+				seeds.Append( teleBounds.GetCenter() );
 			}
 		}
 	}
@@ -1685,7 +1783,7 @@ void rvNavMesh::GatherSeeds( idList<idVec3> &seeds ) const {
 	// Anyone already in the map is standing somewhere legal.
 	for ( int i = 0; i < gameLocal.numClients; i++ ) {
 		idPlayer *player = gameLocal.GetClientByNum( i );
-		if ( player && !player->spectating && player->GetInstance() == 0 ) {
+		if ( player && !player->spectating && player->GetInstance() == 0 && player->GetPhysics() ) {
 			seeds.Append( player->GetPhysics()->GetOrigin() );
 		}
 	}
@@ -1707,6 +1805,8 @@ and survivable pain only make their initial ground expensive.
 */
 void rvNavMesh::GatherHazards( void ) {
 	hazards.Clear();
+	allHazardsBounds.Clear();
+	lethalHazardsBounds.Clear();
 
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		if ( ent->GetInstance() != 0 || !ent->IsType( idTrigger_Hurt::GetClassType() ) || !ent->GetPhysics() ) {
@@ -1735,6 +1835,10 @@ void rvNavMesh::GatherHazards( void ) {
 		}
 		hazard.lethal = deadly && ( swept || ( ent->spawnArgs.GetBool( "on", "1" ) && !ent->IsBound() ) );
 		hazards.Append( hazard );
+		allHazardsBounds.AddBounds( hazard.bounds );
+		if ( hazard.lethal ) {
+			lethalHazardsBounds.AddBounds( hazard.bounds );
+		}
 	}
 
 	// A mover is floor that can leave.  One sitting just above a lethal volume
@@ -1758,7 +1862,7 @@ void rvNavMesh::GatherHazards( void ) {
 			continue;
 		}
 
-		bool dangerous = ent->spawnArgs.GetInt( "damage", "0" ) > 0;
+		bool dangerous = ent->spawnArgs.GetFloat( "damage", "0" ) > 0.0f;
 		for ( int i = 0; i < lethalVolumes && !dangerous; i++ ) {
 			const idBounds &below = hazards[i].bounds;
 			if ( !hazards[i].lethal ||
@@ -1778,6 +1882,7 @@ void rvNavMesh::GatherHazards( void ) {
 		hazard.bounds[1].z += agentHeight + 8.0f;	// standing on it counts
 		hazard.lethal = false;
 		hazards.Append( hazard );
+		allHazardsBounds.AddBounds( hazard.bounds );
 	}
 }
 
@@ -1796,6 +1901,9 @@ int rvNavMesh::HazardAtFloor( const idVec3 &floor ) const {
 
 	idBounds agent = GetAgentBounds();
 	agent.TranslateSelf( floor );
+	if ( !allHazardsBounds.IntersectsBounds( agent ) ) {
+		return -1;
+	}
 
 	int found = -1;
 	for ( int i = 0; i < hazards.Num(); i++ ) {
@@ -1965,13 +2073,14 @@ void rvNavMesh::FloodFill( const idList<idVec3> &seeds ) {
 				openList.Append( neighbour );
 			}
 
-			const float distance = ( toFloor - fromFloor ).Length();
+			const idVec3 &neighbourOrigin = nodes[neighbour].origin;
+			const float distance = ( neighbourOrigin - fromFloor ).Length();
 			const bool wetWalk = ( travelType == NAVTRAVEL_WALK ) &&
 				( ( nodes[current].flags | nodes[neighbour].flags ) & NAVNODE_WATER ) != 0;
 			float cost = wetWalk ? distance * NAV_WATER_COST_SCALE : distance;
 			if ( travelType == NAVTRAVEL_DROP ) {
 				cost += NAV_DROP_PENALTY;
-				const float fall = fromFloor.z - toFloor.z;
+				const float fall = fromFloor.z - neighbourOrigin.z;
 				if ( fall > NAV_SOFT_FALL ) {
 					cost += NAV_FALL_DAMAGE_PENALTY;
 				}
@@ -1998,7 +2107,7 @@ void rvNavMesh::FloodFill( const idList<idVec3> &seeds ) {
 			// linked back now, before the neighbour spends a sweep proving it.
 			expanded.AssureSize( nodes.Num(), false );
 			if ( travelType == NAVTRAVEL_WALK && !expanded[neighbour] &&
-				 idMath::Fabs( toFloor.z - fromFloor.z ) <= stepSize ) {
+				 idMath::Fabs( neighbourOrigin.z - fromFloor.z ) <= stepSize ) {
 				const float reverseCost = ( wetWalk ? distance * NAV_WATER_COST_SCALE : distance ) +
 					( ( nodes[current].flags & NAVNODE_HAZARD ) ? NAV_HAZARD_PENALTY : 0.0f ) +
 					( ( nodes[current].flags & NAVNODE_RIM ) ? NAV_RIM_PENALTY : 0.0f );
@@ -2328,8 +2437,9 @@ bool rvNavMesh::WaterSurfaceAt( const idVec3 &point, float &surfaceZ, float maxS
 	float lo = start.z;
 	float hi = lo;
 	bool foundAir = false;
-	for ( float z = lo + 16.0f; z <= topLimit + 16.0f; z += 16.0f ) {
-		const float sampleZ = Min( z, topLimit );
+	float step = 16.0f;
+	while ( lo < topLimit ) {
+		const float sampleZ = Min( lo + step, topLimit );
 		const int contents = gameLocal.LiquidContentsAtPoint( idVec3( point.x, point.y, sampleZ ), NULL );
 		if ( contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) {
 			return false;
@@ -2340,17 +2450,19 @@ bool rvNavMesh::WaterSurfaceAt( const idVec3 &point, float &surfaceZ, float maxS
 			break;
 		}
 		lo = sampleZ;
-		if ( sampleZ >= topLimit ) {
-			break;
-		}
+		step *= 2.0f;
 	}
 	if ( !foundAir ) {
 		return false;
 	}
 
-	for ( int i = 0; i < 4; i++ ) {
+	for ( int i = 0; i < 10 && hi - lo > 1.0f; i++ ) {
 		const float mid = 0.5f * ( lo + hi );
-		if ( gameLocal.LiquidContentsAtPoint( idVec3( point.x, point.y, mid ), NULL ) & CONTENTS_WATER ) {
+		const int contents = gameLocal.LiquidContentsAtPoint( idVec3( point.x, point.y, mid ), NULL );
+		if ( contents & ( CONTENTS_LAVA | CONTENTS_SLIME ) ) {
+			return false;
+		}
+		if ( contents & CONTENTS_WATER ) {
 			lo = mid;
 		} else {
 			hi = mid;
@@ -2797,6 +2909,9 @@ void rvNavMesh::AddGapJumpLinks( void ) {
 	int rimAdded = 0;
 
 	for ( int takeoff = 0; takeoff < numBuilt; takeoff++ ) {
+		if ( nodes[takeoff].flags & ( NAVNODE_WATER | NAVNODE_TRANSPORT ) ) {
+			continue;
+		}
 		const idVec3 origin = nodes[takeoff].origin;
 		const int gx = nodes[takeoff].gx;
 		const int gy = nodes[takeoff].gy;
@@ -2851,9 +2966,18 @@ void rvNavMesh::AddGapJumpLinks( void ) {
 				// The first floor beyond the gap decides this direction.  Its
 				// near edge cell may only clip the platform; then the next cell
 				// on the same platform is the landing a running jump makes.
-				if ( !NavLandingSupported( nodes[landing].origin ) ) {
+				bool supported = false;
+				if ( landing < buildLandingSupported.Num() ) {
+					if ( buildLandingSupported[landing] == 0 ) {
+						buildLandingSupported[landing] = NavLandingSupported( nodes[landing].origin ) ? 2 : 1;
+					}
+					supported = ( buildLandingSupported[landing] == 2 );
+				} else {
+					supported = NavLandingSupported( nodes[landing].origin );
+				}
+				if ( !supported ) {
 					landing = LevelNodeInCell( cx + dx, cy + dy, nodes[landing].origin.z, stepSize );
-					if ( landing >= 0 && !NavLandingSupported( nodes[landing].origin ) ) {
+					if ( landing >= 0 && !CachedLandingSupported( landing ) ) {
 						landing = -1;
 					}
 				}
@@ -2914,6 +3038,25 @@ void rvNavMesh::AddRampJumpLinks( void ) {
 			continue;
 		}
 		const idVec3 origin = nodes[takeoff].origin;
+		const int gx = nodes[takeoff].gx;
+		const int gy = nodes[takeoff].gy;
+
+		// Cheap hash pre-filter before running a ground normal sweep: a real
+		// ramp takeoff always has at least one lower neighbour within one step
+		// of the ramp incline behind it.  Flat floor nodes (~90% of the map)
+		// skip the collision trace completely.
+		bool hasLowerNeighbor = false;
+		for ( int d = 0; d < 8; d++ ) {
+			const int backNode = LevelNodeInCell( gx + navNeighbourX[d], gy + navNeighbourY[d], origin.z, stepSize + 12.0f );
+			if ( backNode >= 0 && nodes[backNode].origin.z < origin.z - 2.0f ) {
+				hasLowerNeighbor = true;
+				break;
+			}
+		}
+		if ( !hasLowerNeighbor ) {
+			continue;
+		}
+
 		trace_t ground;
 		if ( NavAgentTranslation( ground, origin + lift, origin - lift * 2.0f ) ||
 			 ground.fraction <= 0.0f || ground.c.normal.z < NAV_WALKABLE_NORMAL_Z ||
@@ -2928,8 +3071,6 @@ void rvNavMesh::AddRampJumpLinks( void ) {
 
 		// Require a linked lower walk node behind takeoff on the ramp so small
 		// decorative bevels do not generate spurious ramp jumps.
-		const int gx = nodes[takeoff].gx;
-		const int gy = nodes[takeoff].gy;
 		bool hasRampRunup = false;
 		for ( int d = 0; d < 8; d++ ) {
 			idVec3 backDir( (float)navNeighbourX[d], (float)navNeighbourY[d], 0.0f );
@@ -2994,7 +3135,7 @@ void rvNavMesh::AddRampJumpLinks( void ) {
 					}
 				}
 				if ( bestLanding < 0 || FindLink( takeoff, bestLanding ) >= 0 ||
-					 !NavLandingSupported( nodes[bestLanding].origin ) ) {
+					 !CachedLandingSupported( bestLanding ) ) {
 					continue;
 				}
 				if ( RampJumpClear( origin, nodes[bestLanding].origin, ground.c.normal, runSpeed, jumpSpeed, gravity ) ) {
@@ -3088,7 +3229,12 @@ void rvNavMesh::AddDoubleJumpLinks( void ) {
 
 			const float cellStep = cellSize * ( ( dx != 0 && dy != 0 ) ? idMath::SQRT_TWO : 1.0f );
 			const int maxCells = Min( 20, (int)( maxReach / cellStep ) );
+			bool crossedGap = false;
 			for ( int k = 2; k <= maxCells; k++ ) {
+				if ( !crossedGap && k - 1 <= 6 &&
+					 LevelNodeInCell( gx + dx * ( k - 1 ), gy + dy * ( k - 1 ), origin.z, stepSize ) < 0 ) {
+					crossedGap = true;
+				}
 				const int cx = gx + dx * k;
 				const int cy = gy + dy * k;
 				const int key = CellKey( cx, cy );
@@ -3102,9 +3248,10 @@ void rvNavMesh::AddDoubleJumpLinks( void ) {
 						continue;
 					}
 					const float horizDist = cellStep * (float)k;
-					// Only add when double-jump reaches higher or farther than a
-					// normal single jump.
-					if ( rise <= jumpHeight - 4.0f && horizDist <= flatReach * 0.9f ) {
+					// Only add when double-jump reaches higher ground than a
+					// single jump OR clears a real horizontal gap (never across
+					// continuous flat corridor floor under a low ceiling).
+					if ( rise <= jumpHeight - 4.0f && ( !crossedGap || horizDist <= flatReach * 0.9f ) ) {
 						continue;
 					}
 					if ( bestLanding < 0 || nodes[n].origin.z > nodes[bestLanding].origin.z ) {
@@ -3112,7 +3259,7 @@ void rvNavMesh::AddDoubleJumpLinks( void ) {
 					}
 				}
 				if ( bestLanding < 0 || FindLink( takeoff, bestLanding ) >= 0 ||
-					 !NavLandingSupported( nodes[bestLanding].origin ) ) {
+					 !CachedLandingSupported( bestLanding ) ) {
 					continue;
 				}
 				if ( DoubleJumpClear( origin, nodes[bestLanding].origin, runSpeed, jumpSpeed,
@@ -3207,7 +3354,7 @@ void rvNavMesh::AddWaterExitLinks( void ) {
 					}
 				}
 				if ( bestExit < 0 || FindLink( from, bestExit ) >= 0 ||
-					 !NavLandingSupported( nodes[bestExit].origin ) ||
+					 !CachedLandingSupported( bestExit ) ||
 					 IsLethalFloor( nodes[bestExit].origin ) ) {
 					continue;
 				}
@@ -3217,6 +3364,16 @@ void rvNavMesh::AddWaterExitLinks( void ) {
 				const idVec3 exitOrigin = nodes[bestExit].origin;
 				const float climbZ = Max( waistZ, exitOrigin.z + NAV_GROUND_OFFSET );
 				trace_t trace;
+				// CheckWaterJump only fires when a solid pool wall meets the
+				// swimmer at waist height.  Reject floating catwalks above water
+				// that have empty space beneath the lip.
+				if ( exitOrigin.z > surfaceZ - stepSize ) {
+					const idVec3 wallStart( origin.x, origin.y, waistZ );
+					const idVec3 wallEnd( exitOrigin.x, exitOrigin.y, waistZ );
+					if ( NavAgentTranslation( trace, wallStart, wallEnd ) ) {
+						continue;
+					}
+				}
 				const idVec3 topAtFrom( origin.x, origin.y, climbZ );
 				const idVec3 topAtExit( exitOrigin.x, exitOrigin.y, climbZ );
 				if ( !NavAgentTranslation( trace, origin + lift, topAtFrom ) ||
@@ -3297,6 +3454,7 @@ bool rvNavMesh::PadLanding( idEntity *pad, const idVec3 &launch, const idVec3 *s
 
 	const float wishSpeed = Max( 1.0f, pm_speed.GetFloat() );
 	idVec3 position = launch + idVec3( 0.0f, 0.0f, NAV_GROUND_OFFSET );
+	int stuckSteps = 0;
 	for ( int step = 0; step < NAV_PAD_MAX_STEPS; step++ ) {
 		// Force_Field runs after player movement. The following command starts
 		// with the pad's velocity again if that movement still touched it.
@@ -3319,6 +3477,7 @@ bool rvNavMesh::PadLanding( idEntity *pad, const idVec3 &launch, const idVec3 *s
 		if ( NavAgentTranslation( trace, position, next ) ) {
 			position = next;
 			velocity += gravity * NAV_PAD_STEP_SECONDS;
+			stuckSteps = 0;
 			continue;
 		}
 
@@ -3338,8 +3497,12 @@ bool rvNavMesh::PadLanding( idEntity *pad, const idVec3 &launch, const idVec3 *s
 			}
 			return true;
 		}
-		if ( trace.fraction <= 0.0f && ( velocity * trace.c.normal ) >= 0.0f ) {
-			return false;		// wedged: no honest landing to report
+		if ( trace.fraction <= 0.0f ) {
+			if ( ( velocity * trace.c.normal ) >= 0.0f || ++stuckSteps >= 4 ) {
+				return false;		// wedged in a crease: no honest landing to report
+			}
+		} else {
+			stuckSteps = 0;
 		}
 		position = trace.endpos;
 		const float into = velocity * trace.c.normal;
@@ -3464,11 +3627,14 @@ bool rvNavMesh::PadLandings( idEntity *pad, int from, const idBounds &entryBound
 	}
 	const bool naturalFirst = landings.Num() > 0;
 
-	// The supported node nearest the apex on each floor level below it.
+	// The supported node nearest the apex on each (floor level, octant) bucket
+	// below it, so opposite balconies at the same elevation both get considered.
 	const idVec3 apex = target->GetPhysics()->GetOrigin();
-	int		levelNode[NAV_PAD_MAX_LEVELS];
-	float	levelZ[NAV_PAD_MAX_LEVELS];
-	float	levelDistance[NAV_PAD_MAX_LEVELS];
+	static const int NAV_PAD_MAX_BUCKETS = NAV_PAD_MAX_LEVELS * 2;
+	int		levelNode[NAV_PAD_MAX_BUCKETS];
+	float	levelZ[NAV_PAD_MAX_BUCKETS];
+	int		levelOctant[NAV_PAD_MAX_BUCKETS];
+	float	levelDistance[NAV_PAD_MAX_BUCKETS];
 	int		numLevels = 0;
 
 	int minX, minY, maxX, maxY;
@@ -3488,19 +3654,36 @@ bool rvNavMesh::PadLandings( idEntity *pad, int from, const idBounds &entryBound
 				if ( distance > Square( NAV_PAD_STEER_REACH ) ) {
 					continue;
 				}
+				const int octant = ( ( aside.x >= 0.0f ) ? 0 : 1 ) |
+					( ( aside.y >= 0.0f ) ? 0 : 2 ) |
+					( ( idMath::Fabs( aside.x ) >= idMath::Fabs( aside.y ) ) ? 0 : 4 );
 				int level = 0;
-				while ( level < numLevels && idMath::Fabs( levelZ[level] - node.origin.z ) > NAV_PAD_LEVEL_BAND ) {
+				while ( level < numLevels &&
+						( levelOctant[level] != octant ||
+						  idMath::Fabs( levelZ[level] - node.origin.z ) > NAV_PAD_LEVEL_BAND ) ) {
 					level++;
 				}
 				if ( level < numLevels && distance >= levelDistance[level] ) {
 					continue;
 				}
-				if ( level == numLevels && numLevels == NAV_PAD_MAX_LEVELS ) {
+				if ( level == numLevels && numLevels == NAV_PAD_MAX_BUCKETS ) {
 					continue;
 				}
 				idBounds standing = agent;
 				standing.TranslateSelf( node.origin );
-				if ( standing.IntersectsBounds( entryBounds ) || !NavLandingSupported( node.origin ) ) {
+				if ( standing.IntersectsBounds( entryBounds ) ) {
+					continue;
+				}
+				bool supported = false;
+				if ( n < buildLandingSupported.Num() ) {
+					if ( buildLandingSupported[n] == 0 ) {
+						buildLandingSupported[n] = NavLandingSupported( node.origin ) ? 2 : 1;
+					}
+					supported = ( buildLandingSupported[n] == 2 );
+				} else {
+					supported = NavLandingSupported( node.origin );
+				}
+				if ( !supported ) {
 					continue;
 				}
 				if ( level == numLevels ) {
@@ -3508,6 +3691,7 @@ bool rvNavMesh::PadLandings( idEntity *pad, int from, const idBounds &entryBound
 				}
 				levelNode[level]		= n;
 				levelZ[level]			= node.origin.z;
+				levelOctant[level]		= octant;
 				levelDistance[level]	= distance;
 			}
 		}
@@ -3525,6 +3709,7 @@ bool rvNavMesh::PadLandings( idEntity *pad, int from, const idBounds &entryBound
 		numLevels--;
 		levelNode[nearest]		= levelNode[numLevels];
 		levelZ[nearest]			= levelZ[numLevels];
+		levelOctant[nearest]	= levelOctant[numLevels];
 		levelDistance[nearest]	= levelDistance[numLevels];
 
 		if ( landings.FindIndex( candidate ) >= 0 ) {
@@ -3649,7 +3834,19 @@ int rvNavMesh::NearestLandingNode( const idVec3 &touchdown, int from, const idBo
 				}
 				idBounds standing = GetAgentBounds();
 				standing.TranslateSelf( node.origin );
-				if ( standing.IntersectsBounds( entryBounds ) || !NavLandingSupported( node.origin ) ) {
+				if ( standing.IntersectsBounds( entryBounds ) ) {
+					continue;
+				}
+				bool supported = false;
+				if ( n < buildLandingSupported.Num() ) {
+					if ( buildLandingSupported[n] == 0 ) {
+						buildLandingSupported[n] = NavLandingSupported( node.origin ) ? 2 : 1;
+					}
+					supported = ( buildLandingSupported[n] == 2 );
+				} else {
+					supported = NavLandingSupported( node.origin );
+				}
+				if ( !supported ) {
 					continue;
 				}
 				best = n;
@@ -3672,6 +3869,10 @@ they become one way links whose entry point is the volume itself.
 void rvNavMesh::AddOffMeshLinks( void ) {
 	idEntity *ent;
 	int		 numLinksAdded = 0;
+
+	allTransportsBounds.Clear();
+	allTransportsDipBounds.Clear();
+	const idBounds &agent = GetAgentBounds();
 
 	for ( ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		if ( ent->GetInstance() != 0 ) {
@@ -3704,7 +3905,8 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 			continue;
 		}
 
-		if ( ent->targets.Num() < 1 || !ent->targets[0].GetEntity() ) {
+		idEntity *targetEnt = ( ent->targets.Num() >= 1 ) ? ent->targets[0].GetEntity() : NULL;
+		if ( !targetEnt || !targetEnt->GetPhysics() ) {
 			continue;
 		}
 
@@ -3714,7 +3916,7 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 		}
 
 		const int from = NodeForEntityPoint( entryBounds.GetCenter() );
-		const int to = NodeForEntityPoint( ent->targets[0].GetEntity()->GetPhysics()->GetOrigin() );
+		const int to = NodeForEntityPoint( targetEnt->GetPhysics()->GetOrigin() );
 		// A live pad still launches whoever walks across it when no entry
 		// node or landing was accepted. Keep that activation volume below;
 		// sealing it with zero exits prevents an ordinary route through it.
@@ -3754,11 +3956,15 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 		// it on, and a disabled trigger has no contents to touch.
 		const bool live = ( travelType == NAVTRAVEL_JUMPPAD ) ?
 			ent->IsActive( TH_THINK ) :
-			( ent->GetPhysics()->GetContents() != 0 );
+			( ent->GetPhysics() != NULL && ent->GetPhysics()->GetContents() != 0 );
 		if ( live ) {
 			navTransport_t transport;
 			transport.bounds		= entryBounds;
+			transport.grownDipBounds[0] = entryBounds[0] - agent[1];
+			transport.grownDipBounds[1] = entryBounds[1] - agent[0];
+			transport.grownDipBounds[1].z += NAV_SMOOTH_MAX_DIP;
 			transport.entityNum		= ent->entityNumber;
+			transport.spawnId		= gameLocal.spawnIds[ent->entityNumber];
 			transport.travelType	= travelType;
 			transport.naturalFirst	= naturalFirst && landings.Num() > 0;
 			transport.numDestinations = Min( landings.Num(), NAV_MAX_TRANSPORT_LANDINGS );
@@ -3767,6 +3973,8 @@ void rvNavMesh::AddOffMeshLinks( void ) {
 				transport.costs[i]			= costs[i];
 			}
 			transports.Append( transport );
+			allTransportsBounds.AddBounds( transport.bounds );
+			allTransportsDipBounds.AddBounds( transport.grownDipBounds );
 			if ( bot_debug.GetBool() && transport.numDestinations == 0 ) {
 				gameLocal.Printf( "rvNavMesh: active pad '%s' at %s sealed without a routable landing\n",
 					ent->GetName(), entryBounds.GetCenter().ToString( 0 ) );
@@ -3961,6 +4169,26 @@ bool rvNavMesh::IsSteeredPadLanding( int padEntityNum, const idVec3 &landing ) c
 
 /*
 ================
+rvNavMesh::TransportIsLive
+================
+*/
+bool rvNavMesh::TransportIsLive( const navTransport_t &transport ) const {
+	if ( transport.entityNum < 0 || transport.entityNum >= MAX_GENTITIES ||
+		 gameLocal.spawnIds[transport.entityNum] != transport.spawnId ) {
+		return false;
+	}
+	idEntity *ent = gameLocal.entities[transport.entityNum];
+	if ( !ent ) {
+		return false;
+	}
+	if ( transport.travelType == NAVTRAVEL_JUMPPAD ) {
+		return ent->IsActive( TH_THINK );
+	}
+	return ent->GetPhysics() != NULL && ent->GetPhysics()->GetContents() != 0;
+}
+
+/*
+================
 rvNavMesh::LineEntersTransport
 
 Would a standing box carried along this line touch a transport volume it did
@@ -3975,28 +4203,27 @@ bool rvNavMesh::LineEntersTransport( const idVec3 &from, const idVec3 &to ) cons
 		return false;
 	}
 
-	const idBounds &agent = GetAgentBounds();
 	idBounds sweep;
 	sweep.Clear();
 	sweep.AddPoint( from );
 	sweep.AddPoint( to );
+	if ( !allTransportsDipBounds.IntersectsBounds( sweep ) ) {
+		return false;
+	}
+
 	const idVec3 delta = to - from;
 
 	for ( int t = 0; t < transports.Num(); t++ ) {
-		// The line touches the volume grown by the box exactly when the box,
-		// carried along it, touches the volume.
-		idBounds grown;
-		grown[0] = transports[t].bounds[0] - agent[1];
-		grown[1] = transports[t].bounds[1] - agent[0];
-		grown[1].z += NAV_SMOOTH_MAX_DIP;
+		const navTransport_t &transport = transports[t];
+		const idBounds &grown = transport.grownDipBounds;
 
-		if ( !grown.IntersectsBounds( sweep ) ) {
+		if ( !grown.IntersectsBounds( sweep ) || !TransportIsLive( transport ) ) {
 			continue;
 		}
 
 		// A volume with a brush answers exactly; only a brushless one is
 		// judged by its box.
-		const idClipModel *clip = NavTravelVolumeClip( gameLocal.entities[transports[t].entityNum] );
+		const idClipModel *clip = NavTravelVolumeClip( gameLocal.entities[transport.entityNum] );
 		if ( clip && clip->GetCollisionModel() ) {
 			if ( NavLineTouchesVolumeBrush( from, to, clip ) ) {
 				return true;
@@ -4041,6 +4268,9 @@ rvNavMesh::TransportAt
 ================
 */
 int rvNavMesh::TransportAt( const idBounds &absBounds ) const {
+	if ( transports.Num() == 0 || !allTransportsBounds.IntersectsBounds( absBounds ) ) {
+		return -1;
+	}
 	for ( int t = 0; t < transports.Num(); t++ ) {
 		if ( transports[t].bounds.IntersectsBounds( absBounds ) ) {
 			return transports[t].entityNum;
@@ -4061,20 +4291,28 @@ route was allowed to end a cell short and arriving there picked up nothing.
 ================
 */
 int rvNavMesh::TransportAtFloor( const idVec3 &floor ) const {
+	if ( transports.Num() == 0 ) {
+		return -1;
+	}
+
 	idBounds standing = GetAgentBounds();
 	standing.TranslateSelf( floor );
+	if ( !allTransportsBounds.IntersectsBounds( standing ) ) {
+		return -1;
+	}
 
 	for ( int t = 0; t < transports.Num(); t++ ) {
-		if ( !transports[t].bounds.IntersectsBounds( standing ) ) {
+		const navTransport_t &transport = transports[t];
+		if ( !transport.bounds.IntersectsBounds( standing ) || !TransportIsLive( transport ) ) {
 			continue;
 		}
-		const idClipModel *clip = NavTravelVolumeClip( gameLocal.entities[transports[t].entityNum] );
+		const idClipModel *clip = NavTravelVolumeClip( gameLocal.entities[transport.entityNum] );
 		if ( clip && clip->GetCollisionModel() &&
 			 !collisionModelManager->Contents( floor, &navAgentTrace, mat3_identity, -1,
 											   clip->GetCollisionModel(), clip->GetOrigin(), clip->GetAxis() ) ) {
 			continue;
 		}
-		return transports[t].entityNum;
+		return transport.entityNum;
 	}
 	return -1;
 }
@@ -4090,6 +4328,10 @@ ground and the next frame of contact launches it.
 ================
 */
 int rvNavMesh::TransportOnMove( const idVec3 &from, const idVec3 &to, int ignoreEntityNum ) const {
+	if ( transports.Num() == 0 ) {
+		return -1;
+	}
+
 	const idBounds &agent = GetAgentBounds();
 	idBounds sweep;
 	sweep.Clear();
@@ -4097,10 +4339,14 @@ int rvNavMesh::TransportOnMove( const idVec3 &from, const idVec3 &to, int ignore
 	sweep.AddPoint( to );
 	sweep[0] += agent[0];
 	sweep[1] += agent[1];
+	if ( !allTransportsBounds.IntersectsBounds( sweep ) ) {
+		return -1;
+	}
 
 	for ( int t = 0; t < transports.Num(); t++ ) {
 		const navTransport_t &transport = transports[t];
-		if ( transport.entityNum == ignoreEntityNum || !transport.bounds.IntersectsBounds( sweep ) ) {
+		if ( transport.entityNum == ignoreEntityNum || !transport.bounds.IntersectsBounds( sweep ) ||
+			 !TransportIsLive( transport ) ) {
 			continue;
 		}
 		const idClipModel *clip = NavTravelVolumeClip( gameLocal.entities[transport.entityNum] );
@@ -4208,58 +4454,51 @@ is only ever used to say no.
 ================
 */
 void rvNavMesh::BuildAreas( void ) {
-	idList<int>	stack;
-	int			i;
+	const int numNodes = nodes.Num();
+	numAreas = 0;
+	if ( numNodes <= 0 ) {
+		return;
+	}
 
-	// Reverse adjacency, so an undirected walk can follow one way links back.
-	idList<int> reverseHead;
-	idList<int> reverseNext;
-	idList<int> reverseNode;
+	// Single-pass Union-Find with path halving: computes undirected connected
+	// components directly from the forward links without allocating a reverse
+	// adjacency list.
+	idList<int> parent;
+	parent.SetNum( numNodes, false );
+	for ( int i = 0; i < numNodes; i++ ) {
+		parent[i] = i;
+	}
 
-	reverseHead.AssureSize( nodes.Num(), -1 );
-	reverseNext.SetGranularity( 4096 );
-	reverseNode.SetGranularity( 4096 );
+	const auto findRoot = [&]( int x ) -> int {
+		while ( parent[x] != x ) {
+			parent[x] = parent[parent[x]];
+			x = parent[x];
+		}
+		return x;
+	};
 
-	for ( i = 0; i < nodes.Num(); i++ ) {
+	for ( int i = 0; i < numNodes; i++ ) {
 		for ( int l = nodes[i].firstLink; l != -1; l = links[l].next ) {
-			const int dest = links[l].node;
-			reverseNode.Append( i );
-			reverseNext.Append( reverseHead[dest] );
-			reverseHead[dest] = reverseNode.Num() - 1;
+			const int ra = findRoot( i );
+			const int rb = findRoot( links[l].node );
+			if ( ra != rb ) {
+				if ( ra < rb ) {
+					parent[rb] = ra;
+				} else {
+					parent[ra] = rb;
+				}
+			}
 		}
 	}
 
-	numAreas = 0;
-
-	for ( i = 0; i < nodes.Num(); i++ ) {
-		if ( nodes[i].area != -1 ) {
-			continue;
+	idList<int> areaId;
+	areaId.AssureSize( numNodes, -1 );
+	for ( int i = 0; i < numNodes; i++ ) {
+		const int root = findRoot( i );
+		if ( areaId[root] == -1 ) {
+			areaId[root] = numAreas++;
 		}
-
-		const int area = numAreas++;
-
-		stack.Clear();
-		stack.Append( i );
-		nodes[i].area = area;
-
-		while ( stack.Num() ) {
-			const int current = stack[stack.Num() - 1];
-			stack.SetNum( stack.Num() - 1, false );
-
-			for ( int l = nodes[current].firstLink; l != -1; l = links[l].next ) {
-				if ( nodes[links[l].node].area == -1 ) {
-					nodes[links[l].node].area = area;
-					stack.Append( links[l].node );
-				}
-			}
-
-			for ( int r = reverseHead[current]; r != -1; r = reverseNext[r] ) {
-				if ( nodes[reverseNode[r]].area == -1 ) {
-					nodes[reverseNode[r]].area = area;
-					stack.Append( reverseNode[r] );
-				}
-			}
-		}
+		nodes[i].area = areaId[root];
 	}
 }
 
@@ -4313,11 +4552,15 @@ bool rvNavMesh::Build( void ) {
 		return false;
 	}
 
+	nodes.Condense();
+	buildLandingSupported.AssureSize( nodes.Num(), 0 );
+
 	AddGapJumpLinks();
 	AddRampJumpLinks();
 	AddDoubleJumpLinks();
 	AddWaterExitLinks();
 	AddOffMeshLinks();
+	buildLandingSupported.Clear();
 	SealTransportVolumes();
 	CompactLinks();
 	BuildAreas();
@@ -4351,6 +4594,10 @@ bool rvNavMesh::Build( void ) {
 	rejectSerial = 0;
 
 	BuildLandmarks();
+	// BuildLandmarks runs full-map Dijkstra searches that can grow heap to tens
+	// of thousands of entries; reset to a compact runtime working buffer.
+	heap.Clear();
+	heap.Resize( 1024, 1024 );
 
 	entitySnaps.SetNum( MAX_GENTITIES, true );
 	for ( int i = 0; i < MAX_GENTITIES; i++ ) {
@@ -4543,8 +4790,12 @@ void rvNavMesh::BuildComponents( void ) {
 					continue;
 				}
 				assert( successor < c );
+				if ( row[successor >> 5] & ( 1u << ( successor & 31 ) ) ) {
+					continue;
+				}
 				const unsigned int *successorRow = &componentReach[successor * componentWords];
-				for ( int w = 0; w < componentWords; w++ ) {
+				const int maxWord = successor >> 5;
+				for ( int w = 0; w <= maxWord; w++ ) {
 					row[w] |= successorRow[w];
 				}
 			}
@@ -4860,6 +5111,12 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 	int			best		= -1;
 	float		bestDistSqr = maxRadius * maxRadius;
 
+	const float dxLo = Max( 0.0f, origin.x - ( gridOrigin.x + gx * cellSize ) );
+	const float dxHi = Max( 0.0f, cellSize - dxLo );
+	const float dyLo = Max( 0.0f, origin.y - ( gridOrigin.y + gy * cellSize ) );
+	const float dyHi = Max( 0.0f, cellSize - dyLo );
+	const float minEdgeDist = Min( Min( dxLo, dxHi ), Min( dyLo, dyHi ) );
+
 	// Walkability probes are budgeted.  bestDistSqr only tightens on a SUCCESS,
 	// so when nothing is walk-reachable the ring early-out below can never fire
 	// and every node inside maxRadius gets a WalkableLine - which is two box
@@ -4872,7 +5129,11 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 	int probesLeft = requireWalkable ? NAV_MAX_WALKABLE_PROBES : nodes.Num();
 
 	for ( int ring = 0; ring <= maxRings && probesLeft > 0; ring++ ) {
-		for ( int dy = -ring; dy <= ring; dy++ ) {
+		for ( int dy = -ring; dy <= ring && probesLeft > 0; dy++ ) {
+			const int cy = gy + dy;
+			if ( cy < minGY || cy > maxGY ) {
+				continue;
+			}
 			// Step across the shell of this ring rather than walking the whole
 			// square and skipping the interior: the interior was covered by the
 			// rings before it, and iterating it anyway turns an O(rings^2) job
@@ -4881,10 +5142,14 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 			const bool	edgeRow	= ( abs( dy ) == ring );
 			const int	step	= ( edgeRow || ring == 0 ) ? 1 : ( ring * 2 );
 
-			for ( int dx = -ring; dx <= ring; dx += step ) {
-				const int key = CellKey( gx + dx, gy + dy );
+			for ( int dx = -ring; dx <= ring && probesLeft > 0; dx += step ) {
+				const int cx = gx + dx;
+				if ( cx < minGX || cx > maxGX ) {
+					continue;
+				}
+				const int key = CellKey( cx, cy );
 				for ( int i = nodeHash.First( key ); i != -1; i = nodeHash.Next( i ) ) {
-					if ( nodes[i].gx != gx + dx || nodes[i].gy != gy + dy ) {
+					if ( nodes[i].gx != cx || nodes[i].gy != cy ) {
 						continue;
 					}
 
@@ -4908,7 +5173,7 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 							continue;
 						}
 						if ( probesLeft <= 0 ) {
-							continue;
+							break;
 						}
 						probesLeft--;
 
@@ -4923,8 +5188,12 @@ int rvNavMesh::FindNearestNode( const idVec3 &origin, float maxRadius, bool requ
 			}
 		}
 
-		// A hit one ring in cannot be beaten by anything two rings out.
-		if ( best != -1 && bestDistSqr <= ( ring * cellSize ) * ( ring * cellSize ) ) {
+		// Every node sits at its cell centre, so any node in ring + 1 is at
+		// least ring * cellSize + minEdgeDist + 0.5 * cellSize away horizontally.
+		// Subtract 1 unit of epsilon for float rounding; this lets ring 0
+		// early-out immediately instead of scanning all 8 neighbours.
+		const float nextRingMinDist = Max( 0.0f, ring * cellSize + minEdgeDist + 0.5f * cellSize - 1.0f );
+		if ( best != -1 && bestDistSqr <= nextRingMinDist * nextRingMinDist ) {
 			break;
 		}
 	}
@@ -5132,6 +5401,9 @@ int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const idList
 
 		for ( int l = nodes[current].firstLink; l != -1; l = links[l].next ) {
 			const int next = links[l].node;
+			if ( closedTag[next] == searchSerial ) {
+				continue;
+			}
 			const float tentative = gScore[current] + links[l].cost;
 			if ( tentative > maxCost ) {
 				continue;
@@ -5204,6 +5476,9 @@ float rvNavMesh::PathCost( int startNode, int goalNode, float maxCost ) const {
 
 		for ( int l = nodes[current].firstLink; l != -1; l = links[l].next ) {
 			const int next = links[l].node;
+			if ( closedTag[next] == searchSerial ) {
+				continue;
+			}
 			const float tentative = gScore[current] + links[l].cost;
 			if ( openTag[next] == searchSerial && tentative >= gScore[next] ) {
 				continue;
@@ -5211,7 +5486,11 @@ float rvNavMesh::PathCost( int startNode, int goalNode, float maxCost ) const {
 
 			const float h = ( openTag[next] == searchSerial ) ?
 				fScore[next] - gScore[next] : Heuristic( next, goalNode );
-			if ( h >= NAV_UNREACHED || tentative + h > maxCost ) {
+			if ( h >= NAV_UNREACHED ) {
+				closedTag[next] = searchSerial;
+				continue;
+			}
+			if ( tentative + h > maxCost ) {
 				continue;
 			}
 
@@ -5262,7 +5541,7 @@ candidate was priced cost more than the searches it replaced.
 void rvNavMesh::RankedSettle( int startNode, float maxCost, float startLeg, const navFieldTarget_t *targets,
 							  const int *remaining, int numRemaining, bool ranked, int keepBest,
 							  float *best, int &numBest, idList<int> &pricedNode, idList<float> &pricedCost ) const {
-	static idList<bool> done;
+	idList<unsigned char> &done = fieldDone;
 
 	BeginSearch();
 	heap.SetNum( 0, false );
@@ -5273,7 +5552,7 @@ void rvNavMesh::RankedSettle( int startNode, float maxCost, float startLeg, cons
 	float lightestExtra = idMath::INFINITY;
 	for ( int r = 0; r < numRemaining; r++ ) {
 		const navFieldTarget_t &target = targets[remaining[r]];
-		done[r] = false;
+		done[r] = 0;
 		fieldTargetTag[target.node] = searchSerial;
 		unpriced++;
 		heaviest = Max( heaviest, target.weight );
@@ -5302,11 +5581,13 @@ void rvNavMesh::RankedSettle( int startNode, float maxCost, float startLeg, cons
 				if ( done[r] || target.node != current ) {
 					continue;
 				}
-				done[r] = true;
+				done[r] = 1;
 				unpriced--;
-				pricedHere = true;
-				pricedNode.Append( current );
-				pricedCost.Append( gScore[current] );
+				if ( !pricedHere ) {
+					pricedHere = true;
+					pricedNode.Append( current );
+					pricedCost.Append( gScore[current] );
+				}
 				NavInsertBest( best, numBest, keepBest, Min( target.minWeight, target.weight ) /
 					Max( 1.0f, gScore[current] + startLeg + Max( 0.0f, target.extra ) ) );
 			}
@@ -5331,6 +5612,9 @@ void rvNavMesh::RankedSettle( int startNode, float maxCost, float startLeg, cons
 
 		for ( int l = nodes[current].firstLink; l != -1; l = links[l].next ) {
 			const int next = links[l].node;
+			if ( closedTag[next] == searchSerial ) {
+				continue;
+			}
 			const float tentative = gScore[current] + links[l].cost;
 			if ( tentative > maxCost ) {
 				continue;
@@ -5369,11 +5653,10 @@ field instead, so a decision never costs much more than a field would have.
 int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const navFieldTarget_t *targets,
 							   int numTargets, int keepBest ) const {
 	static const int NAV_FIELD_MAX_KEEP = 8;
-	// Search scratch reused across calls: routing is single threaded.
-	static idList<int> order;
-	static idList<float> bound;
-	static idList<int> pricedNode;
-	static idList<float> pricedCost;
+	idList<int> &order = fieldOrder;
+	idList<float> &bound = fieldBound;
+	idList<int> &pricedNode = fieldPricedNode;
+	idList<float> &pricedCost = fieldPricedCostScratch;
 
 	fieldSerial = 0;
 
@@ -5397,9 +5680,6 @@ int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const navFie
 		if ( node < 0 || node >= nodes.Num() ) {
 			continue;		// nothing to price
 		}
-		if ( targets[i].weight <= 0.0f ) {
-			ranked = false;
-		}
 
 		// A target the SCC closure or landmarks prove unreachable, or out of
 		// range, stays unpriced without a search.
@@ -5409,6 +5689,9 @@ int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const navFie
 		const float lower = ( node == startNode ) ? 0.0f : Heuristic( startNode, node );
 		if ( lower >= NAV_UNREACHED || lower > maxCost ) {
 			continue;
+		}
+		if ( targets[i].weight <= 0.0f ) {
+			ranked = false;
 		}
 		bound[i] = ( targets[i].weight > 0.0f ) ?
 			targets[i].weight / Max( 1.0f, lower + startLeg + Max( 0.0f, targets[i].extra ) ) : idMath::INFINITY;
@@ -5443,14 +5726,37 @@ int rvNavMesh::BuildCostField( const idVec3 &origin, float maxCost, const navFie
 		}
 		if ( cost < 0.0f ) {
 			if ( spent > budget ) {
-				// Everything still in the running, priced and ranked by one field.
-				static idList<int> rest;
+				// Everything still in the running that is not already priced,
+				// settled in one bounded field; score any already-priced entries
+				// from the cached table first so they tighten the stop bound.
+				idList<int> &rest = fieldRest;
 				rest.SetNum( 0, false );
 				for ( int r = k; r < order.Num(); r++ ) {
-					rest.Append( order[r] );
+					const int ri = order[r];
+					if ( ranked && numBest >= keepBest && best[keepBest - 1] >= bound[ri] ) {
+						break;
+					}
+					const int rNode = targets[ri].node;
+					float knownCost = -1.0f;
+					for ( int p = 0; p < pricedNode.Num(); p++ ) {
+						if ( pricedNode[p] == rNode ) {
+							knownCost = pricedCost[p];
+							break;
+						}
+					}
+					if ( knownCost >= 0.0f ) {
+						if ( knownCost < NAV_UNREACHED ) {
+							NavInsertBest( best, numBest, keepBest, Min( targets[ri].minWeight, targets[ri].weight ) /
+								Max( 1.0f, knownCost + startLeg + Max( 0.0f, targets[ri].extra ) ) );
+						}
+						continue;
+					}
+					rest.Append( ri );
 				}
-				RankedSettle( startNode, maxCost, startLeg, targets, rest.Ptr(), rest.Num(), ranked, keepBest,
-							  best, numBest, pricedNode, pricedCost );
+				if ( rest.Num() > 0 ) {
+					RankedSettle( startNode, maxCost, startLeg, targets, rest.Ptr(), rest.Num(), ranked, keepBest,
+								  best, numBest, pricedNode, pricedCost );
+				}
 				break;
 			}
 			const int expandedBefore = stats.fieldNodes;
@@ -5826,7 +6132,8 @@ bool rvNavMesh::DynamicSolidNear( const idBounds &bounds ) const {
 		idEntity *ent = gameLocal.entities[number];
 		if ( !ent || gameLocal.spawnIds[number] != dynamicSolidSpawnIds[i] ||
 			 ent->IsHidden() || !ent->GetPhysics() ||
-			 !( ent->GetPhysics()->GetContents() & NAV_CLIP_MASK ) ) {
+			 !( ent->GetPhysics()->GetContents() & NAV_CLIP_MASK ) ||
+			 NavDoorIsWalkActivated( ent ) ) {
 			continue;
 		}
 		if ( ent->GetPhysics()->GetAbsBounds().IntersectsBounds( bounds ) ) {
@@ -6169,14 +6476,27 @@ void rvNavMesh::StringPull( const idList<int> &nodePath, const idVec3 &goal, rvN
 			continue;
 		}
 
-		// Walk forward while the shortcut still holds.  Stopping at the first
-		// failure keeps this to a handful of traces per corner.
+		// Probe the full lookahead first: on straight corridors this replaces
+		// up to 7 linear WalkableLeg calls with a single trace.  If blocked,
+		// binary-search the furthest clear corner instead of stepping one by one.
 		int furthest = i + 1;
-		for ( int j = i + 2; j <= limit; j++ ) {
-			if ( !WalkableLeg( nodes[nodePath[i]].origin, nodes[nodePath[j]].origin ) ) {
-				break;
+		if ( i + 2 <= limit ) {
+			int j = limit;
+			if ( WalkableLeg( nodes[nodePath[i]].origin, nodes[nodePath[j]].origin ) ) {
+				furthest = limit;
+			} else {
+				int lo = i + 1;
+				int hi = limit;
+				while ( lo + 1 < hi ) {
+					j = ( lo + hi ) >> 1;
+					if ( WalkableLeg( nodes[nodePath[i]].origin, nodes[nodePath[j]].origin ) ) {
+						lo = j;
+					} else {
+						hi = j;
+					}
+				}
+				furthest = lo;
 			}
-			furthest = j;
 		}
 
 		path.Append( nodes[nodePath[furthest]].origin, LinkTravelType( nodePath[furthest - 1], nodePath[furthest] ) );
@@ -6191,7 +6511,7 @@ void rvNavMesh::StringPull( const idList<int> &nodePath, const idVec3 &goal, rvN
 		? path[path.Num() - 1].origin
 		: nodes[nodePath[0]].origin;
 
-	if ( WalkableLeg( lastOrigin, goal ) ) {
+	if ( ( lastOrigin - goal ).LengthSqr() > 1.0f && WalkableLeg( lastOrigin, goal ) ) {
 		path.Append( goal, NAVTRAVEL_WALK );
 	}
 }
@@ -6259,25 +6579,22 @@ rvNavMesh::HeapPush
 ================
 */
 void rvNavMesh::HeapPush( int node, float key ) const {
-	navHeapEntry_t entry;
-
-	entry.node	= node;
-	entry.key	= key;
-
-	int child = heap.Append( entry );
+	// Alloc grows by the list granularity; SetNum( n + 1 ) past capacity would
+	// reallocate to the exact size on every push of a large search.
+	int child = heap.Num();
+	heap.Alloc();
 
 	while ( child > 0 ) {
 		const int parent = ( child - 1 ) >> 1;
-
-		if ( heap[parent].key <= heap[child].key ) {
+		if ( heap[parent].key <= key ) {
 			break;
 		}
-
-		const navHeapEntry_t swap = heap[parent];
-		heap[parent] = heap[child];
-		heap[child]  = swap;
+		heap[child] = heap[parent];
 		child = parent;
 	}
+
+	heap[child].node = node;
+	heap[child].key  = key;
 }
 
 /*
@@ -6287,30 +6604,26 @@ rvNavMesh::HeapPop
 */
 int rvNavMesh::HeapPop( void ) const {
 	const int top = heap[0].node;
+	const int lastIdx = heap.Num() - 1;
+	const navHeapEntry_t moved = heap[lastIdx];
+	heap.SetNum( lastIdx, false );
 
-	heap[0] = heap[heap.Num() - 1];
-	heap.SetNum( heap.Num() - 1, false );
-
-	int parent = 0;
-	while ( true ) {
-		const int left  = parent * 2 + 1;
-		const int right = left + 1;
-		int		  best  = parent;
-
-		if ( left < heap.Num() && heap[left].key < heap[best].key ) {
-			best = left;
+	if ( lastIdx > 0 ) {
+		int parent = 0;
+		const int half = lastIdx >> 1;
+		while ( parent < half ) {
+			int best = ( parent << 1 ) + 1;
+			const int right = best + 1;
+			if ( right < lastIdx && heap[right].key < heap[best].key ) {
+				best = right;
+			}
+			if ( moved.key <= heap[best].key ) {
+				break;
+			}
+			heap[parent] = heap[best];
+			parent = best;
 		}
-		if ( right < heap.Num() && heap[right].key < heap[best].key ) {
-			best = right;
-		}
-		if ( best == parent ) {
-			break;
-		}
-
-		const navHeapEntry_t swap = heap[parent];
-		heap[parent] = heap[best];
-		heap[best]   = swap;
-		parent = best;
+		heap[parent] = moved;
 	}
 
 	return top;
@@ -6423,21 +6736,34 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 		// to this node through individually walkable legs, so use the node as a
 		// real corner when the direct shortcut is blocked.  Recheck the outbound
 		// direction because WalkableLine's floor sampling is directional.
+		idVec3 finalGoal = routeGoal;
 		if ( !WalkableLine( routeStart, routeGoal ) ) {
 			const idVec3 &via = nodes[startNode].origin;
-			if ( !WalkableLine( routeStart, via ) || !WalkableLine( via, routeGoal ) ) {
+			if ( !WalkableLine( routeStart, via ) ) {
 				return false;
+			}
+			if ( !WalkableLine( via, routeGoal ) ) {
+				idVec3 touch;
+				if ( TransportAtFloor( routeGoal ) >= 0 ) {
+					finalGoal = via;
+				} else if ( WalkableLine( routeGoal, via ) ) {
+					finalGoal = routeGoal;
+				} else if ( LegTouchesGoal( via, routeGoal, touch ) ) {
+					finalGoal = touch;
+				} else {
+					return false;
+				}
 			}
 
 			if ( ( via - routeStart ).LengthSqr() > 1.0f &&
-				 ( via - routeGoal ).LengthSqr() > 1.0f ) {
+				 ( via - finalGoal ).LengthSqr() > 1.0f ) {
 				path.Append( via, NAVTRAVEL_WALK );
 			}
 		}
 
 		if ( path.Num() == 0 ||
-			 ( path[path.Num() - 1].origin - routeGoal ).LengthSqr() > 1.0f ) {
-			path.Append( routeGoal, NAVTRAVEL_WALK );
+			 ( path[path.Num() - 1].origin - finalGoal ).LengthSqr() > 1.0f ) {
+			path.Append( finalGoal, NAVTRAVEL_WALK );
 		}
 
 		const float exactCost = path.LengthFrom( start );
@@ -6449,13 +6775,14 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 	// One stamp per excluded link, rather than a list scanned for every edge
 	// relaxed by every repair pass: a wide blocker rejects a link a pass, and
 	// a failed flood relaxes every edge of the graph against the whole list.
-	rejectSerial++;
-	if ( rejectSerial <= 0 || linkRejectTag.Num() != links.Num() ) {
+	if ( rejectSerial >= 0x7ffffffe || linkRejectTag.Num() != links.Num() ) {
 		rejectSerial = 1;
 		linkRejectTag.SetNum( links.Num() );
 		for ( int i = 0; i < links.Num(); i++ ) {
 			linkRejectTag[i] = 0;
 		}
+	} else {
+		rejectSerial++;
 	}
 
 	const float startHeuristic = Heuristic( startNode, goalNode );
@@ -6512,13 +6839,26 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 					continue;
 				}
 
-				// For a low-health bot, reject lethal drop/jump/pad edges during
-				// A* expansion (cached in linkRejectTag) instead of discovering
-				// them one cell at a time across wide ledges and exhausting
-				// NAV_MAX_ROUTE_REPAIRS.  Removing edges preserves admissibility.
+				// A node first seen this search gets its bound computed once;
+				// a cheaper path to an open node reuses it.  Check reachability
+				// before LandingSurvivable so dead-end nodes skip collision traces
+				// and stay closed for the rest of this search.
+				const float h = ( openTag[next] == searchSerial ) ?
+					fScore[next] - gScore[next] : Heuristic( next, goalNode );
+				if ( h >= NAV_UNREACHED ) {
+					closedTag[next] = searchSerial;
+					continue;	// proven unable to lead to the goal
+				}
+
+				// For a low-health bot, reject lethal drop/jump/ramp/double/pad
+				// edges during A* expansion (cached in linkRejectTag) instead of
+				// discovering them one cell at a time across wide ledges and
+				// exhausting NAV_MAX_ROUTE_REPAIRS.  Removing edges preserves admissibility.
 				if ( checkImpact &&
 					 ( links[l].travelType == NAVTRAVEL_DROP ||
 					   links[l].travelType == NAVTRAVEL_JUMP ||
+					   links[l].travelType == NAVTRAVEL_RAMPJUMP ||
+					   links[l].travelType == NAVTRAVEL_DOUBLEJUMP ||
 					   links[l].travelType == NAVTRAVEL_JUMPPAD ) ) {
 					navCorner_t edgeLanding;
 					edgeLanding.origin = nodes[next].origin;
@@ -6528,14 +6868,6 @@ bool rvNavMesh::FindPathInternal( const idVec3 &start, const idVec3 &goal, rvNav
 						linkRejectTag[l] = rejectSerial;
 						continue;
 					}
-				}
-
-				// A node first seen this search gets its bound computed once;
-				// a cheaper path to an open node reuses it.
-				const float h = ( openTag[next] == searchSerial ) ?
-					fScore[next] - gScore[next] : Heuristic( next, goalNode );
-				if ( h >= NAV_UNREACHED ) {
-					continue;	// proven unable to lead to the goal
 				}
 
 				openTag[next]	= searchSerial;
@@ -6838,28 +7170,45 @@ void rvNavMesh::DebugDraw( const idVec3 &viewOrigin, float radius ) const {
 
 	const float	radiusSqr	= radius * radius;
 	int			budget		= NAV_DEBUG_MAX_LINES;
+	if ( nodes.Num() == 0 || minGX > maxGX || minGY > maxGY ) {
+		return;
+	}
 
-	for ( int i = 0; i < nodes.Num() && budget > 0; i++ ) {
-		if ( ( nodes[i].origin - viewOrigin ).LengthSqr() > radiusSqr ) {
-			continue;
-		}
+	int minX, minY, maxX, maxY;
+	CellCoords( viewOrigin - idVec3( radius, radius, 0.0f ), minX, minY );
+	CellCoords( viewOrigin + idVec3( radius, radius, 0.0f ), maxX, maxY );
+	minX = Max( minX, minGX );
+	maxX = Min( maxX, maxGX );
+	minY = Max( minY, minGY );
+	maxY = Min( maxY, maxGY );
 
-		gameRenderWorld->DebugLine( colorBlue, nodes[i].origin, nodes[i].origin + idVec3( 0.0f, 0.0f, 8.0f ), 0 );
-		budget--;
+	for ( int gy = minY; gy <= maxY && budget > 0; gy++ ) {
+		for ( int gx = minX; gx <= maxX && budget > 0; gx++ ) {
+			const int key = CellKey( gx, gy );
+			for ( int i = nodeHash.First( key ); i != -1 && budget > 0; i = nodeHash.Next( i ) ) {
+				if ( nodes[i].gx != gx || nodes[i].gy != gy ||
+					 ( nodes[i].origin - viewOrigin ).LengthSqr() > radiusSqr ) {
+					continue;
+				}
 
-		for ( int l = nodes[i].firstLink; l != -1 && budget > 0; l = links[l].next ) {
-			const int type = idMath::ClampInt( 0, NAVTRAVEL_NUM - 1, links[l].travelType );
+				gameRenderWorld->DebugLine( colorBlue, nodes[i].origin, nodes[i].origin + idVec3( 0.0f, 0.0f, 8.0f ), 0 );
+				budget--;
 
-			// One direction only; the reverse link would draw the same segment.
-			if ( links[l].node < i && links[l].travelType == NAVTRAVEL_WALK ) {
-				continue;
+				for ( int l = nodes[i].firstLink; l != -1 && budget > 0; l = links[l].next ) {
+					const int type = idMath::ClampInt( 0, NAVTRAVEL_NUM - 1, links[l].travelType );
+
+					// One direction only; the reverse link would draw the same segment.
+					if ( links[l].node < i && links[l].travelType == NAVTRAVEL_WALK ) {
+						continue;
+					}
+
+					gameRenderWorld->DebugLine( *travelColors[type],
+												nodes[i].origin + idVec3( 0.0f, 0.0f, 4.0f ),
+												nodes[links[l].node].origin + idVec3( 0.0f, 0.0f, 4.0f ),
+												0 );
+					budget--;
+				}
 			}
-
-			gameRenderWorld->DebugLine( *travelColors[type],
-										nodes[i].origin + idVec3( 0.0f, 0.0f, 4.0f ),
-										nodes[links[l].node].origin + idVec3( 0.0f, 0.0f, 4.0f ),
-										0 );
-			budget--;
 		}
 	}
 }

@@ -312,8 +312,10 @@ def validate_penetrating_hitscan() -> None:
     game = read("src/game/Game_local.cpp")
     for token in (
         'penetrate = hitscanDict.GetFloat( "penetrate" );',
-        "if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f ) {",
-        "additionalIgnore = ent;",
+        # HitScan caps pass-throughs at maxPenetrations (16); the bot mirror
+        # walks up to MAX_CLIENTS passes, which only errs toward holding fire.
+        "if ( ent->IsType ( idActor::GetClassType() ) && penetrate > 0.0f && penetrations < maxPenetrations ) {",
+        "additionalIgnore = actualHitEnt ? actualHitEnt : ent;",
     ):
         require(game, token, "idGameLocal::HitScan pass-through the bot mirrors")
 

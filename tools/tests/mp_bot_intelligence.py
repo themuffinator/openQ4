@@ -539,17 +539,25 @@ def validate_weapons_aim_and_fire(bot: str, combat: str) -> None:
         "rvBot::UpdateWeapon score-margin hysteresis",
     )
 
-    projectile_gravity = function_body(
-        bot, "idVec3 rvBot::ProjectileGravity", "rvBot::ProjectileGravity"
+    weapon_proj_data = function_body(
+        bot, "const rvBot::botWeaponProjCache_t &rvBot::WeaponProjData", "rvBot::WeaponProjData"
     )
     require_all(
-        projectile_gravity,
+        weapon_proj_data,
         (
             'GetString( "def_projectile"',
             "gameLocal.FindEntityDefDict(",
             "idProjectile::GetGravity( dict )",
         ),
-        "rvBot::ProjectileGravity live projectile definition",
+        "rvBot::WeaponProjData live projectile definition",
+    )
+    projectile_gravity = function_body(
+        bot, "idVec3 rvBot::ProjectileGravity", "rvBot::ProjectileGravity"
+    )
+    require(
+        projectile_gravity,
+        "WeaponProjData( self )",
+        "rvBot::ProjectileGravity cached projectile definition",
     )
 
     update_aim = function_body(bot, "void rvBot::UpdateAim", "rvBot::UpdateAim")
@@ -629,7 +637,7 @@ def validate_weapons_aim_and_fire(bot: str, combat: str) -> None:
             "const bool singleShot",
             "gameLocal.time < nextSingleShotTime",
             "self->weapon->IsReady()",
-            "BotWeaponSplashRadius( self )",
+            "WeaponSplashRadius( self )",
             # The safety proof runs down the vector the weapon actually fires
             # along - the view axis, which is what rvWeapon takes its muzzle
             # axis from - and not toward aimPoint.  The cone gate above lets

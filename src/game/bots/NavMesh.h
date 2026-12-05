@@ -450,7 +450,9 @@ private:
 	// whoever touches it, and where it can put them down.
 	typedef struct navTransport_s {
 		idBounds				bounds;
+		idBounds				grownDipBounds;	// volume expanded by agent hull + NAV_SMOOTH_MAX_DIP
 		int						entityNum;
+		int						spawnId;
 		int						travelType;
 		int						destinations[NAV_MAX_TRANSPORT_LANDINGS];	// landing nodes
 		float					costs[NAV_MAX_TRANSPORT_LANDINGS];			// and what reaching each costs
@@ -553,9 +555,19 @@ private:
 	idList<navLink_t>		links;
 	idHashIndex				nodeHash;
 	idList<navHazard_t>		hazards;
+	idBounds				allHazardsBounds;
+	idBounds				lethalHazardsBounds;
 	bool					lethalLiquidSeen;	// flood fill refused lava or slime somewhere
 	idList<navTransport_t>	transports;
+	idBounds				allTransportsBounds;
+	idBounds				allTransportsDipBounds;
 	int						transportNodes;		// nodes sealed to their transport
+
+	bool					TransportIsLive( const navTransport_t &transport ) const;
+	// Build-time per-node cache of NavLandingSupported (0 = unknown, 1 = no, 2 = yes).
+	// Cleared at the end of Build() so it consumes zero runtime memory.
+	mutable idList<unsigned char>	buildLandingSupported;
+	bool					CachedLandingSupported( int nodeIndex ) const;
 
 	// Solids that can move after the build - movers, doors, plats, rotators and
 	// loose physics objects - by entity number and spawn id.  Route validation
@@ -568,6 +580,10 @@ private:
 
 	idVec3					gridOrigin;
 	float					cellSize;
+	int						minGX;
+	int						maxGX;
+	int						minGY;
+	int						maxGY;
 	int						numAreas;
 
 	// Strongly connected components and their condensation's transitive
@@ -624,6 +640,12 @@ private:
 	mutable bool			fieldPriced;	// the live field is the ranked form's priced table
 	mutable idList<int>		fieldPricedTag;	// fieldSerial marks a node that table priced
 	mutable idList<float>	fieldPricedCost;
+	mutable idList<int>		fieldOrder;
+	mutable idList<float>	fieldBound;
+	mutable idList<int>		fieldPricedNode;
+	mutable idList<float>	fieldPricedCostScratch;
+	mutable idList<int>		fieldRest;
+	mutable idList<unsigned char>	fieldDone;
 	mutable idList<int>		scratchNodePath;// reused A* unwind buffer to avoid per-search allocations
 
 	mutable idList<navEntitySnap_t>	entitySnaps;	// indexed by entity number

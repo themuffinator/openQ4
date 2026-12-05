@@ -900,6 +900,36 @@ bool rvBotCharacter::ParseChatBlock( idLexer &lexer, const char *sourceName ) {
 			continue;
 		}
 
+		// Validate $ tokens at parse time so typos like "$wepon" are caught immediately.
+		bool badEventToken = false;
+		for ( int pos = 0; pos < token.Length(); pos++ ) {
+			if ( token[pos] != '$' || pos + 1 >= token.Length() ) {
+				continue;
+			}
+			int end = pos + 1;
+			while ( end < token.Length() &&
+					( idStr::CharIsAlpha( (byte)token[end] ) ||
+					  idStr::CharIsNumeric( (byte)token[end] ) ||
+					  token[end] == '_' ) ) {
+				end++;
+			}
+			if ( end == pos + 1 ) {
+				continue;
+			}
+			const idStr word = token.Mid( pos, end - pos );
+			if ( word.Icmp( "$self" ) != 0 && word.Icmp( "$other" ) != 0 &&
+				 word.Icmp( "$weapon" ) != 0 && word.Icmp( "$map" ) != 0 && word.Icmp( "$item" ) != 0 ) {
+				gameLocal.Warning( "bot file '%s' line %d: character '%s' chat %s line uses unknown token '%s'",
+								   sourceName, lexer.GetLineNum(), name.c_str(), rvBotCharacterManager::ChatEventName( event ), word.c_str() );
+				badEventToken = true;
+				break;
+			}
+			pos = end - 1;
+		}
+		if ( badEventToken ) {
+			continue;
+		}
+
 		chat[event].Append( token );
 	}
 
@@ -941,7 +971,7 @@ static bool BotReplyLineTokensValid( const idStr &line, idStr &badToken ) {
 
 		const idStr token = line.Mid( i, end - i );
 
-		if ( token != "$self" && token != "$other" && token != "$map" ) {
+		if ( token.Icmp( "$self" ) != 0 && token.Icmp( "$other" ) != 0 && token.Icmp( "$map" ) != 0 ) {
 			badToken = token;
 			return false;
 		}
@@ -1683,21 +1713,32 @@ void rvBotCharacterManager::ResolveInheritance( void ) {
 		}
 	}
 
-	// Now that every link exists, walk each chain and cut any that loops or
-	// simply runs too deep to be anything but a mistake.
+	// Now that every link exists, walk each chain and cut any that loops
+	// (including a lasso A -> B -> C -> B) or runs too deep to be anything
+	// other than a mistake.
 	for ( i = 0; i < styles.Num(); i++ ) {
-		const rvBotStyle *walk	= styles[i]->parent;
-		int				 depth	= 0;
+		const rvBotStyle *visited[BOT_MAX_INHERIT_DEPTH + 1];
+		int visitedCount = 0;
+		visited[visitedCount++] = styles[i];
+		const rvBotStyle *walk = styles[i]->parent;
+		bool broken = false;
 
-		while ( walk && depth < BOT_MAX_INHERIT_DEPTH ) {
-			if ( walk == styles[i] ) {
+		while ( walk ) {
+			for ( int v = 0; v < visitedCount; v++ ) {
+				if ( walk == visited[v] ) {
+					broken = true;
+					break;
+				}
+			}
+			if ( broken || visitedCount > BOT_MAX_INHERIT_DEPTH ) {
+				broken = true;
 				break;
 			}
+			visited[visitedCount++] = walk;
 			walk = walk->parent;
-			depth++;
 		}
 
-		if ( walk ) {
+		if ( broken ) {
 			gameLocal.Warning( "bot style '%s' in '%s' has a circular or over-deep inherit chain, its parent was dropped", styles[i]->GetName(), styles[i]->GetFileName() );
 			styles[i]->parent = NULL;
 		}
@@ -2165,16 +2206,17 @@ have mangled.
 */
 struct botChatTokenBinding_t {
 	const char *	token;
+	int				tokenLen;
 	const idStr *	value;
 };
 
 static int BotChatTokenTable( const botChatTokens_t &tokens, botChatTokenBinding_t *out, int maxOut ) {
 	const botChatTokenBinding_t table[] = {
-		{ "$self",		&tokens.self	},
-		{ "$other",		&tokens.other	},
-		{ "$weapon",	&tokens.weapon	},
-		{ "$map",		&tokens.map		},
-		{ "$item",		&tokens.item	},
+		{ "$self",		5,	&tokens.self	},
+		{ "$other",		6,	&tokens.other	},
+		{ "$weapon",	7,	&tokens.weapon	},
+		{ "$map",		4,	&tokens.map		},
+		{ "$item",		5,	&tokens.item	},
 	};
 
 	const int count = Min( (int)( sizeof( table ) / sizeof( table[0] ) ), maxOut );
@@ -2221,7 +2263,7 @@ static bool BotChatLineIsUsable( const idStr &line, const botChatTokens_t &token
 		}
 		const int tokenLen = end - pos;
 		for ( int i = 0; i < count; i++ ) {
-			if ( (int)strlen( bindings[i].token ) == tokenLen &&
+			if ( bindings[i].tokenLen == tokenLen &&
 				 idStr::Icmpn( line.c_str() + pos, bindings[i].token, tokenLen ) == 0 ) {
 				if ( bindings[i].value->IsEmpty() ) {
 					return false;
@@ -2241,15 +2283,14 @@ BotSubstituteChatTokens
 
 Single-pass substitution over the original template so a player name containing
 "$map", "$weapon" or "$item" cannot trigger second-order expansion, and strip
-color/formatting escapes from untrusted player names so they cannot bleed into
-the rest of the bot's sentence.
+color/formatting escapes from substituted values (and leading '#' from untrusted
+player names) so they cannot bleed into or localize the bot's sentence.
 ================
 */
 static void BotSubstituteChatTokens( idStr &line, const botChatTokens_t &tokens ) {
 	botChatTokenBinding_t	bindings[8];
 	const int				count = BotChatTokenTable( tokens, bindings, 8 );
-	idStr					cleanOther = tokens.other;
-	cleanOther.RemoveEscapes( S_ESCAPE_ALL );
+	idStr					cleanValue;
 
 	idStr result;
 	result.CapLength( 0 );
@@ -2263,13 +2304,16 @@ static void BotSubstituteChatTokens( idStr &line, const botChatTokens_t &tokens 
 			const int tokenLen = end - pos;
 			bool matched = false;
 			for ( int i = 0; i < count; i++ ) {
-				if ( (int)strlen( bindings[i].token ) == tokenLen &&
+				if ( bindings[i].tokenLen == tokenLen &&
 					 idStr::Icmpn( line.c_str() + pos, bindings[i].token, tokenLen ) == 0 ) {
+					cleanValue = *bindings[i].value;
+					cleanValue.RemoveEscapes( S_ESCAPE_ALL );
 					if ( bindings[i].value == &tokens.other ) {
-						result.Append( cleanOther );
-					} else {
-						result.Append( *bindings[i].value );
+						while ( !cleanValue.IsEmpty() && cleanValue[0] == '#' ) {
+							cleanValue.StripLeadingOnce( "#" );
+						}
 					}
+					result.Append( cleanValue );
 					matched = true;
 					break;
 				}
@@ -2464,7 +2508,8 @@ bool rvBotCharacterManager::ReplyLine( const rvBotCharacter *character, const id
 	}
 
 	const botReplyRule_t &rule = character->replies[ruleIndex];
-	idList<int> usable;
+	int chosen = -1;
+	int seen = 0;
 	int usableLast = -1;
 
 	for ( int i = 0; i < rule.lines.Num(); i++ ) {
@@ -2475,18 +2520,21 @@ bool rvBotCharacterManager::ReplyLine( const rvBotCharacter *character, const id
 		if ( i == rule.lastLine ) {
 			usableLast = i;
 		} else {
-			usable.Append( i );
+			seen++;
+			if ( gameLocal.random.RandomInt( seen ) == 0 ) {
+				chosen = i;
+			}
 		}
 	}
 
-	if ( !usable.Num() ) {
+	if ( chosen == -1 ) {
 		if ( usableLast == -1 ) {
 			return false;
 		}
-		usable.Append( usableLast );
+		chosen = usableLast;
 	}
 
-	const int lineIndex = usable[gameLocal.random.RandomInt( usable.Num() )];
+	const int lineIndex = chosen;
 	rule.lastLine = lineIndex;
 	out = rule.lines[lineIndex];
 
@@ -2528,12 +2576,13 @@ bool rvBotCharacterManager::ChatLine( const rvBotCharacter *character, rvBotChat
 
 	const int last = character->lastChat[event];
 
-	// Gather the lines this event can actually fill in, preferring to leave out
-	// the one that came out last so two lines alternate instead of one of them
+	// Reservoir-sample the lines this event can actually fill in, preferring to
+	// leave out the one that came out last so two lines alternate instead of one
 	// repeating.  The last line is only reconsidered when it is the sole usable
 	// candidate, which beats going silent over a repeat.
-	idList<int>	usable;
-	int			usableLast = -1;
+	int chosen = -1;
+	int seen = 0;
+	int usableLast = -1;
 
 	for ( int i = 0; i < lines.Num(); i++ ) {
 		if ( !BotChatLineIsUsable( lines[i], tokens ) ) {
@@ -2545,18 +2594,20 @@ bool rvBotCharacterManager::ChatLine( const rvBotCharacter *character, rvBotChat
 			continue;
 		}
 
-		usable.Append( i );
+		seen++;
+		if ( gameLocal.random.RandomInt( seen ) == 0 ) {
+			chosen = i;
+		}
 	}
 
-	if ( !usable.Num() ) {
+	if ( chosen == -1 ) {
 		if ( usableLast == -1 ) {
 			return false;
 		}
-
-		usable.Append( usableLast );
+		chosen = usableLast;
 	}
 
-	const int index = usable[gameLocal.random.RandomInt( usable.Num() )];
+	const int index = chosen;
 
 	character->lastChat[event] = index;
 

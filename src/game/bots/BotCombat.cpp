@@ -44,10 +44,18 @@ static const float BOTCOMBAT_TEAM_KNOCK_MIN_SPEED	= 150.0f;
 // rejected before its definitions are read.
 static const float BOTCOMBAT_MAX_SPLASH_REACH		= 1024.0f;
 
+static int botCombatCacheGeneration = 1;
+
+void BotCombatResetCaches( void ) {
+	botCombatCacheGeneration++;
+}
+
 struct botCombatShotModel_t {
 	const idDict *projectileDef;
 	float		 speed;
 	idVec3		 gravity;
+	idVec3		 dirOffset;
+	idVec3		 startOffset;
 	idBounds	 bounds;
 	float		 boundsRadius;
 	int			 clipMask;
@@ -59,11 +67,16 @@ struct botCombatShotModel_t {
 	float		 teamKnockback;		// the splash's knockback_team, else knockback
 	float		 selfKnockback;		// ordinary or team-mode knockback, before self scaling
 	float		 selfPushScale;		// idPlayer::Damage's attackerPushScale
+	bool		 classicEnergy;		// splash uses Classic energy armor absorption
+	bool		 noArmor;			// splash bypasses armor
+	bool		 detonateOnWorld;	// false for bouncing ordnance (grenades, bounce HB)
 
 	botCombatShotModel_t() :
 		projectileDef( NULL ),
 		speed( 0.0f ),
 		gravity( vec3_zero ),
+		dirOffset( vec3_zero ),
+		startOffset( vec3_zero ),
 		bounds( idVec3( -BOTCOMBAT_MIN_PROJECTILE_EXTENT, -BOTCOMBAT_MIN_PROJECTILE_EXTENT, -BOTCOMBAT_MIN_PROJECTILE_EXTENT ),
 				idVec3( BOTCOMBAT_MIN_PROJECTILE_EXTENT, BOTCOMBAT_MIN_PROJECTILE_EXTENT, BOTCOMBAT_MIN_PROJECTILE_EXTENT ) ),
 		boundsRadius( BOTCOMBAT_MIN_PROJECTILE_EXTENT ),
@@ -75,7 +88,10 @@ struct botCombatShotModel_t {
 		power( 1.0f ),
 		teamKnockback( 0.0f ),
 		selfKnockback( 0.0f ),
-		selfPushScale( 2.0f ) {
+		selfPushScale( 2.0f ),
+		classicEnergy( false ),
+		noArmor( false ),
+		detonateOnWorld( true ) {
 	}
 };
 
@@ -176,36 +192,43 @@ static bool BotCombatCurrentShotModel( idPlayer *shooter, botCombatShotModel_t &
 		return false;
 	}
 
-	const idDict *projectileDef = gameLocal.FindEntityDefDict( projectileName, false );
-	if ( !projectileDef ) {
+	model.projectileDef = gameLocal.FindEntityDefDict( projectileName, false );
+	if ( !model.projectileDef ) {
 		return false;
 	}
 
 	struct cachedShotDef_t {
+		const rvWeapon *weapon;
 		const idDict *	def;
-		int				timeBucket;
+		int				generation;
 		bool			valid;
 		float			speed;
 		idVec3			gravity;
+		idVec3			dirOffset;
+		idVec3			startOffset;
 		idBounds		bounds;
 		float			boundsRadius;
 		int				clipMask;
 		float			splashRadius;
 		float			baseSplashDamage;
 		float			attackerScale;
-		float			knockback;
+		int				knockback;
 		float			teamKnockback;
 		float			selfPushScale;
 		float			baseDirectDamage;
+		bool			classicEnergy;
+		bool			noArmor;
+		bool			detonateOnWorld;
 	};
-	static const int SHOT_CACHE_SIZE = 16;
+	static const int SHOT_CACHE_SIZE = 32;
 	static cachedShotDef_t shotCache[ SHOT_CACHE_SIZE ];
 	static int shotCacheNext = 0;
-	const int timeBucket = gameLocal.time >> 10;
 
 	const cachedShotDef_t *cached = NULL;
 	for ( int i = 0; i < SHOT_CACHE_SIZE; ++i ) {
-		if ( shotCache[ i ].def == projectileDef && shotCache[ i ].timeBucket == timeBucket ) {
+		if ( shotCache[ i ].weapon == shooter->weapon &&
+			 shotCache[ i ].def == model.projectileDef &&
+			 shotCache[ i ].generation == botCombatCacheGeneration ) {
 			cached = &shotCache[ i ];
 			break;
 		}
@@ -214,34 +237,45 @@ static bool BotCombatCurrentShotModel( idPlayer *shooter, botCombatShotModel_t &
 	if ( cached == NULL ) {
 		cachedShotDef_t &slot = shotCache[ shotCacheNext ];
 		shotCacheNext = ( shotCacheNext + 1 ) & ( SHOT_CACHE_SIZE - 1 );
-		slot.def = projectileDef;
-		slot.timeBucket = timeBucket;
-		slot.speed = idProjectile::GetVelocity( projectileDef ).x;
+		slot.weapon = shooter->weapon;
+		slot.def = model.projectileDef;
+		slot.generation = botCombatCacheGeneration;
+		slot.speed = idProjectile::GetVelocity( model.projectileDef ).x;
 		slot.valid = ( slot.speed > idMath::FLOAT_EPSILON );
+		slot.dirOffset.Zero();
+		slot.startOffset.Zero();
 		slot.splashRadius = 0.0f;
 		slot.baseSplashDamage = 0.0f;
 		slot.attackerScale = 0.5f;
-		slot.knockback = 0.0f;
+		slot.knockback = 0;
 		slot.teamKnockback = 0.0f;
 		slot.selfPushScale = 2.0f;
 		slot.baseDirectDamage = 0.0f;
+		slot.classicEnergy = false;
+		slot.noArmor = false;
+		slot.detonateOnWorld = true;
 		if ( slot.valid ) {
-			slot.gravity		= idProjectile::GetGravity( projectileDef );
-			slot.bounds			= BotCombatProjectileBoundsFromDef( projectileDef );
+			slot.gravity		= idProjectile::GetGravity( model.projectileDef );
+			slot.bounds			= BotCombatProjectileBoundsFromDef( model.projectileDef );
 			slot.boundsRadius	= slot.bounds.GetRadius();
-			slot.clipMask		= BotCombatProjectileClipMask( projectileDef );
-			const char *splashName = projectileDef->GetString( "def_splash_damage", "" );
+			slot.clipMask		= BotCombatProjectileClipMask( model.projectileDef );
+			slot.detonateOnWorld = model.projectileDef->GetBool( "detonate_on_world", "1" );
+			shooter->weapon->spawnArgs.GetVector( "dirOffset", "0 0 0", slot.dirOffset );
+			shooter->weapon->spawnArgs.GetVector( "startOffset", "0 0 0", slot.startOffset );
+			const char *splashName = model.projectileDef->GetString( "def_splash_damage", "" );
 			const idDict *splash = splashName[0] ? gameLocal.FindEntityDefDict( splashName, false ) : NULL;
 			if ( splash ) {
 				slot.splashRadius		= Max( 0.0f, splash->GetFloat( "radius", "50" ) );
 				slot.baseSplashDamage	= Max( 0.0f, splash->GetFloat( "damage", "20" ) );
 				slot.attackerScale		= Max( 0.0f, splash->GetFloat( "attackerDamageScale", "0.5" ) );
-				const int kb			= splash->GetInt( "knockback", "0" );
-				slot.knockback			= (float)Max( 0, kb );
-				slot.teamKnockback		= (float)Max( 0, splash->GetInt( "knockback_team", va( "%d", kb ) ) );
+				const int knockback		= splash->GetInt( "knockback", "0" );
+				slot.knockback			= knockback;
+				slot.teamKnockback		= (float)Max( 0, splash->GetInt( "knockback_team", va( "%d", knockback ) ) );
 				slot.selfPushScale		= Max( 0.0f, splash->GetFloat( "attackerPushScale", "2" ) );
+				slot.classicEnergy		= splash->GetBool( "classic_energy", "0" );
+				slot.noArmor			= splash->GetBool( "noArmor", "0" );
 			}
-			const char *directName = projectileDef->GetString( "def_damage", "" );
+			const char *directName = model.projectileDef->GetString( "def_damage", "" );
 			const idDict *direct = directName[0] ? gameLocal.FindEntityDefDict( directName, false ) : NULL;
 			if ( direct ) {
 				slot.baseDirectDamage	= Max( 0.0f, direct->GetFloat( "damage", "0" ) );
@@ -258,21 +292,26 @@ static bool BotCombatCurrentShotModel( idPlayer *shooter, botCombatShotModel_t &
 	// powerups - quad, doubler, the team damage buy - and RadiusDamage applies
 	// that power to the shooter's own splash too.
 	const float power = Max( 1.0f, shooter->PowerUpModifier( PMOD_PROJECTILE_DAMAGE ) );
+	const int knockback = cached->knockback;
 
-	model.projectileDef	= projectileDef;
 	model.speed			= cached->speed;
 	model.gravity		= cached->gravity;
+	model.dirOffset		= cached->dirOffset;
+	model.startOffset	= cached->startOffset;
 	model.bounds		= cached->bounds;
 	model.boundsRadius	= cached->boundsRadius;
 	model.clipMask		= cached->clipMask;
-	model.power			= power;
+	model.power = power;
 	model.splashRadius	= cached->splashRadius;
 	model.splashDamage	= cached->baseSplashDamage * power;
 	model.attackerScale	= cached->attackerScale;
 	model.teamKnockback	= cached->teamKnockback;
-	model.selfKnockback	= gameLocal.PlayersShareSide() ? cached->teamKnockback : cached->knockback;
+	model.selfKnockback	= gameLocal.PlayersShareSide() ? model.teamKnockback : (float)Max( 0, knockback );
 	model.selfPushScale	= cached->selfPushScale;
 	model.directDamage	= cached->baseDirectDamage * power;
+	model.classicEnergy	= cached->classicEnergy;
+	model.noArmor		= cached->noArmor;
+	model.detonateOnWorld = cached->detonateOnWorld;
 	return true;
 }
 
@@ -419,13 +458,90 @@ clip model is not mistaken for their future position.
 */
 static bool BotCombatPredictedBoundsExposed( idPlayer *player, idEntity *splashIgnore,
 											  const idVec3 &impact, float impactTime ) {
-	if ( impactTime <= 0.05f ) {
-		idVec3 damagePoint;
-		return player->CanDamage( impact, damagePoint, splashIgnore );
+	// Deduplicate exposure traces within the same server tic: BotCombatLineOfFireIsSafe
+	// evaluates both splash damage and splash knockback throw against the exact same
+	// (player, splashIgnore, impact, impactTime) tuple.
+	struct exposureCacheEntry_t {
+		int			playerNum;
+		const idEntity *ignore;
+		idVec3		impact;
+		float		impactTime;
+		bool		exposed;
+	};
+	static const int EXPOSURE_CACHE_SIZE = 16;
+	static exposureCacheEntry_t exposureCache[ EXPOSURE_CACHE_SIZE ];
+	static int exposureCacheTime = -1;
+	static int exposureCacheGen = 0;
+	static int exposureCacheCount = 0;
+
+	if ( exposureCacheTime != gameLocal.time || exposureCacheGen != botCombatCacheGeneration ) {
+		exposureCacheTime = gameLocal.time;
+		exposureCacheGen = botCombatCacheGeneration;
+		exposureCacheCount = 0;
+	} else {
+		for ( int c = 0; c < exposureCacheCount; c++ ) {
+			const exposureCacheEntry_t &e = exposureCache[ c ];
+			if ( e.playerNum == player->entityNumber && e.ignore == splashIgnore &&
+				 idMath::Fabs( e.impactTime - impactTime ) <= 0.001f &&
+				 ( e.impact - impact ).LengthSqr() <= 0.01f ) {
+				return e.exposed;
+			}
+		}
 	}
 
-	idBounds predicted = player->GetPhysics()->GetAbsBounds() +
-		player->GetPhysics()->GetLinearVelocity() * impactTime;
+	bool exposed = false;
+	if ( impactTime <= 0.05f ) {
+		idVec3 damagePoint;
+		exposed = player->CanDamage( impact, damagePoint, splashIgnore );
+	} else {
+		idBounds predicted = player->GetPhysics()->GetAbsBounds() +
+			player->GetPhysics()->GetLinearVelocity() * impactTime;
+		const idVec3 middle = predicted.GetCenter();
+		const float insetX = Min( 15.0f, ( predicted[1].x - predicted[0].x ) * 0.35f );
+		const float insetY = Min( 15.0f, ( predicted[1].y - predicted[0].y ) * 0.35f );
+		const float insetZ = Min( 15.0f, ( predicted[1].z - predicted[0].z ) * 0.25f );
+		const idVec3 samples[] = {
+			middle,
+			middle + idVec3( insetX,  insetY, 0.0f ),
+			middle + idVec3( insetX, -insetY, 0.0f ),
+			middle + idVec3( -insetX, insetY, 0.0f ),
+			middle + idVec3( -insetX, -insetY, 0.0f ),
+			middle + idVec3( 0.0f, 0.0f, insetZ ),
+			middle - idVec3( 0.0f, 0.0f, insetZ )
+		};
+
+		for ( int i = 0; i < (int)( sizeof( samples ) / sizeof( samples[0] ) ); i++ ) {
+			trace_t trace;
+			gameLocal.TracePoint( player, trace, impact, samples[i], MASK_SOLID, splashIgnore );
+			if ( trace.fraction >= 1.0f || BotCombatTraceEntity( trace ) == player ) {
+				exposed = true;
+				break;
+			}
+		}
+	}
+
+	if ( exposureCacheCount < EXPOSURE_CACHE_SIZE ) {
+		exposureCacheEntry_t &e = exposureCache[ exposureCacheCount++ ];
+		e.playerNum = player->entityNumber;
+		e.ignore = splashIgnore;
+		e.impact = impact;
+		e.impactTime = impactTime;
+		e.exposed = exposed;
+	}
+	return exposed;
+}
+
+static bool BotCombatEntityBoundsExposed( idEntity *entity, idEntity *splashIgnore,
+										  const idVec3 &impact, float impactTime ) {
+	if ( !entity || !entity->GetPhysics() ) {
+		return false;
+	}
+	if ( impactTime <= 0.05f ) {
+		idVec3 damagePoint;
+		return entity->CanDamage( impact, damagePoint, splashIgnore );
+	}
+	idBounds predicted = entity->GetPhysics()->GetAbsBounds() +
+		entity->GetPhysics()->GetLinearVelocity() * impactTime;
 	const idVec3 middle = predicted.GetCenter();
 	const float insetX = Min( 15.0f, ( predicted[1].x - predicted[0].x ) * 0.35f );
 	const float insetY = Min( 15.0f, ( predicted[1].y - predicted[0].y ) * 0.35f );
@@ -433,21 +549,17 @@ static bool BotCombatPredictedBoundsExposed( idPlayer *player, idEntity *splashI
 	const idVec3 samples[] = {
 		middle,
 		middle + idVec3( insetX,  insetY, 0.0f ),
-		middle + idVec3( insetX, -insetY, 0.0f ),
-		middle + idVec3( -insetX, insetY, 0.0f ),
 		middle + idVec3( -insetX, -insetY, 0.0f ),
 		middle + idVec3( 0.0f, 0.0f, insetZ ),
 		middle - idVec3( 0.0f, 0.0f, insetZ )
 	};
-
 	for ( int i = 0; i < (int)( sizeof( samples ) / sizeof( samples[0] ) ); i++ ) {
 		trace_t trace;
-		gameLocal.TracePoint( player, trace, impact, samples[i], MASK_SOLID, splashIgnore );
-		if ( trace.fraction >= 1.0f || BotCombatTraceEntity( trace ) == player ) {
+		gameLocal.TracePoint( entity, trace, impact, samples[i], MASK_SOLID, splashIgnore );
+		if ( trace.fraction >= 1.0f || BotCombatTraceEntity( trace ) == entity ) {
 			return true;
 		}
 	}
-
 	return false;
 }
 
@@ -622,7 +734,8 @@ static bool BotCombatSplashThrowsTeamMate( idPlayer *shooter, idEntity *splashIg
 										   const idVec3 &impact, const botCombatShotModel_t &model,
 										   float impactTime ) {
 	if ( !shooter || !gameLocal.PlayersShareSide() || model.splashRadius <= 0.0f ||
-		 model.teamKnockback <= 0.0f || !navMesh.IsValid() ) {
+		 model.teamKnockback <= 0.0f || !navMesh.IsValid() ||
+		 g_knockback.GetFloat() * rvMPModifiers::KnockbackScale() <= 0.0f ) {
 		return false;
 	}
 
@@ -657,7 +770,7 @@ static bool BotCombatSplashThrowsTeamMate( idPlayer *shooter, idEntity *splashIg
 			continue;
 		}
 		const idVec3 kick = direction * ( g_knockback.GetFloat() * (float)knockback / 200.0f ) *
-			rvMPModifiers::KnockbackScale();
+			rvMPModifiers::KnockbackScale() * gameLocal.mpGame.HordeKnockbackScale( teamMate, shooter );
 		if ( kick.LengthSqr() < Square( BOTCOMBAT_TEAM_KNOCK_MIN_SPEED ) ) {
 			continue;
 		}
@@ -686,28 +799,71 @@ static bool BotCombatPenetratingShotHitsTeamMate( idPlayer *shooter, const idVec
 	if ( !shooter || !shooter->weapon || !gameLocal.PlayersShareSide() ) {
 		return false;
 	}
-	const char *hitscanName = shooter->weapon->spawnArgs.GetString( "def_hitscan", "" );
-	const idDict *hitscan = hitscanName[0] ? gameLocal.FindEntityDefDict( hitscanName, false ) : NULL;
-	if ( !hitscan || hitscan->GetFloat( "penetrate" ) <= 0.0f ) {
-		return false;
+
+	struct hitscanCacheEntry_t {
+		const rvWeapon *weapon;
+		int				generation;
+		bool			penetrates;
+		float			range;
+	};
+	static const int HITSCAN_CACHE_SIZE = 16;
+	static hitscanCacheEntry_t hitscanCache[ HITSCAN_CACHE_SIZE ];
+	static int hitscanCacheNext = 0;
+
+	const hitscanCacheEntry_t *cached = NULL;
+	for ( int i = 0; i < HITSCAN_CACHE_SIZE; i++ ) {
+		if ( hitscanCache[ i ].weapon == shooter->weapon &&
+			 hitscanCache[ i ].generation == botCombatCacheGeneration ) {
+			cached = &hitscanCache[ i ];
+			break;
+		}
 	}
 
-	const idVec3 end = shotOrigin + shotDirection * hitscan->GetFloat( "range", "40000" );
+	float range = 40000.0f;
+	if ( cached ) {
+		if ( !cached->penetrates ) {
+			return false;
+		}
+		range = cached->range;
+	} else {
+		hitscanCacheEntry_t &slot = hitscanCache[ hitscanCacheNext ];
+		hitscanCacheNext = ( hitscanCacheNext + 1 ) & ( HITSCAN_CACHE_SIZE - 1 );
+		slot.weapon = shooter->weapon;
+		slot.generation = botCombatCacheGeneration;
+		slot.penetrates = false;
+		slot.range = 40000.0f;
+
+		const char *hitscanName = shooter->weapon->spawnArgs.GetString( "def_hitscan", "" );
+		const idDict *hitscan = hitscanName[0] ? gameLocal.FindEntityDefDict( hitscanName, false ) : NULL;
+		if ( !hitscan || hitscan->GetFloat( "penetrate" ) <= 0.0f ) {
+			return false;
+		}
+		range = hitscan->GetFloat( "range", "40000" );
+		slot.penetrates = true;
+		slot.range = range;
+	}
+
+	const idVec3 end = shotOrigin + shotDirection * range;
 	idVec3 start = shotOrigin;
 	idEntity *ignore = shooter;
 	// Each pass leaves one actor behind, so the loop ends after every client.
 	for ( int pass = 0; pass <= MAX_CLIENTS; pass++ ) {
+		if ( ( end - start ) * shotDirection <= 0.0f ) {
+			return false;
+		}
 		trace_t trace;
 		gameLocal.TracePoint( shooter, trace, start, end, MASK_SHOT_BOUNDINGBOX, ignore );
 		idEntity *hit = ( trace.fraction < 1.0f ) ? BotCombatTraceEntity( trace ) : NULL;
 		if ( !hit || !hit->IsType( idActor::GetClassType() ) ) {
 			return false;	// open air, the world or a mover stops the round
 		}
-		if ( hit->IsType( idPlayer::GetClassType() ) &&
+		if ( hit != shooter && hit->IsType( idPlayer::GetClassType() ) &&
 			 BotCombatSameTeam( shooter, static_cast<idPlayer *>( hit ) ) ) {
 			return true;
 		}
-		start = trace.endpos;
+		// Advance past zero-fraction overlap so adjacent/overlapping actors
+		// cannot self-hit the shooter or ping-pong across passes.
+		start = ( trace.fraction <= 0.0f ) ? ( start + shotDirection * 2.0f ) : trace.endpos;
 		ignore = hit;
 	}
 	return false;
@@ -922,30 +1078,30 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 	idVec3 actualImpact = aimPoint;
 	float impactTime = 0.0f;
 	idEntity *hit = NULL;
-	// Set when the sweep stopped because its flight budget ran out short of
-	// the aim point: the round is still flying and its blast point is unknown.
-	bool sweepCapped = false;
 
 	botCombatShotModel_t shotModel;
 	const bool projectileShot = BotCombatCurrentShotModel( shooter, shotModel );
 	if ( projectileShot ) {
 		const float minimumFlight = Max( MS2SEC( gameLocal.GetMSec() ), 0.01f );
-		sweepCapped = aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;
 		const float flightTime = idMath::ClampFloat( minimumFlight,
 			BOTCOMBAT_MAX_SHOT_FLIGHT, aimDistance / shotModel.speed );
-		const idVec3 launchVelocity = shotDirection * shotModel.speed;
+		idVec3 launchDir = shotDirection + shotModel.dirOffset;
+		if ( launchDir.Normalize() <= idMath::FLOAT_EPSILON ) {
+			launchDir = shotDirection;
+		}
+		const idVec3 launchVelocity = launchDir * shotModel.speed;
 		const float gravityLength = shotModel.gravity.Length();
 		const int steps = ( gravityLength <= idMath::FLOAT_EPSILON ) ? 1 :
 			idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
 				BOTCOMBAT_MAX_TRAJECTORY_STEPS,
 				idMath::Ceil( ( shotModel.speed + gravityLength * flightTime * 0.5f ) * flightTime / 48.0f ) );
 
-		idVec3 previous = shotOrigin;
+		idVec3 previous = shotOrigin + shotModel.startOffset;
 		float previousTime = 0.0f;
 		for ( int i = 1; i <= steps; i++ ) {
 			const float segmentTime = flightTime * ( (float)i / (float)steps );
 			const idVec3 segmentEnd = BotCombatTrajectoryPoint( shotOrigin, launchVelocity,
-				shotModel.gravity, segmentTime );
+				shotModel.gravity, segmentTime ) + shotModel.startOffset;
 
 			gameLocal.TraceBounds( shooter, trace, previous, segmentEnd, shotModel.bounds,
 				shotModel.clipMask, shooter );
@@ -1001,7 +1157,7 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 	// A sweep that ran out of flight budget has no impact yet and proves
 	// nothing either way.  Exposure tracing still permits cover-assisted shots.
 	idEntity *splashIgnore = BotCombatSplashIgnore( hit, intendedFoe );
-	const bool impactKnown = hit != NULL || !sweepCapped;
+	const bool impactKnown = hit != NULL && ( shotModel.detonateOnWorld || hit->IsType( idActor::GetClassType() ) );
 	if ( projectileShot && impactKnown && shotModel.splashRadius > 0.0f ) {
 		if ( BotCombatSplashThrowsShooter( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
 			return false;
@@ -1023,14 +1179,16 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 			// on a 40-damage self-blast.
 			const int rawDmg = (int)idMath::Ceil( selfDamage );
 			int armorSave = 0;
-			if ( gameLocal.IsClassicRuleset() ) {
-				armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
-					shooter->inventory.armor, rawDmg, false );
-			} else {
-				const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
-				armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
-				if ( armorSave >= rawDmg && rawDmg > 0 ) {
-					armorSave = rawDmg - 1;
+			if ( !shotModel.noArmor ) {
+				if ( gameLocal.IsClassicRuleset() ) {
+					armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
+						shooter->inventory.armor, rawDmg, shotModel.classicEnergy );
+				} else {
+					const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
+					armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
+					if ( armorSave >= rawDmg && rawDmg > 0 ) {
+						armorSave = rawDmg - 1;
+					}
 				}
 			}
 			const float healthLoss = Max( 0.0f, selfDamage - (float)armorSave );
@@ -1111,6 +1269,9 @@ bool BotCombatLineOfFireIsSafe( idPlayer *shooter, idPlayer *intendedFoe,
 		// taking if the resulting splash still reaches the foe.  Reuse the same
 		// impact-time bounds and exposure model used by splash safety instead of
 		// reintroducing a straight eye-to-foe ray.
+		if ( projectileShot && !shotModel.detonateOnWorld ) {
+			return false;
+		}
 		const float usefulRadius = ( projectileShot && shotModel.splashRadius > 0.0f ) ?
 			shotModel.splashRadius : splashSafetyRadius;
 		return BotCombatSplashThreatensPlayer( intendedFoe, BotCombatSplashIgnore( hit, NULL ),
@@ -1151,28 +1312,30 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 	idVec3 actualImpact = aimPoint;
 	float impactTime = 0.0f;
 	idEntity *hit = NULL;
-	bool sweepCapped = false;
 
 	botCombatShotModel_t shotModel;
 	const bool projectileShot = BotCombatCurrentShotModel( shooter, shotModel );
 	if ( projectileShot ) {
 		const float minimumFlight = Max( MS2SEC( gameLocal.GetMSec() ), 0.01f );
-		sweepCapped = aimDistance / shotModel.speed > BOTCOMBAT_MAX_SHOT_FLIGHT;
 		const float flightTime = idMath::ClampFloat( minimumFlight,
 			BOTCOMBAT_MAX_SHOT_FLIGHT, aimDistance / shotModel.speed );
-		const idVec3 launchVelocity = shotDirection * shotModel.speed;
+		idVec3 launchDir = shotDirection + shotModel.dirOffset;
+		if ( launchDir.Normalize() <= idMath::FLOAT_EPSILON ) {
+			launchDir = shotDirection;
+		}
+		const idVec3 launchVelocity = launchDir * shotModel.speed;
 		const float gravityLength = shotModel.gravity.Length();
 		const int steps = ( gravityLength <= idMath::FLOAT_EPSILON ) ? 1 :
 			idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
 				BOTCOMBAT_MAX_TRAJECTORY_STEPS,
 				idMath::Ceil( ( shotModel.speed + gravityLength * flightTime * 0.5f ) * flightTime / 48.0f ) );
 
-		idVec3 previous = shotOrigin;
+		idVec3 previous = shotOrigin + shotModel.startOffset;
 		float previousTime = 0.0f;
 		for ( int i = 1; i <= steps; i++ ) {
 			const float segmentTime = flightTime * ( (float)i / (float)steps );
 			const idVec3 segmentEnd = BotCombatTrajectoryPoint( shotOrigin, launchVelocity,
-				shotModel.gravity, segmentTime );
+				shotModel.gravity, segmentTime ) + shotModel.startOffset;
 
 			gameLocal.TraceBounds( shooter, trace, previous, segmentEnd, shotModel.bounds,
 				shotModel.clipMask, shooter );
@@ -1212,7 +1375,7 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 	}
 
 	idEntity *splashIgnore = BotCombatSplashIgnore( hit, intendedTarget );
-	const bool impactKnown = hit != NULL || !sweepCapped;
+	const bool impactKnown = hit != NULL && ( shotModel.detonateOnWorld || hit->IsType( idActor::GetClassType() ) );
 	if ( projectileShot && impactKnown && shotModel.splashRadius > 0.0f ) {
 		if ( BotCombatSplashThrowsShooter( shooter, splashIgnore, actualImpact, shotModel, impactTime ) ) {
 			return false;
@@ -1222,14 +1385,16 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 		if ( selfDamage > 0.0f ) {
 			const int rawDmg = (int)idMath::Ceil( selfDamage );
 			int armorSave = 0;
-			if ( gameLocal.IsClassicRuleset() ) {
-				armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
-					shooter->inventory.armor, rawDmg, false );
-			} else {
-				const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
-				armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
-				if ( armorSave >= rawDmg && rawDmg > 0 ) {
-					armorSave = rawDmg - 1;
+			if ( !shotModel.noArmor ) {
+				if ( gameLocal.IsClassicRuleset() ) {
+					armorSave = rvClassicRules::AbsorbDamage( shooter->inventory.armorTier,
+						shooter->inventory.armor, rawDmg, shotModel.classicEnergy );
+				} else {
+					const float protection = idMath::ClampFloat( 0.0f, 1.0f, g_armorProtectionMP.GetFloat() );
+					armorSave = Min( Max( 0, shooter->inventory.armor ), (int)idMath::Ceil( selfDamage * protection ) );
+					if ( armorSave >= rawDmg && rawDmg > 0 ) {
+						armorSave = rawDmg - 1;
+					}
 				}
 			}
 			const float healthLoss = Max( 0.0f, selfDamage - (float)armorSave );
@@ -1276,15 +1441,23 @@ bool BotCombatLineOfFireIsSafeForEntity( idPlayer *shooter, idEntity *intendedTa
 		return true;
 	}
 
-	// Stopped on world/cover: only fire if splash reaches the monster.
+	// Stopped on world/cover: only fire if splash reaches and has exposure to the monster.
+	if ( projectileShot && !shotModel.detonateOnWorld ) {
+		return false;
+	}
 	const float usefulRadius = ( projectileShot && shotModel.splashRadius > 0.0f ) ?
 		shotModel.splashRadius : splashSafetyRadius;
 	if ( usefulRadius <= 0.0f || !intendedTarget->GetPhysics() ) {
 		return false;
 	}
+	const float leadTime = Max( 0.0f, impactTime );
 	const idBounds targetBounds = intendedTarget->GetPhysics()->GetAbsBounds() +
-		intendedTarget->GetPhysics()->GetLinearVelocity() * Max( 0.0f, impactTime );
-	return targetBounds.ShortestDistance( actualImpact ) < usefulRadius;
+		intendedTarget->GetPhysics()->GetLinearVelocity() * leadTime;
+	if ( targetBounds.ShortestDistance( actualImpact ) >= usefulRadius ) {
+		return false;
+	}
+	return BotCombatEntityBoundsExposed( intendedTarget, BotCombatSplashIgnore( hit, NULL ),
+		actualImpact, leadTime );
 }
 
 struct botCombatProjectileImpact_t {
@@ -1497,7 +1670,8 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 		}
 
 		idProjectile *projectile = static_cast<idProjectile *>( ent );
-		if ( projectile->IsHidden() || projectile->GetInstance() != self->GetInstance() ) {
+		if ( ( projectile->IsHidden() && !BotCombatProjectileLingers( projectile ) ) ||
+			 projectile->GetInstance() != self->GetInstance() ) {
 			continue;
 		}
 
@@ -1549,32 +1723,91 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 			continue;
 		}
 
+		const bool zeroGravity = projectileGravity.LengthSqr() <= idMath::FLOAT_EPSILON;
 		const float segmentLength = Max( 16.0f, unsafeClearance * 0.35f );
-		const int steps = idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
+		const int steps = zeroGravity ? 1 : idMath::ClampInt( BOTCOMBAT_MIN_TRAJECTORY_STEPS,
 			BOTCOMBAT_MAX_TRAJECTORY_STEPS,
 			(int)idMath::Ceil( estimatedTravel / segmentLength ) );
 
+		// Helper for O(1) analytic closest-approach sampling on linear (zero-gravity)
+		// projectiles (rockets, nails, hyperblaster, blaster, DMG), avoiding 96-192
+		// loop evaluations per projectile per bot.
+		auto evalLinearClosest = [&]( float horizon, float &outTime, float &outDist, idVec3 &outPoint ) {
+			outTime = 0.0f;
+			outDist = BotCombatProjectileDistanceAtTime( selfBounds, selfVelocity,
+				projectileOrigin, projectileVelocity, projectileGravity, 0.0f, &outPoint );
+			if ( horizon <= 0.0f ) {
+				return;
+			}
+			const idVec3 relVel = projectileVelocity - selfVelocity;
+			const float relVelSqr = relVel.LengthSqr();
+			if ( relVelSqr > idMath::FLOAT_EPSILON ) {
+				const float tStar = idMath::ClampFloat( 0.0f, horizon,
+					( ( selfBounds.GetCenter() - projectileOrigin ) * relVel ) / relVelSqr );
+				if ( tStar > 0.0f ) {
+					idVec3 pt;
+					const float d = BotCombatProjectileDistanceAtTime( selfBounds, selfVelocity,
+						projectileOrigin, projectileVelocity, projectileGravity, tStar, &pt );
+					if ( d < outDist ) {
+						outDist = d;
+						outTime = tStar;
+						outPoint = pt;
+					}
+				}
+			}
+			idVec3 endPt;
+			const float endDist = BotCombatProjectileDistanceAtTime( selfBounds, selfVelocity,
+				projectileOrigin, projectileVelocity, projectileGravity, horizon, &endPt );
+			if ( endDist < outDist ) {
+				outDist = endDist;
+				outTime = horizon;
+				outPoint = endPt;
+			}
+		};
+
 		// For a non-splash projectile that detonates on walls (cannot bounce
 		// into us or hurt us with splash), a wall hit can only make it LESS
-		// dangerous.  Check the cheap arithmetic parabola first and skip the
+		// dangerous.  Check the cheap arithmetic trajectory first and skip the
 		// collision sweep entirely when it passes wide.
+		bool havePrecomputedUnblocked = false;
+		float precompTime = 0.0f;
+		float precompDist = idMath::INFINITY;
+		idVec3 precompPoint = projectileOrigin;
 		if ( splashRadius <= 0.0f && projectile->spawnArgs.GetBool( "detonate_on_world", "0" ) ) {
-			float minUnblocked = BotCombatProjectileDistanceAtTime( selfBounds,
-				selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
-				0.0f, NULL );
-			for ( int i = 1; i <= steps && minUnblocked > unsafeClearance; i++ ) {
-				const float intervalStart = lookAheadSeconds * ( (float)( i - 1 ) / (float)steps );
-				const float intervalEnd = lookAheadSeconds * ( (float)i / (float)steps );
-				minUnblocked = Min( minUnblocked, BotCombatProjectileDistanceAtTime( selfBounds,
+			if ( zeroGravity ) {
+				evalLinearClosest( lookAheadSeconds, precompTime, precompDist, precompPoint );
+			} else {
+				precompDist = BotCombatProjectileDistanceAtTime( selfBounds,
 					selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
-					( intervalStart + intervalEnd ) * 0.5f, NULL ) );
-				minUnblocked = Min( minUnblocked, BotCombatProjectileDistanceAtTime( selfBounds,
-					selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
-					intervalEnd, NULL ) );
+					0.0f, &precompPoint );
+				precompTime = 0.0f;
+				for ( int i = 1; i <= steps; i++ ) {
+					const float intervalStart = lookAheadSeconds * ( (float)( i - 1 ) / (float)steps );
+					const float intervalEnd = lookAheadSeconds * ( (float)i / (float)steps );
+					const float midTime = ( intervalStart + intervalEnd ) * 0.5f;
+					idVec3 pt;
+					const float dMid = BotCombatProjectileDistanceAtTime( selfBounds,
+						selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+						midTime, &pt );
+					if ( dMid < precompDist ) {
+						precompDist = dMid;
+						precompTime = midTime;
+						precompPoint = pt;
+					}
+					const float dEnd = BotCombatProjectileDistanceAtTime( selfBounds,
+						selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+						intervalEnd, &pt );
+					if ( dEnd < precompDist ) {
+						precompDist = dEnd;
+						precompTime = intervalEnd;
+						precompPoint = pt;
+					}
+				}
 			}
-			if ( minUnblocked > unsafeClearance ) {
+			if ( precompDist > unsafeClearance ) {
 				continue;
 			}
+			havePrecomputedUnblocked = true;
 		}
 
 		// A terminating wall/actor collision limits the direct-flight search.  A
@@ -1593,25 +1826,33 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 		float closestDistance = currentDistance;
 		idVec3 projectedProjectile = currentPoint;
 
-		// Midpoint plus endpoint sampling keeps the maximum unsampled travel below
-		// half a segment; gravity is evaluated exactly at every candidate.
-		for ( int i = 1; i <= steps && searchHorizon > 0.0f; i++ ) {
-			const float intervalStart = searchHorizon * ( (float)( i - 1 ) / (float)steps );
-			const float intervalEnd = searchHorizon * ( (float)i / (float)steps );
-			const float sampleTimes[] = {
-				( intervalStart + intervalEnd ) * 0.5f,
-				intervalEnd
-			};
+		if ( havePrecomputedUnblocked && ( !impact.terminating || precompTime <= searchHorizon ) ) {
+			closestTime = precompTime;
+			closestDistance = precompDist;
+			projectedProjectile = precompPoint;
+		} else if ( zeroGravity ) {
+			evalLinearClosest( searchHorizon, closestTime, closestDistance, projectedProjectile );
+		} else {
+			// Midpoint plus endpoint sampling keeps the maximum unsampled travel below
+			// half a segment; gravity is evaluated exactly at every candidate.
+			for ( int i = 1; i <= steps && searchHorizon > 0.0f; i++ ) {
+				const float intervalStart = searchHorizon * ( (float)( i - 1 ) / (float)steps );
+				const float intervalEnd = searchHorizon * ( (float)i / (float)steps );
+				const float sampleTimes[] = {
+					( intervalStart + intervalEnd ) * 0.5f,
+					intervalEnd
+				};
 
-			for ( int sample = 0; sample < 2; sample++ ) {
-				idVec3 point;
-				const float distance = BotCombatProjectileDistanceAtTime( selfBounds,
-					selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
-					sampleTimes[sample], &point );
-				if ( distance < closestDistance ) {
-					closestDistance = distance;
-					closestTime = sampleTimes[sample];
-					projectedProjectile = point;
+				for ( int sample = 0; sample < 2; sample++ ) {
+					idVec3 point;
+					const float distance = BotCombatProjectileDistanceAtTime( selfBounds,
+						selfVelocity, projectileOrigin, projectileVelocity, projectileGravity,
+						sampleTimes[sample], &point );
+					if ( distance < closestDistance ) {
+						closestDistance = distance;
+						closestTime = sampleTimes[sample];
+						projectedProjectile = point;
+					}
 				}
 			}
 		}
@@ -1667,7 +1908,7 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 			const idVec3 fuseGravity = projectile->GetPhysics()->HasGroundContacts() ? vec3_origin : projectileGravity;
 			const idVec3 fusePoint = BotCombatTrajectoryPoint( projectileOrigin,
 				projectileVelocity, fuseGravity,
-				speedSqr <= Square( 8.0f ) ? 0.0f : fuseWarningTime );
+				projectileVelocity.LengthSqr() <= Square( 8.0f ) ? 0.0f : fuseWarningTime );
 			if ( BotCombatSplashThreatensPlayer( self, projectile, fusePoint,
 					splashRadius, fuseWarningTime ) && fuseWarningTime < candidateTime ) {
 				projectileThreat = true;

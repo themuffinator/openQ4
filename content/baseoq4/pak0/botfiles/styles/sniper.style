@@ -43,11 +43,13 @@ style "sniper" {
 	scale	pursuit			0.70
 
 	weapon	"weapon_railgun"		2.00
+	weapon	"weapon_dmg"			1.45
 	weapon	"weapon_lightninggun"		1.25
 	weapon	"weapon_machinegun"		1.15
 	weapon	"weapon_rocketlauncher"		0.85
 	weapon	"weapon_hyperblaster"		0.70
 	weapon	"weapon_nailgun"		0.65
+	weapon	"weapon_napalmgun"		0.55
 	weapon	"weapon_grenadelauncher"	0.55
 	weapon	"weapon_blaster"		0.45
 	weapon	"weapon_shotgun"		0.35

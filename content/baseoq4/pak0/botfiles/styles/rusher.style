@@ -54,9 +54,11 @@ style "rusher" {
 	weapon	"weapon_shotgun"		1.90
 	weapon	"weapon_gauntlet"		1.60
 	weapon	"weapon_hyperblaster"		1.50
+	weapon	"weapon_napalmgun"		1.40
 	weapon	"weapon_lightninggun"		1.35
 	weapon	"weapon_nailgun"		1.30
 	weapon	"weapon_rocketlauncher"		1.15
+	weapon	"weapon_dmg"			0.95
 	weapon	"weapon_machinegun"		0.90
 	weapon	"weapon_grenadelauncher"	0.70
 	weapon	"weapon_blaster"		0.50

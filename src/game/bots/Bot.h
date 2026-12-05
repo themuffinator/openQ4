@@ -140,6 +140,7 @@ public:
 	void					OnKilledEnemy( idPlayer *victim, int methodOfDeath );
 	void					OnKilledBy( idPlayer *killer, int methodOfDeath );
 	void					OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir );
+	void					OnDamagedByMonster( idEntity *monster, int damage, const idVec3 &dir );
 	void					OnMatchStart( void );
 	void					OnMatchEnd( bool won );
 
@@ -206,16 +207,22 @@ private:
 		const rvWeapon *	weapon;
 		int					currentWeapon;
 		int					weaponMods;
+		int					generation;
 		float				projectileSpeed;
 		idVec3				projectileGravity;
+		idVec3				dirOffset;
 		float				splashRadius;
+		float				weaponRange;
+		float				fireRate;
 		bool				detonateOnWorld;
 	};
 	const botWeaponProjCache_t & WeaponProjData( idPlayer *self ) const;
 	float					ProjectileSpeed( idPlayer *self ) const;
 	idVec3					ProjectileGravity( idPlayer *self ) const;
+	idVec3					WeaponDirOffset( idPlayer *self ) const;
 	float					WeaponSplashRadius( idPlayer *self ) const;
-	bool					FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet ) const;
+	bool					FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin = NULL ) const;
+	bool					HordeFeetAimPoint( idPlayer *self, idEntity *monster, const idVec3 &eye, idVec3 &feet ) const;
 	bool					BurstAllows( idPlayer *self );
 
 	float					TargetScore( idPlayer *other, float distSqr ) const;
@@ -455,6 +462,7 @@ private:
 	int						roamHistoryNext;
 	int						goalSelectedTime;	// when the current goal was committed
 	bool					goalItemPending;	// waiting out a timed respawn at the item
+	int						goalItemWaitStart;	// when a timed item reappeared on the spot, for pickup grace
 	bool					outmatched;			// decision-tick verdict of CombatAdvantage
 	bool					selfStrong;			// armed, healthy or powered up enough to take on a powered target
 
@@ -466,6 +474,7 @@ private:
 	// measured against - if the two disagreed the bot would aim at the lead
 	// point and then refuse to shoot because the centre was outside the cone.
 	idAngles				aimAngles;
+	idAngles				lastDeltaViewAngles; // detects teleporter view-angle jumps
 	idAngles				aimRate;			// degrees/second, the slew's own velocity
 	idVec3					aimBelief;
 	bool					aimBeliefValid;
@@ -522,10 +531,14 @@ private:
 	int						strafeFlipTime;
 	bool					dodgeJump;
 	bool					dodgeFromProjectile;
+	bool					dodgeFleeingPoint;	// fleeing a stationary/slow threatPoint: never reverse onto it
+	int						dodgeThreatEntity;	// projectile entityNumber currently being evaded, -1 for none
+	float					dodgeThreatTime;	// time-to-closest of the active projectile dodge
 	idVec3					dodgeDirection;		// world-space step chosen for the pending dodge, zero for "strafe"
 
 	// -- swimming, strafe jumping & crouch sliding --
 	bool					surfacingForAir;	// breath hysteresis: stay surfacing until air refills
+	int						nextWaterRoofCheckTime; // throttles WaterSurfaceAt sealed-roof probes
 	bool					strafeJumpActive;	// airborne inside a proven straightaway strafe jump
 	bool					strafeJumpAirborne;	// left ground after pressing the strafe jump
 	float					strafeJumpSide;		// +1 left / -1 right air-strafe side, alternated per hop
@@ -688,12 +701,17 @@ public:
 	// Active Horde monsters (idAI) cached once per server frame.
 	const idList<idEntity *> &	GetHordeMonsters( void ) const { return hordeMonsters; }
 	int						CountBotsTargetingHordeMonster( const idEntity *monster, int excludeClient ) const;
+	bool					HasTeamCarrier( int team ) const;
+	bool					HasFrozenPlayers( void ) const { return hasFrozenPlayers; }
+	int						GetQuadHogClient( void ) const { return quadHogClient; }
 
 	// Item timing.  Called from idItem::Pickup when a respawn is scheduled.
 	// Only bots that witness the pickup - the taker, anyone within earshot,
 	// or everyone for a globally announced powerup - learn the timer, and each
 	// keeps it with its own itemTiming accuracy.
 	void					OnItemPickup( idItem *item, idPlayer *player, float respawnSeconds );
+	// Called when a deferred respawn (Classic MegaHealth) actually arms its timer.
+	void					OnItemRespawnScheduled( idItem *item, idPlayer *holder, float respawnSeconds );
 	// Absolute respawn time as clientNum believes it, or 0 when it has no timer.
 	int						KnownItemRespawn( const idItem *item, int clientNum ) const;
 	// When the item was last taken and by whom; -1 for nobody since map load.
@@ -739,6 +757,9 @@ private:
 
 	idList<idItem *>		items;
 	idList<idEntity *>		hordeMonsters;
+	bool					teamHasCarrier[TEAM_MAX];
+	bool					hasFrozenPlayers;
+	int						quadHogClient;
 
 	int						probeHealth;			// pending bot_probeHealth value
 	int						probeKnockback;		// and its knockback milliseconds

@@ -1507,7 +1507,7 @@ def validate_chat_path() -> None:
         at = text.index("ProcessChatMessage(")
         window = text[max(0, at - 2500) : at]
         require(window, "AllowChat(", f"{name} before ProcessChatMessage")
-        require(window, "IsTeamGame()", f"{name} before ProcessChatMessage")
+        require(window, "PlayersShareSide()", f"{name} before ProcessChatMessage")
 
     bot = sources["Bot.cpp"]
 
@@ -1726,7 +1726,7 @@ def validate_reply_runtime() -> None:
 
     require(
         on_chat,
-        "addressedCandidates.Num() ? &addressedCandidates : &generalCandidates",
+        "addressed ? addressedCandidates : generalCandidates",
         "rvBotManager::OnChatMessage addressed preference",
     )
     if on_chat.count(".TryQueueReply(") != 1:
@@ -1734,7 +1734,7 @@ def validate_reply_runtime() -> None:
             "rvBotManager::OnChatMessage must call TryQueueReply exactly once, so one "
             "incoming line cannot make several bots answer"
         )
-    require(on_chat, "RandomInt( candidates->Num() )", "one random reply responder")
+    require(on_chat, "RandomInt( numCandidates )", "one random reply responder")
     require_order(
         on_chat,
         ".TryQueueReply(",

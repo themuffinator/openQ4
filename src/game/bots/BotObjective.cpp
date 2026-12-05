@@ -7,6 +7,7 @@
 
 #include "../Game_local.h"
 #include "../mp/GameState.h"
+#include "../mp/Modifiers.h"
 #include "../mp/RoundGameState.h"
 #include "BotObjective.h"
 
@@ -228,19 +229,38 @@ static int BotObjectiveSelectClosestRolePlayers( idPlayer *self, const idVec3 &t
 										  const idEntity *target = NULL ) {
 	memset( selected, 0, sizeof( bool ) * MAX_CLIENTS );
 	requested = Max( 0, requested );
-	int selectedCount = 0;
+	if ( requested <= 0 ) {
+		return 0;
+	}
 
-	while ( selectedCount < requested ) {
+	// Precompute candidate distances once instead of re-evaluating route bounds
+	// inside every selection pass.
+	idPlayer *eligible[MAX_CLIENTS];
+	float eligibleDistSqr[MAX_CLIENTS];
+	int eligibleCount = 0;
+
+	for ( int i = 0; i < gameLocal.numClients && eligibleCount < MAX_CLIENTS; i++ ) {
+		idPlayer *candidate = gameLocal.GetClientByNum( i );
+		if ( !BotObjectiveRolePlayer( self, candidate, excluded, blocked ) ) {
+			continue;
+		}
+		eligible[eligibleCount] = candidate;
+		eligibleDistSqr[eligibleCount] = Square( BotObjectiveRoleDistance( candidate, targetOrigin, kind, target ) );
+		eligibleCount++;
+	}
+
+	int selectedCount = 0;
+	while ( selectedCount < requested && selectedCount < eligibleCount ) {
 		idPlayer *best = NULL;
 		float bestDistanceSqr = idMath::INFINITY;
 
-		for ( int i = 0; i < gameLocal.numClients; i++ ) {
-			idPlayer *candidate = gameLocal.GetClientByNum( i );
-			if ( !BotObjectiveRolePlayer( self, candidate, excluded, blocked ) || selected[i] ) {
+		for ( int i = 0; i < eligibleCount; i++ ) {
+			idPlayer *candidate = eligible[i];
+			if ( selected[candidate->entityNumber] ) {
 				continue;
 			}
 
-			const float distanceSqr = Square( BotObjectiveRoleDistance( candidate, targetOrigin, kind, target ) );
+			const float distanceSqr = eligibleDistSqr[i];
 			if ( distanceSqr < bestDistanceSqr ||
 				 ( distanceSqr == bestDistanceSqr &&
 				   ( !best || candidate->entityNumber < best->entityNumber ) ) ) {
@@ -315,7 +335,30 @@ static idEntity *BotObjectiveAssignUniqueTarget( idPlayer *self,
 		}
 	}
 
-	const int assignments = Min( rolePlayerCount, Min( targetCount, MAX_CLIENTS ) );
+	const int clampedTargets = Min( targetCount, MAX_CLIENTS );
+	const int assignments = Min( rolePlayerCount, clampedTargets );
+	if ( assignments <= 0 ) {
+		return NULL;
+	}
+
+	// Precompute the (player x target) distance matrix once rather than
+	// repeating navmesh lower-bound queries on every greedy matching round.
+	bool targetValid[MAX_CLIENTS];
+	float pairDistSqr[MAX_CLIENTS][MAX_CLIENTS];
+	for ( int targetIndex = 0; targetIndex < clampedTargets; targetIndex++ ) {
+		idEntity *target = targets[targetIndex];
+		const bool valid = target && target->GetPhysics() && BotObjectiveSameInstance( self, target );
+		targetValid[targetIndex] = valid;
+		if ( !valid ) {
+			continue;
+		}
+		const idVec3 targetOrigin = target->GetPhysics()->GetOrigin();
+		for ( int playerIndex = 0; playerIndex < rolePlayerCount; playerIndex++ ) {
+			pairDistSqr[playerIndex][targetIndex] = Square( BotObjectiveRoleDistance(
+				rolePlayers[playerIndex], targetOrigin, kind, target ) );
+		}
+	}
+
 	for ( int assignment = 0; assignment < assignments; assignment++ ) {
 		int bestPlayer = -1;
 		int bestTarget = -1;
@@ -325,15 +368,12 @@ static idEntity *BotObjectiveAssignUniqueTarget( idPlayer *self,
 			if ( playerAssigned[playerIndex] ) {
 				continue;
 			}
-			for ( int targetIndex = 0; targetIndex < targetCount; targetIndex++ ) {
-				idEntity *target = targets[targetIndex];
-				if ( targetAssigned[targetIndex] || !target || !target->GetPhysics() ||
-					 !BotObjectiveSameInstance( self, target ) ) {
+			for ( int targetIndex = 0; targetIndex < clampedTargets; targetIndex++ ) {
+				if ( targetAssigned[targetIndex] || !targetValid[targetIndex] ) {
 					continue;
 				}
-
-				const float distanceSqr = Square( BotObjectiveRoleDistance( rolePlayers[playerIndex],
-					target->GetPhysics()->GetOrigin(), kind, target ) );
+				idEntity *target = targets[targetIndex];
+				const float distanceSqr = pairDistSqr[playerIndex][targetIndex];
 				const bool lowerPlayer = bestPlayer < 0 ||
 					rolePlayers[playerIndex]->entityNumber < rolePlayers[bestPlayer]->entityNumber;
 				const bool lowerTarget = bestTarget < 0 ||
@@ -452,6 +492,36 @@ static rvItemCTFFlag *BotObjectiveFindFlag( idPlayer *self, int flagTeam,
 		}
 	}
 
+	const idList<idItem *> &cachedItems = botManager.GetItems();
+	if ( cachedItems.Num() > 0 ) {
+		for ( int i = 0; i < cachedItems.Num(); i++ ) {
+			idItem *entity = cachedItems[i];
+			if ( !entity || !entity->IsType( rvItemCTFFlag::GetClassType() ) ||
+				 !BotObjectiveSameInstance( self, entity ) ||
+				 entity->spawnArgs.GetInt( "team", "-1" ) != flagTeam ) {
+				continue;
+			}
+
+			rvItemCTFFlag *flag = static_cast<rvItemCTFFlag *>( entity );
+			if ( baseOnly && flag->spawnArgs.GetBool( "dropped", "0" ) ) {
+				continue;
+			}
+			if ( activeOnly && ( flag->pickedUp || flag->IsHidden() ) ) {
+				continue;
+			}
+			if ( !flag->GetPhysics() ) {
+				continue;
+			}
+
+			const float distanceSqr = ( flag->GetPhysics()->GetOrigin() - selfOrigin ).LengthSqr();
+			if ( distanceSqr < bestDistanceSqr ) {
+				bestDistanceSqr = distanceSqr;
+				best = flag;
+			}
+		}
+		return best;
+	}
+
 	for ( idEntity *entity = gameLocal.spawnedEntities.Next(); entity != NULL;
 		  entity = entity->spawnNode.Next() ) {
 		if ( !entity->IsType( rvItemCTFFlag::GetClassType() ) ||
@@ -512,13 +582,18 @@ static rvCTF_AssaultPoint *BotObjectiveNextAssaultPoint( idPlayer *self, int tea
 	return best;
 }
 
+static idTrigger_Multi *BotObjectiveFindControlZone( idPlayer *self,
+											  bool carrier, idVec3 &zoneOrigin,
+											  bool teamDeterministic = false );
+static int BotObjectiveCollectArtifacts( idPlayer *self, idEntity *artifacts[MAX_CLIENTS] );
+
 /*
 ================
 BotObjectiveFromOrder
 
 What a standing order means in the current mode.  False leaves the bot to its
 own judgement for now - a follow order whose leader is dead, an attack order
-outside CTF - without cancelling the order.
+outside CTF/DeadZone - without cancelling the order.
 ================
 */
 static bool BotObjectiveFromOrder( idPlayer *self, const botOrder_t &order, botObjective_t &out ) {
@@ -536,10 +611,16 @@ static bool BotObjectiveFromOrder( idPlayer *self, const botOrder_t &order, botO
 
 		case BOTORDER_DEFEND: {
 			idEntity *anchor = order.anchor.GetEntity();
+			idVec3 anchorOrigin;
 			if ( !anchor && MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG ) ) {
 				anchor = BotObjectiveFindFlag( self, self->team, false, true );
+			} else if ( !anchor && gameLocal.gameType == GAME_DEADZONE ) {
+				idTrigger_Multi *zone = BotObjectiveFindControlZone( self, true, anchorOrigin, true );
+				if ( zone ) {
+					return BotObjectiveSet( out, BOTOBJ_DEFEND, zone, anchorOrigin,
+						BOTOBJ_PRIORITY_DEFEND + BOTOBJ_ORDER_BONUS, true );
+				}
 			}
-			idVec3 anchorOrigin;
 			if ( !anchor || !BotObjectiveSameInstance( self, anchor ) || !BotObjectiveOrigin( anchor, anchorOrigin ) ) {
 				return false;
 			}
@@ -548,6 +629,35 @@ static bool BotObjectiveFromOrder( idPlayer *self, const botOrder_t &order, botO
 		}
 
 		case BOTORDER_ATTACK: {
+			if ( gameLocal.gameType == GAME_DEADZONE ) {
+				const int enemyTeam = gameLocal.mpGame.OpposingTeam( self->team );
+				idPlayer *dzEnemyCarrier = BotObjectiveTeamCarrier( self, enemyTeam, POWERUP_DEADZONE );
+				idVec3 carrierOrigin;
+				if ( dzEnemyCarrier && BotObjectiveOrigin( dzEnemyCarrier, carrierOrigin ) ) {
+					return BotObjectiveSet( out, BOTOBJ_INTERCEPT, dzEnemyCarrier, carrierOrigin,
+						BOTOBJ_PRIORITY_INTERCEPT + BOTOBJ_ORDER_BONUS, false );
+				}
+				idEntity *artifacts[MAX_CLIENTS];
+				const int artifactCount = BotObjectiveCollectArtifacts( self, artifacts );
+				if ( artifactCount > 0 ) {
+					idEntity *closest = NULL;
+					float bestDistSqr = idMath::INFINITY;
+					const idVec3 selfOrigin = self->GetPhysics()->GetOrigin();
+					for ( int i = 0; i < artifactCount; i++ ) {
+						const float dSqr = ( artifacts[i]->GetPhysics()->GetOrigin() - selfOrigin ).LengthSqr();
+						if ( dSqr < bestDistSqr ) {
+							bestDistSqr = dSqr;
+							closest = artifacts[i];
+						}
+					}
+					idVec3 artOrigin;
+					if ( closest && BotObjectiveOrigin( closest, artOrigin ) ) {
+						return BotObjectiveSet( out, BOTOBJ_FETCH, closest, artOrigin,
+							BOTOBJ_PRIORITY_FETCH + BOTOBJ_ORDER_BONUS, false );
+					}
+				}
+				return false;
+			}
 			if ( !MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG ) ) {
 				return false;
 			}
@@ -620,6 +730,12 @@ static bool BotFindCTFObjective( idPlayer *self, botObjective_t &out ) {
 	const bool oneFlag = MPGameTypeHasAny( gameLocal.gameType, GTF_ONEFLAG );
 	const int carriedPowerup = oneFlag ? POWERUP_CTF_ONEFLAG : BotObjectiveFlagPowerup( enemyTeam );
 
+	rvCTFGameState *state = NULL;
+	rvGameState *rawState = gameLocal.mpGame.GetGameState();
+	if ( rawState && rawState->IsType( rvCTFGameState::GetClassType() ) ) {
+		state = static_cast<rvCTFGameState *>( rawState );
+	}
+
 	// A carrier completes the rules' next required step even while fighting.
 	if ( self->PowerUpActive( carriedPowerup ) ) {
 		if ( !oneFlag ) {
@@ -628,6 +744,43 @@ static bool BotFindCTFObjective( idPlayer *self, botObjective_t &out ) {
 			if ( point && BotObjectiveOrigin( point, pointOrigin ) ) {
 				return BotObjectiveSet( out, BOTOBJ_CAPTURE, point, pointOrigin,
 					BOTOBJ_PRIORITY_CAPTURE, false );
+			}
+		}
+
+		// During a flag standoff in standard CTF, own base pedestal cannot score
+		// until our flag returns.  If our dropped flag lies close by (and nearer
+		// to us than any live teammate), touch it to score immediately; otherwise
+		// defend/dodge around our base perimeter instead of standing frozen on
+		// the empty pedestal.
+		if ( !oneFlag && state && state->GetFlagState( ownTeam ) != FS_AT_BASE ) {
+			if ( state->GetFlagState( ownTeam ) == FS_DROPPED ) {
+				rvItemCTFFlag *droppedOwn = BotObjectiveFindFlag( self, ownTeam, true, false );
+				idVec3 droppedOrigin;
+				if ( droppedOwn && droppedOwn->spawnArgs.GetBool( "dropped", "0" ) &&
+					 BotObjectiveOrigin( droppedOwn, droppedOrigin ) ) {
+					const float selfDistSqr = ( droppedOrigin - self->GetPhysics()->GetOrigin() ).LengthSqr();
+					if ( selfDistSqr <= Square( 450.0f ) ) {
+						bool mateCloser = false;
+						for ( int i = 0; i < gameLocal.numClients; i++ ) {
+							idPlayer *mate = gameLocal.GetClientByNum( i );
+							if ( mate != self && BotObjectiveLivePlayer( self, mate ) && mate->team == ownTeam &&
+								 ( droppedOrigin - mate->GetPhysics()->GetOrigin() ).LengthSqr() < selfDistSqr ) {
+								mateCloser = true;
+								break;
+							}
+						}
+						if ( !mateCloser ) {
+							return BotObjectiveSet( out, BOTOBJ_RETURN, droppedOwn, droppedOrigin,
+								BOTOBJ_PRIORITY_CAPTURE, false );
+						}
+					}
+				}
+			}
+			rvItemCTFFlag *ownBase = BotObjectiveFindFlag( self, ownTeam, false, true );
+			idVec3 ownBaseOrigin;
+			if ( ownBase && BotObjectiveOrigin( ownBase, ownBaseOrigin ) ) {
+				return BotObjectiveSet( out, BOTOBJ_DEFEND, ownBase, ownBaseOrigin,
+					BOTOBJ_PRIORITY_CAPTURE - 10.0f, true );
 			}
 		}
 
@@ -648,12 +801,6 @@ static bool BotFindCTFObjective( idPlayer *self, botObjective_t &out ) {
 	const int friendlyPowerup = oneFlag ? POWERUP_CTF_ONEFLAG : BotObjectiveFlagPowerup( enemyTeam );
 	idPlayer *enemyCarrier = BotObjectiveTeamCarrier( self, enemyTeam, hostilePowerup );
 	idPlayer *friendlyCarrier = BotObjectiveTeamCarrier( self, ownTeam, friendlyPowerup );
-
-	rvCTFGameState *state = NULL;
-	rvGameState *rawState = gameLocal.mpGame.GetGameState();
-	if ( rawState && rawState->IsType( rvCTFGameState::GetClassType() ) ) {
-		state = static_cast<rvCTFGameState *>( rawState );
-	}
 
 	// A standing order comes after the carrier's duty and before any role.
 	const botOrder_t *order = botManager.GetOrder( self->entityNumber );
@@ -717,8 +864,10 @@ static bool BotFindCTFObjective( idPlayer *self, botObjective_t &out ) {
 		if ( BotObjectiveOrigin( friendlyCarrier, carrierOrigin ) ) {
 			const int available = BotObjectiveCountRolePlayers( self, friendlyCarrier, assigned );
 			int escorts = BotObjectiveSupportSlots( available );
+			const int carrierBaseMaxHealth = friendlyCarrier->PowerUpActive( POWERUP_GUARD ) ?
+				Max( 1, friendlyCarrier->inventory.maxHealth / 2 ) : friendlyCarrier->inventory.maxHealth;
 			const bool carrierHurt = friendlyCarrier->health <=
-				Max( 35, friendlyCarrier->inventory.maxHealth / 2 );
+				Max( 35, carrierBaseMaxHealth / 2 );
 			if ( carrierHurt ) {
 				escorts = Min( available, escorts + 1 );
 			}
@@ -834,7 +983,8 @@ not valid tactical destinations.
 ================
 */
 static idTrigger_Multi *BotObjectiveFindControlZone( idPlayer *self,
-											  bool carrier, idVec3 &zoneOrigin ) {
+											  bool carrier, idVec3 &zoneOrigin,
+											  bool teamDeterministic ) {
 	idTrigger_Multi *best = NULL;
 	float bestDistanceSqr = idMath::INFINITY;
 	const idVec3 selfOrigin = self->GetPhysics()->GetOrigin();
@@ -856,11 +1006,18 @@ static idTrigger_Multi *BotObjectiveFindControlZone( idPlayer *self,
 		}
 
 		const idVec3 candidateOrigin = entity->GetPhysics()->GetAbsBounds().GetCenter();
-		const float distanceSqr = ( candidateOrigin - selfOrigin ).LengthSqr();
-		if ( distanceSqr < bestDistanceSqr ) {
-			bestDistanceSqr = distanceSqr;
-			best = static_cast<idTrigger_Multi *>( entity );
-			zoneOrigin = candidateOrigin;
+		if ( teamDeterministic ) {
+			if ( !best || entity->entityNumber < best->entityNumber ) {
+				best = static_cast<idTrigger_Multi *>( entity );
+				zoneOrigin = candidateOrigin;
+			}
+		} else {
+			const float distanceSqr = ( candidateOrigin - selfOrigin ).LengthSqr();
+			if ( distanceSqr < bestDistanceSqr ) {
+				bestDistanceSqr = distanceSqr;
+				best = static_cast<idTrigger_Multi *>( entity );
+				zoneOrigin = candidateOrigin;
+			}
 		}
 	}
 
@@ -874,6 +1031,24 @@ BotObjectiveCollectArtifacts
 */
 static int BotObjectiveCollectArtifacts( idPlayer *self, idEntity *artifacts[MAX_CLIENTS] ) {
 	int count = 0;
+	const idList<idItem *> &cachedItems = botManager.GetItems();
+	if ( cachedItems.Num() > 0 ) {
+		for ( int i = 0; i < cachedItems.Num() && count < MAX_CLIENTS; i++ ) {
+			idItem *entity = cachedItems[i];
+			if ( !entity || !entity->IsType( riDeadZonePowerup::GetClassType() ) ||
+				 !BotObjectiveSameInstance( self, entity ) ) {
+				continue;
+			}
+			riDeadZonePowerup *artifact = static_cast<riDeadZonePowerup *>( entity );
+			if ( artifact->powerup != POWERUP_DEADZONE || artifact->pickedUp ||
+				 artifact->IsHidden() || !artifact->GetPhysics() ) {
+				continue;
+			}
+			artifacts[count++] = artifact;
+		}
+		return count;
+	}
+
 	for ( idEntity *entity = gameLocal.spawnedEntities.Next(); entity != NULL && count < MAX_CLIENTS;
 		  entity = entity->spawnNode.Next() ) {
 		if ( !entity->IsType( riDeadZonePowerup::GetClassType() ) ||
@@ -889,6 +1064,39 @@ static int BotObjectiveCollectArtifacts( idPlayer *self, idEntity *artifacts[MAX
 		artifacts[count++] = artifact;
 	}
 	return count;
+}
+
+/*
+================
+BotObjectiveDeadZoneEnemyCarrier
+
+Deterministically picks the highest-threat enemy artifact carrier for the whole
+team: the one closest to the active control zone (ties broken by lowest client
+number), so every teammate solves the exact same role allocation.
+================
+*/
+static idPlayer *BotObjectiveDeadZoneEnemyCarrier( idPlayer *self, int enemyTeam,
+												   const idTrigger_Multi *activeZone,
+												   const idVec3 &activeZoneOrigin ) {
+	if ( !activeZone ) {
+		return BotObjectiveTeamCarrier( self, enemyTeam, POWERUP_DEADZONE );
+	}
+
+	idPlayer *best = NULL;
+	float bestDistSqr = idMath::INFINITY;
+	for ( int i = 0; i < gameLocal.numClients; i++ ) {
+		idPlayer *candidate = gameLocal.GetClientByNum( i );
+		if ( candidate == self || !BotObjectiveLivePlayer( self, candidate ) ||
+			 candidate->team != enemyTeam || !candidate->PowerUpActive( POWERUP_DEADZONE ) ) {
+			continue;
+		}
+		const float distSqr = ( candidate->GetPhysics()->GetOrigin() - activeZoneOrigin ).LengthSqr();
+		if ( !best || distSqr < bestDistSqr ) {
+			best = candidate;
+			bestDistSqr = distSqr;
+		}
+	}
+	return best;
 }
 
 /*
@@ -936,12 +1144,28 @@ static bool BotFindDeadZoneObjective( idPlayer *self, botObjective_t &out ) {
 		return true;
 	}
 
-	idPlayer *enemyCarrier = BotObjectiveTeamCarrier( self, enemyTeam, POWERUP_DEADZONE );
+	idVec3 teamZoneOrigin;
+	idTrigger_Multi *teamZone = BotObjectiveFindControlZone( self, true, teamZoneOrigin, true );
+	idPlayer *enemyCarrier = BotObjectiveDeadZoneEnemyCarrier( self, enemyTeam, teamZone, teamZoneOrigin );
 	idPlayer *friendlyCarrier = BotObjectiveTeamCarrier( self, self->team, POWERUP_DEADZONE );
 	bool assigned[MAX_CLIENTS];
 	bool selected[MAX_CLIENTS];
 	memset( assigned, 0, sizeof( assigned ) );
 	BotObjectiveBlockOrdered( self, assigned );
+
+	// DeadZone spawns up to three artifacts and forbids carrying a second one.
+	// Every live friendly carrier already owns BOTOBJ_CONTROL above, so exclude
+	// all of them from non-carrier role and fetch pools before allocating.
+	for ( int i = 0; i < gameLocal.numClients; i++ ) {
+		idPlayer *mate = gameLocal.GetClientByNum( i );
+		if ( BotObjectiveLivePlayer( self, mate ) && mate->team == self->team &&
+			 mate->PowerUpActive( POWERUP_DEADZONE ) ) {
+			assigned[i] = true;
+		}
+	}
+
+	idEntity *artifacts[MAX_CLIENTS];
+	const int artifactCount = BotObjectiveCollectArtifacts( self, artifacts );
 	const int selfNum = self->entityNumber;
 
 	if ( enemyCarrier ) {
@@ -965,8 +1189,13 @@ static bool BotFindDeadZoneObjective( idPlayer *self, botObjective_t &out ) {
 		idVec3 carrierOrigin;
 		if ( BotObjectiveOrigin( friendlyCarrier, carrierOrigin ) ) {
 			const int available = BotObjectiveCountRolePlayers( self, friendlyCarrier, assigned );
-			const int escorts = ( ownControls || deadlocked ) ?
+			int escorts = ( ownControls || deadlocked ) ?
 				BotObjectiveSupportSlots( available ) : BotObjectiveMajoritySlots( available );
+			// Leave at least one collector free when we already control the zone
+			// and unheld artifacts are available to stack the scoring multiplier.
+			if ( ownControls && !deadlocked && artifactCount > 0 && available >= 2 && escorts >= available ) {
+				escorts = available - 1;
+			}
 			BotObjectiveSelectClosestRolePlayers( self, carrierOrigin, escorts,
 				friendlyCarrier, assigned, selected, BOTOBJ_ESCORT, friendlyCarrier );
 			if ( selected[selfNum] ) {
@@ -981,7 +1210,7 @@ static bool BotFindDeadZoneObjective( idPlayer *self, botObjective_t &out ) {
 	// Some layouts explicitly waive the artifact requirement.  Contest an
 	// enemy-held/deadlocked zone with a majority; once safely owned, one nearby
 	// bot is enough to anchor it while team mates collect supplies and fight.
-	idTrigger_Multi *openZone = BotObjectiveFindControlZone( self, false, zoneOrigin );
+	idTrigger_Multi *openZone = BotObjectiveFindControlZone( self, false, zoneOrigin, true );
 	if ( openZone ) {
 		const int available = BotObjectiveCountRolePlayers( self, friendlyCarrier, assigned );
 		const int controllers = ownControls && !deadlocked ? Min( 1, available ) :
@@ -1000,14 +1229,47 @@ static bool BotFindDeadZoneObjective( idPlayer *self, botObjective_t &out ) {
 	// Assign one collector to each live artifact.  Multiple spawn tokens now
 	// produce multiple routes instead of every bot selecting whichever is
 	// nearest to itself and converging on the same pickup.
-	idEntity *artifacts[MAX_CLIENTS];
-	const int artifactCount = BotObjectiveCollectArtifacts( self, artifacts );
 	idEntity *artifact = BotObjectiveAssignUniqueTarget( self, artifacts, artifactCount, assigned, BOTOBJ_FETCH );
 	idVec3 artifactOrigin;
 	if ( !assigned[selfNum] && artifact && BotObjectiveOrigin( artifact, artifactOrigin ) ) {
 		return BotObjectiveSet( out, BOTOBJ_FETCH, artifact, artifactOrigin,
 			BOTOBJ_PRIORITY_FETCH + ( enemyControls ? 12.0f : ( deadlocked ? 8.0f : 0.0f ) ),
 			false );
+	}
+
+	return false;
+}
+
+/*
+================
+BotFindQuadHogObjective
+
+Under MPMOD_QUADHOG only the Quad Hog's frags and frags on the Hog score.
+Everyone else either sprints to the loose Quad pickup or hunts the Hog.
+================
+*/
+static bool BotFindQuadHogObjective( idPlayer *self, botObjective_t &out ) {
+	const int hogClient = gameLocal.mpGame.QuadHogClient();
+	if ( hogClient == self->entityNumber ) {
+		return false;
+	}
+	if ( hogClient >= 0 && hogClient < MAX_CLIENTS ) {
+		idPlayer *hog = gameLocal.GetClientByNum( hogClient );
+		idVec3 hogOrigin;
+		if ( hog && hog != self && BotObjectiveSameInstance( self, hog ) &&
+			 gameLocal.mpGame.CanPlay( hog ) && !hog->spectating && !hog->wantSpectate &&
+			 hog->health > 0 && BotObjectiveOrigin( hog, hogOrigin ) ) {
+			return BotObjectiveSet( out, BOTOBJ_INTERCEPT, hog, hogOrigin,
+				BOTOBJ_PRIORITY_INTERCEPT, false );
+		}
+	}
+
+	idEntity *quad = gameLocal.mpGame.QuadHogItem();
+	idVec3 quadOrigin;
+	if ( quad && !quad->IsHidden() && BotObjectiveSameInstance( self, quad ) &&
+		 BotObjectiveOrigin( quad, quadOrigin ) ) {
+		return BotObjectiveSet( out, BOTOBJ_FETCH, quad, quadOrigin,
+			BOTOBJ_PRIORITY_INTERCEPT, false );
 	}
 
 	return false;
@@ -1024,8 +1286,16 @@ bool BotFindObjective( idPlayer *self, botObjective_t &out ) {
 	if ( !self || !gameLocal.isMultiplayer || gameLocal.isClient ||
 		 self->entityNumber < 0 || self->entityNumber >= MAX_CLIENTS ||
 		 !self->GetPhysics() || self->spectating || self->health <= 0 ||
-		 !BotObjectiveValidTeam( self->team ) ||
 		 !gameLocal.mpGame.CanPlay( self ) || !BotObjectiveMatchIsLive() ) {
+		return false;
+	}
+
+	if ( gameLocal.mpGame.HasModifier( MPMOD_QUADHOG ) &&
+		 BotFindQuadHogObjective( self, out ) ) {
+		return true;
+	}
+
+	if ( !BotObjectiveValidTeam( self->team ) ) {
 		return false;
 	}
 
@@ -1050,9 +1320,9 @@ bool BotFindObjective( idPlayer *self, botObjective_t &out ) {
 		return BotFindDeadZoneObjective( self, out );
 	}
 
-	// Team Deathmatch and the round modes have no objective of their own, but
-	// an order to follow or to hold a spot still is one.
-	const botOrder_t *order = gameLocal.IsTeamGame() ? botManager.GetOrder( self->entityNumber ) : NULL;
+	// Team Deathmatch, Horde, and the round modes have no objective of their
+	// own, but an order to follow or to hold a spot still is one.
+	const botOrder_t *order = gameLocal.PlayersShareSide() ? botManager.GetOrder( self->entityNumber ) : NULL;
 	if ( order ) {
 		return BotObjectiveFromOrder( self, *order, out );
 	}

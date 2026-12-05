@@ -33,6 +33,7 @@ template<class T> struct idList : std::vector<T> {
     void SetNum(int n,bool=true) { this->resize(n); }
     void AssureSize(int n,const T& v) { if (Num() < n) this->resize(n, v); }
     int Append(const T& x) { this->push_back(x); return Num()-1; }
+    T& Alloc() { this->emplace_back(); return this->back(); }
     void Clear() { this->clear(); }
     T* Ptr() { return this->data(); }
     const T* Ptr() const { return this->data(); }
@@ -64,6 +65,9 @@ public:
     mutable idList<float> gScore,fScore;
     mutable idList<int> cameFrom,openTag,closedTag,fieldTargetTag,fieldPricedTag;
     mutable idList<float> fieldPricedCost;
+    mutable idList<int> fieldOrder,fieldPricedNode,fieldRest;
+    mutable idList<float> fieldBound,fieldPricedCostScratch;
+    mutable idList<unsigned char> fieldDone;
     mutable bool fieldPriced=false;
     mutable idList<navHeapEntry_t> heap;
     mutable int searchSerial=0,fieldSerial=0;

@@ -82,4 +82,8 @@ bool BotCombatFindIncomingProjectileThreat( idPlayer *self,
 									 idProjectile *&threatProjectile,
 									 float &timeToClosest, idVec3 &closestPoint );
 
+// Invalidates cached weapon/projectile/impact lookups on map reload, restart,
+// or ruleset/declaration changes.
+void BotCombatResetCaches( void );
+
 #endif /* !__GAME_MP_BOTCOMBAT_H__ */

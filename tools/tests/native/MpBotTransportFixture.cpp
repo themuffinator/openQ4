@@ -26,6 +26,11 @@ struct idBounds {
     idVec3& operator[](int i) { return bounds[i]; }
     const idVec3& operator[](int i) const { return bounds[i]; }
     idVec3 GetCenter() const { return (bounds[0]+bounds[1])*0.5f; }
+    void Clear() { bounds[0]={1e30f,1e30f,1e30f}; bounds[1]={-1e30f,-1e30f,-1e30f}; }
+    void AddBounds(const idBounds& b) {
+        bounds[0].x=std::min(bounds[0].x,b[0].x); bounds[0].y=std::min(bounds[0].y,b[0].y); bounds[0].z=std::min(bounds[0].z,b[0].z);
+        bounds[1].x=std::max(bounds[1].x,b[1].x); bounds[1].y=std::max(bounds[1].y,b[1].y); bounds[1].z=std::max(bounds[1].z,b[1].z);
+    }
     void TranslateSelf(const idVec3& v) { bounds[0]=bounds[0]+v; bounds[1]=bounds[1]+v; }
     bool IntersectsBounds(const idBounds& b) const {
         return bounds[0].x<=b[1].x && bounds[1].x>=b[0].x &&
@@ -35,7 +40,7 @@ struct idBounds {
 };
 enum { NAVTRAVEL_WALK, NAVTRAVEL_DROP, NAVTRAVEL_JUMP, NAVTRAVEL_JUMPPAD, NAVTRAVEL_TELEPORT };
 constexpr int NAV_MAX_TRANSPORT_LANDINGS=4,NAVNODE_TRANSPORT=1,TH_THINK=1;
-constexpr float NAV_JUMPPAD_COST=100,NAV_TELEPORT_COST=20;
+constexpr float NAV_JUMPPAD_COST=100,NAV_TELEPORT_COST=20,NAV_SMOOTH_MAX_DIP=32.0f;
 struct idEntity {
     int type=0,entityNumber=0; bool live=true,validBounds=true,natural=true;
     int acceptedLandings=0;
@@ -59,6 +64,7 @@ struct idPlayerStart { static int GetClassType() { return 3; } };
 struct Game {
     idEntity::Link spawnedEntities;
     idEntity* entities[8]={};
+    int spawnIds[8]={};
     template<class... T> void Printf(const char*,T...) {}
 } gameLocal;
 struct Debug { bool GetBool() const { return false; } } bot_debug;
@@ -82,12 +88,14 @@ class rvNavMesh {
 public:
     struct Node { idVec3 origin; int gx=0,gy=0,flags=0,firstLink=0; };
     struct navTransport_t {
-        idBounds bounds; int entityNum=0,travelType=0,numDestinations=0;
+        idBounds bounds,grownDipBounds; int entityNum=0,spawnId=0,travelType=0,numDestinations=0;
         int destinations[NAV_MAX_TRANSPORT_LANDINGS]; float costs[NAV_MAX_TRANSPORT_LANDINGS];
         bool naturalFirst=false;
     };
     idList<Node> nodes;
     idList<navTransport_t> transports;
+    idBounds allTransportsBounds{{{1e30f,1e30f,1e30f},{-1e30f,-1e30f,-1e30f}}};
+    idBounds allTransportsDipBounds{{{1e30f,1e30f,1e30f},{-1e30f,-1e30f,-1e30f}}};
     struct Hash { int GenerateKey(int,int) const { return 0; } int First(int) const { return 0; } int Next(int n) const { return n==0 ? 1 : -1; } } nodeHash;
     int CellKey(int,int) const { return 0; }
     int transportNodes=0,fixtureFrom=0,linksAdded=0,landingQueries=0;

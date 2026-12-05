@@ -179,7 +179,7 @@ rvClanArenaGameState::IsType
 ================
 */
 bool rvClanArenaGameState::IsType( gameStateType_t t ) const {
-	return ( t == rvClanArenaGameState::type );
+	return ( t == rvClanArenaGameState::type || rvRoundGameState::IsType( t ) );
 }
 
 /*
@@ -671,7 +671,7 @@ rvFreezeTagGameState::IsType
 ================
 */
 bool rvFreezeTagGameState::IsType( gameStateType_t t ) const {
-	return ( t == rvFreezeTagGameState::type );
+	return ( t == rvFreezeTagGameState::type || rvRoundGameState::IsType( t ) );
 }
 
 /*
@@ -949,7 +949,7 @@ rvRedRoverGameState::IsType
 ================
 */
 bool rvRedRoverGameState::IsType( gameStateType_t t ) const {
-	return ( t == rvRedRoverGameState::type );
+	return ( t == rvRedRoverGameState::type || rvRoundGameState::IsType( t ) );
 }
 
 /*

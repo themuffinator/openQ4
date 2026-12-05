@@ -17,6 +17,7 @@
 #endif
 
 #include "../mp/GameState.h"
+#include "../mp/Horde.h"
 #include "../mp/Modifiers.h"
 #include "../mp/RoundModes.h"
 #include "Bot.h"
@@ -296,6 +297,20 @@ typedef struct botWeaponInfo_s {
 } botWeaponInfo_t;
 
 static botWeaponInfo_t	botWeaponInfo[BOT_NUM_WEAPON_RANGES];
+static int				botWeaponInfoGeneration = 1;
+
+// Per-map cache mapping between player weapon slots (def_weapon0..15),
+// botWeaponRanges indices, and ammo indices.  Avoids repeated va() +
+// spawnArgs dictionary lookups across BestWeaponPower, UpdateWeapon,
+// ItemUtility, CombatAdvantage and UpdateBuying.
+typedef struct botWeaponSlotCache_s {
+	int		generation;
+	int		slotToTableIdx[MAX_WEAPONS];
+	int		tableIdxToSlot[BOT_NUM_WEAPON_RANGES];
+	int		tableIdxToAmmoIdx[BOT_NUM_WEAPON_RANGES];
+} botWeaponSlotCache_t;
+
+static botWeaponSlotCache_t botWeaponSlots = { 0 };
 
 /*
 ================
@@ -322,9 +337,51 @@ Declarations can change across a map load or a game module reload.
 ================
 */
 static void BotResetWeaponInfo( void ) {
+	botWeaponInfoGeneration++;
+	if ( botWeaponInfoGeneration <= 0 ) {
+		botWeaponInfoGeneration = 1;
+	}
+	botWeaponSlots.generation = 0;
 	for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
 		botWeaponInfo[i].resolved = false;
 	}
+}
+
+/*
+================
+BotWeaponSlotCache
+================
+*/
+static const botWeaponSlotCache_t &BotWeaponSlotCache( const idPlayer *self ) {
+	if ( botWeaponSlots.generation == botWeaponInfoGeneration || !self ) {
+		return botWeaponSlots;
+	}
+	for ( int s = 0; s < MAX_WEAPONS; s++ ) {
+		botWeaponSlots.slotToTableIdx[s] = -1;
+	}
+	for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
+		botWeaponSlots.tableIdxToSlot[i] = -1;
+		botWeaponSlots.tableIdxToAmmoIdx[i] = -1;
+	}
+	for ( int s = 0; s < MAX_WEAPONS; s++ ) {
+		const char *weaponClass = self->spawnArgs.GetString( va( "def_weapon%d", s ), "" );
+		if ( !weaponClass[0] ) {
+			continue;
+		}
+		const int idx = BotWeaponTableIndex( weaponClass );
+		if ( idx >= 0 ) {
+			botWeaponSlots.slotToTableIdx[s] = idx;
+			if ( botWeaponSlots.tableIdxToSlot[idx] < 0 ) {
+				botWeaponSlots.tableIdxToSlot[idx] = s;
+			}
+		}
+	}
+	for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
+		botWeaponSlots.tableIdxToAmmoIdx[i] =
+			const_cast<idPlayer *>( self )->inventory.AmmoIndexForWeaponClass( botWeaponRanges[i].name );
+	}
+	botWeaponSlots.generation = botWeaponInfoGeneration;
+	return botWeaponSlots;
 }
 
 /*
@@ -383,8 +440,11 @@ BotCurrentWeaponInfo
 ================
 */
 static const botWeaponInfo_t &BotCurrentWeaponInfo( const idPlayer *self ) {
-	const char *weaponClass = self->spawnArgs.GetString( va( "def_weapon%d", self->GetCurrentWeapon() ), "" );
-	return BotWeaponInfo( BotWeaponTableIndex( weaponClass ) );
+	const int slot = self ? self->GetCurrentWeapon() : -1;
+	if ( slot >= 0 && slot < MAX_WEAPONS ) {
+		return BotWeaponInfo( BotWeaponSlotCache( self ).slotToTableIdx[slot] );
+	}
+	return BotWeaponInfo( -1 );
 }
 
 /*
@@ -656,6 +716,7 @@ rvBot::rvBot( void ) {
 	roamHistoryNext		= 0;
 	goalSelectedTime	= 0;
 	goalItemPending		= false;
+	goalItemWaitStart	= 0;
 	combatSteeringTime	= 0;
 	jumpRetries			= 0;
 	jumpRetryPathTime	= 0;
@@ -689,6 +750,7 @@ rvBot::rvBot( void ) {
 	selfStrong			= false;
 
 	aimAngles.Zero();
+	lastDeltaViewAngles.Zero();
 	aimRate.Zero();
 	aimBelief.Zero();
 	aimBeliefValid		= false;
@@ -739,8 +801,12 @@ rvBot::rvBot( void ) {
 	strafeFlipTime		= 0;
 	dodgeJump			= false;
 	dodgeFromProjectile	= false;
+	dodgeFleeingPoint	= false;
+	dodgeThreatEntity	= -1;
+	dodgeThreatTime		= idMath::INFINITY;
 	dodgeDirection.Zero();
 	surfacingForAir		= false;
+	nextWaterRoofCheckTime = 0;
 	strafeJumpActive	= false;
 	strafeJumpAirborne	= false;
 	strafeJumpSide		= 1.0f;
@@ -767,9 +833,13 @@ rvBot::rvBot( void ) {
 	weaponProjCache.weapon = NULL;
 	weaponProjCache.currentWeapon = -1;
 	weaponProjCache.weaponMods = 0;
+	weaponProjCache.generation = 0;
 	weaponProjCache.projectileSpeed = 0.0f;
 	weaponProjCache.projectileGravity.Zero();
+	weaponProjCache.dirOffset.Zero();
 	weaponProjCache.splashRadius = 0.0f;
+	weaponProjCache.weaponRange = 0.0f;
+	weaponProjCache.fireRate = 0.0f;
 	weaponProjCache.detonateOnWorld = true;
 }
 
@@ -1028,6 +1098,7 @@ void rvBot::OnSpawn( void ) {
 	lastAttackerTime	= 0;
 	goalSelectedTime	= 0;
 	goalItemPending		= false;
+	goalItemWaitStart	= 0;
 	combatSteeringTime	= 0;
 	jumpRetries			= 0;
 	jumpRetryPathTime	= 0;
@@ -1093,7 +1164,8 @@ void rvBot::OnSpawn( void ) {
 	mistakeEndTime		= 0;
 	nextMistakeTime		= 0;
 
-	damageStamp			= 0;
+	idPlayer *self = GetPlayer();
+	damageStamp			= self ? self->lastDmgTime : 0;
 	dodgeStartTime		= 0;
 	dodgeEndTime			= 0;
 	nextThreatScanTime	= 0;
@@ -1112,7 +1184,11 @@ void rvBot::OnSpawn( void ) {
 	strafeFlipTime		= 0;
 	dodgeJump			= false;
 	dodgeFromProjectile	= false;
+	dodgeFleeingPoint	= false;
+	dodgeThreatEntity	= -1;
+	dodgeThreatTime		= idMath::INFINITY;
 	dodgeDirection.Zero();
+	nextWaterRoofCheckTime = 0;
 
 	// These are absolute stamps like every other deadline here, and OnSpawn is
 	// what rvBotManager::OnMapShutdown runs to re-arm a bot that kept its slot
@@ -1123,6 +1199,8 @@ void rvBot::OnSpawn( void ) {
 	nextRejoinTime		= 0;
 	nextStatusTime		= 0;
 	nextAimDebugTime	= 0;
+	weaponProjCache.weapon = NULL;
+	weaponProjCache.generation = 0;
 
 	// Whether this bot picks the best enemy or merely the nearest one is a
 	// property of the engagement, not of the frame, so it is rolled here and
@@ -1134,9 +1212,11 @@ void rvBot::OnSpawn( void ) {
 	// follow it is dropped rather than queued over the top: one voice, one
 	// line at a time.
 
-	idPlayer *self = GetPlayer();
 	if ( self ) {
 		aimAngles	= self->viewAngles;
+		lastDeltaViewAngles = self->GetDeltaViewAngles();
+	} else {
+		lastDeltaViewAngles.Zero();
 	}
 }
 
@@ -1292,15 +1372,24 @@ rvBot::WantsHealth
 ================
 */
 bool rvBot::WantsHealth( idPlayer *self ) const {
-	if ( gameLocal.mpGame.IsInstagib() || gameLocal.mpGame.HasModifier( MPMOD_VAMPIRIC ) ) {
+	if ( gameLocal.mpGame.IsInstagib() || gameLocal.mpGame.HasModifier( MPMOD_VAMPIRIC ) ||
+		 MPGameTypeHasAny( gameLocal.gameType, GTF_FULLARSENAL ) ) {
 		return false;
 	}
 	int maxHealth = Max( 1, self->inventory.maxHealth );
 	if ( self->PowerUpActive( POWERUP_GUARD ) ) {
 		maxHealth = Max( 1, maxHealth / 2 );
 	}
+	float threshold = traits.retreatHealth;
+	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
+		rvGameState *state = gameLocal.mpGame.GetGameState();
+		if ( state && state->IsType( rvHordeGameState::GetClassType() ) &&
+			 static_cast<rvHordeGameState *>( state )->GetWaveWildcard() == horde::WILDCARD_GLASS_CANNON ) {
+			threshold = Min( 0.75f, threshold * 1.35f );
+		}
+	}
 
-	return ( (float)self->health < traits.retreatHealth * (float)maxHealth );
+	return ( (float)self->health < threshold * (float)maxHealth );
 }
 
 /*
@@ -1356,7 +1445,7 @@ static float BotPowerupMultiplier( const idPlayer *player ) {
 	float multiplier = 1.0f;
 
 	if ( player->PowerUpActive( POWERUP_QUADDAMAGE ) ) {
-		multiplier *= 2.5f;
+		multiplier *= gameLocal.IsClassicRuleset() ? 3.2f : 2.5f;
 	}
 	if ( player->PowerUpActive( POWERUP_DOUBLER ) ) {
 		multiplier *= 1.6f;
@@ -1379,6 +1468,21 @@ static float BotPowerupMultiplier( const idPlayer *player ) {
 	return multiplier;
 }
 
+static float BotArmorAbsorptionScale( const idPlayer *player ) {
+	if ( !player || player->inventory.armor <= 0 ) {
+		return 0.0f;
+	}
+	if ( !gameLocal.IsClassicRuleset() ) {
+		return 0.66f;
+	}
+	switch ( rvClassicRules::EffectiveArmorTier( player->inventory.armorTier, player->inventory.armor ) ) {
+		case CLASSIC_ARMOR_BODY:	return 0.80f;
+		case CLASSIC_ARMOR_COMBAT:	return 0.60f;
+		case CLASSIC_ARMOR_JACKET:	return 0.30f;
+		default:					return 0.0f;
+	}
+}
+
 /*
 ================
 rvBot::BestWeaponPower
@@ -1388,16 +1492,18 @@ The fight-or-flight worth of the best weapon this bot owns with ammo.
 */
 float rvBot::BestWeaponPower( idPlayer *self ) const {
 	float best = BotWeaponPower( "weapon_gauntlet" );
+	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
 
 	for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
-		const char *weaponName = botWeaponRanges[i].name;
-		const int slot = self->GetWeaponIndex( weaponName );
-		if ( slot < 0 || slot >= MAX_WEAPONS ||
-			 idStr::Icmp( self->spawnArgs.GetString( va( "def_weapon%d", slot ), "" ), weaponName ) != 0 ||
-			 !( self->inventory.weapons & ( 1 << slot ) ) || !self->inventory.HasAmmo( weaponName ) ) {
+		const int slot = slots.tableIdxToSlot[i];
+		if ( slot < 0 || slot >= MAX_WEAPONS || !( self->inventory.weapons & ( 1 << slot ) ) ) {
 			continue;
 		}
-		best = Max( best, BotWeaponPower( weaponName ) );
+		const int ammoIdx = slots.tableIdxToAmmoIdx[i];
+		if ( ammoIdx > 0 && ammoIdx < MAX_AMMO && self->inventory.ammo[ammoIdx] == 0 ) {
+			continue;
+		}
+		best = Max( best, BotWeaponPower( botWeaponRanges[i].name ) );
 	}
 
 	return best;
@@ -1415,21 +1521,26 @@ assumes everyone is at full health.  Above 1 the trade favours the bot.
 ================
 */
 float rvBot::CombatAdvantage( idPlayer *self, idPlayer *foe ) const {
-	if ( !self || !foe ) {
+	if ( !self || !foe || gameLocal.mpGame.IsInstagib() ) {
 		return 1.0f;
 	}
 
 	const float ownWeapon = BestWeaponPower( self );
-	const float ownHealth = (float)Max( 0, self->health ) + (float)Max( 0, self->inventory.armor ) * 0.66f;
+	const float ownHealth = (float)Max( 0, self->health ) +
+		(float)Max( 0, self->inventory.armor ) * BotArmorAbsorptionScale( self );
 
-	const float foeActual = (float)Max( 0, foe->health ) + (float)Max( 0, foe->inventory.armor ) * 0.66f;
+	const float foeActual = (float)Max( 0, foe->health ) +
+		(float)Max( 0, foe->inventory.armor ) * BotArmorAbsorptionScale( foe );
 	const float foePrior = (float)Max( 1, foe->inventory.maxHealth );
 	const float foeHealth = foePrior + ( foeActual - foePrior ) *
 		idMath::ClampFloat( 0.0f, 1.0f, traits.targetSelection );
-	const char *foeWeapon = foe->spawnArgs.GetString( va( "def_weapon%d", foe->GetCurrentWeapon() ), "" );
+	const int foeSlot = foe->GetCurrentWeapon();
+	const int foeIdx = ( foeSlot >= 0 && foeSlot < MAX_WEAPONS ) ?
+		BotWeaponSlotCache( foe ).slotToTableIdx[foeSlot] : -1;
+	const float foePower = ( foeIdx >= 0 ) ? BotWeaponPower( botWeaponRanges[foeIdx].name ) : 0.5f;
 
 	const float own = ownHealth * ownWeapon * BotPowerupMultiplier( self );
-	const float theirs = Max( 1.0f, foeHealth ) * BotWeaponPower( foeWeapon ) * BotPowerupMultiplier( foe );
+	const float theirs = Max( 1.0f, foeHealth ) * foePower * BotPowerupMultiplier( foe );
 
 	return own / Max( 1.0f, theirs );
 }
@@ -1528,8 +1639,13 @@ bool rvBot::HoldAllowsMove( idPlayer *self, const idVec3 &direction ) const {
 	switch ( objectiveKind ) {
 		case BOTOBJ_CONTROL: {
 			idBounds zone = objectiveEntity->GetPhysics()->GetAbsBounds();
-			zone.ExpandSelf( -pm_bboxwidth.GetFloat() * 0.5f );
-			return !zone.IsCleared() && zone.ContainsPoint( point + idVec3( 0.0f, 0.0f, 8.0f ) );
+			const float halfWidth = pm_bboxwidth.GetFloat() * 0.5f;
+			zone[0].x += halfWidth;
+			zone[0].y += halfWidth;
+			zone[1].x -= halfWidth;
+			zone[1].y -= halfWidth;
+			return zone[0].x <= zone[1].x && zone[0].y <= zone[1].y &&
+				zone.ContainsPoint( point + idVec3( 0.0f, 0.0f, 8.0f ) );
 		}
 		case BOTOBJ_DEFEND: {
 			delta.z = 0.0f;
@@ -1537,7 +1653,16 @@ bool rvBot::HoldAllowsMove( idPlayer *self, const idVec3 &direction ) const {
 		}
 		case BOTOBJ_RESCUE: {
 			const float thawRadius = (float)Max( 1, gameLocal.serverInfo.GetInt( "si_freezeThawRadius" ) );
-			return delta.LengthSqr() <= Square( thawRadius * 0.7f );
+			if ( delta.LengthSqr() > Square( thawRadius * 0.7f ) ) {
+				return false;
+			}
+			// Keep line-of-sight to the frozen teammate so dodging behind a pillar
+			// does not interrupt thawing.
+			trace_t tr;
+			const idVec3 eyeOffset( 0.0f, 0.0f, pm_normalviewheight.GetFloat() );
+			gameLocal.TracePoint( self, tr, point + eyeOffset,
+								  objectiveEntity->GetPhysics()->GetAbsBounds().GetCenter(), MASK_OPAQUE, self );
+			return tr.fraction >= 1.0f || gameLocal.GetTraceEntity( tr ) == objectiveEntity;
 		}
 		default:
 			return false;
@@ -1588,7 +1713,8 @@ float rvBot::TargetScore( idPlayer *other, float distSqr ) const {
 	// steal attention from the opponent directly on the carrier's heels.
 	float carrierThreatBias = 1.0f;
 	idPlayer *self = GetPlayer();
-	if ( self && gameLocal.IsTeamGame() ) {
+	if ( self && gameLocal.IsTeamGame() && MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG | GTF_DEADZONE ) &&
+		 botManager.HasTeamCarrier( self->team ) ) {
 		static const float protectRange = 900.0f;
 		for ( int i = 0; i < gameLocal.numClients; i++ ) {
 			idPlayer *teamMate = gameLocal.GetClientByNum( i );
@@ -1606,8 +1732,11 @@ float rvBot::TargetScore( idPlayer *other, float distSqr ) const {
 			}
 		}
 	}
-	const bool quadHogCarrier = gameLocal.mpGame.HasModifier( MPMOD_QUADHOG ) &&
-								other->PowerUpActive( POWERUP_QUADDAMAGE );
+	const bool quadHogMode = gameLocal.mpGame.HasModifier( MPMOD_QUADHOG );
+	const bool quadHogCarrier = quadHogMode && other->PowerUpActive( POWERUP_QUADDAMAGE );
+	const int quadHogClient = quadHogMode ? botManager.GetQuadHogClient() : -1;
+	const bool otherNonHog = quadHogMode && quadHogClient >= 0 &&
+		( !self || quadHogClient != self->entityNumber ) && !quadHogCarrier;
 	const bool powered = other->PowerUpActive( POWERUP_QUADDAMAGE ) ||
 						 other->PowerUpActive( POWERUP_HASTE ) ||
 						 other->PowerUpActive( POWERUP_REGENERATION ) ||
@@ -1618,9 +1747,11 @@ float rvBot::TargetScore( idPlayer *other, float distSqr ) const {
 	// A powered opponent is the one to deal with first only for a bot that can:
 	// a fresh spawn with a machinegun that turns toward the quad carrier just
 	// feeds it.  A weaker bot weighs it down instead and fights what it can win.
-	// Exception: in Quad Hog only frags on the hog score, so everyone focuses it.
-	const float powerupBias = quadHogCarrier ? 0.40f :
-							  ( powered ? ( selfStrong ? 0.68f : 1.25f ) : 1.0f );
+	// Exception: in Quad Hog only frags on the hog score, so everyone focuses it
+	// and avoids wasting attention on non-hogs while the hog is live.
+	const float powerupBias = quadHogCarrier ? 0.25f :
+							  ( otherNonHog ? 1.60f :
+							  ( powered ? ( selfStrong ? 0.68f : 1.25f ) : 1.0f ) );
 	const bool firing = gameLocal.usercmds && other->entityNumber >= 0 &&
 					other->entityNumber < gameLocal.numClients &&
 					( gameLocal.usercmds[other->entityNumber].buttons & BUTTON_ATTACK );
@@ -1629,7 +1760,7 @@ float rvBot::TargetScore( idPlayer *other, float distSqr ) const {
 	// Freeze Tag: an enemy standing over a frozen team mate is thawing them,
 	// and stopping that is worth more than any other target in reach.
 	float thawBias = 1.0f;
-	if ( gameLocal.gameType == GAME_FREEZETAG ) {
+	if ( gameLocal.gameType == GAME_FREEZETAG && botManager.HasFrozenPlayers() ) {
 		const float thawRadius = (float)Max( 1, gameLocal.serverInfo.GetInt( "si_freezeThawRadius" ) );
 		for ( int i = 0; i < gameLocal.numClients; i++ ) {
 			idPlayer *frozen = gameLocal.GetClientByNum( i );
@@ -2017,11 +2148,14 @@ void rvBot::UpdateHearing( idPlayer *self ) {
 		// reaction free, it only makes the bot look the right way first.
 		enemy			= heard;
 		enemyLastSeenTime = 0;
-		aimBeliefValid	= false;
-		aimTrackValid	= false;
 		onTargetTime	= 0;
 	}
 
+	// Refresh aim belief whenever a sound relocates a non-visible contact so
+	// the bot actually turns toward the new noise instead of staring at its
+	// old stale aimBelief.
+	aimBeliefValid			= false;
+	aimTrackValid			= false;
 	enemyLastHeardTime		= gameLocal.time;
 	enemyLastSeenOrigin		= heardOrigin + error;
 	enemyLastSeenVelocity.Zero();
@@ -2961,7 +3095,9 @@ float rvBot::ItemUtility( idPlayer *self, idItem *item ) const {
 	}
 
 	if ( BotItemArmorWorth( item ) > 0 ) {
-		const int armorScale = gameLocal.IsClassicRuleset() ? CLASSIC_ARMOR_CAP : Max( 1, self->inventory.maxarmor );
+		const int baseArmor = Max( 1, self->inventory.maxarmor );
+		const int boundaryArmor = Max( 1, self->PowerUpActive( POWERUP_GUARD ) ? baseArmor / 2 : baseArmor );
+		const int armorScale = gameLocal.IsClassicRuleset() ? 100 : boundaryArmor;
 		const int gain = BotItemArmorGain( self, item );
 		if ( gain > 0 ) {
 			utility = Max( utility, 0.8f + 3.0f * idMath::ClampFloat( 0.0f, 1.0f,
@@ -2969,24 +3105,34 @@ float rvBot::ItemUtility( idPlayer *self, idItem *item ) const {
 		}
 	}
 
+	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
 	const char *weaponName = item->spawnArgs.GetString( "inv_weapon", "" );
+	const bool droppedItem = item->spawnArgs.GetBool( "dropped" );
 	bool ownedWeapon = false;
 	if ( weaponName[0] ) {
-		const int slot = self->GetWeaponIndex( weaponName );
-		const bool validSlot = slot >= 0 && slot < MAX_WEAPONS &&
-			idStr::Icmp( self->spawnArgs.GetString( va( "def_weapon%d", slot ), "" ), weaponName ) == 0;
+		const int tableIdx = BotWeaponTableIndex( weaponName );
+		int slot = ( tableIdx >= 0 ) ? slots.tableIdxToSlot[tableIdx] : -1;
+		bool validSlot = ( slot >= 0 && slot < MAX_WEAPONS );
+		if ( !validSlot ) {
+			slot = self->GetWeaponIndex( weaponName );
+			validSlot = slot >= 0 && slot < MAX_WEAPONS &&
+				idStr::Icmp( self->spawnArgs.GetString( va( "def_weapon%d", slot ), "" ), weaponName ) == 0;
+		}
 		if ( validSlot ) {
 			const bool owned = ( self->inventory.weapons & ( 1 << slot ) ) != 0;
 			ownedWeapon = owned;
 			if ( !owned ) {
-				utility = Max( utility, 5.0f );
+				const float weaponValue = idMath::ClampFloat( 3.2f, 7.0f,
+					3.2f + 2.5f * BotWeaponPower( weaponName ) *
+					rvBotCharacterManager::WeaponBias( traits, weaponName ) );
+				utility = Max( utility, weaponValue );
 			}
 		}
 	}
 
-	// With si_weaponStay 0, an already-owned placed weapon still grants ammo via
-	// inv_start_ammo_* (bringing low ammo up to the starting amount, or +1).
-	if ( ownedWeapon && !gameLocal.IsWeaponsStayOn() ) {
+	// With si_weaponStay 0 (or for dropped weapons), an already-owned weapon
+	// still grants ammo via inv_start_ammo_* (bringing low ammo up to start or +1).
+	if ( ownedWeapon && ( !gameLocal.IsWeaponsStayOn() || droppedItem ) ) {
 		for ( const idKeyValue *startAmmo = item->spawnArgs.MatchPrefix( "inv_start_ammo_", NULL );
 			  startAmmo != NULL; startAmmo = item->spawnArgs.MatchPrefix( "inv_start_ammo_", startAmmo ) ) {
 			idStr ammoClass = startAmmo->GetKey();
@@ -2994,7 +3140,7 @@ float rvBot::ItemUtility( idPlayer *self, idItem *item ) const {
 			const int ammoIndex = self->inventory.AmmoIndexForAmmoClass( ammoClass.c_str() );
 			const int maxAmmo = self->inventory.MaxAmmoForAmmoClass( self, ammoClass.c_str() );
 			if ( ammoIndex > 0 && ammoIndex < MAX_AMMO && maxAmmo > 0 &&
-				 self->inventory.ammo[ammoIndex] < maxAmmo ) {
+				 self->inventory.ammo[ammoIndex] >= 0 && self->inventory.ammo[ammoIndex] < maxAmmo ) {
 				const int startAmount = Max( 1, atoi( startAmmo->GetValue().c_str() ) );
 				if ( self->inventory.ammo[ammoIndex] < startAmount ) {
 					const float need = 1.0f - idMath::ClampFloat( 0.0f, 1.0f,
@@ -3007,34 +3153,54 @@ float rvBot::ItemUtility( idPlayer *self, idItem *item ) const {
 		}
 	}
 
-	for ( const idKeyValue *ammo = item->spawnArgs.MatchPrefix( "inv_ammo_", NULL );
-		  ammo != NULL; ammo = item->spawnArgs.MatchPrefix( "inv_ammo_", ammo ) ) {
-		idStr ammoClass = ammo->GetKey();
-		ammoClass.StripLeadingOnce( "inv_" );
-		const int ammoIndex = self->inventory.AmmoIndexForAmmoClass( ammoClass.c_str() );
-		const int maxAmmo = self->inventory.MaxAmmoForAmmoClass( self, ammoClass.c_str() );
-		if ( ammoIndex > 0 && ammoIndex < MAX_AMMO && maxAmmo > 0 &&
-			 self->inventory.ammo[ammoIndex] < maxAmmo ) {
-			bool ownsMatchingWeapon = false;
-			for ( int w = 0; w < BOT_NUM_WEAPON_RANGES; w++ ) {
-				const int slot = self->GetWeaponIndex( botWeaponRanges[w].name );
-				if ( slot >= 0 && slot < MAX_WEAPONS && ( self->inventory.weapons & ( 1 << slot ) ) &&
-					 self->inventory.AmmoIndexForWeaponClass( botWeaponRanges[w].name ) == ammoIndex ) {
-					ownsMatchingWeapon = true;
-					break;
+	// Under si_weaponStay 1, placed weapons the bot already owns cannot be picked
+	// up even if they carry inv_ammo_* keys (such as Classic ruleset weapons).
+	if ( !( ownedWeapon && gameLocal.IsWeaponsStayOn() && !droppedItem ) ) {
+		for ( const idKeyValue *ammo = item->spawnArgs.MatchPrefix( "inv_ammo_", NULL );
+			  ammo != NULL; ammo = item->spawnArgs.MatchPrefix( "inv_ammo_", ammo ) ) {
+			idStr ammoClass = ammo->GetKey();
+			ammoClass.StripLeadingOnce( "inv_" );
+			const int ammoIndex = self->inventory.AmmoIndexForAmmoClass( ammoClass.c_str() );
+			const int maxAmmo = self->inventory.MaxAmmoForAmmoClass( self, ammoClass.c_str() );
+			if ( ammoIndex > 0 && ammoIndex < MAX_AMMO && maxAmmo > 0 &&
+				 self->inventory.ammo[ammoIndex] >= 0 && self->inventory.ammo[ammoIndex] < maxAmmo ) {
+				bool ownsMatchingWeapon = false;
+				for ( int w = 0; w < BOT_NUM_WEAPON_RANGES; w++ ) {
+					const int slot = slots.tableIdxToSlot[w];
+					if ( slot >= 0 && slot < MAX_WEAPONS && ( self->inventory.weapons & ( 1 << slot ) ) &&
+						 slots.tableIdxToAmmoIdx[w] == ammoIndex ) {
+						ownsMatchingWeapon = true;
+						break;
+					}
 				}
-			}
-			const float need = 1.0f - idMath::ClampFloat( 0.0f, 1.0f,
-				(float)self->inventory.ammo[ammoIndex] / (float)maxAmmo );
-			if ( ownsMatchingWeapon ) {
-				utility = Max( utility, 0.5f + 2.3f * need );
-			} else {
-				utility = Max( utility, 0.25f + 0.55f * need );
+				const float need = 1.0f - idMath::ClampFloat( 0.0f, 1.0f,
+					(float)self->inventory.ammo[ammoIndex] / (float)maxAmmo );
+				if ( ownsMatchingWeapon ) {
+					utility = Max( utility, 0.5f + 2.3f * need );
+				} else {
+					utility = Max( utility, 0.25f + 0.55f * need );
+				}
 			}
 		}
 	}
 
+	// Special ammo pickups (e.g. Horde drops) that refill the active weapon.
+	if ( item->spawnArgs.GetBool( "item_currentWeaponAmmo" ) && self->weapon != NULL &&
+		 self->weapon->AmmoRequired() > 0 && self->weapon->maxAmmo > 0 ) {
+		const int totalAmmo = self->weapon->TotalAmmoCount();
+		if ( totalAmmo >= 0 && totalAmmo < self->weapon->maxAmmo ) {
+			const float need = 1.0f - idMath::ClampFloat( 0.0f, 1.0f,
+				(float)totalAmmo / (float)self->weapon->maxAmmo );
+			utility = Max( utility, 0.6f + 2.4f * need );
+		}
+	}
+
 	if ( item->IsType( idItemPowerup::GetClassType() ) ) {
+		// Skip dropped powerups that are about to expire before the bot gets value.
+		const int remainingDropMsec = static_cast<const idItemPowerup *>( item )->RemainingDropTimeMsec();
+		if ( remainingDropMsec >= 0 && remainingDropMsec < 3000 ) {
+			return 0.0f;
+		}
 		// Arena CTF runes: a player carries one at a time, and a rune tagged
 		// for a team refuses the other side.  idItemPowerup::GiveToPlayer
 		// enforces both, so a bot that ignored them walked into the enemy base
@@ -3052,7 +3218,28 @@ float rvBot::ItemUtility( idPlayer *self, idItem *item ) const {
 				return 0.0f;
 			}
 		}
-		utility = Max( utility, 6.0f );
+		float powerupValue = 6.0f;
+		switch ( type ) {
+			case POWERUP_QUADDAMAGE:
+				powerupValue = 7.5f;
+				break;
+			case POWERUP_DOUBLER:
+			case POWERUP_GUARD:
+			case POWERUP_INVISIBILITY:
+				powerupValue = 6.0f;
+				break;
+			case POWERUP_REGENERATION:
+			case POWERUP_HASTE:
+			case POWERUP_SCOUT:
+				powerupValue = 5.5f;
+				break;
+			case POWERUP_AMMOREGEN:
+				powerupValue = 4.5f;
+				break;
+			default:
+				break;
+		}
+		utility = Max( utility, powerupValue );
 	}
 
 	return utility;
@@ -3146,6 +3333,7 @@ typedef struct botItemCandidate_s {
 typedef struct botItemOption_s {
 	idItem *	item;
 	float		utility;		// after team claims, before any wait discount
+	float		itemLeg;		// distance from item node to item origin
 	int			pendingMsec;
 	int			node;
 } botItemOption_t;
@@ -3199,22 +3387,24 @@ idEntity *rvBot::PickItemGoal( idPlayer *self, rvNavPath &goalPath, float &goalU
 			continue;
 		}
 
-		const float utility = ItemUtility( self, item );
-		if ( utility <= 0.0f || ( pendingMsec > 0 && utility < BOT_ITEM_TIMED_MIN_VALUE ) ) {
-			continue;
-		}
-
 		const int itemNode = navMesh.NodeForEntity( item );
 		if ( itemNode < 0 ) {
 			continue;
 		}
 
+		const float utility = ItemUtility( self, item );
+		if ( utility <= 0.0f || ( pendingMsec > 0 && utility < BOT_ITEM_TIMED_MIN_VALUE ) ) {
+			continue;
+		}
+
 		const int claims = botManager.GoalClaimCount( this, item );
 		const float claimScale = 1.0f + (float)claims * 1.5f;
+		const float itemLeg = ( itemOrigin - navMesh.GetNode( itemNode ).origin ).Length();
 
 		botItemOption_t option;
 		option.item = item;
 		option.utility = utility / claimScale;
+		option.itemLeg = itemLeg;
 		option.pendingMsec = pendingMsec;
 		option.node = itemNode;
 		options.Append( option );
@@ -3227,7 +3417,7 @@ idEntity *rvBot::PickItemGoal( idPlayer *self, rvNavPath &goalPath, float &goalU
 		target.node = itemNode;
 		target.weight = option.utility;
 		target.minWeight = pendingMsec > 0 ? option.utility * 0.5f : option.utility;
-		target.extra = ( itemOrigin - navMesh.GetNode( itemNode ).origin ).Length() + 192.0f;
+		target.extra = itemLeg + 192.0f;
 		targets.Append( target );
 	}
 
@@ -3255,8 +3445,7 @@ idEntity *rvBot::PickItemGoal( idPlayer *self, rvNavPath &goalPath, float &goalU
 			continue;
 		}
 
-		const float routeDistance = startLeg + fieldCost +
-			( item->GetPhysics()->GetOrigin() - navMesh.GetNode( option.node ).origin ).Length();
+		const float routeDistance = startLeg + fieldCost + option.itemLeg;
 
 		float utility = option.utility;
 		if ( option.pendingMsec > 0 ) {
@@ -3376,13 +3565,37 @@ bool rvBot::PickRoamGoal( idPlayer *self, idVec3 &roam, rvNavPath &roamPath ) {
 	const idList<idItem *> &items = botManager.GetItems();
 	for ( int i = 0; i < items.Num(); i++ ) {
 		idItem *item = items[i];
-		if ( !item || item->GetInstance() != self->GetInstance() || IsAvoided( item ) ) {
+		if ( !item || item->GetInstance() != self->GetInstance() || IsAvoided( item ) ||
+			 item->spawnArgs.GetBool( "dropped" ) ) {
 			continue;
 		}
-		const float value = BotItemPatrolValue( item );
-		const int node = ( value > 0.0f ) ? navMesh.NodeForEntity( item ) : -1;
+		if ( gameLocal.IsTeamGame() && item->IsType( idItemPowerup::GetClassType() ) ) {
+			const char *teamName = item->spawnArgs.GetString( "team", "" );
+			if ( teamName[0] ) {
+				const int itemTeam = !idStr::Icmp( teamName, "strogg" ) ? TEAM_STROGG :
+									 !idStr::Icmp( teamName, "marine" ) ? TEAM_MARINE : TEAM_NONE;
+				if ( itemTeam != TEAM_NONE && itemTeam != self->team ) {
+					continue;
+				}
+			}
+		}
+		float value = BotItemPatrolValue( item );
+		if ( value <= 0.0f ) {
+			continue;
+		}
+		const int node = navMesh.NodeForEntity( item );
 		if ( node < 0 ) {
 			continue;
+		}
+		// Bias patrol laps toward major items that are about to respawn and
+		// away from ones known to be long cold.
+		const int pending = ItemPendingMsec( item );
+		if ( pending > 0 ) {
+			if ( pending >= 4000 && pending <= 12000 ) {
+				value *= 1.45f;
+			} else if ( pending > 15000 ) {
+				value *= 0.65f;
+			}
 		}
 		pointOrigin.Append( item->GetPhysics()->GetOrigin() );
 		pointValue.Append( value );
@@ -3576,18 +3789,33 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	}
 
 	// Preserve the useful item-denial reaction while validating the old goal.
+	const bool routeActive = !path.IsEmpty() && pathCorner < path.Num();
 	bool currentItemValid = false;
 	if ( goalType == BOTGOAL_ITEM ) {
 		idEntity *goal = goalEntity.GetEntity();
 		idItem *item = ( goal && goal->IsType( idItem::GetClassType() ) ) ? static_cast<idItem *>( goal ) : NULL;
 		const bool available = item && !item->pickedUp && !item->IsHidden();
 
-		// A timed item stays a goal while it is due back within the wait, with or
-		// without a route left to walk: standing on the spot is the plan.
+		// A timed item stays a goal while it is due back within the wait once
+		// remaining travel time is accounted for: standing on the spot is the plan.
 		const int pendingMsec = ( item && !available && goalItemPending ) ? ItemPendingMsec( item ) : -1;
-		const bool pendingValid = pendingMsec > 0 && pendingMsec <= BOT_ITEM_MAX_WAIT_MSEC;
+		const float remDist = routeActive ? PathDistanceRemaining( origin ) :
+			( item ? ( item->GetPhysics()->GetOrigin() - origin ).Length() : 0.0f );
+		const int remTravelMsec = (int)( remDist * 1000.0f / BotRunSpeed() );
+		const bool pendingValid = pendingMsec > 0 && ( pendingMsec - remTravelMsec ) <= BOT_ITEM_MAX_WAIT_MSEC;
 		currentItemValid = item && item->GetInstance() == self->GetInstance() &&
 			( ( available && ( !path.IsEmpty() || goalItemPending ) ) || pendingValid );
+		if ( currentItemValid && pendingValid && !routeActive ) {
+			goalProgressTime = gameLocal.time;
+			goalGiveUpTime = Max( goalGiveUpTime, gameLocal.time + BOT_RECOVER_IDLE_MSEC * 3 );
+		}
+
+		// Remember major item visits in patrol history once collected so the
+		// next roam lap naturally rotates across the rest of the map.
+		if ( item && item->pickedUp && item->pickedUpByClientNum == clientNum &&
+			 goalUtility >= 30.0f ) {
+			RememberRoamPoint( item->GetPhysics()->GetOrigin() );
+		}
 
 		// Denied means someone else took it after this bot set out for it.  A
 		// timed item was already gone when it was chosen, which is not a denial.
@@ -3609,7 +3837,6 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		}
 	}
 
-	const bool routeActive = !path.IsEmpty() && pathCorner < path.Num();
 	if ( gameLocal.time < nextGoalSelectTime ) {
 		// Moving targets still receive their inexpensive, throttled route refresh;
 		// aim and fire continue independently whichever goal owns movement.
@@ -3642,8 +3869,10 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 
 	// Inventory may have changed on the way (another health pack, ammo, or a
 	// weapon grant). A now-useless pickup must not retain its old commitment.
+	float currentItemLiveUtility = 0.0f;
 	if ( currentItemValid ) {
-		currentItemValid = ItemUtility( self, static_cast<idItem *>( goalEntity.GetEntity() ) ) > 0.0f;
+		currentItemLiveUtility = ItemUtility( self, static_cast<idItem *>( goalEntity.GetEntity() ) );
+		currentItemValid = currentItemLiveUtility > 0.0f;
 	}
 
 	botObjective_t objective;
@@ -3657,8 +3886,6 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	const bool enemyMovementAvailable = currentFoe && !IsAvoided( currentFoe ) &&
 		!navMesh.IsHazardous( enemyLastSeenOrigin, true );
 	float objectivePriority = objectiveAvailable ? objective.priority : 0.0f;
-	const idVec3 objectiveRouteOrigin = objectiveAvailable ?
-		BotObjectiveRouteOrigin( self, objective ) : objective.origin;
 
 	const bool currentObjectiveValid = goalType == BOTGOAL_OBJECTIVE && objectiveAvailable &&
 		objectiveKind == objective.kind && goalEntity.GetEntity() == objective.entity.GetEntity();
@@ -3681,10 +3908,14 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	// or facing a quad with a machinegun - withdraws toward health and armour
 	// the same way a hurt one does, and keeps shooting as it goes.  How bad the
 	// trade must be before it breaks off is the personality's aggression.
+	// Exception: in Quad Hog, only killing the Quad carrier scores.
 	const float advantage = currentFoe ? CombatAdvantage( self, currentFoe ) : 1.0f;
-	outmatched = currentFoe && advantage < 0.45f * ( 1.4f - traits.aggression );
+	const bool quadHogFoe = currentFoe && gameLocal.mpGame.HasModifier( MPMOD_QUADHOG ) &&
+		currentFoe->PowerUpActive( POWERUP_QUADDAMAGE );
+	outmatched = currentFoe && !quadHogFoe && advantage < 0.45f * ( 1.4f - traits.aggression );
 
 	const bool wantHealth = Withdrawing( self );
+	const float bestWeaponPower = BestWeaponPower( self );
 	idEntity *item = NULL;
 	if ( !objectiveAvailable || wantHealth || objectivePriority < 85.0f ) {
 		item = PickItemGoal( self, itemPath, itemUtility );
@@ -3709,7 +3940,7 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	// short of an urgent rule change; without this a CTF bot spent whole
 	// matches with the weapons it spawned with.
 	const bool itemIsWeapon = item && item->spawnArgs.GetString( "inv_weapon", "" )[0];
-	if ( itemIsWeapon && BestWeaponPower( self ) <= 0.55f ) {
+	if ( itemIsWeapon && bestWeaponPower <= 0.55f ) {
 		itemPriority += 40.0f;
 	}
 
@@ -3748,7 +3979,7 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		enemyPriority *= 1.3f;
 	}
 	selfStrong = self->PowerUpActive( POWERUP_QUADDAMAGE ) || self->PowerUpActive( POWERUP_DOUBLER ) ||
-		( BestWeaponPower( self ) >= 0.95f && self->health >= (int)( maxHealth * 0.75f ) );
+		( bestWeaponPower >= 0.95f && self->health >= (int)( maxHealth * 0.75f ) );
 	if ( enemyMovementAvailable && currentFoe == lastAttacker.GetEntity() &&
 		 gameLocal.time - lastAttackerTime < BOT_THREAT_MEMORY_MSEC ) {
 		enemyPriority += 8.0f;
@@ -3785,8 +4016,8 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		if ( goalEntity.GetEntity() == item ) {
 			goalUtility = itemPriority;
 		} else {
-			const float liveUtility = ItemUtility( self, static_cast<idItem *>( goalEntity.GetEntity() ) );
-			goalUtility = ( 10.0f + liveUtility * 5.0f ) * ( 0.5f + idMath::ClampFloat( 0.0f, 1.0f, traits.itemFocus ) );
+			goalUtility = ( 10.0f + currentItemLiveUtility * 5.0f ) *
+				( 0.5f + idMath::ClampFloat( 0.0f, 1.0f, traits.itemFocus ) );
 		}
 	}
 
@@ -3802,6 +4033,10 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		desiredPriority = itemPriority;
 	}
 	if ( enemyPriority > desiredPriority && objectivePriority <= 0.0f ) {
+		desiredType = BOTGOAL_ENEMY;
+		desiredPriority = enemyPriority;
+	} else if ( enemyPriority > desiredPriority && objectiveAvailable && objective.kind == BOTOBJ_DEFEND &&
+				foeVisible && ( enemyLastSeenOrigin - objective.origin ).LengthSqr() <= Square( BOT_DEFEND_RADIUS * 1.5f ) ) {
 		desiredType = BOTGOAL_ENEMY;
 		desiredPriority = enemyPriority;
 	}
@@ -3840,8 +4075,15 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	}
 
 	// A monster in view and in reach is fought from where the bot stands.
-	if ( sameDesired && desiredType == BOTGOAL_MONSTER && HoldingHordeStandoff( self, monster ) ) {
+	if ( desiredType == BOTGOAL_MONSTER && monster && HoldingHordeStandoff( self, monster ) ) {
+		goalType = BOTGOAL_MONSTER;
+		goalEntity = monster;
+		goalOrigin = monster->GetPhysics()->GetOrigin();
 		goalUtility = desiredPriority;
+		objectiveKind = BOTOBJ_NONE;
+		objectiveHoldPosition = false;
+		goalItemPending = false;
+		goalItemWaitStart = 0;
 		goalProgressTime = gameLocal.time;
 		goalGiveUpTime = Max( goalGiveUpTime, gameLocal.time + BOT_GOAL_GIVEUP_MSEC );
 		path.Clear();
@@ -3863,11 +4105,11 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 			goalOrigin = EnemyPursuitOrigin();
 			Repath( self, goalOrigin, true );
 		} else if ( desiredType == BOTGOAL_OBJECTIVE ) {
-			goalOrigin = objectiveRouteOrigin;
 			idEntity *objectiveEntity = objective.entity.GetEntity();
 			const bool movingObjective = objectiveEntity && objectiveEntity->IsType( idPlayer::GetClassType() );
 			const int refresh = movingObjective ? BOT_REPATH_COMBAT_MSEC : BOT_REPATH_IDLE_MSEC;
 			if ( gameLocal.time - pathTime > refresh ) {
+				goalOrigin = BotObjectiveRouteOrigin( self, objective );
 				if ( !Repath( self, goalOrigin, true ) &&
 					 ( goalOrigin - objective.origin ).LengthSqr() > 1.0f ) {
 					goalOrigin = objective.origin;
@@ -3900,7 +4142,7 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 	idEntity *selectedEntity = NULL;
 	bool routeFound = false;
 	if ( desiredType == BOTGOAL_OBJECTIVE && objectiveAvailable ) {
-		selectedOrigin = objectiveRouteOrigin;
+		selectedOrigin = BotObjectiveRouteOrigin( self, objective );
 		selectedEntity = objective.entity.GetEntity();
 		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, false, BotMaxSafeFallDelta( self ) );
 		if ( !routeFound && ( selectedOrigin - objective.origin ).LengthSqr() > 1.0f ) {
@@ -3922,6 +4164,9 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		selectedOrigin = monster->GetPhysics()->GetOrigin();
 		selectedEntity = monster;
 		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, true, BotMaxSafeFallDelta( self ) );
+		if ( !routeFound ) {
+			Avoid( monster, 4000 );
+		}
 	}
 
 	// Keep a valid commitment when the preferred replacement has no route.
@@ -3946,6 +4191,17 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		selectedOrigin = EnemyPursuitOrigin();
 		selectedEntity = currentFoe;
 		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, true, BotMaxSafeFallDelta( self ) );
+	}
+	if ( !routeFound && desiredType != BOTGOAL_MONSTER && monster && monsterPriority > 0.0f && !IsAvoided( monster ) ) {
+		desiredType = BOTGOAL_MONSTER;
+		desiredPriority = monsterPriority;
+		enemyPathTime = gameLocal.time;
+		selectedOrigin = monster->GetPhysics()->GetOrigin();
+		selectedEntity = monster;
+		routeFound = navMesh.FindPath( origin, selectedOrigin, selectedPath, true, BotMaxSafeFallDelta( self ) );
+		if ( !routeFound ) {
+			Avoid( monster, 4000 );
+		}
 	}
 
 	if ( routeFound ) {
@@ -3981,6 +4237,7 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 			idItem *goalItem = ( goalType == BOTGOAL_ITEM && selectedEntity &&
 				selectedEntity->IsType( idItem::GetClassType() ) ) ? static_cast<idItem *>( selectedEntity ) : NULL;
 			goalItemPending = goalItem && ( goalItem->pickedUp || goalItem->IsHidden() );
+			goalItemWaitStart = 0;
 			if ( goalItemPending ) {
 				goalGiveUpTime += BOT_ITEM_MAX_WAIT_MSEC;
 			}
@@ -3999,6 +4256,7 @@ void rvBot::UpdateGoal( idPlayer *self ) {
 		goalOrigin = roam;
 		goalSelectedTime = gameLocal.time;
 		goalItemPending = false;
+		goalItemWaitStart = 0;
 		goalUtility = 1.0f;
 		goalCommitUntil = gameLocal.time + BOT_GOAL_COMMIT_MSEC;
 		goalGiveUpTime = gameLocal.time + BOT_GOAL_GIVEUP_MSEC;
@@ -4906,13 +5164,21 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
 	const float runSpeed = Max( 1.0f, pm_speed.GetFloat() ) * self->PowerUpModifier( PMOD_SPEED );
 	const float align = flatVel * moveDir;
 
+	// Blend the current velocity with the target corner direction so the runout
+	// probe follows the curved slide trajectory instead of rejecting good
+	// corners when straight velocity still points toward the outside wall.
+	idVec3 slideDir = flatVel + moveDir;
+	if ( slideDir.Normalize() <= 0.0f ) {
+		slideDir = flatVel;
+	}
+
 	if ( crouchSlideActive ) {
 		if ( gameLocal.time >= crouchSlideEndTime || flatSpeed < runSpeed * 0.95f ||
 			 align >= 0.94f || align < -0.15f ) {
 			crouchSlideActive = false;
 			return false;
 		}
-		const idVec3 runout = origin + flatVel * Min( 64.0f, flatSpeed * 0.12f );
+		const idVec3 runout = origin + slideDir * Min( 64.0f, flatSpeed * 0.12f );
 		if ( !navMesh.LandingContinuationClear( origin, runout ) ||
 			 navMesh.TransportAtFloor( runout ) >= 0 || navMesh.IsHazardous( runout, true ) ) {
 			crouchSlideActive = false;
@@ -4928,8 +5194,8 @@ bool rvBot::TryCrouchSlide( idPlayer *self, const idVec3 &moveDir, usercmd_t &cm
 		return false;
 	}
 
-	const idVec3 runout = origin + flatVel * Min( 80.0f, flatSpeed * 0.15f );
-	const idVec3 nearAhead = origin + flatVel * 48.0f;
+	const idVec3 runout = origin + slideDir * Min( 80.0f, flatSpeed * 0.15f );
+	const idVec3 nearAhead = origin + slideDir * 48.0f;
 	if ( !navMesh.LandingContinuationClear( origin, runout ) ||
 		 navMesh.TransportAtFloor( nearAhead ) >= 0 || navMesh.TransportAtFloor( runout ) >= 0 ||
 		 navMesh.IsHazardous( nearAhead, true ) || navMesh.IsHazardous( runout, true ) ) {
@@ -5043,7 +5309,9 @@ void rvBot::UpdateLiquidMovement( idPlayer *self, usercmd_t &cmd ) {
 	// If low on air beneath a sealed underwater ceiling, pushing straight up
 	// into the roof will drown the bot: drop any deeper underwater route so goal
 	// selection immediately steers horizontally toward open water or dry ground.
-	if ( surfacingForAir && swimming && navMesh.IsValid() ) {
+	// Throttled to 4 Hz so surfacing bots do not pay repeated vertical probes every frame.
+	if ( surfacingForAir && swimming && navMesh.IsValid() && gameLocal.time >= nextWaterRoofCheckTime ) {
+		nextWaterRoofCheckTime = gameLocal.time + 250;
 		float surfaceZ = 0.0f;
 		if ( !navMesh.WaterSurfaceAt( self->GetPhysics()->GetOrigin(), surfaceZ ) &&
 			 pathCorner >= 0 && pathCorner < path.Num() &&
@@ -5269,6 +5537,61 @@ void rvBot::ApplyMove( const idVec3 &moveDir, usercmd_t &cmd ) const {
 
 /*
 ================
+BotMoveDirectionSafe
+
+Combat steering is layered over a validated nav route.  Before accepting that
+layer, sweep the real player bounds a short distance and make sure there is
+walkable floor beyond it.  If it fails, the caller keeps the original route
+direction instead of strafing off a ledge or into a wall.
+================
+*/
+static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction ) {
+	idVec3 dir = direction;
+	dir.z = 0.0f;
+	if ( dir.Normalize() <= 0.0f ) {
+		return false;
+	}
+
+	const idVec3 start = self->GetPhysics()->GetOrigin();
+	const idVec3 end = start + dir * 72.0f;
+	trace_t sweep;
+	gameLocal.TraceBounds( self, sweep, start, end, self->GetPhysics()->GetBounds(),
+						   MASK_PLAYERSOLID, self );
+	if ( sweep.fraction < 0.72f ) {
+		return false;
+	}
+
+	trace_t floor;
+	const idVec3 floorStart = sweep.endpos + idVec3( 0.0f, 0.0f, 12.0f );
+	const idVec3 floorEnd = sweep.endpos - idVec3( 0.0f, 0.0f, 88.0f );
+	gameLocal.TracePoint( self, floor, floorStart, floorEnd, MASK_PLAYERSOLID, self );
+
+	if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) {
+		return false;
+	}
+
+	if ( !navMesh.IsValid() ) {
+		return true;
+	}
+
+	// Nor onto a jump pad or into a teleporter the route did not choose: a
+	// strafe that grazes one carries the bot out of the fight it is in.
+	const idBounds &box = self->GetPhysics()->GetBounds();
+	idBounds swept( start );
+	swept.AddPoint( sweep.endpos );
+	swept[0] += box[0];
+	swept[1] += box[1];
+	if ( navMesh.TransportAt( swept ) >= 0 ) {
+		return false;
+	}
+
+	// Solid ground can still be a lava pool or a kill volume: a dodge or a
+	// strafe must not carry the bot into what routing refuses to cross.
+	return !navMesh.IsHazardous( floor.endpos, true );
+}
+
+/*
+================
 rvBot::TrackDamage
 
 The normal multiplayer damage path calls OnDamaged with an attacker.  This
@@ -5307,6 +5630,9 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
 	dodgeEndTime = dodgeStartTime + BOT_DODGE_MSEC;
 	dodgeJump = ( gameLocal.random.RandomFloat() < traits.jumpChance );
 	dodgeFromProjectile = false;
+	dodgeFleeingPoint = false;
+	dodgeThreatEntity = -1;
+	dodgeThreatTime = idMath::INFINITY;
 
 	// The dodge owns the strafe side until it is over.  The routed combat
 	// movement re-rolls strafeSide on its own rhythm - 400 plus up to 800 ms
@@ -5338,12 +5664,23 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
 			if ( travel.Normalize() > 0.0f ) {
 				const idVec3 across( -travel.y, travel.x, 0.0f );
 				float side = ( gameLocal.random.RandomFloat() < 0.5f ) ? -1.0f : 1.0f;
+				bool sideDecided = false;
 				if ( threatPoint ) {
 					idVec3 away = self->GetPhysics()->GetOrigin() - *threatPoint;
 					away.z = 0.0f;
 					const float offset = away * across;
 					if ( idMath::Fabs( offset ) > 4.0f ) {
 						side = ( offset > 0.0f ) ? 1.0f : -1.0f;
+						sideDecided = true;
+					}
+				}
+				if ( !sideDecided ) {
+					// Head-on threat with no clear side bias: prefer whichever
+					// perpendicular direction actually has clear walkable floor.
+					const bool posSafe = BotMoveDirectionSafe( self, across );
+					const bool negSafe = BotMoveDirectionSafe( self, -across );
+					if ( posSafe != negSafe ) {
+						side = posSafe ? 1.0f : -1.0f;
 					}
 				}
 				dodgeDirection = across * side;
@@ -5369,6 +5706,7 @@ void rvBot::ScheduleDodge( const idVec3 &threatDirection, const idVec3 *threatPo
 			away.z = 0.0f;
 			if ( away.Normalize() > 0.0f ) {
 				dodgeDirection = away;
+				dodgeFleeingPoint = true;
 			}
 		}
 	}
@@ -5433,61 +5771,6 @@ rvBot::IsDodging
 */
 bool rvBot::IsDodging( idPlayer *self ) const {
 	return self && gameLocal.time >= dodgeStartTime && gameLocal.time < dodgeEndTime;
-}
-
-/*
-================
-BotMoveDirectionSafe
-
-Combat steering is layered over a validated nav route.  Before accepting that
-layer, sweep the real player bounds a short distance and make sure there is
-walkable floor beyond it.  If it fails, the caller keeps the original route
-direction instead of strafing off a ledge or into a wall.
-================
-*/
-static bool BotMoveDirectionSafe( idPlayer *self, const idVec3 &direction ) {
-	idVec3 dir = direction;
-	dir.z = 0.0f;
-	if ( dir.Normalize() <= 0.0f ) {
-		return false;
-	}
-
-	const idVec3 start = self->GetPhysics()->GetOrigin();
-	const idVec3 end = start + dir * 72.0f;
-	trace_t sweep;
-	gameLocal.TraceBounds( self, sweep, start, end, self->GetPhysics()->GetBounds(),
-						   MASK_PLAYERSOLID, self );
-	if ( sweep.fraction < 0.72f ) {
-		return false;
-	}
-
-	trace_t floor;
-	const idVec3 floorStart = sweep.endpos + idVec3( 0.0f, 0.0f, 12.0f );
-	const idVec3 floorEnd = sweep.endpos - idVec3( 0.0f, 0.0f, 88.0f );
-	gameLocal.TracePoint( self, floor, floorStart, floorEnd, MASK_PLAYERSOLID, self );
-
-	if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) {
-		return false;
-	}
-
-	if ( !navMesh.IsValid() ) {
-		return true;
-	}
-
-	// Nor onto a jump pad or into a teleporter the route did not choose: a
-	// strafe that grazes one carries the bot out of the fight it is in.
-	const idBounds &box = self->GetPhysics()->GetBounds();
-	idBounds swept( start );
-	swept.AddPoint( sweep.endpos );
-	swept[0] += box[0];
-	swept[1] += box[1];
-	if ( navMesh.TransportAt( swept ) >= 0 ) {
-		return false;
-	}
-
-	// Solid ground can still be a lava pool or a kill volume: a dodge or a
-	// strafe must not carry the bot into what routing refuses to cross.
-	return !navMesh.IsHazardous( floor.endpos, true );
 }
 
 /*
@@ -5613,7 +5896,7 @@ planned one brakes, and a wish that would slides along it or stops.
 ================
 */
 static bool BotBrakeForTransport( idPlayer *self, idVec3 &moveDir, int plannedEntityNum ) {
-	if ( !self->pfl.onGround || !navMesh.IsValid() ) {
+	if ( !self->pfl.onGround || !navMesh.IsValid() || navMesh.NumTransports() == 0 ) {
 		return false;
 	}
 	const idVec3 origin = self->GetPhysics()->GetOrigin();
@@ -6722,15 +7005,19 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		if ( BotCombatFindIncomingProjectileThreat( self, 0.85f, 52.0f,
 											 threat, timeToClosest, closestPoint ) ) {
 			// An incoming rocket or grenade preempts an existing non-projectile
-			// (bullet-damage) dodge so sustained machinegun fire cannot lock out
-			// projectile evasion.
-			if ( gameLocal.time < dodgeEndTime && !dodgeFromProjectile ) {
+			// (bullet-damage) dodge, as well as a slower/older projectile dodge
+			// when a newer, more imminent threat arrives.
+			const bool closerNewThreat = gameLocal.time < dodgeEndTime && dodgeFromProjectile &&
+				threat->entityNumber != dodgeThreatEntity && timeToClosest + 0.08f < dodgeThreatTime;
+			if ( gameLocal.time < dodgeEndTime && ( !dodgeFromProjectile || closerNewThreat ) ) {
 				dodgeEndTime = 0;
 			}
 			const bool alreadyDodging = gameLocal.time < dodgeEndTime;
 			ScheduleDodge( threat->GetPhysics()->GetLinearVelocity(), &closestPoint );
 			if ( !alreadyDodging ) {
 				dodgeFromProjectile = true;
+				dodgeThreatEntity = threat->entityNumber;
+				dodgeThreatTime = timeToClosest;
 				if ( !MistakeActive( BOTMISTAKE_LATEDODGE ) ) {
 					// Skilled anticipation begins before impact, but never instantly:
 					// dodgeReactMsec still contributes half its authored delay.
@@ -6775,6 +7062,21 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 			if ( HoldAllowsMove( self, step ) && BotMoveDirectionSafe( self, step ) ) {
 				ApplyMove( step, cmd );
 				moved = true;
+			} else if ( IsDodging( self ) && dodgeFleeingPoint ) {
+				// Never reverse back onto a lingering grenade or napalm glob;
+				// sidestep perpendicular to the blocked flee vector instead.
+				const idVec3 perp( -step.y, step.x, 0.0f );
+				if ( HoldAllowsMove( self, perp ) && BotMoveDirectionSafe( self, perp ) ) {
+					step = perp;
+					ApplyMove( step, cmd );
+					moved = true;
+					dodgeDirection = perp;
+				} else if ( HoldAllowsMove( self, -perp ) && BotMoveDirectionSafe( self, -perp ) ) {
+					step = -perp;
+					ApplyMove( step, cmd );
+					moved = true;
+					dodgeDirection = -perp;
+				}
 			} else if ( HoldAllowsMove( self, -step ) && BotMoveDirectionSafe( self, -step ) ) {
 				step = -step;
 				ApplyMove( step, cmd );
@@ -6851,14 +7153,33 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 			const bool onSpot = item && itemHeight <= BOT_CORNER_REACH_Z * 2.0f &&
 				itemDelta.LengthSqr() < BOT_ITEM_ARRIVED * BOT_ITEM_ARRIVED;
 
-			// A timed run ends standing on the spot until the item returns.  The
-			// respawn lands on the bot and the pickup fires on the next touch,
-			// so the frame it reappears is not "it would not pick up".
+			// A timed run ends standing on the spot until the item returns.  Once
+			// it reappears, step straight onto the trigger (with edge/transport
+			// guards) and grant a brief pickup grace window before concluding the
+			// item cannot be collected.
 			if ( goalItemPending && onSpot ) {
 				if ( stillThere ) {
-					goalItemPending = false;
-					waitingForItem = true;
+					if ( !goalItemWaitStart ) {
+						goalItemWaitStart = gameLocal.time;
+					}
+					if ( gameLocal.time - goalItemWaitStart < 400 ) {
+						idVec3 stepToItem = itemDelta;
+						if ( stepToItem.Normalize() > 0.0f ) {
+							idVec3 guarded = stepToItem;
+							BotBrakeAtEdge( self, guarded );
+							BotBrakeForTransport( self, guarded, -1 );
+							if ( guarded.LengthSqr() > 0.0f ) {
+								ApplyMove( guarded, cmd );
+							}
+						}
+						waitingForItem = true;
+					} else {
+						goalItemPending = false;
+						goalItemWaitStart = 0;
+						AbandonGoal( BOT_GOAL_AVOID_MSEC );
+					}
 				} else {
+					goalItemWaitStart = 0;
 					const int pendingMsec = ItemPendingMsec( item );
 					waitingForItem = pendingMsec > 0 && pendingMsec <= BOT_ITEM_MAX_WAIT_MSEC;
 				}
@@ -6923,7 +7244,20 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		idVec3 dodgeStep;
 		if ( dodgeDirection.LengthSqr() > 0.5f && DodgeDirection( self, dodgeStep ) ) {
 			bool stepSafe = BotMoveDirectionSafe( self, dodgeStep );
-			if ( !stepSafe && BotMoveDirectionSafe( self, -dodgeStep ) ) {
+			if ( !stepSafe && dodgeFleeingPoint ) {
+				// Blocked backing away from a stationary/slow explosive:
+				// sidestep perpendicularly rather than stepping back onto it.
+				const idVec3 perp( -dodgeStep.y, dodgeStep.x, 0.0f );
+				if ( BotMoveDirectionSafe( self, perp ) ) {
+					dodgeDirection = perp;
+					dodgeStep = perp;
+					stepSafe = true;
+				} else if ( BotMoveDirectionSafe( self, -perp ) ) {
+					dodgeDirection = -perp;
+					dodgeStep = -perp;
+					stepSafe = true;
+				}
+			} else if ( !stepSafe && BotMoveDirectionSafe( self, -dodgeStep ) ) {
 				dodgeDirection = -dodgeDirection;
 				dodgeStep = -dodgeStep;
 				stepSafe = true;
@@ -6967,10 +7301,11 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 				combatMove.Normalize();
 				bool combatMoveSafe = BotMoveDirectionSafe( self, combatMove );
 
-				// A blocked dodge has two answers.  Try the opposite side before
-				// surrendering movement entirely, and remember the side that worked
-				// so the next frame does not test the obstruction first again.
-				if ( !combatMoveSafe && dodging ) {
+				// A blocked strafe or dodge has two answers.  Try the opposite
+				// side before surrendering movement entirely, and remember the
+				// side that worked so the next frame does not test the obstruction
+				// first again.
+				if ( !combatMoveSafe && strafe > 0.0f ) {
 					idVec3 alternate = combatBase - side * ( strafeSide * strafe );
 					alternate.Normalize();
 					if ( BotMoveDirectionSafe( self, alternate ) ) {
@@ -6981,6 +7316,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 				}
 
 				if ( combatMoveSafe ) {
+					noRouteSince = 0;
 					ApplyMove( combatMove, cmd );
 					if ( dodging && dodgeJump ) {
 						TryDodgeJump( self, combatMove, cmd );
@@ -7181,7 +7517,8 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		// is a change of distance rather than of behaviour: the bot still
 		// fights back while it withdraws.
 		float want = BotPreferredCombatRange( self, traits );
-		if ( Withdrawing( self ) ) {
+		const bool withdrawing = Withdrawing( self );
+		if ( withdrawing ) {
 			want *= BOT_RETREAT_RANGE_SCALE;
 		}
 
@@ -7190,9 +7527,14 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 
 			// aggression is the asymmetry, not the strength: a pushy bot closes
 			// hard and is reluctant to give ground, a cautious one the reverse.
-			// The strength is rangeDiscipline, which is competence.
+			// The strength is rangeDiscipline, which is competence.  Carriers
+			// and withdrawing bots cap the radial pull so they keep moving along
+			// their route instead of getting dragged back into an attacker.
 			const float willingness	= ( err > 0.0f ) ? ( 0.5f + traits.aggression ) : ( 1.5f - traits.aggression );
-			const float push		= idMath::ClampFloat( -1.0f, 1.0f, err * 2.0f ) * traits.rangeDiscipline * willingness;
+			float push = idMath::ClampFloat( -1.0f, 1.0f, err * 2.0f ) * traits.rangeDiscipline * willingness;
+			if ( BotCarriesScoringObjective( self ) || withdrawing ) {
+				push = idMath::ClampFloat( -0.45f, 0.45f, push );
+			}
 
 			moveDir += toFoe * push;
 
@@ -7212,7 +7554,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 
 				idVec3 side = toFoe.Cross( idVec3( 0.0f, 0.0f, 1.0f ) );
 				const idVec3 strafeOffset = side * ( strafeSide * strafe );
-				if ( dodging ) {
+				if ( strafe > 0.0f ) {
 					alternateDodgeDir = moveDir - strafeOffset;
 					alternateDodgeValid = alternateDodgeDir.Normalize() > 0.0f;
 				}
@@ -7232,6 +7574,33 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 				combatSteeringTime = gameLocal.time;
 			}
 		}
+	} else if ( hasMoveDir && !holdForPad && !committedTravel && !foe &&
+				hordeTargetVisible && hordeTarget.GetEntity() != NULL && hordeTarget.GetEntity()->GetPhysics() != NULL ) {
+		// Strafe while routing toward or away from a visible Horde monster so
+		// ranged Strogg projectiles are not walked into in a straight line.
+		idVec3 toMonster = hordeTarget.GetEntity()->GetPhysics()->GetOrigin() - origin;
+		toMonster.z = 0.0f;
+		const float range = toMonster.Normalize();
+		if ( range > 1.0f && range < 900.0f ) {
+			UpdateStrafeRhythm();
+			float strafe = traits.strafeChance * 0.7f;
+			const bool dodging = IsDodging( self );
+			if ( dodging ) {
+				strafe = Max( strafe, 0.85f );
+				wantDodgeJump = dodgeJump;
+			}
+			if ( strafe > 0.0f ) {
+				const idVec3 side = toMonster.Cross( idVec3( 0.0f, 0.0f, 1.0f ) );
+				const idVec3 strafeOffset = side * ( strafeSide * strafe );
+				alternateDodgeDir = moveDir - strafeOffset;
+				alternateDodgeValid = alternateDodgeDir.Normalize() > 0.0f;
+				moveDir += strafeOffset;
+				moveDir.Normalize();
+				if ( moveDir * routeDir < BOT_COMBAT_STEER_DOT ) {
+					combatSteeringTime = gameLocal.time;
+				}
+			}
+		}
 	}
 
 	// A dodge against a known line of travel does not wait for the shooter to
@@ -7244,8 +7613,23 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 		const idVec3 bias = routeDir * 0.35f;
 		moveDir = bias + dodgeStep;
 		moveDir.Normalize();
-		alternateDodgeDir = bias - dodgeStep;
-		alternateDodgeValid = alternateDodgeDir.Normalize() > 0.0f;
+		if ( dodgeFleeingPoint ) {
+			// When fleeing a stationary/slow explosive, fall back to a
+			// perpendicular escape rather than reversing onto the blast.
+			const idVec3 perp( -dodgeStep.y, dodgeStep.x, 0.0f );
+			idVec3 alt = bias + perp;
+			if ( alt.Normalize() > 0.0f && BotMoveDirectionSafe( self, alt ) ) {
+				alternateDodgeDir = alt;
+				alternateDodgeValid = true;
+			} else {
+				alt = bias - perp;
+				alternateDodgeDir = alt;
+				alternateDodgeValid = alternateDodgeDir.Normalize() > 0.0f;
+			}
+		} else {
+			alternateDodgeDir = bias - dodgeStep;
+			alternateDodgeValid = alternateDodgeDir.Normalize() > 0.0f;
+		}
 		wantDodgeJump = dodgeJump;
 		directedDodge = true;
 		combatSteeringTime = gameLocal.time;
@@ -7255,6 +7639,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 	// a doorway or item.  It is a steering hint only and is suppressed for the
 	// precise entry to a jump, pad, drop or teleporter.
 	if ( hasMoveDir && !holdForPad && !committedTravel ) {
+		const float sameFloorZ = pm_normalheight.GetFloat();
 		for ( int i = 0; i < gameLocal.numClients; i++ ) {
 			idPlayer *other = gameLocal.GetClientByNum( i );
 			if ( !other || other == self || other->spectating || other->health <= 0 ||
@@ -7263,6 +7648,9 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 			}
 
 			idVec3 away = origin - other->GetPhysics()->GetOrigin();
+			if ( idMath::Fabs( away.z ) > sameFloorZ ) {
+				continue;
+			}
 			away.z = 0.0f;
 			const float distance = away.Normalize();
 			if ( distance > 1.0f && distance < 96.0f ) {
@@ -7308,7 +7696,7 @@ void rvBot::UpdateMovement( idPlayer *self, usercmd_t &cmd ) {
 				strafeSide = -strafeSide;
 			}
 			if ( directedDodge ) {
-				dodgeDirection = -dodgeDirection;
+				dodgeDirection = dodgeFleeingPoint ? alternateDodgeDir : -dodgeDirection;
 			}
 		} else {
 			moveDir = routeDir;
@@ -7544,7 +7932,7 @@ per bot per tic.
 */
 const rvBot::botWeaponProjCache_t &rvBot::WeaponProjData( idPlayer *self ) const {
 	static const botWeaponProjCache_t emptyData = {
-		NULL, -1, 0, 0.0f, vec3_zero, 0.0f, true
+		NULL, -1, 0, 0, 0.0f, vec3_zero, vec3_zero, 0.0f, 0.0f, 0.0f, true
 	};
 	if ( !self || !self->weapon ) {
 		return emptyData;
@@ -7554,16 +7942,21 @@ const rvBot::botWeaponProjCache_t &rvBot::WeaponProjData( idPlayer *self ) const
 	const int mods = ( curWeapon >= 0 && curWeapon < MAX_WEAPONS ) ? self->inventory.weaponMods[ curWeapon ] : 0;
 	if ( weaponProjCache.weapon == self->weapon &&
 		 weaponProjCache.currentWeapon == curWeapon &&
-		 weaponProjCache.weaponMods == mods ) {
+		 weaponProjCache.weaponMods == mods &&
+		 weaponProjCache.generation == botWeaponInfoGeneration ) {
 		return weaponProjCache;
 	}
 
 	weaponProjCache.weapon = self->weapon;
 	weaponProjCache.currentWeapon = curWeapon;
 	weaponProjCache.weaponMods = mods;
+	weaponProjCache.generation = botWeaponInfoGeneration;
 	weaponProjCache.projectileSpeed = 0.0f;
 	weaponProjCache.projectileGravity.Zero();
+	self->weapon->spawnArgs.GetVector( "dirOffset", "0 0 0", weaponProjCache.dirOffset );
 	weaponProjCache.splashRadius = 0.0f;
+	weaponProjCache.weaponRange = self->weapon->spawnArgs.GetFloat( "range", "0" );
+	weaponProjCache.fireRate = self->weapon->spawnArgs.GetFloat( "fireRate", "0" );
 	weaponProjCache.detonateOnWorld = true;
 
 	// The test is the presence of def_projectile, NOT rvWeapon::wfl.
@@ -7625,6 +8018,15 @@ idVec3 rvBot::ProjectileGravity( idPlayer *self ) const {
 
 /*
 ================
+rvBot::WeaponDirOffset
+================
+*/
+idVec3 rvBot::WeaponDirOffset( idPlayer *self ) const {
+	return WeaponProjData( self ).dirOffset;
+}
+
+/*
+================
 rvBot::WeaponSplashRadius
 ================
 */
@@ -7637,12 +8039,13 @@ float rvBot::WeaponSplashRadius( idPlayer *self ) const {
 rvBot::FeetAimPoint
 
 Where a splash weapon should be pointed at a grounded opponent: the floor at
-their feet.  Refused when the opponent is airborne (the blast would miss under
-them), when there is no floor close beneath them, when the point is hidden
-from the shooter, or when it is close enough for the blast to come back.
+their feet (or beneath their predicted lead XY when moving).  Refused when the
+opponent is airborne (the blast would miss under them), when there is no floor
+close beneath them, when the point is hidden from the shooter, or when it is
+close enough for the blast to come back.
 ================
 */
-bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet ) const {
+bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVec3 &feet, const idVec3 *predictedOrigin ) const {
 	// Only true impact-detonating heavy splash weapons (rockets, DMG) benefit
 	// from floor-aiming; bouncing grenades, fast nails (75u) and hyperblaster
 	// bolts (35u) lose damage when aimed at the floor instead of the body.
@@ -7653,13 +8056,20 @@ bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVe
 	}
 
 	const idVec3 foeOrigin = foe->GetPhysics()->GetOrigin();
-	if ( ( foeOrigin - eye ).LengthSqr() < Square( Min( radius * 1.25f, 320.0f ) + 48.0f ) ) {
+	const idVec3 probeOrigin = predictedOrigin ? *predictedOrigin : foeOrigin;
+	const float minSafeDist = ( rvMPModifiers::SelfDamageScale() > 0.0f ) ?
+		( Min( radius * 1.25f, 320.0f ) + 48.0f ) : 48.0f;
+	if ( ( probeOrigin - eye ).LengthSqr() < Square( minSafeDist ) ) {
 		return false;
 	}
 
 	trace_t floor;
-	gameLocal.TracePoint( self, floor, foeOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
-						  foeOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, foe );
+	gameLocal.TracePoint( self, floor, probeOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
+						  probeOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, foe );
+	if ( ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) && predictedOrigin ) {
+		gameLocal.TracePoint( self, floor, foeOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
+							  foeOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, foe );
+	}
 	if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) {
 		return false;
 	}
@@ -7676,6 +8086,77 @@ bool rvBot::FeetAimPoint( idPlayer *self, idPlayer *foe, const idVec3 &eye, idVe
 	}
 
 	return ( view.endpos - feet ).LengthSqr() <= Square( 16.0f );
+}
+
+/*
+================
+rvBot::HordeFeetAimPoint
+
+Floor-splash aim point under a grounded Horde monster for impact-detonating
+heavy splash weapons (rockets, DMG).
+================
+*/
+bool rvBot::HordeFeetAimPoint( idPlayer *self, idEntity *monster, const idVec3 &eye, idVec3 &feet ) const {
+	const botWeaponProjCache_t &proj = WeaponProjData( self );
+	const float radius = proj.splashRadius;
+	if ( !monster || !monster->GetPhysics() || radius < 100.0f || !self->weapon || !proj.detonateOnWorld ) {
+		return false;
+	}
+	if ( !monster->GetPhysics()->HasGroundContacts() ) {
+		return false;
+	}
+	const idVec3 monsterOrigin = monster->GetPhysics()->GetOrigin();
+	const float minSafeDist = ( rvMPModifiers::SelfDamageScale() > 0.0f ) ?
+		( Min( radius * 1.25f, 320.0f ) + 48.0f ) : 48.0f;
+	if ( ( monsterOrigin - eye ).LengthSqr() < Square( minSafeDist ) ) {
+		return false;
+	}
+	trace_t floor;
+	gameLocal.TracePoint( self, floor, monsterOrigin + idVec3( 0.0f, 0.0f, 8.0f ),
+						  monsterOrigin - idVec3( 0.0f, 0.0f, 24.0f ), MASK_SOLID, monster );
+	if ( floor.fraction >= 1.0f || floor.c.normal.z < 0.7f ) {
+		return false;
+	}
+	feet = floor.endpos + idVec3( 0.0f, 0.0f, 2.0f );
+	trace_t view;
+	gameLocal.TracePoint( self, view, eye, feet, MASK_SHOT_BOUNDINGBOX, self );
+	if ( view.fraction >= 0.98f ) {
+		return true;
+	}
+	idEntity *hit = gameLocal.GetTraceEntity( view );
+	if ( hit && hit->GetDamageEntity() == monster ) {
+		return true;
+	}
+	return ( view.endpos - feet ).LengthSqr() <= Square( 16.0f );
+}
+
+/*
+================
+BotApplyDirOffsetInverse
+
+rvWeapon::AttackLaunch adds spawnArgs "dirOffset" (e.g. "0 0 0.2" on the
+Grenade Launcher, "0 0 0.1" on the Napalm Gun) to viewForward and renormalizes.
+Invert that offset so aiming along the returned point launches the projectile
+along the exact ballistic direction to target.
+================
+*/
+static idVec3 BotApplyDirOffsetInverse( const idVec3 &eye, const idVec3 &target, const idVec3 &dirOffset ) {
+	const float dSqr = dirOffset.LengthSqr();
+	if ( dSqr <= idMath::FLOAT_EPSILON || dSqr >= 0.99f ) {
+		return target;
+	}
+	idVec3 launchDir = target - eye;
+	const float dist = launchDir.Normalize();
+	if ( dist <= 1.0f ) {
+		return target;
+	}
+	const float ld = launchDir * dirOffset;
+	const float k = ld + idMath::Sqrt( Max( 0.0f, ld * ld + 1.0f - dSqr ) );
+	idVec3 viewDir = launchDir * k - dirOffset;
+	if ( viewDir.Normalize() <= 0.0f ) {
+		return target;
+	}
+	return eye + viewDir * dist;
 }
 
 /*
@@ -7814,6 +8295,18 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 
 	self->GetViewPos( eye, axis );
 
+	// A teleporter exit rotates deltaViewAngles instantaneously.  Resync
+	// aimAngles to the teleported facing instead of snapping back to the old
+	// orientation and burning a full turn slew to look forward again.
+	const idAngles deltaView = self->GetDeltaViewAngles();
+	if ( idMath::Fabs( idMath::AngleDelta( deltaView.yaw, lastDeltaViewAngles.yaw ) ) > 5.0f ||
+		 idMath::Fabs( idMath::AngleDelta( deltaView.pitch, lastDeltaViewAngles.pitch ) ) > 5.0f ) {
+		aimAngles = self->viewAngles;
+		aimRate.Zero();
+		aimTrackValid = false;
+	}
+	lastDeltaViewAngles = deltaView;
+
 	// A frame hitch must not teleport the view: everything below integrates.
 	const float	dt	= idMath::ClampFloat( 0.001f, 0.1f, MS2SEC( gameLocal.GetMSec() ) );
 	// openQ4: turning to throw the Classic grappling hook looks at the bite, not at a fight
@@ -7882,10 +8375,23 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 			// Splash weapons are aimed at the floor under a grounded target: a
 			// near miss still lands in the blast instead of sailing past.  Only
 			// when the impact point itself is in view and far enough away that
-			// the blast cannot reach the shooter.
+			// the blast cannot reach the shooter.  For moving targets, sample
+			// the floor beneath their short-horizon lead XY so slopes and curbs
+			// match where the blast lands.
 			idVec3 feet;
-			if ( aimAtFeet && FeetAimPoint( self, foe, eye, feet ) ) {
-				truePos = feet;
+			if ( aimAtFeet ) {
+				const float projSpeed = ProjectileSpeed( self );
+				idVec3 predictedFootOrigin = foe->GetPhysics()->GetOrigin();
+				const bool hasLeadProbe = projSpeed > 1.0f && aimBeliefValid &&
+					( aimPerceivedVelocity.x * aimPerceivedVelocity.x + aimPerceivedVelocity.y * aimPerceivedVelocity.y ) > Square( 48.0f );
+				if ( hasLeadProbe ) {
+					const float approxFlight = Min( 0.65f, ( predictedFootOrigin - eye ).Length() / projSpeed );
+					predictedFootOrigin.x += aimPerceivedVelocity.x * ( approxFlight * traits.aimLead * aimLeadRoll );
+					predictedFootOrigin.y += aimPerceivedVelocity.y * ( approxFlight * traits.aimLead * aimLeadRoll );
+				}
+				if ( FeetAimPoint( self, foe, eye, feet, hasLeadProbe ? &predictedFootOrigin : NULL ) ) {
+					truePos = feet;
+				}
 			}
 		}
 
@@ -7947,17 +8453,40 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 
 			// Two iterations converge the linear lead while BotSolveBallisticArc
 			// solves the exact low-arc gravity drop (and clamps out-of-range arcs
-			// cleanly instead of diverging into the ceiling).
+			// cleanly instead of diverging into the ceiling).  For an airborne
+			// opponent, fold target gravity drop into the vertical lead so
+			// mid-air rockets and rails meet the falling arc instead of sailing
+			// over their head.
+			const idPhysics_Player *foePhys = static_cast<const idPhysics_Player *>( foe->GetPlayerPhysics() );
+			const bool airborneLead = foeVisible && !foe->pfl.onGround &&
+				foePhys->GetWaterLevel() <= WATERLEVEL_FEET &&
+				foe->GetClassicHookState() != CLASSIC_HOOK_ATTACHED;
+			const float targetGravityZ = airborneLead ? gameLocal.GetCurrentGravity( foe ).z : 0.0f;
+			float minAirZ = -idMath::INFINITY;
+			if ( airborneLead && targetGravityZ < -1.0f ) {
+				trace_t airFloor;
+				gameLocal.TracePoint( self, airFloor, aimBelief, aimBelief - idVec3( 0.0f, 0.0f, 512.0f ), MASK_SOLID, foe );
+				minAirZ = airFloor.endpos.z + 24.0f;
+			}
+
 			idVec3	lead = vec3_zero;
 			idVec3	gravityCompensation = vec3_zero;
 			float	flight = ( aimBelief - eye ).Length() / speed;
 
 			for ( int i = 0; i < 2; i++ ) {
-				lead = relVel * ( flight * traits.aimLead * aimLeadRoll );
+				const float leadTime = flight * traits.aimLead * aimLeadRoll;
+				lead = relVel * leadTime;
+				if ( airborneLead && targetGravityZ < -1.0f ) {
+					lead.z += 0.5f * targetGravityZ * leadTime * leadTime;
+					if ( aimBelief.z + lead.z < minAirZ ) {
+						lead.z = minAirZ - aimBelief.z;
+					}
+				}
 				BotSolveBallisticArc( eye, aimBelief + lead, speed, gravity, flight, gravityCompensation );
 			}
 
 			aimPoint = aimBelief + lead + gravityCompensation;
+			aimPoint = BotApplyDirOffsetInverse( eye, aimPoint, WeaponDirOffset( self ) );
 		}
 
 		aimPointValid = true;
@@ -7965,7 +8494,12 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 		// openQ4 MP-26: a Horde monster in view; lead projectiles and compensate
 		// gravity just like player engagements.
 		idEntity *monster = hordeTarget.GetEntity();
-		aimPoint = hordeTargetPoint;
+		idVec3 targetPoint = hordeTargetPoint;
+		idVec3 feet;
+		if ( aimAtFeet && HordeFeetAimPoint( self, monster, eye, feet ) ) {
+			targetPoint = feet;
+		}
+		aimPoint = targetPoint;
 		const float speed = ProjectileSpeed( self );
 		if ( speed > 0.0f && monster->GetPhysics() != NULL ) {
 			const idVec3 monsterVel = monster->GetPhysics()->GetLinearVelocity();
@@ -7974,12 +8508,13 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 			const idVec3 relVel = monsterVel - pushVel;
 			idVec3 lead = vec3_zero;
 			idVec3 gravityCompensation = vec3_zero;
-			float flight = ( hordeTargetPoint - eye ).Length() / speed;
+			float flight = ( targetPoint - eye ).Length() / speed;
 			for ( int i = 0; i < 2; i++ ) {
 				lead = relVel * ( flight * traits.aimLead * aimLeadRoll );
-				BotSolveBallisticArc( eye, hordeTargetPoint + lead, speed, gravity, flight, gravityCompensation );
+				BotSolveBallisticArc( eye, targetPoint + lead, speed, gravity, flight, gravityCompensation );
 			}
-			aimPoint = hordeTargetPoint + lead + gravityCompensation;
+			aimPoint = targetPoint + lead + gravityCompensation;
+			aimPoint = BotApplyDirOffsetInverse( eye, aimPoint, WeaponDirOffset( self ) );
 		}
 		aimPointValid = true;
 	} else {
@@ -7996,6 +8531,8 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 
 	idAngles pointAngles = dir.ToAngles();
 	pointAngles.roll = 0.0f;
+
+	const bool trackingTarget = ( foe != NULL ) || ( hordeTargetVisible && hordeTarget.GetEntity() != NULL );
 
 	// Tracking error: a lag ACROSS the view rather than noise around it.  The
 	// faster the target crosses, the further behind the bot's aim sits, which
@@ -8020,7 +8557,7 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 			aimTargetRate.yaw	+= ( dy / dt - aimTargetRate.yaw ) * BOT_ANGVEL_FILTER;
 		}
 
-		if ( foe && mag > idMath::FLOAT_EPSILON ) {
+		if ( trackingTarget && mag > idMath::FLOAT_EPSILON ) {
 			const float lag = traits.aimTrackError * aimAngVel * 0.01f;
 
 			errPitch	= -( dp / mag ) * lag;
@@ -8064,7 +8601,6 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 	// strafer at 600 units - and the cone gate refused every shot it would
 	// have missed.  Following the point is smooth pursuit; skill is in how well
 	// the point itself is placed, and in the overshoot of the corrections.
-	const bool trackingTarget = ( foe != NULL ) || ( hordeTargetVisible && hordeTarget.GetEntity() != NULL );
 	const idAngles pursuitRate = trackingTarget ? aimTargetRate : ang_zero;
 
 	for ( int i = 0; i < 2; i++ ) {
@@ -8077,8 +8613,9 @@ void rvBot::UpdateAim( idPlayer *self, usercmd_t &cmd ) {
 
 	// The pitch stop has to kill the rate as well, or the slew winds up against
 	// it and then unwinds all at once when the target moves back into range.
-	if ( aimAngles.pitch > 85.0f || aimAngles.pitch < -85.0f ) {
-		aimAngles.pitch	= idMath::ClampFloat( -85.0f, 85.0f, aimAngles.pitch );
+	const float maxPitch = Min( 89.0f, pm_maxviewpitch.GetFloat() );
+	if ( aimAngles.pitch > maxPitch || aimAngles.pitch < -maxPitch ) {
+		aimAngles.pitch	= idMath::ClampFloat( -maxPitch, maxPitch, aimAngles.pitch );
 		aimRate.pitch	= 0.0f;
 	}
 
@@ -8139,18 +8676,32 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 
 	const float cash = self->buyMenuCash;
 	const bool underArmed = BestWeaponPower( self ) <= 0.55f;
+	const int largeArmorCost = self->GetItemCost( "item_armor_large" );
+	const int smallArmorCost = self->GetItemCost( "item_armor_small" );
+	const float reserve = Max( 400.0f, largeArmorCost > 0 ? (float)largeArmorCost :
+		( smallArmorCost > 0 ? (float)smallArmorCost * 2.0f : 900.0f ) );
 
 	if ( bestWeapon && underArmed ) {
 		self->AttemptToBuyItem( bestWeapon );
 		return;
 	}
 
-	if ( self->inventory.armor < 125 ) {
-		if ( self->inventory.armor < 100 && self->ItemBuyStatus( "item_armor_large" ) == IBS_CAN_BUY ) {
+	const bool classic = gameLocal.IsClassicRuleset();
+	const bool wantArmor = classic ?
+		( self->inventory.armorTier < CLASSIC_ARMOR_BODY || self->inventory.armor < 175 ) :
+		( self->inventory.armor < 125 );
+	if ( wantArmor ) {
+		if ( ( self->inventory.armor < 100 || ( classic && self->inventory.armorTier < CLASSIC_ARMOR_BODY ) ) &&
+			 self->ItemBuyStatus( "item_armor_large" ) == IBS_CAN_BUY ) {
 			self->AttemptToBuyItem( "item_armor_large" );
 			return;
 		}
-		if ( self->ItemBuyStatus( "item_armor_small" ) == IBS_CAN_BUY ) {
+		if ( !classic && self->ItemBuyStatus( "item_armor_small" ) == IBS_CAN_BUY ) {
+			self->AttemptToBuyItem( "item_armor_small" );
+			return;
+		}
+		if ( classic && self->inventory.armorTier < CLASSIC_ARMOR_COMBAT &&
+			 self->ItemBuyStatus( "item_armor_small" ) == IBS_CAN_BUY ) {
 			self->AttemptToBuyItem( "item_armor_small" );
 			return;
 		}
@@ -8164,18 +8715,22 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 		return;
 	}
 
-	// A refill when any owned combat weapon is nearly dry.
+	// A refill when any owned primary combat weapon is nearly dry.  Skip low-tier
+	// spawn guns (machinegun/blaster) when the bot already carries a real gun.
 	if ( self->ItemBuyStatus( "ammorefill" ) == IBS_CAN_BUY ) {
+		const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
 		bool needAmmo = false;
 		for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
-			const char *weaponName = botWeaponRanges[i].name;
-			const int slot = self->GetWeaponIndex( weaponName );
-			if ( slot < 0 || slot >= MAX_WEAPONS || !( self->inventory.weapons & ( 1 << slot ) ) ||
-				 idStr::Icmp( self->spawnArgs.GetString( va( "def_weapon%d", slot ), "" ), weaponName ) != 0 ) {
+			const int slot = slots.tableIdxToSlot[i];
+			if ( slot < 0 || slot >= MAX_WEAPONS || !( self->inventory.weapons & ( 1 << slot ) ) ) {
 				continue;
 			}
-			const int ammoIndex = self->inventory.AmmoIndexForWeaponClass( weaponName );
-			if ( ammoIndex <= 0 ) {
+			const char *weaponName = botWeaponRanges[i].name;
+			if ( !underArmed && BotWeaponPower( weaponName ) <= 0.55f ) {
+				continue;
+			}
+			const int ammoIndex = slots.tableIdxToAmmoIdx[i];
+			if ( ammoIndex <= 0 || ammoIndex >= MAX_AMMO ) {
 				continue;
 			}
 			const int ammo = self->inventory.ammo[ammoIndex];
@@ -8192,7 +8747,7 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 	}
 
 	// Spare credits buy a second gun, keeping a reserve for armour next life.
-	if ( bestWeapon && cash - (float)bestWeaponCost >= 900.0f ) {
+	if ( bestWeapon && cash - (float)bestWeaponCost >= reserve ) {
 		self->AttemptToBuyItem( bestWeapon );
 		return;
 	}
@@ -8203,18 +8758,18 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 	for ( int i = 0; i < buyCatalogCount; i++ ) {
 		const buyCatalogItem_t &entry = buyCatalog[ i ];
 		if ( entry.category != BUY_CATEGORY_MODS || self->ItemBuyStatus( entry.item ) != IBS_CAN_BUY ||
-			 cash - (float)self->GetItemCost( entry.item ) < 900.0f ) {
+			 cash - (float)self->GetItemCost( entry.item ) < reserve ) {
 			continue;
 		}
 		const idDict *modDict = gameLocal.FindEntityDefDict( entry.item, false );
 		if ( modDict == NULL ) {
 			continue;
 		}
-		const int modSlot = self->SlotForWeapon( modDict->GetString( "weapon" ) );
-		if ( modSlot == self->GetCurrentWeapon() ) {
+		if ( self->SlotForWeapon( modDict->GetString( "weapon" ) ) == self->GetCurrentWeapon() ) {
 			self->AttemptToBuyItem( entry.item );
 			return;
 		}
+		const int modSlot = self->SlotForWeapon( modDict->GetString( "weapon" ) );
 		if ( !fallbackMod && modSlot >= 0 && modSlot < MAX_WEAPONS && ( self->inventory.weapons & ( 1 << modSlot ) ) ) {
 			fallbackMod = entry.item;
 		}
@@ -8224,8 +8779,15 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 		return;
 	}
 
-	// In a team game a rich bot buys for everyone, as a good team mate does.
-	if ( gameLocal.IsTeamGame() ) {
+	// In a team or co-op game a rich bot buys for everyone, as a good team mate does.
+	if ( gameLocal.PlayersShareSide() ) {
+		// In CTF, a rich teammate can also buy FC Armor Regen for the team's carrier.
+		if ( gameLocal.gameType == GAME_CTF && botManager.HasTeamCarrier( self->team ) &&
+			 self->ItemBuyStatus( "fc_armor_regen" ) == IBS_CAN_BUY &&
+			 cash - (float)self->GetItemCost( "fc_armor_regen" ) >= reserve ) {
+			self->AttemptToBuyItem( "fc_armor_regen" );
+			return;
+		}
 		static const struct {
 			const char *	item;
 			int				powerup;
@@ -8240,7 +8802,7 @@ void rvBot::UpdateBuying( idPlayer *self ) {
 				continue;
 			}
 			if ( self->ItemBuyStatus( teamPowerups[i].item ) == IBS_CAN_BUY &&
-				 cash - (float)self->GetItemCost( teamPowerups[i].item ) >= 900.0f ) {
+				 cash - (float)self->GetItemCost( teamPowerups[i].item ) >= reserve ) {
 				self->AttemptToBuyItem( teamPowerups[i].item );
 				return;
 			}
@@ -8266,6 +8828,18 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 	}
 
 	idPlayer *	foe		= enemy.GetEntity();
+	idEntity *	monster	= ( !foe && hordeTargetVisible ) ? hordeTarget.GetEntity() : NULL;
+	const int	currentSlot = self->GetCurrentWeapon();
+
+	// Top off a half-spent clip during quiet downtime so the next firefight
+	// starts with a full magazine instead of reloading mid-duel.
+	if ( !foe && !monster && gameLocal.time - enemyLastSeenTime > 1500 &&
+		 self->weapon && self->weapon->IsReady() && !self->weapon->IsReloading() &&
+		 !self->weapon->IsHolstered() && self->GetIdealWeapon() == currentSlot &&
+		 self->weapon->ClipSize() > 1 && self->weapon->AmmoInClip() * 2 < self->weapon->ClipSize() &&
+		 self->weapon->AmmoAvailable() > self->weapon->AmmoInClip() ) {
+		self->Reload();
+	}
 
 	// With nobody in mind, carry the gun for the fight this personality
 	// expects rather than for a thousand units of open ground.  Crossing a
@@ -8277,8 +8851,8 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 
 	if ( foe ) {
 		range = ( enemyLastSeenOrigin - self->GetPhysics()->GetOrigin() ).Length();
-	} else if ( hordeTargetVisible && hordeTarget.GetEntity() != NULL && hordeTarget.GetEntity()->GetPhysics() != NULL ) {
-		range = ( hordeTarget.GetEntity()->GetPhysics()->GetOrigin() - self->GetPhysics()->GetOrigin() ).Length();
+	} else if ( monster != NULL && monster->GetPhysics() != NULL ) {
+		range = monster->GetPhysics()->GetAbsBounds().ShortestDistance( self->GetEyePosition() );
 	}
 
 	// weaponSkill is the chance the range-correct choice gets made at all.  A
@@ -8286,13 +8860,46 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 	// the ordered profile table gives it.
 	const bool careful = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
 	const bool instagib = gameLocal.mpGame.IsInstagib();
+	const bool selfDamage = rvMPModifiers::SelfDamageScale() > 0.0f;
+	const botWeaponSlotCache_t &slots = BotWeaponSlotCache( self );
+
+	// Horde Wildcard awareness: Gauntlet Storm deals 4x gauntlet damage against
+	// non-boss monsters (and 0.65x non-gauntlet); clustered packs reward splash.
+	bool gauntletStormNonBoss = false;
+	int hordeClusterCount = 0;
+	if ( monster != NULL ) {
+		rvGameState *state = gameLocal.mpGame.GetGameState();
+		const bool isBoss = monster->IsType( idAI::GetClassType() ) &&
+			static_cast<const idAI *>( monster )->GetHordeMarker() == idAI::HORDE_MARKER_BOSS;
+		if ( state && state->IsType( rvHordeGameState::GetClassType() ) &&
+			 static_cast<rvHordeGameState *>( state )->GetWaveWildcard() == horde::WILDCARD_GAUNTLET_STORM &&
+			 !isBoss ) {
+			gauntletStormNonBoss = true;
+		}
+		const idVec3 monsterOrigin = monster->GetPhysics()->GetOrigin();
+		const idList<idEntity *> &monsters = botManager.GetHordeMonsters();
+		for ( int m = 0; m < monsters.Num(); m++ ) {
+			idEntity *other = monsters[m];
+			if ( other && other != monster && other->health > 0 && !other->IsHidden() &&
+				 other->GetInstance() == self->GetInstance() &&
+				 ( other->GetPhysics()->GetOrigin() - monsterOrigin ).LengthSqr() <= Square( 192.0f ) ) {
+				hordeClusterCount++;
+			}
+		}
+	}
+
+	// High-skill combo finisher: when a heavy single-shot weapon is mid-cooldown
+	// and a visible opponent is hurt enough to finish immediately, prefer a fast
+	// hitscan/sustained weapon rather than waiting out the full refire delay.
+	const bool comboFinish = traits.weaponSkill >= 0.65f && foe && gameLocal.time == enemyLastSeenTime &&
+		!instagib && self->weapon && ( self->weapon->GetNextAttackTime() - gameLocal.time > 600 ) &&
+		( (float)foe->health + (float)foe->inventory.armor * 0.5f <= 45.0f );
 
 	int		bestSlot	= -1;
 	float	bestScore	= 0.0f;
 	int		firstSlot	= -1;
 	float	currentScore = 0.0f;
 	bool	currentUrgentSwitch = false;
-	const int currentSlot = self->GetCurrentWeapon();
 
 	float rangeBlend = idMath::ClampFloat( 0.0f, 1.0f,
 		( range - BOT_WEAPON_RANGE_SPLIT * 0.5f ) / ( BOT_WEAPON_RANGE_SPLIT * 1.5f ) );
@@ -8300,17 +8907,15 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 
 	for ( int i = 0; i < BOT_NUM_WEAPON_RANGES; i++ ) {
 		const char *weaponName = botWeaponRanges[i].name;
-		const int slot = self->GetWeaponIndex( weaponName );
-
-		// GetWeaponIndex answers 0 for anything it does not know, so confirm
-		// the slot really is the weapon that was asked for.
-		if ( idStr::Icmp( self->spawnArgs.GetString( va( "def_weapon%d", slot ), "" ), weaponName ) != 0 ) {
+		const int slot = slots.tableIdxToSlot[i];
+		if ( slot < 0 || slot >= MAX_WEAPONS ) {
 			continue;
 		}
 		if ( !( self->inventory.weapons & ( 1 << slot ) ) ) {
 			continue;
 		}
-		if ( !self->inventory.HasAmmo( weaponName ) ) {
+		const int ammoIdx = slots.tableIdxToAmmoIdx[i];
+		if ( ammoIdx > 0 && ammoIdx < MAX_AMMO && self->inventory.ammo[ammoIdx] == 0 ) {
 			continue;
 		}
 
@@ -8329,26 +8934,43 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 			suitability *= ( info.reach < 128.0f ) ? 0.05f : 0.15f;
 		}
 
-		// Splash inside its own dangerous close blast radius is a liability; the
-		// final fire trace is a second line of defence, but choosing a safer gun
-		// is better than holding a rocket and declining every shot.  Cap the
-		// penalty threshold so the Dark Matter Gun's wide pull/blast radius does
-		// not ban it at mid-to-long range.
-		const bool tooCloseSplash = info.splashRadius > 0.0f && range < Min( info.splashRadius * 1.25f, 320.0f );
+		// Splash inside its own dangerous close blast radius is a liability when
+		// self-damage is active; only heavy splash weapons (>= 100u) warrant
+		// switching off at close range (Hyperblaster 35u / Nailgun 75u do not).
+		const bool tooCloseSplash = selfDamage && info.splashRadius >= 100.0f &&
+			range < Min( info.splashRadius * 1.25f, 320.0f );
 		if ( tooCloseSplash ) {
 			suitability *= 0.2f;
 		}
 
+		// Clustered Horde monsters reward safe heavy splash weapons.
+		if ( hordeClusterCount > 0 && info.splashRadius >= 100.0f && !tooCloseSplash ) {
+			suitability *= 1.0f + 0.18f * (float)Min( 3, hordeClusterCount );
+		}
+
 		// The gauntlet is the last resort: worth drawing only in reach and
 		// still worse than a loaded shotgun there (never over the railgun in Instagib).
-		if ( !instagib && info.reach > 0.0f && info.reach < 128.0f && range <= info.reach ) {
-			suitability = Max( suitability, 6.0f );
+		// During Horde Gauntlet Storm, non-boss monsters take 4x gauntlet damage.
+		const bool isGauntlet = ( info.reach > 0.0f && info.reach < 128.0f );
+		if ( !instagib && isGauntlet ) {
+			if ( gauntletStormNonBoss && range <= 240.0f ) {
+				suitability = Max( suitability, 14.0f );
+			} else if ( range <= info.reach ) {
+				suitability = Max( suitability, 6.0f );
+			}
+		}
+
+		// Fast finisher bonus when switching off a cooling-down single-shot gun.
+		if ( comboFinish && slot != currentSlot && !outOfReach && !isGauntlet &&
+			 ( info.sustained || ( info.fireRate > 0.0f && info.fireRate <= BOT_AUTO_FIRE_RATE ) ||
+			   !idStr::Icmp( weaponName, "weapon_shotgun" ) ) ) {
+			suitability *= 1.35f;
 		}
 
 		const float score = suitability * rvBotCharacterManager::WeaponBias( traits, weaponName );
 		if ( slot == currentSlot ) {
 			currentScore = score;
-			currentUrgentSwitch = outOfReach || tooCloseSplash;
+			currentUrgentSwitch = outOfReach || tooCloseSplash || comboFinish;
 		}
 
 		if ( score > bestScore ) {
@@ -8369,7 +8991,7 @@ void rvBot::UpdateWeapon( idPlayer *self ) {
 		return;
 	}
 
-	if ( want != currentSlot ) {
+	if ( want != self->GetIdealWeapon() ) {
 		// Minimum dwell and a score margin stop range-boundary oscillation.  An
 		// empty/invalid current weapon (or one out of hard reach / in self-blast
 		// range) switches at once.
@@ -8396,7 +9018,7 @@ bool rvBot::BurstAllows( idPlayer *self ) {
 	// Anything that fires one shot per press has its own rhythm already and a
 	// burst window would only stutter it.  For a rail gun the settle time is
 	// the whole of the discipline.
-	const float fireRate = self->weapon ? self->weapon->spawnArgs.GetFloat( "fireRate", "0" ) : 0.0f;
+	const float fireRate = WeaponProjData( self ).fireRate;
 
 	if ( fireRate <= 0.0f || fireRate > BOT_AUTO_FIRE_RATE ) {
 		return true;
@@ -8497,12 +9119,13 @@ than walking into its claws; the gauntlet closes to its reach.
 ================
 */
 bool rvBot::HoldingHordeStandoff( idPlayer *self, const idEntity *monster ) const {
-	if ( monster == NULL || monster != hordeTarget.GetEntity() || !hordeTargetVisible ) {
+	if ( monster == NULL || monster != hordeTarget.GetEntity() || !hordeTargetVisible || !monster->GetPhysics() ) {
 		return false;
 	}
 	const float reach = BotCurrentWeaponInfo( self ).reach;
 	const float standoff = reach > 0.0f ? reach * 0.8f : 384.0f;
-	return ( monster->GetPhysics()->GetOrigin() - self->GetPhysics()->GetOrigin() ).LengthSqr() < Square( standoff );
+	const float hullDist = monster->GetPhysics()->GetAbsBounds().ShortestDistance( self->GetEyePosition() );
+	return hullDist < standoff;
 }
 
 /*
@@ -8532,19 +9155,28 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 		hordeTarget = NULL;
 	}
 
-	// a point a little above the middle of a monster, where most of its body is
-	const auto aimAt = []( idEntity *monster ) {
+	// Multi-point visibility (chest, head, pelvis) so monsters behind low rails
+	// or doorways remain acquirable without tracing extra rays when chest hits.
+	const auto findVisiblePoint = [&]( idEntity *monster, idVec3 &outPoint ) -> bool {
 		const idBounds &bounds = monster->GetPhysics()->GetAbsBounds();
-		idVec3 point = bounds.GetCenter();
-		point.z += ( bounds[1].z - bounds[0].z ) * 0.15f;
-		return point;
-	};
-	const auto visible = [&]( idEntity *monster, const idVec3 &point ) {
-		trace_t tr;
-		gameLocal.TracePoint( self, tr, eye, point, MASK_SHOT_RENDERMODEL, self );
-		return tr.fraction >= 1.0f || ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES &&
-			gameLocal.entities[ tr.c.entityNum ] != NULL &&
-			gameLocal.entities[ tr.c.entityNum ]->GetDamageEntity() == monster );
+		const idVec3 center = bounds.GetCenter();
+		const float height = bounds[1].z - bounds[0].z;
+		const idVec3 samples[3] = {
+			idVec3( center.x, center.y, center.z + height * 0.15f ),
+			idVec3( center.x, center.y, center.z + height * 0.35f ),
+			idVec3( center.x, center.y, center.z - height * 0.15f )
+		};
+		for ( int s = 0; s < 3; s++ ) {
+			trace_t tr;
+			gameLocal.TracePoint( self, tr, eye, samples[s], MASK_SHOT_RENDERMODEL, self );
+			if ( tr.fraction >= 1.0f || ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES &&
+				 gameLocal.entities[ tr.c.entityNum ] != NULL &&
+				 gameLocal.entities[ tr.c.entityNum ]->GetDamageEntity() == monster ) ) {
+				outPoint = samples[s];
+				return true;
+			}
+		}
+		return false;
 	};
 
 	if ( gameLocal.time >= hordeTargetCheckTime ) {
@@ -8561,8 +9193,8 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 				 ent->GetInstance() != self->GetInstance() ) {
 				continue;
 			}
-			const idVec3 point = aimAt( ent );
-			const float distSqr = ( point - eye ).LengthSqr();
+			const idVec3 center = ent->GetPhysics()->GetAbsBounds().GetCenter();
+			const float distSqr = ( center - eye ).LengthSqr();
 			if ( distSqr >= sightSqr ) {
 				continue;
 			}
@@ -8586,18 +9218,23 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 			}
 			const int peerHunters = botManager.CountBotsTargetingHordeMonster( ent, clientNum );
 			score += ( isBoss ? 40.0f : 180.0f ) * float( peerHunters );
-			if ( score >= bestScore || !visible( ent, point ) ) {
+			idVec3 visPoint;
+			if ( score >= bestScore || !findVisiblePoint( ent, visPoint ) ) {
 				continue;
 			}
 			best = ent;
 			bestScore = score;
-			bestPoint = point;
+			bestPoint = visPoint;
 		}
 		if ( best != NULL ) {
 			if ( best != current ) {
 				// a new target takes a reaction to register, as a player does
 				enemyFireTime = gameLocal.time + (int)traits.reactionMsec;
 				onTargetTime = 0;
+				aimTrackValid = false;
+				aimAngVel = 0.0f;
+				aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
+				aimAtFeet = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
 			}
 			hordeTarget = best;
 			hordeTargetPoint = bestPoint;
@@ -8610,8 +9247,13 @@ void rvBot::UpdateHordeTarget( idPlayer *self ) {
 	}
 
 	if ( current != NULL ) {
-		hordeTargetPoint = aimAt( current );
-		hordeTargetVisible = visible( current, hordeTargetPoint );
+		idVec3 visPoint;
+		if ( findVisiblePoint( current, visPoint ) ) {
+			hordeTargetPoint = visPoint;
+			hordeTargetVisible = true;
+		} else {
+			hordeTargetVisible = false;
+		}
 	} else {
 		hordeTargetVisible = false;
 	}
@@ -8669,18 +9311,21 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
 		return;
 	}
 
-	const float weaponRange = self->weapon->spawnArgs.GetFloat( "range", "0" );
-	if ( weaponRange > 0.0f && weaponRange < BOT_WEAPON_REACH_LIMIT && shotRange > weaponRange + 48.0f ) {
+	const botWeaponProjCache_t &proj = WeaponProjData( self );
+	const float weaponRange = proj.weaponRange;
+	const float hullRange = monster->GetPhysics() ?
+		monster->GetPhysics()->GetAbsBounds().ShortestDistance( eye ) : shotRange;
+	if ( weaponRange > 0.0f && weaponRange < BOT_WEAPON_REACH_LIMIT && hullRange > weaponRange + 16.0f ) {
 		wasFiring = false;
 		return;
 	}
-	const float fireRate = self->weapon->spawnArgs.GetFloat( "fireRate", "0" );
-	const float effectiveFireRate = fireRate / Max( 0.25f, self->PowerUpModifier( PMOD_FIRERATE ) );
+	const float fireRate = proj.fireRate;
+	const float effectiveFireRate = fireRate * idMath::ClampFloat( 0.25f, 4.0f, self->PowerUpModifier( PMOD_FIRERATE ) );
 	const bool sustained = BotCurrentWeaponInfo( self ).sustained;
 	const bool singleShot = !sustained && ( fireRate <= 0.0f || fireRate > BOT_AUTO_FIRE_RATE );
 	if ( singleShot && ( gameLocal.time < nextSingleShotTime ||
 		 gameLocal.time <= self->weapon->GetNextAttackTime() ||
-		 ( !self->weapon->IsReady() && !canCancelReload ) ) ) {
+		 ( ( !self->weapon->IsReady() || !self->weapon->CanFireNow() ) && !canCancelReload ) ) ) {
 		wasFiring = false;
 		return;
 	}
@@ -8696,6 +9341,7 @@ void rvBot::UpdateHordeFire( idPlayer *self, usercmd_t &cmd ) {
 	if ( singleShot ) {
 		nextSingleShotTime = gameLocal.time + Max( gameLocal.GetMSec(), (int)( effectiveFireRate * 1000.0f * 0.85f ) );
 		onTargetTime = 0;
+		aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
 	}
 	wasFiring = true;
 }
@@ -8819,7 +9465,8 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
 	// Nothing past a weapon's reach is worth a round.  rvWeapon::spawnArgs
 	// carries the live, mod-resolved value; a gauntlet's is measured from the
 	// eye, so the target's half hull is allowed on top.
-	const float weaponRange = self->weapon->spawnArgs.GetFloat( "range", "0" );
+	const botWeaponProjCache_t &proj = WeaponProjData( self );
+	const float weaponRange = proj.weaponRange;
 	if ( weaponRange > 0.0f && weaponRange < BOT_WEAPON_REACH_LIMIT &&
 		 shotRange > weaponRange + pm_bboxwidth.GetFloat() * 0.5f ) {
 		onTargetTime = 0;
@@ -8827,15 +9474,23 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
 		return;
 	}
 
-	const float fireRate = self->weapon->spawnArgs.GetFloat( "fireRate", "0" );
-	const float effectiveFireRate = fireRate / Max( 0.25f, self->PowerUpModifier( PMOD_FIRERATE ) );
+	const float fireRate = proj.fireRate;
+	const float effectiveFireRate = fireRate * idMath::ClampFloat( 0.25f, 4.0f, self->PowerUpModifier( PMOD_FIRERATE ) );
 	const bool sustained = BotCurrentWeaponInfo( self ).sustained;
 	const bool singleShot = !sustained && ( fireRate <= 0.0f || fireRate > BOT_AUTO_FIRE_RATE );
+	const float splashRadius = WeaponSplashRadius( self );
+	// Do not waste slow non-splash single shots (railgun/shotgun) firing blindly
+	// into cover long after the target disappeared; splash and automatics can
+	// still suppress a doorway.
+	if ( suppressing && singleShot && splashRadius <= 0.0f && unseenMsec > 250 ) {
+		wasFiring = false;
+		return;
+	}
 	// Align single-shot trigger pulses with the weapon's real nextAttackTime
 	// gate so bots never fire 15% early into a weapon cooldown and lose the shot.
 	if ( singleShot && ( gameLocal.time < nextSingleShotTime ||
 		 gameLocal.time <= self->weapon->GetNextAttackTime() ||
-		 ( !self->weapon->IsReady() && !canCancelReload ) ) ) {
+		 ( ( !self->weapon->IsReady() || !self->weapon->CanFireNow() ) && !canCancelReload ) ) ) {
 		wasFiring = false;
 		return;
 	}
@@ -8851,7 +9506,6 @@ void rvBot::UpdateFire( idPlayer *self, usercmd_t &cmd ) {
 	// which is correct and is what makes the bot shoot where it is looking.
 	const idVec3 firePoint = eye + aimAngles.ToForward() * shotRange;
 
-	const float splashRadius = WeaponSplashRadius( self );
 	if ( !BotCombatLineOfFireIsSafe( self, foe, eye, firePoint, splashRadius,
 										 !suppressing ) ) {
 		wasFiring = false;
@@ -9106,7 +9760,7 @@ void rvBot::UpdateChat( idPlayer *self ) {
 	// the game type test because team = true in a free-for-all colours every
 	// speaker as a Marine and hides the line from spectators.  Drop queued team
 	// chat if the bot changed teams (Red Rover, ShuffleTeams) while typing.
-	const bool teamOnly = ( pendingTeamOnly && gameLocal.IsTeamGame() );
+	const bool teamOnly = ( pendingTeamOnly && gameLocal.PlayersShareSide() );
 	if ( teamOnly && pendingTeam != TEAM_NONE && self->team != pendingTeam ) {
 		return;
 	}
@@ -9302,12 +9956,8 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
 	}
 
 	const float distSqr = ( attacker->GetPhysics()->GetOrigin() - self->GetPhysics()->GetOrigin() ).LengthSqr();
-	if ( distSqr >= traits.sightRange * traits.sightRange ) {
-		return;
-	}
-
 	idVec3 visiblePoint;
-	if ( CanSee( self, attacker, &visiblePoint ) ) {
+	if ( distSqr < traits.sightRange * traits.sightRange && CanSee( self, attacker, &visiblePoint ) ) {
 		const int gap = gameLocal.time - enemyLastSeenTime;
 		if ( current != attacker || gap > BOT_CONTINUOUS_MSEC ) {
 			AcquireEnemy( self, attacker, current != attacker || gap > (int)traits.reacquireMsec );
@@ -9316,6 +9966,82 @@ void rvBot::OnDamaged( idPlayer *attacker, int damage, const idVec3 &dir ) {
 		enemyLastSeenOrigin = attacker->GetPhysics()->GetOrigin();
 		enemyLastSeenVelocity = attacker->GetPhysics()->GetLinearVelocity();
 		enemyVisiblePoint = visiblePoint;
+	} else if ( !current && dir.LengthSqr() > idMath::FLOAT_EPSILON ) {
+		// Hit from outside sight range or behind cover: face back along the
+		// incoming hit vector without granting live through-wall sight.
+		idVec3 toward = -dir;
+		toward.z = 0.0f;
+		if ( toward.Normalize() > 0.0f ) {
+			enemy = attacker;
+			enemyLastSeenTime = 0;
+			enemyLastHeardTime = gameLocal.time;
+			enemyLastSeenOrigin = self->GetPhysics()->GetOrigin() + toward * 512.0f;
+			enemyLastSeenVelocity.Zero();
+			aimBeliefValid = false;
+			aimTrackValid = false;
+			onTargetTime = 0;
+		}
+	}
+}
+
+/*
+================
+rvBot::OnDamagedByMonster
+
+openQ4 MP-26: when a Horde monster strikes a bot (melee or projectile), dodge
+and turn toward the attacker immediately when not already shooting a closer
+target.
+================
+*/
+void rvBot::OnDamagedByMonster( idEntity *monster, int damage, const idVec3 &dir ) {
+	idPlayer *self = GetPlayer();
+	if ( !self || self->health <= 0 || damage <= 0 ) {
+		return;
+	}
+
+	damageStamp = self->lastDmgTime;
+	ScheduleDodge( dir );
+
+	if ( !MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) || !HordeMonsterAlive( monster ) ||
+		 monster->GetInstance() != self->GetInstance() || enemy.GetEntity() != NULL ) {
+		return;
+	}
+
+	// Only switch immediately if we are not already actively shooting a live visible monster.
+	idEntity *current = hordeTarget.GetEntity();
+	if ( current != NULL && current != monster && hordeTargetVisible && HordeMonsterAlive( current ) ) {
+		return;
+	}
+
+	if ( monster->GetPhysics() != NULL ) {
+		const idBounds &bounds = monster->GetPhysics()->GetAbsBounds();
+		idVec3 point = bounds.GetCenter();
+		point.z += ( bounds[1].z - bounds[0].z ) * 0.15f;
+		idVec3 eye;
+		idMat3 axis;
+		self->GetViewPos( eye, axis );
+		trace_t tr;
+		gameLocal.TracePoint( self, tr, eye, point, MASK_SHOT_RENDERMODEL, self );
+		const bool visible = tr.fraction >= 1.0f || ( tr.c.entityNum >= 0 && tr.c.entityNum < MAX_GENTITIES &&
+			gameLocal.entities[ tr.c.entityNum ] != NULL &&
+			gameLocal.entities[ tr.c.entityNum ]->GetDamageEntity() == monster );
+		if ( visible ) {
+			if ( current != monster ) {
+				enemyFireTime = gameLocal.time + (int)( traits.reactionMsec * traits.reacquireFraction );
+				onTargetTime = 0;
+				aimTrackValid = false;
+				aimAngVel = 0.0f;
+				aimLeadRoll = 1.0f + gameLocal.random.CRandomFloat() * traits.aimLeadError;
+				aimAtFeet = ( gameLocal.random.RandomFloat() < traits.weaponSkill );
+			}
+			hordeTarget = monster;
+			hordeTargetPoint = point;
+			hordeTargetVisible = true;
+			hordeTargetCheckTime = gameLocal.time + 250;
+		} else {
+			// Force an immediate rescan next think so the bot turns toward the threat.
+			hordeTargetCheckTime = gameLocal.time;
+		}
 	}
 }
 
@@ -9407,6 +10133,8 @@ void rvBot::ShiftMatchTime( int deltaMsec ) {
 	SHIFT_BOT_TIME( airRecoverPlanTime );
 
 	SHIFT_BOT_TIME( goalSelectedTime );
+	SHIFT_BOT_TIME( goalItemWaitStart );
+	SHIFT_BOT_TIME( nextWaterRoofCheckTime );
 	for ( int i = 0; i < ROAM_HISTORY; i++ ) {
 		SHIFT_BOT_TIME( roamHistoryTime[i] );
 	}
@@ -9656,6 +10384,11 @@ rvBotManager::rvBotManager( void ) {
 	nextProfileTime		= 0;
 	decisionFrame		= -1;
 	decisionsThisFrame	= 0;
+	for ( int t = 0; t < TEAM_MAX; t++ ) {
+		teamHasCarrier[t] = false;
+	}
+	hasFrozenPlayers	= false;
+	quadHogClient		= -1;
 	ResetAwareness();
 	pendingSkill		= -1;
 	pendingExactCharacter = false;
@@ -9693,6 +10426,11 @@ void rvBotManager::Init( void ) {
 	nextLeaderCheck		= 0;
 	items.Clear();
 	hordeMonsters.Clear();
+	for ( int t = 0; t < TEAM_MAX; t++ ) {
+		teamHasCarrier[t] = false;
+	}
+	hasFrozenPlayers	= false;
+	quadHogClient		= -1;
 	profileThinkTicks	= 0.0;
 	profileFrameTicks	= 0.0;
 	profileFrameNumber	= -1;
@@ -9702,6 +10440,7 @@ void rvBotManager::Init( void ) {
 	ResetAwareness();
 	profileDistribution.Clear();
 	BotResetWeaponInfo();
+	BotCombatResetCaches();
 	ResetReplyCooldowns();
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		ClearOrder( i );
@@ -9753,8 +10492,14 @@ void rvBotManager::OnMapShutdown( void ) {
 	nextProfileTime = 0;
 	items.Clear();
 	hordeMonsters.Clear();
+	for ( int t = 0; t < TEAM_MAX; t++ ) {
+		teamHasCarrier[t] = false;
+	}
+	hasFrozenPlayers = false;
+	quadHogClient = -1;
 	ResetAwareness();
 	BotResetWeaponInfo();
+	BotCombatResetCaches();
 	botCharacterManager.ResetChatThrottle();
 
 	// An order names places and people on the old map, and a cached node
@@ -9804,11 +10549,28 @@ void rvBotManager::OnMapRestart( int instance ) {
 	if ( fullRestart ) {
 		leaderClientNum = -1;
 		nextLeaderCheck = 0;
+		for ( int t = 0; t < TEAM_MAX; t++ ) {
+			teamHasCarrier[t] = false;
+		}
+		hasFrozenPlayers = false;
+		quadHogClient = -1;
 		ResetAwareness();
+		BotResetWeaponInfo();
+		BotCombatResetCaches();
+		// A full LocalMapRestart respawns map entities and can shift transport
+		// and mover entity numbers; rebuild the navmesh lazily on next Think.
+		if ( navBuilt ) {
+			navMesh.Clear();
+			navBuilt = false;
+			navFailed = false;
+		}
 		for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 			ClearOrder( i );
+			clientNode[i] = -1;
+			clientNodeTime[i] = 0;
 		}
 	} else {
+		BotCombatResetCaches();
 		for ( int i = 0; i < MAX_GENTITIES; i++ ) {
 			if ( itemRespawnAt[i] <= 0 && itemPickupAt[i] <= 0 ) {
 				continue;
@@ -9828,10 +10590,19 @@ void rvBotManager::OnMapRestart( int instance ) {
 		if ( !fullRestart && player && player->GetInstance() != instance ) {
 			continue;
 		}
+		clientNode[i] = -1;
+		clientNodeTime[i] = 0;
 		noises[i].origin.Zero();
 		noises[i].range = 0.0f;
 		noises[i].time = 0;
 		if ( bots[i].IsActive() ) {
+			if ( fullRestart ) {
+				bots[i].chatPending.Clear();
+				bots[i].chatTeamOnly = false;
+				bots[i].chatPendingTeam = TEAM_NONE;
+				bots[i].chatPendingIsReply = false;
+				bots[i].chatSendTime = 0;
+			}
 			bots[i].killStreak = 0;
 			bots[i].revengeTarget = -1;
 			bots[i].OnSpawn();
@@ -9931,10 +10702,12 @@ void rvBotManager::OnChatMessage( int sourceClientNum, bool teamOnly, const char
 	}
 
 	const bool sourceIsBot = IsBot( sourceClientNum );
-	idList<int> addressedCandidates;
-	idList<int> generalCandidates;
+	int addressedCandidates[MAX_CLIENTS];
+	int numAddressed = 0;
+	int generalCandidates[MAX_CLIENTS];
+	int numGeneral = 0;
 
-	for ( int i = 0; i < gameLocal.numClients; i++ ) {
+	for ( int i = 0; i < gameLocal.numClients && i < MAX_CLIENTS; i++ ) {
 		if ( i == sourceClientNum || !bots[i].IsActive() ) {
 			continue;
 		}
@@ -9949,7 +10722,7 @@ void rvBotManager::OnChatMessage( int sourceClientNum, bool teamOnly, const char
 			continue;
 		}
 		if ( teamOnly &&
-			 ( !gameLocal.IsTeamGame() || candidatePlayer->team != sourcePlayer->team ) ) {
+			 ( !gameLocal.PlayersShareSide() || candidatePlayer->team != sourcePlayer->team ) ) {
 			continue;
 		}
 		if ( candidatePlayer->IsPlayerMuted( sourcePlayer ) ) {
@@ -9965,18 +10738,19 @@ void rvBotManager::OnChatMessage( int sourceClientNum, bool teamOnly, const char
 		}
 
 		if ( addressed ) {
-			addressedCandidates.Append( i );
+			addressedCandidates[numAddressed++] = i;
 		} else {
-			generalCandidates.Append( i );
+			generalCandidates[numGeneral++] = i;
 		}
 	}
 
-	const idList<int> *candidates = addressedCandidates.Num() ? &addressedCandidates : &generalCandidates;
-	if ( !candidates->Num() ) {
+	const bool addressed = numAddressed > 0;
+	const int *candidates = addressed ? addressedCandidates : generalCandidates;
+	const int numCandidates = addressed ? numAddressed : numGeneral;
+	if ( !numCandidates ) {
 		return;
 	}
 
-	const bool addressed = addressedCandidates.Num() > 0;
 	float replyChance;
 
 	if ( sourceIsBot ) {
@@ -9989,7 +10763,7 @@ void rvBotManager::OnChatMessage( int sourceClientNum, bool teamOnly, const char
 		return;
 	}
 
-	const int responder = ( *candidates )[gameLocal.random.RandomInt( candidates->Num() )];
+	const int responder = candidates[gameLocal.random.RandomInt( numCandidates )];
 	const char *sourceName = gameLocal.userInfo[sourceClientNum].GetString( "ui_name", "player" );
 
 	if ( !bots[responder].TryQueueReply( normalizedText, sourceIsBot, addressed, sourceName, teamOnly ) ) {
@@ -10188,7 +10962,8 @@ static idEntity *BotOrderAnchor( const idPlayer *speaker ) {
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		const bool fixedPoint = ent->IsType( idPlayerStart::GetClassType() ) ||
 			( ent->IsType( idItem::GetClassType() ) && !ent->spawnArgs.GetBool( "dropped" ) &&
-			  !ent->IsType( rvItemCTFFlag::GetClassType() ) );
+			  !ent->IsType( rvItemCTFFlag::GetClassType() ) &&
+			  !ent->IsType( riDeadZonePowerup::GetClassType() ) );
 		if ( !fixedPoint || !ent->GetPhysics() || ent->GetInstance() != speaker->GetInstance() ) {
 			continue;
 		}
@@ -10215,7 +10990,7 @@ speaker's own team.  Up to two of the bots ordered say they heard it.
 ================
 */
 bool rvBotManager::HandleTeamOrder( int sourceClientNum, bool teamOnly, const idStr &normalizedText ) {
-	if ( !teamOnly || !gameLocal.IsTeamGame() || IsBot( sourceClientNum ) ) {
+	if ( !teamOnly || !gameLocal.PlayersShareSide() || IsBot( sourceClientNum ) ) {
 		return false;
 	}
 
@@ -10256,12 +11031,13 @@ bool rvBotManager::HandleTeamOrder( int sourceClientNum, bool teamOnly, const id
 		return false;
 	}
 
-	// A defence "here" - or any defence outside CTF, which has no base - holds
-	// around the nearest fixed point; with none close enough the bot stays
-	// with the speaker instead, which is the nearest thing to what was asked.
+	// A defence "here" - or any defence outside CTF/DeadZone, which have no
+	// authored base/zone - holds around the nearest fixed point; with none close
+	// enough the bot stays with the speaker instead.
 	int resolvedKind = kind;
 	idEntity *anchor = NULL;
-	const bool baseMode = MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG );
+	const bool baseMode = MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG ) ||
+		gameLocal.gameType == GAME_DEADZONE;
 	if ( kind == BOTORDER_DEFEND && ( here || !baseMode ) ) {
 		anchor = BotOrderAnchor( speaker );
 		if ( !anchor ) {
@@ -10426,7 +11202,7 @@ int rvBotManager::GoalClaimCount( const rvBot *requester, const idEntity *goal )
 	if ( !requesterPlayer ) {
 		return 0;
 	}
-	if ( !gameLocal.IsTeamGame() ) {
+	if ( !gameLocal.PlayersShareSide() ) {
 		return 0;
 	}
 
@@ -11116,6 +11892,8 @@ void rvBotManager::OnClientDisconnect( int clientNum ) {
 		leaderClientNum = -1;
 	}
 	nextReplySourceTime[clientNum] = 0;
+	clientNode[clientNum] = -1;
+	clientNodeTime[clientNum] = 0;
 	noises[clientNum].origin.Zero();
 	noises[clientNum].range = 0.0f;
 	noises[clientNum].time = 0;
@@ -11173,8 +11951,20 @@ void rvBotManager::OnMatchEnd( void ) {
 
 	if ( MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ) {
 		rvGameState *state = gameLocal.mpGame.GetGameState();
-		const bool marinesWon = state && state->IsType( rvRoundGameState::GetClassType() ) &&
-			static_cast<rvRoundGameState *>( state )->GetRoundWinner() == TEAM_MARINE;
+		bool marinesWon = false;
+		if ( state && state->IsType( rvHordeGameState::GetClassType() ) ) {
+			const rvHordeGameState *hordeState = static_cast<const rvHordeGameState *>( state );
+			const int outcome = hordeState->GetRunOutcome();
+			if ( outcome == 1 ) {
+				marinesWon = true;
+			} else if ( outcome == 2 ) {
+				marinesWon = false;
+			} else {
+				marinesWon = hordeState->GetRoundWinner() == TEAM_MARINE;
+			}
+		} else if ( state && state->IsType( rvRoundGameState::GetClassType() ) ) {
+			marinesWon = static_cast<rvRoundGameState *>( state )->GetRoundWinner() == TEAM_MARINE;
+		}
 		for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 			if ( !bots[i].IsActive() ) {
 				continue;
@@ -11192,6 +11982,7 @@ void rvBotManager::OnMatchEnd( void ) {
 	// Red Rover uses teams for combat rules but ranks the match individually;
 	// using teamScore there makes every bot on the final team claim a win.
 	const bool useTeamScore = gameLocal.IsTeamGame() && gameLocal.gameType != GAME_REDROVER;
+	const bool seatedMode = gameLocal.gameType == GAME_DUEL || gameLocal.gameType == GAME_TOURNEY;
 	const int forfeitWinner = useTeamScore ? gameLocal.mpGame.ForfeitTeam() : -1;
 	bool topScoreFound = false;
 	int topScore = 0;
@@ -11219,7 +12010,7 @@ void rvBotManager::OnMatchEnd( void ) {
 
 			idPlayer *player = static_cast<idPlayer *>( ent );
 			if ( !gameLocal.mpGame.CanPlay( player ) ||
-				 ( gameLocal.gameType == GAME_DUEL && player->spectating ) ) {
+				 ( seatedMode && player->spectating ) ) {
 				continue;
 			}
 
@@ -11252,9 +12043,9 @@ void rvBotManager::OnMatchEnd( void ) {
 		idEntity *ent = gameLocal.entities[i];
 		idPlayer *player = ( ent && ent->IsType( idPlayer::GetClassType() ) ) ? static_cast<idPlayer *>( ent ) : NULL;
 		if ( !player || !gameLocal.mpGame.CanPlay( player ) ||
-			 ( gameLocal.gameType == GAME_DUEL && player->spectating ) ) {
-			// Duel's waiting line did not contest this match and must not announce
-			// a loss merely because it watched from spectator.
+			 ( seatedMode && player->spectating ) ) {
+			// Duel/Tourney waiting and eliminated players did not contest this
+			// match and must not announce a loss merely because they watched from spectator.
 			continue;
 		}
 
@@ -11305,6 +12096,8 @@ void rvBotManager::ShiftMatchTime( int deltaMsec ) {
 	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
 		SHIFT_BOT_MANAGER_TIME( nextReplySourceTime[i] );
 		SHIFT_BOT_MANAGER_TIME( noises[i].time );
+		SHIFT_BOT_MANAGER_TIME( orders[i].issuedTime );
+		SHIFT_BOT_MANAGER_TIME( clientNodeTime[i] );
 	}
 
 	// Item timers follow the items' own respawn events, which a pause carries
@@ -11363,16 +12156,18 @@ void rvBotManager::OnPlayerDamaged( idPlayer *victim, idEntity *attacker, int da
 		return;
 	}
 
-	idPlayer *source = NULL;
-	if ( attacker && attacker->IsType( idPlayer::GetClassType() ) ) {
-		source = static_cast<idPlayer *>( attacker );
-	} else if ( attacker && attacker->IsType( idProjectile::GetClassType() ) ) {
-		idEntity *owner = static_cast<idProjectile *>( attacker )->GetOwner();
-		if ( owner && owner->IsType( idPlayer::GetClassType() ) ) {
-			source = static_cast<idPlayer *>( owner );
-		}
+	idEntity *sourceEnt = attacker;
+	if ( sourceEnt && sourceEnt->IsType( idProjectile::GetClassType() ) ) {
+		sourceEnt = static_cast<idProjectile *>( sourceEnt )->GetOwner();
 	}
 
+	if ( sourceEnt && sourceEnt->IsType( idAI::GetClassType() ) ) {
+		bots[victim->entityNumber].OnDamagedByMonster( sourceEnt, damage, dir );
+		return;
+	}
+
+	idPlayer *source = ( sourceEnt && sourceEnt->IsType( idPlayer::GetClassType() ) ) ?
+		static_cast<idPlayer *>( sourceEnt ) : NULL;
 	bots[victim->entityNumber].OnDamaged( source, damage, dir );
 }
 
@@ -11456,6 +12251,16 @@ void rvBotManager::UpdateLeaderChat( void ) {
 	nextLeaderCheck = gameLocal.time + BOT_LEADER_CHECK_MSEC;
 
 	if ( bot_chat.GetInteger() <= 0 ) {
+		return;
+	}
+
+	rvGameState *state = gameLocal.mpGame.GetGameState();
+	const mpGameState_t matchState = state ? state->GetMPGameState() : INACTIVE;
+	if ( ( matchState != GAMEON && matchState != SUDDENDEATH ) ||
+		 MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE ) ||
+		 gameLocal.gameType == GAME_TOURNEY ||
+		 ( gameLocal.IsTeamGame() && gameLocal.gameType != GAME_REDROVER ) ) {
+		leaderClientNum = -1;
 		return;
 	}
 
@@ -11628,6 +12433,11 @@ int rvBotManager::PickBotToRemove( void ) const {
 
 			if ( !playing ) {
 				score += 400;	// dead or queued: nothing is lost
+			} else if ( BotCarriesScoringObjective( player ) || player->PowerUpActive( POWERUP_QUADDAMAGE ) ) {
+				// Keep an active flag, DeadZone artifact, or Quad carrier
+				// ahead of non-carriers while still letting the larger team
+				// give up a slot before the smaller team does.
+				score -= 160;
 			}
 			if ( teamGame && player->team >= 0 && player->team < TEAM_MAX ) {
 				const int other = gameLocal.mpGame.OpposingTeam( player->team );
@@ -11657,6 +12467,13 @@ rvBotManager::RefreshWorldCache
 rvBotManager::CountBotsTargetingHordeMonster
 ================
 */
+bool rvBotManager::HasTeamCarrier( int team ) const {
+	if ( team < 0 || team >= TEAM_MAX ) {
+		return false;
+	}
+	return teamHasCarrier[team];
+}
+
 int rvBotManager::CountBotsTargetingHordeMonster( const idEntity *monster, int excludeClient ) const {
 	if ( monster == NULL ) {
 		return 0;
@@ -11666,7 +12483,8 @@ int rvBotManager::CountBotsTargetingHordeMonster( const idEntity *monster, int e
 		if ( i == excludeClient || !bots[ i ].IsActive() ) {
 			continue;
 		}
-		if ( bots[ i ].GetHordeTarget() == monster ) {
+		if ( bots[ i ].GetHordeTarget() == monster ||
+			 ( bots[ i ].GetGoalType() == BOTGOAL_MONSTER && bots[ i ].GetGoalEntity() == monster ) ) {
 			count++;
 		}
 	}
@@ -11676,7 +12494,15 @@ int rvBotManager::CountBotsTargetingHordeMonster( const idEntity *monster, int e
 void rvBotManager::RefreshWorldCache( void ) {
 	items.SetNum( 0, false );
 	hordeMonsters.SetNum( 0, false );
+	for ( int t = 0; t < TEAM_MAX; t++ ) {
+		teamHasCarrier[t] = false;
+	}
+	hasFrozenPlayers = false;
+	quadHogClient = -1;
 	const bool hordeMode = MPGameTypeHasAny( gameLocal.gameType, GTF_HORDE );
+	const bool carrierMode = MPGameTypeHasAny( gameLocal.gameType, GTF_FLAG | GTF_DEADZONE );
+	const bool freezeTag = ( gameLocal.gameType == GAME_FREEZETAG );
+	const bool quadHogMode = gameLocal.mpGame.HasModifier( MPMOD_QUADHOG );
 
 	for ( idEntity *ent = gameLocal.spawnedEntities.Next(); ent != NULL; ent = ent->spawnNode.Next() ) {
 		if ( ent->IsType( idItem::GetClassType() ) && ent->GetPhysics() ) {
@@ -11686,27 +12512,44 @@ void rvBotManager::RefreshWorldCache( void ) {
 		}
 	}
 
-	// This frame's noises: weapon fire and running footsteps.  Pickups are
-	// recorded as they happen by OnItemPickup.
-	rvGameState *state = gameLocal.mpGame.GetGameState();
-	const bool weaponsLocked = state && state->WeaponsLocked();
+	// This frame's noises (real weapon fire and running footsteps) plus
+	// per-frame carrier, frozen-player and Quad Hog flags for O(1) TargetScore gates.
+	// Pickups are recorded as they happen by OnItemPickup.
 	for ( int i = 0; i < gameLocal.numClients && i < MAX_CLIENTS; i++ ) {
 		idEntity *ent = gameLocal.entities[i];
 		if ( !ent || !ent->IsType( idPlayer::GetClassType() ) ) {
 			continue;
 		}
 		idPlayer *player = static_cast<idPlayer *>( ent );
-		if ( player->spectating || player->health <= 0 || !gameLocal.mpGame.CanPlay( player ) ) {
+		if ( player->spectating || !gameLocal.mpGame.CanPlay( player ) ) {
+			continue;
+		}
+		if ( player->health <= 0 ) {
+			if ( freezeTag ) {
+				hasFrozenPlayers = true;
+			}
 			continue;
 		}
 
+		if ( carrierMode && player->team >= 0 && player->team < TEAM_MAX &&
+			 BotCarriesScoringObjective( player ) ) {
+			teamHasCarrier[player->team] = true;
+		}
+		if ( quadHogMode && player->PowerUpActive( POWERUP_QUADDAMAGE ) ) {
+			quadHogClient = i;
+		}
+
 		const idVec3 &origin = player->GetPhysics()->GetOrigin();
-		const bool weaponCanFire = !weaponsLocked && player->weapon && !player->weapon->IsHolstered() &&
-			!player->weapon->IsReloading() &&
-			( player->weapon->AmmoRequired() <= 0 || player->weapon->AmmoInClip() > 0 || player->weapon->AmmoAvailable() > 0 );
-		if ( gameLocal.usercmds && ( gameLocal.usercmds[i].buttons & BUTTON_ATTACK ) && weaponCanFire ) {
-			const char *weaponClass = player->spawnArgs.GetString( va( "def_weapon%d", player->GetCurrentWeapon() ), "" );
-			const bool quiet = !idStr::Icmp( weaponClass, "weapon_gauntlet" );
+		// Track actual recent weapon discharge via lastWeaponFireTime rather
+		// than held BUTTON_ATTACK so silent clicks, dry triggers, and cooldowns
+		// do not broadcast phantom gunfire noise.
+		const bool firedThisTic = player->lastWeaponFireTime > 0 &&
+			gameLocal.time - player->lastWeaponFireTime <= Max( 16, gameLocal.GetMSec() );
+		if ( firedThisTic ) {
+			const int slot = player->GetCurrentWeapon();
+			const int tableIdx = ( slot >= 0 && slot < MAX_WEAPONS ) ?
+				BotWeaponSlotCache( player ).slotToTableIdx[slot] : -1;
+			const bool quiet = ( tableIdx >= 0 && !idStr::Icmp( botWeaponRanges[tableIdx].name, "weapon_gauntlet" ) );
 			RecordNoise( i, origin, quiet ? BOT_NOISE_QUIET_FIRE_RANGE : BOT_NOISE_FIRE_RANGE );
 			continue;
 		}
@@ -11791,7 +12634,7 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
 		RecordNoise( player->entityNumber, origin, BOT_NOISE_PICKUP_RANGE );
 	}
 
-	if ( !itemRespawnAt[number] ) {
+	if ( !itemRespawnAt[number] && !item->spawnArgs.GetBool( "inv_megahealth" ) ) {
 		return;
 	}
 
@@ -11808,6 +12651,53 @@ void rvBotManager::OnItemPickup( idItem *item, idPlayer *player, float respawnSe
 		const bool noticed = announced || witness == player ||
 			( witness->GetPhysics()->GetOrigin() - origin ).LengthSqr() <=
 				Square( BOT_PICKUP_WITNESS_RANGE * bots[i].traits.hearing );
+		if ( noticed && gameLocal.random.RandomFloat() < bots[i].traits.itemTiming ) {
+			itemTimerKnownBy[number] |= 1u << i;
+		}
+	}
+}
+
+/*
+================
+rvBotManager::OnItemRespawnScheduled
+
+Called when a deferred respawn (Classic MegaHealth) arms its timer after the
+holder's overheal ends or the holder dies.  Preserves witnesses who saw the
+original pickup without overwriting itemPickupAt or generating phantom pickup
+noise, and also lets the holder or nearby witnesses learn the scheduled return.
+================
+*/
+void rvBotManager::OnItemRespawnScheduled( idItem *item, idPlayer *holder, float respawnSeconds ) {
+	if ( !item || !gameLocal.isMultiplayer || gameLocal.isClient ||
+		 item->entityNumber < 0 || item->entityNumber >= MAX_GENTITIES ||
+		 respawnSeconds <= 0.0f ) {
+		return;
+	}
+
+	const int number = item->entityNumber;
+	if ( itemTimerSpawnId[number] != gameLocal.spawnIds[number] ) {
+		itemTimerSpawnId[number] = gameLocal.spawnIds[number];
+		itemTimerKnownBy[number] = 0;
+	}
+	itemRespawnAt[number] = gameLocal.time + SEC2MS( respawnSeconds );
+
+	const bool announced = item->spawnArgs.GetBool( "globalAcquireSound", "0" );
+	const idVec3 origin = item->GetPhysics() ? item->GetPhysics()->GetOrigin() : vec3_zero;
+	const bool holderKnown = holder && holder->GetPhysics();
+	const idVec3 holderOrigin = holderKnown ? holder->GetPhysics()->GetOrigin() : origin;
+	for ( int i = 0; i < MAX_CLIENTS; i++ ) {
+		if ( !bots[i].IsActive() || ( itemTimerKnownBy[number] & ( 1u << i ) ) ) {
+			continue;
+		}
+		idPlayer *witness = bots[i].GetPlayer();
+		if ( !witness || witness->spectating || witness->GetInstance() != item->GetInstance() ) {
+			continue;
+		}
+
+		const float witnessRangeSqr = Square( BOT_PICKUP_WITNESS_RANGE * bots[i].traits.hearing );
+		const bool noticed = announced || witness == holder ||
+			( witness->GetPhysics()->GetOrigin() - origin ).LengthSqr() <= witnessRangeSqr ||
+			( holderKnown && ( witness->GetPhysics()->GetOrigin() - holderOrigin ).LengthSqr() <= witnessRangeSqr );
 		if ( noticed && gameLocal.random.RandomFloat() < bots[i].traits.itemTiming ) {
 			itemTimerKnownBy[number] |= 1u << i;
 		}

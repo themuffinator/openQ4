@@ -43,9 +43,11 @@ style "hunter" {
 	scale	itemFocus		0.65
 
 	weapon	"weapon_rocketlauncher"		1.30
+	weapon	"weapon_dmg"			1.20
 	weapon	"weapon_railgun"		1.20
 	weapon	"weapon_lightninggun"		1.15
 	weapon	"weapon_nailgun"		1.10
+	weapon	"weapon_napalmgun"		1.05
 	weapon	"weapon_machinegun"		1.00
 	weapon	"weapon_hyperblaster"		1.00
 	weapon	"weapon_shotgun"		0.90

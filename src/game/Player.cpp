@@ -14515,6 +14515,8 @@ void idPlayer::Damage( idEntity *inflictor, idEntity *attacker, const idVec3 &di
 	// dodge instead of continually postponing it through lastDmgTime.
 	if ( gameLocal.isMultiplayer && !gameLocal.isClient && damage > 0 ) {
 		botManager.OnPlayerDamaged( this, attacker, damage, dir );
+	} else if ( gameLocal.isMultiplayer && !gameLocal.isClient && armorSave > 0 ) {
+		botManager.OnPlayerDamaged( this, attacker, armorSave, dir );
 	}
 }
 

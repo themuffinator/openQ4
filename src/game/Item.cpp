@@ -583,7 +583,7 @@ void idItem::Think( void ) {
 			PostEventSec( &EV_RespawnItem, respawn );
 			gameLocal.mpGame.ObserveCompetitiveItemPickup( this, respawn );
 			if ( gameLocal.isMultiplayer && gameLocal.isServer ) {
-				botManager.OnItemPickup( this, holder, respawn );
+				botManager.OnItemRespawnScheduled( this, holder, respawn );
 			}
 		}
 		return;

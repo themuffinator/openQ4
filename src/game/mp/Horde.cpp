@@ -577,9 +577,13 @@ void rvHordeGameState::OnMonsterDamagedPlayer( idPlayer *victim, idAI *attacker,
 			pull.z = Max( pull.z, 0.0f );
 			pull.Normalize();
 			const float speed = idMath::ClampFloat( 180.0f, 380.0f, 160.0f + float( damage ) * 6.0f );
-			idVec3 vel = victim->GetPhysics()->GetLinearVelocity() + pull * speed;
+			const idVec3 oldVel = victim->GetPhysics()->GetLinearVelocity();
+			idVec3 vel = oldVel + pull * speed;
 			vel.z = Max( vel.z, 140.0f );
 			victim->GetPhysics()->SetLinearVelocity( vel );
+			if ( botManager.IsBot( victim->entityNumber ) ) {
+				botManager.OnPlayerKnockback( victim, vel - oldVel );
+			}
 		}
 	}
 }

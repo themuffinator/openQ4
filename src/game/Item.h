@@ -166,6 +166,7 @@ public:
 	virtual void			Think( void );
 	virtual void			ThinkMatchPaused( int deltaMsec );
 	virtual bool			Pickup( idPlayer *player );
+	int						RemainingDropTimeMsec( void ) const { return droppedTime > 0 ? Max( 0, droppedTime - gameLocal.time ) : -1; }
 
 protected:
 

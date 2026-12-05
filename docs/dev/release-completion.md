@@ -12,6 +12,35 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Smarter, cheaper multiplayer bots, 5 December 2026
+
+- **Bots aim and dodge better.** Rockets and the Dark Matter Gun lead a moving
+  target's feet and an airborne target's fall; grenade and napalm launches
+  correct for the weapon's upward kick; aim stays put through teleporters.
+  Bots side-step a lingering grenade or napalm cloud instead of backing onto it,
+  switch to a newer, closer rocket, and turn toward a hit from out of sight.
+- **Bots play the modes, not just the map.** Quad Hog bots chase the Quad or
+  hunt the Hog; DeadZone bots split artifact collection and accept attack and
+  defend orders; CTF carriers stuck in a flag standoff grab their own dropped
+  flag or guard home; Freeze Tag rescuers keep sight of the team mate they thaw.
+  Horde bots strafe ranged monsters, react to monster hits, favour splash
+  against packs and the gauntlet during Gauntlet Storm, and play safer under
+  Glass Cannon.
+- **Better pickups and buying.** Weapon value follows each personality's
+  preferences, including the Dark Matter Gun and Napalm Gun; bots skip dropped
+  powerups about to expire, time their arrival at returning items, and buy the
+  right armour under the Classic ruleset, as well as FC Armor Regen for their
+  carrier.
+- **Lower bot CPU cost.** Weapon, projectile and hitscan data are cached per
+  map; route searches, nearest-node lookups, transport and hazard queries,
+  incoming-projectile checks and nav-mesh generation skip work they cannot use.
+- Evidence: every `mp_bot_*` contract and native fixture check passes, and
+  `mp_bot_gameplay_smoke.py` (DM and CTF) and the jump and pad-traffic replays
+  pass against freshly staged `.install/`. The walk, rim, hit-recovery,
+  air-recovery and drop replays also fail on the unmodified 75863781b game
+  module: their single end-of-trial "grounded" sample catches bots that
+  recovered and are already moving again. No world deaths occur in either run.
+
 ## Network protocol 2.43 for 0.16.0 Horde Edition, 5 December 2026
 
 - **Clean peer isolation between 0.16.0 and 0.15.0.** Bumped
