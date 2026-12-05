@@ -458,12 +458,14 @@ void RB_SetDefaultGLState( void ) {
 	RB_LogComment( "--- R_SetDefaultGLState ---\n" );
 
 	glClearDepth( 1.0f );
-	glColor4f (1,1,1,1);
+	if ( glConfig.backendCaps.hasFixedFunctionCompatibility ) {
+		glColor4f (1,1,1,1);
 
-	// the vertex array is always enabled
-	glEnableClientState( GL_VERTEX_ARRAY );
-	glEnableClientState( GL_TEXTURE_COORD_ARRAY );
-	glDisableClientState( GL_COLOR_ARRAY );
+		// the vertex array is always enabled
+		glEnableClientState( GL_VERTEX_ARRAY );
+		glEnableClientState( GL_TEXTURE_COORD_ARRAY );
+		glDisableClientState( GL_COLOR_ARRAY );
+	}
 
 	//
 	// make sure our GL state vector is set correctly
@@ -490,7 +492,9 @@ void RB_SetDefaultGLState( void ) {
 	glDepthFunc( GL_ALWAYS );
  
 	glCullFace( GL_FRONT_AND_BACK );
-	glShadeModel( GL_SMOOTH );
+	if ( glConfig.backendCaps.hasFixedFunctionCompatibility ) {
+		glShadeModel( GL_SMOOTH );
+	}
 
 	if ( r_useScissor.GetBool() ) {
 		glScissor( 0, 0, glConfig.vidWidth, glConfig.vidHeight );
@@ -499,6 +503,9 @@ void RB_SetDefaultGLState( void ) {
 	for ( i = maxStateUnits - 1 ; i >= 0 ; i-- ) {
 		GL_SelectTexture( i );
 
+		if ( !glConfig.backendCaps.hasFixedFunctionCompatibility ) {
+			continue;
+		}
 		// object linear texgen is our default
 		glTexGenf( GL_S, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
 		glTexGenf( GL_T, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
@@ -506,9 +513,6 @@ void RB_SetDefaultGLState( void ) {
 		glTexGenf( GL_Q, GL_TEXTURE_GEN_MODE, GL_OBJECT_LINEAR );
 
 		GL_TexEnv( GL_MODULATE );
-		if ( !glConfig.backendCaps.hasFixedFunctionCompatibility ) {
-			continue;
-		}
 		glDisable( GL_TEXTURE_2D );
 		if ( glConfig.texture3DAvailable ) {
 			glDisable( GL_TEXTURE_3D );
@@ -624,7 +628,9 @@ void GL_SelectTexture( int unit ) {
 	}
 
 	glActiveTextureARB( GL_TEXTURE0_ARB + unit );
-	glClientActiveTextureARB( GL_TEXTURE0_ARB + unit );
+	if ( glConfig.backendCaps.hasFixedFunctionCompatibility && glClientActiveTextureARB != NULL ) {
+		glClientActiveTextureARB( GL_TEXTURE0_ARB + unit );
+	}
 	RB_LogComment( "glActiveTextureARB( %i );\nglClientActiveTextureARB( %i );\n", unit, unit );
 
 	backEnd.glState.currenttmu = unit;
@@ -694,6 +700,9 @@ GL_TexEnv
 ====================
 */
 void GL_TexEnv( int env ) {
+	if ( !glConfig.backendCaps.hasFixedFunctionCompatibility ) {
+		return;
+	}
 	tmu_t	*tmu;
 
 	tmu = &backEnd.glState.tmu[backEnd.glState.currenttmu];
@@ -905,7 +914,7 @@ void GL_State( int stateBits ) {
 	//
 	// Backends without fixed-function alpha test evaluate the same state bits
 	// in the fragment shader instead (gles_d3: R_GLESD3_AlphaTestReference).
-	if ( ( diff & GLS_ATEST_BITS ) && glConfig.backendCaps.profile != RENDERER_CONTEXT_PROFILE_ES ) {
+	if ( ( diff & GLS_ATEST_BITS ) && glConfig.backendCaps.hasFixedFunctionCompatibility ) {
 		switch ( stateBits & GLS_ATEST_BITS ) {
 		case 0:
 			glDisable( GL_ALPHA_TEST );
@@ -1290,7 +1299,8 @@ static void RB_ResolveMSAA(const void* data) {
 		extern bool R_GL_ResolveHDRMSAATexture( GLuint srcTexture, int srcSamples, int srcX, int srcY, int width, int height );
 		idImage *srcColor = cmd->msaaRenderTexture->GetColorImage( i );
 		const idImage *dstColor = cmd->destRenderTexture->GetColorImage( i );
-		if ( srcColor != NULL && dstColor != NULL
+		if ( glConfig.backendCaps.hasFixedFunctionCompatibility
+				&& srcColor != NULL && dstColor != NULL
 				&& srcColor->GetOpts().numMSAASamples > 1
 				&& dstColor->GetOpts().numMSAASamples <= 1
 				&& srcColor->GetOpts().format == FMT_RGBA16F ) {
@@ -1342,8 +1352,10 @@ static void RB_ResolveMSAA(const void* data) {
 		}
 	}
 
-	glReadBuffer(GL_COLOR_ATTACHMENT0);
-	glDrawBuffer(GL_COLOR_ATTACHMENT0);
+	if ( colorImageCount > 0 ) {
+		glReadBuffer(GL_COLOR_ATTACHMENT0);
+		glDrawBuffer(GL_COLOR_ATTACHMENT0);
+	}
 
 	if ( resolveScissorWasEnabled ) {
 		glEnable( GL_SCISSOR_TEST );

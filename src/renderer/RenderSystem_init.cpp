@@ -1630,9 +1630,10 @@ static bool R_CheckPortableExtensions( bool legacyPolicy, char *error, int error
 	// GL_ARB_texture_env_combine
 	glConfig.textureEnvCombineAvailable = R_CheckRequiredExtension( "GL_ARB_texture_env_combine" );
 
-	// GL_ARB_texture_cube_map
-	glConfig.cubeMapAvailable = R_CheckRequiredExtension( "GL_ARB_texture_cube_map" );
-	if ( glConfig.cubeMapAvailable && ( GLEW_ARB_seamless_cube_map || glConfig.glVersion >= 3.2f ) ) {
+	// GL_ARB_texture_cube_map (core in OpenGL 1.3+, Core profile, and OpenGL ES 2.0+)
+	glConfig.cubeMapAvailable = programmableOnlyProfile || glConfig.glVersion >= 1.3f || R_CheckRequiredExtension( "GL_ARB_texture_cube_map" );
+	if ( glConfig.cubeMapAvailable && glConfig.backendCaps.profile != RENDERER_CONTEXT_PROFILE_ES &&
+			( GLEW_ARB_seamless_cube_map || glConfig.glVersion >= 3.2f ) ) {
 		glEnable( GL_TEXTURE_CUBE_MAP_SEAMLESS );
 		common->Printf( "...enabled GL_TEXTURE_CUBE_MAP_SEAMLESS\n" );
 	}
@@ -1643,8 +1644,8 @@ static bool R_CheckPortableExtensions( bool legacyPolicy, char *error, int error
 	// GL_ARB_texture_env_add
 	glConfig.textureEnvAddAvailable = R_CheckExtension( "GL_ARB_texture_env_add" );
 
-	// GL_ARB_texture_non_power_of_two
-	glConfig.textureNonPowerOfTwoAvailable = R_CheckExtension( "GL_ARB_texture_non_power_of_two" );
+	// GL_ARB_texture_non_power_of_two (core in OpenGL 2.0+, Core profile, and OpenGL ES 2.0+)
+	glConfig.textureNonPowerOfTwoAvailable = programmableOnlyProfile || glConfig.glVersion >= 2.0f || R_CheckExtension( "GL_ARB_texture_non_power_of_two" );
 
 	// GL 1.3/GL_ARB_texture_compression + GL_S3_s3tc
 	// DRI drivers may have GL_ARB_texture_compression but no GL_EXT_texture_compression_s3tc
@@ -1731,8 +1732,12 @@ static bool R_CheckPortableExtensions( bool legacyPolicy, char *error, int error
 	//	glColorTableEXT = ( void ( APIENTRY * ) ( int, int, int, int, int, const void * ) ) GLimp_ExtensionPointer( "glColorTableEXT" );
 	}
 
-	// GL_EXT_texture3D (not currently used for anything)
-	glConfig.texture3DAvailable = R_CheckExtension( "GL_EXT_texture3D" );
+	// GL_EXT_texture3D (core in OpenGL 1.2+, Core profile, and OpenGL ES 3.0+)
+	glConfig.texture3DAvailable =
+		( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES && glConfig.glVersion >= 3.0f ) ||
+		glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_CORE ||
+		glConfig.glVersion >= 1.2f ||
+		R_CheckExtension( "GL_EXT_texture3D" );
 	if ( glConfig.texture3DAvailable ) {
 	//	glTexImage3D = 
 	//		(void (APIENTRY *)(GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid *) )
@@ -6897,6 +6902,7 @@ void idRenderSystemLocal::Clear( void ) {
 	disableLevelshotEntityCulling = false;
 	memset( &vrFrame, 0, sizeof( vrFrame ) );
 	memset( &vrFrameResult, 0, sizeof( vrFrameResult ) );
+	vrFrameBegun = false;
 	vrFrontEndTarget = -1;
 	vrWindowWidth = 0;
 	vrWindowHeight = 0;

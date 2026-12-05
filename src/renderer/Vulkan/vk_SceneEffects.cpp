@@ -145,6 +145,9 @@ static VkDescriptorSet VK_Scene_ImageSet( idImage *image ) {
 		return VK_NULL_HANDLE;
 	}
 	if ( !image->IsLoaded() ) {
+		if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+			return VK_NULL_HANDLE;
+		}
 		image->ActuallyLoadImage( true );
 	}
 	return VK_Exec_ImageDescriptor( image->GetDeviceHandle(), true );

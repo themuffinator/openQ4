@@ -112,18 +112,20 @@ struct vkRTMatDedupVal_t {
 
 struct vkRTStaticGeoKey_t {
 	uint64_t ptr;
+	uint64_t cacheSerial;
 	uint32_t numVerts;
 	uint32_t numIndexes;
 	uint32_t flags; // bit0 = alphaTest
 
 	bool operator==( const vkRTStaticGeoKey_t &o ) const {
-		return ptr == o.ptr && numVerts == o.numVerts && numIndexes == o.numIndexes && flags == o.flags;
+		return ptr == o.ptr && cacheSerial == o.cacheSerial && numVerts == o.numVerts
+			&& numIndexes == o.numIndexes && flags == o.flags;
 	}
 };
 
 struct vkRTStaticGeoKeyHash_t {
 	size_t operator()( const vkRTStaticGeoKey_t &k ) const {
-		uint64_t h = k.ptr * 11400714819323198485ull;
+		uint64_t h = ( k.ptr ^ ( k.cacheSerial * 0x9e3779b97f4a7c15ull ) ) * 11400714819323198485ull;
 		h ^= ( uint64_t( k.numVerts ) << 32 ) ^ uint64_t( k.numIndexes ) ^ ( uint64_t( k.flags ) << 24 );
 		return static_cast<size_t>( h ^ ( h >> 33 ) );
 	}
@@ -217,7 +219,9 @@ struct vkRTState_t {
 	vkRTBuffer_t               tlasInstanceBufs[ VK_FRAMES_IN_FLIGHT ];
 	vkRTBuffer_t               shadowDrawUboBufs[ VK_FRAMES_IN_FLIGHT ];
 	uint32_t                   shadowDrawCursor[ VK_FRAMES_IN_FLIGHT ];
+	uint32_t                   shadowDrawFlushedCursor[ VK_FRAMES_IN_FLIGHT ];
 	uint32_t                   shadowDrawAlign;
+	bool                       preparedInSlot[ VK_FRAMES_IN_FLIGHT ];
 
 	// Reusable AS scratch buffer
 	vkRTBuffer_t               scratchBuf;
@@ -939,6 +943,8 @@ void VK_RayTracing_BeginFrame( int slot ) {
 	vkRT.dynVertCursor[ slot ] = 0;
 	vkRT.dynIndexCursor[ slot ] = 0;
 	vkRT.shadowDrawCursor[ slot ] = 0;
+	vkRT.shadowDrawFlushedCursor[ slot ] = 0;
+	vkRT.preparedInSlot[ slot ] = false;
 	vkRT.dynamicBlasUsed[ slot ] = 0;
 	vkRT.frameCounter++;
 }
@@ -1375,6 +1381,7 @@ static vkRTStaticBlasEntry_t *VK_RT_GetOrQueueStaticBlas( const srfTriangles_t *
 		std::vector<vkRTStaticBlasEntry_t *> &newBuilds, int slot ) {
 	vkRTStaticGeoKey_t key;
 	key.ptr = reinterpret_cast<uint64_t>( tri );
+	key.cacheSerial = ( tri->ambientCache != NULL ) ? static_cast<uint64_t>( tri->ambientCache->serial ) : 0ull;
 	key.numVerts = static_cast<uint32_t>( tri->numVerts );
 	key.numIndexes = static_cast<uint32_t>( tri->numIndexes );
 	key.flags = alphaTest ? 1u : 0u;
@@ -1720,8 +1727,9 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 	if ( mode <= 0 ) {
 		return false;
 	}
-	// Skip portal-sky backdrop subviews (they render skybox geometry for the main view)
-	if ( ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
+	// Skip subviews (portal-sky backdrops, mirrors, security cameras) so the
+	// primary view owns the per-slot RT TLAS/buffers cleanly.
+	if ( viewDef->isSubview || ( viewDef->renderFlags & RF_PORTAL_SKY ) != 0 ) {
 		return false;
 	}
 	if ( !VK_RT_EnsureGpuInitialized() ) {
@@ -1730,11 +1738,17 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 
 	const auto prepStart = std::chrono::steady_clock::now();
 	const int slot = VK_Exec_ActiveFrameSlot();
+	if ( vkRT.preparedInSlot[ slot ] ) {
+		// A prior view in this open command buffer already owns slot's RT
+		// scene buffers/TLAS/descriptor set; fall back to raster cleanly.
+		return false;
+	}
 	vkRT.activeSlot = slot;
 	VkCommandBuffer cmd = VK_Exec_SuspendRendering();
 	if ( cmd == VK_NULL_HANDLE ) {
 		return false;
 	}
+	vkRT.preparedInSlot[ slot ] = true;
 
 	// Process any completed async BLAS compactions from the previous cycle of this slot
 	VK_RT_ProcessPendingCompactions( cmd, slot );
@@ -2647,8 +2661,20 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 	blk.shadowBias[ 3 ] = static_cast<float>( r_rtDebug.GetInteger() );
 
 	memcpy( static_cast<byte *>( vkRT.shadowDrawUboBufs[ slot ].mapped ) + offset, &blk, sizeof( blk ) );
-	VK_RT_FlushBuffer( vkRT.shadowDrawUboBufs[ slot ], offset, sizeof( blk ) );
 	return static_cast<int>( offset );
+}
+
+void VK_RayTracing_FlushShadowDrawRing( void ) {
+	if ( !vkRT.gpuInitialized ) {
+		return;
+	}
+	const int slot = VK_Exec_ActiveFrameSlot();
+	const uint32_t start = vkRT.shadowDrawFlushedCursor[ slot ];
+	const uint32_t end = vkRT.shadowDrawCursor[ slot ];
+	if ( end > start ) {
+		VK_RT_FlushBuffer( vkRT.shadowDrawUboBufs[ slot ], start, end - start );
+		vkRT.shadowDrawFlushedCursor[ slot ] = end;
+	}
 }
 
 void VK_RayTracing_PrintInfo( void ) {

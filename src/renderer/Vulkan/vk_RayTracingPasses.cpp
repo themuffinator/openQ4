@@ -446,6 +446,11 @@ static bool VK_RT_EnsureTargets( uint32_t w, uint32_t h ) {
 	if ( vkRTPass.width == w && vkRTPass.height == h ) {
 		return true;
 	}
+	if ( ( vkRTPass.width != 0 || vkRTPass.height != 0 ) && vkCtx.device != VK_NULL_HANDLE ) {
+		// Wait for any in-flight command buffers referencing the old-size RT
+		// images and reservoir buffers before destroying them.
+		vkDeviceWaitIdle( vkCtx.device );
+	}
 	VK_RT_DestroyTargets();
 
 	const VkImageUsageFlags gbufUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -1573,11 +1578,21 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	const int curH = vkRTPass.historyIdx;
 	const int prevH = curH ^ 1;
 
+	// 1. RTAO pass -> rawDiff
+	const bool runAO = doAO || debugMode == 2;
+	// 2. RTR pass -> rawSpec
+	const bool runRefl = doRefl || debugMode == 3;
+	const bool runDenoise = r_rtDenoise.GetBool();
+
 	// Batch rawDiff + rawSpec transitions along with _currentRender visibility barrier
 	{
 		vkRTBarrierBatch_t batch;
-		batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_GENERAL );
-		batch.Add( vkRTPass.rawSpec, VK_IMAGE_LAYOUT_GENERAL );
+		if ( runAO || runDenoise ) {
+			batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_GENERAL );
+		}
+		if ( runRefl || runDenoise ) {
+			batch.Add( vkRTPass.rawSpec, VK_IMAGE_LAYOUT_GENERAL );
+		}
 		VkMemoryBarrier2 mb = {};
 		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
 		mb.srcStageMask = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -1593,8 +1608,6 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		vkCmdPipelineBarrier2( cmd, &dep );
 	}
 
-	// 1. RTAO pass -> rawDiff
-	const bool runAO = doAO || debugMode == 2;
 	if ( runAO ) {
 		const VkImageView samp[ 8 ] = {
 			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
@@ -1607,8 +1620,6 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 		VK_RT_Dispatch( cmd, slot, vkRTPass.aoPipe, ps, push, w, h );
 	}
 
-	// 2. RTR pass -> rawSpec
-	const bool runRefl = doRefl || debugMode == 3;
 	if ( runRefl ) {
 		const VkImageView samp[ 8 ] = {
 			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
@@ -1625,25 +1636,33 @@ bool VK_RayTracing_RunHybridEffects( const viewDef_t *viewDef ) {
 	const uint32_t atrousFlags = 1u | ( runAO ? 2u : 0u ) | ( runRefl ? 4u : 0u );
 	vkRTImage_t *denD = &vkRTPass.rawDiff;
 	vkRTImage_t *denS = &vkRTPass.rawSpec;
-	if ( r_rtDenoise.GetBool() ) {
+	if ( runDenoise ) {
 		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.historyValid, atrousFlags, denD, denS );
 	}
 
 	// 4. Composite RTAO + RTR over rasterized scene
+	const bool hasDiff = runAO || runDenoise;
+	const bool hasSpec = runRefl || runDenoise;
 	{
 		vkRTBarrierBatch_t batch;
-		batch.Add( *denD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( *denS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( hasDiff ) {
+			batch.Add( *denD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( hasSpec ) {
+			batch.Add( *denS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
+		if ( runDenoise ) {
+			batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
 		batch.Add( vkRTPass.compositeOut, VK_IMAGE_LAYOUT_GENERAL );
 		batch.Flush( cmd, false );
 	}
 	{
 		const VkImageView samp[ 8 ] = {
 			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
-			vkRTPass.gEmissiveFlags.view, denD->view,
-			denS->view, sceneEntry->view,
-			vkRTPass.moments[ curH ].view, VK_NULL_HANDLE
+			vkRTPass.gEmissiveFlags.view, hasDiff ? denD->view : vkRTPass.dummyRead.view,
+			hasSpec ? denS->view : vkRTPass.dummyRead.view, sceneEntry->view,
+			runDenoise ? vkRTPass.moments[ curH ].view : vkRTPass.dummyRead.view, VK_NULL_HANDLE
 		};
 		const VkImageView stor[ 4 ] = { vkRTPass.compositeOut.view, VK_NULL_HANDLE, VK_NULL_HANDLE, VK_NULL_HANDLE };
 		VkDescriptorSet ps = VK_RT_BindPassSet( slot, samp, stor, VK_NULL_HANDLE, VK_NULL_HANDLE );
@@ -1768,6 +1787,19 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		dep.pMemoryBarriers = &mb;
 		vkCmdPipelineBarrier2( cmd, &dep );
 		vkRTPass.reservoirsInitialized = true;
+	} else if ( useReSTIR ) {
+		// Synchronize cross-frame compute RAW/WAR on ping-ponged reservoir SSBOs.
+		VkMemoryBarrier2 mb = {};
+		mb.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+		mb.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.srcAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+		mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+		mb.dstAccessMask = VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+		VkDependencyInfo dep = {};
+		dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+		dep.memoryBarrierCount = 1;
+		dep.pMemoryBarriers = &mb;
+		vkCmdPipelineBarrier2( cmd, &dep );
 	}
 
 	// 1. ReSTIR-DI light importance sampling (Stage 0: RIS + Temporal, Stage 1: Spatial)
@@ -1797,7 +1829,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		finalReservoirBuf = vkRTPass.reservoirBufs[ 2 ];
 	}
 
-	// 2. Multi-bounce GPU Path Tracer (RT-04) — batch target transitions + ReSTIR SSBO barrier
+	// 2. Multi-bounce GPU Path Tracer (RT-04) — batch target transitions + ReSTIR/accumRef barrier
 	{
 		vkRTBarrierBatch_t batch;
 		batch.Add( vkRTPass.rawDiff, VK_IMAGE_LAYOUT_GENERAL );
@@ -1808,7 +1840,7 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		if ( refAccum ) {
 			batch.Add( vkRTPass.accumRef, VK_IMAGE_LAYOUT_GENERAL );
 		}
-		batch.Flush( cmd, useReSTIR );
+		batch.Flush( cmd, useReSTIR || refAccum );
 	}
 	{
 		const VkImageView samp[ 8 ] = {
@@ -1836,7 +1868,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 	// 3. SVGF Spatiotemporal Denoiser (skipped in converged reference, primary-rays, or r_rtDenoise 0)
 	vkRTImage_t *denD = &vkRTPass.rawDiff;
 	vkRTImage_t *denS = &vkRTPass.rawSpec;
-	if ( r_rtDenoise.GetBool() && !refAccum && !primaryRays ) {
+	const bool ranSVGF = r_rtDenoise.GetBool() && !refAccum && !primaryRays;
+	if ( ranSVGF ) {
 		VK_RT_RunSVGF( cmd, slot, w, h, curH, prevH, !vkRTPass.historyValid, 6u, denD, denS );
 	}
 
@@ -1845,7 +1878,9 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 		vkRTBarrierBatch_t batch;
 		batch.Add( *denD, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		batch.Add( *denS, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
-		batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		if ( ranSVGF ) {
+			batch.Add( vkRTPass.moments[ curH ], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+		}
 		if ( wantIndirectImg ) {
 			batch.Add( vkRTPass.rawIndirect, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
 		}
@@ -1858,7 +1893,8 @@ bool VK_RayTracing_RunPathTracedView( const viewDef_t *viewDef ) {
 			vkRTPass.gAlbedoMetal.view, vkRTPass.gNormalRough[ curH ].view,
 			vkRTPass.gEmissiveFlags.view, denD->view,
 			denS->view, sceneColorView,
-			vkRTPass.moments[ curH ].view, wantIndirectImg ? vkRTPass.rawIndirect.view : VK_NULL_HANDLE
+			ranSVGF ? vkRTPass.moments[ curH ].view : vkRTPass.dummyRead.view,
+			wantIndirectImg ? vkRTPass.rawIndirect.view : VK_NULL_HANDLE
 		};
 		const VkImageView stor[ 4 ] = {
 			vkRTPass.compositeOut.view, VK_NULL_HANDLE, VK_NULL_HANDLE,

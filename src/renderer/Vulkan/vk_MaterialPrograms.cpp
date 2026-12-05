@@ -65,6 +65,7 @@ std::map<std::string, vkGLSLProgramFamily_t> nativeFamilies;
 // Advances whenever nativeFamilies is cleared, so verdicts cached from
 // VK_MaterialPrograms_NeedsStencil are recomputed against the new sources.
 int nativeFamilyGeneration = 0;
+std::mutex arbTranslatableMutex;
 std::unordered_map<std::string, bool> arbTranslatable;
 std::mutex diagnosticMutex;
 std::set<std::string> diagnostics;
@@ -592,7 +593,10 @@ void VK_MaterialPrograms_Reload() {
         nativeFamilies.clear();
         ++nativeFamilyGeneration;
     }
-    arbTranslatable.clear();
+    {
+        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
+        arbTranslatable.clear();
+    }
     diagnostics.clear();
     suppressedDiagnostics = 0;
     capacityRejections = 0;
@@ -713,7 +717,12 @@ bool BindProgram( Program *program, idImage *const images[oq4material::MaxTextur
         // A sampler3D or sampler2DArray slot takes an image
         // of that view type; the shared descriptor cache never holds one.
         if ( used && ( volume || array ) ) {
-            if ( !image->IsLoaded() ) { image->ActuallyLoadImage( true ); }
+            if ( !image->IsLoaded() ) {
+                if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+                    return Fail( *program, "shader volume/array texture is not resident" );
+                }
+                image->ActuallyLoadImage( true );
+            }
         } else if ( VK_Exec_ImageDescriptor( image->GetDeviceHandle(), !cube ) == VK_NULL_HANDLE ) {
             return Fail( *program, "shader texture is not resident" );
         }
@@ -828,8 +837,11 @@ bool VK_MaterialPrograms_ARBTranslatable( unsigned int target, const char *file 
     key.clear();
     key.append( target == GL_VERTEX_PROGRAM_ARB ? "v|" : "f|" );
     key.append( file );
-    const auto cached = arbTranslatable.find( key );
-    if ( cached != arbTranslatable.end() ) { return cached->second; }
+    {
+        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
+        const auto cached = arbTranslatable.find( key );
+        if ( cached != arbTranslatable.end() ) { return cached->second; }
+    }
     oq4material::ARBTranslateRequest request;
     std::string source;
     bool translatable = ReadARBSource( file, source );
@@ -839,7 +851,10 @@ bool VK_MaterialPrograms_ARBTranslatable( unsigned int target, const char *file 
         oq4material::ARBTranslation translation;
         translatable = oq4material::TranslateARB( request, translation );
     }
-    if ( arbTranslatable.size() < MaxPrograms ) { arbTranslatable.emplace( key, translatable ); }
+    {
+        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
+        if ( arbTranslatable.size() < MaxPrograms ) { arbTranslatable.emplace( key, translatable ); }
+    }
     return translatable;
 }
 
@@ -899,7 +914,11 @@ void VK_MaterialPrograms_Shutdown() {
     if ( uniformLayout != VK_NULL_HANDLE ) { vkDestroyDescriptorSetLayout( vkCtx.device, uniformLayout, NULL ); }
     if ( textureLayout != VK_NULL_HANDLE ) { vkDestroyDescriptorSetLayout( vkCtx.device, textureLayout, NULL ); }
     pipelineLayout = VK_NULL_HANDLE; uniformLayout = textureLayout = VK_NULL_HANDLE;
-    programs.clear(); currentPrograms.clear(); rejectedKeys.clear(); arbTranslatable.clear();
+    programs.clear(); currentPrograms.clear(); rejectedKeys.clear();
+    {
+        std::lock_guard<std::mutex> lock( arbTranslatableMutex );
+        arbTranslatable.clear();
+    }
     {
         std::lock_guard<std::mutex> lock( nativeFamilyMutex );
         nativeFamilies.clear();

@@ -4023,7 +4023,9 @@ bool RendererMaterialResourceTable_RunSelfTest( void ) {
 	drawCmd.next = &swapCmd.commandId;
 	swapCmd.next = NULL;
 
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	R_ScenePackets_BuildLegacyCommandStream( reinterpret_cast<const emptyCommand_t *>( &drawCmd ), packetFrame );
 	R_MaterialResourceTable_PrepareFrame( packetFrame );
 	const materialResourceTableStats_t &stats = R_MaterialResourceTable_Stats();

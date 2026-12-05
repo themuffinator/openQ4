@@ -648,6 +648,8 @@ static void R_ModernGLShaderLibrary_BuildFragmentBody( int glslVersion, modernGL
 		"    light.projectS = vec4(0.0);\n"
 		"    light.projectT = vec4(0.0);\n"
 		"    light.projectQ = vec4(0.0, 0.0, 1.0, 0.0);\n"
+		"    light.falloffRect = vec4(0.0);\n"
+		"    light.projectionRect = vec4(0.0);\n"
 		"    return light;\n"
 		"}\n"
 		"ModernClusterShadowDescriptor ModernClusterEmptyShadowDescriptor() {\n"
@@ -840,11 +842,12 @@ static void R_ModernGLShaderLibrary_BuildFragmentBody( int glslVersion, modernGL
 		"    radial *= radial;\n"
 		"    float ndotl = max(dot(normal, lightDir), 0.0);\n"
 		"    vec3 viewDir = length(viewPosition) > 0.0001 ? normalize(-viewPosition) : vec3(0.0, 0.0, -1.0);\n"
-		"    vec3 halfDir = normalize(lightDir + viewDir);\n"
+		"    vec3 halfVec = lightDir + viewDir;\n"
+		"    vec3 halfDir = dot(halfVec, halfVec) > 0.000001 ? normalize(halfVec) : normal;\n"
 		"    float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);\n"
 		"    float fresnel = 1.0 + pow(1.0 - ndotv, 5.0) * 2.0 * clamp(fresnelStrength, 0.0, 1.0);\n"
 		"    float specBase = clamp(dot(normal, halfDir) * 4.0 - 3.0, 0.0, 1.0);\n"
-		"    float spec = specBase * specBase * 2.0 * specular * fresnel;\n"
+		"    float spec = ndotl > 0.0 ? (specBase * specBase * 2.0 * specular * fresnel) : 0.0;\n"
 		"    vec3 projection = (point || projected || ambient) ? ModernClusterProjectionColor(light, viewPosition) : vec3(1.0);\n"
 		"    vec3 shaped = projection * ModernClusterFalloffColor(light, viewPosition, radial);\n"
 		"    float supported = (point || projected || ambient) ? 1.0 : 0.0;\n"
@@ -3455,9 +3458,13 @@ void R_ModernGLShaderLibrary_PrintGfxInfo( void ) {
 // Inspect the linked program rather than the hand-maintained reflection flags:
 // omitting a flag must not hide a samplerCube left on sampler2D's default unit.
 static bool R_ModernGLShaderLibrary_SamplerTypesCompatible( GLuint program, bool report ) {
-	GLint uniformCount = 0, unitCount = 0;
+	GLint uniformCount = 0, unitCount = 0, fragUnitCount = 0;
 	glGetProgramiv( program, GL_ACTIVE_UNIFORMS, &uniformCount );
 	glGetIntegerv( GL_MAX_COMBINED_TEXTURE_IMAGE_UNITS, &unitCount );
+	glGetIntegerv( GL_MAX_TEXTURE_IMAGE_UNITS, &fragUnitCount );
+	if ( fragUnitCount > 0 ) {
+		unitCount = Min( unitCount, fragUnitCount );
+	}
 	if ( unitCount <= 0 ) { return false; }
 	idList<GLenum> unitTypes;
 	unitTypes.SetNum( unitCount );

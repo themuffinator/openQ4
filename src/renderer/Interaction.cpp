@@ -1243,8 +1243,8 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 
 	// Fast bounds rejection before allocating surface/facing/cull arrays: if
 	// every corner of tri->bounds lies strictly behind any light frustum plane,
-	// no triangle of this surface can survive frustum culling.
-	if ( cullInfo.cullBits == NULL && !keepEmpty && tri->numIndexes > 0
+	// no triangle of this surface can survive frustum culling (classic or PBR).
+	if ( cullInfo.cullBits == NULL && tri->numIndexes > 0
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
 			&& tri->primBatchMesh == NULL
 #endif
@@ -1392,7 +1392,7 @@ static srfTriangles_t *R_CreateLightTris( const idRenderEntityLocal *ent,
 				continue;
 			}
 
-			if ( precise ) {
+			if ( precise && tri->verts != NULL ) {
 				// do a precise clipped cull if none of the points is completely inside the frustum
 				// note that we do not actually use the clipped triangle, which would have Z fighting issues.
 				if ( cullBits[i1] && cullBits[i2] && cullBits[i3] ) {
@@ -1879,6 +1879,10 @@ Makes the interaction empty and links it at the end of the entity's and light's 
 void idInteraction::MakeEmpty( void ) {
 
 	// an empty interaction has no surfaces
+	if ( surfaces != NULL ) {
+		R_StaticFree( surfaces );
+		surfaces = NULL;
+	}
 	numSurfaces = 0;
 	stencilReceiverGeneration = -1;
 	buildModel = NULL;
@@ -3145,6 +3149,11 @@ void R_ShowInteractionMemory_f( const idCmdArgs &args ) {
 	int shadowTris = 0;
 	int shadowTriVerts = 0;
 	int shadowTriIndexes = 0;
+
+	if ( tr.primaryWorld == NULL ) {
+		common->Printf( "No primary render world loaded.\n" );
+		return;
+	}
 
 	for ( int i = 0; i < tr.primaryWorld->entityDefs.Num(); i++ ) {
 		idRenderEntityLocal	*def = tr.primaryWorld->entityDefs[i];

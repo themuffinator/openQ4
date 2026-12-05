@@ -5,6 +5,7 @@
 #include "ModernClusteredLighting.h"
 #include "AdvancedLightingCore.h"
 #include "GLDebugScope.h"
+#include "GLPixelTransferScope.h"
 #include "GLStateCache.h"
 #include "ModernLightImageAtlas.h"
 #include "ModernShadowPlanner.h"
@@ -1362,6 +1363,8 @@ static bool R_ModernClusteredLighting_BuildDecalCandidate(
 	}
 
 	int totalReferences = 0;
+	idHashIndex decalCmdHash( 128, Max( 1, sourceCount ) );
+	idHashIndex decalSurfHash( 128, Max( 1, sourceCount ) );
 	for ( int sourceIndex = 0; sourceIndex < sourceCount; ++sourceIndex ) {
 		const rendererClusteredDecalSource_t &source = sources[sourceIndex];
 		const int gridIndex = R_ModernClusteredLighting_ExactGridIndexForView( source.viewDef );
@@ -1387,11 +1390,18 @@ static bool R_ModernClusteredLighting_BuildDecalCandidate(
 			R_ModernClusteredLighting_SetDecalReject( reject, RENDERER_CLUSTER_DECAL_REJECT_MALFORMED_ORDER, sourceIndex, gridIndex );
 			return false;
 		}
-		for ( int previousIndex = 0; previousIndex < candidate.records.Num(); ++previousIndex ) {
-			const modernClusterDecalRecord_t &previous = candidate.records[previousIndex];
-			if ( previous.gridIndex == gridIndex
-					&& ( previous.source.commandIndex == source.commandIndex
-						|| previous.source.sourceSurface == source.sourceSurface ) ) {
+		const int cmdHashKey = ( gridIndex * 1315423911u ^ static_cast<unsigned int>( source.commandIndex ) ) & 0x7fffffff;
+		for ( int prevIdx = decalCmdHash.First( cmdHashKey ); prevIdx != -1; prevIdx = decalCmdHash.Next( prevIdx ) ) {
+			const modernClusterDecalRecord_t &previous = candidate.records[prevIdx];
+			if ( previous.gridIndex == gridIndex && previous.source.commandIndex == source.commandIndex ) {
+				R_ModernClusteredLighting_SetDecalReject( reject, RENDERER_CLUSTER_DECAL_REJECT_MALFORMED_ORDER, sourceIndex, gridIndex );
+				return false;
+			}
+		}
+		const int surfHashKey = static_cast<int>( ( reinterpret_cast<uintptr_t>( source.sourceSurface ) >> 4 ) ^ static_cast<uintptr_t>( gridIndex * 2654435761u ) ) & 0x7fffffff;
+		for ( int prevIdx = decalSurfHash.First( surfHashKey ); prevIdx != -1; prevIdx = decalSurfHash.Next( prevIdx ) ) {
+			const modernClusterDecalRecord_t &previous = candidate.records[prevIdx];
+			if ( previous.gridIndex == gridIndex && previous.source.sourceSurface == source.sourceSurface ) {
 				R_ModernClusteredLighting_SetDecalReject( reject, RENDERER_CLUSTER_DECAL_REJECT_MALFORMED_ORDER, sourceIndex, gridIndex );
 				return false;
 			}
@@ -1431,7 +1441,9 @@ static bool R_ModernClusteredLighting_BuildDecalCandidate(
 		}
 		record.clusterReferenceCount = static_cast<int>( referenceCount );
 		record.hash = R_ModernClusteredLighting_DecalSourceHash( source );
-		candidate.records.Append( record );
+		const int appendedRecordIdx = candidate.records.Append( record );
+		decalCmdHash.Add( cmdHashKey, appendedRecordIdx );
+		decalSurfHash.Add( surfHashKey, appendedRecordIdx );
 		totalReferences += record.clusterReferenceCount;
 
 		if ( view.recordCount == 0 ) {
@@ -3390,7 +3402,7 @@ static bool R_ModernClusteredLighting_UpdateDebugTexture( rendererClusteredLight
 	if ( width <= 0 || height <= 0 || !R_ModernClusteredLighting_EnsureDebugTexture( width, height ) ) {
 		return false;
 	}
-	idList<modernClusterDebugPixel_t> pixels;
+	static idList<modernClusterDebugPixel_t> pixels;
 	pixels.SetNum( width * height, false );
 	memset( pixels.Ptr(), 0, sizeof( modernClusterDebugPixel_t ) * width * height );
 	const int debugMode = idMath::ClampInt( RENDERER_CLUSTER_DEBUG_OCCUPANCY, RENDERER_CLUSTER_DEBUG_OVERFLOW, r_rendererClusterDebug.GetInteger() );
@@ -3403,10 +3415,13 @@ static bool R_ModernClusteredLighting_UpdateDebugTexture( rendererClusteredLight
 			}
 		}
 	}
-	R_GLStateCache().ActiveTextureUnit( 0 );
-	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_clusteredLightingDebugTexture );
-	glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.Ptr() );
-	R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, 0 );
+	{
+		idGLPixelTransferScope pixelTransfer;
+		R_GLStateCache().ActiveTextureUnit( 0 );
+		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_clusteredLightingDebugTexture );
+		glTexSubImage2D( GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.Ptr() );
+		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, 0 );
+	}
 	stats.debugTextureReady = true;
 	return true;
 }
@@ -4362,7 +4377,8 @@ bool RendererClusterGrid_RunSelfTest( void ) {
 			rg_clusteredLightingStats = oldStats;
 			rg_clusteredLightingStats.frameValid = false;
 			R_ModernClusteredLighting_SetStatus( rg_clusteredLightingStats, "selftest-complete" );
-			idScenePacketFrame emptyFrame;
+			const std::unique_ptr<idScenePacketFrame> emptyFrameStorage( new idScenePacketFrame );
+			idScenePacketFrame &emptyFrame = *emptyFrameStorage;
 			emptyFrame.Clear();
 			R_ModernShadowPlanner_PrepareFrame( emptyFrame, false );
 		}
@@ -4395,7 +4411,9 @@ bool RendererClusterGrid_RunSelfTest( void ) {
 	lights[0].lightProject[3] = testFalloff;
 	lights[0].lightProject[2] = idPlane( 0.0f, 0.0f, 0.0f, 1.0f );
 
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	packetFrame.Clear();
 	if ( !packetFrame.AddScene( &view, true ) ) {
 		common->Printf( "RendererClusterGrid self-test failed: could not add scene\n" );

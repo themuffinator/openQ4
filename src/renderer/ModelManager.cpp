@@ -571,6 +571,7 @@ void idRenderModelManagerLocal::FreeModel( idRenderModel *model ) {
 	}
 
 	R_CheckForEntityDefsUsingModel( model );
+	RemoveModel( model );
 
 	delete model;
 }

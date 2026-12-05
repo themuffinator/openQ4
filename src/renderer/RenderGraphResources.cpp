@@ -812,6 +812,7 @@ static bool R_RenderGraphResources_AssignPhysicalAllocation( renderGraphResource
 	} else {
 		allocationIndex = R_RenderGraphResources_FindReusableAllocation( handle );
 		if ( allocationIndex >= 0 ) {
+			rg_renderGraphPhysicalAllocations[allocationIndex].aliasGroup = handle.aliasGroup;
 			rg_renderGraphResourceStats.reusedPhysicalAllocations++;
 		}
 	}
@@ -844,9 +845,11 @@ static bool R_RenderGraphResources_AssignPhysicalAllocation( renderGraphResource
 		if ( !R_RenderGraphResources_CreateTextureAndFramebuffer( allocation, handle ) ) {
 			if ( allocation.framebuffer != 0 ) {
 				glDeleteFramebuffers( 1, &allocation.framebuffer );
+				R_GLStateCache().NotifyFramebufferDeleted( allocation.framebuffer );
 			}
 			if ( allocation.texture != 0 ) {
 				glDeleteTextures( 1, &allocation.texture );
+				R_GLStateCache().NotifyTextureDeleted( allocation.texture );
 			}
 			memset( &allocation, 0, sizeof( allocation ) );
 			return false;
@@ -963,10 +966,12 @@ void R_RenderGraphResources_Shutdown( void ) {
 			renderGraphPhysicalAllocation_t &allocation = rg_renderGraphPhysicalAllocations[i];
 			if ( allocation.framebuffer != 0 && glDeleteFramebuffers != NULL ) {
 				glDeleteFramebuffers( 1, &allocation.framebuffer );
+				R_GLStateCache().NotifyFramebufferDeleted( allocation.framebuffer );
 				rg_renderGraphResourceStats.releasedPhysicalAllocations++;
 			}
 			if ( allocation.texture != 0 && glDeleteTextures != NULL ) {
 				glDeleteTextures( 1, &allocation.texture );
+				R_GLStateCache().NotifyTextureDeleted( allocation.texture );
 			}
 		}
 	}
@@ -1210,7 +1215,9 @@ static bool R_RenderGraphResources_BuildWorldSelfTestGraph( idRenderGraph &graph
 	fxCmd.next = &swapCmd.commandId;
 	swapCmd.next = NULL;
 
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	R_ScenePackets_BuildLegacyCommandStream( reinterpret_cast<const emptyCommand_t *>( &drawCmd ), packetFrame );
 	R_RenderGraph_BuildFromScenePackets( packetFrame, graph );
 	return graph.NumResources() > 0 && !graph.Stats().overflow;

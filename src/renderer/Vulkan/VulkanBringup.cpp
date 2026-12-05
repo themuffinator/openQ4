@@ -416,7 +416,7 @@ static bool VK_Bringup_RunProbeInternal( bool verbose, char *outSummary, int sum
 		static const char *const names[] = {
 			VK_KHR_SURFACE_EXTENSION_NAME, VK_EXT_DEBUG_UTILS_EXTENSION_NAME,
 			VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME, "VK_KHR_win32_surface", "VK_KHR_xlib_surface",
-			"VK_KHR_xcb_surface", "VK_KHR_wayland_surface", "VK_EXT_metal_surface"
+			"VK_KHR_xcb_surface", "VK_KHR_wayland_surface", "VK_EXT_metal_surface", "VK_KHR_android_surface"
 		};
 		const uint32_t nameCount = (uint32_t)( sizeof( names ) / sizeof( names[ 0 ] ) );
 		bool found[ sizeof( names ) / sizeof( names[ 0 ] ) ] = {};

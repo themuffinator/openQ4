@@ -611,7 +611,12 @@ bool idRenderTexture::MakeCurrent( int cubeFace ) {
 		if ( depthImage->GetOpts().format == FMT_DEPTH ) {
 			glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, faceTarget, depthImage->GetDeviceHandle(), 0 );
 		} else if ( depthImage->GetOpts().format == FMT_DEPTH_STENCIL ) {
-			glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, faceTarget, depthImage->GetDeviceHandle(), 0 );
+			if ( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES || glConfig.backendCaps.glVersion >= 3.0f ) {
+				glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, faceTarget, depthImage->GetDeviceHandle(), 0 );
+			} else {
+				glFramebufferTexture2D( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, faceTarget, depthImage->GetDeviceHandle(), 0 );
+				glFramebufferTexture2D( GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, faceTarget, depthImage->GetDeviceHandle(), 0 );
+			}
 		} else {
 			common->FatalError( "idRenderTexture::MakeCurrent: Unknown depth buffer format for cubemap target!" );
 		}
@@ -676,7 +681,12 @@ bool idRenderTexture::MakeCurrentLayered( void ) {
 		if ( depthImage->GetOpts().format == FMT_DEPTH ) {
 			glFramebufferTexture( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );
 		} else if ( depthImage->GetOpts().format == FMT_DEPTH_STENCIL ) {
-			glFramebufferTexture( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );
+			if ( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES || glConfig.backendCaps.glVersion >= 3.0f ) {
+				glFramebufferTexture( GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );
+			} else {
+				glFramebufferTexture( GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );
+				glFramebufferTexture( GL_FRAMEBUFFER, GL_STENCIL_ATTACHMENT, depthImage->GetDeviceHandle(), 0 );
+			}
 		} else {
 			common->FatalError( "idRenderTexture::MakeCurrentLayered: Unknown depth buffer format for cubemap target!" );
 		}

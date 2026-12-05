@@ -119,7 +119,11 @@ bool idImage::ReadLevelBytes( int level, idList<byte> &bytes, bool decodeRGBA8 )
 	}
 	glPixelStorei( GL_PACK_ALIGNMENT, 1 );
 	if ( IsCompressed() && decodeRGBA8 ) {
-		bytes.SetNum( width * height * depth * 4 );
+		const size_t totalBytes = static_cast<size_t>( width ) * static_cast<size_t>( height ) * static_cast<size_t>( depth ) * 4;
+		if ( totalBytes == 0 || totalBytes > static_cast<size_t>( idMath::INT_MAX ) ) {
+			return false;
+		}
+		bytes.SetNum( static_cast<int>( totalBytes ) );
 		glGetTexImage( target, level, GL_RGBA, GL_UNSIGNED_BYTE, bytes.Ptr() );
 	} else if ( IsCompressed() ) {
 		GLint size = 0;
@@ -136,7 +140,11 @@ bool idImage::ReadLevelBytes( int level, idList<byte> &bytes, bool decodeRGBA8 )
 		if ( texelBytes <= 0 || opts.format == FMT_DEPTH || opts.format == FMT_DEPTH_STENCIL ) {
 			return false;
 		}
-		bytes.SetNum( width * height * depth * texelBytes );
+		const size_t totalBytes = static_cast<size_t>( width ) * static_cast<size_t>( height ) * static_cast<size_t>( depth ) * static_cast<size_t>( texelBytes );
+		if ( totalBytes == 0 || totalBytes > static_cast<size_t>( idMath::INT_MAX ) ) {
+			return false;
+		}
+		bytes.SetNum( static_cast<int>( totalBytes ) );
 		glGetTexImage( target, level, dataFormat, dataType, bytes.Ptr() );
 	}
 	const GLenum error = glGetError();
@@ -226,6 +234,7 @@ idImage::SubImageUpload
 void idImage::SubImageUpload( int mipLevel, int x, int y, int z, int width, int height, const void * pic, int pixelPitch ) const {
 	renderImageOperation_t imageOperation( this, true, mipLevel, z, x == 0 && y == 0 ? width : 0, height );
 	if ( !imageOperation.Allowed() ) return;
+	if ( !IsLoaded() ) return;
 
 	assert( x >= 0 && y >= 0 && mipLevel >= 0 && width >= 0 && height >= 0 && mipLevel < opts.numLevels );
 	const int mipWidth = Max( 1, opts.width >> mipLevel );
@@ -522,13 +531,17 @@ void idImage::SetTexParameters() {
 		GLCapabilityProbe_HasExtension( "GL_OES_texture_border_clamp" );
 	const GLenum borderWrap = borderClampSupported ? GL_CLAMP_TO_BORDER : GL_CLAMP_TO_EDGE;
 
+	GLint wrapMode = GL_REPEAT;
+
 	// set the wrap/clamp modes
 	switch( repeat ) {
 		case TR_REPEAT:
+			wrapMode = GL_REPEAT;
 			glTexParameterf( target, GL_TEXTURE_WRAP_S, GL_REPEAT );
 			glTexParameterf( target, GL_TEXTURE_WRAP_T, GL_REPEAT );
 			break;
 		case TR_MIRRORED_REPEAT:
+			wrapMode = GL_MIRRORED_REPEAT;
 			glTexParameterf( target, GL_TEXTURE_WRAP_S, GL_MIRRORED_REPEAT );
 			glTexParameterf( target, GL_TEXTURE_WRAP_T, GL_MIRRORED_REPEAT );
 			break;
@@ -537,6 +550,7 @@ void idImage::SetTexParameters() {
 			if ( borderClampSupported ) {
 				glTexParameterfv(target, GL_TEXTURE_BORDER_COLOR, color );
 			}
+			wrapMode = borderWrap;
 			glTexParameterf( target, GL_TEXTURE_WRAP_S, borderWrap );
 			glTexParameterf( target, GL_TEXTURE_WRAP_T, borderWrap );
 			}
@@ -546,11 +560,13 @@ void idImage::SetTexParameters() {
 			if ( borderClampSupported ) {
 				glTexParameterfv(target, GL_TEXTURE_BORDER_COLOR, color );
 			}
+			wrapMode = borderWrap;
 			glTexParameterf( target, GL_TEXTURE_WRAP_S, borderWrap );
 			glTexParameterf( target, GL_TEXTURE_WRAP_T, borderWrap );
 			}
 			break;
 		case TR_CLAMP:
+			wrapMode = GL_CLAMP_TO_EDGE;
 			glTexParameterf( target, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
 			glTexParameterf( target, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
 			break;
@@ -559,9 +575,7 @@ void idImage::SetTexParameters() {
 	}
 	// A volume wraps its third coordinate as its second
 	if ( opts.textureType == TT_3D ) {
-		GLint wrapT = GL_REPEAT;
-		glGetTexParameteriv( target, GL_TEXTURE_WRAP_T, &wrapT );
-		glTexParameteri( target, GL_TEXTURE_WRAP_R, wrapT );
+		glTexParameteri( target, GL_TEXTURE_WRAP_R, wrapMode );
 	}
 }
 
@@ -688,17 +702,11 @@ void idImage::AllocImage() {
 	case FMT_BC7:
 		if ( !glConfig.bptcTextureCompressionAvailable ) {
 			R_ImagePolicyObserveError( "Requested GL BC7/BPTC image format is unsupported" );
-			// This used to be a fatal idLib::Error raised from inside texture
-			// upload, i.e. in the middle of a map load. Every other BC7 gate in
-			// the tree warns and degrades (R_BinaryImageHeaderSupportedByRenderer,
-			// the lightgrid chunk loader), so match them: an unexpected BC7 image
-			// on a driver without BPTC must cost one texture, not the session.
-			common->Warning( "%s holds BC7/BPTC data but this renderer does not expose BPTC; uploading as uncompressed RGBA8", GetName() );
-			opts.format = FMT_RGBA8;
-			internalFormat = GL_RGBA8;
-			dataFormat = GL_RGBA;
-			dataType = GL_UNSIGNED_BYTE;
-			break;
+			// Refuse storage rather than rewriting opts.format in place while
+			// callers still hold a compressed block buffer (which would cause
+			// SubImageUpload to over-read the block buffer as uncompressed RGBA).
+			common->Warning( "%s holds BC7/BPTC data but this renderer does not expose BPTC; skipping allocation", GetName() );
+			return;
 		}
 		internalFormat = GL_COMPRESSED_RGBA_BPTC_UNORM;
 		dataFormat = GL_RGBA;
@@ -707,17 +715,9 @@ void idImage::AllocImage() {
 	case FMT_BC6H_UF16:
 	case FMT_BC6H_SF16:
 		if ( !glConfig.bptcTextureCompressionAvailable ) {
-			// Same shape as the BC7 gate above. The loaders decode BC6H to
-			// RGBA16F on such a renderer (R_LoadPrecompressedDDS, the light-grid
-			// pack loader, R_BinaryImageHeaderSupportedByRenderer), so reaching
-			// here means a caller skipped them.
 			R_ImagePolicyObserveError( "Requested GL BC6H/BPTC image format is unsupported" );
-			common->Warning( "%s holds BC6H/BPTC data but this renderer does not expose BPTC; uploading as uncompressed RGBA16F", GetName() );
-			opts.format = FMT_RGBA16F;
-			internalFormat = GL_RGBA16F;
-			dataFormat = GL_RGBA;
-			dataType = GL_HALF_FLOAT;
-			break;
+			common->Warning( "%s holds BC6H/BPTC data but this renderer does not expose BPTC; skipping allocation", GetName() );
+			return;
 		}
 		internalFormat = opts.format == FMT_BC6H_SF16 ? GL_COMPRESSED_RGB_BPTC_SIGNED_FLOAT : GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT;
 		dataFormat = GL_RGB;
@@ -728,17 +728,8 @@ void idImage::AllocImage() {
 	case FMT_EAC_RG11:
 		if ( !glConfig.etc2TextureCompressionAvailable ) {
 			R_ImagePolicyObserveError( "Requested GL ETC2/EAC image format is unsupported" );
-			// Same shape as the BC7 gate above: degrade one texture rather than
-			// take the session down from inside a mid-load upload. Reaching here
-			// means a generated cache file outlived the context that produced
-			// it, which R_BinaryImageHeaderSupportedByRenderer should have
-			// caught first.
-			common->Warning( "%s holds ETC2/EAC data but this renderer does not expose ETC2; uploading as uncompressed RGBA8", GetName() );
-			opts.format = FMT_RGBA8;
-			internalFormat = GL_RGBA8;
-			dataFormat = GL_RGBA;
-			dataType = GL_UNSIGNED_BYTE;
-			break;
+			common->Warning( "%s holds ETC2/EAC data but this renderer does not expose ETC2; skipping allocation", GetName() );
+			return;
 		}
 		if ( opts.format == FMT_ETC2_RGB8 ) {
 			internalFormat = GL_COMPRESSED_RGB8_ETC2;
@@ -885,8 +876,16 @@ void idImage::AllocImage() {
 				const int h = Max( 1, opts.height >> level );
 				const int d = R_ImageLevelDepth( opts.textureType, depth, level );
 				if ( IsCompressed() ) {
+					const size_t sliceBytes = static_cast<size_t>( R_CompressedTextureSizeInBytes( opts.format, w, h ) );
+					const size_t levelBytes = sliceBytes * static_cast<size_t>( d );
+					if ( levelBytes == 0 || levelBytes > static_cast<size_t>( idMath::INT_MAX ) ) {
+						glDeleteTextures( 1, (GLuint *)&texnum );
+						R_GLStateCache().NotifyTextureDeleted( texnum );
+						texnum = TEXTURE_NOT_LOADED;
+						return;
+					}
 					glCompressedTexImage3D( target, level, internalFormat, w, h, d, 0,
-						R_CompressedTextureSizeInBytes( opts.format, w, h ) * d, NULL );
+						static_cast<GLsizei>( levelBytes ), NULL );
 				} else {
 					glTexImage3D( target, level, internalFormat, w, h, d, 0, dataFormat, dataType, NULL );
 				}

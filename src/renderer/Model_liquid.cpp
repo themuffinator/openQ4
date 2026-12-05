@@ -96,13 +96,14 @@ void idRenderModelLiquid::PurgeModel() {
 idRenderModelLiquid::GenerateSurface
 ====================
 */
-modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp ) {
+modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp, srfTriangles_t *cachedTri ) {
 	srfTriangles_t	*tri;
 	int				i, base;
 	idDrawVert		*vert;
 	modelSurface_t	surf = {};	// id 0: the snapshot's only surface
 	float			inv_lerp;
 
+	lerp = idMath::ClampFloat( 0.0f, 1.0f, lerp );
 	inv_lerp = 1.0f - lerp;
 	vert = verts.Ptr();
 	for( i = 0; i < verts.Num(); i++, vert++ ) {
@@ -113,10 +114,23 @@ modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp ) {
 	tr.pc.c_deformedVerts += deformInfo->numOutputVerts;
 	tr.pc.c_deformedIndexes += deformInfo->numIndexes;
 
-	tri = R_AllocStaticTriSurf();
+	if ( cachedTri != NULL && cachedTri->deformedSurface && cachedTri->verts != NULL &&
+		cachedTri->numVerts == deformInfo->numOutputVerts && cachedTri->numIndexes == deformInfo->numIndexes ) {
+		tri = cachedTri;
+		R_FreeStaticTriSurfVertexCaches( tri );
+		R_TemporalPresentation_CapturePreviousPositions( tri );
+	} else {
+		if ( cachedTri != NULL ) {
+			R_FreeStaticTriSurf( cachedTri );
+		}
+		tri = R_AllocStaticTriSurf();
+	}
 
 	// note that some of the data is references, and should not be freed
 	tri->deformedSurface = true;
+	tri->deformedFrame = tr.frameCount;
+	tri->tangentsCalculated = false;
+	tri->facePlanesCalculated = false;
 
 	tri->numIndexes = deformInfo->numIndexes;
 	tri->indexes = deformInfo->indexes;
@@ -130,7 +144,9 @@ modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp ) {
 	tri->dominantTris = deformInfo->dominantTris;
 
 	tri->numVerts = deformInfo->numOutputVerts;
-	R_AllocStaticTriSurfVerts( tri, tri->numVerts );
+	if ( tri->verts == NULL ) {
+		R_AllocStaticTriSurfVerts( tri, tri->numVerts );
+	}
 	SIMDProcessor->Memcpy( tri->verts, verts.Ptr(), deformInfo->numSourceVerts * sizeof(tri->verts[0]) );
 
 	// replicate the mirror seam vertexes
@@ -140,6 +156,7 @@ modelSurface_t idRenderModelLiquid::GenerateSurface( float lerp ) {
 	}
 
 	R_BoundTriSurf( tri );
+	R_TemporalPresentation_MarkPositionsDrawn( tri );
 
 	// If a surface is going to be have a lighting interaction generated, it will also have to call
 	// R_DeriveTangents() to get normals, tangents, and face planes.  If it only
@@ -165,37 +182,39 @@ void idRenderModelLiquid::WaterDrop( int x, int y, float *page ) {
 	int		cx, cy;
 	int		left,top,right,bottom;
 	int		square;
-	if ( drop_radius <= 0 || verts_x < 3 || verts_y < 3 ) {
+	if ( drop_radius <= 0 || verts_x < 3 || verts_y < 3 || page == NULL ) {
 		return;
 	}
-	int		radsquare = drop_radius * drop_radius;
+	const int maxRadius = Min( verts_x, verts_y ) / 2;
+	const int radius = idMath::ClampInt( 1, Max( 1, maxRadius ), drop_radius );
+	int		radsquare = radius * radius;
 	float	invlength = 1.0f / ( float )radsquare;
 	float	dist;
 
 	if ( x < 0 ) {
-		const int xSpan = verts_x - 2 * drop_radius - 1;
-		x = ( xSpan > 0 ) ? ( 1 + drop_radius + random.RandomInt( xSpan ) ) : ( verts_x / 2 );
+		const int xSpan = verts_x - 2 * radius - 1;
+		x = ( xSpan > 0 ) ? ( 1 + radius + random.RandomInt( xSpan ) ) : ( verts_x / 2 );
 	}
 	if ( y < 0 ) {
-		const int ySpan = verts_y - 2 * drop_radius - 1;
-		y = ( ySpan > 0 ) ? ( 1 + drop_radius + random.RandomInt( ySpan ) ) : ( verts_y / 2 );
+		const int ySpan = verts_y - 2 * radius - 1;
+		y = ( ySpan > 0 ) ? ( 1 + radius + random.RandomInt( ySpan ) ) : ( verts_y / 2 );
 	}
 
-	left=-drop_radius; right = drop_radius;
-	top=-drop_radius; bottom = drop_radius;
+	left = -radius; right = radius;
+	top = -radius; bottom = radius;
 
 	// Perform edge clipping...
-	if ( x - drop_radius < 1 ) {
-		left -= (x-drop_radius-1);
+	if ( x - radius < 1 ) {
+		left -= (x-radius-1);
 	}
-	if ( y - drop_radius < 1 ) {
-		top -= (y-drop_radius-1);
+	if ( y - radius < 1 ) {
+		top -= (y-radius-1);
 	}
-	if ( x + drop_radius > verts_x - 1 ) {
-		right -= (x+drop_radius-verts_x+1);
+	if ( x + radius > verts_x - 1 ) {
+		right -= (x+radius-verts_x+1);
 	}
-	if ( y + drop_radius > verts_y - 1 ) {
-		bottom-= (y+drop_radius-verts_y+1);
+	if ( y + radius > verts_y - 1 ) {
+		bottom -= (y+radius-verts_y+1);
 	}
 
 	for ( cy = top; cy < bottom; cy++ ) {
@@ -217,15 +236,18 @@ idRenderModelLiquid::IntersectBounds
 void idRenderModelLiquid::IntersectBounds( const idBounds &bounds, float displacement ) {
 	int		cx, cy;
 	int		left,top,right,bottom;
-	float	up, down;
+	float	down;
 	float	*pos;
+
+	if ( page1 == NULL || verts_x < 3 || verts_y < 3 || !( scale_x > 0.0f ) || !( scale_y > 0.0f ) ) {
+		return;
+	}
 
 	left	= ( int )( bounds[ 0 ].x / scale_x );
 	right	= ( int )( bounds[ 1 ].x / scale_x );
 	top		= ( int )( bounds[ 0 ].y / scale_y );
 	bottom	= ( int )( bounds[ 1 ].y / scale_y );
 	down	= bounds[ 0 ].z;
-	up		= bounds[ 1 ].z;
 
 	if ( ( right < 1 ) || ( left >= verts_x ) || ( bottom < 1 ) || ( top >= verts_y ) ) {
 		return;
@@ -403,17 +425,27 @@ void idRenderModelLiquid::InitFromFile( const char *fileName ) {
 			seed = parser.ParseInt();
 		} else if ( !token.Icmp( "size_x" ) ) {
 			size_x = parser.ParseFloat();
+			if ( !std::isfinite( size_x ) || size_x <= 0.0f ) {
+				parser.Warning( "Invalid size_x.  Using default model." );
+				MakeDefaultModel();
+				return;
+			}
 		} else if ( !token.Icmp( "size_y" ) ) {
 			size_y = parser.ParseFloat();
+			if ( !std::isfinite( size_y ) || size_y <= 0.0f ) {
+				parser.Warning( "Invalid size_y.  Using default model." );
+				MakeDefaultModel();
+				return;
+			}
 		} else if ( !token.Icmp( "verts_x" ) ) {
-			verts_x = parser.ParseFloat();
+			verts_x = parser.ParseInt();
 			if ( verts_x < 2 || verts_x > 1024 ) {
 				parser.Warning( "Invalid # of verts.  Using default model." );
 				MakeDefaultModel();
 				return;
 			}
 		} else if ( !token.Icmp( "verts_y" ) ) {
-			verts_y = parser.ParseFloat();
+			verts_y = parser.ParseInt();
 			if ( verts_y < 2 || verts_y > 1024 ) {
 				parser.Warning( "Invalid # of verts.  Using default model." );
 				MakeDefaultModel();
@@ -437,22 +469,22 @@ void idRenderModelLiquid::InitFromFile( const char *fileName ) {
 		} else if ( !token.Icmp( "shader" ) ) {
 			parser.ReadToken( &token );
 			shader = declManager->FindMaterial( token );
-		} else if ( !token.Icmp( "seed" ) ) {
-			seed = parser.ParseInt();
 		} else if ( !token.Icmp( "update_rate" ) ) {
 			rate = parser.ParseFloat();
-			if ( ( rate <= 0.0f ) || ( rate > 60.0f ) ) {
-				parser.Warning( "Invalid update_rate.  Must be between 0 and 60.  Using default model." );
+			if ( !std::isfinite( rate ) || ( rate < 1.0f ) || ( rate > 60.0f ) ) {
+				parser.Warning( "Invalid update_rate.  Must be between 1 and 60.  Using default model." );
 				MakeDefaultModel();
 				return;
 			}
-			update_tics = 1000 / rate;
+			update_tics = Max( 1, idMath::Ftoi( 1000.0f / rate ) );
 		} else {
 			parser.Warning( "Unknown parameter '%s'.  Using default model.", token.c_str() );
 			MakeDefaultModel();
 			return;
 		}
 	}
+
+	drop_radius = idMath::ClampInt( 0, Min( verts_x, verts_y ) / 2, drop_radius );
 
 	scale_x = size_x / ( verts_x - 1 );
 	scale_y = size_y / ( verts_y - 1 );
@@ -514,19 +546,26 @@ idRenderModel *idRenderModelLiquid::InstantiateDynamicModel( const struct render
 	int		t;
 	float	lerp;
 
-	if ( cachedModel ) {
+	if ( !deformInfo || page1 == NULL || page2 == NULL || update_tics <= 0 ) {
 		delete cachedModel;
-		cachedModel = NULL;
+		return NULL;
 	}
 
-	if ( !deformInfo ) {
-		return NULL;
+	if ( cachedModel && !r_useCachedDynamicModels.GetBool() ) {
+		delete cachedModel;
+		cachedModel = NULL;
 	}
 
 	if ( !view ) {
 		t = 0;
 	} else {
 		t = view->renderView.time;
+	}
+
+	if ( t < time ) {
+		// Handle map restarts or non-monotonic view times cleanly.
+		time = t;
+		nextDropTime = time + idMath::Ftoi( drop_delay );
 	}
 
 	// update the liquid model
@@ -543,8 +582,19 @@ idRenderModel *idRenderModelLiquid::InstantiateDynamicModel( const struct render
 		frames--;
 	}
 
-	// create the surface
-	lerp = ( float )( t - time ) / ( float )update_tics;
+	// create or reuse the surface
+	lerp = idMath::ClampFloat( 0.0f, 1.0f, ( float )( t - time ) / ( float )update_tics );
+
+	staticModel = dynamic_cast<idRenderModelStatic *>( cachedModel );
+	if ( staticModel != NULL && staticModel->NumSurfaces() == 1 ) {
+		modelSurface_t *existingSurf = const_cast<modelSurface_t *>( staticModel->Surface( 0 ) );
+		modelSurface_t updated = GenerateSurface( lerp, existingSurf->geometry );
+		*existingSurf = updated;
+		staticModel->bounds = updated.geometry->bounds;
+		return staticModel;
+	}
+
+	delete cachedModel;
 	modelSurface_t surf = GenerateSurface( lerp );
 
 	staticModel = new idRenderModelStatic;

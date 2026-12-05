@@ -682,11 +682,15 @@ void R_WobbleskyTexGen( drawSurf_t *surf, const idVec3 &viewOrg ) {
 
 	axis[1][0] = -sin( a * 2 ) * sin( wobbleDegrees );
 	axis[1][2] = -s * sin( wobbleDegrees );
-	axis[1][1] = sqrt( 1.0f - ( axis[1][0] * axis[1][0] + axis[1][2] * axis[1][2] ) );
+	const float y2 = 1.0f - ( axis[1][0] * axis[1][0] + axis[1][2] * axis[1][2] );
+	axis[1][1] = ( y2 > 0.0f ) ? idMath::Sqrt( y2 ) : 0.0f;
 
 	// make the second vector exactly perpendicular to the first
 	axis[1] -= ( axis[2] * axis[1] ) * axis[2];
-	axis[1].Normalize();
+	if ( axis[1].Normalize() <= 1e-6f ) {
+		idVec3 dummy;
+		axis[2].NormalVectors( axis[1], dummy );
+	}
 
 	// construct the third with a cross
 	axis[0].Cross( axis[1], axis[2] );
@@ -4747,12 +4751,14 @@ void R_AddModelSurfaces( void ) {
 			}
 		}
 
-		if ( vEntity->scissorRect.IsEmpty() || glConfig.vidWidth <= 0 || glConfig.vidHeight <= 0 ) {
+		const int viewW = tr.viewDef->viewport.x2 - tr.viewDef->viewport.x1 + 1;
+		const int viewH = tr.viewDef->viewport.y2 - tr.viewDef->viewport.y1 + 1;
+		if ( vEntity->scissorRect.IsEmpty() || viewW <= 0 || viewH <= 0 ) {
 			vEntity->screenCoverage = 0.0f;
 		} else {
 			const float sizeY = static_cast<float>( vEntity->scissorRect.y2 - vEntity->scissorRect.y1 );
 			const float sizeX = static_cast<float>( vEntity->scissorRect.x2 - vEntity->scissorRect.x1 );
-			vEntity->screenCoverage = 0.5f * ( sizeY / glConfig.vidHeight + sizeX / glConfig.vidWidth );
+			vEntity->screenCoverage = 0.5f * ( sizeY / static_cast<float>( viewH ) + sizeX / static_cast<float>( viewW ) );
 		}
 
 		if ( lodEntities && vEntity->screenCoverage < lodEntitiesPercent ) {
@@ -4803,13 +4809,13 @@ void R_RemoveUnecessaryViewLights( void ) {
 
 	// go through each visible light
 	for ( vLight = tr.viewDef->viewLights ; vLight ; vLight = vLight->next ) {
-		R_AddOptimizedPrelightShadows( vLight );
-		R_ShadowMapLinkPrelightCaster( vLight );
-
-		// if the light didn't have any lit surfaces visible, there is no need to
-		// draw any of the shadows.  We still keep the vLight for debugging
-		// draws
-		if ( !vLight->localInteractions && !vLight->globalInteractions && !vLight->translucentInteractions ) {
+		// if the light didn't have any lit surfaces visible, skip building
+		// prelight shadows/casters and drop any shadow chains.  We still keep
+		// the vLight for debugging draws.
+		if ( vLight->localInteractions || vLight->globalInteractions || vLight->translucentInteractions ) {
+			R_AddOptimizedPrelightShadows( vLight );
+			R_ShadowMapLinkPrelightCaster( vLight );
+		} else {
 			vLight->localShadows = NULL;
 			vLight->globalShadows = NULL;
 			vLight->localShadowMapStencilSupplements = NULL;
@@ -4820,6 +4826,7 @@ void R_RemoveUnecessaryViewLights( void ) {
 			vLight->globalShadowMapDynamicCasters = NULL;
 			vLight->localTranslucentShadowMapCasters = NULL;
 			vLight->globalTranslucentShadowMapCasters = NULL;
+			vLight->shadowMapCasterCount = 0;
 		}
 	}
 

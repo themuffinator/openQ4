@@ -253,8 +253,8 @@ static void R_ParseMD5MeshData( idLexer &parser, int numJoints, md5ParsedMesh_s 
 
 	parser.ExpectTokenString( "numverts" );
 	count = parser.ParseInt();
-	if ( count < 0 ) {
-		parser.Error( "Invalid size: %s", token.c_str() );
+	if ( count < 0 || count > MD5_CACHE_MAX_VERTS ) {
+		parser.Error( "Invalid size: %d", count );
 	}
 
 	parsed.texCoords.SetNum( count );
@@ -290,7 +290,7 @@ static void R_ParseMD5MeshData( idLexer &parser, int numJoints, md5ParsedMesh_s 
 
 	parser.ExpectTokenString( "numtris" );
 	count = parser.ParseInt();
-	if ( count < 0 ) {
+	if ( count < 0 || count > MD5_CACHE_MAX_INDEXES / 3 ) {
 		parser.Error( "Invalid size: %d", count );
 	}
 
@@ -313,7 +313,7 @@ static void R_ParseMD5MeshData( idLexer &parser, int numJoints, md5ParsedMesh_s 
 
 	parser.ExpectTokenString( "numweights" );
 	count = parser.ParseInt();
-	if ( count < 0 ) {
+	if ( count < 0 || count > MD5_CACHE_MAX_WEIGHTS ) {
 		parser.Error( "Invalid size: %d", count );
 	}
 	if ( maxweight > count ) {
@@ -1232,7 +1232,15 @@ void idMD5Mesh::BuildFromParsedMesh( const md5ParsedMesh_s &parsed, int numJoint
 
 	int mirroredWeightCount = 0;
 	for ( i = 0; i < deformInfo->numMirroredVerts; ++i ) {
-		mirroredWeightCount += parsed.numWeightsForVertex[deformInfo->mirroredVerts[i]];
+		const int mv = deformInfo->mirroredVerts[i];
+		if ( mv < 0 || mv >= parsed.numWeightsForVertex.Num() ) {
+			common->Error( "idMD5Mesh::BuildFromParsedMesh: mirrored vertex index %d out of range", mv );
+		}
+		const int mw = parsed.numWeightsForVertex[mv];
+		if ( mw > 0x7fffffff / 32 - numWeights - mirroredWeightCount ) {
+			common->Error( "idMD5Mesh::BuildFromParsedMesh: mirrored weight count overflow" );
+		}
+		mirroredWeightCount += mw;
 	}
 
 	if ( mirroredWeightCount > 0 ) {
@@ -1431,7 +1439,7 @@ bool idMD5Mesh::UpdateLod( const struct renderEntity_s *ent, const struct viewEn
 		return true;
 	}
 
-	if ( viewEnt != NULL && r_lod_animations_distance.GetInteger() != 0 && ent->suppressLOD != 1 ) {
+	if ( viewEnt != NULL && r_lod_animations_distance.GetFloat() > 0.0f && ent->suppressLOD != 1 ) {
 		if ( currentTime > r_lod_animations_wait.GetFloat()
 			|| viewEnt->distanceToCamera < r_lod_animations_distance.GetFloat() ) {
 			currentTime = 0.0f;
@@ -1783,19 +1791,29 @@ int idMD5Mesh::NearestJoint( int a, int b, int c ) const {
 		return 0;
 	}
 
-	// find the first weight for this vertex
- 	weightVertNum = 0;
-	for( i = 0; weightVertNum < vertNum; i++ ) {
-		weightVertNum += weightIndex[i*2+1];
+	if ( scaledWeights == NULL || weightIndex == NULL || numWeights <= 0 ) {
+		return 0;
 	}
 
-	// get the joint for the largest weight
+	// find the first weight for this vertex
+	weightVertNum = 0;
+	for( i = 0; i < numWeights && weightVertNum < vertNum; i++ ) {
+		weightVertNum += weightIndex[i*2+1];
+	}
+	if ( i >= numWeights ) {
+		return 0;
+	}
+
+	// get the joint for the largest weight across all weights of this vertex
 	bestWeight = scaledWeights[i].w;
 	bestJoint = weightIndex[i*2+0] / sizeof( idJointMat );
-	for( ; weightIndex[i*2+1] == 0; i++ ) {
+	for( ; i < numWeights; i++ ) {
 		if ( scaledWeights[i].w > bestWeight ) {
 			bestWeight = scaledWeights[i].w;
 			bestJoint = weightIndex[i*2+0] / sizeof( idJointMat );
+		}
+		if ( weightIndex[i*2+1] != 0 ) {
+			break;
 		}
 	}
 	return bestJoint;
@@ -1908,7 +1926,6 @@ void idRenderModelMD5::LoadModel() {
 	if ( !purged ) {
 		PurgeModel();
 	}
-	purged = false;
 	const bool isDedicatedServer = ( cvarSystem->GetCVarInteger( "net_serverDedicated" ) != 0 );
 	const int requestedSubdivLevel = isDedicatedServer ? 0 : idMath::ClampInt( 0, 2, r_md5Subdivision.GetInteger() );
 	const md5RefinementScope_t requestedSubdivScope = ( r_md5SubdivisionScope.GetInteger() != 0 )
@@ -1933,17 +1950,18 @@ void idRenderModelMD5::LoadModel() {
 			loadedSubdivScope = static_cast<int>( requestedSubdivScope );
 			loadedSubdivCreaseAngle = requestedCreaseAngle;
 			loadedSubdivStrength = requestedStrength;
+			purged = false;
 			return;
 		}
 		fileSystem->DiscardGeneratedCache( GENERATED_CACHE_RENDER_MODEL, sourceName.c_str(),
 			MD5_MODEL_GENERATED_CACHE_PARSER_VERSION, cacheSettings.c_str() );
 		PurgeModel();
 		name = sourceName;
-		purged = false;
 	}
 
 	if ( !parser.LoadFile( sourceName ) ) {
 		MakeDefaultModel();
+		purged = false;
 		return;
 	}
 
@@ -1976,7 +1994,7 @@ void idRenderModelMD5::LoadModel() {
 	// parse num meshes
 	parser.ExpectTokenString( "numMeshes" );
 	num = parser.ParseInt();
-	if ( num < 0 ) {
+	if ( num < 0 || num > MD5_CACHE_MAX_MESHES ) {
 		parser.Error( "Invalid size: %d", num );
 	}
 	meshes.SetGranularity( 1 );
@@ -2196,6 +2214,7 @@ void idRenderModelMD5::LoadModel() {
 
 	// set the timestamp for reloadmodels
 	fileSystem->ReadFile( sourceName, NULL, &timeStamp );
+	purged = false;
 	R_WriteGeneratedRenderModelCache( *this, sourceName.c_str(),
 		MD5_MODEL_GENERATED_CACHE_PARSER_VERSION, cacheSettings.c_str() );
 }
@@ -2595,7 +2614,10 @@ idRenderModel *idRenderModelMD5::InstantiateDynamicModelInternal( const struct r
 			surf->mOriginalSurfaceName = NULL;
 		}
 
-		if ( collisionOnly || ( !shadowOnly && surf->geometry != NULL && !surf->geometry->tangentsCalculated ) || mesh->UpdateLod( ent, viewEnt, surf ) ) {
+		gpuSkinningSurface_t gpuSkinningSurface;
+		const bool hasGpuSkinningContract = ( surf->geometry != NULL
+			&& R_GpuSkinning_GetSurface( surf->geometry, gpuSkinningSurface ) );
+		if ( collisionOnly || ( !shadowOnly && surf->geometry != NULL && !surf->geometry->tangentsCalculated && !hasGpuSkinningContract ) || mesh->UpdateLod( ent, viewEnt, surf ) ) {
 			// GUI quads are positioned from CPU-skinned vertices. Keep their
 			// supporting surface on that same path so GPU rounding cannot place
 			// the mesh in front of its coplanar GUI (for example weapon displays).
@@ -2947,7 +2969,9 @@ void idRenderModelMD5::TouchData() {
 	int			i;
 
 	for( mesh = meshes.Ptr(), i = 0; i < meshes.Num(); i++, mesh++ ) {
-		declManager->FindMaterial( mesh->shader->GetName() );
+		if ( mesh->shader != NULL ) {
+			declManager->FindMaterial( mesh->shader->GetName() );
+		}
 	}
 }
 
@@ -2996,11 +3020,13 @@ int	idRenderModelMD5::Memory() const {
 		total += mesh->baseIndexes.MemoryUsed();
 		total += mesh->numWeights * ( sizeof( mesh->scaledWeights[0] ) + sizeof( mesh->weightIndex[0] ) * 2 );
 		total += mesh->numWeights * ( sizeof( mesh->weights[0] ) + sizeof( mesh->scaledBaseVectors[0] ) );
-		total += mesh->deformInfo->numOutputVerts * 4 * sizeof( mesh->baseVectors[0] );
+		if ( mesh->deformInfo != NULL ) {
+			total += mesh->deformInfo->numOutputVerts * 4 * sizeof( mesh->baseVectors[0] );
 
-		// sum up deform info
-		total += sizeof( mesh->deformInfo );
-		total += R_DeformInfoMemoryUsed( mesh->deformInfo );
+			// sum up deform info
+			total += sizeof( mesh->deformInfo );
+			total += R_DeformInfoMemoryUsed( mesh->deformInfo );
+		}
 	}
 	return idLib::SizeToInt( total, "idRenderModelMD5::Memory" );
 }

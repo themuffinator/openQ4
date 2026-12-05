@@ -95,7 +95,8 @@ static bool R_GeometryResources_BuildSingleDrawPacket(
 }
 
 static bool R_GeometryResources_RunRecordSelfTest( void ) {
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	drawSurf_t drawSurf;
 	srfTriangles_t geometry;
 	viewEntity_t viewEntity;
@@ -135,7 +136,8 @@ static bool R_GeometryResources_RunRecordSelfTest( void ) {
 }
 
 static bool R_GeometryResources_RunCategorySelfTest( void ) {
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	drawSurf_t drawSurf;
 	srfTriangles_t geometry;
 	viewEntity_t viewEntity;
@@ -180,7 +182,8 @@ static bool R_GeometryResources_RunCategorySelfTest( void ) {
 }
 
 static bool R_GeometryResources_RunOverflowSelfTest( void ) {
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	viewEntity_t viewEntity;
 	viewDef_t viewDef;
 	memset( &viewEntity, 0, sizeof( viewEntity ) );

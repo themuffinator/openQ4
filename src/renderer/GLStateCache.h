@@ -50,6 +50,12 @@ public:
 	void InvalidateAll( const char *reason );
 	void InvalidateBufferBinding( GLenum target, const char *reason );
 	void NotifyTextureDeleted( GLuint texture );
+	void NotifyFramebufferDeleted( GLuint framebuffer );
+	void NotifyBufferDeleted( GLuint buffer );
+	void NotifyProgramDeleted( GLuint program );
+	void NotifyVertexArrayDeleted( GLuint vertexArray );
+	bool TryGetProgram( GLuint &outProgram ) const;
+	bool TryGetBufferBase( GLenum target, GLuint index, GLuint &outBuffer, GLintptr &outOffset, GLsizeiptr &outSize, bool &outRange ) const;
 	void SyncActiveTextureUnit( int unit );
 	void LegacyHandoffReset( const char *reason );
 

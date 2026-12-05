@@ -264,12 +264,18 @@ bool idRenderModelDecal::CreateProjectionInfo( decalProjectionInfo_t &info, cons
 	d1.t = c.t - a.t;
 
 	texArea = ( d0[3] * d1[4] ) - ( d0[4] * d1[3] );
+	if ( !std::isfinite( texArea ) || idMath::Fabs( texArea ) < 1e-12f ) {
+		return false;
+	}
 	inva = 1.0f / texArea;
 
     temp[0] = ( d0[0] * d1[4] - d0[4] * d1[0] ) * inva;
     temp[1] = ( d0[1] * d1[4] - d0[4] * d1[1] ) * inva;
     temp[2] = ( d0[2] * d1[4] - d0[4] * d1[2] ) * inva;
 	len = temp.Normalize();
+	if ( !std::isfinite( len ) || len < 1e-12f ) {
+		return false;
+	}
 	info.textureAxis[0].Normal() = temp * ( 1.0f / len );
 	info.textureAxis[0][3] = winding[0].s - ( winding[0].ToVec3() * info.textureAxis[0].Normal() );
 
@@ -277,6 +283,9 @@ bool idRenderModelDecal::CreateProjectionInfo( decalProjectionInfo_t &info, cons
     temp[1] = ( d0[3] * d1[1] - d0[1] * d1[3] ) * inva;
     temp[2] = ( d0[3] * d1[2] - d0[2] * d1[3] ) * inva;
 	len = temp.Normalize();
+	if ( !std::isfinite( len ) || len < 1e-12f ) {
+		return false;
+	}
 	info.textureAxis[1].Normal() = temp * ( 1.0f / len );
 	info.textureAxis[1][3] = winding[0].t - ( winding[0].ToVec3() * info.textureAxis[1].Normal() );
 
@@ -321,6 +330,26 @@ void idRenderModelDecal::AddWinding( const idWinding &w, const idMaterial *decal
 	int i;
 	float invFadeDepth, fade;
 	const int windingPointCount = w.GetNumPoints();
+	if ( windingPointCount < 3 ) {
+		return;
+	}
+
+	// A clipped winding can exceed a single decal's vertex/index budget (up to 64
+	// points on idFixedWinding vs 21 max points per decal). Split oversized fans
+	// into bounded chunks so we never recurse infinitely on empty nextDecals.
+	const int maxSingleWindingPoints = Min( MAX_DECAL_VERTS - 1, ( ( MAX_DECAL_INDEXES - 1 ) / 3 ) + 2 );
+	if ( windingPointCount > maxSingleWindingPoints ) {
+		for ( int start = 1; start + 1 < windingPointCount; start += ( maxSingleWindingPoints - 2 ) ) {
+			const int end = Min( start + maxSingleWindingPoints - 2, windingPointCount - 1 );
+			idFixedWinding chunk;
+			chunk.AddPoint( w[0] );
+			for ( int p = start; p <= end; p++ ) {
+				chunk.AddPoint( w[p] );
+			}
+			AddWinding( chunk, decalMaterial, fadePlanes, fadeDepth, startTime );
+		}
+		return;
+	}
 
 	if ( ( material == NULL || material == decalMaterial ) &&
 			tri.numVerts + windingPointCount < MAX_DECAL_VERTS &&
@@ -332,19 +361,24 @@ void idRenderModelDecal::AddWinding( const idWinding &w, const idMaterial *decal
 		cachedColorsValid = false;
 
 		// add to this decal
-		invFadeDepth = -1.0f / fadeDepth;
+		const bool validFadeDepth = std::isfinite( fadeDepth ) && idMath::Fabs( fadeDepth ) > 1e-6f;
+		invFadeDepth = validFadeDepth ? ( -1.0f / fadeDepth ) : 0.0f;
 
 		for ( i = 0; i < windingPointCount; i++ ) {
-			fade = fadePlanes[0].Distance( w[i].ToVec3() ) * invFadeDepth;
-			if ( fade < 0.0f ) {
-				fade = fadePlanes[1].Distance( w[i].ToVec3() ) * invFadeDepth;
-			}
-			if ( fade < 0.0f ) {
-				fade = 0.0f;
-			} else if ( fade > 0.99f ) {
+			if ( validFadeDepth ) {
+				fade = fadePlanes[0].Distance( w[i].ToVec3() ) * invFadeDepth;
+				if ( fade < 0.0f ) {
+					fade = fadePlanes[1].Distance( w[i].ToVec3() ) * invFadeDepth;
+				}
+				if ( fade < 0.0f ) {
+					fade = 0.0f;
+				} else if ( fade > 0.99f ) {
+					fade = 1.0f;
+				}
+				fade = 1.0f - fade;
+			} else {
 				fade = 1.0f;
 			}
-			fade = 1.0f - fade;
 			vertDepthFade[tri.numVerts + i] = fade;
 			vertLifeSpan[tri.numVerts + i] = 0.0f;
 			tri.verts[tri.numVerts + i].Clear();
@@ -749,13 +783,14 @@ void idRenderModelDecal::AddDecalDrawSurf( viewEntity_t *space ) {
 						lastStartTime = shaderParms[5];
 					}
 
-					const float colorScale = vertDepthFade[triVertIndex0] * 255.0f;
+					const float colorScale0 = vertDepthFade[triVertIndex0] * 255.0f;
+					const float colorScale1 = vertDepthFade[triVertIndex1] * 255.0f;
+					const float colorScale2 = vertDepthFade[triVertIndex2] * 255.0f;
 					for ( int k = 0; k < 4; k++ ) {
-						const int icolor = idMath::FtoiFast( regs[pStage->color.registers[k]] * colorScale );
-						const byte colorByte = (byte)idMath::ClampInt( 0, 255, icolor );
-						stageColor[triVertIndex0 * 4 + k] = colorByte;
-						stageColor[triVertIndex1 * 4 + k] = colorByte;
-						stageColor[triVertIndex2 * 4 + k] = colorByte;
+						const float regValue = regs[pStage->color.registers[k]];
+						stageColor[triVertIndex0 * 4 + k] = (byte)idMath::ClampInt( 0, 255, idMath::FtoiFast( regValue * colorScale0 ) );
+						stageColor[triVertIndex1 * 4 + k] = (byte)idMath::ClampInt( 0, 255, idMath::FtoiFast( regValue * colorScale1 ) );
+						stageColor[triVertIndex2 * 4 + k] = (byte)idMath::ClampInt( 0, 255, idMath::FtoiFast( regValue * colorScale2 ) );
 					}
 				}
 			}
@@ -855,6 +890,24 @@ bool idRenderModelDecal::ReadFromDemoFile( idDemoFile *f ) {
 		return true;
 	}
 
+	struct ScopedDecalDemoCleanup {
+		idRenderModelDecal *root;
+		bool succeeded;
+		~ScopedDecalDemoCleanup() {
+			if ( !succeeded && root != NULL ) {
+				if ( root->nextDecal != NULL ) {
+					idRenderModelDecal::Free( root->nextDecal );
+					root->nextDecal = NULL;
+				}
+				root->material = NULL;
+				root->tri.numVerts = 0;
+				root->tri.numIndexes = 0;
+				root->boundsValid = false;
+				root->cachedColorsValid = false;
+			}
+		}
+	} cleanupGuard = { this, false };
+
 	decal = this;
 	for ( int decalIndex = 0; decalIndex < numDecals; decalIndex++ ) {
 		const char *materialName = f->ReadHashString();
@@ -914,6 +967,7 @@ bool idRenderModelDecal::ReadFromDemoFile( idDemoFile *f ) {
 			decal = decal->nextDecal;
 		}
 	}
+	cleanupGuard.succeeded = true;
 	return true;
 }
 

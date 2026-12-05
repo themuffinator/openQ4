@@ -66,6 +66,48 @@ static bool		rb_vrCleared[3];			// target index cleared this frame
 static GLuint	rb_vrBlitFramebuffer = 0;
 static int		rb_vrBlitFramebufferGeneration = -1;
 
+// Cache swapchain image handles already verified as complete color attachments
+// in the current GL context generation so steady-state VR frames skip 3x/frame
+// glCheckFramebufferStatus pipeline flushes while still validating any new or
+// invalid image handle immediately.
+static const int RB_VR_COMPLETE_IMAGE_CACHE_SIZE = 16;
+static GLuint	rb_vrCompleteImages[RB_VR_COMPLETE_IMAGE_CACHE_SIZE];
+static int		rb_vrCompleteImageCount = 0;
+static int		rb_vrCompleteImageGeneration = -1;
+
+static bool RB_VR_IsImageVerifiedComplete( GLuint image ) {
+	if ( rb_vrCompleteImageGeneration != tr.glContextGeneration ) {
+		rb_vrCompleteImageGeneration = tr.glContextGeneration;
+		rb_vrCompleteImageCount = 0;
+		return false;
+	}
+	for ( int i = 0; i < rb_vrCompleteImageCount; ++i ) {
+		if ( rb_vrCompleteImages[i] == image ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void RB_VR_RecordImageVerifiedComplete( GLuint image ) {
+	if ( rb_vrCompleteImageGeneration != tr.glContextGeneration ) {
+		rb_vrCompleteImageGeneration = tr.glContextGeneration;
+		rb_vrCompleteImageCount = 0;
+	}
+	for ( int i = 0; i < rb_vrCompleteImageCount; ++i ) {
+		if ( rb_vrCompleteImages[i] == image ) {
+			return;
+		}
+	}
+	if ( rb_vrCompleteImageCount < RB_VR_COMPLETE_IMAGE_CACHE_SIZE ) {
+		rb_vrCompleteImages[rb_vrCompleteImageCount++] = image;
+	} else {
+		memmove( rb_vrCompleteImages, rb_vrCompleteImages + 1,
+			( RB_VR_COMPLETE_IMAGE_CACHE_SIZE - 1 ) * sizeof( rb_vrCompleteImages[0] ) );
+		rb_vrCompleteImages[RB_VR_COMPLETE_IMAGE_CACHE_SIZE - 1] = image;
+	}
+}
+
 /*
 ====================
 R_VR_BackendCanPresent
@@ -573,8 +615,15 @@ static bool RB_VR_BlitToImage( idRenderTexture *source, GLuint image, int width,
 	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, rb_vrBlitFramebuffer );
 	glFramebufferTexture2D( GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, image, 0 );
 	glDrawBuffer( GL_COLOR_ATTACHMENT0 );
-	const GLenum status = glCheckFramebufferStatus( GL_DRAW_FRAMEBUFFER );
-	const bool complete = status == GL_FRAMEBUFFER_COMPLETE;
+	GLenum status = GL_FRAMEBUFFER_COMPLETE;
+	bool complete = RB_VR_IsImageVerifiedComplete( image );
+	if ( !complete ) {
+		status = glCheckFramebufferStatus( GL_DRAW_FRAMEBUFFER );
+		complete = ( status == GL_FRAMEBUFFER_COMPLETE );
+		if ( complete ) {
+			RB_VR_RecordImageVerifiedComplete( image );
+		}
+	}
 	if ( complete ) {
 		bool copied = false;
 #if defined( OPENQ4_VR_GLES_PRESENTATION )

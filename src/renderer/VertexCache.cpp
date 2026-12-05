@@ -382,17 +382,15 @@ void idVertexCache::Init() {
 	staticAllocTotal = 0;
 	staticCountTotal = 0;
 
-	byte	*junk = (byte *)Mem_Alloc( frameBytes );
 	for ( int i = 0 ; i < NUM_VERTEX_FRAMES ; i++ ) {
 		allocatingTempBuffer = true;	// force the alloc to use GL_STREAM_DRAW_ARB
-		Alloc( junk, frameBytes, &tempBuffers[i] );
+		Alloc( NULL, frameBytes, &tempBuffers[i] );
 		allocatingTempBuffer = false;
 		tempBuffers[i]->tag = TAG_FIXED;
 		// unlink these from the static list, so they won't ever get purged
 		tempBuffers[i]->next->prev = tempBuffers[i]->prev;
 		tempBuffers[i]->prev->next = tempBuffers[i]->next;
 	}
-	Mem_Free( junk );
 
 	if ( R_RendererUpload_DynamicFrameBridgeAvailable() ) {
 		common->Printf(

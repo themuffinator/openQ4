@@ -276,6 +276,7 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 	// after EndFrame. Match the CPU skinning cache lifetime: reserve VBO space
 	// without redundantly uploading bindPoseVerts since compute overwrites it.
 	vertexCache.Alloc( NULL, sourceBytes, &tri->ambientCache );
+	R_GLStateCache().InvalidateBufferBinding( GL_ARRAY_BUFFER, "gpu skinning alloc" );
 	vertCache_t *outputCache = tri->ambientCache;
 	if ( outputCache == NULL || outputCache->vbo == 0 || outputCache->offset < 0
 			|| ( outputCache->offset & 3 ) != 0 ) {
@@ -287,10 +288,29 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 		return false;
 	}
 
-	// Preserve whatever GLSL program the caller's draw/interaction/shadow loop
-	// had bound before invoking R_CreateAmbientCache.
-	GLint prevProgram = 0;
-	glGetIntegerv( GL_CURRENT_PROGRAM, &prevProgram );
+	// Preserve whatever GLSL program and SSBO bindings the caller's loop had
+	// active before invoking R_CreateAmbientCache, using the state cache to
+	// avoid a driver stall when tracked.
+	GLuint prevProgram = 0;
+	if ( !R_GLStateCache().TryGetProgram( prevProgram ) ) {
+		GLint queriedProgram = 0;
+		glGetIntegerv( GL_CURRENT_PROGRAM, &queriedProgram );
+		prevProgram = static_cast<GLuint>( Max( 0, queriedProgram ) );
+	}
+	struct savedSSBO_t {
+		bool valid;
+		GLuint buffer;
+		GLintptr offset;
+		GLsizeiptr size;
+		bool range;
+	};
+	savedSSBO_t savedSSBOs[4] = {};
+	for ( GLuint binding = 0; binding < 4; ++binding ) {
+		savedSSBOs[binding].valid = R_GLStateCache().TryGetBufferBase(
+			GL_SHADER_STORAGE_BUFFER, binding,
+			savedSSBOs[binding].buffer, savedSSBOs[binding].offset,
+			savedSSBOs[binding].size, savedSSBOs[binding].range );
+	}
 
 	R_GLStateCache().UseProgram( gpuSkinningGL.program );
 	R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, 0, sourceAllocation.vbo );
@@ -308,9 +328,18 @@ bool R_BackendGpuSkinning_PrepareAmbientCache( srfTriangles_t *tri, bool needsLi
 	glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_VERTEX_ATTRIB_ARRAY_BARRIER_BIT
 			| GL_BUFFER_UPDATE_BARRIER_BIT );
 	for ( GLuint binding = 0; binding < 4; ++binding ) {
-		R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, binding, 0 );
+		if ( savedSSBOs[binding].valid && savedSSBOs[binding].buffer != 0 ) {
+			if ( savedSSBOs[binding].range ) {
+				R_GLStateCache().BindBufferRange( GL_SHADER_STORAGE_BUFFER, binding,
+					savedSSBOs[binding].buffer, savedSSBOs[binding].offset, savedSSBOs[binding].size );
+			} else {
+				R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, binding, savedSSBOs[binding].buffer );
+			}
+		} else {
+			R_GLStateCache().BindBufferBase( GL_SHADER_STORAGE_BUFFER, binding, 0 );
+		}
 	}
-	R_GLStateCache().UseProgram( static_cast<GLuint>( prevProgram ) );
+	R_GLStateCache().UseProgram( prevProgram );
 
 	tri->tempAmbientCache = false;
 	return true;

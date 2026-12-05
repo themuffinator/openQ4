@@ -5747,7 +5747,7 @@ compare sampling, and resume the main scope with loadOp LOAD.
 ====================
 */
 
-static void VK_ShadowMap_ImageBarrier( VkCommandBuffer cmd,
+static VkImageMemoryBarrier2 VK_ShadowMap_MakeImageBarrier(
 		VkImage image, const uint32_t layerCount,
 		const VkImageLayout oldLayout,
 		const VkImageLayout newLayout,
@@ -5769,12 +5769,34 @@ static void VK_ShadowMap_ImageBarrier( VkCommandBuffer cmd,
 			VK_ShadowMap_DepthAspectMask();
 	barrier.subresourceRange.levelCount = 1;
 	barrier.subresourceRange.layerCount = layerCount;
+	return barrier;
+}
+
+static void VK_ShadowMap_FlushImageBarriers( VkCommandBuffer cmd,
+		const VkImageMemoryBarrier2 *barriers, const uint32_t count ) {
+	if ( count == 0 ) {
+		return;
+	}
 	VkDependencyInfo dep;
 	memset( &dep, 0, sizeof( dep ) );
 	dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-	dep.imageMemoryBarrierCount = 1;
-	dep.pImageMemoryBarriers = &barrier;
+	dep.imageMemoryBarrierCount = count;
+	dep.pImageMemoryBarriers = barriers;
 	vkCmdPipelineBarrier2( cmd, &dep );
+}
+
+static void VK_ShadowMap_ImageBarrier( VkCommandBuffer cmd,
+		VkImage image, const uint32_t layerCount,
+		const VkImageLayout oldLayout,
+		const VkImageLayout newLayout,
+		const VkPipelineStageFlags2 srcStageMask,
+		const VkAccessFlags2 srcAccessMask,
+		const VkPipelineStageFlags2 dstStageMask,
+		const VkAccessFlags2 dstAccessMask ) {
+	const VkImageMemoryBarrier2 barrier = VK_ShadowMap_MakeImageBarrier(
+			image, layerCount, oldLayout, newLayout,
+			srcStageMask, srcAccessMask, dstStageMask, dstAccessMask );
+	VK_ShadowMap_FlushImageBarriers( cmd, &barrier, 1 );
 }
 
 static void VK_ShadowMap_CopyDepthTile( VkCommandBuffer cmd,
@@ -5813,11 +5835,14 @@ static void VK_ShadowMap_CopyDepthTile( VkCommandBuffer cmd,
 // Moves a resident projected tile between the layouts its uses need. The
 // record carries the layout its last use left, in command order, so each
 // transition names that use as its source.
-static void VK_ShadowMap_TransitionProjectedEntry( VkCommandBuffer cmd,
+static bool VK_ShadowMap_AppendProjectedTransition(
 		vkProjectedShadowCacheEntry_t &entry,
-		const VkImageLayout newLayout ) {
+		const VkImageLayout newLayout,
+		VkImageMemoryBarrier2 *barriers,
+		uint32_t &barrierCount,
+		const uint32_t maxBarriers ) {
 	if ( entry.image == VK_NULL_HANDLE || entry.layout == newLayout ) {
-		return;
+		return false;
 	}
 	const VkImageLayout layouts[ 2 ] = { entry.layout, newLayout };
 	VkPipelineStageFlags2 stages[ 2 ];
@@ -5843,9 +5868,14 @@ static void VK_ShadowMap_TransitionProjectedEntry( VkCommandBuffer cmd,
 			break;
 		}
 	}
-	VK_ShadowMap_ImageBarrier( cmd, entry.image, 1, entry.layout, newLayout,
-			stages[ 0 ], access[ 0 ], stages[ 1 ], access[ 1 ] );
-	entry.layout = newLayout;
+	if ( barrierCount < maxBarriers ) {
+		barriers[ barrierCount++ ] = VK_ShadowMap_MakeImageBarrier(
+				entry.image, 1, entry.layout, newLayout,
+				stages[ 0 ], access[ 0 ], stages[ 1 ], access[ 1 ] );
+		entry.layout = newLayout;
+		return true;
+	}
+	return false;
 }
 
 // A resident point cube's depth into a scratch cube, all six faces in one
@@ -6232,6 +6262,9 @@ static VkDescriptorSet VK_ShadowMap_MomentStageImageSet( const textureStage_t *t
 	}
 	idImage *image = texture->image;
 	if ( !image->IsLoaded() ) {
+		if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+			return VK_NULL_HANDLE;
+		}
 		image->ActuallyLoadImage( true );
 	}
 	return image->IsLoaded() ? VK_Exec_ImageDescriptor( image->GetDeviceHandle(), true ) : VK_NULL_HANDLE;
@@ -7177,7 +7210,10 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 						== VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
 					? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
 					: VK_ACCESS_2_TRANSFER_WRITE_BIT;
-			VK_ShadowMap_ImageBarrier( cmd, vkShadow.atlasImage, 1,
+			VkImageMemoryBarrier2 cacheBarriers[ VK_SHADOW_MAX_CACHE_SLOTS + 1 ];
+			uint32_t cacheBarrierCount = 0;
+			cacheBarriers[ cacheBarrierCount++ ] = VK_ShadowMap_MakeImageBarrier(
+					vkShadow.atlasImage, 1,
 					atlasLayout,
 					VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 					srcStage, srcAccess,
@@ -7186,39 +7222,43 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 			atlasLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 
 			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
-				vkShadowLightState_t &light =
-						vkShadow.lights[ i ];
+				vkShadowLightState_t &light = vkShadow.lights[ i ];
 				if ( !light.valid || light.pointLight ) {
 					continue;
 				}
-				for ( int passIndex = 0 ;
-						passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
-						passIndex++ ) {
-					const vkShadowReceiverPass_t receiverPass =
-							(vkShadowReceiverPass_t)passIndex;
-					vkShadowPassState_t &pass =
-							light.passes[ passIndex ];
-					if ( !pass.valid || !pass.cacheUpdate
-							|| pass.resourcePass
-								!= receiverPass
-							|| pass.cacheEntry < 0
-							|| pass.cacheEntry
-								>= VK_SHADOW_MAX_CACHE_SLOTS ) {
+				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+					const vkShadowReceiverPass_t receiverPass = (vkShadowReceiverPass_t)passIndex;
+					vkShadowPassState_t &pass = light.passes[ passIndex ];
+					if ( !pass.valid || !pass.cacheUpdate || pass.resourcePass != receiverPass
+							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
 						continue;
 					}
-					vkProjectedShadowCacheEntry_t &cache =
-							vkShadow.projectedCache[
-									pass.cacheEntry ];
-					// whatever its last use left it in: new, a transfer
-					// source, or read in place by an earlier view
-					VK_ShadowMap_TransitionProjectedEntry( cmd, cache,
-							VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+					VK_ShadowMap_AppendProjectedTransition( vkShadow.projectedCache[ pass.cacheEntry ],
+							VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+							cacheBarriers, cacheBarrierCount, VK_SHADOW_MAX_CACHE_SLOTS + 1 );
+				}
+			}
+			VK_ShadowMap_FlushImageBarriers( cmd, cacheBarriers, cacheBarrierCount );
+
+			cacheBarrierCount = 0;
+			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+				vkShadowLightState_t &light = vkShadow.lights[ i ];
+				if ( !light.valid || light.pointLight ) {
+					continue;
+				}
+				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+					const vkShadowReceiverPass_t receiverPass = (vkShadowReceiverPass_t)passIndex;
+					vkShadowPassState_t &pass = light.passes[ passIndex ];
+					if ( !pass.valid || !pass.cacheUpdate || pass.resourcePass != receiverPass
+							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
+						continue;
+					}
+					vkProjectedShadowCacheEntry_t &cache = vkShadow.projectedCache[ pass.cacheEntry ];
 					VK_ShadowMap_CopyDepthTile( cmd,
 							vkShadow.atlasImage,
 							pass.tileX, pass.tileY,
 							cache.image, 0, 0,
-							VK_ShadowMap_ProjectedBlockSize(
-									light ) );
+							VK_ShadowMap_ProjectedBlockSize( light ) );
 					const int otherIndex = 1 - passIndex;
 					const vkShadowPassState_t &otherPass = light.passes[ otherIndex ];
 					const bool copiedThisView = otherPass.valid
@@ -7226,17 +7266,20 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 							&& otherPass.residentSet == VK_NULL_HANDLE
 							&& otherPass.resourcePass == (vkShadowReceiverPass_t)otherIndex
 							&& otherPass.cacheEntry == pass.cacheEntry;
-					VK_ShadowMap_TransitionProjectedEntry( cmd, cache,
+					VK_ShadowMap_AppendProjectedTransition( cache,
 							copiedThisView
 								? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
-								: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+								: VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+							cacheBarriers, cacheBarrierCount, VK_SHADOW_MAX_CACHE_SLOTS + 1 );
 				}
 			}
+			VK_ShadowMap_FlushImageBarriers( cmd, cacheBarriers, cacheBarrierCount );
 		}
 
 		if ( haveCacheHits ) {
-			if ( haveCacheCopies && atlasLayout
-					!= VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ) {
+			VkImageMemoryBarrier2 hitBarriers[ VK_SHADOW_MAX_CACHE_SLOTS + 1 ];
+			uint32_t hitBarrierCount = 0;
+			if ( haveCacheCopies && atlasLayout != VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL ) {
 				VkPipelineStageFlags2 srcStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
 				VkAccessFlags2 srcAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
 				if ( atlasLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL ) {
@@ -7250,84 +7293,80 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 					srcStage = VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
 					srcAccess = 0;
 				}
-				VK_ShadowMap_ImageBarrier( cmd,
+				hitBarriers[ hitBarrierCount++ ] = VK_ShadowMap_MakeImageBarrier(
 						vkShadow.atlasImage, 1,
 						atlasLayout,
 						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 						srcStage, srcAccess,
 						VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 						VK_ACCESS_2_TRANSFER_WRITE_BIT );
-				atlasLayout =
-						VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+				atlasLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 			}
 			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
-				vkShadowLightState_t &light =
-						vkShadow.lights[ i ];
+				vkShadowLightState_t &light = vkShadow.lights[ i ];
 				if ( !light.valid || light.pointLight ) {
 					continue;
 				}
-				for ( int passIndex = 0 ;
-						passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
-						passIndex++ ) {
-					const vkShadowReceiverPass_t receiverPass =
-							(vkShadowReceiverPass_t)passIndex;
-					vkShadowPassState_t &pass =
-							light.passes[ passIndex ];
-					// A pass that shares the LOCAL pass's entry is restored
-					// from it like a hit, also when that entry was published
-					// just above.
-					if ( !pass.valid
-							|| !( pass.cacheHit || pass.sharesStatic )
+				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+					const vkShadowReceiverPass_t receiverPass = (vkShadowReceiverPass_t)passIndex;
+					vkShadowPassState_t &pass = light.passes[ passIndex ];
+					if ( !pass.valid || !( pass.cacheHit || pass.sharesStatic )
 							|| pass.residentSet != VK_NULL_HANDLE
-							|| pass.resourcePass
-								!= receiverPass
-							|| pass.cacheEntry < 0
-							|| pass.cacheEntry
-								>= VK_SHADOW_MAX_CACHE_SLOTS ) {
+							|| pass.resourcePass != receiverPass
+							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
 						continue;
 					}
-					vkProjectedShadowCacheEntry_t &cache =
-							vkShadow.projectedCache[
-									pass.cacheEntry ];
-					VK_ShadowMap_TransitionProjectedEntry( cmd, cache,
-							VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+					VK_ShadowMap_AppendProjectedTransition( vkShadow.projectedCache[ pass.cacheEntry ],
+							VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+							hitBarriers, hitBarrierCount, VK_SHADOW_MAX_CACHE_SLOTS + 1 );
+				}
+			}
+			VK_ShadowMap_FlushImageBarriers( cmd, hitBarriers, hitBarrierCount );
+
+			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
+				vkShadowLightState_t &light = vkShadow.lights[ i ];
+				if ( !light.valid || light.pointLight ) {
+					continue;
+				}
+				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+					const vkShadowReceiverPass_t receiverPass = (vkShadowReceiverPass_t)passIndex;
+					vkShadowPassState_t &pass = light.passes[ passIndex ];
+					if ( !pass.valid || !( pass.cacheHit || pass.sharesStatic )
+							|| pass.residentSet != VK_NULL_HANDLE
+							|| pass.resourcePass != receiverPass
+							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
+						continue;
+					}
+					vkProjectedShadowCacheEntry_t &cache = vkShadow.projectedCache[ pass.cacheEntry ];
 					VK_ShadowMap_CopyDepthTile( cmd,
 							cache.image, 0, 0,
 							vkShadow.atlasImage,
 							pass.tileX, pass.tileY,
-							VK_ShadowMap_ProjectedBlockSize(
-									light ) );
+							VK_ShadowMap_ProjectedBlockSize( light ) );
 				}
 			}
 			// The entries read where they live come after every copy: one
 			// may have just served as the source of its light's other pass,
 			// and the receivers sample it in the layout set here.
+			hitBarrierCount = 0;
 			for ( int i = 0 ; i < vkShadow.numLights ; i++ ) {
-				vkShadowLightState_t &light =
-						vkShadow.lights[ i ];
+				vkShadowLightState_t &light = vkShadow.lights[ i ];
 				if ( !light.valid || light.pointLight ) {
 					continue;
 				}
-				for ( int passIndex = 0 ;
-						passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ;
-						passIndex++ ) {
-					const vkShadowPassState_t &pass =
-							light.passes[ passIndex ];
-					if ( !pass.valid || !pass.cacheHit
-							|| pass.residentSet == VK_NULL_HANDLE
-							|| pass.resourcePass
-								!= (vkShadowReceiverPass_t)passIndex
-							|| pass.cacheEntry < 0
-							|| pass.cacheEntry
-								>= VK_SHADOW_MAX_CACHE_SLOTS ) {
+				for ( int passIndex = 0 ; passIndex < VK_SHADOW_RECEIVER_PASS_COUNT ; passIndex++ ) {
+					const vkShadowPassState_t &pass = light.passes[ passIndex ];
+					if ( !pass.valid || !pass.cacheHit || pass.residentSet == VK_NULL_HANDLE
+							|| pass.resourcePass != (vkShadowReceiverPass_t)passIndex
+							|| pass.cacheEntry < 0 || pass.cacheEntry >= VK_SHADOW_MAX_CACHE_SLOTS ) {
 						continue;
 					}
-					// read where it lives: nothing moves
-					VK_ShadowMap_TransitionProjectedEntry( cmd,
-							vkShadow.projectedCache[ pass.cacheEntry ],
-							VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+					VK_ShadowMap_AppendProjectedTransition( vkShadow.projectedCache[ pass.cacheEntry ],
+							VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+							hitBarriers, hitBarrierCount, VK_SHADOW_MAX_CACHE_SLOTS + 1 );
 				}
 			}
+			VK_ShadowMap_FlushImageBarriers( cmd, hitBarriers, hitBarrierCount );
 		}
 
 		if ( haveCacheUpdates || haveCacheHits ) {
@@ -7789,9 +7828,10 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 				}
 
 				if ( composePass && pass.valid ) {
-					// resident cube -> transfer source, from the static render
-					// above or from the layout its descriptor sets declare
-					VK_ShadowMap_ImageBarrier( cmd, cube->image, 6,
+					// Batch both pre-copy cube transitions into one barrier
+					const VkImageLayout oldTargetLayout = composeTarget->layout;
+					const VkImageMemoryBarrier2 preCopyBarriers[ 2 ] = {
+						VK_ShadowMap_MakeImageBarrier( cube->image, 6,
 							renderCube
 								? VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
 								: VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
@@ -7804,37 +7844,33 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 								? VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT
 								: VK_ACCESS_2_SHADER_SAMPLED_READ_BIT,
 							VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-							VK_ACCESS_2_TRANSFER_READ_BIT );
-					const VkImageLayout oldTargetLayout =
-							composeTarget->layout;
-					VK_ShadowMap_ImageBarrier( cmd, composeTarget->image, 6,
+							VK_ACCESS_2_TRANSFER_READ_BIT ),
+						VK_ShadowMap_MakeImageBarrier( composeTarget->image, 6,
 							oldTargetLayout,
 							VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-							oldTargetLayout
-								== VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-									? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
-									: VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
-							oldTargetLayout
-								== VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
-									? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
+							oldTargetLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+								? VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT
+								: VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT,
+							oldTargetLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL
+								? VK_ACCESS_2_SHADER_SAMPLED_READ_BIT : 0,
 							VK_PIPELINE_STAGE_2_TRANSFER_BIT,
-							VK_ACCESS_2_TRANSFER_WRITE_BIT );
+							VK_ACCESS_2_TRANSFER_WRITE_BIT )
+					};
+					VK_ShadowMap_FlushImageBarriers( cmd, preCopyBarriers, 2 );
+
 					VK_ShadowMap_CopyDepthCube( cmd, cube->image,
 							composeTarget->image, faceSize );
-					// The resident cube returns to the layout its descriptor
-					// sets declare: a later view samples it directly once the
-					// live casters leave, and FinalizeCachePasses publishes an
-					// update only from that layout.
-					VK_ShadowMap_ImageBarrier( cmd, cube->image, 6,
+
+					// Batch both post-copy cube transitions into one barrier
+					const VkImageMemoryBarrier2 postCopyBarriers[ 2 ] = {
+						VK_ShadowMap_MakeImageBarrier( cube->image, 6,
 							VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
 							VK_PIPELINE_STAGE_2_TRANSFER_BIT,
 							VK_ACCESS_2_TRANSFER_READ_BIT,
 							VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-							VK_ACCESS_2_SHADER_SAMPLED_READ_BIT );
-					cube->layout =
-							VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-					VK_ShadowMap_ImageBarrier( cmd, composeTarget->image, 6,
+							VK_ACCESS_2_SHADER_SAMPLED_READ_BIT ),
+						VK_ShadowMap_MakeImageBarrier( composeTarget->image, 6,
 							VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 							VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
 							VK_PIPELINE_STAGE_2_TRANSFER_BIT,
@@ -7842,7 +7878,10 @@ bool VK_ShadowMap_RenderAtlas( const viewDef_t *viewDef ) {
 							VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT
 								| VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
 							VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT
-								| VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT );
+								| VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT )
+					};
+					VK_ShadowMap_FlushImageBarriers( cmd, postCopyBarriers, 2 );
+					cube->layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 
 					drawCubeFaces( *composeTarget, VK_ATTACHMENT_LOAD_OP_LOAD,
 							VK_SHADOW_CHAINS_DYNAMIC_ONLY );

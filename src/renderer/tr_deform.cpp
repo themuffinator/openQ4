@@ -399,6 +399,10 @@ R_WindingFromTriangles
 int	R_WindingFromTriangles( const srfTriangles_t *tri, glIndex_t indexes[MAX_TRI_WINDING_INDEXES] ) {
 	int			i, j, k, l;
 
+	if ( tri == NULL || tri->indexes == NULL || tri->numIndexes < 3 ) {
+		return 0;
+	}
+
 	indexes[0] = tri->indexes[0];
 	int numIndexes = 1;
 	int	numTris = tri->numIndexes / 3;
@@ -458,6 +462,9 @@ int	R_WindingFromTriangles( const srfTriangles_t *tri, glIndex_t indexes[MAX_TRI
 				}
 
 				// add this to the list
+				if ( numIndexes >= MAX_TRI_WINDING_INDEXES ) {
+					return numIndexes;
+				}
 				indexes[numIndexes] = next;
 				numIndexes++;
 				break;
@@ -540,10 +547,7 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 	dot = dir * plane.Normal();
 
 	// set vertex colors based on plane angle
-	int	color = (int)(dot * 8 * 256);
-	if ( color > 255 ) {
-		color = 255;
-	}
+	int	color = idMath::ClampInt( 0, 255, idMath::Ftoi( dot * 8.0f * 256.0f ) );
 	for ( j = 0 ; j < newTri->numVerts ; j++ ) {
 		ac[j].color[0] =
 		ac[j].color[1] =
@@ -560,6 +564,9 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 
 	// only deal with quads
 	if ( numIndexes != 4 ) {
+		newTri->numVerts = 0;
+		newTri->numIndexes = 0;
+		surf->geo = newTri;
 		return;
 	}
 
@@ -698,10 +705,7 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 	dot = dir * plane.Normal();
 
 	// set vertex colors based on plane angle
-	int	color = (int)(dot * 8 * 256);
-	if ( color > 255 ) {
-		color = 255;
-	}
+	int	color = idMath::ClampInt( 0, 255, idMath::Ftoi( dot * 8.0f * 256.0f ) );
 	for ( j = 0 ; j < newTri->numVerts ; j++ ) {
 		ac[j].color[0] =
 		ac[j].color[1] =
@@ -717,6 +721,9 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 
 	// only deal with quads
 	if ( numIndexes != 4 ) {
+		newTri->numVerts = 0;
+		newTri->numIndexes = 0;
+		surf->geo = newTri;
 		return;
 	}
 	int i;
@@ -803,10 +810,12 @@ static void R_FlareDeform( drawSurf_t *surf ) {
 		float ang = dir * plane.Normal();
 
 //		ac[i].xyz -= dir * spread * 2;
-		float newLen = -( distFromPlane / ang );
+		if ( idMath::Fabs( ang ) > 1e-6f ) {
+			float newLen = -( distFromPlane / ang );
 
-		if ( newLen > 0 && newLen < len ) {
-			ac[i].xyz = localViewer + dir * newLen;
+			if ( newLen > 0 && newLen < len ) {
+				ac[i].xyz = localViewer + dir * newLen;
+			}
 		}
 
 		ac[i].st[0] = 0;
@@ -958,6 +967,10 @@ static void  R_TurbulentDeform( drawSurf_t *surf ) {
 #endif
 
 	idDeclTable	*table = (idDeclTable *)surf->material->GetDeformDecl();
+	if ( table == NULL ) {
+		R_FinishDeform( surf, newTri, ac );
+		return;
+	}
 	float range = surf->shaderRegisters[ surf->material->GetDeformRegister(0) ];
 	float timeOfs = surf->shaderRegisters[ surf->material->GetDeformRegister(1) ];
 	float domain = surf->shaderRegisters[ surf->material->GetDeformRegister(2) ];

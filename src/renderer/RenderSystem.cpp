@@ -689,6 +689,9 @@ evaluated interactively.
 */
 void R_LockSurfaceScene( viewDef_t *parms ) {
 	R_RenderThread_Sync( "locked surfaces" );
+	if ( tr.lockSurfacesCmd.viewDef == NULL ) {
+		return;
+	}
 	drawSurfsCommand_t	*cmd;
 	viewEntity_t			*vModel;
 
@@ -1436,18 +1439,18 @@ void idRenderSystemLocal::SetBackEndRenderer() {
 		break;
 	case BE_MODERN:
 		common->Printf( "using standalone modern renderSystem (no ARB2 bridge)\n" );
-		// Vertex programs in the sense the legacy path means -- ARB assembly
-		// vertex programs -- do not exist here. The flag drives interaction
-		// data layout and vertex-cache invalidation, and the modern executor
-		// builds its own vertex input, so it stays false.
-		backEndRendererHasVertexPrograms = false;
+		// Programmable GLSL shaders evaluate lighting, specular, and GPU shadow
+		// extrusion directly, so skip fixed-function CPU lightingCache /
+		// specularTexGen and share vertex-program shadow caches.
+		backEndRendererHasVertexPrograms = true;
 		backEndRendererMaxLight = 999;
 		break;
 	case BE_GLES_D3:
 		common->Printf( "using Doom 3-shaped GLES 3.0 renderSystem (gles_d3)\n" );
-		// Same reasoning as BE_MODERN: no ARB assembly vertex programs exist on
-		// an ES context, and this backend builds its own vertex input.
-		backEndRendererHasVertexPrograms = false;
+		// GLES 3.0 evaluates lighting, specular, and shadow extrusion in GLSL
+		// vertex shaders (glesStencilShadowShaderVP expects unextruded w=0
+		// shadow vertices paired with uLightOrigin).
+		backEndRendererHasVertexPrograms = true;
 		backEndRendererMaxLight = 999;
 		break;
 	default:
@@ -2042,6 +2045,9 @@ void idRenderSystemLocal::RenderViewToViewport( const renderView_t *renderView, 
 static int RoundDownToPowerOfTwo( int v ) {
 	int	i;
 
+	if ( v <= 1 ) {
+		return 1;
+	}
 	for ( i = 0 ; i < 20 ; i++ ) {
 		if ( ( 1 << i ) == v ) {
 			return v;
@@ -2270,11 +2276,15 @@ void	idRenderSystemLocal::CropRenderSize( int width, int height, bool makePowerO
 
 	// Forced offscreen targets can exceed the window (density/editor previews).
 	// Their owner validates device limits and allocated target dimensions.
-	while ( width > glConfig.vidWidth && !(forceDimensions && activeRenderTexture) ) {
-		width >>= 1;
+	if ( glConfig.vidWidth > 0 && !(forceDimensions && activeRenderTexture) ) {
+		while ( width > glConfig.vidWidth && width > 1 ) {
+			width >>= 1;
+		}
 	}
-	while ( height > glConfig.vidHeight && !(forceDimensions && activeRenderTexture) ) {
-		height >>= 1;
+	if ( glConfig.vidHeight > 0 && !(forceDimensions && activeRenderTexture) ) {
+		while ( height > glConfig.vidHeight && height > 1 ) {
+			height >>= 1;
+		}
 	}
 
 	if ( currentRenderCrop >= MAX_RENDER_CROPS - 1 ) {
@@ -2687,6 +2697,9 @@ bool idRenderSystemLocal::UploadImageRegion( const char *imageName, const byte *
 	// A rectangle of a wider image is packed first: its rows are small, and no
 	// backend then depends on a row pitch (OpenGL ES 2 has no unpack row length).
 	if ( rowPitch != 0 && rowPitch != width ) {
+		if ( static_cast<size_t>( height ) > static_cast<size_t>( idMath::INT_MAX / 4 ) / static_cast<size_t>( rowPitch ) ) {
+			return false;
+		}
 		idTempArray<byte> packed( width * height * 4 );
 		for ( int row = 0; row < height; row++ ) {
 			memcpy( packed.Ptr() + row * width * 4, data + row * rowPitch * 4, width * 4 );

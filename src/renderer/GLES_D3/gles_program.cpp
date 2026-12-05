@@ -39,8 +39,9 @@ static idCVar r_glesD3ShaderPath( "r_glesD3ShaderPath", "", CVAR_RENDERER,
 
 // [id][slot]: slot 0 is the BASE variant, slot 1 the program's alternate
 // (see glesD3ProgramVariant_t). Programs with no alternate leave slot 1 empty.
+static const GLuint		GLESD3_PROGRAM_UNKNOWN = ~static_cast<GLuint>( 0 );
 static glesProgram_t	gles_programs[ GLESD3_PROGRAM_COUNT ][ 2 ];
-static GLuint			gles_currentProgram = 0;
+static GLuint			gles_currentProgram = GLESD3_PROGRAM_UNKNOWN;
 
 /*
 ====================
@@ -524,7 +525,7 @@ R_GLESD3_InvalidateProgramState
 ====================
 */
 void R_GLESD3_InvalidateProgramState( void ) {
-	gles_currentProgram = 0;
+	gles_currentProgram = GLESD3_PROGRAM_UNKNOWN;
 }
 
 /*

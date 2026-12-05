@@ -31,6 +31,7 @@ If you have questions concerning this license or the applicable additional terms
 
 
 #include "tr_local.h"
+#include "GLStateCache.h"
 #include "RendererResourceSettings.h"
 #include "DisplayPresentation.h"
 #include "../imagetools/LegacyScopeMask.h"
@@ -1247,7 +1248,9 @@ idImage	*idImageManager::ImageFromFile( const char *_name, textureFilter_t filte
 			image->levelLoadReferenced = true;
 
 			if ( ( !insideLevelLoad  || preloadingMapImages ) && ( !image->IsLoaded() || allowDownSizeChanged ) ) {
-				image->referencedOutsideLevelLoad = ( !insideLevelLoad && !preloadingMapImages );
+				if ( !insideLevelLoad && !preloadingMapImages ) {
+					image->referencedOutsideLevelLoad = true;
+				}
 				image->ActuallyLoadImage( false );	// load is from front end
 				declManager->MediaPrint( "%ix%i %s (reload for mixed referneces)\n", image->GetUploadWidth(), image->GetUploadHeight(), image->GetName() );
 			}
@@ -1356,6 +1359,12 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 	name.BackSlashesToSlashes();
 	R_NormalizeInternalImageName( name );
 
+	// clamp is the only repeat mode that makes sense for cube maps, but
+	// some platforms let them stay in repeat mode and get border seam issues
+	if ( imgOpts->textureType == TT_CUBIC && repeat != TR_CLAMP ) {
+		repeat = TR_CLAMP;
+	}
+
 	//
 	// see if the image is already loaded, unless we
 	// are in a reloadImages call
@@ -1385,12 +1394,6 @@ idImage * idImageManager::ScratchImage( const char *_name, idImageOpts *imgOpts,
 			}
 			return image;
 		}
-	}
-
-	// clamp is the only repeat mode that makes sense for cube maps, but
-	// some platforms let them stay in repeat mode and get border seam issues
-	if ( imgOpts->textureType == TT_CUBIC && repeat != TR_CLAMP ) {
-		repeat = TR_CLAMP;
 	}
 
 	//
@@ -1690,11 +1693,24 @@ void idImageManager::BindNull() {
 	tmu = &backEnd.glState.tmu[backEnd.glState.currenttmu];
 
 	RB_LogComment("BindNull()\n");
-	if (tmu->textureType == TT_CUBIC) {
-		glDisable(GL_TEXTURE_CUBE_MAP_EXT);
+	const bool fixedFunctionTextureTargets =
+		glConfig.backendCaps.profile != RENDERER_CONTEXT_PROFILE_ES &&
+		glConfig.backendCaps.profile != RENDERER_CONTEXT_PROFILE_CORE;
+	if ( tmu->textureType == TT_CUBIC ) {
+		if ( fixedFunctionTextureTargets ) {
+			glDisable( GL_TEXTURE_CUBE_MAP_EXT );
+		} else {
+			R_GLStateCache().BindTexture( backEnd.glState.currenttmu, GL_TEXTURE_CUBE_MAP_EXT, 0 );
+		}
+		tmu->currentCubeMap = -1;
 	}
-	else if (tmu->textureType == TT_2D) {
-		glDisable(GL_TEXTURE_2D);
+	else if ( tmu->textureType == TT_2D ) {
+		if ( fixedFunctionTextureTargets ) {
+			glDisable( GL_TEXTURE_2D );
+		} else {
+			R_GLStateCache().BindTexture( backEnd.glState.currenttmu, GL_TEXTURE_2D, 0 );
+		}
+		tmu->current2DMap = -1;
 	}
 	tmu->textureType = TT_DISABLED;
 

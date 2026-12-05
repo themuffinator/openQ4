@@ -145,9 +145,11 @@ void R_ModernLightImageAtlas_Init( const renderBackendCaps_t &caps, const render
 	rg_modernLightAtlasStats.cellsPerRow = R_ModernLightImageAtlas_CellsPerRow();
 	rg_modernLightAtlasStats.capacity = R_ModernLightImageAtlas_Capacity();
 
-	// The atlas needs the same GL 3.3 baseline the modern executor does: FBOs to
-	// render into, and VAOs for the copy quad.
-	rg_modernLightAtlasStats.available = features.modernBaseline && caps.hasFBO && caps.hasVAO;
+	// The atlas needs the same GL 3.3 baseline the modern executor does, plus
+	// glGetTexImage / glTexSubImage2D for its texture copy upload path.
+	rg_modernLightAtlasStats.available = features.modernBaseline && caps.hasFBO && caps.hasVAO
+		&& caps.profile != RENDERER_CONTEXT_PROFILE_ES
+		&& glGetTexImage != NULL && glTexSubImage2D != NULL;
 	if ( !rg_modernLightAtlasStats.available ) {
 		R_ModernLightImageAtlas_SetStatus( "unavailable" );
 		return;
@@ -161,6 +163,7 @@ void R_ModernLightImageAtlas_Init( const renderBackendCaps_t &caps, const render
 
 	glGenTextures( 1, &rg_modernLightAtlasTexture );
 	if ( rg_modernLightAtlasTexture != 0 ) {
+		idGLPixelTransferScope pixelTransfer;
 		R_GLStateCache().ActiveTextureUnit( 0 );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_modernLightAtlasTexture );
 		// zero-fill rather than leaving the storage undefined: a cell that is
@@ -187,6 +190,7 @@ void R_ModernLightImageAtlas_Init( const renderBackendCaps_t &caps, const render
 void R_ModernLightImageAtlas_Shutdown( void ) {
 	if ( rg_modernLightAtlasTexture != 0 && glDeleteTextures != NULL ) {
 		glDeleteTextures( 1, &rg_modernLightAtlasTexture );
+		R_GLStateCache().NotifyTextureDeleted( rg_modernLightAtlasTexture );
 	}
 	rg_modernLightAtlasTexture = 0;
 	rg_modernLightAtlasAvailable = false;
@@ -297,11 +301,12 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 		if ( !entry.resident || !entry.pendingUpload || entry.image == NULL ) {
 			continue;
 		}
-		entry.pendingUpload = false;
-
 		const int width = entry.image->GetUploadWidth();
 		const int height = entry.image->GetUploadHeight();
 		if ( width <= 0 || height <= 0 || width > usable || height > usable ) {
+			entry.resident = false;
+			entry.pendingUpload = false;
+			entry.image = NULL;
 			continue;
 		}
 
@@ -313,6 +318,9 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &texH );
 		if ( texW <= 0 || texH <= 0 || texW > MODERN_LIGHT_ATLAS_CELL || texH > MODERN_LIGHT_ATLAS_CELL
 				|| texW != width || texH != height ) {
+			entry.resident = false;
+			entry.pendingUpload = false;
+			entry.image = NULL;
 			continue;
 		}
 		glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, scratch );
@@ -321,6 +329,7 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 		const int cellY = ( entry.cell / perRow ) * MODERN_LIGHT_ATLAS_CELL + MODERN_LIGHT_ATLAS_BORDER;
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_modernLightAtlasTexture );
 		glTexSubImage2D( GL_TEXTURE_2D, 0, cellX, cellY, width, height, GL_RGBA, GL_UNSIGNED_BYTE, scratch );
+		entry.pendingUpload = false;
 
 		rg_modernLightAtlasStats.uploads++;
 	}

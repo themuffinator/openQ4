@@ -152,8 +152,9 @@ inline std::vector<float> DiffuseIrradiance(const Sampler &sample, int size, int
         directions.push_back({radius*std::cos(phi), radius*std::sin(phi), std::sqrt(1-radius*radius)});
     }
     std::vector<float> rgba(size*size*4);
+    const float denom = size > 1 ? float(size-1) : 1.0f;
     for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
-        const Vector n = OctahedralDirection(2.0f*x/(size-1)-1, 2.0f*y/(size-1)-1);
+        const Vector n = OctahedralDirection(2.0f*x/denom-1, 2.0f*y/denom-1);
         Vector sum{0,0,0};
         for (Vector l : directions) { sum = sum + sample(Orient(l, n)); }
         // Store irradiance / pi: the cosine-weighted estimator already
@@ -307,8 +308,9 @@ inline std::array<float, 2> IntegrateBRDF(float NoV, float roughness, int sample
 }
 inline std::vector<float> BRDFTable(int size) {
     std::vector<float> rgba(size*size*4);
+    const float denom = size > 1 ? float(size-1) : 1.0f;
     for (int y = 0; y < size; ++y) for (int x = 0; x < size; ++x) {
-        const auto ab = IntegrateBRDF(float(x)/(size-1), float(y)/(size-1));
+        const auto ab = IntegrateBRDF(float(x)/denom, float(y)/denom);
         Store(rgba, y*size+x, {ab[0], ab[1], 0});
     }
     return rgba;

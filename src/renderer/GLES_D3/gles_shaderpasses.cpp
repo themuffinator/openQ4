@@ -665,7 +665,7 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 	}
 	float mvp[ 16 ];
-	myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+	RB_GLESD3_BuildSurfMVP( backEnd.viewDef, surf, mvp );
 
 	// an empty rect covers no pixels: skip rather than issue a rejected call
 	if ( !RB_GLESD3_SetScissor( surf->scissorRect ) ) {
@@ -1355,7 +1355,7 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 	}
 	float mvp[ 16 ];
-	myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+	RB_GLESD3_BuildSurfMVP( backEnd.viewDef, surf, mvp );
 
 	// an empty rect covers no pixels: skip rather than issue a rejected call
 	if ( !RB_GLESD3_SetScissor( surf->scissorRect ) ) {

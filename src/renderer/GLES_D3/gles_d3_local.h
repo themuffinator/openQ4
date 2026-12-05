@@ -55,6 +55,26 @@ ID_INLINE bool RB_GLESD3_Active( void ) {
 	return tr.backEndRenderer == BE_GLES_D3;
 }
 
+ID_INLINE GLint RB_GLESD3_SafeStencilClearValue( void ) {
+	const int stencilBits = idMath::ClampInt( 1, 30, ( glConfig.stencilBits > 0 ) ? glConfig.stencilBits : 8 );
+	return 1 << ( stencilBits - 1 );
+}
+
+ID_INLINE GLuint RB_GLESD3_SafeStencilMask( void ) {
+	const int stencilBits = idMath::ClampInt( 1, 30, ( glConfig.stencilBits > 0 ) ? glConfig.stencilBits : 8 );
+	return ( 1u << stencilBits ) - 1u;
+}
+
+ID_INLINE void RB_GLESD3_BuildSurfMVP( const viewDef_t *viewDef, const drawSurf_t *surf, float mvp[16] ) {
+	if ( surf != NULL && surf->space != NULL && ( surf->space->weaponDepthHack || surf->space->modelDepthHack != 0.0f ) ) {
+		float proj[16];
+		R_GetDepthHackProjectionMatrix( viewDef, surf->space->weaponDepthHack, surf->space->modelDepthHack, proj );
+		myGlMultMatrix( surf->space->modelViewMatrix, proj, mvp );
+	} else {
+		myGlMultMatrix( surf->space->modelViewMatrix, viewDef->projectionMatrix, mvp );
+	}
+}
+
 struct glesProgram_s;
 
 // GLES/gles_Backend.cpp -- the reverse of this module's R_FindARBProgram.

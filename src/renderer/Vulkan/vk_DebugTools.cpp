@@ -510,9 +510,13 @@ static void VK_Debug_Draw( const idList<vkDebugVert_t> &verts, int topologyFlags
 	VkDescriptorSet imageSet = VK_NULL_HANDLE;
 	if ( image != NULL ) {
 		if ( !image->IsLoaded() ) {
-			image->ActuallyLoadImage( true );
+			if ( R_RenderThread_OnRenderThread() && R_RenderThread_FrontEndMayOverlap() ) {
+				image = NULL;
+			} else {
+				image->ActuallyLoadImage( true );
+			}
 		}
-		imageSet = VK_Exec_ImageDescriptor( image->GetDeviceHandle(), true );
+		imageSet = ( image != NULL ) ? VK_Exec_ImageDescriptor( image->GetDeviceHandle(), true ) : VK_NULL_HANDLE;
 		if ( imageSet == VK_NULL_HANDLE ) {
 			image = NULL;
 		}

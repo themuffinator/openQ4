@@ -86,6 +86,11 @@ idRenderModelPrt::Bounds
 ====================
 */
 idBounds idRenderModelPrt::Bounds( const struct renderEntity_s *ent ) const {
+	if ( ent == NULL ) {
+		idBounds emptyBounds;
+		emptyBounds.Zero();
+		return emptyBounds;
+	}
 	return ent->bounds;
 }
 

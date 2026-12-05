@@ -521,6 +521,7 @@ typedef struct {
 	GLhandleARB	vertexShader;
 	GLhandleARB	fragmentShader;
 	int			generation;
+	int			contextGeneration;
 	bool		attempted;
 	bool		valid;
 	bool		parallax;		// built with RB_GLPBR_ParallaxCompiled
@@ -573,16 +574,25 @@ static void RB_GLPBR_PrintInfoLog( GLhandleARB object, const char *label, const 
 }
 
 static void RB_GLPBR_FreeProgram( glPBRProgram_t &program ) {
-	if ( program.program != 0 ) {
-		glDetachObjectARB( program.program, program.vertexShader );
-		glDetachObjectARB( program.program, program.fragmentShader );
-		glDeleteObjectARB( program.program );
-	}
-	if ( program.vertexShader != 0 ) {
-		glDeleteObjectARB( program.vertexShader );
-	}
-	if ( program.fragmentShader != 0 ) {
-		glDeleteObjectARB( program.fragmentShader );
+	const bool liveContext = glConfig.isInitialized && program.contextGeneration == tr.glContextGeneration;
+	if ( liveContext && glDeleteObjectARB != NULL ) {
+		if ( program.program != 0 ) {
+			if ( glDetachObjectARB != NULL ) {
+				if ( program.vertexShader != 0 ) {
+					glDetachObjectARB( program.program, program.vertexShader );
+				}
+				if ( program.fragmentShader != 0 ) {
+					glDetachObjectARB( program.program, program.fragmentShader );
+				}
+			}
+			glDeleteObjectARB( program.program );
+		}
+		if ( program.vertexShader != 0 ) {
+			glDeleteObjectARB( program.vertexShader );
+		}
+		if ( program.fragmentShader != 0 ) {
+			glDeleteObjectARB( program.fragmentShader );
+		}
 	}
 	memset( &program, 0, sizeof( program ) );
 }
@@ -739,6 +749,7 @@ static void RB_GLPBR_LookupInteractionUniforms( glPBRProgram_t &program ) {
 
 static bool RB_GLPBR_ProgramCurrent( const glPBRProgram_t &program ) {
 	return program.attempted && program.generation == tr.videoRestartCount
+		&& program.contextGeneration == tr.glContextGeneration
 		&& program.parallax == RB_GLPBR_ParallaxCompiled();
 }
 
@@ -751,6 +762,7 @@ static bool RB_GLPBR_LoadUnshadowedProgram( void ) {
 	RB_GLPBR_FreeProgram( program );
 	program.attempted = true;
 	program.generation = tr.videoRestartCount;
+	program.contextGeneration = tr.glContextGeneration;
 	program.parallax = RB_GLPBR_ParallaxCompiled();
 	static const char *baseName = "glprogs/shadow_interaction";
 	char *vertexBuffer = NULL;
@@ -1104,6 +1116,7 @@ static bool RB_GLPBR_LoadEnvironmentProgram( void ) {
 	RB_GLPBR_FreeProgram( program );
 	program.attempted = true;
 	program.generation = tr.videoRestartCount;
+	program.contextGeneration = tr.glContextGeneration;
 	program.parallax = RB_GLPBR_ParallaxCompiled();
 	if ( !RB_GLPBR_LinkProgram( program, glPBREnvironmentVertex, RB_GLPBR_EnvironmentFragment(), NULL,
 			RB_GLPBR_EnvironmentDefines(), RB_GLPBR_VertexLibrary(), NULL, "builtin/pbr_environment" ) ) {
@@ -1111,6 +1124,7 @@ static bool RB_GLPBR_LoadEnvironmentProgram( void ) {
 		RB_GLPBR_FreeProgram( program );
 		program.attempted = true;
 		program.generation = tr.videoRestartCount;
+		program.contextGeneration = tr.glContextGeneration;
 		program.parallax = parallax;
 		return false;
 	}
@@ -1168,12 +1182,14 @@ static bool RB_GLPBR_LoadEmissionProgram( void ) {
 	RB_GLPBR_FreeProgram( program );
 	program.attempted = true;
 	program.generation = tr.videoRestartCount;
+	program.contextGeneration = tr.glContextGeneration;
 	program.parallax = RB_GLPBR_ParallaxCompiled();
 	if ( !RB_GLPBR_LinkProgram( program, glPBREmissionVertex, RB_GLPBR_EmissionFragment(), NULL, NULL,
 			NULL, NULL, "builtin/pbr_emission" ) ) {
 		RB_GLPBR_FreeProgram( program );
 		program.attempted = true;
 		program.generation = tr.videoRestartCount;
+		program.contextGeneration = tr.glContextGeneration;
 		program.parallax = RB_GLPBR_ParallaxCompiled();
 		return false;
 	}
@@ -1200,7 +1216,8 @@ static int				g_glPBRProbeFrameViews;
 // it (Apple's GL 2.1 context stops at 1.20) PBR materials keep their classic
 // stages: receivers alone would light them with no indirect light at all.
 static bool RB_GLPBR_ContextSupported( void ) {
-	return glConfig.GLSLProgramAvailable && glConfig.GLSL130Available;
+	return glConfig.GLSLProgramAvailable && glConfig.GLSL130Available
+		&& glConfig.backendCaps.hasFixedFunctionCompatibility;
 }
 
 void RB_GLPBR_PrepareFrame( const idScenePacketFrame &frame ) {
@@ -1325,7 +1342,7 @@ void RB_GLPBR_Shutdown( void ) {
 	g_glPBRProbeRecordAllocated = false;
 	g_glPBRProbeIndexAllocatedHeight = 0;
 	g_glPBRProbeUploadedView = NULL;
-	if ( glDeleteTextures != NULL ) {
+	if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
 		if ( g_glPBRProbeRecordTexture != 0 ) {
 			glDeleteTextures( 1, &g_glPBRProbeRecordTexture );
 		}

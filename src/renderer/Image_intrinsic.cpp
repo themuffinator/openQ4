@@ -132,7 +132,7 @@ static void R_RGBA8Image( idImage *image ) {
 	data[0][0][2] = 48;
 	data[0][0][3] = 96;
 
-	image->GenerateImage( (byte *)data, DEFAULT_SIZE, DEFAULT_SIZE, TF_DEFAULT, TR_REPEAT, TD_LOOKUP_TABLE_RGBA );
+	image->GenerateImage( (byte *)data, DEFAULT_SIZE, DEFAULT_SIZE, TF_LINEAR, TR_REPEAT, TD_LOOKUP_TABLE_RGBA );
 }
 
 static void R_RGBA16FImage( idImage *image ) {
@@ -250,12 +250,7 @@ void R_FogImage( idImage *image ) {
 				+ (y - FOG_SIZE/2) * (y - FOG_SIZE / 2) );
 			d /= FOG_SIZE/2-1;
 
-			b = (byte)(d * 255);
-			if ( b <= 0 ) {
-				b = 0;
-			} else if ( b > 255 ) {
-				b = 255;
-			}
+			b = idMath::ClampInt( 0, 255, idMath::Ftoi( d * 255.0f ) );
 			b = (byte)(255 * ( 1.0 - step[b] ));
 			if ( x == 0 || x == FOG_SIZE-1 || y == 0 || y == FOG_SIZE-1 ) {
 				b = 255;		// avoid clamping issues
@@ -362,12 +357,7 @@ void R_FogEnterImage( idImage *image ) {
 
 			d = FogFraction( x - (FOG_ENTER_SIZE / 2), y - (FOG_ENTER_SIZE / 2) );
 
-			b = (byte)(d * 255);
-			if ( b <= 0 ) {
-				b = 0;
-			} else if ( b > 255 ) {
-				b = 255;
-			}
+			b = idMath::ClampInt( 0, 255, idMath::Ftoi( d * 255.0f ) );
 			data[y][x][0] =
 			data[y][x][1] =
 			data[y][x][2] = 255;
@@ -409,12 +399,7 @@ void R_QuadraticImage( idImage *image ) {
 			d = 1.0 - d;
 			d = d * d;
 
-			b = (byte)(d * 255);
-			if ( b <= 0 ) {
-				b = 0;
-			} else if ( b > 255 ) {
-				b = 255;
-			}
+			b = idMath::ClampInt( 0, 255, idMath::Ftoi( d * 255.0f ) );
 			data[y][x][0] =
 			data[y][x][1] =
 			data[y][x][2] = b;

@@ -139,6 +139,13 @@ void idRenderSystemLocal::SetVRFrame( const renderVRFrame_t *frame ) {
 	// the backend reads the frame's images and waits on its queue; a Vulkan
 	// render thread must be done with the previous frame first
 	R_RenderThread_Sync( "vr frame" );
+	if ( vrFrameBegun ) {
+		// Unwind window extent, swap-interval bypass, and result if an exception
+		// interrupted a VR frame between BeginVRFrame and FinishVRFrame.
+		FinishVRFrame();
+		R_SetVRSwapIntervalBypass( false );
+		memset( &vrFrameResult, 0, sizeof( vrFrameResult ) );
+	}
 	memset( &vrFrame, 0, sizeof( vrFrame ) );
 	if ( frame != NULL && frame->releaseImages && glConfig.isInitialized ) {
 		// the engine is about to destroy swapchains this renderer drew into
@@ -353,6 +360,7 @@ bool idRenderSystemLocal::BeginVRFrame( int &windowWidth, int &windowHeight ) {
 		memset( &vrFrame, 0, sizeof( vrFrame ) );
 		desktopStereoLayout = STEREO3D_OFF;
 		vrFrontEndTarget = -1;
+		R_SetVRSwapIntervalBypass( false );
 		return false;
 	}
 	// a headset paces its own frames; a stereo display is the window, which keeps vsync
@@ -372,6 +380,7 @@ bool idRenderSystemLocal::BeginVRFrame( int &windowWidth, int &windowHeight ) {
 	glConfig.uiViewportWidth = windowWidth;
 	glConfig.uiViewportHeight = windowHeight;
 
+	vrFrameBegun = true;
 	vrFrameResult.presented = true;
 	return true;
 }
@@ -581,6 +590,7 @@ void idRenderSystemLocal::FinishVRFrame( void ) {
 			static_cast<float>( vrWindowWidth ), static_cast<float>( vrWindowHeight ) );
 	}
 	memset( &vrFrame, 0, sizeof( vrFrame ) );
+	vrFrameBegun = false;
 	desktopStereoLayout = STEREO3D_OFF;
 	vrFrontEndTarget = -1;
 }

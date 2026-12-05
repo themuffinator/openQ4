@@ -777,7 +777,7 @@ public:
 	void						IntersectBounds( const idBounds &bounds, float displacement );
 
 private:
-	modelSurface_t				GenerateSurface( float lerp );
+	modelSurface_t				GenerateSurface( float lerp, srfTriangles_t *cachedTri = NULL );
 	void						WaterDrop( int x, int y, float *page );
 	void						Update( void );
 						

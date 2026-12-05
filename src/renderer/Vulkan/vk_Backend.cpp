@@ -1626,6 +1626,16 @@ void R_GLDebug_LabelVertexArray( unsigned int name, const char *label ) {
 idGLStateCache::idGLStateCache() {
 }
 
+void idGLStateCache::NotifyTextureDeleted( GLuint texture ) { (void)texture; }
+void idGLStateCache::NotifyFramebufferDeleted( GLuint fbo ) { (void)fbo; }
+void idGLStateCache::NotifyBufferDeleted( GLuint buffer ) { (void)buffer; }
+void idGLStateCache::NotifyProgramDeleted( GLuint prog ) { (void)prog; }
+void idGLStateCache::NotifyVertexArrayDeleted( GLuint vao ) { (void)vao; }
+void idGLStateCache::SyncActiveTextureUnit( int unit ) { (void)unit; }
+bool idGLStateCache::TryGetProgram( GLuint &outProgram ) const { (void)outProgram; return false; }
+bool idGLStateCache::TryGetBufferBase( GLenum target, GLuint index, GLuint &outBuffer, GLintptr &outOffset, GLsizeiptr &outSize, bool &outRange ) const {
+	(void)target; (void)index; (void)outBuffer; (void)outOffset; (void)outSize; (void)outRange; return false;
+}
 bool idGLStateCache::UseProgram( GLuint program ) { (void)program; return false; }
 bool idGLStateCache::BindVertexArray( GLuint vertexArray ) { (void)vertexArray; return false; }
 bool idGLStateCache::BindBuffer( GLenum target, GLuint buffer ) { (void)target; (void)buffer; return false; }

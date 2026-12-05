@@ -4356,8 +4356,8 @@ void idVRSystemOpenXR::EndFrame( void ) {
 		return;
 	}
 	frameOpen = false;
-	ReleaseImages();
 	renderSystem->SetVRFrame( NULL );
+	ReleaseImages();
 	if ( RecoverIfNeeded() ) {
 		return;
 	}

@@ -72,7 +72,11 @@ typedef struct {
 	float					angle;					// in clockwise radians
 } aseMaterial_t;
 
-typedef struct {
+typedef struct aseObject_s {
+	aseObject_s() : materialRef( 0 ) {
+		memset( name, 0, sizeof( name ) );
+		memset( &mesh, 0, sizeof( mesh ) );
+	}
 	char					name[128];
 	int						materialRef;
 
@@ -83,6 +87,7 @@ typedef struct {
 } aseObject_t;
 
 typedef struct aseModel_s {
+	aseModel_s() : timeStamp( 0 ) {}
 	ID_TIME_T					timeStamp;
 	idList<aseMaterial_t *>	materials;
 	idList<aseObject_t *>	objects;

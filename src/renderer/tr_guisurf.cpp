@@ -137,7 +137,7 @@ void R_SurfaceToTextureAxis( const srfTriangles_t *tri, idVec3 &origin, idVec3 a
 	d1[4] = c->st[1] - a->st[1];
 
 	area = d0[3] * d1[4] - d0[4] * d1[3];
-	if ( area == 0.0 ) {
+	if ( !std::isfinite( area ) || fabs( area ) < 1e-12 ) {
 		R_ClearGuiTextureAxes( origin, axis );
 		return;	// degenerate
 	}
@@ -160,6 +160,9 @@ void R_SurfaceToTextureAxis( const srfTriangles_t *tri, idVec3 &origin, idVec3 a
 	// take point 0 and project the vectors to the texture origin
 	origin = aPos + ( boundsOrg[0] - a->st[0] ) * axis[0];
 	origin += ( boundsOrg[1] - a->st[1] ) * axis[1];
+	if ( !std::isfinite( origin.x ) || !std::isfinite( origin.y ) || !std::isfinite( origin.z ) ) {
+		R_ClearGuiTextureAxes( origin, axis );
+	}
 }
 
 static idScreenRect R_ScreenRectFromDrawSurf( const drawSurf_t *drawSurf ) {
@@ -415,7 +418,12 @@ void R_RenderGuiSurf( idUserInterface *gui, drawSurf_t *drawSurf, int entityGui 
 	idGuiModel *recorded = demoWorld && session->readDemo != NULL
 		? world->DemoGuiSurface( entityDef->index, entityGui ) : NULL;
 
-	tr.guiRecursionLevel++;
+	struct ScopedCounterGuard {
+		int &counter;
+		ScopedCounterGuard( int &c ) : counter( c ) { ++counter; }
+		~ScopedCounterGuard() { --counter; }
+	};
+	ScopedCounterGuard guiRecursionGuard( tr.guiRecursionLevel );
 
 	// call the gui, which will call the 2D drawing functions
 	tr.guiModel->Clear();
@@ -442,15 +450,14 @@ void R_RenderGuiSurf( idUserInterface *gui, drawSurf_t *drawSurf, int entityGui 
 	}
 	// The generated quads become ordinary 3D drawSurfs. Preserve that origin
 	// explicitly so shared in-world ownership cannot claim root UI by sort.
-	tr.inWorldGuiEmissionDepth++;
-	// the GUI plane's texture axes reflect it; only a mirrored host turns it
-	emitted->EmitToCurrentView( modelMatrix, drawSurf->space->weaponDepthHack,
-		R_SpaceWindsReflected( drawSurf->space ) );
-	tr.inWorldGuiEmissionDepth--;
+	{
+		ScopedCounterGuard emissionDepthGuard( tr.inWorldGuiEmissionDepth );
+		// the GUI plane's texture axes reflect it; only a mirrored host turns it
+		emitted->EmitToCurrentView( modelMatrix, drawSurf->space->weaponDepthHack,
+			R_SpaceWindsReflected( drawSurf->space ) );
+	}
 	tr.guiModel->Clear();
 	R_UpdateGuiScreenRectState( gui, drawSurf );
-
-	tr.guiRecursionLevel--;
 }
 
 

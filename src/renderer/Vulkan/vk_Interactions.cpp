@@ -404,6 +404,11 @@ typedef struct vkInterPass_s {
 	VkPipeline			pipelineRTShadowed;
 	VkPipelineLayout	layoutRTShadowed;
 	VkDescriptorSet		rtSceneSet;
+	const viewLight_t *	rtCachedLight;
+	const viewEntity_t *rtCachedSpace;
+	uint32_t			rtCachedExcludeId;
+	bool				rtCachedLocalReceiver;
+	int					rtCachedSliceOffset;
 } vkInterPass_t;
 
 static vkInterPass_t interPass;
@@ -1728,6 +1733,20 @@ static void VK_ClassicInteraction_DrawReceiverRange(
 		vkClassicInteractionPreparedView_t &prepared, int firstDraw,
 		int drawCount, classicInteractionDomainShadowMode_t shadowMode ) {
 	VK_ClassicInteraction_SelectReceiverShadowMode( prepared, shadowMode );
+	bool scissorValid = false;
+	VkRect2D lastScissor = {};
+	bool cullValid = false;
+	VkCullModeFlags lastCull = VK_CULL_MODE_NONE;
+	bool depthCompareValid = false;
+	VkCompareOp lastDepthCompare = VK_COMPARE_OP_NEVER;
+	bool biasValid = false;
+	bool lastBiasEnabled = false;
+	float lastBiasUnits = 0.0f;
+	float lastBiasFactor = 0.0f;
+	VkPipelineLayout lastLayout = VK_NULL_HANDLE;
+	VkDescriptorSet lastStaticSets[ 6 ] = {};
+	bool staticSetsValid = false;
+
 	for ( int localDraw = 0; localDraw < drawCount; ++localDraw ) {
 		const vkClassicInteractionDrawPlan_t &plan =
 			prepared.draws[ firstDraw + localDraw ];
@@ -1746,27 +1765,77 @@ static void VK_ClassicInteraction_DrawReceiverRange(
 				pipeline );
 			prepared.boundPipeline = pipeline;
 		}
+		if ( layout != lastLayout ) {
+			lastLayout = layout;
+			staticSetsValid = false;
+		}
 		VK_Exec_BindPreparedTriGeometry( prepared.cmd, prepared.frameSlot,
 			plan.vertexOffset, plan.indexOffset );
-		vkCmdSetScissorClamped( prepared.cmd, 0, 1, &plan.scissor );
-		vkCmdSetCullMode( prepared.cmd, plan.cullMode );
-		vkCmdSetDepthCompareOp( prepared.cmd, plan.depthCompare );
-		vkCmdSetDepthBiasEnable( prepared.cmd,
-			primitive.polygonOffsetEnabled ? VK_TRUE : VK_FALSE );
-		if ( primitive.polygonOffsetEnabled ) {
+		if ( !scissorValid
+			|| plan.scissor.offset.x != lastScissor.offset.x
+			|| plan.scissor.offset.y != lastScissor.offset.y
+			|| plan.scissor.extent.width != lastScissor.extent.width
+			|| plan.scissor.extent.height != lastScissor.extent.height ) {
+			vkCmdSetScissorClamped( prepared.cmd, 0, 1, &plan.scissor );
+			lastScissor = plan.scissor;
+			scissorValid = true;
+		}
+		if ( !cullValid || plan.cullMode != lastCull ) {
+			vkCmdSetCullMode( prepared.cmd, plan.cullMode );
+			lastCull = plan.cullMode;
+			cullValid = true;
+		}
+		if ( !depthCompareValid || plan.depthCompare != lastDepthCompare ) {
+			vkCmdSetDepthCompareOp( prepared.cmd, plan.depthCompare );
+			lastDepthCompare = plan.depthCompare;
+			depthCompareValid = true;
+		}
+		if ( !biasValid || primitive.polygonOffsetEnabled != lastBiasEnabled ) {
+			vkCmdSetDepthBiasEnable( prepared.cmd,
+				primitive.polygonOffsetEnabled ? VK_TRUE : VK_FALSE );
+			lastBiasEnabled = primitive.polygonOffsetEnabled;
+			biasValid = true;
+			if ( primitive.polygonOffsetEnabled ) {
+				vkCmdSetDepthBias( prepared.cmd, primitive.polygonOffsetUnits,
+					0.0f, primitive.polygonOffsetFactor );
+				lastBiasUnits = primitive.polygonOffsetUnits;
+				lastBiasFactor = primitive.polygonOffsetFactor;
+			}
+		} else if ( primitive.polygonOffsetEnabled
+			&& ( primitive.polygonOffsetUnits != lastBiasUnits
+				|| primitive.polygonOffsetFactor != lastBiasFactor ) ) {
 			vkCmdSetDepthBias( prepared.cmd, primitive.polygonOffsetUnits,
 				0.0f, primitive.polygonOffsetFactor );
+			lastBiasUnits = primitive.polygonOffsetUnits;
+			lastBiasFactor = primitive.polygonOffsetFactor;
 		}
 		uint32_t dynamicOffsets[ 2 ];
 		dynamicOffsets[ 0 ] = static_cast<uint32_t>( plan.uniformOffset );
 		dynamicOffsets[ 1 ] = static_cast<uint32_t>(
 			Max( 0, plan.shadowUniformOffset ) );
-		const uint32_t setCount = plan.mappedShadowMode != 0 ? 8u : 7u;
 		const uint32_t dynamicOffsetCount =
 			plan.mappedShadowMode != 0 ? 2u : 1u;
+		uint32_t firstSet = 6u;
+		if ( !staticSetsValid ) {
+			firstSet = 0u;
+		} else {
+			for ( uint32_t s = 0u; s < 6u; ++s ) {
+				if ( plan.sets[ s ] != lastStaticSets[ s ] ) {
+					firstSet = s;
+					break;
+				}
+			}
+		}
+		const uint32_t totalSets = plan.mappedShadowMode != 0 ? 8u : 7u;
 		vkCmdBindDescriptorSets( prepared.cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
-			layout, 0, setCount, plan.sets,
+			layout, firstSet, totalSets - firstSet, plan.sets + firstSet,
 			dynamicOffsetCount, dynamicOffsets );
+		if ( firstSet < 6u ) {
+			for ( uint32_t s = firstSet; s < 6u; ++s ) {
+				lastStaticSets[ s ] = plan.sets[ s ];
+			}
+			staticSetsValid = true;
+		}
 		vkCmdPushConstants( prepared.cmd, layout,
 			VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
 			0, sizeof( plan.push ), &plan.push );
@@ -5002,8 +5071,27 @@ static void VK_CreateSingleDrawInteractions( const drawSurf_t *surf ) {
 		}
 	}
 	if ( !preparing && interPass.shadowActive && interPass.shadowMode == 3 ) {
-		interPass.shadowSliceOffset = VK_RayTracing_AllocShadowDrawBlock(
-				interPass.viewDef, vLight, surf, interPass.rtLocalReceiver );
+		const idRenderEntityLocal *rtEnt = surf->space->entityDef;
+		const bool rtNoSelf = interPass.rtLocalReceiver
+			|| ( rtEnt != NULL && rtEnt->parms.noSelfShadow )
+			|| ( surfaceShader != NULL && surfaceShader->TestMaterialFlag( MF_NOSELFSHADOW ) );
+		const uint32_t rtExcludeId = ( rtNoSelf && rtEnt != NULL && rtEnt->index > 0 )
+			? ( static_cast<uint32_t>( rtEnt->index ) & 0xFFFFu ) : 0xFFFFu;
+		if ( interPass.rtCachedLight == vLight
+			&& interPass.rtCachedSpace == surf->space
+			&& interPass.rtCachedExcludeId == rtExcludeId
+			&& interPass.rtCachedLocalReceiver == interPass.rtLocalReceiver
+			&& interPass.rtCachedSliceOffset >= 0 ) {
+			interPass.shadowSliceOffset = interPass.rtCachedSliceOffset;
+		} else {
+			interPass.shadowSliceOffset = VK_RayTracing_AllocShadowDrawBlock(
+					interPass.viewDef, vLight, surf, interPass.rtLocalReceiver );
+			interPass.rtCachedLight = vLight;
+			interPass.rtCachedSpace = surf->space;
+			interPass.rtCachedExcludeId = rtExcludeId;
+			interPass.rtCachedLocalReceiver = interPass.rtLocalReceiver;
+			interPass.rtCachedSliceOffset = interPass.shadowSliceOffset;
+		}
 	}
 
 	// Hardware depth bounds test on opaque interactions: reject pixels outside
@@ -5994,6 +6082,7 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 			if ( !localReceiverDrewWithStencil &&
 					( localEmptyFallback ||
 						!localReceiverNeedsStencil ) ) {
+				vkCmdSetDepthCompareOp( cmd, VK_COMPARE_OP_EQUAL );
 				vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 				VK_Inter_SelectShadowMode(
 					localEmptyFallback ? NULL : shadowState,
@@ -6197,6 +6286,10 @@ void VK_Interactions_DrawLights( const viewDef_t *viewDef ) {
 		if ( anyStencilFallback ) {
 			vkCmdSetStencilTestEnable( cmd, VK_FALSE );
 		}
+	}
+
+	if ( interPass.rtShadowsActive ) {
+		VK_RayTracing_FlushShadowDrawRing();
 	}
 
 	if ( vkCtx.depthBoundsSupported ) {

@@ -106,7 +106,8 @@ static void R_AccumulateFontSlotExtents( const glyphInfo_t &glyph, q4FontSlotExt
 }
 
 static bool R_ReadFontGlyph( idFile *fontFile, glyphInfo_t &glyph ) {
-	return fontFile->ReadFloat( glyph.width ) == sizeof( float ) &&
+	const bool ok =
+		fontFile->ReadFloat( glyph.width ) == sizeof( float ) &&
 		fontFile->ReadFloat( glyph.height ) == sizeof( float ) &&
 		fontFile->ReadFloat( glyph.horiAdvance ) == sizeof( float ) &&
 		fontFile->ReadFloat( glyph.horiBearingX ) == sizeof( float ) &&
@@ -115,6 +116,16 @@ static bool R_ReadFontGlyph( idFile *fontFile, glyphInfo_t &glyph ) {
 		fontFile->ReadFloat( glyph.t ) == sizeof( float ) &&
 		fontFile->ReadFloat( glyph.s2 ) == sizeof( float ) &&
 		fontFile->ReadFloat( glyph.t2 ) == sizeof( float );
+	if ( !ok ) {
+		return false;
+	}
+	return std::isfinite( glyph.width ) && glyph.width >= 0.0f &&
+		std::isfinite( glyph.height ) && glyph.height >= 0.0f &&
+		std::isfinite( glyph.horiAdvance ) &&
+		std::isfinite( glyph.horiBearingX ) &&
+		std::isfinite( glyph.horiBearingY ) &&
+		std::isfinite( glyph.s ) && std::isfinite( glyph.t ) &&
+		std::isfinite( glyph.s2 ) && std::isfinite( glyph.t2 );
 }
 
 static bool R_ReadFontSlotMetrics( idFile *fontFile, fontInfo_t &fontSlot, q4FontSlotExtents_t &extents ) {
@@ -128,10 +139,18 @@ static bool R_ReadFontSlotMetrics( idFile *fontFile, fontInfo_t &fontSlot, q4Fon
 		R_AccumulateFontSlotExtents( glyph, extents );
 	}
 
-	return fontFile->ReadFloat( fontSlot.pointSize ) == sizeof( float ) &&
+	const bool ok =
+		fontFile->ReadFloat( fontSlot.pointSize ) == sizeof( float ) &&
 		fontFile->ReadFloat( fontSlot.fontHeight ) == sizeof( float ) &&
 		fontFile->ReadFloat( fontSlot.ascender ) == sizeof( float ) &&
 		fontFile->ReadFloat( fontSlot.descender ) == sizeof( float );
+	if ( !ok ) {
+		return false;
+	}
+	return std::isfinite( fontSlot.pointSize ) && fontSlot.pointSize > 0.0f &&
+		std::isfinite( fontSlot.fontHeight ) && fontSlot.fontHeight > 0.0f &&
+		std::isfinite( fontSlot.ascender ) &&
+		std::isfinite( fontSlot.descender );
 }
 
 static void R_SetFontSlotMaxExtents( fontInfoEx_t &font, q4FontSlotIndex_t slot, const q4FontSlotExtents_t &extents ) {
@@ -201,12 +220,12 @@ static void R_PropagateMissingFontSizes( fontInfoEx_t &font, int foundMask ) {
 
 static bool R_LoadFontSlot( fontInfoEx_t &font, const char *fontName, const q4FontSlotSpec_t &slotSpec ) {
 	idStr fontDataName = va( "%s_%i.fontdat", fontName, slotSpec.pointSize );
-	if ( fileSystem->ReadFile( fontDataName.c_str(), NULL, NULL ) != QUAKE4_FONTDAT_SIZE ) {
-		return false;
-	}
-
 	idFile *fontFile = fileSystem->OpenFileRead( fontDataName.c_str(), true );
 	if ( fontFile == NULL ) {
+		return false;
+	}
+	if ( fontFile->Length() != QUAKE4_FONTDAT_SIZE ) {
+		fileSystem->CloseFile( fontFile );
 		return false;
 	}
 

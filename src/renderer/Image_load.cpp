@@ -1431,6 +1431,10 @@ void idImage::ActuallyLoadImage( bool fromBackEnd ) {
 			if ( !R_LoadCubeImages( GetName(), cubeFiles, pics, &size, &sourceFileTime ) || size == 0 ) {
 				idLib::Warning( "Couldn't load cube image: %s", GetName() );
 				// create a default so it doesn't get continuously reloaded
+				opts.textureType = TT_CUBIC;
+				repeat = TR_CLAMP;
+				opts.format = FMT_RGBA8;
+				opts.colorFormat = CFM_DEFAULT;
 				opts.width = 8;
 				opts.height = 8;
 				opts.numLevels = 1;
@@ -2295,15 +2299,20 @@ static void R_GL_PurgeHDRMSAAResolveProgram( void ) {
 }
 
 static bool R_GL_EnsureHDRMSAAResolveProgram( void ) {
-	if ( g_glHDRMSAAResolve.attempted && g_glHDRMSAAResolve.generation == tr.videoRestartCount ) {
+	if ( g_glHDRMSAAResolve.attempted && g_glHDRMSAAResolve.generation == static_cast<int>( tr.glContextGeneration ) ) {
 		return g_glHDRMSAAResolve.valid;
 	}
-	memset( &g_glHDRMSAAResolve, 0, sizeof( g_glHDRMSAAResolve ) );
+	if ( g_glHDRMSAAResolve.generation == static_cast<int>( tr.glContextGeneration ) ) {
+		R_GL_PurgeHDRMSAAResolveProgram();
+	} else {
+		memset( &g_glHDRMSAAResolve, 0, sizeof( g_glHDRMSAAResolve ) );
+	}
 	g_glHDRMSAAResolve.attempted = true;
-	g_glHDRMSAAResolve.generation = tr.videoRestartCount;
+	g_glHDRMSAAResolve.generation = static_cast<int>( tr.glContextGeneration );
 
 	if ( !glConfig.GLSLProgramAvailable || !glConfig.GLSL130Available
-			|| glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES ) {
+			|| glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES
+			|| glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_CORE ) {
 		return false;
 	}
 	const bool core150 = glConfig.backendCaps.glVersion >= 3.2f;
@@ -2671,11 +2680,22 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 		|| internalFormat == GL_DEPTH24_STENCIL8
 		|| internalFormat == GL_DEPTH32F_STENCIL8;
 	if ( ( !hasDepthStorage || opts.width != imageWidth || opts.height != imageHeight || IsFileBacked() ) && !R_ImagePolicyContentMutation() ) return false;
+	const int prevInternalFormat = internalFormat;
+	const int prevDataFormat = dataFormat;
+	const int prevDataType = dataType;
+	const auto prevFormat = opts.format;
+	const int prevWidth = opts.width;
+	const int prevHeight = opts.height;
+#ifdef GL_UNSIGNED_INT
+	const int depthDataType = ( glConfig.backendCaps.profile == RENDERER_CONTEXT_PROFILE_ES ) ? GL_UNSIGNED_INT : GL_FLOAT;
+#else
+	const int depthDataType = GL_FLOAT;
+#endif
 	R_BindTextureForDirectAccess( textureTarget, texnum );
 	if ( !hasDepthStorage ) {
 		internalFormat = GL_DEPTH_COMPONENT24;
 		dataFormat = GL_DEPTH_COMPONENT;
-		dataType = GL_FLOAT;
+		dataType = depthDataType;
 		opts.format = FMT_DEPTH;
 	}
 
@@ -2683,11 +2703,23 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 	opts.width = imageWidth;
 	opts.height = imageHeight;
 
+	const auto restoreDepthMetadata = [&]() {
+		internalFormat = prevInternalFormat;
+		dataFormat = prevDataFormat;
+		dataType = prevDataType;
+		opts.format = prevFormat;
+		opts.width = prevWidth;
+		opts.height = prevHeight;
+	};
+
 	const bool readingFromRenderTexture = ( backEnd.renderTexture != NULL ) && ( backEnd.renderTexture->GetDepthImage() != NULL );
 	// A strict context may intentionally differ from archived r_multiSamples.
 	// Unknown actual samples cannot safely select a default-depth copy path.
 	const int defaultSamples = readingFromRenderTexture ? 0 : R_DefaultFramebufferSamples();
-	if ( defaultSamples < 0 ) return false;
+	if ( defaultSamples < 0 ) {
+		restoreDepthMetadata();
+		return false;
+	}
 	const bool sourceDepthIsMSAA =
 		readingFromRenderTexture
 		? ( backEnd.renderTexture->GetDepthImage()->GetOpts().numMSAASamples > 1 )
@@ -2718,7 +2750,7 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 				internalFormat != 0 ? internalFormat : GL_DEPTH_COMPONENT24,
 				imageWidth, imageHeight,
 				dataFormat != 0 ? dataFormat : GL_DEPTH_COMPONENT,
-				dataType != 0 ? dataType : GL_FLOAT );
+				dataType != 0 ? dataType : depthDataType );
 			glTexParameterf( textureTarget, GL_TEXTURE_MIN_FILTER, GL_NEAREST );
 			glTexParameterf( textureTarget, GL_TEXTURE_MAG_FILTER, GL_NEAREST );
 			glTexParameterf( textureTarget, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
@@ -2734,7 +2766,6 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 
 		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, copyDepthFbo );
 		glFramebufferTexture2D( GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, copyTarget, texnum, 0 );
-		glReadBuffer( GL_NONE );
 		glDrawBuffer( GL_NONE );
 
 		R_GLCopy_DisableScissor( saved );
@@ -2761,10 +2792,12 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 			msaaDepthFallbackWarned = true;
 		}
 
-		const int pixelCount = imageWidth * imageHeight;
-		if ( pixelCount <= 0 ) {
+		const int64 pixelCount64 = static_cast<int64>( imageWidth ) * static_cast<int64>( imageHeight );
+		if ( imageWidth <= 0 || imageHeight <= 0 || pixelCount64 <= 0 || pixelCount64 > idMath::INT_MAX ) {
+			restoreDepthMetadata();
 			return false;
 		}
+		const int pixelCount = static_cast<int>( pixelCount64 );
 
 		glCopySavedState_t saved;
 		R_GLCopy_SaveTargetState( saved, true );
@@ -2826,7 +2859,7 @@ bool idImage::CopyDepthbuffer( int x, int y, int imageWidth, int imageHeight,
 					internalFormat != 0 ? internalFormat : GL_DEPTH_COMPONENT,
 					imageWidth, imageHeight,
 					dataFormat != 0 ? dataFormat : GL_DEPTH_COMPONENT,
-					dataType != 0 ? dataType : GL_FLOAT );
+					dataType != 0 ? dataType : depthDataType );
 			}
 			glCopyTexSubImage2D( copyTarget, 0, 0, 0, x, y, imageWidth, imageHeight );
 		}

@@ -880,45 +880,32 @@ void R_GlobalToNormalizedDeviceCoordinates( const idVec3 &global, idVec3 &ndc ) 
 	idPlane	clip;
 
 	// _D3XP added work on primaryView when no viewDef
-	if ( !tr.viewDef ) {
-
-		for ( i = 0 ; i < 4 ; i ++ ) {
-			view[i] = 
-				global[0] * tr.primaryView->worldSpace.modelViewMatrix[ i + 0 * 4 ] +
-				global[1] * tr.primaryView->worldSpace.modelViewMatrix[ i + 1 * 4 ] +
-				global[2] * tr.primaryView->worldSpace.modelViewMatrix[ i + 2 * 4 ] +
-					tr.primaryView->worldSpace.modelViewMatrix[ i + 3 * 4 ];
-		}
-
-		for ( i = 0 ; i < 4 ; i ++ ) {
-			clip[i] = 
-				view[0] * tr.primaryView->projectionMatrix[ i + 0 * 4 ] +
-				view[1] * tr.primaryView->projectionMatrix[ i + 1 * 4 ] +
-				view[2] * tr.primaryView->projectionMatrix[ i + 2 * 4 ] +
-				view[3] * tr.primaryView->projectionMatrix[ i + 3 * 4 ];
-		}
-
-	} else {
-
-		for ( i = 0 ; i < 4 ; i ++ ) {
-			view[i] = 
-				global[0] * tr.viewDef->worldSpace.modelViewMatrix[ i + 0 * 4 ] +
-				global[1] * tr.viewDef->worldSpace.modelViewMatrix[ i + 1 * 4 ] +
-				global[2] * tr.viewDef->worldSpace.modelViewMatrix[ i + 2 * 4 ] +
-				tr.viewDef->worldSpace.modelViewMatrix[ i + 3 * 4 ];
-		}
-
-
-		for ( i = 0 ; i < 4 ; i ++ ) {
-			clip[i] = 
-				view[0] * tr.viewDef->projectionMatrix[ i + 0 * 4 ] +
-				view[1] * tr.viewDef->projectionMatrix[ i + 1 * 4 ] +
-				view[2] * tr.viewDef->projectionMatrix[ i + 2 * 4 ] +
-				view[3] * tr.viewDef->projectionMatrix[ i + 3 * 4 ];
-		}
-
+	const viewDef_t *activeView = tr.viewDef ? tr.viewDef : tr.primaryView;
+	if ( !activeView ) {
+		ndc.Zero();
+		return;
 	}
 
+	for ( i = 0 ; i < 4 ; i ++ ) {
+		view[i] = 
+			global[0] * activeView->worldSpace.modelViewMatrix[ i + 0 * 4 ] +
+			global[1] * activeView->worldSpace.modelViewMatrix[ i + 1 * 4 ] +
+			global[2] * activeView->worldSpace.modelViewMatrix[ i + 2 * 4 ] +
+				activeView->worldSpace.modelViewMatrix[ i + 3 * 4 ];
+	}
+
+	for ( i = 0 ; i < 4 ; i ++ ) {
+		clip[i] = 
+			view[0] * activeView->projectionMatrix[ i + 0 * 4 ] +
+			view[1] * activeView->projectionMatrix[ i + 1 * 4 ] +
+			view[2] * activeView->projectionMatrix[ i + 2 * 4 ] +
+			view[3] * activeView->projectionMatrix[ i + 3 * 4 ];
+	}
+
+	if ( idMath::Fabs( clip[3] ) < 1e-6f ) {
+		ndc.Zero();
+		return;
+	}
 	ndc[0] = clip[0] / clip[3];
 	ndc[1] = clip[1] / clip[3];
 	ndc[2] = ( clip[2] + clip[3] ) / ( 2 * clip[3] );
@@ -932,6 +919,10 @@ Clip to normalized device coordinates
 ==========================
 */
 void R_TransformClipToDevice( const idPlane &clip, const viewDef_t *view, idVec3 &normalized ) {
+	if ( idMath::Fabs( clip[3] ) < 1e-6f ) {
+		normalized.Zero();
+		return;
+	}
 	normalized[0] = clip[0] / clip[3];
 	normalized[1] = clip[1] / clip[3];
 	normalized[2] = clip[2] / clip[3];
@@ -1379,7 +1370,14 @@ static void R_ConstrainViewFrustum( void ) {
 		bounds.AddBounds( vLight->lightDef->frustumTris->bounds );
 	}
 	for ( viewEntity_t *vEntity = tr.viewDef->viewEntitys; vEntity; vEntity = vEntity->next ) {
-		bounds.AddBounds( vEntity->entityDef->referenceBounds );
+		if ( !vEntity->entityDef->referenceBounds.IsCleared() ) {
+			idBounds worldBounds;
+			worldBounds.FromTransformedBounds(
+				vEntity->entityDef->referenceBounds,
+				vEntity->entityDef->parms.origin,
+				vEntity->entityDef->parms.axis );
+			bounds.AddBounds( worldBounds );
+		}
 	}
 	tr.viewDef->viewFrustum.ConstrainToBounds( bounds );
 

@@ -1287,6 +1287,7 @@ public:
 	// vrTargets (index 0 virtual screen, 1 and 2 the eyes).
 	renderVRFrame_t			vrFrame;
 	renderVRFrameResult_t	vrFrameResult;
+	bool					vrFrameBegun;			// true between BeginVRFrame and FinishVRFrame
 	int						vrFrontEndTarget;		// -1 virtual screen, 0/1 eye
 	int						vrWindowWidth;			// the real window, for the desktop mirror
 	int						vrWindowHeight;

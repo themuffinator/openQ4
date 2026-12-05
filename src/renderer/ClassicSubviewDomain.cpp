@@ -1153,7 +1153,8 @@ bool RendererClassicSubviewDomain_RunSelfTest( void ) {
 	// Prepare a valid empty companion domain so standalone subview cases also
 	// exercise the joint-domain vacuous-success contract, regardless of the
 	// caller's live cinematic/post CVar state.
-	idScenePacketFrame emptyCinematicFrame;
+	const std::unique_ptr<idScenePacketFrame> emptyCinematicFrameStorage( new idScenePacketFrame );
+	idScenePacketFrame &emptyCinematicFrame = *emptyCinematicFrameStorage;
 	emptyCinematicFrame.Clear();
 	emptyCinematicFrame.MarkBackendDerived();
 	R_ClassicCinematicPostDomain_PrepareFrame( emptyCinematicFrame );

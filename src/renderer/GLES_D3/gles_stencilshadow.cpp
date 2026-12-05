@@ -232,7 +232,10 @@ void RB_GLESD3_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		glEnable( GL_POLYGON_OFFSET_FILL );
 	}
 
-	glStencilFunc( GL_ALWAYS, 1, 255 );
+	const GLint stencilRef = RB_GLESD3_SafeStencilClearValue();
+	const GLuint stencilMask = RB_GLESD3_SafeStencilMask();
+
+	glStencilFunc( GL_ALWAYS, 1, stencilMask );
 
 	// tracked separately from backEnd.currentSpace, which the interaction pass
 	// also advances
@@ -248,9 +251,9 @@ void RB_GLESD3_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 		glDisable( GL_POLYGON_OFFSET_FILL );
 	}
 
-	// shadowed pixels ended up below 128; the interaction pass draws where the
-	// stencil is still at or above it
-	glStencilFunc( GL_GEQUAL, 128, 255 );
+	// shadowed pixels ended up below stencilRef; the interaction pass draws
+	// where the stencil is still at or above it
+	glStencilFunc( GL_GEQUAL, stencilRef, stencilMask );
 	glStencilOp( GL_KEEP, GL_KEEP, GL_KEEP );
 
 	// the shadow program bound position as vec4 from shadowCache_t; the next

@@ -132,20 +132,20 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 	radiusSqr = Square( radius );
 	startDir = end - start;
 
-	if ( !tri->facePlanes || !tri->facePlanesCalculated ) {
-		R_DeriveFacePlanes( const_cast<srfTriangles_t *>( tri ) );
-	}
+	const bool hasFacePlanes = ( tri->facePlanes != NULL && tri->facePlanesCalculated );
 
 	for ( i = 0, j = 0; i < tri->numIndexes; i += 3, j++ ) {
 		float		d1, d2, f, d;
 		float		edgeLengthSqr;
-		idPlane *	plane;
+		idPlane		localPlane;
+		const idPlane *plane;
 		idVec3		point;
 		idVec3		dir[3];
 		idVec3		cross;
 		idVec3		edge;
 		byte		triOr;
 		idVec3		p0, p1, p2;
+		bool		vertsLoaded = false;
 
 		// get sidedness info for the triangle
 		triOr  = cullBits[ tri->indexes[i+0] ];
@@ -164,7 +164,20 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 
 		c_testPlanes++;
 
-		plane = &tri->facePlanes[j];
+		if ( hasFacePlanes ) {
+			plane = &tri->facePlanes[j];
+		} else {
+			if ( !R_GetTraceVertexPosition( tri, tri->indexes[i+0], p0 )
+				|| !R_GetTraceVertexPosition( tri, tri->indexes[i+1], p1 )
+				|| !R_GetTraceVertexPosition( tri, tri->indexes[i+2], p2 ) ) {
+				continue;
+			}
+			vertsLoaded = true;
+			if ( !localPlane.FromPoints( p0, p1, p2 ) ) {
+				continue;
+			}
+			plane = &localPlane;
+		}
 		d1 = plane->Distance( start );
 		d2 = plane->Distance( end );
 
@@ -195,9 +208,10 @@ localTrace_t R_LocalTrace( const idVec3 &start, const idVec3 &end, const float r
 		// find the exact point of impact with the plane
 		point = start + f * startDir;
 
-		if ( !R_GetTraceVertexPosition( tri, tri->indexes[i+0], p0 )
+		if ( !vertsLoaded &&
+			( !R_GetTraceVertexPosition( tri, tri->indexes[i+0], p0 )
 			|| !R_GetTraceVertexPosition( tri, tri->indexes[i+1], p1 )
-			|| !R_GetTraceVertexPosition( tri, tri->indexes[i+2], p2 ) ) {
+			|| !R_GetTraceVertexPosition( tri, tri->indexes[i+2], p2 ) ) ) {
 			continue;
 		}
 

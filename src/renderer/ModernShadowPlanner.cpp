@@ -2034,30 +2034,47 @@ void R_ModernShadowPlanner_PrepareFrame( const idScenePacketFrame &packetFrame, 
 }
 
 void R_ModernShadowPlanner_PrepareReceiverMaps( const viewDef_t *viewDef ) {
-	int pointFaces = 0, projectedTiles = 0, pointSize = 128, projectedSize = 128;
-	const auto belongsToView = [viewDef]( const viewLight_t *light ) {
-		if ( viewDef == NULL ) { return false; }
-		for ( const viewLight_t *cursor = viewDef->viewLights; cursor != NULL; cursor = cursor->next ) {
-			if ( cursor == light ) { return true; }
-		}
-		return false;
-	};
-	for ( int i = 0; i < rg_modernShadowPlannerDescriptors.Num(); ++i ) {
-		modernShadowLightDescriptor_t &d = rg_modernShadowPlannerDescriptors[i];
-		if ( d.policy != MODERN_SHADOW_POLICY_MAPPED && d.policy != MODERN_SHADOW_POLICY_CACHE_REUSE ) { continue; }
-		// One binding must never mix old cache cells with current-frame cells.
-		d.arb2PointCubeReady = d.arb2AtlasSlotReady = d.currentFrameMapReady = false;
-		if ( !belongsToView( d.viewLight ) ) { continue; }
-		if ( d.pointLight ) { pointFaces += 6; pointSize = Max( pointSize, d.resolution ); }
-		else { projectedTiles += d.cascadeCount; projectedSize = Max( projectedSize, d.resolution ); }
+	if ( viewDef == NULL ) {
+		return;
 	}
-	if ( !RB_ModernShadowMapsBegin( viewDef, pointSize, pointFaces, projectedSize, projectedTiles ) ) { return; }
-	for ( int i = 0; i < rg_modernShadowPlannerDescriptors.Num(); ++i ) {
-		modernShadowLightDescriptor_t &d = rg_modernShadowPlannerDescriptors[i];
-		if ( ( d.policy != MODERN_SHADOW_POLICY_MAPPED && d.policy != MODERN_SHADOW_POLICY_CACHE_REUSE )
-				|| !belongsToView( d.viewLight ) || !d.modernReceiverSamplingReady
+	int pointFaces = 0, projectedTiles = 0, pointSize = 128, projectedSize = 128;
+	idList<modernShadowLightDescriptor_t *> viewDescriptors;
+	for ( const viewLight_t *cursor = viewDef->viewLights; cursor != NULL; cursor = cursor->next ) {
+		const int key = R_ModernShadowPlanner_DescriptorKey( cursor );
+		for ( int i = rg_modernShadowPlannerDescriptorHash.First( key ); i != -1;
+				i = rg_modernShadowPlannerDescriptorHash.Next( i ) ) {
+			if ( i >= rg_modernShadowPlannerDescriptors.Num() ) {
+				continue;
+			}
+			modernShadowLightDescriptor_t &d = rg_modernShadowPlannerDescriptors[i];
+			if ( d.viewLight != cursor ) {
+				continue;
+			}
+			if ( d.policy != MODERN_SHADOW_POLICY_MAPPED && d.policy != MODERN_SHADOW_POLICY_CACHE_REUSE ) {
+				continue;
+			}
+			// One binding must never mix old cache cells with current-frame cells.
+			d.arb2PointCubeReady = d.arb2AtlasSlotReady = d.currentFrameMapReady = false;
+			viewDescriptors.Append( &d );
+			if ( d.pointLight ) {
+				pointFaces += 6;
+				pointSize = Max( pointSize, d.resolution );
+			} else {
+				projectedTiles += d.cascadeCount;
+				projectedSize = Max( projectedSize, d.resolution );
+			}
+		}
+	}
+	if ( !RB_ModernShadowMapsBegin( viewDef, pointSize, pointFaces, projectedSize, projectedTiles ) ) {
+		return;
+	}
+	for ( int i = 0; i < viewDescriptors.Num(); ++i ) {
+		modernShadowLightDescriptor_t &d = *viewDescriptors[i];
+		if ( !d.modernReceiverSamplingReady
 				|| !R_ModernShadowPlanner_Arb2SingleResourceComplete( d.viewLight )
-				|| d.translucentCasterCount != 0 ) { continue; }
+				|| d.translucentCasterCount != 0 ) {
+			continue;
+		}
 		RB_ModernShadowMapRender( viewDef, d );
 	}
 }
@@ -3215,7 +3232,8 @@ bool RendererShadowProjectedDiagnostic_RunSelfTest( void ) {
 
 	struct rendererShadowProjectedDiagnosticStateReset_t {
 		~rendererShadowProjectedDiagnosticStateReset_t() {
-			idScenePacketFrame emptyFrame;
+			const std::unique_ptr<idScenePacketFrame> emptyFrameStorage( new idScenePacketFrame );
+			idScenePacketFrame &emptyFrame = *emptyFrameStorage;
 			emptyFrame.Clear();
 			R_ModernShadowPlanner_PrepareFrame( emptyFrame, false );
 			R_ModernShadowPlanner_ResetFairnessHistory();
@@ -3378,7 +3396,9 @@ bool RendererShadowProjectedDiagnostic_RunSelfTest( void ) {
 	view.scissor.y2 = 719;
 	view.viewLights = &light;
 
-	idScenePacketFrame packetFrame;
+	const std::unique_ptr<idScenePacketFrame> packetFrameStorage( new idScenePacketFrame );
+
+	idScenePacketFrame &packetFrame = *packetFrameStorage;
 	packetFrame.Clear();
 	if ( !packetFrame.AddScene( &view, true ) ) {
 		common->Printf( "RendererShadowProjectedDiagnostic self-test failed: could not add diagnostic scene\n" );

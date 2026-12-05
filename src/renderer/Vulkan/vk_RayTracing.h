@@ -179,6 +179,7 @@ VkPipeline			VK_RayTracing_ShadowInteractionPipeline( bool transparent );
 VkDescriptorSet		VK_RayTracing_SceneDescriptorSet( int slot );
 int					VK_RayTracing_AllocShadowDrawBlock( const struct viewDef_s *viewDef,
 						const struct viewLight_s *vLight, const struct drawSurf_s *surf, bool localReceiver );
+void				VK_RayTracing_FlushShadowDrawRing( void );
 
 // RT-03 Hybrid RTAO + RTR pass & RT-04/05 Path Traced pass
 bool	VK_RayTracing_RunHybridEffects( const struct viewDef_s *viewDef );

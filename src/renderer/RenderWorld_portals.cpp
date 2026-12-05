@@ -355,6 +355,11 @@ void idRenderWorldLocal::FloodViewThroughArea_r( const idVec3 origin, int areaNu
 			continue;
 		}
 
+		// see if it is fogged out or past distance cull before copying/clipping winding
+		if ( ( r_portalsDistanceCull.GetBool() && d > p->cullFar ) || PortalIsFoggedOut( p ) ) {
+			continue;
+		}
+
 		// clip the portal winding to all of the planes
 		w = *p->w;
 		for ( j = 0; j < ps->numPortalPlanes; j++ ) {
@@ -364,11 +369,6 @@ void idRenderWorldLocal::FloodViewThroughArea_r( const idVec3 origin, int areaNu
 		}
 		if ( !w.GetNumPoints() ) {
 			continue;	// portal not visible
-		}
-
-		// see if it is fogged out
-		if ( PortalIsFoggedOut( p ) || ( r_portalsDistanceCull.GetBool() && d > p->cullFar ) ) {
-			continue;
 		}
 
 		// go through this portal
@@ -381,6 +381,9 @@ void idRenderWorldLocal::FloodViewThroughArea_r( const idVec3 origin, int areaNu
 		
 		// slop might have spread it a pixel outside, so trim it back
 		newStack.rect.Intersect( ps->rect );
+		if ( newStack.rect.IsEmpty() ) {
+			continue;
+		}
 
 		// generate a set of clipping planes that will further restrict
 		// the visible view beyond just the scissor rect
@@ -833,39 +836,53 @@ void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps
 
 	area = &portalAreas[ areaNum ];
 
+	const int singleEntity = r_singleEntity.GetInteger();
+	const bool hasSkipEntityList = ( r_skipEntity.GetString()[0] != '\0' );
+	const bool hasOnlyEntityList = ( r_onlyEntities.GetString()[0] != '\0' );
+	const bool skipEntities = r_skipEntities.GetBool();
+	const bool skipSuppress = r_skipSuppress.GetBool();
+	const int viewID = tr.viewDef->renderView.viewID;
+
 	for ( ref = area->entityRefs.areaNext ; ref != &area->entityRefs ; ref = ref->areaNext ) {
 		entity = ref->entity;
 
+		// If this entity is already visible in this view and its scissor rect
+		// already encloses this portal's rect, culling and unioning are a no-op.
+		if ( entity->viewCount == tr.viewCount && entity->viewEntity != NULL ) {
+			const idScreenRect &er = entity->viewEntity->scissorRect;
+			if ( er.x1 <= ps->rect.x1 && er.x2 >= ps->rect.x2 &&
+				 er.y1 <= ps->rect.y1 && er.y2 >= ps->rect.y2 ) {
+				continue;
+			}
+		}
+
 		// debug tool to allow viewing of only one entity at a time
-		if ( r_singleEntity.GetInteger() >= 0 && r_singleEntity.GetInteger() != entity->index ) {
+		if ( singleEntity >= 0 && singleEntity != entity->index ) {
 			continue;
 		}
-		if ( R_EntityIndexInList( r_skipEntity, entity->index ) ) {
+		if ( hasSkipEntityList && R_EntityIndexInList( r_skipEntity, entity->index ) ) {
 			continue;
 		}
-		if ( r_onlyEntities.GetString()[0] != '\0' && !R_EntityIndexInList( r_onlyEntities, entity->index ) ) {
+		if ( hasOnlyEntityList && !R_EntityIndexInList( r_onlyEntities, entity->index ) ) {
 			continue;
 		}
-		if ( r_skipEntities.GetBool() &&
+		if ( skipEntities &&
 			 ( entity->parms.hModel == NULL || !entity->parms.hModel->IsStaticWorldModel() ) ) {
 			continue;
 		}
 
-		// remove decals that are completely faded away
-		R_FreeEntityDefFadedDecals( entity, tr.viewDef->renderView.time );
-
-		if ( R_ShouldSuppressViewModelForLevelshot( tr.viewDef->renderView.viewID, entity->parms.allowSurfaceInViewID, entity->parms.weaponDepthHackInViewID ) ) {
+		if ( R_ShouldSuppressViewModelForLevelshot( viewID, entity->parms.allowSurfaceInViewID, entity->parms.weaponDepthHackInViewID ) ) {
 			continue;
 		}
 
 		// check for completely suppressing the model
-		if ( !r_skipSuppress.GetBool() ) {
+		if ( !skipSuppress ) {
 			if ( entity->parms.suppressSurfaceInViewID
-					&& entity->parms.suppressSurfaceInViewID == tr.viewDef->renderView.viewID ) {
+					&& entity->parms.suppressSurfaceInViewID == viewID ) {
 				continue;
 			}
 			if ( entity->parms.allowSurfaceInViewID 
-					&& entity->parms.allowSurfaceInViewID != tr.viewDef->renderView.viewID ) {
+					&& entity->parms.allowSurfaceInViewID != viewID ) {
 				continue;
 			}
 		}
@@ -875,6 +892,11 @@ void idRenderWorldLocal::AddAreaEntityRefs( int areaNum, const portalStack_t *ps
 			// we are culled out through this portal chain, but it might
 			// still be visible through others
 			continue;
+		}
+
+		// remove decals that are completely faded away once per view on first accept
+		if ( entity->viewCount != tr.viewCount ) {
+			R_FreeEntityDefFadedDecals( entity, tr.viewDef->renderView.time );
 		}
 
 		vEnt = R_SetEntityDefViewEntity( entity );
@@ -978,21 +1000,35 @@ void idRenderWorldLocal::AddAreaLightRefs( int areaNum, const portalStack_t *ps 
 
 	area = &portalAreas[ areaNum ];
 
+	const int singleLight = r_singleLight.GetInteger();
+	const float lightDetailLevel = r_lightDetailLevel.GetFloat();
+	const bool cullClosedDoorLights = ( r_useLightCulling.GetInteger() >= 3 );
+
 	for ( lref = area->lightRefs.areaNext ; lref != &area->lightRefs ; lref = lref->areaNext ) {
 		light = lref->light;
 
+		// Skip expensive 6-winding portal culling if this light is already
+		// accepted for this view and its scissor already encloses ps->rect.
+		if ( light->viewCount == tr.viewCount && light->viewLight != NULL ) {
+			const idScreenRect &lr = light->viewLight->scissorRect;
+			if ( lr.x1 <= ps->rect.x1 && lr.x2 >= ps->rect.x2 &&
+				 lr.y1 <= ps->rect.y1 && lr.y2 >= ps->rect.y2 ) {
+				continue;
+			}
+		}
+
 		// debug tool to allow viewing of only one light at a time
-		if ( r_singleLight.GetInteger() >= 0 && r_singleLight.GetInteger() != light->index ) {
+		if ( singleLight >= 0 && singleLight != light->index ) {
 			continue;
 		}
 
-		if ( light->parms.detailLevel < r_lightDetailLevel.GetFloat() ) {
+		if ( light->parms.detailLevel < lightDetailLevel ) {
 			continue;
 		}
 
 		// check for being closed off behind a door
 		// a light that doesn't cast shadows will still light even if it is behind a door
-		if ( r_useLightCulling.GetInteger() >= 3 &&
+		if ( cullClosedDoorLights &&
 				!light->parms.noShadows && light->lightShader->LightCastsShadows()
 					&& light->areaNum != -1 && !tr.viewDef->connectedAreas[ light->areaNum ] ) {
 			continue;
