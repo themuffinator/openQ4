@@ -54,7 +54,8 @@ public:
 		{
 			return 0;
 		}
-		return file->Read( buffer, (int)len );
+		const int readBytes = file->Read( buffer, (int)len );
+		return readBytes > 0 ? static_cast<size_t>( readBytes ) : 0;
 	}
 	uint32		GetChunkOffset( uint32 id );
 
@@ -107,7 +108,7 @@ public:
 		FORMAT_PCM			= 0x0001,
 		FORMAT_ADPCM		= 0x0002,
 		FORMAT_XMA2			= 0x0166,
-		FORMAT_EXTENSIBLE	= 0xFFFF,
+		FORMAT_EXTENSIBLE	= 0xFFFE,
 	};
 
 #pragma pack( push, 1 )

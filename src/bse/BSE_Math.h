@@ -46,6 +46,9 @@ ID_INLINE byte BSE_RoundToByte( float x ) {
 // idBounds::Clear followed by AddPoint for every vertex, to the same bits.
 ID_INLINE void BSE_BoundDrawVerts( const idDrawVert *verts, int numVerts, idBounds &bounds ) {
 	bounds.Clear();
+	if ( !verts || numVerts <= 0 ) {
+		return;
+	}
 	// xyz is followed by the colour bytes inside the vertex
 	openq4::bse::BoundPositions( verts->xyz.ToFloatPtr(), sizeof( idDrawVert ), numVerts, bounds[0].ToFloatPtr(), bounds[1].ToFloatPtr() );
 }

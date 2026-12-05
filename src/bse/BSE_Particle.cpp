@@ -24,7 +24,9 @@ struct SElecWork {
 	idVec3 length;
 	idVec3 forward;
 	idVec3 viewPos;
+	idVec3 sideOffset;
 	idVec4 tint;
+	dword packedColor;
 	float size;
 	float alpha;
 	float step;
@@ -64,10 +66,7 @@ ID_INLINE void UnpackColor(dword rgba, byte out[4]) {
 	out[3] = static_cast<byte>((rgba >> 24) & 0xFF);
 }
 
-ID_INLINE void SetDrawVert(idDrawVert& vert, const idVec3& xyz, float s, float t, dword rgba, const idVec3* normal = NULL) {
-	byte color[4];
-	UnpackColor(rgba, color);
-
+ID_INLINE void SetDrawVertUnpacked(idDrawVert& vert, const idVec3& xyz, float s, float t, const byte color[4], const idVec3* normal = NULL) {
 	// every member idDrawVert::Clear would zero is assigned here
 	vert.xyz = xyz;
 	vert.st[0] = s;
@@ -79,6 +78,16 @@ ID_INLINE void SetDrawVert(idDrawVert& vert, const idVec3& xyz, float s, float t
 	vert.color[1] = color[1];
 	vert.color[2] = color[2];
 	vert.color[3] = color[3];
+	vert.color2[0] = 0;
+	vert.color2[1] = 0;
+	vert.color2[2] = 0;
+	vert.color2[3] = 0;
+}
+
+ID_INLINE void SetDrawVert(idDrawVert& vert, const idVec3& xyz, float s, float t, dword rgba, const idVec3* normal = NULL) {
+	byte color[4];
+	UnpackColor(rgba, color);
+	SetDrawVertUnpacked(vert, xyz, s, t, color, normal);
 }
 
 ID_INLINE bool HasTriCapacity(const srfTriangles_t* tri, int addVerts, int addIndexes) {
@@ -88,23 +97,25 @@ ID_INLINE bool HasTriCapacity(const srfTriangles_t* tri, int addVerts, int addIn
 	if (tri->numVerts < 0 || tri->numIndexes < 0) {
 		return false;
 	}
-	if (tri->numAllocedVerts > 0 &&
-		(tri->numVerts > tri->numAllocedVerts || addVerts > tri->numAllocedVerts - tri->numVerts)) {
+	if (addVerts > 0 &&
+		(!tri->verts || tri->numAllocedVerts <= 0 || tri->numVerts > tri->numAllocedVerts || addVerts > tri->numAllocedVerts - tri->numVerts)) {
 		return false;
 	}
-	if (tri->numAllocedIndices > 0 &&
-		(tri->numIndexes > tri->numAllocedIndices || addIndexes > tri->numAllocedIndices - tri->numIndexes)) {
+	if (addIndexes > 0 &&
+		(!tri->indexes || tri->numAllocedIndices <= 0 || tri->numIndexes > tri->numAllocedIndices || addIndexes > tri->numAllocedIndices - tri->numIndexes)) {
 		return false;
 	}
 	return true;
 }
 
 ID_INLINE void AppendQuad(srfTriangles_t* tri, const idVec3& p0, const idVec3& p1, const idVec3& p2, const idVec3& p3, dword rgba, const idVec3* normal = NULL) {
+	byte color[4];
+	UnpackColor(rgba, color);
 	const int base = tri->numVerts;
-	SetDrawVert(tri->verts[base + 0], p0, 0.0f, 0.0f, rgba, normal);
-	SetDrawVert(tri->verts[base + 1], p1, 1.0f, 0.0f, rgba, normal);
-	SetDrawVert(tri->verts[base + 2], p2, 1.0f, 1.0f, rgba, normal);
-	SetDrawVert(tri->verts[base + 3], p3, 0.0f, 1.0f, rgba, normal);
+	SetDrawVertUnpacked(tri->verts[base + 0], p0, 0.0f, 0.0f, color, normal);
+	SetDrawVertUnpacked(tri->verts[base + 1], p1, 1.0f, 0.0f, color, normal);
+	SetDrawVertUnpacked(tri->verts[base + 2], p2, 1.0f, 1.0f, color, normal);
+	SetDrawVertUnpacked(tri->verts[base + 3], p3, 0.0f, 1.0f, color, normal);
 
 	const int indexBase = tri->numIndexes;
 	tri->indexes[indexBase + 0] = base + 0;
@@ -416,16 +427,24 @@ void rvParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birthTime,
 
 	// Acceleration is authored relative to the direction of travel and friction relative to
 	// the direction of acceleration; a zero vector keeps the previous frame.
-	if (mVelocity.LengthSqr() != 0.0f) {
-		normal = mVelocity;
-		normal.Normalize();
+	const bool hasAccel = (mAcceleration.x != 0.0f || mAcceleration.y != 0.0f || mAcceleration.z != 0.0f);
+	const bool hasFriction = (mFriction.x != 0.0f || mFriction.y != 0.0f || mFriction.z != 0.0f);
+	if (hasAccel || hasFriction) {
+		if (mVelocity.x != 0.0f || mVelocity.y != 0.0f || mVelocity.z != 0.0f) {
+			normal = mVelocity;
+			normal.Normalize();
+		}
+		if (hasAccel) {
+			mAcceleration = normal.ToMat3() * mAcceleration;
+			if (hasFriction && (mAcceleration.x != 0.0f || mAcceleration.y != 0.0f || mAcceleration.z != 0.0f)) {
+				normal = mAcceleration;
+				normal.Normalize();
+			}
+		}
+		if (hasFriction) {
+			mFriction = normal.ToMat3() * mFriction;
+		}
 	}
-	mAcceleration = normal.ToMat3() * mAcceleration;
-	if (mAcceleration.LengthSqr() != 0.0f) {
-		normal = mAcceleration;
-		normal.Normalize();
-	}
-	mFriction = normal.ToMat3() * mFriction;
 
 	// Unlocked particles keep the spawn-time effect frame, placed where the effect was
 	// at the birth time within the frame.
@@ -522,12 +541,16 @@ void rvParticle::FinishSpawn(rvBSE* effect, rvSegment* segment, float birthTime,
 	SetModel(pt->GetModel());
 	SetupElectricity(pt);
 
-	const float attenuation = effect->GetAttenuation(st);
-	if (pt->mpSpawnFade) {
-		AttenuateFade(attenuation, *pt->mpSpawnFade);
-	}
-	if (pt->mpSpawnSize) {
-		AttenuateSize(attenuation, *pt->mpSpawnSize);
+	const bool attenFade = (pt->mpSpawnFade != NULL) && ((pt->mpSpawnFade->GetFlags() & (PPFLAG_ATTENUATE | PPFLAG_INV_ATTENUATE)) != 0);
+	const bool attenSize = (pt->mpSpawnSize != NULL) && ((pt->mpSpawnSize->GetFlags() & (PPFLAG_ATTENUATE | PPFLAG_INV_ATTENUATE)) != 0);
+	if (attenFade || attenSize) {
+		const float attenuation = effect->GetAttenuation(st);
+		if (attenFade) {
+			AttenuateFade(attenuation, *pt->mpSpawnFade);
+		}
+		if (attenSize) {
+			AttenuateSize(attenuation, *pt->mpSpawnSize);
+		}
 	}
 	const float gravityScale = pt->GetGravity();
 	if (gravityScale != 0.0f) {
@@ -669,7 +692,7 @@ void rvParticle::EvaluateVelocity(const rvBSE* effect, idVec3& velocity, float t
 	}
 
 	velocity = mVelocity + mAcceleration * t;
-	if (mFriction.LengthSqr() != 0.0f) {
+	if (mFriction.x != 0.0f || mFriction.y != 0.0f || mFriction.z != 0.0f) {
 		const float duration = Max(BSE_TIME_EPSILON, GetDuration());
 		velocity += mFriction * (0.5f * t * t * (1.0f + idMath::Exp((duration - t) / duration) * (1.0f - t * (1.0f / 3.0f))));
 	}
@@ -698,7 +721,7 @@ void rvParticle::EvaluatePosition(const rvBSE* effect, rvParticleTemplate* pt, i
 		// pulls back once half t squared passes the duration.
 		const float halfT2 = 0.5f * t * t;
 		pos += mAcceleration * halfT2;
-		if (mFriction.LengthSqr() != 0.0f) {
+		if (mFriction.x != 0.0f || mFriction.y != 0.0f || mFriction.z != 0.0f) {
 			const float duration = Max(BSE_TIME_EPSILON, GetDuration());
 			pos += mFriction * ((idMath::Exp((duration - halfT2) / duration) - 1.0f) * halfT2 * halfT2 * (1.0f / 3.0f));
 		}
@@ -706,8 +729,15 @@ void rvParticle::EvaluatePosition(const rvBSE* effect, rvParticleTemplate* pt, i
 
 	// Unlocked particles, resting ones included, stay in the effect frame they were born in.
 	if (effect && !GetLocked()) {
-		const idVec3 worldOffset = (mInitAxis * pos) + (mInitEffectPos - effect->GetCurrentOrigin());
-		pos = effect->GetCurrentAxisTransposed() * worldOffset;
+		if (!effect->HasAxisRotated()) {
+			if (effect->HasOriginMoved()) {
+				pos += effect->GetCurrentAxisTransposed() * (mInitEffectPos - effect->GetCurrentOrigin());
+			}
+		}
+		else {
+			const idVec3 worldOffset = (mInitAxis * pos) + (mInitEffectPos - effect->GetCurrentOrigin());
+			pos = effect->GetCurrentAxisTransposed() * worldOffset;
+		}
 	}
 
 	mPosition = pos;
@@ -786,16 +816,21 @@ void rvParticle::Bounce(rvBSE* effect, rvParticleTemplate* pt, idVec3 endPos, id
 		return;
 	}
 
+	const bool locked = GetLocked();
+	const idMat3& frameAxis = locked ? effect->GetCurrentAxis() : mInitAxis;
+	const idMat3 frameAxisT = locked ? effect->GetCurrentAxisTransposed() : mInitAxis.Transpose();
+	const idVec3& frameOrigin = locked ? effect->GetCurrentOrigin() : mInitEffectPos;
+
 	idVec3 velocity;
 	EvaluateVelocity(effect, velocity, time);
-	velocity = effect->GetCurrentAxis() * velocity;
+	velocity = frameAxis * velocity;
 	velocity -= normal * (2.0f * (velocity * normal));
 	velocity *= pt->mBounce;
 
-	// Motion restarts from the impact point, stored in the current effect frame whether
-	// or not the particle is locked.
-	mVelocity = effect->GetCurrentAxisTransposed() * velocity;
-	mInitPos = effect->GetCurrentAxisTransposed() * (endPos - effect->GetCurrentOrigin());
+	// Motion restarts from the impact point in the particle's motion frame so unlocked
+	// particles stay consistent with mInitEffectPos/mInitAxis/mAcceleration.
+	mVelocity = frameAxisT * velocity;
+	mInitPos = frameAxisT * (endPos - frameOrigin);
 	mMotionStartTime = time;
 
 	// A slow bounce off a floor-like surface (normal against gravity) comes to rest.
@@ -833,7 +868,7 @@ void rvParticle::CheckTimeoutEffect(rvBSE* effect, rvSegmentTemplate* st, float 
 	}
 
 	const idVec3 worldPos = effect->GetCurrentOrigin() + effect->GetCurrentAxis() * position;
-	const idVec3 worldDir = effect->GetCurrentAxis() * velocity;
+	const idVec3 worldDir = (GetLocked() ? effect->GetCurrentAxis() : mInitAxis) * velocity;
 	game->PlayEffect(
 		timeoutEffect,
 		worldPos,
@@ -895,18 +930,19 @@ void rvParticle::EmitSmokeParticles(rvBSE* effect, rvSegment* child, rvParticleT
 	}
 
 	const float interval = child->AttenuateInterval(effect, childTemplate);
-	if (interval <= BSE_TIME_EPSILON) {
+	if (!(interval > 0.0f)) {
 		return;
 	}
-	const float timeEnd = time + 0.016000001f;
+	const float timeEnd = Min(time + BSE_FUTURE, mEndTime);
 	if (mLastTrailTime < mStartTime) {
 		const float skip = ceilf((mStartTime - mLastTrailTime) / interval) * interval;
 		mLastTrailTime += skip;
 	}
+	const idVec3 savedPosition = mPosition;
 	int emitted = 0;
 	const int maxEmitPerStep = 256;
 	while (mLastTrailTime < timeEnd && emitted < maxEmitPerStep) {
-		if (mLastTrailTime >= mStartTime && mLastTrailTime < mEndTime) {
+		if (mLastTrailTime >= mStartTime) {
 			// Trail history is timed from the particle's birth, even after a bounce has
 			// restarted its motion.
 			const float sampleTime = mMotionStartTime + (mLastTrailTime - mStartTime);
@@ -927,6 +963,7 @@ void rvParticle::EmitSmokeParticles(rvBSE* effect, rvSegment* child, rvParticleT
 
 		mLastTrailTime += interval;
 	}
+	mPosition = savedPosition;
 }
 
 // ---------------------------------------------------------------------------
@@ -945,19 +982,16 @@ dword rvParticle::HandleTint(const rvBSE* effect, idVec4& colour, float alpha) {
 		outAlpha));
 }
 
-void rvParticle::RenderQuadTrail(const rvBSE* effect, srfTriangles_t* tri, idVec3 offset, float fraction, idVec4& colour, idVec3& pos, bool first) {
-	if (!tri) {
-		return;
+bool rvParticle::RenderQuadTrail(const rvBSE* effect, srfTriangles_t* tri, idVec3 offset, float fraction, idVec4& colour, idVec3& pos, bool first) {
+	if (!HasTriCapacity(tri, 2, first ? 0 : 6)) {
+		return false;
 	}
-	if (tri->numAllocedVerts > 0 && tri->numVerts + 2 > tri->numAllocedVerts) {
-		return;
-	}
-	if (!first && tri->numAllocedIndices > 0 && tri->numIndexes + 6 > tri->numAllocedIndices) {
-		return;
+	const int base = tri->numVerts;
+	if (!first && base < 2) {
+		return false;
 	}
 
 	const dword rgba = HandleTint(effect, colour, 1.0f);
-	const int base = tri->numVerts;
 	SetDrawVert(tri->verts[base + 0], pos + offset, 0.0f, fraction, rgba);
 	SetDrawVert(tri->verts[base + 1], pos - offset, 1.0f, fraction, rgba);
 
@@ -973,6 +1007,7 @@ void rvParticle::RenderQuadTrail(const rvBSE* effect, srfTriangles_t* tri, idVec
 	}
 
 	tri->numVerts += 2;
+	return true;
 }
 
 void rvParticle::RenderMotion(rvBSE* effect, rvParticleTemplate* pt, srfTriangles_t* tri, const renderEffect_s* owner, float time) {
@@ -1020,20 +1055,27 @@ void rvParticle::RenderMotionLocal(rvBSE* effect, rvParticleTemplate* pt, srfTri
 	}
 	const idVec3 halfWidth = motionDir * (width * 0.5f);
 
+	const float invTrailCount = 1.0f / static_cast<float>(mTrailCount);
+	bool renderedAll = true;
 	for (int segment = 0; segment < mTrailCount; ++segment) {
-		const float t = static_cast<float>(segment) / static_cast<float>(mTrailCount);
+		const float t = static_cast<float>(segment) * invTrailCount;
 		idVec4 segmentColor = color;
 		segmentColor.w *= (1.0f - t);
-		RenderQuadTrail(effect, tri, halfWidth, t, segmentColor, position, segment == 0);
+		if (!RenderQuadTrail(effect, tri, halfWidth, t, segmentColor, position, segment == 0)) {
+			renderedAll = false;
+			break;
+		}
 
-		const float nextT = static_cast<float>(segment + 1) / static_cast<float>(mTrailCount);
+		const float nextT = static_cast<float>(segment + 1) * invTrailCount;
 		const float sampleTime = time - nextT * delta;
 		EvaluatePosition(effect, pt, position, sampleTime);
 	}
 
-	idVec4 endColor = color;
-	endColor.w = 0.0f;
-	RenderQuadTrail(effect, tri, halfWidth, 1.0f, endColor, position, false);
+	if (renderedAll) {
+		idVec4 endColor = color;
+		endColor.w = 0.0f;
+		RenderQuadTrail(effect, tri, halfWidth, 1.0f, endColor, position, false);
+	}
 	mPosition = headPosition;
 }
 
@@ -1175,15 +1217,15 @@ bool rvLineParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const i
 
 	idVec3 length(0.0f, 0.0f, 1.0f);
 	pt->mpLengthEnvelope->Evaluate(mLengthEnv, evalTime, mOneOverDuration, length.ToFloatPtr());
-	if (!GetLocked()) {
-		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
-	}
 	if (GetGeneratedLine()) {
 		// The length is laid along the direction of travel; without motion it collapses.
 		idVec3 velocity;
 		EvaluateVelocity(effect, velocity, time);
 		velocity.Normalize();
 		length = velocity * length.Length();
+	}
+	if (!GetLocked() && effect->HasAxisRotated()) {
+		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
 	}
 
 	if (!HasTriCapacity(tri, 4, 6)) {
@@ -1356,20 +1398,21 @@ bool rvModelParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, const 
 	idMat3 rotationMat;
 	BSE_AnglesToMat3(rotation[0], rotation[1], rotation[2], rotationMat, bse_fastTrig.GetBool());
 	idMat3 transform = rotationMat;
-	if (!GetLocked()) {
+	if (!GetLocked() && effect->HasAxisRotated()) {
 		const idMat3 initToCurrent = BuildInitToCurrentAxis(effect, mInitAxis);
 		transform = transform * initToCurrent;
+	}
+	for (int c = 0; c < 3; ++c) {
+		transform[c][0] *= size[0];
+		transform[c][1] *= size[1];
+		transform[c][2] *= size[2];
 	}
 
 	for (int i = 0; i < src->numVerts; ++i) {
 		idDrawVert& dst = tri->verts[baseVert + i];
 		dst = src->verts[i];
 
-		idVec3 p = transform * src->verts[i].xyz;
-		p.x *= size[0];
-		p.y *= size[1];
-		p.z *= size[2];
-		dst.xyz = position + p;
+		dst.xyz = position + (transform * src->verts[i].xyz);
 
 		// Retail rvModelParticle::Render (0x101c8d90) transforms only xyz and
 		// keeps the model's normal and tangents as copied above.
@@ -1451,7 +1494,7 @@ void rvElectricityParticle::RenderBranch(const rvBSE* effect, struct SElecWork* 
 		accumulatedOffset += left * rvRandom::flrand(-mJitterSize.y, mJitterSize.y);
 		accumulatedOffset += down * rvRandom::flrand(-mJitterSize.z, mJitterSize.z);
 
-		const float noise = resolvedJitterTable ? resolvedJitterTable->TableLookup(fraction) : 0.0f;
+		const float noise = resolvedJitterTable ? resolvedJitterTable->TableLookupInline(fraction) : 0.0f;
 		current = start + (end - start) * fraction + accumulatedOffset * noise;
 
 		work->fraction = fraction - work->step;
@@ -1504,24 +1547,16 @@ bool rvElectricityParticle::RenderLineSegment(const rvBSE* effect, struct SElecW
 		return false;
 	}
 
-	idVec3 offset = work->length.Cross(work->viewPos);
-	const float len2 = offset.LengthSqr();
-	if (len2 != 0.0f) {
-		offset *= idMath::InvSqrt(len2);
-	}
-	offset *= work->size;
-
-	const dword color = HandleTint(effect, work->tint, work->alpha);
 	const float s = startFraction * work->step + work->fraction;
 	const int baseVert = work->tri->numVerts;
-	SetDrawVert(work->tri->verts[baseVert + 0], start + offset, s, 0.0f, color);
-	SetDrawVert(work->tri->verts[baseVert + 1], start - offset, s, 1.0f, color);
+	SetDrawVert(work->tri->verts[baseVert + 0], start + work->sideOffset, s, 0.0f, work->packedColor);
+	SetDrawVert(work->tri->verts[baseVert + 1], start - work->sideOffset, s, 1.0f, work->packedColor);
 	work->tri->numVerts += 2;
 	return true;
 }
 
 void rvElectricityParticle::ApplyShape(const rvBSE* effect, struct SElecWork* work, idVec3 start, idVec3 end, int count, float startFraction, float endFraction) {
-	if (!effect || !work) {
+	if (!effect || !work || !HasTriCapacity(work->tri, 2, 0)) {
 		return;
 	}
 
@@ -1592,10 +1627,6 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 	idVec3 position;
 	EvaluatePosition(effect, pt, position, time);
 
-	if (!GetLocked()) {
-		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
-	}
-
 	if (GetGeneratedLine()) {
 		const float generatedLength = length.LengthFast();
 		idVec3 velocity;
@@ -1607,6 +1638,10 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 			velocity.Zero();
 		}
 		length = velocity * generatedLength;
+	}
+
+	if (!GetLocked() && effect->HasAxisRotated()) {
+		length = effect->GetCurrentAxisTransposed() * (mInitAxis * length);
 	}
 
 	const float mainLength = length.LengthFast();
@@ -1637,6 +1672,13 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 	work.length = length;
 	work.forward = length;
 	work.viewPos = view[0];
+	idVec3 sideOffset = work.length.Cross(work.viewPos);
+	const float sideLen2 = sideOffset.LengthSqr();
+	if (sideLen2 != 0.0f) {
+		sideOffset *= idMath::InvSqrt(sideLen2);
+	}
+	work.sideOffset = sideOffset * work.size;
+	work.packedColor = HandleTint(effect, work.tint, work.alpha);
 	work.step = mTextureScale / static_cast<float>(boltCount);
 	if (work.step <= BSE_TIME_EPSILON) {
 		work.step = 1.0f / static_cast<float>(boltCount);
@@ -1665,6 +1707,9 @@ bool rvElectricityParticle::Render(const rvBSE* effect, rvParticleTemplate* pt, 
 	}
 
 	for (int i = 0; i < forks; ++i) {
+		if (!HasTriCapacity(work.tri, 2, 0)) {
+			break;
+		}
 		const idVec3 mid = (forkBases[i] + endPos) * 0.5f;
 		const idVec3 forkEnd(
 			mid.x + rvRandom::flrand(mForkSizeMins.x, mForkSizeMaxs.x),
@@ -1720,6 +1765,22 @@ void rvElectricityParticle::SetupElectricity(rvParticleTemplate* pt) {
 // (com_machineSpec 3), 0 never, 1 always. Retail authored nearly all of them
 // without "shadows". Other effects keep the authored flag. The game module
 // registers the cvar; with no game loaded there is none, and the flag stands.
+static bool BSE_PrefixMatchPath(const char* name, const char* prefix) {
+	while (*prefix) {
+		char a = *name++;
+		if (a == '\0') {
+			return false;
+		}
+		if (a == '\\') {
+			a = '/';
+		}
+		if (idStr::ToLower(a) != *prefix++) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static bool BSE_CombatLightCastsShadows(rvBSE* effect) {
 	if (!effect || !cvarSystem) {
 		return false;
@@ -1728,23 +1789,33 @@ static bool BSE_CombatLightCastsShadows(rvBSE* effect) {
 	if (!declName || !*declName) {
 		return false;
 	}
-	idStr name(declName);
-	name.BackSlashesToSlashes();
-	if (name.Icmpn("effects/weapons/", 16) && name.Icmpn("effects/monsters/", 17) &&
-		name.Icmpn("effects/vehicles/", 17)) {
+	if (!BSE_PrefixMatchPath(declName, "effects/weapons/") &&
+		!BSE_PrefixMatchPath(declName, "effects/monsters/") &&
+		!BSE_PrefixMatchPath(declName, "effects/vehicles/")) {
 		return false;
 	}
-	const idCVar* mode = cvarSystem->Find("g_dynamicLightShadows");
-	if (!mode) {
+	static idCVar* dynamicLightShadows = NULL;
+	static idCVar* machineSpec = NULL;
+	if (!dynamicLightShadows) {
+		dynamicLightShadows = cvarSystem->Find("g_dynamicLightShadows");
+	}
+	if (!dynamicLightShadows) {
 		return false;
 	}
-	if (mode->GetInteger() < 0) {
-		return cvarSystem->GetCVarInteger("com_machineSpec") >= 3;
+	const int mode = dynamicLightShadows->GetInteger();
+	if (mode < 0) {
+		if (!machineSpec) {
+			machineSpec = cvarSystem->Find("com_machineSpec");
+		}
+		return machineSpec != NULL && machineSpec->GetInteger() >= 3;
 	}
-	return mode->GetInteger() != 0;
+	return mode != 0;
 }
 
 bool rvLightParticle::InitLight(rvBSE* effect, rvSegmentTemplate* st, float time) {
+	if (mLightDefHandle != -1) {
+		Destroy();
+	}
 	idRenderWorld* renderWorld = effect ? effect->GetRenderWorld() : NULL;
 	if (!renderWorld && session) {
 		renderWorld = session->rw;

@@ -19,125 +19,67 @@
 #include "../sound/sound.h"
 //#include "../renderer/RenderCommon.h"
 
+static bool BSE_IsOrthonormalAxis(const idMat3& a) {
+	return idMath::Fabs(a[0].LengthSqr() - 1.0f) < 1e-4f
+		&& idMath::Fabs(a[1].LengthSqr() - 1.0f) < 1e-4f
+		&& idMath::Fabs(a[2].LengthSqr() - 1.0f) < 1e-4f
+		&& idMath::Fabs(a[0] * a[1]) < 1e-4f
+		&& idMath::Fabs(a[0] * a[2]) < 1e-4f
+		&& idMath::Fabs(a[1] * a[2]) < 1e-4f;
+}
+
 void rvBSE::Init(const rvDeclEffect* declEffect, renderEffect_s* parms, float time)
 {
-	int v6; // esi
-	float* v7; // ecx
-	float* v8; // eax
-	double v9; // st3
-	double v10; // st5
-	//float v15; // [esp+18h] [ebp-30h]
-	//float v16; // [esp+1Ch] [ebp-2Ch]
-	//float v17; // [esp+20h] [ebp-28h]
-	//float v18; // [esp+24h] [ebp-24h]
-	//float v19; // [esp+28h] [ebp-20h]
-	//float v20; // [esp+2Ch] [ebp-1Ch]
-	//float v21; // [esp+30h] [ebp-18h] BYREF
-	//float v22[5]; // [esp+34h] [ebp-14h] BYREF
-	float parmsa; // [esp+50h] [ebp+8h]
+	mStartTime = parms->startTime;
+	mDeclEffect = declEffect;
+	mLastTime = time;
+	mFlags = 0;
+	mDuration = 0.0f;
+	mAttenuation = 1.0f;
+	mCost = 0.0f;
+	mMaterialColor.Set(1.0f, 1.0f, 1.0f);
+	mValidFrames = 0;
+	mViewOrg.Zero();
+	mViewAxis.Identity();
+	mOriginDistanceToCamera = 0.0f;
+	mShortestDistanceToCamera = 0.0f;
+	mForcePush = false;
 
-	this->mStartTime = parms->startTime;
-	this->mDeclEffect = declEffect;
-	this->mLastTime = time;
-	this->mFlags = 0;
-	this->mDuration = 0.0;
-	this->mAttenuation = 1.0;
-	v6 = 2;
-	this->mCost = 0.0;
-	this->mFlags = parms->loop;
-	this->mCurrentLocalBounds[1].z = 0.0;
-	this->mCurrentLocalBounds[1].y = 0.0;
-	v7 = &this->mLastRenderBounds[0].z;
-	this->mCurrentLocalBounds[1].x = 0.0;
-	this->mCurrentLocalBounds[0].z = 0.0;
-	this->mCurrentLocalBounds[0].y = 0.0;
-	this->mCurrentLocalBounds[0].x = 0.0;
-	v8 = &this->mCurrentLocalBounds[0].z;
-	v9 = declEffect->mSize;
-	this->mCurrentLocalBounds[0].x = this->mCurrentLocalBounds[0].x - v9;
-	this->mCurrentLocalBounds[0].y = this->mCurrentLocalBounds[0].y - v9;
-	this->mCurrentLocalBounds[0].z = this->mCurrentLocalBounds[0].z - v9;
-	this->mCurrentLocalBounds[1].x = this->mCurrentLocalBounds[1].x + v9;
-	this->mCurrentLocalBounds[1].y = v9 + this->mCurrentLocalBounds[1].y;
-	this->mCurrentLocalBounds[1].z = v9 + this->mCurrentLocalBounds[1].z;
-	do
-	{
-		v10 = *(v8 - 2);
-		v8 += 3;
-		*(v7 - 2) = v10;
-		v7 += 3;
-		--v6;
-		*(v7 - 4) = *(v8 - 4);
-		*(v7 - 3) = *(v8 - 3);
-	} while (v6);
-	this->mGrownRenderBounds[0].z = 1.0e30;
-	this->mGrownRenderBounds[0].y = 1.0e30;
-	this->mGrownRenderBounds[0].x = 1.0e30;
-	parmsa = -1.0e30;
-	this->mGrownRenderBounds[1].z = parmsa;
-	this->mGrownRenderBounds[1].y = parmsa;
-	this->mGrownRenderBounds[1].x = parmsa;
-	this->mForcePush = 0;
-	this->mOriginalOrigin.x = parms->origin.x;
-	this->mOriginalOrigin.y = parms->origin.y;
-	this->mOriginalOrigin.z = parms->origin.z;
-	this->mOriginalEndOrigin.z = 0.0;
-	this->mOriginalEndOrigin.y = 0.0;
-	this->mOriginalEndOrigin.x = 0.0;
-	memcpy(&this->mOriginalAxis, &parms->axis, sizeof(this->mOriginalAxis));
-	//v18 = this->mOriginalOrigin.x + this->mCurrentLocalBounds.b[1].x;
-	//v19 = this->mCurrentLocalBounds[1].y + this->mOriginalOrigin.y;
-	//v11 = &v21;
-	//v20 = this->mCurrentLocalBounds[1].z + this->mOriginalOrigin.z;
-	//v12 = &this->mCurrentWorldBounds[0].y;
-	//v13 = 2;
-	//v15 = this->mOriginalOrigin.x + this->mCurrentLocalBounds.b[0].x;
-	//v16 = this->mCurrentLocalBounds[0].y + this->mOriginalOrigin.y;
-	//v17 = this->mCurrentLocalBounds[0].z + this->mOriginalOrigin.z;
-	//v21 = v15;
-	//v22[0] = v16;
-	//v22[1] = v17;
-	//v22[2] = v18;
-	//v22[3] = v19;
-	//v22[4] = v20;
-	//do
-	//{
-	//	v14 = *v11;
-	//	v11 += 3;
-	//	*(v12 - 1) = v14;
-	//	v12 += 3;
-	//	--v13;
-	//	*(v12 - 3) = *(float*)((char*)v12 + (char*)&v21 - (char*)&this->mCurrentWorldBounds - 12);
-	//	*(v12 - 2) = *(float*)((char*)v12 + (char*)v22 - (char*)&this->mCurrentWorldBounds - 12);
-	//} while (v13);
-	if (parms->hasEndOrigin)
-	{
-		this->mFlags |= 2u;
-		this->mOriginalEndOrigin.x = parms->endOrigin.x;
-		this->mOriginalEndOrigin.y = parms->endOrigin.y;
-		this->mOriginalEndOrigin.z = parms->endOrigin.z;
-		this->mCurrentEndOrigin.x = parms->endOrigin.x;
-		this->mCurrentEndOrigin.y = parms->endOrigin.y;
-		this->mCurrentEndOrigin.z = parms->endOrigin.z;
+	const float size = declEffect->mSize;
+	mCurrentLocalBounds[0].Set(-size, -size, -size);
+	mCurrentLocalBounds[1].Set(size, size, size);
+	mLastRenderBounds = mCurrentLocalBounds;
+	mGrownRenderBounds.Clear();
+
+	mOriginalOrigin = parms->origin;
+	mOriginalEndOrigin.Zero();
+	mOriginalAxis = parms->axis;
+	if (!BSE_IsOrthonormalAxis(mOriginalAxis)) {
+		SetFlag(true, EFLAG_AXIS_ROTATED);
 	}
-	this->mCurrentTime = time;
-	this->mCurrentOrigin.x = this->mOriginalOrigin.x;
-	this->mCurrentOrigin.y = this->mOriginalOrigin.y;
-	this->mCurrentOrigin.z = this->mOriginalOrigin.z;
-	this->mCurrentVelocity.z = 0.0;
-	this->mCurrentVelocity.y = 0.0;
-	this->mCurrentVelocity.x = 0.0;
-	this->mCurrentWorldBounds.Clear();
-	this->mCurrentWorldBounds.AddPoint(this->mCurrentOrigin + this->mCurrentLocalBounds[0]);
-	this->mCurrentWorldBounds.AddPoint(this->mCurrentOrigin + this->mCurrentLocalBounds[1]);
+
+	if (parms->hasEndOrigin) {
+		SetHasEndOrigin(true);
+		mOriginalEndOrigin = parms->endOrigin;
+		mCurrentEndOrigin = parms->endOrigin;
+	}
+	else {
+		mCurrentEndOrigin.Zero();
+	}
+
+	mCurrentTime = time;
+	mCurrentOrigin = mOriginalOrigin;
+	mCurrentVelocity.Zero();
+	mCurrentWorldBounds.Clear();
+	mCurrentWorldBounds.AddPoint(mCurrentOrigin + mCurrentLocalBounds[0]);
+	mCurrentWorldBounds.AddPoint(mCurrentOrigin + mCurrentLocalBounds[1]);
+
 	// The owner's looping and ambient state are fixed for the effect's life.
 	SetLooping(parms->loop);
 	SetFlag(parms->ambient, EFLAG_AMBIENT);
-	UpdateFromOwner(parms, time, 1);
-	this->mReferenceSoundHandle = parms->referenceSoundHandle;
+	UpdateFromOwner(parms, time, true);
+	mReferenceSoundHandle = parms->referenceSoundHandle;
 	UpdateSegments(time);
-	this->mOriginDistanceToCamera = 0.0;
-	this->mShortestDistanceToCamera = 0.0;
 }
 
 float rvBSE::GetAttenuation(rvSegmentTemplate* st) const
@@ -193,8 +135,9 @@ void rvBSE::UpdateSoundEmitter(rvSegmentTemplate* st, rvSegment* seg)
 
 	if (GetStopped()) {
 		// Stop looping sounds when the owning effect is stopped.
-		if (st->GetSoundLooping() && (seg->mFlags & 2) != 0) {
+		if (st->GetSoundLooping() && seg->GetSoundPlaying()) {
 			referenceSound->StopSound(static_cast<s_channelType>(seg->mSegmentTemplateHandle + SCHANNEL_ONE));
+			seg->SetSoundPlaying(false);
 		}
 		return;
 	}
@@ -257,12 +200,15 @@ void rvBSE::SetDuration(float time)
 
 const char* rvBSE::GetDeclName()
 {
+	if (!mDeclEffect || !mDeclEffect->base) {
+		return "<unknown>";
+	}
 	return mDeclEffect->base->GetName();
 }
 
 idSoundEmitter* rvBSE::GetReferenceSound(void) const
 {
-	if (mReferenceSoundHandle <= 0) {
+	if (mReferenceSoundHandle <= 0 || !soundSystem) {
 		return NULL;
 	}
 	return soundSystem->EmitterForIndex(SOUNDWORLD_GAME, mReferenceSoundHandle);
@@ -289,66 +235,41 @@ void rvBSE::UpdateAttenuation()
 
 void rvBSE::LoopInstant(float time)
 {
-	rvBSE* v2; // esi
-	int v3; // edi
-	bool v4; // zf
-	bool v5; // sf
-	int v6; // ebx
-	double v7; // st7
-
-	v2 = this;
-	if (0.0 == this->mDuration)
-	{
-		v3 = 0;
-		v4 = this->mSegments.Num() == 0;
-		v5 = this->mSegments.Num() < 0;
-		this->mStartTime = this->mDeclEffect->mMaxDuration + 0.5 + this->mStartTime;
-		if (!v5 && !v4)
-		{
-			v6 = 0;
-			do
-			{
-				v2->mSegments[v6].ResetTime(v2, v2->mStartTime);
-				++v3;
-				++v6;
-			} while (v3 < v2->mSegments.Num());
+	if (0.0f == mDuration && mDeclEffect) {
+		const float step = mDeclEffect->mMaxDuration + 0.5f;
+		mStartTime += step;
+		if (step > BSE_TIME_EPSILON && (time - mStartTime) > 2.0f * step) {
+			mStartTime += static_cast<float>(floor(static_cast<double>(time - mStartTime) / static_cast<double>(step)) * static_cast<double>(step));
 		}
-		if (bse_debug.GetInteger() == 2)
-		{
-			v7 = v2->mDeclEffect->mMaxDuration + 0.5;
-			common->Printf("BSE: Looping duration %g\n", v7);
+		for (int i = 0; i < mSegments.Num(); ++i) {
+			mSegments[i].ResetTime(this, mStartTime);
 		}
-		++v2->mDeclEffect->mLoopCount;
+		if (bse_debug.GetInteger() == 2) {
+			common->Printf("BSE: Looping duration %g\n", step);
+		}
+		++mDeclEffect->mLoopCount;
 	}
 }
 
 void rvBSE::LoopLooping(float time)
 {
-	int v3; // edi
-	bool v4; // cc
-	int v5; // ebx
-
-	if (0.0 != this->mDuration)
-	{
-		v3 = 0;
-		v4 = this->mSegments.Num() <= 0;
-		this->mStartTime = this->mStartTime + this->mDuration;
-		this->mDuration = 0.0;
-		if (!v4)
-		{
-			v5 = 0;
-			do
-			{
-				mSegments[v5].ResetTime(this, this->mStartTime);
-				++v3;
-				++v5;
-			} while (v3 < this->mSegments.Num());
+	if (0.0f != mDuration) {
+		const float step = mDuration;
+		mStartTime += step;
+		if (step > BSE_TIME_EPSILON && (time - mStartTime) > 2.0f * step) {
+			mStartTime += static_cast<float>(floor(static_cast<double>(time - mStartTime) / static_cast<double>(step)) * static_cast<double>(step));
+		}
+		mDuration = 0.0f;
+		for (int i = 0; i < mSegments.Num(); ++i) {
+			mSegments[i].ResetTime(this, mStartTime);
 		}
 		if (bse_debug.GetInteger() == 2) {
-			common->Printf("BSE: Looping duration: %g", this->mDuration);
+			common->Printf("BSE: Looping duration: %g", mDuration);
 		}
 
-		++this->mDeclEffect->mLoopCount;
+		if (mDeclEffect) {
+			++mDeclEffect->mLoopCount;
+		}
 	}
 }
 bool rvBSE::Service(renderEffect_t* parms, float ownerTime, float presentationTime, bool spawn, bool& forcePush)
@@ -425,8 +346,16 @@ bool rvBSE::Service(renderEffect_t* parms, float ownerTime, float presentationTi
 
 float rvBSE::EvaluateCost(int segment)
 {
+	if (!mDeclEffect) {
+		mCost = 0.0f;
+		return mCost;
+	}
 	// Each segment is costed by its own template at its own live count.
 	if (segment >= 0) {
+		if (segment >= mSegments.Num()) {
+			mCost = 0.0f;
+			return mCost;
+		}
 		mCost = mDeclEffect->EvaluateCost(mSegments[segment].mActiveCount, mSegments[segment].mSegmentTemplateHandle);
 		return mCost;
 	}
@@ -475,6 +404,21 @@ idRenderModel* rvBSE::Render(idRenderModel* model, const struct renderEffect_s* 
 	}
 
 	if (!renderModel) {
+		bool anyActive = false;
+		for (int i = 0; i < mSegments.Num(); ++i) {
+			if (mSegments[i].Active()) {
+				anyActive = true;
+				break;
+			}
+		}
+		if (!anyActive) {
+			if (bse_debug.GetInteger() || bse_showBounds.GetBool()) {
+				idBounds emptyBounds;
+				emptyBounds.Zero();
+				DisplayDebugInfo(owner, view, emptyBounds);
+			}
+			return NULL;
+		}
 		renderModel = renderModelManager->AllocModel();
 		if (!renderModel) {
 			common->Warning("^4BSE:^1 Unable to allocate runtime model for effect '%s'", mDeclEffect ? mDeclEffect->GetName() : "<unknown>");
@@ -503,7 +447,9 @@ idRenderModel* rvBSE::Render(idRenderModel* model, const struct renderEffect_s* 
 		mSegments[i].ClearSurface(this, renderModel);
 		if (active) {
 			mSegments[i].Render(this, owner, renderModel, time);
-			mSegments[i].RenderTrail(this, owner, renderModel, time);
+			if (mSegments[i].GetHasMotionTrail()) {
+				mSegments[i].RenderTrail(this, owner, renderModel, time);
+			}
 		}
 	}
 
@@ -597,16 +543,10 @@ void rvBSE::UpdateSegments(float time)
 	int v18; // esi
 	int v19; // edi
 	v3 = this->mDeclEffect->mSegmentTemplates.Num();
+	mSegments.Clear();
 	if (v3 > 0)
 	{
-		if (v3 != this->mSegments.Num())
-		{
-			mSegments.SetNum(v3);
-		}
-	}
-	else
-	{
-		mSegments.Clear();
+		mSegments.SetNum(v3);
 	}
 	v14 = 0;
 	//this->mSegments.num = v3; // Not sure why this gets set twice? compiler optimization gone wrong?
@@ -711,13 +651,13 @@ void rvBSE::DisplayDebugInfo(const struct renderEffect_s* parms, const struct vi
 		return;
 	}
 
-	rw->DebugBounds(colorGreen, bounds, vec3_origin);
+	const idBox renderBox(bounds, parms->origin, parms->axis);
+	rw->DebugBox(colorGreen, renderBox);
 
-	const idBox worldBox(mCurrentWorldBounds, parms->origin, parms->axis);
-	rw->DebugBox(colorBlue, worldBox);
+	rw->DebugBounds(colorBlue, mCurrentWorldBounds, vec3_origin);
 
-	if (!mCurrentWorldBounds.Contains(bounds)) {
-		rw->DebugBounds(colorRed, bounds, vec3_origin);
+	if (!mCurrentLocalBounds.Contains(bounds)) {
+		rw->DebugBox(colorRed, renderBox);
 	}
 }
 
@@ -730,6 +670,14 @@ void rvBSE::UpdateFromOwner(renderEffect_s* parms, float time, bool init)
 	mCurrentOrigin = parms->origin;
 	mCurrentAxis = parms->axis;
 	mCurrentAxisTransposed = mCurrentAxis.Transpose();
+	if (!init) {
+		if (mCurrentOrigin != mOriginalOrigin) {
+			SetFlag(true, EFLAG_ORIGIN_MOVED);
+		}
+		if (mCurrentAxis != mOriginalAxis) {
+			SetFlag(true, EFLAG_AXIS_ROTATED);
+		}
+	}
 
 	const float dt = mCurrentTime - mLastTime;
 	if (dt > 0.002f) {
@@ -749,6 +697,7 @@ void rvBSE::UpdateFromOwner(renderEffect_s* parms, float time, bool init)
 	// Child, impact and timeout effects only play while the owner is in an area
 	// connected to the player.
 	SetFlag(parms->inConnectedArea, EFLAG_IN_CONNECTED_AREA);
+	SetHasEndOrigin(parms->hasEndOrigin);
 
 	const idVec3 halfSize(mDeclEffect->mSize, mDeclEffect->mSize, mDeclEffect->mSize);
 

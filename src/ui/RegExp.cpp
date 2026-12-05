@@ -265,6 +265,30 @@ void idRegister::ReadFromDemoFile(idDemoFile *f) {
 	for ( int i = 0; i < 4; i++ )
 		f->ReadUnsignedShort( regs[i] );
 	name = f->ReadHashString();
+
+	if ( type < 0 || type >= NUMTYPES ) {
+		common->Warning( "idRegister::ReadFromDemoFile: invalid register type %d for '%s'", type, name.c_str() );
+		type = FLOAT;
+		regCount = 0;
+		enabled = false;
+	} else {
+		const int expected = REGCOUNT[type];
+		if ( regCount < 0 || regCount > 4 || regCount != expected ) {
+			common->Warning( "idRegister::ReadFromDemoFile: invalid regCount %d for '%s' (expected %d)", regCount, name.c_str(), expected );
+			regCount = expected;
+			enabled = false;
+		}
+		if ( type == STRING ) {
+			enabled = false;
+		}
+		for ( int i = 0; i < regCount; i++ ) {
+			if ( regs[i] >= MAX_EXPRESSION_REGISTERS ) {
+				common->Warning( "idRegister::ReadFromDemoFile: out-of-range reg index %u for '%s'", static_cast<unsigned int>( regs[i] ), name.c_str() );
+				regs[i] = 0;
+				enabled = false;
+			}
+		}
+	}
 }
 
 /*
@@ -452,11 +476,15 @@ void idRegisterList::AddReg( const char *name, int type, idParser *src, idWindow
 		int hash = regHash.GenerateKey( name, false );
 		regHash.Add( hash, regs.Append( reg ) );
 	} else {
+		assert(type >= 0 && type < idRegister::NUMTYPES);
 		int numRegs = idRegister::REGCOUNT[type];
+		reg->type = type;
+		reg->regCount = numRegs;
 		reg->var = var;
 		if ( type == idRegister::STRING ) {
 			idToken tok;
 			if ( src->ReadToken( &tok ) ) {
+				tok = common->GetLanguageDict()->GetString( tok );
 				var->Init( tok, win );
 			}
 		} else {
@@ -525,11 +553,15 @@ idRegisterList::ReadFromSaveGame
 ====================
 */
 void idRegisterList::ReadFromDemoFile(idDemoFile *f) {
-	int c;
+	int c = 0;
 
 	f->ReadInt( c );
 	regs.DeleteContents( true );
 	regHash.Clear();
+	if ( c < 0 || c > 4096 ) {
+		common->Warning( "idRegisterList::ReadFromDemoFile: invalid register count %d", c );
+		return;
+	}
 	for ( int i = 0; i < c; i++ ) {
 		idRegister *reg = new idRegister;
 		reg->ReadFromDemoFile( f );

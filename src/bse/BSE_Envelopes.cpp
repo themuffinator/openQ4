@@ -263,6 +263,6 @@ void rvEnvParms::SetDefaultType()
 			"linear",
 			1);
 		this->mIsCount = 1;
-		this->mFastLookUp = (this->mTable != NULL);
+		Finalize();
 	}
 }

@@ -1,5 +1,6 @@
 // Copyright (C) 2026 DarkMatter Productions. GPL-3.0-or-later.
 #include "ValueControlView.h"
+#include "FloatChars.h"
 #include "PopupPlacement.h"
 #include <RmlUi/Core/Box.h>
 #include <RmlUi/Core/ComputedValues.h>
@@ -19,18 +20,31 @@
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <locale>
-#include <sstream>
 
 namespace openq4::ui {
 namespace {
 std::string Number(double value, int decimals = -1) {
-	std::ostringstream stream; stream.imbue(std::locale::classic());
-	if (decimals >= 0) { if (std::abs(value) < .5*std::pow(10.0,-decimals)) value = 0; stream << std::fixed << std::setprecision(decimals); }
-	else stream << std::setprecision(std::numeric_limits<double>::max_digits10);
-	stream << value; return stream.str();
+	char buffer[64];
+	if (decimals >= 0) {
+		if (std::abs(value) < .5*std::pow(10.0,-decimals)) value = 0;
+		const auto res = FloatToChars(buffer,buffer+sizeof(buffer),value,std::chars_format::fixed,decimals);
+		if (res.ec == std::errc{}) return std::string(buffer,res.ptr);
+	} else {
+		const auto res = FloatToChars(buffer,buffer+sizeof(buffer),value);
+		if (res.ec == std::errc{}) return std::string(buffer,res.ptr);
+	}
+	return "0";
 }
-std::string Pixels(float value) { return Number(std::round(value*1000.0)/1000.0)+"px"; }
+std::string Pixels(float value) {
+	char buffer[64];
+	const auto res = FloatToChars(buffer,buffer+sizeof(buffer),std::round(value*1000.0)/1000.0);
+	if (res.ec == std::errc{}) {
+		std::string out(buffer,res.ptr);
+		out += "px";
+		return out;
+	}
+	return "0px";
+}
 bool Within(Rml::Element* element, Rml::Element* root) {
 	for (; element; element = element->GetParentNode()) if (element == root) return true;
 	return false;
@@ -243,7 +257,7 @@ struct ValueControlView::Impl {
 	static std::size_t Shown(const Entry& entry, const ChoiceSpec& choice) { return std::min(entry.optionCount,choice.options.size()); }
 	// A state label is the application's text; it translates as any text does.
 	std::string Label(const ChoiceOption& option, const ControlReadback& readback, std::size_t index) const {
-		if (!option.labelState.empty()) return index < readback.optionLabels.size() ? readback.optionLabels[index] : std::string{};
+		if (!option.labelState.empty()) return index < readback.optionLabels.size() ? Translate(readback.optionLabels[index]) : std::string{};
 		const auto label = Translate(option.label);
 		if (!option.labelIndex) return label;
 		size_t begin = 0;

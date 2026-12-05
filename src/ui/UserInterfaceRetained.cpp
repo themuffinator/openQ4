@@ -1047,7 +1047,11 @@ struct idUserInterfaceRetained::Impl {
 			if (std::holds_alternative<std::string>(value)) { text.type = PresentationType::String; text.text = std::get<std::string>(value); }
 			else if (std::holds_alternative<bool>(value)) { text.type = PresentationType::Boolean; text.data[0] = std::get<bool>(value) ? 1 : 0; }
 			else text.data[0] = std::get<double>(value);
-			state.Set(key.c_str(),FormatPresentationValue(text).c_str());
+			const auto formatted = FormatPresentationValue(text);
+			const idKeyValue* existing = state.FindKey(key.c_str());
+			if (!existing || formatted != existing->GetValue().c_str()) {
+				state.Set(key.c_str(),formatted.c_str());
+			}
 		}
 		return SyncNumberDrafts();
 	}
@@ -1072,8 +1076,12 @@ struct idUserInterfaceRetained::Impl {
 		std::string error;
 		if (!changes.empty() && !RuntimeView()->SetState(changes,error,RetainedUI_PresentationTime())) { Error(error); return false; }
 		for (const auto& [key,value] : values) {
-			if (std::holds_alternative<bool>(value)) state.SetBool(key.c_str(),std::get<bool>(value));
-			else state.Set(key.c_str(),std::get<std::string>(value).c_str());
+			if (const auto* flag = std::get_if<bool>(&value)) {
+				if (!state.FindKey(key.c_str()) || state.GetBool(key.c_str()) != *flag) state.SetBool(key.c_str(),*flag);
+			} else if (const auto* str = std::get_if<std::string>(&value)) {
+				const idKeyValue* existing = state.FindKey(key.c_str());
+				if (!existing || *str != existing->GetValue().c_str()) state.Set(key.c_str(),str->c_str());
+			}
 		}
 		return true;
 	}
@@ -1198,13 +1206,21 @@ struct idUserInterfaceRetained::Impl {
 	}
 	// After a frame: the writes of the timeline completion programs it ran,
 	// and the detail subject it settled on, for the session to describe.
+	bool publishedDetailValid = false;
+	StateValue publishedDetailValue;
 	void PublishFrame() {
 		auto* runtime = RuntimeView();
 		if (!runtime) return;
 		PublishWrites(runtime->TakeCompletionWrites());
 		if (document.Model().detail) {
 			StateValue subject;
-			if (runtime->GetStateValue(document.Model().detail->state,subject)) PublishWrites({{document.Model().detail->state,subject}});
+			if (runtime->GetStateValue(document.Model().detail->state,subject)) {
+				if (!publishedDetailValid || publishedDetailValue != subject || !state.FindKey(document.Model().detail->state.c_str())) {
+					publishedDetailValid = true;
+					publishedDetailValue = subject;
+					PublishWrites({{document.Model().detail->state,subject}});
+				}
+			}
 		}
 	}
 	bool RunEvent(const std::string& name) {
@@ -1512,6 +1528,7 @@ bool idUserInterfaceRetained::InitFromFile(const char* qpath, bool rebuild, bool
 	if (same && impl->settingsClosePending) UI_SettingsCloseOwner(impl->settingsOwner);
 	impl->settingsClosePending = false;
 	RetainedUI_DestroyView(impl->view); impl->view = view;
+	impl->publishedDetailValid = false;
 	impl->RuntimeView()->ReleaseInputSources();
 	impl->document = std::move(candidate); impl->path = logical.c_str(); impl->loadedPath = path.c_str(); impl->stamp = stamp;
 	impl->touchDocument = path != logical;

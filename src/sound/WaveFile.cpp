@@ -364,7 +364,7 @@ const char* idWaveFile::ReadWaveFormat( waveFmt_t& format )
 		swap.Little( format.extra.extensible.subFormat.data1 );
 		swap.Little( format.extra.extensible.subFormat.data2 );
 		swap.Little( format.extra.extensible.subFormat.data3 );
-		swap.Little( format.extra.extensible.subFormat.data4 );
+		swap.Big( format.extra.extensible.subFormat.data4 );
 		swap.LittleArray( format.extra.extensible.subFormat.data5, 6 );
 		waveFmt_t::extra_t::extensible_t::guid_t pcmGuid =
 		{
@@ -498,7 +498,7 @@ bool idWaveFile::ReadWaveFormatDirect( waveFmt_t& format, idFile* file )
 		swap.Little( format.extra.extensible.subFormat.data1 );
 		swap.Little( format.extra.extensible.subFormat.data2 );
 		swap.Little( format.extra.extensible.subFormat.data3 );
-		swap.Little( format.extra.extensible.subFormat.data4 );
+		swap.Big( format.extra.extensible.subFormat.data4 );
 		swap.LittleArray( format.extra.extensible.subFormat.data5, 6 );
 		waveFmt_t::extra_t::extensible_t::guid_t pcmGuid =
 		{
@@ -637,7 +637,7 @@ bool idWaveFile::WriteHeaderDirect( uint32 fileSize, idFile* file )
 	static const uint32 riff = 'RIFF';
 	static const uint32 wave = 'WAVE';
 	file->WriteBig( riff );
-	file->WriteBig( fileSize );
+	file->WriteUnsignedInt( fileSize );
 	file->WriteBig( wave );
 	return true;
 }
@@ -687,14 +687,14 @@ bool idWaveFile::ReadLoopData( int& start, int& end )
 		idLib::Warning( "Invalid loop type in %s", file->GetName() );
 		return false;
 	}
-	if( smplData.end < smplData.start )
+	if( smplData.end < smplData.start || smplData.start > static_cast<uint32>( idMath::INT_MAX ) || smplData.end > static_cast<uint32>( idMath::INT_MAX ) )
 	{
 		idLib::Warning( "Invalid loop range in %s", file->GetName() );
 		return false;
 	}
 
-	start = smplData.start;
-	end = smplData.end;
+	start = static_cast<int>( smplData.start );
+	end = static_cast<int>( smplData.end );
 	return true;
 }
 

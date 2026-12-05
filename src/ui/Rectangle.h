@@ -173,7 +173,7 @@ ID_INLINE idRectangle &idRectangle::operator=( const idVec4 v ) {
 }
 
 ID_INLINE int idRectangle::operator==( const idRectangle &a ) const {
-	return (x == a.x && y == a.y && w == a.w && a.h);
+	return (x == a.x && y == a.y && w == a.w && h == a.h);
 }
 
 ID_INLINE float& idRectangle::operator[]( int index ) {

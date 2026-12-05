@@ -53,26 +53,26 @@ static openq4_alDeleteFilters_t qalDeleteFilters = NULL;
 static openq4_alFilteri_t qalFilteri = NULL;
 static openq4_alFilterf_t qalFilterf = NULL;
 
-static bool openQ4_LoadVoiceEfxProcs() {
-	static bool initialized = false;
-	static bool available = false;
+static bool openQ4_VoiceEfxProcsInitialized = false;
+static bool openQ4_VoiceEfxProcsAvailable = false;
 
-	if ( initialized ) {
-		return available;
+static bool openQ4_LoadVoiceEfxProcs() {
+	if ( openQ4_VoiceEfxProcsInitialized ) {
+		return openQ4_VoiceEfxProcsAvailable;
 	}
-	initialized = true;
+	openQ4_VoiceEfxProcsInitialized = true;
 
 	qalGenFilters = reinterpret_cast<openq4_alGenFilters_t>( alGetProcAddress( "alGenFilters" ) );
 	qalDeleteFilters = reinterpret_cast<openq4_alDeleteFilters_t>( alGetProcAddress( "alDeleteFilters" ) );
 	qalFilteri = reinterpret_cast<openq4_alFilteri_t>( alGetProcAddress( "alFilteri" ) );
 	qalFilterf = reinterpret_cast<openq4_alFilterf_t>( alGetProcAddress( "alFilterf" ) );
 
-	available =
+	openQ4_VoiceEfxProcsAvailable =
 		( qalGenFilters != NULL ) &&
 		( qalDeleteFilters != NULL ) &&
 		( qalFilteri != NULL ) &&
 		( qalFilterf != NULL );
-	return available;
+	return openQ4_VoiceEfxProcsAvailable;
 }
 #endif
 
@@ -193,6 +193,14 @@ static openQ4OcclusionFilter_t OpenQ4_BuildOcclusionFilter( const float occlusio
 	const float clampedEnvironmentMuffle = OpenQ4_SanitizeUnitValue( environmentMuffle );
 
 	openQ4OcclusionFilter_t filter;
+	if( clampedOcclusion == 0.0f && clampedEnvironmentMuffle == 0.0f )
+	{
+		filter.directGain = 1.0f;
+		filter.directGainHF = 1.0f;
+		filter.wetGain = 1.0f;
+		filter.wetGainHF = 1.0f;
+		return filter;
+	}
 	filter.directGain = OpenQ4_DBToClampedGain(
 		OPENQ4_OPENAL_PORTAL_DIRECT_ATTENUATION_DB * clampedOcclusion +
 		OPENQ4_OPENAL_ENV_DIRECT_ATTENUATION_DB * clampedEnvironmentMuffle );
@@ -231,11 +239,13 @@ idSoundVoice_OpenAL::idSoundVoice_OpenAL()
 	loopingSample( NULL ),
 	formatTag( 0 ),
 	numChannels( 0 ),
+	sourceVoiceRate( 0 ),
 	sampleRate( 0 ),
 	hasVUMeter( false ),
 	paused( true ),
 	centerRouting( false ),
 	outputRecovery( false ),
+	streamUnderrun( false ),
 	outputSerial( 0 ),
 	startFlags( 0 ),
 	deepRoutedQueue( false ),
@@ -301,12 +311,7 @@ idSoundVoice_OpenAL::CompatibleFormat
 */
 bool idSoundVoice_OpenAL::CompatibleFormat( idSoundSample_OpenAL* s )
 {
-	if( s == NULL )
-	{
-		return false;
-	}
-
-	return !IsPlaying();
+	return s != NULL;
 }
 
 bool idSoundVoice_OpenAL::UsesStreamingBuffers() const
@@ -322,7 +327,7 @@ bool idSoundVoice_OpenAL::UsesBoundedQueue() const
 
 bool idSoundVoice_OpenAL::RecoversAtClock() const
 {
-	return outputRecovery || UsesBoundedQueue();
+	return outputRecovery || streamUnderrun;
 }
 
 bool idSoundVoice_OpenAL::WantsCenterRouting() const
@@ -486,6 +491,7 @@ void idSoundVoice_OpenAL::ResetQueuedBufferState()
 	nextQueuedBuffer = 0;
 	nextQueuedOffset = 0;
 	queuedBufferPlaybackActive = false;
+	streamUnderrun = false;
 }
 
 void idSoundVoice_OpenAL::DeleteStreamingBuffers()
@@ -499,7 +505,7 @@ void idSoundVoice_OpenAL::DeleteStreamingBuffers()
 			buffersToDelete[numBuffersToDelete++] = openalStreamingBuffer[i];
 		}
 	}
-	if( numBuffersToDelete > 0 )
+	if( numBuffersToDelete > 0 && alcGetCurrentContext() != NULL )
 	{
 		CheckALErrors();
 		alDeleteBuffers( numBuffersToDelete, buffersToDelete );
@@ -786,7 +792,7 @@ idSoundVoice_OpenAL::DestroyInternal
 */
 void idSoundVoice_OpenAL::DestroyInternal()
 {
-	if( alIsSource( openalSource ) )
+	if( openalSource != 0 && alcGetCurrentContext() != NULL && alIsSource( openalSource ) )
 	{
 		if( s_debugHardware.GetBool() )
 		{
@@ -795,10 +801,10 @@ void idSoundVoice_OpenAL::DestroyInternal()
 
 		FlushSourceBuffers();
 		alDeleteSources( 1, &openalSource );
-		openalSource = 0;
-		soundSettingsSourceGeneration = 0;
-		hasVUMeter = false;
 	}
+	openalSource = 0;
+	soundSettingsSourceGeneration = 0;
+	hasVUMeter = false;
 	reverbSendSlot[0] = 0;
 	reverbSendSlot[1] = 0;
 	InvalidateOpenALStateCache();
@@ -831,6 +837,7 @@ bool idSoundVoice_OpenAL::Start( int offsetMS, int ssFlags )
 	// The output this voice plays on; CheckOutput compares it every update.
 	outputSerial = soundSystemLocal.hardware.GetOutputSerial();
 	outputRecovery = false;
+	streamUnderrun = false;
 	startFlags = ssFlags;
 #if OPENQ4_OPENAL_CENTER_ROUTING_SUPPORTED
 	centerRouting = WantsCenterRouting();
@@ -1056,7 +1063,7 @@ int idSoundVoice_OpenAL::SubmitBuffer( idSoundSample_OpenAL* sample, int bufferN
 	{
 		ALuint staticBuffer = sample->openalBuffer;
 		alSourceQueueBuffers( openalSource, 1, &staticBuffer );
-		if( offset > 0 )
+		if( !queuedBufferPlaybackActive && offset > 0 )
 		{
 			alSourcei( openalSource, AL_SAMPLE_OFFSET, offset * sample->openalRepeat );
 		}
@@ -1258,6 +1265,7 @@ bool idSoundVoice_OpenAL::QueueNextBuffer( ALuint streamBuffer )
 		if( oggStream->BlockState() != idSoundOggStream::BLOCK_READY ) return false;
 		const short* pcm = oggStream->Block();
 		const int frames = oggStream->BlockFrames();
+		const int requestedFrames = oggStream->BlockRequestFrames();
 		const int channels = sample->NumChannels();
 		if( pcm == NULL || frames <= 0 ) { ResetQueuedBufferState(); return false; }
 #if OPENQ4_OPENAL_CENTER_ROUTING_SUPPORTED
@@ -1273,10 +1281,13 @@ bool idSoundVoice_OpenAL::QueueNextBuffer( ALuint streamBuffer )
 		alSourceQueueBuffers( openalSource, 1, &streamBuffer );
 		if( CheckALErrors() != AL_NO_ERROR ) { ResetQueuedBufferState(); return false; }
 		oggStream->ConsumeBlock();
-		openalStreamingBufferQueued[StreamingBufferIndex( streamBuffer )] = true;
+		const int streamBufferIndex = StreamingBufferIndex( streamBuffer );
+		if( streamBufferIndex >= 0 ) {
+			openalStreamingBufferQueued[streamBufferIndex] = true;
+		}
 		queuedBufferPlaybackActive = true;
 		nextQueuedOffset += frames;
-		if( nextQueuedOffset >= sample->playLength ) AdvanceQueuedBuffer();
+		if( nextQueuedOffset >= sample->playLength || ( requestedFrames > 0 && frames < requestedFrames ) ) AdvanceQueuedBuffer();
 		if( nextQueuedSample != NULL && nextQueuedSample->IsStreamed() ) {
 			// With no block left ready, decode the next ones now. Update decodes ahead
 			// once its queue is full, so one decode covers every block this frame freed.
@@ -1363,13 +1374,16 @@ bool idSoundVoice_OpenAL::Update()
 
 	const bool hadQueuedState = HasQueuedBufferState();
 	bool submittedAny = false;
+	ALint initialState = AL_INITIAL;
+	bool hasInitialState = false;
 	if( queuedBufferPlaybackActive && !paused && UsesBoundedQueue() ) {
-		ALint state = AL_INITIAL;
-		alGetSourcei( openalSource, AL_SOURCE_STATE, &state );
+		alGetSourcei( openalSource, AL_SOURCE_STATE, &initialState );
 		if( CheckALErrors() != AL_NO_ERROR ) return false;
-		if( state == AL_STOPPED ) {
+		hasInitialState = true;
+		if( initialState == AL_STOPPED ) {
 			// The game channel will recreate this voice at its logical playback
 			// time. Never replay stale queued speech after a main-thread stall.
+			streamUnderrun = true;
 			if( s_debugHardware.GetBool() ) idLib::Printf( "Compressed stream underrun: %s\n", leadinSample->GetName() );
 			return false;
 		}
@@ -1469,17 +1483,23 @@ bool idSoundVoice_OpenAL::Update()
 		}
 	}
 
-	alGetSourcei( openalSource, AL_BUFFERS_QUEUED, &queuedBuffers );
-	if( CheckALErrors() != AL_NO_ERROR )
+	if( submittedAny )
 	{
-		return false;
+		alGetSourcei( openalSource, AL_BUFFERS_QUEUED, &queuedBuffers );
+		if( CheckALErrors() != AL_NO_ERROR )
+		{
+			return false;
+		}
 	}
 
-	ALint state = AL_INITIAL;
-	alGetSourcei( openalSource, AL_SOURCE_STATE, &state );
-	if( CheckALErrors() != AL_NO_ERROR )
+	ALint state = initialState;
+	if( !hasInitialState || submittedAny || queuedBuffers <= 0 || initialState != AL_PLAYING )
 	{
-		return false;
+		alGetSourcei( openalSource, AL_SOURCE_STATE, &state );
+		if( CheckALErrors() != AL_NO_ERROR )
+		{
+			return false;
+		}
 	}
 
 	if( !paused && queuedBuffers > 0 && state != AL_PLAYING )
@@ -1531,6 +1551,26 @@ bool idSoundVoice_OpenAL::SourceLatencyQueriesAvailable()
 
 /*
 ========================
+idSoundVoice_OpenAL::ResetProcCache
+========================
+*/
+void idSoundVoice_OpenAL::ResetProcCache()
+{
+#if OPENQ4_OPENAL_EFX_SUPPORTED
+	openQ4_VoiceEfxProcsInitialized = false;
+	openQ4_VoiceEfxProcsAvailable = false;
+	qalGenFilters = NULL;
+	qalDeleteFilters = NULL;
+	qalFilteri = NULL;
+	qalFilterf = NULL;
+#endif
+#if OPENQ4_OPENAL_SOURCE_LATENCY_SUPPORTED
+	qalGetSourcedvSOFT = NULL;
+#endif
+}
+
+/*
+========================
 idSoundVoice_OpenAL::GetPlaybackLatencyMS
 ========================
 */
@@ -1568,7 +1608,7 @@ idSoundVoice_OpenAL::IsPlaying
 */
 bool idSoundVoice_OpenAL::IsPlaying()
 {
-	if( !alIsSource( openalSource ) )
+	if( openalSource == 0 || !alIsSource( openalSource ) )
 	{
 		return false;
 	}
@@ -1747,8 +1787,13 @@ idSoundVoice_OpenAL::Stop
 */
 void idSoundVoice_OpenAL::Stop()
 {
-	if( !alIsSource( openalSource ) )
+	if( openalSource == 0 || !alIsSource( openalSource ) )
 	{
+		ResetStreamingBufferQueueState();
+		ResetQueuedBufferState();
+		if( UsesStreamingBuffers() ) {
+			DeleteStreamingBuffers();
+		}
 		return;
 	}
 
@@ -1760,7 +1805,7 @@ void idSoundVoice_OpenAL::Stop()
 	FlushSourceBuffers();
 	// The decoder reservation covers these buffers only while the stream is
 	// alive. A free voice must not retain unaccounted copies of the last blocks.
-	if( UsesBoundedQueue() ) {
+	if( UsesStreamingBuffers() ) {
 		DeleteStreamingBuffers();
 	}
 }
@@ -1963,7 +2008,7 @@ a tenth up to minDistance, and settles to a point source beyond it.
 void idSoundVoice_OpenAL::ApplySourceRadius()
 {
 #if defined( AL_SOURCE_RADIUS )
-	if( !soundSystemLocal.hardware.HasSourceRadius() || !alIsSource( openalSource ) )
+	if( openalSource == 0 || !soundSystemLocal.hardware.HasSourceRadius() )
 	{
 		return;
 	}
@@ -2114,34 +2159,41 @@ idSoundVoice_OpenAL::DestroyWetDryFilters
 void idSoundVoice_OpenAL::DestroyWetDryFilters()
 {
 #if OPENQ4_OPENAL_EFX_SUPPORTED
+	const bool hasContext = ( alcGetCurrentContext() != NULL );
 	if( openalDirectFilter != 0 )
 	{
-		if( qalDeleteFilters != NULL )
+		if( hasContext )
 		{
-			qalDeleteFilters( 1, &openalDirectFilter );
-		}
-		else if( soundSettingsDeleteFilters != NULL )
-		{
-			soundSettingsDeleteFilters( 1, &openalDirectFilter );
+			if( qalDeleteFilters != NULL )
+			{
+				qalDeleteFilters( 1, &openalDirectFilter );
+			}
+			else if( soundSettingsDeleteFilters != NULL )
+			{
+				soundSettingsDeleteFilters( 1, &openalDirectFilter );
+			}
 		}
 		openalDirectFilter = 0;
 	}
 	if( openalAuxFilter != 0 )
 	{
-		if( qalDeleteFilters != NULL )
+		if( hasContext )
 		{
-			qalDeleteFilters( 1, &openalAuxFilter );
-		}
-		else if( soundSettingsDeleteFilters != NULL )
-		{
-			soundSettingsDeleteFilters( 1, &openalAuxFilter );
+			if( qalDeleteFilters != NULL )
+			{
+				qalDeleteFilters( 1, &openalAuxFilter );
+			}
+			else if( soundSettingsDeleteFilters != NULL )
+			{
+				soundSettingsDeleteFilters( 1, &openalAuxFilter );
+			}
 		}
 		openalAuxFilter = 0;
 	}
 	if( openalAreaAuxFilter != 0 )
 	{
 		// only the normal routing path allocates this filter, through qalGenFilters
-		if( qalDeleteFilters != NULL )
+		if( hasContext && qalDeleteFilters != NULL )
 		{
 			qalDeleteFilters( 1, &openalAreaAuxFilter );
 		}
@@ -2151,6 +2203,15 @@ void idSoundVoice_OpenAL::DestroyWetDryFilters()
 	appliedMixValid = false;
 	appliedSend1Valid = false;
 #endif
+}
+
+static ID_INLINE bool OpenQ4_GainChanged( const float current, const float target )
+{
+	if( ( current == 0.0f ) != ( target == 0.0f ) || ( current == 1.0f ) != ( target == 1.0f ) )
+	{
+		return true;
+	}
+	return idMath::Fabs( current - target ) > 5e-4f;
 }
 
 /*
@@ -2185,7 +2246,7 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	const float effectiveGain = OpenQ4_SanitizeSourceGain( gain );
 	const openQ4OcclusionFilter_t occlusionFilter = OpenQ4_BuildOcclusionFilter( occlusion, environmentMuffle );
 	const bool wantAirAbsorption = s_airAbsorption.GetBool();
-	const float distance = ( wantAirAbsorption || centerRouting ) ? position.Length() : 0.0f;
+	const float distance = ( wantAirAbsorption || centerRouting ) ? position.LengthFast() : 0.0f;
 	// Every stock reverb preset sets an air absorption of -5 mB per metre, a high-frequency
 	// loss over distance. OpenAL applies it from the distance it attenuates by, and openQ4
 	// attenuates itself (AL_ROLLOFF_FACTOR 0), so apply it here: -1.3 dB at 5 kHz across
@@ -2253,8 +2314,8 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	{
 		const bool directFilterChanged = !appliedMixValid ||
 			appliedDirectFilter != openalDirectFilter ||
-			appliedDirectFilterGain != directFilterGain ||
-			appliedDirectFilterGainHF != directFilterGainHF;
+			OpenQ4_GainChanged( appliedDirectFilterGain, directFilterGain ) ||
+			OpenQ4_GainChanged( appliedDirectFilterGainHF, directFilterGainHF );
 		if( directFilterChanged )
 		{
 			if( !ensureSourceValid() )
@@ -2269,7 +2330,7 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 			appliedDirectFilterGainHF = directFilterGainHF;
 			anyAlCall = true;
 		}
-		if( !appliedMixValid || appliedGain != effectiveGain )
+		if( !appliedMixValid || OpenQ4_GainChanged( appliedGain, effectiveGain ) )
 		{
 			if( !ensureSourceValid() )
 			{
@@ -2283,7 +2344,7 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	else
 	{
 		const float combinedGain = effectiveGain * directFilterGain;
-		if( !appliedMixValid || appliedDirectFilter != 0 || appliedGain != combinedGain )
+		if( !appliedMixValid || appliedDirectFilter != 0 || OpenQ4_GainChanged( appliedGain, combinedGain ) )
 		{
 			if( !ensureSourceValid() )
 			{
@@ -2306,8 +2367,8 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 		const bool send0Changed = !appliedMixValid ||
 			appliedSend0Slot != primarySlot ||
 			appliedSend0Filter != openalAuxFilter ||
-			appliedSend0Gain != wetFilterGain ||
-			appliedSend0GainHF != wetFilterGainHF;
+			OpenQ4_GainChanged( appliedSend0Gain, wetFilterGain ) ||
+			OpenQ4_GainChanged( appliedSend0GainHF, wetFilterGainHF );
 		if( send0Changed )
 		{
 			if( !ensureSourceValid() )
@@ -2354,8 +2415,8 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 			const bool send1Changed = !appliedSend1Valid ||
 				appliedSend1Slot != areaSlot ||
 				appliedSend1Filter != openalAreaAuxFilter ||
-				appliedSend1Gain != areaFilterGain ||
-				appliedSend1GainHF != areaFilterGainHF;
+				OpenQ4_GainChanged( appliedSend1Gain, areaFilterGain ) ||
+				OpenQ4_GainChanged( appliedSend1GainHF, areaFilterGainHF );
 			if( send1Changed )
 			{
 				if( !ensureSourceValid() )
@@ -2392,7 +2453,7 @@ void idSoundVoice_OpenAL::ApplyWetDryRouting()
 	}
 #else
 	const float combinedGain = effectiveGain * directFilterGain;
-	if( !appliedMixValid || appliedGain != combinedGain )
+	if( !appliedMixValid || OpenQ4_GainChanged( appliedGain, combinedGain ) )
 	{
 		if( !ensureSourceValid() )
 		{

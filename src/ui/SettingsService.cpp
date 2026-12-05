@@ -71,6 +71,9 @@ struct Service {
     struct ExitIdentity { std::uint64_t owner = 0, request = 0; };
     ExitIdentity exitIntent, exitReceipt;
     DisplayCatalogCache catalog;
+    bool validationCached = false;
+    bool validationResult = false;
+    StateValues validationBaseline, validationDraft;
     std::uint64_t lastWarnedDisplayRequest = 0;
     std::string lastWarnedDisplayDiagnostic;
 };
@@ -165,6 +168,21 @@ bool PickedDisplayCurrent(Service& service, std::uint64_t owner) {
 // The display lists for the page, owner-only. Slots past a list's count carry
 // empty labels; a list's reserved last slot names an unlisted current value.
 void DisplayCatalogStatus(Service& service, std::uint64_t owner, StateValues& values) {
+    static const auto deviceKeys = [] {
+        std::vector<std::string> keys; keys.reserve(SystemDisplayDeviceSlots);
+        for (int i = 0; i < SystemDisplayDeviceSlots; ++i) keys.push_back("settings.display."+std::to_string(i)+".label");
+        return keys;
+    }();
+    static const auto modeKeys = [] {
+        std::vector<std::string> keys; keys.reserve(SystemDisplayModeSlots);
+        for (int i = 0; i < SystemDisplayModeSlots; ++i) keys.push_back("settings.display.mode."+std::to_string(i)+".label");
+        return keys;
+    }();
+    static const auto refreshKeys = [] {
+        std::vector<std::string> keys; keys.reserve(SystemDisplayRefreshSlots);
+        for (int i = 0; i < SystemDisplayRefreshSlots; ++i) keys.push_back("settings.display.refresh."+std::to_string(i)+".label");
+        return keys;
+    }();
     RefreshCatalog(service,owner);
     const auto& catalog = service.catalog.catalog;
     values["settings.display.available"] = catalog.available;
@@ -173,16 +191,16 @@ void DisplayCatalogStatus(Service& service, std::uint64_t owner, StateValues& va
     values["settings.display.count"] = static_cast<double>(catalog.count);
     values["settings.display.optionCount"] = static_cast<double>(1 + catalog.devices.size());
     for (int i = 0; i < SystemDisplayDeviceSlots; ++i)
-        values["settings.display."+std::to_string(i)+".label"] = i < static_cast<int>(catalog.devices.size()) ? catalog.devices[size_t(i)] : std::string();
+        values[deviceKeys[size_t(i)]] = i < static_cast<int>(catalog.devices.size()) ? catalog.devices[size_t(i)] : std::string();
     values["settings.display.mode.optionCount"] = static_cast<double>(catalog.modes.size());
     values["settings.display.mode.selected"] = static_cast<double>(catalog.modeSelected);
     for (int i = 0; i < SystemDisplayModeSlots; ++i)
-        values["settings.display.mode."+std::to_string(i)+".label"] = i < static_cast<int>(catalog.modes.size()) ? catalog.modes[size_t(i)].label :
+        values[modeKeys[size_t(i)]] = i < static_cast<int>(catalog.modes.size()) ? catalog.modes[size_t(i)].label :
             i == SystemDisplayModeSlots-1 && !catalog.unlistedMode.empty() ? catalog.unlistedMode.front().label : std::string();
     values["settings.display.refresh.optionCount"] = static_cast<double>(catalog.refresh.size());
     values["settings.display.refresh.selected"] = static_cast<double>(catalog.refreshSelected);
     for (int i = 0; i < SystemDisplayRefreshSlots; ++i)
-        values["settings.display.refresh."+std::to_string(i)+".label"] = i < static_cast<int>(catalog.refresh.size()) ? catalog.refresh[size_t(i)].label :
+        values[refreshKeys[size_t(i)]] = i < static_cast<int>(catalog.refresh.size()) ? catalog.refresh[size_t(i)].label :
             i == SystemDisplayRefreshSlots-1 && !catalog.unlistedRefresh.empty() ? catalog.unlistedRefresh.front().label : std::string();
 }
 bool DisplayOperation(const std::string& operation) {
@@ -190,11 +208,17 @@ bool DisplayOperation(const std::string& operation) {
 }
 bool Supported(Service& service,std::uint64_t owner,bool* invalidDraft = nullptr) {
     if (invalidDraft) *invalidDraft = false;
-    const auto kind=SystemSettingsHost::ApplyClassOf(service.transaction.Baseline(),service.transaction.Draft());
-    const auto samples=service.transaction.Draft().find("r_multiSamples");
-    if (samples!=service.transaction.Draft().end() && std::get<double>(samples->second)!=0 &&
-        !SettingsValueEqual(samples->second,service.transaction.Baseline().at("r_multiSamples")) &&
-        !service.device.SupportsMultisampling()) return false;
+    const auto& baseline = service.transaction.Baseline();
+    const auto& draft = service.transaction.Draft();
+    const auto kind=SystemSettingsHost::ApplyClassOf(baseline,draft);
+    const auto samples=draft.find("r_multiSamples");
+    const auto baselineSamples=baseline.find("r_multiSamples");
+    if (samples!=draft.end()) {
+        const auto* sampleValue = std::get_if<double>(&samples->second);
+        if (sampleValue && *sampleValue != 0 &&
+            (baselineSamples == baseline.end() || !SettingsValueEqual(samples->second,baselineSamples->second)) &&
+            !service.device.SupportsMultisampling()) return false;
+    }
     if (service.device.RecoveryActive()) return false;
     switch (kind) {
     case SystemApplyClass::None: case SystemApplyClass::Immediate: break;
@@ -212,17 +236,25 @@ bool Supported(Service& service,std::uint64_t owner,bool* invalidDraft = nullptr
     // restarts the renderer device and the sound device as its changes need.
     case SystemApplyClass::Combined:
         if (!service.confirmationOwners.contains(owner) ||
-            !service.device.SupportsCombined(service.transaction.Baseline(),service.transaction.Draft())) return false;
+            !service.device.SupportsCombined(baseline,draft)) return false;
         break;
     }
     if (service.transaction.Owner() == owner && !PickedDisplayCurrent(service,owner)) {
         if (invalidDraft) *invalidDraft = true;
         return false;
     }
-    std::string error;
     bool valid = false;
-    try { valid = service.host.Validate(service.transaction.Baseline(),service.transaction.Draft(),error); }
-    catch (...) { valid = false; }
+    if (service.validationCached && SettingsValuesEqual(service.validationBaseline,baseline) && SettingsValuesEqual(service.validationDraft,draft)) {
+        valid = service.validationResult;
+    } else {
+        std::string error;
+        try { valid = service.host.Validate(baseline,draft,error); }
+        catch (...) { valid = false; }
+        service.validationCached = true;
+        service.validationResult = valid;
+        service.validationBaseline = baseline;
+        service.validationDraft = draft;
+    }
     if (invalidDraft) *invalidDraft = !valid;
     return valid;
 }

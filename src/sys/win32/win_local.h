@@ -64,6 +64,7 @@ void	Sys_QueEvent( int time, sysEventType_t type, int value, int value2, int ptr
 
 void	Sys_CreateConsole( void );
 void	Sys_DestroyConsole( void );
+bool	Sys_HasConsoleWindow( void );
 
 char	*Sys_ConsoleInput (void);
 char	*Sys_GetCurrentUser( void );
@@ -97,6 +98,7 @@ void	DisableTaskKeys( BOOL bDisable, BOOL bBeep, BOOL bTaskMgr );
 LRESULT CALLBACK MainWndProc( HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam );
 
 void Conbuf_AppendText( const char *msg );
+void Conbuf_FlushPending( void );
 bool Conbuf_WriteText( HANDLE file );
 
 struct Win32Vars_t {
@@ -153,7 +155,7 @@ struct Win32Vars_t {
 	static idCVar	win_printScreenToSystemTool;
 
 	CRITICAL_SECTION criticalSections[MAX_CRITICAL_SECTIONS];
-	HANDLE			backgroundDownloadSemaphore;
+	HANDLE			triggerEvents[MAX_TRIGGER_EVENTS];
 
 	HINSTANCE		hInstDI;			// direct input
 

@@ -65,7 +65,8 @@ void RenderingSettings::Read(const StateValues& draft,bool clean,StateValues& va
 	bool vulkan=false;
 	int selected=-1;
 	const auto device=draft.find("r_renderDevice");
-	const std::string preference=device==draft.end()?"auto":std::get<std::string>(device->second);
+	const auto* deviceValue=device==draft.end()?nullptr:std::get_if<std::string>(&device->second);
+	const std::string preference=deviceValue?*deviceValue:std::string("auto");
 	if (preference!="auto") selected=RENDER_DEVICE_LIMIT; // Reserved unavailable choice.
 	for(unsigned i=0; i<RENDER_DEVICE_LIMIT; ++i) {
 		const auto prefix="settings.render."+std::to_string(i);
@@ -79,7 +80,9 @@ void RenderingSettings::Read(const StateValues& draft,bool clean,StateValues& va
 	const auto* config=renderSystem?&renderSystem->GetGLConfig():nullptr;
 	std::string active=cvarSystem->GetCVarString("r_actualRenderApi");
 	if(config && config->renderer_string) active+=" / "+std::string(config->renderer_string);
-	const std::string api=std::get<std::string>(draft.at("r_renderApi"));
+	const auto apiIt=draft.find("r_renderApi");
+	const auto* apiValue=apiIt==draft.end()?nullptr:std::get_if<std::string>(&apiIt->second);
+	const std::string api=apiValue?*apiValue:std::string();
 	const auto& status=R_RendererModule_GetStatus();
 	const bool fallback=status.activeApi!=status.requestedApi &&
 		!(status.requestedApi==RENDER_MODULE_API_GL_MODULE && status.activeApi==RENDER_MODULE_API_GL);

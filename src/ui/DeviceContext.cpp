@@ -658,6 +658,17 @@ struct q4TextInkExtents_t {
 	float	descent;
 };
 
+struct q4FontInkCacheEntry_t {
+	const fontInfo_t	*font;
+	q4TextInkExtents_t	extents;
+};
+
+static idList<q4FontInkCacheEntry_t> openQ4_fontInkCache;
+
+static void openQ4_ClearFontInkCache() {
+	openQ4_fontInkCache.Clear();
+}
+
 /*
 ================
 openQ4_FontInkExtents
@@ -675,6 +686,15 @@ static void openQ4_FontInkExtents( const fontInfo_t *font, q4TextInkExtents_t &e
 	if ( font == NULL ) {
 		return;
 	}
+	const bool cacheable = font->name[0] != '\0';
+	if ( cacheable ) {
+		for ( int i = 0; i < openQ4_fontInkCache.Num(); ++i ) {
+			if ( openQ4_fontInkCache[i].font == font ) {
+				extents = openQ4_fontInkCache[i].extents;
+				return;
+			}
+		}
+	}
 	for ( int i = 0; i < GLYPHS_PER_FONT; i++ ) {
 		const glyphInfo_t *glyph = &font->glyphs[i];
 		if ( glyph->height <= 0.0f ) {
@@ -682,6 +702,11 @@ static void openQ4_FontInkExtents( const fontInfo_t *font, q4TextInkExtents_t &e
 		}
 		extents.ascent = Max( extents.ascent, glyph->horiBearingY );
 		extents.descent = Max( extents.descent, glyph->height - glyph->horiBearingY );
+	}
+	if ( cacheable ) {
+		q4FontInkCacheEntry_t &entry = openQ4_fontInkCache.Alloc();
+		entry.font = font;
+		entry.extents = extents;
 	}
 }
 
@@ -1135,7 +1160,8 @@ int idDeviceContext::FindFont( const char *name ) {
 
 	// If the font was not found, try to register it
 	idStr fileName;
-	fontInfoEx_t fontInfo;
+	fontInfoEx_t fontInfo = {};
+	openQ4_ClearFontInkCache();
 	int index = fonts.Append( fontInfo );
 
 	activeFont = ( selectedFont >= 0 ) ? &fonts[selectedFont] : NULL;
@@ -1196,22 +1222,25 @@ bool idDeviceContext::ReloadFonts() {
 	}
 
 	int activeFontIndex = 0;
+	int useFontIndex = -1;
 	int useFontSlot = -1;
 	for ( int i = 0; i < fonts.Num(); ++i ) {
-		if ( activeFont != &fonts[i] ) {
-			continue;
+		if ( activeFont == &fonts[i] ) {
+			activeFontIndex = i;
 		}
-		activeFontIndex = i;
 		if ( useFont == &fonts[i].fontInfoSmall ) {
+			useFontIndex = i;
 			useFontSlot = 0;
 		} else if ( useFont == &fonts[i].fontInfoMedium ) {
+			useFontIndex = i;
 			useFontSlot = 1;
 		} else if ( useFont == &fonts[i].fontInfoLarge ) {
+			useFontIndex = i;
 			useFontSlot = 2;
 		}
-		break;
 	}
 
+	openQ4_ClearFontInkCache();
 	fontLang = cvarSystem->GetCVarString( "sys_lang" );
 	openQ4_NormalizeFontLanguage( fontLang );
 
@@ -1225,7 +1254,7 @@ bool idDeviceContext::ReloadFonts() {
 		}
 
 		idStr fileName;
-		fontInfoEx_t replacement;
+		fontInfoEx_t replacement = {};
 		if ( !openQ4_RegisterFontForLanguage( logicalName, fontLang, replacement, fileName ) ) {
 			common->Warning( "Could not reload font %s [%s] after renderer restart", logicalName, fileName.c_str() );
 			allFontsReloaded = false;
@@ -1237,14 +1266,11 @@ bool idDeviceContext::ReloadFonts() {
 	}
 
 	SetFont( activeFontIndex );
-	if ( activeFont == NULL ) {
-		useFont = NULL;
-	} else if ( useFontSlot == 0 ) {
-		useFont = &activeFont->fontInfoSmall;
-	} else if ( useFontSlot == 1 ) {
-		useFont = &activeFont->fontInfoMedium;
-	} else if ( useFontSlot == 2 ) {
-		useFont = &activeFont->fontInfoLarge;
+	if ( useFontIndex >= 0 && useFontIndex < fonts.Num() ) {
+		fontInfoEx_t &sized = fonts[useFontIndex];
+		useFont = ( useFontSlot == 0 ) ? &sized.fontInfoSmall
+				: ( useFontSlot == 1 ) ? &sized.fontInfoMedium
+				: &sized.fontInfoLarge;
 	} else {
 		useFont = NULL;
 	}
@@ -1843,6 +1869,7 @@ void idDeviceContext::Shutdown() {
 	fontLang.Clear();
 	clipRects.Clear();
 	fonts.Clear();
+	openQ4_ClearFontInkCache();
 	fontsVideoRestartCount = -1;
 	fontsCodePageGeneration = -1;
 	Clear();
@@ -2053,6 +2080,7 @@ void idDeviceContext::CaptureLegacyText(const char* text, const char* family, fl
 	const auto savedMat=mat; const auto savedOrigin=origin;
 	const bool savedClipping=enableClipping;
 	const float savedWidth=vidWidth, savedHeight=vidHeight;
+	const float savedGroupX=groupX, savedGroupY=groupY, savedGroupScale=groupScale, savedDrawOpacity=drawOpacity;
 	SetFont(font);
 	if ( !activeFont ) {
 		activeFont = savedActiveFont;
@@ -2062,6 +2090,7 @@ void idDeviceContext::CaptureLegacyText(const char* text, const char* family, fl
 	const float savedMaxWidth=activeFont->maxWidth, savedMaxHeight=activeFont->maxHeight;
 	vidWidth=640; vidHeight=480;
 	xScale=yScale=1; xOffset=yOffset=0; mat.Identity(); origin.Zero();
+	groupX=0.0f; groupY=0.0f; groupScale=1.0f; drawOpacity=1.0f;
 	enableClipping=true; clipRects.Clear();
 	// ClippedCoords skips entry zero, as for the legacy desktop root.
 	if (clip) { PushClipRect(0,0,width,height); PushClipRect(0,0,width,height); }
@@ -2069,6 +2098,7 @@ void idDeviceContext::CaptureLegacyText(const char* text, const char* family, fl
 	DrawText(text,scale,align,colorWhite,idRectangle(2,2,width-2,height-2),true);
 	hudCapture=savedCapture; hudDiscard=savedDiscard; clipRects=savedClips; enableClipping=savedClipping;
 	xScale=savedXScale; yScale=savedYScale; xOffset=savedXOffset; yOffset=savedYOffset;
+	groupX=savedGroupX; groupY=savedGroupY; groupScale=savedGroupScale; drawOpacity=savedDrawOpacity;
 	mat=savedMat; origin=savedOrigin; drawTextColor=savedTextColour; drawTextColorAdjust=savedAdjust;
 	activeFont->maxWidth=savedMaxWidth; activeFont->maxHeight=savedMaxHeight;
 	activeFont=savedActiveFont; useFont=savedUseFont; vidWidth=savedWidth; vidHeight=savedHeight;
@@ -3189,7 +3219,11 @@ int idDeviceContext::DrawText( const char *text, float textScale, int textAlign,
 					}
 				}
 			} else if ( openQ4_CodePointIsPrintable( charGlyph.codePoint ) ) {
-				nextCharWidth = CharWidthForCodePoint( charGlyph.codePoint, textScale, adjust );
+				if ( hasCharGlyph && charGlyph.glyph != NULL ) {
+					nextCharWidth = static_cast<int>( openQ4_ScaledGlyphAdvance( useScale, charGlyph.glyph, static_cast<float>( adjust ) ) );
+				} else {
+					nextCharWidth = CharWidthForCodePoint( charGlyph.codePoint, textScale, adjust );
+				}
 			} else {
 				nextCharWidth = static_cast<int>( cursorSkip );
 			}

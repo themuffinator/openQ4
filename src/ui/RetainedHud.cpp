@@ -362,6 +362,8 @@ struct idRemasteredHud::Impl {
 	struct Readback { std::string state,node,view,prefix; int count=0; };
 	std::vector<Readback> readbacks;
 	std::map<std::string,float> readbackValues;
+	bool hudLayoutValid=false;
+	float hudLayout[8]={};
 	// ui_hudProfile accumulators
 	double forwardMs=0,eventMs=0,stateMs=0,drawMs=0,unseenMs=0,prepareMs=0,readbackMs=0;
 	int forwards=0,events=0,frames=0;
@@ -442,6 +444,7 @@ struct idRemasteredHud::Impl {
 	// document whole: the retained state names the key, or gives a prompt's
 	// chip its glyph (UserInterfaceRetained.cpp). Every other escape goes.
 	static idStr PlainText(const char* value) {
+		if (!value || !std::strchr(value,'^')) return idStr(value ? value : "");
 		idStr text=value;
 		text.Replace("^ik","\x01k");
 		text.Replace("^iK","\x01K");
@@ -539,6 +542,7 @@ void idRemasteredHud::Rejoin() {
 	impl->pending.clear();
 	impl->ammoReadout=openq4::ui::HudAmmoReadout();
 	impl->readbackValues.clear();
+	impl->hudLayoutValid=false;
 	for (auto& audio:impl->audioGraphs) audio.flat=false;
 }
 const char* idRemasteredHud::AirDocumentFor(const char* source) {
@@ -635,14 +639,15 @@ bool idRemasteredHud::Draw(const idUserInterfaceLocal& legacy,int time) {
 	const float deckEdge=AndroidTouchControls_HudBottomEdge()*viewport.pixelDensityY;
 	if (deckEdge>0) bottom=Max(bottom,Max(0.f,viewport.originY+float(viewport.height)-deckEdge)/ratio);
 #endif
-	impl->gui->SetStateFloat("hud.width",layout.width);
-	impl->gui->SetStateFloat("hud.height",layout.height);
-	impl->gui->SetStateFloat("hud.left",layout.left);
-	impl->gui->SetStateFloat("hud.right",layout.right);
-	impl->gui->SetStateFloat("hud.top",top);
-	impl->gui->SetStateFloat("hud.bottom",bottom);
-	impl->gui->SetStateFloat("hud.scale",layout.scale);
-	impl->gui->SetStateFloat("hud.centerScale",layout.centerScale);
+	const float nextHudLayout[8]={layout.width,layout.height,layout.left,layout.right,top,bottom,layout.scale,layout.centerScale};
+	static const char* const hudLayoutKeys[8]={"hud.width","hud.height","hud.left","hud.right","hud.top","hud.bottom","hud.scale","hud.centerScale"};
+	for (int i=0;i<8;++i) {
+		if (!impl->hudLayoutValid || impl->hudLayout[i]!=nextHudLayout[i]) {
+			impl->hudLayout[i]=nextHudLayout[i];
+			impl->gui->SetStateFloat(hudLayoutKeys[i],nextHudLayout[i]);
+		}
+	}
+	impl->hudLayoutValid=true;
 	const idDict& state=legacy.State();
 	if (impl->types.contains("player_totalammo")) {
 		using namespace openq4::ui;
@@ -723,8 +728,11 @@ bool idRemasteredHud::Draw(const idUserInterfaceLocal& legacy,int time) {
 			idStr nodeWidth,viewWidth;
 			const bool wider=impl->gui->GetPresentationValue(va("%s::@width",node.c_str()),nodeWidth) &&
 				impl->gui->GetPresentationValue(va("%s::@width",view.c_str()),viewWidth) && atof(nodeWidth)>atof(viewWidth)+.5;
-			auto& last=impl->readbackValues[name];
-			if ((last!=0)!=wider) { last=wider ? 1.f : 0.f; impl->gui->SetStateBool(name.c_str(),wider); }
+			const auto last=impl->readbackValues.find(name);
+			if (last==impl->readbackValues.end() || (last->second!=0)!=wider) {
+				impl->readbackValues[name]=wider ? 1.f : 0.f;
+				impl->gui->SetStateBool(name.c_str(),wider);
+			}
 		}
 		if (profiling) impl->readbackMs+=ProfileNow()-readbackStarted;
 		return true;

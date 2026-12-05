@@ -257,6 +257,15 @@ uint64_t Sys_Microseconds(void) {
 }
 
 
+static int Sys_BytesToClampedMB( unsigned long long bytes ) {
+	static const unsigned long long maxIntMB = 2147483647ULL;
+	const unsigned long long mb = bytes >> 20;
+	if ( mb > maxIntMB ) {
+		return static_cast<int>( maxIntMB );
+	}
+	return static_cast<int>( mb );
+}
+
 /*
 ================
 Sys_GetSystemRam
@@ -266,11 +275,16 @@ Sys_GetSystemRam
 */
 int Sys_GetSystemRam(void) {
 	MEMORYSTATUSEX statex;
+	memset(&statex, 0, sizeof(statex));
 	statex.dwLength = sizeof(statex);
-	GlobalMemoryStatusEx(&statex);
-	int physRam = statex.ullTotalPhys / (1024 * 1024);
+	if (!GlobalMemoryStatusEx(&statex)) {
+		return 0;
+	}
+	int physRam = Sys_BytesToClampedMB(statex.ullTotalPhys);
 	// HACK: For some reason, ullTotalPhys is sometimes off by a meg or two, so we round up to the nearest 16 megs
-	physRam = (physRam + 8) & ~15;
+	if (physRam <= 2147483647 - 8) {
+		physRam = (physRam + 8) & ~15;
+	}
 	return physRam;
 }
 
@@ -286,12 +300,12 @@ int Sys_GetDriveFreeSpace(const char* path) {
 	char probePath[MAX_OSPATH];
 
 	if ( Sys_TryGetDriveFreeSpaceBytes( path, freeBytes ) ) {
-		return (double)freeBytes / ( 1024.0 * 1024.0 );
+		return Sys_BytesToClampedMB( freeBytes );
 	}
 
 	if ( Sys_ResolveDriveProbePath( path, probePath, sizeof( probePath ) ) &&
 			Sys_TryGetDriveFreeSpaceBytes( probePath, freeBytes ) ) {
-		return (double)freeBytes / ( 1024.0 * 1024.0 );
+		return Sys_BytesToClampedMB( freeBytes );
 	}
 
 	return 26;
@@ -363,36 +377,22 @@ Sys_GetCurrentMemoryStatus
 */
 void Sys_GetCurrentMemoryStatus(sysMemoryStats_t& stats) {
 	MEMORYSTATUSEX statex;
-	unsigned __int64 work;
 
 	memset(&statex, 0, sizeof(statex));
 	statex.dwLength = sizeof(statex);
-	GlobalMemoryStatusEx(&statex);
-
 	memset(&stats, 0, sizeof(stats));
+	if (!GlobalMemoryStatusEx(&statex)) {
+		return;
+	}
 
-	stats.memoryLoad = statex.dwMemoryLoad;
-
-	work = statex.ullTotalPhys >> 20;
-	stats.totalPhysical = *(int*)&work;
-
-	work = statex.ullAvailPhys >> 20;
-	stats.availPhysical = *(int*)&work;
-
-	work = statex.ullAvailPageFile >> 20;
-	stats.availPageFile = *(int*)&work;
-
-	work = statex.ullTotalPageFile >> 20;
-	stats.totalPageFile = *(int*)&work;
-
-	work = statex.ullTotalVirtual >> 20;
-	stats.totalVirtual = *(int*)&work;
-
-	work = statex.ullAvailVirtual >> 20;
-	stats.availVirtual = *(int*)&work;
-
-	work = statex.ullAvailExtendedVirtual >> 20;
-	stats.availExtendedVirtual = *(int*)&work;
+	stats.memoryLoad = static_cast<int>(statex.dwMemoryLoad);
+	stats.totalPhysical = Sys_BytesToClampedMB(statex.ullTotalPhys);
+	stats.availPhysical = Sys_BytesToClampedMB(statex.ullAvailPhys);
+	stats.availPageFile = Sys_BytesToClampedMB(statex.ullAvailPageFile);
+	stats.totalPageFile = Sys_BytesToClampedMB(statex.ullTotalPageFile);
+	stats.totalVirtual = Sys_BytesToClampedMB(statex.ullTotalVirtual);
+	stats.availVirtual = Sys_BytesToClampedMB(statex.ullAvailVirtual);
+	stats.availExtendedVirtual = Sys_BytesToClampedMB(statex.ullAvailExtendedVirtual);
 }
 
 /*
@@ -581,27 +581,41 @@ Sym_Init
 ==================
 */
 void Sym_Init(address_t addr) {
-	TCHAR moduleName[MAX_STRING_CHARS];
+	char moduleName[MAX_STRING_CHARS];
 	MEMORY_BASIC_INFORMATION mbi;
 
-	VirtualQuery((void*)addr, &mbi, sizeof(mbi));
+	if (VirtualQuery((void*)addr, &mbi, sizeof(mbi)) == 0) {
+		return;
+	}
 
-	GetModuleFileName((HMODULE)mbi.AllocationBase, moduleName, sizeof(moduleName));
+	const DWORD moduleNameLen = GetModuleFileNameA((HMODULE)mbi.AllocationBase, moduleName, static_cast<DWORD>(sizeof(moduleName) - 5));
+	if (moduleNameLen == 0 || moduleNameLen >= sizeof(moduleName) - 5) {
+		return;
+	}
+	moduleName[moduleNameLen] = '\0';
 
-	char* ext = moduleName + strlen(moduleName);
+	char* ext = moduleName + moduleNameLen;
 	while (ext > moduleName && *ext != '.') {
 		ext--;
 	}
 	if (ext == moduleName) {
-		strcat(moduleName, ".map");
+		idStr::Append(moduleName, sizeof(moduleName), ".map");
 	}
 	else {
-		strcpy(ext, ".map");
+		idStr::Copynz(ext, ".map", static_cast<int>(sizeof(moduleName) - static_cast<size_t>(ext - moduleName)));
 	}
 
 	module_t* module = (module_t*)malloc(sizeof(module_t));
-	module->name = (char*)malloc(strlen(moduleName) + 1);
-	strcpy(module->name, moduleName);
+	if (module == NULL) {
+		return;
+	}
+	const size_t nameBytes = strlen(moduleName) + 1;
+	module->name = (char*)malloc(nameBytes);
+	if (module->name == NULL) {
+		free(module);
+		return;
+	}
+	memcpy(module->name, moduleName, nameBytes);
 	module->address = (address_t)mbi.AllocationBase;
 	module->symbols = NULL;
 	module->next = modules;
@@ -612,14 +626,23 @@ void Sym_Init(address_t addr) {
 		return;
 	}
 
-	int pos = ftell(fp);
-	fseek(fp, 0, SEEK_END);
-	int length = ftell(fp);
-	fseek(fp, pos, SEEK_SET);
+	if (fseek(fp, 0, SEEK_END) != 0) {
+		fclose(fp);
+		return;
+	}
+	const long length = ftell(fp);
+	if (length <= 0 || fseek(fp, 0, SEEK_SET) != 0) {
+		fclose(fp);
+		return;
+	}
 
-	char* text = (char*)malloc(length + 1);
-	fread(text, 1, length, fp);
-	text[length] = '\0';
+	char* text = (char*)malloc(static_cast<size_t>(length) + 1);
+	if (text == NULL) {
+		fclose(fp);
+		return;
+	}
+	const size_t nread = fread(text, 1, static_cast<size_t>(length), fp);
+	text[nread] = '\0';
 	fclose(fp);
 
 	const char* ptr = text;

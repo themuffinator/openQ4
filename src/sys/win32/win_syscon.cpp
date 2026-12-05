@@ -36,6 +36,8 @@ If you have questions concerning this license or the applicable additional terms
 #include <direct.h>
 #include <io.h>
 #include <conio.h>
+#include <mutex>
+#include <string>
 
 #include "win_local.h"
 #include "../sys_console_theme.h"
@@ -121,10 +123,32 @@ typedef struct {
 								// will be <= nextHistoryLine
 
 	idEditField	consoleField;
+	DWORD		ownerThreadId;
 
 } WinConData;
 
 static WinConData s_wcd;
+static std::mutex s_conPendingMutex;
+static std::string s_conPendingText;
+static unsigned long s_conTotalChars = 0;
+static const size_t CONSOLE_PENDING_MAX_BYTES = 65536;
+
+static void Conbuf_CommitFormattedOnOwnerThread(const char* text, size_t len) {
+	if (s_wcd.hwndBuffer == NULL || text == NULL || len == 0) {
+		return;
+	}
+	s_conTotalChars += static_cast<unsigned long>(len);
+	if (s_conTotalChars > 0x7000) {
+		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
+		s_conTotalChars = static_cast<unsigned long>(len);
+	} else {
+		const LRESULT endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
+		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, (WPARAM)endPos, (LPARAM)endPos);
+	}
+	SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)text);
+	SendMessage(s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff);
+	SendMessage(s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0);
+}
 
 static COLORREF SysCon_Color(int red, int green, int blue) {
 	return RGB(red, green, blue);
@@ -736,11 +760,6 @@ static LRESULT CALLBACK ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 			SysCon_LayoutChildren();
 		}
 		return 0;
-	case WM_SYSCOMMAND:
-		if (wParam == SC_CLOSE) {
-			PostQuitMessage(0);
-		}
-		break;
 	case WM_COMMAND:
 		// Repaint the command line's focus ring; the ring lives in the parent's
 		// background, so the edit control cannot redraw it itself.
@@ -764,6 +783,11 @@ static LRESULT CALLBACK ConWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM l
 			}
 		}
 		else if (wParam == CLEAR_ID) {
+			{
+				std::lock_guard<std::mutex> lock(s_conPendingMutex);
+				s_conPendingText.clear();
+			}
+			s_conTotalChars = 0;
 			SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
 			SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, FALSE, (LPARAM)"");
 			UpdateWindow(s_wcd.hwndBuffer);
@@ -936,7 +960,7 @@ void Sys_CreateConsole(void) {
 	wc.lpszMenuName = 0;
 	wc.lpszClassName = DEDCLASS;
 
-	if (!RegisterClass(&wc)) {
+	if (!RegisterClass(&wc) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
 		return;
 	}
 
@@ -970,6 +994,7 @@ void Sys_CreateConsole(void) {
 	if (s_wcd.hWnd == NULL) {
 		return;
 	}
+	s_wcd.ownerThreadId = GetCurrentThreadId();
 
 	SysCon_ApplyDarkWindowFrame(s_wcd.hWnd);
 
@@ -1113,6 +1138,13 @@ void Sys_DestroyConsole(void) {
 		s_wcd.hwndButtonClear = NULL;
 		s_wcd.hwndButtonQuit = NULL;
 	}
+	s_wcd.ownerThreadId = 0;
+	s_conTotalChars = 0;
+	{
+		std::lock_guard<std::mutex> lock(s_conPendingMutex);
+		s_conPendingText.clear();
+	}
+	UnregisterClass(WIN32_CONSOLE_CLASS, win32.hInstance);
 
 	if (s_wcd.hbmLogo) {
 		DeleteObject(s_wcd.hbmLogo);
@@ -1137,6 +1169,10 @@ void Sys_DestroyConsole(void) {
 	}
 }
 
+bool Sys_HasConsoleWindow(void) {
+	return s_wcd.hWnd != NULL;
+}
+
 /*
 ** Sys_ShowConsole
 */
@@ -1155,7 +1191,10 @@ void Sys_ShowConsole(int visLevel, bool quitOnClose) {
 		break;
 	case 1:
 		ShowWindow(s_wcd.hWnd, SW_SHOWNORMAL);
-		SendMessage(s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff);
+		Conbuf_FlushPending();
+		if (s_wcd.hwndBuffer != NULL) {
+			SendMessage(s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff);
+		}
 		break;
 	case 2:
 		ShowWindow(s_wcd.hWnd, SW_MINIMIZE);
@@ -1182,24 +1221,50 @@ char* Sys_ConsoleInput(void) {
 }
 
 /*
+** Conbuf_FlushPending
+*/
+void Conbuf_FlushPending(void)
+{
+	if (s_wcd.hwndBuffer == NULL || s_wcd.ownerThreadId == 0 || GetCurrentThreadId() != s_wcd.ownerThreadId) {
+		return;
+	}
+	if (s_wcd.hWnd != NULL && !IsWindowVisible(s_wcd.hWnd)) {
+		return;
+	}
+
+	std::string pending;
+	{
+		std::lock_guard<std::mutex> lock(s_conPendingMutex);
+		if (s_conPendingText.empty()) {
+			return;
+		}
+		pending.swap(s_conPendingText);
+	}
+	Conbuf_CommitFormattedOnOwnerThread(pending.c_str(), pending.size());
+}
+
+/*
 ** Conbuf_AppendText
 */
 void Conbuf_AppendText(const char* pMsg)
 {
 #define CONSOLE_BUFFER_SIZE		16384
 
+	if (pMsg == NULL || pMsg[0] == '\0' || s_wcd.hwndBuffer == NULL) {
+		return;
+	}
+
 	char buffer[CONSOLE_BUFFER_SIZE * 2];
 	char* b = buffer;
 	const char* msg;
-	int bufLen;
-	int i = 0;
-	static unsigned long s_totalChars;
+	size_t i = 0;
 
 	//
 	// if the message is REALLY long, use just the last portion of it
 	//
-	if (strlen(pMsg) > CONSOLE_BUFFER_SIZE - 1) {
-		msg = pMsg + strlen(pMsg) - CONSOLE_BUFFER_SIZE + 1;
+	const size_t msgLen = strlen(pMsg);
+	if (msgLen > CONSOLE_BUFFER_SIZE - 1) {
+		msg = pMsg + msgLen - (CONSOLE_BUFFER_SIZE - 1);
 	}
 	else {
 		msg = pMsg;
@@ -1239,7 +1304,7 @@ void Conbuf_AppendText(const char* pMsg)
 			int escapeType = 0;
 			const int escapeLength = idStr::IsEscape( &msg[i], &escapeType );
 			if ( escapeLength > 0 ) {
-				i += escapeLength - 1;
+				i += static_cast<size_t>(escapeLength - 1);
 			} else {
 				*b = msg[i];
 				b++;
@@ -1248,27 +1313,24 @@ void Conbuf_AppendText(const char* pMsg)
 		i++;
 	}
 	*b = 0;
-	bufLen = b - buffer;
-
-	s_totalChars += bufLen;
-
-	//
-	// replace selection instead of appending if we're overflowing
-	//
-	if (s_totalChars > 0x7000) {
-		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, 0, -1);
-		s_totalChars = bufLen;
-	} else {
-		const LRESULT endPos = SendMessage(s_wcd.hwndBuffer, WM_GETTEXTLENGTH, 0, 0);
-		SendMessage(s_wcd.hwndBuffer, EM_SETSEL, (WPARAM)endPos, (LPARAM)endPos);
+	const size_t bufLen = static_cast<size_t>(b - buffer);
+	if (bufLen == 0) {
+		return;
 	}
 
-	//
-	// put this text into the windows console
-	//
-	SendMessage(s_wcd.hwndBuffer, EM_LINESCROLL, 0, 0xffff);
-	SendMessage(s_wcd.hwndBuffer, EM_SCROLLCARET, 0, 0);
-	SendMessage(s_wcd.hwndBuffer, EM_REPLACESEL, 0, (LPARAM)buffer);
+	const bool isOwnerThread = (s_wcd.ownerThreadId != 0 && GetCurrentThreadId() == s_wcd.ownerThreadId);
+	const bool isVisible = (s_wcd.hWnd != NULL && IsWindowVisible(s_wcd.hWnd) != FALSE);
+	if (!isOwnerThread || !isVisible) {
+		std::lock_guard<std::mutex> lock(s_conPendingMutex);
+		s_conPendingText.append(buffer, bufLen);
+		if (s_conPendingText.size() > CONSOLE_PENDING_MAX_BYTES) {
+			s_conPendingText.erase(0, s_conPendingText.size() - CONSOLE_PENDING_MAX_BYTES);
+		}
+		return;
+	}
+
+	Conbuf_FlushPending();
+	Conbuf_CommitFormattedOnOwnerThread(buffer, bufLen);
 }
 
 /*
@@ -1279,45 +1341,69 @@ void Conbuf_AppendText(const char* pMsg)
 ** heap rather than the engine's allocator.
 */
 bool Conbuf_WriteText(HANDLE file) {
-	if (file == INVALID_HANDLE_VALUE || s_wcd.hwndBuffer == NULL) {
+	if (file == INVALID_HANDLE_VALUE) {
 		return false;
 	}
-	const int length = GetWindowTextLengthA(s_wcd.hwndBuffer);
-	if (length <= 0) {
-		return false;
+	bool wroteAny = false;
+	if (s_wcd.hwndBuffer != NULL && s_wcd.ownerThreadId != 0 && GetCurrentThreadId() == s_wcd.ownerThreadId) {
+		const int length = GetWindowTextLengthA(s_wcd.hwndBuffer);
+		if (length > 0) {
+			char* text = static_cast<char*>(HeapAlloc(GetProcessHeap(), 0, static_cast<SIZE_T>(length) + 1));
+			if (text != NULL) {
+				const int copied = GetWindowTextA(s_wcd.hwndBuffer, text, length + 1);
+				DWORD written = 0;
+				if (copied > 0 && WriteFile(file, text, static_cast<DWORD>(copied), &written, NULL) && written == static_cast<DWORD>(copied)) {
+					wroteAny = true;
+				}
+				HeapFree(GetProcessHeap(), 0, text);
+			}
+		}
 	}
-	char* text = static_cast<char*>(HeapAlloc(GetProcessHeap(), 0, static_cast<SIZE_T>(length) + 1));
-	if (text == NULL) {
-		return false;
+	std::string pending;
+	{
+		std::lock_guard<std::mutex> lock(s_conPendingMutex);
+		pending = s_conPendingText;
 	}
-	const int copied = GetWindowTextA(s_wcd.hwndBuffer, text, length + 1);
-	DWORD written = 0;
-	const bool ok = copied > 0 && WriteFile(file, text, static_cast<DWORD>(copied), &written, NULL) && written == static_cast<DWORD>(copied);
-	HeapFree(GetProcessHeap(), 0, text);
-	return ok;
+	if (!pending.empty()) {
+		DWORD written = 0;
+		const DWORD pendingLen = static_cast<DWORD>(pending.size());
+		if (WriteFile(file, pending.data(), pendingLen, &written, NULL) && written == pendingLen) {
+			wroteAny = true;
+		}
+	}
+	return wroteAny;
 }
 
 /*
 ** Win_SetErrorText
 */
 void Win_SetErrorText(const char* buf) {
-	idStr::Copynz(s_wcd.errorString, buf, sizeof(s_wcd.errorString));
+	idStr::Copynz(s_wcd.errorString, buf != NULL ? buf : "", sizeof(s_wcd.errorString));
 	// Repaints the strip in the alert palette, matching the fatal status strip
 	// the SDL console draws on Linux and macOS.
 	s_wcd.errorIsFatal = ( s_wcd.errorString[0] != '\0' );
+	if (s_wcd.hWnd == NULL) {
+		return;
+	}
 	if (!s_wcd.hwndErrorBox) {
 		s_wcd.hwndErrorBox = CreateWindow("static", NULL, WS_CHILD | WS_VISIBLE | SS_LEFT | SS_CENTERIMAGE | SS_ENDELLIPSIS,
 			0, 0, 0, 0,
 			s_wcd.hWnd,
 			(HMENU)ERRORBOX_ID,	// child window ID
 			win32.hInstance, NULL);
-		SendMessage(s_wcd.hwndErrorBox, WM_SETFONT, (WPARAM)s_wcd.hfButtonFont, MAKELPARAM(TRUE, 0));
-		SysCon_LayoutChildren();
+		if (s_wcd.hwndErrorBox != NULL) {
+			SendMessage(s_wcd.hwndErrorBox, WM_SETFONT, (WPARAM)s_wcd.hfButtonFont, MAKELPARAM(TRUE, 0));
+			SysCon_LayoutChildren();
+		}
 	}
-	SetWindowText(s_wcd.hwndErrorBox, s_wcd.errorString);
-	InvalidateRect(s_wcd.hwndErrorBox, NULL, TRUE);
+	if (s_wcd.hwndErrorBox != NULL) {
+		SetWindowText(s_wcd.hwndErrorBox, s_wcd.errorString);
+		InvalidateRect(s_wcd.hwndErrorBox, NULL, TRUE);
+	}
 }
 
 void Sys_SetDedicatedConsoleTitle(const char* txt) {
-	SetWindowText(s_wcd.hWnd, txt);
+	if (s_wcd.hWnd != NULL && txt != NULL) {
+		SetWindowText(s_wcd.hWnd, txt);
+	}
 }

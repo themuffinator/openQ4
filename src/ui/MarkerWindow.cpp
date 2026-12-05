@@ -95,7 +95,7 @@ const char *idMarkerWindow::HandleEvent(const sysEvent_t *event, bool *updateVis
 
 	int key = event->evValue;
 	if (event->evValue2 && key == K_MOUSE1) {
-		gui->GetDesktop()->SetChildWinVarVal("markerText", "text", "");
+		if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "text", ""); }
 		idRectangle r;
 		int c = markerTimes.Num();
 		int i;
@@ -105,11 +105,11 @@ const char *idMarkerWindow::HandleEvent(const sysEvent_t *event, bool *updateVis
 				currentMarker = i;
 				gui->SetStateInt( "currentMarker", md.time );
 				stopTime = md.time;
-				gui->GetDesktop()->SetChildWinVarVal("markerText", "text", va("Marker set at %.2i:%.2i", md.time / 60 / 60, (md.time / 60) % 60));
-				gui->GetDesktop()->SetChildWinVarVal("markerText", "visible", "1");
-				gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1");
-				gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "");
-				gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName());
+				if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "text", va("Marker set at %.2i:%.2i", md.time / 60 / 60, (md.time / 60) % 60)); }
+				if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "visible", "1"); }
+				if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1"); }
+				if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", ""); }
+				if ( gui != NULL && gui->GetDesktop() != NULL && md.mat != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName()); }
 				break;
 			}
 		}
@@ -118,10 +118,10 @@ const char *idMarkerWindow::HandleEvent(const sysEvent_t *event, bool *updateVis
 			currentMarker = -1;
 			gui->SetStateInt( "currentMarker", currentTime );
 			stopTime = currentTime;
-			gui->GetDesktop()->SetChildWinVarVal("markerText", "text", va("Marker set at %.2i:%.2i", currentTime / 60 / 60, (currentTime / 60) % 60));
-			gui->GetDesktop()->SetChildWinVarVal("markerText", "visible", "1");
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "0 0 0 0");
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "No Preview");
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "text", va("Marker set at %.2i:%.2i", currentTime / 60 / 60, (currentTime / 60) % 60)); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "visible", "1"); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "0 0 0 0"); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "No Preview"); }
 		}
 		float pct = gui->State().GetFloat( "loadPct" );
 		int len = gui->State().GetInt( "loadLength" );
@@ -130,7 +130,7 @@ const char *idMarkerWindow::HandleEvent(const sysEvent_t *event, bool *updateVis
 		}
 	} else if (key == K_MOUSE2) {
 		stopTime = -1;
-		gui->GetDesktop()->SetChildWinVarVal("markerText", "text", "");
+		if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "text", ""); }
 		gui->SetStateInt( "currentMarker", -1 );
 		return "cmdDemoGotoMarker";
 	} else if (key == K_SPACE) {
@@ -166,7 +166,7 @@ void idMarkerWindow::Draw(int time, float x, float y) {
 					md.rect.w = 16;
 					md.rect.h = 16;
 				}
-				dc->DrawMaterial(md.rect.x, md.rect.y, md.rect.w, md.rect.h, markerMat, markerColor);
+				if ( markerMat != NULL ) { dc->DrawMaterial(md.rect.x, md.rect.y, md.rect.w, md.rect.h, markerMat, markerColor); }
 			}
 		}
 	}
@@ -206,29 +206,29 @@ const char *idMarkerWindow::RouteMouseCoords(float xd, float yd) {
 	for (i = 0; i < c; i++) {
 		markerData_t &md = markerTimes[i];
 		if (md.rect.Contains(gui->CursorX(), gui->CursorY())) {
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName());
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1");
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "");
+			if ( gui != NULL && gui->GetDesktop() != NULL && md.mat != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName()); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1"); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", ""); }
 			break;
 		}
 	}
 
 	if (i >= c) {
 		if (currentMarker < 0 || currentMarker >= c) {
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "0 0 0 0");
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "No Preview");
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "0 0 0 0"); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "No Preview"); }
 		} else {
 			markerData_t &md = markerTimes[currentMarker];
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName());
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1");
-			gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", "");
+			if ( gui != NULL && gui->GetDesktop() != NULL && md.mat != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "background", md.mat->GetName()); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "matcolor", "1 1 1 1"); }
+			if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerBackground", "text", ""); }
 		}
 	}
 	return ret;
 }
 
 void idMarkerWindow::Point(int x, int y, dword *out, dword color) {
-	int index = (63-y) * 512 + x;
+	const bool inBounds = ( out != NULL && x >= 0 && x < 512 && y >= 0 && y < 64 ); const int index = inBounds ? ((63 - y) * 512 + x) : -1;
 	if (index >= 0 && index < 512 * 64) {
 		out[index] = color;
 	} else {
@@ -270,7 +270,7 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 	idWindow::Activate(activate, act);
 	if (activate) {
 		int i;
-		gui->GetDesktop()->SetChildWinVarVal("markerText", "text", "");
+		if ( gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetChildWinVarVal("markerText", "text", ""); }
 		if ( imageBuff != NULL ) {
 			Mem_Free( imageBuff );
 			imageBuff = NULL;

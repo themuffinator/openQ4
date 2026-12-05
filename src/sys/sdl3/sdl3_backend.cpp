@@ -641,15 +641,22 @@ void QGL_Shutdown(void);
 
 
 static int SDL3_EventMilliseconds(Uint64 timestampNs) {
-	static const Uint64 SDL3_MAX_EVENT_MS = 0x7fffffffULL;
+	const int nowMs = Sys_Milliseconds();
 	if (timestampNs == 0) {
-		return Sys_Milliseconds();
+		return nowMs;
 	}
-	Uint64 timeMs = SDL_NS_TO_MS(timestampNs);
-	if (timeMs > SDL3_MAX_EVENT_MS) {
-		return static_cast<int>(SDL3_MAX_EVENT_MS);
+	const Uint64 sdlNowNs = SDL_GetTicksNS();
+	const int64_t deltaMs = (timestampNs >= sdlNowNs)
+		? static_cast<int64_t>((timestampNs - sdlNowNs) / 1000000ULL)
+		: -static_cast<int64_t>((sdlNowNs - timestampNs) / 1000000ULL);
+	const int64_t mapped = static_cast<int64_t>(nowMs) + deltaMs;
+	if (mapped <= 0) {
+		return 0;
 	}
-	return static_cast<int>(timeMs);
+	if (mapped >= idMath::INT_MAX) {
+		return idMath::INT_MAX;
+	}
+	return static_cast<int>(mapped);
 }
 
 static void SDL3_ClearInputQueues(void) {
@@ -1146,6 +1153,11 @@ static void SDL3_QueueKeyboardInput(int key, bool down, int time) {
 	const int next = (s_keyboardHead + 1) & SDL3_INPUT_QUEUE_MASK;
 	if (next == s_keyboardTail) {
 		Sys_InvalidateEventQueue(); // Legacy eviction is observable before loss.
+		if (!s_keyboardDisposition[s_keyboardTail].Empty()) {
+			// Preserve tracked native-input head for explicit retirement.
+			Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
+			return;
+		}
 		s_keyboardDisposition[s_keyboardTail] = {};
         s_keyboardRetirementSerials[s_keyboardTail] = 0;
 		s_keyboardTail = (s_keyboardTail + 1) & SDL3_INPUT_QUEUE_MASK;
@@ -1167,6 +1179,11 @@ static void SDL3_QueueMouseInput(int action, int value, int time) {
 	const int next = (s_mouseHead + 1) & SDL3_INPUT_QUEUE_MASK;
 	if (next == s_mouseTail) {
 		Sys_InvalidateEventQueue(); // Legacy eviction is observable before loss.
+		if (!s_mouseDisposition[s_mouseTail].Empty()) {
+			// Preserve tracked native-input head for explicit retirement.
+			Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
+			return;
+		}
 		s_mouseDisposition[s_mouseTail] = {};
         s_mouseRetirementSerials[s_mouseTail] = 0;
 		s_mouseTail = (s_mouseTail + 1) & SDL3_INPUT_QUEUE_MASK;
@@ -1965,6 +1982,9 @@ static float SDL3_NormalizeSignedAxisFloat(Sint16 value) {
 // this sample before the configurable aiming dead zone, response curve and
 // inversion; applying those first would move the wheel's threshold.
 static void SDL3_PublishRadialStick(Sint16 rawX, Sint16 rawY) {
+	if (cvarSystem == NULL || !cvarSystem->IsInitialized()) {
+		return;
+	}
 	// openQ4 (HF-09): an axis is written only when its sample changed, or when
 	// something else rewrote the cvar since; formatting the float for the cvar
 	// cost more than the rest of the axis update.
@@ -2375,7 +2395,6 @@ static void SDL3_NoteControllerAxesSampled(SDL_JoystickID device) {
 
 static void SDL3_ClearJoystickAxisStateUnlocked(void) {
 	memset(s_joystickAxisState, 0, sizeof(s_joystickAxisState));
-	SDL3_PublishRadialStick(0, 0);
 	// cleared axes are no longer the device's: the next axis event samples it again
 	s_controllerAxesDevice = 0;
 }
@@ -2384,6 +2403,7 @@ static void SDL3_ClearJoystickState(void) {
 	Sys_EnterCriticalSection(CRITICAL_SECTION_ONE);
 	SDL3_ClearJoystickAxisStateUnlocked();
 	Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
+	SDL3_PublishRadialStick(0, 0);
 }
 
 static void SDL3_ClearControllerTrackingStateUnlocked(void) {
@@ -2399,6 +2419,7 @@ static void SDL3_ClearControllerTrackingState(void) {
 	Sys_EnterCriticalSection(CRITICAL_SECTION_ONE);
 	SDL3_ClearControllerTrackingStateUnlocked();
 	Sys_LeaveCriticalSection(CRITICAL_SECTION_ONE);
+	SDL3_PublishRadialStick(0, 0);
 }
 
 static void SDL3_PostControllerKeyEvent(int key, bool down, int eventTime) {
@@ -8255,7 +8276,8 @@ bool Sys_GetControllerTestState(controllerTestState_t &state) {
 	state.hasTriggerRumble = SDL3_ActiveGamepadHas(SDL_PROP_GAMEPAD_CAP_TRIGGER_RUMBLE_BOOLEAN);
 	state.steamInput = SDL_GetGamepadSteamHandle(s_sdlGamepad) != 0 &&
 		(!state.hasGyro || SDL_GetNumGamepadTouchpads(s_sdlGamepad) <= 0);
-	if (state.hasGyro && Sys_Milliseconds() - s_gyroTestTime < 100) {
+	const int gyroAge = Sys_Milliseconds() - s_gyroTestTime;
+	if (state.hasGyro && gyroAge >= 0 && gyroAge < 100) {
 		state.gyroYaw = s_gyroTestYaw;
 		state.gyroPitch = s_gyroTestPitch;
 	}
@@ -8691,13 +8713,16 @@ static void SDL3_PinBundledMoltenVKLibrary(void) {
 
 static bool SDL3_WindowServices_CreateWindowForFramebuffer(const renderFramebufferDesc_t *desc, const renderWindowParms_t *parms,
 														   renderModuleWindowInfo_t *outInfo, bool *outReusedPreservedWindow) {
+	if (parms == NULL || outInfo == NULL) {
+		return false;
+	}
 	const int requestedSurfaceKind = desc != NULL ? desc->surfaceKind : RENDER_SURFACE_GL;
 #if defined(OPENQ4_SDL3_DARWIN_HOST)
 	if (requestedSurfaceKind == RENDER_SURFACE_VULKAN) {
 		SDL3_PinBundledMoltenVKLibrary();
 	}
 #endif
-	if (requestedSurfaceKind == RENDER_SURFACE_GL) {
+	if (requestedSurfaceKind == RENDER_SURFACE_GL && desc != NULL) {
 		SDL3_ApplyFramebufferDesc(desc);
 	}
 
@@ -8907,6 +8932,9 @@ static bool SDL3_WindowServices_GetGLSwapInterval(int *outInterval) {
 }
 
 static bool SDL3_WindowServices_GetGLAttribute(int attribute, int *outValue) {
+	if (outValue == NULL) {
+		return false;
+	}
 	SDL_GLAttr sdlAttribute;
 	switch (attribute) {
 		case RENDER_GLATTR_CONTEXT_MAJOR_VERSION:	sdlAttribute = SDL_GL_CONTEXT_MAJOR_VERSION; break;

@@ -61,229 +61,14 @@ ID_INLINE void BSE_BoundTriSurf(srfTriangles_t* tri) {
 	}
 	BSE_BoundDrawVerts(tri->verts, tri->numVerts, tri->bounds);
 }
-
-ID_INLINE uint32_t BSEHash32(uint32_t seed) {
-	seed ^= seed >> 16;
-	seed *= 0x7feb352dU;
-	seed ^= seed >> 15;
-	seed *= 0x846ca68bU;
-	seed ^= seed >> 16;
-	return seed;
 }
 
-ID_INLINE float HashUnit(uint32_t seed) {
-	return (BSEHash32(seed) & 0x00FFFFFF) * (1.0f / 16777215.0f);
-}
-
-ID_INLINE float HashRange(uint32_t seed, float minValue, float maxValue) {
-	return minValue + (maxValue - minValue) * HashUnit(seed);
-}
-
-ID_INLINE float LerpFloat(float a, float b, float t) {
-	return a + (b - a) * t;
-}
-
-ID_INLINE void ApplyRelative(const rvParticleParms* parms, float* value, const float* initValue, int count) {
-	if (!parms || (parms->mFlags & PPFLAG_RELATIVE) == 0) {
-		return;
-	}
-	for (int i = 0; i < count; ++i) {
-		value[i] += initValue[i];
-	}
-}
-
-ID_INLINE void SampleUnitSphere(uint32_t seed, idVec3& outDir) {
-	const float z = HashRange(seed + 1, -1.0f, 1.0f);
-	const float phi = HashRange(seed + 2, 0.0f, idMath::TWO_PI);
-	const float r = idMath::Sqrt(Max(0.0f, 1.0f - z * z));
-	outDir.x = r * idMath::Cos(phi);
-	outDir.y = r * idMath::Sin(phi);
-	outDir.z = z;
-}
-
-ID_INLINE void SampleParticleParms(const rvParticleParms* parms, int parmCount, uint32_t seed, float* outValue) {
-	outValue[0] = 0.0f;
-	outValue[1] = 0.0f;
-	outValue[2] = 0.0f;
-	if (!parms || parmCount <= 0) {
-		return;
-	}
-
-	const idVec3& mins = parms->mMins;
-	const idVec3& maxs = parms->mMaxs;
-	const int spawnBase = parms->mSpawnType & ~0x3;
-
-	switch (spawnBase) {
-	case SPF_NONE_0:
-		return;
-	case SPF_ONE_0:
-		outValue[0] = 1.0f;
-		outValue[1] = (parmCount > 1) ? 1.0f : 0.0f;
-		outValue[2] = (parmCount > 2) ? 1.0f : 0.0f;
-		return;
-	case SPF_POINT_0:
-		outValue[0] = mins.x;
-		if (parmCount > 1) {
-			outValue[1] = mins.y;
-		}
-		if (parmCount > 2) {
-			outValue[2] = mins.z;
-		}
-		return;
-	case SPF_LINEAR_0: {
-		const float t = HashUnit(seed + 17);
-		outValue[0] = LerpFloat(mins.x, maxs.x, t);
-		if (parmCount > 1) {
-			outValue[1] = LerpFloat(mins.y, maxs.y, t);
-		}
-		if (parmCount > 2) {
-			outValue[2] = LerpFloat(mins.z, maxs.z, t);
-		}
-		return;
-	}
-	case SPF_BOX_0:
-	case SPF_MODEL_0:
-		outValue[0] = HashRange(seed + 11, mins.x, maxs.x);
-		if (parmCount > 1) {
-			outValue[1] = HashRange(seed + 13, mins.y, maxs.y);
-		}
-		if (parmCount > 2) {
-			outValue[2] = HashRange(seed + 15, mins.z, maxs.z);
-		}
-		return;
-	case SPF_SURFACE_BOX_0:
-		outValue[0] = HashRange(seed + 11, mins.x, maxs.x);
-		if (parmCount > 1) {
-			outValue[1] = HashRange(seed + 13, mins.y, maxs.y);
-		}
-		if (parmCount > 2) {
-			outValue[2] = HashRange(seed + 15, mins.z, maxs.z);
-		}
-		switch (static_cast<int>(HashUnit(seed + 19) * 6.0f)) {
-		case 0: outValue[0] = mins.x; break;
-		case 1: outValue[0] = maxs.x; break;
-		case 2: outValue[1] = mins.y; break;
-		case 3: outValue[1] = maxs.y; break;
-		case 4: outValue[2] = mins.z; break;
-		default: outValue[2] = maxs.z; break;
-		}
-		return;
-	case SPF_SPHERE_0:
-	case SPF_SURFACE_SPHERE_0: {
-		const idVec3 center((mins.x + maxs.x) * 0.5f, (mins.y + maxs.y) * 0.5f, (mins.z + maxs.z) * 0.5f);
-		const idVec3 radius((maxs.x - mins.x) * 0.5f, (maxs.y - mins.y) * 0.5f, (maxs.z - mins.z) * 0.5f);
-		idVec3 dir;
-		SampleUnitSphere(seed, dir);
-		float radial = 1.0f;
-		if (spawnBase == SPF_SPHERE_0) {
-			radial = HashUnit(seed + 21);
-		}
-		outValue[0] = center.x + radius.x * dir.x * radial;
-		if (parmCount > 1) {
-			outValue[1] = center.y + radius.y * dir.y * radial;
-		}
-		if (parmCount > 2) {
-			outValue[2] = center.z + radius.z * dir.z * radial;
-		}
-		return;
-	}
-	case SPF_CYLINDER_0:
-	case SPF_SURFACE_CYLINDER_0: {
-		const float t = HashUnit(seed + 23);
-		const float phi = HashRange(seed + 25, 0.0f, idMath::TWO_PI);
-		const float radial = (spawnBase == SPF_SURFACE_CYLINDER_0) ? 1.0f : HashUnit(seed + 27);
-		const float cx = LerpFloat(mins.x, maxs.x, t);
-		const float cy = (mins.y + maxs.y) * 0.5f;
-		const float cz = (mins.z + maxs.z) * 0.5f;
-		const float ry = (maxs.y - mins.y) * 0.5f;
-		const float rz = (maxs.z - mins.z) * 0.5f;
-		outValue[0] = cx;
-		if (parmCount > 1) {
-			outValue[1] = cy + idMath::Cos(phi) * ry * radial;
-		}
-		if (parmCount > 2) {
-			outValue[2] = cz + idMath::Sin(phi) * rz * radial;
-		}
-		return;
-	}
-	case SPF_SPIRAL_0: {
-		const float x = HashRange(seed + 29, mins.x, maxs.x);
-		const float range = (parms->mRange > BSE_TIME_EPSILON) ? parms->mRange : 1.0f;
-		const float theta = idMath::TWO_PI * x / range;
-		const float ry = HashRange(seed + 31, mins.y, maxs.y);
-		const float rz = HashRange(seed + 33, mins.z, maxs.z);
-		outValue[0] = x;
-		if (parmCount > 1) {
-			outValue[1] = idMath::Cos(theta) * ry;
-		}
-		if (parmCount > 2) {
-			outValue[2] = idMath::Sin(theta) * rz;
-		}
-		return;
-	}
-	default:
-		outValue[0] = HashRange(seed + 11, mins.x, maxs.x);
-		if (parmCount > 1) {
-			outValue[1] = HashRange(seed + 13, mins.y, maxs.y);
-		}
-		if (parmCount > 2) {
-			outValue[2] = HashRange(seed + 15, mins.z, maxs.z);
-		}
-		return;
-	}
-}
-
-ID_INLINE int GetSizeParmCount(int particleType) {
-	switch (particleType) {
-	case PTYPE_LINE:
-	case PTYPE_ELECTRICITY:
-	case PTYPE_LINKED:
-	case PTYPE_ORIENTEDLINKED:
-		return 1;
-	case PTYPE_MODEL:
-	case PTYPE_LIGHT:
-	case PTYPE_DEBRIS:
-		return 3;
-	default:
-		return 2;
-	}
-}
-
-ID_INLINE void SetDrawVert(idDrawVert& vert, const idVec3& xyz, float s, float t, const byte rgba[4]) {
-	vert.Clear();
-	vert.xyz = xyz;
-	vert.st[0] = s;
-	vert.st[1] = t;
-	vert.normal.Set(1.0f, 0.0f, 0.0f);
-	vert.tangents[0].Set(0.0f, 1.0f, 0.0f);
-	vert.tangents[1].Set(0.0f, 0.0f, 1.0f);
-	vert.color[0] = rgba[0];
-	vert.color[1] = rgba[1];
-	vert.color[2] = rgba[2];
-	vert.color[3] = rgba[3];
-}
-
-ID_INLINE void AppendQuad(srfTriangles_t* tri, const idVec3& p0, const idVec3& p1, const idVec3& p2, const idVec3& p3, const byte rgba[4]) {
-	const int base = tri->numVerts;
-	SetDrawVert(tri->verts[base + 0], p0, 0.0f, 0.0f, rgba);
-	SetDrawVert(tri->verts[base + 1], p1, 1.0f, 0.0f, rgba);
-	SetDrawVert(tri->verts[base + 2], p2, 1.0f, 1.0f, rgba);
-	SetDrawVert(tri->verts[base + 3], p3, 0.0f, 1.0f, rgba);
-
-	const int indexBase = tri->numIndexes;
-	tri->indexes[indexBase + 0] = base + 0;
-	tri->indexes[indexBase + 1] = base + 1;
-	tri->indexes[indexBase + 2] = base + 3;
-	tri->indexes[indexBase + 3] = base + 1;
-	tri->indexes[indexBase + 4] = base + 2;
-	tri->indexes[indexBase + 5] = base + 3;
-	tri->numVerts += 4;
-	tri->numIndexes += 6;
-}
-}
-
-rvSegment::~rvSegment() {
+void rvSegment::FreeParticleArray(void) {
 	if (!mParticles) {
+		mUsedHead = NULL;
+		mUsedTail = NULL;
+		mUsedCount = 0;
+		mFreeHead = NULL;
 		return;
 	}
 
@@ -327,6 +112,40 @@ rvSegment::~rvSegment() {
 	mFreeHead = NULL;
 }
 
+rvSegment::~rvSegment() {
+	FreeParticleArray();
+}
+
+rvSegment& rvSegment::operator=(const rvSegment& other) {
+	if (this == &other) {
+		return *this;
+	}
+	FreeParticleArray();
+	mSegmentTemplateHandle = other.mSegmentTemplateHandle;
+	mParticleType = other.mParticleType;
+	mSurfaceIndex = other.mSurfaceIndex;
+	mEffectDecl = other.mEffectDecl;
+	mSegStartTime = other.mSegStartTime;
+	mSegEndTime = other.mSegEndTime;
+	mSecondsPerParticle = other.mSecondsPerParticle;
+	mCount = other.mCount;
+	mParticleCount = other.mParticleCount;
+	mLoopParticleCount = other.mLoopParticleCount;
+	mSoundVolume = other.mSoundVolume;
+	mFreqShift = other.mFreqShift;
+	mFlags = other.mFlags;
+	mLastTime = other.mLastTime;
+	mActiveCount = 0;
+	mFreeHead = NULL;
+	mUsedHead = NULL;
+	mUsedTail = NULL;
+	mUsedCount = 0;
+	mUsedHeadEnd = 0.0f;
+	mUsedTailEnd = 0.0f;
+	mParticles = NULL;
+	return *this;
+}
+
 rvSegmentTemplate* rvSegment::GetSegmentTemplate(void) {
 	if (!mEffectDecl) {
 		return NULL;
@@ -358,12 +177,8 @@ void rvSegment::GetSecondsPerParticle(rvBSE* effect, rvSegmentTemplate* st, rvPa
 	}
 
 	if (st->mSegType == SEG_EMITTER || st->mSegType == SEG_TRAIL) {
-		if (mCount.x > 0.0f) {
-			mSecondsPerParticle.x = 1.0f / mCount.x;
-		}
-		if (mCount.y > 0.0f) {
-			mSecondsPerParticle.y = 1.0f / mCount.y;
-		}
+		mSecondsPerParticle.x = (mCount.x > 0.0f) ? (1.0f / mCount.x) : 300.0f;
+		mSecondsPerParticle.y = (mCount.y > 0.0f) ? (1.0f / mCount.y) : 300.0f;
 		ValidateSpawnRates();
 	}
 }
@@ -427,17 +242,13 @@ void rvSegment::RefreshParticles(rvBSE* effect, rvSegmentTemplate* st) {
 }
 
 void rvSegment::Init(rvBSE* effect, const rvDeclEffect* effectDecl, int segmentTemplateHandle, float time) {
+	FreeParticleArray();
 	mSegmentTemplateHandle = segmentTemplateHandle;
 	mFlags = 0;
 	mEffectDecl = effectDecl;
 	mSurfaceIndex = -1;
 	mParticleCount = 0;
 	mLoopParticleCount = 0;
-	mParticles = NULL;
-	mUsedHead = NULL;
-	mUsedTail = NULL;
-	mUsedCount = 0;
-	mFreeHead = NULL;
 	mActiveCount = 0;
 	mLastTime = time;
 	mSecondsPerParticle.Zero();
@@ -458,16 +269,18 @@ void rvSegment::Init(rvBSE* effect, const rvDeclEffect* effectDecl, int segmentT
 	GetSecondsPerParticle(effect, const_cast<rvSegmentTemplate*>(st), const_cast<rvParticleTemplate*>(&st->mParticleTemplate));
 }
 
-// Pre-warming helpers (see rvBSE::UpdateSegments): move the start, and the spawn
-// clock with it, a whole effect duration on, or two back for a segment that spans
-// the effect.  The end time stays where it is.
+// Pre-warming helpers (see rvBSE::UpdateSegments): move the segment window and
+// spawn clock on by a whole effect duration, or rewind the start two durations
+// back for a segment that spans the effect.
 void rvSegment::Advance(rvBSE* effect) {
-	mSegStartTime += effect->GetDuration();
+	const float duration = effect->GetDuration();
+	mSegStartTime += duration;
+	mSegEndTime += duration;
 	mLastTime = mSegStartTime;
 }
 
 void rvSegment::Rewind(rvBSE* effect) {
-	if (effect->GetDuration() == mSegEndTime - mSegStartTime) {
+	if (idMath::Fabs((mSegEndTime - mSegStartTime) - effect->GetDuration()) <= BSE_TIME_EPSILON * 0.5f) {
 		mSegStartTime -= 2.0f * effect->GetDuration();
 		mLastTime = mSegStartTime;
 	}
@@ -509,7 +322,7 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 	switch (st->mSegType) {
 	case SEG_EMITTER: {
 		const rvParticleTemplate* pt = st->GetParticleTemplate();
-		if (!pt || pt->GetType() == PTYPE_NONE) {
+		if (!pt || pt->GetType() == PTYPE_NONE || pt->GetType() != mParticleType) {
 			return true;
 		}
 		if (!effect->CanInterpolate()) {
@@ -533,7 +346,12 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 		int spawned = 0;
 		const int maxSpawnPerService = GetSegmentParticleCap();
 		while (spawnTime < spawnEnd && spawned < maxSpawnPerService) {
-			SpawnParticle(effect, st, spawnTime, vec3_origin, mat3_identity);
+			if (!SpawnParticle(effect, st, spawnTime, vec3_origin, mat3_identity)) {
+				if (interval > 0.0f) {
+					spawnTime += idMath::Ceil((spawnEnd - spawnTime) / interval) * interval;
+				}
+				break;
+			}
 			spawnTime += interval;
 			++spawned;
 		}
@@ -553,7 +371,7 @@ bool rvSegment::Check(rvBSE* effect, float time, float offset) {
 		return true;
 	case SEG_SPAWNER: {
 		const rvParticleTemplate* pt = st->GetParticleTemplate();
-		if (pt && pt->GetType() != PTYPE_NONE) {
+		if (pt && pt->GetType() != PTYPE_NONE && pt->GetType() == mParticleType) {
 			// Truncated, so a count range of a,b yields a to b-1 particles.
 			const int count = static_cast<int>(AttenuateCount(effect, st, mCount.x, mCount.y));
 			SpawnParticles(effect, st, mSegStartTime, idMath::ClampInt(0, GetSegmentParticleCap(), count));
@@ -632,6 +450,10 @@ bool rvSegment::UpdateParticles(rvBSE* effect, float time) {
 	if (!st || !st->GetEnabled()) {
 		return false;
 	}
+	if (mParticles != NULL && st->mParticleTemplate.GetType() != mParticleType) {
+		mActiveCount = 0;
+		return false;
+	}
 
 	Handle(effect, time);
 
@@ -676,6 +498,18 @@ void rvSegment::CalcCounts(rvBSE* effect, float time) {
 	const int particleCap = GetSegmentParticleCap();
 	float trailDuration = 0.0f;
 
+	auto clampCeilCount = [particleCap](float value, int add) -> int {
+		if (!(value > 0.0f)) {
+			return idMath::ClampInt(0, particleCap, add);
+		}
+		const float capF = static_cast<float>(particleCap);
+		const float c = idMath::Ceil(value);
+		if (c >= capF) {
+			return particleCap;
+		}
+		return idMath::ClampInt(0, particleCap, static_cast<int>(c) + add);
+	};
+
 	int count = 0;
 	int loopCount = 0;
 	switch (st->mSegType) {
@@ -688,10 +522,10 @@ void rvSegment::CalcCounts(rvBSE* effect, float time) {
 			// ValidateSpawnRates keeps the interval at 0.002s or more
 			const float baseDuration = Min(particleMaxDuration, st->mLocalDuration.y) + BSE_FUTURE;
 			trailDuration = baseDuration;
-			count = static_cast<int>(idMath::Ceil(baseDuration / mSecondsPerParticle.y)) + 1;
+			count = clampCeilCount(baseDuration / mSecondsPerParticle.y, 1);
 			loopCount = count;
 			if (effectMinDuration > BSE_TIME_EPSILON && effectMinDuration < particleMaxDuration) {
-				loopCount = static_cast<int>(idMath::Ceil((static_cast<float>(count) / effectMinDuration) * particleMaxDuration)) + 1;
+				loopCount = clampCeilCount((static_cast<float>(count) / effectMinDuration) * particleMaxDuration, 1);
 			}
 		}
 		break;
@@ -701,12 +535,11 @@ void rvSegment::CalcCounts(rvBSE* effect, float time) {
 			loopCount = 1;
 		}
 		else {
-			count = static_cast<int>(idMath::Ceil(mCount.y));
+			count = clampCeilCount(mCount.y, 0);
 			loopCount = count;
 			if (!st->GetInfiniteDuration() && effectMinDuration > BSE_TIME_EPSILON && effectMinDuration < particleMaxDuration) {
-				const int64_t extraLoops = static_cast<int64_t>(idMath::Ceil(particleMaxDuration / effectMinDuration)) + 1;
+				const int64_t extraLoops = static_cast<int64_t>(clampCeilCount(particleMaxDuration / effectMinDuration, 1));
 				const int64_t totalLoops = static_cast<int64_t>(count) * extraLoops + 1;
-				const int particleCap = GetSegmentParticleCap();
 				loopCount = static_cast<int>(Min<int64_t>(totalLoops, static_cast<int64_t>(particleCap)));
 			}
 		}
@@ -779,7 +612,7 @@ void rvSegment::AllocateSurface(rvBSE* effect, idRenderModel* model) {
 	model->AddSurface(surf);
 	mSurfaceIndex = model->NumSurfaces() - 1;
 
-	const bool motionTrail = (pt->GetTrailType() == TRAIL_MOTION) && (pt->GetMaxTrailCount() > 0 || pt->GetMaxTrailTime() >= BSE_TIME_EPSILON);
+	const bool motionTrail = (pt->GetTrailType() == TRAIL_MOTION) && (pt->GetMaxTrailCount() > 0 && pt->GetMaxTrailTime() >= BSE_TIME_EPSILON);
 	if (motionTrail) {
 		const int maxTrailCount = pt->GetMaxTrailCount();
 		const int64_t trailParticleCount = static_cast<int64_t>(particleCount) * maxTrailCount;
@@ -868,6 +701,9 @@ void rvSegment::CreateDecal(rvBSE* effect, float time) {
 	// shallow 8 units whatever the size, so large scorches don't reach unrelated
 	// nearby surfaces.
 	const float decalSize = size.x;
+	if (!(decalSize > BSE_TIME_EPSILON)) {
+		return;
+	}
 	const float projectionDepth = 8.0f;
 
 	const idVec3 windingOrigin = origin + normal * projectionDepth;
@@ -1002,8 +838,11 @@ void rvSegment::ClearSurface(rvBSE* effect, idRenderModel* model) {
 }
 
 void rvSegment::RenderTrail(rvBSE* effect, const renderEffect_s* owner, idRenderModel* model, float time) {
+	if (!GetHasMotionTrail()) {
+		return;
+	}
 	rvSegmentTemplate* st = GetSegmentTemplate();
-	if (!st || !GetHasMotionTrail()) {
+	if (!st) {
 		return;
 	}
 	rvParticleTemplate* pt = st->GetParticleTemplate();
@@ -1024,7 +863,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 	}
 
 	rvParticleTemplate* pt = st->GetParticleTemplate();
-	if (!pt) {
+	if (!pt || pt->GetType() != mParticleType) {
 		return;
 	}
 	if (mSurfaceIndex < 0 || mSurfaceIndex >= model->NumSurfaces()) {
@@ -1041,7 +880,7 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 
 	// Electricity spends the per-particle budget once per bolt, so its surface grows to the
 	// live bolt total (retail sizes it from this every frame, up to a megabyte of vertices).
-	if (pt->GetType() == PTYPE_ELECTRICITY) {
+	if (mParticleType == PTYPE_ELECTRICITY) {
 		int bolts = 0;
 		for (rvParticle* p = mUsedHead; p; p = p->GetNext()) {
 			bolts += static_cast<rvElectricityParticle*>(p)->GetNumBolts();
@@ -1076,27 +915,27 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 	view[0] = ownerAxisTranspose * (effect->GetViewOrg() - owner->origin);
 
 	int rendered = 0;
-	const int particleType = pt->GetType();
+	const int particleType = mParticleType;
 	const bool linkedStrip = (particleType == PTYPE_LINKED || particleType == PTYPE_ORIENTEDLINKED);
 	const bool depthSort = st->GetDepthSort() && !linkedStrip;
 	const bool inverseOrder = st->GetInverseDrawOrder();
 	const int prefetchBytes = bse_particlePrefetch.GetBool() ? BSE_ParticleTypeSize(mParticleType) : 0;
+	const bool infiniteDuration = st->GetInfiniteDuration();
+	const bool hasBurnTrail = (pt->GetTrailType() == TRAIL_BURN);
+	const int requiredVerts = pt->GetVertexCount();
+	const int baseRequiredIndexes = pt->GetIndexCount();
 
 	auto renderParticle = [&](rvParticle* p) -> bool {
 		if (!p) {
 			return false;
 		}
-		if (st->GetInfiniteDuration()) {
+		if (infiniteDuration) {
 			// Vanilla behavior keeps looping segment particles renderable by
 			// continuously pushing end-time forward each frame.
 			p->ExtendLife(time + 1.0f);
 		}
 
-		const int requiredVerts = pt->GetVertexCount();
-		int requiredIndexes = pt->GetIndexCount();
-		if (linkedStrip && tri->numVerts == 0) {
-			requiredIndexes = 0;
-		}
+		const int requiredIndexes = (linkedStrip && tri->numVerts == 0) ? 0 : baseRequiredIndexes;
 
 		if (requiredVerts < 0 || requiredIndexes < 0 ||
 			tri->numVerts < 0 || tri->numIndexes < 0 ||
@@ -1104,9 +943,28 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 			tri->numIndexes > maxIndexes || requiredIndexes > maxIndexes - tri->numIndexes) {
 			return false;
 		}
-		if (p->Render(effect, pt, view, tri, time, 1.0f)) {
+
+		bool drew = false;
+		switch (particleType) {
+		case PTYPE_SPRITE:
+			drew = static_cast<rvSpriteParticle*>(p)->rvSpriteParticle::Render(effect, pt, view, tri, time, 1.0f);
+			break;
+		case PTYPE_LINE:
+			drew = static_cast<rvLineParticle*>(p)->rvLineParticle::Render(effect, pt, view, tri, time, 1.0f);
+			break;
+		case PTYPE_ORIENTED:
+			drew = static_cast<rvOrientedParticle*>(p)->rvOrientedParticle::Render(effect, pt, view, tri, time, 1.0f);
+			break;
+		case PTYPE_LINKED:
+			drew = static_cast<rvLinkedParticle*>(p)->rvLinkedParticle::Render(effect, pt, view, tri, time, 1.0f);
+			break;
+		default:
+			drew = p->Render(effect, pt, view, tri, time, 1.0f);
+			break;
+		}
+		if (drew) {
 			++rendered;
-			if (pt->GetTrailType() == TRAIL_BURN) {
+			if (hasBurnTrail) {
 				p->RenderBurnTrail(effect, pt, view, tri, time);
 			}
 		}
@@ -1125,6 +983,16 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 			}
 		}
 	}
+	else if (!depthSort && inverseOrder) {
+		for (rvParticle* p = mUsedTail; p; p = p->GetPrev()) {
+			if (prefetchBytes > 0 && p->GetPrev()) {
+				BSE_PrefetchBytes(p->GetPrev(), prefetchBytes);
+			}
+			if (!renderParticle(p)) {
+				break;
+			}
+		}
+	}
 	else {
 		static thread_local std::vector<openq4::bse::DrawParticle<rvParticle>> drawList;
 		drawList.clear();
@@ -1132,12 +1000,13 @@ void rvSegment::Render(rvBSE* effect, const renderEffect_s* owner, idRenderModel
 			if (prefetchBytes > 0 && p->GetNext()) {
 				BSE_PrefetchBytes(p->GetNext(), prefetchBytes);
 			}
-			drawList.push_back({p, depthSort ? p->UpdateViewDist(view[0]) : 0.0f,
-				drawList.size()});
+			idVec3 pos;
+			p->EvaluatePosition(effect, pt, pos, time);
+			drawList.push_back({p, (pos - view[0]).LengthSqr(), drawList.size()});
 		}
 		const int drawCount = static_cast<int>(drawList.size());
 
-		if (depthSort && drawCount > 1) {
+		if (drawCount > 1) {
 			openq4::bse::SortParticleDepth(drawList.data(), drawCount);
 		}
 

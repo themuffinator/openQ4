@@ -590,6 +590,10 @@ private:
 	int					primarySlot;
 	unsigned int		slotGeneration;
 	idList<soundReverbPortal_t>	portals;		// scratch, the listener area's portals
+	const idRenderWorld*		cachedPortalWorld;
+	int							cachedPortalArea;
+	idList<int>					canonicalEffectIndex;
+	int							defaultEffectIndex;
 	idStr				lastShownState;			// s_showReverb
 
 	bool				LoadEffectFile( const char* fileName );
@@ -794,7 +798,8 @@ public:
 		soundTime( 0 ),
 		muted( false ),
 		musicMuted( false ),
-		needsRestart( false )
+		needsRestart( false ),
+		insideLevelLoad( false )
 	{}
 };
 

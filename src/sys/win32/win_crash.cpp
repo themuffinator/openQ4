@@ -44,8 +44,30 @@ typedef BOOL(WINAPI* MiniDumpWriteDumpFn)(
 	PMINIDUMP_CALLBACK_INFORMATION CallbackParam
 );
 
-static volatile LONG g_crashHandlerEntered = 0;
+static volatile LONG g_crashThreadId = 0;
+static volatile LONG g_crashFinished = 0;
 static LPTOP_LEVEL_EXCEPTION_FILTER g_prevExceptionFilter = NULL;
+
+static bool Sys_CrashDialogAllowed(void) {
+#if defined(ID_DEDICATED)
+	return false;
+#else
+	const char* ciEnv = getenv("CI");
+	if (ciEnv != NULL && ciEnv[0] != '\0') {
+		return false;
+	}
+	HWINSTA station = GetProcessWindowStation();
+	if (station != NULL) {
+		USEROBJECTFLAGS flags = {};
+		DWORD needed = 0;
+		if (GetUserObjectInformationA(station, UOI_FLAGS, &flags, sizeof(flags), &needed) &&
+			(flags.dwFlags & WSF_VISIBLE) == 0) {
+			return false;
+		}
+	}
+	return true;
+#endif
+}
 
 static const DWORD OPENQ4_EXCEPTION_INVALID_PARAMETER = 0xE0000001;
 static const DWORD OPENQ4_EXCEPTION_PURECALL = 0xE0000002;
@@ -534,30 +556,40 @@ Sys_UnhandledExceptionFilter
 ====================
 */
 static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionInfo) {
-	if (g_prevExceptionFilter) {
-		const LONG prevAction = g_prevExceptionFilter(exceptionInfo);
-		if (prevAction != EXCEPTION_CONTINUE_SEARCH) {
-			return prevAction;
-		}
-	}
-
 	if (IsDebuggerPresent()) {
 		return EXCEPTION_CONTINUE_SEARCH;
 	}
 
-	if (InterlockedCompareExchange(&g_crashHandlerEntered, 1, 0) != 0) {
+	const LONG currentThreadId = static_cast<LONG>(GetCurrentThreadId());
+	const LONG ownerThreadId = InterlockedCompareExchange(&g_crashThreadId, currentThreadId, 0);
+	if (ownerThreadId != 0) {
+		if (ownerThreadId != currentThreadId) {
+			for (int waitIter = 0; waitIter < 300 && InterlockedCompareExchange(&g_crashFinished, 0, 0) == 0; ++waitIter) {
+				Sleep(50);
+			}
+		}
 		return EXCEPTION_EXECUTE_HANDLER;
+	}
+
+	if (g_prevExceptionFilter) {
+		const LONG prevAction = g_prevExceptionFilter(exceptionInfo);
+		if (prevAction != EXCEPTION_CONTINUE_SEARCH) {
+			InterlockedExchange(&g_crashFinished, 1);
+			return prevAction;
+		}
 	}
 
 	char logPath[MAX_PATH];
 	char dumpPath[MAX_PATH];
 	if (!Sys_BuildCrashPaths(logPath, sizeof(logPath), dumpPath, sizeof(dumpPath))) {
+		InterlockedExchange(&g_crashFinished, 1);
 		return EXCEPTION_EXECUTE_HANDLER;
 	}
 
 	DWORD dumpError = ERROR_SUCCESS;
 	const bool dumpCreated = Sys_WriteMinidump(dumpPath, exceptionInfo, dumpError);
 	Sys_WriteCrashLog(logPath, dumpPath, dumpCreated, dumpError, exceptionInfo);
+	InterlockedExchange(&g_crashFinished, 1);
 
 	char message[1024];
 	if (dumpCreated) {
@@ -584,7 +616,16 @@ static LONG WINAPI Sys_UnhandledExceptionFilter(LPEXCEPTION_POINTERS exceptionIn
 		);
 	}
 
-	MessageBoxA(NULL, message, "openQ4 Crash", MB_ICONERROR | MB_OK | MB_SYSTEMMODAL);
+	if (Sys_CrashDialogAllowed()) {
+		MessageBoxA(NULL, message, "openQ4 Crash", MB_ICONERROR | MB_OK | MB_SYSTEMMODAL);
+	} else {
+		DWORD written = 0;
+		const DWORD msgLen = static_cast<DWORD>(strlen(message));
+		if (msgLen > 0) {
+			(void)WriteFile(GetStdHandle(STD_ERROR_HANDLE), message, msgLen, &written, NULL);
+			(void)WriteFile(GetStdHandle(STD_ERROR_HANDLE), "\r\n", 2, &written, NULL);
+		}
+	}
 
 	return EXCEPTION_EXECUTE_HANDLER;
 }

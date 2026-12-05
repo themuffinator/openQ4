@@ -59,6 +59,7 @@ soundVideoLoopback_t Sound_VideoLoopbackState( void ) {
 	idSoundHardware &hardware = soundSystemLocal.hardware;
 	if ( !hardware.IsLoopback() ) {
 		// Init went back to the playback device
+		videoLoopbackRequested = false;
 		return SOUND_VIDEO_LOOPBACK_OFF;
 	}
 	int rate = 0, channels = 0;

@@ -50,6 +50,7 @@ class idListWindow : public idWindow {
 public:
 	idListWindow(idUserInterfaceLocal *gui);
 	idListWindow(idDeviceContext *d, idUserInterfaceLocal *gui);
+	virtual				~idListWindow();
 
 	virtual const char*	HandleEvent(const sysEvent_t *event, bool *updateVisuals);
 	virtual void		PostParse();
@@ -108,6 +109,16 @@ private:
 
 	int					typedTime;
 	idStr				typed;
+
+	idStr				cachedFocusMatName;
+	idStr				cachedLineMatName;
+	idStr				cachedHoverMatName;
+	idStr				cachedGreyedMatName;
+	const idMaterial*	cachedFocusMat;
+	const idMaterial*	cachedLineMat;
+	const idMaterial*	cachedHoverMat;
+	const idMaterial*	cachedGreyedMat;
+	int					lastHoverRow;
 };
 
 #endif // __LISTWINDOW_H

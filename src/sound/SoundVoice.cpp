@@ -32,7 +32,7 @@ idCVar s_subFraction( "s_subFraction", "0.5", CVAR_ARCHIVE | CVAR_FLOAT, "Amount
 
 static float OpenQ4_SanitizeMixFraction( const float value, const float fallback )
 {
-	if( FLOAT_IS_NAN( value ) )
+	if( !std::isfinite( value ) )
 	{
 		return fallback;
 	}
@@ -41,7 +41,7 @@ static float OpenQ4_SanitizeMixFraction( const float value, const float fallback
 
 static float OpenQ4_SanitizeMixScale( const float value )
 {
-	if( FLOAT_IS_NAN( value ) || value <= 0.0f )
+	if( !std::isfinite( value ) || value <= 0.0f )
 	{
 		return 0.0f;
 	}
@@ -235,7 +235,7 @@ void idSoundVoice_Base::CalculateSurround( int srcChannels, float pLevelMatrix[ 
 		float centerFraction = OpenQ4_SanitizeMixFraction( centerChannel, 0.0f );
 
 		float sqrLength = p2.LengthSqr();
-		if( FLOAT_IS_NAN( sqrLength ) || sqrLength <= 0.01f )
+		if( !std::isfinite( sqrLength ) || sqrLength <= 0.01f )
 		{
 			// If we are on top of the listener, simply route all channels to each speaker equally
 			for( int i = 0; i < dstChannels; i++ )
@@ -299,7 +299,7 @@ void idSoundVoice_Base::CalculateSurround( int srcChannels, float pLevelMatrix[ 
 			float distB = ( speakerPositions[speakerB] - p2 ).Length();
 			float volumes[MAX_CHANNELS_PER_VOICE] = { 0 };
 			const float distSum = distA + distB;
-			if( FLOAT_IS_NAN( distSum ) || distSum <= 0.0f )
+			if( !std::isfinite( distSum ) || distSum <= 0.0f )
 			{
 				volumes[channelA] = 1.0f;
 			}

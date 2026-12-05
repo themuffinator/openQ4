@@ -705,6 +705,8 @@ void idSoundSystemLocal::FreeStreamBuffers()
 //	streamBufferMutex.Unlock();
 }
 
+static void Sound_AbortCaptureForShutdown();
+
 /*
 ========================
 idSoundSystemLocal::Shutdown
@@ -712,6 +714,28 @@ idSoundSystemLocal::Shutdown
 */
 void idSoundSystemLocal::Shutdown()
 {
+	Sound_AbortCaptureForShutdown();
+	for( int i = 0; i < soundWorlds.Num(); i++ )
+	{
+		idSoundWorldLocal* sw = soundWorlds[i];
+		if( sw == NULL )
+		{
+			continue;
+		}
+		for( int e = 0; e < sw->emitters.Num(); e++ )
+		{
+			idSoundEmitterLocal* emitter = sw->emitters[e];
+			if( emitter == NULL )
+			{
+				continue;
+			}
+			for( int c = 0; c < emitter->channels.Num(); c++ )
+			{
+				emitter->channels[c]->Mute();
+			}
+		}
+	}
+	currentSoundWorld = NULL;
 	decodingSamples.Clear();
 	samples.DeleteContents( true );
 	sampleHash.Free();
@@ -1105,6 +1129,22 @@ void Sound_CaptureCopyString( char* out, int size, const char* text )
 		idStr::Copynz( out, text != NULL ? text : "", size );
 	}
 }
+}
+
+static void Sound_AbortCaptureForShutdown()
+{
+	if( !soundCapture.active && soundCapture.file == NULL )
+	{
+		return;
+	}
+	soundCapture.active = false;
+	if( soundCapture.file != NULL )
+	{
+		fileSystem->CloseFile( soundCapture.file );
+		soundCapture.file = NULL;
+	}
+	soundCapture.scratch.Clear();
+	soundSystemLocal.hardware.EndLoopback();
 }
 
 int idSoundSystemLocal::RealSoundTime() const
@@ -1803,6 +1843,9 @@ bool idSoundSystemLocal::SetReverb( int area, const char* reverbName, const char
 
 // jmarshall: Quake 4 specific code
 idSoundWorld* idSoundSystemLocal::GetSoundWorldFromId(int worldId) {
+	if ( session == NULL ) {
+		return NULL;
+	}
 	switch (worldId)
 	{
 	case SOUNDWORLD_GAME:
@@ -1868,6 +1911,9 @@ idSoundReverb::idSoundReverb()
 	efxLoaded = false;
 	numSlots = 0;
 	slotGeneration = 0;
+	cachedPortalWorld = NULL;
+	cachedPortalArea = -1;
+	defaultEffectIndex = -1;
 	ResetSlots();
 }
 
@@ -1879,11 +1925,15 @@ idSoundReverb::Clear
 void idSoundReverb::Clear()
 {
 	effects.Clear();
+	canonicalEffectIndex.Clear();
+	defaultEffectIndex = -1;
 	efxLoaded = false;
 	efxFileName.Clear();
 	areaReverbs.Clear();
 	reverbFileName.Clear();
 	portals.Clear();
+	cachedPortalWorld = NULL;
+	cachedPortalArea = -1;
 	ResetSlots();
 }
 
@@ -2067,6 +2117,7 @@ bool idSoundReverb::ReadEffect( idLexer& src, effect_t& effect )
 		{
 			src.ReadTokenOnLine( &token );
 			src.Error( "idEFXFile::ReadEffect: Invalid parameter in reverb definition" );
+			src.SkipBracedSection( false );
 			return false;
 		}
 	}
@@ -2087,6 +2138,8 @@ warnings so a damaged mod file cannot end the session.
 bool idSoundReverb::LoadEffectFile( const char* fileName )
 {
 	effects.Clear();
+	canonicalEffectIndex.Clear();
+	defaultEffectIndex = -1;
 
 	idLexer src( LEXFL_NOSTRINGCONCAT | LEXFL_NOFATALERRORS );
 	if( !src.LoadFile( fileName ) )
@@ -2111,6 +2164,12 @@ bool idSoundReverb::LoadEffectFile( const char* fileName )
 			effects.Append( effect );
 		}
 	}
+	canonicalEffectIndex.SetNum( effects.Num() );
+	for( int i = 0; i < effects.Num(); i++ )
+	{
+		canonicalEffectIndex[i] = FindEffect( effects[i].name.c_str() );
+	}
+	defaultEffectIndex = FindEffect( "default" );
 	return true;
 }
 
@@ -2237,6 +2296,9 @@ void idSoundReverb::LoadLevel( const char* mapName, const idRenderWorld* renderW
 	}
 
 	LoadAreaTable( mapName, renderWorld != NULL ? renderWorld->NumAreas() : 0 );
+	portals.Clear();
+	cachedPortalWorld = NULL;
+	cachedPortalArea = -1;
 	ResetSlots();
 	soundSystemLocal.hardware.SetPrimaryReverbSlot( 0 );
 }
@@ -2332,13 +2394,19 @@ retail does, else an effect named "default".
 int idSoundReverb::EffectForArea( void* context, int area )
 {
 	const idSoundReverb* reverb = static_cast<const idSoundReverb*>( context );
-	const char* name = reverb->GetReverbName( reverb->GetReverb( area ) );
-	int effect = reverb->FindEffect( name != NULL ? name : "" );
-	if( effect < 0 )
+	if( reverb->efxLoaded )
 	{
-		effect = reverb->FindEffect( "default" );
+		const int areaEffect = reverb->GetReverb( area );
+		if( areaEffect >= 0 && areaEffect < reverb->canonicalEffectIndex.Num() )
+		{
+			const int canonical = reverb->canonicalEffectIndex[areaEffect];
+			if( canonical >= 0 )
+			{
+				return canonical;
+			}
+		}
 	}
-	return effect;
+	return reverb->defaultEffectIndex;
 }
 
 /*
@@ -2389,29 +2457,34 @@ void idSoundReverb::Update( idSoundWorldLocal* world )
 	}
 
 	idRenderWorld* renderWorld = world->renderWorld;
-	portals.SetNum( 0 );
-	if( listener.area < renderWorld->NumAreas() )
+	if( cachedPortalWorld != renderWorld || cachedPortalArea != listener.area )
 	{
-		const int numPortals = renderWorld->NumPortalsInArea( listener.area );
-		for( int p = 0; p < numPortals; p++ )
+		portals.SetNum( 0 );
+		if( listener.area < renderWorld->NumAreas() )
 		{
-			const exitPortal_t exitPortal = renderWorld->GetPortal( listener.area, p );
-			if( exitPortal.w == NULL )
+			const int numPortals = renderWorld->NumPortalsInArea( listener.area );
+			for( int p = 0; p < numPortals; p++ )
 			{
-				continue;
-			}
-			soundReverbPortal_t& portal = portals.Alloc();
-			portal.area = exitPortal.areas[0] == listener.area ? exitPortal.areas[1] : exitPortal.areas[0];
-			const idVec3 center = exitPortal.w->GetCenter();
-			idBounds bounds;
-			exitPortal.w->GetBounds( bounds );
-			for( int i = 0; i < 3; i++ )
-			{
-				portal.center[i] = center[i];
-				portal.mins[i] = bounds[0][i];
-				portal.maxs[i] = bounds[1][i];
+				const exitPortal_t exitPortal = renderWorld->GetPortal( listener.area, p );
+				if( exitPortal.w == NULL )
+				{
+					continue;
+				}
+				soundReverbPortal_t& portal = portals.Alloc();
+				portal.area = exitPortal.areas[0] == listener.area ? exitPortal.areas[1] : exitPortal.areas[0];
+				const idVec3 center = exitPortal.w->GetCenter();
+				idBounds bounds;
+				exitPortal.w->GetBounds( bounds );
+				for( int i = 0; i < 3; i++ )
+				{
+					portal.center[i] = center[i];
+					portal.mins[i] = bounds[0][i];
+					portal.maxs[i] = bounds[1][i];
+				}
 			}
 		}
+		cachedPortalWorld = renderWorld;
+		cachedPortalArea = listener.area;
 	}
 
 	soundReverbListener_t planListener;

@@ -35,9 +35,9 @@ public:
 			bool		GetMinMax( float &min, float &max );
 
 			void		Evaluate3( const float time, const float *start, const float *rate, const float *end, float *dest );
-			void		Evaluate( class rvEnvParms1Particle &env, float time, float oneOverDuration, float *v );
-			void		Evaluate( class rvEnvParms2Particle &env, float time, float oneOverDuration, float *v );
-			void		Evaluate( class rvEnvParms3Particle &env, float time, float oneOverDuration, float *v );
+			void		Evaluate( class rvEnvParms1Particle &env, float time, float oneOverDuration, float *v ) const;
+			void		Evaluate( class rvEnvParms2Particle &env, float time, float oneOverDuration, float *v ) const;
+			void		Evaluate( class rvEnvParms3Particle &env, float time, float oneOverDuration, float *v ) const;
 
 			void		operator=	( const rvEnvParms &copy );
 			bool		operator==	( const rvEnvParms &comp ) const { return( Compare( comp ) ); }
@@ -215,12 +215,12 @@ private:
 // openQ4: the per-particle evaluators, inline. A drawn particle evaluates four to
 // six envelopes, and each was a call here plus a virtual call per table lookup.
 // The arithmetic and its order are unchanged.
-ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms1Particle &env, float time, float oneOverDuration, float *dest ) {
+ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms1Particle &env, float time, float oneOverDuration, float *dest ) const {
 	if ( !dest ) {
 		return;
 	}
 
-	if ( mTable ) {
+	if ( mTable && env.mStart != env.mEnd ) {
 		float rate = mRate.x;
 		if ( mIsCount ) {
 			rate *= oneOverDuration;
@@ -234,11 +234,16 @@ ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms1Particle &env, float time,
 	}
 }
 
-ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms2Particle &env, float time, float oneOverDuration, float *dest ) {
+ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms2Particle &env, float time, float oneOverDuration, float *dest ) const {
 	if ( !dest ) {
 		return;
 	}
-	if ( mFastLookUp && mTable ) {
+	if ( !mTable || env.mStart == env.mEnd ) {
+		dest[0] = env.mStart.x;
+		dest[1] = env.mStart.y;
+		return;
+	}
+	if ( mFastLookUp ) {
 		float rate = mRate.x;
 		if ( mIsCount ) {
 			rate = rate * oneOverDuration;
@@ -247,29 +252,26 @@ ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms2Particle &env, float time,
 		dest[0] = env.mStart.x + ( env.mEnd.x - env.mStart.x ) * value;
 		dest[1] = value * ( env.mEnd.y - env.mStart.y ) + env.mStart.y;
 	}
-	else if ( mTable ) {
-		float rateX = mRate.x;
-		float rateY = mRate.y;
-		if ( mIsCount ) {
-			rateX = rateX * oneOverDuration;
-			rateY = oneOverDuration * rateY;
-		}
-		const float valueX = mTable->TableLookupInline( rateX * time + mEnvOffset.x );
-		dest[0] = ( env.mEnd.x - env.mStart.x ) * valueX + env.mStart.x;
-		const float valueY = mTable->TableLookupInline( rateY * time + mEnvOffset.y );
-		dest[1] = ( env.mEnd.y - env.mStart.y ) * valueY + env.mStart.y;
-	}
 	else {
-		dest[0] = env.mStart.x;
-		dest[1] = env.mStart.y;
+		const float scaledTime = mIsCount ? ( time * oneOverDuration ) : time;
+		const float valueX = mTable->TableLookupInline( mRate.x * scaledTime + mEnvOffset.x );
+		dest[0] = ( env.mEnd.x - env.mStart.x ) * valueX + env.mStart.x;
+		const float valueY = mTable->TableLookupInline( mRate.y * scaledTime + mEnvOffset.y );
+		dest[1] = ( env.mEnd.y - env.mStart.y ) * valueY + env.mStart.y;
 	}
 }
 
-ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms3Particle &env, float time, float oneOverDuration, float *dest ) {
+ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms3Particle &env, float time, float oneOverDuration, float *dest ) const {
 	if ( !dest ) {
 		return;
 	}
-	if ( mFastLookUp && mTable ) {
+	if ( !mTable || env.mStart == env.mEnd ) {
+		dest[0] = env.mStart.x;
+		dest[1] = env.mStart.y;
+		dest[2] = env.mStart.z;
+		return;
+	}
+	if ( mFastLookUp ) {
 		float rate = mRate.x;
 		if ( mIsCount ) {
 			rate = rate * oneOverDuration;
@@ -279,39 +281,27 @@ ID_INLINE void rvEnvParms::Evaluate( class rvEnvParms3Particle &env, float time,
 		dest[1] = ( env.mEnd.y - env.mStart.y ) * value + env.mStart.y;
 		dest[2] = value * ( env.mEnd.z - env.mStart.z ) + env.mStart.z;
 	}
-	else if ( mTable ) {
-		float rateX = mRate.x;
-		float rateY = mRate.y;
-		float rateZ = mRate.z;
-		if ( mIsCount ) {
-			rateX = rateX * oneOverDuration;
-			rateY = rateY * oneOverDuration;
-			rateZ = oneOverDuration * rateZ;
-		}
-		const float valueX = mTable->TableLookupInline( rateX * time + mEnvOffset.x );
-		dest[0] = ( env.mEnd.x - env.mStart.x ) * valueX + env.mStart.x;
-		const float valueY = mTable->TableLookupInline( rateY * time + mEnvOffset.y );
-		dest[1] = ( env.mEnd.y - env.mStart.y ) * valueY + env.mStart.y;
-		const float valueZ = mTable->TableLookupInline( rateZ * time + mEnvOffset.z );
-		dest[2] = ( env.mEnd.z - env.mStart.z ) * valueZ + env.mStart.z;
-	}
 	else {
-		dest[0] = env.mStart.x;
-		dest[1] = env.mStart.y;
-		dest[2] = env.mStart.z;
+		const float scaledTime = mIsCount ? ( time * oneOverDuration ) : time;
+		const float valueX = mTable->TableLookupInline( mRate.x * scaledTime + mEnvOffset.x );
+		dest[0] = ( env.mEnd.x - env.mStart.x ) * valueX + env.mStart.x;
+		const float valueY = mTable->TableLookupInline( mRate.y * scaledTime + mEnvOffset.y );
+		dest[1] = ( env.mEnd.y - env.mStart.y ) * valueY + env.mStart.y;
+		const float valueZ = mTable->TableLookupInline( mRate.z * scaledTime + mEnvOffset.z );
+		dest[2] = ( env.mEnd.z - env.mStart.z ) * valueZ + env.mStart.z;
 	}
 }
 
 ID_INLINE void rvEnvParms1Particle::Evaluate( const rvEnvParms &params, const float time, float oneOverDuration, float *dest ) {
-	const_cast<rvEnvParms &>( params ).Evaluate( *this, time, oneOverDuration, dest );
+	params.Evaluate( *this, time, oneOverDuration, dest );
 }
 
 ID_INLINE void rvEnvParms2Particle::Evaluate( const rvEnvParms &params, const float time, float oneOverDuration, float *dest ) {
-	const_cast<rvEnvParms &>( params ).Evaluate( *this, time, oneOverDuration, dest );
+	params.Evaluate( *this, time, oneOverDuration, dest );
 }
 
 ID_INLINE void rvEnvParms3Particle::Evaluate( const rvEnvParms &params, const float time, float oneOverDuration, float *dest ) {
-	const_cast<rvEnvParms &>( params ).Evaluate( *this, time, oneOverDuration, dest );
+	params.Evaluate( *this, time, oneOverDuration, dest );
 }
 
 #endif // _BSE_ENVELOPE_H_INC_

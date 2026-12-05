@@ -730,8 +730,11 @@ void idSoundSample_OpenAL::WriteAllSamples( const idStr& sampleName )
 			// Android, Program Files on Windows); fs_cachepath is always
 			// writable and falls back to fs_savepath when the host leaves it unset
 			idFile* fileOut = fileSystem->OpenFileWrite( outName, "fs_cachepath" );
-			samplePC->WriteGeneratedSample( fileOut );
-			delete fileOut;
+			if( fileOut != NULL )
+			{
+				samplePC->WriteGeneratedSample( fileOut );
+				fileSystem->CloseFile( fileOut );
+			}
 		}
 	}
 	delete samplePC;
@@ -777,7 +780,7 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			format.basic.formatTag == idWaveFile::FORMAT_XMA2 ||
 			format.basic.formatTag == idWaveFile::FORMAT_EXTENSIBLE;
 		const bool validPcmBits = format.basic.formatTag != idWaveFile::FORMAT_PCM ||
-			( ( format.basic.bitsPerSample == 8 || format.basic.bitsPerSample == 16 ) &&
+			( format.basic.bitsPerSample == 16 &&
 			  format.basic.blockSize == format.basic.numChannels * ( format.basic.bitsPerSample / 8 ) );
 		if( !validFormatTag ||
 			format.basic.samplesPerSec == 0 ||
@@ -801,7 +804,8 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			FreeData();
 			return false;
 		}
-		if( !openQ4_ReadBigExact( fileIn, totalBufferSize ) || totalBufferSize <= 0 )
+		const int remainingFileBytes = Max( 0, fileLength - fileIn->Tell() );
+		if( !openQ4_ReadBigExact( fileIn, totalBufferSize ) || totalBufferSize <= 0 || totalBufferSize > remainingFileBytes )
 		{
 			FreeData();
 			return false;
@@ -818,15 +822,18 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			buffers[ i ].bufferSize = 0;
 			buffers[ i ].numSamples = 0;
 		}
+		const int blockSize = format.basic.blockSize;
 		int remainingBufferBytes = totalBufferSize;
+		int prevNumSamples = 0;
 		for( int i = 0; i < num; i++ )
 		{
 			buffers[ i ].buffer = NULL;
 			if( !openQ4_ReadBigExact( fileIn, buffers[ i ].numSamples ) ||
 				!openQ4_ReadBigExact( fileIn, buffers[ i ].bufferSize ) ||
-				buffers[ i ].numSamples < 0 ||
+				buffers[ i ].numSamples <= prevNumSamples ||
 				buffers[ i ].bufferSize <= 0 ||
-				buffers[ i ].bufferSize > remainingBufferBytes )
+				buffers[ i ].bufferSize > remainingBufferBytes ||
+				( format.basic.formatTag == idWaveFile::FORMAT_PCM && ( blockSize <= 0 || buffers[ i ].bufferSize % blockSize != 0 ) ) )
 			{
 				FreeData();
 				return false;
@@ -839,8 +846,9 @@ bool idSoundSample_OpenAL::LoadGeneratedSample( const idStr& filename )
 			}
 			buffers[ i ].buffer = GPU_CONVERT_CPU_TO_CPU_CACHED_READONLY_ADDRESS( buffers[ i ].buffer );
 			remainingBufferBytes -= buffers[ i ].bufferSize;
+			prevNumSamples = buffers[ i ].numSamples;
 		}
-		if( remainingBufferBytes != 0 )
+		if( remainingBufferBytes != 0 || playBegin > prevNumSamples || playLength > prevNumSamples - playBegin )
 		{
 			FreeData();
 			return false;
@@ -1192,10 +1200,19 @@ void idSoundSample_OpenAL::CreateOpenALBuffer()
 			{
 				repeat = 1;
 			}
-			if( !SoundMemoryAcquire( repeat > 1 ? uploadSize : bufferSize ) ) {
+			bool acquired = SoundMemoryAcquire( repeat > 1 ? uploadSize : bufferSize );
+			if( !acquired && repeat > 1 )
+			{
+				FreeBuffer( repeated );
+				repeated = NULL;
+				repeat = 1;
+				acquired = SoundMemoryAcquire( bufferSize );
+			}
+			if( !acquired ) {
 				FreeBuffer( repeated );
 				alDeleteBuffers( 1, &openalBuffer );
 				openalBuffer = 0;
+				openalRepeat = 1;
 				openalBufferUploadFailed = true;
 				return; // CPU bytes remain available to the bounded queue fallback.
 			}
@@ -1220,6 +1237,7 @@ void idSoundSample_OpenAL::CreateOpenALBuffer()
 			SoundMemoryRelease( openalReserved ); openalReserved = 0;
 			const ALuint failedBuffer = openalBuffer;
 			openalBuffer = 0;
+			openalRepeat = 1;
 			if( alIsBuffer( failedBuffer ) )
 			{
 				alDeleteBuffers( 1, &failedBuffer );
@@ -2743,7 +2761,7 @@ void idSoundSample_OpenAL::FreeData()
 {
 	// a worker may still be writing into buffers[0]
 	CancelDecode();
-	if( buffers.Num() > 0 || openalBuffer != 0 )
+	if( buffers.Num() > 0 || openalBuffer != 0 || IsStreamed() )
 	{
 		soundSystemLocal.StopVoicesWithSample( ( idSoundSample* )this );
 	}
@@ -2768,6 +2786,7 @@ void idSoundSample_OpenAL::FreeData()
 	payloadReleased = false;
 	playBegin = 0;
 	playLength = 0;
+	openalRepeat = 1;
 	openalBufferUploadFailed = false;
 
 	if( openalBuffer != 0 )

@@ -78,7 +78,7 @@ static const int SOUND_CHANNEL_COMPLETION_GRACE_MSEC = 100;
 
 static ID_INLINE float SoundSanitizeUnitValue( const float value, const float fallback )
 {
-	if( FLOAT_IS_NAN( value ) )
+	if( !std::isfinite( value ) )
 	{
 		return fallback;
 	}
@@ -87,7 +87,7 @@ static ID_INLINE float SoundSanitizeUnitValue( const float value, const float fa
 
 static ID_INLINE float SoundSanitizePositiveValue( const float value, const float fallback )
 {
-	if( FLOAT_IS_NAN( value ) || value <= 0.0f )
+	if( !std::isfinite( value ) || value <= 0.0f )
 	{
 		return fallback;
 	}
@@ -101,7 +101,7 @@ static ID_INLINE float SoundSanitizeGainScale( const float value, const float fa
 
 static ID_INLINE float SoundSanitizeFadeScale( const float value, const float fallback )
 {
-	if( FLOAT_IS_NAN( value ) )
+	if( !std::isfinite( value ) )
 	{
 		return fallback;
 	}
@@ -115,7 +115,7 @@ static ID_INLINE int SoundSanitizeFadeMsec( const int length )
 
 static ID_INLINE int SoundFadeSecondsToMsec( const float seconds )
 {
-	if( FLOAT_IS_NAN( seconds ) || seconds <= 0.0f )
+	if( !std::isfinite( seconds ) || seconds <= 0.0f )
 	{
 		return 0;
 	}
@@ -125,7 +125,7 @@ static ID_INLINE int SoundFadeSecondsToMsec( const float seconds )
 
 static ID_INLINE float SoundFadeDBToScale( const float db )
 {
-	if( FLOAT_IS_NAN( db ) )
+	if( !std::isfinite( db ) )
 	{
 		return 0.0f;
 	}
@@ -169,7 +169,7 @@ static float SoundChannelPlaybackRate( const idSoundChannel* chan )
 	float rate = SoundChannelFrequencyShift( chan );
 	rate *= idMath::ClampFloat( 0.2f, 5.0f, SoundSanitizePositiveValue( com_timescale.GetFloat(), 1.0f ) );
 	const idSoundWorldLocal* soundWorld = ( chan->emitter != NULL ) ? chan->emitter->soundWorld : NULL;
-	if( soundWorld != NULL && !SoundUsesMusicVolume( chan->parms ) )
+	if( soundWorld != NULL && chan->allowSlow && !SoundUsesMusicVolume( chan->parms ) )
 	{
 		rate *= SoundSanitizePositiveValue( soundWorld->slowmoSpeed, 1.0f );
 	}
@@ -190,24 +190,27 @@ static float SoundChannelPlaybackTimeMsec( idSoundChannel* chan, const int curre
 	const float playbackRate = SoundChannelPlaybackRate( chan );
 	if( chan->lastFrequencyShiftTime != 0 || playbackRate != 1.0f )
 	{
-		float elapsed = 0.0f;
 		if( chan->lastFrequencyShiftTime != 0 )
 		{
-			elapsed = chan->elapsedFrequencyShiftTime + Max( 0, currentTime - chan->lastFrequencyShiftTime ) * chan->lastFrequencyShift;
-		}
-		else
-		{
-			// until now only the shader's own shift applied, or the clock would be running already
-			elapsed = Max( 0, currentTime - chan->startTime ) * frequencyShift;
+			if( currentTime > chan->lastFrequencyShiftTime )
+			{
+				const float delta = static_cast<float>( currentTime - chan->lastFrequencyShiftTime ) * chan->lastFrequencyShift;
+				chan->elapsedFrequencyShiftTime = Max( 0.0f, chan->elapsedFrequencyShiftTime + delta );
+				chan->lastFrequencyShiftTime = currentTime;
+			}
+			chan->lastFrequencyShift = playbackRate;
+			return chan->elapsedFrequencyShiftTime;
 		}
 
+		// until now only the shader's own shift applied, or the clock would be running already
+		const float elapsed = Max( 0, currentTime - chan->startTime ) * frequencyShift;
 		chan->lastFrequencyShift = playbackRate;
 		chan->elapsedFrequencyShiftTime = Max( 0.0f, elapsed );
 		chan->lastFrequencyShiftTime = currentTime;
 		return chan->elapsedFrequencyShiftTime;
 	}
 
-	return currentTime - chan->startTime;
+	return static_cast<float>( currentTime - chan->startTime );
 }
 
 // The channel's envelope at its playback position: the shader's own shakeData (Raven's
@@ -272,7 +275,7 @@ static bool SoundChannelHasCompleted( idSoundChannel* chan, const int currentTim
 	{
 		return chan->endTime > 0 && chan->endTime < currentTime;
 	}
-	if( chan->lastFrequencyShiftTime == 0 )
+	if( chan->lastFrequencyShiftTime == 0 && SoundChannelPlaybackRate( chan ) == 1.0f )
 	{
 		return chan->endTime > 0 && chan->endTime < currentTime;
 	}
@@ -282,12 +285,12 @@ static bool SoundChannelHasCompleted( idSoundChannel* chan, const int currentTim
 
 static void SoundWorldApplyDistanceFalloff( float& volumeScale, const float distance, const float minDistance, const float maxDistance )
 {
-	if( FLOAT_IS_NAN( volumeScale ) )
+	if( !std::isfinite( volumeScale ) )
 	{
 		volumeScale = 0.0f;
 		return;
 	}
-	if( FLOAT_IS_NAN( distance ) || FLOAT_IS_NAN( minDistance ) || FLOAT_IS_NAN( maxDistance ) || maxDistance <= 0.0f )
+	if( !std::isfinite( distance ) || !std::isfinite( minDistance ) || !std::isfinite( maxDistance ) || maxDistance <= 0.0f )
 	{
 		return;
 	}
@@ -327,7 +330,7 @@ static bool SoundParmsAreVoicePlayback( const soundShaderParms_t& parms, const i
 
 static int SoundPriorityFromVolumeDB( float volumeDB )
 {
-	if( FLOAT_IS_NAN( volumeDB ) )
+	if( !std::isfinite( volumeDB ) )
 	{
 		volumeDB = DB_SILENCE;
 	}
@@ -349,7 +352,7 @@ static bool SoundUsesMusicVolume( const soundShaderParms_t& parms )
 
 static int SoundSampleChoiceFromDiversity( const int numEntries, const float diversity )
 {
-	if( numEntries <= 0 || FLOAT_IS_NAN( diversity ) )
+	if( numEntries <= 0 || !std::isfinite( diversity ) )
 	{
 		return 0;
 	}
@@ -364,7 +367,7 @@ static int SoundSampleChoiceFromDiversity( const int numEntries, const float div
 
 static int SoundLoopStartOffsetFromDiversity( const int lengthMsec, const float diversity )
 {
-	if( lengthMsec <= 0 || FLOAT_IS_NAN( diversity ) )
+	if( lengthMsec <= 0 || !std::isfinite( diversity ) )
 	{
 		return 0;
 	}
@@ -417,16 +420,18 @@ void idSoundFade::Fade( float to, int length, int soundTime )
 {
 	to = SoundSanitizeFadeScale( to, 0.0f );
 	length = SoundSanitizeFadeMsec( length );
-	int startTime = soundTime;
+	const int64 startTime64 = static_cast<int64>( soundTime );
+	const int64 endTime64 = Min<int64>( startTime64 + static_cast<int64>( length ), static_cast<int64>( idMath::INT_MAX ) );
+	const int endTime = static_cast<int>( endTime64 );
 	// if it is already fading to this volume at this rate, don't change it
-	if( fadeEndTime == startTime + length && fadeEndVolume == to )
+	if( fadeEndTime == endTime && fadeEndVolume == to )
 	{
 		return;
 	}
 	fadeStartVolume = GetVolume( soundTime );
 	fadeEndVolume = to;
-	fadeStartTime = startTime;
-	fadeEndTime = startTime + length;
+	fadeStartTime = soundTime;
+	fadeEndTime = endTime;
 }
 
 /*
@@ -461,22 +466,21 @@ idSoundFade::GetVolume
 */
 float idSoundFade::GetVolume( const int soundTime ) const
 {
-	const float fadeDuration = ( fadeEndTime - fadeStartTime );
-	const int currentTime = soundTime;
-	const float playTime = ( currentTime - fadeStartTime );
+	const int64 fadeDuration64 = static_cast<int64>( fadeEndTime ) - static_cast<int64>( fadeStartTime );
 	const float startVolume = SoundSanitizeFadeScale( fadeStartVolume, 1.0f );
 	const float endVolume = SoundSanitizeFadeScale( fadeEndVolume, startVolume );
-	if( fadeDuration <= 0.0f )
+	if( fadeDuration64 <= 0 )
 	{
 		return endVolume;
 	}
-	else if( currentTime >= fadeEndTime )
+	else if( soundTime >= fadeEndTime )
 	{
 		return endVolume;
 	}
-	else if( currentTime > fadeStartTime )
+	else if( soundTime > fadeStartTime )
 	{
-		return startVolume + ( endVolume - startVolume ) * playTime / fadeDuration;
+		const int64 playTime64 = static_cast<int64>( soundTime ) - static_cast<int64>( fadeStartTime );
+		return startVolume + ( endVolume - startVolume ) * static_cast<float>( static_cast<double>( playTime64 ) / static_cast<double>( fadeDuration64 ) );
 	}
 	else
 	{
@@ -512,7 +516,7 @@ void idSoundChannel::Reset()
 	loopingSample = NULL;
 	logicalChannel = SCHANNEL_ANY;
 	choice = 0;
-	allowSlow = false;
+	allowSlow = true;
 	soundShader = NULL;
 
 	volumeFade.Clear();
@@ -1033,7 +1037,7 @@ void idSoundChannel::UpdateHardware( float volumeAdd, int currentTime )
 	// convert volumes from decibels to linear
 	const float mixedVolumeDB = volumeDB + volumeAdd;
 	float volume = mixedVolumeDB <= DB_SILENCE ? 0.0f : Max( 0.0f, DBtoLinear( mixedVolumeDB ) );
-	if( FLOAT_IS_NAN( volume ) )
+	if( !std::isfinite( volume ) )
 	{
 		volume = 0.0f;
 	}
@@ -1076,11 +1080,13 @@ void idSoundChannel::UpdateHardware( float volumeAdd, int currentTime )
 	}
 	else
 	{
-		hardwareVoice->SetPosition( ( emitter->spatializedOrigin - soundWorld->listener.pos ) * soundWorld->listener.axis.Transpose() );
+		const idMat3& listenerAxis = soundWorld->listener.axis;
+		const idVec3 delta = emitter->spatializedOrigin - soundWorld->listener.pos;
+		hardwareVoice->SetPosition( idVec3( delta * listenerAxis[0], delta * listenerAxis[1], delta * listenerAxis[2] ) );
 		if( ( parms.soundShaderFlags & SSF_USEDOPPLER ) != 0 )
 		{
 			// OpenAL expects relative sources to provide velocity in listener space too.
-			hardwareVoice->SetVelocity( emitter->velocity * soundWorld->listener.axis.Transpose() );
+			hardwareVoice->SetVelocity( idVec3( emitter->velocity * listenerAxis[0], emitter->velocity * listenerAxis[1], emitter->velocity * listenerAxis[2] ) );
 		}
 		else
 		{
@@ -1581,6 +1587,7 @@ void idSoundEmitterLocal::UpdateEmitter( const idVec3& origin, const idVec3& vel
 	assert( soundWorld != NULL );
 	assert( soundWorld->emitters[this->index] == this );
 
+	const soundShaderParms_t* effectiveParms = parms != NULL ? parms : &this->parms;
 	if( soundWorld && soundWorld->writeDemo )
 	{
 		soundWorld->writeDemo->WriteInt( DS_SOUND );
@@ -1589,22 +1596,25 @@ void idSoundEmitterLocal::UpdateEmitter( const idVec3& origin, const idVec3& vel
 		soundWorld->writeDemo->WriteVec3( origin );
 		soundWorld->writeDemo->WriteVec3( velocity );
 		soundWorld->writeDemo->WriteInt( listenerId );
-		soundWorld->writeDemo->WriteFloat( parms->minDistance );
-		soundWorld->writeDemo->WriteFloat( parms->maxDistance );
-		soundWorld->writeDemo->WriteFloat( parms->volume );
-		soundWorld->writeDemo->WriteFloat( parms->attenuatedVolume );
-		soundWorld->writeDemo->WriteFloat( parms->shakes );
-		soundWorld->writeDemo->WriteInt( parms->soundShaderFlags );
-		soundWorld->writeDemo->WriteInt( parms->soundClass );
-		soundWorld->writeDemo->WriteFloat( parms->frequencyShift );
-		soundWorld->writeDemo->WriteFloat( parms->wetLevel );
-		soundWorld->writeDemo->WriteFloat( parms->dryLevel );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->minDistance );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->maxDistance );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->volume );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->attenuatedVolume );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->shakes );
+		soundWorld->writeDemo->WriteInt( effectiveParms->soundShaderFlags );
+		soundWorld->writeDemo->WriteInt( effectiveParms->soundClass );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->frequencyShift );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->wetLevel );
+		soundWorld->writeDemo->WriteFloat( effectiveParms->dryLevel );
 	}
 
 	this->origin = origin;
 	this->velocity = velocity;
 	this->emitterId = listenerId;
-	this->parms = *parms;
+	if( parms != NULL )
+	{
+		this->parms = *parms;
+	}
 }
 
 /*
@@ -1694,6 +1704,16 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 	soundShaderParms_t	chanParms;
 	chanParms = shader->parms;
 	OverrideParms( &chanParms, &parms, &chanParms );
+	if( parms.frequencyShift == 0.0f && ( shader->minFrequencyShift != 1.0f || shader->maxFrequencyShift != 1.0f ) )
+	{
+		const float minShift = SoundSanitizePositiveValue( shader->minFrequencyShift, 1.0f );
+		const float maxShift = SoundSanitizePositiveValue( shader->maxFrequencyShift, minShift );
+		const float lowShift = Min( minShift, maxShift );
+		const float highShift = Max( minShift, maxShift );
+		chanParms.frequencyShift = ( highShift > lowShift )
+			? ( lowShift + ( highShift - lowShift ) * idMath::ClampFloat( 0.0f, 1.0f, soundSystemLocal.random.RandomFloat() ) )
+			: lowShift;
+	}
 	chanParms.soundShaderFlags |= shaderFlags;
 	if( chanParms.soundShaderFlags & SSF_LOCAL_ONLY )
 	{
@@ -1805,12 +1825,17 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 	{
 		leadinSample = shader->entries[choice];
 	}
+	if( leadinSample == NULL )
+	{
+		return 0;
+	}
 	// An earlier load may have been refused under memory pressure. Retry at an
 	// explicit playback request; never substitute a permanently cached beep.
 	if( !leadinSample->IsLoaded() ) leadinSample->LoadResource();
 	if( !leadinSample->IsLoaded() ) return 0;
 	// Wall-clock, like the low-memory trim that reads it: worlds keep their own clocks.
-	leadinSample->SetLastPlayedTime( Max( 1, Sys_Milliseconds() ) );
+	const int playedNow = Max( 1, Sys_Milliseconds() );
+	leadinSample->SetLastPlayedTime( playedNow );
 
 	if( chanParms.soundShaderFlags & SSF_LOOPING )
 	{
@@ -1821,6 +1846,7 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 		}
 		if( !loopingSample->IsLoaded() ) loopingSample->LoadResource();
 		if( !loopingSample->IsLoaded() ) return 0;
+		loopingSample->SetLastPlayedTime( playedNow );
 	}
 
 	// set all the channel parameters here,
@@ -1875,6 +1901,13 @@ int idSoundEmitterLocal::StartSound( const idSoundShader* shader, const s_channe
 	}
 
 	chan->startTime = currentTime - startOffset;
+	if( startOffset > 0 )
+	{
+		// Keep the initial random loop offset unscaled by frequency shift / slow-mo.
+		chan->lastFrequencyShiftTime = currentTime;
+		chan->lastFrequencyShift = SoundChannelPlaybackRate( chan );
+		chan->elapsedFrequencyShiftTime = static_cast<float>( startOffset );
+	}
 
 	if( ( chanParms.soundShaderFlags & SSF_LOOPING ) != 0 )
 	{
@@ -1969,6 +2002,11 @@ void idSoundEmitterLocal::ModifySound( const s_channelType channel, const soundS
 	assert( soundWorld != NULL );
 	assert( soundWorld->emitters[this->index] == this );
 
+	if( parms == NULL )
+	{
+		return;
+	}
+
 	if( soundWorld && soundWorld->writeDemo )
 	{
 		soundWorld->writeDemo->WriteInt( DS_SOUND );
@@ -1996,7 +2034,7 @@ void idSoundEmitterLocal::ModifySound( const s_channelType channel, const soundS
 		}
 		if( s_showStartSound.GetBool() )
 		{
-			idLib::Printf( "%dms: ModifySound(%d:%d): %s\n", soundWorld->GetSoundTime(), index, channel, chan->soundShader->GetName() );
+			idLib::Printf( "%dms: ModifySound(%d:%d): %s\n", soundWorld->GetSoundTime(), index, channel, chan->soundShader != NULL ? chan->soundShader->GetName() : "<null>" );
 		}
 		OverrideParms( &chan->parms, parms, &chan->parms );
 	}
@@ -2032,7 +2070,7 @@ void idSoundEmitterLocal::FadeSound( const s_channelType channel, float to, floa
 		}
 		if( s_showStartSound.GetBool() )
 		{
-			idLib::Printf( "%dms: FadeSound(%d:%d): %s to %.2fdb over %.2f seconds\n", soundWorld->GetSoundTime(), index, channel, chan->soundShader->GetName(), to, over );
+			idLib::Printf( "%dms: FadeSound(%d:%d): %s to %.2fdb over %.2f seconds\n", soundWorld->GetSoundTime(), index, channel, chan->soundShader != NULL ? chan->soundShader->GetName() : "<null>", to, over );
 		}
 
 		// fade it
@@ -2173,7 +2211,7 @@ float idSoundEmitterLocal::ShakeAmplitudeForPosition( const int currentTime, con
 			}
 			SoundWorldApplyDistanceFalloff( volume, distance, chan->parms.minDistance, chan->parms.maxDistance );
 		}
-		if( FLOAT_IS_NAN( volume ) || volume <= 0.0f )
+		if( !std::isfinite( volume ) || volume <= 0.0f )
 		{
 			continue;
 		}

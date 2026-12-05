@@ -14,15 +14,19 @@
 #include <RmlUi/Core/StringUtilities.h>
 #include <algorithm>
 #include <cmath>
-#include <iomanip>
-#include <locale>
-#include <sstream>
+#include <optional>
 
 namespace openq4::ui {
 namespace {
 std::string Pixels(float value) {
-	std::ostringstream out; out.imbue(std::locale::classic());
-	out << std::setprecision(9) << value << "px"; return out.str();
+	char buffer[64];
+	const auto res = FloatToChars(buffer,buffer+sizeof(buffer),static_cast<double>(value));
+	if (res.ec == std::errc{}) {
+		std::string out(buffer,res.ptr);
+		out += "px";
+		return out;
+	}
+	return "0px";
 }
 bool Within(Rml::Element* element,Rml::Element* root) {
 	for (;element;element=element->GetParentNode()) if (element==root) return true;
@@ -93,7 +97,7 @@ struct NumberControlView::Impl {
 		double blinkEpoch=0;
 		bool geometryReady=false,wasActive=false;
 	};
-	struct Applied { std::string requested,actual; };
+	struct Applied { std::string requested; std::optional<Rml::Property> property; std::string actual; };
 	Rml::ElementDocument* document=nullptr;
 	std::function<Rml::Element*(const std::string&)> find;
 	NumberTextRunQuery query;
@@ -118,15 +122,17 @@ struct NumberControlView::Impl {
 	bool Property(Rml::Element* element,const std::string& key,const std::string& value) {
 		if (!element) return false;
 		auto& previous=applied[element][key]; const auto* current=element->GetLocalProperty(key);
-		if (previous.requested==value && current && previous.actual==current->ToString()) return false;
+		if (previous.requested==value && current && previous.property && *previous.property==*current) return false;
 		if (!element->SetProperty(key,value)) return false;
-		current=element->GetLocalProperty(key); previous={value,current ? current->ToString() : std::string{}}; return true;
+		previous.requested=value; current=element->GetLocalProperty(key);
+		if (current) previous.property=*current; else previous.property.reset();
+		return true;
 	}
 	bool Text(const std::string& id,const std::string& value) {
 		auto* element=Element(id); if (!element) return false;
 		auto& previous=applied[element]["text"];
 		if (previous.requested==value && previous.actual==element->GetInnerRML()) return false;
-		element->SetInnerRML(Rml::StringUtilities::EncodeRml(value)); previous={value,element->GetInnerRML()}; return true;
+		element->SetInnerRML(Rml::StringUtilities::EncodeRml(value)); previous.requested=value; previous.actual=element->GetInnerRML(); return true;
 	}
 	bool Display(const std::string& id,bool visible) { return Display(Element(id),id,visible); }
 	bool Display(Rml::Element* element,const std::string& id,bool visible) {
@@ -256,6 +262,7 @@ struct NumberControlView::Impl {
 	}
 	bool Rectangle(const Entry& entry,Rml::Element* element,float x,float y,float width,float height) {
 		auto* viewport=Element(entry.spec.viewport);
+		if (!element || !viewport) return false;
 		const auto paddingOrigin=viewport->GetAbsoluteOffset(Rml::BoxArea::Padding);
 		const auto& box=element->GetBox();
 		// The requested rectangle is a border box; content-box CSS excludes

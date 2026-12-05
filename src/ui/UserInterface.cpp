@@ -2575,13 +2575,17 @@ bool idUserInterfaceLocal::GetMaxTextIndex( const char *windowName, const char *
 	float textScale = 0.0f;
 
 	if ( drawWindow->win != NULL ) {
-		drawWindow->win->SetFont();
 		measureDc = drawWindow->win->dc;
+		if ( measureDc != NULL ) {
+			drawWindow->win->SetFont();
+		}
 		pixelLimit = static_cast<int>( drawWindow->win->textRect.w );
 		textScale = drawWindow->win->textScale;
 	} else if ( drawWindow->simp != NULL ) {
-		drawWindow->simp->dc->SetFont( drawWindow->simp->fontNum );
 		measureDc = drawWindow->simp->dc;
+		if ( measureDc != NULL ) {
+			measureDc->SetFont( drawWindow->simp->fontNum );
+		}
 		pixelLimit = static_cast<int>( drawWindow->simp->textRect.w );
 		textScale = drawWindow->simp->textScale;
 	}

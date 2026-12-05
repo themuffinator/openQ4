@@ -219,45 +219,7 @@ rvParticle* rvSegment::InitParticleArray(rvBSE* effect) {
 		return NULL;
 	}
 
-	if (mParticles) {
-		switch (mParticleType) {
-		case PTYPE_LINE:
-			delete[] static_cast<rvLineParticle*>(mParticles);
-			break;
-		case PTYPE_ORIENTED:
-			delete[] static_cast<rvOrientedParticle*>(mParticles);
-			break;
-		case PTYPE_DECAL:
-			delete[] static_cast<rvDecalParticle*>(mParticles);
-			break;
-		case PTYPE_MODEL:
-			delete[] static_cast<rvModelParticle*>(mParticles);
-			break;
-		case PTYPE_LIGHT:
-			delete[] static_cast<rvLightParticle*>(mParticles);
-			break;
-		case PTYPE_ELECTRICITY:
-			delete[] static_cast<rvElectricityParticle*>(mParticles);
-			break;
-		case PTYPE_LINKED:
-			delete[] static_cast<rvLinkedParticle*>(mParticles);
-			break;
-		case PTYPE_ORIENTEDLINKED:
-			delete[] static_cast<sdOrientedLinkedParticle*>(mParticles);
-			break;
-		case PTYPE_DEBRIS:
-			delete[] static_cast<rvDebrisParticle*>(mParticles);
-			break;
-		default:
-			delete[] static_cast<rvSpriteParticle*>(mParticles);
-			break;
-		}
-	}
-	mParticles = NULL;
-	mFreeHead = NULL;
-	mUsedHead = NULL;
-	mUsedTail = NULL;
-	mUsedCount = 0;
+	FreeParticleArray();
 
 	const rvSegmentTemplate* st = GetSegmentTemplate();
 	const int requestedCount = effect->GetLooping() ? mLoopParticleCount : mParticleCount;
@@ -597,7 +559,7 @@ void rvSegment::UpdateGenericParticles(rvBSE* effect, rvSegmentTemplate* st, flo
 
 		if (smoker && st->mTrailSegmentIndex >= 0) {
 			rvSegment* trail = effect->GetTrailSegment(st->mTrailSegmentIndex);
-			if (trail) {
+			if (trail && trail != this) {
 				p->EmitSmokeParticles(effect, trail, &st->mParticleTemplate, time);
 			}
 		}
@@ -653,13 +615,22 @@ void rvSegment::AddToParticleCount(rvBSE* effect, int count, int loopCount, floa
 
 	// ValidateSpawnRates keeps a trail's interval at 0.002s or more; the clamp only
 	// guards a trail name that resolves to a segment with no spawn rate.
-	const int64_t mult = static_cast<int64_t>(ceilf((duration + BSE_FUTURE) / Max(BSE_TIME_EPSILON, mSecondsPerParticle.y))) + 1;
-	const int64_t particleCap = static_cast<int64_t>(GetSegmentParticleCap());
-	const int64_t nextLoop = static_cast<int64_t>(mLoopParticleCount) + static_cast<int64_t>(loopCount) * mult;
-	const int64_t nextCount = static_cast<int64_t>(mParticleCount) + static_cast<int64_t>(count) * mult;
+	const int particleCap = GetSegmentParticleCap();
+	const float capF = static_cast<float>(particleCap);
+	const float rawSteps = (duration + BSE_FUTURE) / Max(BSE_TIME_EPSILON, mSecondsPerParticle.y);
+	int64_t mult = 1;
+	if (rawSteps > 0.0f) {
+		const float ceilSteps = ceilf(rawSteps);
+		mult = (ceilSteps >= capF) ? static_cast<int64_t>(particleCap) : (static_cast<int64_t>(ceilSteps) + 1);
+	}
+	const int64_t cap64 = static_cast<int64_t>(particleCap);
+	const int64_t addLoop = (loopCount > 0) ? Min<int64_t>(cap64, static_cast<int64_t>(loopCount) * mult) : 0;
+	const int64_t addCount = (count > 0) ? Min<int64_t>(cap64, static_cast<int64_t>(count) * mult) : 0;
+	const int64_t nextLoop = static_cast<int64_t>(mLoopParticleCount) + addLoop;
+	const int64_t nextCount = static_cast<int64_t>(mParticleCount) + addCount;
 
-	mParticleCount = static_cast<int>(idMath::ClampInt(0, static_cast<int>(particleCap), static_cast<int>(Min(nextCount, particleCap))));
-	mLoopParticleCount = static_cast<int>(idMath::ClampInt(0, static_cast<int>(particleCap), static_cast<int>(Min(nextLoop, particleCap))));
+	mParticleCount = idMath::ClampInt(0, particleCap, static_cast<int>(Min(nextCount, cap64)));
+	mLoopParticleCount = idMath::ClampInt(0, particleCap, static_cast<int>(Min(nextLoop, cap64)));
 }
 
 void rvSegment::CalcTrailCounts(rvBSE* effect, rvSegmentTemplate* st, rvParticleTemplate* pt, float duration) {
@@ -668,7 +639,7 @@ void rvSegment::CalcTrailCounts(rvBSE* effect, rvSegmentTemplate* st, rvParticle
 	}
 	if (st->mTrailSegmentIndex >= 0) {
 		rvSegment* trail = effect->GetTrailSegment(st->mTrailSegmentIndex);
-		if (trail) {
+		if (trail && trail != this) {
 			trail->AddToParticleCount(effect, mParticleCount, mLoopParticleCount, duration);
 		}
 	}

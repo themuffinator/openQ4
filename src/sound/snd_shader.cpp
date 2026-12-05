@@ -113,6 +113,14 @@ idSoundShader::Init
 */
 void idSoundShader::Init()
 {
+	memset( &parms, 0, sizeof( parms ) );
+	parms.minDistance = 40.0f;
+	parms.maxDistance = 400.0f;
+	parms.volume = 1.0f;
+	parms.frequencyShift = 1.0f;
+	parms.wetLevel = 1.0f;
+	parms.dryLevel = 1.0f;
+	speakerMask = 0;
 	desc = SOUND_SHADER_DEFAULT_DESCRIPTION;
 	scriptCaption.Clear();
 	minFrequencyShift = SOUND_SHADER_DEFAULT_FREQUENCY_SHIFT;
@@ -442,8 +450,10 @@ bool idSoundShader::ParseShader( idLexer& src )
 		// description
 		else if( !token.Icmp( "description" ) )
 		{
-			src.ReadTokenOnLine( &token );
-			desc = token.c_str();
+			if( src.ReadTokenOnLine( &token ) )
+			{
+				desc = token.c_str();
+			}
 		}
 		else if (!token.Icmp("mindistance")) {
 			parms.minDistance = src.ParseFloat();
@@ -511,7 +521,10 @@ bool idSoundShader::ParseShader( idLexer& src )
 		}
 		else if( !token.Icmp( "shakes" ) )
 		{
-			src.ExpectAnyToken( &token );
+			if( !src.ExpectAnyToken( &token ) )
+			{
+				return false;
+			}
 			if( token.type == TT_NUMBER )
 			{
 				parms.shakes = token.GetFloatValue();

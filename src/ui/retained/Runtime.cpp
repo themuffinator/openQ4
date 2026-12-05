@@ -981,7 +981,9 @@ public:
 		bool textOpacity=false;
 		std::vector<Filter*> maskFilters;
 		for (auto handle : filters) {
-			auto& filter = *reinterpret_cast<Filter*>(handle);
+			auto* filterPtr = reinterpret_cast<Filter*>(handle);
+			if (!filterPtr) continue;
+			auto& filter = *filterPtr;
 			opacity *= filter.opacitySource ? *filter.opacitySource : filter.opacity;
 			if (filters.size()==1) { opacitySource=filter.opacitySource; textOpacity=filter.textOpacity; }
 			if (filter.mask || filter.recording) {
@@ -1510,14 +1512,18 @@ public:
 	}
 	void Close(Rml::FileHandle handle) override { delete reinterpret_cast<File*>(handle); }
 	size_t Read(void* buffer, size_t size, Rml::FileHandle handle) override {
-		auto& file = *reinterpret_cast<File*>(handle);
+		auto* filePtr = reinterpret_cast<File*>(handle);
+		if (!filePtr || !buffer || size == 0 || filePtr->position >= filePtr->data.size()) return 0;
+		auto& file = *filePtr;
 		size = std::min(size, file.data.size() - file.position);
 		if (size) std::memcpy(buffer, file.data.data() + file.position, size);
 		file.position += size;
 		return size;
 	}
 	bool Seek(Rml::FileHandle handle, long offset, int origin) override {
-		auto& file = *reinterpret_cast<File*>(handle);
+		auto* filePtr = reinterpret_cast<File*>(handle);
+		if (!filePtr) return false;
+		auto& file = *filePtr;
 		if (origin != SEEK_SET && origin != SEEK_CUR && origin != SEEK_END) return false;
 		const auto base = static_cast<std::int64_t>(origin == SEEK_SET ? 0 : origin == SEEK_CUR ? file.position : file.data.size());
 		const auto position = base + static_cast<std::int64_t>(offset);
@@ -1525,7 +1531,10 @@ public:
 		file.position = static_cast<size_t>(position);
 		return true;
 	}
-	size_t Tell(Rml::FileHandle handle) override { return reinterpret_cast<File*>(handle)->position; }
+	size_t Tell(Rml::FileHandle handle) override {
+		auto* filePtr = reinterpret_cast<File*>(handle);
+		return filePtr ? filePtr->position : 0;
+	}
 private:
 	Host& host;
 };
@@ -1587,7 +1596,11 @@ public:
 		}
 		return reinterpret_cast<Rml::FontFaceHandle>(face.get());
 	}
-	const Rml::FontMetrics& GetFontMetrics(Rml::FontFaceHandle handle) override { return reinterpret_cast<Face*>(handle)->metrics; }
+	const Rml::FontMetrics& GetFontMetrics(Rml::FontFaceHandle handle) override {
+		static const Rml::FontMetrics emptyMetrics{};
+		const auto it = liveFaces.find(static_cast<std::uintptr_t>(handle));
+		return it != liveFaces.end() ? it->second->metrics : emptyMetrics;
+	}
 	// A 'pre' line reaches the engine with its line break, and a control
 	// character has no glyph: it draws nothing and takes no room, rather than
 	// the face's missing-glyph mark.
@@ -1609,7 +1622,9 @@ public:
 	int GetStringWidth(Rml::FontFaceHandle handle, Rml::StringView string, const Rml::TextShapingContext& shaping, Rml::Character) override {
 		const std::string_view text(string.begin(), string.size());
 		if (const auto run = QueryRun(handle, text, shaping.letter_spacing)) return run->roundedWidth;
-		const auto& face = *reinterpret_cast<Face*>(handle);
+		const auto it = liveFaces.find(static_cast<std::uintptr_t>(handle));
+		if (it == liveFaces.end()) return 0;
+		const auto& face = *it->second;
 		const float width = WalkTextRun(text, shaping.letter_spacing,
 			[&](std::uint32_t codepoint) { return Lookup(face, codepoint); });
 		return static_cast<int>(std::lround(width));
@@ -1658,7 +1673,9 @@ public:
 			}
 			return run->roundedWidth;
 		}
-		const auto& face = *reinterpret_cast<Face*>(handle);
+		const auto it = liveFaces.find(static_cast<std::uintptr_t>(handle));
+		if (it == liveFaces.end()) return 0;
+		const auto& face = *it->second;
 		const float width = WalkTextRun(text, shaping.letter_spacing,
 			[&](std::uint32_t codepoint) { return Lookup(face, codepoint); },
 			[&](const TextRunGlyph& record) { emit(record, 0); });
@@ -2510,11 +2527,22 @@ struct Runtime::Impl {
 		if (!node || !node->control || !node->control->detail) subject.clear();
 		if (subject != detailSubject || byPointer != detailByPointer) detailPlaced = false;
 		detailSubject = subject; detailByPointer = byPointer;
-		const StateValues change{{spec.state, subject.empty() ? spec.none : *node->control->detail}};
+		const double nextValue = subject.empty() ? spec.none : *node->control->detail;
+		const auto current = state.Variables().find(spec.state);
+		if (current != state.Variables().end()) {
+			if (const auto* existing = std::get_if<double>(&current->second); existing && *existing == nextValue) return false;
+		}
+		const StateValues change{{spec.state, nextValue}};
 		if (!state.WouldChange(change)) return false;
-		State candidate = state; std::string error;
-		if (!candidate.Set(change,error) || !ValidModals(candidate,motion,error)) { host.Log(true,error); return false; }
-		state = std::move(candidate); ApplyControlBindings(); ApplyMotion(); return true;
+		std::string error;
+		if (!interaction.HasAuthoredModals()) {
+			if (!state.Set(change,error)) { host.Log(true,error); return false; }
+		} else {
+			State candidate = state;
+			if (!candidate.Set(change,error) || !ValidModals(candidate,motion,error)) { host.Log(true,error); return false; }
+			state = std::move(candidate);
+		}
+		ApplyControlBindings(); ApplyMotion(); return true;
 	}
 	// Places the detail card beside its subject by the card's measured box
 	// (DetailSpec). A hidden card, or none, is not placed. True when it moved.
@@ -2624,11 +2652,15 @@ struct Runtime::Impl {
 			// so the next one shown at once (a replacement) is not invisible.
 			tooltipLeaving = false; RestoreTooltipCard(spec);
 		}
-		const StateValues change{{spec.state, show ? text : std::string{}}};
+		const std::string nextTooltip = show ? text : std::string{};
+		const auto current = state.Variables().find(spec.state);
+		if (current != state.Variables().end()) {
+			if (const auto* existing = std::get_if<std::string>(&current->second); existing && *existing == nextTooltip) return false;
+		}
+		const StateValues change{{spec.state, nextTooltip}};
 		if (!state.WouldChange(change)) return false;
-		State candidate = state; std::string error;
-		if (!candidate.Set(change,error)) { host.Log(true,error); return false; }
-		state = std::move(candidate);
+		std::string error;
+		if (!state.Set(change,error)) { host.Log(true,error); return false; }
 		if (enter && !spec.enter.empty()) motion.Play(spec.enter,time);
 		ApplyControlBindings(); ApplyMotion(); return true;
 	}
@@ -2762,7 +2794,7 @@ struct Runtime::Impl {
 			for (int i = 0; i < node->GetNumChildren(); ++i) {
 				auto* child = node->GetChild(i);
 				const auto& id = child->GetId();
-				if ((!id.empty() && std::find(controls.begin(),controls.end(),id) != controls.end()) || holdsControl(child)) return true;
+				if ((!id.empty() && interaction.Role(id).has_value()) || holdsControl(child)) return true;
 			}
 			return false;
 		};
@@ -4997,6 +5029,12 @@ bool Runtime::CanActivateControl(const std::string& id, double seconds) {
     if(!Mutate())return false;
 
 	if (!impl->canonical || !std::isfinite(seconds) || seconds < 0) return false;
+	if (impl->document && impl->viewport.width > 0 && impl->viewport.height > 0 &&
+		!impl->interactionLayoutDirty && !impl->presentationDirty && !impl->scrollLayoutDirty &&
+		impl->interaction.OpenPopup().empty() && !impl->motion.HasPlaying() &&
+		impl->appliedStateRevision == impl->state.Revision()) {
+		return impl->interaction.CanActivate(id);
+	}
 	if(!impl->UpdateInteraction(seconds,false,true))return false;
 	return impl->interaction.CanActivate(id);
 }

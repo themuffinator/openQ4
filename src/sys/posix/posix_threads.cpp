@@ -164,7 +164,6 @@ the potential for time wasting lock waits is very low
 
 pthread_cond_t	event_cond[ MAX_TRIGGER_EVENTS ];
 bool			signaled[ MAX_TRIGGER_EVENTS ];
-bool			waiting[ MAX_TRIGGER_EVENTS ];
 static bool		event_cond_initialized[ MAX_TRIGGER_EVENTS ];
 
 static bool Sys_IsTriggerEventReady( int index, const char *operation ) {
@@ -191,8 +190,6 @@ void Sys_WaitForEvent( int index ) {
 	if ( !Sys_LockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_WaitForEvent" ) ) {
 		return;
 	}
-	assert( !waiting[ index ] );	// WaitForEvent from multiple threads? that wouldn't be good
-	waiting[ index ] = true;
 	while ( !signaled[ index ] ) {
 		const int result = pthread_cond_wait( &event_cond[ index ], &global_lock[ MAX_LOCAL_CRITICAL_SECTIONS - 1 ] );
 		if ( result != 0 ) {
@@ -201,7 +198,6 @@ void Sys_WaitForEvent( int index ) {
 		}
 	}
 	signaled[ index ] = false;
-	waiting[ index ] = false;
 	(void)Sys_UnlockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_WaitForEvent" );
 }
 
@@ -219,11 +215,9 @@ void Sys_TriggerEvent( int index ) {
 		return;
 	}
 	signaled[ index ] = true;
-	if ( waiting[ index ] ) {
-		const int result = pthread_cond_signal( &event_cond[ index ] );
-		if ( result != 0 ) {
-			Sys_Printf( "Sys_TriggerEvent: pthread_cond_signal failed for event %d: %s\n", index, strerror( result ) );
-		}
+	const int result = pthread_cond_broadcast( &event_cond[ index ] );
+	if ( result != 0 ) {
+		Sys_Printf( "Sys_TriggerEvent: pthread_cond_broadcast failed for event %d: %s\n", index, strerror( result ) );
 	}
 	(void)Sys_UnlockCriticalSection( MAX_LOCAL_CRITICAL_SECTIONS - 1, "Sys_TriggerEvent" );
 }
@@ -240,7 +234,27 @@ xthreadInfo *g_threads[MAX_THREADS];
 
 int g_thread_count = 0;
 
-typedef void *(*pthread_function_t) (void *);
+struct posixThreadStart_t {
+	xthread_t	function;
+	void		*parms;
+};
+
+static void *Posix_ThreadTrampoline( void *arg ) {
+	posixThreadStart_t *start = static_cast<posixThreadStart_t *>( arg );
+	xthread_t fn = start != NULL ? start->function : NULL;
+	void *parms = start != NULL ? start->parms : NULL;
+	delete start;
+	if ( fn != NULL ) {
+		(void)fn( parms );
+	}
+	return NULL;
+}
+
+static unsigned int Posix_AsyncThreadTrampoline( void *parm ) {
+	(void)parm;
+	Sys_AsyncThread();
+	return 0;
+}
 
 static_assert( sizeof( pthread_t ) <= sizeof( uintptr_t ),
 	"xthreadInfo::threadHandle cannot represent pthread_t on this platform" );
@@ -316,27 +330,37 @@ void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority
 	// threads need, without shrinking platforms that already give more.
 	const size_t minWorkerStackSize = 4 * 1024 * 1024;
 	size_t defaultStackSize = 0;
+	int stackSizeError = 0;
 	if ( pthread_attr_getstacksize( &attr, &defaultStackSize ) == 0 && defaultStackSize < minWorkerStackSize ) {
 		result = pthread_attr_setstacksize( &attr, minWorkerStackSize );
 		if ( result != 0 ) {
-			common->Printf( "Sys_CreateThread: pthread_attr_setstacksize %s failed: %s; using the platform default\n", threadName, strerror( result ) );
+			stackSizeError = result;
 		}
 	}
+	posixThreadStart_t *start = new posixThreadStart_t{ function, parms };
 	pthread_t thread;
-	result = pthread_create( &thread, &attr, ( pthread_function_t )function, parms );
+	result = pthread_create( &thread, &attr, Posix_ThreadTrampoline, start );
 	if ( result != 0 ) {
+		delete start;
 		pthread_attr_destroy( &attr );
 		Sys_LeaveCriticalSection( );
 		common->Error( "ERROR: pthread_create %s failed: %s\n", threadName, strerror( result ) );
 	}
 	pthread_attr_destroy( &attr );
 	info.threadHandle = Sys_PThreadToHandle( thread );
+	bool maxThreadsReached = false;
 	if ( *thread_count < MAX_THREADS ) {
 		threads[ ( *thread_count )++ ] = &info;
 	} else {
-		common->DPrintf( "WARNING: MAX_THREADS reached\n" );
+		maxThreadsReached = true;
 	}
 	Sys_LeaveCriticalSection( );
+	if ( stackSizeError != 0 ) {
+		common->Printf( "Sys_CreateThread: pthread_attr_setstacksize %s failed: %s; using the platform default\n", threadName, strerror( stackSizeError ) );
+	}
+	if ( maxThreadsReached ) {
+		common->DPrintf( "WARNING: MAX_THREADS reached\n" );
+	}
 }
 
 /*
@@ -455,7 +479,7 @@ Posix_StartAsyncThread
 */
 void Posix_StartAsyncThread() {
 	if ( asyncThread.threadHandle == 0 ) {
-		Sys_CreateThread( (xthread_t)Sys_AsyncThread, NULL, THREAD_NORMAL, asyncThread, "Async", g_threads, &g_thread_count );
+		Sys_CreateThread( Posix_AsyncThreadTrampoline, NULL, THREAD_NORMAL, asyncThread, "Async", g_threads, &g_thread_count );
 	} else {
 		common->Printf( "Async thread already running\n" );
 	}
@@ -478,7 +502,7 @@ void Posix_InitPThreads( ) {
 		int result = pthread_mutexattr_init( &attr );
 		if ( result == 0 ) {
 			attrInitialized = true;
-			result = pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_ERRORCHECK );
+			result = pthread_mutexattr_settype( &attr, PTHREAD_MUTEX_RECURSIVE );
 			if ( result != 0 ) {
 				Sys_Printf( "pthread_mutexattr_settype failed for lock %d: %s; critical section disabled\n", i, strerror( result ) );
 			} else {

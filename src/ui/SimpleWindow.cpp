@@ -334,7 +334,7 @@ void idSimpleWindow::DrawBackground(const idRectangle &drawRect) {
 					}
 					dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-					renderSystem->SetColor( matColor );
+					dc->SetDrawColor( matColor, background );
 					dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 					return;
 				}
@@ -384,7 +384,7 @@ void idSimpleWindow::DrawBackground(const idRectangle &drawRect) {
 					}
 					dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-					renderSystem->SetColor( matColor );
+					dc->SetDrawColor( matColor, background );
 					dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 					return;
 				}
@@ -423,7 +423,7 @@ void idSimpleWindow::DrawBackground(const idRectangle &drawRect) {
 					}
 					dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-					renderSystem->SetColor( matColor );
+					dc->SetDrawColor( matColor, background );
 					dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 					return;
 				}

@@ -128,6 +128,20 @@ static int openQ4_EnsureSelectionVisible( int top, int fit, int selection, int i
 	return openQ4_ClampListTop( top, fit, itemCount );
 }
 
+static const idMaterial *openQ4_ListMaterialCached( const char *name, idStr &cachedName, const idMaterial *&cachedMat ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) {
+		cachedName.Clear();
+		cachedMat = NULL;
+		return NULL;
+	}
+	if ( cachedMat != NULL && cachedName.Cmp( name ) == 0 ) {
+		return cachedMat;
+	}
+	cachedName = name;
+	cachedMat = openQ4_ListMaterial( name );
+	return cachedMat;
+}
+
 void idListWindow::CommonInit() {
 	maxItems = MAX_LIST_ITEMS;
 	typed = "";
@@ -140,6 +154,15 @@ void idListWindow::CommonInit() {
 	horizontal = false;
 	scroller = new idSliderWindow(dc, gui);
 	multipleSel = false;
+	cachedFocusMatName.Clear();
+	cachedLineMatName.Clear();
+	cachedHoverMatName.Clear();
+	cachedGreyedMatName.Clear();
+	cachedFocusMat = NULL;
+	cachedLineMat = NULL;
+	cachedHoverMat = NULL;
+	cachedGreyedMat = NULL;
+	lastHoverRow = -2;
 }
 
 idListWindow::idListWindow(idDeviceContext *d, idUserInterfaceLocal *g) : idWindow(d, g) {
@@ -151,6 +174,13 @@ idListWindow::idListWindow(idDeviceContext *d, idUserInterfaceLocal *g) : idWind
 idListWindow::idListWindow(idUserInterfaceLocal *g) : idWindow(g) {
 	gui = g;
 	CommonInit();
+}
+
+idListWindow::~idListWindow() {
+	if ( scroller != NULL && children.FindIndex( scroller ) < 0 ) {
+		delete scroller;
+	}
+	scroller = NULL;
 }
 
 void idListWindow::SetCurrentSel( int sel ) {
@@ -604,12 +634,15 @@ void idListWindow::InitScroller( bool horizontal )
 	}
 
 	const idMaterial *mat = declManager->FindMaterial( barImage );
-	mat->SetSort( SS_GUI );
-	sizeBias = mat->GetImageWidth();
+	if ( mat != NULL ) {
+		mat->SetSort( SS_GUI );
+		sizeBias = horizontal ? mat->GetImageHeight() : mat->GetImageWidth();
+	} else {
+		sizeBias = 0.0f;
+	}
 
 	idRectangle scrollRect;
 	if (horizontal) {
-		sizeBias = mat->GetImageHeight();
 		scrollRect.x = 0;
 		scrollRect.y = (clientRect.h - sizeBias);
 		scrollRect.w = clientRect.w;
@@ -621,9 +654,11 @@ void idListWindow::InitScroller( bool horizontal )
 		scrollRect.h = clientRect.h;
 	}
 
-	scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat->GetName(), thumbImage, !horizontal, true);
-	InsertChild(scroller, NULL);
-	scroller->SetBuddy(this);
+	if ( scroller != NULL ) {
+		scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat != NULL ? mat->GetName() : barImage, thumbImage, !horizontal, true);
+		InsertChild(scroller, NULL);
+		scroller->SetBuddy(this);
+	}
 }
 
 void idListWindow::Draw(int time, float x, float y) {
@@ -640,7 +675,7 @@ void idListWindow::Draw(int time, float x, float y) {
 	float bottom = textRect.Bottom();
 	float width = textRect.w;
 
-	if ( scroller->GetHigh() > 0.0f ) {
+	if ( scroller != NULL && scroller->GetHigh() > 0.0f ) {
 		if ( horizontal ) {
 			bottom -= sizeBias;
 		} else {
@@ -649,13 +684,13 @@ void idListWindow::Draw(int time, float x, float y) {
 		}
 	}
 
-	const idMaterial *matFocus = openQ4_ListMaterial( backgroundFocus.c_str() );
-	const idMaterial *matLine = openQ4_ListMaterial( backgroundLine.c_str() );
-	const idMaterial *matHover = openQ4_ListMaterial( backgroundHover.c_str() );
-	const idMaterial *matGreyed = openQ4_ListMaterial( backgroundGreyed.c_str() );
-	gui->SetStateInt( va( "%s_hover", listName.c_str() ), -1 );
+	const idMaterial *matFocus = openQ4_ListMaterialCached( backgroundFocus.c_str(), cachedFocusMatName, cachedFocusMat );
+	const idMaterial *matLine = openQ4_ListMaterialCached( backgroundLine.c_str(), cachedLineMatName, cachedLineMat );
+	const idMaterial *matHover = openQ4_ListMaterialCached( backgroundHover.c_str(), cachedHoverMatName, cachedHoverMat );
+	const idMaterial *matGreyed = openQ4_ListMaterialCached( backgroundGreyed.c_str(), cachedGreyedMatName, cachedGreyedMat );
 	const bool listContainsCursor = !noEvents && Contains( gui->CursorX(), gui->CursorY() );
 	hover = listContainsCursor;
+	int hoveredRow = -1;
 
 	for (int i = top; i < count; i++) {
 		idRectangle rowRect = rect;
@@ -666,7 +701,7 @@ void idListWindow::Draw(int time, float x, float y) {
 		const bool selected = IsSelected( i );
 		const bool rowHovered = listContainsCursor && Contains( hoverRect, gui->CursorX(), gui->CursorY() );
 		if ( rowHovered ) {
-			gui->SetStateInt( va( "%s_hover", listName.c_str() ), i );
+			hoveredRow = i;
 		}
 
 		// The retail order: selection, a greyed row, hover, a highlight fill
@@ -814,6 +849,11 @@ void idListWindow::Draw(int time, float x, float y) {
 			break;
 		}
 	}
+
+	if ( hoveredRow != lastHoverRow ) {
+		lastHoverRow = hoveredRow;
+		gui->SetStateInt( va( "%s_hover", listName.c_str() ), hoveredRow );
+	}
 }
 
 void idListWindow::Activate(bool activate, idStr &act) {
@@ -885,6 +925,7 @@ void idListWindow::UpdateList() {
 	typedTime = 0;
 	clickTime = 0;
 	typed = "";
+	lastHoverRow = -2;
 }
 
 void idListWindow::StateChanged( bool redraw ) {

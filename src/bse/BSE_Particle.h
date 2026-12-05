@@ -168,7 +168,7 @@ public:
 				bool			RunPhysics( rvBSE *effect, rvSegmentTemplate *pt, float time );
 				void			CheckTimeoutEffect( rvBSE *effect, rvSegmentTemplate *st, float time );
 				dword			HandleTint( const rvBSE *effect, idVec4 &colour, float alpha );
-				void			RenderQuadTrail( const rvBSE *effect, srfTriangles_t *tri, idVec3 offset, float fraction, idVec4 &colour, idVec3 &pos, bool first );
+				bool			RenderQuadTrail( const rvBSE *effect, srfTriangles_t *tri, idVec3 offset, float fraction, idVec4 &colour, idVec3 &pos, bool first );
 				void			EmitSmokeParticles( rvBSE *effect, rvSegment *child, rvParticleTemplate *pt, float time );
 				void			ScaleAngle( float constant ) { mAngleEnv.Scale( constant ); }
 				float			GetEndTime( void ) const { return( mEndTime ); }
@@ -672,7 +672,61 @@ public:
 	friend		class				rvSegment;
 	friend		class				rvDeclEffectEditLocal;
 
-									rvParticleTemplate( void ) : mFlags(0) { }
+									rvParticleTemplate( void ) :
+										mFlags( 0 ),
+										mTraceModelIndex( -1 ),
+										mType( 0 ),
+										mMaterial( NULL ),
+										mModel( NULL ),
+										mGravity( vec2_zero ),
+										mDuration( vec2_zero ),
+										mCentre( vec3_origin ),
+										mTiling( 0.0f ),
+										mBounce( 0.0f ),
+										mPhysicsDistance( 0.0f ),
+										mWindDeviationAngle( 0.0f ),
+										mVertexCount( 0 ),
+										mIndexCount( 0 ),
+										mTrailRepeat( 0 ),
+										mNumSizeParms( 0 ),
+										mNumRotateParms( 0 ),
+										mNumFrames( 0 ),
+										mTrailInfo( NULL ),
+										mElecInfo( NULL ),
+										mpSpawnPosition( NULL ),
+										mpSpawnDirection( NULL ),
+										mpSpawnVelocity( NULL ),
+										mpSpawnAcceleration( NULL ),
+										mpSpawnFriction( NULL ),
+										mpSpawnTint( NULL ),
+										mpSpawnFade( NULL ),
+										mpSpawnSize( NULL ),
+										mpSpawnRotate( NULL ),
+										mpSpawnAngle( NULL ),
+										mpSpawnOffset( NULL ),
+										mpSpawnLength( NULL ),
+										mpSpawnWindStrength( NULL ),
+										mpTintEnvelope( NULL ),
+										mpFadeEnvelope( NULL ),
+										mpSizeEnvelope( NULL ),
+										mpRotateEnvelope( NULL ),
+										mpAngleEnvelope( NULL ),
+										mpOffsetEnvelope( NULL ),
+										mpLengthEnvelope( NULL ),
+										mpDeathTint( NULL ),
+										mpDeathFade( NULL ),
+										mpDeathSize( NULL ),
+										mpDeathRotate( NULL ),
+										mpDeathAngle( NULL ),
+										mpDeathOffset( NULL ),
+										mpDeathLength( NULL ),
+										mNumImpactEffects( 0 ),
+										mNumTimeoutEffects( 0 ) {
+											for ( int i = 0; i < BSE_NUM_SPAWNABLE; ++i ) {
+												mImpactEffects[i] = NULL;
+												mTimeoutEffects[i] = NULL;
+											}
+										}
 									~rvParticleTemplate( void ) {}
 
 				bool				operator== ( const rvParticleTemplate& a ) const { return( Compare( a ) ); }
@@ -784,6 +838,10 @@ public:
 				void				Finish( void );
 				void				Purge( void );
 				void				PurgeTraceModel( void );
+				void				DetachOwnedPointers( void );
+
+				static rvParticleParms*	DefaultOneParm( int count );
+				static rvParticleParms*	DefaultNoneParm( int count );
 
 				void				MakeEditable( void );
 				static void			ShutdownStatic( void );
@@ -875,6 +933,7 @@ private:
 			static rvParticleParms	sSPF_ONE_3;
 			static rvParticleParms	sSPF_NONE_0;
 			static rvParticleParms	sSPF_NONE_1;
+			static rvParticleParms	sSPF_NONE_2;
 			static rvParticleParms	sSPF_NONE_3;
 
 			static bool sInited;

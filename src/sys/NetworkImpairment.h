@@ -297,6 +297,21 @@ public:
 
 	bool		Empty() const { return entries.empty(); }
 	int			Depth() const { return static_cast<int>( entries.size() ); }
+	// Returns milliseconds until the earliest queued datagram is due (0 if already due),
+	// or -1 when the queue is empty.
+	int			NextDueWaitMsec( int now ) const {
+		if ( entries.empty() ) {
+			return -1;
+		}
+		int bestWait = static_cast<int32_t>( static_cast<uint32_t>( entries[0].due ) - static_cast<uint32_t>( now ) );
+		for ( size_t i = 1; i < entries.size(); i++ ) {
+			const int wait = static_cast<int32_t>( static_cast<uint32_t>( entries[i].due ) - static_cast<uint32_t>( now ) );
+			if ( wait < bestWait ) {
+				bestWait = wait;
+			}
+		}
+		return bestWait > 0 ? bestWait : 0;
+	}
 	void		Clear() {
 		entries.clear();
 		queuedBytes = 0;
@@ -419,6 +434,9 @@ public:
 	// Hands every send due by now to sender( address, data, size ).
 	template <typename Sender>
 	void		FlushSends( int now, Sender sender ) {
+		if ( send.Empty() ) {
+			return;
+		}
 		if ( scratch.size() < static_cast<size_t>( MAX_DATAGRAM_BYTES ) ) {
 			scratch.resize( MAX_DATAGRAM_BYTES );
 		}
@@ -427,6 +445,18 @@ public:
 		while ( send.Pop( now, address, scratch.data(), MAX_DATAGRAM_BYTES, size ) ) {
 			sender( address, scratch.data(), size );
 		}
+	}
+
+	int			NextDueWaitMsec( int now ) const {
+		const int sendWait = send.NextDueWaitMsec( now );
+		const int recvWait = receive.NextDueWaitMsec( now );
+		if ( sendWait < 0 ) {
+			return recvWait;
+		}
+		if ( recvWait < 0 ) {
+			return sendWait;
+		}
+		return sendWait < recvWait ? sendWait : recvWait;
 	}
 
 	queue_t<Address>			send;

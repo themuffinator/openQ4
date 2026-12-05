@@ -1560,6 +1560,9 @@ void idRenderWorldLocal::FreeWorld() {
 		R_StaticFree( portalAreas );
 		portalAreas = NULL;
 		numPortalAreas = 0;
+	}
+
+	if ( areaScreenRect ) {
 		R_StaticFree( areaScreenRect );
 		areaScreenRect = NULL;
 	}
@@ -2054,6 +2057,20 @@ Sets up for a single area world
 =================
 */
 void idRenderWorldLocal::ClearWorld() {
+	if ( portalAreas != NULL ) {
+		R_StaticFree( portalAreas );
+		portalAreas = NULL;
+	}
+	if ( areaScreenRect != NULL ) {
+		R_StaticFree( areaScreenRect );
+		areaScreenRect = NULL;
+	}
+	if ( areaNodes != NULL ) {
+		R_StaticFree( areaNodes );
+		areaNodes = NULL;
+		numAreaNodes = 0;
+	}
+
 	numPortalAreas = 1;
 	portalAreas = (portalArea_t *)R_ClearedStaticAlloc( sizeof( portalAreas[0] ) );
 	areaScreenRect = (idScreenRect *) R_ClearedStaticAlloc( sizeof( idScreenRect ) );
@@ -2063,6 +2080,7 @@ void idRenderWorldLocal::ClearWorld() {
 	// even though we only have a single area, create a node
 	// that has both children pointing at it so we don't need to
 	//
+	numAreaNodes = 1;
 	areaNodes = (areaNode_t *)R_ClearedStaticAlloc( sizeof( areaNodes[0] ) );
 	areaNodes[0].plane[3] = 1;
 	areaNodes[0].children[0] = -1;

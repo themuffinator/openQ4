@@ -29,6 +29,8 @@ If you have questions concerning this license or the applicable additional terms
 #ifndef __SOUNDVOICE_H__
 #define __SOUNDVOICE_H__
 
+#include <cmath>
+
 /*
 ================================================
 idSoundVoice_Base
@@ -47,7 +49,7 @@ public:
 	// RB begin
 	virtual void	SetPosition( const idVec3& p )
 	{
-		if( FLOAT_IS_NAN( p.x ) || FLOAT_IS_NAN( p.y ) || FLOAT_IS_NAN( p.z ) )
+		if( !std::isfinite( p.x ) || !std::isfinite( p.y ) || !std::isfinite( p.z ) )
 		{
 			position.Zero();
 		}
@@ -59,7 +61,7 @@ public:
 
 	virtual void	SetVelocity( const idVec3& v )
 	{
-		if( FLOAT_IS_NAN( v.x ) || FLOAT_IS_NAN( v.y ) || FLOAT_IS_NAN( v.z ) )
+		if( !std::isfinite( v.x ) || !std::isfinite( v.y ) || !std::isfinite( v.z ) )
 		{
 			velocity.Zero();
 		}
@@ -71,33 +73,33 @@ public:
 
 	virtual void	SetGain( float g )
 	{
-		gain = ( FLOAT_IS_NAN( g ) || g <= 0.0f ) ? 0.0f : idMath::ClampFloat( 0.0f, 16.0f, g );
+		gain = ( !std::isfinite( g ) || g <= 0.0f ) ? 0.0f : idMath::ClampFloat( 0.0f, 16.0f, g );
 	}
 
 	virtual void	SetPitch( float p )
 	{
-		pitch = ( FLOAT_IS_NAN( p ) || p <= 0.0f ) ? 1.0f : idMath::ClampFloat( 0.01f, 64.0f, p );
+		pitch = ( !std::isfinite( p ) || p <= 0.0f ) ? 1.0f : idMath::ClampFloat( 0.01f, 64.0f, p );
 	}
 
 	virtual void	SetWetLevel( float wet )
 	{
-		wetLevel = FLOAT_IS_NAN( wet ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, wet );
+		wetLevel = !std::isfinite( wet ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, wet );
 	}
 
 	virtual void	SetDryLevel( float dry )
 	{
-		dryLevel = FLOAT_IS_NAN( dry ) ? 1.0f : idMath::ClampFloat( 0.0f, 1.0f, dry );
+		dryLevel = !std::isfinite( dry ) ? 1.0f : idMath::ClampFloat( 0.0f, 1.0f, dry );
 	}
 	// RB end
 
 	void		SetCenterChannel( float c )
 	{
-		centerChannel = FLOAT_IS_NAN( c ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, c );
+		centerChannel = !std::isfinite( c ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, c );
 	}
 
 	virtual void	SetInnerRadius( float r )
 	{
-		innerRadius = ( FLOAT_IS_NAN( r ) || r <= 0.0f ) ? 0.0f : r;
+		innerRadius = ( !std::isfinite( r ) || r <= 0.0f ) ? 0.0f : r;
 	}
 
 	// Sends the gain, filter and reverb state gathered by this frame's setters
@@ -113,13 +115,13 @@ public:
 	// Controls portal/wall obstruction, where 0.0f = clear, 1.0f = fully obstructed
 	virtual void	SetOcclusion( float f )
 	{
-		occlusion = FLOAT_IS_NAN( f ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, f );
+		occlusion = !std::isfinite( f ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, f );
 	}
 
 	// Controls listener/world muffling effects such as enviro-suit filtering
 	virtual void	SetEnvironmentMuffle( float f )
 	{
-		environmentMuffle = FLOAT_IS_NAN( f ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, f );
+		environmentMuffle = !std::isfinite( f ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, f );
 	}
 
 	// Retail EAX source state: the reverb slot of the sound's own portal area

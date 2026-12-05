@@ -221,14 +221,23 @@ sysHttpsResult_t Sys_UpdateHttpsGet( const std::string &url, std::uint64_t maxBy
 	api.easySetopt( curl, CURLOPT_FOLLOWLOCATION, 1L );
 	api.easySetopt( curl, CURLOPT_MAXREDIRS, 8L );
 	// HTTPS only, redirects included. The string form exists from 7.85; older
-	// libcurl ignores it and honours the bitmask form.
-	api.easySetopt( curl, CURLOPT_PROTOCOLS_STR, "https" );
-	api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS_STR, "https" );
-	api.easySetopt( curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS );
-	api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS );
-	api.easySetopt( curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2 );
-	api.easySetopt( curl, CURLOPT_SSL_VERIFYPEER, 1L );
-	api.easySetopt( curl, CURLOPT_SSL_VERIFYHOST, 2L );
+	// libcurl ignores it and honours the bitmask form. Fail closed if neither
+	// protocol restriction or TLS verification option is accepted.
+	const bool protocolsOk =
+		api.easySetopt( curl, CURLOPT_PROTOCOLS_STR, "https" ) == CURLE_OK ||
+		api.easySetopt( curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS ) == CURLE_OK;
+	const bool redirProtocolsOk =
+		api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS_STR, "https" ) == CURLE_OK ||
+		api.easySetopt( curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS ) == CURLE_OK;
+	const bool tlsOk =
+		api.easySetopt( curl, CURLOPT_SSLVERSION, CURL_SSLVERSION_TLSv1_2 ) == CURLE_OK &&
+		api.easySetopt( curl, CURLOPT_SSL_VERIFYPEER, 1L ) == CURLE_OK &&
+		api.easySetopt( curl, CURLOPT_SSL_VERIFYHOST, 2L ) == CURLE_OK;
+	if ( !protocolsOk || !redirProtocolsOk || !tlsOk ) {
+		api.easyCleanup( curl );
+		result.error = "libcurl rejected required HTTPS/TLS security options";
+		return result;
+	}
 	api.easySetopt( curl, CURLOPT_CONNECTTIMEOUT, 15L );
 	api.easySetopt( curl, CURLOPT_LOW_SPEED_LIMIT, 1L );
 	api.easySetopt( curl, CURLOPT_LOW_SPEED_TIME, 30L );
@@ -332,7 +341,18 @@ bool Sys_UpdateStartDetached( const std::filesystem::path &executable,
 	}
 	argv.push_back( nullptr );
 	pid_t pid = 0;
-	const int started = posix_spawn( &pid, all.front().c_str(), nullptr, nullptr, argv.data(), environ );
+	posix_spawnattr_t attr;
+	posix_spawnattr_t *attrPtr = nullptr;
+	if ( posix_spawnattr_init( &attr ) == 0 ) {
+#if defined( POSIX_SPAWN_SETSID )
+		(void)posix_spawnattr_setflags( &attr, POSIX_SPAWN_SETSID );
+#endif
+		attrPtr = &attr;
+	}
+	const int started = posix_spawn( &pid, all.front().c_str(), nullptr, attrPtr, argv.data(), environ );
+	if ( attrPtr != nullptr ) {
+		posix_spawnattr_destroy( &attr );
+	}
 	if ( started != 0 ) {
 		error = std::string( "starting the updater failed: " ) + std::strerror( started );
 		return false;

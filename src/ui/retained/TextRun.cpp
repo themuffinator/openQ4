@@ -7,6 +7,7 @@
 #include <cmath>
 #include <limits>
 #include <list>
+#include <unordered_map>
 
 namespace openq4::ui {
 
@@ -80,7 +81,24 @@ std::shared_ptr<const TextRun> MeasureTextRun(std::string_view text, float lette
 
 struct TextRunCache::Impl {
 	struct Entry { std::uintptr_t face; float spacing; std::shared_ptr<const TextRun> run; std::size_t bytes; };
+	struct Key {
+		std::uintptr_t face;
+		float spacing;
+		std::string_view text;
+		bool operator==(const Key& other) const noexcept {
+			return face == other.face && spacing == other.spacing && text == other.text;
+		}
+	};
+	struct KeyHash {
+		std::size_t operator()(const Key& k) const noexcept {
+			std::size_t h = std::hash<std::uintptr_t>{}(k.face);
+			h ^= std::hash<float>{}(k.spacing) + 0x9e3779b9u + (h << 6) + (h >> 2);
+			h ^= std::hash<std::string_view>{}(k.text) + 0x9e3779b9u + (h << 6) + (h >> 2);
+			return h;
+		}
+	};
 	std::list<Entry> entries;
+	std::unordered_map<Key, std::list<Entry>::iterator, KeyHash> index;
 	std::size_t maxEntries, maxBytes, bytes = 0;
 	Impl(std::size_t count, std::size_t budget) : maxEntries(count), maxBytes(budget) {}
 	static std::size_t Charge(const TextRun& run) {
@@ -96,26 +114,30 @@ TextRunCache::~TextRunCache() = default;
 std::shared_ptr<const TextRun> TextRunCache::Get(std::uintptr_t face, std::string_view text, float letterSpacing,
 	const TextGlyphLookup& lookup, std::string& error) {
 	if (face == 0 || !lookup || !std::isfinite(letterSpacing)) { error = "Invalid text run font or spacing"; return {}; }
-	for (auto it = impl->entries.begin(); it != impl->entries.end(); ++it) {
-		if (it->face == face && it->spacing == letterSpacing && it->run->text == text) {
-			impl->entries.splice(impl->entries.begin(), impl->entries, it);
-			error.clear();
-			return impl->entries.front().run;
-		}
+	const float normalizedSpacing = letterSpacing == 0.0f ? 0.0f : letterSpacing;
+	const Impl::Key lookupKey{face, normalizedSpacing, text};
+	if (const auto found = impl->index.find(lookupKey); found != impl->index.end()) {
+		impl->entries.splice(impl->entries.begin(), impl->entries, found->second);
+		error.clear();
+		return impl->entries.front().run;
 	}
-	auto run = MeasureTextRun(text, letterSpacing, lookup, error);
+	auto run = MeasureTextRun(text, normalizedSpacing, lookup, error);
 	if (!run) return {};
 	const auto bytes = Impl::Charge(*run);
 	if (impl->maxEntries == 0 || bytes > impl->maxBytes) return run;
 	while (!impl->entries.empty() && (impl->entries.size() >= impl->maxEntries || bytes > impl->maxBytes - impl->bytes)) {
-		impl->bytes -= impl->entries.back().bytes;
+		const auto& evicted = impl->entries.back();
+		impl->index.erase(Impl::Key{evicted.face, evicted.spacing, evicted.run->text});
+		impl->bytes -= evicted.bytes;
 		impl->entries.pop_back();
 	}
-	impl->entries.push_front({face, letterSpacing, run, bytes});
+	impl->entries.push_front({face, normalizedSpacing, run, bytes});
+	const auto frontIt = impl->entries.begin();
+	impl->index.emplace(Impl::Key{face, normalizedSpacing, frontIt->run->text}, frontIt);
 	impl->bytes += bytes;
 	return run;
 }
-void TextRunCache::Clear() { impl->entries.clear(); impl->bytes = 0; }
+void TextRunCache::Clear() { impl->index.clear(); impl->entries.clear(); impl->bytes = 0; }
 std::size_t TextRunCache::ResidentEntries() const { return impl->entries.size(); }
 std::size_t TextRunCache::ResidentBytes() const { return impl->bytes; }
 

@@ -738,6 +738,26 @@ void idWindow::CommonInit() {
 	parent = NULL;
 	saveOps = NULL;
 	saveRegs = NULL;
+	saveTemps = NULL;
+	hudAnchorX = HUD_ANCHOR_UNSET;
+	hudAnchorY = HUD_ANCHOR_UNSET;
+	measureTextWidth = false;
+	textEllipsis = false;
+	textKeyNames = false;
+	textOneLine = false;
+	measuredRemastered = false;
+	measuredText.Clear();
+	measuredDrawn.Clear();
+	measuredScale = -1.0f;
+	measuredSpacing = 0.0f;
+	measuredRect = -1.0f;
+	measuredWidth = 0.0f;
+	measuredLines = 0.0f;
+	measuredFont = -1;
+	measuredShortened = false;
+	levelLoadDirectBackground = NULL;
+	textWidth = 0.0f;
+	textLines = 0.0f;
 	timeLine = -1;
 	textShadow = 0;
 	hover = false;
@@ -2005,7 +2025,7 @@ void idWindow::DrawBackground(const idRectangle &drawRect) {
 				}
 				dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-				renderSystem->SetColor( matColor );
+				dc->SetDrawColor( matColor, background );
 				dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 				return;
 			}
@@ -2055,7 +2075,7 @@ void idWindow::DrawBackground(const idRectangle &drawRect) {
 				}
 				dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-				renderSystem->SetColor( matColor );
+				dc->SetDrawColor( matColor, background );
 				dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 				return;
 			}
@@ -2094,7 +2114,7 @@ void idWindow::DrawBackground(const idRectangle &drawRect) {
 				}
 				dc->AdjustCoords( &drawX, &drawY, &drawW, &drawH );
 
-				renderSystem->SetColor( matColor );
+				dc->SetDrawColor( matColor, background );
 				dc->DrawStretchPic( drawX, drawY, drawW, drawH, s0, t0, s1, t1, background );
 				return;
 			}
@@ -2815,6 +2835,17 @@ idWindow::ParseScript
 ================
 */
 bool idWindow::ParseScript(idParser *src, idGuiScriptList &list, int *timeParm, bool elseBlock ) {
+	static const int MAX_GUI_PARSE_SCRIPT_DEPTH = 64;
+	static int scriptParseDepth = 0;
+	struct scriptDepthGuard_t {
+		int &depth;
+		explicit scriptDepthGuard_t( int &d ) : depth( d ) { ++depth; }
+		~scriptDepthGuard_t() { --depth; }
+	} depthGuard( scriptParseDepth );
+	if ( scriptParseDepth > MAX_GUI_PARSE_SCRIPT_DEPTH ) {
+		src->Error( "GUI script nesting depth exceeded (%d)", MAX_GUI_PARSE_SCRIPT_DEPTH );
+		return false;
+	}
 
 	bool	ifElseBlock = false;
 
@@ -2905,8 +2936,14 @@ idWindow::SaveExpressionParseState
 ================
 */
 void idWindow::SaveExpressionParseState() {
+	if ( saveTemps != NULL ) {
+		Mem_Free( saveTemps );
+		saveTemps = NULL;
+	}
 	saveTemps = (bool*)Mem_Alloc(MAX_EXPRESSION_REGISTERS * sizeof(bool));
-	memcpy(saveTemps, registerIsTemporary, MAX_EXPRESSION_REGISTERS * sizeof(bool));
+	if ( saveTemps != NULL ) {
+		memcpy(saveTemps, registerIsTemporary, MAX_EXPRESSION_REGISTERS * sizeof(bool));
+	}
 }
 
 /*
@@ -2915,8 +2952,11 @@ idWindow::RestoreExpressionParseState
 ================
 */
 void idWindow::RestoreExpressionParseState() {
-	memcpy(registerIsTemporary, saveTemps, MAX_EXPRESSION_REGISTERS * sizeof(bool));
-	Mem_Free(saveTemps);
+	if ( saveTemps != NULL ) {
+		memcpy(registerIsTemporary, saveTemps, MAX_EXPRESSION_REGISTERS * sizeof(bool));
+		Mem_Free(saveTemps);
+		saveTemps = NULL;
+	}
 }
 
 /*
@@ -3089,226 +3129,108 @@ idWinVar *idWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t** o
 	if (idStr::Icmp(_name, "textwidth") == 0) {
 		measureTextWidth = true;
 		retVar = &textWidth;
-	}
-	if (idStr::Icmp(_name, "textlines") == 0) {
+	} else if (idStr::Icmp(_name, "textlines") == 0) {
 		measureTextWidth = true;
 		retVar = &textLines;
-	}
-	if (idStr::Icmp(_name, "notime") == 0) {
+	} else if (idStr::Icmp(_name, "notime") == 0) {
 		retVar = &noTime;
-	}
-	if (idStr::Icmp(_name, "background") == 0) {
+	} else if (idStr::Icmp(_name, "background") == 0) {
 		retVar = &backGroundName;
-	}
-	if (idStr::Icmp(_name, "visible") == 0) {
+	} else if (idStr::Icmp(_name, "visible") == 0) {
 		retVar = &visible;
-	}
-	if (idStr::Icmp(_name, "rect") == 0) {
+	} else if (idStr::Icmp(_name, "rect") == 0) {
 		retVar = &rect;
-	}
-	if (idStr::Icmp(_name, "backColor") == 0) {
+	} else if (idStr::Icmp(_name, "backColor") == 0) {
 		retVar = &backColor;
-	}
-// jmarshall
-	if (idStr::Icmp(_name, "backColor_r") == 0) {
+	} else if (idStr::Icmp(_name, "backColor_r") == 0 || idStr::Icmp(_name, "backColor_x") == 0) {
 		retVar = &backColor_r;
-	}
-	if (idStr::Icmp(_name, "backColor_x") == 0) {
-		retVar = &backColor_r;
-	}
-	if (idStr::Icmp(_name, "backColor_g") == 0) {
+	} else if (idStr::Icmp(_name, "backColor_g") == 0 || idStr::Icmp(_name, "backColor_y") == 0) {
 		retVar = &backColor_g;
-	}
-	if (idStr::Icmp(_name, "backColor_y") == 0) {
-		retVar = &backColor_g;
-	}
-	if (idStr::Icmp(_name, "backColor_b") == 0) {
+	} else if (idStr::Icmp(_name, "backColor_b") == 0 || idStr::Icmp(_name, "backColor_z") == 0) {
 		retVar = &backColor_b;
-	}
-	if (idStr::Icmp(_name, "backColor_z") == 0) {
-		retVar = &backColor_b;
-	}
-	if (idStr::Icmp(_name, "backColor_w") == 0) {
+	} else if (idStr::Icmp(_name, "backColor_w") == 0) {
 		retVar = &backColor_w;
-	}
-// jmarshall end
-	if (idStr::Icmp(_name, "matColor") == 0) {
+	} else if (idStr::Icmp(_name, "matColor") == 0) {
 		retVar = &matColor;
-	}
-// jmarshall
-	if (idStr::Icmp(_name, "matColor_r") == 0) {
+	} else if (idStr::Icmp(_name, "matColor_r") == 0 || idStr::Icmp(_name, "matColor_x") == 0) {
 		retVar = &matColor_r;
-	}
-	if (idStr::Icmp(_name, "matColor_x") == 0) {
-		retVar = &matColor_r;
-	}
-	if (idStr::Icmp(_name, "matColor_g") == 0) {
+	} else if (idStr::Icmp(_name, "matColor_g") == 0 || idStr::Icmp(_name, "matColor_y") == 0) {
 		retVar = &matColor_g;
-	}
-	if (idStr::Icmp(_name, "matColor_y") == 0) {
-		retVar = &matColor_g;
-	}
-	if (idStr::Icmp(_name, "matColor_b") == 0) {
+	} else if (idStr::Icmp(_name, "matColor_b") == 0 || idStr::Icmp(_name, "matColor_z") == 0) {
 		retVar = &matColor_b;
-	}
-	if (idStr::Icmp(_name, "matColor_z") == 0) {
-		retVar = &matColor_b;
-	}
-	if (idStr::Icmp(_name, "matColor_w") == 0) {
+	} else if (idStr::Icmp(_name, "matColor_w") == 0) {
 		retVar = &matColor_w;
-	}
-// jmarshall end
-	if (idStr::Icmp(_name, "foreColor") == 0) {
+	} else if (idStr::Icmp(_name, "foreColor") == 0) {
 		retVar = &foreColor;
-	}
-// jmarshall
-	if (idStr::Icmp(_name, "foreColor_r") == 0) {
+	} else if (idStr::Icmp(_name, "foreColor_r") == 0 || idStr::Icmp(_name, "foreColor_x") == 0) {
 		retVar = &foreColor_r;
-	}
-	if (idStr::Icmp(_name, "foreColor_x") == 0) {
-		retVar = &foreColor_r;
-	}
-	if (idStr::Icmp(_name, "foreColor_g") == 0) {
+	} else if (idStr::Icmp(_name, "foreColor_g") == 0 || idStr::Icmp(_name, "foreColor_y") == 0) {
 		retVar = &foreColor_g;
-	}
-	if (idStr::Icmp(_name, "foreColor_y") == 0) {
-		retVar = &foreColor_g;
-	}
-	if (idStr::Icmp(_name, "foreColor_b") == 0) {
+	} else if (idStr::Icmp(_name, "foreColor_b") == 0 || idStr::Icmp(_name, "foreColor_z") == 0) {
 		retVar = &foreColor_b;
-	}
-	if (idStr::Icmp(_name, "foreColor_z") == 0) {
-		retVar = &foreColor_b;
-	}
-	if (idStr::Icmp(_name, "foreColor_w") == 0) {
+	} else if (idStr::Icmp(_name, "foreColor_w") == 0) {
 		retVar = &foreColor_w;
-	}
-// jmarshall end
-	if (idStr::Icmp(_name, "hoverColor") == 0) {
+	} else if (idStr::Icmp(_name, "hoverColor") == 0) {
 		retVar = &hoverColor;
-	}
-// jmarshall
-	if (idStr::Icmp(_name, "hoverColor_r") == 0) {
+	} else if (idStr::Icmp(_name, "hoverColor_r") == 0 || idStr::Icmp(_name, "hoverColor_x") == 0) {
 		retVar = &hoverColor_r;
-	}
-	if (idStr::Icmp(_name, "hoverColor_x") == 0) {
-		retVar = &hoverColor_r;
-	}
-	if (idStr::Icmp(_name, "hoverColor_g") == 0) {
+	} else if (idStr::Icmp(_name, "hoverColor_g") == 0 || idStr::Icmp(_name, "hoverColor_y") == 0) {
 		retVar = &hoverColor_g;
-	}
-	if (idStr::Icmp(_name, "hoverColor_y") == 0) {
-		retVar = &hoverColor_g;
-	}
-	if (idStr::Icmp(_name, "hoverColor_b") == 0) {
+	} else if (idStr::Icmp(_name, "hoverColor_b") == 0 || idStr::Icmp(_name, "hoverColor_z") == 0) {
 		retVar = &hoverColor_b;
-	}
-	if (idStr::Icmp(_name, "hoverColor_z") == 0) {
-		retVar = &hoverColor_b;
-	}
-	if (idStr::Icmp(_name, "hoverColor_w") == 0) {
+	} else if (idStr::Icmp(_name, "hoverColor_w") == 0) {
 		retVar = &hoverColor_w;
-	}
-// jmarshall end
-	if (idStr::Icmp(_name, "borderColor") == 0) {
+	} else if (idStr::Icmp(_name, "borderColor") == 0) {
 		retVar = &borderColor;
-	}
-// jmarshall
-	if (idStr::Icmp(_name, "borderColor_r") == 0) {
+	} else if (idStr::Icmp(_name, "borderColor_r") == 0 || idStr::Icmp(_name, "borderColor_x") == 0) {
 		retVar = &borderColor_r;
-	}
-	if (idStr::Icmp(_name, "borderColor_x") == 0) {
-		retVar = &borderColor_r;
-	}
-	if (idStr::Icmp(_name, "borderColor_g") == 0) {
+	} else if (idStr::Icmp(_name, "borderColor_g") == 0 || idStr::Icmp(_name, "borderColor_y") == 0) {
 		retVar = &borderColor_g;
-	}
-	if (idStr::Icmp(_name, "borderColor_y") == 0) {
-		retVar = &borderColor_g;
-	}
-	if (idStr::Icmp(_name, "borderColor_b") == 0) {
+	} else if (idStr::Icmp(_name, "borderColor_b") == 0 || idStr::Icmp(_name, "borderColor_z") == 0) {
 		retVar = &borderColor_b;
-	}
-	if (idStr::Icmp(_name, "borderColor_z") == 0) {
-		retVar = &borderColor_b;
-	}
-	if (idStr::Icmp(_name, "borderColor_w") == 0) {
+	} else if (idStr::Icmp(_name, "borderColor_w") == 0) {
 		retVar = &borderColor_w;
-	}
-// jmarshall end
-	if (idStr::Icmp(_name, "textScale") == 0) {
+	} else if (idStr::Icmp(_name, "textScale") == 0) {
 		retVar = &textScale;
-	}
-	if (idStr::Icmp(_name, "rotate") == 0) {
+	} else if (idStr::Icmp(_name, "rotate") == 0) {
 		retVar = &rotate;
-	}
-	if (idStr::Icmp(_name, "noEvents") == 0) {
+	} else if (idStr::Icmp(_name, "noEvents") == 0) {
 		retVar = &noEvents;
-	}
-	if (idStr::Icmp(_name, "text") == 0) {
+	} else if (idStr::Icmp(_name, "text") == 0) {
 		retVar = &text;
-	}
-	if (idStr::Icmp(_name, "backGroundName") == 0) {
+	} else if (idStr::Icmp(_name, "backGroundName") == 0) {
 		retVar = &backGroundName;
-	}
-	if (idStr::Icmp(_name, "hidecursor") == 0) {
+	} else if (idStr::Icmp(_name, "hidecursor") == 0) {
 		retVar = &hideCursor;
-	}
-
-// jmarshall
-	if (idStr::Icmp(_name, "textspacing") == 0) {
+	} else if (idStr::Icmp(_name, "textspacing") == 0) {
 		retVar = &textspacing;
-	}
-
-	if (idStr::Icmp(_name, "textstyle") == 0) {
+	} else if (idStr::Icmp(_name, "textstyle") == 0) {
 		retVar = &textstyle;
-	}
-
-	if (idStr::Icmp(_name, "itemheight") == 0) {
+	} else if (idStr::Icmp(_name, "itemheight") == 0) {
 		retVar = &itemheight;
-	}
-	if (idStr::Icmp(_name, "scrollbar") == 0) {
+	} else if (idStr::Icmp(_name, "scrollbar") == 0) {
 		retVar = &scrollbar;
-	}
-
-	if (idStr::Icmp(_name, "backgroundHover") == 0) {
+	} else if (idStr::Icmp(_name, "backgroundHover") == 0) {
 		retVar = &backgroundHover;
-	}
-
-	if (idStr::Icmp(_name, "backgroundFocus") == 0) {
+	} else if (idStr::Icmp(_name, "backgroundFocus") == 0) {
 		retVar = &backgroundFocus;
-	}
-
-	if (idStr::Icmp(_name, "backgroundLine") == 0) {
+	} else if (idStr::Icmp(_name, "backgroundLine") == 0) {
 		retVar = &backgroundLine;
-	}
-	if (idStr::Icmp(_name, "backgroundGreyed") == 0) {
+	} else if (idStr::Icmp(_name, "backgroundGreyed") == 0) {
 		retVar = &backgroundGreyed;
-	}
-
-	if (idStr::Icmp(_name, "tabTextScales") == 0) {
+	} else if (idStr::Icmp(_name, "tabTextScales") == 0) {
 		retVar = &tabTextScales;
-	}
-
-	if (idStr::Icmp(_name, "cvarMin") == 0) {
+	} else if (idStr::Icmp(_name, "cvarMin") == 0) {
 		retVar = &cvarMin;
-	}
-
-	if (idStr::Icmp(_name, "model1") == 0) {
+	} else if (idStr::Icmp(_name, "model1") == 0) {
 		retVar = &model1;
-	}
-
-	if (idStr::Icmp(_name, "skin") == 0) {
+	} else if (idStr::Icmp(_name, "skin") == 0) {
 		retVar = &skin;
 	}
-// jmarshall end
 
-
-	idStr key = _name;
-	bool guiVar = (key.Find(VAR_GUIPREFIX) >= 0);
 	int c = definedVars.Num();
 	for (int i = 0; i < c; i++) {
-		if (idStr::Icmp(_name, (guiVar) ? va("%s",definedVars[i]->GetName()) : definedVars[i]->GetName()) == 0) {
+		if (idStr::Icmp(_name, definedVars[i]->GetName()) == 0) {
 			retVar = definedVars[i];
 			break;
 		}
@@ -3325,6 +3247,9 @@ idWinVar *idWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t** o
 
 		return retVar;
 	}
+
+	idStr key = _name;
+	bool guiVar = (key.Find(VAR_GUIPREFIX) >= 0);
 
 	int len = key.Length();
 	if ( len > 5 && guiVar ) {
@@ -3791,6 +3716,18 @@ idWindow::Parse
 ================
 */
 bool idWindow::Parse( idParser *src, bool rebuild) {
+	static const int MAX_GUI_WINDOW_PARSE_DEPTH = 64;
+	static int windowParseDepth = 0;
+	struct windowParseDepthGuard_t {
+		int &depth;
+		explicit windowParseDepthGuard_t( int &d ) : depth( d ) { ++depth; }
+		~windowParseDepthGuard_t() { --depth; }
+	} depthGuard( windowParseDepth );
+	if ( windowParseDepth > MAX_GUI_WINDOW_PARSE_DEPTH ) {
+		src->Error( "GUI window nesting depth exceeded (%d)", MAX_GUI_WINDOW_PARSE_DEPTH );
+		return false;
+	}
+
 	UI_LegacyObservationParse(this,true,false);
 	idToken token, token2, token3, token4, token5, token6, token7;
 	idStr work;
@@ -3835,7 +3772,7 @@ bool idWindow::Parse( idParser *src, bool rebuild) {
 			token2 = token;
 			src->UnreadToken(&token);
 			drawWin_t *dw = FindChildByName(token2.c_str());
-			if (dw && dw->win) {
+			if (dw && dw->win && dw->win != this) {
 				SaveExpressionParseState();
 				dw->win->Parse(src, rebuild);
 				RestoreExpressionParseState();
@@ -4691,6 +4628,18 @@ Returns a register index
 */
 #define	TOP_PRIORITY 4
 intptr_t idWindow::ParseExpressionPriority( idParser *src, int priority, idWinVar *var, intptr_t component ) {
+	static const int MAX_GUI_EXPR_PARSE_DEPTH = 256;
+	static int exprParseDepth = 0;
+	struct exprDepthGuard_t {
+		int &depth;
+		explicit exprDepthGuard_t( int &d ) : depth( d ) { ++depth; }
+		~exprDepthGuard_t() { --depth; }
+	} depthGuard( exprParseDepth );
+	if ( exprParseDepth > MAX_GUI_EXPR_PARSE_DEPTH ) {
+		src->Error( "GUI expression nesting depth exceeded" );
+		return 0;
+	}
+
 	idToken token;
 	intptr_t		a;
 

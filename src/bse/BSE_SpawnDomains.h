@@ -128,19 +128,22 @@ class rvParticleParms
 	friend void SpawnModel3( float *result, const rvParticleParms &parms, idVec3 *normal, const idVec3 * );
 
 public:
-				rvParticleParms( void ) { mModel = NULL; mStatic = 0;}
+				rvParticleParms( void ) : mSpawnType( SPF_NONE_0 ), mFlags( 0 ), mStatic( 0 ), mPad( 0 ), mRange( 0.0f ), mModel( NULL ), mMins( vec3_origin ), mMaxs( vec3_origin ) {}
 
-	void operator= ( const rvParticleParms &other ) {
-		memcpy( this, &other, sizeof( rvParticleParms ) );
-		mStatic = 0;
+	rvParticleParms& operator= ( const rvParticleParms &other ) {
+		if ( this != &other ) {
+			memcpy( this, &other, sizeof( rvParticleParms ) );
+			mStatic = 0;
+		}
+		return *this;
 	}
 
 	bool		operator== ( const rvParticleParms &comp ) const { return( Compare( comp ) ); }
 	bool		operator!= ( const rvParticleParms &comp ) const { return( !Compare( comp ) ); }
 
 	void		Init( int spawnType = SPF_NONE_0 ) { mSpawnType = spawnType; mFlags = 0; mRange = 0.0f; mModel = NULL; mMins.Zero(); mMaxs.Zero(); }
-	ID_INLINE void		Spawn( float *dest, const rvParticleParms &parms, idVec3 *normal, const idVec3 *centre ) { ( *spawnFunctions[mSpawnType] )( dest, parms, normal, centre ); }
-	ID_INLINE void		Spawn( float *dest, const rvParticleParms &parms ) { ( *spawnFunctions[mSpawnType] )( dest, parms, NULL, NULL ); }
+	ID_INLINE void		Spawn( float *dest, const rvParticleParms &parms, idVec3 *normal, const idVec3 *centre ) { if ( dest != NULL && mSpawnType < SPF_COUNT ) { ( *spawnFunctions[mSpawnType] )( dest, parms, normal, centre ); } }
+	ID_INLINE void		Spawn( float *dest, const rvParticleParms &parms ) { if ( dest != NULL && mSpawnType < SPF_COUNT ) { ( *spawnFunctions[mSpawnType] )( dest, parms, NULL, NULL ); } }
 	void		HandleRelativeParms( float *death, float *init, int count );
 	void		GetMinsMaxs( idVec3 &mins, idVec3 &maxs );
 

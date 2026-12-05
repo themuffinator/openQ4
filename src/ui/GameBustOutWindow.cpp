@@ -208,9 +208,11 @@ BOEntity::SetMaterial
 ======================
 */
 void BOEntity::SetMaterial(const char* name) {
-	materialName = name;
-	material = declManager->FindMaterial( name );
-	material->SetSort( SS_GUI );
+	materialName = name != NULL ? name : "";
+	material = declManager->FindMaterial( materialName.c_str() );
+	if ( material != NULL ) {
+		material->SetSort( SS_GUI );
+	}
 }
 
 /*
@@ -916,7 +918,9 @@ void idGameBustOutWindow::UpdateScore() {
 		gui->HandleNamedEvent( "extraBall" );
 
 		// Play sound
-		session->sw->PlayShaderDirectly( "arcade_extraball", S_UNIQUE_CHANNEL );
+		if ( session != NULL && session->sw != NULL ) {
+			session->sw->PlayShaderDirectly( "arcade_extraball", S_UNIQUE_CHANNEL );
+		}
 
 		nextBallScore = gameScore + 10000;
 	}
@@ -1034,8 +1038,14 @@ idGameBustOutWindow::SetCurrentBoard
 =============================
 */
 void idGameBustOutWindow::SetCurrentBoard( void ) {
+	if ( numLevels <= 0 || levelBoardData == NULL ) {
+		return;
+	}
 	int i,j;
 	int realLevel = ((currentLevel-1) % numLevels);
+	if ( realLevel < 0 ) {
+		realLevel += numLevels;
+	}
 	int boardSize;
 	byte *currentBoard;
 	float	bx = 11.f;
@@ -1159,6 +1169,7 @@ void idGameBustOutWindow::UpdatePowerups( void ) {
 		if ( pUp->position.y > 480 ) {
 
 			powerUps.RemoveIndex( i );
+			i--;
 			pUp->removed = true;
 			continue;
 		}
@@ -1177,21 +1188,23 @@ void idGameBustOutWindow::UpdatePowerups( void ) {
 					bigPaddleTime = gui->GetTime() + 15000;
 					break;
 				case POWERUP_MULTIBALL:
-					// Create 2 new balls in the spot of the existing ball
-					for ( int b=0; b<2; b++ ) {
-						ball = CreateNewBall();
-						ball->position = balls[0]->position;
-						ball->velocity = balls[0]->velocity;
+					if ( balls.Num() > 0 ) {
+						// Create 2 new balls in the spot of the existing ball
+						for ( int b=0; b<2; b++ ) {
+							ball = CreateNewBall();
+							ball->position = balls[0]->position;
+							ball->velocity = balls[0]->velocity;
 
-						if ( b == 0 ) {
-							ball->velocity.x -= 35.f;
-						} else {
-							ball->velocity.x += 35.f;
+							if ( b == 0 ) {
+								ball->velocity.x -= 35.f;
+							} else {
+								ball->velocity.x += 35.f;
+							}
+							ball->velocity.NormalizeFast();
+							ball->velocity *= ballSpeed;
+
+							ball->SetVisible( true );
 						}
-						ball->velocity.NormalizeFast();
-						ball->velocity *= ballSpeed;
-
-						ball->SetVisible( true );
 					}
 					break;
 				default:
@@ -1199,10 +1212,13 @@ void idGameBustOutWindow::UpdatePowerups( void ) {
 			}
 
 			// Play the sound
-			session->sw->PlayShaderDirectly( "arcade_powerup", S_UNIQUE_CHANNEL );
+			if ( session != NULL && session->sw != NULL ) {
+				session->sw->PlayShaderDirectly( "arcade_powerup", S_UNIQUE_CHANNEL );
+			}
 
 			// Remove it
 			powerUps.RemoveIndex( i );
+			i--;
 			pUp->removed = true;
 		}
 	}
@@ -1340,6 +1356,7 @@ void idGameBustOutWindow::UpdateBall( void ) {
 						brick->ent->removed = true;
 					}
 					board[i].Remove( brick );
+					delete brick;
 					break;
 				}
 			}
@@ -1356,10 +1373,12 @@ void idGameBustOutWindow::UpdateBall( void ) {
 			ball->velocity.x *= -1;
 		}
 
-		if ( playSoundBounce ) {
-			session->sw->PlayShaderDirectly( "arcade_ballbounce", bounceChannel );
-		} else if ( playSoundBrick ) {
-			session->sw->PlayShaderDirectly( "arcade_brickhit", bounceChannel );
+		if ( session != NULL && session->sw != NULL ) {
+			if ( playSoundBounce ) {
+				session->sw->PlayShaderDirectly( "arcade_ballbounce", bounceChannel );
+			} else if ( playSoundBrick ) {
+				session->sw->PlayShaderDirectly( "arcade_brickhit", bounceChannel );
+			}
 		}
 
 		if ( playSoundBounce || playSoundBrick ) {
@@ -1375,6 +1394,7 @@ void idGameBustOutWindow::UpdateBall( void ) {
 		if ( balls[ballnum]->removed ) {
 			ballsInPlay--;
 			balls.RemoveIndex( ballnum );
+			ballnum--;
 		}
 	}
 
@@ -1384,12 +1404,16 @@ void idGameBustOutWindow::UpdateBall( void ) {
 			gameOver = true;
 
 			// Game Over sound
-			session->sw->PlayShaderDirectly( "arcade_sadsound", S_UNIQUE_CHANNEL );
+			if ( session != NULL && session->sw != NULL ) {
+				session->sw->PlayShaderDirectly( "arcade_sadsound", S_UNIQUE_CHANNEL );
+			}
 		} else {
 			ballsRemaining--;
 
 			// Ball was lost, but game is not over
-			session->sw->PlayShaderDirectly( "arcade_missedball", S_UNIQUE_CHANNEL );
+			if ( session != NULL && session->sw != NULL ) {
+				session->sw->PlayShaderDirectly( "arcade_missedball", S_UNIQUE_CHANNEL );
+			}
 		}
 
 		ClearPowerups();

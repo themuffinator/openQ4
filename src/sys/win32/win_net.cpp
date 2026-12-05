@@ -1659,6 +1659,12 @@ typedef idNetworkImpairment::port_t<netadr_t> netImpairmentPort_t;
 static const int NET_MAX_IMPAIRED_PORTS = 8;
 static netImpairmentPort_t *net_impairedPorts[NET_MAX_IMPAIRED_PORTS];
 
+static bool Net_ImpairmentFastInactive( void ) {
+	return net_forceLatency.GetInteger() <= 0 && net_forceJitter.GetInteger() <= 0 &&
+		net_forceDrop.GetInteger() <= 0 && net_forceDuplicate.GetInteger() <= 0 &&
+		net_forceRate.GetInteger() <= 0 && net_forceMTU.GetInteger() <= 0;
+}
+
 static idNetworkImpairment::settings_t Net_ImpairmentSettings( void ) {
 	return idNetworkImpairment::Sanitize( net_forceLatency.GetInteger(), net_forceJitter.GetInteger(),
 		net_forceDrop.GetInteger(), net_forceDuplicate.GetInteger(), net_forceRate.GetInteger(),
@@ -1821,18 +1827,27 @@ bool idPort::GetPacket( netadr_t &from, void *data, int &size, int maxSize ) {
 		return false;
 	}
 
-	// Simulated conditions: sends that fell due since the last send leave now, so a
-	// quiet sender's last datagrams are not held back until it sends again.
-	const idNetworkImpairment::settings_t settings = Net_ImpairmentSettings();
-	const int now = Sys_Milliseconds();
-	if ( impairment->SendsQueued( settings ) ) {
-		const SOCKET ipv4Socket = netSocket;
-		const SOCKET ipv6Socket = netSocket6;
-		impairment->FlushSends( now, [ipv4Socket, ipv6Socket]( const netadr_t &to, const unsigned char *bytes, int length ) {
-			Net_SendUDPPacket( Net_SocketForAddress( ipv4Socket, ipv6Socket, to ), length, bytes, to );
-		} );
+	// Fast path when impairment is disabled and both delay lines are empty:
+	// skip Sanitize() and Sys_Milliseconds() on every hot socket poll.
+	const bool fastInactive = Net_ImpairmentFastInactive() && impairment->send.Empty() && impairment->receive.Empty();
+	idNetworkImpairment::settings_t settings = {};
+	int now = 0;
+	bool queueReceives = false;
+	if ( !fastInactive ) {
+		settings = Net_ImpairmentSettings();
+		const bool flushSends = impairment->SendsQueued( settings );
+		queueReceives = impairment->ReceivesQueued( settings );
+		if ( flushSends || queueReceives ) {
+			now = Sys_Milliseconds();
+			if ( flushSends ) {
+				const SOCKET ipv4Socket = netSocket;
+				const SOCKET ipv6Socket = netSocket6;
+				impairment->FlushSends( now, [ipv4Socket, ipv6Socket]( const netadr_t &to, const unsigned char *bytes, int length ) {
+					Net_SendUDPPacket( Net_SocketForAddress( ipv4Socket, ipv6Socket, to ), length, bytes, to );
+				} );
+			}
+		}
 	}
-	const bool queueReceives = impairment->ReceivesQueued( settings );
 
 	// Alternate which family is drained first so a busy socket cannot starve
 	// the other one. Seeding from this port's own read counter keeps the
@@ -1893,7 +1908,17 @@ bool idPort::GetPacketBlocking( netadr_t &from, void *data, int &size, int maxSi
 		return false;
 	}
 
-	Net_WaitForUDPPacket( netSocket, netSocket6, timeout );
+	int waitMsec = timeout;
+	netImpairmentPort_t *impairment = static_cast<netImpairmentPort_t *>( platformData );
+	if ( impairment != NULL && ( !impairment->send.Empty() || !impairment->receive.Empty() ) ) {
+		const int dueWait = impairment->NextDueWaitMsec( Sys_Milliseconds() );
+		if ( dueWait >= 0 && dueWait < waitMsec ) {
+			waitMsec = dueWait;
+		}
+	}
+	if ( waitMsec > 0 ) {
+		Net_WaitForUDPPacket( netSocket, netSocket6, waitMsec );
+	}
 
 	if ( GetPacket( from, data, size, maxSize ) ) {
 		return true;
@@ -1930,18 +1955,20 @@ void idPort::SendPacket( const netadr_t to, const void *data, int size ) {
 	packetsWritten++;
 	bytesWritten += size;
 
-	const idNetworkImpairment::settings_t settings = Net_ImpairmentSettings();
-	if ( impairment->SendsQueued( settings ) ) {
-		const int now = Sys_Milliseconds();
-		impairment->send.Offer( settings, now, to, data, size, Net_ImpairmentIPv6( to ) );
-		// Each queued datagram is routed by its own family, which may
-		// differ from the datagram that filled the queue.
-		const SOCKET ipv4Socket = netSocket;
-		const SOCKET ipv6Socket = netSocket6;
-		impairment->FlushSends( now, [ipv4Socket, ipv6Socket]( const netadr_t &address, const unsigned char *bytes, int length ) {
-			Net_SendUDPPacket( Net_SocketForAddress( ipv4Socket, ipv6Socket, address ), length, bytes, address );
-		} );
-		return;
+	if ( !Net_ImpairmentFastInactive() || !impairment->send.Empty() ) {
+		const idNetworkImpairment::settings_t settings = Net_ImpairmentSettings();
+		if ( impairment->SendsQueued( settings ) ) {
+			const int now = Sys_Milliseconds();
+			impairment->send.Offer( settings, now, to, data, size, Net_ImpairmentIPv6( to ) );
+			// Each queued datagram is routed by its own family, which may
+			// differ from the datagram that filled the queue.
+			const SOCKET ipv4Socket = netSocket;
+			const SOCKET ipv6Socket = netSocket6;
+			impairment->FlushSends( now, [ipv4Socket, ipv6Socket]( const netadr_t &address, const unsigned char *bytes, int length ) {
+				Net_SendUDPPacket( Net_SocketForAddress( ipv4Socket, ipv6Socket, address ), length, bytes, address );
+			} );
+			return;
+		}
 	}
 
 	Net_SendUDPPacket( socketForAddress, size, data, to );

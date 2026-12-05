@@ -22,8 +22,27 @@ rvParticleParms rvParticleTemplate::sSPF_ONE_2;
 rvParticleParms rvParticleTemplate::sSPF_ONE_3;
 rvParticleParms rvParticleTemplate::sSPF_NONE_0;
 rvParticleParms rvParticleTemplate::sSPF_NONE_1;
+rvParticleParms rvParticleTemplate::sSPF_NONE_2;
 rvParticleParms rvParticleTemplate::sSPF_NONE_3;
 bool rvParticleTemplate::sInited = false;
+
+rvParticleParms* rvParticleTemplate::DefaultOneParm(int count) {
+	switch (count) {
+	case 0: return &sSPF_NONE_0;
+	case 1: return &sSPF_ONE_1;
+	case 2: return &sSPF_ONE_2;
+	default: return &sSPF_ONE_3;
+	}
+}
+
+rvParticleParms* rvParticleTemplate::DefaultNoneParm(int count) {
+	switch (count) {
+	case 0: return &sSPF_NONE_0;
+	case 1: return &sSPF_NONE_1;
+	case 2: return &sSPF_NONE_2;
+	default: return &sSPF_NONE_3;
+	}
+}
 
 // Per segment type: none, effect, emitter, spawner, trail, sound, decal, light, delay,
 // doubleVision, shake, tunnel.
@@ -263,35 +282,61 @@ float rvParticleTemplate::GetFurthestDistance(void) {
 	// Gravity enters as in Quake 4: the lower acceleration bound takes the
 	// smallest gravity scale and the upper bound the largest, both with a sign
 	// that pulls the bounds together rather than apart.
-	const bool multiplayer = (game != NULL) ? game->IsMultiplayer() : false;
-	const idVec3 gravity(0.0f, 0.0f, -cvarSystem->GetCVarFloat(multiplayer ? "g_mp_gravity" : "g_gravity"));
-	minAccel -= gravity * mGravity.x;
-	maxAccel += gravity * mGravity.y;
+	if (mGravity.x != 0.0f || mGravity.y != 0.0f) {
+		const bool multiplayer = (game != NULL) ? game->IsMultiplayer() : false;
+		const float grav = (cvarSystem != NULL) ? cvarSystem->GetCVarFloat(multiplayer ? "g_mp_gravity" : "g_gravity") : 1066.0f;
+		const idVec3 gravity(0.0f, 0.0f, -grav);
+		minAccel -= gravity * mGravity.x;
+		maxAccel += gravity * mGravity.y;
+	}
 
 	const float duration = Max(BSE_TIME_EPSILON, mDuration.y);
 	const float step = duration * 0.125f;
 
+	// Normalize component intervals once so each linear term's min/max is exact
+	// without enumerating all 2^4 = 16 combinations per time sample.
+	auto orderVec = [](idVec3& lo, idVec3& hi) {
+		for (int c = 0; c < 3; ++c) {
+			if (lo[c] > hi[c]) {
+				const float tmp = lo[c];
+				lo[c] = hi[c];
+				hi[c] = tmp;
+			}
+		}
+	};
+	orderVec(minPos, maxPos);
+	orderVec(minVel, maxVel);
+	orderVec(minAccel, maxAccel);
+	orderVec(minFriction, maxFriction);
+
+	const bool hasFriction = (minFriction != vec3_origin) || (maxFriction != vec3_origin);
+
 	// The bounds always include the spawn origin.
 	idVec3 overallMins(vec3_origin);
 	idVec3 overallMaxs(vec3_origin);
-	idVec3 pos;
 
 	for (int i = 0; i < 8; ++i) {
-		const float sampleTime = i * step;
-		for (int p = 0; p < 2; ++p) {
-			idVec3 initPos = p ? maxPos : minPos;
-			for (int v = 0; v < 2; ++v) {
-				idVec3 velocity = v ? maxVel : minVel;
-				for (int a = 0; a < 2; ++a) {
-					idVec3 accel = a ? maxAccel : minAccel;
-					for (int f = 0; f < 2; ++f) {
-						idVec3 friction = f ? maxFriction : minFriction;
-						EvaluateSimplePosition(pos, sampleTime, duration, initPos, velocity, accel, friction);
-						BSE_UpdateExtents(pos, overallMins, overallMaxs);
-					}
-				}
+		const float t = i * step;
+		const float halfT2 = 0.5f * t * t;
+
+		idVec3 lo = minPos + minVel * t + minAccel * halfT2;
+		idVec3 hi = maxPos + maxVel * t + maxAccel * halfT2;
+
+		if (hasFriction) {
+			const float expFactor = idMath::Exp((duration - halfT2) / duration) - 1.0f;
+			const float frictionScale = (halfT2 * halfT2 * expFactor) * (1.0f / 3.0f);
+			if (frictionScale >= 0.0f) {
+				lo += minFriction * frictionScale;
+				hi += maxFriction * frictionScale;
+			}
+			else {
+				lo += maxFriction * frictionScale;
+				hi += minFriction * frictionScale;
 			}
 		}
+
+		BSE_UpdateExtents(lo, overallMins, overallMaxs);
+		BSE_UpdateExtents(hi, overallMins, overallMaxs);
 	}
 
 	return Max(overallMins.Length() * 0.5f, overallMaxs.Length() * 0.5f);
@@ -610,26 +655,48 @@ rvEnvParms* rvParticleTemplate::ParseMotionParms(idParser* src, int count, rvEnv
 								//	v10);
 
 								BSE_ParticleWarning(src, NULL, "Invalid motion parameter '%s'", token.c_str());
-								src->SkipBracedSection(1);
+								if (src->CheckTokenString("{")) {
+									src->SkipBracedSection(false);
+								}
 							}
 							else
 							{
-							//	rvParticleTemplate::GetVector(src, count, v6->mEnvOffset);
-
-								src->Parse1DMatrix(count, v6->mEnvOffset.ToFloatPtr(), true);
+								const int clampedCount = idMath::ClampInt(0, 3, count);
+								src->Parse1DMatrix(clampedCount, v6->mEnvOffset.ToFloatPtr(), true);
+								if (clampedCount == 1) {
+									v6->mEnvOffset.y = v6->mEnvOffset.x;
+									v6->mEnvOffset.z = v6->mEnvOffset.x;
+								}
+								else if (clampedCount == 2) {
+									v6->mEnvOffset.z = v6->mEnvOffset.x;
+								}
 							}
 						}
 						else
 						{
-							//rvParticleTemplate::GetVector(src, count, v6->mRate);
-							src->Parse1DMatrix(count, v6->mRate.ToFloatPtr(), true);
+							const int clampedCount = idMath::ClampInt(0, 3, count);
+							src->Parse1DMatrix(clampedCount, v6->mRate.ToFloatPtr(), true);
+							if (clampedCount == 1) {
+								v6->mRate.y = v6->mRate.x;
+								v6->mRate.z = v6->mRate.x;
+							}
+							else if (clampedCount == 2) {
+								v6->mRate.z = v6->mRate.x;
+							}
 							v6->mIsCount = 1;
 						}
 					}
 					else
 					{
-						//rvParticleTemplate::GetVector(src, count, v6->mRate);
-						src->Parse1DMatrix(count, v6->mRate.ToFloatPtr(), true);
+						const int clampedCount = idMath::ClampInt(0, 3, count);
+						src->Parse1DMatrix(clampedCount, v6->mRate.ToFloatPtr(), true);
+						if (clampedCount == 1) {
+							v6->mRate.y = v6->mRate.x;
+							v6->mRate.z = v6->mRate.x;
+						}
+						else if (clampedCount == 2) {
+							v6->mRate.z = v6->mRate.x;
+						}
 						v6->mIsCount = 0;
 					}
 				}
@@ -740,7 +807,9 @@ bool rvParticleTemplate::ParseMotionDomains(rvDeclEffect* effect, idParser* src)
 											//	srca);
 
 											BSE_ParticleWarning(src, effect, "Invalid motion domain '%s'", token.c_str());
-											src->SkipBracedSection(1);
+											if (src->CheckTokenString("{")) {
+												src->SkipBracedSection(false);
+											}
 										}
 										else
 										{
@@ -827,6 +896,11 @@ void rvParticleTemplate::FixupParms(rvParticleParms* parms)
 	// Preserve explicit point/unit and tapered legacy variants.
 	if (shapeBits == 0 || shapeBits == 4 || parms->mSpawnType == 43 || parms->mSpawnType == 47) {
 		return;
+	}
+
+	// Point domains only populate mMins during parsing; mirror into mMaxs before checking collapse.
+	if (parms->mSpawnType <= 11) {
+		parms->mMaxs = parms->mMins;
 	}
 
 	const idVec3& mins = parms->mMins;
@@ -954,6 +1028,8 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 	idToken token;
 	rvParticleParms* v8; 
 
+	count = idMath::ClampInt(0, 3, count);
+
 	if (!src->ExpectTokenString("{")) {
 		return def;
 	}
@@ -969,6 +1045,25 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 	v8 = new rvParticleParms();
 	v8->Init();
 
+	auto finishParsedParm = [&](rvParticleParms* parsed) -> rvParticleParms* {
+		FixupParms(parsed);
+		if (def && (*parsed) == (*def)) {
+			delete parsed;
+			return def;
+		}
+		rvParticleParms* staticNone = DefaultNoneParm(count);
+		if (staticNone && (*parsed) == (*staticNone)) {
+			delete parsed;
+			return staticNone;
+		}
+		rvParticleParms* staticOne = DefaultOneParm(count);
+		if (staticOne && (*parsed) == (*staticOne)) {
+			delete parsed;
+			return staticOne;
+		}
+		return parsed;
+	};
+
 	if (!token.Icmp("box")) {
 		v8->mSpawnType = count + 16;
 		src->Parse1DMatrix(count, v8->mMins.ToFloatPtr(), true);
@@ -982,8 +1077,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 
 		if (v8->mFlags & 1)
 			v8->mSpawnType = count + 20;
-		FixupParms(v8);
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("sphere")) {
 		v8->mSpawnType = count + 24;
@@ -999,9 +1093,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 
 		if (v8->mFlags & 1)
 			v8->mSpawnType = count + 28;
-		FixupParms(v8);
-
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("cylinder")) {
 		v8->mSpawnType = count + 32;
@@ -1017,9 +1109,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 
 		if (v8->mFlags & 1)
 			v8->mSpawnType = count + 36;
-		FixupParms(v8);
-
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("model")) {
 		v8->mSpawnType = count + 44;
@@ -1045,8 +1135,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 		{
 			BSE_ParticleWarning(src, effect, "Invalid model parameter '%s'", token.c_str());
 		}
-		FixupParms(v8);
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("spiral")) {
 		v8->mSpawnType = count + 40;
@@ -1062,8 +1151,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 		{
 			BSE_ParticleWarning(src, effect, "Invalid spiral parameter '%s'", token.c_str());
 		}
-		FixupParms(v8);
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("line")) {
 		v8->mSpawnType = count + 12;
@@ -1076,8 +1164,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 		{
 			BSE_ParticleWarning(src, effect, "Invalid line parameter '%s'", token.c_str());
 		}
-		FixupParms(v8);
-		return v8;
+		return finishParsedParm(v8);
 	}
 	else if (!token.Icmp("point")) {
 		v8->mSpawnType = count + 8;
@@ -1088,8 +1175,7 @@ rvParticleParms* rvParticleTemplate::ParseSpawnParms(rvDeclEffect* effect, idPar
 		{
 			BSE_ParticleWarning(src, effect, "Invalid point parameter '%s'", token.c_str());
 		}
-		FixupParms(v8);
-		return v8;
+		return finishParsedParm(v8);
 	}
 
 	BSE_ParticleWarning(src, effect, "Invalid spawn type '%s'", token.c_str());
@@ -1128,10 +1214,10 @@ bool rvParticleTemplate::ParseSpawnDomains(rvDeclEffect* effect, idParser* src) 
 			BSE_AssignParmPtr(mpSpawnAngle, ParseSpawnParms(effect, src, 3, &rvParticleTemplate::sSPF_NONE_3));
 		}
 		else if (!token.Icmp("rotate")) {
-			BSE_AssignParmPtr(mpSpawnRotate, ParseSpawnParms(effect, src, mNumRotateParms, &rvParticleTemplate::sSPF_NONE_3));
+			BSE_AssignParmPtr(mpSpawnRotate, ParseSpawnParms(effect, src, mNumRotateParms, DefaultNoneParm(mNumRotateParms)));
 		}
 		else if (!token.Icmp("size")) {
-			BSE_AssignParmPtr(mpSpawnSize, ParseSpawnParms(effect, src, mNumSizeParms, &rvParticleTemplate::sSPF_ONE_3));
+			BSE_AssignParmPtr(mpSpawnSize, ParseSpawnParms(effect, src, mNumSizeParms, DefaultOneParm(mNumSizeParms)));
 		}
 		else if (!token.Icmp("fade")) {
 			BSE_AssignParmPtr(mpSpawnFade, ParseSpawnParms(effect, src, 1, &rvParticleTemplate::sSPF_ONE_1));
@@ -1157,6 +1243,9 @@ bool rvParticleTemplate::ParseSpawnDomains(rvDeclEffect* effect, idParser* src) 
 		}
 		else {
 			BSE_ParticleWarning(src, effect, "Invalid spawn type '%s'", token.c_str());
+			if (src->CheckTokenString("{")) {
+				src->SkipBracedSection(false);
+			}
 		}
 	}
 
@@ -1200,14 +1289,14 @@ bool rvParticleTemplate::ParseDeathDomains(rvDeclEffect* effect, idParser* src) 
 			}
 		}
 		else if (!token.Icmp("rotate")) {
-			rvParticleParms* v10 = ParseSpawnParms(effect, src, mNumRotateParms, &rvParticleTemplate::sSPF_NONE_3);
+			rvParticleParms* v10 = ParseSpawnParms(effect, src, mNumRotateParms, DefaultNoneParm(mNumRotateParms));
 			BSE_AssignParmPtr(mpDeathRotate, v10);
 			if (mpRotateEnvelope == &rvParticleTemplate::sEmptyEnvelope) {
 				BSE_AssignEnvPtr(mpRotateEnvelope, &rvParticleTemplate::sDefaultEnvelope);
 			}
 		}
 		else if (!token.Icmp("size")) {
-			rvParticleParms* v9 = ParseSpawnParms(effect, src, mNumSizeParms, &rvParticleTemplate::sSPF_ONE_3);
+			rvParticleParms* v9 = ParseSpawnParms(effect, src, mNumSizeParms, DefaultOneParm(mNumSizeParms));
 			BSE_AssignParmPtr(mpDeathSize, v9);
 			if (mpSizeEnvelope == &rvParticleTemplate::sEmptyEnvelope) {
 				BSE_AssignEnvPtr(mpSizeEnvelope, &rvParticleTemplate::sDefaultEnvelope);
@@ -1229,6 +1318,9 @@ bool rvParticleTemplate::ParseDeathDomains(rvDeclEffect* effect, idParser* src) 
 		}
 		else {
 			BSE_ParticleWarning(src, effect, "Invalid end type '%s'", token.c_str());
+			if (src->CheckTokenString("{")) {
+				src->SkipBracedSection(false);
+			}
 		}
 	}
 
@@ -1273,7 +1365,7 @@ bool rvParticleTemplate::Parse(rvDeclEffect* effect, idParser* src) {
 			}
 		}
 		else if (!token.Icmp("numFrames")) {
-			mNumFrames = src->ParseInt();
+			mNumFrames = static_cast<byte>(idMath::ClampInt(0, 255, src->ParseInt()));
 		}
 		else if (!token.Icmp("fadeIn")) {
 			mFlags |= PTFLAG_FADE_IN;
@@ -1321,7 +1413,7 @@ bool rvParticleTemplate::Parse(rvDeclEffect* effect, idParser* src) {
 		}
 		else if (!token.Icmp("trailRepeat")) {
 			AllocTrail();
-			mTrailRepeat = src->ParseInt();
+			mTrailRepeat = static_cast<byte>(idMath::ClampInt(0, 255, src->ParseInt()));
 		}
 		else if (!token.Icmp("trailTime")) {
 			AllocTrail();
@@ -1380,7 +1472,8 @@ bool rvParticleTemplate::Parse(rvDeclEffect* effect, idParser* src) {
 		}
 		else if (!token.Icmp("jitterRate")) {
 			AllocElectricityInfo();
-			mElecInfo->mJitterRate = src->ParseFloat();
+			const float rate = src->ParseFloat();
+			mElecInfo->mJitterRate = (rate > 0.0f) ? rate : 0.0f;
 		}
 		else if (!token.Icmp("jitterTable")) {
 			AllocElectricityInfo();
@@ -1394,6 +1487,7 @@ bool rvParticleTemplate::Parse(rvDeclEffect* effect, idParser* src) {
 			}
 			else {
 				mElecInfo->mJitterTableName = "";
+				mElecInfo->mJitterTable = NULL;
 			}
 		}
 		else if (!token.Icmp("gravity")) {
@@ -1484,10 +1578,16 @@ void rvParticleTemplate::Duplicate(rvParticleTemplate const& copy) {
 		mTrailInfo = new rvTrailInfo(*copy.mTrailInfo);
 		mTrailInfo->mStatic = 0;
 	}
+	else if (mTrailInfo == NULL) {
+		mTrailInfo = &rvParticleTemplate::sTrailInfo;
+	}
 
 	if (copy.mElecInfo != NULL && !copy.mElecInfo->mStatic) {
 		mElecInfo = new rvElectricityInfo(*copy.mElecInfo);
 		mElecInfo->mStatic = 0;
+	}
+	else if (mElecInfo == NULL) {
+		mElecInfo = &rvParticleTemplate::sElectricityInfo;
 	}
 
 	mpSpawnPosition = BSE_DuplicateParm(copy.mpSpawnPosition);
@@ -1526,16 +1626,16 @@ void rvParticleTemplate::Duplicate(rvParticleTemplate const& copy) {
 	if (mpSpawnFriction == NULL) { mpSpawnFriction = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpSpawnTint == NULL) { mpSpawnTint = &rvParticleTemplate::sSPF_ONE_3; }
 	if (mpSpawnFade == NULL) { mpSpawnFade = &rvParticleTemplate::sSPF_ONE_1; }
-	if (mpSpawnSize == NULL) { mpSpawnSize = &rvParticleTemplate::sSPF_ONE_3; }
-	if (mpSpawnRotate == NULL) { mpSpawnRotate = &rvParticleTemplate::sSPF_NONE_3; }
+	if (mpSpawnSize == NULL) { mpSpawnSize = DefaultOneParm(mNumSizeParms); }
+	if (mpSpawnRotate == NULL) { mpSpawnRotate = DefaultNoneParm(mNumRotateParms); }
 	if (mpSpawnAngle == NULL) { mpSpawnAngle = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpSpawnOffset == NULL) { mpSpawnOffset = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpSpawnLength == NULL) { mpSpawnLength = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpSpawnWindStrength == NULL) { mpSpawnWindStrength = &rvParticleTemplate::sSPF_NONE_1; }
 	if (mpDeathTint == NULL) { mpDeathTint = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpDeathFade == NULL) { mpDeathFade = &rvParticleTemplate::sSPF_NONE_1; }
-	if (mpDeathSize == NULL) { mpDeathSize = &rvParticleTemplate::sSPF_ONE_3; }
-	if (mpDeathRotate == NULL) { mpDeathRotate = &rvParticleTemplate::sSPF_NONE_3; }
+	if (mpDeathSize == NULL) { mpDeathSize = DefaultOneParm(mNumSizeParms); }
+	if (mpDeathRotate == NULL) { mpDeathRotate = DefaultNoneParm(mNumRotateParms); }
 	if (mpDeathAngle == NULL) { mpDeathAngle = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpDeathOffset == NULL) { mpDeathOffset = &rvParticleTemplate::sSPF_NONE_3; }
 	if (mpDeathLength == NULL) { mpDeathLength = &rvParticleTemplate::sSPF_NONE_3; }
@@ -1786,6 +1886,8 @@ void rvParticleTemplate::InitStatic()
 		rvParticleTemplate::sSPF_NONE_1.mMaxs.z = 0.0;
 		rvParticleTemplate::sSPF_NONE_1.mMaxs.y = 0.0;
 		rvParticleTemplate::sSPF_NONE_1.mMaxs.x = 0.0;
+		rvParticleTemplate::sSPF_NONE_2.Init(SPF_NONE_2);
+		rvParticleTemplate::sSPF_NONE_2.mStatic = 1;
 		rvParticleTemplate::sSPF_NONE_3.mRange = 0.0;
 		rvParticleTemplate::sSPF_NONE_3.mMins.z = 0.0;
 		rvParticleTemplate::sSPF_NONE_3.mMins.y = 0.0;
@@ -1799,11 +1901,12 @@ void rvParticleTemplate::InitStatic()
 void rvParticleTemplate::Init(void)
 {
 	rvParticleTemplate* v1; // esi
-	//sdDeclTypeHolder* v2; // eax
-	signed int v4; // ecx
 
 	v1 = this;
 	rvParticleTemplate::InitStatic();
+	if ((v1->mFlags & PTFLAG_INITED) != 0) {
+		Purge();
+	}
 	v1->mFlags = 0;
 	v1->mType = 0;
 	//v2 = sdSingleton<sdDeclTypeHolder>::GetInstance();
@@ -1832,12 +1935,12 @@ void rvParticleTemplate::Init(void)
 	v1->mpSpawnVelocity = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpSpawnAcceleration = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpSpawnFriction = &rvParticleTemplate::sSPF_NONE_3;
-	v1->mpSpawnRotate = &rvParticleTemplate::sSPF_NONE_3;
+	v1->mpSpawnRotate = &rvParticleTemplate::sSPF_NONE_1;
 	v1->mpSpawnAngle = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpSpawnOffset = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpSpawnLength = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpDeathTint = &rvParticleTemplate::sSPF_NONE_3;
-	v1->mpDeathRotate = &rvParticleTemplate::sSPF_NONE_3;
+	v1->mpDeathRotate = &rvParticleTemplate::sSPF_NONE_1;
 	v1->mpDeathAngle = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpDeathOffset = &rvParticleTemplate::sSPF_NONE_3;
 	v1->mpDeathLength = &rvParticleTemplate::sSPF_NONE_3;
@@ -1849,7 +1952,7 @@ void rvParticleTemplate::Init(void)
 	v1->mElecInfo = &rvParticleTemplate::sElectricityInfo;
 	v1->mpSpawnTint = &rvParticleTemplate::sSPF_ONE_3;
 	v1->mpSpawnFade = &rvParticleTemplate::sSPF_ONE_1;
-	v1->mpSpawnSize = &rvParticleTemplate::sSPF_ONE_3;
+	v1->mpSpawnSize = &rvParticleTemplate::sSPF_ONE_2;
 	v1->mpSpawnWindStrength = &rvParticleTemplate::sSPF_NONE_1;
 	v1->mpTintEnvelope = &rvParticleTemplate::sEmptyEnvelope;
 	v1->mpFadeEnvelope = &rvParticleTemplate::sEmptyEnvelope;
@@ -1859,7 +1962,7 @@ void rvParticleTemplate::Init(void)
 	v1->mpOffsetEnvelope = &rvParticleTemplate::sEmptyEnvelope;
 	v1->mpLengthEnvelope = &rvParticleTemplate::sEmptyEnvelope;
 	v1->mpDeathFade = &rvParticleTemplate::sSPF_NONE_1;
-	v1->mpDeathSize = &rvParticleTemplate::sSPF_ONE_3;
+	v1->mpDeathSize = &rvParticleTemplate::sSPF_ONE_2;
 	v1->mTrailRepeat = 1;
 	v1->mNumFrames = 0;
 	v1->mNumImpactEffects = 0;
@@ -1872,21 +1975,7 @@ void rvParticleTemplate::Init(void)
 	v1->mTimeoutEffects[1] = NULL;
 	v1->mTimeoutEffects[2] = NULL;
 	v1->mTimeoutEffects[3] = NULL;
-	// jmarshall: no idea
-	//v3 = &v1->mTimeoutEffects[0];
-	// jmarshall end
-	v4 = 4;
-
-	// jmarshall: no idea
-	//do
-	//{
-	//	*(v3 - 5) = 0;
-	//	*v3 = 0;
-	//	++v3;
-	//	--v4;
-	//} while (v4);
-	// jmarshall end
-	v1->mFlags |= 0x8000000u;
+	v1->mFlags |= PTFLAG_INITED;
 }
 
 void rvParticleTemplate::SetParameterCounts()
@@ -1930,15 +2019,18 @@ void rvParticleTemplate::SetParameterCounts()
 	case 0xA:
 		this->mNumSizeParms = 0;
 		this->mNumRotateParms = 3;
+		v1 = &rvParticleTemplate::sSPF_NONE_0;
+		v2 = &rvParticleTemplate::sSPF_NONE_3;
+		goto LABEL_11;
 	LABEL_9:
 		v2 = &rvParticleTemplate::sSPF_NONE_3;
 	LABEL_10:
 		v1 = &rvParticleTemplate::sSPF_ONE_3;
 	LABEL_11:
-		this->mpSpawnSize = v1;
-		this->mpSpawnRotate = v2;
-		this->mpDeathSize = v1;
-		this->mpDeathRotate = v2;
+		BSE_AssignParmPtr(this->mpSpawnSize, v1);
+		BSE_AssignParmPtr(this->mpSpawnRotate, v2);
+		BSE_AssignParmPtr(this->mpDeathSize, v1);
+		BSE_AssignParmPtr(this->mpDeathRotate, v2);
 		break;
 	default:
 		return;
@@ -2009,13 +2101,13 @@ void rvParticleTemplate::Purge() {
 	mpSpawnVelocity = &rvParticleTemplate::sSPF_NONE_3;
 	mpSpawnAcceleration = &rvParticleTemplate::sSPF_NONE_3;
 	mpSpawnFriction = &rvParticleTemplate::sSPF_NONE_3;
-	mpSpawnRotate = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnRotate = DefaultNoneParm(mNumRotateParms);
 	mpSpawnAngle = &rvParticleTemplate::sSPF_NONE_3;
 	mpSpawnOffset = &rvParticleTemplate::sSPF_NONE_3;
 	mpSpawnLength = &rvParticleTemplate::sSPF_NONE_3;
 	mpSpawnTint = &rvParticleTemplate::sSPF_ONE_3;
 	mpSpawnFade = &rvParticleTemplate::sSPF_ONE_1;
-	mpSpawnSize = &rvParticleTemplate::sSPF_ONE_3;
+	mpSpawnSize = DefaultOneParm(mNumSizeParms);
 	mpSpawnWindStrength = &rvParticleTemplate::sSPF_NONE_1;
 
 	mpTintEnvelope = &rvParticleTemplate::sEmptyEnvelope;
@@ -2028,8 +2120,8 @@ void rvParticleTemplate::Purge() {
 
 	mpDeathTint = &rvParticleTemplate::sSPF_NONE_3;
 	mpDeathFade = &rvParticleTemplate::sSPF_NONE_1;
-	mpDeathSize = &rvParticleTemplate::sSPF_ONE_3;
-	mpDeathRotate = &rvParticleTemplate::sSPF_NONE_3;
+	mpDeathSize = DefaultOneParm(mNumSizeParms);
+	mpDeathRotate = DefaultNoneParm(mNumRotateParms);
 	mpDeathAngle = &rvParticleTemplate::sSPF_NONE_3;
 	mpDeathOffset = &rvParticleTemplate::sSPF_NONE_3;
 	mpDeathLength = &rvParticleTemplate::sSPF_NONE_3;
@@ -2044,6 +2136,43 @@ void rvParticleTemplate::Purge() {
 	mTimeoutEffects[1] = NULL;
 	mTimeoutEffects[2] = NULL;
 	mTimeoutEffects[3] = NULL;
+}
+
+void rvParticleTemplate::DetachOwnedPointers(void) {
+	mFlags &= ~PTFLAG_INITED;
+	mTraceModelIndex = -1;
+	mTrailInfo = &rvParticleTemplate::sTrailInfo;
+	mElecInfo = &rvParticleTemplate::sElectricityInfo;
+
+	mpSpawnPosition = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnDirection = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnVelocity = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnAcceleration = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnFriction = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnRotate = DefaultNoneParm(mNumRotateParms);
+	mpSpawnAngle = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnOffset = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnLength = &rvParticleTemplate::sSPF_NONE_3;
+	mpSpawnTint = &rvParticleTemplate::sSPF_ONE_3;
+	mpSpawnFade = &rvParticleTemplate::sSPF_ONE_1;
+	mpSpawnSize = DefaultOneParm(mNumSizeParms);
+	mpSpawnWindStrength = &rvParticleTemplate::sSPF_NONE_1;
+
+	mpTintEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpFadeEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpSizeEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpRotateEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpAngleEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpOffsetEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+	mpLengthEnvelope = &rvParticleTemplate::sEmptyEnvelope;
+
+	mpDeathTint = &rvParticleTemplate::sSPF_NONE_3;
+	mpDeathFade = &rvParticleTemplate::sSPF_NONE_1;
+	mpDeathSize = DefaultOneParm(mNumSizeParms);
+	mpDeathRotate = DefaultNoneParm(mNumRotateParms);
+	mpDeathAngle = &rvParticleTemplate::sSPF_NONE_3;
+	mpDeathOffset = &rvParticleTemplate::sSPF_NONE_3;
+	mpDeathLength = &rvParticleTemplate::sSPF_NONE_3;
 }
 
 float rvParticleTemplate::CostTrail(float cost) const
@@ -2218,8 +2347,8 @@ void rvParticleTemplate::ShutdownStatic(void) {
 	}
 
 	sInited = false;
-	sTrailInfo.mTrailTypeName = "";
-	sTrailInfo.mTrailMaterialName = "";
+	sTrailInfo.mTrailTypeName.Clear();
+	sTrailInfo.mTrailMaterialName.Clear();
 	sTrailInfo.mTrailMaterial = NULL;
 	sTrailInfo.mTrailTime.Zero();
 	sTrailInfo.mTrailCount.Zero();
@@ -2230,15 +2359,16 @@ void rvParticleTemplate::ShutdownStatic(void) {
 	sElectricityInfo.mForkSizeMaxs.Zero();
 	sElectricityInfo.mJitterSize.Zero();
 	sElectricityInfo.mJitterRate = 0.0f;
-	sElectricityInfo.mJitterTableName = "";
+	sElectricityInfo.mJitterTableName.Clear();
 	sElectricityInfo.mJitterTable = NULL;
 
 	sDefaultEnvelope.Init();
 	sEmptyEnvelope.Init();
-	sSPF_ONE_1 = rvParticleParms();
-	sSPF_ONE_2 = rvParticleParms();
-	sSPF_ONE_3 = rvParticleParms();
-	sSPF_NONE_0 = rvParticleParms();
-	sSPF_NONE_1 = rvParticleParms();
-	sSPF_NONE_3 = rvParticleParms();
+	sSPF_ONE_1.Init();
+	sSPF_ONE_2.Init();
+	sSPF_ONE_3.Init();
+	sSPF_NONE_0.Init();
+	sSPF_NONE_1.Init();
+	sSPF_NONE_2.Init();
+	sSPF_NONE_3.Init();
 }

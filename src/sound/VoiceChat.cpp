@@ -148,6 +148,31 @@ bool OpenCapture( uint32_t now ) {
 void CloseCapture() { recording = false; microphoneLevel = 0; }
 #endif
 
+idCVar* FindCachedCVar( idCVar*& cached, const char* name ) {
+	if ( cached == NULL && cvarSystem != NULL ) {
+		cached = cvarSystem->Find( name );
+	}
+	return cached;
+}
+
+bool VoiceSendEnabled() {
+	static idCVar* cvar = NULL;
+	idCVar* found = FindCachedCVar( cvar, "s_voiceChatSend" );
+	return found != NULL ? found->GetBool() : ( cvarSystem != NULL && cvarSystem->GetCVarBool( "s_voiceChatSend" ) );
+}
+
+bool VoiceReceiveEnabled() {
+	static idCVar* cvar = NULL;
+	idCVar* found = FindCachedCVar( cvar, "s_voiceChatReceive" );
+	return found != NULL ? found->GetBool() : ( cvarSystem != NULL && cvarSystem->GetCVarBool( "s_voiceChatReceive" ) );
+}
+
+float VoiceMicInputLevel() {
+	static idCVar* cvar = NULL;
+	idCVar* found = FindCachedCVar( cvar, "s_micInputLevel" );
+	return found != NULL ? found->GetFloat() : ( cvarSystem != NULL ? cvarSystem->GetCVarFloat( "s_micInputLevel" ) : 0.0f );
+}
+
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
 struct Playback {
 	ALuint source = 0, buffers[oq4voice::MaxQueuedFrames] = {};
@@ -155,6 +180,7 @@ struct Playback {
 	int client = -1;
 	unsigned int generation = 0;
 	uint32_t lastFrame = 0;
+	float appliedGain = -1.0f;
 } playback[PlaybackChannels];
 
 void Flush( Playback& channel ) {
@@ -164,6 +190,7 @@ void Flush( Playback& channel ) {
 	}
 	for ( bool& used : channel.used ) used = false;
 	channel.client = -1;
+	channel.appliedGain = -1.0f;
 }
 
 void Reclaim( Playback& channel ) {
@@ -177,7 +204,10 @@ void Reclaim( Playback& channel ) {
 }
 
 float ReceiveGain() {
-	const float gain = cvarSystem->GetCVarFloat( "s_voiceVolume" ) * s_volume.GetFloat();
+	static idCVar* voiceVolCvar = NULL;
+	idCVar* found = FindCachedCVar( voiceVolCvar, "s_voiceVolume" );
+	const float voiceVol = found != NULL ? found->GetFloat() : ( cvarSystem != NULL ? cvarSystem->GetCVarFloat( "s_voiceVolume" ) : 1.0f );
+	const float gain = voiceVol * s_volume.GetFloat();
 	return FLOAT_IS_NAN( gain ) ? 0.0f : idMath::ClampFloat( 0.0f, 1.0f, gain );
 }
 
@@ -227,7 +257,11 @@ void Play( int client, unsigned int generation, const int16_t* pcm ) {
 	target->client = client;
 	target->generation = generation;
 	target->lastFrame = VoiceNow();
-	alSourcef( target->source, AL_GAIN, ReceiveGain() );
+	const float receiveGain = ReceiveGain();
+	if ( target->appliedGain != receiveGain ) {
+		alSourcef( target->source, AL_GAIN, receiveGain );
+		target->appliedGain = receiveGain;
+	}
 	ALint state = 0;
 	alGetSourcei( target->source, AL_SOURCE_STATE, &state );
 	if ( state != AL_PLAYING ) alSourcePlay( target->source );
@@ -340,12 +374,13 @@ bool idSoundSystemLocal::UpdateVoiceChat( bool active, bool transmit, bool local
 	if ( !sessionActive ) { SoundVoiceChat_Shutdown(); return false; }
 	const bool synthetic = SyntheticActive( now );
 	const bool capture = !synthetic && !IsMuted() && s_voiceChatCapture.GetBool() &&
-		( ( transmit && cvarSystem->GetCVarBool( "s_voiceChatSend" ) ) || microphoneTest );
+		( ( transmit && VoiceSendEnabled() ) || microphoneTest );
 #if defined(USE_SDL3) && !defined(ID_DEDICATED)
 	if ( capture ) {
 		if ( captureStream ) {
 			SDL_LockAudioStream( captureStream );
-			const bool stalled = now - lastCapture > 2000;
+			const uint32_t lockNow = VoiceNow();
+			const bool stalled = static_cast<int32_t>( lockNow - lastCapture ) > 2000;
 			SDL_UnlockAudioStream( captureStream );
 			if ( stalled ) CloseCapture();
 		}
@@ -383,13 +418,14 @@ int idSoundSystemLocal::GetVoiceData( byte* data, int capacity ) {
 #if defined(USE_SDL3) && !defined(ID_DEDICATED)
 		if ( !captureStream || !recording ) return 0;
 		SDL_LockAudioStream( captureStream );
-		const bool haveFrame = captureQueue.Pop( frame, now );
+		const uint32_t lockNow = VoiceNow();
+		const bool haveFrame = captureQueue.Pop( frame, lockNow );
 		SDL_UnlockAudioStream( captureStream );
 		if ( !haveFrame ) return 0;
 #else
 		return 0;
 #endif
-		float gain = cvarSystem->GetCVarFloat( "s_micInputLevel" ) / 5.0f;
+		float gain = VoiceMicInputLevel() / 5.0f;
 		gain = FLOAT_IS_NAN( gain ) ? 0.0f : idMath::ClampFloat( 0.0f, 2.0f, gain );
 		for ( int16_t& sample : frame.pcm ) sample = int16_t( idMath::ClampFloat( -32768, 32767, sample * gain ) );
 	}
@@ -404,7 +440,7 @@ int idSoundSystemLocal::GetVoiceData( byte* data, int capacity ) {
 
 void idSoundSystemLocal::PlayVoiceData( int client, unsigned int generation, const byte* data, int size ) {
 	if ( !sessionActive || client < 0 || client > LocalTestClient ||
-		( client == LocalTestClient ? !microphoneTest : !cvarSystem->GetCVarBool( "s_voiceChatReceive" ) ) ) return;
+		( client == LocalTestClient ? !microphoneTest : !VoiceReceiveEnabled() ) ) return;
 	if ( generations[client] != generation ) {
 		StopVoiceData( client );
 		generations[client] = generation;
@@ -445,14 +481,21 @@ float idSoundSystemLocal::GetVoiceLevel() const { return microphoneLevel; }
 
 void SoundVoiceChat_Render() {
 	if ( !sessionActive ) return;
-	if ( VoiceNow() - lastUpdate > 250 || s_noSound.GetBool() ) { SoundVoiceChat_Shutdown(); return; }
+	const uint32_t now = VoiceNow();
+	if ( static_cast<int32_t>( now - lastUpdate ) > 250 || s_noSound.GetBool() ) { SoundVoiceChat_Shutdown(); return; }
 #if defined(USE_OPENAL) && !defined(ID_DEDICATED)
 	if ( alcGetCurrentContext() == NULL ) return;
+	const bool receiveEnabled = VoiceReceiveEnabled();
+	const float receiveGain = ReceiveGain();
 	for ( Playback& channel : playback ) {
 		if ( channel.source && channel.client >= 0 ) {
-			if ( VoiceNow() - channel.lastFrame > 200 ||
-				( channel.client == LocalTestClient ? !microphoneTest : !cvarSystem->GetCVarBool( "s_voiceChatReceive" ) ) ) Flush( channel );
-			else alSourcef( channel.source, AL_GAIN, ReceiveGain() );
+			if ( static_cast<int32_t>( now - channel.lastFrame ) > 200 ||
+				( channel.client == LocalTestClient ? !microphoneTest : !receiveEnabled ) ) {
+				Flush( channel );
+			} else if ( channel.appliedGain != receiveGain ) {
+				alSourcef( channel.source, AL_GAIN, receiveGain );
+				channel.appliedGain = receiveGain;
+			}
 		}
 	}
 #endif

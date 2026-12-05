@@ -37,6 +37,7 @@ If you have questions concerning this license or the applicable additional terms
 #include <unistd.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/wait.h>
 #include <fcntl.h>
 
 #ifdef ID_MCHECK
@@ -191,13 +192,26 @@ static bool Sys_ExecProcessArgs( char *const argv[], bool dofork ) {
 	Sys_EnsureOwnerExecutable( argv[0] );
 
 	if ( dofork ) {
+		// Double-fork so the intermediate child exits immediately and is reaped
+		// here, preventing permanent zombie processes when launching URLs/tools.
 		const pid_t child = fork();
 		if ( child == -1 ) {
 			Sys_Printf( "fork failed: %s\n", strerror( errno ) );
 			return false;
 		}
 		if ( child != 0 ) {
+			int status = 0;
+			while ( waitpid( child, &status, 0 ) == -1 && errno == EINTR ) {
+			}
 			return true;
+		}
+		(void)setsid();
+		const pid_t grandchild = fork();
+		if ( grandchild == -1 ) {
+			_exit( 127 );
+		}
+		if ( grandchild != 0 ) {
+			_exit( 0 );
 		}
 		execvp( argv[0], argv );
 		Sys_WriteProcessChildText( "openQ4 child exec failed: " );

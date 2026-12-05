@@ -26,6 +26,7 @@ If you have questions concerning this license or the applicable additional terms
 ===========================================================================
 */
 #include "../../idlib/precompiled.h"
+#include "../../framework/NativeInputDispatch.h"
 #include "../sys_local.h"
 
 #include <sys/types.h>
@@ -282,8 +283,8 @@ void Sys_Quit(void) {
 Sys_Milliseconds
 ================
 */
-static std::atomic<uint64_t> sys_timeBaseNs( 0 );
-static std::atomic<int> sys_lastMilliseconds( 0 );
+alignas( 64 ) static std::atomic<uint64_t> sys_timeBaseNs( 0 );
+alignas( 64 ) static std::atomic<int> sys_lastMilliseconds( 0 );
 
 int Sys_Milliseconds( void ) {
 	struct timespec ts;
@@ -305,7 +306,9 @@ int Sys_Milliseconds( void ) {
 	}
 
 	const int elapsed = ( nowNs >= baseNs ) ? static_cast<int>( ( nowNs - baseNs ) / 1000000ull ) : 0;
-	sys_lastMilliseconds.store( elapsed, std::memory_order_relaxed );
+	if ( elapsed != sys_lastMilliseconds.load( std::memory_order_relaxed ) ) {
+		sys_lastMilliseconds.store( elapsed, std::memory_order_relaxed );
+	}
 	return elapsed;
 }
 
@@ -403,7 +406,7 @@ int Sys_ListFiles( const char *directory, const char *extension, idStrList &list
 	
 	list.Clear();
 
-	debug = cvarSystem->GetCVarBool( "fs_debug" );
+	debug = ( cvarSystem != NULL && cvarSystem->IsInitialized() ) && cvarSystem->GetCVarBool( "fs_debug" );
 
 	if ( directory == NULL || directory[0] == '\0' ) {
 		if (debug) {
@@ -420,6 +423,9 @@ int Sys_ListFiles( const char *directory, const char *extension, idStrList &list
 		extension = "";
 		dironly = true;
 	}
+
+	const char *expectedExt = ( extension[0] == '.' ) ? extension + 1 : extension;
+	const bool filterExt = !dironly && expectedExt[0] != '\0';
 	
 	if ((fdir = opendir(directory)) == NULL) {
 		if (debug) {
@@ -427,6 +433,9 @@ int Sys_ListFiles( const char *directory, const char *extension, idStrList &list
 		}
 		return -1;
 	}
+
+	idStr search( directory );
+	const int baseLen = search.Length();
 	
 	while ((d = readdir(fdir)) != NULL) {
 		// readdir() exposes navigation entries that FindFirstFile does not.
@@ -435,21 +444,35 @@ int Sys_ListFiles( const char *directory, const char *extension, idStrList &list
 			( d->d_name[1] == '\0' || ( d->d_name[1] == '.' && d->d_name[2] == '\0' ) ) ) {
 			continue;
 		}
-		idStr search = directory;
-		search.AppendPath( d->d_name );
-		if (stat(search.c_str(), &st) == -1)
-			continue;
-		if (!dironly) {
-			idStr look(search);
-			idStr ext;
-			look.ExtractFileExtension(ext);
-			if (extension[0] != '\0' && ext.Icmp(&extension[1]) != 0) {
+		if ( filterExt ) {
+			const char *dot = strrchr( d->d_name, '.' );
+			if ( dot == NULL || idStr::Icmp( dot + 1, expectedExt ) != 0 ) {
 				continue;
 			}
 		}
-		if ((dironly && !(st.st_mode & S_IFDIR)) ||
-			(!dironly && (st.st_mode & S_IFDIR)))
+
+		bool isDir = false;
+		bool needStat = true;
+#if defined( _DIRENT_HAVE_D_TYPE ) || defined( __APPLE__ ) || defined( __linux__ ) || defined( __ANDROID__ )
+		if ( d->d_type == DT_DIR ) {
+			isDir = true;
+			needStat = false;
+		} else if ( d->d_type == DT_REG ) {
+			isDir = false;
+			needStat = false;
+		}
+#endif
+		if ( needStat ) {
+			search.CapLength( baseLen );
+			search.AppendPath( d->d_name );
+			if ( stat( search.c_str(), &st ) == -1 ) {
+				continue;
+			}
+			isDir = ( ( st.st_mode & S_IFDIR ) != 0 );
+		}
+		if ( ( dironly && !isDir ) || ( !dironly && isDir ) ) {
 			continue;
+		}
 
 		list.Append(d->d_name);
 	}
@@ -518,6 +541,15 @@ void Posix_QueEvent( sysEventType_t type, int value, int value2,
 		// drop hundreds, and printing each one made the stall longer
 		if ( eventOverflowDropped++ == 0 ) {
 			common->Printf( "Posix_QueEvent: overflow, dropping the oldest events\n" );
+		}
+		const int tailSlot = eventTail & MASK_QUED_EVENTS;
+		if ( !eventDispositionTags[tailSlot].Empty() ) {
+			sysEvent_t dropped = {};
+			dropped.evType = type;
+			dropped.evPtrLength = ptrLength;
+			dropped.evPtr = ptr;
+			Sys_DiscardQueuedEvent( dropped );
+			return;
 		}
 		// we are discarding an event, but don't leak memory
 		// TTimo: verbose dropped event types?
@@ -978,7 +1010,7 @@ char *Sys_GetClipboardData(void) {
 	memcpy( data, clipboardText, clipboardLength + 1 );
 	SDL_free( clipboardText );
 
-	strtok( data, "\n\r\b" );
+	data[ strcspn( data, "\n\r\b" ) ] = '\0';
 	return data;
 #else
 	Sys_Printf( "TODO: Sys_GetClipboardData\n" );
@@ -1727,6 +1759,16 @@ called during frame loops, pacifier updates etc.
 this polls console input and keeps SDL window/input state current
 */
 void Sys_GenerateEvents( void ) {
+	static bool entered = false;
+	if ( entered ) {
+		return;
+	}
+	struct reentrancyGuard_t {
+		bool &flag;
+		explicit reentrancyGuard_t( bool &f ) : flag( f ) { flag = true; }
+		~reentrancyGuard_t() { flag = false; }
+	} guard( entered );
+
 	char *s;
 
 #if defined( USE_SDL3 )
@@ -1851,7 +1893,8 @@ void Sys_VPrintf(const char *msg, va_list arg) {
 #endif
 }
 
-static char posix_fatalBreadcrumbPath[ MAX_OSPATH ];
+static const int POSIX_FATAL_BREADCRUMB_PATH_SIZE = 4096;
+static char posix_fatalBreadcrumbPath[ POSIX_FATAL_BREADCRUMB_PATH_SIZE ];
 
 /*
 ================
@@ -1984,6 +2027,13 @@ void Sys_Error(const char *error, ...) {
 		text[sizeof( text ) - 1] = '\0';
 	}
 	text[sizeof( text ) - 1] = '\0';
+
+#if defined( USE_SDL3 ) && !defined( ID_DEDICATED )
+	(void)NativeInput_FatalRetire();
+#endif
+	if ( Posix_IsMainThread() && asyncThread.threadHandle != 0 ) {
+		Sys_DestroyThread( asyncThread );
+	}
 
 	Sys_SetFatalError( text );
 	Posix_AppendFatalBreadcrumb( text );

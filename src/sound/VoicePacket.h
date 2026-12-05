@@ -148,7 +148,7 @@ struct CaptureQueue {
 			frame = frames[begin];
 			begin = ( begin + 1 ) % MaxQueuedFrames;
 			--count;
-			if ( now - frame.time <= MaxAgeMsec ) return true;
+			if ( static_cast<int32_t>( now - frame.time ) <= MaxAgeMsec ) return true;
 			++dropped;
 		}
 		return false;

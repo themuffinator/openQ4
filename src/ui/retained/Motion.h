@@ -102,6 +102,7 @@ public:
 	// The authored values, in Values()' key order.
 	const PropertyValues& Base() const { return *base; }
 	bool IsPlaying(const std::string& id) const;
+	bool HasPlaying() const { return !playing.empty(); }
 	// Pure authored-time sampling for editor scrubbing. Does not mutate playback,
 	// acquire ownership, or dispatch any future action/event notifications.
 	PropertyValues Scrub(const std::string& id, double milliseconds) const;

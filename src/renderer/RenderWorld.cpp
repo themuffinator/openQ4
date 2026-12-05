@@ -140,10 +140,13 @@ idRenderWorldLocal::idRenderWorldLocal() {
 
 	portalAreas = NULL;
 	numPortalAreas = 0;
+	connectedAreaNum = 0;
 
 	lightGridAvailabilityFrame = -1;
 	anyLightGridAvailable = false;
 	lightGridPackFile = NULL;
+
+	areaScreenRect = NULL;
 
 	doublePortals = NULL;
 	numInterAreaPortals = 0;

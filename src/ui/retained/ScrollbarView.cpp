@@ -36,7 +36,7 @@ struct ScrollbarView::Impl {
         ScrollSpec spec;Rml::Element* owner=nullptr;Rml::Element* viewport=nullptr;Rml::Element* track=nullptr;Rml::Element* thumb=nullptr;
         ScrollReadback readback;Rml::Array<Rml::Vector2f,4> quad{};
         std::optional<double> densityOffset;
-        std::map<std::string,std::pair<std::string,std::string>> applied;
+        std::map<std::string,std::pair<std::string,std::optional<Rml::Property>>> applied;
     };
     std::map<std::string,Entry> entries;
     double ratio=0;
@@ -46,9 +46,11 @@ struct ScrollbarView::Impl {
     }
     static bool Property(Entry& e,const char* property,const std::string& value) {
         auto& previous=e.applied[property];const auto* current=e.thumb->GetLocalProperty(property);
-        if(previous.first==value && current && previous.second==current->ToString())return false;
+        if(previous.first==value && current && previous.second && *previous.second==*current)return false;
         if(!e.thumb->SetProperty(property,value))return false;
-        current=e.thumb->GetLocalProperty(property);previous={value,current?current->ToString():std::string{}};return true;
+        previous.first=value;current=e.thumb->GetLocalProperty(property);
+        if(current)previous.second=*current;else previous.second.reset();
+        return true;
     }
     static void Observe(Entry& e,double ratio) {
         ScrollReadback value;value.dpRatio=ratio;value.lineStep=e.spec.lineStep*ratio;
