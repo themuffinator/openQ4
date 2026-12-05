@@ -616,8 +616,9 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
 
   Pinned protocol: `+set com_fixedTic 1` and
   `+set g_autoExecAfterMapLoadDelayMs 0` on the command line, then
-  `wait 48; g_stopTime 1` (the same game time and walker pose every
-  launch). Then `script sys.setShaderParm(1, 0);` for the gun idle, or
+  `wait 48; g_stopTime 1` (the same walker pose in every launch here, though
+  frames run during the load can still shift it). Then
+  `script sys.setShaderParm(1, 0);` for the gun idle, or
   `script sys.setShaderParm(1, sys.getTime() - 0.4);` for the flash peak,
   with Mode `0` → `2` → `0` captured in one launch (the second Mode `0`
   shot repeats the first exactly). Mode `2` against classic at 1280×720,
