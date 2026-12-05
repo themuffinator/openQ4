@@ -480,7 +480,7 @@ seta cl_gun_z -1.15
 
 These optional effects make other players easier to see in multiplayer. They only change what you see; they don't affect hit detection or what the server decides. All are off by default.
 
-Set them on the main menu's **Multiplayer → Player Setup** page, under the **Opponents** and **Teammates** tabs, with a live preview. **Opponents** also has **Force Model**, which shows every other player as one model in free-for-all modes (`g_forceModel`). The classic menus have them under **Multiplayer → Settings → Appearance**, on the **Enemy** and **Teammate** tabs. Colours and outline width are preset choices in the menus; the console settings accept any value in range.
+Set them on the main menu's **Multiplayer → Preferences** page, on the **Appearance** tab, or in a match on the **Settings** menu's **Appearance** tab. (In 0.15.0 they were on **Player Setup**, under the **Opponents** and **Teammates** tabs.) The **Appearance** tab also has **Force Model**, which shows every other player as one model in free-for-all modes (`g_forceModel`). The classic menus have them under **Multiplayer → Settings → Appearance**, on the **Enemy** and **Teammate** tabs. Colours and outline width are preset choices in the menus; the console settings accept any value in range.
 
 | Setting | Default | What it does |
 |---|---:|---|

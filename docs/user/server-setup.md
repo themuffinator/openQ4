@@ -460,10 +460,11 @@ python openq4_master.py --port 27650 --json /var/www/openq4/servers.json
   or a test. By default only public addresses are listed.
 
 Point your servers at it with `net_master1 <host>:27650` (they announce to
-every master set), and players at it with `net_master0 <host>:27650` (the
-browser asks only the first).
+every master set). Players' browsers ask only the first master,
+`net_master0`, which is read-only in the console: players start openQ4 with
+`+set net_master0 <host>:27650` on its command line instead.
 
-To check it from a game, set `net_master0` to it and type `NETScan` in the
+To check it from a game, start openQ4 with that `+set`, type `NETScan` in the
 console (the browser's **Get New List** on the Internet source), then
 `listServers` a few seconds later: your server should be in the list.
 

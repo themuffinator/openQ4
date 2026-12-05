@@ -75,7 +75,7 @@ To stop the check at startup, enter `com_updateCheck 0` in the console; the **Up
 
 ### By hand
 
-openQ4's own content comes in four packs in `baseoq4/`:
+openQ4's own content comes in five packs in `baseoq4/`:
 
 | Pack | What's in it | Size |
 | --- | --- | ---: |

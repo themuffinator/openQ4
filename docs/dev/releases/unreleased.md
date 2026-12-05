@@ -43,9 +43,10 @@ the [development roadmap](../roadmap.md) for current scope.
   interactions, default Vulkan SSAO to deferred normal reconstruction
   (`r_vkSSAODeferredNormal 1`), streamline SSE2 skinning/decal culling and
   clip-sector queries, and remove per-frame OpenGL driver stalls — lifting
-  `airdefense1` heavy combat by +29% to +52% across Vulkan and OpenGL presets
-  and bringing *The Awakening*'s `m01` outdoor battle to 91–103 fps on OpenGL
-  and 102 fps on Vulkan with bit-exact rendering parity.
+  `airdefense1` heavy combat by +29% to +52% on the Vulkan presets and by up
+  to +28% on OpenGL (measured against the 4 December tree, not 0.15.0), and
+  bringing *The Awakening*'s `m01` outdoor battle from 57.5 to 91–103 fps on
+  OpenGL and from 84.8 to 99–102 fps on Vulkan, with frozen-frame pixel parity.
 
 - **Ten newly voiced Awakening characters, animated weapon crosshairs and sticky
   Goob Gun globs.** Ten principal *The Awakening* roles (Valkaryne, Darnell,
@@ -66,7 +67,10 @@ the [development roadmap](../roadmap.md) for current scope.
   Quake III-style floating **Score Plums** (`hud_scorePlums`), graphical
   ready-up chips, antialiased powerup rings, and Start Server Auto-Join by
   default; bots now strafe-jump, crouch-slide, swim and Classic double-jump
-  with refined character profiles and SP-faithful chat banks; multiplayer advances
+  with refined character profiles and SP-faithful chat banks, and (5 December)
+  lead their rockets, sidestep grenade and napalm clouds, play the CTF, DeadZone,
+  Freeze Tag, Quad Hog and Horde objectives better and pick weapons and pickups
+  by personality, at lower CPU cost; multiplayer advances
   to **network protocol 2.43** for clean 0.16.0 peer isolation while preserving
   `2.42`, `2.41` and retail `2.85` demo playback; and disconnecting
   or changing maps cleanly unloads level assets from memory alongside four

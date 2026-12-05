@@ -198,7 +198,7 @@ seta hud_damageNumberScale 1.25
 
 In multiplayer, openQ4 floats Quake III Arena–style score plums (`+1`, `+5`, `-1`, and so on) upward from the spot where you earn or lose points—frags, flag objectives, Freeze Tag thaws, Clan Arena points, and Horde kills—fading out over four seconds. They are visible only to you and spectators following you, and stay hidden during warmup.
 
-- **Score Plums** (`hud_scorePlums`, default `1`): toggle on **Multiplayer → Player Setup → HUD**, in-match **Settings → HUD**, or set `hud_scorePlums 0` in the console to turn them off.
+- **Score Plums** (`hud_scorePlums`, default `1`): toggle on **Multiplayer → Preferences → HUD**, in-match **Settings → HUD**, or set `hud_scorePlums 0` in the console to turn them off.
 
 ## Field of view
 

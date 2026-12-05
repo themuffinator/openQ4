@@ -40,7 +40,8 @@ Choose **Multiplayer** on the main menu:
 | **Join Game** | Find servers on the internet or your local network, sort and filter them, then join or spectate. See [Find and join a server](multiplayer-networking.md#find-and-join-a-server). |
 | **Create Server** | Host a match of your own: the map, game type, rules, modifiers and bots. See [Hosting from the game](server-setup.md#hosting-from-the-game). |
 | **Demos** | Watch matches you recorded, following any player. See [Watch a demo](multiview-demos.md#watch-a-demo). |
-| **Player Setup** | Your name, clan tag, player model and rail colour, your weapon order, your HUD options, and how opponents and team mates look to you. See [Your multiplayer settings](#your-multiplayer-settings). |
+| **Player Setup** | Your name, clan tag, player model, rail colour and handicap, beside a preview of your player. See [Your multiplayer settings](#your-multiplayer-settings). |
+| **Preferences** | Everything else that is yours rather than the server's, on four tabs: **Gameplay**, **Audio**, **HUD** and **Appearance**. **After 0.15.0**; in 0.15.0 these were tabs of Player Setup. See [Your multiplayer settings](#your-multiplayer-settings). |
 
 The classic menus (`ui_retained 0`) offer the same things in Quake 4's
 original layout.
@@ -259,7 +260,7 @@ does. In Tourney the camera stays in the arena you are watching.
 
 `followview` changes only how your own screen shows the followed player. The
 setting is `g_spectatorFollowView` and is remembered; **Follow View** on
-**Player Setup → HUD** sets it too.
+**Multiplayer → Preferences → Gameplay** sets it too.
 
 | View | What you see |
 | --- | --- |
@@ -276,7 +277,8 @@ whoever killed you, instead of the tilted first-person view.
 
 #### Free camera speed
 
-`ui_spectatorSpeed` (**Spectator Speed** on **Player Setup → HUD**) sets how
+`ui_spectatorSpeed` (**Spectator Speed** on **Multiplayer → Preferences →
+Gameplay**) sets how
 fast you fly as a percentage of the server's speed, from 25 to 300 (default
 100). For example, `ui_spectatorSpeed 50` is half speed for slow tracking
 shots. It takes effect within a few seconds of changing it.
@@ -548,18 +550,29 @@ Servers older than this build never ask, and your game sends nothing to them.
 
 ## Your multiplayer settings
 
-**Multiplayer → Player Setup**, or the in-match menu's **Settings** tab, holds
-the settings that are yours rather than the server's:
+The settings that are yours rather than the server's live on two pages of the
+main menu's **Multiplayer** screen. In a match, the menu's **Settings** tab has
+the most used of them (**Player**, **Appearance**, **HUD** and **Audio**) and a
+**Preferences** button for the rest.
 
-- **Player:** your name, clan tag, player model, rail colour and
-  [weapon order](multiplayer-client-options.md#weapon-preference-order)
-  (**New in 0.15.0**).
-- **HUD:** hit sounds, crosshair names and ammunition, item timers, team
-  locations, a clock, and your spectator speed and follow view (**Not in
-  0.14.1**). See [Multiplayer client options](multiplayer-client-options.md).
-- **Opponents** and **Teammates:** outlines, rim light, bright skins and
-  forced models. See
-  [Multiplayer player visibility](display-settings.md#multiplayer-player-visibility-and-item-styles).
+- **Player Setup:** your name, clan tag, player model, rail colour and
+  handicap, beside a preview of your player.
+- **Preferences** (**After 0.15.0**; in 0.15.0 these were tabs of Player
+  Setup), on four tabs:
+  - **Gameplay:** your
+    [weapon order](multiplayer-client-options.md#weapon-preference-order)
+    (**New in 0.15.0**), the death camera, automatic demos, screenshots and
+    stats, downloads and your connection, and your spectator follow view and
+    speed.
+  - **Audio:** the announcer and its volume, the volume of the maps' ambient
+    sound, hit sounds and voice chat.
+  - **HUD:** objective markers, crosshair names and ammunition, item timers,
+    team locations, a clock, the Horde radar, damage numbers, score plums and
+    chat. See [Multiplayer client options](multiplayer-client-options.md).
+  - **Appearance:** outlines, rim light, bright skins and forced models for
+    opponents and teammates, how opponents' weapons and items look, and
+    shadows. See
+    [Multiplayer player visibility](display-settings.md#multiplayer-player-visibility-and-item-styles).
 
 Also worth knowing:
 
