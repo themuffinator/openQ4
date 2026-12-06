@@ -372,6 +372,40 @@ tables), the renderer inspects the loaded map's authored light entities:
   multiplayer view by about `0.04 EV`, which is why traced bounce light does
   not stand in for ambient lights or baked light grids (section 6.4).
 
+### 7.3 Reference Measurement Protocol
+
+`tools/tests/renderer_vulkan_ray_tracing.py qualify` measures Rule 6 at locked
+camera views (RT-07 evidence in section 9.2 has the numbers):
+
+- Each reference scene is one launch of the staged client, hidden, at
+  1280×720. It captures `r_rayTracing 0`, `1` and `2` in turn at one view, so
+  the three modes render the same frozen scene and ray-tracing scene set, and
+  the Mode `0` capture of that launch is the reference. Captures leave out the
+  HUD, the view weapon and console notify lines.
+- The camera is locked with `noclip`, `notarget` and `setviewpos x y z [yaw]`
+  (z at eye height). The harness checks the camera each capture reports
+  against the lock, and against the view at the end of the settle.
+- A single-player level loads with game time stopped (`com_fixedTic 1`,
+  `g_stopTime 1`), runs exactly 1800 tics (30 s) from its spawn with the
+  player in god mode, and stops again. The camera then moves and one more tic
+  runs, because visibility, and with it the portal sky, follows the camera
+  only on a game tic. The level has to run first: map scripts fade the view
+  in from black, fade lights in and run intro cinematics, and single-player
+  light interactions are generated on the first tic. Freezing a wall-clock
+  delay after the first draw froze each launch at a different game time.
+  The `airdefense1` views also clear global shader parm 1
+  (`script sys.setShaderParm(1, 0)`), which holds the scripted big gun idle.
+- A multiplayer level loads with `+spawnServer`, without bots or warmup. The
+  lock needs `net_allowCheats 1`, `sv_cheats 1` and `developer 1`
+  (`idGameLocal::CheatsOk`). Multiplayer game time cannot stop, so the match
+  is paused (`pause`) 60 frames after the lock, once the teleport flash has
+  faded.
+- The view settles 150 frames before the first capture, and each mode renders
+  30, 60 or 90 frames (Mode `0`, `1`, `2`) before its capture. A second
+  Mode `0` capture closes the launch and must repeat the first within
+  `0.05 EV`, which shows the scene held still. `--repeat N` runs each scene
+  N times and fails when a mode's number moves more than `0.05 EV`.
+
 ---
 
 ## 8. CVar & Settings Contract
@@ -652,6 +686,51 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   the then-uncleared placeholder read `+5.15 EV` in one launch. A client
   started by another session holds the single-instance lock and makes a
   launch exit without a log; `win_allowMultipleInstances 1` avoids it.
+- **Locked-view reference harness (6 December 2026, RT-07):**
+  `renderer_vulkan_ray_tracing.py` now measures every reference scene with
+  the protocol of section 7.3. Multiplayer scenes no longer measure a random
+  spawn and its teleport flash, and single-player scenes no longer freeze at
+  a moment that depends on load time. The single-player start views gave way
+  to locked views: the `airdefense1` and `mcc_landing` hall views of the
+  0.16.0 plates, and lit rooms on `storage2` and `hub1` in place of their
+  near-black lift shaft and drop pod. `--full` adds the `airdefense1` yard
+  under the portal sky and lit rooms on `airdefense2` and `tram1`. Two runs of
+  the default suite on the staged client (`5957dbac4`, SHA-256 `412985e6…`;
+  it predates the sky fix `32cc54021`, and no view below shows sky),
+  1280×720, Mode N against Mode `0` of the same launch:
+
+  | Scene | Locked view | Mode `1` | Mode `2` |
+  | --- | --- | --- | --- |
+  | `mp/q4dm1` | `-3336 3760 260 90` | `-0.039` / `-0.039 EV` | `-0.304` / `-0.305 EV` |
+  | `mp/q4dm2` | `352 -32 68 225` | `-0.066` / `-0.062 EV` | `-0.438` / `-0.435 EV` |
+  | `mp/q4dm4` | `192 512 68 315` | `-0.043` / `-0.043 EV` | `-0.343` / `-0.339 EV` |
+  | `game/airdefense1` | `10616 -2536 68 180` | `+0.153` / `+0.154 EV` | `-0.154` / `-0.144 EV` |
+  | `game/mcc_landing` | `7360 960 244 90` | `-0.011` / `-0.014 EV` | `+0.287` / `+0.278 EV` |
+  | `game/storage2` | `-1056 -608 -2684 180` | `-0.006` / `-0.006 EV` | `+0.393` / `+0.393 EV` |
+  | `game/hub1` | `2368 -8752 -2284 270` | `+0.003` / `+0.003 EV` | `-0.070` / `-0.070 EV` |
+
+  Every number repeats within `0.010 EV`. The closing Mode `0` capture is
+  pixel-identical to the first at every single-player view, and within
+  `0.004 EV` on the multiplayer views, where game time keeps running under
+  the match pause. Between launches classic's mean log2 luminance repeats to
+  four decimals at `mcc_landing`, `storage2` and `hub1`, within `0.001 EV`
+  at `airdefense1` (3.6% of its pixels differ) and within `0.003 EV` in
+  multiplayer. Mode `1` is within Rule 6 at every view. Mode `2` is outside
+  it at `q4dm2`, `q4dm4` and `storage2`. Against the 5 December table,
+  `q4dm1` and `q4dm2` read `0.03` and `0.08 EV` closer to classic and
+  `q4dm4` matches; those captures ran the match unpaused. The
+  `airdefense1` hall agrees with the plate measurement (`+0.160` /
+  `-0.138 EV`). Under the earlier timing that hall view spread `0.9 EV` in
+  classic across launches, and an unpaused multiplayer view moved Mode `2`
+  by about `0.07 EV`. One run of the `--full` additions, Mode `1` / Mode `2`:
+  `airdefense1` yard (`9645 -6827 68 0`) `+0.004` / `+0.012 EV`,
+  `airdefense2` (`1336 2200 68 225`) `+0.432` / `+0.431 EV`, the only view
+  where Mode `1` is outside Rule 6, and `tram1` (`13960 -2728 -92 0`)
+  `-0.056` / `+0.044 EV`. Measurement notes: frozen at its first tic, a
+  single-player level renders an empty scene: no light interactions, a stale
+  portal sky, and on `hub1` a view still faded to black. Running only 300
+  tics before the freeze caught the `airdefense1` intro cinematic on some
+  launches.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).
