@@ -3653,6 +3653,30 @@ From a player's first report on a real headset (Steam Frame over SteamVR):
 - Details: [Vulkan executor resource profiling](vulkan-resource-profiling.md#shadow-map-savings-from-opengl-24-november-2026)
   and the roadmap under VK-06.
 
+## Ambient Light is a real ambient light again, 6 December 2026
+
+A player reported that **Ambient Light** did nothing and the shadows stayed
+pitch black. In 0.15.0 the setting drew nothing on Vulkan, which Automatic
+picks on desktop (fixed on 24 November, below). On OpenGL it worked, but not
+the way Quake 4's option did.
+
+- **What it does now.** Retail describes `r_forceAmbient` as "a single
+  ambient light throughout the level". While it is above zero, each map gets
+  one shadowless ambient light of that level over the whole map, lit through
+  the ordinary interaction path of whichever renderer draws the view. Surfaces
+  keep their own colour and detail, and the same frame measures the same on
+  OpenGL and Vulkan (Hangar 1 start, mean level 16 at 0, 28 at 0.15, 39 at 0.3,
+  72 at 0.7; near-black pixels 38% → 15% → 9% → 5%).
+- **What it replaces.** The setting used to lift the finished frame toward
+  white. At the menu toggle's 0.7 that left the scene almost white with the
+  textures gone (mean level 170). The lift remains only as OpenGL's rescue for
+  drivers whose interaction programs fail.
+- **Upgrade note.** Players who lowered **Ambient Brightness** to tame the
+  haze may want to raise it again.
+- Details: `idRenderWorldLocal::UpdateForcedAmbientLight` (RenderWorld.cpp);
+  the generated light shader is `_forcedAmbientLight` (Material.cpp). The
+  light stays out of render demos.
+
 ## Vulkan: settings that did nothing now work, and less copying every frame, 24 November 2026
 
 A pass-by-pass comparison of the Vulkan renderer with OpenGL. Automatic picks

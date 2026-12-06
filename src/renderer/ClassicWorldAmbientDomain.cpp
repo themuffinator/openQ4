@@ -655,10 +655,6 @@ static bool R_ClassicWorldAmbientDomain_PrepareView(
 		return FailView( view,
 			CLASSIC_WORLD_AMBIENT_FAILURE_UNPACKETIZED_VIEW_EFFECT, 1 );
 	}
-	if ( r_forceAmbient.GetFloat() > 0.0f ) {
-		return FailView( view,
-			CLASSIC_WORLD_AMBIENT_FAILURE_UNPACKETIZED_VIEW_EFFECT, 2 );
-	}
 	if ( R_CelShadingAnyEnabled() ) {
 		return FailView( view,
 			CLASSIC_WORLD_AMBIENT_FAILURE_UNPACKETIZED_VIEW_EFFECT, 3 );

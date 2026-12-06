@@ -15250,7 +15250,11 @@ void RB_STD_LightScale( void ) {
 ==================
 RB_STD_ForceAmbient
 
-Lift the final scene toward a minimum brightness floor.
+While the ARB2 interaction programs are unusable, nothing lights the scene, so
+it is lifted toward a minimum brightness floor to stay playable. The Ambient
+Light setting (r_forceAmbient) is no longer drawn here: it is a real ambient
+light added by the front end (idRenderWorldLocal::UpdateForcedAmbientLight),
+which keeps surfaces textured where this blend washed them toward white.
 ==================
 */
 static float RB_STD_ForceAmbientValue( void ) {
@@ -15263,9 +15267,7 @@ static float RB_STD_ForceAmbientValue( void ) {
 		( glConfig.disableARB2Interactions ||
 			!R_IsARBProgramValid( GL_VERTEX_PROGRAM_ARB, interactionVertexProgram ) ||
 			!R_IsARBProgramValid( GL_FRAGMENT_PROGRAM_ARB, interactionFragmentProgram ) );
-	const float ambientFloor = interactionRescueActive ? 0.20f : 0.0f;
-	return idMath::ClampFloat( 0.0f, 1.0f,
-		Max( r_forceAmbient.GetFloat(), ambientFloor ) );
+	return interactionRescueActive ? 0.20f : 0.0f;
 }
 
 static void RB_STD_ForceAmbient( void ) {

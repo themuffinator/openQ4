@@ -5298,6 +5298,13 @@ bool idMaterial::SetDefaultText( void ) {
 			"shaderTexture Source nearest clamp nopicmip %s } }",GetName(),idStr::Cmp(slot,"0")==0 ? "_white" : va("_retainedLayerImage%s",slot)));
 		return true;
 	}
+	// openQ4: the light shader of the Ambient Light setting (r_forceAmbient), an
+	// ambient light with a flat projection and falloff; see
+	// R_ForcedAmbientLightMaterial in RenderWorld.cpp
+	if ( idStr::Icmp( GetName(), "_forcedAmbientLight" ) == 0 ) {
+		SetText( "material _forcedAmbientLight { ambientLight lightFalloffImage _noFalloff { map _white colored zeroClamp } }" );
+		return true;
+	}
 	// openQ4: a skipped cinematic's captured picture and its blurred copy, added
 	// in weighted taps over black (idPlayerView::DrawCinematicSkip)
 	if ( idStr::Icmp( GetName(), "_cinematicSkipScene" ) == 0 ) {

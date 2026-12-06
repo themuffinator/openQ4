@@ -2200,6 +2200,10 @@ void idRenderWorldLocal::FreeDefs() {
 
 	generateAllInteractionsCalled = false;
 
+	// the r_forceAmbient light goes with the other lightDefs below
+	forcedAmbientLightHandle = -1;
+	forcedAmbientLightLevel = 0.0f;
+
 	// Every def is about to be freed one by one; clearing the draw-surf area memo
 	// up front keeps each FreeEntityDef's per-entity invalidation trivial instead
 	// of scanning a still-populated memo thousands of times (e.g. same-map restart
@@ -2353,6 +2357,8 @@ bool idRenderWorldLocal::InitFromMap( const char *name ) {
 		return true;
 	}
 
+	// parse the r_forceAmbient light shader inside the level load
+	R_ForcedAmbientLightMaterial();
 
 	// load it
 	filename = name;

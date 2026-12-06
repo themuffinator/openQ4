@@ -1101,6 +1101,11 @@ void	idRenderWorldLocal::WriteVisibleDefs( const viewDef_t *viewDef ) {
 	for ( viewLight_t *viewLight = viewDef->viewLights ; viewLight ; viewLight = viewLight->next ) {
 		idRenderLightLocal *light = viewLight->lightDef;
 
+		// the r_forceAmbient light belongs to the viewer's settings, not the
+		// scene: playback adds its own when that viewer has the setting on
+		if ( IsForcedAmbientLight( light ) ) {
+			continue;
+		}
 		if ( light->archived ) {
 			// still up to date
 			continue;

@@ -627,7 +627,7 @@ def test_frame_order_places_the_overlays_where_they_survive():
 
     assert_true(
         positions[0] < positions[1],
-        "the overlays must be drawn after the ambient floor, or r_forceAmbient washes them out",
+        "the overlays must be drawn after the rescue brightness floor, or it washes them out",
     )
     assert_true(
         positions[1] < positions[2],
