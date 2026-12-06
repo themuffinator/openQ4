@@ -258,8 +258,10 @@ For every surface admitted to the RT material table:
    - Materials with `IsPortalSky()` or `MF_SKY` / cubemap sky stages contribute
      sky radiance on miss rays (sampled from the active sky cubemap or procedural
      calibrated ambient sky gradient when no cubemap stage is present). Sky
-     domes drawn with a `texgen skybox` stage stay in the BLAS, so a ray that
-     reaches one hits the dome instead of sampling the sky.
+     domes stay out of the BLAS (`VK_RayTracing_MaterialIsSky`, the same test
+     as primary visibility below), so a ray that leaves the level misses and
+     samples the sky cubemap (`RT_SampleSky`; a `texgen wobblesky` cube counts)
+     instead of hitting the dome, and the dome never blocks a shadow ray.
    - Primary visibility (the G-buffer both modes share): a portal sky stays out
      of the G-buffer, and the Mode `2` composite shows the portal-sky view
      captured behind the main view. Sky materials (`VK_RayTracing_MaterialIsSky`:
@@ -794,6 +796,37 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   Classic draws a faint ember glow on surfaces whose vertex colour leaves
   the smoulder exposed. Mode `2` now leaves that glow out instead of
   drawing the mask as white.
+- **Cube-sky domes out of the BLAS (6 December 2026, RT-07):** after the sky
+  backdrop fix, stock cube-map sky domes still sat in the acceleration
+  structure, so a traced ray that left the level hit a dark dome instead of
+  sampling the sky. They are now left out, as `MF_SKY` and portal-sky surfaces
+  already were, and `RT_SampleSky` also takes a `texgen wobblesky` cube. Most
+  stock maps carry such a sky, all three multiplayer reference arenas
+  included. The `--full` locked-view suite plus the `recomp` sky view
+  (`1800 100 600 -60 90 0`), Rule 6 in EV against classic in the same launch,
+  on `8db6f27a6` without and with the change:
+
+  | View | Mode `2` before | Mode `2` after | Mode `1` before | Mode `1` after |
+  | --- | --- | --- | --- | --- |
+  | `q4dm1` (multiplayer) | `-0.420` | `-0.246` | `-0.039` | `-0.042` |
+  | `q4dm2` (multiplayer) | `-0.422` | `-0.447` | `-0.063` | `-0.058` |
+  | `q4dm4` (multiplayer) | `-0.390` | `-0.416` | `-0.043` | `-0.044` |
+  | `airdefense1` hall | `-0.133` | `-0.138` | `+0.160` | `+0.157` |
+  | `mcc_landing` hall | `+0.278` | `+0.284` | `-0.014` | `-0.012` |
+  | `storage2` | `+0.393` | `+0.393` | `-0.006` | `-0.006` |
+  | `hub1` | `-0.070` | `-0.070` | `+0.003` | `+0.003` |
+  | `airdefense1` yard | `-0.048` | `-0.074` | `-0.042` | `-0.036` |
+  | `airdefense2` | `+0.444` | `+0.367` | `+0.439` | `+0.402` |
+  | `tram1` | `+0.049` | `+0.070` | `-0.055` | `-0.053` |
+  | `recomp` sky view | `+0.276` | `+0.157` | `+0.070` | `+0.041` |
+
+  Mode `2` moves toward classic where open sky reaches the view: `q4dm1` by
+  `+0.17`, `recomp` by `+0.12` and `airdefense2` by `+0.08 EV`. `q4dm2` and
+  `q4dm4` read `0.02`–`0.03 EV` darker, the other views move within
+  `0.03 EV`, and the indoor `storage2` and `hub1` views do not move, so no sky
+  light reaches interiors (`storage2` is byte-identical in all three modes).
+  Mode `2` is within ±1/3 EV at 7 of the 11 views, against 6 before. Each
+  build's run logged no validation errors with `r_vkValidation 1`.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).

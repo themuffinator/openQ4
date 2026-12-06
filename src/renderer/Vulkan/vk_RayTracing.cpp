@@ -1882,7 +1882,10 @@ bool VK_RayTracing_PrepareView( const viewDef_t *viewDef ) {
 		if ( instances.size() >= RT_MAX_INSTANCES ) {
 			return;
 		}
-		if ( shader->IsPortalSky() || shader->TestMaterialFlag( MF_SKY ) || shader->GetSort() >= SS_POST_PROCESS ) {
+		// Skies stay out of the BLAS, cube-texgen domes included: a ray that leaves the
+		// level misses and samples the sky (RT_SampleSky) instead of hitting a dark dome,
+		// and shadow rays toward distant lights are not blocked by it.
+		if ( shader->IsPortalSky() || VK_RayTracing_MaterialIsSky( shader ) || shader->GetSort() >= SS_POST_PROCESS ) {
 			return;
 		}
 		// Skip decals & pure particle/beam sprites from BLAS (they composite via raster)

@@ -63,6 +63,13 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   `r_vkValidation 1`. Details in
   [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2; the sky rule is §6.1
   item 5.
+- **Outdoor Path Traced scenes take light from the sky.** Light bouncing out of
+  the level used to hit the inside of the sky dome, a dark shell, so open
+  areas missed the sky's fill. It now reaches the sky, bringing open views
+  closer to raster (`q4dm1` `-0.42 → -0.25 EV`, the `recomp` sky view
+  `+0.28 → +0.16 EV`, `airdefense2` `+0.44 → +0.37 EV`). Interiors are
+  unchanged, and Hybrid moves by at most 0.04 EV. Same §9.2 evidence, no
+  validation errors.
 
 ## Path Traced burnt wreckage (RT-07), 6 December 2026
 

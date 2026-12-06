@@ -26,7 +26,7 @@ static bool R_RT_ExtractSkyImage( const idMaterial *material, idImage *&outCube,
 		if ( stage == NULL ) {
 			continue;
 		}
-		if ( stage->texture.image != NULL && stage->texture.texgen == TG_SKYBOX_CUBE ) {
+		if ( stage->texture.image != NULL && ( stage->texture.texgen == TG_SKYBOX_CUBE || stage->texture.texgen == TG_WOBBLESKY_CUBE ) ) {
 			outCube = stage->texture.image;
 			outColor[ 0 ] = outColor[ 1 ] = outColor[ 2 ] = 1.0f;
 			return true;
