@@ -5308,6 +5308,8 @@ picture of a frame that drew correctly before.
 
 ### 40.10 Left for later
 
+- Recursion in the parser's macro string concatenation (needs a malformed
+  macro chain).
 - Per-command private-CVar scan (`CommandContainsPrivateCVar`, about 10 to
   20 ms over a full config).
 - `idStrPool`'s fixed 1,024 buckets.
