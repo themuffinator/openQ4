@@ -155,6 +155,9 @@ struct vkRTShadowDrawBlock_t {
 	float    lightOriginRadius[ 4 ];
 	uint32_t shadowFlags[ 4 ];
 	float    shadowBias[ 4 ];
+	float    lightProjS[ 4 ];	// the light's own box (point and parallel lights), for the
+	float    lightProjT[ 4 ];	// classic shadow-caster clip: s, t and falloff in [0, 1]
+	float    lightProjF[ 4 ];
 };
 
 // Lifecycle & availability

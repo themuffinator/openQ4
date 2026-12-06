@@ -697,6 +697,44 @@ vec3 RT_EvalIdTech4LightDirect(RTLight L, vec3 worldPos, vec3 N, out vec3 lightD
     return res;
 }
 
+// How far a shadow ray toward a point or parallel light may look for casters.
+// Classic Quake 4 shadows such a light only from geometry inside the light's
+// own box: stencil volumes are built from surfaces that interact with it and
+// dmap clips prelight shadows to it. A sun (every parallel light, and a point
+// light whose light_center puts its source outside its box) therefore lights
+// its box without being blocked by the sky-box walls, ceilings or terrain
+// between the box and its faraway source. Point and parallel lights map the
+// box affinely (the q row is the constant 1), so s, t and the falloff run
+// linearly along the ray and the exit is a slab test. A projected light's
+// source is the apex of its convex frustum, so a ray from a lit point to it
+// never leaves the frustum and keeps tMax.
+float RT_LightVolumeShadowTMax(vec4 projS, vec4 projT, vec4 projF, vec3 origin, vec3 dir, float tMax) {
+    vec4 p4 = vec4(origin, 1.0);
+    vec3 v0 = vec3(dot(p4, projS), dot(p4, projT), dot(p4, projF));
+    vec3 dv = vec3(dot(dir, projS.xyz), dot(dir, projT.xyz), dot(dir, projF.xyz));
+    float tExit = tMax;
+    for (int i = 0; i < 3; ++i) {
+        if (abs(dv[i]) > 1e-9) {
+            float bound = dv[i] > 0.0 ? 1.0 : 0.0;
+            tExit = min(tExit, (bound - v0[i]) / dv[i]);
+        }
+    }
+    // A receiver at the very edge of the box keeps a short ray; past its tMin
+    // a trace finds nothing, which is classic's answer there too.
+    return max(tExit, 0.3);
+}
+
+float RT_LightShadowTMax(RTLight L, vec3 origin, vec3 dir, float tMax) {
+    uint flags = floatBitsToUint(L.colorFlags.w);
+    if ((flags & (RT_LIGHT_POINT | RT_LIGHT_PARALLEL)) == 0u) {
+        return tMax;
+    }
+    return RT_LightVolumeShadowTMax(L.lightProj0, L.lightProj1, L.lightProj3, origin, dir, tMax);
+}
+
+// Parallel lights have no source to stop at: the box exit ends the ray.
+const float RT_PARALLEL_SHADOW_TMAX = 65536.0;
+
 vec3 RT_SampleSky(vec3 dir) {
     if (rtParams.skyInfo.w > 0.5) {
         // Quake 4 skybox cubemap convention (Z-up -> cube lookup)

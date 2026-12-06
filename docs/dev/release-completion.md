@@ -89,6 +89,23 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2; the rule is §6.1
   item 3.
 
+## Ray-traced sunlight and shadows (RT-07), 6 December 2026
+
+- **Sunlight falls where it does in raster.** In the experimental Hybrid and
+  Path Traced modes, sunlight now leaves the same shadows on the floor that
+  the original renderer does. Before, overhead rocks, roofs and walls outside
+  the camera's view were missing from the ray-traced scene, so sun patches
+  came out too large and hard-edged. Light from a far-off sun was also
+  blocked by sky-box walls that the original renderer ignores.
+- Evidence: at a locked `dispersal` sun view (1280×720, against classic in the
+  same launch) the ray-traced modes lit floor and crates that raster leaves in
+  shade. Hybrid's mean per-pixel distance from classic went from `0.327` to
+  `0.116` log2 units, and Path Traced's Rule 6 offset from `+0.60` to
+  `+0.33 EV`. A locked `q4dm9` sun patch moved from `0.072` to `0.042` on the
+  floor. Two runs repeat exactly, the reference views stay within launch
+  variance, and `r_vkValidation 1` runs show no errors. Rules in
+  [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §6.2.
+
 ## Smarter, cheaper multiplayer bots, 5 December 2026
 
 - **Bots aim and dodge better.** Rockets and the Dark Matter Gun lead a moving

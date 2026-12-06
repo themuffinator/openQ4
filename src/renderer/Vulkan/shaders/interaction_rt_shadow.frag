@@ -52,8 +52,11 @@ layout(set = 7, binding = 12, std140) uniform RTShadowDrawBlock {
     vec4  modelRow1;
     vec4  modelRow2;
     vec4  lightOriginRadius; // xyz = world light origin (or parallel dir), w = soft-shadow radius
-    uvec4 shadowFlags;       // x = excludeEntityId (0xFFFF=none), y = rayMask, z = parallelFlag, w = softTaps
+    uvec4 shadowFlags;       // x = excludeEntityId (0xFFFF=none), y = rayMask, z = 1 parallel | 2 box clip, w = softTaps
     vec4  shadowBias;        // x = normalBias, y = minT, z = maxDist, w = debugMode
+    vec4  lightProjS;        // the light's box (s, t, falloff in [0, 1]) when z & 2:
+    vec4  lightProjT;        // casters outside it do not shadow, as in classic
+    vec4  lightProjF;
 } rtDraw;
 
 layout(location = 0) in vec2 vBumpTexCoord;
@@ -128,7 +131,8 @@ float EvaluateRTShadow() {
     vec3 origin = vWorldPos + geoN * rtDraw.shadowBias.x;
     uint excludeEnt = rtDraw.shadowFlags.x;
     uint rayMask = rtDraw.shadowFlags.y;
-    bool parallel = rtDraw.shadowFlags.z != 0u;
+    bool parallel = (rtDraw.shadowFlags.z & 1u) != 0u;
+    bool boxClip = (rtDraw.shadowFlags.z & 2u) != 0u;
     uint taps = max(1u, min(rtDraw.shadowFlags.w, 4u));
     float softRadius = rtDraw.lightOriginRadius.w * rtParams.calibration.w;
 
@@ -153,6 +157,9 @@ float EvaluateRTShadow() {
 
     if (softRadius <= 0.01 || taps <= 1u) {
         float tMax = parallel ? baseDist : max(rtDraw.shadowBias.y, baseDist - 0.5);
+        if (boxClip) {
+            tMax = RT_LightVolumeShadowTMax(rtDraw.lightProjS, rtDraw.lightProjT, rtDraw.lightProjF, origin, baseToLight, tMax);
+        }
         return RT_TraceShadowVisibility(origin, baseToLight, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask);
     }
 
@@ -175,6 +182,9 @@ float EvaluateRTShadow() {
             float d = length(sampleDelta);
             dir = sampleDelta / max(d, 1e-4);
             tMax = max(rtDraw.shadowBias.y, d - 0.5);
+        }
+        if (boxClip) {
+            tMax = RT_LightVolumeShadowTMax(rtDraw.lightProjS, rtDraw.lightProjT, rtDraw.lightProjF, origin, dir, tMax);
         }
         sumVis += RT_TraceShadowVisibility(origin, dir, rtDraw.shadowBias.y, tMax, excludeEnt, rayMask);
     }

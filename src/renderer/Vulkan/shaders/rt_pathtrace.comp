@@ -80,7 +80,8 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
                     vec3 toPt = r.targetPos.xyz - worldPos;
                     float ptDist = length(toPt);
                     vec3 rayDir = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? lDir : (toPt / max(ptDist, 1e-4));
-                    float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? 4096.0 : max(0.3, ptDist - 0.6);
+                    float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, ptDist - 0.6);
+                    tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
                     float vis = ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) ? 1.0
                         : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, RT_SHADOW_MASK);
                     if (vis > 0.0) {
@@ -135,7 +136,7 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
             continue;
         }
         vec3 rayDir = lDir;
-        float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? 4096.0 : max(0.3, lDist - 0.6);
+        float tMax = ((lFlags & RT_LIGHT_PARALLEL) != 0u) ? RT_PARALLEL_SHADOW_TMAX : max(0.3, lDist - 0.6);
         float softR = L.originRadius.w * rtParams.calibration.w;
         if ((lFlags & RT_LIGHT_PARALLEL) == 0u && softR > 0.01) {
             vec3 lt, lb;
@@ -148,6 +149,7 @@ void EvaluateDirectLightingAtSurface(vec3 worldPos, vec3 geoN, vec3 N, vec3 V, v
             rayDir = delta / max(d, 1e-4);
             tMax = max(0.3, d - 0.6);
         }
+        tMax = RT_LightShadowTMax(L, shadowOrigin, rayDir, tMax);
         float vis = ((lFlags & RT_LIGHT_NO_SHADOWS) != 0u) ? 1.0
             : RT_TraceShadowVisibility(shadowOrigin, rayDir, 0.25, tMax, excludeEnt, RT_SHADOW_MASK);
         if (vis > 0.0) {

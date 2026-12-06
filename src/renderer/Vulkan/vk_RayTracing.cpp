@@ -56,7 +56,7 @@ static_assert( sizeof( vkRTInstanceDesc_t ) == 64, "vkRTInstanceDesc_t must matc
 static_assert( sizeof( vkRTMaterial_t ) == 128, "vkRTMaterial_t must match GLSL RTMaterial" );
 static_assert( sizeof( vkRTLight_t ) == 128, "vkRTLight_t must match GLSL RTLight" );
 static_assert( sizeof( vkRTEmissiveTri_t ) == 64, "vkRTEmissiveTri_t must match GLSL RTEmissiveTri" );
-static_assert( sizeof( vkRTShadowDrawBlock_t ) == 96, "vkRTShadowDrawBlock_t size mismatch" );
+static_assert( sizeof( vkRTShadowDrawBlock_t ) == 144, "vkRTShadowDrawBlock_t size mismatch" );
 
 // Capacities (sized for 8 GB RTX 4060 class within 256 MiB RT memory budget)
 static const uint32_t RT_STATIC_VERT_POOL_BYTES   = 24u * 1024u * 1024u; // ~393K static vertices
@@ -2671,13 +2671,22 @@ int VK_RayTracing_AllocShadowDrawBlock( const viewDef_t *viewDef, const viewLigh
 
 	blk.shadowFlags[ 0 ] = excludeId;
 	blk.shadowFlags[ 1 ] = rayMask;
-	blk.shadowFlags[ 2 ] = vLight->parallel ? 1u : 0u;
+	// Point and parallel lights clip their shadow rays to their own box, as
+	// classic shadows them only from casters inside it (RT_LightVolumeShadowTMax).
+	const bool boxClip = vLight->pointLight || vLight->parallel;
+	blk.shadowFlags[ 2 ] = ( vLight->parallel ? 1u : 0u ) | ( boxClip ? 2u : 0u );
 	blk.shadowFlags[ 3 ] = ( r_rtLightRadius.GetFloat() > 0.01f ) ? 2u : 1u;
 
 	blk.shadowBias[ 0 ] = 0.45f; // normal bias
 	blk.shadowBias[ 1 ] = 0.25f; // tMin
-	blk.shadowBias[ 2 ] = Max( maxR * 2.0f, 4096.0f );
+	// A parallel ray ends where it leaves the light's box, however large the box.
+	blk.shadowBias[ 2 ] = boxClip ? 65536.0f : Max( maxR * 2.0f, 4096.0f );
 	blk.shadowBias[ 3 ] = static_cast<float>( r_rtDebug.GetInteger() );
+	for ( int c = 0; c < 4; ++c ) {
+		blk.lightProjS[ c ] = vLight->lightProject[ 0 ][ c ];
+		blk.lightProjT[ c ] = vLight->lightProject[ 1 ][ c ];
+		blk.lightProjF[ c ] = vLight->lightProject[ 3 ][ c ];
+	}
 
 	memcpy( static_cast<byte *>( vkRT.shadowDrawUboBufs[ slot ].mapped ) + offset, &blk, sizeof( blk ) );
 	return static_cast<int>( offset );

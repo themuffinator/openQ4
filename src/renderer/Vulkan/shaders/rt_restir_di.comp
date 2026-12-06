@@ -289,8 +289,10 @@ void main() {
                     vec3 toP = r.targetPos.xyz - worldPos;
                     float dist = length(toP);
                     vec3 dir = isPar ? RT_SafeNormalize(rtLights.lights[lid].originRadius.xyz) : (toP / max(dist, 1e-4));
-                    float tMax = isPar ? 4096.0 : max(0.3, dist - 0.6);
-                    float vis = RT_TraceShadowVisibility(worldPos + geoN * 0.35 + V * 0.15, dir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
+                    vec3 shadowOrigin = worldPos + geoN * 0.35 + V * 0.15;
+                    float tMax = isPar ? RT_PARALLEL_SHADOW_TMAX : max(0.3, dist - 0.6);
+                    tMax = RT_LightShadowTMax(rtLights.lights[lid], shadowOrigin, dir, tMax);
+                    float vis = RT_TraceShadowVisibility(shadowOrigin, dir, 0.25, tMax, 0xFFFFu, RT_SHADOW_MASK);
                     if (vis < 0.5) {
                         r.sampleData.w = 0.0;
                         r.sampleData.y = 0.0;

@@ -113,6 +113,103 @@ static float R_RT_EstimateLightEnergy( const idMaterial *lightShader, const floa
 	return peak;
 }
 
+// A view-drawn surface: the entity it belongs to and its geometry.
+struct rtDrawnSurfKey_t {
+	int							entityIndex;
+	const srfTriangles_t *		tri;
+	bool operator<( const rtDrawnSurfKey_t &o ) const {
+		return entityIndex != o.entityIndex ? entityIndex < o.entityIndex : tri < o.tri;
+	}
+};
+
+/*
+=================
+R_RT_AppendEntitySurfaces
+
+Adds an entity's surfaces to the scene set. drawnKeys, when given, holds the
+surfaces the view already draws; those reach the ray-tracing scene from the
+view's draw list, and only the rest are added here.
+=================
+*/
+static void R_RT_AppendEntitySurfaces( const viewDef_t *viewDef, rtSceneSet_t *set, const idRenderEntityLocal *def,
+		idRenderModel *model, bool isDynamic, const std::vector<rtDrawnSurfKey_t> *drawnKeys ) {
+	const bool isWorldStatic = !isDynamic && def->parms.hModel != NULL
+		&& idStr::Icmpn( def->parms.hModel->Name(), "_area", 5 ) == 0;
+	const int numSurfs = model->NumSurfaces();
+	for ( int s = 0; s < numSurfs; ++s ) {
+		const modelSurface_t *ms = model->Surface( s );
+		if ( ms == NULL || ms->geometry == NULL ) {
+			continue;
+		}
+		if ( ms->id >= 0 && ms->id < 32
+				&& ( static_cast<unsigned int>( def->parms.suppressSurfaceMask ) & ( 1u << ms->id ) ) != 0 ) {
+			continue;
+		}
+		srfTriangles_t *tri = ms->geometry;
+		if ( tri->numIndexes <= 0 || tri->numVerts <= 0 ) {
+			continue;
+		}
+		if ( drawnKeys != NULL ) {
+			const rtDrawnSurfKey_t key = { def->index, tri };
+			if ( std::binary_search( drawnKeys->begin(), drawnKeys->end(), key ) ) {
+				continue;
+			}
+		}
+
+		const idMaterial *shader = R_RemapShaderBySkin( ms->shader, def->parms.customSkin, def->parms.customShader );
+		R_GlobalShaderOverride( &shader );
+		if ( shader == NULL || !shader->IsDrawn() ) {
+			continue;
+		}
+		// A deforming surface the view draws is a per-view copy of this
+		// geometry, which the draw list already carries.
+		if ( drawnKeys != NULL && shader->Deform() != DFRM_NONE ) {
+			continue;
+		}
+		if ( !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
+			set->hasSky = true;
+		}
+		if ( shader->IsPortalSky() || shader->GetSort() >= SS_POST_PROCESS ) {
+			continue;
+		}
+
+		// Ensure packed MD5R or static vertex data is readable by the backend.
+		if ( R_TriHasPrimBatchMesh( tri ) ) {
+			if ( !R_CreatePackedSurfaceFrameCaches( tri, false, true ) ) {
+				continue;
+			}
+		} else if ( tri->verts == NULL || tri->indexes == NULL ) {
+			continue;
+		}
+
+		if ( tri->ambientCache != NULL ) {
+			R_TouchVertexCache( tri->ambientCache );
+		}
+		if ( tri->indexCache != NULL ) {
+			R_TouchVertexCache( tri->indexCache );
+		}
+
+		rtSceneSurf_t rec;
+		memset( &rec, 0, sizeof( rec ) );
+		rec.tri = tri;
+		rec.material = shader;
+		rec.shaderRegisters = R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
+		memcpy( rec.modelMatrix, def->modelMatrix, sizeof( rec.modelMatrix ) );
+		rec.entityIndex = def->index;
+		rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
+		rec.allowSurfaceInViewID = def->parms.allowSurfaceInViewID;
+		rec.noShadows = def->parms.noShadow || !shader->SurfaceCastsShadow();
+		rec.noSelfShadow = def->parms.noSelfShadow || shader->TestMaterialFlag( MF_NOSELFSHADOW );
+		rec.weaponDepthHack = def->parms.weaponDepthHackInViewID != 0
+				&& def->parms.weaponDepthHackInViewID == viewDef->renderView.viewID;
+		rec.isDynamic = isDynamic;
+		rec.isWorldStatic = isWorldStatic;
+		rec.isSurfaceGui = false;
+		rec.geoKey = reinterpret_cast<uintptr_t>( tri );
+		R_RT_AppendExtraSurf( set, rec );
+	}
+}
+
 void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 	if ( viewDef == NULL ) {
 		return;
@@ -202,6 +299,52 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 		} else {
 			directEnergySum += e;
 			directEnergies.push_back( e );
+		}
+	}
+
+	// Every entity in the view, its undrawn surfaces included. Classic brings an
+	// entity into the view when it casts a shadow into it, and a visible world
+	// area draws only the surfaces inside the view frustum, yet the ray-tracing
+	// scene took only the drawn surfaces: the overhead rocks, roofs and walls a
+	// sun shadows the view with were missing (RT-07), and the off-screen walk
+	// below skips these entities as already instantiated.
+	{
+		static std::vector<rtDrawnSurfKey_t> drawnKeys;
+		static std::vector<byte> entityDrawn;
+		drawnKeys.clear();
+		entityDrawn.assign( static_cast<size_t>( Max( 1, maxEntities ) ), 0 );
+		for ( int i = 0; i < viewDef->numDrawSurfs; ++i ) {
+			const drawSurf_t *ds = viewDef->drawSurfs[ i ];
+			if ( ds == NULL || ds->geo == NULL || ds->space == NULL || ds->space->entityDef == NULL ) {
+				continue;
+			}
+			const int entityIndex = ds->space->entityDef->index;
+			const rtDrawnSurfKey_t key = { entityIndex, ds->geo };
+			drawnKeys.push_back( key );
+			if ( entityIndex >= 0 && entityIndex < maxEntities ) {
+				entityDrawn[ entityIndex ] = 1;
+			}
+		}
+		std::sort( drawnKeys.begin(), drawnKeys.end() );
+		for ( const viewEntity_t *ve = viewDef->viewEntitys; ve != NULL; ve = ve->next ) {
+			const idRenderEntityLocal *def = ve->entityDef;
+			if ( def == NULL || def->index < 0 || def->index >= maxEntities || def->parms.hModel == NULL ) {
+				continue;
+			}
+			idRenderModel *model = def->parms.hModel;
+			bool isDynamic = false;
+			if ( model->IsDynamicModel() != DM_STATIC ) {
+				// The view instantiated it already; never instantiate one here.
+				// A drawn animated surface can be a per-view skinned copy that
+				// no key matches, so only a shadow-only animated caster, with
+				// nothing drawn, is added.
+				if ( def->cachedDynamicModel == NULL || entityDrawn[ def->index ] != 0 ) {
+					continue;
+				}
+				model = def->cachedDynamicModel;
+				isDynamic = true;
+			}
+			R_RT_AppendEntitySurfaces( viewDef, set, def, model, isDynamic, &drawnKeys );
 		}
 	}
 
@@ -311,72 +454,8 @@ void R_RayTracing_BuildSceneSet( viewDef_t *viewDef ) {
 					}
 				}
 
-				const bool isWorldStatic = !isDynamic && def->parms.hModel != NULL
-					&& idStr::Icmpn( def->parms.hModel->Name(), "_area", 5 ) == 0;
 				set->offscreenEntityCount++;
-
-				const int numSurfs = model->NumSurfaces();
-				for ( int s = 0; s < numSurfs; ++s ) {
-					const modelSurface_t *ms = model->Surface( s );
-					if ( ms == NULL || ms->geometry == NULL ) {
-						continue;
-					}
-					if ( ms->id >= 0 && ms->id < 32
-							&& ( static_cast<unsigned int>( def->parms.suppressSurfaceMask ) & ( 1u << ms->id ) ) != 0 ) {
-						continue;
-					}
-					srfTriangles_t *tri = ms->geometry;
-					if ( tri->numIndexes <= 0 || tri->numVerts <= 0 ) {
-						continue;
-					}
-
-					const idMaterial *shader = R_RemapShaderBySkin( ms->shader, def->parms.customSkin, def->parms.customShader );
-					R_GlobalShaderOverride( &shader );
-					if ( shader == NULL || !shader->IsDrawn() ) {
-						continue;
-					}
-					if ( !set->hasSky && R_RT_ExtractSkyImage( shader, set->skyCubeImage, set->skyColor ) ) {
-						set->hasSky = true;
-					}
-					if ( shader->IsPortalSky() || shader->GetSort() >= SS_POST_PROCESS ) {
-						continue;
-					}
-
-					// Ensure packed MD5R or static vertex data is readable by the backend.
-					if ( R_TriHasPrimBatchMesh( tri ) ) {
-						if ( !R_CreatePackedSurfaceFrameCaches( tri, false, true ) ) {
-							continue;
-						}
-					} else if ( tri->verts == NULL || tri->indexes == NULL ) {
-						continue;
-					}
-
-					if ( tri->ambientCache != NULL ) {
-						R_TouchVertexCache( tri->ambientCache );
-					}
-					if ( tri->indexCache != NULL ) {
-						R_TouchVertexCache( tri->indexCache );
-					}
-
-					rtSceneSurf_t rec;
-					memset( &rec, 0, sizeof( rec ) );
-					rec.tri = tri;
-					rec.material = shader;
-					rec.shaderRegisters = R_RT_EvalMaterialRegs( viewDef, shader, def->parms.shaderParms, NULL );
-					memcpy( rec.modelMatrix, def->modelMatrix, sizeof( rec.modelMatrix ) );
-					rec.entityIndex = def->index;
-					rec.suppressSurfaceInViewID = def->parms.suppressSurfaceInViewID;
-					rec.allowSurfaceInViewID = def->parms.allowSurfaceInViewID;
-					rec.noShadows = def->parms.noShadow || !shader->SurfaceCastsShadow();
-					rec.noSelfShadow = def->parms.noSelfShadow || shader->TestMaterialFlag( MF_NOSELFSHADOW );
-					rec.weaponDepthHack = def->parms.weaponDepthHackInViewID != 0
-							&& def->parms.weaponDepthHackInViewID == viewDef->renderView.viewID;
-					rec.isDynamic = isDynamic;
-					rec.isWorldStatic = isWorldStatic;
-					rec.isSurfaceGui = false;
-					rec.geoKey = reinterpret_cast<uintptr_t>( tri );
-					R_RT_AppendExtraSurf( set, rec );
-				}
+				R_RT_AppendEntitySurfaces( viewDef, set, def, model, isDynamic, NULL );
 			}
 
 			// Collect off-screen lights in nearby areas so reflections and indirect

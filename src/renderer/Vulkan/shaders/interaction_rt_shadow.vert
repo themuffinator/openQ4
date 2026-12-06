@@ -45,8 +45,11 @@ layout(set = 7, binding = 12, std140) uniform RTShadowDrawBlock {
     vec4  modelRow1;
     vec4  modelRow2;
     vec4  lightOriginRadius; // xyz = world light origin (or parallel dir), w = soft-shadow radius
-    uvec4 shadowFlags;       // x = excludeEntityId (0xFFFF=none), y = rayMask, z = parallelFlag, w = softTaps
+    uvec4 shadowFlags;       // x = excludeEntityId (0xFFFF=none), y = rayMask, z = 1 parallel | 2 box clip, w = softTaps
     vec4  shadowBias;        // x = normalBias, y = minT, z = maxDist, w = debugMode
+    vec4  lightProjS;        // the light's box (s, t, falloff in [0, 1]) when z & 2:
+    vec4  lightProjT;        // casters outside it do not shadow, as in classic
+    vec4  lightProjF;
 } rtDraw;
 
 layout(location = 0) out vec2 vBumpTexCoord;

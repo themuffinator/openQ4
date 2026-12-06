@@ -289,6 +289,34 @@ Every active light in the ray-tracing scene set is uploaded to `rtLightRecord_t`
   (default `r_rtLightRadius 1.0`; `0.0` produces exact crisp point shadows) while
   strictly preserving each light's authored box-bounded falloff so light never
   leaks beyond its authored volume.
+- **Sun lights and shadow casters bounded by the light box (RT-07):** classic
+  shadows a point or parallel light only from geometry inside the light's own
+  box. Stencil volumes come from the surfaces that interact with the light, and
+  dmap clips prelight shadows to it. A parallel light comes from
+  `origin + normalize(light_center) * 100000`, and many point lights put their
+  `light_center` outside their box. On these sun lights a wall, ceiling or cliff
+  between the box and the faraway source never darkens the box. Every shadow ray
+  toward a point or parallel light therefore stops where it leaves the light's
+  box (`RT_LightVolumeShadowTMax` in `rt_common.glsl`). Point lights map the box
+  affinely (the `q` row is the constant 1), so the exit is a slab test on the
+  `s`, `t` and falloff planes. Hybrid shadow draws carry the same planes in
+  their shadow block. A parallel ray no longer stops at a fixed 4096 units: it
+  runs to the box exit, so a sun box wider than that (`hangar2`'s
+  `light_8020` spans 2432×5088×2608) keeps its far casters. A projected light's
+  source is the apex of its convex frustum, and its rays are unchanged. In the
+  stock `.map` sources, 50 of the 63 maps have a shadowed light of either kind.
+- **Off-screen shadow casters of the view (RT-07):** classic brings an entity
+  into the view when it casts a shadow into the view, and a visible world area
+  draws only its surfaces inside the view frustum. The ray-tracing scene set used
+  to take only the drawn surfaces of these view entities, while its off-screen
+  walk skipped them as already instantiated. Overhead rocks, roofs and walls that
+  shadow the view from outside the frame, which is where a sun's casters
+  usually are, were missing, so sun patches came out larger and hard-edged. At a
+  locked `q4dm9` view the overhanging `dm6rockwall1b.lwo` rock wall never
+  reached the scene. `R_RayTracing_BuildSceneSet` now adds every view entity's
+  undrawn static surfaces, matched against the draw list by entity and geometry.
+  An animated entity is added only when the view draws none of its surfaces (a
+  shadow-only caster), because a drawn skinned surface can be a per-view copy.
 
 ### 6.3 Shadow Flags & Instance Masks
 
