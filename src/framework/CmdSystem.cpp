@@ -764,11 +764,17 @@ void idCmdSystemLocal::BufferCommandArgs( cmdExecution_t exec, const idCmdArgs &
 idCmdSystemLocal::ExecuteCommandBuffer
 ============
 */
+// openQ4: a config that execs itself, or a cvar whose vstr runs the same
+// vstr without a wait, refilled the buffer as fast as it emptied and hung the
+// game for good. No real config comes near this many commands between waits.
+static const int CMD_MAX_COMMANDS_PER_EXECUTE = 1 << 16;
+
 void idCmdSystemLocal::ExecuteCommandBuffer( void ) {
 	int			i;
 	char *		text;
 	int			quotes;
 	idCmdArgs	args;
+	int			executed = 0;
 
 	while( textLength ) {
 
@@ -783,6 +789,18 @@ void idCmdSystemLocal::ExecuteCommandBuffer( void ) {
 		if ( wait )	{
 			// skip out while text still remains in buffer, leaving it for next frame
 			wait--;
+			break;
+		}
+
+		if ( ++executed > CMD_MAX_COMMANDS_PER_EXECUTE ) {
+			common->Warning( "more than %d commands ran without a wait (an exec or vstr loop?); the rest of the command buffer was dropped",
+				CMD_MAX_COMMANDS_PER_EXECUTE );
+			memset( textBuf, 0, textLength );
+			textLength = 0;
+			for ( int pending = 0; pending < tokenizedCmds.Num(); pending++ ) {
+				tokenizedCmds[ pending ].ClearSensitive();
+			}
+			tokenizedCmds.Clear();
 			break;
 		}
 

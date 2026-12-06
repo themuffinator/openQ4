@@ -6041,9 +6041,12 @@ static void VK_ShadowMap_FinalizeCachePasses(
 				vkProjectedShadowCacheEntry_t &cache =
 						vkShadow.projectedCache[
 								pass.cacheEntry ];
-				if ( cache.image == VK_NULL_HANDLE
-						|| cache.layout
-							!= VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL ) {
+				// openQ4: an update leaves its tile as a transfer source only
+				// when the light's other pass copied it this view; otherwise
+				// it rests shader read-only, ready to be read where it lives.
+				// Publishing accepted only the first, so most updates were
+				// thrown away here and the light re-rendered every frame.
+				if ( !VK_ShadowMap_ProjectedEntryHoldsContent( cache ) ) {
 					VK_ShadowMap_ClearProjectedEntryMetadata(
 							cache );
 					continue;

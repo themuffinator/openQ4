@@ -5546,6 +5546,9 @@ bool idEntity::TouchTriggers( const idTypeInfo* ownerType ) const {
 // RAVEN END
 	numEntities = 0;
 
+	// RAVEN abahr's tram-car switch, read once rather than for every contact
+	const bool useSimpleClip = spawnArgs.GetBool( "useSimpleTriggerClip" );
+
 	for ( i = 0; i < numClipModels; i++ ) {
 		cm = clipModels[ i ];
 
@@ -5566,7 +5569,6 @@ bool idEntity::TouchTriggers( const idTypeInfo* ownerType ) const {
 
 // RAVEN BEGIN
 // abahr: needed so tram car can has collision model and touch triggers
-		bool useSimpleClip = spawnArgs.GetBool("useSimpleTriggerClip");
 		bool triggerHit = useSimpleClip || ( GetPhysics()->ClipContents( cm ) != 0 );
 		// openQ4: the SP bounds fallback stays out of MP, where clients predict the
 		// same touches and must match the retail set.

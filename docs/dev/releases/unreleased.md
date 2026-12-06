@@ -1783,3 +1783,7 @@ the [development roadmap](../roadmap.md) for current scope.
 - Overlapping see-through effects now draw farthest first, as in the original game.
 - Napalm impacts now match the original game, which places part of the flame column far from the impact.
 - Modders can again use `bseStats` and `bseLog` to list effect statistics and how often each effect has played.
+- A config file that runs itself, or a `vstr` that runs itself without a `wait`, no longer freezes the game. openQ4 stops after 65,536 commands in a row and says so in the console.
+- If your settings cannot be saved, for example because the drive is full or read-only, openQ4 warns once and tries again every few seconds instead of on every frame.
+- Damaged or hand-edited bot navigation (`.aas`) files, map export blocks, materials and menu scripts that loop on themselves are now refused with a warning instead of crashing or hanging the game.
+- The Vulkan renderer no longer starts drawing a frame into an image the display may still be showing, which could cause rare flicker or tearing on some drivers.

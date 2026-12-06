@@ -411,6 +411,25 @@ void Script_Transition(idWindow *window, idList<idGSWinVar> *src) {
 Script_EvalRegs
 =========================
 */
+// openQ4: a named event's script can raise another named event, and nothing
+// else counts that nesting at run time (ParseScript only limits how deeply a
+// script's own blocks nest). GUI text where event A raises A, or A raises B and
+// B raises A, recursed until the stack overflowed with nothing in the log.
+// Stock GUIs nest a few events deep at most. Every window that handles an
+// event runs it, so a cycle also fans out; the budget bounds the total events
+// one outermost event may raise.
+static const int GUI_MAX_NAMED_EVENT_DEPTH = 16;
+static const int GUI_NAMED_EVENT_BUDGET = 4096;
+static thread_local int guiNamedEventDepth = 0;
+static thread_local int guiNamedEventBudget = 0;
+
+namespace {
+struct GuiNamedEventDepthScope {
+	GuiNamedEventDepthScope() { ++guiNamedEventDepth; }
+	~GuiNamedEventDepthScope() { --guiNamedEventDepth; }
+};
+}
+
 // jmarshall - Quake 4 gui implementation
 void Script_NamedEvent(idWindow* window, idList<idGSWinVar>* src) {
 	if (!src || src->Num() < 1) {
@@ -420,6 +439,17 @@ void Script_NamedEvent(idWindow* window, idList<idGSWinVar>* src) {
 	if (!parm) {
 		return;
 	}
+	if ( guiNamedEventDepth == 0 ) {
+		guiNamedEventBudget = GUI_NAMED_EVENT_BUDGET;
+	}
+	if ( guiNamedEventDepth >= GUI_MAX_NAMED_EVENT_DEPTH || --guiNamedEventBudget < 0 ) {
+		// a cycle in a per-frame handler hits this every frame: report the first few
+		static int reported = 0;
+		if ( reported++ < 8 ) common->Warning( "GUI %s: namedEvent '%s' nested more than %d deep or raised too many events; ignored",
+			window && window->GetGui() ? window->GetGui()->GetSourceFile() : "<null>", parm->c_str(), GUI_MAX_NAMED_EVENT_DEPTH );
+		return;
+	}
+	GuiNamedEventDepthScope depthScope;
 	idStr parmStr = parm->c_str();
 
 	if (gui_debugScript.GetInteger() > 1) {

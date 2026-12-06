@@ -1783,6 +1783,9 @@ void idGameLocal::ServerProcessReliableMessage( int clientNum, const idBitMsg &m
 				Warning( "Ignoring invalid ready value %d from client %d", readyValue, clientNum );
 				break;
 			}
+			if ( !CheckClientReliableFlood( clientNum, RELIABLE_FLOOD_READY, RELIABLE_FLOOD_READY_DELAY ) ) {
+				break;
+			}
 			mpGame.ServerSetPlayerReady( clientNum, readyValue != 0 );
 			break;
 		}

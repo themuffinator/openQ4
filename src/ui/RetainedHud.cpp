@@ -112,8 +112,15 @@ struct idRetainedHud::Impl {
 	struct Mapping { std::string artwork,alias; bool image=false; };
 	std::unordered_map<std::string,Mapping> mappings;
 	bool attempted=false,announced=false,drawn=false;
+	// openQ4: a failed draw (an unmapped material, a refused presentation)
+	// fails again on the next frame while its cause is on screen, after the
+	// whole HUD was captured for it and before the stock HUD draws it all
+	// again. Hold the stock presentation for a second before trying again.
+	static constexpr int retryDelayMsec=1000;
+	int retryAtMsec=0;
 	~Impl() { RetainedUI_DestroyView(view); }
 	void Failure(const char* source,const std::string& error) {
+		retryAtMsec=Sys_Milliseconds()+retryDelayMsec;
 		if (reported.insert(error).second) common->Warning("HUD coverage: %s: %s; using stock presentation",source,error.c_str());
 	}
 };
@@ -121,7 +128,9 @@ idRetainedHud::idRetainedHud() : impl(std::make_unique<Impl>()) {}
 idRetainedHud::~idRetainedHud() = default;
 void idRetainedHud::Reset() { impl=std::make_unique<Impl>(); }
 bool idRetainedHud::DrawSucceeded() const { return impl->drawn; }
-bool idRetainedHud::Usable() const { return !impl->attempted || impl->view!=nullptr; }
+bool idRetainedHud::Usable() const {
+	return (!impl->attempted || impl->view!=nullptr) && Sys_Milliseconds()-impl->retryAtMsec>=0;
+}
 void idRetainedHud::Precache() {
 	PrefetchCatalog();
 	if (!cvarSystem->GetCVarBool("ui_retained")) return;

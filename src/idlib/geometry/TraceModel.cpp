@@ -526,15 +526,16 @@ void idTraceModel::SetupCylinder( const idBounds &cylBounds, const int numSides,
 	if ( n < 3 ) {
 		n = 3;
 	}
-	if ( n * 2 > MAX_TRACEMODEL_VERTS ) {
+	// compare without multiplying: a side count from a decl or spawn key can be near INT_MAX
+	if ( n > MAX_TRACEMODEL_VERTS / 2 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCylinder: too many vertices\n" );
 		n = MAX_TRACEMODEL_VERTS / 2;
 	}
-	if ( n * 3 > MAX_TRACEMODEL_EDGES ) {
+	if ( n > MAX_TRACEMODEL_EDGES / 3 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCylinder: too many sides\n" );
 		n = MAX_TRACEMODEL_EDGES / 3;
 	}
-	if ( n + 2 > MAX_TRACEMODEL_POLYS ) {
+	if ( n > MAX_TRACEMODEL_POLYS - 2 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCylinder: too many polygons\n" );
 		n = MAX_TRACEMODEL_POLYS - 2;
 	}
@@ -641,15 +642,17 @@ void idTraceModel::SetupCone( const idBounds &coneBounds, const int numSides ) {
 	if ( n < 2 ) {
 		n = 3;
 	}
-	if ( n + 1 > MAX_TRACEMODEL_VERTS ) {
+	// compare without adding or multiplying: a side count from a decl or spawn key can be
+	// INT_MAX, and n + 1 then wraps negative and passes every check
+	if ( n > MAX_TRACEMODEL_VERTS - 1 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCone: too many vertices\n" );
 		n = MAX_TRACEMODEL_VERTS - 1;
 	}
-	if ( n * 2 > MAX_TRACEMODEL_EDGES ) {
+	if ( n > MAX_TRACEMODEL_EDGES / 2 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCone: too many edges\n" );
 		n = MAX_TRACEMODEL_EDGES / 2;
 	}
-	if ( n + 1 > MAX_TRACEMODEL_POLYS ) {
+	if ( n > MAX_TRACEMODEL_POLYS - 1 ) {
 		idLib::common->Printf( "WARNING: idTraceModel::SetupCone: too many polygons\n" );
 		n = MAX_TRACEMODEL_POLYS - 1;
 	}

@@ -3392,8 +3392,17 @@ void Sys_SDL_InterfaceSignals(openq4::ui::InterfaceSignals &signals) {
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
 	signals.mobileBuild = true;
 #endif
-	signals.sdlTablet = SDL_IsTablet();
-	signals.sdlTV = SDL_IsTV();
+	// openQ4: the device class does not change while the game runs, and each
+	// query is a JNI call on Android; the UI asks several times a frame. Keep
+	// the answer once video is up (before that, SDL may not know yet).
+	static bool deviceClassKnown = false, sdlTablet = false, sdlTV = false;
+	if (!deviceClassKnown) {
+		sdlTablet = SDL_IsTablet();
+		sdlTV = SDL_IsTV();
+		deviceClassKnown = SDL_WasInit(SDL_INIT_VIDEO) != 0;
+	}
+	signals.sdlTablet = sdlTablet;
+	signals.sdlTV = sdlTV;
 	signals.touchscreen = s_interface.touchscreen || signals.mobileBuild;
 	signals.keyboard = s_interface.keyboardAttached || s_interface.keyboardUsed;
 	signals.mouse = s_interface.mouseAttached || s_interface.mouseUsed;

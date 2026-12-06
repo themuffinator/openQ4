@@ -12528,18 +12528,30 @@ void idPlayer::UpdateControllerState( void ) const {
 	}
 	int feel = CONTROLLER_FEEL_NONE;
 	if ( !spectating && health > 0 && currentWeapon >= 0 ) {
-		idStr weaponName = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ) );
-		weaponName.ToLower();
-		if ( weaponName.Length() == 0 ) {
-			feel = CONTROLLER_FEEL_NONE;
-		} else if ( weaponName.Find( "lightning" ) >= 0 || weaponName.Find( "gauntlet" ) >= 0 ) {
-			feel = CONTROLLER_FEEL_BEAM;
-		} else if ( weaponName.Find( "shotgun" ) >= 0 || weaponName.Find( "rocket" ) >= 0 || weaponName.Find( "grenade" ) >= 0 ||
-				weaponName.Find( "railgun" ) >= 0 || weaponName.Find( "dmg" ) >= 0 || weaponName.Find( "napalm" ) >= 0 ) {
-			feel = CONTROLLER_FEEL_HEAVY;
-		} else {
-			feel = CONTROLLER_FEEL_LIGHT;
+		// openQ4: this runs every frame, and the held weapon rarely changes.
+		// Classify a weapon's name once (a lower-cased copy and up to eight
+		// substring searches) and reuse the answer while the name is the same.
+		// Only the local player gets here, so one remembered name is enough.
+		static char classifiedName[ 64 ] = "";
+		static int classifiedFeel = CONTROLLER_FEEL_NONE;
+		const char *name = spawnArgs.GetString( va( "def_weapon%d", currentWeapon ) );
+		if ( idStr::Cmp( name, classifiedName ) != 0 ) {
+			idStr weaponName = name;
+			weaponName.ToLower();
+			if ( weaponName.Length() == 0 ) {
+				classifiedFeel = CONTROLLER_FEEL_NONE;
+			} else if ( weaponName.Find( "lightning" ) >= 0 || weaponName.Find( "gauntlet" ) >= 0 ) {
+				classifiedFeel = CONTROLLER_FEEL_BEAM;
+			} else if ( weaponName.Find( "shotgun" ) >= 0 || weaponName.Find( "rocket" ) >= 0 || weaponName.Find( "grenade" ) >= 0 ||
+					weaponName.Find( "railgun" ) >= 0 || weaponName.Find( "dmg" ) >= 0 || weaponName.Find( "napalm" ) >= 0 ) {
+				classifiedFeel = CONTROLLER_FEEL_HEAVY;
+			} else {
+				classifiedFeel = CONTROLLER_FEEL_LIGHT;
+			}
+			// a name too long for the buffer never matches, and is classified each frame
+			idStr::Copynz( classifiedName, name, sizeof( classifiedName ) );
 		}
+		feel = classifiedFeel;
 	}
 	const bool teamMatch = gameLocal.isMultiplayer && gameLocal.IsTeamGame();
 	sys->ControllerSetPlayerState( feel,
@@ -12599,9 +12611,27 @@ world screen) and a share of the target's motion to follow, and applies both
 to the stick alone, only while a stick moves. See ControllerAimAssist.h.
 ===============
 */
+// openQ4: the target being followed and the values last written to the
+// in_aimAssist* cvars, which UpdateAimAssist writes only when they change.
+// MapShutdown puts the cvars back to no assistance, so it must forget these
+// too (Player_ResetAimAssist): a quickload with the crosshair on a target
+// computed the same slowdown as the stale copy, wrote nothing, and left the
+// assistance off until the crosshair drifted.
+static openq4::AimAssistTrack aimAssistTrack;
+static float aimAssistPublishedSlow = 1.0f, aimAssistPublishedYaw = 0.0f, aimAssistPublishedPitch = 0.0f;
+
+void Player_ResetAimAssist( void ) {
+	aimAssistTrack = openq4::AimAssistTrack();
+	aimAssistPublishedSlow = 1.0f;
+	aimAssistPublishedYaw = 0.0f;
+	aimAssistPublishedPitch = 0.0f;
+}
+
 void idPlayer::UpdateAimAssist( void ) {
-	static openq4::AimAssistTrack track;
-	static float publishedSlow = 1.0f, publishedYaw = 0.0f, publishedPitch = 0.0f;
+	openq4::AimAssistTrack &track = aimAssistTrack;
+	float &publishedSlow = aimAssistPublishedSlow;
+	float &publishedYaw = aimAssistPublishedYaw;
+	float &publishedPitch = aimAssistPublishedPitch;
 	if ( gameLocal.GetLocalPlayer() != this || !gameLocal.isNewFrame ) {
 		return;
 	}

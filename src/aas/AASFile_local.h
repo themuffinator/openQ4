@@ -90,6 +90,7 @@ private:
 	bool						ParseFeatureIndex( idLexer &src );
 	bool						ParseFeatures( idLexer &src );
 	void						ValidateTactical( void );
+	bool						ValidateReferences( void ) const;
 
 private:
 	int							BoundsReachableAreaNum_r( int nodeNum, const idBounds &bounds, const int areaFlags, const int excludeTravelFlags ) const;

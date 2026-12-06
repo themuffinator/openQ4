@@ -927,6 +927,21 @@ equal work), FPS-07 (one unexplained event-pump stall, not the build's) and FPS-
   `0 / 3,329,856` differing pixels (`max_delta=0`) on both backends; `effects_airdefense1`
   Vulkan Quality improved to 4.27 ms (233.9 fps, p99 7.04 ms) and OpenGL Quality 5.11 ms
   (195.8 fps).
+  An engine-wide robustness and optimisation round, 6 December
+  ([report section 40](../performance-report.md#40-an-engine-wide-robustness-and-optimisation-round-6-december-2026)):
+  seven read-only audits outside the renderers' usual ground, each finding
+  checked before it was changed. Frame-rate items: Vulkan projected shadow
+  cache updates are published again (since 3 December most were discarded and
+  re-rendered every frame); the interaction table grows instead of being
+  dropped for the map when The Awakening's spawns overflow it; the modern GL
+  side pipeline stops clearing 4,096 buckets a frame; non-DSA GL contexts stop
+  scanning the extension list per texture bind; failed configuration writes,
+  retained HUD draws and the server browser's per-reply refilter no longer
+  repeat every frame or reply. Robustness: AAS reference validation, command-buffer
+  loop cap, off-main-thread fatal errors, GUI event recursion, overlay index
+  leak, swapchain acquire barrier, a failed GL executor start keeping the
+  shared modules up, the idle side pipeline's stale shadow plan, and
+  match-request and ready flood pacing.
 - [x] **FPS-09 — P1, qualification: regression gate.** Put the suite in the release
   checklist (`docs/dev/release-completion.md`, the manual release workflow): the core
   scenarios on the reference machine before every release and on every renderer,

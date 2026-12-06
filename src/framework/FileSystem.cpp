@@ -3691,9 +3691,15 @@ pack_t *idFileSystemLocal::LoadZipFile( const char *zipfile ) {
 			if ( file && file->Length() ) {
 				char *buf;
 				buf = new char[ file->Length() + 1 ];
-				file->Read( (void *)buf, file->Length() );
-				buf[ file->Length() ] = '\0';
-				pack->addon_info = ParseAddonDef( buf, file->Length() );
+				// openQ4: a damaged entry reads short; parse only a whole read,
+				// never the uninitialised rest of the buffer
+				const int read = file->Read( (void *)buf, file->Length() );
+				if ( read == file->Length() ) {
+					buf[ file->Length() ] = '\0';
+					pack->addon_info = ParseAddonDef( buf, file->Length() );
+				} else {
+					common->Warning( "%s: could not read %s; its map definitions are ignored", pack->pakFilename.c_str(), ADDON_CONFIG );
+				}
 				delete[] buf;
 			}
 			if ( file ) {

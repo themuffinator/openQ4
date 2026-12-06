@@ -4106,7 +4106,10 @@ static void R_ModernGLExecutor_UnbindGpuDrivenBuffers( void ) {
 }
 
 static void R_ModernGLExecutor_ResetGpuDrivenBatches( void ) {
-	memset( rg_modernGLGpuDrivenBuckets, 0, sizeof( rg_modernGLGpuDrivenBuckets ) );
+	// openQ4: only the first rg_modernGLGpuDrivenBucketCount buckets are ever
+	// read, and AllocGpuDrivenBucket clears each one as it hands it out, so
+	// clearing the whole array (4096 buckets, megabytes) every side-pipeline
+	// frame did nothing but cost the time.
 	rg_modernGLGpuDrivenBucketCount = 0;
 }
 
@@ -9611,6 +9614,36 @@ static void R_ModernGLExecutor_PrintPipelineStats( const char *label ) {
 		rg_modernGLExecutorStats.pipelineGL45LowOverheadFit ? 1 : 0 );
 }
 
+/*
+===============
+R_ModernGLExecutor_FailInit
+
+openQ4: a start that fails after the executor created objects releases them,
+but the full shutdown also took down the GL state cache and the shadow planner,
+clustered lighting and atlas modules Init brought up first. Those serve the
+legacy path as well (tr_backend drives the state cache every frame, and ARB2
+asks the planner), and nothing brought them back for the rest of the session:
+the state cache reported one texture unit and refused binds above it. The
+"unavailable" return leaves them running; end both failures in that state.
+===============
+*/
+static void R_ModernGLExecutor_FailInit( const renderBackendCaps_t &caps, const renderFeatureSet_t &features, const char *status ) {
+	// Shutdown clears the executor's copies, never the caller's.
+	const renderBackendCaps_t keptCaps = caps;
+	const renderFeatureSet_t keptFeatures = features;
+	R_ModernGLExecutor_Shutdown();
+	rg_modernGLExecutorCaps = keptCaps;
+	rg_modernGLExecutorFeatures = keptFeatures;
+	R_GLStateCache_Init( keptCaps );
+	R_ModernShadowPlanner_Init( keptCaps, keptFeatures );
+	R_ModernClusteredLighting_Init( keptCaps, keptFeatures );
+	R_ModernLightImageAtlas_Init( keptCaps, keptFeatures );
+	R_ModernSpecularProbeAtlas_Init( keptCaps, keptFeatures );
+	R_ModernGLExecutor_ResetStats( rg_modernGLExecutorStats, r_rendererModernExecutor.GetBool() );
+	R_ModernGLExecutor_SetStatus( rg_modernGLExecutorStats, status );
+	R_GLStateCache_InvalidateAll( status );
+}
+
 void R_ModernGLExecutor_Init( const renderBackendCaps_t &caps, const renderFeatureSet_t &features ) {
 	R_ModernGLExecutor_Shutdown();
 	rg_modernGLExecutorCaps = caps;
@@ -9644,8 +9677,7 @@ void R_ModernGLExecutor_Init( const renderBackendCaps_t &caps, const renderFeatu
 		glGenBuffers( 1, &rg_modernGLExecutorFrameUBO );
 	}
 	if ( rg_modernGLExecutorVAO == 0 || rg_modernGLExecutorFrameUBO == 0 ) {
-		R_ModernGLExecutor_Shutdown();
-		R_ModernGLExecutor_SetStatus( rg_modernGLExecutorStats, "object-create-failed" );
+		R_ModernGLExecutor_FailInit( caps, features, "object-create-failed" );
 		return;
 	}
 	R_GLDebug_LabelVertexArray( rg_modernGLExecutorVAO, "ModernGLExecutor starter VAO" );
@@ -9730,8 +9762,7 @@ void R_ModernGLExecutor_Init( const renderBackendCaps_t &caps, const renderFeatu
 
 	R_ModernGLShaderLibrary_Init( caps, features );
 	if ( !R_ModernGLShaderLibrary_Stats().available ) {
-		R_ModernGLExecutor_Shutdown();
-		R_ModernGLExecutor_SetStatus( rg_modernGLExecutorStats, "shader-library-unavailable" );
+		R_ModernGLExecutor_FailInit( caps, features, "shader-library-unavailable" );
 		return;
 	}
 
@@ -9814,6 +9845,11 @@ void R_ModernGLExecutor_SkipFrame( void ) {
 	if ( refresh ) {
 		R_ModernGLExecutor_ResetPassOwnershipTable( "side-pipeline-skipped" );
 		R_ModernGLExecutor_ResetStats( rg_modernGLExecutorStats, false );
+		// openQ4: only an active frame rebuilds the shadow plan, and its
+		// descriptors hold that frame's viewLight addresses. ARB2's shadow
+		// update scoring kept matching them against recycled frame memory,
+		// handing a stale fairness boost to whichever light landed there.
+		R_ModernShadowPlanner_ForgetFrame();
 	}
 
 	// GPU-validation readbacks may still be in flight from a just-disabled

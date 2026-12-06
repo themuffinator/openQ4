@@ -1833,6 +1833,13 @@ void R_ModernShadowPlanner_Shutdown( void ) {
 	R_ModernShadowPlanner_SetStatus( rg_modernShadowPlannerStats, "off" );
 }
 
+void R_ModernShadowPlanner_ForgetFrame( void ) {
+	rg_modernShadowPlannerDescriptors.SetNum( 0, false );
+	rg_modernShadowPlannerDescriptorHash.Clear();
+	rg_modernShadowPlannerStats.descriptorCount = 0;
+	rg_modernShadowPlannerStats.frameValid = false;
+}
+
 void R_ModernShadowPlanner_PrepareFrame( const idScenePacketFrame &packetFrame, bool requested ) {
 	const bool initialized = rg_modernShadowPlannerInitialized;
 	const bool available = initialized && rg_modernShadowPlannerFeatures.scenePackets;

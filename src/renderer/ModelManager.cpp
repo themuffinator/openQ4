@@ -570,6 +570,10 @@ void idRenderModelManagerLocal::FreeModel( idRenderModel *model ) {
 		return;
 	}
 
+	// openQ4: a model freed mid-map (a shattered func_fracture, an effect's
+	// model, an editor preview) may still be drawn by the frame the render
+	// thread is running; wait for it, as the image and world paths do
+	R_RenderThread_Sync( "free model" );
 	R_CheckForEntityDefsUsingModel( model );
 	RemoveModel( model );
 

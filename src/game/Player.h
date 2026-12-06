@@ -1825,6 +1825,10 @@ ID_INLINE bool idPlayer::IsWaitingForPredictAck( void ) const {
 	return ( clientIdealWeaponPredictFrame != -1 );
 }
 
+// openQ4 (PAD-03): forget the local player's aim-assist target and published
+// values; MapShutdown calls it when it resets the in_aimAssist* cvars
+void Player_ResetAimAssist( void );
+
 #endif /* !__GAME_PLAYER_H__ */
 
 // RAVEN END

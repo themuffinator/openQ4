@@ -5097,3 +5097,226 @@ improved further from 4.76 ms (210.0 fps) in Round 3 to **4.27 ms (233.9 fps, p9
   `renderer_classic_cinematic_post_domain.py`, `vk_temporal_resolve_shader_pin.py`,
   `ui_retained_hud_state.py`, `linux_arm64_source_portability.py`,
   `repository_path_portability.py`, and `roadmap_index_contract.py`.
+
+## 40. An engine-wide robustness and optimisation round, 6 December 2026
+
+Earlier hardening rounds (section 28 and the 3 December round) concentrated
+on the renderers. This round read the parts they covered less closely: the
+loaders, the framework and idlib, the GUI and retained interface code, the
+network and server browser, the game code, the renderer front end and both
+back ends. Seven read-only audits produced the leads. Each lead was checked
+against the code, and its history where that mattered, before anything was
+changed. Some were dropped or deferred at that stage; [40.10](#4010-left-for-later)
+lists them. Nothing here changes a save or multiplayer wire format, or the
+picture of a frame that drew correctly before.
+
+### 40.1 Loaders and files
+
+- **AAS files are checked before use.** Section counts are bounded at 4,194,304
+  entries. The largest section in any of the 150 stock files is 55,676 (a
+  faceIndex), so the bound only catches nonsense. Every `(` and `)` the parser
+  expects is now checked, so a truncated file stops at once instead of spinning
+  at end of file. Every cross-reference is validated before
+  `FinishAreas` and the tactical pass read it: edge vertices, face planes (the
+  odd plane of each pair included), edges and areas, area faces and clusters,
+  node planes and children, portals, portal indexes and cluster portals
+  (`idAASFileLocal::ValidateReferences`). Special reachabilities are linked
+  before they are read, so a failed read frees them. Every stock AAS file in
+  `pak001.pk4` and `pak002.pk4` passes an offline copy of the checks, with
+  portal 0 and cluster 0 kept as the reserved entries they are.
+- **Map `export` blocks** built their key names in a 1,024-byte stack buffer
+  with `sprintf`. They use `idStr` now, and an export entity removed from the
+  list is freed.
+- **Material expressions** recursed without limit. Past 512 levels the
+  material is defaulted with one warning.
+- **Trace model cylinders and cones** checked their side count against limits
+  that overflowed before the comparison. They are checked against the vertex,
+  edge and polygon limits now.
+- **A damaged `addon.conf`** that reads short is ignored with a warning instead
+  of parsing an uninitialised buffer.
+
+### 40.2 Framework and idlib
+
+- **A config that runs itself**, or a `vstr` that runs itself without a
+  `wait`, filled the command buffer as fast as it emptied it and hung the game
+  for good. After 65,536 commands without a wait the rest of the buffer is
+  dropped with a warning (`CMD_MAX_COMMANDS_PER_EXECUTE`).
+- **Settings that cannot be saved** were retried on every frame: the whole
+  serialisation, a temporary file, a flush and a failed rename, at frame rate
+  on the main thread, with no message. After a failed write the frame loop
+  waits five seconds before trying again, warns once, and says when a save
+  succeeds again. Quit, shutdown and error paths still try every time.
+  `WriteConfiguration` itself is unchanged.
+- **`FatalError` off the main thread** ran the full shutdown on that thread.
+  The shutdown waits for the job system and the render thread, one of which was
+  making the call, so it waited forever. The error is now queued for the main
+  thread, which raises it with the normal teardown, and the calling thread
+  unwinds as `Error` does.
+- **`va()` and `FloatArrayToString`** picked their ring slot with a plain
+  `static int`, and the Vulkan executor calls `va()` on the render thread. The
+  slot index is atomic now.
+
+### 40.3 GUI and retained interface
+
+- **GUI named events** that raise themselves, directly or through each other,
+  recursed until the stack overflowed. Nesting is capped at 16, with 4,096
+  events per outermost event, and the first few refusals are logged.
+- **A retained HUD draw that failed** (an unmapped material, a refused
+  presentation) failed again on the next frame. Each frame captured the whole
+  HUD and then drew the stock HUD as well. The bridge now holds the stock HUD
+  for a second after a failure before it tries again.
+- **The multiplayer HUD's six key prompts** each scanned every key binding,
+  every frame. They are looked up four times a second.
+- **The SDL device class** (tablet, TV) is read once video is up. On Android
+  each query is a JNI call, and the interface asked several times a frame.
+
+### 40.4 Network and server browser
+
+- **Match requests** forced a full match view to every client's reliable
+  channel for each request, including refused ones. A burst of refused
+  requests from one client could overflow everyone else's reliable queue and
+  disconnect them. Only an operation that may have changed the match (applied,
+  or handed to the adapter) forces a view now. A real change still raises the
+  revision through the unforced comparison.
+- **The historical one-byte ready toggle** skipped the 250 ms pacing the
+  versioned ready operation has, and every toggle changed the session
+  revision. It is paced the same way now (`RELIABLE_FLOOD_READY`).
+- **The server browser refiltered the whole list for every reply.** That
+  meant clearing the list widget and re-adding every visible row, which is
+  quadratic in the number of servers. Once the list holds 64 servers, replies
+  that arrive within 100 ms of the last pass share the next one. A short list
+  still shows each reply at once.
+
+### 40.5 Game code
+
+- **Aim assistance after a quickload.** The target being followed and the last
+  values written to the `in_aimAssist*` CVars survived `MapShutdown`, which
+  resets those CVars. With the crosshair on a target, the first frame after a
+  load computed the same values as the stale copy, wrote nothing, and left
+  assistance off until the crosshair moved. Both are reset with the map now.
+- **A `visualView` that is not a camera** was cast to one when a player start
+  teleported the player. It is ignored with a warning now.
+- **The cleared scripted depth of field** stayed active for the rest of the
+  map, so every view read a dozen keys to blur nothing. It is put away once its
+  fade-out ends.
+- **Per-frame string work:**
+  - The scope GUI check no longer builds a heap string on every weapon think.
+  - The controller's trigger feel is classified once per weapon name instead
+    of every frame.
+  - `TouchTriggers` reads `useSimpleTriggerClip` once, not once per touching
+    clip model.
+
+### 40.6 Renderer front end
+
+- **Wound and decal overlays leaked their index buffers.** Since overlays were
+  marked as deformed on 4 December, `R_ReallyFreeStaticTriSurf` skipped their
+  indexes, which only a packed MD5R surface had been allowed to release. The
+  release now covers every deformed surface that allocated its own indexes
+  (`numAllocedIndices > 0`). An overlay leaked a buffer each time it grew, each
+  time it was hidden for a shadow-only pass and re-added, and when it was freed.
+- **The interaction table is grown, not dropped.** It is sized once with 100
+  spare entity and light slots. id's code dropped it on overflow ("we may want
+  to resize this in the future if it turns out to be common"), after which every
+  visible light walked each entity's interaction list, every view, for the rest
+  of the map. The Awakening's m09 boss fight and m01 overflow it. It now grows
+  by half and is refilled from the lights' interaction chains. The fallback
+  above 256 MB is the old drop.
+- **`FreeModel`** waits for a frame in flight on the render thread before it
+  deletes a model, as the image and world paths already did.
+
+### 40.7 OpenGL
+
+- **The modern GL side pipeline cleared all 4,096 GPU-driven buckets** (a few
+  megabytes) every frame. Each bucket is cleared as it is handed out, so the
+  full clear did nothing.
+- **Contexts without core DSA** (macOS, GLES, GL below 4.5) scanned the
+  extension list for `GL_EXT_direct_state_access` on every texture bind the bind
+  tracker missed. The answer is kept from the capability probe.
+- **A modern executor that failed to start** after creating its objects (for
+  example, on a driver that will not compile one of its shaders) ran the full
+  shutdown. That also took down the GL state cache and the shadow planner,
+  clustered lighting and atlas modules for the rest of the session, and the
+  classic path uses them too. The state cache then reported one texture unit and
+  refused binds above it. Those modules are brought back now
+  (`R_ModernGLExecutor_FailInit`). An executor that is unavailable from the
+  start already left them in that state.
+- **The shadow planner's light list outlived the side pipeline.** Only a frame
+  that runs the side pipeline rebuilds the list, and the list holds that frame's
+  light addresses. Once the pipeline went idle, the classic shadow-map update
+  order kept matching those addresses against recycled frame memory. A stale
+  fairness boost went to whichever light landed there, and `gfxInfo` read
+  through the old addresses too. The first idle frame drops the list now
+  (`R_ModernShadowPlanner_ForgetFrame`).
+
+### 40.8 Vulkan
+
+- **Projected shadow cache updates were discarded.** Since 3 December, an
+  update leaves its tile shader read-only, ready to be sampled where it lives,
+  unless the light's other pass copied it in the same view. Publication still
+  accepted only the transfer-source layout, so most updates were cleared at the
+  end of the view and those lights re-rendered their maps every frame. It
+  accepts both resting layouts now (`VK_ShadowMap_ProjectedEntryHoldsContent`).
+  This never shipped in a release.
+- **The swapchain image's first barrier** started at the top of the pipe. The
+  submission waits on the acquire semaphore at colour-attachment output, so the
+  layout change could run before the display had released the image. It starts
+  at colour-attachment output now, as the HDR output path's barrier already
+  did.
+- **A sampler refresh** that resolves to the sampler an image already has
+  (for example a LOD-bias or anisotropy change that does not apply to it) no
+  longer gives the image a new generation, which dropped every cached
+  descriptor for it.
+
+### 40.9 What was exercised
+
+- **Both renderers.** Air Defense 1 was loaded on OpenGL and Vulkan,
+  headless, before and after the round. The logs are clean: every AAS size
+  loads, the configuration is written and read back, and there are no new
+  warnings.
+- **Interaction table.** 250 lights were spawned into Air Defense 1. The table
+  grew to 1,491 entities by 934 lights and the map ran on with no table error.
+- **Multiplayer.** A listen server on q4dm1 with two bots reached play with no
+  new warnings.
+- **Shadow plan after the side pipeline.** On OpenGL, Air Defense 1 ran with
+  the shadow-map report on, which plans five lights, and then off. The idle
+  frames report no descriptors, and `gfxInfo` no longer prints lights from the
+  last active frame.
+- **Static checks.** These tests were run:
+  - the 242 CI tests that read the changed files;
+  - the 84 that read the files changed afterwards;
+  - the 16 that read the OpenGL files changed last.
+
+  The one runtime test among the 16 refused the unstaged `.install` tree, as
+  its guard should. Six contracts were updated or respected:
+  - `renderer_vulkan_shadow_compatibility.py` now requires the shared
+    resting-layout check.
+  - `renderer_vulkan_md5r_compatibility.py` now requires the general
+    owned-index release.
+  - The settings harnesses compile `WriteConfiguration`, which kept its
+    signature and body.
+  - The scope harness's minimal `idStr` shaped the scope check.
+  - The server-browser harness expects each reply at once, which set the
+    64-server threshold.
+  - An Awakening contract pins the master pitch and roll lookup order, so that
+    hoist was dropped.
+- **Not reached at run time:**
+  - Vulkan projected shadow caching. No projected shadow-map light came up in
+    the headless views, so that fix was only read.
+  - The off-main-thread fatal path, the AAS rejections and the command-buffer
+    cap. These need malformed input.
+  - A modern GL executor that fails to start. The driver here starts it.
+
+### 40.10 Left for later
+
+- Per-command private-CVar scan (`CommandContainsPrivateCVar`, about 10 to
+  20 ms over a full config).
+- `idStrPool`'s fixed 1,024 buckets.
+- A `std::string` per captured HUD primitive.
+- Spawn-argument lookups that run once per think.
+- The classic hook's per-frame model and decl lookups while it is out.
+- `ImageFromFile`'s render-thread sync before its lookup (opt-in render thread
+  only).
+- Per-frame `glGet` state queries and deferred-sampler uniform lookups on the
+  opt-in modern GL paths.
+- Fog-light register evaluation on every portal visit (lead 28.6).
+- Four lower-priority Vulkan leads.

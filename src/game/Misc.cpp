@@ -181,6 +181,13 @@ void idPlayerStart::TeleportPlayer( idPlayer *player ) {
 	const char *viewName = spawnArgs.GetString( "visualView", "" );
 	idEntity *ent = viewName ? gameLocal.FindEntity( viewName ) : NULL;
 
+	// openQ4: the player draws the view through this entity as an idCamera every
+	// frame; a map that names any other entity here teleports directly instead
+	if ( ent && !ent->IsType( idCamera::GetClassType() ) ) {
+		gameLocal.Warning( "%s: visualView '%s' is not a camera; teleporting directly", name.c_str(), viewName );
+		ent = NULL;
+	}
+
 	if ( f && ent && !player->spectating ) {
 		// place in private camera view for some time
 		// the entity needs to teleport to where the camera view is to have the PVS right

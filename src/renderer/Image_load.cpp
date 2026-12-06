@@ -1691,7 +1691,7 @@ static bool R_BindTextureToUnit( int texUnit, GLenum target, GLuint texture ) {
 	}
 
 	// Experimental loaders can expose entry points absent from this context.
-	if ( GLCapabilityProbe_HasExtension( "GL_EXT_direct_state_access" ) && glBindMultiTextureEXT != NULL ) {
+	if ( GLCapabilityProbe_HasEXTDirectStateAccess() && glBindMultiTextureEXT != NULL ) {
 		glBindMultiTextureEXT( GL_TEXTURE0_ARB + texUnit, target, texture );
 		return true;
 	}

@@ -1749,9 +1749,15 @@ void idImage::SetTexParameters( void ) {
 	if ( entry == NULL ) {
 		return;
 	}
-	entry->sampler = VK_Image_GetSampler( filter, repeat, entry->numMips > 1, entry->explicitMipChain,
+	const VkSampler sampler = VK_Image_GetSampler( filter, repeat, entry->numMips > 1, entry->explicitMipChain,
 		SamplerLodBiasStep() );
-	entry->generation = vkImageGenerationCounter++;
+	// openQ4: a new generation drops every cached descriptor for the image.
+	// A refresh that resolves to the sampler it already has (a LOD-bias or
+	// anisotropy change that does not apply to it) leaves them valid.
+	if ( sampler != entry->sampler ) {
+		entry->sampler = sampler;
+		entry->generation = vkImageGenerationCounter++;
+	}
 }
 
 /*

@@ -6128,7 +6128,8 @@ def validate_exact_static_cache_and_admission_contract() -> None:
             "cache.size = light.tileSize;",
             "cache.pointFar = light.pointFar;",
             "cache.lightOrigin[ originIndex ]",
-            "cache.layout != VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL",
+            # an update rests its tile as a transfer source or shader read-only
+            "if ( !VK_ShadowMap_ProjectedEntryHoldsContent( cache ) )",
             "cache.valid = true;",
             "cache.reserved = false;",
             "cache.generation = tr.videoRestartCount;",

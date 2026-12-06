@@ -202,6 +202,9 @@ bool RendererCompatibilityGates_RunSelfTest( void );
 
 void GLCapabilityProbe_Build( renderBackendCaps_t &caps, const char *versionString, const char *legacyExtensionsString );
 bool GLCapabilityProbe_HasExtension( const char *name );
+// GL_EXT_direct_state_access, remembered from the last probe: the texture bind
+// path asks on every bind it cannot take through core DSA.
+bool GLCapabilityProbe_HasEXTDirectStateAccess( void );
 const char *GLCapabilityProbe_ExtensionString( void );
 
 #endif /* !__RENDERER_CAPS_H__ */

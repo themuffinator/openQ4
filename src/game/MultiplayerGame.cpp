@@ -6864,7 +6864,17 @@ void idMultiplayerGame::ServerReceiveMatchOperation( int clientNum,
 			forfeitingSide );
 	}
 	ClearMatchOperationSensitiveArguments( request );
-	AdvanceMatchViewRevision( true );
+	// openQ4: only an operation that may have changed the match forces a fresh
+	// view. Forcing one for every request queued a full view on every in-game
+	// client's reliable channel per request, refused ones included (a cooldown
+	// refusal stops the operation, not the broadcast): one client sending a
+	// burst of refused requests overflowed everyone else's reliable queue and
+	// got them all dropped. A refused or no-change request is answered by its
+	// result alone, as a stale-revision request already is above, and a real
+	// change still raises the revision through the unforced comparison.
+	const bool mayHaveChanged = execution.outcome == MP_OPERATION_APPLIED ||
+		execution.outcome == MP_OPERATION_NEEDS_ADAPTER;
+	AdvanceMatchViewRevision( mayHaveChanged );
 	const mpMatchOperationResult_t result = MakeMatchOperationResult( request, execution );
 	lastMatchRequestResult[ clientNum ] = result;
 	lastMatchRequestResultValid[ clientNum ] = true;
@@ -24786,8 +24796,22 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 	// in the ramp's twentieths, so the HUD's state changes once a step
 	_mphud->SetStateInt( "oq4_vote_left", voteLength > 0 ?
 		idMath::ClampInt( 0, 20, (int)ceilf( 20.0f * (float)( voteStartTime + voteLength - gameLocal.time ) / (float)voteLength ) ) : 0 );
-	_mphud->SetStateString( "oq4_vote_yes_key", common->KeysFromBinding( "_impulse28" ) );
-	_mphud->SetStateString( "oq4_vote_no_key", common->KeysFromBinding( "_impulse29" ) );
+	// openQ4: each key prompt scans every key's binding, six of them every
+	// frame. They change only on a rebind or a switch between controller and
+	// desktop prompts, so look them up again four times a second.
+	static const char *const keyPromptCommands[ 6 ] = { "_impulse28", "_impulse29", "_attack", "_moveup", "_impulse19", "_impulse15" };
+	static idStr keyPrompts[ 6 ];
+	static int keyPromptsTime = 0;
+	static bool keyPromptsValid = false;
+	if ( !keyPromptsValid || gameLocal.realClientTime - keyPromptsTime >= 250 || gameLocal.realClientTime < keyPromptsTime ) {
+		for ( int i = 0; i < 6; i++ ) {
+			keyPrompts[ i ] = common->KeysFromBinding( keyPromptCommands[ i ] );
+		}
+		keyPromptsTime = gameLocal.realClientTime;
+		keyPromptsValid = true;
+	}
+	_mphud->SetStateString( "oq4_vote_yes_key", keyPrompts[ 0 ] );
+	_mphud->SetStateString( "oq4_vote_no_key", keyPrompts[ 1 ] );
 
 	// The follow card: who you follow, their side, place and score, and the
 	// controls that cycle, release and show the scores.
@@ -24797,10 +24821,10 @@ void idMultiplayerGame::PublishRemasteredHud( idUserInterface *_mphud, idPlayer 
 	_mphud->SetStateInt( "oq4_follow_team", followed && teamGame ? followed->team : -1 );
 	_mphud->SetStateString( "oq4_follow_rank", followed && !teamGame ? OQ4_HudOrdinal( followed->GetRank() + 1 ).c_str() : "" );
 	_mphud->SetStateString( "oq4_follow_score", followed ? va( "%d", GetScore( followed ) ) : "" );
-	_mphud->SetStateString( "oq4_key_attack", common->KeysFromBinding( "_attack" ) );
-	_mphud->SetStateString( "oq4_key_jump", common->KeysFromBinding( "_moveup" ) );
-	_mphud->SetStateString( "oq4_key_scores", common->KeysFromBinding( "_impulse19" ) );
-	_mphud->SetStateString( "oq4_key_prev", common->KeysFromBinding( "_impulse15" ) );
+	_mphud->SetStateString( "oq4_key_attack", keyPrompts[ 2 ] );
+	_mphud->SetStateString( "oq4_key_jump", keyPrompts[ 3 ] );
+	_mphud->SetStateString( "oq4_key_scores", keyPrompts[ 4 ] );
+	_mphud->SetStateString( "oq4_key_prev", keyPrompts[ 5 ] );
 
 	// Free camera name tags: the players in view, nearest first, each projected
 	// above its head as fractions of the view and traced for visibility, so a

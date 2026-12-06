@@ -8,14 +8,24 @@
 // subsequent update selects the current preference, preserving save framing.
 static void OpenQ4_UpdateScopeGui( idUserInterface *&gui, idStr &requested, const idDict &args ) {
 	const char *stock = args.GetString( "gui_zoom" );
-	if ( idStr::Icmp( stock, "guis/weapons/machinegun_scope.gui" ) &&
-		 idStr::Icmp( stock, "guis/weapons/railgun_scope.gui" ) &&
-		 idStr::Icmp( stock, "guis/weapons/nailgun_scope.gui" ) ) {
+	static const char *const stockScopes[ 3 ] = { "guis/weapons/machinegun_scope.gui",
+		"guis/weapons/railgun_scope.gui", "guis/weapons/nailgun_scope.gui" };
+	static const char *const retainedScopes[ 3 ] = { "guis/weapons/machinegun_scope.rui",
+		"guis/weapons/railgun_scope.rui", "guis/weapons/nailgun_scope.rui" };
+	int scope = 0;
+	while ( scope < 3 && idStr::Icmp( stock, stockScopes[ scope ] ) ) {
+		++scope;
+	}
+	if ( scope == 3 ) {
 		return;
 	}
+	// openQ4: this runs every weapon think, and the answer is nearly always
+	// "unchanged". Compare with the wanted name as it stands, rather than
+	// building it in a heap string first.
+	const bool retained = cvarSystem->GetCVarBool( "ui_retained" );
+	if ( !requested.Icmp( retained ? retainedScopes[ scope ] : stock ) ) return;
 	idStr desired = stock;
-	if ( cvarSystem->GetCVarBool( "ui_retained" ) ) desired.SetFileExtension( ".rui" );
-	if ( !requested.Icmp( desired ) ) return;
+	if ( retained ) desired.SetFileExtension( ".rui" );
 	requested = desired; // missing/invalid documents retry only after a gate change
 	// A mod may replace a stock-named scope without opting into this UI.
 	const char *mods[] = { cvarSystem->GetCVarString( "fs_game" ), cvarSystem->GetCVarString( "fs_game_base" ) };

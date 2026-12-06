@@ -468,19 +468,22 @@ void R_ReallyFreeStaticTriSurf( srfTriangles_t *tri ) {
 	}
 #endif
 
-#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-	// Dynamic packed MD5R surfaces own their materialized draw-index buffer,
-	// even though deformedSurface keeps silhouette/deform arrays externally
-	// owned. Release that one owned allocation without changing the ownership
-	// contract for the remaining deformed-surface pointers.
-	if ( tri->deformedSurface && tri->primBatchMesh != NULL && tri->indexes != NULL && tri->numAllocedIndices > 0 ) {
+	// A deformed surface borrows its silhouette/deform arrays (a deformInfo's
+	// indexes, say) and owns none of them, except an index buffer it allocated
+	// itself, which numAllocedIndices records: a dynamic packed MD5R surface's
+	// materialized draw indexes, and a wound or decal overlay's (ModelOverlay).
+	// Release that one owned allocation without changing the ownership
+	// contract for the remaining deformed-surface pointers. openQ4: this was
+	// MD5R-only, and overlays, deformed since they follow the animated mesh,
+	// leaked theirs whenever they grew, were hidden for a shadow-only pass or
+	// were freed.
+	if ( tri->deformedSurface && tri->indexes != NULL && tri->numAllocedIndices > 0 ) {
 		if ( tri->ambientSurface == NULL || tri->indexes != tri->ambientSurface->indexes ) {
 			triIndexAllocator.Free( tri->indexes );
 		}
 		tri->indexes = NULL;
 		tri->numAllocedIndices = 0;
 	}
-#endif
 
 	if ( !tri->deformedSurface ) {
 		if ( tri->indexes != NULL ) {

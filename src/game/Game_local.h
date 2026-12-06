@@ -449,6 +449,10 @@ typedef enum {
 	RELIABLE_FLOOD_IDENTITY,
 	// stat queries trigger a full rvPlayerStat reliable reply from the server
 	RELIABLE_FLOOD_STAT,
+	// the historical one-byte ready toggle changes the session revision (a full
+	// match view to every client) and can cycle warm-up and countdown; the
+	// versioned operation path already paces READY_SET at 250 ms
+	RELIABLE_FLOOD_READY,
 
 	RELIABLE_FLOOD_NUM
 } reliableFloodClass_t;
@@ -464,6 +468,7 @@ const int RELIABLE_FLOOD_MAPDB_DELAY	= 1000;
 const int RELIABLE_FLOOD_MODERATION_DELAY	= 500;
 const int RELIABLE_FLOOD_IDENTITY_DELAY	= 250;
 const int RELIABLE_FLOOD_STAT_DELAY		= 200;
+const int RELIABLE_FLOOD_READY_DELAY	= 250;
 
 // "has never sent one of these".  It cannot be 0: gameLocal.time starts at 0 on
 // every map load, so a zero stamp reads as "sent just now" and swallows each

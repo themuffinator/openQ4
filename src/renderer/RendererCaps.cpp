@@ -1112,10 +1112,24 @@ static void GLCapabilityProbe_QueryInt( GLenum name, int &value ) {
 	value = temp;
 }
 
+// -1 until asked after a probe; GLCapabilityProbe_Build forgets it with the tokens
+static int rg_hasEXTDirectStateAccess = -1;
+
+bool GLCapabilityProbe_HasEXTDirectStateAccess( void ) {
+	// openQ4: HasExtension walks every extension token (twice when the name is
+	// absent), and contexts without core DSA (macOS, GLES, GL below 4.5) asked
+	// on every texture bind the bind tracker missed.
+	if ( rg_hasEXTDirectStateAccess < 0 ) {
+		rg_hasEXTDirectStateAccess = GLCapabilityProbe_HasExtension( "GL_EXT_direct_state_access" ) ? 1 : 0;
+	}
+	return rg_hasEXTDirectStateAccess != 0;
+}
+
 void GLCapabilityProbe_Build( renderBackendCaps_t &caps, const char *versionString, const char *legacyExtensionsString ) {
 	memset( &caps, 0, sizeof( caps ) );
 	rg_extensionTokens.Clear();
 	rg_extensionString.Clear();
+	rg_hasEXTDirectStateAccess = -1;
 
 	caps.contextCreated = true;
 	caps.profile = RENDERER_CONTEXT_PROFILE_UNKNOWN;

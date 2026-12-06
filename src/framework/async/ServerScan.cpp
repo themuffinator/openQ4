@@ -330,6 +330,9 @@ const char* l_gameTypes[] = {
 
 static idServerScan *l_serverScan = NULL;
 
+static const int SERVER_SCAN_FILTER_INTERVAL_MSEC = 100;
+static const int SERVER_SCAN_IMMEDIATE_FILTER_SERVERS = 64;
+
 /*
 ================
 idServerScan::idServerScan
@@ -350,6 +353,8 @@ idServerScan::idServerScan( ) {
 	tooltipRevision = -1;
 	m_visibleRevision = -1;
 	lastHoverRow = -2;
+	m_filterPending = false;
+	m_lastFilterTime = 0;
 	LocalClear();
 }
 
@@ -494,7 +499,7 @@ int idServerScan::InfoResponse( networkServer_t &server ) {
 		}
 	}
 	m_sortedServers.Insert( index, lo );
-	ApplyFilter();
+	RequestFilter();
 
 	return index;
 }
@@ -634,6 +639,10 @@ idServerScan::ServerScanFrame
 ===============
 */
 void idServerScan::RunFrame( ) {
+	if ( m_filterPending && Sys_Milliseconds() - m_lastFilterTime >= SERVER_SCAN_FILTER_INTERVAL_MSEC ) {
+		ApplyFilter();
+	}
+
 	if ( scan_state == IDLE ) {
 		return;
 	} 
@@ -1201,8 +1210,32 @@ void idServerScan::GUIAdd( int id, const networkServer_t &server ) {
 idServerScan::ApplyFilter
 ================
 */
+/*
+================
+idServerScan::RequestFilter
+
+openQ4: every reply used to filter the whole list again, clearing the list
+widget and adding back every visible server, so a scan of N servers cost
+O(N^2) row adds (stock Doom 3 appended the one new row). A master list of a few
+thousand servers stalled the browser for seconds. Once the list is long enough
+for that to cost anything, replies that arrive within the interval of the last
+filter share one pass, at most 100 ms late; a short list still shows each
+reply at once.
+================
+*/
+void idServerScan::RequestFilter( ) {
+	if ( m_sortedServers.Num() < SERVER_SCAN_IMMEDIATE_FILTER_SERVERS ||
+			Sys_Milliseconds() - m_lastFilterTime >= SERVER_SCAN_FILTER_INTERVAL_MSEC ) {
+		ApplyFilter();
+	} else {
+		m_filterPending = true;
+	}
+}
+
 void idServerScan::ApplyFilter( ) {
 	++revision;
+	m_filterPending = false;
+	m_lastFilterTime = Sys_Milliseconds();
 	lastHoverRow = -2;
 	m_visibleServers.SetNum( 0, false );
 	if ( !listGUI || !listGUI->IsConfigured() || !m_pGUI ) {

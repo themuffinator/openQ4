@@ -83,6 +83,15 @@ renderViewDepthOfField_t ScriptedDepthOfField::Evaluate( const idVec3 &viewOrigi
 	const int t0 = state->GetInt( SCRIPTED_DOF_T0 );
 	const int t1 = state->GetInt( SCRIPTED_DOF_T1 );
 	const float f = t1 > t0 ? ScriptedDof_Ease( static_cast<float>( gameLocal.time - t0 ) / static_cast<float>( t1 - t0 ) ) : 1.0f;
+	if ( f >= 1.0f && state->GetFloat( SCRIPTED_DOF_AMOUNT1 ) <= 0.0f ) {
+		// openQ4: a cleared effect has finished fading out. It stayed active,
+		// and every view of every frame for the rest of the map read a dozen
+		// keys (and found the focus entity by name) to blur nothing. Put it
+		// away; the next Set fades in from nothing, as it would have anyway.
+		ScriptedDof_State()->SetBool( SCRIPTED_DOF_ACTIVE, false );
+		scriptedDofLast.valid = false;
+		return out;
+	}
 
 	const float amount = idMath::ClampFloat( 0.0f, 1.0f,
 		idMath::Lerp( state->GetFloat( SCRIPTED_DOF_AMOUNT0 ), state->GetFloat( SCRIPTED_DOF_AMOUNT1 ), f ) );

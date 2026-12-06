@@ -296,8 +296,7 @@ def validate_dynamic_surface_gate() -> None:
     require_order(
         tri_surf_free,
         (
-            "tri->deformedSurface && tri->primBatchMesh != NULL",
-            "tri->numAllocedIndices > 0",
+            "tri->deformedSurface && tri->indexes != NULL && tri->numAllocedIndices > 0",
             "tri->ambientSurface == NULL || tri->indexes != tri->ambientSurface->indexes",
             "triIndexAllocator.Free( tri->indexes );",
             "tri->indexes = NULL;",
@@ -306,11 +305,12 @@ def validate_dynamic_surface_gate() -> None:
         ),
         "packed dynamic MD5R index ownership cleanup",
     )
+    # Every deformed surface that allocated its own indexes releases them
+    # (packed MD5R meshes and model overlays), so the release is not MD5R-only.
     require(
         tri_surf_source,
-        "#if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )\n"
-        "\t// Dynamic packed MD5R surfaces own their materialized draw-index buffer,",
-        "packed dynamic MD5R cleanup feature guard",
+        "\t// materialized draw indexes, and a wound or decal overlay's (ModelOverlay).",
+        "owned deformed-surface index release covers overlays",
     )
 
 

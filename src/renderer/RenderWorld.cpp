@@ -314,11 +314,41 @@ ResizeInteractionTable
 ===================
 */
 void idRenderWorldLocal::ResizeInteractionTable() {
-	// we overflowed the interaction table, so dump it
-	// we may want to resize this in the future if it turns out to be common
-	common->Printf( "idRenderWorldLocal::ResizeInteractionTable: overflowed interactionTableWidth, dumping\n" );
+	// openQ4: the table is sized once, with 100 spare entity and light slots,
+	// and id dumped it on overflow ("we may want to resize this in the future
+	// if it turns out to be common"). It is common: The Awakening's maps spawn
+	// past the spare slots, and without the table every visible light walked
+	// each entity's interaction list, every view, for the rest of the map.
+	// Grow it by half instead and refill it from the lights' interaction
+	// chains, which hold exactly what the table held (a light awaiting its
+	// frame's end has already left both lightDefs and the table).
+	const int newWidth = Max( entityDefs.Num() + 100, interactionTableWidth + interactionTableWidth / 2 );
+	const int newHeight = Max( lightDefs.Num() + 100, interactionTableHeight + interactionTableHeight / 2 );
+	const size_t newBytes = static_cast<size_t>( newWidth ) * static_cast<size_t>( newHeight ) * sizeof( *interactionTable );
+	static const size_t MAX_INTERACTION_TABLE_BYTES = 256u * 1024u * 1024u;
+	if ( newBytes > MAX_INTERACTION_TABLE_BYTES ) {
+		common->Printf( "idRenderWorldLocal::ResizeInteractionTable: %d x %d would take %zu bytes; dropping the table\n",
+			newWidth, newHeight, newBytes );
+		R_StaticFree( interactionTable );
+		interactionTable = NULL;
+		return;
+	}
+	idInteraction **newTable = static_cast<idInteraction **>( R_ClearedStaticAlloc( newBytes ) );
+	for ( int i = 0; i < lightDefs.Num(); i++ ) {
+		const idRenderLightLocal *ldef = lightDefs[i];
+		if ( ldef == NULL || ldef->interactionTableDetached ) {
+			continue;
+		}
+		for ( idInteraction *inter = ldef->firstInteraction; inter != NULL; inter = inter->lightNext ) {
+			newTable[ ldef->index * newWidth + inter->entityDef->index ] = inter;
+		}
+	}
 	R_StaticFree( interactionTable );
-	interactionTable = NULL;
+	interactionTable = newTable;
+	common->DPrintf( "idRenderWorldLocal::ResizeInteractionTable: grown to %d entities x %d lights (%zu bytes)\n",
+		newWidth, newHeight, newBytes );
+	interactionTableWidth = newWidth;
+	interactionTableHeight = newHeight;
 }
 
 /*

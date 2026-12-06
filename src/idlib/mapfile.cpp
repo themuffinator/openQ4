@@ -1574,9 +1574,10 @@ bool idMapFile::WriteExport( const char *fileName, bool fromBasePath )
 
 				if (kv->GetKey().CmpPrefix("export_") != 0)
 				{
-					char				newName[1024];
+					// keys come from the map file and have no length limit
+					idStr				newName = "export_";
 
-					sprintf(newName, "export_%s", kv->GetKey().c_str());
+					newName += kv->GetKey();
 
 					if (!ent->epairs.GetString(newName, 0))
 					{	// don't overwrite an existing export
@@ -1679,13 +1680,15 @@ bool idMapFile::ParseExport( const char *filename, bool osPath )
 			mapEnt->epairs.SetInt("merged", 1);
 			for ( j = 0; j < ent->epairs.GetNumKeyVals(); j++) 
 			{
-				char				origName[1024];
 				const idKeyValue	*exportKV = ent->epairs.GetKeyVal(j);
 				const idKeyValue	*origKV, *mapKV;
 
 				if (exportKV->GetKey().CmpPrefix("export_") != 0)
 				{
-					sprintf(origName, "export_%s", exportKV->GetKey().c_str());
+					// keys come from the .export file and have no length limit
+					idStr				origName = "export_";
+
+					origName += exportKV->GetKey();
 					origKV = ent->epairs.FindKey(origName);
 					mapKV = mapEnt->epairs.FindKey(exportKV->GetKey().c_str());
 
@@ -1729,6 +1732,7 @@ bool idMapFile::ParseExport( const char *filename, bool osPath )
 			if (!ent->epairs.GetInt("merged"))
 			{
 				entities.RemoveIndex(i);
+				delete ent;
 				numRemoved++;
 				i--;
 			}

@@ -15,7 +15,8 @@ public:
 	// One of the GUIs the coverage bridge draws, whatever the retained gate says.
 	static bool Covers(const char* source);
 	// A covered GUI is worth capturing: until its first attempt, and after one
-	// that loaded the artwork. A mod-owned GUI or a missing catalog never is.
+	// that loaded the artwork. A mod-owned GUI or a missing catalog never is,
+	// and none is for a second after a draw that failed.
 	bool Usable() const;
 	// A level load: drop the last level's artwork catalog and parse the next
 	// one on a worker, then precache the images the HUDs draw.
