@@ -64,6 +64,24 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2; the sky rule is §6.1
   item 5.
 
+## Path Traced burnt wreckage (RT-07), 6 December 2026
+
+- **Burnt wreckage no longer glows white in Path Traced.** Scorched Strogg
+  structures, such as the busted bunkers seen from the start of Air Defense
+  Bunker, rendered as solid white shapes in the experimental Path Traced
+  mode and cast false light onto the scene around them. They now look as
+  they do in raster, and Path Traced at that view is closer to raster's
+  brightness overall. The same fix applies to other stock materials built
+  the same way, such as marine helmets. Hybrid also lands slightly closer to
+  raster at that view.
+- Evidence: at the locked `airdefense1` start view (1280×720, against
+  classic in the same launch) the two bunkers went from `+1.52 EV` to
+  `-0.02` and `+0.20 EV`, and the whole view from `+1.21` to `+0.66`–`+0.84 EV`.
+  The portal sky and the `recomp` cube sky are unchanged, and the reference
+  suite and `r_vkValidation 1` runs show no validation errors. Details in
+  [vulkan-ray-tracing.md](vulkan-ray-tracing.md) §9.2; the rule is §6.1
+  item 3.
+
 ## Smarter, cheaper multiplayer bots, 5 December 2026
 
 - **Bots aim and dodge better.** Rockets and the Dark Matter Gun lead a moving

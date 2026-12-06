@@ -239,6 +239,13 @@ For every surface admitted to the RT material table:
      in-world GUI/video/remote-camera surfaces (`surfaceGuiSpace` /
      `entityGui` / `cinematic`) populate `emissiveTexIdx` and evaluated
      `emissiveColor`.
+   - A stage that writes no colour (`maskcolor`, `GLS_COLORMASK`) is never
+     emissive. It only writes destination alpha for a later
+     `blend GL_DST_ALPHA, GL_ONE` stage, and its `makealpha()` image has white
+     RGB. Ambient stages are ordered before a material's diffuse stage, so it
+     would otherwise pass as an unlit stage on a surface without diffuse.
+     Mode `2` does not carry that destination-alpha glow stage either: the
+     G-buffer has no destination alpha to weight it by.
 4. **Alpha-tested cutouts & translucency:**
    - Materials with `hasAlphaTest` mark their BLAS geometry non-opaque and set
      `alphaTestThreshold` in `rtMaterialRecord_t` (evaluated via bindless
@@ -731,6 +738,62 @@ Path Traced jumped **+27.6%** (`111.0 → 141.6 FPS`).
   portal sky, and on `hub1` a view still faded to black. Running only 300
   tics before the freeze caught the `airdefense1` intro cinematic on some
   launches.
+- **Burnt wrecks glowing white (6 December 2026, RT-07):** at the
+  `airdefense1` start view two busted Strogg bunkers
+  (`landing_bunker_busted_01.lwo` and `_02.lwo`) rendered solid white in
+  Mode `2` only. They are covered in stock `*_to_smolder` vertex blends
+  (`textures/common_walls/wall1_4_to_smolder` and 18 others). Each has a
+  `maskcolor` stage, `makealpha(textures/common_misc/smolder_g_alpha)` with
+  `inverseVertexColor`, which writes the mask for a following
+  `blend GL_DST_ALPHA, GL_ONE` ember glow. openQ4 orders ambient stages
+  before the diffuse stage, so the G-buffer and the RT material table both
+  met the mask stage first. Its blend bits read as opaque and unlit
+  (`GL_ONE, GL_ZERO`, colour writes masked off), and with no diffuse stage
+  seen yet both took its white `makealpha()` image as the surface's emission.
+  The surfaces were in the G-buffer all along (albedo and normals were
+  correct in `r_rtDebug 4` and `5`). In `r_rtDebug 7` they were saturated
+  emitters, and the path tracer also sampled them as light sources:
+  663 of the view's 1079 emissive triangles. A stage that writes no colour
+  is now never emissive, in both classifiers (§6.1 item 3). The start view
+  is locked with the §7.3 protocol (1800 tics frozen, big gun idle), all
+  three modes in one launch, each compared with classic from the same launch:
+
+  | Measure | Before | After |
+  | --- | --- | --- |
+  | Mode `2`, centre bunker region | `+1.52 EV` | `-0.02 EV` |
+  | Mode `2`, right-edge bunker region | `+1.52 EV` | `+0.20 EV` |
+  | Mode `2`, whole frame | `+1.215`, `+1.208 EV` | `+0.838`, `+0.655 EV` |
+  | Mode `1`, whole frame | `+0.146`, `+0.147 EV` | `+0.039 EV` |
+  | Emissive triangles in the RT scene | `1079` | `416` |
+
+  Part of the gun-idle start-view lead recorded above (`+1.2` to `+1.4 EV`)
+  was this light. The rest is Mode `2`'s lift of near-black regions, so the
+  view stays outside Rule 6. The portal sky is unchanged: within each launch,
+  99.95% of the sky band above the horizon matches classic within two levels
+  (99.83% before), and the rest is smoke drawn over the sky. The `recomp`
+  cube-sky view (`1800 100 600 -60 90 0`) reads `+0.276 EV`, with every sky
+  pixel in the top third matching classic exactly. Runs of both views under
+  `r_vkValidation 1`, and the `--full` reference suite, logged no validation
+  errors. An A/B on the same tree (one launch each, Mode `1` / Mode `2`,
+  without and with the fix) moves the `airdefense1` yard from `+0.003` /
+  `+0.024` to `-0.038` / `-0.027 EV`, the `airdefense1` hall from `+0.155` /
+  `-0.169` to `+0.152` / `-0.200 EV`, and `tram1` from `-0.056` / `+0.054` to
+  `-0.054` / `+0.057 EV`. The yard's RT scene held 442 to 508 emissive
+  triangles across these launches, and the suite read it at `-0.045` /
+  `-0.106 EV`. The suite's other Mode `2` single-player readings are
+  `airdefense1` hall `-0.138`, `mcc_landing` hall `+0.278`, `storage2`
+  `+0.393`, `hub1` `-0.070`, `airdefense2` `+0.384` and `tram1` `+0.042 EV`,
+  within `0.04 EV` of the table above. The multiplayer views read `q4dm1`
+  `-0.367`, `q4dm2` `-0.442` and `q4dm4` `-0.392 EV`. Two further launches
+  of the same build read `-0.335` / `-0.298` (`q4dm1`) and `-0.323` /
+  `-0.335 EV` (`q4dm4`), so these views move up to `0.07 EV` between
+  launches. Away from the start view, Mode `1` moves at most `0.05 EV`. The
+  same rule covers stock materials with the same mask pattern, such as
+  marine helmets, the grunt head's alternate glow (`parm6`) and pickup rings
+  (171 stock materials have a `maskcolor` stage). Those were not captured.
+  Classic draws a faint ember glow on surfaces whose vertex colour leaves
+  the smoulder exposed. Mode `2` now leaves that glow out instead of
+  drawing the mask as white.
 - **Converged 64-frame reference vs. 1-spp denoised Mode `2` (RT-04/RT-05):**
   - `game/mcc_landing`: `PSNR = 42.53 dB`, `RMSE = 0.00747`, `0` validation
     errors (up `+3.36 dB` from `39.17 dB` baseline).

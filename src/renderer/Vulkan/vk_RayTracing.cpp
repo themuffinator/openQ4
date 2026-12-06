@@ -1350,7 +1350,12 @@ static void VK_RT_TranslateMaterial( const idMaterial *material, const float *re
 					VK_RT_EvalTexMatrix( st, regs, outMat.uvMatrixS, outMat.uvMatrixT );
 				}
 			}
-			if ( isAdditive || isSurfaceGui || ( isOpaqueUnlit && !hasDiffuseStage ) || st->texture.cinematic != NULL ) {
+			// A `maskcolor` stage writes only destination alpha, and its makealpha()
+			// image has white RGB; ambient stages precede the diffuse stage, so it
+			// would otherwise pass as an unlit emitter (RT-07).
+			const bool writesColor = ( st->drawStateBits & GLS_COLORMASK ) == 0;
+			if ( writesColor
+					&& ( isAdditive || isSurfaceGui || ( isOpaqueUnlit && !hasDiffuseStage ) || st->texture.cinematic != NULL ) ) {
 				const float eLum = 0.2126f * col[ 0 ] + 0.7152f * col[ 1 ] + 0.0722f * col[ 2 ];
 				if ( eLum > 0.02f || isSurfaceGui ) {
 					outMat.texIndices[ 3 ] = VK_RT_RegisterBindlessImage( stageImg, true );

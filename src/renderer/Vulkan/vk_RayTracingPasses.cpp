@@ -1248,8 +1248,13 @@ bool VK_RT_RenderGBuffer( const viewDef_t *viewDef ) {
 					const bool isUnlit = ( srcB == GLS_SRCBLEND_ONE && dstB == GLS_DSTBLEND_ZERO );
 					const bool isGuiMat = ds->space->surfaceGuiSpace
 							|| mat->GetEntityGui() != 0 || mat->GlobalGui() != NULL;
+					// A `maskcolor` stage writes only destination alpha for a later
+					// GL_DST_ALPHA stage. Ambient stages come before the diffuse stage,
+					// so it would pass as an unlit stage, and its makealpha() image has
+					// white RGB: the `_to_smolder` blends glowed white (RT-07).
+					const bool writesColor = ( st->drawStateBits & GLS_COLORMASK ) == 0;
 					// Never force white emissive on dynamic in-world GUIs or view-weapon unlit placeholders
-					if ( !isGuiMat && !hasEmissive
+					if ( !isGuiMat && !hasEmissive && writesColor
 							&& ( isAdd || ( isUnlit && !gotDiff && !ds->space->weaponDepthHack ) ) ) {
 						if ( st->texture.image != NULL && st->texture.image != globalImages->whiteImage ) {
 							emisImg = st->texture.image;
