@@ -568,6 +568,10 @@ void			Sys_ShowSplash( void );
 // until the engine presents its first frame and retires it with
 // Sys_DestroySplash. NULL releases that stacking before the window goes away.
 void			Sys_KeepSplashAboveWindow( void *nativeWindow );
+// Long work before the first frame (idCommon::StartupCheckpoint) calls this:
+// a splash that is still up keeps answering the desktop and, once the work has
+// run for half a second, shows a moving activity bar. No-op without a splash.
+void			Sys_UpdateSplash( void );
 void			Sys_DestroySplash( void );
 
 

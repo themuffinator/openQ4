@@ -659,6 +659,18 @@ draws both eyes on a phone-class graphics chip.
 Enter `vr_status` in the console to see the runtime, headset, session state,
 resolution and refresh rate openQ4 is using. `vr_debug 1` logs session events.
 
+- **The game sits on the splash screen after you turn VR on**: it is preparing
+  shaders, not frozen. With VR on, openQ4 switches an automatic Rendering
+  Backend from Vulkan to OpenGL, and the first OpenGL start builds your
+  graphics driver's shader cache. In **0.15.0** this takes about four minutes
+  with no sign of progress, and closing the game before it finishes means the
+  next start begins again from scratch. Leave it running once; later starts
+  take seconds. **After 0.15.0** it takes about a minute (longer on a busy PC),
+  and a bar moves along the bottom of the splash while it works. To get back to the
+  desktop game in the meantime, change the line to `seta vr_enable "0"` in
+  `openQ4Config.cfg`, in the `baseoq4` folder of your
+  [save folder](input-settings.md#config-files)
+  (`%LOCALAPPDATA%\openQ4` on Windows).
 - **"no runtime is available"**: no OpenXR runtime is installed or active. Set
   one as active in its own settings, for example in SteamVR under
   **Settings → OpenXR**.

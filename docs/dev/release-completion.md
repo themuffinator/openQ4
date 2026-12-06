@@ -12,6 +12,54 @@ does not restore the withdrawn release. See
 protocol 2.42 and render demo v14 do not interoperate with 0.14.1. Its
 player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
 
+## Turning VR on no longer looks like a freeze at launch, 6 December 2026
+
+- **Report (Discord playtest, Steam Frame, 0.15.0):** after VR Mode was
+  turned on, every start sat on the splash over a black window, and kept
+  doing so with SteamVR closed. Cause: `vr_enable 1` makes an automatic
+  `r_renderApi` choose OpenGL instead of Vulkan, and 0.15.0's first OpenGL
+  start cold-compiled the modern GL shader library at all four GLSL tiers
+  and started the renderer twice, inside `R_ARB2_Init`, before any frame.
+  A start killed before it finished never warmed the driver cache, so every
+  retry was cold again. SteamVR played no part: this machine has no OpenXR
+  runtime.
+- **Change:** the shader library already builds only its drawn tier (23
+  November) and the renderer starts once. Now, where the driver offers
+  `GL_KHR_parallel_shader_compile` (or the ARB form), the library gives it one
+  compiler thread for the build (restoring the driver's default afterwards)
+  and waits for each shader and program in short steps, calling the new
+  `idCommon::StartupCheckpoint`. That never draws a frame: it keeps the SDL
+  window pumping where the native input fence allows it and calls
+  `Sys_UpdateSplash`, which pumps the splash's own messages and, after half a
+  second, sweeps an orange activity bar through the splash bitmap's dark
+  bottom frame, rising into its three 45-degree tabs (Win32 GDI and the SDL
+  splash; the shape is measured once in `src/sys/sys_splash_frame.h`). The
+  splash also shows the engine name and version in its bottom-right corner.
+  The library's summary line now reports
+  `background`/`blocking` compile and the longest gap between checkpoints.
+- Evidence (RTX 4060 Laptop, driver 591.74, fresh `__GL_SHADER_DISK_CACHE_PATH`,
+  hidden window, `+set vr_enable 1 +quit`, no OpenXR runtime installed):
+  - official 0.15.0 runtime: 243 s to the menu, renderer started twice; the
+    same with `vr_enable 0` (Vulkan): 9 s;
+  - main before this change: 94 s, 87 s of it in the library
+    (`deferredLightResolve` alone 47 s), one blocking call per program;
+  - this change: 58, 67 and 48 s on a quiet machine; the longest gap between
+    checkpoints fell from 19 s (extension present but no compiler thread
+    set, the driver still linked inside `glLinkProgram`) to 1.9-2.7 s; warm
+    restart 180 ms, then airdefense1 loaded in 4.1 s with no warnings;
+  - visible cold starts captured with `PrintWindow`: the first, straight
+    bar spanned x 0-9 and then 82-209 of the 512-pixel splash 0.6 s apart;
+    the final frame-shaped bar moved from the right edge into the middle tab
+    between shots at 15.0 s and 15.8 s, with `openQ4 0.15.0-dev` drawn in the
+    corner, and that start logged no warnings.
+  - Not claimed: on a loaded machine, cold starts took 158-176 s, and
+    `IsHungAppWindow` still flagged the SDL game window for long stretches
+    while it answered sent messages. The likely cause (not traced) is posted
+    input that SDL's pump leaves queued while the native input fence is held,
+    so Windows can still show the window as Not Responding during a cold
+    start. Linux and macOS splash bars are
+    built but have not been run.
+
 ## 0.15.0 can update itself to 0.16.0 (PKG-06), 5 December 2026
 
 - **The in-game update from 0.15.0 works again.** 0.15.0's updater refuses

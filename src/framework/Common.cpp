@@ -1259,6 +1259,7 @@ public:
 	virtual void				VPrintf( const char *fmt, va_list arg );
 	virtual void				PrintFramePacingSnapshot( const char *reason );
 	virtual void				LoadingCheckpoint( void );
+	virtual void				StartupCheckpoint( void );
 	virtual void				DPrintf( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				Warning( const char *fmt, ... ) id_attribute((format(printf,2,3)));
 	virtual void				DWarning( const char *fmt, ...) id_attribute((format(printf,2,3)));
@@ -1796,6 +1797,23 @@ void idCommonLocal::LoadingCheckpoint( void ) {
 	}
 	// The startup screen is offered first; a level load's screen otherwise.
 	session->PacifierUpdate();
+}
+
+/*
+==================
+idCommonLocal::StartupCheckpoint
+==================
+*/
+void idCommonLocal::StartupCheckpoint( void ) {
+	if ( !Common_OnMainThread() ) {
+		return;
+	}
+#if defined( USE_SDL3 )
+	// A window whose thread reads no messages for five seconds is ghosted as
+	// Not Responding; this only queues SDL's events, it handles none of them.
+	Sys_SDL_KeepWindowResponsive();
+#endif
+	Sys_UpdateSplash();
 }
 
 /*

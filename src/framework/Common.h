@@ -378,6 +378,15 @@ public:
 	// where nothing is half-built that a loading-screen redraw could touch.
 	virtual void				LoadingCheckpoint( void ) = 0;
 
+	// Appended after LoadingCheckpoint for the same reason.
+	// Work that runs before the first frame exists (the renderer building its
+	// shaders, which with a cold driver cache can take minutes) calls this
+	// between items. It never draws a frame, so it is safe in the middle of
+	// renderer setup: it keeps the game window answering the desktop and moves
+	// the splash's activity bar, so a long first start does not read as hung.
+	// Does nothing off the main thread or once the splash is gone.
+	virtual void				StartupCheckpoint( void ) = 0;
+
 	const char* GetLocalizedString(const char* key, int langIndex) { return GetLanguageDict()->GetString(key); }
 	const char* GetLocalizedString(const char* key) { return GetLanguageDict()->GetString(key); }
 

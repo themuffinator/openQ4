@@ -42,6 +42,102 @@ static renderFeatureSet_t rg_modernGLShaderLibraryLastFeatures;
 static bool rg_modernGLShaderLibraryHasInitContext = false;
 static int rg_modernGLShaderLibraryReloadCount = 0;
 
+#ifndef GL_COMPLETION_STATUS_KHR
+#define GL_COMPLETION_STATUS_KHR 0x91B1
+#endif
+#ifndef GL_MAX_SHADER_COMPILER_THREADS_KHR
+#define GL_MAX_SHADER_COMPILER_THREADS_KHR 0x91B0
+#endif
+
+// Startup feedback. With a cold driver cache one program can take most of a
+// minute to link, before the engine has a frame to show. Where the driver
+// offers parallel shader compile it compiles and links on its own threads,
+// so this thread waits for each object in short steps and calls
+// idCommon::StartupCheckpoint, which keeps the splash moving and the window
+// answering the desktop. Without it each call blocks inside the driver and
+// the checkpoint runs only between programs. The longest gap between
+// checkpoints is logged with the library summary.
+static bool rg_modernGLShaderLibraryAsyncCompile = false;
+static bool rg_modernGLShaderLibraryRestoreCompilerThreads = false;
+static GLint rg_modernGLShaderLibraryPreviousCompilerThreads = 0;
+static int rg_modernGLShaderLibraryLastCheckpointMs = 0;
+static int rg_modernGLShaderLibraryMaxCheckpointGapMs = 0;
+
+bool R_CheckExtension( const char *name );
+
+// The driver compiles on a thread of its own only once it is given one:
+// measured on NVIDIA, the extension alone still linked inside glLinkProgram.
+// One thread keeps the programs building one at a time, since compiling the
+// heavy ones together ran NVIDIA's compiler out of memory. The player's
+// driver default comes back afterwards, for the material programs built in
+// play, which wait for their results at once anyway.
+static void R_ModernGLShaderLibrary_BeginBackgroundCompile( void ) {
+	rg_modernGLShaderLibraryAsyncCompile = false;
+	rg_modernGLShaderLibraryRestoreCompilerThreads = false;
+#if !defined( OPENQ4_RENDERER_GLES_MODULE )
+	const bool khr = glMaxShaderCompilerThreadsKHR != NULL && R_CheckExtension( "GL_KHR_parallel_shader_compile" );
+	const bool arb = !khr && glMaxShaderCompilerThreadsARB != NULL && R_CheckExtension( "GL_ARB_parallel_shader_compile" );
+	if ( !khr && !arb ) {
+		return;
+	}
+	GLint previous = 0;
+	glGetIntegerv( GL_MAX_SHADER_COMPILER_THREADS_KHR, &previous );
+	if ( khr ) {
+		glMaxShaderCompilerThreadsKHR( 1 );
+	} else {
+		glMaxShaderCompilerThreadsARB( 1 );
+	}
+	rg_modernGLShaderLibraryPreviousCompilerThreads = previous;
+	rg_modernGLShaderLibraryRestoreCompilerThreads = true;
+	rg_modernGLShaderLibraryAsyncCompile = true;
+#endif
+}
+
+static void R_ModernGLShaderLibrary_EndBackgroundCompile( void ) {
+#if !defined( OPENQ4_RENDERER_GLES_MODULE )
+	if ( rg_modernGLShaderLibraryRestoreCompilerThreads ) {
+		const GLuint previous = static_cast<GLuint>( rg_modernGLShaderLibraryPreviousCompilerThreads );
+		if ( glMaxShaderCompilerThreadsKHR != NULL ) {
+			glMaxShaderCompilerThreadsKHR( previous );
+		} else if ( glMaxShaderCompilerThreadsARB != NULL ) {
+			glMaxShaderCompilerThreadsARB( previous );
+		}
+	}
+#endif
+	rg_modernGLShaderLibraryRestoreCompilerThreads = false;
+	rg_modernGLShaderLibraryAsyncCompile = false;
+}
+
+static void R_ModernGLShaderLibrary_Checkpoint( void ) {
+	const int now = Sys_Milliseconds();
+	if ( rg_modernGLShaderLibraryLastCheckpointMs != 0 ) {
+		rg_modernGLShaderLibraryMaxCheckpointGapMs = Max( rg_modernGLShaderLibraryMaxCheckpointGapMs, now - rg_modernGLShaderLibraryLastCheckpointMs );
+	}
+	rg_modernGLShaderLibraryLastCheckpointMs = now;
+	common->StartupCheckpoint();
+}
+
+// Returns once the driver has finished the object; status queries after it
+// do not block.
+static void R_ModernGLShaderLibrary_WaitForCompletion( GLuint object, bool program ) {
+	if ( !rg_modernGLShaderLibraryAsyncCompile ) {
+		return;
+	}
+	for ( ;; ) {
+		GLint done = GL_TRUE;
+		if ( program ) {
+			glGetProgramiv( object, GL_COMPLETION_STATUS_KHR, &done );
+		} else {
+			glGetShaderiv( object, GL_COMPLETION_STATUS_KHR, &done );
+		}
+		if ( done != GL_FALSE ) {
+			return;
+		}
+		R_ModernGLShaderLibrary_Checkpoint();
+		Sys_Sleep( 5 );
+	}
+}
+
 typedef struct modernGLShaderProgramDescriptor_s {
 	modernGLShaderProgramKind_t	kind;
 	renderPassCategory_t		passCategory;
@@ -2128,6 +2224,7 @@ static GLuint R_ModernGLShaderLibrary_CompileShader( GLenum shaderType, const ch
 	const GLchar *sources[1] = { source };
 	glShaderSource( shader, 1, sources, NULL );
 	glCompileShader( shader );
+	R_ModernGLShaderLibrary_WaitForCompletion( shader, false );
 
 	GLint compiled = GL_FALSE;
 	glGetShaderiv( shader, GL_COMPILE_STATUS, &compiled );
@@ -3202,6 +3299,7 @@ static bool R_ModernGLShaderLibrary_CreateProgram( int glslVersion, modernGLShad
 	glBindAttribLocation( info.program, 8, "attr_TexCoord0" );
 	glBindAttribLocation( info.program, 12, "attr_DrawRecordIndex" );
 	glLinkProgram( info.program );
+	R_ModernGLShaderLibrary_WaitForCompletion( info.program, true );
 
 	GLint linked = GL_FALSE;
 	glGetProgramiv( info.program, GL_LINK_STATUS, &linked );
@@ -3306,11 +3404,17 @@ void R_ModernGLShaderLibrary_Init( const renderBackendCaps_t &caps, const render
 		versions[versionCount - 1],
 		allTiers ? " and every lower tier" : "" );
 	const int libraryStartMs = Sys_Milliseconds();
+	R_ModernGLShaderLibrary_BeginBackgroundCompile();
+	const bool backgroundCompile = rg_modernGLShaderLibraryAsyncCompile;
+	rg_modernGLShaderLibraryLastCheckpointMs = 0;
+	rg_modernGLShaderLibraryMaxCheckpointGapMs = 0;
+	R_ModernGLShaderLibrary_Checkpoint();
 	if ( allTiers ) {
 		rg_modernGLShaderLibraryStats.validatedGLSLVersionCount = versionCount;
 		for ( int i = 0; i < versionCount; ++i ) {
 			for ( int kind = 0; kind < MODERN_GL_SHADER_PROGRAM_KIND_COUNT; ++kind ) {
 				R_ModernGLShaderLibrary_CreateProgram( versions[i], static_cast<modernGLShaderProgramKind_t>( kind ) );
+				R_ModernGLShaderLibrary_Checkpoint();
 			}
 		}
 	} else {
@@ -3319,7 +3423,9 @@ void R_ModernGLShaderLibrary_Init( const renderBackendCaps_t &caps, const render
 			const modernGLShaderProgramKind_t programKind = static_cast<modernGLShaderProgramKind_t>( kind );
 			const int failedBefore = rg_modernGLShaderLibraryStats.failedProgramCount;
 			for ( int i = versionCount - 1; i >= 0; --i ) {
-				if ( !R_ModernGLShaderLibrary_CreateProgram( versions[i], programKind ) ) {
+				const bool created = R_ModernGLShaderLibrary_CreateProgram( versions[i], programKind );
+				R_ModernGLShaderLibrary_Checkpoint();
+				if ( !created ) {
 					continue;
 				}
 				if ( i != versionCount - 1 ) {
@@ -3339,15 +3445,18 @@ void R_ModernGLShaderLibrary_Init( const renderBackendCaps_t &caps, const render
 		rg_modernGLShaderLibraryStats.validatedGLSLVersionCount = linkedVersionCount;
 	}
 	rg_modernGLShaderLibraryStats.compileMilliseconds = Sys_Milliseconds() - libraryStartMs;
+	R_ModernGLShaderLibrary_EndBackgroundCompile();
 	common->Printf(
-		"Modern GL shader library: built %d programs (%s, %d fallbacks, %d failures) in %d ms (slowest %s, %d ms)\n",
+		"Modern GL shader library: built %d programs (%s, %d fallbacks, %d failures) in %d ms (slowest %s, %d ms; %s compile, longest wait between startup checkpoints %d ms)\n",
 		rg_modernGLShaderLibraryStats.programCount,
 		allTiers ? "all tiers" : "drawn tier",
 		rg_modernGLShaderLibraryStats.fallbackProgramCount,
 		rg_modernGLShaderLibraryStats.failedProgramCount,
 		rg_modernGLShaderLibraryStats.compileMilliseconds,
 		rg_modernGLShaderLibraryStats.slowestProgramName[0] ? rg_modernGLShaderLibraryStats.slowestProgramName : "none",
-		rg_modernGLShaderLibraryStats.slowestProgramMilliseconds );
+		rg_modernGLShaderLibraryStats.slowestProgramMilliseconds,
+		backgroundCompile ? "background" : "blocking",
+		rg_modernGLShaderLibraryMaxCheckpointGapMs );
 
 	if ( rg_modernGLShaderLibraryStats.programCount > 0
 		&& rg_modernGLShaderLibraryStats.failedProgramCount == 0

@@ -41,6 +41,7 @@ If you have questions concerning this license or the applicable additional terms
 
 #include "win_local.h"
 #include "../sys_console_theme.h"
+#include "../sys_splash_frame.h"
 #include "rc/AFEditor_resource.h"
 #include "rc/doom_resource.h"
 
@@ -404,6 +405,129 @@ static void SysCon_LayoutChildren(void) {
 	InvalidateRect(s_wcd.hWnd, NULL, TRUE);
 }
 
+// The splash's activity bar (Sys_UpdateSplash): while long work runs before
+// the first frame (a cold driver shader cache can take minutes), a segment
+// sweeps through the bitmap's bottom frame, rising into its three tabs, so the
+// start does not read as hung. It shows only once the work has run for
+// SPLASH_ACTIVITY_DELAY_MSEC. The frame's shape is in sys_splash_frame.h.
+static DWORD s_splashActivityStart = 0;
+static DWORD s_splashActivityLast = 0;
+static const DWORD SPLASH_ACTIVITY_DELAY_MSEC = 500;
+static const DWORD SPLASH_ACTIVITY_PERIOD_MSEC = 1600;
+static const DWORD SPLASH_ACTIVITY_INTERVAL_MSEC = 33;
+
+static bool SplashActivityVisible(DWORD now) {
+	return s_splashActivityStart != 0 && now - s_splashActivityStart >= SPLASH_ACTIVITY_DELAY_MSEC;
+}
+
+// Where WM_PAINT puts the bitmap: centred when the client is larger.
+static void SplashBitmapOrigin(HWND hWnd, const BITMAP &bitmapInfo, int &drawX, int &drawY) {
+	RECT clientRect;
+	GetClientRect(hWnd, &clientRect);
+	const int clientWidth = clientRect.right - clientRect.left;
+	const int clientHeight = clientRect.bottom - clientRect.top;
+	drawX = clientWidth > bitmapInfo.bmWidth ? (clientWidth - bitmapInfo.bmWidth) / 2 : 0;
+	drawY = clientHeight > bitmapInfo.bmHeight ? (clientHeight - bitmapInfo.bmHeight) / 2 : 0;
+}
+
+static void SplashDrawActivity(HWND hWnd, HDC hdc, DWORD now) {
+	if (!s_wcd.hbmLogo) {
+		return;
+	}
+	BITMAP bitmapInfo;
+	if (GetObject(s_wcd.hbmLogo, sizeof(bitmapInfo), &bitmapInfo) != sizeof(bitmapInfo) || bitmapInfo.bmWidth <= 0 || bitmapInfo.bmHeight <= 0) {
+		return;
+	}
+	int drawX;
+	int drawY;
+	SplashBitmapOrigin(hWnd, bitmapInfo, drawX, drawY);
+	const int width = bitmapInfo.bmWidth;
+	const int height = bitmapInfo.bmHeight;
+	auto mapX = [&](float x) { return drawX + static_cast<int>(x * width / SYS_SPLASH_FRAME_REF_WIDTH + 0.5f); };
+	auto mapY = [&](int y) { return drawY + (y * height + SYS_SPLASH_FRAME_REF_HEIGHT / 2) / SYS_SPLASH_FRAME_REF_HEIGHT; };
+
+	// the frame from the bitmap itself is the bar's track: put it back over
+	// the segment's last position, which this draw moves on from
+	const int stripTop = mapY(SYS_SPLASH_FRAME_TAB_TOP);
+	HDC hdcBitmap = CreateCompatibleDC(hdc);
+	if (hdcBitmap) {
+		HGDIOBJ oldBitmap = SelectObject(hdcBitmap, s_wcd.hbmLogo);
+		if (oldBitmap) {
+			BitBlt(hdc, drawX, stripTop, width, drawY + height - stripTop, hdcBitmap, 0, stripTop - drawY, SRCCOPY);
+			SelectObject(hdcBitmap, oldBitmap);
+		}
+		DeleteDC(hdcBitmap);
+	}
+
+	// the loading text's orange, sweeping in at the band's left end and out
+	// at the right, filling the frame (tabs included) where it passes
+	const float phase = static_cast<float>((now - s_splashActivityStart) % SPLASH_ACTIVITY_PERIOD_MSEC) / static_cast<float>(SPLASH_ACTIVITY_PERIOD_MSEC);
+	float sweepLeft;
+	float sweepRight;
+	Sys_SplashFrameSweep(phase, sweepLeft, sweepRight);
+	if (sweepRight <= sweepLeft) {
+		return;
+	}
+	HBRUSH barBrush = CreateSolidBrush(RGB(240, 158, 13));
+	if (!barBrush) {
+		return;
+	}
+	for (int row = SYS_SPLASH_FRAME_TAB_TOP; row < SYS_SPLASH_FRAME_REF_HEIGHT; ++row) {
+		int spans[SYS_SPLASH_FRAME_MAX_SPANS][2];
+		const int spanCount = Sys_SplashFrameRowSpans(row, spans);
+		for (int i = 0; i < spanCount; ++i) {
+			const float left = spans[i][0] > sweepLeft ? static_cast<float>(spans[i][0]) : sweepLeft;
+			const float right = spans[i][1] < sweepRight ? static_cast<float>(spans[i][1]) : sweepRight;
+			if (right <= left) {
+				continue;
+			}
+			RECT bar = { mapX(left), mapY(row), mapX(right), mapY(row + 1) };
+			if (bar.right > bar.left && bar.bottom > bar.top) {
+				FillRect(hdc, &bar, barBrush);
+			}
+		}
+	}
+	DeleteObject(barBrush);
+}
+
+// The name and version in the bottom-right corner, above the activity bar.
+static void SplashDrawLabel(HWND hWnd, HDC hdc) {
+	if (!s_wcd.hbmLogo) {
+		return;
+	}
+	BITMAP bitmapInfo;
+	if (GetObject(s_wcd.hbmLogo, sizeof(bitmapInfo), &bitmapInfo) != sizeof(bitmapInfo) || bitmapInfo.bmWidth <= 0 || bitmapInfo.bmHeight <= 0) {
+		return;
+	}
+	int drawX;
+	int drawY;
+	SplashBitmapOrigin(hWnd, bitmapInfo, drawX, drawY);
+	const int width = bitmapInfo.bmWidth;
+	const int height = bitmapInfo.bmHeight;
+	// the bitmap is drawn 1:1, unscaled by DPI, so the label is sized to it
+	const int fontHeight = (SYS_SPLASH_LABEL_HEIGHT * height + SYS_SPLASH_FRAME_REF_HEIGHT / 2) / SYS_SPLASH_FRAME_REF_HEIGHT;
+	HFONT font = CreateFont(-fontHeight, 0, 0, 0, FW_NORMAL, 0, 0, 0,
+		DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, VARIABLE_PITCH | FF_SWISS, "Segoe UI");
+	HGDIOBJ oldFont = font ? SelectObject(hdc, font) : NULL;
+	const int oldMode = SetBkMode(hdc, TRANSPARENT);
+	const COLORREF oldColor = SetTextColor(hdc, RGB(SYS_SPLASH_LABEL_RGB[0], SYS_SPLASH_LABEL_RGB[1], SYS_SPLASH_LABEL_RGB[2]));
+	RECT label = {
+		drawX,
+		drawY,
+		drawX + (SYS_SPLASH_LABEL_RIGHT * width) / SYS_SPLASH_FRAME_REF_WIDTH,
+		drawY + (SYS_SPLASH_LABEL_BOTTOM * height) / SYS_SPLASH_FRAME_REF_HEIGHT
+	};
+	DrawTextA(hdc, ENGINE_VERSION, -1, &label, DT_RIGHT | DT_BOTTOM | DT_SINGLELINE | DT_NOPREFIX);
+	SetTextColor(hdc, oldColor);
+	SetBkMode(hdc, oldMode);
+	if (oldFont) {
+		SelectObject(hdc, oldFont);
+	}
+	if (font) {
+		DeleteObject(font);
+	}
+}
+
 static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 	switch (uMsg) {
 	case WM_ERASEBKGND:
@@ -420,18 +544,9 @@ static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 				if (hdcBitmap) {
 					HGDIOBJ oldBitmap = SelectObject(hdcBitmap, s_wcd.hbmLogo);
 					if (oldBitmap) {
-						RECT clientRect;
-						GetClientRect(hWnd, &clientRect);
-						const int clientWidth = clientRect.right - clientRect.left;
-						const int clientHeight = clientRect.bottom - clientRect.top;
-						int drawX = 0;
-						int drawY = 0;
-						if (clientWidth > bitmapInfo.bmWidth) {
-							drawX = (clientWidth - bitmapInfo.bmWidth) / 2;
-						}
-						if (clientHeight > bitmapInfo.bmHeight) {
-							drawY = (clientHeight - bitmapInfo.bmHeight) / 2;
-						}
+						int drawX;
+						int drawY;
+						SplashBitmapOrigin(hWnd, bitmapInfo, drawX, drawY);
 						BitBlt(
 							hdc,
 							drawX,
@@ -448,6 +563,11 @@ static LRESULT CALLBACK SplashWndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARA
 					DeleteDC(hdcBitmap);
 				}
 			}
+		}
+		SplashDrawLabel(hWnd, hdc);
+		const DWORD now = GetTickCount();
+		if (SplashActivityVisible(now)) {
+			SplashDrawActivity(hWnd, hdc, now);
 		}
 		EndPaint(hWnd, &ps);
 		return 0;
@@ -551,7 +671,40 @@ void Sys_KeepSplashAboveWindow(void *nativeWindow) {
 	}
 }
 
+void Sys_UpdateSplash(void) {
+	if (!s_wcd.hWndSplash || !IsWindow(s_wcd.hWndSplash)) {
+		return;
+	}
+	const DWORD now = GetTickCount();
+	if (s_splashActivityStart == 0) {
+		s_splashActivityStart = now != 0 ? now : 1;
+	}
+	if (s_splashActivityLast != 0 && now - s_splashActivityLast < SPLASH_ACTIVITY_INTERVAL_MSEC) {
+		return;
+	}
+	s_splashActivityLast = now != 0 ? now : 1;
+	// The splash paints itself again where it was covered or moved, and
+	// messages sent to this thread are answered. The game window's posted
+	// messages stay queued for its own pump (SDL's, behind the native input
+	// fence), so Windows may still flag that window as not responding.
+	MSG msg;
+	while (PeekMessage(&msg, s_wcd.hWndSplash, 0, 0, PM_REMOVE)) {
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+	if (!s_wcd.hWndSplash || !SplashActivityVisible(now)) {
+		return;
+	}
+	HDC hdc = GetDC(s_wcd.hWndSplash);
+	if (hdc) {
+		SplashDrawActivity(s_wcd.hWndSplash, hdc, now);
+		ReleaseDC(s_wcd.hWndSplash, hdc);
+	}
+}
+
 void Sys_DestroySplash(void) {
+	s_splashActivityStart = 0;
+	s_splashActivityLast = 0;
 	if (s_wcd.hWndSplash) {
 		// Windows destroys an owned splash along with its owner.
 		if (IsWindow(s_wcd.hWndSplash)) {
