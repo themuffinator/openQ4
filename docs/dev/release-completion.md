@@ -73,6 +73,22 @@ player-facing notes are [releases/v0.15.0.md](releases/v0.15.0.md).
   field, pov pull-outs and anchored monster close-ups checked on contact
   sheets. Not covered: rigs in single player, and sound in rig recordings
   (the probes ran without an audio device).
+- **HUD in multi-view demos, 7 December.** Following a player already drew
+  their HUD; the "no HUD" seen while filming came from the rig, which hid the
+  whole 2D layer. A rig's stretch through a player's eyes
+  (`idCameraRig::ShowsPlayerView`) now keeps that layer, HUD, plums and damage
+  numbers, while `g_showHud` is on; the film kit's `g_showHud 0` is unchanged.
+  Also fixed: free roam in a multi-view demo drew nothing (a black screen)
+  since the 2 December hardening bounded `idMultiplayerGame::Draw`'s
+  spectator lookup to client slots, which excluded the viewer's own
+  `ENTITYNUM_NONE` slot; a free-flying spectator now views from itself.
+  Evidence: headless `dm1_w4_squad` and `dm5_boss_makron` probes show the
+  status bar, radar, wave, objective markers and Makron boss bar while
+  following, across switching, follow next/prev and seeks back and forward,
+  with no crash; free roam renders with only the spectator strip and match
+  clock; a `pov` rig shows the HUD at `g_showHud 1` and the gun only at 0; a
+  10 s `recordVideo` while following carries the HUD. Not covered: score plums
+  and damage numbers were not caught on a still, and Vulkan.
 
 ## Turning VR on no longer looks like a freeze at launch, 6 December 2026
 

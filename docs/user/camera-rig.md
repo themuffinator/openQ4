@@ -9,9 +9,9 @@ short text file, play it with one command, and record it with
 [`recordVideo`](video-capture.md). Rigs work while watching a
 [multi-view demo](multiview-demos.md) and in single player.
 
-While a rig plays it replaces the view: no HUD, no weapon (unless the shot is
-a player's own first-person view), every body visible, and the sound follows
-the camera. It sets [depth of field](depth-of-field.md) itself, so the subject
+While a rig plays it replaces the view: no HUD, no weapon, every body visible,
+and the sound follows the camera. A shot through a player's own eyes is the
+exception: it keeps their weapon and, unless `g_showHud` is 0, their HUD. It sets [depth of field](depth-of-field.md) itself, so the subject
 stays sharp while the room falls out of focus.
 
 ## Quick start
@@ -71,7 +71,7 @@ key { time 2500 ... }   // milliseconds
 | `local` | Count `yaw` from the target's own facing: 180 is always behind it |
 | `clip` | Keep clear of walls (below) |
 | `noclip` | Turn `clip` off again for later keys |
-| `pov <player>` | That player's own eyes. A stretch between two `pov` keys of the same player is their real first-person view, weapon and all |
+| `pov <player>` | That player's own eyes. A stretch between two `pov` keys of the same player is their real first-person view, weapon and all, with their HUD unless `g_showHud` is 0 |
 
 A `pov` key followed by an `orbit` key pulls out of the player's eyes to the
 orbit; the reverse pushes in. With `pov`, follow the same player with

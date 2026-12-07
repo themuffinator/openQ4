@@ -57,6 +57,9 @@ public:
 				idCameraRig( void );
 
 	bool		IsActive( void ) const { return active; }
+	// True while a playing rig shows a player's own first-person view (a
+	// stretch between `pov` keys of that player), as set by the last Apply.
+	bool		ShowsPlayerView( void ) const { return active && lastPovOnly; }
 	// Replaces a computed player view while a rig plays. True when it did.
 	bool		Apply( renderView_t *view );
 	bool		Load( const char *name );
