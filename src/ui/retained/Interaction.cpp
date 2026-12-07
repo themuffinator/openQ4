@@ -1231,11 +1231,11 @@ bool Interaction::RestoreWidgets(const ValueWidgetSnapshot& snapshot, std::strin
 }
 bool Interaction::Within(const std::string& id, const std::string& root) const {
 	if (root.empty()) return true;
-	for (std::string current = id; !current.empty();) {
-		if (current == root) return true;
-		const auto parent = parents.find(current);
+	for (const std::string* current = &id; !current->empty();) {
+		if (*current == root) return true;
+		const auto parent = parents.find(*current);
 		if (parent == parents.end()) break;
-		current = parent->second;
+		current = &parent->second;
 	}
 	return false;
 }

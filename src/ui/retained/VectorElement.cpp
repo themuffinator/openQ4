@@ -402,9 +402,6 @@ void VectorGeometry::Render(Rml::Element& element, bool inheritOpacity) {
 	}
 	if (localMesh) cachedBounds = {}; // Final clipping belongs to the render manager.
 	else options.pixelBounds = cachedBounds;
-	// Fully transparent geometry adds nothing under any blend: neither
-	// tessellate nor submit it (a HUD keeps many faded nodes at zero).
-	if (opacity <= 0 && !deferred) return;
 	std::array<double,12> signature{options.widthDp,options.heightDp,options.transform.a,options.transform.b,
 		options.transform.c,options.transform.d,options.transform.tx,options.transform.ty,
 		static_cast<double>(cachedBounds.left),static_cast<double>(cachedBounds.top),static_cast<double>(cachedBounds.right),static_cast<double>(cachedBounds.bottom)};
@@ -672,7 +669,8 @@ void VectorElement::RenderImage() {
 }
 void VectorElement::RenderLegacyText() {
 	if (!textHost || !GetContext()) return;
-	if (measurements && text.find('^')!=std::string::npos) ++measurements->liveTextRuns;
+	const bool hasEscape=text.find('^')!=std::string::npos;
+	if (measurements && hasEscape) ++measurements->liveTextRuns;
 	const float unit=1.5f*GetContext()->GetDensityIndependentPixelRatio();
 	const auto size=GetBox().GetSize(Rml::BoxArea::Border);
 	Rml::Array<Rml::Vector2f,4> quad;
@@ -685,14 +683,22 @@ void VectorElement::RenderLegacyText() {
 	// Plain glyph layout depends only on these inputs. Escapes can refer to
 	// live key bindings, so those continue to ask the host every frame.
 	const bool relayout=!textLayoutValid || layoutText!=text || layoutFamily!=css.font_family() ||
-		textLayoutSignature!=layoutSignature || text.find('^')!=std::string::npos;
+		textLayoutSignature!=layoutSignature || hasEscape;
 	bool changed=false;
 	if (relayout) {
 		std::vector<HudPrimitive> items;
 		if (!textHost->LayoutLegacyText(text,css.font_family(),scale,size.x/unit,size.y/unit,align,legacyTextClip,items)) return;
 		changed=items.size()!=textItems.size() || !std::equal(items.begin(),items.end(),textItems.begin(),
 			[](const auto& a,const auto& b) { return a.material==b.material && a.quad==b.quad && a.uv==b.uv && a.colour==b.colour; });
-		textItems=std::move(items); layoutText=text; layoutFamily=css.font_family();
+		if (changed) {
+			textItems.resize(items.size());
+			for (size_t i=0;i<items.size();++i) {
+				auto& dst=textItems[i]; const auto& src=items[i];
+				if (dst.material!=src.material) dst.material.assign(src.material.data(),src.material.size());
+				dst.quad=src.quad; dst.uv=src.uv; dst.colour=src.colour;
+			}
+		}
+		layoutText=text; layoutFamily=css.font_family();
 		textLayoutSignature=layoutSignature; textLayoutValid=true;
 	}
 	std::array<float,12> signature{quad[0].x,quad[0].y,quad[1].x,quad[1].y,quad[3].x,quad[3].y,

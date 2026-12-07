@@ -714,7 +714,7 @@ bool HitTestPath(const VectorPath& path, const VectorOptions& options, VectorPoi
 	geometricOptions.antialias = false; // Partial-coverage pixel quads are not hit targets.
 	if (!TessellatePath(path,geometricOptions,mesh,diagnostic)) return false;
 	hit = false;
-	for (size_t i = 0; i < mesh.indices.size(); i += 3) {
+	for (size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
 		const auto& a = mesh.vertices[mesh.indices[i]]; const auto& b = mesh.vertices[mesh.indices[i+1]]; const auto& c = mesh.vertices[mesh.indices[i+2]];
 		const double ab = Cross({b.x-a.x,b.y-a.y},point-VectorPoint{a.x,a.y});
 		const double bc = Cross({c.x-b.x,c.y-b.y},point-VectorPoint{b.x,b.y});

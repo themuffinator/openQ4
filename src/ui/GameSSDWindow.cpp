@@ -446,7 +446,9 @@ void SSDCrossHair::InitCrosshairs() {
 }
 
 void SSDCrossHair::Draw(idDeviceContext *dc, const idVec2& cursor) {
-
+	if ( dc == NULL || currentCrosshair < 0 || currentCrosshair >= CROSSHAIR_COUNT || crosshairMaterial[currentCrosshair] == NULL ) {
+		return;
+	}
 	float x,y;
 	x = cursor.x-(crosshairWidth/2);
 	y = cursor.y-(crosshairHeight/2);
@@ -561,9 +563,11 @@ void SSDEntity::SetGame(idGameSSDWindow* _game) {
 }
 
 void SSDEntity::SetMaterial(const char* name) {
-	materialName = name;
-	material = declManager->FindMaterial( name );
-	material->SetSort( SS_GUI );
+	materialName = ( name != NULL ) ? name : "";
+	material = declManager->FindMaterial( materialName.c_str() );
+	if ( material != NULL ) {
+		material->SetSort( SS_GUI );
+	}
 }
 
 void SSDEntity::SetPosition(const idVec3& _position) {
@@ -626,7 +630,9 @@ bool SSDEntity::HitTest(const idVec2& pt) {
 }
 
 void SSDEntity::Draw(idDeviceContext *dc) {
-
+	if ( dc == NULL ) {
+		return;
+	}
 
 	idVec2 persize;
 	float x,y;
@@ -643,7 +649,9 @@ void SSDEntity::Draw(idDeviceContext *dc) {
 
 	x = screenBounds[0].x;
 	y = screenBounds[1].y;
-	dc->DrawMaterialRotated(x, y, persize.x, persize.y, material, matColor, 1.0f, 1.0f, DEG2RAD(rotation));
+	if ( material != NULL ) {
+		dc->DrawMaterialRotated(x, y, persize.x, persize.y, material, matColor, 1.0f, 1.0f, DEG2RAD(rotation));
+	}
 
 	if(text.Length() > 0) {
 		idRectangle rect( x, y, VIRTUAL_WIDTH, VIRTUAL_HEIGHT );
@@ -676,8 +684,9 @@ idVec3 SSDEntity::WorldToScreen(const idVec3& worldPos) {
 
 	//Camera To Screen Coordinates
 	idVec3 screenPos;
-	screenPos.x = d*cameraPos.x/cameraPos.z + (0.5f*V_WIDTH-0.5f);
-	screenPos.y = -d*cameraPos.y/cameraPos.z + (0.5f*V_HEIGHT-0.5f);
+	const float denom = ( idMath::Fabs( cameraPos.z ) > 1e-4f ) ? cameraPos.z : ( cameraPos.z < 0.0f ? -1e-4f : 1e-4f );
+	screenPos.x = d*cameraPos.x/denom + (0.5f*V_WIDTH-0.5f);
+	screenPos.y = -d*cameraPos.y/denom + (0.5f*V_HEIGHT-0.5f);
 	screenPos.z = cameraPos.z;
 
 	return screenPos;
@@ -1052,23 +1061,29 @@ void SSDExplosion::EntityUpdate() {
 	
 	SSDEntity::EntityUpdate();
 
-	//Always set my position to my buddies position except change z to be on top
-	if(followBuddy) {
-		position = buddy->position;
-		position.z -= 50;
-	} else {
-		//Only mess with the z if we are not following
-		position.z = buddy->position.z - 50;
+	if ( buddy != NULL ) {
+		//Always set my position to my buddies position except change z to be on top
+		if(followBuddy) {
+			position = buddy->position;
+			position.z -= 50;
+		} else {
+			//Only mess with the z if we are not following
+			position.z = buddy->position.z - 50;
+		}
 	}
 
 	//Scale the image based on the time
-	size = finalSize*((float)(currentTime-beginTime)/(float)length);
+	if ( length > 0 ) {
+		size = finalSize*((float)(currentTime-beginTime)/(float)length);
+	} else {
+		size = finalSize;
+	}
 
 	//Destroy myself after the explosion is done
 	if(currentTime > endTime) {
 		destroyed = true;
 		
-		if(killBuddy) {
+		if(killBuddy && buddy != NULL) {
 			//Destroy the exploding object
 			buddy->destroyed = true;
 		}
@@ -1868,7 +1883,11 @@ bool idGameSSDWindow::ParseInternalVar(const char *_name, idParser *src) {
 	}
 	
 	if(idStr::Icmp(_name, "levelcount") == 0) {
-		levelCount = src->ParseInt();
+		levelCount = idMath::ClampInt( 0, GAME_SSD_MAX_SAVE_LEVELS, src->ParseInt() );
+		levelData.Clear();
+		asteroidData.Clear();
+		astronautData.Clear();
+		powerupData.Clear();
 		for(int i = 0; i < levelCount; i++) {
 			SSDLevelData_t newLevel;
 			memset(&newLevel, 0, sizeof(SSDLevelData_t));
@@ -1891,7 +1910,8 @@ bool idGameSSDWindow::ParseInternalVar(const char *_name, idParser *src) {
 		return true;
 	}
 	if(idStr::Icmp(_name, "weaponCount") == 0) {
-		weaponCount = src->ParseInt();
+		weaponCount = idMath::ClampInt( 0, GAME_SSD_MAX_SAVE_WEAPONS, src->ParseInt() );
+		weaponData.Clear();
 		for(int i = 0; i < weaponCount; i++) {
 			SSDWeaponData_t newWeapon;
 			memset(&newWeapon, 0, sizeof(SSDWeaponData_t));
@@ -1954,7 +1974,9 @@ bool idGameSSDWindow::ParseInternalVar(const char *_name, idParser *src) {
 }
 
 void idGameSSDWindow::ParseLevelData(int level, const idStr& levelDataString) {
-
+	if ( level < 0 || level >= levelData.Num() ) {
+		return;
+	}
 	idParser parser;
 	idToken token;
 	parser.LoadMemory(levelDataString.c_str(), levelDataString.Length(), "LevelData");
@@ -1965,7 +1987,9 @@ void idGameSSDWindow::ParseLevelData(int level, const idStr& levelDataString) {
 }
 
 void idGameSSDWindow::ParseAsteroidData(int level, const idStr& asteroidDataString) {
-
+	if ( level < 0 || level >= asteroidData.Num() ) {
+		return;
+	}
 	idParser parser;
 	idToken token;
 	parser.LoadMemory(asteroidDataString.c_str(), asteroidDataString.Length(), "AsteroidData");
@@ -1988,7 +2012,9 @@ void idGameSSDWindow::ParseAsteroidData(int level, const idStr& asteroidDataStri
 }
 
 void idGameSSDWindow::ParsePowerupData(int level, const idStr& powerupDataString) {
-	
+	if ( level < 0 || level >= powerupData.Num() ) {
+		return;
+	}
 	idParser parser;
 	idToken token;
 	parser.LoadMemory(powerupDataString.c_str(), powerupDataString.Length(), "PowerupData");
@@ -2005,7 +2031,9 @@ void idGameSSDWindow::ParsePowerupData(int level, const idStr& powerupDataString
 }
 
 void idGameSSDWindow::ParseWeaponData(int weapon, const idStr& weaponDataString) {
-
+	if ( weapon < 0 || weapon >= weaponData.Num() ) {
+		return;
+	}
 	idParser parser;
 	idToken token;
 	parser.LoadMemory(weaponDataString.c_str(), weaponDataString.Length(), "WeaponData");
@@ -2016,7 +2044,9 @@ void idGameSSDWindow::ParseWeaponData(int weapon, const idStr& weaponDataString)
 }
 
 void idGameSSDWindow::ParseAstronautData(int level, const idStr& astronautDataString) {
-	
+	if ( level < 0 || level >= astronautData.Num() ) {
+		return;
+	}
 	idParser parser;
 	idToken token;
 	parser.LoadMemory(astronautDataString.c_str(), astronautDataString.Length(), "AstronautData");
@@ -2337,7 +2367,9 @@ void idGameSSDWindow::ZOrderEntities() {
 }
 
 void idGameSSDWindow::SpawnAsteroid() {
-
+	if ( gameStats.currentLevel < 0 || gameStats.currentLevel >= levelData.Num() || gameStats.currentLevel >= asteroidData.Num() ) {
+		return;
+	}
 	int currentTime = ssdTime;
 
 	if(currentTime < gameStats.levelStats.nextAsteroidSpawnTime) {
@@ -2349,23 +2381,27 @@ void idGameSSDWindow::SpawnAsteroid() {
 	idVec3 startPosition;
 
 	float spawnBuffer = levelData[gameStats.currentLevel].spawnBuffer*2.0f;
-	startPosition.x = random.RandomInt(V_WIDTH+spawnBuffer)-((V_WIDTH/2.0f)+spawnBuffer);
-	startPosition.y = random.RandomInt(V_HEIGHT+spawnBuffer)-((V_HEIGHT/2.0f)+spawnBuffer);
+	startPosition.x = random.RandomInt(Max(1.0f, V_WIDTH+spawnBuffer))-((V_WIDTH/2.0f)+spawnBuffer);
+	startPosition.y = random.RandomInt(Max(1.0f, V_HEIGHT+spawnBuffer))-((V_HEIGHT/2.0f)+spawnBuffer);
 	startPosition.z = ENTITY_START_DIST;
 
-	float speed = random.RandomInt(asteroidData[gameStats.currentLevel].speedMax - asteroidData[gameStats.currentLevel].speedMin) + asteroidData[gameStats.currentLevel].speedMin;
-	float size = random.RandomInt(asteroidData[gameStats.currentLevel].sizeMax - asteroidData[gameStats.currentLevel].sizeMin) + asteroidData[gameStats.currentLevel].sizeMin;
-	float rotate = (random.RandomFloat() * (asteroidData[gameStats.currentLevel].rotateMax - asteroidData[gameStats.currentLevel].rotateMin)) + asteroidData[gameStats.currentLevel].rotateMin;
+	const SSDAsteroidData_t &ast = asteroidData[gameStats.currentLevel];
+	float speed = random.RandomInt(Max(1.0f, ast.speedMax - ast.speedMin)) + ast.speedMin;
+	float size = random.RandomInt(Max(1.0f, ast.sizeMax - ast.sizeMin)) + ast.sizeMin;
+	float rotate = (random.RandomFloat() * (ast.rotateMax - ast.rotateMin)) + ast.rotateMin;
 	
-	SSDAsteroid* asteroid = SSDAsteroid::GetNewAsteroid(this, startPosition, idVec2(size, size), speed, rotate, asteroidData[gameStats.currentLevel].asteroidHealth);
+	SSDAsteroid* asteroid = SSDAsteroid::GetNewAsteroid(this, startPosition, idVec2(size, size), speed, rotate, ast.asteroidHealth);
 	if ( asteroid != NULL ) {
 		entities.Append(asteroid);
 	}
 	
-	gameStats.levelStats.nextAsteroidSpawnTime = currentTime + random.RandomInt(asteroidData[gameStats.currentLevel].spawnMax - asteroidData[gameStats.currentLevel].spawnMin) + asteroidData[gameStats.currentLevel].spawnMin;
+	gameStats.levelStats.nextAsteroidSpawnTime = currentTime + random.RandomInt(Max(1, ast.spawnMax - ast.spawnMin)) + ast.spawnMin;
 }
 
 void idGameSSDWindow::FireWeapon(int key) {
+	if ( gui == NULL || gameStats.currentWeapon < 0 || gameStats.currentWeapon >= weaponData.Num() ) {
+		return;
+	}
 
 	idVec2 cursorWorld = GetCursorWorld();
 	idVec2 cursor;
@@ -2396,8 +2432,6 @@ void idGameSSDWindow::FireWeapon(int key) {
 				HitAsteroid(static_cast<SSDAsteroid*>(gameStats.levelStats.targetEnt), key);
 			} else if(gameStats.levelStats.targetEnt->type == SSD_ENTITY_ASTRONAUT) {
 				HitAstronaut(static_cast<SSDAstronaut*>(gameStats.levelStats.targetEnt), key);
-			} else if(gameStats.levelStats.targetEnt->type == SSD_ENTITY_ASTRONAUT) {
-
 			}
 		} else {
 			////Aim the projectile at the cursor position all the way to the far clipping
@@ -2439,8 +2473,9 @@ SSDEntity* idGameSSDWindow::EntityHitTest(const idVec2& pt) {
 }
 
 void idGameSSDWindow::HitAsteroid(SSDAsteroid* asteroid, int key) {
-
-	
+	if ( asteroid == NULL || gameStats.currentWeapon < 0 || gameStats.currentWeapon >= weaponData.Num() ) {
+		return;
+	}
 
 	asteroid->health -= weaponData[gameStats.currentWeapon].damage;
 
@@ -2453,7 +2488,9 @@ void idGameSSDWindow::HitAsteroid(SSDAsteroid* asteroid, int key) {
 		}
 		PlaySound("arcade_explode");
 
-		AddScore(asteroid, asteroidData[gameStats.currentLevel].asteroidPoints);
+		if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < asteroidData.Num() ) {
+			AddScore(asteroid, asteroidData[gameStats.currentLevel].asteroidPoints);
+		}
 
 		//Don't let the player hit it anymore because 
 		asteroid->noHit = true;
@@ -2473,11 +2510,15 @@ void idGameSSDWindow::HitAsteroid(SSDAsteroid* asteroid, int key) {
 }
 
 void idGameSSDWindow::AsteroidStruckPlayer(SSDAsteroid* asteroid) {
-
+	if ( asteroid == NULL ) {
+		return;
+	}
 	asteroid->noPlayerDamage = true;
 	asteroid->noHit = true;
 	
-	AddDamage(asteroidData[gameStats.currentLevel].asteroidDamage);
+	if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < asteroidData.Num() ) {
+		AddDamage(asteroidData[gameStats.currentLevel].asteroidDamage);
+	}
 
 	SSDExplosion* explosion = SSDExplosion::GetNewExplosion(this, asteroid->position, asteroid->size*2, 300, SSDExplosion::EXPLOSION_NORMAL, asteroid);
 	if ( explosion != NULL ) {
@@ -2536,7 +2577,9 @@ void idGameSSDWindow::OnNuke() {
 				entities.Append(explosion);
 			}
 
-			AddScore(entities[i], asteroidData[gameStats.currentLevel].asteroidPoints);
+			if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < asteroidData.Num() ) {
+				AddScore(entities[i], asteroidData[gameStats.currentLevel].asteroidPoints);
+			}
 
 			//Don't let the player hit it anymore because 
 			entities[i]->noHit = true;
@@ -2612,7 +2655,9 @@ void idGameSSDWindow::RefreshGuiData() {
 	gui->SetStateString( "player_health", va("%i", gameStats.health ) );
 	gui->SetStateString( "player_score", va("%i", gameStats.score ) );
 	gui->SetStateString( "player_prebonusscore", va("%i", gameStats.prebonusscore ) );
-	gui->SetStateString( "level_complete", va("%i/%i", gameStats.levelStats.savedAstronauts, levelData[gameStats.currentLevel].needToWin ));
+	const int needToWin = ( gameStats.currentLevel >= 0 && gameStats.currentLevel < levelData.Num() )
+		? levelData[gameStats.currentLevel].needToWin : 0;
+	gui->SetStateString( "level_complete", va("%i/%i", gameStats.levelStats.savedAstronauts, needToWin ));
 
 
 	if(superBlasterTimeout) {
@@ -2633,7 +2678,9 @@ idVec2 idGameSSDWindow::GetCursorWorld() {
 }
 
 void idGameSSDWindow::SpawnAstronaut() {
-	
+	if ( gameStats.currentLevel < 0 || gameStats.currentLevel >= astronautData.Num() ) {
+		return;
+	}
 	int currentTime = ssdTime;
 
 	if(currentTime < gameStats.levelStats.nextAstronautSpawnTime) {
@@ -2648,19 +2695,22 @@ void idGameSSDWindow::SpawnAstronaut() {
 	startPosition.y = random.RandomInt(V_HEIGHT)-(V_HEIGHT/2.0f);
 	startPosition.z = ENTITY_START_DIST;
 
-	float speed = random.RandomInt(astronautData[gameStats.currentLevel].speedMax - astronautData[gameStats.currentLevel].speedMin) + astronautData[gameStats.currentLevel].speedMin;
-	float rotate = (random.RandomFloat() * (astronautData[gameStats.currentLevel].rotateMax - astronautData[gameStats.currentLevel].rotateMin)) + astronautData[gameStats.currentLevel].rotateMin;
+	const SSDAstronautData_t &astro = astronautData[gameStats.currentLevel];
+	float speed = random.RandomInt(Max(1.0f, astro.speedMax - astro.speedMin)) + astro.speedMin;
+	float rotate = (random.RandomFloat() * (astro.rotateMax - astro.rotateMin)) + astro.rotateMin;
 
-	SSDAstronaut* astronaut = SSDAstronaut::GetNewAstronaut(this, startPosition, speed, rotate, astronautData[gameStats.currentLevel].health);
+	SSDAstronaut* astronaut = SSDAstronaut::GetNewAstronaut(this, startPosition, speed, rotate, astro.health);
 	if ( astronaut != NULL ) {
 		entities.Append(astronaut);
 	}
 
-	gameStats.levelStats.nextAstronautSpawnTime = currentTime + random.RandomInt(astronautData[gameStats.currentLevel].spawnMax - astronautData[gameStats.currentLevel].spawnMin) + astronautData[gameStats.currentLevel].spawnMin;
+	gameStats.levelStats.nextAstronautSpawnTime = currentTime + random.RandomInt(Max(1, astro.spawnMax - astro.spawnMin)) + astro.spawnMin;
 }
 
 void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
-
+	if ( astronaut == NULL || gameStats.currentWeapon < 0 || gameStats.currentWeapon >= weaponData.Num() ) {
+		return;
+	}
 
 	if(key == K_MOUSE1) {
 		astronaut->health -= weaponData[gameStats.currentWeapon].damage;
@@ -2677,7 +2727,9 @@ void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
 			PlaySound("arcade_explode");
 
 			//Add the penalty for killing the astronaut
-			AddScore(astronaut, astronautData[gameStats.currentLevel].penalty);
+			if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < astronautData.Num() ) {
+				AddScore(astronaut, astronautData[gameStats.currentLevel].penalty);
+			}
 
 			//Don't let the player hit it anymore
 			astronaut->noHit = true;
@@ -2692,7 +2744,9 @@ void idGameSSDWindow::HitAstronaut(SSDAstronaut* astronaut, int key) {
 }
 
 void idGameSSDWindow::AstronautStruckPlayer(SSDAstronaut* astronaut) {
-
+	if ( astronaut == NULL ) {
+		return;
+	}
 	gameStats.levelStats.savedAstronauts++;
 
 	astronaut->noPlayerDamage = true;
@@ -2706,16 +2760,21 @@ void idGameSSDWindow::AstronautStruckPlayer(SSDAstronaut* astronaut) {
 	PlaySound("arcade_capture");
 
 	//Give the player points for saving the astronaut
-	AddScore(astronaut, astronautData[gameStats.currentLevel].points);
+	if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < astronautData.Num() ) {
+		AddScore(astronaut, astronautData[gameStats.currentLevel].points);
+	}
 
-	if(gameStats.levelStats.savedAstronauts >= levelData[gameStats.currentLevel].needToWin) {
+	if ( gameStats.currentLevel >= 0 && gameStats.currentLevel < levelData.Num() &&
+		 gameStats.levelStats.savedAstronauts >= levelData[gameStats.currentLevel].needToWin ) {
 		LevelComplete();
 	}
 
 }
 
 void idGameSSDWindow::SpawnPowerup() {
-
+	if ( gameStats.currentLevel < 0 || gameStats.currentLevel >= powerupData.Num() ) {
+		return;
+	}
 	int currentTime = ssdTime;
 
 	if(currentTime < gameStats.levelStats.nextPowerupSpawnTime) {
@@ -2723,22 +2782,25 @@ void idGameSSDWindow::SpawnPowerup() {
 		return;
 	}
 
-	float speed = random.RandomInt(powerupData[gameStats.currentLevel].speedMax - powerupData[gameStats.currentLevel].speedMin) + powerupData[gameStats.currentLevel].speedMin;
-	float rotate = (random.RandomFloat() * (powerupData[gameStats.currentLevel].rotateMax - powerupData[gameStats.currentLevel].rotateMin)) + powerupData[gameStats.currentLevel].rotateMin;
+	const SSDPowerupData_t &pu = powerupData[gameStats.currentLevel];
+	float speed = random.RandomInt(Max(1.0f, pu.speedMax - pu.speedMin)) + pu.speedMin;
+	float rotate = (random.RandomFloat() * (pu.rotateMax - pu.rotateMin)) + pu.rotateMin;
 
 	SSDPowerup* powerup = SSDPowerup::GetNewPowerup(this, speed, rotate);
 	if ( powerup != NULL ) {
 		entities.Append(powerup);
 	}
 
-	gameStats.levelStats.nextPowerupSpawnTime = currentTime + random.RandomInt(powerupData[gameStats.currentLevel].spawnMax - powerupData[gameStats.currentLevel].spawnMin) + powerupData[gameStats.currentLevel].spawnMin;
+	gameStats.levelStats.nextPowerupSpawnTime = currentTime + random.RandomInt(Max(1, pu.spawnMax - pu.spawnMin)) + pu.spawnMin;
 
 }
 
 void idGameSSDWindow::StartSuperBlaster() {
 	
 	gui->HandleNamedEvent("startSuperBlaster");
-	gameStats.currentWeapon = 1;
+	if ( weaponData.Num() > 1 ) {
+		gameStats.currentWeapon = 1;
+	}
 	superBlasterTimeout = ssdTime + 10000;
 
 }
@@ -2777,7 +2839,9 @@ SSDEntity* idGameSSDWindow::GetSpecificEntity(int type, int id) {
 #define MAX_SOUND_CHANNEL 8
 
 void idGameSSDWindow::PlaySound(const char* sound) {
-
+	if ( session == NULL || session->sw == NULL || sound == NULL ) {
+		return;
+	}
 	session->sw->PlayShaderDirectly(sound, currentSound);
 
 	currentSound++;

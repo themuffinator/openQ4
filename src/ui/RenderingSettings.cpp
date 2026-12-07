@@ -22,7 +22,7 @@ bool AtMainMenu() { return session && !sessLocal.IsMapSpawned() && !session->IsL
 // A single-player game the restart can save and load again around the reload.
 bool CanCarryGame() { return session && sessLocal.CanSaveForRendererRestart(); }
 bool SameCatalog(const renderDeviceCatalog_t& a,const renderDeviceCatalog_t& b) {
-	if (a.count!=b.count) return false;
+	if (a.count!=b.count || a.count>RENDER_DEVICE_LIMIT) return false;
 	for (unsigned i=0; i<a.count; ++i)
 		if (strcmp(a.devices[i].id,b.devices[i].id) || strcmp(a.devices[i].name,b.devices[i].name) ||
 			a.devices[i].usable!=b.devices[i].usable || a.devices[i].preferred!=b.devices[i].preferred) return false;
@@ -50,18 +50,21 @@ void RenderingSettings::Capture() {
 	// loads the Vulkan module across every GPU each time. Select checks a
 	// fresh probe before it applies a choice.
 	available=R_RendererModule_RecentRenderingDevices(catalog);
+	if (catalog.count>RENDER_DEVICE_LIMIT) catalog.count=RENDER_DEVICE_LIMIT;
 	captured=true;
 	if (catalogSerial!=(std::numeric_limits<std::uint64_t>::max)()) token=++catalogSerial;
 	else { token=0; available=false; }
 }
 bool RenderingSettings::Pending(const StateValues& draft) {
 	const auto api=draft.find("r_renderApi"), device=draft.find("r_renderDevice");
-	return api==draft.end() || device==draft.end() ||
-		R_RendererModule_RenderSelectionPending(std::get<std::string>(api->second).c_str(),std::get<std::string>(device->second).c_str());
+	const auto* apiValue=api==draft.end()?nullptr:std::get_if<std::string>(&api->second);
+	const auto* deviceValue=device==draft.end()?nullptr:std::get_if<std::string>(&device->second);
+	return !apiValue || !deviceValue ||
+		R_RendererModule_RenderSelectionPending(apiValue->c_str(),deviceValue->c_str());
 }
 void RenderingSettings::Read(const StateValues& draft,bool clean,StateValues& values) {
 	Capture();
-	const bool overrideDevice=cvarSystem->GetCVarInteger("r_vkDevice")>=0;
+	const bool overrideDevice=cvarSystem && cvarSystem->GetCVarInteger("r_vkDevice")>=0;
 	bool vulkan=false;
 	int selected=-1;
 	const auto device=draft.find("r_renderDevice");
@@ -78,7 +81,7 @@ void RenderingSettings::Read(const StateValues& draft,bool clean,StateValues& va
 	}
 	const bool pending=Pending(draft);
 	const auto* config=renderSystem?&renderSystem->GetGLConfig():nullptr;
-	std::string active=cvarSystem->GetCVarString("r_actualRenderApi");
+	std::string active=cvarSystem?cvarSystem->GetCVarString("r_actualRenderApi"):"";
 	if(config && config->renderer_string) active+=" / "+std::string(config->renderer_string);
 	const auto apiIt=draft.find("r_renderApi");
 	const auto* apiValue=apiIt==draft.end()?nullptr:std::get_if<std::string>(&apiIt->second);
@@ -108,7 +111,7 @@ void RenderingSettings::Read(const StateValues& draft,bool clean,StateValues& va
 bool RenderingSettings::Select(double index,const std::string& seen,StateValues& patch,std::string& error) {
 	Capture();
 	if (!token || seen!=std::to_string(token)) return Fail(error,"The GPU list changed; choose again");
-	if(cvarSystem->GetCVarInteger("r_vkDevice")>=0) return Fail(error,"A diagnostic GPU override is active");
+	if(cvarSystem && cvarSystem->GetCVarInteger("r_vkDevice")>=0) return Fail(error,"A diagnostic GPU override is active");
 	if (!std::isfinite(index) || std::floor(index)!=index || index < -1 || index>=catalog.count)
 		return Fail(error,"Invalid rendering-device choice");
 	if(index==-1) {
@@ -117,17 +120,18 @@ bool RenderingSettings::Select(double index,const std::string& seen,StateValues&
 		error.clear(); return true;
 	}
 	renderDeviceCatalog_t fresh{};
-	if (!R_RendererModule_QueryRenderingDevices(fresh) || !SameCatalog(catalog,fresh)) {
+	if (!R_RendererModule_QueryRenderingDevices(fresh) || fresh.count>RENDER_DEVICE_LIMIT || !SameCatalog(catalog,fresh)) {
 		Reset(); return Fail(error,"The GPU list changed; choose again");
 	}
-	if(index>=0 && !fresh.devices[static_cast<unsigned>(index)].usable) return Fail(error,"This GPU cannot run the Vulkan renderer");
-	patch["r_renderDevice"]=std::string(fresh.devices[static_cast<unsigned>(index)].id);
+	const unsigned deviceIndex = static_cast<unsigned>(index);
+	if(deviceIndex>=fresh.count || !fresh.devices[deviceIndex].usable) return Fail(error,"This GPU cannot run the Vulkan renderer");
+	patch["r_renderDevice"]=std::string(fresh.devices[deviceIndex].id);
 	patch["r_renderApi"]=std::string("vulkan");
 	error.clear(); return true;
 }
 bool RenderingSettings::Backend(const std::string& api,StateValues& patch,std::string& error) {
 	Capture(); bool vulkan=false;
-	for(unsigned i=0; i<catalog.count; ++i) vulkan|=available && catalog.devices[i].usable;
+	for(unsigned i=0; i<catalog.count && i<RENDER_DEVICE_LIMIT; ++i) vulkan|=available && catalog.devices[i].usable;
 	if(api!="best" && !(api=="gl" && Desktop()) && !(api=="gles" && !Desktop()) && !(api=="vulkan" && vulkan))
 		return Fail(error,"Rendering backend is unavailable");
 	patch["r_renderApi"]=api;
@@ -142,7 +146,7 @@ bool RenderingSettings::Restart(std::string& error) {
 	if(!menu && !sessLocal.SaveForRendererRestart()) return Fail(error,"The game could not be saved before restarting the renderer");
 	if(!Common_WriteSettingsConfiguration(false,error)) return false;
 	R_RendererModule_UseSavedSelectionOnReload();
-	if(menu) cmdSystem->BufferCommandText(CMD_EXEC_APPEND,"reloadEngine menu\n");
+	if(menu) { if(cmdSystem) cmdSystem->BufferCommandText(CMD_EXEC_APPEND,"reloadEngine menu\n"); }
 	else sessLocal.QueueRendererRestart();
 	error.clear(); return true;
 }

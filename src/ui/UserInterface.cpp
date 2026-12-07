@@ -940,6 +940,9 @@ void idUserInterfaceManagerLocal::Touch( const char *name ) {
 }
 
 void idUserInterfaceManagerLocal::WritePrecacheCommands( idFile *f ) {
+	if ( f == NULL ) {
+		return;
+	}
 
 	int c = guis.Num();
 	for( int i = 0; i < c; i++ ) {
@@ -1180,6 +1183,9 @@ void idUserInterfaceManagerLocal::ListGuis() const {
 }
 
 bool idUserInterfaceManagerLocal::CheckGui( const char *qpath ) const {
+	if ( qpath == NULL || qpath[ 0 ] == '\0' ) {
+		return false;
+	}
 	idFile *file = fileSystem->OpenFileRead( qpath );
 	if ( file ) {
 		fileSystem->CloseFile( file );
@@ -1417,6 +1423,11 @@ bool idUserInterfaceLocal::InitFromFile( const char *qpath, bool rebuild, bool c
 	}
 
 	loading = true;
+	struct LoadingGuard {
+		bool &flag;
+		explicit LoadingGuard( bool &f ) : flag( f ) {}
+		~LoadingGuard() { flag = false; }
+	} loadingGuard( loading );
 	levelLoadCache.reset( new LegacyLevelLoadCache );
 	idDeclReferenceObserver mediaObserver( levelLoadCache.get(), LegacyLevelLoadCache::Referenced );
 
@@ -1568,6 +1579,9 @@ bool idUserInterfaceLocal::KeepForLevelLoad() {
 }
 
 const char *idUserInterfaceLocal::HandleEvent( const sysEvent_t *event, int _time, bool *updateVisuals ) {
+	if ( event == NULL ) {
+		return "";
+	}
 	evaluatedHudValid = false;
 
 	time = _time;
@@ -1596,6 +1610,9 @@ const char *idUserInterfaceLocal::HandleEvent( const sysEvent_t *event, int _tim
 }
 
 void idUserInterfaceLocal::HandleNamedEvent ( const char* eventName ) {
+	if ( eventName == NULL || eventName[ 0 ] == '\0' ) {
+		return;
+	}
 	evaluatedHudValid = false;
 	// The stock interface's Remastered pickup lines read their slots in the event.
 	if ( !idStr::Icmp( eventName, "itemPickup" ) ) {
@@ -1619,11 +1636,11 @@ void idUserInterfaceLocal::HandleNamedEvent ( const char* eventName ) {
 }
 
 void idUserInterfaceLocal::Redraw( int _time, bool useAspectCorrection ) {
-	SetStateInt( "mousex", (int)CursorX() );
-	SetStateInt( "mousey", (int)CursorY() );
 	if ( r_skipGuiShaders.GetInteger() > 5 ) {
 		return;
 	}
+	SetStateInt( "mousex", (int)CursorX() );
+	SetStateInt( "mousey", (int)CursorY() );
 	if ( !loading && desktop ) {
 		time = _time;
 		renderSystem->SetFrameShaderTime( _time );
@@ -1681,7 +1698,7 @@ void idUserInterfaceLocal::Redraw( int _time, bool useAspectCorrection ) {
 			memcpy( publishedFrame, frame, sizeof( frame ) );
 			SetStateFloat( "virtual_screen_x_expand", xExpand );
 			SetStateFloat( "virtual_screen_y_expand", yExpand );
-			SetStateFloat( "virtual_screen_aspect", uiManagerLocal.dc.GetCanvasAspect() );
+			SetStateFloat( "virtual_screen_aspect", canvasAspect );
 			SetStateRectangleComponents( this, { "cinematic_bar_top_x", "cinematic_bar_top_y", "cinematic_bar_top_w", "cinematic_bar_top_h" }, cinematicTopBar );
 			SetStateRectangleComponents( this, { "cinematic_bar_bottom_x", "cinematic_bar_bottom_y", "cinematic_bar_bottom_w", "cinematic_bar_bottom_h" }, cinematicBottomBar );
 			SetStateRectangleComponents( this, { "cinematic_bar_left_x", "cinematic_bar_left_y", "cinematic_bar_left_w", "cinematic_bar_left_h" }, cinematicLeftBar );
@@ -1740,6 +1757,9 @@ const idDict &idUserInterfaceLocal::State() const {
 }
 
 void idUserInterfaceLocal::DeleteStateVar( const char *varName ) {
+	if ( varName == NULL || varName[ 0 ] == '\0' ) {
+		return;
+	}
 	state.Delete( varName );
 	if ( remastered ) {
 		remastered->ForwardDelete( varName );
@@ -1761,6 +1781,9 @@ static const char *SetGuiDictionaryValue( idDict &state, const char *name, const
 }
 
 void idUserInterfaceLocal::SetStateString( const char *varName, const char *value ) {
+	if ( varName == NULL || varName[ 0 ] == '\0' ) {
+		return;
+	}
 	// Log before storing: Set frees the pooled old string once nothing else
 	// shares it, and the caller's pointers may point into that string too.
 	if ( gui_debugScript.GetInteger() > 3 ) {
@@ -1770,59 +1793,136 @@ void idUserInterfaceLocal::SetStateString( const char *varName, const char *valu
 			common->Printf( "GUI: state %s = \"%s\" (was \"%s\") gui=%s\n", varName, newValue, oldValue, source.c_str() );
 		}
 	}
+	char keyBuf[128];
+	std::string keyOverflow;
+	const char *safeKey = varName;
+	if ( remastered || essentialHud ) {
+		size_t n = 0;
+		while ( n < sizeof( keyBuf ) - 1 && varName[n] != '\0' ) {
+			keyBuf[n] = varName[n];
+			++n;
+		}
+		if ( varName[n] == '\0' ) {
+			keyBuf[n] = '\0';
+			safeKey = keyBuf;
+		} else {
+			keyOverflow = varName;
+			safeKey = keyOverflow.c_str();
+		}
+	}
 	const char *stored = SetGuiDictionaryValue( state, varName, value );
 	if ( remastered ) {
-		remastered->ForwardState( varName, stored );
+		remastered->ForwardState( safeKey, stored );
 	}
-	if ( essentialHud ) { essentialHud->ForwardState( varName, stored ); }
+	if ( essentialHud ) { essentialHud->ForwardState( safeKey, stored ); }
 }
 
 void idUserInterfaceLocal::SetStateBool( const char *varName, const bool value ) {
+	if ( varName == NULL || varName[ 0 ] == '\0' ) {
+		return;
+	}
 	const bool debug = gui_debugScript.GetInteger() > 3;
 	const bool oldValue = debug ? state.GetBool( varName, "0" ) : false;
+	char keyBuf[128];
+	std::string keyOverflow;
+	const char *safeKey = varName;
+	if ( debug || remastered || essentialHud ) {
+		size_t n = 0;
+		while ( n < sizeof( keyBuf ) - 1 && varName[n] != '\0' ) {
+			keyBuf[n] = varName[n];
+			++n;
+		}
+		if ( varName[n] == '\0' ) {
+			keyBuf[n] = '\0';
+			safeKey = keyBuf;
+		} else {
+			keyOverflow = varName;
+			safeKey = keyOverflow.c_str();
+		}
+	}
 	const char *stored = SetGuiDictionaryValue( state, varName, value ? "1" : "0" );
 	if ( debug ) {
 		if ( oldValue != value ) {
-			common->Printf( "GUI: state %s = %d (was %d) gui=%s\n", varName, value ? 1 : 0, oldValue ? 1 : 0, source.c_str() );
+			common->Printf( "GUI: state %s = %d (was %d) gui=%s\n", safeKey, value ? 1 : 0, oldValue ? 1 : 0, source.c_str() );
 		}
 	}
 	if ( remastered ) {
-		remastered->ForwardState( varName, stored );
+		remastered->ForwardState( safeKey, stored );
 	}
-	if ( essentialHud ) { essentialHud->ForwardState( varName, stored ); }
+	if ( essentialHud ) { essentialHud->ForwardState( safeKey, stored ); }
 }
 
 void idUserInterfaceLocal::SetStateInt( const char *varName, const int value ) {
+	if ( varName == NULL || varName[ 0 ] == '\0' ) {
+		return;
+	}
 	const bool debug = gui_debugScript.GetInteger() > 3;
 	const int oldValue = debug ? state.GetInt( varName, "0" ) : 0;
+	char keyBuf[128];
+	std::string keyOverflow;
+	const char *safeKey = varName;
+	if ( debug || remastered || essentialHud ) {
+		size_t n = 0;
+		while ( n < sizeof( keyBuf ) - 1 && varName[n] != '\0' ) {
+			keyBuf[n] = varName[n];
+			++n;
+		}
+		if ( varName[n] == '\0' ) {
+			keyBuf[n] = '\0';
+			safeKey = keyBuf;
+		} else {
+			keyOverflow = varName;
+			safeKey = keyOverflow.c_str();
+		}
+	}
 	char text[64];
 	const char *stored = SetGuiDictionaryValue( state, varName, openq4::ui::GuiStateInteger( value, text ) );
 	if ( debug ) {
 		if ( oldValue != value ) {
-			common->Printf( "GUI: state %s = %d (was %d) gui=%s\n", varName, value, oldValue, source.c_str() );
+			common->Printf( "GUI: state %s = %d (was %d) gui=%s\n", safeKey, value, oldValue, source.c_str() );
 		}
 	}
 	if ( remastered ) {
-		remastered->ForwardState( varName, stored );
+		remastered->ForwardState( safeKey, stored );
 	}
-	if ( essentialHud ) { essentialHud->ForwardState( varName, stored ); }
+	if ( essentialHud ) { essentialHud->ForwardState( safeKey, stored ); }
 }
 
 void idUserInterfaceLocal::SetStateFloat( const char *varName, const float value ) {
+	if ( varName == NULL || varName[ 0 ] == '\0' ) {
+		return;
+	}
 	const bool debug = gui_debugScript.GetInteger() > 3;
 	const float oldValue = debug ? state.GetFloat( varName, "0" ) : 0;
+	char keyBuf[128];
+	std::string keyOverflow;
+	const char *safeKey = varName;
+	if ( debug || remastered || essentialHud ) {
+		size_t n = 0;
+		while ( n < sizeof( keyBuf ) - 1 && varName[n] != '\0' ) {
+			keyBuf[n] = varName[n];
+			++n;
+		}
+		if ( varName[n] == '\0' ) {
+			keyBuf[n] = '\0';
+			safeKey = keyBuf;
+		} else {
+			keyOverflow = varName;
+			safeKey = keyOverflow.c_str();
+		}
+	}
 	char text[64];
 	const char *integral = openq4::ui::GuiStateIntegralFloat( value, text );
 	const char *stored = SetGuiDictionaryValue( state, varName, integral ? integral : va( "%f", value ) );
 	if ( debug ) {
 		if ( oldValue != value ) {
-			common->Printf( "GUI: state %s = %.4f (was %.4f) gui=%s\n", varName, value, oldValue, source.c_str() );
+			common->Printf( "GUI: state %s = %.4f (was %.4f) gui=%s\n", safeKey, value, oldValue, source.c_str() );
 		}
 	}
 	if ( remastered ) {
-		remastered->ForwardState( varName, stored );
+		remastered->ForwardState( safeKey, stored );
 	}
-	if ( essentialHud ) { essentialHud->ForwardState( varName, stored ); }
+	if ( essentialHud ) { essentialHud->ForwardState( safeKey, stored ); }
 }
 
 void idUserInterfaceLocal::SetStateVec4( const char *varName, const idVec4 &vector ) {
@@ -1924,6 +2024,9 @@ void idUserInterfaceLocal::Trigger(int _time) {
 }
 
 void idUserInterfaceLocal::ReadFromDemoFile( class idDemoFile *f ) {
+	if ( f == NULL ) {
+		return;
+	}
 	ResetHudPresentation( true );
 	evaluatedHudState.Clear();
 	// Restore may add legacy compatibility events beyond the parsed tree.
@@ -1953,6 +2056,9 @@ void idUserInterfaceLocal::ReadFromDemoFile( class idDemoFile *f ) {
 }
 
 void idUserInterfaceLocal::WriteToDemoFile( class idDemoFile *f ) {
+	if ( f == NULL ) {
+		return;
+	}
 	idStr work;
 	f->WriteDict( state );
 	if (desktop) {
@@ -2356,6 +2462,9 @@ bool idUserInterfaceLocal::ReadFromSaveGameWithLayout( idFile *savefile, const c
 	int changedValues = 0;
 	idList<uiSavedWindowVar_t> savedVars, initialVars, liveVars;
 	std::function<void( const drawWin_t & )> transfer = [&]( const drawWin_t &savedWindow ) {
+		if ( savedWindow.win == NULL && savedWindow.simp == NULL ) {
+			return;
+		}
 		const char *windowName = savedWindow.win != NULL ? savedWindow.win->name.c_str() : savedWindow.simp->name.c_str();
 		drawWin_t initialWindow;
 		drawWin_t liveWindow;
@@ -2561,7 +2670,7 @@ void idUserInterfaceLocal::ClampCursor( void ) {
 }
 
 bool idUserInterfaceLocal::GetMaxTextIndex( const char *windowName, const char *text, wrapInfo_t& wrapInfo ) const {
-	if ( desktop == NULL ) {
+	if ( desktop == NULL || windowName == NULL || windowName[ 0 ] == '\0' ) {
 		return false;
 	}
 

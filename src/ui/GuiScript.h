@@ -65,7 +65,9 @@ public:
 	size_t Size() {
 		size_t sz = sizeof(*this);
 		for (int i = 0; i < parms.Num(); i++) {
-			sz += parms[i].var->Size();
+			if (parms[i].var != NULL) {
+				sz += parms[i].var->Size();
+			}
 		}
 		return sz;
 	}

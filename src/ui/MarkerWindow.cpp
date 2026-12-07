@@ -66,14 +66,18 @@ bool idMarkerWindow::ParseInternalVar(const char *_name, idParser *src) {
 		idStr str;
 		ParseString(src, str);
 		markerMat = declManager->FindMaterial(str);
-		markerMat->SetSort( SS_GUI );
+		if ( markerMat != NULL ) {
+			markerMat->SetSort( SS_GUI );
+		}
 		return true;
 	}
 	if (idStr::Icmp(_name, "markerStop") == 0) {
 		idStr str;
 		ParseString(src, str);
 		markerStop = declManager->FindMaterial(str);
-		markerStop->SetSort( SS_GUI );
+		if ( markerStop != NULL ) {
+			markerStop->SetSort( SS_GUI );
+		}
 		return true;
 	}
 	if (idStr::Icmp(_name, "markerColor") == 0) {
@@ -89,7 +93,7 @@ idWinVar *idMarkerWindow::GetWinVarByName(const char *_name, bool fixup) {
 
 const char *idMarkerWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
 
-	if (!(event->evType == SE_KEY && event->evValue2)) {
+	if ( event == NULL || gui == NULL || !(event->evType == SE_KEY && event->evValue2) ) {
 		return "";
 	}
 
@@ -149,6 +153,9 @@ static const int COMBAT_MAX = 100;
 static const int RATE_MAX = 125;
 static const int STAMINA_MAX = 12;
 void idMarkerWindow::Draw(int time, float x, float y) {
+	if ( dc == NULL || gui == NULL ) {
+		return;
+	}
 	float pct;
 	idRectangle r = clientRect;
 	int len = gui->State().GetInt( "loadLength" );
@@ -197,6 +204,9 @@ void idMarkerWindow::Draw(int time, float x, float y) {
 
 const char *idMarkerWindow::RouteMouseCoords(float xd, float yd) {
 	const char * ret = idWindow::RouteMouseCoords(xd, yd);
+	if ( gui == NULL ) {
+		return ret;
+	}
 	idRectangle r;
 	int i, c = markerTimes.Num();
 	int len = gui->State().GetInt( "loadLength" );
@@ -279,7 +289,7 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 		currentMarker = -1;
 		currentTime = -1;
 		stopTime = -1;
-		statData = gui->State().GetString( "statData" );
+		statData = ( gui != NULL ) ? gui->State().GetString( "statData" ) : "";
 		numStats = 0;
 		if (statData.Length()) {
 			idFile *file = fileSystem->OpenFileRead(statData);
@@ -321,42 +331,50 @@ void idMarkerWindow::Activate(bool activate, idStr &act) {
 			idFileList *markers;
 			markers = fileSystem->ListFiles( markerPath, ".tga", false, true );
 			idStr name;
-			for ( i = 0; i < markers->GetNumFiles(); i++ ) {
-				name = markers->GetFile( i );
-				markerData_t md;
-				md.mat = declManager->FindMaterial( name );
-				md.mat->SetSort( SS_GUI );
-				name.StripPath();
-				name.StripFileExtension();
-				md.time = atoi(name);
-				markerTimes.Append(md);
+			if ( markers != NULL ) {
+				for ( i = 0; i < markers->GetNumFiles(); i++ ) {
+					name = markers->GetFile( i );
+					markerData_t md;
+					md.mat = declManager->FindMaterial( name );
+					if ( md.mat != NULL ) {
+						md.mat->SetSort( SS_GUI );
+					}
+					name.StripPath();
+					name.StripFileExtension();
+					md.time = atoi(name);
+					markerTimes.Append(md);
+				}
+				fileSystem->FreeFileList( markers );
 			}
-			fileSystem->FreeFileList( markers );
 			imageBuff = (dword*)Mem_Alloc(512*64*4);
-			memset(imageBuff, 0, 512*64*4);
-			float step = 511.0f / (numStats - 1);
-			float x1, y1, x2, y2;
-			x1 = 0 - step;
-			for (i = 0; i < numStats-1; i++) {
-				x1 += step;
-				x2 = x1 + step;
-				y1 = 63 * ((float)loggedStats[i].health / HEALTH_MAX);
-				y2 = 63 * ((float)loggedStats[i+1].health / HEALTH_MAX);
-				Line(x1, y1, x2, y2, imageBuff, 0xff0000ff);
-				y1 = 63 * ((float)loggedStats[i].heartRate / RATE_MAX);
-				y2 = 63 * ((float)loggedStats[i+1].heartRate / RATE_MAX);
-				Line(x1, y1, x2, y2, imageBuff, 0xff00ff00);
-				// stamina not quite as high on graph so health does not get obscured with both at 100%
-				y1 = 62 * ((float)loggedStats[i].stamina / STAMINA_MAX);
-				y2 = 62 * ((float)loggedStats[i+1].stamina / STAMINA_MAX);
-				Line(x1, y1, x2, y2, imageBuff, 0xffff0000);
-				y1 = 63 * ((float)loggedStats[i].combat / COMBAT_MAX);
-				y2 = 63 * ((float)loggedStats[i+1].combat / COMBAT_MAX);
-				Line(x1, y1, x2, y2, imageBuff, 0xff00ffff);
+			if ( imageBuff != NULL ) {
+				memset(imageBuff, 0, 512*64*4);
+				float step = 511.0f / (numStats - 1);
+				float x1, y1, x2, y2;
+				x1 = 0 - step;
+				for (i = 0; i < numStats-1; i++) {
+					x1 += step;
+					x2 = x1 + step;
+					y1 = 63 * ((float)loggedStats[i].health / HEALTH_MAX);
+					y2 = 63 * ((float)loggedStats[i+1].health / HEALTH_MAX);
+					Line(x1, y1, x2, y2, imageBuff, 0xff0000ff);
+					y1 = 63 * ((float)loggedStats[i].heartRate / RATE_MAX);
+					y2 = 63 * ((float)loggedStats[i+1].heartRate / RATE_MAX);
+					Line(x1, y1, x2, y2, imageBuff, 0xff00ff00);
+					// stamina not quite as high on graph so health does not get obscured with both at 100%
+					y1 = 62 * ((float)loggedStats[i].stamina / STAMINA_MAX);
+					y2 = 62 * ((float)loggedStats[i+1].stamina / STAMINA_MAX);
+					Line(x1, y1, x2, y2, imageBuff, 0xffff0000);
+					y1 = 63 * ((float)loggedStats[i].combat / COMBAT_MAX);
+					y2 = 63 * ((float)loggedStats[i+1].combat / COMBAT_MAX);
+					Line(x1, y1, x2, y2, imageBuff, 0xff00ffff);
+				}
+				if ( renderSystem != NULL ) {
+					renderSystem->UploadMaterialStageScratchImage(background, 0, (byte*)imageBuff, 512, 64);
+				}
+				Mem_Free(imageBuff);
+				imageBuff = NULL;
 			}
-			renderSystem->UploadMaterialStageScratchImage(background, 0, (byte*)imageBuff, 512, 64);
-			Mem_Free(imageBuff);
-			imageBuff = NULL;
 		}
 	}
 }

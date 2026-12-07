@@ -148,7 +148,10 @@ idRenderWindow::idRenderWindow( idUserInterfaceLocal *g ) : idWindow( g ) {
 
 idRenderWindow::~idRenderWindow() {
 	FreeModelJoints();
-	if (renderSystem) renderSystem->FreeRenderWorld( world );
+	if ( renderSystem && world ) {
+		renderSystem->FreeRenderWorld( world );
+		world = NULL;
+	}
 }
 
 void idRenderWindow::FreeModelJoints() {
@@ -161,7 +164,7 @@ void idRenderWindow::FreeModelJoints() {
 }
 
 void idRenderWindow::CommonInit() {
-	world = renderSystem->AllocRenderWorld();
+	world = renderSystem ? renderSystem->AllocRenderWorld() : NULL;
 	needsRender = true;
 
 	for ( int i = 0; i < MAX_RENDERWINDOW_LIGHTS; ++i ) {
@@ -192,6 +195,8 @@ void idRenderWindow::CommonInit() {
 		animLength[i] = 0;
 		animEndTime[i] = -1;
 		modelDef[i] = -1;
+		cachedJointName[i].Clear();
+		cachedJointHandle[i] = INVALID_JOINT;
 		memset( &worldEntity[i], 0, sizeof( worldEntity[i] ) );
 	}
 
@@ -295,7 +300,7 @@ void idRenderWindow::PreRender() {
 	}
 
 	if ( !modelName[0].Length() ) {
-		common->Warning( "Window '%s' in gui '%s': no model set", GetName(), GetGui()->GetSourceFile() );
+		common->Warning( "Window '%s' in gui '%s': no model set", GetName(), GetGui() ? GetGui()->GetSourceFile() : "<null>" );
 	}
 
 	FreeModelJoints();
@@ -306,6 +311,8 @@ void idRenderWindow::PreRender() {
 		animLength[i] = 0;
 		animEndTime[i] = -1;
 		modelDef[i] = -1;
+		cachedJointName[i].Clear();
+		cachedJointHandle[i] = INVALID_JOINT;
 	}
 
 	const idMat3 baseAxis = RenderWindowRotationToAxis( modelRotate );
@@ -382,15 +389,16 @@ void idRenderWindow::Render( int time ) {
 	}
 
 	if ( gameEdit != NULL && modelAnim[0] && worldEntity[0].joints ) {
-		if ( time > animEndTime[0] ) {
+		if ( time > animEndTime[0] || animEndTime[0] < 0 ) {
 			animEndTime[0] = time + animLength[0];
 		}
+		const int animTime = ( animLength[0] > 0 ) ? Max( 0, time + animLength[0] - animEndTime[0] ) : 0;
 		gameEdit->ANIM_CreateAnimFrame(
 			worldEntity[0].hModel,
 			modelAnim[0],
 			worldEntity[0].numJoints,
 			worldEntity[0].joints,
-			time + animLength[0] - animEndTime[0],
+			animTime,
 			vec3_origin,
 			false );
 	}
@@ -408,21 +416,26 @@ void idRenderWindow::Render( int time ) {
 		}
 
 		if ( gameEdit != NULL && modelAnim[i] && worldEntity[i].joints ) {
-			if ( time > animEndTime[i] ) {
+			if ( time > animEndTime[i] || animEndTime[i] < 0 ) {
 				animEndTime[i] = time + animLength[i];
 			}
+			const int animTime = ( animLength[i] > 0 ) ? Max( 0, time + animLength[i] - animEndTime[i] ) : 0;
 			gameEdit->ANIM_CreateAnimFrame(
 				worldEntity[i].hModel,
 				modelAnim[i],
 				worldEntity[i].numJoints,
 				worldEntity[i].joints,
-				time + animLength[i] - animEndTime[i],
+				animTime,
 				vec3_origin,
 				false );
 		}
 
 		if ( worldEntity[0].joints && jointName[i].Length() ) {
-			const jointHandle_t joint = worldEntity[0].hModel->GetJointHandle( jointName[i].c_str() );
+			if ( cachedJointName[i].Cmp( jointName[i].c_str() ) != 0 ) {
+				cachedJointName[i] = jointName[i].c_str();
+				cachedJointHandle[i] = worldEntity[0].hModel->GetJointHandle( cachedJointName[i].c_str() );
+			}
+			const jointHandle_t joint = cachedJointHandle[i];
 			if ( joint != INVALID_JOINT && joint >= 0 && joint < worldEntity[0].numJoints ) {
 				const idJointMat &jointTransform = worldEntity[0].joints[joint];
 				worldEntity[i].origin = worldEntity[0].origin + jointTransform.ToVec3() * worldEntity[0].axis;
@@ -441,7 +454,7 @@ void idRenderWindow::Render( int time ) {
 }
 
 void idRenderWindow::Draw( int time, float x, float y ) {
-	if ( needUpdate.Length() && gui->GetStateBool( needUpdate.c_str(), "0" ) ) {
+	if ( gui != NULL && needUpdate.Length() && gui->GetStateBool( needUpdate.c_str(), "0" ) ) {
 		needsRender = true;
 		updateAnimation = true;
 		gui->SetStateBool( needUpdate.c_str(), false );
@@ -477,7 +490,7 @@ void idRenderWindow::RefreshForLevelLoad() {
     if (hadModel && gameEdit) {
         UpdateRenderVars();
         PreRender();
-        BuildAnimation(gui->GetTime());
+        BuildAnimation(gui ? gui->GetTime() : 0);
     }
 }
 
@@ -512,7 +525,9 @@ bool idRenderWindow::PrepareModelScene( int time, std::string &error ) {
 	}
 	PreRender();
 	BuildAnimation(time);
-	for ( size_t i = 0; i < configuredScene.parts.size(); ++i ) {
+	const size_t partCount = configuredScene.parts.size() < static_cast<size_t>( MAX_RENDERWINDOW_MODELS )
+		? configuredScene.parts.size() : static_cast<size_t>( MAX_RENDERWINDOW_MODELS );
+	for ( size_t i = 0; i < partCount; ++i ) {
 		const auto &part = configuredScene.parts[i];
 		if ( part.model.empty() ) continue;
 		if ( !worldEntity[i].hModel || worldEntity[i].hModel->IsDefaultModel() ) { error = "Preview model could not be loaded: " + part.model; return false; }
@@ -548,6 +563,9 @@ void idRenderWindow::PostParse() {
 }
 
 idWinVar *idRenderWindow::GetWinVarByName( const char *_name, bool fixup, drawWin_t **owner ) {
+	if ( _name == NULL ) {
+		return NULL;
+	}
 	if ( idStr::Icmp( _name, "model" ) == 0 ) {
 		return &modelName[0];
 	}

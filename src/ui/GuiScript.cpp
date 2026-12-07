@@ -485,7 +485,11 @@ void Script_NamedEvent(idWindow* window, idList<idGSWinVar>* src) {
 		}
 		else
 		{
-			if ( cvarSystem->GetCVarBool( "gui_debug" ) ) {
+			static idCVar *guiDebugVar = NULL;
+			if ( guiDebugVar == NULL && cvarSystem != NULL ) {
+				guiDebugVar = cvarSystem->Find( "gui_debug" );
+			}
+			if ( guiDebugVar != NULL && guiDebugVar->GetBool() ) {
 				common->Warning("GUI: %s: unknown window %s for named event %s\n", window ? window->GetName() : "<null>", windowName.c_str(), varName.c_str());
 			}
 		}
@@ -534,13 +538,20 @@ void Script_ConsoleCmd(idWindow* window, idList<idGSWinVar>* src) {
 		return;
 	}
 	idStr parmStr = parm->c_str();
+	const bool logCmd = gui_debugScript.GetInteger() > 2;
+	idStr callerName;
+	idStr callerGui;
+	if ( logCmd ) {
+		callerName = window ? window->GetName() : "<null>";
+		callerGui = ( window && window->GetGui() ) ? window->GetGui()->GetSourceFile() : "<null>";
+	}
 
 	cmdSystem->BufferCommandText(CMD_EXEC_NOW, parmStr.c_str());
-	if ( gui_debugScript.GetInteger() > 2 ) {
+	if ( logCmd ) {
 		common->Printf( "GUI: consoleCmd \"%s\" (caller=%s gui=%s)\n",
 			parmStr.c_str(),
-			window ? window->GetName() : "<null>",
-			window && window->GetGui() ? window->GetGui()->GetSourceFile() : "<null>" );
+			callerName.c_str(),
+			callerGui.c_str() );
 	}
 }
 
@@ -1012,12 +1023,12 @@ void idGuiScript::FixupParms(idWindow *win) {
 				parms[0].own = false;
 			} else {
 				common->Warning( "Window %s in gui %s: setLightColor command does not specify a valid var %s",
-					win->GetName(), win->GetGui()->GetSourceFile(), str->c_str() );
+					win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>", str->c_str() );
 			}
 		}
 	} else if (handler == &Script_Transition) {
 		if (parms.Num() < 4) {
-			common->Warning("Window %s in gui %s has a bad transition definition", win->GetName(), win->GetGui()->GetSourceFile()); 
+			common->Warning("Window %s in gui %s has a bad transition definition", win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>"); 
 			return;
 		}
 		idWinStr *str = dynamic_cast<idWinStr*>(parms[0].var);
@@ -1036,7 +1047,7 @@ void idGuiScript::FixupParms(idWindow *win) {
 			parms[0].var = dest;
 			parms[0].own = false;
 		} else {
-			common->Warning("Window %s in gui %s: a transition does not have a valid destination var %s", win->GetName(), win->GetGui()->GetSourceFile(),str->c_str());
+			common->Warning("Window %s in gui %s: a transition does not have a valid destination var %s", win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>",str->c_str());
 		}
 
 		// 
@@ -1060,7 +1071,7 @@ void idGuiScript::FixupParms(idWindow *win) {
 					// The unresolved token stays the operand, and none of it parses as a number,
 					// so the transition runs from zero rather than from the var it names.
 					common->Warning( "Window %s in gui %s: transition parameter %d references %s, which is not a valid var; the transition uses zero for it",
-						win->GetName(), win->GetGui()->GetSourceFile(), c, str->c_str() );
+						win->GetName(), win->GetGui() ? win->GetGui()->GetSourceFile() : "<null>", c, str->c_str() );
 				}
 			} else {
 				dest = NULL;
@@ -1123,6 +1134,9 @@ void idGuiScriptList::FixupParms(idWindow *win) {
 	int c = list.Num();
 	for (int i = 0; i < c; i++) {
 		idGuiScript *gs = list[i];
+		if (!gs) {
+			continue;
+		}
 		gs->FixupParms(win);
 		if (gs->ifList) {
 			gs->ifList->FixupParms(win);

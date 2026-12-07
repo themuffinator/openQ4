@@ -86,6 +86,8 @@ private:
 	idWinVec4 brightSkinColor;
 	idWinFloat outlineWidth;
 	idWinStr customSkin[MAX_RENDERWINDOW_MODELS];
+	idStr cachedJointName[MAX_RENDERWINDOW_MODELS];
+	jointHandle_t cachedJointHandle[MAX_RENDERWINDOW_MODELS];
 	openq4::ui::ModelScene configuredScene;
 	bool sceneConfigured = false;
 	idWinStr customShader;

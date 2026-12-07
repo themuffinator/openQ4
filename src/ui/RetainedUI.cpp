@@ -44,6 +44,7 @@ struct retainedUIView_t {
 
 	std::unique_ptr<openq4::ui::Runtime> runtime;
 	std::string source, path;
+	std::shared_ptr<const std::string> sharedSource;
 	retainedUIViewCallback_t callback = nullptr;
 	void* owner = nullptr;
 	bool canonical = true, failed = false;
@@ -143,7 +144,9 @@ void RefreshInterfaceVariant() {
 #if defined(USE_SDL3)
 	Sys_SDL_InterfaceSignals(signals);
 #endif
-	const char* profile = cvarSystem->GetCVarString("com_platformProfile");
+	static idCVar* cvPlatformProfile = nullptr;
+	if (!cvPlatformProfile) cvPlatformProfile = cvarSystem->Find("com_platformProfile");
+	const char* profile = cvPlatformProfile ? cvPlatformProfile->GetString() : cvarSystem->GetCVarString("com_platformProfile");
 	signals.steamDeck = signals.steamDeck || idStr::Icmp(profile, "steamdeck") == 0;
 	signals.couch = idStr::Icmp(profile, "couch") == 0;
 	signals.vrActive = vrSystem != NULL && vrSystem->IsActive();
@@ -229,9 +232,12 @@ public:
 		std::vector<std::pair<std::uint64_t,const HostMesh*>> active;
 		for (const auto& [id,mesh]:meshes) if (frame>=mesh.lastFrame && frame-mesh.lastFrame<=2) active.push_back({id,&mesh});
 		std::sort(active.begin(),active.end(),[](const auto& a,const auto& b){return a.second->vertices.size()>b.second->vertices.size();});
-		for (const auto& [id,mesh]:active) common->Printf("Retained mesh %llu: verts=%u revision=%llu stable=%u tiles=%u material=%s\n",
-			static_cast<unsigned long long>(id),unsigned(mesh->vertices.size()),static_cast<unsigned long long>(mesh->revision),
-			mesh->stableFrames,unsigned(mesh->rasterTiles.size()),Material(mesh->handle)->GetName());
+		for (const auto& [id,mesh]:active) {
+			const auto* mat = Material(mesh->handle);
+			common->Printf("Retained mesh %llu: verts=%u revision=%llu stable=%u tiles=%u material=%s\n",
+				static_cast<unsigned long long>(id),unsigned(mesh->vertices.size()),static_cast<unsigned long long>(mesh->revision),
+				mesh->stableFrames,unsigned(mesh->rasterTiles.size()),mat ? mat->GetName() : "<none>");
+		}
 		unsigned used=0,waiting=0;
 		for (const auto& page:atlasPages) used+=page.references>0;
 		for (const auto& batch:rasterBatches) waiting+=unsigned(batch->jobs.size());
@@ -368,7 +374,7 @@ public:
 			if (error.empty()) error="The model preview renderer is unavailable";
 			return false;
 		}
-		if (session->writeDemo) { error="Model preview output is unavailable while recording a renderer demo"; return false; }
+		if (session && session->writeDemo) { error="Model preview output is unavailable while recording a renderer demo"; return false; }
 		const auto frame=RenderFrame();
 		CollectModels();
 		unsigned slot=ModelCapacity;
@@ -614,6 +620,7 @@ public:
 		return true;
 	}
 	void CompositeLayer(std::uint32_t source, std::uint32_t destination, float opacity, const openq4::ui::Bounds& clip) override {
+		if (!source || source > layers.size()) return;
 		DrawLayer(layers[source-1].material,destination,opacity,clip);
 	}
 	bool CanCompositeMaskedLayer() const override { return ui_retainedSourceCache.GetBool() && !RetainedRecordingRenderDemo(); }
@@ -638,7 +645,7 @@ public:
 	}
 	void DrawLinearMask(std::uint32_t source, const openq4::ui::LinearMask& mask,
 		const openq4::ui::Bounds& clip, float opacity) override {
-		if (clip.width<=0 || clip.height<=0) return;
+		if (source > layers.size() || viewportWidth<=0 || viewportHeight<=0 || clip.width<=0 || clip.height<=0) return;
 		float left=viewportWidth,top=viewportHeight,right=0,bottom=0;
 		for (const auto& point:mask.points) {
 			left=Min(left,float(std::floor(point.x))); top=Min(top,float(std::floor(point.y)));
@@ -649,6 +656,7 @@ public:
 		if (left>=right || top>=bottom) return;
 		const idMaterial*& material=source ? layers[source-1].linearMaskMaterial : linearMaskMaterial;
 		if (!material) material=declManager->FindMaterial(va("_retainedLinearMask/%u",source));
+		if (!material || material->GetState()==DS_DEFAULTED) return;
 		if (source) BindTarget(nullptr);
 		const float xs[4]={left,right,right,left},ys[4]={top,top,bottom,bottom};
 		idDrawVert vertices[4];
@@ -668,10 +676,11 @@ public:
 		renderSystem->SetColor4(1,1,1,1);
 	}
 	void MaskLayer(std::uint32_t mask, std::uint32_t destination, const openq4::ui::Bounds& clip) override {
+		if (!mask || mask > layers.size()) return;
 		DrawLayer(layers[mask-1].maskMaterial,destination,1,clip);
 	}
 	void DrawLayer(const idMaterial* material, std::uint32_t destination, float opacity, const openq4::ui::Bounds& clip) {
-		if (viewportWidth <= 0 || viewportHeight <= 0) return;
+		if (!material || destination > layers.size() || viewportWidth <= 0 || viewportHeight <= 0) return;
 		BindTarget(destination ? layers[destination-1].target : nullptr);
 		const float x0 = clip.x, y0 = clip.y, x1 = x0+clip.width, y1 = y0+clip.height;
 		const float invWidth = 1.f / viewportWidth, invHeight = 1.f / viewportHeight;
@@ -687,6 +696,7 @@ public:
 		Draw(scratchLayerVertices, quadIndices, reinterpret_cast<std::uintptr_t>(material));
 	}
 	void EndLayer(std::uint32_t restore) override {
+		if (restore > layers.size()) return;
 		BindTarget(restore ? layers[restore-1].target : nullptr);
 	}
 	// Soft focus (REN-016): the base surface behind a modal, blurred by two
@@ -850,6 +860,7 @@ public:
 		if (reducedBlurScratch && reducedBlurResult && reducedBlurWidth==viewportWidth && reducedBlurHeight==viewportHeight) return true;
 		renderSystem->DestroyRenderTexture(reducedBlurScratch); reducedBlurScratch=nullptr;
 		renderSystem->DestroyRenderTexture(reducedBlurResult); reducedBlurResult=nullptr;
+		reducedBlurWidth=reducedBlurHeight=0;
 		idImageOpts options;
 		options.width=(viewportWidth+1)/2; options.height=viewportHeight;
 		options.format=FMT_RGBA8; options.numLevels=1; options.isPersistant=true;
@@ -857,11 +868,18 @@ public:
 		if (!scratch || !(reducedBlurScratch=renderSystem->CreateRenderTexture(scratch,nullptr))) return false;
 		options.height=(viewportHeight+1)/2;
 		idImage* result=renderSystem->CreateImage("_retainedReducedBlurResult",&options,TF_LINEAR);
-		if (!result || !(reducedBlurResult=renderSystem->CreateRenderTexture(result,nullptr))) return false;
+		if (!result || !(reducedBlurResult=renderSystem->CreateRenderTexture(result,nullptr))) {
+			renderSystem->DestroyRenderTexture(reducedBlurScratch); reducedBlurScratch=nullptr;
+			return false;
+		}
 		reducedBlurMaterial=declManager->FindMaterial("_retainedBlur/reducedScratch");
 		reducedBlurResolve=declManager->FindMaterial("_retainedBlur/reducedResult");
 		if (!reducedBlurMaterial || reducedBlurMaterial->GetState()==DS_DEFAULTED ||
-			!reducedBlurResolve || reducedBlurResolve->GetState()==DS_DEFAULTED) return false;
+			!reducedBlurResolve || reducedBlurResolve->GetState()==DS_DEFAULTED) {
+			renderSystem->DestroyRenderTexture(reducedBlurScratch); reducedBlurScratch=nullptr;
+			renderSystem->DestroyRenderTexture(reducedBlurResult); reducedBlurResult=nullptr;
+			return false;
+		}
 		reducedBlurWidth=viewportWidth; reducedBlurHeight=viewportHeight;
 		return true;
 	}
@@ -974,6 +992,7 @@ public:
 		reducedBlurScratch=reducedBlurResult=nullptr;
 		reducedBlurMaterial=reducedBlurResolve=nullptr;
 		reducedBlurWidth=reducedBlurHeight=0;
+		boundTarget=nullptr;
 	}
 	int viewportWidth = 1280, viewportHeight = 720;
 	// The view's origin in the window and the window's size, which the
@@ -1851,7 +1870,7 @@ bool LoadViewDocument(retainedUIView_t& view, const std::string& source, const s
     TouchEdit(view);
 	diagnostics.clear();
 	if (canonical ? !view.runtime->LoadDocument(source,path,diagnostics) : !view.runtime->LoadMarkup(source,path)) return false;
-	view.source = source; view.path = path; view.canonical = canonical; view.failed = false;
+	view.source = source; view.sharedSource.reset(); view.path = path; view.canonical = canonical; view.failed = false;
 	return true;
 }
 void ReportViewDiagnostics(const std::string& path, const std::vector<openq4::ui::Diagnostic>& diagnostics) {
@@ -1922,6 +1941,7 @@ bool RefreshResources() {
 	// Capture every document before any callbacks, shutdown or shared resource
 	// mutation. One failed instance must not prevent healthy peers rebuilding.
 	for (auto* view : views) {
+		if (view->edit && view->edit->destroyPending) continue;
 		SavedView entry{view,view->runtime->IsLoaded()};
 		std::string error;
 		if (entry.loaded && view->canonical && !view->runtime->SaveSnapshot(entry.snapshot,error,savedTime)) {
@@ -1954,7 +1974,7 @@ bool RefreshResources() {
 			entry.document.reset();
 		}
 		// from source after a language change, and when the parsed model would not load
-		if (!entry.reloaded) entry.reloaded = entry.valid && LoadViewDocument(view,view.source,view.path,view.canonical,diagnostics);
+		if (!entry.reloaded) entry.reloaded = entry.valid && LoadViewDocument(view,view.sharedSource ? *view.sharedSource : view.source,view.path,view.canonical,diagnostics);
 		if (!diagnostics.empty()) ReportViewDiagnostics(view.path,diagnostics);
 	}
 	const int refreshLoadedMsec = refreshClock();
@@ -2176,7 +2196,7 @@ bool RetainedUI_LoadParsedView(retainedUIView_t* view, const openq4::ui::Documen
 	}
 	TouchEdit(*view);
 	if (!view->runtime->LoadDocument(document,path,diagnostics)) return false;
-	view->source = document.Source(); view->path = path; view->canonical = true; view->failed = false;
+	view->source.clear(); view->sharedSource = document.SharedSource(); view->path = path; view->canonical = true; view->failed = false;
 	return true;
 }
 bool RetainedUI_PrepareView(retainedUIView_t* view) {
@@ -2326,6 +2346,8 @@ bool RetainedUI_CanUpdateInitialization() {
 }
 bool RetainedUI_DrawInitialization(const char* message) {
 	if (!cvarSystem->GetCVarBool("ui_retained")) { RetainedUI_EndInitialization(); return false; }
+	if (!renderSystem) return false;
+	const char* text = message ? message : "";
 	static int failedGeneration = -1;
 	const int generation = renderSystem->GetVideoRestartCount();
 	if (failedGeneration == generation) return false;
@@ -2362,16 +2384,16 @@ bool RetainedUI_DrawInitialization(const char* message) {
 	std::string error;
 	const auto& previous = initializationView->runtime->GetState();
 	const auto oldMessage = previous.find("message");
-	const bool changed = oldMessage == previous.end() || oldMessage->second != openq4::ui::StateValue(std::string(message));
+	const bool changed = oldMessage == previous.end() || oldMessage->second != openq4::ui::StateValue(std::string(text));
 	if (changed) {
 		int step = 0;
 		for (int i=0; i<6; ++i) {
-			if (!idStr::Icmp(message,common->GetLanguageDict()->GetString(va("#str_%d",104346+i)))) step=i+1;
+			if (!idStr::Icmp(text,common->GetLanguageDict()->GetString(va("#str_%d",104346+i)))) step=i+1;
 		}
-		if (!initializationView->runtime->SetState({{"message",std::string(message)}, {"step",double(step)}},error,PresentationTime())) return false;
+		if (!initializationView->runtime->SetState({{"message",std::string(text)}, {"step",double(step)}},error,PresentationTime())) return false;
 		openq4::ui::Runtime::EventEffects effects;
 		if (!initializationView->runtime->RunEvent("stepChanged",PresentationTime(),effects,error)) return false;
-		if (ui_retainedTrace.GetBool()) common->Printf("RETAINED_INITIALIZATION step=%d message=%s\n",step,message);
+		if (ui_retainedTrace.GetBool()) common->Printf("RETAINED_INITIALIZATION step=%d message=%s\n",step,text);
 	}
 	openq4::ui::Viewport viewport;
 	if (!RetainedUI_DefaultViewport(viewport)) return false;
@@ -2583,6 +2605,7 @@ void RetainedUI_FrameInput() {
 	input.Advance(PresentationTime()); ApplyInput();
 }
 bool RetainedUI_ProcessEvent(const sysEvent_s* event) {
+	if (!event) return false;
     EditCall call;
 	const bool transport = event->evType == SE_RETAINED_UI;
 	// Refresh before checking transport generation, so input queued for a

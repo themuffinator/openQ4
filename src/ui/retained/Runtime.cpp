@@ -1204,7 +1204,8 @@ private:
 		std::vector<RecordedDraw> output;
 		for (const auto& image:images) {
 			const auto& quad=image.Vertices();
-			if (!additiveImages.count(image.texture) || quad.size()!=4 || image.Indices()!=std::vector<int>{0,1,2,0,2,3}) return false;
+			static const std::vector<int> quadIndices{0,1,2,0,2,3};
+			if (!additiveImages.count(image.texture) || quad.size()!=4 || image.Indices()!=quadIndices) return false;
 			const auto& a=quad[0]; const auto& b=quad[1]; const auto& c=quad[3];
 			const float bx=b.x-a.x, by=b.y-a.y, cx=c.x-a.x, cy=c.y-a.y, determinant=bx*cy-by*cx;
 			if (std::abs(determinant)<1e-6f || std::abs(quad[2].x-b.x-c.x+a.x)>.001f ||
@@ -1982,7 +1983,23 @@ struct Runtime::Impl {
 	// HUD source can be several MiB; checkpoints must not escape it every time.
 	Motion motion;
 	State state;
-	struct StateSource { std::string id, cvar, view; size_t type; };
+	enum class ViewSourceKind : unsigned char { None, Text, Variant, Device, Keyboard, Mouse, Physical, Target, Aspect, SafeLeft, SafeTop, SafeRight, SafeBottom };
+	static ViewSourceKind ClassifyViewSource(const std::string& view) {
+		if (view.empty()) return ViewSourceKind::None;
+		if (view == "text") return ViewSourceKind::Text;
+		if (view == "variant") return ViewSourceKind::Variant;
+		if (view == "device") return ViewSourceKind::Device;
+		if (view == "keyboard") return ViewSourceKind::Keyboard;
+		if (view == "mouse") return ViewSourceKind::Mouse;
+		if (view == "physical") return ViewSourceKind::Physical;
+		if (view == "target") return ViewSourceKind::Target;
+		if (view == "aspect") return ViewSourceKind::Aspect;
+		if (view == "safeLeft") return ViewSourceKind::SafeLeft;
+		if (view == "safeTop") return ViewSourceKind::SafeTop;
+		if (view == "safeRight") return ViewSourceKind::SafeRight;
+		return ViewSourceKind::SafeBottom;
+	}
+	struct StateSource { std::string id, cvar, view; size_t type; ViewSourceKind viewKind = ViewSourceKind::None; };
 	std::vector<StateSource> stateSources;
 	std::string stateError;
 	std::uint64_t appliedStateRevision = 0;
@@ -2081,7 +2098,8 @@ struct Runtime::Impl {
 	// whether this subject was reached within a group (a tooltip shown
 	// moments before, so this one replaces it at once), and the card's last
 	// placement relative to its containing block.
-	std::string tooltipSubject;
+	std::string tooltipSubject, tooltipEvalSubject, tooltipEvalText;
+	std::uint64_t tooltipEvalRevision = ~std::uint64_t{0};
 	bool tooltipByPointer = false, tooltipShown = false, tooltipQuiet = false, tooltipGroup = false, tooltipPlaced = false;
 	// Focus shows tooltips only once a key or button has moved it: a page
 	// opening on its first control shows none to a player at the mouse.
@@ -2096,7 +2114,8 @@ struct Runtime::Impl {
 	// Input hides a tooltip until the subject changes, and ends its group.
 	void QuietTooltip() { tooltipQuiet = true; tooltipHidden = -std::numeric_limits<double>::infinity(); }
 	void ResetTooltip() {
-		tooltipSubject.clear(); tooltipByPointer = tooltipShown = tooltipQuiet = tooltipGroup = tooltipPlaced = tooltipKeyed = tooltipLeaving = false;
+		tooltipSubject.clear(); tooltipEvalSubject.clear(); tooltipEvalText.clear(); tooltipEvalRevision = ~std::uint64_t{0};
+		tooltipByPointer = tooltipShown = tooltipQuiet = tooltipGroup = tooltipPlaced = tooltipKeyed = tooltipLeaving = false;
 		tooltipSince = 0; tooltipLeaveEnd = 0; tooltipHidden = -std::numeric_limits<double>::infinity();
 	}
 	// A program's focus request that the current layout could not take: its
@@ -2467,31 +2486,59 @@ struct Runtime::Impl {
 	void ReadStateSources() {
 		StateValues changes; std::string error;
 		for (const auto& source : stateSources) {
+			const auto previous=state.Variables().find(source.id);
 			StateValue value;
-			if (!source.view.empty()) {
+			if (source.viewKind != ViewSourceKind::None) {
 				// The text size the runtime applies to font lengths, or the safe
 				// area's shape or an inset to it in dp, which a view not yet laid
 				// out keeps from the last.
-				if (source.view == "text") value = static_cast<double>(viewport.TextRatio());
-				else if (source.view == "variant") value = std::string(InterfaceVariantName(viewport.variant));
-				else if (source.view == "device") value = std::string(InterfaceDeviceClassName(viewport.device));
-				else if (source.view == "keyboard") value = viewport.keyboard;
-				else if (source.view == "mouse") value = viewport.mouse;
-				else if (viewport.width <= 0 || viewport.height <= 0) continue;
-				else if (source.view == "physical") value = static_cast<double>(viewport.DpRatio()/Positive(viewport.displayScale));
-				else if (source.view == "target") value = viewport.variant == InterfaceVariant::Touch ?
-					static_cast<double>(TouchTargetDp*Positive(viewport.displayScale)/viewport.DpRatio()) : 0.0;
-				else if (source.view == "aspect") value = static_cast<double>(viewport.SafeWidth())/static_cast<double>(viewport.SafeHeight());
-				else {
-					const float inset = source.view == "safeLeft" ? viewport.safeLeft : source.view == "safeTop" ? viewport.safeTop :
-						source.view == "safeRight" ? viewport.safeRight : viewport.safeBottom;
-					const float extent = static_cast<float>(source.view == "safeLeft" || source.view == "safeRight" ? viewport.width : viewport.height);
+				switch (source.viewKind) {
+				case ViewSourceKind::Text: value = static_cast<double>(viewport.TextRatio()); break;
+				case ViewSourceKind::Variant: {
+					const char* name = InterfaceVariantName(viewport.variant);
+					if (previous != state.Variables().end()) {
+						if (const auto* existing = std::get_if<std::string>(&previous->second); existing && *existing == name) continue;
+					}
+					value = std::string(name);
+					break;
+				}
+				case ViewSourceKind::Device: {
+					const char* name = InterfaceDeviceClassName(viewport.device);
+					if (previous != state.Variables().end()) {
+						if (const auto* existing = std::get_if<std::string>(&previous->second); existing && *existing == name) continue;
+					}
+					value = std::string(name);
+					break;
+				}
+				case ViewSourceKind::Keyboard: value = viewport.keyboard; break;
+				case ViewSourceKind::Mouse: value = viewport.mouse; break;
+				case ViewSourceKind::Physical:
+					if (viewport.width <= 0 || viewport.height <= 0) continue;
+					value = static_cast<double>(viewport.DpRatio()/Positive(viewport.displayScale));
+					break;
+				case ViewSourceKind::Target:
+					if (viewport.width <= 0 || viewport.height <= 0) continue;
+					value = viewport.variant == InterfaceVariant::Touch ?
+						static_cast<double>(TouchTargetDp*Positive(viewport.displayScale)/viewport.DpRatio()) : 0.0;
+					break;
+				case ViewSourceKind::Aspect:
+					if (viewport.width <= 0 || viewport.height <= 0) continue;
+					value = static_cast<double>(viewport.SafeWidth())/static_cast<double>(viewport.SafeHeight());
+					break;
+				default: {
+					if (viewport.width <= 0 || viewport.height <= 0) continue;
+					const bool horizontal = source.viewKind == ViewSourceKind::SafeLeft || source.viewKind == ViewSourceKind::SafeRight;
+					const float inset = source.viewKind == ViewSourceKind::SafeLeft ? viewport.safeLeft :
+						source.viewKind == ViewSourceKind::SafeTop ? viewport.safeTop :
+						source.viewKind == ViewSourceKind::SafeRight ? viewport.safeRight : viewport.safeBottom;
+					const float extent = static_cast<float>(horizontal ? viewport.width : viewport.height);
 					value = static_cast<double>(std::isfinite(inset) ? std::clamp(inset,0.f,extent) : 0.f)/viewport.DpRatio();
+					break;
+				}
 				}
 			} else if (!host.ReadCVar(source.cvar,source.type,value)) {
 				error = "Unavailable or invalid CVar source '"+source.cvar+"' for state '"+source.id+"'"; break;
 			}
-			const auto previous=state.Variables().find(source.id);
 			if (previous==state.Variables().end() || previous->second!=value) changes.emplace(source.id,std::move(value));
 		}
 		if (error.empty()) {
@@ -2606,12 +2653,21 @@ struct Runtime::Impl {
 		std::string subject = touchPointer ? std::string{} : byPointer ? (pointerPresent ? interaction.Hovered() : std::string{}) :
 			tooltipKeyed ? interaction.Focused() : std::string{};
 		std::string text;
-		const auto* node = subject.empty() ? nullptr : canonical->Model().FindNode(subject);
-		if (node && node->control && node->control->tooltip) {
-			StateValue value; std::string error;
-			if (EvaluateStateExpression(*node->control->tooltip,state.Variables(),value,error)) {
-				if (const auto* result = std::get_if<std::string>(&value)) text = *result;
-			} else host.Log(true,error);
+		if (!subject.empty()) {
+			if (subject == tooltipEvalSubject && state.Revision() == tooltipEvalRevision) {
+				text = tooltipEvalText;
+			} else {
+				const auto* node = canonical->Model().FindNode(subject);
+				if (node && node->control && node->control->tooltip) {
+					StateValue value; std::string error;
+					if (EvaluateStateExpression(*node->control->tooltip,state.Variables(),value,error)) {
+						if (const auto* result = std::get_if<std::string>(&value)) text = *result;
+					} else host.Log(true,error);
+				}
+				tooltipEvalSubject = subject;
+				tooltipEvalRevision = state.Revision();
+				tooltipEvalText = text;
+			}
 		}
 		// An open list, or a field being typed in, holds the player's attention.
 		if (!text.empty()) {
@@ -3744,6 +3800,14 @@ void Runtime::CloseDocument() {
 	if (impl->backend) impl->backend->renderer.InvalidateFrame();
 	impl->paintDirty=true;
 	impl->changedProjections.clear();
+	impl->ReleaseModelScenes();
+	if (impl->document) {
+		ContextClock clock(*impl->services,impl->time,impl->strictPreparation?&impl->preparationFailed:nullptr);
+		impl->document->Close();
+		impl->document = nullptr;
+		impl->canonicalElements.clear();
+		impl->context->Update();
+	}
 	impl->canonical.reset(); impl->documentFontCss.clear(); impl->inlineAuthored=false; impl->inlineOverridden.clear();
 	impl->appliedInputs.clear(); impl->deferredInputs.clear(); impl->inputKeys.clear(); impl->indexedKeys = nullptr; impl->motion.Reset(DocumentModel{});
 	impl->state = {}; impl->stateSources.clear(); impl->appliedStateRevision = 0; impl->stateError.clear();
@@ -3751,13 +3815,6 @@ void Runtime::CloseDocument() {
 	impl->pendingFocus.clear();
 	// Closing the document destroys the rim light's element with it.
 	impl->ResetTouch(); impl->rimElement = nullptr; impl->rimPlaced = {};
-	if (!impl->document) return;
-	ContextClock clock(*impl->services,impl->time,impl->strictPreparation?&impl->preparationFailed:nullptr);
-	impl->document->Close();
-	impl->document = nullptr;
-	impl->ReleaseModelScenes();
-	impl->canonicalElements.clear();
-	impl->context->Update();
 }
 bool Runtime::LoadMarkup(const std::string& markup, const std::string& sourcePath) {
     if(!Mutate())return false;
@@ -3815,7 +3872,7 @@ bool Runtime::LoadCanonical(std::unique_ptr<Document> candidate, const std::stri
 	std::string stateError;
 	impl->state = candidate->InitialState(); // Evaluated and validated by Document::Load, from the shared model.
 	for (const auto& [id,declaration]:impl->state.Declarations()) if (declaration.HostSourced())
-		impl->stateSources.push_back({id,declaration.cvar,declaration.view,declaration.initial.index()});
+		impl->stateSources.push_back({id,declaration.cvar,declaration.view,declaration.initial.index(),Impl::ClassifyViewSource(declaration.view)});
 	impl->canonical = std::move(candidate);
 	impl->sourcePath = sourcePath;
 	// The build mapped every node to its element, so the load resolves each

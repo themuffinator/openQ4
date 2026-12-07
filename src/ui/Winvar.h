@@ -429,7 +429,7 @@ public:
 	operator bool() const { return data; }
 
 	virtual void Set(const char *val) { 
-		data = ( atoi( val ) != 0 );
+		data = ( val != NULL && atoi( val ) != 0 );
 		if (guiDict) {
 			guiDict->SetBool(GetName(), data);
 		}
@@ -618,7 +618,7 @@ public:
 		return data;
 	}
 	virtual void Set(const char *val) {
-		data = atoi(val);;
+		data = ( val != NULL ) ? atoi(val) : 0;
 		if (guiDict) {
 			guiDict->SetInt(GetName(), data);
 		}
@@ -683,7 +683,7 @@ public:
 		return data;
 	}
 	virtual void Set(const char *val) {
-		data = atof(val);
+		data = static_cast<float>( val != NULL ? atof(val) : 0.0 );
 		if (guiDict) {
 			guiDict->SetFloat(GetName(), data);
 		}
@@ -790,7 +790,9 @@ public:
 		return ret;
 	}
 	virtual void Set(const char *val) {
-		if ( strchr ( val, ',' ) ) {
+		if ( val == NULL ) {
+			data.x = data.y = data.w = data.h = 0.0f;
+		} else if ( strchr ( val, ',' ) ) {
 			sscanf( val, "%f,%f,%f,%f", &data.x, &data.y, &data.w, &data.h );
 		} else {
 			sscanf( val, "%f %f %f %f", &data.x, &data.y, &data.w, &data.h );
@@ -872,7 +874,9 @@ public:
 		return data.y;
 	}
 	virtual void Set(const char *val) {
-		if ( strchr ( val, ',' ) ) {
+		if ( val == NULL ) {
+			data.Zero();
+		} else if ( strchr ( val, ',' ) ) {
 			sscanf( val, "%f,%f", &data.x, &data.y );
 		} else {
 		sscanf( val, "%f %f", &data.x, &data.y);
@@ -966,7 +970,9 @@ public:
 		return data.w;
 	}
 	virtual void Set(const char *val) {
-		if ( strchr ( val, ',' ) ) {
+		if ( val == NULL ) {
+			data.Zero();
+		} else if ( strchr ( val, ',' ) ) {
 			sscanf( val, "%f,%f,%f,%f", &data.x, &data.y, &data.z, &data.w );
 		} else {
 			sscanf( val, "%f %f %f %f", &data.x, &data.y, &data.z, &data.w);
@@ -1063,7 +1069,11 @@ public:
 	}
 
 	virtual void Set(const char *val) {
-		sscanf( val, "%f %f %f", &data.x, &data.y, &data.z);
+		if ( val == NULL ) {
+			data.Zero();
+		} else {
+			sscanf( val, "%f %f %f", &data.x, &data.y, &data.z);
+		}
 		if (guiDict) {
 			guiDict->SetVector(GetName(), data);
 		}
@@ -1272,6 +1282,10 @@ public:
 		}
 	}
 
+	virtual float x( void ) const {
+		return data[0] ? 1.0f : 0.0f;
+	}
+
 protected:
 	idStr data;
 	const idMaterial **mat;
@@ -1342,7 +1356,7 @@ public:
 		if (!data) {
 			return;
 		}
-		*data = atof(val);
+		*data = val ? atof(val) : 0.0f;
 		if (guiDict) {
 			guiDict->SetFloat(GetName(), *data);
 		}

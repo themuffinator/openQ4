@@ -32,7 +32,10 @@ void ImportString(std::string& out, const char* text, size_t length) {
 	}
 	out += '"';
 }
-void ImportString(std::string& out, const char* text) { ImportString(out,text,strlen(text)); }
+void ImportString(std::string& out, const char* text) {
+	if (!text) { out += "\"\""; return; }
+	ImportString(out,text,strlen(text));
+}
 }
 
 void RetainedUI_ExportLegacy(const idCmdArgs& args) {
@@ -161,7 +164,7 @@ const char* LegacyVariableType(idWinVar* value) noexcept {
 }
 }
 bool UI_LegacyObservationActive(idWindow* window) noexcept {
-	return legacyObservation && window && window->GetGui() == legacyObservation->gui;
+	return legacyObservation && legacyObservation->gui && window && window->GetGui() == legacyObservation->gui;
 }
 void UI_LegacyObservationParse(idWindow* window, bool begin, bool success) noexcept {
 	if (!UI_LegacyObservationActive(window)) return;
@@ -186,7 +189,7 @@ unsigned UI_LegacyObservationTerm(idWindow* window, idParser* parser, const idTo
 		auto* owner = state.Find(window);
 		if (!owner || owner->finished || owner->destroyed || state.terms.size() == LegacyObservation::MaxTerms) { state.failed = true; return 0; }
 		LegacyObservedTerm term; term.window = owner->identity; term.sequence = ++state.sequence;
-		term.spelling = token.c_str(); term.parserSource = parser->GetFileName(); term.line = token.line; term.tokenType = token.type; term.table = tableIndex;
+		term.spelling = token.c_str(); term.parserSource = parser ? parser->GetFileName() : ""; term.line = token.line; term.tokenType = token.type; term.table = tableIndex;
 		state.terms.push_back(term); return static_cast<unsigned>(state.terms.size());
 	} catch (...) { state.failed = true; return 0; }
 }
@@ -213,7 +216,7 @@ void UI_LegacyObservationFixup(idWindow* window, int operation, const char* spel
 	try {
 		auto* owner = state.Find(window); if (!owner) { state.failed = true; return; }
 		for (auto& term : state.terms) if (term.window == owner->identity && term.operation == operation) {
-			if (!term.emitted || term.marker != -2 || term.fixupLookup || term.spelling != spelling || owner->fixed) { state.failed = true; return; }
+			if (!term.emitted || term.marker != -2 || term.fixupLookup || !spelling || term.spelling != spelling || owner->fixed) { state.failed = true; return; }
 			term.fixupLookup = true; term.fixupSequence = ++state.sequence; term.variable = variable; term.variableType = LegacyVariableType(variable);
 		}
 	} catch (...) { state.failed = true; }
@@ -247,11 +250,13 @@ void UI_LegacyObservationEvaluation(idWindow* window, const float* registers, in
 	try {
 		auto* owner = state.Find(window);
 		if (!owner || owner->destroyed || state.evaluations.size() == LegacyObservation::MaxEvaluations) { state.failed = true; return; }
-		auto* reg = window->RegList()->FindReg("matcolor"); // Read-only register-table lookup, never variable fixup.
+		auto* regList = window->RegList();
+		if (!regList) return;
+		auto* reg = regList->FindReg("matcolor"); // Read-only register-table lookup, never variable fixup.
 		if (!reg) return;
 		LegacyObservedEvaluation value; value.window = owner->identity; value.sequence = ++state.sequence;
 		value.desktopFixed = state.desktopFixed; value.forced = state.forced; value.alpha = alpha;
-		value.mapped = reg->type == idRegister::VEC4 && reg->regCount == 4 && reg->var == expected && count > 0 && count <= MAX_EXPRESSION_REGISTERS && reg->regs[3] < count;
+		value.mapped = registers != nullptr && reg->type == idRegister::VEC4 && reg->regCount == 4 && reg->var == expected && count > 0 && count <= MAX_EXPRESSION_REGISTERS && reg->regs[3] < count;
 		value.enabled = reg->enabled; value.eval = expected && expected->GetEval(); value.dictionary = expected && expected->GetDict();
 		if (value.mapped) { value.reg = reg->regs[3]; value.registerValue = registers[value.reg]; }
 		state.evaluations.push_back(value);

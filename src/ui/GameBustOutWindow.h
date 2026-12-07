@@ -158,6 +158,7 @@ private:
 	bool				gameOver;
 
 	int					numLevels;
+	int					loadedBoardLevels;
 	byte *				levelBoardData;
 	bool				boardDataLoaded;
 

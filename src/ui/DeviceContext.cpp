@@ -1119,6 +1119,10 @@ static bool openQ4_RegisterFontForLanguage( const char *logicalName, const idStr
 int idDeviceContext::FindFont( const char *name ) {
 	EnsureFontsCurrent();
 
+	if ( name == NULL || name[ 0 ] == '\0' ) {
+		return 0;
+	}
+
 	int c = fonts.Num();
 
 	for (int i = 0; i < c; i++) {
@@ -1816,7 +1820,9 @@ void idDeviceContext::Init() {
 	aspectCorrect = true;
 	SetSize(VIRTUAL_WIDTH, VIRTUAL_HEIGHT);
 	whiteImage = declManager->FindMaterial("gfx/guis/white");
-	whiteImage->SetSort( SS_GUI );
+	if ( whiteImage != NULL ) {
+		whiteImage->SetSort( SS_GUI );
+	}
 	mbcs = false;
 	if ( fonts.Num() == 0 && renderSystem != NULL ) {
 		fontsVideoRestartCount = renderSystem->GetVideoRestartCount();
@@ -1845,15 +1851,16 @@ void idDeviceContext::Init() {
 	scrollBarImages[SCROLLBAR_LEFT] = declManager->FindMaterial("gfx/guis/scrollbar_left");
 	scrollBarImages[SCROLLBAR_UP] = declManager->FindMaterial("gfx/guis/scrollbar_up");
 	scrollBarImages[SCROLLBAR_DOWN] = declManager->FindMaterial("gfx/guis/scrollbar_down");
-	cursorImages[CURSOR_ARROW]->SetSort( SS_GUI );
-	cursorImages[CURSOR_HAND]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_HBACK]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_VBACK]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_THUMB]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_RIGHT]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_LEFT]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_UP]->SetSort( SS_GUI );
-	scrollBarImages[SCROLLBAR_DOWN]->SetSort( SS_GUI );
+	for ( int i = 0; i < CURSOR_COUNT; i++ ) {
+		if ( cursorImages[i] != NULL ) {
+			cursorImages[i]->SetSort( SS_GUI );
+		}
+	}
+	for ( int i = 0; i < SCROLLBAR_COUNT; i++ ) {
+		if ( scrollBarImages[i] != NULL ) {
+			scrollBarImages[i]->SetSort( SS_GUI );
+		}
+	}
 	cursor = CURSOR_ARROW;
 	enableClipping = true;
 	overStrikeMode = true;
@@ -1877,8 +1884,23 @@ void idDeviceContext::Shutdown() {
 
 void idDeviceContext::Clear() {
 	initialized = false;
+	memset( cursorImages, 0, sizeof( cursorImages ) );
+	memset( scrollBarImages, 0, sizeof( scrollBarImages ) );
+	whiteImage = NULL;
 	useFont = NULL;
 	activeFont = NULL;
+	useFontIsSmallMarine = false;
+	xScale = 1.0f;
+	yScale = 1.0f;
+	xOffset = 0.0f;
+	yOffset = 0.0f;
+	vidWidth = static_cast<float>( VIRTUAL_WIDTH );
+	vidHeight = static_cast<float>( VIRTUAL_HEIGHT );
+	cursor = CURSOR_ARROW;
+	enableClipping = true;
+	overStrikeMode = false;
+	mat.Identity();
+	origin.Zero();
 	mbcs = false;
 	aspectCorrect = true;
 	drawTextColor.Zero();
@@ -2392,6 +2414,13 @@ void idDeviceContext::SetCursor(int n) {
 }
 
 void idDeviceContext::DrawCursor(float *x, float *y, float size) {
+	if ( x == NULL || y == NULL ) {
+		return;
+	}
+	const int cursorIndex = ( cursor >= 0 && cursor < CURSOR_COUNT ) ? cursor : CURSOR_ARROW;
+	if ( cursorImages[cursorIndex] == NULL ) {
+		return;
+	}
 	SetDrawColor(colorWhite);
 	// Keep GUI cursor state in virtual coordinates; only transform local draw coords.
 	float drawX = *x;
@@ -2400,7 +2429,7 @@ void idDeviceContext::DrawCursor(float *x, float *y, float size) {
 	float drawHeight = size;
 	// Scale dimensions independently for aspect correction while keeping the hotspot at drawX/drawY.
 	AdjustCoords(&drawX, &drawY, &drawWidth, &drawHeight);
-	DrawStretchPic(drawX, drawY, drawWidth, drawHeight, 0, 0, 1, 1, cursorImages[cursor]);
+	DrawStretchPic(drawX, drawY, drawWidth, drawHeight, 0, 0, 1, 1, cursorImages[cursorIndex]);
 }
 /*
  =======================================================================================================================
@@ -2431,7 +2460,10 @@ void idDeviceContext::PaintGlyph( float x, float y, float scale, const fontInfo_
 	openQ4_ApplyGlyphHorizontalGuard( font, glyph, scale, x, width, s, s2 );
 
 	// Tight stock HUD windows can otherwise clip the guarded right edge of the small marine radio font.
-	const float clipRightPad = openQ4_GlyphClipRightPad( font, glyph, scale );
+	const bool smallMarine = ( font == useFont ) ? useFontIsSmallMarine : openQ4_IsSmallMarineFont( font );
+	const float clipRightPad = ( smallMarine && scale > 0.0f )
+		? idMath::Ceil( Q4_GLYPH_SMALL_MARINE_CLIP_RIGHT_PAD_TEXELS * scale )
+		: 0.0f;
 	const int clipIndex = clipRightPad > 0.0f && enableClipping && clipRects.Num() > 1 ? clipRects.Num() - 1 : -1;
 	if ( clipIndex >= 0 ) {
 		clipRects[clipIndex].w += clipRightPad;
@@ -2450,6 +2482,7 @@ void idDeviceContext::SetFontByScale(float scale) {
 
 	if ( activeFont == NULL ) {
 		useFont = NULL;
+		useFontIsSmallMarine = false;
 		return;
 	}
 	// The GUI scale is authored for a 640x480-era canvas, while the selected
@@ -2478,6 +2511,7 @@ void idDeviceContext::SetFontByScale(float scale) {
 		activeFont->maxHeight = activeFont->maxHeightLarge;
 		activeFont->maxWidth = activeFont->maxWidthLarge;
 	}
+	useFontIsSmallMarine = openQ4_IsSmallMarineFont( useFont );
 }
 
 int idDeviceContext::DrawText(float x, float y, float scale, idVec4 color, const char *text, float adjust, int limit, int style, int cursor, bool resetEscapes, bool suppressBackground) {

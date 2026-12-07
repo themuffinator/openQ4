@@ -208,6 +208,9 @@ bool idListWindow::IsSelected( int index ) {
 }
 
 const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
+	if ( event == NULL || gui == NULL ) {
+		return "";
+	}
 	float lineHeight = Max( GetMaxCharHeight(), static_cast<float>( itemheight ) );
 	if ( lineHeight <= 0.0f ) {
 		lineHeight = 1.0f;
@@ -223,7 +226,7 @@ const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 	// Process a click once, before ON_ACTION, so scripts see its new selection.
 	// Test double-click identity against the preceding click and selection.
 	if ( !noEvents && event->evType == SE_KEY && event->evValue2 && key == K_MOUSE1 && Contains( gui->CursorX(), gui->CursorY() ) ) {
-		if ( !scroller->Contains( gui->CursorX(), gui->CursorY() ) ) {
+		if ( scroller == NULL || !scroller->Contains( gui->CursorX(), gui->CursorY() ) ) {
 			const int cur = static_cast<int>( ( gui->CursorY() - actualY - pixelOffset ) / lineHeight ) + top;
 			if ( cur >= 0 && cur < listItems.Num() ) {
 				if ( multipleSel && idKeyInput::IsDown( K_CTRL ) ) {
@@ -270,7 +273,7 @@ const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 
 		if ( key == K_MOUSE1 || key == K_MOUSE2 ) {
 			// If the user clicked in the scroller, then ignore it
-			if ( scroller->Contains(gui->CursorX(), gui->CursorY()) ) {
+			if ( scroller != NULL && scroller->Contains(gui->CursorX(), gui->CursorY()) ) {
 				return ret;
 			}
 		}
@@ -346,7 +349,7 @@ const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 		SetCurrentSel( listItems.Num() - 1 );
 	}
 
-	if ( scroller->GetHigh() > 0.0f ) {
+	if ( scroller != NULL && scroller->GetHigh() > 0.0f ) {
 		if ( !idKeyInput::IsDown( K_CTRL ) ) {
 			if ( GetCurrentSel() < top ) {
 				top = GetCurrentSel();
@@ -370,7 +373,9 @@ const char *idListWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 		top = idMath::Ftoi( scroller->GetValue() );
 	} else {
 		top = 0;
-		scroller->SetValue(0.0f);
+		if ( scroller != NULL ) {
+			scroller->SetValue(0.0f);
+		}
 	}
 	const idStr topStateName = va( "%s_top", listName.c_str() );
 	gui->SetStateInt( topStateName.c_str(), top );
@@ -576,6 +581,7 @@ void idListWindow::PostParse() {
 		}
 	}
 
+	tabInfo.Clear();
 	int c = tabStops.Num();
 	bool doAligns = (tabAligns.Num() == tabStops.Num());
 	for (int i = 0; i < c; i++) {
@@ -656,12 +662,17 @@ void idListWindow::InitScroller( bool horizontal )
 
 	if ( scroller != NULL ) {
 		scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat != NULL ? mat->GetName() : barImage, thumbImage, !horizontal, true);
-		InsertChild(scroller, NULL);
+		if ( children.FindIndex( scroller ) < 0 ) {
+			InsertChild(scroller, NULL);
+		}
 		scroller->SetBuddy(this);
 	}
 }
 
 void idListWindow::Draw(int time, float x, float y) {
+	if ( dc == NULL || gui == NULL ) {
+		return;
+	}
 	idVec4 color;
 	idStr work;
 	int count = listItems.Num();
@@ -671,6 +682,10 @@ void idListWindow::Draw(int time, float x, float y) {
 	if ( lineHeight <= 0.0f ) {
 		return;
 	}
+
+	const bool isServerList = ( listName.Icmp( "serverlist" ) == 0 );
+	const float textHeight = dc->MaxCharHeight( scale );
+	const idMaterial *defaultIconMat = NULL;
 
 	float bottom = textRect.Bottom();
 	float width = textRect.w;
@@ -771,11 +786,10 @@ void idListWindow::Draw(int time, float x, float y) {
 				dc->PushClipRect( rect );
 
 				if ( tabInfo[tab].type == TAB_TYPE_TEXT ) {
-					if ( !listName.Icmp( "serverlist" ) ) {
+					if ( isServerList ) {
 						work = openQ4_FitBrowserCell( dc, work, tabInfo[tab].textScale, Max( 0.0f, rect.w - 1.0f ) );
 					}
 					idRectangle textRect = rect;
-					const float textHeight = dc->MaxCharHeight( scale );
 					if ( tabInfo[tab].valign == 0 ) {
 						textRect.y += ( lineHeight - textHeight ) * 0.5f + 1.0f;
 					} else if ( tabInfo[tab].valign == 1 ) {
@@ -793,7 +807,10 @@ void idListWindow::Draw(int time, float x, float y) {
 					if ( work[0] != '\0' ) {
 
 						if ( iconMaterials.Get(work, &hashMat) == false ) {
-							iconMat = declManager->FindMaterial("_default");
+							if ( defaultIconMat == NULL ) {
+								defaultIconMat = declManager->FindMaterial("_default");
+							}
+							iconMat = defaultIconMat;
 						} else {
 							iconMat = *hashMat;
 						}
@@ -840,7 +857,6 @@ void idListWindow::Draw(int time, float x, float y) {
 			rect.h = lineHeight + pixelOffset;
 			rect.y -= 1.0f;
 			idRectangle textRect = rect;
-			const float textHeight = dc->MaxCharHeight( scale );
 			textRect.y += ( lineHeight - textHeight ) * 0.5f + 1.0f;
 			dc->DrawText( listItems[i], scale, 0, color, textRect, false, -1, false, NULL, 0, Q4_LIST_WINDOW_TEXT_SPACING, static_cast<int>( textstyle ) );
 		}
@@ -865,6 +881,9 @@ void idListWindow::Activate(bool activate, idStr &act) {
 }
 
 void idListWindow::HandleBuddyUpdate(idWindow *buddy) {
+	if ( scroller == NULL || gui == NULL ) {
+		return;
+	}
 	float lineHeight = Max( GetMaxCharHeight(), static_cast<float>( itemheight ) );
 	if ( lineHeight <= 0.0f ) {
 		lineHeight = 1.0f;
@@ -876,6 +895,9 @@ void idListWindow::HandleBuddyUpdate(idWindow *buddy) {
 }
 
 void idListWindow::UpdateList() {
+	if ( gui == NULL ) {
+		return;
+	}
 	idStr str;
 	listItems.Clear();
 	rowTints.Clear();
@@ -898,15 +920,17 @@ void idListWindow::UpdateList() {
 		lineHeight = 1.0f;
 	}
 	int fit = textRect.h / lineHeight;
-	if ( fit <= 0 || listItems.Num() <= fit ) {
-		scroller->SetRange(0.0f, 0.0f, 1.0f);
-	} else {
-		scroller->SetRange(0.0f, static_cast<float>( listItems.Num() - fit ), 1.0f);
+	if ( scroller != NULL ) {
+		if ( fit <= 0 || listItems.Num() <= fit ) {
+			scroller->SetRange(0.0f, 0.0f, 1.0f);
+		} else {
+			scroller->SetRange(0.0f, static_cast<float>( listItems.Num() - fit ), 1.0f);
+		}
 	}
 
 	SetCurrentSel( gui->State().GetInt( va( "%s_sel_0", listName.c_str() ) ) );
 
-	float value = scroller->GetValue();
+	float value = ( scroller != NULL ) ? scroller->GetValue() : 0.0f;
 	const idStr topStateName = va( "%s_top", listName.c_str() );
 	int requestedTop = 0;
 	const bool hasRequestedTop = gui->State().GetInt( topStateName.c_str(), "0", requestedTop );
@@ -918,8 +942,10 @@ void idListWindow::UpdateList() {
 		}
 	}
 	top = openQ4_ClampListTop( idMath::Ftoi( value ), fit, listItems.Num() );
-	scroller->SetValue( static_cast<float>( top ) );
-	top = openQ4_ClampListTop( idMath::Ftoi( scroller->GetValue() ), fit, listItems.Num() );
+	if ( scroller != NULL ) {
+		scroller->SetValue( static_cast<float>( top ) );
+		top = openQ4_ClampListTop( idMath::Ftoi( scroller->GetValue() ), fit, listItems.Num() );
+	}
 	gui->SetStateInt( topStateName.c_str(), top );
 
 	typedTime = 0;

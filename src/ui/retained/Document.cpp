@@ -12,21 +12,35 @@
 #include <set>
 #include <stdexcept>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace openq4::ui {
+namespace {
+bool ValidStateText(std::string_view text);
+struct StringViewHash {
+	using is_transparent = void;
+	size_t operator()(std::string_view sv) const noexcept { return std::hash<std::string_view>{}(sv); }
+	size_t operator()(const std::string& s) const noexcept { return std::hash<std::string_view>{}(s); }
+};
+struct StringViewEqual {
+	using is_transparent = void;
+	bool operator()(std::string_view a, std::string_view b) const noexcept { return a == b; }
+};
+}
 bool ValidProperty(const std::string& name, const Value& value) {
 	for (double component : value.data) if (!std::isfinite(component) || std::abs(component) > 1000000) return false;
 	if (value.type == ValueType::Colour) for (size_t i = 0; i < 4; ++i) if (value.data[i] < 0 || value.data[i] > 1) return false;
-	if (!ValidStateValue(StateValue(value.text))) return false;
+	if (!value.text.empty() && !ValidStateText(value.text)) return false;
 	if (value.type == ValueType::Font) {
 		if (value.text.empty() || value.text.size() > 128) return false;
 		for (unsigned char c : value.text) if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
 			(c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-')) return false;
 	}
 
-		static const std::set<std::string> lengths = {"left","right","top","bottom","width","height","min-width","max-width","min-height","max-height","padding","padding-left","padding-right","padding-top","padding-bottom","margin","margin-left","margin-right","margin-top","margin-bottom","font-size","line-height","letter-spacing","border-width","border-left-width","border-right-width","border-top-width","border-bottom-width","row-gap","column-gap","backdrop-blur"};
-		static const std::set<std::string> colours = {"color","background-color","border-color","border-left-color","border-right-color","border-top-color","border-bottom-color","image-color"};
-		static const std::map<std::string,std::set<std::string>> keywords = {
+		static const std::unordered_set<std::string,StringViewHash,StringViewEqual> lengths = {"left","right","top","bottom","width","height","min-width","max-width","min-height","max-height","padding","padding-left","padding-right","padding-top","padding-bottom","margin","margin-left","margin-right","margin-top","margin-bottom","font-size","line-height","letter-spacing","border-width","border-left-width","border-right-width","border-top-width","border-bottom-width","row-gap","column-gap","backdrop-blur"};
+		static const std::unordered_set<std::string,StringViewHash,StringViewEqual> colours = {"color","background-color","border-color","border-left-color","border-right-color","border-top-color","border-bottom-color","image-color"};
+		static const std::unordered_map<std::string,std::unordered_set<std::string,StringViewHash,StringViewEqual>,StringViewHash,StringViewEqual> keywords = {
 			{"position",{"absolute","relative"}}, {"display",{"block","inline","inline-block","flex","none"}},
 			{"pointer-events",{"auto","none"}},
 			{"image-fit",{"fill","contain","cover","scale-none","scale-down"}}, {"image-blend",{"normal","additive"}},
@@ -2089,6 +2103,12 @@ double Easing::Evaluate(double fraction) const {
 	}
 	return bezier((low+high)*.5,y1,y2);
 }
+namespace {
+bool ValidStateText(std::string_view text) {
+	size_t bad = 0;
+	return text.size() <= 65536 && Utf8(text, bad);
+}
+}
 bool ValidStateValue(const StateValue& value) {
 	if (const auto number = std::get_if<double>(&value)) return std::isfinite(*number) && std::abs(*number) <= 1000000000000.0;
 	if (const auto text = std::get_if<std::string>(&value)) { size_t bad = 0; return text->size() <= 65536 && Utf8(*text,bad); }
@@ -2252,6 +2272,7 @@ bool Document::ReplaceValue(const std::string& pointer, const std::string& repla
 	return Load(edited,diagnostics);
 }
 const std::string& Document::Source() const { return impl->source; }
+std::shared_ptr<const std::string> Document::SharedSource() const { return {impl,&impl->source}; }
 const DocumentModel& Document::Model() const { return impl->model; }
 std::shared_ptr<const DocumentModel> Document::SharedModel() const { return {impl,&impl->model}; }
 const State& Document::InitialState() const {

@@ -146,7 +146,12 @@ private:
 	bool legacyText=false, legacyTextClip=false;
 	Host* textHost=nullptr;
 	std::string text;
-	std::vector<HudPrimitive> textItems;
+	struct LegacyTextItem {
+		std::string material;
+		std::array<float,8> quad{};
+		std::array<float,4> uv{0,0,1,1}, colour{1,1,1,1};
+	};
+	std::vector<LegacyTextItem> textItems;
 	std::vector<Rml::Geometry> textGeometry;
 	std::vector<Rml::Texture> textTextures;
 	std::array<float,12> textSignature{};

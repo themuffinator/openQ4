@@ -96,10 +96,17 @@ static bool ShouldDrawSplashUnderlay( const idMaterial *background, const idRect
 }
 
 static void DrawCinematicUnderlay( idDeviceContext *dc ) {
+	const idMaterial *white = ( dc != NULL ) ? dc->GetWhiteImage() : NULL;
+	if ( white == NULL ) {
+		white = declManager->FindMaterial( "_white" );
+	}
+	if ( white == NULL ) {
+		return;
+	}
 	const bool previousUIViewportMode = renderSystem->GetUseUIViewportFor2D();
 	renderSystem->SetUseUIViewportFor2D( false );
 	renderSystem->SetColor( colorBlack );
-	renderSystem->DrawStretchPic( 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, 0.0f, 1.0f, 1.0f, declManager->FindMaterial( "_white" ) );
+	renderSystem->DrawStretchPic( 0.0f, 0.0f, SCREEN_WIDTH, SCREEN_HEIGHT, 0.0f, 0.0f, 1.0f, 1.0f, white );
 	renderSystem->SetColor( colorWhite );
 	renderSystem->SetUseUIViewportFor2D( previousUIViewportMode );
 }
@@ -919,6 +926,10 @@ void idWindow::CleanUp() {
 			ops[i].b = -1;
 		}
 	}
+	if ( saveTemps != NULL ) {
+		Mem_Free( saveTemps );
+		saveTemps = NULL;
+	}
 	CommonInit();
 }
 
@@ -1078,7 +1089,7 @@ void idWindow::Draw( int time, float x, float y ) {
 	if ( gui_edit.GetBool() ) {
 		dc->EnableClipping( false );
 		dc->DrawText( va( "x: %i  y: %i", ( int )rect.x(), ( int )rect.y() ), 0.25, 0, dc->colorWhite, idRectangle( rect.x(), rect.y() - 15, 100, 20 ), false );
-		dc->DrawText( va( "w: %i  h: %i", ( int )rect.w(), ( int )rect.h() ), 0.25, 0, dc->colorWhite, idRectangle( rect.x() + rect.w(), rect.w() + rect.h() + 5, 100, 20 ), false );
+		dc->DrawText( va( "w: %i  h: %i", ( int )rect.w(), ( int )rect.h() ), 0.25, 0, dc->colorWhite, idRectangle( rect.x() + rect.w(), rect.y() + rect.h() + 5, 100, 20 ), false );
 		dc->EnableClipping( true );
 	}
 
@@ -2204,8 +2215,6 @@ idWindow::Redraw
 ================
 */
 void idWindow::Redraw(float x, float y) {
-	idStr str;
-
 	if ( parent && parent->GetGui() && gui != parent->GetGui() ) {
 		gui = parent->GetGui();
 	}
@@ -2236,8 +2245,8 @@ void idWindow::Redraw(float x, float y) {
 
 	if ( flags & WIN_SHOWCOORDS ) {
 		dc->EnableClipping(false);
-		str = va( "x: %i y: %i  cursorx: %i cursory: %i", (int)rect.x(), (int)rect.y(), (int)gui->CursorX(), (int)gui->CursorY() );
-		dc->DrawText(str, 0.25f, 0, dc->colorWhite, idRectangle(0, 0, 100, 20), false);
+		const char *coordStr = va( "x: %i y: %i  cursorx: %i cursory: %i", (int)rect.x(), (int)rect.y(), (int)gui->CursorX(), (int)gui->CursorY() );
+		dc->DrawText(coordStr, 0.25f, 0, dc->colorWhite, idRectangle(0, 0, 100, 20), false);
 		dc->EnableClipping(true);
 	}
 
@@ -2339,8 +2348,8 @@ void idWindow::Redraw(float x, float y) {
 
 	if (gui_debug.GetInteger() && flags & WIN_DESKTOP) {
 		dc->EnableClipping(false);
-		str = va( "x: %1.f y: %1.f",  gui->CursorX(), gui->CursorY() );
-		dc->DrawText(str, 0.25, 0, dc->colorWhite, idRectangle(0, 0, 100, 20), false);
+		const char *cursorStr = va( "x: %1.f y: %1.f",  gui->CursorX(), gui->CursorY() );
+		dc->DrawText(cursorStr, 0.25, 0, dc->colorWhite, idRectangle(0, 0, 100, 20), false);
 		dc->DrawText(gui->GetSourceFile(), 0.25, 0, dc->colorWhite, idRectangle(0, 20, 300, 20), false);
 		dc->EnableClipping(true);
 	}
@@ -2357,9 +2366,9 @@ idWindow::SetDC
 */
 void idWindow::SetDC(idDeviceContext *d) {
 	dc = d;
-	//if (flags & WIN_DESKTOP) {
+	if ( dc != NULL ) {
 		dc->SetSize(forceAspectWidth, forceAspectHeight);
-	//}
+	}
 	int c = children.Num();
 	for (int i = 0; i < c; i++) {
 		children[i]->SetDC(d);
@@ -2551,14 +2560,18 @@ void idWindow::RefreshForLevelLoad() {
     if (background) {
         const idStr materialName = background->GetName();
         background = declManager->FindMaterial(materialName);
-        background->SetImageClassifications(1);
-        if (!background->TestMaterialFlag(MF_DEFAULTED) && background->GetSort() < SS_POST_PROCESS)
-            background->SetSort(SS_GUI);
+        if (background) {
+            background->SetImageClassifications(1);
+            if (!background->TestMaterialFlag(MF_DEFAULTED) && background->GetSort() < SS_POST_PROCESS)
+                background->SetSort(SS_GUI);
+        }
     }
     for (int i = 0; i < numOps; ++i) {
         if (ops[i].opType == WOP_TYPE_TABLE) {
             const idDecl* table = declManager->DeclByIndex(DECL_TABLE, ops[i].a, false);
-            declManager->FindType(DECL_TABLE, table->GetName());
+            if (table) {
+                declManager->FindType(DECL_TABLE, table->GetName());
+            }
         }
     }
     for (int i = 0; i < drawWindows.Num(); ++i) {
@@ -2566,7 +2579,9 @@ void idWindow::RefreshForLevelLoad() {
             idSimpleWindow* simple = drawWindows[i].simp;
             if (simple->background) {
                 simple->background = declManager->FindMaterial(simple->background->GetName());
-                simple->background->SetSort(SS_GUI);
+                if (simple->background) {
+                    simple->background->SetSort(SS_GUI);
+                }
             }
         }
     }
@@ -3259,14 +3274,14 @@ idWinVar *idWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t** o
 		return var;
 	} else if (fixup) {
 		int n = key.Find("::");
-		if (n > 0) {
+		if (n > 0 && GetGui() != NULL && GetGui()->GetDesktop() != NULL) {
 			idStr winName = key.Left(n);
 			idStr var = key.Right(key.Length() - n - 2);
 			drawWin_t *win = GetGui()->GetDesktop()->FindChildByName(winName);
 			if (win) {
 				if (win->win) {
 					return win->win->GetWinVarByName(var, false, owner);
-				} else {
+				} else if (win->simp) {
 					if ( owner ) {
 						*owner = win;
 					}
@@ -3738,7 +3753,7 @@ bool idWindow::Parse( idParser *src, bool rebuild) {
 
 	drawWin_t dwt;
 
-	timeLineEvents.Clear();
+	timeLineEvents.DeleteContents( true );
 	transitions.Clear();
 
 	namedEvents.DeleteContents( true );
@@ -4593,7 +4608,10 @@ intptr_t idWindow::ParseTerm( idParser *src,	idWinVar *var, intptr_t component )
 					src->ExpectTokenString("]");
 				} else {
 					src->UnreadToken(&token);
+					b = -1;
 				}
+			} else {
+				b = -1;
 			}
 			return emit(a, b, WOP_TYPE_VAR);
 		} else if (dynamic_cast<idWinFloat*>(var)) {
@@ -4759,7 +4777,7 @@ void idWindow::EvaluateRegisters(float *registers) {
 	}
 
 	// copy the local and global parameters
-	registers[WEXP_REG_TIME] = gui->GetTime();
+	registers[WEXP_REG_TIME] = gui ? gui->GetTime() : 0.0f;
 
 	for ( i = 0 ; i < oc ; i++ ) {
 		op = &ops[i];
@@ -4778,21 +4796,27 @@ void idWindow::EvaluateRegisters(float *registers) {
 			break;
 		case WOP_TYPE_DIVIDE:
 			if ( registers[op->b] == 0.0f ) {
-				common->Warning( "Divide by zero in window '%s' in %s", GetName(), gui->GetSourceFile() );
+				common->Warning( "Divide by zero in window '%s' in %s", GetName(), gui ? gui->GetSourceFile() : "<null>" );
 				registers[op->c] = registers[op->a];
 			} else {
 				registers[op->c] = registers[op->a] / registers[op->b];
 			}
 			break;
 		case WOP_TYPE_MOD:
-			b = (int)registers[op->b];
-			b = b != 0 ? b : 1;
-			registers[op->c] = (int)registers[op->a] % b;
+			if ( !std::isfinite( registers[op->a] ) || !std::isfinite( registers[op->b] ) ||
+				 registers[op->a] <= -2147483648.0f || registers[op->a] >= 2147483648.0f ||
+				 registers[op->b] <= -2147483648.0f || registers[op->b] >= 2147483648.0f ) {
+				registers[op->c] = 0.0f;
+			} else {
+				b = (int)registers[op->b];
+				b = b != 0 ? b : 1;
+				registers[op->c] = static_cast<float>( (int)registers[op->a] % b );
+			}
 			break;
 		case WOP_TYPE_TABLE:
 			{
 				const idDeclTable *table = static_cast<const idDeclTable *>( declManager->DeclByIndex( DECL_TABLE, op->a ) );
-				registers[op->c] = table->TableLookup( registers[op->b] );
+				registers[op->c] = table ? table->TableLookup( registers[op->b] ) : 0.0f;
 			}
 			break;
 		case WOP_TYPE_GT:
@@ -6581,6 +6605,9 @@ Returns the child window at the given index
 */
 idWindow* idWindow::GetChild ( int index )
 {
+	if ( index < 0 || index >= drawWindows.Num() ) {
+		return NULL;
+	}
 	return drawWindows[index].win;
 }
 
@@ -6752,6 +6779,13 @@ bool idWindow::UpdateFromDictionary ( idDict& dict ) {
 	// Clear all registers since they will get recreated
 	regList.Reset ( );
 	expressionRegisters.Clear ( );
+	for ( i = 0; i < numOps && i < static_cast<int>( ops.size() ); i++ ) {
+		if ( ops[i].b == -2 ) {
+			delete[] reinterpret_cast<char *>( ops[i].a );
+			ops[i].a = 0;
+			ops[i].b = -1;
+		}
+	}
 	ops.clear();
 	numOps = 0;
 	

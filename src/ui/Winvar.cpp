@@ -51,33 +51,42 @@ void idWinVar::SetGuiInfo(idDict *gd, const char *_name) {
 
 
 void idWinVar::Init(const char *_name, idWindow *win) {
-	idStr key = _name;
+	const char *safeName = ( _name != NULL ) ? _name : "";
+	idStr key = safeName;
 	guiDict = NULL;
 	int len = key.Length();
-	if (len > 5 && key[0] == 'g' && key[1] == 'u' && key[2] == 'i' && key[3] == ':') {
-		key = key.Right(len - VAR_GUIPREFIX_LEN);
-		SetGuiInfo( win->GetGui()->GetStateDict(), key );
-		win->AddUpdateVar(this);
+	if (len > VAR_GUIPREFIX_LEN && key[0] == 'g' && key[1] == 'u' && key[2] == 'i' && key[3] == ':' && key[4] == ':') {
+		if ( win != NULL && win->GetGui() != NULL ) {
+			key = key.Right(len - VAR_GUIPREFIX_LEN);
+			SetGuiInfo( win->GetGui()->GetStateDict(), key );
+			win->AddUpdateVar(this);
+		}
 	} else {
-		Set(_name);
+		Set(safeName);
 	}
 }
 
 void idMultiWinVar::Set( const char *val ) {
 	for ( int i = 0; i < Num(); i++ ) {
-		(*this)[i]->Set( val );
+		if ( (*this)[i] != NULL ) {
+			(*this)[i]->Set( val );
+		}
 	}
 }
 
 void idMultiWinVar::Update( void ) {
 	for ( int i = 0; i < Num(); i++ ) {
-		(*this)[i]->Update();
+		if ( (*this)[i] != NULL ) {
+			(*this)[i]->Update();
+		}
 	}
 }
 
 void idMultiWinVar::SetGuiInfo( idDict *dict ) {
 	for ( int i = 0; i < Num(); i++ ) {
-		(*this)[i]->SetGuiInfo( dict, (*this)[i]->c_str() );
+		if ( (*this)[i] != NULL ) {
+			(*this)[i]->SetGuiInfo( dict, (*this)[i]->c_str() );
+		}
 	}
 }
 

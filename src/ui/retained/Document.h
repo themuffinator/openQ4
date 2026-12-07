@@ -416,6 +416,7 @@ public:
 	bool ReplaceValue(const std::string& jsonPointer, const std::string& jsonValue,
 		std::vector<Diagnostic>& diagnostics);
 	const std::string& Source() const;
+	std::shared_ptr<const std::string> SharedSource() const;
 	const DocumentModel& Model() const;
 	// The model with its document's lifetime: a runtime part that keeps it
 	// references the loaded document instead of copying its declarations.

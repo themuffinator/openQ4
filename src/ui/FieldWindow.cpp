@@ -75,6 +75,9 @@ void idFieldWindow::CalcPaintOffset(int len) {
 	lastCursorPos = cursorPos;
 	lastTextLength = len;
 	paintOffset = 0;
+	if ( dc == NULL || len <= 0 ) {
+		return;
+	}
 	const int textAdjust = static_cast<int>( textspacing );
 	int tw = dc->TextWidth( text, textScale, -1, textAdjust );
 	if (tw < textRect.w) {
@@ -88,6 +91,9 @@ void idFieldWindow::CalcPaintOffset(int len) {
 
 
 void idFieldWindow::Draw(int time, float x, float y) {
+	if ( dc == NULL || gui == NULL ) {
+		return;
+	}
 	float scale = textScale;
 	int len = text.Length();
 	const int style = static_cast<int>( textstyle );
@@ -96,12 +102,10 @@ void idFieldWindow::Draw(int time, float x, float y) {
 		CalcPaintOffset(len);
 	}
 	idRectangle rect = textRect;
-	if (paintOffset >= len) {
+	if (paintOffset < 0 || paintOffset >= len) {
 		paintOffset = 0;
 	}
-	if (cursorPos > len) {
-		cursorPos = len;
-	}
+	cursorPos = idMath::ClampInt( 0, len, cursorPos );
 	// Retail Q4 uses authored textSpacing to choose the visible prefix, then draws the field text without extra spacing.
 	const int drawCursor = ( ( ( flags & WIN_FOCUS ) || showCursor ) && cursorPos >= paintOffset ) ? ( cursorPos - paintOffset ) : -1;
 	dc->DrawText( &text[paintOffset], scale, 0, foreColor, rect, false, drawCursor, false, NULL, 0, 0, style );

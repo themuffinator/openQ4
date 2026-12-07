@@ -203,9 +203,11 @@ BSEntity::SetMaterial
 ======================
 */
 void BSEntity::SetMaterial(const char* name) {
-	materialName = name;
-	material = declManager->FindMaterial( name );
-	material->SetSort( SS_GUI );
+	materialName = ( name != NULL ) ? name : "";
+	material = declManager->FindMaterial( materialName.c_str() );
+	if ( material != NULL ) {
+		material->SetSort( SS_GUI );
+	}
 }
 
 /*
@@ -267,7 +269,7 @@ BSEntity::Draw
 ======================
 */
 void BSEntity::Draw(idDeviceContext *dc) {
-	if ( visible ) {
+	if ( visible && dc != NULL && material != NULL ) {
 		dc->DrawMaterialRotated( position.x, position.y, width, height, material, entColor, 1.0f, 1.0f, DEG2RAD(rotation) );
 	}
 }
@@ -642,6 +644,9 @@ idGameBearShootWindow::UpdateTurret
 =============================
 */
 void idGameBearShootWindow::UpdateTurret() {
+	if ( gui == NULL ) {
+		return;
+	}
 	idVec2	pt;
 	idVec2	turretOrig;
 	idVec2	right;
@@ -657,7 +662,7 @@ void idGameBearShootWindow::UpdateTurret() {
 	right.x = 1.f;
 	right.y = 0.f;
 
-	dot = pt * right;
+	dot = idMath::ClampFloat( -1.0f, 1.0f, pt * right );
 
 	angle = RAD2DEG( acosf( dot ) );
 
@@ -670,6 +675,9 @@ idGameBearShootWindow::UpdateBear
 =============================
 */
 void idGameBearShootWindow::UpdateBear() {
+	if ( bear == NULL || gui == NULL ) {
+		return;
+	}
 	int time = gui->GetTime();
 	bool startShrink = false;
 
@@ -680,7 +688,7 @@ void idGameBearShootWindow::UpdateBear() {
 	bear->velocity.x += windForce * timeSlice;
 
 	// Check for collisions
-	if ( !bearHitTarget && !gameOver ) {
+	if ( !bearHitTarget && !gameOver && helicopter != NULL && goal != NULL ) {
 		idVec2 bearCenter;
 		bool	collision = false;
 
@@ -698,7 +706,9 @@ void idGameBearShootWindow::UpdateBear() {
 			helicopter->SetMaterial( "game/bearshoot/helicopter_broken" );
 			helicopter->velocity.y = 230.f;
 			goal->velocity.y = 230.f;
-			session->sw->PlayShaderDirectly( "arcade_balloonpop" );
+			if ( session != NULL && session->sw != NULL ) {
+				session->sw->PlayShaderDirectly( "arcade_balloonpop" );
+			}
 
 			bear->SetVisible( false );
 			if ( bear->velocity.x > 0 ) {
@@ -723,7 +733,7 @@ void idGameBearShootWindow::UpdateBear() {
 			bear->velocity.y *= -1.f;
 			bear->velocity *= 0.5f;
 
-			if ( bearScale ) {
+			if ( bearScale && session != NULL && session->sw != NULL ) {
 				session->sw->PlayShaderDirectly( "arcade_balloonpop" );
 			}
 		}
@@ -763,7 +773,7 @@ void idGameBearShootWindow::UpdateBear() {
 			bearIsShrinking = false;
 			bearScale = 0.f;
 
-			if ( bearHitTarget ) {
+			if ( bearHitTarget && goal != NULL && helicopter != NULL ) {
 				goal->SetMaterial( "game/bearshoot/goal" );
 				goal->position.x = 550;
 				goal->position.y = 164;
@@ -801,7 +811,9 @@ void idGameBearShootWindow::UpdateHelicopter() {
 
 			helicopter->SetVisible( false );
 			goal->SetMaterial( "game/bearshoot/goal_dead" );
-			session->sw->PlayShaderDirectly( "arcade_beargroan", 1 );
+			if ( session != NULL && session->sw != NULL ) {
+				session->sw->PlayShaderDirectly( "arcade_beargroan", 1 );
+			}
 
 			helicopter->fadeOut = true;
 			goal->fadeOut = true;
@@ -827,11 +839,13 @@ idGameBearShootWindow::UpdateButtons
 */
 void idGameBearShootWindow::UpdateButtons() {
 
-	if ( onFire ) {
+	if ( onFire && gui != NULL && bear != NULL && gunblast != NULL ) {
 		idVec2 vec;
 
 		gui->HandleNamedEvent( "DisableFireButton" );
-		session->sw->PlayShaderDirectly( "arcade_sargeshoot" );
+		if ( session != NULL && session->sw != NULL ) {
+			session->sw->PlayShaderDirectly( "arcade_sargeshoot" );
+		}
 
 		bear->SetVisible( true );
 		bearScale = 1.f;
@@ -880,7 +894,9 @@ void idGameBearShootWindow::UpdateScore() {
 	if ( !(goalsHit % 5) ) {
 		currentLevel++;
 		gui->SetStateString( "current_level", va("%i", currentLevel ) );
-		session->sw->PlayShaderDirectly( "arcade_levelcomplete1", 3 );
+		if ( session != NULL && session->sw != NULL ) {
+			session->sw->PlayShaderDirectly( "arcade_levelcomplete1", 3 );
+		}
 
 		timeRemaining += 30;
 	}
@@ -892,18 +908,27 @@ idGameBearShootWindow::UpdateGame
 =============================
 */
 void idGameBearShootWindow::UpdateGame() {
+	if ( gui == NULL ) {
+		return;
+	}
 	int i;
 
 	if ( onNewGame ) {
 		ResetGameState();
 
-		goal->position.x = 550;
-		goal->position.y = 164;
-		goal->velocity.Zero();
-		helicopter->position.x = 550;
-		helicopter->position.y = 100;
-		helicopter->velocity.Zero();
-		bear->SetVisible( false );
+		if ( goal != NULL ) {
+			goal->position.x = 550;
+			goal->position.y = 164;
+			goal->velocity.Zero();
+		}
+		if ( helicopter != NULL ) {
+			helicopter->position.x = 550;
+			helicopter->position.y = 100;
+			helicopter->velocity.Zero();
+		}
+		if ( bear != NULL ) {
+			bear->SetVisible( false );
+		}
 
 		bearTurretAngle.SetFloat( 0.f );
 		bearTurretForce.SetFloat( 200.f );
@@ -932,7 +957,7 @@ void idGameBearShootWindow::UpdateGame() {
 		}
 
 		// Update Wind
-		if ( windUpdateTime < current_time ) {
+		if ( wind != NULL && windUpdateTime < current_time ) {
 			float	scale;
 			int		width;
 

@@ -7,8 +7,11 @@
 #include <RmlUi/Core/Texture.h>
 #include <map>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
+#include <string>
+#include <string_view>
 #include <tuple>
 
 namespace openq4::ui {
@@ -31,8 +34,23 @@ private:
 		std::vector<VectorMesh> meshes;
 		std::vector<PathBlend> blends;
 	};
+	struct EntryState {
+		std::string material, artwork;
+		std::array<float,8> quad{};
+		std::array<float,4> uv{0,0,1,1}, colour{1,1,1,1};
+		bool glyph = false, generated = false;
+		void Assign(const HudPrimitive& item) {
+			if (material != item.material) material.assign(item.material.data(), item.material.size());
+			if (artwork != item.artwork) artwork.assign(item.artwork.data(), item.artwork.size());
+			quad = item.quad;
+			uv = item.uv;
+			colour = item.colour;
+			glyph = item.glyph;
+			generated = item.generated;
+		}
+	};
 	struct Entry {
-		HudPrimitive previous;
+		EntryState previous;
 		int width = 0, height = 0;
 		std::shared_ptr<const Compiled> compiled;
 		VectorPoint offset;
@@ -51,12 +69,23 @@ private:
 		std::array<float,4> uv{};
 		std::array<long,8> shape{};
 		int width = 0, height = 0;
-		bool operator<(const WindowKey& other) const {
-			return std::tie(artwork,uv,shape,width,height)<std::tie(other.artwork,other.uv,other.shape,other.width,other.height);
+	};
+	struct WindowKeyView {
+		std::string_view artwork;
+		std::array<float,4> uv{};
+		std::array<long,8> shape{};
+		int width = 0, height = 0;
+	};
+	struct WindowKeyLess {
+		using is_transparent = void;
+		template<class A, class B>
+		bool operator()(const A& a, const B& b) const {
+			const std::string_view aArt = a.artwork, bArt = b.artwork;
+			return std::tie(aArt, a.uv, a.shape, a.width, a.height) < std::tie(bArt, b.uv, b.shape, b.width, b.height);
 		}
 	};
 	struct CachedWindow { std::shared_ptr<const Compiled> compiled; std::uint64_t used = 0; };
-	std::map<WindowKey,CachedWindow> windows;
+	std::map<WindowKey,CachedWindow,WindowKeyLess> windows;
 	std::uint64_t windowClock = 0;
 	bool CompileWindow(const HudPrimitive&, const Node&, const std::array<VectorPoint,4>& quad,
 		const VectorPixelBounds&, Compiled&, std::string& error);
@@ -73,11 +102,11 @@ private:
 	std::vector<BatchedDraw> batches;
 	bool batched = false;
 	void Batch();
-	std::map<std::string,const Node*> catalog;
+	std::map<std::string,const Node*,std::less<>> catalog;
 	// Artwork that is one solid fill of its whole frame, and that fill's colour
 	// (the "solid" box every game-drawn bar, stroke and dot names); the rest map
 	// to nothing.
-	std::map<std::string,std::optional<VectorColour>> solids;
+	std::map<std::string,std::optional<VectorColour>,std::less<>> solids;
 	// How far each path of an artwork can paint, so a window onto part of a
 	// design compiles only the paths that reach into it.
 	struct PathExtent {

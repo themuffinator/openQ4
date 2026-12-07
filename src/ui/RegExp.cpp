@@ -239,7 +239,7 @@ void idRegister::GetFromRegs( float *registers ) {
 			break;
 		}
 		case INT: {
-			*static_cast<idWinInt*>(var) = v[0];
+			*static_cast<idWinInt*>(var) = std::isfinite( v[0] ) ? static_cast<int>( v[0] ) : 0;
 			break;
 		}
 		case BOOL: {
@@ -480,6 +480,7 @@ void idRegisterList::AddReg( const char *name, int type, idParser *src, idWindow
 		int numRegs = idRegister::REGCOUNT[type];
 		reg->type = type;
 		reg->regCount = numRegs;
+		reg->enabled = ( type != idRegister::STRING );
 		reg->var = var;
 		if ( type == idRegister::STRING ) {
 			idToken tok;
@@ -528,6 +529,9 @@ idRegisterList::FindReg
 ====================
 */
 idRegister *idRegisterList::FindReg( const char *name ) {
+	if ( name == NULL ) {
+		return NULL;
+	}
 	int hash = regHash.GenerateKey( name, false );
 	for ( int i = regHash.First( hash ); i != -1; i = regHash.Next( i ) ) {
 		if ( regs[i]->name.Icmp( name ) == 0 ) {

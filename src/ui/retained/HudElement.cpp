@@ -156,7 +156,7 @@ bool HudElement::CompileWindow(const HudPrimitive& item,const Node& node,const s
 	const double u0=solid?0:item.uv[0],v0=solid?0:item.uv[1],u1=solid?1:item.uv[2],v1=solid?1:item.uv[3];
 	const int left=static_cast<int>(std::floor(std::min(u0,u1))),right=static_cast<int>(std::ceil(std::max(u0,u1)));
 	const int top=static_cast<int>(std::floor(std::min(v0,v1))),bottom=static_cast<int>(std::ceil(std::max(v0,v1)));
-	if ((right-left)*(bottom-top)>256) { error="HUD artwork tile limit: "+item.artwork; return false; }
+	if ((right-left)*(bottom-top)>256) { error="HUD artwork tile limit: "+std::string(item.artwork); return false; }
 	const auto& reach=Extents(node);
 	for (int v=top;v<bottom;++v) for (int u=left;u<right;++u) {
 		VectorOptions options; options.widthDp=128; options.heightDp=128;
@@ -213,15 +213,19 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 			for (int i=0;i<4;++i) quad[i]={item.quad[2*i]*width/640.0,item.quad[2*i+1]*height/480.0};
 			if (item.artwork.empty()) {
 				if (item.material.empty()) { error="HUD picture has no material"; return false; }
-				entry.texture=manager->LoadTexture("material:"+item.material);
+				std::string texSource;
+				texSource.reserve(9 + item.material.size());
+				texSource.append("material:", 9);
+				texSource.append(item.material.data(), item.material.size());
+				entry.texture=manager->LoadTexture(texSource);
 				const auto size=entry.texture.GetDimensions();
-				if (size.x<=0 || size.y<=0) { error="Missing HUD image: "+item.material; return false; }
+				if (size.x<=0 || size.y<=0) { error="Missing HUD image: "+std::string(item.material); return false; }
 				VectorMesh mesh;
 				for (const auto& p:quad) mesh.vertices.push_back({p.x,p.y,1,1,1,1});
 				mesh.indices={0,1,2,0,2,3}; compiled->meshes.push_back(std::move(mesh)); compiled->blends.push_back(PathBlend::Normal);
 			} else {
 				const auto found=catalog.find(item.artwork);
-				if (found==catalog.end() || found->second->paths.empty()) { error="Missing HUD artwork: "+item.artwork; return false; }
+				if (found==catalog.end() || found->second->paths.empty()) { error="Missing HUD artwork: "+std::string(item.artwork); return false; }
 				// The game's bars, strokes and dots, which move every frame while
 				// the crosshair animates: the quad is the shape, so its coverage
 				// needs neither the path compiler nor a clip to the quad, which
@@ -229,7 +233,7 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 				bool covered=false;
 				if (item.generated) {
 					auto solid=solids.find(item.artwork);
-					if (solid==solids.end()) solid=solids.emplace(item.artwork,SolidFill(*found->second)).first;
+					if (solid==solids.end()) solid=solids.emplace(std::string(item.artwork),SolidFill(*found->second)).first;
 					if (solid->second) {
 						VectorOptions options; options.pixelBounds=QuadBounds(quad,width,height);
 						VectorMesh mesh;
@@ -243,16 +247,16 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 					// A window onto the game's art: its shape and its place within
 					// a pixel name it, and the whole pixels it moved become the
 					// entry's offset, so a piece that only moved is not compiled again.
-					WindowKey key; key.artwork=item.artwork; key.uv=item.uv; key.width=width; key.height=height;
+					WindowKeyView keyView; keyView.artwork=item.artwork; keyView.uv=item.uv; keyView.width=width; keyView.height=height;
 					const VectorPoint origin{std::floor(quad[0].x),std::floor(quad[0].y)};
-					key.shape[0]=std::lround((quad[0].x-origin.x)*4); key.shape[1]=std::lround((quad[0].y-origin.y)*4);
+					keyView.shape[0]=std::lround((quad[0].x-origin.x)*4); keyView.shape[1]=std::lround((quad[0].y-origin.y)*4);
 					for (int i=1;i<4;++i) {
-						key.shape[2*i]=std::lround((quad[i].x-quad[0].x)*64); key.shape[2*i+1]=std::lround((quad[i].y-quad[0].y)*64);
+						keyView.shape[2*i]=std::lround((quad[i].x-quad[0].x)*64); keyView.shape[2*i+1]=std::lround((quad[i].y-quad[0].y)*64);
 					}
 					std::array<VectorPoint,4> local;
-					local[0]={key.shape[0]/4.0,key.shape[1]/4.0};
-					for (int i=1;i<4;++i) local[i]={local[0].x+key.shape[2*i]/64.0,local[0].y+key.shape[2*i+1]/64.0};
-					auto cached=windows.find(key);
+					local[0]={keyView.shape[0]/4.0,keyView.shape[1]/4.0};
+					for (int i=1;i<4;++i) local[i]={local[0].x+keyView.shape[2*i]/64.0,local[0].y+keyView.shape[2*i+1]/64.0};
+					auto cached=windows.find(keyView);
 					if (cached==windows.end()) {
 						if (!CompileWindow(item,*found->second,local,VectorPixelBounds{-1000000,-1000000,1000000,1000000},*compiled,error)) return false;
 						if (windows.size()>=64) {
@@ -260,18 +264,19 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 							for (auto it=windows.begin();it!=windows.end();++it) if (it->second.used<oldest->second.used) oldest=it;
 							windows.erase(oldest);
 						}
+						WindowKey key{std::string(keyView.artwork),keyView.uv,keyView.shape,keyView.width,keyView.height};
 						cached=windows.emplace(std::move(key),CachedWindow{compiled,0}).first;
 					}
 					cached->second.used=++windowClock;
 					entry.compiled=cached->second.compiled; entry.offset=origin;
-					entry.previous=item; entry.width=width; entry.height=height; entry.valid=true;
+					entry.previous.Assign(item); entry.width=width; entry.height=height; entry.valid=true;
 					continue;
 				}
 				if (!covered && !CompileWindow(item,*found->second,quad,QuadBounds(quad,width,height),*compiled,error)) return false;
 			}
 			entry.compiled=std::move(compiled);
 		}
-		entry.previous=item; entry.width=width; entry.height=height; entry.valid=true;
+		entry.previous.Assign(item); entry.width=width; entry.height=height; entry.valid=true;
 	}
 	if (changed) batched=false;
 	ready=true; return true;
@@ -279,7 +284,8 @@ bool HudElement::Prepare(const std::vector<HudPrimitive>& items,const Node& root
 namespace {
 Rml::byte Byte(double x) { return static_cast<Rml::byte>(std::lround(std::clamp(x,0.0,1.0)*255)); }
 // One compiled mesh in the item's colour, appended to an RmlUi mesh.
-void Append(const HudPrimitive& item,const VectorMesh& source,PathBlend blend,VectorPoint offset,Rml::Mesh& mesh) {
+template<class Item>
+void Append(const Item& item,const VectorMesh& source,PathBlend blend,VectorPoint offset,Rml::Mesh& mesh) {
 	const int base=static_cast<int>(mesh.vertices.size());
 	const double a=std::clamp(static_cast<double>(item.colour[3]),0.0,1.0);
 	mesh.vertices.reserve(mesh.vertices.size()+source.vertices.size());
@@ -298,7 +304,8 @@ void Append(const HudPrimitive& item,const VectorMesh& source,PathBlend blend,Ve
 // The game's vector pieces draw as one: consecutive ones share a geometry,
 // split only where a multiply path needs its own texture or an image or glyph
 // comes between. Normal and additive paths differ only in their vertices.
-bool Batched(const HudPrimitive& item) { return item.generated && !item.artwork.empty(); }
+template<class Item>
+bool Batched(const Item& item) { return item.generated && !item.artwork.empty(); }
 }
 void HudElement::Batch() {
 	// Unchanged for this many passes, a piece counts as settled.

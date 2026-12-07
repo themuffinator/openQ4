@@ -236,7 +236,8 @@ struct NumberControlView::Impl {
 			typography=ink; line=ink->GetLines()[0].position;
 		} else {
 			const auto font=parent->GetFontFaceHandle(); if (!font || font!=entry.font) return false;
-			const auto& metrics=Rml::GetFontEngineInterface()->GetFontMetrics(font);
+			auto* fontEngine=Rml::GetFontEngineInterface(); if (!fontEngine) return false;
+			const auto& metrics=fontEngine->GetFontMetrics(font);
 			line={0,(parent->GetComputedValues().line_height().value-metrics.ascent-metrics.descent)*.5f+metrics.ascent};
 		}
 		if (typography->GetFontFaceHandle()!=entry.font || typography->GetComputedValues().letter_spacing()!=entry.letterSpacing) return false;
@@ -381,7 +382,8 @@ bool NumberControlView::Paint(const Interaction& interaction,float ratio,double 
 		const auto font=typography->GetFontFaceHandle(); if (!font) { fail(); continue; }
 		entry.font=font; entry.letterSpacing=typography->GetComputedValues().letter_spacing();
 		entry.run=impl->query(font,text,entry.letterSpacing); if (!entry.run || !entry.run->monotonicLtr || entry.run->text!=text) { fail(); continue; }
-		const auto& metrics=Rml::GetFontEngineInterface()->GetFontMetrics(font);
+		auto* fontEngine=Rml::GetFontEngineInterface(); if (!fontEngine) { fail(); continue; }
+		const auto& metrics=fontEngine->GetFontMetrics(font);
 		// ElementText submits its local glyph mesh through Geometry::Render,
 		// which rounds the content translation before the element transform.
 		// Caret/selection use that same painted origin, retaining fractional pens.

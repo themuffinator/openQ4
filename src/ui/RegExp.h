@@ -118,6 +118,7 @@ ID_INLINE idRegisterList::idRegisterList() {
 }
 
 ID_INLINE idRegisterList::~idRegisterList() {
+	Reset();
 }
 
 #endif /* !__REGEXP_H__ */

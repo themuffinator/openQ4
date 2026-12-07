@@ -151,7 +151,7 @@ void idEditWindow::GainFocus() {
 }
 
 bool idEditWindow::GetTextInputState( idRectangle &area, float &cursorOffset ) {
-	if ( readonly || !visible || noEvents || ( flags & WIN_FOCUS ) == 0 ) {
+	if ( readonly || !visible || noEvents || ( flags & WIN_FOCUS ) == 0 || dc == NULL ) {
 		return false;
 	}
 
@@ -184,13 +184,18 @@ bool idEditWindow::GetTextInputState( idRectangle &area, float &cursorOffset ) {
 }
 
 void idEditWindow::Draw( int time, float x, float y ) {
+	if ( dc == NULL || gui == NULL ) {
+		return;
+	}
 	idVec4 color = foreColor;
 
 	UpdateCvar( true );
 
 	int len = text.Length();
 	if ( len != lastTextLength ) {
-		scroller->SetValue( 0.0f );
+		if ( scroller != NULL ) {
+			scroller->SetValue( 0.0f );
+		}
 		EnsureCursorVisible();
 		lastTextLength = len;
 	}
@@ -217,7 +222,7 @@ void idEditWindow::Draw( int time, float x, float y ) {
 	rect.x -= paintOffset;
 	rect.w += paintOffset;
 
-	if ( wrap && scroller->GetHigh() > 0.0f ) {
+	if ( wrap && scroller != NULL && scroller->GetHigh() > 0.0f ) {
 		const float lineHeight = openQ4_EditWindowWrappedLineHeight( this );
 		rect.y -= scroller->GetValue() * lineHeight;
 		rect.w -= sizeBias;
@@ -244,6 +249,10 @@ idEditWindow::HandleEvent
 const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
 	static char buffer[ MAX_EDITFIELD ];
 	const char *ret = "";
+
+	if ( event == NULL || dc == NULL ) {
+		return ret;
+	}
 
 	if ( wrap ) {
 		// need to call this to allow proper focus and capturing on embedded children
@@ -368,12 +377,12 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 			*updateVisuals = true;
 		}
 
-		if ( wrap && key == K_MWHEELUP ) {
+		if ( wrap && scroller != NULL && key == K_MWHEELUP ) {
 			scroller->SetValue( scroller->GetValue() - 1.0f );
 			return ret;
 		}
 
-		if ( wrap && key == K_MWHEELDOWN ) {
+		if ( wrap && scroller != NULL && key == K_MWHEELDOWN ) {
 			scroller->SetValue( scroller->GetValue() + 1.0f );
 			return ret;
 		}
@@ -464,7 +473,9 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 
 		if ( key == K_DOWNARROW ) {
 			if ( idKeyInput::IsDown( K_CTRL ) ) {
-				scroller->SetValue( scroller->GetValue() + 1.0f );
+				if ( scroller != NULL ) {
+					scroller->SetValue( scroller->GetValue() + 1.0f );
+				}
 			} else {
 				if ( cursorLine >= 0 && cursorLine < breaks.Num() - 1 ) {
 					int offset = cursorPos - breaks[cursorLine];
@@ -476,7 +487,9 @@ const char *idEditWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 
 		if (key == K_UPARROW ) {
 			if ( idKeyInput::IsDown( K_CTRL ) ) {
-				scroller->SetValue( scroller->GetValue() - 1.0f );
+				if ( scroller != NULL ) {
+					scroller->SetValue( scroller->GetValue() - 1.0f );
+				}
 			} else {
 				if ( cursorLine > 0 && cursorLine < breaks.Num() ) {
 					int offset = cursorPos - breaks[cursorLine];
@@ -570,12 +583,15 @@ void idEditWindow::InitScroller( bool horizontal )
 	}
 
 	const idMaterial *mat = declManager->FindMaterial( barImage );
-	mat->SetSort( SS_GUI );
-	sizeBias = mat->GetImageWidth();
+	if ( mat != NULL ) {
+		mat->SetSort( SS_GUI );
+		sizeBias = horizontal ? mat->GetImageHeight() : mat->GetImageWidth();
+	} else {
+		sizeBias = 0.0f;
+	}
 
 	idRectangle scrollRect;
 	if (horizontal) {
-		sizeBias = mat->GetImageHeight();
 		scrollRect.x = 0;
 		scrollRect.y = (clientRect.h - sizeBias);
 		scrollRect.w = clientRect.w;
@@ -587,9 +603,13 @@ void idEditWindow::InitScroller( bool horizontal )
 		scrollRect.h = clientRect.h;
 	}
 
-	scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat->GetName(), thumbImage, !horizontal, true);
-	InsertChild(scroller, NULL);
-	scroller->SetBuddy(this);
+	if ( scroller != NULL ) {
+		scroller->InitWithDefaults(scrollerName, scrollRect, foreColor, matColor, mat != NULL ? mat->GetName() : barImage, thumbImage, !horizontal, true);
+		if ( children.FindIndex( scroller ) < 0 ) {
+			InsertChild(scroller, NULL);
+		}
+		scroller->SetBuddy(this);
+	}
 }
 
 void idEditWindow::HandleBuddyUpdate( idWindow *buddy ) {
@@ -638,19 +658,24 @@ void idEditWindow::EnsureCursorVisible()
 		if ( paintOffset < 0 ) {
 			paintOffset = 0;
 		}
-		scroller->SetRange(0.0f, 0.0f, 1.0f);
+		if ( scroller != NULL ) {
+			scroller->SetRange(0.0f, 0.0f, 1.0f);
+		}
 
 	} else {
 		// Word wrap
 
 		breaks.Clear();
 		idRectangle rect = textRect;
-		if ( scroller->GetHigh() > 0.0f ) {
+		if ( scroller != NULL && scroller->GetHigh() > 0.0f ) {
 			rect.w -= sizeBias;
 		}
 		dc->DrawText( text, textScale, textAlign, colorWhite, rect, true, ( flags & WIN_FOCUS ) ? cursorPos : -1, true, &breaks, 0, Q4_EDIT_WINDOW_TEXT_SPACING, static_cast<int>( textstyle ), ( flags & WIN_CHATWINDOW ) != 0 );
 
 		const int fit = static_cast<int>( textRect.h / openQ4_EditWindowWrappedLineHeight( this ) );
+		if ( scroller == NULL ) {
+			return;
+		}
 		if ( breaks.Num() <= fit ) {
 			// The text fits completely in the box
 			scroller->SetRange(0.0f, 0.0f, 1.0f);
@@ -702,7 +727,7 @@ idEditWindow::InitCvar
 void idEditWindow::InitCvar( ) {
 	if ( cvarStr[0] == '\0' ) {
 		if ( text.GetName() == NULL ) {
-			common->Warning( "idEditWindow::InitCvar: gui '%s' window '%s' has an empty cvar string", gui->GetSourceFile(), name.c_str() );
+			common->Warning( "idEditWindow::InitCvar: gui '%s' window '%s' has an empty cvar string", gui ? gui->GetSourceFile() : "<null>", name.c_str() );
 		}
 		cvar = NULL;
 		return;
@@ -710,7 +735,7 @@ void idEditWindow::InitCvar( ) {
 
 	cvar = cvarSystem->Find( cvarStr );
 	if ( !cvar ) {
-		common->Warning( "idEditWindow::InitCvar: gui '%s' window '%s' references undefined cvar '%s'", gui->GetSourceFile(), name.c_str(), cvarStr.c_str() );
+		common->Warning( "idEditWindow::InitCvar: gui '%s' window '%s' references undefined cvar '%s'", gui ? gui->GetSourceFile() : "<null>", name.c_str(), cvarStr.c_str() );
 		return;
 	}
 }
@@ -748,6 +773,9 @@ idEditWindow::RunNamedEvent
 ============
 */
 void idEditWindow::RunNamedEvent( const char* eventName ) {
+	if ( eventName == NULL ) {
+		return;
+	}
 	idStr event, group;
 	
 	if ( !idStr::Cmpn( eventName, "cvar read ", 10 ) ) {

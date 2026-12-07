@@ -36,7 +36,7 @@ float WalkTextRun(std::string_view text, float letterSpacing, const TextGlyphLoo
 	const TextGlyphVisitor& visitor) {
 	float width = 0;
 	// std::string_view's default data pointer may be null for an empty string.
-	if (text.empty()) return width;
+	if (text.empty() || !lookup) return width;
 	for (Rml::StringIteratorU8 it(Rml::StringView(text.data(), text.data() + text.size())); it;) {
 		TextRunGlyph record;
 		record.byteStart = static_cast<std::size_t>(it.offset());

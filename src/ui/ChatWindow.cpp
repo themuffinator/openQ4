@@ -23,6 +23,7 @@ static int lastMessageTime = 0;
 static int messagesBack = 0;
 
 static float ChatLabelScale(idDeviceContext *dc, const char *label, float scale, float width) {
+    if (dc == NULL || label == NULL || width <= 0.0f) { return scale; }
     // Keep localized chrome legible inside deliberately narrow/custom layouts.
     // Conversation and input text retain the player's requested font size.
     while (scale > 0.1f && dc->TextWidth(label, scale, -1) > width) { scale *= 0.95f; }
@@ -121,7 +122,7 @@ void idChatWindow::Input_f(const idCmdArgs &args) {
 // entry (ui-visual-design.md 14.9); the game copies the text from gui::chattext
 // and the caret and overstrike mode from here.
 void idChatWindow::PublishCaret() {
-    if (!input) { return; }
+    if (!input || gui == NULL || dc == NULL) { return; }
     gui->SetStateInt("oq4_chat_caret", idMath::ClampInt(0, text.Length(), CursorPosition()));
     gui->SetStateBool("oq4_chat_overstrike", dc->GetOverStrike());
 }
@@ -133,7 +134,7 @@ void idChatWindow::PublishCaret() {
 void idChatWindow::ScrollMessages(int delta) {
     const int messages = static_cast<int>(chatHistory.messages.size());
     messagesBack = idMath::ClampInt(0, Max(0, messages - 1), messagesBack - delta);
-    gui->SetStateInt("oq4_chat_back", messagesBack);
+    if (gui != NULL) { gui->SetStateInt("oq4_chat_back", messagesBack); }
 }
 
 void idChatWindow::Activate(bool activate, idStr &act) {
@@ -148,7 +149,7 @@ void idChatWindow::Activate(bool activate, idStr &act) {
         lastScrollKey = 0;
         channelKeyDown = false;
         messagesBack = 0;
-        gui->SetStateInt("oq4_chat_back", 0);
+        if (gui != NULL) { gui->SetStateInt("oq4_chat_back", 0); }
         GainFocus();
         PublishCaret();
     } else if (activeChat == this) {
@@ -161,10 +162,13 @@ void idChatWindow::Activate(bool activate, idStr &act) {
 }
 
 void idChatWindow::RunNamedEvent(const char *eventName) {
+    if (eventName == NULL) { return; }
     if (!idStr::Icmp(eventName, "chatReset")) {
         Reset();
     } else if (!idStr::Icmp(eventName, "chatLine")) {
-        chatHistory.Append(gui->GetStateString("chatline"), gui->GetStateBool("chatteam"));
+        if (gui != NULL) {
+            chatHistory.Append(gui->GetStateString("chatline"), gui->GetStateBool("chatteam"));
+        }
         lastMessageTime = Sys_Milliseconds();
         // A reader scrolled back keeps the same messages in view.
         if (input && messagesBack > 0) { ScrollMessages(-1); }
@@ -174,8 +178,9 @@ void idChatWindow::RunNamedEvent(const char *eventName) {
 }
 
 void idChatWindow::SetInput(const char *value) {
-    text = value;
-    gui->SetStateString("chattext", value);
+    const char *safeValue = value ? value : "";
+    text = safeValue;
+    if (gui != NULL) { gui->SetStateString("chattext", safeValue); }
     GainFocus();
 }
 
@@ -187,7 +192,7 @@ const char *idChatWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 
 const char *idChatWindow::HandleInput(const sysEvent_t *event, bool *updateVisuals) {
     cmd.Clear();
-    if (!input || activeChat != this) { return ""; }
+    if (!input || activeChat != this || event == NULL || gui == NULL) { return ""; }
     const int key = event->evValue;
     const int channel = gui->GetStateBool("messagemode") ? 1 : 0;
     if (event->evType == SE_KEY) {
@@ -241,6 +246,7 @@ const char *idChatWindow::HandleInput(const sysEvent_t *event, bool *updateVisua
 }
 
 void idChatWindow::Reflow(float width, float scale) {
+    if (dc == NULL || renderSystem == NULL) { return; }
     const int screenWidth = renderSystem->GetScreenWidth();
     const int screenHeight = renderSystem->GetScreenHeight();
     if (cachedRevision == chatHistory.revision && cachedWidth == width && cachedScale == scale &&
@@ -293,6 +299,7 @@ half its width, ending 8 u short of the widest practical pickup line (200 u)
 centered over the status bar.
 */
 void idChatWindow::DrawRemasteredLines(const float edges[4]) {
+    if (gui == NULL || dc == NULL) { return; }
     const int slots = 8;
     // Lowpixel 9.6 u and the tag's 7.2 u, matched to the Remastered type.
     const float scale = 0.18f, tagScale = 0.13f;
@@ -320,11 +327,11 @@ void idChatWindow::DrawRemasteredLines(const float edges[4]) {
     if (count == 0) { return; }
     // The HUD scale sizes the box about its bottom-leading corner; the center
     // scale sizes the status bar and the pickup lines it keeps clear of.
-    const float hudScale = gui->LegacyScale();
-    const float centerScale = gui->LegacyCenterScale();
+    const float hudScale = Max(0.01f, gui->LegacyScale());
+    const float centerScale = Max(0.01f, gui->LegacyCenterScale());
     const float leading = -edges[0];
     const float toCenter = (320.0f - leading) / hudScale;
-    const float boxWidth = idMath::ClampFloat(120.0f, toCenter, toCenter - 16.0f - 100.0f * centerScale / hudScale);
+    const float boxWidth = idMath::ClampFloat(120.0f, Max(120.0f, toCenter), toCenter - 16.0f - 100.0f * centerScale / hudScale);
     const float left = leading + 8.0f;
     float bottom = 480.0f + edges[3] - (51.0f * centerScale / hudScale + 8.0f);
     float groupX = 0.0f, groupY = 0.0f, groupScale = 1.0f;
@@ -383,6 +390,7 @@ void idChatWindow::DrawRemasteredLines(const float edges[4]) {
 }
 
 void idChatWindow::Draw(int time, float x, float y) {
+    if (gui == NULL || dc == NULL) { return; }
     const bool editing = input && activeChat == this;
     if (input && !editing) { return; }
     if (!input && activeChat != NULL) { return; }
@@ -426,11 +434,14 @@ void idChatWindow::Draw(int time, float x, float y) {
     const float screenRight = 640.0f + xExpand;
     // The 640x480 canvas uses the engine's shared aspect correction. Reserve
     // the status/weapon region and clamp offsets so the editor stays reachable.
-    const float left = idMath::ClampFloat(screenLeft + 4.0f, screenRight - 4.0f - width,
+    const float minLeft = screenLeft + 4.0f;
+    const float maxLeft = Max(minLeft, screenRight - 4.0f - width);
+    const float left = idMath::ClampFloat(minLeft, maxLeft,
         screenLeft + 8.0f + ui_chatOffsetX.GetFloat());
     const float footerHeight = editing ? lineHeight * 2.0f : 0.0f;
     const float reserve = lineHeight * 3.0f + padding * 2.0f;
-    const float bottom = idMath::ClampFloat(reserve + 4.0f, 476.0f, 372.0f + ui_chatOffsetY.GetFloat());
+    const float minBottom = Min(476.0f, reserve + 4.0f);
+    const float bottom = idMath::ClampFloat(minBottom, 476.0f, 372.0f + ui_chatOffsetY.GetFloat());
     const int room = Max(1, static_cast<int>((bottom - 4.0f - padding * 2.0f - footerHeight) / lineHeight));
     visibleRows = Min(ui_chatLines.GetInteger(), room);
     Reflow(width - padding * 2.0f, textScale);
@@ -442,18 +453,21 @@ void idChatWindow::Draw(int time, float x, float y) {
     // Native Quake 4 chamfered frame, with a softer upper edge for older lines.
     const float cap = Min(16.0f, height * 0.5f);
     const idVec4 rail(0.545f, 0.588f, 0.294f, opacity);
-    dc->DrawMaterial(left, top, width, cap, frameEdge, rail);
-    dc->DrawMaterial(left, top + cap, width, height - cap * 2.0f, frameMid, rail);
-    dc->DrawMaterial(left, bottom - cap, width, cap, frameEdge, rail, -1, -1);
-    for (float band = 4.0f; band < height - 4.0f;) {
-        const bool fadingTop = !editing && count > 2 && band < lineHeight * 2.0f;
-        const float fade = fadingTop ? idMath::ClampFloat(0.15f, 1.0f, band / (lineHeight * 2.0f)) : 1.0f;
-        const float bandHeight = fadingTop ? Min(4.0f, height - 4 - band) : height - 4 - band;
-        dc->PushClipRect(left + 4, top + band, width - 8, bandHeight);
-        dc->DrawMaterial(left + 4, top + 4, width - 8, height - 8, screen,
-            idVec4(0.09f, 0.11f, 0.07f, opacity * fade));
-        dc->PopClipRect();
-        band += bandHeight;
+    if (frameEdge != NULL) { dc->DrawMaterial(left, top, width, cap, frameEdge, rail); }
+    if (frameMid != NULL) { dc->DrawMaterial(left, top + cap, width, height - cap * 2.0f, frameMid, rail); }
+    if (frameEdge != NULL) { dc->DrawMaterial(left, bottom - cap, width, cap, frameEdge, rail, -1, -1); }
+    if (screen != NULL) {
+        for (float band = 4.0f; band < height - 4.0f;) {
+            const bool fadingTop = !editing && count > 2 && band < lineHeight * 2.0f;
+            const float fade = fadingTop ? idMath::ClampFloat(0.15f, 1.0f, band / (lineHeight * 2.0f)) : 1.0f;
+            const float bandHeight = fadingTop ? Min(4.0f, height - 4.0f - band) : height - 4.0f - band;
+            if (bandHeight <= 0.0f) { break; }
+            dc->PushClipRect(left + 4, top + band, width - 8, bandHeight);
+            dc->DrawMaterial(left + 4, top + 4, width - 8, height - 8, screen,
+                idVec4(0.09f, 0.11f, 0.07f, opacity * fade));
+            dc->PopClipRect();
+            band += bandHeight;
+        }
     }
     const std::size_t first = chatHistory.First(rows, visibleRows);
     for (int i = 0; i < count; ++i) {

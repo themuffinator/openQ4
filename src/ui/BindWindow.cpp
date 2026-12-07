@@ -62,7 +62,7 @@ idBindWindow::~idBindWindow() {
 const char *idBindWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
 	static char ret[ 256 ];
 	
-	if (!(event->evType == SE_KEY && event->evValue2)) {
+	if ( event == NULL || !(event->evType == SE_KEY && event->evValue2) ) {
 		return "";
 	}
 
@@ -87,7 +87,9 @@ const char *idBindWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 	} else {
 		if (key == K_MOUSE1 || key == K_ENTER || key == K_KP_ENTER) {
 			waitingOnKey = true;
-			gui->SetBindHandler(this);
+			if ( gui != NULL ) {
+				gui->SetBindHandler(this);
+			}
 			return "";
 		} else if (key == K_BACKSPACE || key == K_DEL || key == K_JOY6) {
 			// The focused-row clear action mirrors the keyboard Delete action and
@@ -105,7 +107,9 @@ const char *idBindWindow::HandleEvent(const sysEvent_t *event, bool *updateVisua
 }
 
 idWinVar *idBindWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t** owner) {
-
+	if ( _name == NULL ) {
+		return NULL;
+	}
 	if (idStr::Icmp(_name, "bind") == 0) {
 		return &bindName;
 	}
@@ -115,23 +119,28 @@ idWinVar *idBindWindow::GetWinVarByName(const char *_name, bool fixup, drawWin_t
 
 void idBindWindow::PostParse() {
 	idWindow::PostParse();
-	bindName.SetGuiInfo( gui->GetStateDict(), bindName );
-	bindName.Update();
+	if ( gui != NULL ) {
+		bindName.SetGuiInfo( gui->GetStateDict(), bindName );
+		bindName.Update();
+	}
 	//bindName = state.GetString("bind");
 	flags |= (WIN_HOLDCAPTURE | WIN_CANFOCUS);
 }
 
 void idBindWindow::Draw(int time, float x, float y) {
+	if ( dc == NULL || gui == NULL ) {
+		return;
+	}
 	idVec4 color = foreColor;
 	const int style = static_cast<int>( textstyle );
 
 	idStr str;
 	if ( waitingOnKey ) {
-		str = common->GetLanguageDict()->GetString( "#str_07000" );
+		str = common->GetLocalizedString( "#str_07000" );
 	} else if ( bindName.Length() ) {
 		str = bindName.c_str();
 	} else {
-		str = common->GetLanguageDict()->GetString( "#str_07001" );
+		str = common->GetLocalizedString( "#str_07001" );
 	}
 
 	if ( waitingOnKey || ( hover && !noEvents && Contains(gui->CursorX(), gui->CursorY()) ) ) {

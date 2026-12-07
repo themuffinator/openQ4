@@ -277,7 +277,7 @@ BOEntity::Draw
 ======================
 */
 void BOEntity::Draw(idDeviceContext *dc) {
-	if ( visible ) {
+	if ( visible && dc != NULL && material != NULL ) {
 		dc->DrawMaterialRotated( position.x, position.y, width, height, material, color, 1.0f, 1.0f, DEG2RAD(0.f) );
 	}
 }
@@ -747,6 +747,7 @@ void idGameBustOutWindow::CommonInit() {
 	ResetGameState();
 
 	numLevels = 0;
+	loadedBoardLevels = 0;
 	boardDataLoaded = false;
 	levelBoardData = NULL;
 
@@ -762,6 +763,9 @@ idGameBustOutWindow::HandleEvent
 =============================
 */
 const char *idGameBustOutWindow::HandleEvent(const sysEvent_t *event, bool *updateVisuals) {
+	if ( event == NULL ) {
+		return "";
+	}
 	int key = event->evValue;
 
 	// need to call this to allow proper focus and capturing on embedded children
@@ -774,7 +778,7 @@ const char *idGameBustOutWindow::HandleEvent(const sysEvent_t *event, bool *upda
 		}
 		if ( key == K_MOUSE1) {
 			// Mouse was clicked
-			if ( ballsInPlay == 0 ) {
+			if ( ballsInPlay == 0 && paddle != NULL && paddle->ent != NULL ) {
 				BOEntity *ball = CreateNewBall();
 
 				ball->SetVisible( true );
@@ -1002,6 +1006,10 @@ void idGameBustOutWindow::LoadBoardFiles( void ) {
 		return;
 	}
 	levelBoardData = (byte*)Mem_Alloc( boardSize * numLevels );
+	if ( levelBoardData == NULL ) {
+		return;
+	}
+	loadedBoardLevels = numLevels;
 	memset( levelBoardData, 0, boardSize * numLevels );
 
 	currentBoard = levelBoardData;
@@ -1038,13 +1046,14 @@ idGameBustOutWindow::SetCurrentBoard
 =============================
 */
 void idGameBustOutWindow::SetCurrentBoard( void ) {
-	if ( numLevels <= 0 || levelBoardData == NULL ) {
+	const int usableLevels = ( loadedBoardLevels > 0 ) ? Min( numLevels, loadedBoardLevels ) : 0;
+	if ( usableLevels <= 0 || levelBoardData == NULL ) {
 		return;
 	}
 	int i,j;
-	int realLevel = ((currentLevel-1) % numLevels);
+	int realLevel = ((currentLevel-1) % usableLevels);
 	if ( realLevel < 0 ) {
-		realLevel += numLevels;
+		realLevel += usableLevels;
 	}
 	int boardSize;
 	byte *currentBoard;
@@ -1230,22 +1239,29 @@ idGameBustOutWindow::UpdatePaddle
 =============================
 */
 void idGameBustOutWindow::UpdatePaddle( void ) {
+	if ( paddle == NULL || paddle->ent == NULL || gui == NULL ) {
+		return;
+	}
 	idVec2 cursorPos;
 	float  oldPos = paddle->x;
 
 	cursorPos.x = gui->CursorX();
 	cursorPos.y = gui->CursorY();
 
+	const char *desiredMat = NULL;
 	if ( bigPaddleTime > gui->GetTime() ) {
 		paddle->x = cursorPos.x - 80.f;
 		paddle->width = 160;
 		paddle->ent->width = 160;
-		paddle->ent->SetMaterial( "game/bustout/doublepaddle" );
+		desiredMat = "game/bustout/doublepaddle";
 	} else {
 		paddle->x = cursorPos.x - 48.f;
 		paddle->width = 96;
 		paddle->ent->width = 96;
-		paddle->ent->SetMaterial( "game/bustout/paddle" );
+		desiredMat = "game/bustout/paddle";
+	}
+	if ( paddle->ent->material == NULL || paddle->ent->materialName.Icmp( desiredMat ) != 0 ) {
+		paddle->ent->SetMaterial( desiredMat );
 	}
 	paddle->ent->position.x = paddle->x;
 

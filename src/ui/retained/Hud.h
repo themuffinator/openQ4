@@ -4,14 +4,17 @@
 #include <array>
 #include <cmath>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace openq4::ui {
 // An evaluated HUD draw, in the engine's 640x480 submission space. The quad
 // already includes GUI anchoring, clipping and transforms. UVs retain the
 // original unclipped artwork extent, including mirrored and tiled artwork.
+// `material` and `artwork` are transient per-frame views into engine/catalog
+// storage so capturing and mapping primitives makes zero heap allocations.
 struct HudPrimitive {
-	std::string material, artwork;
+	std::string_view material, artwork;
 	std::array<float,8> quad{};
 	std::array<float,4> uv{0,0,1,1}, colour{1,1,1,1};
 	bool glyph = false;
@@ -57,16 +60,22 @@ struct HudLayout {
 inline HudLayout HudLayoutFor(float viewWidth, float viewHeight, float ratio, const std::array<float,4>& safe, int hudWidth,
 	float insetPercent, float scale) {
 	HudLayout layout;
+	if (!std::isfinite(ratio) || ratio <= 0.f || !std::isfinite(viewWidth) || !std::isfinite(viewHeight) ||
+		viewWidth <= 0.f || viewHeight <= 0.f) {
+		return layout;
+	}
 	layout.width = viewWidth/ratio; layout.height = viewHeight/ratio;
 	const float cap = hudWidth == 0 ? 1280.f : hudWidth == 1 ? 720.f*64.f/27.f : layout.width;
 	const float side = (std::max)(0.f,(layout.width-(std::min)(layout.width,cap))*.5f);
-	const float inset = std::clamp(insetPercent,0.f,10.f)*.01f;
+	const float safeInset = std::isfinite(insetPercent) ? insetPercent : 0.f;
+	const float inset = std::clamp(safeInset,0.f,10.f)*.01f;
 	const auto window = [&](float pixels) { return std::isfinite(pixels) && pixels > 0 ? pixels/ratio : 0.f; };
 	layout.left = (std::max)(side+inset*layout.width,window(safe[0]));
 	layout.right = (std::max)(side+inset*layout.width,window(safe[2]));
 	layout.top = (std::max)(inset*layout.height,window(safe[1]));
 	layout.bottom = (std::max)(inset*layout.height,window(safe[3]));
-	layout.scale = std::clamp(scale,.5f,2.f);
+	const float safeScale = std::isfinite(scale) ? scale : 1.f;
+	layout.scale = std::clamp(safeScale,.5f,2.f);
 	// Narrow views fit the center column (the 438 u status bar and its strip)
 	// without changing the saved preference. Center groups stay centered, so
 	// the column fits between the deeper side inset and its mirror.

@@ -15,7 +15,7 @@ void idLevelEditorWindow::PostParse() {
 void idLevelEditorWindow::Activate( bool activate, idStr &act ) {
 	// ESC can switch menus during a drag, before this GUI gets the button-up.
 	// Reopening must not resume that stale drag or swallow subsequent hover.
-	if ( GetCaptureChild() == this ) { gui->GetDesktop()->SetCapture( nullptr ); }
+	if ( GetCaptureChild() == this && gui != NULL && gui->GetDesktop() != NULL ) { gui->GetDesktop()->SetCapture( nullptr ); }
 	if ( dragMode == 2 ) { LevelEditor_ViewCancel(); }
 	dragMode = 0;
 	idWindow::Activate( activate, act );
@@ -28,12 +28,13 @@ bool idLevelEditorWindow::ParseInternalVar( const char *name, idParser *src ) {
 }
 
 void idLevelEditorWindow::Normalized( float &x, float &y ) const {
+	if ( gui == NULL ) { x = 0.0f; y = 0.0f; return; }
 	x = drawRect.w > 0 ? ( gui->CursorX() - actualX ) / drawRect.w : 0;
 	y = drawRect.h > 0 ? ( gui->CursorY() - actualY ) / drawRect.h : 0;
 }
 
 const char *idLevelEditorWindow::HandleEvent( const sysEvent_t *event, bool *updateVisuals ) {
-	if ( !LevelEditor_UIInputEnabled() || event->evType != SE_KEY ) { return ""; }
+	if ( event == NULL || gui == NULL || !LevelEditor_UIInputEnabled() || event->evType != SE_KEY ) { return ""; }
 	const int key = event->evValue;
 	const bool down = event->evValue2 != 0;
 	const bool inside = Contains( drawRect, gui->CursorX(), gui->CursorY() );
@@ -61,7 +62,7 @@ const char *idLevelEditorWindow::HandleEvent( const sysEvent_t *event, bool *upd
 }
 
 const char *idLevelEditorWindow::RouteMouseCoords( float xd, float yd ) {
-	if ( !( flags & WIN_CAPTURE ) || !dragMode || !LevelEditor_UIInputEnabled() ) { return ""; }
+	if ( gui == NULL || !( flags & WIN_CAPTURE ) || !dragMode || !LevelEditor_UIInputEnabled() ) { return ""; }
 	const float dx = gui->CursorX() - lastX;
 	lastX = gui->CursorX(); lastY = gui->CursorY();
 	if ( pane ) {
@@ -87,13 +88,13 @@ void idLevelEditorWindow::LoseCapture() {
 }
 
 void idLevelEditorWindow::MeasureLabels( idWindow *root, const std::function<void( const char *, const char *, float, float )> &visit ) {
-	if ( !root ) { return; }
+	if ( !root || !visit ) { return; }
 	for ( int i = 0; i < root->GetChildCount(); ++i ) {
 		idWindow *window = root->GetChild( i );
 		if ( !window || !window->visible ) { continue; }
 		const bool data = window->text.GetName()[0] != '\0'; // bound to gui:: state: map or log data
 		const bool control = dynamic_cast<idEditWindow *>( window ) || dynamic_cast<idListWindow *>( window ) || dynamic_cast<idLevelEditorWindow *>( window );
-		if ( !data && !control && window->text.Length() > 0 && window->textRect.w > 0 ) {
+		if ( !data && !control && window->dc != NULL && window->text.Length() > 0 && window->textRect.w > 0 ) {
 			window->SetFont();
 			const float scale = window->textScale;
 			const int adjust = static_cast<int>( window->textspacing );

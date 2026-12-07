@@ -94,21 +94,27 @@ bool idUserInterfaceDeferred::InitFromFile( const char *qpath, bool rebuild, boo
 
 const idDict &idUserInterfaceDeferred::State() const { return backend != NULL ? backend->State() : pendingState; }
 void idUserInterfaceDeferred::DeleteStateVar( const char *name ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->DeleteStateVar( name ); } else { pendingState.Delete( name ); }
 }
 void idUserInterfaceDeferred::SetStateString( const char *name, const char *value ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->SetStateString( name, value ); } else { pendingState.Set( name, value ); }
 }
 void idUserInterfaceDeferred::SetStateBool( const char *name, bool value ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->SetStateBool( name, value ); } else { pendingState.SetBool( name, value ); }
 }
 void idUserInterfaceDeferred::SetStateInt( const char *name, int value ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->SetStateInt( name, value ); } else { pendingState.SetInt( name, value ); }
 }
 void idUserInterfaceDeferred::SetStateFloat( const char *name, float value ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->SetStateFloat( name, value ); } else { pendingState.SetFloat( name, value ); }
 }
 void idUserInterfaceDeferred::SetStateVec4( const char *name, const idVec4 &value ) {
+	if ( name == NULL || name[ 0 ] == '\0' ) { return; }
 	if ( backend != NULL ) { backend->SetStateVec4( name, value ); } else { pendingState.SetVec4( name, value ); }
 }
 const char *idUserInterfaceDeferred::GetStateString( const char *name, const char *fallback ) const { return State().GetString( name, fallback ); }

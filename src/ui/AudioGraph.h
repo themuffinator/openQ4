@@ -7,19 +7,44 @@
 // keeps the stock texture and canned table (ui-visual-design.md 14.8).
 static bool DrawPlaybackGraph( idDeviceContext *dc, const idUserInterfaceLocal *gui,
 	const char *windowName, const idMaterial *background, const idRectangle &rect, const idVec4 &color ) {
-	if ( !cvarSystem->GetCVarBool( "ui_retained" ) || cvarSystem->GetCVarInteger( "ui_hudLayout" ) == 0 ||
-		dc == NULL || rect.w <= 0 || rect.h <= 0 ) {
+	if ( dc == NULL || gui == NULL || windowName == NULL || background == NULL ||
+		rect.w <= 0 || rect.h <= 0 || soundSystem == NULL ) {
+		return false;
+	}
+	// Quick-reject before any CVar or source-path check: only three window names
+	// ever render a playback waveform across all stock/Awakening GUIs.
+	const char first = windowName[0];
+	if ( first != 'w' && first != 'W' && first != 'a' && first != 'A' ) {
+		return false;
+	}
+	const bool nameWaveform = idStr::Icmp( windowName, "waveform" ) == 0;
+	const bool nameAud1 = !nameWaveform && idStr::Icmp( windowName, "aud1_wave" ) == 0;
+	const bool nameAud2 = !nameWaveform && !nameAud1 && idStr::Icmp( windowName, "aud2_wave" ) == 0;
+	if ( !nameWaveform && !nameAud1 && !nameAud2 ) {
+		return false;
+	}
+	static idCVar *cvRetained = NULL;
+	static idCVar *cvHudLayout = NULL;
+	static idCVar *cvReducedMotion = NULL;
+	if ( cvRetained == NULL ) { cvRetained = cvarSystem->Find( "ui_retained" ); }
+	if ( cvHudLayout == NULL ) { cvHudLayout = cvarSystem->Find( "ui_hudLayout" ); }
+	if ( !( cvRetained ? cvRetained->GetBool() : cvarSystem->GetCVarBool( "ui_retained" ) ) ||
+		( cvHudLayout ? cvHudLayout->GetInteger() : cvarSystem->GetCVarInteger( "ui_hudLayout" ) ) == 0 ) {
 		return false;
 	}
 	const char *source = gui->GetSourceFile();
-	const bool radio = idStr::Icmp( windowName, "waveform" ) == 0 &&
+	if ( source == NULL ) {
+		return false;
+	}
+	const bool radio = nameWaveform &&
 		( idStr::Icmp( source, "guis/hud.gui" ) == 0 || idStr::Icmp( source, "guis/hud_strogg.gui" ) == 0 ||
 		  idStr::Icmp( source, "guis/vehicles/hud.gui" ) == 0 || idStr::Icmp( source, "guis/q4xhud.gui" ) == 0 ||
 		  idStr::Icmp( source, "guis/q4xhud_strogg.gui" ) == 0 || idStr::Icmp( source, "guis/q4x_cannon_hud.gui" ) == 0 ||
 		  idStr::Icmp( source, "guis/vehicles/speederplayerhud.gui" ) == 0 || idStr::Icmp( source, "guis/vehicles/gev_hud.gui" ) == 0 ||
 		  idStr::Icmp( source, "guis/vehicles/airassault/turretplayerhud.gui" ) == 0 );
-	const bool outgoing = idStr::Icmp( source, "guis/mphud.gui" ) == 0 && idStr::Icmp( windowName, "aud1_wave" ) == 0;
-	const bool incoming = idStr::Icmp( source, "guis/mphud.gui" ) == 0 && idStr::Icmp( windowName, "aud2_wave" ) == 0;
+	const bool isMpHud = !radio && idStr::Icmp( source, "guis/mphud.gui" ) == 0;
+	const bool outgoing = isMpHud && nameAud1;
+	const bool incoming = isMpHud && nameAud2;
 	if ( !radio && !outgoing && !incoming ) {
 		return false;
 	}
@@ -34,7 +59,8 @@ static bool DrawPlaybackGraph( idDeviceContext *dc, const idUserInterfaceLocal *
 	if ( emitter != NULL && channel > SCHANNEL_ANY ) {
 		emitter->AmplitudeHistory( channel, peaks, count );
 	}
-	if ( cvarSystem->GetCVarBool( "ui_retainedReducedMotion" ) ) {
+	if ( cvReducedMotion == NULL ) { cvReducedMotion = cvarSystem->Find( "ui_retainedReducedMotion" ); }
+	if ( cvReducedMotion ? cvReducedMotion->GetBool() : cvarSystem->GetCVarBool( "ui_retainedReducedMotion" ) ) {
 		for ( int i = 0; i < count - 1; ++i ) {
 			peaks[i] = peaks[count - 1];
 		}

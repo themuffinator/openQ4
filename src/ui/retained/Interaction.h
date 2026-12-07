@@ -246,7 +246,7 @@ public:
 	bool PopModal();
 	std::string Focused() const { return focused; }
 	std::string Hovered() const { return hovered; }
-	std::string Modal() const { return modals.empty() ? std::string{} : modals.back().root; }
+	const std::string& Modal() const { static const std::string empty; return modals.empty() ? empty : modals.back().root; }
 	std::optional<ControlState> State(const std::string& id) const;
 	std::vector<ControlFeedback> TakeFeedback();
 	std::vector<ControlAction> TakeActions();
