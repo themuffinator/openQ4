@@ -879,7 +879,8 @@ ID_INLINE void idStr::Append( const char *text ) {
 		const uintptr_t dataBegin = reinterpret_cast<uintptr_t>( data );
 		const uintptr_t dataEnd = dataBegin + static_cast<size_t>( len ) + 1;
 		const uintptr_t textAddr = reinterpret_cast<uintptr_t>( text );
-		const bool aliased = ( data != NULL && textAddr >= dataBegin && textAddr < dataEnd );
+		// data is baseBuffer or a heap block, never NULL.
+		const bool aliased = ( textAddr >= dataBegin && textAddr < dataEnd );
 		const size_t aliasOffset = aliased ? static_cast<size_t>( textAddr - dataBegin ) : 0;
 
 		const size_t newLength = idStrAllocationDetail::SaturatingAdd( static_cast<size_t>( len ), textLen );
@@ -908,7 +909,8 @@ ID_INLINE void idStr::Append( const char *text, int l ) {
 		const uintptr_t dataBegin = reinterpret_cast<uintptr_t>( data );
 		const uintptr_t dataEnd = dataBegin + static_cast<size_t>( len ) + 1;
 		const uintptr_t textAddr = reinterpret_cast<uintptr_t>( text );
-		const bool aliased = ( data != NULL && textAddr >= dataBegin && textAddr < dataEnd );
+		// data is baseBuffer or a heap block, never NULL.
+		const bool aliased = ( textAddr >= dataBegin && textAddr < dataEnd );
 		const size_t aliasOffset = aliased ? static_cast<size_t>( textAddr - dataBegin ) : 0;
 		const int oldLen = len;
 
