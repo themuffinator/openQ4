@@ -229,6 +229,7 @@ public:
 
 	// Ammo
 	static int			GetAmmoIndexForName			( const char *ammoname );
+	static bool			IsAmmoTypeDeclared			( const char *ammoname );
 	static const char*	GetAmmoNameForIndex			( int index );
 	int					GetAmmoType					( void ) const;
 	// openQ4: what the owner can carry for this weapon

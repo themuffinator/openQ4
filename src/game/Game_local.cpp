@@ -7777,11 +7777,55 @@ const idDict *idGameLocal::FindEntityDefDict( const char *name, bool makeDefault
 
 /*
 ================
+OpenQ4_PickupAmmoUndeclared
+
+openQ4: a weapon or ammo pickup that hands out an ammo the game's ammo_types
+does not declare. Nobody can carry it, and the first touch or bot appraisal
+of it would end the map with "Unknown ammo type". The Awakening's ammo_types
+gives Quake 4's napalm gun slot to the spike, goob and freeze guns, so the
+patch maps' napalm gun and napalm ammo (q4xdm10, q4dz1 and others) are such
+pickups when Horde runs over it. Stock Quake 4 content declares every ammo it
+hands out, so nothing is left out there.
+================
+*/
+static bool OpenQ4_PickupAmmoUndeclared( const char *classname ) {
+	if ( idStr::FindText( classname, "weapon_" ) != 0 && idStr::FindText( classname, "ammo_" ) != 0 ) {
+		return false;
+	}
+	const idDict *dict = gameLocal.FindEntityDefDict( classname, false );
+	if ( dict == NULL ) {
+		return false;
+	}
+	const char *undeclared = NULL;
+	for ( const idKeyValue *kv = dict->MatchPrefix( "inv_ammo_" ); kv != NULL && undeclared == NULL;
+		  kv = dict->MatchPrefix( "inv_ammo_", kv ) ) {
+		const char *ammo = kv->GetKey().c_str() + 4;	// strip "inv_"
+		if ( !rvWeapon::IsAmmoTypeDeclared( ammo ) ) {
+			undeclared = ammo;
+		}
+	}
+	const char *weapon = dict->GetString( "inv_weapon" );
+	if ( undeclared == NULL && weapon[ 0 ] ) {
+		const idDict *weaponDict = gameLocal.FindEntityDefDict( weapon, false );
+		const char *ammo = weaponDict != NULL ? weaponDict->GetString( "ammoType" ) : "";
+		if ( !rvWeapon::IsAmmoTypeDeclared( ammo ) ) {
+			undeclared = ammo;
+		}
+	}
+	if ( undeclared != NULL ) {
+		gameLocal.Printf( "'%s' left out: this game declares no ammo type '%s'\n", classname, undeclared );
+		return true;
+	}
+	return false;
+}
+
+/*
+================
 idGameLocal::InhibitEntitySpawn
 ================
 */
 bool idGameLocal::InhibitEntitySpawn( idDict &spawnArgs ) {
-	
+
 	bool result = false;
 
 	if ( isMultiplayer ) {
@@ -7879,6 +7923,10 @@ bool idGameLocal::InhibitEntitySpawn( idDict &spawnArgs ) {
 			idStr::Icmp( spawnclass, "riDeadZonePowerup" ) == 0;
 
 		if ( !objective && mpGame.PickupInhibited( classname ) ) {
+			return true;
+		}
+
+		if ( !objective && OpenQ4_PickupAmmoUndeclared( classname ) ) {
 			return true;
 		}
 	}

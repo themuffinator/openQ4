@@ -77,7 +77,10 @@ def main() -> int:
     parser.add_argument("--output-dir", type=Path, default=ROOT / ".tmp/mp-horde-smoke")
     parser.add_argument("--map", dest="map_name", default="mp/q4dm1")
     parser.add_argument("--bots", type=int, default=2)
-    parser.add_argument("--waves", type=int, default=3, help="si_hordeWaves for the run")
+    parser.add_argument("--waves", type=int, default=3, help="how many waves the run plays")
+    parser.add_argument("--start-wave", type=int, default=1,
+                        help="si_hordeStartWave: begin the run at a later wave; si_hordeWaves becomes the "
+                             "last wave the run reaches")
     parser.add_argument("--wave-seconds", type=int, default=25, help="how long each wave runs before hordeKillAll")
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--port", type=int, default=28981)
@@ -117,8 +120,18 @@ def main() -> int:
     # the server's script: fighters, then each wave runs a while and is cleared
     # over The Awakening the client reloads into it before it joins; give it time
     lead = 60000 if args.awakening_path else 2000
+    # without a client the fighters are all bots, and without si_allowNoHumans a match
+    # with no human waits in warmup; the value only reaches the server info when set
+    # after the map loads. With a client the match waits for it, as before.
+    server_set = [] if args.client else ["si_allowNoHumans=1"]
+    if args.start_wave > 1:
+        # bots starting deep in a run lose it during the lead-in; given lives the
+        # run lasts long enough to measure
+        server_set.append("si_hordeLives=9")
+    # a --server-set given on the command line still wins
+    server_set += args.server_set
     # game cvars given with --server-set are applied again once the game module has registered them
-    script = [f'set {pair.partition("=")[0]} "{pair.partition("=")[2]}"' for pair in args.server_set]
+    script = [f'set {pair.partition("=")[0]} "{pair.partition("=")[2]}"' for pair in server_set]
     script += [f"addbot {name} 3 exact" for name in BOT_NAMES[:args.bots]] + [f"waitMsec {lead}", "echo HORDE_SMOKE_BEGIN"]
     if args.natural:
         for _ in range(max(1, args.natural_seconds // 5)):
@@ -136,13 +149,14 @@ def main() -> int:
     if args.awakening_path:
         common["fs_awakeningpath"] = args.awakening_path.resolve()
     server = {**common, "fs_savepath": server_save, "fs_devpath": server_save, "net_port": args.port,
-              "net_serverDedicated": 1, "si_gameType": "Horde", "si_hordeWaves": args.waves,
+              "net_serverDedicated": 1, "si_gameType": "Horde",
+              "si_hordeWaves": args.start_wave + args.waves - 1, "si_hordeStartWave": args.start_wave,
               "si_hordeAwakening": 1 if args.awakening_path else 0,
               "si_maxPlayers": args.bots + 2, "si_warmup": 0, "si_useReady": 0, "si_roundWarmupDelay": 3,
               "si_roundEndDelay": 2, "si_timeLimit": 0, "g_hordeSeed": args.seed, "bot_enable": 1,
               "bot_minPlayers": 0, "bot_chat": 0, "g_autoExecAfterMapLoad": "horde_smoke.cfg",
               "g_autoExecAfterMapLoadDelayMs": 500}
-    for pair in args.server_set:
+    for pair in server_set:
         name, _, value = pair.partition("=")
         server[name] = value
     server_cmd = [str(ded)] + args_for(server) + ["+spawnServer", args.map_name]
@@ -242,7 +256,7 @@ def main() -> int:
     navigation = re.findall(r"aasEnsure: .*", server_log)
     fielded = re.findall(r"Horde: (\d+) of (\d+) monster types can be fielded", server_log)
     sounds_matches = [int(v) for v in re.findall(r"HORDE_STATUS .*? client=0 .*? sounds=(\d+)", server_log)]
-    report = {"map": args.map_name, "awakening": bool(args.awakening_path), "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
+    report = {"map": args.map_name, "awakening": bool(args.awakening_path), "start_wave": args.start_wave, "exit_code": code, "elapsed_seconds": round(time.time() - started, 1),
               "outcome": outcome, "broadcast_sounds": max(sounds_matches, default=0),
               "waves_seen": waves, "navigation": navigation, "fielded": fielded,
               "wave_plans": re.findall(r"Horde: wave \d+, .*", server_log),
