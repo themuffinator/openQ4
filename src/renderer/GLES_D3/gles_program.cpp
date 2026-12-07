@@ -354,7 +354,8 @@ static bool GLESD3_BuildProgram( glesD3ProgramId_t id, glesD3ProgramVariant_t va
 		idStr::Copynz( program->name, programName, sizeof( program->name ) );
 	}
 	program->uMVP = program->uColor = program->uTextureMatrix = -1;
-	program->uAlphaTest = program->uAlphaTestFunc = program->uTexture0 = program->uTexture1 = -1;
+	program->uAlphaTest = program->uAlphaTestFunc = program->uTexture0 = program->uTexture1 = program->uTexture2 = -1;
+	program->uParms = -1;
 	program->uTexMatrixS = program->uTexMatrixT = program->uVertexColor = -1;
 	program->uLocalLightOrigin = program->uLocalViewOrigin = -1;
 	program->uLightProjectionS = program->uLightProjectionT = program->uLightProjectionQ = -1;

@@ -403,6 +403,7 @@ bool CompilePair(const std::string &vertex, const std::string &fragment, const C
             const auto &uniform = program.getUniform(i);
             for (const Binding &binding : request.parameters) {
                 if (binding.name == uniform.name && binding.components != 0 &&
+                    uniform.getType() != nullptr &&
                     uniform.getType()->getVectorSize() != binding.components) {
                     result.diagnostic = "shaderParm component count mismatch: " + binding.name;
                     return false;
@@ -420,12 +421,18 @@ bool CompilePair(const std::string &vertex, const std::string &fragment, const C
         }
         if (!found) { result.diagnostic = "unsupported reflected vertex input: " + input.name; return false; }
     }
+    glslang::TIntermediate *vsIntermediate = program.getIntermediate(EShLangVertex);
+    glslang::TIntermediate *fsIntermediate = program.getIntermediate(EShLangFragment);
+    if (vsIntermediate == nullptr || fsIntermediate == nullptr) {
+        result.diagnostic = "SPIR-V generation failed: missing linked shader intermediate";
+        return false;
+    }
     glslang::SpvOptions options;
     options.disableOptimizer = true;
     options.validate = false; // SPIRV-Tools is not a runtime dependency.
     spv::SpvBuildLogger logger;
-    glslang::GlslangToSpv(*program.getIntermediate(EShLangVertex), result.vertex, &logger, &options);
-    glslang::GlslangToSpv(*program.getIntermediate(EShLangFragment), result.fragment, &logger, &options);
+    glslang::GlslangToSpv(*vsIntermediate, result.vertex, &logger, &options);
+    glslang::GlslangToSpv(*fsIntermediate, result.fragment, &logger, &options);
     if (result.vertex.size() < 5 || result.fragment.size() < 5 || !logger.getAllMessages().empty()) {
         result.diagnostic = "SPIR-V generation failed: " + logger.getAllMessages();
         result.vertex.clear();

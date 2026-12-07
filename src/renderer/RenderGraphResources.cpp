@@ -48,6 +48,70 @@ static int rg_renderGraphMaxSceneSamples = 1;
 static int rg_renderGraphSceneWidth = 0;
 static int rg_renderGraphSceneHeight = 0;
 
+struct renderGraphFailedSpec_t {
+	bool					valid;
+	int						contextGeneration;
+	renderGraphResourceType_t type;
+	int						width;
+	int						height;
+	int						samples;
+	int						mipLevels;
+	GLenum					target;
+	GLenum					internalFormat;
+	GLenum					format;
+	GLenum					dataType;
+	GLenum					attachment;
+	GLenum					framebufferStatus;
+};
+static const int RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE = 16;
+static renderGraphFailedSpec_t rg_renderGraphFailedSpecs[RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE];
+static int rg_renderGraphFailedSpecCursor = 0;
+
+static void R_RenderGraphResources_ClearFailedSpecCache( void ) {
+	memset( rg_renderGraphFailedSpecs, 0, sizeof( rg_renderGraphFailedSpecs ) );
+	rg_renderGraphFailedSpecCursor = 0;
+}
+
+static bool R_RenderGraphResources_FindFailedSpec( const renderGraphResourceHandle_t &handle, GLenum &outStatus ) {
+	for ( int i = 0; i < RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE; ++i ) {
+		const renderGraphFailedSpec_t &entry = rg_renderGraphFailedSpecs[i];
+		if ( entry.valid
+				&& entry.contextGeneration == tr.glContextGeneration
+				&& entry.type == handle.type
+				&& entry.width == handle.width
+				&& entry.height == handle.height
+				&& entry.samples == handle.samples
+				&& entry.mipLevels == handle.mipLevels
+				&& entry.target == handle.target
+				&& entry.internalFormat == handle.internalFormat
+				&& entry.format == handle.format
+				&& entry.dataType == handle.dataType
+				&& entry.attachment == handle.attachment ) {
+			outStatus = entry.framebufferStatus;
+			return true;
+		}
+	}
+	return false;
+}
+
+static void R_RenderGraphResources_RecordFailedSpec( const renderGraphResourceHandle_t &handle, GLenum status ) {
+	renderGraphFailedSpec_t &entry = rg_renderGraphFailedSpecs[rg_renderGraphFailedSpecCursor];
+	rg_renderGraphFailedSpecCursor = ( rg_renderGraphFailedSpecCursor + 1 ) % RENDER_GRAPH_FAILED_SPEC_CACHE_SIZE;
+	entry.valid = true;
+	entry.contextGeneration = tr.glContextGeneration;
+	entry.type = handle.type;
+	entry.width = handle.width;
+	entry.height = handle.height;
+	entry.samples = handle.samples;
+	entry.mipLevels = handle.mipLevels;
+	entry.target = handle.target;
+	entry.internalFormat = handle.internalFormat;
+	entry.format = handle.format;
+	entry.dataType = handle.dataType;
+	entry.attachment = handle.attachment;
+	entry.framebufferStatus = status;
+}
+
 static void R_RenderGraphResources_FormatDebugLabel( char *dest, int destSize, const char *fmt, ... ) {
 	va_list argptr;
 	va_start( argptr, fmt );
@@ -584,8 +648,18 @@ static int R_RenderGraphResources_FindFreeAllocation( void ) {
 	// Only retire an allocation with no logical handle in this frame. OpenGL
 	// retains objects needed by already submitted work; no GPU stall is needed.
 	renderGraphPhysicalAllocation_t &allocation = rg_renderGraphPhysicalAllocations[oldestUnused];
-	glDeleteFramebuffers( 1, &allocation.framebuffer );
-	glDeleteTextures( 1, &allocation.texture );
+	if ( allocation.framebuffer != 0 ) {
+		if ( glConfig.isInitialized && glDeleteFramebuffers != NULL ) {
+			glDeleteFramebuffers( 1, &allocation.framebuffer );
+		}
+		R_GLStateCache().NotifyFramebufferDeleted( allocation.framebuffer );
+	}
+	if ( allocation.texture != 0 ) {
+		if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+			glDeleteTextures( 1, &allocation.texture );
+		}
+		R_GLStateCache().NotifyTextureDeleted( allocation.texture );
+	}
 	rg_renderGraphResourceStats.physicalAllocations--;
 	rg_renderGraphResourceStats.releasedPhysicalAllocations++;
 	if ( allocation.dsaTexture ) {
@@ -706,12 +780,20 @@ static bool R_RenderGraphResources_CreateTextureAndFramebufferClassic( renderGra
 	GLint previousDrawFramebuffer = 0;
 	GLint previousReadBuffer = GL_BACK;
 	GLint previousDrawBuffer = GL_BACK;
+	const bool separateReadDrawFbo = rg_renderGraphResourceCaps.glVersion >= 3.0f
+		|| GLCapabilityProbe_HasExtension( "GL_ARB_framebuffer_object" )
+		|| GLCapabilityProbe_HasExtension( "GL_EXT_framebuffer_blit" );
 	glGetIntegerv( GL_TEXTURE_BINDING_2D, &previousTexture2D );
 	if ( handle.target == GL_TEXTURE_2D_MULTISAMPLE ) {
 		glGetIntegerv( GL_TEXTURE_BINDING_2D_MULTISAMPLE, &previousTextureMSAA );
 	}
-	glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer );
-	glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer );
+	if ( separateReadDrawFbo ) {
+		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer );
+		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer );
+	} else {
+		glGetIntegerv( GL_FRAMEBUFFER_BINDING_EXT, &previousDrawFramebuffer );
+		previousReadFramebuffer = previousDrawFramebuffer;
+	}
 	glGetIntegerv( GL_READ_BUFFER, &previousReadBuffer );
 	glGetIntegerv( GL_DRAW_BUFFER, &previousDrawBuffer );
 
@@ -774,8 +856,12 @@ static bool R_RenderGraphResources_CreateTextureAndFramebufferClassic( renderGra
 	if ( handle.target == GL_TEXTURE_2D_MULTISAMPLE ) {
 		glBindTexture( GL_TEXTURE_2D_MULTISAMPLE, previousTextureMSAA );
 	}
-	glBindFramebuffer( GL_READ_FRAMEBUFFER, previousReadFramebuffer );
-	glBindFramebuffer( GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer );
+	if ( separateReadDrawFbo ) {
+		glBindFramebuffer( GL_READ_FRAMEBUFFER, previousReadFramebuffer );
+		glBindFramebuffer( GL_DRAW_FRAMEBUFFER, previousDrawFramebuffer );
+	} else {
+		glBindFramebuffer( GL_FRAMEBUFFER, previousDrawFramebuffer );
+	}
 	glReadBuffer( previousReadBuffer );
 	glDrawBuffer( previousDrawBuffer );
 
@@ -791,7 +877,8 @@ static bool R_RenderGraphResources_CreateTextureAndFramebufferClassic( renderGra
 }
 
 static bool R_RenderGraphResources_CreateTextureAndFramebuffer( renderGraphPhysicalAllocation_t &allocation, const renderGraphResourceHandle_t &handle ) {
-	if ( R_RenderGraphResources_CanUseLowOverheadObjects() ) {
+	if ( R_RenderGraphResources_CanUseLowOverheadObjects()
+			&& ( handle.samples <= 1 || glTextureStorage2DMultisample != NULL ) ) {
 		return R_RenderGraphResources_CreateTextureAndFramebufferDSA( allocation, handle );
 	}
 	return R_RenderGraphResources_CreateTextureAndFramebufferClassic( allocation, handle );
@@ -818,6 +905,11 @@ static bool R_RenderGraphResources_AssignPhysicalAllocation( renderGraphResource
 	}
 
 	if ( allocationIndex < 0 ) {
+		GLenum cachedFailedStatus = 0;
+		if ( R_RenderGraphResources_FindFailedSpec( handle, cachedFailedStatus ) ) {
+			handle.framebufferStatus = cachedFailedStatus;
+			return false;
+		}
 		allocationIndex = R_RenderGraphResources_FindFreeAllocation();
 		if ( allocationIndex < 0 ) {
 			rg_renderGraphResourceStats.overflow = true;
@@ -843,15 +935,22 @@ static bool R_RenderGraphResources_AssignPhysicalAllocation( renderGraphResource
 		allocation.lastPass = -1;
 		idStr::Copynz( allocation.debugLabel, handle.debugLabel, sizeof( allocation.debugLabel ) );
 		if ( !R_RenderGraphResources_CreateTextureAndFramebuffer( allocation, handle ) ) {
+			const GLenum failedStatus = allocation.framebufferStatus;
+			handle.framebufferStatus = failedStatus;
 			if ( allocation.framebuffer != 0 ) {
-				glDeleteFramebuffers( 1, &allocation.framebuffer );
+				if ( glConfig.isInitialized && glDeleteFramebuffers != NULL ) {
+					glDeleteFramebuffers( 1, &allocation.framebuffer );
+				}
 				R_GLStateCache().NotifyFramebufferDeleted( allocation.framebuffer );
 			}
 			if ( allocation.texture != 0 ) {
-				glDeleteTextures( 1, &allocation.texture );
+				if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+					glDeleteTextures( 1, &allocation.texture );
+				}
 				R_GLStateCache().NotifyTextureDeleted( allocation.texture );
 			}
 			memset( &allocation, 0, sizeof( allocation ) );
+			R_RenderGraphResources_RecordFailedSpec( handle, failedStatus );
 			return false;
 		}
 		rg_renderGraphResourceStats.newPhysicalAllocations++;
@@ -964,21 +1063,32 @@ void R_RenderGraphResources_Shutdown( void ) {
 	if ( rg_renderGraphResourceInitialized ) {
 		for ( int i = 0; i < RENDER_GRAPH_RESOURCE_MAX_PHYSICAL_ALLOCATIONS; ++i ) {
 			renderGraphPhysicalAllocation_t &allocation = rg_renderGraphPhysicalAllocations[i];
-			if ( allocation.framebuffer != 0 && glDeleteFramebuffers != NULL ) {
-				glDeleteFramebuffers( 1, &allocation.framebuffer );
+			if ( allocation.framebuffer != 0 ) {
+				if ( glConfig.isInitialized && glDeleteFramebuffers != NULL ) {
+					glDeleteFramebuffers( 1, &allocation.framebuffer );
+				}
 				R_GLStateCache().NotifyFramebufferDeleted( allocation.framebuffer );
-				rg_renderGraphResourceStats.releasedPhysicalAllocations++;
 			}
-			if ( allocation.texture != 0 && glDeleteTextures != NULL ) {
-				glDeleteTextures( 1, &allocation.texture );
+			if ( allocation.texture != 0 ) {
+				if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+					glDeleteTextures( 1, &allocation.texture );
+				}
 				R_GLStateCache().NotifyTextureDeleted( allocation.texture );
 			}
 		}
 	}
 	memset( rg_renderGraphPhysicalAllocations, 0, sizeof( rg_renderGraphPhysicalAllocations ) );
+	memset( rg_renderGraphResourceHandles, 0, sizeof( rg_renderGraphResourceHandles ) );
+	memset( rg_renderGraphResourcePasses, 0, sizeof( rg_renderGraphResourcePasses ) );
+	memset( &rg_renderGraphResourceStats, 0, sizeof( rg_renderGraphResourceStats ) );
+	R_RenderGraphResources_ClearFailedSpecCache();
 	rg_renderGraphResourceHandleCount = 0;
 	rg_renderGraphResourcePassCount = 0;
+	rg_renderGraphMaxSceneSamples = 1;
+	rg_renderGraphSceneWidth = 0;
+	rg_renderGraphSceneHeight = 0;
 	rg_renderGraphResourceInitialized = false;
+	R_RenderGraphResources_SetStatus( "shutdown" );
 }
 
 unsigned int R_RenderGraphResources_AllocationRevision( void ) {

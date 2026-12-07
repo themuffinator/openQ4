@@ -314,6 +314,8 @@ typedef struct modernClusterDecalFrameData_s {
 	idList<modernClusterDecalClusterRecord_t> clusters;
 	idList<int>		clusterReferences;
 	idList<modernClusterDecalViewRecord_t> views;
+	idHashIndex		surfaceHash;
+	idHashIndex		commandHash;
 	unsigned int		generation;
 	unsigned long long	sourceOrderHash;
 	int				viewCount;
@@ -405,10 +407,21 @@ static void R_ModernClusteredLighting_ClearDecalStorage( modernClusterDecalFrame
 	frame.clusters.SetNum( 0, false );
 	frame.clusterReferences.SetNum( 0, false );
 	frame.views.SetNum( 0, false );
+	frame.surfaceHash.Clear();
+	frame.commandHash.Clear();
 	frame.generation = 0;
 	frame.sourceOrderHash = 0;
 	frame.viewCount = 0;
 	frame.valid = false;
+}
+
+static int R_ModernClusteredLighting_DecalSurfaceKey( int gridIndex, const void *sourceSurface ) {
+	const std::uintptr_t bits = reinterpret_cast<std::uintptr_t>( sourceSurface );
+	return static_cast<int>( ( ( bits >> 4 ) ^ ( bits >> 15 ) ^ static_cast<std::uintptr_t>( gridIndex * 2654435761u ) ) & 0x7fffffffu );
+}
+
+static int R_ModernClusteredLighting_DecalCommandKey( int gridIndex, int commandIndex ) {
+	return ( gridIndex * 31337 ) ^ ( commandIndex * 73856093 );
 }
 
 static void R_ModernClusteredLighting_ResetDecalTransaction( void ) {
@@ -589,6 +602,10 @@ static void R_ModernClusteredLighting_ClampRectToView( idScreenRect &rect, const
 		rect.y1 = 0;
 		rect.x2 = static_cast<short>( width - 1 );
 		rect.y2 = static_cast<short>( height - 1 );
+		return;
+	}
+	if ( rect.x2 < 0 || rect.x1 >= width || rect.y2 < 0 || rect.y1 >= height ) {
+		rect.Clear();
 		return;
 	}
 	rect.x1 = static_cast<short>( idMath::ClampInt( 0, width - 1, rect.x1 ) );
@@ -1722,6 +1739,21 @@ bool R_ModernClusteredLighting_SealDecals( const rendererClusteredDecalSource_t 
 			ownedViews++;
 		}
 	}
+	rg_clusteredDecalFrame.surfaceHash.Clear();
+	rg_clusteredDecalFrame.commandHash.Clear();
+	for ( int recordIndex = 0; recordIndex < rg_clusteredDecalFrame.records.Num(); ++recordIndex ) {
+		const modernClusterDecalRecord_t &record = rg_clusteredDecalFrame.records[recordIndex];
+		if ( record.source.sourceSurface != NULL ) {
+			rg_clusteredDecalFrame.surfaceHash.Add(
+				R_ModernClusteredLighting_DecalSurfaceKey( record.gridIndex, record.source.sourceSurface ),
+				recordIndex );
+		}
+		if ( record.source.commandIndex >= 0 ) {
+			rg_clusteredDecalFrame.commandHash.Add(
+				R_ModernClusteredLighting_DecalCommandKey( record.gridIndex, record.source.commandIndex ),
+				recordIndex );
+		}
+	}
 	rg_clusteredDecalStats.sealed = true;
 	rg_clusteredDecalStats.ownershipReady = true;
 	rg_clusteredDecalStats.publishedRecords = rg_clusteredDecalFrame.records.Num();
@@ -1776,7 +1808,12 @@ bool R_ModernClusteredLighting_DecalOwnsSurface( const viewDef_t *viewDef, const
 			|| !rg_clusteredDecalFrame.views[viewIndex].owned ) {
 		return false;
 	}
-	for ( int recordIndex = 0; recordIndex < rg_clusteredDecalFrame.records.Num(); ++recordIndex ) {
+	const int key = R_ModernClusteredLighting_DecalSurfaceKey( viewIndex, sourceSurface );
+	for ( int recordIndex = rg_clusteredDecalFrame.surfaceHash.First( key ); recordIndex != -1;
+			recordIndex = rg_clusteredDecalFrame.surfaceHash.Next( recordIndex ) ) {
+		if ( recordIndex < 0 || recordIndex >= rg_clusteredDecalFrame.records.Num() ) {
+			continue;
+		}
 		const modernClusterDecalRecord_t &record = rg_clusteredDecalFrame.records[recordIndex];
 		if ( record.gridIndex == viewIndex && record.source.sourceSurface == sourceSurface ) {
 			return true;
@@ -1801,7 +1838,12 @@ bool R_ModernClusteredLighting_DecalOwnsCommand( const viewDef_t *viewDef, int c
 			|| !rg_clusteredDecalFrame.views[viewIndex].owned ) {
 		return false;
 	}
-	for ( int recordIndex = 0; recordIndex < rg_clusteredDecalFrame.records.Num(); ++recordIndex ) {
+	const int key = R_ModernClusteredLighting_DecalCommandKey( viewIndex, commandIndex );
+	for ( int recordIndex = rg_clusteredDecalFrame.commandHash.First( key ); recordIndex != -1;
+			recordIndex = rg_clusteredDecalFrame.commandHash.Next( recordIndex ) ) {
+		if ( recordIndex < 0 || recordIndex >= rg_clusteredDecalFrame.records.Num() ) {
+			continue;
+		}
 		const modernClusterDecalRecord_t &record = rg_clusteredDecalFrame.records[recordIndex];
 		if ( record.gridIndex == viewIndex && record.source.commandIndex == commandIndex ) {
 			return true;
@@ -1818,7 +1860,12 @@ int R_ModernClusteredLighting_DecalSealedCommandForSurface( const viewDef_t *vie
 	}
 	const int viewIndex = R_ModernClusteredLighting_ExactGridIndexForView( viewDef );
 	int commandIndex = -1;
-	for ( int recordIndex = 0; recordIndex < rg_clusteredDecalFrame.records.Num(); ++recordIndex ) {
+	const int key = R_ModernClusteredLighting_DecalSurfaceKey( viewIndex, sourceSurface );
+	for ( int recordIndex = rg_clusteredDecalFrame.surfaceHash.First( key ); recordIndex != -1;
+			recordIndex = rg_clusteredDecalFrame.surfaceHash.Next( recordIndex ) ) {
+		if ( recordIndex < 0 || recordIndex >= rg_clusteredDecalFrame.records.Num() ) {
+			continue;
+		}
 		const modernClusterDecalRecord_t &record = rg_clusteredDecalFrame.records[recordIndex];
 		if ( record.gridIndex != viewIndex || record.source.sourceSurface != sourceSurface ) {
 			continue;
@@ -2406,20 +2453,20 @@ static void R_ModernClusteredLighting_BinSpecularProbes( rendererClusteredLighti
 
 		// Precompute per-slice depth and per-tile NDC coordinates once per grid
 		// rather than evaluating exp() and affine transforms inside the triple
-		// loop for every probe.
-		idList<float> sliceCenterZ;
+		// loop for every probe. Reuse static buffers to avoid per-frame allocations.
+		static idList<float> sliceCenterZ;
 		sliceCenterZ.SetNum( Max( 1, grid.sliceCountZ ), false );
 		for ( int z = 0; z < grid.sliceCountZ; ++z ) {
 			const float sliceFraction = ( static_cast<float>( z ) + 0.5f ) * invSlices;
 			sliceCenterZ[z] = nearZ * std::exp( logRatio * sliceFraction );
 		}
-		idList<float> tileCoordY;
+		static idList<float> tileCoordY;
 		tileCoordY.SetNum( Max( 1, grid.tileCountY ), false );
 		for ( int y = 0; y < grid.tileCountY; ++y ) {
 			const float ndcY = ( static_cast<float>( y ) + 0.5f ) * invTilesY * 2.0f - 1.0f;
 			tileCoordY[y] = hasProjY ? ( ndcY + projOffsetY ) * invProjY : 0.0f;
 		}
-		idList<float> tileCoordX;
+		static idList<float> tileCoordX;
 		tileCoordX.SetNum( Max( 1, grid.tileCountX ), false );
 		for ( int x = 0; x < grid.tileCountX; ++x ) {
 			const float ndcX = ( static_cast<float>( x ) + 0.5f ) * invTilesX * 2.0f - 1.0f;
@@ -2689,10 +2736,12 @@ static void R_ModernClusteredLighting_BuildFrame( const idScenePacketFrame &pack
 		const int remainingIndexRecords = Max( 1, rg_clusteredLightingFrame.indexRecordCapacity - rg_clusteredLightingFrame.clusterCount );
 		R_ModernClusteredLighting_InitGrid( grid, scene.viewDef, sceneIndex, rg_clusteredLightingFrame.clusterCount, remainingIndexRecords, estimatedLights, budget );
 		if ( rg_clusteredLightingFrame.clusterCount + grid.clusterCount > MODERN_CLUSTER_MAX_CLUSTERS ) {
+			rg_clusteredLightingFrame.grids.SetNum( rg_clusteredLightingFrame.gridCount, false );
 			stats.overflow = true;
 			break;
 		}
 		if ( rg_clusteredLightingFrame.clusterCount + grid.clusterCount > rg_clusteredLightingFrame.indexRecordCapacity ) {
+			rg_clusteredLightingFrame.grids.SetNum( rg_clusteredLightingFrame.gridCount, false );
 			stats.overflow = true;
 			break;
 		}
@@ -3047,7 +3096,8 @@ static bool R_ModernClusteredLighting_EnsureDebugTexture( int width, int height 
 static void R_ModernClusteredLighting_BuildGridParams( const modernClusterGridRecord_t &grid, const rendererClusteredLightingStats_t &stats, modernClusterGridGpuParams_t &params );
 
 static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredLightingStats_t &stats ) {
-	if ( !R_ModernClusteredLighting_UseComputeBinningPath() || rg_clusteredLightingFrame.gridCount <= 0 ) {
+	if ( !R_ModernClusteredLighting_UseComputeBinningPath() || rg_clusteredLightingFrame.gridCount <= 0
+			|| glDispatchCompute == NULL || glMemoryBarrier == NULL ) {
 		return;
 	}
 	idGLDebugScope computeScope( "Modern clustered lighting compute binning" );
@@ -3062,6 +3112,7 @@ static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredL
 		modernClusterGridGpuParams_t params;
 		R_ModernClusteredLighting_BuildGridParams( grid, stats, params );
 		R_ModernClusteredLighting_UpdateBuffer( GL_UNIFORM_BUFFER, rg_clusteredLightingParamsUBO, 0, sizeof( params ), &params );
+		glMemoryBarrier( GL_UNIFORM_BARRIER_BIT );
 
 		if ( rg_clusteredLightingComputeLightRangeLocation >= 0 && glUniform4f != NULL ) {
 			glUniform4f(
@@ -3093,7 +3144,7 @@ static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredL
 			glUniform1i( rg_clusteredLightingComputeModeLocation, 1 );
 		}
 		glDispatchCompute( 1, 1, 1 );
-		glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT );
+		glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT );
 		stats.computeBinningDispatches++;
 
 		if ( grid.lightCount > 0 ) {
@@ -3101,7 +3152,7 @@ static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredL
 				glUniform1i( rg_clusteredLightingComputeModeLocation, 2 );
 			}
 			glDispatchCompute( static_cast<GLuint>( ( grid.lightCount + MODERN_CLUSTER_COMPUTE_WORKGROUP_SIZE - 1 ) / MODERN_CLUSTER_COMPUTE_WORKGROUP_SIZE ), 1, 1 );
-			glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT );
+			glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT );
 			stats.computeBinningDispatches++;
 		}
 	}
@@ -3512,13 +3563,19 @@ static void R_ModernClusteredLighting_PackProbeViews( unsigned int exactGenerati
 		std::vector<rendererSpecularProbeView_t> &views ) {
 	for ( int g = 0; g < rg_clusteredLightingFrame.gridCount; ++g ) {
 		const modernClusterGridRecord_t &grid = rg_clusteredLightingFrame.grids[g];
-		if ( grid.probeCount == 0 ) { continue; }
+		if ( grid.viewDef == NULL || grid.probeCount <= 0 || grid.clusterCount <= 0 ) { continue; }
+		const int maxGridProbes = Min( grid.probeCount, RENDERER_CLUSTER_SPECULAR_PROBE_MAX_RECORDS );
+		if ( grid.firstProbe < 0 || grid.firstProbe + maxGridProbes > rg_clusteredLightingFrame.probeCount
+				|| grid.clusterOffset < 0
+				|| grid.clusterOffset + grid.clusterCount > rg_clusteredLightingFrame.clusters.Num() ) {
+			continue;
+		}
 		rendererSpecularProbeView_t view = {};
 		view.viewDef = grid.viewDef;
 		view.grid[0] = float( grid.tileCountX );
 		view.grid[1] = float( grid.tileCountY );
 		view.grid[2] = float( grid.sliceCountZ );
-		view.grid[3] = float( grid.probeCount );
+		view.grid[3] = float( maxGridProbes );
 		view.depth[0] = grid.nearZ;
 		view.depth[1] = grid.farZ;
 		view.depth[2] = Max( 0.0001f, idMath::Log( grid.farZ / Max( 0.01f, grid.nearZ ) ) );
@@ -3531,7 +3588,7 @@ static void R_ModernClusteredLighting_PackProbeViews( unsigned int exactGenerati
 		view.projection[1] = grid.viewDef->projectionMatrix[5];
 		view.projection[2] = grid.viewDef->projectionMatrix[8];
 		view.projection[3] = grid.viewDef->projectionMatrix[9];
-		for ( int i = 0; i < grid.probeCount; ++i ) {
+		for ( int i = 0; i < maxGridProbes; ++i ) {
 			R_ModernClusteredLighting_PackProbe( rg_clusteredLightingFrame.probes[grid.firstProbe + i],
 				exactGeneration, view.records[i] );
 		}
@@ -3540,7 +3597,7 @@ static void R_ModernClusteredLighting_PackProbeViews( unsigned int exactGenerati
 			const modernClusterRecord_t &cluster = rg_clusteredLightingFrame.clusters[grid.clusterOffset + c];
 			for ( int i = 0; i < RENDERER_CLUSTER_SPECULAR_PROBES_PER_CLUSTER; ++i ) {
 				const int index = cluster.probes[i].probeIndex - grid.firstProbe;
-				view.indices[c * 2 + i] = index >= 0 && index < grid.probeCount ? std::uint32_t( index ) : 0xffffffffu;
+				view.indices[c * 2 + i] = index >= 0 && index < maxGridProbes ? std::uint32_t( index ) : 0xffffffffu;
 			}
 		}
 		views.push_back( view );
@@ -3648,21 +3705,41 @@ void R_ModernClusteredLighting_Shutdown( void ) {
 	if ( rg_clusteredLightingShadowDescriptorsSSBO != 0 ) {
 		buffers[numBuffers++] = rg_clusteredLightingShadowDescriptorsSSBO;
 	}
-	if ( numBuffers > 0 && glDeleteBuffers != NULL ) {
-		glDeleteBuffers( numBuffers, buffers );
+	if ( numBuffers > 0 ) {
+		if ( glConfig.isInitialized && glDeleteBuffers != NULL ) {
+			glDeleteBuffers( numBuffers, buffers );
+		}
+		for ( int i = 0; i < numBuffers; ++i ) {
+			R_GLStateCache().NotifyBufferDeleted( buffers[i] );
+		}
 	}
-	if ( rg_clusteredLightingDebugTexture != 0 && glDeleteTextures != NULL ) {
-		glDeleteTextures( 1, &rg_clusteredLightingDebugTexture );
+	if ( rg_clusteredLightingDebugTexture != 0 ) {
+		if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+			glDeleteTextures( 1, &rg_clusteredLightingDebugTexture );
+		}
+		R_GLStateCache().NotifyTextureDeleted( rg_clusteredLightingDebugTexture );
 	}
-	if ( rg_clusteredLightingDebugProgram != 0 && glDeleteProgram != NULL ) {
-		glDeleteProgram( rg_clusteredLightingDebugProgram );
+	if ( rg_clusteredLightingDebugProgram != 0 ) {
+		if ( glConfig.isInitialized && glDeleteProgram != NULL ) {
+			glDeleteProgram( rg_clusteredLightingDebugProgram );
+		}
+		R_GLStateCache().NotifyProgramDeleted( rg_clusteredLightingDebugProgram );
 	}
-	if ( rg_clusteredLightingComputeProgram != 0 && glDeleteProgram != NULL ) {
-		glDeleteProgram( rg_clusteredLightingComputeProgram );
+	if ( rg_clusteredLightingComputeProgram != 0 ) {
+		if ( glConfig.isInitialized && glDeleteProgram != NULL ) {
+			glDeleteProgram( rg_clusteredLightingComputeProgram );
+		}
+		R_GLStateCache().NotifyProgramDeleted( rg_clusteredLightingComputeProgram );
 	}
-	if ( rg_clusteredLightingDebugVAO != 0 && glDeleteVertexArrays != NULL ) {
-		glDeleteVertexArrays( 1, &rg_clusteredLightingDebugVAO );
+	if ( rg_clusteredLightingDebugVAO != 0 ) {
+		if ( glConfig.isInitialized && glDeleteVertexArrays != NULL ) {
+			glDeleteVertexArrays( 1, &rg_clusteredLightingDebugVAO );
+		}
+		R_GLStateCache().NotifyVertexArrayDeleted( rg_clusteredLightingDebugVAO );
 	}
+	R_ModernClusteredLighting_ClearDecalStorage( rg_clusteredDecalFrame );
+	R_ModernClusteredLighting_ClearDecalStorage( rg_clusteredDecalPrepareScratch );
+	R_ModernClusteredLighting_ClearDecalStorage( rg_clusteredDecalSealScratch );
 	rg_clusteredLightingParamsUBO = 0;
 	rg_clusteredLightingLightsUBO = 0;
 	rg_clusteredLightingIndicesUBO = 0;

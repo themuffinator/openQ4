@@ -252,30 +252,40 @@ static void RGM_RemoveThreadInfo( xthreadInfo &info ) {
 }
 
 void Sys_RequestThreadStop( xthreadInfo &info ) {
+	Sys_EnterCriticalSection( CRITICAL_SECTION_ZERO );
 	info.stopRequested = true;
+	Sys_LeaveCriticalSection( CRITICAL_SECTION_ZERO );
 }
 
 bool Sys_IsThreadStopRequested( const xthreadInfo &info ) {
-	return info.stopRequested;
+	Sys_EnterCriticalSection( CRITICAL_SECTION_ZERO );
+	const bool stopRequested = info.stopRequested;
+	Sys_LeaveCriticalSection( CRITICAL_SECTION_ZERO );
+	return stopRequested;
 }
 
 #if defined( _WIN32 )
 
 void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority, xthreadInfo &info, const char *name, xthreadInfo *threads[MAX_THREADS], int *thread_count ) {
 	DWORD threadId = 0;
-	HANDLE temp = CreateThread( NULL, 0, ( LPTHREAD_START_ROUTINE )function, parms, 0, &threadId );
+	info.threadHandle = 0;
+	info.threadId = 0;
+	info.stopRequested = false;
+	info.name = name;
+	HANDLE temp = CreateThread( NULL, 0, ( LPTHREAD_START_ROUTINE )function, parms, CREATE_SUSPENDED, &threadId );
+	if ( temp == NULL ) {
+		common->Warning( "Sys_CreateThread: CreateThread failed for '%s'", name != NULL ? name : "" );
+		return;
+	}
 	info.threadHandle = reinterpret_cast<uintptr_t>( temp );
 	info.threadId = static_cast<uint32_t>( threadId );
-	info.stopRequested = false;
 	if ( priority == THREAD_HIGHEST ) {
-		SetThreadPriority( reinterpret_cast<HANDLE>( info.threadHandle ), THREAD_PRIORITY_HIGHEST );
+		SetThreadPriority( temp, THREAD_PRIORITY_HIGHEST );
 	} else if ( priority == THREAD_ABOVE_NORMAL ) {
-		SetThreadPriority( reinterpret_cast<HANDLE>( info.threadHandle ), THREAD_PRIORITY_ABOVE_NORMAL );
+		SetThreadPriority( temp, THREAD_PRIORITY_ABOVE_NORMAL );
 	}
-	info.name = name;
-	// Match RGM_RemoveThreadInfo and the POSIX branch below: the slot store and
-	// the count bump have to be serialized against the readers, otherwise a
-	// weakly ordered target can expose the bumped count with a stale slot.
+	// Match RGM_RemoveThreadInfo and the POSIX branch below: publish the slot
+	// before resuming the thread so the worker cannot race with initialization.
 	Sys_EnterCriticalSection( CRITICAL_SECTION_ZERO );
 	if ( *thread_count < MAX_THREADS ) {
 		threads[( *thread_count )++] = &info;
@@ -284,6 +294,7 @@ void Sys_CreateThread( xthread_t function, void *parms, xthreadPriority priority
 		Sys_LeaveCriticalSection( CRITICAL_SECTION_ZERO );
 		common->DPrintf( "WARNING: MAX_THREADS reached\n" );
 	}
+	ResumeThread( temp );
 }
 
 bool Sys_IsCurrentThreadStopRequested( void ) {
@@ -301,6 +312,12 @@ bool Sys_IsCurrentThreadStopRequested( void ) {
 }
 
 void Sys_DestroyThread( xthreadInfo &info ) {
+	if ( info.threadHandle == 0 ) {
+		info.threadId = 0;
+		info.stopRequested = false;
+		RGM_RemoveThreadInfo( info );
+		return;
+	}
 	Sys_RequestThreadStop( info );
 	WaitForSingleObject( reinterpret_cast<HANDLE>( info.threadHandle ), INFINITE );
 	CloseHandle( reinterpret_cast<HANDLE>( info.threadHandle ) );

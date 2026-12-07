@@ -483,7 +483,8 @@ bool idModernGLDrawPlan::Build( const idScenePacketFrame &packetFrame, const idR
 
 	stats.available = true;
 	const int drawPacketCount = packetFrame.NumDrawPackets();
-	idHashIndex ambientOwnerHash( 512, Max( 64, drawPacketCount ) );
+	static idHashIndex ambientOwnerHash;
+	ambientOwnerHash.Clear();
 	for ( int i = 0; i < drawPacketCount; ++i ) {
 		const drawPacket_t &candidate = packetFrame.DrawPacket( i );
 		if ( candidate.passCategory == RENDER_PASS_AMBIENT ) {

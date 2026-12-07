@@ -2803,7 +2803,7 @@ void R_ScenePackets_LogIfVerbose( const idScenePacketFrame &packetFrame ) {
 	for ( int i = 0; i < geometryRecordLogCount; ++i ) {
 		const geometryResourceRecord_t &record = packetFrame.GeometryRecord( i );
 		common->Printf(
-			"scenePackets geometry[%d]=verts:%d indexes:%d vbo:%d@%d ibo:%d@%d lifetime=%d skin=%d deform=%d contract=%s/%s/%s fresh=%d hash=%llu fallback=%s flags=0x%x bounds=%s\n",
+			"scenePackets geometry[%d]=verts:%d indexes:%d vbo:%u@%d ibo:%u@%d lifetime=%d skin=%d deform=%d contract=%s/%s/%s fresh=%d hash=%llu fallback=%s flags=0x%x bounds=%s\n",
 			i,
 			record.vertexCount,
 			record.indexCount,

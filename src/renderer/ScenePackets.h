@@ -177,8 +177,8 @@ typedef struct geometryResourceRecord_s {
 	const srfTriangles_t		*legacyGeometry;
 	idBounds				bounds;
 	int						recordIndex;
-	int						ambientVertexBuffer;
-	int						indexBuffer;
+	unsigned int			ambientVertexBuffer;
+	unsigned int			indexBuffer;
 	int						ambientCacheOffset;
 	int						indexCacheOffset;
 	int						ambientCacheBytes;

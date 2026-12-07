@@ -244,6 +244,9 @@ void R_GLDebug_LabelObject( GLenum identifier, GLuint name, const char *label ) 
 }
 
 void R_GLDebug_LabelBuffer( GLuint name, const char *label ) {
+	if ( name == 0 || label == NULL || label[0] == '\0' || !R_GLDebugObjectLabels_Available() ) {
+		return;
+	}
 	if ( glIsBuffer != NULL && glIsBuffer( name ) != GL_TRUE ) {
 		return;
 	}
@@ -251,6 +254,9 @@ void R_GLDebug_LabelBuffer( GLuint name, const char *label ) {
 }
 
 void R_GLDebug_LabelTexture( GLuint name, const char *label ) {
+	if ( name == 0 || label == NULL || label[0] == '\0' || !R_GLDebugObjectLabels_Available() ) {
+		return;
+	}
 	if ( glIsTexture( name ) != GL_TRUE ) {
 		return;
 	}
@@ -279,6 +285,9 @@ void R_GLDebug_LabelFramebuffer( GLuint name, const char *label ) {
 }
 
 void R_GLDebug_LabelProgram( GLuint name, const char *label ) {
+	if ( name == 0 || label == NULL || label[0] == '\0' || !R_GLDebugObjectLabels_Available() ) {
+		return;
+	}
 	if ( glIsProgram != NULL && glIsProgram( name ) != GL_TRUE ) {
 		return;
 	}
@@ -301,6 +310,9 @@ void R_GLDebug_LabelVertexArray( GLuint name, const char *label ) {
 }
 
 void R_GLDebug_LabelSampler( GLuint name, const char *label ) {
+	if ( name == 0 || label == NULL || label[0] == '\0' || !R_GLDebugObjectLabels_Available() ) {
+		return;
+	}
 	if ( glIsSampler != NULL && glIsSampler( name ) != GL_TRUE ) {
 		return;
 	}

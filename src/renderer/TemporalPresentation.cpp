@@ -491,6 +491,7 @@ unsigned long long R_TemporalPresentation_ViewIdentity(
 
 static temporalViewHistorySlot_t *R_TemporalPresentation_FindViewHistory(
 		unsigned long long identity, bool allocate ) {
+	temporalViewHistorySlot_t *firstFree = NULL;
 	temporalViewHistorySlot_t *oldest = &rg_temporalViewHistory[0];
 	for ( int i = 0; i < TEMPORAL_VIEW_HISTORY_SLOTS; ++i ) {
 		temporalViewHistorySlot_t &slot = rg_temporalViewHistory[i];
@@ -498,8 +499,10 @@ static temporalViewHistorySlot_t *R_TemporalPresentation_FindViewHistory(
 			return &slot;
 		}
 		if ( !slot.valid ) {
-			oldest = &slot;
-			break;
+			if ( firstFree == NULL ) {
+				firstFree = &slot;
+			}
+			continue;
 		}
 		if ( slot.lastUsedFrame < oldest->lastUsedFrame ) {
 			oldest = &slot;
@@ -508,8 +511,9 @@ static temporalViewHistorySlot_t *R_TemporalPresentation_FindViewHistory(
 	if ( !allocate ) {
 		return NULL;
 	}
-	memset( oldest, 0, sizeof( *oldest ) );
-	return oldest;
+	temporalViewHistorySlot_t *chosen = firstFree != NULL ? firstFree : oldest;
+	memset( chosen, 0, sizeof( *chosen ) );
+	return chosen;
 }
 
 static void R_TemporalPresentation_BuildCameraState(

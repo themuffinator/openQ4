@@ -471,7 +471,9 @@ static void R_ModernGLSubmitPlan_FillVisibilityPacket( modernGLSubmitCommand_t &
 		corner.z = geo.bounds[( i & 4 ) ? 1 : 0].z;
 		idPlane clip;
 		R_ModernGLSubmitPlan_TransformPointToClip( corner, visibilityMVP, clip );
-		if ( clip[3] <= 1.0e-4f ) {
+		if ( !( clip[3] > 1.0e-4f )
+				|| !std::isfinite( clip[0] ) || !std::isfinite( clip[1] )
+				|| !std::isfinite( clip[2] ) || !std::isfinite( clip[3] ) ) {
 			command.visibilityNearPlaneClipped = true;
 			continue;
 		}
@@ -737,7 +739,8 @@ bool idModernGLSubmitPlan::AddCommand( const modernGLDrawPlanEntry_t &entry ) {
 	bool submitReady = true;
 	const bool needsIndexBuffer = R_ModernGLSubmitPlan_EntryNeedsIndexBuffer( entry );
 	const bool hasIndexBuffer = needsIndexBuffer && geo->hasIndexBuffer && geo->indexBuffer != 0;
-	const bool canUploadIndexes = needsIndexBuffer && !hasIndexBuffer && geo->legacyIndexData != NULL && entry.indexCount > 0;
+	const bool canUploadIndexes = needsIndexBuffer && !hasIndexBuffer && geo->legacyIndexData != NULL && entry.indexCount > 0
+		&& static_cast<size_t>( entry.indexCount ) <= static_cast<size_t>( idMath::INT_MAX ) / sizeof( glIndex_t );
 	if ( !geo->hasAmbientVertexBuffer || geo->ambientVertexBuffer == 0 ) {
 		stats.missingAmbientCacheDraws++;
 		if ( geo->ambientVertexBuffer == 0 ) {

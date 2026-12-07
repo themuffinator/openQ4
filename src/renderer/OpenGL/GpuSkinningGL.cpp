@@ -187,6 +187,9 @@ static bool R_GpuSkinningGL_AllocationValid( const rendererUploadAllocation_t &a
 } // namespace
 
 void R_BackendGpuSkinning_Init( const renderBackendCaps_t &caps ) {
+	if ( gpuSkinningGL.program != 0 ) {
+		R_BackendGpuSkinning_Shutdown();
+	}
 	memset( &gpuSkinningGL, 0, sizeof( gpuSkinningGL ) );
 	if ( !caps.hasCompute || !caps.hasSSBO || glBindBufferBase == NULL
 			|| glDispatchCompute == NULL || glMemoryBarrier == NULL
@@ -214,8 +217,9 @@ void R_BackendGpuSkinning_Init( const renderBackendCaps_t &caps ) {
 }
 
 void R_BackendGpuSkinning_Shutdown( void ) {
-	if ( gpuSkinningGL.program != 0 && glDeleteProgram != NULL ) {
+	if ( gpuSkinningGL.program != 0 && glConfig.isInitialized && glDeleteProgram != NULL ) {
 		glDeleteProgram( gpuSkinningGL.program );
+		R_GLStateCache().NotifyProgramDeleted( gpuSkinningGL.program );
 	}
 	memset( &gpuSkinningGL, 0, sizeof( gpuSkinningGL ) );
 }

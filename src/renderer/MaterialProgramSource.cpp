@@ -27,12 +27,13 @@ static bool RB_ReadGLSLSourcePair( const idStr &vertexPath, const idStr &fragmen
 	const int vpBytes = fileSystem->ReadFile( vertexPath.c_str(), (void **)&vertexBuffer, NULL );
 	const int fpBytes = fileSystem->ReadFile( fragmentPath.c_str(), (void **)&fragmentBuffer, NULL );
 	if ( foundAnySource != NULL && ( vpBytes >= 0 || fpBytes >= 0 ) ) { *foundAnySource = true; }
-	if ( vertexBuffer == NULL || fragmentBuffer == NULL ) {
+	if ( vertexBuffer == NULL || fragmentBuffer == NULL || vpBytes < 0 || fpBytes < 0 ) {
 		if ( vertexBuffer != NULL ) { fileSystem->FreeFile( vertexBuffer ); }
 		if ( fragmentBuffer != NULL ) { fileSystem->FreeFile( fragmentBuffer ); }
 		return false;
 	}
-	vertexSource.assign(vertexBuffer,vpBytes); fragmentSource.assign(fragmentBuffer,fpBytes);
+	vertexSource.assign( vertexBuffer, static_cast<size_t>( vpBytes ) );
+	fragmentSource.assign( fragmentBuffer, static_cast<size_t>( fpBytes ) );
 	fileSystem->FreeFile(vertexBuffer); fileSystem->FreeFile(fragmentBuffer);
 
 	if ( vertexBytes != NULL ) { *vertexBytes = vpBytes; }
@@ -46,6 +47,7 @@ bool R_FindGLSLSourcePair( const char *programName, idStr &vertexPath, idStr &fr
 	if ( vertexBytes != NULL ) { *vertexBytes = 0; }
 	if ( fragmentBytes != NULL ) { *fragmentBytes = 0; }
 	if ( foundAnySource != NULL ) { *foundAnySource = false; }
+	if ( programName == NULL || programName[0] == '\0' ) { return false; }
 	idStr name = programName;
 	name.BackSlashesToSlashes();
 	if (name == "_retained/modelResolve") {

@@ -806,6 +806,7 @@ static void RB_VR_PresentDesktopStereo( void ) {
 			warned = true;
 		}
 	}
+	R_GLStateCache_InvalidateAll( "desktop stereo present" );
 }
 
 /*
@@ -921,13 +922,16 @@ void R_VR_ShutdownTargets( void ) {
 #else
 	const bool canDeleteFramebuffers = glDeleteFramebuffers != NULL;
 #endif
-	if ( rb_vrBlitFramebuffer != 0 && rb_vrBlitFramebufferGeneration == tr.glContextGeneration && canDeleteFramebuffers ) {
+	if ( rb_vrBlitFramebuffer != 0 && glConfig.isInitialized && rb_vrBlitFramebufferGeneration == tr.glContextGeneration && canDeleteFramebuffers ) {
 		glDeleteFramebuffers( 1, &rb_vrBlitFramebuffer );
+		R_GLStateCache().NotifyFramebufferDeleted( rb_vrBlitFramebuffer );
 	}
 #if defined( OPENQ4_VR_GLES_PRESENTATION )
-	if ( rb_vrDecodeGeneration == tr.glContextGeneration && rb_vrDecodeProgram != 0 ) {
+	if ( glConfig.isInitialized && rb_vrDecodeGeneration == tr.glContextGeneration && rb_vrDecodeProgram != 0 ) {
 		glDeleteProgram( rb_vrDecodeProgram );
+		R_GLStateCache().NotifyProgramDeleted( rb_vrDecodeProgram );
 		glDeleteVertexArrays( 1, &rb_vrDecodeVertexArray );
+		R_GLStateCache().NotifyVertexArrayDeleted( rb_vrDecodeVertexArray );
 		glDeleteSamplers( 1, &rb_vrDecodeSampler );
 	}
 	rb_vrDecodeProgram = rb_vrDecodeVertexArray = rb_vrDecodeSampler = 0;

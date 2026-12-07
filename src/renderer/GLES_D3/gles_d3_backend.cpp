@@ -166,13 +166,21 @@ static void RB_GLESD3_PresentSceneTarget( void ) {
 	if ( !r_glesD3PresentSceneTarget.GetBool() || backEnd.renderTexture == NULL ) {
 		return;
 	}
+	if ( backEnd.viewDef != NULL && backEnd.viewDef->isSubview ) {
+		return;
+	}
 	const GLuint sourceFbo = (GLuint)backEnd.renderTexture->GetDeviceHandle();
 	if ( sourceFbo == 0 ) {
 		return;
 	}
 
-	const int width = glConfig.vidWidth;
-	const int height = glConfig.vidHeight;
+	const int srcWidth = backEnd.renderTexture->GetWidth();
+	const int srcHeight = backEnd.renderTexture->GetHeight();
+	const int dstWidth = glConfig.vidWidth;
+	const int dstHeight = glConfig.vidHeight;
+	if ( srcWidth <= 0 || srcHeight <= 0 || dstWidth <= 0 || dstHeight <= 0 ) {
+		return;
+	}
 
 	// the default target: the window, or a VR eye or virtual screen (OpenXR on Android)
 	glBindFramebuffer( GL_READ_FRAMEBUFFER, sourceFbo );
@@ -183,7 +191,7 @@ static void RB_GLESD3_PresentSceneTarget( void ) {
 	if ( scissorWasEnabled ) {
 		glDisable( GL_SCISSOR_TEST );
 	}
-	glBlitFramebuffer( 0, 0, width, height, 0, 0, width, height,
+	glBlitFramebuffer( 0, 0, srcWidth, srcHeight, 0, 0, dstWidth, dstHeight,
 			GL_COLOR_BUFFER_BIT, GL_NEAREST );
 	if ( scissorWasEnabled ) {
 		glEnable( GL_SCISSOR_TEST );

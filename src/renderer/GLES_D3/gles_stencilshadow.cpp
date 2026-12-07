@@ -112,7 +112,7 @@ static void RB_GLESD3_T_Shadow( const drawSurf_t *surf ) {
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 	}
 	float mvp[ 16 ];
-	myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+	RB_GLESD3_BuildSurfMVP( backEnd.viewDef, surf, mvp );
 	glUniformMatrix4fv( gles_shadowProgram->uMVP, 1, GL_FALSE, mvp );
 
 	// an empty rect covers no pixels: skip rather than issue a rejected call
@@ -246,6 +246,8 @@ void RB_GLESD3_StencilShadowPass( const drawSurf_t *drawSurfs ) {
 	}
 
 	GL_Cull( CT_FRONT_SIDED );
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( NULL );
 
 	if ( r_shadowPolygonFactor.GetFloat() || r_shadowPolygonOffset.GetFloat() ) {
 		glDisable( GL_POLYGON_OFFSET_FILL );

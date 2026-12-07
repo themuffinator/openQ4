@@ -785,10 +785,12 @@ static bool RB_GLPBR_LoadUnshadowedProgram( void ) {
 	}
 	if ( !linked ) {
 		const int generation = program.generation;
+		const int contextGeneration = program.contextGeneration;
 		const bool parallax = program.parallax;
 		RB_GLPBR_FreeProgram( program );
 		program.attempted = true;
 		program.generation = generation;
+		program.contextGeneration = contextGeneration;
 		program.parallax = parallax;
 		return false;
 	}
@@ -1345,14 +1347,16 @@ void RB_GLPBR_Shutdown( void ) {
 	if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
 		if ( g_glPBRProbeRecordTexture != 0 ) {
 			glDeleteTextures( 1, &g_glPBRProbeRecordTexture );
+			R_GLStateCache().NotifyTextureDeleted( g_glPBRProbeRecordTexture );
 		}
 		if ( g_glPBRProbeIndexTexture != 0 ) {
 			glDeleteTextures( 1, &g_glPBRProbeIndexTexture );
+			R_GLStateCache().NotifyTextureDeleted( g_glPBRProbeIndexTexture );
 		}
 	}
 	g_glPBRProbeRecordTexture = 0;
 	g_glPBRProbeIndexTexture = 0;
-	if ( glDeleteObjectARB == NULL ) {
+	if ( !glConfig.isInitialized || glDeleteObjectARB == NULL ) {
 		memset( &g_glPBRUnshadowed, 0, sizeof( g_glPBRUnshadowed ) );
 		memset( &g_glPBREnvironment, 0, sizeof( g_glPBREnvironment ) );
 		memset( &g_glPBREmission, 0, sizeof( g_glPBREmission ) );
@@ -1657,8 +1661,13 @@ static void RB_GLPBR_BindMaterialImages( const pbrNativeMaterial_t &material ) {
 }
 
 const srfTriangles_t *RB_GLPBR_BindReceiverInteraction( const glPBRReceiverUniforms_t &uniforms, const drawInteraction_t *din ) {
+	if ( din == NULL || din->surf == NULL ) {
+		return NULL;
+	}
 	pbrNativeMaterial_t material;
-	RB_GLPBR_Admit( din->surf, &material );
+	if ( !RB_GLPBR_Admit( din->surf, &material ) ) {
+		return din->surf->geo;
+	}
 	RB_GLPBR_SetMaterialUniforms( uniforms, material, din->ambientLight, g_glPBRDrawAlphaScale );
 	RB_GLPBR_BindMaterialImages( material );
 	// Classic light triangles drop faces turned from the light; a PBR surface
@@ -1977,7 +1986,9 @@ static void RB_GLPBR_EnvironmentPass( const drawSurf_t *surf, const pbrNativeMat
 		// Program state persists: a draw without a grid disables it.
 		glUniform4fvARB( program.bakedGrid, 7, bakedGrid[0] );
 	}
-	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_ENVIRONMENT, GL_TEXTURE_2D, illuminated || grid != NULL ? R_ModernSpecularProbeAtlas_Texture() : 0 );
+	const GLuint envTex = ( illuminated || grid != NULL ) ? R_ModernSpecularProbeAtlas_Texture() : 0;
+	RB_GLPBR_BindRawUnit( GL_PBR_UNIT_ENVIRONMENT, GL_TEXTURE_2D,
+		envTex != 0 ? envTex : globalImages->blackImage->GetDeviceHandle() );
 	RB_GLPBR_BindMaterialImages( material );
 
 	RB_GLPBR_EnableVertexArrays( true );
@@ -2020,7 +2031,9 @@ void RB_GLPBR_DrawEnvironment( const drawSurf_t *surf ) {
 		return;
 	}
 	pbrNativeMaterial_t material;
-	RB_GLPBR_Admit( surf, &material );
+	if ( !RB_GLPBR_Admit( surf, &material ) ) {
+		return;
+	}
 	idDrawVert *ac = NULL;
 	if ( !RB_GLSLInteractionVertexCache( surf, ac ) ) {
 		return;
@@ -2136,7 +2149,9 @@ bool RB_GLPBR_DrawTransparentStage( const drawSurf_t *surf, int stageIndex ) {
 		return false;
 	}
 	pbrNativeMaterial_t material;
-	RB_GLPBR_Admit( surf, &material );
+	if ( !RB_GLPBR_Admit( surf, &material ) ) {
+		return false;
+	}
 	idDrawVert *ac = NULL;
 	if ( !RB_GLSLInteractionVertexCache( surf, ac ) ) {
 		return false;
@@ -2185,7 +2200,9 @@ bool RB_GLPBR_DrawEmissionStage( const drawSurf_t *surf, int stageIndex ) {
 		return true;
 	}
 	pbrNativeMaterial_t material;
-	RB_GLPBR_Admit( surf, &material );
+	if ( !RB_GLPBR_Admit( surf, &material ) ) {
+		return false;
+	}
 	if ( material.emissiveImage == NULL || !RB_GLPBR_LoadEmissionProgram() ) {
 		return false;
 	}

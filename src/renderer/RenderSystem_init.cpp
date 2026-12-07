@@ -5281,6 +5281,7 @@ GfxInfo_f
 ================
 */
 void GfxInfo_f( const idCmdArgs &args ) {
+	R_RenderThread_Sync( "gfxInfo" );
 	// Driver-owned strings may have died with a failed recoverable context.
 	if ( !glConfig.isInitialized ) {
 		common->Printf( "gfxInfo: graphics device is unavailable\n" );

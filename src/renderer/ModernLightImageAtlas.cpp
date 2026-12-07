@@ -35,9 +35,10 @@
 // Sized from real content: measured on game/storage1, 128px cells rejected
 // every light projection image as oversized while accepting the much smaller
 // falloff images. Stock Quake 4 light projections run to 256px, so cells are
-// 256 and the atlas grows to keep the same 64-cell capacity.
-static const int MODERN_LIGHT_ATLAS_SIZE = 2048;
-static const int MODERN_LIGHT_ATLAS_CELL = 256;
+// 258 (256 usable + 1px border on each side) and the atlas is 8x258 = 2064 to
+// keep the same 64-cell capacity without rejecting 256x256 projections.
+static const int MODERN_LIGHT_ATLAS_SIZE = 2064;
+static const int MODERN_LIGHT_ATLAS_CELL = 258;
 static const int MODERN_LIGHT_ATLAS_BORDER = 1;
 
 typedef struct modernLightAtlasEntry_s {
@@ -149,17 +150,14 @@ void R_ModernLightImageAtlas_Init( const renderBackendCaps_t &caps, const render
 	// glGetTexImage / glTexSubImage2D for its texture copy upload path.
 	rg_modernLightAtlasStats.available = features.modernBaseline && caps.hasFBO && caps.hasVAO
 		&& caps.profile != RENDERER_CONTEXT_PROFILE_ES
-		&& glGetTexImage != NULL && glTexSubImage2D != NULL;
+		&& ( caps.maxTextureSize <= 0 || caps.maxTextureSize >= MODERN_LIGHT_ATLAS_SIZE )
+		&& glGenTextures != NULL && glGetTexImage != NULL && glTexSubImage2D != NULL
+		&& glGetTexLevelParameteriv != NULL;
 	if ( !rg_modernLightAtlasStats.available ) {
 		R_ModernLightImageAtlas_SetStatus( "unavailable" );
 		return;
 	}
 	rg_modernLightAtlasAvailable = true;
-
-	if ( glGenTextures == NULL || glGenFramebuffers == NULL || glGenVertexArrays == NULL ) {
-		R_ModernLightImageAtlas_SetStatus( "entry-points-missing" );
-		return;
-	}
 
 	glGenTextures( 1, &rg_modernLightAtlasTexture );
 	if ( rg_modernLightAtlasTexture != 0 ) {
@@ -168,28 +166,51 @@ void R_ModernLightImageAtlas_Init( const renderBackendCaps_t &caps, const render
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, rg_modernLightAtlasTexture );
 		// zero-fill rather than leaving the storage undefined: a cell that is
 		// reserved but not yet flushed must read black, not noise
-		byte *zeroed = (byte *)Mem_ClearedAlloc( MODERN_LIGHT_ATLAS_SIZE * MODERN_LIGHT_ATLAS_SIZE * 4 );
-		glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, MODERN_LIGHT_ATLAS_SIZE, MODERN_LIGHT_ATLAS_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, zeroed );
-		Mem_Free( zeroed );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
-		// Light falloff and projection lookups clamp in ARB2; the border inset
-		// keeps the clamp inside the owning cell.
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
-		glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
-		rg_modernLightAtlasStats.textureReady = true;
+		const size_t atlasBytes = static_cast<size_t>( MODERN_LIGHT_ATLAS_SIZE )
+			* static_cast<size_t>( MODERN_LIGHT_ATLAS_SIZE ) * 4u;
+		byte *zeroed = (byte *)Mem_ClearedAlloc( static_cast<int>( atlasBytes ) );
+		if ( zeroed != NULL ) {
+			glTexImage2D( GL_TEXTURE_2D, 0, GL_RGBA8, MODERN_LIGHT_ATLAS_SIZE, MODERN_LIGHT_ATLAS_SIZE, 0, GL_RGBA, GL_UNSIGNED_BYTE, zeroed );
+			Mem_Free( zeroed );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR );
+			// Light falloff and projection lookups clamp in ARB2; the border inset
+			// keeps the clamp inside the owning cell.
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+			glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
+			GLint allocW = 0;
+			GLint allocH = 0;
+			glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &allocW );
+			glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &allocH );
+			if ( allocW == MODERN_LIGHT_ATLAS_SIZE && allocH == MODERN_LIGHT_ATLAS_SIZE ) {
+				rg_modernLightAtlasStats.textureReady = true;
+			}
+		}
+		if ( !rg_modernLightAtlasStats.textureReady ) {
+			R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, 0 );
+			if ( glDeleteTextures != NULL ) {
+				glDeleteTextures( 1, &rg_modernLightAtlasTexture );
+			}
+			R_GLStateCache().NotifyTextureDeleted( rg_modernLightAtlasTexture );
+			rg_modernLightAtlasTexture = 0;
+		}
 	}
 
 	// the upload path is a plain texture copy, so the atlas needs nothing but
 	// its own texture
 	rg_modernLightAtlasInitialized = rg_modernLightAtlasStats.textureReady;
+	if ( !rg_modernLightAtlasInitialized ) {
+		rg_modernLightAtlasAvailable = false;
+	}
 	rg_modernLightAtlasStats.initialized = rg_modernLightAtlasInitialized;
 	R_ModernLightImageAtlas_SetStatus( rg_modernLightAtlasInitialized ? "ready" : "incomplete" );
 }
 
 void R_ModernLightImageAtlas_Shutdown( void ) {
-	if ( rg_modernLightAtlasTexture != 0 && glDeleteTextures != NULL ) {
-		glDeleteTextures( 1, &rg_modernLightAtlasTexture );
+	if ( rg_modernLightAtlasTexture != 0 ) {
+		if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+			glDeleteTextures( 1, &rg_modernLightAtlasTexture );
+		}
 		R_GLStateCache().NotifyTextureDeleted( rg_modernLightAtlasTexture );
 	}
 	rg_modernLightAtlasTexture = 0;
@@ -287,7 +308,7 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 	if ( pending == 0 ) {
 		return;
 	}
-	if ( glGetTexImage == NULL || glTexSubImage2D == NULL ) {
+	if ( glGetTexImage == NULL || glTexSubImage2D == NULL || glGetTexLevelParameteriv == NULL ) {
 		return;
 	}
 
@@ -301,12 +322,23 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 		if ( !entry.resident || !entry.pendingUpload || entry.image == NULL ) {
 			continue;
 		}
+		if ( entry.sourceTexnum == 0 ) {
+			entry.resident = false;
+			entry.pendingUpload = false;
+			entry.image = NULL;
+			entry.uploadWidth = 0;
+			entry.uploadHeight = 0;
+			continue;
+		}
 		const int width = entry.image->GetUploadWidth();
 		const int height = entry.image->GetUploadHeight();
 		if ( width <= 0 || height <= 0 || width > usable || height > usable ) {
 			entry.resident = false;
 			entry.pendingUpload = false;
 			entry.image = NULL;
+			entry.sourceTexnum = 0;
+			entry.uploadWidth = 0;
+			entry.uploadHeight = 0;
 			continue;
 		}
 
@@ -316,11 +348,14 @@ void R_ModernLightImageAtlas_FlushUploads( void ) {
 		GLint texH = 0;
 		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &texW );
 		glGetTexLevelParameteriv( GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &texH );
-		if ( texW <= 0 || texH <= 0 || texW > MODERN_LIGHT_ATLAS_CELL || texH > MODERN_LIGHT_ATLAS_CELL
+		if ( texW <= 0 || texH <= 0 || texW > usable || texH > usable
 				|| texW != width || texH != height ) {
 			entry.resident = false;
 			entry.pendingUpload = false;
 			entry.image = NULL;
+			entry.sourceTexnum = 0;
+			entry.uploadWidth = 0;
+			entry.uploadHeight = 0;
 			continue;
 		}
 		glGetTexImage( GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, scratch );
@@ -351,10 +386,11 @@ modernLightAtlasReject_t R_ModernLightImageAtlas_Acquire( const idImage *image, 
 		rg_modernLightAtlasStats.rejectedNullImage++;
 		return MODERN_LIGHT_ATLAS_REJECT_NULL_IMAGE;
 	}
-	if ( !rg_modernLightAtlasAvailable ) {
+	if ( !rg_modernLightAtlasAvailable || !rg_modernLightAtlasInitialized || rg_modernLightAtlasTexture == 0 ) {
 		return MODERN_LIGHT_ATLAS_REJECT_UNAVAILABLE;
 	}
-	if ( !image->IsLoaded() ) {
+	const unsigned int sourceTexnum = R_ModernLightImageAtlas_SourceHandle( image );
+	if ( !image->IsLoaded() || sourceTexnum == 0 ) {
 		rg_modernLightAtlasStats.rejectedNotLoaded++;
 		return MODERN_LIGHT_ATLAS_REJECT_NOT_LOADED;
 	}
@@ -377,7 +413,7 @@ modernLightAtlasReject_t R_ModernLightImageAtlas_Acquire( const idImage *image, 
 	// would pass a texnum-only staleness check while the resident texels and the
 	// rect (scaled for the old dims) are wrong, so compare dimensions too.
 	const bool stale = entryIndex >= 0
-		&& ( rg_modernLightAtlasEntries[entryIndex].sourceTexnum != R_ModernLightImageAtlas_SourceHandle( image )
+		&& ( rg_modernLightAtlasEntries[entryIndex].sourceTexnum != sourceTexnum
 			|| rg_modernLightAtlasEntries[entryIndex].uploadWidth != sourceWidth
 			|| rg_modernLightAtlasEntries[entryIndex].uploadHeight != sourceHeight );
 	if ( entryIndex >= 0 && !stale ) {
@@ -399,7 +435,7 @@ modernLightAtlasReject_t R_ModernLightImageAtlas_Acquire( const idImage *image, 
 
 	modernLightAtlasEntry_t &entry = rg_modernLightAtlasEntries[entryIndex];
 	entry.image = image;
-	entry.sourceTexnum = R_ModernLightImageAtlas_SourceHandle( image );
+	entry.sourceTexnum = sourceTexnum;
 	entry.uploadWidth = sourceWidth;
 	entry.uploadHeight = sourceHeight;
 	entry.cell = entryIndex;

@@ -397,7 +397,10 @@ const gpuSkinningStats_t &R_GpuSkinning_GetStats( void ) {
 }
 
 void R_GpuSkinning_ContractInit( const renderBackendCaps_t &caps ) {
-	memset( &rg_gpuSkinningStats, 0, sizeof( rg_gpuSkinningStats ) );
+	{
+		std::lock_guard<std::recursive_mutex> lock( rg_gpuSkinningStatsMutex );
+		memset( &rg_gpuSkinningStats, 0, sizeof( rg_gpuSkinningStats ) );
+	}
 	if ( ++rg_gpuSkinningGeneration == 0 ) {
 		rg_gpuSkinningGeneration = 1;
 	}

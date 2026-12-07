@@ -5231,51 +5231,39 @@ static void RB_ShadowMapBuildProjectedState( const viewLight_t *vLight, const in
 	RB_ShadowMapReportProjectedState( vLight );
 }
 
-static void RB_ShadowMapFreeProgram( void ) {
-	if ( g_shadowMapProgram.programObject != 0 ) {
-		if ( g_shadowMapProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowMapProgram.programObject, g_shadowMapProgram.vertexShaderObject );
-			glDeleteObjectARB( g_shadowMapProgram.vertexShaderObject );
-		}
-		if ( g_shadowMapProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowMapProgram.programObject, g_shadowMapProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_shadowMapProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_shadowMapProgram.programObject );
+static void RB_FreeARBProgramObjects( GLhandleARB programObject, GLhandleARB vertexShaderObject, GLhandleARB fragmentShaderObject ) {
+	if ( !glConfig.isInitialized || glDeleteObjectARB == NULL ) {
+		return;
 	}
+	if ( vertexShaderObject != 0 ) {
+		if ( programObject != 0 && glDetachObjectARB != NULL ) {
+			glDetachObjectARB( programObject, vertexShaderObject );
+		}
+		glDeleteObjectARB( vertexShaderObject );
+	}
+	if ( fragmentShaderObject != 0 ) {
+		if ( programObject != 0 && glDetachObjectARB != NULL ) {
+			glDetachObjectARB( programObject, fragmentShaderObject );
+		}
+		glDeleteObjectARB( fragmentShaderObject );
+	}
+	if ( programObject != 0 ) {
+		glDeleteObjectARB( programObject );
+	}
+}
 
+static void RB_ShadowMapFreeProgram( void ) {
+	RB_FreeARBProgramObjects( g_shadowMapProgram.programObject, g_shadowMapProgram.vertexShaderObject, g_shadowMapProgram.fragmentShaderObject );
 	memset( &g_shadowMapProgram, 0, sizeof( g_shadowMapProgram ) );
 }
 
 static void RB_ShadowMapFreeCasterProgram( void ) {
-	if ( g_shadowMapCasterProgram.programObject != 0 ) {
-		if ( g_shadowMapCasterProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowMapCasterProgram.programObject, g_shadowMapCasterProgram.vertexShaderObject );
-			glDeleteObjectARB( g_shadowMapCasterProgram.vertexShaderObject );
-		}
-		if ( g_shadowMapCasterProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowMapCasterProgram.programObject, g_shadowMapCasterProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_shadowMapCasterProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_shadowMapCasterProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_shadowMapCasterProgram.programObject, g_shadowMapCasterProgram.vertexShaderObject, g_shadowMapCasterProgram.fragmentShaderObject );
 	memset( &g_shadowMapCasterProgram, 0, sizeof( g_shadowMapCasterProgram ) );
 }
 
 static void RB_TranslucentShadowMapFreeCasterProgram( void ) {
-	if ( g_translucentShadowCasterProgram.programObject != 0 ) {
-		if ( g_translucentShadowCasterProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_translucentShadowCasterProgram.programObject, g_translucentShadowCasterProgram.vertexShaderObject );
-			glDeleteObjectARB( g_translucentShadowCasterProgram.vertexShaderObject );
-		}
-		if ( g_translucentShadowCasterProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_translucentShadowCasterProgram.programObject, g_translucentShadowCasterProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_translucentShadowCasterProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_translucentShadowCasterProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_translucentShadowCasterProgram.programObject, g_translucentShadowCasterProgram.vertexShaderObject, g_translucentShadowCasterProgram.fragmentShaderObject );
 	memset( &g_translucentShadowCasterProgram, 0, sizeof( g_translucentShadowCasterProgram ) );
 }
 
@@ -5287,82 +5275,27 @@ static void RB_MaterialInteractionResetProgramState( void ) {
 }
 
 static void RB_MaterialInteractionFreeProgram( void ) {
-	if ( g_materialInteractionProgram.programObject != 0 ) {
-		if ( g_materialInteractionProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_materialInteractionProgram.programObject, g_materialInteractionProgram.vertexShaderObject );
-			glDeleteObjectARB( g_materialInteractionProgram.vertexShaderObject );
-		}
-		if ( g_materialInteractionProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_materialInteractionProgram.programObject, g_materialInteractionProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_materialInteractionProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_materialInteractionProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_materialInteractionProgram.programObject, g_materialInteractionProgram.vertexShaderObject, g_materialInteractionProgram.fragmentShaderObject );
 	RB_MaterialInteractionResetProgramState();
 }
 
 static void RB_PointShadowMapFreeProgram( void ) {
-	if ( g_pointShadowMapProgram.programObject != 0 ) {
-		if ( g_pointShadowMapProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_pointShadowMapProgram.programObject, g_pointShadowMapProgram.vertexShaderObject );
-			glDeleteObjectARB( g_pointShadowMapProgram.vertexShaderObject );
-		}
-		if ( g_pointShadowMapProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_pointShadowMapProgram.programObject, g_pointShadowMapProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_pointShadowMapProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_pointShadowMapProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_pointShadowMapProgram.programObject, g_pointShadowMapProgram.vertexShaderObject, g_pointShadowMapProgram.fragmentShaderObject );
 	memset( &g_pointShadowMapProgram, 0, sizeof( g_pointShadowMapProgram ) );
 }
 
 static void RB_PointShadowMapFreeCasterProgram( void ) {
-	if ( g_pointShadowCasterProgram.programObject != 0 ) {
-		if ( g_pointShadowCasterProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_pointShadowCasterProgram.programObject, g_pointShadowCasterProgram.vertexShaderObject );
-			glDeleteObjectARB( g_pointShadowCasterProgram.vertexShaderObject );
-		}
-		if ( g_pointShadowCasterProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_pointShadowCasterProgram.programObject, g_pointShadowCasterProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_pointShadowCasterProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_pointShadowCasterProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_pointShadowCasterProgram.programObject, g_pointShadowCasterProgram.vertexShaderObject, g_pointShadowCasterProgram.fragmentShaderObject );
 	memset( &g_pointShadowCasterProgram, 0, sizeof( g_pointShadowCasterProgram ) );
 }
 
 static void RB_PointTranslucentShadowMapFreeCasterProgram( void ) {
-	if ( g_pointTranslucentShadowCasterProgram.programObject != 0 ) {
-		if ( g_pointTranslucentShadowCasterProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_pointTranslucentShadowCasterProgram.programObject, g_pointTranslucentShadowCasterProgram.vertexShaderObject );
-			glDeleteObjectARB( g_pointTranslucentShadowCasterProgram.vertexShaderObject );
-		}
-		if ( g_pointTranslucentShadowCasterProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_pointTranslucentShadowCasterProgram.programObject, g_pointTranslucentShadowCasterProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_pointTranslucentShadowCasterProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_pointTranslucentShadowCasterProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_pointTranslucentShadowCasterProgram.programObject, g_pointTranslucentShadowCasterProgram.vertexShaderObject, g_pointTranslucentShadowCasterProgram.fragmentShaderObject );
 	memset( &g_pointTranslucentShadowCasterProgram, 0, sizeof( g_pointTranslucentShadowCasterProgram ) );
 }
 
 static void RB_ShadowMapDebugOverlayFreeProgram( void ) {
-	if ( g_shadowDebugOverlayProgram.programObject != 0 ) {
-		if ( g_shadowDebugOverlayProgram.vertexShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowDebugOverlayProgram.programObject, g_shadowDebugOverlayProgram.vertexShaderObject );
-			glDeleteObjectARB( g_shadowDebugOverlayProgram.vertexShaderObject );
-		}
-		if ( g_shadowDebugOverlayProgram.fragmentShaderObject != 0 ) {
-			glDetachObjectARB( g_shadowDebugOverlayProgram.programObject, g_shadowDebugOverlayProgram.fragmentShaderObject );
-			glDeleteObjectARB( g_shadowDebugOverlayProgram.fragmentShaderObject );
-		}
-		glDeleteObjectARB( g_shadowDebugOverlayProgram.programObject );
-	}
-
+	RB_FreeARBProgramObjects( g_shadowDebugOverlayProgram.programObject, g_shadowDebugOverlayProgram.vertexShaderObject, g_shadowDebugOverlayProgram.fragmentShaderObject );
 	memset( &g_shadowDebugOverlayProgram, 0, sizeof( g_shadowDebugOverlayProgram ) );
 }
 
@@ -5390,9 +5323,9 @@ static void RB_ShadowProgramResetFailedAttempts( void );
 void RB_ShutdownShadowMapResources( void ) {
 	RB_ModernShadowMapsShutdown();
 	RB_ShadowProgramResetFailedAttempts();
+	RB_ShadowMapFreePBRPrograms();
+	RB_GLPBR_Shutdown();
 	if ( glConfig.isInitialized ) {
-		RB_ShadowMapFreePBRPrograms();
-		RB_GLPBR_Shutdown();
 		RB_ShadowMapFreeProgram();
 		RB_ShadowMapFreeCasterProgram();
 		RB_TranslucentShadowMapFreeCasterProgram();
@@ -9564,6 +9497,16 @@ bool ModernReceiverAtlasAllocate( modernReceiverAtlas_t &atlas,
 	opts.width = opts.height = size;
 	opts.numLevels = 1;
 	opts.isPersistant = true;
+	// Fast path: skip pixel-transfer scope and glGetTexLevelParameteriv queries
+	// when the persistent atlas image already matches the validated storage.
+	if ( atlas.image != NULL && atlas.size == size && atlas.image->IsLoaded()
+			&& !atlas.image->IsDefaulted()
+			&& atlas.image->GetOpts().format == opts.format
+			&& atlas.image->GetOpts().width == size && atlas.image->GetOpts().height == size
+			&& atlas.image->GetStorageGeneration() == atlas.storageGeneration ) {
+		atlas.tileSize = tileSize;
+		return true;
+	}
 	atlas.image = globalImages->ScratchImage( name, &opts, TF_NEAREST,
 		TR_CLAMP, point ? TD_DEFAULT : TD_DEPTH );
 	if ( atlas.image == NULL || !atlas.image->IsLoaded() || atlas.image->IsDefaulted() ) { return false; }
@@ -9701,17 +9644,23 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 		R_GLStateCache_InvalidateAll( "current shadow copy" );
 		const bool checkCopyErrors = r_shadowMapReport.GetInteger() >= 2;
 		if ( checkCopyErrors ) {
-			while ( glGetError() != GL_NO_ERROR ) {}
+			for ( int errGuard = 0; errGuard < 64 && glGetError() != GL_NO_ERROR; ++errGuard ) {}
 		}
 		R_GLStateCache().ActiveTextureUnit( 0 );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, atlas.image->GetDeviceHandle() );
 		for ( int face = 0; complete && face < tiles; ++face ) {
 			int srcX = 0, srcY = 0;
 			if ( descriptor.pointLight ) {
-				g_pointShadowMapRenderTexture->MakeCurrent( face );
+				if ( !g_pointShadowMapRenderTexture->MakeCurrent( face ) ) {
+					complete = false;
+					break;
+				}
 				glReadBuffer( GL_COLOR_ATTACHMENT0 );
 			} else {
-				g_shadowMapRenderTexture->MakeCurrent();
+				if ( !g_shadowMapRenderTexture->MakeCurrent() ) {
+					complete = false;
+					break;
+				}
 				glReadBuffer( GL_NONE );
 				srcX = ( face % g_projectedShadowMapState.atlasDiv ) * atlas.tileSize;
 				srcY = ( face / g_projectedShadowMapState.atlasDiv ) * atlas.tileSize;
@@ -9746,7 +9695,11 @@ bool RB_ModernShadowMapRender( const viewDef_t *view, modernShadowLightDescripto
 	// Without invalidation the next light can skip a required bind, passing a
 	// buffer offset as a client pointer to DrawElements (including driver AVs).
 	idVertexCache::InvalidateBufferBindings();
-	glUseProgram( program );
+	if ( glUseProgram != NULL ) {
+		glUseProgram( program );
+	} else if ( glUseProgramObjectARB != NULL ) {
+		glUseProgramObjectARB( static_cast<GLhandleARB>( program ) );
+	}
 	backEnd.viewDef = const_cast<viewDef_t *>( savedView );
 	backEnd.vLight = const_cast<viewLight_t *>( savedLight );
 	backEnd.renderTexture = savedTarget;
@@ -10006,11 +9959,15 @@ static bool RB_RenderPointTranslucentShadowMap( const drawSurf_t *primaryCasters
 	glLoadMatrixf( projectionMatrix );
 	glMatrixMode( GL_MODELVIEW );
 
+	const GLboolean scissorWasEnabled = glIsEnabled( GL_SCISSOR_TEST );
+	glEnable( GL_SCISSOR_TEST );
 	for ( int cubeFace = 0; cubeFace < 6; cubeFace++ ) {
 		float lightModelViewMatrix[16];
 		RB_PointShadowMapBuildModelViewMatrix( backEnd.vLight->globalLightOrigin, cubeFace, lightModelViewMatrix );
 
-		g_pointTranslucentShadowMapRenderTexture->MakeCurrent( cubeFace );
+		if ( !g_pointTranslucentShadowMapRenderTexture->MakeCurrent( cubeFace ) ) {
+			continue;
+		}
 		glViewport( 0, 0, shadowMapWidth, shadowMapHeight );
 		glScissor( 0, 0, shadowMapWidth, shadowMapHeight );
 		glClear( GL_COLOR_BUFFER_BIT );
@@ -10019,6 +9976,9 @@ static bool RB_RenderPointTranslucentShadowMap( const drawSurf_t *primaryCasters
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 		RB_PointShadowMapDrawTranslucentCasterChain( primaryCasters, lightModelViewMatrix );
 		RB_PointShadowMapDrawTranslucentCasterChain( secondaryCasters, lightModelViewMatrix );
+	}
+	if ( !scissorWasEnabled ) {
+		glDisable( GL_SCISSOR_TEST );
 	}
 
 	if ( RB_ShadowMapDepthClampAvailable() ) {
@@ -15307,15 +15267,23 @@ static void RB_SharedWorldInteractionGLDrawProjectedMapCaster(
 		if ( g_shadowMapCasterProgram.alphaRef >= 0 ) {
 			glUniform1fARB( g_shadowMapCasterProgram.alphaRef,
 				stage.alphaTestValue );
+		}
+		if ( g_shadowMapCasterProgram.alphaTestMode >= 0 ) {
 			glUniform1fARB( g_shadowMapCasterProgram.alphaTestMode,
 				RB_ShadowMapAlphaTestModeValue( stage.alphaTestMode ) );
+		}
+		if ( g_shadowMapCasterProgram.alphaScale >= 0 ) {
 			glUniform1fARB( g_shadowMapCasterProgram.alphaScale,
 				stage.alphaScale );
 		}
-		glUniform4fvARB( g_shadowMapCasterProgram.alphaTexCoordS, 1,
-			stage.textureMatrix[0] );
-		glUniform4fvARB( g_shadowMapCasterProgram.alphaTexCoordT, 1,
-			stage.textureMatrix[1] );
+		if ( g_shadowMapCasterProgram.alphaTexCoordS >= 0 ) {
+			glUniform4fvARB( g_shadowMapCasterProgram.alphaTexCoordS, 1,
+				stage.textureMatrix[0] );
+		}
+		if ( g_shadowMapCasterProgram.alphaTexCoordT >= 0 ) {
+			glUniform4fvARB( g_shadowMapCasterProgram.alphaTexCoordT, 1,
+				stage.textureMatrix[1] );
+		}
 		GL_SelectTexture( 0 );
 		preparedStage.image->Bind();
 		RB_SharedWorldInteractionGLSubmitMapCaster( preparedCaster );
@@ -15339,9 +15307,15 @@ static void RB_SharedWorldInteractionGLDrawPointMapCaster(
 	float row1[4];
 	float row2[4];
 	RB_ShadowMapModelMatrixRows( caster.modelMatrix, row0, row1, row2 );
-	glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow0, 1, row0 );
-	glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow1, 1, row1 );
-	glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow2, 1, row2 );
+	if ( g_pointShadowCasterProgram.modelMatrixRow0 >= 0 ) {
+		glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow0, 1, row0 );
+	}
+	if ( g_pointShadowCasterProgram.modelMatrixRow1 >= 0 ) {
+		glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow1, 1, row1 );
+	}
+	if ( g_pointShadowCasterProgram.modelMatrixRow2 >= 0 ) {
+		glUniform4fvARB( g_pointShadowCasterProgram.modelMatrixRow2, 1, row2 );
+	}
 	RB_SharedWorldInteractionGLApplyMapCasterCull( pass, caster );
 	if ( preparedCaster.alphaStageCount <= 0 ) {
 		if ( g_pointShadowCasterProgram.alphaTestEnabled >= 0 ) {
@@ -15355,32 +15329,50 @@ static void RB_SharedWorldInteractionGLDrawPointMapCaster(
 	glTexCoordPointer( 2, GL_FLOAT, sizeof( idDrawVert ),
 		RB_DrawVertAttributePointer( preparedCaster.vertexPointer,
 			DRAWVERT_ST_OFFSET ) );
-	glUniform1fARB( g_pointShadowCasterProgram.alphaTestEnabled, 1.0f );
-	glUniform1fARB( g_pointShadowCasterProgram.alphaHashEnabled,
-		pass.hashedAlpha ? 1.0f : 0.0f );
-	glUniform1fARB( g_pointShadowCasterProgram.alphaHashStable,
-		pass.stableAlphaHash ? 1.0f : 0.0f );
+	if ( g_pointShadowCasterProgram.alphaTestEnabled >= 0 ) {
+		glUniform1fARB( g_pointShadowCasterProgram.alphaTestEnabled, 1.0f );
+	}
+	if ( g_pointShadowCasterProgram.alphaHashEnabled >= 0 ) {
+		glUniform1fARB( g_pointShadowCasterProgram.alphaHashEnabled,
+			pass.hashedAlpha ? 1.0f : 0.0f );
+	}
+	if ( g_pointShadowCasterProgram.alphaHashStable >= 0 ) {
+		glUniform1fARB( g_pointShadowCasterProgram.alphaHashStable,
+			pass.stableAlphaHash ? 1.0f : 0.0f );
+	}
 	for ( int i = 0; i < preparedCaster.alphaStageCount; ++i ) {
 		const rbSharedWorldInteractionGLPreparedShadowAlphaStage_t &preparedStage =
 			prepared.shadowAlphaStages[preparedCaster.firstAlphaStage + i];
 		const classicInteractionDomainShadowAlphaStage_t &stage =
 			*preparedStage.stage;
-		glUniform1fARB( g_pointShadowCasterProgram.alphaRef,
-			stage.alphaTestValue );
-		glUniform1fARB( g_pointShadowCasterProgram.alphaTestMode,
-			RB_ShadowMapAlphaTestModeValue( stage.alphaTestMode ) );
-		glUniform1fARB( g_pointShadowCasterProgram.alphaScale,
-			stage.alphaScale );
-		glUniform4fvARB( g_pointShadowCasterProgram.alphaTexCoordS, 1,
-			stage.textureMatrix[0] );
-		glUniform4fvARB( g_pointShadowCasterProgram.alphaTexCoordT, 1,
-			stage.textureMatrix[1] );
+		if ( g_pointShadowCasterProgram.alphaRef >= 0 ) {
+			glUniform1fARB( g_pointShadowCasterProgram.alphaRef,
+				stage.alphaTestValue );
+		}
+		if ( g_pointShadowCasterProgram.alphaTestMode >= 0 ) {
+			glUniform1fARB( g_pointShadowCasterProgram.alphaTestMode,
+				RB_ShadowMapAlphaTestModeValue( stage.alphaTestMode ) );
+		}
+		if ( g_pointShadowCasterProgram.alphaScale >= 0 ) {
+			glUniform1fARB( g_pointShadowCasterProgram.alphaScale,
+				stage.alphaScale );
+		}
+		if ( g_pointShadowCasterProgram.alphaTexCoordS >= 0 ) {
+			glUniform4fvARB( g_pointShadowCasterProgram.alphaTexCoordS, 1,
+				stage.textureMatrix[0] );
+		}
+		if ( g_pointShadowCasterProgram.alphaTexCoordT >= 0 ) {
+			glUniform4fvARB( g_pointShadowCasterProgram.alphaTexCoordT, 1,
+				stage.textureMatrix[1] );
+		}
 		GL_SelectTexture( 0 );
 		preparedStage.image->Bind();
 		RB_SharedWorldInteractionGLSubmitMapCaster( preparedCaster );
 	}
 	glDisableClientState( GL_TEXTURE_COORD_ARRAY );
-	glUniform1fARB( g_pointShadowCasterProgram.alphaTestEnabled, 0.0f );
+	if ( g_pointShadowCasterProgram.alphaTestEnabled >= 0 ) {
+		glUniform1fARB( g_pointShadowCasterProgram.alphaTestEnabled, 0.0f );
+	}
 }
 
 static int RB_SharedWorldInteractionGLDrawMapCasterChain(
@@ -15416,11 +15408,14 @@ static bool RB_SharedWorldInteractionGLRenderProjectedMap(
 		return false;
 	}
 	g_projectedShadowMapState = pass.projected.state;
-	preparedPass.renderTexture->MakeCurrent();
-	if ( preparedPass.renderTexture->IsKnownIncomplete() ) {
+	if ( !preparedPass.renderTexture->MakeCurrent() || preparedPass.renderTexture->IsKnownIncomplete() ) {
 		RB_SharedWorldInteractionGLAbortMapTransaction( prepared.viewDef );
 		return false;
 	}
+	GL_SelectTexture( 0 );
+	globalImages->whiteImage->Bind();
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( backEnd.currentSpace );
 	glUseProgramObjectARB( g_shadowMapCasterProgram.programObject );
 	glDisable( GL_VERTEX_PROGRAM_ARB );
 	glDisable( GL_FRAGMENT_PROGRAM_ARB );
@@ -15498,14 +15493,20 @@ static bool RB_SharedWorldInteractionGLRenderPointMap(
 			|| preparedPass.pointDepthImage == NULL ) {
 		return false;
 	}
-	preparedPass.renderTexture->MakeCurrent( 0 );
-	if ( preparedPass.renderTexture->IsKnownIncomplete() ) {
+	if ( !preparedPass.renderTexture->MakeCurrent( 0 ) || preparedPass.renderTexture->IsKnownIncomplete() ) {
 		RB_SharedWorldInteractionGLAbortMapTransaction( prepared.viewDef );
 		return false;
 	}
+	GL_SelectTexture( 0 );
+	globalImages->whiteImage->Bind();
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( backEnd.currentSpace );
 	glUseProgramObjectARB( g_pointShadowCasterProgram.programObject );
 	glDisable( GL_VERTEX_PROGRAM_ARB );
 	glDisable( GL_FRAGMENT_PROGRAM_ARB );
+	if ( g_pointShadowCasterProgram.pointShadowLayer >= 0 ) {
+		glUniform1iARB( g_pointShadowCasterProgram.pointShadowLayer, 0 );
+	}
 	glUniform4fvARB( g_pointShadowCasterProgram.globalLightOrigin, 1,
 		pass.point.lightOrigin );
 	glUniform1fARB( g_pointShadowCasterProgram.pointShadowFar,
@@ -15543,7 +15544,15 @@ static bool RB_SharedWorldInteractionGLRenderPointMap(
 		float lightModelView[16];
 		RB_PointShadowMapBuildModelViewMatrix(
 			sealedLightOrigin, face, lightModelView );
-		preparedPass.renderTexture->MakeCurrent( face );
+		if ( !preparedPass.renderTexture->MakeCurrent( face ) ) {
+			if ( depthClamp ) {
+				glDisable( GL_DEPTH_CLAMP_NV );
+			}
+			glEnable( GL_CULL_FACE );
+			glUseProgramObjectARB( 0 );
+			RB_SharedWorldInteractionGLAbortMapTransaction( prepared.viewDef );
+			return false;
+		}
 		glViewport( 0, 0, pass.point.faceSize, pass.point.faceSize );
 		glScissor( 0, 0, pass.point.faceSize, pass.point.faceSize );
 		glClear( GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT );
@@ -15861,7 +15870,8 @@ static bool RB_ARB2_SharedInteractionPreflight( const viewDef_t *viewDef,
 		const classicInteractionDomainView_t &view, int &failureDetail ) {
 	rbSharedWorldInteractionGLPreparedView_t &prepared =
 		rbSharedWorldInteractionGLPreparedView;
-	std::memset( &prepared, 0, sizeof( prepared ) );
+	std::memset( &prepared, 0,
+		offsetof( rbSharedWorldInteractionGLPreparedView_t, lights ) );
 	prepared.view = &view;
 	prepared.viewDef = viewDef;
 	prepared.hash = view.hash;
@@ -16714,6 +16724,8 @@ static bool RB_ARB2_SharedInteractionPreflight( const viewDef_t *viewDef,
 				return false;
 			}
 			preparedLight.shadowMapPass[receiver] = shadowMapPasses;
+			std::memset( &prepared.shadowMapPasses[shadowMapPasses], 0,
+				sizeof( prepared.shadowMapPasses[shadowMapPasses] ) );
 			prepared.shadowMapPasses[shadowMapPasses].pass = mapPass;
 			if ( mapPass->disposition
 					== CLASSIC_INTERACTION_SHADOW_MAP_PASS_HYBRID ) {
@@ -17859,7 +17871,7 @@ void RB_ARB2_DrawInteractions( void ) {
 
 	if ( r_rendererSharedWorldInteraction.GetBool() ) {
 		std::memset( &rbSharedWorldInteractionGLPreparedView, 0,
-			sizeof( rbSharedWorldInteractionGLPreparedView ) );
+			offsetof( rbSharedWorldInteractionGLPreparedView_t, lights ) );
 		const classicInteractionDomainView_t *sharedView =
 			R_ClassicInteractionDomain_FindView( backEnd.viewDef );
 		if ( sharedView == NULL ) {
@@ -18958,10 +18970,11 @@ R_ReloadARBPrograms_f
 void R_ReloadARBPrograms_f( const idCmdArgs &args ) {
 	int		i;
 
+	R_RenderThread_Sync( "reloadARBprograms" );
 	g_interactionShaderRescueWarned = false;
 	R_RecordRendererStartupPhase( RENDERER_STARTUP_PHASE_R_RELOAD_ARB_PROGRAMS );
 	common->Printf( "----- R_ReloadARBPrograms -----\n" );
-	for ( i = 0 ; progs[i].name[0] ; i++ ) {
+	for ( i = 0 ; i < MAX_GLPROGS && progs[i].name[0] ; i++ ) {
 		R_LoadARBProgram( i );
 	}
 	RB_InvalidateARBProgramLookup();

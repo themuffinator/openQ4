@@ -305,6 +305,9 @@ static bool R_ModernSpecularProbeAtlas_FingerprintMatches(
 
 static void R_ModernSpecularProbeAtlas_UploadTile( int cell, int level,
 		int size, const std::vector<float> &rgba ) {
+	if ( size <= 0 || rgba.size() < static_cast<size_t>( size ) * static_cast<size_t>( size ) * 4 ) {
+		return;
+	}
 	const int stride = MODERN_SPECULAR_PROBE_ATLAS_FACE_SIZE >> level;
 	glTexSubImage2D( GL_TEXTURE_2D, level,
 		( cell % MODERN_SPECULAR_PROBE_ATLAS_CELLS_PER_ROW ) * stride,
@@ -326,6 +329,9 @@ static void R_ModernSpecularProbeAtlas_UploadTiles( int slot, const openq4PBR::P
 
 static void R_ModernSpecularProbeAtlas_UploadHalfTile( int cell, int level,
 		int size, const std::vector<std::uint16_t> &rgba ) {
+	if ( size <= 0 || rgba.size() < static_cast<size_t>( size ) * static_cast<size_t>( size ) * 4 ) {
+		return;
+	}
 	const int stride = MODERN_SPECULAR_PROBE_ATLAS_FACE_SIZE >> level;
 	glTexSubImage2D( GL_TEXTURE_2D, level,
 		( cell % MODERN_SPECULAR_PROBE_ATLAS_CELLS_PER_ROW ) * stride,
@@ -400,7 +406,10 @@ static void R_ModernSpecularProbeAtlas_Allocate( void ) {
 		}
 		Mem_Free( zeroed );
 		if ( !storageReady ) {
-			glDeleteTextures( 1, &rg_modernSpecularProbeAtlasTexture );
+			if ( glConfig.isInitialized && glDeleteTextures != NULL ) {
+				glDeleteTextures( 1, &rg_modernSpecularProbeAtlasTexture );
+				R_GLStateCache().NotifyTextureDeleted( rg_modernSpecularProbeAtlasTexture );
+			}
 			rg_modernSpecularProbeAtlasTexture = 0;
 			R_ModernSpecularProbeAtlas_SetStatus( "storage-allocation-failed" );
 			return;
@@ -449,8 +458,9 @@ static void R_ModernSpecularProbeAtlas_Allocate( void ) {
 }
 
 void R_ModernSpecularProbeAtlas_Shutdown( void ) {
-	if ( rg_modernSpecularProbeAtlasTexture != 0 && glDeleteTextures != NULL ) {
+	if ( rg_modernSpecularProbeAtlasTexture != 0 && glConfig.isInitialized && glDeleteTextures != NULL ) {
 		glDeleteTextures( 1, &rg_modernSpecularProbeAtlasTexture );
+		R_GLStateCache().NotifyTextureDeleted( rg_modernSpecularProbeAtlasTexture );
 	}
 	rg_modernSpecularProbeAtlasTexture = 0;
 	rg_modernSpecularProbeAtlasAvailable = false;
@@ -638,15 +648,18 @@ void R_ModernSpecularProbeAtlas_FlushUploads( bool captureFrame ) {
 			R_ModernSpecularProbeAtlas_ValidateSource( entry.image );
 		if ( validation != MODERN_SPECULAR_PROBE_ATLAS_REJECT_NONE
 				|| !R_ModernSpecularProbeAtlas_FingerprintMatches( entry ) ) {
+			const bool liveEntry = ( entry.lastUsedFrame == rg_modernSpecularProbeAtlasFrame );
 			R_ModernSpecularProbeAtlas_CancelPrefilter( slot );
 			entry.prefilterRunning = false;
 			entry.resident = false;
 			entry.pendingUpload = false;
 			entry.uploaded = false;
-			R_ModernSpecularProbeAtlas_RecordReject(
-				validation != MODERN_SPECULAR_PROBE_ATLAS_REJECT_NONE
-					? validation
-					: MODERN_SPECULAR_PROBE_ATLAS_REJECT_SOURCE_CHANGED );
+			if ( liveEntry ) {
+				R_ModernSpecularProbeAtlas_RecordReject(
+					validation != MODERN_SPECULAR_PROBE_ATLAS_REJECT_NONE
+						? validation
+						: MODERN_SPECULAR_PROBE_ATLAS_REJECT_SOURCE_CHANGED );
+			}
 			continue;
 		}
 

@@ -148,6 +148,9 @@ inline temporalViewMotionPolicy_t TemporalHistoryCore_BeginViewMotionPolicy(
 }
 
 inline float TemporalHistoryCore_ClampUnit( float value ) {
+	if ( !std::isfinite( value ) ) {
+		return 0.0f;
+	}
 	return value < 0.0f ? 0.0f : ( value > 1.0f ? 1.0f : value );
 }
 
@@ -186,7 +189,8 @@ inline void TemporalHistoryCore_AddReactiveRegion(
 	incoming.x2 = TemporalHistoryCore_ClampUnit( x2 );
 	incoming.y2 = TemporalHistoryCore_ClampUnit( y2 );
 	incoming.domainMask = domainMask;
-	if ( incoming.x2 <= incoming.x1 || incoming.y2 <= incoming.y1 ) {
+	if ( !std::isfinite( x1 ) || !std::isfinite( y1 ) || !std::isfinite( x2 ) || !std::isfinite( y2 )
+			|| incoming.x2 <= incoming.x1 || incoming.y2 <= incoming.y1 ) {
 		// Missing or degenerate packet scissors must fail safe. A full-screen
 		// region is expensive for one frame, but it cannot retain stale history.
 		incoming.x1 = 0.0f;
@@ -391,18 +395,22 @@ inline temporalHistoryResetReason_t TemporalHistoryCore_ValidateCameraHistory(
 			|| current.renderTimeMsec - previous.renderTimeMsec > policy.maximumTimeGapMsec ) {
 		return TEMPORAL_HISTORY_RESET_TIME_DISCONTINUITY;
 	}
-	if ( TemporalHistoryCore_DistanceSquared3( current.viewOrigin,
-			previous.viewOrigin ) > policy.maximumTranslation * policy.maximumTranslation ) {
+	const float distSq = TemporalHistoryCore_DistanceSquared3( current.viewOrigin, previous.viewOrigin );
+	if ( !std::isfinite( distSq ) || distSq > policy.maximumTranslation * policy.maximumTranslation ) {
 		return TEMPORAL_HISTORY_RESET_CAMERA_TRANSLATION;
 	}
 	for ( int axisIndex = 0; axisIndex < 3; ++axisIndex ) {
-		if ( TemporalHistoryCore_Dot3( current.viewAxis + axisIndex * 3,
-				previous.viewAxis + axisIndex * 3 ) < policy.minimumAxisDot ) {
+		const float axisDot = TemporalHistoryCore_Dot3( current.viewAxis + axisIndex * 3,
+				previous.viewAxis + axisIndex * 3 );
+		if ( !std::isfinite( axisDot ) || axisDot < policy.minimumAxisDot ) {
 			return TEMPORAL_HISTORY_RESET_CAMERA_ROTATION;
 		}
 	}
-	if ( std::fabs( current.fovX - previous.fovX ) > policy.maximumFovDelta
-			|| std::fabs( current.fovY - previous.fovY ) > policy.maximumFovDelta ) {
+	const float fovDeltaX = std::fabs( current.fovX - previous.fovX );
+	const float fovDeltaY = std::fabs( current.fovY - previous.fovY );
+	if ( !std::isfinite( fovDeltaX ) || !std::isfinite( fovDeltaY )
+			|| fovDeltaX > policy.maximumFovDelta
+			|| fovDeltaY > policy.maximumFovDelta ) {
 		return TEMPORAL_HISTORY_RESET_PROJECTION;
 	}
 	return TEMPORAL_HISTORY_RESET_NONE;

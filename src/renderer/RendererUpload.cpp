@@ -142,7 +142,8 @@ bool idBufferAllocator::AllocStaticBuffer( void *data, int bytes, bool indexBuff
 		return false;
 	}
 
-	if ( vbo == 0 ) {
+	const bool newlyAllocated = ( vbo == 0 );
+	if ( newlyAllocated ) {
 		const int pool = indexBuffer ? 1 : 0;
 		if ( !PoolEnabled() ) {
 			DrainPool();	// cvar was toggled off with names still pooled
@@ -176,7 +177,9 @@ bool idBufferAllocator::AllocStaticBuffer( void *data, int bytes, bool indexBuff
 
 	frameStaticUploadBytes += bytes;
 	frameStaticAllocations++;
-	staticBytesLive += bytes;
+	if ( newlyAllocated ) {
+		staticBytesLive += bytes;
+	}
 	return true;
 }
 
@@ -290,17 +293,25 @@ int idRingBuffer::Allocate( int bytes, int alignment, bool &wrapped ) {
 		}
 		return -1;
 	}
-	if ( alignment <= 0 ) {
+	if ( alignment <= 1 ) {
 		alignment = 1;
+	} else if ( ( alignment & ( alignment - 1 ) ) != 0 ) {
+		int pot = 1;
+		while ( pot < alignment && pot < 4096 ) {
+			pot <<= 1;
+		}
+		alignment = pot;
 	}
 
-	const int alignedHead = ( head + alignment - 1 ) & ~( alignment - 1 );
-	if ( alignedHead + bytes > capacityBytes ) {
+	const size_t mask = static_cast<size_t>( alignment - 1 );
+	const size_t alignedHead = ( static_cast<size_t>( head ) + mask ) & ~mask;
+	if ( alignedHead > static_cast<size_t>( capacityBytes )
+			|| static_cast<size_t>( bytes ) > static_cast<size_t>( capacityBytes ) - alignedHead ) {
 		overflowBytes += bytes;
 		wrapped = true;
 		return -1;
 	} else {
-		head = alignedHead;
+		head = static_cast<int>( alignedHead );
 	}
 
 	const int offset = head;
@@ -698,7 +709,7 @@ bool idUploadManager::AllocFrameTemp( void *data, int bytes, int alignment, rend
 	if ( persistentWrite ) {
 		SIMDProcessor->Memcpy( frame.mapped + offset, data, bytes );
 		stats.framePersistentWrites++;
-	} else if ( path == UPLOAD_PATH_MAP_RANGE && glMapBufferRange != NULL ) {
+	} else if ( path == UPLOAD_PATH_MAP_RANGE && glMapBufferRange != NULL && glUnmapBuffer != NULL ) {
 		void *mapped = glMapBufferRange(
 			GL_ARRAY_BUFFER,
 			offset,
@@ -706,9 +717,13 @@ bool idUploadManager::AllocFrameTemp( void *data, int bytes, int alignment, rend
 			GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT | GL_MAP_UNSYNCHRONIZED_BIT );
 		if ( mapped != NULL ) {
 			SIMDProcessor->Memcpy( mapped, data, bytes );
-			glUnmapBuffer( GL_ARRAY_BUFFER );
-			stats.frameMapRangeWrites++;
-		 } else {
+			if ( glUnmapBuffer( GL_ARRAY_BUFFER ) == GL_FALSE ) {
+				glBufferSubDataARB( GL_ARRAY_BUFFER_ARB, offset, (GLsizeiptrARB)bytes, data );
+				stats.frameSubDataWrites++;
+			} else {
+				stats.frameMapRangeWrites++;
+			}
+		} else {
 			glBufferSubDataARB( GL_ARRAY_BUFFER_ARB, offset, (GLsizeiptrARB)bytes, data );
 			stats.frameSubDataWrites++;
 		}
@@ -834,21 +849,27 @@ void idUploadManager::ShutdownFrameBuffers( void ) {
 	// GL_ARRAY_BUFFER behind it), so force the unmap binds below to be real
 	idVertexCache::InvalidateBufferBindings();
 	for ( int i = 0; i < RENDERER_UPLOAD_MAX_FRAME_BUFFERS; ++i ) {
-		if ( frameBuffers[i].fence != NULL && glDeleteSync != NULL ) {
-			glDeleteSync( frameBuffers[i].fence );
+		if ( frameBuffers[i].fence != NULL ) {
+			if ( glConfig.isInitialized && glDeleteSync != NULL ) {
+				glDeleteSync( frameBuffers[i].fence );
+			}
 			frameBuffers[i].fence = NULL;
 		}
 		if ( frameBuffers[i].vbo != 0 ) {
 			if ( frameBuffers[i].mapped != NULL ) {
-				idVertexCache::BindArrayBuffer( frameBuffers[i].vbo );
-				glUnmapBuffer( GL_ARRAY_BUFFER );
+				if ( glConfig.isInitialized && glUnmapBuffer != NULL ) {
+					idVertexCache::BindArrayBuffer( frameBuffers[i].vbo );
+					glUnmapBuffer( GL_ARRAY_BUFFER );
+				}
 				frameBuffers[i].mapped = NULL;
 			}
 			R_RendererUpload_DeleteBufferName( frameBuffers[i].vbo );
 		}
 	}
 	idVertexCache::InvalidateBufferBindings();
-	idVertexCache::BindArrayBuffer( 0 );
+	if ( glConfig.isInitialized ) {
+		idVertexCache::BindArrayBuffer( 0 );
+	}
 	R_GLStateCache_InvalidateBufferBinding( GL_ARRAY_BUFFER, "renderer upload shutdown" );
 }
 

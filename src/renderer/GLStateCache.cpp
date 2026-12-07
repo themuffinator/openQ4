@@ -189,10 +189,34 @@ void idGLStateCache::NotifyProgramDeleted( GLuint prog ) {
 	}
 }
 
+void idGLStateCache::NotifySamplerDeleted( GLuint sampler ) {
+	if ( sampler == 0 ) {
+		return;
+	}
+	for ( int unit = 0; unit < GL_STATE_CACHE_MAX_TEXTURE_UNITS; ++unit ) {
+		if ( samplers[unit].valid && samplers[unit].value == sampler ) {
+			samplers[unit].valid = false;
+			samplers[unit].value = 0;
+		}
+	}
+}
+
 void idGLStateCache::NotifyVertexArrayDeleted( GLuint vao ) {
 	if ( vao != 0 && vertexArray.valid && vertexArray.value == vao ) {
 		vertexArray.valid = false;
 		vertexArray.value = 0;
+		elementArrayBuffer.valid = false;
+		elementArrayBuffer.value = 0;
+	}
+}
+
+void idGLStateCache::InvalidateTextureUnit( int unit ) {
+	if ( unit < 0 || unit >= GL_STATE_CACHE_MAX_TEXTURE_UNITS ) {
+		return;
+	}
+	for ( int slot = 0; slot < GL_STATE_CACHE_TEXTURE_TARGET_SLOTS; ++slot ) {
+		textures[unit][slot].valid = false;
+		textures[unit][slot].value = 0;
 	}
 }
 
@@ -298,7 +322,9 @@ static bool R_GLStateCache_TextureTargetSupported( GLenum target ) {
 		case GL_TEXTURE_2D_MULTISAMPLE_ARRAY:
 			return glConfig.backendCaps.glVersion >= 3.2f;
 		case GL_TEXTURE_CUBE_MAP_ARRAY:
-			return glConfig.backendCaps.glVersion >= 3.2f || GLEW_ARB_texture_cube_map_array;
+			return glConfig.backendCaps.glVersion >= 3.2f ||
+				GLCapabilityProbe_HasExtension( "GL_OES_texture_cube_map_array" ) ||
+				GLCapabilityProbe_HasExtension( "GL_EXT_texture_cube_map_array" );
 		default:
 			return true;
 		}
@@ -610,13 +636,16 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 	int lastDirty = -1;
 	for ( GLsizei i = 0; i < clampedCount; ++i ) {
 		const int unit = static_cast<int>( first + i );
-		const GLenum target = textureTargets != NULL && textureTargets[i] != 0 ? textureTargets[i] : GL_TEXTURE_2D;
+		const bool targetKnown = ( textureTargets != NULL && textureTargets[i] != 0 );
+		const GLenum target = targetKnown ? textureTargets[i] : GL_TEXTURE_2D;
 		const int slot = TextureTargetSlot( target );
 		bool unitDirty = false;
 		if ( textureNames[i] == 0 ) {
 			for ( int targetSlot = 0; targetSlot < GL_STATE_CACHE_TEXTURE_TARGET_SLOTS && !unitDirty; ++targetSlot ) {
 				unitDirty = !textures[unit][targetSlot].valid || textures[unit][targetSlot].value != 0;
 			}
+		} else if ( !targetKnown ) {
+			unitDirty = true;
 		} else {
 			unitDirty = slot < 0 || !textures[unit][slot].valid || textures[unit][slot].value != textureNames[i];
 		}
@@ -637,7 +666,8 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 	stats.hits += firstDirty + ( clampedCount - 1 - lastDirty );
 	for ( GLsizei i = firstDirty; i <= lastDirty; ++i ) {
 		const int unit = static_cast<int>( first + i );
-		const GLenum target = textureTargets != NULL && textureTargets[i] != 0 ? textureTargets[i] : GL_TEXTURE_2D;
+		const bool targetKnown = ( textureTargets != NULL && textureTargets[i] != 0 );
+		const GLenum target = targetKnown ? textureTargets[i] : GL_TEXTURE_2D;
 		const int slot = TextureTargetSlot( target );
 		bool unitChanged = false;
 		if ( textureNames[i] == 0 ) {
@@ -648,6 +678,11 @@ bool idGLStateCache::BindTextures( GLuint first, GLsizei count, const GLuint *te
 				textures[unit][targetSlot].valid = true;
 				textures[unit][targetSlot].value = 0;
 			}
+		} else if ( !targetKnown ) {
+			// Without knowing which target the texture name was created for, do not
+			// assume GL_TEXTURE_2D (which would leave CUBE_MAP/2D_ARRAY/3D stale).
+			unitChanged = true;
+			InvalidateTextureUnit( unit );
 		} else {
 			unitChanged = slot < 0 || !textures[unit][slot].valid || textures[unit][slot].value != textureNames[i];
 			if ( slot >= 0 ) {

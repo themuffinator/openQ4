@@ -3,6 +3,7 @@
 
 #include "tr_local.h"
 #include "CelShading.h"
+#include <mutex>
 
 /*
 ===============================================================================
@@ -326,6 +327,7 @@ else watching it.
 ==================
 */
 static void R_CelParsedOutlineColor( idVec4 &color ) {
+	static std::mutex cachedMutex;
 	static idStr	cachedSource;
 	static idVec4	cachedColor( 0.0f, 0.0f, 0.0f, 1.0f );
 	static bool		cachedValid = false;
@@ -335,6 +337,7 @@ static void R_CelParsedOutlineColor( idVec4 &color ) {
 		source = "";
 	}
 
+	std::lock_guard<std::mutex> lock( cachedMutex );
 	if ( cachedValid && cachedSource.Cmp( source ) == 0 ) {
 		color = cachedColor;
 		return;

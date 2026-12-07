@@ -221,12 +221,15 @@ public:
 		caches.Insert( source ) = copy;
 		// Vulkan consumes CPU staging bytes. Owning the bytes as well as the
 		// header permits skinning fallback to repair the submitted stream.
-		if ( source->virtMem != NULL ) {
+		if ( source->virtMem != NULL && source->size > 0 && source->offset >= 0 ) {
 			const unsigned long long before = snapshotStats.copiedBytes;
 			const byte *bytes = static_cast<const byte *>( source->virtMem ) + source->offset;
-			copy->virtMem = indexStream ? Indexes( bytes, source->size, source->tag == TAG_TEMP )
-				: StableStream( bytes, source->size, stable && source->tag != TAG_TEMP );
+			copy->virtMem = indexStream ? Indexes( bytes, static_cast<size_t>( source->size ), source->tag == TAG_TEMP )
+				: StableStream( bytes, static_cast<size_t>( source->size ), stable && source->tag != TAG_TEMP );
 			if ( snapshotProfiling ) snapshotStats.cacheBytes += snapshotStats.copiedBytes - before;
+			copy->offset = 0;
+		} else {
+			copy->virtMem = NULL;
 			copy->offset = 0;
 		}
 		copy->tag = TAG_TEMP;
@@ -248,9 +251,11 @@ public:
 			prepared->gpuSkinningDeferred = false;
 			if ( prepared->verts != NULL && prepared->numVerts > 0 && !prepared->tangentsCalculated ) R_DeriveTangents( prepared );
 			vertCache_t *cache = prepared->ambientCache;
-			const size_t bytes = static_cast<size_t>( prepared->numVerts ) * sizeof( idDrawVert );
-			if ( cache != NULL && cache->virtMem != NULL && cache->size >= bytes && prepared->verts != NULL ) {
-				memcpy( static_cast<byte *>( cache->virtMem ) + cache->offset, prepared->verts, bytes );
+			if ( prepared->numVerts > 0 && cache != NULL && cache->virtMem != NULL && cache->size >= 0 && cache->offset >= 0 && prepared->verts != NULL ) {
+				const size_t bytes = static_cast<size_t>( prepared->numVerts ) * sizeof( idDrawVert );
+				if ( static_cast<size_t>( cache->size ) >= bytes ) {
+					memcpy( static_cast<byte *>( cache->virtMem ) + cache->offset, prepared->verts, bytes );
+				}
 			}
 		}
 		if ( R_TriHasPrimBatchMesh( prepared ) ) {
@@ -271,29 +276,34 @@ public:
 		geometry.Insert( source ) = copy;
 		const bool stable = stableSpace && retainStreams && StableGeometry( source );
 		const unsigned long long beforeStreams = snapshotStats.copiedBytes;
-		copy->verts = StableStream( source->verts, source->numVerts, stable );
-		copy->indexes = Indexes( source->indexes, source->numIndexes );
+		const size_t numVerts = source->numVerts > 0 ? static_cast<size_t>( source->numVerts ) : 0;
+		const size_t numIndexes = source->numIndexes > 0 ? static_cast<size_t>( source->numIndexes ) : 0;
+		const size_t numSilEdges = source->numSilEdges > 0 ? static_cast<size_t>( source->numSilEdges ) : 0;
+		const size_t numMirroredVerts = source->numMirroredVerts > 0 ? static_cast<size_t>( source->numMirroredVerts ) : 0;
+		const size_t numDupVerts = source->numDupVerts > 0 ? static_cast<size_t>( source->numDupVerts ) : 0;
+		copy->verts = StableStream( source->verts, numVerts, stable );
+		copy->indexes = Indexes( source->indexes, numIndexes );
 		// A copy still deferring its skinning would be repaired on the render
 		// thread, which derives tangents from these tables. Preparation
 		// finishes that first, so this only guards a geometry it never saw.
 		if ( frontEndStreams || source->gpuSkinningDeferred ) {
-			copy->silIndexes = Indexes( source->silIndexes, source->numIndexes );
-			copy->silEdges = StableStream( source->silEdges, source->numSilEdges, stable );
-			copy->shadowVertexes = StableStream( source->shadowVertexes, source->numVerts, stable );
-			copy->facePlanes = StableStream( source->facePlanes, source->numIndexes / 3, stable );
-			copy->dominantTris = StableStream( source->dominantTris, source->numVerts, stable );
-			copy->mirroredVerts = StableStream( source->mirroredVerts, source->numMirroredVerts, stable );
-			copy->dupVerts = StableStream( source->dupVerts, source->numDupVerts * 2, stable );
+			copy->silIndexes = Indexes( source->silIndexes, numIndexes );
+			copy->silEdges = StableStream( source->silEdges, numSilEdges, stable );
+			copy->shadowVertexes = StableStream( source->shadowVertexes, numVerts, stable );
+			copy->facePlanes = StableStream( source->facePlanes, numIndexes / 3, stable );
+			copy->dominantTris = StableStream( source->dominantTris, numVerts, stable );
+			copy->mirroredVerts = StableStream( source->mirroredVerts, numMirroredVerts, stable );
+			copy->dupVerts = StableStream( source->dupVerts, numDupVerts * 2, stable );
 		} else {
 			if ( snapshotProfiling ) {
 				auto bytes = []( const void *stream, size_t size ) { return stream != NULL ? static_cast<unsigned long long>( size ) : 0ull; };
-				snapshotStats.omittedBytes += bytes( source->silIndexes, source->numIndexes * sizeof( glIndex_t ) )
-					+ bytes( source->silEdges, source->numSilEdges * sizeof( silEdge_t ) )
-					+ bytes( source->shadowVertexes, source->numVerts * sizeof( shadowCache_t ) )
-					+ bytes( source->facePlanes, ( source->numIndexes / 3 ) * sizeof( idPlane ) )
-					+ bytes( source->dominantTris, source->numVerts * sizeof( dominantTri_t ) )
-					+ bytes( source->mirroredVerts, source->numMirroredVerts * sizeof( int ) )
-					+ bytes( source->dupVerts, source->numDupVerts * 2 * sizeof( int ) );
+				snapshotStats.omittedBytes += bytes( source->silIndexes, numIndexes * sizeof( glIndex_t ) )
+					+ bytes( source->silEdges, numSilEdges * sizeof( silEdge_t ) )
+					+ bytes( source->shadowVertexes, numVerts * sizeof( shadowCache_t ) )
+					+ bytes( source->facePlanes, ( numIndexes / 3 ) * sizeof( idPlane ) )
+					+ bytes( source->dominantTris, numVerts * sizeof( dominantTri_t ) )
+					+ bytes( source->mirroredVerts, numMirroredVerts * sizeof( int ) )
+					+ bytes( source->dupVerts, numDupVerts * 2 * sizeof( int ) );
 			}
 			copy->silIndexes = NULL;
 			copy->silEdges = NULL;
@@ -308,13 +318,17 @@ public:
 		copy->indexCache = Cache( source->indexCache, true );
 		copy->shadowCache = Cache( source->shadowCache, false, stable );
 		copy->lightingCache = Cache( source->lightingCache, false, stable );
-		copy->gpuSkinningBindPoseVerts = CopyStream( source->gpuSkinningBindPoseVerts, source->numGpuSkinningVerts );
-		copy->gpuSkinningVerts = CopyStream( source->gpuSkinningVerts, source->numGpuSkinningVerts );
-		copy->gpuSkinningJointPalette = CopyStream( source->gpuSkinningJointPalette, source->numGpuSkinningJoints * GPU_SKINNING_JOINT_FLOATS );
+		const size_t numGpuSkinningVerts = source->numGpuSkinningVerts > 0 ? static_cast<size_t>( source->numGpuSkinningVerts ) : 0;
+		const size_t numGpuSkinningJoints = source->numGpuSkinningJoints > 0 ? static_cast<size_t>( source->numGpuSkinningJoints ) : 0;
+		const size_t numPreviousPositions = source->numPreviousPositions > 0 ? static_cast<size_t>( source->numPreviousPositions ) : 0;
+		copy->gpuSkinningBindPoseVerts = CopyStream( source->gpuSkinningBindPoseVerts, numGpuSkinningVerts );
+		copy->gpuSkinningVerts = CopyStream( source->gpuSkinningVerts, numGpuSkinningVerts );
+		copy->gpuSkinningJointPalette = CopyStream( source->gpuSkinningJointPalette, numGpuSkinningJoints * GPU_SKINNING_JOINT_FLOATS );
 		copy->gpuSkinningJointPaletteAlloc = NULL;
-		copy->previousPositions = CopyStream( source->previousPositions, source->numPreviousPositions );
+		copy->previousPositions = CopyStream( source->previousPositions, numPreviousPositions );
 #if defined( _MD5R_SUPPORT ) || defined( Q4SDK_MD5R )
-		copy->skinToModelTransforms = CopyStream( source->skinToModelTransforms, source->numSkinToModelTransforms * 16 );
+		const size_t numSkinToModelTransforms = source->numSkinToModelTransforms > 0 ? static_cast<size_t>( source->numSkinToModelTransforms ) : 0;
+		copy->skinToModelTransforms = CopyStream( source->skinToModelTransforms, numSkinToModelTransforms * 16 );
 		copy->skinToModelTransformsAlloc = NULL;
 #endif
 		copy->ambientSurface = Geometry( source->ambientSurface, stableSpace );
@@ -331,7 +345,8 @@ public:
 		viewEntity_t *view = const_cast<viewEntity_t *>( source );
 		const idRenderEntityLocal *def = source->entityDef;
 		view->entityDef = new ( R_FrameAlloc( sizeof( *def ) ) ) idRenderEntityLocal( *def );
-		view->entityDef->parms.joints = CopyStream( def->parms.joints, def->parms.numJoints );
+		const size_t numJoints = def->parms.numJoints > 0 ? static_cast<size_t>( def->parms.numJoints ) : 0;
+		view->entityDef->parms.joints = CopyStream( def->parms.joints, numJoints );
 		view->entityDef->parms.remoteRenderView = Copy( def->parms.remoteRenderView );
 	}
 

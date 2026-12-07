@@ -685,6 +685,7 @@ const char *R_Volumetric_OutcomeName( volumetricLightOutcome_t outcome ) {
 }
 
 void R_Volumetric_PrintStatus() {
+	R_RenderThread_Sync( "volumetric status" );
 	const bool requested = R_Volumetric_Requested();
 	common->Printf( "Volumetric lighting: requested=%d leaf=%d master=%d density=%.6f intensity=%.2f sun=%.2f anisotropy=%.2f distance=%.0f steps=%d resolution=1/%d stencilLights=%d maxLights=%d subviews=%d lightLimit=%.2f fillLimit=%.2f totalLimit=%.2f fogVolumes=%d fogIntensity=%.2f targetAllocations=%d\n",
 		requested ? 1 : 0, r_rendererFroxelVolumetrics.GetBool() ? 1 : 0, r_rendererModernQuality.GetBool() ? 1 : 0,

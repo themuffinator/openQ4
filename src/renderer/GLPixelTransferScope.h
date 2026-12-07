@@ -49,6 +49,9 @@ public:
 		}
 		R_GLStateCache().BindBuffer( GL_PIXEL_PACK_BUFFER, packBuffer );
 		R_GLStateCache().BindBuffer( GL_PIXEL_UNPACK_BUFFER, unpackBuffer );
+		// Raw glBindTexture calls inside this scope may have diverged from
+		// idGLStateCache on unit 0; invalidate before restoring the saved handles.
+		R_GLStateCache().InvalidateTextureUnit( 0 );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_2D, texture2D );
 		R_GLStateCache().BindTexture( 0, GL_TEXTURE_CUBE_MAP, textureCube );
 		if ( hasTexture3D ) {

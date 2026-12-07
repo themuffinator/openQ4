@@ -457,7 +457,9 @@ static void R_ModernShadowPlanner_ResolveArb2AtlasSlot( modernShadowLightDescrip
 	if ( !RB_ShadowMapProjectedAtlasSlotForLight( vLight, viewDef, slot ) ) {
 		return;
 	}
-	if ( slot.cascadeCount != Max( 1, descriptor.cascadeCount ) ) {
+	if ( !slot.valid || slot.cascadeCount != Max( 1, descriptor.cascadeCount )
+			|| slot.cellSpan <= 0 || slot.storageGeneration == 0
+			|| slot.lastUpdatedFrame < 0 || slot.lastUpdatedFrame > tr.frameCount ) {
 		return;
 	}
 	descriptor.arb2AtlasCellX = slot.cellX;
@@ -547,12 +549,16 @@ static modernShadowPlannerBudget_t R_ModernShadowPlanner_BuildBudget( const rend
 
 	const int tileBudget = R_ModernShadowPlanner_ShadowTileBudget( rendererBudget );
 	const int tilePixels = Max( 1, shadowMapSize ) * Max( 1, shadowMapSize );
+	const int pointShadowSize = idMath::ClampInt( 128, 2048, r_shadowMapPointSize.GetInteger() );
+	const int pointTilePixels = Max( tilePixels, pointShadowSize * pointShadowSize );
 	budget.maxAtlasTiles = tileBudget;
-	budget.budgetedPixels = tilePixels * tileBudget;
 
 	budget.tileQuota[MODERN_SHADOW_BUDGET_SINGLE_PROJECTED] = idMath::ClampInt( 2, tileBudget, Max( 2, tileBudget / 2 ) );
 	budget.tileQuota[MODERN_SHADOW_BUDGET_CASCADE] = idMath::ClampInt( 3, tileBudget, Max( 3, ( tileBudget * 3 ) / 4 ) );
 	budget.tileQuota[MODERN_SHADOW_BUDGET_POINT] = idMath::ClampInt( 6, tileBudget, Max( 6, tileBudget / 2 ) );
+	budget.budgetedPixels =
+		tilePixels * Max( 0, tileBudget - budget.tileQuota[MODERN_SHADOW_BUDGET_POINT] )
+		+ pointTilePixels * budget.tileQuota[MODERN_SHADOW_BUDGET_POINT];
 
 	budget.lightQuota[MODERN_SHADOW_BUDGET_SINGLE_PROJECTED] = Max( 1, budget.tileQuota[MODERN_SHADOW_BUDGET_SINGLE_PROJECTED] );
 	budget.lightQuota[MODERN_SHADOW_BUDGET_CASCADE] = Max( 1, budget.tileQuota[MODERN_SHADOW_BUDGET_CASCADE] / Max( 1, MODERN_SHADOW_DESCRIPTOR_MAX_CASCADES - 1 ) );
@@ -1376,6 +1382,8 @@ static void R_ModernShadowPlanner_SelectMappedLights( modernShadowPlannerStats_t
 	int mappedTiles = 0;
 	int usedPixels = 0;
 	const int tilePixels = Max( 1, stats.shadowMapSize ) * Max( 1, stats.shadowMapSize );
+	const int pointShadowSize = idMath::ClampInt( 128, 2048, r_shadowMapPointSize.GetInteger() );
+	const int pointTilePixels = Max( tilePixels, pointShadowSize * pointShadowSize );
 	const int atlasSlotsPerRow = Max( 1, static_cast<int>( idMath::Ceil( idMath::Sqrt( static_cast<float>( stats.maxAtlasTiles ) ) ) ) );
 
 	// Collect the selectable candidates once and order them exactly as the
@@ -1408,7 +1416,8 @@ static void R_ModernShadowPlanner_SelectMappedLights( modernShadowPlannerStats_t
 		const int candidateTiles = Max( 1, candidate.tileCount );
 		const int classLightQuota = R_ModernShadowPlanner_ClassLightQuota( stats, budgetClass );
 		const int classTileQuota = R_ModernShadowPlanner_ClassTileQuota( stats, budgetClass );
-		const int classPixelQuota = Max( 1, classTileQuota ) * tilePixels;
+		const int classTilePixels = ( budgetClass == MODERN_SHADOW_BUDGET_POINT ) ? pointTilePixels : tilePixels;
+		const int classPixelQuota = Max( 1, classTileQuota ) * classTilePixels;
 		const bool classLightAvailable = budgetUse.mappedLights[budgetClass] < classLightQuota;
 		const bool classTileAvailable = budgetUse.atlasTiles[budgetClass] + candidateTiles <= classTileQuota;
 		const bool classPixelAvailable = budgetUse.pixels[budgetClass] + candidate.estimatedPixels <= classPixelQuota;
@@ -1810,6 +1819,7 @@ void R_ModernShadowPlanner_Init( const renderBackendCaps_t &caps, const renderFe
 	rg_modernShadowPlannerFeatures = features;
 	rg_modernShadowPlannerInitialized = true;
 	rg_modernShadowPlannerDescriptors.Clear();
+	rg_modernShadowPlannerDescriptorHash.Clear();
 	R_ModernShadowPlanner_ResetFairnessHistory();
 	memset( &rg_modernShadowPlannerStats, 0, sizeof( rg_modernShadowPlannerStats ) );
 	rg_modernShadowPlannerStats.initialized = true;
@@ -1822,6 +1832,7 @@ void R_ModernShadowPlanner_Init( const renderBackendCaps_t &caps, const renderFe
 
 void R_ModernShadowPlanner_Shutdown( void ) {
 	rg_modernShadowPlannerDescriptors.Clear();
+	rg_modernShadowPlannerDescriptorHash.Clear();
 	memset( &rg_modernShadowPlannerStats, 0, sizeof( rg_modernShadowPlannerStats ) );
 	memset( &rg_modernShadowPlannerCaps, 0, sizeof( rg_modernShadowPlannerCaps ) );
 	memset( &rg_modernShadowPlannerFeatures, 0, sizeof( rg_modernShadowPlannerFeatures ) );
@@ -2045,7 +2056,10 @@ void R_ModernShadowPlanner_PrepareReceiverMaps( const viewDef_t *viewDef ) {
 		return;
 	}
 	int pointFaces = 0, projectedTiles = 0, pointSize = 128, projectedSize = 128;
-	idList<modernShadowLightDescriptor_t *> viewDescriptors;
+	static idList<modernShadowLightDescriptor_t *> viewDescriptors;
+	static idList<modernShadowLightDescriptor_t *> eligibleDescriptors;
+	viewDescriptors.SetNum( 0, false );
+	eligibleDescriptors.SetNum( 0, false );
 	for ( const viewLight_t *cursor = viewDef->viewLights; cursor != NULL; cursor = cursor->next ) {
 		const int key = R_ModernShadowPlanner_DescriptorKey( cursor );
 		for ( int i = rg_modernShadowPlannerDescriptorHash.First( key ); i != -1;
@@ -2060,29 +2074,35 @@ void R_ModernShadowPlanner_PrepareReceiverMaps( const viewDef_t *viewDef ) {
 			if ( d.policy != MODERN_SHADOW_POLICY_MAPPED && d.policy != MODERN_SHADOW_POLICY_CACHE_REUSE ) {
 				continue;
 			}
-			// One binding must never mix old cache cells with current-frame cells.
-			d.arb2PointCubeReady = d.arb2AtlasSlotReady = d.currentFrameMapReady = false;
 			viewDescriptors.Append( &d );
+			if ( !d.modernReceiverSamplingReady
+					|| !R_ModernShadowPlanner_Arb2SingleResourceComplete( d.viewLight )
+					|| d.translucentCasterCount != 0 ) {
+				continue;
+			}
+			eligibleDescriptors.Append( &d );
 			if ( d.pointLight ) {
 				pointFaces += 6;
 				pointSize = Max( pointSize, d.resolution );
 			} else {
-				projectedTiles += d.cascadeCount;
+				projectedTiles += Max( 1, d.cascadeCount );
 				projectedSize = Max( projectedSize, d.resolution );
 			}
 		}
 	}
+	if ( eligibleDescriptors.Num() == 0 ) {
+		return;
+	}
 	if ( !RB_ModernShadowMapsBegin( viewDef, pointSize, pointFaces, projectedSize, projectedTiles ) ) {
 		return;
 	}
+	// One binding must never mix old cache cells with current-frame cells.
 	for ( int i = 0; i < viewDescriptors.Num(); ++i ) {
 		modernShadowLightDescriptor_t &d = *viewDescriptors[i];
-		if ( !d.modernReceiverSamplingReady
-				|| !R_ModernShadowPlanner_Arb2SingleResourceComplete( d.viewLight )
-				|| d.translucentCasterCount != 0 ) {
-			continue;
-		}
-		RB_ModernShadowMapRender( viewDef, d );
+		d.arb2PointCubeReady = d.arb2AtlasSlotReady = d.currentFrameMapReady = false;
+	}
+	for ( int i = 0; i < eligibleDescriptors.Num(); ++i ) {
+		RB_ModernShadowMapRender( viewDef, *eligibleDescriptors[i] );
 	}
 }
 

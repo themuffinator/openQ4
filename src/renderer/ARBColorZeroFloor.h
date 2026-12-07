@@ -125,6 +125,40 @@ inline bool IsWriteMask( const char *suffix ) {
 	return false;
 }
 
+inline bool ContainsSubstring( const char *haystack, const char *needle ) {
+	if ( haystack == nullptr || needle == nullptr || needle[0] == '\0' ) {
+		return false;
+	}
+	for ( const char *p = haystack; *p != '\0'; ++p ) {
+		if ( *p == needle[0] && StartsWith( p, needle ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Matches "result" [blank] "." [blank] "color" at p, returning pointer past "color" or nullptr.
+inline const char *MatchResultColor( const char *p, const char *end ) {
+	if ( static_cast<std::size_t>( end - p ) < 6 || !StartsWith( p, "result" ) ) {
+		return nullptr;
+	}
+	const char *scan = p + 6;
+	while ( scan < end && IsSpace( *scan ) ) {
+		++scan;
+	}
+	if ( scan >= end || *scan != '.' ) {
+		return nullptr;
+	}
+	++scan;
+	while ( scan < end && IsSpace( *scan ) ) {
+		++scan;
+	}
+	if ( static_cast<std::size_t>( end - scan ) < 5 || !StartsWith( scan, "color" ) ) {
+		return nullptr;
+	}
+	return scan + 5;
+}
+
 // True when [p, end) mentions result.color outside a comment.
 inline bool MentionsColor( const char *p, const char *end ) {
 	while ( p < end ) {
@@ -134,7 +168,7 @@ inline bool MentionsColor( const char *p, const char *end ) {
 			}
 			continue;
 		}
-		if ( static_cast<std::size_t>( end - p ) >= RESULT_COLOR_LENGTH && StartsWith( p, RESULT_COLOR ) ) {
+		if ( MatchResultColor( p, end ) != nullptr ) {
 			return true;
 		}
 		++p;
@@ -185,15 +219,28 @@ inline std::size_t RewriteBufferSize( const char *program ) {
 	if ( program == nullptr ) {
 		return 1;
 	}
+	const std::size_t length = std::strlen( program );
+	const char *end = program + length;
 	std::size_t mentions = 0;
-	for ( const char *scan = std::strstr( program, detail::RESULT_COLOR ); scan != nullptr;
-		scan = std::strstr( scan + detail::RESULT_COLOR_LENGTH, detail::RESULT_COLOR ) ) {
-		++mentions;
+	for ( const char *scan = program; scan < end; ) {
+		if ( *scan == '#' ) {
+			while ( scan < end && *scan != '\n' ) {
+				++scan;
+			}
+			continue;
+		}
+		const char *after = detail::MatchResultColor( scan, end );
+		if ( after != nullptr ) {
+			++mentions;
+			scan = after;
+		} else {
+			++scan;
+		}
 	}
 	// A write grows by the longer destination and one MAX statement, and the
 	// first also declares the temporary.
 	const std::size_t perWrite = 2 * sizeof( TEMP_NAME ) + 48;
-	return std::strlen( program ) + ( mentions + 1 ) * perWrite + 1;
+	return length + ( mentions + 1 ) * perWrite + 1;
 }
 
 /*
@@ -221,7 +268,7 @@ inline rewriteResult_t RewriteWithZeroFloor( const char *program, char *out, std
 	if ( program == nullptr || !detail::StartsWith( program, "!!ARBfp" ) ) {
 		return REWRITE_UNSUPPORTED;
 	}
-	if ( std::strstr( program, TEMP_NAME ) != nullptr ) {
+	if ( detail::ContainsSubstring( program, TEMP_NAME ) ) {
 		return REWRITE_UNSUPPORTED;
 	}
 

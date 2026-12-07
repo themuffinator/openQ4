@@ -583,12 +583,10 @@ void RB_BindVariableStageImage( const textureStage_t *texture, const float *shad
 				&& cinImage->GetOpts().textureType == TT_2D
 				&& cin.imageHeight != cin.imageWidth * 6;
 			if ( sameFrameResident ) {
-				// identical pixels already resident: rebind exactly the way
-				// UploadScratch's SubImageUpload would have (direct access with
-				// tmu-tracker update, no Bind() texture-type enable dance)
-				R_BindTextureForDirectAccess( GL_TEXTURE_2D, cinImage->GetDeviceHandle() );
+				cinImage->Bind();
 			} else {
 				globalImages->cinematicImage->UploadScratch( cin.image, cin.imageWidth, cin.imageHeight );
+				cinImage->Bind();
 				rb_lastCinematic = texture->cinematic;
 				rb_lastCinematicSerial = cin.frameSerial;
 				rb_lastCinematicStorageGeneration = cinImage->GetStorageGeneration();
@@ -615,10 +613,15 @@ void RB_BindStageTexture( const float *shaderRegisters, const textureStage_t *te
 
 	// texgens
 	if ( texture->texgen == TG_DIFFUSE_CUBE ) {
-		glTexCoordPointer( 3, GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( vertexCache.Position( surf->geo->ambientCache ), offsetof( idDrawVert, normal ) ) );
+		if ( surf != NULL && surf->geo != NULL && surf->geo->ambientCache != NULL ) {
+			const void *verts = vertexCache.Position( surf->geo->ambientCache );
+			glTexCoordPointer( 3, GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( verts, offsetof( idDrawVert, normal ) ) );
+		}
 	}
 	if ( texture->texgen == TG_SKYBOX_CUBE || texture->texgen == TG_WOBBLESKY_CUBE ) {
-		glTexCoordPointer( 3, GL_FLOAT, 0, vertexCache.Position( surf->dynamicTexCoords ) );
+		if ( surf != NULL && surf->dynamicTexCoords != NULL ) {
+			glTexCoordPointer( 3, GL_FLOAT, 0, vertexCache.Position( surf->dynamicTexCoords ) );
+		}
 	}
 	if ( texture->texgen == TG_REFLECT_CUBE ) {
 		glEnable( GL_TEXTURE_GEN_S );
@@ -628,7 +631,10 @@ void RB_BindStageTexture( const float *shaderRegisters, const textureStage_t *te
 		glTexGenf( GL_T, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP_EXT );
 		glTexGenf( GL_R, GL_TEXTURE_GEN_MODE, GL_REFLECTION_MAP_EXT );
 		glEnableClientState( GL_NORMAL_ARRAY );
-		glNormalPointer( GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( vertexCache.Position( surf->geo->ambientCache ), offsetof( idDrawVert, normal ) ) );
+		if ( surf != NULL && surf->geo != NULL && surf->geo->ambientCache != NULL ) {
+			const void *verts = vertexCache.Position( surf->geo->ambientCache );
+			glNormalPointer( GL_FLOAT, sizeof( idDrawVert ), RB_DrawVertAttributePointer( verts, offsetof( idDrawVert, normal ) ) );
+		}
 
 		glMatrixMode( GL_TEXTURE );
 		float	mat[16];

@@ -609,6 +609,9 @@ static const char *RB_Volumetric_GL_BackendDecline( const viewDef_t *view ) {
 		// Apple's GL 2.1 context and other GLSL 1.20 drivers.
 		return "glsl130-unavailable";
 	}
+	if ( !glConfig.backendCaps.hasFixedFunctionCompatibility ) {
+		return "core-profile-unsupported";
+	}
 	if ( glConfig.disableARB2Interactions
 			|| ( RendererDriverQuirks_LastReport().flags & RENDERER_DRIVER_QUIRK_DISABLE_ARB2_INTERACTIONS ) != 0 ) {
 		return "apple-gl21-corridor";
@@ -772,10 +775,12 @@ static int rbVolumetricRawDepthSamplerGen = -1;
 // known viewport, scissor and 3D render state.
 typedef struct rbVolumetricSavedState_s {
 	int		faceCulling;
+	bool	stencilWasEnabled;
 } rbVolumetricSavedState_t;
 
 static void RB_Volumetric_BeginPass( rbVolumetricSavedState_t &saved ) {
 	saved.faceCulling = backEnd.glState.faceCulling;
+	saved.stencilWasEnabled = glIsEnabled( GL_STENCIL_TEST ) != GL_FALSE;
 
 	glDisable( GL_VERTEX_PROGRAM_ARB );
 	glDisable( GL_FRAGMENT_PROGRAM_ARB );
@@ -811,7 +816,11 @@ static void RB_Volumetric_EndPass( const rbVolumetricView_t &state, const rbVolu
 		glDisable( GL_SCISSOR_TEST );
 	}
 	glEnable( GL_DEPTH_TEST );
-	glEnable( GL_STENCIL_TEST );
+	if ( saved.stencilWasEnabled ) {
+		glEnable( GL_STENCIL_TEST );
+	} else {
+		glDisable( GL_STENCIL_TEST );
+	}
 	// RB_Volumetric_BeginPass disabled face culling via GL_Cull( CT_TWO_SIDED ).
 	// Keep faceCulling at CT_TWO_SIDED (never -1) so GL_Cull re-enables
 	// GL_CULL_FACE when restoring CT_FRONT_SIDED or CT_BACK_SIDED.
@@ -842,9 +851,11 @@ static void RB_Volumetric_BindTexture( int unit, idImage *image ) {
 	}
 }
 
-static void RB_Volumetric_BindAndClear( rbVolumetricView_t &state, idRenderTexture *target, bool &cleared ) {
+static bool RB_Volumetric_BindAndClear( rbVolumetricView_t &state, idRenderTexture *target, bool &cleared ) {
+	if ( target == NULL || !target->MakeCurrent() ) {
+		return false;
+	}
 	backEnd.renderTexture = target;
-	target->MakeCurrent();
 	glViewport( 0, 0, state.targetWidth, state.targetHeight );
 	if ( !cleared ) {
 		glDisable( GL_SCISSOR_TEST );
@@ -853,6 +864,7 @@ static void RB_Volumetric_BindAndClear( rbVolumetricView_t &state, idRenderTextu
 		glEnable( GL_SCISSOR_TEST );
 		cleared = true;
 	}
+	return true;
 }
 
 // A view scissor rectangle in the scattering target.
@@ -1066,8 +1078,7 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 	float params0[4], params1Unused[4], params2[4];
 	R_Volumetric_PackViewParams( state.settings, params0, params1Unused );
 	bool drewAny = false;
-	if ( wantHaze ) {
-		RB_Volumetric_BindAndClear( state, rbVolumetricScatterTargets[state.slot], state.targetCleared );
+	if ( wantHaze && RB_Volumetric_BindAndClear( state, rbVolumetricScatterTargets[state.slot], state.targetCleared ) ) {
 		RB_Volumetric_TargetScissor( state, lightScissor[0], lightScissor[1], lightScissor[2], lightScissor[3] );
 		float hazeParams0[4];
 		memcpy( hazeParams0, params0, sizeof( hazeParams0 ) );
@@ -1093,7 +1104,9 @@ void RB_Volumetric_GL_InjectLight( const viewLight_t *vLight, const volumetricSh
 				continue;
 			}
 			if ( !boundFog ) {
-				RB_Volumetric_BindAndClear( state, rbVolumetricFogTargets[state.slot], state.fogTargetCleared );
+				if ( !RB_Volumetric_BindAndClear( state, rbVolumetricFogTargets[state.slot], state.fogTargetCleared ) ) {
+					break;
+				}
 				boundFog = true;
 			}
 			RB_Volumetric_TargetScissor( state, scissor[0], scissor[1], scissor[2], scissor[3] );
@@ -1220,7 +1233,9 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 				}
 				RB_Volumetric_BeginPass( saved );
 				passOpen = true;
-				RB_Volumetric_BindAndClear( state, rbVolumetricScatterTargets[state.slot], state.targetCleared );
+				if ( !RB_Volumetric_BindAndClear( state, rbVolumetricScatterTargets[state.slot], state.targetCleared ) ) {
+					break;
+				}
 				GL_State( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE | GLS_DEPTHMASK | GLS_DEPTHFUNC_ALWAYS );
 				glUseProgramObjectARB( program->program );
 				RB_Volumetric_UploadViewUniforms( state, program );
@@ -1272,7 +1287,10 @@ static void RB_Volumetric_GL_FlushDeferred( rbVolumetricView_t &state ) {
 						RB_Volumetric_BindTexture( 0, rbVolumetricDepthImages[state.slot] );
 						glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_NONE );
 					}
-					RB_Volumetric_BindAndClear( state, rbVolumetricFogTargets[state.slot], state.fogTargetCleared );
+					if ( !RB_Volumetric_BindAndClear( state, rbVolumetricFogTargets[state.slot], state.fogTargetCleared ) ) {
+						fogTargetFailed = true;
+						break;
+					}
 					boundFog = true;
 				}
 				RB_Volumetric_TargetScissor( state, scissor[0], scissor[1], scissor[2], scissor[3] );
@@ -1438,7 +1456,7 @@ void RB_Volumetric_GL_CompositeFog( void ) {
 
 void RB_Volumetric_GL_Shutdown( void ) {
 	for ( int i = 0; i < RB_VOL_PROGRAM_COUNT; i++ ) {
-		if ( rbVolumetricPrograms[i].generation == tr.glContextGeneration ) {
+		if ( glConfig.isInitialized && rbVolumetricPrograms[i].generation == tr.glContextGeneration ) {
 			RB_Volumetric_FreeProgram( rbVolumetricPrograms[i] );
 		} else {
 			memset( &rbVolumetricPrograms[i], 0, sizeof( rbVolumetricPrograms[i] ) );
@@ -1459,7 +1477,7 @@ void RB_Volumetric_GL_Shutdown( void ) {
 		rbVolumetricFogImages[i] = NULL;
 	}
 	if ( rbVolumetricRawDepthSampler != 0 ) {
-		if ( rbVolumetricRawDepthSamplerGen == tr.glContextGeneration && glDeleteSamplers != NULL ) {
+		if ( glConfig.isInitialized && rbVolumetricRawDepthSamplerGen == tr.glContextGeneration && glDeleteSamplers != NULL ) {
 			glDeleteSamplers( 1, &rbVolumetricRawDepthSampler );
 		}
 		rbVolumetricRawDepthSampler = 0;

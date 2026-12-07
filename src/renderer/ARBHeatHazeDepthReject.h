@@ -194,6 +194,101 @@ private:
 	bool overflowed = false;
 };
 
+inline bool ContainsSubstring( const char *haystack, const char *needle ) {
+	if ( haystack == nullptr || needle == nullptr || needle[0] == '\0' ) {
+		return false;
+	}
+	for ( const char *p = haystack; *p != '\0'; ++p ) {
+		if ( *p == needle[0] && StartsWith( p, needle ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+struct TempTable {
+	static constexpr int MAX_TEMPS = 64;
+	char names[MAX_TEMPS][64];
+	int count = 0;
+
+	bool Contains( const char *name ) const {
+		for ( int i = 0; i < count; ++i ) {
+			if ( Equals( names[i], name ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	void Add( const char *name ) {
+		if ( count >= MAX_TEMPS || !IsPlainIdentifier( name ) || Contains( name ) ) {
+			return;
+		}
+		const std::size_t len = std::strlen( name );
+		if ( len + 1 > sizeof( names[0] ) ) {
+			return;
+		}
+		std::memcpy( names[count], name, len + 1 );
+		++count;
+	}
+
+	void ParseTempDeclaration( const char *p, const char *end ) {
+		while ( p < end ) {
+			p = SkipBlank( p );
+			if ( p >= end ) {
+				break;
+			}
+			const char *start = p;
+			while ( p < end && IsIdentifierChar( *p ) ) {
+				++p;
+			}
+			const std::size_t len = static_cast<std::size_t>( p - start );
+			if ( len > 0 && len < sizeof( names[0] ) ) {
+				char ident[64];
+				std::memcpy( ident, start, len );
+				ident[len] = '\0';
+				Add( ident );
+			}
+			p = SkipBlank( p );
+			if ( p < end && *p == ',' ) {
+				++p;
+			} else {
+				break;
+			}
+		}
+	}
+
+	void ParseAliasDeclaration( const char *p, const char *end ) {
+		p = SkipBlank( p );
+		const char *lhsStart = p;
+		while ( p < end && IsIdentifierChar( *p ) ) {
+			++p;
+		}
+		const std::size_t lhsLen = static_cast<std::size_t>( p - lhsStart );
+		p = SkipBlank( p );
+		if ( p >= end || *p != '=' ) {
+			return;
+		}
+		p = SkipBlank( p + 1 );
+		const char *rhsStart = p;
+		while ( p < end && IsIdentifierChar( *p ) ) {
+			++p;
+		}
+		const std::size_t rhsLen = static_cast<std::size_t>( p - rhsStart );
+		if ( lhsLen == 0 || lhsLen >= 64 || rhsLen == 0 || rhsLen >= 64 ) {
+			return;
+		}
+		char lhs[64], rhs[64];
+		std::memcpy( lhs, lhsStart, lhsLen );
+		lhs[lhsLen] = '\0';
+		std::memcpy( rhs, rhsStart, rhsLen );
+		rhs[rhsLen] = '\0';
+		if ( Contains( rhs ) ) {
+			Add( lhs );
+		}
+	}
+};
+
 // The statements inserted ahead of the final screen read of coordinate c.
 inline void AppendRejectBlock( Writer &writer, const char *c ) {
 	writer.Append( "TEMP oq4HazeScreen, oq4HazeBase, oq4HazeDepth;\n" );
@@ -255,11 +350,12 @@ inline rewriteResult_t RewriteWithDepthReject( const char *program, char *out, s
 	if ( program == nullptr || !detail::StartsWith( program, "!!ARBfp" ) ) {
 		return REWRITE_UNSUPPORTED;
 	}
-	if ( std::strstr( program, NAME_PREFIX ) != nullptr ) {
+	if ( detail::ContainsSubstring( program, NAME_PREFIX ) ) {
 		return REWRITE_UNSUPPORTED;
 	}
 
-	// find the last screen read
+	// find the last screen read whose coordinate is a writable TEMP
+	detail::TempTable temps;
 	const char *readStart = nullptr;
 	char coordinate[64] = { 0 };
 	for ( const char *p = program, *end = detail::StatementEnd( p ); end != nullptr;
@@ -276,6 +372,14 @@ inline rewriteResult_t RewriteWithDepthReject( const char *program, char *out, s
 		while ( detail::IsIdentifierChar( *opcodeEnd ) ) {
 			++opcodeEnd;
 		}
+		if ( opcodeEnd - opcode == 4 && detail::StartsWith( opcode, "TEMP" ) ) {
+			temps.ParseTempDeclaration( opcodeEnd, end );
+			continue;
+		}
+		if ( opcodeEnd - opcode == 5 && detail::StartsWith( opcode, "ALIAS" ) ) {
+			temps.ParseAliasDeclaration( opcodeEnd, end );
+			continue;
+		}
 		if ( opcodeEnd - opcode != 3 || !detail::StartsWith( opcode, "TEX" ) ) {
 			continue;
 		}
@@ -284,7 +388,8 @@ inline rewriteResult_t RewriteWithDepthReject( const char *program, char *out, s
 			|| !detail::StartsWith( operands[0], "result.color" )
 			|| !detail::Equals( operands[2], "texture[0]" )
 			|| !detail::Equals( operands[3], "2D" )
-			|| !detail::IsPlainIdentifier( operands[1] ) ) {
+			|| !detail::IsPlainIdentifier( operands[1] )
+			|| !temps.Contains( operands[1] ) ) {
 			continue;
 		}
 		readStart = opcode;

@@ -647,6 +647,9 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 	}
 
 	const float *regs = surf->shaderRegisters;
+	if ( regs == NULL ) {
+		return;
+	}
 	const int stageCount = shader->GetNumStages();
 
 	// a material with every stage conditioned off contributes no depth
@@ -681,6 +684,9 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 		glEnable( GL_POLYGON_OFFSET_FILL );
 		glPolygonOffset( r_offsetFactor.GetFloat(),
 				r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
+	}
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 0.5f );
 	}
 
 	// r_glesD3DepthFillColor 0 masks the depth pass's colour write. The pass
@@ -778,6 +784,9 @@ static void RB_GLESD3_T_FillDepthBuffer( const drawSurf_t *surf, glesProgram_t *
 		R_GLESD3_DrawElements( tri );
 	}
 
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 1.0f );
+	}
 	if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
 		glDisable( GL_POLYGON_OFFSET_FILL );
 	}
@@ -1106,6 +1115,9 @@ static bool GLESD3_DrawMonochromeStage( const drawSurf_t *surf, const shaderStag
 		const float mvp[16] ) {
 	const newShaderStage_t *newStage = pStage->newStage;
 	const float *regs = surf->shaderRegisters;
+	if ( regs == NULL ) {
+		return false;
+	}
 	if ( newStage->numFragmentProgramImages < 1
 			|| newStage->fragmentProgramImages[ 0 ] == NULL ) {
 		return false;
@@ -1150,6 +1162,9 @@ static bool GLESD3_DrawHeatHazeStage( const drawSurf_t *surf, const shaderStage_
 	const srfTriangles_t *tri = surf->geo;
 	const newShaderStage_t *newStage = pStage->newStage;
 	const float *regs = surf->shaderRegisters;
+	if ( regs == NULL ) {
+		return false;
+	}
 
 	const bool masked = ( family != GLESD3_MATPROG_HEATHAZE );
 	const int numTextures = masked ? 3 : 2;
@@ -1363,6 +1378,9 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 	}
 
 	const float *regs = surf->shaderRegisters;
+	if ( regs == NULL ) {
+		return;
+	}
 
 	if ( !R_GLESD3_BindDrawVertAttributes( tri ) ) {
 		GLESD3_RecordSkip( GLESD3_SKIP_NO_GEOMETRY, shader );
@@ -1375,6 +1393,9 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		glEnable( GL_POLYGON_OFFSET_FILL );
 		glPolygonOffset( r_offsetFactor.GetFloat(),
 				r_offsetUnits.GetFloat() * shader->GetPolygonOffset() );
+	}
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 0.5f );
 	}
 
 	// Uniforms are per-program; upload uMVP lazily on first stage use so surfaces
@@ -1656,6 +1677,9 @@ static void RB_GLESD3_T_RenderShaderPasses( const drawSurf_t *surf ) {
 		}
 	}
 
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 1.0f );
+	}
 	if ( shader->TestMaterialFlag( MF_POLYGONOFFSET ) ) {
 		glDisable( GL_POLYGON_OFFSET_FILL );
 	}
@@ -1733,6 +1757,8 @@ int RB_GLESD3_DrawShaderPasses( drawSurf_t **drawSurfs, int numDrawSurfs,
 	}
 
 	GL_Cull( CT_FRONT_SIDED );
+	backEnd.currentSpace = NULL;
+	RB_SetSurfaceWinding( NULL );
 	return i;
 }
 

@@ -2,9 +2,12 @@
 #include "ARBTranslator.h"
 
 #include <cctype>
+#include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <map>
 #include <set>
 #include <utility>
@@ -109,11 +112,12 @@ bool Tokenize(const std::string &text, size_t begin, std::vector<Token> &tokens,
 // ---------------------------------------------------------------------------
 
 std::string Float(double value) {
+    if (std::isnan(value)) { return "0.0"; }
+    if (std::isinf(value)) { return value < 0.0 ? "-1e38" : "1e38"; }
     char buffer[64];
     std::snprintf(buffer, sizeof(buffer), "%.9g", value);
     std::string text = buffer;
-    if (text.find_first_of(".eEn") == std::string::npos) { text += ".0"; }
-    if (text == "inf" || text == "-inf" || text.find("nan") != std::string::npos) { return value < 0 ? "-1e38" : "1e38"; }
+    if (text.find_first_of(".eE") == std::string::npos) { text += ".0"; }
     return text;
 }
 
@@ -235,7 +239,14 @@ struct Translator {
         if (token == nullptr || token->kind != TokenKind::Number || token->text.find_first_of(".eE") != std::string::npos) {
             return Fail("expected an integer");
         }
-        out = std::atoi(token->text.c_str());
+        errno = 0;
+        char *endPtr = nullptr;
+        const long long parsed = std::strtoll(token->text.c_str(), &endPtr, 10);
+        if (errno != 0 || endPtr == token->text.c_str() || *endPtr != '\0'
+                || parsed < 0 || parsed > (std::numeric_limits<int>::max)()) {
+            return Fail("integer literal '" + token->text + "' is out of range");
+        }
+        out = static_cast<int>(parsed);
         ++pos;
         return true;
     }
@@ -387,7 +398,7 @@ struct Translator {
             if (!env && space != "local") { return Fail("unknown program parameter space '" + space + "'"); }
             int first = 0, last = 0;
             if (!IndexRange(first, last, allowMultiple)) { return false; }
-            if (last - first + 1 > MaxArrayElements) { return Fail("parameter range is too large"); }
+            if (static_cast<long long>(last) - static_cast<long long>(first) + 1 > MaxArrayElements) { return Fail("parameter range is too large"); }
             const ARBParameterSpace kind = vertex()
                 ? (env ? ARBParameterSpace::VertexEnv : ARBParameterSpace::VertexLocal)
                 : (env ? ARBParameterSpace::FragmentEnv : ARBParameterSpace::FragmentLocal);
@@ -547,7 +558,11 @@ struct Translator {
     static std::string Local(const std::string &symbolName) {
         std::string result = "u_";
         for (char c : symbolName) {
-            if (c == '$') { result += "_S"; continue; }
+            if (c == '$') {
+                if (result.back() == '_') { result += 'U'; }
+                result += "_S";
+                continue;
+            }
             if (c == '_' && result.back() == '_') { result += 'U'; }
             result += c;
         }
@@ -704,17 +719,20 @@ struct Translator {
         std::string component;
         if (!ExpectIdentifier(component)) { return false; }
         if (component != "x") { return Fail("ADDRESS registers only have an x component"); }
-        int offset = 0;
+        long long signedOffset = 0;
         if (Accept("+")) {
-            if (!ExpectInteger(offset)) { return false; }
+            int rawOffset = 0;
+            if (!ExpectInteger(rawOffset)) { return false; }
+            signedOffset = rawOffset;
         } else if (Accept("-")) {
-            if (!ExpectInteger(offset)) { return false; }
-            offset = -offset;
+            int rawOffset = 0;
+            if (!ExpectInteger(rawOffset)) { return false; }
+            signedOffset = -static_cast<long long>(rawOffset);
         }
         if (!Expect("]")) { return false; }
         // Out-of-range relative reads are undefined in ARB; clamp so the GLSL
         // never indexes outside the array.
-        out = symbol.glsl + "[int(clamp(float(" + found->second.glsl + " + (" + std::to_string(offset) + ")), 0.0, " +
+        out = symbol.glsl + "[int(clamp(float(" + found->second.glsl + " + (" + std::to_string(signedOffset) + ")), 0.0, " +
             std::to_string(symbol.size - 1) + ".0))]";
         return true;
     }
@@ -965,7 +983,7 @@ struct Translator {
                 value = cube ? "textureCube(" + sampler + ", (" + c + ").xyz, (" + c + ").w)"
                              : "texture2D(" + sampler + ", (" + c + ").xy, (" + c + ").w)";
             } else {
-                value = cube ? "textureCube(" + sampler + ", (" + c + ").xyz / (" + c + ").w)"
+                value = cube ? "textureCube(" + sampler + ", (" + c + ").xyz / (abs((" + c + ").w) > 1e-30 ? (" + c + ").w : 1.0))"
                              : "texture2DProj(" + sampler + ", " + c + ")";
             }
             Assign(destination, value, saturate);
@@ -1057,7 +1075,7 @@ struct Translator {
                       "    return vec4(a.x < 0.0 ? b.x : c.x, a.y < 0.0 ? b.y : c.y, a.z < 0.0 ? b.z : c.z, a.w < 0.0 ? b.w : c.w);\n}\n";
         }
         if (helpers.count("pow")) {
-            result += "float arbPow(float a, float b) { return b == 0.0 ? 1.0 : pow(abs(a), b); }\n";
+            result += "float arbPow(float a, float b) { float m = abs(a); return b == 0.0 ? 1.0 : (m > 0.0 ? pow(m, b) : 0.0); }\n";
         }
         if (helpers.count("lit")) {
             result += "vec4 arbLit(vec4 s) {\n"
@@ -1071,7 +1089,7 @@ struct Translator {
         }
         if (helpers.count("log")) {
             result += "vec4 arbLog(float s) {\n"
-                      "    float a = abs(s);\n"
+                      "    float a = max(abs(s), 1e-30);\n"
                       "    float e = floor(log2(a));\n"
                       "    return vec4(e, a / exp2(e), log2(a), 1.0);\n}\n";
         }

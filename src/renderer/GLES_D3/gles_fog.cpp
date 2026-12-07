@@ -176,7 +176,7 @@ static void GLESD3_T_BasicFog( const drawSurf_t *surf ) {
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 
 		float mvp[ 16 ];
-		myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+		RB_GLESD3_BuildSurfMVP( backEnd.viewDef, surf, mvp );
 		glUniformMatrix4fv( gles_fogProgram->uMVP, 1, GL_FALSE, mvp );
 
 		idPlane local;
@@ -194,7 +194,13 @@ static void GLESD3_T_BasicFog( const drawSurf_t *surf ) {
 		glUniform4fv( gles_fogProgram->uFogEnterS, 1, local.ToFloatPtr() );
 	}
 
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 0.5f );
+	}
 	GLESD3_DrawFogElements( tri, indexCache );
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 1.0f );
+	}
 	gles_fogDraws++;
 }
 
@@ -354,7 +360,7 @@ static void GLESD3_T_BlendLight( const drawSurf_t *surf ) {
 		RB_SetSurfaceWinding( backEnd.currentSpace );
 
 		float mvp[ 16 ];
-		myGlMultMatrix( surf->space->modelViewMatrix, backEnd.viewDef->projectionMatrix, mvp );
+		RB_GLESD3_BuildSurfMVP( backEnd.viewDef, surf, mvp );
 		glUniformMatrix4fv( gles_blendProgram->uMVP, 1, GL_FALSE, mvp );
 
 		idPlane lightProject[ 4 ];
@@ -372,7 +378,13 @@ static void GLESD3_T_BlendLight( const drawSurf_t *surf ) {
 		glUniform4fv( gles_blendProgram->uLightFalloffS, 1, lightProject[3].ToFloatPtr() );
 	}
 
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 0.5f );
+	}
 	GLESD3_DrawFogElements( tri, indexCache );
+	if ( surf->space->weaponDepthHack ) {
+		glDepthRange( 0.0f, 1.0f );
+	}
 	gles_blendDraws++;
 }
 

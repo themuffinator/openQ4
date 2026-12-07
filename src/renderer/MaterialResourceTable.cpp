@@ -9,8 +9,14 @@
 // entries store record index + 1 with 0 meaning empty so a memset clears it
 const int MATERIAL_RESOURCE_TABLE_HASH_SIZE = MATERIAL_RESOURCE_TABLE_MAX_RECORDS * 2;
 
+typedef struct materialClassicEligibilityCache_s {
+	unsigned char	flags;			// bit 0: diffuseCached, bit 1: diffuseVal, bit 2: fixedCached, bit 3: fixedVal, bit 4: overlayCached
+	short			overlayCount;
+} materialClassicEligibilityCache_t;
+
 typedef struct materialResourceTableState_s {
 	materialResourceTableRecord_t	records[MATERIAL_RESOURCE_TABLE_MAX_RECORDS];
+	materialClassicEligibilityCache_t classicCache[MATERIAL_RESOURCE_TABLE_MAX_RECORDS];
 	rendererMaterialPass_t			guiPasses[MATERIAL_RESOURCE_TABLE_MAX_GUI_PASSES];
 	int								guiPassCount;
 	rendererMaterialPass_t			worldPasses[MATERIAL_RESOURCE_TABLE_MAX_WORLD_PASSES];
@@ -1738,12 +1744,14 @@ static void R_MaterialResourceTable_ScanMaterialStages( materialResourceTableRec
 			record.blendStageCount++;
 		}
 		if ( stage->hasAlphaTest ) {
+			if ( !record.alphaTest ) {
+				record.alphaTestMode = stage->alphaTestMode;
+				record.alphaTestRegister = stage->alphaTestRegister;
+				record.shadowAlphaTestMode = stage->alphaTestMode;
+				record.shadowAlphaTestRegister = stage->alphaTestRegister;
+			}
 			record.alphaTest = true;
-			record.alphaTestMode = stage->alphaTestMode;
-			record.alphaTestRegister = stage->alphaTestRegister;
 			record.shadowAlphaTest = true;
-			record.shadowAlphaTestMode = stage->alphaTestMode;
-			record.shadowAlphaTestRegister = stage->alphaTestRegister;
 			record.shadowUsesTextureMatrix |= stage->texture.hasMatrix;
 			record.shadowUsesVertexColor |= stage->vertexColor != SVC_IGNORE;
 		}
@@ -2182,7 +2190,10 @@ static bool R_MaterialResourceTable_AddRecordFromSource(
 	R_MaterialResourceTable_CountFallbacks( record );
 	R_MaterialResourceTable_CountPBR( record );
 
-	R_MaterialResourceTable_HashInsert( record.material, rg_materialResourceTable.stats.records );
+	const int insertedIndex = rg_materialResourceTable.stats.records;
+	rg_materialResourceTable.classicCache[insertedIndex].flags = 0;
+	rg_materialResourceTable.classicCache[insertedIndex].overlayCount = -1;
+	R_MaterialResourceTable_HashInsert( record.material, insertedIndex );
 	rg_materialResourceTable.stats.records++;
 	return true;
 }
@@ -2240,14 +2251,17 @@ void R_MaterialResourceTable_Shutdown( void ) {
 void R_MaterialResourceTable_PrepareFrame( const idScenePacketFrame &packetFrame ) {
 	idGLDebugScope scope( "MaterialResourceTable::PrepareFrame" );
 	R_MaterialResourceTable_ResetFrameStats();
-	rg_materialResourceTable.stats.prepared = true;
-	const int materialRecordCount = packetFrame.NumMaterialRecords();
+	const int rawMaterialRecordCount = packetFrame.NumMaterialRecords();
+	const int materialRecordCount = Min( rawMaterialRecordCount, SCENE_PACKET_MAX_MATERIAL_RECORDS );
 	const int drawPacketCount = packetFrame.NumDrawPackets();
 	bool guiDomainReferenced[SCENE_PACKET_MAX_MATERIAL_RECORDS];
 	bool worldDomainReferenced[SCENE_PACKET_MAX_MATERIAL_RECORDS];
 	memset( guiDomainReferenced, 0, sizeof( guiDomainReferenced ) );
 	memset( worldDomainReferenced, 0, sizeof( worldDomainReferenced ) );
-	rg_materialResourceTable.stats.sourceMaterialRecords = materialRecordCount;
+	rg_materialResourceTable.stats.sourceMaterialRecords = rawMaterialRecordCount;
+	if ( rawMaterialRecordCount > SCENE_PACKET_MAX_MATERIAL_RECORDS ) {
+		rg_materialResourceTable.stats.overflow = true;
+	}
 	for ( int i = 0; i < drawPacketCount; ++i ) {
 		const drawPacket_t &drawPacket = packetFrame.DrawPacket( i );
 		if ( drawPacket.materialRecordIndex >= 0 ) {
@@ -2268,6 +2282,7 @@ void R_MaterialResourceTable_PrepareFrame( const idScenePacketFrame &packetFrame
 	if ( !rg_materialResourceTable.stats.available ) {
 		return;
 	}
+	rg_materialResourceTable.stats.prepared = true;
 	for ( int i = 0; i < materialRecordCount; ++i ) {
 		R_MaterialResourceTable_AddRecordFromSource(
 			packetFrame.MaterialRecord( i ), i, true, guiDomainReferenced[i],
@@ -2530,6 +2545,41 @@ bool R_MaterialResourceTable_ClassicModernPathEligible( const materialResourceTa
 	return !record.hasPBR;
 }
 
+static materialClassicEligibilityCache_t *R_MaterialResourceTable_ClassicCacheForRecord( const materialResourceTableRecord_t &record ) {
+	if ( record.tableGeneration != 0
+			&& record.tableGeneration == rg_materialResourceTable.tableGeneration
+			&& record.tableIndex >= 0
+			&& record.tableIndex < rg_materialResourceTable.stats.records
+			&& &rg_materialResourceTable.records[record.tableIndex] == &record ) {
+		return &rg_materialResourceTable.classicCache[record.tableIndex];
+	}
+	return NULL;
+}
+
+static bool R_MaterialResourceTable_CachedClassicDiffuseMaterialEligible( const materialResourceTableRecord_t &record ) {
+	materialClassicEligibilityCache_t *cache = R_MaterialResourceTable_ClassicCacheForRecord( record );
+	if ( cache != NULL && ( cache->flags & 0x01u ) != 0 ) {
+		return ( cache->flags & 0x02u ) != 0;
+	}
+	const bool eligible = R_MaterialResourceTable_ClassicDiffuseMaterialEligible( record.material );
+	if ( cache != NULL ) {
+		cache->flags = static_cast<unsigned char>( ( cache->flags | 0x01u ) | ( eligible ? 0x02u : 0u ) );
+	}
+	return eligible;
+}
+
+static bool R_MaterialResourceTable_CachedClassicFixedMaterialEligible( const materialResourceTableRecord_t &record ) {
+	materialClassicEligibilityCache_t *cache = R_MaterialResourceTable_ClassicCacheForRecord( record );
+	if ( cache != NULL && ( cache->flags & 0x04u ) != 0 ) {
+		return ( cache->flags & 0x08u ) != 0;
+	}
+	const bool eligible = R_MaterialResourceTable_ClassicFixedMaterialEligible( record.material );
+	if ( cache != NULL ) {
+		cache->flags = static_cast<unsigned char>( ( cache->flags | 0x04u ) | ( eligible ? 0x08u : 0u ) );
+	}
+	return eligible;
+}
+
 bool R_MaterialResourceTable_ClassicDiffusePathEligible( const materialResourceTableRecord_t &record ) {
 	// REN-02: an alpha-tested diffuse stage is the classic cutout. The modern
 	// forward alpha-test shader discards the same texels the ARB2 depth prepass
@@ -2547,7 +2597,7 @@ bool R_MaterialResourceTable_ClassicDiffusePathEligible( const materialResourceT
 			|| record.hasMaterialPolygonOffset || record.hasPrivatePolygonOffset ) {
 		return false;
 	}
-	return R_MaterialResourceTable_ClassicDiffuseMaterialEligible( record.material );
+	return R_MaterialResourceTable_CachedClassicDiffuseMaterialEligible( record );
 }
 
 bool R_MaterialResourceTable_ClassicFixedPathEligible( const materialResourceTableRecord_t &record ) {
@@ -2566,7 +2616,7 @@ bool R_MaterialResourceTable_ClassicFixedPathEligible( const materialResourceTab
 			|| record.hasMaterialPolygonOffset || record.hasPrivatePolygonOffset ) {
 		return false;
 	}
-	return R_MaterialResourceTable_ClassicFixedMaterialEligible( record.material );
+	return R_MaterialResourceTable_CachedClassicFixedMaterialEligible( record );
 }
 
 static const char *R_MaterialResourceTable_ClassicCorridorCheck( const materialResourceTableRecord_t &record, const bool explain );
@@ -2586,7 +2636,21 @@ static const char *R_MaterialResourceTable_ClassicCorridorCheck( const materialR
 	// REN-02: a glow stage's own colour is the stage-colour fallback; ARB2
 	// draws it over the composed frame (MODERN_CLASSIC_SHAPE_OVERLAYS).
 	const char *overlayRefusal = NULL;
-	const int overlayCount = R_MaterialResourceTable_ClassicOverlayStageCount( record.material, &overlayRefusal );
+	int overlayCount = -1;
+	if ( !explain ) {
+		materialClassicEligibilityCache_t *cache = R_MaterialResourceTable_ClassicCacheForRecord( record );
+		if ( cache != NULL && ( cache->flags & 0x10u ) != 0 ) {
+			overlayCount = cache->overlayCount;
+		} else {
+			overlayCount = R_MaterialResourceTable_ClassicOverlayStageCount( record.material, NULL );
+			if ( cache != NULL ) {
+				cache->overlayCount = static_cast<short>( idMath::ClampInt( -1, 32767, overlayCount ) );
+				cache->flags |= 0x10u;
+			}
+		}
+	} else {
+		overlayCount = R_MaterialResourceTable_ClassicOverlayStageCount( record.material, &overlayRefusal );
+	}
 	const bool overlaysAllowed = ( r_rendererModernClassicShapes.GetInteger() & MODERN_CLASSIC_SHAPE_OVERLAYS ) != 0;
 	const bool overlays = overlaysAllowed && overlayCount > 0;
 	if ( !overlaysAllowed && overlayCount > 0 ) { overlayRefusal = "rollback-overlays"; }
@@ -2644,7 +2708,7 @@ static const char *R_MaterialResourceTable_ClassicCorridorCheck( const materialR
 	if ( record.hasCustomProgram || record.hasCustomGLSL ) { return "program"; }
 	if ( record.hasMaterialPolygonOffset || ( record.hasPrivatePolygonOffset && !overlays ) ) { return "polygon-offset"; }
 	// The overlay count has already checked the lit stages against the fixed class.
-	if ( overlays || R_MaterialResourceTable_ClassicFixedMaterialEligible( record.material ) ) { return NULL; }
+	if ( overlays || R_MaterialResourceTable_CachedClassicFixedMaterialEligible( record ) ) { return NULL; }
 	if ( !explain ) { return "refused"; }
 	idStr::snPrintf( refusal, sizeof( refusal ), "stages/%s", overlayRefusal != NULL ? overlayRefusal : "fixed-class" );
 	return refusal;
@@ -2768,11 +2832,14 @@ bool R_MaterialResourceTable_ClassicConditionalCutoutInactive( const idMaterial 
 	// them, so the modern depth and forward passes treat it as opaque too.
 	if ( material == NULL || regs == NULL || material->Coverage() != MC_PERFORATED
 			|| ( r_rendererModernClassicShapes.GetInteger() & MODERN_CLASSIC_SHAPE_OVERLAYS ) == 0 ) { return false; }
+	const int numRegisters = material->GetNumRegisters();
 	bool conditional = false;
 	for ( int i = 0; i < material->GetNumStages(); ++i ) {
 		const shaderStage_t *stage = material->GetStage( i );
 		if ( stage == NULL || !stage->hasAlphaTest ) { continue; }
-		if ( stage->lighting != SL_AMBIENT || regs[ stage->conditionRegister ] != 0.0f ) { return false; }
+		if ( stage->lighting != SL_AMBIENT
+				|| stage->conditionRegister < 0 || stage->conditionRegister >= numRegisters
+				|| regs[ stage->conditionRegister ] != 0.0f ) { return false; }
 		conditional = true;
 	}
 	return conditional && R_MaterialResourceTable_ClassicOverlayStageCount( material ) > 0;
@@ -2782,10 +2849,13 @@ bool R_MaterialResourceTable_ClassicOverlayFrameReady( const idMaterial *materia
 	if ( material == NULL || regs == NULL ) { return false; }
 	// A stage expression can switch the alpha writer off while its reader
 	// stays on; ARB2 would then read the frame's alpha, which differs here.
+	const int numRegisters = material->GetNumRegisters();
 	bool alphaWritten = false;
 	for ( int i = 0; i < material->GetNumStages(); ++i ) {
 		const shaderStage_t *stage = material->GetStage( i );
-		if ( stage == NULL || stage->lighting != SL_AMBIENT || regs[ stage->conditionRegister ] == 0.0f ) { continue; }
+		if ( stage == NULL || stage->lighting != SL_AMBIENT ) { continue; }
+		if ( stage->conditionRegister < 0 || stage->conditionRegister >= numRegisters ) { return false; }
+		if ( regs[ stage->conditionRegister ] == 0.0f ) { continue; }
 		classicOverlayStageKind_t kind;
 		if ( R_MaterialResourceTable_ClassicOverlayStageRefusal( stage, kind ) != NULL ) { return false; }
 		if ( kind == CLASSIC_OVERLAY_STAGE_DST_ALPHA_COLOR && !alphaWritten ) { return false; }

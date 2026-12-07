@@ -472,6 +472,7 @@ void RB_SetDefaultGLState( void ) {
 	//
 	memset( &backEnd.glState, 0, sizeof( backEnd.glState ) );
 	backEnd.glState.forceGlState = true;
+	backEnd.glState.faceCulling = -1;
 	idVertexCache::InvalidateBufferBindings();
 
 	glColorMask( 1, 1, 1, 1 );
@@ -710,18 +711,19 @@ void GL_Cull( int cullType ) {
 	if ( cullType == CT_TWO_SIDED ) {
 		glDisable( GL_CULL_FACE );
 	} else  {
-		if ( backEnd.glState.faceCulling == CT_TWO_SIDED ) {
+		if ( backEnd.glState.faceCulling == CT_TWO_SIDED || backEnd.glState.faceCulling < 0 ) {
 			glEnable( GL_CULL_FACE );
 		}
 
+		const bool isMirror = ( backEnd.viewDef != NULL && backEnd.viewDef->isMirror );
 		if ( cullType == CT_BACK_SIDED ) {
-			if ( backEnd.viewDef->isMirror ) {
+			if ( isMirror ) {
 				glCullFace( GL_FRONT );
 			} else {
 				glCullFace( GL_BACK );
 			}
 		} else {
-			if ( backEnd.viewDef->isMirror ) {
+			if ( isMirror ) {
 				glCullFace( GL_BACK );
 			} else {
 				glCullFace( GL_FRONT );
@@ -1346,7 +1348,7 @@ static void RB_ResolveMSAA(const void* data) {
 	}
 
 	// Resolve all of the render targets.
-	const int colorImageCount = cmd->msaaRenderTexture->GetNumColorImages();
+	const int colorImageCount = Min( cmd->msaaRenderTexture->GetNumColorImages(), cmd->destRenderTexture->GetNumColorImages() );
 	for (int i = 0; i < colorImageCount; i++)
 	{
 		glReadBuffer(GL_COLOR_ATTACHMENT0 + i);
@@ -1449,18 +1451,23 @@ static void RB_ClearRenderTarget(const void* data) {
 		glDepthMask( GL_TRUE );
 	}
 
-	if (cmd->clearDepth) {
-		glStencilMask(0xff);
+	GLbitfield clearMask = 0;
+	if ( cmd->clearDepth ) {
+		glStencilMask( 0xff );
 		// some cards may have 7 bit stencil buffers, so don't assume this
 		// should be 128
 		glClearStencil( R_SafeStencilClearValue() );
-		glClearDepth(cmd->clearDepthValue);
-		glClear(GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+		glClearDepth( cmd->clearDepthValue );
+		clearMask |= GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
 	}
 
-	if (cmd->clearColor) {
-		glClearColor(cmd->clearColorValue[0], cmd->clearColorValue[1], cmd->clearColorValue[2], cmd->clearColorValue[3]);
-		glClear(GL_COLOR_BUFFER_BIT);
+	if ( cmd->clearColor ) {
+		glClearColor( cmd->clearColorValue[0], cmd->clearColorValue[1], cmd->clearColorValue[2], cmd->clearColorValue[3] );
+		clearMask |= GL_COLOR_BUFFER_BIT;
+	}
+
+	if ( clearMask != 0 ) {
+		glClear( clearMask );
 	}
 
 	glClearDepth(1.0f);
