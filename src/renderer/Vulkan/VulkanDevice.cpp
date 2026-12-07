@@ -2755,6 +2755,37 @@ bool VK_Device_Init( const renderWindowServices_s *windowServices, uint32_t firs
 	}
 	common->Printf( "Vulkan: clip-space depth %s\n", depthClipControl
 			? "[-1, 1] (VK_EXT_depth_clip_control)" : "[0, 1] (remapped projections)" );
+
+	// Every pipeline takes depth test enable, depth write enable, compare op,
+	// cull mode, front face and stencil op as core 1.3 dynamic state, which
+	// needs no feature. RADV still compiles a fragment shader that writes
+	// gl_FragDepth under a dynamic depth test with a separate epilog (the
+	// portal-sky mask and both shadow casters), but it creates the device's
+	// epilog cache only when extendedDynamicState (or graphics pipeline
+	// libraries, shader objects, some EDS3 features) is enabled. Without it
+	// the first such draw dereferences a NULL cache (Mesa 26.3.1, #267).
+	// Enabling the feature changes nothing else: the same core entry points
+	// are called either way.
+	VkPhysicalDeviceExtendedDynamicStateFeaturesEXT extendedDynamicStateFeatures;
+	memset( &extendedDynamicStateFeatures, 0, sizeof( extendedDynamicStateFeatures ) );
+	extendedDynamicStateFeatures.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTENDED_DYNAMIC_STATE_FEATURES_EXT;
+	bool extendedDynamicState = false;
+	if ( selected.hasExtendedDynamicState ) {
+		VkPhysicalDeviceFeatures2 extendedDynamicStateQuery;
+		memset( &extendedDynamicStateQuery, 0, sizeof( extendedDynamicStateQuery ) );
+		extendedDynamicStateQuery.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+		extendedDynamicStateQuery.pNext = &extendedDynamicStateFeatures;
+		vkGetPhysicalDeviceFeatures2( vkCtx.physicalDevice, &extendedDynamicStateQuery );
+		extendedDynamicStateFeatures.pNext = NULL;
+		extendedDynamicState = extendedDynamicStateFeatures.extendedDynamicState == VK_TRUE;
+	}
+	if ( extendedDynamicState ) {
+		deviceExtensions[ deviceExtensionCount++ ] = VK_EXT_EXTENDED_DYNAMIC_STATE_EXTENSION_NAME;
+		extendedDynamicStateFeatures.pNext = features2.pNext;
+		features2.pNext = &extendedDynamicStateFeatures;
+	}
+	common->Printf( "Vulkan: extended dynamic state feature %s\n", extendedDynamicState
+			? "enabled (VK_EXT_extended_dynamic_state)" : "unavailable (core 1.3 dynamic state only)" );
 	vkCtx.depthBoundsSupported = supported.depthBounds == VK_TRUE;
 	vkCtx.textureCompressionBCSupported = supported.textureCompressionBC == VK_TRUE;
 	vkCtx.wideLinesSupported = supported.wideLines == VK_TRUE;

@@ -38,6 +38,10 @@ struct vkDeviceSelection_t {
 	bool hasSampleLocations;
 	// VK_EXT_depth_clip_control (r_vkDepthClipControl)
 	bool hasDepthClipControl;
+	// VK_EXT_extended_dynamic_state: its dynamic states are core 1.3, but the
+	// feature is enabled too, because RADV sets up its fragment-epilog cache
+	// only when it is (#267)
+	bool hasExtendedDynamicState;
 	// VK_KHR_present_id and VK_KHR_present_wait (r_vkPresentTiming)
 	bool hasPresentId;
 	bool hasPresentWait;

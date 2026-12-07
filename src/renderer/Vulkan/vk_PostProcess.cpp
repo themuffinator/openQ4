@@ -1759,8 +1759,8 @@ static bool VK_Post_EnsureEarlyWorldTarget( int width, int height ) {
 
 // Depth 1 where the captured world depth or a neighbour is far, else 0.
 // Depth-only: every colour channel is masked and the shader writes none.
-// The earlier ZERO, ONE blend kept a colour output beside the depth export,
-// and RADV crashed building that fragment epilog (#267).
+// The gl_FragDepth write needs RADV's epilog cache, which exists only with
+// extendedDynamicState enabled (VK_Device_Init, #267).
 static bool VK_Post_DrawSkyMask( const viewDef_t *portal, idImage *worldDepth ) {
 	const VkShaderModule fragModule = VK_Post_SceneModule( VK_POST_MODULE_SKY_MASK );
 	VkCommandBuffer cmd = VK_Exec_ActiveCmd();

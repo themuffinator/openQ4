@@ -1887,10 +1887,13 @@ copy path, so there is no multisampled resolve.
 world depth, or any of its eight neighbours, is still far, and 0 elsewhere.
 The neighbours cover multisampled silhouette pixels. Every depth-tested pass
 of the backdrop rejects the 0 pixels before shading. The pass is depth-only:
-the shader writes no colour and its pipeline masks every channel. Until
-7 December it wrote a dummy colour under a `ZERO, ONE` blend, and RADV
-(Mesa 26.3, RX 6500M) crashed building the fragment epilog for that depth
-export beside a written colour target (#267). This is exact because
+the shader writes no colour and its pipeline masks every channel (until
+7 December it wrote a dummy colour under a `ZERO, ONE` blend). Because it
+writes `gl_FragDepth` under the dynamic depth test, RADV compiles it with a
+fragment epilog, and RADV creates its epilog cache only when the device
+enables `extendedDynamicState`. Without that feature the first mask draw
+crashed (Mesa 26.3.1, RX 6500M, #267), so `VK_Device_Init` now enables it
+wherever the device has it. This is exact because
 the main prepass writes black over every opaque or perforated pixel it
 covers. Translucent surfaces, alpha-tested holes and models leave far depth
 and keep the backdrop behind them.

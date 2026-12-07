@@ -7,11 +7,9 @@
 // 0 elsewhere, so every depth-tested pass of the backdrop rejects the pixel.
 // The neighbours cover multisampled silhouette pixels whose centre is world
 // but some samples are not. Colour is untouched: the shader has no colour
-// output and the pipeline masks every channel, so the pass is depth-only
-// (a depth export beside a written colour target crashed RADV's
-// fragment-epilog lookup, #267). fragUV is OpenGL's texture coordinate, as
-// for every post pass, and the world depth is a bottom-up capture of the
-// view's rectangle.
+// output and the pipeline masks every channel, so the pass is depth-only.
+// fragUV is OpenGL's texture coordinate, as for every post pass, and the
+// world depth is a bottom-up capture of the view's rectangle.
 
 layout(set = 0, binding = 0) uniform sampler2D WorldDepth;
 
