@@ -181,6 +181,16 @@ bool idImage::ReadLevelBytes( int level, idList<byte> &bytes, bool decodeRGBA8 )
 #define GL_TEXTURE_LOD_BIAS 0x8501
 #endif
 
+// Desktop GL 3.0 normalized 16-bit formats; ES 3.0 has them only through
+// EXT_texture_norm16. FMT_X16 and FMT_Y16_X16 pick them only when the context
+// is not ES, so on GLES only the names are needed.
+#ifndef GL_R16
+#define GL_R16 0x822A
+#endif
+#ifndef GL_RG16
+#define GL_RG16 0x822C
+#endif
+
 #ifndef GL_COMPRESSED_RGBA_BPTC_UNORM
 #define GL_COMPRESSED_RGBA_BPTC_UNORM 0x8E8C
 #endif

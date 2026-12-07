@@ -791,7 +791,7 @@ static bool R_RenderGraphResources_CreateTextureAndFramebufferClassic( renderGra
 		glGetIntegerv( GL_READ_FRAMEBUFFER_BINDING, &previousReadFramebuffer );
 		glGetIntegerv( GL_DRAW_FRAMEBUFFER_BINDING, &previousDrawFramebuffer );
 	} else {
-		glGetIntegerv( GL_FRAMEBUFFER_BINDING_EXT, &previousDrawFramebuffer );
+		glGetIntegerv( GL_FRAMEBUFFER_BINDING, &previousDrawFramebuffer );
 		previousReadFramebuffer = previousDrawFramebuffer;
 	}
 	glGetIntegerv( GL_READ_BUFFER, &previousReadBuffer );

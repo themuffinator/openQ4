@@ -3111,8 +3111,9 @@ static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredL
 		}
 		modernClusterGridGpuParams_t params;
 		R_ModernClusteredLighting_BuildGridParams( grid, stats, params );
+		// A client-side buffer update is ordered with later commands without a
+		// barrier; glMemoryBarrier orders only shader writes.
 		R_ModernClusteredLighting_UpdateBuffer( GL_UNIFORM_BUFFER, rg_clusteredLightingParamsUBO, 0, sizeof( params ), &params );
-		glMemoryBarrier( GL_UNIFORM_BARRIER_BIT );
 
 		if ( rg_clusteredLightingComputeLightRangeLocation >= 0 && glUniform4f != NULL ) {
 			glUniform4f(
@@ -3152,7 +3153,9 @@ static void R_ModernClusteredLighting_DispatchComputeBinning( rendererClusteredL
 				glUniform1i( rg_clusteredLightingComputeModeLocation, 2 );
 			}
 			glDispatchCompute( static_cast<GLuint>( ( grid.lightCount + MODERN_CLUSTER_COMPUTE_WORKGROUP_SIZE - 1 ) / MODERN_CLUSTER_COMPUTE_WORKGROUP_SIZE ), 1, 1 );
-			glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT | GL_UNIFORM_BARRIER_BIT );
+			// The binning shaders write only the storage buffers; no uniform
+			// block reads shader-written data, so no uniform barrier.
+			glMemoryBarrier( GL_SHADER_STORAGE_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT );
 			stats.computeBinningDispatches++;
 		}
 	}
