@@ -894,15 +894,49 @@ def validate_filesystem_pure_pack_contract() -> None:
         "checksum failure removes only the verified download destination",
     )
 
-    successful_copy_cleanup = download_handler[
-        download_handler.find("while ( remainlen )") :
-        download_handler.find("fileSystem->CloseFile( saveas );")
+    # A copy buffer that cannot be allocated abandons the download: the
+    # temporary file, the open destination and the partial file all go.
+    require(download_handler, "if ( !buf ) {", "copy buffer allocation failure handling")
+    buffer_failure = download_handler[
+        download_handler.find("if ( !buf ) {") :
+        download_handler.find("f->Seek( 0, FS_SEEK_END );")
     ]
     require(
-        successful_copy_cleanup,
+        buffer_failure,
         "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
-        "successful package download temporary-file cleanup",
+        "copy buffer failure temporary-file cleanup",
     )
+    require(buffer_failure, "fileSystem->CloseFile( saveas );", "copy buffer failure destination close")
+    require(
+        buffer_failure,
+        "fileSystem->RemoveExplicitFile( finalPath );",
+        "copy buffer failure removes the partial destination",
+    )
+    require(buffer_failure, "dlList.Clear();", "copy buffer failure download-list cleanup")
+
+    # The copy ends at the end of the file or on a short read or write. Both
+    # release the temporary file; a failed copy removes the partial destination
+    # and reports the failure instead of stopping the engine.
+    copy_loop = "while ( !copyFailed && remainlen > 0 ) {"
+    require(download_handler, copy_loop, "bounded package download copy loop")
+    copy_start = download_handler.find(copy_loop)
+    copy_cleanup = download_handler[
+        copy_start :
+        download_handler.find("fileSystem->CloseFile( saveas );", copy_start)
+    ]
+    require(
+        copy_cleanup,
+        "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );",
+        "package download copy temporary-file cleanup",
+    )
+    require(download_handler, "if ( copyFailed ) {", "failed package download copy handling")
+    copy_failure = download_handler[
+        download_handler.find("if ( copyFailed ) {", copy_start) :
+        download_handler.find('common->Printf( "saved as %s\\n", finalPath.c_str() );', copy_start)
+    ]
+    require(copy_failure, "fileSystem->RemoveExplicitFile( finalPath );", "failed copy removes the partial destination")
+    require_order(copy_failure, "dlList.Clear();", "return;", "failed copy download-list cleanup before return")
+    reject(download_handler, "common->FatalError(", "fatal error while saving a package download")
 
     failed_download_cleanup = download_handler[
         download_handler.find('common->Warning( "download failed:') :
@@ -938,8 +972,9 @@ def validate_filesystem_pure_pack_contract() -> None:
                   "download list cleared during the progress box")
     cleanup_call = "AsyncClient_CloseBackgroundDownloadFile( backgroundDownload );"
     # cleared during the progress box, existing destination, destination open
-    # failure, successful copy, and failed or cancelled transfer
-    if download_handler.count(cleanup_call) != 5:
+    # failure, copy buffer failure, copy completion (success or a short read or
+    # write), and failed or cancelled transfer
+    if download_handler.count(cleanup_call) != 6:
         raise AssertionError("Every background download completion path must release its file exactly once")
 
     valid_download_paths = (

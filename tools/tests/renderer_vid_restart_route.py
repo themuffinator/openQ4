@@ -543,6 +543,7 @@ int main() {
 
 DEVICE_INIT = r'''
 #include "src/renderer/DisplayPresentation.h"
+#include "src/renderer/Vulkan/VulkanWindowReconcile.h"
 #include <cassert>
 #include <cstring>
 #include <cstdint>
@@ -553,6 +554,7 @@ static std::vector<std::string> events;
 static bool servicesAvailable=true,prepareOkay=true,createOkay=true,deviceOkay=true;
 static bool applyOkay=true,recreateOkay=true,preserved=false,deviceAlive=false,windowAlive=false;
 static int pixelWidth=1280,pixelHeight=720;
+static vkWindowReconcile_t vkWindowReconcile; // file-static beside VK_ShutdownRenderDevice in production
 struct glimpParms_t {
     int width,height,displayHz,multiSamples;
     bool fullScreen,borderless,hiddenWindow,stereo;
@@ -725,11 +727,15 @@ int main() {
         for(bool failWindow:{false,true}) {
             Reset();preserved=keepWindow;
             applyOkay=!failWindow;recreateOkay=failWindow;
+            vkWindowReconcile.attemptedWidth=1920;vkWindowReconcile.attemptedHeight=1080;
             assert(!VK_InitRenderDevice());
             if(failWindow)Expect({"prepare","window-create","device-init","window-apply","device-shutdown","window-destroy","warning"});
             else Expect({"prepare","window-create","device-init","window-apply","refresh","recreate","device-shutdown","window-destroy","warning"});
             assert(!deviceAlive && !glConfig.isInitialized && windowAlive==keepWindow);
             assert(!glConfig.uiViewportWidth && !glConfig.uiViewportHeight);
+            // Shutdown forgets the size the last swapchain rebuild tried, so the
+            // next device reconciles its window from scratch.
+            assert(!vkWindowReconcile.attemptedWidth && !vkWindowReconcile.attemptedHeight);
             // A clean attempt can follow either refusal without a stale live
             // device, even when the engine preserved its native window.
             events.clear();applyOkay=recreateOkay=true;

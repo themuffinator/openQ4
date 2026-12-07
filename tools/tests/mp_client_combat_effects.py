@@ -140,7 +140,22 @@ def validate_receive_paths() -> None:
     for count, name in ((2, "EVENT_PLAYEFFECT/EVENT_PLAYEFFECT_JOINT"),):
         if receive.count("if ( !effect ) {") + receive.count("if ( !effect ||") < count:
             raise AssertionError(f"{name} in game Entity.cpp does not reject a NULL decl")
-    if "if ( !decl ||" not in unreliable and "if ( !decl ) {" not in unreliable:
+    # The NULL test may share one guard with the overflow and prediction tests,
+    # but it has to come before the first dereference and the new effect.
+    effect_start = unreliable.find("case GAME_UNRELIABLE_MESSAGE_EFFECT:")
+    spawn = unreliable.find("new rvClientEffect( decl )", effect_start)
+    if effect_start < 0 or spawn < 0:
+        raise AssertionError(
+            "GAME_UNRELIABLE_MESSAGE_EFFECT in game Game_network.cpp no longer builds its effect from the decl"
+        )
+    effect_case = unreliable[effect_start:spawn]
+    null_checks = [
+        effect_case.find(token)
+        for token in ("if ( !decl ||", "if ( !decl ) {", "|| !decl ||", "|| !decl )")
+        if token in effect_case
+    ]
+    first_use = effect_case.find("decl->")
+    if not null_checks or (first_use >= 0 and min(null_checks) > first_use):
         raise AssertionError(
             "GAME_UNRELIABLE_MESSAGE_EFFECT in game Game_network.cpp does not reject a NULL decl"
         )

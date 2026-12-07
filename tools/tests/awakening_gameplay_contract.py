@@ -451,8 +451,14 @@ def check_flare_warning() -> None:
     # the last definition is the live one; an older copy sits in a comment above it
     active = deform[deform.rfind("static void R_FlareDeform( drawSurf_t *surf )"):]
     body = function_body(active, "static void R_FlareDeform( drawSurf_t *surf )", "tr_deform.cpp")
+    # The seen-list is a fixed POD table, so exit teardown never frees it after
+    # Mem_Shutdown; recording must stay inside its bounds.
     require_order(body, ("tri->numVerts != 4 || tri->numIndexes != 6",
-                         "warnedMaterials.FindIndex( surf->material ) < 0", "warnedMaterials.Append( surf->material );",
+                         "static const idMaterial *warnedMaterials[64];",
+                         "if ( warnedMaterials[w] == surf->material ) {",
+                         "if ( !alreadyWarned ) {",
+                         "if ( numWarnedMaterials < 64 ) {",
+                         "warnedMaterials[numWarnedMaterials++] = surf->material;",
                          '"R_FlareDeform: not a single quad (%s)"'), "R_FlareDeform")
 
 

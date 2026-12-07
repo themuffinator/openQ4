@@ -57,10 +57,10 @@ struct idDict {
     idVec3 GetVector(const char* k,const char* d)const{idVec3 v;std::istringstream(GetString(k,d))>>v.x>>v.y>>v.z;return v;}
     void Set(const char* k,const char* v){values[k]=v;}
 };
-struct idMaterial {};
+struct idMaterial {std::string name;const char* GetName()const{return name.c_str();}};
 struct Declarations {
     std::map<std::string,idMaterial> materials;
-    const idMaterial* FindMaterial(const char* name,bool=true){return &materials[name];}
+    const idMaterial* FindMaterial(const char* name,bool=true){idMaterial& material=materials[name];material.name=name;return &material;}
 } declarations;
 static Declarations* declManager=&declarations;
 struct Cvar {bool b=false;bool GetBool()const{return b;}int GetInteger()const{return b?1:0;}};

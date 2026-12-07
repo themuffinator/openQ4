@@ -39,7 +39,7 @@ struct idBounds {
     }
 };
 enum { NAVTRAVEL_WALK, NAVTRAVEL_DROP, NAVTRAVEL_JUMP, NAVTRAVEL_JUMPPAD, NAVTRAVEL_TELEPORT };
-constexpr int NAV_MAX_TRANSPORT_LANDINGS=4,NAVNODE_TRANSPORT=1,TH_THINK=1;
+constexpr int NAV_MAX_TRANSPORT_LANDINGS=4,NAVNODE_TRANSPORT=1,TH_THINK=1,MAX_GENTITIES=8;
 constexpr float NAV_JUMPPAD_COST=100,NAV_TELEPORT_COST=20,NAV_SMOOTH_MAX_DIP=32.0f;
 struct idEntity {
     int type=0,entityNumber=0; bool live=true,validBounds=true,natural=true;
@@ -63,8 +63,8 @@ struct idTrigger_Multi { static int GetClassType() { return 2; } };
 struct idPlayerStart { static int GetClassType() { return 3; } };
 struct Game {
     idEntity::Link spawnedEntities;
-    idEntity* entities[8]={};
-    int spawnIds[8]={};
+    idEntity* entities[MAX_GENTITIES]={};
+    int spawnIds[MAX_GENTITIES]={};
     template<class... T> void Printf(const char*,T...) {}
 } gameLocal;
 struct Debug { bool GetBool() const { return false; } } bot_debug;
@@ -110,6 +110,7 @@ public:
     void LinkNodes(int from,int,float,int,int) { CHECK(from>=0); nodes[from].firstLink=++linksAdded; }
     void AddOffMeshLinks();
     void SealTransportVolumes();
+    bool TransportIsLive(const navTransport_t&) const;
     int TransportAt(const idBounds&) const;
     bool NaturalPadLanding(int,idVec3&) const;
     bool IsSteeredPadLanding(int,const idVec3&) const;
@@ -145,9 +146,13 @@ int main() {
     CHECK(useful.transports[0].numDestinations==1 && useful.linksAdded==2);
     idVec3 landing; CHECK(useful.NaturalPadLanding(pad.entityNumber,landing));
     CHECK(landing.x==240 && !useful.IsSteeredPadLanding(pad.entityNumber,landing));
+    // A registered pad stops counting once its entity sleeps or its slot is reused.
+    pad.live=false; CHECK(useful.TransportAt(pad.bounds)==-1);
+    pad.live=true; gameLocal.spawnIds[2]=1; CHECK(useful.TransportAt(pad.bounds)==-1);
+    gameLocal.spawnIds[2]=0; CHECK(useful.TransportAt(pad.bounds)==pad.entityNumber);
     pad.live=false; auto disabled=mesh(); disabled.AddOffMeshLinks(); disabled.SealTransportVolumes();
     CHECK(disabled.transports.Num()==0 && disabled.transportNodes==0);
     pad.live=true; pad.targets.clear(); auto targetless=mesh(); targetless.AddOffMeshLinks();
     CHECK(targetless.transports.Num()==0);
-    std::puts("Active transport registry: missing source/landing pads seal ground without invented routes; useful/disabled pads retained: PASS");
+    std::puts("Active transport registry: missing source/landing pads seal ground without invented routes; useful/disabled pads retained; dead or reused pads stop counting: PASS");
 }

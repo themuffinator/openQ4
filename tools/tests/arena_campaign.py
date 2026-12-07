@@ -2248,9 +2248,16 @@ def validate_letterbox() -> None:
 
     # The engine has to publish the physical aspect; expansion alone cannot
     # describe the viewport when ui_aspectCorrection stretches the canvas.
+    # The aspect is read once per frame and published only when the view's
+    # shape changes, so pin both the source and the publish.
     require(
         user_interface,
-        'SetStateFloat( "virtual_screen_aspect", uiManagerLocal.dc.GetCanvasAspect() );',
+        "const float canvasAspect = uiManagerLocal.dc.GetCanvasAspect();",
+        "canvas aspect read for cinematic gui framing",
+    )
+    require(
+        user_interface,
+        'SetStateFloat( "virtual_screen_aspect", canvasAspect );',
         "published viewport aspect for cinematic gui framing",
     )
     require(mp_hud, '"gui::virtual_screen_aspect"', "aspect-driven Arena letterbox")

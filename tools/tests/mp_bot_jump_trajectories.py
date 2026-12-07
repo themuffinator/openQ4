@@ -184,6 +184,7 @@ def main() -> None:
             "static bool NavPadVolumeTouches(",
             "void rvNavMesh::AddOffMeshLinks(",
             "void rvNavMesh::SealTransportVolumes(",
+            "bool rvNavMesh::TransportIsLive(",
             "int rvNavMesh::TransportAt(",
             "bool rvNavMesh::NaturalPadLanding(",
             "bool rvNavMesh::IsSteeredPadLanding(",

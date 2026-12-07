@@ -286,7 +286,18 @@ def validate_posix_thread_guards() -> None:
     require(create_thread, "*thread_count = 0;", "POSIX thread create tracking-count guard")
     require(create_thread, "pthread_attr_init( &attr );", "POSIX thread create attr guard")
     require(create_thread, "Sys_LeaveCriticalSection( );\n\t\tcommon->Error", "POSIX thread create unlocked fatal path")
-    require(create_thread, "pthread_attr_destroy( &attr );\n\t\tSys_LeaveCriticalSection( );", "POSIX thread create attr cleanup")
+    # The two failures after pthread_attr_init destroy the attr and give back
+    # the stop slot before leaving the lock and raising the error.
+    attr_failure_cleanup = (
+        "pthread_attr_destroy( &attr );\n"
+        "\t\tif ( stopSlot >= 0 && g_posixStopOwners[ stopSlot ] == &info ) {\n"
+        "\t\t\tg_posixStopOwners[ stopSlot ] = NULL;\n"
+        "\t\t}\n"
+        "\t\tSys_LeaveCriticalSection( );\n"
+        "\t\tcommon->Error"
+    )
+    if create_thread.count(attr_failure_cleanup) != 2:
+        raise AssertionError("POSIX thread create attr cleanup: both attr failure paths must destroy the attr and release the stop slot before unlocking")
 
     require(init_threads, "pthread_mutexattr_t *attrPtr = NULL;", "POSIX pthread init attr fallback")
     require(init_threads, "bool attrInitialized = false;", "POSIX pthread init attr lifetime guard")
@@ -341,8 +352,12 @@ def validate_posix_console_guards() -> None:
     require_before(console_create, "if ( s_consoleWindow.windowID == 0 )", "Posix_CreateSupportRenderer( s_consoleWindow.window", "POSIX console window-id guard")
     require(splash_create, "if ( s_splashWindow.windowID == 0 )", "POSIX splash window-id guard")
     require_before(splash_create, "if ( s_splashWindow.windowID == 0 )", "Posix_CreateSupportRenderer( s_splashWindow.window", "POSIX splash window-id guard")
-    require(splash_drain, "if ( !SDL_PushEvent( &event ) ) {", "POSIX splash event requeue failure guard")
-    require(splash_drain, "failed to requeue non-splash event", "POSIX splash event requeue failure guard")
+    # SDL_FilterEvents removes only the splash window's events and leaves every
+    # other event queued in order, so nothing is popped and pushed back.
+    splash_filter = function_body(source, "static bool SDLCALL Posix_SplashEventFilter( void *userdata, SDL_Event *event ) {")
+    require_before(splash_drain, "SDL_PumpEvents();", "SDL_FilterEvents( Posix_SplashEventFilter, &windowID );", "POSIX splash drain keeps non-splash events queued")
+    reject(splash_drain, "SDL_PollEvent(", "POSIX splash drain pops events")
+    require(splash_filter, "return !Posix_SplashEventHasWindowID( *event, windowID );", "POSIX splash filter keeps non-splash events")
 
 
 def validate_sdl3_video_ownership() -> None:

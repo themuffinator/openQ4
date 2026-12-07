@@ -237,17 +237,23 @@ def validate_hdr_pbo_uses_portable_guard() -> None:
     source = read("src/renderer/draw_common.cpp")
     readback = source_section(
         source,
-        "const bool asyncReadbackSupported = glConfig.pixelBufferObjectAvailable;",
+        "const bool asyncReadbackSupported = glConfig.pixelBufferObjectAvailable",
         "rbHDRExposureReadbackIndex = readIndex;",
     )
     shutdown = source_section(
         source,
-        "if ( rbHDRExposureReadbackPBOs[0] != 0 ) {",
+        "if ( rbHDRExposureReadbackPBOs[0] != 0 || rbHDRExposureReadbackPBOs[1] != 0 ) {",
         "rbHDRExposureReadbackPBOs[0] = 0;",
     )
 
     for token in (
         "glConfig.pixelBufferObjectAvailable",
+        # an advertised extension can still leave an entry point unresolved
+        "glGenBuffersARB != NULL",
+        "glBindBufferARB != NULL",
+        "glBufferDataARB != NULL",
+        "glMapBufferARB != NULL",
+        "glUnmapBufferARB != NULL",
         "bool hdrAsyncReadbackActive",
         "glGenBuffersARB",
         "rbHDRExposureReadbackPBOs[i] == 0",
@@ -265,6 +271,8 @@ def validate_hdr_pbo_uses_portable_guard() -> None:
 
     for token in (
         "glDeleteBuffersARB != NULL",
+        # names from a lost context belong to no live context and are not deleted
+        "rbHDRExposureReadbackContextGeneration == tr.glContextGeneration",
         "glDeleteBuffersARB( 2, rbHDRExposureReadbackPBOs )",
     ):
         require(shutdown, token, "HDR auto-exposure guarded PBO teardown")

@@ -2927,8 +2927,12 @@ def validate_sdl3_runtime_contract() -> None:
     require(splash_create, 'Posix_CreateSupportRenderer( s_splashWindow.window, "splash" )', "Metal bridge splash renderer")
     require_before(console_create, "if ( s_consoleWindow.windowID == 0 )", 'Posix_CreateSupportRenderer( s_consoleWindow.window, "system console" )', "Metal bridge system console window-id guard")
     require_before(splash_create, "if ( s_splashWindow.windowID == 0 )", 'Posix_CreateSupportRenderer( s_splashWindow.window, "splash" )', "Metal bridge splash window-id guard")
-    require(splash_drain, "if ( !SDL_PushEvent( &event ) ) {", "Metal bridge splash event requeue failure guard")
-    require(splash_drain, "failed to requeue non-splash event", "Metal bridge splash event requeue failure guard")
+    # SDL_FilterEvents removes only the splash window's events and leaves every
+    # other event queued in order, so nothing is popped and pushed back.
+    splash_filter = function_body(syscon, "static bool SDLCALL Posix_SplashEventFilter( void *userdata, SDL_Event *event ) {")
+    require_before(splash_drain, "SDL_PumpEvents();", "SDL_FilterEvents( Posix_SplashEventFilter, &windowID );", "Metal bridge splash drain keeps non-splash events queued")
+    reject(splash_drain, "SDL_PollEvent(", "Metal bridge splash drain pops events")
+    require(splash_filter, "return !Posix_SplashEventHasWindowID( *event, windowID );", "Metal bridge splash filter keeps non-splash events")
     reject(console_create, 'SDL_CreateRenderer( s_consoleWindow.window, "software" )', "Metal bridge system console hard-coded software renderer")
     reject(splash_create, 'SDL_CreateRenderer( s_splashWindow.window, "software" )', "Metal bridge splash hard-coded software renderer")
 

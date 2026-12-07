@@ -142,14 +142,15 @@ struct idAnim {
     std::string name;
     const char* Name() const { return name.c_str(); }
 };
-struct AnimBlend {
+struct idAnimBlend {
     idAnim anim;
     const idAnim* Anim() const { return anim.name.empty()?nullptr:&anim; }
 };
 struct Animator {
-    AnimBlend blend;
+    idAnimBlend blend;
+    bool hasBlend=true; // false: the channel has no current blend at all
     int starts=0;
-    AnimBlend* CurrentAnim(int) { return &blend; }
+    idAnimBlend* CurrentAnim(int) { return hasBlend?&blend:nullptr; }
     int GetAnim(const char* name) const { return std::string(name)=="idle"?1:2; }
     void CycleAnim(int,int anim,int,int) { blend.anim.name=anim==1?"idle":"scan"; ++starts; }
 };
@@ -257,5 +258,10 @@ int main() {
     combatTurret.State_Combat({});
     assert(combatTurret.searches==1 && combatTurret.faces==1 && combatTurret.actions==1);
     assert(combatTurret.animator.starts==0);
-    std::puts("PASS: camera wake pose, uninterrupted sweep, visible/occluded/lost target transitions, normal turret control");
+    riMonsterTurret noBlend; // a channel with no current blend starts the sweep instead of crashing
+    noBlend.spawnArgs.strings["scanAnim"]="scan";
+    noBlend.enemy.ent=&light; noBlend.animator.hasBlend=false;
+    assert(noBlend.State_Combat({})==SRESULT_WAIT);
+    assert(noBlend.animator.starts==1 && noBlend.animator.blend.anim.name=="scan" && noBlend.faces==0);
+    std::puts("PASS: camera wake pose, uninterrupted sweep, visible/occluded/lost target transitions, normal turret control, no current blend");
 }

@@ -71,7 +71,9 @@ struct VmaAllocation_T{};using VmaAllocation=VmaAllocation_T*;
 struct VmaAllocationCreateInfo{int usage=0,flags=0;};
 struct VmaAllocationInfo{void* pMappedData=nullptr;};
 enum{VMA_MEMORY_USAGE_AUTO=1,VMA_ALLOCATION_CREATE_HOST_ACCESS_SEQUENTIAL_WRITE_BIT=1,VMA_ALLOCATION_CREATE_MAPPED_BIT=2};
-struct {bool initialized=true,presentationBlocked=false;VkPhysicalDevice physicalDevice{};VkDevice device{};int allocator=0;VkSampleCountFlags sampleLocationCounts=0;struct{struct{float maxSamplerAnisotropy=16,maxSamplerLodBias=15;}limits;}deviceProperties;int driverID=0;}vkCtx;
+struct {bool initialized=true,presentationBlocked=false;VkPhysicalDevice physicalDevice{};VkDevice device{};int allocator=0;VkSampleCountFlags sampleLocationCounts=0;struct{struct{float maxSamplerAnisotropy=16,maxSamplerLodBias=15;}limits;}deviceProperties;int driverID=0;
+ // a native driver: anisotropy supported, not a portability (MoltenVK) device
+ bool samplerAnisotropySupported=true,portabilitySubset=false,portabilitySamplerMipLodBias=true;}vkCtx;
 struct{int GetInteger()const{return 1;}}image_anisotropy;
 struct imageFilterState_t {int mode=0;bool usesMipmaps=true,minLinear=true,magLinear=true,mipLinear=true;};
 imageFilterState_t R_GetDefaultImageFilterState(){return {};}
